@@ -27,15 +27,25 @@ One substep:
 3. Contact update: every particle is queried against every nearby body's
    mesh (float32, in the body's own frame).  New penetrations are pushed out
    and become sticking contacts; reactions decide release and stick/slip.
-4. Body-body contacts: sampled surface points against the other meshes, the
-   corrections applied sequentially in a fixed order (Gauss-Seidel: a
-   Jacobi average loses most of the friction of a resting face, rung 0.4).
+4. Body-body contacts: sampled surface points against the other meshes.
+   The normal corrections are applied sequentially in a fixed order
+   (Gauss-Seidel, `iterations` sweeps: a Jacobi average loses most of a
+   resting face's support), each sample's impulse accumulated.  Friction is
+   then solved once per body pair as a contact patch: the pair's summed
+   normal impulse, its impulse-weighted centroid and mean normal; the
+   relative tangential motion at the centroid is cancelled up to mu x the
+   sum, and twist about the normal up to mu x sum x the mean lever arm.
+   Per-sample friction, clamped by each sample's own share of the load,
+   blurred the stick/slip threshold by sample order (rung 0.4).
 5. Forces on bodies from cables: minus the reaction on every attached or
    touching particle, summed per body in fixed order (deterministic).
 6. Velocities from the pose change.
 
 Positions are float64 throughout; only the mesh queries are float32, in
-frames small enough for that to be far inside the precision target.
+frames small enough for that to be far inside the precision target.  The
+float32 query only picks the face; distance, normal and closest point are
+recomputed in float64 (face_distance), with a guard for points over a seam
+between coplanar faces, where the float32 pick can be the neighbour.
 """
 
 import math
@@ -155,6 +165,24 @@ def face_distance(pl: vec3d, b: int, face: int,
     cc = mverts[vo + mfaces[3 * gf + 2]]
     n = wp.normalize(wp.cross(bb - a, cc - a))
     c = closest_point_triangle(pl, a, bb, cc)
+    # Seam guard (rung 0.4).  The float32 query's barycentrics carry an error
+    # of ~1e-7 of the face's size, so a point over the seam between two
+    # coplanar triangles (a block's centre on a plane's diagonal) may get
+    # the neighbouring face.  Its float64 closest point then lies on the
+    # shared edge, and the direction (p - c) / |p - c| - at 1e-7 m depth, of
+    # the same order as that miss - points anywhere: normals of
+    # [-0.31, 0.31, 0.90] were seen, which inflated a resting face's summed
+    # normal impulse by 2.9 % and with it the friction limit.  When the
+    # point's projection onto the face's plane is within the query's error of
+    # the triangle, the true closest face is a coplanar neighbour (or this
+    # one): use the plane's distance and normal.  The tolerance scales with
+    # the face, so on a convex edge it changes a distance by at most 1e-6 of
+    # the face's size.
+    hp = wp.dot(pl - a, n)
+    pp = pl - n * hp
+    tol = f64(1e-6) * wp.max(wp.length(bb - a), wp.max(wp.length(cc - a), wp.length(cc - bb)))
+    if wp.length(pp - c) <= tol:
+        return hp, n, pp
     d = pl - c
     dist = wp.length(d)
     sgn = f64(1.0)
@@ -608,13 +636,14 @@ def k_body_body_detect(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3
                        mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                        vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int),
                        c_body: wp.array(dtype=int), c_local_b: wp.array(dtype=vec3d), c_normal_b: wp.array(dtype=vec3d),
-                       c_depth: wp.array(dtype=f64)):
+                       c_depth: wp.array(dtype=f64), c_lam: wp.array(dtype=f64)):
     """Every sample point against every other body: the deepest penetration,
     stored as the closest point and normal in the other body's frame."""
     i = wp.tid()
     a = s_body[i]
     c_body[i] = -1
     c_depth[i] = f64(0.0)
+    c_lam[i] = f64(0.0)
     pw = body_point(X[a], Q[a], s_local[i])
     best = f64(0.0)
     for b in range(nb):
@@ -640,13 +669,13 @@ def k_body_body_detect(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3
 def k_body_body_solve(ns: int, s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3d),
                       c_body: wp.array(dtype=int), c_local_b: wp.array(dtype=vec3d), c_normal_b: wp.array(dtype=vec3d),
                       kind: wp.array(dtype=int), X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
-                      Xp: wp.array(dtype=vec3d), Qp: wp.array(dtype=wp.quatd),
                       inv_m: wp.array(dtype=f64), invI_body: wp.array(dtype=mat33d), axis: wp.array(dtype=vec3d),
-                      angle: wp.array(dtype=f64), Q0: wp.array(dtype=wp.quatd), bmat: wp.array(dtype=int),
-                      mu_table: wp.array2d(dtype=f64)):
-    """Gauss-Seidel over every body-body contact, in sample order, in one
-    thread: the only order-independent way to get them right (a Jacobi
-    average loses the friction of a resting face)."""
+                      angle: wp.array(dtype=f64), Q0: wp.array(dtype=wp.quatd), c_lam: wp.array(dtype=f64)):
+    """Gauss-Seidel over every body-body contact's NORMAL constraint, in
+    sample order, in one thread (a Jacobi average loses most of a resting
+    face's support).  Each sample's positional impulse is accumulated in
+    c_lam; friction is solved afterwards per body pair from their sum
+    (k_body_body_friction), not here: see that kernel for why."""
     for i in range(ns):
         b = c_body[i]
         if b < 0:
@@ -667,6 +696,7 @@ def k_body_body_solve(ns: int, s_body: wp.array(dtype=int), s_local: wp.array(dt
         if wa + wb == f64(0.0):
             continue
         lam = depth / (wa + wb)
+        c_lam[i] = c_lam[i] + lam
         p = n * lam
         Xa, Qa, anga = apply_body_impulse(kind[a], inv_m[a], invIa, axis[a], ra, p, X[a], Q[a], angle[a], Q0[a])
         Xb, Qb, angb = apply_body_impulse(kind[b], inv_m[b], invIb, axis[b], rb, -p, X[b], Q[b], angle[b], Q0[b])
@@ -676,36 +706,160 @@ def k_body_body_solve(ns: int, s_body: wp.array(dtype=int), s_local: wp.array(dt
         X[b] = Xb
         Q[b] = Qb
         angle[b] = angb
-        # static friction at the position level: cancel the contact points'
-        # relative tangential motion this substep, up to mu x the normal correction
-        pa2 = body_point(X[a], Q[a], s_local[i])
-        pb2 = body_point(X[b], Q[b], c_local_b[i])
-        pap = body_point(Xp[a], Qp[a], s_local[i])
-        pbp = body_point(Xp[b], Qp[b], c_local_b[i])
-        rel = (pa2 - pap) - (pb2 - pbp)
+
+
+@wp.func
+def rotation_vector(Q: wp.quatd, Qp: wp.quatd):
+    """The rotation (axis x angle) taking Qp to Q, in the world frame."""
+    dq = Q * wp.quat_inverse(Qp)
+    if dq[3] < f64(0.0):
+        dq = wp.quatd(-dq[0], -dq[1], -dq[2], -dq[3])
+    vv = vec3d(dq[0], dq[1], dq[2])
+    s = wp.length(vv)
+    if s < f64(1e-18):
+        return vec3d()
+    return vv * (f64(2.0) * wp.atan2(s, dq[3]) / s)
+
+
+@wp.func
+def angular_inv_mass(kind: int, invIw: mat33d, axis: vec3d, n: vec3d):
+    """1 / effective moment of inertia of a body for a unit angular impulse about n."""
+    if kind == K_FREE:
+        return wp.dot(n, invIw * n)
+    if kind == K_HINGE:
+        an = wp.dot(axis, n)
+        return an * an * wp.dot(axis, invIw * axis)
+    return f64(0.0)
+
+
+@wp.func
+def apply_body_angular(kind: int, invIw: mat33d, axis: vec3d, L: vec3d, Q: wp.quatd, ang: f64, Q0: wp.quatd):
+    """Orientation after a positional angular impulse L (inertia x angle)."""
+    if kind == K_FREE:
+        Q = rot_exp(Q, invIw * L, f64(1.0))
+    elif kind == K_HINGE:
+        ang = ang + wp.dot(L, axis) * wp.dot(axis, invIw * axis)
+        Q = wp.quat_from_axis_angle(axis, ang) * Q0
+    return Q, ang
+
+
+@wp.kernel
+def k_body_body_friction(ns: int, nb: int, s_body: wp.array(dtype=int),
+                         c_body: wp.array(dtype=int), c_local_b: wp.array(dtype=vec3d),
+                         c_normal_b: wp.array(dtype=vec3d), c_lam: wp.array(dtype=f64),
+                         kind: wp.array(dtype=int), X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                         Xp: wp.array(dtype=vec3d), Qp: wp.array(dtype=wp.quatd),
+                         inv_m: wp.array(dtype=f64), invI_body: wp.array(dtype=mat33d), axis: wp.array(dtype=vec3d),
+                         angle: wp.array(dtype=f64), Q0: wp.array(dtype=wp.quatd), bmat: wp.array(dtype=int),
+                         mu_table: wp.array2d(dtype=f64),
+                         p_lam: wp.array(dtype=f64), p_cen: wp.array(dtype=vec3d), p_nrm: wp.array(dtype=vec3d),
+                         p_rad: wp.array(dtype=f64)):
+    """Coulomb friction per body PAIR, as one contact patch (rung 0.4).
+
+    Why not per sample: friction applied at each sample, clamped by that
+    sample's own normal impulse, in a Gauss-Seidel sweep, does not add up to
+    mu x N for the face.  Within a sweep the normal load lands unevenly on the
+    samples (the first ones in order lift the body, the rest see little
+    depth), and each sample's tangential correction rotates the body a little,
+    which the next sample sees as motion to cancel.  The result was a block on
+    a 16 deg incline (tan = 0.29 < mu = 0.3) creeping at 3e-4 m/s, in y as
+    much as x: a threshold blurred by sample order, not by physics.
+
+    So the normal sweeps run first and record each sample's positional
+    impulse; then, per pair (a, b), the patch's total normal impulse
+    Lam = sum(lambda), its impulse-weighted centroid c and mean normal n are
+    formed, and the relative tangential displacement of the two bodies AT c
+    over this substep is cancelled by one correction clamped to mu x Lam.
+    Sticking holds exactly when the tangential load is below mu x N, because
+    Lam / dt^2 is the face's whole normal force, however it was shared.
+    The same holds for twist about n: the patch resists it up to
+    mu x Lam x r, r the impulse-weighted mean distance of the contacts from
+    c (exact for spin about c under any pressure distribution).
+
+    A pair whose contacts form several separate patches (a tube touching its
+    parent at two lands) is treated as one patch at their combined centroid:
+    the friction force is right, its point of application is averaged.
+    Pairs are visited in index order in one thread (deterministic)."""
+    for k in range(nb * nb):
+        p_lam[k] = f64(0.0)
+        p_cen[k] = vec3d()
+        p_nrm[k] = vec3d()
+        p_rad[k] = f64(0.0)
+    for i in range(ns):
+        b = c_body[i]
+        lam = c_lam[i]
+        if b < 0 or lam <= f64(0.0):
+            continue
+        k = s_body[i] * nb + b
+        p_lam[k] = p_lam[k] + lam
+        p_cen[k] = p_cen[k] + body_point(X[b], Q[b], c_local_b[i]) * lam
+        p_nrm[k] = p_nrm[k] + wp.quat_rotate(Q[b], c_normal_b[i]) * lam
+    for k in range(nb * nb):
+        if p_lam[k] > f64(0.0):
+            p_cen[k] = p_cen[k] / p_lam[k]
+    for i in range(ns):
+        b = c_body[i]
+        lam = c_lam[i]
+        if b < 0 or lam <= f64(0.0):
+            continue
+        k = s_body[i] * nb + b
+        p_rad[k] = p_rad[k] + wp.length(body_point(X[b], Q[b], c_local_b[i]) - p_cen[k]) * lam
+    for k in range(nb * nb):
+        Lam = p_lam[k]
+        if Lam <= f64(0.0):
+            continue
+        a = k / nb
+        b = k - a * nb
+        nl = wp.length(p_nrm[k])
+        if nl <= f64(0.0):
+            continue
+        n = p_nrm[k] / nl
+        c = p_cen[k]
+        mu = mu_table[bmat[a], bmat[b]]
+        # tangential: the material points of a and b now at c, and where they were
+        ca = body_local(X[a], Q[a], c)
+        cb = body_local(X[b], Q[b], c)
+        rel = (c - body_point(Xp[a], Qp[a], ca)) - (c - body_point(Xp[b], Qp[b], cb))
         tang = rel - n * wp.dot(rel, n)
         tl = wp.length(tang)
-        mu = mu_table[bmat[a], bmat[b]]
         if tl > f64(0.0):
             tdir = tang / tl
-            ra2 = pa2 - X[a]
-            rb2 = pb2 - X[b]
+            ra = c - X[a]
+            rb = c - X[b]
+            invIa = inv_inertia_world(Q[a], invI_body[a])
+            invIb = inv_inertia_world(Q[b], invI_body[b])
+            wta = generalized_inv_mass(kind[a], inv_m[a], invIa, axis[a], ra, tdir)
+            wtb = generalized_inv_mass(kind[b], inv_m[b], invIb, axis[b], rb, tdir)
+            if wta + wtb > f64(0.0):
+                imp = tl / (wta + wtb)
+                if imp > mu * Lam:
+                    imp = mu * Lam
+                pt = -tdir * imp
+                Xa, Qa, anga = apply_body_impulse(kind[a], inv_m[a], invIa, axis[a], ra, pt, X[a], Q[a], angle[a], Q0[a])
+                Xb, Qb, angb = apply_body_impulse(kind[b], inv_m[b], invIb, axis[b], rb, -pt, X[b], Q[b], angle[b], Q0[b])
+                X[a] = Xa
+                Q[a] = Qa
+                angle[a] = anga
+                X[b] = Xb
+                Q[b] = Qb
+                angle[b] = angb
+        # torsion about n
+        twist = wp.dot(rotation_vector(Q[a], Qp[a]) - rotation_vector(Q[b], Qp[b]), n)
+        if twist != f64(0.0) and p_rad[k] > f64(0.0):
             invIa2 = inv_inertia_world(Q[a], invI_body[a])
             invIb2 = inv_inertia_world(Q[b], invI_body[b])
-            wta = generalized_inv_mass(kind[a], inv_m[a], invIa2, axis[a], ra2, tdir)
-            wtb = generalized_inv_mass(kind[b], inv_m[b], invIb2, axis[b], rb2, tdir)
-            if wta + wtb > f64(0.0):
-                corr = tl
-                lim = mu * lam * (wta + wtb)
-                if corr > lim:
-                    corr = lim
-                pt = -tdir * (corr / (wta + wtb))
-                Xa2, Qa2, anga2 = apply_body_impulse(kind[a], inv_m[a], invIa2, axis[a], ra2, pt, X[a], Q[a], angle[a], Q0[a])
-                Xb2, Qb2, angb2 = apply_body_impulse(kind[b], inv_m[b], invIb2, axis[b], rb2, -pt, X[b], Q[b], angle[b], Q0[b])
-                X[a] = Xa2
+            iwa = angular_inv_mass(kind[a], invIa2, axis[a], n)
+            iwb = angular_inv_mass(kind[b], invIb2, axis[b], n)
+            if iwa + iwb > f64(0.0):
+                L = twist / (iwa + iwb)
+                # mu x Lam x (mean lever arm), and p_rad already holds sum(lambda x r)
+                lim = mu * p_rad[k]
+                if wp.abs(L) > lim:
+                    L = wp.sign(L) * lim
+                Qa2, anga2 = apply_body_angular(kind[a], invIa2, axis[a], -n * L, Q[a], angle[a], Q0[a])
+                Qb2, angb2 = apply_body_angular(kind[b], invIb2, axis[b], n * L, Q[b], angle[b], Q0[b])
                 Q[a] = Qa2
                 angle[a] = anga2
-                X[b] = Xb2
                 Q[b] = Qb2
                 angle[b] = angb2
 
@@ -1027,6 +1181,12 @@ class Solver:
         self.c_local_b = wp.zeros(n, dtype=vec3d, device=DEVICE)
         self.c_normal_b = wp.zeros(n, dtype=vec3d, device=DEVICE)
         self.c_depth = wp.zeros(n, dtype=f64, device=DEVICE)
+        self.c_lam = wp.zeros(n, dtype=f64, device=DEVICE)       # normal impulse per sample, this substep
+        npair = max(self.nb * self.nb, 1)                         # per (sampled body, other body) patch
+        self.p_lam = wp.zeros(npair, dtype=f64, device=DEVICE)
+        self.p_cen = wp.zeros(npair, dtype=vec3d, device=DEVICE)
+        self.p_nrm = wp.zeros(npair, dtype=vec3d, device=DEVICE)
+        self.p_rad = wp.zeros(npair, dtype=f64, device=DEVICE)
 
     # -- per-substep host-side inputs ------------------------------------------
     def _set_drives(self, t):
@@ -1099,12 +1259,16 @@ class Solver:
             wp.launch(k_body_body_detect, dim=self.ns, device=DEVICE, inputs=[
                 self.s_body, self.s_local, nb, self.X, self.Q, self.mesh_id, self.bound, self.settings.contact_margin,
                 self.mverts, self.mfaces, self.vert_off, self.face_off,
-                self.c_body, self.c_local_b, self.c_normal_b, self.c_depth])
+                self.c_body, self.c_local_b, self.c_normal_b, self.c_depth, self.c_lam])
             for _ in range(self.settings.iterations):
                 wp.launch(k_body_body_solve, dim=1, device=DEVICE, inputs=[
                     self.ns, self.s_body, self.s_local, self.c_body, self.c_local_b, self.c_normal_b,
-                    self.kind, self.X, self.Q, self.Xp, self.Qp, self.inv_m, self.invI_body, self.axis,
-                    self.angle, self.Q0, self.bmat, self.mu_table])
+                    self.kind, self.X, self.Q, self.inv_m, self.invI_body, self.axis,
+                    self.angle, self.Q0, self.c_lam])
+            wp.launch(k_body_body_friction, dim=1, device=DEVICE, inputs=[
+                self.ns, nb, self.s_body, self.c_body, self.c_local_b, self.c_normal_b, self.c_lam,
+                self.kind, self.X, self.Q, self.Xp, self.Qp, self.inv_m, self.invI_body, self.axis,
+                self.angle, self.Q0, self.bmat, self.mu_table, self.p_lam, self.p_cen, self.p_nrm, self.p_rad])
         if nb:
             wp.launch(k_bodies_finalize, dim=nb, device=DEVICE, inputs=[
                 self.kind, self.X, self.Q, self.Xp, self.Qp, self.V, self.W, self.axis, self.angle, dt, self.decay])

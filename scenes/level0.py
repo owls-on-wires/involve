@@ -68,7 +68,11 @@ def incline(theta_deg, mu=0.3, duration=1.0, size=0.05):
     sc.scenario.gravity = [G * math.sin(th), 0.0, -G * math.cos(th)]
     sc.scenario.duration = duration
     sc.solver.substep = 1e-4
-    sc.solver.iterations = 8      # body-body Gauss-Seidel sweeps; the friction threshold is a 2 % margin
+    # Normal Gauss-Seidel sweeps over the block's samples.  Friction is solved
+    # once per substep per body pair after them (the solver's patch friction),
+    # so its limit mu x N is the face's whole normal load however the sweeps
+    # shared it: the threshold is sharp, not a matter of more iterations.
+    sc.solver.iterations = 8
     sc.set_friction("plane", "block", mu)
     sc.add_body(name="plane", kind="fixed", mesh="plane.stl", material="plane", position=[0, 0, -0.025])
     sc.add_body(name="block", kind="free", mesh="block.stl", material="block", density=1000.0,

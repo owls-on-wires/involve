@@ -387,6 +387,8 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   small and tunable, not measured).
 - Friction is position-level Coulomb: no static/dynamic distinction, no
   velocity dependence.
+- Body-body friction is one patch per body pair: a pair touching at several
+  separate places gets the right total friction at their averaged centroid.
 
 ## Design record
 
@@ -401,3 +403,20 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   hulls, soft contact), Bullet (slop), PhysX/Isaac (no rope, heavy stack),
   Chrono (credible but CPU, heavy, and marginal at groove scale), AGX (built
   for this, commercial).
+- 2026-11-02 (rung 0.4): body-body friction is solved per body pair as one
+  contact patch, not per sample.  After the normal sweeps, the pair's summed
+  normal impulse Λ, its impulse-weighted centroid and mean normal are formed;
+  the bodies' relative tangential motion at the centroid over the substep is
+  cancelled up to μΛ, and the twist about the normal up to μΛ·r̄ (r̄ the
+  impulse-weighted mean distance of the contacts from the centroid).  Reason:
+  per-sample friction, each sample clamped by its own share of the normal
+  load in a Gauss-Seidel sweep, does not sum to μN; a block 2 % inside the
+  stick cone crept at 3·10⁻⁴ m/s (in the direction gravity does not push as
+  much as in the one it does).  Consequence, recorded as a limitation: a
+  pair touching at several separate places (a tube on two lands) gets the
+  right total friction at an averaged point; if rung 3.3's tilt shows that
+  matters, the patch is split by clustering.  Also: `face_distance` uses
+  the face's plane when a point's float32-picked face misses it by less than
+  the query's error (a seam between coplanar triangles), because the
+  edge-to-point direction there gave contact normals up to 25° off and
+  inflated a resting face's normal impulse by 2.9 %.
