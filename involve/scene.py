@@ -1,0 +1,217 @@
+"""The scene: everything a run needs, nothing a run could derive.
+
+Format version 1, JSON, SI units (metres, kilograms, seconds, newtons,
+radians).  Meshes are STL files in the body's own frame, in metres, named
+relative to the scene file.  See INVOLVE-GOAL.md "The scene".
+
+    {
+      "involve_scene": 1,
+      "friction": [["steel", "spectra", 0.10], ...],      # per material pair
+      "bodies": [{"name", "mesh", "kind", "material", "position", "quaternion",
+                  "mass", "com", "inertia" | "density", "axis", "samples",
+                  "grooves"}],
+      "cables": [{"name", "points", "diameter", "EA", "density", "material",
+                  "features": [{"type": "fixed"|"pin"|"knot"|"mass", "s", ...}]}],
+      "drives": [{"body", "type": "angle"|"motor"|"velocity", ...}],
+      "scenario": {"gravity", "duration", "output_rate", "loads", "expect"},
+      "solver": {"spacing", "substep", "iterations"}
+    }
+
+Body kinds: `fixed` (never moves), `free` (6 degrees of freedom), `slide`
+(translates along `axis`, no rotation), `hinge` (rotates about `axis`
+through its position), `driven` (a hinge whose angle a drive prescribes).
+
+Cable features sit at arc length `s` from the cable's first point:
+`fixed` pins the nearest particle to the world; `pin` to a body (the only
+non-emergent attachment: every pin reports the tension ratio across it);
+`knot` makes the particle a bead of `diameter`, optionally with the `hole`
+(body, point, normal) it must stay outside of, for the knot_through
+monitor; `mass` adds a point mass.
+"""
+
+import json
+import os
+from dataclasses import dataclass, field
+
+import numpy as np
+
+SCENE_VERSION = 1
+KINDS = ("fixed", "free", "slide", "hinge", "driven")
+
+
+class SceneError(ValueError):
+    pass
+
+
+@dataclass
+class Body:
+    name: str
+    kind: str = "fixed"
+    mesh: str | None = None            # STL path relative to the scene file
+    material: str = "default"
+    position: list = field(default_factory=lambda: [0.0, 0.0, 0.0])
+    quaternion: list = field(default_factory=lambda: [0.0, 0.0, 0.0, 1.0])   # x y z w
+    mass: float | None = None
+    com: list | None = None            # in the body frame
+    inertia: list | None = None        # 3x3 about the com, body frame
+    density: float | None = None       # used when mass is None and there is a mesh
+    axis: list | None = None           # slide / hinge / driven, world frame
+    samples: float | None = None       # surface sample spacing for body-body contact
+    grooves: list = field(default_factory=list)   # [{radius, pitch, z0, z1, hand, axis_origin, axis}]
+    sample_subset: dict | None = None  # {"radius_min", "radius_max", "z_min", "z_max"} in body frame
+
+
+@dataclass
+class Cable:
+    name: str
+    points: list                       # [[x, y, z], ...] the real route, collapsed state
+    diameter: float
+    EA: float
+    density: float = 970.0
+    material: str = "default"
+    features: list = field(default_factory=list)
+
+
+@dataclass
+class Drive:
+    body: str
+    type: str                          # angle | velocity | motor
+    angle: list | None = None          # [[t, rad], ...] piecewise linear
+    velocity: float | None = None      # rad/s (hinge) or m/s (slide)
+    stall_torque: float | None = None
+    noload_speed: float | None = None  # rad/s
+    duty: list | None = None           # [[t, duty -1..1], ...]
+
+
+@dataclass
+class Scenario:
+    gravity: list = field(default_factory=lambda: [0.0, 0.0, -9.81])
+    duration: float = 1.0
+    output_rate: float = 100.0
+    loads: list = field(default_factory=list)      # [{body, point, force: [[t, fx, fy, fz], ...]}]
+    expect: list = field(default_factory=list)     # [{body, axis, travel, tol}] end-state checks
+
+
+@dataclass
+class SolverSettings:
+    spacing: float = 3e-4              # cable particle spacing (m)
+    substep: float = 1e-4              # s
+    iterations: int = 2
+    contact_margin: float = 2e-4       # m: how far outside a surface contact is tracked
+    penetration_target: float = 1e-6   # m: deeper is a solver event
+    slack_tension: float = 1e-3        # N: below this a segment is slack
+    damping: float = 0.0               # 1/s: velocity decay, for runs that must settle (0 = none)
+    theta: float = 0.5                 # cable time integration: 0.5 trapezoidal (no numerical damping), 1 implicit Euler
+    beta_damping: float = 0.1          # cable stiffness-proportional damping, as a multiple of the substep
+    release_margin: float = 5e-5       # m: a contact particle this far clear of its body is released
+
+
+@dataclass
+class Scene:
+    bodies: list = field(default_factory=list)
+    cables: list = field(default_factory=list)
+    drives: list = field(default_factory=list)
+    friction: list = field(default_factory=list)   # [[mat_a, mat_b, mu], ...]
+    scenario: Scenario = field(default_factory=Scenario)
+    solver: SolverSettings = field(default_factory=SolverSettings)
+    path: str | None = None            # where it was loaded from (meshes are relative to it)
+
+    # -- construction helpers (used by the scene generators) ----------------
+    def add_body(self, **kw):
+        b = Body(**kw)
+        if b.kind not in KINDS:
+            raise SceneError(f"body {b.name}: kind {b.kind!r} is not one of {KINDS}")
+        self.bodies.append(b)
+        return b
+
+    def add_cable(self, **kw):
+        c = Cable(**kw)
+        self.cables.append(c)
+        return c
+
+    def add_drive(self, **kw):
+        d = Drive(**kw)
+        self.drives.append(d)
+        return d
+
+    def set_friction(self, a, b, mu):
+        self.friction = [f for f in self.friction if set(f[:2]) != {a, b}]
+        self.friction.append([a, b, float(mu)])
+
+    def mu(self, a, b):
+        for x, y, m in self.friction:
+            if {x, y} == {a, b} or (x == y == a == b):
+                return m
+        return 0.0
+
+    def body(self, name):
+        for b in self.bodies:
+            if b.name == name:
+                return b
+        raise SceneError(f"no body named {name!r}")
+
+    # -- files ---------------------------------------------------------------
+    def to_dict(self):
+        from dataclasses import asdict
+        d = {"involve_scene": SCENE_VERSION,
+             "friction": self.friction,
+             "bodies": [asdict(b) for b in self.bodies],
+             "cables": [asdict(c) for c in self.cables],
+             "drives": [asdict(x) for x in self.drives],
+             "scenario": asdict(self.scenario),
+             "solver": asdict(self.solver)}
+        return d
+
+    def save(self, path):
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(path, "w") as f:
+            json.dump(self.to_dict(), f, indent=1, default=_json_default)
+        self.path = path
+        return path
+
+    @classmethod
+    def load(cls, path):
+        with open(path) as f:
+            d = json.load(f)
+        if d.get("involve_scene") != SCENE_VERSION:
+            raise SceneError(f"{path}: scene version {d.get('involve_scene')} (this reader: {SCENE_VERSION})")
+        s = cls(path=path)
+        s.friction = d.get("friction", [])
+        s.bodies = [Body(**b) for b in d.get("bodies", [])]
+        s.cables = [Cable(**c) for c in d.get("cables", [])]
+        s.drives = [Drive(**x) for x in d.get("drives", [])]
+        s.scenario = Scenario(**d.get("scenario", {}))
+        s.solver = SolverSettings(**d.get("solver", {}))
+        for b in s.bodies:
+            if b.kind not in KINDS:
+                raise SceneError(f"body {b.name}: kind {b.kind!r}")
+            if b.kind in ("slide", "hinge", "driven") and b.axis is None:
+                raise SceneError(f"body {b.name}: kind {b.kind} needs an axis")
+        return s
+
+    def mesh_path(self, body):
+        if body.mesh is None:
+            return None
+        base = os.path.dirname(os.path.abspath(self.path)) if self.path else os.getcwd()
+        return os.path.join(base, body.mesh)
+
+
+def _json_default(o):
+    if isinstance(o, np.ndarray):
+        return o.tolist()
+    if isinstance(o, (np.floating, np.integer)):
+        return o.item()
+    raise TypeError(type(o))
+
+
+def piecewise(table, t):
+    """Linear interpolation in a [[t, v...], ...] table, clamped at the ends."""
+    tab = np.asarray(table, dtype=float)
+    ts = tab[:, 0]
+    if t <= ts[0]:
+        return tab[0, 1:]
+    if t >= ts[-1]:
+        return tab[-1, 1:]
+    i = int(np.searchsorted(ts, t)) - 1
+    f = (t - ts[i]) / (ts[i + 1] - ts[i])
+    return tab[i, 1:] * (1 - f) + tab[i + 1, 1:] * f
