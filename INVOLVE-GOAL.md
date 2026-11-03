@@ -408,7 +408,10 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   that rate through the masses' own mode on the cord and leaves it ringing:
   rung 2.1's Atwood machine, crossing its 85 Hz mode at 85 mm/s, rings at
   up to 0.55 % of the tension per substep (0.75 % at 1.2 m/s with a 3:1
-  mass ratio), centred on the right tension (window 1e-4).
+  mass ratio), centred on the right tension (window 1e-4).  On rung 2.2's
+  15 ug Spectra cord at theta = 1 the same sweep, by hand at a 2:1 mass
+  ratio (1.3 m/s by the end), rings at up to 1.7 % per substep (windowed
+  2.5e-4); at the rung's 10:9 (0.2 m/s), 1.4e-4.
 
 - Cables in frictional contact run at theta = 1 (implicit Euler).  The
   trapezoidal rule (0.5), which level 0 uses for its energy-conserving
@@ -416,6 +419,11 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   contact particles (rung 1.2: blow-up within milliseconds at 0.5, 0.6 and
   0.75).  Implicit Euler's numerical damping is harmless for quasi-static
   measures; a fast frictional run (rung 1.4, 2.x) will show its cost.
+  Frictionless, the trapezoidal rule also fails for a light cord leaving a
+  surface (rung 2.2: 15 ug particles over a frictionless cylinder blew up
+  within 0.1 s at 0.5; stable at 0.75 and 1): a cord that can touch a
+  body should run at theta = 1 unless its particles are heavy (rung 2.1's
+  0.76 mg run at 0.5).
 - Sliding friction's normal load is the trial solve's reaction capped at
   what the cord's two segment tensions and weight press with.  Dynamic
   normal loads beyond that (a cord slapped onto a surface) get no extra
@@ -807,3 +815,29 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   within 5.5e-3 (known limitations: the arrival kicks' resonance); 22 s.
   By hand at m1 = 0.15, m2 = 0.05 (a = 4.9 m/s^2, 1.2 m/s by the end):
   acceleration within 2e-5, tension windowed 6e-4, raw 7.5e-3.
+- 2026-11-03 (rung 2.2): the Atwood machine at the 1e6 mass ratio passes
+  with no solver change; the scene runs at theta = 1.  Rung 2.1's machine
+  (cylinder, 0.3 m drop, 0.3 s settle, 0.4 s run) with m1 = 100 g, m2 =
+  90 g on rung 0.5's Spectra-like cord (0.36 mm, 485 kg/m^3, EA 6 kN, 0.3 mm
+  spacing): 15 ug a particle, 6.7e6 times lighter than m1, 2212 particles
+  (level2.atwood_light).  At the default theta = 0.5 the cord blew up in the
+  settle, at 0.1 s: the particle at the tangent point where the cord leaves
+  the cylinder - the surface falls away from the vertical run as
+  z^2 / 2R, nanometres - was released and caught every few substeps with
+  almost no reaction either way, the trapezoidal rule leaves its transverse
+  mode (omega dt ~ 60 on 3 kN/m of geometric stiffness) undamped, and the
+  switching kicks grew (0.05 -> 0.12 m/s at that particle) until the cord
+  went (1e5 N).  Rung 2.1's 50x heavier particles never did.  The heavy
+  ends were not the problem: the exact block-tridiagonal solve converged
+  with them at 0.75 and at 1.  Implicit Euler integrates the uniformly
+  accelerated machine exactly and damps only its ringing, so the scene
+  sets theta = 1, as rungs 1.2 - 1.4 do (known limitations: cables that
+  can touch a body).  Not kept as a solver default change: rungs 1.1 and
+  2.1 pass at 0.5 and were validated there.  Result: acceleration of
+  either mass within 1.1e-4 of the derived value; tension at equal heights,
+  windowed (8 periods of the 70 Hz axial mode, 115 ms), within 8.8e-6,
+  raw per substep within 1.4e-4; 29 s.  By hand: m2 = 50 g (a = 3.3 m/s^2,
+  1.3 m/s): acceleration within 5.2e-5, tension windowed 2.5e-4, raw
+  1.7e-2 (known limitations: the arrival kicks' resonance; this rung's
+  tolerance is met at its own scene, 10:9); drop 0.6 m (4212 particles):
+  acceleration 1.1e-4, tension windowed 6.7e-6, raw 1.4e-4, 37 s.

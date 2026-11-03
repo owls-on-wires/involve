@@ -13,7 +13,7 @@ from level1 import G, pulley_cylinder
 
 
 def atwood(folder, m1=0.12, m2=0.10, radius=0.02, drop=0.3, diameter=1e-3, EA=1e4, density=970.0,
-           spacing=1e-3, sections=4096, settle=0.3, run=0.4, substep=1e-4):
+           spacing=1e-3, sections=4096, settle=0.3, run=0.4, substep=1e-4, theta=None):
     """Rung 2.1: the Atwood machine.  Rung 1.1's frictionless FIXED cylinder
     (axis along y, centre at the origin; pulley_cylinder), the cord laid over
     its top half and hanging straight down both sides from the horizontal
@@ -61,6 +61,8 @@ def atwood(folder, m1=0.12, m2=0.10, radius=0.02, drop=0.3, diameter=1e-3, EA=1e
     sc.scenario.duration = settle + run
     sc.solver.spacing = spacing
     sc.solver.substep = substep
+    if theta is not None:               # None: the solver's default (0.5, trapezoidal)
+        sc.solver.theta = theta
     # Settle damping as rung 1.1's (100 /s damps the cord-and-masses axial
     # mode, ~85 Hz here, by e^-15 in 0.3 s).  It also damps the rigid
     # motion, which is why the machine leaves the settle at the terminal
@@ -89,6 +91,32 @@ def atwood(folder, m1=0.12, m2=0.10, radius=0.02, drop=0.3, diameter=1e-3, EA=1e
                 "settle": settle, "run": run, "substep": substep, "radius": radius, "Rc": Rc,
                 "f_axial": f_axial}
 
+
+
+def atwood_light(folder, m1=0.1, m2=0.09):
+    """Rung 2.2: rung 2.1 at the 1e6 mass ratio.  The same machine (the
+    same cylinder, drop, settle and run) with m1 = 100 g, m2 = 90 g (a =
+    g / 19, 0.52 m/s^2: about 0.2 m/s by the end of the run) on a
+    Spectra-like cord at rung 0.5's parameters: 0.36 mm diameter, density
+    485 kg/m^3, EA 6 kN, at 0.3 mm spacing - 15 ug a particle (lam x
+    spacing), 6.7e6 times lighter than m1, 2212 particles over the route.
+
+    theta = 1 (implicit Euler), as the frictional rungs 1.2 - 1.4 run.  At
+    the solver's default trapezoidal 0.5 this cord blows up during the
+    settle, frictionless as it is: the particle at the tangent point where
+    the cord leaves the cylinder (the cylinder falls away from a vertical
+    run as z^2 / 2R, 4 nm at 0.4 mm below the tangent) is released and
+    caught again every few substeps with almost no reaction either way, and
+    each switch kicks it sideways; the trapezoidal rule does not damp the
+    15 ug particle's transverse mode on its 3 kN/m of geometric stiffness
+    (omega dt ~ 60), the kicks grew (0.05 -> 0.12 m/s at that particle by
+    90 ms), and at 0.1 s the cord blew up (1e5 N).  Rung 2.1's 0.76 mg
+    particles, 50 times heavier, do not.  Implicit Euler's damping takes
+    nothing from the measures here: a uniformly accelerated machine is
+    integrated exactly, and only the axial ringing is damped (INVOLVE-GOAL.md,
+    known limitations).  At 0.75 the run was stable over the 0.2 s tried."""
+    return atwood(folder, m1=m1, m2=m2, diameter=0.36e-3, density=485.0, EA=6000.0, spacing=3e-4,
+                  theta=1.0)
 
 def atwood_accel(ans, L1, L2):
     """The derived acceleration (m1's side down) for hanging lengths L1, L2

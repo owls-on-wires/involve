@@ -49,6 +49,13 @@ def test_2_1_atwood(tmp_path):
     That is the discrete cord's dynamics, not the pulley's: it is the same
     on both sides and centred on the derived tension."""
     sc, ans = level2.atwood(str(tmp_path))
+    check_atwood(sc, ans)
+
+
+def check_atwood(sc, ans):
+    """Run an Atwood scene (level2.atwood) and hold its acceleration and
+    tension to 1 % of the derived values (test_2_1_atwood says how each is
+    read and why)."""
     sol = Solver(sc)
     sol.advance(ans["settle"])
     dt = ans["substep"]
@@ -107,3 +114,19 @@ def test_2_1_atwood(tmp_path):
           f"{np.abs(r1).max():.2e} / {np.abs(r2).max():.2e}, mean {r1.mean():+.2e} / {r2.mean():+.2e}")
     assert np.abs(r1w).max() < 0.01 and np.abs(r2w).max() < 0.01, (np.abs(r1w).max(), np.abs(r2w).max())
     assert np.abs(r1).max() < 0.01 and np.abs(r2).max() < 0.01, (np.abs(r1).max(), np.abs(r2).max())
+
+
+def test_2_2_atwood_light(tmp_path):
+    """Rung 2.2: rung 2.1 at the 1e6 mass ratio - m1 = 100 g, m2 = 90 g on a
+    Spectra-like cord of 15 ug particles (rung 0.5's EA 6 kN, 0.36 mm,
+    0.3 mm spacing; level2.atwood_light).  The ladder's question is whether
+    the implicit cable solve converges with ends 6.7e6 times heavier than
+    the particles between them; the measures and the tolerances are rung
+    2.1's, read the same way (check_atwood): acceleration of both masses
+    within 1 % of the derived value, tension at equal heights on both sides
+    within 1 % through the load-cell window (eight periods of the masses'
+    axial mode, here ~70 Hz) and raw per substep.  The cord's own mass is
+    1.7e-4 of the masses', so the derived values sit within 2e-4 of the
+    massless-cord formulae, which the test prints too."""
+    sc, ans = level2.atwood_light(str(tmp_path))
+    check_atwood(sc, ans)
