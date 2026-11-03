@@ -451,9 +451,19 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   angle, contains its reaction (seat_holds, rung 1.5).  Validated only as
   calibration case 6 runs it: a 2d bead on round 64-gon holes of 1.2d,
   1.5d and 1.8d (rim half-angles 37 - 64 deg), pulled 1 deg off the axis,
-  mu 0.1 (also run by hand at 1.3d - 1.9d and at mu 0 and 0.3).  Not
-  validated: a V or a groove, a seat on a moving body, a bead pulled out
-  of its seat sideways.  The cone is tested on its support in 32
+  mu 0.1 (also run by hand at 1.3d - 1.9d and at mu 0 and 0.3), and as
+  rung 2.3 runs it: a free 22 g body hung by a 2d bead in its 1.2d neck,
+  swinging and bouncing to rest on a taut cord (by hand also at 1.5d and
+  1.8d, a 5 deg lean, and dropped 20 um - 5.6 stretches - onto the cord,
+  which bounces it slack and back).  Not validated: a V or a groove, a
+  bead pulled out of its seat sideways.  Known to fail: a body DROPPED
+  onto its knot from much more than its stretch - rung 2.3's body from
+  50 um (with a 1.5d neck) or 100 um (1.2d), 14 - 28 stretches, landing at
+  30 - 44 mm/s on a 3.6 um stretch: the cord goes slack for most of each
+  bounce, the tail and the bead fly free inside the body, and within
+  0.25 s the bead leaves the neck and the body falls (knot_through, where
+  the 100 um run's monitor caught it).  A mechanism whose bodies fall onto
+  slack cords at that ratio is outside what has been run.  The cone is tested on its support in 32
   directions (a polygon 0.5 % outside a round seat's circle), and "touches"
   means within 2 % of the particle's radius of the closest feature, so a
   bead is caught up to ~SEAT_TOUCH r / (2 sin h) off a round seat's centre
@@ -841,3 +851,57 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   1.7e-2 (known limitations: the arrival kicks' resonance; this rung's
   tolerance is met at its own scene, 10:9); drop 0.6 m (4212 particles):
   acceleration 1.1e-4, tension windowed 6.7e-6, raw 1.4e-4, 37 s.
+- 2026-11-03 (rung 2.3): physics model, three changes, found by the first
+  scene in which a MOVING body takes a cable's load through a seat: a free
+  22 g steel bobbin (level2.hang: a round block whose 1.2d neck opens into
+  a counterbore) hung from rung 2.2's 0.36 mm Spectra-like cord by a 2d
+  knot bead under the neck, the cord's top end fixed 0.1 m above; no pin,
+  no joint.  (1) A particle that ARRIVES in a seat (a free one caught by
+  the refresh's speculative entry or push-out, or by k_contact_catch,
+  where contact_query gathers a seat) starts STUCK at the seat's landing
+  point, not slipping: as a slip it was held to one rim edge's plane, and
+  with the body coming down onto it at 20 mm/s it slid along that plane
+  into the other rim edges; the refresh pushed it back out by 3.4 um, a
+  jump no force accounts for, read as 68 N on the segment above the bead
+  under a 0.2 N body.  Whether the seat keeps it is seat_holds' question
+  from the next solve, as for any stuck seated particle.  (2) A contact
+  the refresh releases (its final reaction pulls) stays free for the next
+  substep: it was held ON the surface, so its depth is rounding (7e-17 m),
+  and the push-out branch caught it again at once, every substep - the
+  cord's tail, flung up against the counterbore's ceiling, hung there
+  glued against gravity, its weight released and re-held each refresh.
+  With the default four friction passes no release happens inside the
+  passes (known limitations), so the refresh's was the only one; if the
+  next solve carries the particle back in, k_contact_catch holds it.
+  (3) A particle stuck in a seat since the last substep is not re-projected
+  by the refresh: the seat's depth is gathered in float32 (4e-10 m on this
+  16 mm body), and re-placed by it every substep the bead put +-2.6 % of
+  the hung weight of noise into the 0.3 mm segment above it (EA / l0 =
+  2e7 N/m), while every other segment read the weight exactly.  A stuck
+  particle lands exactly on its body point wherever the body moves, so
+  nothing needs re-placing.  Also seat_holds computes its 32 directions'
+  cosines and sines once per call, not per face (1.8 ms -> 1 ms for a bead
+  on a 64-gon rim; the same values).  The explicit coupling (step 5 of
+  the solver: the bead's reaction to the body in the next substep) needed
+  no change: the bounce on the cord's 6e4 N/m runs at omega dt = 0.82 at
+  the scene's 0.5 ms substep.  Scene: the cord is laid at its rest length,
+  leaning 2 deg, and the body along it with its shoulder on the bead, so
+  the run starts with the body dropping its stretch and the whole hang
+  swinging; settled by velocity damping of twice the swing's angular
+  frequency over 1.5 s (`damping_until`), then 10 s undamped.  The task
+  asked for a start 'slightly below the rest height'; with the cord laid
+  at rest length (a scene's polyline is its rest length) the body can only
+  start at or above it, so the start is the stretch above.  A start that
+  drops the body onto the cord from a gap is a known limitation above.
+  Test: the stretch of the cord, top to bead, within 1 % of the derived
+  stretch; the bead within a cord radius of its seat (rung 1.5's
+  tolerance) and the centre of mass below it within the same; the tension
+  above the knot m g (plus the bead's and the tail's weight, 1e-6 of it)
+  within 1 % every substep of the undamped run, below it the tail's
+  weight within 1 % of m g; over the last second the centre of mass moves
+  less than a particle spacing and the body turns less than 1 deg.
+  Result: tension above the knot within 6.4e-8 of the derived value, below
+  it exact to 4 digits; stretch 3.584 um, error under 0.1 nm; bead 3 nm
+  off its seat; centre of mass 3.3 nm from the derived height; last
+  second 64 nm of residual swing, 3.6e-5 deg; peak segment 0.42 N (the
+  dropped stretch's 2 m g = 0.43 N); 164 s.

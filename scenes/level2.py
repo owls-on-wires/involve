@@ -9,7 +9,7 @@ import os
 import numpy as np
 
 from involve import Scene
-from level1 import G, pulley_cylinder
+from level1 import G, _rotation_between, pulley_cylinder
 
 
 def atwood(folder, m1=0.12, m2=0.10, radius=0.02, drop=0.3, diameter=1e-3, EA=1e4, density=970.0,
@@ -133,3 +133,190 @@ def atwood_travel(ans, L1_0, L2_0, v0, t):
     w = math.sqrt(2 * ans["lam"] * ans["g"] / ans["M"])
     t = np.asarray(t, float)
     return (A / w ** 2) * (np.cosh(w * t) - 1.0) + (v0 / w) * np.sinh(w * t)
+
+
+def revolve(profile, sections):
+    """A solid of revolution about z, in its own frame: `profile` a closed
+    loop of (r, z) points, every r > 0 (the solid has a bore on its axis),
+    swept as a regular `sections`-gon whose FLAT sides are at each r (its
+    apothem is r, as level1.holed_plate's hole: a bead resting on a bore's
+    rim rests on its flats, at the radius the scene names).  Built face by
+    face - each profile edge a strip of quads round the axis - so it needs no
+    polygon or boolean library; returned as a trimesh with its winding fixed
+    (the caller checks it is watertight)."""
+    import trimesh
+    prof = np.asarray(profile, float)
+    m = len(prof)
+    a = (np.arange(sections) + 0.5) * 2 * math.pi / sections
+    scale = 1.0 / math.cos(math.pi / sections)           # circumradius from the apothem
+    V = np.concatenate([np.stack([r * scale * np.cos(a), r * scale * np.sin(a), np.full(sections, z)], axis=1)
+                        for r, z in prof])
+    F = []
+    for k in range(m):
+        k2 = (k + 1) % m
+        for j in range(sections):
+            j2 = (j + 1) % sections
+            p, q, s, t = k * sections + j, k2 * sections + j, k2 * sections + j2, k * sections + j2
+            F += [[p, q, s], [p, s, t]]
+    tm = trimesh.Trimesh(vertices=V, faces=np.array(F), process=True)
+    trimesh.repair.fix_normals(tm)
+    return tm
+
+
+def bobbin(radius_out, height, radius_neck, neck, radius_bore, sections):
+    """Rung 2.3's body: a round block with a stepped through-hole on its
+    axis - a narrow NECK of radius `radius_neck` down `neck` from the top
+    face (z = 0), then a wide counterbore of `radius_bore` down to the
+    bottom face (z = -height).  A cord threaded down the neck with a knot
+    bead below it hangs the block by the neck's bottom rim (the shoulder):
+    the bead sits in the counterbore, so the block's centre of mass, near
+    its middle, hangs BELOW the bead.  Why not a plain plate with a hole:
+    hung by a bead under its bottom face, a plate's centre of mass is above
+    the point it hangs from - an inverted pendulum about the bead, which
+    the cord in the hole would have to hold upright."""
+    prof = [(radius_neck, 0.0), (radius_out, 0.0), (radius_out, -height), (radius_bore, -height),
+            (radius_bore, -neck), (radius_neck, -neck)]
+    return revolve(prof, sections)
+
+
+def hang(folder, mass_density=7850.0, radius_out=8e-3, height=16e-3, neck=1e-3, radius_bore=3e-3,
+         hole_d=1.2, bead_d=2.0, mu=0.1, diameter=0.36e-3, EA=6000.0, density=485.0, length=0.1, tail=3e-3,
+         lean_deg=2.0, gap=0.0, sections=64, spacing=0.3e-3, substep=5e-4, settle=1.5, run=10.0):
+    """Rung 2.3: a FREE body hanging from a cable by a knot bead in its hole.
+    The body is a steel `bobbin` (density `mass_density`: its mass, centre
+    of mass and inertia come from the mesh): a round block with a neck of
+    `hole_d` cord diameters down from its top face into a wide counterbore.
+    The cord - rung 2.2's Spectra-like 0.36 mm, EA 6 kN, at the ladder's
+    0.3 mm spacing - runs from a FIXED particle at its top (the world
+    origin) `length` down through the neck to a knot bead of `bead_d` x d
+    (rung 1.5's 2d bead against its 1.2d hole), with a short free `tail`
+    below the bead hanging in the counterbore.  Nothing else: no pin, no
+    joint, no body-body contact.  The body hangs because the bead does not
+    fit the neck; the seat (solver.py, rung 1.5) is the only thing that can
+    transmit the weight.
+
+    Start.  The cord is laid straight at its rest length, leaning
+    `lean_deg` from the vertical in the x-z plane, and the body is laid
+    along it (its axis on the cord) `gap` above where its shoulder would
+    rest on the bead - at the default 0, on the bead.  The cord then carries
+    nothing, so the body starts its stretch (3.6 um) above where it hangs:
+    the run starts with the body dropping onto the cord, bouncing on it,
+    and the whole thing swinging from the fixed end as a pendulum, the body
+    pivoting on the bead.  (A start below the rest height would need the
+    cord laid stretched, and a scene's polyline is its rest length.  A gap
+    drops the body onto a cord that its bounce takes slack again: 20 um
+    survives, 50 - 100 um does not - INVOLVE-GOAL.md, known limitations.)
+
+    The substep, 0.5 ms, keeps the explicit coupling of the body to the
+    cord (solver.py step 5) well inside its bound: the bounce on the cord's
+    EA / length runs at omega dt = 0.82 (under 2), and the swing moves a
+    particle ~17 um a substep, a tenth of the cord's radius.  Velocity
+    damping (`damping_until` = `settle`) brings it to rest; then it runs
+    `run` s undamped.  The damping coefficient is twice the swing's angular
+    frequency (critical for the slowest mode, the pendulum; the bounce, on
+    the cord's ~1 kHz axial spring, is underdamped at the same rate and also
+    damped by the implicit cable solve).
+
+    Why the lean is small: the cord leaves the neck's top through 36 um of
+    radial clearance (1.2d on d), so the cord and the body's axis may part
+    by (R_h - r) / neck, ~2 deg, before the cord touches the neck's top edge.
+    The swing starts with them aligned and the double pendulum's fast mode
+    (the body rocking on the bead) carries only a fraction of the lean.
+
+    The answer, derived (all from the parameters and the mesh):
+    - the tension just above the knot is the weight of everything below
+      it: the body (m g) plus the cord from the bead down - the bead's
+      particle and the tail, lam (tail + spacing / 2) g, 1e-6 of m g here;
+      just below the knot, the tail's weight less its first half segment,
+      lam (tail - spacing / 2) g: ~0.
+    - the cord from the fixed end to the bead, of rest length `length`,
+      stretches to length + (T_b length + lam g length^2 / 2) / EA, T_b the
+      tension just above the bead (the cord's own weight adds the second
+      term: its tension grows by lam g per metre upward).
+    - the body hangs with its centre of mass straight below the bead's
+      centre, by the seat's depth sqrt(R_b^2 - R_h^2) under the shoulder
+      plus the shoulder's height over the centre of mass (the bead touches
+      the neck's rim: rung 1.5's rest position).
+    So the body's centre of mass rests at z = -(stretched length) - that
+    distance, straight below the fixed end."""
+    import trimesh  # noqa: F401  (revolve builds with it)
+    os.makedirs(folder, exist_ok=True)
+    d = diameter
+    r = d / 2
+    R_h = hole_d * d / 2
+    R_b = bead_d * d / 2
+    if R_b <= R_h:
+        raise ValueError("the bead fits the neck: nothing would hang the body")
+    if radius_bore < R_b + r:
+        raise ValueError("the counterbore must clear the bead")
+    tm = bobbin(radius_out, height, R_h, neck, radius_bore, sections)
+    assert tm.is_watertight and tm.is_volume
+    tm.export(os.path.join(folder, "bobbin.stl"))
+    tm.density = mass_density
+    m_body = float(tm.mass)
+    com = np.asarray(tm.center_mass, float)          # body frame: on the axis, below the top face
+    # The bead's centre at rest, body frame: on the axis, the seat's depth
+    # below the shoulder (z = -neck).
+    seat = np.array([0.0, 0.0, -neck - math.sqrt(R_b ** 2 - R_h ** 2)])
+    hang_arm = float(np.linalg.norm(seat - com))     # bead centre to centre of mass
+    if com[2] >= seat[2]:
+        raise ValueError("the centre of mass is above the bead: it would not hang")
+    if seat[2] - tail < -height + r:
+        raise ValueError("the tail would reach out of the counterbore")
+    # whole spacings, so the bead is a particle exactly (resample keeps the ends)
+    length = round(length / spacing) * spacing
+    tail = round(tail / spacing) * spacing
+
+    lean = math.radians(lean_deg)
+    u = np.array([math.sin(lean), 0.0, -math.cos(lean)])      # down the cord
+    p_top = np.zeros(3)
+    p_bead = p_top + u * length
+    p_tail = p_bead + u * tail
+    # The body: its axis (+z) along -u, up the cord; the seat point `gap`
+    # up the cord from the bead.
+    q = list(_rotation_between([0.0, 0.0, 1.0], -u))
+    Rq = _quat_matrix(q)
+    position = p_bead - u * gap - Rq @ seat
+
+    lam = density * math.pi * r ** 2
+    # the slowest mode: the pendulum, cord plus the body hung below the bead
+    # (a point mass at the cord's end plus the arm: the simple pendulum of
+    # the whole length is within a few % and only sets the damping)
+    w_swing = math.sqrt(G / (length + hang_arm))
+    damping = 2.0 * w_swing
+
+    sc = Scene()
+    sc.scenario.gravity = [0.0, 0.0, -G]
+    sc.scenario.duration = settle + run
+    sc.solver.spacing = spacing
+    sc.solver.substep = substep
+    sc.solver.theta = 1.0            # a cord that can touch a body: implicit Euler (known limitations)
+    sc.solver.damping = damping
+    sc.solver.damping_until = settle
+    sc.add_body(name="bobbin", kind="free", mesh="bobbin.stl", material="steel", density=mass_density,
+                position=list(position), quaternion=q)
+    sc.set_friction("cord", "steel", mu)
+    hole = {"body": "bobbin", "point": [0.0, 0.0, -neck / 2], "normal": [0.0, 0.0, -1.0]}
+    sc.add_cable(name="cable", points=[list(p_top), list(p_bead), list(p_tail)], diameter=d, EA=EA,
+                 density=density, material="cord",
+                 features=[{"type": "fixed", "s": 0.0},
+                           {"type": "knot", "s": length, "diameter": 2 * R_b, "hole": hole}])
+    sc.save(os.path.join(folder, "hang.json"))
+
+    T_above = (m_body + lam * (tail + spacing / 2)) * G
+    T_below = lam * (tail - spacing / 2) * G
+    stretched = length + (T_above * length + lam * G * length ** 2 / 2) / EA
+    z_com = -stretched - hang_arm
+    return sc, {"m_body": m_body, "W": m_body * G, "T_above": T_above, "T_below": T_below, "lam": lam,
+                "length": length, "stretched": stretched, "stretch": stretched - length, "hang_arm": hang_arm,
+                "com_rest": np.array([0.0, 0.0, z_com]), "seat": seat, "com": com, "R_b": R_b, "R_h": R_h,
+                "neck": neck, "settle": settle, "run": run, "substep": substep, "spacing": spacing,
+                "damping": damping, "w_swing": w_swing, "EA": EA, "gap": gap, "lean_deg": lean_deg,
+                "f_bounce": math.sqrt(EA / length / m_body) / (2 * math.pi)}
+
+
+def _quat_matrix(q):
+    x, y, z, w = q
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])

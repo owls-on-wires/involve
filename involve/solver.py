@@ -69,8 +69,12 @@ One substep:
    a surface within the next substep becomes a contact before it crosses
    (speculative entry); one already inside is pushed out.  New contacts
    slip if they arrive sliding or the pair is frictionless (mu = 0 never
-   sticks), else stick; a slipping contact whose slide stopped (under
-   SLIDE_EPS) sticks; a contact whose final reaction pulls is released.
+   sticks), else stick - except one arriving into a seat, which sticks at
+   the seat's landing point (rung 2.3); a slipping contact whose slide
+   stopped (under SLIDE_EPS) sticks; a contact whose final reaction pulls
+   is released, and stays free for the next substep (rung 2.3: caught again
+   at once by its rounding-level depth, it was glued to any surface it hung
+   under).
 
 Cables in frictional contact need theta = 1 (rung 1.2): the trapezoidal rule
 is unstable under the stick / slip / free switching of contact particles
@@ -124,6 +128,20 @@ friction angle (k_friction_update).  Slip planes (k_cable_known) are the
 closest feature's: a bead sliding in along one side of a rim touches only
 that side.  Only the refresh and the catch query seats, for the body they
 chose, after the closest feature has decided there is a contact.
+
+Seats on moving bodies (rung 2.3: a free body hung by a knot bead in its
+hole).  A particle that ARRIVES in a seat - a free one caught by the
+refresh or the catch where the seat gathers several features - is stuck at
+the seat's landing point, not slipped: slipping, it was held to one rim
+edge's plane, slid along it into the others as the hole's body came down
+onto it, and the refresh pushed it back out by microns, a jump that read
+as 68 N on a 0.3 mm Spectra segment.  A particle stuck in a seat since the
+last substep is not re-projected by the refresh: the seat's depth is
+float32 (seat_hit), and re-placing the bead by it each substep put
++-2.6 % of the hung weight of noise into the segment above it.  A stuck
+particle lands exactly on its body point (k_cable_known), wherever the
+body has moved, so nothing needs re-placing; the body takes the bead's
+reaction in the next substep (step 5).
 
 The turning stretch (rung 1.3's known error, solved in rung 1.4): linearised
 once per substep, a segment that TURNS through alpha in a substep ends
@@ -608,8 +626,17 @@ def seat_holds(pl: vec3d, b: int, face: int, r: f64, F: vec3d, mu: f64, mesh_id:
         e1 = wp.normalize(wp.cross(af, wp.vec3(0.0, 1.0, 0.0)))
     e2 = wp.cross(af, e1)
     smax = vec_dirs()
+    # the directions' cosines and sines, once (rung 2.3: evaluated per face
+    # inside the loop below, 2 x 32 per rim face, they made this one
+    # thread - a stuck bead on a 64-gon rim, 256 faces - 1.8 ms a call;
+    # the values are the same, computed the same way)
+    dc = vec_dirs()
+    ds = vec_dirs()
     for j in range(SEAT_DIRS):
         smax[j] = float(-1.0e30)
+        th = float(2.0 * math.pi) * float(j) / float(SEAT_DIRS)
+        dc[j] = wp.cos(th)
+        ds[j] = wp.sin(th)
     muf = wp.float32(mu)
     query2 = wp.mesh_query_aabb(mesh_id, p32 - hv, p32 + hv)
     k2 = int(0)
@@ -623,13 +650,11 @@ def seat_holds(pl: vec3d, b: int, face: int, r: f64, F: vec3d, mu: f64, mesh_id:
                 x2 = wp.dot(pk, e2)
                 rho = muf / (ca * ca)
                 for j in range(SEAT_DIRS):
-                    th = float(2.0 * math.pi) * float(j) / float(SEAT_DIRS)
-                    smax[j] = wp.max(smax[j], x1 * wp.cos(th) + x2 * wp.sin(th) + rho)
+                    smax[j] = wp.max(smax[j], x1 * dc[j] + x2 * ds[j] + rho)
     f1 = wp.dot(f, e1)
     f2 = wp.dot(f, e2)
     for j in range(SEAT_DIRS):
-        th = float(2.0 * math.pi) * float(j) / float(SEAT_DIRS)
-        if f1 * wp.cos(th) + f2 * wp.sin(th) > smax[j]:
+        if f1 * dc[j] + f2 * ds[j] > smax[j]:
             return 0
     return 1
 
@@ -1587,6 +1612,10 @@ def k_contact_catch(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
     n = wp.quat_rotate(Q[best], best_dir)
     land = best_cl + best_dir * r
     ctype[i] = C_SLIP
+    if seated != 0:
+        # into a seat: held at its landing point (k_particle_contacts,
+        # speculative entry, says why)
+        ctype[i] = C_STICK
     cfmode[i] = 0
     cbody[i] = best
     clocal[i] = land
@@ -1664,6 +1693,7 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
     if t == C_FIXED or t == C_PIN:
         return
     r = rad[i]
+    released = int(0)
     if t == C_STICK or t == C_SLIP:
         # Stick / slip was decided by the friction iteration inside the
         # substep (k_friction_update); here only release, from the final
@@ -1675,6 +1705,7 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
         mu = mu_table[pmat[i], bmat[b0]]
         if N <= f64(0.0):
             t = C_FREE
+            released = 1
         elif mu <= f64(0.0):
             # Frictionless: nothing holds the particle tangentially, ever.
             # Without this a particle that touches sticks for its first
@@ -1758,10 +1789,27 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
         cbody[i] = -1
         return
     if t == C_FREE:
+        if released != 0:
+            # Let go because the surface would have to pull (above): it
+            # stays free for the next substep, whatever its depth.  It was
+            # held ON the surface, so its depth is rounding (1e-17 m), and
+            # as a free particle 'inside' the push-out below caught it
+            # again at once - every substep: a cord's tail lying against
+            # the ceiling of a hole's counterbore (rung 2.3) hung there,
+            # glued, its weight released and re-held each refresh.  If the
+            # next solve carries it back into the body, the passes catch
+            # it (k_contact_catch).
+            if best_depth > f64(0.0):
+                x[i] = x[i] + best_n * best_depth
+            ctype[i] = C_FREE
+            cbody[i] = -1
+            return
         if best_depth > f64(0.0):
             x[i] = x[i] + best_n * best_depth
             contact_depth[i] = best_depth
             t = arrival_state(i, x, xp, v, dt, Xp, Qp, X, Q, best, best_n, pmat, bmat, mu_table, cslide)
+            if seated != 0:
+                t = C_STICK                 # arriving into a seat (rung 2.3: see below)
             cN[i] = f64(0.0)
         else:
             # Speculative entry (rung 1.1): a free particle that will reach
@@ -1784,6 +1832,21 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
                 cbody[i] = -1
                 return
             t = arrival_state(i, x, xp, v, dt, Xp, Qp, X, Q, best, best_n, pmat, bmat, mu_table, cslide)
+            if seated != 0:
+                # Arriving into a seat (rung 2.3): stuck at the seat's
+                # landing point, not slipping.  A slip is held to ONE
+                # feature's plane (k_cable_known), and a particle that
+                # arrives touching several - a bead on a hole's whole rim,
+                # the hole's body falling onto it at 20 mm/s - slid along
+                # that one rim edge's plane into the others, and the refresh
+                # pushed it back out by microns: a position jump no force
+                # accounts for, 68 N on the 0.3 mm Spectra segment above
+                # the bead.  Held at the seat's landing point (contact_query
+                # clears every feature it touches), it lands on the seat
+                # and nowhere else; whether the seat can keep it is
+                # k_friction_update's question from the next solve on
+                # (seat_holds; released if the seat would have to pull).
+                t = C_STICK
             cN[i] = f64(0.0)
             fric_force[i] = vec3d()
             ckt[i] = f64(0.0)
@@ -1798,6 +1861,20 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
         if best_depth < -release_margin:
             ctype[i] = C_FREE
             cbody[i] = -1
+            return
+        if seated != 0 and t == C_STICK and ctype[i] == C_STICK and cbody[i] == best:
+            # Stuck in a seat since the last substep (rung 2.3): left where
+            # the solve put it, on its body point, not re-projected.  The
+            # seat's depth is gathered in float32 (contact_query), 4e-10 m
+            # on a 16 mm body: re-placed by it every substep, the bead
+            # jittered by that much, and on the 0.3 mm Spectra segment above
+            # it (EA / l0 = 2e7 N/m) that read as +-2.6 % of the hung
+            # weight, every substep, while the rest of the cord was exact.
+            # The point it is held to was placed when it was caught - on the
+            # seat - and a stuck particle does not move on the body.
+            ctype[i] = t
+            cnormal[i] = best_n
+            cnormal_local[i] = wp.quat_rotate_inv(Q[best], best_n)
             return
         if best_depth > f64(0.0):
             contact_depth[i] = best_depth

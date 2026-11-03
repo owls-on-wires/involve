@@ -1,8 +1,11 @@
 """Level 2: a cable and a moving body (INVOLVE-GOAL.md, test ladder)."""
 
+import math
+
 import numpy as np
 
 import level2
+from involve.monitors import Monitors
 from involve.solver import Solver
 
 
@@ -130,3 +133,122 @@ def test_2_2_atwood_light(tmp_path):
     massless-cord formulae, which the test prints too."""
     sc, ans = level2.atwood_light(str(tmp_path))
     check_atwood(sc, ans)
+
+
+def _rot(q):
+    """Rotation matrix of the unit quaternion q = (x, y, z, w)."""
+    x, y, z, w = q
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def test_2_3_hang(tmp_path):
+    """Rung 2.3: a FREE rigid body hanging from a cable by a knot bead in its
+    hole - no pin, no joint (level2.hang: a 22 g steel bobbin, its neck 1.2d
+    on rung 2.2's 0.36 mm Spectra-like cord, the 2d bead below the neck in
+    the counterbore, the cord's top end fixed 0.1 m above).  The first rung
+    in which a moving body takes cable forces through a seat (rung 1.5
+    validated seats on a fixed body only).  The cord is laid at rest length
+    leaning 2 deg, the body along it with its shoulder on the bead: the run
+    starts with the body dropping onto the cord's stretch and the whole
+    thing swinging, damped to rest over the settle (`damping_until`), then
+    10 s undamped.
+
+    The ladder's pass, each property derived from the scene (level2.hang's
+    docstring derives every number):
+
+    - the body hangs: knot_through is silent and the bead stays stuck in
+      its seat through the undamped run; and it hangs where the cord's
+      stretch puts it.  Two checks make that height: (a) the cord from its
+      fixed end to the bead is its rest length plus the stretch its
+      tension makes (T_b L / EA + lam g L^2 / 2 EA), within 1 % of that
+      stretch (the tolerance of the tension it comes from); (b) the body
+      hangs from the bead - the bead's centre, in the body's frame, within
+      a cord radius of the seat rung 1.5 derives (on the neck's rim,
+      sqrt(R_b^2 - R_h^2) below the shoulder; the tolerance rung 1.5 holds
+      its seat to) and the centre of mass straight below the bead (the
+      horizontal offset within the same radius).  The body's height is (a)
+      plus (b), and is printed against the derived figure.
+    - the knot bears the full weight: the tension in the segment above the
+      bead is m g (plus the 1e-6 of it the bead and tail weigh) within 1 %,
+      raw, every substep of the undamped run; the segment below it carries
+      the tail's weight (~0: 1.4e-6 N), within 1 % of m g.
+    - nothing drifts over the 10 s: through the last second the centre of
+      mass moves less than one particle spacing and the body turns less
+      than 1 deg.
+
+    And nothing blows up on the way: no segment of the cord ever carries
+    more than twice the 2 m g a load dropped onto a spring peaks at.  The
+    start is checked to be a real swing (the centre of mass starts several
+    millimetres off the vertical through the fixed end), so the run tests
+    a body brought to rest by the cord, not one laid there."""
+    sc, ans = level2.hang(str(tmp_path))
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    (kn,) = mon.knots
+    kb = kn["particle"]
+    top = sol.x.numpy()[0].copy()                 # the fixed end (particle 0)
+    dt = ans["substep"]
+    n = int(round((ans["settle"] + ans["run"]) / dt))
+    X0 = sol.X.numpy()[0].copy()
+    ts, Xs, Qs, Ta, Tb, Tmax, cts, beads = [], [], [], [], [], [], [], []
+    for k in range(n):
+        sol.substep()
+        st = sol.state()
+        mon.check(st)
+        T = st["tension"]
+        ts.append(st["t"])
+        Xs.append(st["X"][0])
+        Qs.append(st["Q"][0])
+        Ta.append(T[kb - 1])                      # the segment above the bead (particle kb - 1 to kb)
+        Tb.append(T[kb])                          # the segment below it
+        Tmax.append(float(np.max(T)) if np.all(np.isfinite(T)) else np.inf)
+        cts.append(st["ctype"][kb])
+        beads.append(st["x"][kb])
+    ts, Xs, Qs, Ta, Tb, Tmax, cts, beads = map(np.array, (ts, Xs, Qs, Ta, Tb, Tmax, cts, beads))
+    assert np.all(np.isfinite(sol.x.numpy()))
+    W = ans["W"]
+    r = sc.cables[0].diameter / 2
+    run = ts > ans["settle"]
+    last = ts > ts[-1] - 1.0
+    com0 = ans["com"]                              # the scene frame's centre of mass (solver X is the com)
+
+    # The start is a swing: the com starts off the vertical through the fixed end.
+    off0 = np.hypot(*(X0[:2] - top[:2]))
+    # Where it hangs.
+    stretched = np.linalg.norm(beads - top, axis=1)
+    bead_loc = np.array([_rot(q).T @ (b - X) + com0 for q, X, b in zip(Qs, Xs, beads)])
+    seat_err = np.linalg.norm(bead_loc - ans["seat"], axis=1)
+    below = np.hypot(*(Xs[:, :2] - beads[:, :2]).T)          # com's horizontal offset from the bead
+    height_err = Xs[:, 2] - (top[2] + ans["com_rest"][2])
+    # Drift over the last second.
+    move = np.linalg.norm(Xs[last] - Xs[last][0], axis=1).max()
+    R0 = _rot(Qs[last][0])
+    turn = max(math.degrees(math.acos(np.clip((np.trace(R0.T @ _rot(q)) - 1) / 2, -1, 1))) for q in Qs[last])
+    print(f"hang: m = {ans['m_body'] * 1e3:.3f} g, W = {W:.6f} N; start {off0 * 1e3:.2f} mm off the vertical; "
+          f"events {[e.as_dict() for e in mon.events]}")
+    print(f"  tension above the knot (undamped run) {Ta[run].min():.6f}..{Ta[run].max():.6f} N, derived "
+          f"{ans['T_above']:.6f} (worst {np.abs(Ta[run] / ans['T_above'] - 1).max():.2e}); below "
+          f"{Tb[run].min():.3e}..{Tb[run].max():.3e} N, derived {ans['T_below']:.3e}; peak segment "
+          f"{Tmax.max():.4f} N (bound {4 * W:.4f})")
+    print(f"  cord top to bead {stretched[last].mean() * 1e3:.6f} mm, derived {ans['stretched'] * 1e3:.6f} (rest "
+          f"{ans['length'] * 1e3:.4f}, stretch {ans['stretch'] * 1e6:.3f} um; error "
+          f"{(stretched[last] - ans['stretched']).min() * 1e9:+.1f}..{(stretched[last] - ans['stretched']).max() * 1e9:+.1f} nm)")
+    print(f"  bead off its seat up to {seat_err[run].max() * 1e6:.3f} um, com off the bead's vertical up to "
+          f"{below[last].max() * 1e6:.3f} um (r = {r * 1e6:.0f} um); com height vs derived "
+          f"{height_err[last].min() * 1e6:+.4f}..{height_err[last].max() * 1e6:+.4f} um")
+    print(f"  last second: com moved {move * 1e9:.2f} nm (spacing {ans['spacing'] * 1e3:.2f} mm), turned "
+          f"{turn:.2e} deg; bead stuck through the run: {bool(np.all(cts[run] == 3))}")
+    assert off0 > 10 * ans["spacing"], off0
+    assert mon.events == []
+    assert np.all(cts[run] == 3), "the bead left its seat during the undamped run"
+    assert Tmax.max() < 4 * W, Tmax.max()
+    assert np.all(np.abs(Ta[run] / ans["T_above"] - 1) < 0.01), np.abs(Ta[run] / ans["T_above"] - 1).max()
+    assert np.all(np.abs(Tb[run] - ans["T_below"]) < 0.01 * W), np.abs(Tb[run] - ans["T_below"]).max()
+    assert np.all(np.abs(stretched[last] - ans["stretched"]) < 0.01 * ans["stretch"]), \
+        (stretched[last].min(), stretched[last].max(), ans["stretched"])
+    assert np.all(seat_err[run] < r), seat_err[run].max()
+    assert np.all(below[last] < r), below[last].max()
+    assert move < ans["spacing"], move
+    assert turn < 1.0, turn
