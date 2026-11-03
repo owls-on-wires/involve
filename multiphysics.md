@@ -297,14 +297,197 @@ temperature, fluid regions with viscosity and density); and circuit elements
 tier 3 already allows. The trajectory grows by per-node temperature, per-body
 heat flow, field forces and circuit state. Rendering stays outside.
 
-## 5. Cases a mechanism-focused classical multiphysics simulator should cover
+## 5. Boundaries: the names, port-based modelling, and the tests
+
+Everything in section 4 rests on cutting a mechanism into pieces that are
+simulated separately and joined. The idea has a name in every field, and
+whether a cut is legitimate has definite tests.
+
+### The names
+
+- **Reduced-order model (ROM).** The component's full equations projected
+  onto a few variables. A railgun's inductance gradient is Maxwell's
+  equations reduced to one function of position. The structural version is
+  **substructuring** or **component mode synthesis** (Craig-Bampton): a part's
+  finite element model reduced to its interface degrees of freedom plus a few
+  internal modes, then assembled.
+- **Surrogate, metamodel, response surface.** A fitted function of the
+  inputs (table, polynomial, neural network) standing in for the component,
+  without deriving it from the equations. A force table is a surrogate.
+- **Lumped-parameter, 0-D / 1-D model.** A handful of ODEs with no spatial
+  extent: the motor as resistance, inductance and torque constant; a dashpot
+  as a rate. mk2's `mechanics.py` is a 1-D model of its whole mechanism,
+  which is why Involve exists to check it.
+- **Behavioural model.** The electronics term: a SPICE or IBIS model that
+  describes a chip's terminals without its transistors.
+- **Co-simulation.** The component stays a running program; the solvers
+  exchange values at a fixed rate. The **Functional Mock-up Interface (FMI)**
+  packages such a component for Simulink, Modelica tools and others. The
+  tier-3 controller stepped in lockstep is co-simulation.
+- **Submodelling, global-local analysis.** The reverse direction: run the
+  coarse system, then drive a detailed model of one region from its boundary
+  values. The tier-2 capstan sub-scene at 0.05 mm is this.
+- **System simulation versus component simulation.** The commercial split:
+  3-D CFD and FEA for components; Amesim, Simulink, Modelica for the system
+  they plug into.
+
+### Port-based modelling and bond graphs
+
+The unifying view is **port-based modelling**. Every component is a box with
+ports; each port carries a conjugate pair whose product is power:
+
+| Domain | Effort | Flow |
+|---|---|---|
+| translation | force | velocity |
+| rotation | torque | angular velocity |
+| electrical | voltage | current |
+| hydraulic / pneumatic | pressure | volume flow |
+| thermal | temperature | entropy flow (or heat flow, pseudo-bond) |
+| magnetic | magnetomotive force | flux rate |
+
+**Bond graphs** (Paynter, 1961) are the notation: components as elements
+(inertia I, compliance C, resistance R, sources Se / Sf, transformers TF,
+gyrators GY), connected at 0-junctions (common effort, flows sum) and
+1-junctions (common flow, efforts sum). A motor is a gyrator between the
+electrical and rotational domains; a lead screw is a transformer; a capstan
+is a modulated resistance. Because every bond carries power, interconnecting
+components cannot create or destroy energy: the graph is consistent by
+construction. **Port-Hamiltonian systems** are the modern formalisation of
+the same idea, with the same guarantee, in the language of state-space
+models; Modelica's acausal connectors are its engineering implementation,
+with a compiler that sorts the equations, finds algebraic loops and reduces
+the DAE index.
+
+If the exchange between a component and the rest of a mechanism can be
+written as a few such pairs, the component can be cut out and modelled
+separately. If it cannot, it cannot.
+
+### The tests for a boundary
+
+A boundary that fails any of these will leak.
+
+1. **Separation of time scales.** The component's internal dynamics settle
+   much faster than the system moves, so its behaviour depends on its present
+   inputs and not on their history. A magnetic field round an armature at
+   bench speed: yes. The velocity skin effect at 2 km/s: no, the current
+   distribution has memory. The motor's electrical time constant is
+   milliseconds against a 2 s stroke, so the torque-speed line holds, until a
+   current limiter oscillates at the mechanism's own rate.
+2. **A low-dimensional interface.** Count the port variables. A pin with a
+   tension ratio has two. A cord that can leave its groove and land on the
+   next turn has no fixed set: what crosses the boundary depends on topology
+   the box cannot know. This is why drum winding is emergent and the capstan
+   wrap is prescribed.
+3. **The inside does not depend on the outside's details.** The outputs
+   depend on what crosses the ports, not on what the surroundings look like.
+   A capstan's ratio depends on mu and wrap angle only: a good boundary. A
+   collar's friction depends on where on the land it touches, which depends
+   on the tilt the rest of the stack imposes: a bad one.
+4. **Memory, if any, is captured by named state variables.** A thermal mass
+   inside the box is fine if the box carries a temperature; hysteresis in a
+   latch is fine if it carries a magnetisation. Memory nobody named is where
+   surrogates fail silently.
+5. **No stiff algebraic loop across the boundary.** If both sides respond
+   instantaneously and strongly to each other, exchanging values once per
+   step is unstable (the added-mass instability in fluid-structure
+   interaction). A stiff coupling is solved monolithically or given a
+   compliance. Cables on rigid bodies are such a loop, which is why Involve
+   puts both in one solve.
+6. **Both sides can be validated separately.** The component has a known
+   answer of its own, and the port variables are measurable on the real
+   device. Two parallel rails have a textbook inductance gradient; tension
+   across a pin can be read with a load cell. A boundary whose port variables
+   nobody can observe cannot be trusted.
+7. **The question is not inside the box.** Decisive and often forgotten. To
+   ask whether the cord jumps off the lip, the lip cannot be a table. To ask
+   the muzzle velocity, the field can be. The same component is a valid box
+   for one question and an invalid one for the next.
+
+The tier table in INVOLVE-GOAL.md is a record of these decisions: each row
+names a component, which side of the boundary it sits on, and the condition
+under which it moves. The rule that every change of boundary is written down
+with its reason keeps the boundaries honest as the questions change.
+
+### A proposed strategy: a port graph as an input file
+
+Proposal (2026-11-03): a future Involve accepts, alongside the scene, a
+bond graph of the mechanism; from the graph it chooses a specialised solver
+per component, runs them, and combines the results into larger coupled
+simulations where needed.
+
+Assessment: right as the organising idea for everything *around* the 3-D
+core, wrong as the top-level description of the core itself, and dangerous
+unless the graph is treated as a hypothesis rather than a decomposition.
+
+What is right about it:
+
+- It makes the boundary decisions explicit, machine-readable and generated
+  from the design's single source, like the scene. The tier table becomes a
+  file instead of prose.
+- Ports are a contract. The solver can check power balance across every
+  bond at run time, flag extrapolation beyond a table's range, and report
+  the port variables as a trajectory, which are exactly the quantities a
+  load cell or an ammeter can confirm on the bench.
+- Choosing a solver per component type is what Modelica does, and it works:
+  circuit elements get a stiff ODE integrator, a thermal network gets a
+  large-step implicit solve, a table gets interpolation, a controller gets
+  lockstep co-simulation.
+- It separates the two patterns cleanly: **offline** reduction (run the
+  capstan sub-scene or the field solver once, produce a table) when the
+  component passes tests 1 and 2, and **online** co-simulation when it has
+  memory the table cannot hold.
+
+What is wrong, or incomplete:
+
+- **Bond graphs are lumped.** They describe energy exchange between
+  components with fixed, scalar ports. The things Involve exists for, a
+  cascade that emerges, a cord that migrates along a collar, a knot that
+  does or does not pass a hole, a tube that tilts and touches somewhere new,
+  are precisely the things with no fixed port set (test 2). The 3-D scene
+  cannot be a node in the graph; it must stay one monolithic solve, and the
+  graph attaches to it at ports on bodies: a force at a point, a torque on a
+  joint, a heat flow into a body, a body's temperature out.
+- **Who draws the boundary.** A graph given as input means a human decided
+  where the cuts go, and the simulator then confirms the decomposition it
+  was handed: the "calculator for your own assumptions" failure. The
+  simulator can check tests 1 (measure the component's settling time
+  against the system's), 5 (detect stiff loops from the graph's structure)
+  and 6 (power balance at ports), but it cannot check 3 or 7. So the graph
+  must be a *hypothesis*: for every reduced component there is a resolved
+  form, and a rung in the ladder runs both and compares. A boundary is kept
+  only while that comparison holds, and the tier table records the move
+  either way.
+- **Combining is not always exchange.** Where the graph has a stiff loop
+  (motor inductance against drum inertia; a cable on a light body), the
+  components cannot be co-simulated by trading values and must be merged
+  into one solve. The combiner therefore needs a merge operation, not only
+  a connect operation, chosen from the graph's structure.
+
+The architecture this leads to, two levels:
+
+- **Level A, the 3-D scene.** Involve as it is: rigid bodies, cables, cloth,
+  deformable parts and exact contact in one state and one solve. Everything
+  whose ports cannot be fixed in advance lives here.
+- **Level B, the port graph.** Reduced components (circuit, thermal network,
+  force tables, controller, reduced fluids, magnetics tables) as a
+  port-Hamiltonian or Modelica-style connector graph, with ports into level
+  A on named bodies and joints. Solved by the subcycling scheme of section
+  4; stiff loops with level A merged into its implicit solve; everything
+  else exchanged at the master step.
+
+Both files generated, never typed. The scene says what is in the world; the
+graph says what has been reduced, to what, and on what evidence. Every edge
+of the graph into level A is a row in the prescribed-vs-emergent table, and
+every such row has a rung that tests the cut.
+
+## 6. Cases a mechanism-focused classical multiphysics simulator should cover
 
 Each case is a small scene with a known answer where one exists, in the
 style of the test ladder; the saber motivates many of them but none is
 phrased in the design's terms. Grouped by physics, then couplings, then
 failures. ★ marks cases with a closed-form or textbook answer.
 
-### 5.1 Mechanical: bodies, joints, contact
+### 6.1 Mechanical: bodies, joints, contact
 
 - Telescoping sections on slide joints and as free bodies with lands, lips
   and collars; play, tilt and jam versus clearance ★ (tilt = 2c / ledge
@@ -332,7 +515,7 @@ failures. ★ marks cases with a closed-form or textbook answer.
 - Tolerance stack: the same mechanism at min, nominal and max material
   conditions; which combination jams.
 
-### 5.2 Cables, cords, belts, chains
+### 6.2 Cables, cords, belts, chains
 
 - Capstan over cylinders and sharp edges ★ e^(μθ); through holes; over lips
   at speed (Involve's level 1).
@@ -354,7 +537,7 @@ failures. ★ marks cases with a closed-form or textbook answer.
 - Cord elasticity and creep: EA versus load, permanent set after a hold
   (an input, but it must flow through).
 
-### 5.3 Drives and electrical (classical circuit level)
+### 6.3 Drives and electrical (classical circuit level)
 
 - DC motor: torque-speed line ★, stall, back-EMF, current versus load ★,
   armature inductance and the current rise time.
@@ -370,7 +553,7 @@ failures. ★ marks cases with a closed-form or textbook answer.
 - Brushless motor cogging and torque ripple, as a periodic torque table,
   when a question needs it.
 
-### 5.4 Thermal
+### 6.4 Thermal
 
 - Frictional heating at a sliding fit: heat input μ N v ★, temperature rise
   of a thin lip over a stroke, cooling between cycles.
@@ -387,7 +570,7 @@ failures. ★ marks cases with a closed-form or textbook answer.
   friction and damping models.
 - Thermal fuse or PTC behaviour as a circuit element with a temperature.
 
-### 5.5 Magnetics
+### 6.5 Magnetics
 
 - Permanent-magnet latch or detent: holding force versus gap ★ (simple
   geometries), release force, pole-to-pole versus pole-to-plate.
@@ -402,7 +585,7 @@ failures. ★ marks cases with a closed-form or textbook answer.
 - Ferrous debris attracted into a sliding fit (a jam mechanism worth being
   able to ask about).
 
-### 5.6 Fluids, as reduced models first
+### 6.6 Fluids, as reduced models first
 
 - Air dashpot: a piston in a cylinder with a leak, damping force versus
   speed ★; a pneumatic spring's rate ★ (adiabatic).
@@ -416,7 +599,7 @@ failures. ★ marks cases with a closed-form or textbook answer.
 - Sloshing in a partly filled handle or reservoir as a moving mass (lumped
   pendulum model ★), and only then as resolved fluid if it matters.
 
-### 5.7 Gravity, orientation, frames
+### 6.7 Gravity, orientation, frames
 
 - Any mechanism in every orientation: up, down, horizontal, and the worst
   intermediate angle.
@@ -427,7 +610,7 @@ failures. ★ marks cases with a closed-form or textbook answer.
 - Orbital or n-body gravity: trivial to include, rarely needed, kept for
   completeness of "classical".
 
-### 5.8 Coupled cases (the reason to have one solver)
+### 6.8 Coupled cases (the reason to have one solver)
 
 - **Friction → heat → friction.** A sliding lip heats, its material's μ(T)
   rises or falls, the drive current follows. Needs mechanics ↔ thermal
@@ -448,7 +631,7 @@ failures. ★ marks cases with a closed-form or textbook answer.
   lip's local deformation (deformable body) changes the wrap radius and the
   capstan ratio.
 
-### 5.9 Failures and events (negative tests, every monitor made to fire)
+### 6.9 Failures and events (negative tests, every monitor made to fire)
 
 - Cable overload, slack, off-groove, climb, knot pull-through, cut mid-stroke.
 - Body jam, body tilt, stroke short or over, penetration (solver event).
@@ -460,7 +643,7 @@ failures. ★ marks cases with a closed-form or textbook answer.
 - Path invalid at t = 0 for any body type (a cord through a wall, a cloth
   sheet threaded through itself).
 
-## 6. What such a simulator would not do
+## 7. What such a simulator would not do
 
 - Deformable solids beyond what a mechanism needs: no plasticity, fracture
   or fatigue computation. It reports loads; margins are judged elsewhere.
@@ -474,7 +657,7 @@ failures. ★ marks cases with a closed-form or textbook answer.
   temperature dependence are inputs.
 - Relativistic or quantum anything. "Classical" is the whole scope.
 
-## 7. If it were built: order of expansion
+## 8. If it were built: order of expansion
 
 1. Finish Involve's ladder (levels 2 to 5) as defined. Nothing below is
    worth starting before the cable-and-rigid core is proven on a design.
