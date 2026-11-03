@@ -14,19 +14,34 @@ particle), so a particle on a surface stays on it implicitly; its reaction
 force comes out of the solve and sets the Coulomb limit for stick/slip, which
 is what makes the capstan effect emerge.
 
+Damping in the cable solve (rung 1.1): stiffness-proportional, beta, on the
+axial stiffness against the rate of stretch, and on the geometric stiffness
+against the rate of BENDING only - a segment's relative velocity less the
+rigid turn its neighbours share (their turning rate, averaged over the last
+two substeps).  Applied to the whole relative velocity it damped a segment's
+turning, a drag on any cord running round a curve.  A constrained direction's
+velocity after the solve is its mean over the substep (u / dt), not the
+theta-method's end velocity, which alternates sign for a particle held on a
+surface.
+
 One substep:
 
 1. Bodies predict (velocities take gravity, loads, the motor and the cable
    forces from the last substep; poses integrate; the angular update is a
    midpoint step with the gyroscopic term).
 2. Cables: assemble, constrain, solve, apply.  Each particle's state is
-   free / fixed / pinned / in contact (stick or slip); contact particles are
-   constrained to their surface point's motion (normal only when slipping,
-   with the sliding friction force applied explicitly from last substep's
-   normal reaction).
+   free / fixed / pinned / in contact (stick or slip); fixed particles land
+   on their target (moved by a `motion` table if they have one); contact
+   particles are constrained to their surface point's motion (normal only
+   when slipping, on the tangent plane at the theta-point of the substep so
+   the reaction does not lag the slide, with the sliding friction force
+   applied explicitly from last substep's normal reaction).
 3. Contact update: every particle is queried against every nearby body's
-   mesh (float32, in the body's own frame).  New penetrations are pushed out
-   and become sticking contacts; reactions decide release and stick/slip.
+   mesh (float32, in the body's own frame).  A free particle that will reach
+   a surface within the next substep becomes a contact before it crosses
+   (speculative entry); one already inside is pushed out.  New contacts
+   stick, or slip if the pair is frictionless (mu = 0 never sticks);
+   reactions decide release and stick/slip.
 4. Body-body contacts: sampled surface points against the other meshes.
    The normal corrections are applied sequentially in a fixed order
    (Gauss-Seidel, `iterations` sweeps: a Jacobi average loses most of a
@@ -233,16 +248,78 @@ def apply_body_impulse(kind: int, inv_m: f64, invIw: mat33d, axis: vec3d, r: vec
 # Cables: implicit theta-method, block tridiagonal
 # ---------------------------------------------------------------------------
 @wp.kernel
+def k_cable_seg_omega(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), cable_of: wp.array(dtype=int),
+                      c_end: wp.array(dtype=int), seg_w: wp.array(dtype=vec3d), seg_w_prev: wp.array(dtype=vec3d),
+                      seg_w_ref: wp.array(dtype=vec3d)):
+    """Each segment's rate of turning, d x (v[i+1] - v[i]) / |d|^2, at the
+    start of the substep, and the reference the bending-rate damping in
+    k_cable_assemble uses: its mean with the previous substep's.  Why the
+    mean: the reference is explicit, the damped velocity implicit, and for
+    the mode that zig-zags in space AND alternates every substep (the
+    stiffest transverse mode, which the trapezoidal rule leaves neutral) a
+    one-substep-old reference equals minus the old velocity, i.e. the new
+    one, and the damping cancelled exactly: the cord blew up within 0.1 s of
+    sliding at 0.5 mm spacing.  Averaged over two substeps that mode's
+    reference vanishes, while a steady turn's is unchanged to O(dt)."""
+    i = wp.tid()
+    w = vec3d()
+    if i < c_end[cable_of[i]] - 1:
+        d = x[i + 1] - x[i]
+        w = wp.cross(d, v[i + 1] - v[i]) / wp.dot(d, d)
+    seg_w_ref[i] = (w + seg_w_prev[i]) * f64(0.5)
+    seg_w_prev[i] = w
+    seg_w[i] = w
+
+
+@wp.func
+def neighbour_turn(j: int, first: int, last: int, seg_w: wp.array(dtype=vec3d)):
+    """The mean turning rate of segment j's neighbours (j-1, j+1) within
+    the cable; a segment with none uses its own (no bending to damp)."""
+    s = vec3d()
+    k = f64(0.0)
+    if j > first:
+        s = s + seg_w[j - 1]
+        k = k + f64(1.0)
+    if j + 1 < last:
+        s = s + seg_w[j + 1]
+        k = k + f64(1.0)
+    if k == f64(0.0):
+        return seg_w[j]
+    return s / k
+
+
+@wp.kernel
 def k_cable_assemble(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), mass: wp.array(dtype=f64),
                      cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int), c_end: wp.array(dtype=int),
                      l0: wp.array(dtype=f64), EA: wp.array(dtype=f64),
-                     ctype: wp.array(dtype=int), fric_force: wp.array(dtype=vec3d),
+                     ctype: wp.array(dtype=int), fric_force: wp.array(dtype=vec3d), seg_w: wp.array(dtype=vec3d),
                      g: vec3d, dt: f64, theta: f64, beta: f64,
                      D: wp.array(dtype=mat33d), U: wp.array(dtype=mat33d), rhs: wp.array(dtype=vec3d),
                      tension: wp.array(dtype=f64), n_seg: wp.array(dtype=vec3d)):
     """Per particle: its diagonal block, its super-diagonal block (segment to
     the next particle) and its right-hand side, for the system
-    (M + (dt beta + theta^2 dt^2) K) dv = dt F - (theta dt^2 + dt beta) K v."""
+    (M + (dt beta + theta^2 dt^2) K) dv
+        = dt F - theta dt^2 K v - dt beta (Ka v + Kg (v - v_turn)),
+    K = Ka + Kg the axial and geometric stiffness, v_turn the part of a
+    segment's relative velocity that is the rigid turning its neighbours
+    share.
+
+    Why the damping is split (rung 1.1).  Stiffness-proportional damping on
+    the axial part damps the rate of stretch: material damping, objective.
+    On the geometric part, applied to the whole relative velocity, it also
+    damped the rate at which a taut segment TURNS, which no material does:
+    a cord running round a pulley turns every segment as it goes, and that
+    was a drag of T x (wrap angle) x beta v / R - 0.15 % of the tension per
+    m/s on a 20 mm pulley, as if the pulley had friction.  The transverse
+    damping cannot simply go: the trapezoidal rule leaves the stiff
+    transverse modes (omega dt ~ 7 at 1 mm, 1 N) undamped and the cord blew
+    up within 0.15 s of sliding; damping only the increment dv was stable
+    but let them ring at 0.4 % of the tension.  So it damps BENDING rate:
+    each segment's relative velocity less (mean turning rate of its two
+    neighbours) x the segment.  A cord turning uniformly round a curve has
+    no bending rate and feels nothing; a zig-zag mode, whose neighbours turn
+    the other way, is damped twice over.  The neighbours' rates are taken at
+    the start of the substep (explicit), so the matrix stays tridiagonal."""
     i = wp.tid()
     c = cable_of[i]
     first = c_start[c]
@@ -253,8 +330,9 @@ def k_cable_assemble(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), mass: w
         F = F + fric_force[i]
     Kd = zero3()
     Kv = vec3d()
-    cs = dt * beta + theta * theta * dt * dt
-    cv = theta * dt * dt + dt * beta
+    cs = theta * theta * dt * dt
+    cv = theta * dt * dt
+    cb = dt * beta
     # segment ahead (i, i+1)
     if i < last:
         d = x[i + 1] - x[i]
@@ -269,12 +347,16 @@ def k_cable_assemble(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), mass: w
         # slack (the force is one-sided, the matrix is not): a chain that
         # starts exactly at rest length would otherwise see no stiffness at
         # all, overshoot, and chatter between taut and slack.
-        K = wp.outer(n, n) * (EA[i] / l0[i]) + (I3 - wp.outer(n, n)) * (T / L)
+        Ka = wp.outer(n, n) * (EA[i] / l0[i])
+        Kg = (I3 - wp.outer(n, n)) * (T / L)
+        K = Ka + Kg
         tension[i] = T
         F = F + n * T
-        Kd = Kd + K
-        Kv = Kv + K * (v[i] - v[i + 1])
-        U[i] = -K * cs
+        Kd = Kd + K * (cs + cb)
+        # v[i] - v[i+1] for a rigid turn at w is -(w x d)
+        vturn = -wp.cross(neighbour_turn(i, first, last, seg_w), d)
+        Kv = Kv + (K * cv + Ka * cb) * (v[i] - v[i + 1]) + Kg * ((v[i] - v[i + 1] - vturn) * cb)
+        U[i] = -K * (cs + cb)
     else:
         tension[i] = f64(0.0)
         n_seg[i] = vec3d()
@@ -288,12 +370,15 @@ def k_cable_assemble(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), mass: w
         T2 = f64(0.0)
         if eps2 > f64(0.0):
             T2 = EA[i - 1] * eps2
-        K2 = wp.outer(n2, n2) * (EA[i - 1] / l0[i - 1]) + (I3 - wp.outer(n2, n2)) * (T2 / L2)
+        Ka2 = wp.outer(n2, n2) * (EA[i - 1] / l0[i - 1])
+        Kg2 = (I3 - wp.outer(n2, n2)) * (T2 / L2)
+        K2 = Ka2 + Kg2
         F = F - n2 * T2
-        Kd = Kd + K2
-        Kv = Kv + K2 * (v[i] - v[i - 1])
-    D[i] = I3 * mass[i] + Kd * cs
-    rhs[i] = F * dt - Kv * cv
+        Kd = Kd + K2 * (cs + cb)
+        vturn2 = wp.cross(neighbour_turn(i - 1, first, last, seg_w), d2)
+        Kv = Kv + (K2 * cv + Ka2 * cb) * (v[i] - v[i - 1]) + Kg2 * ((v[i] - v[i - 1] - vturn2) * cb)
+    D[i] = I3 * mass[i] + Kd
+    rhs[i] = F * dt - Kv
 
 
 @wp.func
@@ -360,7 +445,7 @@ def k_cable_solve(c_start: wp.array(dtype=int), c_end: wp.array(dtype=int),
 def k_cable_apply(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d),
                   cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int), c_end: wp.array(dtype=int),
                   D: wp.array(dtype=mat33d), U: wp.array(dtype=mat33d), rhs: wp.array(dtype=vec3d),
-                  dv: wp.array(dtype=vec3d), ctype: wp.array(dtype=int),
+                  dv: wp.array(dtype=vec3d), ctype: wp.array(dtype=int), cnormal: wp.array(dtype=vec3d),
                   dt: f64, theta: f64, decay: f64, reaction: wp.array(dtype=vec3d)):
     i = wp.tid()
     c = cable_of[i]
@@ -378,37 +463,84 @@ def k_cable_apply(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: wp.arr
         reaction[i] = r / dt
     xp[i] = x[i]
     x[i] = x[i] + (v[i] + dv[i] * theta) * dt
-    v[i] = (v[i] + dv[i]) * decay
+    # Constrained directions (all three for fixed / pinned / stuck, the
+    # normal for slipping) land exactly where k_cable_known put them, so
+    # their velocity is the mean over the substep, v + theta dv = u / dt,
+    # not the theta-method's end velocity v + dv = 2 u / dt - v (at theta =
+    # 0.5): that one alternates sign every substep for a particle resting on
+    # a surface or starting to move with a pulled end, and through K v in
+    # its neighbours' rows it pumped energy into the cord until a cable over
+    # a cylinder blew up within 20 ms (rung 1.1; no level-0 rung has a cable
+    # touching a body).  Free directions keep the theta-method's update.
+    I3 = identity3()
+    P = projector(ctype[i], cnormal[i])
+    v[i] = P * (v[i] + dv[i]) * decay + (I3 - P) * (v[i] + dv[i] * theta)
 
 
 @wp.kernel
 def k_cable_known(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), ctype: wp.array(dtype=int),
                   cbody: wp.array(dtype=int), clocal: wp.array(dtype=vec3d), cnormal_local: wp.array(dtype=vec3d),
                   X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                  Xp: wp.array(dtype=vec3d), Qp: wp.array(dtype=wp.quatd), ftarget: wp.array(dtype=vec3d),
+                  rad: wp.array(dtype=f64), mesh: wp.array(dtype=wp.uint64),
+                  mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                  vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), margin: f64,
                   dt: f64, theta: f64, dv_known: wp.array(dtype=vec3d), cnormal: wp.array(dtype=vec3d)):
     """The velocity change every constrained particle must make this substep
     so that it lands where it must: pinned/stuck particles on their body
-    point; slipping ones on the (moving) surface, normal direction only."""
+    point; slipping ones on the (moving) surface, normal direction only;
+    fixed ones on their world target (their start, or where a `motion`
+    table has moved it by the end of this substep).
+
+    A slipping particle's plane is the surface's tangent plane at the point
+    it passes at the theta-point of the substep (its start in the body's
+    start pose blended with its free prediction in the body's end pose),
+    not where it started (rung 1.1).  The reaction acts along that plane's
+    normal; taken from the start point, it lags the slide by v dt / R on a
+    curve of radius R, and its tangential part, summed over a wrap whose
+    normal forces add to T x (wrap angle), is a drag of T x angle x
+    theta v dt / R: 0.24 % of the tension per 0.1 m/s on a 20 mm pulley at
+    0.1 ms, which a frictionless pulley must not have.  At the theta-point
+    the lag cancels to first order.  The particle then ends a second-order
+    distance off the surface, which the contact refresh projects away."""
     i = wp.tid()
     t = ctype[i]
     dv_known[i] = vec3d()
     if t == C_FREE:
         return
     u = vec3d()
-    if t != C_FIXED:
+    if t == C_FIXED:
+        u = ftarget[i] - x[i]
+    else:
         b = cbody[i]
         pw = body_point(X[b], Q[b], clocal[i])
         n = wp.quat_rotate(Q[b], cnormal_local[i])
-        cnormal[i] = n
         if t == C_SLIP:
+            pl0 = body_local(Xp[b], Qp[b], x[i])
+            pl1 = body_local(X[b], Q[b], x[i] + v[i] * dt)
+            pm = pl0 * (f64(1.0) - theta) + pl1 * theta
+            q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pm), wp.float32(rad[i] + margin))
+            if q.result:
+                sd, dirn, cl = face_distance(pm, b, q.face, mverts, mfaces, vert_off, face_off)
+                n = wp.quat_rotate(Q[b], dirn)
+                pw = body_point(X[b], Q[b], cl + dirn * rad[i])
             u = n * (wp.dot(pw - x[i], n))
         else:
             u = pw - x[i]
+        cnormal[i] = n
     dv_known[i] = (u / dt - v[i]) / theta
 
 
 @wp.kernel
-def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d),
+def k_set_moving(idx: wp.array(dtype=int), pos: wp.array(dtype=vec3d), ftarget: wp.array(dtype=vec3d)):
+    """Moved fixed particles: where each must be at the end of this substep."""
+    k = wp.tid()
+    ftarget[idx[k]] = pos[k]
+
+
+@wp.kernel
+def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d),
+                        dt: f64, Xp: wp.array(dtype=vec3d), Qp: wp.array(dtype=wp.quatd),
                         rad: wp.array(dtype=f64), pmat: wp.array(dtype=int),
                         ctype: wp.array(dtype=int), cbody: wp.array(dtype=int), clocal: wp.array(dtype=vec3d),
                         cnormal_local: wp.array(dtype=vec3d), cnormal: wp.array(dtype=vec3d), cN: wp.array(dtype=f64),
@@ -441,6 +573,14 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d),
         mu = mu_table[pmat[i], bmat[b0]]
         if N <= f64(0.0):
             t = C_FREE
+        elif mu <= f64(0.0):
+            # Frictionless: nothing holds the particle tangentially, ever.
+            # Without this a particle that touches sticks for its first
+            # substep and re-sticks whenever its slide pauses, and each stuck
+            # substep carries a tangential reaction that a frictionless
+            # surface cannot (rung 1.1: tension equal both sides of a pulley).
+            t = C_SLIP
+            ctang[i] = vec3d()
         elif t == C_STICK:
             Rt = R - n0 * N
             if wp.length(Rt) > mu * N:
@@ -456,6 +596,7 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d),
     best = int(-1)
     best_depth = f64(-1.0e30)
     best_n = vec3d()
+    best_land = vec3d()
     for b in range(nb):
         if mesh[b] == wp.uint64(0):
             continue
@@ -471,6 +612,7 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d),
             best_depth = depth
             best = b
             best_n = wp.quat_rotate(Q[b], dirn)
+            best_land = cl + dirn * r
     if best < 0:
         ctype[i] = C_FREE
         cbody[i] = -1
@@ -480,11 +622,40 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d),
             x[i] = x[i] + best_n * best_depth
             contact_depth[i] = best_depth
             t = C_STICK
+            if mu_table[pmat[i], bmat[best]] <= f64(0.0):
+                t = C_SLIP                # frictionless: see above
             ctang[i] = vec3d()
             cN[i] = f64(0.0)
         else:
-            ctype[i] = C_FREE
-            cbody[i] = -1
+            # Speculative entry (rung 1.1): a free particle that will reach
+            # the surface within the next substep, at its velocity relative
+            # to the body, becomes a contact now, before it crosses, landing
+            # point the surface point under it.  The next implicit solve then
+            # stops its approach with a reaction its neighbours share.  The
+            # alternative - let it cross, then push it out by the depth - is
+            # a position jump that no force accounts for: at the tangent
+            # point of a wrap it lengthened the segment to the wrapped
+            # neighbour by depth x sin(turn per particle), a 0.2 N kick on a
+            # 1 N cord at every entry, which rang through the cable as
+            # 1e-3 tension noise.  The push-out stays for particles that are
+            # already inside (the start, or faster than one substep allows).
+            pl = body_local(X[best], Q[best], x[i])
+            vb = (x[i] - body_point(Xp[best], Qp[best], pl)) / dt
+            approach = -wp.dot(v[i] - vb, best_n) * dt
+            if best_depth + approach <= f64(0.0):
+                ctype[i] = C_FREE
+                cbody[i] = -1
+                return
+            t = C_STICK
+            if mu_table[pmat[i], bmat[best]] <= f64(0.0):
+                t = C_SLIP
+            ctang[i] = vec3d()
+            cN[i] = f64(0.0)
+            ctype[i] = t
+            cbody[i] = best
+            cnormal[i] = best_n
+            cnormal_local[i] = wp.quat_rotate_inv(Q[best], best_n)
+            clocal[i] = best_land
             return
     else:
         if best_depth < -release_margin:
@@ -1077,6 +1248,7 @@ class Solver:
 
     def _build_cables(self):
         sc = self.scene
+        self.moving = []                   # (particle, start position, [[t, dx, dy, dz], ...])
         xs, mass, rads, cable_of, l0, EA, ctype, cbody, clocal, pmat = [], [], [], [], [], [], [], [], [], []
         c_start, c_end = [], []
         self.cable_info = []
@@ -1103,6 +1275,8 @@ class Solver:
                 feats.append((f, k))
                 if f["type"] == "fixed":
                     ct[k] = C_FIXED
+                    if f.get("motion"):
+                        self.moving.append((start + k, pts[k].copy(), np.asarray(f["motion"], float)))
                 elif f["type"] == "pin":
                     b = self.body_index[f["body"]]
                     ct[k] = C_PIN
@@ -1156,7 +1330,14 @@ class Solver:
         self.dv_known = wp.zeros(n, dtype=vec3d, device=DEVICE)
         self.tension = wp.zeros(n, dtype=f64, device=DEVICE)
         self.n_seg = wp.zeros(n, dtype=vec3d, device=DEVICE)
+        self.seg_w = wp.zeros(n, dtype=vec3d, device=DEVICE)    # segment turning rates (bending-rate damping)
+        self.seg_w_prev = wp.zeros(n, dtype=vec3d, device=DEVICE)
+        self.seg_w_ref = wp.zeros(n, dtype=vec3d, device=DEVICE)
         self.contact_depth = wp.zeros(n, dtype=f64, device=DEVICE)
+        self.ftarget = A(xs, vec3d)       # fixed particles' world targets (start positions until moved)
+        nm = max(len(self.moving), 1)
+        self.mv_idx = wp.array(np.array([m[0] for m in self.moving] or [0], np.int32), dtype=int, device=DEVICE)
+        self.mv_pos = wp.zeros(nm, dtype=vec3d, device=DEVICE)
         self.force_body = wp.full(n, -1, dtype=int, device=DEVICE)
         self.force_lin = wp.zeros(n, dtype=vec3d, device=DEVICE)
         self.force_ang = wp.zeros(n, dtype=vec3d, device=DEVICE)
@@ -1189,6 +1370,17 @@ class Solver:
         self.p_rad = wp.zeros(npair, dtype=f64, device=DEVICE)
 
     # -- per-substep host-side inputs ------------------------------------------
+    def _set_moving(self, t):
+        """Targets of the moved fixed particles at the END of the substep
+        starting at t.  Their velocity follows (k_cable_apply: the mean over
+        the substep, which for a piecewise-linear table is the table's own)."""
+        if not self.moving:
+            return
+        pos = np.array([p0 + piecewise(tab, t + self.dt) for _, p0, tab in self.moving])
+        self.mv_pos.assign(pos)
+        wp.launch(k_set_moving, dim=len(self.moving), device=DEVICE,
+                  inputs=[self.mv_idx, self.mv_pos, self.ftarget])
+
     def _set_drives(self, t):
         sc = self.scene
         changed = False
@@ -1228,18 +1420,27 @@ class Solver:
         g = vec3d(*self.scene.scenario.gravity)
         nb, n = self.nb, self.n
         self._set_drives(self.time)
+        self._set_moving(self.time)
+        # Velocity damping only inside the settle window (if one is set):
+        # a run can relax its rest-length start, then move undamped.
+        du = self.settings.damping_until
+        decay = self.decay if (du is None or self.time < du) else 1.0
         if nb:
             wp.launch(k_bodies_predict, dim=nb, device=DEVICE, inputs=[
                 self.kind, self.X, self.Q, self.Xp, self.Qp, self.V, self.W, self.inv_m, self.I_body, self.invI_body,
                 self.axis, self.angle, self.F_cable, self.T_cable, self.F_ext, self.T_ext,
                 self.motor_stall, self.motor_k, self.motor_duty, self.drive_angle, self.Q0, g, dt])
         if n:
+            wp.launch(k_cable_seg_omega, dim=n, device=DEVICE, inputs=[
+                self.x, self.v, self.cable_of, self.c_end, self.seg_w, self.seg_w_prev, self.seg_w_ref])
             wp.launch(k_cable_assemble, dim=n, device=DEVICE, inputs=[
                 self.x, self.v, self.mass, self.cable_of, self.c_start, self.c_end, self.l0, self.EA,
-                self.ctype, self.fric_force, g, dt, th, self.beta, self.D, self.U, self.rhs, self.tension, self.n_seg])
+                self.ctype, self.fric_force, self.seg_w_ref, g, dt, th, self.beta, self.D, self.U, self.rhs, self.tension, self.n_seg])
             wp.launch(k_cable_known, dim=n, device=DEVICE, inputs=[
                 self.x, self.v, self.ctype, self.cbody, self.clocal, self.cnormal_local,
-                self.X, self.Q, dt, th, self.dv_known, self.cnormal])
+                self.X, self.Q, self.Xp, self.Qp, self.ftarget, self.rad, self.mesh_id,
+                self.mverts, self.mfaces, self.vert_off, self.face_off, self.settings.contact_margin,
+                dt, th, self.dv_known, self.cnormal])
             wp.launch(k_cable_constrain, dim=n, device=DEVICE, inputs=[
                 self.cable_of, self.c_start, self.c_end, self.ctype, self.cnormal, self.dv_known,
                 self.D, self.U, self.rhs, self.Dp, self.Up, self.bp])
@@ -1247,10 +1448,10 @@ class Solver:
                 self.c_start, self.c_end, self.Dp, self.Up, self.bp, self.Di, self.y, self.dv])
             wp.launch(k_cable_apply, dim=n, device=DEVICE, inputs=[
                 self.x, self.xp, self.v, self.cable_of, self.c_start, self.c_end, self.D, self.U, self.rhs,
-                self.dv, self.ctype, dt, th, self.decay, self.reaction])
+                self.dv, self.ctype, self.cnormal, dt, th, decay, self.reaction])
             if nb:
                 wp.launch(k_particle_contacts, dim=n, device=DEVICE, inputs=[
-                    self.x, self.xp, self.rad, self.pmat, self.ctype, self.cbody, self.clocal,
+                    self.x, self.xp, self.v, dt, self.Xp, self.Qp, self.rad, self.pmat, self.ctype, self.cbody, self.clocal,
                     self.cnormal_local, self.cnormal, self.cN, self.ctang, self.fric_force, self.reaction,
                     self.contact_depth, nb, self.X, self.Q, self.mesh_id, self.bound, self.bmat,
                     self.mverts, self.mfaces, self.vert_off, self.face_off, self.mu_table,
@@ -1271,7 +1472,7 @@ class Solver:
                 self.angle, self.Q0, self.bmat, self.mu_table, self.p_lam, self.p_cen, self.p_nrm, self.p_rad])
         if nb:
             wp.launch(k_bodies_finalize, dim=nb, device=DEVICE, inputs=[
-                self.kind, self.X, self.Q, self.Xp, self.Qp, self.V, self.W, self.axis, self.angle, dt, self.decay])
+                self.kind, self.X, self.Q, self.Xp, self.Qp, self.V, self.W, self.axis, self.angle, dt, decay])
         if n and nb:
             wp.launch(k_particle_body_forces, dim=n, device=DEVICE, inputs=[
                 self.x, self.ctype, self.cbody, self.reaction, self.fric_force, self.X,

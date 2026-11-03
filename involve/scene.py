@@ -22,7 +22,10 @@ Body kinds: `fixed` (never moves), `free` (6 degrees of freedom), `slide`
 through its position), `driven` (a hinge whose angle a drive prescribes).
 
 Cable features sit at arc length `s` from the cable's first point:
-`fixed` pins the nearest particle to the world; `pin` to a body (the only
+`fixed` pins the nearest particle to the world, optionally moved by a
+`motion` table [[t, dx, dy, dz], ...] (displacement from its start,
+piecewise linear, clamped at the ends: a prescribed-displacement cable
+end, for calibration pulls); `pin` to a body (the only
 non-emergent attachment: every pin reports the tension ratio across it);
 `knot` makes the particle a bead of `diameter`, optionally with the `hole`
 (body, point, normal) it must stay outside of, for the knot_through
@@ -101,6 +104,7 @@ class SolverSettings:
     penetration_target: float = 1e-6   # m: deeper is a solver event
     slack_tension: float = 1e-3        # N: below this a segment is slack
     damping: float = 0.0               # 1/s: velocity decay, for runs that must settle (0 = none)
+    damping_until: float | None = None # s: damping applies only before this time (None = the whole run)
     theta: float = 0.5                 # cable time integration: 0.5 trapezoidal (no numerical damping), 1 implicit Euler
     beta_damping: float = 0.1          # cable stiffness-proportional damping, as a multiple of the substep
     release_margin: float = 5e-5       # m: a contact particle this far clear of its body is released

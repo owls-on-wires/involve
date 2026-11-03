@@ -71,6 +71,7 @@ Everything a run needs; nothing a run could derive.
 | **Cable feature: knot** | arc position, effective diameter | A bead on the cable that collides as a sphere of that diameter. It holds because it does not fit through the hole. Nothing pins it. |
 | **Cable feature: pin** | arc position, body, point in the body | A particle fixed to a body. The only non-emergent attachment. Used where a sub-millimetre detail (a capstan wrap) is modelled separately; every pin reports the tension ratio across it. |
 | **Cable feature: end** | free / knot / pin | |
+| **Cable feature: fixed** | arc position, optional `motion` table [[t, dx, dy, dz], ...] | A particle held to the world; with `motion`, moved by that displacement from its start (piecewise linear). A prescribed-displacement cable end: for calibration pulls only, like a prescribed drive angle. |
 | **Material pair** | friction coefficient per (material, material) | The only place friction is set. |
 | **Joint** | hinge / slide / fixed between two bodies, axis, limits | Used sparingly: tier 1 only (see below). A free body touching another body is the default. |
 | **Drive** | on a joint: `angle(t)` prescribed; or motor (stall torque, no-load speed, voltage(t)); or `controller` (an external callback given encoder angle and current, returning PWM) | The motor's torque–speed line is the drive in every real run; prescribed angles are for calibration. |
@@ -389,6 +390,20 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   velocity dependence.
 - Body-body friction is one patch per body pair: a pair touching at several
   separate places gets the right total friction at their averaged centroid.
+- A cable on a faceted surface is held, particle by particle, to each
+  facet's plane, whose normal can be tilted from the cable's local bisector
+  by up to half the facet angle. Frictionless, that leaves a tension ratio of
+  about tilt × (turn per particle) at each particle, and where the particle
+  spacing aliases with the facet width those ratios add up over a wrap
+  instead of cancelling. Measured on a 20 mm cylinder at 1 mm spacing, as a
+  side-to-side tension difference: 256 facets, 2.5e-3; 1024, 5.4e-4;
+  4096, 2e-5. A round surface whose tension matters to 0.1 % must be meshed
+  to about that fineness.
+- Single-segment, single-substep tension carries the cord's axial waves.
+  Each particle meeting a curve has a normal velocity of v·h/R, and its
+  stop excites them: about 5e-4 of the tension rms at 0.3 m/s over a 20 mm
+  pulley. Tension comparisons are read through a window several periods of
+  the cord's lowest axial mode long, as a load cell would read them.
 
 ## Design record
 
@@ -420,3 +435,30 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   the query's error (a seam between coplanar triangles), because the
   edge-to-point direction there gave contact normals up to 25° off and
   inflated a resting face's normal impulse by 2.9 %.
+- 2026-11-02 (rung 1.1): scene format: a `fixed` cable feature may carry a
+  `motion` table (a prescribed-displacement end, for calibration pulls; a
+  prescribed input like a drive angle, never the behaviour under test), and
+  `solver.damping_until` limits velocity damping to a settle window at the
+  start of a run, so a rest-length start can relax and the run then moves
+  undamped.  Physics model, four changes, all found by the first scene in
+  which a cable touches a body (a cord over a frictionless cylinder, pulled
+  at one end, a mass on the other): (1) a constrained direction's velocity
+  after the cable solve is its mean over the substep, not the trapezoidal end
+  velocity 2u/dt − v, which alternates sign for a particle held on a surface
+  and blew the cord up in 20 ms; (2) a slipping particle is held to the
+  tangent plane at the theta-point of its slide, not at its start, whose
+  lagging normal was a drag of T·(wrap angle)·θ·v·dt/R (0.75 % of the
+  tension per m/s at 0.1 ms on a 20 mm pulley); (3) the stiffness-
+  proportional damping acts on the rate of stretch (axial) and on the rate
+  of bending (transverse, relative to the turn the neighbouring segments
+  share, averaged over two substeps), not on a segment's whole relative
+  velocity, which damped rigid turning, a drag of T·angle·β·v/R; the
+  transverse damping cannot be dropped (the stiff transverse modes then blow
+  up) and must not use a one-substep-old reference (the space-and-time
+  zig-zag mode is then undamped at 0.5 mm spacing); (4) frictionless
+  contacts never stick, and a free particle that will reach a surface within
+  a substep becomes a contact before it crosses (speculative entry), instead
+  of crossing and being pushed out by position, a jump that put a 0.2 N
+  kick into a 1 N cord at each entry.  Result: motion in = motion out to
+  3e-7, side-to-side tension mean 7e-6, windowed worst 3.6e-4 (tolerance
+  1e-3).
