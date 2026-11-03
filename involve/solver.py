@@ -113,6 +113,11 @@ surface does not (rung 2.2: 15 ug particles over a cylinder blew up within
    sum, and twist about the normal up to mu x sum x the mean lever arm.
    Per-sample friction, clamped by each sample's own share of the load,
    blurred the stick/slip threshold by sample order (rung 0.4).
+   Last (rung 3.2), every sample is queried again against the meshes at
+   the substep's final poses (k_body_body_depth, state "bb_depth_end"):
+   the penetration left after the solve, which is what the resolution
+   target judges.  The detect's depth ("bb_depth") is the trial's - the
+   predicted poses - and holds a landing body's overshoot of v dt.
 5. Forces on bodies from cables: minus the reaction on every attached or
    touching particle, summed per body in fixed order (deterministic).
    The body takes them in the next substep's predict: an explicit
@@ -2306,23 +2311,19 @@ def k_bodies_finalize(kind: wp.array(dtype=int), X: wp.array(dtype=vec3d), Q: wp
         W[b] = axis[b] * om
 
 
-@wp.kernel
-def k_body_body_detect(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3d),
-                       nb: int, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
-                       mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64), margin: f64,
-                       mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
-                       vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
-                       c_body: wp.array(dtype=int), c_local_b: wp.array(dtype=vec3d), c_normal_b: wp.array(dtype=vec3d),
-                       c_depth: wp.array(dtype=f64), c_lam: wp.array(dtype=f64)):
-    """Every sample point against every other body: the deepest penetration,
-    stored as the closest point and normal in the other body's frame."""
-    i = wp.tid()
-    a = s_body[i]
-    c_body[i] = -1
-    c_depth[i] = f64(0.0)
-    c_lam[i] = f64(0.0)
-    pw = body_point(X[a], Q[a], s_local[i])
+@wp.func
+def sample_deepest(pw: vec3d, a: int, nb: int, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                   mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64), margin: f64,
+                   mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                   vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d)):
+    """A world point of body a's samples against every other body's mesh:
+    (its deepest penetration, that body or -1, the closest point and the
+    outward normal there in that body's frame).  Depth 0 and body -1 when
+    the point is inside nothing."""
     best = f64(0.0)
+    hit = int(-1)
+    cl_best = vec3d()
+    n_best = vec3d()
     for b in range(nb):
         if b == a or mesh[b] == wp.uint64(0):
             continue
@@ -2336,10 +2337,57 @@ def k_body_body_detect(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3
         depth = -sd
         if depth > best:
             best = depth
-            c_body[i] = b
-            c_local_b[i] = cl
-            c_normal_b[i] = dirn
-            c_depth[i] = depth
+            hit = b
+            cl_best = cl
+            n_best = dirn
+    return best, hit, cl_best, n_best
+
+
+@wp.kernel
+def k_body_body_detect(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3d),
+                       nb: int, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                       mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64), margin: f64,
+                       mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                       vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
+                       c_body: wp.array(dtype=int), c_local_b: wp.array(dtype=vec3d), c_normal_b: wp.array(dtype=vec3d),
+                       c_depth: wp.array(dtype=f64), c_lam: wp.array(dtype=f64)):
+    """Every sample point against every other body: the deepest penetration,
+    stored as the closest point and normal in the other body's frame.  This
+    is the TRIAL's depth - the poses as predicted, before this substep's
+    contact solve corrects them (k_body_body_depth measures what is left)."""
+    i = wp.tid()
+    a = s_body[i]
+    c_lam[i] = f64(0.0)
+    pw = body_point(X[a], Q[a], s_local[i])
+    best, hit, cl, dirn = sample_deepest(pw, a, nb, X, Q, mesh, bound, margin, mverts, mfaces,
+                                         vert_off, face_off, fpn)
+    c_body[i] = hit
+    c_depth[i] = best
+    if hit >= 0:
+        c_local_b[i] = cl
+        c_normal_b[i] = dirn
+
+
+@wp.kernel
+def k_body_body_depth(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3d),
+                      nb: int, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                      mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64), margin: f64,
+                      mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                      vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
+                      c_depth_end: wp.array(dtype=f64)):
+    """Every sample's penetration at the END of the substep (rung 3.2): the
+    poses after the contact solve and friction, queried afresh against the
+    meshes (not the solve's own linearised residual, which would miss a
+    sample the solve pushed into a face it was not listed on).  This is the
+    depth the trajectory shows and the `penetration` measure judges: the
+    trial depth (k_body_body_detect, before the solve) includes a landing
+    body's predicted overshoot of v dt, which the same substep removes."""
+    i = wp.tid()
+    a = s_body[i]
+    pw = body_point(X[a], Q[a], s_local[i])
+    best, hit, cl, dirn = sample_deepest(pw, a, nb, X, Q, mesh, bound, margin, mverts, mfaces,
+                                         vert_off, face_off, fpn)
+    c_depth_end[i] = best
 
 
 # The normal sweeps stop once a sweep moves no sample by more than this
@@ -3138,6 +3186,7 @@ class Solver:
         self.c_local_b = wp.zeros(n, dtype=vec3d, device=DEVICE)
         self.c_normal_b = wp.zeros(n, dtype=vec3d, device=DEVICE)
         self.c_depth = wp.zeros(n, dtype=f64, device=DEVICE)
+        self.c_depth_end = wp.zeros(n, dtype=f64, device=DEVICE)  # after the solve (k_body_body_depth)
         self.c_lam = wp.zeros(n, dtype=f64, device=DEVICE)       # normal impulse per sample, this substep
         self.n_list_chunks = (n + LIST_CHUNK - 1) // LIST_CHUNK  # the contact list (k_contact_list)
         self.c_cnt = wp.zeros(self.n_list_chunks, dtype=int, device=DEVICE)
@@ -3363,6 +3412,11 @@ class Solver:
                 self.kind, self.X, self.Q, self.Xp, self.Qp, self.inv_m, self.invI_body, self.axis,
                 self.angle, self.Q0, self.bmat, self.mu_table, self.p_lam, self.p_cen, self.p_nrm, self.p_rad,
                 self.p_ft, self.c_list, self.c_count])
+            # What penetration is left once the substep's contact solve and
+            # friction are done (rung 3.2): the depth `penetration` judges.
+            wp.launch(k_body_body_depth, dim=self.ns, device=DEVICE, inputs=[
+                self.s_body, self.s_local, nb, self.X, self.Q, self.mesh_id, self.bound, self.settings.contact_margin,
+                self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.c_depth_end])
         if nb:
             wp.launch(k_bodies_finalize, dim=nb, device=DEVICE, inputs=[
                 self.kind, self.X, self.Q, self.Xp, self.Qp, self.V, self.W, self.axis, self.angle, dt, decay,
@@ -3416,6 +3470,7 @@ class Solver:
                 "reaction": self.reaction.numpy().reshape(-1, 3)[:n],
                 "contact_depth": self.contact_depth.numpy()[:n],
                 "bb_depth": self.c_depth.numpy()[:self.ns] if self.ns else np.zeros(0),
+                "bb_depth_end": self.c_depth_end.numpy()[:self.ns] if self.ns else np.zeros(0),
                 "bb_lam": self.c_lam.numpy()[:self.ns] if self.ns else np.zeros(0),
                 "bb_friction": self.p_ft.numpy().reshape(-1, 3)[:nb * nb],
                 "joint_clamp": self.joint_clamp.numpy()[:nb],

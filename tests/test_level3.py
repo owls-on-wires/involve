@@ -145,3 +145,117 @@ def test_3_1_static(tmp_path, factor):
         assert abs(dz - expect) < 0.05 * abs(expect), (dz, expect)
     else:
         assert np.abs(r["X"][:, 2] - r["X"][0, 2]).max() == 0.0, dz
+
+
+def run_free(sc, folder, ans):
+    """Run rung 3.2's scene substep by substep, recording the inner tube's
+    pose and velocities, its kinetic energy, and every substep's deepest
+    body-body contact two ways: at the END of the substep (bb_depth_end:
+    the poses after the contact solve, queried afresh against the mesh)
+    and in the trial (bb_depth: the predicted poses the solve starts
+    from)."""
+    from involve.solver import quat_rotate_inv
+    sc.save(str(folder / "tube.json"))
+    sol = Solver(sc)
+    i = sol.body_index["inner"]
+    m, I = ans["mass"], ans["inertia"]
+    rec = {k: [] for k in ("t", "X", "Q", "ke", "depth_end", "depth_trial", "lam")}
+    k = i * sol.nb + sol.body_index["outer"]
+    for _ in range(int(round(sc.scenario.duration / sc.solver.substep))):
+        sol.substep()
+        X, Q = sol.X.numpy()[i].copy(), sol.Q.numpy()[i].copy()
+        V, W = sol.V.numpy()[i], sol.W.numpy()[i]
+        wb = quat_rotate_inv(Q, W)
+        rec["t"].append(sol.time)
+        rec["X"].append(X)
+        rec["Q"].append(Q)
+        rec["ke"].append(0.5 * m * V @ V + 0.5 * wb @ I @ wb)
+        rec["depth_end"].append(float(sol.c_depth_end.numpy()[:sol.ns].max()))
+        rec["depth_trial"].append(float(sol.c_depth.numpy()[:sol.ns].max()))
+        rec["lam"].append(float(sol.p_lam.numpy()[k]))
+    return sol, {key: np.array(v) for key, v in rec.items()}
+
+
+@pytest.mark.parametrize("clearance", [0.05e-3, 0.2e-3])
+def test_3_2_play(tmp_path, clearance):
+    """Rung 3.2 (calibration case 4, play and penetration): rung 3.1's pair
+    with the inner tube FREE (6 dof, no joint) and gravity across the axis.
+    Two runs, gravity along -y and along +y; each starts the tube coaxial
+    at rest, and it falls across the clearance onto the bore and settles
+    (level3.free_tube).  Clearance 0.05 and 0.2 mm (the ladder's range
+    for mk2's resin fits, and four times wider), mu 0.1.
+
+    Sample density (GOAL, 'Body-body contact': set by the clearance to
+    resolve; level3.sample_columns): the samples are the outside's
+    vertices, `columns` round by 21 rings.  The clearance needs only 16
+    columns at 50 um and 32 at 0.2 mm (two near-conforming surfaces part
+    by c dphi^2 / 8 between samples dphi apart; within the 1 um target);
+    the mesh's own faceting of the round tube needs 180 (its flats' sagitta
+    within the target), so 180 x 21 = 3780 samples.  Cost: the trial
+    query and the end-of-substep query are one mesh query per sample each
+    (in parallel); the sweeps visit only the ~40 touching.
+
+    Pass:
+    - PLAY: half the travel between the two rests (each the mean of the
+      tube's y over the last 0.05 s) equals c within 10 % (the ladder's);
+      also each rest equals the mesh-exact one (level3.mesh_rest: where
+      these two meshes touch, c + 11 / 37 nm) within the resolution target
+      - the contact depth's accuracy itself;
+    - PENETRATION: no contact deeper than solver.penetration_target at
+      the end of any substep - the deepest sample, queried against the
+      bore's mesh after the contact solve (bb_depth_end).  The trial depth
+      (bb_depth, the predicted poses before the solve) is not the measure:
+      landing at sqrt(2 g c) = 31 / 63 mm/s it overshoots by v dt = 1.8 /
+      4 um, which the same substep's solve removes; it is printed, and
+      held to the target once the tube has landed (from 10 substeps after
+      the first contact on), when it is the g dt^2 of one substep's fall;
+    - NO SPURIOUS ROTATION about the axis: the tube's rest turn about z,
+      times r_out, is within the resolution target (its surface has not
+      been turned round by more than that), and at no substep has it
+      turned more than rolling accounts for (rolling without slip in the
+      bore turns it by its lateral excursion / r_out; the landing rocks
+      it), plus the target.  The other two rotations likewise;
+    - AT REST: kinetic energy below 1e-9 J over the last 0.05 s (the
+      ladder's bound; it lands with m g c = 0.7 / 2.8 uJ), and no chatter:
+      over that window the axis moves by less than the resolution target.
+    """
+    target = None
+    rests = {}
+    for side in (-1.0, 1.0):
+        sc, ans = level3.free_tube(str(tmp_path / f"side{side:+.0f}"), clearance=clearance, side=side, mu=0.1)
+        target = sc.solver.penetration_target
+        sol, r = run_free(sc, tmp_path / f"side{side:+.0f}", ans)
+        t, X, Q = r["t"], r["X"], r["Q"]
+        print(f"c {clearance * 1e3} mm, side {side:+.0f}: {ans['columns']} columns (clearance's {ans['n_clear']}, "
+              f"mesh's {ans['n_mesh']}), {sol.ns} samples, m {ans['mass'] * 1e3:.4f} g")
+        last = t > t[-1] - 0.05
+        y_rest = X[last, 1].mean()
+        rests[side] = y_rest
+        # Penetration: every substep, at its end.
+        print(f"  deepest contact: end of substep {r['depth_end'].max():.3e} m, trial {r['depth_trial'].max():.3e} m "
+              f"(target {target:.1e})")
+        assert r["depth_end"].max() < target, r["depth_end"].max()
+        first = int(np.argmax(r["lam"] > 0.0))
+        assert r["lam"][first] > 0.0
+        assert r["depth_trial"][first + 10:].max() < target, r["depth_trial"][first + 10:].max()
+        # The rest against the mesh-exact one, and on gravity's side.
+        print(f"  rest |y| - c = {side * y_rest - clearance:+.4e} m, mesh-exact {ans['rest'] - clearance:+.4e} m "
+              f"(diff {side * y_rest - ans['rest']:+.2e}); x {X[last, 0].mean():+.2e} m")
+        assert abs(side * y_rest - ans["rest"]) < target, (side * y_rest, ans["rest"])
+        # Rotation: the rotation vector of each pose (from the identity).
+        rot = np.array([2.0 * q[:3] * (1.0 if q[3] >= 0 else -1.0) for q in Q])   # small angles: 2 x vector part
+        lat = np.abs(X[:, 0]).max()
+        print(f"  turn about the axis: rest {rot[-1, 2]:+.3e} rad (x r_out {rot[-1, 2] * ans['r_out']:+.2e} m), "
+              f"max {np.abs(rot[:, 2]).max():.3e} rad (x r_out {np.abs(rot[:, 2]).max() * ans['r_out']:.2e} m, "
+              f"lateral excursion {lat:.2e} m); tilt max {np.abs(rot[:, :2]).max():.2e} rad")
+        assert abs(rot[-1, 2]) * ans["r_out"] < target
+        assert np.abs(rot[:, 2]).max() * ans["r_out"] < lat + target
+        assert np.abs(rot[:, :2]).max() * 0.5 * 20e-3 < target       # tilt x half the tube's length
+        # At rest: no kinetic energy, no chatter.
+        print(f"  KE: max over the last 0.05 s {r['ke'][last].max():.3e} J, final {r['ke'][-1]:.3e} J; "
+              f"axis moved {np.ptp(X[last, :2], axis=0).max():.2e} m over it")
+        assert r["ke"][last].max() < 1e-9
+        assert np.ptp(X[last, :2], axis=0).max() < target
+    play = 0.5 * (rests[1.0] - rests[-1.0])
+    print(f"play {play:.6e} m against c = {clearance:.6e} m ({play / clearance - 1:+.2e})")
+    assert abs(play - clearance) < 0.1 * clearance, (play, clearance)

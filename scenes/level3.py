@@ -22,7 +22,7 @@ from involve import Scene
 G = 9.81
 
 
-def tube_mesh(r_in, r_out, length, sections, rows=1, out_on_circle=False):
+def tube_mesh(r_in, r_out, length, sections, rows=1, out_on_circle=False, phase=0.0):
     """A plain tube about z, mid-length at z = 0, as a watertight trimesh.
 
     `sections` columns round the axis; the outside is cut into `rows` rings
@@ -38,7 +38,9 @@ def tube_mesh(r_in, r_out, length, sections, rows=1, out_on_circle=False):
     samples then stand exactly at r_out, so the radial clearance between its
     samples and a bore's flats is r_bore - r_out, the clearance the scene
     names, not that less a facet's sagitta (0.5 um at 256 sections on a
-    13 mm tube, 1 % of a 50 um clearance)."""
+    13 mm tube, 1 % of a 50 um clearance).  `phase` (out_on_circle only)
+    turns those vertices by that fraction of a column: at 0.5 a FLAT's
+    centre, not a vertex, faces each of +-x and +-y (rung 3.2)."""
     import trimesh
     hl = length / 2
     zs = np.linspace(-hl, hl, rows + 1)
@@ -52,7 +54,7 @@ def tube_mesh(r_in, r_out, length, sections, rows=1, out_on_circle=False):
         # at angle pi, where a tilted scene rests it on the bore's flat.
         # The bore's flats are then centred half a column round; its
         # apothem is still r_in, and nothing touches a sampled tube's bore.
-        a = np.arange(sections) * 2 * math.pi / sections
+        a = (np.arange(sections) + phase) * 2 * math.pi / sections
     else:
         a = (np.arange(sections) + 0.5) * 2 * math.pi / sections
     m = len(prof)
@@ -153,3 +155,131 @@ def sliding_tube(folder, phi_deg=0.0, mu=0.1, clearance=0.05e-3, r_bore=6.6e-3, 
     return sc, {"mass": m, "N": across, "friction": mu * across if slides else along, "a": a,
                 "slides": slides, "mu": mu, "phi": phi, "clearance": clearance, "play": play_factor * clearance,
                 "r_bore": r_bore, "r_out": r_out}
+
+
+def sample_columns(r, clearance, target):
+    """Rung 3.2: how many columns of samples (and of mesh vertices) round a
+    tube of outside radius r must carry to rest in a bore at radial
+    clearance `clearance` without any contact deeper than `target` (the
+    solver's penetration_target) and with its play resolved to 10 %.  The
+    larger of two counts, each the least whose error is within bounds:
+
+    - the CLEARANCE's (GOAL, 'Body-body contact': the density is set by the
+      clearance to resolve).  Two surfaces of radii r and r + c touching
+      along a line are apart by c (1 - cos phi) ~ c phi^2 / 2 at angle phi
+      from it, so samples dphi apart that straddle the line let the tube
+      sink c (1 - cos(dphi / 2)) ~ c dphi^2 / 8 past the clearance before
+      both touch: that much contact between them is unseen, and the play
+      reads that much long.  Within the target: dphi <= sqrt(8 target / c);
+      within a tenth of the play: dphi <= sqrt(0.8) = 0.89 rad.  The
+      smaller the clearance, the more nearly the surfaces conform and the
+      fewer samples it needs (16 columns at 50 um, 32 at 0.2 mm, for a
+      1 um target);
+    - the MESH's: the tube's round outside as flats between vertices on the
+      circle, each inside it by its sagitta r (1 - cos(pi / N)).  The mesh
+      is the body (contact uses it exactly), but the round tube is what
+      the scene stands for, and a flat sitting on the bore puts the true
+      circle that far into it: within the target, N >= pi / acos(1 -
+      target / r) (180 at r = 6.55 mm, 1 um).
+
+    Rounded up to a multiple of 4, so a vertex (a sample) stands at each
+    of +-x and +-y: the tube settling along +-y rests on one.  Returns
+    (columns, the clearance's count, the mesh's count)."""
+    dphi = min(math.sqrt(8.0 * target / clearance), math.sqrt(0.8))
+    n_clear = int(math.ceil(2.0 * math.pi / dphi))
+    n_mesh = int(math.ceil(math.pi / math.acos(1.0 - target / r)))
+    n = max(n_clear, n_mesh)
+    return 4 * int(math.ceil(n / 4)), n_clear, n_mesh
+
+
+def free_tube(folder, clearance=0.05e-3, side=-1.0, mu=0.1, phase=0.5, r_bore=6.6e-3, outer_wall=0.9e-3,
+              inner_wall=0.7e-3, outer_length=80e-3, inner_length=20e-3, density=2700.0,
+              outer_sections=1024, inner_row=1e-3, duration=0.25, substep=1e-4, iterations=8,
+              penetration_target=1e-6):
+    """Rung 3.2 (calibration case 4, play and penetration): rung 3.1's pair
+    with the inner tube a FREE body (6 dof, no joint at all) and gravity
+    ACROSS the axis, along `side` x y.
+
+    Geometry as sliding_tube (mk2 proportions: B's 13.2 mm relief bore in a
+    0.9 mm wall, a C-wall 0.7 mm aluminium tube 20 mm long, radial
+    clearance `clearance`).  The inner tube's outside carries
+    sample_columns(...) columns of vertices round it, all of them samples
+    (rows every `inner_row` along it): the count set by the clearance and
+    the penetration target (see there), so the clearance between its
+    samples and the bore's flats is the named one.
+
+    Start: coaxial with the bore, at rest, mid-length in it.  Nothing in
+    the scene says where it will come to rest: gravity carries it across
+    the clearance, the contact stops it.  Answer: it rests with its axis
+    the clearance from the bore's, on the side gravity points to - so the
+    play (half the travel between the rests along +y and along -y) is c.
+    Also "rest" (mesh_rest): where these two meshes, the inner one unturned
+    and centred in x, touch - c plus what the faceting adds (11 nm at
+    50 um, 37 nm at 0.2 mm: the two vertex rows either side of the low
+    point stand ~c (1 - cos(pi / columns)) above it, and they meet the
+    bore's flats off their centres) - the sharper answer,
+    which the solver's contact depth must meet to its resolution target.
+
+    `phase` 0.5 (default) puts the middle of a flat of the inner tube's
+    outside at +-y, so it rests on the two rows of samples either side of
+    the low point: a stable rest.  At phase 0 a vertex row is the low
+    point and the tube balances on it, an inverted pendulum of r_out on a
+    single line of samples, until it has pivoted onto the next row
+    (c (2 pi / columns) / (2 r_out) about the axis, 1.3e-4 rad at 50 um),
+    and it rocks between the two (measured: KE ~1e-13 - 1e-12 J for 0.2 s;
+    the mesh's behaviour, not the round tube's)."""
+    sc = Scene()
+    sc.scenario.gravity = [0.0, side * G, 0.0]
+    sc.scenario.duration = duration
+    sc.solver.substep = substep
+    sc.solver.iterations = iterations
+    sc.solver.penetration_target = penetration_target
+    sc.set_friction("bore", "tube", mu)
+    r_out = r_bore - clearance
+    cols, n_clear, n_mesh = sample_columns(r_out, clearance, penetration_target)
+    outer = tube_mesh(r_bore, r_bore + outer_wall, outer_length, outer_sections)
+    inner = tube_mesh(r_out - inner_wall, r_out, inner_length, cols,
+                      rows=int(round(inner_length / inner_row)), out_on_circle=True, phase=phase)
+    for name, tm in (("outer", outer), ("inner", inner)):
+        if not tm.is_watertight:
+            raise ValueError(f"{name} tube mesh is not watertight")
+    os.makedirs(folder, exist_ok=True)
+    outer.export(os.path.join(folder, "outer_tube.stl"))
+    inner.export(os.path.join(folder, "inner_tube.stl"))
+    sc.add_body(name="outer", kind="fixed", mesh="outer_tube.stl", material="bore")
+    # The samples: the outside's vertices only (every face is under two
+    # sample spacings, so sample_surface adds none inside them).
+    spacing = 2 * max(inner_row, 2 * math.pi * r_out / cols)
+    sc.add_body(name="inner", kind="free", mesh="inner_tube.stl", material="tube", density=density,
+                position=[0.0, 0.0, 0.0], samples=spacing,
+                sample_subset={"radius_min": r_out - 0.25 * inner_wall})
+    inner.density = density
+    rest = mesh_rest(np.asarray(inner.vertices, float), r_out, r_bore, outer_sections, side, clearance)
+    return sc, {"rest": rest, "mass": float(inner.mass), "inertia": np.asarray(inner.moment_inertia, float),
+                "clearance": clearance, "side": side, "mu": mu, "columns": cols, "n_clear": n_clear,
+                "n_mesh": n_mesh, "r_out": r_out, "r_bore": r_bore,
+                "n_samples": cols * (int(round(inner_length / inner_row)) + 1)}
+
+
+def mesh_rest(V, r_out, r_bore, bore_sections, side, clearance):
+    """Rung 3.2's mesh-exact answer: the offset d along `side` x y at which
+    the inner tube's outside vertices V (its own frame, unturned, centred
+    in x) first touch the bore - the polygon of `bore_sections` flats at
+    apothem r_bore centred on the angles 2 pi k / bore_sections
+    (tube_mesh) - found by bisection on d.  A vertex at (x, y + d) is in
+    the bore while, for every flat k, its projection on the flat's normal
+    is under r_bore; the flats are long along z, so z plays no part."""
+    P = V[np.hypot(V[:, 0], V[:, 1]) > r_out - 1e-9][:, :2]
+    a = 2.0 * math.pi * np.arange(bore_sections) / bore_sections
+    nrm = np.stack([np.cos(a), np.sin(a)], axis=1)
+
+    def depth(d):
+        return ((P + np.array([0.0, side * d])) @ nrm.T).max() - r_bore
+    lo, hi = 0.0, 2.0 * clearance
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if depth(mid) > 0.0:
+            hi = mid
+        else:
+            lo = mid
+    return lo

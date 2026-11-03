@@ -585,6 +585,21 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   constrained to the corner's line (both normals in the projector, a
   2 x 2 split of the reaction for the normal load) would remove both and
   has not been built.
+- A free tube resting in a bore with NO friction has no rest about its
+  axis on faceted meshes (rung 3.2, by hand): the bore's flats' normals,
+  taken at the tube's vertex samples, miss the tube's axis by up to half a
+  flat's angle (1.5 mrad at 1024 flats), and the torques they leave turn
+  it.  At 0.2 mm clearance, mu 0, it swung up to 3e-3 rad about the axis
+  and still rocked (KE ~1e-10 J) after 0.3 s; at mu 0.1 it is at rest
+  (KE 4e-25 J) by 0.2 s.  A tube whose low point is a VERTEX row (not a
+  flat) balances on that single line of samples - an inverted pendulum
+  of its radius - until it pivots onto the next row (c x column angle /
+  2 r about the axis) and then rocks between the two (KE ~1e-13 -
+  1e-12 J over 0.2 s, mu 0.1); on a flat, the two rows either side hold
+  it.  Both are the meshes' behaviour, not a round tube's: a scene whose
+  bodies must come to rest on round, nearly conforming surfaces gives
+  them friction, or meshes fine enough that the rocking is below what it
+  measures.
 
 ## Design record
 
@@ -1351,3 +1366,42 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   bore at the clearance within 0.17 nm and 1e-20 m sideways, the joint's
   limit never reached; static, 2 % either side of atan(0.3): held to the
   bit below, slid 2.9881e-4 m against 2.9851e-4 m above.  9 s the rung.
+- 2026-11-03 (rung 3.2): free tubes with sampled contact, play and
+  penetration (calibration case 4).  Rung 3.1's pair (mk2's B relief
+  bore, 13.2 mm, 1024 flats; a C-wall aluminium tube 20 mm long) with the
+  inner tube a FREE body and gravity across the axis, along -y and then
+  +y, each run starting coaxial at rest; clearance 0.05 and 0.2 mm, mu
+  0.1.  Passes with one solver change, a measure, not a physics change:
+  (1) the penetration is measured at the END of each substep
+  (k_body_body_depth: every sample re-queried against the meshes at the
+  final poses, state "bb_depth_end").  The detect's depth is the trial's,
+  taken on the predicted poses before the contact solve: a tube landing
+  at sqrt(2 g c) (31 / 63 mm/s) is 1.8 / 4.0 um into the bore there for
+  one substep, which the same substep's solve removes; what a trajectory
+  shows, and what the `penetration` event will judge, is the end.
+  Cost: one mesh query per sample, in parallel; rungs 0.4 and 3.1 run
+  in their recorded times (24.5 s against 24.3; 8.4 against 9.2).  The
+  trial depth is still held to the target once the tube has landed
+  (then it is one substep's g dt^2, 0.1 um).  (2) Sample density, set
+  by the clearance as the GOAL says (level3.sample_columns): two nearly
+  conforming surfaces, radii r and r + c, part by c phi^2 / 2 at angle
+  phi from their line of contact, so samples dphi apart that straddle it
+  let the tube sink c dphi^2 / 8 unseen; within the 1 um target that is
+  16 columns at 50 um and 32 at 0.2 mm - the closer the fit, the fewer
+  samples.  The mesh's own faceting of the round tube (its flats inside
+  the circle by r (1 - cos(pi / N))) needs more, 180, and sets the count:
+  the samples are the outside's vertices, 180 x 21 rings = 3780 (rung
+  3.1's 256-column tube carried 5376).  Rounded to a multiple of 4 and
+  turned half a column (tube_mesh's phase) so a flat, not a vertex, faces
+  each of +-y: on a vertex the tube balances and rocks (known
+  limitations).  Result, both clearances and both sides: the play, half
+  the travel between the rests, c within 2.2e-4 (50 um) and 1.8e-4
+  (0.2 mm); each rest within 0.56 nm of the meshes' exact touching
+  offset (level3.mesh_rest: c + 11.5 / 36.8 nm); deepest contact at a
+  substep's end 0.22 / 0.50 nm; the turn about the axis at rest 5.2e-6
+  / 7.7e-6 rad (34 / 50 nm at the surface), at most what rolling in the
+  bore accounts for while the landing rocks it; tilt 3e-8 rad; at rest
+  by 0.06 / 0.2 s, KE 3e-25 J, the axis still to 2e-13 m over the last
+  0.05 s.  No change was needed to the sweeps, the patch friction or the
+  free body's integration: a light (1.4 g) free tube in a bore is stable
+  at 0.1 ms and 8 sweeps.  Four runs of 0.25 s, 27 s the rung.
