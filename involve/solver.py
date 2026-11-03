@@ -95,6 +95,14 @@ surface does not (rung 2.2: 15 ug particles over a cylinder blew up within
    blurred the stick/slip threshold by sample order (rung 0.4).
 5. Forces on bodies from cables: minus the reaction on every attached or
    touching particle, summed per body in fixed order (deterministic).
+   The body takes them in the next substep's predict: an explicit
+   coupling, symplectic Euler on the body against the cord's axial spring
+   (the implicit solve makes a light cord a quasi-static spring EA / L on
+   the body's time scale), stable only for omega dt under ~1.75 measured
+   (2 in theory).  So the same step measures each moving body's omega dt
+   on the cords it holds (k_coupling_stiffness) and raises
+   CouplingUnstable at COUPLING_LIMIT (rung 2.3's review: a 3.7 g body on
+   0.1 m of 6 kN cord at 0.5 ms, omega dt 2.0, fell silently).
 6. Velocities from the pose change.
 
 Positions are float64 throughout; only the mesh queries are float32, in
@@ -235,6 +243,24 @@ SEAT_TOUCH = wp.constant(f64(0.02))
 # seat_holds tests a force against a seat's cone in this many directions
 SEAT_DIRS = 32
 vec_dirs = wp.types.vector(length=SEAT_DIRS, dtype=wp.float32)
+# The explicit cable-to-body coupling (step 5) is symplectic Euler on the
+# body against the cord's axial spring: in theory stable only while
+# omega dt < 2, omega^2 = (EA / run length) / the body's effective mass along
+# the cord, and less with the cable's stiffness-proportional damping applied
+# explicitly to the body (omega dt < 2 / sqrt(1 + 2 beta_damping), 1.83 at
+# the default 0.1).  Measured on rung 2.3's hang with a 3.74 g body (the
+# substep varied, 0.5 s each): 1.50 and 1.70 hold, 1.78, 1.80 and 1.90 throw
+# the cord to newtons and drop the body (at beta 0, 1.90 and 1.96 still
+# fail).  The guard (k_coupling_stiffness) raises CouplingUnstable at this
+# limit, 80 % of the measured edge.
+COUPLING_LIMIT = 1.4
+
+
+class CouplingUnstable(RuntimeError):
+    """A moving body is too light for the cords it holds at this substep:
+    the explicit coupling of step 5 would diverge (rung 2.3's review: a
+    3.7 g body on 0.1 m of 6 kN Spectra at 0.5 ms, omega dt 2.0, threw its
+    cord to 1e4 N within 12 ms and fell)."""
 
 
 # ---------------------------------------------------------------------------
@@ -1905,6 +1931,97 @@ def k_particle_body_forces(x: wp.array(dtype=vec3d), ctype: wp.array(dtype=int),
     force_ang[i] = wp.cross(x[i] - X[b], F)
 
 
+@wp.func
+def run_stiffness(i: int, step: int, first: int, last: int, b: int,
+                  x: wp.array(dtype=vec3d), ctype: wp.array(dtype=int), cbody: wp.array(dtype=int),
+                  l0: wp.array(dtype=f64), EA: f64):
+    """The axial stiffness, and its direction, that the free run of cord on
+    one side (`step` -1 or +1) of particle i - held by body b - puts on b:
+    EA / the run's rest length to the first particle held by anything else
+    (a fixed particle, or a pin or contact on another body).  Zero if the
+    run ends at the cable's free end (only its inertia holds it: see
+    k_coupling_stiffness) or back on body b (a span between two points of
+    one body pulls the body against itself)."""
+    j = i
+    L = f64(0.0)
+    held = int(0)                      # 1: another holder found; -1: a free end or body b again
+    while held == 0:
+        jn = j + step
+        if jn < first or jn >= last:
+            held = -1
+        else:
+            if step > 0:
+                L = L + l0[j]
+            else:
+                L = L + l0[jn]
+            j = jn
+            t = ctype[j]
+            if t == C_FIXED:
+                held = 1
+            elif t != C_FREE:
+                if cbody[j] == b:
+                    held = -1
+                else:
+                    held = 1
+    if held < 0:
+        return f64(0.0), vec3d()
+    d = x[j] - x[i]
+    dl = wp.length(d)
+    n = vec3d()
+    if dl > f64(0.0):
+        n = d / dl
+    return EA / L, n
+
+
+@wp.kernel
+def k_coupling_stiffness(x: wp.array(dtype=vec3d), ctype: wp.array(dtype=int), cbody: wp.array(dtype=int),
+                         cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int), c_end: wp.array(dtype=int),
+                         l0: wp.array(dtype=f64), EA: wp.array(dtype=f64),
+                         kind: wp.array(dtype=int), X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                         inv_m: wp.array(dtype=f64), invI_body: wp.array(dtype=mat33d), axis: wp.array(dtype=vec3d),
+                         out_body: wp.array(dtype=int), out_val: wp.array(dtype=vec3d)):
+    """The explicit coupling's stability measure (step 5, CouplingUnstable):
+    for each particle that passes force to a moving body, k w summed over
+    the free runs of cord either side of it - k the run's axial stiffness
+    (run_stiffness), w the body's generalized inverse mass along the run at
+    the particle (translation and rotation).  Per body, the sum of k w is
+    an upper bound on the largest omega^2 of the body on its cords (the
+    trace of W^1/2 K W^1/2 bounds its largest eigenvalue)."""
+    i = wp.tid()
+    out_body[i] = -1
+    out_val[i] = vec3d()
+    t = ctype[i]
+    if t == C_FREE or t == C_FIXED:
+        return
+    b = cbody[i]
+    kb = kind[b]
+    if kb == K_FIXED or kb == K_DRIVEN:
+        return
+    c = cable_of[i]
+    first = c_start[c]
+    last = c_end[c]
+    invIw = inv_inertia_world(Q[b], invI_body[b])
+    r = x[i] - X[b]
+    s = f64(0.0)
+    k1, n1 = run_stiffness(i, -1, first, last, b, x, ctype, cbody, l0, EA[i])
+    if k1 > f64(0.0):
+        s = s + k1 * generalized_inv_mass(kb, inv_m[b], invIw, axis[b], r, n1)
+    k2, n2 = run_stiffness(i, 1, first, last, b, x, ctype, cbody, l0, EA[i])
+    if k2 > f64(0.0):
+        s = s + k2 * generalized_inv_mass(kb, inv_m[b], invIw, axis[b], r, n2)
+    out_body[i] = b
+    out_val[i] = vec3d(s, f64(0.0), f64(0.0))
+
+
+@wp.kernel
+def k_coupling_check(kind: wp.array(dtype=int), coup_sum: wp.array(dtype=vec3d), dt: f64,
+                     coup_wdt: wp.array(dtype=f64), coup_peak: wp.array(dtype=f64)):
+    b = wp.tid()
+    w = dt * wp.sqrt(wp.max(coup_sum[b][0], f64(0.0)))
+    coup_wdt[b] = w
+    coup_peak[b] = wp.max(coup_peak[b], w)
+
+
 @wp.kernel
 def k_reduce_partial(n: int, which: wp.array(dtype=int), lin: wp.array(dtype=vec3d), ang: wp.array(dtype=vec3d),
                      part_lin: wp.array(dtype=vec3d), part_ang: wp.array(dtype=vec3d)):
@@ -2405,6 +2522,7 @@ class Solver:
         self._build_bodies()
         self._build_cables()
         self._build_samples()
+        self._build_coupling()
 
     # -- construction --------------------------------------------------------
     def _build_materials(self):
@@ -2722,6 +2840,33 @@ class Solver:
         self.p_rad = wp.zeros(npair, dtype=f64, device=DEVICE)
 
     # -- per-substep host-side inputs ------------------------------------------
+    def _build_coupling(self):
+        """Buffers of the explicit coupling's stability guard (step 5,
+        k_coupling_stiffness, CouplingUnstable)."""
+        n, nba = max(self.n, 1), max(self.nb, 1)
+        kinds = [KIND_CODE[b.kind] for b in self.bodies]
+        self.has_moving = self.n > 0 and any(k in (K_FREE, K_SLIDE, K_HINGE) for k in kinds)
+        self.coup_body = wp.full(n, -1, dtype=int, device=DEVICE)
+        self.coup_val = wp.zeros(n, dtype=vec3d, device=DEVICE)
+        self.coup_part = wp.zeros(nba * CHUNKS, dtype=vec3d, device=DEVICE)
+        self.coup_part2 = wp.zeros(nba * CHUNKS, dtype=vec3d, device=DEVICE)
+        self.coup_sum = wp.zeros(nba, dtype=vec3d, device=DEVICE)
+        self.coup_sum2 = wp.zeros(nba, dtype=vec3d, device=DEVICE)
+        self.coup_wdt = wp.zeros(nba, dtype=f64, device=DEVICE)       # omega dt of each body on its cords, this substep
+        self.coup_peak = wp.zeros(nba, dtype=f64, device=DEVICE)      # ... its largest so far
+
+    def _check_coupling(self):
+        """Step 5's guard: raise CouplingUnstable if any moving body's omega
+        dt on the cords it holds reached COUPLING_LIMIT this substep."""
+        wdt = self.coup_wdt.numpy()[:self.nb]
+        b = int(np.argmax(wdt))
+        if wdt[b] >= COUPLING_LIMIT:
+            raise CouplingUnstable(
+                f"t = {self.time + self.dt:.6f} s: body {self.bodies[b].name!r} on the cords it holds runs at omega dt = "
+                f"{wdt[b]:.3f}, at or over the explicit cable-body coupling's limit {COUPLING_LIMIT} (measured "
+                f"to diverge from ~1.75, 2 in theory): a substep under {self.dt * COUPLING_LIMIT / wdt[b]:.3e} s, a heavier body or a "
+                f"softer / longer cord is needed (INVOLVE-GOAL.md, known limitations)")
+
     def _set_moving(self, t):
         """Targets of the moved fixed particles at the END of the substep
         starting at t.  Their velocity follows (k_cable_apply: the mean over
@@ -2880,6 +3025,20 @@ class Solver:
                       inputs=[n, self.force_body, self.force_lin, self.force_ang, self.part_lin, self.part_ang])
             wp.launch(k_reduce_final, dim=nb, device=DEVICE,
                       inputs=[self.part_lin, self.part_ang, self.F_cable, self.T_cable])
+            if self.has_moving:
+                # The guard on step 5 (CouplingUnstable): the stiffness the
+                # cords put on each moving body, for the forces just summed.
+                wp.launch(k_coupling_stiffness, dim=n, device=DEVICE, inputs=[
+                    self.x, self.ctype, self.cbody, self.cable_of, self.c_start, self.c_end, self.l0, self.EA,
+                    self.kind, self.X, self.Q, self.inv_m, self.invI_body, self.axis,
+                    self.coup_body, self.coup_val])
+                wp.launch(k_reduce_partial, dim=(nb, CHUNKS), device=DEVICE,
+                          inputs=[n, self.coup_body, self.coup_val, self.coup_val, self.coup_part, self.coup_part2])
+                wp.launch(k_reduce_final, dim=nb, device=DEVICE,
+                          inputs=[self.coup_part, self.coup_part2, self.coup_sum, self.coup_sum2])
+                wp.launch(k_coupling_check, dim=nb, device=DEVICE,
+                          inputs=[self.kind, self.coup_sum, dt, self.coup_wdt, self.coup_peak])
+                self._check_coupling()
         self.time += dt
         self.step_count += 1
 

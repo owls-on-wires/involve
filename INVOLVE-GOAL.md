@@ -475,6 +475,28 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   cord sliding along a V groove would get mu N, not mu N / cos(half-angle).
   The seat is gathered in float32 body coordinates (3e-8 m on a 0.5 m
   body).
+- The cable-to-body coupling is explicit (solver.py step 5: a body takes
+  the reactions of the particles on it in the NEXT substep), symplectic
+  Euler on the body against the cord's axial spring.  It is stable only
+  while omega dt is small, omega^2 = (EA / the free run of cord to whatever
+  else holds it) / the body's effective mass along the cord (translation
+  and rotation): 2 in theory, less with the cable's stiffness-proportional
+  damping applied explicitly (2 / sqrt(1 + 2 beta_damping) = 1.83), and
+  measured on rung 2.3's hang at ~1.75 (a 3.74 g body: 1.70 holds 0.5 s,
+  1.78 throws the cord to newtons and drops the body).  Light parts on
+  short stiff cords - mk2's grams of resin on Spectra - reach it at the
+  default substeps: 3.7 g on 0.1 m of 6 kN cord is omega dt 2.0 at 0.5 ms.
+  The solver measures it every substep (k_coupling_stiffness) and raises
+  CouplingUnstable at COUPLING_LIMIT = 1.4; the remedy is a smaller substep
+  (dt scales the measure linearly).  The measure counts each free run's
+  static EA / length to the next particle held by something else (a fixed
+  particle, a pin, a contact on another body) and sums k w over a body's
+  runs (an upper bound on its largest omega^2 for several runs); a run to
+  the cable's free end counts nothing, so a body swinging a long, heavy,
+  free cord tail (held only by the tail's inertia) is not measured.  A
+  coupling that put the body's mass into the cable solve (or an added
+  mass K dt^2 along the cord) would remove the bound and has not been
+  built.
 - Contacts are released inside a substep only from pass 2 to the third
   from last (`FIRST_DECISION`, `FREEZE` in solver.py), so with fewer than
   five `friction_iterations` (the default 4) a contact whose reaction pulls
@@ -883,8 +905,9 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   cosines and sines once per call, not per face (1.8 ms -> 1 ms for a bead
   on a 64-gon rim; the same values).  The explicit coupling (step 5 of
   the solver: the bead's reaction to the body in the next substep) needed
-  no change: the bounce on the cord's 6e4 N/m runs at omega dt = 0.82 at
-  the scene's 0.5 ms substep.  Scene: the cord is laid at its rest length,
+  no change for this body: the bounce on the cord's 6e4 N/m runs at
+  omega dt = 0.83 at the scene's 0.5 ms substep (but see the guard
+  below: lighter bodies diverge).  Scene: the cord is laid at its rest length,
   leaning 2 deg, and the body along it with its shoulder on the bead, so
   the run starts with the body dropping its stretch and the whole hang
   swinging; settled by velocity damping of twice the swing's angular
@@ -905,3 +928,42 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   off its seat; centre of mass 3.3 nm from the derived height; last
   second 64 nm of residual swing, 3.6e-5 deg; peak segment 0.42 N (the
   dropped stretch's 2 m g = 0.43 N); 164 s.
+- 2026-11-03 (rung 2.3, review): a guard on the explicit cable-to-body
+  coupling.  The review's spot check hung rung 2.3's bobbin in aluminium
+  on a 6 mm radius (3.74 g): at the scene's 0.5 ms its bounce on the cord
+  runs at omega dt = sqrt(EA / length / m) dt = 2.0, and within 12 ms the
+  segment above the bead read 40 N against 0.037 N and the body fell 170 m
+  - silently.  Step 5 is symplectic Euler on the body against the cord's
+  axial spring (the cable's implicit solve makes a light cord a
+  quasi-static spring EA / L on the body's time scale), stable for omega dt
+  under 2 in theory and measured to diverge from ~1.75 (1.70 holds, 1.78
+  fails; 1.90 fails with beta_damping 0 too).  Built: (1) the solver
+  measures, every substep after the forces are summed, each moving body's
+  omega dt on the cords it holds (k_coupling_stiffness: for every particle
+  passing force to a free, slide or hinge body, EA / the rest length of
+  the free run either side of it to the next particle held by something
+  else - a fixed particle, a pin, a contact on another body; a run back to
+  the same body or to the cable's free end counts nothing - times the
+  body's generalized inverse mass along the run at the particle; summed
+  per body in fixed order, omega dt = dt sqrt(sum)), and raises
+  CouplingUnstable at COUPLING_LIMIT = 1.4, 80 % of the measured edge,
+  with the substep that would pass.  A raise rather than a monitor event:
+  past the limit the run is not a result, and an event in a list can go
+  unread.  The host reads one value per body each substep (1 - 2 % of
+  rung 2.3's substep).  (2) level2.hang refuses a scene over the same
+  limit (check_coupling False builds it anyway, for the guard's test).
+  (3) Rung 2.3's test runs a second body, the 3.74 g one, at 0.3 ms
+  (omega dt 1.2), the full 1.5 s settle and 10 s run; both cases check the
+  guard's measure against the scene's derived omega dt within 2 %; a third
+  test builds a 2.77 g body at 0.5 ms (omega dt 2.33) and requires the
+  solver to raise before any segment exceeds rung 2.3's 4 m g bound.  Not
+  built: an implicit coupling (the body's mass in the cable solve, or an
+  added mass K dt^2 along the cord, which is stable at any omega dt but
+  slows the body's motion along the cord by 1 + (omega dt)^2 in inertia);
+  until then a light body on a stiff cord needs its substep
+  (known limitations).  Result: the guard reads both hang cases' derived
+  omega dt to 4 digits (0.8273, 1.2017) and the refused case's (2.3270),
+  raising at the first substep with no segment loaded; the 3.74 g body
+  hangs with the tension above the knot within 5.5e-8 of m g, the stretch
+  0.612 um to 0.1 nm, the last second 69 nm and 3.9e-5 deg; 278 s (the
+  steel case unchanged, 167 s).

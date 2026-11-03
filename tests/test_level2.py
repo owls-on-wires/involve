@@ -4,9 +4,11 @@ import math
 
 import numpy as np
 
+import pytest
+
 import level2
 from involve.monitors import Monitors
-from involve.solver import Solver
+from involve.solver import COUPLING_LIMIT, CouplingUnstable, Solver
 
 
 def test_2_1_atwood(tmp_path):
@@ -143,7 +145,17 @@ def _rot(q):
                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 
-def test_2_3_hang(tmp_path):
+# Rung 2.3's bodies: the ladder's 22 g steel bobbin at the scene's 0.5 ms,
+# and (rung 2.3's review) a 3.7 g aluminium one of mk2's scale - grams of
+# part on a short run of stiff cord - whose bounce on the cord at 0.5 ms
+# (omega dt 2.0) diverged under the explicit body coupling; it runs at the
+# 0.3 ms that puts it at omega dt 1.2, under the coupling limit.
+HANG_CASES = {"steel": {},
+              "light": {"mass_density": 2700.0, "radius_out": 6e-3, "substep": 3e-4}}
+
+
+@pytest.mark.parametrize("case", list(HANG_CASES))
+def test_2_3_hang(tmp_path, case):
     """Rung 2.3: a FREE rigid body hanging from a cable by a knot bead in its
     hole - no pin, no joint (level2.hang: a 22 g steel bobbin, its neck 1.2d
     on rung 2.2's 0.36 mm Spectra-like cord, the 2d bead below the neck in
@@ -182,8 +194,15 @@ def test_2_3_hang(tmp_path):
     more than twice the 2 m g a load dropped onto a spring peaks at.  The
     start is checked to be a real swing (the centre of mass starts several
     millimetres off the vertical through the fixed end), so the run tests
-    a body brought to rest by the cord, not one laid there."""
-    sc, ans = level2.hang(str(tmp_path))
+    a body brought to rest by the cord, not one laid there.
+
+    Run for two bodies (HANG_CASES): the steel bobbin, and a 3.7 g
+    aluminium one at the substep the coupling's bound asks for.  Both check
+    that the solver's coupling guard (CouplingUnstable) reads the bounce's
+    omega dt the scene derives, sqrt(EA / length / m) x substep, within 2 %
+    (it measures the cord from the body's topmost contact, at most a neck
+    shorter than the scene's length)."""
+    sc, ans = level2.hang(str(tmp_path), **HANG_CASES[case])
     sol = Solver(sc)
     mon = Monitors(sol)
     (kn,) = mon.knots
@@ -226,8 +245,11 @@ def test_2_3_hang(tmp_path):
     move = np.linalg.norm(Xs[last] - Xs[last][0], axis=1).max()
     R0 = _rot(Qs[last][0])
     turn = max(math.degrees(math.acos(np.clip((np.trace(R0.T @ _rot(q)) - 1) / 2, -1, 1))) for q in Qs[last])
-    print(f"hang: m = {ans['m_body'] * 1e3:.3f} g, W = {W:.6f} N; start {off0 * 1e3:.2f} mm off the vertical; "
+    wdt = float(sol.coup_wdt.numpy()[0])
+    print(f"hang ({case}): m = {ans['m_body'] * 1e3:.3f} g, W = {W:.6f} N; start {off0 * 1e3:.2f} mm off the vertical; "
           f"events {[e.as_dict() for e in mon.events]}")
+    print(f"  coupling: omega dt {wdt:.4f} (guard, last substep; peak {float(sol.coup_peak.numpy()[0]):.4f}), "
+          f"derived {ans['omega_dt']:.4f}, limit {COUPLING_LIMIT}")
     print(f"  tension above the knot (undamped run) {Ta[run].min():.6f}..{Ta[run].max():.6f} N, derived "
           f"{ans['T_above']:.6f} (worst {np.abs(Ta[run] / ans['T_above'] - 1).max():.2e}); below "
           f"{Tb[run].min():.3e}..{Tb[run].max():.3e} N, derived {ans['T_below']:.3e}; peak segment "
@@ -252,3 +274,43 @@ def test_2_3_hang(tmp_path):
     assert np.all(below[last] < r), below[last].max()
     assert move < ans["spacing"], move
     assert turn < 1.0, turn
+    assert abs(wdt / ans["omega_dt"] - 1) < 0.02, (wdt, ans["omega_dt"])
+
+
+def test_2_3_coupling_guard(tmp_path):
+    """Rung 2.3's review: a body too light for the cord it hangs on at the
+    substep must be refused, not simulated into a blow-up.  Rung 2.3's
+    bobbin in aluminium at 2000 kg/m^3 on a 6 mm radius (2.8 g) at 0.5 ms:
+    its bounce on the cord runs at omega dt = sqrt(EA / length / m) x
+    substep, derived here over 2, where the explicit body coupling (solver.py
+    step 5) is unstable even in theory (unguarded, a body like it threw the
+    cord to 2.8e4 N and knot_through fired at 9 ms).
+
+    - level2.hang refuses to build it (its own check, ValueError);
+    - built anyway (check_coupling False), the solver raises
+      CouplingUnstable as soon as the bead takes the body's weight - before
+      any segment carries more than the 4 m g bound rung 2.3 holds, i.e.
+      before the divergence - with the guard's omega dt the derived one
+      within 2 %."""
+    kw = {"mass_density": 2000.0, "radius_out": 6e-3, "substep": 5e-4}
+    with pytest.raises(ValueError, match="coupling limit"):
+        level2.hang(str(tmp_path / "refused"), **kw)
+    sc, ans = level2.hang(str(tmp_path / "built"), check_coupling=False, **kw)
+    assert ans["omega_dt"] > 2.0, ans["omega_dt"]
+    sol = Solver(sc)
+    W = ans["W"]
+    Tmax = 0.0
+    raised = None
+    for k in range(int(round(0.05 / ans["substep"]))):
+        try:
+            sol.substep()
+        except CouplingUnstable as e:
+            raised = (sol.time, str(e))
+            break
+        Tmax = max(Tmax, float(np.max(sol.tension.numpy())))
+    wdt = float(sol.coup_wdt.numpy()[0])
+    print(f"guard: m = {ans['m_body'] * 1e3:.3f} g, derived omega dt {ans['omega_dt']:.4f}, guard {wdt:.4f}; "
+          f"raised {raised}; peak segment before it {Tmax:.4f} N (bound {4 * W:.4f})")
+    assert raised is not None, "the coupling guard did not fire"
+    assert Tmax < 4 * W, Tmax
+    assert abs(wdt / ans["omega_dt"] - 1) < 0.02, (wdt, ans["omega_dt"])
