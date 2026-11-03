@@ -404,6 +404,11 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   stop excites them: about 5e-4 of the tension rms at 0.3 m/s over a 20 mm
   pulley. Tension comparisons are read through a window several periods of
   the cord's lowest axial mode long, as a load cell would read them.
+  Those stops come at v / spacing a second, and a run that speeds up sweeps
+  that rate through the masses' own mode on the cord and leaves it ringing:
+  rung 2.1's Atwood machine, crossing its 85 Hz mode at 85 mm/s, rings at
+  up to 0.55 % of the tension per substep (0.75 % at 1.2 m/s with a 3:1
+  mass ratio), centred on the right tension (window 1e-4).
 
 - Cables in frictional contact run at theta = 1 (implicit Euler).  The
   trapezoidal rule (0.5), which level 0 uses for its energy-conserving
@@ -778,3 +783,27 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   (1.11.1).  A different GPU or a different Warp may compile the kernels
   differently (FMA contraction, libdevice) and is not covered; the CPU
   backend is not covered either.
+- 2026-11-03 (rung 2.1): the Atwood machine passes with no solver change.
+  Point masses m1 = 0.12 and m2 = 0.10 kg on the ends of rung 1.1's cord
+  over rung 1.1's frictionless 4096-gon cylinder (now built by
+  level1.pulley_cylinder for both), nothing held: no fixed particle, pin or
+  motion table, the cord on the cylinder by its own tension.  Scene: the
+  rest-length start is settled for 0.3 s under rung 1.1's velocity decay
+  (100 /s), which also damps the rigid motion - the machine leaves the
+  settle at its terminal speed a / c with exactly the Atwood tension in the
+  cord (m1 (g - c v) = m2 (g + c v)), so switching the damping off changes
+  no force and starts no ringing; then 0.4 s undamped.  Test note: the
+  ladder's a = g (m1 - m2) / (m1 + m2) and T = 2 m1 m2 g / (m1 + m2) are
+  for a massless cord; this cord's mass (lam L, 0.2 % of the masses) and
+  weight (lam g (L1 - L2), growing with the travel) move them by 0.2 -
+  0.4 %, a third of the 1 % tolerance, so the test compares with both kept
+  (level2.atwood: the travel a cosh, the tension of each side the weight
+  less the inertia of what hangs below its read point) - the same
+  property, derived exactly - and prints the massless figures too.
+  Tension is held to 1 % both through the load-cell window (8 periods of
+  the masses' 85 Hz mode) and raw per substep.  Result: acceleration of
+  either mass within 3.5e-5 of the derived (massless formula -2.6e-4);
+  tension at equal heights, windowed, within 1.1e-4 on both sides, raw
+  within 5.5e-3 (known limitations: the arrival kicks' resonance); 22 s.
+  By hand at m1 = 0.15, m2 = 0.05 (a = 4.9 m/s^2, 1.2 m/s by the end):
+  acceleration within 2e-5, tension windowed 6e-4, raw 7.5e-3.

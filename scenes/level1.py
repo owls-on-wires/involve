@@ -25,6 +25,18 @@ def smooth_ramp(d, t0, T, n=401):
     return [[t0 + T * a, d * (10 * a ** 3 - 15 * a ** 4 + 6 * a ** 5)] for a in u]
 
 
+def pulley_cylinder(folder, radius, diameter, sections):
+    """The pulley's cylinder (rung 1.1, reused by level 2's Atwood machine):
+    radius `radius`, ten cord diameters long, `sections` facets, written to
+    folder/cylinder.stl.  Returns the quaternion that lays its axis (the
+    mesh's z) along the world's y: a quarter turn about x."""
+    import trimesh
+    cyl = trimesh.creation.cylinder(radius=radius, height=10 * diameter, sections=sections)
+    assert cyl.is_watertight
+    cyl.export(os.path.join(folder, "cylinder.stl"))
+    return [math.sin(math.pi / 4), 0.0, 0.0, math.cos(math.pi / 4)]
+
+
 def pulley(folder, radius=0.02, drop_pull=0.3, drop_mass=0.3, pull=0.1, mass=0.1, diameter=1e-3,
            EA=1e4, density=970.0, spacing=1e-3, sections=4096, settle=0.4, ramp=0.6, hold=0.4):
     """Rung 1.1: a cable over a frictionless FIXED cylinder (axis along y,
@@ -45,7 +57,6 @@ def pulley(folder, radius=0.02, drop_pull=0.3, drop_mass=0.3, pull=0.1, mass=0.1
     same law; moving length from the mass side to the pulled side changes
     the stretch only through w, which the answer includes (it is ~1e-7 of
     the pull at the defaults, but it is derived, not assumed zero)."""
-    import trimesh
     os.makedirs(folder, exist_ok=True)
     r = diameter / 2
     Rc = radius + r                         # particle centres ride at the cylinder radius plus the cable's
@@ -63,9 +74,7 @@ def pulley(folder, radius=0.02, drop_pull=0.3, drop_mass=0.3, pull=0.1, mass=0.1
     # A 256-gon is not a cylinder to 0.1 %; a 4096-gon is.  (Recorded in
     # INVOLVE-GOAL.md's known limitations: the mesh must be fine enough for
     # the tension accuracy a run needs.)
-    cyl = trimesh.creation.cylinder(radius=radius, height=10 * diameter, sections=sections)
-    assert cyl.is_watertight
-    cyl.export(os.path.join(folder, "cylinder.stl"))
+    q = pulley_cylinder(folder, radius, diameter, sections)
 
     sc = Scene()
     sc.scenario.gravity = [0.0, 0.0, -G]
@@ -78,8 +87,6 @@ def pulley(folder, radius=0.02, drop_pull=0.3, drop_mass=0.3, pull=0.1, mass=0.1
     # ringing at 6e-5 m/s, +-0.25 % in tension, when the pull began.
     sc.solver.damping = 100.0
     sc.solver.damping_until = settle
-    # Mesh axis z -> world y: a quarter turn about x.
-    q = [math.sin(math.pi / 4), 0.0, 0.0, math.cos(math.pi / 4)]
     sc.add_body(name="cylinder", kind="fixed", mesh="cylinder.stl", material="cylinder", quaternion=q)
     # no friction pair: cord on cylinder is mu = 0
 
