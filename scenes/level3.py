@@ -283,3 +283,168 @@ def mesh_rest(V, r_out, r_bore, bore_sections, side, clearance):
         else:
             lo = mid
     return lo
+
+
+def banded_tube(r_in, r_band, r_relief, span, band, sections, row, phase=0.5):
+    """Rung 3.3's inner tube: a tube about z, `span` long (z = -span/2 to
+    +span/2, so its com is at the origin), carrying two BEARING BANDS - short
+    collars of outside radius r_band, `band` long, one at each end - and
+    relieved to r_relief between them, so only the bands can touch a bore
+    of radius a little over r_band.  A watertight revolve, built as
+    tube_mesh builds its sampled outside: every outside vertex ON the circle
+    of its ring's radius (the bands' vertices stand at r_band, the radius
+    the clearance is named from), at the angles (k + phase) 2 pi /
+    `sections` - phase 0.5 puts a flat's centre at each of +-x and +-y
+    (rung 3.2: a vertex row at the low point balances and rocks) - and the
+    bands cut into rings at most `row` apart (their vertices are the
+    samples).  The bore (r_in, its apothem) touches nothing."""
+    import trimesh
+    hl = span / 2
+    nb = max(1, int(math.ceil(band / row - 1e-9)))
+    z_lo = list(np.linspace(-hl, -hl + band, nb + 1))
+    z_hi = list(np.linspace(hl - band, hl, nb + 1))
+    flat = 1.0 / math.cos(math.pi / sections)
+    # The profile, a closed loop: bore bottom -> out along the bottom end ->
+    # up the low band -> in to the relief -> up the relief -> out to the
+    # high band -> up it -> in along the top end to the bore.
+    prof = ([(r_in * flat, -hl)] + [(r_band, z) for z in z_lo] + [(r_relief, -hl + band), (r_relief, hl - band)]
+            + [(r_band, z) for z in z_hi] + [(r_in * flat, hl)])
+    a = (np.arange(sections) + phase) * 2 * math.pi / sections
+    m = len(prof)
+    V = np.concatenate([np.stack([r * np.cos(a), r * np.sin(a), np.full(sections, z)], axis=1) for r, z in prof])
+    F = []
+    for k in range(m):
+        k2 = (k + 1) % m
+        for j in range(sections):
+            j2 = (j + 1) % sections
+            p, q, s, t = k * sections + j, k2 * sections + j, k2 * sections + j2, k * sections + j2
+            F += [[p, q, s], [p, s, t]]
+    tm = trimesh.Trimesh(vertices=V, faces=np.array(F), process=True)
+    trimesh.repair.fix_normals(tm)
+    return tm
+
+
+def mesh_tilt(V, r_bore, bore_sections, iters=200):
+    """Rung 3.3's mesh-exact answer: the largest tilt theta about x at which
+    the points V (the inner tube's band vertices, its own com frame) still
+    fit in the bore - the polygon of `bore_sections` flats at apothem
+    r_bore centred on the angles 2 pi k / bore_sections (tube_mesh), long
+    along z - for SOME offset y0 across it.  At a given theta each vertex
+    and flat bound y0 from one side (n_y y0 <= r_bore - p.n); the tilt fits
+    while the bounds leave an interval.  Bisection on theta; the offset at
+    the limit is returned too.  (x stays 0: the load and the meshes are
+    symmetric about the y-z plane.)"""
+    a = 2.0 * math.pi * np.arange(bore_sections) / bore_sections
+    nx, ny = np.cos(a), np.sin(a)
+
+    def fit(th):
+        c, s = math.cos(th), math.sin(th)
+        x = V[:, 0]
+        y = V[:, 1] * c - V[:, 2] * s
+        room = r_bore - (np.outer(x, nx) + np.outer(y, ny))          # n_y y0 <= room
+        up = np.where(ny > 1e-12, room / np.where(ny > 1e-12, ny, 1.0), np.inf).min()
+        lo = np.where(ny < -1e-12, room / np.where(ny < -1e-12, ny, -1.0), -np.inf).max()
+        ok0 = np.all(room[:, np.abs(ny) <= 1e-12] >= 0.0)
+        return up - lo, 0.5 * (up + lo), ok0
+    lo, hi = 0.0, 0.1
+    for _ in range(iters):
+        mid = 0.5 * (lo + hi)
+        w, _, ok0 = fit(mid)
+        if w >= 0.0 and ok0:
+            lo = mid
+        else:
+            hi = mid
+    return lo, fit(lo)[1]
+
+
+def tilt_tube(folder, span=20e-3, clearance=0.05e-3, band=3e-3, relief=0.5e-3, lever=None, load=0.2,
+              ramp=0.1, mu=0.1, r_bore=6.6e-3, outer_wall=0.9e-3, inner_wall=0.7e-3, outer_length=80e-3,
+              density=2700.0, outer_sections=1024, inner_row=1e-3, duration=0.7, substep=1e-4, iterations=8,
+              penetration_target=1e-6, sample_margin=None):
+    """Rung 3.3 (calibration case 5, tilt): rung 3.2's free tube in its
+    bore, now guided by TWO bearing bands `span` apart, loaded sideways at
+    a lever beyond them.
+
+    Geometry (mk2 proportions, module docstring): the bore is rung 3.2's
+    (B's 13.2 mm relief, 0.9 mm wall, 1024 flats, fixed, 80 mm long).  The
+    inner tube (banded_tube) is `span` long with a `band` long collar at
+    each end, outside radius r_bore - clearance; between them it is
+    relieved by mk2's 0.5 mm chamber gap (`relief`), the room mk2's cords
+    run in, so only the bands can touch.  Its wall is C's 0.7 mm under the
+    relief, aluminium.  Two collars on one tube stand for mk2's joint,
+    where the child's base collar and the parent's mouth land are the two
+    bearing bands.  Columns of vertices round it as rung 3.2's
+    (sample_columns: the mesh's sagitta sets 180 at 50 um).
+
+    Samples: every vertex of the inner tube (and a grid on its long
+    faces), kept only where it is within `sample_margin` of the bore at
+    t = 0 (Body.sample_margin; default half the relief: the relief stands
+    clearance + relief off the bore, the bands only the clearance).  The
+    scene does not say which surfaces are the bands; proximity does.
+
+    Load (scenario.loads): `load` newtons along -y at the point (0, 0,
+    span / 2 + lever) of the tube's frame - on its axis, `lever` (default
+    one span) beyond the +z band, as a blade beyond a joint - raised from
+    0 over `ramp` seconds by a minimum-jerk profile and then held.
+    Gravity along -y as rung 3.2's.  Start: coaxial, at rest.
+
+    Answer: pushed at the lever, the tube pivots until the band nearer
+    the load bears on the -y side of the bore and the far one on +y; it
+    then tilts about x by 2 c / L, c the radial clearance at the bands and
+    L the spacing of the two edges that bear - the bands' OUTER edges (a
+    tilted collar touches with its edge furthest from the other band) - so
+    L is the distance between the band vertices furthest apart along z,
+    both taken from the inner mesh as written.  Also `exact` (mesh_tilt):
+    the largest tilt at which these meshes' vertices fit the bore's flats.
+    The far band must lift off: the load's moment about the near band's
+    edge must beat the weight's, load x lever > m g span / 2 (checked)."""
+    lever = span if lever is None else lever
+    sample_margin = 0.5 * relief if sample_margin is None else sample_margin
+    sc = Scene()
+    sc.scenario.gravity = [0.0, -G, 0.0]
+    sc.scenario.duration = duration
+    sc.solver.substep = substep
+    sc.solver.iterations = iterations
+    sc.solver.penetration_target = penetration_target
+    sc.set_friction("bore", "tube", mu)
+    r_band = r_bore - clearance
+    r_relief = r_band - relief
+    cols, n_clear, n_mesh = sample_columns(r_band, clearance, penetration_target)
+    outer = tube_mesh(r_bore, r_bore + outer_wall, outer_length, outer_sections)
+    inner = banded_tube(r_relief - inner_wall, r_band, r_relief, span, band, cols, inner_row)
+    for name, tm in (("outer", outer), ("inner", inner)):
+        if not tm.is_watertight:
+            raise ValueError(f"{name} tube mesh is not watertight")
+    os.makedirs(folder, exist_ok=True)
+    outer.export(os.path.join(folder, "outer_tube.stl"))
+    inner.export(os.path.join(folder, "inner_tube.stl"))
+    sc.add_body(name="outer", kind="fixed", mesh="outer_tube.stl", material="bore")
+    spacing = 2 * max(inner_row, 2 * math.pi * r_band / cols)
+    sc.add_body(name="inner", kind="free", mesh="inner_tube.stl", material="tube", density=density,
+                position=[0.0, 0.0, 0.0], samples=spacing, sample_margin=sample_margin)
+    # Minimum-jerk rise 0 -> load over `ramp`, sampled finely (the table is
+    # piecewise linear), then held.
+    ts = np.linspace(0.0, ramp, 101)
+    u = ts / ramp
+    f = load * (10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5)
+    table = [[float(t), 0.0, -float(v), 0.0] for t, v in zip(ts, f)] + [[duration, 0.0, -load, 0.0]]
+    point = [0.0, 0.0, span / 2 + lever]
+    sc.scenario.loads = [{"body": "inner", "point": point, "force": table}]
+    inner.density = density
+    m = float(inner.mass)
+    if not load * lever > m * G * span / 2:
+        raise ValueError("the load's moment does not lift the far band")
+    # The answer, from the inner mesh as written: its band vertices (those
+    # at the band radius), their radial clearance to the bore's apothem,
+    # and the spacing of the furthest apart along z.
+    V = np.asarray(inner.vertices, float)
+    rv = np.hypot(V[:, 0], V[:, 1])
+    Vb = V[rv > r_band - 1e-9]
+    c_mesh = r_bore - float(rv.max())
+    L = float(Vb[:, 2].max() - Vb[:, 2].min())
+    exact, y0 = mesh_tilt(Vb, r_bore, outer_sections)
+    return sc, {"tilt": 2.0 * c_mesh / L, "exact": exact, "y0": y0, "c": c_mesh, "L": L, "mass": m,
+                "inertia": np.asarray(inner.moment_inertia, float), "span": span, "band": band,
+                "lever": lever, "load": load, "ramp": ramp, "point": point, "columns": cols,
+                "r_band": r_band, "r_bore": r_bore, "bore_sections": outer_sections, "mu": mu,
+                "n_band_vertices": len(Vb)}

@@ -59,6 +59,16 @@ rung 2.4 a hand-laid climb out of a groove straightened by 4 um in the
 first substep, which took 90 % of the tension out of the run to the load,
 and the cord blew up within 5 ms.
 
+`Body.sample_margin` (rung 3.3, default None: every sample is kept): which
+of a sampled body's surfaces carry contact samples is decided by PROXIMITY
+in the initial scene - a sample is kept only if, at the scene's initial
+poses, it lies within `sample_margin` of another body's mesh (outside it by
+less than that, or inside).  So a tube with two collars in a bore is
+sampled on its collars and nowhere else, without the scene naming them
+(GOAL, "Body-body contact"); a surface further than the margin at t = 0
+that a motion later brings into contact is not sampled (known
+limitations), so the margin is set from the motion the scene allows.
+
 `Body.grooves` (the cable_off_groove monitor, rung 2.4): each {radius,
 pitch, z0, z1, hand, phase, axis_origin, axis} in the body's scene frame:
 the resting cord centre runs at `radius` from the axis, along z = z0 +
@@ -96,6 +106,7 @@ class Body:
     samples: float | None = None       # surface sample spacing for body-body contact
     grooves: list = field(default_factory=list)   # [{radius, pitch, z0, z1, hand, axis_origin, axis}]
     sample_subset: dict | None = None  # {"radius_min", "radius_max", "z_min", "z_max"} in body frame
+    sample_margin: float | None = None # keep only samples within this of another body at t = 0 (rung 3.3)
     play: float = 0.0                  # slide: lateral play of the joint (m); 0 = rigid (rung 3.1)
     joint_point: list | None = None    # slide: a point on the joint's line, world (default: the initial com)
 
@@ -128,7 +139,7 @@ class Scenario:
     gravity: list = field(default_factory=lambda: [0.0, 0.0, -9.81])
     duration: float = 1.0
     output_rate: float = 100.0
-    loads: list = field(default_factory=list)      # [{body, point, force: [[t, fx, fy, fz], ...]}]
+    loads: list = field(default_factory=list)      # [{body, point (body's scene frame), force: [[t, fx, fy, fz], ...] world, piecewise linear}]
     expect: list = field(default_factory=list)     # [{body, axis, travel, tol}] end-state checks
 
 

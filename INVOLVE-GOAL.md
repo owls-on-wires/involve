@@ -388,8 +388,29 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   small and tunable, not measured).
 - Friction is position-level Coulomb: no static/dynamic distinction, no
   velocity dependence.
-- Body-body friction is one patch per body pair: a pair touching at several
-  separate places gets the right total friction at their averaged centroid.
+- Body-body friction is one patch per group of a body pair's contacts
+  whose normals lie within 45 deg of each other (rung 3.3): a pair
+  touching at several separate places with like normals - a tube on two
+  lands on the same side - gets the right total friction at their
+  averaged centroid, exact for coplanar contacts.  At most 4 patches a
+  pair; a fifth direction joins the nearest.
+- A body's contact samples may be chosen by proximity at t = 0
+  (`Body.sample_margin`, rung 3.3): a surface further than the margin
+  from every other body in the initial scene is never sampled, so a
+  motion that later brings it into contact (a section's relieved wall
+  meeting a lip after a long stroke) passes through.  The margin is set
+  from the motion the scene allows; a scene with large travel samples
+  everything that can meet something.
+- The normal loads of a body bearing at two places with friction - a
+  tube tilted on two bands - are statically indeterminate: the bands'
+  axial friction forms a couple about the tilt axis that can carry part
+  of the moment, and how much the solver puts there depends on how far
+  the normal sweeps converged (rung 3.3, 8 sweeps: the far band's load
+  +4.3 % over the frictionless statics at a 20 mm span, +2.4 % at 40 mm,
+  each inside the 2 r mu reach of the couple; at 32 sweeps, +1.0 % at
+  40 mm).  The
+  tilt itself and the across-axis balance are not affected (within
+  1.4e-3).
 - Body-body contact can hold a resting body in a period-2 bounce that
   never decays, depending on how its face is meshed (rung 2.6): a cube
   whose bottom was a strip of 34 slivers (50 x ~1.5 mm, from end faces
@@ -1405,3 +1426,50 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   0.05 s.  No change was needed to the sweeps, the patch friction or the
   free body's integration: a light (1.4 g) free tube in a bore is stable
   at 0.1 ms and 8 sweeps.  Four runs of 0.25 s, 27 s the rung.
+- 2026-11-03 (rung 3.3): side load at a lever, tilt (calibration case
+  5).  Scene format, two additions; physics model, one change.  Scene
+  (level3.tilt_tube): rung 3.2's bore (mk2's 13.2 mm relief, 1024 flats)
+  and a free aluminium tube carrying two 3 mm bearing bands (collars at
+  its ends, 50 um radial clearance, 180 columns of vertices on the circle,
+  rings 1 mm apart), relieved between them by mk2's 0.5 mm chamber gap;
+  spans 20 mm (mk2's overlap) and 40 mm; mu 0.1, gravity across the axis;
+  a side load of 0.2 N along -y at a point on the axis one span beyond
+  the +z band, raised over 0.1 s (minimum jerk) and held; 0.8 s.
+  (1) Format: `Body.sample_margin` - a sample is kept only if within that
+  of another body at the initial poses (k_sample_near), so the scene does
+  not name the bands: proximity picks them (default None, every sample,
+  as before).  (2) Format: a load's `point` is in the body's scene frame
+  (the mesh's, like a knot's hole); the solver had added it to the com
+  as if in the com frame, never exercised until this rung (no scene had a
+  load).  (3) Physics: body-body friction per PATCH, a pair's contacts
+  grouped by normal (PATCH_ANGLE_DEG 45; up to PATCH_MAX 4 per pair),
+  each with its own Lam, centroid, normal, lever arm and friction; pairs
+  with several patches solved by Gauss-Seidel passes over them
+  (PATCH_PASSES 32, accumulated impulses clamped to each patch's disc mu
+  Lam and twist +-mu Lam r, stopped once a pass moves no patch by more
+  than BB_CONVERGED).  The one-patch scheme of rung 0.4 put a tube
+  bearing at -y on one band and +y on the other in ONE patch whose
+  centroid lies inside the bore between them; a spin about the tube's
+  axis through it moves both contacts and the centroid not at all, and
+  the faceted contacts' torque about the axis (rung 3.2's known
+  limitation) spun the tube up to 0.05 rad in 0.3 s, accelerating.  With
+  patches, 8 passes still left a residual slip each substep and the 40 mm
+  tube crept sideways at an accelerating rate (75 - 145 nm per 0.1 s
+  over 0.5 s), at 32 it holds to under a nanometre.  A pair with one
+  patch takes the one pass it always did, the same arithmetic in the same
+  order (rungs 0.4, 2.6, 3.1, 3.2 have one patch).  Not tried: spatial clustering (connected
+  contacts) - the normal is what matters, since one patch is exact for
+  coplanar contacts however far apart (a rotation about any in-plane
+  axis through the centroid moves them along n only).  Result (8
+  sweeps, 0.1 ms): tilt from the quaternion (the axis's angle from the
+  bore's) 2c / L +4.6e-3 (20 mm) and +2.0e-3 (40 mm), L the span of the
+  bands' outer edges, the edges that bear; against the meshes' exact
+  limit (level3.mesh_tilt) +2.7e-3 / +1.3e-3, i.e. both bands 0.14 /
+  0.07 um into the bore's flats at the end (the deepest contact at any
+  substep's end 0.15 / 0.09 um, target 1 um); the tilt's plane 4.5 /
+  3.7 deg off the load's (the landing under gravity turns the tube a
+  little, and friction holds it); over the last 0.5 s the bands moved
+  0.08 / 0.8 nm; across the axis the band loads balance F + m g within
+  1.4e-3, the far band +4.3 % / +2.4 % over the frictionless statics
+  (known limitations).  1440 samples (proximity kept exactly the bands'
+  vertices); ~20 s a run, 43 s the rung.

@@ -107,12 +107,22 @@ surface does not (rung 2.2: 15 ug particles over a cylinder blew up within
    normals leaning one way round the bore, and walked the tube round it.
    A slide joint with lateral play (Body.play, K_SLIDE_PLAY) leaves its
    body's translation across the axis to these contacts.  Friction is
-   then solved once per body pair as a contact patch: the pair's summed
-   normal impulse, its impulse-weighted centroid and mean normal; the
-   relative tangential motion at the centroid is cancelled up to mu x the
-   sum, and twist about the normal up to mu x sum x the mean lever arm.
-   Per-sample friction, clamped by each sample's own share of the load,
-   blurred the stick/slip threshold by sample order (rung 0.4).
+   then solved per contact PATCH: each body pair's contacts grouped by
+   normal (within PATCH_ANGLE_DEG of a patch's first; rung 3.3), each
+   patch's summed normal impulse, its impulse-weighted centroid and mean
+   normal; the relative tangential motion at the centroid is cancelled up
+   to mu x the sum, and twist about the normal up to mu x sum x the mean
+   lever arm.  Per-sample friction, clamped by each sample's own share of
+   the load, blurred the stick/slip threshold by sample order (rung 0.4);
+   one patch for a pair bearing on opposite sides of a bore (a tube
+   tilted on two bands) left a spin about the tube's axis unresisted
+   (rung 3.3).  A pair with several patches is solved by Gauss-Seidel
+   passes over them (PATCH_PASSES, stopped on convergence), each patch's
+   accumulated impulse held to its own mu x Lam; a pair with one takes
+   the single pass it always did.
+   Which of a body's surfaces carry samples may be decided by proximity
+   at t = 0 (Body.sample_margin, k_sample_near, rung 3.3): a scene's
+   input never names "the land".
    Last (rung 3.2), every sample is queried again against the meshes at
    the substep's final poses (k_body_body_depth, state "bb_depth_end"):
    the penetration left after the solve, which is what the resolution
@@ -2390,6 +2400,32 @@ def k_body_body_depth(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3d
     c_depth_end[i] = best
 
 
+@wp.kernel
+def k_sample_near(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3d),
+                  nb: int, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                  mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64),
+                  margin: wp.array(dtype=f64), near: wp.array(dtype=int)):
+    """Rung 3.3 (Body.sample_margin): is each candidate sample, at the
+    initial poses, within its body's margin of another body's mesh (outside
+    by less than the margin, or inside near a face)?  The query's own reach
+    is the margin, so a sample further from every face is not found.
+    float32 is ample: the margin is a choice of the scene (hundreds of um),
+    not a contact depth."""
+    i = wp.tid()
+    a = s_body[i]
+    near[i] = 0
+    pw = body_point(X[a], Q[a], s_local[i])
+    for b in range(nb):
+        if b == a or mesh[b] == wp.uint64(0):
+            continue
+        if wp.length(pw - X[b]) > bound[b] + margin[a]:
+            continue
+        pl = body_local(X[b], Q[b], pw)
+        q = wp.mesh_query_point_no_sign(mesh[b], to_f32(pl), wp.float32(margin[a]))
+        if q.result:
+            near[i] = 1
+
+
 # The normal sweeps stop once a sweep moves no sample by more than this
 # (k_body_body_solve).  1e-13 m: a millionth of the penetration target, so
 # the sweeps left out change nothing a test reads; projected, the sweeps
@@ -2572,6 +2608,40 @@ def apply_body_angular(kind: int, invIw: mat33d, axis: vec3d, L: vec3d, Q: wp.qu
     return Q, ang
 
 
+# Contact patches per body pair (k_body_body_friction, rung 3.3): a pair's
+# contacts are grouped by normal, each group a patch with its own friction.
+PATCH_MAX = 4
+# Contacts whose normals are within this angle of a patch's first normal
+# join it.  45 deg, as a seat's spread (SEAT_ANGLE_DEG): a tube resting on
+# the low side of a bore has its contacts' normals within a few degrees of
+# each other (one patch, as before); a tube tilted in a bore bears on
+# opposite sides, normals 180 deg apart (two).
+PATCH_ANGLE_DEG = 45.0
+PATCH_COS = wp.constant(f64(math.cos(math.radians(PATCH_ANGLE_DEG))))
+# Gauss-Seidel passes over the patches of a pair that has more than one
+# (each pass corrects the residual slip at each patch's centroid, the
+# accumulated impulse held to mu x its own normal impulse), stopped early
+# once a pass moves no patch by more than BB_CONVERGED.  A pair with a
+# single patch is solved in one pass, as before rung 3.3, bit for bit.
+# 32: at 8, rung 3.3's tube tilted at two bands 40 mm apart was left a
+# residual slip each substep and crept sideways at an accelerating rate
+# (75 nm in the first 0.1 s, 145 nm in the fifth); at 32 it holds to 0.6 nm
+# over 0.5 s.
+PATCH_PASSES = 32
+
+
+@wp.func
+def patch_tangent(a: int, b: int, c: vec3d, n: vec3d, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                  Xp: wp.array(dtype=vec3d), Qp: wp.array(dtype=wp.quatd)):
+    """The relative tangential displacement of bodies a and b over the
+    substep at the point c (the material points of each now at c, less
+    where they were), normal part along n removed."""
+    ca = body_local(X[a], Q[a], c)
+    cb = body_local(X[b], Q[b], c)
+    rel = (c - body_point(Xp[a], Qp[a], ca)) - (c - body_point(Xp[b], Qp[b], cb))
+    return rel - n * wp.dot(rel, n)
+
+
 @wp.kernel
 def k_body_body_friction(ns: int, nb: int, s_body: wp.array(dtype=int),
                          c_body: wp.array(dtype=int), c_local_b: wp.array(dtype=vec3d),
@@ -2581,10 +2651,12 @@ def k_body_body_friction(ns: int, nb: int, s_body: wp.array(dtype=int),
                          inv_m: wp.array(dtype=f64), invI_body: wp.array(dtype=mat33d), axis: wp.array(dtype=vec3d),
                          angle: wp.array(dtype=f64), Q0: wp.array(dtype=wp.quatd), bmat: wp.array(dtype=int),
                          mu_table: wp.array2d(dtype=f64),
-                         p_lam: wp.array(dtype=f64), p_cen: wp.array(dtype=vec3d), p_nrm: wp.array(dtype=vec3d),
-                         p_rad: wp.array(dtype=f64), p_ft: wp.array(dtype=vec3d),
+                         p_lam: wp.array(dtype=f64), p_ft: wp.array(dtype=vec3d), p_np: wp.array(dtype=int),
+                         q_lam: wp.array(dtype=f64), q_cen: wp.array(dtype=vec3d), q_nrm: wp.array(dtype=vec3d),
+                         q_seed: wp.array(dtype=vec3d), q_rad: wp.array(dtype=f64),
+                         q_P: wp.array(dtype=vec3d), q_L: wp.array(dtype=f64), c_patch: wp.array(dtype=int),
                          clist: wp.array(dtype=int), ccount: wp.array(dtype=int)):
-    """Coulomb friction per body PAIR, as one contact patch (rung 0.4).
+    """Coulomb friction per contact PATCH of each body pair (rungs 0.4, 3.3).
 
     Why not per sample: friction applied at each sample, clamped by that
     sample's own normal impulse, in a Gauss-Seidel sweep, does not add up to
@@ -2596,107 +2668,187 @@ def k_body_body_friction(ns: int, nb: int, s_body: wp.array(dtype=int),
     much as x: a threshold blurred by sample order, not by physics.
 
     So the normal sweeps run first and record each sample's positional
-    impulse; then, per pair (a, b), the patch's total normal impulse
-    Lam = sum(lambda), its impulse-weighted centroid c and mean normal n are
-    formed, and the relative tangential displacement of the two bodies AT c
-    over this substep is cancelled by one correction clamped to mu x Lam.
-    Sticking holds exactly when the tangential load is below mu x N, because
-    Lam / dt^2 is the face's whole normal force, however it was shared.
+    impulse; then, per patch, its total normal impulse Lam = sum(lambda),
+    its impulse-weighted centroid c and mean normal n are formed, and the
+    relative tangential displacement of the two bodies AT c over this
+    substep is cancelled by one correction clamped to mu x Lam.  Sticking
+    holds exactly when the tangential load is below mu x N, because
+    Lam / dt^2 is the patch's whole normal force, however it was shared.
     The same holds for twist about n: the patch resists it up to
     mu x Lam x r, r the impulse-weighted mean distance of the contacts from
     c (exact for spin about c under any pressure distribution).
 
-    A pair whose contacts form several separate patches (a tube touching its
-    parent at two lands) is treated as one patch at their combined centroid:
-    the friction force is right, its point of application is averaged.
-    Pairs are visited in index order in one thread (deterministic)."""
+    Patches (rung 3.3).  Until then a pair was ONE patch.  That is exact
+    for contacts on one plane: a rotation about any axis in the plane
+    through c moves them along n only, so cancelling the slip at c and the
+    twist about n leaves nothing unresisted.  A tube tilted in a bore by a
+    side load bears on OPPOSITE sides (one band at -y, the other at +y):
+    the combined centroid then lies inside the bore, between them, and a
+    spin about the tube's axis through it moves both contacts sideways and
+    the centroid not at all - an unresisted mode.  The faceted contacts'
+    torque about the axis (known limitations, rung 3.2) drove it: the tube
+    spun up to 0.05 rad in 0.3 s.  So a pair's contacts are grouped by
+    normal: each contact, in list order, joins the first patch whose first
+    normal is within PATCH_ANGLE_DEG of its own (or opens a new one, up to
+    PATCH_MAX, then joins the nearest).  Every patch is then a near-planar
+    contact, and gets its own Lam, c, n, r and friction.  A pair with
+    several patches is solved by PATCH_PASSES Gauss-Seidel passes over
+    them, each pass correcting the residual slip at each centroid, the
+    accumulated impulse held to the disc mu x that patch's Lam (and the
+    twist to +-mu x Lam r); a pair with one patch takes the single pass it
+    always did, bit for bit.  p_lam and p_ft keep the pair's totals (the
+    summed normal impulse and the friction impulse on a), which tests read.
+    Pairs and patches are visited in index order in one thread
+    (deterministic)."""
     for k in range(nb * nb):
         p_lam[k] = f64(0.0)
-        p_cen[k] = vec3d()
-        p_nrm[k] = vec3d()
-        p_rad[k] = f64(0.0)
         p_ft[k] = vec3d()
+        p_np[k] = 0
+        for j in range(PATCH_MAX):
+            q = k * PATCH_MAX + j
+            q_lam[q] = f64(0.0)
+            q_cen[q] = vec3d()
+            q_nrm[q] = vec3d()
+            q_rad[q] = f64(0.0)
+            q_P[q] = vec3d()
+            q_L[q] = f64(0.0)
     nc = ccount[0]
     for ii in range(nc):
         i = clist[ii]
         b = c_body[i]
         lam = c_lam[i]
+        c_patch[i] = -1
         if b < 0 or lam <= f64(0.0):
             continue
         k = s_body[i] * nb + b
+        nw = wp.quat_rotate(Q[b], c_normal_b[i])
+        # its patch: the first whose seed normal is within PATCH_ANGLE_DEG
+        sel = int(-1)
+        best = f64(-2.0)
+        bestj = int(0)
+        for j in range(p_np[k]):
+            d = wp.dot(nw, q_seed[k * PATCH_MAX + j])
+            if sel < 0 and d >= PATCH_COS:
+                sel = j
+            if d > best:
+                best = d
+                bestj = j
+        if sel < 0:
+            if p_np[k] < PATCH_MAX:
+                sel = p_np[k]
+                q_seed[k * PATCH_MAX + sel] = nw
+                p_np[k] = sel + 1
+            else:
+                sel = bestj
+        q = k * PATCH_MAX + sel
+        c_patch[i] = q
         p_lam[k] = p_lam[k] + lam
-        p_cen[k] = p_cen[k] + body_point(X[b], Q[b], c_local_b[i]) * lam
-        p_nrm[k] = p_nrm[k] + wp.quat_rotate(Q[b], c_normal_b[i]) * lam
-    for k in range(nb * nb):
-        if p_lam[k] > f64(0.0):
-            p_cen[k] = p_cen[k] / p_lam[k]
+        q_lam[q] = q_lam[q] + lam
+        q_cen[q] = q_cen[q] + body_point(X[b], Q[b], c_local_b[i]) * lam
+        q_nrm[q] = q_nrm[q] + nw * lam
+    for q in range(nb * nb * PATCH_MAX):
+        if q_lam[q] > f64(0.0):
+            q_cen[q] = q_cen[q] / q_lam[q]
     for ii in range(nc):
         i = clist[ii]
-        b = c_body[i]
-        lam = c_lam[i]
-        if b < 0 or lam <= f64(0.0):
+        q = c_patch[i]
+        if q < 0:
             continue
-        k = s_body[i] * nb + b
-        p_rad[k] = p_rad[k] + wp.length(body_point(X[b], Q[b], c_local_b[i]) - p_cen[k]) * lam
+        b = c_body[i]
+        q_rad[q] = q_rad[q] + wp.length(body_point(X[b], Q[b], c_local_b[i]) - q_cen[q]) * c_lam[i]
     for k in range(nb * nb):
-        Lam = p_lam[k]
-        if Lam <= f64(0.0):
+        npk = p_np[k]
+        if npk == 0:
             continue
         a = k / nb
         b = k - a * nb
-        nl = wp.length(p_nrm[k])
-        if nl <= f64(0.0):
-            continue
-        n = p_nrm[k] / nl
-        c = p_cen[k]
         mu = mu_table[bmat[a], bmat[b]]
-        # tangential: the material points of a and b now at c, and where they were
-        ca = body_local(X[a], Q[a], c)
-        cb = body_local(X[b], Q[b], c)
-        rel = (c - body_point(Xp[a], Qp[a], ca)) - (c - body_point(Xp[b], Qp[b], cb))
-        tang = rel - n * wp.dot(rel, n)
-        tl = wp.length(tang)
-        if tl > f64(0.0):
-            tdir = tang / tl
-            ra = c - X[a]
-            rb = c - X[b]
-            invIa = inv_inertia_world(Q[a], invI_body[a])
-            invIb = inv_inertia_world(Q[b], invI_body[b])
-            wta = generalized_inv_mass(kind[a], inv_m[a], invIa, axis[a], ra, tdir)
-            wtb = generalized_inv_mass(kind[b], inv_m[b], invIb, axis[b], rb, tdir)
-            if wta + wtb > f64(0.0):
-                imp = tl / (wta + wtb)
-                if imp > mu * Lam:
-                    imp = mu * Lam
-                pt = -tdir * imp
-                p_ft[k] = pt               # the friction impulse on a (rung 3.1 reads it)
-                Xa, Qa, anga = apply_body_impulse(kind[a], inv_m[a], invIa, axis[a], ra, pt, X[a], Q[a], angle[a], Q0[a])
-                Xb, Qb, angb = apply_body_impulse(kind[b], inv_m[b], invIb, axis[b], rb, -pt, X[b], Q[b], angle[b], Q0[b])
-                X[a] = Xa
-                Q[a] = Qa
-                angle[a] = anga
-                X[b] = Xb
-                Q[b] = Qb
-                angle[b] = angb
-        # torsion about n
-        twist = wp.dot(rotation_vector(Q[a], Qp[a]) - rotation_vector(Q[b], Qp[b]), n)
-        if twist != f64(0.0) and p_rad[k] > f64(0.0):
-            invIa2 = inv_inertia_world(Q[a], invI_body[a])
-            invIb2 = inv_inertia_world(Q[b], invI_body[b])
-            iwa = angular_inv_mass(kind[a], invIa2, axis[a], n)
-            iwb = angular_inv_mass(kind[b], invIb2, axis[b], n)
-            if iwa + iwb > f64(0.0):
-                L = twist / (iwa + iwb)
-                # mu x Lam x (mean lever arm), and p_rad already holds sum(lambda x r)
-                lim = mu * p_rad[k]
-                if wp.abs(L) > lim:
-                    L = wp.sign(L) * lim
-                Qa2, anga2 = apply_body_angular(kind[a], invIa2, axis[a], -n * L, Q[a], angle[a], Q0[a])
-                Qb2, angb2 = apply_body_angular(kind[b], invIb2, axis[b], n * L, Q[b], angle[b], Q0[b])
-                Q[a] = Qa2
-                angle[a] = anga2
-                Q[b] = Qb2
-                angle[b] = angb2
+        passes = int(1)
+        if npk > 1:
+            passes = PATCH_PASSES
+        for it in range(passes):
+            moved = f64(0.0)               # the largest correction this pass made at a patch
+            for j in range(npk):
+                q = k * PATCH_MAX + j
+                Lam = q_lam[q]
+                nl = wp.length(q_nrm[q])
+                if Lam <= f64(0.0) or nl <= f64(0.0):
+                    continue
+                n = q_nrm[q] / nl
+                c = q_cen[q]
+                # tangential: the material points of a and b now at c, and where they were
+                tang = patch_tangent(a, b, c, n, X, Q, Xp, Qp)
+                tl = wp.length(tang)
+                if tl > f64(0.0):
+                    tdir = tang / tl
+                    ra = c - X[a]
+                    rb = c - X[b]
+                    invIa = inv_inertia_world(Q[a], invI_body[a])
+                    invIb = inv_inertia_world(Q[b], invI_body[b])
+                    wta = generalized_inv_mass(kind[a], inv_m[a], invIa, axis[a], ra, tdir)
+                    wtb = generalized_inv_mass(kind[b], inv_m[b], invIb, axis[b], rb, tdir)
+                    if wta + wtb > f64(0.0):
+                        imp = tl / (wta + wtb)
+                        pt = vec3d()
+                        if it == 0:
+                            # the first pass (a single patch's only one): as before rung 3.3
+                            if imp > mu * Lam:
+                                imp = mu * Lam
+                            pt = -tdir * imp
+                            q_P[q] = pt
+                        else:
+                            # later passes: the accumulated impulse, held to the disc mu Lam
+                            Pn = q_P[q] - tdir * imp
+                            Pl = wp.length(Pn)
+                            if Pl > mu * Lam:
+                                Pn = Pn * (mu * Lam / Pl)
+                            pt = Pn - q_P[q]
+                            q_P[q] = Pn
+                            moved = wp.max(moved, wp.length(pt) * (wta + wtb))
+                        Xa, Qa, anga = apply_body_impulse(kind[a], inv_m[a], invIa, axis[a], ra, pt, X[a], Q[a], angle[a], Q0[a])
+                        Xb, Qb, angb = apply_body_impulse(kind[b], inv_m[b], invIb, axis[b], rb, -pt, X[b], Q[b], angle[b], Q0[b])
+                        X[a] = Xa
+                        Q[a] = Qa
+                        angle[a] = anga
+                        X[b] = Xb
+                        Q[b] = Qb
+                        angle[b] = angb
+                # torsion about n
+                twist = wp.dot(rotation_vector(Q[a], Qp[a]) - rotation_vector(Q[b], Qp[b]), n)
+                if twist != f64(0.0) and q_rad[q] > f64(0.0):
+                    invIa2 = inv_inertia_world(Q[a], invI_body[a])
+                    invIb2 = inv_inertia_world(Q[b], invI_body[b])
+                    iwa = angular_inv_mass(kind[a], invIa2, axis[a], n)
+                    iwb = angular_inv_mass(kind[b], invIb2, axis[b], n)
+                    if iwa + iwb > f64(0.0):
+                        L = twist / (iwa + iwb)
+                        # mu x Lam x (mean lever arm), and q_rad already holds sum(lambda x r)
+                        lim = mu * q_rad[q]
+                        if it == 0:
+                            if wp.abs(L) > lim:
+                                L = wp.sign(L) * lim
+                            q_L[q] = L
+                        else:
+                            Ln = q_L[q] + L
+                            if wp.abs(Ln) > lim:
+                                Ln = wp.sign(Ln) * lim
+                            L = Ln - q_L[q]
+                            q_L[q] = Ln
+                            # the turn's move at the patch's mean lever arm
+                            moved = wp.max(moved, wp.abs(L) * (iwa + iwb) * q_rad[q] / Lam)
+                        Qa2, anga2 = apply_body_angular(kind[a], invIa2, axis[a], -n * L, Q[a], angle[a], Q0[a])
+                        Qb2, angb2 = apply_body_angular(kind[b], invIb2, axis[b], n * L, Q[b], angle[b], Q0[b])
+                        Q[a] = Qa2
+                        angle[a] = anga2
+                        Q[b] = Qb2
+                        angle[b] = angb2
+            # converged (the same decision every run: deterministic)
+            if it > 0 and moved < BB_CONVERGED:
+                break
+        ft = vec3d()
+        for j in range(npk):
+            ft = ft + q_P[k * PATCH_MAX + j]
+        p_ft[k] = ft                       # the friction impulse on a (rung 3.1 reads it)
 
 
 # ---------------------------------------------------------------------------
@@ -3176,6 +3328,8 @@ class Solver:
             if b.samples is None or tm is None or b.kind == "fixed":
                 continue
             pts = sample_surface(tm, b.samples, b.sample_subset)
+            if b.sample_margin is not None:
+                pts = pts[self._samples_near(i, pts, float(b.sample_margin))]
             s_body.extend([i] * len(pts))
             s_local.extend(pts)
         self.ns = len(s_body)
@@ -3195,11 +3349,36 @@ class Solver:
         self.c_count = wp.zeros(1, dtype=int, device=DEVICE)
         self.bb_done = wp.zeros(1, dtype=int, device=DEVICE)      # the sweeps have converged (BB_CONVERGED)
         npair = max(self.nb * self.nb, 1)                         # per (sampled body, other body) patch
-        self.p_lam = wp.zeros(npair, dtype=f64, device=DEVICE)
-        self.p_cen = wp.zeros(npair, dtype=vec3d, device=DEVICE)
-        self.p_nrm = wp.zeros(npair, dtype=vec3d, device=DEVICE)
-        self.p_rad = wp.zeros(npair, dtype=f64, device=DEVICE)
-        self.p_ft = wp.zeros(npair, dtype=vec3d, device=DEVICE)   # patch friction impulse on the sampled body
+        self.p_lam = wp.zeros(npair, dtype=f64, device=DEVICE)    # the pair's summed normal impulse
+        self.p_ft = wp.zeros(npair, dtype=vec3d, device=DEVICE)   # the pair's friction impulse on the sampled body
+        self.p_np = wp.zeros(npair, dtype=int, device=DEVICE)     # its patches (rung 3.3)
+        nq = npair * PATCH_MAX                                    # per patch (k_body_body_friction)
+        self.q_lam = wp.zeros(nq, dtype=f64, device=DEVICE)
+        self.q_cen = wp.zeros(nq, dtype=vec3d, device=DEVICE)
+        self.q_nrm = wp.zeros(nq, dtype=vec3d, device=DEVICE)
+        self.q_seed = wp.zeros(nq, dtype=vec3d, device=DEVICE)
+        self.q_rad = wp.zeros(nq, dtype=f64, device=DEVICE)
+        self.q_P = wp.zeros(nq, dtype=vec3d, device=DEVICE)       # each patch's friction impulse on the sampled body
+        self.q_L = wp.zeros(nq, dtype=f64, device=DEVICE)
+        self.c_patch = wp.full(n, -1, dtype=int, device=DEVICE)   # each contact's patch
+
+    def _samples_near(self, i, pts, margin):
+        """Which of body i's candidate samples `pts` (its com frame) lie
+        within `margin` of another body at the initial poses (rung 3.3,
+        Body.sample_margin, k_sample_near): contact surfaces are chosen by
+        proximity in the initial scene, so no input names them."""
+        n = len(pts)
+        if n == 0:
+            return np.zeros(0, bool)
+        marg = np.zeros(max(self.nb, 1))
+        marg[i] = margin
+        near = wp.zeros(n, dtype=int, device=DEVICE)
+        wp.launch(k_sample_near, dim=n, device=DEVICE, inputs=[
+            wp.array(np.full(n, i, np.int32), dtype=int, device=DEVICE),
+            wp.array(np.asarray(pts, float), dtype=vec3d, device=DEVICE),
+            self.nb, self.X, self.Q, self.mesh_id, self.bound,
+            wp.array(marg, dtype=f64, device=DEVICE), near])
+        return near.numpy().astype(bool)
 
     def _lay_contacts(self):
         """Cables laid at a tension (Cable.pretension) start in their
@@ -3296,9 +3475,13 @@ class Solver:
                 F = piecewise(ld["force"], t)
                 self.F_ext_np[i] += F
                 if "point" in ld:
+                    # The point is in the body's scene frame (the mesh's, as a
+                    # knot's hole): the solver's X is the com, so it is at
+                    # X + R (point - com) in the world (rung 3.3, the first
+                    # scene with a load).
                     if Xn is None:
                         Xn, Qn = self.X.numpy().reshape(-1, 3), self.Q.numpy().reshape(-1, 4)
-                    pw = Xn[i] + quat_rotate(Qn[i], np.asarray(ld["point"], float))
+                    pw = Xn[i] + quat_rotate(Qn[i], np.asarray(ld["point"], float) - self.body_com[i])
                     self.T_ext_np[i] += np.cross(pw - Xn[i], F)
             self.F_ext.assign(self.F_ext_np)
             self.T_ext.assign(self.T_ext_np)
@@ -3410,8 +3593,9 @@ class Solver:
             wp.launch(k_body_body_friction, dim=1, device=DEVICE, inputs=[
                 self.ns, nb, self.s_body, self.c_body, self.c_local_b, self.c_normal_b, self.c_lam,
                 self.kind, self.X, self.Q, self.Xp, self.Qp, self.inv_m, self.invI_body, self.axis,
-                self.angle, self.Q0, self.bmat, self.mu_table, self.p_lam, self.p_cen, self.p_nrm, self.p_rad,
-                self.p_ft, self.c_list, self.c_count])
+                self.angle, self.Q0, self.bmat, self.mu_table, self.p_lam, self.p_ft, self.p_np,
+                self.q_lam, self.q_cen, self.q_nrm, self.q_seed, self.q_rad, self.q_P, self.q_L, self.c_patch,
+                self.c_list, self.c_count])
             # What penetration is left once the substep's contact solve and
             # friction are done (rung 3.2): the depth `penetration` judges.
             wp.launch(k_body_body_depth, dim=self.ns, device=DEVICE, inputs=[

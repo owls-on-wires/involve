@@ -259,3 +259,125 @@ def test_3_2_play(tmp_path, clearance):
     play = 0.5 * (rests[1.0] - rests[-1.0])
     print(f"play {play:.6e} m against c = {clearance:.6e} m ({play / clearance - 1:+.2e})")
     assert abs(play - clearance) < 0.1 * clearance, (play, clearance)
+
+
+def band_gaps(V, com, X, Q, r_bore, bore_sections):
+    """Rung 3.3: how near each band is to bearing at the pose (X, Q): for
+    the band vertices V (scene body frame) at z < 0 and at z > 0, the
+    largest of (their world position . each bore flat's normal - the
+    bore's apothem) - 0 where the band touches the bore's flats, negative
+    clear of them, positive in them (tube_mesh's bore: flats centred on
+    2 pi k / bore_sections, the fixed outer tube at the origin)."""
+    from involve.solver import quat_rotate
+    a = 2.0 * math.pi * np.arange(bore_sections) / bore_sections
+    nrm = np.stack([np.cos(a), np.sin(a)], axis=1)
+    out = []
+    for sel in (V[:, 2] < 0.0, V[:, 2] > 0.0):
+        P = np.array([X + quat_rotate(Q, v - com) for v in V[sel]])
+        out.append(float((P[:, :2] @ nrm.T).max() - r_bore))
+    return out
+
+
+@pytest.mark.parametrize("span", [20e-3, 40e-3])
+def test_3_3_tilt(tmp_path, span):
+    """Rung 3.3 (calibration case 5, tilt): rung 3.2's free tube in its bore
+    (mk2's 13.2 mm relief, 50 um radial clearance, mu 0.1, gravity across
+    the axis), now carried on TWO bearing bands - 3 mm collars at its ends,
+    the tube between them relieved by mk2's 0.5 mm chamber gap - and
+    pushed sideways (scenario.loads: 0.2 N along -y, raised over 0.1 s and
+    held) at a point on its axis one span beyond the +z band
+    (level3.tilt_tube).  Two band spacings: 20 mm (mk2's overlap) and 40 mm.
+    Which surfaces are sampled is decided by proximity at t = 0
+    (Body.sample_margin): the test checks the solver sampled the bands
+    and nothing else.
+
+    Pass:
+    - TILT (the ladder's): the tube's axis, from its quaternion, tilted by
+      2 c / L within 10 %, c the radial clearance at the bands and L the
+      spacing of the band edges that bear (the bands' outer edges), both
+      from the meshes as written; the +z end toward the load (-y).  Also
+      printed: the meshes' exact limit (level3.mesh_tilt), and checked
+      sharper than the ladder asks - at the final pose BOTH bands bear on
+      the bore (each band's nearest vertex within the resolution target of
+      the bore's flats, level with them or in them by less than the
+      target): the tilt is the geometric limit, not short of it;
+    - PENETRATION: no contact deeper than solver.penetration_target at the
+      end of any substep (bb_depth_end, as rung 3.2);
+    - STABLE: over the last 0.5 s, neither band's centre on the axis
+      moves by more than the resolution target (no drift, no creep round
+      the bore).
+    Also, the load sharing the tilt rests on: the bands' normal loads, from
+    the contact patches' impulses (one patch per band, opposite normals).
+    Across the axis they balance the load and the weight, near - far =
+    F + m g, within 1 %.  Their moment is NOT determined by statics alone:
+    with friction the two bands' axial friction forces (opposite, at
+    opposite sides of the bore, 2 r apart) form a couple about the tilt
+    axis that can carry part of the load's moment, up to 2 r mu x the
+    lighter band's load - a beam on two frictional supports is statically
+    indeterminate.  So the far band's load is checked to lie within that
+    couple's reach of the frictionless statics R0 = (F a - m g L / 2) / L
+    (the moment about the near band's edge), not equal to it; how much of
+    the reach the run uses is the solver's (known limitations)."""
+    sc, ans = level3.tilt_tube(str(tmp_path), span=span)
+    target = sc.solver.penetration_target
+    sc.save(str(tmp_path / "tube.json"))
+    sol = Solver(sc)
+    from involve.solver import PATCH_MAX, quat_rotate
+    i, o = sol.body_index["inner"], sol.body_index["outer"]
+    k = i * sol.nb + o
+    dt = sc.solver.substep
+    print(f"span {span * 1e3:.0f} mm: c {ans['c'] * 1e6:.3f} um, L {ans['L'] * 1e3:.3f} mm, {ans['columns']} columns, "
+          f"{sol.ns} samples, m {ans['mass'] * 1e3:.4f} g")
+    # Proximity chose the bands: every sample stands on a band's outside
+    # (at the band radius), and every band vertex is a sample.
+    S = sol.s_local.numpy()[:sol.ns] + sol.body_com[i]
+    assert np.all(np.abs(np.hypot(S[:, 0], S[:, 1]) - ans["r_band"]) < 1e-9)
+    assert sol.ns == ans["n_band_vertices"]
+    X, Q, depth = [], [], []
+    for _ in range(int(round(sc.scenario.duration / dt))):
+        sol.substep()
+        X.append(sol.X.numpy()[i].copy())
+        Q.append(sol.Q.numpy()[i].copy())
+        depth.append(float(sol.c_depth_end.numpy()[:sol.ns].max()))
+    X, Q, depth = np.array(X), np.array(Q), np.array(depth)
+    t = (np.arange(len(X)) + 1) * dt
+    # Tilt: the angle of the tube's axis from the bore's.
+    ax = np.array([quat_rotate(q, np.array([0.0, 0.0, 1.0])) for q in Q])
+    tilt = np.arctan2(np.hypot(ax[:, 0], ax[:, 1]), ax[:, 2])
+    plane = math.degrees(math.atan2(ax[-1, 0], -ax[-1, 1]))
+    print(f"  tilt {tilt[-1]:.6e} rad against 2c/L = {ans['tilt']:.6e} ({tilt[-1] / ans['tilt'] - 1:+.2e}); "
+          f"mesh-exact {ans['exact']:.6e} ({tilt[-1] / ans['exact'] - 1:+.2e}); plane {plane:+.2f} deg from -y")
+    assert abs(tilt[-1] - ans["tilt"]) < 0.1 * ans["tilt"], (tilt[-1], ans["tilt"])
+    assert ax[-1, 1] < 0.0
+    V = np.asarray(sol.trimeshes[i].vertices, float) + sol.body_com[i]
+    V = V[np.hypot(V[:, 0], V[:, 1]) > ans["r_band"] - 1e-9]
+    gaps = band_gaps(V, sol.body_com[i], X[-1], Q[-1], ans["r_bore"], ans["bore_sections"])
+    print(f"  bands' nearest approach to the bore at the end: far {gaps[0]:+.3e} m, near {gaps[1]:+.3e} m")
+    assert all(abs(g) < target for g in gaps), gaps
+    # Penetration, every substep's end.
+    print(f"  deepest contact at a substep's end {depth.max():.3e} m (target {target:.1e})")
+    assert depth.max() < target, depth.max()
+    # Stable: the bands' centres on the axis over the last 0.5 s.
+    last = t > t[-1] - 0.5
+    drift = 0.0
+    for z in (-span / 2 + ans["band"] / 2, span / 2 - ans["band"] / 2):
+        P = np.array([x + quat_rotate(q, np.array([0.0, 0.0, z])) for x, q in zip(X[last], Q[last])])
+        drift = max(drift, float(np.ptp(P, axis=0).max()))
+    print(f"  over the last 0.5 s: bands moved {drift:.2e} m, tilt changed {np.ptp(tilt[last]):.2e} rad")
+    assert drift < target, drift
+    # Load sharing: the two patches' normal loads.
+    npk = int(sol.p_np.numpy()[k])
+    ql = sol.q_lam.numpy()[k * PATCH_MAX:k * PATCH_MAX + npk] / dt ** 2
+    qc = sol.q_cen.numpy()[k * PATCH_MAX:k * PATCH_MAX + npk]
+    assert npk == 2, npk
+    m, g, F, a, L = ans["mass"], level3.G, ans["load"], ans["lever"], ans["L"]
+    R0 = (F * a - m * g * L / 2) / L
+    RL = F + m * g + R0
+    far, near = (ql[0], ql[1]) if qc[0, 2] < qc[1, 2] else (ql[1], ql[0])
+    reach = 2.0 * ans["r_band"] * ans["mu"] * min(far, near) / L
+    print(f"  band loads: far {far:.5f} N, near {near:.5f} N; near - far {near - far:.5f} N against F + m g = "
+          f"{F + m * g:.5f} ({(near - far) / (F + m * g) - 1:+.2e}); far against the frictionless {R0:.5f} "
+          f"({far - R0:+.5f} N, the friction couple's reach +-{reach:.5f} N)")
+    assert abs((near - far) - (F + m * g)) < 0.01 * (F + m * g)
+    assert abs(far - R0) <= reach, (far, R0, reach)
+
