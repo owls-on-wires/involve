@@ -75,7 +75,10 @@ One substep:
 Cables in frictional contact need theta = 1 (rung 1.2): the trapezoidal rule
 is unstable under the stick / slip / free switching of contact particles
 (blow-up within milliseconds at theta = 0.5, 0.6 and 0.75), implicit Euler
-is not.  Frictionless contact (rung 1.1) and free cords run at 0.5.
+is not.  Free cords and frictionless contact with heavy particles (rung 1.1,
+rung 2.1's 0.76 mg cord) run at 0.5; a light cord leaving a frictionless
+surface does not (rung 2.2: 15 ug particles over a cylinder blew up within
+0.1 s at 0.5, stable at 0.75 and 1), so such scenes set theta = 1.
 4. Body-body contacts: sampled surface points against the other meshes.
    The normal corrections are applied sequentially in a fixed order
    (Gauss-Seidel, `iterations` sweeps: a Jacobi average loses most of a
