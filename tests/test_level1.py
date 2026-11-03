@@ -622,3 +622,127 @@ def test_1_6_lip_convergence(tmp_path):
     assert fine["run_time"] >= fine["run"] - fine["substep"]
     assert np.all(np.abs(fine["bend"] - fine["bend_scene"]) < math.radians(1.0))
     assert np.all(np.abs(fine["rel"]) < TOL), (fine["rel"].min(), fine["rel"].max())
+
+
+# Rung 1.7: calibration case 8, determinism.
+# What a trajectory frame records (Solver.state), every array of it: the
+# ladder names x, X, Q, tension and ctype; the rest (velocities, reactions,
+# contact bodies and depths, the forces the cord puts on the plate) cost
+# nothing more to compare and would show a difference first.
+DET_FIELDS = ("x", "v", "X", "Q", "V", "W", "tension", "ctype", "cbody", "reaction", "contact_depth",
+              "F_cable", "T_cable")
+
+
+def _det_trajectory(path, nudge=False):
+    """Run the scene at `path` (written by level1.determinism) from a fresh
+    Solver and return its frames: one at t = 0 and one every output
+    interval, each a dict of DET_FIELDS (host copies).  `nudge` moves one
+    particle of the pulled run up by one ulp before the first substep (the
+    test's control: the comparison must see that)."""
+    from involve import Scene
+    sc = Scene.load(path)
+    dt = sc.solver.substep
+    every = int(round(1.0 / (sc.scenario.output_rate * dt)))
+    frames = int(round(sc.scenario.duration / (every * dt)))
+    sol = Solver(sc)
+    if nudge:
+        x = sol.x.numpy()
+        k = sol.n // 4
+        x[k, 2] = np.nextafter(x[k, 2], np.inf)
+        sol.x.assign(x)
+
+    def frame():
+        st = sol.state()
+        return {f: np.array(st[f], copy=True) for f in DET_FIELDS}
+    out = [frame()]
+    for _ in range(frames):
+        for _ in range(every):
+            sol.substep()
+        out.append(frame())
+    return out
+
+
+def _det_digest(traj):
+    """SHA-256 of a trajectory: every frame's DET_FIELDS in that order, each
+    as its dtype, shape and raw bytes (so a reshape or a dtype change cannot
+    collide with the same bytes)."""
+    import hashlib
+    h = hashlib.sha256()
+    for fr in traj:
+        for f in DET_FIELDS:
+            a = np.ascontiguousarray(fr[f])
+            h.update(f"{f}:{a.dtype.str}:{a.shape}".encode())
+            h.update(a.tobytes())
+    return h.hexdigest()
+
+
+def _det_child(path):
+    """Entry point for the separate processes: print the digest of one run."""
+    print("DIGEST", _det_digest(_det_trajectory(path)))
+
+
+def test_1_7_determinism(tmp_path):
+    """Rung 1.7, calibration case 8: the same scene on the same hardware
+    produces the same trajectory, to the bit (INVOLVE-GOAL.md, physics
+    model: determinism).  The scene is rung 1.3's hole at 60 deg and mu 0.3
+    (level1.determinism): contact caught on a sharp edge, held by friction,
+    let go when the reaction leaves the cone, sliding - every state decision
+    the solver takes from a computed value.
+
+    Two checks, as the ladder asks:
+    - in this process, two fresh Solvers on the same scene file: every
+      frame's every array np.array_equal (bits, not allclose; NaN would
+      fail it, and the run is checked finite besides);
+    - in two separate processes (subprocess, so a fresh Warp, CUDA context,
+      module load and BVH build each): the SHA-256 of the whole trajectory,
+      equal to each other and to this process's.
+    The comparison could pass vacuously (a frame that recorded nothing that
+    moves, a hash of the wrong thing), so: a third run with one particle
+    moved by one ulp at t = 0 must differ - the check sees the smallest
+    change a float64 can make - and the run must have had contacts both
+    stuck and slipping."""
+    import os
+    import subprocess
+    import sys
+    import time
+    from involve.solver import C_SLIP, C_STICK
+    sc, ans = level1.determinism(str(tmp_path))
+    path = ans["path"]
+
+    t0 = time.time()
+    a = _det_trajectory(path)
+    b = _det_trajectory(path)
+    t_run = (time.time() - t0) / 2
+    assert len(a) == len(b) == ans["frames"] + 1
+    assert all(np.all(np.isfinite(fr["x"])) for fr in a)
+    ct = np.array([fr["ctype"] for fr in a])
+    assert (ct == C_STICK).any() and (ct == C_SLIP).any(), "the run never both stuck and slipped"
+    differ = [(i, f) for i, (fa, fb) in enumerate(zip(a, b)) for f in DET_FIELDS
+              if not np.array_equal(fa[f], fb[f])]
+    first = differ[0] if differ else None
+    print(f"in process: {len(a)} frames x {len(DET_FIELDS)} arrays, {t_run:.1f} s a run; "
+          f"stuck in {np.mean((ct == C_STICK).any(axis=1)):.0%} of frames, slipping in "
+          f"{np.mean((ct == C_SLIP).any(axis=1)):.0%}; differing (frame, array): {len(differ)}, first {first}")
+    assert not differ, f"two runs in one process differ, first at frame {first[0]} (t = {first[0] * ans['every'] * ans['substep']:.4f} s) in {first[1]}"
+    digest = _det_digest(a)
+
+    # The control: one ulp must show.
+    c = _det_trajectory(path, nudge=True)
+    assert _det_digest(c) != digest, "a one-ulp change at t = 0 left the trajectory's digest unchanged"
+    n_moved = sum(not np.array_equal(fa["x"], fc["x"]) for fa, fc in zip(a, c))
+    print(f"control: one ulp on one particle at t = 0 changes x in {n_moved} of {len(a)} frames")
+
+    # Two separate processes.
+    tests = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.dirname(tests)
+    code = (f"import sys; sys.path[:0] = {[root, os.path.join(root, 'scenes'), tests]!r}; "
+            f"import test_level1; test_level1._det_child({path!r})")
+    digests = []
+    for _ in range(2):
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=600)
+        assert r.returncode == 0, r.stderr[-2000:]
+        line = [ln for ln in r.stdout.splitlines() if ln.startswith("DIGEST ")]
+        assert line, r.stdout[-2000:]
+        digests.append(line[-1].split()[1])
+    print(f"SHA-256: this process {digest}; processes {digests[0]}, {digests[1]}")
+    assert digests[0] == digests[1] == digest

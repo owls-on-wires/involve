@@ -743,3 +743,38 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   within R_h of the axis) and a bound on every segment (2 x 1.2 x 100 N),
   so a blow-up cannot pass as a hold.  Ladder below: 23 passed, rung 1.4
   at 240 s and 235 s.
+- 2026-11-03 (rung 1.7): determinism, calibration case 8, holds with no
+  solver change.  Rung 1.3's hole (60 deg, mu 0.3, the run cut to 0.1 s:
+  contacts caught on a sharp edge, stuck, let go, sliding; 4000 substeps)
+  run from the same scene file by two fresh Solvers in one process: all
+  401 frames' every state array (x, v, X, Q, V, W, tension, ctype, cbody,
+  reaction, contact depth, the forces on the plate) np.array_equal; by two
+  separate processes: the same SHA-256 of the whole trajectory as each
+  other and as the first process.  The test's control moves one particle
+  by one ulp at t = 0, and that changes x in every frame, so the check can
+  see the smallest difference a float64 can make.  Rung 1.5's knot at
+  1.2d (the seat, below) checked the same way by hand: identical.  What
+  guarantees it - kept true by every change from here, or this rung fails:
+  (1) no atomic operation anywhere in the solver's kernels: each thread
+  writes only its own particle, sample, chunk or body; (2) every sum
+  across threads is fixed-order: the cable forces on a body are summed in
+  CHUNKS strided partials, each serial in particle order, then serially
+  over the partials (k_reduce_partial, k_reduce_final); body-body contact
+  and its patch friction run as one thread in sample order
+  (k_body_body_solve, k_body_body_friction, Gauss-Seidel by design); the
+  cable solve is an exact elimination over a partition fixed at
+  construction (k_chain_*), not an iteration to a tolerance; (3) a fixed
+  amount of work per substep - `friction_iterations` passes, no
+  convergence test, no host read-back deciding what runs; (4) every
+  device array is created by wp.zeros / wp.full / wp.array from host
+  data, never wp.empty; (5) the mesh query's order: Warp builds each mesh's
+  BVH on the GPU (LBVH: Morton codes, a stable radix sort, bounds as
+  min / max, which do not depend on the order threads arrive in), so the
+  tree, and with it the order mesh_query_aabb visits faces, is a function
+  of the vertices alone - the seat's weighted sums over the features a
+  particle touches (contact_query) follow that order; (6) the build on the
+  host iterates lists in scene order, materials sorted by name, dicts only
+  in insertion order.  Scope: the same scene, GPU, driver and Warp version
+  (1.11.1).  A different GPU or a different Warp may compile the kernels
+  differently (FMA contraction, libdevice) and is not covered; the CPU
+  backend is not covered either.

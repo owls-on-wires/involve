@@ -717,3 +717,35 @@ def knot(folder, hole_d=1.2, bead_d=2.0, mu=0.1, diameter=0.36e-3, thickness=1e-
                 "above": above, "tail": tail, "w": w, "R_b": R_b, "R_h": R_h, "thickness": thickness,
                 "settle": settle, "ramp": ramp, "dwell": dwell, "substep": substep, "spacing": spacing,
                 "hole_point": np.zeros(3), "hole_normal": np.array([0.0, 0.0, -1.0]), "u_pull": u_pull}
+
+
+def determinism(folder, bend_deg=60.0, mu=0.3, run=0.1, output_rate=1000.0):
+    """Rung 1.7, calibration case 8: the scene run twice.  Rung 1.3's hole
+    (hole(): a cord bent over the sharp top edge of a hole in a fixed plate,
+    a mass below, the pulled end drawn away) at its steepest bend and
+    highest friction, with the steady run cut to `run` s: the cord settles
+    on the edge (contacts caught, stuck), the pull loads it until the edge
+    lets go (stick -> slip from the reaction), and it slides.  Every path
+    that decides a particle's state from a computed value runs - the mesh
+    query, speculative entry, the catch, the friction update, the Newton
+    passes, the partitioned cable solve - and a fixed body takes the cord's
+    reaction through the fixed-order reduction.  That is what makes it the
+    case to run twice: a path that is not bit-reproducible flips a contact
+    decision somewhere in its 4000 substeps and the trajectories part.
+
+    The scene is written once, with the trajectory's frame rate in
+    `scenario.output_rate`; every run, in this process or another, loads
+    the same file (Scene.load), so they start from identical bits.
+
+    The answer is not a number: the runs must agree to the bit.  It
+    carries the frame layout (frames, substeps per frame) derived from the
+    scene."""
+    sc, ans = hole(folder, mu=mu, bend_deg=bend_deg, run=run)
+    sc.scenario.output_rate = output_rate
+    path = sc.save(os.path.join(folder, "determinism.json"))
+    dt = sc.solver.substep
+    every = int(round(1.0 / (output_rate * dt)))
+    if abs(every * dt * output_rate - 1.0) > 1e-9:
+        raise ValueError("the output interval must be a whole number of substeps")
+    frames = int(round(sc.scenario.duration / (every * dt)))
+    return sc, dict(ans, path=path, every=every, frames=frames)
