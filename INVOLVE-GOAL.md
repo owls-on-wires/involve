@@ -415,18 +415,25 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   what the cord's two segment tensions and weight press with.  Dynamic
   normal loads beyond that (a cord slapped onto a surface) get no extra
   friction.
-- A cord sliding round a tight curve is dragged by two numerical effects.
-  The solve is linearised once per substep, so a segment that turns
-  through alpha in a substep ends L alpha^2 / 2 longer than the solve
-  allowed for, read next substep as EA alpha^2 / 2 of tension; round a
-  curve of radius R, alpha = v dt / R, and at an edge R is the cord's own
-  radius.  And the bending-rate damping (a stabiliser) acts where the
-  cord's curvature jumps from 0 to 1 / R.  Frictionless, over a 60 deg
-  edge with a 1 mm cord at 0.1 ms: 0.7 % of the tension at 0.05 m/s (the
-  turning stretch about three quarters of it), 5 % at 0.1 m/s, 0.1 % at
-  0.02 m/s.  On a 20 mm pulley both are negligible.  Until the turning
-  stretch is solved for (design record, rung 1.3), a fast cord over a
-  tight edge needs a substep with v dt / R well under 0.01.
+- A cord sliding round a tight curve is dragged by the cable's
+  stiffness-proportional damping (`beta_damping`, a stabiliser), which acts
+  where the cord's curvature jumps from 0 to 1 / R.  Over rung 1.4's lip
+  (R the cord's own 0.18 mm radius) at 0.44 m/s and 0.1 ms, frictionless:
+  the pulled side carries 2.0 % more than the hold at the default 0.1
+  substep, 0.1 % with the damping off; with friction the ratio reads that
+  2 % over e^(mu theta) (+2.1 % at mu 0.1, +2.4 % at 0.3).  The other drag
+  rung 1.3 recorded here, the turning stretch of a once-linearised solve,
+  is gone since rung 1.4 (Newton passes, design record).
+- Friction while a particle slips is a damper whose coefficient is mu N /
+  (its slide in the last pass), Coulomb at the passes' fixed point; a
+  substep whose passes have not converged applies up to (this slide / last
+  slide) x mu N.  Stopping is a slide under 0.1 nm a substep (then the
+  particle sticks), so a slipping particle may creep that much.
+- Contacts are released inside a substep only from pass 2 to the third
+  from last (`FIRST_DECISION`, `FREEZE` in solver.py), so with fewer than
+  five `friction_iterations` (the default 4) a contact whose reaction pulls
+  is let go only after the substep, by the contact refresh.  Rung 1.4's lip
+  runs eight.
 
 ## Design record
 
@@ -548,3 +555,58 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   does, within 5 %, both sides.  Measured at 0.02 m/s and spacing r / 4:
   means within +0.054 %, every window within +0.53 %; the mass rose at the
   pull's speed within 4e-5.
+- 2026-11-02 (rung 1.4): physics model, five changes, found by the first
+  fast scene over a sharp edge: a 0.36 mm cord bent 90 deg over a 0.5 mm
+  wall's lip, sliding at the saber's 0.44 m/s for 2 s.  At 0.44 m/s a
+  particle rounds the edge (the cord's centre wraps it at the cord's
+  0.18 mm radius) in six 0.1 ms substeps, so every substep turns the
+  segments there by a quarter radian and a particle arrives on or leaves
+  the edge every few substeps.  (1) Newton passes: where a cable can touch
+  a body, every pass after the first re-linearises the elasticity at the
+  last iterate (k_cable_relinearize), slip planes at its end; the axial
+  damping there is Kelvin-Voigt on the secant rate of stretch, zero for a
+  rigid turn (on the start-of-substep direction it read a quarter-radian
+  turn as stretching: 58 N of drag per segment at 0.4 m/s); the
+  transverse stiffness in the matrix is floored at 1e-4 EA / l, which
+  steers the passes without moving their fixed point.  Linearised once, a
+  segment turning by alpha ends L alpha^2 / 2 long: 300 N of phantom
+  tension on a 1 N cord.  (2) Slip friction is a tangential damper, mu N /
+  |slide| from the last pass (the iteratively reweighted form of Coulomb's
+  dissipation): it has no stick / slip states to flip within a substep and
+  can only take energy out; a slipping particle sticks at the end of a
+  substep in which its slide stopped (< 0.1 nm), and a contact arriving
+  sliding starts as a slip.  Before: a pass's unconverged iterate reversed
+  a slide, stuck a particle the cord was dragging at 0.44 m/s, the next
+  pass released a neighbour, it fell microns into the edge, and the cord
+  blew up (1e5 N) within 0.35 s at dt 1e-4 and within 0.5 s at 2.5e-5.
+  (3) Contact decisions start at the third pass (the first two iterates
+  still carry the turning stretch: a corner particle read N < 0 from one,
+  was released, fell 45 um into the edge and was thrown out at 200 N); no
+  release in the last two passes; a free particle whose iterate enters a
+  body is caught at once (k_contact_catch); a released particle re-held in
+  the same substep keeps its friction (held frictionless, as rung 1.2 had
+  it, the corner's re-held particles took a third of the edge's friction
+  away: 1.32-1.46 against e^(0.3 pi/2) = 1.60).  (4) Friction's normal-load
+  cap and the turn scaling of mu (rung 1.3) use the iterate's tensions and
+  directions, not the start's: the start's lagged an arriving particle's
+  turn and cut its friction, and never the leaving one's - a bias that
+  grew with speed.  (5) The cable solve is a partitioned block-tridiagonal
+  elimination (chunks of 64 particles in parallel, then the separators'
+  reduced system), exact like the serial Thomas solve, which cost 16 ms a
+  substep at 1500 particles.  Tried and not kept: Coulomb linearised about
+  the last slide's direction (blew up within 3 ms on a slow slack start),
+  warm-starting the Newton passes from the last substep's increment (blew
+  up), smaller substeps on the old scheme (2.5e-5 held 0.44 m/s for 0.07 s,
+  the ratio 3-5 % low, then blew up).  Scene: the lip is a wedge of 80 deg
+  (wall_prism), so both runs clear their faces by 5 deg - a square lip
+  under a 90 deg bend lays both runs along its faces, contacts with no load
+  - and spacing is the cord's radius (a chord can then never span the
+  corner: it would be sqrt(2) r long); `friction_iterations` 8.  Test
+  note: tensions are read through a window of eight periods of the mass
+  bouncing on the hanging run (155 ms), the slowest load-cell mode here,
+  and the wrong side of the wall is checked after every substep.  Result,
+  mu 0.1 and 0.3, 2 s at 0.44 m/s: no particle ever behind both faces of
+  the lip; ratio / e^(mu pi/2) +2.1 % and +2.4 % in every window (the
+  damping's drag, known limitations); bend 90.0 deg; 9.4 ms a substep at
+  5400 particles, 4 minutes a run.  Rung 1.1 now runs Newton passes too
+  (25.6 s -> 43 s); rungs 1.2 and 1.3 are faster (partitioned solve).

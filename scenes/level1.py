@@ -425,3 +425,163 @@ def hole(folder, mu=0.3, bend_deg=60.0, tilt_deg=10.0, radius_hole=2e-3, radius_
                 "T_hold": mass * G, "w": density * math.pi * r ** 2 * G, "diameter": diameter,
                 "edge": np.zeros(3), "u_pull": u_pull, "u_hold": np.array([0.0, 0.0, -1.0]),
                 "f_axial": c_axial / (4 * length), "substep": sc.solver.substep, "spacing": spacing}
+
+
+def wall_prism(thickness, clear, depth, length):
+    """A wall section ending in a lip, in its own frame: the lip's edge is
+    the y axis (through the origin), the wall hangs below it toward -z and
+    -x, and it is `length` long along y (centred).  Its cross-section in the
+    x-z plane is a parallelogram of `thickness` between its two long faces:
+
+    - the outer face leaves the edge downward, leaning away from +x by
+      `clear` (direction (-sin c, 0, -cos c)),
+    - the top face leaves the edge toward -x, falling away by `clear`
+      (direction (-cos c, 0, -sin c)), and meets the inner face, which is
+      parallel to the outer one, `thickness` behind it,
+    - and the wall is cut off square `depth` below the edge.
+
+    So the edge is a wedge of 90 deg - 2 clear: a cord bent 90 deg over it,
+    one run hanging straight down and one leaving horizontally, touches the
+    lip only at the edge; with a square (90 deg) lip both runs would lie
+    exactly along a face, a contact with no load that flickers between
+    touching and not along its whole length (rung 1.3's reason for tilting
+    its plate).  Built face by face; returned as a trimesh, its winding
+    fixed, its watertightness checked by the caller."""
+    import trimesh
+    c = clear
+    d_out = np.array([-math.sin(c), 0.0, -math.cos(c)])     # down the outer face
+    d_top = np.array([-math.cos(c), 0.0, -math.sin(c)])     # along the top face
+    n_out = np.array([math.cos(c), 0.0, -math.sin(c)])      # outer face's outward normal
+    E = np.zeros(3)
+    B = d_top * (thickness / math.cos(2 * c))                # top face meets the inner face (n_out . B = -t)
+    A = d_out * depth                                        # outer face's bottom
+    Ai = A - n_out * thickness                               # inner face's bottom
+    sec = [E, A, Ai, B]                                      # x-z section, round the parallelogram
+    h = length / 2
+    V = np.array([p + [0.0, -h, 0.0] for p in sec] + [p + [0.0, h, 0.0] for p in sec])
+    F = []
+    for k in range(4):                                       # the four long faces
+        j = (k + 1) % 4
+        F += [[k, j, 4 + j], [k, 4 + j, 4 + k]]
+    F += [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7]]        # the two end caps
+    tm = trimesh.Trimesh(vertices=V, faces=np.array(F), process=True)
+    trimesh.repair.fix_normals(tm)
+    return tm, n_out, np.array([-math.sin(c), 0.0, math.cos(c)])
+
+
+def lip(folder, mu=0.1, thickness=0.5e-3, clear_deg=5.0, diameter=0.36e-3, mass=0.1, speed=0.44,
+        run=2.0, drop_pull=0.02, margin_below=0.03, EA=1e4, density=970.0, spacing=None,
+        substep=1e-4, settle=0.2, ramp=0.2, wall_depth=5e-3, wall_length=None):
+    """Rung 1.4: a cable over a 0.5 mm wall's lip (a section's top edge),
+    sliding at the saber's speed, 440 mm/s, for 2 s, bent 90 deg.  A mass
+    hangs from the cord on the wall's outer side; the cord rises to the
+    lip's edge, turns over it and runs off horizontally, over the wall, to
+    its pulled end, a fixed particle that a `motion` table draws away along
+    that run.  Friction mu between cord and wall.  Nothing in the scene
+    says where the cord touches, how far it bends or what it carries.
+
+    Geometry (world frame: z up, the bend in the x-z plane, the lip's edge
+    along the world y axis through the origin): wall_prism, whose edge is a
+    wedge of 90 deg - 2 x `clear_deg`, so the hanging run (straight down, a
+    cord radius outside the edge) and the pulled run (toward -x, a cord
+    radius above it) each leave their face of the lip by `clear_deg` and
+    the only contact is the edge.  The cord's centre wraps the edge on a
+    circle of the cord's radius; the route is laid on it.
+
+    The cord: 0.36 mm, i.e. the 0.18 mm cable radius INVOLVE-GOAL.md's
+    speed note sizes the substep by (a particle may move less than a cable
+    radius per substep: 0.44 m/s x 0.1 ms = 0.044 mm, a quarter of it).
+    Particle spacing: the cord's radius by default (0.18 mm, inside the
+    ladder's 0.3 mm for a surface of radius under 1 mm).  The 90 deg wrap,
+    an arc of pi r / 2, then carries one or two particles, each turning the
+    cord by up to a radian (rung 1.3's friction scaling makes such a point
+    contact hold the capstan's e^(mu delta) for its turn delta), and no
+    segment can span the corner: a chord from the hanging run to the pulled
+    run is at least sqrt(2) r long, longer than the spacing, so a particle
+    is always on the arc.  Finer spacing costs particles (r / 2, tried
+    first, needs 11000 over the 2 s slide) and contact events per substep in
+    proportion; whether the answer moves with it is rung 1.6's question.
+
+    Timeline: `settle` s damped with the pulled end still (the cord is laid
+    at rest length; over the first 20 ms its pulled end takes up the
+    stretch the hold's load puts in the pulled run and the bend, as in rung
+    1.3), then undamped, a minimum-jerk velocity ramp over `ramp` s to
+    `speed`, held for `run` s.  The mass hangs far enough below the lip to
+    rise through the whole slide and end `margin_below` under it.
+
+    The answer: sliding steadily, the tension ratio across the lip is the
+    capstan's for the 90 deg bend the cord makes, e^(mu pi / 2) (the cord
+    without bending stiffness wraps the edge on a circle of its own radius,
+    dT/ds = mu T kappa along it; rung 1.3), and no particle is ever on the
+    wrong side of the wall: in the lip's wedge, below its top face and
+    behind its outer face."""
+    os.makedirs(folder, exist_ok=True)
+    r = diameter / 2
+    if spacing is None:
+        spacing = r
+    clear = math.radians(clear_deg)
+    if wall_length is None:
+        wall_length = 40 * diameter
+    tm, n_out, n_top = wall_prism(thickness, clear, wall_depth, wall_length)
+    assert tm.is_watertight and tm.is_volume
+    tm.export(os.path.join(folder, "wall.stl"))
+
+    # travel of the pulled end during the slide: the ramp's mean speed is
+    # half the final one (min-jerk velocity profile), then the run
+    pre = 0.02
+    if settle <= pre:
+        raise ValueError("the settle must outlast the 20 ms pretension")
+    travel = speed * (ramp / 2 + run)
+    drop_mass = travel + margin_below
+    u_pull = np.array([-1.0, 0.0, 0.0])
+    u_hold = np.array([0.0, 0.0, -1.0])
+    bend = math.pi / 2
+    # arc about the edge, from the pulled run's tangent point (0, 0, r) to
+    # the hanging run's (r, 0, 0)
+    n_arc = max(int(math.ceil(bend * r / (spacing / 8))), 8)
+    arc = [np.array([r * math.sin(p), 0.0, r * math.cos(p)]) for p in np.linspace(0.0, bend, n_arc + 1)]
+    p_end = arc[0] + u_pull * drop_pull
+    m_end = arc[-1] + u_hold * drop_mass
+    pts = [p_end] + arc + [m_end]
+    length = drop_pull + bend * r + drop_mass
+
+    sc = Scene()
+    sc.scenario.gravity = [0.0, 0.0, -G]
+    sc.scenario.duration = settle + ramp + run
+    sc.solver.spacing = spacing
+    sc.solver.substep = substep
+    sc.solver.damping = 100.0           # as rungs 1.1-1.3: the start's bounce damped out in the settle
+    sc.solver.damping_until = settle
+    sc.solver.theta = 1.0               # frictional contact: implicit Euler (rung 1.2, known limitations)
+    # Passes per substep: two Newton steps before any contact decision, four
+    # deciding, two settling on the final contacts (Solver.substep).  Over
+    # an edge the cord turns a segment by a quarter radian a substep, and
+    # the default four left the contacts deciding on unconverged iterates.
+    sc.solver.friction_iterations = 8
+    sc.add_body(name="wall", kind="fixed", mesh="wall.stl", material="wall")
+    sc.set_friction("cord", "wall", mu)
+
+    d_pre = mass * G * (drop_pull + bend * r) / EA
+    tp = np.linspace(0.0, pre, 41)
+    x_ = tp / pre
+    table = [[t, *(u_pull * d_pre * (10 * x ** 3 - 15 * x ** 4 + 6 * x ** 5))] for t, x in zip(tp, x_)]
+    ts = np.linspace(0.0, ramp, 201)
+    w_ = ts / ramp
+    disp = d_pre + speed * ramp * (w_ ** 4 * (2.5 - 3 * w_ + w_ ** 2))     # integral of the min-jerk velocity
+    table += [[settle + t, *(u_pull * d)] for t, d in zip(ts, disp)]
+    table.append([settle + ramp + run, *(u_pull * (disp[-1] + speed * run))])
+    sc.add_cable(name="cable", points=[list(p) for p in pts], diameter=diameter, EA=EA, density=density,
+                 material="cord",
+                 features=[{"type": "fixed", "s": 0.0, "motion": table},
+                           {"type": "mass", "s": length, "mass": mass}])
+    sc.save(os.path.join(folder, "lip.json"))
+
+    c_axial = math.sqrt(EA / (density * math.pi * r ** 2))
+    return sc, {"mu": mu, "bend": bend, "ratio": math.exp(mu * bend), "speed": speed, "settle": settle,
+                "ramp": ramp, "run": run, "T_hold": mass * G, "w": density * math.pi * r ** 2 * G,
+                "diameter": diameter, "radius": r, "edge": np.zeros(3), "u_pull": u_pull, "u_hold": u_hold,
+                "n_out": n_out, "n_top": n_top, "f_axial": c_axial / (4 * length),
+                # the slowest load-cell mode: the mass bouncing on the hanging
+                # run at its longest (the start), sqrt(EA / (L m)) / 2 pi
+                "f_mass": math.sqrt(EA / (drop_mass * mass)) / (2 * math.pi),
+                "substep": sc.solver.substep, "spacing": spacing, "length": length}

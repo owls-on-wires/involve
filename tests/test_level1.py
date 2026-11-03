@@ -290,3 +290,78 @@ def test_1_3_hole(tmp_path, bend, mu):
     assert sliding.sum() * dt > 0.1, "too little of the run was a slide to judge"
     assert abs(speed / ans["speed"] - 1) < 1e-3, (speed, ans["speed"])
     assert np.all(np.abs(rel) < 0.05), (ratio[sliding][j], cap[sliding][j])
+
+
+# Rung 1.4: the saber's speed over a lip, two friction coefficients.
+LIP = (0.10, 0.30)
+
+
+@pytest.mark.parametrize("mu", LIP)
+def test_1_4_lip(tmp_path, mu):
+    """Rung 1.4: a cable over a 0.5 mm wall's lip (a sharp edge, the cord's
+    centre wrapping it at the cord's 0.18 mm radius), bent 90 deg, sliding
+    at the saber's 440 mm/s for 2 s (level1.lip).  A mass hangs from the
+    cord on the wall's outer side; the pulled end is drawn away over the
+    wall.  Two properties, both as the ladder states them:
+
+    - No particle is ever on the wrong side of the wall.  Checked after
+      every substep from the first (settle, ramp and run), which is finer
+      than any output rate: no particle centre lies in the wall's quarter
+      behind both the lip's faces (x . n_out < 0 and x . n_top < 0, the
+      planes of the outer and top faces through the edge).  A particle that
+      tunnelled through the 0.5 mm wall, or sat inside it, is there.
+    - The tension ratio across the lip is e^(mu pi / 2) within 5 %
+      (calibration case 1's tolerance), in every window of the 2 s run at
+      full speed.  Tensions are read on the straight runs five diameters off
+      the edge (the hold side's corrected by the weight of the cord between
+      probe and edge), through a window of eight periods of the slowest
+      load-cell mode, the mass bouncing on the hanging run at its longest
+      (the windows of rungs 1.1 - 1.3 are eight periods of the cord's axial
+      mode, which here is far faster).  The bend the cord makes is measured
+      from the particles (_run_directions) and must be the scene's 90 deg
+      within 1 deg, so the ladder's e^(mu pi / 2) is the capstan for the
+      bend the cord actually makes."""
+    sc, ans = level1.lip(str(tmp_path), mu=mu)
+    sol = Solver(sc)
+    dt = ans["substep"]
+    d = ans["diameter"]
+    probe_p = ans["edge"] + ans["u_pull"] * 5 * d
+    probe_h = ans["edge"] + ans["u_hold"] * 5 * d
+    n_out, n_top = ans["n_out"], ans["n_top"]
+    t_run = ans["settle"] + ans["ramp"]
+    ts, Tp, Th, th, worst = [], [], [], [], []
+    wrong = 0
+    n = int(round((ans["settle"] + ans["ramp"] + ans["run"]) / dt))
+    for _ in range(n):
+        sol.substep()
+        x = sol.x.numpy()
+        bad = (x @ n_out < 0) & (x @ n_top < 0)
+        wrong += int(bad.sum())
+        if sol.time < t_run - 1e-9:
+            continue
+        T = sol.tension.numpy()
+        mid = 0.5 * (x[:-1] + x[1:])
+        ip = int(np.argmin(np.linalg.norm(mid - probe_p, axis=1)))
+        ih = int(np.argmin(np.linalg.norm(mid - probe_h, axis=1)))
+        ts.append(sol.time)
+        Tp.append(T[ip])
+        Th.append(T[ih] + ans["w"] * (ans["edge"][2] - mid[ih, 2]))
+        th.append(_run_directions(x, 4 * d, 20 * d))
+        worst.append(T.max())
+    ts, Tp, Th, th, worst = map(np.array, (ts, Tp, Th, th, worst))
+    assert np.all(np.isfinite(sol.x.numpy()))
+
+    w = int(round(8 / ans["f_mass"] / dt))
+    k = np.ones(w) / w
+    ratio = np.convolve(Tp, k, mode="valid") / np.convolve(Th, k, mode="valid")
+    rel = ratio / ans["ratio"] - 1
+    j = int(np.argmax(np.abs(rel)))
+    print(f"mu {mu:.2f}: {len(ts) * dt:.2f} s at full speed, {len(rel)} windows of {w * dt * 1e3:.0f} ms; "
+          f"ratio / e^(mu pi/2) ({ans['ratio']:.5f}): mean {rel.mean():+.3%}, worst {rel[j]:+.3%}; "
+          f"bend {math.degrees(th.min()):.3f}..{math.degrees(th.max()):.3f} deg; "
+          f"hold {Th.mean():.4f} N (m g {ans['T_hold']:.4f}); peak segment tension {worst.max():.3f} N; "
+          f"particles on the wrong side, summed over every substep: {wrong}")
+    assert wrong == 0
+    assert np.all(np.abs(th - ans["bend"]) < math.radians(1.0)), (math.degrees(th.min()), math.degrees(th.max()))
+    assert len(ts) * dt >= ans["run"] - dt
+    assert np.all(np.abs(rel) < 0.05), (ratio[j], ans["ratio"])
