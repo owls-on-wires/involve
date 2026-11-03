@@ -59,6 +59,49 @@ Implemented so far:
   particle, its axial offset zeta, its radius from the axis and how many
   particles are off; `groove_worst` keeps the largest |zeta| any touching
   particle has had, the margin a silent run had.
+- `cable_climb` (rung 2.5): a cord on a grooved body (Body.grooves) that
+  climbs - leaves the turn its groove carries it in for one it should not
+  be in.  Two ways, each judged per (cable, body, groove):
+
+  1. a wrap crossing onto a previous wrap: two parts of the cable near
+     the body (touching it, or within `radius` + 2 d of its axis) more
+     than half a turn apart along the cable (pi x radius of rest length)
+     whose centre lines come closer than one diameter d (segment to
+     segment).  Where a real cord would be lifted onto the other - a coil
+     on a coil - Involve's cords pass through each other: the solver has
+     no cable-cable contact, so the radius a climbing coil would ride at
+     (INVOLVE-GOAL.md's first definition, the winding radius plus a
+     diameter) is never reached, and the touch is the event, seen at the
+     moment the lift would begin (design record, rung 2.5).  Rung 2.5's
+     reversed hand: the fairlead on the wraps' side of the take-off, the
+     run lies on the wrap below once the fleet passes ~atan(p / sqrt(2 r
+     d)), 9.6 deg there.
+  2. a take-off moving against the groove's pitch: the take-off (the end
+     of the cable's span on the body away from the pin; without a pin, the
+     last particle on it) put in the helix's coordinates as
+     cable_off_groove puts every touching particle (w, turns counted along
+     the cable from the pin's), its axial offset zeta from the pin's turn's
+     centre line.  As the drum turns the take-off walks round the body,
+     and the groove carries it along the axis by a pitch a turn, toward the
+     pin when the cord pays out and away when it winds in; the walk's
+     direction is the sign of the change in the wound angle between pin
+     and take-off since the first check (judged once it has moved a
+     quarter radian).  The monitor fires when zeta lags that axial walk by
+     more than half a pitch: the cord is slipping back across the helix,
+     the way the take-off came, instead of being carried on.  Rung 2.5's
+     short zone: the take-off walks off the end of the helix onto the
+     plain barrel, which cannot hold it against the fleet's axial pull,
+     and it slides back a pitch into the empty turn it just left.  A
+     take-off AHEAD of its walk (onto the wraps of a reversed hand) is
+     clause 1's and cable_off_groove's.  A take-off leaving its groove
+     over the ridge behind it - rung 2.4's sweep past 14.5 deg - lags,
+     and fires this with cable_off_groove.
+
+  The detail carries the clause ("wrap" / "lag"), arc positions, the
+  distance or the offset.  `climb_closest` keeps the closest approach of
+  two parts of a cable half a turn apart near a grooved body (the margin a
+  silent run had; a pitch for wraps side by side in their grooves), and
+  `climb_lag_worst` the furthest a take-off has lagged its walk.
 """
 
 import csv
@@ -66,6 +109,7 @@ import math
 from dataclasses import dataclass, field
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 
 @dataclass
@@ -135,6 +179,19 @@ class Monitors:
                                          "phase": float(g.get("phase", 0.0)), "off": False})
         self.groove_checked = 0
         self.groove_worst = 0.0         # the furthest any touching particle has been from its groove (m)
+        # cable_climb: per groove entry, whether it is climbing, and the
+        # wound angle (pin to take-off) at the first check (the walk's origin)
+        for gr in self.grooves:
+            gr.update(climb_wrap=False, climb_lag=False, psi_first=None, walk=0)
+            info = next(i for i in solver.cable_info if i["name"] == gr["cable"])
+            k = [kk for f, kk in info["features"] if f.get("type") == "pin" and f.get("body") == gr["body"]]
+            gr["pin_k"] = k[0] if k else None
+            cab = next(c for c in solver.scene.cables if c.name == gr["cable"])
+            gr["d"] = float(cab.diameter)
+            gr["radius"] = float(solver.scene.bodies[gr["b"]].grooves[gr["groove"]]["radius"])
+        self._l0 = None
+        self.climb_closest = math.inf   # closest approach of two parts of a cable half a turn apart (m)
+        self.climb_lag_worst = -math.inf  # the furthest a take-off has lagged its walk (m)
 
     def check(self, state):
         """Run every monitor on one state (Solver.state()); append and return
@@ -142,6 +199,7 @@ class Monitors:
         new = []
         new += self._knot_through(state)
         new += self._off_groove(state)
+        new += self._climb(state)
         self.events += new
         return new
 
@@ -218,6 +276,109 @@ class Monitors:
             gr["off"] = off
         self.groove_checked = checked
         return out
+
+
+    def _climb(self, state):
+        out = []
+        if not self.grooves:
+            return out
+        if self._l0 is None:
+            self._l0 = self.solver.l0.numpy()
+        com = self.solver.body_com
+        for gr in self.grooves:
+            b, p, d = gr["b"], gr["pitch"], gr["d"]
+            a0, a1 = gr["start"], gr["end"]
+            x = state["x"][a0:a1]
+            ct, cb = state["ctype"][a0:a1], state["cbody"][a0:a1]
+            sig = np.r_[0.0, np.cumsum(self._l0[a0:a1 - 1])]          # rest-length coordinate
+            X, Q = state["X"][b], state["Q"][b]
+            q_inv = np.array([-Q[0], -Q[1], -Q[2], Q[3]])
+            loc = _rotate_rows(q_inv, x - X) + com[b] - gr["origin"]
+            z = loc @ gr["a"]
+            rad = np.linalg.norm(loc - np.outer(z, gr["a"]), axis=1)
+            on = (cb == b) & np.isin(ct, self._touch)
+
+            # 1. a wrap crossing onto a previous wrap
+            near = on | (rad < gr["radius"] + 2 * d)
+            seg = np.nonzero(near[:-1] & near[1:])[0]                 # segments (i, i + 1) near the body
+            wrap, best = None, math.inf
+            if len(seg) > 1:
+                A, B = x[seg], x[seg + 1]
+                L = float(np.max(np.linalg.norm(B - A, axis=1)))
+                pairs = cKDTree(0.5 * (A + B)).query_pairs(d + L, output_type="ndarray")
+                if len(pairs):
+                    i, j = pairs[:, 0], pairs[:, 1]
+                    far = np.abs(sig[seg[i]] - sig[seg[j]]) > math.pi * gr["radius"]
+                    i, j = i[far], j[far]
+                    if len(i):
+                        dist = _segment_distance(A[i], B[i], A[j], B[j])
+                        k = int(np.argmin(dist))
+                        best = float(dist[k])
+                        if best < d:
+                            wrap = (int(seg[i[k]]), int(seg[j[k]]), best)
+            self.climb_closest = min(self.climb_closest, best)
+            if wrap and not gr["climb_wrap"]:
+                i, j, dist = wrap
+                out.append(Event(t=float(state["t"]), monitor="cable_climb", cable=gr["cable"], body=gr["body"],
+                                 detail={"clause": "wrap", "s": float(gr["s"][i]), "s_other": float(gr["s"][j]),
+                                         "particle": int(a0 + i), "other": int(a0 + j), "distance": dist,
+                                         "radius": float(rad[i]), "groove": gr["groove"]}))
+            gr["climb_wrap"] = wrap is not None
+
+            # 2. a take-off moving against the groove's pitch
+            lag_now = False
+            idx = np.nonzero(on | ((cb == b) & (ct == self._pin)))[0]
+            if len(idx) > 1:
+                i0, i1 = idx[0], idx[-1]
+                ang = np.unwrap(np.arctan2(loc[i0:i1 + 1] @ gr["e2"], loc[i0:i1 + 1] @ gr["e1"]))
+                w = (z[i0:i1 + 1] - gr["z0"]) / p - gr["hand"] * (ang - gr["phase"]) / (2 * math.pi)
+                pk = gr["pin_k"]
+                if pk is not None and i0 <= pk <= i1:
+                    ref = round(float(w[pk - i0]))
+                    k_to = i1 if pk - i0 <= i1 - pk else i0           # the end away from the pin
+                    psi_w = float(ang[k_to - i0] - ang[pk - i0])     # wound angle, pin to take-off
+                else:
+                    k_, cnt = np.unique(np.round(w).astype(int), return_counts=True)
+                    ref = int(k_[np.argmax(cnt)])
+                    k_to = i1
+                    psi_w = float(ang[-1])
+                if gr["psi_first"] is None:
+                    gr["psi_first"] = psi_w
+                dpsi = psi_w - gr["psi_first"]
+                if abs(dpsi) > 0.25:
+                    gr["walk"] = 1 if dpsi > 0 else -1
+                if gr["walk"]:
+                    zeta = (w[k_to - i0] - ref) * p
+                    ax = 1.0 if gr["hand"] * gr["walk"] > 0 else -1.0  # the way the groove carries the take-off
+                    lag = -zeta * ax
+                    self.climb_lag_worst = max(self.climb_lag_worst, float(lag))
+                    lag_now = lag > p / 2
+                    if lag_now and not gr["climb_lag"]:
+                        out.append(Event(t=float(state["t"]), monitor="cable_climb", cable=gr["cable"],
+                                         body=gr["body"],
+                                         detail={"clause": "lag", "s": float(gr["s"][k_to]), "particle": int(a0 + k_to),
+                                                 "zeta": float(zeta), "lag": float(lag), "radius": float(rad[k_to]),
+                                                 "walk": gr["walk"], "groove": gr["groove"]}))
+            gr["climb_lag"] = lag_now
+        return out
+
+
+def _segment_distance(P0, P1, Q0, Q1):
+    """Closest distance between segments P0-P1 and Q0-Q1, row by row
+    (clamped closest points; parallel pairs fall back to an end)."""
+    u, v, w0 = P1 - P0, Q1 - Q0, P0 - Q0
+    a = np.einsum("ij,ij->i", u, u)
+    b = np.einsum("ij,ij->i", u, v)
+    c = np.einsum("ij,ij->i", v, v)
+    dd = np.einsum("ij,ij->i", u, w0)
+    e = np.einsum("ij,ij->i", v, w0)
+    den = a * c - b * b
+    ok = den > 1e-12 * a * c
+    s = np.where(ok, np.clip((b * e - c * dd) / np.where(ok, den, 1.0), 0.0, 1.0), 0.0)
+    t = (b * s + e) / np.maximum(c, 1e-300)
+    tc = np.clip(t, 0.0, 1.0)
+    s = np.where(t != tc, np.clip((tc * b - dd) / np.maximum(a, 1e-300), 0.0, 1.0), s)
+    return np.linalg.norm(w0 + s[:, None] * u - tc[:, None] * v, axis=1)
 
 
 def write_events_csv(events, path):

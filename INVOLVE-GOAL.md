@@ -145,7 +145,7 @@ a value. These are the failures Involve exists to catch:
 | `cable_overload` | segment tension > the cable's break load / required safety factor |
 | `cable_slack` | a run that should be taut (its ends moving apart) carrying zero tension for longer than a threshold; reports what the slack touches |
 | `cable_off_groove` | a particle in a drum zone further than half a pitch from its groove's helix, or riding on another turn |
-| `cable_climb` | a drum-wound segment whose radius exceeds the winding radius plus one diameter: a coil on top of a coil |
+| `cable_climb` | a coil on top of a coil: two parts of a cable on a grooved body, half a turn apart along it, whose centre lines come within one diameter (a wrap crossing onto a previous wrap); or a take-off lagging the walk its groove carries it on by more than half a pitch (moving against the pitch). Revised at rung 2.5 from "radius exceeds the winding radius plus one diameter", which a solver without cable-cable contact never reaches (design record) |
 | `pin_ratio` | at a pin: tension ratio across it vs the e^(μθ) capacity the scene declares for the wrap it stands in for |
 | `knot_through` | a knot bead whose centre has passed its hole: crossed the plane its `hole` names (rung 1.5, design record) |
 | `path_invalid` | at t = 0: a cable intersecting a body, or a segment spanning a wall (routed through solid) |
@@ -517,6 +517,26 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   20 ms of a 30 ms substep for the handful of particles inside it.  Bores
   a cord runs centred through are made wider than the query's reach
   (cord radius + contact_margin), or coarser.
+- There is no cable-cable contact: a cord meeting another cord, or
+  itself, passes through it.  A coil that would ride on a coil (a climb)
+  is therefore never lifted to the winding radius plus a diameter; it
+  shows as two wraps' centre lines within a diameter (`cable_climb`'s
+  first clause, rung 2.5), seen at the moment the lift would begin, and
+  what a real cord does after that - rides the wrap, at a larger radius
+  and a larger payout - is not simulated.  The payout a run reports past
+  a climb is that of cords passing through each other.
+- A wrap that drops into an empty groove frees cord at once: rung 2.5's
+  short zone, where the take-off slides off the plain barrel one pitch
+  back into the turn it left, falls 0.23 mm in radius, freeing
+  2 pi x 0.23 mm = 1.4 mm a turn; the 50 g load falls free on ~56 times
+  its cord's stretch and snaps it taut ~16 ms later at 58 N, which bounces
+  the whole cord slack, and within ~10 ms more the run blows up (40 kN).
+  That is rung 2.3's known-to-fail regime (a body falling onto a slack
+  cord from far more than its stretch).  Rung 2.5 stops 10 ms after the
+  climb.  Before the snap, the slack cord sliding down across the 0.08 mm
+  crests at ~1 m/s needs the substep halved (50 us): at 0.1 ms a particle
+  crossed a whole groove in two substeps, was found 193 um inside the
+  next ridge, and the refresh's push-out flung the slack tail to 13 m/s.
 - `cable_off_groove` judges the axial offset from the groove's centre line
   only (half a pitch), not the radius; a cord touching the drum within
   half a pitch is in its groove or on its own ridge's flank.  The
@@ -1045,3 +1065,62 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   deg, so mk2's collapsed 38 deg fleet throws its strings out of their
   grooves.  Not built: the `pin_ratio` monitor (the test reports the
   ratio), `cable_climb` (rung 2.5).
+- 2026-11-03 (rung 2.5): `cable_climb`, and the two wrong drums that make
+  it fire.  Both are rung 2.4's drum, cord, 50 g load and 0.44 m/s
+  (level2.drum).  (a) The zone cut short (cut_turns 3 of the 6 its turns
+  need): the groove cut from the zone's lower end, the barrel above it
+  plain at the crest's radius (grooved_drum plain_top), the cord wound
+  as the full zone would hold it - the turns above the cut continue the
+  helix on the plain barrel, and leave it over the groove end's corner by
+  the taut path, an 11 deg turn and a 2.4 mm chord to the groove floor.
+  Paying out walks the take-off up the groove to the helix's end, onto
+  the plain barrel, which cannot hold it against the fleet (10 deg
+  against atan(mu) = 5.7 deg): the take-off slides back across the helix,
+  against the pitch, a pitch down into the empty turn it just left.  (b)
+  The hand reversed: the groove cut left-handed (the drum mirrored along
+  its axis), the cord wound in it from the pin with the sense the
+  rotation pays out (so the pin is at the zone's lower end and the wraps
+  climb to the take-off), the fairlead where the design puts it, below:
+  on the wraps' side.  The run leaves tangentially and rises s^2 / 2r off
+  the drum, so it lies on the wrap a pitch below once the fleet passes
+  fleet_touch (from the lay, by bisection: 9.6 deg; ~atan(p / sqrt(2 r
+  d))).  At rung 2.4's fixed 10 deg it only grazes (13 um inside a
+  diameter at the start), and the fleet falls as the take-off walks
+  toward the fairlead, so (b) runs as rung 2.4's sweep (6 -> 38 deg)
+  with the hand reversed.  Built: the monitor (monitors.py), two clauses.
+  (1) A wrap crossing onto a previous wrap: segments of the cable near
+  the body (touching it or within the groove's radius + 2 d of the axis),
+  more than half a turn apart in rest length, closer than one diameter,
+  segment to segment.  The ladder's first definition - a drum-wound
+  segment at more than the winding radius plus a diameter - cannot fire
+  in a solver with no cable-cable contact (known limitations): a cord
+  meeting its own wrap passes through it.  The touch is the same event
+  seen when the lift would begin.  (2) A take-off moving against the
+  groove's pitch: the take-off's axial offset from its groove's centre
+  line (in the turns cable_off_groove counts from the pin) lagging the
+  axial walk the groove carries it on (by the change in wound angle since
+  the first check: toward the pin when paying out, away when winding in)
+  by more than half a pitch.  A take-off ahead of its walk is clause 1's
+  (onto the wraps of a reversed hand) or cable_off_groove's.  In rung
+  2.4's right-handed payout the take-off's lag is that of leaving over
+  the ridge behind it (131 um at 10 deg, inside the half pitch), and in
+  its sweep past 14.5 deg clause 2 fires with cable_off_groove (the same
+  particle, the same check).  Tests: test_2_5_climb_short - clause 2
+  fires at 0.5627 turns, the derived earliest (the transition's tangent
+  point reaching the take-off's) 0.5529, the take-off on the barrel
+  (12.730 mm, R_out) 281 um behind its walk; 10 ms later the payout is
+  +1.17e-2 (+571 um) over the helix's for the angle turned, the dropping
+  wrap freeing its 1.4 mm a turn; the run stops there (known
+  limitations: the slack snap that follows; the substep halved, 50 us).
+  test_2_5_climb_hand - clause 1 fires at a fleet of 11.47 deg, over the
+  frictionless lay's 9.60 (friction holds the take-off in its groove a
+  little longer, as rung 2.4's 11.6 deg became 14.5), the run 0.3598 mm
+  from the wrap below; the payout 20 ms later -4.4e-5 of the helix's (the
+  cord still in its groove; a real cord lifted onto the wrap would pay out
+  at its larger radius, which Involve does not simulate).  Rung 2.4's
+  drum test asserts cable_climb silent: the closest approach of wraps half
+  a turn apart stays a pitch, the take-off's lag inside the half pitch.
+  For mk2 (not changed here): a reversed hand on the blade-string barrel
+  puts the fairlead on the wraps' side, and the saber's 38 deg fleet is
+  far over fleet_touch; a zone cut short of its turns throws the take-off
+  back off the plain barrel at any fleet over atan(mu).

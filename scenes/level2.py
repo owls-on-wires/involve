@@ -487,7 +487,7 @@ def _relax(X, to_section, from_section, rows, pitch, dist, iters, step):
 
 
 def grooved_drum(r_w, pitch, groove_radius, groove_depth, diameter, turns, sections=1024, arc_segments=16,
-                 plain=2):
+                 plain=2, plain_top=None):
     """A drum with one single-start, right-handed helical groove of `turns`
     whole turns (rung 2.4), as a watertight trimesh in its own frame: axis
     along z through the origin.  The groove's resting cord centre (the
@@ -515,12 +515,17 @@ def grooved_drum(r_w, pitch, groove_radius, groove_depth, diameter, turns, secti
     other moved vertices of its column into one point on the end's rim; the
     quads between merged points become degenerate and are dropped, and what
     remains of the ribbon ends in one rim edge per column, closed by a fan
-    to the end's centre.  Returns (trimesh, info) with the radii and the
+    to the end's centre.  `plain_top` (default `plain`) is the number of
+    plain periods above the groove instead (rung 2.5: a zone cut short of
+    the turns its cord is wound for leaves the rest of the barrel plain,
+    at the crest's radius).  Returns (trimesh, info) with the radii and the
     groove's helix."""
     import trimesh
     rows1, Rg, Rc, w = groove_profile(r_w, pitch, groove_radius, groove_depth, diameter, arc_segments)
     K = len(rows1)
-    P = plain + turns + plain
+    if plain_top is None:
+        plain_top = plain
+    P = plain + turns + plain_top
     zb = -plain * pitch                                  # the first period's groove-centre zeta
     rad = []
     zeta = []
@@ -534,7 +539,7 @@ def grooved_drum(r_w, pitch, groove_radius, groove_depth, diameter, turns, secti
     rad, zeta = np.array(rad), np.array(zeta)
     M = len(rad)
     n = sections
-    z_bot, z_top = -pitch, turns * pitch + pitch
+    z_bot, z_top = -pitch, (turns + plain_top - plain) * pitch + pitch
     th = 2 * math.pi * np.arange(n) / n
     # Every moved vertex must be a plain one, and every column must reach both
     # ends (so each has its rim point).
@@ -597,7 +602,7 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
          fleet_deg=10.0, sweep_to_deg=None, fairlead_dist=20e-3, hole_d=3.0, ring_radius=0.5e-3,
          ring_sections=256, hang=5e-3, speed=0.44, ramp=0.2, settle=0.1, dwell=0.1, spacing=0.3e-3,
          substep=1e-4, sections=1024, arc_segments=17, anchor_deg=30.0, friction_iterations=4, damping=100.0,
-         relax_iters=2000, lay_step_deg=0.5, critical=False):
+         relax_iters=2000, lay_step_deg=0.5, critical=False, hand=1, cut_turns=None, touch=False):
     """Rung 2.4, calibration case 3: a grooved drum paying a cable out at
     the saber's speed, led off to a fairlead at a fleet angle.
 
@@ -678,6 +683,38 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
     ramp's peak acceleration, 1.875 speed / ramp (4.1 m/s^2), is under g,
     so the cord stays taut while the mass is accelerated.
 
+    Rung 2.5's wrong drums (drum_wrong says why each is wrong):
+
+    `hand` -1 cuts the groove left-handed (the mesh mirrored along the
+    axis) and lays the cord in it from its pin with the same sense of wrap,
+    so the drum's rotation still pays it out: the pin is then at the
+    BOTTOM of the zone (anchor_deg short of its lower end), the wound cord
+    climbs the helix to a take-off at the top of the wraps, and the
+    fairlead - where the design puts it, fleet_deg below the take-off's
+    tangent point at its highest, now the START - is on the wraps' side:
+    the run to it passes over the wrap below the take-off.
+
+    `cut_turns` (less than the turns the zone needs) cuts only that many
+    turns of groove from the zone's lower end; the rest of the barrel is
+    plain, at the crest's radius (grooved_drum plain_top).  The cord is
+    wound as it would be had the groove been cut: the pin and the wraps
+    above the groove's end continue its helix at the same pitch, on the
+    barrel, resting on the crest (centre at Rc + r); at the groove's square
+    end the cord leaves the barrel over the end's corner and runs straight
+    down into the groove, tangent to the groove floor (the taut cord's path
+    over the step: a turn of acos((r_rest - r) / Rc), 11 deg, at the
+    corner and a 2.4 mm chord).  Paying out walks the take-off up the
+    groove to its end, and the last turns come off the plain barrel.
+
+    With `touch` the generator finds, by bisection on the lay to 0.1 deg,
+    the fleet at which the taut lay's free run first comes within one
+    diameter of another wrap (fleet_touch in the answer; run_clearance),
+    for a fairlead fairlead_dist along the tangent from the start's
+    tangent point; None when it does not below fleet_critical (or 45 deg).
+    With the hand right the run goes down over empty grooves and there is
+    none; reversed, ~9.6 deg (~atan(p / sqrt(2 r d)), the run reaching the
+    wrap a pitch below before it has risen a diameter off the drum).
+
     The answer, derived: the drum pays out the groove's helix, payout =
     turns x sqrt((2 pi r)^2 + pitch^2), r the resting cord centre's radius
     (r_rest, within 1 um of r_w: the faceted groove bottom).  With a fixed
@@ -689,8 +726,17 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
     d = diameter
     r = d / 2
     n_groove = int(math.ceil(turns + wound_extra + empty_turns + anchor_deg / 360.0 - 1e-9))
-    tm, info = grooved_drum(r_w, pitch, groove_radius, groove_depth, d, n_groove,
-                            sections=sections, arc_segments=arc_segments)
+    n_cut = n_groove if cut_turns is None else int(cut_turns)
+    if hand not in (1, -1):
+        raise ValueError("hand is +1 (right) or -1 (left)")
+    if n_cut != n_groove and (hand != 1 or sweep_to_deg is not None):
+        raise ValueError("a short cut is built for the right-handed, fixed-fairlead drum only")
+    tm, info = grooved_drum(r_w, pitch, groove_radius, groove_depth, d, n_cut,
+                            sections=sections, arc_segments=arc_segments, plain_top=2 + n_groove - n_cut)
+    if hand < 0:
+        # the left-handed groove: the right-handed drum mirrored along its axis
+        tm = trimesh.Trimesh(vertices=tm.vertices * [1.0, 1.0, -1.0], faces=tm.faces[:, ::-1], process=False)
+        info = dict(info, z1=-info["z1"], z_bot=-info["z_top"], z_top=-info["z_bot"])
     assert tm.is_watertight and tm.is_volume
     tm.export(os.path.join(folder, "drum.stl"))
     Rg, Rc = info["Rg"], info["Rc"]
@@ -703,11 +749,13 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
     r_rest = float(seat[0])
     dr_seat = r_rest - r_w
     L_turn = math.hypot(2 * math.pi * r_rest, pitch)
+    R_out = Rc + r                                                   # a cord centre on the plain barrel
+    L_barrel = math.hypot(2 * math.pi * R_out, pitch)
 
     def H(psi, dr=0.0, dz=0.0):
         """A point dr outward and dz up from the groove's centre line (on r_w) at psi."""
         return np.array([(r_w + dr) * math.cos(psi), (r_w + dr) * math.sin(psi),
-                         info["z0"] + pitch * psi / (2 * math.pi) + dz])
+                         info["z0"] + hand * pitch * psi / (2 * math.pi) + dz])
 
     psi_A = 2 * math.pi * n_groove - math.radians(anchor_deg)        # the pin
     psi_T = psi_A - 2 * math.pi * (turns + wound_extra)              # the groove's tangent point, at the start
@@ -716,7 +764,8 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
     z_hat = np.array([0.0, 0.0, 1.0])
     n_arm = np.cross(z_hat, t_hat)                                   # turning t_hat toward -z
     Tg0 = H(psi_T, dr_seat)
-    Tg1 = Tg0 + z_hat * turns * pitch                                # the tangent point at the end of the payout
+    Tg1 = Tg0 + z_hat * hand * turns * pitch                         # the tangent point at the end of the payout
+    Tg_hi = Tg1 if hand > 0 else Tg0                                 # ... at its highest, its steepest fleet
 
     def fleet_of(E, T):
         u = (E - T) / np.linalg.norm(E - T)
@@ -728,7 +777,7 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
         return Tg0 + v * math.cos(beta) + np.cross(n_arm, v) * math.sin(beta) + n_arm * np.dot(n_arm, v) * (1 - math.cos(beta))
 
     if sweep_to_deg is None:
-        E_start = Tg1 + fairlead_dist * t_hat - z_hat * fairlead_dist * math.tan(math.radians(fleet_deg))
+        E_start = Tg_hi + fairlead_dist * t_hat - z_hat * fairlead_dist * math.tan(math.radians(fleet_deg))
         beta_end = 0.0
     else:
         # the arm from the start's tangent point at the start's fleet; the
@@ -760,22 +809,55 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
 
     def to_section(X):
         psi = psi_T + np.angle(np.exp(1j * (np.arctan2(X[:, 1], X[:, 0]) - th_T)))
-        return np.stack([np.hypot(X[:, 0], X[:, 1]), X[:, 2] - info["z0"] - pitch * psi / (2 * math.pi)], axis=1)
+        return np.stack([np.hypot(X[:, 0], X[:, 1]), X[:, 2] - info["z0"] - hand * pitch * psi / (2 * math.pi)], axis=1)
 
     def from_section(X, C):
         psi = psi_T + np.angle(np.exp(1j * (np.arctan2(X[:, 1], X[:, 0]) - th_T)))
         return np.stack([C[:, 0] * np.cos(psi), C[:, 0] * np.sin(psi),
-                         info["z0"] + pitch * psi / (2 * math.pi) + C[:, 1]], axis=1)
+                         info["z0"] + hand * pitch * psi / (2 * math.pi) + C[:, 1]], axis=1)
+
+    # The wound cord from the pin, as (helix angle psi, point) pairs, psi
+    # falling.  In the groove: on its resting centre.  With a short cut
+    # (cut_turns), above the groove's end psi_e: on the plain barrel at
+    # R_out, then round the end's corner K (the crest's edge at psi_e) on a
+    # circle of r about it, and straight to the tangent point on the
+    # groove's floor circle (r_rest) at psi_e - a_step, in the plane of
+    # rotation; the axial position follows the helix throughout.
+    psi_e = 2 * math.pi * n_cut
+    a_step = math.acos((r_rest - r) / Rc)
+    psi_t = psi_e - a_step
+
+    def wound_points(psis):
+        if n_cut == n_groove:
+            return list(psis), [H(p_, dr_seat) for p_ in psis]
+        out = []
+        for p_ in psis:
+            if p_ >= psi_e:
+                out.append((p_, R_out * math.cos(p_), R_out * math.sin(p_)))
+        K = Rc * np.array([math.cos(psi_e), math.sin(psi_e)])
+        for b in np.linspace(psi_e, psi_t, 6)[1:]:
+            q = K + r * np.array([math.cos(b), math.sin(b)])
+            out.append((psi_e + float(np.angle(np.exp(1j * (math.atan2(q[1], q[0]) - psi_e)))), q[0], q[1]))
+        for p_ in psis:
+            if psi_t < p_ < out[-1][0]:
+                rr = r_rest / math.cos(p_ - psi_t)
+                out.append((p_, rr * math.cos(p_), rr * math.sin(p_)))
+        for p_ in psis:
+            if p_ <= psi_t:
+                out.append((p_, r_rest * math.cos(p_), r_rest * math.sin(p_)))
+        ps = [o[0] for o in out]
+        assert np.all(np.diff(ps) < 0)
+        return ps, [np.array([x_, y_, info["z0"] + hand * pitch * p_ / (2 * math.pi)]) for p_, x_, y_ in out]
 
     def lay(E, iters):
         """The wound cord and the relaxed take-off for a fairlead at E:
         (wound points kept as laid, relaxed points, index of the take-off in
         them, furthest touch from the groove's centre line in its axial
-        section)."""
+        section, the run's clearance from the other wraps)."""
         fl = fleet_of(E, Tg0)
         dpsi = c_len / math.tan(max(fl, math.radians(2.0))) / r_w   # the climb's slope matches the run's
-        psis = np.arange(psi_A, psi_T + dpsi, -step)
-        wound = [H(p_, dr_seat) for p_ in psis]
+        psis, wound = wound_points(np.arange(psi_A, psi_T + dpsi, -step))
+        psis = np.asarray(psis)
         guess = wound + [H(psi_T + dpsi * (1 - f), *cz) for f, cz in zip(np.linspace(0.0, 1.0, len(climb)), climb)] + [E]
         k0 = int(np.searchsorted(-psis, -(psi_T + 1.0)))           # relaxed from a radian before the tangent point
         Xg = np.array(guess[k0:])
@@ -787,9 +869,26 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
         Csec = to_section(taut)
         moved = np.linalg.norm(clear_of_profile_many(rows1, pitch, Csec, r + 1e-9, passes=1) - Csec, axis=1)
         touch = np.nonzero(moved > 0)[0]
-        return wound[:k0], taut, int(touch.max()), float(np.abs(Csec[touch, 1]).max())
+        kT_ = int(touch.max())
+        return (wound[:k0], taut, kT_, float(np.abs(Csec[touch, 1]).max()),
+                run_clearance(np.array(wound[:k0] + list(taut[:kT_ + 1])), taut[kT_], E))
 
-    wound, taut, kT, off_groove_lay = lay(E_start, relax_iters)
+    def run_clearance(W, T0_, E_):
+        """How close the straight run from the take-off T0_ to the fairlead
+        E_ comes to the wound cord W (pin to take-off) more than half a turn
+        back along it: the centre lines' distance, which is under one
+        diameter where the run lies on a wrap (rung 2.5's reversed hand:
+        the fairlead on the wraps' side of the take-off).  The run leaves
+        tangentially and rises off the drum as s^2 / 2r, so at a fleet phi
+        it reaches the wrap a pitch away, p / tan(phi) along, about
+        p^2 / (2 r tan^2 phi) off the drum: on it above ~atan(p / sqrt(2 r d))."""
+        arc = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(W, axis=0), axis=1))]
+        back = W[arc < arc[-1] - math.pi * r_w]
+        u_ = (E_ - T0_) / np.linalg.norm(E_ - T0_)
+        a_ = np.clip((back - T0_) @ u_, 0.0, np.linalg.norm(E_ - T0_))
+        return float(np.min(np.linalg.norm(back - T0_ - a_[:, None] * u_, axis=1)))
+
+    wound, taut, kT, off_groove_lay, clearance_lay = lay(E_start, relax_iters)
     if off_groove_lay > pitch / 2:
         raise ValueError(f"at a fleet of {math.degrees(fleet_of(E_start, Tg0)):.1f} deg the taut cord leaves its "
                          f"groove over the ridges at the start ({off_groove_lay * 1e6:.0f} um from it)")
@@ -807,13 +906,29 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
             else:
                 hi = mid
         fleet_critical = math.degrees(0.5 * (lo + hi))
+    fleet_touch = None
+    if touch:
+        # the fleet at which the taut lay's run first comes within one
+        # diameter of another wrap (the fairlead placed as for
+        # fleet_critical), to 0.1 deg; None if it does not below 45 deg
+        # (or before the lay leaves its groove)
+        lo, hi = 1.0, min(45.0, fleet_critical or 45.0)
+        fl_at = lambda f: Tg0 + fairlead_dist * (math.cos(math.radians(f)) * t_hat - math.sin(math.radians(f)) * z_hat)
+        if lay(fl_at(hi), relax_iters // 2)[4] < d:
+            while hi - lo > 0.1:
+                mid = 0.5 * (lo + hi)
+                if lay(fl_at(mid), relax_iters // 2)[4] >= d:
+                    lo = mid
+                else:
+                    hi = mid
+            fleet_touch = 0.5 * (lo + hi)
     E = E_start
     T0 = taut[kT].copy()
     # beyond the take-off the cord touches nothing: laid exactly straight
     # (what the relaxation converges to, without its last few nanometres)
     f_ = np.linspace(0.0, 1.0, len(taut) - kT)[:, None]
     taut[kT:] = T0 + f_ * (E - T0)
-    T1 = T0 + z_hat * turns * pitch
+    T1 = T0 + z_hat * hand * turns * pitch
     u0 = (E - T0) / np.linalg.norm(E - T0)
     M0 = E + u0 * hang
     route = np.array(wound + list(taut) + [M0])
@@ -861,7 +976,7 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
     tm.density = 2700.0
     sc.add_body(name="drum", kind="driven", mesh="drum.stl", material="drum", axis=[0.0, 0.0, 1.0],
                 mass=float(tm.mass), com=[0.0, 0.0, 0.0], inertia=np.asarray(tm.moment_inertia).tolist(),
-                grooves=[{"radius": r_rest, "pitch": pitch, "z0": info["z0"], "z1": n_groove * pitch, "hand": 1,
+                grooves=[{"radius": r_rest, "pitch": pitch, "z0": info["z0"], "z1": info["z1"], "hand": hand,
                           "phase": 0.0, "axis_origin": [0.0, 0.0, 0.0], "axis": [0.0, 0.0, 1.0]}])
     if sweep_to_deg is None:
         sc.add_body(name="fairlead", kind="fixed", mesh="fairlead.stl", material="fairlead",
@@ -893,14 +1008,17 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
         """The fleet (deg), from the groove's tangent point as it has walked
         to the fairlead's centre, once the drum has turned `turned` rad."""
         Et = arm_point(beta_end * turned / total) if sweep_to_deg is not None else E
-        return math.degrees(fleet_of(Et, Tg0 + z_hat * pitch * turned / (2 * math.pi)))
+        return math.degrees(fleet_of(Et, Tg0 + z_hat * hand * pitch * turned / (2 * math.pi)))
 
     return sc, {"payout": payout, "L_turn": L_turn, "turns": turns, "pitch": pitch, "r_w": r_w, "r_rest": r_rest,
                 "run_change": run_change, "T0": T0, "T1": T1, "E": E, "u0": u0, "th_T": th_T,
                 "fleet0_deg": math.degrees(math.asin(-u0[2])), "fleet1_deg": math.degrees(math.asin(-u1[2])),
-                "fleet_at": fleet_at, "fleet_critical": fleet_critical, "sweep": sweep_to_deg is not None,
+                "fleet_at": fleet_at, "fleet_critical": fleet_critical, "fleet_touch": fleet_touch,
+                "clearance_lay": clearance_lay, "sweep": sweep_to_deg is not None,
                 "fleet_deg": fleet_deg, "sweep_to_deg": sweep_to_deg, "beta_end": beta_end,
                 "off_groove_lay": off_groove_lay, "W": mass * G, "EA": EA, "mass": mass, "mu": mu,
                 "omega": omega, "speed": speed, "settle": settle, "t_end": t_end, "dwell": dwell,
                 "substep": substep, "spacing": spacing, "length": length, "Rg": Rg, "Rc": Rc,
-                "psi_A": psi_A, "psi_T": psi_T, "diameter": d, "wound_turns_end": wound_extra}
+                "psi_A": psi_A, "psi_T": psi_T, "diameter": d, "wound_turns_end": wound_extra,
+                "hand": hand, "n_groove": n_groove, "n_cut": n_cut, "psi_e": psi_e, "R_out": R_out,
+                "L_barrel": L_barrel}

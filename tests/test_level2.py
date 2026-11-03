@@ -1,13 +1,14 @@
 """Level 2: a cable and a moving body (INVOLVE-GOAL.md, test ladder)."""
 
 import math
+import os
 
 import numpy as np
 
 import pytest
 
 import level2
-from involve.monitors import Monitors
+from involve.monitors import Monitors, write_events_csv
 from involve.solver import C_SLIP, C_STICK, COUPLING_LIMIT, CouplingUnstable, Solver
 
 
@@ -316,9 +317,12 @@ def test_2_3_coupling_guard(tmp_path):
     assert abs(wdt / ans["omega_dt"] - 1) < 0.02, (wdt, ans["omega_dt"])
 
 
-def check_drum(sc, ans, every=5):
+def check_drum(sc, ans, every=5, stop=None):
     """Run a drum scene (level2.drum) to its end and measure it
-    (test_2_4_drum says what and why); returns the measures."""
+    (test_2_4_drum says what and why); returns the measures.  `stop`
+    (monitor, seconds): end the run that long after that monitor's first
+    event instead (rung 2.5); the payout is then the payout so far, and
+    `expected` the helix's for the angle turned so far."""
     sol = Solver(sc)
     mon = Monitors(sol)
     (gr,) = mon.grooves
@@ -342,12 +346,16 @@ def check_drum(sc, ans, every=5):
         f = dth[i] / (dth[i] - dth[i + 1])
         return sigma[i] + f * l0[i], st["tension"][i], k_off
 
+    t_stop = None
     for k in range(n):
         sol.substep()
-        if k % every != every - 1 and k != n - 1:
+        last = k == n - 1 or (t_stop is not None and sol.time >= t_stop - 1e-12)
+        if k % every != every - 1 and not last:
             continue
         st = sol.state()
-        mon.check(st)
+        ev = mon.check(st)
+        if stop and t_stop is None and any(e.monitor == stop[0] for e in ev):
+            t_stop = st["t"] + stop[1]
         sm, tm, k_off = marker(st)
         T = st["tension"]
         rec["t"].append(st["t"])
@@ -359,6 +367,8 @@ def check_drum(sc, ans, every=5):
         rec["T_off"].append(T[k_off])
         rec["T_max"].append(float(np.max(T[:-1])) if np.all(np.isfinite(T)) else np.inf)
         rec["k_off"].append(k_off)
+        if last:
+            break
     rec = {k: np.array(v) for k, v in rec.items()}
     assert np.all(np.isfinite(sol.x.numpy()))
     t = rec["t"]
@@ -368,8 +378,10 @@ def check_drum(sc, ans, every=5):
     # passed it, stretched by the tension it passed at (8e-5 here)
     payout = (rec["sig_m"][i0] - rec["sig_m"][-1]) * (1.0 + rec["T_m"][run].mean() / ans["EA"])
     descent = float(np.dot(rec["x_end"][-1] - rec["x_end"][i0], ans["u0"]))
+    turned = rec["angle"][i0] - rec["angle"][-1]
     rec.update(payout=payout, descent=descent, events=list(mon.events), groove_worst=mon.groove_worst,
-               turned=rec["angle"][i0] - rec["angle"][-1])
+               turned=turned, expected=turned / (2 * math.pi) * ans["L_turn"],
+               climb_closest=mon.climb_closest, climb_lag_worst=mon.climb_lag_worst)
     return rec
 
 
@@ -438,8 +450,13 @@ def test_2_4_drum(tmp_path):
           f"{1 / cap:.4f}..{cap:.4f}); T_pin {m['T_pin'].min():.4f}..{m['T_pin'].max():.4f} N, take-off "
           f"{m['T_off'].min():.4f}..{m['T_off'].max():.4f} N, peak segment {m['T_max'].max():.4f} N (W {W:.4f})")
     print(f"  cable_off_groove: worst touch {m['groove_worst'] * 1e6:.1f} um from the groove's centre line (half pitch "
-          f"{ans['pitch'] / 2 * 1e6:.0f}); events {[e.as_dict() for e in m['events']]}")
+          f"{ans['pitch'] / 2 * 1e6:.0f}); cable_climb: closest approach of wraps half a turn apart "
+          f"{m['climb_closest'] * 1e6:.1f} um (diameter {ans['diameter'] * 1e6:.0f}), take-off's worst lag "
+          f"{m['climb_lag_worst'] * 1e6:.1f} um (half pitch {ans['pitch'] / 2 * 1e6:.0f}); "
+          f"events {[e.as_dict() for e in m['events']]}")
     assert abs(m["turned"] / (2 * math.pi * ans["turns"]) - 1) < 1e-9
+    # rung 2.5: cable_climb (like every monitor) silent in the correct drum
+    assert not [e for e in m["events"] if e.monitor == "cable_climb"]
     assert m["events"] == []
     assert abs(m["payout"] / exp - 1) < 1e-3, (m["payout"], exp)
     assert abs(m["descent"] - exp_descent) < 1e-3 * exp, (m["descent"], exp_descent)
@@ -505,3 +522,136 @@ def test_2_4_fleet_sweep(tmp_path):
     assert first[1] < ans["sweep_to_deg"], first[1]
     assert first[2].monitor == "cable_off_groove" and abs(first[2].detail["zeta"]) > ans["pitch"] / 2
     assert T_max < 4 * W, T_max
+
+
+def _at(rec, t, key="angle"):
+    """A record's value at time t (linear in the records)."""
+    return float(np.interp(t, rec["t"], rec[key]))
+
+
+def _report_climb(folder, case, ans, m):
+    """Rung 2.5's report, as the trajectory's events.csv and summary.md
+    (INVOLVE-GOAL.md, the boundary): every event, and the payout measured
+    against the one the drum's helix would have paid for the angle turned."""
+    write_events_csv(m["events"], os.path.join(folder, "events.csv"))
+    err = m["payout"] / m["expected"] - 1
+    lines = [f"# rung 2.5 ({case})", "",
+             f"- drum turned {m['turned'] / (2 * math.pi):.4f} turns to t = {m['t'][-1]:.4f} s",
+             f"- payout measured {m['payout'] * 1e3:.4f} mm; the helix's for that angle "
+             f"(turns x sqrt((2 pi r)^2 + p^2), r {ans['r_rest'] * 1e3:.6f} mm) {m['expected'] * 1e3:.4f} mm; "
+             f"error {err:+.3e} ({(m['payout'] - m['expected']) * 1e6:+.1f} um)",
+             f"- closest approach of wraps half a turn apart {m['climb_closest'] * 1e6:.1f} um "
+             f"(diameter {ans['diameter'] * 1e6:.0f}); take-off's worst lag {m['climb_lag_worst'] * 1e6:.1f} um "
+             f"(half pitch {ans['pitch'] / 2 * 1e6:.0f})", "", "## events", ""]
+    lines += [f"- t {e.t:.4f} {e.monitor} {e.cable}/{e.body} {e.detail}" for e in m["events"]]
+    with open(os.path.join(folder, "summary.md"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    return err
+
+
+def test_2_5_climb_short(tmp_path):
+    """Rung 2.5 (negative), the first wrong drum: rung 2.4's drum with its
+    groove zone cut too short for its turns (level2.drum cut_turns).  The
+    zone needs n_groove turns (the turns paid, the half turn left wound,
+    the empty turns below and the pin's 30 deg); only 3 are cut, from the
+    lower end, and the rest of the barrel is plain at the crest's radius.
+    The cord is wound as the full zone would have held it, the turns
+    above the cut on the plain barrel at the same pitch, and led off as in
+    rung 2.4 (fixed fairlead, 10 deg at the steepest, 0.44 m/s).
+
+    What must happen: paying out walks the take-off up the groove; after
+    (psi_e - psi_T) / 2 pi turns (the groove's end less the take-off's
+    tangent point) it reaches the end of the helix, and the cord comes off
+    the plain barrel, which holds it axially by friction alone.  The run
+    pulls the take-off down the axis with ~T sin(fleet) (10 deg against a
+    friction angle of atan(mu) = 5.7 deg), so it slides back across the
+    helix, against the groove's pitch, into the empty turn below: the
+    cable_climb monitor's second clause (a take-off lagging its walk by
+    more than half a pitch).  So:
+
+    - cable_climb fires, clause 'lag', and not before the drum has turned
+      the take-off to the end of the helix (the transition's tangent point
+      on the groove floor, psi_e - acos((r_rest - r) / Rc), less the
+      take-off's tangent point - the earliest the cord can be on the
+      barrel), and within a quarter turn after it: the barrel cannot hold
+      the take-off at a fleet steeper than atan(mu), so it slides as soon
+      as it is on the barrel (the quarter turn is margin, not physics);
+    - the payout error is reported (summary.md, printed): the payout
+      measured at the groove (rung 2.4's marker) against the helix's for
+      the angle turned.
+
+    The run stops 10 ms after the first cable_climb.  What follows is the
+    slack-snap regime the solver is known not to run (known limitations,
+    rung 2.3 and 2.5): the wrap dropping a pitch into the groove falls
+    from the barrel's radius to the groove's, which frees 2 pi (R_out -
+    r_rest) = 1.4 mm of cord a turn, the 50 g load falls free on it and
+    snaps the cord taut ~16 ms after the event (58 N), bouncing the whole
+    cord slack.  The substep is half rung 2.4's: at 0.1 ms the slack cord,
+    sliding down across the 0.08 mm crests at ~1 m/s, put a particle
+    193 um into the next ridge 12 ms after the event and the push-out flung
+    the tail to 13 m/s; at 50 us it slides cleanly."""
+    sc, ans = level2.drum(str(tmp_path), cut_turns=3, substep=5e-5)
+    assert ans["n_cut"] < ans["n_groove"]
+    m = check_drum(sc, ans, stop=("cable_climb", 0.010))
+    climbs = [e for e in m["events"] if e.monitor == "cable_climb"]
+    psi_t = ans["psi_e"] - math.acos((ans["r_rest"] - ans["diameter"] / 2) / ans["Rc"])
+    turn_reach = (psi_t - ans["psi_T"]) / (2 * math.pi)
+    i0 = int(np.searchsorted(m["t"], ans["settle"]))
+    turned_at = [(m["angle"][i0] - _at(m, e.t)) / (2 * math.pi) for e in climbs]
+    err = _report_climb(str(tmp_path), "groove zone cut short", ans, m)
+    print(f"short zone: {ans['n_cut']} of the {ans['n_groove']} turns cut; the take-off reaches the helix's end "
+          f"after {turn_reach:.4f} turns; cable_climb at {[f'{x:.4f}' for x in turned_at]} turns; "
+          f"payout error {err:+.3e}")
+    assert climbs, "cable_climb never fired"
+    assert climbs[0].detail["clause"] == "lag", climbs[0].detail
+    assert math.degrees(math.atan(ans["mu"])) < ans["fleet_deg"]
+    assert turn_reach <= turned_at[0] < turn_reach + 0.25, (turned_at[0], turn_reach)
+    assert np.isfinite(err)
+
+
+def test_2_5_climb_hand(tmp_path):
+    """Rung 2.5 (negative), the second wrong drum: rung 2.4's fleet sweep
+    with the groove's hand reversed relative to the drum's rotation
+    (level2.drum hand -1).  The cord is wound in its (left-handed) groove
+    from the pin with the sense the rotation pays out, so the pin is at the
+    zone's lower end and the wraps climb the helix to the take-off; the
+    fairlead stays where the design puts it, below the take-off - now on
+    the wraps' side.  The arm swings the fleet from 6 deg (rung 2.4's
+    start) to the saber's 38 deg during the three turns.
+
+    What must happen, derived from the lay (level2.drum touch): the run
+    leaves the take-off tangentially and rises off the drum as s^2 / 2r,
+    so it reaches the wrap a pitch below at s = p / tan(fleet), and lies on
+    it - centre lines within a diameter - above fleet_touch (the lay's
+    run_clearance = d, by bisection; ~atan(p / sqrt(2 r d)) = 9.5 deg).
+    That is below the fleet at which the taut cord leaves its groove
+    (fleet_critical), so the run touches the wrap before the cord climbs
+    out over the ridge.  So:
+
+    - cable_climb is silent while the fleet is under fleet_touch, and fires
+      (clause 'wrap') before the fleet reaches 38 deg, and before
+      cable_off_groove;
+    - the payout error is reported (summary.md, printed).
+
+    The run stops 20 ms after the first cable_climb, as rung 2.4's sweep
+    stops after its first event."""
+    sc, ans = level2.drum(str(tmp_path), hand=-1, fleet_deg=6.0, sweep_to_deg=38.0, critical=True, touch=True)
+    assert ans["fleet_touch"] is not None and ans["fleet_deg"] < ans["fleet_touch"] < ans["fleet_critical"], \
+        (ans["fleet_touch"], ans["fleet_critical"])
+    m = check_drum(sc, ans, every=1, stop=("cable_climb", 0.020))
+    i0 = int(np.searchsorted(m["t"], ans["settle"]))
+    climbs = [e for e in m["events"] if e.monitor == "cable_climb"]
+    off = [e for e in m["events"] if e.monitor == "cable_off_groove"]
+    fleet = lambda t: ans["fleet_at"](m["angle"][i0] - _at(m, t)) if t >= m["t"][i0] else ans["fleet_deg"]
+    err = _report_climb(str(tmp_path), "hand reversed", ans, m)
+    print(f"reversed hand: fleet {ans['fleet_deg']:.1f} -> {ans['sweep_to_deg']:.1f} deg; derived touch "
+          f"{ans['fleet_touch']:.2f} deg, frictionless critical {ans['fleet_critical']:.2f} deg; first cable_climb at "
+          f"{fleet(climbs[0].t) if climbs else float('nan'):.2f} deg; first cable_off_groove at "
+          f"{fleet(off[0].t) if off else float('nan'):.2f} deg; payout error {err:+.3e}")
+    assert climbs, "cable_climb never fired"
+    assert climbs[0].detail["clause"] == "wrap", climbs[0].detail
+    assert fleet(climbs[0].t) >= ans["fleet_touch"], fleet(climbs[0].t)
+    assert fleet(climbs[0].t) < ans["sweep_to_deg"]
+    assert not off or off[0].t >= climbs[0].t, (off[0].t, climbs[0].t)
+    assert np.isfinite(err)
