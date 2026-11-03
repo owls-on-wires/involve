@@ -601,7 +601,8 @@ def knot(folder, hole_d=1.2, bead_d=2.0, mu=0.1, diameter=0.36e-3, thickness=1e-
     a minimum-jerk curve over `ramp` s, then holds for `dwell` s.  Friction
     mu between cord and plate.  Nothing in the scene says whether the bead
     holds: the same scene, with the hole the only change, must hold at
-    1.2 d and pass at 3 d.
+    1.2 d and pass at 3 d - and hold at any size the bead does not fit
+    (rung 1.5's test also runs 1.5 d and 1.8 d).
 
     The pulled run leans `lean_deg` from the hole's axis (in the x-z plane),
     so the pull is not exactly along the seat's axis: perfectly symmetric,
@@ -708,7 +709,7 @@ def knot(folder, hole_d=1.2, bead_d=2.0, mu=0.1, diameter=0.36e-3, thickness=1e-
     sc.save(os.path.join(folder, "knot.json"))
 
     w = density * math.pi * r ** 2 * G
-    return sc, {"hole_d": hole_d, "bead_d": bead_d, "fits": R_b < R_h, "hold": hold,
+    return sc, {"hole_d": hole_d, "bead_d": bead_d, "fits": R_b < R_h, "hold": hold, "overload": overload,
                 "T_held": EA * (D - gap) / above, "D": D, "gap": gap, "z_rest": z_rest, "z_bead": z_bead,
                 "above": above, "tail": tail, "w": w, "R_b": R_b, "R_h": R_h, "thickness": thickness,
                 "settle": settle, "ramp": ramp, "dwell": dwell, "substep": substep, "spacing": spacing,

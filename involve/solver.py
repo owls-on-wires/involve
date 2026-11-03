@@ -105,14 +105,21 @@ particle touching several features of a body at once from different
 directions - a knot bead on the rim of a hole it does not fit, a cord in a
 V - has no single closest point: held to one rim edge's tangent plane, a
 bead was slid by the cord's pull into the opposite rim, pushed back, and so
-on until the cord blew up.  contact_query gathers every feature within
-SEAT_BAND of the closest distance (a BVH box query, float32) and, if two of
+on until the cord blew up.  contact_query gathers every feature the
+particle touches - within SEAT_TOUCH r of the closest distance (and never
+more than SEAT_BAND of it), a BVH box query in float32 - and, if two of
 their directions differ by more than SEAT_ANGLE_DEG and they share a side,
-holds the particle to the plane whose normal is their weighted mean, at the
-depth that clears all of them: a centred bead's seat is the hole's axis.
-The gate keeps every convex surface (and gently concave one) on the closest
-feature, exactly as before.  Contact particles query it in k_cable_known
-every pass; the refresh and the catch query it only for the body they
+answers with their mean as the normal and the depth that clears all of
+them: a centred bead's seat is the hole's axis.  The gate keeps every
+convex surface on the closest feature, exactly as before.  A seated
+particle is then HELD, not slipped on that plane (seat_holds): a sphere in
+a round hole it does not fit is located in all three directions, so a
+slipping particle whose seat could hold the cord's pull on it without
+friction sticks there (the refresh), and a stuck one slips only when its
+reaction leaves the cone of the features it touches, each widened by its
+friction angle (k_friction_update).  Slip planes (k_cable_known) are the
+closest feature's: a bead sliding in along one side of a rim touches only
+that side.  Only the refresh and the catch query seats, for the body they
 chose, after the closest feature has decided there is a contact.
 
 The turning stretch (rung 1.3's known error, solved in rung 1.4): linearised
@@ -171,16 +178,14 @@ SLIDE_EPS = wp.constant(f64(1e-10))
 # Newton passes' matrix, as a fraction of EA / length (a preconditioner: it
 # does not move the passes' fixed point).
 TFLOOR = wp.constant(f64(1e-4))
-# contact_query's seat (rung 1.5): features within SEAT_BAND x the closest
+# contact_query's seat (rung 1.5): features within a band of the closest
 # distance count as touching a particle at once; if two of their directions
 # differ by more than SEAT_ANGLE_DEG the particle is seated and its contact
-# normal is their weighted mean.  The band is wide so that the mean turns
-# smoothly as a bead moves off its seat's centre (2 % was tried first: the
-# normal swung from the axis to 30 deg over a few microns of offset, and the
-# cord's pull threw the bead about); 20 % keeps a convex facet's neighbour
-# within atan(sqrt(2 x 0.2 + 0.2^2)) = 34 deg (contact_query), and 45 deg is
-# above that and far below a seat's spread (a 2d bead on a 1.2d hole: 74 deg
-# across the rim; a 60 deg V: 120 deg).
+# normal is their weighted mean.  The band is at most SEAT_BAND x the
+# closest distance, which keeps a convex facet's neighbour within
+# atan(sqrt(2 x 0.2 + 0.2^2)) = 34 deg (contact_query), and 45 deg is above
+# that and far below a seat's spread (a 2d bead on a 1.2d hole: 74 deg
+# across the rim; on a 1.8d hole, 128 deg; a 60 deg V: 120 deg).
 SEAT_BAND = wp.constant(f64(0.2))
 SEAT_ANGLE_DEG = 45.0
 SEAT_COS = wp.constant(f64(math.cos(math.radians(SEAT_ANGLE_DEG))))
@@ -190,6 +195,25 @@ SEAT_COS = wp.constant(f64(math.cos(math.radians(SEAT_ANGLE_DEG))))
 # nearly fills sees the whole wall at once, and the mean of those normals is
 # noise - and the closest feature is used, as before.
 SEAT_SPAN = wp.constant(f64(0.3))
+# ... and never wider than SEAT_TOUCH x the particle's radius: the features
+# a seat gathers are those the particle TOUCHES.  The band was 20 % of the
+# distance alone at first, to turn a seat's normal smoothly as a bead moved
+# off its centre on the seat's plane: a bead 100 um off a 1.5d hole's
+# centre, touching only the near side of the rim, still counted most of the
+# far side - its plane was tilted 21 deg toward the centre where the near
+# edge's is 29 - and the normal turned with the bead's offset at a rate the
+# slip plane, placed from the last iterate, applied only explicitly.  On
+# 1.3d - 1.8d holes (half-angles 40 - 64 deg, a steeper turn) the bead was
+# thrown off the seat at landing and the cord blew up (rung 1.5's review).
+# A seat now holds its particle (seat_holds) instead of slipping it on that
+# plane, and needs no smooth normal: 2 % of r catches a bead within
+# ~SEAT_TOUCH r / (2 sin h) of a round seat's centre (h its half-angle;
+# under 5 um for a 0.36 mm bead on any hole it does not fit) and a bead
+# off-centre touches one side only.
+SEAT_TOUCH = wp.constant(f64(0.02))
+# seat_holds tests a force against a seat's cone in this many directions
+SEAT_DIRS = 32
+vec_dirs = wp.types.vector(length=SEAT_DIRS, dtype=wp.float32)
 
 
 # ---------------------------------------------------------------------------
@@ -421,8 +445,9 @@ def contact_query(pl: vec3d, b: int, face: int, r: f64, mesh_id: wp.uint64,
                   fpn: wp.array(dtype=vec3d), fown: wp.array(dtype=int)):
     """A particle of radius r against body b's mesh, at body-frame point pl,
     the float32 query having picked `face`: (signed distance, outward unit
-    normal, closest point), in the form face_distance gives them - the
-    caller's contact sits at cl + normal r, its depth is r - distance.
+    normal, closest point, seated), in the form face_distance gives them -
+    the caller's contact sits at cl + normal r, its depth is r - distance;
+    seated is 1 where the answer is a seat's (below), else 0.
 
     Usually that is face_distance's answer for the closest feature, exactly.
     The exception is a SEAT (rung 1.5): a particle touching several features
@@ -434,7 +459,8 @@ def contact_query(pl: vec3d, b: int, face: int, r: f64, mesh_id: wp.uint64,
     1.2d hole) the cord's pull slid it along the plane into the opposite
     rim, the refresh pushed it out of that one, and so on: the segment under
     the bead read 30 - 700 N on a 2 N cord and blew up at landing.  So every
-    feature of the mesh within SEAT_BAND x the closest distance is gathered
+    feature of the mesh the particle touches - within a band of the closest
+    distance, SEAT_TOUCH r but at most SEAT_BAND of it - is gathered
     (a BVH box query, float32: seat_hit; a hit on an edge or a vertex
     weighted by 1 / the faces sharing it, `fown`, so each counts once), and
     if two of their directions differ by more than the seat angle
@@ -443,37 +469,38 @@ def contact_query(pl: vec3d, b: int, face: int, r: f64, mesh_id: wp.uint64,
     contact's normal is their mean,
     weighted 1 at the closest distance falling to 0 at the band's edge, and
     its depth along that normal is the move along it that clears every one
-    of them, max_k (r - d_k) / (n . n_k), each linearised: the plane a
-    seated sphere is held to.  Centred in a round seat the normal is the
-    seat's axis; pushed off centre the near side's contacts weigh more and
-    tilt it back.
+    of them, max_k (r - d_k) / (n . n_k), each linearised.  Centred in a
+    round seat the normal is the seat's axis.  The callers (the refresh,
+    the catch) place the particle with it and record that it is seated;
+    what holds it there is seat_holds (k_particle_contacts,
+    k_friction_update), not this plane.
 
     Why the gate.  A convex surface never qualifies: a particle at distance
     h from a face sees a neighbouring facet's closest point (their shared
     edge, x along the face) at sqrt(h^2 + x^2), inside the band only for
     x < h sqrt(2 b + b^2), i.e. at most atan(sqrt(2 b + b^2)) = 34 deg from
-    the face's normal at b = SEAT_BAND = 0.2, under the 45 deg gate; the
-    edge's two faces give the same point.  There the answer is
-    face_distance's, bit for bit - rungs 1.1 - 1.4, whose cords touch only
-    convex surfaces, are unchanged.  A concave surface whose radius is
-    comparable to the particle's distance from it IS gathered as a seat: a
-    cord pressed against the wall of a hole little wider than itself sees
-    up to +-90 deg of the wall within the band, and its plane is then the
-    one whose normal is their mean - the smooth hole's radial normal, not
-    one facet's.  A centre inside the body (sd0 <= 0) is never a seat: it
-    is pushed out along the closest feature, as before.
+    the face's normal at b = SEAT_BAND = 0.2 (or less, at the narrower
+    SEAT_TOUCH band), under the 45 deg gate; the edge's two faces give the
+    same point.  There the answer is face_distance's, bit for bit - rungs
+    1.1 - 1.4, whose cords touch only convex surfaces, are unchanged.  A
+    concave surface whose radius is comparable to the particle's distance
+    from it can be gathered as a seat if enough of it lies within the touch
+    band - a cord in a round hole it nearly fills; a cord on the ladder's
+    64-gon holes touches one flat facet of the wall.  A centre inside the body
+    (sd0 <= 0) is never a seat: it is pushed out along the closest feature,
+    as before.
 
-    What it does not model: the seat's friction.  The particle is held to
-    one plane through one normal load, the sum of the seat's along that
-    normal; a wedge's contacts press harder than that (by 1 / cos of the
-    half-angle), and their friction, along the seat, is that much larger
-    (known limitations)."""
+    What it does not model: a slipping seat's friction.  A particle pulled
+    out of its seat slips on one plane through one normal load; a wedge's
+    contacts press harder than that (by 1 / cos of the half-angle), and
+    their friction, along the seat, is that much larger (known
+    limitations).  A held one is held by the whole cone (seat_holds)."""
     sd0, n0, c0, f0 = face_feature(pl, b, face, mverts, mfaces, vert_off, face_off, fpn)
     # A centre inside the body is a deep penetration, pushed out along the
     # closest feature as before; a seat is a centre outside touching several.
     if sd0 <= f64(0.0):
-        return sd0, n0, c0
-    band = SEAT_BAND * sd0
+        return sd0, n0, c0, 0
+    band = wp.min(SEAT_BAND * sd0, SEAT_TOUCH * r)
     reach = sd0 + band
     h = reach * f64(1.0 + 1e-6) + f64(1e-9)
     hv = vec3d(h, h, h)
@@ -498,7 +525,7 @@ def contact_query(pl: vec3d, b: int, face: int, r: f64, mesh_id: wp.uint64,
             acc = acc + dn * w
             wsum = wsum + w
     if mind >= wp.float32(SEAT_COS) or wp.length(acc) < wp.float32(SEAT_SPAN) * wsum:
-        return sd0, n0, c0
+        return sd0, n0, c0, 0
     nbf = wp.normalize(acc)
     # the move along the seat's normal that clears every gathered feature
     s32 = float(-1.0e30)
@@ -512,11 +539,96 @@ def contact_query(pl: vec3d, b: int, face: int, r: f64, mesh_id: wp.uint64,
             if cs > float(0.1):
                 s32 = wp.max(s32, (rf - dist2) / cs)
     if s32 < float(-1.0e29):
-        return sd0, n0, c0
+        return sd0, n0, c0, 0
     nb = wp.normalize(to_f64(nbf))
     s = f64(s32)
     land = pl + nb * s
-    return r - s, nb, land - nb * r
+    return r - s, nb, land - nb * r, 1
+
+
+@wp.func
+def seat_holds(pl: vec3d, b: int, face: int, r: f64, F: vec3d, mu: f64, mesh_id: wp.uint64,
+               mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+               vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int),
+               fpn: wp.array(dtype=vec3d)):
+    """Whether a seated particle (contact_query) at body-frame point pl can
+    be held where it is by the force F (body frame) that the surface must
+    supply: 1 if F lies in the cone the features it touches (contact_query's
+    band: within SEAT_TOUCH r of the closest) can push along, each widened by its
+    friction angle atan(mu), else 0.  The cone is taken about the touching
+    directions' mean a: F = N a + Ft is held if N > 0 and Ft leans from a no
+    further than atan(S(u)) + atan(mu), S(u) = max_k (n_k . u) / (n_k . a)
+    the touching features' furthest lean toward u = Ft / |Ft| (the cone's
+    support).  For a round seat, half-angle h, S = tan h in every direction:
+    a 2d bead centred on a 1.2d hole holds any pull within 37 + 6 deg of
+    the hole's axis, as a real one does.  For a V, S is zero along the
+    groove: a cord in it holds only mu N along it.  (In between, the support
+    over-states the cone of a fan of directions; known limitations.)
+
+    Why a seat is HELD, not a slip on its plane (rung 1.5): a sphere pulled
+    into a round hole it does not fit is located in all three directions -
+    any lateral move lifts it off the rim's far side or drives it into the
+    near side - so no plane through one normal is its contact.  Held to the
+    seat's plane, the bead could slide on it, and only the next query's
+    tilted plane pushed it back: at 1.3d - 1.8d (half-angles 40 - 64 deg)
+    it was thrown off the seat at landing and the cord blew up (35 kN)."""
+    sd0, n0, c0, f0 = face_feature(pl, b, face, mverts, mfaces, vert_off, face_off, fpn)
+    if sd0 <= f64(0.0):
+        return 0
+    p32 = to_f32(pl)
+    lim = wp.float32(sd0 + wp.min(SEAT_BAND * sd0, SEAT_TOUCH * r))
+    h = lim * wp.float32(1.0 + 1e-6) + wp.float32(1e-9)
+    hv = wp.vec3(h, h, h)
+    acc = wp.vec3()
+    query = wp.mesh_query_aabb(mesh_id, p32 - hv, p32 + hv)
+    k = int(0)
+    while wp.mesh_query_aabb_next(query, k):
+        dist, dn, ft = seat_hit(p32, mesh_id, k)
+        if dist <= lim:
+            acc = acc + dn
+    if wp.length(acc) <= float(0.0):
+        return 0
+    a = to_f64(wp.normalize(acc))
+    N = wp.dot(F, a)
+    if N <= f64(0.0):
+        return 0
+    # The cone's cross-section at unit height along a: each touching
+    # direction n_k is the point p_k = n_k / (n_k . a) - a, its friction cone
+    # (to first order in mu) a disc about it of radius mu / (n_k . a)^2; the
+    # force is held if f = F / N - a lies in their convex hull, tested on
+    # the hull's support in SEAT_DIRS directions (a circumscribed polygon:
+    # 0.5 % wide of a round seat's circle at 32).
+    f = to_f32(F / N - a)
+    af = to_f32(a)
+    e1 = wp.normalize(wp.cross(af, wp.vec3(1.0, 0.0, 0.0)))
+    if wp.abs(af[0]) > float(0.9):
+        e1 = wp.normalize(wp.cross(af, wp.vec3(0.0, 1.0, 0.0)))
+    e2 = wp.cross(af, e1)
+    smax = vec_dirs()
+    for j in range(SEAT_DIRS):
+        smax[j] = float(-1.0e30)
+    muf = wp.float32(mu)
+    query2 = wp.mesh_query_aabb(mesh_id, p32 - hv, p32 + hv)
+    k2 = int(0)
+    while wp.mesh_query_aabb_next(query2, k2):
+        dist2, dn2, ft2 = seat_hit(p32, mesh_id, k2)
+        if dist2 <= lim:
+            ca = wp.dot(dn2, af)
+            if ca > float(0.1):
+                pk = dn2 / ca - af
+                x1 = wp.dot(pk, e1)
+                x2 = wp.dot(pk, e2)
+                rho = muf / (ca * ca)
+                for j in range(SEAT_DIRS):
+                    th = float(2.0 * math.pi) * float(j) / float(SEAT_DIRS)
+                    smax[j] = wp.max(smax[j], x1 * wp.cos(th) + x2 * wp.sin(th) + rho)
+    f1 = wp.dot(f, e1)
+    f2 = wp.dot(f, e2)
+    for j in range(SEAT_DIRS):
+        th = float(2.0 * math.pi) * float(j) / float(SEAT_DIRS)
+        if f1 * wp.cos(th) + f2 * wp.sin(th) > smax[j]:
+            return 0
+    return 1
 
 
 @wp.func
@@ -1163,7 +1275,12 @@ def k_cable_known(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), ctype: wp.
             pm = pl0 * (f64(1.0) - theta) + pl1 * theta
             q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pm), wp.float32(rad[i] + margin))
             if q.result:
-                sd, dirn, cl = contact_query(pm, b, q.face, rad[i], mesh[b], mverts, mfaces, vert_off, face_off, fpn, fown)
+                # the closest feature's plane, never a seat's (rung 1.5): a
+                # particle in a seat is held there (seat_holds), and one
+                # slipping touches the feature it slides on - a seat's mean
+                # plane let a bead slide across a rim's centre and turned
+                # under it as it went (SEAT_TOUCH)
+                sd, dirn, cl = face_distance(pm, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
                 ns = wp.quat_rotate(Q[b], dirn)
                 ps = body_point(X[b], Q[b], cl + dirn * rad[i])
             cn_slip[i] = ns
@@ -1189,6 +1306,25 @@ def friction_at(i: int, t: int, cfmode: wp.array(dtype=int), ckt: wp.array(dtype
     return -(u - n * wp.dot(u, n)) * ckt[i]
 
 
+@wp.func
+def seat_slips(i: int, x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.array(dtype=vec3d),
+               dt: f64, theta: f64, b: int, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd), R: vec3d,
+               mu: f64, rad: wp.array(dtype=f64), mesh: wp.array(dtype=wp.uint64),
+               mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+               vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
+               margin: f64):
+    """k_friction_update's test for a stuck particle in a seat: 1 if the
+    seat (seat_holds, friction mu) cannot supply its reaction R at the
+    iterate's end point, 0 if it can (or nothing is found there)."""
+    xi = x[i] + (v[i] + dv[i] * theta) * dt
+    plh = body_local(X[b], Q[b], xi)
+    qh = wp.mesh_query_point_sign_normal(mesh[b], to_f32(plh), wp.float32(rad[i] + margin))
+    if not qh.result:
+        return 0
+    return 1 - seat_holds(plh, b, qh.face, rad[i], wp.quat_rotate_inv(Q[b], R), mu, mesh[b],
+                          mverts, mfaces, vert_off, face_off, fpn)
+
+
 @wp.kernel
 def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.array(dtype=vec3d),
                       cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int), c_end: wp.array(dtype=int),
@@ -1200,7 +1336,11 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
                       X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
                       pmat: wp.array(dtype=int), bmat: wp.array(dtype=int), mu_table: wp.array2d(dtype=f64),
                       l0: wp.array(dtype=f64), EA: wp.array(dtype=f64), mass: wp.array(dtype=f64), g: vec3d,
-                      dt: f64, theta: f64, allow_release: int):
+                      dt: f64, theta: f64, allow_release: int,
+                      cseat: wp.array(dtype=int), rad: wp.array(dtype=f64), mesh: wp.array(dtype=wp.uint64),
+                      mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                      vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
+                      margin: f64):
     """One pass of the Coulomb friction iteration (rungs 1.2, 1.4), between
     two solves of the same substep.  From the trial solve: each contact
     particle's constraint force R (the residual of its row, less its sliding
@@ -1302,6 +1442,14 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
         N = f64(0.0)
     if mu <= f64(0.0):
         ckt[i] = f64(0.0)
+        if t == C_STICK and cseat[i] != 0:
+            # a frictionless seat (rung 1.5) holds by its geometry alone
+            # (seat_holds at mu 0); a pull it cannot hold slips the particle
+            if seat_slips(i, x, v, dv, dt, theta, b, X, Q, R, f64(0.0), rad, mesh, mverts, mfaces, vert_off,
+                          face_off, fpn, margin) != 0:
+                ctype[i] = C_SLIP
+                cfmode[i] = 0
+                fric_force[i] = vec3d()
         return
     # The cord's own press on the normal, at the iterate (see above).
     xi = x[i] + (v[i] + dv[i] * theta) * dt
@@ -1342,7 +1490,17 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
     if t == C_STICK:
         Rt = R - n * wp.dot(R, n)
         rl = wp.length(Rt)
+        slips = int(0)
         if rl > mu * N:
+            slips = 1
+        if cseat[i] != 0:
+            # A seated particle (rung 1.5) is held while the features it
+            # touches, with their friction, can supply its reaction
+            # (seat_holds) - not while |Rt| <= mu N about one normal: a bead
+            # on a rim is pushed by the whole rim at once.
+            slips = seat_slips(i, x, v, dv, dt, theta, b, X, Q, R, mu, rad, mesh, mverts, mfaces, vert_off,
+                               face_off, fpn, margin)
+        if slips != 0 and rl > f64(0.0):
             ctype[i] = C_SLIP
             cfmode[i] = 1
             fric_force[i] = Rt * (mu * N / rl)
@@ -1421,7 +1579,7 @@ def k_contact_catch(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
     # once the closest feature says it entered - the seat's gathering is the
     # costly part of a query)
     plb = body_local(X[best], Q[best], xe)
-    sdb, best_dir, best_cl = contact_query(plb, best, best_face, r, mesh[best], mverts, mfaces, vert_off, face_off,
+    sdb, best_dir, best_cl, seated = contact_query(plb, best, best_face, r, mesh[best], mverts, mfaces, vert_off, face_off,
                                            fpn, fown)
     n = wp.quat_rotate(Q[best], best_dir)
     land = best_cl + best_dir * r
@@ -1484,7 +1642,10 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
                         mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                         vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
                         fown: wp.array(dtype=int), mu_table: wp.array2d(dtype=f64), margin: f64, release_margin: f64,
-                        cfmode: wp.array(dtype=int), ckt: wp.array(dtype=f64), cslide: wp.array(dtype=f64)):
+                        cfmode: wp.array(dtype=int), ckt: wp.array(dtype=f64), cslide: wp.array(dtype=f64),
+                        cseat: wp.array(dtype=int), cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int),
+                        c_end: wp.array(dtype=int), l0: wp.array(dtype=f64), EA: wp.array(dtype=f64),
+                        mass: wp.array(dtype=f64), g: vec3d):
     """After the cable solve: refresh every particle's contact.  A particle in
     contact: read its reaction; a pull away from the surface releases it
     (stick and slip were settled inside the substep by k_friction_update;
@@ -1496,6 +1657,7 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
     i = wp.tid()
     t = ctype[i]
     contact_depth[i] = f64(0.0)
+    cseat[i] = 0
     if t == C_FIXED or t == C_PIN:
         return
     r = rad[i]
@@ -1551,11 +1713,43 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
         # the chosen body's contact, a seat's if the particle is seated
         # (contact_query), queried once, for that body only
         plb = body_local(X[best], Q[best], x[i])
-        sdb, dirb, clb = contact_query(plb, best, best_face, r, mesh[best], mverts, mfaces, vert_off, face_off,
+        sdb, dirb, clb, seated = contact_query(plb, best, best_face, r, mesh[best], mverts, mfaces, vert_off, face_off,
                                        fpn, fown)
         best_depth = r - sdb
         best_n = wp.quat_rotate(Q[best], dirb)
         best_land = clb + dirb * r
+        cseat[i] = seated
+        if seated != 0 and t == C_SLIP:
+            # A slipping particle that has come into a seat whose features
+            # could hold it against what the cord pulls it with, WITHOUT
+            # friction (seat_holds at mu 0), is held there from the next
+            # substep, as a stuck one (rung 1.5): a bead sliding in along one
+            # side of a rim reaches the centre and stops on it, as a real one
+            # is stopped by the far side.  The force is the cord's - its two
+            # segments' tensions and its weight, at the end of this substep -
+            # not the slip's reaction: that one lies along the plane the
+            # particle slid on, whose normal is the mean of the features it
+            # touches and so always inside their cone; tested with it, a
+            # bead 15 um off a 1.5d hole's centre, touching a 140 deg arc of
+            # the near side, was held there.  Where only friction could hold
+            # it, the rule is the usual one: it sticks when its slide stops.
+            # This holds a frictionless pair too: a seat's sideways push is
+            # its features' normal forces, not friction.
+            c = cable_of[i]
+            Fc = g * mass[i]
+            if i < c_end[c] - 1:
+                d = x[i + 1] - x[i]
+                Fc = Fc + wp.normalize(d) * (EA[i] * wp.max(wp.length(d) / l0[i] - f64(1.0), f64(0.0)))
+            if i > c_start[c]:
+                d2 = x[i] - x[i - 1]
+                Fc = Fc - wp.normalize(d2) * (EA[i - 1] * wp.max(wp.length(d2) / l0[i - 1] - f64(1.0), f64(0.0)))
+            Fs = wp.quat_rotate_inv(Q[best], -Fc)
+            if seat_holds(plb, best, best_face, r, Fs, f64(0.0), mesh[best], mverts, mfaces, vert_off,
+                          face_off, fpn) != 0:
+                t = C_STICK
+                fric_force[i] = vec3d()
+                ckt[i] = f64(0.0)
+                cfmode[i] = 0
     if best < 0:
         ctype[i] = C_FREE
         cbody[i] = -1
@@ -2339,6 +2533,7 @@ class Solver:
         self.cnormal = wp.zeros(n, dtype=vec3d, device=DEVICE)
         self.cnormal_local = wp.zeros(n, dtype=vec3d, device=DEVICE)
         self.cN = wp.zeros(n, dtype=f64, device=DEVICE)
+        self.cseat = wp.zeros(n, dtype=int, device=DEVICE)          # 1: the last refresh found it seated
         self.fric_force = wp.zeros(n, dtype=vec3d, device=DEVICE)
         self.reaction = wp.zeros(n, dtype=vec3d, device=DEVICE)
         self.dv_known = wp.zeros(n, dtype=vec3d, device=DEVICE)
@@ -2556,7 +2751,9 @@ class Solver:
                     self.x, self.v, self.dv, self.cable_of, self.c_start, self.c_end, self.D, self.U, self.rhs,
                     self.ctype, self.cbody, self.clocal, self.cn_used, self.cnormal, self.fric_force,
                     self.cfmode, self.ckt, self.cub, self.X, self.Q, self.pmat, self.bmat, self.mu_table,
-                    self.l0, self.EA, self.mass, g, dt, th, int(it < passes - FREEZE)])
+                    self.l0, self.EA, self.mass, g, dt, th, int(it < passes - FREEZE),
+                    self.cseat, self.rad, self.mesh_id, self.mverts, self.mfaces, self.vert_off, self.face_off,
+                    self.fpn, self.settings.contact_margin])
                 if relin:
                     wp.launch(k_contact_catch, dim=n, device=DEVICE, inputs=[
                         self.x, self.v, self.dv, dt, th, self.rad, self.ctype, self.cbody, self.clocal,
@@ -2576,7 +2773,8 @@ class Solver:
                     self.cnormal_local, self.cn_used, self.cN, self.fric_force, self.reaction,
                     self.contact_depth, nb, self.X, self.Q, self.mesh_id, self.bound, self.bmat,
                     self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown, self.mu_table,
-                    self.settings.contact_margin, self.settings.release_margin, self.cfmode, self.ckt, self.cslide])
+                    self.settings.contact_margin, self.settings.release_margin, self.cfmode, self.ckt, self.cslide,
+                    self.cseat, self.cable_of, self.c_start, self.c_end, self.l0, self.EA, self.mass, g])
         if self.ns:
             wp.launch(k_body_body_detect, dim=self.ns, device=DEVICE, inputs=[
                 self.s_body, self.s_local, nb, self.X, self.Q, self.mesh_id, self.bound, self.settings.contact_margin,

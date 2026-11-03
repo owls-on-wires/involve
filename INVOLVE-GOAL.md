@@ -430,16 +430,25 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   slide) x mu N.  Stopping is a slide under 0.1 nm a substep (then the
   particle sticks), so a slipping particle may creep that much.
 - A seat (a particle touching several features of one body from different
-  directions: a knot on a hole's rim, a cord in a V) is held to one plane,
-  normal the weighted mean of the features' directions, through one normal
-  load (contact_query, rung 1.5).  What holds it is right; its friction is
-  not: the seat's contacts press harder than that load (by 1 / cos of the
-  seat's half-angle) and their friction along the seat is that much larger,
-  and the plane leaves the particle free to slide across the seat, which
-  the real wedge would not (the refresh tilts the plane back as it moves
-  off-centre).  A cord sliding along a V groove gets mu N, not mu N /
-  cos(half-angle).  The seat is gathered in float32 body coordinates
-  (3e-8 m on a 0.5 m body).
+  directions: a knot on a hole's rim, a cord in a V) is HELD where it is
+  while the cone of the features it touches, each widened by its friction
+  angle, contains its reaction (seat_holds, rung 1.5).  Validated only as
+  calibration case 6 runs it: a 2d bead on round 64-gon holes of 1.2d,
+  1.5d and 1.8d (rim half-angles 37 - 64 deg), pulled 1 deg off the axis,
+  mu 0.1 (also run by hand at 1.3d - 1.9d and at mu 0 and 0.3).  Not
+  validated: a V or a groove, a seat on a moving body, a bead pulled out
+  of its seat sideways.  The cone is tested on its support in 32
+  directions (a polygon 0.5 % outside a round seat's circle), and "touches"
+  means within 2 % of the particle's radius of the closest feature, so a
+  bead is caught up to ~SEAT_TOUCH r / (2 sin h) off a round seat's centre
+  and rests there: measured 3 - 13 um off the axis and up to 16 um below the
+  derived rest height for a 0.36 mm bead.  Once it slips (pulled out of
+  the seat), the slip is on the closest feature's plane with that one
+  normal load: a wedge's contacts press harder than that (by 1 / cos of
+  the half-angle) and their friction along it is that much larger, so a
+  cord sliding along a V groove would get mu N, not mu N / cos(half-angle).
+  The seat is gathered in float32 body coordinates (3e-8 m on a 0.5 m
+  body).
 - Contacts are released inside a substep only from pass 2 to the third
   from last (`FIRST_DECISION`, `FREEZE` in solver.py), so with fewer than
   five `friction_iterations` (the default 4) a contact whose reaction pulls
@@ -672,3 +681,62 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   axis and 4.7 um lower on the rim's near side), knot_through silent; 3d
   passes, knot_through fires once at the substep the bead's centre
   crossed, the pulled run never above 1.5e-4 N.
+- 2026-11-03 (rung 1.5, revised after review): physics model, the seat
+  changed from a plane to a hold.  The review ran the rung's scene with
+  only the hole changed: at 1.3d (a hole the bead does not fit) the dwell
+  carried 92 N, under the 100 N hold; at 1.5d 80 N, the bead thrown 1 -
+  1.4 mm off the axis as it landed and 35 kN on a segment beside it; at
+  1.8d the run blew up and knot_through reported a pass-through that
+  cannot happen.  The entry above was validated at 1.2d only.  Cause,
+  traced substep by substep at 1.5d: the bead lands 95 um off the axis
+  (the 1 deg lean), touches the near side of the rim and slides in on the
+  seat's plane; near the centre that plane's normal - the band-weighted
+  mean - turns with the bead's offset at about h sin h / (0.2 R_b) per
+  metre (h the seat's half-angle asin(R_h / R_b)), and since the plane is
+  placed from the last pass's iterate, the turn acts on the bead as an
+  explicit lateral spring N |dn/dp| against the cord's implicit T / l.
+  With N ~ T that iteration diverges once |dn/dp| l passes ~1: 1.2d
+  (h 37 deg) sat just inside, 1.3d - 1.8d (40 - 64 deg) outside - the bead
+  crossed the centre in 2 - 9 um steps, a segment beside it took hundreds
+  of newtons, then the cord blew up.  Tried and not kept: (1) making that
+  spring implicit - dn/dp by central differences of the mean, its
+  restoring part a tangential stiffness on the bead's block, a Newton step
+  on the seat's normal: the lateral iteration settled, but the plane's
+  depth (cleared over the features: a sharp cone) and its normal (a
+  smoothed bowl) disagreed, and the refresh's push-out stretched the
+  tail's first segment to 400 N; (2) a hold tested on the touching cone's
+  support in the reaction's own direction only: a fan of directions (a
+  bead touching an arc of the near side) has support far beyond its
+  extent in that direction, and the bead was held 11 um off the centre on
+  a plane tilted 40 deg; (3) capturing a slipping bead when the seat could
+  hold its slip reaction: that reaction lies along the slip plane's
+  normal, the touching features' mean, always inside their cone - a bead
+  15 um off the centre was caught at no load and later broke loose at
+  80 mm/s, a one-substep 213 N spike; (4) the seat's mean plane kept as
+  the slip plane: the bead still crossed the centre in 9 um steps, 137 N.
+  Change: (a) a seat gathers the features the particle TOUCHES: within
+  min(20 % of the closest distance, 2 % of its radius) of it (SEAT_TOUCH);
+  the 20 % band was wide to smooth the slip plane, which no longer exists;
+  (b) a seated particle is HELD (stuck) while its reaction lies in the
+  cone the touching features push along, each widened by its friction
+  angle atan(mu): seat_holds, the cone's cross-section's support tested in
+  32 directions.  A slipping particle is caught in a seat when the seat
+  could hold the cord's own pull on it (its segments' tensions and weight)
+  with no friction; a stuck one slips when its reaction leaves the
+  friction-widened cone; a frictionless seat holds too (its sideways push
+  is its features' normals); (c) slip planes are the closest feature's,
+  never a seat's mean.  Convex surfaces never gather a seat, so rungs
+  0.x - 1.4 are unchanged in kind (ladder below).  Result, the test now
+  run at 1.2d, 1.5d, 1.8d and 3d: 1.2d, 1.5d and 1.8d each hold, the
+  pulled run at 120.46 / 120.43 / 120.68 N through the dwell (the pull's
+  stretch alone 120.00 N), knot_through silent, the bead seated 13.1 /
+  8.0 / 7.0 um off the axis and 9.4 / 8.7 / 13.7 um below the derived rest
+  height, no segment ever above the dwell's tension; 3d passes,
+  knot_through fires once at the substep the bead's centre crossed, no
+  segment above 0.04 N.  By hand: 1.3d, 1.4d, 1.6d, 1.7d, 1.9d hold at
+  120.4 - 120.6 N, 3 - 13 um off the axis; 1.2d, 1.5d, 1.8d hold at mu 0
+  and mu 0.3; 2.2d passes.  The test asserts at every size the hold
+  (>= 100 N through the dwell), the seat (within r of the rest height,
+  within R_h of the axis) and a bound on every segment (2 x 1.2 x 100 N),
+  so a blow-up cannot pass as a hold.  Ladder below: 23 passed, rung 1.4
+  at 240 s and 235 s.
