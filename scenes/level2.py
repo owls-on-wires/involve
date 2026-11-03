@@ -1022,3 +1022,291 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
                 "psi_A": psi_A, "psi_T": psi_T, "diameter": d, "wound_turns_end": wound_extra,
                 "hand": hand, "n_groove": n_groove, "n_cut": n_cut, "psi_e": psi_e, "R_out": R_out,
                 "L_barrel": L_barrel}
+
+
+def holed_block(size, radius_neck, neck, radius_bore, sections):
+    """Rung 2.6's block: level 0's cube (edge `size`, centred on its own
+    origin) with a stepped through-hole along its x axis, through the
+    centre - a NECK of radius `radius_neck` in from the -x face for `neck`,
+    then a counterbore of `radius_bore` out to the +x face.  The cord comes
+    in through the neck from the -x side and its knot bead sits in the
+    counterbore against the neck's inner rim (the shoulder), as rung 2.3's
+    bobbin is hung; turned on its side, a revolved bobbin would roll, so
+    the outside is the cube's.
+
+    Built face by face, as `revolve` builds its bores (no polygon or boolean
+    library): both bores are regular `sections`-gons (a multiple of 4) whose
+    FLAT sides are at the radius named (a bead rests on the flats, at the
+    radius the scene names).  Each square end face is triangulated between
+    its bore's polygon and the square's four corners only - each polygon
+    edge to the corner whose quadrant it faces, each square side to the
+    polygon vertex on its direction - so the four side faces, the bottom
+    the block rests on among them, are plain rectangles of two triangles,
+    exactly level 0's cube's.  Why that matters (found building this rung):
+    an end face fanned out to points along the cube's edges (the rays
+    through the polygon's vertices) makes the bottom a strip of 2 x 17
+    slivers 50 mm by ~1.5 mm, and the body-body contact's samples on it
+    (sample_surface: the vertices plus a grid on every face) held the
+    block in a period-2 bounce on the plane that never decayed - 28 nm of
+    lift and a roll of 2e-3 rad/s, the normal impulse alternating 0.4 and
+    2.0 x m g a substep - so the patch friction's mu x (this substep's
+    impulse) could hold only 0.4 mu m g every other substep and the block
+    crept at 0.45 mu N (INVOLVE-GOAL.md, known limitations).  Each face is
+    wound so its normal points out of the solid; the caller checks the
+    mesh is watertight."""
+    import trimesh
+    a = size / 2
+    n = sections
+    if n % 4:
+        raise ValueError("sections must be a multiple of 4 (a polygon vertex on each side's direction)")
+    ang = np.arange(n) * 2 * math.pi / n                  # a vertex at 0, 90, 180, 270 deg
+    scale = 1.0 / math.cos(math.pi / n)                  # circumradius from the apothem
+    corners = [(a, a), (-a, a), (-a, -a), (a, -a)]       # at 45, 135, 225, 315 deg about the axis
+    V, F = [], []
+
+    def add(pts):
+        base = len(V)
+        V.extend(pts)
+        return base
+
+    def poly(x, R):
+        return [(x, R * scale * math.cos(t), R * scale * math.sin(t)) for t in ang]
+
+    x_sh = -a + neck
+    i_nf = add(poly(-a, radius_neck))                    # neck at the -x face
+    i_nb = add(poly(x_sh, radius_neck))                  # neck at the shoulder
+    i_bf = add(poly(x_sh, radius_bore))                  # counterbore at the shoulder
+    i_bb = add(poly(a, radius_bore))                     # counterbore at the +x face
+    i_cf = add([(-a, y, z) for y, z in corners])         # the -x face's corners
+    i_cb = add([(a, y, z) for y, z in corners])          # the +x face's corners
+
+    def orient(faces, outward):
+        """Append `faces` wound so their normals point out of the solid:
+        `outward(centroid)` is the outward direction there."""
+        P = np.array(V)
+        for f in faces:
+            A, B, Cc = P[f]
+            nrm = np.cross(B - A, Cc - A)
+            F.append(f if np.dot(nrm, outward((A + B + Cc) / 3)) > 0 else [f[0], f[2], f[1]])
+
+    def strip(p, q, k):                                  # quads between two loops of k
+        out = []
+        for j in range(k):
+            j2 = (j + 1) % k
+            out += [[p + j, q + j, q + j2], [p + j, q + j2, p + j2]]
+        return out
+
+    to_axis = lambda c: np.array([0.0, -c[1], -c[2]])
+    orient(strip(i_nf, i_nb, n), to_axis)                # neck wall: out of the solid is into the bore
+    orient(strip(i_bf, i_bb, n), to_axis)                # counterbore wall
+    orient(strip(i_nb, i_bf, n), lambda c: np.array([1.0, 0.0, 0.0]))   # shoulder: solid on its -x side
+
+    def side_out(c):                                     # the four sides: away from the axis, square-wise
+        return np.array([0.0, c[1], 0.0]) if abs(c[1]) > abs(c[2]) else np.array([0.0, 0.0, c[2]])
+    orient(strip(i_cf, i_cb, 4), side_out)
+
+    def end_face(inner, outer):
+        out = []
+        q = n // 4
+        for j in range(n):                               # edge j -> j+1 faces corner j // q
+            out.append([inner + j, inner + (j + 1) % n, outer + j // q])
+        for k in range(4):                               # side k (corner k-1 to corner k) to the vertex on it
+            out.append([outer + (k - 1) % 4, outer + k, inner + k * q])
+        return out
+
+    orient(end_face(i_nf, i_cf), lambda c: np.array([-1.0, 0.0, 0.0]))
+    orient(end_face(i_bb, i_cb), lambda c: np.array([1.0, 0.0, 0.0]))
+    tm = trimesh.Trimesh(vertices=np.array(V), faces=np.array(F), process=True)
+    return tm
+
+
+def stick_slip(folder, mu=0.3, size=0.05, block_density=1000.0, hole_d=1.2, bead_d=2.0, neck=1e-3,
+               radius_bore=3e-3, block_sections=64, mu_cord=0.1, diameter=0.36e-3, EA=6000.0, density=485.0,
+               run=0.1, drum_radius=10e-3, wrap_deg=180.0, drum_sections=1024, speed=25e-6, ramp=0.05,
+               settle=0.1, periods=30, spacing=0.3e-3, substep=1e-4, damping=100.0, pretension=0.25,
+               check_coupling=True):
+    """Rung 2.6: a block on a plane pulled by a cable from a drum - stick-slip.
+
+    Level 0's incline, flat: its 2 m plane (fixed, top face at z = 0) and its
+    `size` cube of `block_density` (free, resting on its bottom face), with
+    Coulomb friction `mu` between them - the body-body patch friction rung
+    0.4 calibrated.  The cube carries a stepped hole along the pull, through
+    its centre (holed_block): a neck of `hole_d` cord diameters in from the
+    face toward the drum, a counterbore behind it.
+
+    The cable: mk2's 0.36 mm Spectra-like cord (EA 6 kN, rungs 2.2 - 2.5) at
+    the ladder's 0.3 mm spacing.  Its first particle is PINNED to a drum
+    (the anchor, the ladder's one allowed pin: the test reports the ratio
+    across it), from which it lies `wrap_deg` round the drum to the drum's
+    bottom tangent point, runs `run` straight and level to the block's
+    neck, through it, and ends in a knot bead of `bead_d` cord diameters in
+    the counterbore, its centre where the bead rests on the neck's inner rim
+    (rung 1.5's rest position, sqrt(R_b^2 - R_h^2) behind the shoulder).
+
+    Why a knot and not a pin at the block: the cable's force reaches a body
+    only through the particles attached to or touching it
+    (k_particle_body_forces); a pin would carry it at a prescribed point,
+    and the ladder allows a pin only at a drum's anchor.  The bead in the
+    neck is the emergent attachment rung 2.3 proved on a moving body (its
+    seat holds it while the reaction stays in the rim's friction cone), and
+    here the body it holds SLIDES: the seat must carry the pull through the
+    stick, the break-away and the slide.  The bead is the cable's last
+    particle (no tail: a tail in a horizontal bore would lie on the
+    counterbore's floor, a second contact on the block).
+
+    The drum: a plain cylinder of `drum_radius` (1024 facets), its axis along
+    world y, a DRIVEN body (rung 2.4's input, like a calibration pull) placed
+    so that the run leaves its bottom tangent point level with the hole's
+    axis, half the cube's height over the plane: the pull is horizontal and
+    through the block's centre of mass (its height; the hole is symmetric
+    about it in y and z), so it puts no pitching moment on the block about
+    its centre and the cube is far from tipping (mu < 1).  The drum is above
+    the line, clear of the plane.  Its angle ramps: still through `settle`,
+    then a minimum-jerk velocity ramp over `ramp` s up to the turn rate
+    that winds the cord's centre line in at `speed`, then that rate to the
+    end.  The friction on the drum and in the neck is `mu_cord`.
+
+    The start: the cord is laid at `pretension` x mu N (Cable.pretension,
+    rung 2.4), along the taut path it lies on (the wrap's circle, the
+    straight run, the bead on its rim), so the wrap and the bead start as
+    stuck contacts and the only start transient is the run's ~6 um sag
+    under its weight, which the settle's damping takes out.  Laid at rest
+    length (tried first) the cord carried nothing, sagged, and the bead
+    fell off its seat into the counterbore and was caught again ~10 ms in,
+    a jump onto the seat's landing point that put 2.2 N (6 mu N) into the
+    0.3 mm segment behind it for a substep; at a quarter of mu N the block
+    is far from moving and the seat holds the bead from t = 0.
+
+    Why so slow (25 um/s).  Pulled through a cord of stiffness k = EA /
+    (the free run), the block, once it breaks away, slides with the
+    drum's speed plus an undamped oscillation on that spring: the position-
+    level Coulomb friction has no static / dynamic difference, so the
+    block breaks away from rest with no excess force, and its velocity
+    then runs v (1 - cos wt), w = sqrt(k / m) (touching 0 once a period:
+    stick-slip at the edge of sticking), the tension mu N + v sqrt(k m)
+    sin wt.  The steady tension's ripple is that amplitude, v sqrt(k m):
+    at 25 um/s on 0.1 m of this cord with the 0.12 kg block, 0.6 % of mu N
+    (measured: 0.2 %).
+    The faster the pull the larger the ripple (at 1 mm/s it is 28 %); and
+    the slower, the longer the cord takes to reach mu N ((1 - pretension)
+    mu N / (k v), 0.18 s here).  The scene's duration covers the settle,
+    the ramp, twice that rise, and `periods` periods of the oscillation for
+    the steady window.
+
+    The coupling guard (rung 2.3, COUPLING_LIMIT): the block's bounce on
+    the run, omega dt = sqrt(k / m) x substep, is 0.07 at 0.1 ms; the scene
+    refuses one over the limit as level2.hang does.
+
+    The answer, derived: N, the plane's normal load on the block, is the
+    block's weight plus what the cable hangs on it - the bead's particle
+    and, the run's two ends being level, half the free run's weight (the
+    cord's sag pulls each end down by half of it): N = (m + m_bead +
+    lam run / 2) g, 2e-5 over m g.  The block breaks away when the
+    cable's pull reaches mu N, and slides steadily at mu N (its velocity's
+    mean is the drum's, so the mean of the inertial term over whole
+    periods is zero)."""
+    import trimesh
+    os.makedirs(folder, exist_ok=True)
+    from level0 import write_incline_meshes
+    write_incline_meshes(folder, size)                  # level 0's plane.stl (and its plain block.stl)
+    d = diameter
+    r = d / 2
+    R_h = hole_d * d / 2
+    R_b = bead_d * d / 2
+    if R_b <= R_h:
+        raise ValueError("the bead fits the neck: nothing would hold the block")
+    if radius_bore < R_b + r:
+        raise ValueError("the counterbore must clear the bead")
+    tm = holed_block(size, R_h, neck, radius_bore, block_sections)
+    assert tm.is_watertight and tm.is_volume
+    tm.export(os.path.join(folder, "block_holed.stl"))
+    tm.density = block_density
+    m_block = float(tm.mass)
+    com = np.asarray(tm.center_mass, float)
+    a = size / 2
+    seat = np.array([-a + neck + math.sqrt(R_b ** 2 - R_h ** 2), 0.0, 0.0])   # bead centre at rest, body frame
+
+    # World: the plane's top at z = 0; the block's centre at (x_b, 0, a);
+    # the drum's bottom tangent point (the cord's centre line) at the origin
+    # raised to the hole's height, so the run is level along +x.
+    run = round(run / spacing) * spacing
+    rho = drum_radius + r                                # the cord centre's radius on the drum
+    zc = a                                               # the run's height: the hole's axis
+    x_b = run + a                                        # block centre: its -x face `run` from the tangent point
+    bead_w = np.array([x_b, 0.0, a]) + seat
+    C = np.array([0.0, 0.0, zc + rho])                  # drum axis point
+    # the wrap: from the pin, round the drum's -x side, down to the bottom
+    # tangent point; phi in the x-z plane from +x toward +z
+    th = math.radians(wrap_deg)
+    # laid densely (spacing / 30), so the resampled particles, on the
+    # polyline's chords, sit within 0.1 nm of the circle (at spacing / 3,
+    # 0.12 um inside it), well inside LAY_TOUCH: every wrap particle starts
+    # as a stuck contact on the drum (solver.k_lay_contacts)
+    phis = np.linspace(-math.pi / 2 - th, -math.pi / 2, max(2, int(math.ceil(rho * th / (spacing / 30))) + 1))
+    wrap = [C + rho * np.array([math.cos(p), 0.0, math.sin(p)]) for p in phis]
+    route = np.array(wrap + [bead_w])
+    seg = np.linalg.norm(np.diff(route, axis=0), axis=1)
+    length = float(seg.sum())
+    free_run = float(np.linalg.norm(bead_w - wrap[-1]))   # tangent point to the bead's centre
+
+    drum = trimesh.creation.cylinder(radius=drum_radius, height=20 * d, sections=drum_sections)
+    assert drum.is_watertight and drum.is_volume
+    drum.export(os.path.join(folder, "drum.stl"))
+    drum.density = 2700.0
+    q_drum = [math.sin(math.pi / 4), 0.0, 0.0, math.cos(math.pi / 4)]   # its axis (mesh z) along world y
+
+    # The coupling's bound: the block's bounce on the free run.
+    k_run = EA / free_run
+    omega = math.sqrt(k_run / m_block)
+    omega_dt = omega * substep
+    if check_coupling and omega_dt >= COUPLING_LIMIT:
+        raise ValueError(f"omega dt = {omega_dt:.3f} of the {m_block * 1e3:.2f} g block on its cord is not under the "
+                         f"coupling limit {COUPLING_LIMIT}")
+
+    lam = density * math.pi * r ** 2
+    m_bead = lam * spacing / 2                            # the last particle: half a segment of cord
+    N = (m_block + m_bead + lam * free_run / 2) * G
+    T_break = mu * N
+    rise = (1 - pretension) * T_break / (k_run * speed)   # laid tension to mu N at the drum's speed
+    period = 2 * math.pi / omega
+    ripple = speed * math.sqrt(k_run * m_block)
+
+    # The drive: positive about +y moves the drum's bottom toward -x, winding in.
+    w_d = speed / rho
+    w_ = np.linspace(0.0, 1.0, 201)
+    table = [[0.0, 0.0]] + [[settle + ramp * s_, w_d * ramp * (s_ ** 4 * (2.5 - 3 * s_ + s_ ** 2))] for s_ in w_]
+    duration = settle + ramp + 2 * rise + periods * period
+    t1 = settle + ramp
+    table.append([duration + 1.0, table[-1][1] + w_d * (duration + 1.0 - t1)])
+
+    sc = Scene()
+    sc.scenario.gravity = [0.0, 0.0, -G]
+    sc.scenario.duration = duration
+    sc.solver.spacing = spacing
+    sc.solver.substep = substep
+    sc.solver.theta = 1.0                # frictional contact: implicit Euler (known limitations)
+    sc.solver.iterations = 8             # level 0's incline: the block's normal sweeps
+    sc.solver.damping = damping
+    sc.solver.damping_until = settle
+    sc.set_friction("plane", "block", mu)
+    sc.set_friction("cord", "block", mu_cord)
+    sc.set_friction("cord", "drum", mu_cord)
+    sc.add_body(name="plane", kind="fixed", mesh="plane.stl", material="plane", position=[0, 0, -0.025])
+    sc.add_body(name="block", kind="free", mesh="block_holed.stl", material="block", density=block_density,
+                position=[x_b, 0.0, a], samples=size / 4, sample_subset={"z_max": -a + 1e-3 * size})
+    sc.add_body(name="drum", kind="driven", mesh="drum.stl", material="drum", axis=[0.0, 1.0, 0.0],
+                position=list(C), quaternion=q_drum, mass=float(drum.mass), com=[0.0, 0.0, 0.0],
+                inertia=np.asarray(drum.moment_inertia).tolist())
+    sc.add_drive(body="drum", type="angle", angle=table)
+    hole = {"body": "block", "point": [-a + neck / 2, 0.0, 0.0], "normal": [1.0, 0.0, 0.0]}
+    sc.add_cable(name="cable", points=route.tolist(), diameter=d, EA=EA, density=density, material="cord",
+                 pretension=pretension * T_break,
+                 features=[{"type": "pin", "s": 0.0, "body": "drum"},
+                           {"type": "knot", "s": length, "diameter": 2 * R_b, "hole": hole}])
+    sc.save(os.path.join(folder, "stick_slip.json"))
+    return sc, {"m_block": m_block, "com": com, "N": N, "W": m_block * G, "mu": mu, "T_break": T_break,
+                "k_run": k_run, "omega": omega, "omega_dt": omega_dt, "period": period, "ripple": ripple,
+                "rise": rise, "speed": speed, "settle": settle, "ramp": ramp, "duration": duration,
+                "free_run": free_run, "length": length, "seat": seat, "R_b": R_b, "R_h": R_h, "lam": lam,
+                "spacing": spacing, "substep": substep, "wrap": th, "mu_cord": mu_cord, "periods": periods,
+                "bead_world0": bead_w}

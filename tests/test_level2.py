@@ -655,3 +655,130 @@ def test_2_5_climb_hand(tmp_path):
     assert fleet(climbs[0].t) < ans["sweep_to_deg"]
     assert not off or off[0].t >= climbs[0].t, (off[0].t, climbs[0].t)
     assert np.isfinite(err)
+
+
+def test_2_6_stick_slip(tmp_path):
+    """Rung 2.6: a block on a plane pulled by a cable from a drum - stick
+    and slip.  Level 0's 50 mm cube on its plane (mu 0.3, the body-body
+    patch friction rung 0.4 calibrated), holed along the pull for a knot
+    (level2.holed_block); mk2's Spectra-like cord from a pin on a driven
+    drum, half a turn round it, 0.1 m level to the block's neck and a 2d
+    bead in its counterbore (level2.stick_slip: the bead, not a pin,
+    because the cable's force reaches a body only through particles
+    attached to or touching it, and the ladder allows a pin only at the
+    drum's anchor).  The drum's angle ramps up to a slow, steady wind-in
+    (25 um/s: level2.stick_slip says why so slow); the cord stretches, its
+    tension rises through mu N, and the block slides after the drum.
+
+    The ladder's pass, both against mu N, N = (m + the bead + half the free
+    run) g (level2.stick_slip derives it; 2e-5 over m g):
+
+    - it starts moving when T > mu N, within 2 %: the FIRST substep at
+      which the block slips on the plane, and the tension then, both the
+      cord's segment into the bead and the force the block takes from the
+      cable (F_cable, what the solver applies).  Motion is detected at the
+      contact - the material point of the block's bottom face under its
+      centre (the friction patch's centroid), moved more than 1 nm along
+      the pull from where it was at the end of the settle - not at the
+      centre of mass: stuck, the cube pitches forward on its bottom face
+      by ~5e-6 rad per newton of pull (the normal sweeps' finite
+      stiffness: the front edge ~40 nm down at 0.16 N), which moves the
+      centre of mass ~40 nm along the pull before it breaks away while the
+      bottom stays put to tens of picometres.  That tilt is not sliding;
+      1 nm is ~50 x the bottom's stuck motion and under half of one
+      substep's slide at the drum's speed.  Checked from below too: while
+      the pull is 2 % or more short of mu N the bottom moves under 1 nm.
+    - the steady sliding tension is mu N, within 2 %: every substep from
+      ten periods of the block's bounce on the cord after the break-away
+      to the end (raw), and the mean over whole periods (the load cell's
+      reading).  The raw value carries the slide's ripple, at most v
+      sqrt(k m) = 0.6 % of mu N undamped (level2.stick_slip: the
+      position-level Coulomb law has
+      no static / dynamic difference, so the block breaks away with no
+      excess force and then oscillates on the cord, its velocity touching
+      zero once a period).  That it is a steady SLIDE: the bottom's mean
+      velocity over those periods is the drum's wind-in speed within 2 %.
+
+    And on the way: knot_through is silent, the bead stays stuck in its
+    seat from t = 0 (the cord is laid at a quarter of mu N), and no segment
+    ever carries more than 2 mu N.  The coupling guard's
+    omega dt is the scene's derived sqrt(EA / free run / m) x substep
+    within 2 %; the ratio across the drum's pin (the pinned segment's
+    tension over the take-off's) is reported and lies inside the half
+    turn's capstan bounds e^(-+mu theta)."""
+    import time
+    sc, ans = level2.stick_slip(str(tmp_path))
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    (kn,) = mon.knots
+    kb = kn["particle"]
+    bi = [b.name for b in sc.bodies].index("block")
+    di = [b.name for b in sc.bodies].index("drum")
+    dt = ans["substep"]
+    n = int(round(ans["duration"] / dt))
+    a = sc.bodies[bi].position[2]                       # the cube's half edge: its centre's height
+    bottom_local = np.array([0.0, 0.0, -a]) - ans["com"]     # bottom centre, from the com (solver X)
+    ts, P, Ta, Fx, Tmax, cts, Tpin, Toff, wdt = [], [], [], [], [], [], [], [], []
+    t0 = time.time()
+    for k in range(n):
+        sol.substep()
+        st = sol.state()
+        mon.check(st)
+        T = st["tension"]
+        ts.append(st["t"])
+        P.append(st["X"][bi] + _rot(st["Q"][bi]) @ bottom_local)
+        Ta.append(T[kb - 1])
+        Fx.append(-st["F_cable"][bi][0])
+        Tmax.append(float(np.max(T)) if np.all(np.isfinite(T)) else np.inf)
+        cts.append(st["ctype"][kb])
+        on_drum = np.nonzero(st["cbody"][:kb] == di)[0]
+        Tpin.append(T[0])
+        Toff.append(T[on_drum.max()] if len(on_drum) else np.nan)
+        wdt.append(float(sol.coup_wdt.numpy()[bi]))
+    wall = time.time() - t0
+    ts, P, Ta, Fx, Tmax, cts, Tpin, Toff, wdt = map(np.array, (ts, P, Ta, Fx, Tmax, cts, Tpin, Toff, wdt))
+    assert np.all(np.isfinite(sol.x.numpy()))
+    muN = ans["T_break"]
+    ref = np.argmax(ts >= ans["settle"])
+    slide = P[ref, 0] - P[:, 0]                          # along the pull (-x), from the end of the settle
+    moved = np.nonzero((slide > 1e-9) & (ts > ans["settle"]))[0]
+    assert len(moved), "the block never moved"
+    kbrk = int(moved[0])
+    below = (ts > ans["settle"]) & (Ta < 0.98 * muN)      # the pull 2 % short of mu N: must stick
+    still = np.abs(slide[below]).max()
+    t_b = ts[kbrk]
+    steady = ts >= t_b + 10 * ans["period"]
+    nper = int((ts[-1] - (t_b + 10 * ans["period"])) / ans["period"])
+    win = ts > ts[-1] - nper * ans["period"]
+    v_mean = (P[win][0, 0] - P[win][-1, 0]) / (ts[win][-1] - ts[win][0])
+    k_end = np.argmax(ts >= ts[-1] - nper * ans["period"])
+    ratio = Tpin[steady] / Toff[steady]
+    cap = math.exp(ans["mu_cord"] * ans["wrap"])
+    print(f"stick-slip: m = {ans['m_block'] * 1e3:.3f} g, N = {ans['N']:.6f} N, mu N = {muN:.6f} N; "
+          f"{n} substeps, {wall:.1f} s; events {[e.as_dict() for e in mon.events]}")
+    print(f"  stuck: while T < 0.98 mu N the bottom moved at most {still * 1e12:.3f} pm (threshold 1 nm)")
+    print(f"  break-away at t = {t_b:.4f} s (the drum's speed ramped up by {ans['settle'] + ans['ramp']:.2f} s; "
+          f"the free run alone would stretch from the laid tension to mu N in {ans['rise']:.3f} s at that speed, "
+          f"the wrap creeping round the drum as the pull grows adds to it): T into the bead {Ta[kbrk]:.6f} N ({Ta[kbrk] / muN - 1:+.3e}), F_cable {Fx[kbrk]:.6f} N "
+          f"({Fx[kbrk] / muN - 1:+.3e}); one substep before: T {Ta[kbrk - 1] / muN - 1:+.3e}")
+    print(f"  steady ({steady.sum()} substeps from t = {ts[steady][0]:.3f}): T {Ta[steady].min():.6f}..{Ta[steady].max():.6f} N "
+          f"(worst {np.abs(Ta[steady] / muN - 1).max():.3e}, derived ripple {ans['ripple'] / muN:.2e}); F_cable worst "
+          f"{np.abs(Fx[steady] / muN - 1).max():.3e}; mean over {nper} periods {Ta[win].mean():.6f} "
+          f"({Ta[win].mean() / muN - 1:+.3e})")
+    print(f"  slide: mean speed {v_mean * 1e6:.4f} um/s, drum {ans['speed'] * 1e6:.4f} ({v_mean / ans['speed'] - 1:+.2e})")
+    print(f"  pin ratio (pinned / take-off) {ratio.min():.4f}..{ratio.max():.4f}, capstan bounds "
+          f"{1 / cap:.4f}..{cap:.4f}; peak segment {Tmax.max():.6f} N; coupling omega dt {wdt[-1]:.5f}, derived "
+          f"{ans['omega_dt']:.5f}; bead stuck throughout: {bool(np.all(cts == C_STICK))}")
+    assert mon.events == []
+    assert np.all(cts == C_STICK), "the bead left its seat"
+    assert Tmax.max() < 2 * muN, Tmax.max()
+    assert still < 1e-9
+    assert abs(Ta[kbrk] / muN - 1) < 0.02, (Ta[kbrk], muN)
+    assert abs(Fx[kbrk] / muN - 1) < 0.02, (Fx[kbrk], muN)
+    assert nper >= 10, nper
+    assert np.all(np.abs(Ta[steady] / muN - 1) < 0.02), np.abs(Ta[steady] / muN - 1).max()
+    assert np.all(np.abs(Fx[steady] / muN - 1) < 0.02), np.abs(Fx[steady] / muN - 1).max()
+    assert abs(Ta[win].mean() / muN - 1) < 0.02, Ta[win].mean()
+    assert abs(v_mean / ans["speed"] - 1) < 0.02, v_mean
+    assert np.all((ratio > 1 / cap) & (ratio < cap)), (ratio.min(), ratio.max())
+    assert abs(wdt[-1] / ans["omega_dt"] - 1) < 0.02, (wdt[-1], ans["omega_dt"])

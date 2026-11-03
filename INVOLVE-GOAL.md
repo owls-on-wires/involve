@@ -390,6 +390,24 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   velocity dependence.
 - Body-body friction is one patch per body pair: a pair touching at several
   separate places gets the right total friction at their averaged centroid.
+- Body-body contact can hold a resting body in a period-2 bounce that
+  never decays, depending on how its face is meshed (rung 2.6): a cube
+  whose bottom was a strip of 34 slivers (50 x ~1.5 mm, from end faces
+  fanned out to points along its edges) bounced 28 nm and rolled at
+  2e-3 rad/s on its plane indefinitely, the normal impulse alternating
+  0.4 and 2.0 x m g a substep; the same cube with a two-triangle bottom
+  (and level 0's, up to 3000 samples) settles to 1e-10 at once.  Since
+  the patch friction's limit is mu x this substep's impulse, the bounce
+  let the cube creep at 0.45 mu N.  Cause not traced (the sample layout on
+  the slivers, through the Gauss-Seidel sweeps); bodies are meshed with
+  their contact faces as few, well-shaped triangles, and a body resting
+  on another should be checked for a steady normal impulse.
+- A resting body pitches on its contact face under a tangential pull by
+  ~5e-6 rad per newton (rung 2.6's 0.12 kg cube, 8 sweeps): the normal
+  sweeps leave the loaded edge ~40 nm deep at 0.16 N.  The face itself
+  does not slide (tens of picometres), but the centre of mass moves
+  ~40 nm along the pull before the break-away; motion is judged at the
+  contact.
 - A cable on a faceted surface is held, particle by particle, to each
   facet's plane, whose normal can be tilted from the cable's local bisector
   by up to half the facet angle. Frictionless, that leaves a tension ratio of
@@ -1124,3 +1142,35 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   puts the fairlead on the wraps' side, and the saber's 38 deg fleet is
   far over fleet_touch; a zone cut short of its turns throws the take-off
   back off the plain barrel at any fleet over atan(mu).
+- 2026-11-03 (rung 2.6): stick-slip passes with no solver change; the
+  scene needed two things found on the way (known limitations).  Scene
+  (level2.stick_slip): level 0's 2 m plane and 50 mm cube (1000 kg/m^3,
+  mu 0.3), the cube holed along the pull through its centre (holed_block:
+  a 1.2d neck, a 3 mm counterbore); mk2's 0.36 mm Spectra-like cord pinned
+  on a plain 10 mm DRIVEN drum (the anchor, its ratio reported), half a
+  turn round it at mu 0.1, 0.1 m level to the neck and a 2d knot bead in
+  the counterbore - a knot, not a pin, because the cable's force reaches a
+  body only through particles attached to or touching it and the ladder
+  allows a pin only at the drum's anchor; the bead on the seat is rung
+  2.3's emergent attachment, here on a body that slides.  The drum winds
+  in at 25 um/s after a minimum-jerk ramp: Coulomb friction here has no
+  static / dynamic difference, so the block breaks away with no excess
+  force and then slides with an undamped ripple of v sqrt(k m) on the
+  cord (0.6 % of mu N at that speed, 28 % at 1 mm/s; measured 0.2 %).
+  The cord is laid at a quarter of mu N (pretension): laid slack, the bead
+  fell off its seat and was caught again at 10 ms with 2.2 N (6 mu N) on
+  the segment behind it.  (1) First built with end faces fanned to points
+  along the cube's edges, the cube's bottom was 34 slivers and it never
+  stopped bouncing on the plane (period 2, the normal impulse 0.4 / 2.0 x
+  m g), so the patch friction held only 0.4 mu m g every other substep and
+  the block crept after the drum at T = 0.165 N = 0.45 mu N; with a
+  two-triangle bottom it rests still.  (2) Stuck, the cube pitches on its
+  bottom face (the sweeps' finite stiffness, ~5e-6 rad/N), which moves its
+  centre of mass ~40 nm before the break while the face stays put, so the
+  test detects motion at the contact (the bottom centre's material point
+  moved 1 nm), not at the centre of mass.  Coupling guard: omega dt 0.069
+  at 0.1 ms.  Result: stuck to 22 pm while T < 0.98 mu N; break-away at
+  T = mu N +0.25 % (the force the block took, +0.28 %); steady sliding,
+  every substep over 37 periods of the 110 Hz bounce, within 0.22 %, the
+  mean -7e-6; the slide's mean speed the drum's within 5e-4; the pin's
+  ratio 0.76 - 0.77 inside e^(-+0.1 pi); 67 s.
