@@ -585,3 +585,131 @@ def lip(folder, mu=0.1, thickness=0.5e-3, clear_deg=5.0, diameter=0.36e-3, mass=
                 # run at its longest (the start), sqrt(EA / (L m)) / 2 pi
                 "f_mass": math.sqrt(EA / (drop_mass * mass)) / (2 * math.pi),
                 "substep": sc.solver.substep, "spacing": spacing, "length": length}
+
+
+def knot(folder, hole_d=1.2, bead_d=2.0, mu=0.1, diameter=0.36e-3, thickness=1e-3, radius_out=5e-3,
+         sections=64, hold=100.0, overload=1.2, above=0.2, tail=3e-3, gap=0.3e-3, EA=1e4, density=970.0,
+         spacing=0.3e-3, substep=1e-4, settle=0.02, ramp=0.2, dwell=0.1, lean_deg=1.0):
+    """Rung 1.5, calibration case 6: a knot bead against a hole.  A cord of
+    `diameter` d runs up the axis of a round hole of diameter `hole_d` x d
+    in a FIXED, horizontal plate (holed_plate, hole axis along world z, the
+    plate's mid-plane at z = 0).  Under the plate the cord carries a knot:
+    a bead of `bead_d` x d (a `knot` feature: one particle that collides as
+    a sphere of that diameter), with a short free `tail` hanging below it.
+    Above the plate the cord runs `above` straight up to its pulled end, a
+    fixed particle that a `motion` table draws up by a displacement D along
+    a minimum-jerk curve over `ramp` s, then holds for `dwell` s.  Friction
+    mu between cord and plate.  Nothing in the scene says whether the bead
+    holds: the same scene, with the hole the only change, must hold at
+    1.2 d and pass at 3 d.
+
+    The pulled run leans `lean_deg` from the hole's axis (in the x-z plane),
+    so the pull is not exactly along the seat's axis: perfectly symmetric,
+    a centred bead's seat is never loaded off its axis and the run would
+    test less than a real knot meets.  1 deg keeps the straight route
+    through the hole clear of its wall (checked below): the cord touches
+    the plate only through the bead.
+
+    Why the bead hangs under the plate and is pulled up through it: every
+    free run then hangs in tension under gravity - the cord from its pulled
+    end, the tail from the bead, the bead and tail from the cord once
+    through.  Laid the other way (bead on top, pulled down), the 3 mm tail
+    stood on the bead as a column and buckled onto the plate, and the cord
+    that passed stood on its pulled end and buckled the same way.
+
+    The bead starts `gap` below where it would rest on the hole's rim, so
+    the pull first slides the cord up through the hole (on the axis nothing
+    touches it there) and then, if the bead does not fit, loads it.  D is
+    that gap plus the stretch that puts `overload` x `hold` (120 N) into the
+    pulled run if the bead holds - more than the 100 N the bead must hold,
+    so 'holds 100 N' is decided by the run, not by where the pull stops -
+    and the generator checks that the same D, unresisted, carries the
+    bead's whole sphere past the plate's far (top) face with a cord radius
+    to spare: if the bead fits, the run must show it go through.
+
+    Where the bead rests: on the rim of the hole's bottom edge, its centre
+    sqrt(R_b^2 - R_h^2) below the bottom face (R_b the bead's radius, R_h
+    the hole's).  The hole is a `sections`-gon whose apothem is R_h (its
+    flat sides are the hole's radius), so the rim's edges are at R_h and
+    its corners slightly further out; the bead rests on the edges.  It
+    touches the whole rim at once: a seat (contact_query in solver.py).
+
+    The knot feature carries the hole it must stay outside of (scene
+    format: `hole` {body, point, normal} in the body's frame): the hole's
+    centre on the plate's mid-plane, normal toward the bead's side (-z).
+    The knot_through monitor (involve/monitors.py) fires when the bead's
+    centre crosses that plane.
+
+    The cord is 0.36 mm, rung 1.4's (the saber's), at the ladder's 0.3 mm
+    spacing; the bead's radius (0.36 mm) is larger than the spacing, so its
+    neighbours lie inside its sphere: the cord's particles do not collide
+    with each other, only with bodies, so nothing in the solver sees that.
+    The cord in the 1.2 d hole has 0.1 d (36 um) of radial clearance; on
+    the axis, under a pull along it, it touches nothing.
+
+    The answer: at 1.2 d the bead holds (stays on its side; the pulled
+    run's tension rises to EA (D - gap) / above = overload x hold, at least
+    `hold`); at 3 d it passes and the pulled run carries only its weight."""
+    os.makedirs(folder, exist_ok=True)
+    d = diameter
+    r = d / 2
+    R_h = hole_d * d / 2
+    R_b = bead_d * d / 2
+    h = thickness / 2
+    if R_h <= r:
+        raise ValueError("the cord itself does not fit the hole")
+    tm = holed_plate(R_h, radius_out, thickness, sections)
+    assert tm.is_watertight and tm.is_volume
+    tm.export(os.path.join(folder, "plate.stl"))
+
+    # Rest height of the bead's centre on the rim (if it does not fit).
+    z_rest = -(h + math.sqrt(max(R_b ** 2 - R_h ** 2, 0.0)))
+    z_bead = z_rest - gap
+    # Lengths as whole numbers of spacings, so the bead is a particle on
+    # the route exactly (resample spaces particles evenly, ends kept).
+    above = round(above / spacing) * spacing
+    tail = round(tail / spacing) * spacing
+    lean = math.radians(lean_deg)
+    u_pull = np.array([math.sin(lean), 0.0, math.cos(lean)])
+    p_bead = np.array([0.0, 0.0, z_bead])
+    p_end = p_bead + u_pull * above
+    p_tail = np.array([0.0, 0.0, z_bead - tail])
+    # The route laid straight through the hole must clear its wall by the
+    # cord's radius up to the far face (a leaning route through solid is a
+    # path_invalid scene, not a test of the knot).
+    if (h - z_bead) * math.tan(lean) > R_h - r:
+        raise ValueError(f"a {lean_deg} deg lean puts the straight route through the hole's wall")
+    stretch = overload * hold * above / EA
+    D = gap + stretch
+    # Unresisted, the bead's centre ends at z_bead + D; its sphere must
+    # clear the far (top) face by a cord radius.
+    through = (z_bead + D) - R_b
+    if through < h + r:
+        raise ValueError(f"the pull would not carry a bead that fits through the plate "
+                         f"(its bottom would end at {through * 1e3:.3f} mm, the far face is at {h * 1e3:.3f} mm): "
+                         f"lengthen `above`")
+
+    sc = Scene()
+    sc.scenario.gravity = [0.0, 0.0, -G]
+    sc.scenario.duration = settle + ramp + dwell
+    sc.solver.spacing = spacing
+    sc.solver.substep = substep
+    sc.solver.damping = 100.0           # the rest-length start's sag damped out, as rungs 1.1-1.4
+    sc.solver.damping_until = settle
+    sc.solver.theta = 1.0               # frictional contact: implicit Euler (rung 1.2, known limitations)
+    sc.add_body(name="plate", kind="fixed", mesh="plate.stl", material="plate")
+    sc.set_friction("cord", "plate", mu)
+    table = [[0.0, 0.0, 0.0, 0.0]] + [[t, *(u_pull * dz)] for t, dz in smooth_ramp(D, settle, ramp)]
+    hole = {"body": "plate", "point": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, -1.0]}
+    sc.add_cable(name="cable", points=[list(p_end), list(p_bead), list(p_tail)], diameter=d, EA=EA,
+                 density=density, material="cord",
+                 features=[{"type": "fixed", "s": 0.0, "motion": table},
+                           {"type": "knot", "s": above, "diameter": 2 * R_b, "hole": hole}])
+    sc.save(os.path.join(folder, "knot.json"))
+
+    w = density * math.pi * r ** 2 * G
+    return sc, {"hole_d": hole_d, "bead_d": bead_d, "fits": R_b < R_h, "hold": hold,
+                "T_held": EA * (D - gap) / above, "D": D, "gap": gap, "z_rest": z_rest, "z_bead": z_bead,
+                "above": above, "tail": tail, "w": w, "R_b": R_b, "R_h": R_h, "thickness": thickness,
+                "settle": settle, "ramp": ramp, "dwell": dwell, "substep": substep, "spacing": spacing,
+                "hole_point": np.zeros(3), "hole_normal": np.array([0.0, 0.0, -1.0]), "u_pull": u_pull}

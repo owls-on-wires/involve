@@ -100,6 +100,21 @@ that feature's angle-weighted pseudo-normal (precomputed per face,
 pseudo_normals), not by the picked face's normal, which is wrong on the far
 side of a sharp edge (rung 1.3).
 
+Seats (rung 1.5): a particle's contact is one plane, through one normal.  A
+particle touching several features of a body at once from different
+directions - a knot bead on the rim of a hole it does not fit, a cord in a
+V - has no single closest point: held to one rim edge's tangent plane, a
+bead was slid by the cord's pull into the opposite rim, pushed back, and so
+on until the cord blew up.  contact_query gathers every feature within
+SEAT_BAND of the closest distance (a BVH box query, float32) and, if two of
+their directions differ by more than SEAT_ANGLE_DEG and they share a side,
+holds the particle to the plane whose normal is their weighted mean, at the
+depth that clears all of them: a centred bead's seat is the hole's axis.
+The gate keeps every convex surface (and gently concave one) on the closest
+feature, exactly as before.  Contact particles query it in k_cable_known
+every pass; the refresh and the catch query it only for the body they
+chose, after the closest feature has decided there is a contact.
+
 The turning stretch (rung 1.3's known error, solved in rung 1.4): linearised
 once per substep, a segment that TURNS through alpha in a substep ends
 L alpha^2 / 2 longer than the solve allowed for (|d + du| = L + n.du +
@@ -156,6 +171,25 @@ SLIDE_EPS = wp.constant(f64(1e-10))
 # Newton passes' matrix, as a fraction of EA / length (a preconditioner: it
 # does not move the passes' fixed point).
 TFLOOR = wp.constant(f64(1e-4))
+# contact_query's seat (rung 1.5): features within SEAT_BAND x the closest
+# distance count as touching a particle at once; if two of their directions
+# differ by more than SEAT_ANGLE_DEG the particle is seated and its contact
+# normal is their weighted mean.  The band is wide so that the mean turns
+# smoothly as a bead moves off its seat's centre (2 % was tried first: the
+# normal swung from the axis to 30 deg over a few microns of offset, and the
+# cord's pull threw the bead about); 20 % keeps a convex facet's neighbour
+# within atan(sqrt(2 x 0.2 + 0.2^2)) = 34 deg (contact_query), and 45 deg is
+# above that and far below a seat's spread (a 2d bead on a 1.2d hole: 74 deg
+# across the rim; a 60 deg V: 120 deg).
+SEAT_BAND = wp.constant(f64(0.2))
+SEAT_ANGLE_DEG = 45.0
+SEAT_COS = wp.constant(f64(math.cos(math.radians(SEAT_ANGLE_DEG))))
+# ... and only if their weighted mean is at least this long: the contacts
+# share a side, as in a seat (0.8 for the bead's rim, 0.5 for a 60 deg V).
+# Below it they surround the particle - a cord on the axis of a tube it
+# nearly fills sees the whole wall at once, and the mean of those normals is
+# noise - and the closest feature is used, as before.
+SEAT_SPAN = wp.constant(f64(0.3))
 
 
 # ---------------------------------------------------------------------------
@@ -243,14 +277,16 @@ def closest_point_triangle(p: vec3d, a: vec3d, b: vec3d, c: vec3d):
 
 
 @wp.func
-def face_distance(pl: vec3d, b: int, face: int,
-                  mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
-                  vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int),
-                  fpn: wp.array(dtype=vec3d)):
+def face_feature(pl: vec3d, b: int, face: int,
+                 mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                 vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int),
+                 fpn: wp.array(dtype=vec3d)):
     """Signed distance (float64) from a body-frame point to one face of the
-    body's mesh, with the outward unit direction from the closest point.  The
-    float32 mesh query only chooses the face; a particle on a 0.5 m body
-    penetrates by tens of nanometres per substep, below float32 there."""
+    body's mesh, with the outward unit direction from the closest point, the
+    closest point, and the feature it lies on (closest_point_triangle's code;
+    0 also for the seam guard's plane).  The float32 mesh query only chooses
+    the face; a particle on a 0.5 m body penetrates by tens of nanometres
+    per substep, below float32 there."""
     gf = face_off[b] + face
     vo = vert_off[b]
     a = mverts[vo + mfaces[3 * gf]]
@@ -275,7 +311,7 @@ def face_distance(pl: vec3d, b: int, face: int,
     pp = pl - n * hp
     tol = f64(1e-6) * wp.max(wp.length(bb - a), wp.max(wp.length(cc - a), wp.length(cc - bb)))
     if wp.length(pp - c) <= tol:
-        return hp, n, pp
+        return hp, n, pp, 0
     d = pl - c
     dist = wp.length(d)
     # The sign: inside or outside.  Where the closest point is the face's
@@ -301,7 +337,186 @@ def face_distance(pl: vec3d, b: int, face: int,
     dirn = n
     if dist > f64(1e-12):
         dirn = d * (sgn / dist)
-    return sgn * dist, dirn, c
+    return sgn * dist, dirn, c, feat
+
+
+@wp.func
+def face_distance(pl: vec3d, b: int, face: int,
+                  mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                  vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int),
+                  fpn: wp.array(dtype=vec3d)):
+    """face_feature without the feature: (signed distance, outward
+    direction, closest point)."""
+    sd, dirn, c, feat = face_feature(pl, b, face, mverts, mfaces, vert_off, face_off, fpn)
+    return sd, dirn, c
+
+
+@wp.func
+def closest_point_triangle32(a: wp.vec3, b: wp.vec3, c: wp.vec3):
+    """closest_point_triangle in float32, for the origin (the caller has put
+    the query point there): the closest point and its feature code."""
+    ab = b - a
+    ac = c - a
+    ap = -a
+    d1 = wp.dot(ab, ap)
+    d2 = wp.dot(ac, ap)
+    if d1 <= 0.0 and d2 <= 0.0:
+        return a, 1
+    bp = -b
+    d3 = wp.dot(ab, bp)
+    d4 = wp.dot(ac, bp)
+    if d3 >= 0.0 and d4 <= d3:
+        return b, 2
+    vc = d1 * d4 - d3 * d2
+    if vc <= 0.0 and d1 >= 0.0 and d3 <= 0.0:
+        return a + ab * (d1 / (d1 - d3)), 4
+    cp = -c
+    d5 = wp.dot(ab, cp)
+    d6 = wp.dot(ac, cp)
+    if d6 >= 0.0 and d5 <= d6:
+        return c, 3
+    vb = d5 * d2 - d1 * d6
+    if vb <= 0.0 and d2 >= 0.0 and d6 <= 0.0:
+        return a + ac * (d2 / (d2 - d6)), 5
+    va = d3 * d6 - d5 * d4
+    if va <= 0.0 and (d4 - d3) >= 0.0 and (d5 - d6) >= 0.0:
+        return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6))), 6
+    denom = 1.0 / (va + vb + vc)
+    return a + ab * (vb * denom) + ac * (vc * denom), 0
+
+
+@wp.func
+def seat_hit(p: wp.vec3, mesh_id: wp.uint64, face: int):
+    """One face as contact_query's gathering sees it, from the float32 mesh
+    the BVH holds: the unsigned distance from p (body frame, float32) to
+    it, the unit direction from its closest point to p, and the feature
+    code.  Float32 because float64 for every face in the box, at the RTX
+    3090 Ti's 1/64 rate, cost ~1.5 ms per particle query (a seated bead on
+    a 64-gon hole's rim gathers 256 faces): one bead made a substep 10x
+    slower.  The error is float32's on the body-frame coordinates, 3e-8 m
+    on a 0.5 m body, inside the precision target (1e-7 of the scene); it
+    moves a seat's normal and depth, never whether a convex surface is
+    one.  Unsigned, with the direction from the feature to the point: the
+    point is outside the body (contact_query's sd0 > 0), and face_feature's
+    pseudo-normal sign is right only for the mesh's closest feature - for
+    another face's closest point it can flip both the sign and the
+    direction (a cord particle on a hole's axis was given a rim edge
+    'behind' it and a seat 1.6 m deep)."""
+    m = wp.mesh_get(mesh_id)
+    a = m.points[m.indices[3 * face]] - p
+    bb = m.points[m.indices[3 * face + 1]] - p
+    cc = m.points[m.indices[3 * face + 2]] - p
+    c, feat = closest_point_triangle32(a, bb, cc)
+    dist = wp.length(c)
+    dirn = wp.normalize(wp.cross(bb - a, cc - a))
+    if dist > 1e-30:
+        dirn = -c / dist
+    return dist, dirn, feat
+
+
+@wp.func
+def contact_query(pl: vec3d, b: int, face: int, r: f64, mesh_id: wp.uint64,
+                  mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                  vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int),
+                  fpn: wp.array(dtype=vec3d), fown: wp.array(dtype=int)):
+    """A particle of radius r against body b's mesh, at body-frame point pl,
+    the float32 query having picked `face`: (signed distance, outward unit
+    normal, closest point), in the form face_distance gives them - the
+    caller's contact sits at cl + normal r, its depth is r - distance.
+
+    Usually that is face_distance's answer for the closest feature, exactly.
+    The exception is a SEAT (rung 1.5): a particle touching several features
+    of the body at once from different directions - a knot bead on the rim
+    of a hole it does not fit, a cord in a V.  There the closest point is
+    not one point: a bead centred over a round hole is equally close to the
+    whole rim, the float32 pick names any rim edge, and held to that one
+    edge's tangent plane (37 deg from the hole's axis for a 2d bead on a
+    1.2d hole) the cord's pull slid it along the plane into the opposite
+    rim, the refresh pushed it out of that one, and so on: the segment under
+    the bead read 30 - 700 N on a 2 N cord and blew up at landing.  So every
+    feature of the mesh within SEAT_BAND x the closest distance is gathered
+    (a BVH box query, float32: seat_hit; a hit on an edge or a vertex
+    weighted by 1 / the faces sharing it, `fown`, so each counts once), and
+    if two of their directions differ by more than the seat angle
+    (SEAT_COS) and their weighted mean is at least SEAT_SPAN long (they
+    share a side; a cord on a tube's axis is surrounded, not seated), the
+    contact's normal is their mean,
+    weighted 1 at the closest distance falling to 0 at the band's edge, and
+    its depth along that normal is the move along it that clears every one
+    of them, max_k (r - d_k) / (n . n_k), each linearised: the plane a
+    seated sphere is held to.  Centred in a round seat the normal is the
+    seat's axis; pushed off centre the near side's contacts weigh more and
+    tilt it back.
+
+    Why the gate.  A convex surface never qualifies: a particle at distance
+    h from a face sees a neighbouring facet's closest point (their shared
+    edge, x along the face) at sqrt(h^2 + x^2), inside the band only for
+    x < h sqrt(2 b + b^2), i.e. at most atan(sqrt(2 b + b^2)) = 34 deg from
+    the face's normal at b = SEAT_BAND = 0.2, under the 45 deg gate; the
+    edge's two faces give the same point.  There the answer is
+    face_distance's, bit for bit - rungs 1.1 - 1.4, whose cords touch only
+    convex surfaces, are unchanged.  A concave surface whose radius is
+    comparable to the particle's distance from it IS gathered as a seat: a
+    cord pressed against the wall of a hole little wider than itself sees
+    up to +-90 deg of the wall within the band, and its plane is then the
+    one whose normal is their mean - the smooth hole's radial normal, not
+    one facet's.  A centre inside the body (sd0 <= 0) is never a seat: it
+    is pushed out along the closest feature, as before.
+
+    What it does not model: the seat's friction.  The particle is held to
+    one plane through one normal load, the sum of the seat's along that
+    normal; a wedge's contacts press harder than that (by 1 / cos of the
+    half-angle), and their friction, along the seat, is that much larger
+    (known limitations)."""
+    sd0, n0, c0, f0 = face_feature(pl, b, face, mverts, mfaces, vert_off, face_off, fpn)
+    # A centre inside the body is a deep penetration, pushed out along the
+    # closest feature as before; a seat is a centre outside touching several.
+    if sd0 <= f64(0.0):
+        return sd0, n0, c0
+    band = SEAT_BAND * sd0
+    reach = sd0 + band
+    h = reach * f64(1.0 + 1e-6) + f64(1e-9)
+    hv = vec3d(h, h, h)
+    query = wp.mesh_query_aabb(mesh_id, to_f32(pl - hv), to_f32(pl + hv))
+    k = int(0)
+    acc = wp.vec3()
+    wsum = float(0.0)
+    mind = float(1.0)
+    n0f = to_f32(n0)
+    p32 = to_f32(pl)
+    lim = wp.float32(sd0 + band)
+    bandf = wp.float32(band)
+    sd0f = wp.float32(sd0)
+    while wp.mesh_query_aabb_next(query, k):
+        dist, dn, ft = seat_hit(p32, mesh_id, k)
+        if dist <= lim:
+            mind = wp.min(mind, wp.dot(dn, n0f))
+            share = int(1)
+            if ft > 0:
+                share = fown[6 * (face_off[b] + k) + ft - 1]
+            w = (float(1.0) - (dist - sd0f) / bandf) / float(share)
+            acc = acc + dn * w
+            wsum = wsum + w
+    if mind >= wp.float32(SEAT_COS) or wp.length(acc) < wp.float32(SEAT_SPAN) * wsum:
+        return sd0, n0, c0
+    nbf = wp.normalize(acc)
+    # the move along the seat's normal that clears every gathered feature
+    s32 = float(-1.0e30)
+    rf = wp.float32(r)
+    query2 = wp.mesh_query_aabb(mesh_id, to_f32(pl - hv), to_f32(pl + hv))
+    k2 = int(0)
+    while wp.mesh_query_aabb_next(query2, k2):
+        dist2, dn2, ft2 = seat_hit(p32, mesh_id, k2)
+        if dist2 <= lim:
+            cs = wp.dot(nbf, dn2)
+            if cs > float(0.1):
+                s32 = wp.max(s32, (rf - dist2) / cs)
+    if s32 < float(-1.0e29):
+        return sd0, n0, c0
+    nb = wp.normalize(to_f64(nbf))
+    s = f64(s32)
+    land = pl + nb * s
+    return r - s, nb, land - nb * r
 
 
 @wp.func
@@ -883,7 +1098,8 @@ def k_cable_known(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), ctype: wp.
                   Xp: wp.array(dtype=vec3d), Qp: wp.array(dtype=wp.quatd), ftarget: wp.array(dtype=vec3d),
                   rad: wp.array(dtype=f64), mesh: wp.array(dtype=wp.uint64),
                   mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
-                  vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d), margin: f64,
+                  vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
+                  fown: wp.array(dtype=int), margin: f64,
                   dt: f64, theta: f64, dv_known: wp.array(dtype=vec3d), cnormal: wp.array(dtype=vec3d),
                   dv_slip: wp.array(dtype=vec3d), cn_slip: wp.array(dtype=vec3d),
                   dv: wp.array(dtype=vec3d), use_iter: int, cub: wp.array(dtype=vec3d)):
@@ -947,7 +1163,7 @@ def k_cable_known(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), ctype: wp.
             pm = pl0 * (f64(1.0) - theta) + pl1 * theta
             q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pm), wp.float32(rad[i] + margin))
             if q.result:
-                sd, dirn, cl = face_distance(pm, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
+                sd, dirn, cl = contact_query(pm, b, q.face, rad[i], mesh[b], mverts, mfaces, vert_off, face_off, fpn, fown)
                 ns = wp.quat_rotate(Q[b], dirn)
                 ps = body_point(X[b], Q[b], cl + dirn * rad[i])
             cn_slip[i] = ns
@@ -1151,7 +1367,7 @@ def k_contact_catch(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
                     mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64),
                     mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                     vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
-                    margin: f64, cfmode: wp.array(dtype=int), ckt: wp.array(dtype=f64)):
+                    fown: wp.array(dtype=int), margin: f64, cfmode: wp.array(dtype=int), ckt: wp.array(dtype=f64)):
     """Between passes (rung 1.4): a free particle whose iterate ends inside a
     body - closer to its surface than its radius - becomes a slipping
     contact, held to the tangent plane at its end's closest point, so the
@@ -1182,9 +1398,8 @@ def k_contact_catch(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
     r = rad[i]
     xe = x[i] + (v[i] + dv[i] * theta) * dt
     best = int(-1)
+    best_face = int(-1)
     best_depth = f64(0.0)
-    best_dir = vec3d()
-    best_cl = vec3d()
     for b in range(nb):
         if mesh[b] == wp.uint64(0):
             continue
@@ -1199,10 +1414,15 @@ def k_contact_catch(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
         if depth > best_depth:
             best_depth = depth
             best = b
-            best_dir = dirn
-            best_cl = cl
+            best_face = q.face
     if best < 0:
         return
+    # caught: its plane, a seat's if it is seated (contact_query; only here,
+    # once the closest feature says it entered - the seat's gathering is the
+    # costly part of a query)
+    plb = body_local(X[best], Q[best], xe)
+    sdb, best_dir, best_cl = contact_query(plb, best, best_face, r, mesh[best], mverts, mfaces, vert_off, face_off,
+                                           fpn, fown)
     n = wp.quat_rotate(Q[best], best_dir)
     land = best_cl + best_dir * r
     ctype[i] = C_SLIP
@@ -1263,7 +1483,7 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
                         mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64), bmat: wp.array(dtype=int),
                         mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                         vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
-                        mu_table: wp.array2d(dtype=f64), margin: f64, release_margin: f64,
+                        fown: wp.array(dtype=int), mu_table: wp.array2d(dtype=f64), margin: f64, release_margin: f64,
                         cfmode: wp.array(dtype=int), ckt: wp.array(dtype=f64), cslide: wp.array(dtype=f64)):
     """After the cable solve: refresh every particle's contact.  A particle in
     contact: read its reaction; a pull away from the surface releases it
@@ -1308,6 +1528,7 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
         ckt[i] = f64(0.0)
         cfmode[i] = 0
     best = int(-1)
+    best_face = int(-1)
     best_depth = f64(-1.0e30)
     best_n = vec3d()
     best_land = vec3d()
@@ -1325,8 +1546,16 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
         if depth > best_depth:
             best_depth = depth
             best = b
-            best_n = wp.quat_rotate(Q[b], dirn)
-            best_land = cl + dirn * r
+            best_face = q.face
+    if best >= 0:
+        # the chosen body's contact, a seat's if the particle is seated
+        # (contact_query), queried once, for that body only
+        plb = body_local(X[best], Q[best], x[i])
+        sdb, dirb, clb = contact_query(plb, best, best_face, r, mesh[best], mverts, mfaces, vert_off, face_off,
+                                       fpn, fown)
+        best_depth = r - sdb
+        best_n = wp.quat_rotate(Q[best], dirb)
+        best_land = clb + dirb * r
     if best < 0:
         ctype[i] = C_FREE
         cbody[i] = -1
@@ -1823,6 +2052,34 @@ def pseudo_normals(tm):
     return out.reshape(-1, 3)
 
 
+def feature_shares(tm):
+    """For each face, six counts in face_feature's order (vertices a b c,
+    edges ab ac bc): how many faces share that vertex or edge.
+    contact_query gathers every face near a particle; a closest point on an
+    edge or a vertex is the closest point of every face incident to it, so
+    each face's hit there is weighted by 1 / that count and the feature
+    counts once in all.  (Counting it only from one 'owner' face fails: the
+    owner's own closest point is often elsewhere - 63 of a hole rim's 64
+    corners were never counted, and the one that was tilted a centred
+    bead's seat by 0.7 deg.)"""
+    F = np.asarray(tm.faces, np.int64)
+    vcount = np.zeros(len(tm.vertices), np.int64)
+    for k in range(3):
+        np.add.at(vcount, F[:, k], 1)
+    ecount = {}
+    for f in range(len(F)):
+        for u, v in ((F[f, 0], F[f, 1]), (F[f, 0], F[f, 2]), (F[f, 1], F[f, 2])):
+            key = (min(u, v), max(u, v))
+            ecount[key] = ecount.get(key, 0) + 1
+    out = np.zeros((len(F), 6), np.int32)
+    for f in range(len(F)):
+        for k in range(3):
+            out[f, k] = vcount[F[f, k]]
+        for k, (u, v) in enumerate(((F[f, 0], F[f, 1]), (F[f, 0], F[f, 2]), (F[f, 1], F[f, 2]))):
+            out[f, 3 + k] = ecount[(min(u, v), max(u, v))]
+    return out.reshape(-1)
+
+
 def sample_surface(tm, spacing, subset=None):
     """Deterministic surface samples: the mesh's vertices plus a grid on each
     face at about `spacing`, optionally restricted to a region of the body
@@ -1898,6 +2155,7 @@ class Solver:
         self.trimeshes = []
         X, Q, kind, inv_m, I_b, invI_b, axis, bound, mesh_id, bmat = [], [], [], [], [], [], [], [], [], []
         mverts, mfaces, vert_off, face_off, fpns = [], [], [], [], []
+        coms, fowns = [], []
         for b in sc.bodies:
             tm = None
             path = sc.mesh_path(b)
@@ -1926,6 +2184,7 @@ class Solver:
                 mverts.append(np.asarray(tm.vertices, float))
                 mfaces.append(np.asarray(tm.faces, np.int32))
                 fpns.append(pseudo_normals(tm))
+                fowns.append(feature_shares(tm))
                 pts = wp.array(np.asarray(tm.vertices, np.float32), dtype=wp.vec3, device=DEVICE)
                 idx = wp.array(np.asarray(tm.faces, np.int32).flatten(), dtype=wp.int32, device=DEVICE)
                 wm = wp.Mesh(points=pts, indices=idx)
@@ -1937,6 +2196,7 @@ class Solver:
                 mesh_id.append(0)
                 bound.append(0.0)
             self.trimeshes.append(tm)
+            coms.append(com)
             q = np.asarray(b.quaternion, float)
             X.append(np.asarray(b.position, float) + quat_rotate(q, com))
             Q.append(q)
@@ -1948,12 +2208,18 @@ class Solver:
             axis.append(np.asarray(b.axis, float) / np.linalg.norm(b.axis) if b.axis is not None else np.array([0, 0, 1.0]))
             bmat.append(self.materials[b.material])
         self.body_index = {b.name: i for i, b in enumerate(sc.bodies)}
+        # Each body's com in its scene frame: the solver's X is the com, so a
+        # point given in the scene's body frame (a monitor's hole) is at
+        # X + R (point - com) in the world.
+        self.body_com = np.array(coms).reshape(-1, 3)
         mv = np.concatenate(mverts) if mverts else np.zeros((1, 3))
         mf = np.concatenate(mfaces).flatten() if mfaces else np.zeros(3, np.int32)
         self.mverts = wp.array(mv, dtype=vec3d, device=DEVICE)
         self.mfaces = wp.array(mf.astype(np.int32), dtype=int, device=DEVICE)
         fp = np.concatenate(fpns) if fpns else np.zeros((6, 3))
         self.fpn = wp.array(fp, dtype=vec3d, device=DEVICE)
+        fo = np.concatenate(fowns) if fowns else np.zeros(6, np.int32)
+        self.fown = wp.array(fo.astype(np.int32), dtype=int, device=DEVICE)
         self.vert_off = wp.array(np.array(vert_off or [0], np.int32), dtype=int, device=DEVICE)
         self.face_off = wp.array(np.array(face_off or [0], np.int32), dtype=int, device=DEVICE)
 
@@ -2250,8 +2516,8 @@ class Solver:
             known_inputs = [
                 self.x, self.v, self.ctype, self.cbody, self.clocal, self.cnormal_local,
                 self.X, self.Q, self.Xp, self.Qp, self.ftarget, self.rad, self.mesh_id,
-                self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.settings.contact_margin,
-                dt, th, self.dv_known, self.cnormal, self.dv_slip, self.cn_slip, self.dv]
+                self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown,
+                self.settings.contact_margin, dt, th, self.dv_known, self.cnormal, self.dv_slip, self.cn_slip, self.dv]
             wp.launch(k_cable_known, dim=n, device=DEVICE, inputs=known_inputs + [0, self.cub])
             # The passes (rungs 1.2, 1.4): trial solves, each followed by a
             # contact update from its result - release / stick -> slip and
@@ -2296,7 +2562,7 @@ class Solver:
                         self.x, self.v, self.dv, dt, th, self.rad, self.ctype, self.cbody, self.clocal,
                         self.cnormal_local, self.cnormal, self.fric_force,
                         self.dv_slip, self.cn_slip, nb, self.X, self.Q, self.mesh_id, self.bound,
-                        self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn,
+                        self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown,
                         self.settings.contact_margin, self.cfmode, self.ckt])
             # cn_used: the normal each particle's last solve constrained
             # (the slip plane's for a slipping one), which its reaction is along.
@@ -2309,7 +2575,7 @@ class Solver:
                     self.x, self.xp, self.v, dt, self.Xp, self.Qp, self.rad, self.pmat, self.ctype, self.cbody, self.clocal,
                     self.cnormal_local, self.cn_used, self.cN, self.fric_force, self.reaction,
                     self.contact_depth, nb, self.X, self.Q, self.mesh_id, self.bound, self.bmat,
-                    self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.mu_table,
+                    self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown, self.mu_table,
                     self.settings.contact_margin, self.settings.release_margin, self.cfmode, self.ckt, self.cslide])
         if self.ns:
             wp.launch(k_body_body_detect, dim=self.ns, device=DEVICE, inputs=[

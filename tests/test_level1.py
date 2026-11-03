@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 import level1
+from involve.monitors import Monitors
 from involve.solver import Solver
 
 
@@ -365,3 +366,84 @@ def test_1_4_lip(tmp_path, mu):
     assert np.all(np.abs(th - ans["bend"]) < math.radians(1.0)), (math.degrees(th.min()), math.degrees(th.max()))
     assert len(ts) * dt >= ans["run"] - dt
     assert np.all(np.abs(rel) < 0.05), (ratio[j], ans["ratio"])
+
+
+def _knot_run(folder, hole_d):
+    """Rung 1.5's run: the scene (level1.knot), every substep's state
+    through the monitors, and the record the test reads - the time, the
+    bead's centre, its side of the hole's plane, and the pulled run's
+    tension at its middle segment."""
+    sc, ans = level1.knot(folder, hole_d=hole_d)
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    (kn,) = mon.knots
+    kb = kn["particle"]
+    mid = kb // 2                     # the pulled run is particles 0 .. kb (particle 0 its end)
+    n = int(round((ans["settle"] + ans["ramp"] + ans["dwell"]) / ans["substep"]))
+    ts, xb, side, Tm = [], [], [], []
+    for _ in range(n):
+        sol.substep()
+        st = sol.state()
+        mon.check(st)
+        ts.append(st["t"])
+        xb.append(st["x"][kb])
+        side.append(float(np.dot(st["x"][kb] - ans["hole_point"], ans["hole_normal"])))
+        Tm.append(st["tension"][mid])
+    assert np.all(np.isfinite(sol.x.numpy()))
+    return sc, ans, mon, np.array(ts), np.array(xb), np.array(side), np.array(Tm)
+
+
+def test_1_5_knot(tmp_path):
+    """Rung 1.5, calibration case 6, and the knot_through monitor's negative
+    test: a bead of 2d on a cord of d, pulled against a hole in a fixed
+    plate (level1.knot: the bead under the plate, the cord pulled up
+    through the hole by a prescribed displacement that would load it to
+    1.2 x 100 N if the bead holds, the pulled run leaning 1 deg).  The same
+    scene twice, only the hole changed:
+
+    - 1.2 d: the bead HOLDS 100 N.  knot_through is silent for the whole
+      run; the pulled run's tension reaches the 100 N and stays at or above
+      it for the whole dwell (the pull has stopped; nothing else holds the
+      cord); the bead ends seated on the rim - its centre within one cord
+      radius of the rest height the generator derives from the bead's and
+      the hole's radii, not wedged into the hole.
+    - 3 d: the bead PASSES.  knot_through fires, exactly once, at the
+      substep in which the bead's centre crossed the hole's plane; the bead
+      ends with its whole sphere past the plate's far face; and the pulled
+      run never carried more than 1 % of the 100 N (the hole never took
+      the load: the pull slid the cord through it).
+
+    The second run is the monitor's negative test (INVOLVE-GOAL.md: a
+    monitor that has never fired is untested); the first is its silence
+    where it must be silent.  The tension is read raw per substep: the
+    hold is a static load at the end of a slow pull, and the windowed reads
+    of rungs 1.1 - 1.4 are about comparing two sides to 0.1 % - 5 %, not
+    about a load reaching a bound."""
+    # --- 1.2 d: holds
+    sc, ans, mon, ts, xb, side, Tm = _knot_run(str(tmp_path / "hold"), 1.2)
+    assert not ans["fits"]
+    dwell = ts >= ans["settle"] + ans["ramp"]
+    r = sc.cables[0].diameter / 2
+    print(f"hole 1.2 d: events {[e.as_dict() for e in mon.events]}; pulled run at the dwell "
+          f"{Tm[dwell].min():.3f}..{Tm[dwell].max():.3f} N (hold {ans['hold']} N, the pull's stretch alone "
+          f"{ans['T_held']:.3f} N); bead centre z {xb[-1, 2] * 1e3:.4f} mm, rest {ans['z_rest'] * 1e3:.4f} mm, "
+          f"{np.hypot(*xb[-1, :2]) * 1e6:.2f} um off the axis; nearest the plane {side.min() * 1e3:.4f} mm")
+    assert mon.events == []
+    assert np.all(Tm[dwell] >= ans["hold"]), Tm[dwell].min()
+    assert abs(xb[-1, 2] - ans["z_rest"]) < r, (xb[-1, 2], ans["z_rest"])
+
+    # --- 3 d: passes
+    sc, ans, mon, ts, xb, side, Tm = _knot_run(str(tmp_path / "pass"), 3.0)
+    assert ans["fits"]
+    h = ans["thickness"] / 2
+    crossed = np.where(side < 0)[0]
+    print(f"hole 3 d: events {[e.as_dict() for e in mon.events]}; bead crossed the plane at "
+          f"t = {ts[crossed[0]] if len(crossed) else None}; bead ends z {xb[-1, 2] * 1e3:.4f} mm "
+          f"(its bottom {(xb[-1, 2] - ans['R_b']) * 1e3:.4f} mm, far face {h * 1e3:.4f} mm); "
+          f"pulled run peak {Tm.max():.5f} N")
+    assert len(mon.events) == 1, mon.events
+    (e,) = mon.events
+    assert e.monitor == "knot_through" and e.cable == sc.cables[0].name and e.body == "plate"
+    assert len(crossed) and e.t == ts[crossed[0]], (e.t, ts[crossed[0]] if len(crossed) else None)
+    assert xb[-1, 2] - ans["R_b"] > h
+    assert Tm.max() < 0.01 * ans["hold"], Tm.max()

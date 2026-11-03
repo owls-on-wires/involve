@@ -68,7 +68,7 @@ Everything a run needs; nothing a run could derive.
 |---|---|---|
 | **Body** | name, mesh, density or (mass, COM, inertia), kind: `fixed` / `free` / `driven`, initial pose, material | Meshes are watertight and in the body's own frame. Contact uses the mesh exactly: no convex hulls, no primitives. |
 | **Cable** | name, polyline of 3-D points at the collapsed state, diameter, EA (axial stiffness), bending stiffness (may be ~0), material, features | The polyline is the real route: through the holes, round the collar, into the groove. Involve resamples it. |
-| **Cable feature: knot** | arc position, effective diameter | A bead on the cable that collides as a sphere of that diameter. It holds because it does not fit through the hole. Nothing pins it. |
+| **Cable feature: knot** | arc position, effective diameter, optional `hole` (body, point, normal) | A bead on the cable that collides as a sphere of that diameter. It holds because it does not fit through the hole. Nothing pins it. The `hole` is only for the `knot_through` monitor: the plane, in the body's frame, the bead must stay on the normal's side of. |
 | **Cable feature: pin** | arc position, body, point in the body | A particle fixed to a body. The only non-emergent attachment. Used where a sub-millimetre detail (a capstan wrap) is modelled separately; every pin reports the tension ratio across it. |
 | **Cable feature: end** | free / knot / pin | |
 | **Cable feature: fixed** | arc position, optional `motion` table [[t, dx, dy, dz], ...] | A particle held to the world; with `motion`, moved by that displacement from its start (piecewise linear). A prescribed-displacement cable end: for calibration pulls only, like a prescribed drive angle. |
@@ -147,7 +147,7 @@ a value. These are the failures Involve exists to catch:
 | `cable_off_groove` | a particle in a drum zone further than half a pitch from its groove's helix, or riding on another turn |
 | `cable_climb` | a drum-wound segment whose radius exceeds the winding radius plus one diameter: a coil on top of a coil |
 | `pin_ratio` | at a pin: tension ratio across it vs the e^(μθ) capacity the scene declares for the wrap it stands in for |
-| `knot_through` | a knot bead whose arc position has passed its hole |
+| `knot_through` | a knot bead whose centre has passed its hole: crossed the plane its `hole` names (rung 1.5, design record) |
 | `path_invalid` | at t = 0: a cable intersecting a body, or a segment spanning a wall (routed through solid) |
 | `penetration` | any contact deeper than the resolution target (a solver failure, not a design one) |
 | `body_jam` | a driven body's drive at its limit while the stroke's expected motion is absent |
@@ -429,6 +429,17 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   substep whose passes have not converged applies up to (this slide / last
   slide) x mu N.  Stopping is a slide under 0.1 nm a substep (then the
   particle sticks), so a slipping particle may creep that much.
+- A seat (a particle touching several features of one body from different
+  directions: a knot on a hole's rim, a cord in a V) is held to one plane,
+  normal the weighted mean of the features' directions, through one normal
+  load (contact_query, rung 1.5).  What holds it is right; its friction is
+  not: the seat's contacts press harder than that load (by 1 / cos of the
+  seat's half-angle) and their friction along the seat is that much larger,
+  and the plane leaves the particle free to slide across the seat, which
+  the real wedge would not (the refresh tilts the plane back as it moves
+  off-centre).  A cord sliding along a V groove gets mu N, not mu N /
+  cos(half-angle).  The seat is gathered in float32 body coordinates
+  (3e-8 m on a 0.5 m body).
 - Contacts are released inside a substep only from pass 2 to the third
   from last (`FIRST_DECISION`, `FREEZE` in solver.py), so with fewer than
   five `friction_iterations` (the default 4) a contact whose reaction pulls
@@ -610,3 +621,54 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   damping's drag, known limitations); bend 90.0 deg; 9.4 ms a substep at
   5400 particles, 4 minutes a run.  Rung 1.1 now runs Newton passes too
   (25.6 s -> 43 s); rungs 1.2 and 1.3 are faster (partitioned solve).
+- 2026-11-03 (rung 1.5): physics model, one change, found by the first
+  scene with a particle larger than its neighbours' spacing and a contact
+  that is not one point: a 2d knot bead (0.72 mm, one particle of a
+  0.36 mm cord at 0.3 mm spacing) pulled against a 1.2d hole in a fixed
+  plate.  The bead touches the hole's whole rim at once; the contact held
+  it to the tangent plane of the one rim edge the float32 query picked
+  (37 deg off the hole's axis), the cord's pull slid it along that plane
+  into the opposite rim, the refresh pushed it out of that one, and the
+  segment under the bead read 30 - 700 N on a 2 N cord until it blew up at
+  landing.  Change: a contact query (contact_query) gathers every feature
+  of the body within 20 % of the closest distance (BVH box query, float32,
+  each edge and vertex counted once by weighting it 1 / the faces sharing
+  it); if two of their directions differ by more than 45 deg and they
+  share a side (weighted mean at least 0.3 long), the particle is SEATED:
+  its plane's normal is their mean, weighted 1 at the closest distance to
+  0 at the band's edge, and its depth the move along that normal that
+  clears all of them.  Centred over a round hole that is the hole's axis.
+  A convex surface never qualifies (a neighbouring facet's edge is at most
+  34 deg off within the band), so every cord on a cylinder, an edge or a
+  lip gets the closest feature exactly as before.  Tried and not kept: a
+  2 % band (the normal swung from the axis to 30 deg over a few microns of
+  offset; the cord's pull threw the bead off the seat); counting each
+  edge and vertex from one 'owner' face (the owner's own closest point is
+  often elsewhere: 63 of 64 rim corners went uncounted and tilted a
+  centred bead's seat by 0.7 deg); the features' signed distances (a
+  face's pseudo-normal sign is right only for the mesh's closest feature:
+  a cord particle on the hole's axis was given a seat 1.6 m deep); the
+  gathering in float64 (1.5 ms per particle query at the 3090 Ti's 1/64
+  float64 rate: the knot scene ran 10x slower; float32 on the BVH's own
+  vertices costs ~1.5x).  The refresh and the catch query the seat only
+  for the body they chose, after the closest feature found a contact.
+  The bead's radius is the particle's own (`rad`), already in every face
+  query and landing point; that its neighbours lie inside its sphere
+  matters to nothing, since cable particles do not collide with each
+  other.  Monitors: involve/monitors.py, edge-triggered events {t,
+  monitor, cable, body, detail} from solver states, and events.csv.
+  `knot_through` fires when the bead's centre crosses the plane its knot's
+  `hole` names, not when its arc position passes the cord's crossing of
+  the plate: once a bead is through, the cord near it (its tail) may not
+  cross the plate at all, so the arc-position test has nothing to compare
+  with exactly when it matters, and a bead reaches the far side of a holed
+  plate's plane only through the hole or round the plate, both failures to
+  hold.  Scene: the bead hangs under the plate and is pulled up through it
+  (laid the other way, the tail stood on the bead as a column, buckled onto
+  the plate and threw it), the pulled run leaning 1 deg so the seat is
+  loaded off its axis (3 deg would route the cord through the hole's wall
+  at t = 0).  Result: 1.2d holds, the pulled run at 120.24 N through the
+  dwell (the pull's stretch alone: 120.00 N; the bead seats 6.4 um off the
+  axis and 4.7 um lower on the rim's near side), knot_through silent; 3d
+  passes, knot_through fires once at the substep the bead's centre
+  crossed, the pulled run never above 1.5e-4 N.
