@@ -320,10 +320,14 @@ whether a cut is legitimate has definite tests.
   which is why Involve exists to check it.
 - **Behavioural model.** The electronics term: a SPICE or IBIS model that
   describes a chip's terminals without its transistors.
-- **Co-simulation.** The component stays a running program; the solvers
-  exchange values at a fixed rate. The **Functional Mock-up Interface (FMI)**
-  packages such a component for Simulink, Modelica tools and others. The
-  tier-3 controller stepped in lockstep is co-simulation.
+- **Co-simulation.** The component stays a running program with physics
+  state of its own; two solvers exchange values at a fixed rate. The
+  **Functional Mock-up Interface (FMI)** packages such a component for
+  Simulink, Modelica tools and others. Named here for completeness; not
+  used (see "Two levels, one solve" below). The tier-3 controller stepped
+  in lockstep is not co-simulation in this sense: it carries no physics,
+  only the firmware's state, and its inputs and outputs are a sensor reading
+  and a duty cycle.
 - **Submodelling, global-local analysis.** The reverse direction: run the
   coarse system, then drive a detailed model of one region from its boundary
   values. The tier-2 capstan sub-scene at 0.05 mm is this.
@@ -430,12 +434,12 @@ What is right about it:
   load cell or an ammeter can confirm on the bench.
 - Choosing a solver per component type is what Modelica does, and it works:
   circuit elements get a stiff ODE integrator, a thermal network gets a
-  large-step implicit solve, a table gets interpolation, a controller gets
-  lockstep co-simulation.
-- It separates the two patterns cleanly: **offline** reduction (run the
-  capstan sub-scene or the field solver once, produce a table) when the
-  component passes tests 1 and 2, and **online** co-simulation when it has
-  memory the table cannot hold.
+  large-step implicit solve, a table gets interpolation, a controller is
+  stepped in lockstep.
+- It separates the reduced forms cleanly: a response map when the component
+  passes tests 1 and 2, a reduced dynamic model when it has memory the map
+  cannot hold (the forms are set out below), and no reduction at all, the
+  component resolved in the scene, when neither holds.
 
 What is wrong, or incomplete:
 
@@ -457,28 +461,118 @@ What is wrong, or incomplete:
   form, and a rung in the ladder runs both and compares. A boundary is kept
   only while that comparison holds, and the tier table records the move
   either way.
-- **Combining is not always exchange.** Where the graph has a stiff loop
-  (motor inductance against drum inertia; a cable on a light body), the
-  components cannot be co-simulated by trading values and must be merged
-  into one solve. The combiner therefore needs a merge operation, not only
-  a connect operation, chosen from the graph's structure.
+- **Combining is merging.** Where the graph has a stiff loop (motor
+  inductance against drum inertia; a cable on a light body), the components
+  cannot be coupled by trading values between two solvers and must sit in
+  one solve. Involve's answer is to make that the only case: a reduced
+  component is either a closed-form element inside the one solve, or it is
+  resolved in the scene. Two 3-D simulators exchanging values at a port is
+  not a thing it does.
 
-The architecture this leads to, two levels:
+### Two levels, one solve
+
+The architecture this leads to (decided 2026-11-03):
 
 - **Level A, the 3-D scene.** Involve as it is: rigid bodies, cables, cloth,
   deformable parts and exact contact in one state and one solve. Everything
   whose ports cannot be fixed in advance lives here.
 - **Level B, the port graph.** Reduced components (circuit, thermal network,
-  force tables, controller, reduced fluids, magnetics tables) as a
-  port-Hamiltonian or Modelica-style connector graph, with ports into level
-  A on named bodies and joints. Solved by the subcycling scheme of section
-  4; stiff loops with level A merged into its implicit solve; everything
-  else exchanged at the master step.
+  force tables and reduced dynamic models, controller, reduced fluids,
+  magnetics tables) as a port-Hamiltonian or Modelica-style connector graph,
+  with ports into level A on named bodies and joints.
+
+**No co-simulation.** Level B is not a second simulator that trades values
+with level A. Every level-B element is a closed-form law, a table with
+derivatives, or a small set of ODEs in named state variables, and all of it
+is assembled into the one implicit solve of section 4 with the scene: the
+element's port force enters the right-hand side and its derivative with
+respect to the port variables enters the matrix, exactly as a cable's
+stiffness does. Slow physics (thermal) is subcycled inside that solve, not
+run beside it. Where a component is too rich for a closed form and too
+coupled for a table, it is not co-simulated at a port: it is put in the
+scene, and the scene gets bigger. The instabilities of partitioned coupling
+(test 5) are thereby avoided by construction rather than managed.
 
 Both files generated, never typed. The scene says what is in the world; the
 graph says what has been reduced, to what, and on what evidence. Every edge
 of the graph into level A is a row in the prescribed-vs-emergent table, and
 every such row has a rung that tests the cut.
+
+### A 3-D run as a level-B element
+
+The two levels close on themselves: a level-B element may be *made* from a
+level-A run. A component is simulated resolved, alone, in its own scene; the
+result is reduced; the reduction is attached to a larger scene. The engine
+simulated apart from the transmission, then driven into the transmission as
+a map, is the familiar case. The reason to do it is cost: a capstan wrap at
+0.05 mm or a combustion cycle at microsecond steps cannot live inside a 2 s
+stroke, and a reduction is how its answer can.
+
+"The output of a simulation" can be three different things. In order of
+cost and generality:
+
+1. **A recording.** Torque against time, played back. Valid only if the
+   larger system cannot affect the component, which it almost always can:
+   the transmission's load changes the engine's speed and so its torque.
+   Involve uses recordings only where that one-way condition holds by
+   definition: motion tables and prescribed drive angles, restricted to
+   calibration inputs.
+2. **A response map.** The component swept over its port variables, settled
+   at each point, the conjugate variable recorded: torque as a function of
+   speed and throttle. Valid when the component is quasi-static at the
+   system's time scale (test 1) and the port is low-dimensional (test 2).
+   The tier-2 capstan sub-scene producing a ratio is this form. Tabulate the
+   energy or co-energy where one exists and differentiate, so the force is
+   conservative and the solve gets a consistent derivative.
+3. **A reduced dynamic model.** When the component has memory (a flexible
+   shaft's torsional modes, a thermal mass, a clutch's slip history), a map
+   is not enough and the 3-D runs are used to identify a small state-space
+   model: by step and frequency responses, or by a Craig-Bampton projection
+   of the component's modes onto its interface. Valid when the memory is
+   real and low-order (test 4). Enters the one solve as ODEs in its named
+   states.
+
+A fourth form, two 3-D scenes running at once and exchanging port values,
+is co-simulation and is excluded: if a component is too coupled for forms
+1 to 3, it goes into the scene.
+
+**What the sub-scene declares.** A scene that will be reduced carries a
+*port*: a body or a joint whose effort and flow are the exchanged pair
+(torque and speed on a shaft; force and velocity at a pin; tension and
+payout at a cord end). A sweep harness prescribes one variable of the pair
+and measures the other. Which one is prescribed matters: swept at prescribed
+speed the result is torque as a function of speed, an impedance form; at
+prescribed torque, speed as a function of torque, an admittance form. The
+larger scene needs the form whose input it can supply, and a component that
+can stall or lock is representable in only one of them. The sweep records
+its own validity with the result: the range sampled, the settling criterion
+met at each point, every input it assumed (friction, temperature, EA). That
+metadata travels with the table so the larger scene fires an extrapolation
+event when it asks outside the range, and so the comparison rung knows what
+conditions it is checking.
+
+**Where the cut fails for 3-D components.** The seven tests, two of which
+bite especially hard here. A port that is a *contact* rather than a joint
+(an engine on its mounts, a collar on its land) is a port only while the
+contact persists in the same place; if the system can lift or tilt the
+component, the port set changes and the table is meaningless. And a
+component that exchanges anything other than through its port (a cord
+passing into it, heat out of it) cannot be cut there. A drum-and-motor
+sub-scene producing torque against angle sounds like an engine map, but the
+cords leaving the drum *are* the system: the port would have to carry every
+cord's tension and payout and the drum's winding state, which is not a
+low-dimensional port, so the drum stays in the scene. A no-back mechanism is
+the opposite case: its port is a shaft, its output a one-way torque law with
+a little memory, and a resolved sub-scene of its sprag or pawl can produce a
+form-3 model for the full scene.
+
+**In Involve.** A scene gains an optional port declaration; a sweep harness
+runs a ported scene over a grid of port states and writes a map or an
+identified model with its metadata; a larger scene loads that as a level-B
+element on a named body or joint. The ladder rule applies unchanged: for
+every component reduced this way there is a rung that runs a small case both
+ways, reduced and resolved, and the reduction stays in use only while they
+agree.
 
 ## 6. Cases a mechanism-focused classical multiphysics simulator should cover
 
