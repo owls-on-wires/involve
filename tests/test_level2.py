@@ -8,7 +8,7 @@ import pytest
 
 import level2
 from involve.monitors import Monitors
-from involve.solver import COUPLING_LIMIT, CouplingUnstable, Solver
+from involve.solver import C_SLIP, C_STICK, COUPLING_LIMIT, CouplingUnstable, Solver
 
 
 def test_2_1_atwood(tmp_path):
@@ -314,3 +314,194 @@ def test_2_3_coupling_guard(tmp_path):
     assert raised is not None, "the coupling guard did not fire"
     assert Tmax < 4 * W, Tmax
     assert abs(wdt / ans["omega_dt"] - 1) < 0.02, (wdt, ans["omega_dt"])
+
+
+def check_drum(sc, ans, every=5):
+    """Run a drum scene (level2.drum) to its end and measure it
+    (test_2_4_drum says what and why); returns the measures."""
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    (gr,) = mon.grooves
+    l0 = sol.l0.numpy()
+    sigma = np.r_[0.0, np.cumsum(l0[:-1])]              # rest-length material coordinate along the cable
+    th_m = ans["th_T"] + math.pi / 2                    # the marker: a quarter turn back into the wound cord
+    dt = ans["substep"]
+    n = int(round(sc.scenario.duration / dt))
+    rec = {k: [] for k in ("t", "angle", "sig_m", "T_m", "x_end", "T_pin", "T_off", "T_max", "k_off")}
+
+    def marker(st):
+        """Where the cord crosses the marker's half-plane (the crossing
+        nearest the take-off, in the groove): its material coordinate, by
+        linear interpolation in angle, and the tension there."""
+        x = st["x"]
+        on = (st["cbody"] == gr["b"]) & np.isin(st["ctype"], (C_STICK, C_SLIP))
+        k_off = int(np.nonzero(on)[0].max())             # the last particle on the drum: the take-off
+        dth = np.angle(np.exp(1j * (np.arctan2(x[:, 1], x[:, 0]) - th_m)))
+        cross = np.nonzero((dth[:-1] > 0) & (dth[1:] <= 0) & (dth[:-1] < 0.5))[0]
+        i = int(cross[cross < k_off].max())
+        f = dth[i] / (dth[i] - dth[i + 1])
+        return sigma[i] + f * l0[i], st["tension"][i], k_off
+
+    for k in range(n):
+        sol.substep()
+        if k % every != every - 1 and k != n - 1:
+            continue
+        st = sol.state()
+        mon.check(st)
+        sm, tm, k_off = marker(st)
+        T = st["tension"]
+        rec["t"].append(st["t"])
+        rec["angle"].append(float(st["angle"][gr["b"]]))
+        rec["sig_m"].append(sm)
+        rec["T_m"].append(tm)
+        rec["x_end"].append(st["x"][-1].copy())
+        rec["T_pin"].append(T[0])
+        rec["T_off"].append(T[k_off])
+        rec["T_max"].append(float(np.max(T[:-1])) if np.all(np.isfinite(T)) else np.inf)
+        rec["k_off"].append(k_off)
+    rec = {k: np.array(v) for k, v in rec.items()}
+    assert np.all(np.isfinite(sol.x.numpy()))
+    t = rec["t"]
+    i0 = int(np.searchsorted(t, ans["settle"]))         # the last record before the drum starts turning
+    run = t >= ans["settle"]
+    # the groove's length that passed the marker: the rest length that
+    # passed it, stretched by the tension it passed at (8e-5 here)
+    payout = (rec["sig_m"][i0] - rec["sig_m"][-1]) * (1.0 + rec["T_m"][run].mean() / ans["EA"])
+    descent = float(np.dot(rec["x_end"][-1] - rec["x_end"][i0], ans["u0"]))
+    rec.update(payout=payout, descent=descent, events=list(mon.events), groove_worst=mon.groove_worst,
+               turned=rec["angle"][i0] - rec["angle"][-1])
+    return rec
+
+
+def test_2_4_drum(tmp_path):
+    """Rung 2.4, calibration case 3: a grooved drum (mk2's groove: 0.5 mm
+    pitch, 0.2 mm deep, on a 12.5 mm winding radius; level2.drum) turned
+    three turns by its angle drive at the saber's speed (the groove's helix
+    passes the take-off at 0.44 m/s), paying out mk2's 0.36 mm Spectra-like
+    cord, pinned in the groove at its far end, through a fixed fairlead ring
+    20 mm along the tangent to a 50 g mass on the run.  Nothing holds the
+    cord in the groove but its contact with the drum.
+
+    Pass (the ladder's): payout = n sqrt((2 pi r)^2 + p^2) within 0.1 %
+    and `cable_off_groove` silent.  Measured two ways:
+
+    - at the groove: the cord's material coordinate where it crosses a
+      fixed half-plane through the axis a quarter turn back from the
+      take-off (in the wound cord, in the groove), from the start of the
+      turning to the end of the dwell, times the strain it passed at -
+      the length of groove the drum unwound past that line;
+    - at the load: the mass's descent along the run, which is the payout
+      less the run's lengthening as the take-off walks n pitches up the
+      drum, away from the fairlead (level2.drum's run_change, 0.2 mm).
+      The rest of what the mass sees - the cord paid out at the run's
+      strain instead of the groove's, the cord bending through the ring -
+      is under 1e-5 of the payout here, and left in the residual.
+
+    r in the ladder's formula is the resting cord centre's radius in the
+    meshed groove (r_rest: the faceted bottom holds it 0.9 um outside the
+    12.5 mm the groove is cut for), so the test is of the payout, not of
+    the mesh's facets.
+
+    The FLEET ANGLE.  The ladder runs this rung at the saber's 38 deg; this
+    test runs it at 10 deg (mk2's max_fleet_lock_deg, the fleet its drive
+    cords may have under load), the steepest the run reaches, and
+    test_2_4_fleet_sweep takes the fleet on up to 38 deg.  At 38 deg the
+    ladder's 'cable_off_groove silent' is physically wrong for this groove:
+    a cord led off at a fleet steeper than ~12 deg (frictionless) leaves a
+    0.2 mm groove on a 12.5 mm drum over its ridge - the taut cord's
+    shortest path climbs straight out and runs over the crests - and with
+    mu = 0.1 the simulated cord does so at ~14.5 deg (INVOLVE-GOAL.md, design
+    record, rung 2.4).  The property kept is the same: the cable stays in
+    its groove where it can, and the monitor says when it cannot.
+
+    The pin (the one non-emergent attachment) reports its tension ratio,
+    the tension it holds over the tension leaving the drum, at the end:
+    it must lie within e^(+-mu theta) for the half turn still wound (a
+    stuck wrap's every particle holds at most mu N).  Also: the drum
+    turned exactly n turns, and no segment ever carried more than 4 W."""
+    sc, ans = level2.drum(str(tmp_path))
+    m = check_drum(sc, ans)
+    exp = ans["payout"]
+    exp_descent = exp - ans["run_change"]
+    W = ans["W"]
+    ratio = m["T_pin"][-1] / m["T_off"][-1]
+    cap = math.exp(ans["mu"] * 2 * math.pi * ans["wound_turns_end"])
+    print(f"drum: r_rest {ans['r_rest'] * 1e3:.6f} mm, L_turn {ans['L_turn'] * 1e3:.4f} mm, fleet "
+          f"{ans['fleet0_deg']:.2f} -> {ans['fleet1_deg']:.2f} deg (run from the take-off; "
+          f"{ans['fleet_at'](0.0):.2f} -> {ans['fleet_at'](2 * math.pi * ans['turns']):.2f} from the tangent point), "
+          f"the lay's furthest touch from the groove {ans['off_groove_lay'] * 1e6:.1f} um; "
+          f"turned {m['turned'] / (2 * math.pi):.9f} turns")
+    print(f"  payout at the groove {m['payout'] * 1e3:.4f} mm, derived {exp * 1e3:.4f} (error {m['payout'] / exp - 1:+.2e}); "
+          f"mass descent {m['descent'] * 1e3:.4f} mm, derived payout - run change {exp_descent * 1e3:.4f} "
+          f"(error {(m['descent'] - exp_descent) / exp:+.2e} of the payout)")
+    print(f"  pin ratio T_pin / T_takeoff at the end {ratio:.4f} (capacity of the {ans['wound_turns_end']} turn left: "
+          f"{1 / cap:.4f}..{cap:.4f}); T_pin {m['T_pin'].min():.4f}..{m['T_pin'].max():.4f} N, take-off "
+          f"{m['T_off'].min():.4f}..{m['T_off'].max():.4f} N, peak segment {m['T_max'].max():.4f} N (W {W:.4f})")
+    print(f"  cable_off_groove: worst touch {m['groove_worst'] * 1e6:.1f} um from the groove's centre line (half pitch "
+          f"{ans['pitch'] / 2 * 1e6:.0f}); events {[e.as_dict() for e in m['events']]}")
+    assert abs(m["turned"] / (2 * math.pi * ans["turns"]) - 1) < 1e-9
+    assert m["events"] == []
+    assert abs(m["payout"] / exp - 1) < 1e-3, (m["payout"], exp)
+    assert abs(m["descent"] - exp_descent) < 1e-3 * exp, (m["descent"], exp_descent)
+    assert 1 / cap <= ratio <= cap, ratio
+    assert m["T_max"].max() < 4 * W, m["T_max"].max()
+
+
+def test_2_4_fleet_sweep(tmp_path):
+    """Rung 2.4 at the saber's fleet angle: rung 2.4's drum and cord, the
+    fairlead ring on an arm swung down (a driven body, its angle prescribed
+    in step with the drum's, level2.drum sweep_to_deg) so that the fleet
+    rises from 10 deg at the start to the saber's 38 deg at the end of the
+    three turns, at the saber's 0.44 m/s.
+
+    What must happen, derived from the groove's geometry: the generator
+    finds the fleet at which the taut (frictionless) cord's shortest path
+    from its groove to a fairlead first leaves the groove over the ridge
+    below (fleet_critical, by bisection on the lay, ~11.6 deg).  Under it
+    the cord is held in its groove with no friction needed; with friction
+    it can be held a little further, never to 38 deg (at the take-off the
+    corner of the ridge is an edge along the groove, and a cord turned
+    over a frictionless edge keeps its angle to it: leaving the groove's
+    direction for one 38 deg off it takes a tangential force of ~0.2 T
+    there against mu N ~ 0.06 T at mu = 0.1).  So:
+
+    - cable_off_groove is silent while the fleet is under fleet_critical;
+    - it fires before the fleet reaches 38 deg;
+    - and the cord does not blow up getting there: no segment over 4 W up
+      to 20 ms after the event.
+
+    This is the property the ladder's 2.4 pass names ('cable_off_groove
+    silent' at 38 deg), checked as the physics has it: the monitor reports
+    the cord in its groove where the groove can hold it, and off it where
+    it cannot.  The run stops 20 ms after the first event (the cord then
+    rides the crests toward the drum's end; nothing more is measured)."""
+    sc, ans = level2.drum(str(tmp_path), sweep_to_deg=38.0, critical=True)
+    assert ans["fleet_deg"] < ans["fleet_critical"] < ans["sweep_to_deg"], ans["fleet_critical"]
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    W = ans["W"]
+    dt = ans["substep"]
+    n = int(round(sc.scenario.duration / dt))
+    first, T_max, fleet_silent = None, 0.0, ans["fleet_deg"]
+    for k in range(n):
+        sol.substep()
+        st = sol.state()
+        T_max = max(T_max, float(np.max(st["tension"][:-1])))
+        turned = -float(st["angle"][0])
+        ev = mon.check(st)
+        if ev and first is None:
+            first = (st["t"], ans["fleet_at"](turned), ev[0])
+        if first is None:
+            fleet_silent = ans["fleet_at"](turned)
+        if first is not None and st["t"] > first[0] + 0.02:
+            break
+    assert np.all(np.isfinite(sol.x.numpy()))
+    print(f"fleet sweep: {ans['fleet_deg']:.1f} -> {ans['sweep_to_deg']:.1f} deg (arm {math.degrees(ans['beta_end']):.2f} deg); "
+          f"derived frictionless critical {ans['fleet_critical']:.2f} deg; silent up to {fleet_silent:.2f} deg; first "
+          f"event {first[2].as_dict() if first else None} at t {first[0] if first else None}, fleet "
+          f"{first[1] if first else float('nan'):.2f} deg; events {len(mon.events)}; peak segment {T_max:.4f} N (W {W:.4f})")
+    assert first is not None, "cable_off_groove never fired on the way to 38 deg"
+    assert first[1] >= ans["fleet_critical"], first[1]
+    assert first[1] < ans["sweep_to_deg"], first[1]
+    assert first[2].monitor == "cable_off_groove" and abs(first[2].detail["zeta"]) > ans["pitch"] / 2
+    assert T_max < 4 * W, T_max

@@ -503,6 +503,28 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   is let go only after the substep, by the contact refresh.  Rung 1.4's lip
   runs eight.
 
+- A cable laid at a tension (`pretension`) must be laid along a path a
+  taut cord would take: the solver places its touching particles on the
+  surfaces and sets the rest lengths so every segment carries the laid
+  tension, but it does not relax the route.  A kink no surface supports
+  straightens in the first substep and takes the tension out of the run
+  (rung 2.4: a hand-laid climb out of a groove, 90 % of a 0.49 N run lost
+  in one substep, a blow-up within 5 ms).  Scene generators relax such
+  routes (level2.taut_lay).
+- A particle equidistant from many faces of a mesh - a cord centred in a
+  round bore it nearly fills - makes every contact query visit all of
+  them: rung 2.4's fairlead ring at a 1.5d bore (256 x 64 faces) took
+  20 ms of a 30 ms substep for the handful of particles inside it.  Bores
+  a cord runs centred through are made wider than the query's reach
+  (cord radius + contact_margin), or coarser.
+- `cable_off_groove` judges the axial offset from the groove's centre line
+  only (half a pitch), not the radius; a cord touching the drum within
+  half a pitch is in its groove or on its own ridge's flank.  The
+  transition from the groove to a fleet is resolved by the mesh's facets
+  and the particle spacing (0.3 mm against a 0.08 mm crest): the fleet at
+  which the simulated cord leaves its groove (14.5 deg on rung 2.4) is
+  that resolution's, not converged.
+
 ## Design record
 
 Decisions, with reasons, in date order. (Empty: nothing built yet.)
@@ -967,3 +989,59 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   hangs with the tension above the knot within 5.5e-8 of m g, the stretch
   0.612 um to 0.1 nm, the last second 69 nm and 3.9e-5 deg; 278 s (the
   steel case unchanged, 167 s).
+- 2026-11-03 (rung 2.4): calibration case 3 passes at a fleet of 10 deg;
+  at the saber's 38 deg the ladder's pass is physically wrong, and the
+  test checks the same property as the physics has it.  Scene: mk2's
+  groove (0.5 mm pitch, a 0.21 mm cutter 0.2 mm deep: 0.08 mm crests) cut
+  as a helical ribbon on a 12.5 mm winding radius (level2.grooved_drum,
+  1024 columns, watertight), a DRIVEN body turned three turns by an angle
+  drive at the rate that moves the helix past the take-off at 0.44 m/s;
+  mk2's 0.36 mm Spectra-like cord pinned in the groove (the anchor's pin,
+  its ratio reported), wound three and a half turns, led off downward over
+  the empty grooves to a fixed fairlead ring 20 mm along the tangent and on
+  to a 50 g mass; mu 0.1.  Scene format: `Cable.pretension`, the tension a
+  cord is laid at (rest lengths shortened by T / EA); `Body.grooves` read
+  by the new `cable_off_groove` monitor (involve/monitors.py: a touching
+  particle further than half a pitch along the axis from its groove's
+  centre line, or in another turn, the helix coordinate unwrapped along
+  the cable from the pin's turn).  Physics model, one change: a
+  pretensioned cable starts in its contacts (k_lay_contacts: particles
+  laid within LAY_TOUCH = 1 um of a body are stuck contacts on it, placed
+  on the surface, and the rest lengths are then set from those positions).
+  Started free, the wound cord fell inward under its tension in the first
+  solve (4 um for a 15 ug particle at 0.1 ms), was caught slipping with no
+  friction yet, and slid round the drum toward its load: 0.49 N fell to
+  0.06 N in one substep and the cord blew up within 5 ms.  Cables laid at
+  rest length (every rung before) are untouched.  The route itself must be
+  a taut cord's path (known limitations): the scene relaxes its take-off
+  to the shortest path clear of the groove (taut_lay), a frictionless
+  equilibrium.  Result at 10 deg (mk2's max_fleet_lock_deg; the fleet
+  rises from 5.8 deg as the take-off walks 1.5 mm up the drum): payout at
+  the groove (the cord's material coordinate crossing a fixed half-plane
+  in the wound cord, times its strain) within -2.7e-5 of n sqrt((2 pi
+  r)^2 + p^2), r the resting radius in the meshed groove (12.500896 mm);
+  the mass's descent within 9.3e-5 of the payout of the payout less the run's
+  lengthening (0.22 mm); cable_off_groove silent, the furthest touch 131 um
+  from the groove's centre (the take-off over the ridge's corner); pin
+  ratio at the end 1.035 (the decelerating ramp's 0.70 N is left stuck in
+  the wound cord near the take-off), inside the half turn's e^(+-mu pi);
+  peak segment 1.33 N (2.7 W); 91 s.  The 38 deg finding: the corner of
+  the ridge a cord leaves its groove over is an edge along the groove, and
+  a cord turned over an edge keeps its angle to it (frictionless; with
+  friction, within mu N of it), so a cord can leave a groove for a run at
+  fleet phi only by turning against the groove's lower flank first, and
+  with this groove's 0.03 mm of play and 0.02 mm of straight wall that
+  holds only to a shallow fleet.  The shortest path from the groove to a
+  fairlead (taut_lay, by bisection) leaves the groove cleanly up to 11.6
+  deg; beyond it climbs straight out and runs diagonally over the crests
+  (at 38 deg, over ten of them).  So at 38 deg 'cable_off_groove silent'
+  cannot hold, and test_2_4_fleet_sweep swings the fairlead on a driven arm
+  from 10 deg to 38 deg during the payout: the monitor is silent below the
+  derived 11.6 deg (in fact up to 14.5 deg: friction holds a little more)
+  and fires at 14.5 deg, a particle on the crest of its own ridge (zeta
+  -252 um); 76 s.  For mk2 (not changed here; its GOAL.md is its own):
+  params.csv's max_fleet_deg 40 'deep grooves; check on the prototype' -
+  Involve says a 0.2 mm groove on a 12.5 mm drum holds a cord to ~12 - 15
+  deg, so mk2's collapsed 38 deg fleet throws its strings out of their
+  grooves.  Not built: the `pin_ratio` monitor (the test reports the
+  ratio), `cable_climb` (rung 2.5).

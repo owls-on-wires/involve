@@ -24,6 +24,15 @@ velocity after the solve is its mean over the substep (u / dt), not the
 theta-method's end velocity, which alternates sign for a particle held on a
 surface.
 
+At construction (rung 2.4): cables laid at a tension (Cable.pretension)
+start in their contacts - every particle laid within LAY_TOUCH of a body
+is a stuck contact on it, placed on the surface (k_lay_contacts) - and
+their rest lengths are set from the particles as placed, so the start
+carries exactly the laid tension.  Started free, a wound cord fell inward
+under its tension in the first solve, was caught slipping with no friction
+yet and slid round the drum toward its load.  Cables laid at rest length
+are untouched.
+
 One substep:
 
 1. Bodies predict (velocities take gravity, loads, the motor and the cable
@@ -254,6 +263,14 @@ vec_dirs = wp.types.vector(length=SEAT_DIRS, dtype=wp.float32)
 # fail).  The guard (k_coupling_stiffness) raises CouplingUnstable at this
 # limit, 80 % of the measured edge.
 COUPLING_LIMIT = 1.4
+# k_lay_contacts: a particle of a pretensioned cable laid within this of
+# touching a body starts in contact with it.  A laid route is resampled at
+# the particle spacing and lies within (step^2 / 8 R) of the curve it was
+# drawn on, and a mesh's facets stand inside the round surface they stand
+# for by (facet^2 / 8 R): 0.06 - 0.12 um on rung 2.4's drum.  1 um is
+# above both and far below any clearance a route is laid with off a
+# surface it should not touch (a cord radius: 180 um for mk2's cord).
+LAY_TOUCH = 1e-6
 
 
 class CouplingUnstable(RuntimeError):
@@ -1913,6 +1930,69 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
 
 
 @wp.kernel
+def k_lay_contacts(x: wp.array(dtype=vec3d), laid: wp.array(dtype=int), rad: wp.array(dtype=f64),
+                   pmat: wp.array(dtype=int), ctype: wp.array(dtype=int), cbody: wp.array(dtype=int),
+                   clocal: wp.array(dtype=vec3d), cnormal_local: wp.array(dtype=vec3d),
+                   cnormal: wp.array(dtype=vec3d), cseat: wp.array(dtype=int),
+                   nb: int, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                   mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64), bmat: wp.array(dtype=int),
+                   mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                   vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
+                   fown: wp.array(dtype=int), mu_table: wp.array2d(dtype=f64), band: f64):
+    """At construction, for the particles of cables laid at a tension
+    (Cable.pretension, rung 2.4): one laid within `band` of touching a
+    body (or inside it) starts as a contact on it - stuck, at rest, unless
+    the pair is frictionless - placed on the surface (its landing point).
+    Why: a pretensioned cord is in equilibrium only with the reactions of
+    the surfaces it is laid on.  Started free, the first solve let a wound
+    cord's every particle fall inward under its tension's curvature (T x
+    turn per particle: 4 um in a 0.1 ms substep for 15 ug on a 12.5 mm
+    drum), k_contact_catch caught them SLIPPING with no friction yet, and
+    the whole wound cord slid round the drum toward its load: the tension
+    it was laid at fell from 0.49 N to 0.06 N in one substep and the cord
+    blew up within 5 ms (rung 2.4).  A cable laid at rest length (every
+    rung before 2.4) carries no load at t = 0 and is left as it was."""
+    i = wp.tid()
+    if laid[i] == 0 or ctype[i] != C_FREE:
+        return
+    r = rad[i]
+    best = int(-1)
+    best_face = int(-1)
+    best_depth = f64(-1.0e30)
+    for b in range(nb):
+        if mesh[b] == wp.uint64(0):
+            continue
+        if wp.length(x[i] - X[b]) > bound[b] + r + band:
+            continue
+        pl = body_local(X[b], Q[b], x[i])
+        q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pl), wp.float32(r + band))
+        if not q.result:
+            continue
+        sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
+        depth = r - sd
+        if depth > best_depth:
+            best_depth = depth
+            best = b
+            best_face = q.face
+    if best < 0 or best_depth < -band:
+        return
+    plb = body_local(X[best], Q[best], x[i])
+    sdb, dirb, clb, seated = contact_query(plb, best, best_face, r, mesh[best], mverts, mfaces, vert_off, face_off,
+                                           fpn, fown)
+    land = clb + dirb * r
+    x[i] = body_point(X[best], Q[best], land)
+    t = C_STICK
+    if mu_table[pmat[i], bmat[best]] <= f64(0.0) and seated == 0:
+        t = C_SLIP
+    ctype[i] = t
+    cbody[i] = best
+    clocal[i] = land
+    cnormal_local[i] = dirb
+    cnormal[i] = wp.quat_rotate(Q[best], dirb)
+    cseat[i] = seated
+
+
+@wp.kernel
 def k_particle_body_forces(x: wp.array(dtype=vec3d), ctype: wp.array(dtype=int), cbody: wp.array(dtype=int),
                            reaction: wp.array(dtype=vec3d), fric_force: wp.array(dtype=vec3d),
                            X: wp.array(dtype=vec3d),
@@ -2523,6 +2603,7 @@ class Solver:
         self._build_cables()
         self._build_samples()
         self._build_coupling()
+        self._lay_contacts()
 
     # -- construction --------------------------------------------------------
     def _build_materials(self):
@@ -2667,7 +2748,18 @@ class Solver:
             start = len(xs)
             c_start.append(start)
             c_end.append(start + n)
-            seg = np.diff(s)
+            # Rest lengths: the laid lengths, shortened by the strain of the
+            # tension the cable is laid at (Cable.pretension, rung 2.4).  A
+            # pretensioned cord's laid length is each segment's chord, not
+            # the arc of the polyline it was resampled from: on a 12.5 mm
+            # drum at 0.3 mm spacing the chord is short of the arc by
+            # theta^2/24 = 2.4e-5, which at EA 6 kN is 0.14 N of a 0.49 N
+            # pretension lost before the first substep.  A cord laid at rest
+            # length (0) keeps its arc lengths, as every rung before 2.4 did.
+            if c.pretension:
+                seg = np.linalg.norm(np.diff(pts, axis=0), axis=1) / (1.0 + c.pretension / c.EA)
+            else:
+                seg = np.diff(s)
             area = math.pi * c.diameter ** 2 / 4
             m = np.zeros(n)
             m[:-1] += c.density * area * seg / 2
@@ -2838,6 +2930,36 @@ class Solver:
         self.p_cen = wp.zeros(npair, dtype=vec3d, device=DEVICE)
         self.p_nrm = wp.zeros(npair, dtype=vec3d, device=DEVICE)
         self.p_rad = wp.zeros(npair, dtype=f64, device=DEVICE)
+
+    def _lay_contacts(self):
+        """Cables laid at a tension (Cable.pretension) start in their
+        contacts (k_lay_contacts), and their rest lengths are then set from
+        the particles as placed on the surfaces: the landing moves a laid
+        particle by up to the route's sag between mesh facets (0.06 um on
+        rung 2.4's 1024-column drum), which on 6 kN cord is 0.03 N of a
+        0.49 N pretension if the rest lengths were taken before it.  The
+        masses keep the laid lengths (a 1e-6 difference)."""
+        pre = [c.pretension for c in self.scene.cables]
+        if not self.n or not self.nb or not any(pre):
+            return
+        laid = np.zeros(self.n, np.int32)
+        for info, T in zip(self.cable_info, pre):
+            if T:
+                laid[info["start"]:info["end"]] = 1
+        wp.launch(k_lay_contacts, dim=self.n, device=DEVICE, inputs=[
+            self.x, wp.array(laid, dtype=int, device=DEVICE), self.rad, self.pmat, self.ctype, self.cbody,
+            self.clocal, self.cnormal_local, self.cnormal, self.cseat, self.nb, self.X, self.Q, self.mesh_id,
+            self.bound, self.bmat, self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown,
+            self.mu_table, LAY_TOUCH])
+        x = self.x.numpy().reshape(-1, 3)
+        l0 = self.l0.numpy()
+        for info, c in zip(self.cable_info, self.scene.cables):
+            if c.pretension:
+                a, b = info["start"], info["end"]
+                l0[a:b - 1] = np.linalg.norm(np.diff(x[a:b], axis=0), axis=1) / (1.0 + c.pretension / c.EA)
+        self.l0.assign(l0)
+        self.xp.assign(self.x)
+        self.ftarget.assign(self.x)
 
     # -- per-substep host-side inputs ------------------------------------------
     def _build_coupling(self):

@@ -11,7 +11,7 @@ relative to the scene file.  See INVOLVE-GOAL.md "The scene".
                   "mass", "com", "inertia" | "density", "axis", "samples",
                   "grooves"}],
       "cables": [{"name", "points", "diameter", "EA", "density", "material",
-                  "features": [{"type": "fixed"|"pin"|"knot"|"mass", "s", ...}]}],
+                  "features": [{"type": "fixed"|"pin"|"knot"|"mass", "s", ...}], "pretension"}],
       "drives": [{"body", "type": "angle"|"motor"|"velocity", ...}],
       "scenario": {"gravity", "duration", "output_rate", "loads", "expect"},
       "solver": {"spacing", "substep", "iterations"}
@@ -29,7 +29,30 @@ end, for calibration pulls); `pin` to a body (the only
 non-emergent attachment: every pin reports the tension ratio across it);
 `knot` makes the particle a bead of `diameter`, optionally with the `hole`
 (body, point, normal) it must stay outside of, for the knot_through
-monitor; `mass` adds a point mass.
+monitor; `mass` adds a point mass.  Feature positions `s` are arc lengths
+along the polyline as laid.
+
+`pretension` (rung 2.4): the tension the cable is laid at, as a cord is
+threaded taut.  Each segment's rest length is its laid length / (1 +
+pretension / EA) (the solver sets it from the particles once they are
+placed on the surfaces they are laid on, solver.k_lay_contacts), so the
+cord carries that tension along its route at t = 0, and its particles laid
+touching a body start as stuck contacts on it.  Laid at rest length (0, the
+default) a cord carries nothing, and a cord of microgram particles carrying
+nothing has no shape of its own: wound on a drum it presses on nothing and
+has no friction anywhere, and a load hung on it falls until the cord snaps
+taut.  Laid at the tension its load will hold, along a route a taut cord
+would take (a straight run, a wrap, a taut path over an edge), it starts
+in equilibrium.  A pretensioned route that is NOT such a path is not: on
+rung 2.4 a hand-laid climb out of a groove straightened by 4 um in the
+first substep, which took 90 % of the tension out of the run to the load,
+and the cord blew up within 5 ms.
+
+`Body.grooves` (the cable_off_groove monitor, rung 2.4): each {radius,
+pitch, z0, z1, hand, phase, axis_origin, axis} in the body's scene frame:
+the resting cord centre runs at `radius` from the axis, along z = z0 +
+hand x pitch x psi / 2 pi at angle phase + psi about it, psi from 0 until
+z reaches z1.  Only the monitor reads them; contact is the mesh's.
 """
 
 import json
@@ -73,6 +96,7 @@ class Cable:
     density: float = 970.0
     material: str = "default"
     features: list = field(default_factory=list)
+    pretension: float = 0.0            # N: the tension the cable is laid at (rest lengths = laid / (1 + T / EA))
 
 
 @dataclass
