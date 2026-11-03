@@ -1,0 +1,155 @@
+"""Level 3 of the test ladder: rigid bodies in contact (INVOLVE-GOAL.md).
+
+Each function returns (scene, answer): the scene a test runs and the
+answer derived from the scene's own parameters and meshes.  Meshes are
+written next to the scene JSON by the caller's `folder`.
+
+Proportions are mk2's (radiant-strike-mk2/src/mechanics.py derive()):
+section B's relief bore is 13.2 mm (radius 6.6 mm) in a 0.9 mm wall;
+section C's wall is 0.7 mm; a collar and a land are 10 mm each and the
+overlap 20 mm.  The ladder's clearances (0.05 - 0.1 mm radial) are those
+of a resin prototype's sliding fit (mk2's resin_fit_clearance 0.12 mm,
+the machined fit_clearance 0.02 mm).
+"""
+
+import math
+import os
+
+import numpy as np
+
+from involve import Scene
+
+G = 9.81
+
+
+def tube_mesh(r_in, r_out, length, sections, rows=1, out_on_circle=False):
+    """A plain tube about z, mid-length at z = 0, as a watertight trimesh.
+
+    `sections` columns round the axis; the outside is cut into `rows` rings
+    along its length (so its vertices - which are a sampled body's contact
+    samples, solver.sample_surface - lie on a grid of sections x (rows + 1),
+    and no face is long enough to be sampled inside: n1 < 2).  The bore's
+    flats are at r_in (its apothem), centred on the angles 2 pi k /
+    sections, as level2.revolve's: the closest wall a point in the bore can
+    reach is at r_in, where the scene says the bore is.  The outside is
+    either the same (flats at r_out, the default: a fixed outer tube's
+    outside touches nothing) or, with out_on_circle, its VERTICES on the
+    circle r_out at the angles 2 pi k / sections: a sampled inner tube's
+    samples then stand exactly at r_out, so the radial clearance between its
+    samples and a bore's flats is r_bore - r_out, the clearance the scene
+    names, not that less a facet's sagitta (0.5 um at 256 sections on a
+    13 mm tube, 1 % of a 50 um clearance)."""
+    import trimesh
+    hl = length / 2
+    zs = np.linspace(-hl, hl, rows + 1)
+    # The profile, a closed loop: bore bottom -> outside bottom -> up the
+    # outside -> bore top.  Each point carries the radius its ring is drawn at.
+    flat = 1.0 / math.cos(math.pi / sections)           # circumradius from the apothem
+    prof = [(r_in * flat, -hl)] + [(r_out * (1.0 if out_on_circle else flat), z) for z in zs] + [(r_in * flat, hl)]
+    if out_on_circle:
+        # Vertices at 2 pi k / sections (one angle set per mesh): the
+        # sampled outside's points stand on the circle there, one of them
+        # at angle pi, where a tilted scene rests it on the bore's flat.
+        # The bore's flats are then centred half a column round; its
+        # apothem is still r_in, and nothing touches a sampled tube's bore.
+        a = np.arange(sections) * 2 * math.pi / sections
+    else:
+        a = (np.arange(sections) + 0.5) * 2 * math.pi / sections
+    m = len(prof)
+    V = np.concatenate([np.stack([r * np.cos(a), r * np.sin(a), np.full(sections, z)], axis=1) for r, z in prof])
+    F = []
+    for k in range(m):
+        k2 = (k + 1) % m
+        for j in range(sections):
+            j2 = (j + 1) % sections
+            p, q, s, t = k * sections + j, k2 * sections + j, k2 * sections + j2, k * sections + j2
+            F += [[p, q, s], [p, s, t]]
+    tm = trimesh.Trimesh(vertices=V, faces=np.array(F), process=True)
+    trimesh.repair.fix_normals(tm)
+    return tm
+
+
+def sliding_tube(folder, phi_deg=0.0, mu=0.1, clearance=0.05e-3, r_bore=6.6e-3, outer_wall=0.9e-3,
+                 inner_wall=0.7e-3, outer_length=80e-3, inner_length=20e-3, density=2700.0,
+                 outer_sections=1024, inner_sections=256, inner_row=1e-3, duration=0.06, substep=1e-4,
+                 iterations=8, start_z=20e-3, play_factor=2.0):
+    """Rung 3.1: a tube inside a tube at radial clearance `clearance`, the
+    inner one on a slide joint along the common axis, the outer fixed.
+
+    Geometry (mk2 proportions, module docstring): the outer tube's bore is
+    `r_bore` (B's 13.2 mm relief) in a `outer_wall` wall, `outer_length`
+    long so the inner can travel; the inner tube's outside radius is r_bore
+    - clearance, its wall C's 0.7 mm, `inner_length` (mk2's 20 mm overlap)
+    long, of `density` (aluminium: mk2's machined sections).  Both are
+    watertight revolves (tube_mesh); the inner one's outside is SAMPLED
+    (Body.samples: its outside's vertices, a grid of inner_sections round
+    by inner_length / inner_row along; sample_subset keeps the outside, the
+    bore and the end faces' inner rims cannot touch anything).
+
+    The axis is z in both bodies' frames and in the world; the tilt is put
+    in gravity, as rung 0.4 tilts its plane: gravity is g at `phi_deg` from
+    -z, its across-axis part along -x.  So m g cos(phi) pulls the inner
+    tube along the axis and m g sin(phi) presses it across.
+
+    The joint (tier 1, INVOLVE-GOAL.md): a SLIDE along z with lateral play
+    (Body.play = play_factor x clearance about the bore's axis): it holds
+    the tube's rotation and nothing across the axis while the tube is
+    within the play of the bore's axis, so the load across the axis is the
+    tube-tube contact's to carry - a rigid slide joint would carry it
+    itself, and the contact would never see a normal load (the design
+    record, 2026-11-03 rung 3.1).  The play is larger than the clearance,
+    so the bore stops the tube before the joint's limit could; the test
+    checks the limit never acts.
+
+    Start: tilted, the inner tube starts resting on the bore's low side
+    (its com offset by the clearance along -x, the across-axis gravity's
+    direction; its sample at angle pi stands on the bore's flat there) at
+    rest; on the axis (phi 0), coaxial.  Dropped from coaxial, a tilted
+    tube would fall freely along the axis for the few ms it takes to cross
+    the clearance and land sliding, which is not the start of the steady
+    slide (or the stick) the rung measures.  Where it starts says nothing
+    about how it moves: that is gravity, the contact and its friction.
+
+    Answer: a = g cos(phi) - mu g sin(phi) if that is positive (sliding;
+    N = m g sin(phi), friction mu N), else 0 (held: friction m g cos(phi) <
+    mu N); m is the inner tube's mesh mass at `density` - the same number
+    the solver takes."""
+    sc = Scene()
+    phi = math.radians(phi_deg)
+    sc.scenario.gravity = [-G * math.sin(phi), 0.0, -G * math.cos(phi)]
+    sc.scenario.duration = duration
+    sc.solver.substep = substep
+    # Normal Gauss-Seidel sweeps over the samples, as rung 0.4; the patch
+    # friction's limit is mu x the sweeps' summed impulse, however they
+    # shared it.
+    sc.solver.iterations = iterations
+    sc.set_friction("bore", "tube", mu)
+    r_out = r_bore - clearance
+    outer = tube_mesh(r_bore, r_bore + outer_wall, outer_length, outer_sections)
+    inner = tube_mesh(r_out - inner_wall, r_out, inner_length, inner_sections,
+                      rows=int(round(inner_length / inner_row)), out_on_circle=True)
+    for name, tm in (("outer", outer), ("inner", inner)):
+        if not tm.is_watertight:
+            raise ValueError(f"{name} tube mesh is not watertight")
+    os.makedirs(folder, exist_ok=True)
+    outer.export(os.path.join(folder, "outer_tube.stl"))
+    inner.export(os.path.join(folder, "inner_tube.stl"))
+    sc.add_body(name="outer", kind="fixed", mesh="outer_tube.stl", material="bore")
+    off = clearance if phi_deg != 0.0 else 0.0
+    # Samples: the outside's vertices only (inner_row is coarser than the
+    # columns' 2 pi r / inner_sections, and every face of the grid is under
+    # two sample spacings, so sample_surface adds nothing inside the faces).
+    spacing = 2 * max(inner_row, 2 * math.pi * r_out / inner_sections)
+    sc.add_body(name="inner", kind="slide", mesh="inner_tube.stl", material="tube", density=density,
+                position=[-off, 0.0, start_z], axis=[0.0, 0.0, 1.0], samples=spacing,
+                sample_subset={"radius_min": r_out - 0.25 * inner_wall},
+                play=play_factor * clearance, joint_point=[0.0, 0.0, start_z])
+    inner.density = density
+    m = float(inner.mass)
+    across = m * G * math.sin(phi)
+    along = m * G * math.cos(phi)
+    slides = along > mu * across
+    a = G * math.cos(phi) - mu * G * math.sin(phi) if slides else 0.0
+    return sc, {"mass": m, "N": across, "friction": mu * across if slides else along, "a": a,
+                "slides": slides, "mu": mu, "phi": phi, "clearance": clearance, "play": play_factor * clearance,
+                "r_bore": r_bore, "r_out": r_out}

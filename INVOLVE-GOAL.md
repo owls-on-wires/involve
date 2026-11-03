@@ -565,6 +565,13 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   and the particle spacing (0.3 mm against a 0.08 mm crest): the fleet at
   which the simulated cord leaves its groove (14.5 deg on rung 2.4) is
   that resolution's, not converged.
+- Body-body normal sweeps are a fixed count (`solver.iterations`, default
+  2), not run to convergence.  The projected sweeps (rung 3.1) converge on
+  the least correction that clears every sample, but a tube resting in a
+  bore needs about 8 to get there: at 4, rung 3.1's tube was walked
+  0.33 um round the bore in 0.1 s, and the push-only sweeps it replaced
+  walked it 1.5 um at 8.  A scene with curved body-body contact
+  sets 8 or more and checks its body is not walked sideways.
 - A slipping particle is held to ONE plane, its closest feature's, also
   in a corner (rung 2.8: a cord on a slot's floor pressed on its wall).
   Each substep it slips on the floor or the wall, whichever is closer,
@@ -1278,3 +1285,69 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   the axis (the half wrap's 99.1) within 3.6 nm of the floor, peak
   segment 1.19 N.  Without the touch fix the frictionless lean read
   12 % off on both strands.  Four cases, 213 s.
+- 2026-11-03 (rung 3.1): a tube in a tube on a slide joint.  Scene
+  format and physics model, three changes.  (1) A slide joint may have
+  lateral PLAY (Body.play, m, default 0; Body.joint_point, a point on the
+  joint's line, default the initial com).  A rigid slide (play 0, as
+  before, bit for bit) moves its body only along the axis and so takes
+  every load across it itself: its generalized inverse mass across the
+  axis is zero, a contact on it there is skipped, and a tube on such a
+  joint in a bore would slide with no normal load and no friction at any
+  tilt - the joint quietly carrying what the bore should.  With play > 0
+  the joint holds the body's rotation only and keeps its com within
+  `play` of the line (a limit applied after the contacts, its move
+  reported each substep as state "joint_clamp"): inside the play the body
+  translates freely, so its weight across the axis is carried by
+  body-body contact and the friction along the axis is that contact's
+  mu N.  Rung 3.1's scene sets the play to twice the clearance about the
+  bore's axis, so the bore stops the tube first, and the test checks the
+  limit never acts.  Still tier 1 (prescribed: coaxial, no rotation); the
+  play is a joint's property, it names no surface.  (2) The body-body
+  normal sweeps are PROJECTED on each sample's accumulated impulse: a
+  sample the later ones lifted clear gives its push back, down to zero.
+  Push-only, the first samples visited carried the load and pushed along
+  their own normals; on a curved contact (a tube on the low side of a
+  bore: samples either side of the contact line, normals leaning +-1.4 and
+  2.8 deg round the bore) the first ones in sample order all leaned the
+  same way, every substep, and walked the tube round the bore at 0.096 of
+  its slide along the axis.  The patch friction resists that sideways slip
+  out of the same mu Lam, so the axial friction fell short: near the
+  friction angle (2 % over atan(mu), mu 0.3), the 0.1 s slide came out
+  5.1 % long (axial friction 0.5 % short), 1.5 um walked sideways.
+  Projected, at 8 sweeps the walk is 6e-11 m in 0.1 s (4 sweeps: 0.33 um)
+  and the slide within 0.1 %.  Tried and not kept: alternating the sweeps'
+  direction (symmetric Gauss-Seidel) - alone it changed nothing (the first
+  sweep cleared every sample), with the projection it converged slower (8
+  sweeps still walked 0.03 of the slide, 15 nm deep).  Rungs 0.4 and 2.6
+  (a block on a plane) pass with it.  (3) Cost: the sweeps are one GPU
+  thread's float64 work, and projected sweeps keep revisiting the samples
+  they have pushed, so rung 0.4's block ran at 1.9x its recorded time
+  (0.95 -> 1.84 ms a substep).  Three things bring it back: the sweeps
+  visit only the samples in contact, listed in sample order by chunked
+  counts and one fixed-order pass (k_contact_list; looping over all of the
+  tube's 5376 samples cost 0.4 ms a sweep for ~60 touching; a library scan,
+  wp.utils.array_scan, cost more than it saved); a fixed or driven body's
+  inertia is not formed; and the sweeps stop once one moves no sample by
+  more than BB_CONVERGED = 1e-13 m (a millionth of the penetration target;
+  the same decision every run).  Rung 0.4 0.91 ms a substep, rung 3.1's
+  tube 0.59 ms; rung 3.1's measures identical to the digits printed with
+  and without the stop.  Also: the
+  patch friction's impulse on each pair is kept (state "bb_friction", and
+  "bb_lam" each sample's normal impulse) so a test can read the contact's
+  N and friction directly.  Scene (level3.sliding_tube): mk2's B relief
+  bore (13.2 mm, 0.9 mm wall, 80 mm long, 1024 flats, fixed) and a C-wall
+  (0.7 mm) aluminium tube 20 mm long (mk2's overlap) at radial clearance
+  0.05 or 0.1 mm, 1.47 g, its outside sampled at its vertices (256 round
+  x 21 rings; the vertices on the circle, so the clearance between samples
+  and the bore's flats is the named one, not that less a facet's
+  sagitta); gravity tilted by phi from the axis as rung 0.4 tilts its
+  plane; tilted, the tube starts at rest on the bore's low side (dropped
+  from coaxial it would first fall freely along the axis for the few ms
+  it takes to cross the clearance).  Result: (a) on the axis, a = g within
+  8e-12, no contact; (b) phi 30 and 60 deg x mu 0.1 and 0.3 at 0.05 mm,
+  and 60 deg / 0.3 at 0.1 mm: N from the impulses m g sin(phi) within
+  3.4e-8, friction from the impulses mu N within 2e-16, from the motion
+  m (g cos(phi) - a) = mu m g sin(phi) within 2.4e-10, the tube on the
+  bore at the clearance within 0.17 nm and 1e-20 m sideways, the joint's
+  limit never reached; static, 2 % either side of atan(0.3): held to the
+  bit below, slid 2.9881e-4 m against 2.9851e-4 m above.  9 s the rung.

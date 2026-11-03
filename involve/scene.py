@@ -21,6 +21,17 @@ Body kinds: `fixed` (never moves), `free` (6 degrees of freedom), `slide`
 (translates along `axis`, no rotation), `hinge` (rotates about `axis`
 through its position), `driven` (a hinge whose angle a drive prescribes).
 
+A slide's `play` (rung 3.1, default 0): the joint's lateral play.  At 0 the
+joint is rigid - the body moves only along its axis, and the joint takes
+every load across it.  With play > 0 the joint holds only the rotation and
+keeps the com within `play` of its line (through `joint_point`, world
+frame, default the initial com, along `axis`): inside that the body
+translates freely, so a tube on a slide joint in a bore rests on the bore
+and body-body contact carries the load across the axis - and the friction
+along it is that contact's mu N.  A scene sets the play larger than the
+clearance it means the contact to take up, so the limit is never reached
+(the solver reports each substep's limit move, state "joint_clamp").
+
 Cable features sit at arc length `s` from the cable's first point:
 `fixed` pins the nearest particle to the world, optionally moved by a
 `motion` table [[t, dx, dy, dz], ...] (displacement from its start,
@@ -85,6 +96,8 @@ class Body:
     samples: float | None = None       # surface sample spacing for body-body contact
     grooves: list = field(default_factory=list)   # [{radius, pitch, z0, z1, hand, axis_origin, axis}]
     sample_subset: dict | None = None  # {"radius_min", "radius_max", "z_min", "z_max"} in body frame
+    play: float = 0.0                  # slide: lateral play of the joint (m); 0 = rigid (rung 3.1)
+    joint_point: list | None = None    # slide: a point on the joint's line, world (default: the initial com)
 
 
 @dataclass

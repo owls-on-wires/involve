@@ -95,7 +95,18 @@ surface does not (rung 2.2: 15 ug particles over a cylinder blew up within
 4. Body-body contacts: sampled surface points against the other meshes.
    The normal corrections are applied sequentially in a fixed order
    (Gauss-Seidel, `iterations` sweeps: a Jacobi average loses most of a
-   resting face's support), each sample's impulse accumulated.  Friction is
+   resting face's support), each sample's impulse accumulated and
+   projected (rung 3.1): a sample the later ones have lifted clear gives
+   its push back, down to zero, so the sweeps converge to the smallest
+   correction that clears every sample, not to whichever the first sample
+   visited made.  The sweeps visit only the samples in contact
+   (k_contact_list) and stop once one moves no sample by more than
+   BB_CONVERGED.  On a curved contact - a tube on
+   the low side of a bore - the plain one-way, push-only sweep let the
+   first samples either side of the contact line carry the load along
+   normals leaning one way round the bore, and walked the tube round it.
+   A slide joint with lateral play (Body.play, K_SLIDE_PLAY) leaves its
+   body's translation across the axis to these contacts.  Friction is
    then solved once per body pair as a contact patch: the pair's summed
    normal impulse, its impulse-weighted centroid and mean normal; the
    relative tangential motion at the centroid is cancelled up to mu x the
@@ -200,6 +211,16 @@ DEVICE = gpu.device()
 
 K_FIXED, K_FREE, K_SLIDE, K_HINGE, K_DRIVEN = 0, 1, 2, 3, 4
 KIND_CODE = {"fixed": K_FIXED, "free": K_FREE, "slide": K_SLIDE, "hinge": K_HINGE, "driven": K_DRIVEN}
+# A slide joint with lateral play (rung 3.1, Body.play > 0): the body does
+# not rotate and translates freely in all three directions, its com held
+# within `play` of the joint's line by a limit (k_bodies_finalize).  Inside
+# the play the joint carries no lateral load, so a tube in a bore rests on
+# the bore - body-body contact carries its weight across the axis, and the
+# friction along the axis is that contact's mu N.  A rigid slide (play 0,
+# K_SLIDE) takes the lateral load itself, so a contact on it never sees a
+# normal load across the axis (its generalized inverse mass there is zero).
+# Internal only: the scene's kind is still "slide".
+K_SLIDE_PLAY = 5
 C_FREE, C_FIXED, C_PIN, C_STICK, C_SLIP = 0, 1, 2, 3, 4
 CHUNKS = 128
 # Particles per chunk of the partitioned cable solve (k_chain_chunks): the
@@ -761,6 +782,8 @@ def generalized_inv_mass(kind: int, inv_m: f64, invIw: mat33d, axis: vec3d, r: v
     if kind == K_SLIDE:
         an = wp.dot(axis, n)
         return an * an * inv_m
+    if kind == K_SLIDE_PLAY:
+        return inv_m
     if kind == K_HINGE:
         rn = wp.cross(r, n)
         ia = wp.dot(axis, invIw * axis)
@@ -780,6 +803,8 @@ def apply_body_impulse(kind: int, inv_m: f64, invIw: mat33d, axis: vec3d, r: vec
         Q = rot_exp(Q, dth, f64(1.0))
     elif kind == K_SLIDE:
         X = X + axis * (wp.dot(axis, p) * inv_m)
+    elif kind == K_SLIDE_PLAY:
+        X = X + p * inv_m
     elif kind == K_HINGE:
         da = wp.dot(wp.cross(r, p), axis) * wp.dot(axis, invIw * axis)
         ang = ang + da
@@ -2223,6 +2248,9 @@ def k_bodies_predict(kind: wp.array(dtype=int), X: wp.array(dtype=vec3d), Q: wp.
         ax = axis[b]
         V[b] = ax * (wp.dot(ax, V[b]) + wp.dot(ax, F) * inv_m[b] * dt)
         X[b] = X[b] + V[b] * dt
+    elif k == K_SLIDE_PLAY:
+        V[b] = V[b] + F * (inv_m[b] * dt)
+        X[b] = X[b] + V[b] * dt
     elif k == K_HINGE:
         ax = axis[b]
         invIw = inv_inertia_world(Q[b], invI_body[b])
@@ -2239,11 +2267,28 @@ def k_bodies_predict(kind: wp.array(dtype=int), X: wp.array(dtype=vec3d), Q: wp.
 def k_bodies_finalize(kind: wp.array(dtype=int), X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
                       Xp: wp.array(dtype=vec3d), Qp: wp.array(dtype=wp.quatd),
                       V: wp.array(dtype=vec3d), W: wp.array(dtype=vec3d), axis: wp.array(dtype=vec3d),
-                      angle: wp.array(dtype=f64), dt: f64, decay: f64):
-    """Velocities from the pose change (after contact corrections)."""
+                      angle: wp.array(dtype=f64), dt: f64, decay: f64,
+                      joint_pt: wp.array(dtype=vec3d), play: wp.array(dtype=f64), joint_clamp: wp.array(dtype=f64)):
+    """Velocities from the pose change (after contact corrections).
+
+    A slide joint with play (K_SLIDE_PLAY) first applies its limit: a com
+    further than `play` from the joint's line (through joint_pt along the
+    axis) is moved back onto the play's cylinder, and the move is recorded
+    in joint_clamp (0 while the joint carries no lateral load)."""
     b = wp.tid()
     k = kind[b]
     if k == K_FIXED or k == K_DRIVEN:
+        return
+    if k == K_SLIDE_PLAY:
+        ax = axis[b]
+        d = X[b] - joint_pt[b]
+        lat = d - ax * wp.dot(ax, d)
+        ll = wp.length(lat)
+        joint_clamp[b] = f64(0.0)
+        if ll > play[b]:
+            X[b] = X[b] - lat * ((ll - play[b]) / ll)
+            joint_clamp[b] = ll - play[b]
+        V[b] = ((X[b] - Xp[b]) / dt) * decay
         return
     V[b] = ((X[b] - Xp[b]) / dt) * decay
     if k == K_SLIDE:
@@ -2297,18 +2342,91 @@ def k_body_body_detect(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3
             c_depth[i] = depth
 
 
+# The normal sweeps stop once a sweep moves no sample by more than this
+# (k_body_body_solve).  1e-13 m: a millionth of the penetration target, so
+# the sweeps left out change nothing a test reads; projected, the sweeps
+# give back fractions of a push each time round and would otherwise run all
+# `iterations` (rung 0.4's block: twice the time of the push-only sweeps).
+BB_CONVERGED = wp.constant(f64(1e-13))
+# Samples per thread of the contact list (k_contact_count / k_contact_list).
+LIST_CHUNK = 64
+
+
+@wp.kernel
+def k_contact_count(c_body: wp.array(dtype=int), ns: int, cnt: wp.array(dtype=int)):
+    """How many samples of each chunk of LIST_CHUNK are in contact."""
+    k = wp.tid()
+    n = int(0)
+    for i in range(k * LIST_CHUNK, wp.min(ns, (k + 1) * LIST_CHUNK)):
+        if c_body[i] >= 0:
+            n += 1
+    cnt[k] = n
+
+
+@wp.kernel
+def k_contact_offsets(cnt: wp.array(dtype=int), nchunk: int, off: wp.array(dtype=int), ccount: wp.array(dtype=int)):
+    """Each chunk's first place in the list (one thread, fixed order)."""
+    total = int(0)
+    for k in range(nchunk):
+        off[k] = total
+        total += cnt[k]
+    ccount[0] = total
+
+
+@wp.kernel
+def k_contact_list(c_body: wp.array(dtype=int), ns: int, off: wp.array(dtype=int), clist: wp.array(dtype=int)):
+    """The samples in contact, in sample order, so the one-thread sweeps
+    visit only them (rung 3.1: 5376 samples on a tube, ~60 touching;
+    looping over all of them cost 0.4 ms a sweep).  The same samples in the
+    same order as skipping the rest.  Chunked counts and one fixed-order
+    pass over the chunks, not a library scan (wp.utils.array_scan, tried
+    first, cost ~1 ms a substep in its own overhead: rung 0.4 ran at twice
+    its recorded time)."""
+    k = wp.tid()
+    j = off[k]
+    for i in range(k * LIST_CHUNK, wp.min(ns, (k + 1) * LIST_CHUNK)):
+        if c_body[i] >= 0:
+            clist[j] = i
+            j += 1
+
+
 @wp.kernel
 def k_body_body_solve(ns: int, s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3d),
                       c_body: wp.array(dtype=int), c_local_b: wp.array(dtype=vec3d), c_normal_b: wp.array(dtype=vec3d),
                       kind: wp.array(dtype=int), X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
                       inv_m: wp.array(dtype=f64), invI_body: wp.array(dtype=mat33d), axis: wp.array(dtype=vec3d),
-                      angle: wp.array(dtype=f64), Q0: wp.array(dtype=wp.quatd), c_lam: wp.array(dtype=f64)):
+                      angle: wp.array(dtype=f64), Q0: wp.array(dtype=wp.quatd), c_lam: wp.array(dtype=f64),
+                      clist: wp.array(dtype=int), ccount: wp.array(dtype=int), done: wp.array(dtype=int)):
     """Gauss-Seidel over every body-body contact's NORMAL constraint, in
-    sample order, in one thread (a Jacobi average loses most of a resting
-    face's support).  Each sample's positional impulse is accumulated in
-    c_lam; friction is solved afterwards per body pair from their sum
-    (k_body_body_friction), not here: see that kernel for why."""
-    for i in range(ns):
+    sample order, in one thread (a Jacobi
+    average loses most of a resting face's support).  Each sample's
+    positional impulse is accumulated in c_lam; friction is solved
+    afterwards per body pair from their sum (k_body_body_friction), not
+    here: see that kernel for why.
+
+    Projected on the accumulated impulse (rung 3.1).  Push-only, the first
+    samples visited took the whole load and pushed along their own normals
+    until every sample was clear; on a curved contact - a tube on the low
+    side of a bore, samples either side of the contact line - those
+    normals lean one way round the bore, the same way every substep, and
+    the tube was walked round the bore at ~0.1 of its slide along the axis
+    (1.5 um in 0.1 s near the friction angle), a sideways slip that the
+    patch friction resisted out of the axial friction's mu N: a 5 % long
+    slide at 2 % over the friction angle.  Projected, a sample the later
+    ones have lifted clear gives its push back (never below zero), and the
+    sweeps converge on the smallest correction that clears every sample,
+    which is symmetric where the contact is: at 8 sweeps the tube's
+    sideways walk was 6e-11 m in 0.1 s.  (Alternating the sweeps'
+    direction, tried with it, converged slower - 8 sweeps still walked the
+    tube at 0.03 of its slide - and alone changed nothing: the first sweep
+    cleared every sample and the rest had nothing to do.)  Rungs 0.4 and
+    2.6, a block on a flat face, pass as before."""
+    if done[0] != 0:
+        return
+    nc = ccount[0]
+    moved = f64(0.0)                   # the largest correction this sweep made at a sample
+    for ii in range(nc):
+        i = clist[ii]
         b = c_body[i]
         if b < 0:
             continue
@@ -2317,27 +2435,58 @@ def k_body_body_solve(ns: int, s_body: wp.array(dtype=int), s_local: wp.array(dt
         pb = body_point(X[b], Q[b], c_local_b[i])
         n = wp.quat_rotate(Q[b], c_normal_b[i])
         depth = wp.dot(pb - pa, n)
-        if depth <= f64(0.0):
+        if depth <= f64(0.0) and c_lam[i] <= f64(0.0):
             continue
         ra = pa - X[a]
         rb = pb - X[b]
-        invIa = inv_inertia_world(Q[a], invI_body[a])
-        invIb = inv_inertia_world(Q[b], invI_body[b])
-        wa = generalized_inv_mass(kind[a], inv_m[a], invIa, axis[a], ra, n)
-        wb = generalized_inv_mass(kind[b], inv_m[b], invIb, axis[b], rb, n)
+        # A fixed (or driven) body takes no part: its inverse mass is zero
+        # and an impulse leaves it where it is, so skip its inertia (this
+        # one thread's float64 work is the sweeps' cost).
+        ka = kind[a]
+        kb = kind[b]
+        moves_a = ka != K_FIXED and ka != K_DRIVEN
+        moves_b = kb != K_FIXED and kb != K_DRIVEN
+        invIa = mat33d()
+        invIb = mat33d()
+        wa = f64(0.0)
+        wb = f64(0.0)
+        if moves_a:
+            if ka == K_FREE or ka == K_HINGE:
+                invIa = inv_inertia_world(Q[a], invI_body[a])
+            wa = generalized_inv_mass(ka, inv_m[a], invIa, axis[a], ra, n)
+        if moves_b:
+            if kb == K_FREE or kb == K_HINGE:
+                invIb = inv_inertia_world(Q[b], invI_body[b])
+            wb = generalized_inv_mass(kb, inv_m[b], invIb, axis[b], rb, n)
         if wa + wb == f64(0.0):
             continue
-        lam = depth / (wa + wb)
-        c_lam[i] = c_lam[i] + lam
+        # Projected Gauss-Seidel on the accumulated impulse: a sample whose
+        # earlier push the others have since made too much (it is now clear
+        # of the surface) gives that much back, down to zero, never below
+        # (contact cannot pull).  See the docstring.
+        lam_old = c_lam[i]
+        lam_new = wp.max(lam_old + depth / (wa + wb), f64(0.0))
+        lam = lam_new - lam_old
+        if lam == f64(0.0):
+            continue
+        c_lam[i] = lam_new
+        moved = wp.max(moved, wp.abs(lam) * (wa + wb))
         p = n * lam
-        Xa, Qa, anga = apply_body_impulse(kind[a], inv_m[a], invIa, axis[a], ra, p, X[a], Q[a], angle[a], Q0[a])
-        Xb, Qb, angb = apply_body_impulse(kind[b], inv_m[b], invIb, axis[b], rb, -p, X[b], Q[b], angle[b], Q0[b])
-        X[a] = Xa
-        Q[a] = Qa
-        angle[a] = anga
-        X[b] = Xb
-        Q[b] = Qb
-        angle[b] = angb
+        if moves_a:
+            Xa, Qa, anga = apply_body_impulse(ka, inv_m[a], invIa, axis[a], ra, p, X[a], Q[a], angle[a], Q0[a])
+            X[a] = Xa
+            Q[a] = Qa
+            angle[a] = anga
+        if moves_b:
+            Xb, Qb, angb = apply_body_impulse(kb, inv_m[b], invIb, axis[b], rb, -p, X[b], Q[b], angle[b], Q0[b])
+            X[b] = Xb
+            Q[b] = Qb
+            angle[b] = angb
+    # Converged: no sample moved by more than BB_CONVERGED this sweep, so the
+    # rest of this substep's sweeps are skipped (the same decision every
+    # run: deterministic).
+    if moved < BB_CONVERGED:
+        done[0] = 1
 
 
 @wp.func
@@ -2385,7 +2534,8 @@ def k_body_body_friction(ns: int, nb: int, s_body: wp.array(dtype=int),
                          angle: wp.array(dtype=f64), Q0: wp.array(dtype=wp.quatd), bmat: wp.array(dtype=int),
                          mu_table: wp.array2d(dtype=f64),
                          p_lam: wp.array(dtype=f64), p_cen: wp.array(dtype=vec3d), p_nrm: wp.array(dtype=vec3d),
-                         p_rad: wp.array(dtype=f64)):
+                         p_rad: wp.array(dtype=f64), p_ft: wp.array(dtype=vec3d),
+                         clist: wp.array(dtype=int), ccount: wp.array(dtype=int)):
     """Coulomb friction per body PAIR, as one contact patch (rung 0.4).
 
     Why not per sample: friction applied at each sample, clamped by that
@@ -2417,7 +2567,10 @@ def k_body_body_friction(ns: int, nb: int, s_body: wp.array(dtype=int),
         p_cen[k] = vec3d()
         p_nrm[k] = vec3d()
         p_rad[k] = f64(0.0)
-    for i in range(ns):
+        p_ft[k] = vec3d()
+    nc = ccount[0]
+    for ii in range(nc):
+        i = clist[ii]
         b = c_body[i]
         lam = c_lam[i]
         if b < 0 or lam <= f64(0.0):
@@ -2429,7 +2582,8 @@ def k_body_body_friction(ns: int, nb: int, s_body: wp.array(dtype=int),
     for k in range(nb * nb):
         if p_lam[k] > f64(0.0):
             p_cen[k] = p_cen[k] / p_lam[k]
-    for i in range(ns):
+    for ii in range(nc):
+        i = clist[ii]
         b = c_body[i]
         lam = c_lam[i]
         if b < 0 or lam <= f64(0.0):
@@ -2467,6 +2621,7 @@ def k_body_body_friction(ns: int, nb: int, s_body: wp.array(dtype=int),
                 if imp > mu * Lam:
                     imp = mu * Lam
                 pt = -tdir * imp
+                p_ft[k] = pt               # the friction impulse on a (rung 3.1 reads it)
                 Xa, Qa, anga = apply_body_impulse(kind[a], inv_m[a], invIa, axis[a], ra, pt, X[a], Q[a], angle[a], Q0[a])
                 Xb, Qb, angb = apply_body_impulse(kind[b], inv_m[b], invIb, axis[b], rb, -pt, X[b], Q[b], angle[b], Q0[b])
                 X[a] = Xa
@@ -2679,6 +2834,7 @@ class Solver:
         X, Q, kind, inv_m, I_b, invI_b, axis, bound, mesh_id, bmat = [], [], [], [], [], [], [], [], [], []
         mverts, mfaces, vert_off, face_off, fpns = [], [], [], [], []
         coms, fowns = [], []
+        jpts, plays = [], []
         for b in sc.bodies:
             tm = None
             path = sc.mesh_path(b)
@@ -2724,7 +2880,12 @@ class Solver:
             X.append(np.asarray(b.position, float) + quat_rotate(q, com))
             Q.append(q)
             k = KIND_CODE[b.kind]
+            if k == K_SLIDE and b.play:
+                k = K_SLIDE_PLAY
             kind.append(k)
+            # the joint's line: through joint_point (world) or the initial com
+            jpts.append(np.asarray(b.joint_point, float) if b.joint_point is not None else X[-1])
+            plays.append(float(b.play or 0.0))
             inv_m.append(0.0 if k in (K_FIXED, K_DRIVEN) else 1.0 / mass)
             I_b.append(I)
             invI_b.append(np.linalg.inv(I))
@@ -2762,6 +2923,9 @@ class Solver:
         self.mesh_id = wp.array(np.array(mesh_id or [0], np.uint64), dtype=wp.uint64, device=DEVICE)
         self.bmat = wp.array(np.array(bmat or [0], np.int32), dtype=int, device=DEVICE)
         self.angle = wp.zeros(nba, dtype=f64, device=DEVICE)
+        self.joint_pt = A(jpts, vec3d)
+        self.play = wp.array(np.array(plays or [0.0]), dtype=f64, device=DEVICE)
+        self.joint_clamp = wp.zeros(nba, dtype=f64, device=DEVICE)
         self.F_cable = wp.zeros(nba, dtype=vec3d, device=DEVICE)
         self.T_cable = wp.zeros(nba, dtype=vec3d, device=DEVICE)
         self.F_ext_np = np.zeros((nba, 3))
@@ -2975,11 +3139,18 @@ class Solver:
         self.c_normal_b = wp.zeros(n, dtype=vec3d, device=DEVICE)
         self.c_depth = wp.zeros(n, dtype=f64, device=DEVICE)
         self.c_lam = wp.zeros(n, dtype=f64, device=DEVICE)       # normal impulse per sample, this substep
+        self.n_list_chunks = (n + LIST_CHUNK - 1) // LIST_CHUNK  # the contact list (k_contact_list)
+        self.c_cnt = wp.zeros(self.n_list_chunks, dtype=int, device=DEVICE)
+        self.c_off = wp.zeros(self.n_list_chunks, dtype=int, device=DEVICE)
+        self.c_list = wp.zeros(n, dtype=int, device=DEVICE)
+        self.c_count = wp.zeros(1, dtype=int, device=DEVICE)
+        self.bb_done = wp.zeros(1, dtype=int, device=DEVICE)      # the sweeps have converged (BB_CONVERGED)
         npair = max(self.nb * self.nb, 1)                         # per (sampled body, other body) patch
         self.p_lam = wp.zeros(npair, dtype=f64, device=DEVICE)
         self.p_cen = wp.zeros(npair, dtype=vec3d, device=DEVICE)
         self.p_nrm = wp.zeros(npair, dtype=vec3d, device=DEVICE)
         self.p_rad = wp.zeros(npair, dtype=f64, device=DEVICE)
+        self.p_ft = wp.zeros(npair, dtype=vec3d, device=DEVICE)   # patch friction impulse on the sampled body
 
     def _lay_contacts(self):
         """Cables laid at a tension (Cable.pretension) start in their
@@ -3177,18 +3348,25 @@ class Solver:
                 self.s_body, self.s_local, nb, self.X, self.Q, self.mesh_id, self.bound, self.settings.contact_margin,
                 self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn,
                 self.c_body, self.c_local_b, self.c_normal_b, self.c_depth, self.c_lam])
+            nch = self.n_list_chunks
+            wp.launch(k_contact_count, dim=nch, device=DEVICE, inputs=[self.c_body, self.ns, self.c_cnt])
+            wp.launch(k_contact_offsets, dim=1, device=DEVICE, inputs=[self.c_cnt, nch, self.c_off, self.c_count])
+            wp.launch(k_contact_list, dim=nch, device=DEVICE, inputs=[self.c_body, self.ns, self.c_off, self.c_list])
+            self.bb_done.zero_()
             for _ in range(self.settings.iterations):
                 wp.launch(k_body_body_solve, dim=1, device=DEVICE, inputs=[
                     self.ns, self.s_body, self.s_local, self.c_body, self.c_local_b, self.c_normal_b,
                     self.kind, self.X, self.Q, self.inv_m, self.invI_body, self.axis,
-                    self.angle, self.Q0, self.c_lam])
+                    self.angle, self.Q0, self.c_lam, self.c_list, self.c_count, self.bb_done])
             wp.launch(k_body_body_friction, dim=1, device=DEVICE, inputs=[
                 self.ns, nb, self.s_body, self.c_body, self.c_local_b, self.c_normal_b, self.c_lam,
                 self.kind, self.X, self.Q, self.Xp, self.Qp, self.inv_m, self.invI_body, self.axis,
-                self.angle, self.Q0, self.bmat, self.mu_table, self.p_lam, self.p_cen, self.p_nrm, self.p_rad])
+                self.angle, self.Q0, self.bmat, self.mu_table, self.p_lam, self.p_cen, self.p_nrm, self.p_rad,
+                self.p_ft, self.c_list, self.c_count])
         if nb:
             wp.launch(k_bodies_finalize, dim=nb, device=DEVICE, inputs=[
-                self.kind, self.X, self.Q, self.Xp, self.Qp, self.V, self.W, self.axis, self.angle, dt, decay])
+                self.kind, self.X, self.Q, self.Xp, self.Qp, self.V, self.W, self.axis, self.angle, dt, decay,
+                self.joint_pt, self.play, self.joint_clamp])
         if n and nb:
             wp.launch(k_particle_body_forces, dim=n, device=DEVICE, inputs=[
                 self.x, self.ctype, self.cbody, self.reaction, self.fric_force, self.X,
@@ -3238,5 +3416,8 @@ class Solver:
                 "reaction": self.reaction.numpy().reshape(-1, 3)[:n],
                 "contact_depth": self.contact_depth.numpy()[:n],
                 "bb_depth": self.c_depth.numpy()[:self.ns] if self.ns else np.zeros(0),
+                "bb_lam": self.c_lam.numpy()[:self.ns] if self.ns else np.zeros(0),
+                "bb_friction": self.p_ft.numpy().reshape(-1, 3)[:nb * nb],
+                "joint_clamp": self.joint_clamp.numpy()[:nb],
                 "F_cable": self.F_cable.numpy().reshape(-1, 3)[:nb],
                 "T_cable": self.T_cable.numpy().reshape(-1, 3)[:nb]}
