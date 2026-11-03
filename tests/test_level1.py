@@ -1,5 +1,7 @@
 """Level 1: a cable and a fixed body (INVOLVE-GOAL.md, test ladder)."""
 
+import math
+
 import numpy as np
 import pytest
 
@@ -167,3 +169,124 @@ def test_1_2_capstan(tmp_path, wrap, mu):
     assert sliding.sum() * dt > 0.1, "too little of the run was a slide to judge"
     assert abs(hold_ratio / expect - 1) < tol, (hold_ratio, expect)
     assert np.all(np.abs(slide / expect - 1) < tol), (slide[j], expect)
+
+
+def _run_directions(x, near_lo, near_hi):
+    """The bend the cord makes over the edge (the world y axis, through the
+    origin), measured from the particles: the straight runs either side,
+    each the principal direction of its particles between near_lo and
+    near_hi from the edge line, and the angle between the cord's direction
+    of travel along one and along the other."""
+    dist = np.hypot(x[:, 0], x[:, 2])
+    k0 = int(np.argmin(dist))                   # the particle nearest the edge splits the runs
+    idx = np.arange(len(x))
+    sel = (dist > near_lo) & (dist < near_hi)
+
+    def outward(P):
+        c = P.mean(axis=0)
+        v = np.linalg.svd(P - c)[2][0]
+        return v if np.dot(v, c) > 0 else -v
+    o_pull = outward(x[sel & (idx < k0)])       # the pulled run (particle 0 is its end)
+    o_hold = outward(x[sel & (idx > k0)])
+    # travelling up the hold run (-o_hold) and then out along the pulled run (o_pull)
+    return math.acos(np.clip(np.dot(-o_hold, o_pull), -1.0, 1.0))
+
+
+# Rung 1.3: two bends, two friction coefficients.
+HOLE = [(b, mu) for b in (30.0, 60.0) for mu in (0.10, 0.30)]
+
+
+@pytest.mark.parametrize("bend,mu", HOLE, ids=[f"{b:.0f}deg-mu{mu:.2f}" for b, mu in HOLE])
+def test_1_3_hole(tmp_path, bend, mu):
+    """Rung 1.3: a cable through a hole in a fixed plate, pulled through at
+    an angle so it bends over the hole's top edge (a sharp 90 deg edge; the
+    cord's centre wraps it at the cord's radius).  A mass hangs from the
+    cord below the plate; the pulled end is drawn away along its run at a
+    steady speed.  Two properties:
+
+    - It slides freely: once sliding, the mass rises at the pull's speed.
+      Read from a straight-line fit of the mass's height over the second half
+      of the run (the stretch is steady there, so the mass moves exactly as
+      the pulled end does); tolerance 0.1 %, calibration case 2's for
+      'motion in equals motion out'.
+    - The friction at the hole's edge is the capstan's for the bend the cord
+      actually makes, theta, measured every substep from the particle
+      positions (_run_directions), not taken from the scene.
+
+    Why the second is tested as T_pull / T_hold = e^(mu theta) within 5 %,
+    and not as the ladder's 'T_pull / T_hold <= e^(mu theta)'.  For a cord
+    without bending stiffness sliding steadily over an edge, the ratio is not
+    bounded by the capstan, it EQUALS it: the cord's centreline wraps the
+    edge on a circle of the cord's radius and dT/ds = mu T kappa along it,
+    so the bound is attained.  A strict inequality on a computed value that
+    should equal its bound is not a test - it passes or fails on rounding
+    (and an edge that held no friction at all would pass it).  The property
+    the ladder asks about - the hole's edges hold no more than the capstan
+    allows for the bend, i.e. the hole does not grab the cord - is checked
+    the way calibration case 1 checks the capstan: within its 5 %, both
+    sides.  The strict comparison is printed for the record.  (Before the
+    solver work this rung brought, the edge's 'friction' was 30 kN against
+    a 1 N hold: a particle on the wall's side of the edge was signed inside
+    the plate and thrown through it.)
+
+    Tensions are read on the straight runs five diameters off the edge,
+    through a window of eight periods of the cord's lowest axial mode, as
+    in rungs 1.1 and 1.2; the cord's weight between each probe and the edge
+    (w x height, ~3e-5 of the hold) is taken off.  The slip is found from
+    the mass as in rung 1.2 (risen more than 1 nm); the slide is judged from
+    one window after it to the end."""
+    sc, ans = level1.hole(str(tmp_path), mu=mu, bend_deg=bend)
+    sol = Solver(sc)
+    sol.advance(ans["settle"])
+    dt = ans["substep"]
+    d = ans["diameter"]
+    probe_p = ans["edge"] + ans["u_pull"] * 5 * d
+    probe_h = ans["edge"] + ans["u_hold"] * 5 * d
+    ts, zm, Tp, Th, th = [], [], [], [], []
+    n = int(round((ans["ramp"] + ans["run"]) / dt))
+    for _ in range(n + 1):
+        x = sol.x.numpy()
+        T = sol.tension.numpy()
+        mid = 0.5 * (x[:-1] + x[1:])
+        ip = int(np.argmin(np.linalg.norm(mid - probe_p, axis=1)))
+        ih = int(np.argmin(np.linalg.norm(mid - probe_h, axis=1)))
+        ts.append(sol.time)
+        zm.append(x[-1, 2])
+        # tension at the edge from each probe: the cord between is straight,
+        # dT = w dz along it (the pulled probe is above the edge, the hold
+        # probe below)
+        Tp.append(T[ip] - ans["w"] * (mid[ip, 2] - ans["edge"][2]))
+        Th.append(T[ih] + ans["w"] * (ans["edge"][2] - mid[ih, 2]))
+        th.append(_run_directions(x, 4 * d, 20 * d))
+        sol.substep()
+    ts, zm, Tp, Th, th = map(np.array, (ts, zm, Tp, Th, th))
+    assert np.all(np.isfinite(sol.x.numpy()))
+
+    # Slides freely: the mass's speed over the second half of the run.
+    rise = zm - zm[0]
+    moved = np.where(rise > 1e-9)[0]
+    assert len(moved), "the cord never slid: the mass did not rise"
+    t_slip = ts[moved[0]]
+    late = ts >= ans["settle"] + ans["ramp"] + ans["run"] / 2
+    speed = np.polyfit(ts[late], zm[late], 1)[0]
+
+    # Friction at the edge, through the window, against the bend measured
+    # in the same window.
+    w = int(round(8 / ans["f_axial"] / dt))
+    k = np.ones(w) / w
+    ratio = np.convolve(Tp, k, mode="valid") / np.convolve(Th, k, mode="valid")
+    theta = np.convolve(th, k, mode="valid")
+    tw = np.convolve(ts, k, mode="valid")
+    cap = np.exp(mu * theta)
+    sliding = tw >= t_slip + w * dt
+    rel = ratio[sliding] / cap[sliding] - 1
+    j = int(np.argmax(np.abs(rel)))
+    print(f"bend {bend:.0f} deg mu {mu:.2f}: slip at t = {t_slip:.4f} s; measured bend "
+          f"{math.degrees(theta[sliding].min()):.3f}..{math.degrees(theta[sliding].max()):.3f} deg; "
+          f"ratio / e^(mu theta): mean {rel.mean():+.3%}, worst {rel[j]:+.3%} (ratio {ratio[sliding][j]:.5f} vs "
+          f"{cap[sliding][j]:.5f}); strictly <= e^(mu theta) in {np.mean(rel <= 0):.0%} of windows (largest excess {rel.max():+.3%}); "
+          f"mass speed {speed:.6f} m/s vs pull {ans['speed']} ({speed / ans['speed'] - 1:+.2e}); "
+          f"mass rose {rise[-1] * 1e3:.2f} mm")
+    assert sliding.sum() * dt > 0.1, "too little of the run was a slide to judge"
+    assert abs(speed / ans["speed"] - 1) < 1e-3, (speed, ans["speed"])
+    assert np.all(np.abs(rel) < 0.05), (ratio[sliding][j], cap[sliding][j])

@@ -277,3 +277,151 @@ def capstan(folder, wrap_deg=180.0, mu=0.1, radius=0.02, mass=0.1, diameter=1e-3
                 # where to read each side's tension: on the straight run, 5 diameters off the tangent point
                 "probe_pull": arc[0] + t_pull * 5 * diameter, "probe_hold": arc[-1] + t_hold * 5 * diameter,
                 "f_axial": c_axial / (4 * length), "substep": sc.solver.substep, "spacing": spacing}
+
+
+def holed_plate(radius_hole, radius_out, thickness, sections):
+    """A round plate with a round through-hole, both boundaries regular
+    `sections`-gons, in its own frame: hole axis along z, faces at
+    z = +-thickness / 2.  The polygons are turned half a section so a FLAT
+    side of the hole faces +x (its apothem is `radius_hole`): a cord bent over
+    the hole's +x top edge then lies across one straight edge, not in the
+    reflex corner a vertex would make.  Built face by face (the annulus is a
+    strip of quads between matching inner and outer vertices), so it needs
+    no polygon or boolean library; returned as a trimesh, its winding fixed
+    and its watertightness checked by the caller."""
+    import trimesh
+    a = (np.arange(sections) + 0.5) * 2 * math.pi / sections
+    ri = radius_hole / math.cos(math.pi / sections)          # circumradius from the apothem
+    ro = radius_out / math.cos(math.pi / sections)
+    h = thickness / 2
+    ring = lambda R, z: np.stack([R * np.cos(a), R * np.sin(a), np.full(sections, z)], axis=1)
+    V = np.concatenate([ring(ri, h), ring(ro, h), ring(ri, -h), ring(ro, -h)])
+    IT, OT, IB, OB = 0, sections, 2 * sections, 3 * sections
+    F = []
+    for k in range(sections):
+        j = (k + 1) % sections
+        # top annulus (normal +z), bottom annulus (-z), outer wall, hole wall
+        F += [[IT + k, OT + k, OT + j], [IT + k, OT + j, IT + j]]
+        F += [[IB + k, OB + j, OB + k], [IB + k, IB + j, OB + j]]
+        F += [[OT + k, OB + k, OB + j], [OT + k, OB + j, OT + j]]
+        F += [[IT + k, IT + j, IB + j], [IT + k, IB + j, IB + k]]
+    tm = trimesh.Trimesh(vertices=V, faces=np.array(F), process=True)
+    trimesh.repair.fix_normals(tm)
+    return tm
+
+
+def hole(folder, mu=0.3, bend_deg=60.0, tilt_deg=10.0, radius_hole=2e-3, radius_out=10e-3,
+         thickness=3e-3, sections=64, mass=0.1, diameter=1e-3, drop_pull=0.03, drop_mass=0.03,
+         EA=1e4, density=970.0, spacing=1.25e-4, speed=0.02, settle=0.2, ramp=0.1, run=0.3):
+    """Rung 1.3: a cable through a hole in a FIXED plate, pulled through at an
+    angle so that it bends over the hole's edge.  A mass hangs from the cord
+    below the plate; the cord rises through the hole, turns over the hole's
+    top edge and runs up at `bend_deg` from the vertical to its pulled end, a
+    fixed particle that a `motion` table draws away along that run at
+    `speed`.  Friction mu between cord and plate.  Nothing in the scene says
+    where the cord touches, how far it bends or what it carries.
+
+    Geometry (world frame: z up, the bend in the x-z plane, the hole's top
+    +x edge along the world y axis through the origin).  The plate is a disc
+    with a hole (holed_plate), tilted by `tilt_deg` about y so that its hole
+    axis leans with its bottom toward +x.  Why the tilt: untilted, the
+    hanging run - which leaves the edge vertically - would run down the
+    hole's wall at exactly a cord radius from it, a contact with no load
+    that flickers between touching and not along the whole wall.  Tilted,
+    the wall falls away beneath the edge and the only contact is the bend.
+    The pulled run must clear the top face, which rises toward +x at the
+    tilt: bend + tilt < 90 deg.
+
+    The cord's centreline is laid on the real route: up the hanging run at
+    x = -r (a cord radius inside the edge), round an arc of radius r about
+    the edge through the bend, and out along (sin bend, 0, cos bend).  An
+    edge is a cylinder of radius zero, so the particle centres wrap it at
+    the cord's radius; that is the 'capstan' here, and it sets the particle
+    spacing (INVOLVE-GOAL.md: <= 0.3 mm against a surface of radius
+    <= 1 mm): r / 4, a turn of 0.25 rad per particle, four or five
+    particles on a 60 deg bend.
+
+    The pull speed, 0.02 m/s (rung 1.2's), is slow on purpose: rung 1.4 is
+    the fast one.  Two numerical drags grow with speed over an edge this
+    tight and are recorded in INVOLVE-GOAL.md's known limitations: the
+    stretch a segment gains by turning within a substep, which the
+    once-linearised solve leaves out (EA (v dt / r)^2 / 2 of phantom tension
+    in each wrapped segment), and the bending-rate damping, which acts where
+    the cord's curvature jumps from 0 to 1 / r.  Frictionless, over this
+    60 deg edge at r / 4, they cost 0.7 % of the tension at 0.05 m/s and
+    0.1 % at 0.02 m/s.
+
+    Timeline as rung 1.2: `settle` s damped with the pulled end still (the
+    cord is laid at rest length; its pulled end first takes up the slack
+    over 20 ms, by the stretch the hold's load puts in the pulled run), then
+    undamped, a minimum-jerk velocity ramp over `ramp` s to `speed`, held
+    for `run` s.  The pulled run stretches until the edge lets go; then the
+    cord slides through the hole and the mass rises.
+
+    The answer: sliding steadily, the mass rises at the pull's speed (the
+    stretch is constant once the slide is steady), and the tension ratio
+    across the plate is at most e^(mu theta), theta the bend the cord makes
+    (measured by the test from the particles, not assumed): the capstan
+    bound for any contact spread over the bend - a single point contact at
+    the edge would give (1 + mu sin(theta/2)) / (1 - mu sin(theta/2)),
+    which is below it for mu < 0.7."""
+    os.makedirs(folder, exist_ok=True)
+    r = diameter / 2
+    bend = math.radians(bend_deg)
+    tilt = math.radians(tilt_deg)
+    if bend + tilt >= math.pi / 2:
+        raise ValueError("the pulled run would lie on the plate's top face: bend + tilt must be < 90 deg")
+    tm = holed_plate(radius_hole, radius_out, thickness, sections)
+    assert tm.is_watertight and tm.is_volume
+    tm.export(os.path.join(folder, "plate.stl"))
+
+    # Rotation about y by -tilt: the hole axis (0, 0, 1) goes to (-sin, 0, cos).
+    q_plate = np.array([0.0, math.sin(-tilt / 2), 0.0, math.cos(-tilt / 2)])
+    edge_local = np.array([radius_hole, 0.0, thickness / 2])
+    pos_plate = -quat_rotate(q_plate, edge_local)          # the edge's middle at the world origin
+
+    u_pull = np.array([math.sin(bend), 0.0, math.cos(bend)])
+    n_arc = max(int(math.ceil(bend * r / (spacing / 8))), 8)
+    arc = [np.array([-r * math.cos(p), 0.0, r * math.sin(p)]) for p in np.linspace(bend, 0.0, n_arc + 1)]
+    p_end = arc[0] + u_pull * drop_pull
+    m_end = arc[-1] + np.array([0.0, 0.0, -drop_mass])
+    pts = [p_end] + arc + [m_end]
+    length = drop_pull + bend * r + drop_mass
+
+    sc = Scene()
+    sc.scenario.gravity = [0.0, 0.0, -G]
+    sc.scenario.duration = settle + ramp + run
+    sc.solver.spacing = spacing
+    sc.solver.substep = 1e-4
+    sc.solver.damping = 100.0           # as rungs 1.1, 1.2: the start's bounce damped out in the settle
+    sc.solver.damping_until = settle
+    sc.solver.theta = 1.0               # frictional contact: implicit Euler (rung 1.2, known limitations)
+    sc.add_body(name="plate", kind="fixed", mesh="plate.stl", material="plate",
+                quaternion=list(q_plate), position=list(pos_plate))
+    sc.set_friction("cord", "plate", mu)
+
+    # Pretension, as rung 1.2: the pulled end takes up the slack the hold's
+    # load would stretch out of the pulled run and the bend.
+    pre = 0.02
+    if settle <= pre:
+        raise ValueError("the settle must outlast the 20 ms pretension")
+    d_pre = mass * G * (drop_pull + bend * r) / EA
+    tp = np.linspace(0.0, pre, 41)
+    x_ = tp / pre
+    table = [[t, *(u_pull * d_pre * (10 * x ** 3 - 15 * x ** 4 + 6 * x ** 5))] for t, x in zip(tp, x_)]
+    ts = np.linspace(0.0, ramp, 201)
+    w_ = ts / ramp
+    disp = d_pre + speed * ramp * (w_ ** 4 * (2.5 - 3 * w_ + w_ ** 2))     # integral of the min-jerk velocity
+    table += [[settle + t, *(u_pull * d)] for t, d in zip(ts, disp)]
+    table.append([settle + ramp + run, *(u_pull * (disp[-1] + speed * run))])
+    sc.add_cable(name="cable", points=[list(p) for p in pts], diameter=diameter, EA=EA, density=density,
+                 material="cord",
+                 features=[{"type": "fixed", "s": 0.0, "motion": table},
+                           {"type": "mass", "s": length, "mass": mass}])
+    sc.save(os.path.join(folder, "hole.json"))
+
+    c_axial = math.sqrt(EA / (density * math.pi * r ** 2))
+    return sc, {"mu": mu, "bend": bend, "speed": speed, "settle": settle, "ramp": ramp, "run": run,
+                "T_hold": mass * G, "w": density * math.pi * r ** 2 * G, "diameter": diameter,
+                "edge": np.zeros(3), "u_pull": u_pull, "u_hold": np.array([0.0, 0.0, -1.0]),
+                "f_axial": c_axial / (4 * length), "substep": sc.solver.substep, "spacing": spacing}

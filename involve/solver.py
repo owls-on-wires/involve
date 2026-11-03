@@ -46,6 +46,9 @@ One substep:
    iteration is warm-started from the last substep (states, friction
    directions and forces), so a steady slide is already its fixed point.
    Sliding friction enters the right-hand side per pass, not the assembly.
+   A particle's friction coefficient is scaled for the turn it makes, so its
+   point contact holds the capstan's e^(mu delta) for its turn delta, not a
+   point's larger (1 + mu tan(delta/2)) / (1 - mu tan(delta/2)) (rung 1.3).
    A scene with no friction anywhere solves once.
 3. Contact refresh: every particle is queried against every nearby body's
    mesh (float32, in the body's own frame).  A free particle that will reach
@@ -76,7 +79,26 @@ Positions are float64 throughout; only the mesh queries are float32, in
 frames small enough for that to be far inside the precision target.  The
 float32 query only picks the face; distance, normal and closest point are
 recomputed in float64 (face_distance), with a guard for points over a seam
-between coplanar faces, where the float32 pick can be the neighbour.
+between coplanar faces, where the float32 pick can be the neighbour.  Where
+the closest point is an edge or a vertex, inside / outside is decided by
+that feature's angle-weighted pseudo-normal (precomputed per face,
+pseudo_normals), not by the picked face's normal, which is wrong on the far
+side of a sharp edge (rung 1.3).
+
+Known error, not corrected (rung 1.3): the system is linearised once per
+substep, so a segment that TURNS through alpha in a substep ends L alpha^2 / 2
+longer than the solve allowed for (|d + du| = L + n.du + |du_perp|^2 / 2L),
+and the next substep reads that length as tension, EA alpha^2 / 2.  A cord
+sliding round a curve of radius R turns each segment by v dt / R per
+substep; relaxed lopsidedly (the cord flows one way) it is a drag.  On a
+20 mm pulley it is nothing; over a plate's edge, which the cord's centre
+wraps at the cord's radius (0.5 mm), 0.7 % of the tension at 0.05 m/s and
+0.1 ms, growing as (v dt / R)^2.  Putting the turning stretch back into the
+right-hand side from each trial solve (a modified Newton step) took it to
+0.2 % but diverged on a slack, flailing start (rung 1.2's 540 deg wrap blew
+up within 10 ms), and taken from the start-of-substep velocity (explicit) it
+blew up a cord pulled over an edge at 0.1 m/s.  Rung 1.4 (0.44 m/s over a
+lip) needs it solved; see INVOLVE-GOAL.md, known limitations.
 """
 
 import math
@@ -150,41 +172,45 @@ def rot_exp(Q: wp.quatd, w: vec3d, dt: f64):
 
 @wp.func
 def closest_point_triangle(p: vec3d, a: vec3d, b: vec3d, c: vec3d):
-    """Ericson, Real-Time Collision Detection 5.1.5, in float64."""
+    """Ericson, Real-Time Collision Detection 5.1.5, in float64.  Returns the
+    closest point and the feature it lies on: 0 the face's interior, 1 2 3
+    the vertices a b c, 4 5 6 the edges ab ac bc (face_distance signs by the
+    feature's pseudo-normal; rung 1.3)."""
     ab = b - a
     ac = c - a
     ap = p - a
     d1 = wp.dot(ab, ap)
     d2 = wp.dot(ac, ap)
     if d1 <= f64(0.0) and d2 <= f64(0.0):
-        return a
+        return a, 1
     bp = p - b
     d3 = wp.dot(ab, bp)
     d4 = wp.dot(ac, bp)
     if d3 >= f64(0.0) and d4 <= d3:
-        return b
+        return b, 2
     vc = d1 * d4 - d3 * d2
     if vc <= f64(0.0) and d1 >= f64(0.0) and d3 <= f64(0.0):
-        return a + ab * (d1 / (d1 - d3))
+        return a + ab * (d1 / (d1 - d3)), 4
     cp = p - c
     d5 = wp.dot(ab, cp)
     d6 = wp.dot(ac, cp)
     if d6 >= f64(0.0) and d5 <= d6:
-        return c
+        return c, 3
     vb = d5 * d2 - d1 * d6
     if vb <= f64(0.0) and d2 >= f64(0.0) and d6 <= f64(0.0):
-        return a + ac * (d2 / (d2 - d6))
+        return a + ac * (d2 / (d2 - d6)), 5
     va = d3 * d6 - d5 * d4
     if va <= f64(0.0) and (d4 - d3) >= f64(0.0) and (d5 - d6) >= f64(0.0):
-        return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)))
+        return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6))), 6
     denom = f64(1.0) / (va + vb + vc)
-    return a + ab * (vb * denom) + ac * (vc * denom)
+    return a + ab * (vb * denom) + ac * (vc * denom), 0
 
 
 @wp.func
 def face_distance(pl: vec3d, b: int, face: int,
                   mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
-                  vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int)):
+                  vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int),
+                  fpn: wp.array(dtype=vec3d)):
     """Signed distance (float64) from a body-frame point to one face of the
     body's mesh, with the outward unit direction from the closest point.  The
     float32 mesh query only chooses the face; a particle on a 0.5 m body
@@ -195,7 +221,7 @@ def face_distance(pl: vec3d, b: int, face: int,
     bb = mverts[vo + mfaces[3 * gf + 1]]
     cc = mverts[vo + mfaces[3 * gf + 2]]
     n = wp.normalize(wp.cross(bb - a, cc - a))
-    c = closest_point_triangle(pl, a, bb, cc)
+    c, feat = closest_point_triangle(pl, a, bb, cc)
     # Seam guard (rung 0.4).  The float32 query's barycentrics carry an error
     # of ~1e-7 of the face's size, so a point over the seam between two
     # coplanar triangles (a block's centre on a plane's diagonal) may get
@@ -216,8 +242,25 @@ def face_distance(pl: vec3d, b: int, face: int,
         return hp, n, pp
     d = pl - c
     dist = wp.length(d)
+    # The sign: inside or outside.  Where the closest point is the face's
+    # interior, the face's normal decides.  Where it is an edge or a vertex,
+    # that face's normal is not enough (rung 1.3): a cord over a plate's
+    # 90 deg edge has its centre a radius from the edge, and a particle just
+    # past the edge on the wall's side lies BEHIND the top face's plane while
+    # outside the solid.  The float32 pick may name either face of the edge
+    # (both have the same closest point), and naming the top face called the
+    # particle a cord diameter deep and pushed it out through the edge - to
+    # its mirror image on the plate's top face, inside the cord's own
+    # wrap; the cord jammed at 30 kN.  The sign there comes from the
+    # feature's angle-weighted pseudo-normal (Baerentzen & Aanaes 2005: the
+    # sum of the edge's two face normals; at a vertex, the incident face
+    # normals weighted by their angles at it), which is exact for any point
+    # of a watertight mesh whose closest point is that feature.
+    sn = n
+    if feat > 0:
+        sn = fpn[6 * gf + feat - 1]
     sgn = f64(1.0)
-    if wp.dot(d, n) < f64(0.0):
+    if wp.dot(d, sn) < f64(0.0):
         sgn = f64(-1.0)
     dirn = n
     if dist > f64(1e-12):
@@ -542,7 +585,7 @@ def k_cable_known(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), ctype: wp.
                   Xp: wp.array(dtype=vec3d), Qp: wp.array(dtype=wp.quatd), ftarget: wp.array(dtype=vec3d),
                   rad: wp.array(dtype=f64), mesh: wp.array(dtype=wp.uint64),
                   mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
-                  vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), margin: f64,
+                  vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d), margin: f64,
                   dt: f64, theta: f64, dv_known: wp.array(dtype=vec3d), cnormal: wp.array(dtype=vec3d),
                   dv_slip: wp.array(dtype=vec3d), cn_slip: wp.array(dtype=vec3d)):
     """The velocity change every constrained particle must make this substep
@@ -588,7 +631,7 @@ def k_cable_known(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), ctype: wp.
             pm = pl0 * (f64(1.0) - theta) + pl1 * theta
             q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pm), wp.float32(rad[i] + margin))
             if q.result:
-                sd, dirn, cl = face_distance(pm, b, q.face, mverts, mfaces, vert_off, face_off)
+                sd, dirn, cl = face_distance(pm, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
                 ns = wp.quat_rotate(Q[b], dirn)
                 ps = body_point(X[b], Q[b], cl + dirn * rad[i])
             cn_slip[i] = ns
@@ -713,6 +756,25 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
     if i > c_start[c]:
         Fc = Fc - n_seg[i - 1] * tension[i - 1]
     N = wp.min(N, wp.max(-wp.dot(Fc, n), f64(0.0)))
+    # The friction coefficient a particle stands in for (rung 1.3).  A
+    # particle is a point contact where the cord turns by delta between its
+    # two segments; Coulomb's law at a point, friction mu N with N =
+    # (T1 + T2) sin(delta / 2) along the bisector, holds a tension ratio of
+    # (1 + mu tan(delta/2)) / (1 - mu tan(delta/2)) - more than the capstan's
+    # e^(mu delta) for the length of cord the particle stands for, by
+    # mu (1 + mu^2) delta^3 / 12 per particle.  On rung 1.2's 20 mm cylinder
+    # at 1 mm spacing (delta = 0.05 rad) that is 1e-5; on a plate's edge,
+    # which the cord's centre wraps at the cord's own radius, delta is the
+    # spacing over the radius - 0.5 rad at r / 2 - and a 60 deg bend at
+    # mu = 0.3 held 0.8 % over e^(mu theta).  So the point contact is given
+    # mu_d = tanh(mu delta / 2) / tan(delta / 2), with which its ratio is
+    # exactly e^(mu delta): the cord's own wrap over the turn the particle
+    # makes, at any spacing.  (delta -> 0: mu_d -> mu.)
+    if i > c_start[c] and i < c_end[c] - 1:
+        cd = wp.clamp(wp.dot(n_seg[i - 1], n_seg[i]), f64(-1.0), f64(1.0))
+        hd = f64(0.5) * wp.acos(cd)
+        if hd > f64(1e-6):
+            mu = wp.tanh(mu * hd) / wp.tan(hd)
     if t == C_STICK:
         Rt = R - n * N
         rl = wp.length(Rt)
@@ -765,7 +827,7 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
                         nb: int, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
                         mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64), bmat: wp.array(dtype=int),
                         mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
-                        vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int),
+                        vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
                         mu_table: wp.array2d(dtype=f64), margin: f64, release_margin: f64):
     """After the cable solve: refresh every particle's contact.  A particle in
     contact: read its reaction; a pull away from the surface releases it
@@ -815,7 +877,7 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
         q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pl), wp.float32(r + margin))
         if not q.result:
             continue
-        sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off)
+        sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
         depth = r - sd
         if depth > best_depth:
             best_depth = depth
@@ -1014,7 +1076,7 @@ def k_body_body_detect(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3
                        nb: int, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
                        mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64), margin: f64,
                        mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
-                       vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int),
+                       vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
                        c_body: wp.array(dtype=int), c_local_b: wp.array(dtype=vec3d), c_normal_b: wp.array(dtype=vec3d),
                        c_depth: wp.array(dtype=f64), c_lam: wp.array(dtype=f64)):
     """Every sample point against every other body: the deepest penetration,
@@ -1035,7 +1097,7 @@ def k_body_body_detect(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3
         q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pl), wp.float32(margin))
         if not q.result:
             continue
-        sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off)
+        sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
         depth = -sd
         if depth > best:
             best = depth
@@ -1287,6 +1349,40 @@ def resample(points, spacing):
     return out, s
 
 
+def pseudo_normals(tm):
+    """Each face's six angle-weighted pseudo-normals (Baerentzen & Aanaes
+    2005), as rows [6 F, 3] in face_distance's order: its vertices a b c,
+    then its edges ab ac bc.  An edge's is the sum of its two faces' normals,
+    a vertex's the sum of its incident faces' normals each weighted by the
+    face's angle at it.  The sign of (p - closest point) against the
+    pseudo-normal of the feature the closest point lies on is the inside /
+    outside test that holds at edges and corners of a watertight mesh, where
+    a single face's normal does not (rung 1.3)."""
+    V = np.asarray(tm.vertices, float)
+    F = np.asarray(tm.faces, np.int64)
+    fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    fn /= np.linalg.norm(fn, axis=1)[:, None]
+    ang = trimesh.triangles.angles(V[F])                 # [F, 3], at a b c
+    vn = np.zeros_like(V)
+    for k in range(3):
+        np.add.at(vn, F[:, k], fn * ang[:, k:k + 1])
+    # edges: every directed edge (u, v) of a face, keyed unordered; a
+    # watertight mesh has exactly two faces per edge
+    en = {}
+    for f in range(len(F)):
+        for u, v in ((F[f, 0], F[f, 1]), (F[f, 0], F[f, 2]), (F[f, 1], F[f, 2])):
+            key = (min(u, v), max(u, v))
+            en[key] = en.get(key, 0.0) + fn[f]
+    out = np.empty((len(F), 6, 3))
+    for k in range(3):
+        out[:, k] = vn[F[:, k]]
+    for f in range(len(F)):
+        for k, (u, v) in enumerate(((F[f, 0], F[f, 1]), (F[f, 0], F[f, 2]), (F[f, 1], F[f, 2]))):
+            out[f, 3 + k] = en[(min(u, v), max(u, v))]
+    out /= np.linalg.norm(out, axis=2)[:, :, None]
+    return out.reshape(-1, 3)
+
+
 def sample_surface(tm, spacing, subset=None):
     """Deterministic surface samples: the mesh's vertices plus a grid on each
     face at about `spacing`, optionally restricted to a region of the body
@@ -1361,7 +1457,7 @@ class Solver:
         self.meshes = []
         self.trimeshes = []
         X, Q, kind, inv_m, I_b, invI_b, axis, bound, mesh_id, bmat = [], [], [], [], [], [], [], [], [], []
-        mverts, mfaces, vert_off, face_off = [], [], [], []
+        mverts, mfaces, vert_off, face_off, fpns = [], [], [], [], []
         for b in sc.bodies:
             tm = None
             path = sc.mesh_path(b)
@@ -1389,6 +1485,7 @@ class Solver:
                 tm.fix_normals()               # outward winding: face_distance signs by it
                 mverts.append(np.asarray(tm.vertices, float))
                 mfaces.append(np.asarray(tm.faces, np.int32))
+                fpns.append(pseudo_normals(tm))
                 pts = wp.array(np.asarray(tm.vertices, np.float32), dtype=wp.vec3, device=DEVICE)
                 idx = wp.array(np.asarray(tm.faces, np.int32).flatten(), dtype=wp.int32, device=DEVICE)
                 wm = wp.Mesh(points=pts, indices=idx)
@@ -1415,6 +1512,8 @@ class Solver:
         mf = np.concatenate(mfaces).flatten() if mfaces else np.zeros(3, np.int32)
         self.mverts = wp.array(mv, dtype=vec3d, device=DEVICE)
         self.mfaces = wp.array(mf.astype(np.int32), dtype=int, device=DEVICE)
+        fp = np.concatenate(fpns) if fpns else np.zeros((6, 3))
+        self.fpn = wp.array(fp, dtype=vec3d, device=DEVICE)
         self.vert_off = wp.array(np.array(vert_off or [0], np.int32), dtype=int, device=DEVICE)
         self.face_off = wp.array(np.array(face_off or [0], np.int32), dtype=int, device=DEVICE)
 
@@ -1653,7 +1752,7 @@ class Solver:
             wp.launch(k_cable_known, dim=n, device=DEVICE, inputs=[
                 self.x, self.v, self.ctype, self.cbody, self.clocal, self.cnormal_local,
                 self.X, self.Q, self.Xp, self.Qp, self.ftarget, self.rad, self.mesh_id,
-                self.mverts, self.mfaces, self.vert_off, self.face_off, self.settings.contact_margin,
+                self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.settings.contact_margin,
                 dt, th, self.dv_known, self.cnormal, self.dv_slip, self.cn_slip])
             # Friction iteration (rung 1.2): trial solves, each followed by a
             # stick/slip update from its reactions, then the solve that is
@@ -1685,12 +1784,12 @@ class Solver:
                     self.x, self.xp, self.v, dt, self.Xp, self.Qp, self.rad, self.pmat, self.ctype, self.cbody, self.clocal,
                     self.cnormal_local, self.cn_used, self.cN, self.ctang, self.fric_force, self.reaction,
                     self.contact_depth, nb, self.X, self.Q, self.mesh_id, self.bound, self.bmat,
-                    self.mverts, self.mfaces, self.vert_off, self.face_off, self.mu_table,
+                    self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.mu_table,
                     self.settings.contact_margin, self.settings.release_margin])
         if self.ns:
             wp.launch(k_body_body_detect, dim=self.ns, device=DEVICE, inputs=[
                 self.s_body, self.s_local, nb, self.X, self.Q, self.mesh_id, self.bound, self.settings.contact_margin,
-                self.mverts, self.mfaces, self.vert_off, self.face_off,
+                self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn,
                 self.c_body, self.c_local_b, self.c_normal_b, self.c_depth, self.c_lam])
             for _ in range(self.settings.iterations):
                 wp.launch(k_body_body_solve, dim=1, device=DEVICE, inputs=[

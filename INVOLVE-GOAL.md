@@ -415,6 +415,18 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   what the cord's two segment tensions and weight press with.  Dynamic
   normal loads beyond that (a cord slapped onto a surface) get no extra
   friction.
+- A cord sliding round a tight curve is dragged by two numerical effects.
+  The solve is linearised once per substep, so a segment that turns
+  through alpha in a substep ends L alpha^2 / 2 longer than the solve
+  allowed for, read next substep as EA alpha^2 / 2 of tension; round a
+  curve of radius R, alpha = v dt / R, and at an edge R is the cord's own
+  radius.  And the bending-rate damping (a stabiliser) acts where the
+  cord's curvature jumps from 0 to 1 / R.  Frictionless, over a 60 deg
+  edge with a 1 mm cord at 0.1 ms: 0.7 % of the tension at 0.05 m/s (the
+  turning stretch about three quarters of it), 5 % at 0.1 m/s, 0.1 % at
+  0.02 m/s.  On a 20 mm pulley both are negligible.  Until the turning
+  stretch is solved for (design record, rung 1.3), a fast cord over a
+  tight edge needs a substep with v dt / R well under 0.01.
 
 ## Design record
 
@@ -501,3 +513,38 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   capstan cord is laid at rest length; its pulled end first takes up the
   slack over 20 ms (a prescribed input) because a slack coil's underside
   is held on by nothing but tension and falls off.
+- 2026-11-02 (rung 1.3): physics model, two changes, found by the first
+  scene with a sharp edge (a cord through a hole in a plate, bent 30 and
+  60 deg over the hole's top edge).  (1) Inside / outside at a mesh's edges
+  and vertices is decided by the feature's angle-weighted pseudo-normal
+  (Baerentzen & Aanaes), not by the float32-picked face's normal: a
+  particle just past a 90 deg edge on the wall's side lies behind the top
+  face's plane though outside the solid, was signed a cord diameter deep
+  when the pick named the top face, and was thrown through the edge to its
+  mirror image; the cord jammed at 30 kN on a 1 N hold.  (2) A contact
+  particle's friction coefficient is scaled by tanh(mu delta / 2) /
+  (mu tan(delta / 2)), delta the turn between its two segments, so that
+  its point contact holds e^(mu delta), the capstan for the cord it stands
+  for, instead of a point's (1 + mu tan(delta/2)) / (1 - mu tan(delta/2)):
+  that was +0.76 % over e^(mu theta) on a 60 deg edge at mu = 0.3 and
+  spacing r / 2, and would be +16 % for a 90 deg turn in one particle, as
+  on rung 1.4's lip at 0.3 mm spacing over a 0.18 mm cord radius.  On rung
+  1.2's cylinder the scaling is 1e-4 of mu.  Tried and NOT kept: putting
+  the turning stretch (known limitations) back into the right-hand side
+  from each trial solve, a modified Newton step.  It took the frictionless
+  edge's drag from 0.7 % to 0.2 % at 0.05 m/s, but the fixed-point
+  iteration diverged where the cord is slack and flailing (rung 1.2's
+  540 deg wrap, laid slack, blew up within 10 ms; gated to taut or to
+  slipping segments it still did, or ran away); taken from the
+  start-of-substep velocity instead (explicit) it blew up a cord pulled
+  over the edge at 0.1 m/s.  Rung 1.4 needs it solved properly (a
+  converged nonlinear solve, or a smaller substep over tight edges).
+  Test note: the ladder's pass for 1.3, "ratio <= e^(mu theta)", is
+  attained with equality by a cord without bending stiffness (its centre
+  wraps the edge on a circle of its own radius), so a strict inequality on
+  a computed ratio passes or fails on rounding and would pass an edge with
+  no friction; the test checks the same property - the edge holds the
+  capstan's ratio for the bend it makes and no more - as calibration case 1
+  does, within 5 %, both sides.  Measured at 0.02 m/s and spacing r / 4:
+  means within +0.054 %, every window within +0.53 %; the mass rose at the
+  pull's speed within 4e-5.
