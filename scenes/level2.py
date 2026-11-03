@@ -1374,19 +1374,52 @@ def tackle(folder, mu=0.0, mass=0.2, radius=0.02, drop=0.3, diameter=1e-3, EA=1e
     k = 2 EA / drop, omega dt = sqrt(k / mass) x substep (0.058 at the
     defaults); the scene refuses one over COUPLING_LIMIT."""
     os.makedirs(folder, exist_ok=True)
-    r = diameter / 2
-    Rc = radius + r                         # particle centres ride at the cylinder radius plus the cable's
     q = pulley_cylinder(folder, radius, diameter, sections)
+    return _tackle(folder, "tackle.json", "cylinder.stl", q, radius, mu=mu, mass=mass, drop=drop,
+                   diameter=diameter, EA=EA, density=density, spacing=spacing, speed=speed, settle=settle,
+                   ramp=ramp, run=run, substep=substep, check_coupling=check_coupling)
+
+
+def _tackle(folder, name, mesh, q, radius, mu, mass, drop, diameter, EA, density, spacing, speed, settle,
+            ramp, run, substep, check_coupling, swing=0.0, y_wrap=0.0):
+    """The 2:1 tackle's scene round a slide body whose mesh `mesh` (already
+    written to `folder`, its axis the mesh's z, laid along world y by `q`)
+    carries the cord on a round of `radius` about that axis: rung 2.7's
+    cylinder (tackle) and rung 2.8's slotted collar (collar_tackle).  See
+    tackle for the scene and the answer.
+
+    `swing` (rung 2.8's leaning case; 0 for rung 2.7): the pulled end is
+    moved `swing` along world y (across the turn's plane) over the settle,
+    on a minimum-jerk path, and held there; the cord is
+    still laid in the plane.  The wrap is drawn sideways until something
+    stops it (rung 2.8: the slot's wall, with the wrap's side at `y_wrap`),
+    and the pulled strand then leans by a = atan((swing - y_wrap) / drop),
+    turning through a across the plane where it leaves whatever stopped
+    the wrap (the slot's rim): a capstan of e^(mu a) there, so the strand
+    above carries e^(mu a) T_pull, T_pull being the tension in the turn's
+    plane (where the tests read it, 5 d above the tangent point, inside the
+    slot).  The answer then holds the carried weight on T_dead + e^(mu a)
+    T_pull cos a (the dead strand is vertical; T_pull = e^(mu pi) T_dead
+    round the wrap as before), and the block rises by db = cos a (dz - db) (1 + e_d) / (1 +
+    e_p) for the pulled end's dz (the pulled strand's length changes by cos
+    a of its vertical span's change): db / dz = cos a (1 + e_d) / ((1 + e_p)
+    + cos a (1 + e_d)).  With a = 0 both are rung 2.7's.  The lean's own
+    change over the stroke (the span grows by the block's rise, a few mm in
+    0.3 m) moves cos a by under 1e-5 and is left out."""
+    r = diameter / 2
+    Rc = radius + r                         # particle centres ride at the round's radius plus the cable's
     drop = round(drop / spacing) * spacing
 
     lam = density * math.pi * r ** 2
     e = math.exp(mu * math.pi)
     W = mass * G
     carried = (mass + lam * math.pi * Rc) * G         # what the two strands hold at the tangent points
-    T_dead = carried / (1 + e)
+    lean = math.atan2(swing - y_wrap, drop) if swing else 0.0
+    cos_a = math.cos(lean)
+    T_dead = carried / (1 + e * math.exp(mu * lean) * cos_a)
     T_pull = e * T_dead
     eps_d, eps_p = T_dead / EA, T_pull / EA
-    ratio = (1 + eps_d) / (2 + eps_d + eps_p)
+    ratio = cos_a * (1 + eps_d) / ((1 + eps_p) + cos_a * (1 + eps_d))
     k = 2 * EA / drop
     omega = math.sqrt(k / mass)
     omega_dt = omega * substep
@@ -1406,7 +1439,7 @@ def tackle(folder, mu=0.0, mass=0.2, radius=0.02, drop=0.3, diameter=1e-3, EA=1e
     sc.solver.theta = 1.0
     sc.solver.damping = 100.0
     sc.solver.damping_until = settle
-    sc.add_body(name="block", kind="slide", mesh="cylinder.stl", material="block", quaternion=q,
+    sc.add_body(name="block", kind="slide", mesh=mesh, material="block", quaternion=q,
                 axis=[0.0, 0.0, 1.0], mass=mass, com=[0.0, 0.0, 0.0],
                 inertia=(np.eye(3) * 0.5 * mass * radius ** 2).tolist())
     if mu > 0:
@@ -1424,15 +1457,119 @@ def tackle(folder, mu=0.0, mass=0.2, radius=0.02, drop=0.3, diameter=1e-3, EA=1e
     ts = np.linspace(0.0, ramp, 201)
     u = ts / ramp
     disp = speed * ramp * (u ** 4 * (2.5 - 3 * u + u ** 2))
-    table = [[0.0, 0.0, 0.0, 0.0]] + [[settle + t, 0.0, 0.0, d] for t, d in zip(ts, disp)]
-    table.append([settle + ramp + run, 0.0, 0.0, disp[-1] + speed * run])
+    table = [[0.0, 0.0, 0.0, 0.0]] + [[settle + t, 0.0, swing, d] for t, d in zip(ts, disp)]
+    table.append([settle + ramp + run, 0.0, swing, disp[-1] + speed * run])
+    if swing:
+        # The swing: a minimum-jerk move across over the whole settle.  Over
+        # its first half (peak 40 mm/s at the pulled end), frictionless, the
+        # wrap crossed the floor in ~25 ms and struck the wall: one substep
+        # read 62 N on a segment of a 1 N cord (known limitations).
+        us = np.linspace(0.0, 1.0, 101)[1:]
+        table[1:1] = [[settle * u, 0.0, swing * (10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5), 0.0] for u in us]
     sc.add_cable(name="cable", points=pts, diameter=diameter, EA=EA, density=density, material="cord",
                  pretension=W / 2,
                  features=[{"type": "fixed", "s": 0.0},
                            {"type": "fixed", "s": length, "motion": table}])
-    sc.save(os.path.join(folder, "tackle.json"))
+    sc.save(os.path.join(folder, name))
     return sc, {"mu": mu, "e": e, "mass": mass, "W": W, "carried": carried, "T_dead": T_dead,
                 "T_pull": T_pull, "lam": lam, "g": G, "ratio": ratio, "Rc": Rc, "radius": radius,
                 "drop": drop, "length": length, "speed": speed, "settle": settle, "ramp": ramp, "run": run,
                 "substep": substep, "spacing": spacing, "diameter": diameter, "EA": EA, "k": k,
-                "omega": omega, "omega_dt": omega_dt, "f_bounce": omega / (2 * math.pi)}
+                "omega": omega, "omega_dt": omega_dt, "f_bounce": omega / (2 * math.pi), "lean": lean,
+                "y_wrap": y_wrap, "swing": swing}
+
+
+def slotted_collar(radius_floor, slot_width, slot_depth, radius_bore, length, sections):
+    """Rung 2.8's body: a short tube whose collar has a slot cut round it.
+
+    In its own frame (axis z, the tube's mid-length at z = 0): a tube of
+    bore `radius_bore` and outside radius radius_floor + slot_depth (the
+    collar), `length` long, with a rectangular slot `slot_width` wide
+    (|z| < slot_width / 2) cut `slot_depth` into the collar all the way
+    round: the slot's floor is the round of `radius_floor` the cord runs
+    on, its walls the two flat faces either side.  A revolve (flats at
+    every radius, so the floor's facets are tangent to radius_floor),
+    watertight; the caller checks."""
+    R_o = radius_floor + slot_depth
+    hw, hl = slot_width / 2, length / 2
+    prof = [(radius_bore, -hl), (R_o, -hl), (R_o, -hw), (radius_floor, -hw), (radius_floor, hw), (R_o, hw),
+            (R_o, hl), (radius_bore, hl)]
+    return revolve(prof, sections)
+
+
+def collar_tackle(folder, mu=0.0, mass=0.2, radius_collar=10e-3, slot_d=2.0, depth_d=2.0, radius_bore=6.6e-3,
+                  length=10e-3, drop=0.3, diameter=0.36e-3, EA=6000.0, density=485.0, spacing=0.3e-3,
+                  sections=4096, speed=0.02, settle=0.3, ramp=0.1, run=0.4, substep=1e-4, check_coupling=True,
+                  lean=None):
+    """Rung 2.8: rung 2.7's 2:1 tackle as the saber does it - the "pulley"
+    is a tube's collar, and the cord turns round it inside a slot.
+
+    The body: a short tube (slotted_collar) as a SLIDE body on a vertical
+    axis, its own axis horizontal along world y, carrying W = `mass` g as
+    rung 2.7's block (mass, com and inertia given; the mesh is only the
+    surface).  Its collar's outside radius is `radius_collar` (mk2's
+    section B collar is 15.96 mm across, 10 mm long; mechanics.derive()),
+    with a rectangular slot `slot_d` cord diameters wide and `depth_d`
+    deep cut round it (mk2's cord slots: cord_hole_diameter 0.8 mm for a
+    0.36 mm cord, as deep as a chamber).  The slot's floor, radius
+    radius_collar - depth_d d, is the half-round the cord turns on; its
+    walls keep the cord in the plane of the turn.  The bore (mk2's B: 13.2
+    mm relief) and the 10 mm length (collar_length) make it a tube's
+    collar, not a sheave; neither touches the cord.
+
+    The cable: mk2's cord, rung 2.2's Spectra-like 0.36 mm (EA 6 kN, 485
+    kg/m^3, 15 ug particles at the ladder's 0.3 mm spacing), laid as rung
+    2.7's: the dead end fixed `drop` above the collar's axis on -x, down,
+    under the slot's floor (the half wrap on the floor, centred in the
+    slot's width, mesh z = 0), up to the pulled end on +x, a fixed particle
+    a `motion` table lifts at `speed` after `settle` and a minimum-jerk
+    ramp.  Laid at W / 2 so the wrap starts in its contacts.  The collar
+    cannot turn (slide body), so the cord slides round the floor: with
+    friction mu the strands differ by e^(mu pi).
+
+    The answer is rung 2.7's (tackle) round the floor's radius, plus the
+    slot's band: in the body's frame a particle centre inside the slot
+    lies within |z| <= slot_width / 2 - r of its mid-plane (touching a wall
+    at the limit) and, under the collar's rim, at a radius between the
+    floor's radius + r and the rim's.  Nothing in the scene holds the cord
+    in the slot but its walls and the tension pressing it to the floor.
+
+    `lean` (None: both strands vertical in the slot's mid-plane, as rung
+    2.7): the cord is laid the same, and over the settle the pulled end
+    swings `lean` beyond the slot's band along y (_tackle's
+    swing), so the pulled strand draws the wrap across the floor onto one
+    wall and then leans across the turn's plane by atan(lean / drop) for
+    the whole stroke (the saber's strands leave B's collar for A's top a
+    little off its slot's plane).  The wall must hold it: the slot, not
+    the laid route, keeps the loop round the collar.  (Laid already on the
+    wall, a straight leaning strand would cut the slot's wall below the
+    rim - the strand must stay in the slot for the ~3.8 mm it takes to
+    clear the rim - and the scene would start inside the body; the swing
+    lets the cord find its own path over the rim's corner.)  The
+    answer's tensions and speed take the lean (_tackle): the strand turns
+    through a over the rim's edge as it leaves the slot, a capstan of
+    e^(mu a) on the cord sliding up over it (3.3e-3 at mu 0.1 and 10 mm in
+    0.3 m), so the wall's edge carries part of the block's weight; the
+    tensions are read below it, in the slot, where the wrap's e^(mu pi)
+    holds.  The wall's friction along the wrap itself, where the cord lies
+    on it with no turn across the plane, is nil."""
+    import trimesh  # noqa: F401  (slotted_collar's revolve uses it)
+    os.makedirs(folder, exist_ok=True)
+    slot_width = slot_d * diameter
+    slot_depth = depth_d * diameter
+    radius_floor = radius_collar - slot_depth
+    if not (radius_bore < radius_floor and slot_width < length):
+        raise ValueError("the slot must be cut into the collar's wall, inside its length")
+    tm = slotted_collar(radius_floor, slot_width, slot_depth, radius_bore, length, sections)
+    assert tm.is_watertight, "slotted collar mesh is not watertight"
+    tm.export(os.path.join(folder, "collar.stl"))
+    q = [math.sin(math.pi / 4), 0.0, 0.0, math.cos(math.pi / 4)]     # mesh z along world y (pulley_cylinder's)
+    band = slot_width / 2 - diameter / 2
+    sc, ans = _tackle(folder, "collar_tackle.json", "collar.stl", q, radius_floor, mu=mu, mass=mass, drop=drop,
+                      diameter=diameter, EA=EA, density=density, spacing=spacing, speed=speed, settle=settle,
+                      ramp=ramp, run=run, substep=substep, check_coupling=check_coupling,
+                      swing=0.0 if lean is None else band + lean, y_wrap=band)
+    ans.update({"q": q, "radius_floor": radius_floor, "radius_collar": radius_collar, "slot_width": slot_width,
+                "slot_depth": slot_depth, "radius_bore": radius_bore, "tube_length": length,
+                "band": band})
+    return sc, ans

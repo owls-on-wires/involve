@@ -473,8 +473,11 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   rung 2.3 runs it: a free 22 g body hung by a 2d bead in its 1.2d neck,
   swinging and bouncing to rest on a taut cord (by hand also at 1.5d and
   1.8d, a 5 deg lean, and dropped 20 um - 5.6 stretches - onto the cord,
-  which bounces it slack and back).  Not validated: a V or a groove, a
-  bead pulled out of its seat sideways.  Known to fail: a body DROPPED
+  which bounces it slack and back), and as rung 2.8 runs it: a cord
+  sliding along a slot's 90 deg floor-and-wall corner, pressed on the wall
+  by a strand leaning 1.9 deg, at mu 0 and 0.1 (since that rung a seat's
+  touches are only features the particle can rest against, design
+  record).  Not validated: a V, a bead pulled out of its seat sideways.  Known to fail: a body DROPPED
   onto its knot from much more than its stretch - rung 2.3's body from
   50 um (with a 1.5d neck) or 100 um (1.2d), 14 - 28 stretches, landing at
   30 - 44 mm/s on a 3.6 um stretch: the cord goes slack for most of each
@@ -562,6 +565,19 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   and the particle spacing (0.3 mm against a 0.08 mm crest): the fleet at
   which the simulated cord leaves its groove (14.5 deg on rung 2.4) is
   that resolution's, not converged.
+- A slipping particle is held to ONE plane, its closest feature's, also
+  in a corner (rung 2.8: a cord on a slot's floor pressed on its wall).
+  Each substep it slips on the floor or the wall, whichever is closer,
+  is pushed a fraction of a micron into the other by the cord's lean, and
+  is put back by the refresh: the cord jitters ~1 um across the corner,
+  harmlessly at the rung's slow lean (tensions within 7.6e-4 of the
+  derived).  A cord SLAPPED onto a wall is not harmless: rung 2.8's
+  frictionless wrap, swung 10 mm across in 0.15 s, crossed the slot's floor
+  in ~25 ms (~7 mm/s sideways) and one substep at the impact read 62 N on
+  a segment of a 1 N cord; swung over 0.3 s, 1.02 N at most.  A slip
+  constrained to the corner's line (both normals in the projector, a
+  2 x 2 split of the reaction for the normal load) would remove both and
+  has not been built.
 
 ## Design record
 
@@ -1202,3 +1218,63 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   e^(0.1 pi) = 1.36911 (worst 1.3e-4), the sum within 7.1e-4 of the
   carried weight, raw per substep within 1.9 % (the slide's arrival
   kicks, centred on the derived values); 28 s each.
+- 2026-11-03 (rung 2.8): the tackle round a tube's collar in a slot.
+  Physics model, one change: a seat's touches are only features the
+  particle can rest against (solver.seat_hit's `touch`).  Scene
+  (level2.collar_tackle): rung 2.7's tackle, _tackle shared, the pulley
+  now a short tube (slotted_collar: a revolve, 4096 flats, watertight;
+  bore 6.6 mm, 10 mm long - mk2's B relief and collar_length) whose 10 mm
+  collar has a rectangular slot 2d wide and 2d deep cut round it, the
+  slot's floor (9.28 mm) the half-round the cord turns on; mk2's 0.36 mm
+  Spectra-like cord (rung 2.2's, 0.3 mm spacing), 200 g, 20 mm/s.  Two
+  lays: "centred" (rung 2.7's, both strands in the slot's mid-plane) and
+  "lean": the pulled end swung 10 mm past the slot's band across the
+  turn's plane over the settle (a `motion` table, minimum jerk), so the
+  pulled strand draws the wrap onto one wall and leans 1.9 deg off the
+  plane for the whole stroke - the case where the slot, not the lay,
+  keeps the loop on the collar.  Centred passes with the solver as it
+  was (nothing reaches a wall: the cord stays within 0.3 um of the
+  mid-plane).  Leaning did not: (1) the touch band (SEAT_TOUCH r of the
+  closest) took in the neighbouring facets' edges and vertices up to
+  ~0.2 r from the foot point on the flat floor and wall, directions 0.2
+  rad off their normals, and in the corner that fan is a cone ALONG the
+  groove, which seat_holds read as friction: frictionless, the corner's
+  particles stuck and released by turns, the strands differed by 18 - 28 %
+  and the ratio read 1.18 - 1.28 against 1.  Fixed: an edge or vertex hit
+  counts only where the direction to the particle lies in that feature's
+  cone of normals (tested against its pseudo-normal, SEAT_FEATURE_EPS
+  1e-5 on the cosine), which a flat edge's neighbours fail and a rim's
+  edges (90 deg cones) pass; it can only take seats away, so rungs whose
+  particles were never seated are unchanged bit for bit (rung 2.8's
+  centred measures are identical to 10 digits).  (2) Laid on the wall at
+  the start, a straight leaning strand cuts the wall below the rim (the
+  strand must stay in the slot for the ~3.8 mm it takes to clear it): the
+  lay started inside the body and blew up in a substep - a scene error,
+  hence the swing.  (3) Swung over half the settle, the frictionless wrap
+  struck the wall at ~7 mm/s, 62 N for one substep (known limitations);
+  over the whole settle, 1.02 N.  The answer: rung 2.7's, plus the lean:
+  T_dead + e^(mu a) T_pull cos a = the carried weight (the strand turns
+  through a over the rim's edge, a capstan there; the tensions are read
+  in the slot), the speed cos a (1 + e_d) / ((1 + e_p) + cos a (1 + e_d)).
+  Test: the ladder's ratios as 2.7 (check_tackle) and, every substep, no
+  particle in the slot past the band (slot_width / 2 - r from the
+  mid-plane, plus the penetration target; centred, no particle anywhere),
+  none below the floor, every particle below the axis on the floor within
+  1 um and their count the half wrap's within two; leaning, also the
+  pulled strand drawn more than a diameter past the band above the rim
+  and the cord in the slot on the wall (within 1 um) at some substep of
+  the stroke.  Coupling guard omega dt 0.0447 at 0.1 ms.  Result
+  (steady run, as rung 2.7's): centred, frictionless, speed +2e-11 off
+  the derived, strands within 9.4e-6 in every window, the cord within
+  0.28 um of the mid-plane; at mu 0.1, speed -5.5e-6, strand ratio
+  1.36907 - 1.36909 against e^(0.1 pi) = 1.36911 (2.6e-5), sum 4.3e-4.
+  Leaning, frictionless, speed -3.2e-7, strands within 5.6e-5 of the
+  derived (+2.8e-4 over the plain W / 2), ratio 1 within 2.5e-5; at mu
+  0.1, speed -3.1e-5, strands within 7.6e-4 (with the rim's e^(mu a)),
+  ratio 1.36879 - 1.36887 (2.3e-4), sum 1.6e-3; the cord in the slot on
+  the wall at 180.0000 um (the band's edge) and never past it, the pulled
+  strand 10.18 mm off the plane above the rim.  Every case: the floor
+  never entered (closest 2 nm inside floor + r), 99 - 100 particles below
+  the axis (the half wrap's 99.1) within 3.6 nm of the floor, peak
+  segment 1.19 N.  Without the touch fix the frictionless lean read
+  12 % off on both strands.  Four cases, 213 s.

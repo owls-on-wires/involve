@@ -824,8 +824,16 @@ def test_2_7_tackle(tmp_path, mu):
     guard's omega dt at the first substep the derived sqrt(2 EA / drop /
     m) dt within 2 %, and the block's horizontal position unmoved (the
     slide joint)."""
-    import time
     sc, ans = level2.tackle(str(tmp_path), mu=mu)
+    check_tackle(sc, ans, mu)
+
+
+def check_tackle(sc, ans, mu, each=None, label="tackle"):
+    """Run a tackle scene (level2.tackle, level2.collar_tackle) and hold it
+    to rung 2.7's pass (test_2_7_tackle's docstring).  `each(sol, x, X)`, if
+    given, is called every substep with the particles' and the block's
+    positions (rung 2.8's slot check)."""
+    import time
     sol = Solver(sc)
     dt = ans["substep"]
     n = int(round(sc.scenario.duration / dt))
@@ -853,6 +861,8 @@ def test_2_7_tackle(tmp_path, mu):
         Tmax.append(float(np.max(T)) if np.all(np.isfinite(T)) else np.inf)
         if k == 0:
             wdt.append(float(sol.coup_wdt.numpy()[0]))
+        if each is not None:
+            each(sol, x, X)
     wall = time.time() - t0
     ts, zb, zp, Td, Tp, Tmax = map(np.array, (ts, zb, zp, Td, Tp, Tmax))
     assert np.all(np.isfinite(sol.x.numpy()))
@@ -866,7 +876,7 @@ def test_2_7_tackle(tmp_path, mu):
     Tdw = np.convolve(Td[st], ker, mode="valid")
     Tpw = np.convolve(Tp[st], ker, mode="valid")
     e = ans["e"]
-    print(f"tackle mu {mu}: m = {ans['mass'] * 1e3:.1f} g, W = {ans['W']:.6f} N, carried {ans['carried']:.6f} N; "
+    print(f"{label} mu {mu}: m = {ans['mass'] * 1e3:.1f} g, W = {ans['W']:.6f} N, carried {ans['carried']:.6f} N; "
           f"{n} substeps, {wall:.1f} s; steady from {t_s:.3f} s ({st.sum()} substeps, window {w * dt * 1e3:.1f} ms)")
     print(f"  speed: block / pulled end {slope:.7f}, derived {ans['ratio']:.7f} ({slope / ans['ratio'] - 1:+.2e}); "
           f"pulled {zp[-1] - zp[0]:.6f} m, block rose {zb[-1] - zb[0]:.6f} m")
@@ -891,3 +901,102 @@ def test_2_7_tackle(tmp_path, mu):
         assert np.all(np.abs((Tdw + Tpw) / ans["carried"] - 1) < 0.01)
     assert abs(wdt[0] / ans["omega_dt"] - 1) < 0.02, (wdt[0], ans["omega_dt"])
     assert abs(Xend[0]) < 1e-9 and abs(Xend[1]) < 1e-9
+    return wall
+
+
+
+
+# Rung 2.8's lean: the pulled end swung this far beyond the slot's band
+# along the collar's axis (10 mm in the 0.3 m strand, 33 mrad), enough to
+# draw the wrap onto the slot's wall within the settle frictionless and
+# early in the stroke at mu 0.1 (at 3 mm the mu 0.1 wrap reached the wall
+# only 0.25 s into the stroke).  The strand's turn over the rim's edge,
+# e^(mu a), is in the derived tensions (level2.collar_tackle).
+COLLAR_LEAN = 10e-3
+
+
+@pytest.mark.parametrize("lay,mu", [("centred", 0.0), ("centred", 0.1), ("lean", 0.0), ("lean", 0.1)])
+def test_2_8_collar_tackle(tmp_path, lay, mu):
+    """Rung 2.8: rung 2.7's tackle as the saber does it.  The "pulley" is a
+    tube's collar (level2.collar_tackle: a 10 mm collar on a short tube,
+    mk2's proportions) with a slot two cord diameters wide and two deep cut
+    round it; mk2's 0.36 mm cord turns 180 deg round the slot's floor.  The
+    tube is a SLIDE body on a vertical axis, held by nothing but the cord.
+    Two lays: "centred", rung 2.7's (both strands vertical in the slot's
+    mid-plane, so nothing pushes the cord toward a wall), and "lean": the
+    pulled end swung COLLAR_LEAN beyond the slot's band during the settle,
+    so the pulled strand draws the cord sideways for the whole stroke and
+    only the wall keeps the loop in the slot.
+
+    The ladder's pass, every case:
+    - the loop stays: the cable stays round the collar for the full stroke.
+      Asserted from the particles' positions every substep, in the collar's
+      frame (its axis along world y through the block's position):
+      (1) no particle leaves the slot's band: every particle centre inside
+          the collar's radius (closer to its axis than the rim, that is,
+          down in the slot) within slot_width / 2 - r of the slot's
+          mid-plane - a centre touching a wall is at that limit - plus the
+          penetration target.  Centred, the strands' particles too (above
+          the slot they hang in its plane); leaning, the pulled strand
+          leaves the band above the rim by design, so it is held to the
+          band only down in the slot.  Leaning, the wall must be doing the
+          holding: the pulled strand drawn more than a cord diameter past
+          the band above the rim, and the cord in the slot on the wall
+          (its furthest particle within 1 um of the band's edge) at some
+          substep of the stroke;
+      (2) nothing below the floor: every particle in the slot at least the
+          floor's radius + r from the axis, less the penetration target;
+      (3) the wrap is there: every particle below the axis is on the floor
+          (its radius within 1 um of floor + r: pressed onto it, not lifted
+          toward the rim), and their number is the half wrap's, pi Rc /
+          spacing, within two particles.
+    - the same ratios as 2.7 (check_tackle, test_2_7_tackle's docstring):
+      the block's speed half the pulled end's within 1 % (against the
+      derived ratio, which carries the strands' strain difference and,
+      leaning, the pulled strand's cos a); frictionless both strands at
+      their derived tension (leaning, the carried weight on T_dead +
+      e^(mu a) T_pull cos a: the strand's turn over the rim) within 1 % in
+      every load-cell window (eight periods of the block's
+      ~71 Hz bounce on the two strands); with friction the strands' ratio
+      e^(mu pi) within 5 % and the sum the carried weight within 1 %
+      (check_tackle's sum is T_dead + T_pull against carried; leaning,
+      the rim's e^(mu a) cos a moves it by 2e-3, inside the tolerance and
+      printed)."""
+    sc, ans = level2.collar_tackle(str(tmp_path), mu=mu, lean=COLLAR_LEAN if lay == "lean" else None)
+    r = ans["diameter"] / 2
+    tol = sc.solver.penetration_target
+    Rc, band, R_o = ans["Rc"], ans["band"], ans["radius_collar"]
+    n_wrap = math.pi * Rc / ans["spacing"]
+    worst = {"band_all": 0.0, "band": 0.0, "wall_gap": np.inf, "floor": np.inf, "wrap_dev": 0.0, "n_min": 10 ** 9,
+             "n_max": 0}
+
+    def each(sol, x, X):
+        off = np.abs(x[:, 1] - X[1])                    # from the slot's mid-plane (the collar's axis is world y)
+        rho = np.hypot(x[:, 0] - X[0], x[:, 2] - X[2])  # from the collar's axis
+        worst["band_all"] = max(worst["band_all"], float(off.max()))
+        inside = rho < R_o
+        worst["band"] = max(worst["band"], float(off[inside].max()))
+        if sol.time > ans["settle"]:
+            worst["wall_gap"] = min(worst["wall_gap"], band - float(off[inside].max()))
+        worst["floor"] = min(worst["floor"], float(rho[inside].min()))
+        below = x[:, 2] < X[2]
+        nb = int(below.sum())
+        worst["n_min"], worst["n_max"] = min(worst["n_min"], nb), max(worst["n_max"], nb)
+        if nb:
+            worst["wrap_dev"] = max(worst["wrap_dev"], float(np.abs(rho[below] - Rc).max()))
+
+    wall = check_tackle(sc, ans, mu, each=each, label=f"collar tackle ({lay})")
+    print(f"  slot: band {band * 1e6:.1f} um; furthest off the mid-plane in the slot {worst['band'] * 1e6:.4f} um, "
+          f"anywhere {worst['band_all'] * 1e6:.2f} um; closest to the wall in the stroke {worst['wall_gap'] * 1e6:.4f} um; "
+          f"closest to the axis {worst['floor'] * 1e6:.4f} um vs floor + r {Rc * 1e6:.4f} um; below the axis "
+          f"{worst['n_min']}..{worst['n_max']} particles (half wrap {n_wrap:.1f}), off the floor by at most "
+          f"{worst['wrap_dev'] * 1e9:.2f} nm; lean {math.degrees(ans['lean']):.3f} deg; {wall:.1f} s")
+    assert worst["band"] <= band + tol, worst["band"]
+    if lay == "centred":
+        assert worst["band_all"] <= band + tol, worst["band_all"]
+    else:
+        assert worst["band_all"] > band + ans["diameter"], worst["band_all"]
+        assert worst["wall_gap"] < 1e-6, worst["wall_gap"]
+    assert worst["floor"] >= Rc - tol, worst["floor"]
+    assert worst["wrap_dev"] < 1e-6, worst["wrap_dev"]
+    assert abs(worst["n_min"] - n_wrap) <= 2 and abs(worst["n_max"] - n_wrap) <= 2, (worst["n_min"], worst["n_max"])

@@ -146,6 +146,20 @@ closest feature's: a bead sliding in along one side of a rim touches only
 that side.  Only the refresh and the catch query seats, for the body they
 chose, after the closest feature has decided there is a contact.
 
+Touches (rung 2.8: a cord in a slot, pressed on its floor and one wall).
+"Touches" is a distance - within SEAT_TOUCH r of the closest - and on a
+flat or gently convex face that band also takes in the edges and vertices
+of neighbouring facets up to ~0.2 r from the foot point, at directions up
+to 0.2 rad off the face's normal.  A round seat's cone is wide anyway; a
+V's or a slot corner's has no width along the groove, and the fan gave it
+one: seat_holds held a FRICTIONLESS cord sliding along the corner, and the
+strands differed by 18 - 28 %.  So a hit on an edge or a vertex counts
+only where the direction to the particle lies in that feature's cone of
+normals (seat_hit's `touch`, tested against its pseudo-normal): a flat
+edge's cone is its face's normal alone, a rim edge's the 90 deg between
+its faces.  The gate only gets stricter, so a particle that was not
+seated is still not, bit for bit.
+
 Seats on moving bodies (rung 2.3: a free body hung by a knot bead in its
 hole).  A particle that ARRIVES in a seat - a free one caught by the
 refresh or the catch where the seat gathers several features - is stuck at
@@ -249,6 +263,13 @@ SEAT_SPAN = wp.constant(f64(0.3))
 # under 5 um for a 0.36 mm bead on any hole it does not fit) and a bead
 # off-centre touches one side only.
 SEAT_TOUCH = wp.constant(f64(0.02))
+# seat_hit (rung 2.8): an edge or vertex hit counts as a touch only if the
+# direction to the particle lies in that feature's cone of normals, to this
+# tolerance on the cosine: 1e-5 admits directions up to 4.5 mrad outside the
+# cone, far above the float32 direction's error (~1e-9 m over the ~1e-4 m
+# from a cord particle to its surface, 1e-5 rad), and far below the 0.2 rad
+# fan the touch band admits round a flat face's foot point.
+SEAT_FEATURE_EPS = wp.constant(wp.float32(1e-5))
 # seat_holds tests a force against a seat's cone in this many directions
 SEAT_DIRS = 32
 vec_dirs = wp.types.vector(length=SEAT_DIRS, dtype=wp.float32)
@@ -474,7 +495,7 @@ def closest_point_triangle32(a: wp.vec3, b: wp.vec3, c: wp.vec3):
 
 
 @wp.func
-def seat_hit(p: wp.vec3, mesh_id: wp.uint64, face: int):
+def seat_hit(p: wp.vec3, mesh_id: wp.uint64, face: int, fpn: wp.array(dtype=vec3d), gface0: int):
     """One face as contact_query's gathering sees it, from the float32 mesh
     the BVH holds: the unsigned distance from p (body frame, float32) to
     it, the unit direction from its closest point to p, and the feature
@@ -489,17 +510,46 @@ def seat_hit(p: wp.vec3, mesh_id: wp.uint64, face: int):
     pseudo-normal sign is right only for the mesh's closest feature - for
     another face's closest point it can flip both the sign and the
     direction (a cord particle on a hole's axis was given a rim edge
-    'behind' it and a seat 1.6 m deep)."""
+    'behind' it and a seat 1.6 m deep).
+
+    The fourth value, `touch`, is 1 where the closest point is one the
+    particle can rest against - a local minimum of its distance over the
+    surface - and 0 where it is only near one (rung 2.8).  A face's
+    interior always is; an edge or a vertex is where the direction to the
+    point lies in that feature's cone of normals: tested against its
+    pseudo-normal pn (fpn, the sum of its faces' normals), the direction
+    within the angle between pn and this face's normal, dn . pn >= pn . n
+    - SEAT_FEATURE_EPS (exact for an edge, whose cone is the arc between
+    its two faces' normals; for a vertex, each incident face tests its own
+    side of the cone).  Why: the touch band (SEAT_TOUCH r) is a distance,
+    and on a FLAT or gently convex face it also takes in the edges and
+    vertices of the neighbouring facets within ~0.2 r of the true foot
+    point, at directions up to 0.2 rad from the face's normal.  In a round
+    seat that spread only widens an already wide cone; in a V or a slot's
+    corner (rung 2.8: a cord pressed on a slot's floor and wall) it is a
+    spread ALONG the groove, where the true cone has none, and seat_holds
+    read it as friction: a frictionless cord sliding along the corner was
+    held (stuck) by its own floor's facets, released, caught again, and
+    the wrap's segments jumped between 0 and 5 N on a 1 N cord.  A flat
+    edge's cone is its face's normal alone, so its neighbours' hits fall
+    out; a rim edge (90 deg between its faces) keeps every direction a
+    bead on it can have."""
     m = wp.mesh_get(mesh_id)
     a = m.points[m.indices[3 * face]] - p
     bb = m.points[m.indices[3 * face + 1]] - p
     cc = m.points[m.indices[3 * face + 2]] - p
     c, feat = closest_point_triangle32(a, bb, cc)
     dist = wp.length(c)
-    dirn = wp.normalize(wp.cross(bb - a, cc - a))
+    fn = wp.normalize(wp.cross(bb - a, cc - a))
+    dirn = fn
     if dist > 1e-30:
         dirn = -c / dist
-    return dist, dirn, feat
+    touch = int(1)
+    if feat > 0:
+        pn = to_f32(fpn[6 * (gface0 + face) + feat - 1])
+        if wp.dot(dirn, pn) < wp.dot(pn, fn) - SEAT_FEATURE_EPS:
+            touch = 0
+    return dist, dirn, feat, touch
 
 
 @wp.func
@@ -579,8 +629,8 @@ def contact_query(pl: vec3d, b: int, face: int, r: f64, mesh_id: wp.uint64,
     bandf = wp.float32(band)
     sd0f = wp.float32(sd0)
     while wp.mesh_query_aabb_next(query, k):
-        dist, dn, ft = seat_hit(p32, mesh_id, k)
-        if dist <= lim:
+        dist, dn, ft, tc = seat_hit(p32, mesh_id, k, fpn, face_off[b])
+        if dist <= lim and tc == 1:
             mind = wp.min(mind, wp.dot(dn, n0f))
             share = int(1)
             if ft > 0:
@@ -597,8 +647,8 @@ def contact_query(pl: vec3d, b: int, face: int, r: f64, mesh_id: wp.uint64,
     query2 = wp.mesh_query_aabb(mesh_id, to_f32(pl - hv), to_f32(pl + hv))
     k2 = int(0)
     while wp.mesh_query_aabb_next(query2, k2):
-        dist2, dn2, ft2 = seat_hit(p32, mesh_id, k2)
-        if dist2 <= lim:
+        dist2, dn2, ft2, tc2 = seat_hit(p32, mesh_id, k2, fpn, face_off[b])
+        if dist2 <= lim and tc2 == 1:
             cs = wp.dot(nbf, dn2)
             if cs > float(0.1):
                 s32 = wp.max(s32, (rf - dist2) / cs)
@@ -647,8 +697,8 @@ def seat_holds(pl: vec3d, b: int, face: int, r: f64, F: vec3d, mu: f64, mesh_id:
     query = wp.mesh_query_aabb(mesh_id, p32 - hv, p32 + hv)
     k = int(0)
     while wp.mesh_query_aabb_next(query, k):
-        dist, dn, ft = seat_hit(p32, mesh_id, k)
-        if dist <= lim:
+        dist, dn, ft, tc = seat_hit(p32, mesh_id, k, fpn, face_off[b])
+        if dist <= lim and tc == 1:
             acc = acc + dn
     if wp.length(acc) <= float(0.0):
         return 0
@@ -684,8 +734,8 @@ def seat_holds(pl: vec3d, b: int, face: int, r: f64, F: vec3d, mu: f64, mesh_id:
     query2 = wp.mesh_query_aabb(mesh_id, p32 - hv, p32 + hv)
     k2 = int(0)
     while wp.mesh_query_aabb_next(query2, k2):
-        dist2, dn2, ft2 = seat_hit(p32, mesh_id, k2)
-        if dist2 <= lim:
+        dist2, dn2, ft2, tc2 = seat_hit(p32, mesh_id, k2, fpn, face_off[b])
+        if dist2 <= lim and tc2 == 1:
             ca = wp.dot(dn2, af)
             if ca > float(0.1):
                 pk = dn2 / ca - af
