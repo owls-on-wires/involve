@@ -421,7 +421,10 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   (R the cord's own 0.18 mm radius) at 0.44 m/s and 0.1 ms, frictionless:
   the pulled side carries 2.0 % more than the hold at the default 0.1
   substep, 0.1 % with the damping off; with friction the ratio reads that
-  2 % over e^(mu theta) (+2.1 % at mu 0.1, +2.4 % at 0.3).  The other drag
+  2 % over e^(mu theta) (+2.1 % at mu 0.1, +2.4 % at 0.3).  The
+  damping's coefficient is `beta_damping` x the substep, so the drag falls
+  with it: at half spacing and half substep (rung 1.6) the ratio at mu 0.1
+  reads +0.4 % over e^(mu theta).  The other drag
   rung 1.3 recorded here, the turning stretch of a once-linearised solve,
   is gone since rung 1.4 (Newton passes, design record).
 - Friction while a particle slips is a damper whose coefficient is mu N /

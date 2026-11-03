@@ -136,7 +136,7 @@ def _rotation_between(a, b):
 
 def capstan(folder, wrap_deg=180.0, mu=0.1, radius=0.02, mass=0.1, diameter=1e-3, pitch_per_d=3.0,
             drop_pull=0.1, drop_mass=0.2, EA=1e4, density=970.0, spacing=1e-3, sections=1024,
-            speed=0.02, settle=0.3, ramp=0.1, run=0.3):
+            speed=0.02, settle=0.3, ramp=0.1, run=0.3, substep=1e-4):
     """Rung 1.2, calibration case 1: the capstan.  A FIXED cylinder with
     friction mu against the cord; the cord wraps it by `wrap_deg`, a mass
     hangs from one side (the hold), and the other end is a fixed particle a
@@ -174,7 +174,10 @@ def capstan(folder, wrap_deg=180.0, mu=0.1, radius=0.02, mass=0.1, diameter=1e-3
     defaults; derived, not assumed away).  The cord's own weight over the
     wrap adds at most w x Rc x 2 to the pulled side, ~3e-4 of the hold here,
     and is left out; the tensions are read on the straight runs just off the
-    tangent points."""
+    tangent points.
+
+    `spacing` and `substep` are the resolution; rung 1.6 (calibration case
+    9) halves both and checks the answer does not move."""
     import trimesh
     os.makedirs(folder, exist_ok=True)
     r = diameter / 2
@@ -224,7 +227,7 @@ def capstan(folder, wrap_deg=180.0, mu=0.1, radius=0.02, mass=0.1, diameter=1e-3
     T_total = settle + ramp + run
     sc.scenario.duration = T_total
     sc.solver.spacing = spacing
-    sc.solver.substep = 1e-4
+    sc.solver.substep = substep         # 0.1 ms; rung 1.6 halves it (and the spacing) to check convergence
     sc.solver.damping = 100.0           # as rung 1.1: the start's bounce, e^-20 by the end of the settle
     sc.solver.damping_until = settle
     # Implicit Euler for the cable.  With friction, contact particles move

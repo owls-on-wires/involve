@@ -118,7 +118,26 @@ def test_1_2_capstan(tmp_path, wrap, mu):
     tension is the mass's weight; sampled every 2.5 ms it moved less than
     0.01 nm); once the wrap lets go it rises by up to microns per substep,
     so the threshold places the slip within a substep or two."""
-    sc, ans = level1.capstan(str(tmp_path), wrap_deg=wrap, mu=mu)
+    m = _capstan_run(str(tmp_path), wrap, mu)
+    expect, tol = m["expect"], 0.05
+    hold_ratio, slide = m["hold_ratio"], m["slide"]
+    j = int(np.argmax(np.abs(slide / expect - 1)))
+    print(f"wrap {wrap:.0f} deg mu {mu:.2f}: e^(mu theta) {expect:.5f}; slip at t = {m['t_slip']:.4f} s "
+          f"(still before it: |dz| {m['still']:.1e} m); held up to {hold_ratio:.5f} "
+          f"({hold_ratio / expect - 1:+.2%}); sliding mean {slide.mean():.5f} ({slide.mean() / expect - 1:+.2%}), "
+          f"worst {slide[j]:.5f} ({slide[j] / expect - 1:+.2%}) over {m['slide_time']:.3f} s, "
+          f"mass rose {m['rose'] * 1e3:.2f} mm; T_hold {m['T_hold'][0]:.4f}..{m['T_hold'][1]:.4f} N")
+    assert m["slide_time"] > 0.1, "too little of the run was a slide to judge"
+    assert abs(hold_ratio / expect - 1) < tol, (hold_ratio, expect)
+    assert np.all(np.abs(slide / expect - 1) < tol), (slide[j], expect)
+
+
+def _capstan_run(folder, wrap, mu, **resolution):
+    """Rung 1.2's run (level1.capstan; `resolution` is passed through to it:
+    spacing, substep), and its measures: the holding ratio up to the slip
+    (per substep) and the sliding ratio in every window from one window
+    after it (test_1_2_capstan says why each is read as it is)."""
+    sc, ans = level1.capstan(folder, wrap_deg=wrap, mu=mu, **resolution)
     sol = Solver(sc)
     sol.advance(ans["settle"])
     dt = ans["substep"]
@@ -144,8 +163,6 @@ def test_1_2_capstan(tmp_path, wrap, mu):
     Th_w = np.convolve(Th, k, mode="valid")
     ratio = Tp_w / Th_w
     tw = np.convolve(ts, k, mode="valid")
-    expect = ans["ratio"]
-    tol = 0.05
 
     rise = zm - zm[0]
     moved = np.where(rise > 1e-9)[0]
@@ -160,16 +177,10 @@ def test_1_2_capstan(tmp_path, wrap, mu):
     hold_ratio = (Tp[:moved[0]] / Th[:moved[0]]).max()
     # the slide: windows from one window after the slip, through the end
     sliding = tw >= t_slip + w * dt
-    slide = ratio[sliding]
-    j = int(np.argmax(np.abs(slide / expect - 1)))
-    print(f"wrap {wrap:.0f} deg mu {mu:.2f}: e^(mu theta) {expect:.5f}; slip at t = {t_slip:.4f} s "
-          f"(still before it: |dz| {np.abs(rise[:moved[0]]).max():.1e} m); held up to {hold_ratio:.5f} "
-          f"({hold_ratio / expect - 1:+.2%}); sliding mean {slide.mean():.5f} ({slide.mean() / expect - 1:+.2%}), "
-          f"worst {slide[j]:.5f} ({slide[j] / expect - 1:+.2%}) over {sliding.sum() * dt:.3f} s, "
-          f"mass rose {rise[-1] * 1e3:.2f} mm; T_hold {Th_w[sliding].min():.4f}..{Th_w[sliding].max():.4f} N")
-    assert sliding.sum() * dt > 0.1, "too little of the run was a slide to judge"
-    assert abs(hold_ratio / expect - 1) < tol, (hold_ratio, expect)
-    assert np.all(np.abs(slide / expect - 1) < tol), (slide[j], expect)
+    return {"expect": ans["ratio"], "hold_ratio": hold_ratio, "slide": ratio[sliding], "t_slip": t_slip,
+            "still": np.abs(rise[:moved[0]]).max(), "slide_time": sliding.sum() * dt, "rose": rise[-1],
+            "T_hold": (Th_w[sliding].min(), Th_w[sliding].max()), "particles": sol.x.shape[0],
+            "substep": dt, "spacing": ans["spacing"]}
 
 
 def _run_directions(x, near_lo, near_hi):
@@ -322,7 +333,27 @@ def test_1_4_lip(tmp_path, mu):
       from the particles (_run_directions) and must be the scene's 90 deg
       within 1 deg, so the ladder's e^(mu pi / 2) is the capstan for the
       bend the cord actually makes."""
-    sc, ans = level1.lip(str(tmp_path), mu=mu)
+    m = _lip_run(str(tmp_path), mu)
+    rel, th = m["rel"], m["bend"]
+    j = int(np.argmax(np.abs(rel)))
+    print(f"mu {mu:.2f}: {m['run_time']:.2f} s at full speed, {len(rel)} windows of {m['window'] * 1e3:.0f} ms; "
+          f"ratio / e^(mu pi/2) ({m['expect']:.5f}): mean {rel.mean():+.3%}, worst {rel[j]:+.3%}; "
+          f"bend {math.degrees(th.min()):.3f}..{math.degrees(th.max()):.3f} deg; "
+          f"hold {m['T_hold']:.4f} N (m g {m['mg']:.4f}); peak segment tension {m['peak']:.3f} N; "
+          f"particles on the wrong side, summed over every substep: {m['wrong']}")
+    assert m["wrong"] == 0
+    assert np.all(np.abs(th - m["bend_scene"]) < math.radians(1.0)), (math.degrees(th.min()), math.degrees(th.max()))
+    assert m["run_time"] >= m["run"] - m["substep"]
+    assert np.all(np.abs(rel) < 0.05), (m["ratio"][j], m["expect"])
+
+
+def _lip_run(folder, mu, **kw):
+    """Rung 1.4's run (level1.lip; `kw` is passed through to it: spacing,
+    substep, run), and its measures: the particles on the wrong side of the
+    wall summed over every substep, and, at full speed, the tension ratio
+    across the lip in every window and the bend measured from the particles
+    (test_1_4_lip says why each is read as it is)."""
+    sc, ans = level1.lip(folder, mu=mu, **kw)
     sol = Solver(sc)
     dt = ans["substep"]
     d = ans["diameter"]
@@ -355,17 +386,10 @@ def test_1_4_lip(tmp_path, mu):
     w = int(round(8 / ans["f_mass"] / dt))
     k = np.ones(w) / w
     ratio = np.convolve(Tp, k, mode="valid") / np.convolve(Th, k, mode="valid")
-    rel = ratio / ans["ratio"] - 1
-    j = int(np.argmax(np.abs(rel)))
-    print(f"mu {mu:.2f}: {len(ts) * dt:.2f} s at full speed, {len(rel)} windows of {w * dt * 1e3:.0f} ms; "
-          f"ratio / e^(mu pi/2) ({ans['ratio']:.5f}): mean {rel.mean():+.3%}, worst {rel[j]:+.3%}; "
-          f"bend {math.degrees(th.min()):.3f}..{math.degrees(th.max()):.3f} deg; "
-          f"hold {Th.mean():.4f} N (m g {ans['T_hold']:.4f}); peak segment tension {worst.max():.3f} N; "
-          f"particles on the wrong side, summed over every substep: {wrong}")
-    assert wrong == 0
-    assert np.all(np.abs(th - ans["bend"]) < math.radians(1.0)), (math.degrees(th.min()), math.degrees(th.max()))
-    assert len(ts) * dt >= ans["run"] - dt
-    assert np.all(np.abs(rel) < 0.05), (ratio[j], ans["ratio"])
+    return {"expect": ans["ratio"], "ratio": ratio, "rel": ratio / ans["ratio"] - 1, "bend": th,
+            "bend_scene": ans["bend"], "wrong": wrong, "run_time": len(ts) * dt, "run": ans["run"],
+            "window": w * dt, "T_hold": Th.mean(), "mg": ans["T_hold"], "peak": worst.max(),
+            "substep": dt, "spacing": ans["spacing"], "particles": sol.x.shape[0]}
 
 
 def _knot_run(folder, hole_d):
@@ -472,3 +496,129 @@ def test_1_5_knot(tmp_path, hole_d):
     assert xb[-1, 2] - ans["R_b"] > h
     assert Tm.max() < 0.01 * ans["hold"], Tm.max()
     assert peak < bound, peak
+
+
+# Rung 1.6, calibration case 9: resolution convergence.  The ladder names
+# rungs 1.2 and 1.4; one representative case of each (the ladder's "Rung 1.2
+# and 1.4 at half spacing and half substep", not every wrap and mu again).
+CONVERGE_CAPSTAN = (180.0, 0.10)
+CONVERGE_LIP_MU = 0.10
+# The lip's slide for this rung, shorter than rung 1.4's 2 s (see
+# test_1_6_lip_convergence).
+CONVERGE_LIP_RUN = 0.5
+TOL = 0.05                      # the tolerance of each measure, rungs 1.2 and 1.4 (calibration case 1)
+
+
+def _moved(fine, base):
+    return fine / base - 1
+
+
+def test_1_6_capstan_convergence(tmp_path):
+    """Rung 1.6, calibration case 9, rung 1.2's half: the capstan at 180 deg,
+    mu 0.10, run at the generator's resolution (level1.capstan's spacing
+    and substep) and again at half of each - twice the particles, twice the
+    substeps.  Each of rung 1.2's measures must move by less than its own
+    tolerance (5 %) from the full-resolution value:
+
+    - the holding ratio (largest per-substep T_pull / T_hold before the
+      slip);
+    - the sliding ratio - its mean over the slide, the answer the windows
+      sample, and each end of its range (the worst windows below and above,
+      the values rung 1.2 judges every window by).
+
+    The refined run is also judged by rung 1.2 itself (both measures within
+    5 % of e^(mu theta)): an answer that converged onto the wrong value
+    would not pass a rung, it would only have stopped moving.  Both
+    resolutions are read from the run (the generator's own defaults, then
+    half of each), not typed here."""
+    wrap, mu = CONVERGE_CAPSTAN
+    base = _capstan_run(str(tmp_path / "full"), wrap, mu)
+    fine = _capstan_run(str(tmp_path / "half"), wrap, mu, spacing=base["spacing"] / 2, substep=base["substep"] / 2)
+    assert fine["particles"] > 1.8 * base["particles"]          # the halving reached the scene
+    expect = base["expect"]
+    measures = {
+        "holding ratio": (base["hold_ratio"], fine["hold_ratio"]),
+        "sliding ratio, mean": (base["slide"].mean(), fine["slide"].mean()),
+        "sliding ratio, lowest window": (base["slide"].min(), fine["slide"].min()),
+        "sliding ratio, highest window": (base["slide"].max(), fine["slide"].max()),
+    }
+    print(f"capstan {wrap:.0f} deg mu {mu:.2f}, e^(mu theta) {expect:.5f}: spacing {base['spacing'] * 1e3:.3f} -> "
+          f"{fine['spacing'] * 1e3:.3f} mm, substep {base['substep'] * 1e6:.0f} -> {fine['substep'] * 1e6:.0f} us, "
+          f"{base['particles']} -> {fine['particles']} particles; slip at {base['t_slip']:.4f} -> {fine['t_slip']:.4f} s")
+    for name, (b, f) in measures.items():
+        print(f"  {name}: {b:.5f} -> {f:.5f} (moved {_moved(f, b):+.3%}; vs e^(mu theta) {b / expect - 1:+.3%} -> "
+              f"{f / expect - 1:+.3%})")
+    for name, (b, f) in measures.items():
+        assert abs(_moved(f, b)) < TOL, (name, b, f)
+    assert fine["slide_time"] > 0.1, "too little of the refined run was a slide to judge"
+    assert abs(fine["hold_ratio"] / expect - 1) < TOL, (fine["hold_ratio"], expect)
+    assert np.all(np.abs(fine["slide"] / expect - 1) < TOL), (fine["slide"].min(), fine["slide"].max(), expect)
+
+
+def test_1_6_lip_convergence(tmp_path):
+    """Rung 1.6, calibration case 9, rung 1.4's half: the cord over the
+    0.5 mm lip at 440 mm/s, mu 0.10, run at the generator's resolution
+    (level1.lip: spacing the cord's radius, 0.1 ms) and again at half of
+    each.  Each of rung 1.4's measures must move by less than its own
+    tolerance from the full-resolution value:
+
+    - never on the wrong side of the wall: a check, not a number, so it
+      "moves" only by failing - both runs must count zero particles behind
+      the lip's faces, summed over every substep (the refined run has twice
+      the particles and twice the substeps in which to tunnel);
+    - the tension ratio across the lip: its mean over the slide and each end
+      of its range (the lowest and highest window), each within 5 % of the
+      full-resolution value.  The bend measured from the particles is
+      printed beside it, and the refined run is also judged by rung 1.4
+      itself (every window within 5 % of e^(mu pi / 2), the bend 90 deg
+      within 1 deg): converging onto a wrong answer would not pass.
+
+    The slide is CONVERGE_LIP_RUN (0.5 s), not rung 1.4's 2 s, at BOTH
+    resolutions, so the two runs see the same scene (the mass's drop, and
+    with it the slowest load-cell mode and the window, follow the run's
+    length) - rung 1.4 at full length takes 240 s per mu, and the refined
+    run about three times that.  What is compared is a ratio of tensions
+    in a steady slide, which needs a slide several windows long, not 2 s
+    of it: the window here is eight periods of the mass's bounce, ~86 ms,
+    so the 0.5 s slide is about six independent windows (thousands of
+    overlapping ones), and the ratio does not drift along the slide (rung
+    1.4 read every window of its 2 s within +2.1 % of e^(mu pi/2) at mu
+    0.1; this rung's 0.5 s, +2.04 % .. +2.10 %).  Tunnelling is checked over the whole run at both
+    resolutions, as in rung 1.4: the settle, the ramp up to full speed and
+    the slide.
+
+    What does move with the resolution (measured when this rung was built):
+    the ratio reads +2.07 % over e^(mu pi/2) at 0.1 ms and +0.44 % at
+    0.05 ms.  That is the drag of the cable's stiffness-proportional
+    damping where the cord's curvature jumps at the lip (INVOLVE-GOAL.md,
+    known limitations): its coefficient is beta_damping x the substep, so
+    it halves - and more - with the substep.  It converges toward the
+    capstan, and is a third of the tolerance at the full resolution."""
+    mu = CONVERGE_LIP_MU
+    base = _lip_run(str(tmp_path / "full"), mu, run=CONVERGE_LIP_RUN)
+    fine = _lip_run(str(tmp_path / "half"), mu, run=CONVERGE_LIP_RUN,
+                    spacing=base["spacing"] / 2, substep=base["substep"] / 2)
+    assert fine["particles"] > 1.8 * base["particles"]          # the halving reached the scene
+    assert abs(fine["window"] - base["window"]) < base["substep"]  # the same window at both: the same scene
+    expect = base["expect"]
+    measures = {
+        "tension ratio, mean": (base["ratio"].mean(), fine["ratio"].mean()),
+        "tension ratio, lowest window": (base["ratio"].min(), fine["ratio"].min()),
+        "tension ratio, highest window": (base["ratio"].max(), fine["ratio"].max()),
+    }
+    print(f"lip mu {mu:.2f}, e^(mu pi/2) {expect:.5f}, {CONVERGE_LIP_RUN} s slide: spacing "
+          f"{base['spacing'] * 1e3:.3f} -> {fine['spacing'] * 1e3:.3f} mm, substep {base['substep'] * 1e6:.0f} -> "
+          f"{fine['substep'] * 1e6:.0f} us, {base['particles']} -> {fine['particles']} particles; windows of "
+          f"{base['window'] * 1e3:.0f} ms; on the wrong side, summed over every substep: {base['wrong']} -> "
+          f"{fine['wrong']}; bend {math.degrees(base['bend'].min()):.3f}..{math.degrees(base['bend'].max()):.3f} -> "
+          f"{math.degrees(fine['bend'].min()):.3f}..{math.degrees(fine['bend'].max()):.3f} deg; peak segment "
+          f"tension {base['peak']:.3f} -> {fine['peak']:.3f} N")
+    for name, (b, f) in measures.items():
+        print(f"  {name}: {b:.5f} -> {f:.5f} (moved {_moved(f, b):+.3%}; vs e^(mu pi/2) {b / expect - 1:+.3%} -> "
+              f"{f / expect - 1:+.3%})")
+    assert base["wrong"] == 0 and fine["wrong"] == 0, (base["wrong"], fine["wrong"])
+    for name, (b, f) in measures.items():
+        assert abs(_moved(f, b)) < TOL, (name, b, f)
+    assert fine["run_time"] >= fine["run"] - fine["substep"]
+    assert np.all(np.abs(fine["bend"] - fine["bend_scene"]) < math.radians(1.0))
+    assert np.all(np.abs(fine["rel"]) < TOL), (fine["rel"].min(), fine["rel"].max())
