@@ -1174,3 +1174,31 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   every substep over 37 periods of the 110 Hz bounce, within 0.22 %, the
   mean -7e-6; the slide's mean speed the drum's within 5e-4; the pin's
   ratio 0.76 - 0.77 inside e^(-+0.1 pi); 67 s.
+- 2026-11-03 (rung 2.7): the 2:1 tackle passes with no solver change.
+  Scene (level2.tackle): rung 1.1's 4096-gon 20 mm cylinder as a SLIDE
+  body on a vertical axis, 200 g (W 1.962 N; mass, com and inertia given,
+  the mesh only its surface), hanging in the bight of rung 1.1's 1 mm cord
+  (EA 1e4, 1 mm spacing): the dead end a fixed particle 0.3 m above the
+  block on -x, the half wrap under it, the pulled end 0.3 m above on +x, a
+  fixed particle a `motion` table lifts (still through a 0.3 s settle, a
+  0.1 s minimum-jerk velocity ramp, then 20 mm/s for 0.4 s) - the
+  ladder's "or a prescribed pulled end", a calibration input like rung
+  1.1's.  The sheave cannot turn (a slide body never rotates), so the
+  cord slides round it: a sheave turning on its axle would carry the cord
+  without slip and give equal tensions at any mu, not the property asked
+  for.  The cord is laid at W / 2 (pretension), its wrap starting in its
+  contacts.  Test note: the ladder's T = W / 2 is for a massless cord; the
+  test keeps the half wrap of cord the block carries (lam pi Rc, 2.4e-4
+  of the block) and reads each strand 5 d above its tangent point, less
+  lam g h; the speed is the least-squares slope of the block's height on
+  the pulled end's, against (1 + e_d) / (2 + e_d + e_p), a half moved by
+  the strands' strain difference.  Tensions through a window of eight
+  periods of the block's 92 Hz bounce on the strands.  Coupling guard
+  omega dt 0.058 at 0.1 ms.  Result, steady run (ten bounce periods after
+  the ramp to the end): frictionless, speed ratio -1.2e-6 off the derived
+  half, both strands within 3.3e-5 of the derived tension in every window
+  (+2.5e-4 over the plain W / 2), raw per substep within 4.3e-4; at mu
+  0.1, speed ratio +1.8e-6, strand ratio 1.3689 - 1.3691 against
+  e^(0.1 pi) = 1.36911 (worst 1.3e-4), the sum within 7.1e-4 of the
+  carried weight, raw per substep within 1.9 % (the slide's arrival
+  kicks, centred on the derived values); 28 s each.

@@ -782,3 +782,112 @@ def test_2_6_stick_slip(tmp_path):
     assert abs(v_mean / ans["speed"] - 1) < 0.02, v_mean
     assert np.all((ratio > 1 / cap) & (ratio < cap)), (ratio.min(), ratio.max())
     assert abs(wdt[-1] / ans["omega_dt"] - 1) < 0.02, (wdt[-1], ans["omega_dt"])
+
+
+@pytest.mark.parametrize("mu", [0.0, 0.1])
+def test_2_7_tackle(tmp_path, mu):
+    """Rung 2.7: a 2:1 tackle on a free pulley block.  The cord's dead end
+    fixed to the world, down and round a pulley block hanging in its bight
+    - rung 1.1's 4096-gon cylinder as a SLIDE body on a vertical axis,
+    carrying its weight W (level2.tackle: a sheave that cannot turn, so the
+    cord slides round it) - and up to a pulled end that a prescribed
+    motion lifts at a steady speed (the ladder's "or a prescribed pulled
+    end").  The block is held by nothing but the cord: its height, speed
+    and the tensions are all the cord's.
+
+    The ladder's pass, both cases (mu 0 and 0.1):
+    - the block moves at half the cable's speed within 1 %: the slope of
+      the block's height against the pulled end's over the steady run (a
+      least-squares line through every substep), against the derived (1 +
+      e_d) / (2 + e_d + e_p) - a half, moved by the strands' strain
+      difference (-4e-6 at mu 0.1; level2.tackle).
+    - frictionless, T = W / 2 within 1 % on both strands; with friction the
+      strands differ by e^(mu pi) within 5 % (calibration case 1's
+      tolerance).  Each strand's tension is read one segment at a time 5
+      cord diameters above the block's tangent points (moving with the
+      block), less the cord's weight between there and the tangent point
+      (lam g h), through a load-cell window of eight periods of the block's
+      bounce on the two strands (~92 Hz: ~87 ms; INVOLVE-GOAL.md known
+      limitations, the arrival kicks), at every window of the steady run.
+      The derived values keep the half wrap of cord the block carries
+      (lam pi Rc, 2.4e-4 of the block's mass): T = (m + lam pi Rc) g / 2
+      each, frictionless; with friction T_dead = (m + lam pi Rc) g /
+      (1 + e^(mu pi)) and T_pull e^(mu pi) times that.  Printed against the
+      ladder's plain W / 2 as well.  With friction the strands' SUM is also
+      held to the carried weight within 1 % (the block's weight is borne
+      by the cord, split by the capstan).
+
+    The steady run starts ten bounce periods after the pull's ramp ends
+    (the ramp's ringing on the cord has decayed by then through the
+    implicit cable solve) and lasts to the end.  The raw per-substep
+    tensions are printed.  Also: no segment ever over 2 W, the coupling
+    guard's omega dt at the first substep the derived sqrt(2 EA / drop /
+    m) dt within 2 %, and the block's horizontal position unmoved (the
+    slide joint)."""
+    import time
+    sc, ans = level2.tackle(str(tmp_path), mu=mu)
+    sol = Solver(sc)
+    dt = ans["substep"]
+    n = int(round(sc.scenario.duration / dt))
+    h = 5 * ans["diameter"]                          # read height above the tangent points
+    lamg = ans["lam"] * ans["g"]
+    ts, zb, zp, Td, Tp, Tmax, wdt = [], [], [], [], [], [], []
+    t0 = time.time()
+    for k in range(n):
+        sol.substep()
+        X = sol.X.numpy().reshape(-1, 3)[0]
+        x = sol.x.numpy()
+        T = sol.tension.numpy()
+        mid = 0.5 * (x[:-1] + x[1:])
+        dead = np.nonzero(mid[:, 0] < -ans["radius"] / 2)[0]
+        pull = np.nonzero(mid[:, 0] > ans["radius"] / 2)[0]
+        zr = X[2] + h
+        i_d = dead[np.argmin(np.abs(mid[dead, 2] - zr))]
+        i_p = pull[np.argmin(np.abs(mid[pull, 2] - zr))]
+        ts.append(sol.time)
+        zb.append(X[2])
+        zp.append(x[-1, 2])
+        # back to the tangent point: the cord's weight between it and the read point
+        Td.append(T[i_d] - lamg * (mid[i_d, 2] - X[2]))
+        Tp.append(T[i_p] - lamg * (mid[i_p, 2] - X[2]))
+        Tmax.append(float(np.max(T)) if np.all(np.isfinite(T)) else np.inf)
+        if k == 0:
+            wdt.append(float(sol.coup_wdt.numpy()[0]))
+    wall = time.time() - t0
+    ts, zb, zp, Td, Tp, Tmax = map(np.array, (ts, zb, zp, Td, Tp, Tmax))
+    assert np.all(np.isfinite(sol.x.numpy()))
+    Xend = sol.X.numpy().reshape(-1, 3)[0]
+    period = 1.0 / ans["f_bounce"]
+    t_s = ans["settle"] + ans["ramp"] + 10 * period
+    st = ts >= t_s
+    slope = np.polyfit(zp[st], zb[st], 1)[0]
+    w = int(round(8 * period / dt))
+    ker = np.ones(w) / w
+    Tdw = np.convolve(Td[st], ker, mode="valid")
+    Tpw = np.convolve(Tp[st], ker, mode="valid")
+    e = ans["e"]
+    print(f"tackle mu {mu}: m = {ans['mass'] * 1e3:.1f} g, W = {ans['W']:.6f} N, carried {ans['carried']:.6f} N; "
+          f"{n} substeps, {wall:.1f} s; steady from {t_s:.3f} s ({st.sum()} substeps, window {w * dt * 1e3:.1f} ms)")
+    print(f"  speed: block / pulled end {slope:.7f}, derived {ans['ratio']:.7f} ({slope / ans['ratio'] - 1:+.2e}); "
+          f"pulled {zp[-1] - zp[0]:.6f} m, block rose {zb[-1] - zb[0]:.6f} m")
+    print(f"  dead strand: windowed {Tdw.min():.6f}..{Tdw.max():.6f} N, derived {ans['T_dead']:.6f} "
+          f"(worst {np.abs(Tdw / ans['T_dead'] - 1).max():.2e}; raw worst {np.abs(Td[st] / ans['T_dead'] - 1).max():.2e}; "
+          f"vs W/2 {Tdw.mean() / (ans['W'] / 2) - 1:+.2e})")
+    print(f"  pulled strand: windowed {Tpw.min():.6f}..{Tpw.max():.6f} N, derived {ans['T_pull']:.6f} "
+          f"(worst {np.abs(Tpw / ans['T_pull'] - 1).max():.2e}; raw worst {np.abs(Tp[st] / ans['T_pull'] - 1).max():.2e}; "
+          f"vs W/2 {Tpw.mean() / (ans['W'] / 2) - 1:+.2e})")
+    rat = Tpw / Tdw
+    print(f"  ratio pulled / dead windowed {rat.min():.5f}..{rat.max():.5f}, e^(mu pi) {e:.5f} "
+          f"(worst {np.abs(rat / e - 1).max():.2e}); sum worst {np.abs((Tdw + Tpw) / ans['carried'] - 1).max():.2e}; "
+          f"peak segment {Tmax.max():.4f} N; omega dt {wdt[0]:.5f}, derived {ans['omega_dt']:.5f}; "
+          f"block x, y {Xend[0]:.2e}, {Xend[1]:.2e}")
+    assert Tmax.max() < 2 * ans["W"], Tmax.max()
+    assert abs(slope / ans["ratio"] - 1) < 0.01, slope
+    if mu == 0:
+        assert np.all(np.abs(Tdw / ans["T_dead"] - 1) < 0.01), np.abs(Tdw / ans["T_dead"] - 1).max()
+        assert np.all(np.abs(Tpw / ans["T_pull"] - 1) < 0.01), np.abs(Tpw / ans["T_pull"] - 1).max()
+    else:
+        assert np.all(np.abs(rat / e - 1) < 0.05), np.abs(rat / e - 1).max()
+        assert np.all(np.abs((Tdw + Tpw) / ans["carried"] - 1) < 0.01)
+    assert abs(wdt[0] / ans["omega_dt"] - 1) < 0.02, (wdt[0], ans["omega_dt"])
+    assert abs(Xend[0]) < 1e-9 and abs(Xend[1]) < 1e-9

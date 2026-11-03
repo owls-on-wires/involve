@@ -1310,3 +1310,129 @@ def stick_slip(folder, mu=0.3, size=0.05, block_density=1000.0, hole_d=1.2, bead
                 "free_run": free_run, "length": length, "seat": seat, "R_b": R_b, "R_h": R_h, "lam": lam,
                 "spacing": spacing, "substep": substep, "wrap": th, "mu_cord": mu_cord, "periods": periods,
                 "bead_world0": bead_w}
+
+
+def tackle(folder, mu=0.0, mass=0.2, radius=0.02, drop=0.3, diameter=1e-3, EA=1e4, density=970.0,
+           spacing=1e-3, sections=4096, speed=0.02, settle=0.3, ramp=0.1, run=0.4, substep=1e-4,
+           check_coupling=True):
+    """Rung 2.7: a 2:1 tackle on a FREE pulley block.
+
+    The block: rung 1.1's cylinder (pulley_cylinder: radius `radius`, 4096
+    facets, axis along world y, centre at the origin) as a SLIDE body on a
+    vertical axis, carrying its own weight W = `mass` g (mass, com and
+    inertia given; the mesh is only its surface).  A slide body translates
+    and never turns: it is a pulley block whose sheave cannot rotate, so a
+    cord that moves round it SLIDES over it, and with friction mu the
+    strands differ by the capstan's e^(mu pi).  (A sheave turning on its
+    axle would carry the cord round without slip and equal tensions at any
+    mu - not the property the ladder asks for.)  Nothing holds the block
+    but the cord: the slide joint only keeps it from swinging sideways,
+    the ladder's tier-1 joint.
+
+    The cable: rung 1.1's cord (1 mm, EA 1e4, 0.76 mg particles at 1 mm),
+    its first particle FIXED to the world `drop` above the block's centre
+    on the -x side (the dead end), down the -x strand to the block's
+    horizontal tangent point, under the bottom half of the cylinder, and up
+    the +x strand to its last particle `drop` above the centre: the pulled
+    end, a fixed particle whose `motion` table (a prescribed calibration
+    pull, like rung 1.1's) is still through `settle`, then rises along a
+    minimum-jerk velocity ramp over `ramp` s to `speed` and holds it for
+    `run` s.  The strands are vertical, so the block hangs in the bight.
+    Nothing in the scene says how far the block moves: that comes from the
+    cord sliding round it.
+
+    The start: the cord is laid at pretension W / 2 (Cable.pretension,
+    rung 2.4) along the taut path it lies on (two straight strands and the
+    half circle), so its particles on the cylinder start as contacts and
+    the block starts at (nearly) its equilibrium; the settle's velocity
+    damping (rung 1.1's 100 /s, which also damps the block: k_bodies_
+    finalize) takes out the rest - the strands' own weight, 2e-3 of the
+    tension, not in a uniform pretension.  At rest length the block would
+    drop its stretch onto a cord with friction on it.
+
+    The answer, derived from the parameters (lam the cord's mass per
+    length, e = e^(mu pi)):
+    - tension.  The block plus the cord on it (the half wrap, lam pi Rc)
+      hang on the two strands' tensions at the tangent points, and at a
+      steady speed nothing accelerates: T_dead + T_pull = (mass + lam pi
+      Rc) g.  The frictionless wrap passes the tension on unchanged at
+      equal heights, so each strand carries half of it; with friction the
+      pulled strand (the cord slides round the block toward it) carries e
+      times the dead strand's: T_dead = (mass + lam pi Rc) g / (1 + e),
+      T_pull = e T_dead.  (The cord's own weight along the wrap changes the
+      capstan's ratio by at most lam g 2 Rc / T, 1.5e-5 here, and is left
+      out as rung 1.2 leaves it.)  A strand's tension at height h above the
+      tangent point is that plus lam g h.  The ladder's W / 2 is the
+      frictionless value without the wrap's weight (2.4e-4 of it).
+    - speed.  The cord's unstretched length is conserved: with the dead
+      strand at strain e_d = T_dead / EA and the pulled at e_p, the block
+      rises by (1 + e_d) / (2 + e_d + e_p) of the pulled end's rise - a
+      half, moved by (e_d - e_p) / 4 (-4e-6 at mu 0.1).  The wrap's strain
+      does not change while the tensions are steady.
+
+    The coupling guard (rung 2.3): the block's bounce on the two strands,
+    k = 2 EA / drop, omega dt = sqrt(k / mass) x substep (0.058 at the
+    defaults); the scene refuses one over COUPLING_LIMIT."""
+    os.makedirs(folder, exist_ok=True)
+    r = diameter / 2
+    Rc = radius + r                         # particle centres ride at the cylinder radius plus the cable's
+    q = pulley_cylinder(folder, radius, diameter, sections)
+    drop = round(drop / spacing) * spacing
+
+    lam = density * math.pi * r ** 2
+    e = math.exp(mu * math.pi)
+    W = mass * G
+    carried = (mass + lam * math.pi * Rc) * G         # what the two strands hold at the tangent points
+    T_dead = carried / (1 + e)
+    T_pull = e * T_dead
+    eps_d, eps_p = T_dead / EA, T_pull / EA
+    ratio = (1 + eps_d) / (2 + eps_d + eps_p)
+    k = 2 * EA / drop
+    omega = math.sqrt(k / mass)
+    omega_dt = omega * substep
+    if check_coupling and omega_dt >= COUPLING_LIMIT:
+        raise ValueError(f"omega dt = {omega_dt:.3f} of the {mass * 1e3:.1f} g block on its cord is not under the "
+                         f"coupling limit {COUPLING_LIMIT}")
+
+    sc = Scene()
+    sc.scenario.gravity = [0.0, 0.0, -G]
+    sc.scenario.duration = settle + ramp + run
+    sc.solver.spacing = spacing
+    sc.solver.substep = substep
+    # Implicit Euler for a cord in contact with a body (INVOLVE-GOAL.md,
+    # known limitations): needed with friction (rung 1.2), and both cases
+    # run the same integrator so they differ only in mu.  Its damping takes
+    # nothing from a steady slide's tensions or speeds.
+    sc.solver.theta = 1.0
+    sc.solver.damping = 100.0
+    sc.solver.damping_until = settle
+    sc.add_body(name="block", kind="slide", mesh="cylinder.stl", material="block", quaternion=q,
+                axis=[0.0, 0.0, 1.0], mass=mass, com=[0.0, 0.0, 0.0],
+                inertia=(np.eye(3) * 0.5 * mass * radius ** 2).tolist())
+    if mu > 0:
+        sc.set_friction("cord", "block", mu)
+
+    # Route: the dead end at the top of the -x strand, down, the bottom half
+    # circle from -x through -z to +x (laid densely, so the resampled
+    # particles sit on the circle to well inside LAY_TOUCH), up to the
+    # pulled end.  Angles from +x toward +z: pi -> 2 pi.
+    n_arc = int(math.ceil(math.pi * Rc / (spacing / 30)))
+    arc = [[Rc * math.cos(a), 0.0, Rc * math.sin(a)] for a in np.linspace(math.pi, 2 * math.pi, n_arc + 1)]
+    pts = [[-Rc, 0.0, drop]] + arc + [[Rc, 0.0, drop]]
+    length = 2 * drop + math.pi * Rc
+    # The pull: the minimum-jerk velocity ramp's integral, then constant speed.
+    ts = np.linspace(0.0, ramp, 201)
+    u = ts / ramp
+    disp = speed * ramp * (u ** 4 * (2.5 - 3 * u + u ** 2))
+    table = [[0.0, 0.0, 0.0, 0.0]] + [[settle + t, 0.0, 0.0, d] for t, d in zip(ts, disp)]
+    table.append([settle + ramp + run, 0.0, 0.0, disp[-1] + speed * run])
+    sc.add_cable(name="cable", points=pts, diameter=diameter, EA=EA, density=density, material="cord",
+                 pretension=W / 2,
+                 features=[{"type": "fixed", "s": 0.0},
+                           {"type": "fixed", "s": length, "motion": table}])
+    sc.save(os.path.join(folder, "tackle.json"))
+    return sc, {"mu": mu, "e": e, "mass": mass, "W": W, "carried": carried, "T_dead": T_dead,
+                "T_pull": T_pull, "lam": lam, "g": G, "ratio": ratio, "Rc": Rc, "radius": radius,
+                "drop": drop, "length": length, "speed": speed, "settle": settle, "ramp": ramp, "run": run,
+                "substep": substep, "spacing": spacing, "diameter": diameter, "EA": EA, "k": k,
+                "omega": omega, "omega_dt": omega_dt, "f_bounce": omega / (2 * math.pi)}
