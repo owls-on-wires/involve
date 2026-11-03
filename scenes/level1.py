@@ -10,6 +10,7 @@ import numpy as np
 from scipy.optimize import brentq
 
 from involve import Scene
+from involve.solver import quat_mul, quat_rotate
 
 G = 9.81
 
@@ -116,3 +117,163 @@ def pulley(folder, radius=0.02, drop_pull=0.3, drop_mass=0.3, pull=0.1, mass=0.1
     return sc, {"pull": pull, "rise": rise, "T": mass * G, "w": w, "settle": settle, "ramp": ramp,
                 "hold": hold, "radius": radius, "Rc": Rc, "mass": mass,
                 "f_axial": c_axial / (4 * length), "substep": sc.solver.substep}
+
+
+def _rotation_between(a, b):
+    """The quaternion [x, y, z, w] turning unit vector a onto unit vector b
+    (the shorter way)."""
+    a = np.asarray(a, float) / np.linalg.norm(a)
+    b = np.asarray(b, float) / np.linalg.norm(b)
+    c = np.cross(a, b)
+    d = float(np.dot(a, b))
+    if np.linalg.norm(c) < 1e-15:
+        if d > 0:
+            return np.array([0.0, 0.0, 0.0, 1.0])
+        raise ValueError("antiparallel")
+    q = np.array([c[0], c[1], c[2], 1.0 + d])
+    return q / np.linalg.norm(q)
+
+
+def capstan(folder, wrap_deg=180.0, mu=0.1, radius=0.02, mass=0.1, diameter=1e-3, pitch_per_d=3.0,
+            drop_pull=0.1, drop_mass=0.2, EA=1e4, density=970.0, spacing=1e-3, sections=1024,
+            speed=0.02, settle=0.3, ramp=0.1, run=0.3):
+    """Rung 1.2, calibration case 1: the capstan.  A FIXED cylinder with
+    friction mu against the cord; the cord wraps it by `wrap_deg`, a mass
+    hangs from one side (the hold), and the other end is a fixed particle a
+    `motion` table pulls away along its own run, slowly and steadily, until
+    the cord slips round the cylinder and lifts the mass.  Nothing in the
+    scene says when it slips or what the tension is.
+
+    Geometry, built in the cylinder's frame (axis along y, centre at the
+    origin) and then turned as a whole so the mass's run hangs straight down
+    (gravity -z).  The cord's centreline is a helix of radius Rc = radius +
+    diameter / 2 and lead c = pitch / (2 pi) per radian, starting at the hold
+    side's tangent point (angle 0) and turning through the wrap; a wrap over
+    one turn (540 deg) needs the lead so its coils do not lie on each other
+    (no cord-cord contact yet): pitch = pitch_per_d x diameter, i.e. a gap of
+    (pitch_per_d - 1) diameters between coils.  A wrap under one turn is laid
+    flat (c = 0), as the mechanisms it calibrates lay theirs.  Both straight
+    runs leave along the helix's own tangents, so there is no kink at either
+    tangent point; with c > 0 the hanging run is then tilted from the
+    cylinder's normal plane by the lead angle, which is why the whole set-up
+    (cylinder included) is turned to bring that run vertical.
+
+    Timeline: `settle` s with velocity damping (the cord starts at rest
+    length; the mass's bounce is damped out) and the pulled end still; then,
+    undamped, the pulled end accelerates along a minimum-jerk velocity ramp
+    over `ramp` s to `speed` and holds it for `run` s.  The pull first
+    stretches the pulled run until its tension reaches the holding limit,
+    then the wrap slips and the mass rises at the pull speed.
+
+    The answer: on a helix of radius Rc and lead c the cord's curvature is
+    Rc / (Rc^2 + c^2), all of it along the inward surface normal; the normal
+    load per length is T x curvature, so dT/ds = mu T kappa, and over the
+    wrap's length theta sqrt(Rc^2 + c^2) the ratio is
+        T_pull / T_hold = exp(mu theta Rc / sqrt(Rc^2 + c^2)),
+    exp(mu theta) for a flat wrap (the lead changes it by 3e-4 at the 540 deg
+    defaults; derived, not assumed away).  The cord's own weight over the
+    wrap adds at most w x Rc x 2 to the pulled side, ~3e-4 of the hold here,
+    and is left out; the tensions are read on the straight runs just off the
+    tangent points."""
+    import trimesh
+    os.makedirs(folder, exist_ok=True)
+    r = diameter / 2
+    Rc = radius + r
+    theta = math.radians(wrap_deg)
+    c = pitch_per_d * diameter / (2 * math.pi) if theta > 2 * math.pi - 1e-9 else 0.0
+    # Cylinder: long enough for the helix and ten diameters either side.
+    height = c * theta + 20 * diameter
+    cyl = trimesh.creation.cylinder(radius=radius, height=height, sections=sections)
+    assert cyl.is_watertight
+    cyl.export(os.path.join(folder, "cylinder.stl"))
+
+    # Centreline in the cylinder frame (axis y): angle a from the hold side.
+    def helix(a):
+        return np.array([Rc * math.cos(a), c * a, Rc * math.sin(a)])
+
+    def tangent(a):                     # unit, in the direction of increasing a
+        t = np.array([-Rc * math.sin(a), c, Rc * math.cos(a)])
+        return t / np.linalg.norm(t)
+
+    # Turn everything so the hold run (leaving the tangent point at a = 0
+    # backwards along the helix) points straight down.
+    q_tilt = _rotation_between(-tangent(0.0), [0.0, 0.0, -1.0])
+    # The mesh is built along z; a quarter turn about x takes it to y, then the tilt.
+    q_mesh = np.array([math.sin(math.pi / 4), 0.0, 0.0, math.cos(math.pi / 4)])
+    q_cyl = quat_mul(q_tilt, q_mesh)
+    y_mid = c * theta / 2               # the mesh is centred on its origin; shift it to the helix's middle
+    pos_cyl = quat_rotate(q_tilt, np.array([0.0, y_mid, 0.0]))
+
+    def world(p):
+        return quat_rotate(q_tilt, np.asarray(p, float))
+
+    n_arc = max(int(math.ceil(theta * Rc / (spacing / 8))), 8)
+    arc = [world(helix(a)) for a in np.linspace(theta, 0.0, n_arc + 1)]      # pulled side first
+    t_pull = world(tangent(theta))      # the pulled run leaves the wrap along this
+    t_hold = world(-tangent(0.0))       # = -z
+    p_end = arc[0] + t_pull * drop_pull
+    m_end = arc[-1] + t_hold * drop_mass
+    pts = [p_end] + arc + [m_end]
+    wrap_len = theta * math.hypot(Rc, c)
+    length = drop_pull + wrap_len + drop_mass
+    if settle <= 0.02:
+        raise ValueError("the settle must outlast the 20 ms pretension")
+
+    sc = Scene()
+    sc.scenario.gravity = [0.0, 0.0, -G]
+    T_total = settle + ramp + run
+    sc.scenario.duration = T_total
+    sc.solver.spacing = spacing
+    sc.solver.substep = 1e-4
+    sc.solver.damping = 100.0           # as rung 1.1: the start's bounce, e^-20 by the end of the settle
+    sc.solver.damping_until = settle
+    # Implicit Euler for the cable.  With friction, contact particles move
+    # between stuck, slipping and free from substep to substep, and the
+    # trapezoidal rule (theta = 0.5, no numerical damping) is unstable under
+    # that switching: the cord blew up within 3 ms of the start at theta =
+    # 0.5, and within 10 ms of the pull at 0.6 and 0.75 (rung 1.2; recorded
+    # in INVOLVE-GOAL.md).  At theta = 1 it is stable, and its numerical
+    # damping does not touch what is measured here, a ratio of tensions in a
+    # steady slow slide.
+    sc.solver.theta = 1.0
+    sc.add_body(name="cylinder", kind="fixed", mesh="cylinder.stl", material="cylinder",
+                quaternion=list(q_cyl), position=list(pos_cyl))
+    sc.set_friction("cord", "cylinder", mu)
+
+    # The pretension: the cord is laid at rest length, i.e. slack.  Slack,
+    # nothing holds a coil's underside on the cylinder (only tension does,
+    # T kappa against the cord's weight), and with friction the hold's
+    # tension cannot reach round a long wrap to take up the slack: at
+    # 540 deg and mu = 0.3 the free coils fell off the cylinder within
+    # 0.1 s.  So, as anyone setting up a capstan test would, the pulled end
+    # first takes up the slack: over `pre` s at the start of the settle it
+    # moves out by the stretch that brings the pulled run and the wrap to
+    # the hold's load (m g L / EA, the mass then stretches its own run).
+    # That is a start inside the stick cone for any mu; the pull that
+    # follows is what is measured.
+    pre = 0.02
+    d_pre = mass * G * (drop_pull + wrap_len) / EA
+    tp = np.linspace(0.0, pre, 41)
+    a = tp / pre
+    table = [[t, *(t_pull * d_pre * (10 * x ** 3 - 15 * x ** 4 + 6 * x ** 5))] for t, x in zip(tp, a)]
+    # The pull: displacement along t_pull, velocity rising from 0 to `speed`
+    # along a minimum-jerk curve over `ramp` (its integral), then constant.
+    ts = np.linspace(0.0, ramp, 201)
+    u = ts / ramp
+    disp = d_pre + speed * ramp * (u ** 4 * (2.5 - 3 * u + u ** 2))     # integral of 10u^3 - 15u^4 + 6u^5
+    table += [[settle + t, *(t_pull * d)] for t, d in zip(ts, disp)]
+    d_end = disp[-1] + speed * run
+    table.append([settle + ramp + run, *(t_pull * d_end)])
+    sc.add_cable(name="cable", points=[list(p) for p in pts], diameter=diameter, EA=EA, density=density,
+                 material="cord",
+                 features=[{"type": "fixed", "s": 0.0, "motion": table},
+                           {"type": "mass", "s": length, "mass": mass}])
+    sc.save(os.path.join(folder, "capstan.json"))
+
+    ratio = math.exp(mu * theta * Rc / math.hypot(Rc, c))
+    c_axial = math.sqrt(EA / (density * math.pi * r ** 2))
+    return sc, {"ratio": ratio, "mu": mu, "theta": theta, "lead": c, "Rc": Rc, "T_hold": mass * G,
+                "settle": settle, "ramp": ramp, "run": run, "speed": speed,
+                # where to read each side's tension: on the straight run, 5 diameters off the tangent point
+                "probe_pull": arc[0] + t_pull * 5 * diameter, "probe_hold": arc[-1] + t_hold * 5 * diameter,
+                "f_axial": c_axial / (4 * length), "substep": sc.solver.substep, "spacing": spacing}

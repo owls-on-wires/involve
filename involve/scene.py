@@ -108,6 +108,7 @@ class SolverSettings:
     theta: float = 0.5                 # cable time integration: 0.5 trapezoidal (no numerical damping), 1 implicit Euler
     beta_damping: float = 0.1          # cable stiffness-proportional damping, as a multiple of the substep
     release_margin: float = 5e-5       # m: a contact particle this far clear of its body is released
+    friction_iterations: int = 4       # cable stick/slip passes per substep before the applied solve (rung 1.2)
 
 
 @dataclass

@@ -405,6 +405,17 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   pulley. Tension comparisons are read through a window several periods of
   the cord's lowest axial mode long, as a load cell would read them.
 
+- Cables in frictional contact run at theta = 1 (implicit Euler).  The
+  trapezoidal rule (0.5), which level 0 uses for its energy-conserving
+  dynamics, is unstable under the stick / slip / release switching of
+  contact particles (rung 1.2: blow-up within milliseconds at 0.5, 0.6 and
+  0.75).  Implicit Euler's numerical damping is harmless for quasi-static
+  measures; a fast frictional run (rung 1.4, 2.x) will show its cost.
+- Sliding friction's normal load is the trial solve's reaction capped at
+  what the cord's two segment tensions and weight press with.  Dynamic
+  normal loads beyond that (a cord slapped onto a surface) get no extra
+  friction.
+
 ## Design record
 
 Decisions, with reasons, in date order. (Empty: nothing built yet.)
@@ -462,3 +473,31 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   kick into a 1 N cord at each entry.  Result: motion in = motion out to
   3e-7, side-to-side tension mean 7e-6, windowed worst 3.6e-4 (tolerance
   1e-3).
+- 2026-11-02 (rung 1.2): physics model: cable-body Coulomb friction is
+  decided inside the substep by an iteration, not once per substep from the
+  last substep's reaction.  `solver.friction_iterations` (default 4) trial
+  solves, each followed by a contact update: a contact the surface would
+  have to pull is released at once; a stuck one whose tangential reaction
+  exceeds mu N slips with mu N along that reaction; a slipping one whose
+  slide stopped or reversed sticks; a slipping one's friction takes the new
+  N, its direction re-projected onto the current tangent plane.  Then the
+  applied solve.  Warm-started from the last substep, so a steady slide is
+  the fixed point; a released particle the next trial carries back into
+  the surface is held along the normal only, without friction, for the
+  rest of the substep (it had been flipping stick / free pass by pass and,
+  ending stuck, pinned the cord at the tangent point: 640 N against a 1 N
+  hold); friction's N is capped by the cord's tension-based normal load
+  (slack segments' linearised stiffness had put 1 N pushes into reactions
+  where the cord carried 0.07 N, and a slack 540 deg wrap blew up).
+  Reasons: decided once per substep, sliding friction mu N dt against a
+  microgram particle overshot, the particle ran backwards, and a cord on a
+  cylinder with friction blew up within 10 ms; started cold each substep
+  (all stuck) the slip front needed ~12 passes to cross a wrap, and with 4
+  a 180 deg wrap at mu 0.3 held 2-4x e^(mu theta).  Also: friction scenes
+  run at theta = 1 (known limitations).  Result, nine cases (90/180/540
+  deg x mu 0.05/0.10/0.30, the 540 deg wrap a helix of 3 d pitch): ratio
+  held before slip within 1.6 % of e^(mu theta), ratio while sliding
+  within 1.1 % at every 4 ms window (tolerance 5 %).  Scene note: the
+  capstan cord is laid at rest length; its pulled end first takes up the
+  slack over 20 ms (a prescribed input) because a slack coil's underside
+  is held on by nothing but tension and falls off.
