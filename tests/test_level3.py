@@ -381,3 +381,150 @@ def test_3_3_tilt(tmp_path, span):
     assert abs((near - far) - (F + m * g)) < 0.01 * (F + m * g)
     assert abs(far - R0) <= reach, (far, R0, reach)
 
+
+
+def test_3_4_collar_seat(tmp_path):
+    """Rung 3.4: a collar pulled by a cable until it seats on its parent's
+    land - the first scene coupling a cable-driven body to a body-body hard
+    stop (level3.collar_seat: mk2's B as the fixed parent, its 13.2 mm
+    relief stepping in to a 10 mm land at the mouth; mk2's C as a FREE
+    child, its 10 mm collar starting 0.5 mm below the land, 50 um radial
+    clearance at both fits; mk2's 0.36 mm Spectra-like cord from a fixed
+    end on the axis above, down into the child's neck to a knot bead under
+    its cap; gravity along -z).  The fixed end rises on a minimum-jerk
+    profile by the travel plus the stretch that brings the cord to the
+    8 N pull once seated, then holds.  Nothing in the scene names the land:
+    the collar's face, sampled because it is near the parent at t = 0,
+    meets the parent's mesh.
+
+    Pass (the ladder's, each from the scene's parameters and meshes):
+    - THE STOP: at the end the collar's face stands within one particle
+      spacing of the land's face (gap from the child's pose and the land's
+      height in the parent's mesh) - and, sharper, within the penetration
+      target of it on either side: seated, neither short of the land nor in
+      it;
+    - NO LAUNCH: from the first contact on, the face never drops back from
+      the land by more than a particle spacing (printed: by how much it
+      did);
+    - THE PULL: once seated, the tension in the free run (the segment above
+      the bead, read raw every substep) is EA (l / L0 - 1), l the fixed
+      end's height (its motion table) less the bead's height with the child
+      seated (derived: the land's height less the face's height in the
+      child's frame plus the seat's), L0 the run's rest length.  It must
+      climb to that value: every substep of the hold within 2 %, and the
+      climb's slope against the end's rise after the seat (least squares)
+      EA / L0 within 2 %;
+    - PENETRATION: no contact deeper than solver.penetration_target at the
+      end of any substep (bb_depth_end).
+    Also, how the stop and the cord share the load: through the hold the
+    land's normal load (the contact impulses / dt^2) is the cord's pull on
+    the child less its weight, within 2 %; the bead stays stuck on its seat
+    on the child (within a cord radius of rung 1.5's rest position, as rung
+    2.3), knot_through silent; the coupling guard reads the derived omega
+    dt within 2 %; over the hold the child moves less than the target; and
+    before the seat the cord carries the child's weight (it is lifted, not
+    thrown: the mean tension over the approach within 2 % of (m + bead) g;
+    the start's bounce is printed, see there)."""
+    from involve.monitors import Monitors
+    from involve.solver import C_STICK, quat_rotate, quat_rotate_inv
+    from involve.scene import piecewise
+    sc, ans = level3.collar_seat(str(tmp_path))
+    target = sc.solver.penetration_target
+    spacing = ans["spacing"]
+    dt = sc.solver.substep
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    i, o = sol.body_index["child"], sol.body_index["parent"]
+    k = i * sol.nb + o
+    kb = sol.n - 1                                   # the bead: the cord's last particle
+    com = sol.body_com[i]
+    print(f"m {ans['mass'] * 1e3:.4f} g, {sol.ns} samples, {sol.n} particles; arrival {ans['arrival'] * 1e3:.3f} mm/s, "
+          f"seated push {ans['push'] * 1e6:.1f} um a substep, omega dt {ans['omega_dt']:.4f}")
+    rec = {key: [] for key in ("t", "gap", "T", "lam", "depth", "ct", "cb", "bead", "X", "Q", "wdt")}
+    for s in range(int(round(sc.scenario.duration / dt))):
+        sol.substep()
+        X, Q = sol.X.numpy()[i].copy(), sol.Q.numpy()[i].copy()
+        face = X + quat_rotate(Q, np.array([0.0, 0.0, ans["face_local"]]) - com)
+        rec["t"].append(sol.time)
+        rec["gap"].append(ans["z_land"] - face[2])
+        rec["T"].append(float(sol.tension.numpy()[kb - 1]))
+        rec["lam"].append(float(sol.p_lam.numpy()[k]))
+        rec["depth"].append(float(sol.c_depth_end.numpy()[:sol.ns].max()))
+        rec["ct"].append(int(sol.ctype.numpy()[kb]))
+        rec["cb"].append(int(sol.cbody.numpy()[kb]))
+        rec["bead"].append(sol.x.numpy()[kb].copy())
+        rec["X"].append(X)
+        rec["Q"].append(Q)
+        rec["wdt"].append(float(sol.coup_wdt.numpy()[i]))
+        if s % 10 == 9:
+            mon.check(sol.state())
+    r = {key: np.array(v) for key, v in rec.items()}
+    t, gap, T = r["t"], r["gap"], r["T"]
+    assert np.all(np.isfinite(T))
+    m, g, EA, L0 = ans["mass"], level3.G, ans["EA"], ans["L0"]
+    W = (m + ans["m_bead"]) * g
+    # The derived tension once seated, from the end's prescribed height.
+    top = np.array([ans["top0"][2] + piecewise(ans["table"], tt)[2] for tt in t])
+    T_seat = EA * ((top - ans["bead_seated_z"]) / L0 - 1.0)
+    first = int(np.argmax(r["lam"] > 0.0))
+    assert r["lam"][first] > 0.0, "the collar never reached the land"
+    print(f"first contact at t = {t[first]:.4f} s, gap then {gap[first] * 1e9:+.2f} nm")
+
+    # The stop.
+    print(f"  gap at the end {gap[-1] * 1e9:+.3f} nm (spacing {spacing * 1e6:.0f} um, target {target * 1e9:.0f} nm)")
+    assert gap[-1] < spacing
+    assert abs(gap[-1]) < target, gap[-1]
+    # No launch: the face never drops back from the land after the contact.
+    back = gap[first:].max()
+    print(f"  after the contact the face dropped back from the land by at most {back * 1e9:+.3f} nm")
+    assert back < spacing
+    # Penetration.
+    print(f"  deepest contact at a substep's end {r['depth'].max() * 1e9:.3f} nm")
+    assert r["depth"].max() < target, r["depth"].max()
+
+    # The pull.
+    hold = t > ans["move"]
+    climb = (t > t[first]) & ~hold
+    err_hold = T[hold] / T_seat[hold] - 1.0
+    slope = np.polyfit(top[climb], T[climb], 1)[0]
+    print(f"  hold: tension {T[hold].min():.6f}..{T[hold].max():.6f} N against {T_seat[hold].min():.6f} N "
+          f"(worst {np.abs(err_hold).max():.2e}); the pull {ans['pull']} N")
+    print(f"  climb: slope {slope:.6e} N/m against EA / L0 = {EA / L0:.6e} ({slope * L0 / EA - 1:+.2e}); worst "
+          f"substep where the derived exceeds a tenth of the pull "
+          f"{np.abs(T / T_seat - 1)[climb & (T_seat > 0.1 * ans['pull'])].max():.2e}")
+    assert np.abs(err_hold).max() < 0.02
+    assert abs(slope * L0 / EA - 1.0) < 0.02
+    # Before the seat: the cord lifts the child's weight - on average over
+    # the approach.  Not every substep: the child starts without a cable
+    # force (step 5 is explicit, so its first predict has none), falls
+    # g dt^2 = 0.1 um onto a cord laid at its weight and bounces on it at
+    # omega dt 0.69; the stretch of 0.1 um is 0.5 W on this cord, and the
+    # bounce rings down through the approach (known limitations).  Printed.
+    pre = t < t[first]
+    late = pre & (t > t[first] - 0.05)
+    print(f"  before the seat: tension mean {T[pre].mean():.6f} N against (m + bead) g = {W:.6f} N "
+          f"({T[pre].mean() / W - 1:+.2e}); range {T[pre].min():.6f}..{T[pre].max():.6f} N, over the last 50 ms "
+          f"{T[late].min():.6f}..{T[late].max():.6f} N")
+    assert abs(T[pre].mean() / W - 1.0) < 0.02
+
+    # Load sharing: the land carries the cord's pull less the weight.
+    N = r["lam"][hold] / dt ** 2
+    N_exp = T[hold] - W
+    print(f"  land's load {N.min():.6f}..{N.max():.6f} N against the cord's pull less the weight "
+          f"{N_exp.min():.6f}..{N_exp.max():.6f} N (worst {np.abs(N / N_exp - 1).max():.2e})")
+    assert np.abs(N / N_exp - 1.0).max() < 0.02
+    # The bead holds the child: stuck on it, on its seat, knot_through silent.
+    assert np.all(r["ct"] == C_STICK) and np.all(r["cb"] == i)
+    bead_loc = np.array([quat_rotate_inv(q, b - X) + com for q, X, b in zip(r["Q"], r["X"], r["bead"])])
+    seat_err = np.linalg.norm(bead_loc - ans["seat"], axis=1)
+    print(f"  bead off its seat at most {seat_err.max() * 1e9:.2f} nm; events {[e.as_dict() for e in mon.events]}")
+    assert seat_err.max() < sc.cables[0].diameter / 2
+    assert not [e for e in mon.events if e.monitor == "knot_through"]
+    # The coupling guard measures the derived omega dt.
+    print(f"  coupling guard omega dt {r['wdt'].max():.4f} against the derived {ans['omega_dt']:.4f}")
+    assert abs(r["wdt"].max() / ans["omega_dt"] - 1.0) < 0.02
+    # At rest through the hold.
+    still = np.ptp(r["X"][hold], axis=0).max()
+    print(f"  over the hold the child moved {still * 1e9:.3f} nm")
+    assert still < target
+

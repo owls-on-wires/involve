@@ -593,6 +593,32 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   0.33 um round the bore in 0.1 s, and the push-only sweeps it replaced
   walked it 1.5 um at 8.  A scene with curved body-body contact
   sets 8 or more and checks its body is not walked sideways.
+  A body held against a stop by a cord converges slower still (rung
+  3.4): the cord's explicit pull predicts it pull dt^2 / m into the stop
+  every substep (38 um for the 2.1 g collar on 8 N), and the cold sweeps
+  share that over the face's 900 touching samples from nothing each
+  substep; at 8 they stop at a tilted fixed point (2.8e-5 rad, the face
+  168 nm under the land at its axis, the cord +0.21 %, the body sliding
+  sideways on the stop at 73 nm/s under 0.8 N of available friction), at
+  16 at 5e-7 rad, +3.5e-5 and ~10 nm/s.  Fewer face samples converge
+  worse.  A warm start of the sweeps fixed it and broke rung 3.3 (design
+  record).
+- The body-body sweeps are one GPU thread's float64 work, ~3.7 us per
+  touching sample per sweep (rung 3.4: 900 samples on a collar's face,
+  16 sweeps, 65 ms a substep seated against 10 ms before).  mk2 seats a
+  collar at every joint at the lock: that is the performance target's
+  risk, a finding to profile before level 5.
+- The explicit coupling's first substep: a body takes the cords' forces
+  from the LAST substep, so at t = 0 it has none, even on a cord laid at
+  its weight (pretension), and falls g dt^2 onto it (rung 3.4: 0.1 um on
+  0.06 m of 6 kN cord, 0.4 - 1.7 x its weight in the first substeps,
+  ringing down to +-1.5 % by 0.14 s; the mean over the approach +0.3 %).
+- A stop is found only if the trial puts a body's samples less than the
+  contact margin into it: a cord's seated pull moves the body pull dt^2 /
+  m into the stop each substep before the contacts take it back, and a
+  push past `contact_margin` (200 um) is not seen and the body passes
+  through.  level3.collar_seat refuses a scene over half the margin; a
+  light body on a large pull needs a smaller substep.
 - A slipping particle is held to ONE plane, its closest feature's, also
   in a corner (rung 2.8: a cord on a slot's floor pressed on its wall).
   Each substep it slips on the floor or the wall, whichever is closer,
@@ -1473,3 +1499,69 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   1.4e-3, the far band +4.3 % / +2.4 % over the frictionless statics
   (known limitations).  1440 samples (proximity kept exactly the bands'
   vertices); ~20 s a run, 43 s the rung.
+- 2026-11-04 (rung 3.4): a collar pulled by a cable until it seats on
+  its parent's land.  Physics model, one change: the order of the
+  substep.  Scene (level3.collar_seat): mk2's B as the FIXED parent
+  (land_tube: its 13.2 mm relief stepping in at the mouth to a 10 mm
+  land of the child's tube plus the clearance; 1024 flats) and mk2's C as
+  a FREE child (collar_tube: a 12.2 mm tube in C's 0.7 mm wall, 20 mm
+  long, its 10 mm base collar of B's relief less the clearance; capped,
+  the cap's neck a 1.2d 64-gon; outside rings of 180 columns on the
+  circle, 0.1 mm rings across the collar's face; ring_revolve zips rings
+  of different counts), 50 um radial clearance at both fits, aluminium,
+  2.1 g; mk2's 0.36 mm Spectra-like cord, 60 mm from a fixed end on the
+  axis down into the neck to a 2d knot bead under the cap, laid at the
+  child's weight; gravity along -z; the end raised on a minimum-jerk
+  profile over 0.2 s by the collar's 0.5 mm travel plus the stretch that
+  brings the cord to 8 N once seated (near mk2's lock_hub_tension), then
+  held 0.05 s.  The collar arrives at 3.5 mm/s.  Samples by proximity
+  (sample_margin 1.2 x the travel; the child's own bore, 0.75 mm through
+  its wall from the land's bore, is kept out by the margin, checked: at
+  1 mm it added 10800 samples that can touch nothing).  (1) Found: seated,
+  the cord read 5.43 N against the derived 8.00 - T / (1 + (omega dt)^2),
+  omega dt 0.69 the child's bounce on the run.  The explicit coupling
+  predicts the child pull dt^2 / m (38 um) into the land each substep; the
+  cables were solved on that predicted pose, so the stuck bead's target
+  was 38 um nearer the pulled end and its tension EA / L0 x 38 um short,
+  and the contacts then took the child back down: the stop held it at the
+  fixed point of F' = T - (omega dt)^2 F, the bead 25.8 um off its seat on
+  the body.  Changed: body-body contact (detect, sweeps, patch friction,
+  end depth) is solved right after the bodies' predict, BEFORE the cable
+  passes and refresh, which therefore see the poses the contacts leave -
+  the substep's final poses.  A scene without sampled bodies runs the same
+  arithmetic in the same order as before, bit for bit (every rung but 0.4,
+  2.6 and level 3; of those only 2.6 has cables, so only 2.6's numbers can
+  move).  (2) Found: 8 cold sweeps leave the seated child tilted and
+  sliding (known limitations); the scene runs 16.  Tried and NOT kept: a
+  warm start of the sweeps (each sample still on the same body starting
+  from a fraction of last substep's impulse, the projection giving back
+  what is not needed).  At the full impulse a rocking mode grew (tilt
+  1e-8 -> 2e-5 rad in 0.2 s, a contact 182 nm deep); at 0.9 rung 3.4 was
+  flat to 1.4e-7 rad, the cord 8.00000 N and the child still to 0.3 nm
+  over 1 s at 8 sweeps - but rung 3.3's tube on two bands walked round
+  the bore (bands 15 / 47 um over 0.5 s, the tilt's plane 8.7 deg off the
+  load): on a curved contact the remembered pushes on samples either side
+  of the contact line are not all given back in 8 sweeps, and their
+  leaning normals walk the body (rung 3.1's mechanism).  Test note: the
+  ladder's 'tension rises to the pull' is checked as the rung asks, the
+  raw tension above the bead against EA (l / L0 - 1) with l from the
+  end's motion table and the bead's derived seated height, every substep
+  of the hold within 2 %, and the climb's slope against EA / L0 within
+  2 %.  Before the seat the cord's mean over the approach is checked
+  against the weight; not every substep, because of the explicit
+  coupling's start (known limitations).  Result: the face 2.99 nm short of
+  the land at the end (spacing 300 um; sharper, the target 1 um, either
+  side), never dropped back more than that after the contact (no launch);
+  deepest contact 0.18 nm; the hold's tension 8.000284 N against 8.000000
+  (3.6e-5); the climb's slope +4.7e-3 over EA / L0 (the worst single
+  substep with the derived over a tenth of the pull 4.1 %, just after the
+  contact); the land's load the cord's pull less the weight within
+  2.3e-8; the bead 0.62 nm off its seat, stuck, knot_through silent;
+  coupling guard 0.6909 as derived; the child still to 0.48 nm over the
+  hold.  5040 samples, 900 touching seated; 10 ms a substep in the
+  approach, 65 ms seated (known limitations); 87 s the rung.  Rung 2.6,
+  the one other scene with a cord on a sampled body, after the reorder:
+  break-away at mu N +0.29 % (was +0.25 %), steady sliding within 2.7e-3
+  every substep, mean -9.4e-6, the slide's speed the drum's within
+  2.6e-3, 75.6 s (67.2 recorded).  Fast regression subset (levels 0 - 3's
+  sub-minute rungs and all of level 3): 31 passed.

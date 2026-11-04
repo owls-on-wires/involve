@@ -92,7 +92,16 @@ is not.  Free cords and frictionless contact with heavy particles (rung 1.1,
 rung 2.1's 0.76 mg cord) run at 0.5; a light cord leaving a frictionless
 surface does not (rung 2.2: 15 ug particles over a cylinder blew up within
 0.1 s at 0.5, stable at 0.75 and 1), so such scenes set theta = 1.
-4. Body-body contacts: sampled surface points against the other meshes.
+4. Body-body contacts - solved right after step 1, BEFORE the cables
+   (rung 3.4), so steps 2 and 3 see the poses the contacts leave: a body a
+   cord holds against a stop (a collar pulled onto its land) is predicted
+   pull dt^2 / m into it by step 5's explicit force, and solved after the
+   cables the cord met that predicted pose, its stuck bead that much nearer
+   the pulled end - the stop then held the body at T / (1 + (omega dt)^2),
+   0.68 of the pull at omega dt 0.69.  Sampled surface points against the
+   other meshes.
+   The sweeps start cold every substep (warm-starting them from the last
+   substep's impulses was tried at rung 3.4 and not kept: design record).
    The normal corrections are applied sequentially in a fixed order
    (Gauss-Seidel, `iterations` sweeps: a Jacobi average loses most of a
    resting face's support), each sample's impulse accumulated and
@@ -130,7 +139,8 @@ surface does not (rung 2.2: 15 ug particles over a cylinder blew up within
    predicted poses - and holds a landing body's overshoot of v dt.
 5. Forces on bodies from cables: minus the reaction on every attached or
    touching particle, summed per body in fixed order (deterministic).
-   The body takes them in the next substep's predict: an explicit
+   The body takes them in the next substep's predict (step 1), so the
+   body-body contacts of step 4 carry them too: an explicit
    coupling, symplectic Euler on the body against the cord's axial spring
    (the implicit solve makes a light cord a quasi-static spring EA / L on
    the body's time scale), stable only for omega dt under ~1.75 measured
@@ -3502,6 +3512,43 @@ class Solver:
                 self.kind, self.X, self.Q, self.Xp, self.Qp, self.V, self.W, self.inv_m, self.I_body, self.invI_body,
                 self.axis, self.angle, self.F_cable, self.T_cable, self.F_ext, self.T_ext,
                 self.motor_stall, self.motor_k, self.motor_duty, self.drive_angle, self.Q0, g, dt])
+        # Body-body contact BEFORE the cables (rung 3.4): a body the cords
+        # hold against a stop - a collar pulled onto its land - is predicted
+        # by the cords' pull (step 5's explicit force) pull / m dt^2 INTO the
+        # stop, and the contact solve takes it back out.  Solved after the
+        # cables, the cable solve saw the predicted pose: a stuck bead's
+        # target was that much nearer the pulled end, its tension that much
+        # short (EA / run x pull dt^2 / m, a fraction (omega dt)^2 of the
+        # pull), and the stop held the body at T = T_true / (1 + (omega
+        # dt)^2) - 0.68 of the derived 8 N at rung 3.4's omega dt 0.69.
+        # Here the cables see the poses the contacts leave, which are the
+        # substep's final poses.
+        if self.ns:
+            wp.launch(k_body_body_detect, dim=self.ns, device=DEVICE, inputs=[
+                self.s_body, self.s_local, nb, self.X, self.Q, self.mesh_id, self.bound, self.settings.contact_margin,
+                self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn,
+                self.c_body, self.c_local_b, self.c_normal_b, self.c_depth, self.c_lam])
+            nch = self.n_list_chunks
+            wp.launch(k_contact_count, dim=nch, device=DEVICE, inputs=[self.c_body, self.ns, self.c_cnt])
+            wp.launch(k_contact_offsets, dim=1, device=DEVICE, inputs=[self.c_cnt, nch, self.c_off, self.c_count])
+            wp.launch(k_contact_list, dim=nch, device=DEVICE, inputs=[self.c_body, self.ns, self.c_off, self.c_list])
+            self.bb_done.zero_()
+            for _ in range(self.settings.iterations):
+                wp.launch(k_body_body_solve, dim=1, device=DEVICE, inputs=[
+                    self.ns, self.s_body, self.s_local, self.c_body, self.c_local_b, self.c_normal_b,
+                    self.kind, self.X, self.Q, self.inv_m, self.invI_body, self.axis,
+                    self.angle, self.Q0, self.c_lam, self.c_list, self.c_count, self.bb_done])
+            wp.launch(k_body_body_friction, dim=1, device=DEVICE, inputs=[
+                self.ns, nb, self.s_body, self.c_body, self.c_local_b, self.c_normal_b, self.c_lam,
+                self.kind, self.X, self.Q, self.Xp, self.Qp, self.inv_m, self.invI_body, self.axis,
+                self.angle, self.Q0, self.bmat, self.mu_table, self.p_lam, self.p_ft, self.p_np,
+                self.q_lam, self.q_cen, self.q_nrm, self.q_seed, self.q_rad, self.q_P, self.q_L, self.c_patch,
+                self.c_list, self.c_count])
+            # What penetration is left once the substep's contact solve and
+            # friction are done (rung 3.2): the depth `penetration` judges.
+            wp.launch(k_body_body_depth, dim=self.ns, device=DEVICE, inputs=[
+                self.s_body, self.s_local, nb, self.X, self.Q, self.mesh_id, self.bound, self.settings.contact_margin,
+                self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.c_depth_end])
         if n:
             wp.launch(k_cable_seg_omega, dim=n, device=DEVICE, inputs=[
                 self.x, self.v, self.cable_of, self.c_end, self.seg_w, self.seg_w_prev, self.seg_w_ref])
@@ -3575,32 +3622,6 @@ class Solver:
                     self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown, self.mu_table,
                     self.settings.contact_margin, self.settings.release_margin, self.cfmode, self.ckt, self.cslide,
                     self.cseat, self.cable_of, self.c_start, self.c_end, self.l0, self.EA, self.mass, g])
-        if self.ns:
-            wp.launch(k_body_body_detect, dim=self.ns, device=DEVICE, inputs=[
-                self.s_body, self.s_local, nb, self.X, self.Q, self.mesh_id, self.bound, self.settings.contact_margin,
-                self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn,
-                self.c_body, self.c_local_b, self.c_normal_b, self.c_depth, self.c_lam])
-            nch = self.n_list_chunks
-            wp.launch(k_contact_count, dim=nch, device=DEVICE, inputs=[self.c_body, self.ns, self.c_cnt])
-            wp.launch(k_contact_offsets, dim=1, device=DEVICE, inputs=[self.c_cnt, nch, self.c_off, self.c_count])
-            wp.launch(k_contact_list, dim=nch, device=DEVICE, inputs=[self.c_body, self.ns, self.c_off, self.c_list])
-            self.bb_done.zero_()
-            for _ in range(self.settings.iterations):
-                wp.launch(k_body_body_solve, dim=1, device=DEVICE, inputs=[
-                    self.ns, self.s_body, self.s_local, self.c_body, self.c_local_b, self.c_normal_b,
-                    self.kind, self.X, self.Q, self.inv_m, self.invI_body, self.axis,
-                    self.angle, self.Q0, self.c_lam, self.c_list, self.c_count, self.bb_done])
-            wp.launch(k_body_body_friction, dim=1, device=DEVICE, inputs=[
-                self.ns, nb, self.s_body, self.c_body, self.c_local_b, self.c_normal_b, self.c_lam,
-                self.kind, self.X, self.Q, self.Xp, self.Qp, self.inv_m, self.invI_body, self.axis,
-                self.angle, self.Q0, self.bmat, self.mu_table, self.p_lam, self.p_ft, self.p_np,
-                self.q_lam, self.q_cen, self.q_nrm, self.q_seed, self.q_rad, self.q_P, self.q_L, self.c_patch,
-                self.c_list, self.c_count])
-            # What penetration is left once the substep's contact solve and
-            # friction are done (rung 3.2): the depth `penetration` judges.
-            wp.launch(k_body_body_depth, dim=self.ns, device=DEVICE, inputs=[
-                self.s_body, self.s_local, nb, self.X, self.Q, self.mesh_id, self.bound, self.settings.contact_margin,
-                self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.c_depth_end])
         if nb:
             wp.launch(k_bodies_finalize, dim=nb, device=DEVICE, inputs=[
                 self.kind, self.X, self.Q, self.Xp, self.Qp, self.V, self.W, self.axis, self.angle, dt, decay,
