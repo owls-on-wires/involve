@@ -798,6 +798,19 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   the mk2 side, not a physics one; 4.6 (which starts at f 1) needs it
   fixed in mk2 first.  The projection lays the strings there without the
   check (they couple only to D).
+- A cord drawn MOVING round sharp corners at the particle spacing
+  changes its polyline's length as particles pass them (a 0.3 mm
+  segment spanning a square edge cuts it by up to l (1 - 1/sqrt 2)): on
+  mk2's drive cord in over A's top hole (two corners, 69 mm of 5.9 kN
+  cord, EA / L 85 kN/m) tens of microns of length, +-1 N of tension
+  ripple, which threw the 2.7 g section B off the cord in a 30 mm pull
+  (slack, then non-finite at 0.25 s) and made a displacement-controlled
+  let-down to a fraction of the cord's 9 um laid stretch impossible
+  (rung P.8, which therefore pulls B by a test cord on the axis).  The
+  lay refines at the corners (spacing / 3) but the refined particles
+  slide away.  Rung 4.1 runs this route moving and must meet it first;
+  candidates are refinement that follows the corner (re-meshing the
+  cord where it wraps) or a longer, softer drive run.
 
 ## Design record
 
@@ -2199,3 +2212,39 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   in another - every frame's every array and every decision (start,
   substep, count, omega) bit-identical, SHA-256 equal, and one ulp on
   one particle at t = 0 changes it.
+- 2026-11-04 (prep P.8): axial seats on a rigid slide (tier-1 stops).
+  (1) The scene (scenes/level4.seat, the exporter's new "AB" subset,
+  export(sections=2, motion=, stops=)): r4's A and foot fixed, B on a
+  rigid slide (play 0) started 1 mm above home under gravity and a
+  column's share of the tip's load, sampled at its mesh's vertices
+  where proximity at t = 0 puts them (all 103690: B stands in nested
+  tubes, plan 1.7's known cost - 10 ms a substep), held by a cord whose
+  end is let down until B stands on the foot's lip and then pulled
+  until B's collar meets A's land.  The motion is sized from mechanics
+  (the drop lift + home_overtravel, the travel to tops_bases(1)) plus
+  the cord's stretch to half its laid tension on the lip and to
+  lock_hub_tension on the land; nothing names either stop.  (2) Why a
+  test cord on the axis and not the drive cord through A's top hole
+  (tried first): see the known limitation on cords moving round sharp
+  corners - the ripple made the lip's cord slack (and a slack cord in
+  A's 0.07 mm chamber touches A and B a particle apart: adaptive dt fell
+  to 8e-6 s) and threw B in the pull.  That route is rung 4.1's.
+  (3) The physics change: a contact on a rigid slide that the body could
+  clear only by moving more than the contact margin along its axis
+  (depth > |axis . n| x contact_margin) is across the axis and skipped
+  by the normal sweeps (k_body_body_solve) - the joint carries it.
+  Exactly across it already was (w = 0); nearly across it was not: the
+  seated collar, driven 18.7 um into the land each substep by the
+  trial (F dt^2 / m), had edge samples within that of a cord slot's side
+  wall in A's land, whose normal is tangential to 1.6e-9, and the sweep
+  slid B 4 km.  Contacts with |axis . n| near 1 are untouched unless
+  deeper than the margin, so no earlier rung's arithmetic changes.
+  (4) Measured (test_P_8_seat, 2889 substeps of 1.8e-4 s, 45 s): on the
+  lip B's base +0.224 nm above mechanics' lip top (the foot mesh's lip
+  at the same height), on the land its collar face 0.000 nm from the
+  face A's mesh gives; no sample deeper than 0 nm at a substep's end,
+  penetration silent, joint_clamp 0; the stops' axial contact loads
+  0.4018 N (loads less the cord's pull on the lip) and 5.0028 N (the
+  cord's 5.8064 N less the loads on the land) within 3e-12 of the
+  balance; the cord's pull on the land 5.8064 N against the 5.8063 N the
+  end was sized for.

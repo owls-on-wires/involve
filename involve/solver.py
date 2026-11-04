@@ -145,7 +145,13 @@ surface does not (rung 2.2: 15 ug particles over a cylinder blew up within
    first samples either side of the contact line carry the load along
    normals leaning one way round the bore, and walked the tube round it.
    A slide joint with lateral play (Body.play, K_SLIDE_PLAY) leaves its
-   body's translation across the axis to these contacts.  Friction is
+   body's translation across the axis to these contacts.  A rigid slide
+   (play 0) carries it in the joint: a contact on it that the body could
+   clear only by moving further along its axis than the contact margin
+   (depth > |axis . n| x contact_margin) is across the axis and skipped
+   (rung P.8: a seated collar's edge samples, driven microns into a land
+   by the trial, picked a cord slot's side wall, tangential to 1e-9, and
+   were cleared by a 4 km slide).  Friction is
    then solved per contact PATCH: each body pair's contacts grouped by
    normal (within PATCH_ANGLE_DEG of a patch's first; rung 3.3), each
    patch's summed normal impulse, its impulse-weighted centroid and mean
@@ -2887,7 +2893,8 @@ def k_body_body_solve(ns: int, s_body: wp.array(dtype=int), s_local: wp.array(dt
                       kind: wp.array(dtype=int), X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
                       inv_m: wp.array(dtype=f64), invI_body: wp.array(dtype=mat33d), axis: wp.array(dtype=vec3d),
                       angle: wp.array(dtype=f64), Q0: wp.array(dtype=wp.quatd), c_lam: wp.array(dtype=f64),
-                      clist: wp.array(dtype=int), ccount: wp.array(dtype=int), done: wp.array(dtype=int)):
+                      clist: wp.array(dtype=int), ccount: wp.array(dtype=int), done: wp.array(dtype=int),
+                      margin: f64):
     """Gauss-Seidel over every body-body contact's NORMAL constraint, in
     sample order, in one thread (a Jacobi
     average loses most of a resting face's support).  Each sample's
@@ -2949,6 +2956,24 @@ def k_body_body_solve(ns: int, s_body: wp.array(dtype=int), s_local: wp.array(dt
             if kb == K_FREE or kb == K_HINGE:
                 invIb = inv_inertia_world(Q[b], invI_body[b])
             wb = generalized_inv_mass(kb, inv_m[b], invIb, axis[b], rb, n)
+        # A rigid slide (K_SLIDE, play 0) holds its body on its line: the
+        # joint carries every load across the axis, and the body can clear
+        # a contact only by moving along it, depth / |axis . n| for a
+        # sample at `depth` along n.  A contact that would need more than
+        # the contact margin of axial travel is across the axis - the
+        # joint's, not a stop the slide can meet - and is skipped (rung
+        # P.8).  Exactly across (axis . n = 0) it already was (w = 0);
+        # NEARLY across it was not: B's collar driven 6.6 um into A's land
+        # by the trial (the cord's explicit pull, F dt^2 / m) put samples
+        # at the collar's edge within that of a cord slot's side wall,
+        # whose normal is tangential to 1.6e-9, and the sweep moved B
+        # 6.6 um / 1.6e-9 along the axis: 4 km.  An axial stop (|axis . n|
+        # near 1) or a chamfer is never skipped unless it is deeper than
+        # the margin, which nothing a substep makes reaches.
+        if ka == K_SLIDE and wp.abs(wp.dot(axis[a], n)) * margin < depth:
+            wa = f64(0.0)
+        if kb == K_SLIDE and wp.abs(wp.dot(axis[b], n)) * margin < depth:
+            wb = f64(0.0)
         if wa + wb == f64(0.0):
             continue
         # Projected Gauss-Seidel on the accumulated impulse: a sample whose
@@ -3866,7 +3891,8 @@ class Solver:
             wp.launch(k_body_body_solve, dim=1, device=DEVICE, inputs=[
                 self.ns, self.s_body, self.s_local, self.c_body, self.c_local_b, self.c_normal_b,
                 self.kind, self.X, self.Q, self.inv_m, self.invI_body, self.axis,
-                self.angle, self.Q0, self.c_lam, self.c_list, self.c_count, self.bb_done])
+                self.angle, self.Q0, self.c_lam, self.c_list, self.c_count, self.bb_done,
+                float(self.settings.contact_margin)])
 
     def _samples_near(self, i, pts, margin):
         """Which of body i's candidate samples `pts` (its com frame) lie
@@ -4227,7 +4253,8 @@ class Solver:
                 wp.launch(k_body_body_solve, dim=1, device=DEVICE, inputs=[
                     self.ns, self.s_body, self.s_local, self.c_body, self.c_local_b, self.c_normal_b,
                     self.kind, self.X, self.Q, self.inv_m, self.invI_body, self.axis,
-                    self.angle, self.Q0, self.c_lam, self.c_list, self.c_count, self.bb_done])
+                    self.angle, self.Q0, self.c_lam, self.c_list, self.c_count, self.bb_done,
+                    float(self.settings.contact_margin)])
             # Re-detect (rung 3.5, k_body_body_redetect): samples the sweeps
             # pushed into a surface they were not listed on join the list
             # and the sweeps run again; with none, `done` stays set and

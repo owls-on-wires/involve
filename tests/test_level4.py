@@ -381,3 +381,183 @@ def test_P_7_runner(tmp_path):
     lo = n * math.ceil(interval * ans["omega"] / P7_TARGET)
     hi = n * math.ceil(interval * ans["omega"] * 1.02 / P7_TARGET)
     assert lo <= res["substeps"] <= hi, (lo, res["substeps"], hi)
+
+
+# ---------------------------------------------------------------------------
+# Rung P.8: the axial seats on a rigid slide (tier-1 stops; scenes/level4.seat)
+# ---------------------------------------------------------------------------
+def _p8_run(sc, ans):
+    """Run rung P.8's scene for its duration, recording every substep: B's
+    origin on the axis, the cables' axial force on B that the substep's
+    predict took, the stops' contact loads on B along the axis (and their
+    summed impulses), the deepest sample, joint_clamp, the guard's omega
+    dt.  Returns (record, solver, monitors, wall s)."""
+    from involve.monitors import Monitors
+    from involve.solver import Solver, quat_rotate
+    bd = {b.name: b for b in sc.bodies}
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    nb = sol.nb
+    iB, iA, iF = sol.body_index["B"], sol.body_index["A"], sol.body_index["Foot"]
+    com = sol.body_com[iB]
+    axis = np.array([0.0, 0.0, 1.0])
+    W = -(bd["B"].mass * float(np.dot(sc.scenario.gravity, axis))
+          + sum(float(np.dot(ld["force"][0][1:4], axis)) for ld in sc.scenario.loads if ld["body"] == "B"))
+    sb = sol.s_body.numpy()[:sol.ns]
+    print(f"  {sol.ns} samples on B (of its mesh's vertices, proximity margin {bd['B'].sample_margin * 1e3:.1f} mm), "
+          f"{sol.n} particles; loads on B {W:.6f} N, laid tension {ans['T0']:.6f} N; the end down "
+          f"{ans['down'] * 1e3:.4f} mm then up {ans['up'] * 1e3:.4f} mm; pull {ans['pull']:.4f} N")
+    assert np.all(sb == iB)
+    def qmat(q):
+        x, y, z_, w = q
+        return np.array([[1 - 2 * (y * y + z_ * z_), 2 * (x * y - z_ * w), 2 * (x * z_ + y * w)],
+                         [2 * (x * y + z_ * w), 1 - 2 * (x * x + z_ * z_), 2 * (y * z_ - x * w)],
+                         [2 * (x * z_ - y * w), 2 * (y * z_ + x * w), 1 - 2 * (x * x + y * y)]])
+    Rs = [qmat(q) for q in sol.Q.numpy().reshape(-1, 4)]   # A and the foot are fixed: their poses never change
+    assert np.allclose(Rs[iA] @ [0.1, 0.2, 0.3], quat_rotate(sol.Q.numpy()[iA], np.array([0.1, 0.2, 0.3])))
+    rec = {k: [] for k in ("t", "dt", "z", "F", "N_A", "N_F", "lam_A", "lam_F", "depth", "clamp", "wdt")}
+    F_prev = sol.state()["F_cable"][iB].copy()
+    t0 = time.time()
+    T_end = sc.scenario.duration
+    k = 0
+    while sol.time < T_end - 1e-12:
+        sol.substep()
+        k += 1
+        dt = sol.dt
+        X = sol.X.numpy()[iB]
+        cb = sol.c_body.numpy()[:sol.ns]
+        lam = sol.c_lam.numpy()[:sol.ns]
+        nrm = sol.c_normal_b.numpy()[:sol.ns]
+        F = sol.F_cable.numpy()[iB].copy()
+        for name, o in (("A", iA), ("F", iF)):
+            m = (cb == o) & (lam > 0)
+            nz = (nrm[m] @ Rs[o].T)[:, 2]               # the normals in the world
+            rec["N_" + name].append(float(np.sum(lam[m] * nz)) / dt ** 2)
+            rec["lam_" + name].append(float(np.sum(lam[m])) / dt ** 2)
+        rec["t"].append(sol.time)
+        rec["dt"].append(dt)
+        rec["z"].append(float(X[2] - com[2]))                # B's origin (its base plane) on the axis
+        rec["F"].append(float(F_prev @ axis))
+        rec["depth"].append(float(sol.c_depth_end.numpy()[:sol.ns].max()))
+        rec["clamp"].append(float(np.abs(sol.joint_clamp.numpy()[:nb]).max()))
+        rec["wdt"].append(float(sol.coup_wdt.numpy()[iB]))
+        F_prev = F
+        if sol.at_interval_end if sol.settings.adaptive else k % 10 == 0:
+            mon.check(sol.state())
+    wall = time.time() - t0
+    r = {k_: np.array(v) for k_, v in rec.items()}
+    r["W"] = W
+    r["ns"] = sol.ns
+    return r, sol, mon, wall
+
+
+def test_P_8_seat():
+    """Rung P.8: r4's A and foot (fixed) and B on a rigid slide (play 0),
+    B started 1 mm above home under gravity and a column's share of the
+    tip's load, held by a test cord down the axis from an end above A's
+    top to a pin on B at its collar's mid-height (level4.seat says why not
+    the drive cord).  The end is let down until B stands on the foot's lip
+    (the collapsed stop), held, then pulled up until B's collar seats on
+    A's land (the extended stop), held (level4.seat).  B carries contact
+    samples at its mesh's vertices where proximity at t = 0 puts them;
+    nothing in the scene names the lip or the land.
+
+    Pass (each stop from mechanics or the meshes, never typed):
+    - THE STOPS: at the end of each hold B stands within one particle
+      spacing of its stop - on the lip, its base (the lowest vertex of its
+      mesh over the lip's annulus) at mechanics' lip top x_foot[1] -
+      home_overtravel (checked against the foot's mesh too); on the land,
+      its collar's face (the top of its collar's ring of vertices) at the
+      land's face (the bottom of the ring of A's vertices at the land's
+      bore).  Printed sharper: the gaps in nm.
+    - NO PENETRATION beyond the target: no sample deeper than
+      solver.penetration_target at the end of any substep, the
+      penetration monitor silent, and B never past either stop by more
+      than the target.
+    - THE LOAD: over each hold, the stop's contact load on B along the
+      slide (the samples' normal impulses along the axis / dt^2) is what
+      the cord and the loads leave it, within 2 % every substep: on the
+      lip, gravity and the tip share less the cord's pull; on the land,
+      the cord's pull less them.  The cord's pull is the force the cables
+      put on B (F_cable, along the axis) that the substep's predict took:
+      the one from the substep before (the coupling is explicit).
+    - THE SLIDE carries the across-axis load itself: joint_clamp 0 every
+      substep (a contact across the axis has no inverse mass on a rigid
+      slide and is skipped by the sweeps)."""
+    from involve.check import path_invalid
+    import trimesh
+    sc, ans = level4.seat()
+    assert path_invalid(sc) == []
+    L = ans["layout"]
+    target = sc.solver.penetration_target
+    spacing = sc.solver.spacing
+    bd = {b.name: b for b in sc.bodies}
+
+    # The stops.  The lip from mechanics (build_foot puts the lip's top at
+    # x_foot[1] - home_overtravel), cross-checked against the foot's mesh;
+    # the land from A's mesh; B's base and collar face from B's mesh.
+    def verts(name):
+        tm = trimesh.load(sc.mesh_path(bd[name]), force="mesh")
+        V = np.asarray(tm.vertices, float)
+        return V, np.hypot(V[:, 0], V[:, 1])
+    A, B = L.secs[0], L.secs[1]
+    r_lip0, r_lip1 = L.foot_lip_r_in * 1e-3, A.relief / 2 * 1e-3         # the lip's annulus
+    z_lip = (L.x_foot[1] - L.home_overtravel) * 1e-3
+    V, r = verts("Foot")
+    on = (r > r_lip0 + 1e-6) & (r < r_lip1 - 1e-6)
+    z_lip_mesh = float(V[on, 2].max()) + bd["Foot"].position[2]
+    V, r = verts("A")
+    ring = np.abs(r - A.land_id / 2 * 1e-3) < 1e-7
+    z_land = float(V[ring, 2].min()) + bd["A"].position[2]
+    V, r = verts("B")
+    base_local = float(V[(r > r_lip0) & (r < r_lip1), 2].min())
+    face_local = float(V[np.abs(r - B.collar_od / 2 * 1e-3) < 1e-7, 2].max())
+    print(f"\nP.8: lip top {z_lip * 1e3:.6f} mm (mechanics; foot mesh {z_lip_mesh * 1e3:.6f}), land face "
+          f"{z_land * 1e3:.6f} mm (A's mesh); B's base {base_local * 1e3:.6f}, collar face {face_local * 1e3:.6f} "
+          f"mm in its frame; laid at {bd['B'].position[2] * 1e3:.3f} mm")
+    assert abs(z_lip_mesh - z_lip) < target / 2       # the mesh's lip is mechanics' (float32 STL, planar face)
+
+    r, sol, mon, wall = _p8_run(sc, ans)
+    W = r["W"]
+    t, z = r["t"], r["z"]
+    t1, t2, t3, t4, t5 = ans["times"]
+    events = {}
+    for e in mon.events:
+        events.setdefault(e.monitor, []).append(e)
+    print(f"  {len(t)} substeps in {wall:.1f} s ({wall / len(t) * 1e3:.2f} ms each), dt {r['dt'].min():.3e}.."
+          f"{r['dt'].max():.3e} s, guard omega dt peak {r['wdt'].max():.4f}; events {sorted(events)}")
+    assert np.all(np.isfinite(z))
+
+    lip_stop = z_lip - base_local                     # B's origin seated on the lip
+    land_stop = z_land - face_local                   # ... with its collar on the land
+    gap_lip = z - lip_stop                            # > 0: above the lip
+    gap_land = land_stop - z                          # > 0: short of the land
+    hold_lip = (t > t2) & (t <= t3)
+    hold_land = t > t4
+    for name, gap, hold in (("lip", gap_lip, hold_lip), ("land", gap_land, hold_land)):
+        g = gap[hold]
+        print(f"  {name}: gap at the hold's end {g[-1] * 1e9:+.3f} nm, over the hold {g.min() * 1e9:+.3f}.."
+              f"{g.max() * 1e9:+.3f} nm; least over the run {gap.min() * 1e9:+.3f} nm "
+              f"(spacing {spacing * 1e6:.0f} um, target {target * 1e9:.0f} nm)")
+        assert abs(g[-1]) < spacing, name
+        assert gap.min() > -target, name               # never past the stop by more than the target
+    print(f"  deepest sample at a substep's end {r['depth'].max() * 1e9:.3f} nm; joint_clamp max {r['clamp'].max():g}")
+    assert r["depth"].max() < target
+    assert "penetration" not in events
+    assert np.all(r["clamp"] == 0.0)
+
+    # The load: what the cord and the loads leave the stop.
+    N_lip, want_lip = r["N_F"][hold_lip], W - r["F"][hold_lip]
+    N_land, want_land = -r["N_A"][hold_land], r["F"][hold_land] - W
+    for name, N, want, lam in (("lip", N_lip, want_lip, r["lam_F"][hold_lip]),
+                               ("land", N_land, want_land, r["lam_A"][hold_land])):
+        err = N / want - 1.0
+        print(f"  {name}: contact load {N.min():.6f}..{N.max():.6f} N (summed |impulse| {lam.min():.6f}.."
+              f"{lam.max():.6f}) against the cord's pull and the loads {want.min():.6f}..{want.max():.6f} N; "
+              f"worst {np.abs(err).max():.2e}")
+        assert np.all(want > 0), name
+        assert np.abs(err).max() < 0.02, name
+    # and the cord's pull at the land is the pull the end was sized for (printed: friction at A's top hole)
+    print(f"  cord's pull on B over the land hold {r['F'][hold_land].min():.4f}..{r['F'][hold_land].max():.4f} N "
+          f"(the end sized for {ans['pull']:.4f} N frictionless); over the lip hold "
+          f"{r['F'][hold_lip].min():.4f}..{r['F'][hold_lip].max():.4f} N (laid {ans['T0']:.4f})")
