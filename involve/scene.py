@@ -11,8 +11,8 @@ relative to the scene file.  See INVOLVE-GOAL.md "The scene".
                   "mass", "com", "inertia" | "density", "axis", "samples",
                   "grooves", "tilt"}],
       "cables": [{"name", "points", "diameter", "EA", "density", "material",
-                  "features": [{"type": "fixed"|"pin"|"knot"|"mass", "s", ...}], "pretension",
-                  "break_load", "safety_factor"}],
+                  "features": [{"type": "fixed"|"pin"|"knot"|"mass"|"cut", "s", ...}], "pretension",
+                  "break_load", "safety_factor", "slack"}],
       "drives": [{"body", "type": "angle"|"motor"|"velocity", ...}],
       "scenario": {"gravity", "duration", "output_rate", "loads", "expect", "taut"},
       "solver": {"spacing", "substep", "iterations"}
@@ -39,6 +39,7 @@ Cable features sit at arc length `s` from the cable's first point:
 piecewise linear, clamped at the ends: a prescribed-displacement cable
 end, for calibration pulls); `pin` to a body (the only
 non-emergent attachment: every pin reports the tension ratio across it);
+`cut` (rung P.4, below) removes a segment's stiffness from a time;
 `knot` makes the particle a bead of `diameter`, optionally with the `hole`
 (body, point, normal) it must stay outside of, for the knot_through
 monitor; `mass` adds a point mass.  Feature positions `s` are arc lengths
@@ -119,6 +120,26 @@ judge a run against, monitors.py):
   reference.
 - the existing `solver.penetration_target` is what `penetration` judges.
 
+Rung P.4's fields (format version 1, additive, each off by default):
+
+- `Cable.slack` (m, >= 0): the cable is laid SLACK - its rest length is
+  its laid length plus `slack`, each segment's rest length its laid arc
+  length times (1 + slack / laid length), and its masses those of the
+  longer cord.  A cord laid straight between two points and longer than
+  the distance between them, so it carries nothing until its ends have
+  separated by `slack`.  Not with `pretension` (a cable is laid either at
+  a tension or slack; the scene is refused if both are set).  (Before
+  P.4 the only way to say it was a negative pretension.)
+- cable feature `cut` {s, t}: from time `t` (the first substep starting at
+  or after it) the segment at arc position `s` - the one between the
+  particles either side of s as resampled - has zero axial stiffness:
+  it carries no tension, and the two pieces are joined by nothing.
+  Nothing else changes: the particles, their masses and every other
+  segment are as they were (a failure case: a chain cut mid-stroke,
+  rung 4.9).
+- no field, a behaviour: the solver checks the routes before it starts
+  (check.path_invalid) and refuses an invalid scene (PathInvalid).
+
 Rung P.2 added no scene field.  What it added around the format:
 
 - `check.path_invalid(scene)` reads a scene as the solver will start it -
@@ -181,6 +202,7 @@ class Cable:
     pretension: float = 0.0            # N: the tension the cable is laid at (rest lengths = laid / (1 + T / EA))
     break_load: float | None = None    # N: cable_overload fires over break_load / safety_factor (rung P.3; None: not judged)
     safety_factor: float = 1.0
+    slack: float = 0.0                 # m: rest length over the laid length by this much (rung P.4; not with pretension)
 
 
 @dataclass

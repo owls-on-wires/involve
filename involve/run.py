@@ -27,7 +27,7 @@ import os
 import sys
 import time
 
-from .check import path_invalid
+from .check import path_invalid, write_refusal
 from .monitors import write_events_csv, write_summary
 from .scene import Scene
 
@@ -44,15 +44,15 @@ def run(scene, out, check=True, duration=None, title=None, quiet=True):
     if check:
         events = path_invalid(sc)
         if events:
-            write_events_csv(events, ev_path)
-            write_summary(events, sum_path, title=name,
-                          notes=[f"scene: {sc.path}", "REFUSED TO START: path_invalid at t = 0 (check.path_invalid)"])
+            write_refusal(events, out, title=name, notes=[f"scene: {sc.path}"])
             return {"refused": True, "events": events, "trajectory": None, "frames": 0, "substeps": 0,
                     "wall": time.time() - t0}
     from .monitors import Monitors
     from .solver import Solver
     from .trajectory import Trajectory
-    sol = Solver(sc)
+    # Checked above (or not, --no-check): the solver's own check (rung P.4,
+    # the same check.path_invalid) is not made a second time.
+    sol = Solver(sc, check_paths=False)
     mon = Monitors(sol)
     T = float(duration if duration is not None else sc.scenario.duration)
     every = max(1, int(round(1.0 / (sc.scenario.output_rate * sol.dt))))

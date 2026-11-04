@@ -23,11 +23,17 @@ redetect threshold, REDETECT_FRACTION of it), so rung 3.6's variant is run
 on its own.  test_P3_read_only checks that monitors only read: a run
 checked every substep by every monitor, armed, is bit-identical to the
 same run unchecked.
+
+Rung P.4 (test_P4_*, at the end): the solver's own path_invalid refusal
+(PathInvalid) on rung 1.3's plate, the `cut` feature on rung 2.7's
+tackle (level2.tackle_cut) judged by cable_slack, and Cable.slack on a
+cord hung between two fixed points (level0.slack_cord).
 """
 
 import copy
 import json
 import math
+import os
 import time
 
 import numpy as np
@@ -486,3 +492,253 @@ def test_P3_read_only(tmp_path):
         a, b = finals
         for key in a:
             assert np.array_equal(np.asarray(a[key]), np.asarray(b[key])), (kind, key)
+
+
+# ---------------------------------------------------------------------------
+# Rung P.4: solver additions without new physics - the solver's own
+# path_invalid refusal (PathInvalid), the `cut` cable feature, Cable.slack,
+# and the state() additions (each segment's l0 and EA, cuts_done).
+# ---------------------------------------------------------------------------
+
+def _hole_off(folder, off=1e-3):
+    """Rung 1.3's scene (level1.hole, the 60 deg bend, mu 0.3) with its cord
+    moved `off` beyond the hole's edge into the plate, as rung P.2's
+    test_P2_path_invalid_hole_off routes it: the route is laid a cord
+    radius inside the hole's +x edge, so it is shifted along +x by that
+    radius plus `off`.  Returns (the scene, rung 1.3's unmodified scene)."""
+    import level1
+    sc0, ans = level1.hole(folder, mu=0.3, bend_deg=60.0)
+    sc = Scene.load(sc0.path)
+    shift = np.array([ans["diameter"] / 2 + off, 0.0, 0.0])
+    sc.cables[0].points = [list(np.asarray(p) + shift) for p in sc.cables[0].points]
+    sc.save(os.path.join(folder, "hole_off.json"))
+    return sc, sc0
+
+
+def test_P4_path_invalid_refuses(tmp_path):
+    """The solver refuses to start on an invalid route (rung P.4): rung
+    1.3's plate with the cord routed 1 mm off its hole, through the plate.
+    Solver(scene) raises PathInvalid before it builds anything, carrying
+    EXACTLY ONE path_invalid event at t = 0 naming the cable and the plate
+    and the first offending segment - and that segment, between the
+    particles the solver would lay (check.particles: the solver's own
+    resampling), is the first along the cable that crosses the plate's
+    surface (an exact segment-triangle test against the posed mesh) or
+    ends at a particle laid deeper than its radius less the target - here
+    a deep one: the cord's particles beside the crossing are within a
+    radius of the plate's faces.  The events are written where the caller asks (events.csv with
+    the one row, summary.md saying it refused).  `check_paths=False` (the
+    escape) builds the same scene; rung 1.3's scene as it is builds
+    with no events."""
+    from involve.check import PathInvalid, particles
+    from involve.proximity import scene_meshes
+    sc, sc0 = _hole_off(str(tmp_path))
+    out = str(tmp_path / "refused")
+    with pytest.raises(PathInvalid) as ei:
+        Solver(sc, events_out=out)
+    ev = ei.value.events
+    print(f"refused: {ei.value}")
+    assert len(ev) == 1, [e.as_dict() for e in ev]
+    e = ev[0]
+    assert (e.t, e.monitor, e.cable, e.body) == (0.0, "path_invalid", "cable", "plate")
+    k = e.detail["segment"]
+    x, s, r = particles(sc, sc.cables[0])
+    assert e.detail["s"] == float(s[k])
+    mq = scene_meshes(sc)["plate"]
+    si, _, _ = mq.segment_hits(x[:-1], x[1:])
+    crossing = np.unique(si)
+    sd = mq.query(x, r.max() + sc.solver.penetration_target)[0]
+    deep = np.nonzero(sd < r - sc.solver.penetration_target)[0]
+    cand = ([int(crossing[0])] if len(crossing) else []) + ([min(int(deep[0]), len(x) - 2)] if len(deep) else [])
+    first = min(cand)
+    print(f"named segment {k} (s {s[k] * 1e3:.3f} mm); segments crossing the plate {crossing.tolist()}, "
+          f"particles too deep {deep.tolist()}")
+    # the first offending segment along the cable: one crossing the plate, or
+    # one ending at a particle laid too deep (closer to the plate than its
+    # radius, less the target) - check.path_invalid's "first offending"
+    assert k == first and (k in crossing or k + 1 in deep or k in deep)
+    assert e.detail["segments_crossing"] == len(crossing) and e.detail["particles_deep"] == len(deep)
+    with open(os.path.join(out, "events.csv")) as f:
+        rows = f.read().strip().splitlines()
+    assert len(rows) == 2 and rows[1].startswith("0.000000,path_invalid,cable/plate,"), rows
+    with open(os.path.join(out, "summary.md")) as f:
+        assert "REFUSED TO START" in f.read()
+    sol = Solver(sc, check_paths=False)                  # the escape: built, unchecked
+    assert sol.n == len(x) and sol.events == []
+    sol0 = Solver(sc0)                                   # rung 1.3 as it is: valid
+    assert sol0.events == []
+
+
+def test_P4_cut_tackle(tmp_path):
+    """The `cut` cable feature on rung 2.7's tackle (level2.tackle_cut,
+    frictionless): the dead strand cut at s = drop / 2 at t_cut, 20 ms into
+    the steady pull, then 40 ms more.  Pass:
+
+    - the block falls at g within 1 % from one substep after t_cut: a
+      least-squares parabola through the block's height at every substep
+      from t_cut + dt to the end, z = z0 + v t - a t^2 / 2, gives a within
+      1 % of g.  (Per substep: the block feels the cord a substep late -
+      explicit coupling - and in that first substep after the cut it felt
+      what the cord still held at the end of the cut substep, a third of
+      its tension; every substep's acceleration from the next one on is g
+      within 1 %, also checked.)
+    - cable_slack fires on the cut strand (the dead strand, declared taut
+      s 0 .. drop from the settle's end) within its window: once, the
+      spell starting within a tenth of the window after the cut (the
+      cord's stretch released) and the event a window after the spell's
+      start (checked every substep).  It is the
+      only event.
+    - the other (pulled) strand's tension drops below slack_tension within
+      the window and stays there: every segment from the block's tangent
+      point to the pulled end, and at rung 2.7's own read point (5 d above
+      the tangent point).  The scene's slack_tension is what the cord
+      takes to hold and move its own mass, 3 lam g length (level2.
+      tackle_cut: rung 2.7's 1 mm cord hanging 0.3 m from an anchor
+      carries 2.2 mN holding nothing, over the 1 mN default).
+    - nothing but the cut segment's EA changes (state: l0 and EA at every
+      check; cuts_done 0 before t_cut, 1 after).
+    The control, the same scene without the cut (rung 2.7 run as long):
+    cable_slack silent, the block rising at the pull's half speed."""
+    res = {}
+    for cut in (False, True):
+        sc, ans = level2.tackle_cut(str(tmp_path / ("cut" if cut else "uncut")), cut=cut)
+        sol = Solver(sc)
+        mon = Monitors(sol)
+        dt = sol.dt
+        rec = {"t": [], "z": [], "Vz": [], "Tpull": [], "Tread": [], "EA": [], "l0": [], "cuts": []}
+        h = 5 * ans["diameter"]
+        t0 = time.time()
+
+        def each(st):
+            X = st["X"][0]
+            x, T = st["x"], st["tension"]
+            mid = 0.5 * (x[:-1] + x[1:])
+            pull = np.nonzero(mid[:, 0] > ans["radius"] / 2)[0]
+            i_p = pull[np.argmin(np.abs(mid[pull, 2] - (X[2] + h)))]
+            rec["t"].append(st["t"])
+            rec["z"].append(X[2])
+            rec["Vz"].append(st["V"][0][2])
+            rec["Tpull"].append(float(T[pull].max()))
+            rec["Tread"].append(float(T[i_p]))
+            rec["EA"].append(st["EA"].copy())
+            rec["l0"].append(st["l0"].copy())
+            rec["cuts"].append(st["cuts_done"])
+        run(sol, [mon], sc.scenario.duration, 1, each)
+        wall = time.time() - t0
+        rec = {k: np.array(v) for k, v in rec.items()}
+        res[cut] = (sc, ans, sol, mon, rec)
+        print(f"{'cut' if cut else 'control'}: {len(rec['t'])} checks, {wall:.1f} s; events "
+              f"{[e.as_dict() for e in mon.events]}")
+    # the control: rung 2.7, silent
+    sc, ans, sol, mon, rec = res[False]
+    assert mon.events == []
+    # the cut
+    sc, ans, sol, mon, rec = res[True]
+    t, z = rec["t"], rec["z"]
+    dt, t_cut, g = sol.dt, ans["t_cut"], ans["g"]
+    (cut,) = sol.cuts
+    j = cut[1]
+    n_cut = int(np.argmax(t >= t_cut - 1e-12))          # the check at t_cut (the cut acts in the substep from it)
+    print(f"cut: segment {j} (s {ans['s_cut']:.4f} m) at t = {t_cut:.4f} s; slack_tension {ans['slack_tension']:.4e} N")
+    # nothing but the cut segment's EA changes
+    EA0, l00 = rec["EA"][0], rec["l0"][0]
+    other = np.ones(len(EA0), bool)
+    other[j] = False
+    assert np.all(rec["EA"][:, other] == EA0[other]) and np.all(rec["l0"] == l00)
+    assert np.all(rec["EA"][: n_cut + 1, j] == EA0[j]) and np.all(rec["EA"][n_cut + 1:, j] == 0.0)
+    assert np.all(rec["cuts"][: n_cut + 1] == 0) and np.all(rec["cuts"][n_cut + 1:] == 1)
+    # free fall from one substep after the cut
+    m = t >= t_cut + dt - 1e-12
+    a_fit = -2 * np.polyfit(t[m] - t_cut, z[m], 2)[0]
+    acc = np.diff(rec["Vz"]) / dt                       # acc[i]: the substep from t[i] to t[i + 1]
+    after = t[:-1] >= t_cut + 2 * dt - 1e-12            # substeps from the second after the cut's
+    print(f"fall: a = {a_fit:.6f} m/s^2 fitted from t_cut + dt over {m.sum()} substeps, g {g} ({a_fit / g - 1:+.2e}); "
+          f"per substep: the cut's {-acc[n_cut]:.4f}, the next {-acc[n_cut + 1]:.4f}, then {-acc[after].max():.5f} .. "
+          f"{-acc[after].min():.5f}; fell {(z[n_cut] - z[-1]) * 1e3:.3f} mm")
+    assert abs(a_fit / g - 1) < 0.01
+    assert np.all(np.abs(-acc[after] / g - 1) < 0.01)
+    # cable_slack on the cut strand, within its window
+    ev = named(mon, "cable_slack")
+    assert len(ev) == 1 and mon.events == ev, [x.as_dict() for x in mon.events]
+    e = ev[0]
+    print(f"cable_slack: {e.as_dict()}")
+    # the run's ends as the monitor snaps them, to the particles nearest s0, s1
+    assert e.cable == "cable" and e.detail["s0"] == 0.0 and abs(e.detail["s1"] - ans["drop"]) <= ans["spacing"] / 2
+    # the spell starts as the cut cord's stretch is released (four substeps,
+    # 0.98 N to under the threshold through the implicit solve), well
+    # inside a tenth of the window; the event a window after it
+    assert t_cut < e.detail["since"] <= t_cut + 0.1 * ans["window"] + 1e-12
+    assert abs(e.t - (e.detail["since"] + ans["window"])) <= dt + 1e-12
+    # the other strand: below slack_tension within the window, and stays there
+    below = rec["Tpull"] < sc.solver.slack_tension
+    k_below = int(np.argmax(below & (t > t_cut)))
+    print(f"pulled strand: max {rec['Tpull'][n_cut]:.4f} N at the cut; below slack_tension from "
+          f"{(t[k_below] - t_cut) * 1e3:.2f} ms after it; then at most {rec['Tpull'][k_below:].max():.3e} N "
+          f"(the read point {rec['Tread'][k_below:].max():.3e} N)")
+    assert t[k_below] - t_cut <= ans["window"] and np.all(below[k_below:])
+    assert np.all(rec["Tread"][k_below:] < sc.solver.slack_tension)
+    assert np.all(np.isfinite(sol.x.numpy()))
+
+
+def test_P4_slack_cord(tmp_path):
+    """Cable.slack on a cord hung between two fixed points (level0.
+    slack_cord): 0.1 m of 0.36 mm cord, EA 6 kN, laid straight down
+    between a fixed top end and a fixed bottom end, its rest length 1 mm
+    longer; the bottom end held 5 ms, then moved down at 20 mm/s to 1.5 x
+    the slack.  Pass, at every substep:
+
+    - the rest length the solver builds is the laid length plus `slack`;
+    - every segment under slack_tension while the ends are separated by
+      less than the rest length (from the positions each substep's
+      tension is formed at: the substep's start, as Solver.state's
+      tension always is);
+    - then every segment's tension EA x strain within 1 % - T_i = T_b +
+      lam0 g h_i, T_b from sum l0_i (1 + T_i / EA) = sep (level0.slack_cord)
+      - from the third substep formed at a separation of at least the rest
+      length.  The first of those starts with the ends at the rest length
+      to rounding (sep = L: the derived tension is the self-weight's
+      +-2.4e-5 N either side of zero, and no ratio means anything; the
+      cord read 0.012 N in its tautest segment, 0 in others); in the
+      second (strain v dt / L = 2e-5, 0.12 N derived) the last nanometres
+      of slack are still not taken up evenly along the cord - some
+      segments slack, the tautest 7.7 % over - and implicit Euler evens
+      them out within it (0.35 % in the third, 1e-5 in the fourth).  So
+      the onset is two substeps of uneven take-up, ~0.01 N in a cord
+      coming taut at 1.2 kN/s; the criterion holds from there on, every
+      substep to the end.  At theta 0.5 (the trapezoidal rule, undamped)
+      the same unevenness rang for ~50 substeps: the scene runs at 1
+      (level0.slack_cord).
+    """
+    sc, ans = level0.slack_cord()
+    sc.save(str(tmp_path / "slack_cord.json"))
+    sol = Solver(sc)
+    l0 = sol.l0.numpy()[:sol.n - 1]
+    Lr = float(l0.sum())
+    print(f"rest length {Lr:.9f} m, laid {ans['length']} + slack {ans['slack']}; {sol.n} particles")
+    assert abs(Lr - ans["rest"]) < 1e-12
+    lamg = ans["lam0"] * ans["g"]
+    xp = sol.x.numpy().reshape(-1, 3).copy()
+    slack_max, k_taut, n = 0.0, None, int(round(sc.scenario.duration / sol.dt))
+    errs = []                                            # each taut substep's worst relative error
+    for k in range(n):
+        sol.substep()
+        st = sol.state()
+        T = st["tension"][:-1]
+        sep = float(np.linalg.norm(xp[-1] - xp[0]))
+        if sep < Lr:
+            slack_max = max(slack_max, float(T.max()))
+        else:
+            if k_taut is None:
+                k_taut = k
+            h = 0.5 * (xp[:-1, 2] + xp[1:, 2]) - xp[-1, 2]
+            Td = (ans["EA"] * (sep - Lr) - lamg * np.sum(l0 * h)) / Lr + lamg * h
+            errs.append(float(np.abs(T / Td - 1).max()))
+        xp = st["x"].copy()
+    print(f"slack: largest tension before the ends separated by the rest length {slack_max:.3e} N "
+          f"(slack_tension {sc.solver.slack_tension}); taut from t = {k_taut * sol.dt * 1e3:.2f} ms "
+          f"(derived {ans['t_taut'] * 1e3:.2f}); EA x strain: the substeps from the ends at the rest length "
+          f"{', '.join(f'{x:.2e}' for x in errs[:4])}, from the third on worst {max(errs[2:]):.2e} over "
+          f"{len(errs) - 2} substeps; final {T.mean():.4f} N, derived {Td.mean():.4f}")
+    assert slack_max < sc.solver.slack_tension
+    assert abs(k_taut * sol.dt - ans["t_taut"]) <= sol.dt + 1e-12
+    assert max(errs[2:]) < 0.01

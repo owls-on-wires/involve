@@ -102,3 +102,50 @@ def hanging_mass(length=1.0, mass=1.0, EA=6000.0, diameter=0.36e-3, density=485.
                  features=[{"type": "fixed", "s": 0.0}, {"type": "mass", "s": length, "mass": mass}])
     cord_weight = density * math.pi * diameter ** 2 / 4 * length * G
     return sc, {"strain": mass * G / EA, "length": length, "F": mass * G, "cord_weight": cord_weight}
+
+
+def slack_cord(length=0.1, slack=1e-3, EA=6000.0, diameter=0.36e-3, density=485.0, spacing=3e-4, speed=0.02,
+               hold=5e-3, pull=1.5, substep=1e-4, output_rate=1000.0):
+    """Rung P.4: a cord laid SLACK (Cable.slack) hung between two fixed
+    points.  Laid straight down from a fixed top end to a fixed bottom end
+    `length` below it, its rest length `slack` longer than that.  The
+    bottom end is held still for `hold`, then moved straight down at
+    `speed` (a prescribed motion table) until the ends have separated by
+    `pull` x slack more than laid.
+
+    The answer.  The cord can carry nothing while it is longer than the
+    distance between its ends, so every segment is under slack_tension
+    until the ends have separated by `slack` (the bottom end has moved
+    that far, at t_taut = hold + slack / speed).  After that, quasi-static
+    (the cord's axial wave crosses it in length / sqrt(EA / lam) = 12 us,
+    a tenth of a substep): with the ends `sep` apart and the rest length
+    L = length + slack, sum l0_i (1 + T_i / EA) = sep, and the cord's own
+    weight adds lam0 g (z_i - z_bottom) up it (lam0 its mass per rest
+    length), so T_i = T_b + lam0 g h_i with T_b = (EA (sep - L) - lam0 g
+    sum l0_i h_i) / L - the mean tension (weighted by rest length) is
+    EA (sep - L) / L, the strain's, exactly.  The weight's share either side
+    of the mean is lam0 g length / 2 (2.4e-5 N at the defaults, against
+    the 30 N the cord ends at).  Gravity along the cord (-z)."""
+    sc = Scene()
+    sc.scenario.gravity = [0.0, 0.0, -G]
+    T_end = hold + pull * slack / speed
+    sc.scenario.duration = T_end
+    sc.scenario.output_rate = output_rate
+    sc.solver.spacing = spacing
+    sc.solver.substep = substep
+    # Implicit Euler: in the substep the cord comes taut its last
+    # nanometres of slack are not taken up evenly along it (some segments
+    # still slack, the rest carrying 8 % over the mean), and the cord's
+    # axial modes (24 us, a quarter of the substep) are not resolved; the
+    # trapezoidal rule (0.5), undamped, rang with that unevenness for ~50
+    # substeps, implicit Euler settles it within one (rung P.4).
+    sc.solver.theta = 1.0
+    table = [[0.0, 0.0, 0.0, 0.0], [hold, 0.0, 0.0, 0.0], [T_end, 0.0, 0.0, -speed * (T_end - hold)],
+             [T_end + 1.0, 0.0, 0.0, -speed * (T_end - hold)]]
+    sc.add_cable(name="cable", points=[[0.0, 0.0, 0.0], [0.0, 0.0, -length]], diameter=diameter, EA=EA,
+                 density=density, material="cord", slack=slack,
+                 features=[{"type": "fixed", "s": 0.0}, {"type": "fixed", "s": length, "motion": table}])
+    lam0 = density * math.pi * diameter ** 2 / 4
+    return sc, {"length": length, "slack": slack, "rest": length + slack, "EA": EA, "lam0": lam0, "g": G,
+                "speed": speed, "hold": hold, "t_taut": hold + slack / speed, "T_end": T_end, "table": table,
+                "spacing": spacing, "substep": substep}

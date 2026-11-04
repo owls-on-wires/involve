@@ -1250,6 +1250,60 @@ def tackle(folder, mu=0.0, mass=0.2, radius=0.02, drop=0.3, diameter=1e-3, EA=1e
                    ramp=ramp, run=run, substep=substep, check_coupling=check_coupling)
 
 
+def tackle_cut(folder, cut_frac=0.5, after=0.02, fall=0.04, window=5e-3, cut=True, **kw):
+    """Rung P.4: rung 2.7's tackle (level2.tackle, frictionless unless `mu`
+    is passed) with its DEAD strand cut mid-stroke - a cable feature `cut`
+    {s, t} at arc position s = cut_frac x drop from the dead end (the
+    strand runs from s = 0 at the dead end down to the block's tangent
+    point at s = drop) at t_cut = settle + ramp + `after`, in the steady
+    pull, then run `fall` more.  `cut=False` gives the same scene without
+    the feature (the control: rung 2.7 itself, run as long).
+
+    Declared (scenario.taut, for cable_slack): the dead strand, s 0 .. drop,
+    should be taut from the settle's end on, judged over `window`.
+
+    The slack threshold.  The solver's default slack_tension (1 mN) is
+    below what rung 2.7's cord carries holding NOTHING: a 1 mm, 970 kg/m^3
+    cord weighs lam g = 7.5 mN/m, so its 0.3 m strand hanging from its
+    anchor carries 2.2 mN at the top, and the cut-off piece of the dead
+    strand, hanging from the dead end, lam g s_cut = 1.1 mN.  A cord that
+    holds no load carries what it takes to hold and move its own mass:
+    its weight, and the force to draw its free tail down at twice the
+    falling block's speed (the 2:1 the tackle imposes on the cord's
+    material) - accelerations up to 2 g on top of g.  So this scene's
+    slack_tension is 3 lam g length, the whole cord's mass at 3 g: 15 mN,
+    1.5 % of the 0.98 N each strand carries holding the block.  (Measured:
+    the pulled strand peaks at 4.4 mN in the 40 ms after the cut - its own
+    weight, 2.3 mN, and the tail, which the cut's recoil throws down at
+    0.25 m/s and the block's fall then overtakes, jerked after it.  At
+    lam g length, 4.97 mN, a longer fall crossed it at 68 ms: 5.5 mN in
+    one such jerk.)  No kernel reads slack_tension (it is the monitors'
+    threshold), so the run is rung 2.7's to the bit.
+
+    The answer.  From the substep after the cut the block hangs on nothing
+    (explicit coupling: a body feels the cord's force a substep late, and
+    the cord's 30 um of stretch is released within the cut substep), so it
+    falls freely: z = z(t_cut + dt) + v (t - t_cut - dt) - g (t - t_cut -
+    dt)^2 / 2, the cord round it running freely (mu 0) with the tail.  The
+    tail's and wrap's inertia slow it by at most their mass over the
+    block's, 2 lam length / mass = 0.5 %; measured 1e-5."""
+    settle = kw.get("settle", 0.3)
+    ramp = kw.get("ramp", 0.1)
+    kw = dict(kw)
+    kw["run"] = after + fall
+    sc, ans = tackle(folder, **kw)
+    t_cut = settle + ramp + after
+    s_cut = cut_frac * ans["drop"]
+    if cut:
+        sc.cables[0].features.append({"type": "cut", "s": s_cut, "t": t_cut})
+    sc.scenario.taut = [{"cable": "cable", "s0": 0.0, "s1": ans["drop"], "after": settle, "window": window}]
+    sc.solver.slack_tension = 3.0 * ans["lam"] * ans["g"] * ans["length"]
+    sc.save(os.path.join(folder, "tackle_cut.json" if cut else "tackle_uncut.json"))
+    ans = dict(ans, t_cut=t_cut, s_cut=s_cut, window=window, after=after, fall=fall,
+               slack_tension=sc.solver.slack_tension, cut=cut)
+    return sc, ans
+
+
 def _tackle(folder, name, mesh, q, radius, mu, mass, drop, diameter, EA, density, spacing, speed, settle,
             ramp, run, substep, check_coupling, swing=0.0, y_wrap=0.0):
     """The 2:1 tackle's scene round a slide body whose mesh `mesh` (already

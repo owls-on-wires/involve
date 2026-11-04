@@ -33,6 +33,16 @@ under its tension in the first solve, was caught slipping with no friction
 yet and slid round the drum toward its load.  Cables laid at rest length
 are untouched.
 
+Before anything is built (rung P.4): the routes are checked as they will
+be laid (check.path_invalid: CPU, float64, the scene's own resampling and
+radii), and a scene with a cable laid into a body or a segment through a
+wall refuses to start - Solver raises PathInvalid after writing the events
+(check_paths=False skips it).  A cable may be laid slack (Cable.slack: the
+rest lengths longer than the laid ones by slack / laid length, evenly),
+and a `cut` feature zeroes one segment's EA from a time on (_apply_cuts,
+at the start of the first substep at or after it); neither changes any
+arithmetic of a scene that does not use it.
+
 One substep:
 
 1. Bodies predict (velocities take gravity, loads, the motor and the cable
@@ -237,11 +247,13 @@ iterate and diverged on slack cords.
 """
 
 import math
+import sys
 
 import numpy as np
 import trimesh
 
 from . import gpu
+from .check import PathInvalid, path_invalid, write_refusal  # noqa: F401 (PathInvalid: raised here, imported by callers)
 from .lay import resample  # noqa: F401 (moved there, rung P.2; Solver._build_cables uses it)
 from .scene import Scene, piecewise
 
@@ -2128,29 +2140,40 @@ def k_particle_body_forces(x: wp.array(dtype=vec3d), ctype: wp.array(dtype=int),
 @wp.func
 def run_stiffness(i: int, step: int, first: int, last: int, b: int,
                   x: wp.array(dtype=vec3d), ctype: wp.array(dtype=int), cbody: wp.array(dtype=int),
-                  l0: wp.array(dtype=f64), EA: f64):
+                  l0: wp.array(dtype=f64), EA_seg: wp.array(dtype=f64)):
     """The axial stiffness, and its direction, that the free run of cord on
     one side (`step` -1 or +1) of particle i - held by body b - puts on b:
     EA / the run's rest length to the first particle held by anything else
     (a fixed particle, or a pin or contact on another body).  Zero if the
     run ends at the cable's free end (only its inertia holds it: see
     k_coupling_stiffness) or back on body b (a span between two points of
-    one body pulls the body against itself)."""
+    one body pulls the body against itself).  A segment with no axial
+    stiffness (a `cut`, rung P.4: EA_seg 0) is a free end too.  The
+    stiffness is formed with the EA of the run's first segment (a cable's
+    EA is uniform; before P.4 it was read at particle i, the same value
+    wherever no cut has acted)."""
     j = i
     L = f64(0.0)
+    EA = f64(-1.0)
     held = int(0)                      # 1: another holder found; -1: a free end or body b again
     while held == 0:
         jn = j + step
         if jn < first or jn >= last:
             held = -1
         else:
+            sj = j
             if step > 0:
                 L = L + l0[j]
             else:
                 L = L + l0[jn]
+                sj = jn
             j = jn
             t = ctype[j]
-            if t == C_FIXED:
+            if EA < f64(0.0):
+                EA = EA_seg[sj]
+            if EA_seg[sj] == f64(0.0):
+                held = -1
+            elif t == C_FIXED:
                 held = 1
             elif t != C_FREE:
                 if cbody[j] == b:
@@ -2197,10 +2220,10 @@ def k_coupling_stiffness(x: wp.array(dtype=vec3d), ctype: wp.array(dtype=int), c
     invIw = inv_inertia_world(Q[b], invI_body[b])
     r = x[i] - X[b]
     s = f64(0.0)
-    k1, n1 = run_stiffness(i, -1, first, last, b, x, ctype, cbody, l0, EA[i])
+    k1, n1 = run_stiffness(i, -1, first, last, b, x, ctype, cbody, l0, EA)
     if k1 > f64(0.0):
         s = s + k1 * generalized_inv_mass(kb, inv_m[b], invIw, axis[b], r, n1)
-    k2, n2 = run_stiffness(i, 1, first, last, b, x, ctype, cbody, l0, EA[i])
+    k2, n2 = run_stiffness(i, 1, first, last, b, x, ctype, cbody, l0, EA)
     if k2 > f64(0.0):
         s = s + k2 * generalized_inv_mass(kb, inv_m[b], invIw, axis[b], r, n2)
     out_body[i] = b
@@ -3127,8 +3150,28 @@ def sample_surface(tm, spacing, subset=None):
 # The solver
 # ---------------------------------------------------------------------------
 class Solver:
-    def __init__(self, scene: Scene):
+    def __init__(self, scene: Scene, check_paths=True, events_out=None):
+        """Build the solver for `scene`.  First (rung P.4) the routes are
+        checked as the solver will lay them (check.path_invalid, on the
+        CPU, before anything is allocated): an invalid scene REFUSES TO
+        START - its events are kept on `self.events`, written to the
+        folder `events_out` if one is given (events.csv, summary.md) and
+        to stderr, and PathInvalid is raised carrying them.
+        `check_paths=False` skips the check: for the runner, which has
+        made it already, and for a test that must build a scene the check
+        would refuse."""
         self.scene = scene
+        self.events = []
+        if check_paths:
+            ev = path_invalid(scene)
+            if ev:
+                self.events = ev
+                if events_out is not None:
+                    write_refusal(ev, events_out, title="Involve solver",
+                                  notes=[f"scene: {scene.path}"])
+                for e in ev:
+                    print(f"path_invalid: {e.cable} / {e.body}: {e.detail}", file=sys.stderr)
+                raise PathInvalid(ev)
         self.settings = scene.solver
         self.dt = self.settings.substep
         self.theta = self.settings.theta
@@ -3295,6 +3338,7 @@ class Solver:
         xs, mass, rads, cable_of, l0, EA, ctype, cbody, clocal, pmat = [], [], [], [], [], [], [], [], [], []
         c_start, c_end = [], []
         self.cable_info = []
+        self.cuts = []                     # [t, global segment index, cable, s] (Cable feature `cut`, rung P.4), by time
         Xn = self.X.numpy().reshape(-1, 3)
         Qn = self.Q.numpy().reshape(-1, 4)
         for ci, c in enumerate(sc.cables):
@@ -3311,8 +3355,20 @@ class Solver:
             # theta^2/24 = 2.4e-5, which at EA 6 kN is 0.14 N of a 0.49 N
             # pretension lost before the first substep.  A cord laid at rest
             # length (0) keeps its arc lengths, as every rung before 2.4 did.
+            #
+            # Laid slack (Cable.slack, rung P.4): every segment's rest length
+            # is its laid arc length times (1 + slack / laid length), so the
+            # cord is `slack` longer than its route, evenly along it, and
+            # taut only once its ends have separated by that much.  Its
+            # masses are the longer cord's.
+            if c.pretension and c.slack:
+                raise ValueError(f"cable {c.name}: laid both at a pretension and slack (Cable.slack)")
+            if c.slack < 0:
+                raise ValueError(f"cable {c.name}: slack {c.slack} < 0 (a cord laid stretched is a pretension)")
             if c.pretension:
                 seg = np.linalg.norm(np.diff(pts, axis=0), axis=1) / (1.0 + c.pretension / c.EA)
+            elif c.slack:
+                seg = np.diff(s) * (1.0 + c.slack / s[-1])
             else:
                 seg = np.diff(s)
             area = math.pi * c.diameter ** 2 / 4
@@ -3340,6 +3396,12 @@ class Solver:
                     r[k] = f["diameter"] / 2
                 elif f["type"] == "mass":
                     m[k] += f["mass"]
+                elif f["type"] == "cut":
+                    # the segment the arc position s lies on (between the
+                    # particles either side of it); s at a particle cuts the
+                    # segment after it, the last particle's the one before
+                    j = min(max(int(np.searchsorted(s, f["s"], side="right")) - 1, 0), n - 2)
+                    self.cuts.append([float(f["t"]), start + j, c.name, float(f["s"])])
             xs.extend(pts)
             mass.extend(m)
             rads.extend(r)
@@ -3354,6 +3416,8 @@ class Solver:
                                     "features": feats, "diameter": c.diameter})
         self.n = len(xs)
         self.nc = len(sc.cables)
+        self.cuts.sort(key=lambda c: (c[0], c[1]))
+        self.cuts_done = 0                 # how many of self.cuts have been applied
         n = max(self.n, 1)
 
         def A(v, dt):
@@ -3646,6 +3710,26 @@ class Solver:
             self.F_ext.assign(self.F_ext_np)
             self.T_ext.assign(self.T_ext_np)
 
+    def _apply_cuts(self, t):
+        """Cable features `cut` (rung P.4) due by the substep starting at t:
+        each cut segment's axial stiffness EA is set to zero, once, before
+        the substep's cable assembly - from then on it carries no tension
+        (k_cable_assemble: T = EA eps), no stiffness in the solve (Ka = EA
+        / l0, and the Newton passes' floor TFLOOR EA) and no damping (beta
+        on EA / l0), and the coupling guard's run ends there
+        (run_stiffness: a free end).  Nothing else is touched: particles,
+        masses, rest lengths and every other segment are as they were.
+        The bodies feel it a substep later, as they feel every cable force
+        (step 5: explicit coupling)."""
+        due = []
+        while self.cuts_done < len(self.cuts) and self.cuts[self.cuts_done][0] <= t + 1e-12:
+            due.append(self.cuts[self.cuts_done][1])
+            self.cuts_done += 1
+        if due:
+            ea = self.EA.numpy()
+            ea[due] = 0.0
+            self.EA.assign(ea)
+
     # -- the substep ---------------------------------------------------------
     def substep(self):
         dt, th = self.dt, self.theta
@@ -3653,6 +3737,8 @@ class Solver:
         nb, n = self.nb, self.n
         self._set_drives(self.time)
         self._set_moving(self.time)
+        if self.cuts_done < len(self.cuts):
+            self._apply_cuts(self.time)
         # Velocity damping only inside the settle window (if one is set):
         # a run can relax its rest-length start, then move undamped.
         du = self.settings.damping_until
@@ -3840,4 +3926,11 @@ class Solver:
                 "bb_friction": self.p_ft.numpy().reshape(-1, 3)[:nb * nb],
                 "joint_clamp": self.joint_clamp.numpy()[:nb],
                 "F_cable": self.F_cable.numpy().reshape(-1, 3)[:nb],
-                "T_cable": self.T_cable.numpy().reshape(-1, 3)[:nb]}
+                "T_cable": self.T_cable.numpy().reshape(-1, 3)[:nb],
+                # rung P.4: each segment's rest length and axial stiffness
+                # (segment i joins particles i and i + 1; a cable's last
+                # entry is not a segment) - EA 0 where a `cut` has acted -
+                # and how many of the scene's cuts have acted
+                "l0": self.l0.numpy()[:n],
+                "EA": self.EA.numpy()[:n],
+                "cuts_done": self.cuts_done}

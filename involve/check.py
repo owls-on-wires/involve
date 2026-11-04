@@ -32,7 +32,10 @@ One event per (cable, body) found invalid, at t = 0: monitor
 offending segment (index, its arc position s from the cable's first point,
 the particle or crossing point there), how many segments cross, how many
 particles are too deep and the deepest (m, from the radius).  An event is
-data: the runner refuses to start on any (run.py), and a test reads them.
+data: the runner refuses to start on any (run.py), and so does the solver
+(rung P.4: Solver.__init__ runs this check before it allocates anything and
+raises PathInvalid, carrying the events, after writing them), and a test
+reads them.
 """
 
 import numpy as np
@@ -40,6 +43,32 @@ import numpy as np
 from .lay import resample
 from .monitors import Event
 from .proximity import scene_meshes
+
+
+class PathInvalid(RuntimeError):
+    """A scene whose routes are invalid at t = 0 (path_invalid found
+    events): the run refuses to start (rung P.4, Solver.__init__).  The
+    events are `.events`; the message names each cable, body and first
+    offending segment."""
+
+    def __init__(self, events):
+        self.events = list(events)
+        lines = [f"{e.cable} / {e.body}: segment {e.detail.get('segment')} (s {e.detail.get('s', float('nan')):.6g} m), "
+                 f"{e.detail.get('segments_crossing', 0)} segments crossing, {e.detail.get('particles_deep', 0)} "
+                 f"particles too deep" for e in self.events]
+        super().__init__("path_invalid at t = 0, the run refuses to start: " + "; ".join(lines))
+
+
+def write_refusal(events, out, title="Involve run", notes=()):
+    """Write a refused run's events.csv and summary.md into the folder
+    `out` (what involve.run and Solver(events_out=...) leave behind)."""
+    import os
+
+    from .monitors import write_events_csv, write_summary
+    os.makedirs(out, exist_ok=True)
+    write_events_csv(events, os.path.join(out, "events.csv"))
+    write_summary(events, os.path.join(out, "summary.md"), title=title,
+                  notes=list(notes) + ["REFUSED TO START: path_invalid at t = 0 (check.path_invalid)"])
 
 
 def particles(scene, cable):

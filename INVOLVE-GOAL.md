@@ -72,6 +72,8 @@ Everything a run needs; nothing a run could derive.
 | **Cable feature: pin** | arc position, body, point in the body | A particle fixed to a body. The only non-emergent attachment. Used where a sub-millimetre detail (a capstan wrap) is modelled separately; every pin reports the tension ratio across it. |
 | **Cable feature: end** | free / knot / pin | |
 | **Cable feature: fixed** | arc position, optional `motion` table [[t, dx, dy, dz], ...] | A particle held to the world; with `motion`, moved by that displacement from its start (piecewise linear). A prescribed-displacement cable end: for calibration pulls only, like a prescribed drive angle. |
+| **Cable feature: cut** | arc position, time | From that time the segment at that arc position has no axial stiffness: the cable is cut there and nothing else changes (rung P.4). A failure case, like a variant's geometry. |
+| **Cable: slack** | length (m), default 0 | Laid slack: the rest length is the route's plus this, evenly along it, so a cord laid straight carries nothing until its ends have parted by that much (rung P.4). Not with `pretension`. |
 | **Material pair** | friction coefficient per (material, material) | The only place friction is set. |
 | **Joint** | hinge / slide / fixed between two bodies, axis, limits | Used sparingly: tier 1 only (see below). A free body touching another body is the default. |
 | **Drive** | on a joint: `angle(t)` prescribed; or motor (stall torque, no-load speed, voltage(t)); or `controller` (an external callback given encoder angle and current, returning PWM) | The motor's torque–speed line is the drive in every real run; prescribed angles are for calibration. |
@@ -148,7 +150,7 @@ a value. These are the failures Involve exists to catch:
 | `cable_climb` | a coil on top of a coil: two parts of a cable on a grooved body, half a turn apart along it, whose centre lines come within one diameter (a wrap crossing onto a previous wrap); or a take-off lagging the walk its groove carries it on by more than half a pitch (moving against the pitch). Revised at rung 2.5 from "radius exceeds the winding radius plus one diameter", which a solver without cable-cable contact never reaches (design record) |
 | `pin_ratio` | at a pin: tension ratio across it vs the e^(μθ) capacity the scene declares for the wrap it stands in for |
 | `knot_through` | a knot bead whose centre has passed its hole: crossed the plane its `hole` names (rung 1.5, design record) |
-| `path_invalid` | at t = 0: a cable intersecting a body, or a segment spanning a wall (routed through solid) |
+| `path_invalid` | at t = 0: a cable intersecting a body, or a segment spanning a wall (routed through solid). The run refuses to start: the solver checks before it builds anything (rung P.4) |
 | `penetration` | any contact deeper than the resolution target (a solver failure, not a design one) |
 | `body_jam` | a driven body's drive at its limit while the stroke's expected motion is absent |
 | `body_tilt` | a nominally coaxial body tilted beyond a declared angle |
@@ -690,7 +692,9 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   motor yet.
 - `path_invalid` (check.py) runs on the CPU only (numpy / scipy exact
   queries, proximity.MeshQuery): ~1.5 s on rung 2.4's 340k-face drum, so a
-  level-5 scene's check may take minutes.  It judges each cable against the
+  level-5 scene's check may take minutes - and since rung P.4 the solver
+  makes it every time it is built (Solver(check_paths=False) skips it;
+  the runner checks once, before Warp, and builds the solver unchecked).  It judges each cable against the
   bodies at t = 0 only; cable-against-cable crossings (two routes laid
   through each other) are not checked - the solver has no cable-cable
   contact either.  A cable wholly inside a body with no particle within
@@ -707,9 +711,27 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   only between two checks is never seen: `penetration` judges the frames,
   not every substep (rung P.3), so a one-substep overshoot between frames
   passes unreported.
-- Format v1 says "laid slack" only as a NEGATIVE `Cable.pretension` (rest
-  length longer than the laid one; rung P.3's slack hang) until rung P.4's
-  `Cable.slack`.
+- A cord coming taut (rung P.4's slack cord, `Cable.slack`) takes up its
+  last nanometres of slack unevenly in the two substeps around the moment
+  its ends reach its rest length: the tautest segment 7.7 % over the
+  derived EA x strain (0.12 N at strain v dt / L = 2e-5), some still
+  slack; implicit Euler evens it out within a substep (0.35 % in the
+  next, 1e-5 after).  The trapezoidal rule (theta 0.5) has no numerical
+  damping and the unevenness rang for ~50 substeps, so a scene with a
+  slack cord that comes taut runs at theta 1.
+- A `cut` is felt by a body two substeps late in part: the explicit
+  coupling gives a body the cord's force a substep late, and the cut
+  substep's own solve releases only two thirds of the cord's stretch, so
+  rung 2.7's block fell at 6.7 m/s^2 in the substep after the cut and at
+  g (within 0.1 %) from the next.  A cut cord's recoil throws its free
+  tail (0.25 m/s on rung 2.7), and a tail drawn round a falling block
+  is jerked after it - tensions of a few mN in a cord holding nothing.
+- `slack_tension` (1 mN by default) is a numerical zero sized for light
+  cords: a heavy cord hanging from its anchor carries its own weight
+  (rung 2.7's 1 mm cord, 7.5 mN/m: 2.2 mN on a 0.3 m strand), so a scene
+  whose cord weighs more sets slack_tension from it (level2.tackle_cut:
+  3 lam g length, the cord's mass at 3 g).  The monitors read it; no
+  kernel does.
 - A cord laid slack in a V that a heavy load then whips straight blows up
   (rung P.3, found while building cable_slack's negative case): rung 0.5's
   1 kg on its 1 m, 0.36 mm, EA 6 kN cord, laid as a V 31.6 mm out at its
@@ -1893,3 +1915,48 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   tackle (the plan's case for cable_slack) does not make a run slack while
   its ends part: lowering its pulled end lets the block down on a taut
   cord.  And a slack V whipped straight blew up (known limitations).
+- 2026-11-04 (prep P.4): solver additions without new physics.  (1) The
+  solver refuses an invalid scene: Solver.__init__ runs
+  check.path_invalid before it builds anything and, on any event, keeps
+  the events (Solver.events), writes them to `events_out` if given
+  (events.csv, summary.md; check.write_refusal, which involve.run now
+  uses too) and to stderr, and raises check.PathInvalid carrying them.
+  `check_paths=False` skips it (the runner, which checked already, and a
+  test that must build such a scene).  Rung 1.3's plate with the cord 1 mm
+  off its hole: exactly one event, cable / plate, segment 234 (s 29.26
+  mm): the first offending segment, here one ending at a particle laid
+  within a radius of the plate's face (38 such; the two crossing
+  segments are 242 and 267).  (2) Cable feature `cut` {s, t} (format v1,
+  additive): from the first substep starting at or after t, the segment
+  at arc position s has EA = 0 (Solver._apply_cuts, one host write of the
+  EA array) - no tension, no stiffness or damping in the solve - and the
+  coupling guard's run_stiffness treats it as a free end; nothing else
+  changes.  run_stiffness now reads the EA of the run's first segment
+  from the EA array (it read EA[i] at the particle: the same value in
+  every scene without a cut, so the ladder's arithmetic is unchanged).
+  (3) `Cable.slack` (m, format v1, additive): rest lengths = laid arc
+  lengths x (1 + slack / laid length), masses the longer cord's; refused
+  with a pretension or negative.  (4) Solver.state() gains "l0" and "EA"
+  (per segment; EA 0 where a cut has acted) and "cuts_done"; the
+  trajectory format is unchanged (v1 records its FIELDS only).  Measured
+  (tests/test_monitors.py, test_P4_*): the refusal above; rung 2.7's
+  frictionless tackle with the dead strand cut at mid-strand 20 ms into
+  the steady pull (level2.tackle_cut) - the block's fall fitted from one
+  substep after the cut, 9.809893 m/s^2 (g -1.1e-5), every substep from
+  the second after it 9.8001 - 9.8102; cable_slack on the dead strand
+  once, the spell from 3 substeps after the cut, the event a window (5
+  ms) later; the pulled strand under slack_tension from 0.4 ms after
+  the cut (peak after it 4.4 mN, read point 2.6 mN); only the cut
+  segment's EA changed; the uncut control silent.  The slack cord (level0.
+  slack_cord: 0.1 m of 0.36 mm, EA 6 kN, 1 mm slack, the bottom end drawn
+  down at 20 mm/s): zero tension in every segment until the ends were
+  the rest length apart (55.00 ms, derived 55.00), then EA x strain per
+  segment with its own weight within 3.5e-3 from the third substep on
+  (the two before: known limitations).  One decision on the threshold:
+  rung 2.7's cord carries its own weight (2.2 mN at the top of a hanging
+  0.3 m strand) over the 1 mN default slack_tension, so tackle_cut sets
+  slack_tension = 3 lam g length (15 mN, 1.5 % of the loaded 0.98 N): the
+  property judged - the strand no longer holds the block - is unchanged,
+  and at the cord's weight alone (4.97 mN) a 80 ms fall crossed it once
+  (5.5 mN, the tail jerked after the block).  Ladder: the fast subset's
+  printed measures are bit-identical to the commit before (P.3).
