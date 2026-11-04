@@ -81,6 +81,7 @@ def run(scene, out, check=True, duration=None, title=None, quiet=True):
              f"every {every} substeps", f"wall time {wall:.1f} s"]
     if err is not None:
         notes.append(f"ABORTED at t = {sol.time:.6f} s: {type(err).__name__}: {err}")
+    notes += mon.report()          # what the silent monitors measured, and every pin's tension (rung P.3)
     write_summary(mon.events, sum_path, title=name, notes=notes)
     if err is not None:
         raise err

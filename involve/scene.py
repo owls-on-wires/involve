@@ -9,11 +9,12 @@ relative to the scene file.  See INVOLVE-GOAL.md "The scene".
       "friction": [["steel", "spectra", 0.10], ...],      # per material pair
       "bodies": [{"name", "mesh", "kind", "material", "position", "quaternion",
                   "mass", "com", "inertia" | "density", "axis", "samples",
-                  "grooves"}],
+                  "grooves", "tilt"}],
       "cables": [{"name", "points", "diameter", "EA", "density", "material",
-                  "features": [{"type": "fixed"|"pin"|"knot"|"mass", "s", ...}], "pretension"}],
+                  "features": [{"type": "fixed"|"pin"|"knot"|"mass", "s", ...}], "pretension",
+                  "break_load", "safety_factor"}],
       "drives": [{"body", "type": "angle"|"motor"|"velocity", ...}],
-      "scenario": {"gravity", "duration", "output_rate", "loads", "expect"},
+      "scenario": {"gravity", "duration", "output_rate", "loads", "expect", "taut"},
       "solver": {"spacing", "substep", "iterations"}
     }
 
@@ -89,6 +90,35 @@ z reaches z1.  Only the monitor reads them; contact is the mesh's.
 A drum with several zones (involve.meshing.grooved_revolve, rung P.2)
 gives one entry per zone, each with its own radius, pitch, hand and phase.
 
+Rung P.3's fields (format version 1, additive: each defaults to off, and
+no solver kernel reads any of them - they are declarations the monitors
+judge a run against, monitors.py):
+
+- pin feature `capacity`: the e^(mu theta) of the wrap the pin stands in
+  for; `pin_ratio` fires when the tension ratio across the pin and the
+  cable's contact with the pinned body around it exceeds it.  Every pin's
+  tension is reported (Monitors.report), declared or not.
+- `Cable.break_load` (N) and `Cable.safety_factor` (default 1):
+  `cable_overload` fires when a segment's tension exceeds break_load /
+  safety_factor.  None (the default): not judged.
+- `Scenario.taut`: [{cable, s0, s1, after, window}] - the run of `cable`
+  from arc position s0 to s1 should carry tension from `after` (default
+  0) on; `cable_slack` fires when every segment of it is under
+  solver.slack_tension for `window` seconds while its ends are not
+  coming together.
+- `Scenario.expect` entries gain `end_tol` (m), and optionally `end` (s)
+  and `end_window` (s): `stroke_short` / `stroke_over` judge the body's
+  progress along `axis` against `travel` +- end_tol once, end_window
+  after the stroke's end - `end`, else the drive's (a prescribed table's
+  last change, a motor's duty back to 0, else the scenario's end).  An
+  entry is judged by body_jam only if it carries `tol` (with `drive` and
+  `window`), so a stroke can be declared without a jam test.
+- `Body.tilt`: {limit (rad), relative_to (a body; default the world),
+  axis (the body's own frame, default z)} - `body_tilt` fires when the
+  axis is more than `limit` from where it was at t = 0, carried with the
+  reference.
+- the existing `solver.penetration_target` is what `penetration` judges.
+
 Rung P.2 added no scene field.  What it added around the format:
 
 - `check.path_invalid(scene)` reads a scene as the solver will start it -
@@ -136,6 +166,7 @@ class Body:
     sample_margin: float | None = None # keep only samples within this of another body at t = 0 (rung 3.3)
     play: float = 0.0                  # slide: lateral play of the joint (m); 0 = rigid (rung 3.1)
     joint_point: list | None = None    # slide: a point on the joint's line, world (default: the initial com)
+    tilt: dict | None = None           # {limit (rad), relative_to (body name; None: the world), axis (body frame, default z)} body_tilt (rung P.3)
 
 
 @dataclass
@@ -148,6 +179,8 @@ class Cable:
     material: str = "default"
     features: list = field(default_factory=list)
     pretension: float = 0.0            # N: the tension the cable is laid at (rest lengths = laid / (1 + T / EA))
+    break_load: float | None = None    # N: cable_overload fires over break_load / safety_factor (rung P.3; None: not judged)
+    safety_factor: float = 1.0
 
 
 @dataclass
@@ -167,7 +200,8 @@ class Scenario:
     duration: float = 1.0
     output_rate: float = 100.0
     loads: list = field(default_factory=list)      # [{body, point (body's scene frame), force: [[t, fx, fy, fz], ...] world, piecewise linear}]
-    expect: list = field(default_factory=list)     # [{body, axis, travel, tol, drive, window, follow}] what the stroke should do (body_jam, rung 3.6)
+    expect: list = field(default_factory=list)     # [{body, axis, travel, tol, drive, window, follow, end_tol, end, end_window}] what the stroke should do (body_jam, rung 3.6; stroke_short / _over, rung P.3)
+    taut: list = field(default_factory=list)       # [{cable, s0, s1, after, window}] runs that should carry tension (cable_slack, rung P.3)
 
 
 @dataclass

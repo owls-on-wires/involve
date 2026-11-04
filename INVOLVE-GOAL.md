@@ -703,7 +703,27 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   (48 s against 10 s on rung 2.4's climb).
 - The runner (run.py) checks the monitors once per output frame: an event
   is timed to the frame its condition first holds in.  A scene that needs
-  an event timed finer raises its output rate.
+  an event timed finer raises its output rate.  A condition that holds
+  only between two checks is never seen: `penetration` judges the frames,
+  not every substep (rung P.3), so a one-substep overshoot between frames
+  passes unreported.
+- Format v1 says "laid slack" only as a NEGATIVE `Cable.pretension` (rest
+  length longer than the laid one; rung P.3's slack hang) until rung P.4's
+  `Cable.slack`.
+- A cord laid slack in a V that a heavy load then whips straight blows up
+  (rung P.3, found while building cable_slack's negative case): rung 0.5's
+  1 kg on its 1 m, 0.36 mm, EA 6 kN cord, laid as a V 31.6 mm out at its
+  middle so the mass hangs 2 mm closer than the cord is long, substep
+  1e-4 s.  The V's upper leg is taut from the first substep (its material
+  falls, its top is fixed), the lower leg too (the mass falls away from
+  the held kink), and the microgram particles at the kink are pulled
+  sideways by both: the largest tension 0.55 N at 1 ms, 249 N at 2 ms,
+  2e6 N at 3 ms, 1e10 N by 5 ms.  Physically a whip; numerically not
+  survived.  The same slack laid straight (all the cord falling with the
+  mass, rest length 2 mm over the laid) is quiet - zero tension to the
+  substep the cord comes taut.  Matters for level 4's slack strings (4.6)
+  and the cut chain (4.9): a slack run that is jerked taut through a bend
+  is this case.
 - On Warp's CPU backend (INVOLVE_CPU=1) `Solver.state()`'s arrays are views
   of the solver's buffers, which the next substep overwrites; a caller that
   keeps states copies them (the trajectory does).  On the GPU they are host
@@ -1806,3 +1826,70 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   own tests keep their inline versions, so their recorded measures are
   untouched (they would need a GPU re-run to prove otherwise).
   tests/test_tools.py (CPU), 162 s.
+- 2026-11-04 (prep P.3): monitors batch 1 - penetration, pin_ratio,
+  cable_overload, cable_slack, stroke_short / stroke_over, body_tilt
+  (involve/monitors.py), with their scene fields (format v1, additive,
+  each off by default, none read by a solver kernel: scene.py's
+  docstring).  Fields: pin feature `capacity`; `Cable.break_load`,
+  `Cable.safety_factor`; `Scenario.taut` [{cable, s0, s1, after,
+  window}]; `Scenario.expect` entries' `end_tol`, `end`, `end_window`;
+  `Body.tilt` {limit, relative_to, axis}.  Decisions: (1) pin_ratio is
+  taken across the pin AND the cable's contact with the pinned body
+  around it - on each side out to the last particle touching that body
+  before the cable touches another body or a held particle, free gaps
+  bridged - the tensions compared those leaving that span.  A pin stands
+  in for a wrap; what the scene does model of the same anchorage (a
+  drum's dead turns) belongs to it, and the plan's tension[p-1] /
+  tension[p] is the case with nothing touching beside the pin.  An END
+  pin's ratio is its own segment's tension over the tension leaving the
+  span: rung 2.4's T_pin / T_takeoff exactly (the gap bridging is what
+  makes it so: the cord leaves the groove's bottom three particles before
+  it last touches the ridge's corner).  (2) `body_jam` now judges only
+  expect entries that carry `tol`, so a stroke's end state can be
+  declared without a jam test: on rung 3.5 a jam entry would fire,
+  correctly, while the pull stretches the cord against the seated stack.
+  (3) A stroke's end defaults to its drive's: a prescribed table's LAST
+  CHANGE (the ladder's tables carry a clamp row a second past the
+  scenario's end), a motor's duty back to 0 for good, else the scenario's
+  end.  (4) body_tilt measures from the scene's lay: the angle between the
+  body's axis now and that axis at t = 0 carried with the reference
+  body - 'nominally coaxial' is the collapsed state, and a reference that
+  turns takes its child's nominal axis with it.  (5) penetration judges
+  body samples at the substep's END (bb_depth_end, rung 3.2's decision)
+  and cable particles by contact_depth (how far inside a body a particle
+  was found before the push-out); each per pair, edge-triggered.  (6)
+  Monitors(solver, scene) reads its declarations from `scene`: one run
+  judged against several variants that differ only in what they declare
+  is each variant's own run to the bit (rung 1.7's determinism; the test
+  checks the variants differ in those fields only, and a separate test
+  that a run checked every substep by every armed monitor is bit-identical
+  to the same run unchecked).  `Solver.state()` gains "bb_other" (the body
+  each sample's contact is listed against) for penetration's pair, and
+  `Monitors.report()` (every pin's tension, every silent monitor's
+  margin) goes into involve.run's summary.md.
+  Negative cases (tests/test_monitors.py, 7 tests, 206 s): penetration on
+  rung 3.6's 0.5 um interference with the target set to half of it -
+  fires at the first check, (inner, outer), depth 500.14 nm (the
+  interference to 0.03 %), silent at the 1 um target; pin_ratio on rung
+  2.4's anchor pin declared 1.02 - fires 11.5 ms into the turning at the
+  first check whose rung-2.4 ratio exceeds it (1.0225; edge-triggered, it
+  fires again at each later upward crossing as the take-off's tension
+  rings), silent at the capacity of the 3.5 turns wound at the start
+  (e^(0.1 x 7 pi) = 9.02; worst 1.136 in the first 30 ms of turning);
+  cable_overload on rung 0.5's hang with break_load / SF = 0.9 m g -
+  fires at 21 ms at 9.046 N, silent at the sudden load's bound 2 m g (the
+  peak 1.664 m g at 41 ms); cable_slack on rung 0.5's hang laid 2 mm
+  slack (a negative pretension) - fires at the window's end (10 ms), the
+  run first carrying slack_tension at the check after the damped free
+  fall's derived 21.65 ms, silent on the hang as laid; body_tilt on rung
+  3.3's tube with the limit 0.9 x 2c/L - fires at 25 ms with the tilt the
+  test reads from the quaternions, silent at rung 4.7's 1.1 x 2c/L (worst
+  1.0046); stroke_short / stroke_over on rung 3.5's telescope, C's travel
+  declared 1 mm longer / shorter than the derived stroke_b + stroke_c -
+  each fires half the hold after the table's end, shortfall / excess
+  1 mm + 0.55 um (C 0.55 um short of seated at that check: the two faces
+  208 + 342 nm off their lands, within rung 3.5's target, which it judges
+  at the hold's end), silent as derived with end_tol 10 um.  Rung 2.7's
+  tackle (the plan's case for cable_slack) does not make a run slack while
+  its ends part: lowering its pulled end lets the block down on a taut
+  cord.  And a slack V whipped straight blew up (known limitations).

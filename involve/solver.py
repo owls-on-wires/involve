@@ -3834,6 +3834,8 @@ class Solver:
                 "contact_depth": self.contact_depth.numpy()[:n],
                 "bb_depth": self.c_depth.numpy()[:self.ns] if self.ns else np.zeros(0),
                 "bb_depth_end": self.c_depth_end.numpy()[:self.ns] if self.ns else np.zeros(0),
+                # the body each sample's contact is listed against (-1: none), for the penetration monitor's pair
+                "bb_other": self.c_body.numpy()[:self.ns] if self.ns else np.zeros(0, np.int32),
                 "bb_lam": self.c_lam.numpy()[:self.ns] if self.ns else np.zeros(0),
                 "bb_friction": self.p_ft.numpy().reshape(-1, 3)[:nb * nb],
                 "joint_clamp": self.joint_clamp.numpy()[:nb],

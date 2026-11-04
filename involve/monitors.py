@@ -139,6 +139,37 @@ Implemented so far:
   cable drive the tension at the moved end (the force the drive is
   applying); `jam_worst` keeps, per entry, the least follow ratio judged
   (body / expected advance over a window), the margin a silent run had.
+  Only entries carrying `tol` (with `drive` and `window`) are judged by
+  body_jam (rung P.3: an entry may declare only its end state).
+
+Batch 1 (rung P.3; each method's docstring has the full semantics; each
+keeps the margin a silent run had, listed by `report()`, which
+involve.run writes into summary.md):
+
+- `penetration`: a contact deeper than solver.penetration_target - a body
+  sample at the substep's end (bb_depth_end), per (sampled body, other
+  body); a cable particle found inside a body before the push-out
+  (contact_depth), per (cable, body).
+- `pin_ratio`: the tension ratio across a pin and the cable's contact with
+  the pinned body around it, against the pin feature's `capacity`.  Every
+  pin's largest tension is reported.
+- `cable_overload`: a segment over Cable.break_load / safety_factor.
+- `cable_slack`: a scenario.taut run all under slack_tension for its
+  window while its ends do not close; names what the slack touches.
+- `stroke_short` / `stroke_over`: an expect entry's body short of / past
+  `travel` by more than `end_tol`, judged once after the stroke's end.
+- `body_tilt`: a body's axis more than Body.tilt's limit from its t = 0
+  direction carried with the reference body.
+
+A monitor sees only the states it is given: an event shorter than the
+interval between checks (a one-substep penetration, a slack spell under
+the window) is caught only if a check falls in it, so a run that must
+time an event finely checks often (involve.run checks at the output
+rate).
+
+Declarations are read from `Monitors(solver, scene)`'s scene (default the
+solver's own): the same run can be judged against several variants of what
+it declares (tests/test_monitors.py).
 """
 
 import csv
@@ -178,12 +209,22 @@ def _rotate_rows(q, V):
 
 
 class Monitors:
-    def __init__(self, solver):
+    def __init__(self, solver, scene=None):
+        """`scene` (default: the solver's own) is where the monitors read
+        their DECLARATIONS from - the fields no solver kernel reads (a pin's
+        capacity, a cable's break load, scenario.taut and expect, a body's
+        tilt, the penetration target): the same run can be judged against
+        a variant of its scene that differs only in what it declares, which
+        is the variant's own run to the bit (the solver never reads them,
+        and runs are deterministic).  The variant must have the solver's
+        bodies and cables, with the same features in the same order."""
         self.solver = solver
+        self.scene = scene if scene is not None else solver.scene
         self.events = []
         self.knots = []
+        self._features = self._declared_features()
         for info in solver.cable_info:
-            for f, k in info["features"]:
+            for f, k in self._features[info["name"]]:
                 if f.get("type") != "knot" or not f.get("hole"):
                     continue
                 hole = f["hole"]
@@ -194,11 +235,12 @@ class Monitors:
                                     "point": np.asarray(hole["point"], float), "normal": n / np.linalg.norm(n),
                                     "through": False})
         # Grooved bodies (cable_off_groove): one entry per (cable, body, groove).
-        from .solver import C_PIN, C_SLIP, C_STICK   # noqa: deferred, the solver imports warp
+        from .solver import C_FIXED, C_PIN, C_SLIP, C_STICK   # noqa: deferred, the solver imports warp
         self._touch = (C_STICK, C_SLIP)
         self._pin = C_PIN
+        self._fixed = C_FIXED
         self.grooves = []
-        for bi, body in enumerate(solver.scene.bodies):
+        for bi, body in enumerate(self.scene.bodies):
             for gi, g in enumerate(body.grooves or []):
                 a = np.asarray(g.get("axis", [0.0, 0.0, 1.0]), float)
                 a = a / np.linalg.norm(a)
@@ -223,9 +265,9 @@ class Monitors:
             info = next(i for i in solver.cable_info if i["name"] == gr["cable"])
             k = [kk for f, kk in info["features"] if f.get("type") == "pin" and f.get("body") == gr["body"]]
             gr["pin_k"] = k[0] if k else None
-            cab = next(c for c in solver.scene.cables if c.name == gr["cable"])
+            cab = next(c for c in self.scene.cables if c.name == gr["cable"])
             gr["d"] = float(cab.diameter)
-            gr["radius"] = float(solver.scene.bodies[gr["b"]].grooves[gr["groove"]]["radius"])
+            gr["radius"] = float(self.scene.bodies[gr["b"]].grooves[gr["groove"]]["radius"])
         self._l0 = None
         self.climb_closest = math.inf   # closest approach of two parts of a cable half a turn apart (m)
         self.climb_lag_worst = -math.inf  # the furthest a take-off has lagged its walk (m)
@@ -233,10 +275,10 @@ class Monitors:
         self.jams = []
         X0 = solver.X.numpy().reshape(-1, 3)[:solver.nb]
         x0 = solver.x.numpy().reshape(-1, 3)[:solver.n] if solver.n else np.zeros((0, 3))
-        for ex in solver.scene.scenario.expect or []:
+        for ex in self.scene.scenario.expect or []:
             dr = ex.get("drive")
-            if not dr:
-                continue
+            if not dr or "tol" not in ex:
+                continue                # not a body_jam entry (a stroke_short / _over one only: rung P.3)
             ax = np.asarray(ex["axis"], float)
             ax = ax / np.linalg.norm(ax)
             b = solver.body_index[ex["body"]]
@@ -273,6 +315,143 @@ class Monitors:
                 raise ValueError(f"body_jam: the drive on {ex['body']!r} has no stroke")
             self.jams.append(j)
         self.jam_worst = [math.inf for _ in self.jams]
+        self._init_batch1(X0)
+
+    def _declared_features(self):
+        """{cable name: [(feature dict from self.scene, particle k)]}: the
+        solver's features (where each landed) with the declaring scene's
+        dicts, which may carry fields the solver's do not (a capacity, a
+        hole)."""
+        out = {}
+        for info in self.solver.cable_info:
+            try:
+                cab = next(c for c in self.scene.cables if c.name == info["name"])
+            except StopIteration:
+                raise ValueError(f"monitors: the declaring scene has no cable {info['name']!r}") from None
+            if len(cab.features) != len(info["features"]) or any(
+                    f.get("type") != g.get("type") or abs(float(f.get("s", 0.0)) - float(g.get("s", 0.0))) > 1e-12
+                    for f, (g, _) in zip(cab.features, info["features"])):
+                raise ValueError(f"monitors: cable {info['name']!r}'s features differ from the solver's")
+            out[info["name"]] = [(f, k) for f, (_, k) in zip(cab.features, info["features"])]
+        return out
+
+    def _init_batch1(self, X0):
+        """Rung P.3's monitors: penetration, pin_ratio, cable_overload,
+        cable_slack, stroke_short / stroke_over, body_tilt (module
+        docstring)."""
+        sol, sc = self.solver, self.scene
+        # penetration: one flag per (sampled body, other body) pair and per
+        # cable; the deepest seen of each kind (the margin a silent run had)
+        self.pen_target = float(sc.solver.penetration_target)
+        self._s_body = sol.s_body.numpy()[:sol.ns].copy() if sol.ns else np.zeros(0, np.int32)
+        self._pen_bb = {}
+        self._pen_cable = {}
+        self.pen_worst_bb = 0.0
+        self.pen_worst_cable = 0.0
+        self._bodies = [b.name for b in sol.scene.bodies]
+        # pin_ratio: every pin is followed (its tension reported); those that
+        # declare a `capacity` are judged
+        self.pins = []
+        for info in sol.cable_info:
+            for f, k in self._features[info["name"]]:
+                if f.get("type") != "pin":
+                    continue
+                cap = f.get("capacity")
+                self.pins.append({"cable": info["name"], "body": f["body"], "b": sol.body_index[f["body"]],
+                                  "start": info["start"], "end": info["end"], "p": info["start"] + k,
+                                  "s": float(info["s"][k]), "capacity": None if cap is None else float(cap),
+                                  "over": False, "ratio_worst": 1.0, "T_max": 0.0})
+        # cable_overload: cables that declare a break load
+        self.overloads = []
+        for info in sol.cable_info:
+            cab = next(c for c in sc.cables if c.name == info["name"])
+            if cab.break_load is None:
+                continue
+            limit = float(cab.break_load) / float(cab.safety_factor)
+            self.overloads.append({"cable": info["name"], "start": info["start"], "end": info["end"],
+                                   "s": info["s"], "limit": limit, "break_load": float(cab.break_load),
+                                   "safety_factor": float(cab.safety_factor), "over": False, "worst": 0.0})
+        # cable_slack: scenario.taut runs
+        self.tauts = []
+        for tr in sc.scenario.taut or []:
+            info = next(i for i in sol.cable_info if i["name"] == tr["cable"])
+            s = info["s"]
+            k0 = int(np.argmin(np.abs(s - float(tr["s0"]))))
+            k1 = int(np.argmin(np.abs(s - float(tr["s1"]))))
+            k0, k1 = min(k0, k1), max(k0, k1)
+            if k1 == k0:
+                raise ValueError(f"cable_slack: run {tr} of cable {tr['cable']!r} spans no segment")
+            self.tauts.append({"cable": info["name"], "a": info["start"] + k0, "b": info["start"] + k1,
+                               "s0": float(s[k0]), "s1": float(s[k1]), "after": float(tr.get("after", 0.0)),
+                               "window": float(tr["window"]), "since": None, "d_since": None, "slack": False,
+                               "longest": 0.0})
+        self.slack_tension = float(sc.solver.slack_tension)
+        # stroke_short / stroke_over: scenario.expect entries with end_tol
+        self.strokes = []
+        for ex in sc.scenario.expect or []:
+            if "end_tol" not in ex:
+                continue
+            ax = np.asarray(ex["axis"], float)
+            ax = ax / np.linalg.norm(ax)
+            b = sol.body_index[ex["body"]]
+            end = float(ex["end"]) if ex.get("end") is not None else self._stroke_end(ex.get("drive"))
+            self.strokes.append({"body": ex["body"], "b": b, "axis": ax, "travel": float(ex["travel"]),
+                                 "end_tol": float(ex["end_tol"]), "end": end,
+                                 "judge_at": end + float(ex.get("end_window", 0.0)), "X0": X0[b].copy(),
+                                 "judged": False, "progress": None})
+        # body_tilt: bodies that declare a tilt limit
+        self.tilts = []
+        for bi, body in enumerate(sc.bodies):
+            if not body.tilt:
+                continue
+            a = np.asarray(body.tilt.get("axis", [0.0, 0.0, 1.0]), float)
+            a = a / np.linalg.norm(a)
+            q0 = np.asarray(sol.scene.bodies[bi].quaternion, float)
+            a0 = _rotate(q0, a)                              # the axis at t = 0, world
+            ref = body.tilt.get("relative_to")
+            r = None
+            if ref is not None:
+                r = sol.body_index[ref]
+                qr = np.asarray(sol.scene.bodies[r].quaternion, float)
+                a0 = _rotate(np.array([-qr[0], -qr[1], -qr[2], qr[3]]), a0)   # ... in the reference's frame
+            self.tilts.append({"body": body.name, "b": bi, "axis": a, "ref": ref, "r": r, "a_ref": a0,
+                               "limit": float(body.tilt["limit"]), "over": False, "worst": 0.0})
+
+    def _stroke_end(self, dr):
+        """When the stroke a scenario.expect entry declares has ended, from
+        its drive: a prescribed table's end (the first time from which the
+        table holds its last value - tables often carry a clamp row beyond
+        the scenario's end), a motor's when its duty returns to 0 for good,
+        and the scenario's end for a velocity drive, a motor whose duty
+        never returns to 0, or no drive."""
+        sol = self.solver
+        T = float(sol.scene.scenario.duration)
+
+        def table_end(tab):
+            tab = np.asarray(tab, float)
+            k = len(tab) - 1
+            while k > 0 and np.array_equal(tab[k - 1, 1:], tab[-1, 1:]):
+                k -= 1
+            return float(tab[k, 0])
+
+        if not dr:
+            return T
+        if "cable" in dr:
+            info = next(i for i in sol.cable_info if i["name"] == dr["cable"])
+            moved = [f for f, _ in info["features"] if f.get("type") == "fixed" and f.get("motion")]
+            if "s" in dr:
+                moved = [f for f in moved if abs(f["s"] - dr["s"]) < 1e-12]
+            if len(moved) != 1:
+                raise ValueError(f"stroke: cable {dr['cable']!r} has {len(moved)} moved ends matching {dr}")
+            return table_end(moved[0]["motion"])
+        d = next(x for x in sol.scene.drives if x.body == dr["body"])
+        if d.type == "angle":
+            return table_end(d.angle)
+        if d.type == "motor" and d.duty:
+            tab = np.asarray(d.duty, float)
+            if tab[-1, 1] == 0.0:
+                return table_end(tab)
+        return T
 
     def check(self, state):
         """Run every monitor on one state (Solver.state()); append and return
@@ -282,8 +461,265 @@ class Monitors:
         new += self._off_groove(state)
         new += self._climb(state)
         new += self._body_jam(state)
+        new += self._penetration(state)
+        new += self._pin_ratio(state)
+        new += self._overload(state)
+        new += self._slack(state)
+        new += self._stroke(state)
+        new += self._tilt(state)
         self.events += new
         return new
+
+    def report(self):
+        """Lines for summary.md (write_summary's notes): what the silent
+        monitors measured - the margin a run had - and every pin's tension
+        (INVOLVE-GOAL.md: every pin reports the tension ratio across it;
+        an end pin's tension is the load its anchorage carries)."""
+        lines = [f"penetration: deepest body-body contact {self.pen_worst_bb:.3e} m, deepest cable entry "
+                 f"{self.pen_worst_cable:.3e} m (target {self.pen_target:.1e} m)"]
+        for p in self.pins:
+            cap = "no capacity declared" if p["capacity"] is None else f"capacity {p['capacity']:.4g}"
+            lines.append(f"pin {p['cable']}@{p['s']:.6g} on {p['body']}: largest tension {p['T_max']:.6g} N, "
+                         f"worst ratio {p['ratio_worst']:.6g} ({cap})")
+        for o in self.overloads:
+            lines.append(f"cable {o['cable']}: largest tension {o['worst']:.6g} N against break load / SF "
+                         f"{o['limit']:.6g} N")
+        for tr in self.tauts:
+            lines.append(f"taut run {tr['cable']} {tr['s0']:.6g}..{tr['s1']:.6g}: longest slack spell "
+                         f"{tr['longest']:.6g} s (window {tr['window']:g} s)")
+        for st in self.strokes:
+            prog = "not judged" if st["progress"] is None else f"{st['progress']:.9g} m"
+            lines.append(f"stroke {st['body']}: progress {prog} against travel {st['travel']:.9g} +- "
+                         f"{st['end_tol']:.3g} m at t = {st['judge_at']:.6g} s")
+        for tl in self.tilts:
+            lines.append(f"tilt {tl['body']}: worst {tl['worst']:.6e} rad (limit {tl['limit']:.6e})")
+        return lines
+
+    def _penetration(self, state):
+        """Any contact deeper than solver.penetration_target: a sample of a
+        body inside another body at the END of the substep (bb_depth_end,
+        rung 3.2: after the contact solve - the trial depth bb_depth holds a
+        landing body's v dt, which the same substep removes), one event per
+        (sampled body, other body); and a cable particle that a substep's
+        contact refresh found inside a body deeper than the target before it
+        pushed it out (contact_depth - how far into the surface the cable
+        got, measured past its radius, the particle's own contact
+        distance), one event per (cable, body)."""
+        out = []
+        t = float(state["t"])
+        tgt = self.pen_target
+        d = state["bb_depth_end"]
+        if len(d):
+            self.pen_worst_bb = max(self.pen_worst_bb, float(d.max()))
+            other = state.get("bb_other", np.full(len(d), -1))
+            deep = d > tgt
+            now = {}
+            for i in np.nonzero(deep)[0]:
+                key = (int(self._s_body[i]), int(other[i]))
+                if key not in now or d[i] > d[now[key]]:
+                    now[key] = int(i)
+            for key, i in now.items():
+                if not self._pen_bb.get(key):
+                    a, o = key
+                    out.append(Event(t=t, monitor="penetration", body=self._bodies[a],
+                                     detail={"kind": "body", "other": self._bodies[o] if o >= 0 else "?",
+                                             "depth": float(d[i]), "target": tgt, "sample": i,
+                                             "count": int(np.sum(deep & (self._s_body == a) & (other == o)))}))
+            self._pen_bb = {k: k in now for k in set(self._pen_bb) | set(now)}
+        cd = state["contact_depth"]
+        if len(cd):
+            self.pen_worst_cable = max(self.pen_worst_cable, float(cd.max()))
+            now = {}
+            for info in self.solver.cable_info:
+                sl = slice(info["start"], info["end"])
+                deep = np.nonzero(cd[sl] > tgt)[0]
+                for j in deep:
+                    key = (info["name"], int(state["cbody"][info["start"] + j]))
+                    if key not in now or cd[info["start"] + j] > cd[info["start"] + now[key]]:
+                        now[key] = int(j)
+                for key, j in list(now.items()):
+                    if key[0] != info["name"] or self._pen_cable.get(key):
+                        continue
+                    p = info["start"] + j
+                    b = key[1]
+                    out.append(Event(t=t, monitor="penetration", cable=info["name"],
+                                     body=self._bodies[b] if b >= 0 else None,
+                                     detail={"kind": "cable", "depth": float(cd[p]), "target": tgt,
+                                             "s": float(info["s"][j]), "particle": p}))
+            self._pen_cable = {k: k in now for k in set(self._pen_cable) | set(now)}
+        return out
+
+    def _pin_ratio(self, state):
+        """A pin's tension ratio against the capacity it declares.  The
+        ratio is taken across the pin AND the cable's contact with the
+        pinned body around it: on each side, out to the last particle that
+        touches the same body (stuck or slipping) before the cable touches
+        another body, reaches a held particle (fixed or pinned) or ends,
+        the span with the pin is its anchorage, and the tensions compared
+        are those of the segments leaving that span.  A gap of free
+        particles inside the span is bridged: rung 2.4's cord leaves the
+        groove's bottom three particles before it last touches the ridge's
+        corner, and that corner is part of the wrap (rung 2.4's own reading
+        takes the take-off as the last particle on the drum).  Why the span: a pin stands in for a wrap the
+        scene does not model, and whatever of the cable it does model lying
+        on the same body (a drum's dead turns, rung 2.4; a cord through
+        the hole beside a capstan) is part of the same anchorage - judged
+        alone, the pin's share would depend on how much of the wrap the
+        scene happens to resolve.  With nothing touching beside it the span
+        is the pin, and the ratio is that of its two segments, tension[p -
+        1] against tension[p].  An END pin (the span reaches the cable's
+        end) holds its own segment's tension against the tension leaving
+        the span: rung 2.4's T_pin / T_takeoff over the wound turns, which
+        a stuck wrap holds within e^(mu theta) of its turns.  max / min of
+        the two; a side at or under slack_tension against a loaded one is
+        an infinite ratio (no wrap holds a load against nothing); both
+        slack, nothing is held and nothing judged.  Fires when the ratio
+        exceeds the declared capacity; every pin's largest tension and
+        worst ratio are kept for the summary."""
+        out = []
+        t = float(state["t"])
+        T, ct, cb = state["tension"], state["ctype"], state["cbody"]
+        for p in self.pins:
+            i, b = p["p"], p["b"]
+            a0, a1 = p["start"], p["end"]
+
+            on = (cb[a0:a1] == b) & np.isin(ct[a0:a1], self._touch)
+            stop = ((cb[a0:a1] >= 0) & (cb[a0:a1] != b)) | np.isin(ct[a0:a1], (self._fixed, self._pin))
+            j = i - a0
+            r_on, r_stop = on[j + 1:], stop[j + 1:]           # beyond the pin, toward the cable's end
+            n_r = int(np.argmax(r_stop)) if r_stop.any() else len(r_on)
+            hit = np.nonzero(r_on[:n_r])[0]
+            i1 = i + 1 + int(hit[-1]) if len(hit) else i
+            l_on, l_stop = on[:j][::-1], stop[:j][::-1]       # before it, toward the start
+            n_l = int(np.argmax(l_stop)) if l_stop.any() else len(l_on)
+            hit = np.nonzero(l_on[:n_l])[0]
+            i0 = i - 1 - int(hit[-1]) if len(hit) else i
+            left = T[i0 - 1] if i0 > a0 else (T[i - 1] if i > a0 else T[i])
+            right = T[i1] if i1 < a1 - 1 else (T[i] if i < a1 - 1 else T[i - 1])
+            hi, lo = max(left, right), min(left, right)
+            p["T_max"] = max(p["T_max"], float(hi))
+            if hi <= self.slack_tension:
+                ratio = 1.0
+            elif lo <= self.slack_tension:
+                ratio = math.inf
+            else:
+                ratio = float(hi / lo)
+            p["ratio_worst"] = max(p["ratio_worst"], ratio)
+            over = p["capacity"] is not None and ratio > p["capacity"]
+            if over and not p["over"]:
+                out.append(Event(t=t, monitor="pin_ratio", cable=p["cable"], body=p["body"],
+                                 detail={"s": p["s"], "particle": i, "ratio": ratio, "capacity": p["capacity"],
+                                         "T_left": float(left), "T_right": float(right), "span": i1 - i0 + 1}))
+            p["over"] = over
+        return out
+
+    def _overload(self, state):
+        """A segment's tension over the cable's break load / safety factor
+        (Cable.break_load, Cable.safety_factor).  One event per crossing,
+        at the most loaded segment."""
+        out = []
+        t = float(state["t"])
+        for o in self.overloads:
+            T = state["tension"][o["start"]:o["end"] - 1]
+            k = int(np.argmax(T))
+            o["worst"] = max(o["worst"], float(T[k]))
+            over = bool(T[k] > o["limit"])
+            if over and not o["over"]:
+                out.append(Event(t=t, monitor="cable_overload", cable=o["cable"],
+                                 detail={"tension": float(T[k]), "limit": o["limit"], "break_load": o["break_load"],
+                                         "safety_factor": o["safety_factor"], "s": float(o["s"][k]),
+                                         "particle": o["start"] + k,
+                                         "count": int(np.sum(T > o["limit"]))}))
+            o["over"] = over
+        return out
+
+    def _slack(self, state):
+        """A run the scene declares should be taut (scenario.taut: {cable,
+        s0, s1, after, window}) carrying zero tension - every segment from
+        s0 to s1 under solver.slack_tension - continuously for `window`
+        seconds while its two ends (the particles at s0 and s1) are not
+        coming together: the distance between them at the check is at
+        least what it was when the slack spell began.  A run whose ends
+        close is slackening because it is being let out, which is not a
+        fault; one whose ends hold or part at zero tension is not pulling
+        what it should (a cut, a cord that never took up, a loop off its
+        collar).  Judged from `after` (default 0); the spell is timed from
+        the first check it is seen in.  The detail names what the slack
+        particles touch (the bodies they are in contact with)."""
+        out = []
+        t = float(state["t"])
+        T, x = state["tension"], state["x"]
+        for tr in self.tauts:
+            if t < tr["after"] - 1e-12:
+                continue
+            a, b = tr["a"], tr["b"]
+            slack = bool(np.all(T[a:b] < self.slack_tension))
+            dist = float(np.linalg.norm(x[b] - x[a]))
+            if not slack:
+                tr["since"] = None
+                tr["slack"] = False
+                continue
+            if tr["since"] is None:
+                tr["since"], tr["d_since"] = t, dist
+            dur = t - tr["since"]
+            tr["longest"] = max(tr["longest"], dur)
+            fire = dur >= tr["window"] - 1e-12 and dist >= tr["d_since"]
+            if fire and not tr["slack"]:
+                cbk = state["cbody"][a:b + 1]
+                touch = sorted({self._bodies[int(k)] for k in cbk if k >= 0})
+                out.append(Event(t=t, monitor="cable_slack", cable=tr["cable"],
+                                 detail={"s0": tr["s0"], "s1": tr["s1"], "since": tr["since"], "duration": dur,
+                                         "T_max": float(T[a:b].max()), "distance": dist,
+                                         "opened": dist - tr["d_since"],
+                                         "touches": ",".join(touch) if touch else "nothing"}))
+            tr["slack"] = fire
+        return out
+
+    def _stroke(self, state):
+        """A stroke that ends short of or past its declared end state
+        (scenario.expect entries carrying `end_tol`): the body's progress
+        along `axis` (its com from its start) against `travel`, judged
+        ONCE, at the first check at or after `end` + `end_window` (end:
+        the entry's `end`, else the drive's, Monitors._stroke_end).
+        stroke_short when travel - progress > end_tol (the detail's
+        shortfall), stroke_over when progress - travel > end_tol."""
+        out = []
+        t = float(state["t"])
+        for st in self.strokes:
+            if st["judged"] or t < st["judge_at"] - 1e-12:
+                continue
+            st["judged"] = True
+            prog = float((state["X"][st["b"]] - st["X0"]) @ st["axis"])
+            st["progress"] = prog
+            short = st["travel"] - prog
+            base = {"progress": prog, "travel": st["travel"], "end_tol": st["end_tol"], "end": st["end"]}
+            if short > st["end_tol"]:
+                out.append(Event(t=t, monitor="stroke_short", body=st["body"], detail={**base, "shortfall": short}))
+            elif -short > st["end_tol"]:
+                out.append(Event(t=t, monitor="stroke_over", body=st["body"], detail={**base, "excess": -short}))
+        return out
+
+    def _tilt(self, state):
+        """A nominally coaxial body tilted beyond its declared angle
+        (Body.tilt: {limit, relative_to, axis}): the angle between the
+        body's `axis` (its own frame, default z) now and that axis as it
+        was at t = 0, carried with the reference body (`relative_to`; none:
+        the world).  So 'coaxial' is the scene's lay, and a reference that
+        turns takes its child's nominal axis with it."""
+        out = []
+        t = float(state["t"])
+        for tl in self.tilts:
+            a = _rotate(state["Q"][tl["b"]], tl["axis"])
+            ref = tl["a_ref"] if tl["r"] is None else _rotate(state["Q"][tl["r"]], tl["a_ref"])
+            ang = float(math.atan2(np.linalg.norm(np.cross(a, ref)), float(np.dot(a, ref))))
+            tl["worst"] = max(tl["worst"], ang)
+            over = ang > tl["limit"]
+            if over and not tl["over"]:
+                out.append(Event(t=t, monitor="body_tilt", body=tl["body"],
+                                 detail={"tilt": ang, "limit": tl["limit"],
+                                         "relative_to": tl["ref"] or "world"}))
+            tl["over"] = over
+        return out
 
     def _knot_through(self, state):
         out = []
