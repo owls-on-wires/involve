@@ -648,6 +648,29 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   them friction, or meshes fine enough that the rocking is below what it
   measures.
 
+- The float32 face pick is checked in float64 for body-body samples
+  only (face_distance_checked, rung 3.5).  The cable queries still take
+  the float32 pick: on a sliver face (a long bore's flats, 560:1) it can
+  name the wrong triangle of a quad for a point within microns of their
+  diagonal, and the float64 closest point is then on that diagonal - a
+  cord particle there would read microns of depth along the surface.  No
+  cable rung has met it (cords meet drums, lips and holes, not long
+  bores); a cord run along a sliver-meshed surface wants the check too.
+- Re-detect (rung 3.5) runs only where two moving bodies have meshes
+  (Solver.bb_chain), and only once a substep: a chain of three moving
+  stops pushed into each other in turn would need it repeated.
+- A seated stack is expensive: rung 3.5's two seated collars (~1000
+  touching samples, two rounds of 8 sweeps) take ~0.1 s a substep, the
+  approach ~20 ms.  mk2 seats five.  This is the performance target's
+  risk named at rung 3.4, now measured on a stack.
+- Position-level contact is inelastic, but a stack is not one body: when
+  a child strikes its parent's land the pair shares the child's momentum,
+  the cord then accelerates both past the end's speed, and the parent
+  coasts ahead of the child while the load pulls the child back (rung
+  3.5: B 0.17 mm ahead for ~30 ms at a 48 mm/s arrival).  That is
+  physical for free sections with only friction on the parent; it is
+  reported, not suppressed.
+
 ## Design record
 
 Decisions, with reasons, in date order. (Empty: nothing built yet.)
@@ -1565,3 +1588,64 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   every substep, mean -9.4e-6, the slide's speed the drum's within
   2.6e-3, 75.6 s (67.2 recorded).  Fast regression subset (levels 0 - 3's
   sub-minute rungs and all of level 3): 31 passed.
+
+- 2026-11-04 (rung 3.5): three tubes with hard stops only, pulled from
+  the innermost - the dumb telescope.  Physics model, three changes; scene
+  format, none.  Scene (level3.telescope): mk2's A fixed (land_tube, 16 mm
+  relief, 1024 flats), B and C free - B a section_tube (child and parent:
+  15 mm tube, base collar in A's relief, 13.2 mm relief stepping in to a
+  land at its mouth; 256 flats inside), C rung 3.4's collar_tube - 50 um
+  radial clearance at all four fits, aluminium, strokes 10 mm (C) and 6 mm
+  (B) by construction and read back from the meshes.  GRAVITY ACROSS the
+  axis, so friction (mu 0.1 everywhere) decides the order: sliding, C drags
+  B by mu m_C g, A holds B by mu (m_B + m_C) g (2.48 x).  mk2's cord from a
+  fixed end on C's axis to a bead under C's cap; the end moves by one
+  minimum-jerk curve over 0.6 s (the two strokes plus the stretch to 6 N)
+  and holds 0.03 s.  A 2 N load on C against the pull (a blade's LED and
+  sheath): without a preload above the cord's ring when C strikes B (0.78 N
+  at the 48 mm/s arrival) the cord goes slack and snaps, rung 2.3's
+  failing regime.  The settle runs rungs 1.x's damping (1000 / s for 20 ms):
+  the explicit coupling's first substep throws C 6.5 um back onto its cord.
+  Every ring of a child's samples is kept off its parent's end planes (the
+  edge guard): B's base flush with A's had B pushed 124 um along the axis
+  by A's bore-bottom edge in 20 ms.  Found and changed: (1) The float32 face
+  pick on SLIVERS.  The bore's flats are 22.5 mm x 40 um; the query picked
+  the wrong triangle of a quad for a C sample 5.8 um from their shared
+  diagonal, the float64 closest point landed on the diagonal, and the
+  sample read 5.8 um deep with its normal ALONG the bore (the seam guard's
+  tolerance is 1e-6 of the face, 22 nm): C was thrown across its bore at
+  30 mm/s from rest in the first substeps.  face_distance_checked: where the
+  pick's closest point is an edge or a vertex and the point is inside or
+  within CHECK_REACH (20 um), every face in a box of that distance is
+  evaluated in float64 and the nearest kept - body-body samples only
+  (known limitations); an interior pick returns exactly what it did.  (2)
+  Patch friction over ALL pairs in one set of passes.  Per pair, B's patch
+  with A was solved before C's drag on B arrived, and B crept forward at
+  ~90 um/s (9 nm a substep; mu m_C g dt^2 / m_B predicts 6) on a fit holding it
+  at 2.5 x the drag; passes over every pair's patches together hold it to
+  ~10 nm in 0.2 s.  One pair: the same arithmetic in the same order.  (3)
+  Re-detect after the sweeps (k_body_body_redetect).  Seated, B was driven
+  ~5 um into A's land every few substeps by the correction that seated C on
+  B (A's samples on B were clear in the trial, so not in the list), and
+  thrown back off it by the next substep; samples not listed are queried at
+  the swept poses and one deeper than a tenth of the target joins the list
+  for a second round of sweeps (deepest contact 5.4 um -> ~0.2 um).  Only
+  where two moving bodies have meshes (Solver.bb_chain): every scene before
+  runs as before.  Tried and not kept: 16 sweeps, 512 flats and three face
+  rings (rung 3.4's resolution) - ~8 min a run; at 8 sweeps, 256 flats and
+  two rings the lengths and penetration pass and the hold's cord reads ~1 %
+  over the seated tension (printed, not a pass criterion of this rung).
+  Result: C reaches B's land at 0.360 s having travelled 10.000506 mm
+  (stroke 10.000000; spacing 0.3 mm), B having moved at most 20 nm before
+  it (tolerance 1 um, the resolution target: a B that friction failed to
+  hold moves millimetres); C's arrival kicks B up to 169 um ahead, C
+  catches up; B reaches A's land at 0.580 s with C on B's; final B
+  5.999657 mm (6), C on B 9.999791 mm (10), faces 0.21 / 0.34 um off their
+  lands; deepest contact at a substep's end 0.75 um; before C's arrival the
+  cord's mean 2.003267 N against load + mu m_C g 2.002879; the hold's cord
+  6.055 N against 6.000, the lands 4.09 / 4.11 N against T - load 4.06.
+  14.8 k samples; 160 s the rung (310 s while another job shared the GPU,
+  when rungs 1.1, 2.1 and 2.7, which have no body-body contact, also ran
+  at 2 - 3 x their recorded times).  Fast regression subset (levels 0 - 3's
+  sub-minute rungs and all of level 3) after the changes: 32 passed; rungs
+  3.2 - 3.4 in their recorded times (26 / 42 / 85 s against 27 / 43 / 87).

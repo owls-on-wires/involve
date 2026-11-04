@@ -743,3 +743,316 @@ def collar_seat(folder, clearance=0.05e-3, travel=0.5e-3, pull=8.0, move=0.2, ho
                 "omega_dt": omega_dt, "push": push, "spacing": spacing, "lam": lam, "m_bead": m_bead,
                 "columns": cols, "r_land": r_land, "r_collar": r_collar, "clearance": clearance,
                 "bead_seated_z": z_land - face_local + seat[2]}
+
+
+def section_tube(r_bore, r_land, r_tube, r_collar, collar_length, land_length, length, sections, bore_sections,
+                 row, face_row, phase=0.5):
+    """Rung 3.5's middle section (mk2's B): a tube that is BOTH a child and
+    a parent.  About z from its base (z = 0) to its mouth (z = length).
+
+    Outside, as collar_tube's (the child's side): radius r_tube from the
+    mouth down to collar_length, the collar's face across (r_tube ..
+    r_collar at z = collar_length, facing +z: what seats on ITS parent's
+    land), and the collar (r_collar) down to the base; rings every `row`
+    along, every `face_row` across the face, `sections` vertices each ON the
+    circle at (k + phase) 2 pi / sections - its contact samples, so the
+    clearance between them and the parent's flats is the named one.
+
+    Inside, as land_tube's (the parent's side): the relief bore r_bore from
+    the base up to length - land_length, stepping in to the LAND (r_land)
+    up to the mouth: the land's face is the annulus r_land .. r_bore at z =
+    length - land_length, facing -z, down the bore - the step the child's
+    collar seats on.  `bore_sections` flats at each radius (apothem),
+    centred on 2 pi k / bore_sections: the bore stands where the scene
+    says.  The two sides are zipped at the base and the mouth
+    (ring_revolve)."""
+    def span(a, b, step):
+        n = max(1, int(math.ceil(abs(b - a) / step - 1e-9)))
+        return list(np.linspace(a, b, n + 1))
+    out = [(r_tube, z) for z in span(length, collar_length, row)]
+    out += [(r, collar_length) for r in span(r_tube, r_collar, face_row)[1:]]
+    out += [(r_collar, z) for z in span(collar_length, 0.0, row)[1:]]
+    rings = [(r, z, sections, phase, True) for r, z in out]
+    z_face = length - land_length
+    rings += [(r, z, bore_sections, 0.5, False)
+              for r, z in ((r_bore, 0.0), (r_bore, z_face), (r_land, z_face), (r_land, length))]
+    return ring_revolve(rings)
+
+
+def telescope(folder, clearance=0.05e-3, stroke_c=10e-3, stroke_b=6e-3, pull=6.0, load=2.0, settle=0.02,
+              move=0.6, hold=0.03, mu=0.1, mu_cord=0.1, r_a=8.0e-3, wall_a=1.0e-3, r_b=7.5e-3, wall_b=0.9e-3,
+              r_c=6.1e-3, wall_c=0.7e-3, collar_length=10e-3, land_length=10e-3, cap=1e-3, hole_d=1.2,
+              bead_d=2.0, diameter=0.36e-3, EA=6000.0, cord_density=485.0, run=60e-3, density=2700.0,
+              bore_sections=1024, neck_sections=64, row=1e-3, face_row=0.225e-3, spacing=0.3e-3, substep=1e-4,
+              iterations=8, penetration_target=1e-6, sample_margin=None, foot=1.5e-3, c_lift=0.5e-3,
+              c_proud=2.3e-3, edge_clear=20e-6, settle_damping=1000.0, b_bore_sections=256):
+    """Rung 3.5: three nested tubes with hard stops only, pulled from the
+    innermost - the dumb telescope.
+
+    Geometry (mk2 proportions, mechanics.derive()'s sections A, B, C): A is
+    FIXED (land_tube): its 16 mm relief (r_a) in a 1 mm wall, stepping in at
+    its mouth to a land_length (10 mm) land of B's tube plus the clearance.
+    B is FREE (section_tube): B's 15 mm tube (r_b), its base collar filling
+    A's relief less the clearance, and inside, B's 13.2 mm relief (r_b -
+    wall_b) stepping in at its mouth to a land of C's tube plus the
+    clearance.  C is FREE (collar_tube, rung 3.4's child): C's 12.2 mm tube
+    (r_c) in its 0.7 mm wall, its base collar filling B's relief less the
+    clearance, capped, the cap's neck a 1.2d 64-gon.  Radial clearance
+    `clearance` (the ladder's 50 um) at all four fits; aluminium; collars
+    and lands mk2's 10 mm.  Collapsed, B's collar face stands stroke_b
+    below A's land and C's stroke_c below B's: A's relief is collar_length
+    + stroke_b long plus a `foot` below B's base, B is collar_length +
+    land_length + stroke_c long plus C's `c_lift` (C's base starts that far
+    above B's), B reaches out of A's mouth (stroke_c >= stroke_b), and C
+    stands `c_proud` out of B's mouth (so it fills B's land at the start);
+    no end face of a child shares a plane with an end face of its parent
+    (the edge guard, below).  The strokes are therefore stroke_c and
+    stroke_b BY CONSTRUCTION; the answer reads them back from
+    the meshes as written (each parent's land face, each child's collar
+    face, their start poses), which is what the test compares against.
+
+    Orientation: the axis is z, GRAVITY ACROSS it (-y), the blade
+    horizontal - so that FRICTION decides the order, as the rung asks.
+    C rests on B's bore, B on A's; sliding, C drags B forward by its
+    friction on B, mu m_C g, and A holds B back by mu (m_B + m_C) g - B
+    carries C's weight onto A.  With one mu on both fits that holding
+    force exceeds the drag by (m_B + m_C) / m_C (checked: refused unless
+    the margin is at least 1.5), so B stays put while C slides, whatever
+    mu is: C seats first.  Once it has seated, the cord pulls B through
+    C's collar on B's land, and B breaks away once the pull exceeds the
+    load plus mu (m_B + m_C) g.  Nothing in the scene says so: B is a free
+    body touching A and C.
+
+    Start: B resting on A's low side, C on B's (each axis the clearance
+    below its parent's, as rung 3.1's tilted start: dropped coaxial each
+    would first fall across the clearance), at rest; the cord end held for
+    `settle` before it moves, so the few-nanometre landings of the faceted
+    rests (rung 3.2) are over.
+
+    The cord: rung 3.4's - mk2's 0.36 mm Spectra-like cord, 0.3 mm spacing,
+    `run` of it from a FIXED particle on C's axis beyond its top, into C's
+    neck, to a 2d knot bead under the cap (rung 1.5's rest position).  The
+    bead holds C (no pin), the cord pulls along C's axis.
+
+    The load (scenario.loads): `load` newtons along -z on C at its centre
+    of mass, constant - a stand-in for what resists a real blade's
+    extension (mk2's LED helix and sheath on the tip, GOAL 'Scenario').
+    Why it is needed: horizontally the cord's pull while C slides is only
+    mu m_C g (3 mN), its stretch nanometres; when C's collar strikes B's
+    land the pair shares C's momentum (position-level contact, no
+    restitution), drops to m_C / (m_B + m_C) of the cord end's speed, and
+    the cord - a spring of EA / L0 on the pair - rings about the end's
+    motion by (speed deficit) x sqrt(EA / L0 x (m_B + m_C)), 0.78 N at the
+    profile's 48 mm/s (the answer's 'ring').  Without a preload above that the cord goes slack
+    and snaps taut every cycle: rung 2.3's known-to-fail regime (a body on
+    a slack cord falling onto it from hundreds of stretches).  The cord is
+    laid at the load (pretension), so it starts in equilibrium; checked:
+    the load must exceed 1.5 x the ring's derived amplitude.
+
+    The pull: the fixed end moves along +z on ONE minimum-jerk profile by D
+    over `move`, then holds for `hold`.  D = stroke_c + stroke_b + L0
+    (pull - load) / EA: it carries C its stroke, then C and B B's stroke,
+    with the cord at the load (plus friction, whose stretch is under a
+    nanometre), and then stretches the run L0 to `pull` with both seated.
+    The profile is one curve over the whole travel: it is not timed to the
+    seats - C seats at ~0.6 of it, at ~48 mm/s; B near its end, at ~3 mm/s.
+    C's arrival kicks B ahead (an inelastic collision shares C's momentum;
+    the cord then accelerates the pair past the end's speed, and when its
+    tension dips under the load C is pulled back while B coasts on A's
+    friction): B runs up to ~0.17 mm ahead of C's collar and C catches it
+    up within ~30 ms.  The test bounds that gap by a particle spacing.
+
+    Samples: every vertex of B and C, kept by proximity (sample_margin,
+    default 1.2 x the longer stroke: the collar faces start a stroke from
+    their lands, so the margin must reach that far, and at that reach
+    proximity keeps everything - the known limitation 'large travel
+    samples everything that can meet something').  The meshes carry their
+    contact samples as vertices (columns from sample_columns at each
+    collar's radius, rings every `row`, `face_row` across the collar
+    faces), so `samples` is set above every face's extent and
+    sample_surface adds no grid inside faces: B's and C's bore flats run the
+    length of the tube, and a grid on them (~160 k points on 1024
+    flats) would be queried twice a substep to find what the other body's
+    vertices already find.  B's bore vertex rings (its land face's among
+    them) are samples too, against C's mesh: the two bodies see their
+    contact from both sides, and the sweeps and patches share it.
+
+    Resolution, chosen for cost (the seated sweeps are one GPU thread's
+    float64 work, ~3.7 us per touching sample per sweep - known
+    limitations): B's bore (the surface C's samples meet) has
+    `b_bore_sections` 256 flats, sagitta 0.5 um at 6.6 mm, inside the 1 um
+    target; the collar faces carry two rings across the annulus that bears
+    (face_row 0.225 mm; three counting the inner corner, which stands
+    inside the land's bore and never bears); `iterations` 8 sweeps (rung
+    3.4 ran 16 to hold a seated collar's tilt under 5e-7 rad and its cord
+    to 3.5e-5; rung 3.5 measures lengths, and at 8 the stack holds its
+    lands within the target - the cord reads ~1 % over the seated tension
+    in the hold, printed).  With 16 sweeps, 512 flats and three face rings
+    the rung ran ~8 min.
+
+    Answer: each section's stroke from the meshes (parent's land face
+    height in its frame, child's collar face height in its, the start
+    offsets); masses; L0, D, the motion table; the seated bead's height
+    (C seated on B seated on A); the derived tension once both are seated,
+    EA (l / L0 - 1)."""
+    import trimesh  # noqa: F401
+    from involve.solver import COUPLING_LIMIT
+    os.makedirs(folder, exist_ok=True)
+    d = diameter
+    R_h, R_b = hole_d * d / 2, bead_d * d / 2
+    if R_b <= R_h:
+        raise ValueError("the bead fits the neck: nothing would hold C")
+    if stroke_c < stroke_b:
+        raise ValueError("B must reach out of A's mouth collapsed: stroke_c >= stroke_b")
+    rb_in = r_b - wall_b                       # B's relief (13.2 mm)
+    rc_in = r_c - wall_c
+    a_land = r_b + clearance                   # A's land: B's tube plus the clearance (mk2 land_id)
+    b_collar = r_a - clearance                 # B's collar: A's relief less it (mk2 collar_od)
+    b_land = r_c + clearance
+    c_collar = rb_in - clearance
+    if not (a_land < b_collar and b_land < c_collar):
+        raise ValueError("a collar does not reach over its land")
+    # Lengths.  A's relief runs `foot` below B's base, C's base starts
+    # `c_lift` above B's, and C stands `c_proud` out of B's mouth: no end
+    # face of a child meets an end face of its parent in one plane.  A
+    # child's vertex on its parent's edge (where the parent's bore meets an
+    # end face) is equidistant from the two faces, and the closest feature
+    # can be the end face: the first probe of this scene, with B's base
+    # flush with A's, had B pushed 124 um back along the axis in 20 ms of
+    # settling by A's bore-bottom edge.  Checked below for every ring
+    # against every parent edge, at the start and seated.
+    len_a_bore = collar_length + stroke_b + foot
+    len_b = collar_length + land_length + stroke_c + c_lift
+    len_c = len_b - c_lift + c_proud
+    cols_b = sample_columns(b_collar, clearance, penetration_target)[0]
+    cols_c = sample_columns(c_collar, clearance, penetration_target)[0]
+    A = land_tube(r_a, a_land, r_a + wall_a, len_a_bore, land_length, bore_sections)
+    B = section_tube(rb_in, b_land, r_b, b_collar, collar_length, land_length, len_b, cols_b, b_bore_sections,
+                     row, face_row)
+    C = collar_tube(rc_in, r_c, c_collar, collar_length, len_c, cap, R_h, cols_c, neck_sections, row, face_row)
+    for name, tm in (("A", A), ("B", B), ("C", C)):
+        if not (tm.is_watertight and tm.is_volume):
+            raise ValueError(f"{name} mesh is not watertight")
+        tm.export(os.path.join(folder, f"{name}.stl"))
+    B.density = density
+    C.density = density
+    m_b, m_c = float(B.mass), float(C.mass)
+    com_b, com_c = np.asarray(B.center_mass, float), np.asarray(C.center_mass, float)
+
+    # The answer's geometry, from the meshes as written.
+    def ring_z(tm, r, sections, on_circle, pick):
+        V = np.asarray(tm.vertices, float)
+        rv = np.hypot(V[:, 0], V[:, 1])
+        rr = r if on_circle else r / math.cos(math.pi / sections)
+        return float(pick(V[np.abs(rv - rr) < 1e-9, 2]))
+    land_a = ring_z(A, a_land, bore_sections, False, np.min)        # A's land face (world: A at the origin)
+    land_b = ring_z(B, b_land, b_bore_sections, False, np.min)      # B's land face, B's frame
+    face_b = ring_z(B, b_collar, cols_b, True, np.max)              # B's collar face, B's frame
+    face_c = ring_z(C, c_collar, cols_c, True, np.max)              # C's collar face, C's frame
+    # Start: B's collar face stroke_b below A's land, C's stroke_c below
+    # B's; each axis the clearance below its parent's (gravity -y).
+    z0_b = -len_a_bore + foot
+    z0_c = z0_b + c_lift
+    pos_b = np.array([0.0, -clearance, z0_b])
+    pos_c = np.array([0.0, -2.0 * clearance, z0_c])
+    s_b = land_a - (z0_b + face_b)                                  # B's stroke: its collar face to A's land
+    s_c = (z0_b + land_b) - (z0_c + face_c)                         # C's, relative to B
+    # The edge guard: every ring of a child's vertices (its z values) stands
+    # at least edge_clear off every end plane of its parent (the z's of the
+    # parent's rings that bound a bore face), at the start and seated -
+    # except the collar face's own plane, which seated is ON the land's
+    # face by design (face on face, rung 3.4: its corner ring meets the
+    # land's inner edge there, pressed axially into the face).
+    def zs(tm, r_lo, r_hi):
+        V = np.asarray(tm.vertices, float)
+        rv = np.hypot(V[:, 0], V[:, 1])
+        return np.unique(np.round(V[(rv > r_lo) & (rv < r_hi), 2], 12))
+    rings_b = zs(B, r_b - 1e-9, b_collar + 1e-9)
+    rings_c = zs(C, r_c - 1e-9, c_collar + 1e-9)
+    rings_b = rings_b[np.abs(rings_b - face_b) > 1e-9]
+    rings_c = rings_c[np.abs(rings_c - face_c) > 1e-9]
+    edges_a = zs(A, a_land - 1e-9, r_a / math.cos(math.pi / bore_sections) + 1e-9)
+    edges_b = zs(B, b_land - 1e-9, rb_in / math.cos(math.pi / b_bore_sections) + 1e-9)
+    for name, rings, edges, starts in (("B on A", rings_b, edges_a, (z0_b, z0_b + s_b)),
+                                       ("C on B", rings_c, edges_b, (z0_c - z0_b, z0_c - z0_b + s_c))):
+        for z0 in starts:
+            gap = np.abs((rings[:, None] + z0) - edges[None, :]).min()
+            if gap < edge_clear:
+                raise ValueError(f"{name}: a ring of samples {gap * 1e6:.2f} um from a parent edge plane")
+    seat = np.array([0.0, 0.0, len_c - cap - math.sqrt(R_b ** 2 - R_h ** 2)])
+    bead0 = pos_c + seat
+    run = round(run / spacing) * spacing
+    top0 = bead0 + np.array([0.0, 0.0, run])
+    lam = cord_density * math.pi * (d / 2) ** 2
+    m_bead = lam * spacing / 2
+    pre = load
+    L0 = run / (1.0 + pre / EA)
+    D = s_c + s_b + L0 * (pull - pre) / EA
+
+    # Why C seats first: A's hold on B against C's drag on B (one mu).
+    hold_ratio = (m_b + m_c) / m_c
+    if hold_ratio < 1.5:
+        raise ValueError(f"A holds B by only {hold_ratio:.2f} x C's drag on it")
+    # The profile: minimum jerk 0 -> D over `move`, after `settle`, then held.
+    s_ = np.linspace(0.0, 1.0, 601)
+    prof = 10 * s_ ** 3 - 15 * s_ ** 4 + 6 * s_ ** 5
+    table = [[0.0, 0.0, 0.0, 0.0]]
+    table += [[float(settle + move * s), 0.0, 0.0, float(D * p)] for s, p in zip(s_, prof)]
+    table.append([settle + move + hold + 1.0, 0.0, 0.0, D])
+
+    def speed_at(x):
+        sa = float(s_[np.searchsorted(prof, x / D)])
+        return D / move * 30 * sa ** 2 * (1 - sa) ** 2
+    arrive_c, arrive_b = speed_at(s_c), speed_at(s_c + s_b)
+    ring = arrive_c * m_b / (m_b + m_c) * math.sqrt(EA / L0 * (m_b + m_c))
+    if load < 1.5 * ring:
+        raise ValueError(f"the load {load} N does not hold the cord taut through C's seat (ring {ring:.3f} N)")
+    omega_dt = math.sqrt(EA / L0 / m_c) * substep
+    if omega_dt >= COUPLING_LIMIT:
+        raise ValueError(f"omega dt {omega_dt:.3f} of C on its cord is not under {COUPLING_LIMIT}")
+    sc = Scene()
+    push = pull / m_c * substep ** 2
+    if push > 0.5 * sc.solver.contact_margin:
+        raise ValueError(f"the seated pull moves C {push * 1e6:.1f} um a substep, over half the contact margin")
+
+    sc.scenario.gravity = [0.0, -G, 0.0]
+    sc.scenario.duration = settle + move + hold
+    sc.solver.spacing = spacing
+    sc.solver.substep = substep
+    sc.solver.theta = 1.0
+    sc.solver.iterations = iterations
+    sc.solver.penetration_target = penetration_target
+    # The settle's damping (rungs 1.1 - 1.5's device): the explicit coupling
+    # gives C no cord force in its first substep (known limitations), so the
+    # load throws it 6.5 um back onto the cord, which rings it at omega (~11
+    # substeps a period) by +-1 N, all but undamped (friction is mu m_C g).
+    # Velocities decay at `settle_damping` / s until the end starts to move:
+    # amplitude e^(-damping settle / 2) = e^-10 by then.  Nothing measured
+    # starts before the end moves.
+    sc.solver.damping = settle_damping
+    sc.solver.damping_until = settle
+    sc.set_friction("tube", "tube", mu)
+    sc.set_friction("cord", "tube", mu_cord)
+    margin = 1.2 * max(s_b, s_c) if sample_margin is None else sample_margin
+    big = 2.0 * len_b                        # above every face: the vertices alone are the samples
+    sc.add_body(name="A", kind="fixed", mesh="A.stl", material="tube")
+    sc.add_body(name="B", kind="free", mesh="B.stl", material="tube", density=density, position=pos_b.tolist(),
+                samples=big, sample_margin=margin)
+    sc.add_body(name="C", kind="free", mesh="C.stl", material="tube", density=density, position=pos_c.tolist(),
+                samples=big, sample_margin=margin)
+    sc.scenario.loads = [{"body": "C", "point": com_c.tolist(),
+                          "force": [[0.0, 0.0, 0.0, -load], [sc.scenario.duration + 1.0, 0.0, 0.0, -load]]}]
+    hole = {"body": "C", "point": [0.0, 0.0, len_c - cap / 2], "normal": [0.0, 0.0, -1.0]}
+    sc.add_cable(name="cord", points=[top0.tolist(), bead0.tolist()], diameter=d, EA=EA, density=cord_density,
+                 material="cord", pretension=pre,
+                 features=[{"type": "fixed", "s": 0.0, "motion": table},
+                           {"type": "knot", "s": run, "diameter": 2 * R_b, "hole": hole}])
+    sc.save(os.path.join(folder, "telescope.json"))
+    bead_seated_z = z0_c + s_b + s_c + seat[2]
+    return sc, {"m_b": m_b, "m_c": m_c, "com_b": com_b, "com_c": com_c, "land_a": land_a, "land_b": land_b,
+                "face_b": face_b, "face_c": face_c, "pos_b": pos_b, "pos_c": pos_c, "stroke_b": s_b,
+                "stroke_c": s_c, "seat": seat, "bead0": bead0, "top0": top0, "L0": L0, "EA": EA, "D": D,
+                "pull": pull, "load": load, "table": table, "settle": settle, "move": move, "hold": hold,
+                "arrive_c": arrive_c, "arrive_b": arrive_b, "ring": ring, "hold_ratio": hold_ratio,
+                "omega_dt": omega_dt, "spacing": spacing, "mu": mu, "clearance": clearance,
+                "bead_seated_z": bead_seated_z, "cols_b": cols_b, "cols_c": cols_c, "m_bead": m_bead}

@@ -132,6 +132,19 @@ surface does not (rung 2.2: 15 ug particles over a cylinder blew up within
    Which of a body's surfaces carry samples may be decided by proximity
    at t = 0 (Body.sample_margin, k_sample_near, rung 3.3): a scene's
    input never names "the land".
+   Three bodies in a stack (rung 3.5: A holds B, B holds C).  The contact
+   list is the trial's, so a sample the sweeps push into a surface it was
+   not listed on - the middle section driven into its own stop by the
+   inner one's correction - was left there and thrown back next substep;
+   after the sweeps every unlisted sample is queried again
+   (k_body_body_redetect) and one deeper than REDETECT_FRACTION of the
+   target joins the list for a second round of sweeps (none: nothing more
+   runs).  The patch friction makes its passes over EVERY pair's patches
+   together, so a middle section held by its parent takes back the drag
+   its sliding child puts on it.  And a sample's face pick is checked in
+   float64 (face_distance_checked): on a bore's sliver flats the float32
+   query picked the wrong triangle of a quad and read a sample on the
+   surface as 5.8 um deep along it.
    Last (rung 3.2), every sample is queried again against the meshes at
    the substep's final poses (k_body_body_depth, state "bb_depth_end"):
    the penetration left after the solve, which is what the resolution
@@ -2353,7 +2366,7 @@ def sample_deepest(pw: vec3d, a: int, nb: int, X: wp.array(dtype=vec3d), Q: wp.a
         q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pl), wp.float32(margin))
         if not q.result:
             continue
-        sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
+        sd, dirn, cl = face_distance_checked(pl, b, q.face, mesh[b], mverts, mfaces, vert_off, face_off, fpn)
         depth = -sd
         if depth > best:
             best = depth
@@ -2361,6 +2374,64 @@ def sample_deepest(pw: vec3d, a: int, nb: int, X: wp.array(dtype=vec3d), Q: wp.a
             cl_best = cl
             n_best = dirn
     return best, hit, cl_best, n_best
+
+
+# face_distance_checked re-examines a body-body sample's float32 face pick
+# only where the picked face puts it inside or within this of the surface.
+# 20 um: the mis-pick seen (rung 3.5) was 5.8 um on a 560:1 sliver, so a
+# point the wrong face puts 20 um out is out by at least 14 um on any face.
+CHECK_REACH = wp.constant(f64(2e-5))
+
+
+@wp.func
+def face_distance_checked(pl: vec3d, b: int, face: int, mesh_id: wp.uint64,
+                          mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                          vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int),
+                          fpn: wp.array(dtype=vec3d)):
+    """face_distance for a body-body sample, with the float32 pick of the
+    face checked in float64 (rung 3.5).
+
+    The float32 mesh query's closest point carries an error that grows with
+    a face's aspect ratio, not just its size: on a bore's flats - slivers
+    22.5 mm long and 40 um wide (1024 round a 13.2 mm bore, one row) - it
+    picked the wrong one of a quad's two triangles for a sample 5.8 um
+    from their shared diagonal.  The float64 closest point on the wrong
+    triangle is then on that diagonal, 5.8 um ALONG the bore's surface from
+    the sample, and face_feature reads it as a contact 5.8 um deep with its
+    normal along the surface (the seam guard's tolerance, 1e-6 of the face's
+    size, is 22 nm there): rung 3.5's first probe threw a 2.9 g tube across
+    its bore at 30 mm/s from rest.  So where the picked face's closest point
+    is an edge or a vertex - which is where a mis-pick lands - every face
+    whose box lies within that distance of the point is evaluated in float64
+    and the smallest distance kept (the true closest face is among them:
+    its closest point is no further).  An interior closest point (or the
+    seam guard's plane) is taken as before, so a correct pick returns
+    exactly what face_distance does; a genuine edge contact (a corner on a
+    flat, a sample on a lip) finds the same edge from its other faces at
+    the same distance.  Only a point the picked face puts inside, or
+    outside by less than CHECK_REACH, is checked: a mis-pick only ever
+    reports a point further from the surface than it is, so a point
+    reported further out than that is no contact either way, and checking
+    every sample in the margin (B's bore vertices against C's convex tube,
+    most of them a corner or an edge away) cost 6 ms a substep in rung
+    3.5's 20 k samples.  Body-body samples only: the cable queries keep
+    face_distance (known limitations)."""
+    sd, dirn, cl, feat = face_feature(pl, b, face, mverts, mfaces, vert_off, face_off, fpn)
+    if feat == 0 or sd > CHECK_REACH:
+        return sd, dirn, cl
+    h = wp.abs(sd) * f64(1.0 + 1e-6) + f64(1e-8)
+    hv = vec3d(h, h, h)
+    query = wp.mesh_query_aabb(mesh_id, to_f32(pl - hv), to_f32(pl + hv))
+    k = int(0)
+    while wp.mesh_query_aabb_next(query, k):
+        if k == face:
+            continue
+        sd2, dirn2, cl2, feat2 = face_feature(pl, b, k, mverts, mfaces, vert_off, face_off, fpn)
+        if wp.abs(sd2) < wp.abs(sd):
+            sd = sd2
+            dirn = dirn2
+            cl = cl2
+    return sd, dirn, cl
 
 
 @wp.kernel
@@ -2411,6 +2482,45 @@ def k_body_body_depth(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3d
 
 
 @wp.kernel
+def k_body_body_redetect(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3d),
+                         nb: int, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                         mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64), margin: f64,
+                         mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                         vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
+                         threshold: f64, c_body: wp.array(dtype=int), c_local_b: wp.array(dtype=vec3d),
+                         c_normal_b: wp.array(dtype=vec3d), c_depth: wp.array(dtype=f64),
+                         c_lam: wp.array(dtype=f64), done: wp.array(dtype=int)):
+    """Rung 3.5: after the normal sweeps, every sample NOT in the contact
+    list is queried again at the poses the sweeps left; one now deeper than
+    `threshold` joins the list (impulse 0, its closest point and normal from
+    this query) and clears `done`, so the sweeps run again with it.
+
+    Why: the list is the trial's - samples penetrating at the predicted
+    poses.  In a stack of stops (a collar seated on its parent's land, the
+    parent's collar seated on ITS parent's) the sweeps push the middle body
+    into the outer stop by the inner one's correction, and the outer stop's
+    samples, clear in the trial, are not in the list: rung 3.5's B was
+    driven 5 um into A's land every few substeps of the seated hold, thrown
+    back off it by the next substep's correction (a position-level
+    correction is a velocity), and bounced so for as long as the cord
+    pulled."""
+    i = wp.tid()
+    if c_body[i] >= 0:
+        return
+    a = s_body[i]
+    pw = body_point(X[a], Q[a], s_local[i])
+    best, hit, cl, dirn = sample_deepest(pw, a, nb, X, Q, mesh, bound, margin, mverts, mfaces,
+                                         vert_off, face_off, fpn)
+    if hit >= 0 and best > threshold:
+        c_body[i] = hit
+        c_depth[i] = best
+        c_local_b[i] = cl
+        c_normal_b[i] = dirn
+        c_lam[i] = f64(0.0)
+        done[0] = 0
+
+
+@wp.kernel
 def k_sample_near(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3d),
                   nb: int, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
                   mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64),
@@ -2442,6 +2552,12 @@ def k_sample_near(s_body: wp.array(dtype=int), s_local: wp.array(dtype=vec3d),
 # give back fractions of a push each time round and would otherwise run all
 # `iterations` (rung 0.4's block: twice the time of the push-only sweeps).
 BB_CONVERGED = wp.constant(f64(1e-13))
+# k_body_body_redetect adds a sample to the contact list after the sweeps
+# only if it is deeper than this fraction of the penetration target: the
+# miss it exists for (rung 3.5) was 5 um, while sub-nanometre residues of
+# the sweeps' own convergence are left to them (and to the end-depth
+# measure) rather than re-running the sweeps for them every substep.
+REDETECT_FRACTION = 0.1
 # Samples per thread of the contact list (k_contact_count / k_contact_list).
 LIST_CHUNK = 64
 
@@ -2766,18 +2882,31 @@ def k_body_body_friction(ns: int, nb: int, s_body: wp.array(dtype=int),
             continue
         b = c_body[i]
         q_rad[q] = q_rad[q] + wp.length(body_point(X[b], Q[b], c_local_b[i]) - q_cen[q]) * c_lam[i]
+    # One set of Gauss-Seidel passes over EVERY pair's patches (rung 3.5),
+    # not each pair's to convergence in turn: a body touching two others - a
+    # middle section, held by its parent while its child slides on it - takes
+    # the child's friction after its own pair with the parent was solved, and
+    # passes per pair left that drag in it, mu m_C g dt^2 / m_B a substep:
+    # rung 3.5's B crept forward at 90 um/s on a fit holding it at 2.5 x the
+    # drag.  Passing over all of them lets the parent's patch take the drag
+    # back.  With one pair (every scene before rung 3.5) this is the same
+    # arithmetic in the same order: one pass if it has one patch, else
+    # PATCH_PASSES stopped on convergence.
+    total = int(0)
     for k in range(nb * nb):
-        npk = p_np[k]
-        if npk == 0:
-            continue
-        a = k / nb
-        b = k - a * nb
-        mu = mu_table[bmat[a], bmat[b]]
-        passes = int(1)
-        if npk > 1:
-            passes = PATCH_PASSES
-        for it in range(passes):
-            moved = f64(0.0)               # the largest correction this pass made at a patch
+        total += p_np[k]
+    passes = int(1)
+    if total > 1:
+        passes = PATCH_PASSES
+    for it in range(passes):
+        moved = f64(0.0)                   # the largest correction this pass made at a patch
+        for k in range(nb * nb):
+            npk = p_np[k]
+            if npk == 0:
+                continue
+            a = k / nb
+            b = k - a * nb
+            mu = mu_table[bmat[a], bmat[b]]
             for j in range(npk):
                 q = k * PATCH_MAX + j
                 Lam = q_lam[q]
@@ -2852,9 +2981,11 @@ def k_body_body_friction(ns: int, nb: int, s_body: wp.array(dtype=int),
                         angle[a] = anga2
                         Q[b] = Qb2
                         angle[b] = angb2
-            # converged (the same decision every run: deterministic)
-            if it > 0 and moved < BB_CONVERGED:
-                break
+        # converged (the same decision every run: deterministic)
+        if it > 0 and moved < BB_CONVERGED:
+            break
+    for k in range(nb * nb):
+        npk = p_np[k]
         ft = vec3d()
         for j in range(npk):
             ft = ft + q_P[k * PATCH_MAX + j]
@@ -3017,6 +3148,14 @@ class Solver:
         self._build_bodies()
         self._build_cables()
         self._build_samples()
+        # The re-detect after the sweeps (rung 3.5, k_body_body_redetect) is
+        # for a contact chain - a moving body pushed by another moving body's
+        # correction into a stop it was clear of in the trial.  With fewer
+        # than two moving bodies that have meshes there is no chain, and the
+        # extra query of every sample is not made: every scene before rung
+        # 3.5 runs exactly as it did.
+        self.bb_chain = sum(1 for bd, tm in zip(self.bodies, self.trimeshes)
+                            if bd.kind != "fixed" and tm is not None) >= 2
         self._build_coupling()
         self._lay_contacts()
 
@@ -3372,6 +3511,25 @@ class Solver:
         self.q_L = wp.zeros(nq, dtype=f64, device=DEVICE)
         self.c_patch = wp.full(n, -1, dtype=int, device=DEVICE)   # each contact's patch
 
+    def _redetect(self):
+        """Rung 3.5: k_body_body_redetect, then the list rebuilt and the sweeps
+        run again (they return at once unless it added a contact)."""
+        nb, nch = self.nb, self.n_list_chunks
+        self.bb_done.fill_(1)
+        wp.launch(k_body_body_redetect, dim=self.ns, device=DEVICE, inputs=[
+            self.s_body, self.s_local, nb, self.X, self.Q, self.mesh_id, self.bound, self.settings.contact_margin,
+            self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn,
+            REDETECT_FRACTION * self.settings.penetration_target,
+            self.c_body, self.c_local_b, self.c_normal_b, self.c_depth, self.c_lam, self.bb_done])
+        wp.launch(k_contact_count, dim=nch, device=DEVICE, inputs=[self.c_body, self.ns, self.c_cnt])
+        wp.launch(k_contact_offsets, dim=1, device=DEVICE, inputs=[self.c_cnt, nch, self.c_off, self.c_count])
+        wp.launch(k_contact_list, dim=nch, device=DEVICE, inputs=[self.c_body, self.ns, self.c_off, self.c_list])
+        for _ in range(self.settings.iterations):
+            wp.launch(k_body_body_solve, dim=1, device=DEVICE, inputs=[
+                self.ns, self.s_body, self.s_local, self.c_body, self.c_local_b, self.c_normal_b,
+                self.kind, self.X, self.Q, self.inv_m, self.invI_body, self.axis,
+                self.angle, self.Q0, self.c_lam, self.c_list, self.c_count, self.bb_done])
+
     def _samples_near(self, i, pts, margin):
         """Which of body i's candidate samples `pts` (its com frame) lie
         within `margin` of another body at the initial poses (rung 3.3,
@@ -3538,6 +3696,14 @@ class Solver:
                     self.ns, self.s_body, self.s_local, self.c_body, self.c_local_b, self.c_normal_b,
                     self.kind, self.X, self.Q, self.inv_m, self.invI_body, self.axis,
                     self.angle, self.Q0, self.c_lam, self.c_list, self.c_count, self.bb_done])
+            # Re-detect (rung 3.5, k_body_body_redetect): samples the sweeps
+            # pushed into a surface they were not listed on join the list
+            # and the sweeps run again; with none, `done` stays set and
+            # nothing more is launched to any effect (the same arithmetic as
+            # before, bit for bit).  Only where two moving bodies have
+            # meshes (Solver.bb_chain).
+            if self.bb_chain:
+                self._redetect()
             wp.launch(k_body_body_friction, dim=1, device=DEVICE, inputs=[
                 self.ns, nb, self.s_body, self.c_body, self.c_local_b, self.c_normal_b, self.c_lam,
                 self.kind, self.X, self.Q, self.Xp, self.Qp, self.inv_m, self.invI_body, self.axis,

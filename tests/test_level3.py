@@ -528,3 +528,141 @@ def test_3_4_collar_seat(tmp_path):
     print(f"  over the hold the child moved {still * 1e9:.3f} nm")
     assert still < target
 
+
+
+def test_3_5_telescope(tmp_path):
+    """Rung 3.5: three nested tubes with hard stops only, pulled from the
+    innermost - the dumb telescope (level3.telescope: mk2's A fixed, B and
+    C free, each child's base collar 50 um inside its parent's relief and
+    its tube 50 um inside the parent's mouth land; gravity ACROSS the axis,
+    so each section rests on its parent's low side and friction - mu 0.1
+    at every fit - holds or drags it; a 2 N load on C against the pull, a
+    stand-in for a blade's LED and sheath; mk2's 0.36 mm Spectra-like cord
+    from a prescribed-displacement end on C's axis into C's neck to a knot
+    bead under its cap).  The end moves on ONE minimum-jerk curve by the
+    two strokes plus the stretch to a 6 N pull, then holds.  Nothing in
+    the scene says which section moves when, or where any land is.
+
+    Why C seats first (the scene's reasoning, checked there): sliding, C
+    drags B forward by mu m_C g; A holds B back by up to mu (m_B + m_C) g,
+    since B carries C's weight onto A - (m_B + m_C) / m_C, ~2.5 x the
+    drag with one mu.  So B
+    stays put until C's collar is on B's land and the cord pulls B through
+    it.
+
+    Pass (the ladder's, every reference from the scene's parameters and
+    meshes):
+    - THE ORDER: C's collar reaches B's land (its face within the
+      penetration target of the land's face) before B's reaches A's; and B
+      does not move before C's collar reaches B's land - B's axial travel
+      until then under the penetration target, 1 um.  Why that tolerance:
+      a B that friction failed to hold would travel with C, millimetres;
+      a held B moves only by what a stuck contact gives (rung 2.6: tens of
+      nanometres of pitch on its contact face), and 1 um is the scale the
+      solver claims positions to (the resolution target).  C's travel when
+      it gets there is its stroke within one particle spacing.
+    - THEN TOGETHER: from C's arrival on, C's face never stands off B's
+      land by more than a particle spacing (B is kicked ahead by the
+      arrival - the collision is inelastic, the cord then accelerates the
+      pair past the end's speed and the load pulls C back while B coasts
+      on A's friction; printed - and C catches it up), and when B's collar
+      reaches A's land, C is on B's.
+    - THE FINAL LENGTHS: at the end B's travel is its stroke (A's land face
+      less B's collar face, from the meshes and the start poses) and C's
+      travel relative to B is its stroke, each within one particle spacing
+      - and, sharper, each face within the penetration target of its land
+      (seated: neither short of it nor in it).
+    Also checked: no contact deeper than the penetration target at the end
+    of any substep (the `penetration` measure); before C arrives the cord
+    carries the load plus C's friction on average (C pulled, not thrown);
+    and printed, how the stops share the pull at the end: the cord's
+    tension against EA (l / L0 - 1) for the seated bead, and each land's
+    load (the contact impulses / dt^2) against the cord's pull less the
+    load (both lands carry it: C presses B's land, B presses A's)."""
+    from involve.monitors import Monitors
+    from involve.scene import piecewise
+    from involve.solver import quat_rotate
+    import time
+    sc, ans = level3.telescope(str(tmp_path))
+    target = sc.solver.penetration_target
+    spacing = ans["spacing"]
+    dt = sc.solver.substep
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    ia, ib, ic = sol.body_index["A"], sol.body_index["B"], sol.body_index["C"]
+    nb = sol.nb
+    com_b, com_c = sol.body_com[ib], sol.body_com[ic]
+    print(f"m_B {ans['m_b'] * 1e3:.4f} g, m_C {ans['m_c'] * 1e3:.4f} g, {sol.ns} samples, {sol.n} particles; strokes "
+          f"B {ans['stroke_b'] * 1e3:.4f} mm, C {ans['stroke_c'] * 1e3:.4f} mm; A holds B at {ans['hold_ratio']:.3f} x "
+          f"C's drag; C arrives at {ans['arrive_c'] * 1e3:.1f} mm/s, B at {ans['arrive_b'] * 1e3:.2f} mm/s; the ring "
+          f"{ans['ring']:.3f} N under the {ans['load']} N load")
+    X0 = sol.X.numpy().copy()
+    rec = {key: [] for key in ("t", "gcb", "gba", "zb", "zc", "T", "depth", "lcb", "lba")}
+    t_start = time.time()
+    for s in range(int(round(sc.scenario.duration / dt))):
+        sol.substep()
+        X, Q = sol.X.numpy(), sol.Q.numpy()
+        fc = X[ic] + quat_rotate(Q[ic], np.array([0.0, 0.0, ans["face_c"]]) - com_c)
+        lb = X[ib] + quat_rotate(Q[ib], np.array([0.0, 0.0, ans["land_b"]]) - com_b)
+        fb = X[ib] + quat_rotate(Q[ib], np.array([0.0, 0.0, ans["face_b"]]) - com_b)
+        pl = sol.p_lam.numpy()
+        rec["t"].append(sol.time)
+        rec["gcb"].append(lb[2] - fc[2])
+        rec["gba"].append(ans["land_a"] - fb[2])
+        rec["zb"].append(X[ib][2] - X0[ib][2])
+        rec["zc"].append(X[ic][2] - X0[ic][2])
+        rec["T"].append(float(sol.tension.numpy()[sol.n - 2]))
+        rec["depth"].append(float(sol.c_depth_end.numpy()[:sol.ns].max()))
+        rec["lcb"].append(float(pl[ic * nb + ib] + pl[ib * nb + ic]))
+        rec["lba"].append(float(pl[ib * nb + ia]))
+        if s % 10 == 9:
+            mon.check(sol.state())
+    r = {key: np.array(v) for key, v in rec.items()}
+    t, gcb, gba, zb, zc, T = r["t"], r["gcb"], r["gba"], r["zb"], r["zc"], r["T"]
+    print(f"  {time.time() - t_start:.1f} s for {len(t)} substeps")
+    assert np.all(np.isfinite(T))
+
+    # The order.
+    seated_c = np.flatnonzero(gcb < target)
+    seated_b = np.flatnonzero(gba < target)
+    assert len(seated_c), "C never reached B's land"
+    assert len(seated_b), "B never reached A's land"
+    kc, kb = seated_c[0], seated_b[0]
+    print(f"  C reaches B's land at t = {t[kc]:.4f} s, having travelled {zc[kc] * 1e3:.6f} mm (stroke "
+          f"{ans['stroke_c'] * 1e3:.6f}); B then {zb[kc] * 1e9:+.2f} nm (most before {np.abs(zb[:kc]).max() * 1e9:.2f} nm)")
+    print(f"  B reaches A's land at t = {t[kb]:.4f} s; C's face then {gcb[kb] * 1e9:+.2f} nm off B's land")
+    assert kc < kb
+    assert np.abs(zb[:kc]).max() < target
+    assert abs(zc[kc] - ans["stroke_c"]) < spacing
+    # Then together.
+    back = gcb[kc:].max()
+    kback = kc + int(np.argmax(gcb[kc:]))
+    print(f"  after C's arrival its face stood off B's land by at most {back * 1e6:.3f} um (t = {t[kback]:.4f} s)")
+    assert back < spacing
+    assert abs(gcb[kb]) < spacing
+    # The final lengths.
+    print(f"  final: B travelled {zb[-1] * 1e3:.6f} mm (stroke {ans['stroke_b'] * 1e3:.6f}), C relative to B "
+          f"{(zc[-1] - zb[-1]) * 1e3:.6f} mm (stroke {ans['stroke_c'] * 1e3:.6f}); faces off their lands "
+          f"C {gcb[-1] * 1e9:+.2f} nm, B {gba[-1] * 1e9:+.2f} nm")
+    assert abs(zb[-1] - ans["stroke_b"]) < spacing
+    assert abs((zc[-1] - zb[-1]) - ans["stroke_c"]) < spacing
+    assert abs(gcb[-1]) < target and abs(gba[-1]) < target
+    # Penetration.
+    print(f"  deepest contact at a substep's end {r['depth'].max() * 1e9:.2f} nm (t = {t[np.argmax(r['depth'])]:.4f})")
+    assert r["depth"].max() < target
+    # Before C's arrival the cord carries the load and C's friction (mean).
+    f_c = ans["mu"] * ans["m_c"] * level3.G
+    moving = (t > ans["settle"]) & (np.arange(len(t)) < kc)
+    print(f"  before C's arrival: tension mean {T[moving].mean():.6f} N against load + mu m_C g = "
+          f"{ans['load'] + f_c:.6f} N; range {T[moving].min():.6f}..{T[moving].max():.6f}")
+    assert abs(T[moving].mean() / (ans["load"] + f_c) - 1.0) < 0.02
+    # How the stops share the pull at the end (printed).
+    top = np.array([ans["top0"][2] + piecewise(ans["table"], tt)[2] for tt in t])
+    T_seat = ans["EA"] * ((top - ans["bead_seated_z"]) / ans["L0"] - 1.0)
+    hold = t > ans["settle"] + ans["move"]
+    print(f"  hold: tension {T[hold].min():.5f}..{T[hold].max():.5f} N against the seated {T_seat[hold].min():.5f} N; "
+          f"B's land {r['lcb'][hold].min() / dt ** 2:.4f}..{r['lcb'][hold].max() / dt ** 2:.4f} N, A's land "
+          f"{r['lba'][hold].min() / dt ** 2:.4f}..{r['lba'][hold].max() / dt ** 2:.4f} N, against T - load "
+          f"{(T[hold] - ans['load']).mean():.4f} N")
+    print(f"  events {[e.as_dict() for e in mon.events]}")
+    assert not [e for e in mon.events if e.monitor == "knot_through"]
