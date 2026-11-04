@@ -688,6 +688,26 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   `follow` of a crawling drive is not a jam.  The motor branch (a stall
   while the expected motion is absent) has not been run: no rung has a
   motor yet.
+- `path_invalid` (check.py) runs on the CPU only (numpy / scipy exact
+  queries, proximity.MeshQuery): ~1.5 s on rung 2.4's 340k-face drum, so a
+  level-5 scene's check may take minutes.  It judges each cable against the
+  bodies at t = 0 only; cable-against-cable crossings (two routes laid
+  through each other) are not checked - the solver has no cable-cable
+  contact either.  A cable wholly inside a body with no particle within
+  reach of its surface is found by one ray-parity test of its first
+  particle.
+- `lay.taut` projects each point against the faces within its clearance
+  plus a skin (a Verlet list), so it assumes the route starts outside every
+  mesh or within reach of its surface; a hand-laid point deep inside a body
+  is not lifted out.  It costs ~5x level2.taut_lay's analytic relaxation
+  (48 s against 10 s on rung 2.4's climb).
+- The runner (run.py) checks the monitors once per output frame: an event
+  is timed to the frame its condition first holds in.  A scene that needs
+  an event timed finer raises its output rate.
+- On Warp's CPU backend (INVOLVE_CPU=1) `Solver.state()`'s arrays are views
+  of the solver's buffers, which the next substep overwrites; a caller that
+  keeps states copies them (the trajectory does).  On the GPU they are host
+  copies already.
 
 ## Design record
 
@@ -1714,3 +1734,75 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   The interference run is the slow one (3864 touching samples every sweep,
   ~0.3 s a substep on a shared GPU, 163 s); the two sliding runs ~16 s
   each.
+
+- 2026-11-04 (prep P.2): Involve's CPU tools.  New modules, no physics
+  changed, no scene field added; one new file format (the trajectory).
+  (1) involve/meshing.py: revolve and groove_profile (from scenes/level2),
+  ring_revolve (from level3), and level2.grooved_drum generalised into
+  grooved_revolve(zones, sections, arc_segments, joins, bottom, top) -
+  several grooved zones along one axis, each its own helix (r_w, pitch,
+  groove, turns, plain periods, hand, phase, z0), joined by revolved
+  flange / separator profiles and closed by fans to the axis or by a bore.
+  A left-handed zone is built with its columns running backwards round the
+  axis (its groove rises along z either way) and its faces turned, and
+  every strip is wound outward as it is laid, so the solid is consistently
+  wound by construction (trimesh's winding repair needs networkx, which
+  this environment lacks).  With one zone and the default ends it is
+  rung 2.4's drum vertex for vertex; level2.grooved_drum is now that call.
+  Proved: every STL the ladder's generators write (94 files from 66 scene
+  calls, every parametrisation levels 0 - 3 run, tests/ladder_scenes.py)
+  is byte-identical to what the generators at commit 2f27cb0 write (the
+  test takes the old generators from git).  A two-zone drum (hub zone
+  left-handed at r 7.26 mm with a 0.3 rad phase, barrel right-handed at
+  11.0 mm, a flange, a 2.5 mm bore): watertight; each zone's resting helix
+  0.66 - 0.87 um inside a cord radius of the mesh, within the groove arc's
+  facet sag (1.01 um); the reversed-hand helix cuts the ridges (to 42 um
+  inside).  (2) involve/proximity.py: exact point / segment queries on
+  watertight meshes in float64 without Warp (candidates through a k-d tree
+  of small faces' centres and a box test of big ones; Ericson's closest
+  point with the feature it lies on; the side from that feature's
+  angle-weighted pseudo-normal, as the solver signs; segment crossings by
+  Moller-Trumbore; ray parity for points out of reach).  (3) involve/lay.py:
+  `resample` moved from solver.py (the solver imports it: the CPU tools
+  place particles exactly where the solver does), and `taut(points,
+  meshes, radius, held)`: taut_lay's coarse-to-fine relaxation, pass for
+  pass, projecting onto the meshes instead of the groove's analytic
+  section, held points kept and each run between them relaxed alone.  On
+  rung 2.4's hand-laid climb against the drum's STL it reproduces
+  level2.taut_lay's route within 0.185 um (mean 0.073 um; 326 points; the
+  mesh's chord sag and the STL's float32).  (4) involve/check.py:
+  path_invalid(scene) - every cable resampled at the scene's spacing, each
+  particle at its radius (a knot's bead), the meshes at their poses; a
+  particle closer than its radius less the penetration target (or inside),
+  or a segment crossing a surface, is invalid; one event per (cable, body)
+  at t = 0 with the first offending segment, the crossing point, the count
+  of crossing segments and deep particles, and the deepest.  It judges the
+  route as LAID, before the solver's k_lay_contacts lands pretensioned
+  particles within LAY_TOUCH (1 um, the default target) of a surface onto
+  it: a particle the lay would have to move further is the invalid route
+  itself.  Every segment is tested, not only those longer than a wall: the
+  scene declares no wall thickness.  Silent on every ladder scene (least
+  margins -0.31 um, rung 1.6's lip at half spacing, to +258 um); fires on
+  rung 1.3's plate with the cord moved 1 mm past the hole's edge (one
+  event, 2 segments crossing, the first on a face of the plate inside
+  its annulus) and on rung 1.5's bead laid in the hole at the plate's
+  mid-plane (one particle, the bead, 0.144 mm = R_b - R_h deep, nothing
+  crossing) and inside the wall (0.860 mm = R_b + t / 2, inside).  (5)
+  involve/trajectory.py: trajectory.npz, format version 1 (key
+  `involve_trajectory`; the reader refuses another): per frame t, body
+  X Q V W angle, particle x, tension, ctype, cbody, reaction, bb_depth_end,
+  float64 / int32, with a JSON meta (body names, each cable's particle
+  range and laid arc positions, sample count, substep, the output
+  interval).  Written and read back bit for bit.  (6) involve/run.py:
+  `python3 -m involve.run scene.json --out DIR [--duration] [--no-check]`
+  - load, path_invalid (any event: refuse, write events.csv and
+  summary.md, exit 2, no solver built), solve with the monitors checked
+  each output frame, write trajectory.npz, events.csv, summary.md; an
+  aborted run writes what it has and re-raises.  Run end to end on Warp's
+  CPU backend in the test (rung 1.3, 20 ms): its frames equal a fresh
+  solver's states bit for bit.  (7) involve/measure.py: material_crossing
+  (rung 2.4's payout marker, any axis), windowed / eight_periods,
+  least_squares_ratio, polyline_length, stretch - for level 4; the ladder's
+  own tests keep their inline versions, so their recorded measures are
+  untouched (they would need a GPU re-run to prove otherwise).
+  tests/test_tools.py (CPU), 162 s.

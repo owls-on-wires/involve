@@ -86,6 +86,21 @@ pitch, z0, z1, hand, phase, axis_origin, axis} in the body's scene frame:
 the resting cord centre runs at `radius` from the axis, along z = z0 +
 hand x pitch x psi / 2 pi at angle phase + psi about it, psi from 0 until
 z reaches z1.  Only the monitor reads them; contact is the mesh's.
+A drum with several zones (involve.meshing.grooved_revolve, rung P.2)
+gives one entry per zone, each with its own radius, pitch, hand and phase.
+
+Rung P.2 added no scene field.  What it added around the format:
+
+- `check.path_invalid(scene)` reads a scene as the solver will start it -
+  each cable resampled at `solver.spacing` (lay.resample, the solver's
+  own), each particle at its radius (the cord's, a knot's bead), each body's
+  mesh at its pose - and reports a cable laid into a body (a particle
+  closer than its radius less `solver.penetration_target`) or a segment
+  crossing a body's surface, one `path_invalid` event per (cable, body).
+  `python3 -m involve.run` refuses to start on any.
+- A run's output is a folder: `trajectory.npz` (involve/trajectory.py,
+  format version 1, its own `involve_trajectory` version key), with
+  `events.csv` and `summary.md` beside it (monitors.write_*).
 """
 
 import json

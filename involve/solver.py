@@ -242,6 +242,7 @@ import numpy as np
 import trimesh
 
 from . import gpu
+from .lay import resample  # noqa: F401 (moved there, rung P.2; Solver._build_cables uses it)
 from .scene import Scene, piecewise
 
 wp = gpu.warp()
@@ -3021,18 +3022,9 @@ def quat_rotate_inv(q, v):
     return quat_rotate(np.array([-q[0], -q[1], -q[2], q[3]]), v)
 
 
-def resample(points, spacing):
-    """Particles along a polyline, evenly spaced, the ends kept."""
-    P = np.asarray(points, float)
-    seg = np.linalg.norm(np.diff(P, axis=0), axis=1)
-    L = seg.sum()
-    n = max(1, int(round(L / spacing)))
-    s = np.linspace(0.0, L, n + 1)
-    cum = np.concatenate([[0.0], np.cumsum(seg)])
-    out = np.empty((n + 1, 3))
-    for k in range(3):
-        out[:, k] = np.interp(s, cum, P[:, k])
-    return out, s
+# resample (particles along a polyline, evenly spaced, the ends kept) lives
+# in lay.py since rung P.2 (imported at the top), so the CPU tools place
+# particles exactly where the solver does without importing Warp.
 
 
 def pseudo_normals(tm):

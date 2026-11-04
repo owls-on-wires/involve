@@ -18,6 +18,7 @@ import os
 import numpy as np
 
 from involve import Scene
+from involve.meshing import ring_revolve  # noqa: F401 (moved there, rung P.2)
 
 G = 9.81
 
@@ -448,61 +449,6 @@ def tilt_tube(folder, span=20e-3, clearance=0.05e-3, band=3e-3, relief=0.5e-3, l
                 "lever": lever, "load": load, "ramp": ramp, "point": point, "columns": cols,
                 "r_band": r_band, "r_bore": r_bore, "bore_sections": outer_sections, "mu": mu,
                 "n_band_vertices": len(Vb)}
-
-
-def ring_revolve(rings):
-    """A watertight solid of revolution about z from a closed loop of RINGS,
-    each (r, z, sections, phase, on_circle): `sections` vertices at the
-    angles (k + phase) 2 pi / sections, on the circle of radius r if
-    on_circle, else at r / cos(pi / sections) so the ring's FLATS are at r
-    (its apothem, as level2.revolve and tube_mesh's bore).  Consecutive
-    rings (the last back to the first) are joined by a strip: quads where
-    the two rings have the same vertex angles, else a zip - triangles
-    marched round both rings in order of angle, so a 64-gon neck can meet a
-    180-column tube in one face (rung 3.4: a knot's seat costs per rim
-    feature, rung 2.3, and a sampled outside needs the columns its
-    clearance and faceting set, sample_columns).  Returned as a trimesh
-    with its winding fixed (the caller checks it is watertight)."""
-    import trimesh
-    V, start, ang = [], [], []
-    for r, z, n, phase, on_circle in rings:
-        a = (np.arange(n) + phase) * 2 * math.pi / n
-        rv = r if on_circle else r / math.cos(math.pi / n)
-        start.append(sum(len(v) for v in V))
-        ang.append(a)
-        V.append(np.stack([rv * np.cos(a), rv * np.sin(a), np.full(n, z)], axis=1))
-    F = []
-    m = len(rings)
-    for k in range(m):
-        k2 = (k + 1) % m
-        A, B = ang[k], ang[k2]
-        na, nb = len(A), len(B)
-        oa, ob = start[k], start[k2]
-        if na == nb and np.allclose(A, B):
-            for j in range(na):
-                j2 = (j + 1) % na
-                F += [[oa + j, ob + j, ob + j2], [oa + j, ob + j2, oa + j2]]
-            continue
-        # The zip: from A's vertex 0 and the last of B's at or before its
-        # angle, advance whichever ring's next vertex comes first round the
-        # axis, one triangle a step, until both are back where they began.
-        j0 = int(np.searchsorted(B, A[0], side="right")) - 1   # -1: B's last, a turn back
-        a_un = np.concatenate([A, [A[0] + 2 * math.pi]])
-        b_idx = [(j0 + s) % nb for s in range(nb + 1)]
-        b_un = np.array([B[j] + 2 * math.pi * ((j0 + s) // nb) for s, j in zip(range(nb + 1), b_idx)])
-        i = j = 0
-        while i < na or j < nb:
-            adv_a = j >= nb or (i < na and a_un[i + 1] <= b_un[j + 1])
-            ai, bj = oa + i % na, ob + b_idx[j]
-            if adv_a:
-                F.append([ai, bj, oa + (i + 1) % na])
-                i += 1
-            else:
-                F.append([ai, bj, ob + b_idx[j + 1]])
-                j += 1
-    tm = trimesh.Trimesh(vertices=np.concatenate(V), faces=np.array(F), process=True)
-    trimesh.repair.fix_normals(tm)
-    return tm
 
 
 def land_tube(r_bore, r_land, r_out, bore_length, land_length, sections):

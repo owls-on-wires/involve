@@ -9,6 +9,7 @@ import os
 import numpy as np
 
 from involve import Scene
+from involve.meshing import groove_profile, grooved_revolve, revolve  # noqa: F401 (moved there, rung P.2)
 from involve.solver import COUPLING_LIMIT
 from level1 import G, _rotation_between, pulley_cylinder
 
@@ -134,34 +135,6 @@ def atwood_travel(ans, L1_0, L2_0, v0, t):
     w = math.sqrt(2 * ans["lam"] * ans["g"] / ans["M"])
     t = np.asarray(t, float)
     return (A / w ** 2) * (np.cosh(w * t) - 1.0) + (v0 / w) * np.sinh(w * t)
-
-
-def revolve(profile, sections):
-    """A solid of revolution about z, in its own frame: `profile` a closed
-    loop of (r, z) points, every r > 0 (the solid has a bore on its axis),
-    swept as a regular `sections`-gon whose FLAT sides are at each r (its
-    apothem is r, as level1.holed_plate's hole: a bead resting on a bore's
-    rim rests on its flats, at the radius the scene names).  Built face by
-    face - each profile edge a strip of quads round the axis - so it needs no
-    polygon or boolean library; returned as a trimesh with its winding fixed
-    (the caller checks it is watertight)."""
-    import trimesh
-    prof = np.asarray(profile, float)
-    m = len(prof)
-    a = (np.arange(sections) + 0.5) * 2 * math.pi / sections
-    scale = 1.0 / math.cos(math.pi / sections)           # circumradius from the apothem
-    V = np.concatenate([np.stack([r * scale * np.cos(a), r * scale * np.sin(a), np.full(sections, z)], axis=1)
-                        for r, z in prof])
-    F = []
-    for k in range(m):
-        k2 = (k + 1) % m
-        for j in range(sections):
-            j2 = (j + 1) % sections
-            p, q, s, t = k * sections + j, k2 * sections + j, k2 * sections + j2, k * sections + j2
-            F += [[p, q, s], [p, s, t]]
-    tm = trimesh.Trimesh(vertices=V, faces=np.array(F), process=True)
-    trimesh.repair.fix_normals(tm)
-    return tm
 
 
 def bobbin(radius_out, height, radius_neck, neck, radius_bore, sections):
@@ -337,43 +310,6 @@ def _quat_matrix(q):
                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 
-def groove_profile(r_w, pitch, groove_radius, groove_depth, diameter, arc_segments):
-    """One period of a drum zone's groove, as rows (radius, zeta) with zeta
-    the axial offset from the groove's centre, from -pitch / 2 (the middle of
-    a ridge) up to (not including) +pitch / 2, zeta non-decreasing.  The
-    groove is cut as mk2's build.zone_groove cuts it (radiant-strike-mk2
-    mechanics._drum): a circle of `groove_radius` round a centre on which
-    the crest stands `groove_depth` - d / 2 high, so the circle is cut down
-    to its equator and the walls above it are straight (a ball-end cutter's
-    shank), the crests flat between grooves.  The one change from mk2's
-    convention is where the cord centre sits: mk2 puts the cutter's centre
-    on the winding radius, but a cord of radius r in a groove of radius rho
-    rests on the groove's bottom with its centre rho - r inside the cutter's
-    centre.  Here the RESTING cord centre is on `r_w` (the winding radius
-    the payout is computed with), so the cutter's centre is at r_w + rho -
-    r.  Returns (rows, Rg, Rc, half-width of the groove at the crest)."""
-    r = diameter / 2
-    rho = groove_radius
-    Rg = r_w + rho - r                    # the cutter's centre
-    Rc = Rg + groove_depth - r            # the crest
-    if Rc >= Rg:                          # cut to the equator, straight walls above it
-        a_e, wall = math.pi / 2, True
-    else:
-        a_e, wall = math.acos((Rg - Rc) / rho), False
-    w = rho * math.sin(a_e)
-    if 2 * w >= pitch:
-        raise ValueError(f"no ridge: the groove is {2 * w * 1e3:.3f} mm wide at the crest on a {pitch * 1e3:.3f} mm pitch")
-    rows = [(Rc, -pitch / 2), (Rc, -w)]
-    for a in np.linspace(-a_e, a_e, arc_segments + 1):
-        rows.append((Rg - rho * math.cos(a), rho * math.sin(a)))
-    if wall:
-        rows.append((Rc, w))
-    else:
-        rows.pop()                         # the arc's last point is the crest corner itself
-        rows.append((Rc, w))
-    return rows, Rg, Rc, w
-
-
 def clear_of_profile(rows, pitch, c, dist, passes=50):
     """Move the cross-section point c = (radius, zeta) out of the groove
     profile `rows` (groove_profile: one period, repeated a period either
@@ -488,7 +424,9 @@ def _relax(X, to_section, from_section, rows, pitch, dist, iters, step):
 
 def grooved_drum(r_w, pitch, groove_radius, groove_depth, diameter, turns, sections=1024, arc_segments=16,
                  plain=2, plain_top=None):
-    """A drum with one single-start, right-handed helical groove of `turns`
+    """(Now one call of involve.meshing.grooved_revolve, which it was
+    generalised into at rung P.2: one zone, flat ends fanned to the axis.)
+    A drum with one single-start, right-handed helical groove of `turns`
     whole turns (rung 2.4), as a watertight trimesh in its own frame: axis
     along z through the origin.  The groove's resting cord centre (the
     winding radius `r_w`) runs along
@@ -520,81 +458,12 @@ def grooved_drum(r_w, pitch, groove_radius, groove_depth, diameter, turns, secti
     the turns its cord is wound for leaves the rest of the barrel plain,
     at the crest's radius).  Returns (trimesh, info) with the radii and the
     groove's helix."""
-    import trimesh
-    rows1, Rg, Rc, w = groove_profile(r_w, pitch, groove_radius, groove_depth, diameter, arc_segments)
-    K = len(rows1)
-    if plain_top is None:
-        plain_top = plain
-    P = plain + turns + plain_top
-    zb = -plain * pitch                                  # the first period's groove-centre zeta
-    rad = []
-    zeta = []
-    for q in range(P):
-        groove = plain <= q < plain + turns
-        for (rr, zz) in rows1:
-            rad.append(rr if groove else Rc)
-            zeta.append(zb + q * pitch + zz)
-    rad.append(Rc)
-    zeta.append(zb + P * pitch - pitch / 2)
-    rad, zeta = np.array(rad), np.array(zeta)
-    M = len(rad)
-    n = sections
-    z_bot, z_top = -pitch, (turns + plain_top - plain) * pitch + pitch
-    th = 2 * math.pi * np.arange(n) / n
-    # Every moved vertex must be a plain one, and every column must reach both
-    # ends (so each has its rim point).
-    Z = zeta[None, :] + pitch * th[:, None] / (2 * math.pi)
-    # A plain vertex within `snap` of an end is moved onto it too: left in
-    # place it would make a sliver of a facet that the STL's float32 and the
-    # loader's vertex merge (1e-8 m) collapse into a hole.
-    snap = 1e-6
-    moved = (Z <= z_bot + snap) | (Z >= z_top - snap)
-    assert np.all(rad[None, :].repeat(n, 0)[moved] == Rc), "a groove row would be moved onto an end"
-    assert np.all(Z[:, 0] < z_bot) and np.all(Z[:, -1] > z_top)
-    ids = -np.ones((n, M), np.int64)
-    V = []
-    for j in range(n):
-        for k in range(M):
-            if moved[j, k]:
-                continue
-            if k > 0 and not moved[j, k - 1] and rad[k] == rad[k - 1] and zeta[k] == zeta[k - 1]:
-                ids[j, k] = ids[j, k - 1]           # a plain period's wall row: the same point as the row before
-            else:
-                ids[j, k] = len(V)
-                V.append((rad[k] * math.cos(th[j]), rad[k] * math.sin(th[j]), Z[j, k]))
-    rim_bot = len(V) + np.arange(n)
-    V += [(Rc * math.cos(t), Rc * math.sin(t), z_bot) for t in th]
-    rim_top = len(V) + np.arange(n)
-    V += [(Rc * math.cos(t), Rc * math.sin(t), z_top) for t in th]
-    c_bot, c_top = len(V), len(V) + 1
-    V += [(0.0, 0.0, z_bot), (0.0, 0.0, z_top)]
-
-    def vid(j, k):
-        if j == n:                                       # once round: column 0, one period up
-            j, k = 0, k + K
-        if k >= M:                                       # past the last row: above z_top (asserted)
-            return rim_top[j]
-        if ids[j, k] >= 0:
-            return ids[j, k]
-        return rim_bot[j] if Z[j, k] <= z_bot + snap else rim_top[j]
-
-    F = []
-    for j in range(n):
-        for k in range(M - 1):
-            a, b, c, d = vid(j, k), vid(j + 1, k), vid(j + 1, k + 1), vid(j, k + 1)
-            for tri in ((a, b, c), (a, c, d)):
-                if len(set(tri)) == 3:
-                    F.append(tri)
-    for j in range(n):
-        F.append((c_bot, rim_bot[(j + 1) % n], rim_bot[j]))
-        F.append((c_top, rim_top[j], rim_top[(j + 1) % n]))
-    tm = trimesh.Trimesh(vertices=np.array(V), faces=np.array(F), process=False)
-    trimesh.repair.fix_normals(tm)
-    info = {"Rg": Rg, "Rc": Rc, "w": w, "z0": 0.0, "z1": turns * pitch, "z_bot": z_bot, "z_top": z_top,
-            "rows_per_pitch": K}
-    return tm, info
-
-
+    tm, (info,) = grooved_revolve([{"r_w": r_w, "pitch": pitch, "groove_radius": groove_radius,
+                                    "groove_depth": groove_depth, "diameter": diameter, "turns": turns,
+                                    "plain": plain, "plain_top": plain_top}],
+                                  sections=sections, arc_segments=arc_segments)
+    keep = ("Rg", "Rc", "w", "z0", "z1", "z_bot", "z_top", "rows_per_pitch")
+    return tm, {k: info[k] for k in keep}
 
 
 def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=0.20e-3, diameter=0.36e-3,
@@ -871,7 +740,7 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
         touch = np.nonzero(moved > 0)[0]
         kT_ = int(touch.max())
         return (wound[:k0], taut, kT_, float(np.abs(Csec[touch, 1]).max()),
-                run_clearance(np.array(wound[:k0] + list(taut[:kT_ + 1])), taut[kT_], E))
+                run_clearance(np.array(wound[:k0] + list(taut[:kT_ + 1])), taut[kT_], E), Xg)
 
     def run_clearance(W, T0_, E_):
         """How close the straight run from the take-off T0_ to the fairlead
@@ -888,7 +757,8 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
         a_ = np.clip((back - T0_) @ u_, 0.0, np.linalg.norm(E_ - T0_))
         return float(np.min(np.linalg.norm(back - T0_ - a_[:, None] * u_, axis=1)))
 
-    wound, taut, kT, off_groove_lay, clearance_lay = lay(E_start, relax_iters)
+    wound, taut, kT, off_groove_lay, clearance_lay, lay_guess = lay(E_start, relax_iters)
+    lay_taut = taut.copy()          # the relaxation's own result (rung P.2 compares lay.taut with it)
     if off_groove_lay > pitch / 2:
         raise ValueError(f"at a fleet of {math.degrees(fleet_of(E_start, Tg0)):.1f} deg the taut cord leaves its "
                          f"groove over the ridges at the start ({off_groove_lay * 1e6:.0f} um from it)")
@@ -1021,7 +891,7 @@ def drum(folder, r_w=12.5e-3, pitch=0.5e-3, groove_radius=0.21e-3, groove_depth=
                 "substep": substep, "spacing": spacing, "length": length, "Rg": Rg, "Rc": Rc,
                 "psi_A": psi_A, "psi_T": psi_T, "diameter": d, "wound_turns_end": wound_extra,
                 "hand": hand, "n_groove": n_groove, "n_cut": n_cut, "psi_e": psi_e, "R_out": R_out,
-                "L_barrel": L_barrel}
+                "L_barrel": L_barrel, "lay_guess": lay_guess, "lay_taut": lay_taut, "relax_iters": relax_iters}
 
 
 def holed_block(size, radius_neck, neck, radius_bore, sections):
