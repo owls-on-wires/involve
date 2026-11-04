@@ -387,3 +387,211 @@ def grooved_revolve(zones, sections=1024, arc_segments=16, joins=None, bottom=No
     tm = trimesh.Trimesh(vertices=np.array(V), faces=np.array(F), process=False)
     trimesh.repair.fix_normals(tm)
     return tm, infos
+
+
+# ---------------------------------------------------------------------------
+# Rung P.6: a solid of revolution whose outer bands are cut by helical
+# grooves anywhere along them (a drum with grooved zones at two radii, the
+# zones shorter than whole turns plus plain periods), and a conforming split
+# of long edges for meshes tessellated from CAD.
+# ---------------------------------------------------------------------------
+def revolve_rows(rows, sections, phase=0.0):
+    """A watertight solid of revolution about z from a closed loop of ROWS
+    in the meridian, each (r, z): z a number, r a number or an array of
+    `sections` radii, one per column at the angles phase + 2 pi j /
+    sections (vertices on those radii).  The loop runs counter-clockwise in
+    the (r, z) half-plane - out along the bottom, up the outside, in across
+    the top, down the bore - so the material is on its left; every r > 0
+    (the solid has a bore).  Consecutive rows (the last back to the first)
+    are joined by a strip of quads round the axis, wound outward.
+
+    A row's radii may differ column to column: an outer band cut by
+    grooves (grooved_band) is a sequence of such rows, its surface the
+    height field r(theta, z) sampled on the columns and rows.  Two rows at
+    the same z make a face across the axis (a flange's step); where they
+    have the same radius at a column the quad there has no area and is
+    dropped after the vertices are merged, which leaves the surface closed
+    (its edges are shared with the strips either side).  Returns a trimesh,
+    vertices merged, degenerate faces dropped; the caller checks it is
+    watertight."""
+    import trimesh
+    n = int(sections)
+    ang = phase + 2 * math.pi * np.arange(n) / n
+    c, s = np.cos(ang), np.sin(ang)
+    V = []
+    for r, z in rows:
+        rr = np.broadcast_to(np.asarray(r, float), (n,))
+        if np.any(rr <= 0):
+            raise ValueError("revolve_rows needs every radius > 0 (a bore on the axis)")
+        V.append(np.stack([rr * c, rr * s, np.full(n, float(z))], axis=1))
+    V = np.concatenate(V)
+    m = len(rows)
+    j = np.arange(n)
+    j2 = (j + 1) % n
+    F = []
+    for k in range(m):
+        a, b = k * n, ((k + 1) % m) * n
+        # quad (k, j) (k, j+1) (k+1, j+1) (k+1, j): material on the loop's
+        # left, angles counter-clockwise about z, so this order faces out
+        F.append(np.stack([a + j, a + j2, b + j2], axis=1))
+        F.append(np.stack([a + j, b + j2, b + j], axis=1))
+    tm = trimesh.Trimesh(vertices=V, faces=np.concatenate(F), process=False)
+    tm.merge_vertices(digits_vertex=12)
+    tm.update_faces(tm.nondegenerate_faces(height=1e-15))
+    tm.remove_unreferenced_vertices()
+    return tm
+
+
+def helix_groove_radius(theta, z, groove):
+    """The radius a helical groove cuts a solid of revolution down to at the
+    angles `theta` (array) and height z: the cutter's circle of
+    groove_radius rho (groove_profile's convention: the RESTING cord centre
+    on r_w, so the cutter's centre is at Rg = r_w + rho - d / 2) at its
+    axial offset zeta from the nearest turn of the groove's centre line,
+    Rg - sqrt(rho^2 - zeta^2) where |zeta| < rho, and above the circle's
+    equator straight walls out to any radius (so a groove through a flange
+    is open: a ball-end cutter's shank; mk2's swept circle leaves a tunnel
+    there, which no cord reaches).  inf where it does not cut.
+
+    `groove`: {r_w, pitch, groove_radius, diameter, hand (+1 right-handed
+    about +z, -1 left), phase, z0, z1}: the centre line passes angle `phase`
+    at height z0 and rises along z, z = z0 + pitch (u + k), u = hand (theta
+    - phase) / 2 pi mod 1, for the turns whose centre lies in [z0, z1] (the
+    groove starts at z0 and stops at z1, both square across)."""
+    th = np.asarray(theta, float)
+    p = float(groove["pitch"])
+    rho = float(groove["groove_radius"])
+    Rg = float(groove["r_w"]) + rho - float(groove["diameter"]) / 2
+    u = np.mod(int(groove.get("hand", 1)) * (th - float(groove.get("phase", 0.0))) / (2 * math.pi), 1.0)
+    z0, z1 = float(groove["z0"]), float(groove["z1"])
+    k = np.round((z - z0) / p - u)
+    zc = z0 + p * (u + k)
+    zeta = z - zc
+    ok = (zc >= z0 - 1e-15) & (zc <= z1 + 1e-15) & (np.abs(zeta) < rho)
+    out = np.full(th.shape, np.inf)
+    out[ok] = Rg - np.sqrt(rho * rho - zeta[ok] ** 2)
+    return out
+
+
+def grooved_band(steps, grooves, sections, dz, max_row=1e-3, phase=0.0):
+    """The rows (revolve_rows) of an outer band of a solid of revolution,
+    bottom to top: `steps` [(z_lo, z_hi, R), ...] contiguous and rising, the
+    band's radius before grooving (crests, flanges, separators), cut by
+    every groove of `grooves` (helix_groove_radius) - a row's radius at
+    each column is min(R, every cut).  Where a groove can reach (its centre
+    range +- its cutter radius) the rows are dz apart; elsewhere at most
+    max_row.  Each step boundary is two rows at the same z, the radii below
+    and above it, so a flange's face is exact and a groove running into it
+    cuts it.  The rows are on the columns phase + 2 pi j / sections."""
+    n = int(sections)
+    th = phase + 2 * math.pi * np.arange(n) / n
+    reach = [(float(g["z0"]) - float(g["groove_radius"]), float(g["z1"]) + float(g["groove_radius"]))
+             for g in grooves]
+
+    def radius(z, R):
+        r = np.full(n, float(R))
+        for g, (lo, hi) in zip(grooves, reach):
+            if lo - dz <= z <= hi + dz:
+                r = np.minimum(r, helix_groove_radius(th, z, g))
+        return r
+
+    rows = []
+    for i, (z_lo, z_hi, R) in enumerate(steps):
+        if i and abs(z_lo - steps[i - 1][1]) > 1e-12:
+            raise ValueError("grooved_band's steps must be contiguous")
+        cut = any(lo < z_hi and hi > z_lo for lo, hi in reach)
+        h = dz if cut else max_row
+        m = max(1, int(math.ceil((z_hi - z_lo) / h - 1e-9)))
+        for z in np.linspace(z_lo, z_hi, m + 1):
+            rows.append((radius(z, R), float(z)))
+    return rows
+
+
+def split_long_edges(vertices, faces, max_edge, rounds=20, strict=True):
+    """Split every edge longer than `max_edge` so that none is left, keeping
+    the mesh conforming (watertight in, watertight out).  Why: CAD
+    tessellates a straight cylinder as strips one facet wide and the part
+    long (50 mm x 0.17 mm on a section's bore), and a float32 face pick on
+    such slivers names the wrong triangle of a quad for points within
+    microns of their diagonal (rung 3.5, face_distance_checked).
+
+    Each round splits every long edge into equal pieces no longer than
+    max_edge (the same points for both its faces), then re-triangulates
+    each face that gained points: a face whose shortest edge was not split
+    is zipped from that edge to the opposite vertex - triangles marched up
+    its two other edges, each step taking the shorter diagonal - so a
+    sliver becomes a strip of near-equilateral triangles; a face with all
+    three edges split is fanned from its centroid, and its spokes are split
+    in the next round.  New points lie on the old edges and faces, so the
+    surface is unchanged.  Returns (vertices, faces)."""
+    V = np.asarray(vertices, float).copy()
+    F = np.asarray(faces, np.int64).copy()
+    for _ in range(rounds):
+        e0, e1 = F, np.roll(F, -1, axis=1)
+        lens = np.linalg.norm(V[e1] - V[e0], axis=2)
+        tol = max_edge * (1 + 1e-9)          # a piece of L / ceil(L / max) may round a hair over max
+        if lens.max() <= tol:
+            return V, F
+        BIG = np.int64(1) << 32
+        keys = np.minimum(e0, e1) * BIG + np.maximum(e0, e1)
+        long_keys, first = np.unique(keys[lens > tol], return_index=True)
+        L = lens[lens > tol][first]
+        pieces = np.ceil(L / max_edge - 1e-12).astype(np.int64)
+        # the interior points of each split edge, from its lower vertex id
+        a, b = long_keys // BIG, long_keys % BIG
+        start = np.concatenate([[0], np.cumsum(pieces - 1)])[:-1] + len(V)
+        newV = [V]
+        for ai, bi, k in zip(a, b, pieces):
+            t = (np.arange(1, k) / k)[:, None]
+            newV.append(V[ai] + t * (V[bi] - V[ai]))
+        V = np.concatenate(newV)
+
+        def chain(u, w):
+            """The points of edge u -> w, u and w included."""
+            key = min(u, w) * BIG + max(u, w)
+            i = np.searchsorted(long_keys, key)
+            if i < len(long_keys) and long_keys[i] == key:
+                ids = list(range(int(start[i]), int(start[i] + pieces[i] - 1)))
+                if u > w:
+                    ids = ids[::-1]
+                return [u] + ids + [w]
+            return [u, w]
+        pos = np.minimum(np.searchsorted(long_keys, keys), len(long_keys) - 1)
+        touched = (long_keys[pos] == keys).any(axis=1)
+        out = [F[~touched]]
+        new = []
+        for f, ln in zip(F[touched], lens[touched]):
+            s = int(np.argmin(ln))                         # shortest edge (f[s], f[s+1])
+            A, B, C = int(f[s]), int(f[(s + 1) % 3]), int(f[(s + 2) % 3])
+            ab, bc, ca = chain(A, B), chain(B, C), chain(C, A)
+            if len(ab) == 2:
+                Lc, Rc = ca[::-1], bc                      # A .. C and B .. C
+                i = j = 0
+                while i < len(Lc) - 1 or j < len(Rc) - 1:
+                    adv_r = i == len(Lc) - 1 or (j < len(Rc) - 1 and
+                                                 np.linalg.norm(V[Rc[j + 1]] - V[Lc[i]]) <=
+                                                 np.linalg.norm(V[Lc[i + 1]] - V[Rc[j]]))
+                    if adv_r:
+                        tri = (Lc[i], Rc[j], Rc[j + 1])
+                        j += 1
+                    else:
+                        tri = (Lc[i], Rc[j], Lc[i + 1])
+                        i += 1
+                    if len(set(tri)) == 3:
+                        new.append(tri)
+            else:
+                poly = ab[:-1] + bc[:-1] + ca[:-1]
+                new.append(("fan", poly))
+        fans = [x for x in new if x[0] == "fan"]
+        tris = [x for x in new if x[0] != "fan"]
+        cent = []
+        for _, poly in fans:
+            ci = len(V) + len(cent)
+            cent.append(V[poly].mean(axis=0))
+            tris += [(ci, poly[k], poly[(k + 1) % len(poly)]) for k in range(len(poly))]
+        if cent:
+            V = np.concatenate([V, np.array(cent)])
+        F = np.concatenate(out + [np.array(tris, np.int64).reshape(-1, 3)])
+    if strict:
+        raise RuntimeError(f"split_long_edges: edges over {max_edge} left after {rounds} rounds")
+    return V, F

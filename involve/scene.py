@@ -158,6 +158,26 @@ off by default):
   noload_speed x |duty| (duty not 0) for stall_window - the firmware's
   own stall (mk2: no encoder progress for stall_ms).
 
+Rung P.6's fields (format version 1, additive):
+
+- `Cable.pretension` may be a table [[s, T], ...] instead of a number:
+  from arc position s on (to the next entry) the cable is laid at T.  A
+  cord with a mid-cord pin standing in for a capstan wrap (mk2's drive
+  cord, anchored round A's top and running on as chain A-C) carries a
+  different tension either side of it at rest, and a pretension is the
+  equilibrium only if each run is laid at its own.  The solver reads it
+  per segment (segment_pretension: each segment the entry at its
+  midpoint); a number is the table [[0, T]], bit for bit.
+- `Cable.particles` (default false): the points ARE the particles, laid
+  by the exporter (lay.taut_particles: refined round edges, the free runs
+  straight), taken as they are instead of resampled at solver.spacing.
+- `solver.lay_forces` (default false): the bodies take the laid cords'
+  pull from t = 0, and a laid contact the lay does not press starts free
+  where it is (Solver._lay_forces).
+- `solver.crease` (default false): a slipping particle that touches a
+  second wall of its body more than 45 deg from the one it slides on is
+  held on both and slides along their crease (solver.crease_feature).
+
 Rung P.2 added no scene field.  What it added around the format:
 
 - `check.path_invalid(scene)` reads a scene as the solver will start it -
@@ -217,10 +237,11 @@ class Cable:
     density: float = 970.0
     material: str = "default"
     features: list = field(default_factory=list)
-    pretension: float = 0.0            # N: the tension the cable is laid at (rest lengths = laid / (1 + T / EA))
+    pretension: float | list = 0.0     # N: the tension the cable is laid at (rest lengths = laid / (1 + T / EA)); or [[s, T], ...] per run (rung P.6)
     break_load: float | None = None    # N: cable_overload fires over break_load / safety_factor (rung P.3; None: not judged)
     safety_factor: float = 1.0
     slack: float = 0.0                 # m: rest length over the laid length by this much (rung P.4; not with pretension)
+    particles: bool = False            # the points ARE the particles, not resampled at solver.spacing (rung P.6)
 
 
 @dataclass
@@ -262,6 +283,8 @@ class SolverSettings:
     beta_damping: float = 0.1          # cable stiffness-proportional damping, as a multiple of the substep
     release_margin: float = 5e-5       # m: a contact particle this far clear of its body is released
     friction_iterations: int = 4       # cable passes per substep before the applied solve: Newton steps and contact updates (rungs 1.2, 1.4)
+    lay_forces: bool = False           # the bodies take the laid cords' pull from t = 0, not zero (rung P.6)
+    crease: bool = False               # a slipping particle pressed into a second feature slides along the crease (rung P.6)
 
 
 @dataclass
@@ -360,6 +383,25 @@ def _json_default(o):
     if isinstance(o, (np.floating, np.integer)):
         return o.item()
     raise TypeError(type(o))
+
+
+def segment_pretension(cable, s):
+    """The tension each segment of `cable` is laid at, for particles at arc
+    positions `s` (segment i joins particles i and i + 1): Cable.pretension
+    if it is a number; if it is a table [[s0, T0], [s1, T1], ...] (rung
+    P.6: s0 = 0, rising), each segment takes the T of the last entry at or
+    before its midpoint - a cord whose runs either side of a mid-cord pin
+    (a capstan wrap) are laid at different tensions, the pin holding the
+    difference."""
+    s = np.asarray(s, float)
+    T = cable.pretension
+    if not isinstance(T, (list, tuple)):
+        return np.full(max(len(s) - 1, 0), float(T))
+    tab = np.asarray(T, float).reshape(-1, 2)
+    if tab[0, 0] > 0 or np.any(np.diff(tab[:, 0]) <= 0):
+        raise SceneError(f"cable {cable.name}: a pretension table starts at s = 0 and rises")
+    mid = 0.5 * (s[:-1] + s[1:])
+    return tab[np.searchsorted(tab[:, 0], mid, side="right") - 1, 1]
 
 
 def piecewise(table, t):

@@ -278,6 +278,18 @@ class Monitors:
             cab = next(c for c in self.scene.cables if c.name == gr["cable"])
             gr["d"] = float(cab.diameter)
             gr["radius"] = float(self.scene.bodies[gr["b"]].grooves[gr["groove"]]["radius"])
+        # A body with several grooves (rung P.6: a drum with three zones on
+        # a hub and three on a barrel round it, the two sets at the same
+        # heights): a particle is judged only against the grooves of the
+        # zone it is in - within half the gap to the next groove radius of
+        # the body, and within the groove's z range +- half a pitch - so a
+        # cord in one zone is not read against another zone's helix.  A
+        # body with one groove judges every particle touching it, as before.
+        for gr in self.grooves:
+            radii = sorted({float(g["radius"]) for g in self.scene.bodies[gr["b"]].grooves})
+            gaps = [abs(r - gr["radius"]) for r in radii if abs(r - gr["radius"]) > 0]
+            gr["multi"] = len(self.scene.bodies[gr["b"]].grooves) > 1
+            gr["band"] = 0.5 * min(gaps) if gaps else math.inf
         self._l0 = None
         self.climb_closest = math.inf   # closest approach of two parts of a cable half a turn apart (m)
         self.climb_lag_worst = -math.inf  # the furthest a take-off has lagged its walk (m)
@@ -835,6 +847,23 @@ class Monitors:
         return out
 
 
+    def _in_zone(self, gr, state, on, pinned):
+        """(on, pinned) of one groove entry's cable restricted to the
+        particles in that groove's zone (a body with several grooves):
+        radius within the entry's band, height within its z range +- half
+        a pitch, in the body's scene frame."""
+        b = gr["b"]
+        sl = slice(gr["start"], gr["end"])
+        X, Q = state["X"][b], state["Q"][b]
+        q_inv = np.array([-Q[0], -Q[1], -Q[2], Q[3]])
+        loc = _rotate_rows(q_inv, state["x"][sl] - X) + self.solver.body_com[b] - gr["origin"]
+        z = loc @ gr["a"]
+        rad = np.linalg.norm(loc - np.outer(z, gr["a"]), axis=1)
+        p = gr["pitch"]
+        zone = ((np.abs(rad - gr["radius"]) < gr["band"]) & (z >= min(gr["z0"], gr["z1"]) - p / 2)
+                & (z <= max(gr["z0"], gr["z1"]) + p / 2))
+        return on & zone, pinned & zone
+
     def _off_groove(self, state):
         out = []
         checked = 0
@@ -846,6 +875,8 @@ class Monitors:
             cb = state["cbody"][sl]
             on = (cb == b) & np.isin(ct, self._touch)
             pinned = (cb == b) & (ct == self._pin)
+            if gr["multi"] and (on | pinned).any():
+                on, pinned = self._in_zone(gr, state, on, pinned)
             if not on.any():
                 if gr["off"]:
                     gr["off"] = False
@@ -939,7 +970,12 @@ class Monitors:
 
             # 2. a take-off moving against the groove's pitch
             lag_now = False
-            idx = np.nonzero(on | ((cb == b) & (ct == self._pin)))[0]
+            pinned = (cb == b) & (ct == self._pin)
+            if gr["multi"]:
+                on_z, pinned = self._in_zone(gr, state, on, pinned)
+                idx = np.nonzero(on_z | pinned)[0]
+            else:
+                idx = np.nonzero(on | pinned)[0]
             if len(idx) > 1:
                 i0, i1 = idx[0], idx[-1]
                 ang = np.unwrap(np.arctan2(loc[i0:i1 + 1] @ gr["e2"], loc[i0:i1 + 1] @ gr["e1"]))

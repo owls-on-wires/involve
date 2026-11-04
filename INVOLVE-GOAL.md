@@ -517,8 +517,18 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   normal load: a wedge's contacts press harder than that (by 1 / cos of
   the half-angle) and their friction along it is that much larger, so a
   cord sliding along a V groove would get mu N, not mu N / cos(half-angle).
-  The seat is gathered in float32 body coordinates (3e-8 m on a 0.5 m
-  body).
+  The exception, with `solver.crease` (rung P.6, off by default): a slip
+  touching a second wall more than 45 deg from its own slides along the
+  crease, held on both planes, friction mu (N1 + N2) - each wall's load
+  from the reaction resolved on the two normals.  Run only as P.6 runs it
+  (mk2's r4 at rest: the tackle's U in B's slot corners, the foot's
+  fairleads, the bulkhead's slots; nothing slides more than a micron), not
+  calibrated against a crease of known friction, and not used by any rung
+  before P.6.  A wall within the touch band (SEAT_TOUCH r) it does not yet
+  press holds it where it is for the substep; one that would have to pull
+  lets go for the rest of the substep, so within a substep the crease can
+  open but not reopen.  The seat is gathered in float32 body coordinates
+  (3e-8 m on a 0.5 m body).
 - The cable-to-body coupling is explicit (solver.py step 5: a body takes
   the reactions of the particles on it in the NEXT substep), symplectic
   Euler on the body against the cord's axial spring.  It is stable only
@@ -2013,3 +2023,73 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   limit's stall cross it, the duty's stall does not); the coupling
   guard's rotational measure for the drum, sqrt(EA rho^2 / l / I) dt,
   within 3e-4 of the derived value.
+- 2026-11-04 (prep P.6): mk2's exporter, and its scene at rest.  (1) The
+  exporter is mk2's (radiant-strike-mk2/src/scene.py: layout, meshes,
+  bodies, cables, scenario, export, expected); Involve gained only what
+  its scene needed, all additive and off by default: Cable.pretension as
+  a per-run table (a mid-cord pin standing in for a capstan wrap holds a
+  different tension either side), Cable.particles (the exporter's lay
+  is the particles, not resampled), solver.lay_forces (the bodies take
+  the laid pull from t = 0) and solver.crease; and a multi-groove body's
+  cable_off_groove judges each particle against its own zone's groove.
+  (2) lay_forces: a laid contact the lay does not press (-f.n under 1e-6
+  of the tension) starts FREE.  Why: a taut lay leaves hundreds of
+  particles touching faces they carry nothing against (a wrap's edges,
+  A's 0.8 mm top flat between the two edges the drive wraps); started
+  as contacts they released and re-caught at step 1 (1600 state changes)
+  and their friction held a pull the statics did not have.  (3) The
+  crease (solver.crease_feature; known limitations, seats): r4 at the
+  design mu ran away - the tackle's U in the corners of B's slot, the
+  foot's fairleads - while at mu 0.5 it stood.  Cause: a slip on its
+  closest feature's plane slides INTO the second wall, the refresh
+  pushes it back out, and each cycle pumps tension (a corner is where
+  one-plane slip is wrong).  A slipping particle within the touch band of
+  a second wall more than 45 deg from its own is now held on both planes
+  and slides along the crease, friction on N1 + N2.  The first version
+  took the crease only once the particle was inside r of the second wall
+  and found none: the wall is found in the touch band and the target set
+  r off it.  (4) The rest test reads a run's tension on the blocks of
+  free particles more than LAY_TOUCH clear of every body that span
+  between two DIFFERENT holders: a free block inside a wrap (between two
+  contacts on the same body: A's top flat, a 1.4 um chord over B's
+  faceted top at f0 0.1) carries what the wrap's friction holds between
+  its sides, not the run's tension (-3.2 to -3.6 % there; the runs
+  either side within 0.81 %).  (5) The blade strings' 1 % criterion is
+  physically wrong and is replaced: they are laid snug (0.0276 N, a
+  strain of 4.7e-6 on 80 mm), so 1 % of their tension is 4 nm of length,
+  under the micro-slip their friction-held contacts settle by (S_2 slips
+  1.6 um at the bulkhead's slanted hole at step 1).  The same property -
+  the run carries at rest what it was laid at - is held as what a snug
+  string must stay: never slack, never over twice snug (in no load
+  path).  Measured at f0 0: -41.7 .. +5.3 %; f0 0.1: -4.2 .. -0.3 %.
+  The pin criterion "ratio 1" is read as the static ratio (with friction
+  the anchor at A's top holds a ratio, not 1).  (6) The exporter's lay
+  is judged on free particles clear of every body: at a wrap's edge a
+  particle touching a face it is not pressed on has a sideways net pull
+  up to 5.4e-3 of the tension, which moves it a fraction of a micron
+  across the cord and changes no length to first order; the free runs
+  are at 1e-13.  A hop of chains_3d's route at f0 > 0 (A's top, drawn
+  1.24 mm off the taut cord) is a sketch point, not a waypoint the lay
+  must keep.  Measured (tests/test_level4.py, test_P_6_rest; drum held,
+  50 ms, the first 20 damped; mu as the scene declares): r4 whole at f0
+  0 - 5479 particles, dt 4.1e-5, 49.2 ms a substep; omega dt B 1.1008 /
+  1.1043 estimated, C 1.1862 / 1.1911, D 0.4444 / 0.4455; moved 0.005 -
+  0.031 um (stretches 11.3 - 11.8 um), 0.004 - 0.007 um over the last
+  20 ms; runs ACE0 -0.81 .. -0.01 %, ACE1 -0.16 .. -0.12 %, BD -0.40 ..
+  +0.16 %; pins 0.23652 against the static 0.23691, and pin_ratio fires
+  at the three A-top anchors and nowhere else - exactly where the
+  statics need 4.22 against the wrap's 3.51 (mk2 design record).  At f0
+  0.1: 5435 particles, dt 2.2e-5, 50.2 ms; omega dt within 0.5 %; moved
+  under 0.003 um; runs within 0.09 %; pins 0.70848 / 0.70854; no event.
+  A-B-C subset: 394 / 380 particles, 9.0 / 10.3 ms, runs within 0.04 %,
+  no event.  path_invalid, penetration and cable_off_groove silent
+  throughout.  (7) The profile's projection (runtimes.csv
+  P.6-projection rows: rung, minutes at f0 0 / 0.1, ms a substep times
+  duration / the guard's dt; seats, body samples and tier 2 not included,
+  so 4.5 - 4.7 are lower bounds; script involve/out/p6_projection.py):
+  4.1 0.4 / 1.2, 4.2 1.2 / 3.4, 4.3 1.5 / 4.1, 4.4 10.4 / 19.8, 4.5
+  18.0 / 34.2, 4.6 9.6 / 18.3, 4.7 10.4 / 19.8 (lower bound), 4.8 0,
+  4.9 10.4 / 19.8.  4.5 is over 12 min at f0 0: P.7 (adaptive substep)
+  is needed.  The extended end needs half the collapsed end's substep
+  (B's drive run shortens), so a fixed substep pays f0 0.1's price for
+  the whole stroke.

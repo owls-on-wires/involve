@@ -40,7 +40,7 @@ reads them.
 
 import numpy as np
 
-from .lay import resample
+from .lay import cable_points, resample  # noqa: F401 (resample: imported from here by callers)
 from .monitors import Event
 from .proximity import scene_meshes
 
@@ -75,7 +75,7 @@ def particles(scene, cable):
     """The particles the solver will lay `cable` as: (positions, arc
     positions s, radii) - resampled at scene.solver.spacing, a knot's bead
     radius on the particle nearest its s (Solver._build_cables)."""
-    x, s = resample(cable.points, scene.solver.spacing)
+    x, s = cable_points(cable, scene.solver.spacing)
     r = np.full(len(x), cable.diameter / 2)
     for f in cable.features:
         if f.get("type") == "knot":

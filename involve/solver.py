@@ -33,6 +33,22 @@ under its tension in the first solve, was caught slipping with no friction
 yet and slid round the drum toward its load.  Cables laid at rest length
 are untouched.
 
+Laid from an exporter (rung P.6, both settings off by default, so every
+earlier rung runs as it did): with SolverSettings.lay_forces the bodies
+take the laid cords' pull from t = 0 (_lay_forces), and a laid contact the
+lay does not press - a cord lying straight along a wall, the last particle
+of a wrap - starts free where it is, not stuck: released by the first
+refresh and caught again a substep later at a landing point a fraction of
+a micron along the cord, 1600 of mk2's r4 particles changed state in the
+first substep.  With SolverSettings.crease a slipping particle that
+touches a second wall of its body more than SEAT_ANGLE_DEG from the one it
+slides on - a cord pulled along a slot's corner - slides along the CREASE,
+held on both planes (crease_feature, projector2), a wall that would have
+to pull letting go for the rest of the substep; held to one plane, the
+cord in the corner of the tackle's U slid microns into the wall each
+substep and the refresh's push-outs ran its tension away within a
+millisecond.
+
 Before anything is built (rung P.4): the routes are checked as they will
 be laid (check.path_invalid: CPU, float64, the scene's own resampling and
 radii), and a scene with a cable laid into a body or a segment through a
@@ -258,8 +274,8 @@ import trimesh
 
 from . import gpu
 from .check import PathInvalid, path_invalid, write_refusal  # noqa: F401 (PathInvalid: raised here, imported by callers)
-from .lay import resample  # noqa: F401 (moved there, rung P.2; Solver._build_cables uses it)
-from .scene import Scene, piecewise
+from .lay import LAY_TOUCH, cable_points, resample  # noqa: F401 (moved there, rungs P.2 / P.6; Solver uses them)
+from .scene import Scene, piecewise, segment_pretension
 
 wp = gpu.warp()
 DEVICE = gpu.device()
@@ -360,14 +376,8 @@ vec_dirs = wp.types.vector(length=SEAT_DIRS, dtype=wp.float32)
 # fail).  The guard (k_coupling_stiffness) raises CouplingUnstable at this
 # limit, 80 % of the measured edge.
 COUPLING_LIMIT = 1.4
-# k_lay_contacts: a particle of a pretensioned cable laid within this of
-# touching a body starts in contact with it.  A laid route is resampled at
-# the particle spacing and lies within (step^2 / 8 R) of the curve it was
-# drawn on, and a mesh's facets stand inside the round surface they stand
-# for by (facet^2 / 8 R): 0.06 - 0.12 um on rung 2.4's drum.  1 um is
-# above both and far below any clearance a route is laid with off a
-# surface it should not touch (a cord radius: 180 um for mk2's cord).
-LAY_TOUCH = 1e-6
+# k_lay_contacts' band, LAY_TOUCH (1 um): in lay.py since rung P.6, where an
+# exporter reads it without Warp (the reason is beside it there).
 
 
 class CouplingUnstable(RuntimeError):
@@ -1130,6 +1140,84 @@ def projector(t: int, n: vec3d):
 
 
 @wp.func
+def projector2(t: int, n: vec3d, n2: vec3d):
+    """projector, for a slipping particle that may slide in a CREASE
+    (SolverSettings.crease, rung P.6): with a second normal n2 (nonzero)
+    the particle is held on both planes and free only along the line they
+    share.  With n2 zero it is projector, the same arithmetic."""
+    P = projector(t, n)
+    if t == C_SLIP and wp.length(n2) > f64(0.0):
+        e2 = wp.normalize(n2 - n * wp.dot(n, n2))
+        P = P - wp.outer(e2, e2)
+    return P
+
+
+@wp.func
+def sel_normal2(t: int, i: int, cn2_slip: wp.array(dtype=vec3d)):
+    """The crease's second normal of a slipping particle (zero: none)."""
+    if t == C_SLIP:
+        return cn2_slip[i]
+    return vec3d()
+
+
+@wp.func
+def crease_feature(pl: vec3d, b: int, n1: vec3d, r: f64, mesh_id: wp.uint64,
+                   mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                   vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int),
+                   fpn: wp.array(dtype=vec3d)):
+    """For a slipping particle at body-frame point pl whose closest feature's
+    outward direction is n1: the feature of the body it ALSO penetrates
+    (within SEAT_TOUCH r of touching) from a direction more than SEAT_ANGLE_DEG off
+    n1 - the other wall of a crease it is pressed into.  Returns (found,
+    its outward direction, the point a particle of radius r rests at on its
+    plane), body frame; the deepest such feature if several.  The faces are
+    gathered as contact_query's are (float32, seat_hit's touch test: a
+    flat face's neighbours' edges are not a second wall) and the chosen
+    one's closest point recomputed in float64.  Why (rung P.6): a slip is
+    held to ONE plane (k_cable_known), and a cord pulled along a slot's
+    corner - pressed on its floor and its side wall, rounding the edge at
+    the bottom of a tackle's U - slid on the floor's plane straight into
+    the wall, microns in a substep (its pull into the wall over the
+    segments' geometric stiffness), and the refresh pushed it back out: a
+    jump no force accounts for, tens of newtons on the 60 um segments
+    round the edge, and the cords of mk2's r4 ran away within a
+    millisecond at any substep."""
+    h = r * (f64(1.0) + SEAT_TOUCH) + f64(1e-9)
+    hv = vec3d(h, h, h)
+    query = wp.mesh_query_aabb(mesh_id, to_f32(pl - hv), to_f32(pl + hv))
+    k = int(0)
+    best = int(-1)
+    p32 = to_f32(pl)
+    n1f = to_f32(n1)
+    bestd = wp.float32(h)
+    while wp.mesh_query_aabb_next(query, k):
+        dist, dn, ft, tc = seat_hit(p32, mesh_id, k, fpn, face_off[b])
+        if tc == 1 and dist < bestd and wp.dot(dn, n1f) < wp.float32(SEAT_COS):
+            bestd = dist
+            best = k
+    if best < 0:
+        return 0, vec3d(), vec3d()
+    gf = face_off[b] + best
+    vo = vert_off[b]
+    a = mverts[vo + mfaces[3 * gf]]
+    bb = mverts[vo + mfaces[3 * gf + 1]]
+    cc = mverts[vo + mfaces[3 * gf + 2]]
+    c, feat = closest_point_triangle(pl, a, bb, cc)
+    d = pl - c
+    dist64 = wp.length(d)
+    if dist64 >= h or dist64 <= f64(1e-12):
+        return 0, vec3d(), vec3d()
+    n2 = d / dist64
+    if wp.dot(n2, n1) >= SEAT_COS:
+        return 0, vec3d(), vec3d()
+    # a wall it touches (within the seat's touch band, SEAT_TOUCH r) but
+    # does not yet press holds it where it is (it may not come closer this
+    # substep: a speculative contact, as k_particle_contacts' entry); one it
+    # is inside, at the radius
+    return 1, n2, c + n2 * wp.max(dist64, r)
+
+
+@wp.func
 def sel_normal(t: int, i: int, cnormal: wp.array(dtype=vec3d), cn_slip: wp.array(dtype=vec3d)):
     """The constraint normal a particle uses in its current state: a slipping
     particle's is the tangent plane's at the theta-point of its slide
@@ -1155,7 +1243,8 @@ def k_cable_constrain(cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int
                       dt: f64, theta: f64,
                       D: wp.array(dtype=mat33d), U: wp.array(dtype=mat33d), rhs: wp.array(dtype=vec3d),
                       Dp: wp.array(dtype=mat33d), Up: wp.array(dtype=mat33d), bp: wp.array(dtype=vec3d),
-                      cn_used: wp.array(dtype=vec3d)):
+                      cn_used: wp.array(dtype=vec3d), cn2_slip: wp.array(dtype=vec3d),
+                      cn2_used: wp.array(dtype=vec3d)):
     """Apply each particle's projector P (free: I; stick/pin/fixed: 0; slip:
     tangent plane): solve P A P dv' = P (b - A (I-P) dv_known), dv = P dv'
     + (I-P) dv_known.  A slipping particle's sliding friction (friction_at,
@@ -1170,8 +1259,10 @@ def k_cable_constrain(cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int
     I3 = identity3()
     t = ctype[i]
     ni = sel_normal(t, i, cnormal, cn_slip)
+    n2i = sel_normal2(t, i, cn2_slip)
     cn_used[i] = ni
-    P = projector(t, ni)
+    cn2_used[i] = n2i
+    P = projector2(t, ni, n2i)
     ki = sel_known(t, i, dv_known, dv_slip)
     b = rhs[i] - D[i] * ((I3 - P) * ki)
     Df = zero3()
@@ -1182,19 +1273,19 @@ def k_cable_constrain(cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int
             # the damper -k_t u_t (friction_at), u_t = ((v + theta dv) dt -
             # body motion) on the tangent plane: its dv part on the left,
             # the rest on the right
-            Pt = I3 - wp.outer(ni, ni)
+            Pt = projector2(t, ni, n2i)
             Df = Pt * (ckt[i] * theta * dt * dt)
             b = b - Pt * ((v[i] * dt - cub[i]) * (ckt[i] * dt))
     if i < last:
         tn = ctype[i + 1]
-        Pn = projector(tn, sel_normal(tn, i + 1, cnormal, cn_slip))
+        Pn = projector2(tn, sel_normal(tn, i + 1, cnormal, cn_slip), sel_normal2(tn, i + 1, cn2_slip))
         b = b - U[i] * ((I3 - Pn) * sel_known(tn, i + 1, dv_known, dv_slip))
         Up[i] = P * U[i] * Pn
     else:
         Up[i] = zero3()
     if i > first:
         tm = ctype[i - 1]
-        Pm = projector(tm, sel_normal(tm, i - 1, cnormal, cn_slip))
+        Pm = projector2(tm, sel_normal(tm, i - 1, cnormal, cn_slip), sel_normal2(tm, i - 1, cn2_slip))
         b = b - wp.transpose(U[i - 1]) * ((I3 - Pm) * sel_known(tm, i - 1, dv_known, dv_slip))
     Dp[i] = P * (D[i] + Df) * P + (I3 - P)
     bp[i] = P * b + (I3 - P) * ki
@@ -1361,7 +1452,7 @@ def k_cable_apply(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: wp.arr
                   dv: wp.array(dtype=vec3d), ctype: wp.array(dtype=int), cnormal: wp.array(dtype=vec3d),
                   fric_force: wp.array(dtype=vec3d), cfmode: wp.array(dtype=int),
                   ckt: wp.array(dtype=f64), cub: wp.array(dtype=vec3d), cslide: wp.array(dtype=f64),
-                  dt: f64, theta: f64, decay: f64, reaction: wp.array(dtype=vec3d)):
+                  dt: f64, theta: f64, decay: f64, reaction: wp.array(dtype=vec3d), cn2: wp.array(dtype=vec3d)):
     i = wp.tid()
     c = cable_of[i]
     first = c_start[c]
@@ -1371,7 +1462,8 @@ def k_cable_apply(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: wp.arr
     # right-hand side did not carry; k_cable_constrain added it), so that
     # `reaction` is the constraint force alone
     t = ctype[i]
-    Ff = friction_at(i, t, cfmode, ckt, fric_force, cnormal[i], v, dv, cub, dt, theta)
+    n2 = sel_normal2(t, i, cn2)
+    Ff = friction_at(i, t, cfmode, ckt, fric_force, cnormal[i], n2, v, dv, cub, dt, theta)
     r = row_residual(i, first, last, D, U, rhs, dv) - Ff * dt
     if t == C_FREE:
         reaction[i] = vec3d()
@@ -1383,6 +1475,8 @@ def k_cable_apply(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: wp.arr
         # and k_particle_contacts' test for a stopped slide
         u = (v[i] + dv[i] * theta) * dt - cub[i]
         ut = u - cnormal[i] * wp.dot(u, cnormal[i])
+        if wp.length(n2) > f64(0.0):
+            ut = projector2(t, cnormal[i], n2) * u
         sl = wp.length(ut)
         fric_force[i] = Ff
         ckt[i] = wp.length(Ff) / wp.max(sl, SLIDE_EPS)
@@ -1400,7 +1494,7 @@ def k_cable_apply(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: wp.arr
     # a cylinder blew up within 20 ms (rung 1.1; no level-0 rung has a cable
     # touching a body).  Free directions keep the theta-method's update.
     I3 = identity3()
-    P = projector(ctype[i], cnormal[i])
+    P = projector2(ctype[i], cnormal[i], n2)
     v[i] = P * (v[i] + dv[i]) * decay + (I3 - P) * (v[i] + dv[i] * theta)
 
 
@@ -1415,7 +1509,8 @@ def k_cable_known(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), ctype: wp.
                   fown: wp.array(dtype=int), margin: f64,
                   dt: f64, theta: f64, dv_known: wp.array(dtype=vec3d), cnormal: wp.array(dtype=vec3d),
                   dv_slip: wp.array(dtype=vec3d), cn_slip: wp.array(dtype=vec3d),
-                  dv: wp.array(dtype=vec3d), use_iter: int, cub: wp.array(dtype=vec3d)):
+                  dv: wp.array(dtype=vec3d), use_iter: int, cub: wp.array(dtype=vec3d),
+                  crease: int, cn2_slip: wp.array(dtype=vec3d), cdrop: wp.array(dtype=int)):
     """The velocity change every constrained particle must make this substep
     so that it lands where it must: pinned/stuck particles on their body
     point; slipping ones on the (moving) surface, normal direction only;
@@ -1448,6 +1543,10 @@ def k_cable_known(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), ctype: wp.
     t = ctype[i]
     dv_known[i] = vec3d()
     dv_slip[i] = vec3d()
+    if crease != 0:
+        cn2_slip[i] = vec3d()
+        if use_iter == 0:
+            cdrop[i] = 0
     if t == C_FREE:
         return
     u = vec3d()
@@ -1484,6 +1583,26 @@ def k_cable_known(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), ctype: wp.
                 sd, dirn, cl = face_distance(pm, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
                 ns = wp.quat_rotate(Q[b], dirn)
                 ps = body_point(X[b], Q[b], cl + dirn * rad[i])
+                if crease != 0 and cdrop[i] == 0:
+                    # a crease (SolverSettings.crease; crease_feature):
+                    # the second wall it is pressed into holds it too, and
+                    # it lands on both planes, moved only within their span
+                    found, n2l, p2l = crease_feature(pm, b, dirn, rad[i], mesh[b], mverts, mfaces, vert_off,
+                                                     face_off, fpn)
+                    if found != 0:
+                        n2 = wp.quat_rotate(Q[b], n2l)
+                        p2 = body_point(X[b], Q[b], p2l)
+                        cc = wp.dot(ns, n2)
+                        a1 = wp.dot(ps - x[i], ns)
+                        a2 = wp.dot(p2 - x[i], n2)
+                        det = f64(1.0) - cc * cc
+                        al = (a1 - cc * a2) / det
+                        be = (a2 - cc * a1) / det
+                        cn_slip[i] = ns
+                        cn2_slip[i] = n2
+                        dv_slip[i] = ((ns * al + n2 * be) / dt - v[i]) / theta
+                        dv_known[i] = (u / dt - v[i]) / theta
+                        return
             cn_slip[i] = ns
             dv_slip[i] = (ns * (wp.dot(ps - x[i], ns)) / dt - v[i]) / theta
     dv_known[i] = (u / dt - v[i]) / theta
@@ -1491,7 +1610,7 @@ def k_cable_known(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), ctype: wp.
 
 @wp.func
 def friction_at(i: int, t: int, cfmode: wp.array(dtype=int), ckt: wp.array(dtype=f64),
-                fric_force: wp.array(dtype=vec3d), n: vec3d,
+                fric_force: wp.array(dtype=vec3d), n: vec3d, n2: vec3d,
                 v: wp.array(dtype=vec3d), dv: wp.array(dtype=vec3d), cub: wp.array(dtype=vec3d), dt: f64, theta: f64):
     """A slipping particle's sliding friction at the solve's iterate dv (rung
     1.4): the damper -k_t u_t, u_t its tangential slide over the substep
@@ -1504,6 +1623,8 @@ def friction_at(i: int, t: int, cfmode: wp.array(dtype=int), ckt: wp.array(dtype
     if cfmode[i] == 1:
         return fric_force[i]
     u = (v[i] + dv[i] * theta) * dt - cub[i]
+    if wp.length(n2) > f64(0.0):
+        return -(projector2(t, n, n2) * u) * ckt[i]
     return -(u - n * wp.dot(u, n)) * ckt[i]
 
 
@@ -1541,7 +1662,7 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
                       cseat: wp.array(dtype=int), rad: wp.array(dtype=f64), mesh: wp.array(dtype=wp.uint64),
                       mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                       vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
-                      margin: f64):
+                      margin: f64, cn2_used: wp.array(dtype=vec3d), cdrop: wp.array(dtype=int)):
     """One pass of the Coulomb friction iteration (rungs 1.2, 1.4), between
     two solves of the same substep.  From the trial solve: each contact
     particle's constraint force R (the residual of its row, less its sliding
@@ -1626,9 +1747,28 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
     first = c_start[c]
     last = c_end[c] - 1
     n = cn_used[i]
-    Ff = friction_at(i, t, cfmode, ckt, fric_force, n, v, dv, cub, dt, theta)
+    n2 = sel_normal2(t, i, cn2_used)
+    Ff = friction_at(i, t, cfmode, ckt, fric_force, n, n2, v, dv, cub, dt, theta)
     R = (row_residual(i, first, last, D, U, rhs, dv) - Ff * dt) / dt
     N = wp.dot(R, n)
+    crease = int(0)
+    lam2 = f64(0.0)
+    if wp.length(n2) > f64(0.0):
+        # A slip in a crease (SolverSettings.crease): the reaction is the
+        # two walls' pushes, R = l1 n + l2 n2 (+ friction).  A wall that
+        # would have to pull lets go of it for the rest of the substep
+        # (cdrop); the floor's own release is the usual one, on l1.
+        crease = 1
+        cc = wp.dot(n, n2)
+        r1 = wp.dot(R, n)
+        r2 = wp.dot(R, n2)
+        det = f64(1.0) - cc * cc
+        N = (r1 - cc * r2) / det
+        lam2 = (r2 - cc * r1) / det
+        if lam2 <= f64(0.0):
+            lam2 = f64(0.0)
+            if allow_release != 0:
+                cdrop[i] = 1
     if N <= f64(0.0):
         if allow_release != 0:
             # The surface would have to pull: the particle leaves it, here,
@@ -1667,7 +1807,16 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
         L2 = wp.length(d2)
         nb_ = d2 / L2
         Fc = Fc - nb_ * (EA[i - 1] * wp.max(L2 / l0[i - 1] - f64(1.0), f64(0.0)))
-    N = wp.min(N, wp.max(-wp.dot(Fc, n), f64(0.0)))
+    if crease != 0:
+        # the cord's press, resolved on the two walls the same way, bounds
+        # each wall's load; friction is mu x their sum (Coulomb at each)
+        cc2 = wp.dot(n, n2)
+        f1 = -wp.dot(Fc, n)
+        f2 = -wp.dot(Fc, n2)
+        det2 = f64(1.0) - cc2 * cc2
+        N = wp.min(N, wp.max((f1 - cc2 * f2) / det2, f64(0.0))) + wp.min(lam2, wp.max((f2 - cc2 * f1) / det2, f64(0.0)))
+    else:
+        N = wp.min(N, wp.max(-wp.dot(Fc, n), f64(0.0)))
     # The friction coefficient a particle stands in for (rung 1.3).  A
     # particle is a point contact where the cord turns by delta between its
     # two segments; Coulomb's law at a point, friction mu N with N =
@@ -1710,6 +1859,8 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
     # motion of the body's material point under it
     u = (v[i] + dv[i] * theta) * dt - cub[i]
     ut = u - n * wp.dot(u, n)
+    if crease != 0:
+        ut = projector2(t, n, n2) * u
     s = wp.length(ut)
     ckt[i] = mu * N / wp.max(s, SLIDE_EPS)
     cfmode[i] = 0
@@ -1726,7 +1877,8 @@ def k_contact_catch(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
                     mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64),
                     mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                     vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
-                    fown: wp.array(dtype=int), margin: f64, cfmode: wp.array(dtype=int), ckt: wp.array(dtype=f64)):
+                    fown: wp.array(dtype=int), margin: f64, cfmode: wp.array(dtype=int), ckt: wp.array(dtype=f64),
+                    cn2_slip: wp.array(dtype=vec3d)):
     """Between passes (rung 1.4): a free particle whose iterate ends inside a
     body - closer to its surface than its radius - becomes a slipping
     contact, held to the tangent plane at its end's closest point, so the
@@ -1797,6 +1949,7 @@ def k_contact_catch(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
     fric_force[i] = vec3d()
     ps = body_point(X[best], Q[best], land)
     cn_slip[i] = n
+    cn2_slip[i] = vec3d()
     dv_slip[i] = (n * (wp.dot(ps - x[i], n)) / dt - v[i]) / theta
 
 
@@ -3220,6 +3373,8 @@ class Solver:
                             if bd.kind != "fixed" and tm is not None) >= 2
         self._build_coupling()
         self._lay_contacts()
+        if self.settings.lay_forces and self.n and self.nb:
+            self._lay_forces()
 
     # -- construction --------------------------------------------------------
     def _build_materials(self):
@@ -3385,7 +3540,7 @@ class Solver:
         Xn = self.X.numpy().reshape(-1, 3)
         Qn = self.Q.numpy().reshape(-1, 4)
         for ci, c in enumerate(sc.cables):
-            pts, s = resample(c.points, self.settings.spacing)
+            pts, s = cable_points(c, self.settings.spacing)
             n = len(pts)
             start = len(xs)
             c_start.append(start)
@@ -3409,7 +3564,10 @@ class Solver:
             if c.slack < 0:
                 raise ValueError(f"cable {c.name}: slack {c.slack} < 0 (a cord laid stretched is a pretension)")
             if c.pretension:
-                seg = np.linalg.norm(np.diff(pts, axis=0), axis=1) / (1.0 + c.pretension / c.EA)
+                # a number, or per run [[s, T], ...] (rung P.6: a cord whose
+                # runs either side of a mid-cord pin are laid at different
+                # tensions; scene.segment_pretension)
+                seg = np.linalg.norm(np.diff(pts, axis=0), axis=1) / (1.0 + segment_pretension(c, s) / c.EA)
             elif c.slack:
                 seg = np.diff(s) * (1.0 + c.slack / s[-1])
             else:
@@ -3492,6 +3650,9 @@ class Solver:
         self.dv_slip = wp.zeros(n, dtype=vec3d, device=DEVICE)    # a contact particle's target if it slips
         self.cn_slip = wp.zeros(n, dtype=vec3d, device=DEVICE)    # ... and its slip plane's normal
         self.cn_used = wp.zeros(n, dtype=vec3d, device=DEVICE)    # the normal the last solve constrained
+        self.cn2_slip = wp.zeros(n, dtype=vec3d, device=DEVICE)   # a crease's second slip normal (zero: none)
+        self.cn2_used = wp.zeros(n, dtype=vec3d, device=DEVICE)   # ... as the last solve constrained it
+        self.cdrop = wp.zeros(n, dtype=int, device=DEVICE)        # a crease's second wall let go this substep
         self.cfmode = wp.zeros(n, dtype=int, device=DEVICE)       # 1: slip friction a fixed force for a pass
         self.ckt = wp.zeros(n, dtype=f64, device=DEVICE)          # slip friction damper's coefficient
         self.cub = wp.zeros(n, dtype=vec3d, device=DEVICE)        # body point's motion under a contact
@@ -3672,10 +3833,76 @@ class Solver:
         for info, c in zip(self.cable_info, self.scene.cables):
             if c.pretension:
                 a, b = info["start"], info["end"]
-                l0[a:b - 1] = np.linalg.norm(np.diff(x[a:b], axis=0), axis=1) / (1.0 + c.pretension / c.EA)
+                l0[a:b - 1] = np.linalg.norm(np.diff(x[a:b], axis=0), axis=1) / (1.0 + segment_pretension(c, info["s"]) / c.EA)
         self.l0.assign(l0)
         self.xp.assign(self.x)
         self.ftarget.assign(self.x)
+
+    def _lay_forces(self):
+        """The cords' force and torque on each body at t = 0, from the lay
+        (SolverSettings.lay_forces, rung P.6): what step 5 would have
+        summed had there been a substep before the first - on every
+        particle a body holds (a pin, a contact), the pull of its two
+        segments at their laid tensions, EA (length / rest - 1), and its
+        weight.  Without it the first substep's predict (step 1) takes no
+        cord force at all: every body falls free under its loads for one
+        substep - on mk2's r4 D+tip, carrying the 2.3 N tip load on 6.6 g,
+        reached 13 mm/s in the first 41 us, and the cords it threw took
+        the coupling guard over its limit within four substeps.  Rungs
+        before P.6 settle that throw out with velocity damping and keep
+        the zero start (the setting is off by default)."""
+        x = self.x.numpy().reshape(-1, 3)
+        l0 = self.l0.numpy()
+        EA = self.EA.numpy()
+        m = self.mass.numpy()
+        ct = self.ctype.numpy()
+        cb = self.cbody.numpy()
+        Xb = self.X.numpy().reshape(-1, 3)
+        g = np.asarray(self.scene.scenario.gravity, float)
+        cn = self.cnormal.numpy().reshape(-1, 3)
+        F = np.zeros((max(self.nb, 1), 3))
+        T = np.zeros((max(self.nb, 1), 3))
+        freed = 0
+        for info in self.cable_info:
+            a, b = info["start"], info["end"]
+            d = np.diff(x[a:b], axis=0)
+            ln = np.linalg.norm(d, axis=1)
+            ten = EA[a:b - 1] * (ln / l0[a:b - 1] - 1.0)
+            pull = (ten / ln)[:, None] * d     # tension x unit, i -> i + 1
+            f = m[a:b, None] * g
+            f[:-1] += pull
+            f[1:] -= pull
+            for i in range(a, b):
+                k = int(ct[i])
+                if k in (C_STICK, C_SLIP) and cb[i] >= 0:
+                    # A laid contact the lay does not press (the surface
+                    # would supply no push, or a pull, along its normal:
+                    # a cord lying straight along a wall, the last
+                    # particle of a wrap) starts free, where it is.  As a
+                    # contact it was released by the first refresh (its
+                    # reaction pulls), and those of a run grazing a wall
+                    # were caught again, stuck, a substep later, each at
+                    # a landing point a fraction of a micron along the
+                    # cord from where its neighbours had it: on mk2's r4
+                    # 1600 particles changed state in the first substep
+                    # and a 0.39 N drive read 4 N at the next (rung P.6).
+                    # "Not pressed" is a push below 1e-6 of the tension
+                    # beside it - rounding on a straight run.
+                    tl = max(ten[i - a - 1] if i > a else 0.0, ten[i - a] if i < b - 1 else 0.0, 0.0)
+                    if -float(np.dot(f[i - a], cn[i])) <= 1e-6 * tl:
+                        ct[i] = C_FREE
+                        cb[i] = -1
+                        freed += 1
+                        continue
+                if k in (C_PIN, C_STICK, C_SLIP) and cb[i] >= 0:
+                    F[cb[i]] += f[i - a]
+                    T[cb[i]] += np.cross(x[i] - Xb[cb[i]], f[i - a])
+        if freed:
+            self.ctype.assign(ct)
+            self.cbody.assign(cb)
+        self.lay_freed = freed
+        self.F_cable.assign(F)
+        self.T_cable.assign(T)
 
     # -- per-substep host-side inputs ------------------------------------------
     def _build_coupling(self):
@@ -3848,7 +4075,9 @@ class Solver:
                 self.X, self.Q, self.Xp, self.Qp, self.ftarget, self.rad, self.mesh_id,
                 self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown,
                 self.settings.contact_margin, dt, th, self.dv_known, self.cnormal, self.dv_slip, self.cn_slip, self.dv]
-            wp.launch(k_cable_known, dim=n, device=DEVICE, inputs=known_inputs + [0, self.cub])
+            crease = int(bool(self.settings.crease))
+            known_tail = [crease, self.cn2_slip, self.cdrop]
+            wp.launch(k_cable_known, dim=n, device=DEVICE, inputs=known_inputs + [0, self.cub] + known_tail)
             # The passes (rungs 1.2, 1.4): trial solves, each followed by a
             # contact update from its result - release / stick -> slip and
             # the slip friction's damper from its reactions
@@ -3869,13 +4098,14 @@ class Solver:
             constrain_inputs = [
                 self.cable_of, self.c_start, self.c_end, self.ctype, self.cnormal, self.dv_known,
                 self.cn_slip, self.dv_slip, self.fric_force, self.cfmode, self.ckt, self.cub, self.v,
-                dt, th, self.D, self.U, self.rhs, self.Dp, self.Up, self.bp, self.cn_used]
+                dt, th, self.D, self.U, self.rhs, self.Dp, self.Up, self.bp, self.cn_used, self.cn2_slip,
+                self.cn2_used]
             for it in range(passes + 1):
                 if it > 0 and relin:
                     wp.launch(k_cable_relinearize, dim=n, device=DEVICE, inputs=[
                         self.x, self.v, self.dv, self.mass, self.cable_of, self.c_start, self.c_end, self.l0,
                         self.EA, self.seg_w_ref, g, dt, th, self.beta, self.D, self.U, self.rhs])
-                    wp.launch(k_cable_known, dim=n, device=DEVICE, inputs=known_inputs + [1, self.cub])
+                    wp.launch(k_cable_known, dim=n, device=DEVICE, inputs=known_inputs + [1, self.cub] + known_tail)
                 wp.launch(k_cable_constrain, dim=n, device=DEVICE, inputs=constrain_inputs)
                 self._solve_cables()
                 if it == passes:
@@ -3888,20 +4118,20 @@ class Solver:
                     self.cfmode, self.ckt, self.cub, self.X, self.Q, self.pmat, self.bmat, self.mu_table,
                     self.l0, self.EA, self.mass, g, dt, th, int(it < passes - FREEZE),
                     self.cseat, self.rad, self.mesh_id, self.mverts, self.mfaces, self.vert_off, self.face_off,
-                    self.fpn, self.settings.contact_margin])
+                    self.fpn, self.settings.contact_margin, self.cn2_used, self.cdrop])
                 if relin:
                     wp.launch(k_contact_catch, dim=n, device=DEVICE, inputs=[
                         self.x, self.v, self.dv, dt, th, self.rad, self.ctype, self.cbody, self.clocal,
                         self.cnormal_local, self.cnormal, self.fric_force,
                         self.dv_slip, self.cn_slip, nb, self.X, self.Q, self.mesh_id, self.bound,
                         self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown,
-                        self.settings.contact_margin, self.cfmode, self.ckt])
+                        self.settings.contact_margin, self.cfmode, self.ckt, self.cn2_slip])
             # cn_used: the normal each particle's last solve constrained
             # (the slip plane's for a slipping one), which its reaction is along.
             wp.launch(k_cable_apply, dim=n, device=DEVICE, inputs=[
                 self.x, self.xp, self.v, self.cable_of, self.c_start, self.c_end, self.D, self.U, self.rhs,
                 self.dv, self.ctype, self.cn_used, self.fric_force, self.cfmode, self.ckt, self.cub,
-                self.cslide, dt, th, decay, self.reaction])
+                self.cslide, dt, th, decay, self.reaction, self.cn2_used])
             if nb:
                 wp.launch(k_particle_contacts, dim=n, device=DEVICE, inputs=[
                     self.x, self.xp, self.v, dt, self.Xp, self.Qp, self.rad, self.pmat, self.ctype, self.cbody, self.clocal,
