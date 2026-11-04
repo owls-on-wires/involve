@@ -202,3 +202,182 @@ def test_P_6_rest(f0, sections):
             Tr = np.mean(np.array(T[k1]))
             print(f"  pin {c.name}@{s_[b0] * 1e3:.2f} mm: ratio static {want:.5f}, measured {Tl / Tr:.5f}")
             assert Tl / Tr == pytest.approx(want, rel=0.01), (c.name, s_[b0])
+
+
+# ---------------------------------------------------------------------------
+# Rung P.7: the adaptive substep (solver.adaptive {omega_dt}; solver.py's
+# docstring, "The substep").  Rung 2.3's light hang - a 3.74 g aluminium
+# bobbin on 0.1 m of 6 kN cord, whose bounce needs 0.3 ms at omega dt 1.2 -
+# run with the substep left to the solver: the scene's substep is only the
+# ceiling, set well above what the body needs, so every interval's substep
+# is the guard's choice and a wrong choice either fails rung 2.3's measures
+# or trips the guard.
+P7_TARGET = 1.2          # the omega dt the 4.x scenes will run at (plan 3.2)
+P7_CEILING = 1e-3        # s: over three times what the body needs, so the choice binds
+# The output interval sets the choice's resolution: N = ceil(interval omega
+# / target) whole substeps undershoot target / omega by at most 1 / N, so
+# the rung's 2 % needs N over 50; at 10 Hz the 0.1 s interval holds ~330
+# of this body's substeps (0.3 % at most); at 100 Hz (the determinism run)
+# ~33.
+P7_HANG = {"mass_density": 2700.0, "radius_out": 6e-3, "substep": P7_CEILING, "adaptive": P7_TARGET}
+
+
+def test_P_7_hang_adaptive(tmp_path):
+    """Rung P.7: rung 2.3's light hang at the adaptive substep.
+
+    - the same measures within rung 2.3's tolerances (test_level2.check_hang
+      runs the scene and asserts every one of them: knot silent, bead
+      seated, the tension above the knot m g within 1 % every substep of
+      the undamped run, the cord's stretch within 1 %, the seat and the
+      com within a cord radius, no drift, and the guard's omega dt the
+      bounce's within 2 % at the substep it ran at);
+    - the substep each interval chose within 2 % of target / omega, omega
+      the bounce's sqrt(EA / length / m) the scene derives, and never over
+      target / the guard's omega at that interval's start (it is chosen
+      from that, rounded down to whole substeps of the interval);
+    - the run ends on its duration exactly and every interval on its own
+      end (the frames a run writes sit where a fixed run puts them)."""
+    import level2
+    import test_level2
+    sc, ans = level2.hang(str(tmp_path), output_rate=10.0, **P7_HANG)
+    t0 = time.time()
+    m = test_level2.check_hang(sc, ans, "light, adaptive")
+    wall = time.time() - t0
+    sol = m["sol"]
+    iv = sol.interval_dts
+    want = ans["dt_adaptive"]
+    dts = np.array([d for _, d, _, _ in iv])
+    ws = np.array([w for _, _, _, w in iv])
+    starts = np.array([t for t, _, _, _ in iv])
+    print(f"P.7 hang: {len(iv)} intervals of {sol.interval * 1e3:.0f} ms, {len(m['dts'])} substeps in {wall:.1f} s; "
+          f"chosen dt {dts.min():.6e}..{dts.max():.6e} s, derived target / omega {want:.6e} "
+          f"(worst {np.abs(dts / want - 1).max():.3%}); guard omega at the starts {ws.min():.2f}..{ws.max():.2f} "
+          f"rad/s, derived {ans['omega']:.2f}; omega dt chosen x guard {(dts * ws).max():.4f} (target {P7_TARGET}); "
+          f"ceiling {ans['substep']:.1e} s")
+    assert len(iv) == int(round((ans["settle"] + ans["run"]) / sol.interval))
+    assert np.all(np.abs(dts / want - 1) < 0.02), (dts.min(), dts.max(), want)
+    assert np.all(dts * ws <= P7_TARGET * (1 + 1e-12)), (dts * ws).max()
+    assert np.all(dts < ans["substep"])                       # the choice bound, not the ceiling
+    # the substeps the run took are the intervals' (each N of them, equal)
+    assert np.array_equal(m["dts"], np.repeat(dts, [n for _, _, n, _ in iv]))
+    assert np.array_equal(starts, np.arange(len(iv)) * sol.interval)
+    assert sol.time == len(iv) * sol.interval
+
+
+def _p7_frames(path, frames, nudge=False):
+    """Run the adaptive hang scene at `path` from a fresh Solver, a frame at
+    t = 0 and at every interval's end (test_level1.DET_FIELDS), plus each
+    interval's chosen substep.  `nudge`: one ulp on one particle at t = 0."""
+    from involve import Scene
+    from involve.solver import Solver
+    import test_level1
+    sol = Solver(Scene.load(path))
+    if nudge:
+        x = sol.x.numpy()
+        k = sol.n // 2
+        x[k, 2] = np.nextafter(x[k, 2], np.inf)
+        sol.x.assign(x)
+
+    def frame():
+        st = sol.state()
+        return {f: np.array(st[f], copy=True) for f in test_level1.DET_FIELDS}
+    out = [frame()]
+    for _ in range(frames):
+        sol.substep()
+        while not sol.at_interval_end:
+            sol.substep()
+        out.append(frame())
+    out[-1]["dts"] = np.array([[t, d, n, w] for t, d, n, w in sol.interval_dts])
+    return out
+
+
+def _p7_digest(traj):
+    import test_level1
+    import hashlib
+    h = hashlib.sha256(test_level1._det_digest(traj).encode())
+    a = np.ascontiguousarray(traj[-1]["dts"])
+    h.update(f"dts:{a.dtype.str}:{a.shape}".encode())
+    h.update(a.tobytes())
+    return h.hexdigest()
+
+
+def _p7_child(path, frames):
+    print("DIGEST", _p7_digest(_p7_frames(path, frames)))
+
+
+P7_DET_FRAMES = 30       # 0.3 s at 100 Hz: the drop onto the cord, its first bounces and the swing
+
+
+def test_P_7_determinism(tmp_path):
+    """Rung P.7, calibration case 8 at the adaptive substep: the substep is
+    decided from the state, so the same scene gives the same choices and
+    the same trajectory, to the bit (rung 1.7's checks).  The scene is the
+    adaptive light hang at 100 Hz output for 0.3 s: 30 decisions, each
+    from the state the last interval left (the guard's omega on it moves
+    in its sixth digit as the bobbin drops onto the bead, bounces and
+    swings), recorded with the substep and count each chose and compared
+    to the bit with the frames:
+
+    - two fresh Solvers in this process: every frame's every array
+      np.array_equal, and the intervals' (start, substep, count, omega)
+      equal;
+    - a separate process (fresh Warp, CUDA context, BVH build): the same
+      SHA-256 of the whole trajectory and the choices;
+    - the control: one ulp on one particle at t = 0 must change the digest."""
+    import os
+    import subprocess
+    import level2
+    sc, ans = level2.hang(str(tmp_path), output_rate=100.0, **P7_HANG)
+    path = sc.path
+    a = _p7_frames(path, P7_DET_FRAMES)
+    b = _p7_frames(path, P7_DET_FRAMES)
+    assert all(np.all(np.isfinite(fr["x"])) for fr in a)
+    differ = [(i, f) for i, (fa, fb) in enumerate(zip(a, b)) for f in fa if not np.array_equal(fa[f], fb[f])]
+    ch = a[-1]["dts"]
+    print(f"P.7 determinism: {len(a)} frames; chosen substeps {sorted(set(ch[:, 2].astype(int)))} per "
+          f"{1e3 / sc.scenario.output_rate:.0f} ms interval, omega {ch[:, 3].min():.2f}..{ch[:, 3].max():.2f} rad/s; "
+          f"differing (frame, array): {len(differ)}, first {differ[0] if differ else None}")
+    assert not differ, differ[:5]
+    digest = _p7_digest(a)
+    c = _p7_frames(path, P7_DET_FRAMES, nudge=True)
+    assert _p7_digest(c) != digest, "a one-ulp change at t = 0 left the digest unchanged"
+    tests = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.dirname(tests)
+    code = (f"import sys; sys.path[:0] = {[root, os.path.join(root, 'scenes'), tests]!r}; "
+            f"import test_level4; test_level4._p7_child({path!r}, {P7_DET_FRAMES})")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[-2000:]
+    line = [ln for ln in r.stdout.splitlines() if ln.startswith("DIGEST ")]
+    assert line, r.stdout[-2000:]
+    print(f"SHA-256: this process {digest}; another process {line[-1].split()[1]}")
+    assert line[-1].split()[1] == digest
+
+
+def test_P_7_runner(tmp_path):
+    """Rung P.7 through the runner (involve.run): an adaptive scene's
+    trajectory has a frame at t = 0 and at every interval's end, on k x
+    interval exactly, the summary names the substeps chosen, and the
+    trajectory's meta carries the target."""
+    import level2
+    from involve.run import run
+    from involve.trajectory import Trajectory
+    sc, ans = level2.hang(str(tmp_path / "scene"), output_rate=100.0, **P7_HANG)
+    T = 0.1
+    res = run(sc.path, str(tmp_path / "out"), duration=T)
+    tr = Trajectory.load(res["trajectory"])
+    n = int(round(T * sc.scenario.output_rate))
+    t = tr["t"]
+    summary = open(tmp_path / "out" / "summary.md").read()
+    print(f"P.7 runner: {len(tr)} frames, t {t[0]}..{t[-1]}, {res['substeps']} substeps, events {res['events']}")
+    assert len(tr) == n + 1
+    interval = 1.0 / sc.scenario.output_rate
+    assert np.array_equal(t, np.arange(n + 1) * interval)
+    assert tr.meta["adaptive"] == P7_TARGET
+    assert res["events"] == []
+    assert "chosen per interval" in summary
+    # the substeps are the bounce's: per interval at least ceil(interval
+    # omega / target) of them (the guard's omega bounds the bounce's from
+    # above), and within the rung's 2 % of it
+    lo = n * math.ceil(interval * ans["omega"] / P7_TARGET)
+    hi = n * math.ceil(interval * ans["omega"] * 1.02 / P7_TARGET)
+    assert lo <= res["substeps"] <= hi, (lo, res["substeps"], hi)

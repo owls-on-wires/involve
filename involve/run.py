@@ -55,30 +55,57 @@ def run(scene, out, check=True, duration=None, title=None, quiet=True):
     sol = Solver(sc, check_paths=False)
     mon = Monitors(sol)
     T = float(duration if duration is not None else sc.scenario.duration)
-    every = max(1, int(round(1.0 / (sc.scenario.output_rate * sol.dt))))
-    n = int(round(T / sol.dt))
-    traj = Trajectory.from_solver(sol, output_rate=1.0 / (every * sol.dt), duration=T, every=every)
+    adaptive = sol.adaptive is not None
+    if adaptive:
+        # rung P.7: a frame at every interval's end, where the solver puts
+        # the time exactly; the substeps between are the solver's choice
+        every = None
+        n = int(round(T / sol.interval))
+        traj = Trajectory.from_solver(sol, output_rate=sc.scenario.output_rate, duration=T, every=None,
+                                      adaptive=sol.adaptive)
+    else:
+        every = max(1, int(round(1.0 / (sc.scenario.output_rate * sol.dt))))
+        n = int(round(T / sol.dt))
+        traj = Trajectory.from_solver(sol, output_rate=1.0 / (every * sol.dt), duration=T, every=every)
     st = sol.state()
     mon.check(st)
     traj.add(st)
     err = None
     k = 0
     try:
-        for k in range(1, n + 1):
-            sol.substep()
-            if k % every == 0 or k == n:
+        if adaptive:
+            for f in range(1, n + 1):
+                sol.substep()
+                k += 1
+                while not sol.at_interval_end:
+                    sol.substep()
+                    k += 1
                 st = sol.state()
                 mon.check(st)
                 traj.add(st)
-                if not quiet and (k // every) % 100 == 0:
-                    print(f"t = {st['t']:.4f} s, {len(mon.events)} events", flush=True)
+                if not quiet and f % 100 == 0:
+                    print(f"t = {st['t']:.4f} s, substep {sol.dt:.3e} s, {len(mon.events)} events", flush=True)
+        else:
+            for k in range(1, n + 1):
+                sol.substep()
+                if k % every == 0 or k == n:
+                    st = sol.state()
+                    mon.check(st)
+                    traj.add(st)
+                    if not quiet and (k // every) % 100 == 0:
+                        print(f"t = {st['t']:.4f} s, {len(mon.events)} events", flush=True)
     except Exception as e:        # written, then re-raised
         err = e
     tr_path = traj.save(os.path.join(out, "trajectory.npz"))
     wall = time.time() - t0
     write_events_csv(mon.events, ev_path)
-    notes = [f"scene: {sc.path}", f"duration {T:g} s in {k} substeps of {sol.dt:g} s, {len(traj)} frames "
-             f"every {every} substeps", f"wall time {wall:.1f} s"]
+    if adaptive:
+        dts = [d for _, d, _, _ in sol.interval_dts] or [sol.dt]
+        how = (f"duration {T:g} s in {k} substeps chosen per interval (omega dt {sol.adaptive:g}, ceiling "
+               f"{sol.dt_max:g} s; {min(dts):.3e} - {max(dts):.3e} s), {len(traj)} frames")
+    else:
+        how = f"duration {T:g} s in {k} substeps of {sol.dt:g} s, {len(traj)} frames every {every} substeps"
+    notes = [f"scene: {sc.path}", how, f"wall time {wall:.1f} s"]
     if err is not None:
         notes.append(f"ABORTED at t = {sol.time:.6f} s: {type(err).__name__}: {err}")
     notes += mon.report()          # what the silent monitors measured, and every pin's tension (rung P.3)

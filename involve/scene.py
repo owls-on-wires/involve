@@ -15,8 +15,18 @@ relative to the scene file.  See INVOLVE-GOAL.md "The scene".
                   "break_load", "safety_factor", "slack"}],
       "drives": [{"body", "type": "angle"|"motor"|"velocity", ...}],
       "scenario": {"gravity", "duration", "output_rate", "loads", "expect", "taut"},
-      "solver": {"spacing", "substep", "iterations"}
+      "solver": {"spacing", "substep", "iterations", "adaptive", ...}
     }
+
+`solver.adaptive` (rung P.7, default None: every substep is `substep`):
+{"omega_dt": target} chooses the substep afresh at the start of every
+output interval (1 / scenario.output_rate), from the state alone: the
+explicit coupling's guard measures each moving body's omega on the cords
+it holds (and on those within the contact margin of it, which the coming
+substep can make contacts of), and the interval runs N equal substeps,
+N = ceil(interval x max omega / target), none longer than `substep` (the
+ceiling).  The target must be under the guard's COUPLING_LIMIT (1.4).  A
+run is whole intervals, a frame at each one's end.
 
 Body kinds: `fixed` (never moves), `free` (6 degrees of freedom), `slide`
 (translates along `axis`, no rotation), `hinge` (rotates about `axis`
@@ -285,6 +295,7 @@ class SolverSettings:
     friction_iterations: int = 4       # cable passes per substep before the applied solve: Newton steps and contact updates (rungs 1.2, 1.4)
     lay_forces: bool = False           # the bodies take the laid cords' pull from t = 0, not zero (rung P.6)
     crease: bool = False               # a slipping particle pressed into a second feature slides along the crease (rung P.6)
+    adaptive: dict | None = None       # {"omega_dt": target}: the substep chosen per output interval from the coupling guard, `substep` its ceiling (rung P.7; None: fixed)
 
 
 @dataclass

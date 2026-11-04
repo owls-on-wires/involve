@@ -204,17 +204,30 @@ def test_2_3_hang(tmp_path, case):
     (it measures the cord from the body's topmost contact, at most a neck
     shorter than the scene's length)."""
     sc, ans = level2.hang(str(tmp_path), **HANG_CASES[case])
+    check_hang(sc, ans, case)
+
+
+def check_hang(sc, ans, case):
+    """Run a hang scene (level2.hang) for its settle and run and hold it to
+    rung 2.3's pass (test_2_3_hang says what and why).  Returns the
+    measures, with every substep's length `dts` (rung P.7 runs the same
+    scene at the adaptive substep, where the substep is the solver's
+    choice: the run is then measured by time, and the guard's omega dt is
+    compared with the bounce's omega times the substep it ran at)."""
     sol = Solver(sc)
     mon = Monitors(sol)
     (kn,) = mon.knots
     kb = kn["particle"]
     top = sol.x.numpy()[0].copy()                 # the fixed end (particle 0)
-    dt = ans["substep"]
-    n = int(round((ans["settle"] + ans["run"]) / dt))
+    T_end = ans["settle"] + ans["run"]
     X0 = sol.X.numpy()[0].copy()
-    ts, Xs, Qs, Ta, Tb, Tmax, cts, beads = [], [], [], [], [], [], [], []
-    for k in range(n):
+    ts, Xs, Qs, Ta, Tb, Tmax, cts, beads, dts = [], [], [], [], [], [], [], [], []
+    # Until the time the scene runs for: at a fixed substep this is the
+    # round(T / dt) substeps the rung always ran (time is a sum of dt, so
+    # it stops half a substep short of T at the last of them).
+    while sol.time < T_end - 0.5 * sol.dt:
         sol.substep()
+        dts.append(sol.dt)
         st = sol.state()
         mon.check(st)
         T = st["tension"]
@@ -247,10 +260,14 @@ def test_2_3_hang(tmp_path, case):
     R0 = _rot(Qs[last][0])
     turn = max(math.degrees(math.acos(np.clip((np.trace(R0.T @ _rot(q)) - 1) / 2, -1, 1))) for q in Qs[last])
     wdt = float(sol.coup_wdt.numpy()[0])
+    # the bounce's omega dt at the substep the last substep ran at: the
+    # scene's own figure at a fixed substep, omega x the chosen substep at
+    # the adaptive one (rung P.7)
+    wdt_derived = ans["omega_dt"] if sol.adaptive is None else ans["omega"] * sol.dt
     print(f"hang ({case}): m = {ans['m_body'] * 1e3:.3f} g, W = {W:.6f} N; start {off0 * 1e3:.2f} mm off the vertical; "
           f"events {[e.as_dict() for e in mon.events]}")
     print(f"  coupling: omega dt {wdt:.4f} (guard, last substep; peak {float(sol.coup_peak.numpy()[0]):.4f}), "
-          f"derived {ans['omega_dt']:.4f}, limit {COUPLING_LIMIT}")
+          f"derived {wdt_derived:.4f}, limit {COUPLING_LIMIT}")
     print(f"  tension above the knot (undamped run) {Ta[run].min():.6f}..{Ta[run].max():.6f} N, derived "
           f"{ans['T_above']:.6f} (worst {np.abs(Ta[run] / ans['T_above'] - 1).max():.2e}); below "
           f"{Tb[run].min():.3e}..{Tb[run].max():.3e} N, derived {ans['T_below']:.3e}; peak segment "
@@ -275,7 +292,10 @@ def test_2_3_hang(tmp_path, case):
     assert np.all(below[last] < r), below[last].max()
     assert move < ans["spacing"], move
     assert turn < 1.0, turn
-    assert abs(wdt / ans["omega_dt"] - 1) < 0.02, (wdt, ans["omega_dt"])
+    assert abs(wdt / wdt_derived - 1) < 0.02, (wdt, wdt_derived)
+    return {"ts": ts, "dts": np.array(dts), "wdt": wdt, "wdt_derived": wdt_derived, "Ta": Ta, "Tb": Tb,
+            "stretched": stretched, "seat_err": seat_err, "below": below, "height_err": height_err,
+            "move": move, "turn": turn, "Tmax": Tmax, "events": list(mon.events), "sol": sol}
 
 
 def test_2_3_coupling_guard(tmp_path):

@@ -156,7 +156,7 @@ def bobbin(radius_out, height, radius_neck, neck, radius_bore, sections):
 def hang(folder, mass_density=7850.0, radius_out=8e-3, height=16e-3, neck=1e-3, radius_bore=3e-3,
          hole_d=1.2, bead_d=2.0, mu=0.1, diameter=0.36e-3, EA=6000.0, density=485.0, length=0.1, tail=3e-3,
          lean_deg=2.0, gap=0.0, sections=64, spacing=0.3e-3, substep=5e-4, settle=1.5, run=10.0,
-         check_coupling=True):
+         check_coupling=True, adaptive=None, output_rate=None):
     """Rung 2.3: a FREE body hanging from a cable by a knot bead in its hole.
     The body is a steel `bobbin` (density `mass_density`: its mass, centre
     of mass and inertia come from the mesh): a round block with a neck of
@@ -197,6 +197,14 @@ def hang(folder, mass_density=7850.0, radius_out=8e-3, height=16e-3, neck=1e-3, 
     frequency (critical for the slowest mode, the pendulum; the bounce, on
     the cord's ~1 kHz axial spring, is underdamped at the same rate and also
     damped by the implicit cable solve).
+
+    `adaptive` (rung P.7): an omega dt target turns on the solver's adaptive
+    substep (solver.adaptive {omega_dt}), and `substep` is then only its
+    ceiling: each output interval (1 / `output_rate`, if given) runs at
+    the substep the coupling guard's omega asks for at the interval's
+    start.  The scene's check is then the target's (it must be under
+    COUPLING_LIMIT), and the answer carries the bounce's omega and the
+    substep that target asks of it, `dt_adaptive` = target / omega.
 
     Why the lean is small: the cord leaves the neck's top through 36 um of
     radial clearance (1.2d on d), so the cord and the body's axis may part
@@ -261,8 +269,11 @@ def hang(folder, mass_density=7850.0, radius_out=8e-3, height=16e-3, neck=1e-3, 
 
     # The explicit coupling's bound (above): the body's bounce on the cord
     # from the fixed end to the bead.
-    omega_dt = math.sqrt(EA / length / m_body) * substep
-    if check_coupling and omega_dt >= COUPLING_LIMIT:
+    omega = math.sqrt(EA / length / m_body)
+    omega_dt = omega * substep
+    if adaptive is not None and adaptive >= COUPLING_LIMIT:
+        raise ValueError(f"the adaptive target omega dt {adaptive} is not under the coupling limit {COUPLING_LIMIT}")
+    if check_coupling and adaptive is None and omega_dt >= COUPLING_LIMIT:
         raise ValueError(f"omega dt = {omega_dt:.3f} of the {m_body * 1e3:.2f} g body on its cord is not under the "
                          f"coupling limit {COUPLING_LIMIT}: a substep under {substep * COUPLING_LIMIT / omega_dt:.3e} s")
 
@@ -281,6 +292,10 @@ def hang(folder, mass_density=7850.0, radius_out=8e-3, height=16e-3, neck=1e-3, 
     sc.solver.theta = 1.0            # a cord that can touch a body: implicit Euler (known limitations)
     sc.solver.damping = damping
     sc.solver.damping_until = settle
+    if adaptive is not None:
+        sc.solver.adaptive = {"omega_dt": adaptive}
+    if output_rate is not None:
+        sc.scenario.output_rate = output_rate
     sc.add_body(name="bobbin", kind="free", mesh="bobbin.stl", material="steel", density=mass_density,
                 position=list(position), quaternion=q)
     sc.set_friction("cord", "steel", mu)
@@ -300,7 +315,8 @@ def hang(folder, mass_density=7850.0, radius_out=8e-3, height=16e-3, neck=1e-3, 
                 "com_rest": np.array([0.0, 0.0, z_com]), "seat": seat, "com": com, "R_b": R_b, "R_h": R_h,
                 "neck": neck, "settle": settle, "run": run, "substep": substep, "spacing": spacing,
                 "damping": damping, "w_swing": w_swing, "EA": EA, "gap": gap, "lean_deg": lean_deg,
-                "f_bounce": math.sqrt(EA / length / m_body) / (2 * math.pi), "omega_dt": omega_dt}
+                "f_bounce": omega / (2 * math.pi), "omega_dt": omega_dt, "omega": omega,
+                "adaptive": adaptive, "dt_adaptive": None if adaptive is None else adaptive / omega}
 
 
 def _quat_matrix(q):

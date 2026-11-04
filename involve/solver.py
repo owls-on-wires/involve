@@ -193,6 +193,36 @@ surface does not (rung 2.2: 15 ug particles over a cylinder blew up within
    0.1 m of 6 kN cord at 0.5 ms, omega dt 2.0, fell silently).
 6. Velocities from the pose change.
 
+The substep (rung P.7).  Fixed by default: every substep is
+solver.substep.  With solver.adaptive {omega_dt} it is chosen at the start
+of every output interval (1 / scenario.output_rate) from the state: the
+guard's own measure (k_coupling_stiffness, on the current positions,
+contacts and rest lengths - nothing that depends on dt) gives each moving
+body's omega on its cords, and the interval runs N equal substeps, N =
+ceil(interval x max_b omega_b / omega_dt), at least ceil(interval /
+substep) - the scene's substep is the ceiling, so a scene with no body on
+a cord (omega 0) runs at it.  The decision counts the contacts the coming
+substeps can make as well as those held (k_prospective_holds: a free
+particle within the contact margin of a body is read as held by it),
+because a contact made inside a substep stiffens the coupling in that
+same substep: rung 2.3's hang starts with its bead laid on the body's
+shoulder but not yet a contact, and chosen from the held contacts alone
+(omega 0) its first substep ran at the ceiling and threw the body off.  Equal substeps land every interval's end on
+its time exactly (Solver.time is set to k x interval there, not summed),
+so output frames are where a fixed run puts them, and the decision is a
+function of the state at the interval's start: as deterministic as the
+state.  Everything that scales with the substep is re-read when it
+changes (Solver._set_dt): the stiffness-proportional damping beta =
+beta_damping x dt and the velocity decay exp(-damping dt); the rest takes
+dt as a launch argument each substep (contact entry's predicted v dt
+inside the contact margin, the moved particles' targets at t + dt, the
+friction dampers' slide).  The substep is held through the interval, so
+a cord that stiffens on its body within one (a contact made from further
+than the margin, a run that shortens) is not re-read: the guard still
+checks every substep and raises at COUPLING_LIMIT, so a target of 1.2
+leaves 17 % of omega for an interval to grow by (a known limitation;
+a scene sets its output rate fine enough for that).
+
 Positions are float64 throughout; only the mesh queries are float32, in
 frames small enough for that to be far inside the precision target.  The
 float32 query only picks the face; distance, normal and closest point are
@@ -2388,6 +2418,53 @@ def k_coupling_stiffness(x: wp.array(dtype=vec3d), ctype: wp.array(dtype=int), c
 
 
 @wp.kernel
+def k_prospective_holds(x: wp.array(dtype=vec3d), ctype: wp.array(dtype=int), cbody: wp.array(dtype=int),
+                        rad: wp.array(dtype=f64), nb: int, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                        mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64),
+                        mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                        vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
+                        margin: f64, out_type: wp.array(dtype=int), out_body: wp.array(dtype=int)):
+    """The adaptive substep's decision (rung P.7, Solver.coupling_omega):
+    the contacts the coming substeps can hold a particle by, not only the
+    ones it holds now.  A free particle within the contact margin of a
+    body's surface (outside by less than the margin, or inside) is counted
+    as held by the nearest such body - k_coupling_stiffness then reads the
+    runs to it as it will read them once the contact is made.  Why: a
+    contact made inside a substep stiffens the body's coupling in that
+    same substep, before any decision can see it; rung 2.3's hang starts
+    with the bead laid on the body's shoulder but not yet a contact (omega
+    0 by the held contacts alone), and a first substep at the ceiling
+    (0.5 ms, omega dt 2.0 once the bead seats) threw the 3.74 g body off
+    its cord.  Fixed bodies count (a run ends at them); a pinned, stuck or
+    slipping particle keeps its own holder.  Ties go to the lower body
+    index (strict <), so the answer is order-fixed."""
+    i = wp.tid()
+    out_type[i] = ctype[i]
+    out_body[i] = cbody[i]
+    if ctype[i] != C_FREE:
+        return
+    r = rad[i]
+    best = int(-1)
+    best_d = f64(1.0e30)
+    for b in range(nb):
+        if mesh[b] == wp.uint64(0):
+            continue
+        if wp.length(x[i] - X[b]) > bound[b] + r + margin:
+            continue
+        pl = body_local(X[b], Q[b], x[i])
+        q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pl), wp.float32(r + margin))
+        if not q.result:
+            continue
+        sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
+        if sd - r <= margin and sd < best_d:
+            best_d = sd
+            best = b
+    if best >= 0:
+        out_type[i] = C_STICK
+        out_body[i] = best
+
+
+@wp.kernel
 def k_coupling_check(kind: wp.array(dtype=int), coup_sum: wp.array(dtype=vec3d), dt: f64,
                      coup_wdt: wp.array(dtype=f64), coup_peak: wp.array(dtype=f64)):
     b = wp.tid()
@@ -3375,6 +3452,7 @@ class Solver:
         self._lay_contacts()
         if self.settings.lay_forces and self.n and self.nb:
             self._lay_forces()
+        self._init_adaptive()
 
     # -- construction --------------------------------------------------------
     def _build_materials(self):
@@ -3904,6 +3982,109 @@ class Solver:
         self.F_cable.assign(F)
         self.T_cable.assign(T)
 
+    # -- the adaptive substep (rung P.7) ---------------------------------------
+    def _init_adaptive(self):
+        """solver.adaptive {omega_dt} (rung P.7; the solver docstring, "The
+        substep"): None runs every substep at solver.substep, exactly as
+        before P.7 - nothing below is consulted.  Otherwise the target is
+        checked and the interval bookkeeping set up; the first substep
+        chooses the first interval's substep."""
+        ad = self.settings.adaptive
+        self.adaptive = None
+        self.at_interval_end = False      # the last substep ended an output interval (adaptive only)
+        self.interval_dts = []            # (interval start, substep, substeps, max omega) per interval chosen (adaptive only)
+        if ad is None:
+            return
+        if not isinstance(ad, dict) or set(ad) != {"omega_dt"}:
+            raise ValueError(f"solver.adaptive must be {{'omega_dt': target}}, not {ad!r}")
+        w = float(ad["omega_dt"])
+        if not 0.0 < w < COUPLING_LIMIT:
+            raise ValueError(f"solver.adaptive omega_dt {w} must be over 0 and under the coupling limit {COUPLING_LIMIT}")
+        rate = float(self.scene.scenario.output_rate)
+        if not rate > 0.0:
+            raise ValueError(f"solver.adaptive needs a positive scenario.output_rate (the interval), not {rate}")
+        self.adaptive = w
+        self.dt_max = float(self.settings.substep)
+        self.interval = 1.0 / rate
+        self.iv_index = 0                 # the interval the next substep is in
+        self.iv_left = 0                  # its substeps still to run (0: choose before the next substep)
+        # the decision's contact states (k_prospective_holds)
+        self.pro_type = wp.zeros(max(self.n, 1), dtype=int, device=DEVICE)
+        self.pro_body = wp.zeros(max(self.n, 1), dtype=int, device=DEVICE)
+
+    def _set_dt(self, dt):
+        """Change the substep, and everything the solver keeps that scales
+        with it (rung P.7): the cables' stiffness-proportional damping
+        coefficient beta = beta_damping x dt and the velocity decay
+        exp(-damping dt) per substep.  Every kernel takes dt itself as a
+        launch argument, so nothing else is cached."""
+        self.dt = dt
+        self.beta = self.settings.beta_damping * dt
+        self.decay = math.exp(-self.settings.damping * dt)
+
+    def coupling_omega(self, prospective=False):
+        """Each moving body's omega (rad/s) on the cords it holds, from the
+        current state: the coupling guard's measure (k_coupling_stiffness,
+        sum of k w, an upper bound on omega^2) without the substep.  It
+        depends on the positions, the contact states and the rest lengths,
+        never on dt, so it is the same whatever substep reached the state.
+        `prospective` (the adaptive substep's decision, rung P.7) counts a
+        free particle within the contact margin of a body as held by it
+        (k_prospective_holds): the contacts the coming substep can make.
+        Zeros for a scene with no moving body on a cord."""
+        nb, n = self.nb, self.n
+        if not (n and nb and self.has_moving):
+            return np.zeros(nb)
+        if prospective:
+            wp.launch(k_prospective_holds, dim=n, device=DEVICE, inputs=[
+                self.x, self.ctype, self.cbody, self.rad, nb, self.X, self.Q, self.mesh_id, self.bound,
+                self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.settings.contact_margin,
+                self.pro_type, self.pro_body])
+            ct, cb = self.pro_type, self.pro_body
+        else:
+            ct, cb = self.ctype, self.cbody
+        wp.launch(k_coupling_stiffness, dim=n, device=DEVICE, inputs=[
+            self.x, ct, cb, self.cable_of, self.c_start, self.c_end, self.l0, self.EA,
+            self.kind, self.X, self.Q, self.inv_m, self.invI_body, self.axis,
+            self.coup_body, self.coup_val])
+        wp.launch(k_reduce_partial, dim=(nb, CHUNKS), device=DEVICE,
+                  inputs=[n, self.coup_body, self.coup_val, self.coup_val, self.coup_part, self.coup_part2])
+        wp.launch(k_reduce_final, dim=nb, device=DEVICE,
+                  inputs=[self.coup_part, self.coup_part2, self.coup_sum, self.coup_sum2])
+        s = self.coup_sum.numpy().reshape(-1, 3)[:nb, 0]
+        return np.sqrt(np.maximum(s, 0.0))
+
+    def _choose_dt(self):
+        """The interval's substep (rung P.7): N = ceil(interval x w /
+        omega_dt) equal substeps, at least ceil(interval / the ceiling), w
+        the largest omega the guard's measure gives on the state at the
+        interval's start, with the contacts the coming substeps can make
+        (coupling_omega(prospective=True)).  The 1e-12 off the ceilings
+        keeps a quotient that is a whole number up to rounding (0.01 /
+        1e-4 = 100.00000000000001) at that number rather than one more."""
+        w = float(np.max(self.coupling_omega(prospective=True), initial=0.0))
+        self.seg_start = self.iv_index * self.interval
+        n_cap = math.ceil(self.interval / self.dt_max * (1.0 - 1e-12))
+        n_w = math.ceil(self.interval * w / self.adaptive * (1.0 - 1e-12))
+        N = max(1, n_cap, n_w)
+        self.seg_n = self.iv_left = N
+        self._set_dt(self.interval / N)
+        self.interval_dts.append((self.seg_start, self.dt, N, w))
+
+    def _end_adaptive_substep(self):
+        """After an adaptive substep: count it off, and at the interval's
+        last substep put the time on the interval's end exactly (equal
+        substeps summed would leave it an ulp or so off, and the next
+        interval's frames with it)."""
+        self.iv_left -= 1
+        if self.iv_left == 0:
+            self.iv_index += 1
+            self.time = self.iv_index * self.interval
+            self.at_interval_end = True
+        else:
+            self.time = self.seg_start + (self.seg_n - self.iv_left) * self.dt
+            self.at_interval_end = False
+
     # -- per-substep host-side inputs ------------------------------------------
     def _build_coupling(self):
         """Buffers of the explicit coupling's stability guard (step 5,
@@ -4002,6 +4183,8 @@ class Solver:
 
     # -- the substep ---------------------------------------------------------
     def substep(self):
+        if self.adaptive is not None and self.iv_left == 0:
+            self._choose_dt()
         dt, th = self.dt, self.theta
         g = vec3d(*self.scene.scenario.gravity)
         nb, n = self.nb, self.n
@@ -4166,14 +4349,26 @@ class Solver:
                 wp.launch(k_coupling_check, dim=nb, device=DEVICE,
                           inputs=[self.kind, self.coup_sum, dt, self.coup_wdt, self.coup_peak])
                 self._check_coupling()
-        self.time += dt
+        if self.adaptive is None:
+            self.time += dt
+        else:
+            self._end_adaptive_substep()
         self.step_count += 1
 
     # -- running -------------------------------------------------------------
     def advance(self, duration):
-        steps = int(round(duration / self.dt))
-        for _ in range(steps):
-            self.substep()
+        """Run `duration` seconds: round(duration / dt) substeps at a fixed
+        substep; at the adaptive one (rung P.7) substeps until the time
+        reaches start + duration (to within a thousandth of the ceiling:
+        a duration of whole intervals ends on an interval's end exactly)."""
+        if self.adaptive is None:
+            steps = int(round(duration / self.dt))
+            for _ in range(steps):
+                self.substep()
+        else:
+            t_end = self.time + duration
+            while self.time < t_end - 1e-3 * self.dt_max:
+                self.substep()
         wp.synchronize_device(DEVICE)
 
     def state(self):

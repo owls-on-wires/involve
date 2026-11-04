@@ -78,6 +78,7 @@ Everything a run needs; nothing a run could derive.
 | **Joint** | hinge / slide / fixed between two bodies, axis, limits | Used sparingly: tier 1 only (see below). A free body touching another body is the default. |
 | **Drive** | on a joint: `angle(t)` prescribed; or motor (stall torque, no-load speed, duty(t), optional torque limit - a driver's current chopping -, current line {i0, i_stall, limit} and stall window; rung P.5); or `controller` (an external callback given encoder angle and current, returning PWM) | The motor's torque–speed line is the drive in every real run; prescribed angles are for calibration. |
 | **Scenario** | gravity vector, duration, drive schedule, external loads (body, point, force(t)), output rate | Forces on a body stand in for things not modelled (for mk2 v1: the LED spring and sheath pull on the tip). |
+| **Solver: adaptive** | `{omega_dt}`, default none (every substep is `substep`) | Rung P.7: the substep chosen at the start of every output interval from the state, interval / ceil(interval x max omega / omega_dt), omega each moving body's on its cords by the coupling guard's measure (with the contacts the margin says the next substep can make); `substep` is then the ceiling. A numerical setting, like `substep`: it names no body and no behaviour. |
 
 Rule: **the scene is generated, never typed.** For mk2 it is written by a
 script in `radiant-strike-mk2/src/` from `mechanics.derive()`, the STLs
@@ -775,9 +776,21 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   (rung P.6's projection, involve/tools/p6_projection.py): r4's B needs
   2.12e-5 s near f 0.07 against 4.1e-5 collapsed, so a fixed substep
   pays that price for the whole stroke, and 4.4 - 4.9 project over the
-  15-min budget at fixed dt (19 - 41 min) and 4.4 / 4.5 / 4.7 / 4.9 still
-  over with P.7's adaptive substep (15.5 - 31 min).  Implicit coupling
-  (plan 3.2, fallback 2) is what removes it.
+  15-min budget at fixed dt (19 - 41 min).  P.7's adaptive substep
+  (solver.adaptive, built) follows omega(f) instead, and the projection
+  still puts 4.4 / 4.5 / 4.7 / 4.9 over with it (15.5 - 31 min).
+  Implicit coupling (plan 3.2, fallback 2) is what removes it.
+- The adaptive substep (rung P.7) is held through each output interval:
+  chosen from the state at the interval's start, it does not see a cord
+  that stiffens on its body later in the interval - a contact made from
+  further than the contact margin (the decision counts those within
+  it), a free run that shortens, a body that gets lighter along a run's
+  direction.  The guard still checks every substep and raises
+  CouplingUnstable at 1.4, so a target of 1.2 leaves an interval 17 % of
+  omega to grow by; a scene where omega moves faster sets a finer output
+  rate.  And the decision counts every free particle within the margin
+  of a body as held, so a cord passing close to a body without touching
+  it is read as stiffer than it is (a smaller substep, never a larger).
 - mk2's exporter refuses r4 at f 0.02 and 0.25 - 1 (rung P.6's
   projection): routes.windings' blade-string route has a waypoint at the
   barrel-to-fairlead run (z 110.99 mm) that the taut string leaves by
@@ -2139,3 +2152,50 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   strings there without that check (they couple only to D, never the
   binding body), and 4.6 (which starts at f 1) needs the route fixed in
   mk2 first (a known limitation below).
+- 2026-11-04 (prep P.7): the adaptive substep (solver.adaptive
+  {omega_dt}, off by default; solver.py docstring "The substep").  (1)
+  At the start of every output interval the solver reads each moving
+  body's omega on its cords with the coupling guard's own measure
+  (k_coupling_stiffness: EA / run length x generalized inverse mass,
+  from positions, contact states and rest lengths, never dt) and runs
+  the interval as N = ceil(interval x max omega / omega_dt) equal
+  substeps, at least ceil(interval / solver.substep) - the scene's
+  substep becomes the ceiling.  Equal substeps put each interval's end
+  on k x interval exactly (Solver.time is set there, not summed), so
+  frames sit where a fixed run puts them, and the choice is a function
+  of the state: deterministic as the state is.  Everything kept that
+  scales with dt is re-read on a change (Solver._set_dt: beta =
+  beta_damping x dt and the velocity decay exp(-damping dt)); every
+  kernel already took dt per launch (contact entry's v dt, the moved
+  particles' targets, the friction dampers).  The runner records a
+  frame at each interval's end (trajectory meta "adaptive").  Off, no
+  line of the fixed path changes: the FAST regression subset's printed
+  measures are byte-identical to HEAD's (out/p7_base.txt against
+  out/p7_after.txt).  (2) The decision counts the contacts the coming
+  substep can make (k_prospective_holds: a free particle within the
+  contact margin of a body is read as held by the nearest), not only
+  those held.  Why: the first version read the held contacts only, and
+  rung 2.3's light hang starts with its bead laid on the shoulder but
+  not yet a contact - omega 0 at t = 0, so the first substep ran at the
+  ceiling; at 5e-4 s the bead seated in that substep at omega dt 2.0,
+  the cord peaked at 4 x the weight, the bead left its seat and the
+  body was thrown off the cord within 16 ms; at 1e-3 s the guard
+  raised at the first substep (omega dt 4.0).  A re-split of the rest
+  of the interval when a substep's reading went over the target was
+  also built and dropped: with the prospective read nothing in the
+  ladder triggers it, so it would have been untested code; the held
+  interval is a known limitation instead.  (3) Measured
+  (tests/test_level4.py): test_P_7_hang_adaptive, rung 2.3's 3.74 g
+  bobbin at target 1.2 under a 1 ms ceiling at 10 Hz output - every
+  rung 2.3 measure within its tolerance (test_level2.check_hang, the
+  same code as rung 2.3: tension above the knot within 5.5e-8, stretch
+  error under 0.1 nm, seat 0.000 um, no event), the guard's omega 4036.0
+  rad/s at every interval start against the bounce's derived 4005.6
+  (+0.76 %, the run counted from the topmost contact), every interval
+  at 2.9674e-4 s = 0.1 / 337, within 0.95 % of target / omega (1.2 /
+  4005.6 = 2.9958e-4), omega dt chosen 1.1976; 115 intervals, 38755
+  substeps (rung 2.3 fixed at 3e-4: 38333).  test_P_7_determinism: 30
+  intervals of the same scene at 100 Hz twice in one process and once
+  in another - every frame's every array and every decision (start,
+  substep, count, omega) bit-identical, SHA-256 equal, and one ulp on
+  one particle at t = 0 changes it.
