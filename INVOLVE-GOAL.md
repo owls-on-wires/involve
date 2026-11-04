@@ -251,7 +251,7 @@ before the XPBD "small steps" argument shortens it further. Rungs 1.4 and
 | 3.3 | Rung 3.2 with a side load at a lever | tilt | 2c / ledge spacing within 10 % ★5 |
 | 3.4 | A collar pulled by a cable until it seats on its parent's land | the stop | motion stops within one particle spacing of the land; cable tension rises to the pull with no penetration beyond target |
 | 3.5 | Three tubes with hard stops only, pulled from the innermost | the dumb telescope | they extend in sequence, each stopping on its land; the order and the final lengths are exact |
-| 3.6 ✗ | Rung 3.2 with clearance set below the resolution target | jam | `body_jam` fires; nothing explodes |
+| 3.6 ✗ | Rung 3.2 with clearance set below the resolution target, the tube driven along the axis | jam | `body_jam` fires; nothing explodes. Below zero (an interference under the target): a positive clearance under the target is resolved and slides, `body_jam` silent - design record 2026-11-04 |
 
 ### Level 4 — the cascade, reduced
 
@@ -670,6 +670,24 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   3.5: B 0.17 mm ahead for ~30 ms at a 48 mm/s arrival).  That is
   physical for free sections with only friction on the parent; it is
   reported, not suppressed.
+
+- An interference fit (a body larger than the hole it is in) is held by
+  whatever the projected sweeps produce, not by a material: rigid bodies
+  have no elasticity, so the normal load across an interference is the
+  impulse that pushes the samples out each substep, which grows as 1 /
+  dt^2 and has nothing to do with a press fit's E x strain (rung 3.6:
+  0.5 um all round a 1.8 g tube at 0.1 ms, 3.3 kN summed over its 3864
+  samples, so friction holds hundreds of newtons).  A jammed body is
+  reported (body_jam); the force it is jammed with is not a result.
+  It is also the body-body sweeps' worst case - every sample touching,
+  every sweep - ~0.3 s a substep for rung 3.6's tube (100 x its sliding
+  cost, on a GPU another job shared).
+- body_jam's judgement of a prescribed drive needs the drive to advance
+  `tol` (in the body's expected motion) within a `window`: a drive slower
+  than tol / window is never judged, and a body that creeps at more than
+  `follow` of a crawling drive is not a jam.  The motor branch (a stall
+  while the expected motion is absent) has not been run: no rung has a
+  motor yet.
 
 ## Design record
 
@@ -1649,3 +1667,50 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   at 2 - 3 x their recorded times).  Fast regression subset (levels 0 - 3's
   sub-minute rungs and all of level 3) after the changes: 32 passed; rungs
   3.2 - 3.4 in their recorded times (26 / 42 / 85 s against 27 / 43 / 87).
+
+- 2026-11-04 (rung 3.6, negative): clearance below the resolution target
+  -> body_jam.  Monitor and summary built; scene format, one field used for
+  the first time; physics model unchanged.  (1) `body_jam` (monitors.py):
+  `scenario.expect` entries now name the DRIVE that should carry the body
+  ({"cable": name} for a cable's moved fixed end, {"body": name} for an
+  angle / velocity / motor drive), a `window` and a `follow` share; the
+  monitor fires when over a trailing window the drive is at its limit - a
+  prescribed drive ADVANCING by more than `tol` in the body's expected
+  motion (its advance x travel / its stroke, the scene's own end-state
+  declaration), a motor STALLED (speed under 5 % of no-load at its duty) -
+  while the body advanced along the axis by less than `follow` of it (a
+  motor: less than tol).  The expectation is a yardstick, read by the
+  monitor only; nothing in the solver reads it, so it prescribes nothing
+  (tier rules).  monitors.write_summary writes summary.md: every event
+  grouped by monitor.  (2) The ladder's premise, checked and found wrong
+  for a POSITIVE clearance: the rung was written expecting a fit under the
+  1 um target to be unresolvable and so to jam.  A rigid tube with any
+  positive clearance slides, and Involve resolves it: at c = 0.5 um (rung
+  3.2's pair, capped for a cord, driven 0.2 mm along the axis by a cord's
+  prescribed end at up to 12.5 mm/s, a 0.5 N load against the pull,
+  gravity across the axis, mu 0.1) the tube rests 503.0 nm below the
+  bore's axis, its deepest contact at any substep's end 12.9 nm, and it
+  follows the drive at 0.997 of every window and travels its 200 um
+  exactly; body_jam silent.  A jam asserted there would assert a solver
+  error.  So the rung's property - a fit tighter than the solver's
+  resolution is reported as a jam, not passed silently or blown up - is
+  checked where it is physically true: the clearance below ZERO by half
+  the target, an interference of 0.5 um, the tube starting coaxial (the
+  least-penetrating pose).  Every contact is then within the target
+  (deepest 500.14 nm at a substep's end), so `penetration` cannot see it;
+  body_jam is what reports it: it fires 6 ms after the drive starts (the
+  drive 11.6 um on, the tube 1.8e-13 m), the cord's tension then climbs
+  to the derived bound load + EA D / L0 = 30.5794 N and holds, the tube
+  never moves (speed 0 after the settle), positions finite.  The run's
+  normal load is the projection's, not a material's (known limitations).
+  Control (the rung's 'silent in the correct 3.2 scene'; rung 3.2 itself
+  has no drive to judge): the same scene at rung 3.2's 50 um, body_jam
+  silent, least follow 0.9975, travel 200.000 um.  Scene
+  (level3.jam_tube, level3.capped_tube): the samples and columns as rung
+  3.2 (sample_columns; at or below zero clearance the mesh's count, 184);
+  rung 3.4's cord, 40 mm run (omega dt 0.92), rung 3.5's load and settle
+  (10 ms at 1000 / s: the explicit coupling's first-substep throw, load dt
+  / m = 28 mm/s, bounded by the test and damped out before the drive).
+  The interference run is the slow one (3864 touching samples every sweep,
+  ~0.3 s a substep on a shared GPU, 163 s); the two sliding runs ~16 s
+  each.

@@ -1056,3 +1056,157 @@ def telescope(folder, clearance=0.05e-3, stroke_c=10e-3, stroke_b=6e-3, pull=6.0
                 "arrive_c": arrive_c, "arrive_b": arrive_b, "ring": ring, "hold_ratio": hold_ratio,
                 "omega_dt": omega_dt, "spacing": spacing, "mu": mu, "clearance": clearance,
                 "bead_seated_z": bead_seated_z, "cols_b": cols_b, "cols_c": cols_c, "m_bead": m_bead}
+
+
+def capped_tube(r_in, r_out, length, cap, r_neck, sections, neck_sections, row, phase=0.5):
+    """Rung 3.6's inner tube: rung 3.2's plain tube (outside r_out, bore
+    r_in) from its base (z = 0) to its top (z = length), its top closed by
+    a cap `cap` thick with a NECK of r_neck on the axis for a cord and a
+    knot bead (collar_tube without the collar).  The outside is cut into
+    rings every `row` whose vertices, ON the circle r_out at (k + phase) 2
+    pi / sections, are the contact samples (tube_mesh's out_on_circle: the
+    clearance between samples and the bore's flats is the named one; phase
+    0.5 puts a flat, not a vertex, at -y, where gravity rests it - rung
+    3.2).  The neck is a `neck_sections`-gon with its flats at r_neck."""
+    n = max(1, int(math.ceil(length / row - 1e-9)))
+    rings = [(r_neck, length, neck_sections, 0.5, False)]
+    rings += [(r_out, z, sections, phase, True) for z in np.linspace(length, 0.0, n + 1)]
+    rings += [(r_in, 0.0, sections, phase, True), (r_in, length - cap, sections, phase, True),
+              (r_neck, length - cap, neck_sections, 0.5, False)]
+    return ring_revolve(rings)
+
+
+def jam_tube(folder, clearance=0.5e-6, stroke=0.2e-3, load=0.5, move=0.03, hold=0.01, settle=0.01, mu=0.1,
+             mu_cord=0.1, r_bore=6.6e-3, outer_wall=0.9e-3, inner_wall=0.7e-3, outer_length=80e-3,
+             inner_length=20e-3, cap=1e-3, hole_d=1.2, bead_d=2.0, diameter=0.36e-3, EA=6000.0,
+             cord_density=485.0, run=40e-3, density=2700.0, outer_sections=1024, neck_sections=64, row=1e-3,
+             spacing=0.3e-3, substep=1e-4, iterations=8, penetration_target=1e-6, settle_damping=1000.0,
+             follow=0.5, window=10e-3, tol=None):
+    """Rung 3.6 (negative): rung 3.2's pair with the radial clearance set
+    against the resolution target (solver.penetration_target), the inner
+    tube pulled along the axis by a cord whose end is a prescribed drive,
+    and the motion that drive should make declared in scenario.expect - so
+    the body_jam monitor can judge it.
+
+    Geometry: rung 3.2's (free_tube; mk2 proportions: B's 13.2 mm relief
+    bore, 1024 flats, 80 mm long, fixed; a C-wall 0.7 mm aluminium tube
+    20 mm long, FREE, its outside's vertices on the circle r_bore -
+    clearance, sample_columns' count, rings every `row`, every one a
+    sample), gravity across the axis (-y), mu 0.1.  The inner tube is
+    capped at its top (capped_tube) with rung 3.4's neck (1.2d) for the
+    cord, so a cord can pull it: rung 3.4's cord (mk2's 0.36 mm Spectra-
+    like, EA 6 kN, 0.3 mm spacing), `run` from a fixed end on the tube's
+    axis beyond its top, down into the neck to a 2d knot bead under the
+    cap.  A `load` along -z at the com (rung 3.5's device: horizontally the
+    cord's pull while the tube slides is only mu m g, 1.7 mN, and a cord at
+    millinewtons is all but slack; the load keeps it taut), the cord laid
+    at the load so it starts in equilibrium, and rung 3.5's settle (damping
+    `settle_damping` until `settle`: the explicit coupling's first substep
+    throws the tube load / m dt^2 = 2.8 um back onto its cord).
+
+    The clearance (the rung's variable).  Positive, the tube starts resting
+    on the bore's low side (its axis the clearance below the bore's, as rung
+    3.5's sections); at or below zero - an INTERFERENCE of -clearance, the
+    tube larger than the bore - it starts coaxial, the pose that puts the
+    least of it into the bore (-clearance all round).  No pose clears it:
+    that is the scene's fault, deliberately.
+
+    The drive: the cord's end moves along +z by D = stroke + L0 mu m g / EA
+    (the stroke, plus the stretch from the load to the load and the
+    sliding friction) on a minimum-jerk profile over `move` after the
+    settle, then holds `hold`.  scenario.expect declares what that stroke
+    should do: the inner tube travels `stroke` along +z, driven by the
+    cord's moved end, judged over `window` (10 ms, 100 substeps; several
+    monitor checks) with `follow` 0.5 and `tol` (default 10 x the
+    penetration target, 10 um: the smallest motion judged, ten times what
+    the contacts resolve and 10^3 times the cord's stretch change, so
+    neither is mistaken for motion).  Nothing in the expectation says
+    whether the tube can move: it is the yardstick the monitor holds the
+    run to, the same in every case.
+
+    If the cord's end advances D with the tube held, the cord's tension
+    climbs to load + EA D / L0 (30 N at the defaults; `T_bound`) - the
+    most a jammed run can show, and with the drive stopped short there is
+    nothing to launch the tube with if the jam lets go.
+
+    Answer: the tube's mass, the drive (D, the table, its peak speed), L0,
+    the expectation, the bound on the cord's tension, the start pose."""
+    from involve.solver import COUPLING_LIMIT
+    os.makedirs(folder, exist_ok=True)
+    d = diameter
+    R_h, R_b = hole_d * d / 2, bead_d * d / 2
+    r_out = r_bore - clearance
+    r_in = r_out - inner_wall
+    # Columns as rung 3.2 sets them; at or below zero clearance there is no
+    # clearance to resolve, and the mesh's faceting alone sets the count
+    # (sample_columns' second clause).
+    if clearance > 0:
+        cols = sample_columns(r_out, clearance, penetration_target)[0]
+    else:
+        n_mesh = int(math.ceil(math.pi / math.acos(1.0 - penetration_target / r_out)))
+        cols = 4 * int(math.ceil(n_mesh / 4))
+    outer = tube_mesh(r_bore, r_bore + outer_wall, outer_length, outer_sections)
+    inner = capped_tube(r_in, r_out, inner_length, cap, R_h, cols, neck_sections, row)
+    for name, tm in (("outer", outer), ("inner", inner)):
+        if not (tm.is_watertight and tm.is_volume):
+            raise ValueError(f"{name} mesh is not watertight")
+    outer.export(os.path.join(folder, "outer_tube.stl"))
+    inner.export(os.path.join(folder, "inner_tube.stl"))
+    inner.density = density
+    m = float(inner.mass)
+    com = np.asarray(inner.center_mass, float)
+    # Start: resting on the bore's low side (gravity -y), base at z0.
+    z0 = -inner_length / 2 - stroke / 2
+    pos = np.array([0.0, -max(clearance, 0.0), z0])
+    seat = np.array([0.0, 0.0, inner_length - cap - math.sqrt(R_b ** 2 - R_h ** 2)])
+    bead0 = pos + seat
+    run = round(run / spacing) * spacing
+    top0 = bead0 + np.array([0.0, 0.0, run])
+    lam = cord_density * math.pi * (d / 2) ** 2
+    m_bead = lam * spacing / 2
+    pre = load
+    L0 = run / (1.0 + pre / EA)
+    friction = mu * m * G
+    D = stroke + L0 * friction / EA
+    s_ = np.linspace(0.0, 1.0, 401)
+    prof = 10 * s_ ** 3 - 15 * s_ ** 4 + 6 * s_ ** 5
+    table = [[0.0, 0.0, 0.0, 0.0]]
+    table += [[float(settle + move * s), 0.0, 0.0, float(D * p)] for s, p in zip(s_, prof)]
+    table.append([settle + move + hold + 1.0, 0.0, 0.0, D])
+    omega_dt = math.sqrt(EA / L0 / m) * substep
+    if omega_dt >= COUPLING_LIMIT:
+        raise ValueError(f"omega dt {omega_dt:.3f} is not under {COUPLING_LIMIT}")
+    sc = Scene()
+    sc.scenario.gravity = [0.0, -G, 0.0]
+    sc.scenario.duration = settle + move + hold
+    sc.solver.spacing = spacing
+    sc.solver.substep = substep
+    sc.solver.theta = 1.0
+    sc.solver.iterations = iterations
+    sc.solver.penetration_target = penetration_target
+    sc.solver.damping = settle_damping
+    sc.solver.damping_until = settle
+    sc.set_friction("bore", "tube", mu)
+    sc.set_friction("cord", "tube", mu_cord)
+    sc.set_friction("cord", "bore", mu_cord)
+    sc.add_body(name="outer", kind="fixed", mesh="outer_tube.stl", material="bore")
+    sc.add_body(name="inner", kind="free", mesh="inner_tube.stl", material="tube", density=density,
+                position=pos.tolist(), samples=2.0 * inner_length,
+                sample_subset={"radius_min": r_out - 0.25 * inner_wall})
+    sc.scenario.loads = [{"body": "inner", "point": com.tolist(),
+                          "force": [[0.0, 0.0, 0.0, -load], [sc.scenario.duration + 1.0, 0.0, 0.0, -load]]}]
+    tol = 10.0 * penetration_target if tol is None else tol
+    sc.scenario.expect = [{"body": "inner", "axis": [0.0, 0.0, 1.0], "travel": stroke, "tol": tol,
+                           "drive": {"cable": "cord"}, "window": window, "follow": follow}]
+    hole = {"body": "inner", "point": [0.0, 0.0, inner_length - cap / 2], "normal": [0.0, 0.0, -1.0]}
+    sc.add_cable(name="cord", points=[top0.tolist(), bead0.tolist()], diameter=d, EA=EA, density=cord_density,
+                 material="cord", pretension=pre,
+                 features=[{"type": "fixed", "s": 0.0, "motion": table},
+                           {"type": "knot", "s": run, "diameter": 2 * R_b, "hole": hole}])
+    sc.save(os.path.join(folder, "jam_tube.json"))
+    peak = 1.875 * D / move               # minimum jerk's peak speed, 15 / 8 x the mean
+    return sc, {"mass": m, "com": com, "pos": pos, "L0": L0, "D": D, "table": table, "stroke": stroke,
+                "load": load, "friction": friction, "omega_dt": omega_dt, "columns": cols, "EA": EA,
+                "clearance": clearance, "settle": settle, "move": move, "hold": hold, "m_bead": m_bead,
+                "peak": peak, "T_bound": load + EA * D / L0, "tol": tol, "window": window, "follow": follow,
+                "top0": top0, "bead0": bead0}

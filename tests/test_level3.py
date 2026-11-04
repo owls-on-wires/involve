@@ -666,3 +666,127 @@ def test_3_5_telescope(tmp_path):
           f"{(T[hold] - ans['load']).mean():.4f} N")
     print(f"  events {[e.as_dict() for e in mon.events]}")
     assert not [e for e in mon.events if e.monitor == "knot_through"]
+
+
+def run_jam(sc, folder, ans):
+    """Run rung 3.6's scene substep by substep with the monitors checked
+    every 10 substeps (1 ms; the body_jam window holds 10 checks),
+    recording the inner tube's com and speed, every substep's deepest
+    body-body contact at its end, the cord's tension at the moved end (the
+    drive's force) and the cord's fastest particle."""
+    from involve.monitors import Monitors
+    sc.save(str(folder / "jam_tube.json"))
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    i = sol.body_index["inner"]
+    rec = {k: [] for k in ("t", "X", "speed", "depth", "T", "vcord")}
+    for s in range(int(round(sc.scenario.duration / sc.solver.substep))):
+        sol.substep()
+        rec["t"].append(sol.time)
+        rec["X"].append(sol.X.numpy()[i].copy())
+        rec["speed"].append(float(np.linalg.norm(sol.V.numpy()[i])))
+        rec["depth"].append(float(sol.c_depth_end.numpy()[:sol.ns].max()))
+        rec["T"].append(float(sol.tension.numpy()[0]))
+        rec["vcord"].append(float(np.linalg.norm(sol.v.numpy()[:sol.n], axis=1).max()))
+        if s % 10 == 9:
+            mon.check(sol.state())
+    return sol, mon, {key: np.array(v) for key, v in rec.items()}
+
+
+@pytest.mark.parametrize("case", ["fit", "sub_target", "interference"])
+def test_3_6_jam(tmp_path, case):
+    """Rung 3.6 (negative): rung 3.2's pair with the clearance set below
+    the resolution target, the inner tube pulled along the axis by a cord
+    whose end is a prescribed drive, the stroke's expected motion declared
+    in scenario.expect (level3.jam_tube).  The ladder: body_jam fires;
+    nothing explodes.
+
+    The ladder's premise, checked and found physically wrong for a
+    POSITIVE clearance: 'below the resolution target' was read as 'too
+    tight for the solver to resolve, so it jams'.  A rigid tube with any
+    positive radial clearance in a straight bore slides - nothing about a
+    fit of 0.5 um stops it - and Involve resolves it: its contact depth is
+    good to nanometres (rung 3.2: rests within 0.56 nm of the meshes'
+    exact offset), two orders under the 1 um target.  Measured here: at c
+    = target / 2 the tube rests 503.0 nm below the bore's axis (c + 3 nm),
+    its deepest contact at any substep's end 12.9 nm, and it slides its
+    200 um stroke behind the cord to the nanometre, following every window
+    at 0.997 of the drive.  Asserting a
+    jam there would assert a solver error.  So the property - a fit
+    tighter than the solver's resolution is REPORTED as a jam, not passed
+    silently or blown up - is checked where it is physically true: the
+    clearance taken below zero by half the target, an INTERFERENCE of
+    0.5 um.  A rigid tube larger than its bore cannot slide (a press fit),
+    and since every contact is then within the target, the `penetration`
+    measure cannot see it: body_jam is the only thing that reports it.
+    Three cases, each from the penetration target:
+
+    - "fit": rung 3.2's 50 um clearance (the correct scene) - body_jam
+      SILENT (the rung's 'the monitor stays silent in the correct 3.2
+      scene': rung 3.2 itself has no drive for it to judge);
+    - "sub_target": c = + target / 2 - slides, body_jam silent (the
+      premise above);
+    - "interference": c = - target / 2 - body_jam FIRES.
+
+    Pass, every case (nothing explodes): the run completes its duration;
+    every position finite; the tube's speed never over 1.5 x the drive's
+    peak speed (derived from the profile); no contact deeper than the
+    target at any substep's end; the cord's tension never over the most a
+    held tube can put in it, load + EA D / L0 (+2 %); knot_through silent.
+    Sliding ("fit", "sub_target"): body_jam silent, and the tube makes the
+    expected travel within the expectation's tol (the stroke happened).
+    Jammed: body_jam fires once, on the tube and the cord, after the drive
+    starts and before it stops, with the tube's advance under the tol and
+    the drive's tension over the load (the drive pulling, the body not
+    following); and summary.md (monitors.write_summary) names it."""
+    from involve.monitors import write_summary
+    from involve.scene import SolverSettings
+    target = SolverSettings().penetration_target
+    clearance = {"fit": 0.05e-3, "sub_target": 0.5 * target, "interference": -0.5 * target}[case]
+    sc, ans = level3.jam_tube(str(tmp_path), clearance=clearance)
+    assert sc.solver.penetration_target == target
+    sol, mon, r = run_jam(sc, tmp_path, ans)
+    t, X = r["t"], r["X"]
+    prog = X[:, 2] - (ans["pos"][2] + ans["com"][2])        # the com along the axis from its start
+    ev = [e.as_dict() for e in mon.events]
+    jams = [e for e in mon.events if e.monitor == "body_jam"]
+    print(f"{case}: c {clearance * 1e6:+.3f} um, m {ans['mass'] * 1e3:.4f} g, {sol.ns} samples, {sol.n} particles; "
+          f"drive D {ans['D'] * 1e3:.6f} mm over {ans['move']} s (peak {ans['peak'] * 1e3:.2f} mm/s)")
+    print(f"  travel {prog[-1] * 1e6:.3f} um (stroke {ans['stroke'] * 1e6:.1f} um, tol {ans['tol'] * 1e6:.1f} um); "
+          f"rest across the axis y {X[r['t'] <= ans['settle'], 1][-1] * 1e9:+.2f} nm (-c {-max(clearance, 0) * 1e9:+.2f}); "
+          f"cord fastest particle {r['vcord'].max() * 1e3:.3f} mm/s")
+    print(f"  deepest contact at a substep's end {r['depth'].max() * 1e9:.2f} nm (target {target * 1e9:.0f} nm); "
+          f"cord at the drive {r['T'].min():.4f}..{r['T'].max():.4f} N (bound {ans['T_bound']:.4f} N)")
+    print(f"  body_jam least follow ratio judged {mon.jam_worst[0]:.4f} (fires under {ans['follow']}); events {ev}")
+    # Nothing explodes.
+    assert abs(t[-1] - sc.scenario.duration) < 0.5 * sc.solver.substep
+    assert np.all(np.isfinite(X)) and np.all(np.isfinite(sol.x.numpy()))
+    # The speed bound from the settle's end, when the drive can move; in
+    # the settle the explicit coupling's first substep (known limitations:
+    # the tube has no cord force yet) lets the load throw it at up to
+    # load dt / m, which the settle's damping takes out - bounded by that.
+    drive = t > ans["settle"]
+    throw = ans["load"] / ans["mass"] * sc.solver.substep
+    print(f"  settle: max speed {r['speed'][~drive].max() * 1e3:.4f} mm/s (load dt / m {throw * 1e3:.4f} mm/s); "
+          f"after it {r['speed'][drive].max() * 1e3:.4f} mm/s")
+    assert r["speed"][~drive].max() < 1.02 * throw
+    assert r["speed"][drive].max() < 1.5 * ans["peak"], r["speed"][drive].max()
+    assert r["depth"].max() < target, r["depth"].max()
+    assert r["T"].max() < 1.02 * ans["T_bound"], r["T"].max()
+    assert not [e for e in mon.events if e.monitor == "knot_through"]
+    summary = tmp_path / "summary.md"
+    write_summary(mon.events, summary, title=f"rung 3.6 {case}")
+    text = summary.read_text()
+    if clearance > 0:
+        assert not jams, ev
+        assert abs(prog[-1] - ans["stroke"]) < ans["tol"], prog[-1]
+        assert "body_jam" not in text
+    else:
+        assert len(jams) == 1, ev
+        e = jams[0]
+        assert e.body == "inner" and e.cable == "cord"
+        assert ans["settle"] < e.t < ans["settle"] + ans["move"]
+        assert abs(e.detail["body_advance"]) < ans["tol"] and e.detail["expected"] > ans["tol"]
+        assert e.detail["drive_tension"] > ans["load"]
+        print(f"  jam at t = {e.t:.4f} s: {e.detail}")
+        assert "## body_jam" in text and "inner" in text

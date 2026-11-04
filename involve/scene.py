@@ -69,6 +69,18 @@ sampled on its collars and nowhere else, without the scene naming them
 that a motion later brings into contact is not sampled (known
 limitations), so the margin is set from the motion the scene allows.
 
+`Scenario.expect` (the body_jam monitor, rung 3.6): each {body, axis,
+travel, tol, drive, window, follow} declares the motion a stroke should
+make - `body` travels `travel` metres along `axis` (world) while `drive`
+({"cable": name} for a cable's moved fixed end, {"body": name} for a
+drive on that body) runs its stroke.  It is the yardstick a run is held
+to, not an input to the physics: nothing in the solver reads it.  The
+monitor (monitors.py) judges, over trailing windows of `window` seconds,
+whether the drive is at its limit - advancing (a prescribed drive) or
+stalled (a motor) - while the body is not following; `tol` is the
+smallest motion judged, `follow` the share of the expected motion under
+which a body is not following (default 0.5).
+
 `Body.grooves` (the cable_off_groove monitor, rung 2.4): each {radius,
 pitch, z0, z1, hand, phase, axis_origin, axis} in the body's scene frame:
 the resting cord centre runs at `radius` from the axis, along z = z0 +
@@ -140,7 +152,7 @@ class Scenario:
     duration: float = 1.0
     output_rate: float = 100.0
     loads: list = field(default_factory=list)      # [{body, point (body's scene frame), force: [[t, fx, fy, fz], ...] world, piecewise linear}]
-    expect: list = field(default_factory=list)     # [{body, axis, travel, tol}] end-state checks
+    expect: list = field(default_factory=list)     # [{body, axis, travel, tol, drive, window, follow}] what the stroke should do (body_jam, rung 3.6)
 
 
 @dataclass

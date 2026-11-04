@@ -102,6 +102,43 @@ Implemented so far:
   two parts of a cable half a turn apart near a grooved body (the margin a
   silent run had; a pitch for wraps side by side in their grooves), and
   `climb_lag_worst` the furthest a take-off has lagged its walk.
+
+- `body_jam` (rung 3.6): a driven body's drive at its limit while the
+  stroke's expected motion is absent.  The scene declares the motion it
+  expects in `scenario.expect`: {body, axis, travel, tol, drive, window,
+  follow} - over the stroke the `drive` carries `body` `travel` metres
+  along `axis` (world).  The drive is what moves it:
+
+  - {"cable": name} - a cable's prescribed end (a `fixed` feature with a
+    `motion` table; with several, {"cable", "s"} picks one by arc
+    position).  A prescribed displacement has no force limit: its limit is
+    reached when it is ADVANCING and the body is not following.  Its
+    progress is the moved particle's displacement along `axis`, its stroke
+    the table's largest;
+  - {"body": name} of an `angle` or `velocity` drive - the same, its
+    progress the driven body's angle, its stroke the table's range (or
+    velocity x duration);
+  - {"body": name} of a `motor` drive - its limit is its STALL: the
+    motor's speed under `stall` (default 0.05) of its no-load speed at the
+    duty it is given, i.e. its torque within that of the stall torque.
+
+  Judged over the trailing `window` seconds of checks (the caller checks
+  often enough to have several in a window).  A prescribed drive: the
+  motion its advance there should have carried the body, e = (drive
+  advance) x travel / (drive stroke), is over `tol` and the body advanced
+  along `axis` by less than `follow` (default 0.5) of it.  The ratio
+  travel / stroke is the scene's own end-state declaration (what the
+  stroke should do), not a law the solver is told: a cord's stretch, a
+  tackle's 2 : 1, a winding's ratio are all inside it, and a body that
+  lags its drive by its cord's stretch follows at ~1.  A motor: stalled
+  through the window while the body advanced less than `tol` and is short
+  of `travel` by more than `tol`.  `tol` is the smallest motion judged
+  (well above the contacts' and the cord's noise; a scene sets it).  The
+  detail carries the drive's advance in its own units, the motion it
+  should have made, the body's advance and its progress so far, and for a
+  cable drive the tension at the moved end (the force the drive is
+  applying); `jam_worst` keeps, per entry, the least follow ratio judged
+  (body / expected advance over a window), the margin a silent run had.
 """
 
 import csv
@@ -192,6 +229,50 @@ class Monitors:
         self._l0 = None
         self.climb_closest = math.inf   # closest approach of two parts of a cable half a turn apart (m)
         self.climb_lag_worst = -math.inf  # the furthest a take-off has lagged its walk (m)
+        # body_jam: one entry per scenario.expect entry that names a drive.
+        self.jams = []
+        X0 = solver.X.numpy().reshape(-1, 3)[:solver.nb]
+        x0 = solver.x.numpy().reshape(-1, 3)[:solver.n] if solver.n else np.zeros((0, 3))
+        for ex in solver.scene.scenario.expect or []:
+            dr = ex.get("drive")
+            if not dr:
+                continue
+            ax = np.asarray(ex["axis"], float)
+            ax = ax / np.linalg.norm(ax)
+            b = solver.body_index[ex["body"]]
+            j = {"body": ex["body"], "b": b, "axis": ax, "travel": float(ex["travel"]), "tol": float(ex["tol"]),
+                 "window": float(ex["window"]), "follow": float(ex.get("follow", 0.5)),
+                 "stall": float(ex.get("stall", 0.05)), "X0": X0[b].copy(), "hist": [], "jam": False,
+                 "cable": None, "particle": None, "seg": None, "drive_b": None, "kind": None}
+            if "cable" in dr:
+                info = next(i for i in solver.cable_info if i["name"] == dr["cable"])
+                moved = [(f, k) for f, k in info["features"] if f.get("type") == "fixed" and f.get("motion")]
+                if "s" in dr:
+                    moved = [(f, k) for f, k in moved if abs(f["s"] - dr["s"]) < 1e-12]
+                if len(moved) != 1:
+                    raise ValueError(f"body_jam: cable {dr['cable']!r} has {len(moved)} moved ends matching {dr}")
+                f, k = moved[0]
+                tab = np.asarray(f["motion"], float)
+                p = info["start"] + k
+                j.update(kind="prescribed", cable=info["name"], particle=p,
+                         seg=p if p < info["end"] - 1 else p - 1, x0=x0[p].copy(),
+                         stroke=float(np.abs(tab[:, 1:] @ ax).max()))
+            else:
+                d = next(x for x in solver.scene.drives if x.body == dr["body"])
+                j["drive_b"] = solver.body_index[d.body]
+                if d.type == "angle":
+                    a = np.asarray(d.angle, float)[:, 1]
+                    j.update(kind="prescribed", stroke=float(np.abs(a - a[0]).max()))
+                elif d.type == "velocity":
+                    j.update(kind="prescribed", stroke=abs(float(d.velocity)) * solver.scene.scenario.duration)
+                elif d.type == "motor":
+                    j.update(kind="motor", noload=float(d.noload_speed), duty=d.duty)
+                else:
+                    raise ValueError(f"body_jam: drive type {d.type!r}")
+            if j["kind"] == "prescribed" and not j["stroke"] > 0.0:
+                raise ValueError(f"body_jam: the drive on {ex['body']!r} has no stroke")
+            self.jams.append(j)
+        self.jam_worst = [math.inf for _ in self.jams]
 
     def check(self, state):
         """Run every monitor on one state (Solver.state()); append and return
@@ -200,6 +281,7 @@ class Monitors:
         new += self._knot_through(state)
         new += self._off_groove(state)
         new += self._climb(state)
+        new += self._body_jam(state)
         self.events += new
         return new
 
@@ -363,6 +445,53 @@ class Monitors:
         return out
 
 
+    def _body_jam(self, state):
+        from .scene import piecewise
+        out = []
+        t = float(state["t"])
+        for ji, j in enumerate(self.jams):
+            b = j["b"]
+            prog = float((state["X"][b] - j["X0"]) @ j["axis"])          # the body along its axis (m)
+            if j["cable"] is not None:
+                dprog = float((state["x"][j["particle"]] - j["x0"]) @ j["axis"])
+            else:
+                dprog = float(state["angle"][j["drive_b"]])
+            j["hist"].append((t, dprog, prog))
+            # the newest check at least a window old; older ones are not needed again
+            k = None
+            for i in range(len(j["hist"]) - 1, -1, -1):
+                if j["hist"][i][0] <= t - j["window"] + 1e-12:
+                    k = i
+                    break
+            if k is None:
+                continue
+            j["hist"] = j["hist"][k:]
+            t_a, d_a, p_a = j["hist"][0]
+            moved = prog - p_a
+            if j["kind"] == "prescribed":
+                expected = (dprog - d_a) * j["travel"] / j["stroke"]
+                if expected <= j["tol"]:
+                    jam = False
+                else:
+                    self.jam_worst[ji] = min(self.jam_worst[ji], moved / expected)
+                    jam = moved < j["follow"] * expected
+                limit = {"expected": expected}
+            else:
+                duty = piecewise(j["duty"], t)[0] if j["duty"] else 1.0
+                speed = abs(dprog - d_a) / (t - t_a)                     # the motor's mean speed (rad/s)
+                stalled = abs(duty) > 0.0 and speed < j["stall"] * j["noload"] * abs(duty)
+                jam = stalled and abs(moved) < j["tol"] and prog < j["travel"] - j["tol"]
+                limit = {"speed": speed, "noload": j["noload"] * abs(duty)}
+            if jam and not j["jam"]:
+                detail = {"drive_advance": dprog - d_a, **limit, "body_advance": moved, "progress": prog,
+                          "travel": j["travel"], "window": t - t_a}
+                if j["cable"] is not None:
+                    detail["drive_tension"] = float(state["tension"][j["seg"]])
+                out.append(Event(t=t, monitor="body_jam", cable=j["cable"], body=j["body"], detail=detail))
+            j["jam"] = jam
+        return out
+
+
 def _segment_distance(P0, P1, Q0, Q1):
     """Closest distance between segments P0-P1 and Q0-Q1, row by row
     (clamped closest points; parallel pairs fall back to an end)."""
@@ -391,3 +520,30 @@ def write_events_csv(events, path):
             where = "/".join(x for x in (e.cable, e.body) if x)
             w.writerow([f"{e.t:.6f}", e.monitor, where,
                         " ".join(f"{k}={v:.6g}" if isinstance(v, float) else f"{k}={v}" for k, v in e.detail.items())])
+
+
+def write_summary(events, path, title="Involve run", notes=None):
+    """summary.md (INVOLVE-GOAL.md's trajectory boundary): every event,
+    grouped by monitor, in time order within each - an event is data, the
+    summary filters nothing.  `notes` (lines) are written above the
+    events: what the run was, its duration, anything the caller measured."""
+    by = {}
+    for e in events:
+        by.setdefault(e.monitor, []).append(e)
+    lines = [f"# {title}", ""]
+    for n in notes or []:
+        lines.append(f"- {n}")
+    if notes:
+        lines.append("")
+    if not events:
+        lines.append("No events.")
+    else:
+        lines.append(f"{len(events)} event(s): " + ", ".join(f"{k} x {len(v)}" for k, v in by.items()))
+    for k, v in by.items():
+        lines += ["", f"## {k}", ""]
+        for e in v:
+            where = "/".join(x for x in (e.cable, e.body) if x)
+            val = " ".join(f"{kk}={vv:.6g}" if isinstance(vv, float) else f"{kk}={vv}" for kk, vv in e.detail.items())
+            lines.append(f"- t = {e.t:.6f} s, {where}: {val}")
+    with open(path, "w") as f:
+        f.write("\n".join(lines) + "\n")
