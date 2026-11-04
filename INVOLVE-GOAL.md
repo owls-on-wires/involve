@@ -771,6 +771,20 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   of the solver's buffers, which the next substep overwrites; a caller that
   keeps states copies them (the trajectory does).  On the GPU they are host
   copies already.
+- The explicit coupling's substep is set by the stroke, not its start
+  (rung P.6's projection, involve/tools/p6_projection.py): r4's B needs
+  2.12e-5 s near f 0.07 against 4.1e-5 collapsed, so a fixed substep
+  pays that price for the whole stroke, and 4.4 - 4.9 project over the
+  15-min budget at fixed dt (19 - 41 min) and 4.4 / 4.5 / 4.7 / 4.9 still
+  over with P.7's adaptive substep (15.5 - 31 min).  Implicit coupling
+  (plan 3.2, fallback 2) is what removes it.
+- mk2's exporter refuses r4 at f 0.02 and 0.25 - 1 (rung P.6's
+  projection): routes.windings' blade-string route has a waypoint at the
+  barrel-to-fairlead run (z 110.99 mm) that the taut string leaves by
+  3.1 mm, so the exporter's lay check raises.  A route-sketch fault on
+  the mk2 side, not a physics one; 4.6 (which starts at f 1) needs it
+  fixed in mk2 first.  The projection lays the strings there without the
+  check (they couple only to D).
 
 ## Design record
 
@@ -2084,12 +2098,44 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   A-B-C subset: 394 / 380 particles, 9.0 / 10.3 ms, runs within 0.04 %,
   no event.  path_invalid, penetration and cable_off_groove silent
   throughout.  (7) The profile's projection (runtimes.csv
-  P.6-projection rows: rung, minutes at f0 0 / 0.1, ms a substep times
-  duration / the guard's dt; seats, body samples and tier 2 not included,
-  so 4.5 - 4.7 are lower bounds; script involve/out/p6_projection.py):
-  4.1 0.4 / 1.2, 4.2 1.2 / 3.4, 4.3 1.5 / 4.1, 4.4 10.4 / 19.8, 4.5
-  18.0 / 34.2, 4.6 9.6 / 18.3, 4.7 10.4 / 19.8 (lower bound), 4.8 0,
-  4.9 10.4 / 19.8.  4.5 is over 12 min at f0 0: P.7 (adaptive substep)
-  is needed.  The extended end needs half the collapsed end's substep
-  (B's drive run shortens), so a fixed substep pays f0 0.1's price for
-  the whole stroke.
+  P.6-projection rows: rung-f0 = fixed substep, -adaptive = P.7's; derived
+  by involve/tools/p6_projection.py, CPU only, from the exporter's
+  coupling estimate exported at 13 extensions f per scene and P.6's four
+  measured ms a substep, a line in the particle count; recomputed
+  2026-11-04 after the first version took each rung's substep at its
+  start).  The substep a stroke needs is not its start's: omega(f) of
+  the binding body, at omega dt 1.2, gives dt 4.1e-5 s collapsed (C
+  binds), 3.8e-5 at f 0.01, 2.5e-5 at 0.03, 2.12e-5 at 0.07 (B's peak),
+  2.2e-5 at 0.1, 2.7e-5 at 0.25, 3.1e-5 at 0.5 - 0.75, 2.5e-5 at 1 (C
+  binds again: the 10 mm tackle and B-to-C runs); the A-B-C subset 1.05e-4
+  collapsed, 3.9e-5 at its peak (f 0.07).  The collapsed dt differs from
+  the plan's 1.66e-5 (plan 3.2) because the plan weighted the ~1 mm run
+  from A's top pin to B's top as axial, while laid it is almost radial
+  at f = 0 and a slide weights it by (axis . n)^2 ~ 1e-3; it turns axial
+  as B rises, which is why B's need doubles by f 0.03.  So a fixed
+  substep is the smallest over the f range a rung traverses (at the
+  start's dt the guard would raise CouplingUnstable by f ~ 0.02), and
+  the adaptive time is the sum over 1 ms intervals of
+  ceil(interval omega(f) / 1.2) substeps.  Minutes, fixed / adaptive, at
+  f0 0 then f0 0.1: 4.1 1.1 / 0.7, 1.1 / 0.8; 4.2 3.6 / 2.3, 3.4 / 2.5;
+  4.3 4.5 / 2.8, 4.2 / 3.1; 4.4 20.5 / 15.5, 19.5 / 16.2; 4.5 41.1 /
+  31.0, 38.9 / 32.5; 4.6 (1 to home, no start to choose) 19.1 / 14.3;
+  4.7 20.5 / 15.5, 19.5 / 16.2; 4.8 0; 4.9 as 4.4.  Seats, body samples
+  and tier 2 are not in the measured ms, so 4.5 - 4.7 are lower bounds.
+  Under the user's rule (f0 0 unless it projects over 15 min): 4.1 -
+  4.3 start collapsed (f0 0).  4.4, 4.5, 4.7 and 4.9 project over 15 min
+  at f0 0 and so would start at f0 0.1 - but f0 0.1 does not bring any
+  of them inside the budget (fixed 19.5 min, 5 % less; adaptive 16.2,
+  MORE than f0 0's 15.5, since the collapsed start is where the substep
+  is long), so the start point is not the lever: P.7 (adaptive) is
+  needed (4.4 - 4.9 over 12 min at fixed dt), and even adaptive leaves
+  4.4 / 4.7 / 4.9 0.5 min over and 4.5 at 31 min (two runs); those need
+  a shorter scenario (4.5's faulty run stopped 20 ms after
+  stroke_short, a shorter hold) or implicit coupling (plan 3.2,
+  fallback 2), the user's call.  The exporter cannot export r4 at f 0.02
+  or 0.25 - 1 as it stands: routes.windings' blade-string route has a
+  waypoint (z 110.99 mm, at the run from the barrel to the fairlead) the
+  taut cord leaves by 3.1 mm, so lay() refuses; the projection lays the
+  strings there without that check (they couple only to D, never the
+  binding body), and 4.6 (which starts at f 1) needs the route fixed in
+  mk2 first (a known limitation below).
