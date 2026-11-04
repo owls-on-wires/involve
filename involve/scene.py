@@ -140,6 +140,24 @@ Rung P.4's fields (format version 1, additive, each off by default):
 - no field, a behaviour: the solver checks the routes before it starts
   (check.path_invalid) and refuses an invalid scene (PathInvalid).
 
+Rung P.5's fields (format version 1, additive; a `motor` drive's, each
+off by default):
+
+- `torque_limit` (N m): the motor's torque is clamped to |tau| <=
+  torque_limit - a driver's current chopping (mk2's DRV8874 limit, which
+  sets the stall that clamps its lock).  The solver applies it to the
+  motor's torque (stall x duty - (stall / noload) x omega) before the
+  cords' torque is added.  None: no limit.
+- `current` {i0, i_stall, limit} (A): the motor's current line, i = i0 +
+  (i_stall - i0) |tau| / stall (i0 only while the duty is not 0), the
+  solver's state "motor_current" from the applied torque "motor_torque";
+  `limit` is what `motor_current` judges (fires when the current goes
+  above it).
+- `stall_window` (s) and `stall_fraction` (default 0.05): `motor_stall`
+  fires once the hinge's speed has stayed under stall_fraction x
+  noload_speed x |duty| (duty not 0) for stall_window - the firmware's
+  own stall (mk2: no encoder progress for stall_ms).
+
 Rung P.2 added no scene field.  What it added around the format:
 
 - `check.path_invalid(scene)` reads a scene as the solver will start it -
@@ -214,6 +232,10 @@ class Drive:
     stall_torque: float | None = None
     noload_speed: float | None = None  # rad/s
     duty: list | None = None           # [[t, duty -1..1], ...]
+    torque_limit: float | None = None  # motor: |torque| <= this (N m), the driver's current chopping (rung P.5); None: unlimited
+    current: dict | None = None        # motor: {i0, i_stall, limit} (A): the current line and the limit motor_current judges (rung P.5)
+    stall_window: float | None = None  # motor: motor_stall fires after this long stalled (s; rung P.5); None: not judged
+    stall_fraction: float = 0.05       # motor: stalled = speed under this share of no-load x |duty| (rung P.5)
 
 
 @dataclass

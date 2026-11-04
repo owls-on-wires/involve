@@ -76,7 +76,7 @@ Everything a run needs; nothing a run could derive.
 | **Cable: slack** | length (m), default 0 | Laid slack: the rest length is the route's plus this, evenly along it, so a cord laid straight carries nothing until its ends have parted by that much (rung P.4). Not with `pretension`. |
 | **Material pair** | friction coefficient per (material, material) | The only place friction is set. |
 | **Joint** | hinge / slide / fixed between two bodies, axis, limits | Used sparingly: tier 1 only (see below). A free body touching another body is the default. |
-| **Drive** | on a joint: `angle(t)` prescribed; or motor (stall torque, no-load speed, voltage(t)); or `controller` (an external callback given encoder angle and current, returning PWM) | The motor's torque–speed line is the drive in every real run; prescribed angles are for calibration. |
+| **Drive** | on a joint: `angle(t)` prescribed; or motor (stall torque, no-load speed, duty(t), optional torque limit - a driver's current chopping -, current line {i0, i_stall, limit} and stall window; rung P.5); or `controller` (an external callback given encoder angle and current, returning PWM) | The motor's torque–speed line is the drive in every real run; prescribed angles are for calibration. |
 | **Scenario** | gravity vector, duration, drive schedule, external loads (body, point, force(t)), output rate | Forces on a body stand in for things not modelled (for mk2 v1: the LED spring and sheath pull on the tip). |
 
 Rule: **the scene is generated, never typed.** For mk2 it is written by a
@@ -154,7 +154,7 @@ a value. These are the failures Involve exists to catch:
 | `penetration` | any contact deeper than the resolution target (a solver failure, not a design one) |
 | `body_jam` | a driven body's drive at its limit while the stroke's expected motion is absent |
 | `body_tilt` | a nominally coaxial body tilted beyond a declared angle |
-| `motor_stall` / `motor_current` | from the torque–speed model: stall, or current above a declared limit |
+| `motor_stall` / `motor_current` | from the torque–speed model: stall (speed under 5 % of no-load x duty, duty not 0, for the drive's stall window - the firmware's own definition), or current above a declared limit (rung P.5) |
 | `stroke_short` / `stroke_over` | the driven stroke ends with the mechanism short of, or past, its declared end state |
 
 An event is not a verdict. The summary groups them; a human decides.
@@ -687,9 +687,20 @@ Kept current. Each entry says what is not modelled and what stands in for it.
 - body_jam's judgement of a prescribed drive needs the drive to advance
   `tol` (in the body's expected motion) within a `window`: a drive slower
   than tol / window is never judged, and a body that creeps at more than
-  `follow` of a crawling drive is not a jam.  The motor branch (a stall
-  while the expected motion is absent) has not been run: no rung has a
-  motor yet.
+  `follow` of a crawling drive is not a jam.  (The motor branch - a
+  stall while the expected motion is absent - was first run at prep P.5,
+  test_2_9_motor.)
+- The motor (rung P.5) is its torque-speed line and nothing else: no
+  winding inductance (the current follows the torque at once), no
+  gearbox friction, backlash or compliance (the rotor's inertia is rigidly
+  on the drum, times the ratio squared), no voltage sag; the current line
+  i = i0 + (i_stall - i0) |tau| / tau_s holds at any duty (a PWM average),
+  and the driver's chopping is an exact torque clamp.  Clamped, the motor
+  is a torque with no speed term, so a drum stalled at the limit on a
+  cord oscillates torsionally with nothing but the cord's numerical
+  damping to take it out (P.5's limit stall: +-5 % of the tension at
+  0.15 s, a 31 ms period, barely decaying); a real gearbox's friction
+  would damp it.  Judge a stall's tension as a mean over whole periods.
 - `path_invalid` (check.py) runs on the CPU only (numpy / scipy exact
   queries, proximity.MeshQuery): ~1.5 s on rung 2.4's 340k-face drum, so a
   level-5 scene's check may take minutes - and since rung P.4 the solver
@@ -1960,3 +1971,45 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   and at the cord's weight alone (4.97 mN) a 80 ms fall crossed it once
   (5.5 mN, the tail jerked after the block).  Ladder: the fast subset's
   printed measures are bit-identical to the commit before (P.3).
+- 2026-11-04 (prep P.5): the motor, first run.  (1) The model, in
+  k_bodies_predict on a `hinge` (a motor on any other kind is now
+  refused; it was silently ignored): tau_m = stall x duty - k omega, k =
+  stall / noload, its damping term taken implicitly (the speed is the
+  substep's end speed, so the line is stable at any substep - explicitly
+  it needs k dt / I < 2, which a bare drum without its rotor would not
+  get - and its steady speed is the line's exactly); then the clamp
+  |tau_m| <= Drive.torque_limit (the driver's current chopping, mk2's
+  DRV8874 limit that sets the lock's stall); the cords' torque is added
+  after.  A hinge without a motor keeps its arithmetic bit for bit (k 0:
+  the divide is by exactly 1).  (2) Drive fields (format v1, additive):
+  `torque_limit`, `current` {i0, i_stall, limit}, `stall_window`,
+  `stall_fraction` (0.05).  (3) Solver.state() and the trajectory (two
+  new FIELDS, still v1: additive) gain "motor_torque" (the applied
+  torque, after the clamp) and "motor_current" (from the current line;
+  i0 only while the duty is not 0, 0 with no motor, NaN for a motor with
+  no current figures).  (4) Monitors `motor_stall` (stalled = duty not 0
+  and |omega| under stall_fraction x noload x |duty|, continuously for
+  stall_window; fires at the first check that long after the spell
+  began) and `motor_current` (current strictly above current.limit - a
+  driver chopping at its own limit holds the current AT it, so the limit
+  a scene declares is the rating judged, e.g. the carrier's continuous
+  current).  (5) mk2's mechanics exposes the motor as a drive reads it
+  (motor_noload_speed, motor_i0 / motor_i_stall, motor_inertia = rotor x
+  ratio^2, motor_torque_limit = torque(driver_limit)); level2.mk2_motor
+  reads them with derive().  Measured (tests/test_level2.py,
+  test_2_9_motor; level2.motor_drum: rung 2.6's 10 mm drum on a hinge,
+  I 5.57e-5 kg m^2 with the rotor, mk2's cord to rung 2.3's steel bobbin
+  on its knot, the duty ramped over mk2's 0.15 s accel_time): hanging
+  0.69 kg (W rho half the 0.1377 N m limit), the steady speed 50.0529
+  rad/s against the line's 50.0525 (+8e-6), the current 1.29230 A
+  against i(W rho) 1.29227; the bobbin's far end fixed, stalled at the
+  limit with the run at 13.5294 N x rho = 0.137730 N m (+2.1e-4, mean
+  over 3 torsional periods; the clamped motor leaves a +-5 % oscillation
+  undamped - known limitations) and at duty 0.234 (half the limit's
+  share) at 0.068876 N m (+3.7e-4); motor_stall exactly the stall window
+  after the speed fell under 5 %; body_jam's motor branch fires on the
+  held bobbin and not on the hanging one; motor_current at the trace's
+  crossings of the 2.1 A continuous rating (the hang's spin-up and the
+  limit's stall cross it, the duty's stall does not); the coupling
+  guard's rotational measure for the drum, sqrt(EA rho^2 / l / I) dt,
+  within 3e-4 of the derived value.

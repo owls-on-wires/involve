@@ -47,7 +47,11 @@ One substep:
 
 1. Bodies predict (velocities take gravity, loads, the motor and the cable
    forces from the last substep; poses integrate; the angular update is a
-   midpoint step with the gyroscopic term).
+   midpoint step with the gyroscopic term).  A motor (rung P.5) turns a
+   hinge on its torque-speed line, the line's damping implicit, its torque
+   clamped to the drive's torque_limit (a driver's current chopping); the
+   applied torque and the current it draws are in state() (motor_torque,
+   motor_current).
 2. Cables: assemble, then the passes (rungs 1.2, 1.4): constrain, solve,
    update - `friction_iterations` times - then constrain, solve and apply.
    Each particle's state is free / fixed / pinned / in contact (stick or
@@ -2278,8 +2282,23 @@ def k_bodies_predict(kind: wp.array(dtype=int), X: wp.array(dtype=vec3d), Q: wp.
                      F_cable: wp.array(dtype=vec3d), T_cable: wp.array(dtype=vec3d),
                      F_ext: wp.array(dtype=vec3d), T_ext: wp.array(dtype=vec3d),
                      motor_stall: wp.array(dtype=f64), motor_k: wp.array(dtype=f64), motor_duty: wp.array(dtype=f64),
+                     motor_limit: wp.array(dtype=f64), motor_tau: wp.array(dtype=f64),
                      drive_angle: wp.array(dtype=f64), Q0: wp.array(dtype=wp.quatd),
                      g: vec3d, dt: f64):
+    """Step 1: each body's velocity takes gravity, the loads and the
+    cords' force and torque from the last substep, and its pose integrates.
+
+    A hinge's motor (rung P.5): the torque-speed line tau_m = stall x duty
+    - (stall / noload) omega, its damping term taken IMPLICITLY - the speed
+    it is evaluated at is the end of the substep's, so the line is stable
+    at any substep (explicitly it needs k dt / I < 2: a bare drum with no
+    rotor inertia would not get it) and the steady speed is the line's
+    exactly - then clamped to |tau_m| <= motor_limit (> 0; 0 or less: no
+    limit), the driver's current chopping: at the limit the motor gives a
+    constant torque whatever its speed, as a current regulator does.  The
+    applied motor torque is recorded in motor_tau (state "motor_torque").
+    A hinge with no motor (stall 0, k 0) takes the arithmetic it had
+    before (the divide is by exactly 1)."""
     b = wp.tid()
     Xp[b] = X[b]
     Qp[b] = Q[b]
@@ -2318,8 +2337,16 @@ def k_bodies_predict(kind: wp.array(dtype=int), X: wp.array(dtype=vec3d), Q: wp.
         invIw = inv_inertia_world(Q[b], invI_body[b])
         ia = wp.dot(ax, invIw * ax)
         om = wp.dot(ax, W[b])
-        tau = wp.dot(ax, T) + motor_stall[b] * motor_duty[b] - motor_k[b] * om
-        om = om + tau * ia * dt
+        tau_c = wp.dot(ax, T)
+        tau_m = motor_stall[b] * motor_duty[b] - motor_k[b] * om
+        dom = (tau_c + tau_m) * ia * dt / (f64(1.0) + motor_k[b] * ia * dt)
+        tau_a = tau_m - motor_k[b] * dom             # the line at the substep's end speed
+        lim = motor_limit[b]
+        if lim > f64(0.0) and wp.abs(tau_a) > lim:
+            tau_a = wp.sign(tau_a) * lim
+            dom = (tau_c + tau_a) * ia * dt
+        motor_tau[b] = tau_a
+        om = om + dom
         W[b] = ax * om
         angle[b] = angle[b] + om * dt
         Q[b] = wp.quat_from_axis_angle(ax, angle[b]) * Q0[b]
@@ -3319,12 +3346,28 @@ class Solver:
         self.motor_stall_np = np.zeros(nba)
         self.motor_k_np = np.zeros(nba)
         self.motor_duty_np = np.zeros(nba)
+        self.motor_limit_np = np.zeros(nba)          # 0: no torque limit
+        self.motor_current_fig = {}                  # body index -> (i0, i_stall, stall torque): state's motor_current
         self.drive_angle_np = np.zeros(nba)
         for d in sc.drives:
             i = self.body_index[d.body]
             if d.type == "motor":
+                if self.bodies[i].kind != "hinge":
+                    raise ValueError(f"motor drive on {d.body!r}: the motor turns a hinge body, not a "
+                                     f"{self.bodies[i].kind!r} one")
+                if not (d.stall_torque and d.stall_torque > 0 and d.noload_speed and d.noload_speed > 0):
+                    raise ValueError(f"motor drive on {d.body!r}: stall_torque and noload_speed must be > 0")
                 self.motor_stall_np[i] = d.stall_torque
                 self.motor_k_np[i] = d.stall_torque / d.noload_speed
+                if d.torque_limit is not None:
+                    if not d.torque_limit > 0:
+                        raise ValueError(f"motor drive on {d.body!r}: torque_limit must be > 0 (None: no limit)")
+                    self.motor_limit_np[i] = d.torque_limit
+                if d.current is not None:
+                    self.motor_current_fig[i] = (float(d.current["i0"]), float(d.current["i_stall"]),
+                                                 float(d.stall_torque))
+        self.motor_limit = wp.array(self.motor_limit_np, dtype=f64, device=DEVICE)
+        self.motor_tau = wp.zeros(nba, dtype=f64, device=DEVICE)
         self.motor_stall = wp.array(self.motor_stall_np, dtype=f64, device=DEVICE)
         self.motor_k = wp.array(self.motor_k_np, dtype=f64, device=DEVICE)
         self.motor_duty = wp.array(self.motor_duty_np, dtype=f64, device=DEVICE)
@@ -3747,7 +3790,8 @@ class Solver:
             wp.launch(k_bodies_predict, dim=nb, device=DEVICE, inputs=[
                 self.kind, self.X, self.Q, self.Xp, self.Qp, self.V, self.W, self.inv_m, self.I_body, self.invI_body,
                 self.axis, self.angle, self.F_cable, self.T_cable, self.F_ext, self.T_ext,
-                self.motor_stall, self.motor_k, self.motor_duty, self.drive_angle, self.Q0, g, dt])
+                self.motor_stall, self.motor_k, self.motor_duty, self.motor_limit, self.motor_tau,
+                self.drive_angle, self.Q0, g, dt])
         # Body-body contact BEFORE the cables (rung 3.4): a body the cords
         # hold against a stop - a collar pulled onto its land - is predicted
         # by the cords' pull (step 5's explicit force) pull / m dt^2 INTO the
@@ -3933,4 +3977,31 @@ class Solver:
                 # and how many of the scene's cuts have acted
                 "l0": self.l0.numpy()[:n],
                 "EA": self.EA.numpy()[:n],
-                "cuts_done": self.cuts_done}
+                "cuts_done": self.cuts_done,
+                # rung P.5: each body's applied motor torque about its axis
+                # over the last substep (after the driver's limit; 0 with no
+                # motor) and the motor's current from its line (motor_current)
+                "motor_torque": self.motor_tau.numpy()[:nb],
+                "motor_current": self.motor_current()}
+
+    def motor_current(self):
+        """Each body's motor current (A) over the last substep, from the
+        applied torque on the motor's current line (Drive.current):
+        i = i0 + (i_stall - i0) |tau| / stall, the no-load current i0 only
+        while the duty is not 0 (the motor's own losses are drawn only
+        while it is driven; at duty 0 the line's damping is the shorted
+        winding braking, its current |tau| / k_t).  0 for a body with no
+        motor, NaN for a motor that declares no current figures."""
+        nb = self.nb
+        out = np.zeros(nb)
+        tau = self.motor_tau.numpy()[:nb]
+        for d in self.scene.drives:
+            if d.type != "motor":
+                continue
+            i = self.body_index[d.body]
+            if i not in self.motor_current_fig:
+                out[i] = np.nan
+                continue
+            i0, isl, ts = self.motor_current_fig[i]
+            out[i] = (i0 if self.motor_duty_np[i] != 0.0 else 0.0) + (isl - i0) * abs(float(tau[i])) / ts
+        return out

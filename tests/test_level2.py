@@ -1000,3 +1000,199 @@ def test_2_8_collar_tackle(tmp_path, lay, mu):
     assert worst["floor"] >= Rc - tol, worst["floor"]
     assert worst["wrap_dev"] < 1e-6, worst["wrap_dev"]
     assert abs(worst["n_min"] - n_wrap) <= 2 and abs(worst["n_max"] - n_wrap) <= 2, (worst["n_min"], worst["n_max"])
+
+
+def _run_motor(sc, ans):
+    """Run a level2.motor_drum scene, the monitors checked at its output
+    rate; the per-output trace the motor tests judge."""
+    import time
+    from involve.scene import piecewise
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    di, li = sol.body_index["drum"], sol.body_index["load"]
+    (dr,) = sc.drives
+    ax = np.asarray(sc.bodies[di].axis, float)
+    per = int(round(1.0 / sc.scenario.output_rate / sc.solver.substep))
+    nout = int(round(sc.scenario.duration * sc.scenario.output_rate))
+    keys = ("t", "angle", "speed", "tau", "cur", "duty", "T_run", "bead_z", "wdt_drum", "wdt_load", "bead_ct",
+            "T_max", "n_off")
+    tr = {k: [] for k in keys}
+    t0 = time.time()
+    for _ in range(nout):
+        for _ in range(per):
+            sol.substep()
+        st = sol.state()
+        mon.check(st)
+        n = sol.n
+        on = np.nonzero(st["cbody"] == di)[0]
+        ko = int(on.max())                                     # the take-off: the last particle on the drum
+        T = st["tension"]
+        wdt = sol.coup_wdt.numpy()
+        for k, v in (("t", st["t"]), ("angle", st["angle"][di]), ("speed", float(st["W"][di] @ ax)),
+                     ("tau", st["motor_torque"][di]), ("cur", st["motor_current"][di]),
+                     ("duty", float(piecewise(dr.duty, st["t"])[0])), ("T_run", float(T[ko:n - 1].mean())),
+                     ("bead_z", st["x"][n - 1][2]), ("wdt_drum", wdt[di]), ("wdt_load", wdt[li]),
+                     ("bead_ct", st["ctype"][n - 1]), ("T_max", float(T.max())),
+                     ("n_off", int(np.sum(st["cbody"][ko + 1:n - 1] >= 0)))):
+            tr[k].append(v)
+    wall = time.time() - t0
+    assert np.all(np.isfinite(sol.x.numpy()))
+    return {k: np.asarray(v) for k, v in tr.items()}, mon, wall
+
+
+def _upward_crossings(t, y, level):
+    """Times of the samples at which y goes from <= level to > level (the
+    first sample counts if it starts over)."""
+    over = y > level
+    prev = np.concatenate([[False], over[:-1]])
+    return list(t[over & ~prev])
+
+
+@pytest.mark.parametrize("case", ["hang", "stall_limit", "stall_duty"])
+def test_2_9_motor(tmp_path, case):
+    """Calibration case for the motor drive (rung P.5 of the level-4 prep;
+    a calibration case, not a ladder rung: the ladder's own motor is rung
+    4.5's).  Rung 2.6's plain drum as a `hinge` turned by a `motor` drive
+    with mk2's figures - stall torque, no-load speed, current line, the
+    DRV8874 limit as a torque limit, the rotor's inertia at the drum, the
+    firmware's stall window, the stroke's duty ramp - all read from
+    mechanics.derive() (level2.mk2_motor), winding mk2's cord at radius
+    rho to rung 2.3's steel bobbin on its knot (level2.motor_drum).
+
+    - "hang": the bobbin a vertical slide body, its weight W chosen at
+      half the driver's torque limit over rho.  Pass: the steady speed (the
+      angle's advance over the last `window`) is on the line, omega0 duty
+      - W rho / k (k = tau_s / omega0), within 1 %, with W the bobbin, the
+      bead and the hanging cord (its length from the bead's height); the
+      mean current there is i(W rho) = i0 + (i_stall - i0) W rho / tau_s
+      within 1 %.  motor_stall and body_jam silent.
+    - "stall_limit" (duty 1) and "stall_duty" (duty half the limit's share
+      of the stall torque, derived): the bobbin FIXED - the cord's far end
+      held.  Pass: it stalls at tau = min(tau_s duty, torque_limit) within
+      1 % - the run's tension x rho, and the applied motor torque, each the
+      mean over whole periods of the drum's torsional oscillation on the
+      run after the stall (at the limit the motor is a current regulator,
+      a torque with no speed term, so nothing but the cord's numerical
+      damping takes that oscillation out; at duty < 1 the line's damping
+      does); motor_stall fires once, stall_window after the speed fell
+      (for good) under 5 % of no-load x duty (judged from the trace the
+      monitor saw: exactly the first check a window after); body_jam's
+      motor branch fires (the bobbin, expected to rise, has not moved and
+      the drive is stalled).
+    - all: motor_current fires exactly at the trace's upward crossings of
+      the declared limit (the carrier's continuous rating, under its
+      chopping limit) - at the limit's stall it must cross (i(torque_limit)
+      is the driver limit), at the duty's it must not, nor at the hang's
+      steady current.  The coupling guard's measure for the hinge, the
+      rotational EA rho^2 / l / I, equals the derived value within 2 %
+      (l the run's rest length, from the scene's lay and the drum's angle;
+      I the drum's with the rotor's), and the bobbin's EA / l / m on the
+      hang.  knot_through silent and the bead stuck in its seat throughout."""
+    mot = level2.mk2_motor()
+    if case == "hang":
+        sc, ans = level2.motor_drum(str(tmp_path), end="hang", duty=1.0)
+    elif case == "stall_limit":
+        sc, ans = level2.motor_drum(str(tmp_path), end="fixed", duty=1.0)
+    else:
+        duty = 0.5 * mot["torque_limit"] / mot["stall_torque"]
+        sc, ans = level2.motor_drum(str(tmp_path), end="fixed", duty=duty)
+    tr, mon, wall = _run_motor(sc, ans)
+    t = tr["t"]
+    ev = [e for e in mon.events]
+    by = {m: [e for e in ev if e.monitor == m] for m in ("motor_stall", "motor_current", "body_jam", "knot_through")}
+    others = [e for e in ev if e.monitor not in by]
+    tau_s, w0, k_m, rho, duty = ans["tau_s"], ans["w0"], ans["k_m"], ans["rho"], ans["duty"]
+    i0, isl = ans["current"]["i0"], ans["current"]["i_stall"]
+    i_limit = ans["current"]["limit"]
+    EA, dt = ans["EA"], ans["substep"]
+
+    def amps(tau):
+        return i0 + (isl - i0) * tau / tau_s
+
+    print(f"motor {case}: duty {duty:.6f}, tau_s {tau_s:.6f} N m, omega0 {w0:.4f} rad/s, torque limit "
+          f"{ans['torque_limit']:.6f} N m (driver {mot['driver_limit']:.4f} A), I {ans['I_axis']:.4e} kg m^2; "
+          f"{len(t)} outputs, {wall:.1f} s; events {[e.as_dict() for e in ev]}")
+    # the coupling guard, at the last output: the drum's rotational measure
+    # on the run to the bead (and the bobbin's when it slides)
+    h_end = float(ans["tangent"][2] - tr["bead_z"][-1])        # the run's stretched length now
+    T_end = float(tr["T_run"][-1])
+    l_end = h_end / (1 + T_end / EA)                           # its rest length
+    wdt_drum = math.sqrt(EA / l_end * rho ** 2 / ans["I_axis"]) * dt
+    print(f"  coupling: drum omega dt {tr['wdt_drum'][-1]:.6f}, derived {wdt_drum:.6f} "
+          f"({tr['wdt_drum'][-1] / wdt_drum - 1:+.2e}); run {h_end * 1e3:.3f} mm at {T_end:.4f} N")
+    assert abs(tr["wdt_drum"][-1] / wdt_drum - 1) < 0.02, (tr["wdt_drum"][-1], wdt_drum)
+    assert by["knot_through"] == [] and np.all(tr["bead_ct"] == C_STICK), "the bead left its seat"
+    assert others == [], others
+    # motor_current: exactly at the trace's upward crossings of the limit
+    cross = _upward_crossings(t, tr["cur"], i_limit)
+    print(f"  current: largest {tr['cur'].max():.5f} A, limit declared {i_limit} A; crossings {cross}, events "
+          f"{[e.t for e in by['motor_current']]}")
+    assert [e.t for e in by["motor_current"]] == cross
+
+    if case == "hang":
+        w = t >= t[-1] - ans["window"] - 1e-12
+        tw = t[w]
+        omega = (tr["angle"][w][-1] - tr["angle"][w][0]) / (tw[-1] - tw[0])
+        h_mid = float(ans["tangent"][2] - np.interp(0.5 * (tw[0] + tw[-1]), t, tr["bead_z"]))
+        W = (ans["m_load"] + ans["m_bead"]) * level2.G + ans["lam"] * level2.G * h_mid
+        tau_load = W * rho
+        omega_line = w0 * duty - tau_load / k_m
+        i_line = amps(tau_load)
+        i_mean = float(tr["cur"][w].mean())
+        print(f"  steady over {tw[0]:.3f}..{tw[-1]:.3f} s: omega {omega:.5f} rad/s, line {omega_line:.5f} "
+              f"({omega / omega_line - 1:+.3e}); current {i_mean:.5f} A, i(W rho) {i_line:.5f} "
+              f"({i_mean / i_line - 1:+.3e}); motor torque {tr['tau'][w].mean():.6f}, W rho {tau_load:.6f}; "
+              f"run tension {tr['T_run'][w].mean():.5f} N, W {W:.5f}; peak segment {tr['T_max'].max():.4f} N")
+        wdt_load = math.sqrt(EA / l_end / ans["m_load"]) * dt
+        print(f"  coupling: bobbin omega dt {tr['wdt_load'][-1]:.6f}, derived {wdt_load:.6f}")
+        assert abs(omega / omega_line - 1) < 0.01, (omega, omega_line)
+        assert abs(i_mean / i_line - 1) < 0.01, (i_mean, i_line)
+        assert i_line < i_limit and np.all(tr["cur"][w] <= i_limit)
+        assert abs(tr["wdt_load"][-1] / wdt_load - 1) < 0.02, (tr["wdt_load"][-1], wdt_load)
+        assert by["motor_stall"] == [] and by["body_jam"] == []
+        return
+
+    # stalled: the drum's torsional oscillation's whole periods, after the
+    # ramp and a stall window
+    tau_stall = min(tau_s * duty, ans["torque_limit"])
+    hold = t >= ans["accel"] + ans["stall_window"]
+    th, Th, qh = t[hold], tr["T_run"][hold], tr["tau"][hold]
+    up = np.nonzero((Th[1:] > Th.mean()) & (Th[:-1] <= Th.mean()))[0] + 1
+    if len(up) >= 2 and np.ptp(Th) > 1e-3 * Th.mean():
+        sl = slice(int(up[0]), int(up[-1]))                    # whole periods
+    else:
+        sl = slice(0, len(th))                                 # settled: no oscillation left to average out
+    T_mean = float(Th[sl].mean())
+    tau_mean = float(qh[sl].mean())
+    print(f"  stall over {th[sl][0]:.3f}..{th[sl][-1]:.3f} s ({max(len(up) - 1, 0)} periods): run tension "
+          f"{T_mean:.5f} N (ripple {np.ptp(Th):.4f} N), x rho {T_mean * rho:.6f} N m, motor torque {tau_mean:.6f}; "
+          f"expected min(tau_s duty, limit) = {tau_stall:.6f} N m, tension {tau_stall / rho:.5f} N "
+          f"({T_mean * rho / tau_stall - 1:+.3e}, motor {tau_mean / tau_stall - 1:+.3e})")
+    assert abs(T_mean * rho / tau_stall - 1) < 0.01, (T_mean * rho, tau_stall)
+    assert abs(tau_mean / tau_stall - 1) < 0.01, (tau_mean, tau_stall)
+    # motor_stall: once, a stall window after the speed fell under 5 % for good
+    thr = 0.05 * w0 * np.abs(tr["duty"])
+    stalled = (tr["duty"] != 0) & (np.abs(tr["speed"]) < thr)
+    assert stalled[-1]
+    k = len(stalled) - 1
+    while k > 0 and stalled[k - 1]:
+        k -= 1
+    t_under = t[k]
+    expect_t = t[np.argmax(t >= t_under + ans["stall_window"] - 1e-12)]
+    print(f"  motor_stall: speed under 5 % of no-load x duty from {t_under:.4f} s; event at "
+          f"{[e.t for e in by['motor_stall']]}, expected {expect_t:.4f} ({ans['stall_window']} s later)")
+    assert len(by["motor_stall"]) == 1 and by["motor_stall"][0].t == expect_t
+    assert by["motor_stall"][0].detail["since"] == t_under
+    # body_jam's motor branch
+    print(f"  body_jam: {[e.as_dict() for e in by['body_jam']]}")
+    assert len(by["body_jam"]) == 1 and by["body_jam"][0].detail["body_advance"] == 0.0
+    assert by["body_jam"][0].t >= ans["stall_window"] - 1e-12
+    # the current: at the limit's stall it is the driver's limit, over the
+    # continuous rating, so it crossed; at the duty's it stays under
+    i_stall_run = amps(tau_stall)
+    if case == "stall_limit":
+        assert abs(i_stall_run / mot["driver_limit"] - 1) < 1e-9
+        assert i_stall_run > i_limit and len(cross) >= 1
+        assert abs(tr["cur"][hold].mean() / i_stall_run - 1) < 0.01
+    else:
+        assert i_stall_run < i_limit and by["motor_current"] == []

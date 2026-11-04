@@ -19,6 +19,8 @@ Format version 1 (rung P.2), one numpy `.npz` file, `trajectory.npz`:
     cbody    [F, n]      the body a particle is pinned to or touches (-1 none)
     reaction [F, n, 3]   the reaction the constraint on a particle applies (N, world)
     bb_depth_end [F, ns] each body-body contact sample's depth at the substep's end (m; ns may be 0)
+    motor_torque  [F, nb] a motor's applied torque about its hinge's axis (N m; 0 with no motor; rung P.5)
+    motor_current [F, nb] its current from the drive's current line (A; NaN if it declares none)
 
 Every array is float64 (positions and forces) or int32 (ctype, cbody), so
 a frame written and read back is the solver's state to the bit.  The
@@ -48,6 +50,8 @@ FIELDS = {
     "cbody": (np.int32, lambda nb, n, ns: (n,)),
     "reaction": (np.float64, lambda nb, n, ns: (n, 3)),
     "bb_depth_end": (np.float64, lambda nb, n, ns: (ns,)),
+    "motor_torque": (np.float64, lambda nb, n, ns: (nb,)),
+    "motor_current": (np.float64, lambda nb, n, ns: (nb,)),
 }
 
 

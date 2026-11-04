@@ -161,6 +161,16 @@ involve.run writes into summary.md):
 - `body_tilt`: a body's axis more than Body.tilt's limit from its t = 0
   direction carried with the reference body.
 
+Rung P.5 (the motor; Drive's torque_limit / current / stall_window):
+
+- `motor_stall`: a motor drive's hinge turning slower than its
+  stall_fraction (default 0.05) of no-load x |duty|, with the duty not 0,
+  continuously for the drive's `stall_window` - the firmware's own stall
+  (mk2: no encoder progress for stall_ms while driven).  Fires at the
+  first check a window after the speed fell under the threshold.
+- `motor_current`: a motor's current (state "motor_current", from its
+  current line) above the drive's declared `current.limit`.
+
 A monitor sees only the states it is given: an event shorter than the
 interval between checks (a one-substep penetration, a slack spell under
 the window) is caught only if a check falls in it, so a run that must
@@ -316,6 +326,27 @@ class Monitors:
             self.jams.append(j)
         self.jam_worst = [math.inf for _ in self.jams]
         self._init_batch1(X0)
+        self._init_motors()
+
+    def _init_motors(self):
+        """Rung P.5's monitors, one entry per motor drive: motor_stall
+        (drives with a stall_window), motor_current (drives with a
+        current limit).  Every motor's slowest stalled spell and largest
+        current are kept for the report."""
+        sol, sc = self.solver, self.scene
+        self.motors = []
+        for d in sc.drives:
+            if d.type != "motor":
+                continue
+            b = sol.body_index[d.body]
+            ax = np.asarray(sol.scene.bodies[b].axis, float)
+            ax = ax / np.linalg.norm(ax)
+            cur = d.current or {}
+            self.motors.append({"body": d.body, "b": b, "axis": ax, "noload": float(d.noload_speed),
+                                "duty": d.duty, "window": None if d.stall_window is None else float(d.stall_window),
+                                "fraction": float(d.stall_fraction), "since": None, "stalled": False,
+                                "longest": 0.0, "limit": None if cur.get("limit") is None else float(cur["limit"]),
+                                "over": False, "i_max": 0.0, "tau_max": 0.0})
 
     def _declared_features(self):
         """{cable name: [(feature dict from self.scene, particle k)]}: the
@@ -467,6 +498,7 @@ class Monitors:
         new += self._slack(state)
         new += self._stroke(state)
         new += self._tilt(state)
+        new += self._motors(state)
         self.events += new
         return new
 
@@ -493,7 +525,69 @@ class Monitors:
                          f"{st['end_tol']:.3g} m at t = {st['judge_at']:.6g} s")
         for tl in self.tilts:
             lines.append(f"tilt {tl['body']}: worst {tl['worst']:.6e} rad (limit {tl['limit']:.6e})")
+        for m in self.motors:
+            lim = "no limit declared" if m["limit"] is None else f"limit {m['limit']:.6g} A"
+            win = "not judged" if m["window"] is None else f"window {m['window']:g} s"
+            lines.append(f"motor {m['body']}: largest torque {m['tau_max']:.6g} N m, largest current "
+                         f"{m['i_max']:.6g} A ({lim}); longest stalled spell {m['longest']:.6g} s ({win})")
         return lines
+
+    def _motors(self, state):
+        """motor_stall and motor_current (module docstring).
+
+        motor_stall: stalled at a check = the duty (the drive's table at the
+        check's time) is not 0 and the hinge's speed |W . axis| is under
+        stall_fraction x noload x |duty|.  The spell starts at the first
+        stalled check; the monitor fires at the first check at least
+        stall_window after that, once a spell (a check not stalled ends
+        it and re-arms the monitor).  The detail carries the speed, the
+        threshold, when the spell began, the duty, the applied torque and
+        the current.
+
+        motor_current: fires when state motor_current goes above the
+        drive's current.limit (strictly: a driver chopping at exactly its
+        limit holds the current AT it, so a limit declared at the driver's
+        own is never crossed - declare the rating the run is judged
+        against, e.g. the driver's continuous current), re-arms when it
+        falls back to or under it."""
+        from .scene import piecewise
+        out = []
+        t = float(state["t"])
+        tau_all = state.get("motor_torque")
+        cur_all = state.get("motor_current")
+        for m in self.motors:
+            b = m["b"]
+            duty = float(piecewise(m["duty"], t)[0]) if m["duty"] else 1.0
+            speed = abs(float(np.asarray(state["W"][b], float) @ m["axis"]))
+            tau = float(tau_all[b]) if tau_all is not None else math.nan
+            cur = float(cur_all[b]) if cur_all is not None else math.nan
+            m["tau_max"] = max(m["tau_max"], abs(tau)) if math.isfinite(tau) else m["tau_max"]
+            m["i_max"] = max(m["i_max"], cur) if math.isfinite(cur) else m["i_max"]
+            thresh = m["fraction"] * m["noload"] * abs(duty)
+            stalled = duty != 0.0 and speed < thresh
+            if m["window"] is not None:
+                if stalled:
+                    if m["since"] is None:
+                        m["since"] = t
+                    spell = t - m["since"]
+                    m["longest"] = max(m["longest"], spell)
+                    if spell >= m["window"] - 1e-12 and not m["stalled"]:
+                        m["stalled"] = True
+                        out.append(Event(t=t, monitor="motor_stall", body=m["body"],
+                                         detail={"speed": speed, "threshold": thresh, "noload": m["noload"],
+                                                 "duty": duty, "since": m["since"], "window": m["window"],
+                                                 "torque": tau, "current": cur}))
+                else:
+                    m["since"] = None
+                    m["stalled"] = False
+            if m["limit"] is not None and math.isfinite(cur):
+                over = cur > m["limit"]
+                if over and not m["over"]:
+                    out.append(Event(t=t, monitor="motor_current", body=m["body"],
+                                     detail={"current": cur, "limit": m["limit"], "torque": tau, "duty": duty,
+                                             "speed": speed}))
+                m["over"] = over
+        return out
 
     def _penetration(self, state):
         """Any contact deeper than solver.penetration_target: a sample of a

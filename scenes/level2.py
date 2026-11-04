@@ -1497,3 +1497,226 @@ def collar_tackle(folder, mu=0.0, mass=0.2, radius_collar=10e-3, slot_d=2.0, dep
                 "slot_depth": slot_depth, "radius_bore": radius_bore, "tube_length": length,
                 "band": band})
     return sc, ans
+
+
+def mk2_motor():
+    """mk2's drive motor and driver, read from its mechanics (derive()):
+    the torque-speed line's ends, the current line, the driver's torque
+    limit, the rotor's inertia at the drum, the firmware's stall window and
+    the stroke's duty ramp.  Read, never typed (CLAUDE.md: derive, never
+    transcribe); the module is found beside involve (radiant-strike-mk2/src)
+    or at $MK2_SRC."""
+    import sys
+    src = os.environ.get("MK2_SRC") or os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "radiant-strike-mk2", "src")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    import mechanics
+    L = mechanics.derive()
+    p = L.p
+    return {"stall_torque": L.motor_tau_stall, "noload_speed": L.motor_noload_speed,
+            "i0": L.motor_i0, "i_stall": L.motor_i_stall, "driver_limit": L.driver_limit,
+            "torque_limit": L.motor_torque_limit, "continuous": float(p.driver_continuous_current),
+            "inertia": L.motor_inertia, "stall_window": float(p.stall_ms) * 1e-3,
+            "accel_time": float(p.accel_time)}
+
+
+def motor_drum(folder, end="hang", duty=1.0, load_share=0.5, drum_radius=10e-3, drum_sections=1024,
+               wrap_deg=180.0, mu_cord=0.1, diameter=0.36e-3, EA=6000.0, density=485.0, load_density=7850.0,
+               neck=1e-3, hole_d=1.2, bead_d=2.0, radius_bore=3e-3, load_sections=64, spacing=0.3e-3,
+               substep=1e-4, n_tau=8.0, window=0.05, lay_share=0.02, stall_hold=0.15, output_rate=1000.0,
+               check_coupling=True):
+    """Calibration case for the motor (rung P.5; not a ladder rung): rung
+    2.6's plain drum on a `hinge`, turned by a `motor` drive with mk2's
+    figures (mk2_motor: stall torque, no-load speed, current line, the
+    DRV8874's limit as a torque limit, the rotor's inertia at the drum,
+    the firmware's stall window, the stroke's duty ramp), winding mk2's
+    0.36 mm cord (EA 6 kN, rungs 2.2 - 2.6) onto it at radius rho (the
+    drum's radius plus the cord's).
+
+    The drum: 2.6's 10 mm cylinder, 1024 facets, axis along world y
+    through the origin; its inertia about the axis is the aluminium
+    cylinder's plus mk2's reflected rotor inertia (motor_rotor_inertia x
+    gear ratio^2, which outweighs it ~200 x).  The cord starts at a PIN on
+    the drum (the ladder's one allowed pin, the anchor), lies `wrap_deg`
+    over the top of the drum (gravity holds that half of a wrap on it) to
+    the drum's -x side, and hangs straight down from that tangent point to
+    a knot bead seated in the neck of rung 2.3's steel `bobbin` (the
+    emergent attachment rungs 2.3 and 2.6 proved; the bead is the cable's
+    last particle).  A positive duty turns the drum about +y, which winds
+    the cord in.  The motor works against nothing but the cord: no
+    friction in the hinge, no no-back.
+
+    `end`:
+    - "hang": the bobbin is a vertical `slide` body of mass m = load_share
+      x torque_limit / (rho g) less the bead (its density set so the mesh
+      has that mass), so the load the motor lifts, W = (m + bead + the
+      hanging cord) g, puts W rho = load_share x torque_limit on the drum
+      (under the limit: the line, not the driver, sets the steady speed).
+      Laid at W, the cord starts holding it.  The answer: the steady
+      speed on the line, omega = omega0 (1 - W rho / tau_s) at duty 1
+      (omega0 duty - W rho k at another: k = tau_s / omega0), and the
+      current there, i0 + (i_stall - i0) W rho / tau_s.
+    - "fixed": the same bobbin as a `fixed` body - the cord's far end held
+      by the world through its bead.  Laid at lay_share of the stall
+      tension (enough to keep the bead seated; at the load's W the drum,
+      undriven at t = 0, would unwind the cord slack before the ramp's
+      torque caught up).  The motor winds the cord until its pull balances
+      the torque: it stalls at tau = min(tau_s duty, torque_limit), the
+      run's tension tau / rho.
+
+    The duty ramps 0 -> `duty` over mk2's accel_time and holds.  At duty 0
+    nothing holds the drum (mk2's no-back is not modelled), so in "hang"
+    the load at first turns it back and drops ~mm until the ramp's torque
+    passes W rho; in "fixed" the ramp winds the cord up quasi-statically
+    (the ramp is ~5 torsional periods long), so the drum arrives at its
+    stall with little left of the torsional oscillation, which the
+    clamped motor - a current regulator: a torque with no speed term -
+    does not damp.  The stall's tension is judged as the mean over whole
+    torsional periods.
+
+    Duration: "hang", the ramp plus `n_tau` of the drum-and-load's
+    mechanical time constant on the line, tau_m = I_total / k (I_total
+    the drum's and the load's rho^2 m; the residual e^-n_tau of the
+    spin-up), plus `window` for the speed's mean; the cord hangs long
+    enough that the bobbin's top stays clear of the drum at the line's
+    speed.  "fixed", the ramp plus the stall window plus `stall_hold`.
+
+    Monitors declared: the drive's stall_window (motor_stall), its current
+    limit at the carrier's CONTINUOUS rating (motor_current: mk2's driver
+    chops at a higher current, so a stall at the chopping limit is over
+    the continuous rating, and the clamp itself is never crossed), and an
+    `expect` (body_jam's motor branch): the bobbin rises the hanging run's
+    clearance with the drum's motor as its drive, judged over the stall
+    window with tol 1 mm.
+
+    The coupling guard (rung 2.3): the drum on the run to the bead, a
+    rotational measure EA rho^2 / l / I (l the run's rest length, I the
+    drum's about its axis), and the bobbin (when it slides) EA / l / m.
+    The scene refuses either over the limit."""
+    import trimesh
+    if end not in ("hang", "fixed"):
+        raise ValueError(f"end {end!r}: 'hang' or 'fixed'")
+    os.makedirs(folder, exist_ok=True)
+    mot = mk2_motor()
+    tau_s, w0 = mot["stall_torque"], mot["noload_speed"]
+    k_m = tau_s / w0
+    lim = mot["torque_limit"]
+    d = diameter
+    r = d / 2
+    rho = drum_radius + r
+    lam = density * math.pi * r ** 2
+    m_bead = lam * spacing / 2                        # the last particle: half a segment of cord
+    R_h = hole_d * d / 2
+    R_b = bead_d * d / 2
+    if R_b <= R_h:
+        raise ValueError("the bead fits the neck: nothing would hold the bobbin")
+    if radius_bore < R_b + r:
+        raise ValueError("the counterbore must clear the bead")
+
+    # The drum, its inertia about its axis (mesh z) with the rotor's.
+    drum = trimesh.creation.cylinder(radius=drum_radius, height=20 * d, sections=drum_sections)
+    assert drum.is_watertight and drum.is_volume
+    drum.export(os.path.join(folder, "drum.stl"))
+    drum.density = 2700.0
+    I_drum = np.asarray(drum.moment_inertia, float).copy()
+    I_drum[2, 2] += mot["inertia"]
+    I_axis = float(I_drum[2, 2])
+    q_drum = [math.sin(math.pi / 4), 0.0, 0.0, math.cos(math.pi / 4)]   # mesh z along world y
+
+    # The load: the bobbin, sized from a nominal steel density for the
+    # mass the hang needs (height twice its radius), its density then set
+    # so the mesh (with its bore) has exactly that mass.
+    W_hang = load_share * lim / rho                   # N: what the hanging load puts on the cord at the drum
+    m_load = W_hang / G - m_bead                      # the cord's hanging weight (~1e-5 of W) is the answer's, below
+    R_o = (m_load / (2 * math.pi * load_density)) ** (1 / 3)
+    height = 2 * R_o
+    tm = bobbin(R_o, height, R_h, neck, radius_bore, load_sections)
+    assert tm.is_watertight and tm.is_volume
+    tm.export(os.path.join(folder, "bobbin.stl"))
+    dens = m_load / float(tm.volume)
+    tm.density = dens
+    seat = np.array([0.0, 0.0, -neck - math.sqrt(R_b ** 2 - R_h ** 2)])   # bead centre at rest, bobbin frame
+
+    # The line's speed and time constant (sizing; the test's answer is
+    # computed from the same figures).
+    I_total = I_axis + (m_load + m_bead) * rho ** 2
+    tau_mech = I_total / k_m
+    accel = mot["accel_time"]
+    hang_time = accel + n_tau * tau_mech + window
+    if end == "hang":
+        if not W_hang * rho < min(tau_s * duty, lim):
+            raise ValueError("the load is over what the motor can lift at this duty")
+        duration = hang_time
+    else:
+        duration = accel + mot["stall_window"] + stall_hold
+    # the hanging run: what the bobbin rises at duty 1 on the line, with
+    # margin - the same in both ends, so "fixed" is the hang with its
+    # bobbin held
+    rise = 1.2 * (w0 - W_hang * rho / k_m) * rho * hang_time
+    clearance = 5e-3
+    # the bobbin's top (the neck's face) is neck + seat depth above the
+    # bead; it must stay under the drum's bottom (-drum_radius)
+    top_above_bead = -seat[2]
+    h0 = round((rise + drum_radius + clearance + top_above_bead) / spacing) * spacing   # tangent point to bead
+
+    # The route: the pin at phi0 = pi - wrap on the circle of radius rho
+    # (phi from +x toward +z), over the top to phi = pi (the -x tangent
+    # point), then straight down h0 to the bead.  Laid densely (spacing /
+    # 30, as 2.6) so every wrap particle starts as a stuck contact.
+    th = math.radians(wrap_deg)
+    phis = np.linspace(math.pi - th, math.pi, max(2, int(math.ceil(rho * th / (spacing / 30))) + 1))
+    wrap = [rho * np.array([math.cos(p), 0.0, math.sin(p)]) for p in phis]
+    tangent = wrap[-1]
+    bead_w = tangent + np.array([0.0, 0.0, -h0])
+    route = np.array(wrap + [bead_w])
+    length = float(np.linalg.norm(np.diff(route, axis=0), axis=1).sum())
+    position = bead_w - seat                          # the bobbin upright (its axis +z), the bead on its seat
+
+    T_stall = min(tau_s * duty, lim) / rho
+    pretension = W_hang if end == "hang" else lay_share * T_stall
+
+    # The coupling guard's measures (rung 2.3), at the start.
+    l_rest = h0 / (1 + pretension / EA)
+    k_run = EA / l_rest
+    wdt_drum = math.sqrt(k_run * rho ** 2 / I_axis) * substep
+    wdt_load = math.sqrt(k_run / m_load) * substep if end == "hang" else 0.0
+    if check_coupling and max(wdt_drum, wdt_load) >= COUPLING_LIMIT:
+        raise ValueError(f"omega dt {max(wdt_drum, wdt_load):.3f} is not under the coupling limit {COUPLING_LIMIT}")
+    period_t = 2 * math.pi * math.sqrt(I_axis / (EA * rho ** 2 / l_rest))    # the drum's torsion on the run (fixed)
+
+    sc = Scene()
+    sc.scenario.gravity = [0.0, 0.0, -G]
+    sc.scenario.duration = duration
+    sc.scenario.output_rate = output_rate
+    sc.solver.spacing = spacing
+    sc.solver.substep = substep
+    sc.solver.theta = 1.0                # frictional contact: implicit Euler (known limitations)
+    sc.set_friction("cord", "drum", mu_cord)
+    sc.set_friction("cord", "steel", mu_cord)
+    sc.add_body(name="drum", kind="hinge", mesh="drum.stl", material="drum", axis=[0.0, 1.0, 0.0],
+                position=[0.0, 0.0, 0.0], quaternion=q_drum, mass=float(drum.mass), com=[0.0, 0.0, 0.0],
+                inertia=I_drum.tolist())
+    sc.add_body(name="load", kind="slide" if end == "hang" else "fixed", mesh="bobbin.stl", material="steel",
+                density=dens, position=list(position), axis=[0.0, 0.0, 1.0])
+    ramp = [[0.0, 0.0], [accel, duty]]
+    cur = {"i0": mot["i0"], "i_stall": mot["i_stall"], "limit": mot["continuous"]}
+    sc.add_drive(body="drum", type="motor", stall_torque=tau_s, noload_speed=w0, duty=ramp, torque_limit=lim,
+                 current=cur, stall_window=mot["stall_window"])
+    travel = h0 - drum_radius - clearance - top_above_bead
+    sc.scenario.expect = [{"body": "load", "axis": [0.0, 0.0, 1.0], "travel": travel, "tol": 1e-3,
+                           "drive": {"body": "drum"}, "window": mot["stall_window"]}]
+    hole = {"body": "load", "point": [0.0, 0.0, -neck / 2], "normal": [0.0, 0.0, -1.0]}
+    sc.add_cable(name="cable", points=route.tolist(), diameter=d, EA=EA, density=density, material="cord",
+                 pretension=pretension,
+                 features=[{"type": "pin", "s": 0.0, "body": "drum"},
+                           {"type": "knot", "s": length, "diameter": 2 * R_b, "hole": hole}])
+    sc.save(os.path.join(folder, f"motor_drum_{end}.json"))
+    return sc, {"motor": mot, "tau_s": tau_s, "w0": w0, "k_m": k_m, "torque_limit": lim, "duty": duty,
+                "rho": rho, "lam": lam, "m_bead": m_bead, "m_load": m_load, "W_hang": W_hang, "I_axis": I_axis,
+                "I_total": I_total, "tau_mech": tau_mech, "accel": accel, "duration": duration, "window": window,
+                "h0": h0, "l_rest0": l_rest, "free_run0": h0, "pretension": pretension, "EA": EA,
+                "T_stall": T_stall, "tau_stall": min(tau_s * duty, lim), "period_t": period_t,
+                "wdt_drum0": wdt_drum, "wdt_load0": wdt_load, "substep": substep, "spacing": spacing,
+                "travel": travel, "length": length, "tangent": tangent, "seat": seat, "end": end,
+                "stall_window": mot["stall_window"], "current": cur, "output_rate": output_rate}
