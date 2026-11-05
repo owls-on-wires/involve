@@ -379,6 +379,11 @@ from .lay import LAY_TOUCH, cable_points, resample  # noqa: F401 (moved there, r
 from .scene import Scene, piecewise, segment_pretension
 
 wp = gpu.warp()
+# No autodiff anywhere in the solver: without the adjoint kernels Warp
+# compiles the module in a fraction of the time (rung 4.3: ~13.5 min with
+# them, once the wraps' Hessians were in, against 35 s without; results
+# bit-identical); the forward code is the same.
+wp.set_module_options({"enable_backward": False})
 DEVICE = gpu.device()
 
 K_FIXED, K_FREE, K_SLIDE, K_HINGE, K_DRIVEN = 0, 1, 2, 3, 4
