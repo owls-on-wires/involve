@@ -793,6 +793,32 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   rate.  And the decision counts every free particle within the margin
   of a body as held, so a cord passing close to a body without touching
   it is read as stiffer than it is (a smaller substep, never a larger).
+  Measured at rung 4.2 (r4's A-B-C subset, three columns, collapsed):
+  chain A-C's C side runs down the 0.5 mm chamber between B's bore and
+  C's OD, 0.07 mm clear each side of the 0.36 mm cord - inside the
+  0.2 mm contact margin of both walls - and each free particle there is
+  read as held by the nearer wall, B and C alternating a particle or two
+  apart: runs of 0.3 - 0.6 mm of 5.9 kN cord between B and C.  The
+  decision's omega was 365,600 rad/s (B) against 36,470 from the
+  contacts actually held (445,400 against 43,230 at rest at f 0.4), so
+  the substep ran at 3.28 us where ~33 us would hold omega dt 1.2: ten
+  times the substeps.  That, more than the wraps, is what held rung 4.1
+  at 4.6 - 5.7 us.  A narrower decision was tried at rung 4.2 and
+  dropped (out/rung4.2b/solver_narrow_holds.py): counting a free
+  particle only where its normal approach over the interval (and 1/2 g
+  T^2) closes its gap, and taking the measure also on the state carried
+  on at its velocities to the interval's end (a short run turning toward
+  the axis: chain A-C's first segment, k w x10 within 1 ms of the
+  collapsed start), it ran at 34 - 50 us but the guard raised twice -
+  at 41.9 ms (omega dt 1.42 on a decision of 1.01, the turning run,
+  before the second measure) and at 84.5 ms (omega dt 5.3: chain A-C's
+  A side, in the chamber between A's bore and B's OD, thrown 90 um
+  radially within 1 ms by nothing its velocity showed, came to touch A
+  and B a particle apart).  Where a cord runs in a chamber narrower than
+  its diameter plus two margins it can bridge the two walls within an
+  interval, and only the margin rule sees that before it happens; the
+  rule stays, and rung 4.2 runs at 3.6 - 5.7 us (42 min).  Implicit
+  coupling (plan 3.2) is what would remove the cost.
 - mk2's exporter refuses r4 at f 0.02 and 0.25 - 1 (rung P.6's
   projection): routes.windings' blade-string route has a waypoint at the
   barrel-to-fairlead run (z 110.99 mm) that the taut string leaves by
@@ -809,9 +835,21 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   WRAP_MIN_TURN_DEG) stays chords: its particle contacts carry the turn.
   A square edge with both runs lying ON its faces held its tension
   within 1.5 % at the pulled end but 5.9 % at the mass (CPU, not a
-  test). Wraps cost substep size: dt 4.6-5.7 us on rung 4.1's cascade
-  against 8-9.7 us without, 1061 s of simulation for 0.218 s (over the
-  rung's 15-min GPU budget).
+  test). Rung 4.1's cascade ran at dt 4.6-5.7 us with wraps against
+  8-9.7 us without, 1061 s of simulation for 0.218 s; rung 4.2 traced the
+  substep to the adaptive decision's prospective holds in the B-C
+  chamber (ten times the held contacts' omega; the adaptive substep's
+  limitation above), the wraps' own holds adding the rest.
+  A step smaller than the cord's radius across the path of a cord that
+  slides along a wall - the cord lying on both the faces either side of
+  the step's convex edge - is the same weak case, and worse: mk2's land
+  slots stopped build.FACE = 20 um into the bore, and the drive cord
+  sliding up A's chamber past that step took single-substep spikes of
+  0.5 - 1.7 kN and was thrown through A's wall at 78 ms (rung 4.2's
+  first run).  Not solved in the solver: mk2's exporter meshes the
+  sections as designed, each slot's floor flush with the wall
+  (build.build_section(flush=True); mk2 GOAL.md).  A mesh with such a
+  step under a sliding cord is still a scene Involve cannot run.
 - Frictionless cords at a wrapped VERTEX: the max of the candidates'
   lengths has a kink across the cord there, and Newton throws the cord
   sideways over it; the wrap's lateral Coulomb friction stops it, so a
@@ -2330,3 +2368,60 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   criteria (384 s wall) - amendment C's "wrap off blows up at design mu"
   came from a mu-0 probe. Regression after the change: the fast subset
   31 passed (504 s), rung 1.4's two tests 2 passed (486 s).
+- 2026-11-05 (rung 4.2, passed): three columns with lip friction - the
+  tensions.  (1) Built: the exporter lays the A-B-C subset on all of the
+  layout's columns (export(columns=); a drive cord and a chain A-C at
+  each column's angle, the whole tip load on C; the subset's default is
+  still rung 4.1's one column), level4.lip_tensions (rung 4.1's cascade
+  on three columns, the no_hop variant, f0 = 0, adaptive at omega dt 1.2,
+  wrap on; mu = lip_friction 0.05 on cord-section, the subset's only
+  contact pair - the scene's cord-fairlead 0.05 and cord-drum 0.1 have no
+  body here; no body-body contact at tier 1) and test_4_2_tensions: each
+  run's tension read over its clear segments (free, unwrapped, axial),
+  time-weighted over a window of 8 periods of the slowest axial mode AT
+  the window's pose (5359.8 rad/s at f 0.4, 9.38 ms), centred on the
+  minimum-jerk draw's midpoint (t 0.12 s: the largest speed, zero
+  acceleration, so the window's mean carries no inertia); against
+  _solve_cascade for one column's share of the loads (P / 3 and the
+  weights / 3, mechanics' own per-column `loads`): A side T1 = 0.91632
+  N, C side T2 = 0.78312, the drive inside A T_a (1 + k1) = 1.70819;
+  the wrap at B's top hole from the exporter's taut lay at f 0.4,
+  179.957 deg (e^(mu theta) 1.17004; A's top hole 179.743 deg): not pi,
+  the runs either side lean by the radial offsets between their ends.
+  (2) The first run (3304 s) failed: the drive cord, sliding up A's
+  chamber, crossed a 20 um square step at the bottom of A's land slot
+  (mk2's build.FACE: the slot cut 20 um into the bore, so the bore below
+  stood proud of the slot's floor), took single-substep spikes of 527 N
+  at 45.65 ms and 1676 N at 73.91 ms, and at 78.02 ms was thrown through
+  A's wall (51 kN), the stack held by the trapped cord from there.  Fixed
+  on the mk2 side, not in the solver: build_section(flush=True) slots
+  the land and collar rings before their union with the wall, the
+  exporter meshes the sections that way (the slots' floors flush, the
+  part as designed; the shop's solids unchanged) - mk2 GOAL.md; known
+  limitations, Wraps.  (3) Passed (2541.96 s test wall, 2502.9 s of it
+  the run: 56,878 substeps of 3.58 - 5.68 us at 44.0 ms each, 1124
+  particles; events none; peak segment tension 41.3 N at 132.9 ms, one
+  transient): windowed, column 0/1/2 - A side 0.89858 / 0.90647 /
+  0.89828 N (-1.94 / -1.08 / -1.97 %), C side 0.76187 / 0.76729 /
+  0.76204 (-2.71 / -2.02 / -2.69 %), drive inside A 1.77381 / 1.77500 /
+  1.77500 (+3.84 / +3.91 / +3.91 %); A / C at B's top hole 1.17943 /
+  1.18139 / 1.17878 against e^(mu theta) 1.17004 (+0.80 / +0.97 /
+  +0.75 %); the drive's out / in at A's top hole 1.16889 - 1.17050
+  against 1.16983 (printed).  Held at the end (no criterion: a held
+  stack's friction is indeterminate): chains A 0.758 - 0.766, C 0.732 -
+  0.739 N, drives 1.67 - 1.86 N.  (4) Rung 4.1's carried finding: its
+  "+17..+26 % on chain A-C" was the chain's A side (the only clear part
+  of it at the hold - the C side runs 0.07 mm off both walls of the B-C
+  chamber) printed against T2: T1 = e^(mu pi) T2 is +17 %; its drive at
+  -2..-9 % lay between the frictionless statics (1.6153 N) and the moving
+  one (1.7504).  Not a model difference.  Rung 4.1 and P.8 re-run on the
+  flush meshes: 3 passed in 1835.55 s (4.1's cascade B -12.37 um, C
+  -23.34 um against tops_bases + take-up; drive -11.77 .. -0.47 %, chain
+  +1.23 .. +8.92 % over _solve_cascade's moving T2 at the hold; P.8 as
+  before).  (5) The substep: tried and dropped, a narrower adaptive
+  decision (known limitations, the adaptive substep; out/rung4.2b/
+  solver_narrow_holds.py) - 34 - 50 us until the guard raised at 41.9
+  and 84.5 ms on cords bridging the A-B chamber.  The package is
+  unchanged; the rung runs at the margin rule's 3.6 - 5.7 us, 42 min of
+  its 45-min budget - recorded as a finding (runtimes.csv): 4.3 - 4.5 on
+  the same subset will sit at the budget too.

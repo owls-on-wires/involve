@@ -782,3 +782,185 @@ def test_4_1_cascade():
     assert "penetration" not in events
     assert "cable_slack" not in events
     assert "pin_ratio" not in events
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.2: three columns with lip friction - the tensions
+# ---------------------------------------------------------------------------
+def _side_tensions(sc, sol, radii):
+    """Each run's tension in the current state, per column: {(run, column):
+    (mean, min, max)} over the run's CLEAR segments - both particles free
+    (no contact), the segment not wrapped round an edge, and running along
+    the axis (|u . z| over cos 45 deg: the straight runs, not the radial
+    passages through the holes) - sorted to a run by the radius of the
+    segment's midpoint against the walls between them (`radii`, from the
+    layout): chain A-C's "A" side outside B's OD (up from A's anchor to
+    B's top hole), its "C" side inside B's bore (down from the hole to C's
+    base anchor); the drive's "out" run outside A's bore (up A's groove
+    line from the drawn end to A's top hole), its "in" run inside it (down
+    A's chamber to B's collar slot).  Why clear segments: a contact
+    particle's two segments differ by the friction it holds, and a wrapped
+    segment is the corner; between them a run's tension is one number but
+    for its axial waves, which the window averages."""
+    x = sol.x.numpy().reshape(-1, 3)[:sol.n]
+    T = sol.tension.numpy()[:sol.n]
+    ct = sol.ctype.numpy()[:sol.n]
+    _, on = sol.segment_lengths()
+    out = {}
+    cos45 = math.cos(math.radians(45.0))
+    for c, info in zip(sc.cables, sol.cable_info):
+        a, e = info["start"], info["end"]
+        col = int(c.name.rsplit("_", 1)[1])
+        u = np.diff(x[a:e], axis=0)
+        mid = 0.5 * (x[a:e - 1] + x[a + 1:e])
+        r = np.hypot(mid[:, 0], mid[:, 1])
+        ok = ((ct[a:e - 1] == 0) & (ct[a + 1:e] == 0) & ~on[a:e - 1]
+              & (np.abs(u[:, 2]) > cos45 * np.linalg.norm(u, axis=1)))
+        Ts = T[a:e - 1]
+        if c.name.startswith("AC"):
+            sides = {"A": ok & (r > radii["B_od"]), "C": ok & (r < radii["B_bore"])}
+        else:
+            sides = {"out": ok & (r > radii["A_bore"]), "in": ok & (r < radii["A_bore"])}
+        for k, m in sides.items():
+            if m.any():
+                out[(k, col)] = (float(Ts[m].mean()), float(Ts[m].min()), float(Ts[m].max()))
+    return out
+
+
+def test_4_2_tensions(tmp_path):
+    """Rung 4.2: three columns with lip friction - the tensions
+    (level4.lip_tensions: rung 4.1's cascade on r4's A-B-C subset, on all
+    three cord columns, the whole tip load on C; the no_hop variant (mk2
+    GOAL.md, rung 4.1: as built, the chain's hop over A's top leaves C
+    short whatever the simulator does); collapsed f0 = 0; solver.adaptive
+    at omega dt 1.2; SolverSettings.wrap; at mechanics' friction - the
+    scene's cord-on-section mu is lip_friction 0.05, on the lips, the holes
+    and the walls alike, and the A-B-C subset has no other contact pair -
+    the scene's cord-fairlead 0.05 and cord-drum 0.1 have no body here;
+    no body-body contact at tier 1; the sections meshed as designed, each
+    cord slot's floor flush with its wall - mk2's build_section(flush=True):
+    the shop's 20 um FACE step below each land threw the drive cord
+    through A's wall in this rung's first run, INVOLVE-GOAL.md's known
+    limitations).
+
+    The tensions are read while the stroke slides every lip: over a window
+    of eight periods of the slowest axial mode (at the window's pose)
+    centred on the minimum-jerk draw's midpoint, where its speed is the
+    largest and its acceleration zero, so the window's mean has no inertia
+    in it and is the moving statics mechanics._solve_cascade solves.  Each
+    run's tension is the time-weighted (substeps vary) mean over the
+    window of its clear segments' mean (_side_tensions).
+
+    Pass, in each column:
+    - chain A-C's A side (up B's outside to B's top hole: the side the
+      cord moves toward as B rises) against T1 and its C side against T2,
+      the drive's run inside A (to B's collar slot) against T_h + T_a =
+      T_a (1 + k1) - the direct drive pinned in B's collar carries what
+      the tackle's two strands share - all from mechanics._solve_cascade
+      on a 3-section layout for one column's share of the scene's loads
+      (the tip's load on C and the sections' weights over the columns,
+      mechanics' own `loads`: per column), moving out, at the scene's mu,
+      within 10 %;
+    - the chain at B's top hole: A side / C side = e^(mu theta) within
+      5 %, theta the wrap of the exporter's taut lay through the hole at
+      the window's pose (level4.hole_wrap: 179.96 deg at B's top hole at
+      f 0.4, not pi - the runs either side lean by the radial offsets
+      between their ends);
+    - penetration, cable_slack and pin_ratio silent over the whole run.
+    Printed besides: the drive's outside run against its inside one times
+    e^(mu theta) at A's top hole (mechanics' e_lip, not a _solve_cascade
+    value), the frictionless statics, and the runs at the end of the hold
+    (rung 4.1's +17..+26 % on the chain was its A side, T1 = e^(mu pi)
+    T2 = +17 % over the T2 it was printed against, and a held stack's
+    friction is indeterminate: no criterion there)."""
+    import types
+    from involve.monitors import Monitors
+    from involve.solver import Solver
+    sc, ans = level4.lip_tensions()
+    ex = level4.exporter()
+    mech = ex.mechanics
+    L = ans["layout"]
+    ncol = ans["columns"]
+    bd = {b.name: b for b in sc.bodies}
+    G = -float(sc.scenario.gravity[2])
+    P = -sum(float(ld["force"][0][3]) for ld in sc.scenario.loads if ld["body"] == "C")
+    R = [0.0, bd["B"].mass * G, bd["C"].mass * G]
+    L3 = types.SimpleNamespace(n=3)
+    mu = [float(m) for a, b, m in sc.friction if {a, b} == {"cord", "section"}][0]
+    T1, T2, T_h, T_a = mech._solve_cascade(L3, P / ncol, [r / ncol for r in R], +1, mu)
+    f1, f2, f_h, f_a = mech._solve_cascade(L3, P / ncol, [r / ncol for r in R], +1, 0.0)
+    want = {"A": T1[0], "C": T2[0], "in": T_h + T_a}
+    frictionless = {"A": f1[0], "C": f2[0], "in": f_h + f_a}
+    ratio_want = math.exp(mu * ans["wrap"]["AC"])
+    A_, B_ = L.secs[0], L.secs[1]
+    radii = {"B_od": B_.od / 2 * 1e-3, "B_bore": (B_.od / 2 - B_.wall) * 1e-3, "A_bore": (A_.od / 2 - A_.wall) * 1e-3}
+    w0, w1 = ans["window"]
+    t1, t2, t3 = ans["times"]
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    mon.check(sol.state())
+    acc, cov, wsum = {}, {}, 0.0      # each run's time integral, the time it had clear segments, the window's
+    env = {}
+    frames = []
+    Tmax = []
+    t0 = time.time()
+    k = 0
+    while sol.time < sc.scenario.duration - 1e-12:
+        sol.substep()
+        k += 1
+        Tmax.append((sol.time, float(np.nanmax(sol.tension.numpy()[:sol.n]))))
+        if w0 <= sol.time <= w1:
+            s = _side_tensions(sc, sol, radii)
+            for key, (m, lo, hi) in s.items():
+                acc[key] = acc.get(key, 0.0) + m * sol.dt
+                cov[key] = cov.get(key, 0.0) + sol.dt
+                e = env.setdefault(key, [np.inf, -np.inf])
+                e[0], e[1] = min(e[0], lo), max(e[1], hi)
+            wsum += sol.dt
+        if sol.at_interval_end:
+            mon.check(sol.state())
+            frames.append((sol.time, sol.dt, _side_tensions(sc, sol, radii)))
+    wall = time.time() - t0
+    st = sol.state()
+    mon.check(st)
+    events = {}
+    for e in mon.events:
+        events.setdefault(e.monitor, []).append(e)
+    Tw = {key: v / cov[key] for key, v in acc.items()}
+    keys = sorted({kk for _, _, s in frames for kk in s})
+    np.savez(tmp_path / "rung4_2.npz", t=[f[0] for f in frames], dt=[f[1] for f in frames],
+             keys=np.array([f"{a}{b}" for a, b in keys]),
+             T=np.array([[f[2].get(kk, (np.nan,))[0] for kk in keys] for f in frames]), Tmax=np.array(Tmax))
+    dts = [d for _, d, _ in frames]
+    tm = np.array(Tmax)
+    print(f"\n  three-column cascade: {sol.n} particles, {k} substeps ({wall:.1f} s wall, {wall / k * 1e3:.2f} ms each), "
+          f"dt {min(dts) * 1e6:.2f} .. {max(dts) * 1e6:.2f} us; window {w0 * 1e3:.3f} .. {w1 * 1e3:.3f} ms "
+          f"(8 periods at {ans['w_mid']:.1f} rad/s, f {ans['f_mid']:.2f}), {wsum / (w1 - w0):.4f} of it covered; "
+          f"record {tmp_path / 'rung4_2.npz'}")
+    print(f"  peak segment tension {tm[:, 1].max():.4f} N at {tm[np.argmax(tm[:, 1]), 0] * 1e3:.3f} ms; "
+          f"events {sorted(events)}")
+    print(f"  wraps from the taut lay at f {ans['f_mid']:.2f}: chain at B's top hole {math.degrees(ans['wrap']['AC']):.3f} deg, "
+          f"drive at A's top hole {math.degrees(ans['wrap']['drive']):.3f} deg; mu {mu}")
+    for col in range(ncol):
+        for run in ("A", "C", "in"):
+            key = (run, col)
+            print(f"  column {col} {run:>3}: windowed {Tw[key]:.5f} N (segments {env[key][0]:.4f} .. {env[key][1]:.4f}), "
+                  f"_solve_cascade {want[run]:.5f} ({(Tw[key] / want[run] - 1) * 100:+.2f} %), frictionless "
+                  f"{frictionless[run]:.5f}")
+        rat = Tw[("A", col)] / Tw[("C", col)]
+        out_in = Tw[("out", col)] / Tw[("in", col)]
+        print(f"  column {col} chain at B's top hole: A / C {rat:.5f} against e^(mu theta) {ratio_want:.5f} "
+              f"({(rat / ratio_want - 1) * 100:+.2f} %); drive out / in {out_in:.5f} against "
+              f"e^(mu theta_A) {math.exp(mu * ans['wrap']['drive']):.5f}")
+    hold = [f for f in frames if f[0] >= t3 - ans["hold"] - 1e-12]
+    for kk in keys:
+        v = [f[2][kk][0] for f in hold if kk in f[2]]
+        if v and kk[0] in want:
+            print(f"  hold {kk}: {np.mean(v):.5f} N (moving statics {want[kk[0]]:.5f}, frictionless {frictionless[kk[0]]:.5f})")
+    for col in range(ncol):
+        for run in ("A", "C", "in"):
+            assert abs(Tw[(run, col)] / want[run] - 1) < 0.10, (run, col)
+        assert abs(Tw[("A", col)] / Tw[("C", col)] / ratio_want - 1) < 0.05, col
+    assert "penetration" not in events
+    assert "cable_slack" not in events
+    assert "pin_ratio" not in events

@@ -17,9 +17,14 @@ the coupling estimate - from the scene's own particles and mk2's layout).
                          0.44 m/s at mk2's particle spacing, frictionless
     cascade(...)         rung 4.1: the A-B-C subset collapsed, its direct
                          drive cord's end drawn 0.8 x travel, then held
+    lip_tensions(...)    rung 4.2: the cascade on three columns at
+                         mechanics' lip friction, with the window its
+                         tensions are read over and the wrap angles at the
+                         two top holes, from the exporter's taut lay
 """
 
 import importlib
+import math
 import os
 import sys
 
@@ -191,7 +196,7 @@ CASCADE_VARIANT = "no_hop"  # the exporter's drive_web with no hop over A's top 
 
 
 def cascade(adaptive=1.2, fraction=CASCADE_FRACTION, ramp=CASCADE_RAMP, periods=CASCADE_PERIODS, wrap=True,
-            name="ABC_cascade", mu=None, variant=None):
+            name="ABC_cascade", mu=None, variant=None, columns=1):
     """Rung 4.1's scene: the exporter's A-B-C subset (A fixed, B and C on
     rigid slides, one column: the direct drive cord from its fixed end on
     A's groove line, in over A's 0 deg top hole and down A's chamber to a
@@ -228,7 +233,7 @@ def cascade(adaptive=1.2, fraction=CASCADE_FRACTION, ramp=CASCADE_RAMP, periods=
     variant = variant or CASCADE_VARIANT
     L = ex.layout("r4", variant)
     common = dict(sections=3, f0=0.0, tier=1, drive="pull", mu=mu, variant=variant, adaptive=adaptive,
-                  wrap=wrap)
+                  wrap=wrap, columns=columns)
     path0, ex0 = ex.export("r4", hold=ex.SETTLE, name=name + "_laid", **common)
     sc0 = Scene.load(path0)
     d = fraction * L.travel * 1e-3
@@ -246,13 +251,13 @@ def cascade(adaptive=1.2, fraction=CASCADE_FRACTION, ramp=CASCADE_RAMP, periods=
         for r in a:
             J.setdefault(r, [0.0, 0.0])[k] = (a[r] - b[r]) / (2 * h)
     lens = {}
-    for c in sc0.cables:
-        s = np.linalg.norm(np.diff(np.asarray(c.points), axis=0), axis=1).sum()
-        lens["drive" if c.name.startswith("drive") else "AC"] = (float(s), c.EA)
     K = np.zeros((2, 2))
-    for r, (l, EA) in lens.items():
+    for c in sc0.cables:
+        s = float(np.linalg.norm(np.diff(np.asarray(c.points), axis=0), axis=1).sum())
+        r = "drive" if c.name.startswith("drive") else "AC"
+        lens[r] = (s, c.EA)            # a column's run (the columns are alike)
         j = np.array(J[r])
-        K += EA / l * np.outer(j, j)
+        K += c.EA / s * np.outer(j, j)  # every column's cord adds its spring
     m = {b.name: b.mass for b in sc0.bodies}
     M = np.diag([m["B"], m["C"]])
     w2 = np.linalg.eigvals(np.linalg.solve(M, K)).real
@@ -293,3 +298,112 @@ def cascade(adaptive=1.2, fraction=CASCADE_FRACTION, ramp=CASCADE_RAMP, periods=
     expected.update(layout=L, d=d, f=f, times=(t1, t2, t3), w_slow=w_slow, hold=hold, table=table, runs=lens, J=J,
                     taut=taut, take_up={"B": float(take_up[0]), "C": float(take_up[1])})
     return sc, expected
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.2: three columns with lip friction - the tensions
+# ---------------------------------------------------------------------------
+def turn(P, i0, i1):
+    """The total turning (rad) of polyline P between its points i0 and i1:
+    the sum of the angles between consecutive segments - the wrap a taut
+    cord makes there, whether or not the path is planar (a capstan's
+    exponent is mu x the integral of the curvature)."""
+    import numpy as np
+    u = np.diff(np.asarray(P, float)[i0:i1 + 1], axis=0)
+    u = u[np.linalg.norm(u, axis=1) > 0]
+    u /= np.linalg.norm(u, axis=1)[:, None]
+    return float(np.arccos(np.clip(np.einsum("ij,ij->i", u[:-1], u[1:]), -1.0, 1.0)).sum())
+
+
+def axial_runs(P, cos_axial=None):
+    """[(i0, i1)]: the maximal stretches of polyline P (points i0 .. i1)
+    whose segments run along the axis (|u . z| over cos 45 deg) - a chain's
+    or a drive's straight runs, between the radial passages through the
+    holes."""
+    import numpy as np
+    c = math.cos(math.radians(45.0)) if cos_axial is None else cos_axial
+    P = np.asarray(P, float)
+    u = np.diff(P, axis=0)
+    ax = np.abs(u[:, 2]) > c * np.linalg.norm(u, axis=1)
+    out, k = [], 0
+    while k < len(ax):
+        if not ax[k]:
+            k += 1
+            continue
+        j = k
+        while j + 1 < len(ax) and ax[j + 1]:
+            j += 1
+        out.append((k, j + 1))
+        k = j + 1
+    return out
+
+
+def hole_wrap(P):
+    """The wrap (rad) a cord's taut polyline P makes through the first
+    radial passage between two axial runs - a chain up B's outside, in
+    through B's top hole and down B's bore; a drive up A's groove, in
+    through A's top hole and down A's chamber - measured from the middle
+    of the run before it to the middle of the run after it (the runs are
+    straight, so where in them does not matter).  Returns (wrap, (i0,
+    i1))."""
+    runs = [r for r in axial_runs(P) if r[1] - r[0] >= 2]
+    (a0, a1), (b0, b1) = runs[0], runs[1]
+    i0, i1 = (a0 + a1) // 2, (b0 + b1) // 2
+    return turn(P, i0, i1), (i0, i1)
+
+
+def lip_tensions(adaptive=1.2, periods=CASCADE_PERIODS, name="ABC3_tensions"):
+    """Rung 4.2's scene: rung 4.1's cascade (level4.cascade) on all three
+    of the layout's cord columns - a drive cord and a chain A-C at each
+    column's angle, the whole tip load on C - at mechanics' friction (the
+    exporter's default: lip_friction for cord on section, the only pair
+    the A-B-C subset has).
+
+    The tensions are read while the stroke slides every lip, at the
+    minimum-jerk draw's midpoint (t1 + ramp / 2): its speed is the
+    largest and its acceleration zero there, and over a window centred on
+    it the acceleration is odd, so the bodies' and the cord's inertia
+    average out of the window's mean and the tensions are the moving
+    statics mechanics._solve_cascade has.  The window is `periods`
+    periods of the slowest axial mode AT that pose (level4.cascade's
+    mode, from the runs' lengths in the exporter's taut lay at the
+    midpoint's extension, every column's cords as springs).
+
+    The wraps the friction acts over are the taut lay's too: chain A-C's
+    at B's top hole and the drive's at A's top hole (hole_wrap) - not
+    pi: the runs either side lean by the radial offsets between their
+    ends, so each is a little under.
+
+    Returns (Scene, answer): level4.cascade's answer plus the window
+    (t_mid, W), the mode there, the lay's lengths and polylines at the
+    midpoint, and the wraps."""
+    import numpy as np
+    from involve import Scene
+    ex = exporter()
+    sc, ans = cascade(adaptive=adaptive, periods=periods, name=name, columns=3)
+    L = ans["layout"]
+    t1, t2, _ = ans["times"]
+    ramp = t2 - t1
+    t_mid = t1 + ramp / 2
+    f_mid = 0.5 * ans["d"] / (L.travel * 1e-3)       # minimum jerk: half the draw at half the time
+    pth, _ = ex.export("r4", sections=3, f0=f_mid, tier=1, drive="pull", mu=0.0, variant=CASCADE_VARIANT,
+                       hold=ex.SETTLE, name=f"{name}_taut_mid")
+    lay = {}
+    for c in Scene.load(pth).cables:
+        lay["drive" if c.name.startswith("drive") else "AC"] = np.asarray(c.points, float)
+    lens = {r: float(np.linalg.norm(np.diff(P, axis=0), axis=1).sum()) for r, P in lay.items()}
+    ncol = sum(1 for c in sc.cables if c.name.startswith("AC"))
+    EA = sc.cables[0].EA
+    K = np.zeros((2, 2))
+    for r, l in lens.items():
+        j = np.array(ans["J"][r])
+        K += ncol * EA / l * np.outer(j, j)
+    m = {b.name: b.mass for b in sc.bodies}
+    w2 = np.linalg.eigvals(np.linalg.solve(np.diag([m["B"], m["C"]]), K)).real
+    w_mid = float(np.sqrt(w2.min()))
+    W = periods * 2 * np.pi / w_mid
+    wraps = {r: hole_wrap(P) for r, P in lay.items()}
+    ans.update(t_mid=t_mid, f_mid=f_mid, window=(t_mid - W / 2, t_mid + W / 2), w_mid=w_mid, lay_mid=lay,
+               lens_mid=lens, wrap={r: w[0] for r, w in wraps.items()}, wrap_at={r: w[1] for r, w in wraps.items()},
+               columns=ncol)
+    return sc, ans
