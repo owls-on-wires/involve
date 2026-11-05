@@ -300,6 +300,71 @@ so only the change since the last pass is second order.  Putting the
 turning stretch back into the right-hand side from each trial (rung 1.3's
 attempt) was a modified Newton step without the geometric stiffness of the
 iterate and diverged on slack cords.
+
+Wraps (SolverSettings.wrap, rung 4.1): a cord drawn MOVING round a sharp
+edge at a spacing over its radius changes its polyline's length as
+particles pass the edge - the chord between particles either side of it
+cuts the corner, by up to l (1 - 1/sqrt 2) at 90 deg - and on a short,
+stiff cord that is the whole tension (rung P.8: +-1 N on 5.9 kN cord;
+rung 1.4's lip at 0.3 mm: 195 % peak to peak).  With wrap on, a segment
+whose chord comes within WRAP_REACH x r of a sharp convex edge or vertex
+of a mesh (a feature whose faces turn >= WRAP_MIN_TURN_DEG: feature_turns)
+is measured as the taut geodesic round a cylinder (edge) or sphere
+(vertex) of the cord's radius r about it: l2 = r phi + E(rho_a) +
+E(rho_b), E(rho) = t - r acos(r / rho) with t = sqrt(rho^2 - r^2), L =
+sqrt(l2^2 + dz^2) (wrap_geom), whenever its turn alpha = phi - acos(r /
+rho_a) - acos(r / rho_b) is positive - so the length, its gradient and
+the tension are continuous as a particle rides onto, round and off the
+arc, and the particles may sit anywhere along it.  Its tension acts at
+the ends along the wrap's gradients, and the body takes the difference
+at the wrap point (k_wrap_forces).  What made it hold, each found by
+measuring: (1) k_wrap_detect only NOMINATES the nearest such feature -
+sampling the chord and the chord as it is headed (x + v dt) at the
+Chebyshev nodes and both ends - and alpha alone decides activity, so the
+wrap does not switch with the samples; phi is the short way about the
+axis at the iterate, never a stale detection-time sense.  (2) E grows as
+|u|^1.5 off the surface (u = rho - r) and its curvature is ~1/t there,
+so the radius is a convex quadratic within WRAP_BAND x r of the surface
+(wrap_end: matching E's value and slope there, mirrored inside), and the
+Newton passes take the secant (E'/u) stiffness radially (wrap_secant) -
+the exact Hessian made them oscillate x -> -x.  (3) The Hessian is a
+central difference of the analytic gradient (wrap_hessian).  (4) A
+contact on a wrapped feature within own_depth of it is the wrap's, not
+a contact's (wrap_owned): held to a tangent plane it fought the wrap.
+(5) No geometric (beta) damping on a wrap - it read 2.5-4 % of drag
+across the edge; the axial Kelvin-Voigt term stays, measured from the
+start's wrapped length (relin_force_from).  (6) A tessellated rim (r4's
+drive turning down over the inner rim of A's 0.8 mm radial top hole, a
+saddle curve drawn as 25 um edges turning 3.6 deg each) is many edges:
+k_wrap_detect keeps up to WRAP_K distinct candidates the samples
+nominate, k_wrap_share adds the neighbouring segments', and the segment
+is measured round the one it wraps LONGEST at the iterate (seg_slot) -
+the cord must clear them all, and round a hole's rim each edge's line
+runs outside the rim beyond its own edge, so the longest is the rim's
+own edge there and the length is the max of continuous functions.
+An edge counts only where the cord crosses it (its wrap point within the
+edge, give or take a cord radius): its line runs on past its ends, and
+far from them a line can cross a chord where there is no material (a
+phantom wrap; a safeguard - on rung 4.1's cascade it changed no
+substep).  Nominated by the samples' nearest feature alone it flipped between the
+slanting edges either side of the bottom one (from a cord radius up,
+their secants stand nearer), whose lines pass 0.5 um under the cord:
+15-24 N on a 0.32 mm segment of 0.67 N cord.  (7) A wrap's friction is
+Coulomb in the contact's tangent plane, along the cord's path AND
+sideways along the edge (wrap_lateral), one limit on the resultant
+slip.  The max over a rim's lines has a kink at each vertex (the rim's
+slope turns by its 3.6 deg there) and the sideways stiffness the Newton
+passes see is only the segment's T / L, so without sideways friction the
+cord resting at a vertex was thrown 16 um across the rim in one substep
+(2.8 m/s) and the run went non-finite at 45 ms; held by mu N sideways as
+by the slide, it ran on.  Limits: one feature per segment at a time (a
+segment spanning two edges, a hole's two corners closer than the
+spacing, takes the deeper), round a convex rim seen from OUTSIDE (a
+post's sharp edge) the neighbouring edges' lines run inside the rim and
+the max can stand up to (edge x turn) proud of it, frictionless the
+vertex kink still throws the cord sideways, and a tessellated fillet
+stays chords (its facets turn under WRAP_MIN_TURN_DEG).  Off (the
+default), no arithmetic of an earlier rung changes.
 """
 
 import math
@@ -414,6 +479,44 @@ vec_dirs = wp.types.vector(length=SEAT_DIRS, dtype=wp.float32)
 COUPLING_LIMIT = 1.4
 # k_lay_contacts' band, LAY_TOUCH (1 um): in lay.py since rung P.6, where an
 # exporter reads it without Warp (the reason is beside it there).
+# Wraps (rung 4.1, SolverSettings.wrap; the docstring's "Wraps"): a segment
+# whose chord cuts a SHARP convex feature of a body - an edge whose faces
+# turn by at least WRAP_MIN_TURN_DEG, or a vertex with such an edge - is
+# measured round that feature, not along its chord.  Below the threshold a
+# chord across the feature is short of the wrap by at most
+# r (psi - 2 sin(psi / 2)) ~ r psi^3 / 24: 40 nm at 10 deg for a 0.36 mm
+# cord, 1e-3 of the laid stretch of mk2's shortest runs, so the facets of a
+# drum (0.35 deg), of a 64-gon bore (5.6 deg) or of a tessellated fillet
+# (~5 deg at 0.5 um deflection) stay chords, and their particle contacts
+# keep the turns that their friction acts on.
+WRAP_MIN_TURN_DEG = 10.0
+WRAP_MIN_TURN = wp.constant(f64(math.radians(WRAP_MIN_TURN_DEG)))
+# k_wrap_detect samples a chord at this many points, spaced as Chebyshev
+# nodes (denser toward the ends, where a chord leaving a particle that sits
+# on the edge's arc first dips under it): a cut whose every sample misses
+# lies within ~(pi / (2 (n + 1)))^2 / 2 of a segment from its end - a cut
+# of tens of nanometres deep, a length error of nanometres.
+WRAP_SAMPLES = 9
+# k_wrap_detect keeps up to this many distinct candidate features a
+# segment's samples nominate (the nearest by the samples' distance), and
+# the segment is measured round the one it wraps longest (seg_slot).  Why
+# more than one (rung 4.1): the cord of r4's drive lies in the bottom of a
+# 0.8 mm radial hole and turns down over its inner rim, a saddle curve the
+# mesh draws as 25 um edges turning 3.6 deg each; the samples' nearest
+# feature flipped between the edges either side of the bottom one, whose
+# lines pass 0.5 um under the cord there, and each flip changed the
+# segment's length by tens of nanometres - 15-24 N on a 0.32 mm segment of
+# 0.67 N cord.  Six: the segment's own few and its neighbours' (k_wrap_share).
+WRAP_K = wp.constant(6)
+# wrap_end smooths each end's term within this fraction of the cord's radius
+# of the offset surface (45 nm at 0.18 mm; why so narrow: wrap_end);
+# wrap_hessian's step is a quarter of it, so the geometric stiffness
+# resolves the band
+WRAP_BAND = wp.constant(f64(2.5e-4))
+# k_wrap_detect nominates a feature within this many cord radii of a sample;
+# the samples are at most ~0.05 mm apart on a 0.3 mm chord, so a chord that
+# cuts the offset cylinder has a sample within (r + 0.03 mm) of the feature
+WRAP_REACH = wp.constant(f64(2.0))
 
 
 class CouplingUnstable(RuntimeError):
@@ -874,6 +977,849 @@ def seat_holds(pl: vec3d, b: int, face: int, r: f64, F: vec3d, mu: f64, mesh_id:
     return 1
 
 
+# ---------------------------------------------------------------------------
+# Wraps (rung 4.1): a segment measured round the sharp feature its chord cuts
+# ---------------------------------------------------------------------------
+@wp.func
+def wrap_end(u: f64, r: f64, w: f64):
+    """(E, dE/du) for a wrap's end a height u off its offset surface
+    (wrap_geom): E the end's leg less the arc it saves, t - r acos(r / rho)
+    at rho = r + u (t = sqrt(rho^2 - r^2)), its slope t / rho.  Within the
+    band |u| < w, the quadratic A u^2 + B with E's value and slope at w; for
+    u <= -w (inside the surface) mirrored, E(r + |u|).
+
+    Why: exact, E ~ (2 sqrt2 / 3) u^1.5 / sqrt r, whose slope sqrt(2u / r)
+    is continuous but not Lipschitz at the surface - and the Newton passes
+    on a square-root law oscillate (x -> -x) instead of converging: two
+    particles on rung 1.4's lip arc at 0.3 mm held a 0.4-1.4 N imbalance
+    across their segment for substeps until the cord tore.  Flat inside the
+    surface left a particle's depth a null direction of the solve (one
+    sank 0.4 um).  A smoothing of the radius instead (rho -> r + s(u))
+    made the length concave near the band's edge - a negative stiffness of
+    ~-7e4 T N/m against a particle's 3 N/m of m / dt^2, which held a
+    segment stretched (the design record, rung 4.1).  This quadratic is
+    convex, C1 and Lipschitz; it is exact beyond the band and short of E by
+    at most B ~ E(w) / 4 within it - 0.17 nm at w = r / 4000 = 45 nm on a
+    0.18 mm cord (E(w) itself grows as w^1.5: 0.48 um at 3.6 um, which is
+    why the band is so narrow)."""
+    a = wp.abs(u)
+    if a >= w:
+        rho = r + a
+        t = wp.sqrt(rho * rho - r * r)
+        d = t / rho
+        if u < f64(0.0):
+            d = -d
+        return t - r * wp.acos(r / rho), d
+    rw = r + w
+    tw = wp.sqrt(rw * rw - r * r)
+    Ew = tw - r * wp.acos(r / rw)
+    dw = tw / rw
+    A = dw / (f64(2.0) * w)
+    return A * u * u + (Ew - dw * w * f64(0.5)), f64(2.0) * A * u
+
+
+@wp.func
+def wrap_geom(xa: vec3d, xb: vec3d, o: vec3d, e0: vec3d, m0: vec3d, r: f64):
+    """The length of a cord of radius r from xa to xb taut round a sharp
+    feature (world frame): an edge - the line through o along the unit e0
+    - or, with e0 zero, a vertex at o; m0 unused by the geometry (k_wrap_
+    detect keeps the edge's extent there for seg_slot; the wrap goes the
+    short way round the axis, which for two ends outside a convex feature
+    is its outside).
+    The cord's centre wraps the feature
+    on its offset surface, a cylinder (a sphere) of radius r: tangent from
+    each end to that surface, round it, and - for an edge - developed
+    along it, so the length is sqrt(l2^2 + dz^2), l2 the taut length in
+    the plane across the edge and dz the ends' separation along it (the
+    tangent planes and the cylinder unroll into one plane, where the taut
+    cord is straight).  A vertex wraps in the plane through it and both
+    ends (a great circle).
+
+    Returns (active, length, ga, gb, point, alpha): ga and gb the
+    gradients of the length with respect to xa and xb - the unit vectors
+    from each end's tangent point back to the end, so the cord pulls each
+    end along -g, toward the feature, as a taut cord does along its own
+    line - the point on the feature its pressure acts through (the
+    resultant of a cord's pressure on a cylinder passes through the axis),
+    and the angle wrapped.  Inactive (0) where the chord clears the offset
+    surface (alpha <= 0: the segment is its chord, and the wrap's length
+    and gradients meet the chord's there).  Where an end lies inside the offset surface
+    (rho < r) it is taken on it: its leg is empty, its gradient along the
+    surface."""
+    zero = vec3d()
+    e = e0
+    pa = xa - o
+    pb = xb - o
+    if wp.length(e0) < f64(0.5):
+        cr = wp.cross(pa, pb)
+        lc = wp.length(cr)
+        if lc <= f64(1.0e-30):
+            return int(0), f64(0.0), zero, zero, zero, f64(0.0)
+        e = cr / lc
+    za = wp.dot(e, pa)
+    zb = wp.dot(e, pb)
+    qa = pa - e * za
+    qb = pb - e * zb
+    ra0 = wp.length(qa)
+    rb0 = wp.length(qb)
+    if ra0 <= f64(0.0) or rb0 <= f64(0.0):
+        return int(0), f64(0.0), zero, zero, zero, f64(0.0)
+    # the angle between the ends about the axis, the short way round (the
+    # exterior: both ends lie outside a convex feature's material, whose
+    # wedge is less than 180 deg), and its sense - a from b counter-
+    # clockwise about e (sg = +1) or clockwise.  Not measured from m: the
+    # feature's outward direction is the detection's, at the substep's
+    # start, and a particle riding the arc crosses it within the substep -
+    # a test of "the ends either side of m" switched a wrap off with alpha
+    # > 0, a jump of the length (the design record, rung 4.1).
+    cz = wp.dot(e, wp.cross(qa, qb))
+    phi = wp.atan2(wp.abs(cz), wp.dot(qa, qb))
+    if phi <= f64(0.0):
+        return int(0), f64(0.0), zero, zero, zero, f64(0.0)
+    sg = f64(1.0)
+    if cz < f64(0.0):
+        sg = f64(-1.0)
+    # Active where the chord cuts the offset surface (alpha > 0, exact; an
+    # end inside the surface has no tangent and wraps from where it is)
+    al = phi - wp.acos(wp.min(r / wp.max(ra0, r), f64(1.0))) - wp.acos(wp.min(r / wp.max(rb0, r), f64(1.0)))
+    if al <= f64(0.0):
+        return int(0), f64(0.0), zero, zero, zero, f64(0.0)
+    # the taut length across the edge: the arc over the whole angle between
+    # the ends, plus each end's leg less the arc it saves (wrap_end,
+    # smoothed within WRAP_BAND r of the surface)
+    Ea, dEa = wrap_end(ra0 - r, r, r * WRAP_BAND)
+    Eb, dEb = wrap_end(rb0 - r, r, r * WRAP_BAND)
+    l2 = r * phi + Ea + Eb
+    dz = zb - za
+    L = wp.sqrt(l2 * l2 + dz * dz)
+    # each end's in-plane gradient: from its tangent point to the end,
+    # (t / rho) u - s (r / rho) (e x u), s the sense the wrap leaves it in
+    # (+1: toward increasing angle about e); continuous to -s (e x u), the
+    # surface's tangent, as the end reaches the surface (t -> 0)
+    ua = qa / ra0
+    sa = sg
+    ga2 = ua * dEa - wp.cross(e, ua) * (sa * r / ra0)
+    ub = qb / rb0
+    sb = -sg
+    gb2 = ub * dEb - wp.cross(e, ub) * (sb * r / rb0)
+    ga = ga2 * (l2 / L) - e * (dz / L)
+    gb = gb2 * (l2 / L) + e * (dz / L)
+    pt = o + e * ((za + zb) * f64(0.5))
+    return int(1), L, ga, gb, pt, al
+
+
+@wp.func
+def slot_geom(j: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+              wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), r: f64,
+              X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
+    """wrap_geom for candidate slot j (k_wrap_detect's), the feature taken
+    from its body's frame to the world; inactive if the slot is empty."""
+    zero = vec3d()
+    b = wrap_b[j]
+    if b < 0:
+        return int(0), f64(0.0), zero, zero, zero, f64(0.0)
+    o = body_point(X[b], Q[b], wrap_o[j])
+    e = wp.quat_rotate(Q[b], wrap_e[j])
+    m = wp.quat_rotate(Q[b], wrap_m[j])
+    return wrap_geom(xa, xb, o, e, m, r)
+
+
+@wp.func
+def seg_slot(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+             wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), r: f64,
+             X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
+    """The slot of segment i's candidate features (k_wrap_detect: up to
+    WRAP_K, slots i WRAP_K ...) the segment is measured round at (xa, xb):
+    the active one whose wrap is LONGEST - the cord must clear every
+    feature, and round the deepest cut it clears the others too (exactly
+    so round a hole's rim, whose edges' lines run outside the rim on either
+    side of their own edge: see "Wraps" in the module docstring) - or the
+    first slot if none is active (the segment is then its chord).  Chosen
+    by the exact length at the iterate, never by the samples, so the
+    segment's length is the max of continuous functions: continuous as the
+    cord moves from one edge of a tessellated rim to the next."""
+    j0 = i * WRAP_K
+    best = j0
+    best_L = f64(-1.0)
+    for k in range(WRAP_K):
+        j = j0 + k
+        b = wrap_b[j]
+        if b < 0:
+            continue
+        # an edge counts only where the cord crosses it - its wrap point
+        # within the edge, give or take a cord radius: its line runs on
+        # past its ends, and far from them it can cross a segment's chord
+        # where there is no material at all (a phantom wrap)
+        le = wrap_m[j][0]
+        if le > f64(0.0):
+            ow = body_point(X[b], Q[b], wrap_o[j])
+            ew = wp.quat_rotate(Q[b], wrap_e[j])
+            sw = f64(0.5) * (wp.dot(ew, xa - ow) + wp.dot(ew, xb - ow))
+            if sw < -r or sw > le + r:
+                continue
+        wa, Lw, ga, gb, pw, al = slot_geom(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+        if wa != 0 and Lw > best_L:
+            best_L = Lw
+            best = j
+    return best
+
+
+@wp.func
+def seg_wrap(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+             wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), r: f64,
+             X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
+    """Segment i (particles at xa, xb) round the feature of its candidates
+    it is measured round there (seg_slot), its body at pose (X, Q):
+    wrap_geom's answer; inactive if it has none."""
+    j = seg_slot(i, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    return slot_geom(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+
+
+@wp.func
+def wrap_grads(xa: vec3d, xb: vec3d, o: vec3d, e: vec3d, m: vec3d, r: f64):
+    """The length's gradients at (xa, xb): round the feature where it wraps
+    it, along the chord where it does not (the wrap's length and gradients
+    are continuous where it opens: alpha -> 0 is the chord)."""
+    wa, Lw, ga, gb, pw, al = wrap_geom(xa, xb, o, e, m, r)
+    if wa == 0:
+        n = wp.normalize(xb - xa)
+        return -n, n
+    return ga, gb
+
+
+@wp.func
+def wrap_hessian(xa: vec3d, xb: vec3d, o: vec3d, e: vec3d, m: vec3d, r: f64):
+    """The wrapped length's second derivatives (Haa, Hab, Hbb: d2L / dxa
+    dxa, dxa dxb, dxb dxb), by central differences of wrap_grads at a
+    hundredth of the cord's radius, symmetrised.  This is the wrap's
+    geometric stiffness (T H): what turns an end's pull as the end moves.
+    The chord's is (I - n n^T) / L; a wrap's is (I - u u^T) / t in the
+    plane across the edge, t the end's straight leg to its tangent point,
+    which a particle near the edge makes short - 1e5 N/m at 1 N on a 10 um
+    leg against the 3 N/m a 0.3 mm particle of 0.36 mm cord takes at
+    0.1 ms (m / dt^2).  With the chord's in its place the solve was
+    explicit in the stiffest direction it has, and a particle hovering
+    over rung 1.4's lip at 0.3 mm chattered on and off it within 2 ms and
+    tore through (the design record, rung 4.1)."""
+    h = r * WRAP_BAND * f64(0.25)
+    Haa = mat33d()
+    Hab = mat33d()
+    Hba = mat33d()
+    Hbb = mat33d()
+    for k in range(3):
+        ek = vec3d()
+        ek[k] = f64(1.0)
+        a1, b1 = wrap_grads(xa + ek * h, xb, o, e, m, r)
+        a0, b0 = wrap_grads(xa - ek * h, xb, o, e, m, r)
+        c1, d1 = wrap_grads(xa, xb + ek * h, o, e, m, r)
+        c0, d0 = wrap_grads(xa, xb - ek * h, o, e, m, r)
+        Haa = Haa + wp.outer((a1 - a0) / (f64(2.0) * h), ek)
+        Hba = Hba + wp.outer((b1 - b0) / (f64(2.0) * h), ek)
+        Hab = Hab + wp.outer((c1 - c0) / (f64(2.0) * h), ek)
+        Hbb = Hbb + wp.outer((d1 - d0) / (f64(2.0) * h), ek)
+    Haa = (Haa + wp.transpose(Haa)) * f64(0.5)
+    Hbb = (Hbb + wp.transpose(Hbb)) * f64(0.5)
+    Hab = (Hab + wp.transpose(Hba)) * f64(0.5)
+    return Haa, Hab, Hbb
+
+
+@wp.func
+def wrap_secant(xa: vec3d, xb: vec3d, o: vec3d, e0: vec3d, r: f64):
+    """The radial stiffening of each end of a wrap (wrap_hessian adds it):
+    (E'(u) / u - E''(u)) (l2 / L) u_hat u_hat^T where it is positive, u the
+    end's height off the offset surface, E its term of the length
+    (wrap_end), u_hat its radial direction.
+
+    Why: E grows as |u|^1.5 off the surface, and Newton on |u|^1.5 is
+    x -> x - f' / f'' = -x - it swings between the two sides for ever: the
+    passes left a particle riding rung 1.4's lip arc 2 um off it, or deep in
+    it, whatever their count.  With the secant E'(u) / u in place of E'' a
+    radial pull onto the surface converges in one step; elsewhere it at
+    most doubles a stiffness (2 E'' for |u|^1.5), which changes how the
+    passes converge, not where.  Within the band E is quadratic and the two
+    agree (no change)."""
+    e = e0
+    pa = xa - o
+    pb = xb - o
+    zero = mat33d()
+    if wp.length(e0) < f64(0.5):
+        cr = wp.cross(pa, pb)
+        lc = wp.length(cr)
+        if lc <= f64(1.0e-30):
+            return zero, zero
+        e = cr / lc
+    wa, Lw, ga, gb, pw, al = wrap_geom(xa, xb, o, e0, vec3d(), r)
+    if wa == 0:
+        return zero, zero
+    qa = pa - e * wp.dot(e, pa)
+    qb = pb - e * wp.dot(e, pb)
+    # l2 / L: the in-plane share of the developed length
+    Ea, dEa = wrap_end(wp.length(qa) - r, r, r * WRAP_BAND)
+    Eb, dEb = wrap_end(wp.length(qb) - r, r, r * WRAP_BAND)
+    dz = wp.dot(e, pb) - wp.dot(e, pa)
+    l2 = wp.sqrt(wp.max(Lw * Lw - dz * dz, f64(0.0)))
+    k = l2 / Lw
+    Sa = wrap_secant_end(qa, r) * k
+    Sb = wrap_secant_end(qb, r) * k
+    return Sa, Sb
+
+
+@wp.func
+def wrap_secant_end(q: vec3d, r: f64):
+    """wrap_secant for one end, its in-plane offset q from the axis."""
+    rho = wp.length(q)
+    u = rho - r
+    w = r * WRAP_BAND
+    if wp.abs(u) <= w:
+        return mat33d()
+    E, dE = wrap_end(u, r, w)
+    rr = r + wp.abs(u)
+    t = wp.sqrt(rr * rr - r * r)
+    d2 = r * r / (rr * rr * t)
+    extra = dE / u - d2
+    if extra <= f64(0.0):
+        return mat33d()
+    uh = q / rho
+    return wp.outer(uh, uh) * extra
+
+
+@wp.func
+def seg_hessian(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+                wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), r: f64,
+                X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
+    """wrap_hessian for segment i's feature (seg_slot's at xa, xb), its body
+    at (X, Q), with each end's radial secant stiffening (wrap_secant)."""
+    j = seg_slot(i, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    b = wrap_b[j]
+    o = body_point(X[b], Q[b], wrap_o[j])
+    e = wp.quat_rotate(Q[b], wrap_e[j])
+    m = wp.quat_rotate(Q[b], wrap_m[j])
+    Haa, Hab, Hbb = wrap_hessian(xa, xb, o, e, m, r)
+    Sa, Sb = wrap_secant(xa, xb, o, e, r)
+    return Haa + Sa, Hab, Hbb + Sb
+
+
+@wp.func
+def seg_hessian_plain(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+                      wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), r: f64,
+                      X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
+    """wrap_hessian for segment i's feature without the secant stiffening:
+    the bending-rate damping's (a damping is a force; the secant is only a
+    Newton step's Jacobian, and as a damping coefficient it pushed a
+    particle on the arc 2 um off it)."""
+    j = seg_slot(i, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    b = wrap_b[j]
+    o = body_point(X[b], Q[b], wrap_o[j])
+    e = wp.quat_rotate(Q[b], wrap_e[j])
+    m = wp.quat_rotate(Q[b], wrap_m[j])
+    return wrap_hessian(xa, xb, o, e, m, r)
+
+
+@wp.func
+def wrap_radius(i: int, rad: wp.array(dtype=f64)):
+    """The cord's radius over segment i: the smaller of its particles' (a
+    knot bead's radius is its own, not the cord's)."""
+    return wp.min(rad[i], rad[i + 1])
+
+
+@wp.func
+def wrap_owned(pl: vec3d, b: int, face: int, sd: f64, r: f64, own_depth: f64, mverts: wp.array(dtype=vec3d),
+               mfaces: wp.array(dtype=int), vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int),
+               fpn: wp.array(dtype=vec3d), fturn: wp.array(dtype=f64)):
+    """1 if a particle at pl (body b's frame; its nearest face `face`, at
+    signed distance sd) leaves its contact with b to the wraps (rung 4.1):
+    wraps on (own_depth >= 0), its nearest feature a sharp edge or vertex -
+    one a segment would wrap (k_wrap_detect's test) - and no deeper inside
+    the cord's offset than own_depth.
+
+    Why: a wrap carries the cord's pressure on the feature to the body
+    itself (k_wrap_forces), and a particle on the feature's arc is pulled
+    only along it (its gradients are the surface's tangents), so its own
+    contact carries nothing - and what it did instead was hold the particle
+    to a tangent PLANE at its closest point (k_contact_catch), which a
+    particle sliding round a 0.18 mm arc at 0.44 m/s (27 um a substep) left
+    by s^2 / 2r = 2 um, off the cylinder, where the wrap's length grows as
+    the 3/2 power of that: 33 nm for 0.6 um, 1 N on a 0.3 mm segment of
+    1e4 N cord - the tension spiked at every catch and the cord tore
+    through the lip within 0.27 s (the design record, rung 4.1).  Left to
+    the wrap, the particle is pulled onto the cylinder from outside and
+    feels nothing inside it (the length is flat there).  Deeper than
+    own_depth (half the penetration target) the contact holds it again, as
+    a backstop."""
+    if own_depth < f64(0.0):
+        return 0
+    if r - sd > own_depth:
+        return 0
+    sd2, dirn2, cl2, feat = face_feature(pl, b, face, mverts, mfaces, vert_off, face_off, fpn)
+    if feat == 0:
+        return 0
+    if fturn[6 * (face_off[b] + face) + feat - 1] < WRAP_MIN_TURN:
+        return 0
+    return 1
+
+
+@wp.func
+def same_feature(o1: vec3d, e1: vec3d, o2: vec3d, e2: vec3d):
+    """1 if two candidate features of one body are the same for a wrap: two
+    vertices at one point, or two edges on one line (k_wrap_detect)."""
+    l1 = wp.length(e1)
+    l2 = wp.length(e2)
+    if l1 == f64(0.0) and l2 == f64(0.0):
+        if wp.length(o2 - o1) < f64(1e-12):
+            return 1
+        return 0
+    if l1 == f64(0.0) or l2 == f64(0.0):
+        return 0
+    if wp.abs(wp.dot(e1, e2)) < f64(1.0) - f64(1e-12):
+        return 0
+    w = o2 - o1
+    if wp.length(w - e1 * wp.dot(w, e1)) < f64(1e-12):
+        return 1
+    return 0
+
+
+@wp.kernel
+def k_wrap_detect(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dt: f64,
+                  cable_of: wp.array(dtype=int), c_end: wp.array(dtype=int),
+                  rad: wp.array(dtype=f64), EA: wp.array(dtype=f64), nb: int,
+                  X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                  mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64),
+                  mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                  vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
+                  fturn: wp.array(dtype=f64), wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+                  wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), wrap_k: wp.array(dtype=f64),
+                  wrap_sd: wp.array(dtype=f64)):
+    """Each segment's wrap candidates (SolverSettings.wrap, rung 4.1), from
+    the particles at x and the bodies at (X, Q): the chord sampled at
+    WRAP_SAMPLES points (Chebyshev nodes) against every body near it; of
+    the samples whose nearest feature is an edge or a vertex turning by at
+    least WRAP_MIN_TURN (fturn) and lies within WRAP_REACH cord radii, the
+    WRAP_K nearest distinct ones are the segment's candidate features: each
+    its body, a point on it and its direction (zero for a vertex) and the
+    outward direction there (the nearest sample's), in the body's frame
+    (k_wrap_share then joins its neighbours' and puts the one it wraps
+    longest first).  The segment is measured round whichever candidate it
+    wraps longest at the iterate (seg_slot).  Faces are skipped (a chord sagging into
+    a flat or a concave corner is not wrapping anything), as are blunt
+    features.  Whether the segment then wraps is wrap_geom's answer, alpha
+    > 0, exact for the chord as it is - not this sampling's: a chord
+    cutting the offset cylinder between two samples dips up to
+    (gap / 2)^2 / 2r into it, 1.7 um at 0.3 mm, and its wrap is then 0.3
+    um longer than the chord, 10 N on a 0.3 mm segment of 1e4 N cord - so
+    a wrap that switched on or off by the samples jumped by that, and one
+    that opens by alpha -> 0 is continuous."""
+    i = wp.tid()
+    c = cable_of[i]
+    j0 = i * WRAP_K
+    for k in range(WRAP_K):
+        wrap_b[j0 + k] = -1
+        wrap_sd[j0 + k] = f64(1e30)
+    if i >= c_end[c] - 1:
+        return
+    if EA[i] == f64(0.0):
+        return
+    r = wrap_radius(i, rad)
+    count = int(0)
+    # the chord as it is and as it is headed (x + v dt): a particle that
+    # rides onto the arc within the substep leaves a chord whose start lies
+    # wholly in a face's region - its wrap missed for the substep, measured
+    # as its chord 0.1 um short round a 0.15 rad cut, and found the next
+    # (rung 4.1)
+    for pass_ in range(2):
+        xa = x[i] + v[i] * (dt * f64(pass_))
+        d = x[i + 1] + v[i + 1] * (dt * f64(pass_)) - xa
+        half = wp.length(d) * f64(0.5)
+        mid = xa + d * f64(0.5)
+        for b in range(nb):
+            if mesh[b] == wp.uint64(0):
+                continue
+            if wp.length(mid - X[b]) > bound[b] + half + r:
+                continue
+            for k in range(WRAP_SAMPLES + 2):
+                # the Chebyshev nodes and both ends: an end on the arc lies in
+                # the edge's own region while every interior sample of its chord
+                # can lie past the face's normal - missed, the segment was its
+                # chord, 0.2 um short round a 0.2 rad cut (rung 4.1)
+                t = f64(0.5) - f64(0.5) * wp.cos(f64(3.141592653589793) * f64(k) / f64(WRAP_SAMPLES + 1))
+                pl = body_local(X[b], Q[b], xa + d * t)
+                q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pl), wp.float32(r * WRAP_REACH))
+                if not q.result:
+                    continue
+                sd, dirn, cl, feat = face_feature(pl, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
+                if feat == 0:
+                    continue
+                if fturn[6 * (face_off[b] + q.face) + feat - 1] < WRAP_MIN_TURN:
+                    continue
+                if sd >= r * WRAP_REACH:
+                    continue
+                gf = face_off[b] + q.face
+                vo = vert_off[b]
+                va = mverts[vo + mfaces[3 * gf]]
+                vb = mverts[vo + mfaces[3 * gf + 1]]
+                vc = mverts[vo + mfaces[3 * gf + 2]]
+                o = va
+                e = vec3d()
+                le = f64(0.0)
+                if feat == 2:
+                    o = vb
+                elif feat == 3:
+                    o = vc
+                elif feat == 4:
+                    e = wp.normalize(vb - va)
+                    le = wp.length(vb - va)
+                elif feat == 5:
+                    e = wp.normalize(vc - va)
+                    le = wp.length(vc - va)
+                elif feat == 6:
+                    o = vb
+                    e = wp.normalize(vc - vb)
+                    le = wp.length(vc - vb)
+                # one slot a feature: an edge met through either of its faces
+                # (or a collinear edge: the same line, the same wrap) and a
+                # vertex met through any of its faces are the same candidate,
+                # kept at the nearest sample's distance and direction
+                dup = int(-1)
+                worst = int(-1)
+                worst_sd = f64(-1.0)
+                for kk in range(WRAP_K):
+                    jj = j0 + kk
+                    if wrap_b[jj] < 0:
+                        continue
+                    if wrap_b[jj] == b and same_feature(wrap_o[jj], wrap_e[jj], o, e) != 0:
+                        dup = jj
+                    if wrap_sd[jj] > worst_sd:
+                        worst_sd = wrap_sd[jj]
+                        worst = jj
+                slot = int(-1)
+                if dup >= 0:
+                    if sd < wrap_sd[dup]:
+                        slot = dup
+                elif count < WRAP_K:
+                    slot = j0 + count
+                    count = count + 1
+                elif sd < worst_sd:
+                    slot = worst
+                if slot >= 0:
+                    wrap_b[slot] = b
+                    wrap_o[slot] = o
+                    wrap_e[slot] = e
+                    # (wrap_m holds the edge's length from o along e, in its
+                    # first component - the feature's extent, seg_slot; the
+                    # geometry never read the outward direction it held)
+                    wrap_m[slot] = vec3d(le, f64(0.0), f64(0.0))
+                    wrap_sd[slot] = sd
+
+
+@wp.kernel
+def k_wrap_share(cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int), c_end: wp.array(dtype=int),
+                 x: wp.array(dtype=vec3d), rad: wp.array(dtype=f64), EA: wp.array(dtype=f64),
+                 X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                 cand_b: wp.array(dtype=int), cand_o: wp.array(dtype=vec3d), cand_e: wp.array(dtype=vec3d),
+                 cand_m: wp.array(dtype=vec3d), cand_sd: wp.array(dtype=f64),
+                 wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d),
+                 wrap_m: wp.array(dtype=vec3d), wrap_sd: wp.array(dtype=f64), wrap_k: wp.array(dtype=f64)):
+    """Each segment's candidates (k_wrap_detect's, in cand_*) joined by its
+    two neighbours' own (rung 4.1), in the free slots, then the one it
+    wraps longest now put first (wrap_body_motion reads the first).  Why
+    the neighbours': a segment's samples nominate the features nearest to
+    THEM, and over a tessellated rim those of a segment lying a cord radius
+    above the rim (r4's drive along the floor of A's top hole, to the
+    rim's edge) are the rim's slanting edges either side of the bottom one,
+    whose secants stand nearer than the bottom edge from up there - while
+    the next segment, going down over the rim, nominates the bottom edge.
+    Round different lines the particle between the two segments is pulled
+    sideways by the difference, on a cord held sideways only by the rim's
+    curvature.  With its neighbours' candidates each segment takes the
+    longest of all of them; a candidate it does not wrap is its chord and
+    changes nothing (seg_slot).  A segment whose first candidate's body
+    changed loses its friction damper (wrap_k), one that keeps it keeps it
+    (warm, as a slipping particle's)."""
+    i = wp.tid()
+    c = cable_of[i]
+    j0 = i * WRAP_K
+    b_old = wrap_b[j0]
+    for k in range(WRAP_K):
+        wrap_b[j0 + k] = cand_b[j0 + k]
+        wrap_o[j0 + k] = cand_o[j0 + k]
+        wrap_e[j0 + k] = cand_e[j0 + k]
+        wrap_m[j0 + k] = cand_m[j0 + k]
+        wrap_sd[j0 + k] = cand_sd[j0 + k]
+    if i >= c_end[c] - 1 or EA[i] == f64(0.0):
+        wrap_k[i] = f64(0.0)
+        return
+    count = int(0)
+    for k in range(WRAP_K):
+        if cand_b[j0 + k] >= 0:
+            count = count + 1
+    for side in range(2):
+        nbr = i - 1 + 2 * side
+        if nbr < c_start[c] or nbr >= c_end[c] - 1:
+            continue
+        for k in range(WRAP_K):
+            jn = nbr * WRAP_K + k
+            bn = cand_b[jn]
+            if bn < 0 or count >= WRAP_K:
+                continue
+            dup = int(0)
+            for kk in range(WRAP_K):
+                jj = j0 + kk
+                if wrap_b[jj] == bn and same_feature(wrap_o[jj], wrap_e[jj], cand_o[jn], cand_e[jn]) != 0:
+                    dup = 1
+            if dup != 0:
+                continue
+            jj = j0 + count
+            wrap_b[jj] = bn
+            wrap_o[jj] = cand_o[jn]
+            wrap_e[jj] = cand_e[jn]
+            wrap_m[jj] = cand_m[jn]
+            wrap_sd[jj] = cand_sd[jn]
+            count = count + 1
+    if count == 0:
+        wrap_k[i] = f64(0.0)
+        return
+    r = wrap_radius(i, rad)
+    first = seg_slot(i, x[i], x[i + 1], wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    if first == j0:
+        bestn = j0
+        for kk in range(WRAP_K):
+            if wrap_b[j0 + kk] >= 0 and wrap_sd[j0 + kk] < wrap_sd[bestn]:
+                bestn = j0 + kk
+        first = bestn
+    if first != j0:
+        tb = wrap_b[j0]
+        to = wrap_o[j0]
+        te = wrap_e[j0]
+        tm = wrap_m[j0]
+        ts = wrap_sd[j0]
+        wrap_b[j0] = wrap_b[first]
+        wrap_o[j0] = wrap_o[first]
+        wrap_e[j0] = wrap_e[first]
+        wrap_m[j0] = wrap_m[first]
+        wrap_sd[j0] = wrap_sd[first]
+        wrap_b[first] = tb
+        wrap_o[first] = to
+        wrap_e[first] = te
+        wrap_m[first] = tm
+        wrap_sd[first] = ts
+    if wrap_b[j0] != b_old:
+        wrap_k[i] = f64(0.0)
+
+
+@wp.func
+def wrap_len(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+             wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), r: f64,
+             X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
+    """Segment i's length: round its wrap if it has an active one, else its
+    chord."""
+    wa, Lw, ga, gb, pw, al = seg_wrap(i, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    if wa != 0:
+        return Lw
+    return wp.length(xb - xa)
+
+
+@wp.func
+def wrap_slide(xa0: vec3d, xb0: vec3d, dxa: vec3d, dxb: vec3d, ga: vec3d, gb: vec3d, du: vec3d):
+    """A wrap's slide over the substep, material from a toward b positive:
+    the mean of its two ends' motions along the cord's path there (-ga at
+    a, gb at b), relative to the feature (du, the body's motion at it)."""
+    return f64(0.5) * (wp.dot(-ga, dxa - du) + wp.dot(gb, dxb - du))
+
+
+@wp.func
+def wrap_body_motion(i: int, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+                     X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                     Xp: wp.array(dtype=vec3d), Qp: wp.array(dtype=wp.quatd)):
+    """How far the wrapped feature of segment i moved over the substep: its
+    first candidate's (k_wrap_detect puts the one the segment wraps longest
+    at the detection there; the candidates of one segment lie within a few
+    cord radii of each other, and are on one body but where two bodies'
+    edges meet - the collapsed tops)."""
+    j = i * WRAP_K
+    b = wrap_b[j]
+    return body_point(X[b], Q[b], wrap_o[j]) - body_point(Xp[b], Qp[b], wrap_o[j])
+
+
+@wp.func
+def wrap_lateral(i: int, xa: vec3d, xb: vec3d, ga: vec3d, gb: vec3d, wrap_b: wp.array(dtype=int),
+                 wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d),
+                 r: f64, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
+    """The unit direction a wrap's cord slips SIDEWAYS on its feature (rung
+    4.1): the edge's direction, less its part along the cord's mean path
+    there (gb - ga); zero for a vertex, or where the cord runs along the
+    edge.  Coulomb friction is isotropic in the contact's tangent plane:
+    the wrap's friction (k_wrap_friction) acts on the slip along the cord's
+    path and along this, with one limit on their resultant."""
+    j = seg_slot(i, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    b = wrap_b[j]
+    if b < 0:
+        return vec3d()
+    e = wp.quat_rotate(Q[b], wrap_e[j])
+    if wp.length(e) == f64(0.0):
+        return vec3d()
+    t = gb - ga
+    lt = wp.length(t)
+    if lt > f64(0.0):
+        t = t / lt
+    el = e - t * wp.dot(e, t)
+    le = wp.length(el)
+    if le < f64(1e-6):
+        return vec3d()
+    return el / le
+
+
+@wp.kernel
+def k_wrap_friction(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.array(dtype=vec3d),
+                    rad: wp.array(dtype=f64), l0: wp.array(dtype=f64), EA: wp.array(dtype=f64),
+                    pmat: wp.array(dtype=int), bmat: wp.array(dtype=int), mu_table: wp.array2d(dtype=f64),
+                    wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d),
+                    wrap_m: wp.array(dtype=vec3d), X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                    Xp: wp.array(dtype=vec3d), Qp: wp.array(dtype=wp.quatd), dt: f64, theta: f64, beta: f64,
+                    wrap_k: wp.array(dtype=f64)):
+    """A wrap's friction (the capstan over the angle it wraps), from a trial
+    solve's iterate - k_friction_update's scheme for a slipping particle,
+    on the wrap's slide: a damper on the slide (wrap_slide) whose
+    coefficient is the capstan's limit over this iterate's slide,
+    2 N tanh(mu alpha / 2) / |slide| (SLIDE_EPS at least), so at the
+    passes' fixed point a sliding wrap carries e^(mu alpha) between its
+    two ends' tensions (T_b - T_a = 2 Tmean tanh(mu alpha / 2)) and a wrap
+    that is not sliding is held by the damper as a stopped particle is.
+    Frictionless pairs and segments that do not wrap: none."""
+    i = wp.tid()
+    if wrap_b[i * WRAP_K] < 0:
+        return
+    za = x[i] + (v[i] + dv[i] * theta) * (theta * dt)
+    zb = x[i + 1] + (v[i + 1] + dv[i + 1] * theta) * (theta * dt)
+    r = wrap_radius(i, rad)
+    wa, Lw, ga, gb, pw, al = seg_wrap(i, za, zb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    b = wrap_b[seg_slot(i, za, zb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)]
+    mu = mu_table[pmat[i], bmat[b]]
+    if wa == 0 or mu <= f64(0.0):
+        wrap_k[i] = f64(0.0)
+        return
+    N = wp.max(EA[i] * (Lw / l0[i] - f64(1.0)), f64(0.0))
+    Fmax = f64(2.0) * N * wp.tanh(mu * al * f64(0.5))
+    du = wrap_body_motion(i, wrap_b, wrap_o, X, Q, Xp, Qp)
+    dxa = (v[i] + dv[i] * theta) * dt
+    dxb = (v[i + 1] + dv[i + 1] * theta) * dt
+    u = wrap_slide(x[i], x[i + 1], dxa, dxb, ga, gb, du)
+    # and sideways along the edge (wrap_lateral): one Coulomb limit on the
+    # resultant slip
+    el = wrap_lateral(i, za, zb, ga, gb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    ue = f64(0.5) * (wp.dot(el, dxa - du) + wp.dot(el, dxb - du))
+    wrap_k[i] = Fmax / wp.max(wp.sqrt(u * u + ue * ue), SLIDE_EPS)
+
+
+@wp.kernel
+def k_wrap_forces(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), cable_of: wp.array(dtype=int),
+                  c_end: wp.array(dtype=int), rad: wp.array(dtype=f64), l0: wp.array(dtype=f64),
+                  EA: wp.array(dtype=f64), wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+                  wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), wrap_k: wp.array(dtype=f64),
+                  X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                  Xp: wp.array(dtype=vec3d), Qp: wp.array(dtype=wp.quatd), dt: f64, theta: f64, beta: f64,
+                  force_body: wp.array(dtype=int), force_lin: wp.array(dtype=vec3d), force_ang: wp.array(dtype=vec3d)):
+    """After the cable solve (step 5): the force each wrapped segment puts
+    on the body it wraps - minus the sum of what it applies to its two
+    particles, which no particle's reaction carries (its ends are pulled
+    along the cord's path, not into a surface): the axial force N (elastic,
+    with the Kelvin-Voigt damping on the wrap's rate of stretch, as
+    k_cable_relinearize forms it) along -ga and -gb, and the friction
+    damper's pull, at the substep's theta-point (xp + theta (x - xp)).
+    It acts through the feature's line (wrap_geom's point)."""
+    i = wp.tid()
+    force_body[i] = -1
+    force_lin[i] = vec3d()
+    force_ang[i] = vec3d()
+    if wrap_b[i * WRAP_K] < 0:
+        return
+    r = wrap_radius(i, rad)
+    za = xp[i] + (x[i] - xp[i]) * theta
+    zb = xp[i + 1] + (x[i + 1] - xp[i + 1]) * theta
+    wa, Lw, ga, gb, pw, al = seg_wrap(i, za, zb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    if wa == 0:
+        return
+    L0 = wrap_len(i, xp[i], xp[i + 1], wrap_b, wrap_o, wrap_e, wrap_m, r, Xp, Qp)
+    N = wp.max(EA[i] * (Lw / l0[i] - f64(1.0)) + beta * (EA[i] / l0[i]) * (Lw - L0) / (theta * dt), f64(0.0))
+    Fa = -ga * N
+    Fb = -gb * N
+    if wrap_k[i] > f64(0.0):
+        du = wrap_body_motion(i, wrap_b, wrap_o, X, Q, Xp, Qp)
+        u = wrap_slide(xp[i], xp[i + 1], x[i] - xp[i], x[i + 1] - xp[i + 1], ga, gb, du)
+        Fa = Fa - (-ga * f64(0.5)) * (wrap_k[i] * u)
+        Fb = Fb - (gb * f64(0.5)) * (wrap_k[i] * u)
+        el = wrap_lateral(i, za, zb, ga, gb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q) * f64(0.5)
+        ue = wp.dot(el, x[i] - xp[i] - du) + wp.dot(el, x[i + 1] - xp[i + 1] - du)
+        Fa = Fa - el * (wrap_k[i] * ue)
+        Fb = Fb - el * (wrap_k[i] * ue)
+    b = wrap_b[seg_slot(i, za, zb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)]
+    F = -(Fa + Fb)
+    force_body[i] = b
+    force_lin[i] = F
+    force_ang[i] = wp.cross(pw - X[b], F)
+
+
+@wp.kernel
+def k_wrap_eval(x: wp.array(dtype=vec3d), cable_of: wp.array(dtype=int), c_end: wp.array(dtype=int),
+                rad: wp.array(dtype=f64), wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+                wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d),
+                X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                out_len: wp.array(dtype=f64), out_ga: wp.array(dtype=vec3d), out_gb: wp.array(dtype=vec3d),
+                out_pt: wp.array(dtype=vec3d), out_on: wp.array(dtype=int), out_body: wp.array(dtype=int)):
+    """Every segment's length and end gradients as the solver measures them
+    (round its wrap, or its chord: ga = -n, gb = n), the wrap's point and
+    whether it is active - for the host (the laid rest lengths, the laid
+    forces, Solver.segment_lengths).  A cable's last entry is 0."""
+    i = wp.tid()
+    c = cable_of[i]
+    out_len[i] = f64(0.0)
+    out_ga[i] = vec3d()
+    out_gb[i] = vec3d()
+    out_pt[i] = vec3d()
+    out_on[i] = 0
+    out_body[i] = -1
+    if i >= c_end[c] - 1:
+        return
+    d = x[i + 1] - x[i]
+    L = wp.length(d)
+    out_len[i] = L
+    out_ga[i] = -d / L
+    out_gb[i] = d / L
+    r = wrap_radius(i, rad)
+    wa, Lw, ga, gb, pw, al = seg_wrap(i, x[i], x[i + 1], wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    if wa != 0:
+        out_len[i] = Lw
+        out_ga[i] = ga
+        out_gb[i] = gb
+        out_pt[i] = pw
+        out_on[i] = 1
+        out_body[i] = wrap_b[seg_slot(i, x[i], x[i + 1], wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)]
+
+
+@wp.kernel
+def k_wrap_holds(ctype: wp.array(dtype=int), cbody: wp.array(dtype=int), cable_of: wp.array(dtype=int),
+                 c_start: wp.array(dtype=int), c_end: wp.array(dtype=int), wrap_b: wp.array(dtype=int),
+                 out_type: wp.array(dtype=int), out_body: wp.array(dtype=int)):
+    """The coupling guard's holders with wraps (rung 4.1): a free particle
+    at either end of a wrapped segment is counted as held by the body the
+    segment wraps - the wrap passes the cord's pull to that body (k_wrap_
+    forces) as a contact would, and the free runs either side of it are
+    what that body is coupled through.  Otherwise the particle's own
+    state."""
+    i = wp.tid()
+    out_type[i] = ctype[i]
+    out_body[i] = cbody[i]
+    if ctype[i] != C_FREE:
+        return
+    c = cable_of[i]
+    b = int(-1)
+    if i < c_end[c] - 1 and wrap_b[i * WRAP_K] >= 0:
+        b = wrap_b[i * WRAP_K]
+    elif i > c_start[c] and wrap_b[(i - 1) * WRAP_K] >= 0:
+        b = wrap_b[(i - 1) * WRAP_K]
+    if b >= 0:
+        out_type[i] = C_STICK
+        out_body[i] = b
+
+
 @wp.func
 def generalized_inv_mass(kind: int, inv_m: f64, invIw: mat33d, axis: vec3d, r: vec3d, n: vec3d):
     """1 / effective mass of a body for a unit impulse along n at r from its com."""
@@ -964,7 +1910,11 @@ def k_cable_assemble(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), mass: w
                      seg_w: wp.array(dtype=vec3d),
                      g: vec3d, dt: f64, theta: f64, beta: f64,
                      D: wp.array(dtype=mat33d), U: wp.array(dtype=mat33d), rhs: wp.array(dtype=vec3d),
-                     tension: wp.array(dtype=f64), n_seg: wp.array(dtype=vec3d)):
+                     tension: wp.array(dtype=f64), n_seg: wp.array(dtype=vec3d),
+                     rad: wp.array(dtype=f64), wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+                     wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), wrap_k: wp.array(dtype=f64),
+                     Xs: wp.array(dtype=vec3d), Qs: wp.array(dtype=wp.quatd),
+                     Xe: wp.array(dtype=vec3d), Qe: wp.array(dtype=wp.quatd)):
     """Per particle: its diagonal block, its super-diagonal block (segment to
     the next particle) and its right-hand side, for the system
     (M + (dt beta + theta^2 dt^2) K) dv
@@ -992,7 +1942,19 @@ def k_cable_assemble(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), mass: w
 
     This is the first pass's system, linearised at the start of the
     substep; the passes after it re-linearise at their iterate
-    (k_cable_relinearize, rung 1.4)."""
+    (k_cable_relinearize, rung 1.4).
+
+    A wrapped segment (rung 4.1, wrap_geom; the bodies at the substep's
+    start pose Xs, Qs) is measured round its feature: its tension from the
+    wrapped length, its pull on each end along that end's gradient (-ga,
+    -gb: along the cord's path, not the chord), its axial stiffness
+    EA / l0 g g^T (so the off-diagonal block is EA / l0 ga gb^T, the
+    chord's -EA / l0 n n^T when the wrap opens), the chord's geometric
+    stiffness (a preconditioner here: the Newton passes move only how the
+    passes converge with it, not where), and the wrap's friction damper
+    (wrap_k, warm from the last substep; k_wrap_friction) on its slide
+    relative to the body's motion at the feature (Xe, Qe the end pose).
+    Every other segment's arithmetic is the chord's, unchanged."""
     i = wp.tid()
     c = cable_of[i]
     first = c_start[c]
@@ -1005,7 +1967,56 @@ def k_cable_assemble(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), mass: w
     cv = theta * dt * dt
     cb = dt * beta
     # segment ahead (i, i+1)
-    if i < last:
+    wa = int(0)
+    Lw = f64(0.0)
+    ga = vec3d()
+    gb = vec3d()
+    pw = vec3d()
+    al = f64(0.0)
+    if i < last and wrap_b[i * WRAP_K] >= 0:
+        wa, Lw, ga, gb, pw, al = seg_wrap(i, x[i], x[i + 1], wrap_b, wrap_o, wrap_e, wrap_m, wrap_radius(i, rad),
+                                          Xs, Qs)
+    if wa != 0:
+        d = x[i + 1] - x[i]
+        L = wp.length(d)
+        n = d / L
+        n_seg[i] = n
+        T = wp.max(EA[i] * (Lw / l0[i] - f64(1.0)), f64(0.0))
+        kax = EA[i] / l0[i]
+        Haa, Hab, Hbb = seg_hessian(i, x[i], x[i + 1], wrap_b, wrap_o, wrap_e, wrap_m, wrap_radius(i, rad), Xs, Qs)
+        Kaa = wp.outer(ga, ga) * kax
+        Kab = wp.outer(ga, gb) * kax
+        tension[i] = T
+        F = F - ga * T
+        # The Kelvin-Voigt damping (cb) of the geometric part T H acts on
+        # the ends' motion less the cord's slide along its path (wrap_slide;
+        # -ga s at a, gb s at b) - the wrap's bending rate, as the chord's
+        # form above takes its segment's rate less its neighbours' turn.  A
+        # particle riding the arc turns its gradient at v / r, and damping
+        # that was a drag of beta T v / r - 3 % of the tension across rung
+        # 1.4's frictionless lip at 0.44 m/s; without the geometric damping
+        # at all the cord's transverse modes over the lip grew and it tore.
+        # Explicit (the start's velocities), as the chord's turn is.
+        Kd = Kd + (Kaa + Haa * T) * cs + Kaa * cb
+        Kv = Kv + (Kaa * v[i] + Kab * v[i + 1]) * (cv + cb) + (Haa * v[i] + Hab * v[i + 1]) * (T * cv)
+        U[i] = (Kab + Hab * T) * cs + Kab * cb
+        if wrap_k[i] > f64(0.0):
+            du = wrap_body_motion(i, wrap_b, wrap_o, Xe, Qe, Xs, Qs)
+            Ja = -ga * f64(0.5)
+            Jb = gb * f64(0.5)
+            kw = wrap_k[i]
+            u0 = wp.dot(Ja, v[i] * dt - du) + wp.dot(Jb, v[i + 1] * dt - du)
+            Kv = Kv + Ja * (kw * u0 * dt)
+            Kd = Kd + wp.outer(Ja, Ja) * (kw * theta * dt * dt)
+            U[i] = U[i] + wp.outer(Ja, Jb) * (kw * theta * dt * dt)
+            # the sideways slip along the edge, the same damper (wrap_lateral)
+            Je = wrap_lateral(i, x[i], x[i + 1], ga, gb, wrap_b, wrap_o, wrap_e, wrap_m, wrap_radius(i, rad),
+                              Xs, Qs) * f64(0.5)
+            ue0 = wp.dot(Je, v[i] * dt - du) + wp.dot(Je, v[i + 1] * dt - du)
+            Kv = Kv + Je * (kw * ue0 * dt)
+            Kd = Kd + wp.outer(Je, Je) * (kw * theta * dt * dt)
+            U[i] = U[i] + wp.outer(Je, Je) * (kw * theta * dt * dt)
+    elif i < last:
         d = x[i + 1] - x[i]
         L = wp.length(d)
         n = d / L
@@ -1033,7 +2044,42 @@ def k_cable_assemble(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), mass: w
         n_seg[i] = vec3d()
         U[i] = zero3()
     # segment behind (i-1, i)
-    if i > first:
+    wb = int(0)
+    Lw2 = f64(0.0)
+    ga2 = vec3d()
+    gb2 = vec3d()
+    pw2 = vec3d()
+    al2 = f64(0.0)
+    if i > first and wrap_b[(i - 1) * WRAP_K] >= 0:
+        wb, Lw2, ga2, gb2, pw2, al2 = seg_wrap(i - 1, x[i - 1], x[i], wrap_b, wrap_o, wrap_e, wrap_m,
+                                               wrap_radius(i - 1, rad), Xs, Qs)
+    if wb != 0:
+        d2 = x[i] - x[i - 1]
+        L2 = wp.length(d2)
+        n2 = d2 / L2
+        T2 = wp.max(EA[i - 1] * (Lw2 / l0[i - 1] - f64(1.0)), f64(0.0))
+        kax2 = EA[i - 1] / l0[i - 1]
+        Haa2, Hab2, Hbb2 = seg_hessian(i - 1, x[i - 1], x[i], wrap_b, wrap_o, wrap_e, wrap_m,
+                                       wrap_radius(i - 1, rad), Xs, Qs)
+        Kbb = wp.outer(gb2, gb2) * kax2
+        Kba = wp.outer(gb2, ga2) * kax2
+        F = F - gb2 * T2
+        Kd = Kd + (Kbb + Hbb2 * T2) * cs + Kbb * cb
+        Kv = Kv + (Kbb * v[i] + Kba * v[i - 1]) * (cv + cb) + (Hbb2 * v[i] + wp.transpose(Hab2) * v[i - 1]) * (T2 * cv)
+        if wrap_k[i - 1] > f64(0.0):
+            du2 = wrap_body_motion(i - 1, wrap_b, wrap_o, Xe, Qe, Xs, Qs)
+            Ja2 = -ga2 * f64(0.5)
+            Jb2 = gb2 * f64(0.5)
+            kw2 = wrap_k[i - 1]
+            u02 = wp.dot(Ja2, v[i - 1] * dt - du2) + wp.dot(Jb2, v[i] * dt - du2)
+            Kv = Kv + Jb2 * (kw2 * u02 * dt)
+            Kd = Kd + wp.outer(Jb2, Jb2) * (kw2 * theta * dt * dt)
+            Je2 = wrap_lateral(i - 1, x[i - 1], x[i], ga2, gb2, wrap_b, wrap_o, wrap_e, wrap_m,
+                               wrap_radius(i - 1, rad), Xs, Qs) * f64(0.5)
+            ue02 = wp.dot(Je2, v[i - 1] * dt - du2) + wp.dot(Je2, v[i] * dt - du2)
+            Kv = Kv + Je2 * (kw2 * ue02 * dt)
+            Kd = Kd + wp.outer(Je2, Je2) * (kw2 * theta * dt * dt)
+    elif i > first:
         d2 = x[i] - x[i - 1]
         L2 = wp.length(d2)
         n2 = d2 / L2
@@ -1084,12 +2130,35 @@ def relin_force(xa: vec3d, xb: vec3d, za: vec3d, zb: vec3d, l0: f64, EA: f64, dt
     return N, n, Ka, KgN, Kg0
 
 
+@wp.func
+def relin_force_from(xa: vec3d, xb: vec3d, za: vec3d, zb: vec3d, l0: f64, EA: f64, dt: f64, theta: f64, beta: f64,
+                     L_start: f64):
+    """relin_force for a segment whose iterate is its chord but that has a
+    wrap candidate (rung 4.1): the secant rate of stretch from L_start, its
+    length at the start as the solver measures it (round its wrap if that
+    was active) - from the start's chord, a wrap that opened within the
+    substep read the corner it cut at the start (~20 nm at 0.3 mm) as a
+    stretch over one substep, beta EA / l0 x 20 nm / dt = 0.07 N on a 1 N
+    cord, a spike at every hand-off over rung 1.4's lip."""
+    d = zb - za
+    T, n, Ka, Kg = seg_stiffness(d, l0, EA)
+    T0, n0, Ka0, Kg0 = seg_stiffness(xb - xa, l0, EA)
+    Ld = wp.length(d)
+    N = wp.max(T + beta * (EA / l0) * (Ld - L_start) / (theta * dt), f64(0.0))
+    KgN = (identity3() - wp.outer(n, n)) * (wp.max(N, TFLOOR * EA) / Ld)
+    return N, n, Ka, KgN, Kg0
+
+
 @wp.kernel
 def k_cable_relinearize(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.array(dtype=vec3d),
                         mass: wp.array(dtype=f64), cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int),
                         c_end: wp.array(dtype=int), l0: wp.array(dtype=f64), EA: wp.array(dtype=f64),
                         seg_w: wp.array(dtype=vec3d), g: vec3d, dt: f64, theta: f64, beta: f64,
-                        D: wp.array(dtype=mat33d), U: wp.array(dtype=mat33d), rhs: wp.array(dtype=vec3d)):
+                        D: wp.array(dtype=mat33d), U: wp.array(dtype=mat33d), rhs: wp.array(dtype=vec3d),
+                        rad: wp.array(dtype=f64), wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+                        wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), wrap_k: wp.array(dtype=f64),
+                        Xs: wp.array(dtype=vec3d), Qs: wp.array(dtype=wp.quatd),
+                        Xe: wp.array(dtype=vec3d), Qe: wp.array(dtype=wp.quatd)):
     """A Newton step (rung 1.4): k_cable_assemble's system re-linearised at
     the last pass's iterate dv_k.  The theta-method evaluates the elastic
     force at z = x + theta dt (v + theta dv); about z_k = z(dv_k), with
@@ -1140,9 +2209,61 @@ def k_cable_relinearize(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: 
     F = g * mass[i]
     Kd = zero3()
     Kn = vec3d()
-    if i < last:
+    # A wrapped segment (rung 4.1): k_cable_assemble's wrap terms at the
+    # iterate - the wrapped length's force N along -ga / -gb (its
+    # Kelvin-Voigt damping on the wrapped length's secant rate: the chord's
+    # would read the chord shortening as the segment slides round the
+    # feature, a drag), EA / l0 g g^T, the chord's transverse block, and the
+    # friction damper.  The bodies: the end pose at the iterate, the start
+    # pose at the start.
+    wa = int(0)
+    Lw = f64(0.0)
+    ga = vec3d()
+    gb = vec3d()
+    pw = vec3d()
+    al = f64(0.0)
+    if i < last and wrap_b[i * WRAP_K] >= 0:
+        zj0 = x[i + 1] + (v[i + 1] + dv[i + 1] * theta) * (theta * dt)
+        wa, Lw, ga, gb, pw, al = seg_wrap(i, zi, zj0, wrap_b, wrap_o, wrap_e, wrap_m, wrap_radius(i, rad), Xe, Qe)
+    if wa != 0:
+        zj = x[i + 1] + (v[i + 1] + dv[i + 1] * theta) * (theta * dt)
+        rw = wrap_radius(i, rad)
+        L0w = wrap_len(i, x[i], x[i + 1], wrap_b, wrap_o, wrap_e, wrap_m, rw, Xs, Qs)
+        kax = EA[i] / l0[i]
+        N = wp.max(EA[i] * (Lw / l0[i] - f64(1.0)) + beta * kax * (Lw - L0w) / (theta * dt), f64(0.0))
+        # the geometric stiffness at the iterate (wrap_hessian) at its
+        # tension, and the bending-rate damping's at the start
+        # (the geometric damping on the start's bending rate, the ends'
+        # motion less the slide: k_cable_assemble says why)
+        HaaN, HabN, HbbN = seg_hessian(i, zi, zj, wrap_b, wrap_o, wrap_e, wrap_m, rw, Xe, Qe)
+        TN = wp.max(N, TFLOOR * EA[i])
+        Kaa = wp.outer(ga, ga) * kax
+        Kab = wp.outer(ga, gb) * kax
+        F = F - ga * N
+        Kd = Kd + Kaa * (cs + theta * cb) + HaaN * (TN * cs)
+        Kn = Kn + (Kaa * dv[i] + Kab * dv[i + 1]) * (cs + theta * cb) + (HaaN * dv[i] + HabN * dv[i + 1]) * (TN * cs)
+        U[i] = Kab * (cs + theta * cb) + HabN * (TN * cs)
+        if wrap_k[i] > f64(0.0):
+            du = wrap_body_motion(i, wrap_b, wrap_o, Xe, Qe, Xs, Qs)
+            Ja = -ga * f64(0.5)
+            Jb = gb * f64(0.5)
+            kw = wrap_k[i]
+            u0 = wp.dot(Ja, v[i] * dt - du) + wp.dot(Jb, v[i + 1] * dt - du)
+            Kn = Kn - Ja * (kw * u0 * dt)
+            Kd = Kd + wp.outer(Ja, Ja) * (kw * theta * dt * dt)
+            U[i] = U[i] + wp.outer(Ja, Jb) * (kw * theta * dt * dt)
+            Je = wrap_lateral(i, zi, zj, ga, gb, wrap_b, wrap_o, wrap_e, wrap_m, rw, Xe, Qe) * f64(0.5)
+            ue0 = wp.dot(Je, v[i] * dt - du) + wp.dot(Je, v[i + 1] * dt - du)
+            Kn = Kn - Je * (kw * ue0 * dt)
+            Kd = Kd + wp.outer(Je, Je) * (kw * theta * dt * dt)
+            U[i] = U[i] + wp.outer(Je, Je) * (kw * theta * dt * dt)
+    elif i < last:
         zj = x[i + 1] + (v[i + 1] + dv[i + 1] * theta) * (theta * dt)
         N, n, Ka, KgN, Kg0 = relin_force(x[i], x[i + 1], zi, zj, l0[i], EA[i], dt, theta, beta)
+        if wrap_b[i * WRAP_K] >= 0:
+            N, n, Ka, KgN, Kg0 = relin_force_from(x[i], x[i + 1], zi, zj, l0[i], EA[i], dt, theta, beta,
+                                                  wrap_len(i, x[i], x[i + 1], wrap_b, wrap_o, wrap_e, wrap_m,
+                                                           wrap_radius(i, rad), Xs, Qs))
         KN = Ka * (cs + theta * cb) + KgN * cs
         vturn = -wp.cross(neighbour_turn(i, first, last, seg_w), x[i + 1] - x[i])
         vr = v[i] - v[i + 1]
@@ -1152,9 +2273,49 @@ def k_cable_relinearize(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: 
         U[i] = -(KN + Kg0 * cb)
     else:
         U[i] = zero3()
-    if i > first:
+    wb = int(0)
+    Lw2 = f64(0.0)
+    ga2 = vec3d()
+    gb2 = vec3d()
+    pw2 = vec3d()
+    al2 = f64(0.0)
+    if i > first and wrap_b[(i - 1) * WRAP_K] >= 0:
+        zh0 = x[i - 1] + (v[i - 1] + dv[i - 1] * theta) * (theta * dt)
+        wb, Lw2, ga2, gb2, pw2, al2 = seg_wrap(i - 1, zh0, zi, wrap_b, wrap_o, wrap_e, wrap_m,
+                                               wrap_radius(i - 1, rad), Xe, Qe)
+    if wb != 0:
+        zh = x[i - 1] + (v[i - 1] + dv[i - 1] * theta) * (theta * dt)
+        rw2 = wrap_radius(i - 1, rad)
+        L0w2 = wrap_len(i - 1, x[i - 1], x[i], wrap_b, wrap_o, wrap_e, wrap_m, rw2, Xs, Qs)
+        kax2 = EA[i - 1] / l0[i - 1]
+        N2 = wp.max(EA[i - 1] * (Lw2 / l0[i - 1] - f64(1.0)) + beta * kax2 * (Lw2 - L0w2) / (theta * dt), f64(0.0))
+        HaaN2, HabN2, HbbN2 = seg_hessian(i - 1, zh, zi, wrap_b, wrap_o, wrap_e, wrap_m, rw2, Xe, Qe)
+        TN2 = wp.max(N2, TFLOOR * EA[i - 1])
+        Kbb = wp.outer(gb2, gb2) * kax2
+        Kba = wp.outer(gb2, ga2) * kax2
+        F = F - gb2 * N2
+        Kd = Kd + Kbb * (cs + theta * cb) + HbbN2 * (TN2 * cs)
+        Kn = Kn + (Kbb * dv[i] + Kba * dv[i - 1]) * (cs + theta * cb) \
+            + (HbbN2 * dv[i] + wp.transpose(HabN2) * dv[i - 1]) * (TN2 * cs)
+        if wrap_k[i - 1] > f64(0.0):
+            du2 = wrap_body_motion(i - 1, wrap_b, wrap_o, Xe, Qe, Xs, Qs)
+            Ja2 = -ga2 * f64(0.5)
+            Jb2 = gb2 * f64(0.5)
+            kw2 = wrap_k[i - 1]
+            u02 = wp.dot(Ja2, v[i - 1] * dt - du2) + wp.dot(Jb2, v[i] * dt - du2)
+            Kn = Kn - Jb2 * (kw2 * u02 * dt)
+            Kd = Kd + wp.outer(Jb2, Jb2) * (kw2 * theta * dt * dt)
+            Je2 = wrap_lateral(i - 1, zh, zi, ga2, gb2, wrap_b, wrap_o, wrap_e, wrap_m, rw2, Xe, Qe) * f64(0.5)
+            ue02 = wp.dot(Je2, v[i - 1] * dt - du2) + wp.dot(Je2, v[i] * dt - du2)
+            Kn = Kn - Je2 * (kw2 * ue02 * dt)
+            Kd = Kd + wp.outer(Je2, Je2) * (kw2 * theta * dt * dt)
+    elif i > first:
         zh = x[i - 1] + (v[i - 1] + dv[i - 1] * theta) * (theta * dt)
         N2, n2, Ka2, KgN2, Kg02 = relin_force(x[i - 1], x[i], zh, zi, l0[i - 1], EA[i - 1], dt, theta, beta)
+        if wrap_b[(i - 1) * WRAP_K] >= 0:
+            N2, n2, Ka2, KgN2, Kg02 = relin_force_from(x[i - 1], x[i], zh, zi, l0[i - 1], EA[i - 1], dt, theta, beta,
+                                                       wrap_len(i - 1, x[i - 1], x[i], wrap_b, wrap_o, wrap_e,
+                                                                wrap_m, wrap_radius(i - 1, rad), Xs, Qs))
         KN2 = Ka2 * (cs + theta * cb) + KgN2 * cs
         vturn2 = wp.cross(neighbour_turn(i - 1, first, last, seg_w), x[i] - x[i - 1])
         vr2 = v[i] - v[i - 1]
@@ -1194,6 +2355,11 @@ def sel_normal2(t: int, i: int, cn2_slip: wp.array(dtype=vec3d)):
     if t == C_SLIP:
         return cn2_slip[i]
     return vec3d()
+
+
+# k_cable_known: a crease's two walls must turn by more than this from facing
+# each other (1 - cos^2 of the angle between their normals; 2e-3 ~ 2.6 deg)
+CREASE_MIN_DET = wp.constant(f64(2e-3))
 
 
 @wp.func
@@ -1625,13 +2791,19 @@ def k_cable_known(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), ctype: wp.
                     # it lands on both planes, moved only within their span
                     found, n2l, p2l = crease_feature(pm, b, dirn, rad[i], mesh[b], mverts, mfaces, vert_off,
                                                      face_off, fpn)
-                    if found != 0:
-                        n2 = wp.quat_rotate(Q[b], n2l)
+                    n2 = wp.quat_rotate(Q[b], n2l)
+                    cc = wp.dot(ns, n2)
+                    det = f64(1.0) - cc * cc
+                    # two walls that FACE each other (normals within ~2.6 deg
+                    # of opposite: a slot no wider than the cord, not a
+                    # corner) have no crease line to slide along, and the two
+                    # planes' system is singular - det 0 made the drive's
+                    # dv_slip NaN between two faces of A's chamber at 92.5 ms
+                    # of rung 4.1's cascade; the closest one holds it alone
+                    if found != 0 and det > CREASE_MIN_DET:
                         p2 = body_point(X[b], Q[b], p2l)
-                        cc = wp.dot(ns, n2)
                         a1 = wp.dot(ps - x[i], ns)
                         a2 = wp.dot(p2 - x[i], n2)
-                        det = f64(1.0) - cc * cc
                         al = (a1 - cc * a2) / det
                         be = (a2 - cc * a1) / det
                         cn_slip[i] = ns
@@ -1698,7 +2870,9 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
                       cseat: wp.array(dtype=int), rad: wp.array(dtype=f64), mesh: wp.array(dtype=wp.uint64),
                       mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                       vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
-                      margin: f64, cn2_used: wp.array(dtype=vec3d), cdrop: wp.array(dtype=int)):
+                      margin: f64, cn2_used: wp.array(dtype=vec3d), cdrop: wp.array(dtype=int),
+                      wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d),
+                      wrap_m: wp.array(dtype=vec3d)):
     """One pass of the Coulomb friction iteration (rungs 1.2, 1.4), between
     two solves of the same substep.  From the trial solve: each contact
     particle's constraint force R (the residual of its row, less its sliding
@@ -1833,12 +3007,39 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
     Fc = g * mass[i]
     na = vec3d()
     nb_ = vec3d()
-    if i < last:
+    # a wrapped segment (rung 4.1) pulls along the cord's path at the
+    # particle (-ga ahead, gb behind), with the wrapped length's tension
+    wa = int(0)
+    Lw = f64(0.0)
+    ga = vec3d()
+    gb = vec3d()
+    pw = vec3d()
+    al = f64(0.0)
+    if i < last and wrap_b[i * WRAP_K] >= 0:
+        xj = x[i + 1] + (v[i + 1] + dv[i + 1] * theta) * dt
+        wa, Lw, ga, gb, pw, al = seg_wrap(i, xi, xj, wrap_b, wrap_o, wrap_e, wrap_m, wrap_radius(i, rad), X, Q)
+    if wa != 0:
+        na = -ga
+        Fc = Fc + na * (EA[i] * wp.max(Lw / l0[i] - f64(1.0), f64(0.0)))
+    elif i < last:
         d = x[i + 1] + (v[i + 1] + dv[i + 1] * theta) * dt - xi
         L = wp.length(d)
         na = d / L
         Fc = Fc + na * (EA[i] * wp.max(L / l0[i] - f64(1.0), f64(0.0)))
-    if i > first:
+    wb = int(0)
+    Lw2 = f64(0.0)
+    ga2 = vec3d()
+    gb2 = vec3d()
+    pw2 = vec3d()
+    al2 = f64(0.0)
+    if i > first and wrap_b[(i - 1) * WRAP_K] >= 0:
+        xh = x[i - 1] + (v[i - 1] + dv[i - 1] * theta) * dt
+        wb, Lw2, ga2, gb2, pw2, al2 = seg_wrap(i - 1, xh, xi, wrap_b, wrap_o, wrap_e, wrap_m,
+                                               wrap_radius(i - 1, rad), X, Q)
+    if wb != 0:
+        nb_ = gb2
+        Fc = Fc - nb_ * (EA[i - 1] * wp.max(Lw2 / l0[i - 1] - f64(1.0), f64(0.0)))
+    elif i > first:
         d2 = xi - x[i - 1] - (v[i - 1] + dv[i - 1] * theta) * dt
         L2 = wp.length(d2)
         nb_ = d2 / L2
@@ -1914,7 +3115,7 @@ def k_contact_catch(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
                     mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                     vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
                     fown: wp.array(dtype=int), margin: f64, cfmode: wp.array(dtype=int), ckt: wp.array(dtype=f64),
-                    cn2_slip: wp.array(dtype=vec3d)):
+                    cn2_slip: wp.array(dtype=vec3d), own_depth: f64, fturn: wp.array(dtype=f64)):
     """Between passes (rung 1.4): a free particle whose iterate ends inside a
     body - closer to its surface than its radius - becomes a slipping
     contact, held to the tangent plane at its end's closest point, so the
@@ -1957,6 +3158,8 @@ def k_contact_catch(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
         if not q.result:
             continue
         sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
+        if wrap_owned(pl, b, q.face, sd, r, own_depth, mverts, mfaces, vert_off, face_off, fpn, fturn) != 0:
+            continue
         depth = r - sd
         if depth > best_depth:
             best_depth = depth
@@ -2039,7 +3242,9 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
                         cfmode: wp.array(dtype=int), ckt: wp.array(dtype=f64), cslide: wp.array(dtype=f64),
                         cseat: wp.array(dtype=int), cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int),
                         c_end: wp.array(dtype=int), l0: wp.array(dtype=f64), EA: wp.array(dtype=f64),
-                        mass: wp.array(dtype=f64), g: vec3d):
+                        mass: wp.array(dtype=f64), g: vec3d, wrap_b: wp.array(dtype=int),
+                        wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d),
+                        own_depth: f64, fturn: wp.array(dtype=f64)):
     """After the cable solve: refresh every particle's contact.  A particle in
     contact: read its reaction; a pull away from the surface releases it
     (stick and slip were settled inside the substep by k_friction_update;
@@ -2100,6 +3305,8 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
         if not q.result:
             continue
         sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
+        if wrap_owned(pl, b, q.face, sd, r, own_depth, mverts, mfaces, vert_off, face_off, fpn, fturn) != 0:
+            continue
         depth = r - sd
         if depth > best_depth:
             best_depth = depth
@@ -2133,10 +3340,33 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
             # its features' normal forces, not friction.
             c = cable_of[i]
             Fc = g * mass[i]
-            if i < c_end[c] - 1:
+            # (a wrapped segment pulls along the cord's path, rung 4.1)
+            wa = int(0)
+            Lw = f64(0.0)
+            ga = vec3d()
+            gb = vec3d()
+            pw = vec3d()
+            al = f64(0.0)
+            if i < c_end[c] - 1 and wrap_b[i * WRAP_K] >= 0:
+                wa, Lw, ga, gb, pw, al = seg_wrap(i, x[i], x[i + 1], wrap_b, wrap_o, wrap_e, wrap_m,
+                                                  wrap_radius(i, rad), X, Q)
+            if wa != 0:
+                Fc = Fc - ga * (EA[i] * wp.max(Lw / l0[i] - f64(1.0), f64(0.0)))
+            elif i < c_end[c] - 1:
                 d = x[i + 1] - x[i]
                 Fc = Fc + wp.normalize(d) * (EA[i] * wp.max(wp.length(d) / l0[i] - f64(1.0), f64(0.0)))
-            if i > c_start[c]:
+            wb = int(0)
+            Lw2 = f64(0.0)
+            ga2 = vec3d()
+            gb2 = vec3d()
+            pw2 = vec3d()
+            al2 = f64(0.0)
+            if i > c_start[c] and wrap_b[(i - 1) * WRAP_K] >= 0:
+                wb, Lw2, ga2, gb2, pw2, al2 = seg_wrap(i - 1, x[i - 1], x[i], wrap_b, wrap_o, wrap_e, wrap_m,
+                                                       wrap_radius(i - 1, rad), X, Q)
+            if wb != 0:
+                Fc = Fc - gb2 * (EA[i - 1] * wp.max(Lw2 / l0[i - 1] - f64(1.0), f64(0.0)))
+            elif i > c_start[c]:
                 d2 = x[i] - x[i - 1]
                 Fc = Fc - wp.normalize(d2) * (EA[i - 1] * wp.max(wp.length(d2) / l0[i - 1] - f64(1.0), f64(0.0)))
             Fs = wp.quat_rotate_inv(Q[best], -Fc)
@@ -2257,7 +3487,8 @@ def k_lay_contacts(x: wp.array(dtype=vec3d), laid: wp.array(dtype=int), rad: wp.
                    mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64), bmat: wp.array(dtype=int),
                    mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                    vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
-                   fown: wp.array(dtype=int), mu_table: wp.array2d(dtype=f64), band: f64):
+                   fown: wp.array(dtype=int), mu_table: wp.array2d(dtype=f64), band: f64, own_depth: f64,
+                   fturn: wp.array(dtype=f64)):
     """At construction, for the particles of cables laid at a tension
     (Cable.pretension, rung 2.4): one laid within `band` of touching a
     body (or inside it) starts as a contact on it - stuck, at rest, unless
@@ -2288,6 +3519,8 @@ def k_lay_contacts(x: wp.array(dtype=vec3d), laid: wp.array(dtype=int), rad: wp.
         if not q.result:
             continue
         sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
+        if wrap_owned(pl, b, q.face, sd, r, own_depth, mverts, mfaces, vert_off, face_off, fpn, fturn) != 0:
+            continue
         depth = r - sd
         if depth > best_depth:
             best_depth = depth
@@ -2504,6 +3737,14 @@ def k_reduce_final(part_lin: wp.array(dtype=vec3d), part_ang: wp.array(dtype=vec
         sa = sa + part_ang[b * CHUNKS + c]
     out_lin[b] = sl
     out_ang[b] = sa
+
+
+@wp.kernel
+def k_add_forces(F: wp.array(dtype=vec3d), T: wp.array(dtype=vec3d), F2: wp.array(dtype=vec3d),
+                 T2: wp.array(dtype=vec3d)):
+    b = wp.tid()
+    F[b] = F[b] + F2[b]
+    T[b] = T[b] + T2[b]
 
 
 # ---------------------------------------------------------------------------
@@ -3366,6 +4607,35 @@ def pseudo_normals(tm):
     return out.reshape(-1, 3)
 
 
+def feature_turns(tm):
+    """For each face, six turns (rad) in face_feature's order (vertices a b
+    c, edges ab ac bc), for the wraps (rung 4.1, k_wrap_detect): an edge's
+    the angle between its two faces' normals where it is convex (0 where
+    it is concave or flat: a cord never wraps a concave edge), a vertex's
+    the largest of its edges'.  Vectorised over trimesh's face adjacency
+    (a watertight mesh: every edge has two faces)."""
+    F = np.asarray(tm.faces, np.int64)
+    nv = len(tm.vertices)
+    adj_e = np.sort(np.asarray(tm.face_adjacency_edges, np.int64), axis=1)
+    turn = np.where(np.asarray(tm.face_adjacency_convex), np.asarray(tm.face_adjacency_angles, float), 0.0)
+    keys = adj_e[:, 0] * nv + adj_e[:, 1]
+    order = np.argsort(keys)
+    keys, turn, adj_e = keys[order], turn[order], adj_e[order]
+    vt = np.zeros(nv)
+    np.maximum.at(vt, adj_e[:, 0], turn)
+    np.maximum.at(vt, adj_e[:, 1], turn)
+    out = np.zeros((len(F), 6))
+    for k in range(3):
+        out[:, k] = vt[F[:, k]]
+    for k, (a, b) in enumerate(((0, 1), (0, 2), (1, 2))):
+        u = np.minimum(F[:, a], F[:, b])
+        v = np.maximum(F[:, a], F[:, b])
+        j = np.searchsorted(keys, u * nv + v)
+        j = np.minimum(j, len(keys) - 1)
+        out[:, 3 + k] = np.where(keys[j] == u * nv + v, turn[j], 0.0)
+    return out.reshape(-1)
+
+
 def feature_shares(tm):
     """For each face, six counts in face_feature's order (vertices a b c,
     edges ab ac bc): how many faces share that vertex or edge.
@@ -3475,6 +4745,10 @@ class Solver:
                             if bd.kind != "fixed" and tm is not None) >= 2
         self._build_coupling()
         self._lay_contacts()
+        if self.wrap_on and self.n and self.nb:
+            # the wraps as laid (rung 4.1): for the laid forces and the first
+            # substep's coupling guard (each substep detects them afresh)
+            self._detect_wraps(self.X, self.Q)
         if self.settings.lay_forces and self.n and self.nb:
             self._lay_forces()
         self._init_adaptive()
@@ -3502,7 +4776,8 @@ class Solver:
         self.trimeshes = []
         X, Q, kind, inv_m, I_b, invI_b, axis, bound, mesh_id, bmat = [], [], [], [], [], [], [], [], [], []
         mverts, mfaces, vert_off, face_off, fpns = [], [], [], [], []
-        coms, fowns = [], []
+        coms, fowns, fturns = [], [], []
+        wrap_on = bool(self.settings.wrap)
         jpts, plays = [], []
         for b in sc.bodies:
             tm = None
@@ -3533,6 +4808,8 @@ class Solver:
                 mfaces.append(np.asarray(tm.faces, np.int32))
                 fpns.append(pseudo_normals(tm))
                 fowns.append(feature_shares(tm))
+                # the features' turns, for the wraps (rung 4.1; zero - nothing wraps - with them off)
+                fturns.append(feature_turns(tm) if wrap_on else np.zeros(6 * len(tm.faces)))
                 pts = wp.array(np.asarray(tm.vertices, np.float32), dtype=wp.vec3, device=DEVICE)
                 idx = wp.array(np.asarray(tm.faces, np.int32).flatten(), dtype=wp.int32, device=DEVICE)
                 wm = wp.Mesh(points=pts, indices=idx)
@@ -3573,6 +4850,8 @@ class Solver:
         self.fpn = wp.array(fp, dtype=vec3d, device=DEVICE)
         fo = np.concatenate(fowns) if fowns else np.zeros(6, np.int32)
         self.fown = wp.array(fo.astype(np.int32), dtype=int, device=DEVICE)
+        ft = np.concatenate(fturns) if fturns else np.zeros(6)
+        self.fturn = wp.array(ft, dtype=f64, device=DEVICE)
         self.vert_off = wp.array(np.array(vert_off or [0], np.int32), dtype=int, device=DEVICE)
         self.face_off = wp.array(np.array(face_off or [0], np.int32), dtype=int, device=DEVICE)
 
@@ -3777,6 +5056,51 @@ class Solver:
             setattr(self, name, wp.zeros(n, dtype=mat33d, device=DEVICE))
         for name in ("rhs", "bp", "y", "dv"):
             setattr(self, name, wp.zeros(n, dtype=vec3d, device=DEVICE))
+        # Wraps (rung 4.1, SolverSettings.wrap): per segment (indexed by its
+        # first particle) the body it wraps (-1: its chord), the feature's
+        # point, direction and outward direction in that body's frame, and
+        # the wrap's friction damper; the force each puts on its body.  With
+        # the setting off nothing is detected and every segment is its chord.
+        self.wrap_on = bool(self.settings.wrap)
+        # a particle on a sharp feature leaves its contact there to the
+        # wraps down to this depth (wrap_owned; -1: wraps off, never)
+        self.wrap_own = 0.5 * float(self.settings.penetration_target) if self.wrap_on else -1.0
+        # ... and between the passes (k_contact_catch) down to half the
+        # cord's radius: a pass's iterate overshoots into the offset near the
+        # surface, where the wrap's stiffness is ~T / t, and a catch there
+        # held the particle to a tangent plane for the rest of the substep,
+        # 2 um off the cylinder at 0.44 m/s - 0.3 N of the wrap's pull on it
+        # unbalanced, a 2.5 % step in the tension across a frictionless lip.
+        # The wrap pushes an end inside its offset back out by itself
+        # (wrap_end, mirrored: 0.1 T at 1 um deep); the refresh after the
+        # solve keeps the backstop at wrap_own.
+        self.wrap_own_catch = 0.5 * float(np.min(self.rad.numpy()[:max(n, 1)])) if self.wrap_on and n else -1.0
+        # WRAP_K candidate slots a segment (k_wrap_detect, seg_slot)
+        nk = max(n, 1) * int(WRAP_K)
+        self.wrap_b = wp.full(nk, -1, dtype=int, device=DEVICE)
+        self.wrap_o = wp.zeros(nk, dtype=vec3d, device=DEVICE)
+        self.wrap_e = wp.zeros(nk, dtype=vec3d, device=DEVICE)
+        self.wrap_m = wp.zeros(nk, dtype=vec3d, device=DEVICE)
+        self.wrap_sd = wp.zeros(nk, dtype=f64, device=DEVICE)
+        # k_wrap_detect's own candidates, before k_wrap_share joins the
+        # neighbours'
+        self.cand_b = wp.full(nk, -1, dtype=int, device=DEVICE)
+        self.cand_o = wp.zeros(nk, dtype=vec3d, device=DEVICE)
+        self.cand_e = wp.zeros(nk, dtype=vec3d, device=DEVICE)
+        self.cand_m = wp.zeros(nk, dtype=vec3d, device=DEVICE)
+        self.cand_sd = wp.zeros(nk, dtype=f64, device=DEVICE)
+        self.wrap_k = wp.zeros(n, dtype=f64, device=DEVICE)
+        self.wforce_body = wp.full(n, -1, dtype=int, device=DEVICE)
+        self.wforce_lin = wp.zeros(n, dtype=vec3d, device=DEVICE)
+        self.wforce_ang = wp.zeros(n, dtype=vec3d, device=DEVICE)
+        self.hold_type = wp.zeros(n, dtype=int, device=DEVICE)
+        self.hold_body = wp.zeros(n, dtype=int, device=DEVICE)
+        self.weval_len = wp.zeros(n, dtype=f64, device=DEVICE)
+        self.weval_ga = wp.zeros(n, dtype=vec3d, device=DEVICE)
+        self.weval_gb = wp.zeros(n, dtype=vec3d, device=DEVICE)
+        self.weval_pt = wp.zeros(n, dtype=vec3d, device=DEVICE)
+        self.weval_on = wp.zeros(n, dtype=int, device=DEVICE)
+        self.weval_body = wp.full(n, -1, dtype=int, device=DEVICE)
         self._build_chunks(c_start, c_end)
 
     def _build_chunks(self, c_start, c_end):
@@ -3931,13 +5255,21 @@ class Solver:
             self.x, wp.array(laid, dtype=int, device=DEVICE), self.rad, self.pmat, self.ctype, self.cbody,
             self.clocal, self.cnormal_local, self.cnormal, self.cseat, self.nb, self.X, self.Q, self.mesh_id,
             self.bound, self.bmat, self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown,
-            self.mu_table, LAY_TOUCH])
+            self.mu_table, LAY_TOUCH, self.wrap_own, self.fturn])
         x = self.x.numpy().reshape(-1, 3)
         l0 = self.l0.numpy()
+        wl = None
+        if self.wrap_on:
+            # with wraps (rung 4.1) a laid segment's length is the solver's,
+            # round its wrap: from its chord the laid tension would be short
+            # by EA x (wrap - chord) / l0 on every segment over an edge
+            self._detect_wraps(self.X, self.Q)
+            wl = self._eval_wraps()["length"]
         for info, c in zip(self.cable_info, self.scene.cables):
             if c.pretension:
                 a, b = info["start"], info["end"]
-                l0[a:b - 1] = np.linalg.norm(np.diff(x[a:b], axis=0), axis=1) / (1.0 + segment_pretension(c, info["s"]) / c.EA)
+                seg = np.linalg.norm(np.diff(x[a:b], axis=0), axis=1) if wl is None else wl[a:b - 1]
+                l0[a:b - 1] = seg / (1.0 + segment_pretension(c, info["s"]) / c.EA)
         self.l0.assign(l0)
         self.xp.assign(self.x)
         self.ftarget.assign(self.x)
@@ -3967,15 +5299,31 @@ class Solver:
         F = np.zeros((max(self.nb, 1), 3))
         T = np.zeros((max(self.nb, 1), 3))
         freed = 0
+        w = self._eval_wraps() if self.wrap_on else None
         for info in self.cable_info:
             a, b = info["start"], info["end"]
             d = np.diff(x[a:b], axis=0)
             ln = np.linalg.norm(d, axis=1)
-            ten = EA[a:b - 1] * (ln / l0[a:b - 1] - 1.0)
-            pull = (ten / ln)[:, None] * d     # tension x unit, i -> i + 1
             f = m[a:b, None] * g
-            f[:-1] += pull
-            f[1:] -= pull
+            if w is None:
+                ten = EA[a:b - 1] * (ln / l0[a:b - 1] - 1.0)
+                pull = (ten / ln)[:, None] * d     # tension x unit, i -> i + 1
+                f[:-1] += pull
+                f[1:] -= pull
+            else:
+                # with wraps (rung 4.1): each segment's tension from its
+                # length round its wrap, its pull on its ends along -ga and
+                # -gb, and a wrapped segment's pull on the body it wraps -
+                # the rest of the balance, through the feature's line
+                ten = EA[a:b - 1] * (w["length"][a:b - 1] / l0[a:b - 1] - 1.0)
+                f[:-1] -= ten[:, None] * w["ga"][a:b - 1]
+                f[1:] -= ten[:, None] * w["gb"][a:b - 1]
+                for j in np.nonzero(w["on"][a:b - 1])[0]:
+                    k = a + j
+                    bw = int(w["body"][k])
+                    Fw = ten[j] * (w["ga"][k] + w["gb"][k])
+                    F[bw] += Fw
+                    T[bw] += np.cross(w["point"][k] - Xb[bw], Fw)
             for i in range(a, b):
                 k = int(ct[i])
                 if k in (C_STICK, C_SLIP) and cb[i] >= 0:
@@ -4061,14 +5409,13 @@ class Solver:
         nb, n = self.nb, self.n
         if not (n and nb and self.has_moving):
             return np.zeros(nb)
+        ct, cb = self._holds()
         if prospective:
             wp.launch(k_prospective_holds, dim=n, device=DEVICE, inputs=[
-                self.x, self.ctype, self.cbody, self.rad, nb, self.X, self.Q, self.mesh_id, self.bound,
+                self.x, ct, cb, self.rad, nb, self.X, self.Q, self.mesh_id, self.bound,
                 self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.settings.contact_margin,
                 self.pro_type, self.pro_body])
             ct, cb = self.pro_type, self.pro_body
-        else:
-            ct, cb = self.ctype, self.cbody
         wp.launch(k_coupling_stiffness, dim=n, device=DEVICE, inputs=[
             self.x, ct, cb, self.cable_of, self.c_start, self.c_end, self.l0, self.EA,
             self.kind, self.X, self.Q, self.inv_m, self.invI_body, self.axis,
@@ -4124,8 +5471,65 @@ class Solver:
         self.coup_part2 = wp.zeros(nba * CHUNKS, dtype=vec3d, device=DEVICE)
         self.coup_sum = wp.zeros(nba, dtype=vec3d, device=DEVICE)
         self.coup_sum2 = wp.zeros(nba, dtype=vec3d, device=DEVICE)
+        # the wraps' forces on the bodies, summed (rung 4.1)
+        self.wpart_lin = wp.zeros(nba * CHUNKS, dtype=vec3d, device=DEVICE)
+        self.wpart_ang = wp.zeros(nba * CHUNKS, dtype=vec3d, device=DEVICE)
+        self.wF_cable = wp.zeros(nba, dtype=vec3d, device=DEVICE)
+        self.wT_cable = wp.zeros(nba, dtype=vec3d, device=DEVICE)
         self.coup_wdt = wp.zeros(nba, dtype=f64, device=DEVICE)       # omega dt of each body on its cords, this substep
         self.coup_peak = wp.zeros(nba, dtype=f64, device=DEVICE)      # ... its largest so far
+
+    def _holds(self):
+        """The particles' holders as the coupling guard reads them: their own
+        states, and with wraps (rung 4.1) a free particle at the end of a
+        wrapped segment held by the body it wraps (k_wrap_holds).  Without
+        wraps the solver's own arrays, untouched."""
+        if not self.wrap_on:
+            return self.ctype, self.cbody
+        wp.launch(k_wrap_holds, dim=self.n, device=DEVICE, inputs=[
+            self.ctype, self.cbody, self.cable_of, self.c_start, self.c_end, self.wrap_b, self.hold_type,
+            self.hold_body])
+        return self.hold_type, self.hold_body
+
+    def _detect_wraps(self, X, Q):
+        """Each segment's wrap (k_wrap_detect) from the particles as they are
+        and the bodies at (X, Q)."""
+        wp.launch(k_wrap_detect, dim=self.n, device=DEVICE, inputs=[
+            self.x, self.v, self.dt, self.cable_of, self.c_end, self.rad, self.EA, self.nb, X, Q, self.mesh_id, self.bound,
+            self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fturn,
+            self.cand_b, self.cand_o, self.cand_e, self.cand_m, self.wrap_k, self.cand_sd])
+        wp.launch(k_wrap_share, dim=self.n, device=DEVICE, inputs=[
+            self.cable_of, self.c_start, self.c_end, self.x, self.rad, self.EA, X, Q,
+            self.cand_b, self.cand_o, self.cand_e, self.cand_m, self.cand_sd,
+            self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m, self.wrap_sd, self.wrap_k])
+
+    def _eval_wraps(self):
+        """Host copies of every segment's length and end gradients as the
+        solver measures them now (k_wrap_eval: round its wrap or along its
+        chord), the wraps' points and which segments wrap."""
+        wp.launch(k_wrap_eval, dim=self.n, device=DEVICE, inputs=[
+            self.x, self.cable_of, self.c_end, self.rad, self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m,
+            self.X, self.Q, self.weval_len, self.weval_ga, self.weval_gb, self.weval_pt, self.weval_on,
+            self.weval_body])
+        n = self.n
+        return {"length": self.weval_len.numpy()[:n].copy(), "ga": self.weval_ga.numpy().reshape(-1, 3)[:n].copy(),
+                "gb": self.weval_gb.numpy().reshape(-1, 3)[:n].copy(),
+                "point": self.weval_pt.numpy().reshape(-1, 3)[:n].copy(),
+                "on": self.weval_on.numpy()[:n].copy(), "body": self.weval_body.numpy()[:n].copy()}
+
+    def segment_lengths(self):
+        """Each segment's length (m) as the solver measures it in the current
+        state - round its wrap (rung 4.1), else its chord; a cable's last
+        entry is 0 - and which segments wrap (bool)."""
+        if self.wrap_on and self.nb:
+            w = self._eval_wraps()
+            return w["length"], w["on"] != 0
+        x = self.x.numpy().reshape(-1, 3)[:self.n]
+        out = np.zeros(self.n)
+        for info in self.cable_info:
+            a, b = info["start"], info["end"]
+            out[a:b - 1] = np.linalg.norm(np.diff(x[a:b], axis=0), axis=1)
+        return out, np.zeros(self.n, bool)
 
     def _check_coupling(self):
         """Step 5's guard: raise CouplingUnstable if any moving body's omega
@@ -4275,11 +5679,17 @@ class Solver:
                 self.s_body, self.s_local, nb, self.X, self.Q, self.mesh_id, self.bound, self.settings.contact_margin,
                 self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.c_depth_end])
         if n:
+            if self.wrap_on and nb:
+                # the wraps (rung 4.1): from the particles and the bodies at
+                # the substep's start
+                self._detect_wraps(self.Xp, self.Qp)
+            wrap_args = [self.rad, self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m, self.wrap_k,
+                         self.Xp, self.Qp, self.X, self.Q]
             wp.launch(k_cable_seg_omega, dim=n, device=DEVICE, inputs=[
                 self.x, self.v, self.cable_of, self.c_end, self.seg_w, self.seg_w_prev, self.seg_w_ref])
             wp.launch(k_cable_assemble, dim=n, device=DEVICE, inputs=[
                 self.x, self.v, self.mass, self.cable_of, self.c_start, self.c_end, self.l0, self.EA,
-                self.seg_w_ref, g, dt, th, self.beta, self.D, self.U, self.rhs, self.tension, self.n_seg])
+                self.seg_w_ref, g, dt, th, self.beta, self.D, self.U, self.rhs, self.tension, self.n_seg] + wrap_args)
             known_inputs = [
                 self.x, self.v, self.ctype, self.cbody, self.clocal, self.cnormal_local,
                 self.X, self.Q, self.Xp, self.Qp, self.ftarget, self.rad, self.mesh_id,
@@ -4314,7 +5724,7 @@ class Solver:
                 if it > 0 and relin:
                     wp.launch(k_cable_relinearize, dim=n, device=DEVICE, inputs=[
                         self.x, self.v, self.dv, self.mass, self.cable_of, self.c_start, self.c_end, self.l0,
-                        self.EA, self.seg_w_ref, g, dt, th, self.beta, self.D, self.U, self.rhs])
+                        self.EA, self.seg_w_ref, g, dt, th, self.beta, self.D, self.U, self.rhs] + wrap_args)
                     wp.launch(k_cable_known, dim=n, device=DEVICE, inputs=known_inputs + [1, self.cub] + known_tail)
                 wp.launch(k_cable_constrain, dim=n, device=DEVICE, inputs=constrain_inputs)
                 self._solve_cables()
@@ -4328,14 +5738,22 @@ class Solver:
                     self.cfmode, self.ckt, self.cub, self.X, self.Q, self.pmat, self.bmat, self.mu_table,
                     self.l0, self.EA, self.mass, g, dt, th, int(it < passes - FREEZE),
                     self.cseat, self.rad, self.mesh_id, self.mverts, self.mfaces, self.vert_off, self.face_off,
-                    self.fpn, self.settings.contact_margin, self.cn2_used, self.cdrop])
+                    self.fpn, self.settings.contact_margin, self.cn2_used, self.cdrop,
+                    self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m])
+                if self.wrap_on and nb:
+                    # the wraps' friction dampers from this trial (rung 4.1)
+                    wp.launch(k_wrap_friction, dim=n, device=DEVICE, inputs=[
+                        self.x, self.v, self.dv, self.rad, self.l0, self.EA, self.pmat, self.bmat, self.mu_table,
+                        self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m, self.X, self.Q, self.Xp, self.Qp,
+                        dt, th, self.beta, self.wrap_k])
                 if relin:
                     wp.launch(k_contact_catch, dim=n, device=DEVICE, inputs=[
                         self.x, self.v, self.dv, dt, th, self.rad, self.ctype, self.cbody, self.clocal,
                         self.cnormal_local, self.cnormal, self.fric_force,
                         self.dv_slip, self.cn_slip, nb, self.X, self.Q, self.mesh_id, self.bound,
                         self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown,
-                        self.settings.contact_margin, self.cfmode, self.ckt, self.cn2_slip])
+                        self.settings.contact_margin, self.cfmode, self.ckt, self.cn2_slip, self.wrap_own,
+                        self.fturn])
             # cn_used: the normal each particle's last solve constrained
             # (the slip plane's for a slipping one), which its reaction is along.
             wp.launch(k_cable_apply, dim=n, device=DEVICE, inputs=[
@@ -4349,7 +5767,8 @@ class Solver:
                     self.contact_depth, nb, self.X, self.Q, self.mesh_id, self.bound, self.bmat,
                     self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown, self.mu_table,
                     self.settings.contact_margin, self.settings.release_margin, self.cfmode, self.ckt, self.cslide,
-                    self.cseat, self.cable_of, self.c_start, self.c_end, self.l0, self.EA, self.mass, g])
+                    self.cseat, self.cable_of, self.c_start, self.c_end, self.l0, self.EA, self.mass, g,
+                    self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m, self.wrap_own, self.fturn])
         if nb:
             wp.launch(k_bodies_finalize, dim=nb, device=DEVICE, inputs=[
                 self.kind, self.X, self.Q, self.Xp, self.Qp, self.V, self.W, self.axis, self.angle, dt, decay,
@@ -4362,11 +5781,26 @@ class Solver:
                       inputs=[n, self.force_body, self.force_lin, self.force_ang, self.part_lin, self.part_ang])
             wp.launch(k_reduce_final, dim=nb, device=DEVICE,
                       inputs=[self.part_lin, self.part_ang, self.F_cable, self.T_cable])
+            if self.wrap_on:
+                # the wraps' pull on the bodies they wrap (rung 4.1), which
+                # no particle's reaction carries, summed the same way and
+                # added (exactly 0.0 to every body that nothing wraps)
+                wp.launch(k_wrap_forces, dim=n, device=DEVICE, inputs=[
+                    self.x, self.xp, self.cable_of, self.c_end, self.rad, self.l0, self.EA, self.wrap_b, self.wrap_o,
+                    self.wrap_e, self.wrap_m, self.wrap_k, self.X, self.Q, self.Xp, self.Qp, dt, th, self.beta,
+                    self.wforce_body, self.wforce_lin, self.wforce_ang])
+                wp.launch(k_reduce_partial, dim=(nb, CHUNKS), device=DEVICE,
+                          inputs=[n, self.wforce_body, self.wforce_lin, self.wforce_ang, self.wpart_lin, self.wpart_ang])
+                wp.launch(k_reduce_final, dim=nb, device=DEVICE,
+                          inputs=[self.wpart_lin, self.wpart_ang, self.wF_cable, self.wT_cable])
+                wp.launch(k_add_forces, dim=nb, device=DEVICE,
+                          inputs=[self.F_cable, self.T_cable, self.wF_cable, self.wT_cable])
             if self.has_moving:
                 # The guard on step 5 (CouplingUnstable): the stiffness the
                 # cords put on each moving body, for the forces just summed.
+                ct, cb = self._holds()
                 wp.launch(k_coupling_stiffness, dim=n, device=DEVICE, inputs=[
-                    self.x, self.ctype, self.cbody, self.cable_of, self.c_start, self.c_end, self.l0, self.EA,
+                    self.x, ct, cb, self.cable_of, self.c_start, self.c_end, self.l0, self.EA,
                     self.kind, self.X, self.Q, self.inv_m, self.invI_body, self.axis,
                     self.coup_body, self.coup_val])
                 wp.launch(k_reduce_partial, dim=(nb, CHUNKS), device=DEVICE,

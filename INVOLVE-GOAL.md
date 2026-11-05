@@ -258,8 +258,10 @@ before the XPBD "small steps" argument shortens it further. Rungs 1.4 and
 
 ### Level 4 — the cascade, reduced
 
-Scenes built by the mk2 exporter from a reduced layout (3 and then 4
-sections), so every reference number is `mechanics.py`'s for that layout.
+Scenes built by the mk2 exporter from one reduced layout, r4 (4 sections,
+30 mm of travel), so every reference number is `mechanics.py`'s for that
+layout: rungs 4.1-4.3 run its A-B-C subset, 4.4-4.6 and 4.8-4.9 the whole
+of it, and 4.7 is 4.4 with free bodies.
 
 | Rung | Scene | Measures | Pass |
 |---|---|---|---|
@@ -269,7 +271,7 @@ sections), so every reference number is `mechanics.py`'s for that layout.
 | 4.4 | Rung 4.3 driven by a drum with a hub and a barrel at the kinematic ratio, blade strings to a tip | both windings | strings pay out the tip's travel plus the bias and never carry tension during extension; `drive_path_error` as measured by the sim agrees with `mechanics` within 0.5 mm |
 | 4.5 ✗ | Rung 4.4 with the hub radius 5 % too large | strings fight the drive | tension appears in the strings during extension; `motor_stall` or `stroke_short` fires |
 | 4.6 | Rung 4.4 run backwards: the drum retracts | retraction | the strings take up their slack, then pull the tip home; every chain stays taut; the stack stops on its home stop |
-| 4.7 | Rung 4.4 with four sections and free bodies (tier 2 contact) | the cascade under play | still within 1 mm of synchrony; the joints tilt no more than rung 3.3 predicts |
+| 4.7 | Rung 4.4 with free bodies (tier 2 contact) | the cascade under play | still within 1 mm of synchrony; the joints tilt no more than rung 3.3 predicts |
 | 4.8 ✗ | Rung 4.4 with one chain routed through a wall | invalid path | `path_invalid` fires at t = 0 and the run refuses to start |
 | 4.9 ✗ | Rung 4.4 with one chain cut at t = 0.5 s | failure | `cable_slack` on that chain, then `stroke_short`; the summary names the chain |
 
@@ -798,19 +800,27 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   the mk2 side, not a physics one; 4.6 (which starts at f 1) needs it
   fixed in mk2 first.  The projection lays the strings there without the
   check (they couple only to D).
-- A cord drawn MOVING round sharp corners at the particle spacing
-  changes its polyline's length as particles pass them (a 0.3 mm
-  segment spanning a square edge cuts it by up to l (1 - 1/sqrt 2)): on
-  mk2's drive cord in over A's top hole (two corners, 69 mm of 5.9 kN
-  cord, EA / L 85 kN/m) tens of microns of length, +-1 N of tension
-  ripple, which threw the 2.7 g section B off the cord in a 30 mm pull
-  (slack, then non-finite at 0.25 s) and made a displacement-controlled
-  let-down to a fraction of the cord's 9 um laid stretch impossible
-  (rung P.8, which therefore pulls B by a test cord on the axis).  The
-  lay refines at the corners (spacing / 3) but the refined particles
-  slide away.  Rung 4.1 runs this route moving and must meet it first;
-  candidates are refinement that follows the corner (re-meshing the
-  cord where it wraps) or a longer, softer drive run.
+- Wraps (solver.wrap, rung 4.1) measure a segment as the longest of up
+  to WRAP_K = 6 features its chord cuts (its own and its neighbours'):
+  each is a lower bound, so a segment cutting two edges far apart - a
+  hole's two corners closer together than the particle spacing - is
+  short by the second's cut. A convex rim seen from outside can instead
+  read long. A tessellated fillet (facets turning under
+  WRAP_MIN_TURN_DEG) stays chords: its particle contacts carry the turn.
+  A square edge with both runs lying ON its faces held its tension
+  within 1.5 % at the pulled end but 5.9 % at the mass (CPU, not a
+  test). Wraps cost substep size: dt 4.6-5.7 us on rung 4.1's cascade
+  against 8-9.7 us without, 1061 s of simulation for 0.218 s (over the
+  rung's 15-min GPU budget).
+- Frictionless cords at a wrapped VERTEX: the max of the candidates'
+  lengths has a kink across the cord there, and Newton throws the cord
+  sideways over it; the wrap's lateral Coulomb friction stops it, so a
+  frictionless scene with a cord round a tessellated rim (rung 4.1 at
+  mu 0) is not run. With it, the frictionless slide: the exporter lays
+  r4 by frictionless statics but leaves B's weight on contacts only
+  friction holds, so at mu 0 the rest itself is out of balance (0.62 N,
+  non-finite at substep 5, wrap off). Level 4 runs at mechanics'
+  friction.
 
 ## Design record
 
@@ -2248,3 +2258,75 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   cord's 5.8064 N less the loads on the land) within 3e-12 of the
   balance; the cord's pull on the land 5.8064 N against the 5.8063 N the
   end was sized for.
+- 2026-11-04 (level 4, plan finding F1): the ladder's level-4 header
+  named "3 and then 4 sections" and rung 4.7 "four sections"; mk2's
+  exporter builds one reduced layout, r4 (4 sections, 30 mm of travel),
+  and its A-B-C subset is the three-section scene. Reworded: rungs
+  4.1-4.3 run r4's A-B-C subset, 4.4-4.6 and 4.8-4.9 the whole of r4, and
+  4.7 is 4.4 with free bodies. No pass criterion changed.
+- 2026-11-04 (rung 4.1, passes; measured 2026-11-04/05): the moving-
+  corner limitation and the cascade on r4's A-B-C subset.
+  (1) solver.wrap (the solver docstring, "Wraps"): a segment whose chord
+  cuts a sharp edge or vertex is measured as the taut geodesic round it
+  at the cord's radius. Tried in order, each measured on rung 1.4's lip
+  at mk2's 0.3 mm spacing (wrap off: 195 % peak to peak, the polyline
+  23-50 um short): the chord's T / L geometric stiffness (unstable) -> an
+  FD Hessian of the wrapped length; wraps switched on by the chord's
+  samples (length jumps) -> detection only nominates, the turn alpha
+  decides; phi from the detection-time sense (wraps dropped) -> the short
+  way at the iterate; tangent-plane contact catches on wrapped particles
+  (spikes) -> wrap_owned; the |u|^1.5 law at the surface -> a convex
+  quadratic band and the secant radial stiffness (Newton oscillated x ->
+  -x); beta geometric damping on wraps (2.5-4 % drag across the edge) ->
+  removed, the axial Kelvin-Voigt kept; hand-off dips of 2 % every
+  10.9 ms -> detection on the chord's ends and its predicted chord too.
+  (2) The calibration, test_4_1_corner (lip, frictionless, 0.3 mm
+  spacing, 0.18 mm cord radius, 0.44 m/s), over 1000 steady substeps:
+  drawn run T / mg mean 1.00236, rms 0.00043, max |T - mg| / mg 0.299 %;
+  hanging run 1.00000, rms 0.00121, max 0.240 %; the polyline round its
+  wraps 1.6-18.1 nm from the exact taut path (laid stretch 13.76 um);
+  bit-identical twice; events []. 84 s.
+  (3) The cascade, test_4_1_cascade, at mechanics' friction (the scene's
+  cord-section mu), the no_hop variant (mk2 GOAL.md), f0 = 0, adaptive
+  at omega dt 1.2, d = 0.8 x 30 = 24.000 mm min-jerk over 0.2 s, held
+  17.68 ms (8 periods at 2843.1 rad/s). 374 particles, 48431 substeps,
+  1060.7 s of simulation wall (21.90 ms each; dt 4.6-5.7 us under wrap
+  against 8-9.7 us with it off), 1422 s for the test. B moved 23.98789 mm
+  against tops_bases 24.00000 + take-up 1.37 um = 24.00137 (-13.48 um);
+  C 47.58616 against 48.00000 - 387.64 um = 47.61236 (-26.20 um);
+  tolerance 326.32 um (spacing 0.3 mm + sum T l / EA 26.32 um); events
+  [] (penetration, cable_slack, pin_ratio silent). Tensions at the hold:
+  drive _solve_cascade 1.75040 N, clear segments 1.58726-1.71823 N
+  (-9.32 .. -1.84 %); chain A-C 0.79453 N, clear segments 0.93068-
+  0.99891 N (+17.14 .. +25.72 %) - printed, not a criterion here (rung
+  4.2 is the tensions rung).
+  What it took, past the calibration, each found on the cascade with a
+  probe (out/rung4.1-scratch4): (a) a single nominated feature per
+  segment flipped between the 25 um rim edges of A's bore (a saddle
+  curve, 3.6 deg a facet; vertices 581/582 microns apart): 15-24 N
+  spikes, an overload of 163 N at 36 ms, non-finite by 50 ms -> WRAP_K =
+  6 candidates per segment, deduplicated, the length the max over them
+  (each wrap is a lower bound on the true path), and neighbours' features
+  shared (k_wrap_share), the winner in slot 0; (b) still non-finite at
+  40-50 ms: at a vertex the max-of-lines has a kink across the cord, and
+  Newton threw the cord sideways over it each pass -> isotropic Coulomb
+  friction at the wrap (the lateral slip along the edge damped with the
+  axial, one cone); (c) a 112 N transient at 62.5 ms on the A-C chain
+  (recovered next substep) and non-finite at 92.55 ms: k_cable_known's
+  crease solve between two faces of A's chamber whose normals were
+  opposite (det = 1 - cos^2 = 0, the drive's dv_slip NaN at particles
+  134-135) -> a crease needs det > CREASE_MIN_DET (2e-3, ~2.6 deg off
+  facing), else the closest wall holds alone. An edge's extent bound in
+  seg_slot (a phantom wrap off the edge's line) went in as a safeguard;
+  it changed no substep of the cascade. Wrap-off paths are unchanged.
+  Why not mu 0 (the rung's first text; amendment A): the exporter lays
+  the rest by frictionless statics from the laid particles, but B's
+  weight is carried by contacts only friction holds - at mu 0 the same
+  rest is out of balance by 0.62 N at the first substep and non-finite
+  at substep 5 with wrap OFF; and with wrap on the lateral kink at the
+  bore's vertices throws the cord sideways with nothing to stop it (spike
+  at 24.6-24.9 ms). The frictionless slide stays a known limitation.
+  Also measured: with wrap OFF at design mu the cascade meets the same
+  criteria (384 s wall) - amendment C's "wrap off blows up at design mu"
+  came from a mu-0 probe. Regression after the change: the fast subset
+  31 passed (504 s), rung 1.4's two tests 2 passed (486 s).

@@ -561,3 +561,224 @@ def test_P_8_seat():
     print(f"  cord's pull on B over the land hold {r['F'][hold_land].min():.4f}..{r['F'][hold_land].max():.4f} N "
           f"(the end sized for {ans['pull']:.4f} N frictionless); over the lip hold "
           f"{r['F'][hold_lip].min():.4f}..{r['F'][hold_lip].max():.4f} N (laid {ans['T0']:.4f})")
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.1: the cascade on the A-B-C subset, and the moving-corner calibration
+# ---------------------------------------------------------------------------
+def _corner_run(sc, ans):
+    """Run the corner calibration (level4.corner) to its end, recording over
+    the steady slide (after the ramp) every substep: the drawn run's
+    tension (its first segment, at the pulled end), the hanging run's (its
+    last, at the mass), and the polyline's length as the solver measures
+    it (Solver.segment_lengths: round its wraps) less the exact taut path
+    from the pulled end to the mass - straight to the circle of the cord's
+    radius about the edge, round it, straight on.  Returns (record,
+    monitors, final particle positions, wall s)."""
+    from involve.monitors import Monitors
+    from involve.solver import Solver
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    n = sol.n
+    r = ans["radius"]
+    e = np.array([0.0, 1.0, 0.0])                     # the lip's edge: the world y axis through the origin
+    t_steady = ans["settle"] + ans["ramp"]
+    steps = int(round(sc.scenario.duration / sol.dt))
+    rec = {k: [] for k in ("t", "T_pull", "T_hold", "dL", "wraps")}
+
+    def leg(p):
+        q = p - e * float(p @ e) - ans["edge"]
+        rho = float(np.linalg.norm(q))
+        return math.sqrt(max(rho * rho - r * r, 0.0)), q / rho, rho
+
+    t0 = time.time()
+    for k in range(1, steps + 1):
+        sol.substep()
+        if k % 10 == 0:
+            mon.check(sol.state())
+        if sol.time <= t_steady:
+            continue
+        ten = sol.tension.numpy()[:n]
+        x = sol.x.numpy().reshape(-1, 3)[:n]
+        L, on = sol.segment_lengths()
+        ta, ua, ra = leg(x[0])
+        tb, ub, rb = leg(x[n - 1])
+        # the cord goes round the outside of the edge: the long way between
+        # the two ends' radial directions about it (the short way runs
+        # through the wall)
+        phi = 2 * math.pi - math.acos(float(np.clip(ua @ ub, -1.0, 1.0)))
+        arc = phi - math.acos(r / ra) - math.acos(r / rb)
+        exact = math.hypot(ta + tb + r * arc, float((x[n - 1] - x[0]) @ e))
+        rec["t"].append(sol.time)
+        rec["T_pull"].append(float(ten[0]))
+        rec["T_hold"].append(float(ten[n - 2]))
+        rec["dL"].append(float(L[:n - 1].sum()) - exact)
+        rec["wraps"].append(int(on.sum()))
+    wall = time.time() - t0
+    return {k: np.array(v) for k, v in rec.items()}, mon, sol.x.numpy().copy(), wall
+
+
+def test_4_1_corner(tmp_path):
+    """Rung 4.1's calibration: a cord under a constant end tension drawn
+    moving over a sharp edge at mk2's particle spacing (level4.corner: rung
+    1.4's lip, frictionless, 0.3 mm spacing over a 0.18 mm cord radius,
+    0.44 m/s, SolverSettings.wrap) - the known limitation "a cord drawn
+    MOVING round sharp corners at the particle spacing changes its
+    polyline's length", resolved as a discretisation matter in the solver
+    (segments measured round the edge their chord cuts; INVOLVE-GOAL.md,
+    design record, rung 4.1).
+
+    Pass, over the steady slide (after the ramp, the mass rising at the
+    drawn speed: the cord carries T = m g round the edge, frictionless):
+    - the tension ripple under 1 % of T: |T - m g| / m g < 1 % at every
+      substep, in the drawn run (at the pulled end) and in the hanging run
+      (at the mass);
+    - the polyline's length (round its wraps, as the solver measures it)
+      within the laid stretch T L / EA of the exact taut path between its
+      ends - the chord polyline was 23-50 um short at this spacing, the
+      stretch is 14 um;
+    - bit-deterministic: the run twice, from one scene, gives the same
+      tensions, lengths and final particles, byte for byte;
+    - penetration and cable_slack silent."""
+    sc, ans = level4.corner(str(tmp_path / "corner"))
+    T = ans["T_hold"]                                 # the hanging mass's weight, m g
+    c = sc.cables[0]
+    stretch = T * ans["length"] / c.EA
+    r1, mon, x1, wall = _corner_run(sc, ans)
+    events = {}
+    for ev in mon.events:
+        events.setdefault(ev.monitor, []).append(ev)
+    dev_pull = np.abs(r1["T_pull"] / T - 1.0)
+    dev_hold = np.abs(r1["T_hold"] / T - 1.0)
+    print(f"\n  {len(r1['t'])} substeps over the steady slide ({wall:.1f} s wall), spacing {sc.solver.spacing * 1e3:.2f} mm, "
+          f"cord radius {ans['radius'] * 1e3:.2f} mm; wraps active {sorted(set(r1['wraps'].tolist()))}")
+    print(f"  drawn run:   T / mg mean {r1['T_pull'].mean() / T:.5f}, rms {np.std(r1['T_pull'] / T):.5f}, "
+          f"max |T - mg| / mg {dev_pull.max():.5f}")
+    print(f"  hanging run: T / mg mean {r1['T_hold'].mean() / T:.5f}, rms {np.std(r1['T_hold'] / T):.5f}, "
+          f"max |T - mg| / mg {dev_hold.max():.5f}")
+    print(f"  length - exact taut path: {r1['dL'].min() * 1e9:.1f} .. {r1['dL'].max() * 1e9:.1f} nm "
+          f"(laid stretch T L / EA {stretch * 1e6:.2f} um); events {sorted(events)}")
+    assert len(r1["t"]) > 0 and np.all(np.isfinite(r1["T_pull"]))
+    assert dev_pull.max() < 0.01
+    assert dev_hold.max() < 0.01
+    assert np.abs(r1["dL"]).max() < stretch
+    assert "penetration" not in events
+    assert "cable_slack" not in events
+    r2, _, x2, _ = _corner_run(sc, ans)
+    for k in ("T_pull", "T_hold", "dL", "wraps"):
+        assert r1[k].tobytes() == r2[k].tobytes(), k
+    assert x1.tobytes() == x2.tobytes()
+
+
+def test_4_1_cascade():
+    """Rung 4.1: the cascade on the A-B-C subset (level4.cascade: one
+    column, the direct drive cord, at mechanics' friction (the scene's
+    cord-section mu), collapsed f0 = 0, solver.adaptive at omega dt 1.2,
+    tier 1, SolverSettings.wrap).  The
+    drive's end is drawn d = 0.8 x travel down A's groove line on a
+    minimum-jerk profile over 0.2 s, then held for 8 periods of the
+    slowest axial mode.
+
+    The scene is mk2's `no_hop` variant (the exporter's VARIANTS): as
+    built, chain A-C leaves A's anchor at the drive's return angle and
+    crosses A's top to its own angle, a 1.36 mm hop that is flat collapsed
+    and a slant once B rises, so C ends 1.35 mm short of 2 d whatever the
+    simulator does - a design finding (mk2 GOAL.md's design record,
+    Involve rung 4.1); the variant puts the return at the chain's angle.
+
+    Pass:
+    - B moves d and C moves 2 d, read from the body poses at the end of
+      the hold against mechanics.tops_bases(L, f) at f = d / travel (each
+      section moving the same relative amount: the cascade) - nothing in
+      the scene says 2: C rises because chain A-C is drawn over B's top -
+      plus the take-up (level4.cascade): mechanics' cord walk takes the
+      radial runs as the same in both states, but chain A-C, laid
+      collapsed level from A's anchor through B's 0.8 mm top hole, lies on
+      the hole's floor and, once B rises, bears on its roof: its taut path
+      at the extended pose is 0.39 mm shorter than collapsed (the
+      exporter's taut lays at mechanics' poses), and C ends that much
+      under 2 d.  "C moves 2 d" alone is physically wrong for a cord in a
+      clearance hole (it fails by the hole's clearance, not by the
+      simulator); the check of the same property - C where the chain, of
+      the length it was laid at, is taut at B's pose - is this one, the
+      take-up derived from the geometry, never typed;
+    - within one particle spacing plus sum T l / EA over the runs (the
+      stretch the runs' tensions put in them), T from
+      mechanics._solve_cascade on a 3-section layout under the scene's
+      loads (gravity on B and C, the tip's share on C), moving out, at the
+      mu the scene declares for cord on section;
+    - penetration, cable_slack and pin_ratio silent.
+    The runs' tensions at the hold are printed against that statics."""
+    import types
+    from involve.monitors import Monitors
+    from involve.solver import Solver
+    sc, ans = level4.cascade()
+    ex = level4.exporter()
+    mech = ex.mechanics
+    L = ans["layout"]
+    names = [b.name for b in sc.bodies]
+    bd = {b.name: b for b in sc.bodies}
+    G = -float(sc.scenario.gravity[2])
+    P = -sum(float(ld["force"][0][3]) for ld in sc.scenario.loads if ld["body"] == "C")
+    R = [0.0, bd["B"].mass * G, bd["C"].mass * G]
+    L3 = types.SimpleNamespace(n=3)
+    # the friction the scene declares for the cord on a section (mechanics'
+    # lip_friction, the exporter's default): the rung runs at it, not at mu
+    # 0 - the ladder row measures the cascade's kinematics, which do not
+    # depend on mu, and the laid drive slides sideways off a facet vertex
+    # in A's chamber frictionless (INVOLVE-GOAL.md, design record, rung 4.1)
+    mu = [float(m) for a, b, m in sc.friction if {a, b} == {"cord", "section"}][0]
+    T1, T2, T_h, T_a = mech._solve_cascade(L3, P, R, +1, mu)
+    # the direct drive is pinned in B's collar: the one strand carries
+    # what the tackle's two (hub side and anchored) share
+    want = {"AC": T2[0], "drive": T_h + T_a}
+    stretch = sum(want[r] * l / EA for r, (l, EA) in ans["runs"].items())
+    tol = sc.solver.spacing + stretch
+    f = ans["d"] / (L.travel * 1e-3)
+    tp0, _ = mech.tops_bases(L, 0.0)
+    tp1, _ = mech.tops_bases(L, f)
+    # tops_bases' moves (the cascade: C twice B, nothing in the scene says
+    # so) plus the take-up level4.cascade derives from the runs' taut lays
+    # at mechanics' poses - the chain's way through B's top hole, which
+    # the cord walk takes as unchanged (see below)
+    cas = {"B": (tp1[1] - tp0[1]) * 1e-3, "C": (tp1[2] - tp0[2]) * 1e-3}
+    move = {b: cas[b] + ans["take_up"][b] for b in cas}
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    X0 = sol.X.numpy().copy()
+    mon.check(sol.state())
+    t0 = time.time()
+    k = 0
+    while sol.time < sc.scenario.duration - 1e-12:
+        sol.substep()
+        k += 1
+        if sol.at_interval_end:
+            mon.check(sol.state())
+    wall = time.time() - t0
+    st = sol.state()
+    mon.check(st)
+    events = {}
+    for e in mon.events:
+        events.setdefault(e.monitor, []).append(e)
+    print(f"\n  taut lays (mm): " + ", ".join(f"{r} {v['0'] * 1e3:.4f} collapsed, {v['f'] * 1e3:.4f} at f {ans['f']:.2f}"
+                                          for r, v in ans["taut"].items())
+          + f"; take-up B {ans['take_up']['B'] * 1e6:+.2f} um, C {ans['take_up']['C'] * 1e6:+.2f} um")
+    print(f"  A-B-C cascade: {sol.n} particles, {k} substeps ({wall:.1f} s wall, {wall / k * 1e3:.2f} ms each); "
+          f"d {ans['d'] * 1e3:.3f} mm, hold {ans['hold'] * 1e3:.2f} ms (8 periods at {ans['w_slow']:.1f} rad/s); "
+          f"events {sorted(events)}")
+    for b in ("B", "C"):
+        i = names.index(b)
+        dz = float(st["X"][i][2] - X0[i][2])
+        print(f"  {b}: moved {dz * 1e3:.5f} mm, tops_bases {cas[b] * 1e3:.5f} mm + take-up = {move[b] * 1e3:.5f} mm, "
+              f"error {(dz - move[b]) * 1e6:+.2f} um "
+              f"(tolerance {tol * 1e6:.2f} um = spacing + sum T l / EA {stretch * 1e6:.2f} um)")
+        assert abs(dz - move[b]) < tol, b
+    T = run_tensions(sol, st, sc)
+    for key, seg in T.items():
+        seg = np.array(seg)
+        w = want["drive" if key[0].startswith("drive") else "AC"]
+        print(f"  run {key}: _solve_cascade {w:.5f} N, clear segments {seg.min():.5f} .. {seg.max():.5f} N "
+              f"({(seg.min() / w - 1) * 100:+.2f} .. {(seg.max() / w - 1) * 100:+.2f} %)")
+    assert "penetration" not in events
+    assert "cable_slack" not in events
+    assert "pin_ratio" not in events

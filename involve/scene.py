@@ -187,6 +187,9 @@ Rung P.6's fields (format version 1, additive):
 - `solver.crease` (default false): a slipping particle that touches a
   second wall of its body more than 45 deg from the one it slides on is
   held on both and slides along their crease (solver.crease_feature).
+- `solver.wrap` (default false): a segment whose chord cuts a sharp edge
+  or vertex of a mesh is measured as the taut path round it at the cord's
+  radius (solver.py, "Wraps"; rung 4.1).
 
 Rung P.2 added no scene field.  What it added around the format:
 
@@ -295,6 +298,7 @@ class SolverSettings:
     friction_iterations: int = 4       # cable passes per substep before the applied solve: Newton steps and contact updates (rungs 1.2, 1.4)
     lay_forces: bool = False           # the bodies take the laid cords' pull from t = 0, not zero (rung P.6)
     crease: bool = False               # a slipping particle pressed into a second feature slides along the crease (rung P.6)
+    wrap: bool = False                 # a segment whose chord cuts a sharp edge is measured round it (rung 4.1)
     adaptive: dict | None = None       # {"omega_dt": target}: the substep chosen per output interval from the coupling guard, `substep` its ceiling (rung P.7; None: fixed)
 
 

@@ -12,6 +12,11 @@ the coupling estimate - from the scene's own particles and mk2's layout).
     seat(...)            rung P.8: r4's A, foot and B, B on its slide let
                          down onto the foot's lip and pulled onto A's land
                          by the direct drive cord's end
+    corner(...)          rung 4.1's calibration: a cord under a constant end
+                         tension (a hanging mass) drawn over a sharp edge at
+                         0.44 m/s at mk2's particle spacing, frictionless
+    cascade(...)         rung 4.1: the A-B-C subset collapsed, its direct
+                         drive cord's end drawn 0.8 x travel, then held
 """
 
 import importlib
@@ -134,4 +139,157 @@ def seat(lift=1e-3, lower=0.1, pull_time=0.3, hold=0.05, unload=0.5, adaptive=No
     sc = Scene.load(path)
     expected.update(layout=L, f0=f0, T0=T0, L0=L0, EA=c.EA, drop=drop, rise=rise, pull=P, up=up, down=down,
                     unload=unload, times=(t1, t2, t3, t4, t5), table=table, travel=travel)
+    return sc, expected
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.1: a cord drawn moving round sharp corners (the calibration)
+# ---------------------------------------------------------------------------
+def corner(folder, wrap=True, spacing=None, run=0.1, ramp=0.3, settle=0.03, speed=0.44):
+    """Rung 4.1's calibration: rung 1.4's lip (level1.lip: a 0.36 mm cord
+    over the sharp edge of a 0.5 mm wall, bent 90 deg, a 0.1 kg mass hanging
+    from it on the edge's outer side, the other end drawn away along the
+    wall's top at `speed`), frictionless, at mk2's particle spacing (the
+    exporter's SPACING, 0.3 mm - over the cord's 0.18 mm radius, so the
+    chord between two particles either side of the edge cuts the corner:
+    the limitation this rung removes) and with SolverSettings.wrap.
+
+    Why this scene: frictionless, the cord carries the hanging mass's
+    weight m g round the edge unchanged once the mass rises at a steady
+    speed - a constant end tension - so any ripple in the drawn run's
+    tension, and any error in the polyline's length, is the discretisation
+    of the corner, not the physics.  The edge is the lip's wedge (its faces
+    5 deg clear of the two runs, so the edge alone carries the cord: rung
+    1.4's geometry); a square edge with the runs lying on its faces is a
+    known limitation (INVOLVE-GOAL.md).  The ramp is minimum-jerk over
+    `ramp` s (the mass's acceleration peaks at 1.875 x speed / ramp, 2.75
+    m/s^2 at 0.3 s, under g, so the cord stays taut), then `run` s at speed
+    - 44 mm, 147 particles drawn over the edge.  The mass's bounce mode is
+    excited by the ramp and damped by nothing; it is at f_mass (the
+    answer), far from the measured window's content.
+
+    Returns (Scene, answer): level1.lip's answer."""
+    import level1
+    if spacing is None:
+        spacing = exporter().SPACING
+    sc, ans = level1.lip(folder, mu=0.0, spacing=spacing, run=run, settle=settle, ramp=ramp, speed=speed,
+                         margin_below=0.01)
+    sc.solver.wrap = bool(wrap)
+    sc.save(os.path.join(folder, "lip.json"))
+    return sc, ans
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.1: the cascade on the A-B-C subset
+# ---------------------------------------------------------------------------
+CASCADE_FRACTION = 0.8      # of the travel: the drive's end is drawn this far
+CASCADE_RAMP = 0.2          # s: the minimum-jerk draw
+CASCADE_PERIODS = 8         # the hold: this many periods of the slowest axial mode
+
+
+CASCADE_VARIANT = "no_hop"  # the exporter's drive_web with no hop over A's top (mk2 GOAL.md, rung 4.1)
+
+
+def cascade(adaptive=1.2, fraction=CASCADE_FRACTION, ramp=CASCADE_RAMP, periods=CASCADE_PERIODS, wrap=True,
+            name="ABC_cascade", mu=None, variant=None):
+    """Rung 4.1's scene: the exporter's A-B-C subset (A fixed, B and C on
+    rigid slides, one column: the direct drive cord from its fixed end on
+    A's groove line, in over A's 0 deg top hole and down A's chamber to a
+    pin in B's 0 deg collar slot; chain A-C from A's top pin over B's top
+    hole to C's base pin; a column's share of the spring and sheath on C),
+    collapsed (f0 = 0), at mechanics' friction (`mu` None: the exporter's
+    default, lip_friction cord on section - not mu 0: the laid drive slides
+    sideways off a facet vertex in A's chamber frictionless; INVOLVE-GOAL.md,
+    design record, rung 4.1), solver.adaptive at omega dt `adaptive`, tier 1,
+    SolverSettings.wrap (`wrap`).
+
+    The one input is the drive's end: after the settle it is drawn down
+    its groove line by d = fraction x travel on a minimum-jerk profile over
+    `ramp` s, then held.  Nothing in the scene says where B or C go - C
+    rises 2 d only if chain A-C, drawn over B's top as B rises, lifts it
+    (the cascade); the test reads both from the body poses.
+
+    The hold: `periods` periods of the slowest axial mode, from the scene's
+    own cords and masses - each run a spring EA / l (l its laid length,
+    one tension end to end), acting on the bodies through
+    the rate its length changes with each body's travel.  Those rates are
+    mechanics' cord walk (mechanics._cords: a run's axial length is a sum
+    of section tops and bases), differentiated here through tops_bases'
+    parts - the drive (its end to B's collar) shortens as B's tops rise,
+    chain A-C is A's top to B's top plus B's top to C's base - so the
+    hold follows the layout, and no ratio is typed.
+
+    Returns (Scene, answer): the exporter's expected() plus d, the times,
+    the slowest mode and the layout."""
+    import numpy as np
+    from involve import Scene
+    ex = exporter()
+    mech = ex.mechanics
+    variant = variant or CASCADE_VARIANT
+    L = ex.layout("r4", variant)
+    common = dict(sections=3, f0=0.0, tier=1, drive="pull", mu=mu, variant=variant, adaptive=adaptive,
+                  wrap=wrap)
+    path0, ex0 = ex.export("r4", hold=ex.SETTLE, name=name + "_laid", **common)
+    sc0 = Scene.load(path0)
+    d = fraction * L.travel * 1e-3
+    # the slowest axial mode: K = sum_runs (EA / l) j j^T over (z_B, z_C),
+    # j = d(run length) / d(z_body), from the cord walk's terms
+    tp, bs = mech.tops_bases(L, 0.0)
+
+    def runs(zB, zC):
+        tB, bC = tp[1] + zB, bs[2] + zC
+        return {"drive": tp[0] - (bs[1] + zB), "AC": (tB - tp[0]) + (tB - bC)}
+    h = 1e-3
+    J = {}
+    for k, (dB, dC) in enumerate(((h, 0.0), (0.0, h))):
+        a, b = runs(dB, dC), runs(-dB, -dC)
+        for r in a:
+            J.setdefault(r, [0.0, 0.0])[k] = (a[r] - b[r]) / (2 * h)
+    lens = {}
+    for c in sc0.cables:
+        s = np.linalg.norm(np.diff(np.asarray(c.points), axis=0), axis=1).sum()
+        lens["drive" if c.name.startswith("drive") else "AC"] = (float(s), c.EA)
+    K = np.zeros((2, 2))
+    for r, (l, EA) in lens.items():
+        j = np.array(J[r])
+        K += EA / l * np.outer(j, j)
+    m = {b.name: b.mass for b in sc0.bodies}
+    M = np.diag([m["B"], m["C"]])
+    w2 = np.linalg.eigvals(np.linalg.solve(M, K)).real
+    w_slow = float(np.sqrt(w2.min()))
+    hold = periods * 2 * np.pi / w_slow
+    t1 = ex.SETTLE
+    t2 = t1 + ramp
+    t3 = t2 + hold
+    # the end runs down A's groove line from where it is laid: -z
+    table = [[0.0, 0.0]] + minimum_jerk(0.0, -d, t1, ramp)
+    table.append([t3 + 1.0, -d])
+    path, expected = ex.export("r4", hold=t3, name=name, motion=table, **common)
+    sc = Scene.load(path)
+    # The take-up: what each run's taut path needs at mechanics' pose for
+    # the drawn extension, against what it has (its taut length collapsed,
+    # less d for the drive).  mechanics' cord walk takes the runs' radial
+    # parts as "the same in both states"; they are not quite - chain A-C
+    # passes B's top hole (0.8 mm for a 0.36 mm cord) level from A's anchor
+    # when collapsed, on the hole's floor, and bears on its roof once B has
+    # risen (mk2 GOAL.md, design record, Involve rung 4.1) - so the bodies
+    # end where the runs' needs meet their lengths: need + J delta = have,
+    # J the cord walk's derivatives above.  Both from taut lays (the
+    # exporter's lay of the same routes, corners refined: wrap off, so the
+    # polyline is the taut length to well under a micron), not from the
+    # scene's particles.
+    f = d / (L.travel * 1e-3)
+    taut = {}
+    for tag, ff in (("0", 0.0), ("f", f)):
+        pth, _ = ex.export("r4", sections=3, f0=ff, tier=1, drive="pull", mu=0.0, variant=CASCADE_VARIANT,
+                           hold=ex.SETTLE, name=f"{name}_taut_{tag}")
+        for c in Scene.load(pth).cables:
+            key = "drive" if c.name.startswith("drive") else "AC"
+            taut.setdefault(key, {})[tag] = float(np.linalg.norm(np.diff(np.asarray(c.points), axis=0), axis=1).sum())
+    have = {"drive": taut["drive"]["0"] - d, "AC": taut["AC"]["0"]}
+    e = np.array([taut[r]["f"] - have[r] for r in ("drive", "AC")])
+    Jm = np.array([J["drive"], J["AC"]])
+    take_up = np.linalg.solve(Jm, -e)              # (delta z_B, delta z_C), m
+    expected.update(layout=L, d=d, f=f, times=(t1, t2, t3), w_slow=w_slow, hold=hold, table=table, runs=lens, J=J,
+                    taut=taut, take_up={"B": float(take_up[0]), "C": float(take_up[1])})
     return sc, expected
