@@ -964,3 +964,209 @@ def test_4_2_tensions(tmp_path):
     assert "penetration" not in events
     assert "cable_slack" not in events
     assert "pin_ratio" not in events
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.3: the tackle round B's collar - the ACE cable as built
+# ---------------------------------------------------------------------------
+def _ace_state(sc, sol, radii, wraps=True):
+    """Rung 4.3's reading of each ACE cable in the current state, per column.
+
+    The cable's parts are found from the cord itself, by index along it,
+    not from where its particles happen to lie (attempt 1's open item: by
+    radius and height alone, the drawn end - on A's groove line, drawn
+    down past B's base as B rose - was read as the loop's bottom, and a
+    loop that B fell past held no particle "below the base", so a check on
+    its particles passed on none of them):
+    - k_in: where the drive enters A - the first particle after the last
+      one outside A's bore before A's top pin (the drive comes in over A's
+      top hole from the groove line outside);
+    - the loop's bottom: the lowest particle in [k_in, k_pin);
+    - the loop (the tackle's U): the bottom and its neighbours along the
+      cord joined to it by segments that do not run along the axis - the
+      run between the two axial strands, its corner particles included.
+
+    Tensions, as segment means: "out" before k_in (the drive outside A,
+    from the drawn end up A's groove line); "h" from k_in to the bottom
+    (down A's chamber to B's collar: mechanics' hub-side strand T_h) and
+    "a" from the bottom to A's pin (up to A's anchor: the anchored strand
+    T_a), each over its segments running along the axis and not wrapped;
+    after the pin, chain A-C: "A" outside B's OD and "C" inside B's bore,
+    over CLEAR segments as rung 4.2's _side_tensions (both particles free,
+    not wrapped, along the axis).  h and a are not held to "clear": the
+    two strands run in A's chamber 0.2 mm from A's bore with a 0.18 mm
+    cord radius, inside the contact margin, so their particles carry
+    contacts all along (attempt 1: "no clear segment" in every column) -
+    a straight strand lying along a wall bears no normal load there, so
+    its tension is the strand's.
+
+    The loop's dict: n particles, `off` of them touching B in no way (a
+    contact on B, or an end of a segment the solver wraps round one of B's
+    edges), the bottom's height over B's base face, its arc length and
+    angle.  Returns ({(run, column): (mean, min, max)}, {column: loop
+    dict}, {column: largest drive tension})."""
+    x = sol.x.numpy().reshape(-1, 3)[:sol.n]
+    T = sol.tension.numpy()[:sol.n]
+    ct = sol.ctype.numpy()[:sol.n]
+    cb = sol.cbody.numpy()[:sol.n]
+    from involve.solver import C_SLIP, C_STICK
+    if wraps and sol.wrap_on:
+        w = sol._eval_wraps()
+        on, wbody = w["on"] != 0, w["body"]
+    else:
+        on, wbody = np.zeros(sol.n, bool), np.full(sol.n, -1)
+    bB = sol.body_index["B"]
+    X = sol.X.numpy().reshape(-1, 3)
+    base = radii["B_base0"] + (X[bB][2] - radii["B_com0"])
+    cos45 = math.cos(math.radians(45.0))
+    out, loops, drive_max = {}, {}, {}
+    for c, info in zip(sc.cables, sol.cable_info):
+        if not c.name.startswith("ACE"):
+            continue
+        a, e = info["start"], info["end"]
+        col = int(c.name.rsplit("_", 1)[1])
+        k_pin = [k for f, k in info["features"] if f.get("type") == "pin" and f.get("body") == "A"][0]
+        xs = x[a:e]
+        rp = np.hypot(xs[:k_pin, 0], xs[:k_pin, 1])
+        outside = np.nonzero(rp >= radii["A_bore"])[0]
+        k_in = int(outside[-1]) + 1 if len(outside) else 0
+        bottom = k_in + int(np.argmin(xs[k_in:k_pin, 2]))
+        u = np.diff(xs, axis=0)
+        axial = np.abs(u[:, 2]) > cos45 * np.linalg.norm(u, axis=1)
+        # the U: out from the bottom along the cord while the segment is
+        # not axial (segment j joins particles j and j + 1)
+        lo = bottom
+        while lo > k_in and not axial[lo - 1]:
+            lo -= 1
+        hi = bottom
+        while hi < k_pin and not axial[hi]:
+            hi += 1
+        loop = np.arange(lo, hi + 1)
+        mid = 0.5 * (xs[:-1] + xs[1:])
+        r = np.hypot(mid[:, 0], mid[:, 1])
+        idx = np.arange(e - a - 1)
+        free = axial & ~on[a:e - 1]
+        ok = free & (ct[a:e - 1] == 0) & (ct[a + 1:e] == 0)
+        Ts = T[a:e - 1]
+        sides = {"out": ok & (idx < k_in - 1),
+                 "h": free & (idx >= k_in) & (idx < bottom),
+                 "a": free & (idx >= bottom) & (idx < k_pin),
+                 "A": ok & (idx >= k_pin) & (r > radii["B_od"]),
+                 "C": ok & (idx >= k_pin) & (r < radii["B_bore"])}
+        for k, m in sides.items():
+            if m.any():
+                out[(k, col)] = (float(Ts[m].mean()), float(Ts[m].min()), float(Ts[m].max()))
+        drive_max[col] = float(Ts[:k_pin].max())
+        seg_on_B = on[a:e - 1] & (wbody[a:e - 1] == bB)
+        wrapped = np.zeros(e - a, bool)
+        wrapped[:-1] |= seg_on_B
+        wrapped[1:] |= seg_on_B
+        touch = ((cb[a:e] == bB) & np.isin(ct[a:e], (C_STICK, C_SLIP))) | wrapped
+        loops[col] = {"n": len(loop), "off": int((~touch[loop]).sum()),
+                      "below": int((xs[loop, 2] < base).sum()),
+                      "bottom": float(xs[bottom, 2] - base), "bottom_s": float(info["s"][bottom]),
+                      "bottom_angle": float(math.degrees(math.atan2(xs[bottom, 1], xs[bottom, 0])))}
+    return out, loops, drive_max
+
+
+def _ace_radii(sc, L):
+    A_, B_ = L.secs[0], L.secs[1]
+    bB = [b for b in sc.bodies if b.name == "B"][0]
+    return {"B_od": B_.od / 2 * 1e-3, "B_bore": (B_.od / 2 - B_.wall) * 1e-3, "A_bore": (A_.od / 2 - A_.wall) * 1e-3,
+            "B_base0": float(bB.position[2]), "B_com0": float(bB.position[2] + np.asarray(bB.com, float)[2])}
+
+
+def test_4_3a_as_built(tmp_path):
+    """Rung 4.3a (landed from rung 4.3's attempts): design finding F3, run: mk2 AS BUILT (level4.tackle(
+    as_built=True): DRIVE_RETURN_DEG, so B's two drive slots in its collar
+    merge into one - build.section_features / merge_cuts - and the
+    tackle's U, threaded under B's base between the two strands as the
+    guide says (held there through the lay: a free lay pulls it up the
+    merged slot and the exporter refuses the route), has no resin under
+    it.  The rest of the scene is the tackle's (level4.tackle: rung 4.3c
+    runs it on drive_web), with A's foot added
+    and B sampled where it stands near another body (rung P.8's device),
+    B left out of the statics (as built the cords hold nothing of it up:
+    it is the foot's lip that would) and the drive laid snug.
+
+    What the run shows, from its first substep: the cords pull B DOWN
+    (chain A-C over B's top, with C's weight and the tip load; nothing of
+    the drive bears on B), B and C fall from home toward the foot's lip,
+    no particle of the loop touches B, and A's three top anchors fire
+    pin_ratio at once - each holds the whole chain against a snug drive
+    (the exporter's statics: 0.035, i.e. 28 against the wrap's 3.51).
+    The run is cut at AS_BUILT_CUT, during the settle and before the
+    drive's end moves: the finding is established there, and a stack
+    falling at ~0.3 m/s past cords in 0.07 mm chambers is beyond what the
+    solver runs (INVOLVE-GOAL.md, known limitations: run on, at 1.3 ms
+    ACE_1 was caught between B and C - penetration, 21.6 kN - before B
+    reached the lip).  Decisions every 10 us (output 100 kHz): at 1 kHz
+    the adaptive substep's interval did not see B's falling cords stiffen
+    (CouplingUnstable at 0.13 ms).
+
+    Pass (the simulator showing the fault correctly):
+    - pin_ratio fires at each of A's three top anchors at the first
+      output frame (10 us);
+    - at every frame, the cords' axial force on B is downward and B has
+      not risen: nothing holds it up;
+    - at every frame, every column's loop is found (the tackle's U:
+      _ace_state, from the cord's own shape - the run between the drive's
+      two axial strands, not "the particles below B's base", which B
+      falls past) and no particle of it touches B;
+    - penetration and cable_overload silent up to the cut."""
+    sc, ans = level4.tackle(as_built=True, cut=level4.AS_BUILT_CUT, output_rate=level4.AS_BUILT_RATE)
+    from involve.monitors import Monitors
+    from involve.solver import Solver
+    L = ans["layout"]
+    radii = _ace_radii(sc, L)
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    bB = sol.body_index["B"]
+    bC = sol.body_index["C"]
+    ncol = sum(1 for c in sc.cables if c.name.startswith("ACE"))
+    st = sol.state()
+    mon.check(st)
+    X0 = st["X"].copy()
+    rows = []
+    t0 = time.time()
+    k = 0
+    while sol.time < sc.scenario.duration - 1e-12:
+        sol.substep()
+        k += 1
+        if sol.at_interval_end:
+            st = sol.state()
+            mon.check(st)
+            _, loops, _ = _ace_state(sc, sol, radii)
+            rows.append((sol.time, float(st["X"][bB][2] - X0[bB][2]), float(st["X"][bC][2] - X0[bC][2]),
+                         float(st["F_cable"][bB][2]), loops))
+    wall = time.time() - t0
+    events = {}
+    for e in mon.events:
+        events.setdefault(e.monitor, []).append(e)
+    print(f"\n  as built: {sol.n} particles, {k} substeps ({wall:.1f} s wall), cut at {sc.scenario.duration * 1e3:.3f} ms; "
+          f"static pin ratio {1 / list(ans['pin_ratio'].values())[0]:.3f} (the chain against the snug drive)")
+    for m, evs in events.items():
+        for e in evs[:6]:
+            print(f"    {m} t {e.t * 1e3:.4f} ms {e.cable} {e.body} {e.detail}")
+    for t, dB, dC, F, loops in rows[:: max(1, len(rows) // 10)] + rows[-1:]:
+        print(f"  t {t * 1e3:.3f} ms: B {dB * 1e6:+.3f} um, C {dC * 1e6:+.3f} um, cords on B {F:+.4f} N along z; loops "
+              + "; ".join(f"{c}: {lp['n']} particles ({lp['below']} below the base), {lp['off']} not on B, lowest "
+                          f"{lp['bottom'] * 1e6:+.1f} um at {lp['bottom_angle']:.2f} deg" for c, lp in loops.items()))
+    Fs = [r[3] for r in rows]
+    n_loop = [sum(lp["n"] for lp in r[4].values()) for r in rows]
+    n_off = [sum(lp["off"] for lp in r[4].values()) for r in rows]
+    print(f"  over {len(rows)} frames: cords on B {min(Fs):+.4f} .. {max(Fs):+.4f} N along z; loop particles "
+          f"{min(n_loop)} .. {max(n_loop)} (all columns), off B {min(n_off)} .. {max(n_off)}; B fell "
+          f"{-rows[-1][1] * 1e6:.1f} um, C {-rows[-1][2] * 1e6:.1f} um")
+    np.savez(tmp_path / "rung4_3_as_built.npz", t=[r[0] for r in rows], dB=[r[1] for r in rows],
+             dC=[r[2] for r in rows], F=[r[3] for r in rows])
+    # the first output frame (t = 0 has no solved tension yet: every
+    # segment reads 0, both sides slack, nothing judged)
+    first = [e for e in mon.events if e.monitor == "pin_ratio" and e.body == "A" and e.t <= rows[0][0] + 1e-12]
+    assert sorted(e.cable for e in first) == sorted(f"ACE_{i}" for i in range(ncol))
+    for t, dB, dC, F, loops in rows:
+        assert F < 0.0 and dB <= 0.0, t
+        for c, lp in loops.items():
+            assert lp["n"] > 0 and lp["n"] == lp["off"], (t, c)
+    assert "penetration" not in events
+    assert "cable_overload" not in events

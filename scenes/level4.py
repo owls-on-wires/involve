@@ -21,6 +21,10 @@ the coupling estimate - from the scene's own particles and mk2's layout).
                          mechanics' lip friction, with the window its
                          tensions are read over and the wrap angles at the
                          two top holes, from the exporter's taut lay
+    tackle(...)          rung 4.3: the drive and chain A-C as one cable
+                         round B's collar (the tackle), three columns, the
+                         drive's end drawn; `as_built` for mk2's merged
+                         drive slots (F3), on the foot's lip, cut short
 """
 
 import importlib
@@ -406,4 +410,189 @@ def lip_tensions(adaptive=1.2, periods=CASCADE_PERIODS, name="ABC3_tensions"):
     ans.update(t_mid=t_mid, f_mid=f_mid, window=(t_mid - W / 2, t_mid + W / 2), w_mid=w_mid, lay_mid=lay,
                lens_mid=lens, wrap={r: w[0] for r, w in wraps.items()}, wrap_at={r: w[1] for r, w in wraps.items()},
                columns=ncol)
+    return sc, ans
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.3: the tackle round B's collar - the ACE cable as built
+# ---------------------------------------------------------------------------
+TACKLE_FRACTION = 0.4       # of the travel: B's (the end is drawn what mechanics' walk says that takes)
+TACKLE_RAMP = 0.1           # s: the minimum-jerk draw
+TACKLE_PERIODS = 8          # the window (and the hold): periods of the slowest axial mode
+# mk2 with a web between B's two drive slots (F3): the exporter's
+# `drive_web` variant, the least return angle that keeps a resin web
+# (min_resin_wall) between the slots - the fault's correction and nothing
+# else.  Wraps on: the cord turns 90 deg twice under B's base round square
+# edges, and at a spacing over its radius a chord across a sharp edge cuts
+# the corner (solver docstring, "Wraps"); off, the U's end tensions climbed
+# from 0.5 N to 5 - 8 N in 15 ms of slide (out/rung4.3b's U repro).  Each
+# turn is at a saddle - the slot's floor-and-wall corner meets B's base -
+# which the solver does not yet carry (INVOLVE-GOAL.md, known limitations:
+# the saddle corner; rung 4.3b's calibration, then rung 4.3c runs this).
+TACKLE_VARIANT = "drive_web"
+TACKLE_WRAP = True
+# The adaptive substep's target omega dt (solver.adaptive): half rung 4.2's
+# 1.2.  At 1.2 (dt 4.4 - 4.7 us) the cords at the U's corners, where a
+# particle seated in the return slot's corner and a slack segment beside
+# it chatter from substep to substep, stiffened on B within an interval
+# past the guard: CouplingUnstable at 42.4 ms (omega dt 1.82), a cord
+# thrown out of A's chamber with it; resumed from the same state at 0.6
+# (dt 2.1 - 2.3 us) the stroke ran on (INVOLVE-GOAL.md, rung 4.3).
+TACKLE_ADAPTIVE = 0.6
+# The as-built run (F3): nothing holds B up, so from the first substep the
+# cords pull B and C down from home toward the foot's lip; the finding is
+# established within the first millisecond, and the fall itself - the
+# stack at ~0.3 m/s past cords in 0.07 mm chambers - caught ACE_1 between
+# B and C at 1.3 ms (penetration, 21.6 kN; INVOLVE-GOAL.md, rung 4.3).
+AS_BUILT_CUT = 1e-3         # s
+AS_BUILT_RATE = 1e5         # Hz: the adaptive substep decided every 10 us (at 1 kHz: CouplingUnstable at 0.13 ms)
+
+
+def tackle_walk(L):
+    """mechanics' cord walk (mechanics._cords) for rung 4.3's two runs a
+    column, as functions of B's and C's rise (zB, zC, mm) from the
+    collapsed pose: the drive from A's top round B's collar and back to
+    A's anchor - tackle_ratio strands between A's top and B's base - and
+    chain A-C, A's top to B's top and down to C's base.  The drive's run
+    outside A (from the drawn end to A's top) is not in it: the end
+    moves, and what it is drawn is the input.  Returns runs(zB, zC) ->
+    {run: mm} and J {run: [d/dzB, d/dzC]} (central differences: the walk
+    is linear in the poses)."""
+    mech = exporter().mechanics
+    tp, bs = mech.tops_bases(L, 0.0)
+    k = L.p.tackle_ratio
+
+    def runs(zB, zC):
+        tB, bB, bC = tp[1] + zB, bs[1] + zB, bs[2] + zC
+        return {"drive": k * (tp[0] - bB), "AC": (tB - tp[0]) + (tB - bC)}
+    h = 1e-3
+    J = {}
+    for i, (dB, dC) in enumerate(((h, 0.0), (0.0, h))):
+        a, b = runs(dB, dC), runs(-dB, -dC)
+        for r in a:
+            J.setdefault(r, [0.0, 0.0])[i] = (a[r] - b[r]) / (2 * h)
+    return runs, J
+
+
+def ace_runs(sc):
+    """{"drive": [m], "AC": [m]} - each ACE cable's length from its drawn
+    end to its anchor pin on A (the drive) and from there to C (the
+    chain), from the scene's particles."""
+    import numpy as np
+    out = {"drive": [], "AC": []}
+    for c in sc.cables:
+        if not c.name.startswith("ACE"):
+            continue
+        P = np.asarray(c.points, float)
+        s = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+        sp = [f["s"] for f in c.features if f["type"] == "pin" and f["body"] == "A"][0]
+        out["drive"].append(float(sp))
+        out["AC"].append(float(s[-1] - sp))
+    return out
+
+
+def tackle_mode(sc, L, runs_len):
+    """The slowest axial mode (rad/s) of B and C on the scene's cords:
+    each column's drive and chain a spring EA / l (l from `runs_len`, one
+    tension end to end) acting through the cord walk's rates
+    (tackle_walk's J; the drawn end held)."""
+    import numpy as np
+    _, J = tackle_walk(L)
+    EA = sc.cables[0].EA
+    K = np.zeros((2, 2))
+    for r, ls in runs_len.items():
+        j = np.array(J[r])
+        for l in ls:
+            K += EA / l * np.outer(j, j)
+    m = {b.name: b.mass for b in sc.bodies}
+    w2 = np.linalg.eigvals(np.linalg.solve(np.diag([m["B"], m["C"]]), K)).real
+    return float(np.sqrt(w2.min()))
+
+
+def tackle(adaptive=TACKLE_ADAPTIVE, fraction=TACKLE_FRACTION, ramp=TACKLE_RAMP, periods=TACKLE_PERIODS, variant=TACKLE_VARIANT,
+           as_built=False, cut=None, name=None, jam_window=5e-3, output_rate=None, wrap=None):
+    """Rung 4.3's scene: the exporter's A-B-C subset with the ACE cable as
+    mk2 has it (export(tackle=True)): on each of the layout's three cord
+    columns one cable from a drawn end on A's groove line, in over A's top
+    hole, down A's chamber and through B's collar slot, under B's base,
+    up the return slot (build.drive_return_deg), round A's top anchor (a
+    mid-cord pin declaring its wrap's capacity, e^(2 pi string_friction
+    anchor_wraps['A'])) and on as chain A-C over B's top hole to C's base;
+    the whole tip load on C; collapsed (f0 = 0); mechanics' friction;
+    solver.adaptive at omega dt `adaptive` (TACKLE_ADAPTIVE); tier 1;
+    SolverSettings.wrap.
+
+    The one input is the ends: after the settle each is drawn down its
+    groove line on a minimum-jerk profile over `ramp` s by what mechanics'
+    cord walk says moves B by `fraction` x travel (the drive's run between
+    A's top and B's base, tackle_walk: D = -J_drive,B x d) - then held for
+    `periods` periods of the slowest axial mode.  Nothing in the scene
+    says B moves D over the tackle ratio: B rises only as far as the
+    loop, drawn round B's collar, lifts it.  scenario.expect declares B's
+    end state (d along z, mechanics' tops_bases) for body_jam and
+    stroke_short - read by the monitors only.
+
+    `as_built`: mk2 as built (variant None: DRIVE_RETURN_DEG, B's two
+    drive slots merged - F3), the loop laid where the guide threads it
+    and held there through the lay (a free lay pulls it up the merged
+    slot and is refused), A's foot added and B sampled where it stands
+    near another body (`stops`, rung P.8's device), B left out of the
+    statics (it stands on the foot's lip: as built the cords hold
+    nothing of it up) and the drive laid snug.  `cut`: the run's
+    duration in s (the as-built run is stopped once its finding is
+    established).
+
+    Returns (Scene, answer): the exporter's expected() plus d, D, the
+    times, the window, the walk's J, the layout and the mode."""
+    import numpy as np
+    from involve import Scene
+    ex = exporter()
+    mech = ex.mechanics
+    variant = None if as_built else variant
+    L = ex.layout("r4", variant)
+    name = name or ("ABC3_tackle_as_built" if as_built else f"ABC3_tackle_{variant}")
+    d = fraction * L.travel * 1e-3
+    _, J = tackle_walk(L)
+    D = -J["drive"][0] * d                         # what the end is drawn: the walk's, not a typed ratio
+    wrap = TACKLE_WRAP if wrap is None else wrap
+    common = dict(sections=3, f0=0.0, tier=1, drive="pull", variant=variant, adaptive=adaptive, wrap=wrap,
+                  columns=3, tackle=True)
+    if as_built:
+        # B's travel the scene allows: down to the foot's lip (home_overtravel
+        # below home) and up the stroke (the sample margin is 1.2 x this)
+        common.update(held_loop=True, foot=True, rest_on=("B",),
+                      stops={"B": (L.home_overtravel + fraction * L.travel) * 1e-3})
+    path0, ex0 = ex.export("r4", hold=ex.SETTLE, name=name + "_laid", **common)
+    sc0 = Scene.load(path0)
+    runs0 = ace_runs(sc0)
+    w_slow = tackle_mode(sc0, L, runs0)
+    hold = periods * 2 * np.pi / w_slow
+    t1 = ex.SETTLE
+    t2 = t1 + ramp
+    t3 = t2 + hold
+    table = [[0.0, 0.0]] + minimum_jerk(0.0, -D, t1, ramp)
+    table.append([t3 + 1.0, -D])
+    tol = sc0.solver.spacing
+    expect = [{"body": "B", "axis": [0.0, 0.0, 1.0], "travel": d, "tol": tol, "drive": {"cable": "ACE_0"},
+               "window": jam_window, "end_tol": tol}]
+    duration = t3 if cut is None else cut
+    path, expected = ex.export("r4", hold=duration, name=name, motion=table, expect=expect, output_rate=output_rate,
+                               **common)
+    sc = Scene.load(path)
+    ans = dict(expected, layout=L, d=d, D=D, J=J, times=(t1, t2, t3), w_slow=w_slow, hold=hold, table=table,
+               runs=runs0, variant=variant, as_built=as_built)
+    if as_built:
+        return sc, ans
+    # the window: `periods` periods of the slowest mode at the draw's
+    # midpoint (rung 4.2's reading), the runs' lengths from the exporter's
+    # taut lay at that pose
+    t_mid = t1 + ramp / 2
+    f_mid = 0.5 * d / (L.travel * 1e-3)
+    pth, _ = ex.export("r4", sections=3, f0=f_mid, tier=1, drive="pull", mu=0.0, variant=variant, hold=ex.SETTLE,
+                       name=f"{name}_taut_mid", columns=3, tackle=True)
+    sm = Scene.load(pth)
+    w_mid = tackle_mode(sm, L, ace_runs(sm))
+    W = periods * 2 * np.pi / w_mid
+    lay = {c.name: np.asarray(c.points, float) for c in sm.cables}
+    ans.update(t_mid=t_mid, f_mid=f_mid, window=(t_mid - W / 2, t_mid + W / 2), w_mid=w_mid, lay_mid=lay)
     return sc, ans

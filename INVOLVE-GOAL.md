@@ -859,6 +859,40 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   friction holds, so at mu 0 the rest itself is out of balance (0.62 N,
   non-finite at substep 5, wrap off). Level 4 runs at mechanics'
   friction.
+- A stack that falls - nothing holding it, the cords pulling it down -
+  past cords running in chambers narrower than their diameter plus two
+  contact margins is not run (rung 4.3, mk2 as built): r4's B and C,
+  pulled down from home by chain A-C at ~400 m/s^2 once the tackle held
+  nothing, reached ~0.3 m/s within a millisecond, and at 1.3 ms ACE_1
+  was caught between B and C (penetration on both, a 21.6 kN segment,
+  then 51 kN) before B reached the foot's lip.  At 1 kHz decisions the
+  adaptive substep did not see the falling stack's cords stiffen on B
+  within its interval (CouplingUnstable at 0.13 ms, omega dt 1.47); at
+  100 kHz it ran to the catch.  A design whose bodies fall onto their
+  stops is judged up to the fall (the as-built run is cut at 1 ms), or
+  started standing on them.
+- The saddle corner (rung 4.3; rung 4.3b's target): a cord lying in a
+  slot's floor-and-wall corner and turning over the slot's end, where two
+  sharp edges of ONE body cross at a corner, is wrapped round both at
+  once.  The wrap model measures a segment round the deeper of the edges
+  its chord cuts (one feature per segment, the max of the candidates'
+  lengths); at such a corner that max has a kink across it, the particle
+  there sits on the kink and Newton flips between the two edges from pass
+  to pass.  r4's tackle meets it twice a column - the drive comes down B's
+  collar slot in its floor-and-wall corner and turns under B's base round
+  the wall/base and floor/base edges together, then up the return slot -
+  and the run is thrown: 3 - 25 N single-substep spikes on a 0.5 N cord
+  (out/rung4.3b's U repro: off wrap, the U's end tensions climbed from 0.5
+  N to 5 - 8 N in 15 ms of slide), CouplingUnstable at 39.6 ms (1265 N,
+  drive_web, omega dt 1.2) and at 42.4 ms (omega dt 1.82), and at omega dt
+  0.6 (dt 1.1 - 2.3 us, 75 min) windowed strand tensions of 0.09 - 1.5
+  kN against ~0.8 N, B risen 0.63 mm for the end's 24 (the walk's rate 2,
+  measured 39.5), penetration, cable_overload, pin_ratio, stroke_short.  Tried and not landed (it did not stop the blow-up):
+  the two crossing candidates' C1 smooth max where they are within
+  WRAP_SMOOTH x r of each other, with the ridge's curvature in the Hessian (out/rung4.3c/
+  solver-saddle-blend-nobackward.patch, with experiments E1 / F4 beside
+  it).  Until 4.3b calibrates a cord round a saddle, a scene whose cord
+  turns over a slot's end in its floor-and-wall corner is not run.
 
 ## Design record
 
@@ -2425,3 +2459,45 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   unchanged; the rung runs at the margin rule's 3.6 - 5.7 us, 42 min of
   its 45-min budget - recorded as a finding (runtimes.csv): 4.3 - 4.5 on
   the same subset will sit at the budget too.
+- 2026-11-05 (rung 4.3a, passed): rung 4.3 (the tackle round B's
+  collar) failed three builder attempts on the tackle's saddle corner
+  and was split: 4.3a lands what the attempts proved, 4.3b calibrates the
+  saddle (known limitations, the saddle corner), 4.3c runs the tackle.
+  (1) The solver compiles without Warp's backward pass
+  (set_module_options enable_backward False; nothing in Involve
+  differentiates): attempt 3 measured the module's compile at 13.5 min
+  with the adjoints of the wraps' Hessians and 35 s without.  Checked
+  bit-identical here: rung 4.1's corner run, sha256 of every recorded
+  array and the final particles, the same with and without (75.7 s run).
+  (2) The exporter's tackle (mk2 src/scene.py: export(tackle=True) - one
+  cable ACE_i a column, the drive from a drawn end on A's groove line in
+  over A's top hole, down A's chamber, through B's collar slot, under B's
+  base, up the return slot to A's top anchor (a mid-cord pin with the
+  wrap's capacity) and on as chain A-C; held_loop, foot, rest_on, expect,
+  output_rate; mk2 test_abc_tackle), level4.tackle / tackle_walk /
+  ace_runs / tackle_mode, and test_4_3a_as_built: mk2 AS BUILT (B's two
+  drive slots merged at DRIVE_RETURN_DEG, F3), the U laid where the guide
+  threads it, B standing on nothing the cords give it.  (3) Attempt 1's
+  open item, fixed in the test's reading (_ace_state): the cable's parts
+  are now found by index along the cord - where it enters A (after the
+  last particle outside A's bore before the pin), the loop's bottom (the
+  lowest particle from there to the pin) and the loop itself (the bottom
+  and its neighbours joined by non-axial segments: the U between the two
+  strands).  Before, "inside A's bore" by radius read the drawn end, past
+  B's base once B rose, as the loop's bottom (attempt 1: -20.9 mm), and
+  "the particles below B's base" was empty once B fell past the U, so the
+  loop check passed on no particle at the as-built run's end; T_h and T_a
+  are read over axial unwrapped segments with contacts allowed (the two
+  strands run 0.02 mm from A's bore, inside the contact margin: attempt
+  1's "no clear segment" in every column).  (4) Measured (60.09 s test
+  wall, 568 substeps over 1 ms decided at 100 kHz, 1650 particles):
+  pin_ratio at all three of A's anchors at the first frame (10 us; the
+  exporter's static ratio 28.399 against the wrap's capacity 3.514, the
+  chain against a snug drive); the cords pull B DOWN at every frame
+  (-1.01 .. -2.30 N along z); B falls 205.5 um and C 186.9 um in 1 ms;
+  the U found in every column at every frame, 15 particles in all, none
+  on B at any frame (its lowest centre from 180 um under B's base to
+  9.6 um above it as B falls past it into the merged slot); penetration
+  and cable_overload silent.  The simulator shows F3 correctly: a pass
+  for Involve, a finding for mk2 (its GOAL.md).  The tackle itself is
+  parked for 4.3c (out/rung4.3c/: the test, the solver experiments).
