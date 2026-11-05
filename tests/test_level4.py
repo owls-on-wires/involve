@@ -1078,7 +1078,8 @@ def _ace_radii(sc, L):
 
 def test_4_3a_as_built(tmp_path):
     """Rung 4.3a (landed from rung 4.3's attempts): design finding F3, run: mk2 AS BUILT (level4.tackle(
-    as_built=True): DRIVE_RETURN_DEG, so B's two drive slots in its collar
+    as_built=True): the exporter's variant f3, mk2 as built until
+    2026-11-05 - the drive's return at 8 deg, so B's two drive slots in its collar
     merge into one - build.section_features / merge_cuts - and the
     tackle's U, threaded under B's base between the two strands as the
     guide says (held there through the lay: a free lay pulls it up the

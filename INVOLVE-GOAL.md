@@ -893,6 +893,32 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   solver-saddle-blend-nobackward.patch, with experiments E1 / F4 beside
   it).  Until 4.3b calibrates a cord round a saddle, a scene whose cord
   turns over a slot's end in its floor-and-wall corner is not run.
+  mk2 now fillets that corner (2026-11-05, owner-sanctioned: the web's
+  base corners and the slots' floors, slot_fillet_r 0.54 mm; mk2 GOAL.md),
+  and a cord sliding round the SHARP saddle is still not runnable.  On the
+  filleted part (rung 4.3b, second builder attempt, out/rung4.3f/, WIP
+  out/rung4.3b-wip2.patch) the cord no longer needs the wrap model there,
+  but it still lies in a concave valley: the slot's floor-and-wall corner
+  runs down into the line where the floor's torus fillet and the wall's
+  cylinder fillet meet (OCC makes no blend patch there), and the contact
+  model's handling of that valley throws single-substep spikes - at mu 0
+  83 N at 15.065 ms (a particle penetrating near the valley read the
+  valley edge as its closest feature and was held on the bisector's plane,
+  which lies inside both fillets: 19 um), and, with that fixed (the face's
+  own plane, crease_feature adding the other), 28 N releases of a
+  particle the seat rule stuck in the corner at mu 0; with the seat rule
+  skipped for a particle sliding in a crease, 8 - 43 N at mu 0 and a 44 N
+  spike at mechanics' mu (where HEAD has 0.64 N).  Not mechanisms of the
+  wrap model: they are the crease/seat rules in a curved concave valley.
+  Tried and worse: a groove (radius 1.5 cord radii) in the slot's corner,
+  so the base fillets run round it as one smooth surface - on the
+  tessellated concave groove the cord chattered at rest (30 - 180 N from
+  the first substeps, mu 0).  Separately measured: the exporter's lay
+  refines the U to ~0.2 mm segments, and as the cord slides the strands'
+  0.3 mm segments replace them in the turns; the polyline's chord deficit
+  round the 0.72 mm offset radius grows by ~8 um and the run's tension
+  falls 15 % over 25 ms of slide (EA / L 64 kN/m) - a laid-vs-sliding
+  discretisation effect a sliding calibration must lay uniformly to avoid.
 
 ## Design record
 

@@ -532,8 +532,9 @@ def tackle(adaptive=TACKLE_ADAPTIVE, fraction=TACKLE_FRACTION, ramp=TACKLE_RAMP,
     end state (d along z, mechanics' tops_bases) for body_jam and
     stroke_short - read by the monitors only.
 
-    `as_built`: mk2 as built (variant None: DRIVE_RETURN_DEG, B's two
-    drive slots merged - F3), the loop laid where the guide threads it
+    `as_built`: mk2 as built until 2026-11-05 (the exporter's variant
+    `f3`: the return at 8 deg, B's two drive slots merged - F3; mk2 has
+    since fixed it with a filleted web, rung 4.3b), the loop laid where the guide threads it
     and held there through the lay (a free lay pulls it up the merged
     slot and is refused), A's foot added and B sampled where it stands
     near another body (`stops`, rung P.8's device), B left out of the
@@ -548,7 +549,7 @@ def tackle(adaptive=TACKLE_ADAPTIVE, fraction=TACKLE_FRACTION, ramp=TACKLE_RAMP,
     from involve import Scene
     ex = exporter()
     mech = ex.mechanics
-    variant = None if as_built else variant
+    variant = "f3" if as_built else variant
     L = ex.layout("r4", variant)
     name = name or ("ABC3_tackle_as_built" if as_built else f"ABC3_tackle_{variant}")
     d = fraction * L.travel * 1e-3
