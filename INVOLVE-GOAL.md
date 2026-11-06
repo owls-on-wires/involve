@@ -553,9 +553,17 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   runs (an upper bound on its largest omega^2 for several runs); a run to
   the cable's free end counts nothing, so a body swinging a long, heavy,
   free cord tail (held only by the tail's inertia) is not measured.  A
-  coupling that put the body's mass into the cable solve (or an added
-  mass K dt^2 along the cord) would remove the bound and has not been
-  built.
+  coupling that put the body's mass into the cable solve would remove the
+  bound and has not been built: implicit cable-body coupling needs a
+  monolithic solve with the bodies' DOF inside the cable solve and the
+  friction iteration; three partitioned schemes diverged on r4 (rung 4.4,
+  attempt 3, 2026-11-06: a per-body or per-pass Newton step on the body
+  between the cables' passes cannot converge against friction dampers
+  that flip between ~0 and 1e8 N/m as contacts stick and slip, and the
+  cross terms between bodies are as large as the diagonal), and an
+  added-mass ("inertial") coupling failed rung 2.3's hang calibration
+  (4x the weight in 3 substeps).  Not to be retried piecemeal (design
+  record, rung 4.4a).
 - Contacts are released inside a substep only from pass 2 to the third
   from last (`FIRST_DECISION`, `FREEZE` in solver.py), so with fewer than
   five `friction_iterations` (the default 4) a contact whose reaction pulls
@@ -731,6 +739,38 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   mesh or within reach of its surface; a hand-laid point deep inside a body
   is not lifted out.  It costs ~5x level2.taut_lay's analytic relaxation
   (48 s against 10 s on rung 2.4's climb).
+- `lay.taut_particles` at fine = spacing (the particles laid at the
+  solver's spacing all along, as SolverSettings.wrap scenes are) makes a
+  cord in a long clearance hole one free block, held only at its ends,
+  and _pull's straightening then puts the block's deepest point on the
+  body's OUTER skin: a sample deeper inside a body than the query's reach
+  reads as outside (rung 4.4's blade strings through the bulkhead's
+  0.8 mm slanted holes were laid round the bulkhead's outside, the
+  holes' exits 2.3 - 3.0 mm behind; the drift check refused them).  The
+  exporter avoids it with the even lay (lay.even_particles, then
+  _straighten) for cords whose only held points are their ends; a fix
+  in the package was tried at rung 4.4 and reverted.
+- A snug blade string (r4: 27.6 mN, 0.8 um of stretch over its 175 mm)
+  does not keep its laid tension under wraps (rung 4.4a): within 20 us
+  the particles at the skirt fairlead's tessellated bend and the
+  bulkhead hole's exit rim - free, their segments wrapped round the
+  facets' edges - move at 85 - 190 mm/s, the path there shortens by more
+  than the string's whole stretch, and every segment falls below 1 mN.
+  Not the bead (it stays seated on D, test_4_4a_bead).  The strings'
+  slack is not an event (A.2) and 4.4's criterion is an upper bound on
+  their tension, but slack they are rung 2.3's slack-cord regime: on the
+  whole r4 (rung 4.4a's measurement) each is struck 0.1 - 2.3 N for one
+  substep at the skirt's bend now and then, and at 33.56 ms S_1's free
+  run between the barrel and the skirt went 0 -> 782 N -> 163 kN within
+  40 us and threw B over the coupling guard.  Rung 4.4b cannot run the
+  stroke until the slack strings stay bounded.  (out/r44a/sdiag.py,
+  sdiag2.py, bend.py, measure.txt.)
+- Body.wrap false (rung 4.4a) measures a cord on that body by its
+  particle contacts and chords: a segment's chord over a sharp edge is
+  short of the cord's path by up to s (1 - cos(theta / 2)) for a turn
+  theta over it.  Meant for edges a cord only crosses at a few degrees
+  (the exporter's drum: 0.684 um at the 7.74 deg fleet, guarded there by
+  drum_chord_error against the hub's running tension).
 - The runner (run.py) checks the monitors once per output frame: an event
   is timed to the frame its condition first holds in.  A scene that needs
   an event timed finer raises its output rate.  A condition that holds
@@ -783,7 +823,16 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   15-min budget at fixed dt (19 - 41 min).  P.7's adaptive substep
   (solver.adaptive, built) follows omega(f) instead, and the projection
   still puts 4.4 / 4.5 / 4.7 / 4.9 over with it (15.5 - 31 min).
-  Implicit coupling (plan 3.2, fallback 2) is what removes it.
+  Implicit coupling (plan 3.2, fallback 2) is what removes it (above:
+  not built).  That projection does not hold on the whole r4 with wraps
+  (rung 4.4a): the guard's measure reads B at 213,700 rad/s held
+  (365,000 prospective) collapsed, mainly from chain A-C's segment
+  ACE_i[546], one 0.3 mm segment from A's top-anchor pin [547], counted
+  as EA / l of that segment; a finite-difference stiffness of B's slide
+  with the friction held gives 4.6e7 N/m, a true omega of ~1.3e5 rad/s.
+  The measure is an upper bound (sum of k w) and the substep follows it:
+  3.3 us collapsed, the stroke measured at rung 4.4a's rate (design
+  record).
 - The adaptive substep (rung P.7) is held through each output interval:
   chosen from the state at the interval's start, it does not see a cord
   that stiffens on its body later in the interval - a contact made from
@@ -2742,3 +2791,114 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   web's edges have no rim chain: T_out / T_in of the means 1.16871, (c)
   0.021858 N); the fast regression subset '31 passed, 71 deselected, 22
   warnings in 523.45s'.
+- 2026-11-06 (rung 4.4a, landed and measured; not a ladder row): the
+  whole r4, its pieces landed from rung 4.4's three attempts, and its
+  stroke measured.  (1) Format: `Body.wrap` (default true; scene.py's
+  docstring).  False leaves a body's sharp edges out of the wraps (its
+  fturn zero, no rims): a cord on it is its particle contacts and chords.
+  The exporter sets it on the drum, whose helix crests (0.08 - 0.14 mm,
+  two sharp corners closer than the spacing, crossed at the fleet angle)
+  threw the drive cords 23 - 57 N a substep at rest when wrapped (attempts
+  1 - 2), and guards the chord's error (mk2 scene.drum_chord_error: 0.684
+  um at the 7.74 deg fleet, at most 0.84 N on the hub's run against
+  run_hub_tension 2.76 N; known limitations).  (2) Bug fixed: a knot's
+  bead (0.54 mm radius against the cord's 0.18) was left to wrap
+  ownership like any particle (wrap_owned) when its nearest feature was a
+  sharp rim, and the wraps hold only the cord's radius: on r4 every bead
+  started free 0.19 um inside the band, the snug strings lost their 27.6
+  mN within 15 us and the beads flailed at 0.05 - 0.14 m/s, 18 - 20 N a
+  landing.  is_bead (a particle larger than a neighbour) now keeps its
+  own contact in k_contact_catch, k_particle_contacts and k_lay_contacts.
+  test_4_4a_bead (level4.bead_seat: mk2's cord, the exporter's bead and
+  snug tension on a cord_hole_diameter 64-gon hole in a plate the tip's
+  thickness, wraps on, no gravity; every segment within 1 % of the laid
+  T0 at every substep, the bead within the penetration target of its
+  seat; wrap off as the control): at HEAD (CPU) the tension fell to 0
+  within the 10 ms, now 0.027576 N throughout and the bead still to the
+  nm.  (3) k_wrap_detect skips a body with no wrap feature (wrap_any,
+  host; the solver docstring "Bodies without wraps, beads") before its
+  mesh queries - r4's 274k-face drum was 21.6 of 67.7 ms a substep in
+  attempt 2's profile.  Bit-identical on the CPU backend: rung 4.1's
+  corner, HEAD 8406c98 against this tree, sha256 8fbe1e36...373c both
+  (every recorded array and the final particles; max |T - mg| / mg
+  0.00299 / 0.00240); and r4's extend scene 8 substeps with the skip
+  against wrap_any forced to 1 on every body, sha256 45cd69a3...a0d0
+  both (out/r44a/corner_hash.py, skip_ident.py).  (4) Kept from the
+  attempts, mk2 side (mk2 GOAL.md, rung 4.4a): the foot_fairlead variant,
+  stroke_angle (export's f1 now defaults to None), the lay-only `bend`
+  feature and the strings' even, straightened lay - the last because of
+  the lay defect now in the known limitations.  level4.extend / takeoffs
+  and test_4_4_extend stay as rung 4.4b's drafts (the test skipped);
+  _takeoff_crossing's IndexError (attempt 2's run3) fixed in the measure:
+  the wound stretch ends where the cord stands OUT from the winding
+  radius, and the pin's segment always counts - the particle attempt 2
+  read 0.74 mm under r_w was 0.56 mm inside the barrel (the pin stands on
+  the groove floor, solid from 0.02 to beyond 1.5 mm under the cord's
+  centre, no anchor hole within 17 deg / 1 mm: out/r44a/anchor.py), the
+  discarded inertial mode's penetration; the explicit run below never put
+  a string particle 0.1 mm under r_w.  (5) Discarded, not landed:
+  solver.adaptive's 'retry' (its retried interval tripped the guard
+  itself), coupling_inertia (fails rung 2.3's hang: 4x the weight in 3
+  substeps) and three implicit couplings (attempt 3: a per-body or
+  per-pass Newton step cannot converge against friction dampers flipping
+  between ~0 and 1e8 N/m as contacts stick and slip, the cross terms
+  between bodies equal to the diagonal) - known limitations: implicit
+  cable-body coupling needs a monolithic solve with the bodies' DOF
+  inside the cable solve and the friction iteration.  (6) The coupling
+  guard over-counts on r4 (attempt 3's finding, known limitations): B
+  read at 213,885 rad/s mainly from ACE_i[546], one 0.3 mm segment from
+  A's top-anchor pin [547]; a finite-difference stiffness with the
+  friction held is 4.6e7 N/m, a true omega ~1.3e5 rad/s; P.6's 15.5 min
+  projection for 4.4 does not hold.  (7) THE MEASUREMENT (out/r44a/
+  measure.py, measure.txt, measure/frames.json): level4.extend() -
+  variant foot_fairlead, wraps on (none on the drum), explicit coupling,
+  solver.adaptive omega dt 1.2, B, C, D+tip on their slides, the drum's
+  angle on routes.stroke from f 0 to 1 over L.extension_time after the
+  20 ms settle, 5 ms held: 4597 particles, the scene's duration 0.491220
+  s (stroke 0.466220 s from 0.02 s).  Solver init 204.6 s (host: the
+  features of 7 meshes).  dt 3.279 us (prospective omega 365,239 rad/s,
+  B held 213,711; C 28,154, D 10,862) from the start to 27 ms; then 3.759
+  us (prospective 318,523, B held 152,750 - 152,012) to the end, but for
+  one interval back at 3.279 us at 32 ms (B held 213,057: B's held count
+  flips with A's top-anchor contacts).  So B's held omega does fall as B
+  leaves A's anchor - 213.7k to 152k by 27 ms, B 14.6 um up, the drum
+  4.2 mrad round - not smoothly but by the contact count, and the
+  decision's prospective count only 365k to 319k: a 15 % longer substep
+  in the window.  71.4 ms a substep in the first interval, 83 - 86 to
+  26 ms, 88 - 93.5 after as B, C and D move (B 52.1, C 43.7, D 36.3 um
+  up at 33 ms).  Events: pin_ratio at A's top anchor in all three
+  columns at the first frame (1 ms: 6.004 / 6.030 / 6.003 against the
+  capacity 3.514; the exporter's statics 6.38, mk2's finding) and none
+  else to 33 ms.  Largest one-substep tension changes: 0.25 N on ACE_2's
+  segment 540 at the first substeps (the lay's contacts starting), then
+  only the blade strings at the skirt fairlead's bend (segment 335):
+  slack, they are struck 0.1 - 2.3 N for one substep and back to 0
+  (17 strikes in 33 ms, none over 2.33 N).  Then at 33.564 ms S_1's
+  free run between the barrel and the skirt (segment 316, slack) went
+  0 -> 782 N in one substep,
+  7 kN, 13 kN, 163 kN within 40 us - rung 2.3's slack-cord regime, the
+  plan's risk 4 - and at 33.726 ms the guard raised CouplingUnstable on
+  B (omega dt 1.592), the run's end: 10,062 substeps in 862.2 s, 85.69
+  ms a substep.  The 50 ms the rung asked for were not reached; the
+  strings are the reason, not the coupling (known limitations: the snug
+  strings).  Projection for the whole 0.491 s stroke at the window's
+  rate - 266 - 305 substeps a simulated ms at 85 - 93 ms each, 25 - 26 s
+  of wall a simulated ms - is 3.4 - 3.6 h of GPU (plus the 3.4 min of
+  init); that is rung 4.4b's budget at the explicit scheme, an upper
+  figure if B's omega keeps falling as B rises (the plan's geometric law
+  puts B's substep at f 0.1 1.8x its collapsed value), not a measured one
+  past 33.7 ms.  And 4.4b cannot run until the slack blade strings stay
+  bounded.
+  The same scene on the CPU backend (out/r44a/measure_cpu.txt; 0.30 s a
+  substep) runs the same dt history and the same poses to the micron, and
+  passes 33.6 ms without the blow-up (a string particle at 2.8 m/s by
+  35 ms): where a slack string blows up is decided by last-bit
+  differences, as a chaotic regime's is.  Re-runs with the change:
+  fast regression subset with test_4_4a_bead '32 passed, 72 deselected,
+  22 warnings in 574.14s'; rung 4.3c '1 passed, 16 deselected, 22
+  warnings in 1500.44s' (its numbers as recorded: rate 2.001089, T_h
+  +1.12 / -0.69 / -0.68 %, 35.70 ms a substep); rung 4.1 (corner,
+  cascade) '2 passed, 15 deselected, 22 warnings in 1122.78s' (corner
+  0.00299 / 0.00240; cascade B -16.66 um, C -32.22 um, as recorded).
+  mk2's CPU tests (test_scene, test_layouts, test_design) '63 passed, 32
+  warnings in 679.55s'.  No runtimes.csv row (4.4a is not a ladder row).

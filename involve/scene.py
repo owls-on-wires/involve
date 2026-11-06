@@ -28,6 +28,12 @@ N = ceil(interval x max omega / target), none longer than `substep` (the
 ceiling).  The target must be under the guard's COUPLING_LIMIT (1.4).  A
 run is whole intervals, a frame at each one's end.
 
+`Body.wrap` (rung 4.4a, default true): with solver.wrap on, the body's
+sharp edges are wrap features; false leaves cords on it to their particle
+contacts (chords), as with wrap off - for a body whose edges a cord only
+crosses at a few degrees (the exporter's drum: mk2's scene.py says why
+and guards the chord's error, drum_chord_error).
+
 Body kinds: `fixed` (never moves), `free` (6 degrees of freedom), `slide`
 (translates along `axis`, no rotation), `hinge` (rotates about `axis`
 through its position), `driven` (a hinge whose angle a drive prescribes).
@@ -239,6 +245,7 @@ class Body:
     play: float = 0.0                  # slide: lateral play of the joint (m); 0 = rigid (rung 3.1)
     joint_point: list | None = None    # slide: a point on the joint's line, world (default: the initial com)
     tilt: dict | None = None           # {limit (rad), relative_to (body name; None: the world), axis (body frame, default z)} body_tilt (rung P.3)
+    wrap: bool = True                  # solver.wrap on: this body's sharp edges are wrap features (False: left to the particle contacts, as with wrap off; rung 4.4a)
 
 
 @dataclass

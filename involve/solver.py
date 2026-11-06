@@ -394,6 +394,20 @@ with no such neighbour takes the plain path, the arithmetic of rung 4.1:
 on the CPU backend rung 4.1's corner is bit-identical; on the GPU it
 differs in the last bits (4.6e-10 N, 2.8e-17 m), the CUDA compiler fusing
 multiply-adds differently in the changed functions.
+
+Bodies without wraps, beads (rung 4.4a).  A body whose Body.wrap is False
+has no wrap features (its fturn is zero, its rims none): a cord on it is
+its particle contacts and chords, as with wrap off - the exporter's drum,
+whose 0.08 - 0.14 mm helix crests a take-off crosses at the fleet angle
+(two sharp corners closer than the spacing, crossed at a few degrees):
+wrapped, they threw the drive cords 23 - 57 N a substep at rest.
+k_wrap_detect skips a body with no wrap feature at all (wrap_any) before
+querying its mesh: every sample there would fail the fturn test anyway,
+so the result is bit-identical, and r4's 274k-face drum no longer costs
+a third of a substep.  And a knot's bead (a particle larger than a
+neighbour, is_bead) is never left to the wraps (wrap_owned): its wraps
+are at the cord's radius, so it is never on one, and its own contact is
+what seats it on a hole's sharp rim.
 """
 
 import math
@@ -1620,6 +1634,30 @@ def wrap_radius(i: int, rad: wp.array(dtype=f64)):
 
 
 @wp.func
+def is_bead(i: int, rad: wp.array(dtype=f64)):
+    """1 if particle i is bigger than a neighbour along the particle array
+    (a knot's bead, rung 4.4a).  A bead is never left to the wraps
+    (wrap_owned): its wraps are at the cord's radius (wrap_radius), so it is
+    never on a wrap's cylinder, and its own contact - a bead seated on a
+    hole's sharp rim - is what holds it.  Left to the wraps (as it was to
+    rung 4.3c) a bead seated on the tip's hole rim was held by nothing: on
+    r4 every string's bead starts 0.19 um inside the own_depth band, the
+    snug strings lost their 27.6 mN within 15 us and their beads flailed at
+    0.05 - 0.14 m/s, landing at 18 - 20 N a time (the design record, rung
+    4.4a; test_4_4a_bead).  A particle's neighbour in the array may be
+    another cable's first or last (a cord particle as well, or a bead,
+    which is larger: neither makes a cord particle a bead)."""
+    m = rad[i]
+    if i > 0:
+        m = wp.min(m, rad[i - 1])
+    if i + 1 < rad.shape[0]:
+        m = wp.min(m, rad[i + 1])
+    if rad[i] > m:
+        return 1
+    return 0
+
+
+@wp.func
 def wrap_owned(pl: vec3d, b: int, face: int, sd: f64, r: f64, own_depth: f64, mverts: wp.array(dtype=vec3d),
                mfaces: wp.array(dtype=int), vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int),
                fpn: wp.array(dtype=vec3d), fturn: wp.array(dtype=f64)):
@@ -1729,7 +1767,7 @@ def k_wrap_detect(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dt: f64,
                   vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
                   fturn: wp.array(dtype=f64), wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
                   wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), wrap_k: wp.array(dtype=f64),
-                  wrap_sd: wp.array(dtype=f64), rim_nb: wp.array(dtype=int)):
+                  wrap_sd: wp.array(dtype=f64), rim_nb: wp.array(dtype=int), wrap_any: wp.array(dtype=int)):
     """Each segment's wrap candidates (SolverSettings.wrap, rung 4.1), from
     the particles at x and the bodies at (X, Q): the chord sampled at
     WRAP_SAMPLES points (Chebyshev nodes) against every body near it; of
@@ -1773,6 +1811,13 @@ def k_wrap_detect(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dt: f64,
         mid = xa + d * f64(0.5)
         for b in range(nb):
             if mesh[b] == wp.uint64(0):
+                continue
+            # a body with no wrap feature (Body.wrap False, or no sharp
+            # edge): every sample's feature would fail the fturn test
+            # below, so skipping its mesh queries changes nothing - and on
+            # r4 the drum's 274k-face mesh was 21.6 of 67.7 ms a substep
+            # (rung 4.4a)
+            if wrap_any[b] == 0:
                 continue
             if wp.length(mid - X[b]) > bound[b] + half + r:
                 continue
@@ -3516,7 +3561,7 @@ def k_contact_catch(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
         if not q.result:
             continue
         sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
-        if wrap_owned(pl, b, q.face, sd, r, own_depth, mverts, mfaces, vert_off, face_off, fpn, fturn) != 0:
+        if is_bead(i, rad) == 0 and wrap_owned(pl, b, q.face, sd, r, own_depth, mverts, mfaces, vert_off, face_off, fpn, fturn) != 0:
             continue
         depth = r - sd
         if depth > best_depth:
@@ -3663,7 +3708,7 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
         if not q.result:
             continue
         sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
-        if wrap_owned(pl, b, q.face, sd, r, own_depth, mverts, mfaces, vert_off, face_off, fpn, fturn) != 0:
+        if is_bead(i, rad) == 0 and wrap_owned(pl, b, q.face, sd, r, own_depth, mverts, mfaces, vert_off, face_off, fpn, fturn) != 0:
             continue
         depth = r - sd
         if depth > best_depth:
@@ -3877,7 +3922,7 @@ def k_lay_contacts(x: wp.array(dtype=vec3d), laid: wp.array(dtype=int), rad: wp.
         if not q.result:
             continue
         sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
-        if wrap_owned(pl, b, q.face, sd, r, own_depth, mverts, mfaces, vert_off, face_off, fpn, fturn) != 0:
+        if is_bead(i, rad) == 0 and wrap_owned(pl, b, q.face, sd, r, own_depth, mverts, mfaces, vert_off, face_off, fpn, fturn) != 0:
             continue
         depth = r - sd
         if depth > best_depth:
@@ -5187,7 +5232,7 @@ class Solver:
         self.trimeshes = []
         X, Q, kind, inv_m, I_b, invI_b, axis, bound, mesh_id, bmat = [], [], [], [], [], [], [], [], [], []
         mverts, mfaces, vert_off, face_off, fpns = [], [], [], [], []
-        coms, fowns, fturns, rims = [], [], [], []
+        coms, fowns, fturns, rims, wrap_any = [], [], [], [], []
         wrap_on = bool(self.settings.wrap)
         jpts, plays = [], []
         for b in sc.bodies:
@@ -5219,10 +5264,16 @@ class Solver:
                 mfaces.append(np.asarray(tm.faces, np.int32))
                 fpns.append(pseudo_normals(tm))
                 fowns.append(feature_shares(tm))
-                # the features' turns, for the wraps (rung 4.1; zero - nothing wraps - with them off)
-                fturns.append(feature_turns(tm) if wrap_on else np.zeros(6 * len(tm.faces)))
+                # the features' turns, for the wraps (rung 4.1; zero - nothing wraps - with them off,
+                # or on a body whose Body.wrap is False: rung 4.4a)
+                wrap_b_on = wrap_on and getattr(b, "wrap", True)
+                fturns.append(feature_turns(tm) if wrap_b_on else np.zeros(6 * len(tm.faces)))
                 # each sharp edge's rim neighbours (rung 4.3c, slot_line)
-                rims.append(rim_neighbours(tm) if wrap_on else np.full(12 * len(tm.faces), -1, np.int32))
+                rims.append(rim_neighbours(tm) if wrap_b_on else np.full(12 * len(tm.faces), -1, np.int32))
+                # whether the body has any wrap feature at all (rung 4.4a):
+                # k_wrap_detect skips one that has none - exactly the
+                # features its own fturn test would reject, so bit-identical
+                wrap_any.append(int(np.any(fturns[-1] >= math.radians(WRAP_MIN_TURN_DEG))))
                 pts = wp.array(np.asarray(tm.vertices, np.float32), dtype=wp.vec3, device=DEVICE)
                 idx = wp.array(np.asarray(tm.faces, np.int32).flatten(), dtype=wp.int32, device=DEVICE)
                 wm = wp.Mesh(points=pts, indices=idx)
@@ -5233,6 +5284,7 @@ class Solver:
                 self.meshes.append(None)
                 mesh_id.append(0)
                 bound.append(0.0)
+                wrap_any.append(0)
             self.trimeshes.append(tm)
             coms.append(com)
             q = np.asarray(b.quaternion, float)
@@ -5267,6 +5319,7 @@ class Solver:
         self.fturn = wp.array(ft, dtype=f64, device=DEVICE)
         rn = np.concatenate(rims) if rims else np.full(12, -1, np.int32)
         self.rim_nb = wp.array(rn.astype(np.int32), dtype=int, device=DEVICE)
+        self.wrap_any = wp.array(np.array(wrap_any or [0], np.int32), dtype=int, device=DEVICE)
         self.vert_off = wp.array(np.array(vert_off or [0], np.int32), dtype=int, device=DEVICE)
         self.face_off = wp.array(np.array(face_off or [0], np.int32), dtype=int, device=DEVICE)
 
@@ -5912,7 +5965,7 @@ class Solver:
         wp.launch(k_wrap_detect, dim=self.n, device=DEVICE, inputs=[
             self.x, self.v, self.dt, self.cable_of, self.c_end, self.rad, self.EA, self.nb, X, Q, self.mesh_id, self.bound,
             self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fturn,
-            self.cand_b, self.cand_o, self.cand_e, self.cand_m, self.wrap_k, self.cand_sd, self.rim_nb])
+            self.cand_b, self.cand_o, self.cand_e, self.cand_m, self.wrap_k, self.cand_sd, self.rim_nb, self.wrap_any])
         wp.launch(k_wrap_share, dim=self.n, device=DEVICE, inputs=[
             self.cable_of, self.c_start, self.c_end, self.x, self.rad, self.EA, X, Q,
             self.cand_b, self.cand_o, self.cand_e, self.cand_m, self.cand_sd,

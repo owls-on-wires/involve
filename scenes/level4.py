@@ -29,6 +29,10 @@ the coupling estimate - from the scene's own particles and mk2's layout).
                          round mk2's filleted web on B (fixed), both ends
                          moved equal and opposite so the cord slides
                          through it at constant length
+    extend(...)          rungs 4.4a / 4.4b: the whole of r4, collapsed, the
+                         drum turned through the stroke - both windings
+    bead_seat(...)       rung 4.4a: a snug string's knot seated on a
+                         sharp-rimmed hole under wraps (the is_bead fix)
 """
 
 import importlib
@@ -699,3 +703,172 @@ def saddle(folder, mu=None, speed=SADDLE_SPEED, settle=SADDLE_SETTLE, ramp=SADDL
     ans = dict(info, mu=m, T0=info["tension"], laid=np.asarray(c.points, float), t_steady=settle + ramp,
                settle=settle, ramp=ramp, steady=steady, speed=speed)
     return sc, ans
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.4: r4 whole, drum-driven - both windings
+# ---------------------------------------------------------------------------
+EXTEND_ADAPTIVE = 1.2       # the adaptive substep's omega dt target: rungs 4.2 - 4.3c's
+EXTEND_HOLD = 0.005         # s held at the stroke's end: stroke_short / _over judge the stack there
+EXTEND_JAM_WINDOW = 5e-3    # s: body_jam's trailing window (rung 4.3's)
+EXTEND_VARIANT = "foot_fairlead"
+# The cable-body coupling is the explicit one (the solver's step 5) at the
+# adaptive substep: on collapsed r4 B is tied to A's top anchor by the
+# shortest run of chain A-C in each column, and the guard reads omega up to
+# ~214,000 rad/s there (rung 4.4a: its over-count, the known limitations),
+# a 5 - 9 us substep.  Three implicit couplings were tried at rung 4.4 and
+# diverged (INVOLVE-GOAL.md, known limitations).
+
+
+def extend(adaptive=None, hold=EXTEND_HOLD, variant=EXTEND_VARIANT, name=None, f0=0.0, f1=1.0, duration=None):
+    """Rung 4.4's scene (4.4a measures it, 4.4b runs it to a pass): the
+    whole of r4 as the exporter writes it
+    (export(sections=4): A, the foot and the bulkhead fixed, the drum
+    driven, B, C and D+tip on rigid slides; on each of the three cord
+    columns the drive and chain A-C as one cable ACE_i - from its pin on
+    the drum's hub, round the A foot's finger, up A's groove, in over A's
+    top hole, down A's chamber, round B's collar (the tackle), up to A's
+    top anchor (a mid-cord pin with its wrap's capacity) and on over B's
+    top hole to C's base - chain B-D BD_i from B's base anchor over C's
+    top to D; and the three blade strings S_i from their pins on the
+    barrel, round the skirt's fairleads, through the bulkhead to their
+    knots on the tip), mk2 as built with the A foot's fingers' fairleads
+    squared to their cords (`variant` EXTEND_VARIANT, foot_fairlead: as
+    built each drive cord turns in its finger groove's floor-and-wall
+    corner, a saddle - mk2 GOAL.md, Involve rung 4.4a; None runs it as
+    built), collapsed (f0 = 0), tier 1, mechanics' friction,
+    the strings laid snug, SolverSettings.wrap (the cords drawn over
+    sharp hole rims at the 0.3 mm spacing: rung 4.1; none on the drum,
+    Body.wrap), the explicit coupling at the exporter's adaptive substep,
+    omega dt `adaptive` (EXTEND_ADAPTIVE).
+
+    The one input is the drum's angle (the exporter's stroke_angle): at
+    rest through the settle, then turned from routes.drum_angle(L, f0)
+    to drum_angle(L, f1) on routes.stroke's trapezoidal profile over L.
+    extension_time, then held `hold` s.  Nothing in the scene says how
+    far any section goes: B rises only as the hub winds in the drive
+    round B's collar, C and D only as the chains lift them, and the
+    strings pay out only as the barrel unwinds.  scenario.expect declares
+    each section's end state (tops_bases at f1 against f0, along z),
+    with the drum as the drive, for body_jam and stroke_short / _over -
+    read by the monitors only (tol and end_tol one particle spacing).
+
+    `duration` cuts the run short (a probe).  Returns (Scene, answer):
+    the exporter's expected() plus the layout, the stroke (table, f(t),
+    times) and the expected travels."""
+    from involve import Scene
+    ex = exporter()
+    mech = ex.mechanics
+    L = ex.layout("r4", variant)
+    tp0, _ = mech.tops_bases(L, f0)
+    tp1, _ = mech.tops_bases(L, f1)
+    st = ex.stroke_angle(L, f0, f1, ex.SETTLE)
+    travel = {k: (tp1[i] - tp0[i]) * 1e-3 for i, k in ((1, "B"), (2, "C"), (3, "D"))}
+    tol = ex.SPACING
+    expect = [{"body": k, "axis": [0.0, 0.0, 1.0], "travel": v, "tol": tol, "drive": {"body": "Drum"},
+               "window": EXTEND_JAM_WINDOW, "end_tol": tol} for k, v in travel.items()]
+    name = name or f"r4_extend_f{f0:g}_{f1:g}" + (f"_{variant}" if variant else "")
+    path, expected = ex.export("r4", sections=4, f0=f0, f1=f1, tier=1, drive="angle", hold=hold, variant=variant,
+                               adaptive=EXTEND_ADAPTIVE if adaptive is None else adaptive, wrap=True, name=name, expect=expect)
+    sc = Scene.load(path)
+    if duration is not None:
+        sc.scenario.duration = float(duration)
+    ans = dict(expected, layout=L, stroke=st, travel=travel, f0=f0, f1=f1, hold=hold, variant=variant)
+    return sc, ans
+
+
+def takeoffs(L, sc):
+    """{cable: (theta, radius, fairlead)} for each cord the drum winds in
+    or pays out: the world angle (rad) of its take-off - where routes.
+    windings has it leave the drum, tangent toward its fairlead (the hub's
+    drive cords toward A's grooves, the barrel's strings toward the
+    skirt's slots: build.tangent_angle, *_DEPARTS) - the winding radius
+    the cord's centre rests at (the hub's or the barrel's, L.r_hub / L.r_w,
+    mm -> m), and the fairlead's body.  A half-plane through the drum's
+    axis at the take-off is fixed in the world; the material crossing it
+    is what the winding has taken in or paid out (rung 2.4's measure)."""
+    exporter()
+    import build
+    out = {}
+    a_h = build.tangent_angle(L.r_hub, L.r_groove)
+    a_b = build.tangent_angle(L.r_w, L.r_skirt_cord)
+    for i, c in enumerate(build.column_angles(L)):
+        out[f"ACE_{i}"] = (math.radians(c - build.HUB_DEPARTS * a_h), L.r_hub * 1e-3, "Foot")
+    for i, a in enumerate(build.blade_string_angles(L)):
+        out[f"S_{i}"] = (math.radians(a - build.BLADE_DEPARTS * a_b), L.r_w * 1e-3, "Bulkhead")
+    return {k: v for k, v in out.items() if any(c.name == k for c in sc.cables)}
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.4a: a snug string's knot seated on a sharp rim, under wraps
+# ---------------------------------------------------------------------------
+BEAD_SECTIONS = 64          # the hole's polygon: tessellated, its rim a ring of sharp edges
+BEAD_RUN = 3e-3             # m of string from the bead down to its held end
+BEAD_SUBSTEP = 5e-6         # s: r4's adaptive substep is 5 - 9 us
+BEAD_DURATION = 0.01        # s: the fault lost the whole tension within 15 us
+
+
+def bead_seat(folder, wrap=True, run=BEAD_RUN, substep=BEAD_SUBSTEP, duration=BEAD_DURATION,
+              sections=BEAD_SECTIONS):
+    """Rung 4.4a's bead regression: one of r4's blade strings at its knot,
+    alone.  A fixed plate the tip's thickness (L.p.tip_thickness) with a
+    round hole of mk2's cord_hole_diameter (level1.holed_plate, a
+    `sections`-gon: its rims are rings of sharp edges, 90 deg turns, which
+    SolverSettings.wrap makes wrap features); the knot's bead - the
+    exporter's own knot feature on S_0, its diameter read from
+    intended_routes - seated on the hole's top rim, its centre
+    sqrt(R_b^2 - R_h^2) above the top face (R_h the polygon's apothem, the
+    rim's edges); the string straight down the hole's axis, `run` m, to a
+    fixed end.  The cord is mk2's (scene.cord: d, EA, density), laid at
+    the exporter's snug tension (scene.snug, the strings' 1 % of the hub's
+    running tension) with mechanics' cord-on-section friction.  No gravity,
+    nothing moves: the answer is the lay itself - every segment carries the
+    pretension and the bead stays on its seat.
+
+    The fault it guards (solver.is_bead): to rung 4.3c the bead, whose
+    nearest feature is the rim's sharp edge and whose depth was inside
+    wrap_owned's band, was left to the wraps, which hold only the cord's
+    radius - so nothing held it, and the tension went within 15 us.
+    Returns (Scene, answer)."""
+    from involve import Scene
+    import level1
+    import numpy as np
+    ex = exporter()
+    L = ex.layout("r4", None)
+    p = L.p
+    cd = ex.cord(L)
+    d = float(cd["diameter"])
+    _, feats = ex.intended_routes(L, 0.0, "r4", 1)["S_0"]
+    (kn,) = [f for f in feats.values() if f["type"] == "knot"]
+    R_b = float(kn["diameter"]) / 2
+    R_h = p.cord_hole_diameter * 1e-3 / 2
+    h = p.tip_thickness * 1e-3 / 2
+    if not d / 2 < R_h < R_b:
+        raise ValueError("the bead must not fit the hole, and the cord must")
+    os.makedirs(folder, exist_ok=True)
+    tm = level1.holed_plate(R_h, 4 * R_b, 2 * h, sections)
+    assert tm.is_watertight and tm.is_volume
+    tm.export(os.path.join(folder, "plate.stl"))
+    z_bead = h + math.sqrt(R_b ** 2 - R_h ** 2)
+    run = round(run / ex.SPACING) * ex.SPACING
+    T0 = float(ex.snug(L))
+    mu = p.lip_friction                 # export()'s cord-on-section friction
+    sc = Scene()
+    sc.scenario.gravity = [0.0, 0.0, 0.0]
+    sc.scenario.duration = duration
+    sc.solver.spacing = ex.SPACING
+    sc.solver.substep = substep
+    sc.solver.theta = 1.0
+    sc.solver.friction_iterations = 8   # export()'s
+    sc.solver.crease = True
+    sc.solver.wrap = bool(wrap)
+    sc.add_body(name="plate", kind="fixed", mesh="plate.stl", material="section")
+    sc.set_friction("cord", "section", mu)
+    hole = {"body": "plate", "point": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0]}
+    sc.add_cable(name="S", points=[[0.0, 0.0, z_bead - run], [0.0, 0.0, z_bead]], diameter=d, EA=float(cd["EA"]),
+                 density=float(cd["density"]), material="cord", pretension=T0,
+                 features=[{"type": "fixed", "s": 0.0},
+                           {"type": "knot", "s": run, "diameter": 2 * R_b, "hole": hole}])
+    sc.save(os.path.join(folder, "bead.json"))
+    return sc, {"T0": T0, "z_bead": z_bead, "R_b": R_b, "R_h": R_h, "run": run, "mu": mu, "EA": float(cd["EA"]),
+                "bead_point": np.array([0.0, 0.0, z_bead])}

@@ -1839,3 +1839,350 @@ def test_4_3c_tackle(tmp_path):
     assert "penetration" not in events
     assert "cable_slack" not in events
     assert not events, sorted(events)
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.4: r4 whole, drum-driven - both windings
+# ---------------------------------------------------------------------------
+def _takeoff_crossing(x, sigma, theta, r_drum, band=0.5e-3):
+    """Where a cord wound on a drum crosses the world half-plane through
+    the drum's axis (z) at angle `theta` - its take-off - nearest its
+    free run: (material coordinate, segment index).  x the cord's
+    particles from its pin on the drum (index 0) on; only the stretch of
+    them that rests on the drum counts (radius within `band` of the
+    winding radius, up to where the free run leaves it).  Linear in angle
+    between particles.  With no crossing - the pin standing at or just past
+    the take-off (the hub collapsed, the barrel extended: no cord wound) -
+    the first segment's line is extended to it, so the reading runs on
+    through zero wound cord."""
+    # The wound stretch ends where the cord first stands OUT from the
+    # winding radius by more than `band` (its free run leaving the drum).
+    # Only outward: a particle can be no deeper than a cord radius under
+    # r_drum without being inside the drum, which is the penetration
+    # monitor's to judge, not this measure's.  (Attempt 2 of rung 4.4,
+    # 2026-11-06, run3 on a discarded inertial coupling: a string's
+    # particle 1 read 0.74 mm under r_w, |r - r_drum| > band cut the
+    # stretch to the pin alone and the crossing indexed past it.  The pin
+    # stands on the groove's floor - solid from 0.02 mm to beyond 1.5 mm
+    # under the cord's centre, no anchor hole within 17 deg or 1 mm of it
+    # (out/r44a/anchor.py) - so that particle was 0.56 mm inside the
+    # barrel: the discarded mode's penetration, not geometry.  Rung 4.4a's
+    # explicit run never put one 0.1 mm under r_w: out/r44a/measure.txt.)
+    r = np.hypot(x[:, 0], x[:, 1])
+    off = np.nonzero(r - r_drum > band)[0]
+    n = int(off[0]) if len(off) else len(x)
+    # the pin's own segment always counts: with no cord wound (the barrel
+    # paid out) the crossing is on its line, extended (below)
+    n = max(n, 2)
+    w = np.angle(np.exp(1j * (np.arctan2(x[:n, 1], x[:n, 0]) - theta)))
+    cr = np.nonzero((np.sign(w[:-1]) != np.sign(w[1:])) & (np.abs(w[:-1]) < 0.5) & (np.abs(w[1:]) < 0.5))[0]
+    i = int(cr.max()) if len(cr) else 0
+    f = w[i] / (w[i] - w[i + 1])
+    return float(sigma[i] + f * (sigma[i + 1] - sigma[i])), i
+
+
+def _run_extend(sc, ans):
+    """Run rung 4.4's scene for its duration.  Every substep: each blade
+    string's largest segment tension.  Every output frame: the body poses,
+    the drum's angle and the cords' torque on it (T_cable about z), and
+    for each wound cord its take-off crossing (_takeoff_crossing: the
+    material coordinate, the tension there), its oblique run (the
+    geometric length from the crossing point to the first particle on its
+    fairlead) and, for the drive cords, sum T l0 / EA from the take-off to
+    A's anchor pin (the stretch term of drive_path_error).  Returns
+    (frames, string peaks [(t, max over strings)], events, info)."""
+    from involve.monitors import Monitors
+    from involve.solver import Solver
+    L = ans["layout"]
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    n = sol.n
+    bi = sol.body_index
+    tk = level4.takeoffs(L, sc)
+    info_of = {i["name"]: i for i in sol.cable_info}
+    EA = sc.cables[0].EA
+    a_pin = {}
+    for c, info in zip(sc.cables, sol.cable_info):
+        if c.name.startswith("ACE"):
+            a_pin[c.name] = [k for f, k in info["features"] if f.get("type") == "pin" and f.get("body") == "A"][0]
+    s_rng = [(info_of[k]["start"], info_of[k]["end"]) for k in tk if k.startswith("S_")]
+    ex = level4.exporter()
+    routes_ = ex.intended_routes(L, ans["f0"], "r4", len([c for c in sc.cables if c.name.startswith("ACE")]))
+    corner = {}
+    for k in tk:
+        W, feats = routes_[k]
+        j = [i for i, f in feats.items() if f["type"] == "bend"]
+        assert len(j) == 1, (k, j)
+        corner[k] = np.asarray(W[j[0]], float) * 1e-3
+
+    def frame(st):
+        out = {"t": st["t"], "dt": sol.dt, "z": {k: float(st["X"][bi[k]][2]) for k in ("B", "C", "D")},
+               "angle": float(st["angle"][bi["Drum"]]), "tau": float(st["T_cable"][bi["Drum"]][2]), "cords": {}}
+        for k, (th, rd, fl) in tk.items():
+            a, b = info_of[k]["start"], info_of[k]["end"]
+            x = st["x"][a:b]
+            l0 = st["l0"][a:b - 1]
+            sig = np.r_[0.0, np.cumsum(l0)]
+            T = st["tension"][a:b - 1]
+            s_t, i = _takeoff_crossing(x, sig, th, rd)
+            f = (s_t - sig[i]) / l0[i]
+            p_t = x[i] + f * (x[i + 1] - x[i])
+            # the oblique run: straight from the crossing to the fairlead's
+            # corner (the route's `bend` waypoint, fixed in the world) - a
+            # free run is straight, and the corner's distance changes as
+            # the run does (the bend's tangent point moves by a second-
+            # order amount as the fleet changes)
+            obl = float(np.linalg.norm(corner[k] - p_t))
+            d = {"sigma": s_t, "T": float(T[i]), "oblique": obl}
+            if k in a_pin:
+                p = a_pin[k]
+                d["S"] = float(np.sum(T[i:p] * l0[i:p]) / EA)     # from the take-off's segment to A's pin
+                d["S"] -= float(T[i] * l0[i] * f / EA)            # less the part of its segment behind the crossing
+            out["cords"][k] = d
+        return out
+    st = sol.state()
+    mon.check(st)
+    frames = [frame(st)]
+    peaks = []
+    t0 = time.time()
+    k = 0
+    # an output frame every 1 / output_rate: at the adaptive substep each
+    # interval's end (at_interval_end), at a fixed one every per_frame
+    # substeps
+    per_frame = int(round(1.0 / (sc.scenario.output_rate * sol.dt)))
+    if sol.adaptive is None:
+        assert abs(per_frame * sol.dt * sc.scenario.output_rate - 1.0) < 1e-9, (per_frame, sol.dt)
+    while sol.time < sc.scenario.duration - 1e-12:
+        sol.substep()
+        k += 1
+        T = sol.tension.numpy()[:n]
+        peaks.append((sol.time, max(float(T[a:b - 1].max()) for a, b in s_rng)))
+        if sol.at_interval_end if sol.adaptive is not None else k % per_frame == 0:
+            st = sol.state()
+            mon.check(st)
+            frames.append(frame(st))
+    wall = time.time() - t0
+    events = {}
+    for e in mon.events:
+        events.setdefault(e.monitor, []).append(e)
+    return frames, np.array(peaks), events, {"wall": wall, "substeps": k, "n": n, "mon": mon, "sol": sol}
+
+
+@pytest.mark.skip(reason="rung 4.4b's draft: the whole stroke at the explicit coupling's measured runtime "
+                         "(rung 4.4a's projection, INVOLVE-GOAL.md design record)")
+def test_4_4_extend():
+    """Rung 4.4: r4 whole, drum-driven - both windings (level4.extend: the
+    exporter's whole r4, mk2 as built with the A foot's fingers' fairleads
+    squared to their cords (variant foot_fairlead: as built each drive
+    turns in its finger groove's floor-and-wall corner - mk2 GOAL.md,
+    Involve rung 4.4), collapsed, tier 1, mechanics'
+    friction, the strings laid snug, wraps on, adaptive substep at omega
+    dt 1.2; the drum turned from routes.drum_angle(L, 0) to (L, 1) on
+    routes.stroke over L.extension_time after the 20 ms settle, then held
+    5 ms).  Nothing in the scene says how far anything moves.
+
+    Pass:
+    - string payout, the material crossing each string's barrel take-off
+      (_takeoff_crossing: the half-plane through the axis at the take-off,
+      fixed in the world; rest length times 1 + T / EA at the crossing,
+      the tension mean over the stroke), equals windings_at(L, 1).payout -
+      windings_at(L, 0).payout within 0.5 mm; the hub intake likewise
+      (.intake).  windings_at counts each cord's oblique run from its
+      take-off to its fairlead, which shortens as the take-off walks up
+      its zone - geometry the material crossing at the take-off cannot
+      see; the measure is the crossing plus mechanics' own oblique term
+      (windings_at less the helix turned, per_turn x turns x f), so the
+      comparison is of what crosses the take-off;
+    - the strings below 1 % of L.run_hub_tension throughout the extension
+      (from the drum's start to the stroke's end, every substep, every
+      string segment) - see the comment at the assertion;
+    - drive_path_error as plan section 2 defines it, per column: e_c =
+      (I_c - dO_c - dS_c - tackle dB) moving / tackle, I_c the hub intake
+      at the take-off (rest length), dO_c the oblique run's shortening
+      (geometric, take-off to the finger's corner),
+      dS_c the change of sum T l0 / EA from the take-off to A's anchor, dB
+      B's travel; the oblique run measured straight from the take-off's
+      crossing to the fairlead's corner (the route's bend waypoint) - against L.drive_path_residual[c] within 0.5 mm;
+    - every section in step within 1 mm at every output: C's and D's
+      travel against tops_bases' at the extension B's travel stands for
+      (C 2 d, D 3 d for B's d);
+    - cable_off_groove and cable_climb silent; penetration silent;
+      cable_slack silent on every drive and chain run (scenario.taut; the
+      strings' slack is not an event, A.2);
+    - the drum torque from the cords (T_cable about the axis), mean over
+      the constant-speed part of the stroke, within 20 % of mechanics'
+      running drum torque less the no-back and washer terms - see the
+      comment at the assertion for which loads.
+    Printed: ms a substep, the substep history, wall time, every event."""
+    sc, ans = level4.extend()
+    ex = level4.exporter()
+    mech = ex.mechanics
+    L = ans["layout"]
+    p = L.p
+    st = ans["stroke"]
+    t0, T_st, t_end = st["t0"], st["T"], st["t_end"]
+    f_of = np.array(st["f"])
+    from involve.check import path_invalid
+    assert path_invalid(sc) == []
+    frames, peaks, events, info = _run_extend(sc, ans)
+    dts = np.array([f["dt"] for f in frames[1:]])
+    print(f"\n  r4 extend: {info['n']} particles, {info['substeps']} substeps ({info['wall']:.1f} s wall, "
+          f"{info['wall'] / info['substeps'] * 1e3:.2f} ms each), dt {dts.min() * 1e6:.2f} .. {dts.max() * 1e6:.2f} us; "
+          f"events {sorted(events)}")
+    for q in (0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0):
+        i = min(len(dts) - 1, int(q * (len(dts) - 1)))
+        print(f"    substep at t {frames[i + 1]['t'] * 1e3:7.2f} ms: {dts[i] * 1e6:.2f} us")
+    for m, evs in events.items():
+        for e in evs[:6]:
+            print(f"    {m} t {e.t * 1e3:.3f} ms {e.cable} {e.body} {e.detail}")
+    i0 = max(i for i, f in enumerate(frames) if f["t"] <= t0 + 1e-12)        # the drum's start
+    i1 = min(i for i, f in enumerate(frames) if f["t"] >= t_end - 1e-12)     # the stroke's end
+    F0, F1 = frames[i0], frames[i1]
+    EA = sc.cables[0].EA
+    # the windings
+    w0, w1 = mech.windings_at(L, ans["f0"]), mech.windings_at(L, ans["f1"])
+    wf = L.winding_fit
+    df = ans["f1"] - ans["f0"]
+    helix = {"S": wf.per_turn_barrel * L.turns * df, "ACE": wf.per_turn_hub * L.turns * df}
+    want = {"S": w1.payout - w0.payout, "ACE": w1.intake - w0.intake}
+    oblique_mech = {"S": want["S"] - helix["S"], "ACE": want["ACE"] - helix["ACE"]}
+    run = [f for f in frames[i0:i1 + 1]]
+    moving = L.n - 1
+    k_t = p.tackle_ratio
+    dB = F1["z"]["B"] - F0["z"]["B"]
+    resid = L.drive_path_residual
+    wind_err = {}
+    for k in sorted(F0["cords"]):
+        kind = k.split("_")[0]
+        Tm = np.mean([f["cords"][k]["T"] for f in run])
+        ds = F1["cords"][k]["sigma"] - F0["cords"][k]["sigma"]
+        crossed = (-ds if kind == "S" else ds) * (1.0 + Tm / EA) * 1e3            # mm
+        meas = crossed + oblique_mech[kind]
+        wind_err[k] = meas - want[kind]
+        o0, o1 = F0["cords"][k]["oblique"] * 1e3, F1["cords"][k]["oblique"] * 1e3
+        print(f"  {k}: crossed the take-off {crossed:.4f} mm (helix turned {helix[kind]:.4f}); + mechanics' oblique "
+              f"{oblique_mech[kind]:+.4f} = {meas:.4f} against windings_at {want[kind]:.4f} ({wind_err[k] * 1e3:+.1f} um); "
+              f"oblique run measured {o0:.4f} -> {o1:.4f} mm ({o1 - o0:+.4f}, mechanics' {(-oblique_mech[kind] if kind == 'ACE' else oblique_mech[kind]) * -1:+.4f})")
+    # drive_path_error (plan section 2)
+    dpe = {}
+    for c, k in enumerate(sorted(x for x in F0["cords"] if x.startswith("ACE"))):
+        I = (F1["cords"][k]["sigma"] - F0["cords"][k]["sigma"]) * 1e3
+        dO = (F0["cords"][k]["oblique"] - F1["cords"][k]["oblique"]) * 1e3
+        dS = (F1["cords"][k]["S"] - F0["cords"][k]["S"]) * 1e3
+        e = (I - dO - dS - k_t * dB * 1e3) * moving / k_t
+        dpe[k] = (e, resid[c])
+        print(f"  drive_path_error {k}: I {I:.4f} - dO {dO:.4f} - dS {dS:.4f} - {k_t:g} x dB {dB * 1e3:.4f} -> "
+              f"{e:+.4f} mm at the tip against mechanics' residual {resid[c]:+.4f} ({e - resid[c]:+.4f})")
+    # in step, at every output: each section against tops_bases at B's extension
+    tp0, _ = mech.tops_bases(L, ans["f0"])
+    tp1, _ = mech.tops_bases(L, ans["f1"])
+    worst = {"C": 0.0, "D": 0.0}
+    for f in frames:
+        zB = (f["z"]["B"] - frames[0]["z"]["B"]) * 1e3
+        fB = ans["f0"] + zB / (tp1[1] - tp0[1]) * df
+        tpf, _ = mech.tops_bases(L, fB)
+        for j, s in ((2, "C"), (3, "D")):
+            d = (f["z"][s] - frames[0]["z"][s]) * 1e3 - (tpf[j] - tp0[j])
+            if abs(d) > abs(worst[s]):
+                worst[s] = d
+    trav = {s: (frames[-1]["z"][s] - frames[0]["z"][s]) * 1e3 for s in ("B", "C", "D")}
+    print(f"  in step: C {worst['C'] * 1e3:+.1f} um, D {worst['D'] * 1e3:+.1f} um at worst; final travels B "
+          f"{trav['B']:.4f} C {trav['C']:.4f} D {trav['D']:.4f} mm against tops_bases {tp1[1] - tp0[1]:.4f} / "
+          f"{tp1[2] - tp0[2]:.4f} / {tp1[3] - tp0[3]:.4f}")
+    # the strings during the extension
+    ext = (peaks[:, 0] > t0) & (peaks[:, 0] <= t_end + 1e-12)
+    s_lim = 0.01 * L.run_hub_tension
+    s_max = float(peaks[ext, 1].max())
+    j = int(np.argmax(np.where(ext, peaks[:, 1], -np.inf)))
+    late = ext & (peaks[:, 0] > t0 + 0.01)
+    print(f"  strings: largest segment tension over the extension {s_max:.5f} N at {peaks[j, 0] * 1e3:.3f} ms "
+          f"({s_max / s_lim * 100:.1f} % of 1 % of run_hub_tension {s_lim:.5f} N; laid at snug {ex.snug(L):.5f} N); "
+          f"after the first 10 ms {peaks[late, 1].max():.5f} N; at the end {peaks[-1, 1]:.6f} N")
+    # the drum torque, over the constant-speed part of the stroke
+    a = p.accel_time
+    cruise = [f for f in frames if t0 + a <= f["t"] <= t0 + T_st - a]
+    tau = -float(np.mean([f["tau"] for f in cruise]))
+    tau_L = L.drum_torque_run - L.noback_drag - L.washer_drag_run
+    bd = {b.name: b for b in sc.bodies}
+    G = -float(sc.scenario.gravity[2])
+    P = -sum(float(ld["force"][0][3]) for ld in sc.scenario.loads if ld["body"] == "D")
+    cols = len([c for c in sc.cables if c.name.startswith("ACE")])
+    R = [0.0] + [bd[k].mass * G / cols for k in ("B", "C", "D")]
+    mu = [float(m) for a_, b_, m in sc.friction if {a_, b_} == {"cord", "section"}][0]
+    mu_f = [float(m) for a_, b_, m in sc.friction if {a_, b_} == {"cord", "fairlead"}][0]
+    _, _, T_h, _ = mech._solve_cascade(L, P / cols, R, +1, mu)
+    tau_scene = cols * T_h * math.exp(mu * math.pi) * math.exp(mu_f * math.pi / 2) * L.r_hub * 1e-3
+    print(f"  drum torque from the cords over the cruise ({len(cruise)} frames): {tau * 1e3:.4f} mN m; "
+          f"L.drum_torque_run less no-back and washer {tau_L * 1e3:.4f} ({(tau / tau_L - 1) * 100:+.1f} %); "
+          f"the same expression under the scene's loads {tau_scene * 1e3:.4f} ({(tau / tau_scene - 1) * 100:+.1f} %)")
+    os.makedirs(os.path.join(os.path.dirname(__file__), "..", "out", "rung4.4"), exist_ok=True)
+    np.savez(os.path.join(os.path.dirname(__file__), "..", "out", "rung4.4", "extend.npz"),
+             t=[f["t"] for f in frames], dt=[f["dt"] for f in frames],
+             z=np.array([[f["z"][s] for s in ("B", "C", "D")] for f in frames]),
+             angle=[f["angle"] for f in frames], tau=[f["tau"] for f in frames], peaks=peaks)
+    # --- the criteria
+    for k, e in wind_err.items():
+        assert abs(e) < 0.5, (k, e)
+    for k, (e, r_) in dpe.items():
+        assert abs(e - r_) < 0.5, k
+    for s, d in worst.items():
+        assert abs(d) < 1.0, s
+    # The strings: "below 1 % of run_hub_tension throughout the extension".
+    assert s_max < s_lim
+    # The drum torque (reported; 20 %).
+    assert abs(tau / tau_scene - 1) < 0.20
+    for m in ("penetration", "cable_slack", "cable_off_groove", "cable_climb"):
+        assert m not in events, m
+    # pin_ratio (not one of the rung's criteria, checked as rung P.6 checks
+    # it): it fires only where the exporter's frictionless statics need more
+    # than a pin's wrap declares - A's top anchor at the collapsed start, P.6's
+    # mk2 finding - and no other pin
+    fired = {(e.cable, round(e.detail["s"], 6)) for e in events.get("pin_ratio", [])}
+    caps = {(c.name, round(f["s"], 6)): f["capacity"] for c in sc.cables for f in c.features
+            if f.get("type") == "pin" and f.get("capacity") is not None}
+    want_fire = set()
+    for k, ratio in ans["pin_ratio"].items():
+        cname, s_ = k.split("@")
+        key = (cname, round(float(s_), 6))
+        if key in caps and max(ratio, 1.0 / ratio) > caps[key]:
+            want_fire.add(key)
+    print(f"  pin_ratio fired at {sorted(fired)} (first {min((e.t for e in events.get('pin_ratio', [])), default=None)} s), "
+          f"statics over capacity at {sorted(want_fire)}")
+    assert fired <= want_fire
+
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.4a: the knot's bead is never left to the wraps
+# ---------------------------------------------------------------------------
+def test_4_4a_bead(tmp_path):
+    """A snug string knotted through a sharp-rimmed hole keeps its tension
+    (level4.bead_seat: one of r4's blade strings at its knot - mk2's cord,
+    the exporter's bead and snug tension, a cord_hole_diameter hole in a
+    plate the tip's thickness, its rims a 64-gon's sharp edges - with
+    SolverSettings.wrap on; no gravity, nothing moved).  Laid at the
+    pretension T0 with the bead on its seat, the lay is the answer: every
+    segment at every substep within 1 % of T0, and the bead within the
+    penetration target of where it was laid (the rim's seat, derived in
+    the scene).  To rung 4.3c the bead - nearest feature the rim's sharp
+    edge, inside wrap_owned's band - was left to the wraps, which hold only
+    the cord's radius: on this scene the tension fell to 0 within the run
+    (and on r4 the strings' 27.6 mN went within 15 us).  The control, wrap
+    off, must hold the same."""
+    from involve.solver import Solver
+    for wrap in (True, False):
+        sc, ans = level4.bead_seat(str(tmp_path / f"bead_{wrap}"), wrap=wrap)
+        sol = Solver(sc)
+        n = sol.n
+        k_bead = int(np.argmax(sol.rad.numpy()[:n]))
+        T_lo, T_hi, dz = np.inf, -np.inf, 0.0
+        while sol.time < sc.scenario.duration - 1e-12:
+            sol.substep()
+            T = sol.tension.numpy()[:n - 1]
+            T_lo, T_hi = min(T_lo, float(T.min())), max(T_hi, float(T.max()))
+            dz = max(dz, float(np.linalg.norm(sol.x.numpy()[k_bead] - ans["bead_point"])))
+        print(f"\n  bead seat, wrap {wrap}: {n} particles, T {T_lo:.6f} .. {T_hi:.6f} N against the laid "
+              f"{ans['T0']:.6f}; the bead moved {dz * 1e9:.3f} nm")
+        assert k_bead == n - 1
+        assert abs(T_lo / ans["T0"] - 1) < 0.01 and abs(T_hi / ans["T0"] - 1) < 0.01, wrap
+        assert dz < sc.solver.penetration_target, wrap
