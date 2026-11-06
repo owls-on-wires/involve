@@ -35,6 +35,10 @@ points in float64): on rung 2.4's hand-laid climb the two agree within
 1 um (tests/test_tools.py), the difference being the mesh's facets (0.06
 um of chord sag on the 1024-column drum).
 
+`taut_particles` (rung P.6) lays the particles from a taut route, refined
+at its contacts; `even_particles` (rung 4.3b) at one spacing all along,
+for a cord that will slide through its contacts.
+
 `held` points are kept where they are (pins, fixed ends, beads on their
 seats): the route is relaxed run by run between them, each run's ends
 held.  A point is projected only against the faces near it - every face
@@ -369,6 +373,49 @@ def taut_particles(points, meshes, radius, spacing, fine, held=None, tol=1e-10, 
         X[a:b + 1] = R
     X, held = _coarsen_free(X, held, mqs, radius, touch, spacing)
     return X, held, residual(X, mqs, radius, touch, held)
+
+
+def even_particles(points, meshes, radius, spacing, tol=1e-13, rounds=400, passes=10):
+    """A route (a taut lay, e.g. taut()'s, its two ends held) laid as
+    particles at ONE spacing all along it: resampled at `spacing`, then
+    relaxed by taut's passes, each round shifting the points' arc
+    positions (their `frac`) by the chord error accumulated before them, so
+    the chords converge to equal lengths, until no point moves more than
+    `tol` and the chords are equal to `tol`, or `rounds` are done.  Returns
+    (particles, residual - see residual()).
+
+    Why (rung 4.3b), against taut_particles: that lays a contact at a third
+    of the spacing (refine_near) and the free runs at the spacing, right
+    for a cord that stays where it is laid; but a cord that SLIDES through
+    its contacts carries its segments - their rest lengths - with it, and
+    the free runs' longer segments, drawn into a turn, cut its corner by
+    more (a chord's sag goes as its length squared).  On mk2's tackle U
+    (0.2 mm segments laid round the 0.72 mm offset of the web's fillet, 0.3
+    mm strands) the U lost 7.6 um of length as the strands' segments slid
+    in, and the cord's tension fell 15 % over 25 ms of slide.  Laid at one
+    spacing, every segment is the same material length, so a steady slide
+    is periodic in the spacing.  The evening is on the chords themselves:
+    _relax's own (equal arc along the polyline, then pushed clear) leaves
+    the chords round a turn ~10 % longer than the straight runs', since
+    each push outward lengthens the chords either side."""
+    P0 = np.asarray(points, float)
+    mqs = [m if isinstance(m, MeshQuery) else MeshQuery(m.vertices, m.faces) for m in meshes]
+    proj = Clearance(mqs, radius)
+    P, _ = resample(P0, spacing)
+    n = len(P) - 1
+    if n >= 2:
+        P[1:-1] = proj.clear(P[1:-1], 20)
+    frac = np.linspace(0.0, 1.0, n + 1)
+    for _ in range(rounds if n >= 2 else 0):
+        Q = P.copy()
+        P = _relax(P, proj, passes, 0.5, frac)
+        seg = np.linalg.norm(np.diff(P, axis=0), axis=1)
+        err = seg / seg.mean() - 1.0
+        frac = frac - 0.5 * np.r_[0.0, np.cumsum(err)] / n
+        frac = (frac - frac[0]) / (frac[-1] - frac[0])
+        if np.abs(P - Q).max() < tol and np.ptp(seg) < tol:
+            break
+    return P, residual(P, mqs, radius)
 
 
 def _free(R, mqs, radius, touch):

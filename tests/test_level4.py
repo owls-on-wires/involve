@@ -1171,3 +1171,374 @@ def test_4_3a_as_built(tmp_path):
             assert lp["n"] > 0 and lp["n"] == lp["off"], (t, c)
     assert "penetration" not in events
     assert "cable_overload" not in events
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.3b: the U round B's filleted web (the calibration)
+# ---------------------------------------------------------------------------
+SADDLE_STATES = 3          # states over the steady slide whose length is checked against the taut relaxation
+SADDLE_EVERY = 50          # substeps between the recorded particle positions (the cord slides 25 um between them)
+
+
+def _saddle_run(sc, ans):
+    """Run the saddle calibration (level4.saddle) to its end, recording
+    every substep from the first each segment's tension, every
+    SADDLE_EVERY substeps the particles, and at SADDLE_STATES states evenly
+    over the steady slide the segments' lengths as the solver measures
+    them (Solver.segment_lengths: round any wraps) and which are wrapped.
+    Returns (record, monitors, final particles, wall s)."""
+    from involve.monitors import Monitors
+    from involve.solver import Solver
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    n = sol.n
+    steps = int(round(sc.scenario.duration / sol.dt))
+    k_steady = int(round(ans["t_steady"] / sol.dt))
+    snaps = set(np.linspace(k_steady + 1, steps, SADDLE_STATES).round().astype(int).tolist())
+    rec = {"t": [], "T": [], "tx": [], "x": [], "states": [], "wrapped": 0}
+    t0 = time.time()
+    for k in range(1, steps + 1):
+        sol.substep()
+        if k % 10 == 0:
+            mon.check(sol.state())
+        rec["t"].append(sol.time)
+        rec["T"].append(sol.tension.numpy()[:n - 1].copy())
+        if k % SADDLE_EVERY == 0 or k == steps:
+            rec["tx"].append(sol.time)
+            rec["x"].append(sol.x.numpy().reshape(-1, 3)[:n].copy())
+        if k in snaps:
+            L, on = sol.segment_lengths()
+            rec["wrapped"] = max(rec["wrapped"], int(on[:n - 1].sum()))
+            rec["states"].append({"t": sol.time, "x": sol.x.numpy().reshape(-1, 3)[:n].copy()})
+    wall = time.time() - t0
+    out = {"t": np.array(rec["t"]), "T": np.array(rec["T"]), "tx": np.array(rec["tx"]), "x": np.array(rec["x"]),
+           "states": rec["states"], "wrapped": rec["wrapped"]}
+    return out, mon, sol.x.numpy().copy(), wall
+
+
+def _taut_paths(mq, r, P, M=(8, 16, 32), iters=(3000, 1500, 1000)):
+    """The taut length of each polyline P[i] [S, K, 3] - its ends fixed,
+    the path between them pulled taut while held a cord's radius r clear
+    of the mesh mq, started from the polyline itself (so it keeps the way
+    round the part the polyline takes): each segment split into M[0]
+    pieces, relaxed (each interior point to its neighbours' mean, then
+    pushed out to r from the surface: a relaxation independent of the
+    solver), refined by halving to M[1], M[2], and Richardson-extrapolated
+    from the last two (a polyline with its points on a curve of radius rho
+    is short of it by ~ rho phi dphi^2 / 24: 1/M^2).  Returns (lengths,
+    the extrapolation's correction over the finest level: the reference's
+    own uncertainty)."""
+    S, K, _ = P.shape
+    t = np.arange(M[0]) / M[0]
+    Q = (P[:, :-1, None, :] + (P[:, 1:, None, :] - P[:, :-1, None, :]) * t[None, None, :, None]).reshape(S, -1, 3)
+    Q = np.concatenate([Q, P[:, -1:]], axis=1)
+    out = []
+    for lev, it in enumerate(iters):
+        if lev:
+            R = np.empty((S, 2 * Q.shape[1] - 1, 3))
+            R[:, 0::2] = Q
+            R[:, 1::2] = 0.5 * (Q[:, :-1] + Q[:, 1:])
+            Q = R
+        for _ in range(it):
+            inner = 0.5 * Q[:, 1:-1] + 0.25 * (Q[:, :-2] + Q[:, 2:])
+            sd, _, u, _ = mq.query(inner.reshape(-1, 3), 2 * r)
+            sd = sd.reshape(inner.shape[:2])
+            u = u.reshape(inner.shape)
+            k = np.isfinite(sd) & (sd < r)
+            inner[k] += u[k] * (r - sd[k])[:, None]
+            Q = np.concatenate([Q[:, :1], inner, Q[:, -1:]], axis=1)
+        out.append(np.linalg.norm(np.diff(Q, axis=1), axis=2).sum(1))
+    ext = (4 * out[-1] - out[-2]) / 3
+    return ext, np.abs(ext - out[-1])
+
+
+def _near_mesh(mq, X, reach):
+    """mq cut to the faces within `reach` of the points X (a query's cost is
+    its candidates; the U's relaxation needs only the faces near it), wound
+    as mq is (an open patch's signed volume says nothing of its winding)."""
+    from involve.proximity import MeshQuery, pseudo_normals
+    c = mq.V[mq.F].mean(axis=1)
+    keep = np.zeros(len(c), bool)
+    for k in range(0, len(X), 16):
+        keep |= np.min(np.linalg.norm(c[:, None] - X[None, k:k + 16], axis=2), axis=1) < reach
+    sub = MeshQuery(mq.V, mq.F[keep])
+    sub.F = mq.F[keep]
+    sub.pn = pseudo_normals(sub.V, sub.F)
+    sub.T = sub.V[sub.F]
+    return sub
+
+
+def _arc_of(P, s, X):
+    """The arc position along the polyline P (arc positions s) of the point
+    on it nearest each of X."""
+    a = P[:-1]
+    d = np.diff(P, axis=0)
+    l2 = np.sum(d * d, axis=1)
+    out = np.empty(len(X))
+    for i, x in enumerate(X):
+        u = np.clip(np.sum((x - a) * d, axis=1) / l2, 0.0, 1.0)
+        q = a + d * u[:, None]
+        k = int(np.argmin(np.sum((q - x) ** 2, axis=1)))
+        out[i] = s[k] + u[k] * math.sqrt(l2[k])
+    return out
+
+
+def _saddle_mesh(sc):
+    """B's MeshQuery (CPU) in the scene's world frame, and its trimesh."""
+    import trimesh
+    from involve.proximity import MeshQuery
+    b = sc.bodies[0]
+    tm = trimesh.load(sc.mesh_path(b), force="mesh")
+    return MeshQuery.from_trimesh(tm, b.position, b.quaternion, name=b.name), tm
+
+
+def _facet_turn(sc, tm, P, r):
+    """The largest turn between adjacent facets of B's mesh where the cord
+    lies (faces within a cord radius and 0.1 mm of the laid particles P),
+    over the facets of its tessellated surfaces - pairs turning under the
+    wrap model's WRAP_MIN_TURN_DEG (the features that turn more are edges
+    of the part, not of its tessellation) - and how many of those sharp
+    features there are, convex and concave."""
+    from involve.solver import WRAP_MIN_TURN_DEG
+    pos = np.asarray(sc.bodies[0].position, float)
+    c = tm.triangles_center + pos
+    near = np.zeros(len(c), bool)
+    for k in range(0, len(P), 32):
+        near |= np.min(np.linalg.norm(c[:, None, :] - P[None, k:k + 32], axis=2), axis=1) < r + 0.1e-3
+    adj = tm.face_adjacency
+    sel = near[adj[:, 0]] & near[adj[:, 1]]
+    ang = tm.face_adjacency_angles[sel]
+    cvx = tm.face_adjacency_convex[sel]
+    tess = ang < math.radians(WRAP_MIN_TURN_DEG)
+    return float(ang[tess].max()), int(np.sum(~tess & cvx)), int(np.sum(~tess & ~cvx))
+
+
+def _junction_term(h, rho, phi):
+    """The largest |ln(cos e_near / cos e_far)| of a chord of length h
+    straddling a junction between a straight run and an arc of radius rho
+    (a fillet's tangent line): the chord's elevations off the tangent
+    planes at its two particles, the near one on the straight (from 0 to
+    h before the junction), the far one on the arc - where a particle's
+    frictionless balance puts the tension ratio across it (see
+    test_4_3b_saddle).  On the arc the chord subtends phi, the arc's own
+    particle turn, at both ends: the term is 0."""
+    from scipy.optimize import brentq
+    best = 0.0
+    for k in range(1, 400):
+        x = h * k / 400
+        psi = brentq(lambda q: math.hypot(rho * math.sin(q) + x, rho * (1 - math.cos(q))) - h, 0.0, phi + 1e-9)
+        beta = math.atan2(rho * (1 - math.cos(psi)), rho * math.sin(psi) + x)
+        best = max(best, abs(math.log(math.cos(beta) / math.cos(psi - beta))))
+    return best
+
+
+def _saddle_geometry(ans):
+    """The laid geometry: arc positions s of the laid particles from the
+    drawn end, Theta (the turn accumulated from the drawn end up to and
+    including each particle), the total, the largest particle turn
+    phi_max, the turn's radius rho (an arc's particles at chord h turn
+    phi_max: rho = h / (2 sin(phi_max / 2))) and the junctions' arc
+    positions (where the laid turns go from a straight run's, under
+    phi_max / 2, to an arc's, over it, or back)."""
+    P = ans["laid"]
+    turn = np.asarray(ans["turn"])
+    s = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+    th = np.cumsum(turn)
+    phi_max = float(turn.max())
+    rho = ans["spacing"] / (2 * math.sin(phi_max / 2))
+    on = turn > phi_max / 2
+    jun = np.array([s[i + 1] if on[i + 1] else s[i] for i in range(len(turn) - 1) if on[i] != on[i + 1]])
+    return s, th, float(th[-1]), phi_max, rho, jun
+
+
+@pytest.mark.parametrize("case", ["mechanics", "frictionless"])
+def test_4_3b_saddle(tmp_path, case):
+    """Rung 4.3b's calibration: a cord slid round the tackle's U on mk2's
+    filleted, parallel-walled web (level4.saddle; the exporter's
+    scene.saddle: B as mk2 now builds it - F3 fixed by a web that carries
+    a tackle_fillet_cord_radii fillet at each base corner, the drive slots'
+    walls parallel to the web's mid-line so the fillets' axis is the loop's
+    normal, mk2 mechanics._tackle - fixed; the ACE cord laid through the U
+    by the exporter's own lay() at mechanics' running hub tension, at the
+    solver's spacing all along; both ends moved equal and opposite, 0.1
+    m/s after a minimum-jerk ramp, 25 ms of steady slide), at mechanics'
+    cord-section friction and frictionless.  The wrap model is on, as HEAD
+    has it: the fillets' facets turn under WRAP_MIN_TURN_DEG, so the U is
+    plain particle contact on a finely faceted surface.
+
+    The reference: the smooth capstan profile T_in e^(mu Theta_fed(s)) -
+    T_in the fed run's tension (its last segment, this substep),
+    Theta_fed the laid particles' turning angles accumulated from the fed
+    end to the segment's place on the laid path.  The ripple bound, from
+    the discretisation, each term a property of the scene (none chosen):
+    - the capstan staircase: friction acts at particles, each taking the
+      ratio e^(mu phi_j) of its own turn, and a moving segment's place
+      among the laid turns is known to one particle: mu phi_max, phi_max
+      the laid particles' largest turn;
+    - the chords: frictionless, a particle balances the components of its
+      two segments' tensions along its contact's tangent plane, so the
+      ratio across it is cos(e_1) / cos(e_2), e_1, e_2 their elevations off
+      that plane.  Telescoped along the cord, ln(T / T_in) is the sum over
+      the chords before the segment of ln(cos e_far / cos e_near) - zero
+      for a chord whose two particles lie on one arc or one straight run,
+      at most J for one straddling a junction between a run and an arc
+      (_junction_term: the spacing h against the turn's radius rho) - plus
+      the segment's own elevation off its fed-side particle, at most
+      ln(1 / cos(phi_max / 2)) (a chain on an arc carries 1 / cos(phi /
+      2) of the tension of the straight run into it while a particle sits
+      on the tangent line);
+    - the facets: a particle on a facet is pushed along the facet's
+      normal, off the true surface's by up to half the facet turn delta
+      (the largest turn between adjacent facets where the cord lies,
+      _facet_turn), a tension ratio of ~(1 + phi sin(delta)) across it;
+      summed over the particles from the fed end, at most sin(delta)
+      (Theta_fed + phi_max) - every particle tilted the same way.
+    |ln(T / T_in) - mu Theta_fed| <= mu phi_max + ln(1 / cos(phi_max /
+    2)) + J n_fed + sin(delta) (Theta_fed + phi_max), n_fed the
+    junctions on the fed side of the segment (within a spacing).
+
+    Pass:
+    (a) over the steady slide, every segment's tension within that bound
+        of the smooth profile, at every substep;
+    (b) the cord lies on the taut path through the U: at SADDLE_STATES
+        states over the steady slide, the length through its particles -
+        each segment taken as the taut path between its own two
+        particles against B's mesh (_taut_paths) - equals the taut-string
+        relaxation of the whole U between its two end particles within
+        nanometres: within the relaxations' own uncertainty (their
+        Richardson corrections) plus the particles' measured depth in
+        the surface x their turn.  Why not the solver's own measure (its
+        chords) against the relaxation, as the rung's text has it: on a
+        smooth fillet at a spacing near the cord's turn radius the chords
+        are short of the arc by sum rho phi^3 / 24, micrometres, a
+        property of a polyline and not of the cord (rung 4.1's corner
+        compared the chords only because its wraps make the chords the
+        cord's path round a sharp edge).  The same property - the length
+        the cord takes through the U is the taut length - checked on the
+        cord's path between its particles; the chords' deficit is printed;
+    (c) no single-substep spike: from the first substep to the last, no
+        segment's tension changes in one substep by more than its whole
+        ripple band (the bound at its laid place x its tension);
+    (d) bit-deterministic (the mechanics case): the run twice, the same
+        tensions and final particles, byte for byte;
+    (e) frictionless: T_out = T_in - |ln(T_out / T_in)| within the bound
+        at the whole turn, at every substep of the steady slide, and the
+        means over it printed;
+    and penetration, cable_slack silent."""
+    mu = None if case == "mechanics" else 0.0
+    sc, ans = level4.saddle(str(tmp_path / "saddle"), mu=mu)
+    mq, tm = _saddle_mesh(sc)
+    r = ans["radius"]
+    h = ans["spacing"]
+    laid = ans["laid"]
+    s_l, th_l, Theta, phi_max, rho, jun = _saddle_geometry(ans)
+    S = float(s_l[-1])
+    alpha, sharp_cvx, sharp_ccv = _facet_turn(sc, tm, laid, r)
+    delta = alpha / 2
+    J = _junction_term(h, rho, phi_max)
+    B0 = math.log(1.0 / math.cos(phi_max / 2))
+    m = ans["mu"]
+    print(f"\n  mu {m:g}, laid tension {ans['T0']:.4f} N, {len(laid)} particles at {h * 1e3:.2f} mm, "
+          f"cord radius {r * 1e3:.3f} mm, fillet {ans['fillet'] * 1e3:.3f} mm, return {ans['return_deg']:g} deg; "
+          f"dt {sc.solver.substep:.3g} s")
+    print(f"  laid turn {math.degrees(Theta):.3f} deg (e^(mu Theta) {math.exp(m * Theta):.5f}), largest particle "
+          f"turn {math.degrees(phi_max):.3f} deg, turn radius {rho * 1e3:.4f} mm, junctions at "
+          f"{np.round(jun * 1e3, 3).tolist()} mm from the drawn end")
+    print(f"  facets where the cord lies turn up to {math.degrees(alpha):.3f} deg (sharp features within 0.1 mm: "
+          f"{sharp_cvx} convex, {sharp_ccv} concave edges); terms: mu phi_max {m * phi_max:.5f}, "
+          f"ln(1/cos(phi_max/2)) {B0:.5f}, J {J:.5f} a junction, sin(delta) {math.sin(delta):.5f} a radian")
+
+    r1, mon, x1, wall = _saddle_run(sc, ans)
+    events = {}
+    for ev in mon.events:
+        events.setdefault(ev.monitor, []).append(ev)
+    t, T = r1["t"], r1["T"]
+    n = T.shape[1] + 1
+    steady = t > ans["t_steady"]
+    print(f"  {len(t)} substeps ({wall:.1f} s wall), {steady.sum()} over the steady slide; wrapped segments at "
+          f"the states: {r1['wrapped']}; events {sorted(events)}")
+    assert np.all(np.isfinite(T))
+
+    def bound_at(s_mid):
+        """The bound for segments at arc positions s_mid on the laid path
+        (from the drawn end): Theta_fed and the junctions on the fed side
+        (beyond s_mid less a spacing)."""
+        th_fed = Theta - np.interp(s_mid, s_l, th_l)
+        n_fed = np.sum(jun[None, :] > s_mid[:, None] - h, axis=1)
+        return th_fed, m * phi_max + B0 + J * n_fed + math.sin(delta) * (th_fed + phi_max)
+
+    # (a) the profile, over the steady slide: each segment's place on the
+    # laid path from its midpoint at the recorded positions, interpolated
+    # in time between them (the cord slides 25 um between records)
+    tx = r1["tx"]
+    smid = np.array([_arc_of(laid, s_l, 0.5 * (x[:-1] + x[1:])) for x in r1["x"]])
+    T_in = T[:, n - 2]
+    worst, worst_e, at = 0.0, 0.0, None
+    for k in np.nonzero(steady)[0]:
+        sm = np.array([np.interp(t[k], tx, smid[:, i]) for i in range(n - 1)])
+        th_fed, bound = bound_at(sm)
+        err = np.abs(np.log(T[k] / T_in[k]) - m * th_fed)
+        q = err / bound
+        if q.max() > worst:
+            worst, at = float(q.max()), (t[k], int(q.argmax()))
+        worst_e = max(worst_e, float(err.max()))
+    T_out = T[steady, 0]
+    print(f"  (a) |ln(T / T_in) - mu Theta_fed| max {worst_e:.5f} over the steady slide; worst / bound {worst:.4f} "
+          f"(segment {at[1]} at {at[0] * 1e3:.3f} ms)")
+    print(f"      T_in {T_in[steady].min():.5f}..{T_in[steady].max():.5f} N (mean {T_in[steady].mean():.5f}), T_out "
+          f"{T_out.min():.5f}..{T_out.max():.5f} N (mean {T_out.mean():.5f}); T_out / T_in "
+          f"{np.min(T_out / T_in[steady]):.5f}..{np.max(T_out / T_in[steady]):.5f}, of the means "
+          f"{T_out.mean() / T_in[steady].mean():.5f}, against e^(mu Theta) {math.exp(m * Theta):.5f}")
+    assert worst <= 1.0
+
+    # (b) the length through the U against the taut relaxation
+    for q in r1["states"]:
+        x = q["x"]
+        d = np.diff(x, axis=0)
+        cosang = np.sum(d[:-1] * d[1:], axis=1) / np.linalg.norm(d[:-1], axis=1) / np.linalg.norm(d[1:], axis=1)
+        th = np.r_[0.0, np.arccos(np.clip(cosang, -1.0, 1.0)), 0.0]
+        on = np.nonzero(th > 1e-3)[0]
+        i0, i1 = int(on.min()) - 2, int(on.max()) + 2
+        U = x[i0:i1 + 1]
+        sub = _near_mesh(mq, U, 1e-3)
+        seg, e_seg = _taut_paths(sub, r, np.stack([U[:-1], U[1:]], axis=1), iters=(400, 400, 400))
+        taut, e_taut = _taut_paths(sub, r, U[None])
+        through = float(seg.sum())
+        chords = float(np.linalg.norm(np.diff(U, axis=0), axis=1).sum())
+        sd = mq.query(U, 4 * r)[0]
+        depth = np.where(np.isfinite(sd), np.maximum(r - sd, 0.0), 0.0)
+        ref = float(e_seg.sum() + e_taut[0])
+        allow = float(np.sum(depth * th[i0:i1 + 1])) + ref
+        print(f"  (b) t {q['t'] * 1e3:.2f} ms, particles {i0}..{i1}: through {through * 1e3:.9f} mm, taut "
+              f"{float(taut[0]) * 1e3:.9f} mm, difference {(through - float(taut[0])) * 1e9:+.3f} nm (allowed "
+              f"{allow * 1e9:.3f} nm: the relaxations' own extrapolation {ref * 1e9:.3f} + depth x turn); the "
+              f"chords short of it by {(through - chords) * 1e9:.1f} nm; deepest particle {depth.max() * 1e9:.3f} nm")
+        assert abs(through - float(taut[0])) <= allow
+
+    # (c) no single-substep spike, from the first substep: the band at
+    # each segment's laid place
+    _, band0 = bound_at(0.5 * (s_l[:-1] + s_l[1:]))
+    band = band0 * np.max(T, axis=0)
+    jump = np.max(np.abs(np.diff(T, axis=0)), axis=0)
+    kj = int(np.argmax(jump / band))
+    print(f"  (c) largest one-substep change {jump.max():.6f} N (segment {int(np.argmax(jump))}); worst / band "
+          f"{jump[kj] / band[kj]:.4f} (segment {kj}, band {band[kj]:.4f} N)")
+    assert np.all(jump <= band)
+
+    # (e) frictionless: T_out = T_in
+    if m == 0.0:
+        dev = np.abs(np.log(T_out / T_in[steady]))
+        b_e = B0 + J * len(jun) + math.sin(delta) * (Theta + phi_max)
+        print(f"  (e) |ln(T_out / T_in)| max {dev.max():.6f} (bound {b_e:.5f}); of the means "
+              f"{T_out.mean() / T_in[steady].mean() - 1:+.6f}")
+        assert dev.max() <= b_e
+
+    assert "penetration" not in events
+    assert "cable_slack" not in events
+
+    # (d) bit-deterministic
+    if case == "mechanics":
+        r2, _, x2, _ = _saddle_run(sc, ans)
+        assert r1["T"].tobytes() == r2["T"].tobytes()
+        assert x1.tobytes() == x2.tobytes()
+        print("  (d) the run twice: tensions and final particles identical, byte for byte")

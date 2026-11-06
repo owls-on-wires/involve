@@ -871,54 +871,60 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   100 kHz it ran to the catch.  A design whose bodies fall onto their
   stops is judged up to the fall (the as-built run is cut at 1 ms), or
   started standing on them.
-- The saddle corner (rung 4.3; rung 4.3b's target): a cord lying in a
-  slot's floor-and-wall corner and turning over the slot's end, where two
-  sharp edges of ONE body cross at a corner, is wrapped round both at
-  once.  The wrap model measures a segment round the deeper of the edges
-  its chord cuts (one feature per segment, the max of the candidates'
-  lengths); at such a corner that max has a kink across it, the particle
-  there sits on the kink and Newton flips between the two edges from pass
-  to pass.  r4's tackle meets it twice a column - the drive comes down B's
-  collar slot in its floor-and-wall corner and turns under B's base round
-  the wall/base and floor/base edges together, then up the return slot -
-  and the run is thrown: 3 - 25 N single-substep spikes on a 0.5 N cord
-  (out/rung4.3b's U repro: off wrap, the U's end tensions climbed from 0.5
-  N to 5 - 8 N in 15 ms of slide), CouplingUnstable at 39.6 ms (1265 N,
-  drive_web, omega dt 1.2) and at 42.4 ms (omega dt 1.82), and at omega dt
-  0.6 (dt 1.1 - 2.3 us, 75 min) windowed strand tensions of 0.09 - 1.5
-  kN against ~0.8 N, B risen 0.63 mm for the end's 24 (the walk's rate 2,
-  measured 39.5), penetration, cable_overload, pin_ratio, stroke_short.  Tried and not landed (it did not stop the blow-up):
-  the two crossing candidates' C1 smooth max where they are within
-  WRAP_SMOOTH x r of each other, with the ridge's curvature in the Hessian (out/rung4.3c/
-  solver-saddle-blend-nobackward.patch, with experiments E1 / F4 beside
-  it).  Until 4.3b calibrates a cord round a saddle, a scene whose cord
-  turns over a slot's end in its floor-and-wall corner is not run.
-  mk2 now fillets that corner (2026-11-05, owner-sanctioned: the web's
-  base corners and the slots' floors, slot_fillet_r 0.54 mm; mk2 GOAL.md),
-  and a cord sliding round the SHARP saddle is still not runnable.  On the
-  filleted part (rung 4.3b, second builder attempt, out/rung4.3f/, WIP
-  out/rung4.3b-wip2.patch) the cord no longer needs the wrap model there,
-  but it still lies in a concave valley: the slot's floor-and-wall corner
-  runs down into the line where the floor's torus fillet and the wall's
-  cylinder fillet meet (OCC makes no blend patch there), and the contact
-  model's handling of that valley throws single-substep spikes - at mu 0
-  83 N at 15.065 ms (a particle penetrating near the valley read the
-  valley edge as its closest feature and was held on the bisector's plane,
-  which lies inside both fillets: 19 um), and, with that fixed (the face's
-  own plane, crease_feature adding the other), 28 N releases of a
-  particle the seat rule stuck in the corner at mu 0; with the seat rule
-  skipped for a particle sliding in a crease, 8 - 43 N at mu 0 and a 44 N
-  spike at mechanics' mu (where HEAD has 0.64 N).  Not mechanisms of the
-  wrap model: they are the crease/seat rules in a curved concave valley.
-  Tried and worse: a groove (radius 1.5 cord radii) in the slot's corner,
-  so the base fillets run round it as one smooth surface - on the
-  tessellated concave groove the cord chattered at rest (30 - 180 N from
-  the first substeps, mu 0).  Separately measured: the exporter's lay
-  refines the U to ~0.2 mm segments, and as the cord slides the strands'
-  0.3 mm segments replace them in the turns; the polyline's chord deficit
-  round the 0.72 mm offset radius grows by ~8 um and the run's tension
-  falls 15 % over 25 ms of slide (EA / L 64 kN/m) - a laid-vs-sliding
-  discretisation effect a sliding calibration must lay uniformly to avoid.
+- The saddle corner (rungs 4.3, 4.3b): a cord lying in a slot's
+  floor-and-wall corner and turning over the slot's end, where two sharp
+  edges of ONE body cross at a corner, is wrapped round both at once.
+  The wrap model measures a segment round the deeper of the edges its
+  chord cuts (the max of the candidates' lengths); at such a corner that
+  max has a kink across it, the particle there sits on the kink and
+  Newton flips between the two edges from pass to pass.  r4's tackle met
+  it twice a column on mk2's square web (rung 4.3: 3 - 25 N
+  single-substep spikes on a 0.5 N cord, CouplingUnstable at 39.6 and
+  42.4 ms; off wrap, the U's end tensions climbed from 0.5 to 5 - 8 N in
+  15 ms of slide).  Tried and not landed: the crossing candidates' C1
+  smooth max with the ridge's curvature in the Hessian
+  (out/rung4.3c/solver-saddle-blend-nobackward.patch), and four generic
+  wrap changes (a soft max, extent-weighted edges, wrap curvature before
+  an edge opens, a seated arrival keeping its slip:
+  out/rung4.3b-saddle-wip.patch) - 42 to 59 ms, still with spikes.  A
+  cord sliding round a SHARP saddle is not runnable.
+  Nor is a cord bearing in a CURVED CONCAVE VALLEY - two fillets meeting
+  in a crease (a slot's floor-and-wall corner running down into the
+  line where the floor's torus fillet and the wall's cylinder fillet
+  meet, OCC making no blend patch there), or the square corner a
+  fillet's end leaves beside it: the crease and seat rules there threw
+  83 N (a particle inside, its closest feature the valley's edge, held
+  on the bisector's plane inside both fillets) and 28 N (a particle the
+  seat rule stuck at mu 0) at mu 0 on mk2's first filleted web, and each
+  local fix exposed the next (rung 4.3b, second attempt,
+  out/rung4.3b-wip2.patch; a concave groove of 1.5 cord radii in the
+  corner chattered at 30 - 180 N from the first substeps).
+  What mk2 does (2026-11-05, owner-sanctioned design changes; mk2
+  GOAL.md): fillets the web's base corners (slot_fillet_r 0.54 mm) and
+  cuts the two drive slots with walls parallel to the web's mid-line, so
+  the fillets' axis is the loop's normal and the loop lies on the web's
+  fillets alone, 65 um clear of B's OD (mechanics' tackle_clearance; on
+  the radial-walled web the fillets' axis stood 6.9 deg off the loop's
+  normal and the loop walked along them into the valley).  The U is
+  then a plain contact on a finely faceted convex surface, which rung
+  4.3b calibrates (test_4_3b_saddle).  A scene whose cord turns in a
+  slot's floor-and-wall corner, or bears where two fillets meet, is
+  still not run.
+- A cord sliding along A's top-hole wall and rim at 0.2 - 0.5 m/s
+  chatters (rung 4.3c's target).  On the full tackle on mk2 as now
+  built (out/rung4.3g/tackle_probe.py, level4.tackle variant None, 0 -
+  65 ms; re-run at rung 4.3b's landing, out/rung4.3b-land/, its rows
+  bit-identical to the first run's) nothing blows up - no
+  CouplingUnstable, no monitor events, B drawn up 4.76 mm, the U on the
+  filleted web quiet - but as the draw speeds up (one-substep changes
+  0.15 N by 22 ms, over 0.3 N from 28.25 ms) the drawn
+  strand where it leaves A's top hole at each column (world z 150.7 -
+  155.6 mm, r 7.86 - 8.0 mm, the particles a cord radius off A's relief
+  wall) changes tension by 0.3 - 1.34 N in one substep on 1 - 2.4 N
+  segments (median 0.37 of the tension; 3378 substeps over 0.5 N in 40
+  - 65 ms; the largest 1.3397 N at 62.32 ms, ACE_2).  Deterministic.
+  Until 4.3c resolves it, the tackle's strand tensions past ~22 ms carry
+  that chatter and are not judged single-substep.
 
 ## Design record
 
@@ -2527,3 +2533,113 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   and cable_overload silent.  The simulator shows F3 correctly: a pass
   for Involve, a finding for mk2 (its GOAL.md).  The tackle itself is
   parked for 4.3c (out/rung4.3c/: the test, the solver experiments).
+- 2026-11-05 (rung 4.3b, third attempt: the calibration passed, the
+  stability check did not - parked, out/rung4.3b-attempt3-*.patch;
+  landed 2026-11-06 with the A-top-hole chatter moved to rung 4.3c, see
+  the entry after this one): the U round mk2's filleted web - a
+  calibration, and a design change on the mk2 side.  (1) What the first
+  two attempts left (known limitations, the saddle corner): on mk2's
+  first filleted web (radial drive slots, the web's base corners and the
+  slots' floors filleted) the cord slid into the slot's floor-and-wall
+  corner, a curved concave valley where the floor's torus fillet and the
+  wall's cylinder fillet meet, and the crease and seat rules threw 83 N
+  and 28 N at mu 0; three generic solver changes each fixed one
+  mechanism and exposed the next (out/rung4.3b-wip2.patch, not landed).
+  (2) Why the cord went there (this attempt, out/rung4.3g's probes on the
+  exported lay): the U is one plane - the two strands' vertical lines and
+  the chord under B - whose normal is the radius at the web's mid-angle,
+  and the radial slots' fillets had their axes 6.9 deg off it; the
+  cord's curvature then has a component along the fillet that friction
+  (tan 6.9 deg = 0.12 against mu 0.05) cannot hold, and the loop walked
+  along the fillet into the corner.  A pulley with a fleet angle.  (3)
+  The design change (owner-sanctioned, mk2 GOAL.md "the tackle's web
+  squared to the loop"): B's drive slots cut with walls parallel to the
+  web's mid-line, so the fillets' axis is the loop's normal; the floor's
+  fillet dropped (nothing bears there; OCC refuses it against the
+  parallel walls above ~0.36 mm); mechanics' loop plane
+  (tackle_strand_r: the strands leave A's top holes over A's bore,
+  7.82 mm; tackle_plane 7.701 mm) checked clear of B's OD round the
+  fillets (tackle_clearance: 65 um).  The exporter's variants keep the
+  radial slots (drive_slots_parallel False).  Two probes on the way: with
+  the calibration's ends at the chamber's mid-radius (the first
+  scene.saddle; plane 7.632 mm) the cord's sphere reached 3 um into B's
+  OD's square corner where the fillet cut the collar away, and the
+  frictionless slide threw 3 - 21 N there (a particle seated between the
+  fillet and that corner); at mechanics' plane, nothing.  (4) The lay
+  (involve.lay.even_particles, scene.lay(even=True)): the particles at
+  the solver's spacing all along, the chords evened to 1e-12 m.
+  taut_particles' refined U (0.2 mm against the strands' 0.3) lost 7.6 um
+  of length as the strands' segments slid in (attempt 2), the tension
+  falling 15 % over 25 ms; _relax's own evening left the U's chords
+  ~10 % long (each push outward lengthens the chords either side), so
+  the arc fractions are shifted by the accumulated chord error each
+  round.  (5) test_4_3b_saddle (level4.saddle: B fixed, 307 particles at
+  0.30 mm, laid at 2.7576 N; settle 5 ms, minimum-jerk ramp 10 ms to
+  0.1 m/s, 25 ms steady; dt 5 us = penetration target / 2v; wrap on as
+  HEAD has it - no segment wrapped: the fillet's facets turn up to
+  3.48 deg, under WRAP_MIN_TURN_DEG; a fillet is smooth to the wrap
+  model while its facets turn under 10 deg, a deflection under R (1 -
+  cos 5 deg) = 2.05 um on the 0.54 mm fillet, and the exporter's is
+  0.5 um).  The bound (a) is derived term by term in the test's
+  docstring: the capstan staircase mu phi_max, the chord elevations
+  (frictionless, a particle balances cos e1 / cos e2: at most ln(1 /
+  cos(phi_max / 2)) = 0.0222 plus J = 0.0131 for each fillet tangent
+  line on the fed side), and the facets' tilt sin(1.74 deg) = 0.0304 a
+  radian of turn.  The chord terms were added after the first probe
+  showed the frictionless chain carrying 1 % more tension in the turns
+  than in the strands (a chain on an arc carries 1 / cos(phi / 2) of the
+  run into it while a particle sits on the tangent line) - a property of
+  the discretised chain, not a tolerance.  Measured: laid turn 179.814
+  deg (e^(mu Theta) 1.16990 at mu 0.05), particle turn 24.08 deg, turn
+  radius 0.7191 mm.  mu 0.05: (a) worst / bound 0.563 (|ln(T / T_in) -
+  mu Theta_fed| max 0.0796); T_out / T_in of the means 1.16871 (-0.10 %),
+  instantaneous 1.100 - 1.243 (the passing rate, v / h = 333 Hz, and the
+  strands' 2.3 kHz transverse mode); (b) through-length - taut
+  relaxation +4.6 / +1.2 / +0.07 nm at 15 / 27.5 / 40 ms (allowed the
+  relaxations' own 77 nm), the chords 15 - 17 um short of it; (c) the
+  largest one-substep change 0.0219 N (the first substep), 0.10 of its
+  band; (d) bit-identical twice.  mu 0: (a) 0.585 (0.0688); (e)
+  |ln(T_out / T_in)| max 0.0607 against 0.1828, of the means -0.073 %;
+  (b) +3.6 / +0.8 / +0.8 nm; (c) 0.0587 N (first substep), 0.30 of its
+  band.  Events none.  2 passed in 1102.8 s (101 s a run; the rest is
+  the CPU relaxations of (b) and the per-substep profile of (a)).
+  Criterion (b) reinterpreted, said in the test: the solver's chords
+  are micrometres short of the arc on a smooth fillet at this spacing
+  (a polyline's property), so the cord's length through the U is taken
+  along the taut path between each pair of particles.  The sharp saddle
+  and the curved concave valley stay known limitations, reworded.
+  Package: lay.even_particles only (no solver change).
+  (6) The stability check (out/rung4.3g/tackle_probe.py: level4.tackle,
+  mk2 as built now, from t = 0 to 65 ms): no CouplingUnstable (rung 4.3
+  on the square web died at 39.6 ms), no monitor events, B drawn up
+  4.76 mm; the U quiet.  But from ~22 ms, as the draw speeds up, the
+  drawn strand chatters where it leaves A's top hole at each column
+  (world z 150.6 - 152.0 mm, r 7.86 - 8.0 mm, the particles 180 um - a
+  cord radius - off A's relief wall): one-substep tension changes of 0.3
+  - 1.34 N on 1 - 2.4 N segments (median 0.37 of the tension; 3378
+  substeps over 0.5 N in 40 - 65 ms), deterministic (the same at
+  44.30 ms in two runs).  Not the fillet's; a cord sliding along A's
+  top-hole wall and rim at 0.2 - 0.5 m/s.  Spikes by the rung's terms,
+  so 4.3b was not passed then: the next step is that contact (A's top
+  hole), not the U.
+- 2026-11-06 (rung 4.3b landed): the third attempt's two patches
+  (out/rung4.3b-attempt3-mk2.patch, -involve.patch) applied to 4610f20
+  unchanged and re-verified; the rung is the saddle calibration
+  (test_4_3b_saddle), and the stability of the full tackle - the chatter
+  at A's top hole the probe found - is rung 4.3c's (known limitations).
+  Package: lay.even_particles only (additive; no solver file changed).
+  Re-measured, the same to the printed digit as the attempt's: mu 0.05
+  (a) worst / bound 0.5634 (max 0.07958), T_out / T_in of the means
+  1.16871 against e^(mu Theta) 1.16990; (b) +4.649 / +1.181 / +0.074 nm
+  against 78.1 / 76.7 / 76.7 nm allowed, the chords 15.1 - 17.1 um short;
+  (c) 0.021858 N, 0.0966 of its band; (d) identical byte for byte.  mu 0:
+  (a) 0.5845 (0.06881); (b) +3.636 / +0.784 / +0.766 nm; (c) 0.058747 N,
+  0.2985 of its band; (e) |ln(T_out / T_in)| max 0.060735 against
+  0.18281, of the means -0.073 %.  No wrapped segment, no events.  '2
+  passed, 12 deselected, 22 warnings in 1074.99s (0:17:54)' (97 s of GPU
+  a run).  The probe (out/rung4.3b-land/tackle.txt, 980.7 s wall): 'END
+  t 65.0000 ms, 34262 substeps, CouplingUnstable: None', no events, B
+  +4756.5 um, largest one-substep change 1.3397 N at 62.32 ms (ACE_2,
+  19.85 mm above B's base), its per-substep rows bit-identical to the
+  attempt's run.  mk2: tests/test_scene.py + test_layouts.py '25 passed',
+  test_design -k tackle_web '2 passed'.

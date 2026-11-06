@@ -25,6 +25,10 @@ the coupling estimate - from the scene's own particles and mk2's layout).
                          round B's collar (the tackle), three columns, the
                          drive's end drawn; `as_built` for mk2's merged
                          drive slots (F3), on the foot's lip, cut short
+    saddle(...)          rung 4.3b's calibration: the tackle's U alone,
+                         round mk2's filleted web on B (fixed), both ends
+                         moved equal and opposite so the cord slides
+                         through it at constant length
 """
 
 import importlib
@@ -596,4 +600,97 @@ def tackle(adaptive=TACKLE_ADAPTIVE, fraction=TACKLE_FRACTION, ramp=TACKLE_RAMP,
     W = periods * 2 * np.pi / w_mid
     lay = {c.name: np.asarray(c.points, float) for c in sm.cables}
     ans.update(t_mid=t_mid, f_mid=f_mid, window=(t_mid - W / 2, t_mid + W / 2), w_mid=w_mid, lay_mid=lay)
+    return sc, ans
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.3b: the U round B's filleted web (the calibration)
+# ---------------------------------------------------------------------------
+def speed_ramp(v, t0, T, t1, n=400):
+    """[[t, x]]: a displacement that reaches speed v on a minimum-jerk
+    speed profile over [t0, t0 + T] (zero acceleration and jerk at both
+    ends) and runs on at v to t1 - x = v T (5/2 u^4 - 3 u^5 + u^6), the
+    integral of v (10 u^3 - 15 u^4 + 6 u^5), then x(t0 + T) + v (t - t0 -
+    T).  Piecewise linear between n points (the table a feature's
+    `motion` takes)."""
+    import numpy as np
+    out = [[0.0, 0.0], [t0, 0.0]]
+    for t in np.linspace(t0, t1, n)[1:]:
+        u = min((t - t0) / T, 1.0)
+        x = v * T * (2.5 * u ** 4 - 3 * u ** 5 + u ** 6) + v * max(t - t0 - T, 0.0)
+        out.append([float(t), float(x)])
+    return out
+
+
+SADDLE_SPEED = 0.1          # m/s: both ends, equal and opposite (the drive's end peaks at ~0.2 m/s in rung 4.3's draw)
+SADDLE_SETTLE = 0.005       # s: damped rest at the laid tension
+SADDLE_RAMP = 0.01          # s: the minimum-jerk speed ramp
+SADDLE_STEADY = 0.025       # s of steady slide: 2.5 mm, over 8 particle spacings through each turn
+
+
+def saddle_substep(sc, speed):
+    """The calibration's substep: a particle sliding at `speed` moves under
+    half the penetration target in one (v dt <= target / 2), so it crosses
+    the fillet's facets no faster than the contact resolves them.  B is
+    fixed, so no coupling guard bounds it."""
+    return sc.solver.penetration_target / (2.0 * speed)
+
+
+def saddle(folder, mu=None, speed=SADDLE_SPEED, settle=SADDLE_SETTLE, ramp=SADDLE_RAMP, steady=SADDLE_STEADY,
+           substep=None):
+    """Rung 4.3b's calibration: the tackle's U - the drive cord down B's
+    drive slot, round the web's filleted base corner, along under the web
+    and up the return slot round the other - alone, as the exporter writes
+    it (scene.saddle: mk2's B as now built - its two drive slots
+    parallel-walled, the web between them filleted at its base corners,
+    mechanics._tackle - its own mesh, fixed; the cord laid by the
+    exporter's lay() at the solver's spacing all along, at mechanics'
+    running hub tension, its ends where the strands leave A's top holes a
+    strand's length above B's base).  Here the ends are moved: after
+    `settle` s of damped rest, the end at s = 0 (the drive's) drawn up and
+    the return end fed down, equal and opposite, reaching `speed` on a
+    minimum-jerk speed ramp over `ramp` s and then running `steady` s at
+    it - the cord's length between them constant, so it slides through the
+    U at the tension it was laid at, the two runs differing by the turns'
+    friction alone (the capstan ratio e^(mu Theta)).  `mu` replaces the
+    scene's cord-section friction (None: mechanics' lip friction).
+    `substep`: saddle_substep's unless given.
+
+    Why this scene: the U's turns are where rung 4.3's tackle threw
+    multi-newton single-substep spikes on square corners (a saddle: the
+    slot wall's and the slot floor's edges with B's base, crossing), and
+    rung 4.3b's first two attempts on the filleted radial-walled web (the
+    loop walking into the slot's floor-and-wall corner: INVOLVE-GOAL.md,
+    known limitations).  Here every other cause is gone: B is fixed, the
+    cord's length between the ends is constant, nothing else loads it.
+
+    Returns (Scene, answer): answer = the exporter's info (mu, radius,
+    spacing, fillet, return_deg, run, B_base, turn: the laid particles'
+    turning angles) and "T0" (the laid tension), "laid" (the laid points,
+    m), "t_steady", "settle", "ramp", "steady", "speed"."""
+    import numpy as np
+    from involve import Scene
+    ex = exporter()
+    path, info = ex.saddle()
+    sc = Scene.load(path)
+    for b in sc.bodies:
+        b.mesh = os.path.abspath(sc.mesh_path(b))
+    m = info["mu"] if mu is None else float(mu)
+    sc.friction = [[a, b, m if {a, b} == {"cord", "section"} else f] for a, b, f in sc.friction]
+    t1 = settle + ramp + steady
+    tab = speed_ramp(speed, settle, ramp, t1)
+    c = sc.cables[0]
+    ends = sorted(c.features, key=lambda f: f["s"])
+    ends[0]["motion"] = [[t, 0.0, 0.0, x] for t, x in tab]
+    ends[-1]["motion"] = [[t, 0.0, 0.0, -x] for t, x in tab]
+    sc.scenario.duration = t1
+    sc.solver.substep = saddle_substep(sc, speed) if substep is None else substep
+    sc.solver.damping_until = settle
+    sc.solver.adaptive = None
+    os.makedirs(folder, exist_ok=True)
+    sc.path = os.path.join(folder, "saddle.json")
+    sc.save(sc.path)
+    sc = Scene.load(sc.path)
+    ans = dict(info, mu=m, T0=info["tension"], laid=np.asarray(c.points, float), t_steady=settle + ramp,
+               settle=settle, ramp=ramp, steady=steady, speed=speed)
     return sc, ans
