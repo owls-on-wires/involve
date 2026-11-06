@@ -33,6 +33,8 @@ the coupling estimate - from the scene's own particles and mk2's layout).
                          drum turned through the stroke - both windings
     bead_seat(...)       rung 4.4a: a snug string's knot seated on a
                          sharp-rimmed hole under wraps (the is_bead fix)
+    snug_hold(...)       rung 4.4a: extend()'s first millisecond, the
+                         blade strings' tensions against snug(L)
 """
 
 import importlib
@@ -711,7 +713,7 @@ def saddle(folder, mu=None, speed=SADDLE_SPEED, settle=SADDLE_SETTLE, ramp=SADDL
 EXTEND_ADAPTIVE = 1.2       # the adaptive substep's omega dt target: rungs 4.2 - 4.3c's
 EXTEND_HOLD = 0.005         # s held at the stroke's end: stroke_short / _over judge the stack there
 EXTEND_JAM_WINDOW = 5e-3    # s: body_jam's trailing window (rung 4.3's)
-EXTEND_VARIANT = "foot_fairlead"
+EXTEND_VARIANT = "fairleads"
 # The cable-body coupling is the explicit one (the solver's step 5) at the
 # adaptive substep: on collapsed r4 B is tied to A's top anchor by the
 # shortest run of chain A-C in each column, and the guard reads omega up to
@@ -733,10 +735,13 @@ def extend(adaptive=None, hold=EXTEND_HOLD, variant=EXTEND_VARIANT, name=None, f
     top to D; and the three blade strings S_i from their pins on the
     barrel, round the skirt's fairleads, through the bulkhead to their
     knots on the tip), mk2 as built with the A foot's fingers' fairleads
-    squared to their cords (`variant` EXTEND_VARIANT, foot_fairlead: as
-    built each drive cord turns in its finger groove's floor-and-wall
-    corner, a saddle - mk2 GOAL.md, Involve rung 4.4a; None runs it as
-    built), collapsed (f0 = 0), tier 1, mechanics' friction,
+    and the bulkhead skirt's squared to their cords (`variant`
+    EXTEND_VARIANT, fairleads: as built each drive cord turns in its
+    finger groove's floor-and-wall corner and each blade string in its
+    skirt groove's, saddles - mk2 GOAL.md, Involve rung 4.4a; foot_fairlead
+    squares the fingers only, None runs it as built), the cords relaxed in
+    the solver's model before t = 0 (the exporter's solver.lay_settle),
+    collapsed (f0 = 0), tier 1, mechanics' friction,
     the strings laid snug, SolverSettings.wrap (the cords drawn over
     sharp hole rims at the 0.3 mm spacing: rung 4.1; none on the drum,
     Body.wrap), the explicit coupling at the exporter's adaptive substep,
@@ -797,6 +802,70 @@ def takeoffs(L, sc):
     for i, a in enumerate(build.blade_string_angles(L)):
         out[f"S_{i}"] = (math.radians(a - build.BLADE_DEPARTS * a_b), L.r_w * 1e-3, "Bulkhead")
     return {k: v for k, v in out.items() if any(c.name == k for c in sc.cables)}
+
+
+SNUG_DURATION = 1e-3        # s: the rest the strings must hold their laid tension through (300 substeps)
+
+
+def snug_hold(duration=SNUG_DURATION, variant=EXTEND_VARIANT, hold=True):
+    """Rung 4.4a's check that the whole r4 starts at rest under wraps:
+    extend()'s scene (the drum at rest through the settle, wraps on, the
+    cords relaxed by solver.lay_settle) run for `duration`, every substep
+    the blade strings' segments read against the exporter's snug(L).
+    `hold`: B, C and D+tip held where they are laid (kind fixed after the
+    solver is built, at the substep the free scene's first interval
+    chooses) - the scene at rest, nothing else changed; else free on their
+    slides, as the stroke runs them.  Returns {cable: (min T, max T)} N, the snug tension,
+    the substeps, the settle's last pass's largest move (m), the largest
+    string particle speed (m/s) and each moving body's largest excursion
+    along z (m).  The solver runs on whatever backend this process has
+    (the test runs it in a child on the CPU: INVOLVE_CPU)."""
+    import numpy as np
+    from involve.solver import Solver
+    ex = exporter()
+    sc, ans = extend(variant=variant, duration=duration)
+    T0 = ex.snug(ans["layout"])
+    moving = [b.name for b in sc.bodies if b.kind == "slide"]
+    sol = Solver(sc)
+    bi = sol.body_index
+    if hold:
+        # held at the substep the free scene's first interval takes (the
+        # adaptive decision on this state), not the ceiling a scene with
+        # nothing moving would run at: the same substeps the stroke starts
+        # with, the sections' kind fixed from here on
+        from involve.solver import K_FIXED
+        sol._choose_dt()
+        dt = sol.dt
+        sol.adaptive = None
+        sol._set_dt(dt)
+        kind = sol.kind.numpy()
+        for k in moving:
+            kind[bi[k]] = K_FIXED
+        sol.kind.assign(kind)
+        sol.has_moving = False
+    z0 = {k: float(sol.X.numpy().reshape(-1, 3)[bi[k]][2]) for k in moving}
+    dz = {k: 0.0 for k in moving}
+    info = {i["name"]: i for i in sol.cable_info}
+    S = sorted(k for k in info if k.startswith("S_"))
+    lo = {k: math.inf for k in S}
+    hi = {k: -math.inf for k in S}
+    vmax = 0.0
+    while sol.time < duration - 1e-12:
+        sol.substep()
+        T = sol.tension.numpy()
+        v = sol.v.numpy().reshape(-1, 3)
+        for k in S:
+            a, b = info[k]["start"], info[k]["end"]
+            lo[k] = min(lo[k], float(T[a:b - 1].min()))
+            hi[k] = max(hi[k], float(T[a:b - 1].max()))
+            vmax = max(vmax, float(np.linalg.norm(v[a:b], axis=1).max()))
+        X = sol.X.numpy().reshape(-1, 3)
+        for k in moving:
+            dz[k] = max(dz[k], abs(float(X[bi[k]][2]) - z0[k]))
+    moves = getattr(sol, "settle_moves", [])
+    return {"T": {k: (lo[k], hi[k]) for k in S}, "snug": T0, "substeps": sol.step_count,
+            "settle_passes": len(moves), "settle_last_move": moves[-1] if moves else None, "vmax": vmax,
+            "dt": sol.dt, "dz": dz}
 
 
 # ---------------------------------------------------------------------------

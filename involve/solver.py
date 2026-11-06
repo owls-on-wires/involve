@@ -33,6 +33,16 @@ under its tension in the first solve, was caught slipping with no friction
 yet and slid round the drum toward its load.  Cables laid at rest length
 are untouched.
 
+Settled before t = 0 (rung 4.4a, SolverSettings.lay_settle, off by
+default): the pretensioned cords are run `lay_settle` substeps at
+solver.substep with every body held, their rest lengths re-set after each
+from the lengths the solver measures (round the wraps) at their laid
+tensions, under the velocity damping of the run's settle; then the
+velocities are zeroed and the clock starts.  A lay made in the lay's own
+model (chords against the meshes) is not at rest in the solver's (wraps,
+one-plane contacts): r4's snug blade strings, 0.8 um of stretch over
+175 mm, lost their tension to the difference within 20 us.
+
 Laid from an exporter (rung P.6, both settings off by default, so every
 earlier rung runs as it did): with SolverSettings.lay_forces the bodies
 take the laid cords' pull from t = 0 (_lay_forces), and a laid contact the
@@ -5201,6 +5211,8 @@ class Solver:
                             if bd.kind != "fixed" and tm is not None) >= 2
         self._build_coupling()
         self._lay_contacts()
+        if self.settings.lay_settle and self.n:
+            self._settle_lay(int(self.settings.lay_settle))
         if self.wrap_on and self.n and self.nb:
             # the wraps as laid (rung 4.1): for the laid forces and the first
             # substep's coupling guard (each substep detects them afresh)
@@ -5740,6 +5752,78 @@ class Solver:
                 l0[a:b - 1] = seg / (1.0 + segment_pretension(c, info["s"]) / c.EA)
         self.l0.assign(l0)
         self.xp.assign(self.x)
+        self.ftarget.assign(self.x)
+
+    def _settle_lay(self, passes):
+        """Relax the cords laid at a tension to rest in the solver's own
+        model before t = 0 (SolverSettings.lay_settle, rung 4.4a): `passes`
+        substeps at solver.substep with every body held where it is laid
+        (kind fixed for the passes, the clock held at 0), each followed by
+        the rest lengths of every pretensioned segment re-set from its
+        length as the solver measures it (round its wraps) at the laid
+        tension - a cord pulled through its route at that tension, as an
+        assembler threads one taut, and tied off where it comes to rest.
+        The passes are dynamics under the run's own velocity damping
+        (solver.damping), not a velocity-zeroing descent: zeroed each pass
+        (the first version) the local turns settled but a long free run's
+        first mode (a 90 mm string run, ~600 rad/s) relaxed by 1e-4 a pass
+        and rang at 14 mm/s once released, 2 - 6 % on the tension; damped
+        at r4's 1000 /s over 400 passes of 40 us it is at rest.  Then the
+        velocities are zeroed, the contacts and friction states it came to
+        rest in are kept, and the clock starts at 0.  self.settle_moves
+        keeps each pass's largest particle move (r4 on the GPU: 9.1 um at the first,
+        0.41 nm at the 400th).
+
+        Why: the lay (the exporter's, lay.py) is an equilibrium of ITS
+        model - straight chords against the meshes - not of the solver's,
+        whose wraps measure a chord over a sharp edge as the path round it
+        and whose contacts hold a particle to one plane.  Where the two
+        disagree the laid route is not at rest: on r4 the snug blade strings
+        (27.6 mN, 0.8 um of stretch over 175 mm) cross the skirt fairlead's
+        tessellated bend, where one 0.3 mm segment's wrap is 27.8 um longer
+        than its chord and a particle beside it free in the air; the route
+        shortened by more than the whole stretch within 20 us and every
+        segment went slack.  Settled (and with the skirt's fairleads
+        squared, mk2's variant `fairleads`, where as built the strings
+        have no rest at all) the strings hold within 0.2 % at rest
+        (test_4_4a_snug).  A cord laid at rest length runs the passes too,
+        its rest lengths left as they are.  Off (0) by default: every
+        earlier scene runs as it did."""
+        pre = [bool(c.pretension) for c in self.scene.cables]
+        if not any(pre):
+            return
+        kind0 = self.kind.numpy().copy()
+        self.kind.assign(np.full_like(kind0, K_FIXED))
+        has_moving, self.has_moving = self.has_moving, False
+        adaptive = getattr(self, "adaptive", None)
+        self.adaptive = None
+        dt0 = self.dt
+        self._set_dt(float(self.settings.substep))
+        x_prev = self.x.numpy().reshape(-1, 3)[:self.n].copy()
+        self.settle_moves = []
+        for _ in range(passes):
+            self.time = 0.0                    # moved ends and drives stay at their t = 0
+            self.substep()
+            length, _ = self.segment_lengths()
+            l0 = self.l0.numpy()
+            for info, c in zip(self.cable_info, self.scene.cables):
+                if c.pretension:
+                    a, b = info["start"], info["end"]
+                    l0[a:b - 1] = length[a:b - 1] / (1.0 + segment_pretension(c, info["s"]) / c.EA)
+            self.l0.assign(l0)
+            x = self.x.numpy().reshape(-1, 3)[:self.n].copy()
+            self.settle_moves.append(float(np.linalg.norm(x - x_prev, axis=1).max()))
+            x_prev = x
+        self.v.zero_()
+        self.seg_w_prev.zero_()
+        self.seg_w_ref.zero_()
+        self.xp.assign(self.x)
+        self.kind.assign(kind0)
+        self.has_moving = has_moving
+        self.adaptive = adaptive
+        self._set_dt(dt0)
+        self.time = 0.0
+        self.step_count = 0
         self.ftarget.assign(self.x)
 
     def _lay_forces(self):

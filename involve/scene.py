@@ -28,6 +28,12 @@ N = ceil(interval x max omega / target), none longer than `substep` (the
 ceiling).  The target must be under the guard's COUPLING_LIMIT (1.4).  A
 run is whole intervals, a frame at each one's end.
 
+`solver.lay_settle` (rung 4.4a, default 0: none): before t = 0 the
+cords laid at a tension are run that many substeps at solver.substep with
+every body held, their rest lengths re-set after each from their lengths
+as the solver measures them at the laid tension (Solver._settle_lay) - a
+lay made in the lay's model brought to rest in the solver's.
+
 `Body.wrap` (rung 4.4a, default true): with solver.wrap on, the body's
 sharp edges are wrap features; false leaves cords on it to their particle
 contacts (chords), as with wrap off - for a body whose edges a cord only
@@ -306,6 +312,7 @@ class SolverSettings:
     lay_forces: bool = False           # the bodies take the laid cords' pull from t = 0, not zero (rung P.6)
     crease: bool = False               # a slipping particle pressed into a second feature slides along the crease (rung P.6)
     wrap: bool = False                 # a segment whose chord cuts a sharp edge is measured round it (rung 4.1)
+    lay_settle: int = 0                # substeps the pretensioned cords are relaxed in the solver's own model before t = 0, bodies held (rung 4.4a; 0: none)
     adaptive: dict | None = None       # {"omega_dt": target}: the substep chosen per output interval from the coupling guard, `substep` its ceiling (rung P.7; None: fixed)
 
 

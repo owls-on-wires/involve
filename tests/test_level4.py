@@ -1972,10 +1972,11 @@ def _run_extend(sc, ans):
                          "(rung 4.4a's projection, INVOLVE-GOAL.md design record)")
 def test_4_4_extend():
     """Rung 4.4: r4 whole, drum-driven - both windings (level4.extend: the
-    exporter's whole r4, mk2 as built with the A foot's fingers' fairleads
-    squared to their cords (variant foot_fairlead: as built each drive
-    turns in its finger groove's floor-and-wall corner - mk2 GOAL.md,
-    Involve rung 4.4), collapsed, tier 1, mechanics'
+    exporter's whole r4, mk2 as built with the A foot's fingers' and the
+    skirt's fairleads squared to their cords (variant fairleads: as built
+    each drive turns in its finger groove's floor-and-wall corner and each
+    string in its skirt groove's - mk2 GOAL.md, Involve rung 4.4a), the
+    cords settled before t = 0 (solver.lay_settle), collapsed, tier 1, mechanics'
     friction, the strings laid snug, wraps on, adaptive substep at omega
     dt 1.2; the drum turned from routes.drum_angle(L, 0) to (L, 1) on
     routes.stroke over L.extension_time after the 20 ms settle, then held
@@ -2186,3 +2187,59 @@ def test_4_4a_bead(tmp_path):
         assert k_bead == n - 1
         assert abs(T_lo / ans["T0"] - 1) < 0.01 and abs(T_hi / ans["T0"] - 1) < 0.01, wrap
         assert dz < sc.solver.penetration_target, wrap
+
+
+SNUG_TOL = 0.01             # of snug(L): the bead seat's bound (test_4_4a_bead)
+
+
+def test_4_4a_snug():
+    """The whole r4 starts at rest under wraps (rung 4.4a): extend()'s
+    scene - variant fairleads, wraps on, the drum at rest through the
+    settle, the cords relaxed by solver.lay_settle before t = 0 - run for
+    its first millisecond on Warp's CPU backend (a child process,
+    INVOLVE_CPU=1) with B, C and D+tip held where they are laid, and every
+    segment of every blade string S_i stays within SNUG_TOL of the
+    exporter's snug(L) at every substep.  The lay is the answer: the
+    strings are laid snug and nothing moves.
+
+    Why the sections are held: the property is that the laid string is an
+    equilibrium of the solver's own model.  Free on their slides the
+    sections are not at rest - they start in the exporter's frictionless
+    statics, not in the solver's (the settled lay, the friction), and the
+    first millisecond of the damped settle moves them 20 - 60 nm (measured
+    on this scene, rung 4.4a's design record) - and a snug string has
+    0.8 um of stretch over its 175 mm: D's 34 nm is 4 % of its tension, a
+    true change, not an error, so a 1 % bound with the sections free would
+    judge D's settle, not the lay.  The free run's numbers are recorded in
+    the design record.
+
+    Before (the rung's first attempt, variant foot_fairlead, no settle)
+    every string fell from 27.6 mN to 0 within 20 us: the lay was not an
+    equilibrium of the solver's wraps (a 0.3 mm segment's wrap 27.8 um
+    over its chord at the skirt's bend), and the skirt's fairlead as built
+    is a saddle - the string, off the barrel's tangent, turns over the
+    radial groove floor's square edge and is pulled along it into the
+    groove's wall (mk2 GOAL.md design record, rung 4.4a), where, relaxed at
+    its laid tension, it never came to rest."""
+    import json
+    import subprocess
+    tests = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.dirname(tests)
+    code = (f"import sys, json; sys.path[:0] = {[root, os.path.join(root, 'scenes'), tests]!r}; "
+            "import level4; r = level4.snug_hold(hold=True); print('SNUG ' + json.dumps(r))")
+    env = dict(os.environ, INVOLVE_CPU="1")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=3000, env=env)
+    assert r.returncode == 0, r.stderr[-3000:]
+    line = [ln for ln in r.stdout.splitlines() if ln.startswith("SNUG ")]
+    assert line, r.stdout[-2000:]
+    res = json.loads(line[-1][5:])
+    T0 = res["snug"]
+    print(f"\n  snug hold: {res['substeps']} substeps of {res['dt'] * 1e6:.3f} us; settle {res['settle_passes']} "
+          f"passes, the last's largest move {res['settle_last_move'] * 1e9:.2f} nm; string particles at most "
+          f"{res['vmax'] * 1e3:.3f} mm/s; sections moved {[(k, round(v * 1e9, 3)) for k, v in res['dz'].items()]} nm")
+    for k, (lo, hi) in sorted(res["T"].items()):
+        print(f"  {k}: T {lo / T0:.5f} .. {hi / T0:.5f} of snug {T0 * 1e3:.3f} mN")
+    assert res["settle_passes"] > 0
+    assert all(v == 0.0 for v in res["dz"].values()), res["dz"]
+    for k, (lo, hi) in res["T"].items():
+        assert abs(lo / T0 - 1) < SNUG_TOL and abs(hi / T0 - 1) < SNUG_TOL, k

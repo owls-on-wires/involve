@@ -573,7 +573,8 @@ Kept current. Each entry says what is not modelled and what stands in for it.
 - A cable laid at a tension (`pretension`) must be laid along a path a
   taut cord would take: the solver places its touching particles on the
   surfaces and sets the rest lengths so every segment carries the laid
-  tension, but it does not relax the route.  A kink no surface supports
+  tension, but it does not relax the route (unless solver.lay_settle,
+  rung 4.4a, asks it to).  A kink no surface supports
   straightens in the first substep and takes the tension out of the run
   (rung 2.4: a hand-laid climb out of a groove, 90 % of a 0.49 N run lost
   in one substep, a blow-up within 5 ms).  Scene generators relax such
@@ -751,20 +752,27 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   _straighten) for cords whose only held points are their ends; a fix
   in the package was tried at rung 4.4 and reverted.
 - A snug blade string (r4: 27.6 mN, 0.8 um of stretch over its 175 mm)
-  does not keep its laid tension under wraps (rung 4.4a): within 20 us
-  the particles at the skirt fairlead's tessellated bend and the
-  bulkhead hole's exit rim - free, their segments wrapped round the
-  facets' edges - move at 85 - 190 mm/s, the path there shortens by more
-  than the string's whole stretch, and every segment falls below 1 mN.
-  Not the bead (it stays seated on D, test_4_4a_bead).  The strings'
-  slack is not an event (A.2) and 4.4's criterion is an upper bound on
-  their tension, but slack they are rung 2.3's slack-cord regime: on the
-  whole r4 (rung 4.4a's measurement) each is struck 0.1 - 2.3 N for one
-  substep at the skirt's bend now and then, and at 33.56 ms S_1's free
-  run between the barrel and the skirt went 0 -> 782 N -> 163 kN within
-  40 us and threw B over the coupling guard.  Rung 4.4b cannot run the
-  stroke until the slack strings stay bounded.  (out/r44a/sdiag.py,
-  sdiag2.py, bend.py, measure.txt.)
+  keeps its laid tension at rest only if its lay is an equilibrium of the
+  solver's own model to a fraction of that stretch: laid in the lay's
+  model and started as laid, every string went slack within 20 us (rung
+  4.4a, attempt 1). Resolved for the whole r4 by solver.lay_settle (the
+  cords relaxed at their laid tension in the solver's model before t = 0)
+  on mk2's variant `fairleads` (the skirt's fairleads squared to the
+  strings: as built they are a saddle, where the settle never comes to
+  rest - mk2 GOAL.md): within 0.2 % at rest with the sections held
+  (test_4_4a_snug). Two things remain. (1) With the sections free, the
+  string's tension follows their settle - D's 20 - 35 nm in the first
+  millisecond is 2.5 - 4 % of the stretch, a true change. (2) A snug
+  string that starts to slip over the bulkhead's slanted-hole exit rim
+  (a tessellated rim crossed at a 5.6 deg turn, wrapped round two of its
+  edges) chatters: the one segment over the rim reads 36 - 470 mN for a
+  substep against its neighbours' 22 - 26 mN, as the wrap's feature pair
+  changes under the slide (the rim-line smoothing of rung 4.3c does not
+  remove it); seen on S_0 from 0.18 ms of the free rest on the CPU (out/
+  r44a2, trace2.py).  Over the stroke (GPU, to 98 ms) all three strings
+  are struck so for single substeps, 1020 substeps over 0.05 N, up to
+  341 N on S_1 at 69.4 ms, without a blow-up; rung 4.4b judges whether
+  that is the design or the solver (design record, rung 4.4a attempt 2).
 - Body.wrap false (rung 4.4a) measures a cord on that body by its
   particle contacts and chords: a segment's chord over a sharp edge is
   short of the cord's path by up to s (1 - cos(theta / 2)) for a turn
@@ -2902,3 +2910,88 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   0.00299 / 0.00240; cascade B -16.66 um, C -32.22 um, as recorded).
   mk2's CPU tests (test_scene, test_layouts, test_design) '63 passed, 32
   warnings in 679.55s'.  No runtimes.csv row (4.4a is not a ladder row).
+- 2026-11-06 (rung 4.4a, attempt 2; not a ladder row): the snug blade
+  strings kept at rest, and the stroke measured to 98 ms.  (1) Why the
+  strings lost their tension (attempt 1: 27.6 mN to 0 within 20 us, not
+  the bead): two causes, one in each code base.  The lay is an
+  equilibrium of the lay's model (chords against the meshes), not the
+  solver's (wraps round the features, one-plane contacts), and a snug
+  string has 0.8 um of stretch over 175 mm - 1 % of its tension is 8 nm
+  of path; one 0.3 mm segment at the skirt's bend read 27.8 um longer
+  round its wraps than its chord.  And the bend itself is a saddle (mk2
+  GOAL.md, rung 4.4a attempt 2): the string, 49.9 deg off radial, turns
+  over the skirt groove floor's square edge and is pulled along it by
+  0.77 T into the groove's wall - relaxed at constant tension in the
+  solver's own model it moved 0.4 - 0.8 um a pass for 1500 passes and
+  never came to rest.  (2) Format and physics: `solver.lay_settle`
+  (scene.py's docstring; Solver._settle_lay; default 0, every earlier
+  scene unchanged): before t = 0 the pretensioned cords run that many
+  substeps at solver.substep, every body held, the clock held at 0, the
+  rest lengths re-set after each from the solver's own lengths at the
+  laid tension, under the run's velocity damping; then the velocities
+  are zeroed.  A velocity-zeroing descent (its first version) left a
+  90 mm free run's first mode unrelaxed (~600 rad/s, 1e-4 a pass) and it
+  rang at 14 mm/s once released.  The exporter sets 400 for the whole r4
+  under wraps (r4: 9.1 um the first pass's largest move, 0.39 nm the
+  400th; 67.7 s of init on the GPU against attempt 1's 204.6, the rest
+  being the wrap-detect skip).  mk2's variant `fairleads` squares the
+  skirt's fairleads as foot_fairlead squared the fingers', and
+  level4.extend runs it (EXTEND_VARIANT).  (3) test_4_4a_snug
+  (level4.snug_hold, CPU child): extend()'s scene, wraps on, 1 ms at the
+  substep the free scene's first interval takes (3.279 us, 305
+  substeps), B, C and D+tip held where laid; every S_i segment within
+  SNUG_TOL 1 % of the exporter's snug(L) 27.576 mN at every substep:
+  S_0 0.99926 - 1.00062, S_1 0.99790 - 1.00177, S_2 0.99881 - 1.00094,
+  string particles at most 0.037 mm/s.  Why held (the test's docstring):
+  free on their slides the sections start in the exporter's
+  frictionless statics, not the solver's, and settle 20 - 60 nm in the
+  first ms (CPU: B -60, C -49, D -34 nm); D's 34 nm is 4 % of the
+  strings' stretch, a true change of tension, so a 1 % bound with free
+  sections judges D's settle, not the lay.  Free, the strings read S_1
+  0.891 - 1.020, S_2 0.905 - 1.010 over the ms, and S_0 0 - 21.9 x snug:
+  its one segment over the bulkhead's slanted-hole exit rim (particles
+  341 - 342, laid turns 2.0 / 5.6 deg) went stick -> slip from ~0.18 ms
+  and read 36 - 470 mN for single substeps (out/r44a2, trace2.py) - known
+  limitations.  (4) THE MEASUREMENT (out/r44a2/measure.py, measure.txt,
+  measure/frames.json; attempt 1's measure.py on variant fairleads,
+  GPU, a 2580 s budget): solver init 67.7 s, 4592 particles; run to
+  98.000 ms of the 0.491220 s scene: 28,848 substeps in 2600.4 s, 90.14
+  ms a substep (83.7 - 97.4 an interval), no exception.  dt 3.279 us
+  (prospective omega 365,240, B held 213,712, C 28,154, D 10,868) to
+  ~27 ms; 3.76 us (B held 152,420) through 30 - 37 ms; back to 3.29 us
+  (B 212,217) at 40 ms, falling to 3.05 us (B 258,337, prospective
+  392,603) at 66 ms; then 3.58 - 3.60 us (B 151,622 - 154,878,
+  prospective 332,455 - 334,201) from 68 ms to the end.  So B's held
+  omega does NOT fall steadily as B rises off A's anchor: it switches
+  between ~152k and 212 - 258k with A's top-anchor contacts (B 0.031 mm
+  up at 30 ms, 0.123 at 40, 0.705 at 68, 1.90 at 98 ms; C 3.42, D 4.93
+  mm; the drum 0.527 rad), and the decision only between 319k and 393k.
+  Events: pin_ratio at A's top anchor in all three columns at the first
+  frame (1 ms: 6.380 against the capacity 3.514 - mk2's finding);
+  cable_climb (wrap clause, S_1 21 frames from 45 ms, S_0 3, S_2 1: a
+  string's particle at the barrel's take-off within reach of its own
+  wound coil, s 0.014 - 0.022 against s_other 0.084 - 0.092);
+  cable_off_groove (S_0 3, S_1 4, S_2 1 from 52 ms, zeta 0.25 - 0.35 mm
+  off the helix).  Largest one-substep tension changes: 341.07 N on S_1's
+  segment 310 at 69.42 ms (0 -> 341 -> 0 in two substeps), 93.6 N on
+  it at 70.09 ms, 6.83 N on segment 316 at 42.94 ms, 5.45 N on segment
+  330 at 72.02 ms, 3.39 N on S_2's 334 at 20.91 ms; 1020 substeps
+  with a change over 0.05 N, 502 over 0.3 N, 29 over 1 N - all on the
+  strings (the drive cords' largest 0.25 N at the start); a string
+  particle at up to 1.82 m/s (70 ms).  The 50 ms the rung asked for are
+  passed; whether the strings' strikes and the climbs are the design or
+  the solver is rung 4.4b's to judge.  Projection for the whole 0.491220
+  s stroke at the measured rate: 98 ms took 28,848 substeps (3.397 us
+  mean); the remaining 393 ms at 3.58 us (the last 30 ms) is 109,800
+  more, at 3.05 us (the window's shortest) 128,900: 138,600 - 157,700
+  substeps at 90.1 ms = 12,500 - 14,200 s, 3.5 - 3.95 h of GPU plus 68 s
+  of init - rung 4.4b's budget at the explicit scheme (attempt 1's
+  3.4 - 3.6 h from 33.7 ms holds; B's omega does not lower it).  (5)
+  Re-runs with the change: fast regression subset with test_4_4a_bead
+  '32 passed, 73 deselected, 22 warnings in 571.40s'; rung 4.1's corner
+  bit-identical on the CPU (sha256 8fbe1e36...373c, as attempt 1 and
+  HEAD: lay_settle 0 changes nothing); rungs 4.1 (corner, cascade) and
+  4.3c (tackle) '3 passed, 15 deselected, 22 warnings in 2612.12s'.  mk2's CPU tests
+  (test_scene, test_layouts, test_design) '64 passed, 32 warnings in
+  774.63s'.  test_4_4a_snug '1 passed, 17 deselected in 269.97s'.  No
+  runtimes.csv row.
