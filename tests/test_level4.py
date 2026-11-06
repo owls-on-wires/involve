@@ -969,7 +969,7 @@ def test_4_2_tensions(tmp_path):
 # ---------------------------------------------------------------------------
 # Rung 4.3: the tackle round B's collar - the ACE cable as built
 # ---------------------------------------------------------------------------
-def _ace_state(sc, sol, radii, wraps=True):
+def _ace_state(sc, sol, radii, wraps=True, b_mesh=None):
     """Rung 4.3's reading of each ACE cable in the current state, per column.
 
     The cable's parts are found from the cord itself, by index along it,
@@ -1003,8 +1003,16 @@ def _ace_state(sc, sol, radii, wraps=True):
     The loop's dict: n particles, `off` of them touching B in no way (a
     contact on B, or an end of a segment the solver wraps round one of B's
     edges), the bottom's height over B's base face, its arc length and
-    angle.  Returns ({(run, column): (mean, min, max)}, {column: loop
-    dict}, {column: largest drive tension})."""
+    angle.  With `b_mesh` (_b_mesh: B's MeshQuery at its scene pose and
+    the tolerance) the dict also carries `off_geom`: the loop's particles
+    touching B in none of those ways AND lying off B's surface by more
+    than the tolerance - a particle of a straight run of cord lying on a
+    flat of B bears no load there, and the solver's contact state lets it
+    go (released when its reaction would pull) while it lies on the face
+    (rung 4.3c: the U's middle particle on the web's flat, 180.000 um -
+    one cord radius - under B's base, free at some frames).  Returns
+    ({(run, column): (mean, min, max)}, {column: loop dict}, {column:
+    largest drive tension})."""
     x = sol.x.numpy().reshape(-1, 3)[:sol.n]
     T = sol.tension.numpy()[:sol.n]
     ct = sol.ctype.numpy()[:sol.n]
@@ -1062,11 +1070,34 @@ def _ace_state(sc, sol, radii, wraps=True):
         wrapped[:-1] |= seg_on_B
         wrapped[1:] |= seg_on_B
         touch = ((cb[a:e] == bB) & np.isin(ct[a:e], (C_STICK, C_SLIP))) | wrapped
-        loops[col] = {"n": len(loop), "off": int((~touch[loop]).sum()),
+        off_geom = None
+        if b_mesh is not None:
+            mq, X0, tol, rc = b_mesh
+            idle = loop[~touch[loop]]
+            off_geom = 0
+            if len(idle):
+                # B on its slide only translates: its mesh at the scene pose,
+                # the particles taken back by B's displacement
+                sd = mq.query(xs[idle] - (X[bB] - X0), rc + 10 * tol)[0]
+                off_geom = int((sd - rc > tol).sum())
+        loops[col] = {"n": len(loop), "off": int((~touch[loop]).sum()), "off_geom": off_geom,
                       "below": int((xs[loop, 2] < base).sum()),
                       "bottom": float(xs[bottom, 2] - base), "bottom_s": float(info["s"][bottom]),
                       "bottom_angle": float(math.degrees(math.atan2(xs[bottom, 1], xs[bottom, 0])))}
     return out, loops, drive_max
+
+
+def _b_mesh(sc, sol):
+    """(B's MeshQuery at its scene pose, B's solver position then, the
+    touch tolerance - the scene's penetration target - and the cord's
+    radius) for _ace_state's geometric touch."""
+    import trimesh
+    from involve.proximity import MeshQuery
+    b = [b for b in sc.bodies if b.name == "B"][0]
+    tm = trimesh.load(sc.mesh_path(b), force="mesh")
+    mq = MeshQuery.from_trimesh(tm, b.position, b.quaternion, name="B")
+    return (mq, sol.X.numpy().reshape(-1, 3)[sol.body_index["B"]].copy(), float(sc.solver.penetration_target),
+            sc.cables[0].diameter / 2)
 
 
 def _ace_radii(sc, L):
@@ -1542,3 +1573,269 @@ def test_4_3b_saddle(tmp_path, case):
         assert r1["T"].tobytes() == r2["T"].tobytes()
         assert x1.tobytes() == x2.tobytes()
         print("  (d) the run twice: tensions and final particles identical, byte for byte")
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.3c: the tackle round B, the ACE cable on mk2's filleted part
+# ---------------------------------------------------------------------------
+def _pin_ratios_now(mon, st):
+    """Each pin's tension ratio in state `st` as the pin_ratio monitor takes
+    it (Monitors._pin_ratio: across the pin and the cable's contact with
+    the pinned body round it), [(pin, ratio, T_left, T_right)] - the
+    monitor's own arithmetic, run on copies of its pins so that it keeps
+    nothing: each copy declares capacity 0 and is not yet over, so the
+    monitor reports every judged pin as an event carrying its two side
+    tensions (the events are returned here, never added to mon.events)."""
+    keep = mon.pins
+    mon.pins = [dict(p, ratio_worst=0.0, over=False, capacity=0.0) for p in keep]
+    try:
+        evs = {(e.cable, e.detail["particle"]): e for e in mon._pin_ratio(st)}
+        out = []
+        for p in mon.pins:
+            e = evs.get((p["cable"], p["p"]))
+            lt, rt = (e.detail["T_left"], e.detail["T_right"]) if e is not None else (0.0, 0.0)
+            out.append((p, p["ratio_worst"], lt, rt))
+        return out
+    finally:
+        mon.pins = keep
+
+
+def _run_tackle(sc, ans, window=None):
+    """Run a rung-4.3 scene for its duration, reading every output frame
+    (_ace_state, the pins' ratios, B's height, the drawn end) and, inside
+    `window`, every substep's runs' tensions and A's pins' two side
+    tensions, each weighted by the substep (a load cell on each strand);
+    and every substep's largest one-substep change of a segment's tension.
+    Returns (frames, windowed {(run, column): mean}, windowed {cable: A's
+    pin ratio of the windowed side tensions}, events, extras)."""
+    from involve.monitors import Monitors
+    from involve.scene import piecewise
+    from involve.solver import Solver
+    L = ans["layout"]
+    radii = _ace_radii(sc, L)
+    sol = Solver(sc)
+    mon = Monitors(sol)
+    bB = sol.body_index["B"]
+    n = sol.n
+    cab = sol.cable_of.numpy()[:n]
+    seg = np.r_[cab[:-1] == cab[1:], False]
+    ends = {}
+    for c, info in zip(sc.cables, sol.cable_info):
+        for f, k in info["features"]:
+            if f.get("type") == "fixed" and f.get("motion"):
+                ends[c.name] = f["motion"]
+
+    bm = _b_mesh(sc, sol)
+
+    def frame(st):
+        T, loops, dmax = _ace_state(sc, sol, radii, b_mesh=bm)
+        pins = [(p["cable"], r) for p, r, _, _ in _pin_ratios_now(mon, st) if p["body"] == "A"]
+        end = -float(piecewise(ends["ACE_0"], sol.time)[2])        # the end drawn down: + along -z
+        return {"t": sol.time, "dt": sol.dt, "zB": float(st["X"][bB][2]), "end": end, "T": T, "loops": loops,
+                "pins": pins, "drive_max": dmax}
+    st = sol.state()
+    mon.check(st)
+    frames = [frame(st)]
+    acc, cov = {}, {}
+    pacc = {}
+    t0 = time.time()
+    k = 0
+    T_prev = None
+    jumps = []
+    while sol.time < sc.scenario.duration - 1e-12:
+        sol.substep()
+        k += 1
+        T_now = sol.tension.numpy()[:n]
+        # (from the second substep: before the first solve the tensions
+        # read 0, and the first substep's change is the laid tension)
+        if T_prev is not None:
+            J = np.where(seg, np.abs(T_now - T_prev), 0.0)
+            jumps.append((sol.time, float(J.max()), int(J.argmax())))
+        T_prev = T_now.copy()
+        if window is not None and window[0] <= sol.time <= window[1]:
+            T, _, _ = _ace_state(sc, sol, radii, wraps=True)
+            for key, (m, lo, hi) in T.items():
+                acc[key] = acc.get(key, 0.0) + m * sol.dt
+                cov[key] = cov.get(key, 0.0) + sol.dt
+            # the pin's two side tensions, each windowed (as a load cell on
+            # each strand reads them) - their ratio is the windowed ratio;
+            # a mean of per-substep ratios would weight the axial ringing
+            for p, r, lt, rt in _pin_ratios_now(mon, {"tension": T_now, "ctype": sol.ctype.numpy()[:n],
+                                                       "cbody": sol.cbody.numpy()[:n], "t": sol.time}):
+                if p["body"] == "A":
+                    a_, b_ = pacc.get(p["cable"], (0.0, 0.0))
+                    pacc[p["cable"]] = (a_ + lt * sol.dt, b_ + rt * sol.dt)
+        if sol.at_interval_end:
+            st = sol.state()
+            mon.check(st)
+            frames.append(frame(st))
+    wall = time.time() - t0
+    events = {}
+    for e in mon.events:
+        events.setdefault(e.monitor, []).append(e)
+    Tw = {key: v / cov[key] for key, v in acc.items()}
+    Pw = {c: max(a_, b_) / min(a_, b_) for c, (a_, b_) in pacc.items()}
+    return frames, Tw, Pw, events, {"wall": wall, "substeps": k, "n": n, "mon": mon, "cov": cov,
+                                    "jumps": np.array(jumps)}
+
+
+def test_4_3c_tackle(tmp_path):
+    """Rung 4.3c: the tackle round B's collar on mk2 as built now
+    (level4.tackle, the exporter's variant None: B's two drive slots cut
+    parallel to the web's mid-line, the web's base corners filleted -
+    mk2 GOAL.md, "the tackle's web squared to the loop", rung 4.3b).  r4's
+    A-B-C subset with the ACE cable as mk2 has it: on each of the three
+    cord columns one cable from a drawn end on A's groove line, in over
+    A's top hole, down A's chamber, through B's collar slot, under B's
+    base, up the return slot to A's top anchor - a mid-cord pin declaring
+    its wrap's capacity e^(2 pi string_friction anchor_wraps['A']) - and on
+    as chain A-C over B's top hole to C's base; the whole tip load on C;
+    collapsed (f0 = 0); mechanics' friction; solver.adaptive at omega dt
+    level4.TACKLE_ADAPTIVE (1.2, rung 4.2's); SolverSettings.wrap, with the
+    tessellated rims measured round their C1 interpolant (solver
+    docstring, "The tessellated rim": without it the drawn strand rattled
+    across the bottom vertex of A's top hole's rim from ~22 ms, 0.3 -
+    1.3 N in one substep).
+
+    The input: each column's end drawn down A's groove line by D, what
+    mechanics' cord walk says moves B by d = 0.4 x travel (level4.
+    tackle_walk: D = -J_drive,B d; nothing in the scene says D / d),
+    minimum jerk over 0.1 s, then held 8 periods of the slowest axial
+    mode.
+
+    Pass:
+    - the drive's end moves the walk's rate for B's motion (-dDrive/dzB,
+      tackle_ratio strands: 2): the least-squares slope of the end's draw
+      on B's rise over the stroke (the frames of the draw) within 1 % plus
+      the drive's largest strain (its stretch changes the rate by at most
+      that);
+    - T_h (the hub-side strand, down A's chamber to B's collar) and T_a
+      (the anchored strand, up from the loop to A's anchor) within 10 % of
+      mechanics._solve_cascade on a 3-section stack under one column's
+      share of the scene's loads (P / 3 and the weights / 3), moving out,
+      at the scene's cord-on-section mu - windowed as rung 4.2: 8 periods
+      of the slowest mode at the draw's midpoint;
+    - A's pin ratio against mechanics within 10 %, over the same window,
+      as the ratio of the windowed side tensions the pin_ratio monitor
+      itself reads (T_left, T_right), and under the declared capacity at
+      every frame (pin_ratio silent).  Which expression: mechanics' L.
+      anchor_ratio['A'] is max(T_a, T1[0]) / min - the anchored strand
+      against chain A-C's A side - in its RUNNING case (_solve_cascade,
+      the stack moving out), worst over the cases, for r4's FOUR
+      sections, where chain B-D anchored at B's base adds to what the
+      tackle lifts (T_a = (R_B + T1 + T2 - T1[1]) / (1 + k1)); this
+      scene simulates three, with no chain B-D, so held to r4's figure
+      (1.449) the criterion would compare a three-section stack with a
+      four-section one's statics - physically wrong for this scene
+      (attempt 1's finding).  The same property is checked against the
+      same expression evaluated for the stack the scene simulates:
+      max(T_a, T1[0]) / min from _solve_cascade on 3 sections, running
+      (1.164); r4's figure is printed;
+    - the loop stays in B's slot: at every output frame, in every column,
+      every particle of the loop (the U between the two axial strands)
+      touches B: a contact on B, an end of a segment wrapped round B's
+      edge, or a particle lying on B's surface (within the penetration
+      target of a cord radius from it).  The rung's first wording, "in
+      contact with B", read as the solver's contact STATE, is physically
+      wrong for a cord on the filleted web: the U is two fillets with a
+      flat between, and a particle on the straight run across the flat
+      bears no load - the solver releases a contact whose reaction would
+      pull and catches it again when it presses (module docstring, step
+      3), so the U's middle particle lay 180.000 um (one cord radius)
+      under B's base, on the face, and was free at some frames (the first
+      run of this test: 2 such particles at most).  The property - the
+      loop on B, in its slot, not lifted off it - is checked by where the
+      particles are;
+    - penetration and cable_slack silent - and every other monitor
+      (body_jam, stroke_short / stroke_over on B's declared d,
+      cable_overload, pin_ratio).
+    The largest one-substep change of any segment's tension is printed
+    (rung 4.3c's target; not a criterion: no bound is derived for it on
+    the whole stack)."""
+    import types
+    sc, ans = level4.tackle()
+    ex = level4.exporter()
+    mech = ex.mechanics
+    L = ans["layout"]
+    ncol = sum(1 for c in sc.cables if c.name.startswith("ACE"))
+    bd = {b.name: b for b in sc.bodies}
+    G = -float(sc.scenario.gravity[2])
+    P = -sum(float(ld["force"][0][3]) for ld in sc.scenario.loads if ld["body"] == "C")
+    R = [0.0, bd["B"].mass * G, bd["C"].mass * G]
+    L3 = types.SimpleNamespace(n=3)
+    mu = [float(m) for a, b, m in sc.friction if {a, b} == {"cord", "section"}][0]
+    T1, T2, T_h, T_a = mech._solve_cascade(L3, P / ncol, [r / ncol for r in R], +1, mu)
+    want = {"h": T_h, "a": T_a, "A": T1[0], "C": T2[0]}
+    ratio_want = max(T_a, T1[0]) / min(T_a, T1[0])
+    cap = [f["capacity"] for f in sc.cables[0].features if f["type"] == "pin" and f["body"] == "A"][0]
+    rate_want = -ans["J"]["drive"][0]
+    EA = sc.cables[0].EA
+    t1, t2, t3 = ans["times"]
+    w0, w1 = ans["window"]
+    frames, Tw, Pw, events, info = _run_tackle(sc, ans, window=ans["window"])
+    jumps = info["jumps"]
+    np.savez(tmp_path / "rung4_3c.npz", t=[f["t"] for f in frames], zB=[f["zB"] for f in frames],
+             end=[f["end"] for f in frames], pins=np.array([[r for _, r in f["pins"]] for f in frames]),
+             loops=np.array([[f["loops"][c]["bottom"] for c in range(ncol)] for f in frames]), jumps=jumps)
+    dts = [f["dt"] for f in frames[1:]]
+    print(f"\n  tackle (variant {ans['variant']}): {info['n']} particles, {info['substeps']} substeps "
+          f"({info['wall']:.1f} s wall, {info['wall'] / info['substeps'] * 1e3:.2f} ms each), dt {min(dts) * 1e6:.2f} .. "
+          f"{max(dts) * 1e6:.2f} us; d {ans['d'] * 1e3:.3f} mm, D {ans['D'] * 1e3:.3f} mm; window {w0 * 1e3:.3f} .. "
+          f"{w1 * 1e3:.3f} ms (8 periods at {ans['w_mid']:.1f} rad/s, f {ans['f_mid']:.2f}); events {sorted(events)}")
+    for m, evs in events.items():
+        for e in evs[:6]:
+            print(f"    {m} t {e.t * 1e3:.3f} ms {e.cable} {e.body} {e.detail}")
+    kj = int(np.argmax(jumps[:, 1]))
+    for lo_, hi_ in ((0.0, t1), (t1, t2), (t2, t3 + 1.0)):
+        m_ = (jumps[:, 0] > lo_) & (jumps[:, 0] <= hi_)
+        if m_.any():
+            print(f"  one-substep change, {lo_ * 1e3:.0f} - {min(hi_, t3) * 1e3:.0f} ms: max {jumps[m_, 1].max():.4f} N, "
+                  f"substeps over 0.1 N {int((jumps[m_, 1] > 0.1).sum())} of {int(m_.sum())}")
+    print(f"  largest one-substep change {jumps[kj, 1]:.4f} N at {jumps[kj, 0] * 1e3:.4f} ms (segment {int(jumps[kj, 2])})")
+    # the rate: the end's draw on B's rise over the stroke's frames
+    st = [f for f in frames if t1 - 1e-12 <= f["t"] <= t2 + 1e-12]
+    zB = np.array([f["zB"] for f in st]) - frames[0]["zB"]
+    end = np.array([f["end"] for f in st])
+    rate = float(np.polyfit(zB, end, 1)[0])
+    strain = max(max(f["drive_max"].values()) for f in st) / EA
+    print(f"  rate: end / B {rate:.6f} against the walk's {rate_want:.6f} ({(rate / rate_want - 1) * 100:+.4f} %; "
+          f"tolerance 1 % + strain {strain * 100:.4f} %); B rose {zB[-1] * 1e3:.5f} mm for the end's {end[-1] * 1e3:.5f}; "
+          f"at the end B {(frames[-1]['zB'] - frames[0]['zB']) * 1e3:.5f} mm against d {ans['d'] * 1e3:.5f}")
+    for col in range(ncol):
+        for run in ("h", "a", "A", "C", "out"):
+            key = (run, col)
+            if key not in Tw:
+                print(f"  column {col} {run}: no clear segment in the window")
+                continue
+            w = want.get(run)
+            print(f"  column {col} {run:>3}: windowed {Tw[key]:.5f} N"
+                  + (f", _solve_cascade {w:.5f} ({(Tw[key] / w - 1) * 100:+.2f} %)" if w else ""))
+    print(f"  A's pin: mechanics' running anchor ratio for this 3-section stack {ratio_want:.5f} (T_a {T_a:.5f}, "
+          f"T1 {T1[0]:.5f}); r4's L.anchor_ratio['A'] {L.anchor_ratio['A']:.5f} (4 sections); capacity {cap:.5f}")
+    for c, v in sorted(Pw.items()):
+        series = np.array([[f["t"], r] for f in frames for cc, r in f["pins"] if cc == c])
+        ph = {"settle": series[series[:, 0] <= t1], "draw": series[(series[:, 0] > t1) & (series[:, 0] <= t2)],
+              "hold": series[series[:, 0] > t2]}
+        print(f"    {c}: windowed {v:.5f} ({(v / ratio_want - 1) * 100:+.2f} %); "
+              + "; ".join(f"{k} {a[:, 1].min():.4f} .. {a[:, 1].max():.4f}" for k, a in ph.items() if len(a)))
+    lo = {c: (min(f["loops"][c]["n"] for f in frames), max(f["loops"][c]["off_geom"] for f in frames),
+              min(f["loops"][c]["bottom"] for f in frames), max(f["loops"][c]["bottom"] for f in frames),
+              max(f["loops"][c]["off"] for f in frames), sum(f["loops"][c]["off"] > 0 for f in frames))
+          for c in range(ncol)}
+    for c, (nmin, offmax, bmin, bmax, offc, nfr) in lo.items():
+        print(f"  loop {c}: at least {nmin} particles; at most {offmax} off B's surface (beyond "
+              f"{sc.solver.penetration_target * 1e6:.1f} um) and not a contact or a wrap on it; at most {offc} free "
+              f"on its surface (in {nfr} of {len(frames)} frames); its bottom {bmin * 1e6:+.3f} .. {bmax * 1e6:+.3f} "
+              f"um from B's base face")
+    assert abs(rate / rate_want - 1) < 0.01 + strain
+    for col in range(ncol):
+        for run in ("h", "a"):
+            assert abs(Tw[(run, col)] / want[run] - 1) < 0.10, (run, col)
+    for c, v in Pw.items():
+        assert abs(v / ratio_want - 1) < 0.10, c
+    assert max(r_ for f in frames for _, r_ in f["pins"]) < cap
+    for c, (nmin, offmax, _, _, _, _) in lo.items():
+        assert nmin > 0 and offmax == 0, c
+    assert "penetration" not in events
+    assert "cable_slack" not in events
+    assert not events, sorted(events)

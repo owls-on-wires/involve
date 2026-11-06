@@ -365,6 +365,35 @@ the max can stand up to (edge x turn) proud of it, frictionless the
 vertex kink still throws the cord sideways, and a tessellated fillet
 stays chords (its facets turn under WRAP_MIN_TURN_DEG).  Off (the
 default), no arithmetic of an earlier rung changes.
+
+Tessellated rims (rung 4.3c).  A sharp edge of the part that is curved
+along its length - the rim where a radial hole meets a bore - is meshed as
+a chain of short straight edges turning a few degrees each (A's 0.8 mm top
+hole: 25 um edges, 3.6 - 4 deg).  Measured round the deepest of their
+lines, a cord crossing the bottom of such a hole sits in a V across the
+cord: the length has a kink at the vertex and the sideways force jumps
+sign as the cord crosses it, with nothing in the Newton passes' matrix to
+see it; a SLIDING cord has no sideways static friction, and on rung 4.3c's
+tackle the drawn strand rattled across the bottom vertex of every column's
+hole - 1 - 2 um sideways at 0.2 - 0.4 m/s, alternating every substep, the
+wrapped segments' tension jumping 0.3 - 1.3 N a substep.  The CAD rim is
+smooth.  So each sharp edge knows the sharp edges continuing it at each end
+within WRAP_MIN_TURN_DEG (rim_neighbours, host; k_wrap_detect writes their
+far vertices into the slot, wrap_m rows 1 - 2), and a segment measured round
+such an edge is measured round the deepest tangent line of the chain's C1
+interpolant - at each end the quadratic Bezier from the edge's midpoint to
+its neighbour's, the shared vertex its control point (slot_line, its
+search in k_rim_lines once a segment a refresh: at the substep's start,
+before every Newton pass at its iterate, after the apply; row 3 of the
+slot holds the line found).  In a valley (a hole's rim from inside it) that
+is the length round the curve itself where the cord crosses it, C1, its
+gradient the plain wrap's round the optimal line (the envelope theorem);
+seg_hessian adds the envelope's sideways stiffness (rim_envelope).  On a
+ridge the optimum is a Bezier's end - the plain max as before.  An edge
+with no such neighbour takes the plain path, the arithmetic of rung 4.1:
+on the CPU backend rung 4.1's corner is bit-identical; on the GPU it
+differs in the last bits (4.6e-10 N, 2.8e-17 m), the CUDA compiler fusing
+multiply-adds differently in the changed functions.
 """
 
 import math
@@ -418,6 +447,7 @@ FIRST_DECISION = 2
 f64 = wp.float64
 vec3d = wp.vec3d
 mat33d = wp.mat33d
+mat44d = wp.mat44d
 # A slipping particle whose slide over a substep is below this has stopped
 # (k_friction_update: the friction damper's coefficient is mu N / max(slide,
 # this), so a stopped particle is held to this creep per substep, and at the
@@ -1114,24 +1144,239 @@ def wrap_geom(xa: vec3d, xb: vec3d, o: vec3d, e0: vec3d, m0: vec3d, r: f64):
 
 
 @wp.func
-def slot_geom(j: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
-              wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), r: f64,
-              X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
-    """wrap_geom for candidate slot j (k_wrap_detect's), the feature taken
-    from its body's frame to the world; inactive if the slot is empty."""
+def slot_geom_plain(j: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+                    wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), r: f64,
+                    X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
+    """wrap_geom for candidate slot j (k_wrap_detect's) round its own edge's
+    line (or vertex), the feature taken from its body's frame to the world;
+    inactive if the slot is empty.  seg_slot ranks the candidates by this."""
     zero = vec3d()
     b = wrap_b[j]
     if b < 0:
         return int(0), f64(0.0), zero, zero, zero, f64(0.0)
     o = body_point(X[b], Q[b], wrap_o[j])
     e = wp.quat_rotate(Q[b], wrap_e[j])
-    m = wp.quat_rotate(Q[b], wrap_m[j])
-    return wrap_geom(xa, xb, o, e, m, r)
+    return wrap_geom(xa, xb, o, e, vec3d(), r)
+
+
+# The tessellated rim (rung 4.3c).  A sharp edge of the part that is CURVED
+# along its length - the rim where A's 0.8 mm radial top hole meets its
+# bore, a saddle curve - is meshed as a chain of short straight edges (25 um
+# on A's hole), each turning a few degrees from the last (3.6 - 4 deg
+# there).  Measured round the deepest of their lines (seg_slot), a cord
+# crossing the rim at the bottom of the hole sits in a V: the two edges
+# either side of the bottom vertex rise away from it, and the length has a
+# kink across the cord there - the force sideways jumps from +T alpha
+# sin(delta / 2) to - as the cord crosses, with nothing in the Newton
+# passes' matrix to see it coming.  A cord SLIDING through the hole has no
+# sideways static friction (Coulomb acts on the resultant slip), so on the
+# full tackle the drawn strand rattled across the bottom vertex of every
+# column's hole: 1 - 2 um sideways with alternating 0.2 - 0.4 m/s every
+# substep, a limit cycle of ~4 substeps, the wrapped segments' tension
+# jumping 0.3 - 1.3 N a substep on 1 - 2.4 N cord (rung 4.3c's diagnosis,
+# out/rung4.3c2/trace.py).  The CAD rim is smooth, with the curvature the
+# chain approximates (turn / edge length), and so is what a real cord
+# lies on.  So a candidate edge whose rim neighbours are known
+# (rim_neighbours: the sharp edge at each end continuing it within
+# WRAP_MIN_TURN_DEG) is measured round the deepest TANGENT LINE of the
+# rim's C1 interpolant: at each end a quadratic Bezier from the edge's
+# midpoint to its neighbour's, its control point the shared vertex - the
+# parabola tangent to both edges at their midpoints, off the chain by at
+# most a quarter of the edge times the turn (0.4 um on A's hole: inside
+# the mesh's own 0.5 um deflection from the CAD).  The length is the max
+# over the curve's tangent lines (u in [0, 1] of each Bezier, and the edge's
+# own line, which is each Bezier's end tangent): where the curve is a
+# valley seen from the cord (a hole's rim from inside the hole - every
+# other tangent line runs outside the curve, shallower) that is the
+# length round the curve itself where the cord crosses it, and by the
+# envelope theorem its gradient is the plain wrap's round the optimal
+# line - C1 across the vertex, with the sideways stiffness the curvature
+# gives (seg_hessian adds it).  Where the curve is a ridge (a post's rim
+# seen from outside) the optimum is a Bezier's end and the answer is the
+# plain max, as before.  RIM_NEWTON fixed Newton steps find the optimum
+# (deterministic); RIM_ETA is the step of the finite differences
+# in u that the Newton steps and seg_hessian's envelope term use.
+RIM_NEWTON = 6
+RIM_ETA = wp.constant(f64(1e-3))
+RIM_MIN_TURN = 1e-6         # rad: collinear neighbours are one line (same_feature), nothing to smooth
+
+
+@wp.func
+def rim_curve(m: mat44d, o: vec3d, e: vec3d, side: int, u: f64):
+    """Point and unit tangent (body frame) at parameter u of the rim's
+    interpolant at one end of a candidate edge (o, unit e, its length and
+    neighbours in m: row 0 (length, has the start's neighbour, has the
+    end's), rows 1 and 2 the neighbours' far vertices): side 0 the quadratic
+    Bezier from the start's neighbour's midpoint, through control point o,
+    to this edge's midpoint; side 1 from this edge's midpoint, through its
+    end, to the end's neighbour's midpoint."""
+    le = m[0, 0]
+    mid = o + e * (le * f64(0.5))
+    p0 = mid
+    c = o + e * le
+    p2 = (c + wp.vec3d(m[2, 0], m[2, 1], m[2, 2])) * f64(0.5)
+    if side == 0:
+        p0 = (o + wp.vec3d(m[1, 0], m[1, 1], m[1, 2])) * f64(0.5)
+        c = o
+        p2 = mid
+    w = f64(1.0) - u
+    B = p0 * (w * w) + c * (f64(2.0) * u * w) + p2 * (u * u)
+    T = (c - p0) * w + (p2 - c) * u
+    return B, wp.normalize(T)
+
+
+@wp.func
+def rim_length(xa: vec3d, xb: vec3d, m: mat44d, o: vec3d, e: vec3d, side: int, u: f64, b: int,
+               X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd), r: f64):
+    """The segment's length measured round the tangent line of the rim's
+    interpolant at u (rim_curve): the wrap's where it wraps, the chord's
+    where it clears it (continuous at alpha -> 0)."""
+    Bl, Tl = rim_curve(m, o, e, side, u)
+    wa, Lw, ga, gb, pw, al = wrap_geom(xa, xb, body_point(X[b], Q[b], Bl), wp.quat_rotate(Q[b], Tl), vec3d(), r)
+    if wa == 0:
+        return wp.length(xb - xa)
+    return Lw
+
+
+@wp.func
+def rim_slot(j: int, wrap_m: wp.array(dtype=mat44d)):
+    """1 if candidate slot j is an edge of a tessellated rim (it has a rim
+    neighbour at either end: slot_line smooths it), else 0 - and then every
+    caller takes the plain path, the arithmetic of rung 4.1 as it was."""
+    m = wrap_m[j]
+    if m[0, 1] > f64(0.5) or m[0, 2] > f64(0.5):
+        return 1
+    return 0
+
+
+@wp.func
+def slot_line(j: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+              wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), r: f64,
+              X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd), search: int):
+    """The line (world: a point, a unit direction - zero for a vertex)
+    segment (xa, xb) is measured round for candidate slot j: its own edge's,
+    or on a tessellated rim the deepest tangent line of the rim's
+    interpolant (above: "The tessellated rim"); and which (side 0 / 1 of
+    the edge, the curve parameter u; side -1 for the edge's own line).
+    The search runs in k_rim_lines (search 1), once a segment per refresh;
+    every other caller (search 0) reads the line it left in the slot."""
+    b = wrap_b[j]
+    if b < 0:
+        return vec3d(), vec3d(), int(-1), f64(0.0)
+    ol = wrap_o[j]
+    el = wrap_e[j]
+    m = wrap_m[j]
+    o = body_point(X[b], Q[b], ol)
+    e = wp.quat_rotate(Q[b], el)
+    best_side = int(-1)
+    best_u = f64(0.0)
+    if m[0, 1] < f64(0.5) and m[0, 2] < f64(0.5):
+        return o, e, best_side, best_u
+    if search == 0 and m[3, 2] > f64(0.5):
+        # the tangent line k_rim_lines found for this segment at the last
+        # refresh (row 3: side, u, valid): measured round it or round the
+        # edge's own line, whichever is longer here - a fixed max of two
+        # lines, so smooth in the particles between refreshes
+        cs = int(m[3, 0])
+        if cs >= 0:
+            wa0, L0, ga0, gb0, pw0, al0 = wrap_geom(xa, xb, o, e, vec3d(), r)
+            f0 = wp.length(xb - xa)
+            if wa0 != 0:
+                f0 = L0
+            if rim_length(xa, xb, m, ol, el, cs, m[3, 1], b, X, Q, r) > f0:
+                Bc, Tc = rim_curve(m, ol, el, cs, m[3, 1])
+                return body_point(X[b], Q[b], Bc), wp.quat_rotate(Q[b], Tc), cs, m[3, 1]
+        return o, e, best_side, best_u
+    wa, Lw, ga, gb, pw, al = wrap_geom(xa, xb, o, e, vec3d(), r)
+    best = wp.length(xb - xa)
+    if wa != 0:
+        best = Lw
+    else:
+        # a chord clear of the edge's line by more than the interpolant
+        # can stand off it (a quarter of either edge, by its 10 deg turn at
+        # most) wraps none of the tangent lines either
+        le0 = m[0, 0]
+        reach = r + f64(0.25) * le0
+        for side in range(2):
+            if m[0, 1 + side] > f64(0.5):
+                pn = wp.vec3d(m[1 + side, 0], m[1 + side, 1], m[1 + side, 2])
+                reach = wp.max(reach, r + f64(0.25) * wp.length(pn - ol) + f64(0.25) * le0)
+        pa = xa - o
+        dd = xb - xa
+        # the chord's least distance to the line (o, e)
+        w = dd - e * wp.dot(e, dd)
+        ww = wp.dot(w, w)
+        tq = f64(0.0)
+        if ww > f64(0.0):
+            tq = wp.clamp(-wp.dot(pa - e * wp.dot(e, pa), w) / ww, f64(0.0), f64(1.0))
+        q = pa + dd * tq
+        if wp.length(q - e * wp.dot(e, q)) > reach:
+            return o, e, best_side, best_u
+    # each end's interpolant: its tangent lines run from this edge's own
+    # (the Bezier's end at this edge's midpoint: u = 1 on side 0, u = 0 on
+    # side 1) to the neighbour's.  Where the length does not grow moving
+    # off this edge's own line into the curve, the optimum is not inside
+    # it (the side the cord does not cross, in a valley; a ridge's whole
+    # curve) and the edge's own line stands; else safeguarded Newton steps
+    # in u on central differences (RIM_ETA), a fixed count.
+    h = RIM_ETA
+    for side in range(2):
+        if m[0, 1 + side] < f64(0.5):
+            continue
+        u0 = f64(1.0)
+        sgn = f64(-1.0)
+        if side == 1:
+            u0 = f64(0.0)
+            sgn = f64(1.0)
+        us = u0 + sgn * h
+        fs = rim_length(xa, xb, m, ol, el, side, us, b, X, Q, r)
+        if fs <= best:
+            continue
+        for it in range(RIM_NEWTON):
+            up = wp.min(us + h, f64(1.0))
+            um = wp.max(us - h, f64(0.0))
+            fp = rim_length(xa, xb, m, ol, el, side, up, b, X, Q, r)
+            fm = rim_length(xa, xb, m, ol, el, side, um, b, X, Q, r)
+            gd = (fp - fm) / (up - um)
+            cv = (fp - f64(2.0) * fs + fm) / (h * h)
+            step = f64(0.25) * sgn
+            if gd < f64(0.0):
+                step = f64(-0.25)
+            else:
+                step = f64(0.25)
+            if cv < f64(0.0):
+                step = wp.clamp(-gd / cv, f64(-0.5), f64(0.5))
+            un = wp.clamp(us + step, f64(0.0), f64(1.0))
+            fn = rim_length(xa, xb, m, ol, el, side, un, b, X, Q, r)
+            if fn > fs:
+                us = un
+                fs = fn
+        if fs > best:
+            best = fs
+            best_side = side
+            best_u = us
+    if best_side < 0:
+        return o, e, best_side, best_u
+    Bl, Tl = rim_curve(m, ol, el, best_side, best_u)
+    return body_point(X[b], Q[b], Bl), wp.quat_rotate(Q[b], Tl), best_side, best_u
+
+
+@wp.func
+def slot_geom(j: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+              wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), r: f64,
+              X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
+    """wrap_geom for candidate slot j round the line slot_line gives (its
+    edge's own, or the tessellated rim's deepest tangent); inactive if the
+    slot is empty."""
+    if rim_slot(j, wrap_m) == 0:
+        return slot_geom_plain(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    o, e, side, u = slot_line(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q, 0)
+    return wrap_geom(xa, xb, o, e, vec3d(), r)
 
 
 @wp.func
 def seg_slot(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
-             wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), r: f64,
+             wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), r: f64,
              X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
     """The slot of segment i's candidate features (k_wrap_detect: up to
     WRAP_K, slots i WRAP_K ...) the segment is measured round at (xa, xb):
@@ -1155,14 +1400,14 @@ def seg_slot(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: 
         # within the edge, give or take a cord radius: its line runs on
         # past its ends, and far from them it can cross a segment's chord
         # where there is no material at all (a phantom wrap)
-        le = wrap_m[j][0]
+        le = wrap_m[j][0, 0]
         if le > f64(0.0):
             ow = body_point(X[b], Q[b], wrap_o[j])
             ew = wp.quat_rotate(Q[b], wrap_e[j])
             sw = f64(0.5) * (wp.dot(ew, xa - ow) + wp.dot(ew, xb - ow))
             if sw < -r or sw > le + r:
                 continue
-        wa, Lw, ga, gb, pw, al = slot_geom(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+        wa, Lw, ga, gb, pw, al = slot_geom_plain(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
         if wa != 0 and Lw > best_L:
             best_L = Lw
             best = j
@@ -1171,7 +1416,7 @@ def seg_slot(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: 
 
 @wp.func
 def seg_wrap(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
-             wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), r: f64,
+             wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), r: f64,
              X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
     """Segment i (particles at xa, xb) round the feature of its candidates
     it is measured round there (seg_slot), its body at pose (X, Q):
@@ -1289,35 +1534,82 @@ def wrap_secant_end(q: vec3d, r: f64):
 
 
 @wp.func
-def seg_hessian(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
-                wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), r: f64,
-                X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
-    """wrap_hessian for segment i's feature (seg_slot's at xa, xb), its body
-    at (X, Q), with each end's radial secant stiffening (wrap_secant)."""
-    j = seg_slot(i, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+def rim_envelope(xa: vec3d, xb: vec3d, j: int, side: int, u: f64, wrap_b: wp.array(dtype=int),
+                 wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d),
+                 r: f64, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
+    """The envelope's share of a rim wrap's Hessian (slot_line's tangent
+    line at u, interior to its Bezier): the length is max over u of L(x, u),
+    so d2/dx2 = L_xx + L_xu L_ux / |L_uu| at the optimum - the sideways
+    stiffness the rim's curvature gives, which a fixed line has not (along
+    its own edge a line's wrap does not lengthen).  L_xu and L_uu by central
+    differences in u (RIM_ETA); zero where L_uu is not negative (not a
+    maximum: the optimum is a Bezier's end, a line of the chain)."""
+    z = mat33d()
     b = wrap_b[j]
-    o = body_point(X[b], Q[b], wrap_o[j])
-    e = wp.quat_rotate(Q[b], wrap_e[j])
-    m = wp.quat_rotate(Q[b], wrap_m[j])
-    Haa, Hab, Hbb = wrap_hessian(xa, xb, o, e, m, r)
+    h = RIM_ETA
+    if side < 0 or u < f64(2.0) * h or u > f64(1.0) - f64(2.0) * h:
+        return z, z, z
+    m = wrap_m[j]
+    ol = wrap_o[j]
+    el = wrap_e[j]
+    B1, T1 = rim_curve(m, ol, el, side, u + h)
+    B0, T0 = rim_curve(m, ol, el, side, u - h)
+    Bm, Tm = rim_curve(m, ol, el, side, u)
+    w1, L1, ga1, gb1, p1, a1 = wrap_geom(xa, xb, body_point(X[b], Q[b], B1), wp.quat_rotate(Q[b], T1), vec3d(), r)
+    w0, L0, ga0, gb0, p0, a0 = wrap_geom(xa, xb, body_point(X[b], Q[b], B0), wp.quat_rotate(Q[b], T0), vec3d(), r)
+    wm, Lm, gam, gbm, pm, am = wrap_geom(xa, xb, body_point(X[b], Q[b], Bm), wp.quat_rotate(Q[b], Tm), vec3d(), r)
+    if w1 == 0 or w0 == 0 or wm == 0:
+        return z, z, z
+    Luu = (L1 - f64(2.0) * Lm + L0) / (h * h)
+    if Luu >= f64(0.0):
+        return z, z, z
+    da = (ga1 - ga0) / (f64(2.0) * h)
+    db = (gb1 - gb0) / (f64(2.0) * h)
+    k = f64(-1.0) / Luu
+    return wp.outer(da, da) * k, wp.outer(da, db) * k, wp.outer(db, db) * k
+
+
+@wp.func
+def seg_hessian(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+                wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), r: f64,
+                X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
+    """wrap_hessian for segment i's feature (seg_slot's at xa, xb, round
+    slot_line's line), its body at (X, Q), with each end's radial secant
+    stiffening (wrap_secant) and, round a tessellated rim's tangent line,
+    the envelope's sideways term (rim_envelope)."""
+    j = seg_slot(i, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    if rim_slot(j, wrap_m) == 0:
+        b = wrap_b[j]
+        o0 = body_point(X[b], Q[b], wrap_o[j])
+        e0 = wp.quat_rotate(Q[b], wrap_e[j])
+        Haa0, Hab0, Hbb0 = wrap_hessian(xa, xb, o0, e0, vec3d(), r)
+        Sa0, Sb0 = wrap_secant(xa, xb, o0, e0, r)
+        return Haa0 + Sa0, Hab0, Hbb0 + Sb0
+    o, e, side, u = slot_line(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q, 0)
+    Haa, Hab, Hbb = wrap_hessian(xa, xb, o, e, vec3d(), r)
     Sa, Sb = wrap_secant(xa, xb, o, e, r)
+    if side >= 0:
+        Ea, Eab, Eb = rim_envelope(xa, xb, j, side, u, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+        Haa = Haa + Ea
+        Hab = Hab + Eab
+        Hbb = Hbb + Eb
     return Haa + Sa, Hab, Hbb + Sb
 
 
 @wp.func
 def seg_hessian_plain(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
-                      wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), r: f64,
+                      wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), r: f64,
                       X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
-    """wrap_hessian for segment i's feature without the secant stiffening:
-    the bending-rate damping's (a damping is a force; the secant is only a
-    Newton step's Jacobian, and as a damping coefficient it pushed a
-    particle on the arc 2 um off it)."""
+    """wrap_hessian for segment i's feature (round slot_line's line) without
+    the secant stiffening: the bending-rate damping's (a damping is a force;
+    the secant is only a Newton step's Jacobian, and as a damping
+    coefficient it pushed a particle on the arc 2 um off it)."""
     j = seg_slot(i, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
-    b = wrap_b[j]
-    o = body_point(X[b], Q[b], wrap_o[j])
-    e = wp.quat_rotate(Q[b], wrap_e[j])
-    m = wp.quat_rotate(Q[b], wrap_m[j])
-    return wrap_hessian(xa, xb, o, e, m, r)
+    if rim_slot(j, wrap_m) == 0:
+        b = wrap_b[j]
+        return wrap_hessian(xa, xb, body_point(X[b], Q[b], wrap_o[j]), wp.quat_rotate(Q[b], wrap_e[j]), vec3d(), r)
+    o, e, side, u = slot_line(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q, 0)
+    return wrap_hessian(xa, xb, o, e, vec3d(), r)
 
 
 @wp.func
@@ -1384,6 +1676,50 @@ def same_feature(o1: vec3d, e1: vec3d, o2: vec3d, e2: vec3d):
 
 
 @wp.kernel
+def k_rim_lines(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.array(dtype=vec3d), dt: f64,
+                theta: f64, use_iter: int, cable_of: wp.array(dtype=int), c_end: wp.array(dtype=int),
+                rad: wp.array(dtype=f64), wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+                wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d),
+                X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
+    """Each segment's tangent line round a tessellated rim (slot_line's
+    search: "The tessellated rim"), at the particles as they are (use_iter
+    0) or at the passes' iterate, x + (v + theta dv) theta dt, as
+    k_cable_relinearize takes it (1); left in row 3 of the slot the
+    segment is measured round (side, u, valid), every other slot of the
+    segment cleared.  One search a segment a refresh: run inside every
+    length, gradient and Hessian the passes take, it made a substep 4 x
+    slower (rung 4.3c)."""
+    i = wp.tid()
+    c = cable_of[i]
+    j0 = i * WRAP_K
+    for k in range(WRAP_K):
+        mk = wrap_m[j0 + k]
+        mk[3, 0] = f64(-1.0)
+        mk[3, 1] = f64(0.0)
+        mk[3, 2] = f64(0.0)
+        wrap_m[j0 + k] = mk
+    if i >= c_end[c] - 1:
+        return
+    if wrap_b[j0] < 0:
+        return
+    xa = x[i]
+    xb = x[i + 1]
+    if use_iter != 0:
+        xa = x[i] + (v[i] + dv[i] * theta) * (theta * dt)
+        xb = x[i + 1] + (v[i + 1] + dv[i + 1] * theta) * (theta * dt)
+    r = wrap_radius(i, rad)
+    j = seg_slot(i, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    if rim_slot(j, wrap_m) == 0:
+        return
+    o, e, side, u = slot_line(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q, 1)
+    mj = wrap_m[j]
+    mj[3, 0] = f64(side)
+    mj[3, 1] = u
+    mj[3, 2] = f64(1.0)
+    wrap_m[j] = mj
+
+
+@wp.kernel
 def k_wrap_detect(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dt: f64,
                   cable_of: wp.array(dtype=int), c_end: wp.array(dtype=int),
                   rad: wp.array(dtype=f64), EA: wp.array(dtype=f64), nb: int,
@@ -1392,8 +1728,8 @@ def k_wrap_detect(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dt: f64,
                   mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                   vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
                   fturn: wp.array(dtype=f64), wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
-                  wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), wrap_k: wp.array(dtype=f64),
-                  wrap_sd: wp.array(dtype=f64)):
+                  wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), wrap_k: wp.array(dtype=f64),
+                  wrap_sd: wp.array(dtype=f64), rim_nb: wp.array(dtype=int)):
     """Each segment's wrap candidates (SolverSettings.wrap, rung 4.1), from
     the particles at x and the bodies at (X, Q): the chord sampled at
     WRAP_SAMPLES points (Chebyshev nodes) against every body near it; of
@@ -1508,10 +1844,23 @@ def k_wrap_detect(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dt: f64,
                     wrap_b[slot] = b
                     wrap_o[slot] = o
                     wrap_e[slot] = e
-                    # (wrap_m holds the edge's length from o along e, in its
-                    # first component - the feature's extent, seg_slot; the
-                    # geometry never read the outward direction it held)
-                    wrap_m[slot] = vec3d(le, f64(0.0), f64(0.0))
+                    # wrap_m: row 0 the edge's length from o along e (the
+                    # feature's extent, seg_slot) and whether the rim it
+                    # belongs to continues past its start / its end (rung
+                    # 4.3c: rim_neighbours, slot_line); rows 1 and 2 those
+                    # neighbours' far vertices, body frame
+                    mm = mat44d()
+                    mm[0, 0] = le
+                    if feat >= 4:
+                        for end in range(2):
+                            nv = rim_nb[2 * (6 * gf + feat - 1) + end]
+                            if nv >= 0:
+                                pv = mverts[vo + nv]
+                                mm[0, 1 + end] = f64(1.0)
+                                mm[1 + end, 0] = pv[0]
+                                mm[1 + end, 1] = pv[1]
+                                mm[1 + end, 2] = pv[2]
+                    wrap_m[slot] = mm
                     wrap_sd[slot] = sd
 
 
@@ -1520,9 +1869,9 @@ def k_wrap_share(cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int), c_
                  x: wp.array(dtype=vec3d), rad: wp.array(dtype=f64), EA: wp.array(dtype=f64),
                  X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
                  cand_b: wp.array(dtype=int), cand_o: wp.array(dtype=vec3d), cand_e: wp.array(dtype=vec3d),
-                 cand_m: wp.array(dtype=vec3d), cand_sd: wp.array(dtype=f64),
+                 cand_m: wp.array(dtype=mat44d), cand_sd: wp.array(dtype=f64),
                  wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d),
-                 wrap_m: wp.array(dtype=vec3d), wrap_sd: wp.array(dtype=f64), wrap_k: wp.array(dtype=f64)):
+                 wrap_m: wp.array(dtype=mat44d), wrap_sd: wp.array(dtype=f64), wrap_k: wp.array(dtype=f64)):
     """Each segment's candidates (k_wrap_detect's, in cand_*) joined by its
     two neighbours' own (rung 4.1), in the free slots, then the one it
     wraps longest now put first (wrap_body_motion reads the first).  Why
@@ -1612,7 +1961,7 @@ def k_wrap_share(cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int), c_
 
 @wp.func
 def wrap_len(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
-             wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), r: f64,
+             wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), r: f64,
              X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
     """Segment i's length: round its wrap if it has an active one, else its
     chord."""
@@ -1646,7 +1995,7 @@ def wrap_body_motion(i: int, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype
 
 @wp.func
 def wrap_lateral(i: int, xa: vec3d, xb: vec3d, ga: vec3d, gb: vec3d, wrap_b: wp.array(dtype=int),
-                 wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d),
+                 wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d),
                  r: f64, X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
     """The unit direction a wrap's cord slips SIDEWAYS on its feature (rung
     4.1): the edge's direction, less its part along the cord's mean path
@@ -1659,6 +2008,10 @@ def wrap_lateral(i: int, xa: vec3d, xb: vec3d, ga: vec3d, gb: vec3d, wrap_b: wp.
     if b < 0:
         return vec3d()
     e = wp.quat_rotate(Q[b], wrap_e[j])
+    if rim_slot(j, wrap_m) != 0:
+        # round a tessellated rim, the tangent line's (slot_line)
+        o, e1, side, u = slot_line(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q, 0)
+        e = e1
     if wp.length(e) == f64(0.0):
         return vec3d()
     t = gb - ga
@@ -1677,7 +2030,7 @@ def k_wrap_friction(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
                     rad: wp.array(dtype=f64), l0: wp.array(dtype=f64), EA: wp.array(dtype=f64),
                     pmat: wp.array(dtype=int), bmat: wp.array(dtype=int), mu_table: wp.array2d(dtype=f64),
                     wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d),
-                    wrap_m: wp.array(dtype=vec3d), X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
+                    wrap_m: wp.array(dtype=mat44d), X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
                     Xp: wp.array(dtype=vec3d), Qp: wp.array(dtype=wp.quatd), dt: f64, theta: f64, beta: f64,
                     wrap_k: wp.array(dtype=f64)):
     """A wrap's friction (the capstan over the angle it wraps), from a trial
@@ -1718,7 +2071,7 @@ def k_wrap_friction(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
 def k_wrap_forces(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), cable_of: wp.array(dtype=int),
                   c_end: wp.array(dtype=int), rad: wp.array(dtype=f64), l0: wp.array(dtype=f64),
                   EA: wp.array(dtype=f64), wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
-                  wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), wrap_k: wp.array(dtype=f64),
+                  wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), wrap_k: wp.array(dtype=f64),
                   X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
                   Xp: wp.array(dtype=vec3d), Qp: wp.array(dtype=wp.quatd), dt: f64, theta: f64, beta: f64,
                   force_body: wp.array(dtype=int), force_lin: wp.array(dtype=vec3d), force_ang: wp.array(dtype=vec3d)):
@@ -1765,7 +2118,7 @@ def k_wrap_forces(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), cable_of:
 @wp.kernel
 def k_wrap_eval(x: wp.array(dtype=vec3d), cable_of: wp.array(dtype=int), c_end: wp.array(dtype=int),
                 rad: wp.array(dtype=f64), wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
-                wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d),
+                wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d),
                 X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd),
                 out_len: wp.array(dtype=f64), out_ga: wp.array(dtype=vec3d), out_gb: wp.array(dtype=vec3d),
                 out_pt: wp.array(dtype=vec3d), out_on: wp.array(dtype=int), out_body: wp.array(dtype=int)):
@@ -1917,7 +2270,7 @@ def k_cable_assemble(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), mass: w
                      D: wp.array(dtype=mat33d), U: wp.array(dtype=mat33d), rhs: wp.array(dtype=vec3d),
                      tension: wp.array(dtype=f64), n_seg: wp.array(dtype=vec3d),
                      rad: wp.array(dtype=f64), wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
-                     wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), wrap_k: wp.array(dtype=f64),
+                     wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), wrap_k: wp.array(dtype=f64),
                      Xs: wp.array(dtype=vec3d), Qs: wp.array(dtype=wp.quatd),
                      Xe: wp.array(dtype=vec3d), Qe: wp.array(dtype=wp.quatd)):
     """Per particle: its diagonal block, its super-diagonal block (segment to
@@ -2161,7 +2514,7 @@ def k_cable_relinearize(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: 
                         seg_w: wp.array(dtype=vec3d), g: vec3d, dt: f64, theta: f64, beta: f64,
                         D: wp.array(dtype=mat33d), U: wp.array(dtype=mat33d), rhs: wp.array(dtype=vec3d),
                         rad: wp.array(dtype=f64), wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
-                        wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d), wrap_k: wp.array(dtype=f64),
+                        wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), wrap_k: wp.array(dtype=f64),
                         Xs: wp.array(dtype=vec3d), Qs: wp.array(dtype=wp.quatd),
                         Xe: wp.array(dtype=vec3d), Qe: wp.array(dtype=wp.quatd)):
     """A Newton step (rung 1.4): k_cable_assemble's system re-linearised at
@@ -2877,7 +3230,7 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
                       vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
                       margin: f64, cn2_used: wp.array(dtype=vec3d), cdrop: wp.array(dtype=int),
                       wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d),
-                      wrap_m: wp.array(dtype=vec3d)):
+                      wrap_m: wp.array(dtype=mat44d)):
     """One pass of the Coulomb friction iteration (rungs 1.2, 1.4), between
     two solves of the same substep.  From the trial solve: each contact
     particle's constraint force R (the residual of its row, less its sliding
@@ -3248,7 +3601,7 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
                         cseat: wp.array(dtype=int), cable_of: wp.array(dtype=int), c_start: wp.array(dtype=int),
                         c_end: wp.array(dtype=int), l0: wp.array(dtype=f64), EA: wp.array(dtype=f64),
                         mass: wp.array(dtype=f64), g: vec3d, wrap_b: wp.array(dtype=int),
-                        wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=vec3d),
+                        wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d),
                         own_depth: f64, fturn: wp.array(dtype=f64)):
     """After the cable solve: refresh every particle's contact.  A particle in
     contact: read its reaction; a pull away from the surface releases it
@@ -4641,6 +4994,59 @@ def feature_turns(tm):
     return out.reshape(-1)
 
 
+def rim_neighbours(tm):
+    """For each face, twelve vertex indices (rung 4.3c, slot_line): for each
+    of its three edges in face_feature's order (ab, ac, bc; entries 2 x
+    (6 f + 3 + k) and the next, the vertices' slots left -1), the far vertex
+    of the sharp edge that continues it past its start and past its end - a
+    tessellated curved rim, where a sharp edge of the part (turning at
+    least WRAP_MIN_TURN_DEG between its faces, feature_turns) is meshed as a
+    chain of straight edges.  At each end the continuation is the other
+    sharp edge there whose direction turns least from this one's, if that
+    turn is under WRAP_MIN_TURN_DEG (more is a corner of the part, which
+    stays two features) and over RIM_MIN_TURN (collinear: one line already,
+    same_feature); -1 where there is none.  A wrap's candidate edge then
+    knows its neighbours (k_wrap_detect writes their far vertices into the
+    slot) whether or not the samples nominated them."""
+    V = np.asarray(tm.vertices, float)
+    F = np.asarray(tm.faces, np.int64)
+    out = np.full((len(F), 6, 2), -1, np.int64)
+    adj_e = np.sort(np.asarray(tm.face_adjacency_edges, np.int64), axis=1)
+    turn = np.where(np.asarray(tm.face_adjacency_convex), np.asarray(tm.face_adjacency_angles, float), 0.0)
+    sharp = adj_e[turn >= math.radians(WRAP_MIN_TURN_DEG)]
+    if len(sharp) == 0:
+        return out.reshape(-1).astype(np.int32)
+    inc = {}
+    for u, v in sharp:
+        inc.setdefault(int(u), []).append(int(v))
+        inc.setdefault(int(v), []).append(int(u))
+    lim = math.radians(WRAP_MIN_TURN_DEG)
+
+    def cont(p, q):
+        # the far vertex of the sharp edge at q continuing p -> q
+        d = V[q] - V[p]
+        d /= np.linalg.norm(d)
+        best, bt = -1, lim
+        for w in inc.get(q, ()):
+            if w == p:
+                continue
+            d2 = V[w] - V[q]
+            d2 = d2 / np.linalg.norm(d2)
+            t = math.acos(max(-1.0, min(1.0, float(d @ d2))))
+            if RIM_MIN_TURN < t < bt:
+                best, bt = w, t
+        return best
+    sharp_set = {(int(u), int(v)) for u, v in sharp}
+    for f in range(len(F)):
+        for k, (a, b) in enumerate(((0, 1), (0, 2), (1, 2))):
+            u, v = int(F[f, a]), int(F[f, b])
+            if (min(u, v), max(u, v)) not in sharp_set:
+                continue
+            out[f, 3 + k, 0] = cont(v, u)          # past the start (o = u)
+            out[f, 3 + k, 1] = cont(u, v)          # past the end
+    return out.reshape(-1).astype(np.int32)
+
+
 def feature_shares(tm):
     """For each face, six counts in face_feature's order (vertices a b c,
     edges ab ac bc): how many faces share that vertex or edge.
@@ -4781,7 +5187,7 @@ class Solver:
         self.trimeshes = []
         X, Q, kind, inv_m, I_b, invI_b, axis, bound, mesh_id, bmat = [], [], [], [], [], [], [], [], [], []
         mverts, mfaces, vert_off, face_off, fpns = [], [], [], [], []
-        coms, fowns, fturns = [], [], []
+        coms, fowns, fturns, rims = [], [], [], []
         wrap_on = bool(self.settings.wrap)
         jpts, plays = [], []
         for b in sc.bodies:
@@ -4815,6 +5221,8 @@ class Solver:
                 fowns.append(feature_shares(tm))
                 # the features' turns, for the wraps (rung 4.1; zero - nothing wraps - with them off)
                 fturns.append(feature_turns(tm) if wrap_on else np.zeros(6 * len(tm.faces)))
+                # each sharp edge's rim neighbours (rung 4.3c, slot_line)
+                rims.append(rim_neighbours(tm) if wrap_on else np.full(12 * len(tm.faces), -1, np.int32))
                 pts = wp.array(np.asarray(tm.vertices, np.float32), dtype=wp.vec3, device=DEVICE)
                 idx = wp.array(np.asarray(tm.faces, np.int32).flatten(), dtype=wp.int32, device=DEVICE)
                 wm = wp.Mesh(points=pts, indices=idx)
@@ -4857,6 +5265,8 @@ class Solver:
         self.fown = wp.array(fo.astype(np.int32), dtype=int, device=DEVICE)
         ft = np.concatenate(fturns) if fturns else np.zeros(6)
         self.fturn = wp.array(ft, dtype=f64, device=DEVICE)
+        rn = np.concatenate(rims) if rims else np.full(12, -1, np.int32)
+        self.rim_nb = wp.array(rn.astype(np.int32), dtype=int, device=DEVICE)
         self.vert_off = wp.array(np.array(vert_off or [0], np.int32), dtype=int, device=DEVICE)
         self.face_off = wp.array(np.array(face_off or [0], np.int32), dtype=int, device=DEVICE)
 
@@ -5085,14 +5495,14 @@ class Solver:
         self.wrap_b = wp.full(nk, -1, dtype=int, device=DEVICE)
         self.wrap_o = wp.zeros(nk, dtype=vec3d, device=DEVICE)
         self.wrap_e = wp.zeros(nk, dtype=vec3d, device=DEVICE)
-        self.wrap_m = wp.zeros(nk, dtype=vec3d, device=DEVICE)
+        self.wrap_m = wp.zeros(nk, dtype=mat44d, device=DEVICE)
         self.wrap_sd = wp.zeros(nk, dtype=f64, device=DEVICE)
         # k_wrap_detect's own candidates, before k_wrap_share joins the
         # neighbours'
         self.cand_b = wp.full(nk, -1, dtype=int, device=DEVICE)
         self.cand_o = wp.zeros(nk, dtype=vec3d, device=DEVICE)
         self.cand_e = wp.zeros(nk, dtype=vec3d, device=DEVICE)
-        self.cand_m = wp.zeros(nk, dtype=vec3d, device=DEVICE)
+        self.cand_m = wp.zeros(nk, dtype=mat44d, device=DEVICE)
         self.cand_sd = wp.zeros(nk, dtype=f64, device=DEVICE)
         self.wrap_k = wp.zeros(n, dtype=f64, device=DEVICE)
         self.wforce_body = wp.full(n, -1, dtype=int, device=DEVICE)
@@ -5502,16 +5912,27 @@ class Solver:
         wp.launch(k_wrap_detect, dim=self.n, device=DEVICE, inputs=[
             self.x, self.v, self.dt, self.cable_of, self.c_end, self.rad, self.EA, self.nb, X, Q, self.mesh_id, self.bound,
             self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fturn,
-            self.cand_b, self.cand_o, self.cand_e, self.cand_m, self.wrap_k, self.cand_sd])
+            self.cand_b, self.cand_o, self.cand_e, self.cand_m, self.wrap_k, self.cand_sd, self.rim_nb])
         wp.launch(k_wrap_share, dim=self.n, device=DEVICE, inputs=[
             self.cable_of, self.c_start, self.c_end, self.x, self.rad, self.EA, X, Q,
             self.cand_b, self.cand_o, self.cand_e, self.cand_m, self.cand_sd,
             self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m, self.wrap_sd, self.wrap_k])
 
+    def _rim_lines(self, use_iter, X, Q):
+        """Refresh every segment's tangent line round a tessellated rim
+        (k_rim_lines): at the particles (use_iter 0) or the passes' iterate
+        (1), the bodies at (X, Q)."""
+        wp.launch(k_rim_lines, dim=self.n, device=DEVICE, inputs=[
+            self.x, self.v, self.dv, self.dt, self.theta, int(use_iter), self.cable_of, self.c_end, self.rad,
+            self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m, X, Q])
+
     def _eval_wraps(self):
         """Host copies of every segment's length and end gradients as the
         solver measures them now (k_wrap_eval: round its wrap or along its
-        chord), the wraps' points and which segments wrap."""
+        chord), the wraps' points and which segments wrap - round a
+        tessellated rim's tangent line found at these positions (rung 4.3c:
+        the laid rest lengths are measured as the run measures them)."""
+        self._rim_lines(0, self.X, self.Q)
         wp.launch(k_wrap_eval, dim=self.n, device=DEVICE, inputs=[
             self.x, self.cable_of, self.c_end, self.rad, self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m,
             self.X, self.Q, self.weval_len, self.weval_ga, self.weval_gb, self.weval_pt, self.weval_on,
@@ -5688,6 +6109,7 @@ class Solver:
                 # the wraps (rung 4.1): from the particles and the bodies at
                 # the substep's start
                 self._detect_wraps(self.Xp, self.Qp)
+                self._rim_lines(0, self.Xp, self.Qp)
             wrap_args = [self.rad, self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m, self.wrap_k,
                          self.Xp, self.Qp, self.X, self.Q]
             wp.launch(k_cable_seg_omega, dim=n, device=DEVICE, inputs=[
@@ -5727,6 +6149,8 @@ class Solver:
                 self.cn2_used]
             for it in range(passes + 1):
                 if it > 0 and relin:
+                    if self.wrap_on and nb:
+                        self._rim_lines(1, self.X, self.Q)
                     wp.launch(k_cable_relinearize, dim=n, device=DEVICE, inputs=[
                         self.x, self.v, self.dv, self.mass, self.cable_of, self.c_start, self.c_end, self.l0,
                         self.EA, self.seg_w_ref, g, dt, th, self.beta, self.D, self.U, self.rhs] + wrap_args)
@@ -5765,6 +6189,8 @@ class Solver:
                 self.x, self.xp, self.v, self.cable_of, self.c_start, self.c_end, self.D, self.U, self.rhs,
                 self.dv, self.ctype, self.cn_used, self.fric_force, self.cfmode, self.ckt, self.cub,
                 self.cslide, dt, th, decay, self.reaction, self.cn2_used])
+            if self.wrap_on and nb:
+                self._rim_lines(0, self.X, self.Q)
             if nb:
                 wp.launch(k_particle_contacts, dim=n, device=DEVICE, inputs=[
                     self.x, self.xp, self.v, dt, self.Xp, self.Qp, self.rad, self.pmat, self.ctype, self.cbody, self.clocal,

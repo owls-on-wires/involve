@@ -423,26 +423,27 @@ def lip_tensions(adaptive=1.2, periods=CASCADE_PERIODS, name="ABC3_tensions"):
 TACKLE_FRACTION = 0.4       # of the travel: B's (the end is drawn what mechanics' walk says that takes)
 TACKLE_RAMP = 0.1           # s: the minimum-jerk draw
 TACKLE_PERIODS = 8          # the window (and the hold): periods of the slowest axial mode
-# mk2 with a web between B's two drive slots (F3): the exporter's
-# `drive_web` variant, the least return angle that keeps a resin web
-# (min_resin_wall) between the slots - the fault's correction and nothing
-# else.  Wraps on: the cord turns 90 deg twice under B's base round square
-# edges, and at a spacing over its radius a chord across a sharp edge cuts
-# the corner (solver docstring, "Wraps"); off, the U's end tensions climbed
-# from 0.5 N to 5 - 8 N in 15 ms of slide (out/rung4.3b's U repro).  Each
-# turn is at a saddle - the slot's floor-and-wall corner meets B's base -
-# which the solver does not yet carry (INVOLVE-GOAL.md, known limitations:
-# the saddle corner; rung 4.3b's calibration, then rung 4.3c runs this).
-TACKLE_VARIANT = "drive_web"
+# mk2 as built now (the exporter's variant None): F3 fixed (rung 4.3b, mk2
+# GOAL.md "the tackle's web squared to the loop") - B's two drive slots cut
+# parallel to the web's mid-line, the web's base corners filleted 0.54 mm,
+# so the U lies on the web's fillets alone.  Rungs 4.3a/4.3b ran the
+# exporter's `drive_web` variant (the least return angle that keeps a
+# resin web, its corners square): its U turned round a SADDLE - a slot's
+# floor-and-wall corner meeting B's base - which the solver does not carry
+# (INVOLVE-GOAL.md, known limitations: the saddle corner); the filleted
+# part needs no variant.  Wraps on: the drive turns over the rims of A's
+# top hole and chain A-C over B's, sharp edges at a spacing over the cord's
+# radius (solver docstring, "Wraps"); those rims are tessellated curves,
+# measured round their C1 interpolant (solver docstring, "The tessellated
+# rim", rung 4.3c).
+TACKLE_VARIANT = None
 TACKLE_WRAP = True
-# The adaptive substep's target omega dt (solver.adaptive): half rung 4.2's
-# 1.2.  At 1.2 (dt 4.4 - 4.7 us) the cords at the U's corners, where a
-# particle seated in the return slot's corner and a slack segment beside
-# it chatter from substep to substep, stiffened on B within an interval
-# past the guard: CouplingUnstable at 42.4 ms (omega dt 1.82), a cord
-# thrown out of A's chamber with it; resumed from the same state at 0.6
-# (dt 2.1 - 2.3 us) the stroke ran on (INVOLVE-GOAL.md, rung 4.3).
-TACKLE_ADAPTIVE = 0.6
+# The adaptive substep's target omega dt (solver.adaptive): rung 4.2's 1.2.
+# Rung 4.3 on the square web ran at 0.6 (at 1.2 the cords at the U's
+# saddle corners threw the coupling guard at 42.4 ms); on the filleted web
+# with the rims smoothed, 1.2 runs the stroke (rung 4.3c; 0.6 doubled the
+# substeps and the run's 45 min budget).
+TACKLE_ADAPTIVE = 1.2
 # The as-built run (F3): nothing holds B up, so from the first substep the
 # cords pull B and C down from home toward the foot's lip; the finding is
 # established within the first millisecond, and the fall itself - the
@@ -450,6 +451,7 @@ TACKLE_ADAPTIVE = 0.6
 # B and C at 1.3 ms (penetration, 21.6 kN; INVOLVE-GOAL.md, rung 4.3).
 AS_BUILT_CUT = 1e-3         # s
 AS_BUILT_RATE = 1e5         # Hz: the adaptive substep decided every 10 us (at 1 kHz: CouplingUnstable at 0.13 ms)
+AS_BUILT_ADAPTIVE = 0.6     # its omega dt, as rung 4.3a ran it (TACKLE_ADAPTIVE was 0.6 then)
 
 
 def tackle_walk(L):
@@ -513,7 +515,7 @@ def tackle_mode(sc, L, runs_len):
     return float(np.sqrt(w2.min()))
 
 
-def tackle(adaptive=TACKLE_ADAPTIVE, fraction=TACKLE_FRACTION, ramp=TACKLE_RAMP, periods=TACKLE_PERIODS, variant=TACKLE_VARIANT,
+def tackle(adaptive=None, fraction=TACKLE_FRACTION, ramp=TACKLE_RAMP, periods=TACKLE_PERIODS, variant=TACKLE_VARIANT,
            as_built=False, cut=None, name=None, jam_window=5e-3, output_rate=None, wrap=None):
     """Rung 4.3's scene: the exporter's A-B-C subset with the ACE cable as
     mk2 has it (export(tackle=True)): on each of the layout's three cord
@@ -523,7 +525,8 @@ def tackle(adaptive=TACKLE_ADAPTIVE, fraction=TACKLE_FRACTION, ramp=TACKLE_RAMP,
     mid-cord pin declaring its wrap's capacity, e^(2 pi string_friction
     anchor_wraps['A'])) and on as chain A-C over B's top hole to C's base;
     the whole tip load on C; collapsed (f0 = 0); mechanics' friction;
-    solver.adaptive at omega dt `adaptive` (TACKLE_ADAPTIVE); tier 1;
+    solver.adaptive at omega dt `adaptive` (TACKLE_ADAPTIVE; AS_BUILT_ADAPTIVE
+    as built); tier 1;
     SolverSettings.wrap.
 
     The one input is the ends: after the settle each is drawn down its
@@ -554,6 +557,8 @@ def tackle(adaptive=TACKLE_ADAPTIVE, fraction=TACKLE_FRACTION, ramp=TACKLE_RAMP,
     ex = exporter()
     mech = ex.mechanics
     variant = "f3" if as_built else variant
+    if adaptive is None:
+        adaptive = AS_BUILT_ADAPTIVE if as_built else TACKLE_ADAPTIVE
     L = ex.layout("r4", variant)
     name = name or ("ABC3_tackle_as_built" if as_built else f"ABC3_tackle_{variant}")
     d = fraction * L.travel * 1e-3

@@ -267,7 +267,9 @@ of it, and 4.7 is 4.4 with free bodies.
 |---|---|---|---|
 | 4.1 | A fixed, B and C on slide joints; one chain A–C over B's top, one drive cord to B's base; the drive cord pulled by prescribed displacement d | the cascade | B moves d and C moves 2d within 1 particle spacing plus the predicted stretch, **with nothing in the scene saying so** |
 | 4.2 | Rung 4.1 with three columns and lips at μ = 0.05 | tensions | within 10 % of `_solve_cascade` for that layout; the chain over B's top carries e^(μπ) more on the moving side |
-| 4.3 | Rung 4.2 with the tackle round B's collar | ratio | drive cord moves 2d for B's d; tensions as `mechanics` |
+| 4.3a | Rung 4.2 with the tackle round B's collar, mk2 as built until 2026-11-05 (F3: B's drive slots merged) | the fault | the U never bears on B, the cords pull B down, A's anchors fire `pin_ratio` (a finding for mk2) |
+| 4.3b | The tackle's U alone round B's filleted web (B fixed), slid at constant length | the U's calibration | no single-substep spike; T_out / T_in at e^(μθ) (1 frictionless) within the derived bound; length through the U the taut path's |
+| 4.3c | Rung 4.2 with the tackle round B's collar, mk2 as built now (the web filleted and squared to the loop) | ratio | drive cord moves 2d for B's d; T_h, T_a as `mechanics`; A's pin ratio as `mechanics`' for the stack simulated, under its capacity; the loop stays on B |
 | 4.4 | Rung 4.3 driven by a drum with a hub and a barrel at the kinematic ratio, blade strings to a tip | both windings | strings pay out the tip's travel plus the bias and never carry tension during extension; `drive_path_error` as measured by the sim agrees with `mechanics` within 0.5 mm |
 | 4.5 ✗ | Rung 4.4 with the hub radius 5 % too large | strings fight the drive | tension appears in the strings during extension; `motor_stall` or `stroke_short` fires |
 | 4.6 | Rung 4.4 run backwards: the drum retracts | retraction | the strings take up their slack, then pull the tip home; every chain stays taut; the stack stops on its home stop |
@@ -833,6 +835,20 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   short by the second's cut. A convex rim seen from outside can instead
   read long. A tessellated fillet (facets turning under
   WRAP_MIN_TURN_DEG) stays chords: its particle contacts carry the turn.
+  A sharp rim that is curved along its length (a radial hole meeting a
+  bore) is measured round the deepest tangent line of its chain's C1
+  interpolant (rung 4.3c, solver docstring "Tessellated rims"): where the
+  rim is a valley seen from the cord (any hole's rim from inside it) that
+  is the length over the curve; on a RIDGE (a post's rim seen from
+  outside) it is still the plain max of the edges' lines, with its kink
+  at each vertex.  Chain edges turning 10 deg or more from each other are
+  two features (a corner of the part), not one curve.  The search costs
+  rung 4.3c's tackle 25 % a substep (35.5 against 28.5 ms).
+- Bit-identity with an earlier commit holds on the CPU backend
+  (INVOLVE_CPU=1), not always on the GPU: a change to a Warp function
+  can change how the CUDA compiler fuses multiply-adds in code whose
+  arithmetic did not change (rung 4.3c: rung 4.1's corner, last bits,
+  4.6e-10 N).  Compare across commits on the CPU.
   A square edge with both runs lying ON its faces held its tension
   within 1.5 % at the pulled end but 5.9 % at the mass (CPU, not a
   test). Rung 4.1's cascade ran at dt 4.6-5.7 us with wraps against
@@ -910,22 +926,6 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   4.3b calibrates (test_4_3b_saddle).  A scene whose cord turns in a
   slot's floor-and-wall corner, or bears where two fillets meet, is
   still not run.
-- A cord sliding along A's top-hole wall and rim at 0.2 - 0.5 m/s
-  chatters (rung 4.3c's target).  On the full tackle on mk2 as now
-  built (out/rung4.3g/tackle_probe.py, level4.tackle variant None, 0 -
-  65 ms; re-run at rung 4.3b's landing, out/rung4.3b-land/, its rows
-  bit-identical to the first run's) nothing blows up - no
-  CouplingUnstable, no monitor events, B drawn up 4.76 mm, the U on the
-  filleted web quiet - but as the draw speeds up (one-substep changes
-  0.15 N by 22 ms, over 0.3 N from 28.25 ms) the drawn
-  strand where it leaves A's top hole at each column (world z 150.7 -
-  155.6 mm, r 7.86 - 8.0 mm, the particles a cord radius off A's relief
-  wall) changes tension by 0.3 - 1.34 N in one substep on 1 - 2.4 N
-  segments (median 0.37 of the tension; 3378 substeps over 0.5 N in 40
-  - 65 ms; the largest 1.3397 N at 62.32 ms, ACE_2).  Deterministic.
-  Until 4.3c resolves it, the tackle's strand tensions past ~22 ms carry
-  that chatter and are not judged single-substep.
-
 ## Design record
 
 Decisions, with reasons, in date order. (Empty: nothing built yet.)
@@ -2643,3 +2643,102 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   19.85 mm above B's base), its per-substep rows bit-identical to the
   attempt's run.  mk2: tests/test_scene.py + test_layouts.py '25 passed',
   test_design -k tackle_web '2 passed'.
+- 2026-11-06 (rung 4.3c, passed): the tackle round B on mk2 as built
+  now, and the tessellated rim.  (1) The chatter at A's top hole (the
+  known limitation rung 4.3b left), diagnosed from a checkpoint at 40 ms
+  (out/rung4.3c2/probe.py, trace.py: every substep's contact state,
+  wrap candidates and velocities of the drawn strand's particles): no
+  particle there was a contact - the strand turning from A's bore into
+  the 0.8 mm radial top hole, and out of it down A's groove, is held by
+  the wraps round the hole's two rims - and the wrapped segment's
+  feature alternated, substep by substep, between the two rim edges
+  either side of the hole's bottom vertex (directions (0, -1, -0.035)
+  and (0, 1, -0.031): a V of ~3.8 deg along the rim) while the particle
+  on the rim moved 1 - 2 um sideways at 0.2 - 0.4 m/s with its sign
+  flipping every substep, a ~4-substep limit cycle; the wrapped segment's
+  tension jumped 0.4 - 1.3 N with it.  Neither of the design memo's
+  mechanisms (out/saddle-design/DESIGN.md: multi-plane contact in
+  concave regions, smooth wraps over curved convex surfaces under
+  WRAP_MIN_TURN_DEG): the wrap model's max over a sharp tessellated
+  rim's edge lines, whose kink at a vertex across the cord the Newton
+  passes' matrix cannot see, on a cord that slides through the hole and
+  so has no sideways static friction.  (2) The fix, generic (solver
+  docstring, "Tessellated rims"): a sharp edge knows the sharp edges
+  continuing it within WRAP_MIN_TURN_DEG (rim_neighbours, host; wrap_m
+  is now a 4x4 per slot: the edge's length and neighbour flags, the
+  neighbours' far vertices, and row 3 the line found), and a segment
+  measured round such an edge is measured round the deepest tangent line
+  of the chain's C1 interpolant (quadratic Beziers between the edges'
+  midpoints, the shared vertex the control point; within 0.4 um of the
+  chain on A's hole, inside the mesh's 0.5 um deflection) - the length
+  over the curve itself in a valley, C1, its gradient the plain wrap's
+  round the optimal line, and seg_hessian adds the envelope's sideways
+  stiffness L_xu L_ux / |L_uu|.  The search (safeguarded Newton in u on
+  central differences, RIM_NEWTON 6 steps; RIM_ETA 1e-3) runs once a
+  segment a refresh in k_rim_lines - at the substep's start, before each
+  Newton pass at its iterate, after the apply, and before the host's
+  segment lengths (the laid rest lengths) - and every other reader takes
+  the line it left: run inside every length, gradient and Hessian it
+  made a substep 4.3x slower (124.5 against 28.5 ms), cached 1.25x
+  (35.5 ms).  Edges with no such neighbour take the old code path: rung
+  4.1's corner on the CPU backend is bit-identical to HEAD (sha256 of
+  every recorded array and the final particles); on the GPU it differs
+  in the last bits (4.6e-10 N, 2.8e-17 m: the compiler fusing
+  multiply-adds differently in the changed functions), and passes as
+  before (|T - mg| / mg 0.00299 / 0.00240).  From the same 40 ms
+  checkpoint over 150 substeps: largest one-substep change 1.2935 N (HEAD;
+  97 % of substeps over 0.1 N) against 0.0201 N.  Over the probe's 20 -
+  40.5 ms of draw: HEAD 1471 substeps over 0.3 N of 5451, median 0.174
+  N, largest 1.3037 N; now none over 0.3 N, median 0.0011 N, largest
+  0.1246 N.  (3) The scene: level4.tackle's variant None (mk2 as built
+  now; drive_web is no longer needed) at TACKLE_ADAPTIVE 1.2 (rung 4.2's;
+  the as-built run keeps its 0.6, AS_BUILT_ADAPTIVE).  (4)
+  test_4_3c_tackle (attempt 3's test restored, its helpers
+  _pin_ratios_now and _run_tackle): 1656 particles, 39904 substeps,
+  dt 2.54 - 4.63 us, 1413 s of run, 35.4 ms a substep; no CouplingUnstable,
+  no events.  The rate: end / B 2.001089 against the walk's 2 (+0.054 %;
+  tolerance 1 % + strain 0.022 %), B 11.98995 mm at the end for d 12.
+  Windowed (66.6 - 73.4 ms, 8 periods at 7426.5 rad/s): T_h +1.12 /
+  -0.69 / -0.68 % of _solve_cascade's 0.92104 N (3 sections, running),
+  T_a +1.11 / -0.74 / -0.72 % of 0.78715 N; chain A-C's sides within
+  0.53 %.  A's pin, the ratio of the windowed side tensions the
+  pin_ratio monitor reads: 1.14582 / 1.17706 / 1.16714 against
+  mechanics' running expression max(T_a, T1[0]) / min evaluated for the
+  3-section stack, 1.16410 (-1.57 / +1.11 / +0.26 %); r4's
+  L.anchor_ratio['A'] 1.44861 is the 4-section figure (chain B-D adds
+  to T_a's load) - physically wrong for this scene, as attempt 1 found;
+  the largest at any frame 2.4861 (the collapsed static ratio the settle
+  leaves, 2.40 - 2.42, at the draw's start) under the capacity 3.51359.
+  Attempt 3's pin_ratio firing at 24 - 26 ms (3.58 - 4.56) does not
+  recur: it was the chatter's, not the anchor's (mk2 GOAL.md, "the
+  tackle as built, run").  The loop: 7 - 11 particles a column, none off
+  B's surface at any frame, its bottom 180.000 - 180.004 um under B's
+  base.  Criterion reinterpreted, said in the test: "every loop particle
+  in contact with B" read as the solver's contact STATE is physically
+  wrong on the filleted web - the U's middle particle on the web's flat
+  bears no load, the solver releases it and catches it again, and it
+  was free, lying on the face, in 61 - 63 of 128 frames (the first run
+  of the test failed on that alone); the same property is checked by
+  position: a contact on B, an end of a segment wrapped round B's edge,
+  or a particle within the penetration target of a cord radius from B's
+  surface (_ace_state's b_mesh).  One-substep changes: 0 - 20 ms 0.19 N
+  at the second substep (chain A-C's segment beside A's top pin as the
+  lay's contacts start, 0.04 N by the fourth, 2.5 mN by 7 ms - the
+  0.78 N rung 4.3b's probe printed at the first substep was its reading
+  of the unsolved t = 0 tensions, 0, against the laid 0.783 N); the
+  draw 0.1246 N at most (22.5 ms, the drawn strand at A's top hole's
+  outer rim, 0.44 N cord), 24 substeps over 0.1 N of 31546; the hold
+  9 mN.  '1 passed, 14 deselected, 22 warnings in 1448.12s (0:24:08)'.
+  The test's print of the largest one-substep change now starts at the
+  second substep (a print, changed after that run).
+  Re-runs with the change: rung 4.1 (corner, cascade) '2 passed, 13
+  deselected, 22 warnings in 1142.53s' - corner max |T - mg| / mg
+  0.00299 / 0.00240 as before (CPU bit-identical, above), cascade B
+  -16.66 um, C -32.22 um against 326.32 um; rung 4.2 '1 passed, 14
+  deselected, 22 warnings in 1839.45s' - A, C, in within -0.28 .. +0.60 %
+  of _solve_cascade, the chain at B's top hole A / C 1.16954 against
+  1.17004; rungs 4.3a / 4.3b '3 passed, 12 deselected, 22 warnings in
+  1126.56s' - the saddle's numbers identical to rung 4.3b's record (its
+  web's edges have no rim chain: T_out / T_in of the means 1.16871, (c)
+  0.021858 N); the fast regression subset '31 passed, 71 deselected, 22
+  warnings in 523.45s'.
