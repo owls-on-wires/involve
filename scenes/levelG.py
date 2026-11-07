@@ -258,7 +258,7 @@ def off_mesh(folder, offset, delta, spacing):
 # ---------------------------------------------------------------------------
 # The whole saber, as a design-check scene (rung G.1 (c) - (e))
 # ---------------------------------------------------------------------------
-def whole(variant="fairleads", f0=0.0, guides=True, layout="r4", hold=0.005):
+def whole(variant=None, f0=0.0, guides=True, layout="r4", hold=0.005):
     """The exporter's design-check scene of `layout` (r4: the whole of it)
     with `variant` at extension f0, at rest for `hold` s: rung 4.4's
     extend() settings (wraps on, the strings' even lay, the lay settle,

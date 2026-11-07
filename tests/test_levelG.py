@@ -17,6 +17,7 @@ that far from the surface's) plus the angle the deflection subtends at the
 point.
 """
 
+import functools
 import math
 import os
 
@@ -320,15 +321,16 @@ def test_G_1_guides_on_mesh_refuses_offset():
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("f0", [0.0, 0.5, 1.0])
 def test_G_1_guides_r4_on_mesh(f0):
-    """mk2's exporter writes r4's guides (variant fairleads: the squared
-    fairleads with the skirt corner fixed) from mechanics, and every one
+    """mk2's exporter writes r4's guides (the design: the squared fairleads
+    with the skirt corner fixed - the exporter's variant `fairleads` until
+    mk2's rung G.1b made it the design) from mechanics, and every one
     lies on its part's mesh within twice the deflection, facing the
     part's free space, at f = 0, 0.5 and 1 (check.guides_on_mesh: empty).
     Every body the cords touch carries guides, and the stops name the
     lands against the collars and the foot's lip against B."""
     from involve import check
     from involve.scene import Scene
-    path, _ = levelG.whole("fairleads", f0, guides=True)
+    path, _ = levelG.whole(None, f0, guides=True)
     sc = Scene.load(path)
     assert {b.name for b in sc.bodies if b.guides} == {"A", "B", "C", "D", "Foot", "Bulkhead", "Drum"}
     kinds = {g["kind"] for b in sc.bodies for g in b.guides}
@@ -339,6 +341,7 @@ def test_G_1_guides_r4_on_mesh(f0):
     assert ev == [], [(e.body, e.detail["name"], e.detail["worst"]) for e in ev]
 
 
+@functools.lru_cache(maxsize=None)
 def _design(variant):
     """The design check's report on r4 with `variant` at f = 0 (the
     exporter's design-check scene, levelG.whole) and the exporter's
@@ -355,22 +358,6 @@ def _regions(rep, sev):
 
 COLUMNS = ("ACE_0", "ACE_1", "ACE_2")
 STRINGS = ("S_0", "S_1", "S_2")
-
-
-def _anchor_warns(rep, ex):
-    """A's top anchor: a class 6 WARN on every column, its ratio the
-    exporter's statics' (expected()['pin_ratio'] of a pin on the column's
-    cord) and its
-    threshold the capacity the pin declares - mechanics' wraps."""
-    for c in COLUMNS:
-        f = [x for x in rep.findings if x.region == f"A/{c}/c6"]
-        assert len(f) == 1 and f[0].severity == "WARN", c
-        # the exporter's ratio is T before / T after the pin along the
-        # cord; the check's the larger over the smaller (A's anchor holds
-        # the drive's run against the chain's: 1 / 0.157)
-        ratios = [max(v, 1 / v) for k, v in ex["pin_ratio"].items() if k.startswith(c + "@")]
-        assert any(f[0].number == pytest.approx(r, rel=1e-6) for r in ratios), (f[0].number, ratios)
-        assert f[0].number > f[0].threshold
 
 
 AUDIT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "out", "geometry-audit",
@@ -411,86 +398,160 @@ def _agrees_with_audit(rep, variant, misses=()):
     assert A["WARN"] - ours["WARN"] - ours["REFUSE"] == set(misses), sorted(A["WARN"] - ours["WARN"] - ours["REFUSE"])
 
 
-def test_G_1_design_fairleads():
-    """Variant fairleads (the squared fairleads, the skirt corner whole,
-    the hole clear of it): RUNS - no REFUSE - with the WARNs the plan
-    names: A's top anchor's ratio over its wraps' capacity (6.33 by the
-    plan's statics; the scene's own, 6.38, rung 4.4a's measured pin_ratio)
-    and the foot ring's resin under the drive grooves' floors.
-
-    The foot ring: the audit (finding 7a) computed 0.47 mm against
-    min_resin_wall 0.5 - the groove's floor at r_groove - d/2 - 0.1
-    (build_foot's radial_box) over A's relief bore (A.relief / 2).  The
-    check measures the part, and the floor's thinnest resin is 0.05 mm
-    less: under the lip's notches (build_foot's arc_slot, cut out to
-    A.relief / 2 + 0.05 for the cord's room under B's base - a literal in
-    build.py, quoted here with its source) the floor stands 0.42 mm over
-    the notch.  The audit's figure is the ring's; the check's the part's
-    (mk2 GOAL.md, Involve rung G.1)."""
-    rep, ex = _design("fairleads")
-    assert rep.refusals() == [], [e.detail["region"] for e in rep.refusals()]
-    _anchor_warns(rep, ex)
-    import scene as mk2scene
-    L = mk2scene.layout("r4", "fairleads")
-    floor = L.r_groove - L.p.string_diameter / 2 - 0.1                         # mm, build_foot's radial_box
-    notch = L.secs[0].relief / 2 + 0.05                                        # mm, build_foot's arc_slot
-    foot = [x for x in rep.findings if x.region == "Foot/groove_floor/c7"]
-    assert len(foot) == 1 and foot[0].severity == "WARN", "the foot ring's resin under the groove floor"
-    assert foot[0].number == pytest.approx((floor - notch) * 1e-3, abs=2 * _delta())
-    assert foot[0].threshold == pytest.approx(L.p.min_resin_wall * 1e-3 - 2 * _delta())
+def _severe(rep):
+    return sorted((f.severity, f.region) for f in rep.findings if f.severity in ("REFUSE", "WARN"))
 
 
-def test_G_1_design_fairleads_4a():
-    """Variant fairleads_4a (rung 4.4a's squared fairleads, the skirt's
-    round cut short by the slot's top and its hole): REFUSED at the
-    bulkhead skirt's corner - saddles where the hole's end cuts the round
-    (S_1 and S_2: S_0's round stands clear by its eye's height) - and
-    nowhere else: the squared finger fairleads at the foot run."""
-    rep, _ = _design("fairleads_4a")
+def test_G_1b_class1_valley_rim():
+    """Class 1 (an oblique pull along a sharp edge) judges straight edges
+    and ridge rims, not a valley rim: a round hole's rim curving up towards
+    the cord either side of where it crosses self-centres the cord (rung
+    G.1b: the check's own fault - r4's chain cords at C's top holes, 86.6
+    deg to the nearest rim edge, 0.051 - 0.054 against mu 0.05).  The same
+    region - a cord turning 90 deg over the line at 86.6 deg to it, along /
+    across 0.054 (C's top holes' worst) against mu 0.05 - is a class 1 WARN on a straight line
+    and on a ridge, and a class 4 valley NOTE with no class 1 on a valley."""
+    from involve import design
+    th = {"WRAP_MIN_TURN_DEG": (design.solver_constant("WRAP_MIN_TURN_DEG"), ""),
+          "SEAT_ANGLE_DEG": (design.solver_constant("SEAT_ANGLE_DEG"), ""),
+          "SEAT_TOUCH": (design.solver_constant("SEAT_TOUCH"), ""), "spacing": (3e-4, "")}
+    app = math.radians(86.6)
+    e = np.array([math.cos(app), math.sin(app), 0.0])
+    nb = np.array([0.0, 0.0, 1.0])
+
+    def region(curved, kappa):
+        ln = {"touch": True, "phi_deg": 90.0, "along": 0.054 * math.sqrt(2), "perp": math.sqrt(2),
+              "e": e, "segs": [3, 4], "curved": curved, "kappa": kappa, "nb": nb, "mid": np.zeros(3),
+              "approach_deg": 86.6, "dihedral_deg": 90.0, "p0s": np.zeros((1, 3)), "p1s": np.zeros((1, 3))}
+        return {"at_pin": False, "mu": 0.05, "lines": [ln], "turn_deg": 90.0, "crease": []}
+
+    def classes(reg):
+        return {(c[0], c[1]) for c in design._classify(reg, 1.8e-4, th, 0.0, True)}
+    assert (1, "WARN") in classes(region(False, np.zeros(3)))
+    assert (1, "WARN") in classes(region(True, -50.0 * nb))           # a ridge rim
+    valley = classes(region(True, 50.0 * nb))
+    assert not any(c == 1 for c, _ in valley) and (4, "NOTE") in valley, valley
+
+
+def test_G_1b_design_r4():
+    """r4 as designed since mk2's rung G.1b (the owner's decision of
+    2026-11-07: every REFUSE and WARN the design check found is fixed in
+    the design): RUNS with no REFUSE and no WARN - no laid cord inside a
+    part (check.path_invalid), every guide on its mesh, and of the check's
+    own classes only NOTEs.  The numbers the fixes were sized against:
+    - A's top anchor (class 6, which speaks only over capacity; the
+      audit's 6a): each column's static ratio at A (the exporter's
+      pin_ratio) no more than the capacity its pin declares, mechanics'
+      anchor_wraps (5 on r4, sized on the collapsed ratio with
+      capstan_margin) - no class 6 finding at all;
+    - the drum's take-off (class 8; the audit's 8a on mk2): each drive
+      cord's chord ripple a NOTE under its running tension, the fairleads
+      mid-walk (mechanics.HUB_EYE_AT);
+    - the foot ring's groove floor (class 7; the audit's 7a): no class 7
+      finding on the foot (it WARNed at G.1)."""
+    from involve import check
+    from involve.scene import Scene
+    rep, ex = _design(None)
+    path, _ = levelG.whole(None, 0.0, guides=True)
+    sc = Scene.load(path)
+    assert check.path_invalid(sc) == []
+    assert check.guides_on_mesh(sc) == []
+    assert _severe(rep) == [], _severe(rep)
+    assert not any(x.region.endswith("/c6") for x in rep.findings)
+    assert not any(x.region.startswith("Foot/") and x.region.endswith("/c7") for x in rep.findings)
+    for c in COLUMNS:
+        rip = [x for x in rep.findings if x.region == f"Drum/{c}/c8"]
+        assert len(rip) == 1 and rip[0].number < rip[0].threshold, (c, [(x.number, x.threshold) for x in rip])
+        ratios = [max(v, 1 / v) for k, v in ex["pin_ratio"].items() if k.startswith(c + "@")]
+        caps = [f["capacity"] for cb in sc.cables if cb.name == c for f in cb.features
+                if f.get("type") == "pin" and f.get("body") == "A"]
+        assert len(ratios) == 1 and len(caps) == 1 and 1.0 < ratios[0] <= caps[0], (c, ratios, caps)
+
+
+def test_G_1b_design_short_round():
+    """Fault variant short_round (rung 4.4a's squared skirt fairleads, the
+    exporter's `fairleads_4a` until mk2's rung G.1b: the skirt's round cut
+    short by the bulkhead's body and its hole): REFUSED at the skirt's
+    corner - saddles where the hole's end cuts the round (S_1 and S_2:
+    S_0's round stands clear by its eye's height) - and nowhere else.
+
+    Not compared with the geometry audit (G.1's test_G_1_design_
+    fairleads_4a did, at 391217d): the audit ran the parts as they were
+    on 2026-11-06, and the variant now differs from them in everything
+    rung G.1b changed in the design (the string holes' width and skin,
+    the fingers, the hub's fairleads, A's anchor) - its fault is the one
+    thing it keeps."""
+    rep, _ = _design("short_round")
     ref = _regions(rep, "REFUSE")
     assert {"Bulkhead/S_1/c2", "Bulkhead/S_2/c2"} <= ref
     assert all(r.startswith("Bulkhead/S_") for r in ref), ref
-    # the audit ran this geometry as its `fairleads`.  Its class 7 at A's
-    # top hole (0.33 mm, ACE_0) and beside the skirt's tangent-slot wedge
-    # (S_1 0.024, S_2 0.12 mm) are rays from particles at sharp corners: a
-    # wall ray from a particle at a convex edge reads whichever face it
-    # leaves through, and which particle the lay puts nearest the corner
-    # decides it (the audit's own 7d: "a ray probe at a hole can read
-    # across a neighbouring feature").  The check's laid particles stand
-    # elsewhere at those corners; it reads S_0's wedge instead (0.11 mm)
-    _agrees_with_audit(rep, "fairleads", misses={"A/ACE_0/c7", "Bulkhead/S_1/c7", "Bulkhead/S_2/c7"})
 
 
-def test_G_1_design_None():
-    """r4 as designed (variant None): REFUSED - the foot's finger groove
-    and the skirt's radial groove each turn the cord over a square edge
-    into a floor-and-wall corner (saddles on every drive cord and every
-    string: rung 4.4's finding), and the foot's crest narrower than a
-    particle."""
-    rep, _ = _design(None)
+def test_G_1b_design_as_built():
+    """Fault variant as_built (r4's fingers' and skirt's fairleads and
+    string holes as first built - G.1's variant None): REFUSED - the
+    foot's finger groove and the skirt's radial groove each turn the cord
+    over a square edge into a floor-and-wall corner (saddles on every
+    drive cord and every string: rung 4.4's finding).  Not compared with
+    the audit, for test_G_1b_design_short_round's reason."""
+    rep, _ = _design("as_built")
     ref = _regions(rep, "REFUSE")
     assert {f"Foot/{c}/c2" for c in COLUMNS} <= ref
     assert {f"Bulkhead/{s}/c2" for s in STRINGS} <= ref
-    _agrees_with_audit(rep, None)
+
+
+def test_G_1b_design_sharp_foot():
+    """Fault variant sharp_foot (the fingers' fairleads alone as first
+    built): REFUSED at the foot's saddles on every drive cord, the skirt
+    clean."""
+    rep, _ = _design("sharp_foot")
+    ref = _regions(rep, "REFUSE")
+    assert {f"Foot/{c}/c2" for c in COLUMNS} <= ref
+    assert not any(r.startswith("Bulkhead/") for r in ref), ref
+
+
+def test_G_1b_design_narrow_holes():
+    """Fault variant narrow_holes (the strings' holes at cord_hole_diameter,
+    as built until 2026-11-07): the strings lie inside Involve's contact
+    margin of the slanted holes' walls - the check's class 5 WARNs it (the
+    audit's 5a) - and nothing else is refused."""
+    rep, _ = _design("narrow_holes")
+    assert any(r.startswith("Bulkhead/S_") and r.endswith("/c5") for r in _regions(rep, "WARN")), _severe(rep)
+
+
+def _web_refusals():
+    """B's square web: an oblique pull along its edge (class 1) and a
+    saddle (class 2) on every drive column - rung 4.3's finding."""
+    return {f"B/{c}/c{k}" for c in COLUMNS for k in (1, 2)}
 
 
 def test_G_1_design_no_hop():
     """Variant no_hop (the drive cord straight off the hub, no hop over
-    B's web): REFUSED, beside the design's faults, at B - the cord's
-    oblique approach to the web's square edge beside a saddle (rung 4.3's
-    finding, which the hop answers)."""
+    B's web; built on drive_web, so on as_built's fairleads and holes):
+    REFUSED exactly where as_built is (its foot and skirt saddles, the
+    foot's narrow crest) and at B - the cord's oblique approach to the
+    web's square edge beside a saddle (rung 4.3's finding, which the hop
+    answers) - and nowhere else.
+
+    Not compared with the geometry audit any more (G.1 did, at 391217d):
+    since mk2's rung G.1b the variant carries the design's anchor wraps,
+    eyes and tip holes, which the audit's parts of 2026-11-06 did not; the
+    expectation is the check's own run on as_built, the variant's base
+    (rung G.1c)."""
     rep, _ = _design("no_hop")
-    ref = _regions(rep, "REFUSE")
-    assert {f"B/{c}/c1" for c in COLUMNS} <= ref and {f"B/{c}/c2" for c in COLUMNS} <= ref
-    _agrees_with_audit(rep, "no_hop")
+    base, _ = _design("as_built")
+    assert not any(r.startswith("B/") for r in _regions(base, "REFUSE"))
+    assert _regions(rep, "REFUSE") == _regions(base, "REFUSE") | _web_refusals(), _severe(rep)
 
 
 def test_G_1_design_drive_web():
-    """Variant drive_web (the tackle over B's unfilleted radial web):
-    REFUSED at B - the loop over the web's square base edges."""
+    """Variant drive_web (the tackle over B's unfilleted radial web, on
+    as_built's fairleads and holes): REFUSED exactly where as_built is and
+    at B - the loop over the web's square base edges - and nowhere else
+    (test_G_1_design_no_hop's reason for no audit, rung G.1c)."""
     rep, _ = _design("drive_web")
-    assert any(r.startswith("B/") for r in _regions(rep, "REFUSE"))
-    _agrees_with_audit(rep, "drive_web")
+    base, _ = _design("as_built")
+    assert _regions(rep, "REFUSE") == _regions(base, "REFUSE") | _web_refusals(), _severe(rep)
 
 
 def test_G_1_design_f3():
@@ -498,3 +559,76 @@ def test_G_1_design_f3():
     REFUSED - its statics do not close (class 6)."""
     rep, _ = _design("f3")
     assert any(r.endswith("/c6") for r in _regions(rep, "REFUSE"))
+
+
+# ---------------------------------------------------------------------------
+# Rung G.1c: mk2's two open items acknowledged, the design runs on them
+# ---------------------------------------------------------------------------
+def test_G_1c_acknowledged_refusals_run():
+    """Scene.acknowledged on a scene the design check refuses (fault
+    variant short_round: its skirt saddles): the start checks pass once
+    every refusal is acknowledged - the run starts, its summary says "ran
+    on acknowledged faults" with each reason, the refusals still listed
+    as events - and an acknowledgement that leaves one region out still
+    refuses on that region alone.  mk2's exporter writes the owner's
+    acknowledgements so (its REFUSE rows of data/design_open_items.csv,
+    rung G.1c); nothing in the check changes for it."""
+    from involve import check
+    from involve.design import design_check
+    from involve.scene import Scene
+    path, _ = levelG.whole("short_round", 0.0, guides=True)
+    sc = Scene.load(path)
+    assert sc.acknowledged == []               # a fault variant is never acknowledged
+    ref = sorted(e.detail["region"] for e in design_check(sc).refusals())
+    assert ref, "short_round is refused"
+    why = "acknowledged in test_G_1c"
+    sc.acknowledged = [{"region": r, "reason": why} for r in ref]
+    ev, exc, rep = check.start_checks(sc, report=True)
+    assert ev == [] and exc is None, [e.detail["region"] for e in ev]
+    assert sorted(f.region for f in rep.acknowledged()) == ref
+    assert any(n.startswith("ran on acknowledged faults") and why in n for n in rep.notes())
+    assert sorted(e.detail["region"] for e in check.design_events(rep)
+                  if e.monitor == "design_unrunnable" and e.detail.get("acknowledged") == why) == ref
+    sc.acknowledged = [{"region": r, "reason": why} for r in ref[1:]]
+    ev, exc = check.start_checks(sc)
+    assert exc is check.DesignUnrunnable and [e.detail["region"] for e in ev] == ref[:1]
+
+
+def test_G_1c_mk2_runs_on_its_open_items():
+    """mk2 as designed at f = 0 (mk2's src/verify_design.py, its record
+    output/design-check.json): the design check refuses exactly two items
+    - the drum's chord ripple on every drive column (Drum/<column>/c8) and
+    the blade strings' route drift (route/<string>/c8) - and nothing else
+    (no WARN, every guide on its mesh), and the scene RUNS: each refusal
+    acknowledged by the exporter (scene.acknowledged: the REFUSE rows of
+    mk2's data/design_open_items.csv, the owner's open decision of
+    2026-11-07) with that row's reason.  r4 and every fault variant carry
+    no acknowledgement.  The columns and strings are the scene's own
+    cables, not a list typed here."""
+    import fnmatch
+    import json
+    from involve.scene import Scene
+    ex = exporter()
+    assert ex.acknowledged("r4") == [] and ex.acknowledged("mk2", "as_built") == []
+    ack = ex.acknowledged("mk2")
+    assert ack and all(a["reason"] for a in ack)
+    rec = os.path.join(ex.ROOT, "output", "design-check.json")
+    got = [r for r in json.load(open(rec))["results"] if r["layout"] == "mk2" and r["f"] == 0.0 and r["variant"] is None]
+    assert len(got) == 1, "run mk2's python3 src/verify_design.py --layouts mk2"
+    r = got[0]
+    sc = Scene.load(os.path.join(ex.ROOT, r["scene"]))
+    assert sc.acknowledged == ack
+    columns = sorted(c.name for c in sc.cables if c.name.startswith("ACE_"))
+    strings = sorted(c.name for c in sc.cables if c.name.startswith("S_"))
+    assert columns and strings
+    want = {f"Drum/{c}/c8" for c in columns} | {f"route/{s}/c8" for s in strings}
+    sev = {x["region"]: x for x in r["findings"] if x["severity"] in ("REFUSE", "WARN")}
+    assert set(sev) == want and all(x["severity"] == "REFUSE" for x in sev.values()), sorted(sev)
+    assert r["guides_off"] == [] and r["path_invalid"] == []
+    assert r["refused_by"] is None
+    for reg, x in sev.items():
+        rows = [a for a in ack if fnmatch.fnmatch(reg, a["region"])]
+        assert len(rows) == 1 and x["acknowledged"] == rows[0]["reason"], reg
+        assert x["number"] > x["threshold"]        # a real refusal, acknowledged - not a pass
+    # every acknowledgement covers one of them: none is stale
+    assert all(any(fnmatch.fnmatch(reg, a["region"]) for reg in want) for a in ack)

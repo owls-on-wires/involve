@@ -690,8 +690,22 @@ def _classify(reg, r, th, noise, wrapped):
     carrying = [ln for ln in touched if ln["phi_deg"] > 0.0]
     turn = reg["turn_deg"]
     floor = max(noise, 0.0)
+    # Class 1 judges a STRAIGHT sharp edge, which a cord pulled along walks
+    # down to its end (a wall, a corner).  A curved line that is a valley
+    # under the cord - a round hole's rim, curving up towards the cord either
+    # side of its low point (class 4's valley) - self-centres it: pulled
+    # along, the cord rides up the rim until it crosses it square, a few
+    # microns on (24 um for 3.4 deg on a 0.4 mm hole), and the solver runs
+    # such rims with its interpolant (rung 4.3c).  Its along / across pull
+    # was read off the one edge nearest the cord, while the cord, a diameter
+    # across, spans a dozen 28 um rim edges turning 4 deg each: r4's chain
+    # cords through C's top holes read 86.6 deg to the edge, 0.051 - 0.054
+    # against mu 0.05 (rung G.1's WARN; rung G.1b found it a fault of the
+    # check: test_G_1b_class1_valley_rim).  Ridge rims and straight lines
+    # are judged as before.
     obl = [ln for ln in (carrying if wrapped else [])
-           if ln["phi_deg"] >= WMIN and ln["along"] > max(mu * ln["perp"], floor)]
+           if ln["phi_deg"] >= WMIN and ln["along"] > max(mu * ln["perp"], floor)
+           and not (ln["curved"] and float(ln["kappa"] @ ln["nb"]) > 0)]
     saddle = None
     for a in range(len(carrying)):
         for b in range(a + 1, len(carrying)):

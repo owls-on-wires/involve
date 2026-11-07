@@ -155,8 +155,9 @@ scene's own meshes with the solver's own constants (read from `solver.py`'s
 source, so it needs no GPU) and knows nothing of the design but what the
 scene says.
 
-- **Classes.** 1 oblique approach to a sharp straight edge (the pull along it
-  over mu times across it, over the lay's noise); 2 saddle (two edges more than
+- **Classes.** 1 oblique approach to a sharp straight edge or a ridge rim (the
+  pull along it over mu times across it, over the lay's noise; a valley rim -
+  a round hole's - centres the cord and is class 4's, rung G.1b); 2 saddle (two edges more than
   SEAT_ANGLE_DEG apart, or an edge beside a floor-and-wall crease); 3 a ridge or
   gap narrower than a particle; 4 tessellated rims (valley: handled, rung 4.3c;
   ridge: the open limitation); 5 long clearance holes inside the contact margin;
@@ -343,6 +344,8 @@ same tolerance as its mesh version.
 | Rung | Scene | Pass |
 |---|---|---|
 | G.1 | Guides and the design check: scene format v2; `guides.py` (NumPy + Warp float64) against `MeshQuery` on a tessellation of each primitive at mk2's deflection; `check.guides_on_mesh`; `design.py` (classes 1–8); mk2's exporter writing r4's guides and stops, and the mk2 layout's routes | every guide kind within the deflection of its tessellation; a guide 0.1 mm off refused; r4's guides on their meshes at f = 0, 0.5, 1 (variant fairleads); the design check REFUSES None, f3, no_hop, drive_web and fairleads_4a, and runs fairleads with WARNs on A's anchor (the statics' ratio over 3.514) and the foot ring's resin (the audit's 0.47; the part's 0.42 under the lip's notches, vs 0.5); agreement with the audit's regions.csv on every cord region both judge; `export(layout='mk2')` at f = 0 and 1 (its design check refuses the drum: recorded) |
+| G.1b | mk2's design changed for every REFUSE and WARN the design check found on r4 and mk2 (the owner's decision of 2026-11-07): the squared fairleads the design, the old geometry kept as fault variants (`sharp_foot`, `sharp_skirt`, `short_round`, `narrow_holes`, `as_built`); class 1 leaves a valley rim (a round hole's) to class 4 | mk2's `verify_design.py`: r4 at f = 0, 0.5, 1 runs - no REFUSE, no WARN, every guide on its mesh; r4's design REFUSES nothing and WARNs nothing (test_G_1b_design_r4); the fault variants are REFUSED / WARNed for their faults; a valley rim at C's top-hole obliquity is not class 1, a straight edge or a ridge is (mk2: rung G.1c) |
+| G.1c | G.1b landed: mk2's two items the design cannot clear inside its envelope (the drum's chord ripple, the strings' route drift) acknowledged pending the owner - `data/design_open_items.csv`'s REFUSE rows written by the exporter as `Scene.acknowledged` on mk2's design scenes | r4 at f = 0, 0.5, 1 still REFUSE 0 WARN 0; mk2 at f = 0 refused by exactly its six c8 regions (`Drum/ACE_i/c8`, `route/S_i/c8`) and nothing else, and runs once they are acknowledged ("ran on acknowledged faults"); an acknowledgement that leaves a region out still refuses on it (test_G_1c_*); mk2's record two rows (tests/test_design.py) |
 | G.2 | The dynamic solver on guides: the calibration cases 1, 2, 3, 6–9 and rungs 1.4, 2.3, 2.7, 2.8, 3.x, 4.3b, 4.3c with guides | the same tolerances as on meshes |
 | G.3 | Quasi-static stepping (`solver.mode`) | 2.3's hang exact; 2.7/2.8, 4.1, 4.2 within 2 % of the dynamic runs; 4.3c's tackle; bit-determinism |
 | G.4 | r4's whole stroke, quasi-static on guides (the old 4.4b) | rung 4.4's pass list; within 2 % of 4.4a's 98 ms; minutes |
@@ -485,6 +488,31 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   thin resin wherever a cord or a guide lies on it - real resin, the
   owner's to judge (mk2 GOAL.md, rung G.1).
 
+- The design check's class 1 (an oblique pull along a sharp edge) leaves
+  a valley rim - a curved sharp line curving towards the cord either side
+  of where it crosses, a round hole's rim - to class 4: such a rim
+  self-centres the cord, the pull along it rising against the curve
+  (rung G.1b; it had WARNed r4's chain cords at C's top holes, 86.6 deg
+  to the rim, 0.051 - 0.054 against mu 0.05).  A rim tessellated so
+  coarsely that its chords read as straight lines is not curved to the
+  check, and still a class 1 if oblique.
+- Class 6 speaks only when an anchor's static ratio is over its pin's
+  declared capacity: the margin under it is not reported (mk2's
+  mechanics carries it: anchor_wraps on the collapsed ratio with
+  capstan_margin).
+- A guide is written only where the exporter can say exactly what the
+  surface is: mk2's skirt fairlead's face above its round (leaned back
+  with the string, rung G.1b) and the string holes' vertical exits
+  (their walls part from the slanted holes' by microns) carry none, and
+  the cord there meets the mesh.
+- The design check's class 8 judges the drum's take-off as chords of a
+  meshed, unwrapped drum (the particle spacing over crests narrower than
+  a particle): on mk2's 28 deg laid fleet the ripple (8.59 N) is over the
+  running tension (7.25 N) and the check refuses it, acknowledged pending
+  the owner (rung G.1c).  A drum on a helix guide (G.2) has no chords;
+  class 8 is to be re-derived for it there.
+- mk2's design check runs at f = 0 only (its meshed export ~4.6 h an
+  extension); r4's at f = 0, 0.5 and 1 (rung G.1c).
 - Capstan wraps are pins with a tension-ratio report (tiers 1–2).
 - The no-back is absent (tier 1) or a one-way joint law (tier 2); the spring
   itself is not simulated.
@@ -3214,3 +3242,90 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   saddle), 0 guides off.  Tests: tests/test_levelG.py '26 passed, 22
   warnings in 810.72s (0:13:30)' (CPU, beside mk2's lays); the FAST
   subset '31 passed, 100 deselected, 22 warnings in 525.92s (0:08:45)'.
+
+### Rungs G.1b / G.1c - mk2's design fixed for the design check; its two open items acknowledged (2026-11-07)
+
+- **The decision.** The owner, 2026-11-07 (~03:30 UTC), on G.1's report
+  that the design check refuses r4 proper and mk2: "you can adjust the
+  models for those" - every REFUSE and WARN fixed in mk2's design, not
+  recorded.  G.1b did the design work over three attempts (parked as
+  out/rungG.1b-wip3.patch); G.1c landed it.  The design changes are mk2's
+  (its GOAL.md design record of 2026-11-07, one entry a change: the
+  squared fairleads with their rounds whole the default design; the
+  skirt's face leaned with the string; the slot and tangent slot widths;
+  the slanted holes' vertical exits and opened skins; string_hole_diameter
+  1.2 mm from Involve's own 8-ray hole test and contact margin
+  (mechanics.involve_limits() reads them from Involve's source); A's
+  anchor wraps sized on the collapsed ratio, 5 on r4 and 7 on mk2; the
+  foot ring's groove floor and the fingers' radius for min_resin_wall;
+  the drive fairleads mid-walk with max_fleet_lock_deg 10 -> 25, an
+  owner-reversible judgement).  The old geometry is kept only as the
+  exporter's fault variants sharp_foot, sharp_skirt, short_round,
+  narrow_holes and as_built; f3, drive_web and no_hop call as_built, so
+  they run as they always ran.  scenes/level4.py's EXTEND_VARIANT and
+  scenes/levelG.py's whole() now default to the design (None).
+- **Involve's side (G.1b): class 1 leaves a valley rim to class 4**
+  (design._classify; test_G_1b_class1_valley_rim): a round hole's rim
+  curving up to the cord either side self-centres it.  The only package
+  change of the two rungs.
+- **The two items the design cannot clear inside its envelope (G.1c).**
+  mk2 at f = 0 after G.1b: REFUSE 6, WARN 0, NOTE 62, 0 guides off -
+  `Drum/ACE_0..2/c8`, the drum's chord ripple 8.59 N against the 7.25 N
+  running tension at the 28.1 deg laid fleet (38.3 deg / 14.18 N at G.1),
+  and `route/S_0..2/c8`, the strings' laid cord 0.705 / 0.782 / 0.805 mm
+  off drawn waypoint 514 against 0.6 past its 0.237 mm bend allowance.
+  Decided by the main session on the owner's behalf (2026-11-07 14:00
+  UTC), pending the owner: the ripple is a resolution item of the
+  simulator on a meshed, unwrapped drum (every take-off move inside the
+  envelope falls short; the hardware that passes - a second thrust washer
+  with a lowered eye, or A's OD ~24 mm - is the owner's call), the drift
+  likewise under that take-off.  Both are ACKNOWLEDGED: mk2's
+  data/design_open_items.csv holds exactly the two rows (region patterns
+  `Drum/ACE_*/c8` and `route/S_*/c8`, each reason naming the owner's open
+  decision and the date), and the exporter writes a layout's REFUSE rows
+  as Scene.acknowledged on the design's design-check scenes
+  (scene.acknowledged: mk2 only - r4 has no row - and never a fault
+  variant).  Nothing in Involve changed for it: design.py matched
+  acknowledgements since G.1.  G.2 re-derives class 8 for a drum on a
+  helix guide (on a guide the ripple is not a chord of a mesh); G.4 / G.5
+  measure the real take-off with the off_groove monitor.
+- **mk2 is checked at f = 0 only** (verify_design.FRACTIONS): its meshed
+  export costs ~4.6 h of CPU an extension at ~12 GB once any of build.py,
+  mechanics.py or routes.py changes (the mesh and lay caches key on their
+  text) - three extensions ~14 h serial.  r4 is checked at f = 0, 0.5 and
+  1.  mk2's other extensions come back on the fast path's guides (G.2).
+- **Tests.** test_G_1b_design_r4 (r4 runs: no REFUSE, no WARN, no
+  path_invalid, every guide on its mesh; A's anchor ratio within its pin's
+  capacity; the drum's ripple a NOTE under the running tension);
+  test_G_1b_design_{short_round, as_built, sharp_foot, narrow_holes} (each
+  fault variant refused / warned for its fault);
+  test_G_1_design_{no_hop, drive_web} re-derived (the audit of 2026-11-06
+  no longer matches the variants' anchors, eyes and holes): each refused
+  exactly where as_built is, plus B's web (class 1 and 2 on every column),
+  from the check's own run on as_built; test_G_1c_acknowledged_refusals_run
+  (short_round's refusals all acknowledged: the start checks pass, the
+  summary says "ran on acknowledged faults", the acknowledged refusals
+  still events; one left out: refused on that one alone);
+  test_G_1c_mk2_runs_on_its_open_items (mk2's record at f = 0: exactly
+  the six c8 regions of the scene's own cables, each acknowledged with
+  its row's reason, nothing else, runs).
+- **Measured (G.1c).** mk2's verify_design.py: r4 at f = 0 / 0.5 / 1
+  runs, REFUSE 0 WARN 0, NOTE 39 / 36 / 42, 0 guides off (447 / 288 /
+  279 s with the caches cold after the mechanics edit below; 110 s each
+  warm); mk2 at f = 0 "runs on acknowledged faults", REFUSE 6 (the two
+  items, each acknowledged with its row's reason) WARN 0 NOTE 62, 0
+  guides off, 1598 s with its meshes and lays cached, peak ~12 GB of the
+  20 GB cgroup.  The variants at f = 0: no_hop and drive_web each REFUSE
+  as_built's 15 regions (Foot c1 / c2 / c3, Bulkhead c1 / c2) plus B's
+  c1 and c2 on every column.  mk2 side, after landing: mechanics'
+  `_finger_r_in` no longer refuses on the face's resin before `_drum`'s
+  fleet and finger-width checks (mk2 tests/test_layouts.py; every value
+  on L bit-identical) - which changed the mesh and lay caches' key, so
+  the r4 checks and the tests below ran cold; mk2 at f = 0 was not
+  re-run for it (its geometry is the same, bit for bit).  Tests:
+  tests/test_levelG.py '31 passed, 30 warnings in 3410.90s (0:56:50)'
+  (CPU, every r4 scene re-meshed and re-laid; ~14 min warm); mk2's tests
+  '67 passed, 30 warnings in 831.61s (0:13:51)'; make_all clean (report
+  0 fail, interference none).  No package change in G.1c; the FAST
+  subset ran on G.1b's design.py change ('31 passed in 574.87 s', that
+  rung's run).

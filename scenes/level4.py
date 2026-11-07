@@ -713,7 +713,12 @@ def saddle(folder, mu=None, speed=SADDLE_SPEED, settle=SADDLE_SETTLE, ramp=SADDL
 EXTEND_ADAPTIVE = 1.2       # the adaptive substep's omega dt target: rungs 4.2 - 4.3c's
 EXTEND_HOLD = 0.005         # s held at the stroke's end: stroke_short / _over judge the stack there
 EXTEND_JAM_WINDOW = 5e-3    # s: body_jam's trailing window (rung 4.3's)
-EXTEND_VARIANT = "fairleads"
+# The design itself since mk2's rung G.1b (2026-11-07): the squared
+# fairleads, their rounds whole, the wide string holes - what the exporter's
+# variant `fairleads` carried until then (rung 4.4a ran it) - are mk2's
+# geometry, and the old sharp fairleads survive only as fault variants
+# (sharp_foot, sharp_skirt, short_round, narrow_holes, as_built).
+EXTEND_VARIANT = None
 # The cable-body coupling is the explicit one (the solver's step 5) at the
 # adaptive substep: on collapsed r4 B is tied to A's top anchor by the
 # shortest run of chain A-C in each column, and the guard reads omega up to
@@ -734,12 +739,13 @@ def extend(adaptive=None, hold=EXTEND_HOLD, variant=EXTEND_VARIANT, name=None, f
     top hole to C's base - chain B-D BD_i from B's base anchor over C's
     top to D; and the three blade strings S_i from their pins on the
     barrel, round the skirt's fairleads, through the bulkhead to their
-    knots on the tip), mk2 as built with the A foot's fingers' fairleads
+    knots on the tip), mk2 as designed - the A foot's fingers' fairleads
     and the bulkhead skirt's squared to their cords (`variant`
-    EXTEND_VARIANT, fairleads: as built each drive cord turns in its
+    EXTEND_VARIANT, None; until mk2's rung G.1b this was the exporter's
+    variant `fairleads`: as first built each drive cord turned in its
     finger groove's floor-and-wall corner and each blade string in its
-    skirt groove's, saddles - mk2 GOAL.md, Involve rung 4.4a; foot_fairlead
-    squares the fingers only, None runs it as built), the cords relaxed in
+    skirt groove's, saddles - mk2 GOAL.md, Involve rung 4.4a; the fault
+    variant as_built runs it so), the cords relaxed in
     the solver's model before t = 0 (the exporter's solver.lay_settle),
     collapsed (f0 = 0), tier 1, mechanics' friction,
     the strings laid snug, SolverSettings.wrap (the cords drawn over
