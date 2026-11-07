@@ -421,13 +421,14 @@ what seats it on a hole's sharp rim.
 """
 
 import math
+import os
 import sys
 
 import numpy as np
 import trimesh
 
 from . import gpu
-from .check import PathInvalid, path_invalid, write_refusal  # noqa: F401 (PathInvalid: raised here, imported by callers)
+from .check import PathInvalid, path_invalid, start_checks, write_refusal  # noqa: F401 (PathInvalid: raised here, imported by callers)
 from .lay import LAY_TOUCH, cable_points, resample  # noqa: F401 (moved there, rungs P.2 / P.6; Solver uses them)
 from .scene import Scene, piecewise, segment_pretension
 
@@ -5180,16 +5181,23 @@ class Solver:
         would refuse."""
         self.scene = scene
         self.events = []
+        self.design_report = None          # design.Report of a design-check scene (rung G.1)
         if check_paths:
-            ev = path_invalid(scene)
+            # rung G.1: then the guides on their meshes and, on a
+            # design-check scene, the design check (check.start_checks)
+            ev, exc, self.design_report = start_checks(scene, report=True)
+            if self.design_report is not None and events_out is not None:
+                os.makedirs(events_out, exist_ok=True)
+                self.design_report.write(os.path.join(events_out, "design.md"))
             if ev:
                 self.events = ev
                 if events_out is not None:
                     write_refusal(ev, events_out, title="Involve solver",
-                                  notes=[f"scene: {scene.path}"])
+                                  notes=[f"scene: {scene.path}"] + (self.design_report.notes()
+                                                                     if self.design_report else []))
                 for e in ev:
-                    print(f"path_invalid: {e.cable} / {e.body}: {e.detail}", file=sys.stderr)
-                raise PathInvalid(ev)
+                    print(f"{e.monitor}: {e.cable} / {e.body}: {e.detail}", file=sys.stderr)
+                raise exc(ev)
         self.settings = scene.solver
         self.dt = self.settings.substep
         self.theta = self.settings.theta

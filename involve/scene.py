@@ -1,11 +1,12 @@
 """The scene: everything a run needs, nothing a run could derive.
 
-Format version 1, JSON, SI units (metres, kilograms, seconds, newtons,
-radians).  Meshes are STL files in the body's own frame, in metres, named
+Format version 2 (rung G.1; version 1 files load unchanged - every field
+version 2 adds is optional and off by default), JSON, SI units (metres,
+kilograms, seconds, newtons, radians).  Meshes are STL files in the body's own frame, in metres, named
 relative to the scene file.  See INVOLVE-GOAL.md "The scene".
 
     {
-      "involve_scene": 1,
+      "involve_scene": 2,
       "friction": [["steel", "spectra", 0.10], ...],      # per material pair
       "bodies": [{"name", "mesh", "kind", "material", "position", "quaternion",
                   "mass", "com", "inertia" | "density", "axis", "samples",
@@ -14,8 +15,9 @@ relative to the scene file.  See INVOLVE-GOAL.md "The scene".
                   "features": [{"type": "fixed"|"pin"|"knot"|"mass"|"cut", "s", ...}], "pretension",
                   "break_load", "safety_factor", "slack"}],
       "drives": [{"body", "type": "angle"|"motor"|"velocity", ...}],
-      "scenario": {"gravity", "duration", "output_rate", "loads", "expect", "taut"},
-      "solver": {"spacing", "substep", "iterations", "adaptive", ...}
+      "scenario": {"gravity", "duration", "output_rate", "loads", "expect", "taut", "stops"},
+      "solver": {"spacing", "substep", "iterations", "adaptive", "mode", ...},
+      "mesh_deflection", "min_wall", "design_check", "acknowledged"
     }
 
 `solver.adaptive` (rung P.7, default None: every substep is `substep`):
@@ -215,6 +217,82 @@ Rung P.2 added no scene field.  What it added around the format:
 - A run's output is a folder: `trajectory.npz` (involve/trajectory.py,
   format version 1, its own `involve_trajectory` version key), with
   `events.csv` and `summary.md` beside it (monitors.write_*).
+
+Rung G.1's fields (format version 2, the fast path's; INVOLVE-GOAL.md "The
+scene" and fast-path-plan.md).  Every one is optional and off by default,
+so a version 1 scene loads and runs bit for bit as before:
+
+- `Body.guides` [{kind, name, ...}]: analytic contact primitives in the
+  body's own frame (metres, radians), written by the design's exporter
+  from its dimensions (guides.py has the geometry of each, its signed
+  distance, closest point and outward normal).  A guide is GEOMETRY: a
+  patch of the body's surface, never a behaviour.  Kinds:
+  - `cylinder` {point, axis, ref, radius, z0, z1, a0, a1}: the lateral
+    surface of a circular cylinder, contact from OUTSIDE (a post, a drum's
+    hub, a section's outside): the points point + h axis + radius (cos a
+    ref + sin a (axis x ref)) for h in [z0, z1] and a in [a0, a1] (a1 -
+    a0 <= 2 pi; default the whole turn).  `ref` (perpendicular to axis)
+    is where a is measured from; default guides.default_ref(axis).
+  - `bore`: the same patch, contact from INSIDE (a chamber's wall, a
+    hole's wall): its outward normal points at the axis.
+  - `edge` {point, axis, ref, radius_major, radius_minor, a0, a1, b0, b1}:
+    a rounded convex rim, a torus patch: the tube of radius_minor round
+    the circle of radius_major (centre `point`, normal `axis`), swept over
+    a in [a0, a1] about the axis and over b in [b0, b1] round the tube (b
+    from the outward radial toward +axis).  radius_major 0 is a STRAIGHT
+    filleted edge: the cylinder of radius_minor round the line point + h
+    axis, h in [z0, z1], over b in [b0, b1] about it from `ref`.
+    radius_minor 0 is the sharp edge itself (a circle arc or a segment).
+  - `helix` {point, axis, ref, radius, pitch, hand, phase, z0, z1,
+    groove_radius, extent}: a drum's groove, contact from inside the tube
+    of groove_radius round the cutter's centre line point + z axis +
+    radius e_r(phase + hand 2 pi (z - z0) / pitch), z in [z0, z1]; the
+    tube's patch is the part within `extent` (rad) of the inward radial,
+    measured round the centre line (the groove's angular extent below the
+    crest).
+  - `aperture` {point, normal, radius, radius_out}: a plane with a round
+    hole, for beads: the plane's points between radius and radius_out
+    (default unbounded) of `point`, outward along `normal` (the side a
+    knot's bead stays on).  A bead wider than the hole stops on it; a
+    particle passes.
+  - `face` {point, normal, radius_in, radius_out} (an annulus) or {point,
+    normal, u, u0, u1, v0, v1} (a rectangle, v = normal x u): a plane
+    patch, outward along `normal` - a groove's floor, a land, a collar's
+    face.  Faces meeting at a stop are named in Scenario.stops.
+  A body with guides contacts cords by its guides from rung G.2 on; its
+  mesh is kept for rendering and the checks (check.guides_on_mesh proves
+  every guide lies on it).  In G.1 nothing in the solver reads guides.
+- `Scenario.stops` [{body_a, face_a, body_b, face_b}]: two faces (guide
+  names) that can meet: a unilateral constraint on the bodies' joint
+  coordinates, engaging where the faces' positions say (rung G.5 reads
+  it).  A stop names geometry, never a travel.
+- `SolverSettings.mode` "dynamic" (the default: everything as before) or
+  "quasistatic" (the fast path's stepping, rung G.3), with `step` (s),
+  `newton_tol` (N) and `newton_max`.  Parsed and stored from rung G.1;
+  nothing reads them until rung G.3, so a "quasistatic" scene runs
+  dynamically until then.
+- `Scene.mesh_deflection` (m): the linear deflection the exporter meshed
+  its bodies at; guides_on_mesh holds every guide within twice it of the
+  mesh (needed when any body has guides).
+- `Scene.min_wall` (m): the least resin wall the design allows under a
+  cord's bearing (the design check's class 7; not judged when None).
+- `Scene.design_check` (default false): the design check (design.py) runs
+  at scene load before the solver is built.  False for the ladder's
+  calibration scenes, which were built before it and some of which are
+  deliberate faults; the design's exporter sets it.
+- `Scene.acknowledged` [{region, reason}]: design-check refusals the
+  owner has seen and accepts (fnmatch patterns on the region); the run
+  starts and the summary says "ran on acknowledged faults".
+- `Cable.drawn` {points, allow} (m): the route as the design draws it,
+  each waypoint with the distance a taut cord may pass inside it (a
+  rounded bend's own offset) - the design check's drift rule (class 8:
+  a waypoint the laid cord leaves by more than 2 spacings past its
+  allowance).  No solver kernel reads it.
+- `Cable.running_tension` (N): the tension the design expects the cord to
+  carry while it runs - the yardstick the design check judges a chord's
+  tension error against (class 8, a cord crossing an unwrapped body's
+  sharp edges).  Declared, like Scenario.expect; nothing reads it as
+  physics.
 """
 
 import json
@@ -223,8 +301,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-SCENE_VERSION = 1
+SCENE_VERSION = 2
+READ_VERSIONS = (1, 2)          # version 1 files load unchanged (rung G.1: every addition optional)
 KINDS = ("fixed", "free", "slide", "hinge", "driven")
+MODES = ("dynamic", "quasistatic")
 
 
 class SceneError(ValueError):
@@ -252,6 +332,7 @@ class Body:
     joint_point: list | None = None    # slide: a point on the joint's line, world (default: the initial com)
     tilt: dict | None = None           # {limit (rad), relative_to (body name; None: the world), axis (body frame, default z)} body_tilt (rung P.3)
     wrap: bool = True                  # solver.wrap on: this body's sharp edges are wrap features (False: left to the particle contacts, as with wrap off; rung 4.4a)
+    guides: list = field(default_factory=list)    # [{kind, name, ...}] analytic contact primitives, body frame (rung G.1; guides.py)
 
 
 @dataclass
@@ -268,6 +349,8 @@ class Cable:
     safety_factor: float = 1.0
     slack: float = 0.0                 # m: rest length over the laid length by this much (rung P.4; not with pretension)
     particles: bool = False            # the points ARE the particles, not resampled at solver.spacing (rung P.6)
+    drawn: dict | None = None          # {points, allow} (m): the route as drawn, for the design check's drift rule (rung G.1)
+    running_tension: float | None = None  # N: the design's running tension, the design check's yardstick (rung G.1)
 
 
 @dataclass
@@ -293,6 +376,7 @@ class Scenario:
     loads: list = field(default_factory=list)      # [{body, point (body's scene frame), force: [[t, fx, fy, fz], ...] world, piecewise linear}]
     expect: list = field(default_factory=list)     # [{body, axis, travel, tol, drive, window, follow, end_tol, end, end_window}] what the stroke should do (body_jam, rung 3.6; stroke_short / _over, rung P.3)
     taut: list = field(default_factory=list)       # [{cable, s0, s1, after, window}] runs that should carry tension (cable_slack, rung P.3)
+    stops: list = field(default_factory=list)      # [{body_a, face_a, body_b, face_b}] faces (guide names) that can meet (rung G.1; read from G.5)
 
 
 @dataclass
@@ -314,6 +398,10 @@ class SolverSettings:
     wrap: bool = False                 # a segment whose chord cuts a sharp edge is measured round it (rung 4.1)
     lay_settle: int = 0                # substeps the pretensioned cords are relaxed in the solver's own model before t = 0, bodies held (rung 4.4a; 0: none)
     adaptive: dict | None = None       # {"omega_dt": target}: the substep chosen per output interval from the coupling guard, `substep` its ceiling (rung P.7; None: fixed)
+    mode: str = "dynamic"              # "dynamic" | "quasistatic" (rung G.1: parsed and stored; nothing reads it until G.3)
+    step: float | None = None          # quasistatic: the step (s), from the lip-speed rule (G.3)
+    newton_tol: float | None = None    # quasistatic: a body's force residual accepted (N), derived from the smallest cord load (G.3)
+    newton_max: int | None = None      # quasistatic: Newton iterations before the step halves (G.3)
 
 
 @dataclass
@@ -325,6 +413,10 @@ class Scene:
     scenario: Scenario = field(default_factory=Scenario)
     solver: SolverSettings = field(default_factory=SolverSettings)
     path: str | None = None            # where it was loaded from (meshes are relative to it)
+    mesh_deflection: float | None = None   # m: the deflection the bodies were meshed at (rung G.1; guides_on_mesh holds guides within 2x)
+    min_wall: float | None = None      # m: the least resin wall under a cord's bearing (the design check's class 7; rung G.1)
+    design_check: bool = False         # the design check runs at load, before the solver is built (rung G.1)
+    acknowledged: list = field(default_factory=list)   # [{region, reason}] design-check refusals accepted (rung G.1)
 
     # -- construction helpers (used by the scene generators) ----------------
     def add_body(self, **kw):
@@ -369,7 +461,11 @@ class Scene:
              "cables": [asdict(c) for c in self.cables],
              "drives": [asdict(x) for x in self.drives],
              "scenario": asdict(self.scenario),
-             "solver": asdict(self.solver)}
+             "solver": asdict(self.solver),
+             "mesh_deflection": self.mesh_deflection,
+             "min_wall": self.min_wall,
+             "design_check": self.design_check,
+             "acknowledged": self.acknowledged}
         return d
 
     def save(self, path):
@@ -383,8 +479,8 @@ class Scene:
     def load(cls, path):
         with open(path) as f:
             d = json.load(f)
-        if d.get("involve_scene") != SCENE_VERSION:
-            raise SceneError(f"{path}: scene version {d.get('involve_scene')} (this reader: {SCENE_VERSION})")
+        if d.get("involve_scene") not in READ_VERSIONS:
+            raise SceneError(f"{path}: scene version {d.get('involve_scene')} (this reader: {READ_VERSIONS})")
         s = cls(path=path)
         s.friction = d.get("friction", [])
         s.bodies = [Body(**b) for b in d.get("bodies", [])]
@@ -392,12 +488,42 @@ class Scene:
         s.drives = [Drive(**x) for x in d.get("drives", [])]
         s.scenario = Scenario(**d.get("scenario", {}))
         s.solver = SolverSettings(**d.get("solver", {}))
+        s.mesh_deflection = d.get("mesh_deflection")
+        s.min_wall = d.get("min_wall")
+        s.design_check = bool(d.get("design_check", False))
+        s.acknowledged = list(d.get("acknowledged", []))
+        s.validate_g1()
         for b in s.bodies:
             if b.kind not in KINDS:
                 raise SceneError(f"body {b.name}: kind {b.kind!r}")
             if b.kind in ("slide", "hinge", "driven") and b.axis is None:
                 raise SceneError(f"body {b.name}: kind {b.kind} needs an axis")
         return s
+
+    def validate_g1(self):
+        """Rung G.1's fields as they must be (raises SceneError): every
+        guide a known kind with its fields (guides.compile checks each),
+        a scene with guides declares the deflection it meshed at, every
+        stop names two faces that exist, the mode is one of the two."""
+        if self.solver.mode not in MODES:
+            raise SceneError(f"solver.mode {self.solver.mode!r} is not one of {MODES}")
+        guided = [b for b in self.bodies if b.guides]
+        if guided:
+            from . import guides as _g
+            for b in guided:
+                for i, g in enumerate(b.guides):
+                    try:
+                        _g.compile_guide(g)
+                    except (KeyError, ValueError) as e:
+                        raise SceneError(f"body {b.name}: guide {i} ({g.get('name')}): {e}") from None
+            if not self.mesh_deflection or self.mesh_deflection <= 0:
+                raise SceneError("a scene with guides declares mesh_deflection (the deflection its meshes were "
+                                 "made at: guides_on_mesh holds every guide within twice it)")
+        for st in self.scenario.stops:
+            for bk, fk in (("body_a", "face_a"), ("body_b", "face_b")):
+                b = self.body(st[bk])
+                if not any(g.get("name") == st[fk] and g.get("kind") == "face" for g in b.guides):
+                    raise SceneError(f"stop {st}: body {b.name} has no face guide named {st[fk]!r}")
 
     def mesh_path(self, body):
         if body.mesh is None:

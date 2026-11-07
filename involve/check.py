@@ -59,6 +59,32 @@ class PathInvalid(RuntimeError):
         super().__init__("path_invalid at t = 0, the run refuses to start: " + "; ".join(lines))
 
 
+class GuideOffMesh(RuntimeError):
+    """A scene whose guides do not lie on their bodies' meshes
+    (guides_on_mesh found events): the run refuses to start, as for
+    PathInvalid - the fast path never runs geometry nobody drew (rung
+    G.1).  The events are `.events`."""
+
+    def __init__(self, events):
+        self.events = list(events)
+        lines = [f"{e.body}: guide {e.detail.get('guide')} ({e.detail.get('name')}, {e.detail.get('kind')}) "
+                 f"{e.detail.get('worst', float('nan')) * 1e6:.3f} um off at {e.detail.get('at')} "
+                 f"(tolerance {e.detail.get('tolerance', float('nan')) * 1e6:.3f} um)" for e in self.events]
+        super().__init__("guide_off_mesh at t = 0, the run refuses to start: " + "; ".join(lines))
+
+
+class DesignUnrunnable(RuntimeError):
+    """A design-check scene the design check refuses (design.py, severity
+    REFUSE, no acknowledgement covers it): the run refuses to start, as
+    for PathInvalid (rung G.1).  The events are `.events`."""
+
+    def __init__(self, events):
+        self.events = list(events)
+        lines = [f"{e.detail.get('region')}: {e.detail.get('what')} ({e.detail.get('number')} against "
+                 f"{e.detail.get('threshold')}, {e.detail.get('source')})" for e in self.events]
+        super().__init__("design_unrunnable at load, the run refuses to start: " + "; ".join(lines))
+
+
 def write_refusal(events, out, title="Involve run", notes=()):
     """Write a refused run's events.csv and summary.md into the folder
     `out` (what involve.run and Solver(events_out=...) leave behind)."""
@@ -67,8 +93,9 @@ def write_refusal(events, out, title="Involve run", notes=()):
     from .monitors import write_events_csv, write_summary
     os.makedirs(out, exist_ok=True)
     write_events_csv(events, os.path.join(out, "events.csv"))
+    kinds = sorted({e.monitor for e in events})
     write_summary(events, os.path.join(out, "summary.md"), title=title,
-                  notes=list(notes) + ["REFUSED TO START: path_invalid at t = 0 (check.path_invalid)"])
+                  notes=list(notes) + [f"REFUSED TO START: {', '.join(kinds)} at t = 0 (check.py / design.py)"])
 
 
 def particles(scene, cable):
@@ -139,3 +166,187 @@ def path_invalid(scene, device="cpu", meshes=None):
                               crossing_z=float(p[2]))
             events.append(Event(t=0.0, monitor="path_invalid", cable=c.name, body=name, detail=detail))
     return events
+
+
+# ---------------------------------------------------------------------------
+# Guides on their meshes (rung G.1)
+# ---------------------------------------------------------------------------
+def guide_step(scene, G):
+    """The sample spacing (m) for guide G (compiled): the chord whose sag
+    on the guide's least radius of curvature is the scene's mesh
+    deflection, sqrt(8 R delta) - the finest the mesh itself resolves the
+    surface at - and never coarser than the particle spacing (a cord's
+    resolution: a feature of the mesh narrower than that is not one a
+    particle could tell from the guide)."""
+    from .guides import curvature_radius
+    R = curvature_radius(G)
+    s = float(scene.solver.spacing)
+    return min(s, (8.0 * R * float(scene.mesh_deflection)) ** 0.5) if np.isfinite(R) else s
+
+
+def helix_along(scene, G):
+    """A helix's sample spacing along its groove (m; None for any other
+    guide): the chord whose sag on the helix's own radius is the mesh
+    deflection, sqrt(8 R delta), never coarser than the particle spacing -
+    the drum's mesh resolves its circumference no finer (its columns hold
+    the deflection on the drum's radius), so sampling the groove's length
+    at the cutter's curvature only multiplies the queries (mk2's drum: 7x,
+    1.5 M samples)."""
+    from .guides import HELIX
+    if G["code"] != HELIX:
+        return None
+    return min(float(scene.solver.spacing), (8.0 * float(G["r"]) * float(scene.mesh_deflection)) ** 0.5)
+
+
+def guides_on_mesh(scene, meshes=None):
+    """The `guide_off_mesh` events of `scene` (an empty list when every
+    guide lies on its body's mesh).  Each guide's patch is sampled
+    (guides.sample at guide_step, a helix along its groove at helix_along) and every sample, posed with its body,
+    queried against the body's mesh (proximity.MeshQuery, exact): the
+    mesh must be within TWICE the scene's mesh_deflection of every
+    sample - the mesh is within one deflection of the CAD, so a guide on
+    the CAD is within one of the mesh; the second deflection is the room
+    a guide's own arithmetic has, and a guide 0.1 mm off its part (or
+    over a hole the part has there) fails it by a hundred times.  And
+    where the patch has a normal it must face the part's free space: the
+    sample moved out along the guide's normal by the tolerance must be
+    outside the mesh (a `bore` written where the part has a post lies on
+    the mesh and faces the wrong way).  (Moved out, not the mesh's own
+    direction at the sample: on a patch's boundary at a concave corner the
+    mesh's nearest face can be the wall that meets it, square to it.)
+
+    One event per guide that fails, at t = 0: monitor "guide_off_mesh",
+    the body, and a detail with the guide's index, name and kind, the
+    worst sample's distance from the mesh and where it is (body frame,
+    m), how many samples are off, how many face the wrong way, and the
+    tolerance.  The solver and the runner refuse to start on any
+    (GuideOffMesh).
+
+    The check is made in the body's own frame (guides and mesh file are
+    both written there), so it does not depend on the body's pose: the
+    same part at another extension f, or the drum turned, is the same
+    check.  A body's verdict is cached beside its mesh
+    (`.guides-<mesh>-<hash>.json`) on everything it depends on - the
+    mesh's bytes, its guides, the tolerance, the sample spacing and
+    GUIDES_CHECK_VERSION - so a scene's second start, and the same parts
+    exported at another f, skip the queries (a grooved drum's helices
+    are ~0.5 M samples, minutes on the CPU).  `meshes`, when given, are
+    posed with their bodies (world frame) and used as they are; nothing
+    is cached then."""
+    import hashlib
+    import json
+    import os
+    from .guides import compile_guide, sample
+    from .proximity import MeshQuery, rotate_rows
+    if not any(b.guides for b in scene.bodies):
+        return []
+    tol = 2.0 * float(scene.mesh_deflection)
+    events = []
+    for b in scene.bodies:
+        if not b.guides:
+            continue
+        ck = None
+        if meshes is None:
+            path = scene.mesh_path(b)
+            h = hashlib.sha256()
+            with open(path, "rb") as fh:
+                h.update(fh.read())
+            h.update(json.dumps([b.guides, tol, float(scene.solver.spacing), GUIDES_CHECK_VERSION],
+                                sort_keys=True, default=float).encode())
+            ck = os.path.join(os.path.dirname(path),
+                              f".guides-{os.path.splitext(os.path.basename(path))[0]}-{h.hexdigest()[:16]}.json")
+            if os.path.exists(ck):
+                with open(ck) as fh:
+                    events += [Event(t=0.0, monitor="guide_off_mesh", body=b.name, detail=d) for d in json.load(fh)]
+                continue
+            import trimesh
+            mq = MeshQuery.from_trimesh(trimesh.load(path, force="mesh"), name=b.name)    # body frame
+            pos, quat = np.zeros(3), (0.0, 0.0, 0.0, 1.0)
+        else:
+            mq = meshes[b.name]
+            pos, quat = np.asarray(b.position, float), b.quaternion
+        mine = []
+        for i, g in enumerate(b.guides):
+            G = compile_guide(g)
+            X, N = sample(G, guide_step(scene, G), along=helix_along(scene, G))
+            Xw = rotate_rows(quat, X) + pos
+            sd = _sd_chunked(mq, Xw, 10 * tol)
+            off = np.where(np.isfinite(sd), np.abs(sd), np.inf)
+            has_n = np.all(np.isfinite(N), axis=1) & (off <= tol)
+            wrong = np.zeros(len(X), bool)
+            if has_n.any():
+                Nw = rotate_rows(quat, N[has_n])
+                so = _sd_chunked(mq, Xw[has_n] + 2 * tol * Nw, 10 * tol)
+                wrong[has_n] = so < -tol           # (at a concave corner it stays on the wall: ~0)
+            k = int(np.argmax(np.where(np.isfinite(off), off, 1e300)))
+            if off[k] <= tol and not wrong.any():
+                continue
+            j = int(np.nonzero(wrong)[0][0]) if (off[k] <= tol and wrong.any()) else k
+            mine.append({
+                "guide": i, "name": g.get("name"), "kind": g.get("kind"),
+                "worst": float(off[k]) if np.isfinite(off[k]) else float("inf"),
+                "at": [round(float(v), 9) for v in X[j]], "samples": int(len(X)),
+                "samples_off": int(np.sum(off > tol)), "facing_wrong": int(wrong.sum()), "tolerance": tol})
+        if ck is not None:
+            try:
+                with open(ck, "w") as fh:
+                    json.dump(mine, fh)
+            except OSError:
+                pass
+        events += [Event(t=0.0, monitor="guide_off_mesh", body=b.name, detail=d) for d in mine]
+    return events
+
+
+# Samples queried at once (guides_on_mesh): MeshQuery's candidate lists
+# grow with the points times the faces near each, and mk2's drum helices
+# (355k samples each on a 1.1 M-face grooved mesh) took the process from
+# 4 to 16 GB in five seconds and the kernel killed it (rung G.1).
+QUERY_CHUNK = 20000
+
+
+def _sd_chunked(mq, X, reach):
+    """MeshQuery.query's signed distances of X, QUERY_CHUNK rows at a time."""
+    if len(X) == 0:
+        return np.zeros(0)
+    return np.concatenate([mq.query(X[i:i + QUERY_CHUNK], reach)[0] for i in range(0, len(X), QUERY_CHUNK)])
+
+
+# bumped whenever guides_on_mesh's judgement changes (its cache's key)
+GUIDES_CHECK_VERSION = 4          # 3: the body frame, the pose out of the key; 4: a helix sampled along at its radius
+
+
+def start_checks(scene, report=False):
+    """The checks a scene must pass before a run starts, in order, each
+    on the CPU: check.path_invalid (rung P.4), guides_on_mesh (rung G.1)
+    and, on a design-check scene (Scene.design_check), the design check
+    (design.design_check, rung G.1: its REFUSE findings no acknowledgement
+    covers).  Returns (events, the exception class to raise them in) at
+    the first that finds any, else ([], None); with `report`, a third
+    item, the design check's Report (None when it did not run), whose
+    warnings, notes and acknowledged refusals the caller writes with the
+    run's events (design_events) and design.md beside summary.md."""
+    rep = None
+
+    def done(ev, exc):
+        return (ev, exc, rep) if report else (ev, exc)
+    ev = path_invalid(scene)
+    if ev:
+        return done(ev, PathInvalid)
+    ev = guides_on_mesh(scene)
+    if ev:
+        return done(ev, GuideOffMesh)
+    if scene.design_check:
+        from .design import design_check
+        rep = design_check(scene)
+        ev = rep.refusals()
+        if ev:
+            return done(ev, DesignUnrunnable)
+    return done([], None)
+
+
+def design_events(rep):
+    """The events a run that starts carries from its design check: every
+    finding but the refusals that stopped nothing (none: a run with an
+    unacknowledged refusal never starts) - the warnings, the notes and
+    the acknowledged refusals, at t = 0."""
+    return [] if rep is None else rep.events()

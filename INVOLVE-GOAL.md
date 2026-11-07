@@ -66,7 +66,12 @@ Everything a run needs; nothing a run could derive.
 
 | Element | Fields | Notes |
 |---|---|---|
-| **Body** | name, mesh, density or (mass, COM, inertia), kind: `fixed` / `free` / `driven`, initial pose, material | Meshes are watertight and in the body's own frame. Contact uses the mesh exactly: no convex hulls, no primitives. |
+| **Body** | name, mesh, density or (mass, COM, inertia), kind: `fixed` / `free` / `driven`, initial pose, material | Meshes are watertight and in the body's own frame. Contact uses the mesh exactly: no convex hulls, no primitives - except on a body with `guides` (below, level G). |
+| **Body: guides** (scene v2, optional) | [{kind, name, ...}] in the body's frame: `cylinder` / `bore` {point, axis, ref, radius, z0, z1, a0, a1}; `edge` {point, axis, ref, radius_major, radius_minor, a0, a1, b0, b1} (radius_major 0: a straight fillet over z0..z1; radius_minor 0: the sharp edge itself); `rim` {point, axis, ref, radius, a0, a1, surface: plane {point, normal} or cylinder {point, axis, radius}} (a round hole's sharp exit through a plane or a tube's wall); `helix` {point, axis, ref, radius, pitch, hand, phase, z0, z1, groove_radius, extent}; `aperture` {point, normal, radius, radius_out}; `face` annulus {point, normal, ref, radius_in, radius_out, a0, a1} or rectangle {point, normal, u, u0, u1, v0, v1} | Analytic patches of the body's surface, written by the design's exporter from its dimensions (`involve/guides.py`: signed distance, closest point, outward normal, NumPy and Warp float64). GEOMETRY, never a behaviour. `check.guides_on_mesh` refuses the scene at t = 0 if any guide's sample is more than 2 x `mesh_deflection` from the body's mesh or faces into the part (GuideOffMesh, event `guide_off_mesh`). Several patches of one surface share a name. Read by the solver from rung G.2. |
+| **Scenario: stops** (v2) | [{body_a, face_a, body_b, face_b}] | Two `face` guides that can meet (a land and a collar, a lip and a base): a unilateral constraint on the joint coordinate from rung G.5. Names geometry, never a travel. |
+| **Solver: mode** (v2) | `dynamic` (default) / `quasistatic`, with `step` (s), `newton_tol` (N), `newton_max` | Parsed and stored from G.1; read from G.3 (quasi-static stepping). |
+| **Scene: design fields** (v2) | `mesh_deflection` (m), `min_wall` (m), `design_check` (bool), `acknowledged` [{region, reason}] | `mesh_deflection` is required when any body has guides. `design_check` runs the design check (below) at load; `acknowledged` are fnmatch patterns on a finding's region the owner accepts. |
+| **Cable: design fields** (v2) | `drawn` {points, allow} (m), `running_tension` (N) | The route as drawn and each waypoint's allowance (the design check's drift rule); the tension the design expects the cord to run at (its chord-ripple yardstick). Declared like `Scenario.expect`: no kernel reads them. |
 | **Cable** | name, polyline of 3-D points at the collapsed state, diameter, EA (axial stiffness), bending stiffness (may be ~0), material, features | The polyline is the real route: through the holes, round the collar, into the groove. Involve resamples it. |
 | **Cable feature: knot** | arc position, effective diameter, optional `hole` (body, point, normal) | A bead on the cable that collides as a sphere of that diameter. It holds because it does not fit through the hole. Nothing pins it. The `hole` is only for the `knot_through` monitor: the plane, in the body's frame, the bead must stay on the normal's side of. |
 | **Cable feature: pin** | arc position, body, point in the body | A particle fixed to a body. The only non-emergent attachment. Used where a sub-millimetre detail (a capstan wrap) is modelled separately; every pin reports the tension ratio across it. |
@@ -133,10 +138,51 @@ tier removes something from the prescribed column.
 | No-back | absent (motor holds) | one-way lock as a joint law | — |
 | LED helix, sheath | forces on the tip | helix as a cable with bending | — |
 | Friction, EA, spring rates | inputs | inputs | inputs |
+| Body inertia (level G, 2026-11-06) | fast path (`solver.mode` `quasistatic`, from rung G.3): none - each step an equilibrium; dynamic path: as before | dynamic | dynamic |
+| Cord contact surface (level G) | from rung G.2: a body's `guides` where it has them (analytic, proven on its mesh by `guides_on_mesh` at load), its mesh elsewhere; until then (and on every scene without guides) the mesh | as tier 1 | as tier 1 |
 
 Nothing in any tier encodes the travel ratio, the drum's winding ratio, the
 chain lengths or the direction anything moves. If the cascade does not
 emerge, the design (or the solver) is wrong, and Involve says so.
+
+## Design check (rung G.1)
+
+A boundary on what a scene may ask of the solver, judged before the solver
+is built: `involve/design.py`, run at load when `Scene.design_check` is set
+(the design's exporter sets it; the ladder's calibration scenes, some of them
+deliberate faults, do not).  It judges the scene's own laid cords against the
+scene's own meshes with the solver's own constants (read from `solver.py`'s
+source, so it needs no GPU) and knows nothing of the design but what the
+scene says.
+
+- **Classes.** 1 oblique approach to a sharp straight edge (the pull along it
+  over mu times across it, over the lay's noise); 2 saddle (two edges more than
+  SEAT_ANGLE_DEG apart, or an edge beside a floor-and-wall crease); 3 a ridge or
+  gap narrower than a particle; 4 tessellated rims (valley: handled, rung 4.3c;
+  ridge: the open limitation); 5 long clearance holes inside the contact margin;
+  6 anchors (pin ratio against capacity) and the laid statics (balance to the
+  lay's noise, no run pushing); 7 resin under every contact and every guide's interior (guides.interior)
+  against `min_wall` - 2 deflections; 8 the model's other limits (drift from
+  `Cable.drawn`, bridges, the chord ripple of a cord leaving an unwrapped body
+  against its `running_tension`).
+- **Severities.** REFUSE: the solver cannot run it; the scene is refused
+  (`check.DesignUnrunnable`, events `design_unrunnable`).  WARN: it runs, a real
+  part misbehaves or a monitor will report it (`design_warning` events in the
+  run's events).  NOTE: known and handled.  A refusal is overridden only by
+  `Scene.acknowledged` (fnmatch on the finding's region `<body>/<cable>/c<class>`);
+  the run starts and its summary says "ran on acknowledged faults".
+- **Output.** `design.md` beside `summary.md` (every finding, its number and
+  threshold, where, and a proposal in design terms).  The check never alters
+  the geometry or the scene.
+- **Order at start** (`check.start_checks`): path_invalid, guides_on_mesh,
+  the design check.  The solver and the runner both call it.
+- **What it does not find** (by construction): a cord state the scene does not
+  lay (slack, a cut, a retraction's reversal), cable-cable contact, the wraps a
+  pin stands for, anything after t = 0 (a design is checked at several
+  extensions by exporting several scenes: mk2's `src/verify_design.py`), and
+  the geometry's faults away from the laid cords (the mesh is cropped to 6 mm
+  round them).  Rung G.1's validation against the audit's regions.csv lists
+  what it found and missed (design record, 2026-11-06).
 
 ## Monitors and events
 
@@ -287,6 +333,22 @@ of it, and 4.7 is 4.4 with free bodies.
 | 5.4 | Three full cycles | A.7, A.9 |
 | 5.5 | Tier 3: the firmware port drives the motor; friction sweep; orientations; side load; a cut cable | B.1–B.4 |
 
+### Level G — the fast path (analytic guides + quasi-static stepping)
+
+The plan is `out/fast-path-plan.md` (2026-11-06, the user's go-ahead: "Yes,
+go with the new path, stop the workflow now."). Level G runs beside levels
+0–5: every mesh case stays in the ladder, and each guide case must meet the
+same tolerance as its mesh version.
+
+| Rung | Scene | Pass |
+|---|---|---|
+| G.1 | Guides and the design check: scene format v2; `guides.py` (NumPy + Warp float64) against `MeshQuery` on a tessellation of each primitive at mk2's deflection; `check.guides_on_mesh`; `design.py` (classes 1–8); mk2's exporter writing r4's guides and stops, and the mk2 layout's routes | every guide kind within the deflection of its tessellation; a guide 0.1 mm off refused; r4's guides on their meshes at f = 0, 0.5, 1 (variant fairleads); the design check REFUSES None, f3, no_hop, drive_web and fairleads_4a, and runs fairleads with WARNs on A's anchor (the statics' ratio over 3.514) and the foot ring's resin (the audit's 0.47; the part's 0.42 under the lip's notches, vs 0.5); agreement with the audit's regions.csv on every cord region both judge; `export(layout='mk2')` at f = 0 and 1 (its design check refuses the drum: recorded) |
+| G.2 | The dynamic solver on guides: the calibration cases 1, 2, 3, 6–9 and rungs 1.4, 2.3, 2.7, 2.8, 3.x, 4.3b, 4.3c with guides | the same tolerances as on meshes |
+| G.3 | Quasi-static stepping (`solver.mode`) | 2.3's hang exact; 2.7/2.8, 4.1, 4.2 within 2 % of the dynamic runs; 4.3c's tackle; bit-determinism |
+| G.4 | r4's whole stroke, quasi-static on guides (the old 4.4b) | rung 4.4's pass list; within 2 % of 4.4a's 98 ms; minutes |
+| G.5 | Motor, stops (face pairs), retraction, cut, invalid path | 4.5, 4.6, 4.8, 4.9 as written |
+| G.6 | Tier 2 on the fast path (the old 4.7) | 4.7's pass list, or the limitation recorded |
+
 The phases in Staging map onto the ladder: phase 1 is levels 0–2, phase 2
 is levels 3–4 and rungs 5.1–5.2, phase 3 is 5.3–5.5. Each rung's runtime is
 recorded when it first passes; a later solver change that slows any rung by
@@ -385,6 +447,43 @@ Beyond A, the runs that the 1-D model cannot do:
 ## Known limitations
 
 Kept current. Each entry says what is not modelled and what stands in for it.
+
+- Guides (rung G.1): a `helix` guide is written only over the part of the
+  groove's wall where the drum's row mesh (a height field, rows drum_row()
+  apart) holds twice the deflection - within acos(2^(-1/3)) = 37.5 deg of
+  the groove's floor, the error between rows growing as 1 / cos^3 of the
+  wall's slope - and two mesh columns short of each groove's square end;
+  the crest's corners beyond it are not guided (a cord there is off its
+  groove: cable_off_groove).  A guide patch stops 5 um short of every cut
+  that ends it (the mesh rounds a concave corner by its deflection), and
+  where the part's cuts make a surface's outline (the finger's round,
+  oblique to the finger, running out of its inner face; the LED feed's
+  groove breaking into a string hole) the exporter clips the patch to the
+  resin it computes from build.py's cuts.
+- A sharp hole exit is a `rim` (a circle swept onto a plane or a tube's
+  wall), queried by 64 samples and 5 rounds of refinement (2.5e-7 m against
+  its tessellation): no closed form.
+- The design check's class 5 finds the bulkhead's 16.5 mm string holes with
+  the taut string 0.06–3 um from their wall on variant fairleads: a string
+  laid straight through a slanted hole bears on its wall, so no hole
+  diameter clears it (the audit's 5a); the solver runs it (chatter,
+  adaptive substeps) and the check WARNs.
+- guides_on_mesh samples each guide at min(spacing, sqrt(8 R delta)) - a
+  micron or two on a drum groove's 0.2 mm cutter at mk2's 0.5 um
+  deflection (a helix along its groove at the drum's radius instead,
+  helix_along: mk2's drum had 1.5 M samples at the cutter's) - so a cold
+  check is minutes of CPU, queried 20k samples at a time (QUERY_CHUNK:
+  unchunked, mk2's drum took the process past the box's memory and the
+  kernel killed it).  Its verdicts are cached beside the meshes on the
+  mesh bytes and the guides, so a scene at another f or a second start
+  is seconds.  The other kinds still sample both directions at the
+  tighter curvature.
+- The design check stops nothing it cannot see: a part's thin resin away
+  from every laid cord and every guide's interior (class 7 measures under
+  contacts and over a guide's interior, min_wall in from its edges), and a
+  convex corner's own wedge (a hole leaving a face at a slant) reads as
+  thin resin wherever a cord or a guide lies on it - real resin, the
+  owner's to judge (mk2 GOAL.md, rung G.1).
 
 - Capstan wraps are pins with a tension-ratio report (tiers 1–2).
 - The no-back is absent (tier 1) or a one-way joint law (tier 2); the spring
@@ -983,6 +1082,12 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   4.3b calibrates (test_4_3b_saddle).  A scene whose cord turns in a
   slot's floor-and-wall corner, or bears where two fillets meet, is
   still not run.
+- **The design check is CPU and heavy on a fine mesh** (rung G.1): on
+  mk2 (0.5 um deflection, 100 MB meshes) one scene's check is ~18 min of
+  CPU and peaks at 12.7 GB (its class-7 wall rays against each part's
+  whole mesh, in pieces: design.segment_hits_chunked); r4's is ~2.5 min.
+  It judges the cords as laid at t = 0 only, within 6 mm of them (the
+  section "Design check" lists what it does not find).
 ## Design record
 
 Decisions, with reasons, in date order. (Empty: nothing built yet.)
@@ -2995,3 +3100,117 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   (test_scene, test_layouts, test_design) '64 passed, 32 warnings in
   774.63s'.  test_4_4a_snug '1 passed, 17 deselected in 269.97s'.  No
   runtimes.csv row.
+- 2026-11-06 (level G, the fast path - the user's decision; a boundary
+  change): the user stopped the dynamic level-4 rungs 4.4b - 4.9 ("Yes, go
+  with the new path, stop the workflow now.") once rung 4.4a had measured
+  the whole r4's stroke at 3.5 - 4 h of GPU (explicit cable-body coupling
+  at 3 us substeps, 90 ms a substep of mesh queries) and chose the fast
+  path of out/fast-path-plan.md: analytic guides on bodies and
+  quasi-static stepping of the tier-1 cascade, the dynamic solver kept for
+  the calibrations and the tier-2/3 questions.  The plan's wording of the
+  boundary change: "What is lost: dynamic events (one-substep strikes, the
+  whip of a cut cable, impact at lands, vibration). Those are tier-3 /
+  stop-condition-B questions and stay with the dynamic solver on short
+  local scenes."  "Prescribed vs emergent" gains the rows body inertia
+  (tier 1 fast path: none, quasi-static; dynamic path: as before) and the
+  cord's contact surface (a body's guides where it has them, from rung
+  G.2).  Every mesh case stays in the ladder; each guide case meets the
+  same tolerance as its mesh version.
+- 2026-11-06 (rung G.1, guides and the design check): built over two
+  attempts and a machine crash (the tree survived; continued from it).
+  (a) Scene format v2 (every addition optional; a v1 scene loads and runs
+  as before - the FAST subset unchanged): Body.guides (cylinder, bore,
+  edge - a torus section or a straight fillet, radius_minor 0 the sharp
+  edge -, rim, helix, aperture, face), Scenario.stops as face-name pairs,
+  Solver.mode / step / newton_tol / newton_max (stored, read from G.3),
+  Scene.mesh_deflection / min_wall / design_check / acknowledged,
+  Cable.drawn / running_tension (declared, no kernel reads them).
+  (b) involve/guides.py (NumPy) and _guides_warp.py (Warp float64, the
+  same arithmetic): every kind against proximity.MeshQuery on a
+  tessellation of the same primitive at mk2's deflection, within that
+  deflection, signs and normals included, the helix's groove position and
+  the aperture's hole (test_G_1_guide_*; the Warp kernel matches NumPy).
+  guides.interior (a patch pulled in from its boundaries; a range under 2 m
+  keeps its middle half; a helix by whole turns, its phase being reckoned
+  from z0).  (c) check.guides_on_mesh: every guide sampled at min(spacing,
+  sqrt(8 R delta)) and held to its mesh within 2 x mesh_deflection,
+  facing the part's free space; refused at start with GuideOffMesh (a bore
+  0.1 mm off is refused).  Checked in the body's own frame and cached on
+  the mesh bytes and the guides (not the pose), so r4 at f = 0.5 and 1
+  reuses f = 0's verdicts: r4's cold check is ~6 min of CPU, the drum's
+  six helices (~31k samples each, 23 s a helix against the 274k-face
+  grooved mesh) most of it.  r4's exported guides lie on their meshes at
+  f = 0, 0.5, 1 on variant fairleads ('3 passed ... in 547.06s').
+  (d) involve/design.py, the design check (section "Design check"),
+  validated: REFUSES r4 None (foot and skirt saddles, the foot's crest),
+  f3 (its statics do not close), no_hop and drive_web (B's square web),
+  fairleads_4a (S_1/S_2's corner: c1 and c2 at the bulkhead only); runs
+  fairleads (the skirt-corner fix and the 0.86 mm string holes landed as
+  the exporter's variant) with WARNs: A's top anchor 6.380 against 3.514
+  on every column (the exporter's statics: 1 / 0.157), the bulkhead's
+  string holes (class 5: the taut string 0.3 - 4.4 um from the 16.5 mm
+  slanted hole's wall; D's knot holes 197 - 199 um against the 200 um
+  margin), resin (class 7) under the foot ring's groove floor 0.420 mm
+  (the audit computed 0.47 against A's relief; the part is 0.05 mm
+  thinner under the lip's notches, build_foot's arc_slot cut to A.relief/2
+  + 0.05 - the check measures the part), under the squared finger
+  fairleads' faces 0.332 mm and under the slanted string holes' first
+  half-millimetre 0.04 - 0.08 mm (where each hole leaves the squared
+  slot's top at its slant: a resin wedge, the audit's 7c family).  The
+  design check on r4 runs in 155 s (CPU, lays cached by the exporter).
+  Against the audit's regions.csv (r4, f = 0, the cords' regions): every
+  region the audit refuses the check refuses and no other, on None,
+  no_hop, drive_web and fairleads_4a (the audit's `fairleads`); every
+  audit WARN the check warns or refuses, except three class-7 readings on
+  fairleads_4a - A/ACE_0 (0.33 mm at A's top hole) and Bulkhead/S_1, S_2
+  (the tangent slot's wedge) - rays from particles at convex corners,
+  whose reading depends on which particle the lay puts nearest the corner
+  (the audit's own 7d); the check reads S_0's wedge there (0.11 mm).  The
+  check finds what the audit had not: the class-5 string holes on every
+  variant (the audit judged them in a separate table, 5a), drive_web's
+  oblique approach to B's web as a WARN beside its refusal, the resin
+  under the guides above.  What it does not find, by construction: the
+  geometry's faults away from the laid cords and their guides (the mesh
+  is cropped 6 mm round them), anything after t = 0 (a design is checked
+  at several f: mk2's verify_design.py), slack, cuts, cable-cable
+  contact.  Class 7 under the guides is measured over each patch's
+  interior only (guides.interior, min_wall in from every boundary): at
+  the patch's edge a wall ray leaves through the cut that ends it within
+  microns (attempt 2's first run: 0.14 um - 20 um "walls" at every top
+  hole, slot and lip notch - corners, not walls).
+  (e) mk2's exporter: export(..., guides=True) writes r4's guides from
+  mechanics and build (bores, rims, edges, the drum's helices, apertures,
+  faces) and Scenario.stops (A/B, B/C, C/D lands and collars, the foot's
+  lip and B's base); design=True writes the design-check fields; the mk2
+  layout's routes (intended_routes 'mk2', _routes_n) - see the mk2 results
+  below.  expected() leaves a pin ratio NaN where the statics have no row
+  (f3's unheld U), which had made f3's design scene unexportable.
+  mk2 results (2026-11-07, after a third interruption): mk2's design
+  check was killed twice by the box's 20 GB cgroup (memory.max; no swap
+  in it), not by the host's 31 GB - MeshQuery.segment_hits builds every
+  (segment, face) candidate at once, and a 5 mm wall ray (WALL_DEPTH) on
+  mk2's 0.5 um-deflection meshes has ~10k faces in its bounding sphere:
+  31 M pairs at once for the guides' class-7 rays.  design.py's
+  segment_hits_chunked cuts each ray into pieces two of the mesh's
+  largest small faces long and queries 20k pieces a call: the same hits
+  (checked against the unchunked call on r4's bulkhead: 4070 = 4070), a
+  peak of 12.7 GB; mk2's verify_design.py runs the export and the checks
+  each in a fresh process.  mk2 at f = 0: guides on their meshes (0
+  off); REFUSED - the drum's chord ripple 14.18 N against the running
+  tension 7.25 N on every column (the audit's 8a: 13.65), the foot's and
+  the skirt's square-edge saddles (c1, c2, as r4 as built), S_1 laid
+  1.9 um inside the skirt at that saddle (path_invalid); WARNs: A's top
+  anchor 28.45 against 6.59 (the audit's 27.5), the string holes (c5),
+  resin (c7), ridge rims (c4) - 16 REFUSE, 22 WARN, 58 NOTE, 1529 s
+  (the design check alone 1110 s).  At f = 1: the saddles and S_1 / S_2
+  inside the skirt (1.6, 2.2 um); no ripple or anchor finding there - 14
+  REFUSE, 19 WARN, 59 NOTE, 3646 s with its lays cold.  Recorded in mk2
+  GOAL.md as the owner's open items (data/design_open_items.csv, 83
+  regions over r4 and mk2; mk2's tests/test_design.py holds the check to
+  them); the owner decided on 2026-11-07 to fix every REFUSE and WARN on
+  r4 proper and mk2 in the design (rung G.1b).  r4 at f = 0 / 0.5 / 1
+  through verify_design.py: REFUSE 15 / 17 / 17 (f = 0.5 and 1 also
+  PathInvalid: S_1 and S_2 seated microns inside the skirt at its
+  saddle), 0 guides off.  Tests: tests/test_levelG.py '26 passed, 22
+  warnings in 810.72s (0:13:30)' (CPU, beside mk2's lays); the FAST
+  subset '31 passed, 100 deselected, 22 warnings in 525.92s (0:08:45)'.

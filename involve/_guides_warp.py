@@ -1,0 +1,319 @@
+"""The Warp side of guides.py (float64): the same arithmetic as guides.query,
+line for line, for the solver's kernels (rung G.2 on).  Imported by
+guides.warp_impl() so that guides.py itself needs no Warp."""
+
+import numpy as np
+
+from . import gpu
+from .guides import ANNULUS, CYL, HELIX, HELIX_NEWTON, RECT, RIM, RIM_ROUNDS, RIM_SAMPLES, TORUS
+
+wp = gpu.warp()
+f64 = wp.float64
+vec3d = wp.vec3d
+
+G_CYL = wp.constant(CYL)
+G_TORUS = wp.constant(TORUS)
+G_HELIX = wp.constant(HELIX)
+G_ANNULUS = wp.constant(ANNULUS)
+G_RECT = wp.constant(RECT)
+G_RIM = wp.constant(RIM)
+G_RIM_SAMPLES = wp.constant(RIM_SAMPLES)
+G_RIM_ROUNDS = wp.constant(RIM_ROUNDS)
+G_NEWTON = wp.constant(HELIX_NEWTON)
+G_TWO_PI = wp.constant(f64(2.0 * np.pi))
+G_FULL = wp.constant(f64(2.0 * np.pi - 1e-12))
+G_PI = wp.constant(f64(np.pi))
+
+
+@wp.struct
+class GuideW:
+    code: wp.int32
+    p: vec3d
+    ax: vec3d
+    e1: vec3d
+    e2: vec3d
+    r: f64
+    rm: f64
+    z0: f64
+    z1: f64
+    a0: f64
+    aspan: f64
+    b0: f64
+    bspan: f64
+    pitch: f64
+    hand: f64
+    phase: f64
+    ext: f64
+    side: f64
+    rin: f64
+    rout: f64
+    u0: f64
+    u1: f64
+    v0: f64
+    v1: f64
+    stype: wp.int32
+    sp: vec3d
+    sn: vec3d
+    sr: f64
+
+
+@wp.struct
+class Hit:
+    sd: f64
+    cp: vec3d
+    n: vec3d
+
+
+@wp.func
+def _fmod2pi(x: f64):
+    return x - G_TWO_PI * wp.floor(x / G_TWO_PI)
+
+
+@wp.func
+def _clamp_angle(th: f64, a0: f64, span: f64):
+    if span >= G_FULL:
+        return th
+    d = _fmod2pi(th - a0)
+    if d <= span:
+        return a0 + d
+    if d - span <= G_TWO_PI - d:
+        return a0 + span
+    return a0
+
+
+@wp.func
+def _finish(x: vec3d, q: vec3d, n: vec3d, signed: wp.int32, free: wp.int32):
+    h = Hit()
+    v = x - q
+    dist = wp.length(v)
+    s = f64(1.0)
+    if signed != 0 and wp.dot(v, n) < f64(0.0):
+        s = f64(-1.0)
+    if free != 0:
+        s = f64(1.0)
+    h.sd = s * dist
+    h.cp = q
+    if dist > f64(1e-15):
+        h.n = v * (s / dist)
+    else:
+        h.n = n
+    return h
+
+
+@wp.func
+def _rim_point(g: GuideW, a: f64):
+    """guides.rim_curve at one angle; w = 1 where valid, 0 where the
+    hole's line misses the cylinder."""
+    c = g.p + (g.e1 * wp.cos(a) + g.e2 * wp.sin(a)) * g.r
+    h = f64(0.0)
+    ok = f64(1.0)
+    if g.stype == 0:
+        h = wp.dot(g.sp - c, g.sn) / wp.dot(g.ax, g.sn)
+    else:
+        w = c - g.sp
+        wpp = w - g.sn * wp.dot(w, g.sn)
+        up = g.ax - g.sn * wp.dot(g.ax, g.sn)
+        A = wp.dot(up, up)
+        B = f64(2.0) * wp.dot(wpp, up)
+        C = wp.dot(wpp, wpp) - g.sr * g.sr
+        disc = B * B - f64(4.0) * A * C
+        if disc < f64(0.0):
+            ok = f64(0.0)
+            disc = f64(0.0)
+        sq = wp.sqrt(disc)
+        h1 = (-B + sq) / (f64(2.0) * A)
+        h2 = (-B - sq) / (f64(2.0) * A)
+        h = h2
+        if wp.abs(h1) <= wp.abs(h2):
+            h = h1
+    return wp.vec4d(c[0] + h * g.ax[0], c[1] + h * g.ax[1], c[2] + h * g.ax[2], ok)
+
+
+@wp.func
+def _rim_dist(g: GuideW, x: vec3d, a: f64):
+    q = _rim_point(g, a)
+    if q[3] == f64(0.0):
+        return f64(1e300)
+    return wp.length(x - vec3d(q[0], q[1], q[2]))
+
+
+@wp.func
+def _rim_query(g: GuideW, x: vec3d):
+    full = g.aspan >= G_FULL
+    step = g.aspan / f64(G_RIM_SAMPLES - 1)
+    if full:
+        step = G_TWO_PI / f64(G_RIM_SAMPLES)
+    best = g.a0
+    bd = f64(1e301)
+    for k in range(G_RIM_SAMPLES):
+        a = g.a0 + f64(k) * step
+        dk = _rim_dist(g, x, a)
+        if dk < bd:
+            bd = dk
+            best = a
+    lo = g.a0
+    hi = g.a0 + g.aspan
+    for _r in range(G_RIM_ROUNDS):
+        step = step / f64(4.0)
+        b0 = best
+        bd = f64(1e301)
+        for j in range(9):
+            a = b0 + step * f64(j - 4)
+            if not full:
+                a = wp.clamp(a, lo, hi)
+            dj = _rim_dist(g, x, a)
+            if dj < bd:
+                bd = dj
+                best = a
+    q4 = _rim_point(g, best)
+    q = vec3d(q4[0], q4[1], q4[2])
+    v = x - q
+    dist = wp.length(v)
+    h = Hit()
+    h.sd = dist
+    h.cp = q
+    if dist > f64(1e-15):
+        h.n = v / dist
+    else:
+        h.n = g.e1 * wp.cos(best) + g.e2 * wp.sin(best)
+    return h
+
+
+@wp.func
+def guide_query(g: GuideW, x: vec3d):
+    """Signed distance, closest point and outward direction of x (the
+    guide's frame) against guide g: guides.query's arithmetic."""
+    d = x - g.p
+    hh = wp.dot(d, g.ax)
+    zero = wp.int32(0)
+    one = wp.int32(1)
+    if g.code == G_CYL or g.code == G_TORUS:
+        perp = d - g.ax * hh
+        th = wp.atan2(wp.dot(perp, g.e2), wp.dot(perp, g.e1))
+        a = _clamp_angle(th, g.a0, g.aspan)
+        er = g.e1 * wp.cos(a) + g.e2 * wp.sin(a)
+        if g.code == G_CYL:
+            hc = wp.clamp(hh, g.z0, g.z1)
+            q = g.p + g.ax * hc + er * g.r
+            sg = zero
+            if g.r > f64(0.0):
+                sg = one
+            return _finish(x, q, er * g.side, sg, zero)
+        ct = g.p + er * g.r
+        w = x - ct
+        b = _clamp_angle(wp.atan2(wp.dot(w, g.ax), wp.dot(w, er)), g.b0, g.bspan)
+        m = er * wp.cos(b) + g.ax * wp.sin(b)
+        sg2 = zero
+        if g.rm > f64(0.0):
+            sg2 = one
+        return _finish(x, ct + m * g.rm, m, sg2, zero)
+    if g.code == G_HELIX:
+        perp = d - g.ax * hh
+        thx = wp.atan2(wp.dot(perp, g.e2), wp.dot(perp, g.e1))
+        u = g.hand * (thx - g.phase) / G_TWO_PI
+        u = u - wp.floor(u)
+        k = wp.floor((hh - g.z0) / g.pitch - u + f64(0.5))
+        z = wp.clamp(g.z0 + g.pitch * (u + k), g.z0, g.z1)
+        tp = g.hand * G_TWO_PI / g.pitch
+        for _it in range(G_NEWTON):
+            t1 = g.phase + tp * (z - g.z0)
+            er1 = g.e1 * wp.cos(t1) + g.e2 * wp.sin(t1)
+            et1 = g.e1 * (-wp.sin(t1)) + g.e2 * wp.cos(t1)
+            c = g.p + g.ax * z + er1 * g.r
+            c1 = g.ax + et1 * (g.r * tp)
+            c2 = er1 * (-g.r * tp * tp)
+            dc = c - x
+            gg = wp.dot(dc, c1)
+            gp = wp.dot(c1, c1) + wp.dot(dc, c2)
+            z = wp.clamp(z - gg / gp, g.z0, g.z1)
+        t2 = g.phase + tp * (z - g.z0)
+        er2 = g.e1 * wp.cos(t2) + g.e2 * wp.sin(t2)
+        et2 = g.e1 * (-wp.sin(t2)) + g.e2 * wp.cos(t2)
+        cc = g.p + g.ax * z + er2 * g.r
+        tt = wp.normalize(g.ax + et2 * (g.r * tp))
+        n1 = -er2
+        n2 = wp.normalize(g.ax - tt * wp.dot(tt, g.ax))
+        ww = x - cc
+        beta = wp.clamp(wp.atan2(wp.dot(ww, n2), wp.dot(ww, n1)), -g.ext, g.ext)
+        mm = n1 * wp.cos(beta) + n2 * wp.sin(beta)
+        return _finish(x, cc + mm * g.rm, -mm, one, zero)
+    if g.code == G_ANNULUS:
+        inpl = d - g.ax * hh
+        rho = wp.length(inpl)
+        dirn = g.e1
+        if rho > f64(1e-15):
+            dirn = inpl / rho
+        rc = wp.clamp(rho, g.rin, g.rout)
+        if g.aspan < G_FULL:
+            ths = wp.atan2(wp.dot(inpl, g.e2), wp.dot(inpl, g.e1))
+            asec = _clamp_angle(ths, g.a0, g.aspan)
+            dd = _fmod2pi(ths - asec + G_PI) - G_PI
+            if wp.abs(dd) >= f64(1e-15):
+                ers = g.e1 * wp.cos(asec) + g.e2 * wp.sin(asec)
+                rc = wp.clamp(wp.dot(inpl, ers), g.rin, g.rout)
+                dirn = ers
+        fr = zero
+        if g.side < f64(0.0) and rho < g.rin:
+            fr = one
+        return _finish(x, g.p + dirn * rc, g.ax, one, fr)
+    if g.code == G_RIM:
+        return _rim_query(g, x)
+    # RECT
+    uc = wp.clamp(wp.dot(d, g.e1), g.u0, g.u1)
+    vc = wp.clamp(wp.dot(d, g.e2), g.v0, g.v1)
+    return _finish(x, g.p + g.e1 * uc + g.e2 * vc, g.ax, one, zero)
+
+
+@wp.kernel
+def k_guides_nearest(guides: wp.array(dtype=GuideW), x: wp.array(dtype=vec3d), sd: wp.array(dtype=f64),
+                     cp: wp.array(dtype=vec3d), nn: wp.array(dtype=vec3d), which: wp.array(dtype=wp.int32)):
+    """Each point against a body's guides: the nearest patch (least |sd|)
+    and its sign, as guides.query_many."""
+    i = wp.tid()
+    best = f64(1e300)
+    bi = wp.int32(-1)
+    bh = Hit()
+    for j in range(guides.shape[0]):
+        h = guide_query(guides[j], x[i])
+        if wp.abs(h.sd) < best:
+            best = wp.abs(h.sd)
+            bh = h
+            bi = wp.int32(j)
+    sd[i] = bh.sd
+    cp[i] = bh.cp
+    nn[i] = bh.n
+    which[i] = bi
+
+
+def to_warp(compiled, device=None):
+    """An array of GuideW from compiled guides (guides.compile_guide)."""
+    device = device or gpu.device()
+    out = []
+    for G in compiled:
+        g = GuideW()
+        g.code = wp.int32(G["code"])
+        for k in ("p", "ax", "e1", "e2", "sp", "sn"):
+            setattr(g, k, vec3d(*[float(v) for v in G[k]]))
+        g.stype = wp.int32(G["stype"])
+        g.sr = f64(float(G["sr"]))
+        for k in ("r", "rm", "z0", "z1", "a0", "aspan", "b0", "bspan", "pitch", "hand", "phase", "ext", "side", "rin",
+                  "rout", "u0", "u1", "v0", "v1"):
+            setattr(g, k, f64(float(G[k])))
+        out.append(g)
+    return wp.array(out, dtype=GuideW, device=device)
+
+
+def nearest(compiled, P, device=None):
+    """(sd, cp, n, which) of points P against compiled guides, on the Warp
+    device: the kernel's answer, for checking it against guides.query_many."""
+    device = device or gpu.device()
+    P = np.asarray(P, float).reshape(-1, 3)
+    n = len(P)
+    ga = to_warp(compiled, device)
+    xa = wp.array(P, dtype=vec3d, device=device)
+    sd = wp.zeros(n, dtype=f64, device=device)
+    cp = wp.zeros(n, dtype=vec3d, device=device)
+    nn = wp.zeros(n, dtype=vec3d, device=device)
+    wh = wp.zeros(n, dtype=wp.int32, device=device)
+    wp.launch(k_guides_nearest, dim=n, inputs=[ga, xa, sd, cp, nn, wh], device=device)
+    return sd.numpy(), cp.numpy(), nn.numpy(), wh.numpy().astype(np.int64)

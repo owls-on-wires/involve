@@ -27,7 +27,7 @@ import os
 import sys
 import time
 
-from .check import path_invalid, write_refusal
+from .check import design_events, path_invalid, start_checks, write_refusal  # noqa: F401
 from .monitors import write_events_csv, write_summary
 from .scene import Scene
 
@@ -41,10 +41,14 @@ def run(scene, out, check=True, duration=None, title=None, quiet=True):
     name = title or f"Involve run: {os.path.basename(sc.path) if sc.path else 'scene'}"
     ev_path, sum_path = os.path.join(out, "events.csv"), os.path.join(out, "summary.md")
     t0 = time.time()
+    rep = None
     if check:
-        events = path_invalid(sc)
+        events, _, rep = start_checks(sc, report=True)
+        if rep is not None:
+            # the design check's own record beside summary.md (rung G.1)
+            rep.write(os.path.join(out, "design.md"), title=f"Design check: {name}")
         if events:
-            write_refusal(events, out, title=name, notes=[f"scene: {sc.path}"])
+            write_refusal(events, out, title=name, notes=[f"scene: {sc.path}"] + (rep.notes() if rep else []))
             return {"refused": True, "events": events, "trajectory": None, "frames": 0, "substeps": 0,
                     "wall": time.time() - t0}
     from .monitors import Monitors
@@ -67,6 +71,9 @@ def run(scene, out, check=True, duration=None, title=None, quiet=True):
         every = max(1, int(round(1.0 / (sc.scenario.output_rate * sol.dt))))
         n = int(round(T / sol.dt))
         traj = Trajectory.from_solver(sol, output_rate=1.0 / (every * sol.dt), duration=T, every=every)
+    # the design check's warnings, notes and acknowledged refusals are the
+    # run's events at t = 0 (rung G.1)
+    mon.events.extend(design_events(rep))
     st = sol.state()
     mon.check(st)
     traj.add(st)
@@ -105,7 +112,7 @@ def run(scene, out, check=True, duration=None, title=None, quiet=True):
                f"{sol.dt_max:g} s; {min(dts):.3e} - {max(dts):.3e} s), {len(traj)} frames")
     else:
         how = f"duration {T:g} s in {k} substeps of {sol.dt:g} s, {len(traj)} frames every {every} substeps"
-    notes = [f"scene: {sc.path}", how, f"wall time {wall:.1f} s"]
+    notes = [f"scene: {sc.path}", how, f"wall time {wall:.1f} s"] + (rep.notes() if rep else [])
     if err is not None:
         notes.append(f"ABORTED at t = {sol.time:.6f} s: {type(err).__name__}: {err}")
     notes += mon.report()          # what the silent monitors measured, and every pin's tension (rung P.3)
@@ -126,7 +133,7 @@ def main(argv=None):
     res = run(a.scene, a.out, check=not a.no_check, duration=a.duration, quiet=False)
     if res["refused"]:
         for e in res["events"]:
-            print(f"path_invalid: {e.cable} / {e.body}: {e.detail}", file=sys.stderr)
+            print(f"{e.monitor}: {e.cable} / {e.body}: {e.detail}", file=sys.stderr)
         print(f"refused to start; see {os.path.join(a.out, 'summary.md')}", file=sys.stderr)
         return 2
     print(f"{res['frames']} frames, {len(res['events'])} events, {res['wall']:.1f} s -> {res['trajectory']}")
