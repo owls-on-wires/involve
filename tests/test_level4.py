@@ -1384,7 +1384,13 @@ def _saddle_geometry(ans):
 
 @pytest.mark.parametrize("case", ["mechanics", "frictionless"])
 def test_4_3b_saddle(tmp_path, case):
-    """Rung 4.3b's calibration: a cord slid round the tackle's U on mk2's
+    """Rung 4.3b's calibration (check_saddle says what and why)."""
+    check_saddle(tmp_path, case)
+
+
+def check_saddle(tmp_path, case, make=None):
+    """Rung 4.3b's calibration on the scene `make` builds (level4.saddle;
+    rung G.2's levelG.saddle on B's guides): a cord slid round the tackle's U on mk2's
     filleted, parallel-walled web (level4.saddle; the exporter's
     scene.saddle: B as mk2 now builds it - F3 fixed by a web that carries
     a tackle_fillet_cord_radii fillet at each base corner, the drive slots'
@@ -1457,7 +1463,7 @@ def test_4_3b_saddle(tmp_path, case):
         means over it printed;
     and penetration, cable_slack silent."""
     mu = None if case == "mechanics" else 0.0
-    sc, ans = level4.saddle(str(tmp_path / "saddle"), mu=mu)
+    sc, ans = (make or level4.saddle)(str(tmp_path / "saddle"), mu=mu)
     mq, tm = _saddle_mesh(sc)
     r = ans["radius"]
     h = ans["spacing"]
@@ -1680,7 +1686,13 @@ def _run_tackle(sc, ans, window=None):
 
 
 def test_4_3c_tackle(tmp_path):
-    """Rung 4.3c: the tackle round B's collar on mk2 as built now
+    """Rung 4.3c (check_tackle43c says what and why)."""
+    check_tackle43c(tmp_path)
+
+
+def check_tackle43c(tmp_path, make=None):
+    """Rung 4.3c on the scene `make` builds (level4.tackle; rung G.2's
+    levelG.tackle43c on the guided A-B-C): the tackle round B's collar on mk2 as built now
     (level4.tackle, the exporter's variant None: B's two drive slots cut
     parallel to the web's mid-line, the web's base corners filleted -
     mk2 GOAL.md, "the tackle's web squared to the loop", rung 4.3b).  r4's
@@ -1753,7 +1765,7 @@ def test_4_3c_tackle(tmp_path):
     (rung 4.3c's target; not a criterion: no bound is derived for it on
     the whole stack)."""
     import types
-    sc, ans = level4.tackle()
+    sc, ans = (make or level4.tackle)()
     ex = level4.exporter()
     mech = ex.mechanics
     L = ans["layout"]
@@ -2243,3 +2255,79 @@ def test_4_4a_snug():
     assert all(v == 0.0 for v in res["dz"].values()), res["dz"]
     for k, (lo, hi) in res["T"].items():
         assert abs(lo / T0 - 1) < SNUG_TOL and abs(hi / T0 - 1) < SNUG_TOL, k
+
+
+# ---------------------------------------------------------------------------
+# Rung 4.4b's phantom wrap (landed at rung G.2): solver.slot_crosses
+# ---------------------------------------------------------------------------
+import warp as wp  # noqa: E402
+
+from involve import solver as _S  # noqa: E402
+
+
+@wp.kernel
+def _k_seg_wrap(xa: wp.array(dtype=_S.vec3d), xb: wp.array(dtype=_S.vec3d), wrap_b: wp.array(dtype=int),
+                wrap_o: wp.array(dtype=_S.vec3d), wrap_e: wp.array(dtype=_S.vec3d),
+                wrap_m: wp.array(dtype=_S.mat44d), r: _S.f64, X: wp.array(dtype=_S.vec3d),
+                Q: wp.array(dtype=wp.quatd), active: wp.array(dtype=int), length: wp.array(dtype=_S.f64)):
+    t = wp.tid()
+    wa, Lw, ga, gb, pw, al = _S.seg_wrap(t, xa[t], xb[t], wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    active[t] = wa
+    length[t] = Lw
+
+
+def test_4_4b_phantom_wrap():
+    """Rung 4.4b's phantom wrap (out/rung4.4b-attempt1-phantom-wrap.patch,
+    landed at rung G.2; solver.slot_crosses): an edge's line runs on past
+    the edge's ends, and a segment beside that extension must not be
+    measured round it.  One straight edge of length le (1 mm) along x from
+    the origin, a cord of radius r (0.18 mm), each segment with that edge
+    as its only candidate (slot i WRAP_K; the rest empty), on a body at
+    rest:
+
+    - the FALLBACK phantom: a segment entirely beyond the edge's end (its
+      midpoint past le + r, so seg_slot passes the edge over), one end 83
+      um from the line 0.3 mm past the end, the other across the line -
+      seg_slot falls back to the first slot, and seg_wrap measured it
+      there anyway (a slack blade string beside the skirt's rim, rung
+      4.4b: the passes diverged).  Not wrapped;
+    - the DEEP-END phantom: a segment whose midpoint is within le + r (the
+      old test passes it), one end 110 um inside the line's cylinder 284
+      um past the edge's end (deeper than PHANTOM_DEPTH r) - wrap_geom
+      takes an end inside the cylinder as on it, which is not continuous
+      with the chord.  Not wrapped;
+    - the control: a segment crossing the edge's middle 0.1 mm above the
+      line (inside its cylinder), both ends clear of it: wrapped, longer
+      than its chord."""
+    r = 0.18e-3
+    le = 1e-3
+    K = int(_S.WRAP_K)
+    # each phantom's ends either side of the line seen along it (y < 0 and
+    # y > 0), so that wrap_geom alone - the edge's line taken as material
+    # all along - measures it round (the angle between the ends about the
+    # line exceeds both ends' tangent angles: alpha > 0); the patch's
+    # slot_crosses is what refuses it.  At HEAD before the patch (both
+    # phantoms wrapped there) this test failed.
+    segs = [((le + 0.3e-3, -0.083e-3, 0.0), (le + 0.6e-3, 0.3e-3, 0.05e-3)),
+            ((le + 0.284e-3, -(r - 0.110e-3), 0.0), (le - 0.1e-3, 0.3e-3, 0.2e-3)),
+            ((0.5e-3, -0.3e-3, 0.1e-3), (0.5e-3, 0.3e-3, 0.1e-3))]
+    n = len(segs)
+    dev = _S.DEVICE
+    wb = np.full(n * K, -1, np.int32)
+    wb[::K] = 0
+    m = np.zeros((n * K, 4, 4))
+    m[::K, 0, 0] = le
+    e = np.zeros((n * K, 3))
+    e[:, 0] = 1.0
+    act = wp.zeros(n, dtype=int, device=dev)
+    ln = wp.zeros(n, dtype=_S.f64, device=dev)
+    wp.launch(_k_seg_wrap, dim=n, device=dev, inputs=[
+        wp.array([s[0] for s in segs], dtype=_S.vec3d, device=dev), wp.array([s[1] for s in segs], dtype=_S.vec3d, device=dev),
+        wp.array(wb, dtype=int, device=dev), wp.zeros(n * K, dtype=_S.vec3d, device=dev),
+        wp.array(e, dtype=_S.vec3d, device=dev), wp.array(m, dtype=_S.mat44d, device=dev), _S.f64(r),
+        wp.zeros(1, dtype=_S.vec3d, device=dev), wp.array([[0.0, 0.0, 0.0, 1.0]], dtype=wp.quatd, device=dev), act, ln])
+    a, L = act.numpy(), ln.numpy()
+    chord = [float(np.linalg.norm(np.subtract(*s))) for s in segs]
+    print(f"\n  active {a.tolist()}, lengths {L.tolist()}, chords {chord}")
+    assert a[0] == 0 and a[1] == 0, a
+    assert a[2] == 1 and L[2] > chord[2], (a, L, chord)

@@ -269,3 +269,282 @@ def whole(variant=None, f0=0.0, guides=True, layout="r4", hold=0.005):
     name = f"G1_{layout}_f{f0:g}_{variant}" + ("" if guides else "_noguides")
     return ex.export(layout, f0=f0, tier=1, drive="angle", hold=hold, variant=variant, adaptive=EXTEND_ADAPTIVE,
                      wrap=True, name=name, design=True, guides=guides, **kw)
+
+
+# ---------------------------------------------------------------------------
+# Rung G.2: the calibration cases on guides
+# ---------------------------------------------------------------------------
+# Each generator below builds the ladder's own scene (level1 / level2 /
+# level4, the same arguments, the same answer) and gives its body the
+# guides that describe the part the mesh was tessellated from - every
+# dimension from the generator's own arguments, the mesh kept (rendering,
+# body-body contact, guides_on_mesh, which proves every guide lies on it
+# within twice the mesh's deflection).  The cord then contacts the guides,
+# not the facets (_guide_contact); the answer is the mesh version's,
+# unchanged, and the test holds it to the mesh version's tolerance.
+
+def polygon_deflection(R, sections):
+    """The deflection of a regular `sections`-gon with its vertices on a
+    circle of radius R: its chords' sagitta, R (1 - cos(pi / n))."""
+    return R * (1.0 - math.cos(math.pi / sections))
+
+
+def with_guides(sc, path, guides, deflection):
+    """`sc` with `guides` ({body name: [guide, ...]}) on its bodies and
+    mesh_deflection set, saved to `path` (its meshes beside it, as
+    before).  Returns sc."""
+    for b in sc.bodies:
+        if b.name in guides:
+            b.guides = list(guides[b.name])
+    sc.mesh_deflection = float(deflection)
+    sc.save(path)
+    return sc
+
+
+def capstan(folder, **kw):
+    """Rung 1.2's capstan (level1.capstan, the same arguments and answer)
+    on a cylinder guide: the mesh's own cylinder (trimesh.creation.cylinder,
+    axis z, centred, `radius`, the height the generator chose), its lateral
+    face as a `cylinder` guide over its whole height."""
+    import level1
+    import trimesh
+    sc, ans = level1.capstan(folder, **kw)
+    tm = trimesh.load(os.path.join(folder, "cylinder.stl"))
+    radius = float(kw.get("radius", 0.02))
+    z0, z1 = float(tm.bounds[0][2]), float(tm.bounds[1][2])
+    sections = int(kw.get("sections", 1024))
+    g = {"kind": "cylinder", "name": "drum", "point": [0.0, 0.0, 0.0], "axis": [0.0, 0.0, 1.0],
+         "radius": radius, "z0": z0, "z1": z1}
+    with_guides(sc, os.path.join(folder, "capstan_g.json"), {"cylinder": [g]}, polygon_deflection(radius, sections))
+    return sc, ans
+
+
+def apothem_deflection(R, sections):
+    """The deflection of a regular `sections`-gon whose FLATS are on a
+    circle of radius R (meshing.revolve, level1.holed_plate): its vertices
+    stand R (1 / cos(pi / n) - 1) outside the circle."""
+    return R * (1.0 / math.cos(math.pi / sections) - 1.0)
+
+
+# A mesh of flat faces stands on its planes exactly; its guides are then
+# off it only by the rounding of the coordinates written to the STL
+# (float32: ~6e-8 of a coordinate, 3 nm at the lip's 40 mm).  The deflection
+# such a scene declares: 10 nm, above that rounding and far below anything
+# the ladder measures.
+FLAT_DEFLECTION = 1e-8
+
+
+def pulley(folder, **kw):
+    """Rung 1.1's pulley (level1.pulley) on a cylinder guide: the mesh's
+    cylinder (pulley_cylinder: trimesh's, vertices on `radius`, ten cord
+    diameters long, centred, axis z)."""
+    import level1
+    sc, ans = level1.pulley(folder, **kw)
+    radius = float(kw.get("radius", 0.02))
+    half = 5 * float(kw.get("diameter", 1e-3))
+    g = {"kind": "cylinder", "name": "pulley", "point": [0.0, 0.0, 0.0], "axis": [0.0, 0.0, 1.0],
+         "radius": radius, "z0": -half, "z1": half}
+    with_guides(sc, os.path.join(folder, "pulley_g.json"), {"cylinder": [g]},
+                polygon_deflection(radius, int(kw.get("sections", 4096))))
+    return sc, ans
+
+
+def _holed_plate_guides(R_h, radius_out, thickness, name):
+    """A holed_plate's guides (level1: hole axis z, faces at +-thickness/2):
+    its two faces as apertures (the hole's cylinder free space), the
+    hole's wall as a bore."""
+    h = thickness / 2
+    return [{"kind": "aperture", "name": f"{name}_bottom", "point": [0.0, 0.0, -h], "normal": [0.0, 0.0, -1.0],
+             "radius": R_h, "radius_out": radius_out},
+            {"kind": "bore", "name": f"{name}_hole", "point": [0.0, 0.0, -h], "axis": [0.0, 0.0, 1.0],
+             "radius": R_h, "z0": 0.0, "z1": thickness},
+            {"kind": "aperture", "name": f"{name}_top", "point": [0.0, 0.0, h], "normal": [0.0, 0.0, 1.0],
+             "radius": R_h, "radius_out": radius_out}]
+
+
+def knot(folder, hole_d=1.2, **kw):
+    """Rung 1.5's knot (level1.knot) on aperture guides: the plate's two
+    faces round the hole (the bead stops on the bottom one's rim; a
+    particle, and a bead that fits, pass) and the hole's wall."""
+    import level1
+    sc, ans = level1.knot(folder, hole_d=hole_d, **kw)
+    sections = int(kw.get("sections", 64))
+    radius_out = float(kw.get("radius_out", 5e-3))
+    gs = _holed_plate_guides(ans["R_h"], radius_out, ans["thickness"], "plate")
+    with_guides(sc, os.path.join(folder, "knot_g.json"), {"plate": gs}, apothem_deflection(radius_out, sections))
+    return sc, ans
+
+
+def lip(folder, **kw):
+    """Rung 1.4's lip (level1.lip) on guides: the lip's sharp edge (an
+    `edge` of radius 0 along the world y axis, over the 90 deg - 2 clear
+    wedge's cone of normals) and the two faces either side of it
+    (rectangles), every dimension from level1.wall_prism's."""
+    import level1
+    sc, ans = level1.lip(folder, **kw)
+    diameter = float(kw.get("diameter", 0.36e-3))
+    c = math.radians(float(kw.get("clear_deg", 5.0)))
+    t = float(kw.get("thickness", 0.5e-3))
+    depth = float(kw.get("wall_depth", 5e-3))
+    length = kw.get("wall_length") or 40 * diameter
+    h = length / 2
+    n_out = np.array([math.cos(c), 0.0, -math.sin(c)])
+    n_top = np.array([-math.sin(c), 0.0, math.cos(c)])
+    # angles about +y from +x (guides.default_ref): e_r(b) = cos b x - sin b z;
+    # the edge's normals run from the top face's (b = -(pi/2 + c)) to the outer face's (b = c)
+    gs = [{"kind": "edge", "name": "lip", "point": [0.0, -h, 0.0], "axis": [0.0, 1.0, 0.0], "ref": [1.0, 0.0, 0.0],
+           "radius_major": 0.0, "radius_minor": 0.0, "z0": 0.0, "z1": length, "b0": -(math.pi / 2 + c), "b1": c},
+          {"kind": "face", "name": "outer", "point": [0.0, 0.0, 0.0], "normal": list(n_out), "u": [0.0, 1.0, 0.0],
+           "u0": -h, "u1": h, "v0": -depth, "v1": 0.0},
+          {"kind": "face", "name": "top", "point": [0.0, 0.0, 0.0], "normal": list(n_top), "u": [0.0, 1.0, 0.0],
+           "u0": -h, "u1": h, "v0": 0.0, "v1": t / math.cos(2 * c)}]
+    assert np.allclose(n_out, ans["n_out"]) and np.allclose(n_top, ans["n_top"])
+    with_guides(sc, os.path.join(folder, "lip_g.json"), {"wall": gs}, FLAT_DEFLECTION)
+    return sc, ans
+
+
+def hang(folder, **kw):
+    """Rung 2.3's hang (level2.hang) on guides: the bobbin's (level2.bobbin,
+    a revolve: flats on every radius) top face round the neck and the
+    neck's bottom (the shoulder the bead seats on) as apertures, the neck
+    and the counterbore as bores, its outside as a cylinder and its bottom
+    face as an annulus."""
+    import level2
+    sc, ans = level2.hang(folder, **kw)
+    d = float(kw.get("diameter", 0.36e-3))
+    R_h = float(kw.get("hole_d", 1.2)) * d / 2
+    R_o = float(kw.get("radius_out", 8e-3))
+    H = float(kw.get("height", 16e-3))
+    neck = float(kw.get("neck", 1e-3))
+    R_b = float(kw.get("radius_bore", 3e-3))
+    z = [0.0, 0.0, 1.0]
+    gs = [{"kind": "aperture", "name": "top", "point": [0.0, 0.0, 0.0], "normal": z, "radius": R_h, "radius_out": R_o},
+          {"kind": "bore", "name": "neck", "point": [0.0, 0.0, -neck], "axis": z, "radius": R_h, "z0": 0.0,
+           "z1": neck},
+          {"kind": "aperture", "name": "shoulder", "point": [0.0, 0.0, -neck], "normal": [0.0, 0.0, -1.0],
+           "radius": R_h, "radius_out": R_b},
+          {"kind": "bore", "name": "counterbore", "point": [0.0, 0.0, -H], "axis": z, "radius": R_b, "z0": 0.0,
+           "z1": H - neck},
+          {"kind": "cylinder", "name": "outside", "point": [0.0, 0.0, -H], "axis": z, "radius": R_o, "z0": 0.0,
+           "z1": H},
+          {"kind": "face", "name": "bottom", "point": [0.0, 0.0, -H], "normal": [0.0, 0.0, -1.0], "radius_in": R_b,
+           "radius_out": R_o}]
+    with_guides(sc, os.path.join(folder, "hang_g.json"), {"bobbin": gs},
+                apothem_deflection(R_o, int(kw.get("sections", 64))))
+    return sc, ans
+
+
+def tackle(folder, **kw):
+    """Rung 2.7's tackle (level2.tackle) on a cylinder guide: the block is
+    rung 1.1's cylinder (pulley_cylinder)."""
+    import level2
+    sc, ans = level2.tackle(folder, **kw)
+    radius = float(kw.get("radius", 0.02))
+    half = 5 * float(kw.get("diameter", 1e-3))
+    g = {"kind": "cylinder", "name": "sheave", "point": [0.0, 0.0, 0.0], "axis": [0.0, 0.0, 1.0],
+         "radius": radius, "z0": -half, "z1": half}
+    with_guides(sc, os.path.join(folder, "tackle_g.json"), {sc.bodies[0].name: [g]},
+                polygon_deflection(radius, int(kw.get("sections", 4096))))
+    return sc, ans
+
+
+def collar_tackle(folder, **kw):
+    """Rung 2.8's collar tackle (level2.collar_tackle) on guides: the slot's
+    floor (a cylinder), its two walls (annular faces facing into the slot),
+    the rims where the walls meet the collar's outside (sharp circular
+    edges, radius_minor 0, over the quarter turn of normals between the
+    wall's and the outside's) and the collar's outside either side of the
+    slot (cylinders) - every dimension the generator's (its answer)."""
+    import level2
+    sc, ans = level2.collar_tackle(folder, **kw)
+    R_f, R_o = ans["radius_floor"], ans["radius_collar"]
+    hw, hl = ans["slot_width"] / 2, ans["tube_length"] / 2
+    z = [0.0, 0.0, 1.0]
+    gs = [{"kind": "cylinder", "name": "floor", "point": [0.0, 0.0, -hw], "axis": z, "radius": R_f, "z0": 0.0,
+           "z1": 2 * hw},
+          {"kind": "face", "name": "wall_hi", "point": [0.0, 0.0, hw], "normal": [0.0, 0.0, -1.0], "radius_in": R_f,
+           "radius_out": R_o},
+          {"kind": "face", "name": "wall_lo", "point": [0.0, 0.0, -hw], "normal": z, "radius_in": R_f,
+           "radius_out": R_o},
+          {"kind": "edge", "name": "rim_hi", "point": [0.0, 0.0, hw], "axis": z, "radius_major": R_o,
+           "radius_minor": 0.0, "b0": -math.pi / 2, "b1": 0.0},
+          {"kind": "edge", "name": "rim_lo", "point": [0.0, 0.0, -hw], "axis": z, "radius_major": R_o,
+           "radius_minor": 0.0, "b0": 0.0, "b1": math.pi / 2},
+          {"kind": "cylinder", "name": "outside_hi", "point": [0.0, 0.0, hw], "axis": z, "radius": R_o, "z0": 0.0,
+           "z1": hl - hw},
+          {"kind": "cylinder", "name": "outside_lo", "point": [0.0, 0.0, -hl], "axis": z, "radius": R_o, "z0": 0.0,
+           "z1": hl - hw}]
+    with_guides(sc, os.path.join(folder, "collar_g.json"), {sc.bodies[0].name: gs},
+                apothem_deflection(R_o, int(kw.get("sections", 4096))))
+    return sc, ans
+
+
+def drum(folder, **kw):
+    """Rung 2.4's drum (level2.drum, the same arguments: rung 2.5's short
+    zone and reversed hand too) on guides: the drum's groove as ONE helix
+    guide with its crest - the cutter's centre line (meshing.groove_profile:
+    Rg, the cutter's rho; the groove's centre z0 .. z1, its hand), the
+    tube to its equator (or to the crest, if that is lower), the straight
+    walls above, and the land at the crest's radius Rc over the barrel
+    between its flat ends (the plain periods at either end included) - and
+    the fairlead ring as a torus `edge` (trimesh's torus: major
+    hole_d d / 2 + ring_radius, minor ring_radius, axis z).  Nothing
+    holds the cord in the groove but this geometry: whether it stays there
+    (cable_off_groove, Body.grooves, a monitor's parameter as before) is
+    measured, not guarded."""
+    import level2
+    import trimesh
+    from involve.meshing import groove_profile
+    sc, ans = level2.drum(folder, **kw)
+    d = ans["diameter"]
+    rho = float(kw.get("groove_radius", 0.21e-3))
+    arc = int(kw.get("arc_segments", 17))
+    _, Rg, Rc, w = groove_profile(ans["r_w"], ans["pitch"], rho, float(kw.get("groove_depth", 0.20e-3)), d, arc)
+    ext = math.pi / 2 if Rc >= Rg else math.acos((Rg - Rc) / rho)
+    gr = sc.bodies[0].grooves[0]
+    za, zb = sorted((float(gr["z0"]), float(gr["z1"])))
+    n_cut = ans["n_cut"]
+    zb = za + n_cut * ans["pitch"]
+    sections = int(kw.get("sections", 1024))
+    # the groove stops square across at its ends between two of the mesh's
+    # columns (meshing.helix_groove_radius), and the triangles there span
+    # the cut and the uncut barrel: the guide's tube stops two columns
+    # short of each end (as mk2's _drum_guides), its phase moved to match
+    trim = 2.0 / sections
+    dz = ans["pitch"] * trim
+    phase = ans["hand"] * 2 * math.pi * trim
+    tm = trimesh.load(os.path.join(folder, "drum.stl"))
+    g = {"kind": "helix", "name": "groove", "point": [0.0, 0.0, 0.0], "axis": [0.0, 0.0, 1.0], "ref": [1.0, 0.0, 0.0],
+         "radius": Rg, "pitch": ans["pitch"], "hand": ans["hand"], "phase": phase, "z0": za + dz, "z1": zb - dz,
+         "groove_radius": rho, "extent": ext, "crest": Rc, "crest_z0": float(tm.bounds[0][2]),
+         "crest_z1": float(tm.bounds[1][2])}
+    ring_r = float(kw.get("ring_radius", 0.5e-3))
+    R_ring = float(kw.get("hole_d", 3.0)) * d / 2 + ring_r
+    fl = {"kind": "edge", "name": "ring", "point": [0.0, 0.0, 0.0], "axis": [0.0, 0.0, 1.0], "radius_major": R_ring,
+          "radius_minor": ring_r}
+    ring_sections = int(kw.get("ring_sections", 256))
+    # the deflections: the drum's columns on its crest's circle (vertices
+    # on the profile), its groove's arc chords (arc segments over the
+    # floor, groove_profile), and the ring's two polygons (trimesh's torus:
+    # vertices on the torus)
+    a_arc = 2 * ext / max(arc - 1, 1)
+    defl = max(polygon_deflection(Rc, sections) + rho * (1 - math.cos(a_arc / 2)),
+               polygon_deflection(R_ring + ring_r, ring_sections) + polygon_deflection(ring_r, 64))
+    with_guides(sc, os.path.join(folder, "drum_g.json"), {"drum": [g], "fairlead": [fl]}, defl)
+    ans = dict(ans, guide=g)
+    return sc, ans
+
+
+def saddle(folder, **kw):
+    """Rung 4.3b's calibration (level4.saddle, the same arguments) on B's
+    guides: the web's base fillets as the straight `edge`s mk2 cuts them
+    as, its walls and base as faces (the exporter's saddle(guides=True))."""
+    import level4
+    return level4.saddle(folder, guides=True, **kw)
+
+
+def tackle43c(**kw):
+    """Rung 4.3c's tackle (level4.tackle, the same arguments) on the
+    guided A-B-C subset (export(guides=True))."""
+    import level4
+    return level4.tackle(guides=True, **kw)

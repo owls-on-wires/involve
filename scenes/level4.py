@@ -522,7 +522,7 @@ def tackle_mode(sc, L, runs_len):
 
 
 def tackle(adaptive=None, fraction=TACKLE_FRACTION, ramp=TACKLE_RAMP, periods=TACKLE_PERIODS, variant=TACKLE_VARIANT,
-           as_built=False, cut=None, name=None, jam_window=5e-3, output_rate=None, wrap=None):
+           as_built=False, cut=None, name=None, jam_window=5e-3, output_rate=None, wrap=None, guides=False):
     """Rung 4.3's scene: the exporter's A-B-C subset with the ACE cable as
     mk2 has it (export(tackle=True)): on each of the layout's three cord
     columns one cable from a drawn end on A's groove line, in over A's top
@@ -554,7 +554,10 @@ def tackle(adaptive=None, fraction=TACKLE_FRACTION, ramp=TACKLE_RAMP, periods=TA
     statics (it stands on the foot's lip: as built the cords hold
     nothing of it up) and the drive laid snug.  `cut`: the run's
     duration in s (the as-built run is stopped once its finding is
-    established).
+    established).  `guides` (rung G.2): every body carries the exporter's
+    guides (export(guides=True), without the design check: rung G.1's
+    verdict on r4 is its own test) - the cords meet A, B and C's guides,
+    not their facets; the scenes are named `<name>_g`.
 
     Returns (Scene, answer): the exporter's expected() plus d, D, the
     times, the window, the walk's J, the layout and the mode."""
@@ -573,6 +576,9 @@ def tackle(adaptive=None, fraction=TACKLE_FRACTION, ramp=TACKLE_RAMP, periods=TA
     wrap = TACKLE_WRAP if wrap is None else wrap
     common = dict(sections=3, f0=0.0, tier=1, drive="pull", variant=variant, adaptive=adaptive, wrap=wrap,
                   columns=3, tackle=True)
+    if guides:
+        common.update(guides=True, design=False)
+        name += "_g"
     if as_built:
         # B's travel the scene allows: down to the foot's lip (home_overtravel
         # below home) and up the stroke (the sample margin is 1.2 x this)
@@ -648,7 +654,7 @@ def saddle_substep(sc, speed):
 
 
 def saddle(folder, mu=None, speed=SADDLE_SPEED, settle=SADDLE_SETTLE, ramp=SADDLE_RAMP, steady=SADDLE_STEADY,
-           substep=None):
+           substep=None, guides=False):
     """Rung 4.3b's calibration: the tackle's U - the drive cord down B's
     drive slot, round the web's filleted base corner, along under the web
     and up the return slot round the other - alone, as the exporter writes
@@ -665,7 +671,8 @@ def saddle(folder, mu=None, speed=SADDLE_SPEED, settle=SADDLE_SETTLE, ramp=SADDL
     U at the tension it was laid at, the two runs differing by the turns'
     friction alone (the capstan ratio e^(mu Theta)).  `mu` replaces the
     scene's cord-section friction (None: mechanics' lip friction).
-    `substep`: saddle_substep's unless given.
+    `substep`: saddle_substep's unless given.  `guides` (rung G.2): B
+    carries its guides (the exporter's saddle(guides=True)).
 
     Why this scene: the U's turns are where rung 4.3's tackle threw
     multi-newton single-substep spikes on square corners (a saddle: the
@@ -682,7 +689,7 @@ def saddle(folder, mu=None, speed=SADDLE_SPEED, settle=SADDLE_SETTLE, ramp=SADDL
     import numpy as np
     from involve import Scene
     ex = exporter()
-    path, info = ex.saddle()
+    path, info = ex.saddle(name="U_saddle_g" if guides else None, guides=guides)
     sc = Scene.load(path)
     for b in sc.bodies:
         b.mesh = os.path.abspath(sc.mesh_path(b))

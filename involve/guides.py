@@ -60,6 +60,23 @@ e_r(a) = cos a ref + sin a (axis x ref)):
   boundary curve's own closest point by second order in the helix's lead
   (documented, not used for contact by a cord in its groove).  Free
   space is inside the tube: outward normal toward the centre line.
+  With `crest` (rung G.2: the drum's outside radius Rc, its land between
+  the turns and beyond the groove's ends over [crest_z0, crest_z1]) the
+  guide is the whole grooved barrel, which a cord climbing out of its
+  groove (rung 2.5) or led off over the ridges (a steep fleet) bears on:
+  the tube up to its extent, then - where the extent ends below the crest
+  (a groove cut to its equator, mk2's: Rc = Rg + depth - d/2 above the
+  cutter's centre) - the groove's straight walls up to Rc, then the land.
+  Walls and land are reckoned in the axial section at the point's angle
+  (the profile meshing.grooved_revolve sweeps): the land's radial
+  distance is exact, a wall's is its axial distance, the helicoid's normal
+  distance over cos(lead) - 6e-6 of it at mk2's 0.36 deg lead.  The
+  nearest turn at the point's angle, if the groove has it there (its
+  centre line within [z0, z1]), contributes its tube and walls; the land
+  is clamped out of that turn's opening (|zeta| >= the opening's half
+  width).  The answer is the nearest of them, signed by the section's own
+  inside test (inside the material iff the point's radius is below the
+  profile's at its zeta), so the convex crest corners sign right.
 - aperture: the plane through point with normal n, less the disc of
   `radius` (the hole), out to radius_out.  Free space is the normal's side
   and the hole's cylinder (a bead passes through only if it fits; a
@@ -88,6 +105,8 @@ solver from rung G.2), compiled from the same `compile_guide` record.
 import math
 
 import numpy as np
+
+from .proximity import MeshQuery, rotate_rows
 
 # Patch codes (compile_guide)
 CYL, TORUS, HELIX, ANNULUS, RECT, RIM = 0, 1, 2, 3, 4, 5
@@ -173,6 +192,14 @@ def compile_guide(g):
                    phase=float(g.get("phase", 0.0)), ext=float(g["extent"]))
         if not (out["pitch"] > 0 and out["rm"] > 0 and out["r"] > out["rm"] and 0 < out["ext"] <= math.pi):
             raise ValueError("helix: pitch > 0, 0 < groove_radius < radius, 0 < extent <= pi")
+        if g.get("crest"):
+            # rung G.2: the barrel's land (rin) over [u0, u1] (module docstring)
+            out.update(rin=float(g["crest"]), u0=float(g.get("crest_z0", out["z0"] - out["pitch"] / 2)),
+                       u1=float(g.get("crest_z1", out["z1"] + out["pitch"] / 2)))
+            r_e = out["r"] - out["rm"] * math.cos(out["ext"])
+            w_e = out["rm"] * math.sin(out["ext"])
+            if not (out["rin"] >= r_e - 1e-12 and 2 * w_e < out["pitch"] and out["u1"] > out["u0"]):
+                raise ValueError("helix crest: at or above the tube's extent, the openings narrower than the pitch")
     elif kind == "aperture":
         out["ax"], out["e1"], out["e2"] = _frame(g, "normal")
         out.update(code=ANNULUS, rin=float(g["radius"]), rout=float(g.get("radius_out") or HUGE), side=-1.0)
@@ -294,6 +321,50 @@ def _rim_query(G, P):
     return dist, q, u
 
 
+def _helix_crest(G, P, d, h, thx, q_t, n_t):
+    """A helix guide with its crest (module docstring): the nearest of the
+    tube's answer (q_t, its normal n_t; where the groove has the nearest
+    turn at the point's angle), the walls' and the land's, in the axial
+    section at the point's angle, signed by the section's inside test."""
+    p, ax, e1, e2 = G["p"], G["ax"], G["e1"], G["e2"]
+    R, rho, pitch, hand, ph, z0, z1 = G["r"], G["rm"], G["pitch"], G["hand"], G["phase"], G["z0"], G["z1"]
+    Rc, cz0, cz1 = G["rin"], G["u0"], G["u1"]
+    r_e = R - rho * math.cos(G["ext"])                   # the tube's extent, radius and half width
+    w_e = rho * math.sin(G["ext"])
+    er = np.cos(thx)[:, None] * e1 + np.sin(thx)[:, None] * e2
+    rx = np.einsum("ij,ij->i", d, er)                    # radius (the point's own angle: rx >= 0)
+    u = np.mod(hand * (thx - ph) / TWO_PI, 1.0)
+    zc = z0 + pitch * (u + np.round((h - z0) / pitch - u))   # the nearest turn's centre at this angle
+    zeta = h - zc
+    has = (zc >= z0 - 1e-15) & (zc <= z1 + 1e-15)
+    # the land: radius Rc, out of the opening, within the barrel
+    zl = np.where(has, np.sign(zeta) * np.maximum(np.abs(zeta), w_e), zeta)
+    zl = np.where(has & (zeta == 0.0), w_e, zl)
+    hl = np.clip(zc + zl, cz0, cz1)
+    q_l = p + hl[:, None] * ax + Rc * er
+    d_l = np.linalg.norm(P - q_l, axis=1)
+    # the walls: at zeta = +-w_e, radius r_e .. Rc
+    sg = np.where(zeta >= 0.0, 1.0, -1.0)
+    rw = np.clip(rx, r_e, Rc)
+    q_w = p + (zc + sg * w_e)[:, None] * ax + rw[:, None] * er
+    d_w = np.where(has & (Rc > r_e), np.linalg.norm(P - q_w, axis=1), np.inf)
+    d_t = np.where(has, np.linalg.norm(P - q_t, axis=1), np.inf)
+    k = np.argmin(np.stack([d_t, d_w, d_l], axis=1), axis=1)
+    q = np.where((k == 0)[:, None], q_t, np.where((k == 1)[:, None], q_w, q_l))
+    n = np.where((k == 0)[:, None], n_t, np.where((k == 1)[:, None], -sg[:, None] * ax, er))
+    # inside: below the profile's radius at zeta (the floor, the walls, the land)
+    az = np.abs(zeta)
+    floor = np.where(az < rho, R - np.sqrt(np.maximum(rho * rho - az * az, 0.0)), Rc)
+    prof = np.where(has & (az < w_e), floor, Rc)
+    inside = rx < prof
+    v = P - q
+    dist = np.linalg.norm(v, axis=1)
+    s = np.where(inside, -1.0, 1.0)
+    ok = dist > 1e-15
+    uu = np.where(ok[:, None], v / np.where(ok, dist, 1.0)[:, None] * s[:, None], n)
+    return s * dist, q, uu
+
+
 def query(G, P):
     """(sd, cp, n) of points P [N, 3] (the guide's frame) against one
     compiled guide G (compile_guide)."""
@@ -349,7 +420,9 @@ def query(G, P):
         w = P - c
         beta = np.clip(np.arctan2(np.einsum("ij,ij->i", w, n2), np.einsum("ij,ij->i", w, n1)), -G["ext"], G["ext"])
         m = np.cos(beta)[:, None] * n1 + np.sin(beta)[:, None] * n2
-        return _finish(P, c + G["rm"] * m, -m)
+        if not G["rin"] > 0:
+            return _finish(P, c + G["rm"] * m, -m)
+        return _helix_crest(G, P, d, h, thx, c + G["rm"] * m, -m)
     if code == ANNULUS:
         inpl = d - h[:, None] * ax
         rho = np.linalg.norm(inpl, axis=1)
@@ -526,7 +599,23 @@ def sample(G, step, along=None):
         n2 = ax - (t @ ax)[:, None] * t
         n2 /= np.linalg.norm(n2, axis=1)[:, None]
         m = np.cos(Bt)[:, None] * (-er) + np.sin(Bt)[:, None] * n2
-        return c + rho * m, -m
+        X, N = c + rho * m, -m
+        if G["rin"] > 0:
+            # the crest (rung G.2): the land midway between turns, and the
+            # straight walls from the tube's extent up to it (in the axial
+            # section, as the query reckons them)
+            Rc, r_e, w_e = G["rin"], R - rho * math.cos(G["ext"]), rho * math.sin(G["ext"])
+            th1 = G["phase"] + tp * (zs - G["z0"])
+            er1 = np.cos(th1)[:, None] * e1 + np.sin(th1)[:, None] * e2
+            mid = zs + pitch / 2 <= G["z1"]
+            Xs, Ns = [X, p + (zs[mid] + pitch / 2)[:, None] * ax + Rc * er1[mid]], [N, er1[mid]]
+            if Rc > r_e:
+                for rr in lin(r_e, Rc, Rc - r_e):
+                    for sgn in (-1.0, 1.0):
+                        Xs.append(p + (zs + sgn * w_e)[:, None] * ax + rr * er1)
+                        Ns.append(np.broadcast_to(-sgn * ax, (len(zs), 3)))
+            X, N = np.concatenate(Xs), np.concatenate(Ns)
+        return X, N
     if code == ANNULUS:
         rout = G["rout"]
         if rout >= HUGE:
@@ -554,6 +643,57 @@ def sample(G, step, along=None):
     raise ValueError(f"unknown guide code {code}")
 
 
+def bound_sphere(G):
+    """A sphere (centre, radius) holding every point of compiled guide G's
+    patch (rung G.2): the solver's culling (_guide_contact) skips a guide
+    whose sphere lies further from a particle than the answer it already
+    has (the nearest so far, a seat's band, a crease's reach), since |sd|
+    is the distance to a point of the patch and so at least the distance
+    to the sphere - the same answer as asking every guide, without the
+    query of most of them.  Closed form for every kind but a rim round a
+    cylinder (the saddle curve), which takes its curve's samples padded by
+    twice their largest spacing (a point of the curve is within half a
+    spacing of a sample, the curve's speed between samples within a few
+    per cent of its chords'); an unbounded annulus gets an infinite one.
+    Padded by 1e-9 of the radius plus a picometre against the float64
+    rounding of the test."""
+    code, p, ax = G["code"], np.asarray(G["p"], float), np.asarray(G["ax"], float)
+    if code == CYL:
+        c, R = p + ax * 0.5 * (G["z0"] + G["z1"]), math.hypot(G["r"], 0.5 * (G["z1"] - G["z0"]))
+    elif code == TORUS:
+        c, R = p, G["r"] + G["rm"]
+    elif code == HELIX:
+        lo, hi = G["z0"] - G["rm"], G["z1"] + G["rm"]
+        rr = G["r"] + G["rm"]
+        if G["rin"] > 0.0:
+            lo, hi, rr = min(lo, G["u0"]), max(hi, G["u1"]), max(rr, G["rin"])
+        c, R = p + ax * 0.5 * (lo + hi), math.hypot(rr, 0.5 * (hi - lo))
+    elif code == ANNULUS:
+        c, R = p, (math.inf if G["rout"] >= HUGE else G["rout"])
+    elif code == RECT:
+        e1, e2 = np.asarray(G["e1"], float), np.asarray(G["e2"], float)
+        c = p + e1 * 0.5 * (G["u0"] + G["u1"]) + e2 * 0.5 * (G["v0"] + G["v1"])
+        R = 0.5 * math.hypot(G["u1"] - G["u0"], G["v1"] - G["v0"])
+    elif code == RIM and G["stype"] == 0:
+        sn = np.asarray(G["sn"], float)
+        cs = float(ax @ sn)
+        h0 = float((np.asarray(G["sp"], float) - p) @ sn) / cs
+        dh = G["r"] * math.sqrt(max(0.0, 1.0 - cs * cs)) / abs(cs)
+        c, R = p + ax * h0, math.hypot(G["r"], dh)
+    elif code == RIM:
+        a = G["a0"] + np.linspace(0.0, G["aspan"], 4097)
+        q, ok = rim_curve(G, a)
+        if not ok.any():
+            return np.asarray(p, float), 0.0
+        step = float(np.linalg.norm(np.diff(q, axis=0), axis=1).max())
+        q = q[ok]
+        c = 0.5 * (q.min(0) + q.max(0))
+        R = float(np.linalg.norm(q - c, axis=1).max()) + 2.0 * step
+    else:
+        raise ValueError(f"unknown guide code {code}")
+    return np.asarray(c, float), (R * (1.0 + 1e-9) + 1e-12 if math.isfinite(R) else math.inf)
+
+
 # ---------------------------------------------------------------------------
 # Warp (float64; for the solver, rung G.2 on)
 # ---------------------------------------------------------------------------
@@ -573,5 +713,129 @@ def warp_impl():
 
 
 __all__ = ["compile_guide", "query", "query_many", "sample", "curvature_radius", "default_ref", "warp_impl",
-           "rim_curve", "CYL", "TORUS", "HELIX", "ANNULUS", "RECT", "RIM", "KINDS", "HELIX_NEWTON", "RIM_SAMPLES",
+           "rim_curve", "bound_sphere", "CYL", "TORUS", "HELIX", "ANNULUS", "RECT", "RIM", "KINDS", "HELIX_NEWTON", "RIM_SAMPLES",
            "RIM_ROUNDS"]
+
+
+class GuideQuery(MeshQuery):
+    """A body's guides answering proximity.MeshQuery's queries (rung G.2):
+    `candidates`, `closest_pairs` and `query` with MeshQuery's meaning, a
+    "face" here a guide's index - what a particle on a guided body meets
+    in the solver, for the CPU tools and tests that ask it (which
+    particles touch a drum's helix: test_G_2_ripple_on_helix).  The guides
+    are in the body's frame (as a scene writes them), posed at `position`,
+    `quaternion` (x y z w), as MeshQuery.from_trimesh poses a mesh.
+
+    Not for laying a cord (tried at rung G.2, mk2's exporter): a guide is a
+    patch of the surface a cord RUNS on, not the part's boundary, and a
+    taut relaxation crossing material where no patch is written (a slot's
+    side walls, a part's end) is stopped there by nothing - r4's tackle
+    laid a drive 0.63 mm into B and C, even with the mesh answering every
+    point the guides put inside (`mesh`, kept: a point its guides call
+    inside gets the mesh's faces as candidates too).
+
+    A guide is a candidate for a point when the point is within `reach`
+    of the guide's bounding box (its samples at `step`, padded by `step`:
+    every point of a patch is within one step of a sample).  `contains`
+    (MeshQuery's ray parity) has no meaning on open patches: not given.
+    (A subclass of MeshQuery - none of its mesh state is built - so the
+    tools that take "a MeshQuery, or a trimesh to make one of" take it as
+    it is.)"""
+
+    def __init__(self, guides, position=None, quaternion=None, name=None, step=5e-4, mesh=None):
+        self.name = name
+        self.mesh = mesh
+        self.G = [g if isinstance(g, dict) and "code" in g else compile_guide(g) for g in guides]
+        self.pos = np.zeros(3) if position is None else np.asarray(position, float)
+        self.quat = (0.0, 0.0, 0.0, 1.0) if quaternion is None else tuple(float(v) for v in quaternion)
+        self._rot = rotate_rows
+        lo, hi = [], []
+        for G in self.G:
+            X, _ = sample(G, step, along=step if G["code"] == HELIX else None)
+            lo.append(X.min(axis=0) - step)
+            hi.append(X.max(axis=0) + step)
+        self.lo, self.hi = np.array(lo).reshape(-1, 3), np.array(hi).reshape(-1, 3)
+        # (world bounding box, as MeshQuery.bbox: the boxes' corners posed)
+        lo, hi = (self.lo.min(axis=0), self.hi.max(axis=0)) if len(self.G) else (np.zeros(3), np.zeros(3))
+        C = np.array([[a[0], b[1], c[2]] for a in (lo, hi) for b in (lo, hi) for c in (lo, hi)])
+        Cw = rotate_rows(self.quat, C) + self.pos
+        self.bbox = (Cw.min(axis=0), Cw.max(axis=0))
+
+    def contains(self, P):
+        raise NotImplementedError("GuideQuery: guides are open patches, there is no inside to test")
+
+    def segment_hits(self, A, B):
+        raise NotImplementedError("GuideQuery: no segment crossings on guides")
+
+    def _body(self, P):
+        """World points P in the body's frame."""
+        q = self.quat
+        return self._rot((-q[0], -q[1], -q[2], q[3]), np.asarray(P, float) - self.pos)
+
+    def candidates(self, P, reach):
+        """(point index, guide index) pairs: every guide whose box comes
+        within `reach` of a point (reach per point, one for all, or None:
+        every guide)."""
+        Pb = self._body(np.asarray(P, float).reshape(-1, 3))
+        n = len(Pb)
+        if reach is None:
+            reach = np.full(n, np.inf)
+        reach = np.broadcast_to(np.asarray(reach, float), (n,))
+        pi, fi = [], []
+        for j in range(len(self.G)):
+            ok = np.all((Pb >= self.lo[j] - reach[:, None]) & (Pb <= self.hi[j] + reach[:, None]), axis=1)
+            k = np.nonzero(ok)[0]
+            if len(k):
+                pi.append(k)
+                fi.append(np.full(len(k), j, np.int64))
+        pi = np.concatenate(pi) if pi else np.zeros(0, np.int64)
+        fi = np.concatenate(fi) if fi else np.zeros(0, np.int64)
+        if self.mesh is not None and len(pi):
+            # the points the nearest guide puts inside: the mesh's faces too
+            # (offset by the guides' count)
+            _, d, side, _ = self.closest_pairs(P, pi, fi)
+            best = np.full(n, np.inf)
+            sgn = np.ones(n)
+            o = np.lexsort((d, pi))
+            first = o[np.r_[True, pi[o][1:] != pi[o][:-1]]]
+            best[pi[first]] = d[first]
+            sgn[pi[first]] = side[first]
+            inside = np.nonzero(np.isfinite(best) & (sgn < 0))[0]
+            if len(inside):
+                mpi, mfi = self.mesh.candidates(np.asarray(P, float).reshape(-1, 3)[inside], reach[inside])
+                pi = np.concatenate([pi, inside[mpi]])
+                fi = np.concatenate([fi, mfi + len(self.G)])
+        if not len(pi):
+            return np.zeros(0, np.int64), np.zeros(0, np.int64)
+        o = np.lexsort((fi, pi))
+        return pi[o], fi[o]
+
+    def closest_pairs(self, P, pi, fi):
+        """For each pair, guide fi's closest point to P[pi] (world), its
+        distance, its side (+1 free space, -1 inside) and the outward
+        direction there - MeshQuery.closest_pairs' (c, d, side, nrm)."""
+        P = np.asarray(P, float).reshape(-1, 3)
+        m = len(pi)
+        c, nrm = np.zeros((m, 3)), np.zeros((m, 3))
+        d, side = np.zeros(m), np.ones(m)
+        Pb = self._body(P)
+        nG = len(self.G)
+        mk = np.nonzero(fi >= nG)[0]
+        if len(mk):
+            cm, dm, sm, nm = self.mesh.closest_pairs(P, pi[mk], fi[mk] - nG)
+            cmb = self._body(cm)
+            nmb = self._body(nm + self.pos)
+            c[mk], d[mk], side[mk], nrm[mk] = cmb, dm, sm, nmb
+        for j in np.unique(fi[fi < nG]):
+            k = np.nonzero(fi == j)[0]
+            s, q, u = query(self.G[j], Pb[pi[k]])
+            c[k] = q
+            d[k] = np.abs(s)
+            side[k] = np.where(s >= 0.0, 1.0, -1.0)
+            nrm[k] = u                 # (query's u: outward, whichever side the point is)
+        return self._rot(self.quat, c) + self.pos, d, side, self._rot(self.quat, nrm)
+
+    def query(self, P, reach, pairs=None):
+        """MeshQuery.query's (signed distance, closest point, outward unit
+        direction, guide index) of each point - the nearest guide's."""
+        return MeshQuery.query(self, P, reach, pairs)

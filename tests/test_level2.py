@@ -452,6 +452,12 @@ def test_2_4_drum(tmp_path):
     stuck wrap's every particle holds at most mu N).  Also: the drum
     turned exactly n turns, and no segment ever carried more than 4 W."""
     sc, ans = level2.drum(str(tmp_path))
+    check_drum_payout(sc, ans)
+
+
+def check_drum_payout(sc, ans):
+    """test_2_4_drum's run and pass on a drum scene (level2.drum; rung G.2's
+    levelG.drum on a helix guide).  Returns check_drum's record."""
     m = check_drum(sc, ans)
     exp = ans["payout"]
     exp_descent = exp - ans["run_change"]
@@ -482,6 +488,7 @@ def test_2_4_drum(tmp_path):
     assert abs(m["descent"] - exp_descent) < 1e-3 * exp, (m["descent"], exp_descent)
     assert 1 / cap <= ratio <= cap, ratio
     assert m["T_max"].max() < 4 * W, m["T_max"].max()
+    return m
 
 
 def test_2_4_fleet_sweep(tmp_path):
@@ -512,7 +519,13 @@ def test_2_4_fleet_sweep(tmp_path):
     the cord in its groove where the groove can hold it, and off it where
     it cannot.  The run stops 20 ms after the first event (the cord then
     rides the crests toward the drum's end; nothing more is measured)."""
-    sc, ans = level2.drum(str(tmp_path), sweep_to_deg=38.0, critical=True)
+    check_fleet_sweep(str(tmp_path))
+
+
+def check_fleet_sweep(folder, make=level2.drum):
+    """test_2_4_fleet_sweep's run and pass on the scene `make` builds
+    (level2.drum; rung G.2's levelG.drum on a helix guide)."""
+    sc, ans = make(folder, sweep_to_deg=38.0, critical=True)
     assert ans["fleet_deg"] < ans["fleet_critical"] < ans["sweep_to_deg"], ans["fleet_critical"]
     sol = Solver(sc)
     mon = Monitors(sol)
@@ -611,7 +624,13 @@ def test_2_5_climb_short(tmp_path):
     sliding down across the 0.08 mm crests at ~1 m/s, put a particle
     193 um into the next ridge 12 ms after the event and the push-out flung
     the tail to 13 m/s; at 50 us it slides cleanly."""
-    sc, ans = level2.drum(str(tmp_path), cut_turns=3, substep=5e-5)
+    check_climb_short(str(tmp_path))
+
+
+def check_climb_short(folder, make=level2.drum):
+    """test_2_5_climb_short's run and pass on the scene `make` builds
+    (level2.drum; rung G.2's levelG.drum on a helix guide)."""
+    sc, ans = make(folder, cut_turns=3, substep=5e-5)
     assert ans["n_cut"] < ans["n_groove"]
     m = check_drum(sc, ans, stop=("cable_climb", 0.010))
     climbs = [e for e in m["events"] if e.monitor == "cable_climb"]
@@ -619,7 +638,7 @@ def test_2_5_climb_short(tmp_path):
     turn_reach = (psi_t - ans["psi_T"]) / (2 * math.pi)
     i0 = int(np.searchsorted(m["t"], ans["settle"]))
     turned_at = [(m["angle"][i0] - _at(m, e.t)) / (2 * math.pi) for e in climbs]
-    err = _report_climb(str(tmp_path), "groove zone cut short", ans, m)
+    err = _report_climb(folder, "groove zone cut short", ans, m)
     print(f"short zone: {ans['n_cut']} of the {ans['n_groove']} turns cut; the take-off reaches the helix's end "
           f"after {turn_reach:.4f} turns; cable_climb at {[f'{x:.4f}' for x in turned_at]} turns; "
           f"payout error {err:+.3e}")
@@ -983,6 +1002,12 @@ def test_2_8_collar_tackle(tmp_path, lay, mu):
       the rim's e^(mu a) cos a moves it by 2e-3, inside the tolerance and
       printed)."""
     sc, ans = level2.collar_tackle(str(tmp_path), mu=mu, lean=COLLAR_LEAN if lay == "lean" else None)
+    check_collar(sc, ans, lay, mu)
+
+
+def check_collar(sc, ans, lay, mu):
+    """test_2_8_collar_tackle's run and pass on a collar tackle scene
+    (level2.collar_tackle; rung G.2's levelG.collar_tackle on guides)."""
     r = ans["diameter"] / 2
     tol = sc.solver.penetration_target
     Rc, band, R_o = ans["Rc"], ans["band"], ans["radius_collar"]

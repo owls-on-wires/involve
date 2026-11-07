@@ -1165,7 +1165,18 @@ def _ripple(scene, cab, bodies, sd_world, th):
     over by spacing (1 - cos(theta / 2)), theta the take-off's fleet - its
     angle out of the plane normal to the body's axis - which over the free
     run to the next contact is EA err / run of tension: against the
-    running tension the cable declares (Cable.running_tension)."""
+    running tension the cable declares (Cable.running_tension).
+
+    A drum on a helix guide (rung G.2, re-derived): the solver wraps
+    nothing a helix guide covers (solver.guided_turns: the grooved barrel,
+    crest and land included, is one rounded guide its cords meet particle
+    by particle), so the take-off's segment is a chord there too, whatever
+    Body.wrap says; and the corner it turns over is the guide's crest -
+    the groove's wall meeting the land at Rc, as sharp as the part is cut
+    (guides.py, `crest`) - so the chord's error over it is the same
+    spacing (1 - cos(theta / 2)).  What the
+    guide changes is the fleet the check reads: the laid cord's, on the
+    exact helix rather than the facets."""
     out = []
     spacing = th["spacing"][0]
     for c, x, s, rr, held in cab:
@@ -1173,7 +1184,8 @@ def _ripple(scene, cab, bodies, sd_world, th):
         tol = th["SEAT_TOUCH"][0] * r
         sdw = sd_world[c.name]
         for name, B in bodies.items():
-            if B.b.wrap or B.mq is None or name not in sdw:
+            helix = any(g.get("kind") == "helix" for g in (B.b.guides or []))
+            if (B.b.wrap and not helix) or B.mq is None or name not in sdw:
                 continue
             on = sdw[name] <= r + tol
             if not on.any():

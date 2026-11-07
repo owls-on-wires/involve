@@ -346,7 +346,7 @@ same tolerance as its mesh version.
 | G.1 | Guides and the design check: scene format v2; `guides.py` (NumPy + Warp float64) against `MeshQuery` on a tessellation of each primitive at mk2's deflection; `check.guides_on_mesh`; `design.py` (classes 1–8); mk2's exporter writing r4's guides and stops, and the mk2 layout's routes | every guide kind within the deflection of its tessellation; a guide 0.1 mm off refused; r4's guides on their meshes at f = 0, 0.5, 1 (variant fairleads); the design check REFUSES None, f3, no_hop, drive_web and fairleads_4a, and runs fairleads with WARNs on A's anchor (the statics' ratio over 3.514) and the foot ring's resin (the audit's 0.47; the part's 0.42 under the lip's notches, vs 0.5); agreement with the audit's regions.csv on every cord region both judge; `export(layout='mk2')` at f = 0 and 1 (its design check refuses the drum: recorded) |
 | G.1b | mk2's design changed for every REFUSE and WARN the design check found on r4 and mk2 (the owner's decision of 2026-11-07): the squared fairleads the design, the old geometry kept as fault variants (`sharp_foot`, `sharp_skirt`, `short_round`, `narrow_holes`, `as_built`); class 1 leaves a valley rim (a round hole's) to class 4 | mk2's `verify_design.py`: r4 at f = 0, 0.5, 1 runs - no REFUSE, no WARN, every guide on its mesh; r4's design REFUSES nothing and WARNs nothing (test_G_1b_design_r4); the fault variants are REFUSED / WARNed for their faults; a valley rim at C's top-hole obliquity is not class 1, a straight edge or a ridge is (mk2: rung G.1c) |
 | G.1c | G.1b landed: mk2's two items the design cannot clear inside its envelope (the drum's chord ripple, the strings' route drift) acknowledged pending the owner - `data/design_open_items.csv`'s REFUSE rows written by the exporter as `Scene.acknowledged` on mk2's design scenes | r4 at f = 0, 0.5, 1 still REFUSE 0 WARN 0; mk2 at f = 0 refused by exactly its six c8 regions (`Drum/ACE_i/c8`, `route/S_i/c8`) and nothing else, and runs once they are acknowledged ("ran on acknowledged faults"); an acknowledgement that leaves a region out still refuses on it (test_G_1c_*); mk2's record two rows (tests/test_design.py) |
-| G.2 | The dynamic solver on guides: the calibration cases 1, 2, 3, 6–9 and rungs 1.4, 2.3, 2.7, 2.8, 3.x, 4.3b, 4.3c with guides | the same tolerances as on meshes |
+| G.2 | The dynamic solver on guides: every cord contact query on a guided body asks its guides (culled by bounding spheres, exact); wraps kept on a guided body's sharp edges only (guided_turns); the calibration cases 1, 2, 3, 6–9 and rungs 1.4, 2.3, 2.7, 2.8, 4.3b, 4.3c with guides; the phantom-wrap fix | the same tolerances as on meshes, every test_G_2_* (both versions in the ladder); a body without guides bit-identical on the CPU backend (the FAST subset's trajectories) |
 | G.3 | Quasi-static stepping (`solver.mode`) | 2.3's hang exact; 2.7/2.8, 4.1, 4.2 within 2 % of the dynamic runs; 4.3c's tackle; bit-determinism |
 | G.4 | r4's whole stroke, quasi-static on guides (the old 4.4b) | rung 4.4's pass list; within 2 % of 4.4a's 98 ms; minutes |
 | G.5 | Motor, stops (face pairs), retraction, cut, invalid path | 4.5, 4.6, 4.8, 4.9 as written |
@@ -457,7 +457,14 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   the groove's floor, the error between rows growing as 1 / cos^3 of the
   wall's slope - and two mesh columns short of each groove's square end;
   the crest's corners beyond it are not guided (a cord there is off its
-  groove: cable_off_groove).  A guide patch stops 5 um short of every cut
+  groove: cable_off_groove).  The helix's `crest` (rung G.2: the tube to
+  its extent, the straight walls up to the crest radius, the land) makes
+  the whole grooved barrel one guide, and the ladder's drum (rung 2.4's
+  1024-column revolve, its rows fine enough) carries it, so a cord leaves
+  its groove by geometry alone; mk2's exporter does not yet write it (its
+  row mesh cannot prove a wall beyond 37.5 deg within the deflection): a
+  climbing cord on mk2's drum guide finds no wall above that - G.4's to
+  close before the drum's take-off is measured on guides.  A guide patch stops 5 um short of every cut
   that ends it (the mesh rounds a concave corner by its deflection), and
   where the part's cuts make a surface's outline (the finger's round,
   oblique to the finger, running out of its inner face; the LED feed's
@@ -471,13 +478,32 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   laid straight through a slanted hole bears on its wall, so no hole
   diameter clears it (the audit's 5a); the solver runs it (chatter,
   adaptive substeps) and the check WARNs.
+- On a guided body (rung G.2) a cord's particles meet the guides; the
+  wraps (rung 4.1) stay on the body's SHARP mesh edges only (a hole's
+  rim, a plane meeting a bore, a square corner: solver.guided_turns masks
+  every mesh feature lying on a rounded guide's interior, within 2 x the
+  deflection), and those wraps are still measured round the tessellated
+  rim's C1 interpolant (rung 4.3c), not round the exact `rim` guide - a
+  wrap against the rim curve itself is not built.  A helix guide (crest
+  included) is rounded: no wraps on a guided drum.  The masking reads the
+  scene's mesh_deflection; a scene that declares none keeps every sharp
+  mesh feature's wrap.  path_invalid still judges a guided body's particles against its mesh
+  (the guides lie on it within 2 x the deflection, under the 1 um
+  penetration target at mk2's 0.5 um).  The lay stays on the meshes
+  (mk2's exporter; involve.guides.GuideQuery has MeshQuery's interface,
+  but a guide is a patch the cord runs on, not the part's boundary: a
+  taut relaxation crossing material no patch bounds - a slot's side walls,
+  a part's end - laid r4's drive 0.63 mm into B and C).
 - guides_on_mesh samples each guide at min(spacing, sqrt(8 R delta)) - a
   micron or two on a drum groove's 0.2 mm cutter at mk2's 0.5 um
   deflection (a helix along its groove at the drum's radius instead,
   helix_along: mk2's drum had 1.5 M samples at the cutter's) - so a cold
   check is minutes of CPU, queried 20k samples at a time (QUERY_CHUNK:
   unchunked, mk2's drum took the process past the box's memory and the
-  kernel killed it).  Its verdicts are cached beside the meshes on the
+  kernel killed it), and on a mesh of long faces (the ladder's cylinders
+  and revolves: MeshQuery's bounding spheres as big as the part) through
+  points spread over the faces (check._FacePoints, rung G.2: rung 1.1's
+  4096-gon's 1.4 M samples in 58 s, not ~18 min).  Its verdicts are cached beside the meshes on the
   mesh bytes and the guides, so a scene at another f or a second start
   is seconds.  The other kinds still sample both directions at the
   tighter curvature.
@@ -505,12 +531,16 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   with the string, rung G.1b) and the string holes' vertical exits
   (their walls part from the slanted holes' by microns) carry none, and
   the cord there meets the mesh.
-- The design check's class 8 judges the drum's take-off as chords of a
-  meshed, unwrapped drum (the particle spacing over crests narrower than
-  a particle): on mk2's 28 deg laid fleet the ripple (8.59 N) is over the
+- The design check's class 8 judges the drum's take-off as chords of an
+  unwrapped drum (the particle spacing over crests narrower than a
+  particle): on mk2's 28 deg laid fleet the ripple (8.59 N) is over the
   running tension (7.25 N) and the check refuses it, acknowledged pending
-  the owner (rung G.1c).  A drum on a helix guide (G.2) has no chords;
-  class 8 is to be re-derived for it there.
+  the owner (rung G.1c).  Re-derived for a drum on a helix guide (rung
+  G.2, design._ripple): the solver wraps nothing a helix guide covers
+  (solver.guided_turns), so the take-off's segment is a chord there too, over the guide's crest corner (as sharp
+  as the part is cut) - the same spacing (1 - cos(fleet / 2)) EA / run, a
+  helix-guided body judged whatever its Body.wrap says.  The guide
+  removes no chord; mk2's open item stands on guides.
 - mk2's design check runs at f = 0 only (its meshed export ~4.6 h an
   extension); r4's at f = 0, 0.5 and 1 (rung G.1c).
 - Capstan wraps are pins with a tension-ratio report (tiers 1–2).
@@ -3329,3 +3359,128 @@ Decisions, with reasons, in date order. (Empty: nothing built yet.)
   0 fail, interference none).  No package change in G.1c; the FAST
   subset ran on G.1b's design.py change ('31 passed in 574.87 s', that
   rung's run).
+
+### Rung G.2 - the dynamic solver on guides, calibration carried over (2026-11-07)
+
+Passed on attempt 2.  Attempt 1 (parked as out/rungG.2-attempt1-*.patch)
+built the guided contact and passed every guided calibration case but
+4.3c's tackle, at 3 - 6 x the mesh path's cost a substep; attempt 2 found
+why the tackle failed (the guided body's sharp edges) and why the
+substep was dear (no culling), and landed both.
+
+- What was built.  The solver's cord contact queries on a guided body
+  ask its guides (involve/_guide_contact.py, float64: the refresh,
+  speculative entry, push-out, catch, slip planes, creases, seats, the
+  adaptive substep's prospective holds and the lay's contacts); a body
+  with no guides runs the same code as before.  The helix's crest (tube,
+  walls, land: the whole grooved barrel one guide).  check._FacePoints
+  (guides_on_mesh on long-faced meshes: rung 1.1's 4096-gon 58 s, not
+  ~18 min).  design._ripple re-derived for a helix-guided drum (class 8:
+  the chord over the crest corner, the same spacing (1 - cos(fleet/2))
+  EA / run; the guide removes no chord, mk2's open item stands).
+  guides.GuideQuery (MeshQuery's interface over guides).  levelG's guided
+  makers for every ladder scene below, guides_on_mesh silent on each (the
+  drum's helix trimmed two mesh columns short of each groove end, as
+  mk2's exporter does).  The phantom-wrap fix of rung 4.4b
+  (solver.slot_crosses, PHANTOM_DEPTH; test_4_4b_phantom_wrap, which
+  fails at the code before it, 'active [1, 1, 1]').
+- Culling (attempt 2).  guides.bound_sphere puts a sphere round every
+  guide's patch (closed form; a rim round a cylinder from its curve's
+  samples padded by twice their spacing) and every guide search skips a
+  guide whose sphere is further than what it keeps (the nearest so far,
+  a seat's band, a crease's reach): exact - |sd| is a distance to a point
+  of the patch - so the answers are attempt 1's to the bit (the 32 guided
+  ladder cases below reproduce attempt 1's printed numbers digit for
+  digit).  test_G_2_bound_sphere: every sample inside its sphere, and
+  k_guides_nearest (culled the same way) picks the same guide as the
+  unculled NumPy query.  4.3c's guided substep 180 -> 34.5 ms (to 30 ms,
+  before the change below), 4.3b's saddle 93 -> 16.8 ms.
+- Sharp edges keep their wraps (attempt 2; a boundary decision).  The
+  rung's premise was that every edge a cord turns over on a guided body
+  is a rounded primitive the particles rest on, so k_wrap_detect could
+  skip guided bodies.  r4 has sharp edges: the radial top holes come out
+  through A's and B's walls with sharp rims (the exporter's `rim` guides,
+  as built).  A cord turning over a sharp edge with its particles alone
+  cuts the corner on its chords: one particle at a time carries the bend,
+  its contact normal off the bisector, and the strand's tension jumps
+  across that particle.  Measured on the guided tackle (out/g2b_p5g.npz,
+  out/g2b_p4g.npz): symmetric at rest (U tensions 0.33 / 0.32 / 0.32 N),
+  then from the draw the tension over A's top hole read 0.093 -> 0.171 ->
+  0.144 -> 0.213 -> 0.161 N particle by particle, the drawn end the LOWER
+  (friction acting backwards), and the three columns' loads drifted apart
+  (column 0's U 0.10 N against 0.45 N at 24.5 ms) and swapped (1.26 N
+  against 0 at 29.2 ms): the unloaded loops lost B's base and B, at 57
+  mm/s, came back onto two of them - 5 -> 38 contacts in 9 substeps,
+  ACE_2's U particles at 13 m/s, B's held omega 22k -> 299k rad/s,
+  CouplingUnstable at 30.38 ms.  That is attempt 1's open question
+  answered: nothing released the loops, the columns' loads were never
+  shared the mesh run's way.  The mesh run at the same instant: 0.414 N
+  at the drawn end, 0.354 inside (the slip's direction), the three U's
+  0.35 N each, every rim a wrap.  So solver.guided_turns keeps the
+  wraps (rung 4.1, and 4.3c's C1 rim) on a guided body's SHARP mesh
+  features - every mesh vertex or edge not on the interior (pulled in by
+  4 x the tolerance, guides.interior) of a ROUNDED guide (cylinder / bore
+  of radius > 0, edge of radius_minor > 0, helix) within 2 x the mesh
+  deflection - and solver.guided_wrap_owned leaves a particle a wrap
+  carries to the wrap (the mesh path's wrap_owned, the same mesh query).
+  With it the guided tackle tracks the mesh run (24.5 ms: 0.413 / 0.353
+  N against 0.414 / 0.354; the three U's 0.35 N) and passes.  A wrap
+  against the exact `rim` curve (not its tessellation) is not built
+  (known limitations).  No ladder scene but the exporter's (solver.wrap
+  on: 4.3b, 4.3c) is affected: the level 1-3 scenes run with wraps off.
+- Bit-identity (CPU, INVOLVE_CPU=1, HEAD 'ccf29b7' vs this rung's tree,
+  culling, guided_turns and the phantom fix included;
+  out/g2b_bitid.txt): the FAST subset's trajectories identical file for
+  file (sha256 pulley 88fa0354a4fe8dfe, knot a4889484af5b5ce8,
+  determinism a320dc27f7ae51b0, atwood 71980b25fadf68db, tackle
+  152f4f9d9e13e73f) and P_8's every array identical, its meta differing
+  only by the scene's path (HEAD's copy reached the exporter through a
+  symlinked radiant-strike-mk2; equal once the prefix is replaced).
+- Passed on guides (GPU, out/g2b_gpu1.txt '32 passed, 34 deselected in
+  2679.07s', out/g2b_gpu2.txt '3 passed, 63 deselected in 3156.85s'):
+  capstan 90/180/540 deg x mu 0.05/0.10/0.30 within 5 % of e^(mu theta)
+  (worst sliding +3.65 %, holding +3.57 %; 540 deg, mu 0.30 / 0.10);
+  pulley (rise error 3.2e-7, tension (pulled - mass) / T 3.3e-5); knot
+  1.2 / 1.5 / 1.8 d hold 100 N with knot_through silent, 3 d passes and
+  it fires; lip at 440 mm/s on an edge guide, mu 0.10 / 0.30 (+2.19 /
+  +2.54 % mean, nothing on the wrong side); case 9 (capstan holding moved
+  -0.16 %, lip -1.6 %); 2.3's hang, steel and light (case 7's stretch
+  exact to 0.1 nm); 2.7 tackle mu 0 / 0.1 (speed +1.2e-6, ratio
+  1.1e-4); 2.8 collar centred / lean x mu 0 / 0.1; 2.4's drum on the
+  helix (payout -9.6e-5 against n sqrt((2 pi r)^2 + p^2); off_groove
+  silent, worst touch 131 um of 250); the fleet sweep (silent to 14.5
+  deg, the derived frictionless critical 11.64); climb_short
+  (cable_climb fires at 0.56 turns); class 8 on the helix (0.1369 N at
+  6.05 deg: REFUSE / NOTE as derived); determinism in process and across
+  2 processes (sha 1c30b310...).  4.3b's saddle on a guided B: (a) 0.398
+  of its bound (meshes 0.563), frictionless 0.432 (0.585); (b) +15..21 nm
+  of 73-75 allowed; (d) byte-identical.  4.3c's tackle on the guided
+  A-B-C: rate 2.001113 (+0.056 %, 1 %); T_h / T_a within 1.2 % of
+  _solve_cascade (10 %); A's pin ratio 1.147 / 1.176 / 1.166 against
+  1.164 (-1.5 / +1.0 / +0.1 %, 10 %), pin_ratio silent; the loops on
+  B's base every frame; events [].
+- Cost a substep, 4.3c's tackle (the rung's measure): meshes 35.4 ms
+  (rung 4.3c); guides 48.7 ms (38011 substeps, 1851 s; the same dt 2.5 -
+  4.7 us, the coupling's limit, not the contact's).  The expected large
+  drop is not there: a guided body still has wraps on its sharp edges
+  (k_wrap_detect queries its mesh) and the ownership test queries the
+  mesh beside the guides; B's 100 guides cost about as much as its BVH.
+  Without the wraps, culled, the substep was 34.5 ms - no cheaper than the
+  mesh's either.  What guides buy at G.2 is exactness (no faceted rims),
+  not speed; the speed of the fast path is G.3's (quasi-static steps,
+  no coupling limit), and a guided body without sharp edges (none on r4)
+  would skip the mesh entirely.  The guided test runs: 4.3c 1890 s
+  (meshes 1448 s), each saddle 561 - 704 s (export and meshing
+  included), the 32 others 2679 s together: over the 15-min budget, by
+  the coupling limit's substep count, which G.2 does not change.
+- The lay on guides (mk2's exporter): tried in attempt 1 and left - a
+  guide is a patch the cord runs on, not the part's boundary; a taut
+  relaxation crossing material no patch bounds (a slot's side walls, a
+  part's end) laid r4's ACE_1 0.63 mm into B and C (path_invalid on 32
+  segments).  The exporter lays on meshes (a comment at the lay says
+  why); mk2's export time stays its lays' (f 0.5: 15 - 27 min a cord).
+- Not done (carried): mk2 at f 0.5 and 1 (each a ~4.6 h meshed export at
+  ~12 GB); mk2's exporter writing the helix crest (its drum guide stops
+  37.5 deg up the groove wall; G.4's to close before the take-off is
+  measured on guides); the predicted-vs-laid fleet (21.5 vs 28.1 deg) on
+  mk2's helix guide (needs the mk2 export).

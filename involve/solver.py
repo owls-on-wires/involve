@@ -356,7 +356,22 @@ An edge counts only where the cord crosses it (its wrap point within the
 edge, give or take a cord radius): its line runs on past its ends, and
 far from them a line can cross a chord where there is no material (a
 phantom wrap; a safeguard - on rung 4.1's cascade it changed no
-substep).  Nominated by the samples' nearest feature alone it flipped between the
+substep).  That holds for whether a segment wraps at all, not only for
+which candidate it wraps (slot_crosses, rung 4.4b): with no candidate
+crossed and active, seg_slot's fallback to the first slot used to be
+measured anyway, and a slack blade string beside the skirt's bottom rim,
+its far end 83 um from the extended line of an edge it lay 0.3 mm beyond
+(450 um clear of the part, so inside the line's cord-radius cylinder),
+read 3.8 um shorter than its chord as that phantom switched on and off
+between the Newton passes: the passes diverged and threw 14 particles at
+20 - 100 m/s, 357 N in the string the next substep.  And an edge is a
+phantom for a segment one of whose ends lies deeper than PHANTOM_DEPTH r
+inside the line's cylinder beyond the edge's own extent: wrap_geom takes
+an end inside the cylinder as on it, which is not continuous with the
+chord as that end's wrap switches on (the same string 35 ms later, an end
+110 um inside the cylinder 284 um past an edge's end: 76 um over its
+chord at the first pass, the string thrown at 18 m/s).  A cord riding an
+edge's arc sinks fractions of a micron into the cylinder, never 0.1 r.  Nominated by the samples' nearest feature alone it flipped between the
 slanting edges either side of the bottom one (from a cord radius up,
 their secants stand nearer), whose lines pass 0.5 um under the cord:
 15-24 N on a 0.32 mm segment of 0.67 N cord.  (7) A wrap's friction is
@@ -418,6 +433,37 @@ a third of a substep.  And a knot's bead (a particle larger than a
 neighbour, is_bead) is never left to the wraps (wrap_owned): its wraps
 are at the cord's radius, so it is never on one, and its own contact is
 what seats it on a hole's sharp rim.
+
+Guides (rung G.2).  A body with guides (Body.guides: guides.py's
+analytic patches, proven on its mesh by check.guides_on_mesh) is met by
+its cords through the guides alone, never its mesh: the contact refresh,
+the speculative entry and catch, the push-out, the seats, the creases
+(k_cable_known's second wall) and the lay's contacts (k_lay_contacts) ask
+the nearest guide (_guide_contact.py, float64 throughout: the guide's
+answer is exact, so there is no float32 pick to recompute).  Each kernel
+branches on the body's (start, count) in `gofs`; the mesh path's
+arithmetic is untouched, so a scene with no guides runs bit-identically
+(proved on the CPU backend against the previous commit: rung G.2).  The
+seat on a guide: an answer from a patch's interior is a feature (a
+plane), and a round hole's edge - an aperture's inner circle, a rim's
+curve - is RING_N points with the edge's cone test.  Every guide query
+skips a guide whose bounding sphere is further than the answer kept
+(guides.bound_sphere; exact - _guide_contact, "Cost").  Wraps on a guided
+body (guided_turns): none on its rounded guides (a cylinder, a bore, a
+fillet, a rounded rim, a helix - the particles rest on them, their facets
+wrap nothing), and the wrap model of rung 4.1 kept on its SHARP edges -
+a hole's rim, a plane meeting a bore, a square corner - which are as sharp
+on the guides as on the mesh: a cord turning over a sharp edge with its
+particles alone cuts the corner on its chords, one particle at a time on
+the edge, its contact's normal off the bisector of the bend, and on r4's
+guided tackle the strands' tensions jumped by 30 - 70 % across that one
+particle at A's and B's top holes (rung G.2, attempt 1: the columns' loads
+drifted apart under the draw and B threw its loops, CouplingUnstable).
+A particle whose nearest mesh feature is such a wrapped edge is left to
+the wrap (guided_wrap_owned: the mesh path's wrap_owned, the same query),
+every other contact is the guides'.  The helix's crest (guides.py) makes a
+cord in a drum's groove held there by geometry alone: cable_off_groove
+reads where the cord is, it guards nothing.
 """
 
 import math
@@ -431,6 +477,9 @@ from . import gpu
 from .check import PathInvalid, path_invalid, start_checks, write_refusal  # noqa: F401 (PathInvalid: raised here, imported by callers)
 from .lay import LAY_TOUCH, cable_points, resample  # noqa: F401 (moved there, rungs P.2 / P.6; Solver uses them)
 from .scene import Scene, piecewise, segment_pretension
+from . import _guide_contact as gc
+from ._guides_warp import GuideW, to_warp as guides_to_warp
+from .guides import compile_guide, interior as guide_interior, query as guide_query_np
 
 wp = gpu.warp()
 # No autodiff anywhere in the solver: without the adjoint kernels Warp
@@ -525,6 +574,7 @@ SEAT_TOUCH = wp.constant(f64(0.02))
 SEAT_FEATURE_EPS = wp.constant(wp.float32(1e-5))
 # seat_holds tests a force against a seat's cone in this many directions
 SEAT_DIRS = 32
+assert gc.SEAT_DIRS == SEAT_DIRS        # the guides' seat_holds (rung G.2) tests the same directions
 vec_dirs = wp.types.vector(length=SEAT_DIRS, dtype=wp.float32)
 # The explicit cable-to-body coupling (step 5) is symplectic Euler on the
 # body against the cord's axial spring: in theory stable only while
@@ -1399,6 +1449,50 @@ def slot_geom(j: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o:
     return wrap_geom(xa, xb, o, e, vec3d(), r)
 
 
+# How deep inside an edge line's cord-radius cylinder (a fraction of the
+# radius) a segment's end may lie beyond the edge's own extent before the
+# edge is a phantom for it (slot_crosses, rung 4.4b).
+PHANTOM_DEPTH = wp.constant(f64(0.1))
+
+
+@wp.func
+def slot_crosses(j: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
+                 wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), r: f64,
+                 X: wp.array(dtype=vec3d), Q: wp.array(dtype=wp.quatd)):
+    """1 if candidate slot j's feature is one segment (xa, xb) can wrap: a
+    vertex, or an edge whose wrap point lies within the edge, give or take
+    a cord radius, and neither of whose ends lies deep inside the line's
+    cylinder beyond the edge's ends.  An edge's line runs on past its ends,
+    and far from them it can cross a segment's chord where there is no
+    material at all (a phantom wrap); 0 for an empty slot."""
+    b = wrap_b[j]
+    if b < 0:
+        return 0
+    le = wrap_m[j][0, 0]
+    if le > f64(0.0):
+        ow = body_point(X[b], Q[b], wrap_o[j])
+        ew = wp.quat_rotate(Q[b], wrap_e[j])
+        za = wp.dot(ew, xa - ow)
+        zb = wp.dot(ew, xb - ow)
+        sw = f64(0.5) * (za + zb)
+        if sw < -r or sw > le + r:
+            return 0
+        # an end deep inside the line's cylinder of radius r where the line
+        # runs past the edge (rung 4.4b): there is no edge there, and
+        # wrap_geom, which takes an end inside the cylinder as on it, is
+        # not continuous with the chord as such an end's wrap switches on -
+        # a slack string beside the skirt's bottom rim, its end 110 um
+        # inside the cylinder 284 um past the edge's end, read 76 um longer
+        # than its chord at the first Newton pass.  A cord riding an edge's
+        # arc sinks only fractions of a micron into it (wrap_end).
+        deep = r * (f64(1.0) - PHANTOM_DEPTH)
+        if (za < f64(0.0) or za > le) and wp.length((xa - ow) - ew * za) < deep:
+            return 0
+        if (zb < f64(0.0) or zb > le) and wp.length((xb - ow) - ew * zb) < deep:
+            return 0
+    return 1
+
+
 @wp.func
 def seg_slot(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d),
              wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d), r: f64,
@@ -1421,17 +1515,9 @@ def seg_slot(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: 
         b = wrap_b[j]
         if b < 0:
             continue
-        # an edge counts only where the cord crosses it - its wrap point
-        # within the edge, give or take a cord radius: its line runs on
-        # past its ends, and far from them it can cross a segment's chord
-        # where there is no material at all (a phantom wrap)
-        le = wrap_m[j][0, 0]
-        if le > f64(0.0):
-            ow = body_point(X[b], Q[b], wrap_o[j])
-            ew = wp.quat_rotate(Q[b], wrap_e[j])
-            sw = f64(0.5) * (wp.dot(ew, xa - ow) + wp.dot(ew, xb - ow))
-            if sw < -r or sw > le + r:
-                continue
+        # an edge counts only where the cord crosses it (slot_crosses)
+        if slot_crosses(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q) == 0:
+            continue
         wa, Lw, ga, gb, pw, al = slot_geom_plain(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
         if wa != 0 and Lw > best_L:
             best_L = Lw
@@ -1447,6 +1533,15 @@ def seg_wrap(i: int, xa: vec3d, xb: vec3d, wrap_b: wp.array(dtype=int), wrap_o: 
     it is measured round there (seg_slot), its body at pose (X, Q):
     wrap_geom's answer; inactive if it has none."""
     j = seg_slot(i, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
+    # seg_slot falls back to the first slot when no candidate is active
+    # and crossed; a phantom there must not wrap either (rung 4.4b: a
+    # slack blade string's segment beside the skirt's bottom rim, one end
+    # 83 um from the line of a rim edge it lay 0.3 mm beyond the end of -
+    # 450 um clear of the part - read 3.8 um shorter than its chord as the
+    # wrap switched on, and the Newton passes threw the string at 100 m/s)
+    if slot_crosses(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q) == 0:
+        zero = vec3d()
+        return int(0), f64(0.0), zero, zero, zero, f64(0.0)
     return slot_geom(j, xa, xb, wrap_b, wrap_o, wrap_e, wrap_m, r, X, Q)
 
 
@@ -1702,6 +1797,28 @@ def wrap_owned(pl: vec3d, b: int, face: int, sd: f64, r: f64, own_depth: f64, mv
     if fturn[6 * (face_off[b] + face) + feat - 1] < WRAP_MIN_TURN:
         return 0
     return 1
+
+
+@wp.func
+def guided_wrap_owned(i: int, pl: vec3d, b: int, r: f64, reach: f64, own_depth: f64, rad: wp.array(dtype=f64),
+                      mesh: wp.array(dtype=wp.uint64), mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
+                      vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
+                      fturn: wp.array(dtype=f64)):
+    """wrap_owned for a particle near a GUIDED body (rung G.2): the body's
+    wraps are on its sharp edges only (guided_turns), and a particle whose
+    nearest mesh feature is one of them is left to the wraps exactly as on
+    the mesh path - the same mesh query, the same test - so the guides
+    answer every contact but the ones a wrap carries.  0 with wraps off
+    (own_depth < 0) or for a bead (is_bead: its own contact seats it)."""
+    if own_depth < f64(0.0):
+        return 0
+    if is_bead(i, rad) != 0:
+        return 0
+    q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pl), wp.float32(reach))
+    if not q.result:
+        return 0
+    sd, dirn, cl = face_distance(pl, b, q.face, mverts, mfaces, vert_off, face_off, fpn)
+    return wrap_owned(pl, b, q.face, sd, r, own_depth, mverts, mfaces, vert_off, face_off, fpn, fturn)
 
 
 @wp.func
@@ -3126,7 +3243,8 @@ def k_cable_known(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), ctype: wp.
                   dt: f64, theta: f64, dv_known: wp.array(dtype=vec3d), cnormal: wp.array(dtype=vec3d),
                   dv_slip: wp.array(dtype=vec3d), cn_slip: wp.array(dtype=vec3d),
                   dv: wp.array(dtype=vec3d), use_iter: int, cub: wp.array(dtype=vec3d),
-                  crease: int, cn2_slip: wp.array(dtype=vec3d), cdrop: wp.array(dtype=int)):
+                  crease: int, cn2_slip: wp.array(dtype=vec3d), cdrop: wp.array(dtype=int),
+                  gofs: wp.array(dtype=int), guides: wp.array(dtype=GuideW)):
     """The velocity change every constrained particle must make this substep
     so that it lands where it must: pinned/stuck particles on their body
     point; slipping ones on the (moving) surface, normal direction only;
@@ -3189,6 +3307,33 @@ def k_cable_known(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), ctype: wp.
                 xe = x[i] + (v[i] + dv[i] * theta) * dt
             pl1 = body_local(X[b], Q[b], xe)
             pm = pl0 * (f64(1.0) - theta) + pl1 * theta
+            if gofs[2 * b + 1] > 0:
+                # a guided body (rung G.2): the nearest guide's plane, and
+                # a crease's second wall from its guides (_guide_contact)
+                gj, gh = gc.g_nearest(pm, b, gofs, guides)
+                if wp.abs(gh.sd) <= rad[i] + margin:
+                    ns = wp.quat_rotate(Q[b], gh.n)
+                    ps = body_point(X[b], Q[b], gh.cp + gh.n * rad[i])
+                    if crease != 0 and cdrop[i] == 0:
+                        gfound, gn2l, gp2l = gc.g_crease(pm, b, gh.n, rad[i], gofs, guides, SEAT_TOUCH, SEAT_COS)
+                        gn2 = wp.quat_rotate(Q[b], gn2l)
+                        gcc = wp.dot(ns, gn2)
+                        gdet = f64(1.0) - gcc * gcc
+                        if gfound != 0 and gdet > CREASE_MIN_DET:
+                            gp2 = body_point(X[b], Q[b], gp2l)
+                            ga1 = wp.dot(ps - x[i], ns)
+                            ga2 = wp.dot(gp2 - x[i], gn2)
+                            gal = (ga1 - gcc * ga2) / gdet
+                            gbe = (ga2 - gcc * ga1) / gdet
+                            cn_slip[i] = ns
+                            cn2_slip[i] = gn2
+                            dv_slip[i] = ((ns * gal + gn2 * gbe) / dt - v[i]) / theta
+                            dv_known[i] = (u / dt - v[i]) / theta
+                            return
+                cn_slip[i] = ns
+                dv_slip[i] = (ns * (wp.dot(ps - x[i], ns)) / dt - v[i]) / theta
+                dv_known[i] = (u / dt - v[i]) / theta
+                return
             q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pm), wp.float32(rad[i] + margin))
             if q.result:
                 # the closest feature's plane, never a seat's (rung 1.5): a
@@ -3256,12 +3401,19 @@ def seat_slips(i: int, x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: w
                mu: f64, rad: wp.array(dtype=f64), mesh: wp.array(dtype=wp.uint64),
                mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
-               margin: f64):
+               margin: f64, gofs: wp.array(dtype=int), guides: wp.array(dtype=GuideW)):
     """k_friction_update's test for a stuck particle in a seat: 1 if the
     seat (seat_holds, friction mu) cannot supply its reaction R at the
-    iterate's end point, 0 if it can (or nothing is found there)."""
+    iterate's end point, 0 if it can (or nothing is found there).  On a
+    guided body (rung G.2) the guides' seat (_guide_contact.g_seat_holds)."""
     xi = x[i] + (v[i] + dv[i] * theta) * dt
     plh = body_local(X[b], Q[b], xi)
+    if gofs[2 * b + 1] > 0:
+        gj, gh = gc.g_nearest(plh, b, gofs, guides)
+        if wp.abs(gh.sd) > rad[i] + margin:
+            return 0
+        return 1 - gc.g_seat_holds(plh, b, gj, rad[i], wp.quat_rotate_inv(Q[b], R), mu, gofs, guides, SEAT_BAND,
+                                   SEAT_TOUCH)
     qh = wp.mesh_query_point_sign_normal(mesh[b], to_f32(plh), wp.float32(rad[i] + margin))
     if not qh.result:
         return 0
@@ -3286,7 +3438,7 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
                       vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
                       margin: f64, cn2_used: wp.array(dtype=vec3d), cdrop: wp.array(dtype=int),
                       wrap_b: wp.array(dtype=int), wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d),
-                      wrap_m: wp.array(dtype=mat44d)):
+                      wrap_m: wp.array(dtype=mat44d), gofs: wp.array(dtype=int), guides: wp.array(dtype=GuideW)):
     """One pass of the Coulomb friction iteration (rungs 1.2, 1.4), between
     two solves of the same substep.  From the trial solve: each contact
     particle's constraint force R (the residual of its row, less its sliding
@@ -3411,7 +3563,7 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
             # a frictionless seat (rung 1.5) holds by its geometry alone
             # (seat_holds at mu 0); a pull it cannot hold slips the particle
             if seat_slips(i, x, v, dv, dt, theta, b, X, Q, R, f64(0.0), rad, mesh, mverts, mfaces, vert_off,
-                          face_off, fpn, margin) != 0:
+                          face_off, fpn, margin, gofs, guides) != 0:
                 ctype[i] = C_SLIP
                 cfmode[i] = 0
                 fric_force[i] = vec3d()
@@ -3500,7 +3652,7 @@ def k_friction_update(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp
             # (seat_holds) - not while |Rt| <= mu N about one normal: a bead
             # on a rim is pushed by the whole rim at once.
             slips = seat_slips(i, x, v, dv, dt, theta, b, X, Q, R, mu, rad, mesh, mverts, mfaces, vert_off,
-                               face_off, fpn, margin)
+                               face_off, fpn, margin, gofs, guides)
         if slips != 0 and rl > f64(0.0):
             ctype[i] = C_SLIP
             cfmode[i] = 1
@@ -3529,7 +3681,8 @@ def k_contact_catch(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
                     mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                     vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
                     fown: wp.array(dtype=int), margin: f64, cfmode: wp.array(dtype=int), ckt: wp.array(dtype=f64),
-                    cn2_slip: wp.array(dtype=vec3d), own_depth: f64, fturn: wp.array(dtype=f64)):
+                    cn2_slip: wp.array(dtype=vec3d), own_depth: f64, fturn: wp.array(dtype=f64),
+                    gofs: wp.array(dtype=int), guides: wp.array(dtype=GuideW)):
     """Between passes (rung 1.4): a free particle whose iterate ends inside a
     body - closer to its surface than its radius - becomes a slipping
     contact, held to the tangent plane at its end's closest point, so the
@@ -3568,6 +3721,20 @@ def k_contact_catch(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
         if wp.length(xe - X[b]) > bound[b] + r + margin:
             continue
         pl = body_local(X[b], Q[b], xe)
+        if gofs[2 * b + 1] > 0:
+            # a guided body (rung G.2): its nearest guide, unless a wrap
+            # on one of its sharp edges carries the particle
+            gj, gh = gc.g_nearest(pl, b, gofs, guides)
+            if wp.abs(gh.sd) > r + margin:
+                continue
+            if guided_wrap_owned(i, pl, b, r, r + margin, own_depth, rad, mesh, mverts, mfaces, vert_off, face_off,
+                                 fpn, fturn) != 0:
+                continue
+            if r - gh.sd > best_depth:
+                best_depth = r - gh.sd
+                best = b
+                best_face = gj
+            continue
         q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pl), wp.float32(r + margin))
         if not q.result:
             continue
@@ -3585,8 +3752,16 @@ def k_contact_catch(x: wp.array(dtype=vec3d), v: wp.array(dtype=vec3d), dv: wp.a
     # once the closest feature says it entered - the seat's gathering is the
     # costly part of a query)
     plb = body_local(X[best], Q[best], xe)
-    sdb, best_dir, best_cl, seated = contact_query(plb, best, best_face, r, mesh[best], mverts, mfaces, vert_off, face_off,
-                                           fpn, fown)
+    sdb = f64(0.0)
+    best_dir = vec3d()
+    best_cl = vec3d()
+    seated = int(0)
+    if gofs[2 * best + 1] > 0:
+        sdb, best_dir, best_cl, seated = gc.g_contact_query(plb, best, best_face, r, gofs, guides, SEAT_BAND,
+                                                            SEAT_TOUCH, SEAT_COS, SEAT_SPAN)
+    else:
+        sdb, best_dir, best_cl, seated = contact_query(plb, best, best_face, r, mesh[best], mverts, mfaces, vert_off,
+                                                       face_off, fpn, fown)
     n = wp.quat_rotate(Q[best], best_dir)
     land = best_cl + best_dir * r
     ctype[i] = C_SLIP
@@ -3658,7 +3833,8 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
                         c_end: wp.array(dtype=int), l0: wp.array(dtype=f64), EA: wp.array(dtype=f64),
                         mass: wp.array(dtype=f64), g: vec3d, wrap_b: wp.array(dtype=int),
                         wrap_o: wp.array(dtype=vec3d), wrap_e: wp.array(dtype=vec3d), wrap_m: wp.array(dtype=mat44d),
-                        own_depth: f64, fturn: wp.array(dtype=f64)):
+                        own_depth: f64, fturn: wp.array(dtype=f64), gofs: wp.array(dtype=int),
+                        guides: wp.array(dtype=GuideW)):
     """After the cable solve: refresh every particle's contact.  A particle in
     contact: read its reaction; a pull away from the surface releases it
     (stick and slip were settled inside the substep by k_friction_update;
@@ -3715,6 +3891,20 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
         if wp.length(x[i] - X[b]) > bound[b] + r + margin:
             continue
         pl = body_local(X[b], Q[b], x[i])
+        if gofs[2 * b + 1] > 0:
+            # a guided body (rung G.2): its nearest guide, unless a wrap
+            # on one of its sharp edges carries the particle
+            gj, gh = gc.g_nearest(pl, b, gofs, guides)
+            if wp.abs(gh.sd) > r + margin:
+                continue
+            if guided_wrap_owned(i, pl, b, r, r + margin, own_depth, rad, mesh, mverts, mfaces, vert_off, face_off,
+                                 fpn, fturn) != 0:
+                continue
+            if r - gh.sd > best_depth:
+                best_depth = r - gh.sd
+                best = b
+                best_face = gj
+            continue
         q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pl), wp.float32(r + margin))
         if not q.result:
             continue
@@ -3726,12 +3916,20 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
             best_depth = depth
             best = b
             best_face = q.face
+    seated = int(0)
     if best >= 0:
         # the chosen body's contact, a seat's if the particle is seated
         # (contact_query), queried once, for that body only
         plb = body_local(X[best], Q[best], x[i])
-        sdb, dirb, clb, seated = contact_query(plb, best, best_face, r, mesh[best], mverts, mfaces, vert_off, face_off,
-                                       fpn, fown)
+        sdb = f64(0.0)
+        dirb = vec3d()
+        clb = vec3d()
+        if gofs[2 * best + 1] > 0:
+            sdb, dirb, clb, seated = gc.g_contact_query(plb, best, best_face, r, gofs, guides, SEAT_BAND, SEAT_TOUCH,
+                                                        SEAT_COS, SEAT_SPAN)
+        else:
+            sdb, dirb, clb, seated = contact_query(plb, best, best_face, r, mesh[best], mverts, mfaces, vert_off,
+                                                   face_off, fpn, fown)
         best_depth = r - sdb
         best_n = wp.quat_rotate(Q[best], dirb)
         best_land = clb + dirb * r
@@ -3784,8 +3982,13 @@ def k_particle_contacts(x: wp.array(dtype=vec3d), xp: wp.array(dtype=vec3d), v: 
                 d2 = x[i] - x[i - 1]
                 Fc = Fc - wp.normalize(d2) * (EA[i - 1] * wp.max(wp.length(d2) / l0[i - 1] - f64(1.0), f64(0.0)))
             Fs = wp.quat_rotate_inv(Q[best], -Fc)
-            if seat_holds(plb, best, best_face, r, Fs, f64(0.0), mesh[best], mverts, mfaces, vert_off,
-                          face_off, fpn) != 0:
+            holds = int(0)
+            if gofs[2 * best + 1] > 0:
+                holds = gc.g_seat_holds(plb, best, best_face, r, Fs, f64(0.0), gofs, guides, SEAT_BAND, SEAT_TOUCH)
+            else:
+                holds = seat_holds(plb, best, best_face, r, Fs, f64(0.0), mesh[best], mverts, mfaces, vert_off,
+                                   face_off, fpn)
+            if holds != 0:
                 t = C_STICK
                 fric_force[i] = vec3d()
                 ckt[i] = f64(0.0)
@@ -3902,7 +4105,7 @@ def k_lay_contacts(x: wp.array(dtype=vec3d), laid: wp.array(dtype=int), rad: wp.
                    mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                    vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
                    fown: wp.array(dtype=int), mu_table: wp.array2d(dtype=f64), band: f64, own_depth: f64,
-                   fturn: wp.array(dtype=f64)):
+                   fturn: wp.array(dtype=f64), gofs: wp.array(dtype=int), guides: wp.array(dtype=GuideW)):
     """At construction, for the particles of cables laid at a tension
     (Cable.pretension, rung 2.4): one laid within `band` of touching a
     body (or inside it) starts as a contact on it - stuck, at rest, unless
@@ -3929,6 +4132,20 @@ def k_lay_contacts(x: wp.array(dtype=vec3d), laid: wp.array(dtype=int), rad: wp.
         if wp.length(x[i] - X[b]) > bound[b] + r + band:
             continue
         pl = body_local(X[b], Q[b], x[i])
+        if gofs[2 * b + 1] > 0:
+            # a guided body (rung G.2): its nearest guide, unless a wrap
+            # on one of its sharp edges carries the particle
+            gj, gh = gc.g_nearest(pl, b, gofs, guides)
+            if wp.abs(gh.sd) > r + band:
+                continue
+            if guided_wrap_owned(i, pl, b, r, r + band, own_depth, rad, mesh, mverts, mfaces, vert_off, face_off,
+                                 fpn, fturn) != 0:
+                continue
+            if r - gh.sd > best_depth:
+                best_depth = r - gh.sd
+                best = b
+                best_face = gj
+            continue
         q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pl), wp.float32(r + band))
         if not q.result:
             continue
@@ -3943,8 +4160,16 @@ def k_lay_contacts(x: wp.array(dtype=vec3d), laid: wp.array(dtype=int), rad: wp.
     if best < 0 or best_depth < -band:
         return
     plb = body_local(X[best], Q[best], x[i])
-    sdb, dirb, clb, seated = contact_query(plb, best, best_face, r, mesh[best], mverts, mfaces, vert_off, face_off,
-                                           fpn, fown)
+    sdb = f64(0.0)
+    dirb = vec3d()
+    clb = vec3d()
+    seated = int(0)
+    if gofs[2 * best + 1] > 0:
+        sdb, dirb, clb, seated = gc.g_contact_query(plb, best, best_face, r, gofs, guides, SEAT_BAND, SEAT_TOUCH,
+                                                    SEAT_COS, SEAT_SPAN)
+    else:
+        sdb, dirb, clb, seated = contact_query(plb, best, best_face, r, mesh[best], mverts, mfaces, vert_off,
+                                               face_off, fpn, fown)
     land = clb + dirb * r
     x[i] = body_point(X[best], Q[best], land)
     t = C_STICK
@@ -4076,7 +4301,8 @@ def k_prospective_holds(x: wp.array(dtype=vec3d), ctype: wp.array(dtype=int), cb
                         mesh: wp.array(dtype=wp.uint64), bound: wp.array(dtype=f64),
                         mverts: wp.array(dtype=vec3d), mfaces: wp.array(dtype=int),
                         vert_off: wp.array(dtype=int), face_off: wp.array(dtype=int), fpn: wp.array(dtype=vec3d),
-                        margin: f64, out_type: wp.array(dtype=int), out_body: wp.array(dtype=int)):
+                        margin: f64, out_type: wp.array(dtype=int), out_body: wp.array(dtype=int),
+                        gofs: wp.array(dtype=int), guides: wp.array(dtype=GuideW)):
     """The adaptive substep's decision (rung P.7, Solver.coupling_omega):
     the contacts the coming substeps can hold a particle by, not only the
     ones it holds now.  A free particle within the contact margin of a
@@ -4105,6 +4331,14 @@ def k_prospective_holds(x: wp.array(dtype=vec3d), ctype: wp.array(dtype=int), cb
         if wp.length(x[i] - X[b]) > bound[b] + r + margin:
             continue
         pl = body_local(X[b], Q[b], x[i])
+        if gofs[2 * b + 1] > 0:
+            gj, gh = gc.g_nearest(pl, b, gofs, guides)       # a guided body (rung G.2)
+            if wp.abs(gh.sd) > r + margin:
+                continue
+            if gh.sd - r <= margin and gh.sd < best_d:
+                best_d = gh.sd
+                best = b
+            continue
         q = wp.mesh_query_point_sign_normal(mesh[b], to_f32(pl), wp.float32(r + margin))
         if not q.result:
             continue
@@ -5050,6 +5284,56 @@ def feature_turns(tm):
     return out.reshape(-1)
 
 
+def guided_turns(tm, guides, com, deflection):
+    """feature_turns for a body with guides (rung G.2): the same turns,
+    zero for every mesh feature lying on a ROUNDED guide - a cylinder or a
+    bore of radius > 0, an edge of radius_minor > 0 (a fillet, a rounded
+    rim), a helix - pulled in from its boundaries (guides.interior) by 4 x
+    the guides' tolerance (2 x the mesh deflection, check.guides_on_mesh):
+    a vertex within that tolerance of such a patch's interior is on it, an
+    edge both of whose ends are.  The particles rest on a rounded guide, so
+    its facets wrap nothing; but a SHARP edge of the part - a hole's rim
+    (kind rim), a plane meeting a bore, a slot's square corner - is sharp
+    on the guides as on the mesh, and a cord turning over it with its
+    particles alone cuts the corner on its chords: r4's guided tackle (rung
+    G.2, attempt 1) put one particle at a time on the sharp rims of A's and
+    B's top holes, the contact's normal off the bisector of the cord's
+    bend, and the strands' tensions jumped by 30 - 70 % across a single
+    particle there (0.093 -> 0.171 -> 0.144 -> 0.213 N over A's top hole,
+    the drawn end the LOWER) - the columns' loads drifted apart under the
+    draw and B threw its loops (CouplingUnstable at 30.4 ms).  So the
+    wraps (rung 4.1) stay on a guided body's sharp edges, as the mesh
+    path has them; `deflection` None (a scene that declares none) masks
+    nothing."""
+    ft = feature_turns(tm).reshape(-1, 6)
+    if not deflection:
+        return ft.reshape(-1)
+    tol = 2.0 * float(deflection)
+    rounded = []
+    for g in guides:
+        k = g["kind"]
+        if (k in ("cylinder", "bore") and float(g["radius"]) > 0) or k == "helix" or (
+                k == "edge" and float(g.get("radius_minor") or 0) > 0):
+            gi = guide_interior(g, 4.0 * tol)
+            if gi is not None:
+                G = compile_guide(gi)
+                G["p"] = G["p"] - com
+                G["sp"] = G["sp"] - com
+                rounded.append(G)
+    if not rounded:
+        return ft.reshape(-1)
+    V = np.asarray(tm.vertices, float)
+    on = np.zeros(len(V), bool)
+    for G in rounded:
+        on |= np.abs(guide_query_np(G, V)[0]) <= tol
+    F = np.asarray(tm.faces, np.int64)
+    for k in range(3):
+        ft[:, k] = np.where(on[F[:, k]], 0.0, ft[:, k])
+    for k, (a, b) in enumerate(((0, 1), (0, 2), (1, 2))):
+        ft[:, 3 + k] = np.where(on[F[:, a]] & on[F[:, b]], 0.0, ft[:, 3 + k])
+    return ft.reshape(-1)
+
+
 def rim_neighbours(tm):
     """For each face, twelve vertex indices (rung 4.3c, slot_line): for each
     of its three edges in face_feature's order (ab, ac, bc; entries 2 x
@@ -5253,6 +5537,7 @@ class Solver:
         X, Q, kind, inv_m, I_b, invI_b, axis, bound, mesh_id, bmat = [], [], [], [], [], [], [], [], [], []
         mverts, mfaces, vert_off, face_off, fpns = [], [], [], [], []
         coms, fowns, fturns, rims, wrap_any = [], [], [], [], []
+        gofs, gall = [], []                # rung G.2: each body's guides (start, count) and the compiled guides
         wrap_on = bool(self.settings.wrap)
         jpts, plays = [], []
         for b in sc.bodies:
@@ -5285,9 +5570,17 @@ class Solver:
                 fpns.append(pseudo_normals(tm))
                 fowns.append(feature_shares(tm))
                 # the features' turns, for the wraps (rung 4.1; zero - nothing wraps - with them off,
-                # or on a body whose Body.wrap is False: rung 4.4a)
+                # or on a body whose Body.wrap is False: rung 4.4a; on a
+                # body with guides, only its sharp edges: the cords rest on
+                # its rounded guides, never on their facets - guided_turns,
+                # rung G.2)
                 wrap_b_on = wrap_on and getattr(b, "wrap", True)
-                fturns.append(feature_turns(tm) if wrap_b_on else np.zeros(6 * len(tm.faces)))
+                if not wrap_b_on:
+                    fturns.append(np.zeros(6 * len(tm.faces)))
+                elif b.guides:
+                    fturns.append(guided_turns(tm, b.guides, com, sc.mesh_deflection))
+                else:
+                    fturns.append(feature_turns(tm))
                 # each sharp edge's rim neighbours (rung 4.3c, slot_line)
                 rims.append(rim_neighbours(tm) if wrap_b_on else np.full(12 * len(tm.faces), -1, np.int32))
                 # whether the body has any wrap feature at all (rung 4.4a):
@@ -5306,6 +5599,19 @@ class Solver:
                 bound.append(0.0)
                 wrap_any.append(0)
             self.trimeshes.append(tm)
+            # the body's guides (rung G.2), in the solver's body frame (its
+            # origin at the com, as the mesh above): every cord contact on
+            # it asks them, not the mesh (_guide_contact)
+            gofs += [len(gall), len(b.guides or [])]
+            if b.guides:
+                if tm is None:
+                    raise ValueError(f"body {b.name}: guides need the body's mesh (its bound, body-body "
+                                     f"contact, guides_on_mesh)")
+                for gd in b.guides:
+                    G = compile_guide(gd)
+                    G["p"] = G["p"] - com
+                    G["sp"] = G["sp"] - com
+                    gall.append(G)
             coms.append(com)
             q = np.asarray(b.quaternion, float)
             X.append(np.asarray(b.position, float) + quat_rotate(q, com))
@@ -5340,6 +5646,12 @@ class Solver:
         rn = np.concatenate(rims) if rims else np.full(12, -1, np.int32)
         self.rim_nb = wp.array(rn.astype(np.int32), dtype=int, device=DEVICE)
         self.wrap_any = wp.array(np.array(wrap_any or [0], np.int32), dtype=int, device=DEVICE)
+        self.gofs = wp.array(np.array(gofs or [0, 0], np.int32), dtype=int, device=DEVICE)
+        self.n_guides = len(gall)
+        if not gall:
+            # a placeholder (never read: every body's count is 0)
+            gall = [compile_guide({"kind": "cylinder", "axis": [0, 0, 1], "radius": 1.0, "z0": 0.0, "z1": 1.0})]
+        self.guides = guides_to_warp(gall, DEVICE)
         self.vert_off = wp.array(np.array(vert_off or [0], np.int32), dtype=int, device=DEVICE)
         self.face_off = wp.array(np.array(face_off or [0], np.int32), dtype=int, device=DEVICE)
 
@@ -5743,7 +6055,7 @@ class Solver:
             self.x, wp.array(laid, dtype=int, device=DEVICE), self.rad, self.pmat, self.ctype, self.cbody,
             self.clocal, self.cnormal_local, self.cnormal, self.cseat, self.nb, self.X, self.Q, self.mesh_id,
             self.bound, self.bmat, self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown,
-            self.mu_table, LAY_TOUCH, self.wrap_own, self.fturn])
+            self.mu_table, LAY_TOUCH, self.wrap_own, self.fturn, self.gofs, self.guides])
         x = self.x.numpy().reshape(-1, 3)
         l0 = self.l0.numpy()
         wl = None
@@ -5974,7 +6286,7 @@ class Solver:
             wp.launch(k_prospective_holds, dim=n, device=DEVICE, inputs=[
                 self.x, ct, cb, self.rad, nb, self.X, self.Q, self.mesh_id, self.bound,
                 self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.settings.contact_margin,
-                self.pro_type, self.pro_body])
+                self.pro_type, self.pro_body, self.gofs, self.guides])
             ct, cb = self.pro_type, self.pro_body
         wp.launch(k_coupling_stiffness, dim=n, device=DEVICE, inputs=[
             self.x, ct, cb, self.cable_of, self.c_start, self.c_end, self.l0, self.EA,
@@ -6268,7 +6580,7 @@ class Solver:
                 self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown,
                 self.settings.contact_margin, dt, th, self.dv_known, self.cnormal, self.dv_slip, self.cn_slip, self.dv]
             crease = int(bool(self.settings.crease))
-            known_tail = [crease, self.cn2_slip, self.cdrop]
+            known_tail = [crease, self.cn2_slip, self.cdrop, self.gofs, self.guides]
             wp.launch(k_cable_known, dim=n, device=DEVICE, inputs=known_inputs + [0, self.cub] + known_tail)
             # The passes (rungs 1.2, 1.4): trial solves, each followed by a
             # contact update from its result - release / stick -> slip and
@@ -6313,7 +6625,7 @@ class Solver:
                     self.l0, self.EA, self.mass, g, dt, th, int(it < passes - FREEZE),
                     self.cseat, self.rad, self.mesh_id, self.mverts, self.mfaces, self.vert_off, self.face_off,
                     self.fpn, self.settings.contact_margin, self.cn2_used, self.cdrop,
-                    self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m])
+                    self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m, self.gofs, self.guides])
                 if self.wrap_on and nb:
                     # the wraps' friction dampers from this trial (rung 4.1)
                     wp.launch(k_wrap_friction, dim=n, device=DEVICE, inputs=[
@@ -6327,7 +6639,7 @@ class Solver:
                         self.dv_slip, self.cn_slip, nb, self.X, self.Q, self.mesh_id, self.bound,
                         self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown,
                         self.settings.contact_margin, self.cfmode, self.ckt, self.cn2_slip, self.wrap_own,
-                        self.fturn])
+                        self.fturn, self.gofs, self.guides])
             # cn_used: the normal each particle's last solve constrained
             # (the slip plane's for a slipping one), which its reaction is along.
             wp.launch(k_cable_apply, dim=n, device=DEVICE, inputs=[
@@ -6344,7 +6656,8 @@ class Solver:
                     self.mverts, self.mfaces, self.vert_off, self.face_off, self.fpn, self.fown, self.mu_table,
                     self.settings.contact_margin, self.settings.release_margin, self.cfmode, self.ckt, self.cslide,
                     self.cseat, self.cable_of, self.c_start, self.c_end, self.l0, self.EA, self.mass, g,
-                    self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m, self.wrap_own, self.fturn])
+                    self.wrap_b, self.wrap_o, self.wrap_e, self.wrap_m, self.wrap_own, self.fturn,
+                    self.gofs, self.guides])
         if nb:
             wp.launch(k_bodies_finalize, dim=nb, device=DEVICE, inputs=[
                 self.kind, self.X, self.Q, self.Xp, self.Qp, self.V, self.W, self.axis, self.angle, dt, decay,

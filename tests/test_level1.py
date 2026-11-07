@@ -11,7 +11,13 @@ from involve.solver import Solver
 
 
 def test_1_1_pulley(tmp_path):
-    """Rung 1.1, calibration case 2: a cable over a frictionless fixed
+    """Rung 1.1, calibration case 2 (check_pulley says what and why)."""
+    check_pulley(str(tmp_path))
+
+
+def check_pulley(folder, make=level1.pulley):
+    """Rung 1.1, calibration case 2, on the scene `make` builds (level1.pulley;
+    rung G.2 runs it on a cylinder guide, levelG.pulley): a cable over a frictionless fixed
     cylinder, one end pulled by a prescribed displacement, a mass on the
     other.  Motion out equals motion in within 0.1 %; tension is equal on
     both sides within 0.1 %.
@@ -38,7 +44,7 @@ def test_1_1_pulley(tmp_path):
     mass rings at ~60 Hz and does so on both sides at once).  The raw
     maximum is printed for the record.  The tolerance is the ladder's,
     0.1 %, at every window."""
-    sc, ans = level1.pulley(str(tmp_path))
+    sc, ans = make(folder)
     sol = Solver(sc)
     sol.advance(ans["settle"])
     z_ref = -ans["radius"]
@@ -91,7 +97,13 @@ CAPSTAN = [(w, mu) for w in (90.0, 180.0, 540.0) for mu in (0.05, 0.10, 0.30)]
 
 @pytest.mark.parametrize("wrap,mu", CAPSTAN, ids=[f"{w:.0f}deg-mu{mu:.2f}" for w, mu in CAPSTAN])
 def test_1_2_capstan(tmp_path, wrap, mu):
-    """Rung 1.2, calibration case 1: the capstan.  A cord round a fixed
+    """Rung 1.2, calibration case 1 (check_capstan says what and why)."""
+    check_capstan(str(tmp_path), wrap, mu)
+
+
+def check_capstan(folder, wrap, mu, make=level1.capstan):
+    """Rung 1.2, calibration case 1: the capstan (on the scene `make`
+    builds: level1.capstan; rung G.2's levelG.capstan on a guide).  A cord round a fixed
     cylinder with friction mu, wrap theta; a mass holds one side, the other
     end is pulled away along its run at a steady speed until the cord slips
     and lifts the mass.  The holding ratio T_pull / T_hold must equal
@@ -118,7 +130,7 @@ def test_1_2_capstan(tmp_path, wrap, mu):
     tension is the mass's weight; sampled every 2.5 ms it moved less than
     0.01 nm); once the wrap lets go it rises by up to microns per substep,
     so the threshold places the slip within a substep or two."""
-    m = _capstan_run(str(tmp_path), wrap, mu)
+    m = _capstan_run(folder, wrap, mu, make=make)
     expect, tol = m["expect"], 0.05
     hold_ratio, slide = m["hold_ratio"], m["slide"]
     j = int(np.argmax(np.abs(slide / expect - 1)))
@@ -132,12 +144,12 @@ def test_1_2_capstan(tmp_path, wrap, mu):
     assert np.all(np.abs(slide / expect - 1) < tol), (slide[j], expect)
 
 
-def _capstan_run(folder, wrap, mu, **resolution):
+def _capstan_run(folder, wrap, mu, make=level1.capstan, **resolution):
     """Rung 1.2's run (level1.capstan; `resolution` is passed through to it:
     spacing, substep), and its measures: the holding ratio up to the slip
     (per substep) and the sliding ratio in every window from one window
     after it (test_1_2_capstan says why each is read as it is)."""
-    sc, ans = level1.capstan(folder, wrap_deg=wrap, mu=mu, **resolution)
+    sc, ans = make(folder, wrap_deg=wrap, mu=mu, **resolution)
     sol = Solver(sc)
     sol.advance(ans["settle"])
     dt = ans["substep"]
@@ -310,7 +322,13 @@ LIP = (0.10, 0.30)
 
 @pytest.mark.parametrize("mu", LIP)
 def test_1_4_lip(tmp_path, mu):
-    """Rung 1.4: a cable over a 0.5 mm wall's lip (a sharp edge, the cord's
+    """Rung 1.4 (check_lip says what and why)."""
+    check_lip(str(tmp_path), mu)
+
+
+def check_lip(folder, mu, make=level1.lip):
+    """Rung 1.4 on the scene `make` builds (level1.lip; rung G.2's
+    levelG.lip on edge guides): a cable over a 0.5 mm wall's lip (a sharp edge, the cord's
     centre wrapping it at the cord's 0.18 mm radius), bent 90 deg, sliding
     at the saber's 440 mm/s for 2 s (level1.lip).  A mass hangs from the
     cord on the wall's outer side; the pulled end is drawn away over the
@@ -333,7 +351,7 @@ def test_1_4_lip(tmp_path, mu):
       from the particles (_run_directions) and must be the scene's 90 deg
       within 1 deg, so the ladder's e^(mu pi / 2) is the capstan for the
       bend the cord actually makes."""
-    m = _lip_run(str(tmp_path), mu)
+    m = _lip_run(folder, mu, make=make)
     rel, th = m["rel"], m["bend"]
     j = int(np.argmax(np.abs(rel)))
     print(f"mu {mu:.2f}: {m['run_time']:.2f} s at full speed, {len(rel)} windows of {m['window'] * 1e3:.0f} ms; "
@@ -347,13 +365,13 @@ def test_1_4_lip(tmp_path, mu):
     assert np.all(np.abs(rel) < 0.05), (m["ratio"][j], m["expect"])
 
 
-def _lip_run(folder, mu, **kw):
+def _lip_run(folder, mu, make=level1.lip, **kw):
     """Rung 1.4's run (level1.lip; `kw` is passed through to it: spacing,
     substep, run), and its measures: the particles on the wrong side of the
     wall summed over every substep, and, at full speed, the tension ratio
     across the lip in every window and the bend measured from the particles
     (test_1_4_lip says why each is read as it is)."""
-    sc, ans = level1.lip(folder, mu=mu, **kw)
+    sc, ans = make(folder, mu=mu, **kw)
     sol = Solver(sc)
     dt = ans["substep"]
     d = ans["diameter"]
@@ -392,12 +410,12 @@ def _lip_run(folder, mu, **kw):
             "substep": dt, "spacing": ans["spacing"], "particles": sol.x.shape[0]}
 
 
-def _knot_run(folder, hole_d):
+def _knot_run(folder, hole_d, make=level1.knot):
     """Rung 1.5's run: the scene (level1.knot), every substep's state
     through the monitors, and the record the test reads - the time, the
     bead's centre, its side of the hole's plane, the pulled run's tension
     at its middle segment, and the largest tension of any segment."""
-    sc, ans = level1.knot(folder, hole_d=hole_d)
+    sc, ans = make(folder, hole_d=hole_d)
     sol = Solver(sc)
     mon = Monitors(sol)
     (kn,) = mon.knots
@@ -428,8 +446,14 @@ KNOT = [1.2, 1.5, 1.8, 3.0]
 
 @pytest.mark.parametrize("hole_d", KNOT, ids=[f"hole{h:.1f}d" for h in KNOT])
 def test_1_5_knot(tmp_path, hole_d):
+    """Rung 1.5, calibration case 6 (check_knot says what and why)."""
+    check_knot(str(tmp_path / f"hole{hole_d}"), hole_d)
+
+
+def check_knot(folder, hole_d, make=level1.knot, body="plate"):
     """Rung 1.5, calibration case 6, and the knot_through monitor's negative
-    test: a bead of 2d on a cord of d, pulled against a hole in a fixed
+    test, on the scene `make` builds (level1.knot; rung G.2's levelG.knot on
+    an aperture guide): a bead of 2d on a cord of d, pulled against a hole in a fixed
     plate (level1.knot: the bead under the plate, the cord pulled up
     through the hole by a prescribed displacement that would load it to
     1.2 x 100 N if the bead holds, the pulled run leaning 1 deg).  The same
@@ -464,7 +488,7 @@ def test_1_5_knot(tmp_path, hole_d):
     static load at the end of a slow pull, and the windowed reads of rungs
     1.1 - 1.4 are about comparing two sides to 0.1 % - 5 %, not about a
     load reaching a bound."""
-    sc, ans, mon, ts, xb, side, Tm, Tall = _knot_run(str(tmp_path / f"hole{hole_d}"), hole_d)
+    sc, ans, mon, ts, xb, side, Tm, Tall = _knot_run(folder, hole_d, make=make)
     r = sc.cables[0].diameter / 2
     h = ans["thickness"] / 2
     bound = 2 * ans["overload"] * ans["hold"]
@@ -491,7 +515,7 @@ def test_1_5_knot(tmp_path, hole_d):
           f"pulled run peak {Tm.max():.5f} N; peak segment tension {peak:.5f} N")
     assert len(mon.events) == 1, mon.events
     (e,) = mon.events
-    assert e.monitor == "knot_through" and e.cable == sc.cables[0].name and e.body == "plate"
+    assert e.monitor == "knot_through" and e.cable == sc.cables[0].name and e.body == body
     assert len(crossed) and e.t == ts[crossed[0]], (e.t, ts[crossed[0]] if len(crossed) else None)
     assert xb[-1, 2] - ans["R_b"] > h
     assert Tm.max() < 0.01 * ans["hold"], Tm.max()
@@ -514,7 +538,14 @@ def _moved(fine, base):
 
 
 def test_1_6_capstan_convergence(tmp_path):
-    """Rung 1.6, calibration case 9, rung 1.2's half: the capstan at 180 deg,
+    """Rung 1.6, calibration case 9, rung 1.2's half
+    (check_capstan_convergence says what and why)."""
+    check_capstan_convergence(tmp_path)
+
+
+def check_capstan_convergence(tmp_path, make=level1.capstan):
+    """Rung 1.6, calibration case 9, rung 1.2's half (on the scene `make`
+    builds; rung G.2 runs it on a guide): the capstan at 180 deg,
     mu 0.10, run at the generator's resolution (level1.capstan's spacing
     and substep) and again at half of each - twice the particles, twice the
     substeps.  Each of rung 1.2's measures must move by less than its own
@@ -532,8 +563,9 @@ def test_1_6_capstan_convergence(tmp_path):
     resolutions are read from the run (the generator's own defaults, then
     half of each), not typed here."""
     wrap, mu = CONVERGE_CAPSTAN
-    base = _capstan_run(str(tmp_path / "full"), wrap, mu)
-    fine = _capstan_run(str(tmp_path / "half"), wrap, mu, spacing=base["spacing"] / 2, substep=base["substep"] / 2)
+    base = _capstan_run(str(tmp_path / "full"), wrap, mu, make=make)
+    fine = _capstan_run(str(tmp_path / "half"), wrap, mu, make=make, spacing=base["spacing"] / 2,
+                        substep=base["substep"] / 2)
     assert fine["particles"] > 1.8 * base["particles"]          # the halving reached the scene
     expect = base["expect"]
     measures = {
@@ -556,7 +588,14 @@ def test_1_6_capstan_convergence(tmp_path):
 
 
 def test_1_6_lip_convergence(tmp_path):
-    """Rung 1.6, calibration case 9, rung 1.4's half: the cord over the
+    """Rung 1.6, calibration case 9, rung 1.4's half
+    (check_lip_convergence says what and why)."""
+    check_lip_convergence(tmp_path)
+
+
+def check_lip_convergence(tmp_path, make=level1.lip):
+    """Rung 1.6, calibration case 9, rung 1.4's half (on the scene `make`
+    builds; rung G.2 runs it on edge guides): the cord over the
     0.5 mm lip at 440 mm/s, mu 0.10, run at the generator's resolution
     (level1.lip: spacing the cord's radius, 0.1 ms) and again at half of
     each.  Each of rung 1.4's measures must move by less than its own
@@ -595,8 +634,8 @@ def test_1_6_lip_convergence(tmp_path):
     it halves - and more - with the substep.  It converges toward the
     capstan, and is a third of the tolerance at the full resolution."""
     mu = CONVERGE_LIP_MU
-    base = _lip_run(str(tmp_path / "full"), mu, run=CONVERGE_LIP_RUN)
-    fine = _lip_run(str(tmp_path / "half"), mu, run=CONVERGE_LIP_RUN,
+    base = _lip_run(str(tmp_path / "full"), mu, make=make, run=CONVERGE_LIP_RUN)
+    fine = _lip_run(str(tmp_path / "half"), mu, make=make, run=CONVERGE_LIP_RUN,
                     spacing=base["spacing"] / 2, substep=base["substep"] / 2)
     assert fine["particles"] > 1.8 * base["particles"]          # the halving reached the scene
     assert abs(fine["window"] - base["window"]) < base["substep"]  # the same window at both: the same scene

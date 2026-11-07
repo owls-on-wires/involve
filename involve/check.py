@@ -265,18 +265,29 @@ def guides_on_mesh(scene, meshes=None):
         else:
             mq = meshes[b.name]
             pos, quat = np.asarray(b.position, float), b.quaternion
+        # long faces (MeshQuery's candidate radius over the particle
+        # spacing): the candidates by points on the faces (_FacePoints) at
+        # twice the faces' median width (their shortest edge), so a
+        # sample's candidates are the few faces beside it
+        sp = float(scene.solver.spacing)
+        fp = None
+        if mq.r_small > sp:
+            T = mq.T
+            short = np.min(np.stack([np.linalg.norm(T[:, 1] - T[:, 0], axis=1), np.linalg.norm(T[:, 2] - T[:, 1], axis=1),
+                                     np.linalg.norm(T[:, 0] - T[:, 2], axis=1)]), axis=0)
+            fp = _FacePoints(mq, 2.0 * float(np.median(short)))
         mine = []
         for i, g in enumerate(b.guides):
             G = compile_guide(g)
             X, N = sample(G, guide_step(scene, G), along=helix_along(scene, G))
             Xw = rotate_rows(quat, X) + pos
-            sd = _sd_chunked(mq, Xw, 10 * tol)
+            sd = _sd_chunked(mq, Xw, 10 * tol, fp)
             off = np.where(np.isfinite(sd), np.abs(sd), np.inf)
             has_n = np.all(np.isfinite(N), axis=1) & (off <= tol)
             wrong = np.zeros(len(X), bool)
             if has_n.any():
                 Nw = rotate_rows(quat, N[has_n])
-                so = _sd_chunked(mq, Xw[has_n] + 2 * tol * Nw, 10 * tol)
+                so = _sd_chunked(mq, Xw[has_n] + 2 * tol * Nw, 10 * tol, fp)
                 wrong[has_n] = so < -tol           # (at a concave corner it stays on the wall: ~0)
             k = int(np.argmax(np.where(np.isfinite(off), off, 1e300)))
             if off[k] <= tol and not wrong.any():
@@ -301,14 +312,90 @@ def guides_on_mesh(scene, meshes=None):
 # grow with the points times the faces near each, and mk2's drum helices
 # (355k samples each on a 1.1 M-face grooved mesh) took the process from
 # 4 to 16 GB in five seconds and the kernel killed it (rung G.1).
+# And a mesh of long faces (the ladder's: a cylinder's columns run its
+# whole height, its ends are fans of slivers, a revolve's strips run a
+# whole profile edge) gives MeshQuery's candidates thousands of faces a
+# sample - a face's bounding sphere is as big as the part - so rung 1.2's
+# 540 deg capstan (200k samples on 16k faces) took 9 GB in one chunk, and
+# rung 1.1's 4096-gon (1.4 M samples) would take a quarter of an hour
+# (rung G.2).  So guides_on_mesh finds its candidates by points spread
+# over the faces instead (_FacePoints): every face sampled along its
+# edges at a step, and inside too where its inradius exceeds that, so
+# every point of a face is within `pad` of one of its points - a face
+# within `reach` of a sample has a point within reach + pad of it.  The
+# faces so found go to MeshQuery's exact query as its candidate pairs:
+# the answer is MeshQuery's.  The chunk is also sized to QUERY_PAIRS
+# candidate pairs.
 QUERY_CHUNK = 20000
+QUERY_PAIRS = 2_000_000
 
 
-def _sd_chunked(mq, X, reach):
-    """MeshQuery.query's signed distances of X, QUERY_CHUNK rows at a time."""
+class _FacePoints:
+    """Points on every face of a MeshQuery (its world frame) at spacing
+    `step`, in a k-d tree: candidates(P, reach) - the (point, face) pairs
+    of every face within reach of a point (and some more, within
+    reach + pad)."""
+
+    def __init__(self, mq, step):
+        from scipy.spatial import cKDTree
+        T = mq.T
+        A, B, C = T[:, 0], T[:, 1], T[:, 2]
+        pts, fid = [], []
+        for P0, P1 in ((A, B), (B, C), (C, A)):
+            L = np.linalg.norm(P1 - P0, axis=1)
+            k = np.maximum(1, np.ceil(L / step).astype(np.int64))
+            for kk in np.unique(k):
+                f = np.nonzero(k == kk)[0]
+                t = np.arange(kk) / kk
+                pts.append((P0[f, None, :] + t[None, :, None] * (P1 - P0)[f, None, :]).reshape(-1, 3))
+                fid.append(np.repeat(f, kk))
+        # inside the faces whose inradius is over the step: a grid
+        a = np.linalg.norm(B - C, axis=1)
+        b = np.linalg.norm(C - A, axis=1)
+        c = np.linalg.norm(A - B, axis=1)
+        area = 0.5 * np.linalg.norm(np.cross(B - A, C - A), axis=1)
+        rin = 2 * area / np.maximum(a + b + c, 1e-300)
+        for f in np.nonzero(rin > step)[0]:
+            n = int(np.ceil(max(a[f], b[f], c[f]) / step))
+            u, v = np.meshgrid(np.arange(n + 1) / n, np.arange(n + 1) / n)
+            m = (u + v) <= 1.0
+            pts.append(A[f] + u[m][:, None] * (B[f] - A[f]) + v[m][:, None] * (C[f] - A[f]))
+            fid.append(np.full(int(m.sum()), f))
+        self.fid = np.concatenate(fid)
+        self.tree = cKDTree(np.concatenate(pts))
+        # every point of a face within pad of one of its points: along an
+        # edge half a step; inside a face of inradius <= step, at most its
+        # inradius from the boundary; inside a grid, a cell's diagonal
+        small = rin[rin <= step]
+        self.pad = float(max(float(small.max()) if len(small) else 0.0, step) + step)
+        self.nf = len(T)
+
+    def candidates(self, P, reach):
+        lists = self.tree.query_ball_point(P, reach + self.pad)
+        cnt = np.array([len(x) for x in lists], np.int64)
+        if not cnt.sum():
+            return np.zeros(0, np.int64), np.zeros(0, np.int64)
+        pi = np.repeat(np.arange(len(P), dtype=np.int64), cnt)
+        fi = self.fid[np.concatenate([np.asarray(x, np.int64) for x in lists if len(x)])]
+        key = np.unique(pi * self.nf + fi)
+        return key // self.nf, key % self.nf
+
+
+def _sd_chunked(mq, X, reach, fp=None):
+    """MeshQuery.query's signed distances of X, at most QUERY_CHUNK rows
+    and about QUERY_PAIRS candidate pairs at a time; the candidates from
+    `fp` (a _FacePoints of mq) when given."""
     if len(X) == 0:
         return np.zeros(0)
-    return np.concatenate([mq.query(X[i:i + QUERY_CHUNK], reach)[0] for i in range(0, len(X), QUERY_CHUNK)])
+    out, i, chunk = [], 0, min(QUERY_CHUNK, 256)
+    while i < len(X):
+        Xc = X[i:i + chunk]
+        pairs = (fp or mq).candidates(Xc, reach)
+        out.append(mq.query(Xc, reach, pairs)[0])
+        i += len(Xc)
+        per = max(len(pairs[0]), 1) / len(Xc)
+        chunk = int(max(1, min(QUERY_CHUNK, QUERY_PAIRS / per)))
+    return np.concatenate(out)
 
 
 # bumped whenever guides_on_mesh's judgement changes (its cache's key)

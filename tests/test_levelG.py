@@ -632,3 +632,263 @@ def test_G_1c_mk2_runs_on_its_open_items():
         assert x["number"] > x["threshold"]        # a real refusal, acknowledged - not a pass
     # every acknowledgement covers one of them: none is stale
     assert all(any(fnmatch.fnmatch(reg, a["region"]) for reg in want) for a in ack)
+
+
+# ---------------------------------------------------------------------------
+# Rung G.2: the dynamic solver on guides - the calibration carried over
+# ---------------------------------------------------------------------------
+# Every case below is the ladder's own: the same scene (the generator's,
+# the same arguments), the same answer, the same run and the SAME pass
+# (the check_* helper the mesh test calls, imported from its test module),
+# with one change - the body the cord touches carries the guides of the
+# part its mesh was tessellated from (levelG's G.2 generators), so every
+# cord contact on it is against the guides (involve/_guide_contact.py), not
+# the facets.  Both versions stay in the ladder.
+import test_level1 as L1       # noqa: E402  (the ladder's own checks)
+import test_level2 as L2       # noqa: E402
+import test_level4 as L4       # noqa: E402
+
+
+def test_G_2_bound_sphere(cases):
+    """guides.bound_sphere (the solver's culling, _guide_contact "Cost")
+    holds its patch: every sample of every primitive and rim case's guide
+    (guides.sample at 1/200 of the sphere's radius) lies inside its
+    sphere, and the culled Warp search (k_guides_nearest) picks the same
+    guide as the unculled NumPy one over points scattered round all of
+    them together (with test_G_1_guide_warp_matches_numpy: the culling
+    changes no answer)."""
+    from involve import _guides_warp as W
+    gs = [c["guide"] for c in cases.values()] + [c["guide"] for c in levelG.rim_cases(_delta())]
+    Cs = [G.compile_guide(g) for g in gs]
+    for g, C in zip(gs, Cs):
+        c, R = G.bound_sphere(C)
+        X = G.sample(C, R / 200)[0]
+        d = np.linalg.norm(X - c, axis=1).max()
+        assert d <= R, (g.get("name"), d, R)
+    rng = np.random.default_rng(5)
+    P = rng.uniform(-6e-3, 6e-3, (4000, 3))
+    sd, cp, n, wh = G.query_many(Cs, P)
+    s2, c2, n2, w2 = W.nearest(Cs, P, device="cpu")
+    assert (wh == w2).all()
+    assert np.abs(sd - s2).max() < 1e-12
+
+
+@pytest.mark.parametrize("wrap,mu", L1.CAPSTAN, ids=[f"{w:.0f}deg-mu{mu:.2f}" for w, mu in L1.CAPSTAN])
+def test_G_2_capstan(tmp_path, wrap, mu):
+    """Calibration case 1 (rung 1.2) on a cylinder guide: the holding and
+    the sliding ratio within 5 % of e^(mu theta) (L1.check_capstan)."""
+    L1.check_capstan(str(tmp_path), wrap, mu, make=levelG.capstan)
+
+
+def test_G_2_pulley(tmp_path):
+    """Calibration case 2 (rung 1.1) on a cylinder guide: motion out equal
+    to motion in within 0.1 %, the two sides' tensions within 0.1 %
+    (L1.check_pulley)."""
+    L1.check_pulley(str(tmp_path), make=levelG.pulley)
+
+
+@pytest.mark.parametrize("hole_d", L1.KNOT, ids=[f"hole{h:.1f}d" for h in L1.KNOT])
+def test_G_2_knot(tmp_path, hole_d):
+    """Calibration case 6 (rung 1.5) on aperture guides: the 2d bead holds
+    100 N at 1.2 d (and 1.5 d, 1.8 d), knot_through silent; passes 3 d,
+    knot_through firing once as it crosses (L1.check_knot).  The seat is
+    the guides' (_guide_contact: the hole's rim as RING_N points)."""
+    L1.check_knot(str(tmp_path), hole_d, make=levelG.knot)
+
+
+@pytest.mark.parametrize("mu", L1.LIP)
+def test_G_2_lip(tmp_path, mu):
+    """Rung 1.4 on an edge guide: 440 mm/s over the 0.5 mm lip for 2 s, no
+    particle ever on the wrong side, the ratio e^(mu pi / 2) within 5 % in
+    every window, the bend 90 deg within 1 deg (L1.check_lip)."""
+    L1.check_lip(str(tmp_path), mu, make=levelG.lip)
+
+
+def test_G_2_convergence_capstan(tmp_path):
+    """Calibration case 9, rung 1.2's half, on the guide (rung 1.6:
+    L1.check_capstan_convergence)."""
+    L1.check_capstan_convergence(tmp_path, make=levelG.capstan)
+
+
+def test_G_2_convergence_lip(tmp_path):
+    """Calibration case 9, rung 1.4's half, on the edge guide (rung 1.6:
+    L1.check_lip_convergence)."""
+    L1.check_lip_convergence(tmp_path, make=levelG.lip)
+
+
+@pytest.mark.parametrize("case", list(L2.HANG_CASES))
+def test_G_2_hang(tmp_path, case):
+    """Rung 2.3 on guides: the free bobbin hung by its knot bead on the
+    neck's shoulder (an aperture: the guides' seat) - it hangs, the knot
+    bears the weight, nothing drifts (L2.check_hang)."""
+    sc, ans = levelG.hang(str(tmp_path), **L2.HANG_CASES[case])
+    L2.check_hang(sc, ans, case)
+
+
+@pytest.mark.parametrize("mu", [0.0, 0.1])
+def test_G_2_tackle(tmp_path, mu):
+    """Rung 2.7 on a cylinder guide: the block at half the pull's speed
+    within 1 %, frictionless T = W / 2 within 1 %, with friction the
+    strands e^(mu pi) apart within 5 % (L2.check_tackle)."""
+    sc, ans = levelG.tackle(str(tmp_path), mu=mu)
+    L2.check_tackle(sc, ans, mu)
+
+
+@pytest.mark.parametrize("lay,mu", [("centred", 0.0), ("centred", 0.1), ("lean", 0.0), ("lean", 0.1)])
+def test_G_2_collar(tmp_path, lay, mu):
+    """Rung 2.8 on guides (the slot's floor, walls and rims): the loop
+    stays in the slot, the ratios of 2.7 (L2.check_collar)."""
+    sc, ans = levelG.collar_tackle(str(tmp_path), mu=mu, lean=L2.COLLAR_LEAN if lay == "lean" else None)
+    L2.check_collar(sc, ans, lay, mu)
+
+
+def test_G_2_drum(tmp_path):
+    """Calibration case 3 (rung 2.4) on a helix guide: payout n sqrt((2 pi
+    r)^2 + p^2) within 0.1 %, the mass's descent too, cable_off_groove (and
+    cable_climb) silent, the pin within the wound turn's capstan
+    (L2.check_drum_payout).  r is the resting centre's radius in the
+    groove: on the guide's exact floor, r_w (the mesh version's r_rest
+    carries the facets' 0.9 um, which the guide does not have; the
+    payout's own figure, the generator's, is the faceted one and differs
+    from r_w's by 7e-5 of it, inside the 0.1 %)."""
+    sc, ans = levelG.drum(str(tmp_path))
+    L2.check_drum_payout(sc, ans)
+
+
+def test_G_2_fleet_sweep(tmp_path):
+    """Rung 2.4's fleet sweep (10 -> 38 deg) on the helix guide: the groove
+    holds the cord while the fleet is under the derived critical angle
+    (cable_off_groove silent) and lets it go before 38 deg (the monitor
+    fires, |zeta| over half a pitch) - the guide's groove is geometry, so
+    whether the cord stays is measured, not guarded (L2.check_fleet_sweep)."""
+    L2.check_fleet_sweep(str(tmp_path), make=levelG.drum)
+
+
+def test_G_2_climb_short(tmp_path):
+    """Rung 2.5's short groove zone on the helix guide (its crest's land
+    carrying the barrel beyond the cut): cable_climb fires, clause 'lag',
+    once the take-off has reached the helix's end (L2.check_climb_short)."""
+    L2.check_climb_short(str(tmp_path), make=levelG.drum)
+
+
+@pytest.mark.parametrize("case", ["mechanics", "frictionless"])
+def test_G_2_saddle(tmp_path, case):
+    """Rung 4.3b's saddle calibration on a guided B (the web's fillets as
+    edges): every criterion of test_4_3b_saddle (L4.check_saddle), its
+    bound derived the same way - the facet term from the mesh where the
+    cord lies, which on guides only over-allows."""
+    L4.check_saddle(tmp_path, case, make=levelG.saddle)
+
+
+def test_G_2_tackle43c(tmp_path):
+    """Rung 4.3c's tackle on the guided A-B-C subset: rate 2 within 1 %,
+    T_h / T_a within 10 %, the pin's ratio within 10 % - every criterion
+    of test_4_3c_tackle (L4.check_tackle43c)."""
+    L4.check_tackle43c(tmp_path, make=levelG.tackle43c)
+
+
+def test_G_2_ripple_on_helix(tmp_path):
+    """Class 8 (the chord ripple) re-derived for a drum on a helix guide
+    (design._ripple): the solver wraps no guided body, so the take-off's
+    segment is a chord whatever Body.wrap says, and the corner it turns
+    over is the guide's crest (as sharp as the part): the finding is the
+    same spacing (1 - cos(theta / 2)) EA / run, theta the laid take-off's
+    fleet.  On rung 2.4's drum on its helix guide (levelG.drum), its Body
+    .wrap set true (so only the guide makes it a chord): the finding is
+    there; theta and the run agree with the same rule read off the
+    GUIDES (involve.guides.GuideQuery: which particles touch the drum's
+    helix and the fairlead's ring) to 0.1 deg and two spacings; the
+    severity turns on the declared running tension (REFUSE at or under
+    the ripple, NOTE over it); and without the guides (the mesh alone, a
+    wrapped body) there is no class-8 finding on the drum.  (The cord laid
+    by the generator runs through the ring's centre to the hanging mass,
+    touching nothing after the drum, and class 8 needs a contact to end
+    the free run: the ring is moved across the cord until its guide
+    touches it - a probe of the check's geometry, nothing is run.)"""
+    from involve.check import particles
+    from involve.design import design_check, thresholds
+    from involve.guides import GuideQuery
+    sc, ans = levelG.drum(str(tmp_path))
+    sc.design_check = True
+    drum = [b for b in sc.bodies if b.name == "drum"][0]
+    drum.wrap = True
+    c = sc.cables[0]
+    x, s, _ = particles(sc, c)
+    r = float(c.diameter / 2)
+    ring = [b for b in sc.bodies if b.name == "fairlead"][0]
+    sd, _, u, _ = GuideQuery(ring.guides, ring.position, ring.quaternion).query(x, 1e-2)
+    j = int(np.argmin(sd))
+    ring.position = (np.asarray(ring.position, float) + u[j] * (sd[j] - r)).tolist()
+    th = thresholds(sc)
+    tol = th["SEAT_TOUCH"][0] * r
+    h = th["spacing"][0]
+    on = {}
+    for b in sc.bodies:
+        if b.guides:
+            gq = GuideQuery(b.guides, b.position, b.quaternion)
+            on[b.name] = gq.query(x, 4 * r)[0] <= r + tol
+    i = int(np.nonzero(on["drum"])[0].max())             # the take-off: the last particle on the drum
+    k = i + 1 + int(np.nonzero(on["fairlead"][i + 1:])[0][0])
+    t = (x[i + 1] - x[i]) / np.linalg.norm(x[i + 1] - x[i])
+    theta = math.asin(abs(float(t[2])))
+    run = float(s[k] - s[i])
+    rip = h * (1 - math.cos(theta / 2)) * float(c.EA) / run
+    for T_run, sev in ((0.5 * rip, "REFUSE"), (2.0 * rip, "NOTE")):
+        c.running_tension = T_run
+        rep = design_check(sc, cache=False)
+        f = [f for f in rep.findings if f.cls == 8 and f.region == f"drum/{c.name}/c8"]
+        assert len(f) == 1, [x.region for x in rep.findings if x.cls == 8]
+        f = f[0]
+        print(f"\n  ripple {f.number:.4g} N at the {f.detail['fleet_deg']:.2f} deg fleet over {f.detail['run'] * 1e3:.2f} mm "
+              f"(guides: {math.degrees(theta):.2f} deg, {run * 1e3:.2f} mm, {rip:.4g} N); running {T_run:.4g} N: {f.severity}")
+        assert f.severity == sev
+        assert abs(f.detail["fleet_deg"] - math.degrees(theta)) < 0.1
+        assert abs(f.detail["run"] - run) <= 2 * h
+        assert abs(f.detail["err"] - h * (1 - math.cos(math.radians(f.detail["fleet_deg"]) / 2))) < 1e-15
+    drum.guides = []
+    sc.cables[0].running_tension = 0.5 * rip
+    rep = design_check(sc, cache=False)
+    assert not [f for f in rep.findings if f.cls == 8 and f.region.startswith("drum/")]
+
+
+def test_G_2_determinism(tmp_path):
+    """Calibration case 8 (rung 1.7) on a guide: rung 1.2's capstan on its
+    cylinder guide at 180 deg and mu 0.30 (it holds, then slides: contacts
+    stuck and slipping, every decision from a computed value - here the
+    guides' query, not the BVH) run twice in this process from fresh
+    Solvers - every frame's every array (L1.DET_FIELDS) equal to the bit -
+    and in two separate processes, the SHA-256 of the whole trajectory
+    equal to this process's; the control: one ulp on one particle at t = 0
+    changes the digest."""
+    import subprocess
+    import sys
+    from involve.solver import C_SLIP, C_STICK
+    sc, ans = levelG.capstan(str(tmp_path), wrap_deg=180.0, mu=0.30)
+    sc.scenario.output_rate = 1.0 / (10 * sc.solver.substep)
+    sc.save(sc.path)
+    path = sc.path
+    a = L1._det_trajectory(path)
+    b = L1._det_trajectory(path)
+    assert all(np.all(np.isfinite(fr["x"])) for fr in a)
+    ct = np.array([fr["ctype"] for fr in a])
+    assert (ct == C_STICK).any() and (ct == C_SLIP).any(), "the run never both stuck and slipped"
+    differ = [(i, f) for i, (fa, fb) in enumerate(zip(a, b)) for f in L1.DET_FIELDS
+              if not np.array_equal(fa[f], fb[f])]
+    print(f"\n  in process: {len(a)} frames; differing (frame, array) {len(differ)}, first {differ[:1]}")
+    assert len(a) == len(b) and not differ
+    digest = L1._det_digest(a)
+    c = L1._det_trajectory(path, nudge=True)
+    assert L1._det_digest(c) != digest, "a one-ulp change at t = 0 left the trajectory's digest unchanged"
+    tests = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.dirname(tests)
+    code = (f"import sys; sys.path[:0] = {[root, os.path.join(root, 'scenes'), tests]!r}; "
+            f"import test_level1; test_level1._det_child({path!r})")
+    digests = []
+    for _ in range(2):
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=900)
+        assert r.returncode == 0, r.stderr[-2000:]
+        line = [ln for ln in r.stdout.splitlines() if ln.startswith("DIGEST ")]
+        assert line, r.stdout[-2000:]
+        digests.append(line[-1].split()[1])
+    print(f"  SHA-256: this process {digest}; processes {digests}")
+    assert digests[0] == digests[1] == digest

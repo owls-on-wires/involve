@@ -5,7 +5,7 @@ guides.warp_impl() so that guides.py itself needs no Warp."""
 import numpy as np
 
 from . import gpu
-from .guides import ANNULUS, CYL, HELIX, HELIX_NEWTON, RECT, RIM, RIM_ROUNDS, RIM_SAMPLES, TORUS
+from .guides import ANNULUS, bound_sphere, CYL, HELIX, HELIX_NEWTON, RECT, RIM, RIM_ROUNDS, RIM_SAMPLES, TORUS
 
 wp = gpu.warp()
 f64 = wp.float64
@@ -55,6 +55,8 @@ class GuideW:
     sp: vec3d
     sn: vec3d
     sr: f64
+    bc: vec3d       # a sphere holding the patch (guides.bound_sphere): the solver's culling (rung G.2)
+    br: f64
 
 
 @wp.struct
@@ -62,6 +64,7 @@ class Hit:
     sd: f64
     cp: vec3d
     n: vec3d
+    pn: vec3d       # the patch's own normal at cp (zero for a rim, a curve): the solver's touch test (rung G.2)
 
 
 @wp.func
@@ -93,6 +96,7 @@ def _finish(x: vec3d, q: vec3d, n: vec3d, signed: wp.int32, free: wp.int32):
         s = f64(1.0)
     h.sd = s * dist
     h.cp = q
+    h.pn = n
     if dist > f64(1e-15):
         h.n = v * (s / dist)
     else:
@@ -180,6 +184,72 @@ def _rim_query(g: GuideW, x: vec3d):
 
 
 @wp.func
+def _helix_crest(g: GuideW, x: vec3d, d: vec3d, hh: f64, thx: f64, q_t: vec3d, n_t: vec3d):
+    """guides._helix_crest: a helix guide with its crest - the nearest of
+    the tube's answer, the walls' and the land's in the axial section at
+    the point's angle, signed by the section's inside test."""
+    r_e = g.r - g.rm * wp.cos(g.ext)
+    w_e = g.rm * wp.sin(g.ext)
+    er = g.e1 * wp.cos(thx) + g.e2 * wp.sin(thx)
+    rx = wp.dot(d, er)
+    u = g.hand * (thx - g.phase) / G_TWO_PI
+    u = u - wp.floor(u)
+    zc = g.z0 + g.pitch * (u + wp.floor((hh - g.z0) / g.pitch - u + f64(0.5)))
+    zeta = hh - zc
+    has = int(0)
+    if zc >= g.z0 - f64(1e-15) and zc <= g.z1 + f64(1e-15):
+        has = 1
+    zl = zeta
+    if has != 0:
+        if zeta >= f64(0.0):
+            zl = wp.max(zeta, w_e)
+        else:
+            zl = -wp.max(-zeta, w_e)
+    hl = wp.clamp(zc + zl, g.u0, g.u1)
+    q = g.p + g.ax * hl + er * g.rin
+    n = er
+    best = wp.length(x - q)
+    sg = f64(1.0)
+    if zeta < f64(0.0):
+        sg = f64(-1.0)
+    # ties go tube, wall, land (guides._helix_crest's argmin order)
+    if has != 0:
+        if g.rin > r_e:
+            rw = wp.clamp(rx, r_e, g.rin)
+            q_w = g.p + g.ax * (zc + sg * w_e) + er * rw
+            dw = wp.length(x - q_w)
+            if dw <= best:
+                best = dw
+                q = q_w
+                n = g.ax * (-sg)
+        dt = wp.length(x - q_t)
+        if dt <= best:
+            best = dt
+            q = q_t
+            n = n_t
+    az = wp.abs(zeta)
+    prof = g.rin
+    if has != 0 and az < w_e:
+        prof = g.rin
+        if az < g.rm:
+            prof = g.r - wp.sqrt(wp.max(g.rm * g.rm - az * az, f64(0.0)))
+    h = Hit()
+    v = x - q
+    dist = wp.length(v)
+    s = f64(1.0)
+    if rx < prof:
+        s = f64(-1.0)
+    h.sd = s * dist
+    h.cp = q
+    h.pn = n
+    if dist > f64(1e-15):
+        h.n = v * (s / dist)
+    else:
+        h.n = n
+    return h
+
+
+@wp.func
 def guide_query(g: GuideW, x: vec3d):
     """Signed distance, closest point and outward direction of x (the
     guide's frame) against guide g: guides.query's arithmetic."""
@@ -236,6 +306,8 @@ def guide_query(g: GuideW, x: vec3d):
         ww = x - cc
         beta = wp.clamp(wp.atan2(wp.dot(ww, n2), wp.dot(ww, n1)), -g.ext, g.ext)
         mm = n1 * wp.cos(beta) + n2 * wp.sin(beta)
+        if g.rin > f64(0.0):
+            return _helix_crest(g, x, d, hh, thx, cc + mm * g.rm, -mm)
         return _finish(x, cc + mm * g.rm, -mm, one, zero)
     if g.code == G_ANNULUS:
         inpl = d - g.ax * hh
@@ -264,16 +336,29 @@ def guide_query(g: GuideW, x: vec3d):
     return _finish(x, g.p + g.e1 * uc + g.e2 * vc, g.ax, one, zero)
 
 
+@wp.func
+def guide_far(g: GuideW, x: vec3d, lim: f64):
+    """True where every point of g's patch is further than lim from x (its
+    bounding sphere, guides.bound_sphere): no answer of g can be within
+    lim, so a search keeping answers within lim skips its query."""
+    return wp.length(x - g.bc) - g.br > lim
+
+
 @wp.kernel
 def k_guides_nearest(guides: wp.array(dtype=GuideW), x: wp.array(dtype=vec3d), sd: wp.array(dtype=f64),
                      cp: wp.array(dtype=vec3d), nn: wp.array(dtype=vec3d), which: wp.array(dtype=wp.int32)):
     """Each point against a body's guides: the nearest patch (least |sd|)
-    and its sign, as guides.query_many."""
+    and its sign, as guides.query_many - culled by the guides' bounding
+    spheres as the solver's searches are (guide_far), so that comparing it
+    with query_many (test_G_1_guide_warp_matches_numpy) proves the culling
+    exact."""
     i = wp.tid()
     best = f64(1e300)
     bi = wp.int32(-1)
     bh = Hit()
     for j in range(guides.shape[0]):
+        if guide_far(guides[j], x[i], best):
+            continue
         h = guide_query(guides[j], x[i])
         if wp.abs(h.sd) < best:
             best = wp.abs(h.sd)
@@ -296,6 +381,9 @@ def to_warp(compiled, device=None):
             setattr(g, k, vec3d(*[float(v) for v in G[k]]))
         g.stype = wp.int32(G["stype"])
         g.sr = f64(float(G["sr"]))
+        bc, br = bound_sphere(G)
+        g.bc = vec3d(*[float(v) for v in bc])
+        g.br = f64(min(float(br), 1.0e300))
         for k in ("r", "rm", "z0", "z1", "a0", "aspan", "b0", "bspan", "pitch", "hand", "phase", "ext", "side", "rin",
                   "rout", "u0", "u1", "v0", "v1"):
             setattr(g, k, f64(float(G[k])))
