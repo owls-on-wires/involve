@@ -507,6 +507,135 @@ def grooved_band(steps, grooves, sections, dz, max_row=1e-3, phase=0.0):
     return rows
 
 
+def arc_segments_for(radius, deflection):
+    """Segments a half circle of `radius` needs for every chord to stand
+    within `deflection` of its arc: the chord of angle D sags radius (1 -
+    cos(D / 2))."""
+    if deflection >= radius:
+        return 2
+    return max(2, int(math.ceil(math.pi / (2.0 * math.acos(1.0 - deflection / radius)))))
+
+
+def helix_cutter(groove, sections, arc_segments, r_top):
+    """The solid a helical groove removes (helix_groove_radius's cut, as a
+    closed trimesh for `subtract`): in the axial section at every angle,
+    the cutter's circle of groove_radius rho round the centre line at Rg =
+    r_w + rho - d / 2, below its equator, and the straight walls above it
+    (|zeta| < rho) out to r_top - the U a ball-end cutter's shank sweeps -
+    over the turns whose centre lies in [z0, z1]: the centre line from z0
+    at angle `phase` to z1, the two ends square across (the U in the
+    meridian planes there, as helix_groove_radius stops the cut).
+
+    Why a cutter and not rows (rung G.4).  grooved_band samples the
+    grooved barrel as a height field r(theta, z) on rows at fixed z; on the
+    groove's walls near the crest the profile is nearly radial (mk2's
+    groove is cut to 87.3 deg of its equator: the crest is 10 um below the
+    cutter's centre), so a row 29 um away in z is 70 um away in radius and
+    the corner where the wall meets the land is cut by ~13 um - 26 x the
+    deflection.  The grid sheared along one helix (grooved_revolve) is
+    exact on a lone groove, but mk2's zones are 0.3 mm apart and each
+    groove's last and first turns cut the separator between them, two
+    helices of different phase in the same band.  The cutter is the
+    groove's own geometry; subtract() takes it out of the plain band.
+
+    The U's arc has `arc_segments` chords over its half circle; it is swept
+    on `sections` columns a turn (the last column on z1's angle), so a
+    point of the swept surface is within the arc's chord sag plus the
+    helix's chord sag on its radius, r (1 - cos(pi / sections)), of the
+    true groove.  Returns a trimesh (mm or m, as the groove is given)."""
+    import trimesh
+    p = float(groove["pitch"])
+    rho = float(groove["groove_radius"])
+    Rg = float(groove["r_w"]) + rho - float(groove["diameter"]) / 2
+    hand = int(groove.get("hand", 1))
+    phase = float(groove.get("phase", 0.0))
+    z0, z1 = float(groove["z0"]), float(groove["z1"])
+    if r_top <= Rg:
+        raise ValueError("helix_cutter: r_top must be above the cutter's centre")
+    a = np.linspace(-math.pi / 2, math.pi / 2, int(arc_segments) + 1)
+    prof = [(-rho, r_top)] + [(rho * math.sin(t), Rg - rho * math.cos(t)) for t in a] + [(rho, r_top)]
+    K = len(prof)
+    psi_end = 2 * math.pi * (z1 - z0) / p
+    m = max(1, int(math.ceil(psi_end / (2 * math.pi / int(sections)) - 1e-9)))
+    psi = np.linspace(0.0, psi_end, m + 1)
+    ang = phase + hand * psi
+    zc = z0 + p * psi / (2 * math.pi)
+    pz = np.array([q[0] for q in prof])
+    pr = np.array([q[1] for q in prof])
+    V = np.stack([pr[None, :] * np.cos(ang)[:, None], pr[None, :] * np.sin(ang)[:, None],
+                  zc[:, None] + pz[None, :]], axis=2).reshape(-1, 3)
+    j, k = np.meshgrid(np.arange(m), np.arange(K), indexing="ij")
+    a0, a1, k2 = j * K, (j + 1) * K, (k + 1) % K
+    F = np.concatenate([np.stack([a0 + k, a1 + k, a1 + k2], axis=-1).reshape(-1, 3),
+                        np.stack([a0 + k, a1 + k2, a0 + k2], axis=-1).reshape(-1, 3)])
+    # the ends: the U is convex (a half disc under a rectangle), fanned
+    kk = np.arange(1, K - 1)
+    caps = np.concatenate([np.stack([np.zeros_like(kk), kk, kk + 1], axis=1),
+                           np.stack([np.full_like(kk, m * K), m * K + kk + 1, m * K + kk], axis=1)])
+    tm = trimesh.Trimesh(vertices=V, faces=np.concatenate([F, caps]), process=False)
+    # wound consistently by construction; outward if the volume is positive
+    # (a left hand or the U's order turns it inside out)
+    if tm.volume < 0:
+        tm = trimesh.Trimesh(vertices=tm.vertices, faces=tm.faces[:, ::-1], process=False)
+    if not (tm.is_watertight and tm.is_winding_consistent and tm.is_volume):
+        raise ValueError("helix_cutter: the swept U is not a closed volume")
+    return tm
+
+
+def subtract(tm, cutters, tolerance=0.0):
+    """`tm` less every solid of `cutters` (trimeshes), by manifold3d's exact
+    boolean in float64 (Mesh64): the intersection curves are computed on
+    the two tessellations, so every vertex of the result lies on one of
+    them.  `tolerance` > 0: then simplified by manifold3d to it (edges
+    shorter collapsed, every surface moved by less than it, the result
+    still a manifold) - an intersection curve passing within 1e-8 of a
+    vertex leaves vertices that close, which an STL's float32 and a
+    loader's merge would collapse into a non-manifold edge
+    (stl_round_trip).  Returns a trimesh (the caller checks it is a
+    closed volume)."""
+    import manifold3d
+    import trimesh
+
+    def man(t):
+        return manifold3d.Manifold(manifold3d.Mesh64(vert_properties=np.asarray(t.vertices, np.float64),
+                                                      tri_verts=np.asarray(t.faces, np.uint64)))
+    out = man(tm)
+    if cutters:
+        out = out - manifold3d.Manifold.batch_boolean([man(c) for c in cutters], manifold3d.OpType.Add)
+    if tolerance > 0:
+        out = out.simplify(float(tolerance))
+    if out.status() != manifold3d.Error.NoError:
+        raise ValueError(f"subtract: manifold3d {out.status()}")
+    mm = out.to_mesh64()
+    V = np.asarray(mm.vert_properties, float)[:, :3]
+    F = np.asarray(mm.tri_verts, np.int64)
+    return trimesh.Trimesh(vertices=V, faces=F, process=False)
+
+
+def stl_round_trip(tm, scale=1.0):
+    """`tm` as the solver will load it from an STL written at `scale`
+    (vertices times scale, float32), merged as trimesh's loader merges
+    them (tol.merge), the faces that merge collapses dropped,
+    returned in tm's own units.  A boolean's result (subtract) can hold
+    vertices 1e-8 mm apart - where an intersection curve passes a vertex
+    of the other mesh - which float32 and the loader's merge collapse into
+    one: the faces between them lose their area, and an edge three faces
+    share is left where they met (rung G.4: the drum's STL loaded "not
+    watertight").  Done here, the mesh the caller checks is the mesh the
+    solver gets."""
+    import trimesh
+    V = (np.asarray(tm.vertices, float) * scale).astype(np.float32).astype(float)
+    t = trimesh.Trimesh(vertices=V, faces=np.asarray(tm.faces), process=True)
+    # only the faces the merge gave a repeated vertex (an edge collapsed):
+    # a sliver whose float32 corners fall in line keeps its three vertices
+    # and its place in the surface (dropped, it would leave a hole)
+    F = np.asarray(t.faces)
+    keep = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])
+    t.update_faces(keep)
+    t.remove_unreferenced_vertices()
+    return trimesh.Trimesh(vertices=np.asarray(t.vertices) / scale, faces=np.asarray(t.faces), process=False)
+
+
 def split_long_edges(vertices, faces, max_edge, rounds=20, strict=True):
     """Split every edge longer than `max_edge` so that none is left, keeping
     the mesh conforming (watertight in, watertight out).  Why: CAD

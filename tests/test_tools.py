@@ -436,3 +436,64 @@ def test_P2_measure():
     l0 = rng.uniform(1e-4, 3e-4, 50)
     sg = measure.material_coordinate(l0)
     assert sg[0] == 0.0 and len(sg) == 51 and np.allclose(np.diff(sg), l0, rtol=0, atol=1e-18)
+
+
+def test_P2_helix_cutter_subtract():
+    """The swept-cutter groove the mk2 exporter's drum mesh is made with
+    (meshing.arc_segments_for, helix_cutter, subtract, stl_round_trip; from
+    rung G.4's parked work, landed 2026-11-08 because mk2's committed
+    exporter calls them).  Geometry only:
+    - arc_segments_for: the chords of a half circle in that many segments
+      sag no more than the deflection, and one segment fewer would sag more;
+    - helix_cutter: a closed, consistently wound volume, its volume the
+      meridian U's revolved volume per turn times the turns (a screw sweep
+      of a meridian section), converging as the columns double;
+    - subtract: a plain band less the cutter is a closed volume, smaller
+      than the band; the groove's floor centre line (the cutter's circle
+      a groove radius below its centre) is in the cut and the land
+      between two turns is resin;
+    - stl_round_trip: the result as an STL in metres reads back watertight."""
+    import trimesh
+    from involve.meshing import arc_segments_for, helix_cutter, revolve_rows, stl_round_trip, subtract
+    rho, defl = 0.21, 0.5e-3                       # mm: mk2's groove radius order and its deflection
+    n = arc_segments_for(rho, defl)
+    sag = lambda k: rho * (1 - math.cos(math.pi / (2 * k)))      # a half circle in k chords
+    assert sag(n) <= defl < sag(n - 1)
+    g = dict(pitch=0.6, groove_radius=rho, r_w=6.0, diameter=0.36, hand=1, phase=0.0, z0=1.0, z1=3.4)
+    sections, r_top = 720, 6.5
+    cut = helix_cutter(g, sections, n, r_top)
+    assert cut.is_watertight and cut.is_winding_consistent and cut.is_volume
+    # the U's meridian polygon (helix_cutter's own profile) and its int r dA
+    Rg = g["r_w"] + rho - g["diameter"] / 2
+    a = np.linspace(-math.pi / 2, math.pi / 2, n + 1)
+    prof = [(-rho, r_top)] + [(rho * math.sin(t), Rg - rho * math.cos(t)) for t in a] + [(rho, r_top)]
+    zz, rr = np.array([q[0] for q in prof]), np.array([q[1] for q in prof])
+    z2, r2 = np.roll(zz, -1), np.roll(rr, -1)
+    cross = zz * r2 - z2 * rr
+    r_dA = abs(np.sum(cross * (rr + r2)) / 6.0)          # the polygon's first moment about the axis
+    turns = (g["z1"] - g["z0"]) / g["pitch"]
+    V_exact = 2 * math.pi * r_dA * turns
+    # the swept surface is ruled quads between columns 2 pi / sections apart: on a plain
+    # revolution (pitch 0) a second-order error, under the polygon's own area loss
+    # (2 pi / N)^2 / 6 times a few; with the pitch each quad is twisted by p / N along the
+    # axis and its diagonal always runs the same way, a bias of first order - so the error
+    # must at least halve when the columns double (measured 2.5x at mk2's proportions)
+    err = abs(cut.volume / V_exact - 1)
+    err2 = abs(helix_cutter(g, 2 * sections, n, r_top).volume / V_exact - 1)
+    poly = (2 * math.pi / sections) ** 2 / 6
+    print(f"\n  arc segments {n}; cutter volume {cut.volume:.6f} mm^3 vs {V_exact:.6f}: {err:.2e} "
+          f"(polygon {poly:.2e}), at twice the columns {err2:.2e}")
+    assert err < 4 * poly and err / err2 > 1.8
+    band = revolve_rows([(5.0, 0.0), (6.0 - 0.36 / 2 + 0.2, 0.0), (6.0 - 0.36 / 2 + 0.2, 4.4), (5.0, 4.4)], sections)
+    out = subtract(band, [cut], tolerance=1e-5)
+    assert out.is_watertight and out.is_volume and out.volume < band.volume
+    mq = MeshQuery(out.vertices, out.faces)
+    psi = np.linspace(0.5, 2 * math.pi * turns - 0.5, 200)
+    zc = g["z0"] + g["pitch"] * psi / (2 * math.pi)
+    floor = np.stack([(Rg - 0.9 * rho) * np.cos(psi), (Rg - 0.9 * rho) * np.sin(psi), zc], axis=1)
+    land = np.stack([(Rg - 0.9 * rho) * np.cos(psi), (Rg - 0.9 * rho) * np.sin(psi), zc + g["pitch"] / 2], axis=1)
+    land = land[(land[:, 2] < g["z1"] - rho) & (land[:, 2] > g["z0"] + rho)]
+    assert not mq.contains(floor).any()
+    assert mq.contains(land).all()
+    rt = stl_round_trip(trimesh.Trimesh(vertices=out.vertices, faces=out.faces, process=False), 1e-3)
+    assert rt.is_watertight and rt.is_volume
