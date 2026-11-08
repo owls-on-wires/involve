@@ -200,16 +200,21 @@ def create_app(roots=DEFAULT_ROOTS, cache_dir=DEFAULT_CACHE, app_dist=None):
         if v is not None:
             tmax, per = v.tension_range()
         by_name = {c.name: c for c in sc.cables}
+        # A tendon-mode scene (format v3) keeps its cords in tendons.cables,
+        # not in sc.cables: take their diameter (and break load) from there,
+        # or the viewer gets no diameter and cannot draw them true to size.
+        tendon_by_name = {tc["name"]: tc for tc in ((sc.tendons or {}).get("cables") or [])}
         meta_cables = v.meta["cables"] if v is not None else [{"name": c.name} for c in sc.cables]
         for j, mc in enumerate(meta_cables):
             c = by_name.get(mc["name"])
+            tc = tendon_by_name.get(mc["name"])
             cables.append({"index": j, "name": mc["name"],
-                           "diameter": c.diameter if c else None,
+                           "diameter": c.diameter if c else (tc.get("diameter") if tc else None),
                            "route": c.points if c else None,      # the polyline as laid (scene-only display)
                            "start": mc.get("start"), "end": mc.get("end"),
                            "points": (mc["end"] - mc["start"]) if "end" in mc else None,
-                           "break_load": c.break_load if c else None,
-                           "safety_factor": c.safety_factor if c else None,
+                           "break_load": c.break_load if c else (tc.get("break_load") if tc else None),
+                           "safety_factor": c.safety_factor if c else (tc.get("safety_factor") if tc else None),
                            "tension_max": per[j] if v is not None else None})
         t = v.t if v is not None else np.zeros(0)
         ppc = [c["points"] or 0 for c in cables]
@@ -287,6 +292,21 @@ def create_app(roots=DEFAULT_ROOTS, cache_dir=DEFAULT_CACHE, app_dist=None):
 
     if app_dist and os.path.isdir(app_dist):
         from fastapi.staticfiles import StaticFiles
+
+        @app.middleware("http")
+        async def _no_stale_app(request, call_next):
+            # The page itself must never be cached: it names the hashed
+            # bundle, so a cached page keeps a browser on an old build after a
+            # rebuild (seen 2026-11-08: the cord-width fix did not reach the
+            # owner's browser).  The hashed assets can be cached for good.
+            response = await call_next(request)
+            path = request.url.path
+            if path == "/" or path.endswith(".html"):
+                response.headers["Cache-Control"] = "no-cache"
+            elif path.startswith("/assets/"):
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            return response
+
         app.mount("/", StaticFiles(directory=app_dist, html=True), name="app")
     else:
         @app.get("/", response_class=HTMLResponse)
