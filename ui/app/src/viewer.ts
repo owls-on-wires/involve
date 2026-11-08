@@ -1,0 +1,613 @@
+// The 3-D view: bodies as meshes in their poses, cables as chains of
+// cylinders coloured by tension, an optional section plane.
+//
+// The look is the workspace's Serenity STEP viewer's (charts/
+// step_viewer.serenity.html), choice for choice: black background, a 75 deg
+// perspective camera at (100, 100, 200) looking at the origin, the model
+// fitted into 100 units and centred, ambient 0.5 + directional 0.8 / 0.4 /
+// 0.3 lights from (1,1,1) / (-1,-1,-1) / (0,1,0), Phong double-sided
+// materials, 30 deg feature edges in #666, a 200-unit grid, damped orbit
+// controls (0.05).  Two departures, both because a simulation is not a
+// STEP file: the scene's "up" is turned to the screen's (Involve scenes
+// put gravity on -z, three.js orbits about +y), and the grid sits under
+// the model rather than through its middle.
+//
+// Frames.  Everything simulated lives in `world` (scene metres, the
+// solver's frame).  `root` maps it to the display: scale 100 / size,
+// gravity's up to +y, the model's centre to the origin.  A body's mesh is
+// translated once by -com, so placing the body is position = X (the
+// trajectory's com), quaternion = Q - nothing is recomputed per vertex.
+
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import type { BodyInfo, CableInfo, RunSummary } from "./api";
+import type { Frame } from "./decode";
+import type { MeshData } from "./decode";
+import { TensionScale, type RGB } from "./tension";
+
+// Serenity's choices (see the header).
+const BACKGROUND = 0x000000;
+const FIT_UNITS = 100;
+const CAMERA_FOV = 75;
+// Serenity's home view direction; the distance is fitted (home()) so the
+// model fills the view whatever its proportions - a blade 10x longer than
+// it is wide, fitted into 100 units along its length, is otherwise a thin
+// stick in the middle of the screen.
+const CAMERA_HOME = new THREE.Vector3(100, 100, 200);
+// The fraction of the view's height the model's bounding sphere fills at home.
+const HOME_FILL = 0.8;
+const EDGE_COLOUR = 0x666666;
+const EDGE_ANGLE_DEG = 30;
+const GRID = { size: 200, divisions: 20, centre: 0x444444, lines: 0x222222 };
+
+// A cord is ~0.3 mm across in a scene ~0.3-1 m long: drawn true to size it
+// is sub-pixel.  It is drawn at least this fraction of the scene's size in
+// radius (times the thickness control); its true diameter wins when larger.
+const CABLE_MIN_RADIUS_FRACTION = 0.003;
+// Slack segments are drawn thinner as well as in the slack colour: the
+// difference survives a colour-blind eye and a dim screen.
+const SLACK_RADIUS_FACTOR = 0.6;
+const CABLE_RADIAL_SEGMENTS = 8;
+// The colour of a cable that has no tension to show (a scene alone: its
+// route as laid).
+const UNLOADED_ROUTE_COLOUR = "#bbbbbb";
+// A body with no mesh: a marker sphere this fraction of the scene's size.
+const MARKER_RADIUS_FRACTION = 0.01;
+// Hovering a cable: the nearest segment within this many pixels.
+const HOVER_PIXELS = 8;
+
+export type ClipMode = "off" | "lengthwise" | "across";
+
+export interface BodyView {
+  info: BodyInfo;
+  object: THREE.Object3D; // positioned in `world`
+  mesh: THREE.Mesh | null;
+  edges: THREE.LineSegments | null;
+  material: THREE.MeshPhongMaterial;
+  visible: boolean;
+  opacity: number;
+  faces: number;
+}
+
+export interface HoverHit {
+  cable: number;
+  segment: number;
+  tension: number | null;
+}
+
+export class Viewer {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  readonly controls: OrbitControls;
+  private readonly root = new THREE.Group();
+  readonly world = new THREE.Group();
+  private grid: THREE.GridHelper | null = null;
+  bodies: BodyView[] = [];
+  private cableInfo: CableInfo[] = [];
+  cableVisible: boolean[] = [];
+  private cables: THREE.InstancedMesh | null = null;
+  // per instance: which cable and segment it draws (rebuilt each frame: a
+  // tendon route's point count can change)
+  private instCable = new Int32Array(0);
+  private instSeg = new Int32Array(0);
+  private scale = new TensionScale(0);
+  private size = 1; // the scene's largest extent, metres
+  private radius = 0; // the model's bounding sphere, display units
+  private touched = false; // the camera was moved by hand since home()
+  private up = new THREE.Vector3(0, 0, 1);
+  private centre = new THREE.Vector3();
+  private bladeAxis = new THREE.Vector3(0, 0, 1);
+  private bladePoint = new THREE.Vector3();
+  private bladeRange: [number, number] = [-0.5, 0.5];
+  readonly clipPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
+  clipMode: ClipMode = "off";
+  clipAngleDeg = 0;
+  clipOffset = 0; // -1..1 of the half-extent across (lengthwise) or along (across) the axis
+  thickness = 1;
+  showEdges = true;
+  current: Frame | null = null;
+  private routeOnly = false;
+  private needsRender = true;
+
+  constructor(private readonly container: HTMLElement) {
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    this.scene.background = new THREE.Color(BACKGROUND);
+    this.camera = new THREE.PerspectiveCamera(CAMERA_FOV, w / h, 0.1, 10000);
+    this.camera.position.copy(CAMERA_HOME);
+    // preserveDrawingBuffer: the page's own screenshots (and the e2e test's)
+    // read the canvas after the frame was presented.
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(window.devicePixelRatio);
+    this.renderer.setSize(w, h);
+    this.renderer.localClippingEnabled = true;
+    container.appendChild(this.renderer.domElement);
+
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+    for (const [p, i] of [[[1, 1, 1], 0.8], [[-1, -1, -1], 0.4], [[0, 1, 0], 0.3]] as const) {
+      const d = new THREE.DirectionalLight(0xffffff, i);
+      d.position.set(p[0], p[1], p[2]);
+      this.scene.add(d);
+    }
+    this.root.add(this.world);
+    this.scene.add(this.root);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.05;
+    this.controls.addEventListener("change", () => (this.needsRender = true));
+    this.controls.addEventListener("start", () => (this.touched = true));
+    new ResizeObserver(() => this.resize()).observe(container);
+  }
+
+  resize(): void {
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (!w || !h) return;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+    this.needsRender = true;
+  }
+
+  invalidate(): void {
+    this.needsRender = true;
+  }
+
+  /** Render if anything changed; returns whether it rendered. */
+  render(): boolean {
+    const moved = this.controls.update();
+    if (!this.needsRender && !moved) return false;
+    this.needsRender = false;
+    this.renderer.render(this.scene, this.camera);
+    return true;
+  }
+
+  clear(): void {
+    for (const b of this.bodies) {
+      b.mesh?.geometry.dispose();
+      b.edges?.geometry.dispose();
+      b.material.dispose();
+    }
+    this.world.clear();
+    this.cables?.geometry.dispose();
+    this.cables = null;
+    this.bodies = [];
+    this.current = null;
+    if (this.grid) this.scene.remove(this.grid);
+    this.grid = null;
+    this.needsRender = true;
+  }
+
+  /** Set up a run: one object per body (meshes arrive later, setMesh),
+   *  the cable instances, the framing from frame 0 (or the scene's poses). */
+  load(run: RunSummary, first: Frame | null): void {
+    this.clear();
+    this.cableInfo = run.cables;
+    this.cableVisible = run.cables.map(() => true);
+    this.scale = new TensionScale(run.tension.max);
+    this.routeOnly = first === null;
+    const g = new THREE.Vector3(...run.gravity);
+    this.up = g.lengthSq() > 0 ? g.clone().negate().normalize() : new THREE.Vector3(0, 0, 1);
+
+    for (const b of run.bodies) {
+      const material = new THREE.MeshPhongMaterial({ color: b.colour, side: THREE.DoubleSide });
+      const object = new THREE.Group();
+      object.name = b.name;
+      this.world.add(object);
+      this.bodies.push({ info: b, object, mesh: null, edges: null, material, visible: true, opacity: 1, faces: 0 });
+    }
+    this.frameBounds(run, first);
+    this.findBladeAxis();
+    this.setFrame(first);
+    this.home();
+  }
+
+  /** The framing: bodies' com positions and every cable point at frame 0
+   *  (meshes are not in yet; refit() redoes it when they are). */
+  private frameBounds(run: RunSummary, first: Frame | null): void {
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    run.bodies.forEach((b, i) => {
+      box.expandByPoint(first ? v.fromArray(first.X, 3 * i) : v.set(...b.position));
+    });
+    if (first) for (const c of first.cables) for (let k = 0; k < c.points.length; k += 3) box.expandByPoint(v.fromArray(c.points, k));
+    else for (const c of run.cables) for (const p of c.route ?? []) box.expandByPoint(v.set(...p));
+    this.fit(box);
+  }
+
+  /** Fit the world into FIT_UNITS, centred, up turned to +y. */
+  private fit(box: THREE.Box3): void {
+    if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5));
+    const size = box.getSize(new THREE.Vector3());
+    this.size = Math.max(size.x, size.y, size.z, 1e-6);
+    box.getCenter(this.centre);
+    const s = FIT_UNITS / this.size;
+    this.radius = (size.length() / 2) * s;
+    this.root.scale.setScalar(s);
+    this.root.quaternion.setFromUnitVectors(this.up, new THREE.Vector3(0, 1, 0));
+    this.world.position.copy(this.centre).negate();
+    this.root.updateMatrixWorld(true);
+    // the grid under the model: its lowest point along up, in display units
+    let lo = Infinity;
+    const corner = new THREE.Vector3();
+    for (let k = 0; k < 8; k++) {
+      corner.set(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z);
+      lo = Math.min(lo, corner.sub(this.centre).dot(this.up) * s);
+    }
+    if (this.grid) this.scene.remove(this.grid);
+    this.grid = new THREE.GridHelper(GRID.size, GRID.divisions, GRID.centre, GRID.lines);
+    this.grid.position.y = lo;
+    this.scene.add(this.grid);
+    this.updateClip();
+    this.needsRender = true;
+  }
+
+  /** Refit to the meshes once they are in: the bodies' true extent, over
+   *  the given frames (a sample of the run: an extending blade is several
+   *  times longer at the end than at frame 0, and the home view should hold
+   *  the whole stroke), and the cables' points in them. */
+  refit(frames: Frame[]): void {
+    const box = new THREE.Box3();
+    const poses = frames.length ? frames : [null];
+    const pose = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const x = new THREE.Vector3();
+    const one = new THREE.Vector3(1, 1, 1);
+    this.bodies.forEach((b, i) => {
+      if (!b.mesh) return;
+      b.mesh.geometry.computeBoundingBox();
+      const local = b.mesh.geometry.boundingBox!;
+      for (const f of poses) {
+        if (f) pose.compose(x.fromArray(f.X, 3 * i), q.fromArray(f.Q, 4 * i), one);
+        else pose.compose(b.object.position, b.object.quaternion, one);
+        box.union(local.clone().applyMatrix4(pose));
+      }
+    });
+    const v = new THREE.Vector3();
+    for (const f of frames) for (const c of f.cables) for (let k = 0; k < c.points.length; k += 3) box.expandByPoint(v.fromArray(c.points, k));
+    if (!box.isEmpty()) this.fit(box);
+    this.findBladeAxis();
+  }
+
+  get cameraTouched(): boolean {
+    return this.touched;
+  }
+
+  /** The blade axis: the slide axis of the sections (the bodies that slide
+   *  along it), turned into the world by the body's initial orientation;
+   *  without a sliding body, the scene's up. */
+  private findBladeAxis(): void {
+    const slide = this.bodies.find((b) => b.info.kind === "slide" && b.info.axis);
+    if (slide && slide.info.axis) {
+      this.bladeAxis.set(...slide.info.axis).applyQuaternion(new THREE.Quaternion(...slide.info.quaternion)).normalize();
+    } else {
+      this.bladeAxis.copy(this.up);
+    }
+    this.bladePoint.copy(this.centre);
+    // the model's extent along the axis, from the bodies' positions and the
+    // centre (good enough for the "across" slider's range)
+    const half = this.size / 2;
+    this.bladeRange = [-half, half];
+    this.updateClip();
+  }
+
+  home(): void {
+    const r = this.radius || FIT_UNITS / 2;
+    const fov = THREE.MathUtils.degToRad(this.camera.fov) / 2;
+    const fit = Math.min(fov, Math.atan(Math.tan(fov) * this.camera.aspect));
+    this.camera.position.copy(CAMERA_HOME).setLength(r / Math.sin(fit) / HOME_FILL);
+    this.controls.target.set(0, 0, 0);
+    this.controls.update();
+    this.touched = false;
+    this.needsRender = true;
+  }
+
+  /** home(), unless the camera has been moved by hand since (a refit when
+   *  the meshes arrive must not undo the user's orbit). */
+  homeIfUntouched(): void {
+    if (!this.touched) this.home();
+  }
+
+  setMesh(index: number, data: MeshData, faces: number): void {
+    const b = this.bodies[index];
+    if (!b) return;
+    this.dropMesh(b);
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute("position", new THREE.BufferAttribute(data.vertices, 3));
+    geom.setIndex(new THREE.BufferAttribute(data.faces, 1));
+    geom.translate(-b.info.com[0], -b.info.com[1], -b.info.com[2]);
+    geom.computeVertexNormals();
+    const mesh = new THREE.Mesh(geom, b.material);
+    mesh.name = b.info.name;
+    b.object.add(mesh);
+    b.mesh = mesh;
+    b.faces = faces;
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(geom, EDGE_ANGLE_DEG),
+      new THREE.LineBasicMaterial({ color: EDGE_COLOUR }),
+    );
+    edges.visible = this.showEdges && b.opacity >= 1;
+    b.object.add(edges);
+    b.edges = edges;
+    this.applyClip(b);
+    this.needsRender = true;
+  }
+
+  private dropMesh(b: BodyView): void {
+    for (const o of [b.mesh, b.edges]) {
+      if (!o) continue;
+      b.object.remove(o);
+      o.geometry.dispose();
+    }
+    if (b.edges) (b.edges.material as THREE.Material).dispose();
+    b.mesh = null;
+    b.edges = null;
+    b.faces = 0;
+  }
+
+  /** A marker for a body that has no mesh. */
+  setMarker(index: number): void {
+    const b = this.bodies[index];
+    if (!b || b.mesh) return;
+    const r = this.size * MARKER_RADIUS_FRACTION;
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), b.material);
+    b.object.add(mesh);
+    b.mesh = mesh;
+    this.needsRender = true;
+  }
+
+  setBodyVisible(i: number, on: boolean): void {
+    const b = this.bodies[i];
+    if (!b) return;
+    b.visible = on;
+    b.object.visible = on;
+    this.needsRender = true;
+  }
+
+  setBodyOpacity(i: number, opacity: number): void {
+    const b = this.bodies[i];
+    if (!b) return;
+    b.opacity = opacity;
+    b.material.opacity = opacity;
+    b.material.transparent = opacity < 1;
+    // a see-through body must not hide the cords behind it in the depth buffer
+    b.material.depthWrite = opacity >= 1;
+    b.material.needsUpdate = true;
+    if (b.edges) b.edges.visible = this.showEdges && opacity >= 1;
+    this.needsRender = true;
+  }
+
+  setEdges(on: boolean): void {
+    this.showEdges = on;
+    for (const b of this.bodies) if (b.edges) b.edges.visible = on && b.opacity >= 1;
+    this.needsRender = true;
+  }
+
+  setCableVisible(i: number, on: boolean): void {
+    this.cableVisible[i] = on;
+    this.setFrame(this.current);
+  }
+
+  setThickness(f: number): void {
+    this.thickness = f;
+    this.setFrame(this.current);
+  }
+
+  setClip(mode: ClipMode, angleDeg = this.clipAngleDeg, offset = this.clipOffset): void {
+    this.clipMode = mode;
+    this.clipAngleDeg = angleDeg;
+    this.clipOffset = offset;
+    this.updateClip();
+  }
+
+  /** The section plane in display coordinates.  Lengthwise: a plane
+   *  containing the blade axis, turned about it by the angle, moved across
+   *  it by the offset.  Across: normal to the axis, moved along it.  Only
+   *  the bodies are cut: the cords inside them are the point of cutting. */
+  private updateClip(): void {
+    const n = new THREE.Vector3();
+    const p = this.bladePoint.clone();
+    if (this.clipMode === "lengthwise") {
+      const ref = Math.abs(this.bladeAxis.x) < 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+      n.crossVectors(this.bladeAxis, ref).normalize();
+      n.applyAxisAngle(this.bladeAxis, THREE.MathUtils.degToRad(this.clipAngleDeg));
+      p.addScaledVector(n, (this.clipOffset * this.size) / 2);
+    } else {
+      n.copy(this.bladeAxis);
+      const [lo, hi] = this.bladeRange;
+      p.addScaledVector(n, lo + ((this.clipOffset + 1) / 2) * (hi - lo));
+    }
+    this.world.updateMatrixWorld(true);
+    // keep the half on the -n side (three.js keeps where n.x + c > 0)
+    this.clipPlane.setFromNormalAndCoplanarPoint(n.negate(), p).applyMatrix4(this.world.matrixWorld);
+    for (const b of this.bodies) this.applyClip(b);
+    this.needsRender = true;
+  }
+
+  private applyClip(b: BodyView): void {
+    const planes = this.clipMode === "off" ? [] : [this.clipPlane];
+    b.material.clippingPlanes = planes;
+    b.material.needsUpdate = true;
+    if (b.edges) {
+      const m = b.edges.material as THREE.LineBasicMaterial;
+      m.clippingPlanes = planes;
+      m.needsUpdate = true;
+    }
+  }
+
+  /** Pose the bodies and lay the cables for a frame (null: the scene's
+   *  initial poses and the cables' routes as laid). */
+  setFrame(f: Frame | null): void {
+    this.current = f;
+    this.bodies.forEach((b, i) => {
+      if (f) {
+        b.object.position.fromArray(f.X, 3 * i);
+        b.object.quaternion.fromArray(f.Q, 4 * i);
+      } else {
+        // a scene alone: the mesh is drawn about its com, so its frame is
+        // placed at position + R com
+        const q = new THREE.Quaternion(...b.info.quaternion);
+        b.object.quaternion.copy(q);
+        b.object.position.set(...b.info.com).applyQuaternion(q).add(new THREE.Vector3(...b.info.position));
+      }
+    });
+    this.layCables(f);
+    this.needsRender = true;
+  }
+
+  private layCables(f: Frame | null): void {
+    // the polylines to draw: a frame's, or the scene's routes
+    const lines: { points: ArrayLike<number>; tension: ArrayLike<number> | null }[] = f
+      ? f.cables.map((c) => ({ points: c.points, tension: c.tension }))
+      : this.cableInfo.map((c) => ({ points: (c.route ?? []).flat(), tension: null }));
+    let n = 0;
+    lines.forEach((l, j) => {
+      if (this.cableVisible[j] !== false) n += Math.max(l.points.length / 3 - 1, 0);
+    });
+    if (!this.cables || this.cables.instanceMatrix.count < n) {
+      if (this.cables) {
+        this.world.remove(this.cables);
+        this.cables.geometry.dispose();
+        (this.cables.material as THREE.Material).dispose();
+      }
+      // a unit cylinder along +y from 0 to 1, stretched onto each segment
+      const geom = new THREE.CylinderGeometry(1, 1, 1, CABLE_RADIAL_SEGMENTS, 1, true).translate(0, 0.5, 0);
+      const cap = Math.max(n, 1);
+      this.cables = new THREE.InstancedMesh(geom, new THREE.MeshPhongMaterial({ side: THREE.DoubleSide }), cap);
+      this.cables.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.cables.setColorAt(0, new THREE.Color());
+      this.cables.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+      this.cables.frustumCulled = false;
+      this.world.add(this.cables);
+      this.instCable = new Int32Array(cap);
+      this.instSeg = new Int32Array(cap);
+    }
+    const im = this.cables;
+    const mat = im.instanceMatrix.array as Float32Array;
+    const col = im.instanceColor!.array as Float32Array;
+    const rgb: RGB = [0, 0, 0];
+    const route: RGB = [0, 0, 0];
+    new THREE.Color(UNLOADED_ROUTE_COLOUR).toArray(route);
+    const minR = this.size * CABLE_MIN_RADIUS_FRACTION * this.thickness;
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const d = new THREE.Vector3();
+    const u = new THREE.Vector3();
+    const w = new THREE.Vector3();
+    let k = 0;
+    lines.forEach((l, j) => {
+      if (this.cableVisible[j] === false) return;
+      const info = this.cableInfo[j];
+      const r0 = Math.max(((info?.diameter ?? 0) / 2) * this.thickness, minR);
+      const m = l.points.length / 3;
+      for (let s = 0; s < m - 1; s++) {
+        a.set(l.points[3 * s]!, l.points[3 * s + 1]!, l.points[3 * s + 2]!);
+        b.set(l.points[3 * s + 3]!, l.points[3 * s + 4]!, l.points[3 * s + 5]!);
+        d.subVectors(b, a);
+        const len = d.length();
+        const t = l.tension ? l.tension[s]! : NaN;
+        const slack = l.tension !== null && this.scale.isSlack(t);
+        const r = slack ? r0 * SLACK_RADIUS_FACTOR : r0;
+        // the instance matrix written directly (column-major): an
+        // orthonormal frame (u, d, w) scaled (r, len, r), at a.  No
+        // Matrix4.compose / quaternion per segment: thousands per frame.
+        if (len > 0) d.divideScalar(len);
+        else d.set(0, 1, 0);
+        u.set(Math.abs(d.x) < 0.9 ? 1 : 0, Math.abs(d.x) < 0.9 ? 0 : 1, 0);
+        w.crossVectors(u, d).normalize();
+        u.crossVectors(d, w);
+        const o = 16 * k;
+        mat[o] = u.x * r; mat[o + 1] = u.y * r; mat[o + 2] = u.z * r; mat[o + 3] = 0;
+        mat[o + 4] = d.x * len; mat[o + 5] = d.y * len; mat[o + 6] = d.z * len; mat[o + 7] = 0;
+        mat[o + 8] = w.x * r; mat[o + 9] = w.y * r; mat[o + 10] = w.z * r; mat[o + 11] = 0;
+        mat[o + 12] = a.x; mat[o + 13] = a.y; mat[o + 14] = a.z; mat[o + 15] = 1;
+        const c = l.tension ? this.scale.colour(t, rgb) : route;
+        col[3 * k] = c[0]; col[3 * k + 1] = c[1]; col[3 * k + 2] = c[2];
+        this.instCable[k] = j;
+        this.instSeg[k] = s;
+        k++;
+      }
+    });
+    im.count = k;
+    im.instanceMatrix.needsUpdate = true;
+    im.instanceColor!.needsUpdate = true;
+    this.routeOnly = f === null;
+  }
+
+  get tensionScale(): TensionScale {
+    return this.scale;
+  }
+
+  /** The cable segment nearest the pointer on screen (within HOVER_PIXELS). */
+  pick(clientX: number, clientY: number): HoverHit | null {
+    const im = this.cables;
+    if (!im || im.count === 0) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    const W = rect.width;
+    const H = rect.height;
+    this.camera.updateMatrixWorld();
+    this.world.updateMatrixWorld(true);
+    const m = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse).multiply(this.world.matrixWorld);
+    const e = m.elements;
+    const mat = im.instanceMatrix.array as Float32Array;
+    const proj = (x: number, y: number, z: number, out: number[]): boolean => {
+      const cw = e[3]! * x + e[7]! * y + e[11]! * z + e[15]!;
+      if (cw <= 0) return false;
+      out[0] = ((e[0]! * x + e[4]! * y + e[8]! * z + e[12]!) / cw + 1) * 0.5 * W;
+      out[1] = (1 - (e[1]! * x + e[5]! * y + e[9]! * z + e[13]!) / cw) * 0.5 * H;
+      return true;
+    };
+    const A = [0, 0];
+    const B = [0, 0];
+    let best = HOVER_PIXELS * HOVER_PIXELS;
+    let hit = -1;
+    for (let k = 0; k < im.count; k++) {
+      const o = 16 * k;
+      const ax = mat[o + 12]!, ay = mat[o + 13]!, az = mat[o + 14]!;
+      if (!proj(ax, ay, az, A) || !proj(ax + mat[o + 4]!, ay + mat[o + 5]!, az + mat[o + 6]!, B)) continue;
+      const dx = B[0]! - A[0]!, dy = B[1]! - A[1]!;
+      const L = dx * dx + dy * dy;
+      const t = L > 0 ? Math.min(1, Math.max(0, ((px - A[0]!) * dx + (py - A[1]!) * dy) / L)) : 0;
+      const qx = A[0]! + t * dx - px, qy = A[1]! + t * dy - py;
+      const d2 = qx * qx + qy * qy;
+      if (d2 < best) {
+        best = d2;
+        hit = k;
+      }
+    }
+    if (hit < 0) return null;
+    const cable = this.instCable[hit]!;
+    const segment = this.instSeg[hit]!;
+    const T = this.routeOnly || !this.current ? null : (this.current.cables[cable]?.tension[segment] ?? null);
+    return { cable, segment, tension: T };
+  }
+
+  /** A point of the world (metres) in client pixels: the tests hover a cord. */
+  toClient(x: number, y: number, z: number): { x: number; y: number } {
+    this.world.updateMatrixWorld(true);
+    const v = new THREE.Vector3(x, y, z).applyMatrix4(this.world.matrixWorld).project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+  }
+
+  /** For the tests: a digest of what is drawn. */
+  digest(): { X: number[]; colourSum: number[]; pointSum: number; segments: number } {
+    const X = this.bodies.map((b) => [b.object.position.x, b.object.position.y, b.object.position.z, b.object.quaternion.x, b.object.quaternion.y, b.object.quaternion.z, b.object.quaternion.w]).flat();
+    const s = [0, 0, 0];
+    const im = this.cables;
+    if (im) {
+      const c = im.instanceColor!.array as Float32Array;
+      for (let k = 0; k < im.count; k++) for (let i = 0; i < 3; i++) s[i]! += c[3 * k + i]!;
+    }
+    let p = 0;
+    if (im) {
+      const m = im.instanceMatrix.array as Float32Array;
+      for (let k = 0; k < im.count; k++) p += m[16 * k + 12]! + m[16 * k + 13]! + m[16 * k + 14]!;
+    }
+    return { X, colourSum: s, pointSum: p, segments: im ? im.count : 0 };
+  }
+}

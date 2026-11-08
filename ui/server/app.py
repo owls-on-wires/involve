@@ -143,6 +143,18 @@ def create_app(roots=DEFAULT_ROOTS, cache_dir=DEFAULT_CACHE, app_dist=None):
     def _refused(request, exc):
         return JSONResponse({"detail": str(exc)}, status_code=403)
 
+    # A run whose files this reader refuses (a scene or trajectory format
+    # newer than the worktree's involve, a corrupt file) is the run's
+    # problem, not the server's: 422 with the reader's own message, which
+    # the app shows, rather than a 500 and a traceback.
+    from involve.scene import SceneError
+    from involve.trajectory import TrajectoryError
+
+    @app.exception_handler(SceneError)
+    @app.exception_handler(TrajectoryError)
+    def _unreadable(request, exc):
+        return JSONResponse({"detail": str(exc)}, status_code=422)
+
     @app.get("/api/runs")
     def runs():
         out = index.listing()

@@ -10,7 +10,9 @@ A **run id** is `<root number>/<path under that root>` of the run's
 (e.g. `0/ui-samples/capstan/trajectory.npz`). Ids are keys into the server's
 index, never paths it opens: an id with `..`, `.`, an empty component, a
 leading `/`, a backslash or a NUL is refused with 400; an unknown id is 404;
-a file a scene names outside every root (a mesh at `../../x.stl`) is 403.
+a file a scene names outside every root (a mesh at `../../x.stl`) is 403;
+a run whose scene or trajectory this server's reader refuses (a newer format
+version, a corrupt file) is 422 with the reader's message as `detail`.
 
 ## Endpoints
 
