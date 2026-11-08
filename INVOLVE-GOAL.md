@@ -411,7 +411,7 @@ route model cannot answer is a close-up run of the particle solver.
 | Rung | Scene | Pass |
 |---|---|---|
 | 5.1 | mk2 collapsed, tendon mode: slide joints, the drum's angle prescribed over `L.turns`, every cord a route from the exporter | stop conditions A.1, A.2, A.8 |
-| 5.2 | The torque–speed motor drives the drum (its line and torque limit from the design); the stroke ends on the stops (face pairs); slide friction at the lands | A.1–A.4, A.6, A.8 - passed 2026-11-08 on variant cycle_fixes (design record) |
+| 5.2 | The torque–speed motor drives the drum (its line and torque limit from the design); the stroke ends on the stops (face pairs); slide friction at the lands | A.1–A.4, A.6, A.8 - passed 2026-11-08 on variant cycle_fixes at the 1 ms step (design record; attempt 3: the cycle runs at 0.5 ms too, A.6's home margins are not resolved by the step) |
 | 5.3 | Lock, the no-back law, a 30 N tip push | A.5 |
 | 5.4 | Three full cycles | A.7, A.9 |
 | 5.5 | A friction sweep; blade down, up and horizontal (gravity's direction); a cut cable | B.1, B.2 (B.3 side load and B.4 firmware deferred: later, if needed) |
@@ -4331,14 +4331,16 @@ Findings (mk2's GOAL.md, "mk2 driven by its motor (Involve rung 5.2)"):
    hub at f 0) and the landing's rotor overrun pays the hub a hair past
    them.  Explained, and allowed by test_5_2_routes only there, after the
    press, under the cord's diameter.
-9. Impacts: the run's peak cord tension 23.4 N (strings at the home
-   landing, the rotor's inertia stopped by the strings) and the drive's
-   13-14 N at the lock landing are dynamic, not converged in the step
-   (home: 21.7 / 25.2 / 26.5 N at 1 / 0.2 / 0.05 ms; lock 14.0 / 14.7 /
-   14.8 N); all under L.cord_peak 35.5 N (the tip hit's, rung 5.3's load).
-   A's anchor slips 0.17 - 0.27 mm at the home landing, also
-   step-dependent: home's sub-0.1 mm margins are read at the scene's 1 ms
-   step.
+9. Impacts: the run's peak cord tension (strings at the home landing,
+   the rotor's inertia stopped by the strings) and the drive's at the
+   lock landing are dynamic, not converged in the step; all under
+   L.cord_peak 35.5 N (the tip hit's, rung 5.3's load).  Attempt 3
+   replaced the first figures (from runs whose scripts were not kept)
+   with the committed study, `tests/level5_steps.py` (through
+   run_tendon, after attempt 3's solver fix): home 20.89 / 22.51 / 24.01
+   N and lock 14.04 / 14.42 / 14.66 N at 1 / 0.5 / 0.25 ms; the first two
+   steps are also test_5_2_half_step's.  The home's rest is
+   step-dependent too: see "Attempt 3" below.
 
 A.3's interpretation: L.cord_peak is rung 5.3's tip-hit load; the cycle
 is held at its cruise peak against mechanics' running peak (corrected,
@@ -4349,7 +4351,8 @@ A.4: extension from the motor's start to B's collar on its land,
 retraction from the press to the first home stop closing.
 
 The rung passes on variant cycle_fixes (lock_shim with joint drag,
-home_lip, noback_one_way).  Measured on it: in step worst 0.396 mm
+home_lip, noback_one_way).  Measured on it (attempt 1; attempt 3's
+solver fix moved the home's figures - below): in step worst 0.396 mm
 (bound 1 mm); every collar on its land at the lock (B 37.1 N, the others
 0 - 0.2 um); windings as 5.1 (ACE 354.100 / S 898.061 mm, geometry to
 0.1 um); strings carry nothing in the extension; their slack at L.turns
@@ -4366,3 +4369,80 @@ Pytest: tests/test_level5.py -k test_5_2 '9 passed, 7 deselected in
 446.79s (0:07:26)'; -k test_5_1 '7 passed, 9 deselected in 339.77s
 (0:05:39)'; tests/test_levelT.py '30 passed in 77.81s (0:01:17)'.  No
 package file but tendon.py changed: no fast regression.
+
+**Attempt 3 (2026-11-08): the solver at the lock stall; the cycle at
+half the step.**  The verifier ran the cycle at 0.5 ms through run_tendon
+and it stopped at t = 1.98537 s (the lock's stall, the power still on),
+every halving down to 2 us failing.  Cause (out/r52c's snapshot of the
+step): D seated on C's stop (stop C-D, gap -4.6e-15 m - float64's
+roundoff on poses ~0.9 m from the origin) with D's slide friction stuck
+on C.  The stop's row asked the step to close that gap, a relative
+velocity g0 / h; the stuck friction's row asked for zero; one coordinate,
+two inconsistent rows, a residual gmass g0 / h^2 that Newton cannot
+remove and each halving makes four times larger (1.6e-8 N at 31 us,
+above NEWTON_TOL).  And the pair is statically indeterminate - nothing
+says how the load splits between the stop's force and the friction's -
+so the Jacobian was singular (cond 1e17 against ~1e8), and the plain
+solve's direction carried an arbitrary split of order 1e7 N that the line
+search could only shrink.  Fixed in tendon.py, generically: a seated
+stop holds the gap it starts the step with when that is within GAP_HOLD
+(1e-12 m: 1e4 ulps at 1 m, 1e6 under STOP_PAST) instead of driving it to
+zero, so the two rows agree; and a singular Jacobian (an LU pivot under
+SINGULAR_PIVOT, 1e-13, of the largest) takes the least-norm Newton
+direction (lstsq), which keeps the split where the predictor left it.
+NEWTON_TOL and HALVINGS unchanged.  The cycle now runs at 1, 0.5 and
+0.25 ms through run_tendon with fewer halvings (1 ms 27, was 183; 0.5 ms
+11; 0.25 ms 8) and less CPU (1 ms 166.8 s, was 222.3).
+
+The fix moved the 1 ms run's home: before it, the singular solve chose
+the stop / friction split at random wherever a section sat stuck on a
+seated stop, and the split decides how much each section's friction
+holds as the stack lands.  At 1 ms after the fix: B's base 0.0788 mm off
+its lip (was 0.095), tops against B's C -0.1365, D -0.1722, E -0.1419,
+F -0.0788 mm (were -0.156 / -0.197 / -0.164 / -0.095); the tip on A's
+top 0.805 N; the run's peak 20.89 N.  Everything else as before to the
+printed digits (A.1 0.396 mm; windings; A.3 0.09779 N m, -2.0 % of the
+corrected statics; A.4 1.8748 / 1.1958 s).
+
+The step study (test_5_2_half_step at 1 / 0.5 ms; tests/level5_steps.py
+for 0.25 ms; cycle_fixes):
+
+| step | extension s | retraction s | cruise N m | lip mm | C / D / E / F against B mm | home / lock peak N |
+|---|---|---|---|---|---|---|
+| 1 ms | 1.87478 | 1.19578 | 0.09779 | 0.0788 | -0.137 / -0.172 / -0.142 / -0.079 | 20.89 / 14.04 |
+| 0.5 ms | 1.87438 | 1.19546 | 0.09779 | 0.1003 | -0.156 / -0.198 / -0.166 / -0.100 | 22.51 / 14.42 |
+| 0.25 ms | 1.8742 | 1.1954 | 0.09779 | 0.1092 | -0.164 / -0.209 / -0.177 / -0.109 | 24.01 / 14.66 |
+
+The times move 2e-4 relative from 1 to 0.5 ms and the torques < 1e-5
+(test_5_2_half_step holds them to STEP_TOL, 1e-3).  The home's rest does
+not converge with the step at A.6's resolution: the lip gap moves 21.5
+then 8.9 um a halving (ratio 0.41), D's top 25.8 then 10.7 um; the
+geometric extrapolation gives the step-converged home at B's base ~0.115
+mm off its lip and D ~0.216 mm under B's top - both OUTSIDE A.6's 0.1 /
+0.2 mm bounds.  **A.6 on cycle_fixes passes at the scene's 1 ms step
+only because the coarse step undershoots the landing; at 0.5 ms the lip
+already reads 0.1003 mm (> 0.1).**  Why: the landing is an impact - the
+rotor's inertia stopped by the strings, A's anchor slipping - and the
+stack stays wherever the sections' friction catches it; how far it gets
+is the impact's resolution.  test_5_2_half_step bounds the step's effect
+on the home gaps by HOME_STEP_TOL (half A.6's lip band; measured 26 um,
+1 ms to 0.5 ms) and prints A.6's verdict at both steps; it does not
+claim the margins resolved.  For rung 5.D (the homing fix, firmware's
+back-off and the home geometry): its home margins must be read at a
+converged step, or the homing must not depend on where an impact leaves
+the stack.  Recorded in mk2's GOAL.md beside finding 4.
+
+Attempt 3's tests: tests/test_level5.py -k test_5_2 '10 passed, 7
+deselected, 22 warnings in 586.00s (0:09:45)' (cycle_fixes CPU 166.8 s,
+design 141.6 s, half step 214.9 s; load 2.7 on 20 cpus) and, after the
+tolerance rename below, '10 passed, 7 deselected, 22 warnings in
+593.38s (0:09:53)';
+tests/test_levelT.py '30 passed, 22 warnings in 80.44s (0:01:20)';
+-k test_5_1 '7 passed, 10 deselected, 22 warnings in 299.62s (0:04:59)'.
+tendon.py changed, so the fast particle regression ran: '31 passed, 194
+deselected, 24 warnings in 505.94s (0:08:25)'; and the particle solver
+unchanged - rung 1.1's pulley on the CPU (INVOLVE_CPU=1) at HEAD and
+now: every trajectory array identical, sha256 011c6996...8d80e59 both
+(the meta differs only by the scene's path).  Also: test_5_2_home_
+finding's tolerance renamed STALL_HOLD_TOL (its own reason; was
+FINDING_TOL, the same 0.2).

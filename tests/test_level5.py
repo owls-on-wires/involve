@@ -62,6 +62,10 @@ noback_one_way); test_5_2_home_finding holds the design to its faults.
     test_5_2_home_finding  the design: tip first, the stall held
     test_5_2_routes        A.8 silent but for the hub's explained unwrap
     test_5_2_step          the 1 ms step against 0.2 ms
+    test_5_2_half_step     the whole cycle at 0.5 ms through run_tendon:
+                           times and torques converged, the home's step
+                           effect bounded (A.6's margins not resolved:
+                           recorded), the landings' peaks printed
     test_5_2_runtime       both runs' CPU
 """
 
@@ -446,19 +450,34 @@ STEP_TOL = 1e-3           # test_5_2_step: the step's effect, relative - on each
                           # angle and the motor's torque (a timing error: each grows with the travel, so held
                           # as a fraction of it, as rung 5.1's 0.1 % of the drive's)
 STEP_WINDOW = 0.4         # s: test_5_2_step's run - the ramp, the motor's transient and the cruise's start
+HOME_STEP_TOL = 0.5 * HOME_LIP_TOL   # m: test_5_2_half_step - the step's effect on where the stack comes
+                          # to rest at home (B's base off its lip, each top against B's).  Half A.6's tightest
+                          # band: a reading the step moves by more than that is no reading of A.6 at all.  It
+                          # is NOT a claim that A.6's margins are resolved: on cycle_fixes they are not (the
+                          # design record, rung 5.2 attempt 3: the landing undershoots at the coarse step)
+STALL_HOLD_TOL = 0.2      # test_5_2_home_finding: the strings' held moment against the driver's limit,
+                          # relative - the no-back locks whatever the stall reached, and the stall's torque
+                          # at the landing is the limit less the drum's own friction (the no-back's drag -
+                          # L.drum_torque_retract - and the thrust washer: ~10 % of the limit) and the
+                          # landing's overshoot: 20 % holds the finding (held near the limit, not released)
+                          # without fitting those
 RUNTIME_CPU_52 = 300.0    # s: the run's CPU, the tendon mode's "a stroke in a few minutes" (5.1's 5 min)
 
 
-def _cycle(variant):
-    """level5.mk2_cycle (of `variant`) run once, as _run: BLAS at one thread."""
+def _cycle(variant, step=level5.CYCLE_STEP):
+    """level5.mk2_cycle (of `variant`, at `step`) run once, as _run: BLAS
+    at one thread.  Through run_tendon, the standard entry point (its
+    steps land on the output frames: the step before a frame shortened)."""
     import contextlib
     try:
         from threadpoolctl import threadpool_limits
         limit = threadpool_limits(limits=1)
     except ImportError:
         limit = contextlib.nullcontext()
-    sc, ans = level5.mk2_cycle(variant=variant)
-    out = os.path.join(OUT, "mk2_cycle" + (f"_{variant}" if variant else ""))
+    tag = "" if step == level5.CYCLE_STEP else f"_h{step * 1e3:g}ms"
+    name = "L5_mk2_cycle" + (f"_{variant}" if variant else "") + tag
+    sc, ans = level5.mk2_cycle(step=step, variant=variant, name=name)
+    out = os.path.join(OUT, "mk2_cycle" + (f"_{variant}" if variant else "") + tag)
     with limit:
         c0, w0 = time.process_time(), time.time()
         r = run_tendon(sc, out, quiet=True)
@@ -474,6 +493,12 @@ def _cycle(variant):
 def cycle_run():
     """The rung's run: mk2 on variant cycle_fixes."""
     return _cycle(VARIANT_52)
+
+
+@pytest.fixture(scope="module")
+def cycle_half_run():
+    """The rung's run at half the step (test_5_2_half_step)."""
+    return _cycle(VARIANT_52, step=level5.CYCLE_STEP / 2)
 
 
 @pytest.fixture(scope="module")
@@ -789,6 +814,30 @@ def _home(run):
             "force": dict(zip(meta["stops"], d["stop_force"][-1].tolist())), "T": d["tension"][-1]}
 
 
+def _reading(run):
+    """The cycle's readings that a step can move (test_5_2_half_step,
+    tests/level5_steps.py): the stroke times (_phases' arrivals), the
+    cruise torques, the home (B's base off its lip, the tops against B's,
+    the tip's force on A's top) and the landings' peak cord tensions - the
+    lock's (B's collar onto its land to the power cut) and home's (the
+    first home stop closing to the end): {name: value}, SI."""
+    d, ph = run["d"], run["ph"]
+    t = d["t"]
+    h = _home(run)
+    lip, tip = run["meta"]["stops"][ph["home_i"][0]], run["meta"]["stops"][ph["home_i"][1]]
+    tau = d["drive"][:, ph["drum"]] * ph["way"]
+    lock = (t >= ph["t_lock"]) & (t <= ph["off1"])
+    home = t >= ph["t_home"]
+    out = {"extension": ph["t_lock"] - ph["t_on"], "retraction": ph["t_home"] - ph["press"],
+           "tau_run": float(tau[ph["ext"]].mean()), "tau_retract": float(-tau[ph["ret"]].mean()),
+           "lip": h["gap"][lip], "tip_force": h["force"][tip],
+           "peak_lock": float(d["tension"][lock].max()), "peak_home": float(d["tension"][home].max())}
+    for k, v in h["rise"].items():
+        if k != "B":
+            out[f"flush_{k}"] = v - h["rise"]["B"]
+    return out
+
+
 def test_5_2_home(cycle_run):
     """A.6 (cycle_fixes): home is found.  At the run's end - the motor
     stalled on the home stops and its power cut - B's base on the foot's
@@ -846,7 +895,7 @@ def test_5_2_home_finding(cycle_design_run):
         not let B pass);
       - the no-back holds the home stall: the blade strings' pull on the
         drum at the end (power off) at the driver's torque limit within
-        FINDING_TOL - (L.motor_torque_limit) / L.r_w shared over the
+        STALL_HOLD_TOL - (L.motor_torque_limit) / L.r_w shared over the
         strings."""
     run = cycle_design_run
     L, meta, ph = run["ans"]["layout"], run["meta"], run["ph"]
@@ -862,7 +911,7 @@ def test_5_2_home_finding(cycle_design_run):
           + ", ".join(f"{float(h['T'][j]):.3f}" for j in s0) + " N")
     assert h["gap"][tip] < _seat_gap(run)
     assert h["gap"][lip] > L.home_overtravel * 1e-3
-    assert abs(pull / L.motor_torque_limit - 1) < FINDING_TOL
+    assert abs(pull / L.motor_torque_limit - 1) < STALL_HOLD_TOL
 
 
 def test_5_2_routes(cycle_run):
@@ -903,6 +952,42 @@ def test_5_2_step():
           f"(relative {np.round(rel, 5)}), drum {(q1[-1] / q2[-1] - 1):+.2e}, torque {(t1 / t2 - 1):+.2e}")
     assert np.abs(rel).max() < STEP_TOL
     assert abs(q1[-1] / q2[-1] - 1) < STEP_TOL and abs(t1 / t2 - 1) < STEP_TOL
+
+
+def test_5_2_half_step(cycle_run, cycle_half_run):
+    """The whole cycle at CYCLE_STEP / 2, through run_tendon (the
+    standard entry point, its steps shortened onto the frames), against
+    the rung's run at CYCLE_STEP: it must run through the lock's stall and
+    the home landing (rung 5.2 attempt 2's verifier: at 0.5 ms Newton did
+    not converge at the lock stall - tendon.GAP_HOLD / SINGULAR_PIVOT);
+    the stroke times and the cruise torques within STEP_TOL of each other
+    (test_5_2_step's timing tolerance, now over the whole cycle); the home
+    gaps within HOME_STEP_TOL.  Printed beside them: the landings' peak
+    cord tensions (finding 9: impacts, not converged in the step) and
+    whether A.6's home holds at each step - its 0.1 / 0.2 mm margins on
+    cycle_fixes are smaller than the step's effect on them (recorded;
+    tests/level5_steps.py takes the study to 0.25 ms)."""
+    a, b = _reading(cycle_run), _reading(cycle_half_run)
+    h = level5.CYCLE_STEP
+    print(f"\n  {'':12s} {h * 1e3:g} ms        {h * 5e2:g} ms      (half - full)")
+    for k in a:
+        mm = k.startswith(("lip", "flush"))
+        f = 1e3 if mm else 1.0
+        print(f"  {k:12s} {a[k] * f:12.5f} {b[k] * f:12.5f} {(b[k] - a[k]) * f:+11.5f} "
+              f"{'mm' if mm else ('s' if k in ('extension', 'retraction') else ('N m' if k.startswith('tau') else 'N'))}")
+    for nm, r in (("full", a), ("half", b)):
+        fl = max(abs(v) for k, v in r.items() if k.startswith("flush"))
+        print(f"  A.6 at the {nm} step: lip {r['lip'] * 1e3:.4f} mm (< {HOME_LIP_TOL * 1e3:g}: "
+              f"{r['lip'] < HOME_LIP_TOL}), worst top {fl * 1e3:.4f} mm (< {HOME_FLUSH_TOL * 1e3:g}: "
+              f"{fl < HOME_FLUSH_TOL})")
+    r2 = cycle_half_run["r"]
+    print(f"  half step: {r2['substeps']} steps, CPU {cycle_half_run['cpu']:.1f} s, Newton "
+          f"{r2['solver'].newton_iters}, halvings {r2['solver'].halvings}, events {len(r2['events'])}")
+    for k in ("extension", "retraction", "tau_run", "tau_retract"):
+        assert abs(b[k] / a[k] - 1) < STEP_TOL, k
+    for k in a:
+        if k.startswith(("lip", "flush")):
+            assert abs(b[k] - a[k]) < HOME_STEP_TOL, k
 
 
 def test_5_2_runtime(cycle_run, cycle_design_run):

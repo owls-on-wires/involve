@@ -100,7 +100,11 @@ TIME_WINDOW = 0.2
 # in the tendon solver's Python); its first 0.4 s - the ramp, the motor's 12 ms time constant
 # (rotor inertia over the line's slope), the cruise - at 1 ms and 0.2 ms agree to 0.05 mm on every
 # section and 0.03 % on the drum's angle, the motor's torque to 1e-4 relative (test_5_2_step holds
-# it), and backward Euler's statics (the seats, the home) are the step's exactly.
+# it).  Backward Euler's statics are independent of the step, but where a landing leaves the stack is
+# not: the whole cycle at CYCLE_STEP / 2 (test_5_2_half_step, through run_tendon) moves the stroke times
+# by 2e-4 and the cruise torques by < 1e-5, but the home's rest by 20 - 26 um - the landing is an
+# impact, and friction holds the stack wherever the impact leaves it (the design record, rung 5.2
+# attempt 3; tests/level5_steps.py takes it to 0.25 ms).
 CYCLE_STEP = 1e-3
 
 

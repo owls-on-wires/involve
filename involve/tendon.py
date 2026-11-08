@@ -112,7 +112,13 @@ written as semi-smooth equations (min / max), solved by Newton with the
 analytic Jacobian (Gauss-Newton on the cords: the geometric stiffness
 T d2l/dq2 is left out of the Jacobian, never out of the forces).  A step
 that does not converge in newton_max iterations is halved (up to
-HALVINGS times).  The step is set by accuracy (settings.step), not
+HALVINGS times).  A seated stop holds the roundoff gap it starts the step
+with (GAP_HOLD), so its row and a stuck friction row on the same
+coordinate agree; such a pair leaves the split of the load between the
+stop's force and the friction's undetermined (a statically indeterminate
+support), and the Newton direction is then the least-norm one
+(SINGULAR_PIVOT): the split stays where the last step left it (rung 5.2,
+attempt 3).  The step is set by accuracy (settings.step), not
 stability: backward Euler is L-stable for any stiffness.
 
 Energy.  Every committed step books the work the drives, gravity and the
@@ -159,8 +165,10 @@ import json
 import math
 import os
 import time
+import warnings
 
 import numpy as np
+import scipy.linalg
 
 from .monitors import Event
 from .scene import SceneError
@@ -190,6 +198,24 @@ THRUST_LAG = 1          # steps: a hinge thrust bearing's normal force (rung 5.2
                         # cycle); lagged, its error is the pull's change over one step times mu x radius -
                         # on mk2's drum 1e-5 of the motor's torque at the 1 ms step (the run's thrust is ~1 N
                         # and changes by ~1e-2 N a step)
+GAP_HOLD = 1e-12        # m: a closed stop whose gap at the step's start is within this of zero holds that
+                        # gap through the step instead of driving it to exactly zero (rung 5.2, attempt 3).
+                        # Why: the gap is a difference of poses ~1 m from the origin, resolved by float64
+                        # to ~1e-16 m, so a seated stop starts each step a few ulps open or shut (mk2's C-D
+                        # at the lock stall: -4.6e-15 m).  Driving that to zero asks the stop's row for a
+                        # relative velocity g0 / h, while a stuck slide friction on the same coordinate asks
+                        # for zero: two rows on one motion, inconsistent by g0 / h - a residual gmass g0 /
+                        # h^2 that no Newton iteration can remove and that every halving of the step makes 4x
+                        # larger (the verifier's 0.5 ms cycle, halved to 2 us and stopped at t = 1.985 s).
+                        # Held, the two rows agree.  1e-12 m is 1e4 ulps at 1 m and 1e6 under STOP_PAST: a
+                        # gap held at this size is not a measurable gap; anything larger is closed as before
+SINGULAR_PIVOT = 1e-13  # relative: an LU pivot under this x the largest marks the step's Jacobian singular,
+                        # and the Newton direction is the least-norm one (lstsq).  Why: a stuck slide friction
+                        # and a seated stop on the same coordinate are a statically indeterminate pair - the
+                        # rows fix the motion, nothing fixes how the load splits between the stop's force and
+                        # the friction's (cond 1e17 against ~1e8 for a determinate step) - and the plain
+                        # solve returned an arbitrary split of order 1e7 N, which the line search could only
+                        # shrink; the least-norm direction keeps the split where the predictor left it
 NODE_DRAG = 1e-7        # N s/m: a viscous drag on every node's slide rate (rung T.2).  Why: a taut
                         # stretch of cord between two slack segments (mk2's blade strings, slack by
                         # design, still carrying a few mN in their middle) can shift along its route
@@ -248,6 +274,23 @@ def _near(x, ref):
 
 
 # -- the scene section -----------------------------------------------------------
+def _newton_dir(J, R):
+    """The Newton direction -J^-1 R: by LU, or the least-norm solution
+    when the Jacobian is singular (SINGULAR_PIVOT: a statically
+    indeterminate pair of rows - a seated stop and a stuck friction on the
+    one coordinate - leaves how their forces split undetermined)."""
+    try:
+        with np.errstate(all="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            lu, piv = scipy.linalg.lu_factor(J, check_finite=False)
+        d = np.abs(np.diag(lu))
+        if np.all(np.isfinite(lu)) and d.min() > SINGULAR_PIVOT * d.max():
+            return scipy.linalg.lu_solve((lu, piv), -R, check_finite=False)
+    except (ValueError, np.linalg.LinAlgError, scipy.linalg.LinAlgError):
+        pass
+    return np.linalg.lstsq(J, -R, rcond=None)[0]
+
+
 def validate(scene):
     """Rung T.1's tendons section as it must be (raises SceneError): every
     cable a route of known nodes (end or drum at each end, via or wrap
@@ -1045,10 +1088,11 @@ class TendonSolver:
                 ev["node"].append(1 if A1 else (-1 if A2 else 0))
         # stop rows: min(g, gamma_g lam) = 0, in N
         r0 = nf + ns
+        gref = ctx["gref"]                        # GAP_HOLD: a seated stop holds its roundoff gap
         for i in range(nst):
             gam = h * h / max(self.m.max(), 1e-12)
-            if ev["g"][i] < gam * lam[i]:
-                R[r0 + i] = ev["g"][i] / gam
+            if ev["g"][i] - gref[i] < gam * lam[i]:
+                R[r0 + i] = (ev["g"][i] - gref[i]) / gam
                 J[r0 + i, :nf] = h * ev["Jg"][i, free] / gam
             else:
                 R[r0 + i] = lam[i]
@@ -1101,7 +1145,9 @@ class TendonSolver:
         qp = np.array([self.pres[i](t1) if i in self.pres else self.q[i] for i in presi])
         vp = np.zeros(self.nq)
         vp[presi] = (qp - self.q[presi]) / h
-        ctx = {"free": free, "h": h, "t1": t1, "q0": self.q, "v0": self.v, "vp": vp, "presi": presi, "qp": qp}
+        g0 = self.last["g"]
+        ctx = {"free": free, "h": h, "t1": t1, "q0": self.q, "v0": self.v, "vp": vp, "presi": presi, "qp": qp,
+               "gref": np.where(np.abs(g0) <= GAP_HOLD, g0, 0.0)}
         # The predictor: the last step's rates carried on (velocity at its acceleration, every node
         # sliding at its rate, the stop and friction forces as they were).  A node sliding steadily
         # then starts in its sliding state; from rest (v = v0, ds = 0) the semi-smooth Newton
@@ -1113,10 +1159,7 @@ class TendonSolver:
             self.newton_iters += 1
             if (float(np.abs(R).max()) if len(R) else 0.0) < self.newton_tol:
                 return ev, ctx
-            try:
-                dx = np.linalg.solve(J, -R)
-            except np.linalg.LinAlgError:
-                dx = np.linalg.lstsq(J, -R, rcond=None)[0]
+            dx = _newton_dir(J, R)
             # backtracking on the residual's size (semi-smooth: full steps mostly); the accepted
             # trial's evaluation is the next iteration's
             merit = float(R @ R)
