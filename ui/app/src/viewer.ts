@@ -40,10 +40,13 @@ const EDGE_COLOUR = 0x666666;
 const EDGE_ANGLE_DEG = 30;
 const GRID = { size: 200, divisions: 20, centre: 0x444444, lines: 0x222222 };
 
-// A cord is ~0.3 mm across in a scene ~0.3-1 m long: drawn true to size it
-// is sub-pixel.  It is drawn at least this fraction of the scene's size in
-// radius (times the thickness control); its true diameter wins when larger.
-const CABLE_MIN_RADIUS_FRACTION = 0.003;
+// A cord is ~0.3 mm across in a scene ~0.3-1 m long.  It is drawn as a tube
+// at its TRUE diameter (times the width control, 1x by default), so close up
+// it looks like the cord it is beside the parts (the owner, 2026-11-08: the
+// old floor of 0.3 % of the scene drew a 0.36 mm string ~2 mm thick, which
+// read as unphysical).  Zoomed out the tube goes sub-pixel, so a 1-pixel
+// line in the same colours runs along it: the cord never disappears and
+// never looks fatter than it is.
 // Slack segments are drawn thinner as well as in the slack colour: the
 // difference survives a colour-blind eye and a dim screen.
 const SLACK_RADIUS_FACTOR = 0.6;
@@ -87,6 +90,8 @@ export class Viewer {
   private cableInfo: CableInfo[] = [];
   cableVisible: boolean[] = [];
   private cables: THREE.InstancedMesh | null = null;
+  // the 1-pixel line along every drawn segment (see the cord-size note)
+  private cableLines: THREE.LineSegments | null = null;
   // per instance: which cable and segment it draws (rebuilt each frame: a
   // tendon route's point count can change)
   private instCable = new Int32Array(0);
@@ -484,13 +489,30 @@ export class Viewer {
       this.instCable = new Int32Array(cap);
       this.instSeg = new Int32Array(cap);
     }
+    if (!this.cableLines || (this.cableLines.geometry.getAttribute("position") as THREE.BufferAttribute).count < 2 * n) {
+      if (this.cableLines) {
+        this.world.remove(this.cableLines);
+        this.cableLines.geometry.dispose();
+        (this.cableLines.material as THREE.Material).dispose();
+      }
+      const cap = Math.max(n, 1);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6 * cap), 3).setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(6 * cap), 3).setUsage(THREE.DynamicDrawUsage));
+      this.cableLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true }));
+      this.cableLines.frustumCulled = false;
+      this.world.add(this.cableLines);
+    }
+    const lpos = this.cableLines.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const lcol = this.cableLines.geometry.getAttribute("color") as THREE.BufferAttribute;
+    const lp = lpos.array as Float32Array;
+    const lc = lcol.array as Float32Array;
     const im = this.cables;
     const mat = im.instanceMatrix.array as Float32Array;
     const col = im.instanceColor!.array as Float32Array;
     const rgb: RGB = [0, 0, 0];
     const route: RGB = [0, 0, 0];
     new THREE.Color(UNLOADED_ROUTE_COLOUR).toArray(route);
-    const minR = this.size * CABLE_MIN_RADIUS_FRACTION * this.thickness;
     const a = new THREE.Vector3();
     const b = new THREE.Vector3();
     const d = new THREE.Vector3();
@@ -500,7 +522,8 @@ export class Viewer {
     lines.forEach((l, j) => {
       if (this.cableVisible[j] === false) return;
       const info = this.cableInfo[j];
-      const r0 = Math.max(((info?.diameter ?? 0) / 2) * this.thickness, minR);
+      // a cord with no diameter in its scene gets the line only (r0 = 0)
+      const r0 = ((info?.diameter ?? 0) / 2) * this.thickness;
       const m = l.points.length / 3;
       for (let s = 0; s < m - 1; s++) {
         a.set(l.points[3 * s]!, l.points[3 * s + 1]!, l.points[3 * s + 2]!);
@@ -525,12 +548,19 @@ export class Viewer {
         mat[o + 12] = a.x; mat[o + 13] = a.y; mat[o + 14] = a.z; mat[o + 15] = 1;
         const c = l.tension ? this.scale.colour(t, rgb) : route;
         col[3 * k] = c[0]; col[3 * k + 1] = c[1]; col[3 * k + 2] = c[2];
+        lp[6 * k] = a.x; lp[6 * k + 1] = a.y; lp[6 * k + 2] = a.z;
+        lp[6 * k + 3] = b.x; lp[6 * k + 4] = b.y; lp[6 * k + 5] = b.z;
+        lc[6 * k] = c[0]; lc[6 * k + 1] = c[1]; lc[6 * k + 2] = c[2];
+        lc[6 * k + 3] = c[0]; lc[6 * k + 4] = c[1]; lc[6 * k + 5] = c[2];
         this.instCable[k] = j;
         this.instSeg[k] = s;
         k++;
       }
     });
     im.count = k;
+    this.cableLines.geometry.setDrawRange(0, 2 * k);
+    lpos.needsUpdate = true;
+    lcol.needsUpdate = true;
     im.instanceMatrix.needsUpdate = true;
     im.instanceColor!.needsUpdate = true;
     this.routeOnly = f === null;
