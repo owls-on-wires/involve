@@ -210,7 +210,7 @@ CASCADE_VARIANT = "no_hop"  # the exporter's drive_web with no hop over A's top 
 
 
 def cascade(adaptive=1.2, fraction=CASCADE_FRACTION, ramp=CASCADE_RAMP, periods=CASCADE_PERIODS, wrap=True,
-            name="ABC_cascade", mu=None, variant=None, columns=1):
+            name="ABC_cascade", mu=None, variant=None, columns=1, guides=False):
     """Rung 4.1's scene: the exporter's A-B-C subset (A fixed, B and C on
     rigid slides, one column: the direct drive cord from its fixed end on
     A's groove line, in over A's 0 deg top hole and down A's chamber to a
@@ -220,7 +220,10 @@ def cascade(adaptive=1.2, fraction=CASCADE_FRACTION, ramp=CASCADE_RAMP, periods=
     default, lip_friction cord on section - not mu 0: the laid drive slides
     sideways off a facet vertex in A's chamber frictionless; INVOLVE-GOAL.md,
     design record, rung 4.1), solver.adaptive at omega dt `adaptive`, tier 1,
-    SolverSettings.wrap (`wrap`).
+    SolverSettings.wrap (`wrap`).  `guides` (rung G.3, the fast path):
+    every body carries the exporter's guides (export(guides=True), without
+    the design check, as level4.tackle's), the scene named `<name>_g`; the
+    taut lays the answer is derived from are the same either way.
 
     The one input is the drive's end: after the settle it is drawn down
     its groove line by d = fraction x travel on a minimum-jerk profile over
@@ -248,6 +251,10 @@ def cascade(adaptive=1.2, fraction=CASCADE_FRACTION, ramp=CASCADE_RAMP, periods=
     L = ex.layout("r4", variant)
     common = dict(sections=3, f0=0.0, tier=1, drive="pull", mu=mu, variant=variant, adaptive=adaptive,
                   wrap=wrap, columns=columns)
+    taut_name = name
+    if guides:
+        common.update(guides=True, design=False)
+        name += "_g"
     path0, ex0 = ex.export("r4", hold=ex.SETTLE, name=name + "_laid", **common)
     sc0 = Scene.load(path0)
     d = fraction * L.travel * 1e-3
@@ -301,7 +308,7 @@ def cascade(adaptive=1.2, fraction=CASCADE_FRACTION, ramp=CASCADE_RAMP, periods=
     taut = {}
     for tag, ff in (("0", 0.0), ("f", f)):
         pth, _ = ex.export("r4", sections=3, f0=ff, tier=1, drive="pull", mu=0.0, variant=CASCADE_VARIANT,
-                           hold=ex.SETTLE, name=f"{name}_taut_{tag}")
+                           hold=ex.SETTLE, name=f"{taut_name}_taut_{tag}")
         for c in Scene.load(pth).cables:
             key = "drive" if c.name.startswith("drive") else "AC"
             taut.setdefault(key, {})[tag] = float(np.linalg.norm(np.diff(np.asarray(c.points), axis=0), axis=1).sum())
@@ -366,7 +373,7 @@ def hole_wrap(P):
     return turn(P, i0, i1), (i0, i1)
 
 
-def lip_tensions(adaptive=1.2, periods=CASCADE_PERIODS, name="ABC3_tensions"):
+def lip_tensions(adaptive=1.2, periods=CASCADE_PERIODS, name="ABC3_tensions", guides=False):
     """Rung 4.2's scene: rung 4.1's cascade (level4.cascade) on all three
     of the layout's cord columns - a drive cord and a chain A-C at each
     column's angle, the whole tip load on C - at mechanics' friction (the
@@ -388,13 +395,16 @@ def lip_tensions(adaptive=1.2, periods=CASCADE_PERIODS, name="ABC3_tensions"):
     pi: the runs either side lean by the radial offsets between their
     ends, so each is a little under.
 
+    `guides` (rung G.3): the scene on the exporter's guides
+    (level4.cascade's `guides`); the taut lays are the same either way.
+
     Returns (Scene, answer): level4.cascade's answer plus the window
     (t_mid, W), the mode there, the lay's lengths and polylines at the
     midpoint, and the wraps."""
     import numpy as np
     from involve import Scene
     ex = exporter()
-    sc, ans = cascade(adaptive=adaptive, periods=periods, name=name, columns=3)
+    sc, ans = cascade(adaptive=adaptive, periods=periods, name=name, columns=3, guides=guides)
     L = ans["layout"]
     t1, t2, _ = ans["times"]
     ramp = t2 - t1

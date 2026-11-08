@@ -57,6 +57,9 @@ class GuideW:
     sr: f64
     bc: vec3d       # a sphere holding the patch (guides.bound_sphere): the solver's culling (rung G.2)
     br: f64
+    uc: vec3d       # an angular patch's mid direction and cos / sin of its half span (guide_lower, rung G.3t)
+    ch: f64
+    sh: f64
 
 
 @wp.struct
@@ -336,12 +339,104 @@ def guide_query(g: GuideW, x: vec3d):
     return _finish(x, g.p + g.e1 * uc + g.e2 * vc, g.ax, one, zero)
 
 
+# What guide_lower takes off its bound against the float64 rounding of its
+# own arithmetic: its square roots take differences of squares of radial
+# sizes (a few mm: ~1e-5 m^2, rounded at ~1e-21 m^2), which near zero is
+# up to ~1e-10 m of distance; a nanometre covers it ten times over, and
+# costs a search nothing (it culls against a best of a cord's radius).
+G_LB_TOL = wp.constant(f64(1.0e-9))
+
+
+@wp.func
+def guide_lower(g: GuideW, x: vec3d):
+    """A lower bound on the distance from x to every point of g's patch
+    (rung G.3t), from the surface the patch lies on, without the atan2 a
+    query solves for: a cylinder patch lies on its infinite cylinder,
+    within its angles and between its end planes (sqrt of the horizontal
+    gap - to the arc's nearer end where x is outside its angles, else the
+    radial gap - and the axial gap, squared and summed: orthogonal); a torus patch on its torus (the
+    distance to its centre circle less the tube radius); a helix's groove
+    and crest inside the shell of revolution between their least and
+    greatest radius over their axial range; an annulus in its plane and
+    between its radii; a rectangle in its plane and its bounds; a rim on
+    the hole's cylinder AND on the surface it leaves through (a plane, or
+    a cylinder: the larger of the gaps).  Each is the distance to a set
+    that holds the patch, so no point of the patch is nearer; less
+    G_LB_TOL for rounding.  guide_query's arithmetic (atan2, the helix's
+    Newton, the rim's sampled search) costs ~10 us of one thread's float64
+    latency on the RTX 3090 Ti, and the substep's searches asked ~30
+    guides a particle within the contact reach of 4.1's cascade, which a
+    bounding sphere does not cull inside a long chamber (out/g3t)."""
+    d = x - g.p
+    hh = wp.dot(d, g.ax)
+    perp = d - g.ax * hh
+    rho = wp.length(perp)
+    lb = f64(0.0)
+    if g.code == G_CYL:
+        gr = rho - g.r
+        gr2 = gr * gr
+        if g.aspan < G_FULL and rho > f64(0.0):
+            # outside the patch's angles (at phi from its mid direction,
+            # past the half span s / 2): its nearest point is at an end
+            # of the arc, delta = phi - s / 2 round, and the horizontal
+            # distance rho^2 + r^2 - 2 rho r cos(delta) - from cos(phi)
+            # and sin(phi) >= 0, no atan2 (rung G.3t: the chambers' bores
+            # and the posts are cut in angular patches, which all have the
+            # same radial gap)
+            cphi = wp.clamp(wp.dot(perp, g.uc) / rho, f64(-1.0), f64(1.0))
+            if cphi < g.ch:
+                sphi = wp.sqrt(wp.max(f64(1.0) - cphi * cphi, f64(0.0)))
+                cdel = cphi * g.ch + sphi * g.sh
+                gr2 = wp.max(gr2, rho * rho + g.r * g.r - f64(2.0) * rho * g.r * cdel)
+        ga = wp.max(wp.max(g.z0 - hh, hh - g.z1), f64(0.0))
+        lb = wp.sqrt(gr2 + ga * ga)
+    elif g.code == G_TORUS:
+        gr = rho - g.r
+        lb = wp.sqrt(gr * gr + hh * hh) - g.rm
+    elif g.code == G_HELIX:
+        rlo = g.r - g.rm
+        rhi = g.r + g.rm
+        zlo = g.z0 - g.rm
+        zhi = g.z1 + g.rm
+        if g.rin > f64(0.0):
+            rhi = wp.max(rhi, g.rin)
+            zlo = wp.min(zlo, g.u0)
+            zhi = wp.max(zhi, g.u1)
+        gr = wp.max(wp.max(rlo - rho, rho - rhi), f64(0.0))
+        ga = wp.max(wp.max(zlo - hh, hh - zhi), f64(0.0))
+        lb = wp.sqrt(gr * gr + ga * ga)
+    elif g.code == G_ANNULUS:
+        gr = wp.max(wp.max(g.rin - rho, rho - g.rout), f64(0.0))
+        lb = wp.sqrt(hh * hh + gr * gr)
+    elif g.code == G_RECT:
+        du = wp.dot(d, g.e1)
+        dv = wp.dot(d, g.e2)
+        gu = wp.max(wp.max(g.u0 - du, du - g.u1), f64(0.0))
+        gv = wp.max(wp.max(g.v0 - dv, dv - g.v1), f64(0.0))
+        lb = wp.sqrt(hh * hh + gu * gu + gv * gv)
+    else:
+        # a rim: on the hole's cylinder, and on the surface it exits
+        lb = wp.abs(rho - g.r)
+        if g.stype == 0:
+            lb = wp.max(lb, wp.abs(wp.dot(x - g.sp, g.sn)))
+        else:
+            w = x - g.sp
+            ws = w - g.sn * wp.dot(w, g.sn)
+            lb = wp.max(lb, wp.abs(wp.length(ws) - g.sr))
+    return lb - G_LB_TOL
+
+
 @wp.func
 def guide_far(g: GuideW, x: vec3d, lim: f64):
-    """True where every point of g's patch is further than lim from x (its
-    bounding sphere, guides.bound_sphere): no answer of g can be within
-    lim, so a search keeping answers within lim skips its query."""
-    return wp.length(x - g.bc) - g.br > lim
+    """True where every point of g's patch is further than lim from x: its
+    bounding sphere (guides.bound_sphere) or the surface it lies on
+    (guide_lower, rung G.3t) is - each a lower bound on the distance - so
+    no answer of g can be within lim, and a search keeping answers within
+    lim skips its query.  A search's answer is the same with the second
+    test as without it (test_G_3t_guide_lower)."""
+    if wp.length(x - g.bc) - g.br > lim:
+        return True
+    return guide_lower(g, x) > lim
 
 
 @wp.kernel
@@ -384,11 +479,40 @@ def to_warp(compiled, device=None):
         bc, br = bound_sphere(G)
         g.bc = vec3d(*[float(v) for v in bc])
         g.br = f64(min(float(br), 1.0e300))
+        am = float(G["a0"]) + 0.5 * float(G["aspan"])
+        e1, e2 = np.asarray(G["e1"], float), np.asarray(G["e2"], float)
+        g.uc = vec3d(*[float(v) for v in e1 * np.cos(am) + e2 * np.sin(am)])
+        g.ch = f64(float(np.cos(0.5 * float(G["aspan"]))))
+        g.sh = f64(float(np.sin(0.5 * float(G["aspan"]))))
         for k in ("r", "rm", "z0", "z1", "a0", "aspan", "b0", "bspan", "pitch", "hand", "phase", "ext", "side", "rin",
                   "rout", "u0", "u1", "v0", "v1"):
             setattr(g, k, f64(float(G[k])))
         out.append(g)
     return wp.array(out, dtype=GuideW, device=device)
+
+
+@wp.kernel
+def k_guides_lower(guides: wp.array(dtype=GuideW), x: wp.array(dtype=vec3d), lb: wp.array2d(dtype=f64),
+                   sd: wp.array2d(dtype=f64)):
+    """Every point against every guide: guide_lower's bound and the
+    query's |sd| (for test_G_3t_guide_lower: the bound never exceeds the
+    distance)."""
+    i, j = wp.tid()
+    lb[i, j] = guide_lower(guides[j], x[i])
+    sd[i, j] = wp.abs(guide_query(guides[j], x[i]).sd)
+
+
+def lower_bounds(compiled, P, device=None):
+    """(guide_lower, |sd|) of points P against each compiled guide, arrays
+    (len(P), len(compiled)), on the Warp device (rung G.3t)."""
+    device = device or gpu.device()
+    P = np.asarray(P, float).reshape(-1, 3)
+    ga = to_warp(compiled, device)
+    xa = wp.array(P, dtype=vec3d, device=device)
+    lb = wp.zeros((len(P), len(compiled)), dtype=f64, device=device)
+    sd = wp.zeros((len(P), len(compiled)), dtype=f64, device=device)
+    wp.launch(k_guides_lower, dim=(len(P), len(compiled)), inputs=[ga, xa, lb, sd], device=device)
+    return lb.numpy(), sd.numpy()
 
 
 def nearest(compiled, P, device=None):

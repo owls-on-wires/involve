@@ -52,6 +52,30 @@ round each rim and hole).  Without it the attempt-1 guided substep cost
 more than the mesh's BVH query (rung G.2: 4.3b's saddle 93 ms a substep
 against 12.6 ms on meshes).
 
+Cost, rung G.3t.  On the RTX 3090 Ti a search is one thread's chain of
+float64 latency (the card runs float64 at 1/64 of float32), and the
+launch lasts as long as its slowest thread, so what costs is the number of
+guides a thread visits, not the number of threads.  Three exact cuts, each
+skipping only work whose answer would be discarded:
+- guide_far also tests _guides_warp.guide_lower: the distance to the
+  surface the patch lies on (its cylinder within its angles and end
+  planes, its torus, its plane, its shell of revolution), a lower bound
+  on |sd| without the query's atan2 / Newton / sampled search, so far
+  tighter than a sphere round a long patch (a chamber's bore patches);
+- g_nearest_within: the nearest-guide searches whose callers use the
+  answer only within a reach (every one of them) start from that reach
+  instead of from infinity, so a particle clear of every guide queries
+  none;
+- k_guide_cands / g_nearest_cached / g_contact_query_cached: each
+  (particle, body)'s candidates are taken once a substep, and a search
+  from within CAND_SLACK of where they were taken visits them alone - a
+  bound is a distance to a set, so it moves no more than the point, and a
+  guide left out is beyond the reach wherever the candidates serve.
+On 4.1's guided cascade (out/g3t) the nearest-guide search went from ~70
+queries a particle to ~2 within reach, and from ~250 us of one thread to
+the candidates' few.  The answers are the full searches', bit for bit
+(test_G_3t_guide_lower; the design record's CPU bit-identity).
+
 Wraps on guided bodies (solver.guided_turns): none where a rounded guide
 lies (an edge's tube, a fillet, a cylinder, a bore, a helix - the
 particles rest on it, so the chord-cutting of its facets does not arise);
@@ -90,6 +114,12 @@ G_INTERIOR_COS = wp.constant(f64(INTERIOR_COS))
 
 
 @wp.func
+def body_local(X: vec3d, Q: wp.quatd, p: vec3d):
+    """A world point in the frame of a body at (X, Q) (solver.body_local)."""
+    return wp.quat_rotate_inv(Q, p - X)
+
+
+@wp.func
 def g_nearest(pl: vec3d, b: int, gofs: wp.array(dtype=int), guides: wp.array(dtype=GuideW)):
     """Body b's nearest guide to body-frame point pl (least |sd|, the
     lowest index on a tie): (its index within the body's guides, its Hit)."""
@@ -100,6 +130,132 @@ def g_nearest(pl: vec3d, b: int, gofs: wp.array(dtype=int), guides: wp.array(dty
     for j in range(gofs[2 * b + 1]):
         # culled where its bounding sphere is further than the best so far
         # (exact: |sd| is at least that far; module docstring, "Cost")
+        if guide_far(guides[s0 + j], pl, best):
+            continue
+        h = guide_query(guides[s0 + j], pl)
+        if wp.abs(h.sd) < best:
+            best = wp.abs(h.sd)
+            bh = h
+            bj = j
+    return bj, bh
+
+
+@wp.func
+def g_nearest_within(pl: vec3d, b: int, reach: f64, gofs: wp.array(dtype=int), guides: wp.array(dtype=GuideW)):
+    """g_nearest for a caller that uses the answer only within `reach`
+    (|sd| <= reach; rung G.3t): the same guide and the same Hit as
+    g_nearest wherever the nearest guide is within reach, and otherwise
+    (-1, a Hit at sd = 1e300, which every such caller's own `|sd| > reach`
+    test discards as it discarded g_nearest's).  The search starts from
+    reach instead of from infinity, so every guide whose bounds are
+    beyond reach is culled before any is queried - in the A-B-C cascade
+    most particles are clear of every guide, and g_nearest queried ~70 a
+    particle to find the nearest of them (out/g3t: 2.1 ms a launch over
+    3 bodies, the dearest search of the substep).  Exact: the start is
+    reach widened by 1e-9 of it plus a femtometre, so a guide at exactly
+    reach is still taken; within that, the guides are visited in the
+    same order with the same strict test, and a guide is skipped only
+    where a lower bound on its |sd| exceeds the best so far, which is never
+    less than the least |sd| - so the first guide reaching the least |sd|
+    (g_nearest's answer, the lowest index on a tie) is found and kept."""
+    s0 = gofs[2 * b]
+    best = reach * f64(1.0 + 1.0e-9) + f64(1.0e-15)
+    bj = int(-1)
+    bh = Hit()
+    bh.sd = f64(1.0e300)
+    for j in range(gofs[2 * b + 1]):
+        if guide_far(guides[s0 + j], pl, best):
+            continue
+        h = guide_query(guides[s0 + j], pl)
+        if wp.abs(h.sd) < best:
+            best = wp.abs(h.sd)
+            bh = h
+            bj = j
+    return bj, bh
+
+
+# The per-substep guide candidates (rung G.3t, k_guide_cands /
+# g_nearest_cached): at most CAND_MAX guides a (particle, body), and the
+# candidates serve any point within CAND_SLACK of where they were taken.
+CAND_MAX = 16
+G_CAND_MAX = wp.constant(CAND_MAX)
+CAND_SLACK = 1.0e-4
+G_CAND_SLACK = wp.constant(f64(CAND_SLACK))
+
+
+@wp.func
+def g_cand_reach(reach: f64):
+    """How far from the point they are taken at a (particle, body)'s
+    candidates reach (k_guide_cands): the searches' own reach (and the
+    1e-9 g_nearest_within widens it by), the slack, and 10 nm for the
+    rounding of the bounds' arithmetic (each within G_LB_TOL)."""
+    return reach * f64(1.0 + 1.0e-6) + G_CAND_SLACK + f64(1.0e-8)
+
+
+@wp.kernel
+def k_guide_cands(x: wp.array(dtype=vec3d), rad: wp.array(dtype=f64), nb: int, X: wp.array(dtype=vec3d),
+                  Q: wp.array(dtype=wp.quatd), margin: f64, gofs: wp.array(dtype=int),
+                  guides: wp.array(dtype=GuideW), cand_pt: wp.array(dtype=vec3d), cand_n: wp.array(dtype=int),
+                  cand_j: wp.array(dtype=int)):
+    """Each (particle i, body b)'s guide candidates for the substep (rung
+    G.3t), one thread each: the guides of b that guide_far does not cull
+    within g_cand_reach(rad[i] + margin) of the particle (body frame, the
+    pose given), in index order, at most CAND_MAX (-1 if more: the
+    searches then ask every guide), and the point they were taken at.
+
+    Why: g_nearest_within visited every guide of every body for every
+    search - ~225 bound tests a particle in 4.1's cascade, ~1.1 us each of
+    one thread's float64 latency (a struct load, a sqrt, the surface bound)
+    on the RTX 3090 Ti, ~250 us a search, and a substep makes ~20 searches
+    a particle (k_cable_known, the friction updates' seats, the catches,
+    the refresh).  The candidates are taken once a substep, and a search
+    from a point within CAND_SLACK of where they were taken visits them
+    alone (g_nearest_cached).  Exact: each bound guide_far tests (the
+    sphere's, guide_lower's) is a distance to a set holding the patch, so
+    it changes by no more than the point moves; a guide left out has a
+    bound beyond reach + slack at the candidates' point, so beyond reach at
+    any point within the slack - where the full search culls it too.  The
+    guides a search visits, the order, the queries and the answer are the
+    full search's."""
+    k = wp.tid()
+    i = k // nb
+    b = k - i * nb
+    pl = body_local(X[b], Q[b], x[i])
+    cand_pt[k] = pl
+    s0 = gofs[2 * b]
+    lim = g_cand_reach(rad[i] + margin)
+    c = int(0)
+    for j in range(gofs[2 * b + 1]):
+        if guide_far(guides[s0 + j], pl, lim):
+            continue
+        if c < G_CAND_MAX:
+            cand_j[k * G_CAND_MAX + c] = j
+        c = c + 1
+    if c > G_CAND_MAX:
+        c = -1
+    cand_n[k] = c
+
+
+@wp.func
+def g_nearest_cached(pl: vec3d, b: int, reach: f64, i: int, nb: int, base: f64, gofs: wp.array(dtype=int),
+                     guides: wp.array(dtype=GuideW), cand_pt: wp.array(dtype=vec3d), cand_n: wp.array(dtype=int),
+                     cand_j: wp.array(dtype=int)):
+    """g_nearest_within for particle i, from its substep's candidates
+    (k_guide_cands, taken at reach `base` - rad[i] + the contact margin)
+    where they serve - pl within CAND_SLACK of where they were taken, reach
+    no more than base, and not too many to keep - else the full search.
+    The same answer either way (k_guide_cands says why)."""
+    k = i * nb + b
+    cn = cand_n[k]
+    if cn < 0 or reach > base or wp.length(pl - cand_pt[k]) > G_CAND_SLACK:
+        return g_nearest_within(pl, b, reach, gofs, guides)
+    s0 = gofs[2 * b]
+    best = reach * f64(1.0 + 1.0e-9) + f64(1.0e-15)
+    bj = int(-1)
+    bh = Hit()
+    bh.sd = f64(1.0e300)
+    for m in range(cn):
+        j = cand_j[k * G_CAND_MAX + m]
         if guide_far(guides[s0 + j], pl, best):
             continue
         h = guide_query(guides[s0 + j], pl)
@@ -205,6 +361,76 @@ def g_contact_query(pl: vec3d, b: int, face: int, r: f64, gofs: wp.array(dtype=i
     nb = wp.normalize(acc)
     s = f64(-1.0e30)
     for j in range(gofs[2 * b + 1]):
+        g = guides[s0 + j]
+        if guide_far(g, pl, lim):
+            continue
+        h = guide_query(g, pl)
+        if h.sd > lim:
+            continue
+        for k in range(g_nsub(g)):
+            tc, dist, dn = g_sub(g, pl, k, h)
+            if tc == 1 and dist <= lim:
+                cs = wp.dot(nb, dn)
+                if cs > f64(0.1):
+                    s = wp.max(s, (r - dist) / cs)
+    if s < f64(-1.0e29):
+        return sd0, h0.n, h0.cp, 0
+    land = pl + nb * s
+    return r - s, nb, land - nb * r, 1
+
+
+@wp.func
+def g_contact_query_cached(pl: vec3d, b: int, face: int, r: f64, gofs: wp.array(dtype=int),
+                           guides: wp.array(dtype=GuideW), seat_band: f64, seat_touch: f64, seat_cos: f64,
+                           seat_span: f64, i: int, nbod: int, base: f64, cand_pt: wp.array(dtype=vec3d),
+                           cand_n: wp.array(dtype=int), cand_j: wp.array(dtype=int)):
+    """g_contact_query for particle i, its gathering from the substep's
+    candidates (k_guide_cands, taken at reach `base`) where they serve -
+    the gathering's reach (sd0 + band) within base, pl within CAND_SLACK
+    of where they were taken - else from every guide; the same guides in
+    the same order either way, so the same answer (rung G.3t:
+    k_guide_cands says why)."""
+    s0 = gofs[2 * b]
+    h0 = guide_query(guides[s0 + face], pl)
+    sd0 = h0.sd
+    if sd0 <= f64(0.0):
+        return sd0, h0.n, h0.cp, 0
+    band = wp.min(seat_band * sd0, seat_touch * r)
+    lim = sd0 + band
+    acc = vec3d()
+    wsum = f64(0.0)
+    mind = f64(1.0)
+    k0 = i * nbod + b
+    ng = gofs[2 * b + 1]
+    use = int(0)
+    if cand_n[k0] >= 0 and lim <= base and wp.length(pl - cand_pt[k0]) <= G_CAND_SLACK:
+        use = 1
+        ng = cand_n[k0]
+    for m in range(ng):
+        j = m
+        if use != 0:
+            j = cand_j[k0 * G_CAND_MAX + m]
+        g = guides[s0 + j]
+        if guide_far(g, pl, lim):
+            continue
+        h = guide_query(g, pl)
+        if h.sd > lim:
+            continue
+        for k in range(g_nsub(g)):
+            tc, dist, dn = g_sub(g, pl, k, h)
+            if tc == 1 and dist <= lim:
+                mind = wp.min(mind, wp.dot(dn, h0.n))
+                w = f64(1.0) - (dist - sd0) / band
+                acc = acc + dn * w
+                wsum = wsum + w
+    if mind >= seat_cos or wp.length(acc) < seat_span * wsum:
+        return sd0, h0.n, h0.cp, 0
+    nb = wp.normalize(acc)
+    s = f64(-1.0e30)
+    for m in range(ng):
+        j = m
+        if use != 0:
+            j = cand_j[k0 * G_CAND_MAX + m]
         g = guides[s0 + j]
         if guide_far(g, pl, lim):
             continue

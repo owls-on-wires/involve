@@ -892,3 +892,171 @@ def test_G_2_determinism(tmp_path):
         digests.append(line[-1].split()[1])
     print(f"  SHA-256: this process {digest}; processes {digests}")
     assert digests[0] == digests[1] == digest
+
+
+# ---------------------------------------------------------------------------
+# Rung G.3t: solver throughput (the same answers, a cheaper substep)
+# ---------------------------------------------------------------------------
+# The rung's changes are exact by construction - each only skips work whose
+# answer would have been discarded, or moves work to other threads - so its
+# tests check the property each relies on (a bound that never exceeds the
+# distance it bounds; a prefilter that never says "clear" where the full
+# query counts), the run-to-run determinism on the GPU, and measure the
+# substep.  The bit-identity with G.2's solver on the CPU backend is the
+# out-of-band comparison the design record quotes (out/g3t/bitid.py, the
+# trajectories of the FAST subset's scenes, two guided calibration cases,
+# 4.1's guided cascade and 4.3c's guided tackle, file for file).
+
+def _r4_guides():
+    """The exporter's guides on 4.1's guided cascade (A, B, C) and on the
+    whole r4 at f = 0 (every guided body), compiled, with their bodies'
+    meshes' extents (m, the body frame of the scene)."""
+    from involve.scene import Scene
+    import level4
+    out = []
+    sc41, _ = level4.cascade(guides=True)
+    path, _ = levelG.whole(None, 0.0, guides=True)
+    for sc in (sc41, Scene.load(path)):
+        for b in sc.bodies:
+            if b.guides:
+                out.append((f"{os.path.basename(os.path.dirname(sc.path))}/{b.name}",
+                            [G.compile_guide(g) for g in b.guides]))
+    return out
+
+
+def test_G_3t_guide_lower(cases):
+    """_guides_warp.guide_lower (the culling's surface bound, rung G.3t)
+    never exceeds the distance it bounds: for every primitive and rim case
+    and every guide the exporter writes on r4 (4.1's cascade and the whole
+    r4 at f = 0), at points on and off every guide of the set (its samples
+    moved up to 3 mm along random directions, and points scattered over
+    the set's extent), guide_lower <= |sd| of the guide's own query - and
+    the culled nearest-guide search (k_guides_nearest, culled by guide_far)
+    finds the least |sd| of every guide's own Warp query, the guide of
+    the unculled search (its first least, the order the kernel visits
+    them) wherever that least is not a tie, and its distance is the NumPy
+    query's.  Not the index at a tie: the sets hold guides at the same
+    distance from a point (a primitive case and a rim case on one surface;
+    a face and the bore it meets), and two compilations of guide_query
+    (k_guides_nearest, k_guides_lower; or NumPy) round them 1 ulp apart -
+    46 of 8000 points on `cases` against NumPy, 2 on r4's B between the
+    kernels, every one a tie within 4e-18 m.  The solver's own searches
+    are proved unchanged by the design record's bit-identity runs."""
+    from involve import _guides_warp as W
+    rng = np.random.default_rng(11)
+    sets = [("cases", [G.compile_guide(c["guide"]) for c in cases.values()]
+             + [G.compile_guide(c["guide"]) for c in levelG.rim_cases(_delta())])] + _r4_guides()
+    for name, Cs in sets:
+        S = np.concatenate([G.sample(C, 5e-4, along=5e-4)[0] for C in Cs])
+        S = S[rng.choice(len(S), min(len(S), 3000), replace=False)]
+        u = rng.normal(size=S.shape)
+        u /= np.linalg.norm(u, axis=1)[:, None]
+        P = np.concatenate([S, S + u * rng.uniform(0, 3e-3, len(S))[:, None],
+                            rng.uniform(S.min(0) - 2e-3, S.max(0) + 2e-3, (2000, 3))])
+        lb, sd = W.lower_bounds(Cs, P)
+        worst = float(np.max(lb - sd))
+        culled = float(np.mean(lb > 4e-4))
+        print(f"\n  {name}: {len(Cs)} guides x {len(P)} points: max(bound - |sd|) {worst:.3e} m; "
+              f"bound past 0.4 mm on {100 * culled:.1f} % of the pairs")
+        assert worst <= 0.0, (name, worst)
+        sdn, cpn, nn, wh = G.query_many(Cs, P)
+        s2, c2, n2, w2 = W.nearest(Cs, P)
+        ref = np.argmin(sd, axis=1)
+        least = sd[np.arange(len(P)), ref]
+        tie = np.abs(sd[np.arange(len(P)), w2] - least) <= 1e-15 * least + 1e-18
+        assert ((ref == w2) | tie).all(), (name, int((~((ref == w2) | tie)).sum()))
+        assert int((ref != w2).sum()) <= 0.01 * len(P), (name, int((ref != w2).sum()))
+        assert np.abs(sdn - s2).max() < 1e-12
+
+
+def test_G_3t_sharp_clear():
+    """solver.sharp_clear (the wrap queries' prefilter, rung G.3t) never
+    says 'clear' where the full mesh query at the same reach returns a
+    face whose closest feature is a wrap feature (k_wrap_detect's and
+    wrap_owned's count), on 4.1's guided cascade: at points over each
+    body's sharp faces and over its whole surface, moved up to two
+    reaches off it (the solver's own meshes, body frame); and it does
+    clear most of the surface (what the rung buys)."""
+    import _g3t_kernels as K
+    import level4
+    from involve.gpu import warp
+    from involve.solver import Solver, WRAP_MIN_TURN_DEG, WRAP_REACH, DEVICE
+    wp = warp()
+    sc, _ = level4.cascade(guides=True)
+    sol = Solver(sc)
+    rng = np.random.default_rng(12)
+    r = float(np.min(sol.rad.numpy()[:sol.n]))
+    reach = r * float(WRAP_REACH)
+    ft = sol.fturn.numpy().reshape(-1, 6)
+    fo = sol.face_off.numpy()
+    for b, tm in enumerate(sol.trimeshes):
+        if tm is None or sol.sharp_meshes[b] is None:
+            continue
+        nf = len(tm.faces)
+        sharp = np.flatnonzero((ft[fo[b]:fo[b] + nf] >= math.radians(WRAP_MIN_TURN_DEG)).any(axis=1))
+        pts = []
+        for faces in (sharp, np.arange(nf)):
+            f = rng.choice(faces, 20000)
+            w = rng.dirichlet(np.ones(3), len(f))
+            q = np.einsum("ij,ijk->ik", w, tm.vertices[tm.faces[f]])
+            u = rng.normal(size=q.shape)
+            u /= np.linalg.norm(u, axis=1)[:, None]
+            pts.append(q + u * rng.uniform(0, 2 * reach, len(q))[:, None])
+        P = np.concatenate(pts)
+        p = wp.array(P, dtype=wp.vec3d, device=DEVICE)
+        counted = wp.zeros(len(P), dtype=int, device=DEVICE)
+        clear = wp.zeros(len(P), dtype=int, device=DEVICE)
+        wp.launch(K.k_sharp_probe, dim=len(P), device=DEVICE, inputs=[
+            p, b, reach, sol.mesh_id, sol.sharp_id, sol.mverts, sol.mfaces, sol.vert_off, sol.face_off, sol.fpn,
+            sol.fturn, counted, clear])
+        cn, cl = counted.numpy(), clear.numpy()
+        print(f"\n  {sol.bodies[b].name}: {len(sharp)} of {nf} faces sharp; {len(P)} points, {int(cn.sum())} counted "
+              f"by the full query, {int(cl.sum())} cleared by sharp_clear, missed {int((cn & cl).sum())}")
+        assert int(cn.sum()) > 0
+        assert int((cn & cl).sum()) == 0
+        assert cl[len(P) // 2:].mean() > 0.5
+
+
+G3T_SCENES = {"4.1 cascade": lambda: __import__("level4").cascade(guides=True)[0].path,
+              "4.3c tackle": lambda: __import__("level4").tackle(guides=True)[0].path,
+              "r4 f 0": lambda: levelG.whole(None, 0.0, guides=True)[0]}
+
+
+@pytest.mark.parametrize("name", list(G3T_SCENES))
+def test_G_3t_throughput(name):
+    """The substep's cost after rung G.3t at true inertia, and the GPU's
+    run-to-run determinism: two fresh Solvers of the scene run the same
+    substeps (its adaptive substep, from t = 0), their states equal to the
+    bit (every array of Solver.state()); the wall time a substep over the
+    second run's last half, printed with the scene's size (the design
+    record's table).  The answers are G.2's (bit-identical on the CPU,
+    the design record), so this measures cost alone."""
+    import hashlib
+    import time
+    from involve.gpu import warp
+    from involve.scene import Scene
+    from involve.solver import Solver
+    wp = warp()
+    sc = Scene.load(G3T_SCENES[name]())
+    sc.design_check = False
+    K = 60
+    digests, wall = [], None
+    for run in range(2):
+        sol = Solver(sc)
+        for k in range(K):
+            if k == K // 2:
+                wp.synchronize()
+                t0 = time.time()
+            sol.substep()
+        wp.synchronize()
+        wall = (time.time() - t0) / (K - K // 2)
+        st = sol.state()
+        h = hashlib.sha256()
+        for key in sorted(st):
+            if isinstance(st[key], np.ndarray):
+                h.update(key.encode())
+                h.update(np.ascontiguousarray(st[key]).tobytes())
+        digests.append(h.hexdigest())
+    print(f"\n  {name}: {sol.n} particles, {sol.nb} bodies, dt {sol.dt * 1e6:.2f} us, {wall * 1e3:.2f} ms a substep; "
+          f"state sha {digests[0][:16]} / {digests[1][:16]}")
+    assert digests[0] == digests[1]

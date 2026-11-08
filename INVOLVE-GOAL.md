@@ -347,6 +347,7 @@ same tolerance as its mesh version.
 | G.1b | mk2's design changed for every REFUSE and WARN the design check found on r4 and mk2 (the owner's decision of 2026-11-07): the squared fairleads the design, the old geometry kept as fault variants (`sharp_foot`, `sharp_skirt`, `short_round`, `narrow_holes`, `as_built`); class 1 leaves a valley rim (a round hole's) to class 4 | mk2's `verify_design.py`: r4 at f = 0, 0.5, 1 runs - no REFUSE, no WARN, every guide on its mesh; r4's design REFUSES nothing and WARNs nothing (test_G_1b_design_r4); the fault variants are REFUSED / WARNed for their faults; a valley rim at C's top-hole obliquity is not class 1, a straight edge or a ridge is (mk2: rung G.1c) |
 | G.1c | G.1b landed: mk2's two items the design cannot clear inside its envelope (the drum's chord ripple, the strings' route drift) acknowledged pending the owner - `data/design_open_items.csv`'s REFUSE rows written by the exporter as `Scene.acknowledged` on mk2's design scenes | r4 at f = 0, 0.5, 1 still REFUSE 0 WARN 0; mk2 at f = 0 refused by exactly its six c8 regions (`Drum/ACE_i/c8`, `route/S_i/c8`) and nothing else, and runs once they are acknowledged ("ran on acknowledged faults"); an acknowledgement that leaves a region out still refuses on it (test_G_1c_*); mk2's record two rows (tests/test_design.py) |
 | G.2 | The dynamic solver on guides: every cord contact query on a guided body asks its guides (culled by bounding spheres, exact); wraps kept on a guided body's sharp edges only (guided_turns); the calibration cases 1, 2, 3, 6–9 and rungs 1.4, 2.3, 2.7, 2.8, 4.3b, 4.3c with guides; the phantom-wrap fix | the same tolerances as on meshes, every test_G_2_* (both versions in the ladder); a body without guides bit-identical on the CPU backend (the FAST subset's trajectories) |
+| G.3t | Solver throughput: profile a substep (kernels, syncs, Python; scaling with the particle count), cut it without changing a result (solver.BLOCK_DIM; the guides' surface bound, reach-started searches and per-substep candidates; the wrap model's sharp-face prefilter and parallel queries) | the profile and before/after table in the record; CPU backend bit-identical to G.2 on the FAST cases, 4.1's and 4.3c's guided runs; GPU deterministic (test_G_3t_throughput) and G.2's guided calibration set passing; test_G_3t_guide_lower, test_G_3t_sharp_clear; the ~3 ms target: not reached (r4 40.6 ms, from 65.6), what is left recorded |
 | G.3 | Quasi-static stepping (`solver.mode`) | 2.3's hang exact; 2.7/2.8, 4.1, 4.2 within 2 % of the dynamic runs; 4.3c's tackle; bit-determinism |
 | G.4 | r4's whole stroke, quasi-static on guides (the old 4.4b) | rung 4.4's pass list; within 2 % of 4.4a's 98 ms; minutes |
 | G.5 | Motor, stops (face pairs), retraction, cut, invalid path | 4.5, 4.6, 4.8, 4.9 as written |
@@ -1146,6 +1147,16 @@ Kept current. Each entry says what is not modelled and what stands in for it.
   whole mesh, in pieces: design.segment_hits_chunked); r4's is ~2.5 min.
   It judges the cords as laid at t = 0 only, within 6 mm of them (the
   section "Design check" lists what it does not find).
+- Throughput (rung G.3t): a substep on the GPU is its kernels' float64
+  latency (the host is < 1 ms of it): whole r4 at f 0 on guides 40.6 ms
+  a substep (G.2: 65.6), so a dynamic r4 stroke is ~97 min at the
+  coupling limit's dt; the ~3 ms target is not reached. Left (the
+  record's list): k_cable_relinearize's per-particle wrap geometry
+  (8.3 ms; a segment pass changes the GPU bits), k_friction_update on
+  r4 (7.7 ms, unexamined), the catch's ownership mesh query (6.8 ms),
+  the serial chain solve (6.3 ms). The fast stroke is G.3's
+  quasi-static steps, not a faster dynamic substep.
+
 ## Design record
 
 Decisions, with reasons, in date order. (Empty: nothing built yet.)
@@ -3484,3 +3495,191 @@ substep was dear (no culling), and landed both.
   37.5 deg up the groove wall; G.4's to close before the take-off is
   measured on guides); the predicted-vs-laid fleet (21.5 vs 28.1 deg) on
   mk2's helix guide (needs the mk2 export).
+
+### Rung G.3t - solver throughput (2026-11-08)
+
+The task: profile a substep, remove its overhead without changing a single
+result (bit-identical on the CPU backend against G.2's HEAD 532205b; on
+the GPU within tolerance and deterministic), and measure. Target: a
+substep under ~3 ms at r4's size (r4's stroke in ~5 min). Not reached;
+what is left is below. Worked at inertia scale 1 on the solver as G.2 left
+it (the parked G.3 patches not applied); scenes/level4.py takes the
+mass-scaling patch's `guides=` hunk only (the cascade and lip scenes on
+guides, name suffix `_g`), so 4.1's guided cascade can be built.
+
+**Profile first (out/g3t/prof.py: Warp ScopedTimer kernel timing over 20
+substeps after 40, and cProfile).** 4.1's guided cascade (374 particles, 3
+bodies, dt 9.71 us), G.2's solver:
+
+| | ms a substep |
+|---|---|
+| wall | 43.23 |
+| GPU kernels (102 launches) | 42.60 |
+| memcpy / memset (6) | 0.036 |
+| host: Python, launch packing, sync waits | the remainder, < 0.7 |
+
+| kernel (G.2) | ms a substep | launches | a launch |
+|---|---|---|---|
+| k_contact_catch | 14.11 | 6 | 2.35 ms |
+| k_cable_relinearize | 8.07 | 8 | 1.01 ms |
+| k_wrap_detect | 7.43 | 1 | 7.43 ms |
+| k_particle_contacts | 4.49 | 1 | 4.49 ms |
+| k_rim_lines | 3.24 | 10 | 0.32 ms |
+| k_chain_chunks | 2.08 | 9 | 0.23 ms |
+| k_cable_assemble | 0.84 | 1 | |
+| k_wrap_friction | 0.71 | 6 | |
+| k_chain_backsolve | 0.64 | 9 | |
+| the other 20 | 0.9 | | |
+
+Whole r4 at f 0 on guides (G1_r4_f0_None, 4611 particles, 7 bodies, dt
+3.76 us): wall 65.57, kernels 65.40 ms (catch 16.64, relinearize 9.86,
+wrap_detect 8.85, friction_update 7.72, particle_contacts 4.70,
+chain_chunks 4.59, cable_known 4.58, rim_lines 4.28). Scaling with the
+particle count: 12x the particles cost 1.5x the time - a launch is as long
+as its slowest thread, not proportional to the threads (the card has
+10,752 lanes; r4 is 4,611 threads a launch). cProfile: of the host's
+time almost all is the wait in the array copies that sync (the GPU
+working); wp.launch's packing is ~0.3 ms a substep. **The overhead is not
+the host.** CUDA graphs, device-side flags and batching the syncs could
+save at most the < 1 ms between kernels time and wall; they were not done.
+
+What the threads' time is (micro-kernels, out/g3t/mqk*.py, mq.py,
+bvh.py, loop.py, perthread.py): a Warp mesh_query_point on 270-310k-face
+meshes of ~1 mm triangles costs 40 - 130 us of one thread (dependent DRAM
+loads down the BVH; the constructor - sah, median, lbvh - and the leaf size
+barely change it); a guide query ~10 us (float64 atan2 / cos / sin at
+1/64 rate; a rim's Newton search 109 evaluations); the guide loop itself
+0.6 - 1.1 us a guide (the struct's loads, a float64 sqrt), so a search over
+the cascade's 225 guides was 130 - 250 us a particle before any query.
+k_wrap_detect did all of a particle's 2 passes x 3 bodies x
+(WRAP_SAMPLES + 2) mesh queries in one thread.
+
+**Block size (the first and largest cut).** The default block of 256
+threads put a launch at r4's sizes on 2 - 19 of the 84 multiprocessors.
+Sweep (out/g3t/blockdim*.py, G.2's solver, state sha after 80 substeps):
+
+| block_dim | 256 | 32 | 16 | 8 | 4 | 1 |
+|---|---|---|---|---|---|---|
+| 4.1 guided cascade, ms a substep | 42.67 | 35.13 | 31.39 | 29.67 | 26.52 | 24.85 |
+| whole r4 f 0, ms a substep | 65.42 | | 51.07 | | 57.92 | 97.56 |
+
+The sha is the same at every size (cascade c10cc6d4853dc0db, r4
+37b3470927225e75): no thread's arithmetic depends on the block (no shared
+memory, no atomics). Every distinct block size compiles the module again
+(5 - 9 min, then cached), so the solver takes one, solver.BLOCK_DIM = 8:
+near the best of both scenes. All launches go through solver.launch.
+
+**Exact cuts (each skips only work whose answer would be discarded, in
+the same visiting order, so ties resolve as before).**
+- `_guides_warp.guide_lower`: a lower bound on a patch's |sd| from the
+  surface it lies on (cylinder within its angles and end planes, torus,
+  plane, shell of revolution for the helix; a rim the max of its two
+  surfaces' gaps), minus G_LB_TOL = 1e-9 m; guide_far is the sphere test
+  or this. No atan2, no Newton. On r4's guides it culls 94 - 99 % of the
+  (point, guide) pairs at 0.4 mm (test_G_3t_guide_lower).
+- `g_nearest_within`: every caller of the nearest-guide search uses the
+  answer only within a reach, so the search starts from the reach.
+- `k_guide_cands` / `g_nearest_cached` / `g_contact_query_cached`: each
+  (particle, body)'s guides within rad + margin (x (1 + 1e-6) + CAND_SLACK
+  0.1 mm), listed once a substep in index order (CAND_MAX 16, overflow
+  falls back), used wherever the search point is within CAND_SLACK of
+  where they were taken and the search's reach within the list's; a
+  lower bound is a distance to a set, 1-Lipschitz in the point, so a guide
+  left out stays beyond the reach. Used by the catch, the refresh, the
+  friction's seat_slips, the crease, the prospective holds and the seat
+  gathering.
+- `sharp_clear`: a guided body's wrap model counts only its sharp faces'
+  features; a BVH of those faces alone (6.4 % of A's 296k faces, 5.8 % of
+  B's, 5.9 % of C's) answers first, and a point with no sharp face within
+  the reach skips the full query (whose face it would have dropped).
+  test_G_3t_sharp_clear: 40,000 points a body, 0 missed; half the surface
+  cleared.
+- `k_wrap_queries`: k_wrap_detect's mesh queries, one thread a (particle,
+  pass, body, sample), their faces handed to k_wrap_detect, which does the
+  rest as before (7.43 -> 0.44 + 0.24 ms).
+- Tried and left: each segment's wrap slot chosen once a Newton pass
+  (k_seg_slots, for k_cable_relinearize's four seg_slot calls a segment):
+  0.81 -> 0.72 ms a launch, but it changed the GPU state's bits (the
+  restructured function inlines differently: FMA contraction), and the
+  gain was 0.7 ms a substep. A bounding box beside the sphere (guides.py):
+  no gain over guide_lower.
+
+**Results.** CPU backend (INVOLVE_CPU=1, out/g3t/bitid.py, the arrays of
+the trajectory - meta's wall times excluded - against G.2's package frozen
+at /tmp/claude-0/g3t_head): identical on every case: 1_1 pulley ebe31a75,
+1_5 knot 547ca17c, 1_7 determinism 8b19445c, 2_1 atwood 9780007a, 2_7
+tackle 34a320a5, P_8 seat 03255f63, G_2 capstan 180/0.3 d8aa7ce6, G_2
+knot f149e839, 4.1's guided cascade (206 substeps) feb5b4ee, 4.3c's guided
+tackle (0.002 s) cf5b1c22. GPU: 4.1's cascade and 4.3c's tackle give the
+same state sha as G.2 after 60 substeps (c10cc6d4853dc0db,
+055e2822a00eab7f); whole r4 does not (e6f37e67ccd6d72b against
+37b3470927225e75 - the compiled kernels' float64 contraction differs, as
+G.2's record notes for any solver change on the GPU); every scene is
+deterministic run to run (test_G_3t_throughput: two fresh solvers, 60
+substeps, the same sha), and G.2's guided calibration set re-run below.
+
+| ms a substep (wall, out/g3t/measure.txt) | G.2 | G.3t | |
+|---|---|---|---|
+| 4.1's guided cascade (374 particles) | 43.23 | 23.14 | -46 % |
+| 4.3c's guided tackle (1656) | 48.86 | 29.11 | -40 % |
+| whole r4 f 0 on guides (4611) | 65.57 | 40.64 | -38 % |
+
+G.3t's kernels on the cascade (22.34 ms): relinearize 6.48, catch 5.70,
+particle_contacts 2.44, rim_lines 2.19, chain_chunks 2.13, assemble 0.69,
+backsolve 0.64, wrap_friction 0.54, wrap_queries 0.44, wrap_detect 0.24,
+guide_cands 0.15. On r4 (40.56 ms): relinearize 8.27, friction_update
+7.70, catch 6.83, rim_lines 4.13, particle_contacts 2.54, chain_chunks
+2.17, cable_known 1.72, guide_cands 1.58, wrap_queries 1.06, wrap_detect
+1.00, wrap_friction 0.90, assemble 0.83.
+
+Projected whole strokes (substeps x the measured substep; the coupling
+limit's dt, which G.3t does not change): r4 at f 0, 0.536 s at 3.76 us =
+142,600 substeps: 156 min at G.2, **97 min** now. 4.3c's tackle (38,011
+substeps): 1851 s at G.2, ~1110 s now - test_G_2_tackle43c took 1128.8 s on the re-run below (G.2: 1889.9). The ~3 ms target is 13x away.
+
+**What is left, and what would cut it next** (r4, 40.6 ms):
+- k_cable_relinearize, 8.3 ms (8 x 1.03 ms): a particle's thread computes
+  both its segments' wrap geometry (seg_slot over WRAP_K candidates, a
+  rim's Newton search, the wrap Hessian) - each segment twice, by its two
+  ends. A segment-parallel pass (k_seg_slots, tried) cut 11 % but moved
+  the GPU bits; the whole wrap geometry a segment, once, into arrays the
+  particle threads read, would halve it. It is not bit-preserving on the
+  GPU by construction, so it belongs with a rung that re-runs the
+  calibration.
+- k_friction_update, 7.7 ms on r4 (0.04 on the cascade): seat_slips on
+  r4's seated particles (the drum's helix, the foot ring); unexamined.
+- k_contact_catch, 6.8 ms (6 x 1.14): its own-depth wrap ownership test
+  still runs the full mesh query on a non-sharp-clear point (a probe:
+  1068 -> 698 us a launch without it, 131 us with no body); splitting the
+  catch a (particle, body) thread, as k_wrap_queries does, is next.
+- k_rim_lines 4.1 ms, k_chain_chunks 2.2 ms: the chain solve's serial
+  recurrence a cable (r4's longest ~1,000 particles); a parallel cyclic
+  reduction would take it to a few hundred us.
+- The rest is the float64 rate: on this card each thread's chain is
+  1/64-rate arithmetic. Every remaining hot kernel is one thread's long
+  float64 chain; the ~3 ms substep needs either the per-thread chains cut
+  by ~10x (the items above together reach ~20 ms) or quasi-static steps
+  (G.3: no coupling limit, so 100x fewer steps) - the latter is where the
+  5-min stroke comes from, not this rung.
+
+mk2 at f 0: not measured. No guided run export is cached (output/
+involve/mk2/G1_mk2_f0_None is empty); the design-check scene
+design_mk2_f0 (452 guides, 30,341 particles) does not build in either
+solver - `body A: mesh ../meshes/A-fe864f6385e0.stl is not watertight`
+(G.2's and this rung's alike: the design check reads it, the solver
+refuses it; out/g3t/mk2.txt). At r4's scaling (1.5x the time for 12x the
+particles) mk2's substep would be of order 60 ms at G.3t.
+
+G.2's guided calibration set re-run on G.3t's solver (GPU): out/g3t/
+g2_set1.txt '32 passed, 39 deselected, 22 warnings in 2392.02s (0:39:52)'
+(G.2: 2679.07 s), out/g3t/g2_set2.txt (the saddles and 4.3c's tackle)
+'3 passed, 68 deselected, 22 warnings in 2116.79s (0:35:16)' (G.2:
+3156.85 s). The FAST subset: '31 passed, 146 deselected, 22 warnings in
+477.92s (0:07:57)'.
+
+Tests (tests/test_levelG.py): test_G_3t_guide_lower (the bound never
+exceeds |sd| on the primitive cases, the rim cases and r4's guides, and
+the culled nearest finds the least |sd| - its guide wherever that is not
+a 1-ulp tie between two compilations of guide_query),
+test_G_3t_sharp_clear, test_G_3t_throughput[4.1 cascade, 4.3c tackle, r4
+f 0] (determinism, ms a substep printed).
