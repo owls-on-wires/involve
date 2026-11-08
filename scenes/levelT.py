@@ -23,6 +23,16 @@ analytic answer (tests/test_levelT.py derives it from the scene):
                          cord over its strength, a body started past its
                          stop)
 
+Rung T.2 - r4 in the tendon mode, from mk2's exporter (radiant-strike-mk2/
+src/scene.py, export(tendons=True): the routes from the design's own
+routes and mechanics, no particle lay):
+
+    r4_stroke(...)       r4 collapsed, the drum turned through the stroke
+                         as rung 4.4 turns it (the exporter's stroke_angle)
+    r4_broken(...)       the same scene with one hole moved into resin
+                         (BD_0's way through C's top hole, a hole's
+                         diameter down the land): route_through_body
+
 Every number below is a scene INPUT (a geometry, a mass, a stiffness, a
 friction coefficient) with its reason; nothing in a scene is an expected
 answer.  The routes are geometry: nodes on bodies.
@@ -384,3 +394,71 @@ def route_faults(folder=None):
         "settings": {"step": 1e-3}}
     sc.save(os.path.join(folder, "scene.json"))
     return sc
+
+
+# -- rung T.2: r4 from mk2's exporter --------------------------------------------------------------
+# The tendon solver's step for r4: 2e-4 s.  Accuracy sets it (backward Euler is L-stable): r4's
+# stroke at 1e-4 and at 2e-4 agreed on every rung-T.2 answer to 1e-4 relative or better (the
+# sections' travels to 0.1 um, the cruise tensions to 0.01 %, the payouts to 0.1 um, the frames of
+# the first 98 ms to 0.1 um - 2026-11-08, out/t2/run0 and run1), and 2e-4 halves the stroke's time.
+R4_STEP = 2e-4
+# The spans against the meshes every 20 ms of the run (tendon settings.route_interval): one check
+# of r4's 51 spans against its seven 0.3 M face meshes is ~1 s, the solve ~0.07 s a millisecond of
+# stroke; every 20 ms is 25 poses over the 0.49 s stroke, D (the fastest section, ~0.27 m/s at the
+# cruise) at most 5.5 mm on between two.  A route through resin is a fault of a pose: it lasts as
+# long as the pose does (the design check, G.1, holds the geometry at f 0, 0.5 and 1 besides).
+R4_ROUTE_INTERVAL = 0.02
+R4_HOLD = 0.005          # s held at the stroke's end (rung 4.4's EXTEND_HOLD)
+
+
+def _mk2():
+    import level4
+    return level4.exporter()
+
+
+def r4_stroke(step=R4_STEP, route_interval=R4_ROUTE_INTERVAL, hold=R4_HOLD, name="T2_r4_stroke"):
+    """Rung T.2's scene: r4 as mk2's exporter writes it for the tendon
+    mode - A, the foot and the bulkhead fixed, B, C and D+tip on slides,
+    the drum driven; per column the drive and chain A-C as one route
+    ACE_i (the hub, the finger's rounded fairlead, A's top hole, the
+    tackle's U round B's web fillets, A's top anchor - its capstan wraps
+    a via with mechanics' turns - B's top hole, C's base anchor), chain
+    B-D BD_i (B's base anchor, C's top hole, D's base anchor) and the
+    blade strings S_i (the barrel, the skirt's rounded fairlead, the
+    bulkhead's hole, the tip's hole, the knot); each run laid at its
+    frictionless static tension on the routes, the strings snug; the
+    stops as face pairs.  The one input is the drum's angle, turned from
+    routes.drum_angle(L, 0) to (L, 1) on routes.stroke over L.
+    extension_time after the exporter's 20 ms settle (rung 4.4's: its
+    time axis is 4.4a's), then held `hold` s, the table at the step's
+    spacing.  Nothing says how far anything moves.  The cords carry no
+    material damping (the design gives none).  Returns (Scene, answer):
+    the exporter's expected (the routes' statics, each segment's role,
+    the nodes' places) with the layout and the stroke."""
+    ex = _mk2()
+    L = ex.layout("r4")
+    path, expected = ex.export("r4", f0=0.0, f1=1.0, hold=hold, tendons=True, step=step, name=name)
+    sc = Scene.load(path)
+    sc.tendons["settings"]["route_interval"] = float(route_interval)
+    sc.save(path)
+    return sc, dict(expected, layout=L)
+
+
+def r4_broken(hold=R4_HOLD):
+    """r4 collapsed, held, with BD_0's two nodes in C's top hole moved a
+    hole's diameter (mechanics' cord_hole_diameter) down C's land, in
+    C's frame: its way through C's wall runs through resin where the part
+    has no hole.  A deliberately broken route (a test variant, not mk2):
+    route_through_body must fire on it, and only on it."""
+    ex = _mk2()
+    L = ex.layout("r4")
+    path, expected = ex.export("r4", f0=0.0, hold=hold, tendons=True, step=R4_STEP, name="T2_r4_broken")
+    sc = Scene.load(path)
+    cab = next(c for c in sc.tendons["cables"] if c["name"] == "BD_0")
+    at = expected["at"]["BD_0"]
+    moved = []
+    for k in (at["C_top_out"], at["C_top_out"] + 1):
+        cab["nodes"][k]["point"][2] -= L.p.cord_hole_diameter * 1e-3
+        moved.append(k)
+    sc.save(os.path.join(os.path.dirname(path), "scene.json"))
+    return sc, dict(expected, layout=L, moved=("BD_0", moved))

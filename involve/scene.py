@@ -32,7 +32,7 @@ bit as before, and versions 1 and 2 load unchanged.
                   "pretension" (N, or one a segment) | "slack" (m),
                   "break_load", "safety_factor",
                   "nodes": [{"type": "end", "body", "point"},
-                            {"type": "via", "body", "point", "normal"?, "material"?},
+                            {"type": "via", "body", "point", "normal"?, "turns"?, "material"?},
                             {"type": "wrap", "body", "point", "axis", "radius", "turns"?, "material"?},
                             {"type": "drum", "body", "point", "axis", "ref", "radius", "pitch",
                              "anchor", "z", "wound"}]}],

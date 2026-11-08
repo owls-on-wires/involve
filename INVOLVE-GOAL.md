@@ -83,7 +83,7 @@ Everything a run needs; nothing a run could derive.
 | **Joint** | hinge / slide / fixed between two bodies, axis, limits | Used sparingly: tier 1 only (see below). A free body touching another body is the default. |
 | **Drive** | on a joint: `angle(t)` prescribed; or motor (stall torque, no-load speed, duty(t), optional torque limit - a driver's current chopping -, current line {i0, i_stall, limit} and stall window; rung P.5); or `controller` (an external callback given encoder angle and current, returning PWM) | The motor's torque–speed line is the drive in every real run; prescribed angles are for calibration. |
 | **Scenario** | gravity vector, duration, drive schedule, external loads (body, point, force(t)), output rate | Forces on a body stand in for things not modelled (for mk2 v1: the LED spring and sheath pull on the tip). |
-| **Tendons** (scene v3, rung T.1) | `cables` [{name, EA, diameter, material, damping, pretension \| slack, break_load, safety_factor, nodes}], `joints` [{body, parent, friction, mu, noback}], `settings` {step, newton_tol, newton_max, route_check} | The tendon mode's routes (section "Tendon mode"): each cable a list of nodes fixed to bodies, in the body's frame - `end` {body, point}; `via` {body, point, normal?}; `wrap` {body, point, axis, radius, turns?} (the cord's centre radius; it turns positively about axis from the first node to the last); `drum` {body, point, axis, ref, radius, pitch, anchor, z, wound} (first or last node only). GEOMETRY: no node says how far anything moves. A scene with it is written as version 3, runs in `solver.mode` `tendon` (run.py dispatches to tendon.py) and needs no particle cables; a scene without it is written as version 2, bit for bit as before. |
+| **Tendons** (scene v3, rung T.1) | `cables` [{name, EA, diameter, material, damping, pretension \| slack, break_load, safety_factor, nodes}], `joints` [{body, parent, friction, mu, noback}], `settings` {step, newton_tol, newton_max, route_check, route_interval (T.2: the spans against the meshes at most this often, s; 0 every frame)} | The tendon mode's routes (section "Tendon mode"): each cable a list of nodes fixed to bodies, in the body's frame - `end` {body, point}; `via` {body, point, normal?, turns? (T.2: whole turns wrapped on it besides the bend - a capstan anchor), material?}; `wrap` {body, point, axis, radius, turns?} (the cord's centre radius; it turns positively about axis from the first node to the last); `drum` {body, point, axis, ref, radius, pitch, anchor, z, wound} (first or last node only). GEOMETRY: no node says how far anything moves. A scene with it is written as version 3, runs in `solver.mode` `tendon` (run.py dispatches to tendon.py) and needs no particle cables; a scene without it is written as version 2, bit for bit as before. |
 | **Solver: adaptive** | `{omega_dt}`, default none (every substep is `substep`) | Rung P.7: the substep chosen at the start of every output interval from the state, interval / ceil(interval x max omega / omega_dt), omega each moving body's on its cords by the coupling guard's measure (with the contacts the margin says the next substep can make); `substep` is then the ceiling. A numerical setting, like `substep`: it names no body and no behaviour. |
 
 Rule: **the scene is generated, never typed.** For mk2 it is written by a
@@ -3966,3 +3966,101 @@ owner's decision); involve/meshing.py is unchanged by T.1.  Open: either
 the exporter's line goes back to its G.3 form or the function is
 committed alone - for the rung that next exports mk2 (5.1).
 test_G_1_scene_format: 1 passed.  CPU bit identity as above.
+
+### Rung T.2 - r4 in the tendon mode (2026-11-08, passed)
+
+First, HEAD's exporter made to run (the open item above): meshing.
+arc_segments_for, helix_cutter, subtract and stl_round_trip landed alone
+from G.4's parked patch (aec5716; the solver and guide parts stay
+parked), tests/test_tools.py test_P2_helix_cutter_subtract;
+test_P_8_seat '1 passed ... in 72.11s'.  The guided export
+(export(..., guided)) still needs fields the patch's solver side adds
+(the guides' cut_z0 / cut_z1, ridge_*, open_z0 / open_z1): not landed;
+the tendon export does not need them.
+
+Built.  mk2's side (radiant-strike-mk2/src/scene.py, its own commit):
+`export(..., tendons=True, step=)` writes the `tendons` section from
+the design's routes - per column ACE_i (the hub's drum node: radius,
+pitch and anchor from the hub's coil, its anchor at the take-off with
+nothing wound; a wrap round the A foot finger's rounded fairlead; vias
+in and out of A's top hole; the tackle's U as two wraps round B's web
+fillets; A's top anchor as a via with mechanics' anchor wraps (5) as
+turns, on material `capstan`; vias through B's top hole; its end on C's
+base), BD_i (B's base, C's top hole, D's base), S_i (the barrel's drum
+node, a wrap round the skirt's fairlead, the bulkhead's hole, the tip's
+hole, the knot); masses from the resin density as the particle export;
+the stops as face pairs; the drum's angle as rung 4.4's stroke_angle.
+Each run's rest length is laid at its frictionless static tension on
+the routes at f 0 (_tendon_statics: the solver's own G rows, least
+squares per run across the columns; residual 2.7e-15 N): chain A-C
+1.6634 N, B-D 0.8288 N, the drive 0.4217 N; the strings at snug(L)
+27.58 mN.  No particle lay, nothing prescribes travel.  Involve's side:
+a via's `turns`; NODE_DRAG (1e-7 N s/m on every node's slide: a taut
+stretch between two slack strings was a null mode, Jacobian condition
+1e18, 7 - 12 Newton iterations a step with halvings; with it ~3 and
+none, the trajectory unchanged to 4 digits); the drum's unwrap event
+on a cord whose anchor is at its take-off (wound 0 is not past it);
+the span check classed by crossing parity from a locally classified
+start instead of a ray per sample (12 s to ~0.7 s a check on r4's 51
+spans and 0.3 M face meshes) and settings.route_interval (r4 at 20 ms:
+26 checks); scenes/levelT.py r4_stroke / r4_broken (step 2e-4 s: the
+stroke at 1e-4 and 2e-4 agreed on every answer below to 1e-4 relative);
+tests/test_levelT.py test_T_2_*.
+
+Measured (one stroke, shared by the tests; the drum turned from
+drum_angle(L, 0) to (L, 1) after the 20 ms settle, held 5 ms):
+(1) Cascade: in step - C against 2 d and D against 3 d for B's d - worst
+0.285 mm, at the end (bound 1 mm).  Final travels B 29.9910, C - B
+29.8493, D - C 29.8481 mm.  The rung's 'L.travel less the predicted
+stretch' missed the routes' own take-up, which is the larger: collapsed,
+chain A-C crosses from A's top anchor (at the tackle's strand radius
+7.82) to B's top-hole mouth (7.68) level with it, a 0.1397 mm hop;
+extended that hop is a 30 mm vertical run, so C rises 0.14 mm less over
+B than B rose.  Predicted from the exporter's routes at f 0 and f 1: B
+30.0000, C - B 29.8603, D - C 29.8603; got -9.0, -11.0, -12.2 um,
+within the cords' stretch bounds 28.3, 14.4, 42.6 um.
+(2) Windings: the hub's intake 60.0001 mm against windings_at's
+60.0000 (+0.1 um) on every column; the barrel's payout 91.0494 against
+91.0266 (+22.8 um; bound 0.5 mm); the strings at most 8.9e-8 N through
+the extension (bound 1 % of run_hub_tension, 27.6 mN) - slack.
+(3) Tensions, cruise means against _solve_cascade (r4, one column's
+share, running, mu 0.05): chain A-C's A side 2.0402 (-0.05 %) and C side
+1.7446 (-0.00 %), chain B-D 0.9375 (-0.00 %) / 0.8013 (+0.00 %), the
+drive's hub strand 1.527 / 1.539 / 1.551 (-0.85 / -0.09 / +0.70 %) and
+anchored strand 1.307 / 1.317 / 1.327 (-0.76 / +0.01 / +0.79 %) on
+columns 0 / 1 / 2 (the drive's spread is the columns' take-offs on the
+helix; the chains, past A's sticking anchor, see none).  Rung 4.2's
+particle run read its three-section stack at -1.1 .. -2.7 % (chain) and
++3.8 % (drive) against the same expression; the route model is an order
+closer.
+(4) Against 4.4a's particle stroke (tests/data/rung4.4a_frames.json):
+B tracks it from the break-away (21 - 22 ms: 0.7 um both) - 29 ms
+22.7 / 24.7 um, 50 ms 0.271 / 0.275, 92 ms 1.624 / 1.616 mm (tendon /
+particle).  C and D do not: the particle chains hold C and D at or
+below B until ~49 ms (its 'stick phase'), the route's start lifting
+them at once - C - B 17.4 um at 36 ms, exactly the hop's geometry
+(sqrt(zB^2 + 0.14^2) - 0.14 for zB 73.6 um is 18.2 um).  The gap then
+stays: at 89 ms C 2.847 / 2.571, D 4.202 / 3.662 mm, ~0.27 mm a stage;
+largest 0.559 mm (1.86 % of the travel, under the 5 % the rung
+investigates at).  Reading: 0.27 mm a stage is the particle chain's
+length over its hop (spacing 0.3 mm against a 0.14 mm hop drawn over a
+sharp rim with wraps on) - the particle model taking up a cord it laid
+longer than the route; not run down further (under the threshold).
+(5) A's top anchor (5.25 turns as the run reads it: 5 and the 90 deg
+bend): cruise ratio 1.5615 / 1.5495 / 1.5375 against mechanics' running
+1.5505 (+0.71 / -0.06 / -0.84 %), largest 4.464 (at rest), capacity
+e^(mu theta) 23.2, the node never slipping (0.000 um).  At rest the
+ratio is 3.945 against mechanics' anchor_ratio_collapsed 6.355: the
+route at f 0 has the anchor's A-side span horizontal (the hop above),
+which lifts B by nothing; mechanics' collapsed case gives the hop a
+slope.  Both well under capacity; a finding on the exporter's collapsed
+geometry, recorded in mk2 GOAL.md.  (4.3c's particle tackle read
+1.15 - 1.18 against 1.164 for its three sections.)
+(6) Route events silent over the stroke.  r4_broken (BD_0's two nodes
+in C's top hole moved a hole's diameter, cord_hole_diameter 0.8 mm,
+down C's land): route_through_body on BD_0, C, segment 1, depth 0.350 mm
+(clearance 0.18) at t 0 - and nothing else.
+(7) Runtime: 2455 steps of 0.2 ms, 492 frames; CPU 50.6 s (wall 50.7),
+of it 26 span checks 17.3 s, the solve 33.3 s (bound 60 s).  The rung's
+tests: '7 passed, 23 deselected, 22 warnings in 69.19s'; T.1's
+'23 passed, 7 deselected in 45.34s'.

@@ -35,10 +35,14 @@ in the body's own frame:
 
 - `end`  {body, point}: the cord ends on the body (a knot behind a hole,
   a ball on the end, a fixed joint - the owner's "simple ball").
-- `via`  {body, point, normal?}: a hole or a fairlead the cord passes
-  through; the cord bends there by the angle between its two spans.
-  `normal` (optional): the direction the cord passes through it, for the
-  route_fold monitor.
+- `via`  {body, point, normal?, turns?}: a hole or a fairlead the cord
+  passes through; the cord bends there by the angle between its two
+  spans.  `normal` (optional): the direction the cord passes through it,
+  for the route_fold monitor.  `turns` (rung T.2): whole turns the cord
+  takes round the body there - a capstan anchor (mk2's wraps round a
+  section's wall through its anchor hole): its capstan angle is the bend
+  plus 2 pi turns, its length the spans' (the wraps' own cord is not
+  modelled: it does not move while the anchor holds).
 - `wrap` {body, point, axis, radius, turns?}: round a cylinder or a
   rounded edge, the cord's CENTRE at `radius` from the axis (the
   surface's radius plus the cord's).  The cord turns positively about
@@ -164,8 +168,18 @@ TANGENT_MAX = 200
 INSIDE_EPS = 1e-12      # relative: a neighbour within this of a wrap's circle is taken on it
 ROUTE_CLEARANCE_RADII = 1.0   # a span's centre line more than this many cord radii inside a body:
                         # the whole cord section in resin, not a graze of its surface
+ROUTE_REACH = 2e-3      # m: a span's start is classed inside / outside by its nearest face within this
+                        # (a ray through the whole mesh only past it: 1 s a point on a 0.3 M face mesh)
 FOLD_MARGIN = math.radians(1.0)  # a via without a normal folds when its spans are within this of 180 deg
 STOP_PAST = 1e-6        # m: a stop's gap below -this is joint_past_stop (the step's resolution is ~1e-9)
+NODE_DRAG = 1e-7        # N s/m: a viscous drag on every node's slide rate (rung T.2).  Why: a taut
+                        # stretch of cord between two slack segments (mk2's blade strings, slack by
+                        # design, still carrying a few mN in their middle) can shift along its route
+                        # at no cost - the capstan law leaves the slide undetermined, the step's
+                        # Jacobian singular (cond 1e18), and Newton thrashed 7 - 12 iterations a step
+                        # with every step halved.  The drag picks the shift of least slide.  Its
+                        # bias on a sliding node's tension ratio is drag x speed / T: 1e-7 at 1 m/s
+                        # and 1 N - under T.1's capstan tolerance (1e-6) and every other criterion
 
 
 class TendonError(RuntimeError):
@@ -306,6 +320,11 @@ class TendonSolver:
         self.newton_tol = float(st.get("newton_tol", NEWTON_TOL))
         self.newton_max = int(st.get("newton_max", NEWTON_MAX))
         self.route_check = bool(st.get("route_check", True))
+        # the spans against the meshes at most this often (s; 0: every output frame).  Rung
+        # T.2: a check of r4's 51 spans against its seven 0.3 M face meshes is ~1 s, the
+        # stroke's solve ~0.1 s an output frame; a fault of the route (a hole in resin)
+        # lasts as long as the pose that makes it, so a scene may check less often
+        self.route_interval = float(st.get("route_interval", 0.0))
         self.g = np.asarray(sc.scenario.gravity, float)
         # bodies and their coordinates
         self.bodies = [_B(sc, b, i) for i, b in enumerate(sc.bodies)]
@@ -384,6 +403,7 @@ class TendonSolver:
             self.q[i] = f(0.0)
         self.v = np.zeros(nq)
         self.refs = None
+        self._tan = {}            # the last evaluation's tangent points, per cable (_geometry's warm start)
         geo = self._geometry(self.q, init=True)
         self.refs = geo["refs"]
         self._lay(geo)
@@ -410,6 +430,8 @@ class TendonSolver:
                 d["p"] = np.asarray(n["point"], float)
                 if n.get("normal") is not None:
                     d["normal"] = _unit(n["normal"])
+                if n["type"] == "via":
+                    d["turns"] = int(n.get("turns", 0))
             else:
                 a = _unit(n["axis"])
                 ref = n.get("ref")
@@ -451,6 +473,16 @@ class TendonSolver:
             J[:, b.dof] = b.axis if b.kind == "slide" else np.cross(b.axis, x - b.p0)
         return J
 
+    def _vel(self, b, x, u):
+        """u . (the velocity of body b's point at world x per unit rate of
+        its coordinate) - jac(b, x)'s one nonzero column dotted with u,
+        without building it (rung T.2: the geometry's hot loop)."""
+        if b.kind == "slide":
+            return float(u @ b.axis)
+        a, r = b.axis, x - b.p0
+        return float(u[0] * (a[1] * r[2] - a[2] * r[1]) + u[1] * (a[2] * r[0] - a[0] * r[2])
+                     + u[2] * (a[0] * r[1] - a[1] * r[0]))
+
     # -- geometry -------------------------------------------------------------------------
     def _geometry(self, q, init=False):
         """Every cable's route at coordinates q: per segment its length and
@@ -479,23 +511,34 @@ class TendonSolver:
                 W.append(w)
             curved = [k for k, n in enumerate(nodes) if n["type"] in ("wrap", "drum")]
             nref = {} if rf is None else dict(rf)
-            # the tangent points' fixed point (Gauss-Seidel over the curved nodes)
+            # The tangent points' fixed point (Gauss-Seidel over the curved nodes), started
+            # from the last evaluation's (rung T.2: Newton evaluates near the same state
+            # every time; from the centres it took ~4 passes, from the last ~2).  Where
+            # it starts changes nothing but the last bits: it stops at TANGENT_TOL.
+            warm = None if init else self._tan.get(ci)
+            if warm is not None:
+                for k in curved:
+                    W[k]["in"], W[k]["out"] = warm[k]
             for it in range(TANGENT_MAX):
                 change = 0.0
                 for k in curved:
                     n, w = nodes[k], W[k]
                     if n["type"] == "wrap":
                         A, B = W[k - 1]["out"], W[k + 1]["in"]
-                        old = (w["in"].copy(), w["out"].copy())
+                        o_in, o_out = w["in"], w["out"]
                         self._wrap(n, w, A, B, nref, k, init)
-                        change = max(change, float(np.abs(w["in"] - old[0]).max()), float(np.abs(w["out"] - old[1]).max()))
+                        d1, d2 = w["in"] - o_in, w["out"] - o_out
+                        change = max(change, abs(d1[0]), abs(d1[1]), abs(d1[2]), abs(d2[0]), abs(d2[1]), abs(d2[2]))
                     else:
                         P = W[1]["in"] if k == 0 else W[K - 1]["out"]
-                        old = w["in"].copy()
+                        o_in = w["in"]
                         self._drum(n, w, P, nref, k, init)
-                        change = max(change, float(np.abs(w["in"] - old).max()))
+                        d1 = w["in"] - o_in
+                        change = max(change, abs(d1[0]), abs(d1[1]), abs(d1[2]))
                 if change < TANGENT_TOL or not curved:
                     break
+            if curved:
+                self._tan[ci] = {k: (W[k]["in"], W[k]["out"]) for k in curved}
             # segments
             ell = np.zeros(K)
             G = np.zeros((K, self.nq))
@@ -507,10 +550,14 @@ class TendonSolver:
                 na, nb = nodes[j], nodes[j + 1]
                 A, B = W[j]["out"], W[j + 1]["in"]
                 d = B - A
-                L = float(np.linalg.norm(d))
+                L = math.sqrt(float(d @ d))
                 u = d / L if L > 0 else np.zeros(3)
                 ell[j] += L
-                G[j] += u @ (self.jac(nb["b"], B) - self.jac(na["b"], A))
+                ba, bb = na["b"], nb["b"]
+                if bb.dof >= 0:
+                    G[j, bb.dof] += self._vel(bb, B, u)
+                if ba.dof >= 0:
+                    G[j, ba.dof] -= self._vel(ba, A, u)
                 spans.append((j, na["b"], A, nb["b"], B, u, L, j))
             s_ends = [0.0, None]
             drum = {}
@@ -524,7 +571,8 @@ class TendonSolver:
                     ui = W[k]["x"] - W[k - 1]["out"]
                     uo = W[k + 1]["in"] - W[k]["x"]
                     ui, uo = ui / max(np.linalg.norm(ui), 1e-300), uo / max(np.linalg.norm(uo), 1e-300)
-                    theta[k] = math.acos(max(-1.0, min(1.0, float(ui @ uo))))
+                    w["bend"] = math.acos(max(-1.0, min(1.0, float(ui @ uo))))
+                    theta[k] = w["bend"] + 2.0 * math.pi * n["turns"]       # a capstan's whole turns (rung T.2)
                     w["ui"], w["uo"] = ui, uo
                 elif n["type"] == "drum":
                     j = 0 if k == 0 else K - 1
@@ -859,12 +907,17 @@ class TendonSolver:
                 gam = min(sg["L0"][k - 1], sg["L0"][k]) / c["EA"]
                 e = math.exp(c["nodes"][k]["mu"] * th[k])
                 ds = s1[i] - self.s[i]
-                a = P[k - 1] - e * P[k]
-                b = P[k] - e * P[k - 1]
+                # the node's drag (NODE_DRAG) on its slide rate: a sliding node holds
+                # P[k-1] - e P[k] = drag (ds > 0) or P[k] - e P[k-1] = -drag (ds < 0)
+                cd = NODE_DRAG / h
+                a = P[k - 1] - e * P[k] - cd * ds
+                b = P[k] - e * P[k - 1] + cd * ds
                 da_q = dPdq[k - 1] - e * dPdq[k]
                 db_q = dPdq[k] - e * dPdq[k - 1]
                 da_s = dPds[k - 1] - e * dPds[k]
                 db_s = dPds[k] - e * dPds[k - 1]
+                da_s[i] -= cd
+                db_s[i] += cd
                 if P[k - 1] <= 0 and P[k] <= 0:
                     R[row] = ds / gam
                     J[row, nf + i] = 1.0 / gam
@@ -1124,6 +1177,9 @@ class RouteMonitor:
         self.active = set()
         self.worst = {}
         self.mq = {}
+        self.t_route = None
+        self.route_checks = 0
+        self.cpu = 0.0                # s of CPU spent in the span checks
         if sol.route_check:
             import trimesh
             from .proximity import MeshQuery
@@ -1141,7 +1197,10 @@ class RouteMonitor:
         else:
             self.active.discard(key)
 
-    def check(self):
+    def check(self, last=False):
+        """This frame's events (the new ones).  The spans against the meshes
+        (_through) every settings.route_interval s of the run (every frame
+        by default), at its first frame and, with `last`, its last."""
         sol = self.sol
         ev, t = sol.last, sol.t
         geo = ev["geo"]
@@ -1156,7 +1215,9 @@ class RouteMonitor:
                                {"node": k, "wrap_deg": math.degrees(w["dth"]), "inside": bool(w["inside"])})
                 elif n["type"] == "drum":
                     wound = gc["drum"][k]["wound"]
-                    bad = wound <= 0 or w["inside"]
+                    # past its anchor: a winding whose anchor is cut at its take-off (mk2's hub,
+                    # collapsed: wound 0) sits at it to the tangent points' own convergence
+                    bad = wound < -TANGENT_TOL or w["inside"]
                     self._fire(("unwrap", nm, k), bad, t, "route_unwrap", nm, n["b"].name,
                                {"node": k, "wound": wound, "inside": bool(w["inside"])})
                 elif n["type"] == "via":
@@ -1166,8 +1227,8 @@ class RouteMonitor:
                         det = {"node": k, "in_deg": math.degrees(math.acos(max(-1, min(1, ci)))),
                                "out_deg": math.degrees(math.acos(max(-1, min(1, co))))}
                     else:
-                        bad = gc["theta"][k] > math.pi - FOLD_MARGIN
-                        det = {"node": k, "bend_deg": math.degrees(gc["theta"][k])}
+                        bad = w["bend"] > math.pi - FOLD_MARGIN
+                        det = {"node": k, "bend_deg": math.degrees(w["bend"])}
                     self._fire(("fold", nm, k), bad, t, "route_fold", nm, n["b"].name, det)
             if c["break"] is not None:
                 lim = float(c["break"]) / c["sf"]
@@ -1178,12 +1239,30 @@ class RouteMonitor:
             g = float(ev["g"][i])
             self._fire(("stop", i), g < -STOP_PAST, t, "joint_past_stop", None, st["b"].name,
                        {"stop": st["name"], "gap": g})
-        if self.mq:
+        if self.mq and (self.t_route is None or t >= self.t_route + self.sol.route_interval - 1e-12 or last):
+            t0 = time.process_time()
             self._through(t, geo)
+            self.cpu += time.process_time() - t0
+            self.t_route = t
+            self.route_checks += 1
         return self.events[new0:]
 
     def _through(self, t, geo):
-        """Every span against every body's mesh, in the body's frame."""
+        """Every span against every body's mesh, in the body's frame.
+
+        How (rung T.2; T.1 sampled every span at half a cord radius and
+        classed each sample by mq.signed_distance, whose far points fall
+        back to a ray to infinity - 12 s a frame on r4's 51 spans and 0.3 M
+        face meshes): the span's crossings with the mesh (segment_hits_
+        chunked) split it into intervals; its start is classed once
+        (_inside: the nearest face's side, a ray only when no face is
+        within ROUTE_REACH) and the intervals alternate from it.  The runs
+        at its ends on that body are dropped (as before: a span leaving a
+        hole starts in its own body's resin only as far as its node), and
+        each interval left inside is sampled at half a cord radius for its
+        depth - the distance to the nearest face, or 'more than 4 cord
+        radii' (inf, the event's threshold far exceeded) where none is
+        that near."""
         from .design import segment_hits_chunked
         sol = self.sol
         rows = []                     # (cable, segment, A, B, body a, body b, radius)
@@ -1207,43 +1286,62 @@ class RouteMonitor:
             if not len(near):
                 continue
             si, fi, tt = segment_hits_chunked(mq, A[near], B[near])
-            cand = set(near[np.unique(si)].tolist())
-            # a span with no crossing can still lie wholly inside (its midpoint inside)
-            rest = [i for i in near if i not in cand]
-            if rest:
-                mid = 0.5 * (A[rest] + B[rest])
-                inside = mq.contains(mid)
-                cand |= {rest[i] for i in np.nonzero(inside)[0]}
-            for i in sorted(cand):
+            start_in = self._inside(mq, A[near])
+            for m, i in enumerate(near):
                 cn, j, _, _, na, nb, r = rows[i]
-                L = float(np.linalg.norm(B[i] - A[i]))
-                ns = max(2, int(math.ceil(L / (0.5 * r))) + 1)
-                f = np.linspace(0.0, 1.0, ns)
-                X = A[i] + f[:, None] * (B[i] - A[i])
-                sd = mq.signed_distance(X, 4.0 * r + 1e-9)
-                inside = sd < 0
-                lo_i, hi_i = 0, ns
-                if na == b.name:                 # the run at its start in its own body
-                    while lo_i < ns and inside[lo_i]:
-                        lo_i += 1
-                if nb == b.name:
-                    while hi_i > lo_i and inside[hi_i - 1]:
-                        hi_i -= 1
-                if hi_i <= lo_i:
+                ts = np.unique(np.round(tt[si == m], 15))        # a crossing on a shared edge counted once
+                # the intervals [f0, f1] of the span inside, by parity from its start
+                edges = np.r_[0.0, ts, 1.0]
+                ins = [(edges[q], edges[q + 1]) for q in range(len(edges) - 1) if (q % 2 == 0) == bool(start_in[m])]
+                if not ins:
                     continue
-                sdm = sd[lo_i:hi_i]
-                depth = float(-sdm.min()) if np.isfinite(sdm.min()) else float("inf")
+                # the runs at its own ends in this body: the first interval if it starts at 0
+                # and the span starts on this body, the last if it ends at 1 and ends on it
+                if na == b.name and ins and ins[0][0] == 0.0:
+                    ins = ins[1:]
+                if nb == b.name and ins and ins[-1][1] == 1.0:
+                    ins = ins[:-1]
+                if not ins:
+                    continue
+                L = float(np.linalg.norm(B[i] - A[i]))
+                depth = -1e300
+                for f0, f1 in ins:
+                    ns = max(2, int(math.ceil((f1 - f0) * L / (0.5 * r))) + 1)
+                    f = np.linspace(f0, f1, ns)[1:-1] if ns > 2 else np.array([0.5 * (f0 + f1)])
+                    X = A[i] + f[:, None] * (B[i] - A[i])
+                    sd = mq.query(X, 4.0 * r)[0]
+                    depth = max(depth, float(np.max(np.where(np.isfinite(sd), -sd, np.inf))))
                 key = (cn, j, b.name)
                 found[key] = max(found.get(key, -1e300), depth)
                 self.worst[key] = max(self.worst.get(key, -1e300), depth)
-                rr = r
-                if depth > ROUTE_CLEARANCE_RADII * rr:
+                if depth > ROUTE_CLEARANCE_RADII * r:
                     self._fire(("through",) + key, True, t, "route_through_body", cn, b.name,
-                               {"segment": j, "depth": depth, "clearance": ROUTE_CLEARANCE_RADII * rr})
+                               {"segment": j, "depth": depth, "clearance": ROUTE_CLEARANCE_RADII * r})
         # clear the ones that no longer go through
         for k in [k for k in self.active if k[0] == "through"]:
             if found.get(k[1:], -1.0) <= ROUTE_CLEARANCE_RADII * self._radius(k[1]):
                 self.active.discard(k)
+
+    @staticmethod
+    def _inside(mq, P):
+        """Whether each point is inside the mesh: the side of its nearest
+        face where one is within ROUTE_REACH, a ray (mq.contains) where
+        none is."""
+        from .design import segment_hits_chunked
+        sd = mq.query(P, ROUTE_REACH)[0]
+        out = sd < 0
+        far = np.nonzero(~np.isfinite(sd))[0]
+        if len(far):
+            # mq.contains' ray (its skewed +x direction), cut where it leaves the mesh's box
+            # and in short pieces (segment_hits_chunked): its crossings are all the mesh has
+            d = np.array([1.0, 1.234567e-3, 2.345678e-3])
+            d /= np.linalg.norm(d)
+            lo, hi = mq.bbox
+            Q = P[far] + d * (float(np.linalg.norm(hi - lo)) + 1e-3)
+            si, _, tt = segment_hits_chunked(mq, P[far], Q)
+            for m, i in enumerate(far):
+                out[i] = len(np.unique(np.round(tt[si == m], 15))) % 2 == 1
+        return out
 
     def _radius(self, cable):
         return next(c["r"] for c in self.sol.cables if c["name"] == cable)
@@ -1270,8 +1368,8 @@ def run_tendon(sc, out, duration=None, title=None, quiet=True, rep=None, t0=None
     tarr = {k: [] for k in ("t", "q", "v", "s", "slide", "tension", "length", "rest", "theta", "wound", "drive",
                             "stop_force", "stop_gap", "friction", "energy")}
 
-    def frame():
-        events.extend(mon.check())
+    def frame(last=False):
+        events.extend(mon.check(last=last))
         traj.add(sol.state())
         ts = sol.tstate()
         for k in tarr:
@@ -1281,7 +1379,7 @@ def run_tendon(sc, out, duration=None, title=None, quiet=True, rep=None, t0=None
     try:
         for f in range(1, nfr + 1):
             sol.advance(f * dt_out)
-            frame()
+            frame(last=f == nfr)
             if not quiet and f % 50 == 0:
                 print(f"t = {sol.t:.4f} s, {len(events)} events", flush=True)
     except Exception as e:          # written, then re-raised
@@ -1293,7 +1391,8 @@ def run_tendon(sc, out, duration=None, title=None, quiet=True, rep=None, t0=None
     wall = time.time() - t0
     write_events_csv(events, os.path.join(out, "events.csv"))
     e = sol.energy()
-    notes = [f"scene: {sc.path}", f"mode tendon: {sol.steps} steps of {sol.h:g} s ({sol.halvings} halved), "
+    notes = [f"scene: {sc.path}", f"route checks: {mon.route_checks} ({mon.cpu:.1f} s CPU)",
+             f"mode tendon: {sol.steps} steps of {sol.h:g} s ({sol.halvings} halved), "
              f"{sol.newton_iters} Newton iterations, {len(traj)} frames", f"wall time {wall:.1f} s",
              "energy (J): " + ", ".join(f"{k} {e[k]:.6g}" for k in ENERGY_KEYS)]
     for key, d in sorted(mon.worst.items()):
@@ -1306,7 +1405,8 @@ def run_tendon(sc, out, duration=None, title=None, quiet=True, rep=None, t0=None
     if err is not None:
         raise err
     return {"refused": False, "events": events, "trajectory": tr_path, "frames": len(traj), "substeps": sol.steps,
-            "wall": wall, "solver": sol, "tendon": os.path.join(out, "tendon.npz")}
+            "wall": wall, "solver": sol, "tendon": os.path.join(out, "tendon.npz"), "route_cpu": mon.cpu,
+            "route_checks": mon.route_checks}
 
 
 def load_tendon(path):

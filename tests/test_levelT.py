@@ -22,6 +22,28 @@ tolerance is a named constant with its reason.
     test_T_1_route_events   each route monitor fires on its fault
     test_T_1_format     scene format 3: the tendons section round-trips; a
                         scene without it is written as version 2
+
+Rung T.2 - r4 in the tendon mode, written by mk2's exporter (levelT.
+r4_stroke: export(tendons=True), the drum's angle turned through the
+stroke as rung 4.4 turns it; one run shared by the tests, r4_run):
+
+    test_T_2_cascade    B, C, D in step within 1 mm at every frame; the
+                        final travels L.travel less the routes' take-up
+                        and the cords' stretch
+    test_T_2_windings   the hub's intake and the barrel's payout against
+                        mechanics.windings_at within 0.5 mm; the strings
+                        slack through the extension
+    test_T_2_tensions   the cruise's tensions against mechanics.
+                        _solve_cascade within 4 %
+    test_T_2_particle   the first 98 ms against rung 4.4a's particle
+                        stroke (recorded; a gap over 5 % of the travel
+                        fails, the threshold the rung investigates at)
+    test_T_2_pin        A's top anchor: the ratio across it against
+                        mechanics' running ratio, under its capstan's
+                        capacity e^(mu theta) at every frame
+    test_T_2_routes     the route events silent on r4; a hole moved into
+                        resin fires route_through_body there and only there
+    test_T_2_runtime    the stroke in under a minute of CPU
 """
 
 import json
@@ -463,3 +485,276 @@ def test_T_1_format():
         json.dump(dd, open(q, "w"))
         with pytest.raises(SceneError):
             Scene.load(q)
+
+
+
+# == rung T.2: r4 from mk2's exporter ===============================================================
+T2_IN_STEP = 1e-3        # m: A.1 / rung 4.4 - every section in step within 1 mm at every output
+T2_WINDING_TOL = 0.5e-3  # m: rung 4.4's payout / intake tolerance
+T2_TENSION_TOL = 0.04    # the cruise's tensions against _solve_cascade (rung T.2's bound)
+T2_PARTICLE_GAP = 0.05   # of L.travel: a gap to 4.4a's particle stroke past this is investigated (fails)
+T2_STRING_SLACK = 0.01   # of L.run_hub_tension: rung 4.4's 'strings slack during the extension'
+T2_CPU = 60.0            # s: the stroke's solve, the rung's 'a stroke in under a minute'
+PARTICLE_FRAMES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "rung4.4a_frames.json")
+
+
+@pytest.fixture(scope="module")
+def r4_run():
+    """levelT.r4_stroke run once in the tendon mode: the scene, its
+    answer, the run's tendon arrays and timing (CPU of the whole run, of
+    the span checks and of the solve)."""
+    import time
+    from involve.tendon import run_tendon
+    sc, ans = levelT.r4_stroke()
+    out = os.path.join(OUT, "T2_r4_stroke")
+    c0, w0 = time.process_time(), time.time()
+    r = run_tendon(sc, out, quiet=True)
+    cpu, wall = time.process_time() - c0, time.time() - w0
+    meta, d = load_tendon(r["tendon"])
+    return dict(sc=sc, ans=ans, r=r, meta=meta, d=d, cpu=cpu, wall=wall)
+
+
+def _t2_z(run):
+    """{section: its rise along z from the start (m), per frame}."""
+    meta, d = run["meta"], run["d"]
+    return {k: d["q"][:, meta["dofs"].index(k)] - d["q"][0, meta["dofs"].index(k)] for k in ("B", "C", "D")}
+
+
+def _t2_cruise(run):
+    """The frames of the stroke's constant-speed part (routes.stroke:
+    past the acceleration, before the deceleration)."""
+    L, st = run["ans"]["layout"], run["ans"]["stroke"]
+    t, a = run["d"]["t"], L.p.accel_time
+    return (t >= st["t0"] + a) & (t <= st["t0"] + st["T"] - a)
+
+
+def _t2_lengths(ans, f):
+    """{cable: {role: span length (m)}} of the exporter's routes laid at
+    extension f (a scene written at f and its spans measured at t = 0)."""
+    ex = levelT._mk2()
+    path, e = ex.export("r4", f0=f, f1=max(f, 1.0), tendons=True, name=f"T2_r4_lay_f{f:g}")
+    sol = TendonSolver(Scene.load(path))
+    ell = sol.tstate()["length"]
+    return {cab: {r: float(ell[sol.seg_index(cab, j)]) for j, r in enumerate(roles)} for cab, roles in e["roles"].items()}
+
+
+def test_T_2_cascade(r4_run):
+    """Rung T.2 (1): the cascade emerges.  Nothing in the scene moves C
+    or D: only the chains lift them as the hub winds the drive round B.
+      - in step: C's travel against tops_bases' 2 d and D's against 3 d
+        for B's d, within 1 mm at every output frame (rung 4.4);
+      - the final travels against L.travel less what the routes predict:
+        the rung's first wording, 'L.travel less the predicted stretch',
+        omits the routes' own take-up, which is larger.  Collapsed, chain
+        A-C runs from A's top anchor (at the tackle's strand radius) to
+        B's top-hole mouth (at B's wall) level with it - a 0.14 mm hop
+        across; extended the hop is one leg of a 30 mm vertical run, so
+        the same rest length lifts C 0.14 mm less over B than B rose
+        (mechanics' hop, the collapsed anchor ratio's slope).  Predicted:
+        each chain's take-up from the exporter's own routes laid at f 0
+        and f 1 (sum of its spans' lengths, f 0 less f 1), B's rise by
+        the drive exactly L.travel; each within the cord's largest
+        stretch over the run it acts through (the cruise's largest
+        tension / EA x that run's length) - a bound, the stretch changing
+        by less."""
+    run = r4_run
+    L, ans = run["ans"]["layout"], run["ans"]
+    z = _t2_z(run)
+    tr = L.travel * 1e-3
+    t0b = run["ans"]["stroke"]["t0"]
+    # (a) in step
+    off = np.maximum(np.abs(z["C"] - 2 * z["B"]), np.abs(z["D"] - 3 * z["B"]))
+    k = int(np.argmax(off))
+    print(f"\n  in step: worst {off[k] * 1e3:.4f} mm at t {run['d']['t'][k] * 1e3:.1f} ms (B {z['B'][k] * 1e3:.4f} "
+          f"C {z['C'][k] * 1e3:.4f} D {z['D'][k] * 1e3:.4f} mm)")
+    assert off.max() < T2_IN_STEP
+    # (b) the final travels
+    l0, l1 = _t2_lengths(ans, 0.0), _t2_lengths(ans, 1.0)
+    take = {cab: sum(l0[cab].values()) - sum(l1[cab].values()) for cab in ("ACE_0", "BD_0")}
+    # chain A-C: the ACE route from A's anchor on (its last three spans); chain B-D the whole of BD
+    ac = ("AC_A_side", "B_top_hole", "AC_C_side")
+    take["ACE_0"] = sum(l0["ACE_0"][r] for r in ac) - sum(l1["ACE_0"][r] for r in ac)
+    drive = [r for r in ans["roles"]["ACE_0"] if r not in ac]
+    T_max = float(run["d"]["tension"][_t2_cruise(run)].max())
+    EA = float(run["sc"].tendons["cables"][0]["EA"])
+    s_drive = T_max / EA * sum(l0["ACE_0"][r] for r in drive) / 2   # B moves half the drive's change
+    s_ac = T_max / EA * sum(l0["ACE_0"][r] for r in ac)
+    s_bd = T_max / EA * sum(l0["BD_0"].values())
+    want = {"B": tr, "C-B": tr - take["ACE_0"], "D-C": (tr - take["ACE_0"]) - take["BD_0"]}
+    # D - C: chain B-D holds D - C = C - B less its own take-up (none: its runs are vertical)
+    got = {"B": z["B"][-1], "C-B": z["C"][-1] - z["B"][-1], "D-C": z["D"][-1] - z["C"][-1]}
+    tol = {"B": s_drive, "C-B": s_ac, "D-C": s_bd + s_ac}
+    for k_ in want:
+        print(f"  final {k_}: {got[k_] * 1e3:.4f} mm, predicted {want[k_] * 1e3:.4f} (take-up A-C "
+              f"{take['ACE_0'] * 1e3:.4f}, B-D {take['BD_0'] * 1e3:.4f} mm), within {tol[k_] * 1e3:.4f} mm stretch: "
+              f"{(got[k_] - want[k_]) * 1e3:+.4f}")
+    for k_ in want:
+        assert abs(got[k_] - want[k_]) < tol[k_]
+    # the drum turned from t0; nothing moved before it
+    pre = run["d"]["t"] < t0b - 1e-12
+    assert max(float(np.abs(z[k_][pre]).max()) for k_ in z) < 1e-9
+
+
+def test_T_2_windings(r4_run):
+    """Rung T.2 (2): the hub's intake and the barrel's payout - the change
+    of each drum node's wound length plus its first span (the oblique run
+    to the fairlead: windings_at counts it) - against mechanics.
+    windings_at(L, 1) less (L, 0) within 0.5 mm (rung 4.4); and the
+    strings slack through the extension: every string segment under 1 %
+    of L.run_hub_tension from the drum's start to the stroke's end
+    (rung 4.4)."""
+    run = r4_run
+    meta, d, L = run["meta"], run["d"], run["ans"]["layout"]
+    mech = levelT._mk2().mechanics
+    w0, w1 = mech.windings_at(L, 0.0), mech.windings_at(L, 1.0)
+    want = {"S": (w1.payout - w0.payout) * 1e-3, "ACE": (w1.intake - w0.intake) * 1e-3}
+    seg = meta["segments"]
+    worst = 0.0
+    for i, dn in enumerate(meta["drums"]):
+        cab = dn.split(":")[0]
+        path = d["wound"][:, i] + d["length"][:, seg.index(f"{cab}:0")]
+        got = abs(path[-1] - path[0])
+        w = want[cab.split("_")[0]]
+        print(f"  {cab}: {got * 1e3:.4f} mm through its fairlead, windings_at {w * 1e3:.4f} ({(got - w) * 1e3:+.4f})")
+        worst = max(worst, abs(got - w))
+    assert worst < T2_WINDING_TOL
+    st = run["ans"]["stroke"]
+    ext = (d["t"] >= st["t0"]) & (d["t"] <= st["t0"] + st["T"])
+    sk = [i for i, s_ in enumerate(seg) if s_.startswith("S_")]
+    Ts = float(d["tension"][ext][:, sk].max())
+    print(f"  strings through the extension: at most {Ts * 1e3:.3g} mN (bound {T2_STRING_SLACK * L.run_hub_tension * 1e3:.3g} mN)")
+    assert Ts < T2_STRING_SLACK * L.run_hub_tension
+
+
+def _t2_cascade_want(run):
+    """mechanics._solve_cascade on r4's four sections, one column's share of
+    the scene's loads (P / 3, the weights / 3), running, at the scene's
+    cord-on-section mu: {role: tension}."""
+    sc, L = run["sc"], run["ans"]["layout"]
+    mech = levelT._mk2().mechanics
+    cols = sum(1 for c in sc.tendons["cables"] if c["name"].startswith("ACE"))
+    bd = {b.name: b for b in sc.bodies}
+    G = -float(sc.scenario.gravity[2])
+    P = -sum(float(ld["force"][0][3]) for ld in sc.scenario.loads if ld["body"] == "D")
+    R = [0.0] + [bd[k].mass * G / cols for k in ("B", "C", "D")]
+    mu = [float(m) for a, b, m in sc.friction if {a, b} == {"cord", "section"}][0]
+    T1, T2, T_h, T_a = mech._solve_cascade(L, P / cols, R, +1, mu)
+    return {"drive_hub_side": T_h, "drive_anchored": T_a, "AC_A_side": T1[0], "AC_C_side": T2[0],
+            "BD_B_side": T1[1], "BD_D_side": T2[1]}
+
+
+def test_T_2_tensions(r4_run):
+    """Rung T.2 (3): each column's tensions, mean over the cruise (no
+    inertia in the mean: constant drum speed), against mechanics.
+    _solve_cascade within 4 %: the drive's two tackle strands, chain A-C's
+    sides, chain B-D's sides.  (Against the particle runs: rung 4.2's
+    three-section stack read -1.1 .. -2.7 % on its chain and +3.8 % on
+    its drive against the same expression - INVOLVE-GOAL.md's record.)"""
+    run = r4_run
+    meta, d, ans = run["meta"], run["d"], run["ans"]
+    want = _t2_cascade_want(run)
+    cr = _t2_cruise(run)
+    worst = 0.0
+    for cab, roles in ans["roles"].items():
+        for j, r in enumerate(roles):
+            if r in want:
+                m = float(d["tension"][cr, meta["segments"].index(f"{cab}:{j}")].mean())
+                e = m / want[r] - 1
+                worst = max(worst, abs(e))
+                print(f"  {cab} {r:15s} {m:.5f} N against {want[r]:.5f} ({e * 100:+.2f} %)")
+    assert worst < T2_TENSION_TOL
+
+
+def test_T_2_particle(r4_run):
+    """Rung T.2 (4): the first 98 ms against rung 4.4a's particle stroke
+    (tests/data/rung4.4a_frames.json: G.4's attempt 4, the same r4, the
+    same drum angle on the same time axis).  Printed frame by frame; the
+    largest gap of any section over those frames must stay under 5 % of
+    L.travel, where the rung investigates it."""
+    run = r4_run
+    z, t = _t2_z(run), run["d"]["t"]
+    fr = json.load(open(PARTICLE_FRAMES))["frames"]
+    gap = 0.0
+    for f in fr:
+        k = int(np.argmin(np.abs(t - f["t"])))
+        g = max(abs(z[s][k] * 1e3 - f["z"][s]) for s in ("B", "C", "D"))
+        gap = max(gap, g)
+        if int(round(f["t"] * 1e3)) % 7 == 1:
+            print(f"  {f['t'] * 1e3:5.1f} ms  particle B {f['z']['B']:.4f} C {f['z']['C']:.4f} D {f['z']['D']:.4f}"
+                  f" | tendon B {z['B'][k] * 1e3:.4f} C {z['C'][k] * 1e3:.4f} D {z['D'][k] * 1e3:.4f} mm")
+    L = run["ans"]["layout"]
+    print(f"  largest gap {gap:.4f} mm ({gap / L.travel * 100:.2f} % of the travel)")
+    assert gap < T2_PARTICLE_GAP * L.travel
+
+
+def test_T_2_pin(r4_run):
+    """Rung T.2 (5): A's top anchor (ACE_i's node at['A_anchor'], a via
+    with mechanics' anchor wraps as turns, on the capstan material): the
+    ratio across it (max / min of the anchored strand and chain A-C's A
+    side), mean over the cruise, against mechanics' running ratio for r4
+    (max(T_a, T1[0]) / min from _solve_cascade, as rung 4.3c) within
+    4 %; and under its capacity e^(mu theta) - mu the scene's cord-on-
+    capstan friction, theta the node's wrap as the run reads it - at
+    every frame, the node not slipping."""
+    run = r4_run
+    meta, d, ans, sc = run["meta"], run["d"], run["ans"], run["sc"]
+    want = _t2_cascade_want(run)
+    r_want = max(want["drive_anchored"], want["AC_A_side"]) / min(want["drive_anchored"], want["AC_A_side"])
+    mu = [float(m) for a, b, m in sc.friction if {a, b} == {"cord", "capstan"}][0]
+    cr = _t2_cruise(run)
+    names = meta["nodes"]
+    for cab in [c["name"] for c in sc.tendons["cables"] if c["name"].startswith("ACE")]:
+        k = ans["at"][cab]["A_anchor"]
+        Ta = d["tension"][:, meta["segments"].index(f"{cab}:{k - 1}")]
+        T1 = d["tension"][:, meta["segments"].index(f"{cab}:{k}")]
+        ratio = np.maximum(Ta, T1) / np.minimum(Ta, T1)
+        ni = [i for i, n in enumerate(names) if n.startswith(f"{cab}:{k}:")][0]
+        cap = np.exp(mu * d["theta"][:, ni])
+        slide = d["slide"][:, meta["inner_nodes"].index(f"{cab}:{k}")]
+        rc = float(ratio[cr].mean())
+        print(f"  {cab}: cruise ratio {rc:.4f} against {r_want:.4f} ({(rc / r_want - 1) * 100:+.2f} %); at rest "
+              f"{ratio[0]:.4f} (mechanics' collapsed anchor ratio {L_ratio(run):.4f}); largest {ratio.max():.4f}, "
+              f"capacity {cap.min():.1f} (theta {d['theta'][0, ni] / (2 * math.pi):.3f} turns); slide "
+              f"{np.abs(slide).max() * 1e6:.3f} um")
+        assert abs(rc / r_want - 1) < T2_TENSION_TOL
+        assert np.all(ratio < cap)
+        assert np.abs(slide).max() < 1e-6
+
+
+def L_ratio(run):
+    """mechanics' anchor ratio for A, collapsed (L.anchor_ratio_collapsed: chain A-C's A side over the
+    anchored strand, the hop's slope), printed beside the run's ratio at rest."""
+    return float(run["ans"]["layout"].anchor_ratio_collapsed)
+
+
+def test_T_2_routes(r4_run):
+    """Rung T.2 (6): the route events (route_through_body, route_unwrap,
+    route_fold, cable_overload, joint_past_stop) silent over r4's stroke;
+    and levelT.r4_broken - BD_0's way through C's top hole moved a hole's
+    diameter down into C's wall - fires route_through_body on BD_0 in C,
+    at its first frame, and nothing else."""
+    from involve.tendon import run_tendon
+    ev = r4_run["r"]["events"]
+    for e in ev[:10]:
+        print(f"  r4: {e}")
+    assert ev == []
+    sc, ans = levelT.r4_broken()
+    r = run_tendon(sc, os.path.join(OUT, "T2_r4_broken"), quiet=True)
+    for e in r["events"]:
+        print(f"  broken: {e}")
+    assert r["events"]
+    assert {(e.monitor, e.cable, e.body) for e in r["events"]} == {("route_through_body", "BD_0", "C")}
+    assert min(e.t for e in r["events"]) == 0.0
+
+
+def test_T_2_runtime(r4_run):
+    """Rung T.2 (7): the stroke in under a minute of CPU - the solve (the
+    run's CPU less the span checks against the meshes, which run every
+    R4_ROUTE_INTERVAL and are the monitor's, not the stroke's); the whole
+    run's CPU and wall printed (tests/runtimes.csv takes the rung's)."""
+    run = r4_run
+    r = run["r"]
+    solve = run["cpu"] - r["route_cpu"]
+    print(f"  r4 stroke: {r['substeps']} steps, {r['frames']} frames; CPU {run['cpu']:.1f} s (wall {run['wall']:.1f} s), "
+          f"span checks {r['route_checks']} in {r['route_cpu']:.1f} s CPU, solve {solve:.1f} s")
+    assert solve < T2_CPU
