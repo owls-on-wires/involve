@@ -483,7 +483,16 @@ time, never from this file.
    `L.drum_payout` within 0.5 mm; hub intake equals `L.drive_intake` within
    0.5 mm; the strings end `L.string_bias` slack within 2 mm and never carry
    tension during extension (`cable_slack` on a *string* during extension is
-   expected and is not an event).
+   expected and is not an event).  (Restated 2026-11-08, rung 5.1, by the
+   main session's ruling: the property is "the drum pays out and takes in
+   what the design's geometry does", and mechanics' `L.drum_payout` /
+   `L.drive_intake` are a 1-D fit of that geometry with a known 0.52 mm /
+   0.10 mm error - the oblique run to a fixed plan distance instead of the
+   fairlead round's moving tangent point.  So the 0.5 mm reference is the
+   design's exact geometric payout and intake from the exported routes at
+   f 0 and f 1; the run's difference from mechanics must equal the fit's
+   error the geometry derives, within 10 %, so a drift of either model
+   still fails.)
 3. **Statics agree.** Peak cord tension within 20 % of `L.cord_peak`; drum
    torque during the stroke within 20 % of `L.drum_torque_run`; retraction
    torque within 20 % of `L.drum_torque_retract`. (The 1-D model is itself
@@ -4064,3 +4073,186 @@ down C's land): route_through_body on BD_0, C, segment 1, depth 0.350 mm
 of it 26 span checks 17.3 s, the solve 33.3 s (bound 60 s).  The rung's
 tests: '7 passed, 23 deselected, 22 warnings in 69.19s'; T.1's
 '23 passed, 7 deselected in 45.34s'.
+
+### Rung 5.1 - mk2 in the tendon mode (2026-11-08, passed on attempt 3)
+
+Attempt 1 (parked) built the export and found three things on mk2 as
+designed (below); the main session ruled on them (2026-11-08 20:10 UTC,
+the owner having delegated design calls of this kind): the "in step"
+reading, a derived correcting variant for the lock, the barrel's spare
+turns, and the payout.  Attempt 2 (this record) is attempt 1's work with
+those rulings; it was parked, because the payout ruling kept A.2's
+bound against mechanics and the run was 22 um over it.  Attempt 3 (at
+the end of this record) replaced that reference by the design's exact
+geometry (the main session's ruling of 20:45 UTC) and passed.
+
+Built:
+
+- mk2's exporter: `tendon_meshes` - every body meshed for the tendon
+  mode at its own deflection, TENDON_MESH_SHARE (0.1) of the route
+  check's clearance (ROUTE_CLEARANCE_RADII x the cord radius: 18 um on
+  mk2), no edge split, each mesh checked as the solver loads it
+  (meshing.stl_round_trip) - A 1.9 k faces instead of 2.2 M, the set
+  10 MB; a part whose coarse OCC tessellation leaves a T-junction (r4's
+  bulkhead at 18 um) is re-meshed at half the deflection until closed.
+  r4's T.2 scene changes only in its meshes (route nodes identical,
+  masses within 0.15 %); level T re-run on them: '30 passed' (below).
+- Why mk2's cached design_mk2_f0 was refused ("body A: mesh not
+  watertight"): OCC tessellates A's bores with needle triangles 20 - 50
+  nm wide; split_long_edges (MAX_EDGE_MM, the particle solver's float32
+  face pick) puts points on both long edges of each needle at the same
+  heights, and the STL's float32 metres with the loader's 1e-8 m merge
+  merge some pairs and not others: 1546 faces collapsed and 1160 edges
+  shared by 4 - 18 faces on A's bore (r 8 - 9, z 86 - 106 mm).  The
+  tendon meshes have no split; the particle meshes' mesher is unchanged
+  (its source keys r4's caches) - for a particle run of mk2 the fix is
+  to collapse needles before the split (open).
+- `_chain_route`: chains of any length (mk2: A-C-E with C's base anchor,
+  B-D-F with D's) - each intermediate anchor a via with mechanics'
+  anchor wraps as turns; r4's routes unchanged node for node.
+- The lock: export(..., lock=True) adds the motor (mechanics' line,
+  full duty, capped at L.lock_drum_torque) to the drum's angle drive;
+  tendon.py: a joint with an angle drive and a motor follows the angle
+  to its table's end, then the motor (TendonSolver._released).
+- tendon.RouteMonitor: a face beyond the reach is no answer (_inside and
+  the depth samples): MeshQuery takes a long sliver face by its box, so
+  a point could get a face that is not its nearest and that face's side
+  (9 false route_through_body at t 0 on the coarse meshes).
+- The barrel's spare turns (ruling 3): `_drum_node` stands each blade
+  string's anchor drum_spare_turns (1.5, already in mechanics' cut
+  length) further back along its coil's helix, the take-off and every
+  span unchanged - at f 1 routes.windings left no turn on the barrel, so
+  the lock's first turn past L.turns paid the strings past their anchors
+  (route_unwrap).  In the exporter, not routes.py: routes.py is in every
+  particle cache's key.
+- Variant `lock_shim` (ruling 2) and `scene.lock_take_up`: each stage's
+  shortfall at the lock from the design's own routes and statics - the
+  chain's hop take-up (its spans laid at f 0 less at f 1) plus its
+  stretch, rest length x (T1 - T0) / EA, T0 the laid (frictionless f 0)
+  tension and T1 the RUNNING statics at f 1: `_tendon_statics(slide=)`,
+  the same balance with the capstan ratio e^(-sign mu theta) at every
+  via and wrap the stroke slides the cord over (`_slide_signs`, the
+  material's flow between the f 0 and f 1 lays).  The ruling said "the
+  exporter's frictionless static solve"; that gives T1 = T0 on every
+  chain (vertical chains carry the same weights collapsed and extended)
+  and so no stretch, while the run's chains carry the capstan ratio of
+  the top holes they slide over (chain A-C 5.79 / 5.35 / 5.00 N at the
+  lock against 4.34 frictionless): the running stretch the ruling names
+  is the friction's, so the derivation keeps the friction - still the
+  exporter's statics, never a number off a run.  The drum's lock torque
+  does not enter: the drive's pull ends on B, and C - F hang on the
+  chains alone until their collars land.  mk2: S (cumulative, mm) C
+  0.1791 (hop 0.1399 + stretch 0.0392), D 0.2363 (+0.0572), E 0.2604
+  (+0.0241), F 0.2662 (+0.0058).  B's stop relieved R = sum(S) / 5 =
+  0.1884 mm (the blade still extends 5 x L.travel), each collar's top
+  moved by S - R: C -0.0093 (a relief), D +0.0479, E +0.0720, F +0.0778
+  (shims).  A stop-face variant (STOP_VARIANTS): the design's meshes and
+  open items.
+- Tests: test_5_1_{cascade, seat, lock_finding, windings, routes,
+  runtime}; two runs, lock_shim (the rung's) and the design
+  (lock_finding asserts the finding, so a design change shows).  "In
+  step" is each section's own travel over its parent against B's
+  (ruling 1); test_T_2_cascade now reads it the same way.  The runtime
+  tests hold BLAS at one thread (threadpoolctl, installed with uv) and
+  print the machine's load.
+
+Measured (mk2 at f 0, 3 columns, step 2e-4 s, the drum turned L.turns
+over 2.203 s after the 20 ms settle, then 50 ms of lock):
+
+- In step (lock_shim): worst 0.330 mm at t 2.233 s, in the lock (bound
+  1 mm).  Stroke's end own travels B 176.975, C - B 176.783, D - C
+  176.728, E - D 176.705, F - E 176.700 mm, each within its stretch
+  bound of L.travel less the routes' take-up.
+- The seat (lock_shim): every collar within 0.6 um of its land (bound:
+  the route clearance, 18 um) - B 0 um carrying 18.1 N, C 0.6 um, D, E,
+  F 0 um carrying ~0 (the lock's force ends on B; the collars above are
+  on their lands, not pressed).  The as-designed run (lock_finding): B
+  seated, 30.9 N; C - F off their lands 0.1847 / 0.2304 / 0.2480 /
+  0.2511 mm, no load, against lock_take_up's S 0.1791 / 0.2363 / 0.2604
+  / 0.2662: +3.1, -2.5, -4.8, -5.7 % (bound 20 %).
+- Windings: hub intake 354.100 against L.drive_intake 354.000 (+0.100);
+  barrel payout 898.059 against L.drum_payout 897.538: +0.5215 mm, over
+  A.2's 0.5 mm - attempt 2's one failure (attempt 3: the reference
+  replaced, below).  Mechanics' winding fit
+  (mechanics._drum's stroke(): hypot(D_barrel, wound) to a fixed plan
+  distance) is the approximation: the routes' oblique run ends on the
+  skirt fairlead's round, whose tangent point moves - over the stroke
+  the run shortens 3.289 mm against the fit's 1.961, the take-off's own
+  angle on the barrel giving back 0.81 mm.  Ruling 4: correct the fit if
+  contained, else keep the bound, record, and leave the rung failing.
+  Not contained: the fit sizes L.turns (its bisection), so correcting it
+  moves L.turns, the zones, the drum and every part's geometry, and
+  mechanics.py's source is in every particle mesh's and lay's cache key
+  (r4's level-4 caches would all be rebuilt), besides needing build's
+  fairlead round in mechanics.  Recorded in mk2's GOAL.md as a known
+  approximation (22 um over the bound on 898 mm).
+- Strings: slack through the extension (attempt 1's 14.16 mm at the
+  stroke's end against L.string_bias 12.54, within 2 mm; this attempt's
+  test stopped at the payout assert before printing it).
+- Route events (lock_shim, stroke and lock): none.  cable_overload is
+  counted with the route events for A.8 (a cord over its strength is a
+  design event; none expected, none fired).
+- Runtime (lock_shim): 11366 steps, 2274 frames, Newton 28042, 1
+  halving; CPU 237.2 s (wall 265.6 s), BLAS 1 thread, machine load 22.2
+  on 20 cpus; span checks 115 in 19.3 s.  Under the 300 s target.
+
+Pytest: tests/test_level5.py '1 failed, 5 passed, 22 warnings in
+575.07s (0:09:35)' (test_5_1_windings: 0.0005215 < 0.0005);
+tests/test_levelT.py on the coarse meshes '30 passed, 22 warnings in
+142.83s (0:02:22)' (T.2: in step 0.143 mm own-travel reading; solve
+46.0 s CPU, span checks 1.5 s - 17 s before on the fine meshes - BLAS 1
+thread, load 22.1); the fast regression subset '31 passed, 183
+deselected, 22 warnings in 610.13s (0:10:10)'; the particle solver
+bit-identical to HEAD (INVOLVE_CPU=1, level1.pulley: every trajectory
+array's sha256 equal, only meta's scene path differs).
+
+Attempt 3 (2026-11-08, passed), on attempt 2's work with the main
+session's rulings of 20:45 UTC:
+
+- A.2's reference (ruling a; stop condition A.2 restated above): the
+  run's payout and intake against the design's exact geometry,
+  `scenes/level5.drum_path` - in the exporter's routes laid at f 0 and at
+  f 1 (`mk2_lay`), each drum node's helix from its anchor to its
+  take-off plus the free path round the fairlead's round to node 2 (the
+  Bulkhead's string hole, A's top: fixed bodies), worked from the
+  exported nodes and poses by its own tangent construction, not by the
+  solver and never from the run.  The run's measure is the same cord:
+  the wound length plus segments 0 and 1.  Barrel: run 898.0594 mm,
+  geometry 898.0605 (-1.1 um); hub: 354.1000 against 354.1004 (-0.4
+  um); bound 0.5 mm.  Mechanics kept as the second assertion: run less
+  L.drum_payout +0.5215 mm against the fit's error the geometry derives,
+  +0.5226 (free path to node 2 shortens 2.4834 mm against the fit's
+  1.9607; the take-off's angle gives nothing back, -0.0000; turned helix
+  less per-turn x L.turns 1e-13); hub +0.1000 against +0.1004 (the free
+  path lengthens 0.1004 where the fit's half-way fairlead is symmetric:
+  0).  Bound FIT_TOL 10 % of the fit error.  Attempt 2's decomposition
+  (3.289 - 1.961 - 0.81) ended the run at the round's tangent point;
+  to the fixed node past it the terms regroup to the same total.
+  mechanics.py unchanged (ruling a: not contained).
+- A.2's strings in their own test (ruling c), test_5_1_string_slack:
+  at most 54.2 mN through the extension (bound 1 % of
+  L.run_hub_tension, 72.5 mN); slack at the stroke's end 14.157 mm on
+  each string against L.string_bias 12.538 (+1.619, bound 2 mm) - the
+  fit's +0.52 plus the 1.110 mm the tip ends short of 5 x L.travel by
+  the chains' take-up and stretch.
+- mk2's GOAL.md: item 3 rewritten as a recorded mechanics approximation
+  (geometry and the fit's error); item 4 OPEN for the owner (ruling d):
+  the barrel zone has no groove for the 1.5 spare turns past the anchor.
+- Everything else as attempt 2 measured it, re-run: in step worst
+  0.3299 mm at t 2.2330 s; stroke's-end own travels B 176.9745, C-B
+  176.7829, D-C 176.7279, E-D 176.7050, F-E 176.6997 mm, each within its
+  stretch bound; lock_shim seats every collar (B 18.13 N, C 0.6 um, D -
+  F 0 um); the as-designed finding +3.1 / -2.5 / -4.8 / -5.7 %; no route
+  events.  Runtime (lock_shim): 11366 steps, 1 halving, CPU 146.6 s
+  (wall 146.9 s), BLAS 1 thread, load 3.7 on 20 cpus (237.2 s at load
+  22.2 in attempt 2); span checks 115 in 16.0 s.
+
+Pytest: tests/test_level5.py '7 passed, 22 warnings in 309.33s
+(0:05:09)'.
+tests/test_levelT.py '30 passed, 22 warnings in 73.95s (0:01:13)'
+(T.2 in step 0.1429 mm; r4 stroke CPU 26.4 s, solve 25.3 s, BLAS 1
+thread, load 2.3).  The fast regression subset '31 passed, 184
+deselected, 22 warnings in 481.28s (0:08:01)'.  The particle solver
+bit-identical to HEAD (INVOLVE_CPU=1, level1.pulley: every trajectory
+array's sha256 equal; only meta, which carries the scene's path,
+differs).

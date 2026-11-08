@@ -28,7 +28,10 @@ faces' geometry - never a travel), slide friction where the tendons'
 bodies' materials, against the joint's reaction across its axis), drives:
 `angle` / `velocity` prescribed, or `motor` (the torque-speed line, the
 driver's torque limit), with a no-back law (a joint entry's `noback`: the
-drum is held while the motor's duty is 0).
+drum is held while the motor's duty is 0).  A joint with an `angle` drive
+and a `motor` both (rung 5.1) follows the angle table to its last time
+and the motor after it: a stroke prescribed, then the motor's own pull
+(a lock onto the stops).
 
 Cables (Scene.tendons["cables"]): each a route of nodes fixed to bodies,
 in the body's own frame:
@@ -338,6 +341,7 @@ class TendonSolver:
         self.m = np.array([b.gmass for b in self.dofs])
         # drives
         self.pres = {}            # dof -> callable q(t)
+        self.pres_end = {}        # dof -> the angle table's last time (an angle drive's)
         self.motor = {}           # dof -> Drive
         for d in sc.drives:
             b = self.bi[d.body]
@@ -349,6 +353,7 @@ class TendonSolver:
                 # is the same linear interpolation, clamped at the ends
                 tab = np.asarray(d.angle, float)
                 self.pres[b.dof] = (lambda t, tt=tab[:, 0].copy(), aa=tab[:, 1].copy(): float(np.interp(t, tt, aa)))
+                self.pres_end[b.dof] = float(tab[-1, 0])
             elif d.type == "velocity":
                 vel = float(d.velocity)
                 self.pres[b.dof] = (lambda t, vel=vel: vel * t)
@@ -726,6 +731,15 @@ class TendonSolver:
             sn[K] = c["s_lay"][K]
         return sn
 
+    def _released(self, i, t1):
+        """Whether coordinate i's angle drive has handed it to its motor by
+        the end t1 of a step: a joint with both an `angle` drive and a
+        `motor` (rung 5.1) follows the angle up to its table's last time
+        and the motor from then on - a stroke prescribed, then the motor's
+        own torque (mk2's lock: the motor drives the collars onto their
+        stops).  A step that ends past the table's end is the motor's."""
+        return i in self.motor and i in self.pres_end and t1 > self.pres_end[i] + 1e-12
+
     # -- forces --------------------------------------------------------------------------------
     def _duty(self, d, t):
         if not d.duty:
@@ -970,7 +984,7 @@ class TendonSolver:
     def _solve(self, h):
         t1 = self.t + h
         hold = {i for i in self.noback if self._duty(self.motor[i], t1) == 0.0}
-        presi = sorted(set(self.pres) | hold)
+        presi = sorted({i for i in self.pres if not self._released(i, t1)} | hold)
         free = np.array([i for i in range(self.nq) if i not in presi], int)
         presi = np.array(presi, int)
         qp = np.array([self.pres[i](t1) if i in self.pres else self.q[i] for i in presi])
@@ -1310,7 +1324,10 @@ class RouteMonitor:
                     f = np.linspace(f0, f1, ns)[1:-1] if ns > 2 else np.array([0.5 * (f0 + f1)])
                     X = A[i] + f[:, None] * (B[i] - A[i])
                     sd = mq.query(X, 4.0 * r)[0]
-                    depth = max(depth, float(np.max(np.where(np.isfinite(sd), -sd, np.inf))))
+                    # no face within the reach (or only a "big" one past it: _inside): deeper
+                    # than 4 cord radii, the threshold far exceeded
+                    ok = np.isfinite(sd) & (np.abs(sd) <= 4.0 * r)
+                    depth = max(depth, float(np.max(np.where(ok, -sd, np.inf))))
                 key = (cn, j, b.name)
                 found[key] = max(found.get(key, -1e300), depth)
                 self.worst[key] = max(self.worst.get(key, -1e300), depth)
@@ -1329,8 +1346,13 @@ class RouteMonitor:
         none is."""
         from .design import segment_hits_chunked
         sd = mq.query(P, ROUTE_REACH)[0]
-        out = sd < 0
-        far = np.nonzero(~np.isfinite(sd))[0]
+        # a face beyond the reach is no answer: MeshQuery's candidates take a "big" face (a
+        # long sliver, rung 5.1's coarse meshes) by its box, so a point can get a face that
+        # is not its nearest and the side of the wrong one (mk2's chains in the bulkhead's
+        # bore, 4 - 6 mm from its resin, read inside it)
+        near = np.isfinite(sd) & (np.abs(sd) <= ROUTE_REACH)
+        out = near & (sd < 0)
+        far = np.nonzero(~near)[0]
         if len(far):
             # mq.contains' ray (its skewed +x direction), cut where it leaves the mesh's box
             # and in short pieces (segment_hits_chunked): its crossings are all the mesh has

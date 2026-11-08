@@ -505,11 +505,20 @@ def r4_run():
     the span checks and of the solve)."""
     import time
     from involve.tendon import run_tendon
+    import contextlib
     sc, ans = levelT.r4_stroke()
     out = os.path.join(OUT, "T2_r4_stroke")
-    c0, w0 = time.process_time(), time.time()
-    r = run_tendon(sc, out, quiet=True)
-    cpu, wall = time.process_time() - c0, time.time() - w0
+    # BLAS held at one thread (threadpoolctl, where installed; rung 5.1): process_time counts
+    # every thread, and an idle OpenBLAS pool spinning on a loaded machine is not the solve's
+    try:
+        from threadpoolctl import threadpool_limits
+        limit = threadpool_limits(limits=1)
+    except ImportError:
+        limit = contextlib.nullcontext()
+    with limit:
+        c0, w0 = time.process_time(), time.time()
+        r = run_tendon(sc, out, quiet=True)
+        cpu, wall = time.process_time() - c0, time.time() - w0
     meta, d = load_tendon(r["tendon"])
     return dict(sc=sc, ans=ans, r=r, meta=meta, d=d, cpu=cpu, wall=wall)
 
@@ -541,8 +550,8 @@ def _t2_lengths(ans, f):
 def test_T_2_cascade(r4_run):
     """Rung T.2 (1): the cascade emerges.  Nothing in the scene moves C
     or D: only the chains lift them as the hub winds the drive round B.
-      - in step: C's travel against tops_bases' 2 d and D's against 3 d
-        for B's d, within 1 mm at every output frame (rung 4.4);
+      - in step: C's own travel (over B) and D's (over C) against B's,
+        within 1 mm at every output frame (rung 4.4; rung 5.1's reading);
       - the final travels against L.travel less what the routes predict:
         the rung's first wording, 'L.travel less the predicted stretch',
         omits the routes' own take-up, which is larger.  Collapsed, chain
@@ -562,8 +571,12 @@ def test_T_2_cascade(r4_run):
     z = _t2_z(run)
     tr = L.travel * 1e-3
     t0b = run["ans"]["stroke"]["t0"]
-    # (a) in step
-    off = np.maximum(np.abs(z["C"] - 2 * z["B"]), np.abs(z["D"] - 3 * z["B"]))
+    # (a) in step: each section's own travel (over its parent) against B's - A.1's "every
+    # moving section travels the same distance as every other" (the main session's ruling of
+    # 2026-11-08, rung 5.1: comparing C and D's absolute rises with 2 and 3 x B's sums every
+    # stage's own shortfall into the top section's, which on mk2's six sections is no longer
+    # the distance any one section travels)
+    off = np.maximum(np.abs((z["C"] - z["B"]) - z["B"]), np.abs((z["D"] - z["C"]) - z["B"]))
     k = int(np.argmax(off))
     print(f"\n  in step: worst {off[k] * 1e3:.4f} mm at t {run['d']['t'][k] * 1e3:.1f} ms (B {z['B'][k] * 1e3:.4f} "
           f"C {z['C'][k] * 1e3:.4f} D {z['D'][k] * 1e3:.4f} mm)")
@@ -756,5 +769,6 @@ def test_T_2_runtime(r4_run):
     r = run["r"]
     solve = run["cpu"] - r["route_cpu"]
     print(f"  r4 stroke: {r['substeps']} steps, {r['frames']} frames; CPU {run['cpu']:.1f} s (wall {run['wall']:.1f} s), "
-          f"span checks {r['route_checks']} in {r['route_cpu']:.1f} s CPU, solve {solve:.1f} s")
+          f"span checks {r['route_checks']} in {r['route_cpu']:.1f} s CPU, solve {solve:.1f} s; BLAS 1 thread, "
+          f"load {os.getloadavg()[0]:.1f} on {os.cpu_count()} cpus")
     assert solve < T2_CPU
