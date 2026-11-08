@@ -17,8 +17,34 @@ relative to the scene file.  See INVOLVE-GOAL.md "The scene".
       "drives": [{"body", "type": "angle"|"motor"|"velocity", ...}],
       "scenario": {"gravity", "duration", "output_rate", "loads", "expect", "taut", "stops"},
       "solver": {"spacing", "substep", "iterations", "adaptive", "mode", ...},
-      "mesh_deflection", "min_wall", "design_check", "acknowledged"
+      "mesh_deflection", "min_wall", "design_check", "acknowledged",
+      "tendons": {"cables", "joints", "settings"}             # version 3 only (rung T.1)
     }
+
+Format version 3 (rung T.1, 2026-11-08): the optional top-level `tendons`
+section, the tendon mode's (involve/tendon.py, INVOLVE-GOAL.md "Tendon
+mode").  A scene carrying it is written as version 3 and runs in
+solver.mode "tendon"; a scene without it is written as version 2, bit for
+bit as before, and versions 1 and 2 load unchanged.
+
+    "tendons": {
+      "cables": [{"name", "EA", "diameter", "material", "damping" (s),
+                  "pretension" (N, or one a segment) | "slack" (m),
+                  "break_load", "safety_factor",
+                  "nodes": [{"type": "end", "body", "point"},
+                            {"type": "via", "body", "point", "normal"?, "material"?},
+                            {"type": "wrap", "body", "point", "axis", "radius", "turns"?, "material"?},
+                            {"type": "drum", "body", "point", "axis", "ref", "radius", "pitch",
+                             "anchor", "z", "wound"}]}],
+      "joints": [{"body", "parent"?, "friction"?, "mu"?, "noback"?}],
+      "settings": {"step", "newton_tol", "newton_max", "route_check"}
+    }
+
+Every point, axis and ref in the body's own frame (its mesh's); a
+route is geometry - nodes on bodies - and nothing in it says how far
+anything moves.  The particle cables (`cables`) are not read in tendon
+mode; the bodies, drives, friction table and Scenario (gravity, loads,
+stops, output rate, duration) are read by both.
 
 `solver.adaptive` (rung P.7, default None: every substep is `substep`):
 {"omega_dt": target} chooses the substep afresh at the start of every
@@ -301,10 +327,11 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-SCENE_VERSION = 2
-READ_VERSIONS = (1, 2)          # version 1 files load unchanged (rung G.1: every addition optional)
+SCENE_VERSION = 2               # what a scene without tendons is written as (unchanged since G.1)
+TENDON_SCENE_VERSION = 3        # a scene with a tendons section (rung T.1)
+READ_VERSIONS = (1, 2, 3)       # version 1 files load unchanged (rung G.1: every addition optional)
 KINDS = ("fixed", "free", "slide", "hinge", "driven")
-MODES = ("dynamic", "quasistatic")
+MODES = ("dynamic", "quasistatic", "tendon")
 
 
 class SceneError(ValueError):
@@ -398,7 +425,7 @@ class SolverSettings:
     wrap: bool = False                 # a segment whose chord cuts a sharp edge is measured round it (rung 4.1)
     lay_settle: int = 0                # substeps the pretensioned cords are relaxed in the solver's own model before t = 0, bodies held (rung 4.4a; 0: none)
     adaptive: dict | None = None       # {"omega_dt": target}: the substep chosen per output interval from the coupling guard, `substep` its ceiling (rung P.7; None: fixed)
-    mode: str = "dynamic"              # "dynamic" | "quasistatic" (rung G.1: parsed and stored; nothing reads it until G.3)
+    mode: str = "dynamic"              # "dynamic" | "quasistatic" (rung G.1: parsed and stored; nothing reads it until G.3) | "tendon" (rung T.1: run.py runs the scene's tendons, tendon.py)
     step: float | None = None          # quasistatic: the step (s), from the lip-speed rule (G.3)
     newton_tol: float | None = None    # quasistatic: a body's force residual accepted (N), derived from the smallest cord load (G.3)
     newton_max: int | None = None      # quasistatic: Newton iterations before the step halves (G.3)
@@ -417,6 +444,7 @@ class Scene:
     min_wall: float | None = None      # m: the least resin wall under a cord's bearing (the design check's class 7; rung G.1)
     design_check: bool = False         # the design check runs at load, before the solver is built (rung G.1)
     acknowledged: list = field(default_factory=list)   # [{region, reason}] design-check refusals accepted (rung G.1)
+    tendons: dict | None = None        # the tendon mode's routes, joints and settings (rung T.1, version 3; tendon.py)
 
     # -- construction helpers (used by the scene generators) ----------------
     def add_body(self, **kw):
@@ -466,6 +494,11 @@ class Scene:
              "min_wall": self.min_wall,
              "design_check": self.design_check,
              "acknowledged": self.acknowledged}
+        if self.tendons is not None:
+            # version 3 only when there is something of it to write: a scene
+            # without tendons stays version 2, bit for bit (rung T.1)
+            d["involve_scene"] = TENDON_SCENE_VERSION
+            d["tendons"] = self.tendons
         return d
 
     def save(self, path):
@@ -492,7 +525,11 @@ class Scene:
         s.min_wall = d.get("min_wall")
         s.design_check = bool(d.get("design_check", False))
         s.acknowledged = list(d.get("acknowledged", []))
+        s.tendons = d.get("tendons")
         s.validate_g1()
+        if s.tendons is not None or s.solver.mode == "tendon":
+            from .tendon import validate
+            validate(s)
         for b in s.bodies:
             if b.kind not in KINDS:
                 raise SceneError(f"body {b.name}: kind {b.kind!r}")

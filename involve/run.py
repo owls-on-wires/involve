@@ -13,6 +13,11 @@
 4. write DIR/trajectory.npz (trajectory.py, versioned), DIR/events.csv and
    DIR/summary.md (monitors.write_events_csv / write_summary).
 
+A scene with a `tendons` section (format version 3, solver.mode "tendon",
+rung T.1) runs in the tendon mode instead of step 3: tendon.run_tendon,
+route-level cords on the scene's joints, the route events checked at every
+output frame; it writes tendon.npz beside the same files.
+
 A run the solver aborts (CouplingUnstable, a non-finite state) still writes
 what it has - the frames so far, the events, and the error in the summary -
 and then re-raises (exit status 1).
@@ -51,6 +56,12 @@ def run(scene, out, check=True, duration=None, title=None, quiet=True):
             write_refusal(events, out, title=name, notes=[f"scene: {sc.path}"] + (rep.notes() if rep else []))
             return {"refused": True, "events": events, "trajectory": None, "frames": 0, "substeps": 0,
                     "wall": time.time() - t0}
+    if sc.tendons is not None:
+        # rung T.1: a scene with tendons runs in the tendon mode (tendon.py,
+        # NumPy on the CPU) - the route-level model; the particle solver is
+        # not built
+        from .tendon import run_tendon
+        return run_tendon(sc, out, duration=duration, title=title, quiet=quiet, rep=rep, t0=t0)
     from .monitors import Monitors
     from .solver import Solver
     from .trajectory import Trajectory

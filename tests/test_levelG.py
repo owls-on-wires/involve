@@ -271,7 +271,8 @@ def test_G_1_scene_format():
     'quasistatic' (stored only: the quasi-static stepping is rung G.3)."""
     import json
     from involve.scene import Scene, SceneError, SCENE_VERSION, READ_VERSIONS
-    assert SCENE_VERSION == 2 and READ_VERSIONS == (1, 2)
+    # version 3 (rung T.1: the tendons section) is read too; a scene without tendons is still written as 2
+    assert SCENE_VERSION == 2 and READ_VERSIONS == (1, 2, 3)
     folder = os.path.join(OUT, "format")
     path = levelG.off_mesh(folder, 0.0, _delta(), 3e-4)
     s = Scene.load(path)

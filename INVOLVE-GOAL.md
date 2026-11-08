@@ -83,6 +83,7 @@ Everything a run needs; nothing a run could derive.
 | **Joint** | hinge / slide / fixed between two bodies, axis, limits | Used sparingly: tier 1 only (see below). A free body touching another body is the default. |
 | **Drive** | on a joint: `angle(t)` prescribed; or motor (stall torque, no-load speed, duty(t), optional torque limit - a driver's current chopping -, current line {i0, i_stall, limit} and stall window; rung P.5); or `controller` (an external callback given encoder angle and current, returning PWM) | The motor's torque–speed line is the drive in every real run; prescribed angles are for calibration. |
 | **Scenario** | gravity vector, duration, drive schedule, external loads (body, point, force(t)), output rate | Forces on a body stand in for things not modelled (for mk2 v1: the LED spring and sheath pull on the tip). |
+| **Tendons** (scene v3, rung T.1) | `cables` [{name, EA, diameter, material, damping, pretension \| slack, break_load, safety_factor, nodes}], `joints` [{body, parent, friction, mu, noback}], `settings` {step, newton_tol, newton_max, route_check} | The tendon mode's routes (section "Tendon mode"): each cable a list of nodes fixed to bodies, in the body's frame - `end` {body, point}; `via` {body, point, normal?}; `wrap` {body, point, axis, radius, turns?} (the cord's centre radius; it turns positively about axis from the first node to the last); `drum` {body, point, axis, ref, radius, pitch, anchor, z, wound} (first or last node only). GEOMETRY: no node says how far anything moves. A scene with it is written as version 3, runs in `solver.mode` `tendon` (run.py dispatches to tendon.py) and needs no particle cables; a scene without it is written as version 2, bit for bit as before. |
 | **Solver: adaptive** | `{omega_dt}`, default none (every substep is `substep`) | Rung P.7: the substep chosen at the start of every output interval from the state, interval / ceil(interval x max omega / omega_dt), omega each moving body's on its cords by the coupling guard's measure (with the contacts the margin says the next substep can make); `substep` is then the ceiling. A numerical setting, like `substep`: it names no body and no behaviour. |
 
 Rule: **the scene is generated, never typed.** For mk2 it is written by a
@@ -184,6 +185,78 @@ scene says.
   the geometry's faults away from the laid cords (the mesh is cropped to 6 mm
   round them).  Rung G.1's validation against the audit's regions.csv lists
   what it found and missed (design record, 2026-11-06).
+
+## Tendon mode (rung T.1, 2026-11-08)
+
+The owner's decision of 2026-11-08 (design record, that date): the
+question Involve exists to answer for mk2 - do the cable paths and their
+connections make sense, and do they move the mechanism as intended when
+run dynamically - is answered at the level of the ROUTE, not of the
+cord's contact with the resin.  `involve/tendon.py` (NumPy and SciPy's
+neighbourhood on the CPU; no Warp, no GPU) is that model; the particle
+solver stays as the close-up tool.
+
+**The model.**
+
+- Bodies on tier-1 joints, one coordinate each: a slide's travel along its
+  axis, a hinge's angle.  Masses and the inertia about a hinge's axis from
+  the scene.  Gravity in any direction, the scenario's loads, joint stops
+  from `Scenario.stops` (two `face` guides; the gap is the faces'
+  geometry, never a travel) as unilateral constraints, slide friction
+  (Coulomb, mu from the friction table of the body and its joint's
+  `parent`, against the joint's reaction across its axis), drives
+  prescribed (`angle`, `velocity`) or a `motor` (torque-speed line, torque
+  limit) with a no-back law (`noback`: the hinge held while the motor's
+  duty is 0).
+- Cables as routes: nodes on bodies (`end` - the knot or ball, a fixed
+  joint; `via` - a hole or fairlead the cord slides through; `wrap` - round
+  a cylinder or rounded edge, the tangent points found from the
+  neighbours at every evaluation, the arc a helix when the ends are at
+  different axial places; `drum` - a pitched winding paying out r x angle
+  with the pitch, the take-off by the tangent construction).  Each
+  segment between two nodes has its own rest length; tension EA x strain
+  (+ a material damping on the strain rate), zero when slack.  At every
+  via and wrap the cord sticks or slides by the capstan law, theta from
+  the geometry at that instant: sliding moves rest length from one
+  segment to the next with the ratio at e^(mu theta).  This is what makes
+  the cascade's stick phase and the anchors' pin ratios emerge.
+- Lengths with analytic derivatives (a span's u . (J_b - J_a); a wrap's
+  arcs split at a marker fixed on its body, so the envelope theorem
+  holds; a drum's take-off's own motion in closed form).  The forces are
+  the elastic energy's gradient (the wound cord's energy included).
+- Backward Euler, the node slides, stop forces and slide friction as
+  unknowns of each step, the complementarity conditions (stick / slide,
+  slack, stop, friction) as semi-smooth equations solved by Newton with
+  the analytic Jacobian.  Steps set by accuracy (default 0.1 ms), halved
+  when Newton does not converge.
+- Route validity at every output frame (the tendon mode's path_invalid,
+  events not a refusal): `route_through_body` (a span's centre line more
+  than a cord radius into a body's mesh, past the runs at its own ends),
+  `route_unwrap` (a wrap's angle negative, a neighbour inside its circle,
+  a drum paid out past its anchor), `route_fold` (a via's spans folding
+  back through its hole), `cable_overload`, `joint_past_stop`.
+- Outputs: trajectory.npz in the existing format (the routes' points as
+  its particles), tendon.npz (coordinates, node slides, every segment's
+  tension, length and rest length, wrap angles, drums' wound lengths,
+  drive torques, stop and friction forces, the energy accounts),
+  events.csv, summary.md.
+
+**What it cannot show** (each stays with the particle solver as a
+close-up question, or with the design check):
+
+- a slack cord's shape (a slack segment carries nothing and has no shape:
+  where it hangs, what it snags);
+- a cord leaving a groove or a route sideways - a route is given, not
+  found: mk2's G.4 finding (slack strings leaving their drum grooves) is
+  of this kind;
+- knots, a knot through its hole, cable-cable contact, a coil on a coil;
+- the cord's contact with the resin at the micron (wear, saddles, a
+  corner catch) - the design check (`design.py`, G.1) judges the route
+  against the geometry statically and stays the gate on the geometry;
+- a body's tilt or play on its joint (tier 1 only).
+
+**Scope** (rung T.1): the seven calibrations below (level T), tier-1
+joints; the mk2 exporter writes tendon scenes from rung T.2.
 
 ## Monitors and events
 
@@ -324,15 +397,26 @@ of it, and 4.7 is 4.4 with free bodies.
 | 4.8 ✗ | Rung 4.4 with one chain routed through a wall | invalid path | `path_invalid` fires at t = 0 and the run refuses to start |
 | 4.9 ✗ | Rung 4.4 with one chain cut at t = 0.5 s | failure | `cable_slack` on that chain, then `stroke_short`; the summary names the chain |
 
-### Level 5 — the saber
+### Level 5 — the saber (restated for the tendon mode, 2026-11-08)
+
+The owner's decision of 2026-11-08 moved level 5 onto the tendon mode
+(section "Tendon mode"): mk2's scene exported with its cords as routes
+(`export(..., tendons=True)`, no particle lay), the sections on slide
+joints, the drum on its hinge.  Tier 2's free sections and sampled
+contact are not part of it (the tendon mode is tier 1); a question the
+route model cannot answer is a close-up run of the particle solver.
 
 | Rung | Scene | Pass |
 |---|---|---|
-| 5.1 | mk2 collapsed, tier 1 (slide joints, drum angle prescribed over `L.turns`) | stop conditions A.1, A.2, A.8 |
-| 5.2 | Tier 2: free sections, sampled contact, torque–speed motor | A.1–A.4, A.6, A.8 |
-| 5.3 | Lock, no-back law, 30 N tip push | A.5 |
+| 5.1 | mk2 collapsed, tendon mode: slide joints, the drum's angle prescribed over `L.turns`, every cord a route from the exporter | stop conditions A.1, A.2, A.8 |
+| 5.2 | The torque–speed motor drives the drum (its line and torque limit from the design); the stroke ends on the stops (face pairs); slide friction at the lands | A.1–A.4, A.6, A.8 |
+| 5.3 | Lock, the no-back law, a 30 N tip push | A.5 |
 | 5.4 | Three full cycles | A.7, A.9 |
-| 5.5 | Tier 3: the firmware port drives the motor; friction sweep; orientations; side load; a cut cable | B.1–B.4 |
+| 5.5 | A friction sweep; blade down, up and horizontal (gravity's direction); a cut cable | B.1, B.2 (B.3 side load and B.4 firmware deferred: later, if needed) |
+
+The old level 5 (tier 2 on the particle solver, rungs 5.2's free
+sections and 5.5's firmware port) is not deleted: it is what the particle
+solver would be asked if a close-up question needs the whole saber.
 
 ### Level G — the fast path (analytic guides + quasi-static stepping)
 
@@ -353,6 +437,27 @@ same tolerance as its mesh version.
 | G.5 | Motor, stops (face pairs), retraction, cut, invalid path | 4.5, 4.6, 4.8, 4.9 as written |
 | G.6 | Tier 2 on the fast path (the old 4.7) | 4.7's pass list, or the limitation recorded |
 
+Status (2026-11-08, the owner's decision "stop g4, drop gs, build the
+tendon mode, continue to level 5"): G.1, G.1b, G.1c, G.2 and G.3t passed
+and stay (the design check gates the geometry; the guides stay in the
+particle solver); G.3 (quasi-static stepping) parked, its patches in out/;
+G.4 STOPPED (its work parked in out/g4e/attempt5-wip.patch and out/g4d/,
+not applied; its open finding on the strings recorded in mk2's GOAL.md);
+G.S (implicit coupling) and G.4m DROPPED; G.5 and G.6 SUPERSEDED by level
+5 on the tendon mode (the stops, motor, retraction, cut and invalid path
+are rungs 5.2 - 5.5's; tier 2 is not part of the tendon mode).  Why: the
+particle solver resolves cord-resin contact to a micron (3.5 us
+substeps, ~97 min a stroke of r4, 6 - 10 h of mk2's), and its blockers
+(groove play, crest climbing, corner catches) answer none of the owner's
+question; the route model answers it in seconds.
+
+### Level T — the tendon mode (2026-11-08)
+
+| Rung | Scene | Pass |
+|---|---|---|
+| T.1 | `involve/tendon.py`; scene format 3 (`tendons`); run.py's mode `tendon`; seven analytic calibrations (scenes/levelT.py, tests/test_levelT.py): (1) hang - static stretch m g L / EA, gravity three ways; (2) capstan - a cord over a fixed post between two masses at 120, 180, 540 deg (theta from the geometry), mu 0.1 and 0.3, at 1 % under and over e^(mu theta); (3) a 2:1 tackle on a drum, mu 0 and 0.2; (4) a drum paying out 2 turns, pitch 0 and 1.2 mm; (5) a slide falling onto its stop (two faces); (6) a block pulled through a fairlead by a drum, rail friction - the work balance; (7) each at half and double the step; the route monitors made to fire | (1) exact (to 10 Newton residuals of stretch); (2) holds below (no slide), slips above with the ratio at e^(mu theta) to 1e-6 and the acceleration within 0.1 %; (3) rate 2 and force ratio 2 (1 + e^(-mu theta) with friction) within 0.1 %; (4) payout n sqrt((2 pi r)^2 + p^2) within 0.1 %, the drive torque the tension's moment within 0.1 %; (5) settles at the face within 1e-9 m, the stop carrying the load within 0.1 %; (6) energy in = friction + kinetic + elastic within 0.1 %; (7) every answer within 0.1 %; the route events fire on their faults and on nothing else; the particle solver bit-identical (the FAST subset's trajectory); the calibration suite under 2 min of CPU |
+| T.2 | r4 in the tendon mode from mk2's exporter (`export(..., tendons=True)`: the routes from `intended_routes` / mechanics, no particle lay), the drum's angle prescribed over the stroke | rung 4.4's pass list on the route model: the cascade emerges (B, C, D in synchrony within 1 mm, with nothing in the scene saying so), the stick phase and its break-away, the tackle's rate and A's pin ratio against mechanics, the strings' payout against `L.drum_payout` and slack during extension, the route events silent; agreement with 4.4a's particle stroke to 98 ms recorded; a stroke in under a minute |
+
 The phases in Staging map onto the ladder: phase 1 is levels 0–2, phase 2
 is levels 3–4 and rungs 5.1–5.2, phase 3 is 5.3–5.5. Each rung's runtime is
 recorded when it first passes; a later solver change that slows any rung by
@@ -371,7 +476,9 @@ time, never from this file.
    every other at every instant, within 1 mm; final travel per section equals
    `L.travel` less the cord stretch `mechanics` predicts under the running
    load, and the lock pull closes the rest: at the lock, every collar seats on
-   its land with a gap under 0.05 mm.
+   its stop (the tendon mode, 2026-11-08: every stop's face pair closed and
+   carrying load - the route model has no fits to resolve a 0.05 mm gap in;
+   it was "a gap under 0.05 mm" for the particle solver's tier 2).
 2. **The drum agrees.** Blade-string payout over the stroke equals
    `L.drum_payout` within 0.5 mm; hub intake equals `L.drive_intake` within
    0.5 mm; the strings end `L.string_bias` slack within 2 mm and never carry
@@ -393,7 +500,10 @@ time, never from this file.
 7. **Three cycles.** Steps 1–6 repeated three times without any cable
    accumulating displacement on the drum (anchor turns identical each cycle
    within 1 particle spacing).
-8. **No solver events.** `penetration` and `path_invalid` silent throughout.
+8. **No solver events.** The tendon mode's route events (`route_through_body`,
+   `route_unwrap`, `route_fold`, `joint_past_stop`) silent throughout
+   (2026-11-08; for the particle solver it was `penetration` and
+   `path_invalid`).
 9. **Every design event is explained.** Any other event is either a design
    fault recorded in mk2's `GOAL.md` design record with its fix, or a known
    limitation recorded below.
@@ -411,10 +521,15 @@ Beyond A, the runs that the 1-D model cannot do:
    where the run current meets the driver limit and where the cascade jams;
    the result recorded in mk2's `GOAL.md` against its open "Friction" item.
 2. Blade down, blade up, blade horizontal: the cycle completes in all three.
-3. A sideways tip load during the stroke at 1 N: no `body_jam`.
+3. A sideways tip load during the stroke at 1 N: no `body_jam`.  DEFERRED
+   (2026-11-08, the owner's decision for the tendon mode): the tendon mode's
+   joints take every load across their axes; later, if needed, as a
+   close-up run.
 4. The ported firmware (tier 3) drives the motor from simulated encoder counts
    and current and completes home → extend → lock → retract with its real
-   windows and timeouts, and faults correctly when a cable is cut.
+   windows and timeouts, and faults correctly when a cable is cut.  DEFERRED
+   (2026-11-08): later, if needed - the motor's torque-speed line and the
+   no-back are in the tendon mode; a controller hook is not built.
 
 ## Ground rules
 
@@ -447,10 +562,33 @@ Beyond A, the runs that the 1-D model cannot do:
 | 2 | Body–body sampled contact, free sections, motor drive, no-back law; calibration 4–5 | A.1–A.8 hold at tier 2 |
 | 3 | Firmware port as a controller; sweeps; the B runs | B holds; results in mk2's `GOAL.md` |
 | 4 | (If Involve outlives mk2) solver layer in Rust behind the same files | the Rust solver passes calibration and reproduces the Warp trajectories within tolerance |
+| T (2026-11-08) | The tendon mode (`tendon.py`, scene v3), its calibrations (level T), mk2's exporter writing routes; level 5 on it | T.1's calibrations pass; r4 (T.2) and mk2 (5.1 - 5.5) run in it; A holds with A.1's seat and A.8's route events as restated; B.1 - B.2 hold, B.3 - B.4 deferred |
+
+From 2026-11-08 phases 2 and 3 run on the tendon mode (phase T); the
+particle solver's tier 2 (free sections, sampled contact) is kept for
+close-up questions and is no longer on the path to stop condition A.
 
 ## Known limitations
 
 Kept current. Each entry says what is not modelled and what stands in for it.
+
+- Tendon mode (rung T.1): what the route model cannot show is in section
+  "Tendon mode" (a slack cord's shape, a cord leaving a groove or route
+  sideways, knots, cable-cable contact, micron contact, tilt).  Within
+  it: the cord wound on a drum is held at the strain it was laid at (a
+  drum taking in at a different tension books its wound cord at the
+  laid strain); a drum's torque carries a second-order term against the
+  free span's moment, about (alpha - beta)^2 / 2 relative, alpha the
+  helix angle and beta the span's fleet (3.9e-4 on T.1's 1.2 mm pitch on
+  a 6 mm radius; zero without pitch); a wrap's axial walk is a helix
+  between the projected tangent points (exact in the wrap's plane; for
+  non-parallel neighbouring wraps the tangent points' fixed point is the
+  projected one); slide friction takes the joint's net reaction across
+  its axis (not two lands' moment couple); the derivative of a node's
+  capstan factor e^(mu theta) with the geometry is left out of the
+  Newton Jacobian (never out of the residual: it changes how fast a step
+  converges, not where); a wrap's or via's capstan acts at a point, the segment
+  boundary at the wrap's marker.
 
 - Guides (rung G.1): a `helix` guide is written only over the part of the
   groove's wall where the drum's row mesh (a height field, rows drum_row()
@@ -3683,3 +3821,148 @@ the culled nearest finds the least |sd| - its guide wherever that is not
 a 1-ulp tie between two compilations of guide_query),
 test_G_3t_sharp_clear, test_G_3t_throughput[4.1 cascade, 4.3c tackle, r4
 f 0] (determinism, ms a substep printed).
+
+### The owner's question and decision: the route level (2026-11-08)
+
+The owner asked (2026-11-08, ~16:30 UTC), after G.4's runs:
+
+> Is the simulator working on too fine a level for what is actually
+> needed here? I really just want to make sure that all the cable paths
+> and their connections actually make sense, and will cause the movement
+> I think they will cause when run dynamically. This means that the model
+> for cables really doesn't need to support complex knots; a simple
+> 'ball' on the end of the rope would do to hold it in place, or possibly
+> even just a fixed joint for a motion study. Keeping level 5 as the end
+> goal, is the level of complexity we have necessary?
+
+The main session's answer: no - the particle-on-surface solver resolves
+cord-resin contact to a micron, which is what cost level G its runs (3.5
+us substeps, ~97 min a stroke of r4, 6 - 10 h of mk2's) and its blockers
+(groove play, crest climbing, corner catches), none of which answer the
+question.  The owner's decision:
+
+> Let's change course: stop g4, drop gs, build the tendon mode, continue
+> to level 5.
+
+What changed (a boundary change, recorded as the ground rules ask):
+
+- G.4 stopped (its work parked in out/g4e/attempt5-wip.patch and
+  out/g4d/, not applied); G.S (implicit coupling) and G.4m dropped; G.5
+  and G.6 superseded by level 5 on the tendon mode.  Everything committed
+  stays: the particle solver is the close-up tool (groove capture, knots,
+  slack cords), the design check (G.1 - G.1c, design.py, mk2's
+  verify_design.py) gates the geometry, the guides stay.
+- New: the tendon mode (section "Tendon mode"), its ladder (level T), level
+  5 restated on it, stop conditions A.1 (every collar seats on its stop)
+  and A.8 (route events silent) restated, B.3 and B.4 deferred (later, if
+  needed), Staging's phase T.
+- Prescribed vs emergent: nothing moves to the prescribed column.  A route
+  names the nodes a cord passes (as the particle scenes' polylines did:
+  the route is geometry); the cascade, the stick phase, the pin ratios,
+  the drum's winding and the stops' engagement stay emergent.  What the
+  route level gives up is the cord's own search for its path (a cord
+  leaving a groove, a slack cord's shape): those are the close-up
+  questions.
+- mk2's G.4 finding (slack blade strings leaving their drum grooves from
+  ~63 ms) stays OPEN in mk2's GOAL.md as a close-up question.
+
+### Rung T.1 - the tendon mode, calibrated (2026-11-08)
+
+Built: `involve/tendon.py` (the model, the solver, the route monitors,
+the runner; NumPy on the CPU), scene format 3 (`Scene.tendons`, written
+only when present: a scene without it is version 2 bit for bit),
+`run.py` dispatching a tendon scene to `tendon.run_tendon`,
+scenes/levelT.py, tests/test_levelT.py.  The particle solver unchanged:
+CPU backend (INVOLVE_CPU=1, out/g3t/bitid.py against HEAD 385180c's
+package frozen at /tmp/claude-0/t1_head) - 1_1 pulley arrays
+ebe31a7587c731e3, 2_1 atwood 9780007a5e023ba2, identical to HEAD and to
+G.3t's record; the generators' scene files byte-identical.
+
+Measured (tests/test_levelT.py, STEP 0.1 ms; every expectation derived
+from the scene in the test):
+
+| Case | Measured | Expected | Error |
+|---|---|---|---|
+| (1) hang, gravity down / sideways / oblique | stretch 3.924000018e-4 m | m g L / EA = 3.924e-4 | 1.83e-12 - 1.86e-12 m (tol 2e-11: 10 Newton residuals) |
+| (2) capstan 120 / 180 / 540 deg, mu 0.1 / 0.3, at 0.99 x e^(mu theta) | no slide at the post (0.0 m), ratio under e^(mu theta) | holds | - |
+| (2) the same at 1.01 x | ratio 1.23298679 / 1.87445609 / 1.36910777 / 2.56633240 / 2.56633240 / 16.90202417; acceleration 0.032593 ... 0.048995 m/s^2 | e^(mu theta) to 1e-6; the extensible capstan Atwood's | < 1e-8; < 1e-5 |
+| (3) tackle mu 0 | rate 2.0000000, W / T_drum 2.0000000 | 2, 2 | < 1e-7 |
+| (3) tackle mu 0.2 | rate 2.0007455, W / T_drum 1.5334881, T_d / T_f 1.8744561 | 2 + (eps_d - eps_f) / (1 + eps_f) = 2.0007455, 1 + e^(-mu pi), e^(mu pi) | < 1e-7 |
+| (4) drum, pitch 0 / 1.2 mm, 2 turns | payout 0.075287380 / 0.075325512 m; torque 0.017657485 / 0.017663425 N m | n sqrt((2 pi r)^2 + p^2) / (1 + eps_w) = 0.075287438 / 0.075325570; moment of the tension 0.017657485 / 0.017657863 | 7.7e-7; 8.4e-10 / 3.9e-4 |
+| (5) stop | travel -0.004000000000 m, stop force 2.49050001 N | the faces' gap 0.004 m; m g + F = 2.4905 N | 2e-15 m; 4e-9 |
+| (6) work | in 0.05948220 J = node 0.01244607 + rail 0.04599358 + damping 0.00044369 + kinetic 0.00056851 + elastic 0 | balance | 5.1e-4 of the input (backward Euler's own dissipation: 1.02e-3 at 2 STEP, 3.0e-4 at STEP / 2) |
+
+What the calibrations found, each fixed in the model or the scene and
+recorded here because each is a way the model could have been quietly
+wrong:
+
+- **The capstan Atwood's acceleration is an extensible cord's.**  The first
+  run's 540 deg / mu 0.3 case slipped at 0.75 % over the inextensible
+  formula (after its transient was damped properly: 0.39 %).  Not an
+  error: slipping with T1 = 16.9 T2, the strands carry strains 0.78 %
+  apart, and rest length w passing the post moves mass i at w (1 +
+  eps_i).  The test derives the extensible answer (m1 (1 + eps1) w' = m1
+  g - e T2, m2 (1 + eps2) w' = T2 - m2 g_s, by fixed point) and the
+  solver meets it to 1e-5; the tackle's rate likewise (2 + (eps_d -
+  eps_f) / (1 + eps_f)).  The criterion is the same property (the motion
+  the capstan's ratio gives), stated for the cord the scene has.
+- **The drum's wound cord holds elastic energy.**  The first drum run gave
+  the drive's torque 7.4e-4 under the tension's moment T r (at eps
+  1.5e-3: the factor 1 - eps / 2).  The elastic energy left out the cord
+  wound on the drum, which leaves with its strain as the drum pays out;
+  with it (EA L0w eps_w^2 / 2 in U, EA eps_w^2 / 2 on the drum segment's
+  rest-length force) the torque is T r to 8e-10 without pitch.  With
+  pitch the remaining 3.9e-4 is second order in the fleet against the
+  helix angle (about (alpha - beta)^2 / 2; known limitations).
+- **A cord going slack under its damping lost its energy from the books.**
+  When a stretched cord relaxes faster than its damping lets it pull (eps
+  > 0, eps + beta eps' <= 0) it carries nothing; its elastic part was
+  zeroed with the force, so the energy it held vanished (7.4e-6 J at one
+  slack in the work case).  The damper takes it now (D = -EA eps), booked
+  as the damping's.
+- **A drive table's points are impulses.**  The smooth ramp written as 600
+  linear pieces stepped the prescribed drum's speed every 0.67 ms; the
+  work balance missed 2.1e-5 J of those impulses at every step size (a
+  balance a + b h with a step-independent a).  The calibrations' tables
+  are written at the step's spacing (levelT.smooth_angle); a design's
+  stroke table (mk2's 2001 points over the stroke) is the same kind of
+  input, and its impulses are real to the model.
+- The route monitors: each fires on its fault (levelT.route_faults:
+  route_through_body on a cord through a box at t = 0, depth 10 mm;
+  route_unwrap on a post's wrap whose far end is drawn over the post's
+  top; route_fold on a via whose far end passes behind its hole's plane;
+  cable_overload on a cord holding 10 N against a 5 N strength;
+  joint_past_stop on a body started 1 mm past its stop) and nothing else
+  fires there; the calibrations' runs are silent.  (The first unwrap
+  fault drew the end round the post's side: the cord wrapped further, to
+  300 deg, as a real cord would; over the top it unwraps.)
+
+(7) The step halved and doubled (test_T_1_step), the worst relative
+change of each case's answers: hang 4.5e-9, capstan 7e-12, tackle 2.1e-9,
+drum 5.9e-6, stop 1.2e-8, work 4.7e-4 (the energy put in and dissipated:
+backward Euler's first-order dissipation, the one answer the step moves);
+all under 1e-3.
+
+Speed.  The first full run of the suite took 5 min 57 s of CPU (the
+budget is 2 min): Newton started every step from rest (no slide at the
+nodes) and thrashed between a node's stick and its two slides, ~6
+iterations a step with ~19 evaluations (the line search's evaluation
+thrown away), and the scenes' drive tables were converted on every call.
+A predictor (the last step's rates carried on), the accepted trial's
+evaluation kept, and the tables as arrays: ~1.4 iterations and 2.4
+evaluations a step, the friction tackle's 0.1 s from 8.4 s to 1.06 s of
+CPU.  The suite: '23 passed in 78.93s', 70.6 s of CPU (user), on a
+machine loaded by other sessions (load 23 on 20 cores).  A step costs
+~0.3 - 0.5 ms on these 1 - 2 DOF scenes; the route check ~14 ms a frame
+on the fault scene's boxes.
+
+Regression (scene.py and run.py changed): the FAST subset on the GPU,
+'1 failed, 30 passed, 169 deselected, 24 warnings in 684.93s'.  The one
+failure, test_P_8_seat, is HEAD's and not T.1's: mk2's exporter
+(radiant-strike-mk2/src/scene.py:398, committed with G.4's mk2 side in
+d8937f8) calls `involve.meshing.arc_segments_for`, which exists only in
+G.4's parked work (out/g4e/attempt5-wip.patch, not applied by the
+owner's decision); involve/meshing.py is unchanged by T.1.  Open: either
+the exporter's line goes back to its G.3 form or the function is
+committed alone - for the rung that next exports mk2 (5.1).
+test_G_1_scene_format: 1 passed.  CPU bit identity as above.
