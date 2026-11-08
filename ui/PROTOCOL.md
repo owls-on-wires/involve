@@ -1,0 +1,103 @@
+# Involve UI server: protocol v1
+
+HTTP on loopback (default `127.0.0.1:8790`), JSON for descriptions, two small
+binary formats for the bulk data (frames, meshes). All binary is
+little-endian and 4-byte aligned; floats are IEEE float32 (display precision:
+the trajectory itself is float64, and stays the reference).
+
+A **run id** is `<root number>/<path under that root>` of the run's
+`trajectory.npz`, or of its scene JSON when the run is a scene alone
+(e.g. `0/ui-samples/capstan/trajectory.npz`). Ids are keys into the server's
+index, never paths it opens: an id with `..`, `.`, an empty component, a
+leading `/`, a backslash or a NUL is refused with 400; an unknown id is 404;
+a file a scene names outside every root (a mesh at `../../x.stl`) is 403.
+
+## Endpoints
+
+| Request | Answer |
+|---|---|
+| `GET /api/runs` | `{roots, runs: [{id, name, kind: "trajectory" \| "scene", root, path, scene, frames, t0, t1, duration, output_rate, scenario_duration, bodies, cables, has_events, events}]}` - a broken file is listed with `error` |
+| `GET /api/run?run=ID` | the scene summary (below) |
+| `GET /api/frames?run=ID&start=I&count=N` | a frame chunk (`IVF1`, below), frames I .. I+N-1, clamped to the run; N defaults to the summary's `chunk_frames` and is capped at 16 MB of records; 416 if I is past the end; 404 for a scene alone |
+| `GET /api/mesh?run=ID&body=NAME&faces=B` | the body's mesh (`IVM1`, below) at no more than B faces (default `display_faces`, 50 000; `0` = as written), header `X-Involve-Faces` |
+| `GET /api/events?run=ID` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv |
+| `GET /api/summary?run=ID` | summary.md, text |
+| `GET /api/docs` | the generated OpenAPI page |
+| `GET /` | the web app (`ui/app/dist`), or a placeholder if it is not built |
+
+### The scene summary (`/api/run`)
+
+```
+{ id, name, kind, scene,                       # scene: its path under the root
+  bodies: [{index, name, kind, colour, material,
+            position, quaternion,              # the scene's initial pose of the body frame (x y z w)
+            com,                               # the com in the body frame (from frame 0; see below)
+            axis, mesh: {url, faces, display_faces} | {error} | null}],
+  cables: [{index, name, diameter, route,      # route: the polyline as laid (scene's points)
+            start, end, points,                # particle range in the trajectory, its count
+            break_load, safety_factor, tension_max}],
+  states: {"0": "free", "1": "fixed", ...},     # per-point contact state codes (solver.C_*)
+  kind_colours: {fixed: "#...", ...},
+  gravity,
+  time: {frames, t0, t1, output_rate, scenario_duration, t: [...] | null},
+  tension: {max, unit: "N"},                    # over the whole run, every cable
+  frames: {url, record_bytes, chunk_frames, protocol},
+  events: {url, present}, summary_md }
+```
+
+Placing a mesh. A frame's body position `X` is the body's **centre of mass**
+(the solver's state), not the mesh frame's origin. A mesh vertex `v` (body
+frame) is at `X + R(Q) (v - com)`. The summary's `com` is derived from frame 0
+(`X0 = position + R(q0) com`), so it is the solver's own com however the
+scene declared it. For a scene alone, place the mesh at `position`,
+`quaternion`.
+
+## Frames: `IVF1`
+
+```
+chunk   := "IVF1"  u32 H  header[H]  u32 offsets[count + 1]  record*count
+header  := UTF-8 JSON, space-padded to a multiple of 4:
+           {"protocol": 1, "first": I, "count": N, "bodies": nb, "cables": nc}
+offsets := byte offset of each record from the first record's start; the
+           last entry is the total (record k is offsets[k] .. offsets[k+1])
+record  := u32 frame  f32 t
+           f32 X[nb][3]  f32 Q[nb][4] (x y z w)  f32 angle[nb]
+           cable*nc                                   # in the summary's cable order
+cable   := u32 m  f32 P[m][3]  f32 T[m-1]  u8 state[m]  pad to 4
+```
+
+A cable is a **polyline of m points with its m - 1 segment tensions**
+(segment i joins points i and i+1, newtons) and a contact-state byte per
+point (`states` names them; 0 where a source has none). The particle solver
+writes the same m every frame (the cable's particle count); a source whose
+polylines change length from frame to frame (the tendon mode's routes,
+involve/tendon.py, in progress) encodes the same way - each record says its
+own m, which is why records are walked, not indexed by a fixed stride, and
+why the offsets table is there for random access.
+
+`server/frames.py` holds the encoder and the reference decoder
+(`decode_chunk`); the tests decode with it and compare to
+`involve.trajectory.Trajectory.load` to float32.
+
+Streaming a finished run: fetch `chunk_frames` at a time from 0 (or from the
+frame being looked at), and start playing when the first chunk is in.
+
+### Live runs (phase 2, not built)
+
+A live run will be pushed over `WS /api/live?run=ID`: every message is one
+`IVF1` chunk (normally `count` 1, the next frame), byte for byte what
+`/api/frames` returns for that frame, so the client feeds both to the same
+decoder. The seam is `frames.encode_chunk(source, first, count)`, which takes
+any FrameSource (`len()`, `record(i) -> Record`); a live run is a FrameSource
+that grows. The route's place is marked in `server/app.py`.
+
+## Meshes: `IVM1`
+
+```
+mesh := "IVM1"  u32 nv  u32 nf  f32 vertices[nv][3]  u32 faces[nf][3]
+```
+
+Body frame, metres. Vertices welded from the STL; decimated (VTK quadric,
+volume preserving) when the request's budget is under the STL's face count,
+cached in the server's cache folder keyed on the STL's real path, size,
+mtime and the budget.
