@@ -234,6 +234,26 @@ def test_events_as_json(jail):
     assert got[0]["values"] == {"T": 0.5, "n": 3} and got[1]["values"] == {"depth": 1.5e-6, "state": "slip"}
 
 
+def test_unreadable_scene_is_422(tmp_path):
+    """A scene this reader refuses (a newer format: the main tree's tendon
+    mode writes version 3) answers 422 with the reader's message, which the
+    app shows - not a 500 (rung U.2 found one)."""
+    root = tmp_path / "root"
+    (root / "new").mkdir(parents=True)
+    sc = Scene()
+    sc.add_body(name="b", kind="fixed")
+    p = sc.save(str(root / "new" / "scene.json"))
+    with open(p) as f:
+        d = json.load(f)
+    d["involve_scene"] = 99
+    with open(p, "w") as f:
+        json.dump(d, f)
+    c = TestClient(create_app([str(root)], str(tmp_path / "cache")), raise_server_exceptions=False)
+    r = c.get("/api/run", params={"run": "0/new/scene.json"})
+    assert r.status_code == 422, (r.status_code, r.text)
+    assert "scene version 99" in r.json()["detail"]
+
+
 def _free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

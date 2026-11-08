@@ -1,0 +1,113 @@
+// Decoders for the server's two binary formats (PROTOCOL.md): IVF1 frame
+// chunks and IVM1 meshes.  This mirrors server/frames.py's decode_chunk, the
+// reference decoder; decode.test.ts builds chunks byte for byte the way
+// encode_chunk does and holds the two to the same layout.
+//
+// Every array is a typed-array *view* into the fetched buffer, not a copy: a
+// chunk of r4 is ~1 MB and the viewer keeps every chunk of a run, so copying
+// would double the memory and the decode time.  The protocol keeps every
+// field 4-byte aligned (the header is space-padded, each cable's state bytes
+// are padded), which is what makes Float32Array views legal.
+
+export const FRAME_MAGIC = "IVF1";
+export const MESH_MAGIC = "IVM1";
+export const FRAME_PROTOCOL = 1;
+const ALIGN = 4;
+
+export interface ChunkHeader {
+  protocol: number;
+  first: number;
+  count: number;
+  bodies: number;
+  cables: number;
+}
+
+/** One cable at one frame: a polyline of m points, m - 1 segment tensions
+ *  (segment i joins points i and i + 1, newtons), one contact-state byte per
+ *  point.  m may differ between frames (the tendon mode's routes). */
+export interface CableFrame {
+  points: Float32Array; // [m * 3], world metres
+  tension: Float32Array; // [m - 1]
+  state: Uint8Array; // [m]
+}
+
+export interface Frame {
+  frame: number;
+  t: number;
+  X: Float32Array; // [nb * 3], each body's centre of mass
+  Q: Float32Array; // [nb * 4], x y z w
+  angle: Float32Array; // [nb]
+  cables: CableFrame[];
+}
+
+export interface Chunk {
+  header: ChunkHeader;
+  frames: Frame[];
+}
+
+export class DecodeError extends Error {}
+
+function magic(dv: DataView, at: number): string {
+  return String.fromCharCode(dv.getUint8(at), dv.getUint8(at + 1), dv.getUint8(at + 2), dv.getUint8(at + 3));
+}
+
+const pad = (n: number): number => (ALIGN - (n % ALIGN)) % ALIGN;
+
+export function decodeChunk(buf: ArrayBuffer): Chunk {
+  const dv = new DataView(buf);
+  if (buf.byteLength < 8 || magic(dv, 0) !== FRAME_MAGIC) throw new DecodeError("not an Involve frame chunk");
+  const hl = dv.getUint32(4, true);
+  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl))) as ChunkHeader;
+  if (header.protocol !== FRAME_PROTOCOL) throw new DecodeError(`frame protocol ${header.protocol}`);
+  const { count, bodies: nb, cables: nc } = header;
+  const o = 8 + hl;
+  const offsets = new Uint32Array(buf, o, count + 1);
+  const base = o + 4 * (count + 1);
+  const frames: Frame[] = [];
+  for (let k = 0; k < count; k++) {
+    let p = base + offsets[k]!;
+    const frame = dv.getUint32(p, true);
+    const t = dv.getFloat32(p + 4, true);
+    p += 8;
+    const X = new Float32Array(buf, p, nb * 3);
+    p += 12 * nb;
+    const Q = new Float32Array(buf, p, nb * 4);
+    p += 16 * nb;
+    const angle = new Float32Array(buf, p, nb);
+    p += 4 * nb;
+    const cables: CableFrame[] = [];
+    for (let c = 0; c < nc; c++) {
+      const m = dv.getUint32(p, true);
+      p += 4;
+      const points = new Float32Array(buf, p, m * 3);
+      p += 12 * m;
+      const ns = Math.max(m - 1, 0);
+      const tension = new Float32Array(buf, p, ns);
+      p += 4 * ns;
+      const state = new Uint8Array(buf, p, m);
+      p += m + pad(m);
+      cables.push({ points, tension, state });
+    }
+    const end = base + offsets[k + 1]!;
+    if (p !== end) {
+      throw new DecodeError(`record ${k} is ${p - base - offsets[k]!} bytes, its offsets say ${offsets[k + 1]! - offsets[k]!}`);
+    }
+    frames.push({ frame, t, X, Q, angle, cables });
+  }
+  return { header, frames };
+}
+
+export interface MeshData {
+  vertices: Float32Array; // [nv * 3], body frame, metres
+  faces: Uint32Array; // [nf * 3]
+}
+
+export function decodeMesh(buf: ArrayBuffer): MeshData {
+  const dv = new DataView(buf);
+  if (buf.byteLength < 12 || magic(dv, 0) !== MESH_MAGIC) throw new DecodeError("not an Involve mesh");
+  const nv = dv.getUint32(4, true);
+  const nf = dv.getUint32(8, true);
+  const want = 12 + 12 * nv + 12 * nf;
+  if (buf.byteLength !== want) throw new DecodeError(`mesh of ${nv} vertices, ${nf} faces is ${buf.byteLength} bytes, not ${want}`);
+  return { vertices: new Float32Array(buf, 12, nv * 3), faces: new Uint32Array(buf, 12 + 12 * nv, nf * 3) };
+}
