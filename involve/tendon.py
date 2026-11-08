@@ -25,13 +25,22 @@ direction (Scenario.gravity), external loads (Scenario.loads), joint stops
 from Scenario.stops (two `face` guides; the gap is computed from the
 faces' geometry - never a travel), slide friction where the tendons'
 `joints` entry names a parent (mu from the friction table of the two
-bodies' materials, against the joint's reaction across its axis), drives:
-`angle` / `velocity` prescribed, or `motor` (the torque-speed line, the
-driver's torque limit), with a no-back law (a joint entry's `noback`: the
-drum is held while the motor's duty is 0).  A joint with an `angle` drive
-and a `motor` both (rung 5.1) follows the angle table to its last time
-and the motor after it: a stroke prescribed, then the motor's own pull
-(a lock onto the stops).
+bodies' materials, against the joint's reaction across its axis) and a
+joint's `drag` (rung 5.2: a constant Coulomb bound, N on a slide - a
+fit's own friction, acting on the body against its motion over its
+parent and back on the parent - N m on a hinge), a hinge's thrust
+bearing (`mu` x `radius` x the axial pull on it, lagged a step:
+THRUST_LAG), drives: `angle` / `velocity` prescribed, or `motor` (the
+torque-speed line, the driver's torque limit), with a no-back law (a
+joint entry's `noback`: true - the joint held while the motor's duty is
+0; +1 / -1 (rung 5.2) - held only against turning the other way, a
+one-way no-back) and a controller's slow-down by position (`duty_cap`
+[[angle, cap out, cap in], ...] (rung 5.2): the duty's magnitude capped
+by the joint's own angle, the second column while the duty is positive,
+the third while negative - as a firmware ramps down by its encoder's
+count).  A joint with an `angle` drive and a `motor` both (rung 5.1)
+follows the angle table to its last time and the motor after it: a
+stroke prescribed, then the motor's own pull (a lock onto the stops).
 
 Cables (Scene.tendons["cables"]): each a route of nodes fixed to bodies,
 in the body's own frame:
@@ -175,6 +184,12 @@ ROUTE_REACH = 2e-3      # m: a span's start is classed inside / outside by its n
                         # (a ray through the whole mesh only past it: 1 s a point on a 0.3 M face mesh)
 FOLD_MARGIN = math.radians(1.0)  # a via without a normal folds when its spans are within this of 180 deg
 STOP_PAST = 1e-6        # m: a stop's gap below -this is joint_past_stop (the step's resolution is ~1e-9)
+THRUST_LAG = 1          # steps: a hinge thrust bearing's normal force (rung 5.2) is the axial pull of the
+                        # last committed step, not the step's own.  Why: it depends on every cord's tension,
+                        # and left out of the Jacobian it cost a Newton iteration a step (a third of mk2's
+                        # cycle); lagged, its error is the pull's change over one step times mu x radius -
+                        # on mk2's drum 1e-5 of the motor's torque at the 1 ms step (the run's thrust is ~1 N
+                        # and changes by ~1e-2 N a step)
 NODE_DRAG = 1e-7        # N s/m: a viscous drag on every node's slide rate (rung T.2).  Why: a taut
                         # stretch of cord between two slack segments (mk2's blade strings, slack by
                         # design, still carrying a few mN in their middle) can shift along its route
@@ -368,22 +383,59 @@ class TendonSolver:
                 raise SceneError(f"body {b.name}: driven without an angle drive")
             if b.gmass <= 0 and b.dof not in self.pres:
                 raise SceneError(f"body {b.name}: moves on its joint with no mass (or inertia about the axis)")
-        # joints: slide friction and the no-back
-        self.fric = []            # [(body, parent or None, mu)]
-        self.noback = set()
+        # joints: slide friction, a joint's drag, a hinge's thrust friction, the no-back, the
+        # duty cap by angle
+        self.fric = []            # [(body, parent or None, mu, drag, radius)]
+        self.noback = {}          # dof -> 0 (holds both ways while the duty is 0) or +-1 (rung 5.2: a
+                                  # one-way no-back - the way the joint may still turn then)
+        self.duty_cap = {}        # dof -> (angles, cap when duty > 0, cap when duty < 0) (rung 5.2)
         for j in td.get("joints", []):
             b = self.bi[j["body"]]
-            if j.get("noback"):
+            nb = j.get("noback")
+            if nb is not None and nb is not False:
                 if b.dof not in self.motor:
                     raise SceneError(f"noback on {b.name}: a motor-driven hinge")
-                self.noback.add(b.dof)
-            if j.get("parent") is not None and j.get("friction", True):
-                p = self.bi[j["parent"]]
-                if b.kind != "slide":
-                    raise SceneError(f"slide friction on {b.name}: a slide")
-                mu = float(j["mu"]) if "mu" in j else sc.mu(b.material, p.material)
-                if mu > 0:
-                    self.fric.append((b, p, mu))
+                if nb is True:
+                    self.noback[b.dof] = 0
+                elif nb in (1, -1):
+                    self.noback[b.dof] = int(nb)
+                else:
+                    raise SceneError(f"noback on {b.name}: true (both ways) or +1 / -1 (the way it lets turn)")
+            if j.get("duty_cap") is not None:
+                if b.dof not in self.motor:
+                    raise SceneError(f"duty_cap on {b.name}: a motor-driven joint")
+                tab = np.asarray(j["duty_cap"], float)
+                if tab.ndim != 2 or tab.shape[1] != 3 or np.any(np.diff(tab[:, 0]) <= 0) or np.any(tab[:, 1:] < 0):
+                    raise SceneError(f"duty_cap on {b.name}: [[angle, cap out, cap in], ...], angles increasing, caps >= 0")
+                self.duty_cap[b.dof] = (tab[:, 0].copy(), tab[:, 1].copy(), tab[:, 2].copy())
+            drag = float(j.get("drag", 0.0) or 0.0)
+            if drag < 0:
+                raise SceneError(f"drag on {b.name}: >= 0")
+            if not j.get("friction", True) or b.dof < 0:
+                continue
+            if b.kind == "slide":
+                if j.get("parent") is None and drag == 0.0:
+                    continue
+                p = self.bi[j["parent"]] if j.get("parent") is not None else None
+                if "mu" in j:
+                    mu = float(j["mu"])
+                elif p is not None:
+                    mu = sc.mu(b.material, p.material)
+                else:
+                    mu = 0.0
+                if mu > 0 or drag > 0:
+                    self.fric.append((b, p, mu, drag, 0.0))
+            else:
+                # a hinge: its drag (a constant torque, N m) and a thrust bearing's friction - mu x
+                # `radius` x the axial reaction (rung 5.2: mk2's drum on its PTFE washer)
+                mu = float(j.get("mu", 0.0) or 0.0)
+                rad = float(j.get("radius", 0.0) or 0.0)
+                if mu > 0 and not rad > 0:
+                    raise SceneError(f"hinge friction on {b.name}: mu with a radius > 0 (the thrust bearing's)")
+                if j.get("parent") is not None:
+                    raise SceneError(f"hinge friction on {b.name}: against the world (no parent)")
+                if mu > 0 or drag > 0:
+                    self.fric.append((b, None, mu, drag, rad))
         # stops: two face guides
         self.stops = []
         for s in sc.scenario.stops:
@@ -413,6 +465,7 @@ class TendonSolver:
         self.refs = geo["refs"]
         self._lay(geo)
         self.nstop, self.nfr = len(self.stops), len(self.fric)
+        self._thrust = {}         # hinge body index -> |axial force| at the last committed step (THRUST_LAG)
         self.lam = np.zeros(self.nstop)
         self.ff = np.zeros(self.nfr)
         self.halvings = 0
@@ -421,6 +474,7 @@ class TendonSolver:
         self.newton_iters = 0
         self.E = {"in": 0.0, "node": 0.0, "damp": 0.0, "slide": 0.0}
         ev = self._evaluate(self.q, self.v, self.s, self.lam, self.ff, h=self.h, t1=0.0, geo=geo, first=True)
+        self._set_thrust(ev)
         self.last = ev
         self.E0 = self.kinetic() + ev["U"]
 
@@ -742,12 +796,35 @@ class TendonSolver:
 
     # -- forces --------------------------------------------------------------------------------
     def _duty(self, d, t):
+        """The motor's duty table at t (the power: its sign the way it
+        drives, 0 off - the no-back's hold)."""
         if not d.duty:
             return 1.0
         tab = self._tabs.get(id(d))
         if tab is None:
             tab = self._tabs[id(d)] = np.asarray(d.duty, float)
         return float(np.interp(t, tab[:, 0], tab[:, 1]))
+
+    def _duty_at(self, i, d, t, q):
+        """(duty, d duty / d q_i) of motor i at t and its joint's angle q_i:
+        the time table's duty, its magnitude capped by the joint's
+        `duty_cap` at that angle (rung 5.2: a controller that slows down by
+        position, as mk2's firmware does before each end - the cap for the
+        way the duty drives: its second column when > 0, its third when <
+        0; linear between the table's angles, its end values beyond)."""
+        u = self._duty(d, t)
+        cap = self.duty_cap.get(i)
+        if cap is None or u == 0.0:
+            return u, 0.0
+        a, co, ci = cap
+        c = co if u > 0 else ci
+        x = float(q[i])
+        cv = float(np.interp(x, a, c))
+        if abs(u) <= cv:
+            return u, 0.0
+        k = int(np.searchsorted(a, x))
+        slope = 0.0 if k <= 0 or k >= len(a) else (c[k] - c[k - 1]) / (a[k] - a[k - 1])
+        return math.copysign(cv, u), math.copysign(slope, u)
 
     def _load(self, ld, t):
         tab = self._tabs.get(id(ld))
@@ -756,10 +833,12 @@ class TendonSolver:
         return np.array([np.interp(t, tab[:, 0], tab[:, k]) for k in (1, 2, 3)])
 
     def _q_ext(self, q, v, t, poses):
-        """Gravity, loads and motors: (Q [nq], dQ/dv diagonal [nq], Q_motor [nq])."""
+        """Gravity, loads and motors: (Q [nq], dQ/dv diagonal [nq], Q_motor [nq],
+        dQ_motor/dq diagonal [nq] - a duty cap's slope)."""
         Q = np.zeros(self.nq)
         dQv = np.zeros(self.nq)
         Qm = np.zeros(self.nq)
+        dQq = np.zeros(self.nq)
         for b in self.dofs:
             R, p = poses[b.i]
             if b.kind == "slide":
@@ -777,13 +856,15 @@ class TendonSolver:
             Q += self.jac(b, x).T @ F
         for i, d in self.motor.items():
             stall, w0 = float(d.stall_torque), float(d.noload_speed)
-            tau = stall * self._duty(d, t) - stall / w0 * v[i]
-            dt = -stall / w0
+            u, du = self._duty_at(i, d, t, q)
+            tau = stall * u - stall / w0 * v[i]
+            dt, dq_ = -stall / w0, stall * du
             if d.torque_limit is not None and abs(tau) > d.torque_limit:
-                tau, dt = math.copysign(float(d.torque_limit), tau), 0.0
+                tau, dt, dq_ = math.copysign(float(d.torque_limit), tau), 0.0, 0.0
             Qm[i] = tau
             dQv[i] = dt
-        return Q, dQv, Qm
+            dQq[i] = dq_
+        return Q, dQv, Qm, dQq
 
     def _stop_gap(self, st, poses):
         Ra, pa = poses[st["a"].i]
@@ -862,25 +943,34 @@ class TendonSolver:
                 F3[bb.i] -= P[j] * u
             segs.append({"P": P, "dPdq": dPdq, "dPds": dPds, "N": N, "eps": eps, "L0": L0, "D": D,
                          "ell": ell, "sn": sn})
-        Qe, dQv, Qm = self._q_ext(q1, v1, t1, poses)
+        Qe, dQv, Qm, dQq = self._q_ext(q1, v1, t1, poses)
+        Kqq[np.diag_indices(nq)] += dQq
         # stops
         g = np.zeros(self.nstop)
         Jg = np.zeros((self.nstop, nq))
         for i, st in enumerate(self.stops):
             g[i], Jg[i], _, _ = self._stop_gap(st, poses)
-        # slide friction: the joint's reaction across its axis is N
+        # joint friction: a slide's bound mu x its reaction across its axis plus its drag (N); a
+        # hinge's its drag plus mu x radius x the reaction along its axis (a thrust bearing, N m)
         Jf = np.zeros((self.nfr, nq))
         Nf = np.zeros(self.nfr)
-        for i, (b, p, mu) in enumerate(self.fric):
+        for i, (b, p, mu, drag, rad) in enumerate(self.fric):
             Jf[i, b.dof] = 1.0
-            if p.dof >= 0:
+            if p is not None and p.dof >= 0:
                 Jf[i, p.dof] = -float(b.axis @ p.axis) if p.kind == "slide" else 0.0
-            Ftot = F3[b.i] + b.mass * self.g
-            for ld in self.scene.scenario.loads:
-                if ld["body"] == b.name:
-                    Ftot = Ftot + self._load(ld, t1)
-            lat = Ftot - (Ftot @ b.axis) * b.axis
-            Nf[i] = mu * float(np.linalg.norm(lat))
+            Nf[i] = drag
+            if mu > 0:
+                if b.kind != "slide":
+                    # a hinge's thrust bearing: its normal force lagged a step - the axial pull the
+                    # cords put on the body at the last committed step (THRUST_LAG's reason)
+                    Nf[i] += mu * rad * self._thrust.get(b.i, 0.0)
+                    continue
+                Ftot = F3[b.i] + b.mass * self.g
+                for ld in self.scene.scenario.loads:
+                    if ld["body"] == b.name:
+                        Ftot = Ftot + self._load(ld, t1)
+                ax = Ftot @ b.axis
+                Nf[i] += mu * float(np.linalg.norm(Ftot - ax * b.axis))
         Qtot = Qc + Qe + Qm + Jg.T @ lam + Jf.T @ ff
         return {"geo": geo, "segs": segs, "Qc": Qc, "Kqq": Kqq, "Kqs": Kqs, "Qe": Qe, "Qm": Qm, "dQv": dQv,
                 "g": g, "Jg": Jg, "Jf": Jf, "Nf": Nf, "Qtot": Qtot, "U": U, "F3": F3}
@@ -971,7 +1061,12 @@ class TendonSolver:
             vr = float(ev["Jf"][i] @ v1)
             tr = ff[i] - kf * vr
             Nmax = ev["Nf"][i]
-            if abs(tr) <= Nmax:
+            if not np.any(ev["Jf"][i, free]):
+                # the joint held (prescribed, or the no-back's hold): its motion is given, so its
+                # friction does no work and enters no free row - zero, not undetermined (rung 5.2)
+                R[r0 + i] = ff[i]
+                J[r0 + i, nf + ns + nst + i] = 1.0
+            elif abs(tr) <= Nmax:
                 R[r0 + i] = kf * vr
                 J[r0 + i, :nf] = kf * ev["Jf"][i, free]
             else:
@@ -982,8 +1077,24 @@ class TendonSolver:
 
     # -- stepping ---------------------------------------------------------------------------------
     def _solve(self, h):
+        """One step of h: (the evaluation at its end, its context), or (None,
+        ctx) when Newton fails.  The no-back's hold while a motor's duty is
+        0: a two-way no-back holds its joint; a one-way no-back (rung 5.2)
+        lets it turn the way it frees - the step is solved with the joint
+        free, and again held if the joint then turned the other way (a
+        ratchet: the hold is decided each step, as a stop's contact is)."""
         t1 = self.t + h
-        hold = {i for i in self.noback if self._duty(self.motor[i], t1) == 0.0}
+        off = {i: w for i, w in self.noback.items() if self._duty(self.motor[i], t1) == 0.0}
+        hold = {i for i, w in off.items() if w == 0}
+        ev, ctx = self._solve_held(h, hold)
+        if ev is not None:
+            back = {i for i, w in off.items() if w != 0 and ev["v1"][i] * w < 0.0}
+            if back:
+                ev, ctx = self._solve_held(h, hold | back)
+        return ev, ctx
+
+    def _solve_held(self, h, hold):
+        t1 = self.t + h
         presi = sorted({i for i in self.pres if not self._released(i, t1)} | hold)
         free = np.array([i for i in range(self.nq) if i not in presi], int)
         presi = np.array(presi, int)
@@ -1064,11 +1175,24 @@ class TendonSolver:
         self._dv, self._ds, self._h_last = ev["v1"] - self.v, ev["s1"] - self.s, h
         self.q, self.v, self.s = ev["q1"], ev["v1"], ev["s1"]
         self.lam, self.ff = ev["lam"], ev["ff"]
+        self._set_thrust(ev)
         self.eps_prev = [sg["eps"].copy() for sg in ev["segs"]]
         self._commit_refs(ev["geo"])
         self.t += h
         self.steps += 1
         self.last = ev
+
+    def _set_thrust(self, ev):
+        """Each hinge thrust bearing's normal force for the next step: the
+        axial component of the cords', gravity's and the loads' force on the
+        body (THRUST_LAG)."""
+        for b, p, mu, drag, rad in self.fric:
+            if mu > 0 and b.kind != "slide":
+                F = ev["F3"][b.i] + b.mass * self.g
+                for ld in self.scene.scenario.loads:
+                    if ld["body"] == b.name:
+                        F = F + self._load(ld, self.t)
+                self._thrust[b.i] = abs(float(F @ b.axis))
 
     def advance(self, t_end):
         """Steps of h to t_end (the last one shortened to land on it)."""
@@ -1114,7 +1238,7 @@ class TendonSolver:
                     drums.append(f"{c['name']}:{k}")
         return {"dofs": [b.name for b in self.dofs], "segments": segs, "nodes": nodes, "drums": drums,
                 "inner_nodes": [f"{c['name']}:{k}" for c in self.cables for k in range(1, c["K"])],
-                "stops": [s["name"] for s in self.stops], "friction": [f"{b.name}|{p.name}" for b, p, _ in self.fric],
+                "stops": [s["name"] for s in self.stops], "friction": [f"{b.name}|{p.name if p is not None else ''}" for b, p, *_ in self.fric],
                 "energy": list(ENERGY_KEYS), "step": self.h}
 
     def seg_index(self, cable, j):

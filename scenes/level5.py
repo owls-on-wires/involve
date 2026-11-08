@@ -21,6 +21,16 @@ pairs.  No particle lay.
                          LOCK_HOLD s, as the firmware drives the collars
                          onto their lands
 
+    mk2_cycle(...)       rung 5.2: mk2 at home driven by its own motor
+                         (export(drive="motor"): mechanics' torque-speed
+                         line, the driver's limit, the firmware's ramp and
+                         slow-down by the encoder's count, the joints' and
+                         the no-back's friction, the tip's home stop):
+                         extend onto the lands, power cut, the button
+                         pressed, retract onto the home stops, power cut;
+                         the power-offs from the time windows only, never
+                         from where anything stops
+
     mk2_lay(f)           mk2's routes laid at extension f (no stroke)
     drum_path(path, c)   A.2's reference: the design's own winding
                          geometry in an exported scene - the helix from a
@@ -31,7 +41,7 @@ pairs.  No particle lay.
 Every number below is a scene input or a numerical setting with its
 reason; nothing in a scene is an expected answer, and nothing says how
 far anything moves: the one input is the drum's angle (then the motor's
-torque line).
+torque line) - in 5.2 the motor alone, with its duty schedule.
 """
 
 import json
@@ -75,6 +85,48 @@ def mk2_stroke(step=STEP, route_interval=ROUTE_INTERVAL, hold=LOCK_HOLD, variant
     name = name or "L5_mk2_stroke" + (f"_{variant}" if variant else "")
     path, expected = ex.export("mk2", f0=0.0, f1=1.0, hold=hold, tendons=True, step=step, name=name, lock=True,
                                variant=variant)
+    sc = Scene.load(path)
+    sc.tendons["settings"]["route_interval"] = float(route_interval)
+    sc.save(path)
+    return sc, dict(expected, layout=L)
+
+
+# Rung 5.2: how long the run waits for each stroke - A.4's own window (the stroke within 20 % of
+# mechanics' time) plus the firmware's stall test (STALL_MS: the time it takes to call the stall at
+# each end).  The user presses the button again at the first window's end.  A stroke that takes
+# longer than its window fails A.4 anyway; the window says nothing of how the stroke goes.
+TIME_WINDOW = 0.2
+# Rung 5.2's step: 1 ms.  The motor-driven run is 4.7 s, 23 k steps at 5.1's 0.2 ms (~9 min of CPU
+# in the tendon solver's Python); its first 0.4 s - the ramp, the motor's 12 ms time constant
+# (rotor inertia over the line's slope), the cruise - at 1 ms and 0.2 ms agree to 0.05 mm on every
+# section and 0.03 % on the drum's angle, the motor's torque to 1e-4 relative (test_5_2_step holds
+# it), and backward Euler's statics (the seats, the home) are the step's exactly.
+CYCLE_STEP = 1e-3
+
+
+def mk2_cycle(step=CYCLE_STEP, route_interval=ROUTE_INTERVAL, variant=None, name=None):
+    """Rung 5.2's scene: mk2 (or its `variant`) at home, driven by its motor
+    (export(drive="motor"): mechanics' torque-speed line and the driver's
+    limit, the firmware's speed profile, the joints' friction, the stops
+    as face pairs, the tip's home stop): the motor extends from the
+    settle until the collars stall it on their lands; the firmware cuts
+    the power (LOCKED: the no-back holds) at the settle + (1 +
+    TIME_WINDOW) x L.extension_time, by when it has called the stall;
+    the button is pressed again STALL_MS later (`press`) and the motor
+    retracts until the stack stalls it at home; the power is cut (1 +
+    TIME_WINDOW) x L.retraction_time after the press and the run ends
+    STALL_MS after that.  Returns (Scene,
+    answer) as mk2_stroke."""
+    ex = _mk2()
+    L = ex.layout("mk2", variant)
+    stall = L.p.stall_ms * 1e-3
+    off1 = ex.SETTLE + (1 + TIME_WINDOW) * L.extension_time
+    press = off1 + stall
+    off2 = press + (1 + TIME_WINDOW) * L.retraction_time
+    duration = off2 + stall
+    name = name or "L5_mk2_cycle" + (f"_{variant}" if variant else "")
+    path, expected = ex.export("mk2", f0=0.0, tendons=True, step=step, name=name, drive="motor", press=press,
+                               duration=duration, power_off=[off1, off2], variant=variant)
     sc = Scene.load(path)
     sc.tendons["settings"]["route_interval"] = float(route_interval)
     sc.save(path)

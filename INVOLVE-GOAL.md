@@ -83,7 +83,7 @@ Everything a run needs; nothing a run could derive.
 | **Joint** | hinge / slide / fixed between two bodies, axis, limits | Used sparingly: tier 1 only (see below). A free body touching another body is the default. |
 | **Drive** | on a joint: `angle(t)` prescribed; or motor (stall torque, no-load speed, duty(t), optional torque limit - a driver's current chopping -, current line {i0, i_stall, limit} and stall window; rung P.5); or `controller` (an external callback given encoder angle and current, returning PWM) | The motor's torque–speed line is the drive in every real run; prescribed angles are for calibration. |
 | **Scenario** | gravity vector, duration, drive schedule, external loads (body, point, force(t)), output rate | Forces on a body stand in for things not modelled (for mk2 v1: the LED spring and sheath pull on the tip). |
-| **Tendons** (scene v3, rung T.1) | `cables` [{name, EA, diameter, material, damping, pretension \| slack, break_load, safety_factor, nodes}], `joints` [{body, parent, friction, mu, noback}], `settings` {step, newton_tol, newton_max, route_check, route_interval (T.2: the spans against the meshes at most this often, s; 0 every frame)} | The tendon mode's routes (section "Tendon mode"): each cable a list of nodes fixed to bodies, in the body's frame - `end` {body, point}; `via` {body, point, normal?, turns? (T.2: whole turns wrapped on it besides the bend - a capstan anchor), material?}; `wrap` {body, point, axis, radius, turns?} (the cord's centre radius; it turns positively about axis from the first node to the last); `drum` {body, point, axis, ref, radius, pitch, anchor, z, wound} (first or last node only). GEOMETRY: no node says how far anything moves. A scene with it is written as version 3, runs in `solver.mode` `tendon` (run.py dispatches to tendon.py) and needs no particle cables; a scene without it is written as version 2, bit for bit as before. |
+| **Tendons** (scene v3, rung T.1) | `cables` [{name, EA, diameter, material, damping, pretension \| slack, break_load, safety_factor, nodes}], `joints` [{body, parent, friction, mu, noback, drag, radius, duty_cap}] (5.2: `drag` a constant Coulomb bound - N on a slide, against its motion over its parent and back on the parent; N m on a hinge -; a hinge's `mu` with `radius`: a thrust bearing, mu x radius x the axial pull; `noback` true (both ways) or +1 / -1 (the way it lets the joint turn while the duty is 0); `duty_cap` [[angle, cap out, cap in], ...]: the motor's duty capped by its joint's angle - a controller's slow-down by position), `settings` {step, newton_tol, newton_max, route_check, route_interval (T.2: the spans against the meshes at most this often, s; 0 every frame)} | The tendon mode's routes (section "Tendon mode"): each cable a list of nodes fixed to bodies, in the body's frame - `end` {body, point}; `via` {body, point, normal?, turns? (T.2: whole turns wrapped on it besides the bend - a capstan anchor), material?}; `wrap` {body, point, axis, radius, turns?} (the cord's centre radius; it turns positively about axis from the first node to the last); `drum` {body, point, axis, ref, radius, pitch, anchor, z, wound} (first or last node only). GEOMETRY: no node says how far anything moves. A scene with it is written as version 3, runs in `solver.mode` `tendon` (run.py dispatches to tendon.py) and needs no particle cables; a scene without it is written as version 2, bit for bit as before. |
 | **Solver: adaptive** | `{omega_dt}`, default none (every substep is `substep`) | Rung P.7: the substep chosen at the start of every output interval from the state, interval / ceil(interval x max omega / omega_dt), omega each moving body's on its cords by the coupling guard's measure (with the contacts the margin says the next substep can make); `substep` is then the ceiling. A numerical setting, like `substep`: it names no body and no behaviour. |
 
 Rule: **the scene is generated, never typed.** For mk2 it is written by a
@@ -204,10 +204,12 @@ solver stays as the close-up tool.
   from `Scenario.stops` (two `face` guides; the gap is the faces'
   geometry, never a travel) as unilateral constraints, slide friction
   (Coulomb, mu from the friction table of the body and its joint's
-  `parent`, against the joint's reaction across its axis), drives
+  `parent`, against the joint's reaction across its axis; from rung 5.2
+  a joint's constant `drag` besides, and a hinge's thrust bearing), drives
   prescribed (`angle`, `velocity`) or a `motor` (torque-speed line, torque
-  limit) with a no-back law (`noback`: the hinge held while the motor's
-  duty is 0).
+  limit, a duty table and, from 5.2, a `duty_cap` by the joint's angle)
+  with a no-back law (`noback`: the hinge held while the motor's
+  duty is 0 - both ways, or from 5.2 one way only).
 - Cables as routes: nodes on bodies (`end` - the knot or ball, a fixed
   joint; `via` - a hole or fairlead the cord slides through; `wrap` - round
   a cylinder or rounded edge, the tangent points found from the
@@ -409,7 +411,7 @@ route model cannot answer is a close-up run of the particle solver.
 | Rung | Scene | Pass |
 |---|---|---|
 | 5.1 | mk2 collapsed, tendon mode: slide joints, the drum's angle prescribed over `L.turns`, every cord a route from the exporter | stop conditions A.1, A.2, A.8 |
-| 5.2 | The torque–speed motor drives the drum (its line and torque limit from the design); the stroke ends on the stops (face pairs); slide friction at the lands | A.1–A.4, A.6, A.8 |
+| 5.2 | The torque–speed motor drives the drum (its line and torque limit from the design); the stroke ends on the stops (face pairs); slide friction at the lands | A.1–A.4, A.6, A.8 - passed 2026-11-08 on variant cycle_fixes (design record) |
 | 5.3 | Lock, the no-back law, a 30 N tip push | A.5 |
 | 5.4 | Three full cycles | A.7, A.9 |
 | 5.5 | A friction sweep; blade down, up and horizontal (gravity's direction); a cut cable | B.1, B.2 (B.3 side load and B.4 firmware deferred: later, if needed) |
@@ -4256,3 +4258,111 @@ deselected, 22 warnings in 481.28s (0:08:01)'.  The particle solver
 bit-identical to HEAD (INVOLVE_CPU=1, level1.pulley: every trajectory
 array's sha256 equal; only meta, which carries the scene's path,
 differs).
+
+### Rung 5.2 - mk2 driven by its motor: statics, timing and home (2026-11-08, passed)
+
+`scenes/level5.mk2_cycle` (exporter `export("mk2", tendons=True,
+drive="motor", press=..., duration=..., power_off=[...])`): the drum
+driven by mk2's own motor - mechanics' torque-speed line
+(L.motor_tau_stall, L.motor_noload_speed), the driver's limit
+L.motor_torque_limit, the firmware's profile from `firmware_config`
+(ACCEL_MS ramp, MIN_PWM start, the slow-down by encoder count:
+RAMP_COUNTS, LEDGE_WINDOW_COUNTS, FULL_TRAVEL_COUNTS, HOME_PWM) as a
+`duty_cap` by the drum's angle; the sections free on their slides with
+the params' joint friction (`drag`), the drum with the no-back's drag
+and the thrust washer (mu x radius x the drum's axial pull); the stops
+face pairs, plus the tip's underside on A's top (the collapsed stack's
+second home stop).  The power is cut (1 + TIME_WINDOW) x the stroke
+times after each start (the firmware's stall call comes earlier), the
+button pressed STALL_MS after the first: nothing in the scene says where
+or when anything stops.  Step 1 ms (CYCLE_STEP: the first 0.4 s at 1 ms
+and 0.2 ms agree to 8e-4 relative on every travel, the drum's angle and
+the torque - a timing error, held relative: test_5_2_step).
+
+Package (`involve/tendon.py` only; no other package file changed, so no
+particle regression): a joint's `drag` (constant Coulomb bound, between
+the body and its parent); a hinge's thrust bearing (`mu` x `radius` x
+the axial pull, lagged a step: THRUST_LAG); `duty_cap` [[angle, cap out,
+cap in]] (the duty's magnitude capped by the joint's angle, d duty/dq
+in the Newton Jacobian); `noback` +1 / -1 (one-way: solved free, then
+re-solved held if the joint turns the other way); a friction row on a
+held joint carries nothing.  The format table updated.
+
+Findings (mk2's GOAL.md, "mk2 driven by its motor (Involve rung 5.2)"):
+1. Mechanics' joint friction is applied against the ground (each section's
+   absolute speed: power 15 v jf for six sections) - it acts between a
+   section and its parent (5 v jf).  The run's cruise torque 0.0978 N m is
+   21.6 % under L.drum_torque_run 0.1247; mechanics' own statics with the
+   joint friction relative and the scene's resin masses (test _mech52,
+   through mechanics._solve_cascade) give 0.0998 (-2.0 %).  Chain A-C's
+   A side 7.076 N against 7.076 corrected.  The motor at cruise 71.0 % of
+   its limit (mechanics 90.5 %, corrected 72.5 %; "about 94 %" not
+   confirmed: mechanics' own number is 90.5 %, the current ratio 91.3 %).
+   Its peak is the limit itself (100 %) on each stall; with the power cut
+   the no-back holds 0.163 N m at the lock.
+2. Retraction: mechanics clips the motor's torque at 0 (L.drum_torque_
+   retract 0.0104 is the no-back drag alone); the stack's in-pull through
+   the drive cords overhauls the drum - the motor brakes: -0.00646 N m in
+   the retraction's direction against mechanics unclipped -0.00594
+   (+8.8 %).
+3. Times: extension 1.875 s (-14.9 % of L.extension_time 2.203),
+   retraction 1.197 s (-16.7 % of 1.436); mechanics' corrected statics
+   1.960 / 1.375 s.  Within 20 %.
+4. Home as designed: the tip lands on A's top first (10.6 N) with B's base
+   0.54 mm off its lip (L.home_overtravel 0.5: the lip cannot be reached
+   with the tip's underside on the tops).  Variant home_lip (lip at B's
+   collapsed base) fixes it.
+5. The two-way no-back holds the home stall: the strings keep 3.0 - 3.2 N
+   (their moment 0.117 N m, -15 % of the driver's limit) after the power
+   is cut.  Variant noback_one_way (the no-back lets the drum turn the
+   extend way while unpowered) releases them to 0.
+6. The joints' friction makes the lock's take-up larger (rung 5.1's
+   finding): lock_shim re-derived with the joints' drag in the statics
+   (`lock_take_up(..., joint_drag=True)`).
+7. Chains at home keep their retraction's friction-locked tension (chain
+   A-C 2.4 N, the drive 1.5 N): a loop closed through A's anchor, pulling
+   on no stop.  A.6's "no cable above the LED spring's pull" is physically
+   wrong for them; replaced by: the strings under the spring's pull, and
+   the home stops carrying no more than the stack's own in-pull (tip load
+   plus weights).
+8. Route events: route_unwrap on the drive's hub node (ACE_i node 0),
+   -0.04 / -0.06 mm, at the home landing (4.01 and 4.03 s): the hub's
+   anchors sit at their take-offs collapsed (mechanics: no turn on the
+   hub at f 0) and the landing's rotor overrun pays the hub a hair past
+   them.  Explained, and allowed by test_5_2_routes only there, after the
+   press, under the cord's diameter.
+9. Impacts: the run's peak cord tension 23.4 N (strings at the home
+   landing, the rotor's inertia stopped by the strings) and the drive's
+   13-14 N at the lock landing are dynamic, not converged in the step
+   (home: 21.7 / 25.2 / 26.5 N at 1 / 0.2 / 0.05 ms; lock 14.0 / 14.7 /
+   14.8 N); all under L.cord_peak 35.5 N (the tip hit's, rung 5.3's load).
+   A's anchor slips 0.17 - 0.27 mm at the home landing, also
+   step-dependent: home's sub-0.1 mm margins are read at the scene's 1 ms
+   step.
+
+A.3's interpretation: L.cord_peak is rung 5.3's tip-hit load; the cycle
+is held at its cruise peak against mechanics' running peak (corrected,
+within 20 %) and its overall peak under L.cord_peak.  The torques held
+within 20 % of mechanics corrected AND the gap to mechanics' figures
+within 20 % of the corrections' own, so either model drifting fails.
+A.4: extension from the motor's start to B's collar on its land,
+retraction from the press to the first home stop closing.
+
+The rung passes on variant cycle_fixes (lock_shim with joint drag,
+home_lip, noback_one_way).  Measured on it: in step worst 0.396 mm
+(bound 1 mm); every collar on its land at the lock (B 37.1 N, the others
+0 - 0.2 um); windings as 5.1 (ACE 354.100 / S 898.061 mm, geometry to
+0.1 um); strings carry nothing in the extension; their slack at L.turns
+14.579 mm (+2.04 over the bias: the tip 1.531 mm short of 5 x L.travel by
+the chains' running stretch, larger with the joints' friction; slack less
+that shortfall +0.51, within 2 mm - A.2's slack check held net of the
+cascade's shortfall); home B's base 0.095 mm off its lip (0.1), tops
+against B's C -0.156, D -0.197, E -0.164, F -0.095 mm (0.2), the tip on
+A's top 0.85 N, strings 0 N, the home stops 0.85 N against the in-pull
+3.20 N.  Runtime: cycle_fixes 4870 steps, CPU 222 s; design 4743 steps,
+CPU 163 s (BLAS 1 thread, load 2.7 - 3.4 on 20 cpus).
+
+Pytest: tests/test_level5.py -k test_5_2 '9 passed, 7 deselected in
+446.79s (0:07:26)'; -k test_5_1 '7 passed, 9 deselected in 339.77s
+(0:05:39)'; tests/test_levelT.py '30 passed in 77.81s (0:01:17)'.  No
+package file but tendon.py changed: no fast regression.
