@@ -415,7 +415,7 @@ route model cannot answer is a close-up run of the particle solver.
 | 5.D | mk2's design decisions on 5.1 / 5.2 (lock play accepted; winding fit, loads corrected; spare turns grooved; homing: lip, back-off, slow approach) | 5.1 and 5.2 on the new design at their bounds against mechanics (5.1's angle-driven seat one-sided, times converged - the rulings of 2026-11-09); mk2's design check deferred (owner) |
 | 5.3 | Lock, the no-back law, a 30 N tip push | A.5 - passed 2026-11-09 (A.5 as restated: the 20 % against `L.tip_hit_give` on the frictionless model run, -5.2 %; the design's friction gives 42.7 % less, bounded by it - a finding on mechanics' model; the lock's play costs +0.024 % of the give) |
 | 5.4 | Three full cycles: 5.2's motor cycle with 5.3's tip push while LOCKED, three times in one run (`level5.mk2_cycles`), at the scene's step and half of it | A.7, A.9 - passed 2026-11-09 (mk2 as designed: every 5.2 / 5.3 check on each cycle; per-segment rest lengths, node slides and drum wound lengths cycle to cycle within 0.0124 mm against 0.1; no route event) |
-| 5.5 | A friction sweep; blade down, up and horizontal (gravity's direction); a cut cable | B.1, B.2 (B.3 side load and B.4 firmware deferred: later, if needed) |
+| 5.5 | A friction sweep (`level5.mk2_sweep`: the lips' and fairleads' friction 0.05 - 0.15, the design's firmware and its timeouts); blade down, up and horizontal (`mk2_cycle(blade=)`, the exporter's gravity).  The cut cable is B.4's (the firmware faulting), deferred with it | B.1, B.2 (B.3 side load and B.4 firmware deferred: later, if needed) - passed 2026-11-09: mk2 locks at 0.05 and 0.06, times out 0.12 mm short at 0.07 (the creep at MIN_PWM), stalls at 0.08 and above with the motor at its limit; the run current meets the driver's limit at 0.078 (mechanics 0.073); no section ever stops while the drum turns; every run comes home; the cycle completes blade up, down and horizontal |
 
 The old level 5 (tier 2 on the particle solver, rungs 5.2's free
 sections and 5.5's firmware port) is not deleted: it is what the particle
@@ -560,7 +560,11 @@ Beyond A, the runs that the 1-D model cannot do:
 1. A friction sweep (lip friction 0.05 → 0.15 in steps of 0.01) reporting
    where the run current meets the driver limit and where the cascade jams;
    the result recorded in mk2's `GOAL.md` against its open "Friction" item.
+   (Run 2026-11-09, rung 5.5: the outcome of every friction in the design
+   record; the jam as found is the whole stack stalling with the drum, the
+   motor at the driver's limit - no section stops while the drum turns.)
 2. Blade down, blade up, blade horizontal: the cycle completes in all three.
+   (Run 2026-11-09, rung 5.5: it does.)
 3. A sideways tip load during the stroke at 1 N: no `body_jam`.  DEFERRED
    (2026-11-08, the owner's decision for the tendon mode): the tendon mode's
    joints take every load across their axes; later, if needed, as a
@@ -4765,3 +4769,205 @@ Measured (tests/test_level5.py -k test_5_4, '9 passed, 27 deselected,
   the half step is the rung's cost.  Retraction and home are the only
   readings that need it.
 
+
+### Rung 5.5 - design sweeps: friction and orientation (2026-11-09; passed)
+
+Scope (the owner's decision of 2026-11-08): B.1 and B.2 in the tendon
+mode.  B.3 (a side load) and B.4 (the firmware in the loop, and with it
+the cut cable) are deferred, to be done later if needed.  No package
+file changed.
+
+Built:
+- mk2's exporter takes `blade` ("up", "down" or "horizontal";
+  `scene.BLADE`). It turns gravity in the saber's frame and lays the
+  routes under it. "up" writes every earlier scene byte for byte
+  (L5_mk2_cycle's scene.json hashed before and after). This is in
+  mk2's own commit.
+- `scenes/level5.mk2_sweep(mu)` is mk2 as designed with the cords'
+  friction at every lip and fairlead set to mu (`SWEEP_PAIRS`). That is
+  the design's `lip_friction`, mechanics' e^(mu pi) / e^(mu pi/2) and
+  the open "Friction" item. Three things keep the design's values:
+  the anchors' wraps (`capstan`, string_friction: rung 5.3, at mu 0 an
+  anchor is no anchor), the drum, and the joints' drag (a force).
+- The firmware stays the design's, built for 0.05, as a rougher
+  prototype would run it. The power-offs are its own timeouts
+  (EXTEND_TIMEOUT_MS 5.97 s, RETRACT_TIMEOUT_MS 4.555 s). mk2_cycle's
+  1.2 x stroke windows would cut a slower stroke short and call it a
+  jam.
+- `mk2_cycle(blade=)`: rung 5.2's cycle with the blade turned.
+- `tests/test_level5.py` test_5_5_*: 14 runs at 1 ms, 8 forked
+  processes at once (SWEEP_WORKERS: the 20 GiB cgroup against ~1.4 GB
+  of peak RSS per run).
+
+Each friction's outcome is read off the run. Nothing in the scene says
+whether the stack locks:
+- **locked**: B seated and loaded at the cut.
+- **timed out**: the drum still turning, B short of its land at the
+  timeout.
+- **stalled**: the firmware's own stall test, under one count in
+  STALL_MS before B lands.
+
+"A section stops while the drum turns" is A.1's in-step check broken
+(IN_STEP, 1 mm), held on every frame.
+
+Measured (tests/test_level5.py -k test_5_5, '6 passed, 36 deselected,
+22 warnings in 443.53s (0:07:23)'):
+
+| lip mu | cruise N m (A) | mechanics N m (A) | outcome | extension | at the cut | home lip / worst top mm |
+|---|---|---|---|---|---|---|
+| 0.05 | 0.09778 (1.755) | 0.10346 (1.846), -5.5 % | locked, B 22.81 N | 1.987 s | seated | 0.0072 / 0.075 |
+| 0.06 | 0.11035 (1.957) | 0.11671 (2.059), -5.4 % | locked, B 12.23 N | 2.304 s | seated | 0.0187 / 0.148 |
+| 0.07 | 0.12493 (2.190) | 0.13206 (2.304), -5.4 % | timed out | - | B 0.116 mm short, the drum creeping at 0.335 rad/s | 0.0323 / 0.228 |
+| 0.08 | at the limit | 0.14984 (2.589) | stalled at 0.42 s | - | B at 3.83 mm | 0.0479 / 0.312 |
+| 0.09 - 0.15 | at the limit | 0.170 - 0.389 | stalled at 0.32 s (the stall test's first chance) | - | B at 0.73 - 0.24 mm | <= 0.062 / <= 0.385 |
+
+The A.6 home figures are read at the 1 ms step and are not judged off
+the design's friction.
+
+- **Where the run current meets the driver's limit.** The run's cruise
+  torque sits at 0.946 x mechanics' across the cruising frictions
+  (-5.5 / -5.4 / -5.4 %: the joints' relative friction, rung 5.D's
+  figure). Carried along mechanics' curve, it reaches the limit
+  (2.395 A, 0.13770 N m) at lip mu **0.0777**. Mechanics' own crossing
+  is **0.0733**, and A.3's 20 % band on the torque puts it between
+  0.0586 and 0.0907. Every friction above 0.0777 stalls with the motor
+  at its limit, and none below it stalls. The motor's limit is what
+  stops the stack.
+- **Where the cascade jams.** It never jams in B.1's sense. No section
+  stops while the drum turns at any friction: worst in-step 0.236 -
+  0.511 mm against 1 mm. The chains tie each section to the next
+  however rough the lips. The stroke fails in two other ways:
+  - **Stall (0.08 and above):** the whole stack and the drum stall
+    together within 0.3 - 0.4 s of the start, with the motor at the
+    driver's limit. The firmware's stall test fires, which is the
+    firmware's jam.
+  - **Timeout (0.07, short of the limit):** the stroke runs (cruise at
+    91 % of the limit), but through the ledge window the firmware caps
+    the duty at MIN_PWM (120, sized at 0.05 with pwm_margin). Its line's
+    stall torque, 0.1384 N m, is barely over the 0.1366 N m the stack
+    then needs, so the drum creeps at ~0.4 rad/s (~2 counts per
+    STALL_MS: no stall called). B is 4 mm short at 2.26 s and still
+    0.116 mm short of its land when EXTEND_TIMEOUT cuts the power at
+    5.97 s. The prototype would fault, not lock.
+- So mk2 as designed locks at lip friction up to 0.06 and no further.
+  Mechanics' GOAL.md item ("at 0.08 the run current meets the driver
+  limit; at 0.10 the cascade jams") is too generous on both counts.
+  This is recorded in mk2's GOAL.md against its open "Friction" item.
+- **Every run comes home after the press.** A jammed stroke retracts
+  from where it stalled: B's base on its lip within 0.1 mm in every
+  run. The tops come home less flush as the friction rises (worst
+  0.228 / 0.312 / 0.385 mm at 0.07 / 0.08 / 0.09, over A.6's 0.2 mm,
+  which is the design's band). At 0.10 and above the stack hardly left
+  home, and the hub's drive cords go a hair past their anchors on the
+  return: rung 5.2's explained route_unwrap, 3 events each at 0.11 -
+  0.15. There are no other route events.
+- **B.2, the cycle completes in all three orientations** (rung 5.2's
+  windows, the design's friction):
+
+  | Blade | Extension | Retraction | Cruise N m | Lock B | Home lip / worst top mm |
+  |---|---|---|---|---|---|
+  | up | 1.9866 s | 1.2726 s | 0.09778 | 22.81 N | 0.0074 / 0.076 |
+  | down | 1.8635 s | 1.2910 s | 0.09003 | 28.90 N | 0.0158 / 0.124 |
+  | horizontal | 1.9213 s | 1.2813 s | 0.09390 | 25.93 N | 0.0114 / 0.100 |
+
+  C - F carry nothing at the lock. The strings at home pull 0.37 -
+  0.42 N against the LED spring's 0.897 N. There are no route events.
+  Blade down is the easiest case: gravity, about 0.3 N on the 31 g
+  stack, helps the extension, and B seats 6 N harder at the same
+  driver's limit. Home is read at the scene's step;
+  test_5_2_half_step bounds the step's effect on home in the design's
+  orientation.
+- **CPU.** One sweep run is 181 - 249 s for its 10.8 s of simulated
+  cycle, except 0.07 at 427 s (its 3.7 s creep is all motion). The
+  stalled runs spend 136 - 155 s of theirs on span checks. Blade runs
+  are 148 - 155 s. Fourteen runs at once took 428 s of wall time
+  against RUNTIME_WALL_55, 1200 s.
+
+Two checks are read at the scene's step alone, and why:
+- The sweep's outcome. The torques move < 1e-5 N m a halving (rung
+  5.2), and the outcome is decided by the motor's line against the
+  load by 1 % or more.
+- B.2's home. B.2 asks whether the cycle completes. A.6's converged
+  reading stays the design orientation's (test_5_2_home).
+
+### Level 5 for the owner: what Involve showed about mk2 (2026-11-09)
+
+The question the owner asked Involve to answer (2026-11-08): do mk2's
+cable paths and connections make sense, and do they move the mechanism
+as intended when run dynamically?  On the route model (the tendon mode),
+from mk2's own exporter and nothing else, the answer is yes - with the
+findings below.
+
+**What works as designed.**
+- The cascade emerges. With nothing in the scene saying so, the drive
+  cords round the tackle under B and the chains A-C-E and B-D-F move
+  B - F in step: within 0.4 mm over a 177 mm stroke (A.1; 5.1, 5.2,
+  every 5.4 cycle, every orientation and friction).
+- The drum's two windings agree with the design's geometry. Payout and
+  intake match mechanics and the exported routes to < 0.1 um (A.2,
+  after 5.D corrected mechanics' fit). The strings are slack through
+  the extension by design.
+- Motor-driven statics and timing agree with mechanics:
+  - cruise torque -5.5 %;
+  - extension -0.2 %;
+  - retraction -16.9 %, inside A.4's band, the largest model gap left:
+    mechanics assumes B lands at drum speed, while the stack overhauls
+    the drum on the slow approach (A.3 / A.4).
+- The lock holds. A 30 N tip push gives 9.96 mm, and the tip returns
+  within 0.013 mm. The play the lock leaves at C - F costs no stiffness
+  (+0.024 %) (A.5).
+- Home is found, converged: lip 0.004 mm and tops within 0.064 mm,
+  with the strings under the LED spring (A.6, since 5.D's homing
+  fixes).
+- Three cycles repeat without drift: worst 0.0124 mm against 0.1 mm,
+  and the firmware's re-zero is exact to 0.017 count (A.7).
+- The cycle completes blade up, down and horizontal (B.2).
+- No route event is unexplained anywhere (A.8 / A.9). The one event
+  is the hub's drive cords going a hair past their anchors when the
+  drum lands home, which the route model has no node for.
+
+**Findings on mk2, each in its GOAL.md design record.**
+1. **Friction (5.5, the open item): the margin is narrow.**
+   - It locks at lip friction up to 0.06.
+   - At 0.07 it times out creeping through the ledge window at
+     MIN_PWM.
+   - From 0.08 it stalls at the driver's limit within half a second.
+   - The current meets the limit at 0.078.
+   - Printed resin lips are likely above 0.06, so measure them before
+     ordering. A larger MIN_PWM (or a full-duty creep, as LOCKING
+     uses) would recover 0.07. Above 0.078 only less friction or more
+     motor would help.
+2. **The lock seats B only** (5.1). C - F stand off their lands by
+   their chains' take-up, 0.21 - 0.34 mm cumulative up the
+   stack. Accepted as designed (5.D),
+   and shown to cost nothing (5.3).
+3. **Homing** (5.2 -> 5.D, fixed): the lip at B's collapsed base, the
+   tip clear of A, the firmware's slow final approach. HOME_PWM 11/255
+   needs a bench check for the motor's deadband.
+4. **Mechanics' model, corrected or noted:**
+   - the joints' friction is relative (5.D);
+   - the winding fit (5.D);
+   - the tip-hit give is the frictionless figure, 43 % over the
+     frictional give (5.3, conservative);
+   - the no-back torque under a hit is a bound (5.3);
+   - the home string pull is 28 % over its stated bound (5.D);
+   - the friction margins above (5.5).
+5. **Open from levels 4 and G**, acknowledged pending the owner:
+   - the drum's fleet ripple at the collapsed fleet;
+   - the blade-string route drift (0.7 - 0.8 mm against 0.6);
+   - the tip knot (1.92 mm);
+   - slack blade strings leaving their drum grooves (a particle
+     close-up item: the route model cannot show a cord leaving its
+     route).
+
+**Open items for Involve and the design.**
+- mk2's design check (`verify_design.py`) has not been run on the
+  2.24 mm longer drum (deferred, 5.D). Its memory fixes are parked in
+  out/r5d_designcheck_memory.patch, untested.
+- B.3 (side load) and B.4 (firmware in the loop, a cut cable) are
+  deferred.
+- A slipping capstan anchor (friction under ~0.05) stops the tendon
+  solver on non-convergence instead of showing the creep (5.4's
+  verifier). Any anchor-slip study needs that fixed first.
+- Retraction is 16.9 % shorter than mechanics predicts. The landing
+  model is mechanics' to revise if the bench disagrees.

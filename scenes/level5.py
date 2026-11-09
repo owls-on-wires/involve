@@ -48,6 +48,22 @@ pairs.  No particle lay.
                          mk2_cycle's and mk2_push's repeated; the power-offs
                          and presses from the time windows only
 
+    mk2_sweep(mu)        rung 5.5, stop condition B.1: mk2_cycle's motor
+                         cycle with the cords' friction over the section
+                         lips and the fairleads at `mu` (the design's
+                         lip_friction swept; the firmware, the motor, the
+                         joints' drag and the anchors' wraps the
+                         design's) and the firmware's own timeouts as
+                         the power-offs (EXTEND_ / RETRACT_TIMEOUT_MS:
+                         at a friction where the stroke runs long or
+                         jams, the controller cuts the power when it
+                         times out, not at the design's stroke time)
+
+    mk2_cycle(blade=)    rung 5.5, stop condition B.2: rung 5.2's cycle
+                         with the saber turned - blade up (the design's
+                         case), down or horizontal: the exporter's
+                         gravity (scene.BLADE), the routes laid under it
+
     mk2_lay(f)           mk2's routes laid at extension f (no stroke)
     drum_path(path, c)   A.2's reference: the design's own winding
                          geometry in an exported scene - the helix from a
@@ -125,7 +141,7 @@ TIME_WINDOW = 0.2
 CYCLE_STEP = 1e-3
 
 
-def mk2_cycle(step=CYCLE_STEP, route_interval=ROUTE_INTERVAL, variant=None, name=None):
+def mk2_cycle(step=CYCLE_STEP, route_interval=ROUTE_INTERVAL, variant=None, name=None, blade="up"):
     """Rung 5.2's scene: mk2 (or its `variant`) at home, driven by its motor
     (export(drive="motor"): mechanics' torque-speed line and the driver's
     limit, the firmware's speed profile, the joints' friction, the stops
@@ -136,7 +152,10 @@ def mk2_cycle(step=CYCLE_STEP, route_interval=ROUTE_INTERVAL, variant=None, name
     the button is pressed again STALL_MS later (`press`) and the motor
     retracts until the stack stalls it at home; the power is cut (1 +
     TIME_WINDOW) x L.retraction_time after the press and the run ends
-    STALL_MS after that.  Returns (Scene,
+    STALL_MS after that.  `blade` (rung 5.5, B.2): the saber's orientation,
+    the exporter's (scene.BLADE: gravity's direction; the routes laid
+    under it) - the schedule is the same in each, the firmware's windows
+    knowing nothing of how the saber is held.  Returns (Scene,
     answer) as mk2_stroke."""
     ex = _mk2()
     L = ex.layout("mk2", variant)
@@ -145,9 +164,9 @@ def mk2_cycle(step=CYCLE_STEP, route_interval=ROUTE_INTERVAL, variant=None, name
     press = off1 + stall
     off2 = press + (1 + TIME_WINDOW) * L.retraction_time
     duration = off2 + stall
-    name = name or "L5_mk2_cycle" + (f"_{variant}" if variant else "")
+    name = name or "L5_mk2_cycle" + (f"_{variant}" if variant else "") + (f"_{blade}" if blade != "up" else "")
     path, expected = ex.export("mk2", f0=0.0, tendons=True, step=step, name=name, drive="motor", press=press,
-                               duration=duration, power_off=[off1, off2], variant=variant)
+                               duration=duration, power_off=[off1, off2], variant=variant, blade=blade)
     sc = Scene.load(path)
     sc.tendons["settings"]["route_interval"] = float(route_interval)
     sc.save(path)
@@ -307,6 +326,69 @@ def mk2_cycles(n=CYCLES, step=CYCLE_STEP, route_interval=ROUTE_INTERVAL, variant
         sc.scenario.loads.append({"body": tip["body"], "point": list(tip["point"]), "force": tab})
     sc.save(path)
     return sc, dict(expected, layout=L, cycles=cyc)
+
+
+# Rung 5.5, stop condition B.1: "lip friction 0.05 -> 0.15 in steps of 0.01".  The swept
+# coefficient is the design's lip_friction (params.csv: braid over a radiused section lip, "resin is
+# higher - measure"): the scene's cord-section and cord-fairlead pairs, the two mechanics' statics
+# take it at (e^(mu pi) over a lip, e^(mu pi / 2) round a fairlead; GOAL.md's open "Friction" item).
+# The anchors' wraps (material capstan, string_friction) and the drum's grooves keep theirs - a
+# separate coefficient, UHMWPE wrapped on itself and the drum, and the one that pins each chain to
+# its anchor (rung 5.3: at mu 0 an anchor is no anchor) - and the joints' drag, a force
+# (joint_friction, N, the fit's), is the design's: B.1 asks what the CORDS' friction does.  The
+# grid's ends and step are B.1's own.
+SWEEP_MU = (0.05, 0.15)
+SWEEP_STEP = 0.01
+SWEEP_PAIRS = ("section", "fairlead")    # the friction table's materials the cord meets at a lip
+
+
+def sweep_mus():
+    """B.1's grid: SWEEP_MU's ends in SWEEP_STEPs, rounded to the step's
+    own digits (0.05, 0.06, ..., 0.15)."""
+    n = int(round((SWEEP_MU[1] - SWEEP_MU[0]) / SWEEP_STEP))
+    return [round(SWEEP_MU[0] + k * SWEEP_STEP, 10) for k in range(n + 1)]
+
+
+def mk2_sweep(mu, step=CYCLE_STEP, route_interval=ROUTE_INTERVAL, name=None):
+    """Rung 5.5's B.1 scene: mk2 as designed at home, driven through one
+    cycle by its motor as mk2_cycle drives it, with the cords' friction
+    over every section lip and fairlead at `mu` (SWEEP_PAIRS; the scene's
+    friction table, the rest of it the design's).  The firmware is the
+    design's (built for the design's lip_friction: MIN_PWM, the profile,
+    the timeouts) - a prototype whose lips turn out rougher runs the same
+    controller.  The power-offs are the firmware's own timeouts
+    (firmware_config's EXTEND_TIMEOUT_MS / RETRACT_TIMEOUT_MS): the
+    controller cuts the power at the stall it calls at each end, and at
+    the latest when the stroke times out - a stroke that jams is stalled
+    by then, one that runs long has its time; the windows of mk2_cycle
+    (1.2 x the design's stroke times) would cut a slower stroke short and
+    call it a jam.  The motor held stalled at its end until the timeout
+    pulls as the firmware's lock does (the driver's limit) or creeps home
+    at HOME_PWM, so the ends' statics are the firmware's.  Nothing in the
+    scene says whether, or where, the stack stops.  Returns (Scene,
+    answer) as mk2_cycle, the answer's "mu" the swept value."""
+    ex = _mk2()                     # (puts mk2's src/ on the path: firmware_config is there)
+    import firmware_config as fw
+    L = ex.layout("mk2")
+    stall = L.p.stall_ms * 1e-3
+    off1 = ex.SETTLE + fw.value(L, "EXTEND_TIMEOUT_MS") * 1e-3
+    press = off1 + stall
+    off2 = press + fw.value(L, "RETRACT_TIMEOUT_MS") * 1e-3
+    duration = off2 + stall
+    name = name or f"L5_mk2_sweep_mu{mu:g}"
+    path, expected = ex.export("mk2", f0=0.0, tendons=True, step=step, name=name, drive="motor", press=press,
+                               duration=duration, power_off=[off1, off2])
+    sc = Scene.load(path)
+    sc.tendons["settings"]["route_interval"] = float(route_interval)
+    hit = 0
+    for row in sc.friction:
+        if "cord" in row[:2] and any(m in row[:2] for m in SWEEP_PAIRS):
+            row[2] = float(mu)
+            hit += 1
+    if hit != len(SWEEP_PAIRS):
+        raise ValueError(f"the friction table {sc.friction}: not one cord pair for each of {SWEEP_PAIRS}")
+    sc.save(path)
+    return sc, dict(expected, layout=L, mu=float(mu))
 
 
 def mk2_lay(f):

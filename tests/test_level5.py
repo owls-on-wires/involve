@@ -129,6 +129,40 @@ each cycle, and the drift:
                            unwrap at each home
     test_5_4_runtime       both runs' CPU, the wall of both at once
 
+Rung 5.5 - design sweeps (stop conditions B.1, B.2; B.3 side load and
+B.4 firmware-in-the-loop deferred by the owner's decision of
+2026-11-08).  Fourteen runs at level5.CYCLE_STEP in SWEEP_WORKERS forked
+processes at once (the fixture sweep_runs): level5.mk2_sweep at each of
+B.1's lip frictions (0.05 - 0.15 by 0.01; the design's firmware, its
+timeouts as the power-offs) and level5.mk2_cycle with the blade up, down
+and horizontal.
+
+    test_5_5_sweep_statics the extension's cruise torque, where the motor
+                           is under its limit, within 20 % of mechanics'
+                           L.drum_torque_run at the same friction (A.3
+                           across the sweep), rising with the friction
+    test_5_5_sweep_limit   where the run current meets the driver's limit
+                           (the cruise torque's crossing of
+                           L.motor_torque_limit, from the run's own torque
+                           against mechanics') against mechanics'; every
+                           friction above it stalls the drum short of the
+                           lock with the motor at its limit, none below
+    test_5_5_sweep_jam     each friction's outcome - locked, timed out
+                           creeping, or stalled (the firmware's own stall
+                           test) - and "a section stops while the drum
+                           turns" (A.1's in step through every stroke);
+                           the design's friction locks; once a friction
+                           fails to lock no higher one does; every run
+                           comes home after the press
+    test_5_5_sweep_routes  A.8 on every sweep run, but for the explained
+                           hub unwrap
+    test_5_5_orientation   B.2: blade up, down and horizontal - the lock
+                           (B seated, loaded, in the firmware's window; C -
+                           F carrying nothing), in step, home (lip and
+                           tops within A.6's bands, strings under the LED
+                           spring), the route events as 5.2
+    test_5_5_runtime       every run's CPU; the wall of all at once
+
 Rung 5.D - mk2's design decisions from 5.1 and 5.2 (radiant-strike-mk2/
 GOAL.md's design record, "Involve rung 5.D"), checked on the design
 without a run:
@@ -1973,3 +2007,300 @@ def test_5_4_runtime(cycles_runs):
     w = cycles_runs["full"]["both_wall"]
     print(f"  both at once: wall {w:.1f} s")
     assert w < RUNTIME_WALL_54
+
+
+
+# ---------------------------------------------------------------------------
+# Rung 5.5 - design sweeps: friction (B.1) and orientation (B.2)
+# ---------------------------------------------------------------------------
+# B.1: "a friction sweep (lip friction 0.05 -> 0.15 in steps of 0.01) reporting where the run current
+# meets the driver limit and where the cascade jams; the result recorded in mk2's GOAL.md against its
+# open 'Friction' item".  level5.mk2_sweep(mu): the design's cycle, the cords' friction over every lip
+# and fairlead at mu, the firmware the design's (built for 0.05) and its own timeouts as the power-offs.
+# Nothing in a scene says whether the stack locks: each run's outcome is read off it -
+#   locked     B's collar on its land, loaded, when the firmware cuts the power (A.1's seat);
+#   timed out  the drum still turning (the firmware's stall test has not fired) but B short of its
+#              land when EXTEND_TIMEOUT_MS cuts the power - the firmware faults;
+#   stalled    the firmware's stall test fires before B lands: the drum advanced under STALL_COUNTS in
+#              STALL_MS - the cascade jammed, the motor held at its limit.
+# "A section stops while the drum turns" is A.1's in step broken (a section's own travel off B's by
+# IN_STEP while the others move): held on every frame of every run.
+# B.2: "blade down, blade up, blade horizontal: the cycle completes in all three" - rung 5.2's cycle
+# (level5.mk2_cycle(blade=...)) with the exporter's gravity turned.
+STALL_COUNTS = ENCODER_COUNTS   # counts: the firmware's stall test - no encoder progress (under one count)
+                          # for STALL_MS (radiant_strike_mk2.ino; config.h's STALL_MS)
+SWEEP_WORKERS = 8         # processes at once: the container's memory limit (20 GiB cgroup, the main
+                          # session's note of 2026-11-07) against a sweep run's peak RSS (~1.4 GB measured,
+                          # rung 5.5's probe) - 8 x 1.4 GB leaves room for everything else; the box has 20 CPUs
+BLADES = ("up", "down", "horizontal")   # B.2's three orientations (the exporter's scene.BLADE keys)
+RUNTIME_WALL_55 = 1200.0  # s: the rung's budget (20 min) for the fourteen runs at once; recorded, the test
+                          # bounds it
+
+
+def _mech_at(mu):
+    """mechanics derived at lip friction `mu` (the prototype's resin fit, as
+    the exporter's layout): the design's own model at the swept friction."""
+    mech = level5._mk2().mechanics
+    return mech.derive(fit=mech.load_params().resin_fit_clearance, overrides={"lip_friction": float(mu)})
+
+
+@pytest.fixture(scope="module")
+def sweep_runs():
+    """Rung 5.5's runs, all at level5.CYCLE_STEP, SWEEP_WORKERS at once in
+    forked processes (the scenes written here first, one at a time - the
+    exporter is not run twice at once; the longest, the sweep's, first):
+    {"sweep": {mu: run}, "blade": {orientation: run}, "wall": s}, each run
+    as _cycle's (its phases "ph", its reading "rd": _sweep_reading)."""
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+    jobs = {}
+    for mu in level5.sweep_mus():
+        sc, ans = level5.mk2_sweep(mu)
+        jobs[("sweep", mu)] = (sc, ans, os.path.join(OUT, f"mk2_sweep_mu{mu:g}"))
+    for b in BLADES:
+        sc, ans = level5.mk2_cycle(blade=b)
+        jobs[("blade", b)] = (sc, ans, os.path.join(OUT, "mk2_cycle" + (f"_{b}" if b != "up" else "")))
+    w0 = time.time()
+    with ProcessPoolExecutor(max_workers=SWEEP_WORKERS, mp_context=mp.get_context("fork")) as pool:
+        futs = {k: pool.submit(_cycles_job, sc.path, out) for k, (sc, ans, out) in jobs.items()}
+        res = {k: f.result() for k, f in futs.items()}
+    wall = time.time() - w0
+    runs = {"sweep": {}, "blade": {}, "wall": wall}
+    for (kind, key), (sc, ans, out) in jobs.items():
+        meta, d = load_tendon(res[(kind, key)]["r"]["tendon"])
+        run = dict(res[(kind, key)], sc=sc, ans=ans, meta=meta, d=d)
+        run["ph"] = _phases(run)
+        run["rd"] = _sweep_reading(run)
+        runs[kind][key] = run
+    return runs
+
+
+def _sweep_reading(run):
+    """One run's B.1 / B.2 readings: the in-step worst (A.1, every frame),
+    the lock at the power cut (B's gap and force, C - F's forces), the
+    firmware's stall test before B lands (the first time the drum's count
+    advanced under STALL_COUNTS over STALL_MS while powered, from the ramp's
+    end; None if never), the drum's speed at the cut, the extension's
+    cruise torque (_phases' mask; None if it has no frame) and the motor's
+    peak torque before B lands, the home at the run's end (_home)."""
+    d, ph, info = run["d"], run["ph"], run["ans"]["motor"]
+    t = d["t"]
+    z = _rise(run)
+    secs = list(z)
+    own = {k: z[k] - (z[secs[i - 1]] if i else 0.0) for i, k in enumerate(secs)}
+    in_step = float(np.max([np.abs(own[k] - own["B"]) for k in secs]))
+    tol = _seat_gap(run)
+    i = ph["i_off1"]
+    st = run["meta"]["stops"]
+    gap_B, F_B = float(d["stop_gap"][i, ph["lock_i"]]), float(d["stop_force"][i, ph["lock_i"]])
+    collars = {run["sc"].scenario.stops[j]["body_b"]: float(d["stop_force"][i, j])
+               for j, n in enumerate(st) if "collar_top" in n and j != ph["lock_i"]}
+    locked = gap_B < tol and F_B > 0
+    # the firmware's stall test, before B lands: from the ramp's end (the firmware tests progress
+    # once the drum is driven) to the power cut, frames where B is still off its land
+    cnt = d["q"][:, ph["drum"]] / info["rad_per_count"]
+    win = run["ans"]["layout"].p.stall_ms * 1e-3          # config.h's STALL_MS
+    t0 = ph["t_on"] + info["accel"]
+    stall = None
+    for k in np.nonzero((t >= t0 + win) & (t <= ph["off1"]) & (d["stop_gap"][:, ph["lock_i"]] >= tol))[0]:
+        j = int(np.searchsorted(t, t[k] - win - 1e-12))
+        if abs(cnt[k] - cnt[j]) < STALL_COUNTS:
+            stall = float(t[k])
+            break
+    tau = d["drive"][:, ph["drum"]] * ph["way"]
+    before = (t > ph["t_on"]) & (t <= ph["off1"]) & (d["stop_gap"][:, ph["lock_i"]] >= tol)
+    cruise = float(tau[ph["ext"]].mean()) if ph["ext"].any() else None
+    outcome = "locked" if locked else ("stalled" if stall is not None else "timed out")
+    return dict(in_step=in_step, gap_B=gap_B, F_B=F_B, collars=collars, locked=locked, stall=stall,
+                outcome=outcome, cruise=cruise, peak_before=float(tau[before].max()) if before.any() else None,
+                drum_speed_cut=float(abs(d["v"][i, ph["drum"]])), rise_cut=float(z["B"][i]), home=_home(run))
+
+
+def _amps(L, tau):
+    """A: mechanics' motor line - the current at drum torque tau (mechanics._drive's amps())."""
+    return L.motor_i0 + (L.motor_i_stall - L.motor_i0) * tau / L.motor_tau_stall
+
+
+def _unsaturated(rd, L):
+    """The extension's cruise ran under the motor's limit (a cruise to read)."""
+    return rd["cruise"] is not None and rd["stall"] is None and rd["cruise"] < L.motor_torque_limit * (1 - STEP_TOL)
+
+
+def test_5_5_sweep_statics(sweep_runs):
+    """A.3 across B.1's sweep: at every friction whose extension cruises
+    under the motor's limit, the cruise torque within STAT_TOL of
+    mechanics' L.drum_torque_run derived at that friction (_mech_at), and
+    rising with the friction.  The sweep's table printed: friction, the
+    run's cruise torque and current against mechanics', the outcome."""
+    sw = sweep_runs["sweep"]
+    L = next(iter(sw.values()))["ans"]["layout"]
+    print(f"\n  driver limit {L.driver_limit:.3f} A = {L.motor_torque_limit:.5f} N m at the drum")
+    print("  mu    cruise N m (A)        mechanics N m (A)      gap     outcome    ext s   B short at cut mm")
+    bad, prev = [], None
+    for mu, run in sw.items():
+        rd, Lm = run["rd"], _mech_at(mu)
+        ok = _unsaturated(rd, L)
+        ext = run["ph"]["t_lock"] - run["ph"]["t_on"] if rd["locked"] and run["ph"]["t_lock"] else None
+        c = rd["cruise"]
+        print(f"  {mu:.2f}  " + (f"{c:.5f} ({_amps(L, c):.3f})" if c is not None else " " * 16) +
+              f"   {Lm.drum_torque_run:.5f} ({Lm.motor_current_run:.3f})   " +
+              (f"{(c / Lm.drum_torque_run - 1) * 100:+5.1f} %" if ok else "  limit") +
+              f"   {rd['outcome']:9s}  " + (f"{ext:.3f}" if ext else "  -  ") +
+              f"   {rd['gap_B'] * 1e3:.4f}")
+        if ok:
+            if abs(c / Lm.drum_torque_run - 1) >= STAT_TOL or (prev is not None and c <= prev):
+                bad.append(mu)
+            prev = c
+    assert prev is not None, "no friction cruised under the motor's limit"
+    assert not bad, bad
+
+
+def test_5_5_sweep_limit(sweep_runs):
+    """Where the run current meets the driver's limit (B.1).  The run's
+    crossing: its cruise torque against mechanics' at the highest friction
+    that still cruises under the limit (the run / mechanics ratio, which
+    the sweep shows near constant), carried along mechanics' own curve to
+    the limit - bisected on _mech_at; mechanics' crossing the same at ratio
+    1.  The run's must sit inside the band A.3's 20 % on the torque gives
+    mechanics' (the frictions where mechanics x (1 -+ STAT_TOL) meets the
+    limit), and must explain the jams: every friction above it stalls
+    short of the lock with the motor at its limit, every one below it does
+    not stall (the motor's limit is what stops the stack, nothing else)."""
+    sw = sweep_runs["sweep"]
+    mus = sorted(sw)
+    L = sw[mus[0]]["ans"]["layout"]
+    lim = L.motor_torque_limit
+    under = [m for m in mus if _unsaturated(sw[m]["rd"], L)]
+    m_hi = under[-1]
+    ratio = sw[m_hi]["rd"]["cruise"] / _mech_at(m_hi).drum_torque_run
+
+    def cross(k, lo=level5.SWEEP_MU[0], hi=level5.SWEEP_MU[1]):
+        """mu at which k x mechanics' cruise torque meets the limit (within
+        the sweep: mechanics refuses a layout far outside it - its cords'
+        safety factor)."""
+        for _ in range(40):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if k * _mech_at(mid).drum_torque_run < lim else (lo, mid)
+        return 0.5 * (lo + hi)
+    mu_run, mu_mech = cross(ratio), cross(1.0)
+    band = (cross(1.0 + STAT_TOL), cross(1.0 - STAT_TOL))
+    print(f"\n  the run current meets the driver's limit ({L.driver_limit:.3f} A, {lim:.5f} N m) at lip friction "
+          f"{mu_run:.4f} (the run's cruise {ratio:.4f} x mechanics' at {m_hi:.2f}); mechanics at {mu_mech:.4f} "
+          f"(A.3's band {band[0]:.4f} - {band[1]:.4f})")
+    for m in mus:
+        rd = sw[m]["rd"]
+        when = "-" if rd["stall"] is None else f"{rd['stall']:.3f} s"
+        print(f"  {m:.2f}: {rd['outcome']:9s} stall {when}; "
+              f"motor's peak before B lands {rd['peak_before']:.5f} N m ({rd['peak_before'] / lim * 100:.1f} % of the "
+              f"limit); B {rd['rise_cut'] * 1e3:.2f} mm at the cut")
+    wrong = [m for m in mus if (m > mu_run) != (sw[m]["rd"]["stall"] is not None)]
+    at_limit = [m for m in mus if sw[m]["rd"]["stall"] is not None and sw[m]["rd"]["peak_before"] < lim * (1 - STEP_TOL)]
+    assert band[0] < mu_run < band[1]
+    assert not wrong, f"a stall that is not the motor's limit, or a friction over the limit that ran: {wrong}"
+    assert not at_limit, f"stalled under the motor's limit: {at_limit}"
+
+
+def test_5_5_sweep_jam(sweep_runs):
+    """B.1's jam.  Each friction's outcome (locked / timed out / stalled:
+    _sweep_reading) and A.1's in step on every frame of every run - no
+    section stops while the drum turns, at any friction: the cascade's
+    sections stay tied to each other by their chains however rough the
+    lips (a jam is the whole stack and the drum stopping together, the
+    motor at its limit: test_5_5_sweep_limit).  The design's friction
+    (the params' lip_friction) locks; once a friction fails to lock, no
+    rougher one does; and every run comes home after the press - B's
+    base on its lip within HOME_LIP_TOL at the run's end (the retraction
+    recovers a jammed stroke).  The tops' flush and the strings at home
+    printed (A.6 itself is the design's, rung 5.2)."""
+    sw = sweep_runs["sweep"]
+    mus = sorted(sw)
+    L = sw[mus[0]]["ans"]["layout"]
+    bad, seen_fail = [], False
+    for m in mus:
+        run = sw[m]
+        rd, h, ph = run["rd"], run["rd"]["home"], run["ph"]
+        lip = h["gap"][run["meta"]["stops"][ph["home_i"][0]]]
+        flush = max((abs(h["rise"][k] - h["rise"]["B"]) for k in h["rise"] if k != "B"))
+        seg = run["meta"]["segments"]
+        Ts = float(h["T"][[j for j, s_ in enumerate(seg) if s_.startswith("S_")]].max())
+        print(f"  {m:.2f}: {rd['outcome']:9s} in step {rd['in_step'] * 1e3:.3f} mm; at the cut B {rd['gap_B'] * 1e3:.4f} mm "
+              f"off its land ({rd['F_B']:.2f} N), drum {rd['drum_speed_cut']:.3f} rad/s; home: lip {lip * 1e3:.4f} mm, "
+              f"worst top {flush * 1e3:.4f} mm, strings {Ts:.3f} N")
+        if rd["in_step"] >= IN_STEP or lip >= HOME_LIP_TOL or ph["t_home"] is None:
+            bad.append(m)
+        if seen_fail and rd["locked"]:
+            bad.append(m)
+        seen_fail |= not rd["locked"]
+    first = next((m for m in mus if not sw[m]["rd"]["locked"]), None)
+    first_stall = next((m for m in mus if sw[m]["rd"]["stall"] is not None), None)
+    print(f"  the design's lip friction {L.p.lip_friction:g} locks; the first that does not lock {first}; the first "
+          f"that stalls {first_stall}")
+    assert sw[min(mus, key=lambda m: abs(m - L.p.lip_friction))]["rd"]["locked"]
+    assert not bad, bad
+
+
+def test_5_5_sweep_routes(sweep_runs):
+    """A.8 / A.9 on every sweep run, as test_5_2_routes: the route events
+    silent but for the explained hub unwrap (route_unwrap on an ACE_i drum
+    node after the press, by under the cord's diameter)."""
+    bad = []
+    for key, run in list(sweep_runs["sweep"].items()) + list(sweep_runs["blade"].items()):
+        ev = run["r"]["events"]
+        d_cord = float(run["sc"].tendons["cables"][0]["diameter"])
+        other = [e for e in ev if not (e.monitor == "route_unwrap" and e.cable.startswith("ACE_") and e.body == "Drum"
+                                        and e.detail.get("node") == 0 and e.t > run["ph"]["press"]
+                                        and abs(e.detail.get("wound", 1.0)) < d_cord)]
+        print(f"  {key}: {len(ev)} events, {len(ev) - len(other)} the explained hub unwrap")
+        bad += other
+    assert bad == []
+
+
+def test_5_5_orientation(sweep_runs):
+    """B.2: the cycle completes with the blade up, down and horizontal -
+    rung 5.2's cycle (the firmware's windows, the design's friction), the
+    exporter's gravity turned.  In each: A.1's in step on every frame; the
+    lock by the firmware's power cut (B's collar on its land, carrying the
+    lock's pull; C - F carrying nothing - the play accepted as designed);
+    home by the run's end (B's base on its lip within HOME_LIP_TOL, every
+    top flush with B's within HOME_FLUSH_TOL, the strings under the LED
+    spring's pull).  Read at the scene's step: B.2 asks whether the cycle
+    completes, and test_5_2_half_step holds the step's effect on home
+    under HOME_STEP_TOL (the design's orientation).  The times and cruise
+    torques printed against blade up's (gravity is ~0.3 N of the stack's
+    in-pull against ~2.9 N of spring and sheath)."""
+    bl = sweep_runs["blade"]
+    up = bl["up"]
+    L = up["ans"]["layout"]
+    bad = []
+    for b, run in bl.items():
+        rd, ph, h = run["rd"], run["ph"], run["rd"]["home"]
+        lip = h["gap"][run["meta"]["stops"][ph["home_i"][0]]]
+        flush = max((abs(h["rise"][k] - h["rise"]["B"]) for k in h["rise"] if k != "B"))
+        seg = run["meta"]["segments"]
+        Ts = float(h["T"][[j for j, s_ in enumerate(seg) if s_.startswith("S_")]].max())
+        ext = ph["t_lock"] - ph["t_on"] if ph["t_lock"] else float("nan")
+        ret = ph["t_home"] - ph["press"] if ph["t_home"] else float("nan")
+        print(f"\n  blade {b} (gravity {run['sc'].scenario.gravity}): in step {rd['in_step'] * 1e3:.3f} mm; lock B "
+              f"{rd['gap_B'] * 1e3:.5f} mm, {rd['F_B']:.2f} N, C - F max |F| {max(abs(v) for v in rd['collars'].values()):.2g} N; "
+              f"extension {ext:.4f} s, retraction {ret:.4f} s (blade up "
+              f"{up['ph']['t_lock'] - up['ph']['t_on']:.4f} / {up['ph']['t_home'] - up['ph']['press']:.4f}); cruise "
+              f"{rd['cruise']:.5f} N m (up {up['rd']['cruise']:.5f}); home lip {lip * 1e3:.4f} mm, worst top "
+              f"{flush * 1e3:.4f} mm, strings {Ts:.3f} N (LED spring {L.spring_force:.3f})")
+        if not (rd["locked"] and max(abs(v) for v in rd["collars"].values()) < NO_LOAD and rd["in_step"] < IN_STEP
+                and ph["t_home"] is not None and lip < HOME_LIP_TOL and flush < HOME_FLUSH_TOL
+                and Ts < L.spring_force):
+            bad.append(b)
+    assert set(bl) == set(BLADES)
+    assert not bad, bad
+
+
+def test_5_5_runtime(sweep_runs):
+    """Every run's CPU (BLAS at one thread each) and the wall of all at
+    once, under RUNTIME_WALL_55."""
+    for kind in ("sweep", "blade"):
+        for key, run in sweep_runs[kind].items():
+            r = run["r"]
+            print(f"  {kind} {key}: {r['substeps']} steps; CPU {run['cpu']:.1f} s (wall {run['wall']:.1f}); Newton "
+                  f"{r['newton_iters']}, halvings {r['halvings']}; span checks {r['route_cpu']:.1f} s")
+    print(f"  all at once ({SWEEP_WORKERS} workers): wall {sweep_runs['wall']:.1f} s")
+    assert sweep_runs["wall"] < RUNTIME_WALL_55
