@@ -105,6 +105,30 @@ frictionless model run (mechanics' assumptions for L.tip_hit_give).
     test_5_3_routes        A.8 silent on all three runs
     test_5_3_runtime       each run's CPU
 
+Rung 5.4 - three full cycles without drift (A.7, A.9): level5.mk2_cycles -
+mk2 as designed driven by its motor through three cycles in one run, each
+5.2's cycle with 5.3's tip push while LOCKED; at the scene's step and half
+of it, the two runs in two processes at once.  Every 5.2 / 5.3 check on
+each cycle, and the drift:
+
+    test_5_4_cascade       A.1 each cycle: in step; at each lock B seated,
+                           C - F off by lock_take_up's S within 20 %
+    test_5_4_windings      A.2 each cycle: payout / intake against
+                           mechanics and the geometry, strings slack
+    test_5_4_statics       A.3 each cycle: cruise torques and peak; the
+                           chains under each push against L.chain_peak
+    test_5_4_timing        A.4 each cycle, converged
+    test_5_4_push          A.5 each cycle: the give bounded, the return,
+                           the give the same every cycle
+    test_5_4_home          A.6 each cycle, converged
+    test_5_4_drift         A.7: per-segment rest lengths, node slides and
+                           drum wound lengths at each cycle's lock, push and
+                           home identical cycle to cycle within DRIFT_TOL;
+                           the drum's home within a count (the re-zero)
+    test_5_4_routes        A.8 / A.9: silent but for the explained hub
+                           unwrap at each home
+    test_5_4_runtime       both runs' CPU, the wall of both at once
+
 Rung 5.D - mk2's design decisions from 5.1 and 5.2 (radiant-strike-mk2/
 GOAL.md's design record, "Involve rung 5.D"), checked on the design
 without a run:
@@ -1434,3 +1458,518 @@ def test_5_3_runtime(push_run, push_shim_run, push_mu0_run):
               f"{'1 thread' if run['pinned'] else 'unpinned'}; load {run['load'][0]:.1f}); Newton "
               f"{r['solver'].newton_iters}, halvings {r['solver'].halvings}")
         assert run["cpu"] < RUNTIME_CPU
+
+
+# ---------------------------------------------------------------------------
+# Rung 5.4 - three full cycles without drift (stop conditions A.7, A.9)
+# ---------------------------------------------------------------------------
+# level5.mk2_cycles: mk2 as designed, at home, driven by its motor through level5.CYCLES full
+# cycles in one run - each extend onto the lands, power cut (LOCKED), rung 5.3's tip hit in and
+# out, the button, retract onto the home stops, power cut (RETRACTED), the button again.  The
+# schedule is mk2_cycle's and mk2_push's, repeated: times only.  A.7: "steps 1 - 6 repeated three
+# times without any cable accumulating displacement" - every check rungs 5.2 and 5.3 make on one
+# cycle made on each (the 5.2 checks on its cycle, the 5.3 checks on its push), and the drift
+# itself: each cord's per-segment rest lengths (a cord creeping through a via, a wrap or an anchor
+# moves rest length from one segment to the next), its node slides and the drums' wound lengths
+# (the anchor turns) at each cycle's corresponding states identical cycle to cycle.  At the scene's
+# step and half of it, the two runs side by side in two processes (the rung's wall time is the
+# half step's); A.4's times and A.6's home read converged from the two (richardson), as in 5.2.
+DRIFT_TOL = 0.1e-3        # m: A.7 as the rung states it for the tendon mode - each cable's per-segment
+                          # unstretched lengths and anchor turns identical cycle to cycle within 0.1 mm (the
+                          # particle solver's "within 1 particle spacing", its route resolution; 0.1 mm is A.6's
+                          # resolution of where a section comes to rest, HOME_LIP_TOL)
+ENCODER_COUNTS = 1.0      # counts: the firmware re-zeroes its count at each home stall (homed(): counts =
+                          # -HOME_OVER_COUNTS); the scene writes the profile's slow-downs by the drum's absolute
+                          # angle (scene._motor_drive), which is the firmware's while each home stall lands within
+                          # the encoder's own resolution, one count, of the first cycle's home
+RUNTIME_WALL_54 = 900.0   # s: the rung's runtime budget (15 min, both runs in parallel: the wall is the half
+                          # step's) - the tendon mode's "a stroke in a few minutes"; recorded, the test bounds it
+
+
+def _cycles_job(path, out):
+    """One run of a rung 5.4 scene in a worker process (fork): BLAS at one
+    thread, run_tendon; returns what the tests read besides the arrays
+    (the solver itself does not cross the process boundary)."""
+    import contextlib
+    try:
+        from threadpoolctl import threadpool_limits
+        limit = threadpool_limits(limits=1)
+    except ImportError:
+        limit = contextlib.nullcontext()
+    sc = Scene.load(path)
+    with limit:
+        c0, w0 = time.process_time(), time.time()
+        r = run_tendon(sc, out, quiet=True)
+        cpu, wall = time.process_time() - c0, time.time() - w0
+    s = r["solver"]
+    return dict(cpu=cpu, wall=wall, load=os.getloadavg(), pinned=not isinstance(limit, contextlib.nullcontext),
+                r=dict(events=r["events"], substeps=r["substeps"], frames=r["frames"], route_cpu=r["route_cpu"],
+                       route_checks=r["route_checks"], tendon=r["tendon"], newton_iters=s.newton_iters,
+                       halvings=s.halvings))
+
+
+@pytest.fixture(scope="module")
+def cycles_runs():
+    """The rung's two runs: mk2 as designed through level5.CYCLES cycles at
+    level5.CYCLE_STEP and at half of it, each in its own process at once
+    (the scenes are written here first: the exporter is not run twice at
+    the same time).  {"full": run, "half": run}, each run as _cycle's
+    with "cyc", the per-cycle phases (_cycle_phases)."""
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+    jobs = {}
+    for key, h in (("full", level5.CYCLE_STEP), ("half", level5.CYCLE_STEP / 2)):
+        tag = "" if key == "full" else f"_h{h * 1e3:g}ms"
+        sc, ans = level5.mk2_cycles(step=h, name=f"L5_mk2_cycles{level5.CYCLES}{tag}")
+        jobs[key] = (sc, ans, os.path.join(OUT, f"mk2_cycles{level5.CYCLES}{tag}"))
+    w0 = time.time()
+    with ProcessPoolExecutor(max_workers=2, mp_context=mp.get_context("fork")) as pool:
+        futs = {k: pool.submit(_cycles_job, sc.path, out) for k, (sc, ans, out) in jobs.items()}
+        res = {k: f.result() for k, f in futs.items()}
+    wall = time.time() - w0
+    runs = {}
+    for k, (sc, ans, out) in jobs.items():
+        meta, d = load_tendon(res[k]["r"]["tendon"])
+        run = dict(res[k], sc=sc, ans=ans, meta=meta, d=d, both_wall=wall)
+        run["cyc"] = _cycle_phases(run)
+        runs[k] = run
+    return runs
+
+
+def _cycle_phases(run):
+    """[one dict a cycle]: _phases' readings (the motor's start, the
+    power-offs, the press, the lock's and home's arrivals, the slow
+    approach's start, the cruise masks, i_off1) for each cycle of a rung
+    5.4 run, every one found from the scene's schedule (ans["cycles"]) and
+    the run's own stops as _phases finds them; besides: the push's frames
+    (_push_frames' pre / held / after: before the ramp, the last under the
+    whole push, the last before the press) and i_end, the cycle's last
+    frame (before the next press, or the run's end)."""
+    sc, d, meta, info = run["sc"], run["d"], run["meta"], run["ans"]["motor"]
+    t = d["t"]
+    tol = _seat_gap(run)
+    st = meta["stops"]
+    lock_i = st.index("A.land_bottom|B.collar_top")
+    home_i = [st.index("Foot.lip_top|B.base"), st.index("A.top|F.tip_under")]
+    drum = next(b for b in sc.bodies if b.name == "Drum")
+    J = float(np.asarray(drum.inertia)[2][2])
+    mot = next(dr for dr in sc.drives if dr.type == "motor")
+    tau_m = J * mot.noload_speed / mot.stall_torque
+    k = meta["dofs"].index("Drum")
+    pos = d["q"][:, k] / info["rad_per_count"]
+    cyc = run["ans"]["cycles"]
+    last = lambda x: int(np.searchsorted(t, x - 1e-12)) - 1       # the last frame before time x
+    out = []
+    for n, c in enumerate(cyc):
+        t_end = cyc[n + 1]["t_on"] if n + 1 < len(cyc) else float(t[-1]) + 1.0
+        i_on, i_press = int(np.searchsorted(t, c["t_on"])), int(np.searchsorted(t, c["press"]))
+        t_lock = _cross(t, d["stop_gap"][:, lock_i], i_on, tol)
+        homes = [x for x in (_cross(t, d["stop_gap"][:, j], i_press, tol) for j in home_i) if x is not None]
+        t_home = min(homes) if homes else None
+        ext = ((t > c["t_on"] + info["accel"] + SETTLE_TAU * tau_m)
+               & (pos < info["FULL_TRAVEL_COUNTS"] - info["LEDGE_WINDOW_COUNTS"] - info["RAMP_COUNTS"])
+               & (t < (t_lock if t_lock is not None else c["off1"])))
+        ret = ((t > c["press"] + info["accel"] + SETTLE_TAU * tau_m) & (pos > 2 * info["RAMP_COUNTS"])
+               & (t < (t_home if t_home is not None else c["off2"])))
+        t_slow = _cross(t, pos - info["HOME_APPROACH_COUNTS"], i_press, 0.0)
+        pz = c["push"]
+        out.append(dict(t_on=c["t_on"], off1=c["off1"], press=c["press"], off2=c["off2"], t_end=t_end,
+                        t_lock=t_lock, t_home=t_home, t_slow=t_slow, ext=ext, ret=ret, drum=k, way=info["way"],
+                        tau_m=tau_m, i_on=i_on, i_off1=int(np.searchsorted(t, c["off1"])) - 1,
+                        i_end=last(t_end) if n + 1 < len(cyc) else len(t) - 1,
+                        push=None if pz is None else dict(pre=last(pz["t_on"]), held=last(pz["t_off"]),
+                                                          after=last(c["press"])),
+                        lock_i=lock_i, home_i=home_i))
+    return out
+
+
+def _cycle_reading(run, c):
+    """_reading's quantities for one cycle `c` (_cycle_phases): the stroke
+    times, the cruise torques, the home at the cycle's last frame (B's base
+    off its lip, the tops against B's, the tip's force on A's top)."""
+    d, meta = run["d"], run["meta"]
+    i = c["i_end"]
+    z = _rise(run)
+    tau = d["drive"][:, c["drum"]] * c["way"]
+    lip = meta["stops"][c["home_i"][0]]
+    tip = meta["stops"][c["home_i"][1]]
+    gap = dict(zip(meta["stops"], d["stop_gap"][i].tolist()))
+    force = dict(zip(meta["stops"], d["stop_force"][i].tolist()))
+    out = {"extension": c["t_lock"] - c["t_on"], "retraction": c["t_home"] - c["press"],
+           "tau_run": float(tau[c["ext"]].mean()), "tau_retract": float(-tau[c["ret"]].mean()),
+           "lip": gap[lip], "tip_force": force[tip]}
+    for k, v in z.items():
+        if k != "B":
+            out[f"flush_{k}"] = float(v[i] - z["B"][i])
+    return out
+
+
+def test_5_4_cascade(cycles_runs):
+    """A.1 in every cycle, as test_5_2_cascade: each moving section's own
+    travel in step with B's within IN_STEP at every frame of the three
+    cycles but the pushes' (there each section gives by its own chain's
+    compliance: A.5, test_5_4_push); at each lock's power cut B on its land,
+    loaded, every collar above off its land by lock_take_up's S (with the
+    joints' drag) within SEAT_TAKEUP_TOL, carrying nothing."""
+    tk = level5._mk2().lock_take_up("mk2", joint_drag=True)
+    bad = []
+    for key, run in cycles_runs.items():
+        d = run["d"]
+        z = _rise(run)
+        secs = list(z)
+        own = {k: z[k] - (z[secs[i - 1]] if i else 0.0) for i, k in enumerate(secs)}
+        off_all = np.max([np.abs(own[k] - own["B"]) for k in secs], axis=0)
+        # A.1's "in step" is the cascade's: the sections driven through the stroke.  Under the tip
+        # push (A.5, the locked stack loaded down its axis, the motor off) each section gives by its
+        # own chain's compliance - unequal by design, the give is the lock's stiffness and is
+        # test_5_4_push's - so the push's frames (its ramp in to the end of its hold after) are
+        # A.5's, not A.1's; the most a section goes out of step there is printed
+        t = d["t"]
+        pushing = np.zeros(len(t), bool)
+        for c in run["ans"]["cycles"]:
+            pushing |= (t >= c["push"]["t_on"]) & (t <= c["push"]["t_end"])
+        off = np.where(pushing, 0.0, off_all)
+        i = int(np.argmax(off))
+        print(f"\n  {key}: in step worst {off[i] * 1e3:.4f} mm at t {d['t'][i]:.4f} s (under the pushes "
+              f"{off_all[pushing].max() * 1e3:.4f} mm, A.5's)")
+        if not off.max() < IN_STEP:
+            bad.append((key, "in step"))
+        tol = _seat_gap(run)
+        for n, c in enumerate(run["cyc"]):
+            k = c["i_off1"]
+            row = []
+            for j, name in enumerate(run["meta"]["stops"]):
+                if "collar_top" not in name:
+                    continue
+                sec = run["sc"].scenario.stops[j]["body_b"]
+                g, F = float(d["stop_gap"][k, j]), float(d["stop_force"][k, j])
+                if sec == "B":
+                    row.append(f"B {g * 1e3:.4f} mm {F:.2f} N")
+                    if not (g < tol and F > 0):
+                        bad.append((key, n + 1, name))
+                    continue
+                S = tk[sec]["S"]
+                row.append(f"{sec} {(g / S - 1) * 100:+.1f} %")
+                if not (abs(g - S) < SEAT_TAKEUP_TOL * S and abs(F) < NO_LOAD):
+                    bad.append((key, n + 1, name))
+            print(f"  cycle {n + 1} lock (t {d['t'][k]:.3f} s): " + "; ".join(row))
+    assert not bad, bad
+
+
+def test_5_4_windings(cycles_runs):
+    """A.2 in every cycle, as test_5_2_windings: from the cycle's start to
+    where the drum has turned the design's stroke (routes.drum_angle at f 1
+    less f 0, the angle by the drum's own frame - each cycle starts within
+    a count of the first: test_5_4_drift), each winding's payout / intake
+    within WINDING_TOL of mechanics' L.drum_payout / L.drive_intake and of
+    the design's geometry (level5.drum_path at f 0 and f 1); the strings
+    carrying nothing in the extension once the drum has paid out the pull
+    the previous home left in them (their stretch at the cycle's start:
+    cycles 2 and 3 start from a home stall, not the lay - see the
+    comment), never tighter than they started, and L.string_bias slack
+    within BIAS_TOL at the stroke's angle."""
+    import routes
+    run = cycles_runs["full"]
+    L, d, meta = run["ans"]["layout"], run["d"], run["meta"]
+    ang = math.radians(routes.drum_angle(L, 1.0) - routes.drum_angle(L, 0.0))
+    lay0, lay1 = level5.mk2_lay(0.0), level5.mk2_lay(1.0)
+    seg = meta["segments"]
+    sk = [j for j, s_ in enumerate(seg) if s_.startswith("S_")]
+    geo = {}
+    for dn in meta["drums"]:
+        cab = dn.split(":")[0]
+        g0, g1 = level5.drum_path(lay0, cab), level5.drum_path(lay1, cab)
+        geo[cab] = (g0["wound"] + g0["free"]) - (g1["wound"] + g1["free"])
+    bad = []
+    for n, c in enumerate(run["cyc"]):
+        q = d["q"][:, c["drum"]]
+        rng = np.arange(c["i_on"], c["i_off1"])
+        i = int(rng[np.nonzero(c["way"] * q[rng] >= abs(ang))[0][0]]) - 1
+        w = float((abs(ang) - c["way"] * q[i]) / (c["way"] * (q[i + 1] - q[i])))
+        at = lambda v: float(v[i] + w * (v[i + 1] - v[i]))
+        i0 = c["i_on"]
+        worst = {"mech": 0.0, "geo": 0.0}
+        for m, dn in enumerate(meta["drums"]):
+            cab = dn.split(":")[0]
+            path = d["wound"][:, m] + d["length"][:, seg.index(f"{cab}:0")] + d["length"][:, seg.index(f"{cab}:1")]
+            kind = cab.split("_")[0]
+            sg = 1.0 if kind == "S" else -1.0
+            got = sg * (path[i0] - at(path))
+            mech = (L.drum_payout if kind == "S" else L.drive_intake) * 1e-3
+            for nm, ref in (("mech", mech), ("geo", sg * geo[cab])):
+                worst[nm] = max(worst[nm], abs(got - ref))
+                if not abs(got - ref) < WINDING_TOL:
+                    bad.append((n + 1, cab, nm))
+        # The strings' window.  Cycle 1 starts from the exporter's snug lay; cycles 2 and 3 from the
+        # previous home, where the slow approach's stall left the strings pulling (~0.42 N, under the
+        # LED spring: test_5_4_home) and the no-back held it.  That pull is the home's, not the
+        # extension's: the drum pays it out within its first turn of a degree or so (the first frame
+        # after the press reads part of it).  So the strings are held slack from where the drum has
+        # paid out their stretch at the start (each string's length less rest length there, the
+        # run's own state) - every frame of the extension after it - and never tighter than they
+        # started anywhere in it (the extension adds no tension to them)
+        i_pre = c["i_on"] - 1
+        sdr = [m for m, dn in enumerate(meta["drums"]) if dn.startswith("S_")]
+        stretch = max(0.0, max(float(d["length"][i_pre, [j for j, s_ in enumerate(seg) if s_.startswith(cab + ":")]].sum()
+                                     - d["rest"][i_pre, [j for j, s_ in enumerate(seg) if s_.startswith(cab + ":")]].sum())
+                               for cab in {meta["drums"][m].split(":")[0] for m in sdr}))
+        paid = np.min(np.abs(d["wound"][:, sdr] - d["wound"][i_pre, sdr]), axis=1)
+        ext_all = (d["t"] > c["t_on"]) & (d["t"] <= c["t_lock"])
+        ext = ext_all & (paid > stretch)
+        Ts = float(d["tension"][ext][:, sk].max())
+        T0 = float(d["tension"][i_pre, sk].max())
+        if not float(d["tension"][ext_all][:, sk].max()) <= T0 + NO_LOAD:
+            bad.append((n + 1, "strings tightened"))
+        sl = []
+        for cab in sorted({s_.split(":")[0] for s_ in seg if s_.startswith("S_")}):
+            ks = [j for j, s_ in enumerate(seg) if s_.startswith(cab + ":")]
+            slack = at(d["rest"][:, ks].sum(1) - d["length"][:, ks].sum(1))
+            sl.append(slack)
+            if not abs(slack - L.string_bias * 1e-3) < BIAS_TOL:
+                bad.append((n + 1, cab, "bias"))
+        if not Ts < STRING_SLACK * L.run_hub_tension:
+            bad.append((n + 1, "strings loaded"))
+        print(f"\n  cycle {n + 1}: windings worst {worst['mech'] * 1e3:.4f} mm off mechanics, {worst['geo'] * 1e3:.4f} "
+              f"off the geometry; strings {T0 * 1e3:.4g} mN at the start (its stretch {stretch * 1e3:.4f} mm paid out by "
+              f"t {d['t'][int(np.nonzero(ext)[0][0])]:.4f} s), at most {Ts * 1e3:.3g} mN in the extension after (bound "
+              f"{STRING_SLACK * L.run_hub_tension * 1e3:.3g}); slack at L.turns {min(sl) * 1e3:.4f} - "
+              f"{max(sl) * 1e3:.4f} mm (L.string_bias {L.string_bias:.4f})")
+    assert not bad, bad
+
+
+def test_5_4_statics(cycles_runs):
+    """A.3 in every cycle, as test_5_2_statics: the cruise torques within
+    STAT_TOL of L.drum_torque_run / L.drum_torque_retract, the extension's
+    cruise peak within STAT_TOL of mechanics' running peak; the run's peak
+    outside the pushes under L.cord_peak, and under the push each chain's
+    peak within STAT_TOL of L.chain_peak (test_5_3_load_path's); every
+    cord under its working strength throughout; the motor never over its
+    limit."""
+    run = cycles_runs["full"]
+    L, d, ans = run["ans"]["layout"], run["d"], run["ans"]
+    seg = run["meta"]["segments"]
+    want_peak = max(L.run_chain_tension, L.run_hub_tension)
+    t = d["t"]
+    pushing = np.zeros(len(t), bool)
+    for c in ans["cycles"]:
+        pushing |= (t >= c["push"]["t_on"]) & (t <= c["push"]["t_end"])
+    bad = []
+    for n, c in enumerate(run["cyc"]):
+        tau = d["drive"][:, c["drum"]] * c["way"]
+        t_ext, t_ret = float(tau[c["ext"]].mean()), float(-tau[c["ret"]].mean())
+        pk = float(d["tension"][c["ext"]].max())
+        i = c["push"]["held"]
+        chains = {}
+        for ch, want in L.chain_peak.items():
+            got = 0.0
+            for cab in ans["roles"]:
+                for j, u in enumerate(ans["runs"][cab]):
+                    if u.split("#")[0] == ch:
+                        got = max(got, float(d["tension"][i, seg.index(f"{cab}:{j}")]))
+            chains[ch] = got / want - 1
+            if not abs(got / want - 1) < STAT_TOL:
+                bad.append((n + 1, ch))
+        print(f"\n  cycle {n + 1}: cruise {t_ext:.5f} N m ({(t_ext / L.drum_torque_run - 1) * 100:+.1f} % of "
+              f"L.drum_torque_run), retraction {t_ret:+.5f} ({(t_ret / L.drum_torque_retract - 1) * 100:+.1f} %); "
+              f"cruise peak {pk:.3f} N ({(pk / want_peak - 1) * 100:+.1f} %); under the push chains "
+              + ", ".join(f"{k} {v * 100:+.1f} %" for k, v in chains.items()))
+        if not abs(t_ext / L.drum_torque_run - 1) < STAT_TOL:
+            bad.append((n + 1, "run torque"))
+        if not abs(t_ret - L.drum_torque_retract) < STAT_TOL * abs(L.drum_torque_retract):
+            bad.append((n + 1, "retract torque"))
+        if not abs(pk / want_peak - 1) < STAT_TOL:
+            bad.append((n + 1, "cruise peak"))
+    peak = float(d["tension"][~pushing].max())
+    lim = L.p.string_break_strength / L.p.string_safety_factor
+    Tpk = float(d["tension"].max())
+    # the motor's own torque only while it is powered (with the power cut the drum's "drive" is
+    # the no-back's holding reaction, not the motor's: test_5_2_statics)
+    on = np.zeros(len(t), bool)
+    for c in run["cyc"]:
+        on |= ((t > c["t_on"]) & (t <= c["off1"])) | ((t > c["press"]) & (t <= c["off2"]))
+    mpk = float(np.abs(d["drive"][on, run["cyc"][0]["drum"]]).max())
+    print(f"  outside the pushes the peak {peak:.3f} N (L.cord_peak {L.cord_peak:.3f}); every cord's peak {Tpk:.3f} N "
+          f"(working strength {lim:.3f}); the motor's peak {mpk:.5f} N m (limit {L.motor_torque_limit:.5f})")
+    assert peak < L.cord_peak and Tpk < lim and mpk <= L.motor_torque_limit * (1 + 1e-12)
+    assert not bad, bad
+
+
+def test_5_4_timing(cycles_runs):
+    """A.4 in every cycle, as test_5_2_timing: each cycle's extension and
+    retraction, Richardson-converged from the two steps, within TIME_TOL of
+    L.extension_time / L.retraction_time; the step's effect on each within
+    TIME_STEP_TOL (test_5_2_half_step's)."""
+    a = [_cycle_reading(cycles_runs["full"], c) for c in cycles_runs["full"]["cyc"]]
+    b = [_cycle_reading(cycles_runs["half"], c) for c in cycles_runs["half"]["cyc"]]
+    L = cycles_runs["full"]["ans"]["layout"]
+    bad = []
+    for n, (x, y) in enumerate(zip(a, b)):
+        te, tr = float(richardson(x["extension"], y["extension"])), float(richardson(x["retraction"], y["retraction"]))
+        print(f"\n  cycle {n + 1}: extension {x['extension']:.5f} / {y['extension']:.5f} s -> {te:.4f} "
+              f"({(te / L.extension_time - 1) * 100:+.1f} % of {L.extension_time:.4f}); retraction {x['retraction']:.5f} / "
+              f"{y['retraction']:.5f} -> {tr:.4f} ({(tr / L.retraction_time - 1) * 100:+.1f} % of {L.retraction_time:.4f})")
+        for k, v, want in (("extension", te, L.extension_time), ("retraction", tr, L.retraction_time)):
+            if not abs(v / want - 1) < TIME_TOL:
+                bad.append((n + 1, k))
+            if not abs(y[k] / x[k] - 1) < TIME_STEP_TOL:
+                bad.append((n + 1, k, "step"))
+    assert not bad, bad
+
+
+def test_5_4_push(cycles_runs):
+    """A.5 in every cycle, as test_5_3_give / _return on the design's
+    friction: the give at rest under the whole push positive and under (1
+    + GIVE_TOL) x L.tip_hit_give; after it the tip back within RETURN_TOL
+    of where it stood, B back on its land and loaded, the drum unmoved
+    (the no-back), the stack at rest; and the give the same each cycle
+    within PLAY_GIVE_TOL of the first's (a lock that loosened cycle by
+    cycle would give more)."""
+    bad = []
+    for key, run in cycles_runs.items():
+        d, meta, L = run["d"], run["meta"], run["ans"]["layout"]
+        want = L.tip_hit_give * 1e-3
+        kt = meta["dofs"].index(run["ans"]["cycles"][0]["push"]["body"])
+        lock = meta["stops"].index("A.land_bottom|B.collar_top")
+        g1 = None
+        for n, c in enumerate(run["cyc"]):
+            fr = c["push"]
+            q = d["q"][:, kt]
+            give, back = float(q[fr["pre"]] - q[fr["held"]]), float(q[fr["after"]] - q[fr["pre"]])
+            g1 = give if g1 is None else g1
+            moved = float(np.abs(d["q"][fr["pre"]:fr["after"] + 1, c["drum"]] - d["q"][fr["pre"], c["drum"]]).max())
+            g, F = float(d["stop_gap"][fr["after"], lock]), float(d["stop_force"][fr["after"], lock])
+            vh, va = _settled(run, fr["held"]), _settled(run, fr["after"])
+            print(f"\n  {key} cycle {n + 1}: give {give * 1e3:.4f} mm ({(give / want - 1) * 100:+.1f} % of "
+                  f"L.tip_hit_give; {(give / g1 - 1) * 100:+.3f} % of cycle 1's); after {back * 1e3:+.4f} mm; B "
+                  f"{g * 1e3:.2g} mm {F:.2f} N; drum moved {moved:.2g} rad; speeds {vh:.2g} / {va:.2g}")
+            if not (vh < SETTLED_SPEED and va < SETTLED_SPEED and 0.0 < give < (1 + GIVE_TOL) * want
+                    and abs(back) < RETURN_TOL and g < SEAT_GAP and F > 0 and moved < DRUM_HELD
+                    and abs(give / g1 - 1) < PLAY_GIVE_TOL):
+                bad.append((key, n + 1))
+    assert not bad, bad
+
+
+def test_5_4_home(cycles_runs):
+    """A.6 in every cycle, as test_5_2_home: at each cycle's end (RETRACTED,
+    the power cut, before the next press) B's base on its lip within
+    HOME_LIP_TOL and every top flush with B's within HOME_FLUSH_TOL, read
+    converged (richardson of the two steps); at each step the strings
+    under the LED spring's pull and the home stops carrying no more than
+    the stack's own in-pull (no cord clamping it home)."""
+    full, half = cycles_runs["full"], cycles_runs["half"]
+    bad = []
+    for n, (cf, ch) in enumerate(zip(full["cyc"], half["cyc"])):
+        a, b = _cycle_reading(full, cf), _cycle_reading(half, ch)
+        keys = ["lip"] + [k for k in a if k.startswith("flush")]
+        conv = richardson({k: a[k] for k in keys}, {k: b[k] for k in keys})
+        worst = max(keys[1:], key=lambda k: abs(conv[k]))
+        print(f"\n  cycle {n + 1}: lip {a['lip'] * 1e3:.4f} / {b['lip'] * 1e3:.4f} -> {conv['lip'] * 1e3:.4f} mm; worst "
+              f"top {worst[6:]} {a[worst] * 1e3:+.4f} / {b[worst] * 1e3:+.4f} -> {conv[worst] * 1e3:+.4f} mm")
+        if not (conv["lip"] < HOME_LIP_TOL and abs(conv[worst]) < HOME_FLUSH_TOL):
+            bad.append((n + 1, "A.6"))
+        for key, run, c in (("full", full, cf), ("half", half, ch)):
+            L, meta, sc, d = run["ans"]["layout"], run["meta"], run["sc"], run["d"]
+            i = c["i_end"]
+            seg = meta["segments"]
+            sk = [j for j, s_ in enumerate(seg) if s_.startswith("S_")]
+            Ts = float(d["tension"][i, sk].max())
+            G = -float(sc.scenario.gravity[2])
+            # the stack's own in-pull: the exporter's tip load (the LED spring and the sheath; the
+            # push table is zero here) and the moving sections' weights
+            inpull = (-sum(float(np.interp(d["t"][i], [r[0] for r in ld["force"]], [r[3] for r in ld["force"]]))
+                           for ld in sc.scenario.loads)
+                      + sum(b_.mass * G for b_ in sc.bodies if b_.kind == "slide"))
+            held = float(d["stop_force"][i, c["home_i"][0]] + d["stop_force"][i, c["home_i"][1]])
+            print(f"    {key}: strings at most {Ts:.4f} N (LED spring {L.spring_force:.4f}); home stops {held:.4f} N "
+                  f"against the in-pull {inpull:.4f}")
+            if not (Ts < L.spring_force and held <= inpull + NO_LOAD):
+                bad.append((n + 1, key))
+    assert not bad, bad
+
+
+def _states(run):
+    """{state: [per cycle: {"rest": per segment m, "slide": per inner node
+    m, "wound": per drum node m, "drum": rad}]} at the cycle's
+    corresponding states: "lock" at the lock's power cut, "pushed" under
+    the whole push at rest, "home" at the cycle's end."""
+    d = run["d"]
+    out = {"lock": [], "pushed": [], "home": []}
+    for c in run["cyc"]:
+        for st, i in (("lock", c["i_off1"]), ("pushed", c["push"]["held"]), ("home", c["i_end"])):
+            out[st].append({"rest": d["rest"][i], "slide": d["s"][i], "wound": d["wound"][i],
+                            "drum": float(d["q"][i, c["drum"]])})
+    return out
+
+
+def test_5_4_drift(cycles_runs):
+    """A.7: no cord accumulates displacement through its vias, wraps and
+    drum.  At each cycle's lock (the power cut), under its push and at its
+    home (the cycle's end), every cable's per-segment rest lengths, its
+    node slides (the cord moved through each via and wrap since the lay)
+    and the drums' wound lengths (the anchor turns) are each cycle's as
+    the first's within DRIFT_TOL - at both steps.  The drum's home angle
+    each cycle within ENCODER_COUNTS of the first's (the firmware's re-zero
+    at each home stall is then its absolute angle: the scene's duty_cap).
+    Printed beside: the change from the exporter's lay to the first home
+    (the first cycle's shake-down, which A.7 does not judge - the lay is
+    no cycle's state: frictionless statics, snug strings) and each worst
+    segment."""
+    bad = []
+    for key, run in cycles_runs.items():
+        meta, info = run["meta"], run["ans"]["motor"]
+        seg, nodes = meta["segments"], meta["inner_nodes"]
+        S = _states(run)
+        cpr = abs(info["rad_per_count"])
+        for st, rows in S.items():
+            for n in range(1, len(rows)):
+                dr = np.abs(rows[n]["rest"] - rows[0]["rest"])
+                ds = np.abs(rows[n]["slide"] - rows[0]["slide"])
+                dw = np.abs(rows[n]["wound"] - rows[0]["wound"])
+                dq = abs(rows[n]["drum"] - rows[0]["drum"]) / cpr
+                print(f"  {key} {st} cycle {n + 1} - 1: rest {dr.max() * 1e3:.5f} mm ({seg[int(np.argmax(dr))]}), "
+                      f"slides {ds.max() * 1e3:.5f} mm ({nodes[int(np.argmax(ds))]}), wound {dw.max() * 1e3:.5f} mm, "
+                      f"drum {dq:.4f} counts")
+                if not (dr.max() < DRIFT_TOL and ds.max() < DRIFT_TOL and dw.max() < DRIFT_TOL):
+                    bad.append((key, st, n + 1))
+                if st == "home" and not dq < ENCODER_COUNTS:
+                    bad.append((key, "re-zero", n + 1))
+        d = run["d"]
+        dr0 = np.abs(S["home"][0]["rest"] - d["rest"][0])
+        print(f"  {key} lay -> home 1 (shake-down, not judged): rest {dr0.max() * 1e3:.4f} mm "
+              f"({seg[int(np.argmax(dr0))]}); drum at home {S['home'][0]['drum'] / cpr:+.4f} counts from the lay")
+    assert not bad, bad
+
+
+def test_5_4_routes(cycles_runs):
+    """A.8 / A.9 through the three cycles, as test_5_2_routes: the route
+    events silent but for the one explained (rung 5.2's design record): at
+    each home landing the hub's drive cords go a hair past their anchors
+    (route_unwrap on an ACE_i drum node, after a retraction's press, by
+    under the cord's diameter)."""
+    bad = []
+    for key, run in cycles_runs.items():
+        ev = run["r"]["events"]
+        d_cord = float(run["sc"].tendons["cables"][0]["diameter"])
+        rets = [(c["press"], c["t_end"]) for c in run["cyc"]]
+        for e in ev[:12]:
+            print(f"  {key}: {e}")
+        other = [e for e in ev if not (e.monitor == "route_unwrap" and e.cable.startswith("ACE_")
+                                        and e.body == "Drum" and e.detail.get("node") == 0
+                                        and any(a < e.t <= b for a, b in rets)
+                                        and abs(e.detail.get("wound", 1.0)) < d_cord)]
+        print(f"  {key}: {len(ev)} events, {len(ev) - len(other)} the explained hub unwrap")
+        bad += other
+    assert bad == []
+
+
+def test_5_4_runtime(cycles_runs):
+    """The two runs' CPU (BLAS at one thread each) and the wall of both at
+    once, under RUNTIME_WALL_54."""
+    for key, run in cycles_runs.items():
+        r = run["r"]
+        print(f"\n  {key}: {r['substeps']} steps, {r['frames']} frames; CPU {run['cpu']:.1f} s (wall {run['wall']:.1f}; "
+              f"BLAS {'1 thread' if run['pinned'] else 'unpinned'}; load {run['load'][0]:.1f}); span checks "
+              f"{r['route_checks']} in {r['route_cpu']:.1f} s; Newton {r['newton_iters']}, halvings {r['halvings']}")
+    w = cycles_runs["full"]["both_wall"]
+    print(f"  both at once: wall {w:.1f} s")
+    assert w < RUNTIME_WALL_54

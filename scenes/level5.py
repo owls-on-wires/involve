@@ -40,6 +40,14 @@ pairs.  No particle lay.
                          held PUSH_HOLD after - the lock's give and its
                          return (stop condition A.5)
 
+    mk2_cycles(n)        rung 5.4: n full cycles of mk2 driven by its motor -
+                         each extend onto the lands, power cut (LOCKED),
+                         5.3's tip push in and out, the button, retract
+                         onto the home stops, power cut (RETRACTED), the
+                         button again - one scene, the schedule
+                         mk2_cycle's and mk2_push's repeated; the power-offs
+                         and presses from the time windows only
+
     mk2_lay(f)           mk2's routes laid at extension f (no stroke)
     drum_path(path, c)   A.2's reference: the design's own winding
                          geometry in an exported scene - the helix from a
@@ -231,6 +239,74 @@ def mk2_push(step=CYCLE_STEP, route_interval=ROUTE_INTERVAL, variant=None, name=
     push = dict(t_on=t_on, t_full=t_full, t_off=t_off, t_free=t_free, t_end=duration, force=P,
                 body=tip["body"], power_off=off1)
     return sc, dict(expected, layout=L, push=push)
+
+
+# Rung 5.4: three full cycles (stop condition A.7, "steps 1 - 6 repeated three times").
+CYCLES = 3
+
+
+def mk2_cycles(n=CYCLES, step=CYCLE_STEP, route_interval=ROUTE_INTERVAL, variant=None, name=None, push=True):
+    """Rung 5.4's scene: mk2 (or its `variant`) at home, driven by its motor
+    through `n` full cycles, each exactly as rungs 5.2 and 5.3 drive one:
+    the extension from the settle (cycle 1) or the press (cycles 2 on),
+    the power cut (1 + TIME_WINDOW) x L.extension_time after its start
+    (LOCKED: the no-back holds); with `push`, 5.3's tip hit from
+    PUSH_WAIT after the cut - ramped in over PUSH_RAMP, held PUSH_HOLD,
+    ramped out, held PUSH_HOLD more; the button pressed when that is over
+    (STALL_MS after the cut without the push, as mk2_cycle); the
+    retraction onto the home stops, the power cut (1 + TIME_WINDOW) x
+    L.retraction_time after the press (RETRACTED); the button pressed
+    STALL_MS after that to start the next cycle; the run ends STALL_MS
+    after the last cut.  The schedule is times only - the firmware's
+    windows and the user's button - never where anything stops or how far
+    it moves; every cycle's numbers are the first's.  Returns (Scene,
+    answer) as mk2_cycle, the answer's "cycles" a list of one dict a
+    cycle: {t_on (the stroke's start), off1, push (mk2_push's schedule,
+    or None), press, off2}."""
+    ex = _mk2()
+    L = ex.layout("mk2", variant)
+    stall = L.p.stall_ms * 1e-3
+    P = tip_hit_force() if push else None
+    cyc, presses, offs = [], [], []
+    t_on = ex.SETTLE
+    for k in range(int(n)):
+        off1 = t_on + (1 + TIME_WINDOW) * L.extension_time
+        if push:
+            p_on = off1 + PUSH_WAIT
+            pz = dict(t_on=p_on, t_full=p_on + PUSH_RAMP, t_off=p_on + PUSH_RAMP + PUSH_HOLD,
+                      t_free=p_on + 2 * PUSH_RAMP + PUSH_HOLD, t_end=p_on + 2 * PUSH_RAMP + 2 * PUSH_HOLD,
+                      force=P, power_off=off1)
+            press = max(off1 + stall, pz["t_end"])
+        else:
+            pz, press = None, off1 + stall
+        off2 = press + (1 + TIME_WINDOW) * L.retraction_time
+        cyc.append(dict(t_on=t_on, off1=off1, push=pz, press=press, off2=off2))
+        offs += [off1, off2]
+        presses.append(press)
+        t_on = off2 + stall
+        if k < n - 1:
+            presses.append(t_on)                # the button again: RETRACTED -> EXTENDING
+    duration = offs[-1] + stall
+    name = name or (f"L5_mk2_cycles{n}" + ("" if push else "_nopush") + (f"_{variant}" if variant else ""))
+    path, expected = ex.export("mk2", f0=0.0, tendons=True, step=step, name=name, drive="motor", press=presses,
+                               duration=duration, power_off=offs, variant=variant)
+    sc = Scene.load(path)
+    sc.tendons["settings"]["route_interval"] = float(route_interval)
+    if push:
+        tip = sc.scenario.loads[0]              # the exporter's tip load (as mk2_push)
+        assert tip["body"] == L.secs[-1].letter, tip
+        u = np.asarray(tip["force"][0][1:4], float)
+        u = u / np.linalg.norm(u)
+        tab = [[0.0, 0.0, 0.0, 0.0]]
+        for c in cyc:
+            pz = c["push"]
+            pz["body"] = tip["body"]
+            tab += [[pz["t_on"], 0.0, 0.0, 0.0], [pz["t_full"], *(P * u)], [pz["t_off"], *(P * u)],
+                    [pz["t_free"], 0.0, 0.0, 0.0]]
+        tab.append([duration, 0.0, 0.0, 0.0])
+        sc.scenario.loads.append({"body": tip["body"], "point": list(tip["point"]), "force": tab})
+    sc.save(path)
+    return sc, dict(expected, layout=L, cycles=cyc)
 
 
 def mk2_lay(f):

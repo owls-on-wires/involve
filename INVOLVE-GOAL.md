@@ -414,7 +414,7 @@ route model cannot answer is a close-up run of the particle solver.
 | 5.2 | The torque–speed motor drives the drum (its line and torque limit from the design); the stroke ends on the stops (face pairs); slide friction at the lands | A.1–A.4, A.6, A.8 - passed by the main session's ruling of 2026-11-09 on A.1–A.4, A.8 (variant cycle_fixes); A.6 a recorded finding (lip ~0.12 / D's top ~-0.22 mm converged against 0.1 / 0.2; rung 5.2r). Since rung 5.D (2026-11-09) on mk2 AS DESIGNED (no cycle_fixes), every check against mechanics directly: A.6 passes converged (lip 0.0041, worst top +0.055 mm) |
 | 5.D | mk2's design decisions on 5.1 / 5.2 (lock play accepted; winding fit, loads corrected; spare turns grooved; homing: lip, back-off, slow approach) | 5.1 and 5.2 on the new design at their bounds against mechanics (5.1's angle-driven seat one-sided, times converged - the rulings of 2026-11-09); mk2's design check deferred (owner) |
 | 5.3 | Lock, the no-back law, a 30 N tip push | A.5 - passed 2026-11-09 (A.5 as restated: the 20 % against `L.tip_hit_give` on the frictionless model run, -5.2 %; the design's friction gives 42.7 % less, bounded by it - a finding on mechanics' model; the lock's play costs +0.024 % of the give) |
-| 5.4 | Three full cycles | A.7, A.9 |
+| 5.4 | Three full cycles: 5.2's motor cycle with 5.3's tip push while LOCKED, three times in one run (`level5.mk2_cycles`), at the scene's step and half of it | A.7, A.9 - passed 2026-11-09 (mk2 as designed: every 5.2 / 5.3 check on each cycle; per-segment rest lengths, node slides and drum wound lengths cycle to cycle within 0.0124 mm against 0.1; no route event) |
 | 5.5 | A friction sweep; blade down, up and horizontal (gravity's direction); a cut cable | B.1, B.2 (B.3 side load and B.4 firmware deferred: later, if needed) |
 
 The old level 5 (tier 2 on the particle solver, rungs 5.2's free
@@ -4683,4 +4683,85 @@ it (friction can only hold back) with its gap recorded, the chains'
 tensions under the push held to mechanics' frictional statics at A.3's
 20 %.  Nothing was loosened to pass: the as-designed give misses the
 20 % band and the test says so and prints it.
+
+### Rung 5.4 - three full cycles without drift (2026-11-09; passed)
+
+Built: mk2's exporter takes `press` as a list (`scene._motor_drive`,
+mk2 side, its own commit): the presses alternate retract / extend as the
+firmware's button does from LOCKED and RETRACTED, `power_off` one a
+stroke, each stroke ramped from MIN_PWM as the first; the single-press
+scenes of 5.2 / 5.3 are byte-identical (scene.json hashed before and
+after).  `scenes/level5.mk2_cycles(n=CYCLES=3)`: mk2 as designed, from
+home, each cycle 5.2's cycle with 5.3's tip push while LOCKED - extend
+from the settle (cycle 1) or the press, power cut at (1 + TIME_WINDOW)
+x `L.extension_time`, the push from PUSH_WAIT after the cut (ramp,
+hold, ramp out, hold), the button when the push is over, retract, power
+cut at (1 + TIME_WINDOW) x `L.retraction_time`, the button STALL_MS
+later.  Times only.  `tests/test_level5.py` test_5_4_*: the two runs
+(1 ms and 0.5 ms) in two forked processes at once (the fixture
+cycles_runs); every check of 5.2 and 5.3 on each cycle; the drift.  No
+package file changed.
+
+Two checks restated for several cycles, and why (neither loosened):
+- A.1's "in step" is held on every frame but the pushes': under the
+  30 N push the locked stack gives by each chain's own compliance,
+  unequal by design (3.81 mm out of step under it) - that is A.5's
+  give, held by test_5_4_push.  Outside the pushes 0.40 mm (1 mm).
+- A.2's "strings carry no tension during extension": cycles 2 and 3
+  start from a home stall, which leaves the strings pulling 0.42 N (A.6:
+  under the LED spring's 0.90; the no-back holds it), not from the lay.
+  The first frame after the press read 159 mN of it.  The strings are
+  held slack from where the drum has paid out their stretch at the
+  cycle's start (the run's own state: 0.015 mm, within ~1 ms) and never
+  tighter than they started anywhere in the extension.  After it they
+  carry 0.17 uN against the 59 mN bound, every cycle.
+
+The drum's duty cap is by its absolute angle; the firmware re-zeroes its
+count at each home stall (homed()).  Every home stall landed within
+0.017 count of the first (ENCODER_COUNTS 1), so the two are the same to
+the encoder's resolution (test_5_4_drift holds it).
+
+Measured (tests/test_level5.py -k test_5_4, '9 passed, 27 deselected,
+22 warnings in 623.25s (0:10:23)'), cycles 1 / 2 / 3:
+- A.7, the drift (cycle n against cycle 1, the worst of any segment,
+  node or drum): at the lock 0.0040 / 0.0022 mm, under the push 0.0124
+  / 0.0124 mm, at home 0.0057 / 0.0047 mm (1 ms); 0.0008 / 0.0027 /
+  0.0028 mm worst at 0.5 ms; DRIFT_TOL 0.1 mm.  Nothing accumulates: the
+  cycle-3 differences are no larger than cycle 2's.  The lay to the
+  first home (the shake-down, the lay's frictionless statics giving way
+  to the stuck tensions) moves 0.074 mm (S_0:3) - printed, not judged.
+- A.1 at each lock: B seated (22.8 - 23.0 N), C - F +1.2 / -5.1 / -7.2
+  / -8.0 % of lock_take_up's S, the same each cycle to 0.2 %.  At 0.5 ms
+  -0.3 / -7.5 / -9.9 / -10.8 %.
+- A.2: payout and intake within 0.08 mm of mechanics and the geometry
+  (0.000 in cycle 1; cycles 2 and 3 start from the home stall's angle,
+  0.017 count off the lay's); slack at L.turns 14.32 mm against
+  string_bias 12.53 (+1.79, as 5.2).
+- A.3: cruise 0.09778 N m (-5.5 %), retraction -0.00647 (-9.2 %), the
+  cruise peak 7.077 N (-3.0 %), identical each cycle; the chains under
+  each push -1.1 to -1.2 % of `L.chain_peak`; outside the pushes the
+  peak 11.06 N (L.cord_peak 35.49), every cord under 35.06 N (74 N its
+  working share), the motor at its 0.1377 N m limit only at the stalls.
+- A.4, converged: extension 1.9856 / 1.9855 / 1.9855 s (-0.2 %),
+  retraction 1.2611 / 1.2680 / 1.2707 s (-16.9 / -16.5 / -16.3 %).
+  The retraction's step effect changes sign after cycle 1 (1.27266 ->
+  1.26690 in cycle 1, 1.26747 -> 1.26773 in cycle 2): later cycles
+  start from a home whose rest depends on the step.  Under
+  TIME_STEP_TOL, but the Richardson reading there is not asymptotic.
+- A.5 on every push: give 9.958 / 9.944 / 9.943 mm (1 ms; -0.14 / -0.16
+  % of cycle 1's, PLAY_GIVE_TOL 1 %), 9.971 / 9.969 / 9.974 at 0.5 ms;
+  the tip back within 0.013 mm, B reseated, the drum unmoved.
+- A.6, converged: lip 0.0041 / 0.0052 / 0.0055 mm, worst top F +0.055 /
+  +0.062 / +0.064 mm (0.1 / 0.2).  The step from cycle 2 to 3 is a third
+  of the step from 1 to 2, so the readings settle rather than build up.
+  Strings at home 0.42 - 0.43 N; the home stops carry 0 N against the
+  stack's in-pull of 3.20 N.
+- A.8 / A.9: no route event at either step in three cycles (5.2's
+  explained hub unwrap did not fire either), no design event: nothing
+  for mk2's GOAL.md to explain.
+- CPU: 1 ms 396.1 s (16280 steps, 29 halvings), 0.5 ms 616.3 s (32502
+  steps); span checks 109 s of each; the wall of both at once 617 s,
+  RUNTIME_WALL_54 900 s.  That is 24 - 38 s of CPU a simulated second:
+  the half step is the rung's cost.  Retraction and home are the only
+  readings that need it.
 
