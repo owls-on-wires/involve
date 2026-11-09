@@ -6,6 +6,7 @@ split back into cable and body by the scene's names (a part naming
 neither is kept as `where`)."""
 
 import csv
+import math
 import re
 
 _PAIR = re.compile(r"(\w+)=(\S+)")
@@ -17,9 +18,12 @@ def _num(v):
     except ValueError:
         pass
     try:
-        return float(v)
+        x = float(v)
     except ValueError:
         return v
+    # JSON has no inf or nan (route_through_body writes depth=inf for a
+    # segment wholly inside a part): keep those as the text written
+    return x if math.isfinite(x) else v
 
 
 def read_events(path, cables=(), bodies=()):
