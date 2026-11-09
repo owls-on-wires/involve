@@ -37,7 +37,9 @@ scene.lock_take_up - never read off a run): mk2_run, shared by the rest.
     test_5_1_runtime       the run's CPU (target 5 min), BLAS at 1 thread
 
 Rung 5.2 - mk2 driven by its own motor through one cycle (extend, power
-cut, press, retract, power cut): level5.mk2_cycle.  A.1 - A.4, A.6, A.8.
+cut, press, retract, power cut): level5.mk2_cycle.  A.1 - A.4, A.8;
+A.6 a recorded finding (the main session's ruling of 2026-11-09, rung
+5.2r: home's rest, step-converged, misses A.6 - for rung 5.D).
 The design as it is shows two faults at home (the tip lands before B
 reaches its lip; the two-way no-back holds the home stall in the
 strings) and mechanics two model errors (joint friction against the
@@ -57,8 +59,12 @@ noback_one_way); test_5_2_home_finding holds the design to its faults.
                            own; the peak under L.cord_peak; the motor's
                            peak against its limit
     test_5_2_timing        A.4 stroke times within 20 %
-    test_5_2_home          A.6 B on its lip, tops flush, strings under the
-                           LED spring's pull, no cord clamping home
+    test_5_2_home          A.6, a FINDING: the home gaps Richardson-
+                           extrapolated from 1 and 0.5 ms (converged)
+                           miss A.6's 0.1 / 0.2 mm - asserted, so the test
+                           fails the day the design homes within A.6;
+                           strings under the LED spring's pull and no
+                           cord clamping home still held
     test_5_2_home_finding  the design: tip first, the stall held
     test_5_2_routes        A.8 silent but for the hub's explained unwrap
     test_5_2_step          the 1 ms step against 0.2 ms
@@ -67,6 +73,8 @@ noback_one_way); test_5_2_home_finding holds the design to its faults.
                            effect bounded (A.6's margins not resolved:
                            recorded), the landings' peaks printed
     test_5_2_runtime       both runs' CPU
+    test_5_2r_richardson   the converged-reading helper (richardson) on
+                           forward Euler, a known first-order error
 """
 
 import math
@@ -519,6 +527,28 @@ def _cross(t, g, i0, tol):
     return float(t[k - 1] + (t[k] - t[k - 1]) * (g[k - 1] - tol) / (g[k - 1] - g[k]))
 
 
+def richardson(coarse, fine, ratio=2.0, order=1):
+    """A converged reading of an end-state quantity from two runs at steps
+    h and h / ratio (rung 5.2r, the main session's ruling of 2026-11-09:
+    A.6 read off one step passed through discretization error).  With the
+    error leading as C h^order, g(h) = g* + C h^p and g(h/r) = g* + C
+    (h/r)^p, so g* = g(h/r) + (g(h/r) - g(h)) / (r^p - 1) - first order
+    at r = 2: g* = 2 g(h/2) - g(h).  `coarse` and `fine` are scalars,
+    arrays or dicts of them (the same keys: _reading's output); returns
+    the same shape.  It is only as good as its order: rung 5.2's home
+    gaps moved by a ratio 0.41 a halving (first order: 0.5), so the
+    first-order g* sits a little short of the 3-step geometric figure
+    (lip 0.122 against 0.115 mm) - both on the same side of A.6.  A
+    reading whose two runs disagree in sign of change with a third is no
+    asymptotic reading at all; a later rung that needs the margin should
+    take a third step and check the ratio."""
+    if isinstance(coarse, dict):
+        return {k: richardson(coarse[k], fine[k], ratio, order) for k in coarse}
+    if isinstance(coarse, np.ndarray) or isinstance(fine, np.ndarray):
+        coarse, fine = np.asarray(coarse, float), np.asarray(fine, float)
+    return fine + (fine - coarse) / (ratio ** order - 1.0)
+
+
 def _phases(run):
     """The run's phases from the scene's own schedule and the run's stops:
     the motor's start, its power-offs and the press (the scene's duty
@@ -838,27 +868,38 @@ def _reading(run):
     return out
 
 
-def test_5_2_home(cycle_run):
-    """A.6 (cycle_fixes): home is found.  At the run's end - the motor
-    stalled on the home stops and its power cut - B's base on the foot's
-    lip within 0.1 mm; every other section's top flush with B's within
-    0.2 mm (its rise from home within that of B's); and no cable pulling
-    the stack home above the LED spring's pull.  The tip's stop on A's
-    top is printed (home_lip puts the lip where B stands when the tip
-    lands: both close together, or nearly).
+def test_5_2_home(cycle_run, cycle_half_run):
+    """A.6 (cycle_fixes) - a RECORDED FINDING, not a pass (the main
+    session's ruling of 2026-11-09, rung 5.2r; mk2's GOAL.md, "mk2
+    driven by its motor", item 9).  Home: B's base on the foot's lip
+    within HOME_LIP_TOL, every other top flush with B's within
+    HOME_FLUSH_TOL.  At the scene's 1 ms step it held - but only through
+    the step's error: the landing is an impact (the rotor stopped by the
+    strings, A's anchor slipping), the stack rests where the sections'
+    friction catches it, and a coarser step undershoots it (lip 0.0788 /
+    0.1003 / 0.1092 mm, D's top -0.172 / -0.198 / -0.209 mm at 1 / 0.5 /
+    0.25 ms).  So A.6 is read CONVERGED: richardson() on the 1 and 0.5
+    ms runs (the fixtures test_5_2_half_step shares).  The assertion is
+    the finding - the converged home misses A.6 (B's base more than
+    HOME_LIP_TOL off its lip, or a top more than HOME_FLUSH_TOL from
+    B's) - so this test FAILS the day the design (rung 5.D: the homing
+    geometry, the firmware's slow final approach and back-off) homes
+    within A.6, and must then become A.6's pass on a converged reading.
 
-    That last, as A.6 writes it ("no cable carrying tension above the LED
-    spring's pull"), cannot hold for the drive and the chains in a stack
-    whose lips and capstan anchors hold friction (the design record, rung
-    5.2): coming home each chain's tension sticks at its lips and A's
-    anchor wherever the stack stops (chain A-C ~2.4 N, the drive ~1.5 N
-    here; as designed too), a loop of tension closed inside the stack
-    through A's anchor - it pulls on no stop.  The property A.6 asks for -
-    no cord left pulling the stack against its home stops - is held as:
-    the blade strings (the cords that pull it home) under the LED spring's
-    pull, and the home stops together carrying no more than the stack's
-    own in-pull (the scene's tip load - the LED spring and the sheath -
-    and the moving sections' weights): no cord clamps the stack home."""
+    The rest of A.6 holds and is still asserted (at 1 ms: 0 N strings
+    and a 0.8 N tip against 3.2 N are far from any step effect): as A.6
+    writes it ("no cable carrying tension above the LED spring's pull")
+    it cannot hold for the drive and the chains in a stack whose lips and
+    capstan anchors hold friction (the design record, rung 5.2): coming
+    home each chain's tension sticks at its lips and A's anchor wherever
+    the stack stops (chain A-C ~2.4 N, the drive ~1.5 N here; as designed
+    too), a loop of tension closed inside the stack through A's anchor -
+    it pulls on no stop.  The property A.6 asks for - no cord left
+    pulling the stack against its home stops - is held as: the blade
+    strings (the cords that pull it home) under the LED spring's pull,
+    and the home stops together carrying no more than the stack's own
+    in-pull (the scene's tip load - the LED spring and the sheath - and
+    the moving sections' weights): no cord clamps the stack home."""
     run = cycle_run
     L, meta, ph = run["ans"]["layout"], run["meta"], run["ph"]
     sc = run["sc"]
@@ -866,22 +907,31 @@ def test_5_2_home(cycle_run):
     seg = meta["segments"]
     sk = [j for j, s_ in enumerate(seg) if s_.startswith("S_")]
     ck = [j for j, s_ in enumerate(seg) if not s_.startswith("S_")]
-    lip, tip = meta["stops"][ph["home_i"][0]], meta["stops"][ph["home_i"][1]]
-    print(f"\n  home: B's base {h['gap'][lip] * 1e3:.4f} mm off its lip ({h['force'][lip]:.3f} N); the tip "
-          f"{h['gap'][tip] * 1e3:.4f} mm off A's top ({h['force'][tip]:.3f} N)")
-    flush = {k: v - h["rise"]["B"] for k, v in h["rise"].items() if k != "B"}
-    print("  tops against B's: " + ", ".join(f"{k} {v * 1e3:+.4f}" for k, v in flush.items()) + " mm")
+    tip = meta["stops"][ph["home_i"][1]]
+    a, b = _reading(cycle_run), _reading(cycle_half_run)
+    keys = ["lip"] + [k for k in a if k.startswith("flush")]
+    conv = richardson({k: a[k] for k in keys}, {k: b[k] for k in keys})
+    hs = level5.CYCLE_STEP * 1e3
+    print(f"\n  home (mm)    {hs:g} ms    {hs / 2:g} ms   converged (first-order Richardson)")
+    for k in keys:
+        print(f"  {k:10s} {a[k] * 1e3:9.4f} {b[k] * 1e3:9.4f} {conv[k] * 1e3:9.4f}")
+    worst = max(keys[1:], key=lambda k: abs(conv[k]))
+    print(f"  converged: B's base {conv['lip'] * 1e3:.4f} mm off its lip (A.6 {HOME_LIP_TOL * 1e3:g}); worst top "
+          f"{worst[6:]} {conv[worst] * 1e3:+.4f} mm (A.6 {HOME_FLUSH_TOL * 1e3:g}); the tip "
+          f"{h['gap'][tip] * 1e3:.4f} mm off A's top ({h['force'][tip]:.3f} N) at {hs:g} ms")
     Ts = float(h["T"][sk].max())
     G = -float(sc.scenario.gravity[2])
     inpull = (-sum(float(ld["force"][0][3]) for ld in sc.scenario.loads)
-              + sum(b.mass * G for b in sc.bodies if b.kind == "slide"))
+              + sum(b_.mass * G for b_ in sc.bodies if b_.kind == "slide"))
+    lip = meta["stops"][ph["home_i"][0]]
     held = h["force"][lip] + h["force"][tip]
     jw = ck[int(np.argmax(h["T"][ck]))]
     print(f"  strings at most {Ts:.4f} N (LED spring {L.spring_force:.4f}); the home stops carry {held:.4f} N "
           f"against the stack's own in-pull {inpull:.4f}; the drive and chains (not held to the spring: "
           f"the docstring) at most {float(h['T'][jw]):.3f} N ({seg[jw]})")
-    assert h["gap"][lip] < HOME_LIP_TOL
-    assert max(abs(v) for v in flush.values()) < HOME_FLUSH_TOL
+    # The finding: the converged home misses A.6.  When this fails, the design homes within A.6 -
+    # rewrite the test as A.6's pass on the converged reading (rung 5.D).
+    assert conv["lip"] > HOME_LIP_TOL or abs(conv[worst]) > HOME_FLUSH_TOL
     assert Ts < L.spring_force
     assert held <= inpull
 
@@ -1000,3 +1050,34 @@ def test_5_2_runtime(cycle_run, cycle_design_run):
               f"{os.cpu_count()} cpus), span checks {r['route_checks']} in {r['route_cpu']:.1f} s; Newton "
               f"{r['solver'].newton_iters}, halvings {r['solver'].halvings}")
     assert max(cycle_run["cpu"], cycle_design_run["cpu"]) < RUNTIME_CPU_52
+
+
+def test_5_2r_richardson():
+    """richardson() on a case with a known first-order error: forward
+    Euler on y' = -y, y(0) = 1, read at t = 1 (exact e^-1; Euler's global
+    error leads as C h with C = e^-1 / 2).  From h and h / 2 the
+    first-order extrapolation must cancel the leading term: its error
+    second order - under RICH_GAIN of the fine run's own, and shrinking by
+    ~4 a halving (between 3 and 5: 4 is h^2's) - and it must reproduce a
+    reading whose error is exactly C h to roundoff.  Dicts and arrays as
+    scalars."""
+    RICH_GAIN = 0.1         # the extrapolation's error (h = 0.01, 0.005) against the 0.005 run's own: second
+                            # order leaves ~h / 2 of it (~0.004 measured), so 0.1 is loose and a sign or factor slip (error doubled) fails
+
+    def euler(h):
+        n = int(round(1.0 / h))
+        return (1.0 - h) ** n
+
+    exact = math.exp(-1.0)
+    errs = []
+    for h in (0.02, 0.01, 0.005):
+        g = richardson(euler(h), euler(h / 2))
+        errs.append(abs(g - exact))
+        print(f"  h {h:g}: Euler {euler(h) - exact:+.3e} / {euler(h / 2) - exact:+.3e}, extrapolated {g - exact:+.3e}")
+    assert errs[1] < RICH_GAIN * abs(euler(0.005) - exact)
+    assert 3.0 < errs[0] / errs[1] < 5.0 and 3.0 < errs[1] / errs[2] < 5.0
+    C = 0.3
+    assert abs(richardson(exact + C * 0.01, exact + C * 0.005) - exact) < 1e-15
+    assert abs(richardson(exact + C * 0.01 ** 2, exact + C * 0.005 ** 2, order=2) - exact) < 1e-15
+    d = richardson({"a": 1.0, "b": np.array([1.0, 2.0])}, {"a": 0.5, "b": np.array([0.5, 1.0])})
+    assert d["a"] == 0.0 and np.allclose(d["b"], [0.0, 0.0])

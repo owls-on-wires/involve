@@ -411,7 +411,7 @@ route model cannot answer is a close-up run of the particle solver.
 | Rung | Scene | Pass |
 |---|---|---|
 | 5.1 | mk2 collapsed, tendon mode: slide joints, the drum's angle prescribed over `L.turns`, every cord a route from the exporter | stop conditions A.1, A.2, A.8 |
-| 5.2 | The torque–speed motor drives the drum (its line and torque limit from the design); the stroke ends on the stops (face pairs); slide friction at the lands | A.1–A.4, A.6, A.8 - passed 2026-11-08 on variant cycle_fixes at the 1 ms step (design record; attempt 3: the cycle runs at 0.5 ms too, A.6's home margins are not resolved by the step) |
+| 5.2 | The torque–speed motor drives the drum (its line and torque limit from the design); the stroke ends on the stops (face pairs); slide friction at the lands | A.1–A.4, A.6, A.8 - passed by the main session's ruling of 2026-11-09 on A.1–A.4, A.8 (variant cycle_fixes); A.6 a recorded finding for rung 5.D: home's rest, step-converged, misses it (lip 0.0788 / 0.1003 / 0.1092 mm, D's top -0.172 / -0.198 / -0.209 mm at 1 / 0.5 / 0.25 ms; extrapolated ~0.115 / -0.216 mm against 0.1 / 0.2) - design record, rung 5.2r |
 | 5.3 | Lock, the no-back law, a 30 N tip push | A.5 |
 | 5.4 | Three full cycles | A.7, A.9 |
 | 5.5 | A friction sweep; blade down, up and horizontal (gravity's direction); a cut cable | B.1, B.2 (B.3 side load and B.4 firmware deferred: later, if needed) |
@@ -4259,7 +4259,7 @@ bit-identical to HEAD (INVOLVE_CPU=1, level1.pulley: every trajectory
 array's sha256 equal; only meta, which carries the scene's path,
 differs).
 
-### Rung 5.2 - mk2 driven by its motor: statics, timing and home (2026-11-08, passed)
+### Rung 5.2 - mk2 driven by its motor: statics, timing and home (2026-11-08; passed by the main session's ruling of 2026-11-09 on A.1-A.4, A.8; A.6 a recorded finding for rung 5.D - see rung 5.2r below)
 
 `scenes/level5.mk2_cycle` (exporter `export("mk2", tendons=True,
 drive="motor", press=..., duration=..., power_off=[...])`): the drum
@@ -4446,3 +4446,47 @@ now: every trajectory array identical, sha256 011c6996...8d80e59 both
 (the meta differs only by the scene's path).  Also: test_5_2_home_
 finding's tolerance renamed STALL_HOLD_TOL (its own reason; was
 FINDING_TOL, the same 0.2).
+
+### Rung 5.2r - rung 5.2 closed by ruling; A.6 a converged finding (2026-11-09)
+
+The main session's ruling (2026-11-09 ~00:05 UTC, under the owner's
+delegation): rung 5.2 passes on A.1-A.4 and A.8 at its variant
+cycle_fixes; A.6 (home: B's base within 0.1 mm of its lip, every top
+within 0.2 mm of B's) is NOT passed - at the 1 ms step it held only
+through the step's error (lip 0.0788 / 0.1003 / 0.1092 mm, D's top
+-0.172 / -0.198 / -0.209 mm at 1 / 0.5 / 0.25 ms; the geometric
+extrapolation ~0.115 / -0.216 mm).  It is a recorded design finding
+(mk2's GOAL.md, "mk2 driven by its motor", item 9), which rung 5.D
+fixes in the design (homing geometry, the firmware's slow final
+approach and back-off) and must then pass on a CONVERGED reading.
+
+Done (tests only; no package or mk2 file changed, so no particle
+regression):
+- `test_level5.richardson(coarse, fine, ratio=2, order=1)`: a converged
+  reading of any end-state quantity from two steps (g* = g(h/r) +
+  (g(h/r) - g(h)) / (r^p - 1); first order at r = 2: 2 g(h/2) - g(h));
+  scalars, arrays or dicts (_reading's).  For the next rungs (5.D's
+  home).  Its own check, test_5_2r_richardson: forward Euler on y' = -y
+  to t = 1 - the extrapolation's error 1.6e-5 / 3.9e-6 / 9.6e-7 from h
+  0.02 / 0.01 / 0.005 (ratio ~4: second order, the first-order term
+  cancelled), under 0.1 of the fine run's own; an exact C h (and C h^2
+  at order 2) error removed to roundoff.
+- test_5_2_home is now the finding test: from the 1 and 0.5 ms runs
+  (the fixtures test_5_2_half_step shares) it asserts the converged home
+  MISSES A.6 (lip > 0.1 mm or a top > 0.2 mm), so it fails - and must be
+  rewritten as A.6's pass - the day the design homes within A.6.  The
+  rest of A.6 as 5.2 restated it (strings under the LED spring's pull;
+  the home stops carrying no more than the stack's in-pull) still
+  asserted.  Measured (first-order Richardson from 1 / 0.5 ms): lip
+  0.1218 mm; C -0.1762, D -0.2238, E -0.1906, F -0.1218 mm (D and the lip
+  both outside; the first-order figure sits a little beyond the 3-step
+  geometric one, 0.115 / -0.216, the halving ratio being 0.41 not 0.5 -
+  same side of A.6 either way); strings 0.036 N against 0.896; stops
+  0.805 N against the in-pull 3.204 N.
+- The level 5 table row and rung 5.2's heading say "passed by the main
+  session's ruling of 2026-11-09 on A.1-A.4, A.8; A.6 a recorded finding
+  for rung 5.D".
+
+Pytest: tests/test_level5.py -k test_5_2 '11 passed, 7 deselected, 22
+warnings in 600.39s (0:10:00)' (cycle_fixes CPU 166.0 s, design 146.1 s,
+half step 221.4 s).
