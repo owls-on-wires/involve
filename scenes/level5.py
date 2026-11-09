@@ -31,6 +31,15 @@ pairs.  No particle lay.
                          the power-offs from the time windows only, never
                          from where anything stops
 
+    mk2_push(...)        rung 5.3: mk2 at home driven by its motor out onto
+                         the lands as in mk2_cycle, the power cut (LOCKED:
+                         the no-back holds the drum), then mechanics' tip
+                         hit (load_scenarios' Tip_hit, 30 N) pushed down
+                         the blade's axis on the tip: ramped in over
+                         PUSH_RAMP, held PUSH_HOLD, ramped out, and the run
+                         held PUSH_HOLD after - the lock's give and its
+                         return (stop condition A.5)
+
     mk2_lay(f)           mk2's routes laid at extension f (no stroke)
     drum_path(path, c)   A.2's reference: the design's own winding
                          geometry in an exported scene - the helix from a
@@ -135,6 +144,93 @@ def mk2_cycle(step=CYCLE_STEP, route_interval=ROUTE_INTERVAL, variant=None, name
     sc.tendons["settings"]["route_interval"] = float(route_interval)
     sc.save(path)
     return sc, dict(expected, layout=L)
+
+
+# Rung 5.3's push (stop condition A.5: "a 30 N push on the tip moves it by L.tip_hit_give", a
+# static give).  The push is a load table on the tip, not an impact: it is ramped in over
+# PUSH_RAMP and held PUSH_HOLD, so the give is read on a stack at rest; the same out.  The
+# ramp is long against the locked stack's ringing (the frictionless run, damped by nothing but
+# the cords' own damping, is at rest to 2e-6 m/s 0.1 s into its hold; the design's lips and
+# joints damp it sooner), and the test checks the stack is at rest where it reads (every
+# coordinate's speed under test_level5.SETTLED_SPEED): these numbers set when, never what.
+# PUSH_WAIT after the power cut lets the no-back take the lock's torque before the push (the cut
+# is a duty step: the drum is held from the next step).
+PUSH_RAMP = 0.2
+PUSH_HOLD = 0.3
+PUSH_WAIT = 0.05
+
+
+def tip_hit_force():
+    """N: mechanics' tip hit (load_scenarios' Tip_hit) - A.5's '30 N', the
+    load mechanics' L.tip_hit_give is worked for."""
+    mech = _mk2().mechanics
+    return float(next(s for s in mech.load_scenarios() if s.name == "Tip_hit").force)
+
+
+def mk2_push(step=CYCLE_STEP, route_interval=ROUTE_INTERVAL, variant=None, name=None, frictionless=False):
+    """Rung 5.3's scene: mk2 (or its `variant`) at home, extended by its
+    motor onto the lands as rung 5.2's cycle extends it (export(drive=
+    "motor"): the firmware's profile, its power cut at the settle + (1 +
+    TIME_WINDOW) x L.extension_time, by when it has called the lock's
+    stall - LOCKED, the no-back holding the drum), no press; then, from
+    PUSH_WAIT after the cut, the tip hit (tip_hit_force) pushed on the
+    tip down the blade's axis - the exporter's own tip load's body, point
+    and direction (scenario: the LED spring and the sheath, down the axis
+    with the blade up) - ramped in over PUSH_RAMP, held PUSH_HOLD, ramped
+    out over PUSH_RAMP and the run held PUSH_HOLD more.  Nothing in the
+    scene says how far the tip gives or what carries the push.
+    `frictionless`: mechanics' own model of the give (its unit-load
+    method, _solve_cascade at mu 0: every cord's tension uniform between
+    its anchors, nothing held back by a lip) - the lips' and fairleads'
+    friction (the scene's friction table but the anchors') and the
+    slides' drag set to 0, and the stack
+    not driven out but laid extended (the exporter's tendon export at f
+    1: every run at its frictionless static tension) with the drum held
+    at its f 1 angle, as the no-back holds it; the push from PUSH_WAIT
+    after the exporter's settle.  (Driven out by the motor with nothing
+    to damp the sections' motion but the cords' own damping, the
+    frictionless stack rang through the stroke and the lock: over 10 min
+    of CPU, the stroke's ringing no part of the question.)  Returns
+    (Scene, answer) as mk2_stroke, the answer's "push" the schedule
+    {t_on, t_full, t_off, t_free, t_end, force (N), body}."""
+    ex = _mk2()
+    L = ex.layout("mk2", variant)
+    off1 = ex.SETTLE if frictionless else ex.SETTLE + (1 + TIME_WINDOW) * L.extension_time
+    t_on = off1 + PUSH_WAIT
+    t_full = t_on + PUSH_RAMP
+    t_off = t_full + PUSH_HOLD
+    t_free = t_off + PUSH_RAMP
+    duration = t_free + PUSH_HOLD
+    name = name or "L5_mk2_push" + (f"_{variant}" if variant else "") + ("_mu0" if frictionless else "")
+    if frictionless:
+        path, expected = ex.export("mk2", f0=1.0, f1=None, tendons=True, step=step, name=name, hold=duration,
+                                   variant=variant)
+    else:
+        path, expected = ex.export("mk2", f0=0.0, tendons=True, step=step, name=name, drive="motor",
+                                   duration=duration, power_off=[off1], variant=variant)
+    sc = Scene.load(path)
+    sc.tendons["settings"]["route_interval"] = float(route_interval)
+    if frictionless:
+        # the lips' and fairleads' friction off; the anchors' (material `capstan`: the wraps round
+        # a section's wall that pin a chain there) kept - mechanics' chains end at their anchors
+        # (each stage's own spans in its unit load), and an anchor at mu 0 is no anchor at all:
+        # the chains would run through them as one cord and the cascade come apart
+        sc.friction = [[a, b, (m if "capstan" in (a, b) else 0.0)] for a, b, m in sc.friction]
+        for j in sc.tendons.get("joints", []):    # (the angle-driven export writes none: no drag)
+            if "parent" in j:                       # a slide on its parent (not the drum's hinge)
+                j["mu"], j["drag"] = 0.0, 0.0
+    tip = sc.scenario.loads[0]                  # the exporter's tip load (scenario): body, point, direction
+    assert tip["body"] == L.secs[-1].letter, tip
+    u = np.asarray(tip["force"][0][1:4], float)
+    u = u / np.linalg.norm(u)
+    P = tip_hit_force()
+    tab = [[0.0, 0.0, 0.0, 0.0], [t_on, 0.0, 0.0, 0.0], [t_full, *(P * u)], [t_off, *(P * u)],
+           [t_free, 0.0, 0.0, 0.0], [duration, 0.0, 0.0, 0.0]]
+    sc.scenario.loads.append({"body": tip["body"], "point": list(tip["point"]), "force": tab})
+    sc.save(path)
+    push = dict(t_on=t_on, t_full=t_full, t_off=t_off, t_free=t_free, t_end=duration, force=P,
+                body=tip["body"], power_off=off1)
+    return sc, dict(expected, layout=L, push=push)
 
 
 def mk2_lay(f):

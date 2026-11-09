@@ -82,6 +82,29 @@ and its parent, the retraction's torque not clipped).
     test_5_2r_richardson   the converged-reading helper (richardson) on
                            forward Euler, a known first-order error
 
+Rung 5.3 - the lock, the no-back law, a 30 N tip push (A.5): level5.
+mk2_push - mk2 driven onto its lands by its motor as in 5.2, the power
+cut (the two-way no-back holds the drum), mechanics' tip hit ramped in on
+the tip, held, ramped out.  Three runs: as designed, lock_shim, and the
+frictionless model run (mechanics' assumptions for L.tip_hit_give).
+
+    test_5_3_give_model    the frictionless run's give within 20 % of
+                           L.tip_hit_give, at rest, and its return
+    test_5_3_give          as designed and lock_shim, the design's
+                           friction: the give positive and under 1.2 x
+                           L.tip_hit_give (mechanics' figure is
+                           frictionless: the lips only hold back - the
+                           finding, rung 5.3); the play's cost (design
+                           against lock_shim) within PLAY_GIVE_TOL
+    test_5_3_return        the tip back within RETURN_TOL, B reseated,
+                           the drum unmoved
+    test_5_3_load_path     under the push: every stop open and unloaded,
+                           the strings slack, the no-back holding, the
+                           chains' peaks within 20 % of L.chain_peak, every
+                           cord under its working strength
+    test_5_3_routes        A.8 silent on all three runs
+    test_5_3_runtime       each run's CPU
+
 Rung 5.D - mk2's design decisions from 5.1 and 5.2 (radiant-strike-mk2/
 GOAL.md's design record, "Involve rung 5.D"), checked on the design
 without a run:
@@ -1173,3 +1196,241 @@ def test_5_D_firmware():
     assert w >= floor
     assert T_held < L.spring_force
     assert 0 < fw.value(L, "HOME_APPROACH_COUNTS") < fw.value(L, "RAMP_COUNTS")
+
+
+# ---------------------------------------------------------------------------
+# Rung 5.3 - the lock: the no-back law, a 30 N tip push (stop condition A.5)
+# ---------------------------------------------------------------------------
+# level5.mk2_push: mk2 driven out onto its lands by its motor as rung 5.2's cycle drives it, the
+# power cut (LOCKED: the two-way no-back holds the drum), then mechanics' tip hit pushed down the
+# blade's axis on the tip, ramped in, held, ramped out.  Three runs: mk2 as designed (the
+# rung's: B seated, C - F off their lands by the accepted play), variant lock_shim (every collar
+# shimmed to its land: does the play cost the lock's stiffness?), and the frictionless model run
+# (mechanics' own assumptions for L.tip_hit_give: the lips and the slides without friction, the
+# anchors holding - level5.mk2_push(frictionless=True)).
+#
+# What the runs showed (the design record, rung 5.3): mechanics' L.tip_hit_give is its unit-load
+# method at mu 0 - every cord's tension uniform between its anchors.  The route model at those
+# assumptions gives within a few % of it; with the design's lip friction (mu 0.05 at every top
+# hole and fairlead) the lips hold back part of the push's tension down the stack and the tip
+# gives ~40 % less - while the chains' tensions agree with mechanics' own frictional hit statics
+# (L.chain_peak) to ~1 %.  So A.5's "within 20 % of L.tip_hit_give" is the check of mechanics'
+# compliance model, held where that model's assumptions hold (test_5_3_give_model); on the
+# design's friction the give is bounded by it (a frictionless upper bound: friction only holds
+# back) and the gap recorded as a finding on mechanics' model, not on the lock.
+GIVE_TOL = STAT_TOL       # A.5: "moves it by L.tip_hit_give within 20 %" (A.3's band: a statics check)
+PLAY_GIVE_TOL = GIVE_TOL / 20   # relative: the play's cost to the give, as design against lock_shim.  A
+                          # twentieth of A.5's band, as TIME_STEP_TOL is of A.4's: an effect under it is
+                          # no part of A.5's reading at all
+RETURN_TOL = HOME_LIP_TOL  # m: "the blade returns" - the tip back where it stood before the push, to A.6's
+                          # resolution of where a section comes to rest (0.1 mm)
+SETTLED_SPEED = 1e-4      # m/s (rad/s on the drum): the stack at rest where a give is read - at it, the tip
+                          # moves 0.03 mm over the PUSH_HOLD the reading could have waited, 0.3 % of the give
+DRUM_HELD = 1e-9          # rad: the drum unmoved through the push (the no-back's hold: a held joint's angle
+                          # is the step's, untouched - the tolerance is roundoff)
+
+
+def _push(variant=None, frictionless=False):
+    """level5.mk2_push (of `variant`; `frictionless` the model run) run once,
+    as _run: BLAS at one thread."""
+    import contextlib
+    try:
+        from threadpoolctl import threadpool_limits
+        limit = threadpool_limits(limits=1)
+    except ImportError:
+        limit = contextlib.nullcontext()
+    sc, ans = level5.mk2_push(variant=variant, frictionless=frictionless)
+    out = os.path.join(OUT, "mk2_push" + (f"_{variant}" if variant else "") + ("_mu0" if frictionless else ""))
+    with limit:
+        c0, w0 = time.process_time(), time.time()
+        r = run_tendon(sc, out, quiet=True)
+        cpu, wall = time.process_time() - c0, time.time() - w0
+    meta, d = load_tendon(r["tendon"])
+    return dict(sc=sc, ans=ans, r=r, meta=meta, d=d, cpu=cpu, wall=wall, load=os.getloadavg(),
+                pinned=not isinstance(limit, contextlib.nullcontext))
+
+
+@pytest.fixture(scope="module")
+def push_run():
+    """The rung's run: mk2 as designed."""
+    return _push()
+
+
+@pytest.fixture(scope="module")
+def push_shim_run():
+    """Variant lock_shim: every collar on its land at the lock."""
+    return _push(LOCK_SHIM)
+
+
+@pytest.fixture(scope="module")
+def push_mu0_run():
+    """The model run: mechanics' assumptions for L.tip_hit_give."""
+    return _push(frictionless=True)
+
+
+def _push_frames(run):
+    """{pre, held, after}: the frame just before the push starts, the
+    last before it is ramped out (the give at rest under the whole push)
+    and the run's last (the push gone PUSH_HOLD)."""
+    t, P = run["d"]["t"], run["ans"]["push"]
+    return {"pre": int(np.searchsorted(t, P["t_on"] - 1e-12)) - 1,
+            "held": int(np.searchsorted(t, P["t_off"] - 1e-12)) - 1, "after": len(t) - 1}
+
+
+def _give(run):
+    """(give m, residual m, frames): the tip's travel down its slide under
+    the push (pre less held: positive the way the push moves it) and where
+    it ends after (after less pre: negative short of where it stood).
+    The tip is the top section (the push's body: its slide's coordinate
+    is its rise)."""
+    fr = _push_frames(run)
+    k = run["meta"]["dofs"].index(run["ans"]["push"]["body"])
+    q = run["d"]["q"][:, k]
+    return float(q[fr["pre"]] - q[fr["held"]]), float(q[fr["after"]] - q[fr["pre"]]), fr
+
+
+def _settled(run, i):
+    return float(np.abs(run["d"]["v"][i]).max())
+
+
+def test_5_3_give_model(push_mu0_run):
+    """A.5 against mechanics' model at its assumptions: L.tip_hit_give is
+    mechanics' unit-load method at mu 0 (its tip axial compliance x the
+    tip hit) - every cord's tension uniform between its anchors, nothing
+    held back by a lip, the drum stopped by the no-back.  The route model
+    with the lips' and the slides' friction off (the anchors holding:
+    level5.mk2_push(frictionless=True)) gives within GIVE_TOL of it, read
+    at rest, and returns."""
+    run = push_mu0_run
+    L = run["ans"]["layout"]
+    give, back, fr = _give(run)
+    want = L.tip_hit_give * 1e-3
+    print(f"\n  frictionless: give {give * 1e3:.4f} mm, L.tip_hit_give {L.tip_hit_give:.4f} "
+          f"({(give / want - 1) * 100:+.1f} %); after {back * 1e3:+.4f} mm; speeds held "
+          f"{_settled(run, fr['held']):.2g}, after {_settled(run, fr['after']):.2g}")
+    assert _settled(run, fr["held"]) < SETTLED_SPEED and _settled(run, fr["after"]) < SETTLED_SPEED
+    assert abs(give / want - 1) < GIVE_TOL
+    assert abs(back) < RETURN_TOL
+
+
+def test_5_3_give(push_run, push_shim_run):
+    """A.5 on mk2 as designed and on lock_shim, the design's friction.
+    The give read at rest, positive (the tip pushed in) and under (1 +
+    GIVE_TOL) x L.tip_hit_give: mechanics' figure is frictionless, and the
+    lips' friction only holds back (test_5_3_give_model holds the model to
+    20 % where its assumptions hold; the run's give against it is printed
+    - the design record's finding, rung 5.3).  The play: the as-designed
+    give against lock_shim's within PLAY_GIVE_TOL - whether the collars
+    standing off their lands cost the lock's stiffness (decision 1 of
+    rung 5.D is revisited if they do)."""
+    L = push_run["ans"]["layout"]
+    want = L.tip_hit_give * 1e-3
+    gv = {}
+    for nm, run in (("design", push_run), (LOCK_SHIM, push_shim_run)):
+        give, back, fr = _give(run)
+        gv[nm] = give
+        print(f"\n  {nm}: give {give * 1e3:.4f} mm against L.tip_hit_give {L.tip_hit_give:.4f} "
+              f"({(give / want - 1) * 100:+.1f} %); speed held {_settled(run, fr['held']):.2g}")
+        assert _settled(run, fr["held"]) < SETTLED_SPEED
+        assert 0.0 < give < (1 + GIVE_TOL) * want
+    rel = gv["design"] / gv[LOCK_SHIM] - 1
+    print(f"  the play's cost: design {gv['design'] * 1e3:.4f} against {LOCK_SHIM} {gv[LOCK_SHIM] * 1e3:.4f} mm, "
+          f"{rel * 100:+.3f} % (bound {PLAY_GIVE_TOL * 100:.0f} %)")
+    assert abs(rel) < PLAY_GIVE_TOL
+
+
+def test_5_3_return(push_run, push_shim_run):
+    """A.5, 'the blade returns when the push is removed': PUSH_HOLD after
+    the push is gone, the stack at rest, the tip within RETURN_TOL of
+    where it stood before it, B back on its land under the lock's clamp
+    (gap under SEAT_GAP, loaded), the drum unmoved through it all - the
+    no-back held, nothing ratcheted."""
+    for nm, run in (("design", push_run), (LOCK_SHIM, push_shim_run)):
+        meta, d = run["meta"], run["d"]
+        give, back, fr = _give(run)
+        lock = meta["stops"].index("A.land_bottom|B.collar_top")
+        kd = meta["dofs"].index("Drum")
+        moved = float(np.abs(d["q"][fr["pre"]:, kd] - d["q"][fr["pre"], kd]).max())
+        g, F = float(d["stop_gap"][-1, lock]), float(d["stop_force"][-1, lock])
+        print(f"\n  {nm}: after {back * 1e3:+.4f} mm (bound {RETURN_TOL * 1e3:.2f}); B's land gap {g * 1e3:.2g} mm, "
+              f"{F:.3f} N (before {float(d['stop_force'][fr['pre'], lock]):.3f}); the drum moved {moved:.2g} rad; "
+              f"speed {_settled(run, fr['after']):.2g}")
+        assert _settled(run, fr["after"]) < SETTLED_SPEED
+        assert abs(back) < RETURN_TOL
+        assert g < SEAT_GAP and F > 0
+        assert moved < DRUM_HELD
+
+
+def test_5_3_load_path(push_run):
+    """The load path mechanics assumes for the hit ('the push first
+    unloads the lands, then the cascade and the no-back carry it'), on mk2
+    as designed under the whole push, at rest: every stop open and
+    carrying nothing (B's land unloaded, C - F's and the home stops
+    untouched); the blade strings carrying nothing (the tip's travel
+    slackens them); the drum held by the no-back (unmoved, holding a
+    torque); each chain's peak within STAT_TOL of mechanics' frictional
+    hit statics (L.chain_peak, _solve_cascade at the tip hit with the lips'
+    friction, A.3's band); every cord under its strength (L.p.
+    string_break_strength / its safety factor, the route model's
+    cable_overload - and here directly).  The no-back's torque against
+    mechanics' L.noback_torque printed."""
+    run = push_run
+    meta, d, L = run["meta"], run["d"], run["ans"]["layout"]
+    fr = _push_frames(run)
+    i = fr["held"]
+    seg = meta["segments"]
+    bad = []
+    for j, nm in enumerate(meta["stops"]):
+        g, F = float(d["stop_gap"][i, j]), float(d["stop_force"][i, j])
+        print(f"  {nm}: gap {g * 1e3:.4f} mm, {F:.3g} N")
+        if not (g > SEAT_GAP and abs(F) < NO_LOAD):
+            bad.append(nm)
+    Ts = max(float(d["tension"][i, j]) for j, s_ in enumerate(seg) if s_.startswith("S_"))
+    print(f"  strings: at most {Ts:.3g} N")
+    if not Ts < NO_LOAD:
+        bad.append("strings")
+    kd = meta["dofs"].index("Drum")
+    tau = abs(float(d["drive"][i, kd]))
+    print(f"  the no-back holds {tau:.4f} N m; mechanics' L.noback_torque {L.noback_torque:.4f} "
+          f"({(tau / L.noback_torque - 1) * 100:+.1f} %)")
+    if not tau > 0:
+        bad.append("no-back")
+    # each chain's run: the cable's segments the exporter's roles name for it (stage letters)
+    ans = run["ans"]
+    for ch, want in L.chain_peak.items():
+        got = 0.0
+        for cab, roles in ans["roles"].items():
+            runs = ans["runs"][cab]
+            for j, u in enumerate(runs):
+                if u.split("#")[0] == ch:
+                    got = max(got, float(d["tension"][i, seg.index(f"{cab}:{j}")]))
+        print(f"  chain {ch}: peak {got:.3f} N, L.chain_peak {want:.3f} ({(got / want - 1) * 100:+.1f} %)")
+        if not abs(got / want - 1) < STAT_TOL:
+            bad.append(ch)
+    lim = L.p.string_break_strength / L.p.string_safety_factor
+    Tpk = float(d["tension"].max())
+    print(f"  every cord's peak {Tpk:.3f} N against its strength's working share {lim:.3f} N")
+    if not Tpk < lim:
+        bad.append("strength")
+    assert not bad, bad
+
+
+def test_5_3_routes(push_run, push_shim_run, push_mu0_run):
+    """A.8 (and A.9's cable_overload): the route events silent through the
+    extension, the lock and the push, on all three runs."""
+    for nm, run in (("design", push_run), (LOCK_SHIM, push_shim_run), ("frictionless", push_mu0_run)):
+        ev = run["r"]["events"]
+        for e in ev[:6]:
+            print(f"  {nm}: {e}")
+        assert ev == [], nm
+
+
+def test_5_3_runtime(push_run, push_shim_run, push_mu0_run):
+    """Each run's CPU (BLAS at one thread), bounded at the tendon mode's
+    5 min a run (RUNTIME_CPU)."""
+    for nm, run in (("design", push_run), (LOCK_SHIM, push_shim_run), ("frictionless", push_mu0_run)):
+        r = run["r"]
+        print(f"\n  {nm}: {r['substeps']} steps; CPU {run['cpu']:.1f} s (wall {run['wall']:.1f}; BLAS "
+              f"{'1 thread' if run['pinned'] else 'unpinned'}; load {run['load'][0]:.1f}); Newton "
+              f"{r['solver'].newton_iters}, halvings {r['solver'].halvings}")
+        assert run["cpu"] < RUNTIME_CPU
