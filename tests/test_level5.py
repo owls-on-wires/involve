@@ -4,79 +4,105 @@
 Rung 5.1 - mk2 collapsed, tier 1, the drum's angle prescribed over
 L.turns, then the lock (the motor takes the drum where the angle table
 ends: mechanics' line at full duty, capped at L.lock_drum_torque):
-level5.mk2_stroke.  Stop conditions A.1, A.2 and A.8; every expected
-value from the scene, the exporter's answer or mechanics, never typed.
+level5.mk2_stroke.  Stop conditions A.1 (its seat clause restated by the
+main session's decision of 2026-11-08, rung 5.D: the lock seats B only, as
+designed), A.2 and A.8; every expected value from the scene, the
+exporter's answer or mechanics, never typed.
 
-Two runs.  mk2 as designed shows a design fault (the lock seats B only:
-radiant-strike-mk2/GOAL.md's design record, "mk2 run in Involve's tendon
-mode"), which the simulator shows correctly - test_5_1_lock_finding holds
-the as-designed run to it, so a design change shows up.  The rung passes
-on the variant that corrects it, `lock_shim` (the exporter's: B's stop
-relieved and the collars above shimmed by each stage's take-up and
-running stretch, derived from the design's routes and statics -
-scene.lock_take_up - never read off a run): mk2_run, shared by the rest.
+Two runs.  mk2 as designed (mk2_run, the rung's, shared by the rest): the
+lock seats B; every collar above stands off its land by its chain's
+take-up plus running stretch (scene.lock_take_up) and carries nothing -
+accepted as designed (radiant-strike-mk2/GOAL.md's design record, rung
+5.D: shims sized to it would be 0.01 - 0.08 mm, under the printer's
+accuracy, and right at one friction only; whether the play costs the
+lock's stiffness is rung 5.3's tip push).  The exporter's variant
+`lock_shim` (B's stop relieved and the collars above shimmed by each
+stage's take-up and stretch, derived from the design's routes and
+statics, never read off a run) shows full seating is reachable.
 
     test_5_1_cascade       A.1: every moving section's own travel (over
                            its parent) in step with B's within 1 mm at
                            every frame; the travels at the stroke's end
                            L.travel less the routes' take-up, within the
                            cords' stretch
-    test_5_1_seat          A.1: at the end of the lock every collar on its
-                           stop (lock_shim)
-    test_5_1_lock_finding  the design as it is: B seats, C - F stand off
-                           their lands by lock_take_up's S within 20 %
+    test_5_1_seat          A.1 as restated: B on its stop, loaded; C - F
+                           off their lands, carrying nothing, by no more
+                           than 1.2 x lock_take_up's S (this lock entered by
+                           a prescribed angle and full duty: one-sided, the
+                           ruling of 2026-11-09 - SEAT_PLAY_MAX)
+    test_5_1_lock_shim     variant lock_shim: every collar on its stop
+                           (full seating reachable)
     test_5_1_windings      A.2: the hub's intake and the barrel's payout
+                           within 0.5 mm of mechanics' L.drive_intake /
+                           L.drum_payout (its winding fit corrected to the
+                           fairlead round's tangent point, rung 5.D) and
                            within 0.5 mm of the design's geometry (the
                            exported routes at f 0 and f 1: level5.
-                           drum_path); the run less mechanics' L.drum_payout
-                           / L.drive_intake equal to the fit's error the
-                           geometry derives, within 10 %
+                           drum_path)
     test_5_1_string_slack  A.2: the strings L.string_bias slack within 2
                            mm and carrying no tension during the extension
     test_5_1_routes        A.8: the route events silent
     test_5_1_runtime       the run's CPU (target 5 min), BLAS at 1 thread
 
 Rung 5.2 - mk2 driven by its own motor through one cycle (extend, power
-cut, press, retract, power cut): level5.mk2_cycle.  A.1 - A.4, A.8;
-A.6 a recorded finding (the main session's ruling of 2026-11-09, rung
-5.2r: home's rest, step-converged, misses A.6 - for rung 5.D).
-The design as it is shows two faults at home (the tip lands before B
-reaches its lip; the two-way no-back holds the home stall in the
-strings) and mechanics two model errors (joint friction against the
-ground; the retraction's torque clipped at 0) - the design record,
-"mk2 driven by its motor".  The rung passes on the exporter's variant
-`cycle_fixes` (lock_shim with the joints' drag, home_lip,
-noback_one_way); test_5_2_home_finding holds the design to its faults.
+cut, press, retract, power cut): level5.mk2_cycle, AS DESIGNED since rung
+5.D (the homing fixed in the design: the lip at B's collapsed base, the
+tip's underside clear of A's top, the firmware's slow final approach; the
+lock's play accepted).  A.1 - A.4, A.6, A.8 against mechanics directly
+(its loads corrected in rung 5.D: the joints' friction between a section
+and its parent, the retraction's torque not clipped).
 
-    test_5_2_cascade       A.1 in step through the cycle; every collar on
-                           its land at the lock's power cut
-    test_5_2_windings      A.2 at the drum's L.turns: windings as 5.1;
-                           strings unloaded in the extension, their slack
-                           the bias net of the tip's shortfall
-    test_5_2_statics       A.3 cruise torques and the cruise peak against
-                           mechanics' statics corrected (_mech52) and the
-                           gap to mechanics' figures the corrections'
-                           own; the peak under L.cord_peak; the motor's
-                           peak against its limit
-    test_5_2_timing        A.4 stroke times within 20 %
-    test_5_2_home          A.6, a FINDING: the home gaps Richardson-
-                           extrapolated from 1 and 0.5 ms (converged)
-                           miss A.6's 0.1 / 0.2 mm - asserted, so the test
-                           fails the day the design homes within A.6;
-                           strings under the LED spring's pull and no
-                           cord clamping home still held
-    test_5_2_home_finding  the design: tip first, the stall held
+    test_5_2_cascade       A.1 in step through the cycle; at the lock's
+                           power cut B on its land, C - F off theirs by
+                           lock_take_up's S (with the joints' drag) within
+                           20 % - A.1's two-sided model check
+    test_5_2_windings      A.2 at the drum's L.turns: payout and intake
+                           against mechanics and the geometry; strings
+                           unloaded in the extension, L.string_bias slack
+                           within 2 mm
+    test_5_2_statics       A.3 cruise torques against L.drum_torque_run /
+                           L.drum_torque_retract, the cruise peak against
+                           mechanics' running peak, within 20 %; the peak
+                           under L.cord_peak; the motor's peak against its
+                           limit
+    test_5_2_timing        A.4 stroke times, Richardson-converged from 1
+                           and 0.5 ms, within 20 % of L.extension_time /
+                           L.retraction_time
+    test_5_2_home          A.6 on a CONVERGED reading: the home gaps
+                           Richardson-extrapolated from 1 and 0.5 ms within
+                           0.1 / 0.2 mm; strings under the LED spring's
+                           pull; no cord clamping home
     test_5_2_routes        A.8 silent but for the hub's explained unwrap
     test_5_2_step          the 1 ms step against 0.2 ms
     test_5_2_half_step     the whole cycle at 0.5 ms through run_tendon:
-                           times and torques converged, the home's step
-                           effect bounded (A.6's margins not resolved:
-                           recorded), the landings' peaks printed
+                           times within TIME_STEP_TOL (1 %, a twentieth of
+                           A.4's band), torques within STEP_TOL, the home
+                           within HOME_STEP_TOL
     test_5_2_runtime       both runs' CPU
     test_5_2r_richardson   the converged-reading helper (richardson) on
                            forward Euler, a known first-order error
+
+Rung 5.D - mk2's design decisions from 5.1 and 5.2 (radiant-strike-mk2/
+GOAL.md's design record, "Involve rung 5.D"), checked on the design
+without a run:
+
+    test_5_D_winding_fit   mechanics' windings_at at f 0 / 0.5 / 1 against
+                           the exported routes' geometry (drum_path),
+                           within FIT_GEOM_TOL
+    test_5_D_spare_groove  each barrel zone holds L.turns + drum_spare_turns
+                           + 1/2 turn; at f 1 each blade string's drum node
+                           still holds the spare turns, inside the groove
+    test_5_D_home_faces    the exported scene at f 0: B's base on the
+                           lip's face, the tip's underside L.tip_clearance
+                           over A's top
+    test_5_D_firmware      config.h current; the slow approach's landing
+                           energy against the joint friction's share of
+                           the home band; the stall test can see it; the
+                           stall's pull on the strings under the LED
+                           spring's
 """
 
+import json
 import math
 import os
 import time
@@ -92,16 +118,32 @@ OUT = level5.OUT
 
 IN_STEP = 1e-3            # m: A.1 "within 1 mm"
 WINDING_TOL = 0.5e-3      # m: A.2 "within 0.5 mm"
-FIT_TOL = 0.1             # of the derived fit error: the main session's ruling (a), 2026-11-08 - the run's
-                          # payout less mechanics' L.drum_payout must be the error the geometry derives
+FIT_GEOM_TOL = 1e-6       # m: test_5_D_winding_fit - mechanics' winding fit against the exported routes'
+                          # geometry (drum_path) since rung 5.D made it the same construction: rung 5.1 measured
+                          # the run against that geometry to 1.1 um on 898 mm, so a micron is the two
+                          # computations' agreement, not a model allowance
 BIAS_TOL = 2e-3           # m: A.2 "L.string_bias slack within 2 mm"
 STRING_SLACK = 0.01       # of L.run_hub_tension: rung 4.4's "the strings carry no tension during extension"
 SEAT_GAP = 1e-6           # m: a stop closed - tendon.STOP_PAST, the stop's own resolution: B's seat in the
                           # as-designed run (the lock drives B onto A's land and loads it)
-FINDING_TOL = 0.2         # of lock_take_up's S: the main session's ruling (2026-11-08) for the as-designed
-                          # run - C - F off their lands by the take-up and stretch the design predicts
+NO_LOAD = NEWTON_TOL       # N: a stop "carries no load" - under the solver's own force resolution (a step is
+                          # accepted at a NEWTON_TOL residual): the open stops of the motor-driven lock read
+                          # +-2e-15 N, roundoff, not load
+SEAT_TAKEUP_TOL = 0.2     # of lock_take_up's S: A.1's seat clause as restated by the decision of 2026-11-08
+                          # (rung 5.D) - C - F off their lands by the take-up and stretch the design predicts,
+                          # "within 20 %"
+SEAT_PLAY_MAX = 1.0 + SEAT_TAKEUP_TOL   # of lock_take_up's S: rung 5.1's ANGLE-DRIVEN lock (the main
+                          # session's ruling of 2026-11-09, rung 5.D attempt 2) - the play never larger than
+                          # predicted.  That lock is entered by a prescribed drum angle and then the lock's
+                          # full-duty pull, not the firmware's lock profile; the pull brings B in at ~8.5 rad/s
+                          # of drum and flings C - F up their slides, where the chains' capstan anchors hold
+                          # them NEARER their lands than the statics predict (measured -3.6 / -14.3 / -18.9 /
+                          # -20.9 % for C / D / E / F, step-converged: F 0.2093 mm at 1 ms, 0.2065 at 0.1 ms).
+                          # That side is favourable (less play), so it is bounded one-sided here; the two-sided
+                          # 20 % model check stays on rung 5.2's motor-driven lock (test_5_2_cascade), which
+                          # is how the design locks and where it holds at -8 % worst
 RUNTIME_CPU = 300.0       # s: the rung's "target under 5 min CPU" (recorded; the test bounds it)
-VARIANT = "lock_shim"     # the exporter's variant that corrects the as-designed lock (module docstring)
+LOCK_SHIM = "lock_shim"   # the exporter's variant that seats every collar (module docstring)
 
 
 def _run(variant):
@@ -129,14 +171,14 @@ def _run(variant):
 
 @pytest.fixture(scope="module")
 def mk2_run():
-    """The rung's run: mk2 on variant lock_shim."""
-    return _run(VARIANT)
+    """The rung's run: mk2 as designed."""
+    return _run(None)
 
 
 @pytest.fixture(scope="module")
-def mk2_design_run():
-    """mk2 as designed (test_5_1_lock_finding)."""
-    return _run(None)
+def mk2_shim_run():
+    """mk2 on variant lock_shim (test_5_1_lock_shim)."""
+    return _run(LOCK_SHIM)
 
 
 def _seat_gap(run):
@@ -257,34 +299,22 @@ def test_5_1_cascade(mk2_run):
 
 
 def test_5_1_seat(mk2_run):
-    """A.1 (restated for the tendon mode, 2026-11-08): at the lock, every
-    collar on its stop - on variant lock_shim, every collar's face pair
-    closed to under the route clearance (_seat_gap) at the run's end,
-    after LOCK_HOLD s of the motor at its lock torque."""
+    """A.1's seat clause, as restated by the main session's decision of
+    2026-11-08 (rung 5.D; radiant-strike-mk2/GOAL.md's design record):
+    the lock seats B only, as designed.  At the run's end B's collar on
+    A's land, loaded (gap under SEAT_GAP, force > 0); every collar above
+    it off its land, carrying nothing, by S - its section's shortfall
+    against B's travel from the design's routes and running statics
+    (scene.lock_take_up: the chains' hop take-up and stretch, summed up
+    the stack) - here, the lock entered by a prescribed drum angle and
+    the full-duty pull, 0 <= gap <= SEAT_PLAY_MAX * S: the play never
+    larger than predicted (the two-sided SEAT_TAKEUP_TOL is held on the
+    firmware-driven lock, test_5_2_cascade; SEAT_PLAY_MAX says why).  (Until rung 5.D this was
+    test_5_1_lock_finding, holding the design to a finding; the decision
+    accepted the play - shims sized to it would be under the printer's
+    accuracy - and rung 5.3's tip push decides whether it costs the
+    lock's stiffness.)"""
     run = mk2_run
-    tol = _seat_gap(run)
-    L = run["ans"]["layout"]
-    print(f"\n  {VARIANT}: B's stop relieved {L.lock_relief:.4f} mm; shims "
-          + ", ".join(f"{k} {v:+.4f}" for k, v in L.collar_shim.items()) + " mm")
-    bad = []
-    for name, sec, g, F in _collars(run):
-        print(f"  {name}: gap {g * 1e3:.4f} mm, force {F:.3f} N")
-        if not g < tol:
-            bad.append(name)
-    assert not bad, f"collars off their stops at the lock (gap over {tol * 1e3:.4f} mm): {bad}"
-
-
-def test_5_1_lock_finding(mk2_design_run):
-    """mk2 as designed: the lock seats B only (radiant-strike-mk2/GOAL.md's
-    design record, "mk2 run in Involve's tendon mode", OPEN for the
-    owner).  At the run's end B's collar on A's land, loaded (gap under
-    SEAT_GAP, force > 0); every collar above it off its land, carrying
-    nothing, by S - its section's shortfall against B's travel from the
-    design's routes and running statics (scene.lock_take_up: the chains'
-    hop take-up and stretch, summed up the stack) - within FINDING_TOL of
-    S.  A design change that seats them, or moves the gaps, fails this
-    test on purpose."""
-    run = mk2_design_run
     tk = level5._mk2().lock_take_up("mk2")
     bad = []
     for name, sec, g, F in _collars(run):
@@ -296,9 +326,30 @@ def test_5_1_lock_finding(mk2_design_run):
         S = tk[sec]["S"]
         print(f"  {name}: gap {g * 1e3:.4f} mm, force {F:.3f} N; predicted S {S * 1e3:.4f} (hop "
               f"{tk[sec]['hop'] * 1e3:.4f} + stretch {tk[sec]['stretch'] * 1e3:.4f} a stage): {(g / S - 1) * 100:+.1f} %")
-        if not (abs(g - S) < FINDING_TOL * S and F == 0.0):
+        # one-sided (SEAT_PLAY_MAX): standing off (g >= 0, never through its land) and the play
+        # never larger than predicted; nearer than predicted is the angle-driven entry's fling
+        if not (0.0 <= g <= SEAT_PLAY_MAX * S and abs(F) < NO_LOAD):
             bad.append(name)
-    assert not bad, f"the as-designed lock no longer as recorded: {bad}"
+    assert not bad, f"the lock not as designed: {bad}"
+
+
+def test_5_1_lock_shim(mk2_shim_run):
+    """Variant lock_shim: full seating is reachable - B's stop relieved and
+    the collars above shimmed by the design's own take-up and stretch
+    (lock_take_up), every collar's face pair closed to under the route
+    clearance (_seat_gap) at the run's end, after LOCK_HOLD s of the motor
+    at its lock torque.  (A.1's seat test until rung 5.D.)"""
+    run = mk2_shim_run
+    tol = _seat_gap(run)
+    L = run["ans"]["layout"]
+    print(f"\n  {LOCK_SHIM}: B's stop relieved {L.lock_relief:.4f} mm; shims "
+          + ", ".join(f"{k} {v:+.4f}" for k, v in L.collar_shim.items()) + " mm")
+    bad = []
+    for name, sec, g, F in _collars(run):
+        print(f"  {name}: gap {g * 1e3:.4f} mm, force {F:.3f} N")
+        if not g < tol:
+            bad.append(name)
+    assert not bad, f"collars off their stops at the lock (gap over {tol * 1e3:.4f} mm): {bad}"
 
 
 def _drum_paths(run, e):
@@ -317,38 +368,19 @@ def _drum_paths(run, e):
 
 def test_5_1_windings(mk2_run):
     """A.2: over the stroke (the drum turned its table's L.turns), each
-    winding pays out (barrel) or takes in (hub) what the design's geometry
-    pays out or takes in, within 0.5 mm.
-
-    The reference (the main session's ruling of 2026-11-08 on attempt 2):
-    the design's exact geometric payout and intake, level5.drum_path on the
-    exporter's routes laid at f 0 and at f 1 - the helix from each anchor
-    to its take-off plus the free path round the fairlead to node 2,
-    worked from the exported nodes and poses, not by the solver and never
-    from the run.  Until then the reference was mechanics' L.drum_payout /
-    L.drive_intake, and the barrel missed it by 0.522 mm: mechanics' 1-D
-    winding fit runs each oblique run as hypot(D, wound) to a fixed plan
-    distance (windings_at), where the geometry ends it on the fairlead
-    round's tangent point, which moves - a known approximation of the same
-    geometry (radiant-strike-mk2/GOAL.md's design record, mk2 in the
-    tendon mode, item 3), so the physically wrong reference for a 0.5 mm
-    check of "the drum pays out what the design pays out".
-
-    The comparison with mechanics stays, as a second assertion guarding
-    that explanation: the run's payout less mechanics' must be the fit's
-    error the geometry derives - (the free path's change from drum_path
-    less the fit's oblique-run change) less the take-off-angle term (what
-    the take-off's own walk round the drum gives back of the turned helix)
-    plus the turned helix less mechanics' per-turn x L.turns - within
-    FIT_TOL of it, so that if either model drifts the test fails."""
+    winding pays out (barrel) or takes in (hub) mechanics' L.drum_payout /
+    L.drive_intake within 0.5 mm - A.2 as first written (rung 5.D: the main
+    session's ruling of 2026-11-08 had moved the reference to the routes'
+    geometry while mechanics' fit ended each oblique run at a fixed plan
+    distance, 0.52 mm off on the barrel; the fit now ends it on the
+    fairlead round's tangent point, mechanics.fairlead_run).  The design's
+    exact geometric payout and intake (level5.drum_path on the exporter's
+    routes laid at f 0 and at f 1, worked from the exported nodes and poses,
+    not by the solver and never from the run) is kept as the second
+    reference, within 0.5 mm too, so a drift of either model shows."""
     run = mk2_run
     L = run["ans"]["layout"]
     e = _stroke_end(run)
-    mech = level5._mk2().mechanics
-    w1 = mech.windings_at(L, 1.0)
-    fit = L.winding_fit
-    table = next(dr for dr in run["sc"].drives if dr.body == "Drum").angle
-    turned_angle = abs(table[-1][1] - table[0][1])       # the scene's one input: the drum's stroke
     lay0, lay1 = level5.mk2_lay(0.0), level5.mk2_lay(1.0)
     paths = _drum_paths(run, e)
     bad = []
@@ -358,23 +390,13 @@ def test_5_1_windings(mk2_run):
         g0, g1 = level5.drum_path(lay0, cab), level5.drum_path(lay1, cab)
         geo = sg * ((g0["wound"] + g0["free"]) - (g1["wound"] + g1["free"]))
         got = sg * (path[0] - path[e])
-        # mechanics' fit, term by term (mm -> m)
-        per_turn = fit.per_turn_barrel if kind == "S" else fit.per_turn_hub
-        mech_total = (w1.payout if kind == "S" else w1.intake) * 1e-3
-        short_fit = sg * (mech_total - per_turn * L.turns * 1e-3)        # the fit's oblique-run change
-        turned = g0["xs"] * turned_angle                                 # the helix the drum turns
-        back = turned - sg * (g0["wound"] - g1["wound"])                 # the take-off's walk gives back
-        short_geo = g0["free"] - g1["free"]                              # the geometry's free path change
-        fit_err = sg * (short_geo - short_fit) - back + (turned - per_turn * L.turns * 1e-3)
-        print(f"  {cab}: run {got * 1e3:.4f} mm, geometry {geo * 1e3:.4f} ({(got - geo) * 1e3:+.4f}); mechanics "
-              f"{mech_total * 1e3:.4f}: run - mechanics {(got - mech_total) * 1e3:+.4f}, the fit's error "
-              f"{fit_err * 1e3:+.4f} (free path {short_geo * 1e3:.4f} vs the fit's {short_fit * 1e3:.4f}, "
-              f"take-off gives back {back * 1e3:.4f}, turned helix - per-turn x turns "
-              f"{(turned - per_turn * L.turns * 1e-3) * 1e3:+.2e})")
+        mech = (L.drum_payout if kind == "S" else L.drive_intake) * 1e-3
+        print(f"  {cab}: run {got * 1e3:.4f} mm; mechanics {mech * 1e3:.4f} ({(got - mech) * 1e3:+.4f}); geometry "
+              f"{geo * 1e3:.4f} ({(got - geo) * 1e3:+.4f})")
+        if not abs(got - mech) < WINDING_TOL:
+            bad.append((cab, "mechanics"))
         if not abs(got - geo) < WINDING_TOL:
             bad.append((cab, "geometry"))
-        if not abs((got - mech_total) - fit_err) < FIT_TOL * abs(fit_err):
-            bad.append((cab, "mechanics' fit"))
     assert not bad, bad
 
 
@@ -385,9 +407,10 @@ def test_5_1_string_slack(mk2_run):
     L.run_hub_tension from the drum's start to the stroke's end) and, at
     the stroke's end, L.string_bias slack within 2 mm: each string's rest
     length past its take-off less its path's length there.  The slack is
-    mechanics' bias plus what mechanics' fit misses of the payout
-    (test_5_1_windings) plus what the tip ends short of 5 x L.travel (the
-    chains' take-up and stretch, test_5_1_cascade): printed beside it."""
+    mechanics' bias plus what the tip ends short of 5 x L.travel (the
+    chains' take-up and stretch, test_5_1_cascade): printed beside it.
+    (Until rung 5.D also the 0.52 mm mechanics' winding fit missed of the
+    payout, test_5_1_windings.)"""
     run = mk2_run
     meta, d, L = run["meta"], run["d"], run["ans"]["layout"]
     e = _stroke_end(run)
@@ -427,7 +450,7 @@ def test_5_1_runtime(mk2_run):
     included; BLAS at one thread, _run), printed with the solve's and the
     machine's load; bounded at the rung's 5 min."""
     r = mk2_run["r"]
-    print(f"\n  mk2 {VARIANT}: {r['substeps']} steps, {r['frames']} frames; CPU {mk2_run['cpu']:.1f} s (wall "
+    print(f"\n  mk2 as designed: {r['substeps']} steps, {r['frames']} frames; CPU {mk2_run['cpu']:.1f} s (wall "
           f"{mk2_run['wall']:.1f} s; BLAS {'1 thread' if mk2_run['pinned'] else 'unpinned'}; load "
           f"{mk2_run['load'][0]:.1f} on {os.cpu_count()} cpus), span checks {r['route_checks']} in "
           f"{r['route_cpu']:.1f} s; Newton {r['solver'].newton_iters}, halvings {r['solver'].halvings}")
@@ -438,17 +461,15 @@ def test_5_1_runtime(mk2_run):
 # Rung 5.2 - mk2 driven by its motor: statics, timing and home
 # ---------------------------------------------------------------------------
 # level5.mk2_cycle: the drum is mk2's motor's (mechanics' line, the driver's limit, the
-# firmware's speed profile), the slides carry the joints' own friction, the drum the no-back's
-# and the thrust washer's; the motor extends from the settle onto the lands, the power is cut
-# (LOCKED), the button pressed again, the motor retracts onto the home stops, the power cut
-# (RETRACTED).  Nothing in the scene says where or when anything stops.
+# firmware's speed profile - its slow final approach home since rung 5.D), the slides carry the
+# joints' own friction, the drum the no-back's and the thrust washer's; the motor extends from
+# the settle onto the lands, the power is cut (LOCKED), the button pressed again, the motor
+# retracts onto the home stops, the power cut (RETRACTED).  Nothing in the scene says where or
+# when anything stops.
 #
-# Two runs.  The design as it is (cycle_design_run) shows two faults at home, held by
-# test_5_2_home_finding so a design change shows; with rung 5.1's lock finding these are the
-# design record's "mk2 driven by its motor" (radiant-strike-mk2/GOAL.md).  The rung passes on
-# the exporter's variant cycle_fixes (lock_shim at the scene's friction, home_lip,
-# noback_one_way: each derived from the design's own numbers, never read off a run).
-VARIANT_52 = "cycle_fixes"
+# mk2 as designed (since rung 5.D: until then the rung passed on the exporter's variant
+# cycle_fixes - lock_shim, home_lip, noback_one_way - and held the design to its faults), at the
+# scene's step and at half of it: A.6's home is read converged from the two (richardson).
 STAT_TOL = 0.2            # A.3: "within 20 %"
 TIME_TOL = level5.TIME_WINDOW   # A.4: "within 20 %" (the same number sizes the scene's windows)
 HOME_LIP_TOL = 0.1e-3     # m: A.6 "B's base on the foot lip within 0.1 mm"
@@ -460,22 +481,25 @@ STEP_TOL = 1e-3           # test_5_2_step: the step's effect, relative - on each
 STEP_WINDOW = 0.4         # s: test_5_2_step's run - the ramp, the motor's transient and the cruise's start
 HOME_STEP_TOL = 0.5 * HOME_LIP_TOL   # m: test_5_2_half_step - the step's effect on where the stack comes
                           # to rest at home (B's base off its lip, each top against B's).  Half A.6's tightest
-                          # band: a reading the step moves by more than that is no reading of A.6 at all.  It
-                          # is NOT a claim that A.6's margins are resolved: on cycle_fixes they are not (the
-                          # design record, rung 5.2 attempt 3: the landing undershoots at the coarse step)
-STALL_HOLD_TOL = 0.2      # test_5_2_home_finding: the strings' held moment against the driver's limit,
-                          # relative - the no-back locks whatever the stall reached, and the stall's torque
-                          # at the landing is the limit less the drum's own friction (the no-back's drag -
-                          # L.drum_torque_retract - and the thrust washer: ~10 % of the limit) and the
-                          # landing's overshoot: 20 % holds the finding (held near the limit, not released)
-                          # without fitting those
+                          # band: a reading the step moves by more than that is no reading of A.6 at all (rung
+                          # 5.2's MIN_PWM landing moved it 21 - 26 um a halving; the slow approach, rung 5.D,
+                          # is sized so the landing cannot)
+TIME_STEP_TOL = TIME_TOL / 20   # relative: test_5_2_half_step - the step's effect on a stroke time (the
+                          # main session's ruling of 2026-11-09, rung 5.D attempt 2).  A.4 holds the times
+                          # within TIME_TOL (20 %); a twentieth of that band, 1 %, bounds what halving the
+                          # step may move a time, as HOME_STEP_TOL is a fraction of A.6's band.  STEP_TOL
+                          # (0.1 %) was rung 5.2's own choice, no stop condition: the retraction's slow
+                          # approach (the motor decelerating over its 12 ms time constant, a twelfth of it a
+                          # step) moves 0.45 % a halving.  A.4 itself is judged on the Richardson-converged
+                          # times (test_5_2_timing)
 RUNTIME_CPU_52 = 300.0    # s: the run's CPU, the tendon mode's "a stroke in a few minutes" (5.1's 5 min)
 
 
 def _cycle(variant, step=level5.CYCLE_STEP):
-    """level5.mk2_cycle (of `variant`, at `step`) run once, as _run: BLAS
-    at one thread.  Through run_tendon, the standard entry point (its
-    steps land on the output frames: the step before a frame shortened)."""
+    """level5.mk2_cycle (of `variant`, None the design, at `step`) run
+    once, as _run: BLAS at one thread.  Through run_tendon, the standard
+    entry point (its steps land on the output frames: the step before a
+    frame shortened)."""
     import contextlib
     try:
         from threadpoolctl import threadpool_limits
@@ -499,20 +523,14 @@ def _cycle(variant, step=level5.CYCLE_STEP):
 
 @pytest.fixture(scope="module")
 def cycle_run():
-    """The rung's run: mk2 on variant cycle_fixes."""
-    return _cycle(VARIANT_52)
+    """The rung's run: mk2 as designed, at level5.CYCLE_STEP."""
+    return _cycle(None)
 
 
 @pytest.fixture(scope="module")
 def cycle_half_run():
-    """The rung's run at half the step (test_5_2_half_step)."""
-    return _cycle(VARIANT_52, step=level5.CYCLE_STEP / 2)
-
-
-@pytest.fixture(scope="module")
-def cycle_design_run():
-    """mk2 as designed, driven by its motor (test_5_2_home_finding)."""
-    return _cycle(None)
+    """The rung's run at half the step (test_5_2_half_step, test_5_2_home)."""
+    return _cycle(None, step=level5.CYCLE_STEP / 2)
 
 
 def _cross(t, g, i0, tol):
@@ -583,63 +601,26 @@ def _phases(run):
            & (t < (t_lock if t_lock is not None else off1)))
     ret = ((t > press + info["accel"] + SETTLE_TAU * tau_m) & (pos > 2 * info["RAMP_COUNTS"])
            & (t < (t_home if t_home is not None else off2)))
-    return dict(t_on=t_on, off1=off1, press=press, off2=off2, t_lock=t_lock, t_home=t_home, ext=ext, ret=ret,
+    # the slow final approach's start: the count down to HOME_APPROACH_COUNTS (the firmware's
+    # switch to HOME_PWM, rung 5.D)
+    t_slow = _cross(t, pos - info["HOME_APPROACH_COUNTS"], i_press, 0.0)
+    return dict(t_on=t_on, off1=off1, press=press, off2=off2, t_lock=t_lock, t_home=t_home, t_slow=t_slow,
+                ext=ext, ret=ret,
                 drum=k, way=info["way"], tau_m=tau_m, i_off1=int(np.searchsorted(t, off1)) - 1,
                 lock_i=lock_i, home_i=home_i)
-
-
-def _mech52(run):
-    """mechanics' 1-D statics (mechanics._drive's own expressions, through
-    _solve_cascade) at the scene's inputs - its resin masses, its tip
-    load, its cord-on-section friction, its joints' drag - with the
-    joints' friction as a JOINT's: each slide's drag acts on the section
-    against its motion over its parent and back on the parent, so a
-    section's net is its own joint's drag less its child's.  mechanics'
-    loads() applies joint_friction to every section against the ground
-    (each section's absolute speed: k x B's for the k-th), which the run
-    showed is not the joints' physics (the design record, rung 5.2):
-    {run, retract (the motor's torque in each stroke's own direction,
-    N m), hub, chains (A side of each), peak_run, retract_hub}."""
-    sc, L = run["sc"], run["ans"]["layout"]
-    mech = level5._mk2().mechanics
-    cols = sum(1 for c in sc.tendons["cables"] if c["name"].startswith("ACE"))
-    bd = {b.name: b for b in sc.bodies}
-    G = -float(sc.scenario.gravity[2])
-    last = L.secs[-1].letter
-    P = -sum(float(ld["force"][0][3]) for ld in sc.scenario.loads if ld["body"] == last)
-    fr = {frozenset((a, b)): float(m) for a, b, m in sc.friction}
-    mu, mu_f = fr[frozenset(("cord", "section"))], fr[frozenset(("cord", "fairlead"))]
-    drag = {j["body"]: float(j.get("drag", 0.0)) for j in sc.tendons["joints"] if j.get("parent") is not None}
-    letters = [s.letter for s in L.secs]
-    jf = [drag.get(k, 0.0) for k in letters] + [0.0]
-
-    def R(sgn):
-        return [0.0] + [(sgn * (jf[k] - jf[k + 1]) + bd[letters[k]].mass * G) / cols for k in range(1, L.n)]
-    e_lip, e_fair = math.exp(mu * math.pi), math.exp(mu_f * math.pi / 2)
-    rh, rw = L.r_hub * 1e-3, L.r_w * 1e-3
-    T1, T2, T_h, T_a = mech._solve_cascade(L, P / cols, R(+1), +1, mu)
-    hub = T_h * e_lip * e_fair
-    washer = L.washer_drag_run / L.run_hub_tension         # mechanics' washer drag per N of hub strand
-    run_tau = cols * hub * rh + L.noback_drag + washer * hub
-    # retracting (mechanics' own: the strings pull only what keeps every cord taut), the hub's
-    # strand paying out; NOT clipped at 0 - the drive cords can turn the drum the retraction's way
-    a0 = mech._solve_cascade(L, P / cols, R(-1), -1, mu)[2]
-    a1 = mech._solve_cascade(L, P / cols + 1.0, R(-1), -1, mu)[2]
-    P_b = max(0.0, -a0 / (a1 - a0)) * cols
-    T_hr = mech._solve_cascade(L, (P_b + P) / cols, R(-1), -1, mu)[2]
-    hub_r = T_hr / (e_lip * e_fair)
-    e_string = math.exp(mu * (math.pi / 2 + math.radians(L.bulkhead_hole_slant)))
-    ret_tau = P_b * e_string * rw - cols * hub_r * rh + L.noback_drag + washer * hub_r
-    return dict(run=run_tau, retract=ret_tau, hub=hub, chains=dict(T1), peak_run=max(max(T1.values()), hub),
-                retract_hub=hub_r, P_b=P_b)
 
 
 def test_5_2_cascade(cycle_run):
     """A.1, under the motor: each moving section's own travel (over its
     parent) in step with B's within 1 mm at every frame of the cycle - the
     extension, the lock, the retraction and home - and at the lock (the
-    power cut, LOCKED) every collar on its land within the route
-    clearance (_seat_gap), carrying the lock's pull where it ends."""
+    power cut, LOCKED) the seat as A.1 restates it (the decision of
+    2026-11-08, rung 5.D): B's collar on A's land within the route
+    clearance (_seat_gap), carrying the lock's pull; every collar above it
+    off its land by S within SEAT_TAKEUP_TOL, carrying nothing - S from
+    scene.lock_take_up with the joints' drag (the motor-driven scene's
+    joints: their friction raises the chains' running tension, so the
+    stretch, rung 5.2's finding 5)."""
     run = cycle_run
     d, ph = run["d"], run["ph"]
     z = _rise(run)
@@ -649,16 +630,26 @@ def test_5_2_cascade(cycle_run):
     i = int(np.argmax(off))
     print(f"\n  in step: worst {off[i] * 1e3:.4f} mm at t {d['t'][i]:.4f} s")
     tol = _seat_gap(run)
+    tk = level5._mk2().lock_take_up("mk2", joint_drag=True)
     k = ph["i_off1"]
     bad = []
     for j, name in enumerate(run["meta"]["stops"]):
-        if "collar_top" in name:
-            g, F = float(d["stop_gap"][k, j]), float(d["stop_force"][k, j])
-            print(f"  lock (t {d['t'][k]:.3f} s): {name} gap {g * 1e3:.4f} mm, force {F:.3f} N")
-            if not g < tol:
+        if "collar_top" not in name:
+            continue
+        sec = run["sc"].scenario.stops[j]["body_b"]
+        g, F = float(d["stop_gap"][k, j]), float(d["stop_force"][k, j])
+        if sec == "B":
+            print(f"  lock (t {d['t'][k]:.3f} s): {name} gap {g * 1e3:.4f} mm, force {F:.3f} N (seated)")
+            if not (g < tol and F > 0):
                 bad.append(name)
+            continue
+        S = tk[sec]["S"]
+        print(f"  lock: {name} gap {g * 1e3:.4f} mm, force {F:.3f} N; predicted S {S * 1e3:.4f}: "
+              f"{(g / S - 1) * 100:+.1f} %")
+        if not (abs(g - S) < SEAT_TAKEUP_TOL * S and abs(F) < NO_LOAD):
+            bad.append(name)
     assert off.max() < IN_STEP
-    assert not bad, f"collars off their lands at the lock (over {tol * 1e3:.4f} mm): {bad}"
+    assert not bad, f"the lock not as designed: {bad}"
 
 
 def _f1_frame(run):
@@ -680,18 +671,17 @@ def test_5_2_windings(cycle_run):
     """A.2 under the motor, as rung 5.1's (test_5_1_windings and
     test_5_1_string_slack): when the drum has turned the design's stroke
     (L.turns: _f1_frame), each winding's payout / intake since the start
-    within 0.5 mm of the design's geometry (level5.drum_path at f 0 and f
-    1, the drum's own angle) and its difference from mechanics' fit the
-    fit's own error within FIT_TOL; the strings carrying nothing from the
-    motor's start to the lock's arrival and L.string_bias slack (within 2
-    mm) at that angle."""
+    within 0.5 mm of mechanics' L.drum_payout / L.drive_intake and of the
+    design's geometry (level5.drum_path at f 0 and f 1, the drum's own
+    angle); the strings carrying nothing from the motor's start to the
+    lock's arrival and L.string_bias slack within 2 mm at that angle.
+    (Until rung 5.D the slack was held net of the tip's shortfall against
+    5 x L.travel - 2.04 mm over the bias with mechanics' winding fit 0.52
+    mm short; with the fit corrected the direct check is A.2's own.)"""
     run = cycle_run
     L, d, meta, ph = run["ans"]["layout"], run["d"], run["meta"], run["ph"]
     i, w, ang = _f1_frame(run)
     at = lambda v: float(v[i] + w * (v[i + 1] - v[i]))
-    mech = level5._mk2().mechanics
-    w1 = mech.windings_at(L, 1.0)
-    fit = L.winding_fit
     lay0, lay1 = level5.mk2_lay(0.0), level5.mk2_lay(1.0)
     seg = meta["segments"]
     bad = []
@@ -703,18 +693,13 @@ def test_5_2_windings(cycle_run):
         g0, g1 = level5.drum_path(lay0, cab), level5.drum_path(lay1, cab)
         geo = sg * ((g0["wound"] + g0["free"]) - (g1["wound"] + g1["free"]))
         got = sg * (path[0] - at(path))
-        per_turn = fit.per_turn_barrel if kind == "S" else fit.per_turn_hub
-        mech_total = (w1.payout if kind == "S" else w1.intake) * 1e-3
-        short_fit = sg * (mech_total - per_turn * L.turns * 1e-3)
-        turned = g0["xs"] * abs(ang)
-        back = turned - sg * (g0["wound"] - g1["wound"])
-        fit_err = sg * ((g0["free"] - g1["free"]) - short_fit) - back + (turned - per_turn * L.turns * 1e-3)
-        print(f"  {cab}: run {got * 1e3:.4f} mm, geometry {geo * 1e3:.4f} ({(got - geo) * 1e3:+.4f}); run - "
-              f"mechanics {(got - mech_total) * 1e3:+.4f}, the fit's error {fit_err * 1e3:+.4f}")
+        mech = (L.drum_payout if kind == "S" else L.drive_intake) * 1e-3
+        print(f"  {cab}: run {got * 1e3:.4f} mm; mechanics {mech * 1e3:.4f} ({(got - mech) * 1e3:+.4f}); geometry "
+              f"{geo * 1e3:.4f} ({(got - geo) * 1e3:+.4f})")
+        if not abs(got - mech) < WINDING_TOL:
+            bad.append((cab, "mechanics"))
         if not abs(got - geo) < WINDING_TOL:
             bad.append((cab, "geometry"))
-        if not abs((got - mech_total) - fit_err) < FIT_TOL * abs(fit_err):
-            bad.append((cab, "mechanics' fit"))
     sk = [j for j, s_ in enumerate(seg) if s_.startswith("S_")]
     # from the first frame the motor drives (at its start the strings still hold their snug lay,
     # snug(L) = 1 % of run_hub_tension, the bound itself) to the lock's arrival
@@ -728,69 +713,54 @@ def test_5_2_windings(cycle_run):
         ks = [j for j, s_ in enumerate(seg) if s_.startswith(cab + ":")]
         slack = at(d["rest"][:, ks].sum(1) - d["length"][:, ks].sum(1))
         print(f"  {cab} slack at L.turns {slack * 1e3:.4f} mm, L.string_bias {L.string_bias:.4f} "
-              f"({(slack - L.string_bias * 1e-3) * 1e3:+.4f}); the tip short of {L.n - 1} x L.travel "
-              f"{short * 1e3:.4f} there: slack less that {(slack - short) * 1e3:.4f} "
-              f"({(slack - short - L.string_bias * 1e-3) * 1e3:+.4f})")
-        # A.2's "L.string_bias slack within 2 mm" assumes the tip at (n - 1) x L.travel when the
-        # drum has turned L.turns; the cascade's own take-up and running stretch (A.1's, larger
-        # with the joints' friction: chains at their running tensions) leave it short there, and
-        # the strings that much slacker - 2.04 mm over the bias on cycle_fixes, 0.04 mm past the 2
-        # mm (the design record, rung 5.2).  The property - the strings pay out the bias more than
-        # the tip travels, never less - is held as: the slack less the tip's shortfall within 2 mm
-        # of L.string_bias, and the slack itself never under it
-        if not (abs(slack - short - L.string_bias * 1e-3) < BIAS_TOL and slack > L.string_bias * 1e-3):
+              f"({(slack - L.string_bias * 1e-3) * 1e3:+.4f}; the tip short of {L.n - 1} x L.travel "
+              f"{short * 1e3:.4f} there)")
+        if not abs(slack - L.string_bias * 1e-3) < BIAS_TOL:
             bad.append((cab, "bias"))
     assert Ts < STRING_SLACK * L.run_hub_tension
     assert not bad, bad
 
 
 def test_5_2_statics(cycle_run):
-    """A.3: the run's statics against mechanics' 1-D model.
-
-    The drum's torque in each stroke's cruise (the motor's, mean over the
-    cruise: _phases) - the extension's against L.drum_torque_run and the
-    retraction's against L.drum_torque_retract - and the peak cord
-    tension against L.cord_peak, within 20 %, a larger gap investigated:
-    which model is wrong.  The run found two (the design record, rung
-    5.2), so the 20 % is held against mechanics' own statics with them
-    corrected, at the scene's inputs (_mech52), and the gap to mechanics'
-    figure must be the corrections' own, within 20 % of it - so that
-    either model drifting fails:
-      - joint friction: mechanics' loads() applies joint_friction to each
-        section against the ground; it acts between the section and its
-        parent (the run: L.drum_torque_run 21 % over);
-      - the retraction: mechanics clips the motor's torque at zero, but
-        the stack's in-pull (the spring, the sheath, gravity) through the
-        drive cords overhauls the drum: the motor brakes.
-    The peak: L.cord_peak is the tip hit's (rung 5.3's load, a 30 N push
-    the cycle does not have), so the run's statics are held at the
-    cruise's peak (the extension's: chain A-C's A side or the hub's
-    strand, whichever mechanics finds larger) against mechanics' running
-    peak; the run's own peak - the landings, where the drum's rotor
-    inertia is stopped by the cords, which mechanics does not model - is
-    printed and must stay under L.cord_peak (the cords' safety factor is
-    sized on it).  The motor's cruise torque against its limit is printed
-    against mechanics' (L.drum_torque_run / L.motor_torque_limit)."""
+    """A.3: the run's statics against mechanics' 1-D model, directly
+    (rung 5.D corrected mechanics' two model errors rung 5.2 found: the
+    joints' friction acts between a section and its parent, not against
+    the ground; the retraction's torque is not clipped at 0 - the stack's
+    in-pull through the drive cords overhauls the drum and the motor
+    brakes).  The drum's torque in each stroke's cruise (the motor's,
+    mean over the cruise: _phases) - the extension's against
+    L.drum_torque_run and the retraction's against L.drum_torque_retract
+    (both blade up, as the scene) - within 20 %, a larger gap
+    investigated: which model is wrong.  The peak: L.cord_peak is the tip
+    hit's (rung 5.3's load, a 30 N push the cycle does not have), so the
+    run's statics are held at the cruise's peak (the extension's) against
+    mechanics' running peak - the larger of its chain tension and the
+    hub's strand, L.run_chain_tension / L.run_hub_tension - within 20 %;
+    the run's own peak - the landings, where the drum's rotor inertia is
+    stopped by the cords, which mechanics does not model - must stay
+    under L.cord_peak (the cords' safety factor is sized on it).  The
+    motor's cruise torque against its limit printed against mechanics'.
+    The scene's sections are the resin prototype's (their masses) and
+    mechanics' the final build's: a few grams' weight against 0.5 N of
+    joint friction, inside the 20 %."""
     run = cycle_run
     L, d, ph = run["ans"]["layout"], run["d"], run["ph"]
-    want = _mech52(run)
     k = ph["drum"]
     tau = d["drive"][:, k] * ph["way"]
     t_ext = float(tau[ph["ext"]].mean())
     t_ret = float(-tau[ph["ret"]].mean())
     peak_run = float(d["tension"][ph["ext"]].max())
+    want_peak = max(L.run_chain_tension, L.run_hub_tension)
     peak = float(d["tension"].max())
     jpk = np.unravel_index(int(np.argmax(d["tension"])), d["tension"].shape)
     lim = L.motor_torque_limit
     print(f"\n  extension cruise {int(ph['ext'].sum())} frames: torque {t_ext:.5f} N m (range "
           f"{tau[ph['ext']].min():.5f} - {tau[ph['ext']].max():.5f}); mechanics' L.drum_torque_run "
-          f"{L.drum_torque_run:.5f} ({(t_ext / L.drum_torque_run - 1) * 100:+.1f} %), corrected {want['run']:.5f} "
-          f"({(t_ext / want['run'] - 1) * 100:+.1f} %)")
+          f"{L.drum_torque_run:.5f} ({(t_ext / L.drum_torque_run - 1) * 100:+.1f} %)")
     print(f"  retraction cruise {int(ph['ret'].sum())} frames: torque the retraction's way {t_ret:+.5f} N m; "
-          f"mechanics' L.drum_torque_retract {L.drum_torque_retract:+.5f}, corrected (unclipped) "
-          f"{want['retract']:+.5f} ({(t_ret / want['retract'] - 1) * 100:+.1f} %)")
-    print(f"  cruise peak cord {peak_run:.3f} N, mechanics' running peak (corrected) {want['peak_run']:.3f} "
-          f"({(peak_run / want['peak_run'] - 1) * 100:+.1f} %); the run's peak {peak:.3f} N "
+          f"mechanics' L.drum_torque_retract {L.drum_torque_retract:+.5f} ({(t_ret / L.drum_torque_retract - 1) * 100:+.1f} %)")
+    print(f"  cruise peak cord {peak_run:.3f} N, mechanics' running peak {want_peak:.3f} "
+          f"({(peak_run / want_peak - 1) * 100:+.1f} %); the run's peak {peak:.3f} N "
           f"({run['meta']['segments'][jpk[1]]} at t {d['t'][jpk[0]]:.3f} s) against L.cord_peak {L.cord_peak:.3f}")
     # the motor's own torque only while it is powered (the duty table's on spans): with the power
     # cut the drum's "drive" column is the no-back's holding reaction, which is not the motor's
@@ -799,38 +769,33 @@ def test_5_2_statics(cycle_run):
     mpk = float(np.abs(d["drive"][on, k]).max())
     hold = float(np.abs(d["drive"][~on, k]).max())
     print(f"  the motor at {t_ext / lim * 100:.1f} % of its limit {lim:.5f} N m in the cruise (mechanics "
-          f"{L.drum_torque_run / lim * 100:.1f} %, corrected {want['run'] / lim * 100:.1f} %); its peak "
-          f"{mpk:.5f} N m ({mpk / lim * 100:.1f} %: the stalls on the stops, at the driver's limit); the "
-          f"no-back holding {hold:.5f} N m with the power cut")
-    assert abs(t_ext / want["run"] - 1) < STAT_TOL
-    gap, corr = t_ext - L.drum_torque_run, want["run"] - L.drum_torque_run
-    assert abs(gap - corr) < STAT_TOL * abs(corr)
-    assert abs(t_ret - want["retract"]) < STAT_TOL * abs(want["retract"])
-    assert abs(peak_run / want["peak_run"] - 1) < STAT_TOL
+          f"{L.drum_torque_run / lim * 100:.1f} %); its peak {mpk:.5f} N m ({mpk / lim * 100:.1f} %: the stall on "
+          f"the lands, at the driver's limit); the no-back holding {hold:.5f} N m with the power cut")
+    assert abs(t_ext / L.drum_torque_run - 1) < STAT_TOL
+    assert abs(t_ret - L.drum_torque_retract) < STAT_TOL * abs(L.drum_torque_retract)
+    assert abs(peak_run / want_peak - 1) < STAT_TOL
     assert peak < L.cord_peak
     assert mpk <= lim * (1 + 1e-12)
 
 
-def test_5_2_timing(cycle_run):
+def test_5_2_timing(cycle_run, cycle_half_run):
     """A.4: the extension (the motor's start to B's collar on its land)
     and the retraction (the press to the first home stop closing) within
     20 % of L.extension_time and L.retraction_time - mechanics' at the
     scene's friction (the params' lip and joint friction the scene
-    carries).  mechanics' corrected statics (_mech52) give times nearer
-    the run's: printed (stroke_time's own expression)."""
-    run = cycle_run
-    L, ph = run["ans"]["layout"], run["ph"]
-    want = _mech52(run)
-    t_ext = ph["t_lock"] - ph["t_on"]
-    t_ret = ph["t_home"] - ph["press"]
-
-    def stroke_time(tau):
-        speed = L.motor_noload_speed * (1 - tau / L.motor_tau_stall)
-        return L.turns / (speed / (2 * math.pi)) + 2 * L.p.accel_time
-    print(f"\n  extension {t_ext:.4f} s against L.extension_time {L.extension_time:.4f} "
-          f"({(t_ext / L.extension_time - 1) * 100:+.1f} %; corrected statics {stroke_time(want['run']):.4f})")
+    carries), its retraction with the firmware's slow final approach
+    (L.home_approach_time, rung 5.D).  Read converged (the ruling of
+    2026-11-09): richardson() of the 1 and 0.5 ms runs, as A.6's home."""
+    L = cycle_run["ans"]["layout"]
+    a, b = _reading(cycle_run), _reading(cycle_half_run)
+    t_ext = float(richardson(a["extension"], b["extension"]))
+    t_ret = float(richardson(a["retraction"], b["retraction"]))
+    print(f"\n  at 1 / 0.5 ms: extension {a['extension']:.5f} / {b['extension']:.5f} s, retraction "
+          f"{a['retraction']:.5f} / {b['retraction']:.5f} s; converged:")
+    print(f"  extension {t_ext:.4f} s against L.extension_time {L.extension_time:.4f} "
+          f"({(t_ext / L.extension_time - 1) * 100:+.1f} %)")
     print(f"  retraction {t_ret:.4f} s against L.retraction_time {L.retraction_time:.4f} "
-          f"({(t_ret / L.retraction_time - 1) * 100:+.1f} %; corrected statics {stroke_time(want['retract']):.4f})")
+          f"({(t_ret / L.retraction_time - 1) * 100:+.1f} %; its slow approach {L.home_approach_time:.4f})")
     assert abs(t_ext / L.extension_time - 1) < TIME_TOL
     assert abs(t_ret / L.retraction_time - 1) < TIME_TOL
 
@@ -859,6 +824,7 @@ def _reading(run):
     lock = (t >= ph["t_lock"]) & (t <= ph["off1"])
     home = t >= ph["t_home"]
     out = {"extension": ph["t_lock"] - ph["t_on"], "retraction": ph["t_home"] - ph["press"],
+           "to_slow": ph["t_slow"] - ph["press"], "slow": ph["t_home"] - ph["t_slow"],
            "tau_run": float(tau[ph["ext"]].mean()), "tau_retract": float(-tau[ph["ret"]].mean()),
            "lip": h["gap"][lip], "tip_force": h["force"][tip],
            "peak_lock": float(d["tension"][lock].max()), "peak_home": float(d["tension"][home].max())}
@@ -869,45 +835,32 @@ def _reading(run):
 
 
 def test_5_2_home(cycle_run, cycle_half_run):
-    """A.6 (cycle_fixes) - a RECORDED FINDING, not a pass (the main
-    session's ruling of 2026-11-09, rung 5.2r; mk2's GOAL.md, "mk2
-    driven by its motor", item 9).  Home: B's base on the foot's lip
-    within HOME_LIP_TOL, every other top flush with B's within
-    HOME_FLUSH_TOL.  At the scene's 1 ms step it held - but only through
-    the step's error: the landing is an impact (the rotor stopped by the
-    strings, A's anchor slipping), the stack rests where the sections'
-    friction catches it, and a coarser step undershoots it (lip 0.0788 /
-    0.1003 / 0.1092 mm, D's top -0.172 / -0.198 / -0.209 mm at 1 / 0.5 /
-    0.25 ms).  So A.6 is read CONVERGED: richardson() on the 1 and 0.5
-    ms runs (the fixtures test_5_2_half_step shares).  The assertion is
-    the finding - the converged home misses A.6 (B's base more than
-    HOME_LIP_TOL off its lip, or a top more than HOME_FLUSH_TOL from
-    B's) - so this test FAILS the day the design (rung 5.D: the homing
-    geometry, the firmware's slow final approach and back-off) homes
-    within A.6, and must then become A.6's pass on a converged reading.
+    """A.6 on a CONVERGED reading (the main session's ruling of
+    2026-11-09, rung 5.2r; turned from 5.2r's finding into the pass in rung
+    5.D).  Home: B's base on the foot's lip within HOME_LIP_TOL, every
+    other top flush with B's within HOME_FLUSH_TOL - each read by
+    richardson() from the 1 and 0.5 ms runs (the fixtures test_5_2_half_step
+    shares), never at one step alone: with the old MIN_PWM landing the
+    rest depended on the impact and so on the step (lip 0.0788 / 0.1003 /
+    0.1092 mm at 1 / 0.5 / 0.25 ms, converged ~0.12 mm - rung 5.2r).  The
+    design homes on the lip since rung 5.D: the lip at B's collapsed
+    base, the tip's underside L.tip_clearance over A's top (so B lands
+    first), and the firmware's slow final approach (HOME_PWM over the last
+    HOME_APPROACH_COUNTS), sized so the landing cannot slide the stack.
 
-    The rest of A.6 holds and is still asserted (at 1 ms: 0 N strings
-    and a 0.8 N tip against 3.2 N are far from any step effect): as A.6
-    writes it ("no cable carrying tension above the LED spring's pull")
-    it cannot hold for the drive and the chains in a stack whose lips and
-    capstan anchors hold friction (the design record, rung 5.2): coming
-    home each chain's tension sticks at its lips and A's anchor wherever
-    the stack stops (chain A-C ~2.4 N, the drive ~1.5 N here; as designed
-    too), a loop of tension closed inside the stack through A's anchor -
-    it pulls on no stop.  The property A.6 asks for - no cord left
-    pulling the stack against its home stops - is held as: the blade
-    strings (the cords that pull it home) under the LED spring's pull,
-    and the home stops together carrying no more than the stack's own
-    in-pull (the scene's tip load - the LED spring and the sheath - and
-    the moving sections' weights): no cord clamps the stack home."""
-    run = cycle_run
-    L, meta, ph = run["ans"]["layout"], run["meta"], run["ph"]
-    sc = run["sc"]
-    h = _home(run)
-    seg = meta["segments"]
-    sk = [j for j, s_ in enumerate(seg) if s_.startswith("S_")]
-    ck = [j for j, s_ in enumerate(seg) if not s_.startswith("S_")]
-    tip = meta["stops"][ph["home_i"][1]]
+    The rest of A.6: as A.6 writes it ("no cable carrying tension above
+    the LED spring's pull") it cannot hold for the drive and the chains
+    in a stack whose lips and capstan anchors hold friction (the design
+    record, rung 5.2): coming home each chain's tension sticks at its
+    lips and A's anchor wherever the stack stops, a loop of tension closed
+    inside the stack through A's anchor - it pulls on no stop.  The
+    property A.6 asks for - no cord left pulling the stack against its
+    home stops - is held as: the blade strings (the cords that pull it
+    home, held by the two-way no-back with the power cut) under the LED
+    spring's pull, and the home stops together carrying no more than the
+    stack's own in-pull (the scene's tip load - the LED spring and the
+    sheath - and the moving sections' weights): no cord clamps the stack
+    home.  Both at each step."""
     a, b = _reading(cycle_run), _reading(cycle_half_run)
     keys = ["lip"] + [k for k in a if k.startswith("flush")]
     conv = richardson({k: a[k] for k in keys}, {k: b[k] for k in keys})
@@ -917,51 +870,29 @@ def test_5_2_home(cycle_run, cycle_half_run):
         print(f"  {k:10s} {a[k] * 1e3:9.4f} {b[k] * 1e3:9.4f} {conv[k] * 1e3:9.4f}")
     worst = max(keys[1:], key=lambda k: abs(conv[k]))
     print(f"  converged: B's base {conv['lip'] * 1e3:.4f} mm off its lip (A.6 {HOME_LIP_TOL * 1e3:g}); worst top "
-          f"{worst[6:]} {conv[worst] * 1e3:+.4f} mm (A.6 {HOME_FLUSH_TOL * 1e3:g}); the tip "
-          f"{h['gap'][tip] * 1e3:.4f} mm off A's top ({h['force'][tip]:.3f} N) at {hs:g} ms")
-    Ts = float(h["T"][sk].max())
-    G = -float(sc.scenario.gravity[2])
-    inpull = (-sum(float(ld["force"][0][3]) for ld in sc.scenario.loads)
-              + sum(b_.mass * G for b_ in sc.bodies if b_.kind == "slide"))
-    lip = meta["stops"][ph["home_i"][0]]
-    held = h["force"][lip] + h["force"][tip]
-    jw = ck[int(np.argmax(h["T"][ck]))]
-    print(f"  strings at most {Ts:.4f} N (LED spring {L.spring_force:.4f}); the home stops carry {held:.4f} N "
-          f"against the stack's own in-pull {inpull:.4f}; the drive and chains (not held to the spring: "
-          f"the docstring) at most {float(h['T'][jw]):.3f} N ({seg[jw]})")
-    # The finding: the converged home misses A.6.  When this fails, the design homes within A.6 -
-    # rewrite the test as A.6's pass on the converged reading (rung 5.D).
-    assert conv["lip"] > HOME_LIP_TOL or abs(conv[worst]) > HOME_FLUSH_TOL
-    assert Ts < L.spring_force
-    assert held <= inpull
-
-
-def test_5_2_home_finding(cycle_design_run):
-    """mk2 as designed, home (radiant-strike-mk2/GOAL.md's design record,
-    "mk2 driven by its motor", OPEN for the owner):
-      - the tip lands first: the tip's stop on A's top closed, and B's
-        base still more than L.home_overtravel off its lip (the lip sits
-        that far below B's collapsed place, which the tip's landing does
-        not let B pass);
-      - the no-back holds the home stall: the blade strings' pull on the
-        drum at the end (power off) at the driver's torque limit within
-        STALL_HOLD_TOL - (L.motor_torque_limit) / L.r_w shared over the
-        strings."""
-    run = cycle_design_run
-    L, meta, ph = run["ans"]["layout"], run["meta"], run["ph"]
-    h = _home(run)
-    lip, tip = meta["stops"][ph["home_i"][0]], meta["stops"][ph["home_i"][1]]
-    seg = meta["segments"]
-    s0 = [j for j, s_ in enumerate(seg) if s_.startswith("S_") and s_.endswith(":0")]
-    pull = float(h["T"][s0].sum()) * L.r_w * 1e-3
-    print(f"\n  as designed: the tip {h['gap'][tip] * 1e3:.4f} mm off A's top ({h['force'][tip]:.3f} N); B's base "
-          f"{h['gap'][lip] * 1e3:.4f} mm off its lip (L.home_overtravel {L.home_overtravel:.3f})")
-    print(f"  the strings' moment on the drum at home, power off: {pull:.5f} N m against the limit "
-          f"{L.motor_torque_limit:.5f} ({(pull / L.motor_torque_limit - 1) * 100:+.1f} %); strings "
-          + ", ".join(f"{float(h['T'][j]):.3f}" for j in s0) + " N")
-    assert h["gap"][tip] < _seat_gap(run)
-    assert h["gap"][lip] > L.home_overtravel * 1e-3
-    assert abs(pull / L.motor_torque_limit - 1) < STALL_HOLD_TOL
+          f"{worst[6:]} {conv[worst] * 1e3:+.4f} mm (A.6 {HOME_FLUSH_TOL * 1e3:g})")
+    bad = []
+    for run in (cycle_run, cycle_half_run):
+        L, meta, ph, sc = run["ans"]["layout"], run["meta"], run["ph"], run["sc"]
+        h = _home(run)
+        seg = meta["segments"]
+        sk = [j for j, s_ in enumerate(seg) if s_.startswith("S_")]
+        ck = [j for j, s_ in enumerate(seg) if not s_.startswith("S_")]
+        lip, tip = meta["stops"][ph["home_i"][0]], meta["stops"][ph["home_i"][1]]
+        Ts = float(h["T"][sk].max())
+        G = -float(sc.scenario.gravity[2])
+        inpull = (-sum(float(ld["force"][0][3]) for ld in sc.scenario.loads)
+                  + sum(b_.mass * G for b_ in sc.bodies if b_.kind == "slide"))
+        held = h["force"][lip] + h["force"][tip]
+        jw = ck[int(np.argmax(h["T"][ck]))]
+        print(f"  {run['r']['substeps']} steps: "
+              f"the tip {h['gap'][tip] * 1e3:.4f} mm off A's top ({h['force'][tip]:.3f} N); strings at most {Ts:.4f} N "
+              f"(LED spring {L.spring_force:.4f}); the home stops carry {held:.4f} N against the stack's own "
+              f"in-pull {inpull:.4f}; the drive and chains at most {float(h['T'][jw]):.3f} N ({seg[jw]})")
+        if not (Ts < L.spring_force and held <= inpull):
+            bad.append(run["r"]["substeps"])
+    assert conv["lip"] < HOME_LIP_TOL and abs(conv[worst]) < HOME_FLUSH_TOL
+    assert not bad, bad
 
 
 def test_5_2_routes(cycle_run):
@@ -984,12 +915,12 @@ def test_5_2_routes(cycle_run):
 
 
 def test_5_2_step():
-    """The cycle's step (level5.CYCLE_STEP, 1 ms): the variant's first
+    """The cycle's step (level5.CYCLE_STEP, 1 ms): the design's first
     STEP_WINDOW s - the settle, the ramp, the motor's transient, the cruise
     - at CYCLE_STEP and at a fifth of it: every section's travel, the
     drum's angle and the motor's torque within STEP_TOL of each other."""
     from involve.tendon import TendonSolver
-    sc, _ = level5.mk2_cycle(variant=VARIANT_52)
+    sc, _ = level5.mk2_cycle()
     sc.tendons["settings"]["route_check"] = False
     out = []
     for h in (level5.CYCLE_STEP, level5.CYCLE_STEP / 5):
@@ -1010,13 +941,17 @@ def test_5_2_half_step(cycle_run, cycle_half_run):
     the rung's run at CYCLE_STEP: it must run through the lock's stall and
     the home landing (rung 5.2 attempt 2's verifier: at 0.5 ms Newton did
     not converge at the lock stall - tendon.GAP_HOLD / SINGULAR_PIVOT);
-    the stroke times and the cruise torques within STEP_TOL of each other
-    (test_5_2_step's timing tolerance, now over the whole cycle); the home
-    gaps within HOME_STEP_TOL.  Printed beside them: the landings' peak
-    cord tensions (finding 9: impacts, not converged in the step) and
-    whether A.6's home holds at each step - its 0.1 / 0.2 mm margins on
-    cycle_fixes are smaller than the step's effect on them (recorded;
-    tests/level5_steps.py takes the study to 0.25 ms)."""
+    the stroke times within TIME_STEP_TOL of each other (a twentieth of
+    A.4's band; the ruling of 2026-11-09) and the cruise torques within
+    STEP_TOL (test_5_2_step's tolerance, now over the whole cycle); the home
+    gaps within HOME_STEP_TOL (rung 5.2's MIN_PWM landing moved them 21 -
+    26 um a halving; the slow approach is sized so the landing cannot).
+    Printed (rung 5.D): the retraction split at the slow approach's start
+    (the count at HOME_APPROACH_COUNTS) - the step's effect on the time to
+    it, and on the slow approach after it, where the motor decelerates
+    over its time constant (12 ms, a twelfth of it a step).
+    Printed beside them: the landings' peak cord tensions and A.6 at each
+    step (test_5_2_home reads it converged)."""
     a, b = _reading(cycle_run), _reading(cycle_half_run)
     h = level5.CYCLE_STEP
     print(f"\n  {'':12s} {h * 1e3:g} ms        {h * 5e2:g} ms      (half - full)")
@@ -1024,7 +959,7 @@ def test_5_2_half_step(cycle_run, cycle_half_run):
         mm = k.startswith(("lip", "flush"))
         f = 1e3 if mm else 1.0
         print(f"  {k:12s} {a[k] * f:12.5f} {b[k] * f:12.5f} {(b[k] - a[k]) * f:+11.5f} "
-              f"{'mm' if mm else ('s' if k in ('extension', 'retraction') else ('N m' if k.startswith('tau') else 'N'))}")
+              f"{'mm' if mm else ('s' if k in ('extension', 'retraction', 'to_slow', 'slow') else ('N m' if k.startswith('tau') else 'N'))}")
     for nm, r in (("full", a), ("half", b)):
         fl = max(abs(v) for k, v in r.items() if k.startswith("flush"))
         print(f"  A.6 at the {nm} step: lip {r['lip'] * 1e3:.4f} mm (< {HOME_LIP_TOL * 1e3:g}: "
@@ -1033,23 +968,28 @@ def test_5_2_half_step(cycle_run, cycle_half_run):
     r2 = cycle_half_run["r"]
     print(f"  half step: {r2['substeps']} steps, CPU {cycle_half_run['cpu']:.1f} s, Newton "
           f"{r2['solver'].newton_iters}, halvings {r2['solver'].halvings}, events {len(r2['events'])}")
-    for k in ("extension", "retraction", "tau_run", "tau_retract"):
+    for k in ("to_slow", "slow"):
+        print(f"  {k}: {(b[k] / a[k] - 1) * 100:+.3f} % a halving")
+    for k in ("extension", "retraction"):
+        assert abs(b[k] / a[k] - 1) < TIME_STEP_TOL, k
+    for k in ("tau_run", "tau_retract"):
         assert abs(b[k] / a[k] - 1) < STEP_TOL, k
     for k in a:
         if k.startswith(("lip", "flush")):
             assert abs(b[k] - a[k]) < HOME_STEP_TOL, k
 
 
-def test_5_2_runtime(cycle_run, cycle_design_run):
+def test_5_2_runtime(cycle_run, cycle_half_run):
     """The cycle on the CPU: each run's CPU (span checks included; BLAS at
-    one thread), with the machine's load, under RUNTIME_CPU_52."""
-    for nm, run in (("cycle_fixes", cycle_run), ("design", cycle_design_run)):
+    one thread), with the machine's load; the scene's step under
+    RUNTIME_CPU_52 (the half step is the convergence check's, printed)."""
+    for nm, run in (("design 1 ms", cycle_run), ("design 0.5 ms", cycle_half_run)):
         r = run["r"]
         print(f"\n  mk2 {nm}: {r['substeps']} steps, {r['frames']} frames; CPU {run['cpu']:.1f} s (wall "
               f"{run['wall']:.1f} s; BLAS {'1 thread' if run['pinned'] else 'unpinned'}; load {run['load'][0]:.1f} on "
               f"{os.cpu_count()} cpus), span checks {r['route_checks']} in {r['route_cpu']:.1f} s; Newton "
               f"{r['solver'].newton_iters}, halvings {r['solver'].halvings}")
-    assert max(cycle_run["cpu"], cycle_design_run["cpu"]) < RUNTIME_CPU_52
+    assert cycle_run["cpu"] < RUNTIME_CPU_52
 
 
 def test_5_2r_richardson():
@@ -1081,3 +1021,155 @@ def test_5_2r_richardson():
     assert abs(richardson(exact + C * 0.01 ** 2, exact + C * 0.005 ** 2, order=2) - exact) < 1e-15
     d = richardson({"a": 1.0, "b": np.array([1.0, 2.0])}, {"a": 0.5, "b": np.array([0.5, 1.0])})
     assert d["a"] == 0.0 and np.allclose(d["b"], [0.0, 0.0])
+
+
+# ---------------------------------------------------------------------------
+# Rung 5.D - mk2's design decisions from rungs 5.1 and 5.2, on the design itself
+# ---------------------------------------------------------------------------
+# radiant-strike-mk2/GOAL.md's design record, "Involve rung 5.D": the lock's play accepted (A.1's
+# seat restated: test_5_1_seat, test_5_2_cascade); mechanics' winding fit to the fairlead round's
+# tangent point; the barrel's spare turns grooved; mechanics' loads (joint friction relative, the
+# retraction unclipped: test_5_2_statics / _timing direct); the lip at B's collapsed base and the
+# tip clear of A's top; the firmware's slow final approach and back-off (test_5_2_home converged).
+# These check the design's own geometry and numbers, without a run.
+def _mk2_L():
+    return level5._mk2().layout("mk2")
+
+
+def _lay_solver(f):
+    """A TendonSolver on mk2's routes laid at extension f (no stroke)."""
+    from involve.tendon import TendonSolver
+    return TendonSolver(Scene.load(level5.mk2_lay(f)))
+
+
+def test_5_D_winding_fit():
+    """Mechanics' winding fit is the design's geometry (decision 2): at f
+    0.5 and 1, windings_at's payout / intake equals the exported routes'
+    (level5.drum_path's helix plus free path round the fairlead's round to
+    node 2, from the nodes and poses) since f 0, within FIT_GEOM_TOL, on
+    every blade string and drive cord.  Until rung 5.D the fit ran each
+    oblique run to a fixed plan distance: +0.52 mm on the barrel, +0.10 on
+    the hub at f 1 (rung 5.1)."""
+    L = _mk2_L()
+    mech = level5._mk2().mechanics
+    lay0 = level5.mk2_lay(0.0)
+    cabs = [c["name"] for c in json.load(open(lay0))["tendons"]["cables"] if c["name"].startswith(("S_", "ACE_"))]
+    bad = []
+    for f in (0.5, 1.0):
+        lay = level5.mk2_lay(f)
+        w = mech.windings_at(L, f)
+        for cab in cabs:
+            sg = 1.0 if cab.startswith("S_") else -1.0
+            g0, g1 = level5.drum_path(lay0, cab), level5.drum_path(lay, cab)
+            geo = sg * ((g0["wound"] + g0["free"]) - (g1["wound"] + g1["free"]))
+            m = (w.payout if sg > 0 else w.intake) * 1e-3
+            print(f"  f {f:g} {cab}: mechanics {m * 1e3:.5f} mm, geometry {geo * 1e3:.5f} ({(m - geo) * 1e6:+.3f} um)")
+            if not abs(m - geo) < FIT_GEOM_TOL:
+                bad.append((f, cab))
+    assert not bad, bad
+
+
+def test_5_D_spare_groove():
+    """The barrel's spare turns on their own groove (decision 3): each
+    barrel zone is L.turns + drum_spare_turns + 1/2 turn of the groove's
+    pitch long; at f 1 (the take-off at its end of the walk) each blade
+    string's coil (routes.windings) still turns drum_spare_turns from its
+    take-off to its anchor, every point of it inside its zone (a cord
+    radius in from each end); and the exported drum node carries them
+    (its wound angle 2 pi drum_spare_turns at f 1, 2 pi (L.turns +
+    drum_spare_turns) at f 0), the anchor where the groove holds it, not
+    stood back off the groove's end as rung 5.1's exporter did."""
+    import routes
+    L = _mk2_L()
+    p = L.p
+    d, pitch, spare = p.string_diameter, p.drum_groove_pitch, p.drum_spare_turns
+    bad = []
+    for z0, z1 in L.blade_zones:
+        if not abs((z1 - z0) - (L.turns + spare + 0.5) * pitch) < 1e-9:
+            bad.append(("zone", z0, z1))
+    w1 = routes.windings(L, 1.0)[0]["blade"]
+    for i, ((z0, z1), pts) in enumerate(zip(L.blade_zones, w1)):
+        pts = np.asarray(pts, float)
+        coil = pts[np.abs(np.hypot(pts[:, 0], pts[:, 1]) - L.r_w) < 1e-9]     # on the barrel's groove
+        turned = abs(float(np.unwrap(np.arctan2(coil[:, 1], coil[:, 0]))[-1]
+                           - np.unwrap(np.arctan2(coil[:, 1], coil[:, 0]))[0])) / (2 * math.pi)
+        zin = (coil[:, 2].min() >= z0 + d / 2 - 1e-9) and (coil[:, 2].max() <= z1 - d / 2 + 1e-9)
+        print(f"  S_{i}: zone {z0:.4f} - {z1:.4f} mm; at f 1 the coil turns {turned:.6f} (spare {spare:g}), "
+              f"z {coil[:, 2].min():.4f} - {coil[:, 2].max():.4f}")
+        if not (abs(turned - spare) < 1e-6 and zin):
+            bad.append(("coil", i))
+    for f, want in ((1.0, spare), (0.0, L.turns + spare)):
+        sc = json.load(open(level5.mk2_lay(f)))
+        for c in sc["tendons"]["cables"]:
+            if c["name"].startswith("S_"):
+                got = abs(c["nodes"][0]["wound"]) / (2 * math.pi)
+                print(f"  f {f:g} {c['name']}: drum node wound {got:.6f} turns (want {want:.6f})")
+                if not abs(got - want) < 1e-6:
+                    bad.append(("node", f, c["name"]))
+    assert not bad, bad
+
+
+def test_5_D_home_faces():
+    """Home's geometry (decision 5), in the exported scene at f 0 (the
+    stops' face pairs as the solver reads them): B's base on the foot's
+    lip (gap L.home_overtravel, 0: the lip at B's collapsed base -
+    Involve's variant home_lip, adopted) and the tip's underside
+    L.tip_clearance over A's top - (n - 1) x home_overtravel plus
+    home_flush_tolerance, so B lands on the lip before the tip can reach
+    A while every top is within the home band of B's.  Until rung 5.D the
+    lip sat 0.5 mm under B's base and the tip on A's top: the tip landed
+    first, B 0.54 mm off its lip (rung 5.2)."""
+    L = _mk2_L()
+    sol = _lay_solver(0.0)
+    names, g = sol.tendon_meta()["stops"], sol.tstate()["stop_gap"]
+    lip = float(g[names.index("Foot.lip_top|B.base")])
+    tip = float(g[names.index(f"A.top|{L.secs[-1].letter}.tip_under")])
+    want_tip = (L.n - 1) * L.home_overtravel + L.p.home_flush_tolerance
+    print(f"\n  f 0: B's base {lip * 1e3:.6f} mm over the lip (L.home_overtravel {L.home_overtravel:g}); the tip "
+          f"{tip * 1e3:.6f} mm over A's top (L.tip_clearance {L.tip_clearance:g}, derived {want_tip:g})")
+    assert abs(L.tip_clearance - want_tip) < 1e-12
+    assert abs(lip - L.home_overtravel * 1e-3) < SEAT_GAP
+    assert abs(tip - L.tip_clearance * 1e-3) < SEAT_GAP
+
+
+def test_5_D_firmware():
+    """The firmware's homing (decisions 6, 7) as mechanics derives it and
+    config.h carries it: the generated file current (every #define equal
+    to firmware_config.values of the design); the slow approach's landing
+    energy - the rotor's (L.motor_inertia) at the approach speed HOME_PWM
+    gives on the motor's line against the drum's drag - at most a joint's
+    friction over home_impact_share of the home band; the approach fast
+    enough for the firmware's stall test (2 counts within STALL_MS); the
+    strings' pull at the slow stall (HOME_PWM's stall torque over the
+    barrel, an upper bound) less what HOME_BACKOFF_COUNTS of the strings'
+    stiffness takes off, under the LED spring's pull; the slow approach
+    starting inside the retraction's MIN_PWM band."""
+    import firmware_config as fw
+    L = _mk2_L()
+    p = L.p
+    have = {}
+    for line in open(fw.PATH):
+        if line.startswith("#define"):
+            _, k, v = line.split()[:3]
+            have[k] = v
+    stale = [(n, have.get(n), v) for n, v, _ in fw.values(L) if have.get(n) != v]
+    w0, ts = L.motor_noload_speed, L.motor_tau_stall
+    u = fw.value(L, "HOME_PWM") / fw.value(L, "LOCK_PWM")
+    w = w0 * (u - L.noback_drag / ts)
+    e = 0.5 * L.motor_inertia * w ** 2
+    e_max = p.joint_friction * p.home_impact_share * p.home_seat_tolerance * 1e-3
+    rad = 2 * math.pi / p.motor_encoder_counts_per_rev
+    floor = 2 * rad / (p.stall_ms * 1e-3)
+    T_stall = u * ts / (L.r_w * 1e-3) / p.blade_string_count
+    T_held = T_stall - fw.value(L, "HOME_BACKOFF_COUNTS") * rad * L.r_w * 1e-3 * L.string_stiffness
+    print(f"\n  config.h stale: {stale}")
+    print(f"  HOME_PWM {fw.value(L, 'HOME_PWM'):.0f}: {w:.4f} rad/s, landing energy {e * 1e6:.3f} uJ against "
+          f"{e_max * 1e6:.3f} uJ; stall test floor {floor:.4f} rad/s; strings at the slow stall {T_stall:.4f} N, "
+          f"held {T_held:.4f} N (back-off {fw.value(L, 'HOME_BACKOFF_COUNTS'):.0f} counts) against the LED spring "
+          f"{L.spring_force:.4f} N; approach {fw.value(L, 'HOME_APPROACH_COUNTS'):.0f} counts in RAMP_COUNTS "
+          f"{fw.value(L, 'RAMP_COUNTS'):.0f}")
+    assert not stale
+    assert e <= e_max
+    assert w >= floor
+    assert T_held < L.spring_force
+    assert 0 < fw.value(L, "HOME_APPROACH_COUNTS") < fw.value(L, "RAMP_COUNTS")

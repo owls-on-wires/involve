@@ -411,7 +411,8 @@ route model cannot answer is a close-up run of the particle solver.
 | Rung | Scene | Pass |
 |---|---|---|
 | 5.1 | mk2 collapsed, tendon mode: slide joints, the drum's angle prescribed over `L.turns`, every cord a route from the exporter | stop conditions A.1, A.2, A.8 |
-| 5.2 | The torque–speed motor drives the drum (its line and torque limit from the design); the stroke ends on the stops (face pairs); slide friction at the lands | A.1–A.4, A.6, A.8 - passed by the main session's ruling of 2026-11-09 on A.1–A.4, A.8 (variant cycle_fixes); A.6 a recorded finding for rung 5.D: home's rest, step-converged, misses it (lip 0.0788 / 0.1003 / 0.1092 mm, D's top -0.172 / -0.198 / -0.209 mm at 1 / 0.5 / 0.25 ms; extrapolated ~0.115 / -0.216 mm against 0.1 / 0.2) - design record, rung 5.2r |
+| 5.2 | The torque–speed motor drives the drum (its line and torque limit from the design); the stroke ends on the stops (face pairs); slide friction at the lands | A.1–A.4, A.6, A.8 - passed by the main session's ruling of 2026-11-09 on A.1–A.4, A.8 (variant cycle_fixes); A.6 a recorded finding (lip ~0.12 / D's top ~-0.22 mm converged against 0.1 / 0.2; rung 5.2r). Since rung 5.D (2026-11-09) on mk2 AS DESIGNED (no cycle_fixes), every check against mechanics directly: A.6 passes converged (lip 0.0041, worst top +0.055 mm) |
+| 5.D | mk2's design decisions on 5.1 / 5.2 (lock play accepted; winding fit, loads corrected; spare turns grooved; homing: lip, back-off, slow approach) | 5.1 and 5.2 on the new design at their bounds against mechanics (5.1's angle-driven seat one-sided, times converged - the rulings of 2026-11-09); mk2's design check deferred (owner) |
 | 5.3 | Lock, the no-back law, a 30 N tip push | A.5 |
 | 5.4 | Three full cycles | A.7, A.9 |
 | 5.5 | A friction sweep; blade down, up and horizontal (gravity's direction); a cut cable | B.1, B.2 (B.3 side load and B.4 firmware deferred: later, if needed) |
@@ -477,24 +478,39 @@ time, never from this file.
 1. **The cascade emerges.** Every moving section travels the same distance as
    every other at every instant, within 1 mm; final travel per section equals
    `L.travel` less the cord stretch `mechanics` predicts under the running
-   load, and the lock pull closes the rest: at the lock, every collar seats on
-   its stop (the tendon mode, 2026-11-08: every stop's face pair closed and
-   carrying load - the route model has no fits to resolve a 0.05 mm gap in;
-   it was "a gap under 0.05 mm" for the particle solver's tier 2).
+   load, and the lock pull closes the rest: at the lock, B seats on its stop
+   under the lock; every other collar stands off its land by its chain's
+   take-up plus running stretch as `scene.lock_take_up` derives it, within
+   20 %, and carries no load.  (Restated 2026-11-08, rung 5.D, by the main
+   session's decision under the owner's delegation - mk2's GOAL.md design
+   record, "Involve rung 5.D", decision 1: the lock seats B only, accepted
+   as designed; shims sized to the stand-off would be 0.01 - 0.08 mm, under
+   the resin printer's accuracy, right at one friction and load only, and
+   pre-shortened chains would pull the collapsed stack off home; whether
+   the gap costs the lock's stiffness is rung 5.3's tip push, and the
+   decision is revisited there if it does.  Until then: "every collar
+   seats on its stop" - for the tendon mode every stop's face pair closed
+   and carrying load, rung 5.1's; for the particle solver's tier 2 "a gap
+   under 0.05 mm".  The exporter's variant `lock_shim` shows full seating
+   is reachable.  The two-sided 20 % holds on the motor-driven lock, the
+   firmware's profile (rung 5.2's cycle); rung 5.1's lock - a prescribed
+   drum angle, then the lock's full-duty pull - flings C - F up their
+   slides and leaves them nearer their lands than predicted (-3.6 to
+   -20.9 %, step-converged), so there it is held one-sided: 0 <= stand-off
+   <= 1.2 x the prediction, the play never larger than predicted - the
+   main session's ruling of 2026-11-09, rung 5.D.)
 2. **The drum agrees.** Blade-string payout over the stroke equals
    `L.drum_payout` within 0.5 mm; hub intake equals `L.drive_intake` within
    0.5 mm; the strings end `L.string_bias` slack within 2 mm and never carry
    tension during extension (`cable_slack` on a *string* during extension is
-   expected and is not an event).  (Restated 2026-11-08, rung 5.1, by the
-   main session's ruling: the property is "the drum pays out and takes in
-   what the design's geometry does", and mechanics' `L.drum_payout` /
-   `L.drive_intake` are a 1-D fit of that geometry with a known 0.52 mm /
-   0.10 mm error - the oblique run to a fixed plan distance instead of the
-   fairlead round's moving tangent point.  So the 0.5 mm reference is the
-   design's exact geometric payout and intake from the exported routes at
-   f 0 and f 1; the run's difference from mechanics must equal the fit's
-   error the geometry derives, within 10 %, so a drift of either model
-   still fails.)
+   expected and is not an event).  The design's exact geometric payout and
+   intake from the exported routes at f 0 and f 1 (`scenes/level5.
+   drum_path`) is a second reference, within 0.5 mm too.  (Rung 5.1's
+   ruling of 2026-11-08 had made the geometry the only 0.5 mm reference,
+   mechanics' fit carrying a known 0.52 / 0.10 mm error - the oblique run
+   to a fixed plan distance instead of the fairlead round's moving tangent
+   point; rung 5.D corrected the fit in mechanics (`fairlead_run`), so the
+   check is against mechanics directly again, as first written.)
 3. **Statics agree.** Peak cord tension within 20 % of `L.cord_peak`; drum
    torque during the stroke within 20 % of `L.drum_torque_run`; retraction
    torque within 20 % of `L.drum_torque_retract`. (The 1-D model is itself
@@ -502,6 +518,10 @@ time, never from this file.
    through.)
 4. **Timing agrees.** Extension and retraction times within 20 % of
    `L.extension_time` and `L.retraction_time` at the scene's friction.
+   (Read converged in the tendon mode - Richardson from the scene's step
+   and half of it, as A.6's home; the step's own effect on a time held to
+   a twentieth of this band, 1 % - the main session's ruling of
+   2026-11-09, rung 5.D.)
 5. **The lock holds.** With the motor off and the tier-2 no-back in place, a
    30 N push on the tip moves it by `L.tip_hit_give` within 20 %, and the
    blade returns when the push is removed.
@@ -4490,3 +4510,93 @@ regression):
 Pytest: tests/test_level5.py -k test_5_2 '11 passed, 7 deselected, 22
 warnings in 600.39s (0:10:00)' (cycle_fixes CPU 166.0 s, design 146.1 s,
 half step 221.4 s).
+
+### Rung 5.D - mk2's design decisions from rungs 5.1 and 5.2 (2026-11-09; passed in attempt 2 under the main session's rulings)
+
+The decisions (the main session, 2026-11-08, under the owner's
+delegation; mk2's GOAL.md, "the decisions on rungs 5.1 and 5.2"): the
+lock's play accepted (A.1's seat clause restated above), mechanics'
+winding fit and loads corrected, the barrel's spare turns grooved, the
+lip at B's collapsed base with the tip clear of A, the firmware's
+back-off and slow final approach.  Built in mk2 (mechanics, firmware,
+config.h, build, routes, scene) and in the tests: test_5_1_seat (the
+as-designed seat, was lock_finding), test_5_1_lock_shim (the variant,
+was the seat test), the 5.1 / 5.2 winding, statics and timing checks
+against mechanics directly (_mech52 removed), test_5_2_home the A.6
+pass on the Richardson reading, the 5.2 cycle on the design (no
+cycle_fixes), and test_5_D_winding_fit / _spare_groove / _home_faces /
+_firmware.  No package file changed.
+
+Measured: windings - mechanics and the exported routes' geometry equal
+to < 1 nm at f 0.5 and 1 (payout 897.53044, intake 354.00000 mm), the
+5.1 run's to < 0.1 um; home converged (1 / 0.5 ms Richardson) lip
+0.0041 mm, worst top F +0.055 mm (A.6 0.1 / 0.2); strings at home
+0.42 N (the spring 0.90); the cruise 0.0978 against L 0.1035 N m
+(-5.5 %), retraction -0.0065 against -0.0071 (-9.2 %); extension
+1.987 against 1.990 s (-0.2 %), retraction 1.273 against 1.518 s
+(-16.2 %); the motor-driven lock: B seated 22.8 N, C - F +1.2 / -5.1 /
+-7.2 / -8.0 % of lock_take_up(joint_drag) - with "no load" read as
+under NEWTON_TOL (the open stops read +-2e-15 N).
+
+Attempt 1 failed two checks (parked as out/r5d_wip.patch):
+- test_5_1_seat: F stands 0.2093 mm off its land against lock_take_up's
+  0.2646 (-20.9 %, bound 20 %; C - E -3.6 / -14.3 / -18.9 %).  With the
+  intake now exact, B ends rung 5.1's prescribed stroke short by its
+  drive's running stretch (0.076 mm; 0.025 at HEAD, where the old fit
+  took in 0.10 mm extra), the lock's full-duty pull brings it in at
+  8.5 rad/s of drum, and C - F, flung up their frictionless slides, are
+  held there by the chains' capstan anchors - nearer their lands than
+  the statics' stand-off.  Step-converged (0.2065 mm at 0.1 ms); the
+  firmware's MIN_PWM in place of full duty gives 0.2117 (-20.0 %): the
+  low-speed torque is the limit either way.
+- test_5_2_half_step, 'retraction': 1.27260 / 1.26688 s at 1 / 0.5 ms,
+  0.45 % against STEP_TOL 0.1 %.  The time to the slow approach's start
+  agrees; the slow approach after it (57.8 / 52.5 ms) is the motor
+  decelerating over its 12 ms time constant, a twelfth of it a step -
+  backward Euler's first-order lag in the transient.  Its home rest
+  agrees to 1.7 um.
+
+The main session's rulings (2026-11-09 03:10 and 14:40 UTC, under the
+owner's delegation), applied in attempt 2:
+- (i) test_5_1_seat: rung 5.1's lock is entered by a prescribed drum
+  angle and then the full-duty pull - not how the design locks.  The
+  two-sided 20 % model check stays on the firmware-driven lock
+  (test_5_2_cascade, +1.2 / -5.1 / -7.2 / -8.0 %); in 5.1 the design
+  property that matters is held: the play never larger than predicted,
+  0 <= stand-off <= SEAT_PLAY_MAX (1.2) x lock_take_up, each of C - F
+  carrying no load (|F| < NO_LOAD = NEWTON_TOL).  A.1 above says so.
+- (ii) test_5_2_half_step: STEP_TOL (0.1 %) was rung 5.2's own choice,
+  not a stop condition.  The times are judged on the Richardson-converged
+  reading (test_5_2_timing, A.4) and the step's effect on a time bounded
+  by TIME_STEP_TOL = TIME_TOL / 20 (1 %), a twentieth of A.4's band, as
+  HOME_STEP_TOL is a fraction of A.6's.  The torques keep STEP_TOL (they
+  agree to < 1e-5 N m).  A.4 above says so.
+- (iii) (the owner: "8 hours is absurd") mk2's design check
+  (src/verify_design.py) is NOT run in this rung: the 2.24 mm longer
+  drum invalidates its mesh and lay caches, and a cold check re-lays all
+  9 cords and re-checks every guide, 8+ hours, and was once killed by
+  the box's memory limit.  DEFERRED, to be run separately outside the
+  ladder; the tendon runs' own span checks (route_through_body and the
+  route events, every frame) cover the cords against the parts for this
+  rung.  The memory fixes an interrupted attempt-2 builder made for that
+  check (check._FacePoints' point budget, design._line_sep in blocks,
+  verify_design's checks a process each) are NOT in this rung: untested
+  and outside its scope, they are parked as out/r5d_designcheck_memory.
+  patch for the deferred check, so no package file changed here.
+
+Measured in attempt 2 (tests/test_level5.py + test_levelT.py, '51
+passed in 731.15s'): 5.1's angle-driven lock C - F at -3.6 / -14.3 /
+-18.9 / -20.9 % of lock_take_up (inside [0, 1.2]); the converged
+extension 1.9856 s against L 1.9901 (-0.2 %), retraction 1.2612 against
+1.5184 (-16.9 %; at 1 / 0.5 ms 1.27260 / 1.26688 s, 0.45 % a halving,
+under TIME_STEP_TOL; the time to the slow approach -0.03 % a halving,
+the slow approach itself -9.2 %); the cruise torque 0.09778 N m both
+steps (-5.5 % against L), the motor at 71.0 % of its limit in the cruise
+(mechanics 75.1 %); home converged lip 0.0041 mm, worst top F +0.0553 mm
+(1 ms 0.0074 / 0.0762, 0.5 ms 0.0058 / 0.0658; A.6 0.1 / 0.2), strings
+at home <= 0.433 N against the LED spring's 0.897; payout and intake
+equal mechanics and the geometry to < 0.1 um; string slack, the direct
+A.2 check (2 mm): 5.1 at the stroke's end 13.90 mm against string_bias
+12.53 (+1.37; the tip 1.38 mm short of 5 x travel), 5.2 at L.turns
+14.32 (+1.79; the tip 1.80 short).  CPU: 5.1 137.8 s; the cycle 120.5 s (1 ms) and
+190.9 s (0.5 ms); r4 (T.2) 27.0 s.

@@ -7,8 +7,11 @@ landings' impacts, and the home margins' step dependence); the test
 suite's own half-step check is test_5_2_half_step.
 
     cd involve && python3 tests/level5_steps.py 1 0.5 0.25     # steps in ms
+    INVOLVE_L5_VARIANT=cycle_fixes python3 tests/level5_steps.py ...   # a variant
 
-Each run writes out/level5/mk2_cycle_cycle_fixes_h<step>ms/."""
+mk2 as designed since rung 5.D (rung 5.2's study ran variant cycle_fixes).
+Each run writes out/level5/mk2_cycle[_<variant>]_h<step>ms/ (the 1 ms run
+mk2_cycle[_<variant>]/)."""
 
 import os
 import sys
@@ -18,10 +21,12 @@ sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "scenes"), os.path.dir
 
 import test_level5 as T  # noqa: E402
 
+VARIANT = os.environ.get("INVOLVE_L5_VARIANT") or None
+
 if __name__ == "__main__":
     for a in sys.argv[1:]:
         h = float(a) * 1e-3
-        run = T._cycle(T.VARIANT_52, step=h)
+        run = T._cycle(VARIANT, step=h)
         r = T._reading(run)
         print(f"step {a} ms: {run['r']['substeps']} steps, CPU {run['cpu']:.0f} s, halvings "
               f"{run['r']['solver'].halvings}, events {len(run['r']['events'])}", flush=True)
