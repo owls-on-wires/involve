@@ -15,13 +15,15 @@
 //! - [`linalg`]: the Newton direction (LU, or least-norm when singular).
 //! - [`interp`]: NumPy's `interp` for one abscissa.
 //!
-//! Status: rung R.3 - the model and the step with prescribed drives
-//! (`angle`, `velocity`), gravity, loads, stops, slide friction, the cord
-//! law, the capstan at vias and wraps, drums, `NODE_DRAG`, `GAP_HOLD`,
-//! `SINGULAR_PIVOT`, the energy record.  Rung R.4 adds the motor, the
-//! no-back, `duty_cap`, joint drag and the thrust bearing; until then a
-//! scene that has any of them is refused with a message naming R.4, never
-//! run without it.
+//! Status: rung R.4 - the model and the step: prescribed drives (`angle`,
+//! `velocity`), gravity, loads, stops, slide friction, the cord law, the
+//! capstan at vias and wraps, drums, `NODE_DRAG`, `GAP_HOLD`,
+//! `SINGULAR_PIVOT` (rung R.3); the motor (torque-speed line, torque
+//! limit, duty table), the no-back (two-way and one-way), `duty_cap`, an
+//! angle table handed to its motor after its last time, a joint's drag,
+//! the hinge thrust bearing with `THRUST_LAG`, and the energy record over
+//! all of them (rung R.4).  A mass from a mesh's volume is refused by name
+//! (no reference scene uses it).
 //!
 //! The named constants (`STEP`, `NEWTON_TOL`, `NEWTON_MAX`, `HALVINGS`,
 //! `GAP_HOLD`, `SINGULAR_PIVOT`, `NODE_DRAG` and the others) are in one

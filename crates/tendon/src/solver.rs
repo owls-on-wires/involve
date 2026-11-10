@@ -97,7 +97,7 @@ pub struct Eval {
     pub kqs: Vec<f64>,
     /// Gravity and the loads.
     pub qe: Vec<f64>,
-    /// The motors' torques (rung R.4: zero).
+    /// The motors' torques (N m; 0 where a coordinate has no motor).
     pub qm: Vec<f64>,
     /// d(external force)/dv on the diagonal.
     pub dqv: Vec<f64>,
@@ -228,6 +228,10 @@ pub struct Solver {
     /// The prescribed coordinates' drive forces at the last step (None
     /// before the first: tstate's zeros).
     pub drive_force: Option<Vec<f64>>,
+    /// Each body's thrust bearing normal force for the next step (N; by
+    /// body index, 0 where it has none): the axial pull of the last
+    /// committed step (`_thrust`, `THRUST_LAG`).
+    thrust: Vec<f64>,
     /// The last committed evaluation.
     pub last: Eval,
     /// The counters.
@@ -269,6 +273,7 @@ impl Solver {
             e_slide: 0.0,
             e0: 0.0,
             drive_force: None,
+            thrust: vec![0.0; model.bodies.len()],
             last: empty_eval(),
             counters: Counters::default(),
             q,
@@ -280,6 +285,7 @@ impl Solver {
         let (q, v, s, lam, ff) = (sol.q.clone(), sol.v.clone(), sol.s.clone(), sol.lam.clone(), sol.ff.clone());
         let h = sol.model.h;
         let ev = sol.evaluate(&q, &v, &s, &lam, &ff, h, 0.0, Some((geo, poses)), true)?;
+        sol.set_thrust(&ev);
         sol.e0 = sol.kinetic() + ev.u;
         sol.last = ev;
         Ok(sol)
@@ -358,20 +364,25 @@ impl Solver {
         route::s_nodes(&inner, start, end, c.s_lay[c.k])
     }
 
-    /// Gravity and the loads on the coordinates (`_q_ext` less the motors,
-    /// rung R.4's): (Q, dQ/dv diagonal, Q_motor, dQ_motor/dq diagonal).
-    fn q_ext(&self, t: f64, poses: &[Pose]) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
+    /// Gravity, loads and motors on the coordinates at (q, v, t)
+    /// (`_q_ext`): (Q, dQ/dv diagonal, Q_motor, dQ_motor/dq diagonal - a
+    /// duty cap's slope).
+    ///
+    /// A motor's torque is the line `stall u - stall / w0 v`, u the duty
+    /// (capped by angle, [`Model::duty_at`]); past the driver's
+    /// `torque_limit` it is the limit, with no slope in v or q.
+    fn q_ext(&self, q: &[f64], v: &[f64], t: f64, poses: &[Pose]) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
         let md = &self.model;
         let nq = md.nq();
-        let mut q = zeros(nq);
+        let mut qe = zeros(nq);
         for &bi in &md.dofs {
             let b = &md.bodies[bi];
             let i = b.dof().unwrap_or(0);
             if b.is_slide() {
-                q[i] += b.mass * dot(md.g, b.frame.axis);
+                qe[i] += b.mass * dot(md.g, b.frame.axis);
             } else {
                 let d = matvec(&poses[bi].r, b.com);
-                q[i] += dot(b.frame.axis, involve_geom::num::cross(d, scale(b.mass, md.g)));
+                qe[i] += dot(b.frame.axis, involve_geom::num::cross(d, scale(b.mass, md.g)));
             }
         }
         for ld in &md.loads {
@@ -380,9 +391,58 @@ impl Solver {
             let f = ld.at(t);
             let x = poses[ld.body].point(ld.point);
             // jac(b, x).T @ F: the one nonzero column dotted with F
-            q[i] += dot(b.frame.jac_col(x), f);
+            qe[i] += dot(b.frame.jac_col(x), f);
         }
-        (q, zeros(nq), zeros(nq), zeros(nq))
+        let mut dqv = zeros(nq);
+        let mut qm = zeros(nq);
+        let mut dqq = zeros(nq);
+        for (i, m) in md.motor.iter().enumerate() {
+            let Some(m) = m else { continue };
+            let (u, du) = md.duty_at(i, m, t, q);
+            let mut tau = m.stall * u - m.stall / m.w0 * v[i];
+            let (mut dt, mut dq_) = (-m.stall / m.w0, m.stall * du);
+            if let Some(lim) = m.torque_limit
+                && tau.abs() > lim
+            {
+                tau = lim.copysign(tau);
+                dt = 0.0;
+                dq_ = 0.0;
+            }
+            qm[i] = tau;
+            dqv[i] = dt;
+            dqq[i] = dq_;
+        }
+        (qe, dqv, qm, dqq)
+    }
+
+    /// The load on body `bi` at t, summed over the loads naming it, added
+    /// to `f` in the scene's order (`Ftot = Ftot + self._load(ld, t)`).
+    fn add_loads(&self, bi: usize, mut f: V3, t: f64) -> V3 {
+        for ld in self.model.loads.iter().filter(|ld| ld.body == bi) {
+            f = add(f, ld.at(t));
+        }
+        f
+    }
+
+    /// Each hinge thrust bearing's normal force for the next step
+    /// (`_set_thrust`): the axial component of the cords', gravity's and
+    /// the loads' force on the body at the committed evaluation `ev`, the
+    /// loads read at the solver's time (THRUST_LAG: the bearing's normal
+    /// force is the last committed step's axial pull, not the step's own -
+    /// it depends on every cord's tension, and left out of the Jacobian it
+    /// cost a Newton iteration a step; lagged, its error is the pull's
+    /// change over one step times mu x radius).
+    fn set_thrust(&mut self, ev: &Eval) {
+        let md = &self.model;
+        let mut thrust = std::mem::take(&mut self.thrust);
+        for fr in &md.fric {
+            let b = &md.bodies[fr.body];
+            if fr.mu > 0.0 && !b.is_slide() {
+                let f = self.add_loads(fr.body, add(ev.f3[fr.body], scale(b.mass, md.g)), self.t);
+                thrust[fr.body] = dot(f, b.frame.axis).abs();
+            }
+        }
+        self.thrust = thrust;
     }
 
     /// A stop's gap, its Jacobian, and face b's point (`_stop_gap`).
@@ -539,7 +599,7 @@ impl Solver {
             }
             segs.push(Seg { p, dpdq, dpds, n, eps, l0, d, ell: ell.clone() });
         }
-        let (qe, dqv, qm, dqq) = self.q_ext(t1, &poses);
+        let (qe, dqv, qm, dqq) = self.q_ext(q1, v1, t1, &poses);
         for i in 0..nq {
             kqq[i * nq + i] += dqq[i];
         }
@@ -552,7 +612,8 @@ impl Solver {
             g[i] = gi;
             jg[i * nq..(i + 1) * nq].copy_from_slice(&ji);
         }
-        // joint friction: a slide's bound mu x its reaction across its axis (N)
+        // joint friction: a slide's bound mu x its reaction across its axis plus its drag (N); a
+        // hinge's its drag plus mu x radius x the reaction along its axis (a thrust bearing, N m)
         let nfr = md.fric.len();
         let mut jf = zeros(nfr * nq);
         let mut nf = zeros(nfr);
@@ -568,10 +629,13 @@ impl Solver {
             }
             nf[i] = fr.drag;
             if fr.mu > 0.0 {
-                let mut ftot = add(f3[fr.body], scale(b.mass, md.g));
-                for ld in md.loads.iter().filter(|ld| ld.body == fr.body) {
-                    ftot = add(ftot, ld.at(t1));
+                if !b.is_slide() {
+                    // a hinge's thrust bearing: its normal force lagged a step - the axial pull the
+                    // cords put on the body at the last committed step (THRUST_LAG's reason)
+                    nf[i] += fr.mu * fr.radius * self.thrust[fr.body];
+                    continue;
                 }
+                let ftot = self.add_loads(fr.body, add(f3[fr.body], scale(b.mass, md.g)), t1);
                 let ax = dot(ftot, b.frame.axis);
                 nf[i] += fr.mu * norm(sub(ftot, scale(ax, b.frame.axis)));
             }
@@ -766,13 +830,48 @@ impl Solver {
         Ok((r, jm, ev))
     }
 
-    /// One step of h (`_solve` without the no-back, rung R.4's): the
-    /// evaluation at its end and its context, or None when Newton fails.
+    /// One step of h (`_solve`): the evaluation at its end and its
+    /// context, or None when Newton fails.  The no-back's hold while a
+    /// motor's duty is 0: a two-way no-back holds its joint; a one-way
+    /// no-back (rung 5.2) lets it turn the way it frees - the step is
+    /// solved with the joint free, and again held if the joint then turned
+    /// the other way (a ratchet: the hold is decided each step, as a
+    /// stop's contact is).
     fn solve(&mut self, h: f64) -> Result<Option<(Eval, Ctx)>, Error> {
         let t1 = self.t + h;
+        let md = &self.model;
+        // (coordinate, its no-back's way) for each no-back whose motor's duty table is 0 at t1
+        let off: Vec<(usize, i8)> = (0..md.nq())
+            .filter_map(|i| match (md.noback[i], &md.motor[i]) {
+                (Some(w), Some(m)) if m.duty(t1) == 0.0 => Some((i, w)),
+                _ => None,
+            })
+            .collect();
+        let hold: Vec<usize> = off.iter().filter(|(_, w)| *w == 0).map(|(i, _)| *i).collect();
+        let res = self.solve_held(h, &hold)?;
+        if let Some((ev, _)) = &res {
+            let back: Vec<usize> =
+                off.iter().filter(|(i, w)| *w != 0 && ev.v1[*i] * f64::from(*w) < 0.0).map(|(i, _)| *i).collect();
+            if !back.is_empty() {
+                let both: Vec<usize> = hold.iter().chain(&back).copied().collect();
+                return self.solve_held(h, &both);
+            }
+        }
+        Ok(res)
+    }
+
+    /// One step of h with the coordinates `hold` held where they are
+    /// besides the prescribed ones (`_solve_held`): the predictor, Newton
+    /// with its backtracking line search.
+    fn solve_held(&mut self, h: f64, hold: &[usize]) -> Result<Option<(Eval, Ctx)>, Error> {
+        let t1 = self.t + h;
         let nq = self.model.nq();
-        let presi: Vec<usize> = (0..nq).filter(|&i| self.model.pres[i].is_some()).collect();
+        // sorted({prescribed and not yet released} | hold)
+        let presi: Vec<usize> = (0..nq)
+            .filter(|&i| (self.model.pres[i].is_some() && !self.model.released(i, t1)) || hold.contains(&i))
+            .collect();
         let free: Vec<usize> = (0..nq).filter(|i| !presi.contains(i)).collect();
+        // a prescribed coordinate at its table's value, a held one where it is
         let qp: Vec<f64> = presi.iter().map(|&i| self.model.pres[i].as_ref().map_or(self.q[i], |p| p.at(t1))).collect();
         let mut vp = zeros(nq);
         for (a, &i) in presi.iter().enumerate() {
@@ -892,7 +991,14 @@ impl Solver {
                 .collect();
             self.e_slide += pairwise_sum(&terms);
         }
-        self.drive_force = Some((0..nq).map(|i| if ctx.presi.contains(&i) { drive[i] } else { 0.0 }).collect());
+        // the prescribed coordinates' drive force; a motor's own torque where its joint is free
+        let mut df: Vec<f64> = (0..nq).map(|i| if ctx.presi.contains(&i) { drive[i] } else { 0.0 }).collect();
+        for i in 0..nq {
+            if self.model.motor[i].is_some() {
+                df[i] = if ctx.presi.contains(&i) { drive[i] } else { ev.qm[i] };
+            }
+        }
+        self.drive_force = Some(df);
         self.dv = (0..nq).map(|i| ev.v1[i] - self.v[i]).collect();
         self.ds = ev.s1.iter().zip(&self.s).map(|(a, b)| a - b).collect();
         self.h_last = h;
@@ -901,6 +1007,9 @@ impl Solver {
         self.s = ev.s1.clone();
         self.lam = ev.lam.clone();
         self.ff = ev.ff.clone();
+        // before the time moves on: the loads in the bearing's pull are read at the step's start,
+        // as _commit calls _set_thrust before self.t += h
+        self.set_thrust(&ev);
         self.eps_prev = ev.segs.iter().map(|s| s.eps.clone()).collect();
         self.refs = self.model.cables.iter().zip(&ev.geo).map(|(c, g)| g.commit_refs(&c.nodes)).collect();
         self.t += h;
@@ -932,6 +1041,22 @@ impl Solver {
         let (k, u) = (self.kinetic(), self.last.u);
         let diss = self.e_node + self.e_damp + self.e_slide;
         [self.e_in, self.e_node, self.e_damp, self.e_slide, k, u, self.e0, self.e_in - (k + u - self.e0) - diss]
+    }
+
+    /// Each body's motor torque for the trajectory (`state()`'s
+    /// `motor_torque`): a hinge's drive force (a motor's torque, or the
+    /// torque prescribing it), 0 on slides and fixed bodies.  Its
+    /// `motor_current` is NaN throughout (the tendon mode has no current
+    /// model).  trajectory.npz itself is written from rung R.5 on.
+    pub fn motor_torque(&self) -> Vec<f64> {
+        let md = &self.model;
+        md.bodies
+            .iter()
+            .map(|b| match b.dof() {
+                Some(i) if !b.is_slide() => self.drive_force.as_ref().map_or(0.0, |d| d[i]),
+                _ => 0.0,
+            })
+            .collect()
     }
 
     /// This instant's tendon arrays (`tstate`).

@@ -15,21 +15,23 @@ reference: on a disagreement the Rust is wrong until shown otherwise.
 
 ## Status
 
-Rung **R.3**: `involve-tendon` holds the tendon mode's model and implicit
-step with prescribed drives (`angle`, `velocity`): bodies on slides and
-hinges, gravity, loads, stops from face pairs, slide friction, the cord
-law, the capstan at vias and wraps, drums, `NODE_DRAG`, backward Euler
-with semi-smooth Newton, the predictor, the line search, step halving,
-`GAP_HOLD`, the `SINGULAR_PIVOT` least-norm step and the energy record.
+Rung **R.4**: `involve-tendon` holds the tendon mode's model and implicit
+step: bodies on slides and hinges, gravity, loads, stops from face pairs,
+slide friction, the cord law, the capstan at vias and wraps, drums,
+`NODE_DRAG`, backward Euler with semi-smooth Newton, the predictor, the
+line search, step halving, `GAP_HOLD`, the `SINGULAR_PIVOT` least-norm
+step (R.3); the `angle` and `velocity` drives and the `motor` (its
+torque-speed line, torque limit and duty table), the no-back (two-way and
+one-way), `duty_cap`, an angle table handed to its motor, a joint's drag,
+the hinge thrust bearing with `THRUST_LAG`, and the energy record (R.4).
 `involve run scene.json --out DIR --no-check` runs a tendon scene and
-writes `tendon.npz` (`involve-output`) and `summary.md`. On the 30
-reference runs of T.1's hang, capstan, tackle, drum and stop (and their
-half and double steps) every q and tension matches the Python engine's
-within RUST-GOAL.md's 1e-6 / 1e-9, with the same steps, halvings and
-Newton iterations, in about 0.01 s a run. What rung R.4 ports (the motor,
-the no-back, `duty_cap`, joint drag, the thrust bearing) is refused by
-name; the start checks, route monitors, `events.csv` and `trajectory.npz`
-are R.5's, so `involve run` needs `--no-check` until then. Rung R.2's
+writes `tendon.npz` (`involve-output`) and `summary.md`. T.1's 34
+reference runs and T.2's r4 stroke match the Python engine's within
+RUST-GOAL.md's tolerances (1e-6 relative; 1e-9 absolute on q, `NEWTON_TOL`
+on tensions), with the same steps and halvings; the stroke takes 0.4 s
+against Python's 26.5 s. A mass from a mesh's volume is refused by name.
+The start checks, route monitors, `events.csv` and `trajectory.npz` are
+R.5's, so `involve run` needs `--no-check` until then. Rung R.2's
 `involve-geom` holds the geometry and the exact mesh queries, rung R.1's
 `involve-scene` the scene format, rung R.0 the workspace and `involve
 version`. `involve check` and `serve` say which rung builds them and exit 1.
@@ -40,8 +42,11 @@ on the binary's outputs:
 ```
 cargo build --release
 cd ../involve-py && python3 tools/compare_reference.py --rung R.3 --no-check
-cd ../involve-py && INVOLVE_BIN=../involve/target/release/involve python3 -m pytest tests/test_levelT.py -k "T_1 and not route_events"
+cd ../involve-py && python3 tools/compare_reference.py --rung R.4 --no-check
+cd ../involve-py && INVOLVE_BIN=../involve/target/release/involve python3 -m pytest tests/test_levelT.py
 ```
+
+The last gives 28 passed: its two route-event tests are rung R.5's.
 
 The oracle tests compare against Python's own answers:
 
