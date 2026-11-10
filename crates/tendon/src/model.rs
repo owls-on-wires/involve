@@ -14,11 +14,20 @@
 //! length, laid at t = 0 from the route's own length at its pretension
 //! (`_lay`).
 //!
-//! Rung R.3 ports the prescribed drives.  What rung R.4 brings - the motor,
-//! the no-back, `duty_cap`, a joint's `drag` and a hinge's thrust bearing -
-//! is refused here with a message naming that rung, never run without its
-//! physics; so is a mass taken from a mesh's volume (trimesh's mass
-//! properties), which no reference scene of R.3 uses.
+//! Rung R.4 adds the rest of the drives and joint effects (INVOLVE-GOAL.md's
+//! rungs 5.1 and 5.2): the `motor` (its torque-speed line, the driver's
+//! `torque_limit`, a `duty` table), the no-back (`true`: held both ways
+//! while the duty is 0; `+1` / `-1`: held only against turning the other
+//! way), `duty_cap` (the duty's magnitude capped by the joint's own angle,
+//! the second column while the duty is positive, the third while
+//! negative), an `angle` table handed to its joint's motor after its last
+//! time ([`Model::released`]), a joint's `drag` (a constant Coulomb bound:
+//! N on a slide, N m on a hinge) and a hinge's thrust bearing (`mu` x
+//! `radius` x the axial pull, lagged a step: `THRUST_LAG`).
+//!
+//! Still refused, with a message naming why: a mass taken from a mesh's
+//! volume and its density (trimesh's mass properties).  No scene of the
+//! reference set (T1, T2, L5) uses it, so no rung of phase R needs it.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -27,7 +36,7 @@ use involve_geom::consts::STEP;
 use involve_geom::num::{M3, V3, dot, matmul, matvec, transpose};
 use involve_geom::pose::{Frame, Joint, unit};
 use involve_geom::route::{self, Circle, NodeGeom, RouteNode};
-use involve_scene::tendons::{NodeKind, TendonPretension};
+use involve_scene::tendons::{NoBack, NodeKind, TendonPretension};
 use involve_scene::{DriveKind, Kind, Scene};
 
 use crate::Error;
@@ -106,10 +115,53 @@ pub struct Fric {
     pub parent: Option<usize>,
     /// The friction coefficient.
     pub mu: f64,
-    /// A constant Coulomb bound (rung R.4; zero in R.3).
+    /// A constant Coulomb bound: N on a slide (the fit's own friction,
+    /// acting on the body against its motion over its parent and back on
+    /// the parent), N m on a hinge (rung 5.2).
     pub drag: f64,
-    /// A hinge thrust bearing's radius (rung R.4; zero in R.3).
+    /// A hinge thrust bearing's radius (m; 0 on a slide): its bound is
+    /// `mu` x this x the axial pull of the last committed step
+    /// (`THRUST_LAG`).
     pub radius: f64,
+}
+
+/// A motor drive on a hinge (`scene.Drive` of type `motor`, as `_q_ext`
+/// reads it): the torque-speed line `tau = stall u - stall / w0 v`, u the
+/// duty, clipped to the driver's `torque_limit`.
+#[derive(Clone, Debug)]
+pub struct Motor {
+    /// The stall torque (N m).
+    pub stall: f64,
+    /// The no-load speed (rad/s).
+    pub w0: f64,
+    /// The duty table (times, duties), None (or an empty table) for a
+    /// duty of 1 throughout (`_duty`'s `if not d.duty`).
+    pub duty: Option<(Vec<f64>, Vec<f64>)>,
+    /// |torque| <= this (N m), if given.
+    pub torque_limit: Option<f64>,
+}
+
+impl Motor {
+    /// The duty table's value at t (`_duty`): its sign the way it drives,
+    /// 0 off - the no-back's hold.
+    pub fn duty(&self, t: f64) -> f64 {
+        match &self.duty {
+            Some((tt, u)) if !tt.is_empty() => crate::interp::interp(t, tt, u),
+            _ => 1.0,
+        }
+    }
+}
+
+/// A joint's duty cap by its angle (`duty_cap`, rung 5.2): the table's
+/// angles and the caps while the duty is positive (out) and negative (in).
+#[derive(Clone, Debug)]
+pub struct DutyCap {
+    /// The angles (rad), increasing.
+    pub a: Vec<f64>,
+    /// The cap while the duty is > 0.
+    pub out: Vec<f64>,
+    /// The cap while the duty is < 0.
+    pub inw: Vec<f64>,
 }
 
 /// A joint stop: two face guides on two bodies (`TendonSolver.stops`).
@@ -193,6 +245,18 @@ pub struct Model {
     pub g: V3,
     /// Each coordinate's prescription, if any.
     pub pres: Vec<Option<Prescribed>>,
+    /// Each coordinate's angle table's last time, if an `angle` drive
+    /// prescribes it (`pres_end`: where a motor on the same joint takes
+    /// over).
+    pub pres_end: Vec<Option<f64>>,
+    /// Each coordinate's motor, if any.
+    pub motor: Vec<Option<Motor>>,
+    /// Each coordinate's no-back, if any: 0 holds both ways while the
+    /// motor's duty is 0; +1 / -1 (rung 5.2, one-way) the way the joint
+    /// may still turn then.
+    pub noback: Vec<Option<i8>>,
+    /// Each coordinate's duty cap by angle, if any.
+    pub duty_cap: Vec<Option<DutyCap>>,
     /// The friction rows.
     pub fric: Vec<Fric>,
     /// The stops.
@@ -235,7 +299,9 @@ impl LoadTable {
 }
 
 fn not_ported(what: &str) -> Error {
-    Error::NotPorted(format!("{what}: not in the Rust engine yet (rung R.4 of involve-py/RUST-GOAL.md)"))
+    Error::NotPorted(format!(
+        "{what}: not in the Rust engine (no scene of the reference set uses it; involve-py/RUST-GOAL.md, rung R.4)"
+    ))
 }
 
 fn unit_or(v: V3) -> Result<V3, Error> {
@@ -317,6 +383,8 @@ impl Model {
         let m: Vec<f64> = dofs.iter().map(|&i| bodies[i].gmass).collect();
         // drives
         let mut pres: Vec<Option<Prescribed>> = vec![None; nq];
+        let mut pres_end: Vec<Option<f64>> = vec![None; nq];
+        let mut motor: Vec<Option<Motor>> = vec![None; nq];
         for d in &sc.drives {
             let b = &bodies[body(&d.body)?];
             let Some(i) = b.dof() else {
@@ -328,6 +396,9 @@ impl Model {
                     // call); np.interp is the same linear interpolation, clamped at the ends
                     let tab =
                         d.angle.as_ref().ok_or_else(|| Error::Scene(format!("drive on {}: no angle table", d.body)))?;
+                    let last =
+                        tab.last().ok_or_else(|| Error::Scene(format!("drive on {}: an empty angle table", d.body)))?;
+                    pres_end[i] = Some(last[0]);
                     pres[i] = Some(Prescribed::Table {
                         t: tab.iter().map(|r| r[0]).collect(),
                         q: tab.iter().map(|r| r[1]).collect(),
@@ -341,14 +412,30 @@ impl Model {
                     if !matches!(b.kind, Kind::Hinge | Kind::Driven) {
                         return Err(Error::Scene(format!("motor on {}: a hinge", d.body)));
                     }
-                    return Err(not_ported(&format!("the motor on {}", d.body)));
+                    // float(d.stall_torque), float(d.noload_speed) in _q_ext: Python stops there
+                    // at the lay's evaluation on a missing one; refused here, before any step
+                    let (Some(stall), Some(w0)) = (d.stall_torque, d.noload_speed) else {
+                        return Err(Error::Scene(format!("motor on {}: a stall_torque and a noload_speed", d.body)));
+                    };
+                    if w0 == 0.0 {
+                        return Err(Error::Scene(format!("motor on {}: a noload_speed other than 0", d.body)));
+                    }
+                    motor[i] = Some(Motor {
+                        stall,
+                        w0,
+                        duty: d
+                            .duty
+                            .as_ref()
+                            .map(|tab| (tab.iter().map(|r| r[0]).collect(), tab.iter().map(|r| r[1]).collect())),
+                        torque_limit: d.torque_limit,
+                    });
                 }
             }
         }
         for &bi_ in &dofs {
             let b = &bodies[bi_];
             let i = b.dof().unwrap_or(0);
-            if b.kind == Kind::Driven && pres[i].is_none() {
+            if b.kind == Kind::Driven && pres[i].is_none() && motor[i].is_none() {
                 return Err(Error::Scene(format!("body {}: driven without an angle drive", b.name)));
             }
             if b.gmass <= 0.0 && pres[i].is_none() {
@@ -358,16 +445,33 @@ impl Model {
                 )));
             }
         }
-        // joints: slide friction (R.3); a joint's drag, a hinge's thrust friction, the no-back and
-        // the duty cap are rung R.4's
+        // joints: slide friction, a joint's drag, a hinge's thrust friction, the no-back, the duty
+        // cap by angle
         let mut fric = Vec::new();
+        let mut noback: Vec<Option<i8>> = vec![None; nq];
+        let mut duty_cap: Vec<Option<DutyCap>> = vec![None; nq];
         for j in &td.joints {
             let b = &bodies[body(&j.body)?];
-            if j.noback.is_some() {
-                return Err(not_ported(&format!("noback on {}", b.name)));
+            let has_motor = b.dof().is_some_and(|i| motor[i].is_some());
+            if let Some(nb) = j.noback {
+                if !has_motor {
+                    return Err(Error::Scene(format!("noback on {}: a motor-driven hinge", b.name)));
+                }
+                noback[b.dof().unwrap_or(0)] = Some(match nb {
+                    NoBack::Both => 0,
+                    NoBack::OneWay(w) => w,
+                });
             }
-            if j.duty_cap.is_some() {
-                return Err(not_ported(&format!("duty_cap on {}", b.name)));
+            if let Some(tab) = &j.duty_cap {
+                if !has_motor {
+                    return Err(Error::Scene(format!("duty_cap on {}: a motor-driven joint", b.name)));
+                }
+                // the table's shape (rows of 3, angles increasing, caps >= 0) is checked at load
+                duty_cap[b.dof().unwrap_or(0)] = Some(DutyCap {
+                    a: tab.iter().map(|r| r[0]).collect(),
+                    out: tab.iter().map(|r| r[1]).collect(),
+                    inw: tab.iter().map(|r| r[2]).collect(),
+                });
             }
             let drag = j.drag;
             if drag < 0.0 {
@@ -389,15 +493,15 @@ impl Model {
                     (None, Some(p)) => sc.mu(&b.material, &bodies[p].material),
                     (None, None) => 0.0,
                 };
-                if drag > 0.0 {
-                    return Err(not_ported(&format!("the drag on {}", b.name)));
-                }
-                if mu > 0.0 {
+                if mu > 0.0 || drag > 0.0 {
                     fric.push(Fric { body: b.i, parent: p, mu, drag, radius: 0.0 });
                 }
             } else {
+                // a hinge: its drag (a constant torque, N m) and a thrust bearing's friction - mu x
+                // `radius` x the reaction along its axis (rung 5.2: mk2's drum on its PTFE washer)
                 let mu = j.mu.unwrap_or(0.0);
-                if mu > 0.0 && !(j.radius > 0.0) {
+                let rad = j.radius;
+                if mu > 0.0 && !(rad > 0.0) {
                     return Err(Error::Scene(format!(
                         "hinge friction on {}: mu with a radius > 0 (the thrust bearing's)",
                         b.name
@@ -407,7 +511,7 @@ impl Model {
                     return Err(Error::Scene(format!("hinge friction on {}: against the world (no parent)", b.name)));
                 }
                 if mu > 0.0 || drag > 0.0 {
-                    return Err(not_ported(&format!("the hinge friction (drag, thrust bearing) on {}", b.name)));
+                    fric.push(Fric { body: b.i, parent: None, mu, drag, radius: rad });
                 }
             }
         }
@@ -511,6 +615,10 @@ impl Model {
             m,
             g: sc.scenario.gravity,
             pres,
+            pres_end,
+            motor,
+            noback,
+            duty_cap,
             fric,
             stops,
             cables,
@@ -526,6 +634,41 @@ impl Model {
     /// The number of coordinates.
     pub fn nq(&self) -> usize {
         self.dofs.len()
+    }
+
+    /// Whether coordinate i's angle drive has handed it to its motor by
+    /// the end t1 of a step (`_released`): a joint with both an `angle`
+    /// drive and a `motor` (rung 5.1) follows the angle up to its table's
+    /// last time and the motor from then on - a stroke prescribed, then
+    /// the motor's own torque (a lock: the motor drives the collars onto
+    /// their stops).  A step that ends past the table's end is the motor's.
+    pub fn released(&self, i: usize, t1: f64) -> bool {
+        self.motor[i].is_some() && self.pres_end[i].is_some_and(|te| t1 > te + 1e-12)
+    }
+
+    /// (duty, d duty / d q_i) of motor i at t and its joint's angle q_i
+    /// (`_duty_at`): the time table's duty, its magnitude capped by the
+    /// joint's `duty_cap` at that angle (rung 5.2: a controller that slows
+    /// down by position, as a firmware ramps down by its encoder's count -
+    /// the cap for the way the duty drives: its second column when > 0,
+    /// its third when < 0; linear between the table's angles, its end
+    /// values beyond).
+    pub fn duty_at(&self, i: usize, m: &Motor, t: f64, q: &[f64]) -> (f64, f64) {
+        let u = m.duty(t);
+        let Some(cap) = &self.duty_cap[i] else { return (u, 0.0) };
+        if u == 0.0 {
+            return (u, 0.0);
+        }
+        let c = if u > 0.0 { &cap.out } else { &cap.inw };
+        let x = q[i];
+        let cv = crate::interp::interp(x, &cap.a, c);
+        if u.abs() <= cv {
+            return (u, 0.0);
+        }
+        // np.searchsorted(a, x) (side 'left'): the first index with a[k] >= x
+        let k = cap.a.partition_point(|&ak| ak < x);
+        let slope = if k == 0 || k >= cap.a.len() { 0.0 } else { (c[k] - c[k - 1]) / (cap.a[k] - cap.a[k - 1]) };
+        (cv.copysign(u), slope.copysign(u))
     }
 
     /// The index of segment j of `cable` in the flat segment arrays

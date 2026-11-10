@@ -1,13 +1,15 @@
 //! The rung R.3 reference runs (RUST-GOAL.md's ladder: T.1's hang,
 //! capstan, tackle, drum and stop scenes, and test_T_1_step's half- and
-//! double-step runs of them) run through the library: each must run to its
+//! double-step runs of them) and rung R.4's (T.1's work balance with its
+//! half- and double-step runs, T.2's r4 stroke) run through the library: each must run to its
 //! end with the reference's step count, frame count and halvings
 //! (summary.md's "N steps of h s (H halved), I Newton iterations, F
 //! frames"; RUST-GOAL.md's step outcome: a reference with no halving needs
 //! none).  The Newton iterations are printed beside the reference's.  The
 //! arrays themselves - every q and tension at every frame within 1e-6
-//! relative or 1e-9 absolute - are held by involve-py/tools/
-//! compare_reference.py --rung R.3, which reads both npz files with NumPy.
+//! relative or 1e-9 absolute (a tension NEWTON_TOL absolute) - are held
+//! by involve-py/tools/compare_reference.py --rung R.3 / --rung R.4,
+//! which reads both npz files with NumPy.
 //!
 //! The reference set (involve-py/out/reference, git-ignored, frozen by
 //! tools/freeze_reference.py) is found there or at INVOLVE_REFERENCE; when
@@ -58,6 +60,9 @@ const R3: [&str; 10] = [
     "step_stop_",
 ];
 
+/// Rung R.4's runs, `<set>/<name>`.
+const R4: [&str; 4] = ["T1/work", "T1/step_work_x0.5", "T1/step_work_x2", "T2/r4_stroke"];
+
 #[test]
 fn r3_reference_runs_step_as_the_reference() {
     let Some(root) = reference_root() else {
@@ -71,8 +76,26 @@ fn r3_reference_runs_step_as_the_reference() {
         .collect();
     names.sort();
     assert_eq!(names.len(), 30, "{names:?}");
-    for n in &names {
-        let dir = root.join("T1").join(n);
+    let names: Vec<String> = names.iter().map(|n| format!("T1/{n}")).collect();
+    steps_as_the_reference(&root, &names);
+}
+
+#[test]
+fn r4_reference_runs_step_as_the_reference() {
+    let Some(root) = reference_root() else {
+        eprintln!("SKIPPED: INVOLVE_NO_ORACLE is set");
+        return;
+    };
+    let names: Vec<String> = R4.iter().map(|n| n.to_string()).collect();
+    steps_as_the_reference(&root, &names);
+}
+
+/// Each run `<set>/<name>` under `root`: run to its end with the
+/// reference's frames, steps and halvings.
+fn steps_as_the_reference(root: &std::path::Path, names: &[String]) {
+    for n in names {
+        let dir = root.join(n);
+        assert!(dir.join("scene.json").is_file(), "no reference run {}", dir.display());
         let sc = Scene::load(dir.join("scene.json")).unwrap();
         let r = involve_tendon::run(&sc, None, None).unwrap();
         assert!(r.error.is_none(), "{n}: {:?}", r.error);

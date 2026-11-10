@@ -1,8 +1,11 @@
 //! The tendon mode's own checks, without the Python reference (they run in
 //! CI too): T.1's static hang against m g L / EA; a seated stop with its
 //! slide friction stuck, the statically indeterminate pair GAP_HOLD and
-//! SINGULAR_PIVOT exist for (rung 5.2, attempt 3); determinism; and the
-//! refusal of what rung R.4 ports.  The comparison with the frozen
+//! SINGULAR_PIVOT exist for (rung 5.2, attempt 3); determinism; the motor
+//! with its no-back (two-way and one-way), duty table, duty cap, torque
+//! limit, hinge drag and thrust bearing, and a slide's drag, against the
+//! Python engine's numbers (rung R.4); and the model's refusals of what a
+//! scene may not ask for.  The comparison with the frozen
 //! reference is involve-py/tools/compare_reference.py's (and reference.rs's
 //! step counts).
 
@@ -92,8 +95,118 @@ fn runs_are_deterministic() {
     }
 }
 
+/// T1/drum_p0mm's drum and hanging mass with the drum made a free hinge on
+/// a motor (rung R.4's scratch scene, involve-py/out/rust/R.4/
+/// motor_scenes.py): duty 1 (to 0.04 s), 0 (the no-back's hold), -0.6, 0;
+/// a duty cap by the drum's angle (active: the duty 1 is capped to 0.8 -
+/// 0.5 x 0.25 rad^-1 q), the driver's torque limit 0.045 N m (active at the
+/// start: 0.06 x 0.8 > 0.045); the hinge's drag 0.0005 N m and thrust
+/// bearing (mu 0.2 at 4 mm, the axial pull a 2 - 3 N side load on the
+/// drum); the mass's slide drag 0.05 N without a parent.  No reference
+/// scene has a one-way no-back, a slide drag without a parent or a duty
+/// that changes sign, so these are held against the Python engine's run of
+/// the same scene (`python3 -m involve.run scene.json --out DIR
+/// --no-check`, BLAS at one thread; both engines' tendon.npz compared with
+/// tools/compare_reference.py's tolerances: every array equal or within
+/// 5e-10 of its tolerance).
+const MOTOR: &str = r#"{"involve_scene": 3, "friction": [],
+ "bodies": [{"name": "Drum", "kind": "hinge", "material": "default", "position": [0, 0, 0], "quaternion": [0.0, 0.0, 0.0, 1.0], "mass": 0.02, "inertia": [[2e-06, 0.0, 0.0], [0.0, 2e-06, 0.0], [0.0, 0.0, 2e-06]], "axis": [-0.0, -1.0, -0.0]},
+            {"name": "Mass", "kind": "slide", "material": "default", "position": [-0.006, -0.0, -0.15], "quaternion": [0.0, 0.0, 0.0, 1.0], "mass": 0.3, "inertia": null, "axis": [0, 0, -1]}],
+ "drives": [{"body": "Drum", "type": "motor", "stall_torque": 0.06, "noload_speed": 40.0, "torque_limit": 0.045, "duty": [[0.0, 1.0], [0.04, 1.0], [0.05, 0.0], [0.12, 0.0], [0.13, -0.6], [0.2, -0.6], [0.21, 0.0], [0.3, 0.0]]}],
+ "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 0.3, "output_rate": 200.0, "loads": [{"body": "Drum", "point": [0.0, 0.0, 0.0], "force": [[0.0, 0.0, -2.0, 0.0], [0.3, 0.0, -3.0, 0.0]]}]},
+ "solver": {"mode": "tendon"},
+ "tendons": {"cables": [{"name": "line", "EA": 2000.0, "diameter": 0.0005, "material": "cord", "damping": 0.004743416490252569, "pretension": 2.943,
+                         "nodes": [{"type": "drum", "body": "Drum", "point": [0, 0, 0], "axis": [-0.0, -1.0, -0.0], "ref": [-1, 0, 0], "radius": 0.006, "pitch": 0.0, "anchor": 0.0, "z": 0.0, "wound": 25.132741228718345},
+                                   {"type": "end", "body": "Mass", "point": [0, 0, 0]}]}],
+             "settings": {"step": 0.0001},
+             "joints": [{"body": "Drum", "noback": true, "mu": 0.2, "radius": 0.004, "drag": 0.0005, "duty_cap": [[-1.0, 0.9, 0.9], [0.0, 0.8, 0.5], [2.0, 0.3, 0.7]]},
+                        {"body": "Mass", "drag": 0.05}]}}"#;
+
+/// The Python engine's answers on MOTOR with `noback` as given: (Newton
+/// iterations; at the last frame q of the drum and the mass, the tension,
+/// the drum's and the mass's friction forces, the drum's motor torque; the
+/// drum's angle at 0.1 s).
+struct PyAnswer {
+    noback: &'static str,
+    newton: usize,
+    q: [f64; 2],
+    tension: f64,
+    friction: [f64; 2],
+    drive: f64,
+    q_hold: f64,
+}
+
+const PY_MOTOR: [PyAnswer; 3] = [
+    // two-way: held while the duty is 0 (0.05 - 0.12 s and from 0.21 s)
+    PyAnswer {
+        noback: "true",
+        newton: 5457,
+        q: [0.7830459396649646, 0.004699978965576422],
+        tension: 2.965053691628139,
+        friction: [0.0, 0.022053691620865373],
+        drive: -0.017790322878244853,
+        q_hold: 1.4751999482425755,
+    },
+    // one-way +1: the mass's weight turns the drum on, the way it lets it
+    PyAnswer {
+        noback: "1",
+        newton: 6094,
+        q: [2.489951886933206, 0.01493584878378768],
+        tension: 2.8960740969305467,
+        friction: [-0.002899466666666616, -0.05],
+        drive: -0.014480473352226771,
+        q_hold: 2.1390018751309796,
+    },
+    // one-way -1: solved free, turned the other way, solved again held - the two-way's answer
+    PyAnswer {
+        noback: "-1",
+        newton: 13899,
+        q: [0.7830459396649646, 0.004699978965576422],
+        tension: 2.965053691628139,
+        friction: [0.0, 0.022053691620865373],
+        drive: -0.017790322878244853,
+        q_hold: 1.4751999482425755,
+    },
+];
+
+/// RUST-GOAL.md's comparison: within 1e-6 relative or `abs` absolute.
+fn close(got: f64, want: f64, abs: f64) -> bool {
+    (got - want).abs() <= abs.max(1e-6 * want.abs())
+}
+
 #[test]
-fn what_r4_ports_is_refused_by_name() {
+fn motor_noback_duty_cap_drag_thrust_as_python() {
+    for a in &PY_MOTOR {
+        let text = MOTOR.replace(r#""noback": true"#, &format!(r#""noback": {}"#, a.noback));
+        let sc = Scene::parse(&text, None).unwrap();
+        let r = run(&sc, None, None).unwrap();
+        assert!(r.error.is_none(), "noback {}: {:?}", a.noback, r.error);
+        let c = r.solver.counters;
+        assert_eq!((c.steps, c.halvings, c.newton_iters), (3000, 0, a.newton), "noback {}", a.noback);
+        assert_eq!(r.frames.len(), 61);
+        let last = r.frames.last().unwrap();
+        for k in 0..2 {
+            assert!(close(last.q[k], a.q[k], 1e-9), "noback {}: q[{k}] {} against {}", a.noback, last.q[k], a.q[k]);
+            assert!(close(last.friction[k], a.friction[k], NEWTON_TOL), "noback {}: friction[{k}]", a.noback);
+        }
+        assert!(close(last.tension[0], a.tension, NEWTON_TOL), "noback {}: tension", a.noback);
+        assert!(close(last.drive[0], a.drive, NEWTON_TOL), "noback {}: drive", a.noback);
+        assert!(close(r.frames[20].q[0], a.q_hold, 1e-9), "noback {}: q at 0.1 s", a.noback);
+        // the trajectory's motor torque is the drum's drive force; the mass, on a slide, has none
+        assert_eq!(r.solver.motor_torque(), vec![last.drive[0], 0.0]);
+        // while the duty is 0 a two-way no-back holds the drum exactly; +1 lets it turn on
+        let (f6, f12) = (&r.frames[12], &r.frames[24]);
+        if a.noback == "1" {
+            assert!(f12.q[0] > f6.q[0] + 0.1);
+        } else {
+            assert_eq!(f12.q[0], f6.q[0]);
+            assert_eq!(f12.v[0], 0.0);
+        }
+    }
+}
+
+#[test]
+fn what_a_scene_may_not_ask_for_is_refused() {
     let motor = HANG.replace(
         r#""solver": {"mode": "tendon"},"#,
         r#""solver": {"mode": "tendon"}, "drives": [{"body": "Load", "type": "motor", "stall_torque": 1.0, "noload_speed": 10.0}],"#,
@@ -103,10 +216,22 @@ fn what_r4_ports_is_refused_by_name() {
         Err(Error::Scene(m)) => assert!(m.contains("motor on Load: a hinge"), "{m}"),
         other => panic!("a motor on a slide: {:?}", other.err()),
     }
-    let drag = SEATED.replace(r#"{"body": "B", "parent": "A"}"#, r#"{"body": "B", "parent": "A", "drag": 0.1}"#);
-    let sc = Scene::parse(&drag, None).unwrap();
-    match run(&sc, None, None) {
-        Err(Error::NotPorted(m)) => assert!(m.contains("R.4") && m.contains("drag on B"), "{m}"),
-        other => panic!("a joint's drag: {:?}", other.err()),
+    // a no-back or a duty cap names its motor's joint; without a motor it is refused
+    for (j, want) in [
+        (r#"{"body": "B", "parent": "A", "noback": true}"#, "noback on B: a motor-driven hinge"),
+        (r#"{"body": "B", "parent": "A", "duty_cap": [[0, 1, 1]]}"#, "duty_cap on B: a motor-driven joint"),
+    ] {
+        let text = SEATED.replace(r#"{"body": "B", "parent": "A"}"#, j);
+        let sc = Scene::parse(&text, None).unwrap();
+        match run(&sc, None, None) {
+            Err(Error::Scene(m)) => assert!(m.contains(want), "{m}"),
+            other => panic!("{j}: {:?}", other.err()),
+        }
+    }
+    // a hinge's mu is its thrust bearing's: it needs the bearing's radius
+    let text = MOTOR.replace(r#""mu": 0.2, "radius": 0.004,"#, r#""mu": 0.2,"#);
+    match run(&Scene::parse(&text, None).unwrap(), None, None) {
+        Err(Error::Scene(m)) => assert!(m.contains("hinge friction on Drum: mu with a radius > 0"), "{m}"),
+        other => panic!("a thrust bearing without a radius: {:?}", other.err()),
     }
 }
