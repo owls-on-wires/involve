@@ -243,6 +243,12 @@ fn zeros(n: usize) -> Vec<f64> {
     vec![0.0; n]
 }
 
+/// `v` as `zeros(n)` would make it, in the storage it already has.
+fn refill(v: &mut Vec<f64>, n: usize) {
+    v.clear();
+    v.resize(n, 0.0);
+}
+
 impl Solver {
     /// The solver for `model` at its lay (`TendonSolver.__init__` from
     /// the geometry on).
@@ -495,6 +501,9 @@ impl Solver {
         let mut segs = Vec::with_capacity(md.cables.len());
         let mut u = 0.0;
         let mut f3 = vec![[0.0; 3]; md.bodies.len()];
+        // per-cable work rows, made once per evaluation and refilled per cable (rung R.8: the
+        // allocator was a fifth of r4's run); each is written in full before it is read
+        let (mut lam_, mut kk, mut gh, mut el) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (ci, (c, gc)) in md.cables.iter().zip(&geo).enumerate() {
             let (k, ea, beta) = (c.k, c.ea, c.beta);
             let sn = Self::s_nodes(c, gc, s1);
@@ -514,8 +523,8 @@ impl Solver {
             let mut p = zeros(k);
             let mut n = zeros(k);
             let mut d = zeros(k);
-            let mut lam_ = zeros(k);
-            let mut kk = zeros(k);
+            refill(&mut lam_, k);
+            refill(&mut kk, k);
             for j in 0..k {
                 let raw = eps[j] + beta * epsd[j];
                 let act = eps[j] > 0.0 && raw > 0.0;
@@ -534,7 +543,7 @@ impl Solver {
             // the wound cord's rest length: its length over 1 + eps_w
             let dl0 = route::rest_length_dq(gc, &c.eps_w);
             // Gh = G - lam_ dL0: d(stretch ratio x L0)/dq; dP/dq = kk Gh
-            let mut gh = zeros(k * nq);
+            refill(&mut gh, k * nq);
             let mut dpdq = zeros(k * nq);
             for j in 0..k {
                 for a in 0..nq {
@@ -577,18 +586,22 @@ impl Solver {
             // matmul makes it (its BLAS call for the shape, summed as this machine's OpenBLAS
             // sums; openblas::matmul_tn, rung R.6) - a sum in another order differs in the last
             // bit, and on mk2 that bit decided whether a step converged or was halved
-            let pqq = openblas::matmul_tn(k, nq, nq, |j, a| gh[j * nq + a], |j, b| kk[j] * gh[j * nq + b]);
-            let pqs = openblas::matmul_tn(k, nq, ns, |j, a| gh[j * nq + a], |j, i| dpds[j * ns + i]);
-            for (kq, pq) in kqq.iter_mut().zip(&pqq) {
-                *kq -= pq;
-            }
-            for (kq, pq) in kqs.iter_mut().zip(&pqs) {
-                *kq -= pq;
+            // (subtracted in place, element by element: the same bits as the product formed first)
+            openblas::matmul_tn_sub(&mut kqq, k, nq, nq, |j, a| gh[j * nq + a], |j, b| kk[j] * gh[j * nq + b]);
+            // dPds is zero outside the cable's own nodes' columns (sidx, a contiguous range): with
+            // Gh finite, only those columns change (openblas::matmul_tn_sub_cols; rung R.8, a sixth
+            // of the product on mk2); a non-finite Gh takes the whole product, NaN for NaN
+            let cols = c.sidx.first().map_or(0..0, |&s0| s0..s0 + c.sidx.len());
+            debug_assert!(c.sidx.iter().enumerate().all(|(t, &i)| i == cols.start + t));
+            if gh.iter().all(|x| x.is_finite()) {
+                openblas::matmul_tn_sub_cols(&mut kqs, k, nq, ns, cols, |j, a| gh[j * nq + a], |j, i| dpds[j * ns + i]);
+            } else {
+                openblas::matmul_tn_sub(&mut kqs, k, nq, ns, |j, a| gh[j * nq + a], |j, i| dpds[j * ns + i]);
             }
             // float(np.sum(np.where(eps > 0, EA L0 eps^2 / 2, 0))): NumPy's pairwise sum (rung R.6;
             // a plain running sum differs in the last bit from eight segments on)
-            let el: Vec<f64> =
-                (0..k).map(|j| if eps[j] > 0.0 { ea * l0[j] * eps[j] * eps[j] / 2.0 } else { 0.0 }).collect();
+            el.clear();
+            el.extend((0..k).map(|j| if eps[j] > 0.0 { ea * l0[j] * eps[j] * eps[j] / 2.0 } else { 0.0 }));
             u += pairwise_sum(&el);
             for sp in &gc.spans {
                 f3[sp.body_a] = add(f3[sp.body_a], scale(p[sp.j], sp.u));
@@ -720,6 +733,10 @@ impl Solver {
         }
         // node rows (capstan stick / slide), scaled by 1 / gamma into N
         let cd = NODE_DRAG / h;
+        // a node row's two work rows, made once and cleared per node (rung R.8: they were two
+        // allocations per node per evaluation, a tenth of mk2's step)
+        let mut drow = zeros(ns);
+        let mut dq = zeros(nq);
         for (ci, c) in self.model.cables.iter().enumerate() {
             let sg = &ev.segs[ci];
             let th = &ev.geo[ci].theta;
@@ -742,9 +759,9 @@ impl Solver {
                 let a1 = ds + gam * a > 0.0;
                 let a2 = -ds + gam * b > 0.0;
                 r[row] = (ds - (ds + gam * a).max(0.0) + (-ds + gam * b).max(0.0)) / gam;
-                let mut drow = zeros(ns);
+                drow.fill(0.0);
                 drow[i] = 1.0;
-                let mut dq = zeros(nq);
+                dq.fill(0.0);
                 let da_s = |col: usize| {
                     let mut v = sg.dpds[(k - 1) * ns + col] - e * sg.dpds[k * ns + col];
                     if col == i {
@@ -759,8 +776,18 @@ impl Solver {
                     }
                     v
                 };
+                // The columns that can change: the cable's own nodes' (its dPds rows are zero elsewhere,
+                // so there every term below is +0.0 and the row keeps J's +0.0) - provided gam is
+                // positive and finite and e finite, which a stretched cord's are; otherwise every column,
+                // as written (rung R.8: this was ns columns a node, the cable's K - 1 now; the same bits)
+                let cols = if gam.is_finite() && gam > 0.0 && e.is_finite() {
+                    let s0 = c.sidx[0];
+                    s0..s0 + c.sidx.len()
+                } else {
+                    0..ns
+                };
                 if a1 {
-                    for col in 0..ns {
+                    for col in cols.clone() {
                         let unit = if col == i { 1.0 } else { 0.0 };
                         drow[col] -= unit + gam * da_s(col);
                     }
@@ -769,7 +796,7 @@ impl Solver {
                     }
                 }
                 if a2 {
-                    for col in 0..ns {
+                    for col in cols.clone() {
                         let unit = if col == i { 1.0 } else { 0.0 };
                         drow[col] += -unit + gam * db_s(col);
                     }
@@ -777,7 +804,7 @@ impl Solver {
                         dq[qi] += gam * (sg.dpdq[k * nq + qi] - e * sg.dpdq[(k - 1) * nq + qi]);
                     }
                 }
-                for col in 0..ns {
+                for col in cols {
                     jm[row * n + nf + col] = drow[col] / gam;
                 }
                 for (a_, &fi) in free.iter().enumerate() {

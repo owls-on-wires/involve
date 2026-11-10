@@ -15,3 +15,10 @@ path = "src/main.rs"
 
 [dependencies]
 involve-cli.workspace = true
+
+[features]
+default = ["gpu"]
+# The GPU probe (involve-cli's `gpu`, wgpu).  The static Linux release
+# binaries are built with --no-default-features (tools/release.sh): a
+# static executable cannot load a Vulkan loader (rung R.8).
+gpu = ["involve-cli/gpu"]

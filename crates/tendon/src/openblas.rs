@@ -157,7 +157,7 @@ fn getf2(a: &mut [f64], n: usize, off: usize, ncols: usize, ipiv: &mut [usize]) 
             {
                 let (head, col) = a.split_at_mut(ix(n, 0, cj));
                 let y = &mut col[off + j..n];
-                gemv_n_sub(m - j, j, |r, k| head[ix(n, off + j + r, off + k)], &x, y);
+                gemv_n_sub_cm(head, n, off + j, off, m - j, j, &x, y);
             }
             // the pivot: the first largest magnitude (IAMAX)
             let mut jp = j;
@@ -216,6 +216,57 @@ fn ddot_strided(len: usize, x: impl Fn(usize) -> f64, y: impl Fn(usize) -> f64) 
 /// `cols`, in the Haswell kernels' order (the module doc).
 fn gemv_n_sub(rows: usize, cols: usize, a: impl Fn(usize, usize) -> f64, x: &[f64], y: &mut [f64]) {
     gemv_n(-1.0, rows, cols, false, a, x, y);
+}
+
+/// [`gemv_n_sub`] on a column-major block of the matrix itself (getf2's
+/// `b[j..m] -= L[j..m, 0..j] b[0..j]`): rows r0.., columns c0.., `rows` x
+/// `cols`.  The same operations in the same order as [`gemv_n`] with
+/// alpha -1 (rung R.8), but each of the four columns a kernel pass reads is
+/// a slice, so the rows run as vector FMAs without a bounds check per
+/// element; the last one to three rows go through [`gemv_n`]'s own loop.
+#[allow(clippy::too_many_arguments)]
+fn gemv_n_sub_cm(a: &[f64], n: usize, r0: usize, c0: usize, rows: usize, cols: usize, x: &[f64], y: &mut [f64]) {
+    if rows < 1 || cols < 1 {
+        return;
+    }
+    let alpha = -1.0f64;
+    let m3 = rows & 3;
+    let nb = rows - m3;
+    if nb > 0 {
+        let col = |k: usize| &a[ix(n, r0, c0 + k)..ix(n, r0, c0 + k) + nb];
+        let y = &mut y[..nb];
+        let n1 = cols >> 2;
+        let n2 = cols & 3;
+        for g in 0..n1 {
+            let k = 4 * g;
+            let (a0, a1, a2, a3) = (col(k), col(k + 1), col(k + 2), col(k + 3));
+            let (x0, x1, x2, x3) = (x[k], x[k + 1], x[k + 2], x[k + 3]);
+            for r in 0..nb {
+                let t4 = a2[r].mul_add(x2, a0[r] * x0);
+                let t5 = a3[r].mul_add(x3, a1[r] * x1);
+                y[r] = alpha.mul_add(t4 + t5, y[r]);
+            }
+        }
+        if n2 & 2 != 0 {
+            let k = 4 * n1;
+            let (a0, a1, x0, x1) = (col(k), col(k + 1), x[k], x[k + 1]);
+            for r in 0..nb {
+                let t = a0[r] * x0 + a1[r] * x1;
+                y[r] = alpha.mul_add(t, y[r]);
+            }
+        }
+        if n2 & 1 != 0 {
+            let k = cols - 1;
+            let xa = x[k] * alpha;
+            for (yr, &ar) in y.iter_mut().zip(col(k)) {
+                *yr += ar * xa;
+            }
+        }
+    }
+    if m3 > 0 {
+        // the last rows: gemv_n's plain loop (not `whole`: the matrix is a block of a larger one)
+        gemv_n(alpha, m3, cols, false, |r, k| a[ix(n, r0 + nb + r, c0 + k)], x, &mut y[nb..rows]);
+    }
 }
 
 /// `dgemv_n_4.c`: y[r] += alpha sum_k a(r, k) x[k] over `rows` x `cols`
@@ -309,6 +360,18 @@ fn daxpy(len: usize, alpha: f64, x: impl Fn(usize) -> f64, y: &mut [f64]) {
 /// of an odd-width call, rows in whole fours), whose kernel keeps four
 /// partial sums, k mod 4 over the k unrolled by 8 and the rest in the
 /// first, added (s0 + s1) + (s2 + s3).
+///
+/// Computed a column of C at a time (rung R.8): each element's chain is
+/// the same operations in the same order as above, but the k loop runs
+/// outside the row loop, so each step is an FMA down a contiguous column of
+/// A into a vector of the column's running sums (which the compiler turns
+/// into vector FMAs) instead of a strided walk along a row of A per
+/// element.  The bits are the same because every element's sum is its own
+/// chain: interchanging the loops changes when each FMA is made, never
+/// which or in what order for that element.  The column is written once its
+/// sums are complete; C never overlaps A (A's columns lie left of C's) or
+/// B (B's rows lie above C's) in either caller (getrf's trailing update,
+/// trsm's block update), so a sum never reads an element this call writes.
 #[allow(clippy::too_many_arguments)]
 fn gemm_sub(a: &mut [f64], n: usize, r0: usize, mm: usize, c0: usize, nn: usize, ka: usize, kb: usize, kk: usize) {
     if mm == 0 || nn == 0 || kk == 0 {
@@ -316,28 +379,88 @@ fn gemm_sub(a: &mut [f64], n: usize, r0: usize, mm: usize, c0: usize, nn: usize,
     }
     let four = mm & !(UNROLL_M - 1);
     let k8 = kk & !7;
-    for j in 0..nn {
+    // the plain columns (all but a 4 x 1 tile's) four at a time: each column of A read once for
+    // four columns of C, each of the four sums still its own chain over k
+    let plain = if nn % 2 == 1 { nn - 1 } else { nn };
+    let mut sums = vec![0.0f64; 4 * mm];
+    let mut bq = vec![[0.0f64; 4]; kk];
+    let mut j = 0;
+    while j + 4 <= plain {
+        for (k, b) in bq.iter_mut().enumerate() {
+            for (q, bk) in b.iter_mut().enumerate() {
+                *bk = a[ix(n, kb + k, c0 + j + q)];
+            }
+        }
+        let (s0, rest) = sums.split_at_mut(mm);
+        let (s1, rest) = rest.split_at_mut(mm);
+        let (s2, s3) = rest.split_at_mut(mm);
+        let s3 = &mut s3[..mm];
+        let col0 = &a[ix(n, r0, ka)..ix(n, r0, ka) + mm];
+        let b0 = bq[0];
+        for i in 0..mm {
+            let x = col0[i];
+            s0[i] = x * b0[0];
+            s1[i] = x * b0[1];
+            s2[i] = x * b0[2];
+            s3[i] = x * b0[3];
+        }
+        for (k, bk) in bq.iter().enumerate().skip(1) {
+            let colk = &a[ix(n, r0, ka + k)..ix(n, r0, ka + k) + mm];
+            for i in 0..mm {
+                let x = colk[i];
+                s0[i] = x.mul_add(bk[0], s0[i]);
+                s1[i] = x.mul_add(bk[1], s1[i]);
+                s2[i] = x.mul_add(bk[2], s2[i]);
+                s3[i] = x.mul_add(bk[3], s3[i]);
+            }
+        }
+        for (q, sq) in [&*s0, &*s1, &*s2, &*s3].into_iter().enumerate() {
+            let sc = ix(n, r0, c0 + j + q);
+            for (y, &sum) in a[sc..sc + mm].iter_mut().zip(sq) {
+                *y += -sum;
+            }
+        }
+        j += 4;
+    }
+    let sums = &mut sums[..mm];
+    let mut bcol = vec![0.0f64; kk];
+    for j in j..nn {
         let c = c0 + j;
         let tile1 = nn % 2 == 1 && j == nn - 1;
-        for i in 0..mm {
+        for (k, b) in bcol.iter_mut().enumerate() {
+            *b = a[ix(n, kb + k, c)];
+        }
+        // the 4 x 1 tile's rows: four partial sums each
+        let lo = if tile1 { four } else { 0 };
+        for (i, sum) in sums.iter_mut().enumerate().take(lo) {
             let r = r0 + i;
-            let s = if tile1 && i < four {
-                let mut acc = [0.0f64; 4];
-                for k in 0..k8 {
-                    acc[k % 4] = a[ix(n, r, ka + k)].mul_add(a[ix(n, kb + k, c)], acc[k % 4]);
+            let mut acc = [0.0f64; 4];
+            for k in 0..k8 {
+                acc[k % 4] = a[ix(n, r, ka + k)].mul_add(bcol[k], acc[k % 4]);
+            }
+            for k in k8..kk {
+                acc[0] = a[ix(n, r, ka + k)].mul_add(bcol[k], acc[0]);
+            }
+            *sum = (acc[0] + acc[1]) + (acc[2] + acc[3]);
+        }
+        // every other row: one chain, the first term a plain product
+        let len = mm - lo;
+        if len > 0 {
+            let out = &mut sums[lo..];
+            let s0 = ix(n, r0 + lo, ka);
+            for (o, &x) in out.iter_mut().zip(&a[s0..s0 + len]) {
+                *o = x * bcol[0];
+            }
+            for (k, &bk) in bcol.iter().enumerate().skip(1) {
+                let sk = ix(n, r0 + lo, ka + k);
+                for (o, &x) in out.iter_mut().zip(&a[sk..sk + len]) {
+                    *o = x.mul_add(bk, *o);
                 }
-                for k in k8..kk {
-                    acc[0] = a[ix(n, r, ka + k)].mul_add(a[ix(n, kb + k, c)], acc[0]);
-                }
-                (acc[0] + acc[1]) + (acc[2] + acc[3])
-            } else {
-                let mut s = a[ix(n, r, ka)] * a[ix(n, kb, c)];
-                for k in 1..kk {
-                    s = a[ix(n, r, ka + k)].mul_add(a[ix(n, kb + k, c)], s);
-                }
-                s
-            };
-            a[ix(n, r, c)] += -s;
+            }
+        }
+        let sc = ix(n, r0, c);
+        for (y, &sum) in a[sc..sc + mm].iter_mut().zip(sums.iter()) {
+            *y += -sum;
         }
     }
 }
@@ -549,4 +672,78 @@ pub fn matmul_tn(
         }
     }
     c
+}
+
+/// `c -= A.T @ B`: [`matmul_tn`]'s product subtracted element by element
+/// from the m x n row-major `c` in place (rung R.8: the step's `Kqq -=
+/// Gh.T @ (kk Gh)` and `Kqs -= Gh.T @ dPds` without a product matrix
+/// allocated and cleared per cable).  Each element is the same product,
+/// rounded as [`matmul_tn`] rounds it, then subtracted: the same bits as
+/// forming the product first.
+pub fn matmul_tn_sub(
+    c: &mut [f64],
+    k: usize,
+    m: usize,
+    n: usize,
+    a: impl Fn(usize, usize) -> f64,
+    b: impl Fn(usize, usize) -> f64,
+) {
+    debug_assert_eq!(c.len(), m * n);
+    if m == 0 || n == 0 || k == 0 {
+        return;
+    }
+    if k == 1 {
+        for row in 0..m {
+            for col in 0..n {
+                c[row * n + col] -= a(0, row) * b(0, col);
+            }
+        }
+    } else if m == 1 || n == 1 {
+        // ddot / dgemv: their own summation, into a product vector first
+        for (y, p) in c.iter_mut().zip(matmul_tn(k, m, n, a, b)) {
+            *y -= p;
+        }
+    } else {
+        for row in 0..m {
+            for col in 0..n {
+                c[row * n + col] -= gemm_sum(k, |t| a(t, row), |t| b(t, col), gemm_tile1(m, n, row, col));
+            }
+        }
+    }
+}
+
+/// [`matmul_tn_sub`] on the columns `cols` of the m x n product only, for a
+/// B whose every other column is exactly zero and an A that is finite (the
+/// caller's to know; rung R.8).  Each element computed is the very one
+/// [`matmul_tn_sub`] computes (its 4 x 1 tile decided by the whole shape,
+/// m x n); each element skipped is, there, a chain of `fma(a, 0, s)` from
+/// `a 0`: a zero (A finite), and subtracting a zero of either sign from an
+/// element of C leaves its bits - unless the element is -0.0, which `C -=`
+/// on a C that starts at +0.0 never makes (x - x is +0.0 when rounding to
+/// nearest).  So the result is [`matmul_tn_sub`]'s to the bit, for k x
+/// |cols| products in place of k x n.
+#[allow(clippy::too_many_arguments)]
+pub fn matmul_tn_sub_cols(
+    c: &mut [f64],
+    k: usize,
+    m: usize,
+    n: usize,
+    cols: std::ops::Range<usize>,
+    a: impl Fn(usize, usize) -> f64,
+    b: impl Fn(usize, usize) -> f64,
+) {
+    debug_assert_eq!(c.len(), m * n);
+    debug_assert!(cols.end <= n);
+    if m == 0 || n == 0 || k == 0 {
+        return;
+    }
+    if k == 1 || m == 1 || n == 1 {
+        // the small shapes keep their own paths, whole
+        return matmul_tn_sub(c, k, m, n, a, b);
+    }
+    for row in 0..m {
+        for col in cols.clone() {
+            c[row * n + col] -= gemm_sum(k, |t| a(t, row), |t| b(t, col), gemm_tile1(m, n, row, col));
+        }
+    }
 }

@@ -44,7 +44,9 @@ involve-tendon = { path = "crates/tendon" }
 involve-monitors = { path = "crates/monitors" }
 involve-output = { path = "crates/output" }
 involve-viewer = { path = "crates/viewer" }
-involve-cli = { path = "crates/cli" }
+# default-features off here so the binary's own `gpu` feature decides
+# whether the GPU probe (wgpu) is built in (rung R.8; on by default there).
+involve-cli = { path = "crates/cli", default-features = false }
 
 [profile.dev]
 # Optimised a little even in development (rung R.1): the tests read every
@@ -71,3 +73,12 @@ debug = false
 strip = true
 codegen-units = 1
 lto = "thin"
+
+[profile.profiling]
+# The release build with line tables and symbols kept, for a profiler
+# (rung R.8: `cargo build --profile profiling`, then valgrind's callgrind:
+# this container allows no perf events).  The same optimisation as release,
+# so the profile is the shipped code's.
+inherits = "release"
+debug = "line-tables-only"
+strip = false

@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# The release binaries, built from a git ref (a tag) in a clean tree of
+# their own (rung R.8; RUST-GOAL.md, ground rule 6 and the R.8 ladder row).
+#
+#   tools/release.sh [REF] [OUT]          REF: a tag or commit (default HEAD)
+#
+# What it does, for each target this machine can build (TARGETS, default
+# the two Linux ones):
+#   1. `git archive REF involve involve-py/ui/app`: the committed sources and
+#      nothing else (no target/, no node_modules/, no stray file) into a
+#      fresh folder;
+#   2. the web app built there (`npm ci && npm run build`: the lock file
+#      decides every package), which the viewer crate compiles in;
+#   3. `cargo build --release --locked -p involve --no-default-features`
+#      for the target, statically linked (+crt-static against glibc's
+#      static archives; nix/static-<arch>.nix gives the toolchain), with
+#      INVOLVE_GIT_COMMIT = REF's commit, so `involve version` names it
+#      (the archive has no .git);
+#   4. the binary checked: `file` says static, glibc's ldd says
+#      "statically linked", `involve version` runs (arm64 under qemu's
+#      user-mode emulator) and names the commit and the target;
+#   5. copied to OUT/involve-<version>-<target>, and OUT/SHA256SUMS written.
+#
+# Reproducible: the build's absolute paths are remapped
+# (--remap-path-prefix: the source folder to /involve-src, CARGO_HOME to
+# /cargo), the release profile has one codegen unit, nothing reads the clock,
+# and the app's bundle and the binary's embedded copy of it are made in a
+# fixed order; so two runs of this script on one REF, in two folders, give
+# the same bytes (rung R.8 ran it twice and compared). The toolchain is
+# nixpkgs' (rustc 1.93.0, gcc, glibc 2.42) as this machine's channel pins
+# it; another channel can give other bytes, never other numbers than its
+# libm's.
+#
+# What it cannot build here, and CI does (.github/workflows/involve.yml):
+# macOS arm64 (Apple's linker and SDK) and Windows x86-64 (MSVC's linker
+# and static CRT).  Both are type-checked here by `cargo check --target`
+# with rustup's std for them (RUST-GOAL.md's R.8 record).
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # involve/
+repo="$(git -c safe.directory='*' -C "$here" rev-parse --show-toplevel)"
+ref="${1:-HEAD}"
+commit="$(git -c safe.directory='*' -C "$repo" rev-parse --short=12 "$ref^{commit}")"
+out="${2:-$repo/involve-py/out/rust/release/$commit}"
+targets="${TARGETS:-x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu}"
+work="$(mktemp -d "${TMPDIR:-/tmp}/involve-release.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+src="$work/src"
+mkdir -p "$src" "$out"
+echo "release of $ref ($commit) in $src"
+git -c safe.directory='*' -C "$repo" archive "$ref" involve involve-py/ui/app | tar -x -C "$src"
+version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$src/involve/Cargo.toml" | head -1)"
+
+# the web app (node from the caller's PATH, else nixpkgs')
+if command -v npm >/dev/null 2>&1; then
+    (cd "$src/involve-py/ui/app" && npm ci --no-audit --no-fund --loglevel=error && npm run build >/dev/null)
+else
+    nix-shell -p nodejs --run "cd '$src/involve-py/ui/app' && npm ci --no-audit --no-fund --loglevel=error && npm run build >/dev/null"
+fi
+
+cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+for target in $targets; do
+    case "$target" in
+        x86_64-unknown-linux-gnu) shell=nix/static-x86_64.nix; run="" ;;
+        aarch64-unknown-linux-gnu) shell=nix/static-aarch64.nix; run="qemu-aarch64" ;;
+        *) echo "release.sh: $target is CI's to build (.github/workflows/involve.yml)" >&2; exit 64 ;;
+    esac
+    tv="${target//-/_}"
+    # the target's rustflags, added to .cargo/config.toml's (cargo joins the arrays)
+    flags="[\"-C\",\"target-feature=+crt-static\",\"-L\",\"native=\$GLIBC_STATIC\",\"--remap-path-prefix=$src=/involve-src\",\"--remap-path-prefix=$cargo_home=/cargo\"]"
+    nix-shell "$src/involve/$shell" --run "
+        set -euo pipefail
+        cd '$src/involve'
+        INVOLVE_GIT_COMMIT=$commit cargo build --release --locked -p involve --no-default-features \
+            --target $target --config \"target.$target.rustflags=$flags\"
+        b=target/$target/release/involve
+        test -x \$b
+        file \$b
+        file \$b | grep -Eq 'static(-pie)? linked'
+        /usr/bin/ldd \$b 2>&1 | grep -Eq 'statically linked|not a dynamic executable'
+        $run \$b version | tee '$work/version.$tv'
+        grep -q '^commit $commit\$' '$work/version.$tv'
+        grep -q '^target $target\$' '$work/version.$tv'
+        cp \$b '$out/involve-$version-$target'
+    "
+done
+(cd "$out" && sha256sum involve-"$version"-* > SHA256SUMS && cat SHA256SUMS)
+echo "release: $out"

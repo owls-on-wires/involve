@@ -4,11 +4,34 @@
 # may change that default (nixpkgs' musl rustc links musl dynamically), so
 # it is stated here for every target that has a static C runtime.  macOS
 # has none to link (libSystem is always dynamic, and present on every Mac).
+#
+# x86-64: the x86-64-v3 baseline (rung R.8; Haswell, 2013, and later: AVX2,
+# FMA, BMI).  Why: the Newton step's LU and products are OpenBLAS's
+# arithmetic to the bit (rung R.6, crates/tendon/src/openblas.rs), and
+# OpenBLAS's Haswell kernels fuse: every one of those fused multiply-adds is
+# an `f64::mul_add`.  Without the `fma` feature each is a call into libm's
+# software `fma` (about 2e5 for one 85 x 85 factor), which made mk2's motor
+# cycle 7.6 s and three cycles 24.6 s, over RUST-GOAL.md's 5 s and 15 s;
+# with it each is one `vfmadd` instruction.  It changes the time, never a
+# number: `mul_add` is a correctly rounded fused operation whichever way it
+# is computed, and Rust never contracts or reassociates floating point on
+# its own, so AVX2's wider registers cannot reorder a sum (the rung's bench
+# holds every output file to the same bytes with and without the flag).
+# The cost: such a binary stops with an illegal instruction on an x86-64
+# CPU older than Haswell.  A runtime choice between two builds of the step
+# would need `unsafe` to call a `#[target_feature]` function, which the
+# workspace forbids.  On such a machine, build from source without this
+# flag (RUSTFLAGS="" or a config of your own): the same results, slower.
+# The flag applies to the host build here too (the dev tests, the gnu
+# release build); aarch64 has fused multiply-add in its baseline.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+
 [target.x86_64-unknown-linux-musl]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "target-cpu=x86-64-v3"]
 
 [target.aarch64-unknown-linux-musl]
 rustflags = ["-C", "target-feature=+crt-static"]
 
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "target-cpu=x86-64-v3"]

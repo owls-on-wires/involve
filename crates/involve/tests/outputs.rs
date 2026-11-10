@@ -150,3 +150,37 @@ fn a_run_repeats_to_the_byte() {
         }
     }
 }
+
+/// Rung R.8: several runs side by side (`involve run a b ... --jobs N`, one
+/// run per thread) write the very bytes each writes alone - the
+/// "parallel == serial bit for bit" RUST-GOAL.md's ground rule 5 asks of
+/// parallelism across runs.  Six T.1 scenes on three threads, so threads
+/// are shared and runs finish out of order.
+#[test]
+fn side_by_side_runs_are_the_lone_runs_bytes() {
+    let Some(root) = reference_root() else { return };
+    let names = ["faults", "drum_p1.2mm", "tackle_mu0.2", "work", "capstan_540_mu0.3_x1.01", "step_work_x0.5"];
+    let scenes: Vec<String> =
+        names.iter().map(|n| root.join("T1").join(n).join("scene.json").to_str().unwrap().to_string()).collect();
+    let together = scratch("together");
+    let mut args = vec!["run"];
+    args.extend(scenes.iter().map(|s| s.as_str()));
+    args.extend(["--out", together.to_str().unwrap(), "--jobs", "3"]);
+    let (code, stdout) = involve(&args);
+    assert_eq!(code, 0, "{stdout}");
+    // what each run prints, in the order the scenes were given
+    let order: Vec<usize> = names.iter().map(|n| stdout.find(&format!("/{n}/trajectory.npz")).unwrap()).collect();
+    assert!(order.windows(2).all(|w| w[0] < w[1]), "{stdout}");
+    for (name, scene) in names.iter().zip(&scenes) {
+        let alone = scratch(&format!("alone-{name}"));
+        let (code, out) = involve(&["run", scene, "--out", alone.to_str().unwrap()]);
+        assert_eq!(code, 0, "{name}: {out}");
+        let side = together.join(name);
+        for f in ["trajectory.npz", "tendon.npz", "events.csv"] {
+            assert!(bytes(&alone.join(f)) == bytes(&side.join(f)), "{name}: {f} differs side by side");
+        }
+        assert_eq!(masked(&alone.join("summary.md")), masked(&side.join("summary.md")), "{name}: summary.md");
+        let _ = std::fs::remove_dir_all(&alone);
+    }
+    let _ = std::fs::remove_dir_all(&together);
+}
