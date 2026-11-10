@@ -53,6 +53,7 @@ use involve_scene::tendons::TendonPretension;
 use crate::Error;
 use crate::linalg::{How, newton_dir};
 use crate::model::{Cable, Model};
+use crate::openblas;
 
 /// The energy accounts' names, in tendon.npz's order (`ENERGY_KEYS`).
 pub const ENERGY_KEYS: [&str; 8] = ["in", "node", "damp", "slide", "kinetic", "elastic", "start", "balance"];
@@ -571,28 +572,24 @@ impl Solver {
                     s_n += nq_[j] * dl0[j * nq + a];
                 }
                 qc[a] += -s_p + s_n;
-                for b in 0..nq {
-                    let mut s = 0.0;
-                    for j in 0..k {
-                        s += gh[j * nq + a] * (kk[j] * gh[j * nq + b]);
-                    }
-                    kqq[a * nq + b] -= s;
-                }
-                for i in 0..ns {
-                    let mut s = 0.0;
-                    for j in 0..k {
-                        s += gh[j * nq + a] * dpds[j * ns + i];
-                    }
-                    kqs[a * ns + i] -= s;
-                }
             }
-            let mut el = 0.0;
-            for j in 0..k {
-                if eps[j] > 0.0 {
-                    el += ea * l0[j] * eps[j] * eps[j] / 2.0;
-                }
+            // Kqq -= Gh.T @ (kk[:, None] * Gh); Kqs -= Gh.T @ dPds: each product as NumPy's
+            // matmul makes it (its BLAS call for the shape, summed as this machine's OpenBLAS
+            // sums; openblas::matmul_tn, rung R.6) - a sum in another order differs in the last
+            // bit, and on mk2 that bit decided whether a step converged or was halved
+            let pqq = openblas::matmul_tn(k, nq, nq, |j, a| gh[j * nq + a], |j, b| kk[j] * gh[j * nq + b]);
+            let pqs = openblas::matmul_tn(k, nq, ns, |j, a| gh[j * nq + a], |j, i| dpds[j * ns + i]);
+            for (kq, pq) in kqq.iter_mut().zip(&pqq) {
+                *kq -= pq;
             }
-            u += el;
+            for (kq, pq) in kqs.iter_mut().zip(&pqs) {
+                *kq -= pq;
+            }
+            // float(np.sum(np.where(eps > 0, EA L0 eps^2 / 2, 0))): NumPy's pairwise sum (rung R.6;
+            // a plain running sum differs in the last bit from eight segments on)
+            let el: Vec<f64> =
+                (0..k).map(|j| if eps[j] > 0.0 { ea * l0[j] * eps[j] * eps[j] / 2.0 } else { 0.0 }).collect();
+            u += pairwise_sum(&el);
             for sp in &gc.spans {
                 f3[sp.body_a] = add(f3[sp.body_a], scale(p[sp.j], sp.u));
                 f3[sp.body_b] = sub(f3[sp.body_b], scale(p[sp.j], sp.u));
@@ -901,7 +898,8 @@ impl Solver {
             }
             // backtracking on the residual's size (semi-smooth: full steps mostly); the accepted
             // trial's evaluation is the next iteration's
-            let merit: f64 = r.iter().map(|v| v * v).sum();
+            // float(R @ R): NumPy's ddot (openblas::ddot, rung R.6)
+            let merit = openblas::ddot(&r, &r);
             let mut al = 1.0;
             let mut trial = None;
             let mut xn = x.clone();
@@ -909,7 +907,7 @@ impl Solver {
                 xn = x.iter().zip(&dx).map(|(a, d)| a + al * d).collect();
                 match self.system(&xn, &ctx) {
                     Ok((rn, jn, evn)) => {
-                        let mn: f64 = rn.iter().map(|v| v * v).sum();
+                        let mn = openblas::ddot(&rn, &rn);
                         let stop = mn < merit || al < 1e-3;
                         trial = Some((rn, jn, evn));
                         if stop {
@@ -965,14 +963,13 @@ impl Solver {
         let dq: Vec<f64> = (0..nq).map(|i| ev.q1[i] - self.q[i]).collect();
         // the prescribed coordinates' drive force
         let drive: Vec<f64> = (0..nq).map(|i| self.model.m[i] * (ev.v1[i] - self.v[i]) / h - ev.qtot[i]).collect();
-        let mut e_in = 0.0;
-        for &i in &ctx.presi {
-            e_in += drive[i] * dq[i];
-        }
-        let mut e_ext = 0.0;
-        for i in 0..nq {
-            e_ext += (ev.qe[i] + ev.qm[i]) * dq[i];
-        }
+        // float(drive[presi] @ dq[presi]) + float((Qe + Qm) @ dq): NumPy's 1-D dot, `0. + ddot`
+        // (openblas::ddot; rung R.6)
+        let dp: Vec<f64> = ctx.presi.iter().map(|&i| drive[i]).collect();
+        let qp: Vec<f64> = ctx.presi.iter().map(|&i| dq[i]).collect();
+        let e_in = 0.0 + openblas::ddot(&dp, &qp);
+        let ext: Vec<f64> = (0..nq).map(|i| ev.qe[i] + ev.qm[i]).collect();
+        let e_ext = 0.0 + openblas::ddot(&ext, &dq);
         self.e_in += e_in + e_ext;
         for (ci, c) in self.model.cables.iter().enumerate() {
             let sg = &ev.segs[ci];

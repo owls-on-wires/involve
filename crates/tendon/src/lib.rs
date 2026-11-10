@@ -15,17 +15,21 @@
 //!   tendon.npz's meta.
 //! - [`traj`]: the trajectory's frame and meta (`state()`, `traj_meta()`).
 //! - [`linalg`]: the Newton direction (LU, or least-norm when singular).
+//! - [`openblas`]: the LU as the reference's OpenBLAS computes it, to the bit
+//!   (rung R.6).
 //! - [`interp`]: NumPy's `interp` for one abscissa.
 //!
-//! Status: rung R.4 - the model and the step: prescribed drives (`angle`,
+//! Status: rung R.6 - the model and the step: prescribed drives (`angle`,
 //! `velocity`), gravity, loads, stops, slide friction, the cord law, the
 //! capstan at vias and wraps, drums, `NODE_DRAG`, `GAP_HOLD`,
 //! `SINGULAR_PIVOT` (rung R.3); the motor (torque-speed line, torque
 //! limit, duty table), the no-back (two-way and one-way), `duty_cap`, an
 //! angle table handed to its motor after its last time, a joint's drag,
 //! the hinge thrust bearing with `THRUST_LAG`, and the energy record over
-//! all of them (rung R.4).  A mass from a mesh's volume is refused by name
-//! (no reference scene uses it).
+//! all of them (rung R.4); the step's LU, products and dots in the
+//! reference's own arithmetic (`openblas`, rung R.6: mk2's level 5 runs
+//! follow the reference step for step until a least-norm step).  A mass
+//! from a mesh's volume is refused by name (no reference scene uses it).
 //!
 //! The named constants (`STEP`, `NEWTON_TOL`, `NEWTON_MAX`, `HALVINGS`,
 //! `GAP_HOLD`, `SINGULAR_PIVOT`, `NODE_DRAG` and the others) are in one
@@ -49,6 +53,7 @@
 pub mod interp;
 pub mod linalg;
 pub mod model;
+pub mod openblas;
 pub mod run;
 pub mod solver;
 pub mod traj;

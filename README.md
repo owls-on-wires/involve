@@ -15,6 +15,22 @@ reference: on a disagreement the Rust is wrong until shown otherwise.
 
 ## Status
 
+Rung **R.6**: mk2 end to end. `involve run` runs every level 5 reference
+scene (mk2's stroke and lock, the motor cycle at 1 and 0.5 ms, the tip
+push, three cycles, the friction sweep and the blade orientations), and
+`../involve-py/tests/test_level5.py` passes unchanged on the binary's
+outputs (42 tests). The Newton step's dense algebra is the reference's
+own arithmetic (`involve-tendon`'s `openblas`): SciPy's LU (OpenBLAS's
+recursive `getrf` and `getrs` with their Haswell kernels) and NumPy's
+products and dots, held to the bit by `tests/lu_oracle.rs`. With it, 19 of
+the 22 level 5 runs match the reference, every T.1 run and r4's stroke are
+the reference to the bit, and so are mk2's stroke, its push without
+friction and four of the sweep's runs. The other three (`cycles3`,
+`cycles3_h0.5ms`, `sweep_mu0.11`) leave the reference after a least-norm
+step (`SINGULAR_PIVOT`), whose SVD is not LAPACK's to the bit. They are
+judged as chaotic scenes under RUST-GOAL.md's rule, with the
+demonstration recorded in its design record.
+
 Rung **R.5**: `involve run scene.json --out DIR` runs the start checks
 (`path_invalid`, `guides_on_mesh`; a refusal exits 2 with its events.csv
 and summary.md), then the tendon run with its route and load monitors
@@ -47,10 +63,13 @@ cd ../involve-py && python3 tools/compare_reference.py --rung R.3 --no-check
 cd ../involve-py && python3 tools/compare_reference.py --rung R.4 --no-check
 cd ../involve-py && python3 tools/compare_reference.py --rung R.5
 cd ../involve-py && python3 tools/compare_reference.py --set L5 --checks-only
+cd ../involve-py && python3 tools/compare_reference.py --rung R.6
 cd ../involve-py && INVOLVE_BIN=../involve/target/release/involve python3 -m pytest tests/test_levelT.py
+cd ../involve-py && INVOLVE_BIN=../involve/target/release/involve python3 -m pytest tests/test_level5.py
 ```
 
-The last gives 30 passed.
+`--rung R.6` gives 19 of 22 (the three chaotic runs are reported as they
+are); the last two give 30 and 42 passed.
 
 The oracle tests compare against Python's own answers:
 
@@ -58,6 +77,7 @@ The oracle tests compare against Python's own answers:
 cd ../involve-py && python3 tools/scene_oracle.py     # ~70 s, into out/rust/oracle
 cd ../involve-py && python3 tools/geom_oracle.py      # ~3.5 min, into out/rust/geom-oracle
 cd ../involve-py && python3 tools/check_oracle.py     # ~4.5 min, into out/rust/check-oracle
+cd ../involve-py && python3 tools/lu_oracle.py        # seconds, into out/rust/lu-oracle
 ```
 
 Where there is no Python reference (CI), `INVOLVE_NO_ORACLE=1` skips
@@ -69,7 +89,7 @@ them.
 Cargo.toml          the workspace (edition 2024, Rust 1.93)
 crates/scene        scene JSON v1-3, STL, guides              (R.1)
 crates/geom         poses, tendon geometry, mesh BVH, queries  (R.2)
-crates/tendon       the model and the implicit step            (R.3, R.4)
+crates/tendon       the model and the implicit step            (R.3, R.4, R.6)
 crates/monitors     start checks, route and load monitors      (R.5)
 crates/output       tendon.npz (R.3); trajectory.npz, events, summary (R.5)
 crates/viewer       HTTP server, IVF1 / IVM1, decimation, app  (R.7)
