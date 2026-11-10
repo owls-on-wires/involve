@@ -134,7 +134,7 @@ decision with new digests in the record, never a side effect.
 
 | Rung | Delivers | Pass |
 |---|---|---|
-| **V.F** | The mesh_deflection fix: `guides_on_mesh` judges a guide against the mesh the scene references, with a tolerance derived from that mesh's own tessellation (its chordal deflection from the guide's primitive, from facet size and dihedral angles), the scene's `mesh_deflection` a floor. `involve run` on mk2's scenes without `--no-check` | The derived deflection of the fine meshes is 5e-7 within 20 %, of the coarse `t` meshes the value that explains R.5's 0.58 mm; every mk2 and r4 scene of L5 passes its start checks and runs; a guide moved 0.1 mm off its mesh (G.1's case) is still refused; `r4_broken`'s refusal unchanged; the L5 arrays and events bit-identical to the golden set; the 22 L5 refusals replaced in the manifest with the record saying so |
+| **V.F** | The mesh_deflection fix: `guides_on_mesh` judges a guide against the mesh the scene references, with a tolerance derived from that mesh's own tessellation (its chordal deflection from the guide's primitive, from facet size and dihedral angles), the scene's `mesh_deflection` a floor; a coverage rule (ruling of 2026-11-11 below) so a stop face or land may span a notch or hole in the part. `involve run` on mk2's scenes without `--no-check` | The derived deflection of the fine meshes is the declared 5e-7 (their raw facet sag, 2.3-2.9e-7, is recorded), of the coarse `t` meshes 8-9 µm; every L5 scene passes its start checks and runs without `--no-check` EXCEPT the two lock_shim variants, whose collar_top guides the exporter moves without moving the meshes (B 0.187 mm off: refused by construction, recorded, their runs keep `--no-check`); A's `top` guide passes with the coverage WARN naming its three 20° notches; a guide moved 0.1 mm off its mesh is refused on both a fine and a coarse mesh; `r4_broken` keeps its `route_through_body` refusal (its 37 boundary-sag guide events go, A's top stays as a WARN or a refusal as the rule says - recorded); the L5 arrays and events bit-identical to the golden set; the manifest's expected entries for the 20 passing runs updated with the record saying so |
 | **V.0** | Standalone (the folder stays inside the workspace repository for now - the owner ties it to its existing remote later; nothing in this rung depends on that): the web app's source at `ui/` with `ui/README.md`, `tools/build-app.sh` (`npm ci && npm run build`) and `build.rs` bundling `ui/dist`; `PROTOCOL.md` moved; `reference/` and the manifest; the smoke subset; the Python physics checks rewritten as Rust integration tests; the e2e tests under `@playwright/test` in `ui/`; LICENSE (Apache-2.0, the owner's choice of 2026-11-10); `rust-toolchain.toml`; CI on the four targets, a release with checksums on an `involve-v*` tag; CHANGELOG.md | `grep -r involve-py` over the repository finds nothing but history in CHANGELOG and this document; `cargo test --all` passes with `reference/` present and the smoke tier passes without it; the 72 physics assertions and the 7 e2e tests pass against the binary with the same numbers the Python tests asserted; CI green on all four targets (the first run of that workflow, so its failures are this rung's to fix); the golden digests unchanged |
 | **V.1** | `.iscene` (zip: `involve.json` magic member with the format version, `scene.json`, `meshes/`) and `.isim` (zip: the `.iscene` members, the four output files); `involve pack` / `unpack`; `run`, `check`, `serve` accept both and folders; `involve run x.iscene` writes `x.isim` beside it; `involve view FILE` serves and opens the browser; the viewer's index lists files and folders; a VS Code extension under `vscode/` registering a custom editor for `*.isim` and `*.iscene` that starts `involve serve` on demand and embeds the viewer, the way `serenity.visualize` opens `*.glb` in this workspace (`.vscode/settings.json`, `workbench.editorAssociations`) | A packed scene unpacks to the same bytes; a run from a folder and from its `.iscene` give identical outputs; the viewer's responses for a run are identical whether served from the folder or the `.isim` (except the run id); the extension installed in this workspace opens an `.isim` from the explorer and the owner confirms it; format versioning tested (a newer version refused by name); fuzzed in V.3 |
 | **V.2** | The style guide and the error policy. Google's Rust style guide (google.github.io/styleguide/rustguide.html) adopted: `rustfmt.toml` with its options (`max_width = 100`, `imports_granularity = Module`, `format_macro_matchers`, `hex_literal_case = Lower`; a nightly rustfmt for the check if the stable one ignores them) and the tree reformatted in one commit; clippy's `pedantic` group denied with each allow at its site and its reason, plus `wildcard_imports` and the lints the guide names; the guide's judgment rules (`Rc`/`Arc`, `dyn`, `impl Into`, `#[must_use]`, `#[non_exhaustive]`, iterator chains) as a review checklist in `CONTRIBUTING.md`. No panic reachable from input or I/O; a panic hook naming the bug, the version and where to report, exit 70; `unwrap_used` / `expect_used` denied outside tests with each allow justified at its site; every error names the file, the field or the request; exit codes documented in `--help` and tested (0, 1 run stopped, 2 refused, 64 usage, 70 bug, 74 I/O) | The ~90 unwrap/expect sites classified in the record (proven-unreachable with its reason, or converted); a test per exit code; the hook tested by a deliberate panic behind a hidden flag; every message in a test; the golden digests unchanged |
@@ -217,3 +217,44 @@ what is open and for whom. A ruling by the owner is its own entry, dated.
   The old `max_width = 120` ("side by side with the Python") loses its
   reason with the Python.
 - **Go:** the ladder runs from V.F with the owner's "continue".
+
+### Owner ruling on V.F, 2026-11-11 (after two builder attempts stopped on the same questions)
+
+The frozen L5 data made the row contradict itself: "every L5 scene passes"
+and "a guide 0.1 mm off is refused" cannot both hold, because (1) A's
+`top` guide is a full-turn annulus crossing three real 20° notches in the
+part (the exporter splits `land_bottom` into arcs around its gaps, not
+`top`), and (2) the two lock_shim scenes' collar_top guides are moved by
+the exporter's shim while the meshes are not (B 0.187 mm off). Rulings:
+
+1. **The two-sided rule stands** (attempt 1's patch,
+   `out/v1/V.F/vf-attempt1.patch`): per guide, the derived deflection D is
+   the chordal sag over the facets its samples hit, floored at the scene's
+   declared `mesh_deflection` (so the fine meshes' D is 5e-7 as declared;
+   the coarse `t` meshes' 8-9 µm); a sample is *on* the mesh when its
+   nearest mesh point is within 2 D; the least *on* distance in a guide
+   must be within twice the declared value (a tessellation's vertices lie
+   on the true surface).
+2. **Coverage.** A guide passes when at least three quarters of its
+   samples are *on* and no sample lies inside the body by more than 2 D
+   (material in front of the guide would collide first). The samples that
+   find no surface within reach are a WARN naming the guide, the body and
+   the uncovered extent (arcs in degrees for a round guide, a fraction
+   otherwise). Reason: the start check's question is whether the scene's
+   geometry sits on the mesh, not whether the part is continuous under it;
+   a stop face or a land legitimately spans a notch, a hole or a chamfer,
+   and whether a cord can catch there is the design check's question
+   (V.7). Three 20° notches are 17 % uncovered and pass; a guide moved off
+   its mesh has nothing *on* and is refused. The threshold is a choice,
+   recorded here; a scene may not lower it.
+3. **The lock_shim scenes stay refused.** A guide 0.187 mm off its mesh is
+   exactly what the check exists to catch; the shim is the exporter's
+   modelling shortcut (the fix is a shim body or mesh in
+   `radiant-strike-mk2/src/scene.py`, an mk2 item for the owner). Their
+   runs keep `--no-check`, and V.0's level-5 tests say so explicitly.
+4. **D is derived per guide** from the facets near it, so a helix guide
+   on r4's fine drum (facet sag 1.16e-5 on the grooves) is judged at the
+   drum's own D; the number is recorded, and a drum guide that passes
+   under it is a correct outcome.
+5. The row above is amended accordingly; the ladder restarts V.F with
+   three fresh attempts.
