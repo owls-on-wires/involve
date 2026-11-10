@@ -7,13 +7,17 @@
 //! - [`npy`]: the `.npy` format 1.0, as `numpy.lib.format.write_array`
 //!   writes it (little-endian, C order, the header padded to 64 bytes);
 //! - [`npz`]: a zip of `.npy` members, deflated (`np.savez_compressed`);
-//! - [`tendon`]: tendon.npz from a run's frames, and the summary.
+//! - [`tendon`]: tendon.npz from a run's frames, and the run's notes;
+//! - [`trajectory`]: trajectory.npz (format version 1);
+//! - [`events`]: events.csv, summary.md, and a refused start's pair.
 //!
-//! Status: rung R.3 writes tendon.npz (its arrays and meta exactly as
-//! `run_tendon` writes them) and a summary.md with the run's lines; rung
-//! R.5 adds trajectory.npz, events.csv, the route monitors' lines and the
-//! round-trip of every array through Python's own reader.
+//! Status: rung R.3 wrote tendon.npz (its arrays and meta exactly as
+//! `run_tendon` writes them); rung R.5 adds trajectory.npz, events.csv and
+//! summary.md as `run_tendon` and `run.run` write them, each read back by
+//! Python's own readers in the rung's tests.
 
+pub mod events;
 pub mod npy;
 pub mod npz;
 pub mod tendon;
+pub mod trajectory;

@@ -1,4 +1,4 @@
-//! tendon.npz and summary.md from a run (`run_tendon`'s writing).
+//! tendon.npz and summary.md's notes from a run (`run_tendon`'s writing).
 //!
 //! tendon.npz holds `meta` (the JSON of [`involve_tendon::run::tendon_meta`]
 //! as a 0-d unicode array) and one float64 array a field, a row a frame:
@@ -82,42 +82,48 @@ pub fn write_tendon_npz(path: &Path, run: &Run) -> std::io::Result<()> {
     crate::npz::write(path, &arrays)
 }
 
-/// summary.md's lines for a tendon run as rung R.3 writes them: what the
-/// run was and what it cost (`run_tendon`'s notes, Python's wording), the
-/// energy accounts, and the error that stopped it.  The route monitors and
-/// their events are rung R.5's: this summary says that it has none rather
-/// than "No events.", which would claim a check that was not made.
-pub fn write_summary(path: &Path, title: &str, run: &Run, wall: f64) -> std::io::Result<()> {
+/// What the route monitor measured, for the run's notes.
+pub struct RouteNotes<'a> {
+    /// How many times the spans were checked against the meshes.
+    pub checks: usize,
+    /// Seconds those checks took.
+    pub cpu: f64,
+    /// Each (cable, segment, body)'s deepest reach into the body (m), in
+    /// key order.
+    pub worst: &'a std::collections::BTreeMap<(String, usize, String), f64>,
+}
+
+/// summary.md's notes for a tendon run (`run_tendon`'s `notes`, in its
+/// words): the scene, the span checks and their time, the steps, halvings,
+/// Newton iterations and frames, the wall time, the energy accounts, each
+/// span's deepest reach into a body, and the error that stopped the run.
+pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     let sol = &run.solver;
     let c = sol.counters;
     let e = sol.energy();
     let scene = sol.model.scene_path.clone().unwrap_or_else(|| "None".into());
-    let mut lines = vec![format!("# {title}"), String::new()];
-    let notes = [
+    let mut notes = vec![
         format!("scene: {scene}"),
-        "route checks: none (the route monitors are rung R.5 of the Rust engine)".to_string(),
+        format!("route checks: {} ({:.1} s CPU)", route.checks, route.cpu),
         format!(
             "mode tendon: {} steps of {} s ({} halved), {} Newton iterations, {} frames",
             c.steps,
             py_format_g(sol.model.h, 6),
             c.halvings,
             c.newton_iters,
-            run.frames.len()
+            run.traj.len()
         ),
         format!("wall time {wall:.1} s"),
         format!(
             "energy (J): {}",
             ENERGY_KEYS.iter().zip(e).map(|(k, v)| format!("{k} {}", py_format_g(v, 6))).collect::<Vec<_>>().join(", ")
         ),
-        format!("least-norm Newton directions (SINGULAR_PIVOT): {}", c.least_norm),
     ];
-    for n in notes {
-        lines.push(format!("- {n}"));
+    for ((cable, j, body), d) in route.worst {
+        notes.push(format!("route {cable} segment {j} in {body}: deepest {} mm", py_format_g(d * 1e3, 4)));
     }
     if let Some(err) = &run.error {
-        lines.push(format!("- ABORTED at t = {:.6} s: {err}", sol.t));
+        notes.push(format!("ABORTED at t = {:.6} s: {err}", sol.t));
     }
-    lines.push(String::new());
-    lines.push("Events: not monitored by this build (rung R.5).".into());
-    std::fs::write(path, lines.join("\n") + "\n")
+    notes
 }

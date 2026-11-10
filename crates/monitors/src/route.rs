@@ -1,0 +1,421 @@
+//! The tendon mode's route monitor (`tendon.RouteMonitor`): its five
+//! events, edge-triggered, checked at every output frame.
+//!
+//! - `route_unwrap`: a wrap whose cord has come off its circle (its angle
+//!   in its plane negative, or a neighbour on or inside the circle), or a
+//!   drum wound past its anchor (`wound < -TANGENT_TOL`: a winding whose
+//!   anchor is cut at its take-off sits at it to the tangent points' own
+//!   convergence) or with its neighbour inside its circle.
+//! - `route_fold`: a via with a `normal` that a span reaches from the wrong
+//!   side (either span's direction against the normal at or below 0), or a
+//!   via without one whose spans fold back within `FOLD_MARGIN` of 180 deg.
+//! - `cable_overload`: a segment's tension over the cord's breaking load
+//!   over its safety factor.
+//! - `joint_past_stop`: a stop's gap below `-STOP_PAST`.
+//! - `route_through_body`: a span's centre line more than
+//!   `ROUTE_CLEARANCE_RADII` cord radii inside a body's mesh, the run at a
+//!   span's own ends in the body it starts or ends on excepted.  Checked
+//!   every `settings.route_interval` s of the run (every frame by default),
+//!   at its first frame and at its last; each span against each body's mesh
+//!   in the body's own frame (`_through`).
+//!
+//! Edge-triggered: an event is recorded when its condition starts to hold
+//! (a key not active before), and the key is active while it holds, so a
+//! fault that lasts is one event at its first frame and a fault that
+//! clears and comes back is two.  A `route_through_body` key is cleared
+//! only when the span check runs and finds the span clear (or not near the
+//! body at all).
+//!
+//! Frames: the spans, poses and stop gaps are the solver's (world, m); each
+//! mesh is in its body's own frame, and a span is taken into it by the
+//! body's pose (`(P - p) R`).  A signed distance is positive outside.
+
+use std::collections::{BTreeMap, HashSet};
+
+use involve_geom::consts::{FOLD_MARGIN, ROUTE_CLEARANCE_RADII, ROUTE_REACH, STOP_PAST, TANGENT_TOL};
+use involve_geom::mesh::MeshQuery;
+use involve_geom::num::{V3, add, dot, norm, np_round15, py_max, py_min, rowmat, scale, sub};
+use involve_tendon::Solver;
+
+use crate::event::{Event, Value};
+
+/// An event's identity while it holds (`RouteMonitor.active`'s keys).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Key {
+    /// ("unwrap", cable, node): a wrap's or a drum's.
+    Unwrap(String, usize),
+    /// ("fold", cable, node).
+    Fold(String, usize),
+    /// ("over", cable, segment).
+    Over(String, usize),
+    /// ("stop", stop index).
+    Stop(usize),
+    /// ("through", cable, segment, body).
+    Through(String, usize, String),
+}
+
+/// The route monitor of one run (`RouteMonitor`).
+pub struct RouteMonitor {
+    /// Every event so far, in the order found.
+    pub events: Vec<Event>,
+    active: HashSet<Key>,
+    /// Each (cable, segment, body)'s deepest reach into the body over the
+    /// run (m; summary.md's "route ... deepest" lines), in key order.
+    pub worst: BTreeMap<(String, usize, String), f64>,
+    /// Each body's mesh (its own frame), by body index, for the bodies
+    /// that have one on disk.
+    meshes: Vec<(usize, MeshQuery)>,
+    t_route: Option<f64>,
+    /// How many times the spans were checked against the meshes.
+    pub route_checks: usize,
+    /// Seconds spent in the span checks (summary.md's "s CPU": one thread,
+    /// so its wall time is its CPU time).
+    pub cpu: f64,
+}
+
+/// Why the monitor could not be built: a body's mesh file that exists but
+/// does not read (Python's trimesh raises there and the run never starts).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MonitorError(pub String);
+
+impl std::fmt::Display for MonitorError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for MonitorError {}
+
+impl RouteMonitor {
+    /// The monitor of a run of `sc`: every body's mesh loaded (its own
+    /// frame) when the scene's `route_check` is on (the default), a body
+    /// whose mesh file is missing skipped, as `os.path.exists` skips it.
+    pub fn new(sc: &involve_scene::Scene) -> Result<RouteMonitor, MonitorError> {
+        let mut meshes = Vec::new();
+        let route_check = sc.tendons.as_ref().is_none_or(|t| t.settings.route_check);
+        if route_check {
+            for (i, b) in sc.bodies.iter().enumerate() {
+                let Some(path) = sc.mesh_path(b) else { continue };
+                if !path.exists() {
+                    continue;
+                }
+                let m = involve_scene::stl::load_stl(&path).map_err(|e| MonitorError(e.to_string()))?;
+                meshes.push((i, MeshQuery::from_arrays(&m.vertices, &m.faces)));
+            }
+        }
+        Ok(RouteMonitor {
+            events: Vec::new(),
+            active: HashSet::new(),
+            worst: BTreeMap::new(),
+            meshes,
+            t_route: None,
+            route_checks: 0,
+            cpu: 0.0,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn fire(
+        &mut self,
+        key: Key,
+        on: bool,
+        t: f64,
+        monitor: &str,
+        cable: Option<&str>,
+        body: Option<&str>,
+        detail: Vec<(&str, Value)>,
+    ) {
+        if on && !self.active.contains(&key) {
+            self.events.push(Event {
+                t,
+                monitor: monitor.into(),
+                cable: cable.map(Into::into),
+                body: body.map(Into::into),
+                detail: detail.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            });
+        }
+        if on {
+            self.active.insert(key);
+        } else {
+            self.active.remove(&key);
+        }
+    }
+
+    /// This frame's checks (`check(last)`); returns how many events are
+    /// new.  The spans against the meshes every `route_interval` s of the
+    /// run (every frame when 0), at its first frame and, with `last`, its
+    /// last.
+    pub fn check(&mut self, sol: &Solver, route_interval: f64, last: bool) -> usize {
+        let new0 = self.events.len();
+        let md = &sol.model;
+        let ev = &sol.last;
+        let t = sol.t;
+        for ((c, gc), sg) in md.cables.iter().zip(&ev.geo).zip(&ev.segs) {
+            let nm = c.name.as_str();
+            for (k, n) in c.nodes.iter().enumerate() {
+                let w = &gc.w[k];
+                let body = md.bodies[n.body].name.as_str();
+                match c.types[k] {
+                    "wrap" => {
+                        let bad = w.dth < 0.0 || w.inside;
+                        let detail = vec![
+                            ("node", Value::Int(k as i64)),
+                            ("wrap_deg", Value::Float(w.dth.to_degrees())),
+                            ("inside", Value::Bool(w.inside)),
+                        ];
+                        self.fire(Key::Unwrap(nm.into(), k), bad, t, "route_unwrap", Some(nm), Some(body), detail);
+                    }
+                    "drum" => {
+                        let wound = gc.drums.iter().find(|d| d.k == k).map_or(0.0, |d| d.wound);
+                        // past its anchor: a winding whose anchor is cut at its take-off (a hub
+                        // collapsed: wound 0) sits at it to the tangent points' own convergence
+                        let bad = wound < -TANGENT_TOL || w.inside;
+                        let detail = vec![
+                            ("node", Value::Int(k as i64)),
+                            ("wound", Value::Float(wound)),
+                            ("inside", Value::Bool(w.inside)),
+                        ];
+                        self.fire(Key::Unwrap(nm.into(), k), bad, t, "route_unwrap", Some(nm), Some(body), detail);
+                    }
+                    "via" => {
+                        let (bad, detail) = match w.normal {
+                            Some(nrm) => {
+                                let (ci, co) = (dot(w.ui, nrm), dot(w.uo, nrm));
+                                let deg = |c: f64| py_max(-1.0, py_min(1.0, c)).acos().to_degrees();
+                                (
+                                    ci <= 0.0 || co <= 0.0,
+                                    vec![
+                                        ("node", Value::Int(k as i64)),
+                                        ("in_deg", Value::Float(deg(ci))),
+                                        ("out_deg", Value::Float(deg(co))),
+                                    ],
+                                )
+                            }
+                            None => (
+                                w.bend > std::f64::consts::PI - FOLD_MARGIN,
+                                vec![("node", Value::Int(k as i64)), ("bend_deg", Value::Float(w.bend.to_degrees()))],
+                            ),
+                        };
+                        self.fire(Key::Fold(nm.into(), k), bad, t, "route_fold", Some(nm), Some(body), detail);
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(brk) = c.break_load {
+                let lim = brk / c.sf;
+                for (j, &tj) in sg.p.iter().enumerate() {
+                    let detail = vec![
+                        ("segment", Value::Int(j as i64)),
+                        ("tension", Value::Float(tj)),
+                        ("limit", Value::Float(lim)),
+                    ];
+                    self.fire(Key::Over(nm.into(), j), tj > lim, t, "cable_overload", Some(nm), None, detail);
+                }
+            }
+        }
+        for (i, st) in md.stops.iter().enumerate() {
+            let g = ev.g[i];
+            let detail = vec![("stop", Value::Str(st.name.clone())), ("gap", Value::Float(g))];
+            let body = md.bodies[st.b].name.clone();
+            self.fire(Key::Stop(i), g < -STOP_PAST, t, "joint_past_stop", None, Some(&body), detail);
+        }
+        let due = match self.t_route {
+            None => true,
+            Some(tr) => t >= tr + route_interval - 1e-12 || last,
+        };
+        if !self.meshes.is_empty() && due {
+            let t0 = std::time::Instant::now();
+            self.through(sol);
+            self.cpu += t0.elapsed().as_secs_f64();
+            self.t_route = Some(t);
+            self.route_checks += 1;
+        }
+        self.events.len() - new0
+    }
+
+    /// Every span against every body's mesh, in the body's frame
+    /// (`_through`).  The span's crossings with the mesh split it into
+    /// intervals; its start is classed inside or outside once (the nearest
+    /// face's side within `ROUTE_REACH`, else a ray) and the intervals
+    /// alternate from it.  The runs at its ends on that body are dropped (a
+    /// span leaving a hole starts in its own body's resin only as far as
+    /// its node), and each interval left inside is sampled at half a cord
+    /// radius for its depth: the distance to the nearest face, or "more
+    /// than 4 cord radii" (inf) where none is that near.
+    fn through(&mut self, sol: &Solver) {
+        struct Row<'a> {
+            cable: &'a str,
+            j: usize,
+            a: V3,
+            b: V3,
+            body_a: usize,
+            body_b: usize,
+            r: f64,
+        }
+        let md = &sol.model;
+        let geo = &sol.last;
+        let mut rows = Vec::new();
+        for (c, gc) in md.cables.iter().zip(&geo.geo) {
+            for sp in &gc.spans {
+                rows.push(Row {
+                    cable: &c.name,
+                    j: sp.j,
+                    a: sp.a,
+                    b: sp.b,
+                    body_a: sp.body_a,
+                    body_b: sp.body_b,
+                    r: c.r,
+                });
+            }
+        }
+        if rows.is_empty() {
+            return;
+        }
+        // Python's max() over the radii
+        let rad = rows.iter().skip(1).fold(rows[0].r, |m, r| py_max(m, r.r));
+        let t = sol.t;
+        let mut found: BTreeMap<(String, usize, String), f64> = BTreeMap::new();
+        let mut fires = Vec::new();
+        for (bi, mq) in &self.meshes {
+            let (bi, body) = (*bi, md.bodies[*bi].name.as_str());
+            let pose = &geo.poses[bi];
+            let a: Vec<V3> = rows.iter().map(|r| rowmat(sub(r.a, pose.p), &pose.r)).collect();
+            let b: Vec<V3> = rows.iter().map(|r| rowmat(sub(r.b, pose.p), &pose.r)).collect();
+            let (lo, hi) = mq.bbox;
+            let near: Vec<usize> = (0..rows.len())
+                .filter(|&i| {
+                    (0..3).all(|k| {
+                        let (mn, mx) = (np_min(a[i][k], b[i][k]), np_max(a[i][k], b[i][k]));
+                        mn <= hi[k] + rad && mx >= lo[k] - rad
+                    })
+                })
+                .collect();
+            if near.is_empty() {
+                continue;
+            }
+            let an: Vec<V3> = near.iter().map(|&i| a[i]).collect();
+            let bn: Vec<V3> = near.iter().map(|&i| b[i]).collect();
+            let mut ts: Vec<Vec<f64>> = vec![Vec::new(); near.len()];
+            for (m, _, tt) in mq.segment_hits_chunked(&an, &bn) {
+                ts[m].push(np_round15(tt));
+            }
+            let start_in = mq.inside(&an, ROUTE_REACH);
+            for (m, &i) in near.iter().enumerate() {
+                let row = &rows[i];
+                let tm = &mut ts[m];
+                // np.unique: sorted, a crossing on a shared edge counted once
+                tm.sort_by(f64::total_cmp);
+                tm.dedup();
+                let mut edges = vec![0.0];
+                edges.extend_from_slice(tm);
+                edges.push(1.0);
+                // the intervals [f0, f1] of the span inside, by parity from its start
+                let mut ins: Vec<(f64, f64)> = (0..edges.len() - 1)
+                    .filter(|q| (q % 2 == 0) == start_in[m])
+                    .map(|q| (edges[q], edges[q + 1]))
+                    .collect();
+                if ins.is_empty() {
+                    continue;
+                }
+                // the runs at its own ends in this body: the first interval if it starts at 0
+                // and the span starts on this body, the last if it ends at 1 and ends on it
+                if row.body_a == bi && ins.first().is_some_and(|x| x.0 == 0.0) {
+                    ins.remove(0);
+                }
+                if row.body_b == bi && ins.last().is_some_and(|x| x.1 == 1.0) {
+                    ins.pop();
+                }
+                if ins.is_empty() {
+                    continue;
+                }
+                let d = sub(b[i], a[i]);
+                let len = norm(d);
+                let r = row.r;
+                let mut depth = -1e300;
+                for &(f0, f1) in &ins {
+                    // max(2, int(math.ceil((f1 - f0) * L / (0.5 * r))) + 1)
+                    let ns = (((f1 - f0) * len / (0.5 * r)).ceil() as i64 + 1).max(2) as usize;
+                    let f: Vec<f64> = if ns > 2 {
+                        let l = involve_geom::num::np_linspace(f0, f1, ns);
+                        l[1..ns - 1].to_vec()
+                    } else {
+                        vec![0.5 * (f0 + f1)]
+                    };
+                    // np.max(np.where(ok, -sd, inf)): a NaN never arises (a point's distance
+                    // is finite or inf)
+                    let mut deepest = f64::NEG_INFINITY;
+                    for &fk in &f {
+                        let x = add(a[i], scale(fk, d));
+                        let sd = mq.nearest(x, 4.0 * r).sd;
+                        // no face within the reach (or only a "big" one past it): deeper than
+                        // 4 cord radii, the threshold far exceeded
+                        let ok = sd.is_finite() && sd.abs() <= 4.0 * r;
+                        let v = if ok { -sd } else { f64::INFINITY };
+                        deepest = np_max(deepest, v);
+                    }
+                    depth = py_max(depth, deepest);
+                }
+                let key = (row.cable.to_string(), row.j, body.to_string());
+                let fv = found.entry(key.clone()).or_insert(-1e300);
+                *fv = py_max(*fv, depth);
+                let wv = self.worst.entry(key).or_insert(-1e300);
+                *wv = py_max(*wv, depth);
+                let clearance = ROUTE_CLEARANCE_RADII * r;
+                if depth > clearance {
+                    fires.push((row.cable.to_string(), row.j, body.to_string(), depth, clearance));
+                }
+            }
+        }
+        // (fired in the order found; a key is fired once a body and segment, so firing after
+        // the loop is the Python's interleaving)
+        for (cn, j, body, depth, clearance) in fires {
+            let detail = vec![
+                ("segment", Value::Int(j as i64)),
+                ("depth", Value::Float(depth)),
+                ("clearance", Value::Float(clearance)),
+            ];
+            self.fire(
+                Key::Through(cn.clone(), j, body.clone()),
+                true,
+                t,
+                "route_through_body",
+                Some(&cn),
+                Some(&body),
+                detail,
+            );
+        }
+        // clear the ones that no longer go through
+        let gone: Vec<Key> = self
+            .active
+            .iter()
+            .filter(|k| match k {
+                Key::Through(cn, j, body) => {
+                    let r = md.cables.iter().find(|c| &c.name == cn).map_or(0.0, |c| c.r);
+                    let d = found.get(&(cn.clone(), *j, body.clone())).copied().unwrap_or(-1.0);
+                    d <= ROUTE_CLEARANCE_RADII * r
+                }
+                _ => false,
+            })
+            .cloned()
+            .collect();
+        for k in gone {
+            self.active.remove(&k);
+        }
+    }
+}
+
+/// `np.minimum` of two floats (NaN wins).
+fn np_min(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else if a <= b {
+        a
+    } else {
+        b
+    }
+}
+
+/// `np.maximum` of two floats (NaN wins).
+fn np_max(a: f64, b: f64) -> f64 {
+    involve_geom::num::np_maximum(a, b)
+}

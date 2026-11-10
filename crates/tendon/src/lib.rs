@@ -11,7 +11,9 @@
 //! - [`solver`]: the lay, the evaluation, the step's system, Newton, the
 //!   step and its halving, the commit, the energy record, the readings.
 //! - [`run`]: a run's frames at the scene's output rate (`run_tendon`'s
-//!   loop) and tendon.npz's meta.
+//!   loop, with a hook at every frame for the route monitor) and
+//!   tendon.npz's meta.
+//! - [`traj`]: the trajectory's frame and meta (`state()`, `traj_meta()`).
 //! - [`linalg`]: the Newton direction (LU, or least-norm when singular).
 //! - [`interp`]: NumPy's `interp` for one abscissa.
 //!
@@ -49,10 +51,12 @@ pub mod linalg;
 pub mod model;
 pub mod run;
 pub mod solver;
+pub mod traj;
 
 pub use model::Model;
-pub use run::{Run, run};
+pub use run::{Run, run, run_with};
 pub use solver::{Counters, ENERGY_KEYS, Solver, TState};
+pub use traj::TrajFrame;
 
 /// Why the tendon mode stopped or refused.
 #[derive(Clone, Debug, PartialEq)]

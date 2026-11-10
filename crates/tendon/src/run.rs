@@ -16,6 +16,7 @@ use involve_scene::json::Json;
 use crate::Error;
 use crate::model::Model;
 use crate::solver::{ENERGY_KEYS, Solver, TState};
+use crate::traj::TrajFrame;
 
 /// tendon.npz's format version (`TENDON_VERSION`).
 pub const TENDON_VERSION: i64 = 1;
@@ -27,6 +28,12 @@ pub struct Run {
     pub solver: Solver,
     /// The tendon arrays at every frame.
     pub frames: Vec<TState>,
+    /// The trajectory's frames (`state()`), one an output frame.
+    pub traj: Vec<TrajFrame>,
+    /// The trajectory's meta as `run_tendon` builds it before the first
+    /// step (`traj_meta()` with `output_rate` and `duration`), without the
+    /// writer's version key.
+    pub traj_meta: Vec<(String, Json)>,
     /// What stopped the run before its end, if anything.
     pub error: Option<Error>,
 }
@@ -35,12 +42,41 @@ pub struct Run {
 /// (default the scene's settings, else STEP).  An error building the model
 /// or the lay is returned as such: no frame exists then.
 pub fn run(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<Run, Error> {
+    run_with(sc, duration, step, &mut |_: &Solver, _: bool| {})
+}
+
+/// [`run`], calling `on_frame(solver, last)` at every output frame before
+/// the frame is recorded (`run_tendon`'s `frame(last)`: the route monitor's
+/// `check`), `last` true at the run's last frame (never at the first, as in
+/// the Python, even when the run has no other).  A run that stops keeps the
+/// frames it has: the frame the step failed on is neither checked nor
+/// recorded.
+pub fn run_with(
+    sc: &Scene,
+    duration: Option<f64>,
+    step: Option<f64>,
+    on_frame: &mut dyn FnMut(&Solver, bool),
+) -> Result<Run, Error> {
     let model = Model::new(sc, step)?;
     let mut solver = Solver::new(model)?;
     let t_end = duration.unwrap_or(sc.scenario.duration);
     let dt_out = 1.0 / sc.scenario.output_rate;
     let nfr = involve_geom::num::py_round(t_end / dt_out);
     let nfr = if nfr.is_finite() && nfr > 0.0 { nfr as usize } else { 0 };
+    // dict(sol.traj_meta(), output_rate=sc.scenario.output_rate, duration=T): the rate as
+    // the scene holds it (an int stays an int, as Python's Scenario keeps the JSON's
+    // type), the duration a float
+    let mut traj_meta = solver.traj_meta();
+    let rate = sc
+        .doc()
+        .get("scenario")
+        .and_then(|s| s.get("output_rate"))
+        .cloned()
+        .unwrap_or(Json::Float(sc.scenario.output_rate));
+    traj_meta.push(("output_rate".into(), rate));
+    traj_meta.push(("duration".into(), Json::Float(t_end)));
+    on_frame(&solver, false);
+    let mut traj = vec![solver.traj_frame()];
     let mut frames = vec![solver.tstate()];
     let mut error = None;
     for f in 1..=nfr {
@@ -48,9 +84,11 @@ pub fn run(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<Run, 
             error = Some(e);
             break;
         }
+        on_frame(&solver, f == nfr);
+        traj.push(solver.traj_frame());
         frames.push(solver.tstate());
     }
-    Ok(Run { solver, frames, error })
+    Ok(Run { solver, frames, traj, traj_meta, error })
 }
 
 /// tendon.npz's meta (`dict(sol.tendon_meta(), tendon=TENDON_VERSION,

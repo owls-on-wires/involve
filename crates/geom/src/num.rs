@@ -304,6 +304,29 @@ pub fn pairwise_sum(a: &[f64]) -> f64 {
     }
 }
 
+/// `np.linspace(start, stop, num)` (endpoint included), as NumPy 2.x
+/// computes it: `i * step + start` with `step = (stop - start) / (num - 1)`
+/// (`i * delta / div`, in that order, when the step underflows to 0), the
+/// last element set to `stop`.  One element is `[start]`; none is empty.
+pub fn np_linspace(start: f64, stop: f64, num: usize) -> Vec<f64> {
+    if num == 0 {
+        return Vec::new();
+    }
+    if num == 1 {
+        return vec![start];
+    }
+    let div = (num - 1) as f64;
+    let delta = stop - start;
+    let step = delta / div;
+    let mut y: Vec<f64> = if step == 0.0 {
+        (0..num).map(|i| (i as f64 / div) * delta + start).collect()
+    } else {
+        (0..num).map(|i| i as f64 * step + start).collect()
+    };
+    y[num - 1] = stop;
+    y
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

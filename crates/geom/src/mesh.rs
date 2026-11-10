@@ -511,17 +511,88 @@ impl MeshQuery {
                 }
             }
         }
-        let (f, c, feat) = match (best, nan) {
-            (Some((_, f, c, feat)), _) => (f, c, feat),
-            (None, Some((f, c, feat))) => (f, c, feat),
-            (None, None) => return none,
-        };
+        match (best, nan) {
+            (Some((_, f, c, feat)), _) => self.answer(p, f, c, feat),
+            (None, Some((f, c, feat))) => self.answer(p, f, c, feat),
+            (None, None) => none,
+        }
+    }
+
+    /// The answer for p on face f at its closest point c (feature `feat`):
+    /// the signed distance by the feature's pseudo-normal, the outward
+    /// direction.
+    fn answer(&self, p: V3, f: u32, c: V3, feat: usize) -> Nearest {
         let dv = sub(p, c);
         let d = norm(dv);
         let nrm = self.pn[f as usize][feat];
         let side = if dot_ein(dv, nrm) >= 0.0 { 1.0 } else { -1.0 };
         let u = if d > 1e-15 { scale(side, div(dv, d)) } else { nrm };
         Nearest { sd: d * side, cp: c, u, face: f as i64 }
+    }
+
+    /// `MeshQuery.query(P, reach, pairs)` for one point whose candidate
+    /// faces are given (a caller's own candidate rule, as
+    /// `check._FacePoints` gives guides_on_mesh): the nearest of `faces`
+    /// whatever its distance, a tie to the lowest face index (a NaN
+    /// distance, a degenerate face's, only when no other is finite), or no
+    /// answer (+inf, face -1) when `faces` is empty.
+    pub fn nearest_of(&self, p: V3, faces: &[u32]) -> Nearest {
+        let mut best: Option<(f64, u32, V3, usize)> = None;
+        let mut nan: Option<(u32, V3, usize)> = None;
+        for &f in faces {
+            let t = &self.tri[f as usize];
+            let (c, feat) = closest_on_triangle(p, t[0], t[1], t[2]);
+            let d = norm(sub(p, c));
+            if d.is_nan() {
+                if nan.is_none_or(|(g, ..)| f < g) {
+                    nan = Some((f, c, feat));
+                }
+            } else if best.is_none_or(|(bd, bf, ..)| d < bd || (d == bd && f < bf)) {
+                best = Some((d, f, c, feat));
+            }
+        }
+        match (best, nan) {
+            (Some((_, f, c, feat)), _) => self.answer(p, f, c, feat),
+            (None, Some((f, c, feat))) => self.answer(p, f, c, feat),
+            (None, None) => Nearest { sd: f64::INFINITY, cp: [f64::NAN; 3], u: [f64::NAN; 3], face: -1 },
+        }
+    }
+
+    /// Every face whose box comes within `dist` of p (its box's distance,
+    /// at most `dist` grown by a part in 1e9 for the rounding), in
+    /// increasing order: a superset of the faces with a point within
+    /// `dist`.
+    pub fn faces_within(&self, p: V3, dist: f64) -> Vec<u32> {
+        let mut out = Vec::new();
+        if self.nodes.is_empty() {
+            return out;
+        }
+        let lim = dist * (1.0 + PRUNE_REL) + 1e-300;
+        let mut stack = vec![0u32];
+        while let Some(i) = stack.pop() {
+            if self.box_dist(i, p) > lim {
+                continue;
+            }
+            let nd = &self.nodes[i as usize];
+            if nd.n > 0 {
+                for &f in &self.order[nd.a as usize..(nd.a + nd.n) as usize] {
+                    let (l, h) = (self.lo[f as usize], self.hi[f as usize]);
+                    let mut s = 0.0;
+                    for k in 0..3 {
+                        let d = py_max(py_max(l[k] - p[k], 0.0), p[k] - h[k]);
+                        s += d * d;
+                    }
+                    if s.sqrt() <= lim {
+                        out.push(f);
+                    }
+                }
+            } else {
+                stack.push(nd.a);
+                stack.push(nd.b);
+            }
+        }
+        out.sort_unstable();
+        out
     }
 
     /// `MeshQuery.query(P, reach)` over points.

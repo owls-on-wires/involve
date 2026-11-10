@@ -1,0 +1,141 @@
+//! The start checks against Python's own answers on workspace scenes with
+//! every guide kind and particle cables (`involve-py/tools/check_oracle.py`;
+//! the reference set's refusals are all `face` guides): `path_invalid`'s and
+//! `guides_on_mesh`'s events.csv text equal to the byte, every guide's
+//! samples and every particle cable's particles equal to the bit (a
+//! position-weighted sum of their float64 bit patterns).
+//!
+//! The oracle is git-ignored (involve-py/out/rust/check-oracle; the
+//! INVOLVE_CHECK_ORACLE variable points elsewhere).  Missing, the test fails
+//! with how to make it, unless INVOLVE_NO_ORACLE is set (CI, which has no
+//! workspace scenes).  A scene changed since the oracle was made (its size
+//! or modification time) fails as stale.
+
+use std::path::PathBuf;
+
+use involve_monitors::check::{guides_on_mesh, particles, path_invalid};
+use involve_monitors::guides::{compile, curvature_radius, sample};
+use involve_output::events::events_csv;
+use involve_scene::Scene;
+use involve_scene::json::{Json, loads};
+
+fn oracle() -> Option<Json> {
+    let dir = std::env::var_os("INVOLVE_CHECK_ORACLE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../involve-py/out/rust/check-oracle"));
+    let p = dir.join("index.json");
+    match std::fs::read_to_string(&p) {
+        Ok(t) => Some(loads(&t).expect("the oracle's index.json")),
+        Err(e) if std::env::var_os("INVOLVE_NO_ORACLE").is_some() => {
+            println!("SKIPPED: no check oracle at {} ({e}) and INVOLVE_NO_ORACLE is set", p.display());
+            None
+        }
+        Err(e) => panic!(
+            "no check oracle at {} ({e}): make it with `cd involve-py && python3 tools/check_oracle.py` \
+             (Python's start checks on workspace scenes; a few minutes), or set INVOLVE_NO_ORACLE=1",
+            p.display()
+        ),
+    }
+}
+
+/// sum_i bits_i * (i * 0x9E3779B97F4A7C15 + 1) mod 2^64 (the oracle's digest).
+fn digest(v: impl IntoIterator<Item = f64>) -> u64 {
+    v.into_iter().enumerate().fold(0u64, |acc, (i, x)| {
+        acc.wrapping_add(x.to_bits().wrapping_mul((i as u64).wrapping_mul(0x9E3779B97F4A7C15).wrapping_add(1)))
+    })
+}
+
+fn want_u64(j: &Json, k: &str) -> u64 {
+    j.get(k).and_then(Json::as_str).expect(k).parse().expect(k)
+}
+
+#[test]
+fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
+    let Some(ix) = oracle() else { return };
+    let Some(Json::Array(scenes)) = ix.get("scenes") else { panic!("index.json: no scenes") };
+    assert!(!scenes.is_empty());
+    let (mut n_guides, mut n_cables, mut n_events) = (0, 0, 0);
+    for e in scenes {
+        let path = e.get("path").and_then(Json::as_str).expect("path");
+        let md = std::fs::metadata(path).unwrap_or_else(|err| panic!("{path}: {err}"));
+        let mtime = md.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+        let (size, mt) =
+            (e.get("size").and_then(Json::as_f64).unwrap(), e.get("mtime").and_then(Json::as_f64).unwrap());
+        assert!(
+            md.len() as f64 == size && (mtime - mt).abs() < 1e-5,
+            "{path}: changed since the check oracle was made; re-run `python3 tools/check_oracle.py`"
+        );
+        let sc = Scene::load(path).unwrap_or_else(|err| panic!("{path}: {err}"));
+        // the samples of every guide, to the bit
+        let Some(Json::Array(gs)) = e.get("guides") else { panic!("guides") };
+        let mut k = 0;
+        for b in &sc.bodies {
+            for (i, g) in b.guides.iter().enumerate() {
+                let w = &gs[k];
+                k += 1;
+                assert_eq!(w.get("body").and_then(Json::as_str), Some(b.name.as_str()));
+                let cg = compile(g);
+                let sp = sc.solver.spacing;
+                let defl = sc.mesh_deflection.unwrap();
+                let r = curvature_radius(&cg);
+                let step = if r.is_finite() { sp.min((8.0 * r * defl).powf(0.5)) } else { sp };
+                let along =
+                    (cg.code == involve_monitors::guides::Code::Helix).then(|| sp.min((8.0 * cg.r * defl).powf(0.5)));
+                let (x, n) = sample(&cg, step, along).unwrap();
+                let what = format!("{path}: body {} guide {i} ({})", b.name, g.kind());
+                assert_eq!(x.len() as f64, w.get("n").and_then(Json::as_f64).unwrap(), "{what}: sample count");
+                if let Some(Json::Array(f)) = w.get("first") {
+                    let f: Vec<f64> = f.iter().map(|v| v.as_f64().unwrap()).collect();
+                    assert_eq!(x[0].to_vec(), f, "{what}: first sample");
+                }
+                assert_eq!(digest(x.iter().flatten().copied()), want_u64(w, "x"), "{what}: the samples' bits");
+                assert_eq!(digest(n.iter().flatten().copied()), want_u64(w, "nrm"), "{what}: the normals' bits");
+                n_guides += 1;
+            }
+        }
+        assert_eq!(k, gs.len(), "{path}: guide count");
+        // the particles of every particle cable, to the bit
+        let Some(Json::Array(cs)) = e.get("cables") else { panic!("cables") };
+        assert_eq!(cs.len(), sc.cables.len());
+        for (c, w) in sc.cables.iter().zip(cs) {
+            let (x, s, r) = particles(&sc, c);
+            let what = format!("{path}: cable {}", c.name);
+            assert_eq!(x.len() as f64, w.get("n").and_then(Json::as_f64).unwrap(), "{what}: particle count");
+            assert_eq!(digest(x.iter().flatten().copied()), want_u64(w, "x"), "{what}: positions");
+            assert_eq!(digest(s.iter().copied()), want_u64(w, "s"), "{what}: arc positions");
+            assert_eq!(digest(r.iter().copied()), want_u64(w, "r"), "{what}: radii");
+            n_cables += 1;
+        }
+        // the checks' events, to the byte
+        let t0 = std::time::Instant::now();
+        let pi = path_invalid(&sc).unwrap();
+        let t_pi = t0.elapsed().as_secs_f64();
+        assert_eq!(events_csv(&pi), e.get("path_invalid").and_then(Json::as_str).unwrap(), "{path}: path_invalid");
+        let py = e.get("seconds").unwrap();
+        let py_pi = py.get("path_invalid").and_then(Json::as_f64).unwrap();
+        n_events += pi.len();
+        // the derived scenes (a body moved off its pose) ask path_invalid only: their guides,
+        // in the body frame, are the base scene's
+        match e.get("guides_on_mesh").and_then(Json::as_str) {
+            Some(want) => {
+                let t0 = std::time::Instant::now();
+                let go = guides_on_mesh(&sc).unwrap();
+                let t_go = t0.elapsed().as_secs_f64();
+                assert_eq!(events_csv(&go), want, "{path}: guides_on_mesh");
+                println!(
+                    "{path}: path_invalid {} events in {t_pi:.2} s (Python {py_pi:.1} s), guides_on_mesh {} events \
+                     in {t_go:.2} s (Python {:.1} s)",
+                    pi.len(),
+                    go.len(),
+                    py.get("guides_on_mesh").and_then(Json::as_f64).unwrap()
+                );
+                n_events += go.len();
+            }
+            None => println!("{path}: path_invalid {} events in {t_pi:.2} s (Python {py_pi:.1} s)", pi.len()),
+        }
+    }
+    println!(
+        "{} scenes: {n_guides} guides' samples, {n_cables} cables' particles, {n_events} events equal",
+        scenes.len()
+    );
+}

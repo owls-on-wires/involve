@@ -1,0 +1,144 @@
+//! The trajectory's frame and meta (`TendonSolver.state` and `traj_meta`):
+//! what trajectory.npz (format version 1, `involve-py/involve/
+//! trajectory.py`) holds for a tendon run, read from the solver at an
+//! output frame.  Writing the file is the `involve-output` crate's.
+//!
+//! The trajectory format was made for the particle solver (rung P.2); the
+//! tendon mode fills it as follows, exactly as `state()` does:
+//!
+//! - **bodies** (`X`, `Q`, `V`, `W`, `angle`): every body of the scene, in
+//!   its order.  `X` is the centre of mass in the world (`p + R com` at the
+//!   body's pose); `Q` the scene's quaternion (x, y, z, w) as written, a
+//!   hinge's turned by its angle about its axis (`quat_mul([a sin(th/2),
+//!   cos(th/2)], q0)`); `V` the centre of mass's velocity (a slide's rate
+//!   along its axis; a hinge's `W x (X - p0)`); `W` a hinge's rate about its
+//!   axis (0 for slides and fixed bodies); `angle` a hinge's coordinate (0
+//!   for the others).
+//! - **particles** (`x`, `tension`): each route's polyline as the
+//!   particles - an end's or a via's point, a wrap's in-tangent point,
+//!   marker and out-tangent point, a drum's take-off - cable after cable;
+//!   the tension on each point is its segment's, and each cable's last
+//!   point carries 0 (trajectory.py: "a cable's last entry is 0").
+//! - **the particle solver's own fields**, which the tendon mode does not
+//!   have, at their neutral values: `ctype` 0 (free) and `cbody` -1 (no
+//!   body), both int32; `reaction` zero; `bb_depth_end` no samples (shape
+//!   F x 0); `motor_current` NaN (the tendon mode has no current model).
+//! - `motor_torque`: a hinge's drive force (a motor's torque, or the
+//!   torque holding a prescribed or held joint), 0 elsewhere
+//!   ([`Solver::motor_torque`]).
+//!
+//! The meta: the bodies' names, each cable's particle range and each
+//! particle's material coordinate as laid (`s_lay` at the point's segment,
+//! the last point at the route's end), `samples` 0, `substep` the step,
+//! the scene's path, `mode` "tendon"; the runner adds `output_rate` and
+//! `duration`, the writer the version.
+//!
+//! Frames and signs: world frame, metres, radians, right-handed; a hinge's
+//! angle and rate by the right-hand rule about its unit axis.
+
+use involve_geom::num::{V3, cross, scale, sub};
+use involve_geom::pose::quat_mul;
+use involve_scene::json::Json;
+
+use crate::solver::Solver;
+
+/// One output frame of trajectory.npz (`TendonSolver.state()`), its arrays
+/// flat in C order.
+#[derive(Clone, Debug)]
+pub struct TrajFrame {
+    /// Time (s).
+    pub t: f64,
+    /// Each body's centre of mass (world, m): nb x 3.
+    pub x_body: Vec<V3>,
+    /// Each body's orientation (x, y, z, w): nb x 4.
+    pub q_body: Vec<[f64; 4]>,
+    /// Each body's centre-of-mass velocity (m/s): nb x 3.
+    pub v_body: Vec<V3>,
+    /// Each body's angular velocity (rad/s): nb x 3.
+    pub w_body: Vec<V3>,
+    /// Each hinge's angle (rad), 0 for the other bodies: nb.
+    pub angle: Vec<f64>,
+    /// Every route point (world, m), cable after cable: n x 3.
+    pub x: Vec<V3>,
+    /// The tension on each point (N): its segment's, a cable's last 0.
+    pub tension: Vec<f64>,
+    /// Each body's motor torque (N m): nb.
+    pub motor_torque: Vec<f64>,
+}
+
+impl Solver {
+    /// This instant's trajectory frame (`state()`).
+    pub fn traj_frame(&self) -> TrajFrame {
+        let md = &self.model;
+        let ev = &self.last;
+        let nb = md.bodies.len();
+        let mut x_body = vec![[0.0; 3]; nb];
+        let mut q_body = vec![[0.0; 4]; nb];
+        let mut v_body = vec![[0.0; 3]; nb];
+        let mut w_body = vec![[0.0; 3]; nb];
+        let mut angle = vec![0.0; nb];
+        let mt = self.motor_torque();
+        let mut motor_torque = vec![0.0; nb];
+        for b in &md.bodies {
+            let pose = &ev.poses[b.i];
+            let xb = pose.point(b.com);
+            x_body[b.i] = xb;
+            q_body[b.i] = b.q0;
+            let Some(dof) = b.dof() else { continue };
+            let axis = b.frame.axis;
+            if b.is_slide() {
+                v_body[b.i] = scale(self.v[dof], axis);
+            } else {
+                let th = self.q[dof];
+                let half = th / 2.0;
+                let (s, c) = (half.sin(), half.cos());
+                q_body[b.i] = quat_mul([axis[0] * s, axis[1] * s, axis[2] * s, c], b.q0);
+                let w = scale(self.v[dof], axis);
+                w_body[b.i] = w;
+                v_body[b.i] = cross(w, sub(xb, b.frame.p0));
+                angle[b.i] = th;
+                motor_torque[b.i] = mt[b.i];
+            }
+        }
+        let mut x = Vec::new();
+        let mut tension = Vec::new();
+        for (gc, sg) in ev.geo.iter().zip(&ev.segs) {
+            x.extend_from_slice(&gc.pts);
+            let start = tension.len();
+            tension.extend(gc.pseg.iter().map(|&j| sg.p[j]));
+            if tension.len() > start {
+                *tension.last_mut().expect("a cable has points") = 0.0;
+            }
+        }
+        TrajFrame { t: self.t, x_body, q_body, v_body, w_body, angle, x, tension, motor_torque }
+    }
+
+    /// The trajectory's meta (`traj_meta()`), read from the last
+    /// evaluation's polylines (the lay's, at the run's start), its keys in
+    /// the Python's order: `bodies`, `cables` (each `name`, `start`, `end`,
+    /// `s`), `samples`, `substep`, `scene`, `mode`.
+    pub fn traj_meta(&self) -> Vec<(String, Json)> {
+        let md = &self.model;
+        let mut cabs = Vec::new();
+        let mut start = 0i64;
+        for (c, gc) in md.cables.iter().zip(&self.last.geo) {
+            let n = gc.pts.len() as i64;
+            let s = gc.pseg.iter().map(|&j| Json::Float(c.s_lay[j.min(c.k)])).collect();
+            cabs.push(Json::Object(vec![
+                ("name".into(), Json::Str(c.name.clone())),
+                ("start".into(), Json::Int(start)),
+                ("end".into(), Json::Int(start + n)),
+                ("s".into(), Json::Array(s)),
+            ]));
+            start += n;
+        }
+        vec![
+            ("bodies".into(), Json::Array(md.bodies.iter().map(|b| Json::Str(b.name.clone())).collect())),
+            ("cables".into(), Json::Array(cabs)),
+            ("samples".into(), Json::Int(0)),
+            ("substep".into(), Json::Float(md.h)),
+            ("scene".into(), md.scene_path.clone().map_or(Json::Null, Json::Str)),
+            ("mode".into(), Json::Str("tendon".into())),
+        ]
+    }
+}

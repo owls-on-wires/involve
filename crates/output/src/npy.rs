@@ -6,17 +6,32 @@
 //! spaces and a newline to a multiple of 64 bytes in all - and the data,
 //! C order, little-endian.
 
-/// An array to write: float64 or a 0-d unicode string (NumPy's `<U{n}`,
-/// UTF-32 little-endian, as `np.array(json.dumps(meta))` holds tendon.npz's
-/// meta).
+/// An array to write: float64, int32 or int64 data of a shape, or a 0-d
+/// unicode string (NumPy's `<U{n}`, UTF-32 little-endian, as
+/// `np.array(json.dumps(meta))` holds an npz's meta).
 pub enum Array<'a> {
     /// float64 data of the given shape (C order; the product of the shape is
-    /// the data's length).
+    /// the data's length; an empty shape is a 0-d scalar).
     F64 {
         /// The shape.
         shape: Vec<usize>,
         /// The data.
         data: &'a [f64],
+    },
+    /// int32 data of the given shape (trajectory.npz's `ctype`, `cbody`).
+    I32 {
+        /// The shape.
+        shape: Vec<usize>,
+        /// The data.
+        data: &'a [i32],
+    },
+    /// int64 data of the given shape (`involve_trajectory`, a 0-d
+    /// `np.int64`).
+    I64 {
+        /// The shape.
+        shape: Vec<usize>,
+        /// The data.
+        data: &'a [i64],
     },
     /// A 0-d unicode string.
     Str(&'a str),
@@ -43,6 +58,14 @@ pub fn to_bytes(a: &Array) -> Vec<u8> {
             debug_assert_eq!(shape.iter().product::<usize>(), data.len());
             ("<f8".into(), shape.clone())
         }
+        Array::I32 { shape, data } => {
+            debug_assert_eq!(shape.iter().product::<usize>(), data.len());
+            ("<i4".into(), shape.clone())
+        }
+        Array::I64 { shape, data } => {
+            debug_assert_eq!(shape.iter().product::<usize>(), data.len());
+            ("<i8".into(), shape.clone())
+        }
         Array::Str(s) => (format!("<U{}", s.chars().count()), Vec::new()),
     };
     let mut header = format!("{{'descr': '{descr}', 'fortran_order': False, 'shape': {}, }}", shape_repr(&shape));
@@ -60,6 +83,16 @@ pub fn to_bytes(a: &Array) -> Vec<u8> {
     out.extend_from_slice(header.as_bytes());
     match a {
         Array::F64 { data, .. } => {
+            for v in data.iter() {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        Array::I32 { data, .. } => {
+            for v in data.iter() {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        Array::I64 { data, .. } => {
             for v in data.iter() {
                 out.extend_from_slice(&v.to_le_bytes());
             }
@@ -97,5 +130,21 @@ mod tests {
                 .starts_with("{'descr': '<U2', 'fortran_order': False, 'shape': (), }")
         );
         assert_eq!(&s[10 + hl..], &[b'a', 0, 0, 0, b'b', 0, 0, 0]);
+        // np.save of np.int64(1): '<i8', shape ()
+        let i = to_bytes(&Array::I64 { shape: vec![], data: &[1] });
+        let hl = u16::from_le_bytes([i[8], i[9]]) as usize;
+        assert!(
+            std::str::from_utf8(&i[10..10 + hl])
+                .unwrap()
+                .starts_with("{'descr': '<i8', 'fortran_order': False, 'shape': (), }")
+        );
+        assert_eq!(&i[10 + hl..], &1i64.to_le_bytes());
+        let j = to_bytes(&Array::I32 { shape: vec![2, 0], data: &[] });
+        let hl = u16::from_le_bytes([j[8], j[9]]) as usize;
+        assert!(
+            std::str::from_utf8(&j[10..10 + hl])
+                .unwrap()
+                .starts_with("{'descr': '<i4', 'fortran_order': False, 'shape': (2, 0), }")
+        );
     }
 }
