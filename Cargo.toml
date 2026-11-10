@@ -55,6 +55,14 @@ involve-cli = { path = "crates/cli" }
 # debug info all kept.
 opt-level = 1
 
+[profile.dev.package.involve-viewer]
+# The viewer's tests decimate the V reference's meshes (up to 0.3 M faces)
+# 23 times and measure each against the full mesh (rung R.7): at opt-level
+# 1 that is tens of minutes, fully optimised about six.  Its
+# arithmetic is f64 either way (no fast-math in Rust), so the results are
+# the same bits.
+opt-level = 3
+
 [profile.release]
 # One static file per platform (RUST-GOAL.md, ground rule 6): no debug
 # info shipped, symbols stripped, one codegen unit so a build from a tag

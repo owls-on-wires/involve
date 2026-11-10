@@ -1,0 +1,261 @@
+//! A trajectory file as the viewer reads it (`ui/server/frames.py`'s
+//! `read_head` and `TrajectoryView`): the meta and the time axis first, each
+//! display field loaded only when first asked for and held at the
+//! display's precision (float32, the contact state as uint8).
+//!
+//! The checks are Python's: the format version member and its value
+//! (`TRAJECTORY_VERSION`), and for each field the dtype and per-frame shape
+//! of `involve.trajectory.FIELDS` and one row per frame; the contact state
+//! must fit a byte.  A refusal is a [`TrajectoryError`] with Python's
+//! message, which the server answers with 422.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use involve_scene::json::{Json, loads};
+
+use crate::npz::{Dtype, Npz};
+
+/// The trajectory format version this reader takes (`TRAJECTORY_VERSION`).
+pub const TRAJECTORY_VERSION: i64 = 1;
+
+/// A trajectory this reader refuses (`involve.trajectory.TrajectoryError`).
+#[derive(Clone, Debug)]
+pub struct TrajectoryError(pub String);
+
+impl std::fmt::Display for TrajectoryError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// The display fields (`frames.DISPLAY_FIELDS`) with the trajectory
+/// format's dtype and per-frame shape for each (`trajectory.FIELDS`):
+/// `(name, float64?, shape from (nb, n))`.
+fn field_spec(k: &str, nb: usize, n: usize) -> Option<(Dtype, Vec<usize>)> {
+    Some(match k {
+        "X" => (Dtype::F8, vec![nb, 3]),
+        "Q" => (Dtype::F8, vec![nb, 4]),
+        "angle" => (Dtype::F8, vec![nb]),
+        "x" => (Dtype::F8, vec![n, 3]),
+        "tension" => (Dtype::F8, vec![n]),
+        "ctype" => (Dtype::I4, vec![n]),
+        _ => return None,
+    })
+}
+
+/// One display field, all frames, at the display's precision.
+#[derive(Clone, Debug)]
+pub enum Field {
+    /// float32 (rounded to nearest from the file's float64), C order.
+    F32(Vec<f32>),
+    /// uint8 (the contact state).
+    U8(Vec<u8>),
+}
+
+impl Field {
+    /// The float32 values.
+    pub fn f32(&self) -> &[f32] {
+        match self {
+            Field::F32(v) => v,
+            Field::U8(_) => &[],
+        }
+    }
+
+    /// The bytes.
+    pub fn u8(&self) -> &[u8] {
+        match self {
+            Field::U8(v) => v,
+            Field::F32(_) => &[],
+        }
+    }
+}
+
+/// `read_head`: the meta (parsed) and the time axis (float64) of a
+/// trajectory, reading those two members only, after the version check.
+pub fn read_head(path: &Path) -> Result<(Json, Vec<f64>), TrajectoryError> {
+    let mut z = open(path)?;
+    check_version(path, &mut z)?;
+    let meta = z.array("meta").map_err(|e| TrajectoryError(e.0))?;
+    let text = meta.to_str().ok_or_else(|| TrajectoryError(format!("{}: meta is not a string", path.display())))?;
+    let meta = loads(&text).map_err(|e| TrajectoryError(format!("{}: meta: {e}", path.display())))?;
+    let t = z.array("t").map_err(|e| TrajectoryError(e.0))?;
+    let t = t.to_f64().ok_or_else(|| TrajectoryError(format!("{}: t is {}", path.display(), t.dtype.name())))?;
+    Ok((meta, t))
+}
+
+fn open(path: &Path) -> Result<Npz, TrajectoryError> {
+    Npz::open(path).map_err(|e| TrajectoryError(e.0))
+}
+
+fn check_version(path: &Path, z: &mut Npz) -> Result<(), TrajectoryError> {
+    if !z.has("involve_trajectory") {
+        return Err(TrajectoryError(format!("{}: not an Involve trajectory (no format version)", path.display())));
+    }
+    let v = z.array("involve_trajectory").map_err(|e| TrajectoryError(e.0))?;
+    let v = v
+        .to_i64()
+        .and_then(|v| v.first().copied())
+        .ok_or_else(|| TrajectoryError(format!("{}: the format version is not an integer", path.display())))?;
+    if v != TRAJECTORY_VERSION {
+        return Err(TrajectoryError(format!(
+            "{}: trajectory version {v} (this reader: {TRAJECTORY_VERSION})",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+/// The length of a JSON list (`len(meta.get(k, []))`), 0 when absent.
+pub fn list_len(meta: &Json, k: &str) -> usize {
+    match meta.get(k) {
+        Some(Json::Array(a)) => a.len(),
+        Some(Json::Object(o)) => o.len(),
+        Some(Json::Str(s)) => s.chars().count(),
+        _ => 0,
+    }
+}
+
+/// A JSON number as an integer (`int(x)`), truncating a float.
+pub fn json_int(v: Option<&Json>) -> Option<i64> {
+    match v? {
+        Json::Int(i) => Some(*i),
+        Json::Float(x) if x.is_finite() => Some(x.trunc() as i64),
+        Json::Bool(b) => Some(*b as i64),
+        _ => None,
+    }
+}
+
+/// A trajectory file as a frame source (`TrajectoryView`).
+pub struct TrajectoryView {
+    /// The file.
+    pub path: PathBuf,
+    /// Its meta.
+    pub meta: Json,
+    /// Its time axis.
+    pub t: Vec<f64>,
+    /// The number of bodies (`len(meta["bodies"])`).
+    pub nb: usize,
+    /// Each cable's particle range `(start, end)` in the meta's order.
+    pub cables: Vec<(usize, usize)>,
+    /// The total particle count.
+    pub n: usize,
+    fields: Mutex<HashMap<&'static str, Arc<Field>>>,
+}
+
+impl TrajectoryView {
+    /// Opens `path`: its head is read and checked; the fields wait.
+    pub fn open(path: &Path) -> Result<TrajectoryView, TrajectoryError> {
+        let (meta, t) = read_head(path)?;
+        let nb = list_len(&meta, "bodies");
+        let mut cables = Vec::new();
+        if let Some(Json::Array(cs)) = meta.get("cables") {
+            for c in cs {
+                let s = json_int(c.get("start"));
+                let e = json_int(c.get("end"));
+                match (s, e) {
+                    (Some(s), Some(e)) if s >= 0 && e >= 0 => cables.push((s as usize, e as usize)),
+                    _ => {
+                        return Err(TrajectoryError(format!(
+                            "{}: a cable without a particle range in the meta",
+                            path.display()
+                        )));
+                    }
+                }
+            }
+        }
+        let n = cables.iter().map(|(s, e)| e.saturating_sub(*s)).sum();
+        Ok(TrajectoryView { path: path.to_path_buf(), meta, t, nb, cables, n, fields: Mutex::new(HashMap::new()) })
+    }
+
+    /// The number of frames.
+    pub fn len(&self) -> usize {
+        self.t.len()
+    }
+
+    /// Whether it has no frames.
+    pub fn is_empty(&self) -> bool {
+        self.t.is_empty()
+    }
+
+    /// The display field `k` (`X`, `Q`, `angle`, `x`, `tension`, `ctype`),
+    /// loaded and checked on first use.
+    pub fn field(&self, k: &'static str) -> Result<Arc<Field>, TrajectoryError> {
+        let mut fields = self.fields.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(f) = fields.get(k) {
+            return Ok(f.clone());
+        }
+        let (dt, shape) = field_spec(k, self.nb, self.n).expect("a display field");
+        let mut z = open(&self.path)?;
+        let a = z.array(k).map_err(|e| TrajectoryError(format!("{}: {e}", self.path.display())))?;
+        let fmt_shape = |s: &[usize]| {
+            if s.len() == 1 {
+                format!("({},)", s[0])
+            } else {
+                format!("({})", s.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", "))
+            }
+        };
+        if a.dtype != dt || a.shape.len() != shape.len() + 1 || a.shape[1..] != shape[..] || a.shape[0] != self.t.len()
+        {
+            return Err(TrajectoryError(format!(
+                "{}: field {k} is {} {}",
+                self.path.display(),
+                a.dtype.name(),
+                fmt_shape(&a.shape)
+            )));
+        }
+        let f = if k == "ctype" {
+            let v = a.to_i64().expect("int32");
+            if v.iter().any(|&x| !(0..=255).contains(&x)) {
+                return Err(TrajectoryError(format!("{}: {k} outside 0..255", self.path.display())));
+            }
+            Field::U8(v.into_iter().map(|x| x as u8).collect())
+        } else {
+            // np.ascontiguousarray(a, dtype=float32): round to nearest
+            Field::F32(a.to_f64().expect("float64").into_iter().map(|x| x as f32).collect())
+        };
+        let f = Arc::new(f);
+        fields.insert(k, f.clone());
+        Ok(f)
+    }
+
+    /// `tension_range`: the largest segment tension over the run, and each
+    /// cable's (segment j of a cable is its particle entry j; the last entry
+    /// of each cable is not a segment), as float32 maxima with `initial=0.0`.
+    pub fn tension_range(&self) -> Result<(f32, Vec<f32>), TrajectoryError> {
+        let t = self.field("tension")?;
+        let t = t.f32();
+        let n = self.n;
+        let mut per = Vec::with_capacity(self.cables.len());
+        for &(s, e) in &self.cables {
+            let hi = e.saturating_sub(1).max(s);
+            let mut m = 0.0f32;
+            for f in 0..self.len() {
+                for &x in &t[f * n + s..f * n + hi] {
+                    // numpy's max propagates NaN
+                    if x.is_nan() || m.is_nan() {
+                        m = f32::NAN;
+                    } else if x > m {
+                        m = x;
+                    }
+                }
+            }
+            per.push(m);
+        }
+        // Python's max(per, default=0.0)
+        Ok((if per.is_empty() { 0.0 } else { first_max(&per) }, per))
+    }
+}
+
+/// Python's `max(per, default=0.0)` over floats: the first element, replaced
+/// by each later one that compares greater.
+fn first_max(v: &[f32]) -> f32 {
+    let mut m = v[0];
+    for &x in &v[1..] {
+        if x > m {
+            m = x;
+        }
+    }
+    m
+}

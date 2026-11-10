@@ -5,8 +5,26 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+build = "build.rs"
 
 [lints]
 workspace = true
 
 [dependencies]
+# The scene (Scene::load, its document for the summary's JSON, Python's
+# float repr and json.dumps) and the closest point on a triangle (the
+# decimation's Hausdorff measure).
+involve-scene.workspace = true
+involve-geom.workspace = true
+# Reading trajectory.npz: the same zip crate and deflate backend as the
+# writer in involve-output (R.0's decision: miniz_oxide only, no C codec).
+zip = { version = "=9.5.0", default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# The HTTP server (RUST-GOAL.md's crate table, R.0's decision): plain GETs,
+# synchronous, pure Rust; a few worker threads serve a decimation and a
+# chunk at once, as uvicorn's thread pool does.
+tiny_http = "=0.12.0"
+# The built web app, compiled into the binary (R.0's decision: include_dir,
+# not rust-embed, whose debug builds read from disk and so would serve other
+# bytes than a release build).  build.rs copies the app's dist/ into OUT_DIR.
+include_dir = "=0.7.4"

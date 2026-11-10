@@ -1,0 +1,772 @@
+//! The server's endpoints (`ui/server/app.py`), as a function from a
+//! request (method, path, query) to a reply, so every endpoint is tested
+//! without a socket and the HTTP layer ([`crate::server`]) only carries
+//! bytes.
+//!
+//! ```text
+//! GET /api/runs                          every run under the roots
+//! GET /api/run?run=ID                    one run's scene summary and time axis
+//! GET /api/frames?run=ID&start=I&count=N a chunk of frames (binary, IVF1)
+//! GET /api/mesh?run=ID&body=NAME&faces=B a body's mesh (binary, IVM1)
+//! GET /api/events?run=ID                 events.csv as JSON
+//! GET /api/summary?run=ID                summary.md as text
+//! GET /                                  the web app (compiled in), if built
+//! ```
+//!
+//! The answers are the Python server's to the byte: the JSON as FastAPI
+//! writes it (`ensure_ascii=False`, no spaces, Python's float repr), the
+//! same status codes and `{"detail": ...}` bodies for a bad id (400), an
+//! unknown run or body (404), a file outside the roots (403), a frame past
+//! the end (416), a run whose files this reader refuses (422), and
+//! FastAPI's validation errors for a missing or malformed query parameter
+//! (422, pydantic's wording).  Two messages are this reader's own: a
+//! scene's or trajectory's refusal (422) quotes the Rust reader, whose
+//! words are not Python's, and a broken run in the listing names the
+//! error the same way.  `/api/docs` (FastAPI's generated OpenAPI page) is
+//! not served.
+//!
+//! Every handler that touches a file goes through the index (an id is a
+//! key, never a path) or `paths::check` (a scene's mesh), and every file
+//! is opened read-only: nothing is ever written under a root.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use involve_scene::Scene;
+use involve_scene::json::{DumpOptions, Json, dumps};
+
+use crate::frames::{self, record_bytes};
+use crate::index::{Index, Kind, Run, scene_of};
+use crate::meshes::{DISPLAY_FACES, MeshCache, mtime_ns, stl_face_count};
+use crate::paths::{Refused, check, relpath, text};
+use crate::py::{pydantic_int, str_repr};
+use crate::traj::{TrajectoryError, TrajectoryView};
+
+/// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
+/// (the app reads them from the summary).  Fixed parts recede (grey), the
+/// moving kinds stand apart.
+pub const KIND_COLOURS: [(&str, &str); 5] =
+    [("fixed", "#8a8f98"), ("free", "#e0a040"), ("slide", "#4f8fd8"), ("hinge", "#5cb85c"), ("driven", "#c060c0")];
+/// The particle solver's per-point contact states (`solver.C_FREE ...
+/// C_SLIP = 0 .. 4`; the Python server reads them from solver.py's source).
+pub const CONTACT_STATES: [(i64, &str); 5] = [(0, "free"), (1, "fixed"), (2, "pin"), (3, "stick"), (4, "slip")];
+/// A chunk's size: ~1 MB of records - a few hundred frames of a ladder
+/// scene, tens of a many-body one's - so the first chunk arrives in well under a second
+/// over a forwarded port and playback starts while the rest stream.  A
+/// request may ask for more, up to `MAX_CHUNK_BYTES`.
+pub const CHUNK_BYTES: usize = 1 << 20;
+/// The largest chunk a request may ask for.
+pub const MAX_CHUNK_BYTES: usize = 16 << 20;
+/// The time axis is sent in full in the summary (the scrubber's ticks) up
+/// to this many frames; beyond, t0 / t1 / output rate describe it.
+pub const T_AXIS_MAX: usize = 200_000;
+/// Trajectories held loaded (LRU).
+pub const VIEWS_KEPT: usize = 4;
+/// Scenes held loaded (LRU).
+pub const SCENES_KEPT: usize = 16;
+const OCTET: &str = "application/octet-stream";
+const JSON: &str = "application/json";
+
+/// One reply: status, content type, extra headers, body.
+#[derive(Clone, Debug)]
+pub struct Reply {
+    /// The HTTP status.
+    pub status: u16,
+    /// The `content-type`.
+    pub content_type: String,
+    /// Other headers, as the Python server sends them (`x-involve-*`,
+    /// `cache-control`, `etag`, `allow`).
+    pub headers: Vec<(String, String)>,
+    /// The body.
+    pub body: Arc<Vec<u8>>,
+}
+
+impl Reply {
+    fn new(status: u16, content_type: &str, body: Vec<u8>) -> Reply {
+        Reply { status, content_type: content_type.into(), headers: Vec::new(), body: Arc::new(body) }
+    }
+
+    fn json(status: u16, v: &Json) -> Reply {
+        if has_non_finite(v) {
+            // json.dumps(allow_nan=False) raises: Starlette's 500
+            return Reply::new(500, "text/plain; charset=utf-8", b"Internal Server Error".to_vec());
+        }
+        Reply::new(status, JSON, dumps(v, &DumpOptions::fastapi()).into_bytes())
+    }
+
+    fn detail(status: u16, msg: impl Into<String>) -> Reply {
+        Reply::json(status, &Json::Object(vec![("detail".into(), Json::Str(msg.into()))]))
+    }
+
+    fn header(mut self, k: &str, v: impl Into<String>) -> Reply {
+        self.headers.push((k.into(), v.into()));
+        self
+    }
+}
+
+fn has_non_finite(v: &Json) -> bool {
+    match v {
+        Json::Float(x) => !x.is_finite(),
+        Json::Array(a) => a.iter().any(has_non_finite),
+        Json::Object(o) => o.iter().any(|(_, x)| has_non_finite(x)),
+        _ => false,
+    }
+}
+
+/// A refusal on the way to a reply: the reply it makes.
+struct Stop(Reply);
+
+impl From<Refused> for Stop {
+    fn from(e: Refused) -> Stop {
+        Stop(Reply::detail(403, e.0))
+    }
+}
+
+impl From<TrajectoryError> for Stop {
+    fn from(e: TrajectoryError) -> Stop {
+        Stop(Reply::detail(422, e.0))
+    }
+}
+
+type R<T> = Result<T, Stop>;
+
+/// A small least-recently-used map.
+struct Lru<K, V> {
+    items: Vec<(K, V)>,
+    cap: usize,
+}
+
+impl<K: PartialEq, V: Clone> Lru<K, V> {
+    fn get(&mut self, k: &K) -> Option<V> {
+        let i = self.items.iter().position(|(kk, _)| kk == k)?;
+        let e = self.items.remove(i);
+        let v = e.1.clone();
+        self.items.push(e);
+        Some(v)
+    }
+
+    fn put(&mut self, k: K, v: V) {
+        self.items.retain(|(kk, _)| *kk != k);
+        self.items.push((k, v));
+        while self.items.len() > self.cap {
+            self.items.remove(0);
+        }
+    }
+}
+
+type FileKey = (PathBuf, u64, i128);
+
+/// The server's state: the roots, the run index, the loaded trajectories
+/// and scenes, and the mesh cache.
+pub struct App {
+    /// The roots, real paths.
+    pub roots: Vec<PathBuf>,
+    index: Mutex<Index>,
+    views: Mutex<Lru<FileKey, Arc<TrajectoryView>>>,
+    scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
+    meshes: MeshCache,
+}
+
+fn file_key(p: &Path) -> std::io::Result<FileKey> {
+    let m = std::fs::metadata(p)?;
+    Ok((p.to_path_buf(), m.len(), mtime_ns(&m)))
+}
+
+/// One query parameter's validation failure, as pydantic reports it.
+fn missing(name: &str) -> Json {
+    Json::Object(vec![
+        ("type".into(), Json::Str("missing".into())),
+        ("loc".into(), Json::Array(vec![Json::Str("query".into()), Json::Str(name.into())])),
+        ("msg".into(), Json::Str("Field required".into())),
+        ("input".into(), Json::Null),
+    ])
+}
+
+/// An integer query parameter with a lower bound: Ok(value) or the error.
+fn int_param(name: &str, raw: &str, ge: i64) -> Result<Json, Json> {
+    let loc = Json::Array(vec![Json::Str("query".into()), Json::Str(name.into())]);
+    let Some(v) = pydantic_int(raw) else {
+        return Err(Json::Object(vec![
+            ("type".into(), Json::Str("int_parsing".into())),
+            ("loc".into(), loc),
+            ("msg".into(), Json::Str("Input should be a valid integer, unable to parse string as an integer".into())),
+            ("input".into(), Json::Str(raw.into())),
+        ]));
+    };
+    let below = match &v {
+        Json::Int(i) => *i < ge,
+        Json::BigInt(s) => s.starts_with('-'),
+        _ => false,
+    };
+    if below {
+        return Err(Json::Object(vec![
+            ("type".into(), Json::Str("greater_than_equal".into())),
+            ("loc".into(), loc),
+            ("msg".into(), Json::Str(format!("Input should be greater than or equal to {ge}"))),
+            ("input".into(), Json::Str(raw.into())),
+            ("ctx".into(), Json::Object(vec![("ge".into(), Json::Int(ge))])),
+        ]));
+    }
+    Ok(v)
+}
+
+/// A non-negative JSON integer as usize, saturating (a BigInt is beyond any
+/// count this server can hold).
+fn as_count(v: &Json) -> usize {
+    match v {
+        Json::Int(i) => usize::try_from(*i).unwrap_or(usize::MAX),
+        _ => usize::MAX,
+    }
+}
+
+/// The query string's parameters as `urllib.parse.parse_qsl(qs,
+/// keep_blank_values=True)` reads them: `&`-separated, `+` a space,
+/// percent escapes decoded as UTF-8 (an invalid sequence replaced).
+pub fn parse_query(qs: &str) -> Vec<(String, String)> {
+    qs.split('&')
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let (k, v) = p.split_once('=').unwrap_or((p, ""));
+            (unquote(k, true), unquote(v, true))
+        })
+        .collect()
+}
+
+/// Percent-decoding (`unquote_plus` with `plus`).
+pub fn unquote(s: &str, plus: bool) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c == b'%' && i + 2 < b.len() {
+            let h = |x: u8| (x as char).to_digit(16);
+            if let (Some(a), Some(d)) = (h(b[i + 1]), h(b[i + 2])) {
+                out.push((a * 16 + d) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(if plus && c == b'+' { b' ' } else { c });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The last value given for a parameter (Starlette's `QueryParams.get`).
+fn param<'a>(q: &'a [(String, String)], k: &str) -> Option<&'a str> {
+    q.iter().rev().find(|(kk, _)| kk == k).map(|(_, v)| v.as_str())
+}
+
+/// Python's `X0[i] - position` then `quat_rotate_inv(q, v)`: R(q)^T v for
+/// q = x y z w, in NumPy's operation order (the cross products' two
+/// products rounded apart, no fused multiply-add), with Python's numeric
+/// types: an int component is negated as an int (no -0.0) and then made a
+/// float, as `np.array([-x, -y, -z])` makes it.
+fn com_of(q: &[Json], v: [f64; 3]) -> Option<[f64; 3]> {
+    if q.len() != 4 {
+        return None;
+    }
+    let neg = |j: &Json| -> Option<f64> {
+        Some(match j {
+            Json::Int(i) => (-i) as f64,
+            Json::Float(x) => -x,
+            _ => return None,
+        })
+    };
+    let u = [neg(&q[0])?, neg(&q[1])?, neg(&q[2])?];
+    let w = q[3].as_f64()?;
+    let cross = |a: [f64; 3], b: [f64; 3]| {
+        let c0 = a[1] * b[2];
+        let c0 = c0 - a[2] * b[1];
+        let c1 = a[2] * b[0];
+        let c1 = c1 - a[0] * b[2];
+        let c2 = a[0] * b[1];
+        let c2 = c2 - a[1] * b[0];
+        [c0, c1, c2]
+    };
+    let c = cross(u, v);
+    let t = [2.0 * c[0], 2.0 * c[1], 2.0 * c[2]];
+    let ut = cross(u, t);
+    Some([v[0] + w * t[0] + ut[0], v[1] + w * t[1] + ut[1], v[2] + w * t[2] + ut[2]])
+}
+
+fn json_sub(a: &Json, b: &Json) -> Json {
+    match (a, b) {
+        (Json::Int(x), Json::Int(y)) => x.checked_sub(*y).map_or(Json::Null, Json::Int),
+        _ => match (a.as_f64(), b.as_f64()) {
+            (Some(x), Some(y)) => Json::Float(x - y),
+            _ => Json::Null,
+        },
+    }
+}
+
+impl App {
+    /// The server's state over `roots`, with a cache folder for the run
+    /// index and decimated meshes if given (`create_app`); the roots are
+    /// walked once now.
+    pub fn new(roots: &[PathBuf], cache_dir: Option<PathBuf>) -> App {
+        let mut index = Index::new(roots, cache_dir.clone());
+        index.scan();
+        App {
+            roots: index.roots.clone(),
+            index: Mutex::new(index),
+            views: Mutex::new(Lru { items: Vec::new(), cap: VIEWS_KEPT }),
+            scenes: Mutex::new(Lru { items: Vec::new(), cap: SCENES_KEPT }),
+            meshes: MeshCache::new(cache_dir),
+        }
+    }
+
+    fn lock_index(&self) -> std::sync::MutexGuard<'_, Index> {
+        self.index.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Answers one request: `method`, the decoded path, the raw query string.
+    pub fn handle(&self, method: &str, path: &str, query: &str) -> Reply {
+        if method != "GET" && method != "HEAD" {
+            // every path is a route: the API's, or the app's mount at "/"
+            return Reply::detail(405, "Method Not Allowed").header("allow", "GET, HEAD");
+        }
+        let q = parse_query(query);
+        let r = match path {
+            "/api/runs" => Ok(self.runs()),
+            "/api/run" => self.with_run(&q, &[], |s, run, _| s.run_summary(run)),
+            "/api/frames" => self.with_run(&q, &[("start", Some(0)), ("count", None)], |s, run, ints| {
+                s.frames(run, ints[0].as_ref().map_or(0, as_count), ints[1].as_ref().map(as_count))
+            }),
+            "/api/mesh" => self.mesh(&q),
+            "/api/events" => self.with_run(&q, &[], |s, run, _| s.events(run)),
+            "/api/summary" => self.with_run(&q, &[], |s, run, _| s.summary(run)),
+            _ => Ok(self.static_file(path)),
+        };
+        r.unwrap_or_else(|Stop(reply)| reply)
+    }
+
+    /// Validates `run` and the integer parameters (each with its lower
+    /// bound: start >= 0, count >= 1), as FastAPI would before the handler
+    /// runs (every failure reported, in parameter order), then finds the run.
+    fn with_run(
+        &self,
+        q: &[(String, String)],
+        ints: &[(&str, Option<i64>)],
+        f: impl FnOnce(&App, Run, Vec<Option<Json>>) -> R<Reply>,
+    ) -> R<Reply> {
+        let mut errors = Vec::new();
+        let rid = param(q, "run");
+        if rid.is_none() {
+            errors.push(missing("run"));
+        }
+        let mut vals: Vec<Option<Json>> = Vec::new();
+        for (name, default) in ints {
+            let ge = if *name == "count" { 1 } else { 0 };
+            match param(q, name) {
+                None => vals.push(default.map(Json::Int)),
+                Some(raw) => match int_param(name, raw, ge) {
+                    Ok(v) => vals.push(Some(v)),
+                    Err(e) => {
+                        errors.push(e);
+                        vals.push(None);
+                    }
+                },
+            }
+        }
+        if !errors.is_empty() {
+            return Err(Stop(Reply::json(422, &Json::Object(vec![("detail".into(), Json::Array(errors))]))));
+        }
+        let run = self.run_of(rid.expect("validated"))?;
+        f(self, run, vals)
+    }
+
+    fn run_of(&self, rid: &str) -> R<Run> {
+        match self.lock_index().get(rid) {
+            Err(e) => Err(Stop(Reply::detail(400, e.0))),
+            Ok(None) => Err(Stop(Reply::detail(404, format!("no run {}", str_repr(rid))))),
+            Ok(Some(r)) => Ok(r),
+        }
+    }
+
+    fn view_of(&self, run: &Run) -> R<Arc<TrajectoryView>> {
+        if run.kind != Kind::Trajectory {
+            return Err(Stop(Reply::detail(404, format!("{}: a scene alone, no frames", run.id))));
+        }
+        let key = file_key(&run.path).map_err(|e| Stop(Reply::detail(422, format!("{}: {e}", text(&run.path)))))?;
+        if let Some(v) = self.views.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+            return Ok(v);
+        }
+        let v = Arc::new(TrajectoryView::open(&run.path)?);
+        self.views.lock().unwrap_or_else(|e| e.into_inner()).put(key, v.clone());
+        Ok(v)
+    }
+
+    /// `load_scene`: Scene::load, kept (LRU) on (path, size, mtime): an
+    /// exporter's scene is up to 3.5 MB of JSON, and every mesh request of
+    /// a run needs it.
+    fn load_scene(&self, p: &Path) -> R<Arc<Scene>> {
+        check(p, &self.roots)?;
+        let key = file_key(p).map_err(|e| Stop(Reply::detail(422, format!("{}: {e}", text(p)))))?;
+        if let Some(s) = self.scenes.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+            return Ok(s);
+        }
+        let sc = Arc::new(Scene::load(p).map_err(|e| Stop(Reply::detail(422, e.to_string())))?);
+        self.scenes.lock().unwrap_or_else(|e| e.into_inner()).put(key, sc.clone());
+        Ok(sc)
+    }
+
+    fn scene_of(&self, run: &Run) -> R<Option<Arc<Scene>>> {
+        match scene_of(&self.roots, run, None)? {
+            None => Ok(None),
+            Some(p) => Ok(Some(self.load_scene(&p)?)),
+        }
+    }
+
+    /// `/api/runs`.
+    fn runs(&self) -> Reply {
+        let mut list = self.lock_index().listing();
+        for r in list.iter_mut() {
+            let Json::Object(o) = r else { continue };
+            let root = o.iter().find(|(k, _)| k == "root").and_then(|(_, v)| v.as_str()).map(PathBuf::from);
+            if let (Some(root), Some((_, Json::Str(s)))) = (root, o.iter_mut().find(|(k, _)| k == "scene"))
+                && !s.is_empty()
+            {
+                // every listed scene is under a root: shown under its run's
+                *s = relpath(Path::new(s.as_str()), &root);
+            }
+        }
+        let roots = self.roots.iter().map(|r| Json::Str(text(r))).collect();
+        Reply::json(200, &Json::Object(vec![("roots".into(), Json::Array(roots)), ("runs".into(), Json::Array(list))]))
+    }
+
+    /// `/api/run`: the scene summary (PROTOCOL.md).
+    fn run_summary(&self, r: Run) -> R<Reply> {
+        let Some(sc) = self.scene_of(&r)? else {
+            return Err(Stop(Reply::detail(404, format!("{}: its scene is not under the roots", r.id))));
+        };
+        let v = if r.kind == Kind::Trajectory { Some(self.view_of(&r)?) } else { None };
+        let doc = sc.doc();
+        let empty = Vec::new();
+        let doc_bodies = match doc.get("bodies") {
+            Some(Json::Array(a)) => a,
+            _ => &empty,
+        };
+        let names: Vec<Json> = sc.bodies.iter().map(|b| Json::Str(b.name.clone())).collect();
+        if let Some(v) = &v
+            && v.meta.get("bodies") != Some(&Json::Array(names.clone()))
+        {
+            let shown = v.meta.get("bodies").map_or("None".to_string(), crate::py::json_repr);
+            return Err(Stop(Reply::detail(
+                409,
+                format!(
+                    "{}: trajectory bodies {shown} are not the scene's {}",
+                    r.id,
+                    crate::py::json_repr(&Json::Array(names))
+                ),
+            )));
+        }
+        let x0: Option<Vec<f32>> = match &v {
+            Some(v) if !v.is_empty() => Some(v.field("X")?.f32()[..3 * v.nb].to_vec()),
+            _ => None,
+        };
+        let mut bodies = Vec::new();
+        for (i, b) in sc.bodies.iter().enumerate() {
+            let bd = doc_bodies.get(i).cloned().unwrap_or(Json::Null);
+            let field = |k: &str| bd.get(k).cloned().unwrap_or(Json::Null);
+            let mut mesh = Json::Null;
+            if let Some(mp) = sc.mesh_path(b)
+                && mp.is_file()
+            {
+                mesh = match check(&mp, &self.roots) {
+                    Ok(_) => {
+                        let faces = stl_face_count(&mp).map_err(|e| Stop(Reply::detail(500, e.0)))?;
+                        Json::Object(vec![
+                            ("url".into(), Json::Str(format!("/api/mesh?run={}&body={}", r.id, b.name))),
+                            ("faces".into(), Json::Int(faces as i64)),
+                            ("display_faces".into(), Json::Int(DISPLAY_FACES as i64)),
+                        ])
+                    }
+                    Err(_) => Json::Object(vec![("error".into(), Json::Str("outside the server's roots".into()))]),
+                };
+            }
+            // The trajectory's X is the com; the mesh is in the body's
+            // frame.  The com in that frame, from frame 0 (X0 = position +
+            // R com, the solver's own start): the app places the mesh at
+            // X - R(Q) com.
+            let com = match &x0 {
+                Some(x0) => {
+                    let pos = match field("position") {
+                        Json::Array(a) => a.iter().map(|j| j.as_f64().unwrap_or(f64::NAN)).collect::<Vec<_>>(),
+                        _ => vec![f64::NAN; 3],
+                    };
+                    let d = [
+                        x0[3 * i] as f64 - pos.first().copied().unwrap_or(f64::NAN),
+                        x0[3 * i + 1] as f64 - pos.get(1).copied().unwrap_or(f64::NAN),
+                        x0[3 * i + 2] as f64 - pos.get(2).copied().unwrap_or(f64::NAN),
+                    ];
+                    let q = match field("quaternion") {
+                        Json::Array(a) => a,
+                        _ => Vec::new(),
+                    };
+                    match com_of(&q, d) {
+                        Some(c) => Json::Array(c.iter().map(|&x| Json::Float(x)).collect()),
+                        None => Json::Null,
+                    }
+                }
+                None => field("com"),
+            };
+            let kind = b.kind.name();
+            let colour = KIND_COLOURS.iter().find(|(k, _)| *k == kind).map_or("", |(_, c)| c);
+            bodies.push(Json::Object(vec![
+                ("index".into(), Json::Int(i as i64)),
+                ("name".into(), field("name")),
+                ("kind".into(), field("kind")),
+                ("colour".into(), Json::Str(colour.into())),
+                ("material".into(), field("material")),
+                ("position".into(), field("position")),
+                ("quaternion".into(), field("quaternion")),
+                ("com".into(), com),
+                ("axis".into(), field("axis")),
+                ("mesh".into(), mesh),
+            ]));
+        }
+        // the particle cables (by name, the last of a name winning, as a
+        // dict does) and the tendon mode's cords (format v3: in
+        // tendons.cables, which hold their diameter and break load)
+        let doc_cables: Vec<Json> = match doc.get("cables") {
+            Some(Json::Array(a)) => a.clone(),
+            _ => Vec::new(),
+        };
+        let by_name = |n: &Json| doc_cables.iter().rev().find(|c| c.get("name") == Some(n)).cloned();
+        let tendon_cables: Vec<Json> = match doc.get("tendons").and_then(|t| t.get("cables")) {
+            Some(Json::Array(a)) => a.clone(),
+            _ => Vec::new(),
+        };
+        let tendon_by_name = |n: &Json| tendon_cables.iter().rev().find(|c| c.get("name") == Some(n)).cloned();
+        let (tmax, per) = match &v {
+            Some(v) => {
+                let (m, p) = v.tension_range()?;
+                (m as f64, p.into_iter().map(|x| x as f64).collect())
+            }
+            None => (0.0, Vec::new()),
+        };
+        let meta_cables: Vec<Json> = match &v {
+            Some(v) => match v.meta.get("cables") {
+                Some(Json::Array(a)) => a.clone(),
+                _ => return Err(Stop(Reply::new(500, "text/plain; charset=utf-8", b"Internal Server Error".to_vec()))),
+            },
+            None => doc_cables
+                .iter()
+                .map(|c| Json::Object(vec![("name".into(), c.get("name").cloned().unwrap_or(Json::Null))]))
+                .collect(),
+        };
+        let mut cables = Vec::new();
+        let mut ppc = Vec::new();
+        for (j, mc) in meta_cables.iter().enumerate() {
+            let name = mc.get("name").cloned().unwrap_or(Json::Null);
+            let c = by_name(&name);
+            let tc = tendon_by_name(&name);
+            let pick = |k: &str| match (&c, &tc) {
+                (Some(c), _) => c.get(k).cloned().unwrap_or(Json::Null),
+                (None, Some(t)) => t.get(k).cloned().unwrap_or(Json::Null),
+                _ => Json::Null,
+            };
+            let points = match (mc.get("end"), mc.get("start")) {
+                (Some(e), Some(s)) => json_sub(e, s),
+                (Some(_), None) => Json::Null,
+                _ => Json::Null,
+            };
+            ppc.push(match &points {
+                Json::Int(i) if *i > 0 => *i as usize,
+                _ => 0,
+            });
+            cables.push(Json::Object(vec![
+                ("index".into(), Json::Int(j as i64)),
+                ("name".into(), name),
+                ("diameter".into(), pick("diameter")),
+                ("route".into(), c.as_ref().map_or(Json::Null, |c| c.get("points").cloned().unwrap_or(Json::Null))),
+                ("start".into(), mc.get("start").cloned().unwrap_or(Json::Null)),
+                ("end".into(), mc.get("end").cloned().unwrap_or(Json::Null)),
+                ("points".into(), points),
+                ("break_load".into(), pick("break_load")),
+                ("safety_factor".into(), pick("safety_factor")),
+                (
+                    "tension_max".into(),
+                    if v.is_some() { per.get(j).map_or(Json::Null, |x| Json::Float(*x)) } else { Json::Null },
+                ),
+            ]));
+        }
+        let t: &[f64] = v.as_ref().map_or(&[], |v| &v.t);
+        let rec = record_bytes(bodies.len(), &ppc);
+        let scenario = doc.get("scenario").cloned().unwrap_or(Json::Null);
+        let scene_rel = relpath(sc.path.as_deref().unwrap_or(Path::new("")), &r.root);
+        let id = r.id.clone();
+        let out = Json::Object(vec![
+            ("id".into(), Json::Str(id.clone())),
+            ("name".into(), Json::Str(r.name())),
+            ("kind".into(), Json::Str(r.kind.name().into())),
+            ("scene".into(), Json::Str(scene_rel)),
+            ("bodies".into(), Json::Array(bodies)),
+            ("cables".into(), Json::Array(cables)),
+            (
+                "states".into(),
+                Json::Object(CONTACT_STATES.iter().map(|(k, n)| (k.to_string(), Json::Str((*n).into()))).collect()),
+            ),
+            (
+                "kind_colours".into(),
+                Json::Object(KIND_COLOURS.iter().map(|(k, c)| (k.to_string(), Json::Str((*c).into()))).collect()),
+            ),
+            ("gravity".into(), scenario.get("gravity").cloned().unwrap_or(Json::Null)),
+            (
+                "time".into(),
+                Json::Object(vec![
+                    ("frames".into(), Json::Int(t.len() as i64)),
+                    ("t0".into(), Json::Float(t.first().copied().unwrap_or(0.0))),
+                    ("t1".into(), Json::Float(t.last().copied().unwrap_or(0.0))),
+                    (
+                        "output_rate".into(),
+                        v.as_ref().map_or(Json::Null, |v| v.meta.get("output_rate").cloned().unwrap_or(Json::Null)),
+                    ),
+                    ("scenario_duration".into(), scenario.get("duration").cloned().unwrap_or(Json::Null)),
+                    (
+                        "t".into(),
+                        if t.len() <= T_AXIS_MAX {
+                            Json::Array(t.iter().map(|&x| Json::Float(x)).collect())
+                        } else {
+                            Json::Null
+                        },
+                    ),
+                ]),
+            ),
+            (
+                "tension".into(),
+                Json::Object(vec![("max".into(), Json::Float(tmax)), ("unit".into(), Json::Str("N".into()))]),
+            ),
+            (
+                "frames".into(),
+                Json::Object(vec![
+                    ("url".into(), Json::Str(format!("/api/frames?run={id}"))),
+                    ("record_bytes".into(), Json::Int(rec as i64)),
+                    ("chunk_frames".into(), Json::Int((CHUNK_BYTES / rec).max(1) as i64)),
+                    ("protocol".into(), Json::Int(frames::PROTOCOL)),
+                ]),
+            ),
+            (
+                "events".into(),
+                Json::Object(vec![
+                    ("url".into(), Json::Str(format!("/api/events?run={id}"))),
+                    ("present".into(), Json::Bool(r.folder.join("events.csv").exists())),
+                ]),
+            ),
+            ("summary_md".into(), Json::Bool(r.folder.join("summary.md").exists())),
+        ]);
+        Ok(Reply::json(200, &out))
+    }
+
+    /// `/api/frames`.
+    fn frames(&self, r: Run, start: usize, count: Option<usize>) -> R<Reply> {
+        let v = self.view_of(&r)?;
+        if start >= v.len() {
+            return Err(Stop(Reply::detail(416, format!("frame {start} of {}", v.len()))));
+        }
+        let ppc: Vec<usize> = v.cables.iter().map(|(s, e)| e.saturating_sub(*s)).collect();
+        let rec = record_bytes(v.nb, &ppc);
+        let limit = (MAX_CHUNK_BYTES / rec).max(1);
+        let count = count.unwrap_or((CHUNK_BYTES / rec).max(1)).min(limit);
+        let buf = frames::encode_chunk(&v, start, count)?;
+        let shown = count.min(v.len() - start);
+        Ok(Reply::new(200, OCTET, buf).header("x-involve-frames", format!("{start}+{shown}/{}", v.len())))
+    }
+
+    /// `/api/mesh`.
+    fn mesh(&self, q: &[(String, String)]) -> R<Reply> {
+        let mut errors = Vec::new();
+        let rid = param(q, "run");
+        if rid.is_none() {
+            errors.push(missing("run"));
+        }
+        let body = param(q, "body");
+        if body.is_none() {
+            errors.push(missing("body"));
+        }
+        let mut faces = DISPLAY_FACES;
+        if let Some(raw) = param(q, "faces") {
+            match int_param("faces", raw, 0) {
+                Ok(v) => faces = as_count(&v),
+                Err(e) => errors.push(e),
+            }
+        }
+        if !errors.is_empty() {
+            return Err(Stop(Reply::json(422, &Json::Object(vec![("detail".into(), Json::Array(errors))]))));
+        }
+        let (rid, body) = (rid.expect("validated"), body.expect("validated"));
+        let r = self.run_of(rid)?;
+        let Some(sc) = self.scene_of(&r)? else {
+            return Err(Stop(Reply::detail(404, format!("{}: no scene", r.id))));
+        };
+        let Some(b) = sc.body(body) else {
+            return Err(Stop(Reply::detail(404, format!("no body {}", str_repr(body)))));
+        };
+        let mp = match sc.mesh_path(b) {
+            Some(mp) if mp.is_file() => mp,
+            _ => return Err(Stop(Reply::detail(404, format!("body {body}: no mesh")))),
+        };
+        let (buf, nf) = self.meshes.mesh_bytes(&mp, &self.roots, faces)?.map_err(|e| Stop(Reply::detail(500, e.0)))?;
+        Ok(Reply { status: 200, content_type: OCTET.into(), headers: Vec::new(), body: buf }
+            .header("x-involve-faces", nf.to_string())
+            .header("cache-control", "max-age=3600"))
+    }
+
+    /// `/api/events`.
+    fn events(&self, r: Run) -> R<Reply> {
+        let p = r.folder.join("events.csv");
+        if !p.exists() {
+            return Ok(Reply::json(200, &Json::Object(vec![("events".into(), Json::Array(Vec::new()))])));
+        }
+        let sc = self.scene_of(&r)?;
+        // the scene's particle cables and its bodies (`sc.cables`: a
+        // tendon scene's cords are not among them, so in the Python server
+        // a tendon event's cable part stays in `where`; ported as it is)
+        let cables: Vec<String> = sc.as_ref().map_or(Vec::new(), |s| s.cables.iter().map(|c| c.name.clone()).collect());
+        let bodies: Vec<String> = sc.as_ref().map_or(Vec::new(), |s| s.bodies.iter().map(|b| b.name.clone()).collect());
+        check(&p, &self.roots)?;
+        let txt = std::fs::read(&p).map_err(|e| Stop(Reply::detail(500, e.to_string())))?;
+        let txt = String::from_utf8(txt)
+            .map_err(|_| Stop(Reply::new(500, "text/plain; charset=utf-8", b"Internal Server Error".to_vec())))?;
+        let ev = crate::events::read_events(&txt, &cables, &bodies)
+            .map_err(|_| Stop(Reply::new(500, "text/plain; charset=utf-8", b"Internal Server Error".to_vec())))?;
+        Ok(Reply::json(200, &Json::Object(vec![("events".into(), ev)])))
+    }
+
+    /// `/api/summary`: summary.md as text, its line ends made `\n` as
+    /// Python's text-mode read makes them.
+    fn summary(&self, r: Run) -> R<Reply> {
+        let p = r.folder.join("summary.md");
+        if !p.exists() {
+            return Err(Stop(Reply::detail(404, "no summary.md")));
+        }
+        check(&p, &self.roots)?;
+        let txt = std::fs::read(&p).map_err(|e| Stop(Reply::detail(500, e.to_string())))?;
+        let txt = String::from_utf8(txt)
+            .map_err(|_| Stop(Reply::new(500, "text/plain; charset=utf-8", b"Internal Server Error".to_vec())))?;
+        let txt = txt.replace("\r\n", "\n").replace('\r', "\n");
+        Ok(Reply::new(200, "text/plain; charset=utf-8", txt.into_bytes()))
+    }
+
+    /// `/` and the app's files, or the placeholder page without the app.
+    fn static_file(&self, path: &str) -> Reply {
+        if !crate::assets::built() {
+            if path == "/" {
+                return Reply::new(200, "text/html; charset=utf-8", crate::assets::PLACEHOLDER.as_bytes().to_vec());
+            }
+            return Reply::detail(404, "Not Found");
+        }
+        match crate::assets::get(path) {
+            Some((bytes, ct, cache)) => {
+                let mut r = Reply::new(200, ct, bytes.to_vec()).header("etag", crate::assets::etag(bytes));
+                if let Some(c) = cache {
+                    r = r.header("cache-control", c);
+                }
+                r
+            }
+            None => Reply::detail(404, "Not Found"),
+        }
+    }
+}

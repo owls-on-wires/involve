@@ -444,17 +444,36 @@ pub struct DumpOptions {
     pub item_sep: String,
     /// The separator between a key and its value (`": "`).
     pub key_sep: String,
+    /// `ensure_ascii`: every character outside printable ASCII escaped as
+    /// `\uxxxx` (Python's default, the scene writer's); false writes them
+    /// as they are, escaping only `"`, `\` and the controls below 0x20
+    /// (FastAPI's JSON responses, the viewer's).
+    pub ensure_ascii: bool,
 }
 
 impl DumpOptions {
     /// `json.dump(d, f, indent=1)`: the scene writer's (`Scene.save`).
     pub fn scene() -> Self {
-        DumpOptions { indent: Some(1), sort_keys: false, item_sep: ",".into(), key_sep: ": ".into() }
+        DumpOptions {
+            indent: Some(1),
+            sort_keys: false,
+            item_sep: ",".into(),
+            key_sep: ": ".into(),
+            ensure_ascii: true,
+        }
     }
 
     /// `json.dumps(d)` with its defaults: one line, `", "` and `": "`.
     pub fn compact() -> Self {
-        DumpOptions { indent: None, sort_keys: false, item_sep: ", ".into(), key_sep: ": ".into() }
+        DumpOptions { indent: None, sort_keys: false, item_sep: ", ".into(), key_sep: ": ".into(), ensure_ascii: true }
+    }
+
+    /// FastAPI's `JSONResponse.render`: `json.dumps(content,
+    /// ensure_ascii=False, allow_nan=False, indent=None, separators=(",",
+    /// ":"))` (the caller refuses a non-finite float, as `allow_nan=False`
+    /// raises on one).
+    pub fn fastapi() -> Self {
+        DumpOptions { indent: None, sort_keys: false, item_sep: ",".into(), key_sep: ":".into(), ensure_ascii: false }
     }
 }
 
@@ -480,7 +499,7 @@ fn write_value(v: &Json, opts: &DumpOptions, level: usize, out: &mut String) {
         Json::Int(i) => out.push_str(&i.to_string()),
         Json::BigInt(s) => out.push_str(s),
         Json::Float(x) => out.push_str(&py_float_json(*x)),
-        Json::Str(s) => write_str(s, out),
+        Json::Str(s) => write_str(s, opts.ensure_ascii, out),
         Json::Array(a) => {
             if a.is_empty() {
                 out.push_str("[]");
@@ -512,7 +531,7 @@ fn write_value(v: &Json, opts: &DumpOptions, level: usize, out: &mut String) {
                     out.push_str(&opts.item_sep);
                 }
                 newline(opts, level + 1, out);
-                write_str(key, out);
+                write_str(key, opts.ensure_ascii, out);
                 out.push_str(&opts.key_sep);
                 write_value(x, opts, level + 1, out);
             }
@@ -526,7 +545,9 @@ fn write_value(v: &Json, opts: &DumpOptions, level: usize, out: &mut String) {
 /// (`py_encode_basestring_ascii`): `"` and `\` escaped, the five short
 /// control escapes, every other character outside `' '..='~'` as `\uxxxx`
 /// (lowercase hex; a character beyond the BMP as its surrogate pair).
-fn write_str(s: &str, out: &mut String) {
+/// Without `ensure_ascii` (`py_encode_basestring`), only the controls below
+/// 0x20 are `\u00xx`; every other character is written as it is.
+fn write_str(s: &str, ensure_ascii: bool, out: &mut String) {
     out.push('"');
     for c in s.chars() {
         match c {
@@ -538,6 +559,7 @@ fn write_str(s: &str, out: &mut String) {
             '\u{8}' => out.push_str("\\b"),
             '\u{c}' => out.push_str("\\f"),
             ' '..='~' => out.push(c),
+            c if !ensure_ascii && c >= ' ' => out.push(c),
             _ => {
                 let mut buf = [0u16; 2];
                 for u in c.encode_utf16(&mut buf) {
