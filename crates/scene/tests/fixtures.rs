@@ -1,0 +1,413 @@
+//! The scene crate against its committed fixtures (`tests/fixtures/`, made
+//! by `involve-py/tools/scene_oracle.py --fixtures` from the Python code
+//! itself), and the malformed-scene suite: each fault a scene can carry,
+//! the field its refusal must name, and what it must say.
+//!
+//! `stop_scene.json` is not made by `--fixtures`: it is T.1's stop scene
+//! as Python's `Scene.save` wrote it (`scenes/levelT.py`, copied from
+//! `involve-py/out/levelT/stop/scene.json`), a version-3 scene with guides,
+//! a stop and a tendon, which the malformed-scene suite breaks field by
+//! field.
+
+mod common;
+
+use involve_scene::json::{self, DumpOptions, Json, py_float_repr};
+use involve_scene::tendons::{NoBack, NodeKind, TendonPretension};
+use involve_scene::{Kind, Mode, Scene, load_stl};
+
+fn fixture(name: &str) -> String {
+    std::fs::read_to_string(common::fixtures().join(name)).unwrap()
+}
+
+#[test]
+fn float_text_is_python_repr() {
+    let text = fixture("float_repr.txt");
+    let mut n = 0;
+    for line in text.lines().filter(|l| !l.starts_with('#')) {
+        let (bits, want) = line.split_once(' ').unwrap();
+        let x = f64::from_bits(u64::from_str_radix(bits, 16).unwrap());
+        assert_eq!(py_float_repr(x), want, "bits {bits}");
+        // and the text reads back to the same double
+        assert_eq!(json::loads(want).unwrap().as_f64().unwrap().to_bits(), x.to_bits());
+        n += 1;
+    }
+    assert!(n > 5000, "{n} floats");
+}
+
+#[test]
+fn stl_as_trimesh_loads_it() {
+    let want = json::loads(&fixture("stl_expected.json")).unwrap();
+    let Json::Object(cases) = want else { panic!() };
+    assert_eq!(cases.len(), 7);
+    for (name, w) in &cases {
+        let m = load_stl(common::fixtures().join(name)).unwrap_or_else(|e| panic!("{e}"));
+        let wv: Vec<[f64; 3]> = match w.get("vertices").unwrap() {
+            Json::Array(a) => a.iter().map(|r| match r {
+                Json::Array(x) => [x[0].as_f64().unwrap(), x[1].as_f64().unwrap(), x[2].as_f64().unwrap()],
+                _ => panic!(),
+            }),
+            _ => panic!(),
+        }
+        .collect();
+        let wf: Vec<[u32; 3]> = match w.get("faces").unwrap() {
+            Json::Array(a) => a.iter().map(|r| match r {
+                Json::Array(x) => [0, 1, 2].map(|k| x[k].as_f64().unwrap() as u32),
+                _ => panic!(),
+            }),
+            _ => panic!(),
+        }
+        .collect();
+        assert_eq!(m.faces, wf, "{name}: faces");
+        let same = m.vertices.len() == wv.len()
+            && m.vertices.iter().zip(&wv).all(|(a, b)| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()));
+        assert!(same, "{name}: vertices\n rust {:?}\n trimesh {:?}", m.vertices, wv);
+    }
+}
+
+#[test]
+fn small_scenes_written_as_python_writes_them() {
+    for name in ["v1_empty", "v1_float_version", "v_true", "v2_body", "v2_tendons", "v3_tendons_null", "unicode"] {
+        let p = common::fixtures().join(format!("scene_{name}.json"));
+        let s = Scene::load(&p).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(s.to_json(), fixture(&format!("scene_{name}.written.json")), "{name}");
+    }
+    let s = Scene::load(common::fixtures().join("scene_v2_tendons.json")).unwrap();
+    assert_eq!((s.read_version, s.version()), (2, 3), "a scene with tendons is written as version 3");
+    let s = Scene::load(common::fixtures().join("scene_v3_tendons_null.json")).unwrap();
+    assert_eq!((s.read_version, s.version()), (3, 2), "tendons: null is no tendons: version 2");
+    assert_eq!(s.mu("cord", "steel"), 0.1);
+    assert_eq!(s.mu("cord", "cord"), 1e-7);
+    assert_eq!(s.mu("cord", "resin"), 0.0);
+}
+
+#[test]
+fn a_python_scene_round_trips_and_reads_typed() {
+    let text = fixture("stop_scene.json");
+    let mut s = Scene::parse(&text, None).unwrap();
+    assert_eq!(s.to_json(), text, "Python's own file writes back byte for byte");
+    // ints stay ints: the node points are written [0, 0, 0.2]
+    assert!(text.contains("  0,\n") && s.to_json().contains("  0,\n"));
+    assert_eq!(s.version(), 3);
+    assert_eq!(s.solver.mode, Mode::Tendon);
+    assert_eq!(s.bodies.iter().map(|b| b.kind).collect::<Vec<_>>(), [Kind::Fixed, Kind::Slide, Kind::Fixed]);
+    let b = s.body("B").unwrap();
+    assert!(b.guides[0].is_face() && b.guides[0].name.as_deref() == Some("collar"));
+    assert_eq!(s.scenario.stops[0].face_a, "land");
+    let t = s.tendons.as_ref().unwrap();
+    assert_eq!(t.cables[0].nodes[0].point, [0.0, 0.0, 0.2]);
+    assert_eq!(t.cables[0].slack, 0.008);
+    assert_eq!(t.settings.step, Some(1e-4));
+    // saved as Scene.save saves it
+    let dir = std::env::temp_dir().join(format!("involve-scene-test-{}", std::process::id()));
+    let p = dir.join("sub/scene.json");
+    s.save(&p).unwrap();
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), text);
+    assert_eq!(s.mesh_path(s.body("A").unwrap()).unwrap(), involve_scene::absolute(&dir.join("sub/A.stl")));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+// -- the malformed-scene suite --------------------------------------------------
+
+/// The value at a path of keys and indices, for editing.
+fn at<'a>(v: &'a mut Json, path: &[&str]) -> &'a mut Json {
+    let mut cur = v;
+    for k in path {
+        cur = match cur {
+            Json::Object(kv) => {
+                if !kv.iter().any(|(q, _)| q == k) {
+                    kv.push((k.to_string(), Json::Null));
+                }
+                &mut kv.iter_mut().find(|(q, _)| q == k).unwrap().1
+            }
+            Json::Array(a) => &mut a[k.parse::<usize>().unwrap()],
+            _ => panic!("no {k} in {path:?}"),
+        };
+    }
+    cur
+}
+
+fn remove(v: &mut Json, path: &[&str]) {
+    let (last, head) = path.split_last().unwrap();
+    match at(v, head) {
+        Json::Object(kv) => kv.retain(|(k, _)| k != last),
+        Json::Array(a) => {
+            a.remove(last.parse().unwrap());
+        }
+        _ => panic!(),
+    }
+}
+
+fn j(text: &str) -> Json {
+    json::loads(text).unwrap()
+}
+
+/// The fixture scene with `edit` applied must be refused, the refusal's
+/// field path containing `field` and its text `says`.
+fn refused(edit: impl FnOnce(&mut Json), field: &str, says: &str) {
+    let mut d = j(&fixture("stop_scene.json"));
+    edit(&mut d);
+    let text = json::dumps(&d, &DumpOptions::scene());
+    match Scene::parse(&text, None) {
+        Ok(_) => panic!("accepted, but should be refused at {field}"),
+        Err(e) => {
+            let msg = e.to_string();
+            assert!(e.field.contains(field), "refused at {:?}, expected {field:?}: {msg}", e.field);
+            assert!(msg.contains(says), "{msg:?} does not say {says:?}");
+            assert!(!e.expected.is_empty() && !e.found.is_empty(), "{msg}");
+        }
+    }
+}
+
+#[test]
+fn malformed_documents() {
+    let e = Scene::parse("{\"involve_scene\": 3,\n \"bodies\": [}", None).unwrap_err();
+    assert!(e.to_string().contains("not JSON") && e.to_string().contains("line 2 column 13"), "{e}");
+    let e = Scene::parse("[1, 2]", None).unwrap_err();
+    assert!(e.to_string().contains("an object (a scene)"), "{e}");
+    let e = Scene::load("/nonexistent/scene.json").unwrap_err();
+    assert!(
+        e.to_string().starts_with("/nonexistent/scene.json: ") && e.to_string().contains("could not be read"),
+        "{e}"
+    );
+    // a file's refusal names the file
+    let dir = std::env::temp_dir().join(format!("involve-scene-bad-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("bad.json");
+    std::fs::write(&p, "{\"involve_scene\": 7}").unwrap();
+    let e = Scene::load(&p).unwrap_err();
+    assert_eq!(e.file.as_deref(), Some(p.display().to_string().as_str()));
+    assert_eq!(e.field, "involve_scene");
+    assert!(e.to_string().contains("found 7"), "{e}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn malformed_versions_and_sections() {
+    refused(|d| *at(d, &["involve_scene"]) = Json::Int(4), "involve_scene", "version, 1, 2 or 3");
+    refused(|d| remove(d, &["involve_scene"]), "involve_scene", "missing");
+    refused(|d| *at(d, &["involve_scene"]) = j("\"3\""), "involve_scene", "found \"3\"");
+    refused(|d| *at(d, &["scenario", "wind"]) = Json::Float(3.0), "scenario.wind", "one of scenario's fields");
+    refused(|d| *at(d, &["solver", "relinearize"]) = Json::Bool(true), "solver.relinearize", "solver settings' fields");
+    refused(|d| *at(d, &["bodies"]) = j("{\"A\": 1}"), "bodies", "a list of body objects");
+    refused(|d| *at(d, &["scenario"]) = j("[]"), "scenario", "an object");
+    refused(|d| *at(d, &["friction"]) = j("[[\"cord\", \"steel\"]]"), "friction[0]", "[material, material, mu]");
+    refused(|d| *at(d, &["friction"]) = j("[[\"cord\", \"steel\", \"0.1\"]]"), "friction[0][2]", "a number");
+    refused(|d| *at(d, &["acknowledged"]) = j("[\"a*\"]"), "acknowledged[0]", "{region, reason}");
+}
+
+#[test]
+fn malformed_bodies() {
+    refused(|d| *at(d, &["bodies", "0", "colour"]) = j("\"red\""), "bodies[0](A).colour", "one of body's fields");
+    refused(|d| remove(d, &["bodies", "0", "name"]), "bodies[0].name", "required field name");
+    refused(|d| *at(d, &["bodies", "1", "kind"]) = j("\"rotary\""), "bodies[1](B).kind", "one of fixed, free, slide");
+    refused(|d| *at(d, &["bodies", "1", "axis"]) = Json::Null, "bodies[1](B).axis", "a slide body has one");
+    refused(|d| *at(d, &["bodies", "0", "position"]) = j("[0, 0]"), "bodies[0](A).position", "three numbers");
+    refused(|d| *at(d, &["bodies", "0", "position", "1"]) = j("\"0\""), "bodies[0](A).position[1]", "a number");
+    refused(|d| *at(d, &["bodies", "0", "quaternion"]) = j("[0, 0, 1]"), "bodies[0](A).quaternion", "four numbers");
+    refused(|d| *at(d, &["bodies", "1", "mass"]) = j("true"), "bodies[1](B).mass", "found true");
+    refused(|d| *at(d, &["bodies", "1", "inertia"]) = j("[1, 2]"), "bodies[1](B).inertia", "3x3 inertia");
+    refused(|d| *at(d, &["bodies", "1", "kind"]) = j("\"free\""), "bodies[1](B).kind", "tier-1 joint");
+    refused(
+        |d| *at(d, &["drives"]) = j("[{\"body\": \"B\", \"type\": \"servo\"}]"),
+        "drives[0](B).type",
+        "angle, velocity or motor",
+    );
+    refused(|d| *at(d, &["drives"]) = j("[{\"body\": \"B\"}]"), "drives[0](B).type", "required field type");
+    refused(
+        |d| *at(d, &["drives"]) = j("[{\"body\": \"B\", \"type\": \"angle\", \"angle\": [[0, 1, 2]]}]"),
+        "drives[0](B).angle[0]",
+        "[[t, angle], ...]",
+    );
+}
+
+#[test]
+fn malformed_guides_and_stops() {
+    fn path(k: &str) -> impl Fn(&mut Json) -> &mut Json + '_ {
+        move |d| at(d, &["bodies", "0", "guides", "0", k])
+    }
+    refused(|d| *path("kind")(d) = j("\"spline\""), "bodies[0](A).guides[0](land).kind", "one of cylinder, bore");
+    refused(|d| *path("normal")(d) = j("[0, 0, 0]"), "guides[0](land).normal", "a direction (not zero)");
+    refused(|d| *path("u0")(d) = j("\"big\""), "guides[0](land).u0", "a number");
+    refused(|d| *path("u")(d) = j("[0, 0, 2]"), "guides[0](land).u", "a direction in the face's plane");
+    // the fixture's faces are rectangles; an annulus face for the annulus rules
+    let annulus = |k: &'static str, v: &'static str| {
+        move |d: &mut Json| {
+            *at(d, &["bodies", "0", "guides", "0"]) =
+                j(r#"{"kind": "face", "name": "land", "point": [0, 0, 0], "normal": [0, 0, 1], "radius_out": 0.01}"#);
+            *path(k)(d) = j(v)
+        }
+    };
+    refused(annulus("radius_out", "\"big\""), "guides[0](land).radius_out", "a number");
+    refused(annulus("radius_in", "2.0"), "guides[0](land)", "0 <= radius (in) < radius_out");
+    refused(annulus("a1", "-1.0"), "guides[0](land).a1", "a1 >= a0");
+    refused(annulus("ref", "[0, 0, 5]"), "guides[0](land).ref", "perpendicular to the axis");
+    refused(
+        |d| {
+            *at(d, &["bodies", "0", "guides", "0"]) =
+                j(r#"{"kind": "helix", "name": "g", "axis": [0, 0, 1], "radius": 0.01,
+            "groove_radius": 0.02, "z0": 0, "z1": 0.01, "pitch": 0.001, "extent": 1.0}"#)
+        },
+        "guides[0](g)",
+        "0 < groove_radius < radius",
+    );
+    refused(
+        |d| {
+            *at(d, &["bodies", "0", "guides", "0"]) =
+                j(r#"{"kind": "cylinder", "name": "g", "axis": [0, 0, 1], "z0": 0, "z1": 1}"#)
+        },
+        "guides[0](g).radius",
+        "missing",
+    );
+    refused(
+        |d| {
+            *at(d, &["bodies", "0", "guides", "0"]) =
+                j(r#"{"kind": "rim", "name": "g", "axis": [0, 0, 1], "radius": 0.001,
+            "surface": {"type": "plane", "point": [0, 0, 0], "normal": [1, 0, 0]}}"#)
+        },
+        "guides[0](g).surface.normal",
+        "a plane the hole crosses",
+    );
+    refused(|d| *path("point")(d) = Json::Null, "guides[0](land).point", "left out for its default");
+    refused(annulus("a0", "null"), "guides[0](land).a0", "left out for its default");
+    refused(|d| *at(d, &["mesh_deflection"]) = Json::Null, "mesh_deflection", "a scene with guides");
+    refused(
+        |d| *at(d, &["scenario", "stops", "0", "face_a"]) = j("\"nope\""),
+        "scenario.stops[0].face_a",
+        "body A's face guides: land",
+    );
+    refused(
+        |d| *at(d, &["scenario", "stops", "0", "body_b"]) = j("\"Z\""),
+        "scenario.stops[0].body_b",
+        "a body of the scene",
+    );
+    refused(|d| *at(d, &["scenario", "stops", "0", "face_b"]) = j("0"), "scenario.stops[0].face_b", "a string");
+    refused(|d| *at(d, &["scenario", "gravity"]) = j("[0, 0]"), "scenario.gravity", "three numbers");
+    refused(
+        |d| *at(d, &["scenario", "loads"]) = j(r#"[{"body": "B", "force": [[0, 1, 2]]}]"#),
+        "scenario.loads[0](B).force[0]",
+        "[[t, fx, fy, fz], ...]",
+    );
+    refused(
+        |d| *at(d, &["scenario", "loads"]) = j(r#"[{"body": "B", "point": null, "force": [[0, 1, 2, 3]]}]"#),
+        "scenario.loads[0](B).point",
+        "left out for its default",
+    );
+}
+
+#[test]
+fn malformed_tendons() {
+    let c = |k: &[&str]| -> Vec<String> { ["tendons", "cables", "0"].iter().chain(k).map(|s| s.to_string()).collect() };
+    let set = |k: &[&str], v: &str| {
+        let p = c(k);
+        let v = j(v);
+        move |d: &mut Json| *at(d, &p.iter().map(String::as_str).collect::<Vec<_>>()) = v
+    };
+    refused(
+        |d| *at(d, &["solver", "mode"]) = j("\"dynamic\""),
+        "solver.mode",
+        "a scene with tendons runs in the tendon mode",
+    );
+    refused(|d| *at(d, &["solver", "mode"]) = j("\"implicit\""), "solver.mode", "one of dynamic, quasistatic, tendon");
+    refused(|d| *at(d, &["tendons", "cables"]) = j("[]"), "tendons.cables", "at least one cable");
+    refused(|d| remove(d, &["tendons"]), "tendons", "solver.mode is 'tendon'");
+    refused(
+        set(&["nodes", "0", "type"], "\"loop\""),
+        "tendons.cables[0](tether).nodes[0](Top).type",
+        "one of end, via, wrap, drum",
+    );
+    refused(set(&["nodes", "1", "body"], "\"Q\""), "nodes[1](Q).body", "a body of the scene");
+    refused(set(&["nodes", "0", "type"], "\"via\""), "nodes[0](Top).type", "'end' or 'drum' at a route's end");
+    refused(
+        set(&["nodes"], r#"[{"type": "end", "body": "Top", "point": [0, 0, 0]}]"#),
+        "cables[0](tether).nodes",
+        "at least two nodes",
+    );
+    refused(set(&["EA"], "0"), "cables[0](tether).EA", "EA > 0");
+    refused(set(&["diameter"], "\"thin\""), "cables[0](tether).diameter", "a number");
+    refused(set(&["pretension"], "5.0"), "cables[0](tether).slack", "either at a pretension or slack");
+    refused(
+        |d| {
+            remove(d, &["tendons", "cables", "0", "slack"]);
+            set(&["pretension"], "[1.0, 2.0]")(d)
+        },
+        "cables[0](tether).pretension",
+        "each of the route's 1 segments",
+    );
+    let wrap = r#"[{"type": "end", "body": "Top", "point": [0, 0, 0.2]},
+                   {"type": "wrap", "body": "A", "point": [0, 0, 0], "axis": [0, 1, 0], "turns": 1},
+                   {"type": "end", "body": "B", "point": [0, 0, 0.01]}]"#;
+    refused(set(&["nodes"], wrap), "nodes[1](A).radius", "a wrap's radius > 0");
+    refused(
+        set(&["nodes"], &wrap.replace("\"turns\": 1", "\"turns\": 2.5, \"radius\": 0.01")),
+        "nodes[1](A).turns",
+        "an integer",
+    );
+    refused(
+        set(&["nodes"], &wrap.replace("\"turns\": 1", "\"radius\": 0.01, \"axis\": [0, 1]")),
+        "nodes[1](A).axis",
+        "three numbers",
+    );
+    let joint = |v: &str| {
+        let v = j(v);
+        move |d: &mut Json| *at(d, &["tendons", "joints"]) = Json::Array(vec![v])
+    };
+    refused(joint(r#"{"body": "Q"}"#), "tendons.joints[0](Q).body", "a body of the scene");
+    refused(joint(r#"{"body": "B", "parent": "Q"}"#), "tendons.joints[0](B).parent", "a body of the scene");
+    refused(joint(r#"{"body": "B", "noback": 2}"#), "joints[0](B).noback", "true (held both ways) or +1 / -1");
+    refused(joint(r#"{"body": "B", "drag": -1.0}"#), "joints[0](B).drag", "a drag >= 0");
+    refused(
+        joint(r#"{"body": "B", "duty_cap": [[1, 1, 1], [0, 1, 1]]}"#),
+        "joints[0](B).duty_cap",
+        "angles increasing",
+    );
+    refused(joint(r#"{"body": "B", "duty_cap": [[0, -1, 1]]}"#), "joints[0](B).duty_cap", "caps >= 0");
+    refused(
+        |d| *at(d, &["tendons", "settings", "newton_max"]) = j("\"x\""),
+        "tendons.settings.newton_max",
+        "an integer",
+    );
+    // a field Python reads as d.get(key, default) and converts: null is not the default
+    // there (float(None) raises), so it is refused, naming the field
+    let null = "a value, or the field left out for its default";
+    refused(|d| *at(d, &["tendons", "settings", "step"]) = Json::Null, "tendons.settings.step", null);
+    refused(set(&["damping"], "null"), "cables[0](tether).damping", null);
+    refused(set(&["material"], "null"), "cables[0](tether).material", null);
+    refused(set(&["nodes", "0", "material"], "null"), "nodes[0](Top).material", null);
+    refused(joint(r#"{"body": "B", "mu": null}"#), "joints[0](B).mu", null);
+    refused(
+        set(&["nodes"], &wrap.replace("\"turns\": 1", "\"turns\": null, \"radius\": 0.01")),
+        "nodes[1](A).turns",
+        null,
+    );
+}
+
+#[test]
+fn tendons_read_typed() {
+    let mut d = j(&fixture("stop_scene.json"));
+    *at(&mut d, &["tendons", "cables", "0", "nodes"]) = j(r#"[
+        {"type": "drum", "body": "A", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01, "pitch": 0.001, "wound": 0.05},
+        {"type": "via", "body": "Top", "point": [0, 0, 0.2], "normal": [0, 0, 1], "turns": 2.0, "material": "steel"},
+        {"type": "wrap", "body": "A", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.002},
+        {"type": "end", "body": "B", "point": [0, 0, 0.01]}]"#);
+    remove(&mut d, &["tendons", "cables", "0", "slack"]);
+    *at(&mut d, &["tendons", "cables", "0", "pretension"]) = j("[1.0, 2, 3.5]");
+    *at(&mut d, &["tendons", "joints"]) =
+        j(r#"[{"body": "B", "parent": "A", "noback": -1.0, "drag": null, "friction": false}]"#);
+    let s = Scene::from_json(&d, None).unwrap();
+    let c = &s.tendons.as_ref().unwrap().cables[0];
+    assert!(
+        matches!(c.nodes[0].kind, NodeKind::Drum { wound, pitch, anchor, .. } if wound == 0.05 && pitch == 0.001 && anchor == 0.0)
+    );
+    assert!(matches!(c.nodes[1].kind, NodeKind::Via { turns: 2, normal: Some([0.0, 0.0, 1.0]) }));
+    assert_eq!(c.nodes[1].material.as_deref(), Some("steel"));
+    assert!(matches!(c.nodes[2].kind, NodeKind::Wrap { turns: 0, radius, .. } if radius == 0.002));
+    assert_eq!(c.pretension, TendonPretension::PerSegment(vec![1.0, 2.0, 3.5]));
+    let jt = &s.tendons.as_ref().unwrap().joints[0];
+    assert_eq!(
+        (jt.noback, jt.drag, jt.friction, jt.parent.as_deref()),
+        (Some(NoBack::OneWay(-1)), 0.0, false, Some("A"))
+    );
+    // the document keeps the edit as written: 2 stays 2, 2.0 stays 2.0
+    let out = s.to_json();
+    assert!(out.contains("\"turns\": 2.0") && out.contains("   2,\n"), "{out}");
+}

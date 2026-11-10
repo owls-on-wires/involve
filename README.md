@@ -15,10 +15,25 @@ reference: on a disagreement the Rust is wrong until shown otherwise.
 
 ## Status
 
-Rung **R.0**: the workspace skeleton and `involve version`. The library
-crates are empty and say which rung fills them; `involve run`, `check` and
-`serve` say which rung builds them and exit 1. The Python engine runs
-everything until then.
+Rung **R.1**: `involve-scene` reads scene files of versions 1 to 3 and
+writes them back byte for byte as the Python writer does (version 3 with
+tendons, else 2). It refuses a malformed scene, naming the field's path,
+what was found and what was expected. It reads binary and ASCII STL into
+the very arrays trimesh gives the Python engine, and reads guides as
+data. Rung R.0 built the workspace skeleton and `involve version`. The
+other library crates are empty and say which rung fills them. `involve
+run`, `check` and `serve` say which rung builds them and exit 1. The
+Python engine runs everything until then.
+
+The scene crate's oracle tests compare against Python's own answer for
+every scene and mesh on the workspace:
+
+```
+cd ../involve-py && python3 tools/scene_oracle.py     # ~70 s, into out/rust/oracle
+```
+
+Where there is no Python reference (CI), `INVOLVE_NO_ORACLE=1` skips
+them.
 
 ## Layout
 

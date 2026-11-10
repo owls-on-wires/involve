@@ -1,13 +1,48 @@
 //! Involve's scene format: reading versions 1 to 3 and writing version 3
-//! (a scene with tendons) or version 2 (one without), bit for bit as the
-//! Python writer does (`involve-py/involve/scene.py`, `Scene.save`).
+//! (a scene with tendons) or version 2 (one without), byte for byte as the
+//! Python writer does (`involve-py/involve/scene.py`, `Scene.save`); STL
+//! meshes as the Python engine loads them; guides as data.  Rung R.1 of
+//! `involve-py/RUST-GOAL.md`.
 //!
-//! Status: rung R.0 has made this crate empty.  Rung R.1 fills it: the
-//! JSON model, validation with messages that name the field, binary and
-//! ASCII STL, and guides as data.
+//! - [`json`]: JSON as Python's `json` module reads and writes it (ints and
+//!   floats apart, key order kept, `repr` float text, NaN and Infinity).
+//! - [`Scene`]: the typed model of a scene, read from the document Python's
+//!   `Scene.load` + `to_dict` make of a file, and written back as that
+//!   document ([`Scene::to_json`]).  Refusals are [`SceneError`]s naming
+//!   the field, its path, what was found and what is expected.
+//! - [`tendons`]: the tendon mode's section (cables as routes of nodes,
+//!   joints, settings).
+//! - [`guides`]: a body's analytic patches as data (their geometry is the
+//!   `geom` crate's, rung R.2).
+//! - [`stl`]: binary and ASCII STL into an indexed mesh with trimesh's
+//!   vertex merge, so the arrays equal those `proximity.MeshQuery` is built
+//!   from.
 //!
 //! Units and frames, as the Python format defines them: SI throughout
 //! (m, kg, s, N, rad); every body has a pose in the world frame, a
-//! `position` (m) and a `quaternion` stored x, y, z, w; a node's `point`
-//! and a guide's geometry are in its body's frame; gravity is a world
-//! vector (m/s^2), pointing where things fall.
+//! `position` (m) and a `quaternion` stored x, y, z, w; a mesh, a node's
+//! `point`, a guide's geometry, a body's `com` and `inertia` are in its
+//! body's own frame; a joint's `axis`, gravity (m/s^2, pointing where
+//! things fall) and a load's force are world vectors.
+
+// The checks are ported from Python's `not x > 0`, which refuses NaN as
+// well as zero and negatives; `x <= 0.0` would let NaN through.  The
+// negated comparison is that rule, written as Python writes it.
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
+
+pub mod error;
+pub mod guides;
+pub mod json;
+mod model;
+mod normalize;
+mod read;
+pub mod stl;
+pub mod tendons;
+
+pub use error::SceneError;
+pub use model::{
+    Acknowledged, Body, Cable, CablePretension, Drive, DriveKind, Friction, KINDS, Kind, Load, MODES, Mode,
+    MotorCurrent, Scenario, Scene, SolverSettings, Stop, absolute,
+};
+pub use normalize::{READ_VERSIONS, SCENE_VERSION, TENDON_SCENE_VERSION};
+pub use stl::{Mesh, StlError, load_stl, read_stl};

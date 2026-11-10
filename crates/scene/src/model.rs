@@ -1,0 +1,807 @@
+//! The scene as a typed model (`involve-py/involve/scene.py`'s dataclasses),
+//! read from the written document (`normalize`) and checked as
+//! `Scene.load` checks it.
+//!
+//! The model is a read-only view.  What is written back is the document
+//! the model was read from ([`Scene::doc`]), which is exactly what Python's
+//! `to_dict` holds: every dataclass field with the value as read, the
+//! free-form sections (`tendons`, `guides`, `loads`, ...) with their keys in
+//! the order read.  A typed model cannot say whether a scene wrote `2` or
+//! `2.0`, or in which order a guide's keys came; the document can, and the
+//! Python writer depends on both.  So a tool that changes a scene changes
+//! the document and reads it again ([`Scene::from_doc`]), which also checks
+//! the change.
+//!
+//! Units SI (m, kg, s, N, rad).  A body's `position` (m) and `quaternion`
+//! (x, y, z, w) place its own frame in the world; its mesh, `com`,
+//! `inertia` (about the com), guides and every tendon node are in that own
+//! frame.  A joint's `axis` and the scenario's `gravity` (m/s^2, pointing
+//! where things fall) and load forces are world vectors.
+
+use std::path::{Component, Path as FsPath, PathBuf};
+
+use crate::error::{Path, SceneError};
+use crate::guides::{Guide, parse_guide};
+use crate::json::{self, DumpOptions, Json};
+use crate::normalize::normalize;
+use crate::read::{Obj, int, nums, string, table, vec3};
+use crate::tendons::{Tendons, parse_tendons};
+
+/// Body kinds (`scene.KINDS`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Never moves.
+    Fixed,
+    /// Six degrees of freedom (the particle solver's; refused by the tendon
+    /// mode, which has tier-1 joints only).
+    Free,
+    /// Translates along `axis`, no rotation.
+    Slide,
+    /// Rotates about `axis` through its position.
+    Hinge,
+    /// A hinge whose angle a drive prescribes.
+    Driven,
+}
+
+impl Kind {
+    /// The kind as the scene names it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Fixed => "fixed",
+            Kind::Free => "free",
+            Kind::Slide => "slide",
+            Kind::Hinge => "hinge",
+            Kind::Driven => "driven",
+        }
+    }
+
+    /// True for the kinds with an axis (slide, hinge, driven).
+    pub fn has_axis(self) -> bool {
+        matches!(self, Kind::Slide | Kind::Hinge | Kind::Driven)
+    }
+}
+
+/// The body kinds' names, in `scene.KINDS`'s order.
+pub const KINDS: [&str; 5] = ["fixed", "free", "slide", "hinge", "driven"];
+/// The solver modes (`scene.MODES`).
+pub const MODES: [&str; 3] = ["dynamic", "quasistatic", "tendon"];
+
+/// `solver.mode`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// The particle solver, stepping dynamically (the default).
+    Dynamic,
+    /// The particle solver's fast path (rung G.3).
+    Quasistatic,
+    /// The tendon mode (rung T.1): what this port runs.
+    Tendon,
+}
+
+/// A body (`scene.Body`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Body {
+    /// Its name, unique in the scene.
+    pub name: String,
+    /// Its joint.
+    pub kind: Kind,
+    /// Its STL, relative to the scene file (see [`Scene::mesh_path`]).
+    pub mesh: Option<String>,
+    /// Its material, for the friction table.
+    pub material: String,
+    /// Its frame's origin in the world (m).
+    pub position: [f64; 3],
+    /// Its frame's orientation, x y z w.
+    pub quaternion: [f64; 4],
+    /// Its mass (kg), if given (else from `density` and the mesh).
+    pub mass: Option<f64>,
+    /// Its centre of mass, body frame.
+    pub com: Option<[f64; 3]>,
+    /// Its inertia about the com, body frame (3x3; a flat list of 9 is read
+    /// as Python's `reshape(3, 3)` reads it).
+    pub inertia: Option<[[f64; 3]; 3]>,
+    /// Its density (kg/m^3), used when `mass` is not given.
+    pub density: Option<f64>,
+    /// A slide's, hinge's or driven body's axis, world frame.
+    pub axis: Option<[f64; 3]>,
+    /// The particle solver's surface sample spacing (m).
+    pub samples: Option<f64>,
+    /// The cable_off_groove monitor's grooves (particle mode; kept as read).
+    pub grooves: Json,
+    /// The particle solver's sample subset (kept as read).
+    pub sample_subset: Json,
+    /// The particle solver's sample margin (m).
+    pub sample_margin: Option<f64>,
+    /// A slide's lateral play (m; particle mode).
+    pub play: f64,
+    /// A slide's joint line point, world (particle mode).
+    pub joint_point: Option<[f64; 3]>,
+    /// The body_tilt monitor's limit (particle mode; kept as read).
+    pub tilt: Json,
+    /// The particle solver's wrap features on this body (default true).
+    pub wrap: bool,
+    /// Analytic contact patches of its surface (rung G.1).
+    pub guides: Vec<Guide>,
+}
+
+/// A particle-solver cable's pretension (`Cable.pretension`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum CablePretension {
+    /// One tension along the whole cable (N).
+    Uniform(f64),
+    /// [[s, T], ...]: from arc position s on, tension T (rung P.6).
+    Table(Vec<[f64; 2]>),
+}
+
+/// A particle-solver cable (`scene.Cable`).  The tendon mode does not read
+/// these; they are typed so that a scene that has them is read whole, and
+/// kept for phase R.P.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cable {
+    /// Its name.
+    pub name: String,
+    /// Its route as laid (world, m).
+    pub points: Vec<[f64; 3]>,
+    /// Its diameter (m).
+    pub diameter: f64,
+    /// Its axial stiffness (N).
+    pub ea: f64,
+    /// Its density (kg/m^3).
+    pub density: f64,
+    /// Its material.
+    pub material: String,
+    /// Its features (fixed, pin, knot, mass, cut; kept as read).
+    pub features: Json,
+    /// The tension it is laid at.
+    pub pretension: CablePretension,
+    /// The breaking load (N), if judged.
+    pub break_load: Option<f64>,
+    /// The overload's safety factor.
+    pub safety_factor: f64,
+    /// Laid slack by this much (m).
+    pub slack: f64,
+    /// The points are the particles.
+    pub particles: bool,
+    /// The route as drawn, for the design check (kept as read).
+    pub drawn: Json,
+    /// The design's running tension (N).
+    pub running_tension: Option<f64>,
+}
+
+/// A drive's type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DriveKind {
+    /// The joint coordinate prescribed by `angle`'s table.
+    Angle,
+    /// The joint coordinate prescribed at a constant `velocity`.
+    Velocity,
+    /// A DC motor: torque-speed line, duty table.
+    Motor,
+}
+
+/// A motor's current line (`Drive.current`, rung P.5).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MotorCurrent {
+    /// The no-load current (A).
+    pub i0: f64,
+    /// The stall current (A).
+    pub i_stall: f64,
+    /// The limit motor_current judges, if any (A).
+    pub limit: Option<f64>,
+}
+
+/// A drive (`scene.Drive`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Drive {
+    /// The driven body.
+    pub body: String,
+    /// What kind of drive.
+    pub kind: DriveKind,
+    /// [[t, q], ...] piecewise linear (rad or m).
+    pub angle: Option<Vec<[f64; 2]>>,
+    /// rad/s (hinge) or m/s (slide).
+    pub velocity: Option<f64>,
+    /// The motor's stall torque (N m).
+    pub stall_torque: Option<f64>,
+    /// The motor's no-load speed (rad/s).
+    pub noload_speed: Option<f64>,
+    /// [[t, duty -1..1], ...].
+    pub duty: Option<Vec<[f64; 2]>>,
+    /// |torque| <= this (N m).
+    pub torque_limit: Option<f64>,
+    /// The motor's current line.
+    pub current: Option<MotorCurrent>,
+    /// motor_stall fires after this long stalled (s).
+    pub stall_window: Option<f64>,
+    /// Stalled: speed under this share of no-load x |duty|.
+    pub stall_fraction: f64,
+}
+
+/// An external load on a body (`Scenario.loads`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Load {
+    /// The body loaded.
+    pub body: String,
+    /// Where, in the body frame (default: its com).
+    pub point: Option<[f64; 3]>,
+    /// [[t, fx, fy, fz], ...] world (N), piecewise linear.
+    pub force: Vec<[f64; 4]>,
+}
+
+/// Two faces that can meet (`Scenario.stops`): guide names on two bodies.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stop {
+    /// The first body.
+    pub body_a: String,
+    /// Its face guide's name.
+    pub face_a: String,
+    /// The second body.
+    pub body_b: String,
+    /// Its face guide's name.
+    pub face_b: String,
+}
+
+/// The scenario (`scene.Scenario`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Scenario {
+    /// Gravity, world (m/s^2).
+    pub gravity: [f64; 3],
+    /// How long a run is (s).
+    pub duration: f64,
+    /// Frames a second.
+    pub output_rate: f64,
+    /// External loads.
+    pub loads: Vec<Load>,
+    /// The strokes the particle monitors judge (kept as read).
+    pub expect: Json,
+    /// The runs that should carry tension (particle monitors; kept as read).
+    pub taut: Json,
+    /// Joint stops.
+    pub stops: Vec<Stop>,
+}
+
+/// The solver settings (`scene.SolverSettings`).  The particle solver's
+/// fields are typed and kept for phase R.P; the tendon mode reads `mode`.
+#[derive(Clone, Debug, PartialEq)]
+#[allow(missing_docs)]
+pub struct SolverSettings {
+    pub spacing: f64,
+    pub substep: f64,
+    pub iterations: i64,
+    pub contact_margin: f64,
+    pub penetration_target: f64,
+    pub slack_tension: f64,
+    pub damping: f64,
+    pub damping_until: Option<f64>,
+    pub theta: f64,
+    pub beta_damping: f64,
+    pub release_margin: f64,
+    pub friction_iterations: i64,
+    pub lay_forces: bool,
+    pub crease: bool,
+    pub wrap: bool,
+    pub lay_settle: i64,
+    /// `{"omega_dt": target}` (kept as read).
+    pub adaptive: Json,
+    pub mode: Mode,
+    pub step: Option<f64>,
+    pub newton_tol: Option<f64>,
+    pub newton_max: Option<i64>,
+}
+
+/// A friction table entry: the coefficient between two materials.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Friction {
+    /// One material.
+    pub a: String,
+    /// The other.
+    pub b: String,
+    /// The coefficient.
+    pub mu: f64,
+}
+
+/// A design-check refusal the owner accepts (`Scene.acknowledged`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Acknowledged {
+    /// An fnmatch pattern on a finding's region.
+    pub region: String,
+    /// Why it is accepted.
+    pub reason: Option<String>,
+}
+
+/// A scene: the typed model, the document it was read from, and the file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Scene {
+    /// The file it was loaded from (meshes are relative to it).
+    pub path: Option<PathBuf>,
+    /// The version the file said (1, 2 or 3).
+    pub read_version: i64,
+    /// The friction table.
+    pub friction: Vec<Friction>,
+    /// The bodies.
+    pub bodies: Vec<Body>,
+    /// The particle-solver cables.
+    pub cables: Vec<Cable>,
+    /// The drives.
+    pub drives: Vec<Drive>,
+    /// The scenario.
+    pub scenario: Scenario,
+    /// The solver settings.
+    pub solver: SolverSettings,
+    /// The deflection the meshes were made at (m).
+    pub mesh_deflection: Option<f64>,
+    /// The least resin wall the design allows (m).
+    pub min_wall: Option<f64>,
+    /// The design check runs at load (phase R.D).
+    pub design_check: bool,
+    /// Design-check refusals accepted.
+    pub acknowledged: Vec<Acknowledged>,
+    /// The tendon mode's section.
+    pub tendons: Option<Tendons>,
+    doc: Json,
+}
+
+fn kind(o: &Obj) -> Result<Kind, SceneError> {
+    let v = o.req("kind", "a body kind")?;
+    match v.as_str() {
+        Some("fixed") => Ok(Kind::Fixed),
+        Some("free") => Ok(Kind::Free),
+        Some("slide") => Ok(Kind::Slide),
+        Some("hinge") => Ok(Kind::Hinge),
+        Some("driven") => Ok(Kind::Driven),
+        _ => Err(SceneError::value(&o.at("kind"), v, format!("a body kind, one of {}", KINDS.join(", ")))),
+    }
+}
+
+fn mode(o: &Obj) -> Result<Mode, SceneError> {
+    let v = o.req("mode", "a solver mode")?;
+    match v.as_str() {
+        Some("dynamic") => Ok(Mode::Dynamic),
+        Some("quasistatic") => Ok(Mode::Quasistatic),
+        Some("tendon") => Ok(Mode::Tendon),
+        _ => Err(SceneError::value(&o.at("mode"), v, format!("a solver mode, one of {}", MODES.join(", ")))),
+    }
+}
+
+fn boolean(o: &Obj, key: &str) -> bool {
+    o.get(key).is_some_and(Json::truthy)
+}
+
+fn rows2(o: &Obj, key: &str, what: &str) -> Result<Option<Vec<[f64; 2]>>, SceneError> {
+    o.some(key).map(|t| Ok(table(t, &o.at(key), 2, what)?.into_iter().map(|r| [r[0], r[1]]).collect())).transpose()
+}
+
+fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
+    let o = Obj::of(v, path, "a body")?;
+    let q = nums(
+        o.req("quaternion", "four numbers [x, y, z, w]")?,
+        &o.at("quaternion"),
+        Some(4),
+        "four numbers [x, y, z, w]",
+    )?;
+    let inertia = match o.some("inertia") {
+        None => None,
+        Some(i) => {
+            // np.asarray(I, float).reshape(3, 3): [[...] x3] or a flat 9
+            let what = "a 3x3 inertia [[Ixx, Ixy, Ixz], [...], [...]] (or its 9 numbers)";
+            let flat = match i {
+                Json::Array(rows) if rows.len() == 3 && rows.iter().all(|r| matches!(r, Json::Array(_))) => {
+                    let mut f = Vec::new();
+                    for (k, r) in rows.iter().enumerate() {
+                        f.extend(nums(r, &o.at("inertia").item(k, None), Some(3), what)?);
+                    }
+                    f
+                }
+                _ => nums(i, &o.at("inertia"), Some(9), what)?,
+            };
+            Some([[flat[0], flat[1], flat[2]], [flat[3], flat[4], flat[5]], [flat[6], flat[7], flat[8]]])
+        }
+    };
+    let guides = o.list("guides", "guides")?.into_iter().map(|(p, g)| parse_guide(g, &p)).collect::<Result<_, _>>()?;
+    Ok(Body {
+        name: o.string("name")?,
+        kind: kind(&o)?,
+        mesh: o.string_opt("mesh")?,
+        material: o.string("material")?,
+        position: o.vec3("position")?,
+        quaternion: [q[0], q[1], q[2], q[3]],
+        mass: o.f64_opt("mass")?,
+        com: o.vec3_opt("com")?,
+        inertia,
+        density: o.f64_opt("density")?,
+        axis: o.vec3_opt("axis")?,
+        samples: o.f64_opt("samples")?,
+        grooves: o.get("grooves").cloned().unwrap_or(Json::Null),
+        sample_subset: o.get("sample_subset").cloned().unwrap_or(Json::Null),
+        sample_margin: o.f64_opt("sample_margin")?,
+        play: o.f64("play")?,
+        joint_point: o.vec3_opt("joint_point")?,
+        tilt: o.get("tilt").cloned().unwrap_or(Json::Null),
+        wrap: boolean(&o, "wrap"),
+        guides,
+    })
+}
+
+fn cable(v: &Json, path: Path) -> Result<Cable, SceneError> {
+    let o = Obj::of(v, path, "a cable")?;
+    let points = match o.req("points", "the route as laid, [[x, y, z], ...]")? {
+        Json::Array(a) => {
+            a.iter().enumerate().map(|(i, p)| vec3(p, &o.at("points").item(i, None))).collect::<Result<_, _>>()?
+        }
+        x => return Err(SceneError::value(&o.at("points"), x, "the route as laid, [[x, y, z], ...]")),
+    };
+    let pretension = match o.req("pretension", "a tension (N) or [[s, T], ...]")? {
+        t @ Json::Array(_) => CablePretension::Table(
+            table(t, &o.at("pretension"), 2, "[[s, T], ...]")?.into_iter().map(|r| [r[0], r[1]]).collect(),
+        ),
+        t => CablePretension::Uniform(crate::read::num(t, &o.at("pretension"))?),
+    };
+    Ok(Cable {
+        name: o.string("name")?,
+        points,
+        diameter: o.f64("diameter")?,
+        ea: o.f64("EA")?,
+        density: o.f64("density")?,
+        material: o.string("material")?,
+        features: o.get("features").cloned().unwrap_or(Json::Null),
+        pretension,
+        break_load: o.f64_opt("break_load")?,
+        safety_factor: o.f64("safety_factor")?,
+        slack: o.f64("slack")?,
+        particles: boolean(&o, "particles"),
+        drawn: o.get("drawn").cloned().unwrap_or(Json::Null),
+        running_tension: o.f64_opt("running_tension")?,
+    })
+}
+
+fn drive(v: &Json, path: Path) -> Result<Drive, SceneError> {
+    let o = Obj::of(v, path, "a drive")?;
+    let t = o.req("type", "a drive type")?;
+    let kind = match t.as_str() {
+        Some("angle") => DriveKind::Angle,
+        Some("velocity") => DriveKind::Velocity,
+        Some("motor") => DriveKind::Motor,
+        _ => return Err(SceneError::value(&o.at("type"), t, "a drive type: angle, velocity or motor")),
+    };
+    let current = match o.some("current") {
+        None => None,
+        Some(c) => {
+            let c = Obj::of(c, o.at("current"), "a motor's current line {i0, i_stall, limit}")?;
+            Some(MotorCurrent { i0: c.f64("i0")?, i_stall: c.f64("i_stall")?, limit: c.f64_opt("limit")? })
+        }
+    };
+    Ok(Drive {
+        body: o.string("body")?,
+        kind,
+        angle: rows2(&o, "angle", "[[t, angle], ...]")?,
+        velocity: o.f64_opt("velocity")?,
+        stall_torque: o.f64_opt("stall_torque")?,
+        noload_speed: o.f64_opt("noload_speed")?,
+        duty: rows2(&o, "duty", "[[t, duty], ...]")?,
+        torque_limit: o.f64_opt("torque_limit")?,
+        current,
+        stall_window: o.f64_opt("stall_window")?,
+        stall_fraction: o.f64("stall_fraction")?,
+    })
+}
+
+fn scenario(v: &Json, path: Path) -> Result<Scenario, SceneError> {
+    let o = Obj::of(v, path, "the scenario")?;
+    let loads = o
+        .list("loads", "loads {body, point, force}")?
+        .into_iter()
+        .map(|(p, l)| {
+            let l = Obj::of(l, p, "a load {body, point, force}")?;
+            let what = "[[t, fx, fy, fz], ...] (N, world)";
+            let force = table(l.req("force", what)?, &l.at("force"), 4, what)?;
+            Ok(Load {
+                body: l.string("body")?,
+                // ld.get("point", b.com): absent the com, null refused
+                point: l.vec3_strict("point")?,
+                force: force.into_iter().map(|r| [r[0], r[1], r[2], r[3]]).collect(),
+            })
+        })
+        .collect::<Result<_, SceneError>>()?;
+    let stops = o
+        .list("stops", "stops {body_a, face_a, body_b, face_b}")?
+        .into_iter()
+        .map(|(p, s)| {
+            let s = Obj::of(s, p, "a stop {body_a, face_a, body_b, face_b}")?;
+            Ok(Stop {
+                body_a: s.string("body_a")?,
+                face_a: s.string("face_a")?,
+                body_b: s.string("body_b")?,
+                face_b: s.string("face_b")?,
+            })
+        })
+        .collect::<Result<_, SceneError>>()?;
+    Ok(Scenario {
+        gravity: o.vec3("gravity")?,
+        duration: o.f64("duration")?,
+        output_rate: o.f64("output_rate")?,
+        loads,
+        expect: o.get("expect").cloned().unwrap_or(Json::Null),
+        taut: o.get("taut").cloned().unwrap_or(Json::Null),
+        stops,
+    })
+}
+
+fn solver(v: &Json, path: Path) -> Result<SolverSettings, SceneError> {
+    let o = Obj::of(v, path, "the solver settings")?;
+    let i = |k: &str| int(o.req(k, "an integer")?, &o.at(k));
+    Ok(SolverSettings {
+        spacing: o.f64("spacing")?,
+        substep: o.f64("substep")?,
+        iterations: i("iterations")?,
+        contact_margin: o.f64("contact_margin")?,
+        penetration_target: o.f64("penetration_target")?,
+        slack_tension: o.f64("slack_tension")?,
+        damping: o.f64("damping")?,
+        damping_until: o.f64_opt("damping_until")?,
+        theta: o.f64("theta")?,
+        beta_damping: o.f64("beta_damping")?,
+        release_margin: o.f64("release_margin")?,
+        friction_iterations: i("friction_iterations")?,
+        lay_forces: boolean(&o, "lay_forces"),
+        crease: boolean(&o, "crease"),
+        wrap: boolean(&o, "wrap"),
+        lay_settle: i("lay_settle")?,
+        adaptive: o.get("adaptive").cloned().unwrap_or(Json::Null),
+        mode: mode(&o)?,
+        step: o.f64_opt("step")?,
+        newton_tol: o.f64_opt("newton_tol")?,
+        newton_max: o.int_opt("newton_max")?,
+    })
+}
+
+fn friction(v: &Json, path: Path) -> Result<Vec<Friction>, SceneError> {
+    let what = "[material, material, mu]";
+    let Json::Array(rows) = v else {
+        return Err(SceneError::value(&path, v, format!("a friction table [{what}, ...]")));
+    };
+    rows.iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let p = path.item(i, None);
+            match r {
+                Json::Array(x) if x.len() == 3 => Ok(Friction {
+                    a: string(&x[0], &p.item(0, None))?,
+                    b: string(&x[1], &p.item(1, None))?,
+                    mu: crate::read::num(&x[2], &p.item(2, None))?,
+                }),
+                _ => Err(SceneError::value(&p, r, what)),
+            }
+        })
+        .collect()
+}
+
+fn list_of<T>(
+    d: &Obj,
+    key: &str,
+    what: &str,
+    f: fn(&Json, Path) -> Result<T, SceneError>,
+) -> Result<Vec<T>, SceneError> {
+    d.list(key, what)?.into_iter().map(|(p, v)| f(v, p)).collect()
+}
+
+impl Scene {
+    /// Loads the scene file at `path` (`Scene.load`): parses it, makes the
+    /// document Python would write, reads and checks the model.
+    pub fn load(path: impl AsRef<FsPath>) -> Result<Scene, SceneError> {
+        let path = path.as_ref();
+        let shown = path.display().to_string();
+        let text = std::fs::read(path).map_err(|e| {
+            SceneError::new(&Path::root(), format!("the file could not be read ({e})"), "a scene file").in_file(&shown)
+        })?;
+        let text = String::from_utf8(text).map_err(|e| {
+            SceneError::new(&Path::root(), format!("bytes that are not UTF-8 ({e})"), "a UTF-8 JSON file")
+                .in_file(&shown)
+        })?;
+        Scene::parse(&text, Some(path.to_path_buf())).map_err(|e| e.in_file(&shown))
+    }
+
+    /// Reads a scene from its JSON text (`path`: where it is said to be
+    /// from, for its meshes).
+    pub fn parse(text: &str, path: Option<PathBuf>) -> Result<Scene, SceneError> {
+        let d = json::loads(text).map_err(|e| {
+            SceneError::new(&Path::root(), format!("text that is not JSON: {e}"), "a JSON object (a scene)")
+        })?;
+        Scene::from_json(&d, path)
+    }
+
+    /// Reads a scene from a parsed document as a file would hold it.
+    pub fn from_json(d: &Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
+        let (doc, read_version) = normalize(d)?;
+        let mut s = Scene::from_doc(doc, path)?;
+        s.read_version = read_version;
+        Ok(s)
+    }
+
+    /// Reads the model from a written-form document (as [`Scene::doc`]
+    /// gives it) and checks it.
+    pub fn from_doc(doc: Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
+        let d = Obj::of(&doc, Path::root(), "a scene")?;
+        let get = |k: &str| d.get(k).cloned().unwrap_or(Json::Null);
+        let tendons_raw = d.some("tendons").cloned();
+        let mut s = Scene {
+            path,
+            read_version: d.int_opt("involve_scene")?.unwrap_or(0),
+            friction: friction(&get("friction"), d.at("friction"))?,
+            bodies: list_of(&d, "bodies", "bodies", body)?,
+            cables: list_of(&d, "cables", "cables", cable)?,
+            drives: list_of(&d, "drives", "drives", drive)?,
+            scenario: scenario(&get("scenario"), d.at("scenario"))?,
+            solver: solver(&get("solver"), d.at("solver"))?,
+            mesh_deflection: d.f64_opt("mesh_deflection")?,
+            min_wall: d.f64_opt("min_wall")?,
+            design_check: boolean(&d, "design_check"),
+            acknowledged: d
+                .list("acknowledged", "{region, reason}")?
+                .into_iter()
+                .map(|(p, a)| {
+                    let a = Obj::of(a, p, "an acknowledged finding {region, reason}")?;
+                    Ok(Acknowledged { region: a.string("region")?, reason: a.string_opt("reason")? })
+                })
+                .collect::<Result<_, SceneError>>()?,
+            tendons: None,
+            doc: Json::Null,
+        };
+        s.validate_g1()?;
+        let names: Vec<&str> = s.bodies.iter().map(|b| b.name.as_str()).collect();
+        // tendon.validate: when there is a section, or the mode says tendon
+        if tendons_raw.is_some() || s.solver.mode == Mode::Tendon {
+            let p = d.at("tendons");
+            let Some(t) = &tendons_raw else {
+                return Err(SceneError::missing(
+                    &p,
+                    "a tendons section with at least one cable (solver.mode is 'tendon')",
+                ));
+            };
+            // tendon.validate's order: a section with cables, then the mode, then the routes
+            if !t.get("cables").is_some_and(Json::truthy) {
+                return Err(SceneError::new(
+                    &p.key("cables"),
+                    t.get("cables").map_or("nothing".into(), Json::brief),
+                    "a tendons section with at least one cable",
+                ));
+            }
+            if s.solver.mode != Mode::Tendon {
+                let m = d.at("solver").key("mode");
+                let found = d.get("solver").and_then(|x| x.get("mode")).map_or("nothing".into(), Json::brief);
+                return Err(SceneError::new(&m, found, "\"tendon\" (a scene with tendons runs in the tendon mode)"));
+            }
+            let t = parse_tendons(t, &p, &names)?;
+            if let Some((i, b)) = s.bodies.iter().enumerate().find(|(_, b)| b.kind == Kind::Free) {
+                return Err(SceneError::new(
+                    &d.at("bodies").item(i, Some(&b.name)).key("kind"),
+                    "\"free\"",
+                    "a tier-1 joint in the tendon mode: slide, hinge, driven or fixed",
+                ));
+            }
+            s.tendons = Some(t);
+        }
+        for (i, b) in s.bodies.iter().enumerate() {
+            if b.kind.has_axis() && b.axis.is_none() {
+                return Err(SceneError::missing(
+                    &d.at("bodies").item(i, Some(&b.name)).key("axis"),
+                    format!("an axis (world frame): a {} body has one", b.kind.name()),
+                ));
+            }
+        }
+        s.doc = doc;
+        Ok(s)
+    }
+
+    /// Rung G.1's rules (`Scene.validate_g1`): a scene with guides
+    /// declares the deflection its meshes were made at, and every stop
+    /// names two face guides that exist.  (The mode and each guide are
+    /// checked as they are read.)
+    fn validate_g1(&self) -> Result<(), SceneError> {
+        let root = Path::root();
+        if self.bodies.iter().any(|b| !b.guides.is_empty()) && !self.mesh_deflection.is_some_and(|m| m > 0.0) {
+            return Err(SceneError::new(
+                &root.key("mesh_deflection"),
+                self.mesh_deflection.map_or("nothing".to_string(), |m| m.to_string()),
+                "the deflection the meshes were made at, > 0 (a scene with guides: guides_on_mesh holds every guide within twice it)",
+            ));
+        }
+        for (i, st) in self.scenario.stops.iter().enumerate() {
+            let p = root.key("scenario").key("stops").item(i, None);
+            for (bk, b, fk, face) in
+                [("body_a", &st.body_a, "face_a", &st.face_a), ("body_b", &st.body_b, "face_b", &st.face_b)]
+            {
+                let Some(body) = self.bodies.iter().find(|x| &x.name == b) else {
+                    return Err(SceneError::new(&p.key(bk), format!("{b:?}"), "the name of a body of the scene"));
+                };
+                if !body.guides.iter().any(|g| g.name.as_deref() == Some(face.as_str()) && g.is_face()) {
+                    let faces: Vec<&str> =
+                        body.guides.iter().filter(|g| g.is_face()).filter_map(|g| g.name.as_deref()).collect();
+                    return Err(SceneError::new(
+                        &p.key(fk),
+                        format!(
+                            "{face:?} (body {b}'s face guides: {})",
+                            if faces.is_empty() { "none".into() } else { faces.join(", ") }
+                        ),
+                        format!("the name of a face guide on body {b}"),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The written form: what Python's `to_dict` holds (see the module docs).
+    pub fn doc(&self) -> &Json {
+        &self.doc
+    }
+
+    /// The version this scene is written as: 3 with tendons, else 2.
+    pub fn version(&self) -> i64 {
+        self.doc.get("involve_scene").and_then(Json::as_f64).map_or(0, |v| v as i64)
+    }
+
+    /// The scene as Python's `Scene.save` writes it: `json.dump(d, f,
+    /// indent=1)`, no newline at the end.
+    pub fn to_json(&self) -> String {
+        json::dumps(&self.doc, &DumpOptions::scene())
+    }
+
+    /// Writes the scene to `path` as `Scene.save` does (its folder made if
+    /// need be), and remembers the path.
+    pub fn save(&mut self, path: impl AsRef<FsPath>) -> std::io::Result<()> {
+        let path = path.as_ref();
+        let abs = absolute(path);
+        if let Some(dir) = abs.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(path, self.to_json())?;
+        self.path = Some(path.to_path_buf());
+        Ok(())
+    }
+
+    /// The body named `name` (`Scene.body`).
+    pub fn body(&self, name: &str) -> Option<&Body> {
+        self.bodies.iter().find(|b| b.name == name)
+    }
+
+    /// The friction coefficient between two materials (`Scene.mu`): the
+    /// first entry naming the pair, either way round; 0 if none.
+    pub fn mu(&self, a: &str, b: &str) -> f64 {
+        for f in &self.friction {
+            if (f.a == a && f.b == b) || (f.a == b && f.b == a) {
+                return f.mu;
+            }
+        }
+        0.0
+    }
+
+    /// Where a body's mesh is (`Scene.mesh_path`): its `mesh` joined to the
+    /// folder of the scene file's absolute path (the working directory if
+    /// the scene has no file), as `os.path.join(os.path.dirname(
+    /// os.path.abspath(path)), mesh)` makes it.
+    pub fn mesh_path(&self, body: &Body) -> Option<PathBuf> {
+        let mesh = body.mesh.as_ref()?;
+        let base = match &self.path {
+            Some(p) => absolute(p).parent().map(FsPath::to_path_buf).unwrap_or_default(),
+            None => std::env::current_dir().unwrap_or_default(),
+        };
+        Some(base.join(mesh))
+    }
+}
+
+/// `os.path.abspath`: joined to the working directory and normalised
+/// lexically (`.` dropped, `..` taking off the part before it), without
+/// resolving links.
+pub fn absolute(p: &FsPath) -> PathBuf {
+    let joined = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().unwrap_or_default().join(p) };
+    let mut out = PathBuf::new();
+    for c in joined.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            c => out.push(c.as_os_str()),
+        }
+    }
+    out
+}

@@ -46,6 +46,15 @@ involve-output = { path = "crates/output" }
 involve-viewer = { path = "crates/viewer" }
 involve-cli = { path = "crates/cli" }
 
+[profile.dev]
+# Optimised a little even in development (rung R.1): the tests read every
+# scene and mesh of the workspace (2.2 GB of STL), and from R.3 on they run
+# the solver over whole strokes.  Unoptimised, the mesh oracle took 107 s,
+# most of it the tests' own SHA-256 and the merge's hashing; at opt-level 1
+# it is a few times faster, with debug assertions, overflow checks and
+# debug info all kept.
+opt-level = 1
+
 [profile.release]
 # One static file per platform (RUST-GOAL.md, ground rule 6): no debug
 # info shipped, symbols stripped, one codegen unit so a build from a tag
