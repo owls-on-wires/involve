@@ -35,7 +35,8 @@ start check `guides_on_mesh` until its exporter writes the meshes it states
 `involve serve` lists every run and scene under its roots; the viewer is
 compiled into the binary.  Rung R.8 did exactly this in an empty root
 (chroot: the binary, mk2's motor-cycle scene and its meshes, nothing
-else): the run took 4.7 s and wrote the dynamically linked build's arrays
+else): the run took 2.8 s with the release binary (4.7 s with the
+earlier musl build) and wrote the dynamically linked build's arrays
 to the bit, and the server answered every endpoint, its first frame chunk
 0.10 s after the first request.
 
