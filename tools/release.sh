@@ -77,7 +77,9 @@ for target in $targets; do
         test -x \$b
         file \$b
         file \$b | grep -Eq 'static(-pie)? linked'
-        /usr/bin/ldd \$b 2>&1 | grep -Eq 'statically linked|not a dynamic executable'
+        # (ldd exits 1 on a static binary of another architecture: its
+        # words are the check, not its status)
+        { /usr/bin/ldd \$b 2>&1 || true; } | grep -Eq 'statically linked|not a dynamic executable'
         $run \$b version | tee '$work/version.$tv'
         grep -q '^commit $commit\$' '$work/version.$tv'
         grep -q '^target $target\$' '$work/version.$tv'
