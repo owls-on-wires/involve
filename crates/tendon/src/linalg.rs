@@ -13,13 +13,17 @@
 //! between them was of order 1e7 N; the least-norm direction keeps the
 //! split where the predictor left it.
 //!
-//! The pivot rows are chosen as getrf chooses them (the largest magnitude
-//! in the column, the first of equals), so the ratio read is the same
-//! ratio; the arithmetic of the elimination is not NumPy's to the bit
-//! (the reference's is LAPACK's blocked kernel), which RUST-GOAL.md's
-//! comparison tolerances cover: two correct solves of one Newton system
-//! agree to roundoff, and the step converges to `NEWTON_TOL` either way.
+//! The LU is SciPy's to the bit ([`crate::openblas`], rung R.6): the same
+//! pivots, the same factor, the same solution, so the pivot ratio read is
+//! the same ratio and the direction the same direction.  Before R.6 it was
+//! the textbook elimination, equal to roundoff only; on mk2's steps, which
+//! run close to `NEWTON_MAX`, that roundoff decided whether a step was
+//! halved (rung R.4's record).  The least-norm solve is nalgebra's SVD,
+//! not LAPACK's `gelsd`: it agrees with NumPy's to roundoff only, and a
+//! run that takes it can leave the reference's path (the design record,
+//! R.6).
 
+use crate::openblas;
 use involve_geom::consts::SINGULAR_PIVOT;
 use nalgebra::{DMatrix, DVector};
 
@@ -57,71 +61,29 @@ pub fn newton_dir(j: &[f64], r: &[f64]) -> Result<(Vec<f64>, How), NoDirection> 
 
 /// The LU solve, or None when the factor marks the matrix singular
 /// (SINGULAR_PIVOT) or holds anything not finite (`np.all(np.isfinite(lu))`).
+/// The factor and the solve are `openblas::getrf` / `getrs`: SciPy's own
+/// arithmetic, to the bit (rung R.6), so the pivot ratio read and the
+/// direction returned are the reference's.
 fn lu_solve(a: &DMatrix<f64>, b: &DVector<f64>) -> Option<Vec<f64>> {
     let n = a.nrows();
-    // getrf: column by column, the row of the largest |a| at or below the
-    // diagonal (the first of equals) swapped up, the column below scaled by
-    // the pivot, the trailing block updated.
-    let mut lu = a.clone();
-    let mut perm: Vec<usize> = (0..n).collect();
-    for k in 0..n {
-        let mut p = k;
-        let mut best = lu[(k, k)].abs();
-        for i in k + 1..n {
-            let v = lu[(i, k)].abs();
-            if v > best || (best.is_nan() && !v.is_nan()) {
-                best = v;
-                p = i;
-            }
-        }
-        if p != k {
-            lu.swap_rows(p, k);
-            perm.swap(p, k);
-        }
-        let piv = lu[(k, k)];
-        if piv != 0.0 {
-            for i in k + 1..n {
-                lu[(i, k)] /= piv;
-            }
-        }
-        for i in k + 1..n {
-            let l = lu[(i, k)];
-            if l != 0.0 {
-                for c in k + 1..n {
-                    let u = lu[(k, c)];
-                    lu[(i, c)] -= l * u;
-                }
-            }
-        }
-    }
+    // nalgebra stores column-major, as LAPACK does
+    let mut lu: Vec<f64> = a.as_slice().to_vec();
+    let mut ipiv = vec![0usize; n];
+    openblas::getrf(&mut lu, n, &mut ipiv);
     if lu.iter().any(|v| !v.is_finite()) {
         return None;
     }
     let (mut dmin, mut dmax) = (f64::INFINITY, 0.0f64);
     for k in 0..n {
-        let d = lu[(k, k)].abs();
+        let d = lu[k + k * n].abs();
         dmin = dmin.min(d);
         dmax = dmax.max(d);
     }
     if !(dmin > SINGULAR_PIVOT * dmax) {
         return None;
     }
-    // forward (unit lower) and back substitution on the permuted right side
-    let mut x: Vec<f64> = perm.iter().map(|&i| b[i]).collect();
-    for i in 0..n {
-        let mut s = x[i];
-        for c in 0..i {
-            s -= lu[(i, c)] * x[c];
-        }
-        x[i] = s;
-    }
-    for i in (0..n).rev() {
-        let mut s = x[i];
-        for c in i + 1..n {
-            s -= lu[(i, c)] * x[c];
-        }
-        x[i] = s / lu[(i, i)];
-    }
+    let mut x: Vec<f64> = b.iter().cloned().collect();
+    openblas::getrs(&lu, n, &ipiv, &mut x);
     Some(x)
 }
 

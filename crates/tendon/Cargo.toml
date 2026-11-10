@@ -12,9 +12,10 @@ workspace = true
 [dependencies]
 involve-scene.workspace = true
 involve-geom.workspace = true
-# The Newton step's dense solve (RUST-GOAL.md's crate table; the choice
-# recorded in R.0 and confirmed in R.3): LU with partial pivoting, as
-# scipy.linalg.lu_factor (LAPACK getrf), whose U diagonal gives the pivot
-# ratio SINGULAR_PIVOT reads, and the SVD for np.linalg.lstsq's least-norm
-# step.  Pure Rust; `std` only (no macros crate, no BLAS).
+# The Newton step's least-norm solve (RUST-GOAL.md's crate table; the
+# choice recorded in R.0 and confirmed in R.3): the SVD for np.linalg.lstsq's
+# least-norm step when the Jacobian is singular (SINGULAR_PIVOT).  The LU is
+# no longer nalgebra's arithmetic since rung R.6: `openblas.rs` computes it
+# as SciPy's OpenBLAS does, to the bit (the matrix is still held in a
+# DMatrix).  Pure Rust; `std` only (no macros crate, no BLAS).
 nalgebra = { version = "=0.34.1", default-features = false, features = ["std"] }
