@@ -1,0 +1,96 @@
+//! The rung R.3 reference runs (RUST-GOAL.md's ladder: T.1's hang,
+//! capstan, tackle, drum and stop scenes, and test_T_1_step's half- and
+//! double-step runs of them) run through the library: each must run to its
+//! end with the reference's step count, frame count and halvings
+//! (summary.md's "N steps of h s (H halved), I Newton iterations, F
+//! frames"; RUST-GOAL.md's step outcome: a reference with no halving needs
+//! none).  The Newton iterations are printed beside the reference's.  The
+//! arrays themselves - every q and tension at every frame within 1e-6
+//! relative or 1e-9 absolute - are held by involve-py/tools/
+//! compare_reference.py --rung R.3, which reads both npz files with NumPy.
+//!
+//! The reference set (involve-py/out/reference, git-ignored, frozen by
+//! tools/freeze_reference.py) is found there or at INVOLVE_REFERENCE; when
+//! it is missing the test fails with how to make it, unless
+//! INVOLVE_NO_ORACLE is set (CI, which has no Python), where it is skipped.
+
+use std::path::PathBuf;
+
+use involve_scene::Scene;
+
+fn reference_root() -> Option<PathBuf> {
+    if std::env::var_os("INVOLVE_NO_ORACLE").is_some() {
+        return None;
+    }
+    let root = std::env::var_os("INVOLVE_REFERENCE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../involve-py/out/reference"));
+    assert!(
+        root.join("T1").is_dir(),
+        "no reference set at {}: cd involve-py && python3 tools/freeze_reference.py --only T1 (or set \
+         INVOLVE_REFERENCE; INVOLVE_NO_ORACLE=1 skips)",
+        root.display()
+    );
+    Some(root)
+}
+
+/// (steps, halvings, Newton iterations, frames) from a summary.md.
+fn counts(text: &str) -> (usize, usize, usize, usize) {
+    let line = text.lines().find(|l| l.contains("mode tendon: ")).expect("a mode tendon line");
+    let nums: Vec<usize> = line
+        .split(|c: char| !c.is_ascii_digit() && c != '.' && c != 'e' && c != '-')
+        .filter_map(|w| w.parse::<usize>().ok())
+        .collect();
+    // "<steps> steps of <h> s (<halved> halved), <iters> Newton iterations, <frames> frames"
+    (nums[0], nums[1], nums[2], nums[3])
+}
+
+const R3: [&str; 10] = [
+    "hang_",
+    "capstan_",
+    "tackle_",
+    "drum_",
+    "stop",
+    "step_hang_",
+    "step_capstan_",
+    "step_tackle_",
+    "step_drum_",
+    "step_stop_",
+];
+
+#[test]
+fn r3_reference_runs_step_as_the_reference() {
+    let Some(root) = reference_root() else {
+        eprintln!("SKIPPED: INVOLVE_NO_ORACLE is set");
+        return;
+    };
+    let mut names: Vec<String> = std::fs::read_dir(root.join("T1"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| R3.iter().any(|p| if p.ends_with('_') { n.starts_with(p) } else { n == p }))
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 30, "{names:?}");
+    for n in &names {
+        let dir = root.join("T1").join(n);
+        let sc = Scene::load(dir.join("scene.json")).unwrap();
+        let r = involve_tendon::run(&sc, None, None).unwrap();
+        assert!(r.error.is_none(), "{n}: {:?}", r.error);
+        let (steps, halved, iters, frames) = counts(&std::fs::read_to_string(dir.join("summary.md")).unwrap());
+        let c = r.solver.counters;
+        println!(
+            "{n}: steps {} / {steps}, halved {} / {halved}, Newton {} / {iters}, frames {} / {frames}",
+            c.steps,
+            c.halvings,
+            c.newton_iters,
+            r.frames.len()
+        );
+        assert_eq!(r.frames.len(), frames, "{n}");
+        assert_eq!(c.steps, steps, "{n}");
+        if halved == 0 {
+            assert_eq!(c.halvings, 0, "{n}: halved where the reference accepted every step");
+        } else {
+            assert!((c.halvings as f64 - halved as f64).abs() <= 0.01 * halved as f64, "{n}");
+        }
+    }
+}

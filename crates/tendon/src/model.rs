@@ -1,0 +1,543 @@
+//! The tendon mode's model of a scene: `TendonSolver.__init__` and
+//! `_compile` / `_lay` of `involve-py/involve/tendon.py`.
+//!
+//! Bodies on tier-1 joints, one coordinate each (a slide's travel along its
+//! axis in m, a hinge's angle about its axis through its position in rad,
+//! right-handed; q = 0 is the scene's pose).  A moving body's generalized
+//! mass is its mass on a slide and its inertia about the axis through its
+//! position on a hinge (the parallel-axis term from its centre of mass).
+//! Drives prescribe a coordinate (`angle`: a table, `velocity`: a rate);
+//! stops are two face guides whose gap is their geometry; slide friction
+//! is Coulomb against the joint's reaction across its axis, mu from the
+//! friction table of the body's material and its parent's.  Cables are
+//! routes of nodes ([`involve_geom::route`]); each segment has its own rest
+//! length, laid at t = 0 from the route's own length at its pretension
+//! (`_lay`).
+//!
+//! Rung R.3 ports the prescribed drives.  What rung R.4 brings - the motor,
+//! the no-back, `duty_cap`, a joint's `drag` and a hinge's thrust bearing -
+//! is refused here with a message naming that rung, never run without its
+//! physics; so is a mass taken from a mesh's volume (trimesh's mass
+//! properties), which no reference scene of R.3 uses.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use involve_geom::consts::STEP;
+use involve_geom::num::{M3, V3, dot, matmul, matvec, transpose};
+use involve_geom::pose::{Frame, Joint, unit};
+use involve_geom::route::{self, Circle, NodeGeom, RouteNode};
+use involve_scene::tendons::{NodeKind, TendonPretension};
+use involve_scene::{DriveKind, Kind, Scene};
+
+use crate::Error;
+
+/// One body: its frame and joint, its mass about the joint
+/// (`tendon._B`).
+#[derive(Clone, Debug)]
+pub struct Body {
+    /// The scene's name.
+    pub name: String,
+    /// Its index in the scene's bodies (and the poses).
+    pub i: usize,
+    /// The scene's kind (`driven` is a hinge whose angle is prescribed).
+    pub kind: Kind,
+    /// Its joint, pose at q = 0 and coordinate index.
+    pub frame: Frame,
+    /// The scene's quaternion (x, y, z, w), as written: the trajectory's
+    /// orientation at q = 0.
+    pub q0: [f64; 4],
+    /// Mass (kg; 0 when the scene gives none).
+    pub mass: f64,
+    /// Centre of mass, body frame.
+    pub com: V3,
+    /// Generalized mass: the mass (slide), the inertia about the axis
+    /// (hinge), 0 (fixed).
+    pub gmass: f64,
+    /// Its material (the friction table's).
+    pub material: String,
+    /// Its mesh's path, if it has one (the route monitor's, rung R.5).
+    pub mesh: Option<PathBuf>,
+}
+
+impl Body {
+    /// The coordinate's index, if the body moves.
+    pub fn dof(&self) -> Option<usize> {
+        self.frame.dof
+    }
+
+    /// A slide (as opposed to a hinge or a fixed body).
+    pub fn is_slide(&self) -> bool {
+        self.frame.joint == Joint::Slide
+    }
+}
+
+/// A prescribed coordinate: `angle`'s table or `velocity`'s rate.
+#[derive(Clone, Debug)]
+pub enum Prescribed {
+    /// q(t) by `np.interp` over the table (clamped at its ends).
+    Table {
+        /// The times (s).
+        t: Vec<f64>,
+        /// The coordinate's values (rad or m).
+        q: Vec<f64>,
+    },
+    /// q(t) = rate x t.
+    Velocity(f64),
+}
+
+impl Prescribed {
+    /// The coordinate at time t.
+    pub fn at(&self, t: f64) -> f64 {
+        match self {
+            Prescribed::Table { t: tt, q } => crate::interp::interp(t, tt, q),
+            Prescribed::Velocity(v) => v * t,
+        }
+    }
+}
+
+/// A joint's friction row (`TendonSolver.fric`'s entry): a slide on its
+/// parent (or the world), mu against its reaction across the axis.
+#[derive(Clone, Debug)]
+pub struct Fric {
+    /// The body's index.
+    pub body: usize,
+    /// Its parent's index, if it slides on a body.
+    pub parent: Option<usize>,
+    /// The friction coefficient.
+    pub mu: f64,
+    /// A constant Coulomb bound (rung R.4; zero in R.3).
+    pub drag: f64,
+    /// A hinge thrust bearing's radius (rung R.4; zero in R.3).
+    pub radius: f64,
+}
+
+/// A joint stop: two face guides on two bodies (`TendonSolver.stops`).
+#[derive(Clone, Debug)]
+pub struct Stop {
+    /// Face a's body.
+    pub a: usize,
+    /// Face b's body.
+    pub b: usize,
+    /// Face a's point, its body's frame.
+    pub pa: V3,
+    /// Face a's unit outward normal, its body's frame.
+    pub na: V3,
+    /// Face b's point, its body's frame.
+    pub pb: V3,
+    /// `A.face_a|B.face_b`, as tendon.npz's meta names it.
+    pub name: String,
+}
+
+/// One compiled cable (`_compile`'s dict and what `_lay` adds).
+#[derive(Clone, Debug)]
+pub struct Cable {
+    /// The cable's name.
+    pub name: String,
+    /// The route's nodes, each on its body.
+    pub nodes: Vec<RouteNode>,
+    /// Each node's type as the scene names it.
+    pub types: Vec<&'static str>,
+    /// Each node's capstan mu (a via's or wrap's from the friction table;
+    /// 0 at the ends).
+    pub mu: Vec<f64>,
+    /// The number of segments, nodes - 1.
+    pub k: usize,
+    /// Axial stiffness (N).
+    pub ea: f64,
+    /// Material damping (s).
+    pub beta: f64,
+    /// The cord's radius (m).
+    pub r: f64,
+    /// Breaking load (N), if given.
+    pub break_load: Option<f64>,
+    /// Safety factor on it.
+    pub sf: f64,
+    /// The pretension it is laid at.
+    pub pre: TendonPretension,
+    /// Laid slack (m).
+    pub slack: f64,
+    /// The global index of each inner node's material coordinate (K - 1).
+    pub sidx: Vec<usize>,
+    /// Each drum end's wound strain (node k, eps_w): the laid strain of its
+    /// segment.
+    pub eps_w: Vec<(usize, f64)>,
+    /// The material coordinate of the end of an end-drum's winding (the
+    /// route's rest length plus the wound cord's).
+    pub stot: Option<f64>,
+    /// The material coordinates at the lay (K + 1).
+    pub s_lay: Vec<f64>,
+    /// The strains at the lay.
+    pub eps0: Vec<f64>,
+}
+
+impl Cable {
+    /// The wound strain of the drum at node k.
+    pub fn eps_w_at(&self, k: usize) -> f64 {
+        self.eps_w.iter().find(|(kk, _)| *kk == k).map(|(_, e)| *e).unwrap_or(0.0)
+    }
+}
+
+/// The scene's model, as `TendonSolver.__init__` builds it before the lay.
+#[derive(Clone, Debug)]
+pub struct Model {
+    /// Every body of the scene, in its order.
+    pub bodies: Vec<Body>,
+    /// Their frames (the geometry's input), in the same order.
+    pub frames: Vec<Frame>,
+    /// The moving bodies' indices, in coordinate order.
+    pub dofs: Vec<usize>,
+    /// The generalized masses, one a coordinate.
+    pub m: Vec<f64>,
+    /// Gravity (m/s^2, world).
+    pub g: V3,
+    /// Each coordinate's prescription, if any.
+    pub pres: Vec<Option<Prescribed>>,
+    /// The friction rows.
+    pub fric: Vec<Fric>,
+    /// The stops.
+    pub stops: Vec<Stop>,
+    /// The cables.
+    pub cables: Vec<Cable>,
+    /// The number of inner nodes (the material coordinates the step solves).
+    pub ns: usize,
+    /// The loads: (body index, point in its frame, the table's times, and
+    /// the force's three columns).
+    pub loads: Vec<LoadTable>,
+    /// The step (s).
+    pub h: f64,
+    /// The residual a step is accepted at.
+    pub newton_tol: f64,
+    /// Newton iterations before a step is halved.
+    pub newton_max: usize,
+    /// The scene's file, as given (tendon.npz's meta).
+    pub scene_path: Option<String>,
+}
+
+/// An external load as arrays (`TendonSolver._load`'s table).
+#[derive(Clone, Debug)]
+pub struct LoadTable {
+    /// The loaded body.
+    pub body: usize,
+    /// Where, the body's frame (default its com).
+    pub point: V3,
+    /// The table's times.
+    pub t: Vec<f64>,
+    /// fx, fy, fz at those times (N, world).
+    pub f: [Vec<f64>; 3],
+}
+
+impl LoadTable {
+    /// The force at time t (`_load`).
+    pub fn at(&self, t: f64) -> V3 {
+        std::array::from_fn(|k| crate::interp::interp(t, &self.t, &self.f[k]))
+    }
+}
+
+fn not_ported(what: &str) -> Error {
+    Error::NotPorted(format!("{what}: not in the Rust engine yet (rung R.4 of involve-py/RUST-GOAL.md)"))
+}
+
+fn unit_or(v: V3) -> Result<V3, Error> {
+    unit(v).ok_or_else(|| Error::Scene("a zero direction".into()))
+}
+
+impl Model {
+    /// The model of `sc` (`TendonSolver.__init__` up to the lay), at the
+    /// step `step` if given (else the scene's settings, else `STEP`).
+    pub fn new(sc: &Scene, step: Option<f64>) -> Result<Model, Error> {
+        let td =
+            sc.tendons.as_ref().ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
+        let st = &td.settings;
+        let h = step.or(st.step).unwrap_or(STEP);
+        let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
+        let newton_max = match st.newton_max {
+            Some(n) if n < 0 => return Err(Error::Scene(format!("tendons.settings.newton_max {n} < 0"))),
+            Some(n) => n as usize,
+            None => involve_geom::consts::NEWTON_MAX,
+        };
+        // bodies and their coordinates
+        let mut bodies = Vec::with_capacity(sc.bodies.len());
+        let mut dofs = Vec::new();
+        for (i, b) in sc.bodies.iter().enumerate() {
+            let joint = match b.kind {
+                Kind::Slide => Joint::Slide,
+                Kind::Hinge | Kind::Driven => Joint::Hinge,
+                Kind::Fixed => Joint::Fixed,
+                Kind::Free => {
+                    return Err(Error::Scene(format!(
+                        "tendon mode: body {} is free - tier-1 joints only (slide, hinge, driven, fixed)",
+                        b.name
+                    )));
+                }
+            };
+            let dof = if joint == Joint::Fixed { None } else { Some(dofs.len()) };
+            let frame = Frame::new(joint, b.position, b.quaternion, b.axis, dof)
+                .map_err(|e| Error::Scene(format!("body {}: {e}", b.name)))?;
+            if b.mass.is_none() && b.density.is_some() && b.mesh.is_some() {
+                return Err(not_ported(&format!("body {}: a mass from its mesh and density", b.name)));
+            }
+            let mass = b.mass.unwrap_or(0.0);
+            let com = b.com.unwrap_or([0.0; 3]);
+            let inertia: M3 = b.inertia.unwrap_or([[0.0; 3]; 3]);
+            let gmass = match joint {
+                Joint::Hinge => {
+                    // a @ Iw @ a + m (d.d - (a.d)^2): the inertia about the axis through the body's
+                    // position, Iw = R0 I R0^T the inertia in the world, d = R0 com
+                    let a = frame.axis;
+                    let d = matvec(&frame.r0, com);
+                    let iw = matmul(&matmul(&frame.r0, &inertia), &transpose(&frame.r0));
+                    let ia: V3 = std::array::from_fn(|c| a[0] * iw[0][c] + a[1] * iw[1][c] + a[2] * iw[2][c]);
+                    dot(ia, a) + mass * (dot(d, d) - dot(a, d) * dot(a, d))
+                }
+                Joint::Slide => mass,
+                Joint::Fixed => 0.0,
+            };
+            if dof.is_some() {
+                dofs.push(i);
+            }
+            bodies.push(Body {
+                name: b.name.clone(),
+                i,
+                kind: b.kind,
+                frame,
+                q0: b.quaternion,
+                mass,
+                com,
+                gmass,
+                material: b.material.clone(),
+                mesh: sc.mesh_path(b),
+            });
+        }
+        let bi: HashMap<&str, usize> = bodies.iter().map(|b| (b.name.as_str(), b.i)).collect();
+        let body = |name: &str| -> Result<usize, Error> {
+            bi.get(name).copied().ok_or_else(|| Error::Scene(format!("unknown body {name:?}")))
+        };
+        let nq = dofs.len();
+        let m: Vec<f64> = dofs.iter().map(|&i| bodies[i].gmass).collect();
+        // drives
+        let mut pres: Vec<Option<Prescribed>> = vec![None; nq];
+        for d in &sc.drives {
+            let b = &bodies[body(&d.body)?];
+            let Some(i) = b.dof() else {
+                return Err(Error::Scene(format!("drive on {}: the body has no joint", d.body)));
+            };
+            match d.kind {
+                DriveKind::Angle => {
+                    // the table as arrays once (rung T.1: scene.piecewise converted the list on every
+                    // call); np.interp is the same linear interpolation, clamped at the ends
+                    let tab =
+                        d.angle.as_ref().ok_or_else(|| Error::Scene(format!("drive on {}: no angle table", d.body)))?;
+                    pres[i] = Some(Prescribed::Table {
+                        t: tab.iter().map(|r| r[0]).collect(),
+                        q: tab.iter().map(|r| r[1]).collect(),
+                    });
+                }
+                DriveKind::Velocity => {
+                    let v = d.velocity.ok_or_else(|| Error::Scene(format!("drive on {}: no velocity", d.body)))?;
+                    pres[i] = Some(Prescribed::Velocity(v));
+                }
+                DriveKind::Motor => {
+                    if !matches!(b.kind, Kind::Hinge | Kind::Driven) {
+                        return Err(Error::Scene(format!("motor on {}: a hinge", d.body)));
+                    }
+                    return Err(not_ported(&format!("the motor on {}", d.body)));
+                }
+            }
+        }
+        for &bi_ in &dofs {
+            let b = &bodies[bi_];
+            let i = b.dof().unwrap_or(0);
+            if b.kind == Kind::Driven && pres[i].is_none() {
+                return Err(Error::Scene(format!("body {}: driven without an angle drive", b.name)));
+            }
+            if b.gmass <= 0.0 && pres[i].is_none() {
+                return Err(Error::Scene(format!(
+                    "body {}: moves on its joint with no mass (or inertia about the axis)",
+                    b.name
+                )));
+            }
+        }
+        // joints: slide friction (R.3); a joint's drag, a hinge's thrust friction, the no-back and
+        // the duty cap are rung R.4's
+        let mut fric = Vec::new();
+        for j in &td.joints {
+            let b = &bodies[body(&j.body)?];
+            if j.noback.is_some() {
+                return Err(not_ported(&format!("noback on {}", b.name)));
+            }
+            if j.duty_cap.is_some() {
+                return Err(not_ported(&format!("duty_cap on {}", b.name)));
+            }
+            let drag = j.drag;
+            if drag < 0.0 {
+                return Err(Error::Scene(format!("drag on {}: >= 0", b.name)));
+            }
+            if !j.friction || b.dof().is_none() {
+                continue;
+            }
+            if b.is_slide() {
+                if j.parent.is_none() && drag == 0.0 {
+                    continue;
+                }
+                let p = match &j.parent {
+                    Some(n) => Some(body(n)?),
+                    None => None,
+                };
+                let mu = match (j.mu, p) {
+                    (Some(mu), _) => mu,
+                    (None, Some(p)) => sc.mu(&b.material, &bodies[p].material),
+                    (None, None) => 0.0,
+                };
+                if drag > 0.0 {
+                    return Err(not_ported(&format!("the drag on {}", b.name)));
+                }
+                if mu > 0.0 {
+                    fric.push(Fric { body: b.i, parent: p, mu, drag, radius: 0.0 });
+                }
+            } else {
+                let mu = j.mu.unwrap_or(0.0);
+                if mu > 0.0 && !(j.radius > 0.0) {
+                    return Err(Error::Scene(format!(
+                        "hinge friction on {}: mu with a radius > 0 (the thrust bearing's)",
+                        b.name
+                    )));
+                }
+                if j.parent.is_some() {
+                    return Err(Error::Scene(format!("hinge friction on {}: against the world (no parent)", b.name)));
+                }
+                if mu > 0.0 || drag > 0.0 {
+                    return Err(not_ported(&format!("the hinge friction (drag, thrust bearing) on {}", b.name)));
+                }
+            }
+        }
+        // stops: two face guides
+        let mut stops = Vec::new();
+        for s in &sc.scenario.stops {
+            let (ba, bb) = (body(&s.body_a)?, body(&s.body_b)?);
+            let face = |bi_: usize, name: &str| {
+                sc.bodies[bi_].guides.iter().find(|g| g.name.as_deref() == Some(name) && g.is_face()).ok_or_else(|| {
+                    Error::Scene(format!("stop: body {} has no face guide named {name:?}", sc.bodies[bi_].name))
+                })
+            };
+            let (fa, fb) = (face(ba, &s.face_a)?, face(bb, &s.face_b)?);
+            let na = unit_or(fa.face_normal().unwrap_or([0.0; 3]))?;
+            let nb = unit_or(fb.face_normal().unwrap_or([0.0; 3]))?;
+            if dot(matvec(&bodies[ba].frame.r0, na), matvec(&bodies[bb].frame.r0, nb)) > -0.999 {
+                return Err(Error::Scene(format!(
+                    "stop {}.{}|{}.{}: the faces do not face each other (normals not opposed)",
+                    s.body_a, s.face_a, s.body_b, s.face_b
+                )));
+            }
+            stops.push(Stop {
+                a: ba,
+                b: bb,
+                pa: fa.point,
+                na,
+                pb: fb.point,
+                name: format!("{}.{}|{}.{}", s.body_a, s.face_a, s.body_b, s.face_b),
+            });
+        }
+        // loads
+        let mut loads = Vec::new();
+        for ld in &sc.scenario.loads {
+            let b = body(&ld.body)?;
+            loads.push(LoadTable {
+                body: b,
+                point: ld.point.unwrap_or(bodies[b].com),
+                t: ld.force.iter().map(|r| r[0]).collect(),
+                f: std::array::from_fn(|k| ld.force.iter().map(|r| r[k + 1]).collect()),
+            });
+        }
+        // cables
+        let mut cables = Vec::with_capacity(td.cables.len());
+        let mut ns = 0;
+        for c in &td.cables {
+            let mut nodes = Vec::with_capacity(c.nodes.len());
+            let mut types = Vec::with_capacity(c.nodes.len());
+            let mut mu = Vec::with_capacity(c.nodes.len());
+            for n in &c.nodes {
+                let b = body(&n.body)?;
+                let geom = match &n.kind {
+                    NodeKind::End { normal } => NodeGeom::End { p: n.point, normal: normal.map(unit_or).transpose()? },
+                    NodeKind::Via { normal, turns } => {
+                        NodeGeom::Via { p: n.point, normal: normal.map(unit_or).transpose()?, turns: *turns }
+                    }
+                    NodeKind::Wrap { axis, reference, radius, turns } => NodeGeom::Wrap {
+                        circle: Circle::new(n.point, *axis, *reference, *radius)
+                            .map_err(|e| Error::Scene(format!("tendon {}: {e}", c.name)))?,
+                        turns: *turns,
+                    },
+                    NodeKind::Drum { axis, reference, radius, pitch, anchor, z, wound } => NodeGeom::Drum {
+                        circle: Circle::new(n.point, *axis, *reference, *radius)
+                            .map_err(|e| Error::Scene(format!("tendon {}: {e}", c.name)))?,
+                        winding: route::winding(*radius, *pitch, *anchor, *z, *wound),
+                    },
+                };
+                let material = n.material.clone().unwrap_or_else(|| bodies[b].material.clone());
+                mu.push(match n.kind {
+                    NodeKind::Via { .. } | NodeKind::Wrap { .. } => sc.mu(&c.material, &material),
+                    _ => 0.0,
+                });
+                types.push(n.kind.name());
+                nodes.push(RouteNode { body: b, geom });
+            }
+            let k = nodes.len() - 1;
+            cables.push(Cable {
+                name: c.name.clone(),
+                nodes,
+                types,
+                mu,
+                k,
+                ea: c.ea,
+                beta: c.damping,
+                r: c.diameter / 2.0,
+                break_load: c.break_load,
+                sf: c.safety_factor,
+                pre: c.pretension.clone(),
+                slack: c.slack,
+                sidx: (ns..ns + k - 1).collect(),
+                eps_w: Vec::new(),
+                stot: None,
+                s_lay: Vec::new(),
+                eps0: Vec::new(),
+            });
+            ns += k - 1;
+        }
+        Ok(Model {
+            frames: bodies.iter().map(|b| b.frame.clone()).collect(),
+            bodies,
+            dofs,
+            m,
+            g: sc.scenario.gravity,
+            pres,
+            fric,
+            stops,
+            cables,
+            ns,
+            loads,
+            h,
+            newton_tol,
+            newton_max,
+            scene_path: sc.path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+        })
+    }
+
+    /// The number of coordinates.
+    pub fn nq(&self) -> usize {
+        self.dofs.len()
+    }
+
+    /// The index of segment j of `cable` in the flat segment arrays
+    /// (`TendonSolver.seg_index`).
+    pub fn seg_index(&self, cable: &str, j: usize) -> Option<usize> {
+        let mut n = 0;
+        for c in &self.cables {
+            if c.name == cable {
+                return Some(n + j);
+            }
+            n += c.k;
+        }
+        None
+    }
+}

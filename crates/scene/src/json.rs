@@ -563,6 +563,36 @@ pub fn py_float_json(x: f64) -> String {
     }
 }
 
+/// Python's `format(x, ".<p>g")` (and `"%.<p>g" % x`): `p` significant
+/// digits (at least 1), fixed notation when the decimal exponent of the
+/// rounded value is in [-4, p), else `d.ddde+XX`; trailing zeros and a
+/// bare point dropped; `nan`, `inf`, `-inf`.  The summary's numbers
+/// (`{:.6g}`) and the messages' (`{:.3g}`).  Both languages round the
+/// exact binary value to the nearest decimal, a tie to even.
+pub fn py_format_g(x: f64, p: usize) -> String {
+    if x.is_nan() {
+        return "nan".into();
+    }
+    if x.is_infinite() {
+        return if x > 0.0 { "inf".into() } else { "-inf".into() };
+    }
+    let p = p.max(1);
+    if x == 0.0 {
+        return if x.is_sign_negative() { "-0".into() } else { "0".into() };
+    }
+    let sci = format!("{:.*e}", p - 1, x);
+    let (mant, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let exp: i32 = exp.parse().unwrap_or(0);
+    let strip = |s: &str| -> String {
+        if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s.to_string() }
+    };
+    if exp >= -4 && exp < p as i32 {
+        strip(&format!("{:.*}", (p as i32 - 1 - exp) as usize, x))
+    } else {
+        format!("{}e{}{:02}", strip(mant), if exp < 0 { '-' } else { '+' }, exp.abs())
+    }
+}
+
 /// Python's `repr(x)` of a finite float (`float_repr_style` 'short',
 /// `PyOS_double_to_string(x, 'r', 0, Py_DTSF_ADD_DOT_0)`).
 ///
@@ -737,5 +767,25 @@ mod tests {
     fn string_escapes_as_python() {
         let v = Json::Str("q\"b\\\u{7f}\u{1}\u{1f600}/".into());
         assert_eq!(dumps(&v, &DumpOptions::compact()), r#""q\"b\\\u007f\u0001\ud83d\ude00/""#);
+    }
+
+    #[test]
+    fn format_g_as_python() {
+        for (x, p, want) in [
+            (0.0001, 6, "0.0001"),
+            (5e-05, 6, "5e-05"),
+            (0.0002, 6, "0.0002"),
+            (1234567.0, 6, "1.23457e+06"),
+            (0.000769889123, 6, "0.000769889"),
+            (5.10986e-23, 6, "5.10986e-23"),
+            (-3.25, 3, "-3.25"),
+            (100.0, 3, "100"),
+            (1000.0, 3, "1e+03"),
+            (9.9996, 4, "10"),
+            (0.0, 6, "0"),
+            (1.5e-7, 3, "1.5e-07"),
+        ] {
+            assert_eq!(py_format_g(x, p), want, "{x} .{p}g");
+        }
     }
 }

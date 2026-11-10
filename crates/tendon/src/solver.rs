@@ -1,0 +1,986 @@
+//! The step: `TendonSolver._geometry` (through [`involve_geom::route`]),
+//! `_evaluate`, `_system`, `_solve_held`, `step`, `_commit` and the
+//! readings (`tstate`, `energy`) of `involve-py/involve/tendon.py`.
+//!
+//! **The unknowns** of a step of h from (q0, v0, s0) are x = (v_free, s,
+//! lam, f): the free coordinates' velocities at the step's end, every
+//! inner node's material coordinate, each stop's force and each friction
+//! row's force.  q1 = q0 + h v1 (backward Euler), a prescribed
+//! coordinate's q1 its table's value at t1 and its v1 the difference over
+//! h.  **The rows**, each in N (or N m):
+//!
+//! - momentum, one a free coordinate: `m (v1 - v0) / h - Q(q1, v1, s, lam,
+//!   f) = 0`, Q the cords' generalized force (their energy's gradient: `-P
+//!   G` on the lengths, the conjugate `N dL0` on a drum's rest length),
+//!   gravity, the loads, the stops' `Jg^T lam` and the friction's `Jf^T f`;
+//! - a node's capstan law, one an inner node: the cord holds while the
+//!   tension ratio `P[k-1] / P[k]` is within `e^(+-mu theta)`, else it
+//!   slides with the ratio at the bound - `ds - max(0, ds + gam a) +
+//!   max(0, -ds + gam b) = 0` with `a = P[k-1] - e P[k] - NODE_DRAG ds / h`,
+//!   `b = P[k] - e P[k-1] + NODE_DRAG ds / h` (scaled by 1 / gam, gam the
+//!   node's compliance `min(L0) / EA`); a node with both segments slack
+//!   holds (`ds = 0`);
+//! - a stop's: `min(g - g_ref, gam_g lam) = 0`, `g_ref` the roundoff gap a
+//!   seated stop holds (`GAP_HOLD`);
+//! - a friction row's: `f = clip(f - k v_rel, -N, N)` written piecewise;
+//!   a row whose joint has no free coordinate is `f = 0`.
+//!
+//! **Signs.**  A segment's tension P is positive in tension and never
+//! negative (a cord never pushes).  A stop's gap g is face a's normal
+//! dotted with face b's point less face a's: positive open; its force,
+//! lam, is never negative and pushes them apart along that normal.  A node's material coordinate
+//! s grows from the cable's first node toward its last; ds > 0 is cord
+//! passing a node toward the end of the route.
+//!
+//! **Newton.**  Semi-smooth Newton on these rows with the analytic
+//! Jacobian (Gauss-Newton on the cords: the geometric stiffness T d2l/dq2
+//! left out of the Jacobian, never out of the forces), started from the
+//! predictor (the last step's rates carried on), with a backtracking line
+//! search on |R|^2 whose accepted trial's evaluation is the next
+//! iteration's, the least-norm direction where the Jacobian is singular
+//! (`SINGULAR_PIVOT`), and the step halved, up to `HALVINGS` times, when
+//! it does not converge in `newton_max` iterations or a trial meets a
+//! segment of non-positive rest length.  Each piece's reason is in the
+//! design record of INVOLVE-GOAL.md (rungs T.1, T.2, 5.2) and at its
+//! constant in `involve_geom::consts`.
+
+use involve_geom::consts::{GAP_HOLD, HALVINGS, NODE_DRAG};
+use involve_geom::num::{V3, add, dot, matvec, norm, pairwise_sum, scale, sub};
+use involve_geom::pose::Pose;
+use involve_geom::route::{self, CableGeometry, Refs, Warm};
+use involve_scene::tendons::TendonPretension;
+
+use crate::Error;
+use crate::linalg::{How, newton_dir};
+use crate::model::{Cable, Model};
+
+/// The energy accounts' names, in tendon.npz's order (`ENERGY_KEYS`).
+pub const ENERGY_KEYS: [&str; 8] = ["in", "node", "damp", "slide", "kinetic", "elastic", "start", "balance"];
+
+/// One cable's state at an evaluation (`_evaluate`'s `segs` entry).
+#[derive(Clone, Debug)]
+pub struct Seg {
+    /// Each segment's tension (N).
+    pub p: Vec<f64>,
+    /// dP/dq, K rows of nq.
+    pub dpdq: Vec<f64>,
+    /// dP/ds, K rows of ns.
+    pub dpds: Vec<f64>,
+    /// The force conjugate to each segment's rest length (the elastic
+    /// part's `Pel (1 + eps / 2)` and the damping's `D (1 + eps)`).
+    pub n: Vec<f64>,
+    /// Each segment's strain.
+    pub eps: Vec<f64>,
+    /// Each segment's rest length (m).
+    pub l0: Vec<f64>,
+    /// Each segment's damping part of P (N).
+    pub d: Vec<f64>,
+    /// Each segment's length (m).
+    pub ell: Vec<f64>,
+}
+
+/// Everything at one evaluation (`_evaluate`'s dict, and what `_system`
+/// adds).
+#[derive(Clone, Debug)]
+pub struct Eval {
+    /// Every cable's route.
+    pub geo: Vec<CableGeometry>,
+    /// Every body's pose.
+    pub poses: Vec<Pose>,
+    /// Every cable's segments.
+    pub segs: Vec<Seg>,
+    /// The cords' generalized force.
+    pub qc: Vec<f64>,
+    /// d(cords' force)/dq, nq x nq (the motor's dQ/dq on its diagonal).
+    pub kqq: Vec<f64>,
+    /// d(cords' force)/ds, nq x ns.
+    pub kqs: Vec<f64>,
+    /// Gravity and the loads.
+    pub qe: Vec<f64>,
+    /// The motors' torques (rung R.4: zero).
+    pub qm: Vec<f64>,
+    /// d(external force)/dv on the diagonal.
+    pub dqv: Vec<f64>,
+    /// Each stop's gap (m).
+    pub g: Vec<f64>,
+    /// d(gap)/dq, nstop x nq.
+    pub jg: Vec<f64>,
+    /// Each friction row's relative-rate coefficients, nfr x nq.
+    pub jf: Vec<f64>,
+    /// Each friction row's bound (N).
+    pub nf: Vec<f64>,
+    /// The total generalized force.
+    pub qtot: Vec<f64>,
+    /// The cords' elastic energy (J), the wound cord's included.
+    pub u: f64,
+    /// The cords' force on each body (N, world).
+    pub f3: Vec<V3>,
+    /// The step's end values the evaluation was made at.
+    pub v1: Vec<f64>,
+    /// The coordinates.
+    pub q1: Vec<f64>,
+    /// The inner nodes' material coordinates.
+    pub s1: Vec<f64>,
+    /// The stops' forces.
+    pub lam: Vec<f64>,
+    /// The friction forces.
+    pub ff: Vec<f64>,
+}
+
+/// A step's context (`_solve_held`'s ctx).
+struct Ctx {
+    free: Vec<usize>,
+    presi: Vec<usize>,
+    qp: Vec<f64>,
+    vp: Vec<f64>,
+    h: f64,
+    t1: f64,
+    gref: Vec<f64>,
+}
+
+/// The tendon arrays of one instant (`TendonSolver.tstate`), flat in
+/// tendon.npz's order.
+#[derive(Clone, Debug)]
+pub struct TState {
+    /// Time (s).
+    pub t: f64,
+    /// Coordinates.
+    pub q: Vec<f64>,
+    /// Their rates.
+    pub v: Vec<f64>,
+    /// The inner nodes' material coordinates.
+    pub s: Vec<f64>,
+    /// Their slide from the lay.
+    pub slide: Vec<f64>,
+    /// Every segment's tension.
+    pub tension: Vec<f64>,
+    /// Every segment's length.
+    pub length: Vec<f64>,
+    /// Every segment's rest length.
+    pub rest: Vec<f64>,
+    /// Every node's turn (K + 1 a cable).
+    pub theta: Vec<f64>,
+    /// Every drum's wound length.
+    pub wound: Vec<f64>,
+    /// The prescribed coordinates' drive force (N or N m).
+    pub drive: Vec<f64>,
+    /// The stops' forces.
+    pub stop_force: Vec<f64>,
+    /// The stops' gaps.
+    pub stop_gap: Vec<f64>,
+    /// The friction rows' forces.
+    pub friction: Vec<f64>,
+    /// The energy accounts, `ENERGY_KEYS`' order.
+    pub energy: Vec<f64>,
+}
+
+/// The run's counters (summary.md's line).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counters {
+    /// Steps committed.
+    pub steps: usize,
+    /// Steps halved.
+    pub halvings: usize,
+    /// Newton iterations (each residual check counts one).
+    pub newton_iters: usize,
+    /// Newton directions found by the least-norm solve (SINGULAR_PIVOT).
+    pub least_norm: usize,
+}
+
+/// The tendon mode's solver for one scene (`TendonSolver`).
+pub struct Solver {
+    /// The model.
+    pub model: Model,
+    /// Time (s).
+    pub t: f64,
+    /// Coordinates.
+    pub q: Vec<f64>,
+    /// Their rates.
+    pub v: Vec<f64>,
+    /// Inner nodes' material coordinates.
+    pub s: Vec<f64>,
+    /// The same at the lay.
+    pub s_lay: Vec<f64>,
+    /// Stop forces.
+    pub lam: Vec<f64>,
+    /// Friction forces.
+    pub ff: Vec<f64>,
+    /// The last committed step's strains, a cable each (the damping's
+    /// rate).
+    eps_prev: Vec<Vec<f64>>,
+    /// The committed branch references, a cable each.
+    refs: Vec<Refs>,
+    /// The last evaluation's tangent points, a cable each (`_tan`).
+    warm: Vec<Warm>,
+    dv: Vec<f64>,
+    ds: Vec<f64>,
+    h_last: f64,
+    /// The energy accounts so far: in, node, damp, slide.
+    pub e_in: f64,
+    /// Dissipated at the nodes (J).
+    pub e_node: f64,
+    /// Dissipated in the cords' damping (J).
+    pub e_damp: f64,
+    /// Dissipated at the slides (J).
+    pub e_slide: f64,
+    /// Kinetic plus elastic energy at the start (J).
+    pub e0: f64,
+    /// The prescribed coordinates' drive forces at the last step (None
+    /// before the first: tstate's zeros).
+    pub drive_force: Option<Vec<f64>>,
+    /// The last committed evaluation.
+    pub last: Eval,
+    /// The counters.
+    pub counters: Counters,
+}
+
+fn zeros(n: usize) -> Vec<f64> {
+    vec![0.0; n]
+}
+
+impl Solver {
+    /// The solver for `model` at its lay (`TendonSolver.__init__` from
+    /// the geometry on).
+    pub fn new(model: Model) -> Result<Solver, Error> {
+        let nq = model.nq();
+        let mut q = zeros(nq);
+        for (i, p) in model.pres.iter().enumerate() {
+            if let Some(p) = p {
+                q[i] = p.at(0.0);
+            }
+        }
+        let nc = model.cables.len();
+        let mut sol = Solver {
+            t: 0.0,
+            v: zeros(nq),
+            s: Vec::new(),
+            s_lay: Vec::new(),
+            lam: zeros(model.stops.len()),
+            ff: zeros(model.fric.len()),
+            eps_prev: vec![Vec::new(); nc],
+            refs: vec![Vec::new(); nc],
+            warm: vec![Vec::new(); nc],
+            dv: zeros(nq),
+            ds: zeros(model.ns),
+            h_last: 0.0,
+            e_in: 0.0,
+            e_node: 0.0,
+            e_damp: 0.0,
+            e_slide: 0.0,
+            e0: 0.0,
+            drive_force: None,
+            last: empty_eval(),
+            counters: Counters::default(),
+            q,
+            model,
+        };
+        let (geo, poses) = sol.geometry(&sol.q.clone(), true);
+        sol.refs = geo.iter().map(|g| g.refs.clone()).collect();
+        sol.lay(&geo)?;
+        let (q, v, s, lam, ff) = (sol.q.clone(), sol.v.clone(), sol.s.clone(), sol.lam.clone(), sol.ff.clone());
+        let h = sol.model.h;
+        let ev = sol.evaluate(&q, &v, &s, &lam, &ff, h, 0.0, Some((geo, poses)), true)?;
+        sol.e0 = sol.kinetic() + ev.u;
+        sol.last = ev;
+        Ok(sol)
+    }
+
+    /// Every cable's route at q (`_geometry`): from the committed branch
+    /// (or chosen afresh at `init`) and the last evaluation's tangent
+    /// points, which it replaces.
+    fn geometry(&mut self, q: &[f64], init: bool) -> (Vec<CableGeometry>, Vec<Pose>) {
+        let frames = &self.model.frames;
+        let poses: Vec<Pose> = frames.iter().map(|f| f.pose(q)).collect();
+        let nq = self.model.nq();
+        let mut out = Vec::with_capacity(self.model.cables.len());
+        for (ci, c) in self.model.cables.iter().enumerate() {
+            let (refs, warm) = if init { (None, None) } else { (Some(&self.refs[ci][..]), Some(&self.warm[ci][..])) };
+            let cg = route::cable_geometry(&c.nodes, frames, &poses, nq, refs, warm);
+            self.warm[ci] = cg.warm.clone();
+            out.push(cg);
+        }
+        (out, poses)
+    }
+
+    /// The rest lengths from the route at t = 0 (`_lay`): each segment's
+    /// length over 1 + T0 / EA at its pretension, or the route's plus
+    /// `slack` shared in proportion; the material coordinates from them;
+    /// a drum's wound strain the laid strain of its segment.
+    fn lay(&mut self, geo: &[CableGeometry]) -> Result<(), Error> {
+        let mut s = Vec::new();
+        for (c, gc) in self.model.cables.iter_mut().zip(geo) {
+            let k = c.k;
+            let t0: Vec<f64> = match &c.pre {
+                TendonPretension::Uniform(p) => vec![*p; k],
+                TendonPretension::PerSegment(v) => v.clone(),
+            };
+            if t0.len() != k {
+                return Err(Error::Scene(format!("tendon {}: a pretension for each of its {k} segments", c.name)));
+            }
+            let ell = &gc.ell;
+            let mut l0: Vec<f64> = ell.iter().zip(&t0).map(|(l, t)| l / (1.0 + t / c.ea)).collect();
+            if c.slack != 0.0 {
+                let tot = pairwise_sum(ell);
+                l0 = ell.iter().map(|l| l * (1.0 + c.slack / tot)).collect();
+            }
+            c.eps_w = gc.drums.iter().map(|d| (d.k, t0[d.j] / c.ea)).collect();
+            let mut sn = Vec::with_capacity(k + 1);
+            sn.push(0.0);
+            let mut acc = 0.0;
+            for l in &l0 {
+                acc += l;
+                sn.push(acc);
+            }
+            // the drum ends' offsets: s_0(q) = wound(q) / (1 + eps_w) at a start drum, s_K(q) =
+            // S_tot - wound(q) / (1 + eps_w) at an end drum
+            if let Some(d) = gc.drums.iter().find(|d| d.k == 0) {
+                let w0 = d.wound / (1.0 + c.eps_w_at(0));
+                for v in &mut sn {
+                    *v += w0;
+                }
+            }
+            c.stot = gc.drums.iter().find(|d| d.k == k).map(|d| sn[k] + d.wound / (1.0 + c.eps_w_at(k)));
+            c.eps0 = ell.iter().zip(&l0).map(|(l, l0)| l / l0 - 1.0).collect();
+            s.extend_from_slice(&sn[1..k]);
+            c.s_lay = sn;
+        }
+        self.s_lay = s.clone();
+        self.s = s;
+        self.eps_prev = self.model.cables.iter().map(|c| c.eps0.clone()).collect();
+        Ok(())
+    }
+
+    /// The material coordinate at every node of cable c (`_s_nodes`).
+    fn s_nodes(c: &Cable, gc: &CableGeometry, s: &[f64]) -> Vec<f64> {
+        let inner: Vec<f64> = c.sidx.iter().map(|&i| s[i]).collect();
+        let start = gc.drums.iter().find(|d| d.k == 0).map(|d| (d.wound, c.eps_w_at(0)));
+        let end = gc.drums.iter().find(|d| d.k == c.k).map(|d| (d.wound, c.eps_w_at(c.k), c.stot.unwrap_or(0.0)));
+        route::s_nodes(&inner, start, end, c.s_lay[c.k])
+    }
+
+    /// Gravity and the loads on the coordinates (`_q_ext` less the motors,
+    /// rung R.4's): (Q, dQ/dv diagonal, Q_motor, dQ_motor/dq diagonal).
+    fn q_ext(&self, t: f64, poses: &[Pose]) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
+        let md = &self.model;
+        let nq = md.nq();
+        let mut q = zeros(nq);
+        for &bi in &md.dofs {
+            let b = &md.bodies[bi];
+            let i = b.dof().unwrap_or(0);
+            if b.is_slide() {
+                q[i] += b.mass * dot(md.g, b.frame.axis);
+            } else {
+                let d = matvec(&poses[bi].r, b.com);
+                q[i] += dot(b.frame.axis, involve_geom::num::cross(d, scale(b.mass, md.g)));
+            }
+        }
+        for ld in &md.loads {
+            let b = &md.bodies[ld.body];
+            let Some(i) = b.dof() else { continue };
+            let f = ld.at(t);
+            let x = poses[ld.body].point(ld.point);
+            // jac(b, x).T @ F: the one nonzero column dotted with F
+            q[i] += dot(b.frame.jac_col(x), f);
+        }
+        (q, zeros(nq), zeros(nq), zeros(nq))
+    }
+
+    /// A stop's gap, its Jacobian, and face b's point (`_stop_gap`).
+    fn stop_gap(&self, k: usize, poses: &[Pose]) -> (f64, Vec<f64>) {
+        let md = &self.model;
+        let st = &md.stops[k];
+        let (pa, pb) = (&poses[st.a], &poses[st.b]);
+        let xa = pa.point(st.pa);
+        let na = pa.dir(st.na);
+        let xb = pb.point(st.pb);
+        let g = dot(na, sub(xb, xa));
+        let nq = md.nq();
+        let mut jg = zeros(nq);
+        // na @ (jac(b, xb) - jac(a, xb)): both bodies' velocity at face b's point
+        if let Some(i) = md.bodies[st.b].dof() {
+            jg[i] += dot(na, md.bodies[st.b].frame.jac_col(xb));
+        }
+        if let Some(i) = md.bodies[st.a].dof() {
+            jg[i] -= dot(na, md.bodies[st.a].frame.jac_col(xb));
+        }
+        (g, jg)
+    }
+
+    /// Everything at the end of a step (`_evaluate`): tensions, forces,
+    /// and their derivatives over (q, s).  `geo` reuses an evaluation's
+    /// route (the lay's); `first` is the lay's own (no strain rate).
+    #[allow(clippy::too_many_arguments)]
+    fn evaluate(
+        &mut self,
+        q1: &[f64],
+        v1: &[f64],
+        s1: &[f64],
+        lam: &[f64],
+        ff: &[f64],
+        h: f64,
+        t1: f64,
+        geo: Option<(Vec<CableGeometry>, Vec<Pose>)>,
+        first: bool,
+    ) -> Result<Eval, Error> {
+        let (geo, poses) = match geo {
+            Some(g) => g,
+            None => self.geometry(q1, false),
+        };
+        let md = &self.model;
+        let (nq, ns) = (md.nq(), md.ns);
+        let mut qc = zeros(nq);
+        let mut kqq = zeros(nq * nq);
+        let mut kqs = zeros(nq * ns);
+        let mut segs = Vec::with_capacity(md.cables.len());
+        let mut u = 0.0;
+        let mut f3 = vec![[0.0; 3]; md.bodies.len()];
+        for (ci, (c, gc)) in md.cables.iter().zip(&geo).enumerate() {
+            let (k, ea, beta) = (c.k, c.ea, c.beta);
+            let sn = Self::s_nodes(c, gc, s1);
+            let l0 = route::rest_lengths(&sn);
+            if l0.iter().any(|&l| l <= 0.0) {
+                let lmin = l0.iter().cloned().fold(f64::INFINITY, f64::min);
+                return Err(Error::Tendon(format!(
+                    "tendon {}: a segment's rest length <= 0 ({} m)",
+                    c.name,
+                    involve_scene::json::py_format_g(lmin, 3)
+                )));
+            }
+            let ell = &gc.ell;
+            let eps: Vec<f64> = ell.iter().zip(&l0).map(|(l, l0)| l / l0 - 1.0).collect();
+            let epsd: Vec<f64> =
+                if first { zeros(k) } else { eps.iter().zip(&self.eps_prev[ci]).map(|(e, ep)| (e - ep) / h).collect() };
+            let mut p = zeros(k);
+            let mut n = zeros(k);
+            let mut d = zeros(k);
+            let mut lam_ = zeros(k);
+            let mut kk = zeros(k);
+            for j in 0..k {
+                let raw = eps[j] + beta * epsd[j];
+                let act = eps[j] > 0.0 && raw > 0.0;
+                p[j] = if act { ea * raw } else { 0.0 };
+                // the elastic part wherever the cord is stretched, the damping part the rest of P: a
+                // stretched cord relaxing faster than its damping lets it pull (eps > 0, eps + beta
+                // eps' <= 0) carries nothing - the damper takes its elastic part (D = -EA eps), and
+                // the energy it held is booked as the damping's (rung T.1: without this the energy a
+                // cord held when it went slack vanished from the accounts, 7.4e-6 J at one slack)
+                let pel = if eps[j] > 0.0 { ea * eps[j] } else { 0.0 };
+                d[j] = p[j] - pel;
+                n[j] = pel * (1.0 + eps[j] / 2.0) + d[j] * (1.0 + eps[j]);
+                lam_[j] = ell[j] / l0[j];
+                kk[j] = if act { ea * (1.0 + if first { 0.0 } else { beta / h }) / l0[j] } else { 0.0 };
+            }
+            // the wound cord's rest length: its length over 1 + eps_w
+            let dl0 = route::rest_length_dq(gc, &c.eps_w);
+            // Gh = G - lam_ dL0: d(stretch ratio x L0)/dq; dP/dq = kk Gh
+            let mut gh = zeros(k * nq);
+            let mut dpdq = zeros(k * nq);
+            for j in 0..k {
+                for a in 0..nq {
+                    gh[j * nq + a] = gc.g[j * nq + a] - lam_[j] * dl0[j * nq + a];
+                    dpdq[j * nq + a] = kk[j] * gh[j * nq + a];
+                }
+            }
+            // dP_j / ds_i: L0_j = s_(j+1) - s_j
+            let mut dpds = zeros(k * ns);
+            for j in 0..k {
+                if j + 1 < k {
+                    dpds[j * ns + c.sidx[j]] -= kk[j] * lam_[j];
+                }
+                if j >= 1 {
+                    dpds[j * ns + c.sidx[j - 1]] += kk[j] * lam_[j];
+                }
+            }
+            // The cord wound on a drum is stretched too (frozen at eps_w, the strain it was laid
+            // at): its elastic energy EA L0w eps_w^2 / 2 leaves with it as the drum pays out, so the
+            // force conjugate to a drum segment's rest length is N + EA eps_w^2 / 2.  Without it the
+            // drum's torque came out T r (1 - eps / 2) instead of the tension's moment T r (rung
+            // T.1's first drum run: 7.4e-4 low at eps 1.5e-3).  A node's force (on s_k, the wound
+            // length unchanged) does not carry it.
+            let mut nq_ = n.clone();
+            for dt in &gc.drums {
+                let ew = c.eps_w_at(dt.k);
+                nq_[dt.j] += ea * ew * ew / 2.0;
+                u += ea * (dt.wound / (1.0 + ew)) * ew * ew / 2.0;
+            }
+            for a in 0..nq {
+                let mut s_p = 0.0;
+                let mut s_n = 0.0;
+                for j in 0..k {
+                    s_p += p[j] * gc.g[j * nq + a];
+                    s_n += nq_[j] * dl0[j * nq + a];
+                }
+                qc[a] += -s_p + s_n;
+                for b in 0..nq {
+                    let mut s = 0.0;
+                    for j in 0..k {
+                        s += gh[j * nq + a] * (kk[j] * gh[j * nq + b]);
+                    }
+                    kqq[a * nq + b] -= s;
+                }
+                for i in 0..ns {
+                    let mut s = 0.0;
+                    for j in 0..k {
+                        s += gh[j * nq + a] * dpds[j * ns + i];
+                    }
+                    kqs[a * ns + i] -= s;
+                }
+            }
+            let mut el = 0.0;
+            for j in 0..k {
+                if eps[j] > 0.0 {
+                    el += ea * l0[j] * eps[j] * eps[j] / 2.0;
+                }
+            }
+            u += el;
+            for sp in &gc.spans {
+                f3[sp.body_a] = add(f3[sp.body_a], scale(p[sp.j], sp.u));
+                f3[sp.body_b] = sub(f3[sp.body_b], scale(p[sp.j], sp.u));
+            }
+            segs.push(Seg { p, dpdq, dpds, n, eps, l0, d, ell: ell.clone() });
+        }
+        let (qe, dqv, qm, dqq) = self.q_ext(t1, &poses);
+        for i in 0..nq {
+            kqq[i * nq + i] += dqq[i];
+        }
+        // stops
+        let nst = md.stops.len();
+        let mut g = zeros(nst);
+        let mut jg = zeros(nst * nq);
+        for i in 0..nst {
+            let (gi, ji) = self.stop_gap(i, &poses);
+            g[i] = gi;
+            jg[i * nq..(i + 1) * nq].copy_from_slice(&ji);
+        }
+        // joint friction: a slide's bound mu x its reaction across its axis (N)
+        let nfr = md.fric.len();
+        let mut jf = zeros(nfr * nq);
+        let mut nf = zeros(nfr);
+        for (i, fr) in md.fric.iter().enumerate() {
+            let b = &md.bodies[fr.body];
+            let bdof = b.dof().unwrap_or(0);
+            jf[i * nq + bdof] = 1.0;
+            if let Some(pi) = fr.parent {
+                let p = &md.bodies[pi];
+                if let Some(pd) = p.dof() {
+                    jf[i * nq + pd] = if p.is_slide() { -dot(b.frame.axis, p.frame.axis) } else { 0.0 };
+                }
+            }
+            nf[i] = fr.drag;
+            if fr.mu > 0.0 {
+                let mut ftot = add(f3[fr.body], scale(b.mass, md.g));
+                for ld in md.loads.iter().filter(|ld| ld.body == fr.body) {
+                    ftot = add(ftot, ld.at(t1));
+                }
+                let ax = dot(ftot, b.frame.axis);
+                nf[i] += fr.mu * norm(sub(ftot, scale(ax, b.frame.axis)));
+            }
+        }
+        let mut qtot = zeros(nq);
+        for a in 0..nq {
+            let mut s = qc[a] + qe[a] + qm[a];
+            let mut sg = 0.0;
+            for i in 0..nst {
+                sg += jg[i * nq + a] * lam[i];
+            }
+            let mut sf = 0.0;
+            for i in 0..nfr {
+                sf += jf[i * nq + a] * ff[i];
+            }
+            s += sg;
+            s += sf;
+            qtot[a] = s;
+        }
+        Ok(Eval {
+            geo,
+            poses,
+            segs,
+            qc,
+            kqq,
+            kqs,
+            qe,
+            qm,
+            dqv,
+            g,
+            jg,
+            jf,
+            nf,
+            qtot,
+            u,
+            f3,
+            v1: v1.to_vec(),
+            q1: q1.to_vec(),
+            s1: s1.to_vec(),
+            lam: lam.to_vec(),
+            ff: ff.to_vec(),
+        })
+    }
+
+    /// The residual R and Jacobian J (row-major) of a step's unknowns x =
+    /// (v_free, s, lam, f) (`_system`); every row in N (or N m).
+    fn system(&mut self, x: &[f64], ctx: &Ctx) -> Result<(Vec<f64>, Vec<f64>, Eval), Error> {
+        let (nq, ns, nst, nfr) = (self.model.nq(), self.model.ns, self.model.stops.len(), self.model.fric.len());
+        let free = &ctx.free;
+        let h = ctx.h;
+        let nf = free.len();
+        let mut v1 = ctx.vp.clone();
+        for (a, &i) in free.iter().enumerate() {
+            v1[i] = x[a];
+        }
+        let mut q1: Vec<f64> = (0..nq).map(|i| self.q[i] + h * v1[i]).collect();
+        for (a, &i) in ctx.presi.iter().enumerate() {
+            q1[i] = ctx.qp[a];
+        }
+        let s1 = &x[nf..nf + ns];
+        let lam = &x[nf + ns..nf + ns + nst];
+        let ff = &x[nf + ns + nst..];
+        let ev = self.evaluate(&q1, &v1, s1, lam, ff, h, ctx.t1, None, false)?;
+        let n = nf + ns + nst + nfr;
+        let mut r = zeros(n);
+        let mut jm = zeros(n * n);
+        let m = &self.model.m;
+        // momentum rows
+        for (a, &i) in free.iter().enumerate() {
+            r[a] = m[i] * (v1[i] - self.v[i]) / h - ev.qtot[i];
+            for (b, &k) in free.iter().enumerate() {
+                // d(-Q)/dv = -h dQ/dq
+                let kv = -h * ev.kqq[i * nq + k];
+                jm[a * n + b] = if a == b { m[i] / h + kv - ev.dqv[i] } else { kv };
+            }
+            for c in 0..ns {
+                jm[a * n + nf + c] = -ev.kqs[i * ns + c];
+            }
+            for c in 0..nst {
+                jm[a * n + nf + ns + c] = -ev.jg[c * nq + i];
+            }
+            for c in 0..nfr {
+                jm[a * n + nf + ns + nst + c] = -ev.jf[c * nq + i];
+            }
+        }
+        // node rows (capstan stick / slide), scaled by 1 / gamma into N
+        let cd = NODE_DRAG / h;
+        for (ci, c) in self.model.cables.iter().enumerate() {
+            let sg = &ev.segs[ci];
+            let th = &ev.geo[ci].theta;
+            for k in 1..c.k {
+                let i = c.sidx[k - 1];
+                let row = nf + i;
+                let gam = sg.l0[k - 1].min(sg.l0[k]) / c.ea;
+                let e = (c.mu[k] * th[k]).exp();
+                let ds = s1[i] - self.s[i];
+                // the node's drag (NODE_DRAG) on its slide rate: a sliding node holds P[k-1] - e P[k]
+                // = drag (ds > 0) or P[k] - e P[k-1] = -drag (ds < 0)
+                let (pa, pb) = (sg.p[k - 1], sg.p[k]);
+                let a = pa - e * pb - cd * ds;
+                let b = pb - e * pa + cd * ds;
+                if pa <= 0.0 && pb <= 0.0 {
+                    r[row] = ds / gam;
+                    jm[row * n + nf + i] = 1.0 / gam;
+                    continue;
+                }
+                let a1 = ds + gam * a > 0.0;
+                let a2 = -ds + gam * b > 0.0;
+                r[row] = (ds - (ds + gam * a).max(0.0) + (-ds + gam * b).max(0.0)) / gam;
+                let mut drow = zeros(ns);
+                drow[i] = 1.0;
+                let mut dq = zeros(nq);
+                let da_s = |col: usize| {
+                    let mut v = sg.dpds[(k - 1) * ns + col] - e * sg.dpds[k * ns + col];
+                    if col == i {
+                        v -= cd;
+                    }
+                    v
+                };
+                let db_s = |col: usize| {
+                    let mut v = sg.dpds[k * ns + col] - e * sg.dpds[(k - 1) * ns + col];
+                    if col == i {
+                        v += cd;
+                    }
+                    v
+                };
+                if a1 {
+                    for col in 0..ns {
+                        let unit = if col == i { 1.0 } else { 0.0 };
+                        drow[col] -= unit + gam * da_s(col);
+                    }
+                    for qi in 0..nq {
+                        dq[qi] -= gam * (sg.dpdq[(k - 1) * nq + qi] - e * sg.dpdq[k * nq + qi]);
+                    }
+                }
+                if a2 {
+                    for col in 0..ns {
+                        let unit = if col == i { 1.0 } else { 0.0 };
+                        drow[col] += -unit + gam * db_s(col);
+                    }
+                    for qi in 0..nq {
+                        dq[qi] += gam * (sg.dpdq[k * nq + qi] - e * sg.dpdq[(k - 1) * nq + qi]);
+                    }
+                }
+                for col in 0..ns {
+                    jm[row * n + nf + col] = drow[col] / gam;
+                }
+                for (a_, &fi) in free.iter().enumerate() {
+                    jm[row * n + a_] = h * dq[fi] / gam;
+                }
+            }
+        }
+        // stop rows: min(g - g_ref, gamma_g lam) = 0, in N (GAP_HOLD: a seated stop holds its
+        // roundoff gap, g_ref)
+        let mmax = m.iter().cloned().fold(f64::NEG_INFINITY, f64::max).max(1e-12);
+        for i in 0..nst {
+            let row = nf + ns + i;
+            let gam = h * h / mmax;
+            if ev.g[i] - ctx.gref[i] < gam * lam[i] {
+                r[row] = (ev.g[i] - ctx.gref[i]) / gam;
+                for (a, &fi) in free.iter().enumerate() {
+                    jm[row * n + a] = h * ev.jg[i * nq + fi] / gam;
+                }
+            } else {
+                r[row] = lam[i];
+                jm[row * n + nf + ns + i] = 1.0;
+            }
+        }
+        // slide friction rows: f = clip(f - k v_rel, -N, N)
+        for i in 0..nfr {
+            let row = nf + ns + nst + i;
+            let b = &self.model.bodies[self.model.fric[i].body];
+            let kf = b.gmass.max(1e-12) / h;
+            let vr: f64 = (0..nq).map(|c| ev.jf[i * nq + c] * v1[c]).fold(0.0, |s, x| s + x);
+            let tr = ff[i] - kf * vr;
+            let nmax = ev.nf[i];
+            if !free.iter().any(|&fi| ev.jf[i * nq + fi] != 0.0) {
+                // the joint held (prescribed): its motion is given, so its friction does no work and
+                // enters no free row - zero, not undetermined (rung 5.2)
+                r[row] = ff[i];
+                jm[row * n + row] = 1.0;
+            } else if tr.abs() <= nmax {
+                r[row] = kf * vr;
+                for (a, &fi) in free.iter().enumerate() {
+                    jm[row * n + a] = kf * ev.jf[i * nq + fi];
+                }
+            } else {
+                r[row] = ff[i] - nmax.copysign(tr);
+                jm[row * n + row] = 1.0;
+            }
+        }
+        Ok((r, jm, ev))
+    }
+
+    /// One step of h (`_solve` without the no-back, rung R.4's): the
+    /// evaluation at its end and its context, or None when Newton fails.
+    fn solve(&mut self, h: f64) -> Result<Option<(Eval, Ctx)>, Error> {
+        let t1 = self.t + h;
+        let nq = self.model.nq();
+        let presi: Vec<usize> = (0..nq).filter(|&i| self.model.pres[i].is_some()).collect();
+        let free: Vec<usize> = (0..nq).filter(|i| !presi.contains(i)).collect();
+        let qp: Vec<f64> = presi.iter().map(|&i| self.model.pres[i].as_ref().map_or(self.q[i], |p| p.at(t1))).collect();
+        let mut vp = zeros(nq);
+        for (a, &i) in presi.iter().enumerate() {
+            vp[i] = (qp[a] - self.q[i]) / h;
+        }
+        let gref: Vec<f64> = self.last.g.iter().map(|&g0| if g0.abs() <= GAP_HOLD { g0 } else { 0.0 }).collect();
+        let ctx = Ctx { free, presi, qp, vp, h, t1, gref };
+        // The predictor: the last step's rates carried on (velocity at its acceleration, every node
+        // sliding at its rate, the stop and friction forces as they were).  A node sliding steadily
+        // then starts in its sliding state; from rest (v = v0, ds = 0) the semi-smooth Newton
+        // thrashed between stick and the two slides, ~6 iterations a step (rung T.1's tackle).
+        let ratio = if self.h_last != 0.0 { h / self.h_last } else { 0.0 };
+        let mut x: Vec<f64> = ctx.free.iter().map(|&i| self.v[i] + ratio * self.dv[i]).collect();
+        x.extend(self.s.iter().zip(&self.ds).map(|(s, d)| s + ratio * d));
+        x.extend_from_slice(&self.lam);
+        x.extend_from_slice(&self.ff);
+        let (mut r, mut jm, mut ev) = self.system(&x, &ctx)?;
+        for _ in 0..self.model.newton_max {
+            self.counters.newton_iters += 1;
+            let rmax = r.iter().fold(0.0f64, |m, v| if v.abs() > m || v.is_nan() { v.abs() } else { m });
+            if rmax < self.model.newton_tol {
+                return Ok(Some((ev, ctx)));
+            }
+            let (dx, how) = newton_dir(&jm, &r).map_err(|e| Error::Numerical(e.0))?;
+            if how == How::LeastNorm {
+                self.counters.least_norm += 1;
+            }
+            // backtracking on the residual's size (semi-smooth: full steps mostly); the accepted
+            // trial's evaluation is the next iteration's
+            let merit: f64 = r.iter().map(|v| v * v).sum();
+            let mut al = 1.0;
+            let mut trial = None;
+            let mut xn = x.clone();
+            for _ in 0..12 {
+                xn = x.iter().zip(&dx).map(|(a, d)| a + al * d).collect();
+                match self.system(&xn, &ctx) {
+                    Ok((rn, jn, evn)) => {
+                        let mn: f64 = rn.iter().map(|v| v * v).sum();
+                        let stop = mn < merit || al < 1e-3;
+                        trial = Some((rn, jn, evn));
+                        if stop {
+                            break;
+                        }
+                    }
+                    Err(Error::Tendon(_)) => trial = None,
+                    Err(e) => return Err(e),
+                }
+                al *= 0.5;
+            }
+            let Some((rn, jn, evn)) = trial else { return Ok(None) };
+            x = xn;
+            r = rn;
+            jm = jn;
+            ev = evn;
+        }
+        Ok(None)
+    }
+
+    /// One step of h, halved on a Newton failure (`step`).
+    pub fn step(&mut self, h: f64, depth: usize) -> Result<(), Error> {
+        let res = match self.solve(h) {
+            Ok(r) => r,
+            Err(Error::Tendon(_)) => None,
+            Err(e) => return Err(e),
+        };
+        match res {
+            Some((ev, ctx)) => {
+                self.commit(ev, ctx, h);
+                Ok(())
+            }
+            None => {
+                if depth >= HALVINGS {
+                    return Err(Error::Tendon(format!(
+                        "t = {} s: the step does not converge at h = {} s",
+                        involve_scene::json::py_format_g(self.t, 6),
+                        involve_scene::json::py_format_g(h, 3)
+                    )));
+                }
+                self.counters.halvings += 1;
+                self.step(h / 2.0, depth + 1)?;
+                self.step(h / 2.0, depth + 1)
+            }
+        }
+    }
+
+    /// The step's results made the state (`_commit`): the energy accounts
+    /// (the step's end values times its increments), the drives' forces,
+    /// the predictor's rates, the strains and the branch references.
+    fn commit(&mut self, ev: Eval, ctx: Ctx, h: f64) {
+        let nq = self.model.nq();
+        let dq: Vec<f64> = (0..nq).map(|i| ev.q1[i] - self.q[i]).collect();
+        // the prescribed coordinates' drive force
+        let drive: Vec<f64> = (0..nq).map(|i| self.model.m[i] * (ev.v1[i] - self.v[i]) / h - ev.qtot[i]).collect();
+        let mut e_in = 0.0;
+        for &i in &ctx.presi {
+            e_in += drive[i] * dq[i];
+        }
+        let mut e_ext = 0.0;
+        for i in 0..nq {
+            e_ext += (ev.qe[i] + ev.qm[i]) * dq[i];
+        }
+        self.e_in += e_in + e_ext;
+        for (ci, c) in self.model.cables.iter().enumerate() {
+            let sg = &ev.segs[ci];
+            for k in 1..c.k {
+                let i = c.sidx[k - 1];
+                let fk = sg.n[k - 1] - sg.n[k];
+                self.e_node += fk * (ev.s1[i] - self.s[i]);
+            }
+            let terms: Vec<f64> = (0..c.k).map(|j| sg.d[j] * sg.l0[j] * (sg.eps[j] - self.eps_prev[ci][j])).collect();
+            self.e_damp += pairwise_sum(&terms);
+        }
+        let nfr = self.model.fric.len();
+        if nfr > 0 {
+            let terms: Vec<f64> = (0..nfr)
+                .map(|i| -(ev.ff[i] * (0..nq).map(|c| ev.jf[i * nq + c] * dq[c]).fold(0.0, |s, x| s + x)))
+                .collect();
+            self.e_slide += pairwise_sum(&terms);
+        }
+        self.drive_force = Some((0..nq).map(|i| if ctx.presi.contains(&i) { drive[i] } else { 0.0 }).collect());
+        self.dv = (0..nq).map(|i| ev.v1[i] - self.v[i]).collect();
+        self.ds = ev.s1.iter().zip(&self.s).map(|(a, b)| a - b).collect();
+        self.h_last = h;
+        self.q = ev.q1.clone();
+        self.v = ev.v1.clone();
+        self.s = ev.s1.clone();
+        self.lam = ev.lam.clone();
+        self.ff = ev.ff.clone();
+        self.eps_prev = ev.segs.iter().map(|s| s.eps.clone()).collect();
+        self.refs = self.model.cables.iter().zip(&ev.geo).map(|(c, g)| g.commit_refs(&c.nodes)).collect();
+        self.t += h;
+        self.counters.steps += 1;
+        self.last = ev;
+    }
+
+    /// Steps of h to t_end, the last one shortened to land on it
+    /// (`advance`).
+    pub fn advance(&mut self, t_end: f64) -> Result<(), Error> {
+        while self.t < t_end - 1e-12 * t_end.max(1.0) {
+            let h = self.model.h.min(t_end - self.t);
+            self.step(h, 0)?;
+        }
+        Ok(())
+    }
+
+    /// The kinetic energy (J), `0.5 sum(m v v)`.
+    pub fn kinetic(&self) -> f64 {
+        let t: Vec<f64> = self.model.m.iter().zip(&self.v).map(|(m, v)| m * v * v).collect();
+        0.5 * pairwise_sum(&t)
+    }
+
+    /// The energy accounts so far, `ENERGY_KEYS`' order: in (drives,
+    /// gravity, loads), dissipated at the nodes, in the damping, at the
+    /// slides; kinetic, elastic, their start; and the balance in -
+    /// (kinetic + elastic - start) - dissipated.
+    pub fn energy(&self) -> [f64; 8] {
+        let (k, u) = (self.kinetic(), self.last.u);
+        let diss = self.e_node + self.e_damp + self.e_slide;
+        [self.e_in, self.e_node, self.e_damp, self.e_slide, k, u, self.e0, self.e_in - (k + u - self.e0) - diss]
+    }
+
+    /// This instant's tendon arrays (`tstate`).
+    pub fn tstate(&self) -> TState {
+        let ev = &self.last;
+        let cat =
+            |f: &dyn Fn(&Seg) -> &Vec<f64>| ev.segs.iter().flat_map(|s| f(s).iter().cloned()).collect::<Vec<f64>>();
+        TState {
+            t: self.t,
+            q: self.q.clone(),
+            v: self.v.clone(),
+            s: self.s.clone(),
+            slide: self.s.iter().zip(&self.s_lay).map(|(a, b)| a - b).collect(),
+            tension: cat(&|s| &s.p),
+            length: cat(&|s| &s.ell),
+            rest: cat(&|s| &s.l0),
+            theta: ev.geo.iter().flat_map(|g| g.theta.iter().cloned()).collect(),
+            wound: ev.geo.iter().flat_map(|g| g.drums.iter().map(|d| d.wound)).collect(),
+            drive: self.drive_force.clone().unwrap_or_else(|| zeros(self.model.nq())),
+            stop_force: self.lam.clone(),
+            stop_gap: ev.g.clone(),
+            friction: self.ff.clone(),
+            energy: self.energy().to_vec(),
+        }
+    }
+}
+
+fn empty_eval() -> Eval {
+    Eval {
+        geo: Vec::new(),
+        poses: Vec::new(),
+        segs: Vec::new(),
+        qc: Vec::new(),
+        kqq: Vec::new(),
+        kqs: Vec::new(),
+        qe: Vec::new(),
+        qm: Vec::new(),
+        dqv: Vec::new(),
+        g: Vec::new(),
+        jg: Vec::new(),
+        jf: Vec::new(),
+        nf: Vec::new(),
+        qtot: Vec::new(),
+        u: 0.0,
+        f3: Vec::new(),
+        v1: Vec::new(),
+        q1: Vec::new(),
+        s1: Vec::new(),
+        lam: Vec::new(),
+        ff: Vec::new(),
+    }
+}
