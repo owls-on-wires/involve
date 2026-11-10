@@ -1,0 +1,27 @@
+[package]
+name = "involve-cli"
+description = "Involve's command line: run, check, serve, version (Involve, RUST-GOAL.md)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+involve-scene.workspace = true
+involve-geom.workspace = true
+involve-tendon.workspace = true
+involve-monitors.workspace = true
+involve-output.workspace = true
+involve-viewer.workspace = true
+# The GPU probe of `involve version` (RUST-GOAL.md: wgpu is wired in during
+# phase R only as far as a device probe).  Vulkan, Metal and DX12 only: the
+# loaders are opened at run time (dlopen / LoadLibrary), never linked, so a
+# machine without them still runs the binary and the probe reports "none".
+# Not the GL backend: it would add EGL / WGL loading for no adapter the
+# three native ones miss on the four targets.  No shader front end (wgsl):
+# the probe compiles nothing; R.P turns it on.
+wgpu = { version = "=30.0.1", default-features = false, features = ["std", "parking_lot", "vulkan", "metal", "dx12"] }

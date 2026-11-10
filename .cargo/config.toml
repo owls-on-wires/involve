@@ -1,0 +1,14 @@
+# The release binaries are statically linked (RUST-GOAL.md, ground rule 6:
+# one file per platform, nothing needed at run time).  Rust's musl and
+# MSVC targets link the C runtime statically by default, but a toolchain
+# may change that default (nixpkgs' musl rustc links musl dynamically), so
+# it is stated here for every target that has a static C runtime.  macOS
+# has none to link (libSystem is always dynamic, and present on every Mac).
+[target.x86_64-unknown-linux-musl]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-unknown-linux-musl]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

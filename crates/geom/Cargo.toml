@@ -1,0 +1,12 @@
+[package]
+name = "involve-geom"
+description = "Vectors, poses, the tendon constructions and exact mesh queries (Involve, RUST-GOAL.md)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

@@ -1,0 +1,201 @@
+//! The GPU probe `involve version` reports.
+//!
+//! Phase R needs no GPU: the tendon mode's systems have a few dozen
+//! unknowns and the CPU wins (RUST-GOAL.md, "GPU in phase R").  `wgpu` is
+//! wired in now only as far as this probe, so that the fallback path - no
+//! GPU, no driver, no Vulkan loader, a static binary that cannot load one -
+//! is exercised from the first rung, before R.P (particles) and phase C
+//! (contact) depend on a device.
+//!
+//! The probe never fails the command.  Whatever goes wrong - no adapter,
+//! no loader library, a driver that panics or hangs - it reports "none,
+//! CPU" with the reason, after at most [`PROBE_TIMEOUT`].
+
+use std::future::Future;
+use std::pin::pin;
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::task::{Context, Poll, Wake, Waker};
+use std::thread::{self, Thread};
+use std::time::Duration;
+
+/// How long the probe waits for the driver before it reports none.  A
+/// healthy Vulkan, Metal or DX12 stack answers in well under a second; a
+/// broken one (an ICD stuck on a device it cannot open) is the case this
+/// bounds, so `involve version` always returns.
+pub const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// What the probe found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Probe {
+    /// The adapter wgpu would choose for compute (high performance first).
+    Adapter {
+        /// The adapter's name as the driver reports it.
+        name: String,
+        /// The graphics API it is reached through (Vulkan, Metal, Dx12).
+        backend: String,
+        /// Discrete, integrated, virtual or a CPU rasteriser.
+        device_type: String,
+        /// The driver's name and version, when the backend reports them.
+        driver: String,
+    },
+    /// No usable adapter: Involve runs on the CPU.
+    None {
+        /// Why: no adapter on the enabled backends, or the probe failed.
+        reason: String,
+    },
+}
+
+impl Probe {
+    /// The one line `involve version` prints after "gpu: ".
+    pub fn line(&self) -> String {
+        match self {
+            Probe::Adapter { name, backend, device_type, driver } => {
+                let drv = if driver.is_empty() { String::new() } else { format!(", {driver}") };
+                format!("{name} ({backend}, {device_type}{drv})")
+            }
+            Probe::None { reason } => format!("none, CPU ({reason})"),
+        }
+    }
+}
+
+/// The probe on the backends Involve is built with (Vulkan, Metal, DX12),
+/// bounded by [`PROBE_TIMEOUT`].
+pub fn probe() -> Probe {
+    probe_with(wgpu::Backends::VULKAN | wgpu::Backends::METAL | wgpu::Backends::DX12, PROBE_TIMEOUT)
+}
+
+/// The probe on `backends`, in a thread of its own so that a panic or a
+/// hang in a driver is reported, not suffered: a panic becomes "none" with
+/// its message, a hang longer than `timeout` "none" (the thread is left to
+/// the process's exit).
+pub fn probe_with(backends: wgpu::Backends, timeout: Duration) -> Probe {
+    let (tx, rx) = mpsc::channel();
+    let spawned = thread::Builder::new().name("gpu-probe".into()).spawn(move || {
+        let r = std::panic::catch_unwind(|| find_adapter(backends));
+        // the receiver may have given up (timeout): nothing to report then
+        let _ = tx.send(r);
+    });
+    if let Err(e) = spawned {
+        return Probe::None { reason: format!("the probe thread did not start: {e}") };
+    }
+    match rx.recv_timeout(timeout) {
+        Ok(Ok(p)) => p,
+        Ok(Err(panic)) => {
+            let msg = panic
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
+                .unwrap_or_else(|| "a panic".to_string());
+            Probe::None { reason: format!("the driver probe failed: {msg}") }
+        }
+        Err(_) => Probe::None { reason: format!("no answer from the driver in {} s", timeout.as_secs()) },
+    }
+}
+
+fn find_adapter(backends: wgpu::Backends) -> Probe {
+    if backends.is_empty() {
+        return Probe::None { reason: "no GPU backend enabled".into() };
+    }
+    // Not new_without_display_handle_from_env: WGPU_BACKEND and the like
+    // would let the environment change what `involve version` reports.
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    desc.backends = backends;
+    let instance = wgpu::Instance::new(desc);
+    let req = wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::HighPerformance,
+        force_fallback_adapter: false,
+        compatible_surface: None,
+        ..Default::default()
+    };
+    match block_on(instance.request_adapter(&req)) {
+        Ok(a) => {
+            let i = a.get_info();
+            let driver =
+                [i.driver.trim(), i.driver_info.trim()].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>();
+            Probe::Adapter {
+                name: i.name,
+                backend: format!("{:?}", i.backend),
+                device_type: format!("{:?}", i.device_type),
+                driver: driver.join(" "),
+            }
+        }
+        Err(e) => Probe::None { reason: format!("no adapter on {}: {e}", names(backends)) },
+    }
+}
+
+fn names(b: wgpu::Backends) -> String {
+    let mut v = Vec::new();
+    for (flag, n) in
+        [(wgpu::Backends::VULKAN, "Vulkan"), (wgpu::Backends::METAL, "Metal"), (wgpu::Backends::DX12, "DX12")]
+    {
+        if b.contains(flag) {
+            v.push(n);
+        }
+    }
+    v.join(", ")
+}
+
+/// A minimal executor for the one future the probe awaits: wgpu's native
+/// adapter request completes on its first poll, so this parks only in the
+/// unusual case it does not.  (Not the `pollster` crate: ten lines of std
+/// do the same, and the dependency table stays the goal's.)
+fn block_on<F: Future>(fut: F) -> F::Output {
+    struct Unpark(Thread);
+    impl Wake for Unpark {
+        fn wake(self: Arc<Self>) {
+            self.0.unpark();
+        }
+    }
+    let waker = Waker::from(Arc::new(Unpark(thread::current())));
+    let mut cx = Context::from_waker(&waker);
+    let mut fut = pin!(fut);
+    loop {
+        match fut.as_mut().poll(&mut cx) {
+            Poll::Ready(v) => return v,
+            Poll::Pending => thread::park(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_backend_is_none_not_an_error() {
+        // The fallback path: nothing to probe is reported, never raised.
+        let p = probe_with(wgpu::Backends::empty(), PROBE_TIMEOUT);
+        assert!(matches!(p, Probe::None { .. }), "{p:?}");
+        assert!(p.line().starts_with("none, CPU ("), "{}", p.line());
+    }
+
+    #[test]
+    fn the_real_probe_returns() {
+        // Whatever this machine has, the probe answers within its timeout
+        // and gives one line.
+        let p = probe();
+        assert!(!p.line().is_empty());
+        assert!(!p.line().contains('\n'));
+    }
+
+    #[test]
+    fn block_on_parks_until_woken() {
+        // A future that is pending once and wakes itself: the executor
+        // must park and resume, not spin or hang.
+        struct Once(bool);
+        impl Future for Once {
+            type Output = u8;
+            fn poll(mut self: std::pin::Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<u8> {
+                if self.0 {
+                    Poll::Ready(7)
+                } else {
+                    self.0 = true;
+                    cx.waker().wake_by_ref();
+                    Poll::Pending
+                }
+            }
+        }
+        assert_eq!(block_on(Once(false)), 7);
+    }
+}

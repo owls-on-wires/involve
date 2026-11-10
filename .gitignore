@@ -1,0 +1,6 @@
+# Cargo's build output.
+target/
+# The viewer's web app, built by npm into the viewer crate (rung R.7) and
+# compiled into the binary from there: generated, never committed.
+ui/app/dist/
+ui/app/node_modules/
