@@ -4,7 +4,7 @@
 //! ```text
 //! involve run scene.json --out DIR [--duration S] [--no-check]   (rungs R.3 - R.6)
 //! involve check scene.json [--out DIR]                            (rung R.5)
-//! involve serve [--port P] [--root DIR ...]                       (rung R.7)
+//! involve serve [--port P] [--root DIR ...] [--cache DIR] [--host H]   (rung R.7)
 //! involve version                                                 (rung R.0)
 //! ```
 //!
@@ -39,7 +39,7 @@ Involve: a mechanism simulator for makers (tendon mode).
 usage:
   involve run scene.json --out DIR [--duration S] [--no-check]
   involve check scene.json [--out DIR]
-  involve serve [--port P] [--root DIR ...]
+  involve serve [--port P] [--root DIR ...] [--cache DIR] [--host H]
   involve version
 
 The specification is involve-py/RUST-GOAL.md; the Python engine in
@@ -68,7 +68,7 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
         }
         "run" => run_cmd(&args[1..], out, err),
         "check" => check_cmd(&args[1..], out, err),
-        "serve" => not_built(err, "serve", "R.7"),
+        "serve" => serve_cmd(&args[1..], out, err),
         other => {
             let _ = writeln!(err, "involve: unknown command {other:?}\n");
             let _ = write!(err, "{USAGE}");
@@ -309,13 +309,72 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     }
 }
 
-fn not_built(err: &mut dyn Write, cmd: &str, rung: &str) -> i32 {
-    let _ = writeln!(
-        err,
-        "involve {cmd}: not in this build yet (rung {rung} of involve-py/RUST-GOAL.md); \
-         the Python engine runs it: cd involve-py && python3 -m involve.run ..."
-    );
-    EXIT_NOT_BUILT
+/// `involve serve`: the viewer's server (`involve-py/ui/serve.py`) on a
+/// loopback address, over the roots given (default: the working
+/// directory; the Python server's defaults are this workspace's folders,
+/// which a design-blind binary does not know).  `--cache DIR` keeps the run
+/// index and decimated meshes on disk across restarts (in memory only
+/// without it).  The port defaults to `INVOLVE_UI_PORT` or 8790, as
+/// serve.py's does.  Serves until killed.
+fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let usage = |err: &mut dyn Write, msg: &str| {
+        let _ = writeln!(
+            err,
+            "involve serve: {msg}\nusage: involve serve [--port P] [--root DIR ...] [--cache DIR] [--host H]"
+        );
+        EXIT_USAGE
+    };
+    let mut port: Option<u16> = None;
+    let mut host = "127.0.0.1".to_string();
+    let mut roots: Vec<std::path::PathBuf> = Vec::new();
+    let mut cache: Option<std::path::PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        let flag = args[i].as_str();
+        let Some(val) = args.get(i + 1) else {
+            return usage(err, &format!("{flag} needs a value"));
+        };
+        match flag {
+            "--port" => match val.parse::<u16>() {
+                Ok(p) => port = Some(p),
+                Err(_) => return usage(err, &format!("--port {val:?} is not a port number")),
+            },
+            "--host" => host = val.clone(),
+            "--root" => roots.push(val.into()),
+            "--cache" => cache = Some(val.into()),
+            _ => return usage(err, &format!("unknown argument {flag:?}")),
+        }
+        i += 2;
+    }
+    let port = match port {
+        Some(p) => p,
+        None => match std::env::var("INVOLVE_UI_PORT") {
+            Ok(v) => match v.parse::<u16>() {
+                Ok(p) => p,
+                Err(_) => return usage(err, &format!("INVOLVE_UI_PORT={v:?} is not a port number")),
+            },
+            Err(_) => involve_viewer::server::DEFAULT_PORT,
+        },
+    };
+    if roots.is_empty() {
+        roots.push(".".into());
+    }
+    if !involve_viewer::server::loopback(&host) {
+        return usage(err, &format!("--host {host}: the server has no authentication and binds loopback only"));
+    }
+    let server = match involve_viewer::server::Server::bind(&host, port, &roots, cache) {
+        Ok(s) => s,
+        Err(e) => {
+            let _ = writeln!(err, "involve serve: {e}");
+            return 1;
+        }
+    };
+    let shown: Vec<String> = roots.iter().map(|r| r.display().to_string()).collect();
+    let app = if involve_viewer::assets::built() { "" } else { " [the web app is not built: a placeholder at /]" };
+    let _ = writeln!(out, "Involve UI: http://{host}:{}/  (roots: {}){app}", server.port, shown.join(", "));
+    let _ = out.flush();
+    server.run();
+    0
 }
 
 #[cfg(test)]
@@ -362,9 +421,12 @@ mod tests {
     }
 
     #[test]
-    fn unbuilt_commands_say_which_rung() {
-        let (code, _, err) = run(&["serve"]);
-        assert_eq!(code, EXIT_NOT_BUILT);
-        assert!(err.contains("R.7"), "{err}");
+    fn serve_usage() {
+        assert_eq!(run(&["serve", "--port"]).0, EXIT_USAGE);
+        assert_eq!(run(&["serve", "--port", "x"]).0, EXIT_USAGE);
+        assert_eq!(run(&["serve", "--frob", "1"]).0, EXIT_USAGE);
+        let (code, _, err) = run(&["serve", "--host", "0.0.0.0", "--port", "0"]);
+        assert_eq!(code, EXIT_USAGE);
+        assert!(err.contains("loopback only"), "{err}");
     }
 }

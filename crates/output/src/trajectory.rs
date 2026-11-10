@@ -25,7 +25,7 @@ pub const WRITER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// `json.dumps(meta, sort_keys=True)`.
 fn sorted() -> DumpOptions {
-    DumpOptions { indent: None, sort_keys: true, item_sep: ", ".into(), key_sep: ": ".into() }
+    DumpOptions { indent: None, sort_keys: true, item_sep: ", ".into(), key_sep: ": ".into(), ensure_ascii: true }
 }
 
 /// The meta as written: the run's, with `"involve"` the writer's version.

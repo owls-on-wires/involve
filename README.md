@@ -15,6 +15,21 @@ reference: on a disagreement the Rust is wrong until shown otherwise.
 
 ## Status
 
+Rung **R.7**: the viewer. `involve serve [--port P] [--root DIR ...]
+[--cache DIR]` is the Python server (`../involve-py/ui/serve.py`) in the
+binary: the run index, `/api/runs`, `/api/run`, `/api/frames` (IVF1),
+`/api/mesh` (IVM1), `/api/events`, `/api/summary`, and the TypeScript app
+(`../involve-py/ui/app`, built by npm, compiled in). All 150 responses of
+the frozen V reference are asked of it in `crates/viewer/tests/v_reference.rs`:
+108 are the Python server's to the byte, and the other 42 are decimated
+meshes, where the decimation is this crate's own quadric decimation in
+place of VTK's: each is within the same face budget, and its Hausdorff
+distance to the full mesh is no worse than VTK's (worst 0.986 of it, best
+0.026; the table is in RUST-GOAL.md's design record).
+`../involve-py/ui/tests/test_e2e.py` passes against the binary's server
+(`INVOLVE_BIN`, 7 tests: the page opens, plays, sections and colours
+each sample run, in headless Chromium).
+
 Rung **R.6**: mk2 end to end. `involve run` runs every level 5 reference
 scene (mk2's stroke and lock, the motor cycle at 1 and 0.5 ms, the tip
 push, three cycles, the friction sweep and the blade orientations), and
@@ -51,8 +66,8 @@ and the `motor`, the no-back, `duty_cap`, an angle table handed to its
 motor, a joint's drag, the hinge thrust bearing and the energy record
 (R.4). Rung R.2's `involve-geom` holds the geometry and the exact mesh
 queries, rung R.1's `involve-scene` the scene format, rung R.0 the
-workspace and `involve version`. `involve serve` says which rung builds
-it and exits 1; the design check (`design_check`) is refused by name.
+workspace and `involve version`. The design check (`design_check`) is
+refused by name.
 
 The comparison with the Python reference, and the Python ladder's tests run
 on the binary's outputs:
@@ -66,6 +81,7 @@ cd ../involve-py && python3 tools/compare_reference.py --set L5 --checks-only
 cd ../involve-py && python3 tools/compare_reference.py --rung R.6
 cd ../involve-py && INVOLVE_BIN=../involve/target/release/involve python3 -m pytest tests/test_levelT.py
 cd ../involve-py && INVOLVE_BIN=../involve/target/release/involve python3 -m pytest tests/test_level5.py
+cd ../involve-py && INVOLVE_BIN=../involve/target/release/involve python3 -m pytest ui/tests/test_e2e.py -s
 ```
 
 `--rung R.6` gives 19 of 22 (the three chaotic runs are reported as they
@@ -96,6 +112,7 @@ crates/viewer       HTTP server, IVF1 / IVM1, decimation, app  (R.7)
 crates/cli          run, check, serve, version; the GPU probe  (R.0 -)
 crates/involve      the `involve` binary
 nix/musl64.nix      the static Linux x86-64 toolchain on this workspace
+tools/build-app.sh  builds the web app (npm ci && npm run build)  (R.7)
 tests/runtimes.csv  each rung's test wall time when it first passed
 ```
 
@@ -111,6 +128,18 @@ cd involve
 nix-shell -p cargo rustc clippy rustfmt --run 'cargo build --release'
 nix-shell -p cargo rustc clippy rustfmt --run 'cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo test --all'
 ./target/release/involve version
+```
+
+The web viewer is compiled into the binary from
+`../involve-py/ui/app/dist`, which npm builds (node is in `shell.nix`;
+the bundle is never committed). Build it first, once and after the app
+changes; without it the binary builds anyway, with a cargo warning, and
+`involve serve` serves a placeholder page as the Python server does:
+
+```
+tools/build-app.sh                     # npm ci && npm run build in ../involve-py/ui/app
+nix-shell -p cargo rustc clippy rustfmt --run 'cargo build --release'
+./target/release/involve serve --root ../involve-py/out   # http://127.0.0.1:8790/
 ```
 
 Anywhere else, with [rustup](https://rustup.rs) and Rust 1.93 or later:
