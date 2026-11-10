@@ -1,0 +1,112 @@
+//! The tendon mode's named numerical constants, each with the Python's
+//! name, value and reason (`involve-py/involve/tendon.py`, "numerical
+//! constants (each with its reason)"; RUST-GOAL.md, ground rule 3: "the
+//! same named constants ... in one module").
+//!
+//! They live here, in the lowest crate that reads any of them (the tangent
+//! iteration reads `TANGENT_TOL`, `TANGENT_MAX` and `INSIDE_EPS`; the mesh
+//! queries `ROUTE_REACH`), and the solver and monitor crates use them from
+//! here, so there is one module and one value of each.  The reasons are the
+//! Python's, kept word for word where they explain a choice; the rung that
+//! introduced each is named so its design record entry can be found.
+
+/// s: the default step.  Accuracy, not stability, sets it (backward
+/// Euler): the calibrations' answers move < 0.1 % between STEP / 2 and
+/// 2 STEP (test_T_1_step).
+pub const STEP: f64 = 1e-4;
+
+/// N (or N m): the residual a step is accepted at - a micro-newton on a
+/// cord tension of order 1 N, far under any tolerance the ladder asks.
+pub const NEWTON_TOL: f64 = 1e-8;
+
+/// Newton iterations before the step is halved.
+pub const NEWTON_MAX: usize = 30;
+
+/// A step is halved at most this many times (1/256) before the run stops.
+pub const HALVINGS: usize = 8;
+
+/// m: the tangent points' fixed-point iteration has converged when no
+/// tangent point moved by more than this in a pass (float64's floor at
+/// 0.1 m).
+pub const TANGENT_TOL: f64 = 1e-13;
+
+/// The tangent iteration's most passes.
+pub const TANGENT_MAX: usize = 200;
+
+/// Relative: a neighbour within this of a wrap's (or drum's) circle is
+/// taken on it (its radius clamped to `R (1 + INSIDE_EPS)`, so the tangent's
+/// `acos(R / r)` stays defined; the node is flagged `inside`).
+pub const INSIDE_EPS: f64 = 1e-12;
+
+/// A span's centre line more than this many cord radii inside a body is
+/// `route_through_body`: the whole cord section in resin, not a graze of
+/// its surface.
+pub const ROUTE_CLEARANCE_RADII: f64 = 1.0;
+
+/// m: a span's start is classed inside / outside by its nearest face
+/// within this (a ray through the whole mesh only past it: 1 s a point on a
+/// 0.3 M face mesh).
+pub const ROUTE_REACH: f64 = 2e-3;
+
+/// rad: a via without a normal folds when its spans are within this of
+/// 180 deg (`math.radians(1.0)`).
+pub const FOLD_MARGIN: f64 = 1.0 * std::f64::consts::PI / 180.0;
+
+/// m: a stop's gap below -this is `joint_past_stop` (the step's resolution
+/// is ~1e-9).
+pub const STOP_PAST: f64 = 1e-6;
+
+/// Steps: a hinge thrust bearing's normal force (rung 5.2) is the axial
+/// pull of the last committed step, not the step's own.  Why: it depends on
+/// every cord's tension, and left out of the Jacobian it cost a Newton
+/// iteration a step (a third of mk2's cycle); lagged, its error is the
+/// pull's change over one step times mu x radius - on mk2's drum 1e-5 of
+/// the motor's torque at the 1 ms step (the run's thrust is ~1 N and
+/// changes by ~1e-2 N a step).
+pub const THRUST_LAG: usize = 1;
+
+/// m: a closed stop whose gap at the step's start is within this of zero
+/// holds that gap through the step instead of driving it to exactly zero
+/// (rung 5.2, attempt 3).  Why: the gap is a difference of poses ~1 m from
+/// the origin, resolved by float64 to ~1e-16 m, so a seated stop starts
+/// each step a few ulps open or shut (mk2's C-D at the lock stall:
+/// -4.6e-15 m).  Driving that to zero asks the stop's row for a relative
+/// velocity g0 / h, while a stuck slide friction on the same coordinate
+/// asks for zero: two rows on one motion, inconsistent by g0 / h - a
+/// residual gmass g0 / h^2 that no Newton iteration can remove and that
+/// every halving of the step makes 4x larger (the verifier's 0.5 ms cycle,
+/// halved to 2 us and stopped at t = 1.985 s).  Held, the two rows agree.
+/// 1e-12 m is 1e4 ulps at 1 m and 1e6 under STOP_PAST: a gap held at this
+/// size is not a measurable gap; anything larger is closed as before.
+pub const GAP_HOLD: f64 = 1e-12;
+
+/// Relative: an LU pivot under this x the largest marks the step's
+/// Jacobian singular, and the Newton direction is the least-norm one
+/// (lstsq).  Why: a stuck slide friction and a seated stop on the same
+/// coordinate are a statically indeterminate pair - the rows fix the
+/// motion, nothing fixes how the load splits between the stop's force and
+/// the friction's (cond 1e17 against ~1e8 for a determinate step) - and
+/// the plain solve returned an arbitrary split of order 1e7 N, which the
+/// line search could only shrink; the least-norm direction keeps the split
+/// where the predictor left it (rung 5.2, attempt 3).
+pub const SINGULAR_PIVOT: f64 = 1e-13;
+
+/// N s/m: a viscous drag on every node's slide rate (rung T.2).  Why: a
+/// taut stretch of cord between two slack segments (mk2's blade strings,
+/// slack by design, still carrying a few mN in their middle) can shift
+/// along its route at no cost - the capstan law leaves the slide
+/// undetermined, the step's Jacobian singular (cond 1e18), and Newton
+/// thrashed 7 - 12 iterations a step with every step halved.  The drag
+/// picks the shift of least slide.  Its bias on a sliding node's tension
+/// ratio is drag x speed / T: 1e-7 at 1 m/s and 1 N - under T.1's capstan
+/// tolerance (1e-6) and every other criterion.
+pub const NODE_DRAG: f64 = 1e-7;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn fold_margin_is_pythons_radians() {
+        // math.radians(1.0) is degrees * (pi / 180): the same double
+        assert_eq!(super::FOLD_MARGIN, 0.017453292519943295);
+    }
+}
