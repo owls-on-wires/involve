@@ -31,28 +31,101 @@ pub fn abspath(p: &Path) -> PathBuf {
     involve_scene::absolute(p)
 }
 
-/// `os.path.realpath` (non-strict): the longest existing ancestor resolved
-/// (`canonicalize`), the rest appended as written (after `abspath`'s
-/// normalisation), as Python resolves what exists and keeps what does not.
+/// `os.path.realpath` (non-strict), as CPython 3.11's
+/// `posixpath._joinrealpath` walks it: the path joined to the working
+/// directory *without* lexical normalisation, then each component taken in
+/// order - `.` dropped; `..` taking off the part resolved so far; a name
+/// appended and, if it is a symlink, replaced by its target resolved the
+/// same way (relative to where the link sits); a name that does not exist
+/// kept as written, so what follows it is applied lexically.
+///
+/// The order is the whole point.  Normalising `..` first and resolving links
+/// after (what `canonicalize` of an `abspath` does) reads
+/// `<root>/run/lnk/../A.stl` as `<root>/run/A.stl`, under the root, while
+/// the OS opens `<target of lnk>/../A.stl`, which can be anywhere: a scene's
+/// mesh path could then read a file outside every root.  Python refuses it,
+/// so must this.
+///
+/// A symlink loop is answered as Python 3.11 answers it: the looping link
+/// and the rest of the path kept as written (the open then fails, as it
+/// would).  Hop count is bounded by the `seen` map, as in Python.
 pub fn real(p: &Path) -> PathBuf {
-    let a = abspath(p);
-    if let Ok(c) = std::fs::canonicalize(&a) {
-        return c;
-    }
-    let mut head = a.clone();
-    let mut tail: Vec<std::ffi::OsString> = Vec::new();
-    while let Some(name) = head.file_name().map(|n| n.to_os_string()) {
-        head.pop();
-        tail.push(name);
-        if let Ok(c) = std::fs::canonicalize(&head) {
-            let mut out = c;
-            for n in tail.iter().rev() {
-                out.push(n);
+    let start = if p.is_absolute() { PathBuf::new() } else { std::env::current_dir().unwrap_or_default() };
+    let mut seen: std::collections::HashMap<PathBuf, Option<PathBuf>> = std::collections::HashMap::new();
+    let (out, _) = join_real(start, p, &mut seen);
+    // Python ends with abspath, which only normalises what is left; the walk
+    // already left no `.` or `..` behind except above the filesystem root.
+    abspath(&out)
+}
+
+/// One step of `real`: `rest` resolved onto the already-real `path`;
+/// false when a symlink loop stopped the walk (`_joinrealpath`'s `ok`).
+fn join_real(
+    mut path: PathBuf,
+    rest: &Path,
+    seen: &mut std::collections::HashMap<PathBuf, Option<PathBuf>>,
+) -> (PathBuf, bool) {
+    let mut comps = rest.components().peekable();
+    while let Some(c) = comps.next() {
+        match c {
+            // An absolute rest (a link to an absolute target) starts over.
+            Component::Prefix(_) | Component::RootDir => {
+                if matches!(c, Component::Prefix(_)) {
+                    path = PathBuf::from(c.as_os_str());
+                } else {
+                    let mut root =
+                        path.components().take_while(|x| matches!(x, Component::Prefix(_))).collect::<PathBuf>();
+                    root.push(c.as_os_str());
+                    path = root;
+                }
             }
-            return out;
+            Component::CurDir => {}
+            Component::ParentDir => {
+                // The part before is already resolved, so taking it off is
+                // the real parent (`/..` stays `/`, as on POSIX).
+                path.pop();
+            }
+            Component::Normal(name) => {
+                let newpath = path.join(name);
+                let is_link = std::fs::symlink_metadata(&newpath).map(|m| m.file_type().is_symlink()).unwrap_or(false);
+                if !is_link {
+                    path = newpath;
+                    continue;
+                }
+                if let Some(known) = seen.get(&newpath) {
+                    match known {
+                        Some(resolved) => {
+                            path = resolved.clone();
+                            continue;
+                        }
+                        None => {
+                            // A loop: the link and the rest kept as written.
+                            let mut out = newpath;
+                            out.extend(comps);
+                            return (out, false);
+                        }
+                    }
+                }
+                seen.insert(newpath.clone(), None);
+                let target = match std::fs::read_link(&newpath) {
+                    Ok(t) => t,
+                    Err(_) => {
+                        path = newpath;
+                        continue;
+                    }
+                };
+                let (resolved, ok) = join_real(path, &target, seen);
+                if !ok {
+                    let mut out = resolved;
+                    out.extend(comps);
+                    return (out, false);
+                }
+                seen.insert(newpath, Some(resolved.clone()));
+                path = resolved;
+            }
         }
     }
-    a
+    (path, true)
 }
 
 /// The text of a path (lossy only for a name that is not UTF-8, which the
@@ -148,6 +221,42 @@ mod tests {
             check(&d.join("rootx/f"), &roots).unwrap_err().0,
             format!("outside the server's roots: {}", text(&d.join("rootx/f")))
         );
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// The attempt-1 escape: a symlink then `..`.  The link is resolved
+    /// before the `..` is applied, as `os.path.realpath` does, so
+    /// `root/run/lnk/../A.stl` with `lnk -> ../../outside/sub` is
+    /// `outside/A.stl` and refused - not `root/run/A.stl`.
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_then_dotdot_is_resolved_before_the_dotdot() {
+        let d = std::env::temp_dir().join(format!("involve-viewer-lnk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("root/run")).unwrap();
+        std::fs::create_dir_all(d.join("outside/sub")).unwrap();
+        std::fs::write(d.join("outside/A.stl"), b"x").unwrap();
+        std::fs::write(d.join("root/run/A.stl"), b"x").unwrap();
+        std::os::unix::fs::symlink("../../outside/sub", d.join("root/run/lnk")).unwrap();
+        let roots = vec![d.join("root")];
+        let p = d.join("root/run/lnk/../A.stl");
+        let canon = |q: &str| std::fs::canonicalize(d.join(q)).unwrap();
+        assert_eq!(real(&p), canon("outside/A.stl"));
+        assert!(under(&p, &roots).is_none());
+        assert!(check(&p, &roots).is_err());
+        // What does not exist past the link is kept, the link still resolved.
+        assert_eq!(real(&d.join("root/run/lnk/../none/x")), canon("outside").join("none/x"));
+        // A link that stays inside is fine, and a plain `..` is still lexical
+        // on real directories.
+        std::os::unix::fs::symlink("sub", d.join("root/run/in")).unwrap();
+        std::fs::create_dir_all(d.join("root/run/sub")).unwrap();
+        assert!(under(&d.join("root/run/in/../A.stl"), &roots).is_some());
+        assert_eq!(real(&d.join("root/run/sub/../A.stl")), canon("root/run/A.stl"));
+        // An absolute link target, and a loop (kept as written, as Python).
+        std::os::unix::fs::symlink(d.join("outside"), d.join("root/abs")).unwrap();
+        assert_eq!(real(&d.join("root/abs/A.stl")), canon("outside/A.stl"));
+        std::os::unix::fs::symlink("loop", d.join("root/loop")).unwrap();
+        assert_eq!(real(&d.join("root/loop/x")), canon("root").join("loop/x"));
         std::fs::remove_dir_all(&d).unwrap();
     }
 }
