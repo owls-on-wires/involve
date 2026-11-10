@@ -46,7 +46,8 @@ says how and why): the same numbers, slower.
 ## Status
 
 Rung **R.8**: speed and packaging.  The performance targets of RUST-GOAL.md
-are met on this machine (its design record has the table and the profile);
+are met on this machine while the shared host is quiet (its design record
+has the table under both loads and the profile);
 every cut left every output file the same bytes.  `involve run a.json
 b.json ... --out DIR [--jobs N]` runs several scenes side by side, one per
 thread (the sweeps).  `tools/release.sh [TAG]` builds the static Linux
