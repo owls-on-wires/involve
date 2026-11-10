@@ -15,18 +15,33 @@ reference: on a disagreement the Rust is wrong until shown otherwise.
 
 ## Status
 
-Rung **R.2**: `involve-geom` holds the tendon mode's geometry (poses
-and point Jacobians, node frames, the wrap's tangent construction and
-helical walk, the drum's helix and take-off, the cable's segments,
-lengths and their Jacobians) and the exact mesh queries (`MeshQuery`
-over a BVH, the route monitor's inside test, segment crossings). Each
-answers bit for bit as the Python engine does. Rung R.1's `involve-scene`
-reads scene files of versions 1 to 3, writes them back byte for byte as
-the Python writer does, refuses a malformed scene naming the field, and
-reads STL into trimesh's arrays. Rung R.0 built the workspace skeleton
-and `involve version`. The other library crates are empty and say which
-rung fills them. `involve run`, `check` and `serve` say which rung builds
-them and exit 1. The Python engine runs everything until then.
+Rung **R.3**: `involve-tendon` holds the tendon mode's model and implicit
+step with prescribed drives (`angle`, `velocity`): bodies on slides and
+hinges, gravity, loads, stops from face pairs, slide friction, the cord
+law, the capstan at vias and wraps, drums, `NODE_DRAG`, backward Euler
+with semi-smooth Newton, the predictor, the line search, step halving,
+`GAP_HOLD`, the `SINGULAR_PIVOT` least-norm step and the energy record.
+`involve run scene.json --out DIR --no-check` runs a tendon scene and
+writes `tendon.npz` (`involve-output`) and `summary.md`. On the 30
+reference runs of T.1's hang, capstan, tackle, drum and stop (and their
+half and double steps) every q and tension matches the Python engine's
+within RUST-GOAL.md's 1e-6 / 1e-9, with the same steps, halvings and
+Newton iterations, in about 0.01 s a run. What rung R.4 ports (the motor,
+the no-back, `duty_cap`, joint drag, the thrust bearing) is refused by
+name; the start checks, route monitors, `events.csv` and `trajectory.npz`
+are R.5's, so `involve run` needs `--no-check` until then. Rung R.2's
+`involve-geom` holds the geometry and the exact mesh queries, rung R.1's
+`involve-scene` the scene format, rung R.0 the workspace and `involve
+version`. `involve check` and `serve` say which rung builds them and exit 1.
+
+The comparison with the Python reference, and the Python ladder's tests run
+on the binary's outputs:
+
+```
+cargo build --release
+cd ../involve-py && python3 tools/compare_reference.py --rung R.3 --no-check
+cd ../involve-py && INVOLVE_BIN=../involve/target/release/involve python3 -m pytest tests/test_levelT.py -k "T_1 and not route_events"
+```
 
 The oracle tests compare against Python's own answers:
 
@@ -46,7 +61,7 @@ crates/scene        scene JSON v1-3, STL, guides              (R.1)
 crates/geom         poses, tendon geometry, mesh BVH, queries  (R.2)
 crates/tendon       the model and the implicit step            (R.3, R.4)
 crates/monitors     start checks, route and load monitors      (R.5)
-crates/output       trajectory.npz, tendon.npz, events, summary (R.5)
+crates/output       tendon.npz (R.3); trajectory.npz, events, summary (R.5)
 crates/viewer       HTTP server, IVF1 / IVM1, decimation, app  (R.7)
 crates/cli          run, check, serve, version; the GPU probe  (R.0 -)
 crates/involve      the `involve` binary

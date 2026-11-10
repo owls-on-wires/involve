@@ -1,19 +1,82 @@
 //! The tendon mode: rigid bodies on slides and hinges, joined by
 //! route-level cords (end, via, wrap and drum nodes), stepped by backward
 //! Euler with a semi-smooth Newton solve, a predictor, a line search, step
-//! halving, `GAP_HOLD` and the singular-pivot fallback; the motor, the
-//! no-back, joint drag and the thrust bearing; the energy record.  The
-//! translation of `involve-py/involve/tendon.py`, rung by rung as its
-//! design record (`involve-py/docs/INVOLVE-GOAL.md`) explains each fix.
+//! halving, `GAP_HOLD` and the singular-pivot fallback.  The translation of
+//! `involve-py/involve/tendon.py`, rung by rung as its design record
+//! (`involve-py/docs/INVOLVE-GOAL.md`) explains each fix.
 //!
-//! Status: rung R.0 has made this crate empty.  Rungs R.3 (prescribed
-//! drives) and R.4 (the motor and the rest) fill it.  The named constants
-//! (`STEP`, `NEWTON_TOL`, `HALVINGS`, `GAP_HOLD`, `SINGULAR_PIVOT`,
-//! `NODE_DRAG` and the others) are in one module, `involve_geom::consts`
-//! (rung R.2: the tangent iteration there is the first to read them), with
-//! the Python's names, values and reasons; this crate uses them from there.
+//! - [`model`]: the scene made a model (`TendonSolver.__init__`,
+//!   `_compile`): bodies, coordinates and masses, drives, slide friction,
+//!   stops, loads, cables.
+//! - [`solver`]: the lay, the evaluation, the step's system, Newton, the
+//!   step and its halving, the commit, the energy record, the readings.
+//! - [`run`]: a run's frames at the scene's output rate (`run_tendon`'s
+//!   loop) and tendon.npz's meta.
+//! - [`linalg`]: the Newton direction (LU, or least-norm when singular).
+//! - [`interp`]: NumPy's `interp` for one abscissa.
 //!
-//! Sign conventions follow the Python: a slide's coordinate is its travel
-//! along its axis from the scene's pose (m), a hinge's its angle about its
-//! axis by the right-hand rule (rad); a segment's tension is positive in
-//! tension and a cord never pushes.
+//! Status: rung R.3 - the model and the step with prescribed drives
+//! (`angle`, `velocity`), gravity, loads, stops, slide friction, the cord
+//! law, the capstan at vias and wraps, drums, `NODE_DRAG`, `GAP_HOLD`,
+//! `SINGULAR_PIVOT`, the energy record.  Rung R.4 adds the motor, the
+//! no-back, `duty_cap`, joint drag and the thrust bearing; until then a
+//! scene that has any of them is refused with a message naming R.4, never
+//! run without it.
+//!
+//! The named constants (`STEP`, `NEWTON_TOL`, `NEWTON_MAX`, `HALVINGS`,
+//! `GAP_HOLD`, `SINGULAR_PIVOT`, `NODE_DRAG` and the others) are in one
+//! module, `involve_geom::consts` (rung R.2), with the Python's names,
+//! values and reasons; this crate uses them from there.
+//!
+//! **Frames and signs** follow the Python: the world frame is right-handed
+//! in metres; a slide's coordinate is its travel along its unit world axis
+//! from the scene's pose (m), a hinge's its angle about its axis through
+//! its position by the right-hand rule (rad); a segment's tension is
+//! positive in tension and a cord never pushes; a stop's gap is positive
+//! open and its force positive pushing the faces apart; a node's material
+//! coordinate grows from the route's first node to its last.
+
+// The port keeps the Python's index loops: rows and columns of row-major
+// matrices addressed by the same index the Python uses (`J[row, nf + i]`), so
+// the two read side by side; iterator rewrites would hide that.  And `not x >
+// y` is the Python's rule where NaN must fail a check (as in involve-scene).
+#![allow(clippy::needless_range_loop, clippy::neg_cmp_op_on_partial_ord)]
+
+pub mod interp;
+pub mod linalg;
+pub mod model;
+pub mod run;
+pub mod solver;
+
+pub use model::Model;
+pub use run::{Run, run};
+pub use solver::{Counters, ENERGY_KEYS, Solver, TState};
+
+/// Why the tendon mode stopped or refused.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    /// The scene is not one the tendon mode can run (Python's
+    /// `SceneError` from `TendonSolver.__init__`).
+    Scene(String),
+    /// The step failed: a rest length not positive, or no convergence at
+    /// the last halving (Python's `TendonError`).
+    Tendon(String),
+    /// The least-norm solve failed on a Jacobian that is not finite
+    /// (Python's `LinAlgError`, which stops the run as well).
+    Numerical(String),
+    /// The scene needs what a later rung ports.
+    NotPorted(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Scene(m) => write!(f, "SceneError: {m}"),
+            Error::Tendon(m) => write!(f, "TendonError: {m}"),
+            Error::Numerical(m) => write!(f, "LinAlgError: {m}"),
+            Error::NotPorted(m) => write!(f, "NotPorted: {m}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}

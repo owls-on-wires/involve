@@ -1,0 +1,101 @@
+//! NumPy's `.npy` format, version 1.0, as `numpy.lib.format.write_array`
+//! writes it: the magic `\x93NUMPY`, the version 1.0, the header's length
+//! (u16, little-endian), the header - the repr of a dict with sorted keys,
+//! `{'descr': '<f8', 'fortran_order': False, 'shape': (61, 3), }`, then 21
+//! less the digits of the first axis spaces of room to grow it, padded with
+//! spaces and a newline to a multiple of 64 bytes in all - and the data,
+//! C order, little-endian.
+
+/// An array to write: float64 or a 0-d unicode string (NumPy's `<U{n}`,
+/// UTF-32 little-endian, as `np.array(json.dumps(meta))` holds tendon.npz's
+/// meta).
+pub enum Array<'a> {
+    /// float64 data of the given shape (C order; the product of the shape is
+    /// the data's length).
+    F64 {
+        /// The shape.
+        shape: Vec<usize>,
+        /// The data.
+        data: &'a [f64],
+    },
+    /// A 0-d unicode string.
+    Str(&'a str),
+}
+
+/// numpy.lib.format's GROWTH_AXIS_MAX_DIGITS.
+const GROWTH_AXIS_MAX_DIGITS: usize = 21;
+/// numpy.lib.format's ARRAY_ALIGN.
+const ARRAY_ALIGN: usize = 64;
+
+/// Python's repr of a shape tuple: `()`, `(3,)`, `(3, 4)`.
+fn shape_repr(shape: &[usize]) -> String {
+    match shape.len() {
+        0 => "()".into(),
+        1 => format!("({},)", shape[0]),
+        _ => format!("({})", shape.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(", ")),
+    }
+}
+
+/// The bytes of a `.npy` file holding `a`.
+pub fn to_bytes(a: &Array) -> Vec<u8> {
+    let (descr, shape): (String, Vec<usize>) = match a {
+        Array::F64 { shape, data } => {
+            debug_assert_eq!(shape.iter().product::<usize>(), data.len());
+            ("<f8".into(), shape.clone())
+        }
+        Array::Str(s) => (format!("<U{}", s.chars().count()), Vec::new()),
+    };
+    let mut header = format!("{{'descr': '{descr}', 'fortran_order': False, 'shape': {}, }}", shape_repr(&shape));
+    if let Some(&first) = shape.first() {
+        header.push_str(&" ".repeat(GROWTH_AXIS_MAX_DIGITS.saturating_sub(first.to_string().len())));
+    }
+    // magic (6) + version (2) + length (2) + header + "\n", padded to ARRAY_ALIGN
+    let pad = ARRAY_ALIGN - ((10 + header.len() + 1) % ARRAY_ALIGN);
+    let pad = if pad == ARRAY_ALIGN { 0 } else { pad };
+    header.push_str(&" ".repeat(pad));
+    header.push('\n');
+    let mut out = Vec::with_capacity(10 + header.len());
+    out.extend_from_slice(b"\x93NUMPY\x01\x00");
+    out.extend_from_slice(&(header.len() as u16).to_le_bytes());
+    out.extend_from_slice(header.as_bytes());
+    match a {
+        Array::F64 { data, .. } => {
+            for v in data.iter() {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        Array::Str(s) => {
+            for c in s.chars() {
+                out.extend_from_slice(&(c as u32).to_le_bytes());
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn header_as_numpy() {
+        // np.save of np.zeros((61, 3)): header length 118, total header 128 bytes
+        let d = vec![0.0; 183];
+        let b = to_bytes(&Array::F64 { shape: vec![61, 3], data: &d });
+        assert_eq!(&b[..8], b"\x93NUMPY\x01\x00");
+        let hl = u16::from_le_bytes([b[8], b[9]]) as usize;
+        assert_eq!((10 + hl) % 64, 0);
+        let h = std::str::from_utf8(&b[10..10 + hl]).unwrap();
+        assert!(h.starts_with("{'descr': '<f8', 'fortran_order': False, 'shape': (61, 3), }"), "{h}");
+        assert!(h.ends_with('\n'));
+        assert_eq!(b.len(), 10 + hl + 183 * 8);
+        let s = to_bytes(&Array::Str("ab"));
+        let hl = u16::from_le_bytes([s[8], s[9]]) as usize;
+        assert!(
+            std::str::from_utf8(&s[10..10 + hl])
+                .unwrap()
+                .starts_with("{'descr': '<U2', 'fortran_order': False, 'shape': (), }")
+        );
+        assert_eq!(&s[10 + hl..], &[b'a', 0, 0, 0, b'b', 0, 0, 0]);
+    }
+}

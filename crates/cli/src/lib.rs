@@ -64,7 +64,7 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
             let _ = write!(out, "{USAGE}");
             0
         }
-        "run" => not_built(err, "run", "R.3 - R.6"),
+        "run" => run_cmd(&args[1..], out, err),
         "check" => not_built(err, "check", "R.5"),
         "serve" => not_built(err, "serve", "R.7"),
         other => {
@@ -78,6 +78,109 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
 /// What `involve version` prints, given the GPU probe's result.
 pub fn version_text(probe: &gpu::Probe) -> String {
     format!("involve {VERSION}\ncommit {COMMIT}\ntarget {TARGET}\ngpu: {}\n", probe.line())
+}
+
+/// `involve run scene.json --out DIR [--duration S] [--no-check]`: the
+/// tendon mode's run into DIR (`python3 -m involve.run`'s dispatch to
+/// `run_tendon`).  Rung R.3 writes tendon.npz and summary.md; the start
+/// checks (`path_invalid`, `guides_on_mesh`), the route monitors,
+/// events.csv and trajectory.npz are rung R.5's, so until then a run needs
+/// `--no-check` - said, not skipped silently.  Exit 0 ran, 1 the scene
+/// could not be read or run or the run stopped (its frames written first),
+/// 64 a usage error.
+fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let usage = |err: &mut dyn Write, msg: &str| {
+        let _ =
+            writeln!(err, "involve run: {msg}\nusage: involve run scene.json --out DIR [--duration S] [--no-check]");
+        EXIT_USAGE
+    };
+    let (mut scene, mut dir, mut duration, mut no_check) = (None, None, None, false);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--out" => match it.next() {
+                Some(d) => dir = Some(d.clone()),
+                None => return usage(err, "--out needs a folder"),
+            },
+            "--duration" => match it.next().map(|d| d.parse::<f64>()) {
+                Some(Ok(d)) if d.is_finite() && d >= 0.0 => duration = Some(d),
+                _ => return usage(err, "--duration needs a time in seconds"),
+            },
+            "--no-check" => no_check = true,
+            s if s.starts_with('-') => return usage(err, &format!("unknown option {s:?}")),
+            s => {
+                if scene.is_some() {
+                    return usage(err, &format!("one scene, got a second: {s:?}"));
+                }
+                scene = Some(s.to_string());
+            }
+        }
+    }
+    let (Some(scene), Some(dir)) = (scene, dir) else { return usage(err, "a scene and --out DIR") };
+    if !no_check {
+        let _ = writeln!(
+            err,
+            "involve run: the start checks (path_invalid, guides_on_mesh) are not in this build yet (rung R.5 of \
+             involve-py/RUST-GOAL.md); run with --no-check to start without them, or check with the Python \
+             engine: cd involve-py && python3 -m involve.run {scene} --out DIR"
+        );
+        return EXIT_NOT_BUILT;
+    }
+    let t0 = std::time::Instant::now();
+    let sc = match involve_scene::Scene::load(&scene) {
+        Ok(sc) => sc,
+        Err(e) => {
+            let _ = writeln!(err, "involve run: {e}");
+            return 1;
+        }
+    };
+    if sc.tendons.is_none() {
+        let _ = writeln!(
+            err,
+            "involve run: {scene} has no tendons section: the particle solver is phase R.P (not ported); \
+             the Python engine runs it"
+        );
+        return 1;
+    }
+    let dir = std::path::PathBuf::from(dir);
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        let _ = writeln!(err, "involve run: {}: {e}", dir.display());
+        return 1;
+    }
+    let run = match involve_tendon::run(&sc, duration, None) {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = writeln!(err, "involve run: {e}");
+            return 1;
+        }
+    };
+    let base = std::path::Path::new(&scene).file_name().map(|f| f.to_string_lossy().into_owned());
+    let title = format!("Involve tendon run: {}", base.unwrap_or_else(|| "scene".into()));
+    let tendon = dir.join("tendon.npz");
+    if let Err(e) = involve_output::tendon::write_tendon_npz(&tendon, &run) {
+        let _ = writeln!(err, "involve run: {}: {e}", tendon.display());
+        return 1;
+    }
+    let wall = t0.elapsed().as_secs_f64();
+    if let Err(e) = involve_output::tendon::write_summary(&dir.join("summary.md"), &title, &run, wall) {
+        let _ = writeln!(err, "involve run: summary.md: {e}");
+        return 1;
+    }
+    let c = run.solver.counters;
+    if let Some(e) = &run.error {
+        let _ = writeln!(err, "involve run: stopped at t = {:.6} s: {e}", run.solver.t);
+        return 1;
+    }
+    let _ = writeln!(
+        out,
+        "{} frames, {} steps ({} halved, {} Newton iterations), {wall:.2} s -> {}",
+        run.frames.len(),
+        c.steps,
+        c.halvings,
+        c.newton_iters,
+        tendon.display()
+    );
+    0
 }
 
 fn not_built(err: &mut dyn Write, cmd: &str, rung: &str) -> i32 {
@@ -122,8 +225,18 @@ mod tests {
     }
 
     #[test]
+    fn run_needs_no_check_until_r5() {
+        let (code, _, err) = run(&["run", "x.json", "--out", "/nonexistent-involve-test"]);
+        assert_eq!(code, EXIT_NOT_BUILT);
+        assert!(err.contains("R.5") && err.contains("--no-check"), "{err}");
+        assert_eq!(run(&["run", "--out"]).0, EXIT_USAGE);
+        assert_eq!(run(&["run", "a.json", "b.json", "--out", "d"]).0, EXIT_USAGE);
+        assert_eq!(run(&["run", "a.json", "--out", "d", "--duration", "x"]).0, EXIT_USAGE);
+    }
+
+    #[test]
     fn unbuilt_commands_say_which_rung() {
-        for (cmd, rung) in [("run", "R.3"), ("check", "R.5"), ("serve", "R.7")] {
+        for (cmd, rung) in [("check", "R.5"), ("serve", "R.7")] {
             let (code, _, err) = run(&[cmd]);
             assert_eq!(code, EXIT_NOT_BUILT);
             assert!(err.contains(rung), "{err}");

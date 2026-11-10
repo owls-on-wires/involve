@@ -10,3 +10,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+involve-scene.workspace = true
+involve-tendon.workspace = true
+# npz is a zip of .npy members, deflated (np.savez_compressed).  RUST-GOAL.md's
+# crate table; the R.0 decision: deflate through miniz_oxide only - flate2's
+# default backend, `rust_backend` - and none of zip's other codecs (bzip2,
+# zstd, lzma: C code or weight for formats NumPy never writes), no AES, no
+# `time` (a member is dated 1980-01-01, as numpy's zipfile dates it, so the
+# file is the same bytes run to run).
+zip = { version = "=9.5.0", default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
