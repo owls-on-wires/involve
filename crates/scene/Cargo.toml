@@ -1,0 +1,12 @@
+[package]
+name = "involve-scene"
+description = "Read and write Involve's scene format, versions 1 to 3 (Involve, RUST-GOAL.md)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

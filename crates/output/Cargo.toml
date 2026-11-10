@@ -1,0 +1,12 @@
+[package]
+name = "involve-output"
+description = "The run's files: trajectory.npz, tendon.npz, events.csv, summary.md (Involve, RUST-GOAL.md)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

@@ -1,0 +1,5 @@
+# The Python reference is written to 120 columns, and the port reads
+# better side by side with it at the same width.
+max_width = 120
+edition = "2024"
+use_small_heuristics = "Max"

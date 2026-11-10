@@ -1,0 +1,56 @@
+# Involve, the Rust port (phase R of involve-py/docs/VISION.md).  The
+# authority for this workspace is involve-py/RUST-GOAL.md: what is ported,
+# what it must match (the Python reference set), and the rungs.
+#
+# One crate per part of RUST-GOAL.md's architecture, each a library, and
+# one binary, `involve`, that links them all.  The split keeps each part's
+# dependencies its own: only `viewer` pulls in the HTTP server, only `cli`
+# the GPU probe, and `tendon` stays a pure numerical crate a test can build
+# in seconds.
+[workspace]
+resolver = "3"
+members = [
+    "crates/scene",
+    "crates/geom",
+    "crates/tendon",
+    "crates/monitors",
+    "crates/output",
+    "crates/viewer",
+    "crates/cli",
+    "crates/involve",
+]
+
+[workspace.package]
+# 0.2.0: the Python engine writes "involve": "0.1.0" into a trajectory's
+# meta; the Rust engine is the next version, so a file says which wrote it
+# (RUST-GOAL.md's comparison skips the version field).
+version = "0.2.0"
+# Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[workspace.lints.rust]
+# Every crate and public item documented (RUST-GOAL.md, ground rules as the
+# rung tasks state them), and no unsafe code: nothing in Involve needs it,
+# and a dependency-free binary should not have to be audited for it.
+missing_docs = "deny"
+unsafe_code = "forbid"
+
+[workspace.dependencies]
+involve-scene = { path = "crates/scene" }
+involve-geom = { path = "crates/geom" }
+involve-tendon = { path = "crates/tendon" }
+involve-monitors = { path = "crates/monitors" }
+involve-output = { path = "crates/output" }
+involve-viewer = { path = "crates/viewer" }
+involve-cli = { path = "crates/cli" }
+
+[profile.release]
+# One static file per platform (RUST-GOAL.md, ground rule 6): no debug
+# info shipped, symbols stripped, one codegen unit so a build from a tag
+# is reproducible and the arithmetic is optimised across crates.
+debug = false
+strip = true
+codegen-units = 1
+lto = "thin"
