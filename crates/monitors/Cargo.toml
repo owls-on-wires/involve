@@ -10,3 +10,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+involve-scene.workspace = true
+involve-geom.workspace = true
+involve-tendon.workspace = true
+
+[dev-dependencies]
+# The oracle test prints the checks' events as events.csv does (the output
+# crate depends on this one; a test-only dependency back is no cycle in the
+# library graph).
+involve-output.workspace = true

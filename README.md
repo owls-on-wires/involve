@@ -15,26 +15,28 @@ reference: on a disagreement the Rust is wrong until shown otherwise.
 
 ## Status
 
-Rung **R.4**: `involve-tendon` holds the tendon mode's model and implicit
-step: bodies on slides and hinges, gravity, loads, stops from face pairs,
-slide friction, the cord law, the capstan at vias and wraps, drums,
-`NODE_DRAG`, backward Euler with semi-smooth Newton, the predictor, the
-line search, step halving, `GAP_HOLD`, the `SINGULAR_PIVOT` least-norm
-step (R.3); the `angle` and `velocity` drives and the `motor` (its
-torque-speed line, torque limit and duty table), the no-back (two-way and
-one-way), `duty_cap`, an angle table handed to its motor, a joint's drag,
-the hinge thrust bearing with `THRUST_LAG`, and the energy record (R.4).
-`involve run scene.json --out DIR --no-check` runs a tendon scene and
-writes `tendon.npz` (`involve-output`) and `summary.md`. T.1's 34
-reference runs and T.2's r4 stroke match the Python engine's within
-RUST-GOAL.md's tolerances (1e-6 relative; 1e-9 absolute on q, `NEWTON_TOL`
-on tensions), with the same steps and halvings; the stroke takes 0.4 s
-against Python's 26.5 s. A mass from a mesh's volume is refused by name.
-The start checks, route monitors, `events.csv` and `trajectory.npz` are
-R.5's, so `involve run` needs `--no-check` until then. Rung R.2's
-`involve-geom` holds the geometry and the exact mesh queries, rung R.1's
-`involve-scene` the scene format, rung R.0 the workspace and `involve
-version`. `involve check` and `serve` say which rung builds them and exit 1.
+Rung **R.5**: `involve run scene.json --out DIR` runs the start checks
+(`path_invalid`, `guides_on_mesh`; a refusal exits 2 with its events.csv
+and summary.md), then the tendon run with its route and load monitors
+(`route_through_body`, `route_unwrap`, `route_fold`, `cable_overload`,
+`joint_past_stop`, `involve-monitors`), and writes trajectory.npz,
+tendon.npz, events.csv and summary.md as the Python engine writes them
+(`involve-output`); `involve check scene.json [--out DIR]` runs the start
+checks alone. Every T.1 and T.2 reference run matches the Python
+engine's four files (events.csv to the byte; trajectory.npz read by
+Python's own `Trajectory.load`), and all 25 recorded start-check refusals
+are reproduced to the byte. `involve-tendon` holds the tendon mode's
+model and implicit step: bodies on slides and hinges, gravity, loads,
+stops from face pairs, slide friction, the cord law, the capstan at vias
+and wraps, drums, `NODE_DRAG`, backward Euler with semi-smooth Newton,
+the predictor, the line search, step halving, `GAP_HOLD`, the
+`SINGULAR_PIVOT` least-norm step (R.3); the `angle` and `velocity` drives
+and the `motor`, the no-back, `duty_cap`, an angle table handed to its
+motor, a joint's drag, the hinge thrust bearing and the energy record
+(R.4). Rung R.2's `involve-geom` holds the geometry and the exact mesh
+queries, rung R.1's `involve-scene` the scene format, rung R.0 the
+workspace and `involve version`. `involve serve` says which rung builds
+it and exits 1; the design check (`design_check`) is refused by name.
 
 The comparison with the Python reference, and the Python ladder's tests run
 on the binary's outputs:
@@ -43,16 +45,19 @@ on the binary's outputs:
 cargo build --release
 cd ../involve-py && python3 tools/compare_reference.py --rung R.3 --no-check
 cd ../involve-py && python3 tools/compare_reference.py --rung R.4 --no-check
+cd ../involve-py && python3 tools/compare_reference.py --rung R.5
+cd ../involve-py && python3 tools/compare_reference.py --set L5 --checks-only
 cd ../involve-py && INVOLVE_BIN=../involve/target/release/involve python3 -m pytest tests/test_levelT.py
 ```
 
-The last gives 28 passed: its two route-event tests are rung R.5's.
+The last gives 30 passed.
 
 The oracle tests compare against Python's own answers:
 
 ```
 cd ../involve-py && python3 tools/scene_oracle.py     # ~70 s, into out/rust/oracle
 cd ../involve-py && python3 tools/geom_oracle.py      # ~3.5 min, into out/rust/geom-oracle
+cd ../involve-py && python3 tools/check_oracle.py     # ~4.5 min, into out/rust/check-oracle
 ```
 
 Where there is no Python reference (CI), `INVOLVE_NO_ORACLE=1` skips

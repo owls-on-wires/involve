@@ -414,12 +414,19 @@ dependencies = [
 [[package]]
 name = "involve-monitors"
 version = "0.2.0"
+dependencies = [
+ "involve-geom",
+ "involve-output",
+ "involve-scene",
+ "involve-tendon",
+]
 
 [[package]]
 name = "involve-output"
 version = "0.2.0"
 dependencies = [
  "flate2",
+ "involve-monitors",
  "involve-scene",
  "involve-tendon",
  "zip",
