@@ -66,7 +66,8 @@ for target in $targets; do
     esac
     tv="${target//-/_}"
     # the target's rustflags, added to .cargo/config.toml's (cargo joins the arrays)
-    flags="[\"-C\",\"target-feature=+crt-static\",\"-L\",\"native=\$GLIBC_STATIC\",\"--remap-path-prefix=$src=/involve-src\",\"--remap-path-prefix=$cargo_home=/cargo\"]"
+    # (TOML literal strings, in single quotes: they pass the two shells' quoting)
+    flags="['-C','target-feature=+crt-static','-L','native=\$GLIBC_STATIC','--remap-path-prefix=$src=/involve-src','--remap-path-prefix=$cargo_home=/cargo']"
     nix-shell "$src/involve/$shell" --run "
         set -euo pipefail
         cd '$src/involve'
