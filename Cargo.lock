@@ -255,6 +255,9 @@ dependencies = [
 [[package]]
 name = "involve-geom"
 version = "0.2.0"
+dependencies = [
+ "involve-scene",
+]
 
 [[package]]
 name = "involve-monitors"
