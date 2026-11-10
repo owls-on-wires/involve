@@ -76,7 +76,7 @@ for target in $targets; do
         b=target/$target/release/involve
         test -x \$b
         file \$b
-        file \$b | grep -Eq 'static(-pie)? linked'
+        file \$b | grep -Eq 'static-pie linked|statically linked'
         # (ldd exits 1 on a static binary of another architecture: its
         # words are the check, not its status)
         { /usr/bin/ldd \$b 2>&1 || true; } | grep -Eq 'statically linked|not a dynamic executable'
