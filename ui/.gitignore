@@ -1,8 +1,0 @@
-# the web app's dependencies and build (U.2), and anything the server caches
-node_modules/
-dist/
-out/
-.cache/
-*.tsbuildinfo
-__pycache__/
-.pytest_cache/
