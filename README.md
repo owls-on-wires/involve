@@ -13,7 +13,46 @@ design record. `../involve-py/docs/INVOLVE-GOAL.md` stays the specification of
 what Involve computes, and the Python engine in `../involve-py` is the
 reference: on a disagreement the Rust is wrong until shown otherwise.
 
+## Try it
+
+One file, nothing else installed: no Python, no nix, no libraries.  The
+release binaries (`tools/release.sh` here, or CI from a tag: one per
+target, `involve-<version>-<target>`) are static on Linux, so any Linux
+of the same architecture runs them:
+
+```
+mv involve-0.2.0-x86_64-unknown-linux-gnu involve && chmod +x involve
+./involve version
+./involve run scene.json --out run --no-check   # a scene and the meshes it names, beside it
+./involve serve --root .                          # then open http://127.0.0.1:8790/
+```
+
+A scene is what mk2's exporter writes (`../radiant-strike-mk2/src/scene.py`)
+or any of the reference set's (`../involve-py/out/reference/L5/<run>/scene.json`
+with `L5/meshes/`). `--no-check` because mk2's scenes are refused by the
+start check `guides_on_mesh` until its exporter writes the meshes it states
+(RUST-GOAL.md, R.0); without it a refusal is written into `run/` and named.
+`involve serve` lists every run and scene under its roots; the viewer is
+compiled into the binary.  Rung R.8 did exactly this in an empty root
+(chroot: the binary, mk2's motor-cycle scene and its meshes, nothing
+else): the run took 4.7 s and wrote the dynamically linked build's arrays
+to the bit, and the server answered every endpoint, its first frame chunk
+0.10 s after the first request.
+
+The x86-64 binaries need an x86-64-v3 CPU (Haswell, 2013, or later: AVX2,
+FMA); on an older one, build from source without that flag (`.cargo/config.toml`
+says how and why): the same numbers, slower.
+
 ## Status
+
+Rung **R.8**: speed and packaging.  The performance targets of RUST-GOAL.md
+are met on this machine (its design record has the table and the profile);
+every cut left every output file the same bytes.  `involve run a.json
+b.json ... --out DIR [--jobs N]` runs several scenes side by side, one per
+thread (the sweeps).  `tools/release.sh [TAG]` builds the static Linux
+binaries (x86-64, arm64) from a tag reproducibly; macOS arm64 and Windows
+x86-64 are CI's (`../.github/workflows/involve.yml`).  `tools/bench.py`
+measures CPU time per reference scene and digests every output.
 
 Rung **R.7**: the viewer. `involve serve [--port P] [--root DIR ...]
 [--cache DIR]` is the Python server (`../involve-py/ui/serve.py`) in the
@@ -111,8 +150,11 @@ crates/output       tendon.npz (R.3); trajectory.npz, events, summary (R.5)
 crates/viewer       HTTP server, IVF1 / IVM1, decimation, app  (R.7)
 crates/cli          run, check, serve, version; the GPU probe  (R.0 -)
 crates/involve      the `involve` binary
-nix/musl64.nix      the static Linux x86-64 toolchain on this workspace
+nix/static-*.nix    the static Linux release toolchains (x86-64, arm64 cross)  (R.8)
+nix/musl64.nix      R.0's musl toolchain (not the release build: musl's libm, R.8)
 tools/build-app.sh  builds the web app (npm ci && npm run build)  (R.7)
+tools/release.sh    the release binaries from a tag, reproducibly  (R.8)
+tools/bench.py      CPU time per reference scene, the sweep, the viewer; output digests  (R.8)
 tests/runtimes.csv  each rung's test wall time when it first passed
 ```
 
@@ -148,12 +190,27 @@ Anywhere else, with [rustup](https://rustup.rs) and Rust 1.93 or later:
 cargo build --release
 ```
 
-The release binaries are static. On Linux x86-64:
+The release binaries are static on Linux (glibc linked in, `+crt-static`;
+not musl, whose libm gives other last bits than the reference's), built
+from a tag in a clean tree by one script:
 
 ```
-nix-shell nix/musl64.nix --run 'cargo build --release --target x86_64-unknown-linux-musl'
-file target/x86_64-unknown-linux-musl/release/involve     # static-pie linked
-ldd  target/x86_64-unknown-linux-musl/release/involve     # statically linked
+tools/release.sh involve-v0.2.0        # -> ../involve-py/out/rust/release/<commit>/
+```
+
+It builds the web app, then `involve-0.2.0-x86_64-unknown-linux-gnu` and
+`-aarch64-unknown-linux-gnu` (cross, `nix/static-*.nix`), checks each is
+static and runs (arm64 under qemu), and writes SHA256SUMS.  Two runs on one
+tag give the same bytes.  macOS arm64 and Windows x86-64 need Apple's and
+Microsoft's linkers; CI builds them.
+
+To profile (this container allows no perf events; valgrind's callgrind
+works):
+
+```
+cargo build --profile profiling
+nix-shell -p valgrind --run 'valgrind --tool=callgrind target/profiling/involve run scene.json --out /tmp/r --no-check'
+python3 tools/bench.py --cpus 2 --repeat 3 --sweep --viewer   # the targets' figures
 ```
 
 ## `involve version`
@@ -167,7 +224,9 @@ gpu: NVIDIA GeForce RTX 3090 Ti (Vulkan, DiscreteGpu, NVIDIA 570.195.03)
 ```
 
 The last line is a GPU probe through `wgpu`: the adapter, or `none, CPU (why)`.
-It never fails the command. A missing Vulkan loader, a missing driver or a
+It never fails the command. The static Linux release binaries have no
+probe (built without the `gpu` feature: a static executable cannot load a
+Vulkan loader) and say so. A missing Vulkan loader, a missing driver or a
 hung driver (after 10 s) all print `none, CPU`. Phase R runs on the CPU
 regardless, because the tendon mode's systems are small. A statically linked
 Linux binary cannot load the Vulkan loader at all, so it always reports

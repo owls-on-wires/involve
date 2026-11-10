@@ -51,12 +51,20 @@ pub fn newton_dir(j: &[f64], r: &[f64]) -> Result<(Vec<f64>, How), NoDirection> 
     if n == 0 {
         return Ok((Vec::new(), How::Lu));
     }
-    let a = DMatrix::from_row_slice(n, n, j);
-    let b = DVector::from_iterator(n, r.iter().map(|v| -v));
-    if let Some(x) = lu_solve(&a, &b) {
+    // the column-major copy getrf factors in place (LAPACK's order), made straight from the
+    // row-major J (rung R.8: it went through a DMatrix and a second copy); the DMatrix is made
+    // only for the least-norm solve, from J itself, as before
+    let mut lu = vec![0.0f64; n * n];
+    for (r_, row) in j.chunks_exact(n).enumerate() {
+        for (c, &v) in row.iter().enumerate() {
+            lu[r_ + c * n] = v;
+        }
+    }
+    let b: Vec<f64> = r.iter().map(|v| -v).collect();
+    if let Some(x) = lu_solve(lu, &b) {
         return Ok((x, How::Lu));
     }
-    least_norm(a, &b).map(|x| (x, How::LeastNorm))
+    least_norm(DMatrix::from_row_slice(n, n, j), &DVector::from_vec(b)).map(|x| (x, How::LeastNorm))
 }
 
 /// The LU solve, or None when the factor marks the matrix singular
@@ -64,10 +72,8 @@ pub fn newton_dir(j: &[f64], r: &[f64]) -> Result<(Vec<f64>, How), NoDirection> 
 /// The factor and the solve are `openblas::getrf` / `getrs`: SciPy's own
 /// arithmetic, to the bit (rung R.6), so the pivot ratio read and the
 /// direction returned are the reference's.
-fn lu_solve(a: &DMatrix<f64>, b: &DVector<f64>) -> Option<Vec<f64>> {
-    let n = a.nrows();
-    // nalgebra stores column-major, as LAPACK does
-    let mut lu: Vec<f64> = a.as_slice().to_vec();
+fn lu_solve(mut lu: Vec<f64>, b: &[f64]) -> Option<Vec<f64>> {
+    let n = b.len();
     let mut ipiv = vec![0usize; n];
     openblas::getrf(&mut lu, n, &mut ipiv);
     if lu.iter().any(|v| !v.is_finite()) {
@@ -82,7 +88,7 @@ fn lu_solve(a: &DMatrix<f64>, b: &DVector<f64>) -> Option<Vec<f64>> {
     if !(dmin > SINGULAR_PIVOT * dmax) {
         return None;
     }
-    let mut x: Vec<f64> = b.iter().cloned().collect();
+    let mut x: Vec<f64> = b.to_vec();
     openblas::getrs(&lu, n, &ipiv, &mut x);
     Some(x)
 }

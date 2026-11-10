@@ -11,11 +11,27 @@
 //! no loader library, a driver that panics or hangs - it reports "none,
 //! CPU" with the reason, after at most [`PROBE_TIMEOUT`].
 
+//!
+//! The probe is the `gpu` feature (on by default).  The static Linux
+//! release binaries are built without it (rung R.8): a statically linked
+//! executable cannot load the Vulkan loader safely (musl's cannot `dlopen`
+//! at all; glibc's can, but the loader brings the system's shared libc
+//! into a process that already holds a static one), so there the probe
+//! reports "none, CPU" with that reason and wgpu is not linked.  The
+//! dynamically linked build (`cargo build --release`) keeps it; R.P, which
+//! needs the GPU, builds on that.
+
+#[cfg(feature = "gpu")]
 use std::future::Future;
+#[cfg(feature = "gpu")]
 use std::pin::pin;
+#[cfg(feature = "gpu")]
 use std::sync::Arc;
+#[cfg(feature = "gpu")]
 use std::sync::mpsc;
+#[cfg(feature = "gpu")]
 use std::task::{Context, Poll, Wake, Waker};
+#[cfg(feature = "gpu")]
 use std::thread::{self, Thread};
 use std::time::Duration;
 
@@ -59,8 +75,19 @@ impl Probe {
     }
 }
 
+/// What a build without the `gpu` feature reports.
+pub const NO_PROBE: &str = "this static build has no GPU probe: a statically linked binary cannot load a \
+                            Vulkan loader; the dynamically linked build has the probe";
+
+/// The probe of a build without the `gpu` feature: always none, saying why.
+#[cfg(not(feature = "gpu"))]
+pub fn probe() -> Probe {
+    Probe::None { reason: NO_PROBE.into() }
+}
+
 /// The probe on the backends Involve is built with (Vulkan, Metal, DX12),
 /// bounded by [`PROBE_TIMEOUT`].
+#[cfg(feature = "gpu")]
 pub fn probe() -> Probe {
     probe_with(wgpu::Backends::VULKAN | wgpu::Backends::METAL | wgpu::Backends::DX12, PROBE_TIMEOUT)
 }
@@ -69,6 +96,7 @@ pub fn probe() -> Probe {
 /// hang in a driver is reported, not suffered: a panic becomes "none" with
 /// its message, a hang longer than `timeout` "none" (the thread is left to
 /// the process's exit).
+#[cfg(feature = "gpu")]
 pub fn probe_with(backends: wgpu::Backends, timeout: Duration) -> Probe {
     let (tx, rx) = mpsc::channel();
     let spawned = thread::Builder::new().name("gpu-probe".into()).spawn(move || {
@@ -93,6 +121,7 @@ pub fn probe_with(backends: wgpu::Backends, timeout: Duration) -> Probe {
     }
 }
 
+#[cfg(feature = "gpu")]
 fn find_adapter(backends: wgpu::Backends) -> Probe {
     if backends.is_empty() {
         return Probe::None { reason: "no GPU backend enabled".into() };
@@ -124,6 +153,7 @@ fn find_adapter(backends: wgpu::Backends) -> Probe {
     }
 }
 
+#[cfg(feature = "gpu")]
 fn names(b: wgpu::Backends) -> String {
     let mut v = Vec::new();
     for (flag, n) in
@@ -140,6 +170,7 @@ fn names(b: wgpu::Backends) -> String {
 /// adapter request completes on its first poll, so this parks only in the
 /// unusual case it does not.  (Not the `pollster` crate: ten lines of std
 /// do the same, and the dependency table stays the goal's.)
+#[cfg(feature = "gpu")]
 fn block_on<F: Future>(fut: F) -> F::Output {
     struct Unpark(Thread);
     impl Wake for Unpark {
@@ -162,6 +193,7 @@ fn block_on<F: Future>(fut: F) -> F::Output {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "gpu")]
     #[test]
     fn no_backend_is_none_not_an_error() {
         // The fallback path: nothing to probe is reported, never raised.
@@ -179,6 +211,7 @@ mod tests {
         assert!(!p.line().contains('\n'));
     }
 
+    #[cfg(feature = "gpu")]
     #[test]
     fn block_on_parks_until_woken() {
         // A future that is pending once and wakes itself: the executor

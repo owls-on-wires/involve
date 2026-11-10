@@ -17,6 +17,10 @@ involve-tendon.workspace = true
 involve-monitors.workspace = true
 involve-output.workspace = true
 involve-viewer.workspace = true
+# Runs side by side (`involve run a.json b.json ... --jobs N`, rung R.8):
+# RUST-GOAL.md's crate table names rayon for the sweeps, one run per thread.
+# Pure Rust; each run stays serial on its thread.
+rayon = "=1.12.0"
 # The GPU probe of `involve version` (RUST-GOAL.md: wgpu is wired in during
 # phase R only as far as a device probe).  Vulkan, Metal and DX12 only: the
 # loaders are opened at run time (dlopen / LoadLibrary), never linked, so a
@@ -24,4 +28,11 @@ involve-viewer.workspace = true
 # Not the GL backend: it would add EGL / WGL loading for no adapter the
 # three native ones miss on the four targets.  No shader front end (wgsl):
 # the probe compiles nothing; R.P turns it on.
-wgpu = { version = "=30.0.1", default-features = false, features = ["std", "parking_lot", "vulkan", "metal", "dx12"] }
+# Optional (rung R.8): the `gpu` feature, on by default, off in the static
+# Linux release binaries, which cannot load a Vulkan loader (src/gpu.rs).
+wgpu = { version = "=30.0.1", default-features = false, features = ["std", "parking_lot", "vulkan", "metal", "dx12"], optional = true }
+
+[features]
+default = ["gpu"]
+# The GPU probe of `involve version` (wgpu).
+gpu = ["dep:wgpu"]

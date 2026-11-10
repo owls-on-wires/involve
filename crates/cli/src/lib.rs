@@ -3,6 +3,7 @@
 //!
 //! ```text
 //! involve run scene.json --out DIR [--duration S] [--no-check]   (rungs R.3 - R.6)
+//! involve run a.json b.json ... --out DIR [--jobs N] [...]       (rung R.8: runs side by side)
 //! involve check scene.json [--out DIR]                            (rung R.5)
 //! involve serve [--port P] [--root DIR ...] [--cache DIR] [--host H]   (rung R.7)
 //! involve version                                                 (rung R.0)
@@ -38,6 +39,7 @@ Involve: a mechanism simulator for makers (tendon mode).
 
 usage:
   involve run scene.json --out DIR [--duration S] [--no-check]
+  involve run a.json b.json ... --out DIR [--jobs N] [--duration S] [--no-check]
   involve check scene.json [--out DIR]
   involve serve [--port P] [--root DIR ...] [--cache DIR] [--host H]
   involve version
@@ -151,13 +153,29 @@ fn scene_path(sc: &involve_scene::Scene) -> String {
 /// summary.md.  Exit 0 ran, 1 the scene could not be read, checked or run,
 /// or the run stopped (its frames written first), 2 refused to start, 64 a
 /// usage error.
+///
+/// Several scenes (`involve run a.json b.json ... --out DIR [--jobs N]`,
+/// rung R.8: RUST-GOAL.md's sweeps, "parallelism is across runs") are run
+/// side by side on a pool of N threads (default: one per core), each run
+/// on one thread from start to end, exactly as it runs alone: nothing is
+/// shared between runs but the read-only command line, so each run's files
+/// are the bytes its run alone writes (bar summary.md's measured wall
+/// time), whatever N is and whatever else runs (the rung's bench holds
+/// that, `tools/bench.py --sweep`).  Each run writes into its own folder
+/// under DIR, named [`run_folders`]' way.  What each run prints is printed
+/// after all have finished, in the order the scenes were given, so the
+/// output does not depend on which finished first.  The exit status is the
+/// largest of the runs'.
 fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
-        let _ =
-            writeln!(err, "involve run: {msg}\nusage: involve run scene.json --out DIR [--duration S] [--no-check]");
+        let _ = writeln!(
+            err,
+            "involve run: {msg}\nusage: involve run scene.json [scene.json ...] --out DIR [--duration S] [--no-check] \
+             [--jobs N]"
+        );
         EXIT_USAGE
     };
-    let (mut scene, mut dir, mut duration, mut no_check) = (None, None, None, false);
+    let (mut scenes, mut dir, mut duration, mut no_check, mut jobs) = (Vec::new(), None, None, false, None);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -169,32 +187,128 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 Some(Ok(d)) if d.is_finite() && d >= 0.0 => duration = Some(d),
                 _ => return usage(err, "--duration needs a time in seconds"),
             },
+            "--jobs" => match it.next().map(|d| d.parse::<usize>()) {
+                Some(Ok(n)) if n >= 1 => jobs = Some(n),
+                _ => return usage(err, "--jobs needs a number of threads, 1 or more"),
+            },
             "--no-check" => no_check = true,
             s if s.starts_with('-') => return usage(err, &format!("unknown option {s:?}")),
-            s => {
-                if scene.is_some() {
-                    return usage(err, &format!("one scene, got a second: {s:?}"));
-                }
-                scene = Some(s.to_string());
-            }
+            s => scenes.push(s.to_string()),
         }
     }
-    let (Some(scene), Some(dir)) = (scene, dir) else { return usage(err, "a scene and --out DIR") };
+    let Some(dir) = dir else { return usage(err, "a scene and --out DIR") };
+    if scenes.is_empty() {
+        return usage(err, "a scene and --out DIR");
+    }
+    let opts = RunOpts { duration, no_check };
+    if scenes.len() == 1 {
+        if jobs.is_some() {
+            return usage(err, "--jobs is for several scenes; one run is serial");
+        }
+        return run_one(&scenes[0], std::path::Path::new(&dir), &opts, out, err);
+    }
+    let folders = match run_folders(&scenes) {
+        Ok(f) => f,
+        Err(msg) => return usage(err, &msg),
+    };
+    let base = std::path::PathBuf::from(dir);
+    let mut pool = rayon::ThreadPoolBuilder::new().stack_size(RUN_STACK);
+    if let Some(n) = jobs {
+        pool = pool.num_threads(n);
+    }
+    let pool = match pool.build() {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = writeln!(err, "involve run: no thread pool: {e}");
+            return 1;
+        }
+    };
+    let results: Vec<(i32, Vec<u8>, Vec<u8>)> = pool.install(|| {
+        use rayon::prelude::*;
+        scenes
+            .par_iter()
+            .zip(folders.par_iter())
+            .map(|(scene, folder)| {
+                let (mut o, mut e) = (Vec::new(), Vec::new());
+                let code = run_one(scene, &base.join(folder), &opts, &mut o, &mut e);
+                (code, o, e)
+            })
+            .collect()
+    });
+    let mut worst = 0;
+    for (code, o, e) in results {
+        let _ = out.write_all(&o);
+        let _ = err.write_all(&e);
+        worst = worst.max(code);
+    }
+    worst
+}
+
+/// A run thread's stack: the main thread's 8 MiB on Linux, and then some.
+/// The step's recursion (the blocked LU's halving, the BVH's build and
+/// descent) is shallow, but a pool thread's default 2 MiB is not the stack
+/// a lone run was measured with, and a run must not depend on where it ran.
+const RUN_STACK: usize = 16 << 20;
+
+/// The flags of one `involve run`.
+struct RunOpts {
+    /// `--duration S`: the scene's duration replaced.
+    duration: Option<f64>,
+    /// `--no-check`: the start checks skipped.
+    no_check: bool,
+}
+
+/// The folder under `--out` each of several scenes is run into: the scene
+/// file's name without `.json` (`sweep_a.json` -> `sweep_a`), or, where
+/// two scenes share that name (the reference set's `<run>/scene.json`),
+/// the name of the folder the scene file is in (`sweep_mu0.05`).  Two
+/// scenes that still share a folder are refused rather than one run
+/// overwriting the other's files.
+pub fn run_folders(scenes: &[String]) -> Result<Vec<String>, String> {
+    use std::path::Path;
+    let stem = |s: &str| Path::new(s).file_stem().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    let parent = |s: &str| {
+        let abs = std::path::absolute(s).unwrap_or_else(|_| Path::new(s).to_path_buf());
+        abs.parent().and_then(|p| p.file_name()).map(|f| f.to_string_lossy().into_owned()).unwrap_or_default()
+    };
+    let stems: Vec<String> = scenes.iter().map(|s| stem(s)).collect();
+    let mut folders = Vec::with_capacity(scenes.len());
+    for (i, s) in scenes.iter().enumerate() {
+        let shared = stems.iter().filter(|t| **t == stems[i]).count() > 1;
+        folders.push(if shared { parent(s) } else { stems[i].clone() });
+    }
+    for (i, f) in folders.iter().enumerate() {
+        if f.is_empty() || f == "." || f == ".." {
+            return Err(format!("no folder name for {:?}", scenes[i]));
+        }
+        if let Some(j) = folders[..i].iter().position(|g| g == f) {
+            return Err(format!(
+                "{:?} and {:?} would both run into {f:?}; give the scenes distinct names",
+                scenes[j], scenes[i]
+            ));
+        }
+    }
+    Ok(folders)
+}
+
+/// One run of `involve run` (see [`run_cmd`]): `scene` into `dir`.
+fn run_one(scene: &str, dir: &std::path::Path, opts: &RunOpts, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let (duration, no_check) = (opts.duration, opts.no_check);
     let t0 = std::time::Instant::now();
-    let sc = match involve_scene::Scene::load(&scene) {
+    let sc = match involve_scene::Scene::load(scene) {
         Ok(sc) => sc,
         Err(e) => {
             let _ = writeln!(err, "involve run: {e}");
             return 1;
         }
     };
-    let dir = std::path::PathBuf::from(dir);
+    let dir = dir.to_path_buf();
     if let Err(e) = std::fs::create_dir_all(&dir) {
         let _ = writeln!(err, "involve run: {}: {e}", dir.display());
         return 1;
     }
     if !no_check {
-        match checks(&sc, &scene, Some(&dir), "run", err) {
+        match checks(&sc, scene, Some(&dir), "run", err) {
             Err(code) => return code,
             Ok(Some(_)) => {
                 let _ = writeln!(err, "refused to start; see {}", dir.join("summary.md").display());
@@ -236,7 +350,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let notes = involve_output::tendon::run_notes(&run, &route, wall);
     let written = written
         .and_then(|_| involve_output::events::write_events_csv(&mon.events, &paths[2]))
-        .and_then(|_| involve_output::events::write_summary(&mon.events, &paths[3], &title(&scene, true), &notes));
+        .and_then(|_| involve_output::events::write_summary(&mon.events, &paths[3], &title(scene, true), &notes));
     if let Err(e) = written {
         let _ = writeln!(err, "involve run: {}: {e}", dir.display());
         return 1;
@@ -412,12 +526,37 @@ mod tests {
     #[test]
     fn run_and_check_usage() {
         assert_eq!(run(&["run", "--out"]).0, EXIT_USAGE);
-        assert_eq!(run(&["run", "a.json", "b.json", "--out", "d"]).0, EXIT_USAGE);
+        assert_eq!(run(&["run", "a.json", "--out", "d", "--jobs", "2"]).0, EXIT_USAGE);
+        assert_eq!(run(&["run", "a.json", "b.json", "--out", "d", "--jobs", "0"]).0, EXIT_USAGE);
+        assert_eq!(run(&["run", "x/a.json", "y/a.json", "x/b.json", "--out", "d", "--jobs", "x"]).0, EXIT_USAGE);
         assert_eq!(run(&["run", "a.json", "--out", "d", "--duration", "x"]).0, EXIT_USAGE);
         assert_eq!(run(&["check"]).0, EXIT_USAGE);
         assert_eq!(run(&["check", "a.json", "--frob"]).0, EXIT_USAGE);
         let (code, _, err) = run(&["check", "/nonexistent-involve-test/scene.json"]);
         assert_eq!(code, 1, "{err}");
+    }
+
+    #[test]
+    fn several_scenes_run_into_named_folders() {
+        let v = |a: &[&str]| run_folders(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(v(&["a/sweep_a.json", "a/sweep_b.json"]).unwrap(), ["sweep_a", "sweep_b"]);
+        assert_eq!(v(&["r/mu0.05/scene.json", "r/mu0.06/scene.json", "x.json"]).unwrap(), ["mu0.05", "mu0.06", "x"]);
+        assert!(v(&["p/scene.json", "q/p/scene.json"]).unwrap_err().contains("both run into"));
+        assert!(v(&["a/x.json", "b/x.json", "c/a.json"]).unwrap_err().contains("both run into"));
+        // two missing scenes: each fails on its own, in the order given, and
+        // the status is the worst (1: could not be read)
+        let (code, _, err) = run(&[
+            "run",
+            "/nonexistent-involve-test/a.json",
+            "/nonexistent-involve-test/b.json",
+            "--out",
+            "/nonexistent-involve-test/out",
+            "--jobs",
+            "2",
+        ]);
+        assert_eq!(code, 1, "{err}");
+        let (a, b) = (err.find("a.json").unwrap(), err.find("b.json").unwrap());
+        assert!(a < b, "{err}");
     }
 
     #[test]
