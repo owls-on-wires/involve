@@ -33,9 +33,22 @@ recorded as the reference's known difference). All tests pass afterwards.
   result; the Python server, `PROTOCOL.md` and the e2e tests moved or
   rewritten against the binary only; LICENSE chosen; `rust-toolchain.toml`
   pinned; CI green on all four targets with a release on every `involve-v*`
-  tag; CHANGELOG started. The reference set (0.5 GB) kept outside git as a
-  release asset or fetched by a script, with a small committed smoke subset
-  (T1's runs are KB-scale).
+  tag; CHANGELOG started. After this rung nothing in `involve` references
+  `../involve-py`: not a path, not a script, not a test.
+  - The reference set (0.5 GB) copied into a git-ignored folder here
+    (`reference/`), the manifest with its digests committed beside it and
+    a check that the folder matches the manifest; a small smoke subset
+    committed (T1's runs are KB-scale) so CI runs without the folder.
+  - The oracle dumps the Rust tests read today (`scene_oracle`,
+    `geom_oracle`, `check_oracle`, `lu_oracle`, all written by Python
+    tools into `involve-py/out/rust/`) frozen the same way: copied into
+    `reference/`, listed in the manifest, never regenerated.
+  - The Python ladder's physics checks that run through `INVOLVE_BIN`
+    today (`test_levelT.py`'s 30, `test_level5.py`'s 42 and the viewer's 7
+    e2e tests) rewritten as Rust integration tests over the binary's own
+    outputs, and `binary.py` / `compare_reference.py` retired. This is the
+    largest part of the rung; the analytic assertions come across one for
+    one, not loosened.
 
 - **V.1 One file per scene and per run.** Two containers, both zip with a
   magic member and a version, so a file is one thing to select, send and
