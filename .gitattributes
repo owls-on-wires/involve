@@ -1,0 +1,2 @@
+# Fixture with CRLF line endings on purpose; keep the bytes as they are.
+crates/scene/tests/fixtures/hand_ascii.stl -text
