@@ -1,0 +1,23 @@
+# Clippy's configuration (rung V.2 of GOAL.md: the pedantic group denied
+# workspace-wide, Cargo.toml's [workspace.lints.clippy]).  Each entry is a
+# decision recorded in GOAL.md's design record, V.2.
+
+# Tests report a failure by panicking (the style guide: "tests may use
+# panics for assertions"); unwrap_used, expect_used, panic and
+# indexing_slicing are denied for the program's code, not for #[test]
+# functions and #[cfg(test)] modules.  Integration test crates
+# (crates/*/tests/) say the same at their top, with the reason.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+# unreadable_literal: an integer's digits grouped, a fraction's left as
+# written - the fractions are coefficients copied digit for digit from
+# their sources (OpenBLAS, the Python engine, NumPy), and grouping them
+# would make that comparison harder, not easier.
+unreadable-literal-lint-fractions = false
+
+# doc_markdown: the names of projects that prose names (not code items),
+# in addition to clippy's own list ("..").
+doc-valid-idents = ["NumPy", "SciPy", "OpenBLAS", "FastAPI", "OpenAPI", "CPython", "LAPACK", ".."]

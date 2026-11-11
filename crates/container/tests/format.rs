@@ -4,6 +4,14 @@
 //! the file and the member.  The smoke subset's runs (`tests/smoke/`) are
 //! the scenes, so this is the fast tier.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -28,6 +36,14 @@ fn read(p: &Path) -> Vec<u8> {
 const RUNS: [&str; 3] = ["T1/stop", "T1/faults", "T2/r4_broken"];
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
 fn packing_twice_gives_the_same_bytes_and_unpacking_gives_every_member_back() {
     for run in RUNS {
         let src = smoke(run);
@@ -233,6 +249,14 @@ fn refused(path: &Path) -> String {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
 fn every_refusal_names_the_file_and_what_is_wrong() {
     let d = tmp("refusals");
     let src = smoke("T1/stop");
@@ -400,6 +424,10 @@ fn every_refusal_names_the_file_and_what_is_wrong() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn packing_refuses_what_it_cannot_pack() {
     let d = tmp("pack-refusals");
     // an output that is neither format

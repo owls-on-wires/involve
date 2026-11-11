@@ -8,6 +8,14 @@
 //! OpenBLAS kernels on the machine that made the oracle (its index names
 //! them); another machine's kernels round differently.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 use involve_tendon::openblas::{gemm_tile1, getrf, getrs, matmul_tn};
 
 /// The oracle's file `name`, or `None` in the fast tier.
@@ -50,6 +58,10 @@ fn same(a: f64, b: f64) -> bool {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn lu_factor_and_solve_are_scipys_to_the_bit() {
     let Some(buf) = read("lu.bin") else { return };
     let mut rd = Rd(&buf, 0);
@@ -96,6 +108,10 @@ fn lu_factor_and_solve_are_scipys_to_the_bit() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn products_are_numpys_to_the_bit() {
     let Some(buf) = read("gemm.bin") else { return };
     let mut rd = Rd(&buf, 0);

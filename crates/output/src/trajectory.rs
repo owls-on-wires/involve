@@ -35,6 +35,7 @@ fn sorted() -> DumpOptions {
 }
 
 /// The meta as written: the run's, with `"involve"` the writer's version.
+#[must_use]
 pub fn meta_json(run: &Run) -> String {
     let mut m = run.traj_meta.clone();
     m.retain(|(k, _)| k != "involve");
@@ -43,6 +44,14 @@ pub fn meta_json(run: &Run) -> String {
 }
 
 /// Writes `run`'s trajectory.npz to `path`.
+///
+/// # Errors
+///
+/// The file cannot be written.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
 pub fn write_trajectory_npz(path: &Path, run: &Run) -> std::io::Result<()> {
     let fr = &run.traj;
     let nf = fr.len();

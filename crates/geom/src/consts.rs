@@ -12,7 +12,7 @@
 
 /// s: the default step.  Accuracy, not stability, sets it (backward
 /// Euler): the calibrations' answers move < 0.1 % between STEP / 2 and
-/// 2 STEP (test_T_1_step).
+/// 2 STEP (`test_T_1_step`).
 pub const STEP: f64 = 1e-4;
 
 /// N (or N m): the residual a step is accepted at - a micro-newton on a
@@ -76,7 +76,7 @@ pub const THRUST_LAG: usize = 1;
 /// residual gmass g0 / h^2 that no Newton iteration can remove and that
 /// every halving of the step makes 4x larger (the verifier's 0.5 ms cycle,
 /// halved to 2 us and stopped at t = 1.985 s).  Held, the two rows agree.
-/// 1e-12 m is 1e4 ulps at 1 m and 1e6 under STOP_PAST: a gap held at this
+/// 1e-12 m is 1e4 ulps at 1 m and 1e6 under `STOP_PAST`: a gap held at this
 /// size is not a measurable gap; anything larger is closed as before.
 pub const GAP_HOLD: f64 = 1e-12;
 
@@ -105,6 +105,10 @@ pub const NODE_DRAG: f64 = 1e-7;
 #[cfg(test)]
 mod tests {
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+    )]
     fn fold_margin_is_pythons_radians() {
         // math.radians(1.0) is degrees * (pi / 180): the same double
         assert_eq!(super::FOLD_MARGIN, 0.017453292519943295);

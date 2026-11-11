@@ -20,21 +20,21 @@
 //! follows the reference step for step wherever the rest of its arithmetic
 //! is already the reference's (rung R.2's geometry is, to the bit).
 //!
-//! WHAT IS EMULATED.  OpenBLAS 0.3.29 (`scipy_openblas32`, DYNAMIC_ARCH;
+//! WHAT IS EMULATED.  OpenBLAS 0.3.29 (`scipy_openblas32`, `DYNAMIC_ARCH`;
 //! the Haswell kernels on this machine's CPU, `threadpoolctl` reports
 //! "Haswell"), single-threaded (an 85 x 85 factor is under its threading
 //! threshold, m n < 10000):
 //!
-//! - `getrf_single` (lapack/getrf/getrf_single.c): recursive blocking,
+//! - `getrf_single` (`lapack/getrf/getrf_single.c`): recursive blocking,
 //!   `blocking = round_up(mn / 2, GEMM_UNROLL_N)`; at or under
 //!   `2 GEMM_UNROLL_N` the unblocked `getf2`.  Above it: the left panel
 //!   recursively, the row panel by `TRSM_KERNEL_LT` in column chunks of
 //!   `GEMM_UNROLL_N`, the trailing block by `GEMM_KERNEL_N`.
-//! - `getf2` (lapack/getf2/getf2_k.c): left-looking; the column's upper
+//! - `getf2` (`lapack/getf2/getf2_k.c`): left-looking; the column's upper
 //!   part by strided `DOT`s, its lower part by `GEMV_N`, the pivot by
 //!   `IAMAX` (the first of equal magnitudes), the column scaled by the
 //!   pivot's reciprocal (a multiply, not a division).
-//! - the kernels (kernel/x86_64/KERNEL.HASWELL): `ddot.c`'s strided loop
+//! - the kernels (`kernel/x86_64/KERNEL.HASWELL`): `ddot.c`'s strided loop
 //!   (two partial sums over pairs of products), `dgemv_n_4.c` with the
 //!   Haswell micro-kernels (four columns as `fma(a2, x2, a0 x0) + fma(a3,
 //!   x3, a1 x1)`, two as `a0 x0 + a1 x1`, one as `a0 (-x0)`; the rows past
@@ -45,9 +45,9 @@
 //!   (its triangular `solve` in plain arithmetic).  The C parts are plain
 //!   arithmetic, never contracted to FMAs: rung R.2 measured NumPy's
 //!   OpenBLAS `ddot` tail as unfused.
-//! - `getrs` (lapack/getrs/getrs_single.c) for one right-hand side: the
-//!   row swaps, then `trsv_NLU` and `trsv_NUN` (driver/level2/trsv_L.c,
-//!   trsv_U.c) in blocks of `DTB_ENTRIES` with `GEMV_N` between blocks.
+//! - `getrs` (`lapack/getrs/getrs_single.c`) for one right-hand side: the
+//!   row swaps, then `trsv_NLU` and `trsv_NUN` (`driver/level2/trsv_L.c`,
+//!   `trsv_U.c`) in blocks of `DTB_ENTRIES` with `GEMV_N` between blocks.
 //!
 //! The parameters (`GEMM_UNROLL_M` 4, `GEMM_UNROLL_N` 8, `GEMM_P` 512,
 //! `GEMM_Q` 256, `DTB_ENTRIES` 64) are Haswell's.  NumPy's OpenBLAS
@@ -88,6 +88,10 @@ const DTB: usize = 64;
 
 /// A square column-major matrix's element (r, c).
 #[inline(always)]
+#[expect(
+    clippy::inline_always,
+    reason = "the innermost index of the LU's loops: inlined in every build, the debug tier's included"
+)]
 fn ix(n: usize, r: usize, c: usize) -> usize {
     r + c * n
 }
@@ -102,7 +106,11 @@ pub fn getrf(a: &mut [f64], n: usize, ipiv: &mut [usize]) {
 }
 
 /// `getrf_single` on the block from (off, off), `ncols` columns, every row
-/// below: the recursion of lapack/getrf/getrf_single.c.
+/// below: the recursion of `lapack/getrf/getrf_single.c`.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 fn getrf_single(a: &mut [f64], n: usize, off: usize, ncols: usize, ipiv: &mut [usize]) {
     let m = n - off;
     let nn = ncols;
@@ -139,6 +147,10 @@ fn getrf_single(a: &mut [f64], n: usize, off: usize, ncols: usize, ipiv: &mut [u
 }
 
 /// `getf2_k.c` on the panel from (off, off), `ncols` wide.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 fn getf2(a: &mut [f64], n: usize, off: usize, ncols: usize, ipiv: &mut [usize]) {
     let m = n - off;
     let mut x = Vec::with_capacity(ncols);
@@ -212,7 +224,7 @@ fn ddot_strided(len: usize, x: impl Fn(usize) -> f64, y: impl Fn(usize) -> f64) 
     t1 + t2
 }
 
-/// `dgemv_n_4.c` with alpha = -1: y[r] -= sum_k a(r, k) x[k] over `rows` x
+/// `dgemv_n_4.c` with alpha = -1: y[r] -= `sum_k` a(r, k) x[k] over `rows` x
 /// `cols`, in the Haswell kernels' order (the module doc).
 fn gemv_n_sub(rows: usize, cols: usize, a: impl Fn(usize, usize) -> f64, x: &[f64], y: &mut [f64]) {
     gemv_n(-1.0, rows, cols, false, a, x, y);
@@ -224,7 +236,14 @@ fn gemv_n_sub(rows: usize, cols: usize, a: impl Fn(usize, usize) -> f64, x: &[f6
 /// alpha -1 (rung R.8), but each of the four columns a kernel pass reads is
 /// a slice, so the rows run as vector FMAs without a bounds check per
 /// element; the last one to three rows go through [`gemv_n`]'s own loop.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the operands and block ranges one BLAS call takes, as OpenBLAS's kernel is called"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 fn gemv_n_sub_cm(
     a: &[f64],
     n: usize,
@@ -286,7 +305,7 @@ fn gemv_n_sub_cm(
     }
 }
 
-/// `dgemv_n_4.c`: y[r] += alpha sum_k a(r, k) x[k] over `rows` x `cols`
+/// `dgemv_n_4.c`: y[r] += alpha `sum_k` a(r, k) x[k] over `rows` x `cols`
 /// (alpha +-1 here), in the Haswell kernels' order: four columns at a time
 /// `y = fma(alpha, fma(a2, x2, a0 x0) + fma(a3, x3, a1 x1), y)`, then two
 /// `fma(alpha, a0 x0 + a1 x1, y)`, then one `y + a0 (alpha x0)`, on the rows
@@ -294,6 +313,10 @@ fn gemv_n_sub_cm(
 /// sum`; but when the matrix is all there is (`whole`: its leading dimension
 /// is its row count, under four), the C code's own branch for it sums the
 /// columns in pairs, `t + (a_k x_k + a_k+1 x_k+1)` (in fours for one row).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 fn gemv_n(
     alpha: f64,
     rows: usize,
@@ -372,7 +395,7 @@ fn daxpy(len: usize, alpha: f64, x: impl Fn(usize) -> f64, y: &mut [f64]) {
 }
 
 /// `dgemm_kernel_4x8_haswell.S` with alpha = -1, on the matrix itself:
-/// C[r0 + i, c0 + j] -= sum_k A[r0 + i, ka + k] B[kb + k, c0 + j] for i <
+/// C[r0 + i, c0 + j] -= `sum_k` A[r0 + i, ka + k] B[kb + k, c0 + j] for i <
 /// mm, j < nn, k < kk.  Each element's sum is a chain of FMAs over k
 /// (the first a plain product) - except in a 4 x 1 tile (the last column
 /// of an odd-width call, rows in whole fours), whose kernel keeps four
@@ -390,7 +413,18 @@ fn daxpy(len: usize, alpha: f64, x: impl Fn(usize) -> f64, y: &mut [f64]) {
 /// sums are complete; C never overlaps A (A's columns lie left of C's) or
 /// B (B's rows lie above C's) in either caller (getrf's trailing update,
 /// trsm's block update), so a sum never reads an element this call writes.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the operands and block ranges one BLAS call takes, as OpenBLAS's kernel is called"
+)]
+#[expect(
+    clippy::similar_names,
+    reason = "a column of A (colk) beside its index k, as the BLAS loop names them"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 fn gemm_sub(
     a: &mut [f64],
     n: usize,
@@ -498,6 +532,10 @@ fn gemm_sub(
 /// (r0, r0): column blocks of `UNROLL_N` then 4, 2, 1; in each, row blocks
 /// of `UNROLL_M` then 2, 1, each first updated by the GEMM kernel with the
 /// rows solved above it, then solved in plain arithmetic.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 fn trsm_lt(a: &mut [f64], n: usize, r0: usize, jb: usize, c0: usize, w: usize) {
     let mut widths = vec![UNROLL_N; w / UNROLL_N];
     let mut j = UNROLL_N >> 1;
@@ -540,6 +578,10 @@ fn trsm_lt(a: &mut [f64], n: usize, r0: usize, jb: usize, c0: usize, w: usize) {
 }
 
 /// `dgetrs` with one right-hand side on getrf's factor: b becomes A^-1 b.
+#[expect(
+    clippy::needless_range_loop,
+    reason = "the index addresses several parallel arrays, as the Python it ports does"
+)]
 pub fn getrs(lu: &[f64], n: usize, ipiv: &[usize], b: &mut [f64]) {
     for k in 0..n {
         b.swap(k, ipiv[k]);
@@ -638,6 +680,7 @@ pub fn gemm_sum(k: usize, x: impl Fn(usize) -> f64, y: impl Fn(usize) -> f64, ti
 /// a 1-wide tile, and its rows in whole fours (the product's columns below
 /// `4 floor(n / 4)`) take the four-sum kernel.
 #[inline]
+#[must_use]
 pub fn gemm_tile1(m: usize, n: usize, row: usize, col: usize) -> bool {
     m % 2 == 1 && row == m - 1 && col < (n & !(UNROLL_M - 1))
 }
@@ -647,6 +690,7 @@ pub fn gemm_tile1(m: usize, n: usize, row: usize, col: usize) -> bool {
 /// lane i mod 16), reduced pairwise as the micro-kernel's register halves
 /// fold - lanes l and l + 2, then l and l + 4, then l and l + 8, then the
 /// even and odd halves - and the rest added on in order, unfused.
+#[must_use]
 pub fn ddot(x: &[f64], y: &[f64]) -> f64 {
     let n = x.len().min(y.len());
     let n1 = n & !15;
@@ -675,6 +719,10 @@ pub fn ddot(x: &[f64], y: &[f64]) -> f64 {
 /// (the no-transpose kernel over k columns) when m or n is 1, `dgemm`
 /// otherwise ([`gemm_sum`]) - each summed as this machine's OpenBLAS sums
 /// it.  This is how the step forms `Gh.T @ (kk Gh)` and `Gh.T @ dPds`.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 pub fn matmul_tn(
     k: usize,
     m: usize,
@@ -725,6 +773,10 @@ pub fn matmul_tn(
 /// allocated and cleared per cable).  Each element is the same product,
 /// rounded as [`matmul_tn`] rounds it, then subtracted: the same bits as
 /// forming the product first.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 pub fn matmul_tn_sub(
     c: &mut [f64],
     k: usize,
@@ -768,7 +820,14 @@ pub fn matmul_tn_sub(
 /// on a C that starts at +0.0 never makes (x - x is +0.0 when rounding to
 /// nearest).  So the result is [`matmul_tn_sub`]'s to the bit, for k x
 /// |cols| products in place of k x n.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "matmul_tn_sub's arguments and the column range: one product's operands"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 pub fn matmul_tn_sub_cols(
     c: &mut [f64],
     k: usize,

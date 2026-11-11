@@ -52,11 +52,19 @@ fn field(ts: &TState, k: &str) -> Vec<f64> {
         "stop_gap" => ts.stop_gap.clone(),
         "friction" => ts.friction.clone(),
         "energy" => ts.energy.clone(),
+        #[expect(
+            clippy::unreachable,
+            reason = "k is one of FIELDS: the only caller, write_tendon_npz, iterates them"
+        )]
         _ => unreachable!("{k}"),
     }
 }
 
 /// Writes `run`'s tendon.npz to `path`.
+///
+/// # Errors
+///
+/// The file cannot be written.
 pub fn write_tendon_npz(path: &Path, run: &Run) -> std::io::Result<()> {
     let meta = dumps(&tendon_meta(&run.solver), &DumpOptions::compact());
     let nfr = run.frames.len();
@@ -107,6 +115,7 @@ pub struct RouteNotes<'a> {
 /// words): the scene, the span checks and their time, the steps, halvings,
 /// Newton iterations and frames, the wall time, the energy accounts, each
 /// span's deepest reach into a body, and the error that stopped the run.
+#[must_use]
 pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     let sol = &run.solver;
     let c = sol.counters;

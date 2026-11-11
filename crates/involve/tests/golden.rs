@@ -23,6 +23,14 @@
 //! change to the file is a design decision with its record (GOAL.md, "The
 //! golden set"), never a side effect.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -110,7 +118,7 @@ fn run_all(root: &Path, runs: &[&str], extra: &[&str], out: &Path) {
         return;
     }
     let jobs = std::thread::available_parallelism()
-        .map_or(4, |n| n.get())
+        .map_or(4, std::num::NonZero::get)
         .min(8)
         .to_string();
     let scenes: Vec<String> = runs.iter().map(|r| format!("{r}/scene.json")).collect();
@@ -150,6 +158,10 @@ fn binary_commit() -> String {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test, its checks in the order its derivation makes them"
+)]
 fn the_golden_runs_are_the_golden_digests() {
     let Some(root) = involve_testkit::reference("the golden digests") else {
         return;

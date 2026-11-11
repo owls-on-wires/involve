@@ -13,6 +13,14 @@
 //! the roots the oracle does not list) rather than pass on other answers.
 //! Without the reference set (the fast tier) it is skipped.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 mod common;
 
 use std::collections::BTreeSet;
@@ -41,6 +49,14 @@ fn s<'a>(v: &'a Json, k: &str) -> &'a str {
         .unwrap_or_else(|| panic!("index field {k}"))
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn n(v: &Json, k: &str) -> u64 {
     v.get(k)
         .and_then(Json::as_f64)
@@ -51,6 +67,14 @@ fn n(v: &Json, k: &str) -> u64 {
 /// the mtime moved, the same bytes (sha256).  A Python test that re-runs a
 /// scene builder rewrites the same scene with a new mtime; that is not a
 /// stale oracle, a re-export with other content is.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn fresh(root: &Path, row: &Json) -> Result<(), String> {
     let p = root.join(s(row, "source"));
     let p = p.to_str().expect("a UTF-8 path");
@@ -136,13 +160,20 @@ fn python_field(kind: &str, msg: &str) -> String {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test, its checks in the order its derivation makes them"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn every_scene_as_python_reads_and_writes_it() {
     let Some((root, dir, idx)) = index() else {
         return;
     };
-    let rows = match idx.get("scenes") {
-        Some(Json::Array(a)) => a,
-        _ => panic!("index: scenes"),
+    let Some(Json::Array(rows)) = idx.get("scenes") else {
+        panic!("index: scenes");
     };
     // the oracle describes its sources, and completely: every scene under its roots is in it
     let stale: Vec<String> = rows.iter().filter_map(|r| fresh(&root, r).err()).collect();
@@ -205,13 +236,13 @@ fn every_scene_as_python_reads_and_writes_it() {
                         "{src}: Python's written form does not write back to itself"
                     )),
                     Err(e) => {
-                        failures.push(format!("{src}: Python's written form is refused: {e}"))
+                        failures.push(format!("{src}: Python's written form is refused: {e}"));
                     }
                 }
                 same += 1;
             }
             (Some(Json::Str(_)), Err(e)) => {
-                failures.push(format!("{src}: Python loads it, Rust refuses: {e}"))
+                failures.push(format!("{src}: Python loads it, Rust refuses: {e}"));
             }
             (_, Ok(_)) => failures.push(format!(
                 "{src}: Python refuses it ({}), Rust loads it",
@@ -250,6 +281,10 @@ fn every_scene_as_python_reads_and_writes_it() {
 }
 
 #[test]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn every_mesh_as_trimesh_loads_it() {
     let Some((root, _, idx)) = index() else {
         return;
@@ -287,7 +322,7 @@ fn every_mesh_as_trimesh_loads_it() {
         let mut hf = common::Sha256::default();
         for f in &m.faces {
             for i in f {
-                hf.update(&(*i as i64).to_le_bytes());
+                hf.update(&i64::from(*i).to_le_bytes());
             }
         }
         let got = (

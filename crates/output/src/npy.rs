@@ -37,9 +37,9 @@ pub enum Array<'a> {
     Str(&'a str),
 }
 
-/// numpy.lib.format's GROWTH_AXIS_MAX_DIGITS.
+/// numpy.lib.format's `GROWTH_AXIS_MAX_DIGITS`.
 const GROWTH_AXIS_MAX_DIGITS: usize = 21;
-/// numpy.lib.format's ARRAY_ALIGN.
+/// numpy.lib.format's `ARRAY_ALIGN`.
 const ARRAY_ALIGN: usize = 64;
 
 /// Python's repr of a shape tuple: `()`, `(3,)`, `(3, 4)`.
@@ -51,7 +51,7 @@ fn shape_repr(shape: &[usize]) -> String {
             "({})",
             shape
                 .iter()
-                .map(|s| s.to_string())
+                .map(std::string::ToString::to_string)
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
@@ -59,6 +59,11 @@ fn shape_repr(shape: &[usize]) -> String {
 }
 
 /// The bytes of a `.npy` file holding `a`.
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "an npy 1.0 header (a dtype and a shape of a few numbers) is far under 2^16 bytes"
+)]
 pub fn to_bytes(a: &Array) -> Vec<u8> {
     let (descr, shape): (String, Vec<usize>) = match a {
         Array::F64 { shape, data } => {
@@ -94,17 +99,17 @@ pub fn to_bytes(a: &Array) -> Vec<u8> {
     out.extend_from_slice(header.as_bytes());
     match a {
         Array::F64 { data, .. } => {
-            for v in data.iter() {
+            for v in *data {
                 out.extend_from_slice(&v.to_le_bytes());
             }
         }
         Array::I32 { data, .. } => {
-            for v in data.iter() {
+            for v in *data {
                 out.extend_from_slice(&v.to_le_bytes());
             }
         }
         Array::I64 { data, .. } => {
-            for v in data.iter() {
+            for v in *data {
                 out.extend_from_slice(&v.to_le_bytes());
             }
         }
@@ -122,6 +127,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     fn header_as_numpy() {
         // np.save of np.zeros((61, 3)): header length 118, total header 128 bytes
         let d = vec![0.0; 183];

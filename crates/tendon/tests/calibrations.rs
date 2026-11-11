@@ -1,13 +1,21 @@
 //! The tendon mode's own checks, without the Python reference (they run in
 //! CI too): T.1's static hang against m g L / EA; a seated stop with its
-//! slide friction stuck, the statically indeterminate pair GAP_HOLD and
-//! SINGULAR_PIVOT exist for (rung 5.2, attempt 3); determinism; the motor
+//! slide friction stuck, the statically indeterminate pair `GAP_HOLD` and
+//! `SINGULAR_PIVOT` exist for (rung 5.2, attempt 3); determinism; the motor
 //! with its no-back (two-way and one-way), duty table, duty cap, torque
 //! limit, hinge drag and thrust bearing, and a slide's drag, against the
 //! Python engine's numbers (rung R.4); and the model's refusals of what a
 //! scene may not ask for.  The comparison with the frozen
-//! reference is the Python engine's tools/compare_reference.py's (and reference.rs's
+//! reference is the Python engine's `tools/compare_reference.py`'s (and reference.rs's
 //! step counts).
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
 
 use involve_geom::consts::NEWTON_TOL;
 use involve_scene::Scene;
@@ -41,6 +49,10 @@ const HANG: &str = r#"{"involve_scene": 3,
 const SEATED: &str = r#"{"involve_scene": 3, "friction": [["slider", "rail", 0.3]], "bodies": [{"name": "A", "kind": "fixed", "material": "rail", "position": [0.31, -0.27, 0.9], "mass": null, "axis": null, "guides": [{"kind": "face", "name": "land", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]}, {"name": "B", "kind": "slide", "material": "slider", "position": [0.31, -0.27, 0.902], "mass": 0.05, "axis": [0, 0, 1], "guides": [{"kind": "face", "name": "collar", "point": [0, 0, 0], "normal": [0, 0, -1], "u": [1, 0, 0], "u0": -0.005, "u1": 0.005, "v0": -0.005, "v1": 0.005}]}, {"name": "Top", "kind": "fixed", "material": "default", "position": [0.0, 0.0, 0.0], "mass": null, "axis": null, "guides": []}], "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 0.3, "output_rate": 200.0, "loads": [{"body": "B", "point": [0, 0, 0], "force": [[0.0, 0.5, 0, -0.2], [1.0, 0.5, 0, -0.2]]}], "stops": [{"body_a": "A", "face_a": "land", "body_b": "B", "face_b": "collar"}]}, "solver": {"mode": "tendon"}, "mesh_deflection": 1e-06, "tendons": {"cables": [{"name": "tether", "EA": 2000.0, "diameter": 0.0005, "material": "cord", "nodes": [{"type": "end", "body": "Top", "point": [0.31, -0.27, 1.1]}, {"type": "end", "body": "B", "point": [0, 0, 0.01]}], "slack": 0.01}], "joints": [{"body": "B", "parent": "A"}], "settings": {"step": 0.0001}}}"#;
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn hang_static_stretch() {
     let sc = Scene::parse(HANG, None).unwrap();
     let r = run(&sc, None, None).unwrap();
@@ -115,9 +127,9 @@ fn runs_are_deterministic() {
     }
 }
 
-/// T1/drum_p0mm's drum and hanging mass with the drum made a free hinge on
+/// `T1/drum_p0mm`'s drum and hanging mass with the drum made a free hinge on
 /// a motor (rung R.4's scratch scene, made by phase R's
-/// motor_scenes.py): duty 1 (to 0.04 s), 0 (the no-back's hold), -0.6, 0;
+/// `motor_scenes.py`): duty 1 (to 0.04 s), 0 (the no-back's hold), -0.6, 0;
 /// a duty cap by the drum's angle (active: the duty 1 is capped to 0.8 -
 /// 0.5 x 0.25 rad^-1 q), the driver's torque limit 0.045 N m (active at the
 /// start: 0.06 x 0.8 > 0.045); the hinge's drag 0.0005 N m and thrust
@@ -127,7 +139,7 @@ fn runs_are_deterministic() {
 /// that changes sign, so these are held against the Python engine's run of
 /// the same scene (`python3 -m involve.run scene.json --out DIR
 /// --no-check`, BLAS at one thread; both engines' tendon.npz compared with
-/// tools/compare_reference.py's tolerances: every array equal or within
+/// `tools/compare_reference.py`'s tolerances: every array equal or within
 /// 5e-10 of its tolerance).
 const MOTOR: &str = r#"{"involve_scene": 3, "friction": [],
  "bodies": [{"name": "Drum", "kind": "hinge", "material": "default", "position": [0, 0, 0], "quaternion": [0.0, 0.0, 0.0, 1.0], "mass": 0.02, "inertia": [[2e-06, 0.0, 0.0], [0.0, 2e-06, 0.0], [0.0, 0.0, 2e-06]], "axis": [-0.0, -1.0, -0.0]},
@@ -195,6 +207,10 @@ fn close(got: f64, want: f64, abs: f64) -> bool {
 }
 
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 fn motor_noback_duty_cap_drag_thrust_as_python() {
     for a in &PY_MOTOR {
         let text = MOTOR.replace(r#""noback": true"#, &format!(r#""noback": {}"#, a.noback));

@@ -104,6 +104,7 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
 }
 
 /// What `involve version` prints, given the GPU probe's result.
+#[must_use]
 pub fn version_text(probe: &gpu::Probe) -> String {
     format!(
         "involve {VERSION}\ncommit {COMMIT}\ntarget {TARGET}\ngpu: {}\n",
@@ -281,31 +282,28 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     }
     // several: into folders under --out DIR as before, or, without --out,
     // each container's .isim beside it (rung V.1)
-    let targets: Vec<Target> = match &dir {
-        Some(dir) => {
-            let folders = match run_folders(&scenes) {
-                Ok(f) => f,
-                Err(msg) => return usage(err, &msg),
-            };
-            let base = std::path::PathBuf::from(dir);
-            folders
-                .iter()
-                .map(|f| Target::Folder(base.join(f)))
-                .collect()
-        }
-        None => {
-            let mut t: Vec<Target> = Vec::with_capacity(scenes.len());
-            for s in &scenes {
-                match target_of(s, None) {
-                    Ok(x) if t.contains(&x) => {
-                        return usage(err, &format!("two runs would write {x}"));
-                    }
-                    Ok(x) => t.push(x),
-                    Err(msg) => return usage(err, &msg),
+    let targets: Vec<Target> = if let Some(dir) = &dir {
+        let folders = match run_folders(&scenes) {
+            Ok(f) => f,
+            Err(msg) => return usage(err, &msg),
+        };
+        let base = std::path::PathBuf::from(dir);
+        folders
+            .iter()
+            .map(|f| Target::Folder(base.join(f)))
+            .collect()
+    } else {
+        let mut t: Vec<Target> = Vec::with_capacity(scenes.len());
+        for s in &scenes {
+            match target_of(s, None) {
+                Ok(x) if t.contains(&x) => {
+                    return usage(err, &format!("two runs would write {x}"));
                 }
+                Ok(x) => t.push(x),
+                Err(msg) => return usage(err, &msg),
             }
-            t
         }
+        t
     };
     let mut pool = rayon::ThreadPoolBuilder::new().stack_size(RUN_STACK);
     if let Some(n) = jobs {
@@ -359,6 +357,10 @@ struct RunOpts {
 /// the name of the folder the scene file is in (`sweep_mu0.05`).  Two
 /// scenes that still share a folder are refused rather than one run
 /// overwriting the other's files.
+///
+/// # Errors
+///
+/// A scene with no folder name, or two scenes that would share a folder.
 pub fn run_folders(scenes: &[String]) -> Result<Vec<String>, String> {
     use std::path::Path;
     let stem = |s: &str| {
@@ -416,6 +418,11 @@ impl std::fmt::Display for Target {
 /// that file; `--out DIR` that folder; no `--out`, for an `x.iscene`,
 /// `x.isim` beside it.  A loose scene needs `--out`; an `.isim`'s scene is
 /// never run over its own file.
+///
+/// # Errors
+///
+/// An `--out` that is an `.iscene` or the scene itself, or no `--out` for a loose scene or an
+/// `.isim`.
 pub fn target_of(scene: &str, out: Option<&str>) -> Result<Target, String> {
     use std::path::{Path, PathBuf};
     let format = involve_container::Format::of_path(Path::new(scene));
@@ -449,6 +456,10 @@ pub fn target_of(scene: &str, out: Option<&str>) -> Result<Target, String> {
 /// holding one scene file, or a scene file.  Returns the scene, its
 /// container if it came from one, and the scene's path as messages and
 /// the summary's title name it.
+///
+/// # Errors
+///
+/// The scene cannot be read or is not valid; the message names the file and the field.
 pub fn load_scene(
     scene: &str,
 ) -> Result<
@@ -522,7 +533,10 @@ fn run_one(
 /// The run of `sc` (from `scene`) into the folder `dir` (see [`run_cmd`]);
 /// `sim` the `.isim` it will be packed into, which the messages name
 /// instead of the folder.
-#[allow(clippy::too_many_arguments)] // the run's own state, passed once from run_one; a struct would be one use
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the run's own state, passed once from run_one; a struct would have one use"
+)]
 fn run_into(
     sc: &involve_scene::Scene,
     scene: &str,
@@ -586,7 +600,7 @@ fn run_into(
         dir.join("summary.md"),
     ];
     let written = involve_output::trajectory::write_trajectory_npz(&paths[0], &run)
-        .and_then(|_| involve_output::tendon::write_tendon_npz(&paths[1], &run));
+        .and_then(|()| involve_output::tendon::write_tendon_npz(&paths[1], &run));
     let wall = t0.elapsed().as_secs_f64();
     let route = involve_output::tendon::RouteNotes {
         checks: mon.route_checks,
@@ -595,8 +609,8 @@ fn run_into(
     };
     let notes = involve_output::tendon::run_notes(&run, &route, wall);
     let written = written
-        .and_then(|_| involve_output::events::write_events_csv(&mon.events, &paths[2]))
-        .and_then(|_| {
+        .and_then(|()| involve_output::events::write_events_csv(&mon.events, &paths[2]))
+        .and_then(|()| {
             involve_output::events::write_summary(
                 &mon.events,
                 &paths[3],
@@ -719,7 +733,7 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 Ok(p) => port = Some(p),
                 Err(_) => return usage(err, &format!("--port {val:?} is not a port number")),
             },
-            "--host" => host = val.clone(),
+            "--host" => host.clone_from(val),
             "--root" => roots.push(val.into()),
             "--cache" => cache = Some(val.into()),
             _ => return usage(err, &format!("unknown argument {flag:?}")),
@@ -796,7 +810,7 @@ mod tests {
     use super::*;
 
     fn run(args: &[&str]) -> (i32, String, String) {
-        let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        let args: Vec<String> = args.iter().map(std::string::ToString::to_string).collect();
         let (mut o, mut e) = (Vec::new(), Vec::new());
         let code = main_with(&args, &mut o, &mut e);
         (
@@ -862,7 +876,13 @@ mod tests {
 
     #[test]
     fn several_scenes_run_into_named_folders() {
-        let v = |a: &[&str]| run_folders(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        let v = |a: &[&str]| {
+            run_folders(
+                &a.iter()
+                    .map(std::string::ToString::to_string)
+                    .collect::<Vec<_>>(),
+            )
+        };
         assert_eq!(
             v(&["a/sweep_a.json", "a/sweep_b.json"]).unwrap(),
             ["sweep_a", "sweep_b"]

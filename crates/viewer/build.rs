@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 fn copy_tree(src: &Path, dst: &Path) -> std::io::Result<usize> {
     fs::create_dir_all(dst)?;
     let mut names: Vec<_> = fs::read_dir(src)?.collect::<Result<Vec<_>, _>>()?;
-    names.sort_by_key(|e| e.file_name());
+    names.sort_by_key(std::fs::DirEntry::file_name);
     let mut n = 0;
     for e in names {
         let p = e.path();
@@ -34,6 +34,11 @@ fn copy_tree(src: &Path, dst: &Path) -> std::io::Result<usize> {
     Ok(n)
 }
 
+#[expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a build script fails by panicking: cargo prints the message and stops the build"
+)]
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("app");

@@ -47,6 +47,7 @@ pub enum Kind {
 
 impl Kind {
     /// The kind as the scene names it.
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Kind::Fixed => "fixed",
@@ -58,6 +59,7 @@ impl Kind {
     }
 
     /// True for the kinds with an axis (slide, hinge, driven).
+    #[must_use]
     pub fn has_axis(self) -> bool {
         matches!(self, Kind::Slide | Kind::Hinge | Kind::Driven)
     }
@@ -107,7 +109,7 @@ pub struct Body {
     pub axis: Option<[f64; 3]>,
     /// The particle solver's surface sample spacing (m).
     pub samples: Option<f64>,
-    /// The cable_off_groove monitor's grooves (particle mode; kept as read).
+    /// The `cable_off_groove` monitor's grooves (particle mode; kept as read).
     pub grooves: Json,
     /// The particle solver's sample subset (kept as read).
     pub sample_subset: Json,
@@ -117,7 +119,7 @@ pub struct Body {
     pub play: f64,
     /// A slide's joint line point, world (particle mode).
     pub joint_point: Option<[f64; 3]>,
-    /// The body_tilt monitor's limit (particle mode; kept as read).
+    /// The `body_tilt` monitor's limit (particle mode; kept as read).
     pub tilt: Json,
     /// The particle solver's wrap features on this body (default true).
     pub wrap: bool,
@@ -187,7 +189,7 @@ pub struct MotorCurrent {
     pub i0: f64,
     /// The stall current (A).
     pub i_stall: f64,
-    /// The limit motor_current judges, if any (A).
+    /// The limit `motor_current` judges, if any (A).
     pub limit: Option<f64>,
 }
 
@@ -212,7 +214,7 @@ pub struct Drive {
     pub torque_limit: Option<f64>,
     /// The motor's current line.
     pub current: Option<MotorCurrent>,
-    /// motor_stall fires after this long stalled (s).
+    /// `motor_stall` fires after this long stalled (s).
     pub stall_window: Option<f64>,
     /// Stalled: speed under this share of no-load x |duty|.
     pub stall_fraction: f64,
@@ -264,7 +266,10 @@ pub struct Scenario {
 /// The solver settings (`scene.SolverSettings`).  The particle solver's
 /// fields are typed and kept for phase R.P; the tendon mode reads `mode`.
 #[derive(Clone, Debug, PartialEq)]
-#[allow(missing_docs)]
+#[allow(
+    missing_docs,
+    reason = "the particle solver's settings, named as the scene format names them (phase R.P)"
+)]
 pub struct SolverSettings {
     pub spacing: f64,
     pub substep: f64,
@@ -390,6 +395,10 @@ fn rows2(o: &Obj, key: &str, what: &str) -> Result<Option<Vec<[f64; 2]>>, SceneE
         .transpose()
 }
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
     let o = Obj::of(v, path, "a body")?;
     let q = nums(
@@ -611,11 +620,11 @@ fn solver(v: &Json, path: Path) -> Result<SolverSettings, SceneError> {
     })
 }
 
-fn friction(v: &Json, path: Path) -> Result<Vec<Friction>, SceneError> {
+fn friction(v: &Json, path: &Path) -> Result<Vec<Friction>, SceneError> {
     let what = "[material, material, mu]";
     let Json::Array(rows) = v else {
         return Err(SceneError::value(
-            &path,
+            path,
             v,
             format!("a friction table [{what}, ...]"),
         ));
@@ -651,6 +660,11 @@ fn list_of<T>(
 impl Scene {
     /// Loads the scene file at `path` (`Scene.load`): parses it, makes the
     /// document Python would write, reads and checks the model.
+    ///
+    /// # Errors
+    ///
+    /// The file cannot be read, is not JSON, or a field is wrong; the error names the file and the
+    /// field's path.
     pub fn load(path: impl AsRef<FsPath>) -> Result<Scene, SceneError> {
         let path = path.as_ref();
         let shown = path.display().to_string();
@@ -675,6 +689,10 @@ impl Scene {
 
     /// Reads a scene from its JSON text (`path`: where it is said to be
     /// from, for its meshes).
+    ///
+    /// # Errors
+    ///
+    /// Text that is not JSON, or a field that is wrong; the error names the field's path.
     pub fn parse(text: &str, path: Option<PathBuf>) -> Result<Scene, SceneError> {
         let d = json::loads(text).map_err(|e| {
             SceneError::new(
@@ -687,6 +705,10 @@ impl Scene {
     }
 
     /// Reads a scene from a parsed document as a file would hold it.
+    ///
+    /// # Errors
+    ///
+    /// A field that is missing, of the wrong type or out of range; the error names its path.
     pub fn from_json(d: &Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
         let (doc, read_version) = normalize(d)?;
         let mut s = Scene::from_doc(doc, path)?;
@@ -696,6 +718,14 @@ impl Scene {
 
     /// Reads the model from a written-form document (as [`Scene::doc`]
     /// gives it) and checks it.
+    ///
+    /// # Errors
+    ///
+    /// A field that is missing, of the wrong type or out of range; the error names its path.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     pub fn from_doc(doc: Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
         let d = Obj::of(&doc, Path::root(), "a scene")?;
         let get = |k: &str| d.get(k).cloned().unwrap_or(Json::Null);
@@ -703,7 +733,7 @@ impl Scene {
         let mut s = Scene {
             path,
             read_version: d.int_opt("involve_scene")?.unwrap_or(0),
-            friction: friction(&get("friction"), d.at("friction"))?,
+            friction: friction(&get("friction"), &d.at("friction"))?,
             bodies: list_of(&d, "bodies", "bodies", body)?,
             cables: list_of(&d, "cables", "cables", cable)?,
             drives: list_of(&d, "drives", "drives", drive)?,
@@ -844,11 +874,16 @@ impl Scene {
     }
 
     /// The written form: what Python's `to_dict` holds (see the module docs).
+    #[must_use]
     pub fn doc(&self) -> &Json {
         &self.doc
     }
 
     /// The version this scene is written as: 3 with tendons, else 2.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a version number: an integer the reader has checked"
+    )]
     pub fn version(&self) -> i64 {
         self.doc
             .get("involve_scene")
@@ -858,12 +893,17 @@ impl Scene {
 
     /// The scene as Python's `Scene.save` writes it: `json.dump(d, f,
     /// indent=1)`, no newline at the end.
+    #[must_use]
     pub fn to_json(&self) -> String {
         json::dumps(&self.doc, &DumpOptions::scene())
     }
 
     /// Writes the scene to `path` as `Scene.save` does (its folder made if
     /// need be), and remembers the path.
+    ///
+    /// # Errors
+    ///
+    /// The folder or the file cannot be written.
     pub fn save(&mut self, path: impl AsRef<FsPath>) -> std::io::Result<()> {
         let path = path.as_ref();
         let abs = absolute(path);
@@ -876,12 +916,14 @@ impl Scene {
     }
 
     /// The body named `name` (`Scene.body`).
+    #[must_use]
     pub fn body(&self, name: &str) -> Option<&Body> {
         self.bodies.iter().find(|b| b.name == name)
     }
 
     /// The friction coefficient between two materials (`Scene.mu`): the
     /// first entry naming the pair, either way round; 0 if none.
+    #[must_use]
     pub fn mu(&self, a: &str, b: &str) -> f64 {
         for f in &self.friction {
             if (f.a == a && f.b == b) || (f.a == b && f.b == a) {
@@ -916,6 +958,7 @@ impl Scene {
 
     /// A body's mesh as a message names it: its file's path, or
     /// `container[member]`; None for a body without a mesh.
+    #[must_use]
     pub fn mesh_label(&self, body: &Body) -> Option<String> {
         match &self.members {
             Some(m) => body.mesh.as_ref().map(|n| m.label(n)),
@@ -926,6 +969,7 @@ impl Scene {
     /// Whether a body has a mesh that is there: its file exists, or the
     /// container holds the member (a container missing one is refused when
     /// it is opened, so this is true for every mesh a container names).
+    #[must_use]
     pub fn mesh_exists(&self, body: &Body) -> bool {
         match (&self.members, &body.mesh) {
             (Some(m), Some(n)) => m.0.has(n),
@@ -936,6 +980,7 @@ impl Scene {
 
     /// The bytes of a body's mesh (the file's, or the member's read into
     /// memory), None for a body without one.
+    #[must_use]
     pub fn mesh_bytes(&self, body: &Body) -> Option<Result<Vec<u8>, String>> {
         match &self.members {
             Some(m) => body.mesh.as_ref().map(|n| m.0.read(n)),
@@ -972,6 +1017,7 @@ impl Scene {
 /// `os.path.abspath`: joined to the working directory and normalised
 /// lexically (`.` dropped, `..` taking off the part before it), without
 /// resolving links.
+#[must_use]
 pub fn absolute(p: &FsPath) -> PathBuf {
     let joined = if p.is_absolute() {
         p.to_path_buf()

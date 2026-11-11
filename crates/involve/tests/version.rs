@@ -2,6 +2,14 @@
 //! target and the GPU probe's line, and exits 0 whatever the machine has -
 //! here, and with every GPU loader out of reach (the clean-machine case).
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 use std::process::Command;
 
 fn involve() -> Command {

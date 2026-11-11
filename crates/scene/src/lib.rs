@@ -27,11 +27,6 @@
 //! body's own frame; a joint's `axis`, gravity (m/s^2, pointing where
 //! things fall) and a load's force are world vectors.
 
-// The checks are ported from Python's `not x > 0`, which refuses NaN as
-// well as zero and negatives; `x <= 0.0` would let NaN through.  The
-// negated comparison is that rule, written as Python writes it.
-#![allow(clippy::neg_cmp_op_on_partial_ord)]
-
 pub mod error;
 pub mod guides;
 pub mod json;

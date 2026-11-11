@@ -169,6 +169,10 @@ pub fn unpack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
 /// in the server's index, `<root number>/<path under the root>`).  A
 /// container is served as a root of its own (that one file, nothing beside
 /// it); a folder as a root; a loose scene or trajectory from its folder.
+///
+/// # Errors
+///
+/// The file does not exist, or a loose file is not a scene or a trajectory.
 pub fn view_root(file: &Path) -> Result<(PathBuf, Option<String>), String> {
     let shown = file.display();
     if !file.exists() {
@@ -252,7 +256,8 @@ fn query_escape(s: &str) -> String {
         if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
             out.push(b as char);
         } else {
-            out.push_str(&format!("%{b:02X}"));
+            use std::fmt::Write;
+            let _ = write!(out, "%{b:02X}");
         }
     }
     out

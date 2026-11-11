@@ -4,7 +4,7 @@
 //! path).  Writing the files is the `involve-output` crate's.
 //!
 //! The frames are at `f / output_rate` for f = 0 .. round(duration x
-//! output_rate) (Python's `round`, half to even), the solver advancing to
+//! `output_rate`) (Python's `round`, half to even), the solver advancing to
 //! each with the step shortened to land on it.  A run that stops (no
 //! convergence at the last halving) keeps the frames it has; the caller
 //! writes them and reports the error, as `run_tendon` writes and then
@@ -41,6 +41,10 @@ pub struct Run {
 /// Runs `sc` for `duration` (default the scenario's) at the step `step`
 /// (default the scene's settings, else STEP).  An error building the model
 /// or the lay is returned as such: no frame exists then.
+///
+/// # Errors
+///
+/// The model or its lay cannot be built; a failure during the run is the run's `error`, not this.
 pub fn run(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<Run, Error> {
     run_with(sc, duration, step, &mut |_: &Solver, _: bool| {})
 }
@@ -51,6 +55,22 @@ pub fn run(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<Run, 
 /// the Python, even when the run has no other).  A run that stops keeps the
 /// frames it has: the frame the step failed on is neither checked nor
 /// recorded.
+///
+/// # Errors
+///
+/// As [`run`].
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a frame count from round, finite and positive (checked): `as` saturates; its size is V.4's cap; frame indices exact in f64"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a frame count from round, finite and positive (checked): `as` saturates; its size is V.4's cap; frame indices exact in f64"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a frame count from round, finite and positive (checked): `as` saturates; its size is V.4's cap; frame indices exact in f64"
+)]
 pub fn run_with(
     sc: &Scene,
     duration: Option<f64>,
@@ -134,7 +154,7 @@ pub fn tendon_meta(sol: &Solver) -> Json {
             s(format!(
                 "{}|{}",
                 md.bodies[f.body].name,
-                f.parent.map(|p| md.bodies[p].name.as_str()).unwrap_or("")
+                f.parent.map_or("", |p| md.bodies[p].name.as_str())
             ))
         })
         .collect();

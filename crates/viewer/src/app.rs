@@ -252,7 +252,7 @@ fn int_param(name: &str, raw: &str, ge: i64) -> Result<Json, Json> {
     Ok(v)
 }
 
-/// A non-negative JSON integer as usize, saturating (a BigInt is beyond any
+/// A non-negative JSON integer as usize, saturating (a `BigInt` is beyond any
 /// count this server can hold).
 fn as_count(v: &Json) -> usize {
     match v {
@@ -264,6 +264,7 @@ fn as_count(v: &Json) -> usize {
 /// The query string's parameters as `urllib.parse.parse_qsl(qs,
 /// keep_blank_values=True)` reads them: `&`-separated, `+` a space,
 /// percent escapes decoded as UTF-8 (an invalid sequence replaced).
+#[must_use]
 pub fn parse_query(qs: &str) -> Vec<(String, String)> {
     qs.split('&')
         .filter(|p| !p.is_empty())
@@ -275,6 +276,15 @@ pub fn parse_query(qs: &str) -> Vec<(String, String)> {
 }
 
 /// Percent-decoding (`unquote_plus` with `plus`).
+#[must_use]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "two hex digits: a * 16 + d is at most 255"
+)]
 pub fn unquote(s: &str, plus: bool) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -308,13 +318,21 @@ fn param<'a>(q: &'a [(String, String)], k: &str) -> Option<&'a str> {
 /// products rounded apart, no fused multiply-add), with Python's numeric
 /// types: an int component is negated as an int (no -0.0) and then made a
 /// float, as `np.array([-x, -y, -z])` makes it.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "Python's float(-i): rounded to the nearest double"
+)]
 fn com_of(q: &[Json], v: [f64; 3]) -> Option<[f64; 3]> {
     if q.len() != 4 {
         return None;
     }
     let neg = |j: &Json| -> Option<f64> {
         Some(match j {
-            Json::Int(i) => (-i) as f64,
+            Json::Int(i) => -(*i as f64),
             Json::Float(x) => -x,
             _ => return None,
         })
@@ -354,6 +372,7 @@ impl App {
     /// The server's state over `roots`, with a cache folder for the run
     /// index and decimated meshes if given (`create_app`); the roots are
     /// walked once now.
+    #[must_use]
     pub fn new(roots: &[PathBuf], cache_dir: Option<PathBuf>) -> App {
         let mut index = Index::new(roots, cache_dir.clone());
         index.scan();
@@ -377,7 +396,7 @@ impl App {
     }
 
     fn lock_index(&self) -> std::sync::MutexGuard<'_, Index> {
-        self.index.lock().unwrap_or_else(|e| e.into_inner())
+        crate::sync::lock_or_reset(&self.index, Index::reset)
     }
 
     /// Answers one request: `method`, the decoded path, the raw query string.
@@ -389,22 +408,22 @@ impl App {
         let q = parse_query(query);
         let r = match path {
             "/api/runs" => Ok(self.runs()),
-            "/api/run" => self.with_run(&q, &[], |s, run, _| s.run_summary(run)),
+            "/api/run" => self.with_run(&q, &[], |s, run, _| s.run_summary(&run)),
             "/api/frames" => self.with_run(
                 &q,
                 &[("start", Some(0)), ("count", None)],
                 |s, run, ints| {
                     s.frames(
-                        run,
+                        &run,
                         ints[0].as_ref().map_or(0, as_count),
                         ints[1].as_ref().map(as_count),
                     )
                 },
             ),
             "/api/mesh" => self.mesh(&q),
-            "/api/events" => self.with_run(&q, &[], |s, run, _| s.events(run)),
-            "/api/summary" => self.with_run(&q, &[], |s, run, _| s.summary(run)),
-            _ => Ok(self.static_file(path)),
+            "/api/events" => self.with_run(&q, &[], |s, run, _| s.events(&run)),
+            "/api/summary" => self.with_run(&q, &[], |s, run, _| s.summary(&run)),
+            _ => Ok(Self::static_file(path)),
         };
         r.unwrap_or_else(|Stop(reply)| reply)
     }
@@ -425,7 +444,7 @@ impl App {
         }
         let mut vals: Vec<Option<Json>> = Vec::new();
         for (name, default) in ints {
-            let ge = if *name == "count" { 1 } else { 0 };
+            let ge = i64::from(*name == "count");
             match param(q, name) {
                 None => vals.push(default.map(Json::Int)),
                 Some(raw) => match int_param(name, raw, ge) {
@@ -437,13 +456,15 @@ impl App {
                 },
             }
         }
-        if !errors.is_empty() {
+        // a missing run is among the errors, so the pattern fails exactly
+        // when there is something to report
+        let (Some(rid), true) = (rid, errors.is_empty()) else {
             return Err(Stop(Reply::json(
                 422,
                 &Json::Object(vec![("detail".into(), Json::Array(errors))]),
             )));
-        }
-        let run = self.run_of(rid.expect("validated"))?;
+        };
+        let run = self.run_of(rid)?;
         f(self, run, vals)
     }
 
@@ -464,19 +485,12 @@ impl App {
     fn container_of(&self, run: &Run) -> R<Arc<Container>> {
         let key = file_key(&run.path)
             .map_err(|e| Stop(Reply::detail(422, format!("{}: {e}", text(&run.path)))))?;
-        if let Some(c) = self
-            .containers
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&key)
+        if let Some(c) = crate::sync::lock_or_reset(&self.containers, |l| l.items.clear()).get(&key)
         {
             return Ok(c);
         }
         let c = Container::open(&run.path).map_err(|e| Stop(Reply::detail(422, e.0)))?;
-        self.containers
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .put(key, c.clone());
+        crate::sync::lock_or_reset(&self.containers, |l| l.items.clear()).put(key, c.clone());
         Ok(c)
     }
 
@@ -521,12 +535,7 @@ impl App {
         }
         let key = file_key(&run.path)
             .map_err(|e| Stop(Reply::detail(422, format!("{}: {e}", text(&run.path)))))?;
-        if let Some(v) = self
-            .views
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&key)
-        {
+        if let Some(v) = crate::sync::lock_or_reset(&self.views, |l| l.items.clear()).get(&key) {
             return Ok(v);
         }
         let v = if run.container {
@@ -541,32 +550,21 @@ impl App {
         } else {
             Arc::new(TrajectoryView::open(&run.path)?)
         };
-        self.views
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .put(key, v.clone());
+        crate::sync::lock_or_reset(&self.views, |l| l.items.clear()).put(key, v.clone());
         Ok(v)
     }
 
-    /// `load_scene`: Scene::load, kept (LRU) on (path, size, mtime): an
+    /// `load_scene`: `Scene::load`, kept (LRU) on (path, size, mtime): an
     /// exporter's scene is up to 3.5 MB of JSON, and every mesh request of
     /// a run needs it.
     fn load_scene(&self, p: &Path) -> R<Arc<Scene>> {
         check(p, &self.roots)?;
         let key = file_key(p).map_err(|e| Stop(Reply::detail(422, format!("{}: {e}", text(p)))))?;
-        if let Some(s) = self
-            .scenes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&key)
-        {
+        if let Some(s) = crate::sync::lock_or_reset(&self.scenes, |l| l.items.clear()).get(&key) {
             return Ok(s);
         }
         let sc = Arc::new(Scene::load(p).map_err(|e| Stop(Reply::detail(422, e.to_string())))?);
-        self.scenes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .put(key, sc.clone());
+        crate::sync::lock_or_reset(&self.scenes, |l| l.items.clear()).put(key, sc.clone());
         Ok(sc)
     }
 
@@ -574,11 +572,7 @@ impl App {
         if run.container {
             let key = file_key(&run.path)
                 .map_err(|e| Stop(Reply::detail(422, format!("{}: {e}", text(&run.path)))))?;
-            if let Some(s) = self
-                .scenes
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .get(&key)
+            if let Some(s) = crate::sync::lock_or_reset(&self.scenes, |l| l.items.clear()).get(&key)
             {
                 return Ok(Some(s));
             }
@@ -587,10 +581,7 @@ impl App {
                     .scene()
                     .map_err(|e| Stop(Reply::detail(422, e.0)))?,
             );
-            self.scenes
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .put(key, sc.clone());
+            crate::sync::lock_or_reset(&self.scenes, |l| l.items.clear()).put(key, sc.clone());
             return Ok(Some(sc));
         }
         match scene_of(&self.roots, run, None)? {
@@ -614,15 +605,35 @@ impl App {
     }
 
     /// `/api/run`: the scene summary (PROTOCOL.md).
-    fn run_summary(&self, r: Run) -> R<Reply> {
-        let Some(sc) = self.scene_of(&r)? else {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+    )]
+    #[expect(
+        clippy::cast_sign_loss,
+        reason = "counts and indices written into an event or a reply: far below i64::MAX"
+    )]
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "counts and indices written into an event or a reply: far below i64::MAX"
+    )]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "counts and indices written into an event or a reply: far below i64::MAX"
+    )]
+    fn run_summary(&self, r: &Run) -> R<Reply> {
+        let Some(sc) = self.scene_of(r)? else {
             return Err(Stop(Reply::detail(
                 404,
                 format!("{}: its scene is not under the roots", r.id),
             )));
         };
         let v = if r.kind == Kind::Trajectory {
-            Some(self.view_of(&r)?)
+            Some(self.view_of(r)?)
         } else {
             None
         };
@@ -714,9 +725,9 @@ impl App {
                         _ => vec![f64::NAN; 3],
                     };
                     let d = [
-                        x0[3 * i] as f64 - pos.first().copied().unwrap_or(f64::NAN),
-                        x0[3 * i + 1] as f64 - pos.get(1).copied().unwrap_or(f64::NAN),
-                        x0[3 * i + 2] as f64 - pos.get(2).copied().unwrap_or(f64::NAN),
+                        f64::from(x0[3 * i]) - pos.first().copied().unwrap_or(f64::NAN),
+                        f64::from(x0[3 * i + 1]) - pos.get(1).copied().unwrap_or(f64::NAN),
+                        f64::from(x0[3 * i + 2]) - pos.get(2).copied().unwrap_or(f64::NAN),
                     ];
                     let q = match field("quaternion") {
                         Json::Array(a) => a,
@@ -775,7 +786,7 @@ impl App {
         let (tmax, per) = match &v {
             Some(v) => {
                 let (m, p) = v.tension_range()?;
-                (m as f64, p.into_iter().map(|x| x as f64).collect())
+                (f64::from(m), p.into_iter().map(f64::from).collect())
             }
             None => (0.0, Vec::new()),
         };
@@ -813,7 +824,6 @@ impl App {
             };
             let points = match (mc.get("end"), mc.get("start")) {
                 (Some(e), Some(s)) => json_sub(e, s),
-                (Some(_), None) => Json::Null,
                 _ => Json::Null,
             };
             ppc.push(match &points {
@@ -857,8 +867,8 @@ impl App {
             relpath(sc.path.as_deref().unwrap_or(Path::new("")), &r.root)
         };
         let (has_events, has_summary) = (
-            self.has_file(&r, "events.csv")?,
-            self.has_file(&r, "summary.md")?,
+            self.has_file(r, "events.csv")?,
+            self.has_file(r, "summary.md")?,
         );
         let id = r.id.clone();
         let out = Json::Object(vec![
@@ -948,8 +958,8 @@ impl App {
     }
 
     /// `/api/frames`.
-    fn frames(&self, r: Run, start: usize, count: Option<usize>) -> R<Reply> {
-        let v = self.view_of(&r)?;
+    fn frames(&self, r: &Run, start: usize, count: Option<usize>) -> R<Reply> {
+        let v = self.view_of(r)?;
         if start >= v.len() {
             return Err(Stop(Reply::detail(
                 416,
@@ -984,13 +994,14 @@ impl App {
                 Err(e) => errors.push(e),
             }
         }
-        if !errors.is_empty() {
+        // a missing run or body is among the errors (as with_run's)
+        let (Some(rid), Some(body), true) = (rid, body, errors.is_empty()) else {
             return Err(Stop(Reply::json(
                 422,
                 &Json::Object(vec![("detail".into(), Json::Array(errors))]),
             )));
-        }
-        let (rid, body) = (rid.expect("validated"), body.expect("validated"));
+        };
+
         let r = self.run_of(rid)?;
         let Some(sc) = self.scene_of(&r)? else {
             return Err(Stop(Reply::detail(404, format!("{}: no scene", r.id))));
@@ -1026,14 +1037,14 @@ impl App {
     }
 
     /// `/api/events`.
-    fn events(&self, r: Run) -> R<Reply> {
-        if !self.has_file(&r, "events.csv")? {
+    fn events(&self, r: &Run) -> R<Reply> {
+        if !self.has_file(r, "events.csv")? {
             return Ok(Reply::json(
                 200,
                 &Json::Object(vec![("events".into(), Json::Array(Vec::new()))]),
             ));
         }
-        let sc = self.scene_of(&r)?;
+        let sc = self.scene_of(r)?;
         // the scene's particle cables and its bodies (`sc.cables`: a
         // tendon scene's cords are not among them, so in the Python server
         // a tendon event's cable part stays in `where`; ported as it is)
@@ -1043,7 +1054,7 @@ impl App {
         let bodies: Vec<String> = sc.as_ref().map_or(Vec::new(), |s| {
             s.bodies.iter().map(|b| b.name.clone()).collect()
         });
-        let txt = self.run_file(&r, "events.csv")?.unwrap_or_default();
+        let txt = self.run_file(r, "events.csv")?.unwrap_or_default();
         let txt = String::from_utf8(txt).map_err(|_| {
             Stop(Reply::new(
                 500,
@@ -1063,8 +1074,8 @@ impl App {
 
     /// `/api/summary`: summary.md as text, its line ends made `\n` as
     /// Python's text-mode read makes them.
-    fn summary(&self, r: Run) -> R<Reply> {
-        let Some(txt) = self.run_file(&r, "summary.md")? else {
+    fn summary(&self, r: &Run) -> R<Reply> {
+        let Some(txt) = self.run_file(r, "summary.md")? else {
             return Err(Stop(Reply::detail(404, "no summary.md")));
         };
         let txt = String::from_utf8(txt).map_err(|_| {
@@ -1083,7 +1094,7 @@ impl App {
     }
 
     /// `/` and the app's files, or the placeholder page without the app.
-    fn static_file(&self, path: &str) -> Reply {
+    fn static_file(path: &str) -> Reply {
         if !crate::assets::built() {
             if path == "/" {
                 return Reply::new(

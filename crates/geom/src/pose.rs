@@ -23,6 +23,7 @@ use crate::num::{EYE, M3, V3, add, cross, div, dot, matmul, norm, py_round, scal
 
 /// `_unit(v)`: v over its length; `None` for a zero vector (Python raises
 /// `SceneError("a zero direction")`).
+#[must_use]
 pub fn unit(v: V3) -> Option<V3> {
     let n = norm(v);
     if n == 0.0 { None } else { Some(div(v, n)) }
@@ -30,6 +31,11 @@ pub fn unit(v: V3) -> Option<V3> {
 
 /// `_quat_mat(q)`: the rotation matrix of the quaternion (x, y, z, w),
 /// normalised first (a scene's quaternion need not be unit).
+#[must_use]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 pub fn quat_mat(q: [f64; 4]) -> M3 {
     let [x, y, z, w] = q;
     let n = (x * x + y * y + z * z + w * w).sqrt();
@@ -55,6 +61,7 @@ pub fn quat_mat(q: [f64; 4]) -> M3 {
 
 /// `_rot(a, ang)`: Rodrigues' rotation by `ang` about the unit axis `a`,
 /// `I + sin K + (1 - cos) K K` with K the cross-product matrix of a.
+#[must_use]
 pub fn rot(a: V3, ang: f64) -> M3 {
     let k: M3 = [[0.0, -a[2], a[1]], [a[2], 0.0, -a[0]], [-a[1], a[0], 0.0]];
     let kk = matmul(&k, &k);
@@ -69,6 +76,7 @@ pub fn rot(a: V3, ang: f64) -> M3 {
 }
 
 /// `_quat_mul(p, q)`: the Hamilton product of quaternions (x, y, z, w).
+#[must_use]
 pub fn quat_mul(p: [f64; 4], q: [f64; 4]) -> [f64; 4] {
     let [x1, y1, z1, w1] = p;
     let [x2, y2, z2, w2] = q;
@@ -81,7 +89,8 @@ pub fn quat_mul(p: [f64; 4], q: [f64; 4]) -> [f64; 4] {
 }
 
 /// `_perp(a)`: a unit vector perpendicular to the unit vector a (a wrap's or
-/// drum's default `ref`): x projected off a, or y when |a_x| >= 0.9.
+/// drum's default `ref`): x projected off a, or y when |`a_x`| >= 0.9.
+#[must_use]
 pub fn perp(a: V3) -> V3 {
     let t = if a[0].abs() < 0.9 {
         [1.0, 0.0, 0.0]
@@ -94,6 +103,7 @@ pub fn perp(a: V3) -> V3 {
 
 /// `_near(x, ref)`: x + 2 pi n nearest ref (n by Python's `round`, a tie to
 /// even).
+#[must_use]
 pub fn near(x: f64, r: f64) -> f64 {
     let tau = 2.0 * std::f64::consts::PI;
     x + tau * py_round((r - x) / tau)
@@ -139,12 +149,14 @@ pub struct Pose {
 impl Pose {
     /// `p + R @ x`: a body-frame point in the world.
     #[inline]
+    #[must_use]
     pub fn point(&self, x: V3) -> V3 {
         add(self.p, crate::num::matvec(&self.r, x))
     }
 
     /// `R @ v`: a body-frame direction in the world.
     #[inline]
+    #[must_use]
     pub fn dir(&self, v: V3) -> V3 {
         crate::num::matvec(&self.r, v)
     }
@@ -167,6 +179,10 @@ impl Frame {
     /// `R0 = _quat_mat(quaternion)`, the axis made unit.  A moving joint
     /// needs an axis and a coordinate index; a zero axis is refused as
     /// Python's `_unit` refuses it.
+    ///
+    /// # Errors
+    ///
+    /// A moving joint without an axis or a coordinate index, or with a zero axis.
     pub fn new(
         joint: Joint,
         position: V3,
@@ -195,6 +211,7 @@ impl Frame {
     }
 
     /// `TendonSolver.pose(b, q)`: (R, p) at coordinates q.
+    #[must_use]
     pub fn pose(&self, q: &[f64]) -> Pose {
         match (self.joint, self.dof) {
             (Joint::Slide, Some(i)) => Pose {
@@ -215,6 +232,7 @@ impl Frame {
     /// The velocity of the body's point at world x per unit rate of its own
     /// coordinate (`jac(b, x)`'s one nonzero column); zero for a fixed body.
     #[inline]
+    #[must_use]
     pub fn jac_col(&self, x: V3) -> V3 {
         match self.joint {
             Joint::Fixed => [0.0; 3],
@@ -227,21 +245,22 @@ impl Frame {
     /// world x per unit rate of its coordinate), without building the column
     /// (the geometry's hot loop).  Only asked of a moving body.
     #[inline]
+    #[must_use]
     pub fn vel(&self, x: V3, u: V3) -> f64 {
-        match self.joint {
-            Joint::Slide => dot(u, self.axis),
-            _ => {
-                let a = self.axis;
-                let r = sub(x, self.p0);
-                u[0] * (a[1] * r[2] - a[2] * r[1])
-                    + u[1] * (a[2] * r[0] - a[0] * r[2])
-                    + u[2] * (a[0] * r[1] - a[1] * r[0])
-            }
+        if self.joint == Joint::Slide {
+            dot(u, self.axis)
+        } else {
+            let a = self.axis;
+            let r = sub(x, self.p0);
+            u[0] * (a[1] * r[2] - a[2] * r[1])
+                + u[1] * (a[2] * r[0] - a[0] * r[2])
+                + u[2] * (a[0] * r[1] - a[1] * r[0])
         }
     }
 
     /// `jac(b, x)`: the 3 x nq Jacobian of the body's point at world x, as
     /// three rows of nq.
+    #[must_use]
     pub fn jac(&self, x: V3, nq: usize) -> [Vec<f64>; 3] {
         let mut j = [vec![0.0; nq], vec![0.0; nq], vec![0.0; nq]];
         if let Some(i) = self.dof {

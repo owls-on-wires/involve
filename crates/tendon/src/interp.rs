@@ -2,7 +2,7 @@
 //! scene (an `angle` drive, a load's force), clamped at their ends.
 //!
 //! Written as NumPy's C loop (`arr_interp`, numpy/_core/src/multiarray/
-//! compiled_base.c) so a table read at a knot, past an end or across a
+//! `compiled_base.c`) so a table read at a knot, past an end or across a
 //! repeated abscissa gives what the Python reference gives: the knot found
 //! by binary search is the last `j` with `xp[j] <= x`; at `x == xp[j]` the
 //! value is `fp[j]` itself; between knots `slope (x - xp[j]) + fp[j]`, and
@@ -12,6 +12,11 @@
 /// `np.interp(x, xp, fp)` (NumPy's defaults: `left = fp[0]`, `right =
 /// fp[-1]`).  `xp` must be increasing and as long as `fp` (and not empty),
 /// as NumPy requires; a NaN `x` gives NaN.
+#[must_use]
+#[expect(
+    clippy::float_cmp,
+    reason = "NumPy's interp's exact tests: a sample on a knot, equal neighbours"
+)]
 pub fn interp(x: f64, xp: &[f64], fp: &[f64]) -> f64 {
     let n = xp.len();
     debug_assert!(n > 0 && n == fp.len());
@@ -55,6 +60,7 @@ pub fn interp(x: f64, xp: &[f64], fp: &[f64]) -> f64 {
 
 /// The index `np.searchsorted(a, x)` returns (side `left`): the first `i`
 /// with `a[i] >= x` (`a.len()` if none).
+#[must_use]
 pub fn searchsorted(a: &[f64], x: f64) -> usize {
     a.partition_point(|&v| v < x)
 }
@@ -64,6 +70,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+    )]
     fn as_numpy() {
         let xp = [0.0, 1.0, 1.0, 3.0];
         let fp = [0.0, 2.0, 5.0, 9.0];

@@ -31,6 +31,7 @@ fn pad(n: usize) -> usize {
 
 /// The size of one record with fixed-length cables (`record_bytes`):
 /// sizing chunks.
+#[must_use]
 pub fn record_bytes(nb: usize, points_per_cable: &[usize]) -> usize {
     8 + 32 * nb
         + points_per_cable
@@ -46,6 +47,18 @@ fn put_f32s(out: &mut Vec<u8>, v: &[f32]) {
 }
 
 /// Frame `i` of the view as one record (`encode_record(view.record(i))`).
+///
+/// # Errors
+///
+/// A field of the trajectory cannot be read.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a frame index: a trajectory holds far fewer than 2^32 frames"
+)]
 pub fn encode_record(
     v: &TrajectoryView,
     i: usize,
@@ -81,6 +94,14 @@ pub fn encode_record(
 
 /// Frames `first .. first + count - 1` of the view (clamped to its length)
 /// as one chunk (`encode_chunk`).
+///
+/// # Errors
+///
+/// A field of the trajectory cannot be read.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a frame index and count: a trajectory holds far fewer than 2^32 frames"
+)]
 pub fn encode_chunk(
     v: &TrajectoryView,
     first: usize,

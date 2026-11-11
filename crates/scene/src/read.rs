@@ -160,6 +160,10 @@ pub(crate) fn num(v: &Json, path: &Path) -> Result<f64, SceneError> {
         .ok_or_else(|| SceneError::value(path, v, "a number"))
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "an integral float under 9e15: exact as i64"
+)]
 pub(crate) fn int(v: &Json, path: &Path) -> Result<i64, SceneError> {
     match v {
         Json::Int(i) => Ok(*i),

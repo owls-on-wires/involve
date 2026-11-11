@@ -18,6 +18,11 @@ use involve_scene::json::Json;
 use crate::py::{is_space, py_float, py_int};
 
 /// The rows of a CSV text, as `csv.reader` (excel dialect, not strict).
+#[must_use]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
 pub fn csv_rows(text: &str) -> Vec<Vec<String>> {
     #[derive(PartialEq)]
     enum S {
@@ -195,6 +200,10 @@ fn pairs(s: &str) -> Vec<(String, String)> {
 pub struct EventsError(pub String);
 
 /// `read_events`: the rows of events.csv as the `/api/events` list.
+///
+/// # Errors
+///
+/// A row that does not read as events.csv (the row and the field named).
 pub fn read_events(text: &str, cables: &[String], bodies: &[String]) -> Result<Json, EventsError> {
     let rows = csv_rows(text);
     let mut it = rows.into_iter();
@@ -265,7 +274,7 @@ mod tests {
                 vec!["2".into(), "3".into()],
             ]
         );
-        assert_eq!(csv_rows("a,\n"), vec![vec!["a".to_string(), "".into()]]);
+        assert_eq!(csv_rows("a,\n"), vec![vec!["a".to_string(), String::new()]]);
     }
 
     #[test]

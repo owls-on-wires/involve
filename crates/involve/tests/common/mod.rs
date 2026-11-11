@@ -13,7 +13,10 @@
 //! `stop_force` per stop (m, N; a gap positive open), one row per output
 //! frame.
 
-#![allow(dead_code)] // each test binary uses its own share of these helpers
+#![allow(
+    dead_code,
+    reason = "each test binary uses its own share of these helpers"
+)]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -23,7 +26,7 @@ use std::time::Instant;
 
 use involve_scene::json::{Json, loads};
 
-/// tendon.NEWTON_TOL (`involve_geom::consts::NEWTON_TOL`, the Python
+/// `tendon.NEWTON_TOL` (`involve_geom::consts::NEWTON_TOL`, the Python
 /// engine's constant): a step is accepted at this residual.
 pub const NEWTON_TOL: f64 = 1e-8;
 
@@ -104,7 +107,7 @@ pub struct Event {
 }
 
 impl Event {
-    /// A detail as a number (`inf` reads as infinity, as Python's float()).
+    /// A detail as a number (`inf` reads as infinity, as Python's `float()`).
     pub fn num(&self, k: &str) -> Option<f64> {
         self.detail
             .iter()
@@ -178,6 +181,10 @@ impl Run {
         num(path(&self.scene, &["scenario", "output_rate"]))
     }
     /// `np.arange(len(t)) / rate`: the frame times the Python tests built.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a test's counts, indices and rounded values, well inside each type's range"
+    )]
     pub fn frame_times(&self) -> Vec<f64> {
         let r = self.rate();
         (0..self.t.len()).map(|i| i as f64 / r).collect()
@@ -257,6 +264,10 @@ pub fn body<'a>(scene: &'a Json, name: &str) -> &'a Json {
 
 /// `Scene.mu(a, b)`: the friction table's coefficient for the pair, 0 when
 /// the table has none (the Python engine's rule).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 pub fn mu(scene: &Json, a: &str, b: &str) -> f64 {
     for row in arr(path(scene, &["friction"])) {
         let r = arr(row);
@@ -324,6 +335,10 @@ pub fn argmax(v: &[f64]) -> usize {
 }
 
 /// The mean (`np.mean`).
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 pub fn mean(v: &[f64]) -> f64 {
     assert!(!v.is_empty(), "the mean of nothing");
     v.iter().sum::<f64>() / v.len() as f64
@@ -354,6 +369,22 @@ pub fn amax(v: &[f64]) -> f64 {
 /// the normal equations stay well conditioned) and mapped back; NumPy's
 /// lstsq on the raw Vandermonde agrees to roundoff, far inside every
 /// tolerance the tests apply to what they read from it.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 pub fn polyfit(x: &[f64], y: &[f64], deg: usize) -> Vec<f64> {
     assert!(deg == 1 || deg == 2, "deg 1 or 2");
     assert_eq!(x.len(), y.len());
@@ -506,6 +537,10 @@ pub fn read_events(p: &Path) -> Vec<Event> {
 }
 
 /// What `involve run` wrote into `out` for `scene`.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 pub fn read_run(scene: &Path, out: &Path, wall: f64) -> Run {
     let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz"))
         .unwrap_or_else(|e| panic!("{}: {e}", out.join("tendon.npz").display()));
@@ -623,7 +658,7 @@ pub fn run_once(scene: &Path, extra: &[&str]) -> Arc<Run> {
     .clone()
 }
 
-/// `richardson(coarse, fine, ratio, order)` (test_level5.py, rung 5.2r):
+/// `richardson(coarse, fine, ratio, order)` (`test_level5.py`, rung 5.2r):
 /// a converged reading from steps h and h / ratio, the error leading as
 /// C h^order: g* = g(h/r) + (g(h/r) - g(h)) / (r^p - 1).
 pub fn richardson(coarse: f64, fine: f64, ratio: f64, order: i32) -> f64 {
@@ -633,6 +668,10 @@ pub fn richardson(coarse: f64, fine: f64, ratio: f64, order: i32) -> f64 {
 /// A tolerance table's entry, checked equal to the test's own constant: the
 /// freeze wrote the Python test's tolerances into each expected.json, so a
 /// mis-transcribed constant here fails.
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 pub fn tolerance_is(expected: &Json, name: &str, value: f64) {
     let have = num(path(expected, &["tolerances", name]));
     assert!(
@@ -643,6 +682,10 @@ pub fn tolerance_is(expected: &Json, name: &str, value: f64) {
 
 /// `a` equal to the frozen figure `b` to 1e-12 relative (a derivation here
 /// against the one the freeze recorded from the Python test's).
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 pub fn same(what: &str, a: f64, b: f64) {
     assert!(
         (a - b).abs() <= 1e-12 * b.abs().max(1e-300) || a == b,

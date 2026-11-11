@@ -61,6 +61,7 @@ pub enum Json {
 
 impl Json {
     /// The value under `key` if `self` is an object that has it.
+    #[must_use]
     pub fn get(&self, key: &str) -> Option<&Json> {
         match self {
             Json::Object(kv) => kv.iter().find(|(k, _)| k == key).map(|(_, v)| v),
@@ -71,6 +72,11 @@ impl Json {
     /// The value as a number (`Int`, `BigInt` or `Float`), as Python's
     /// `float(x)` takes it; `None` for anything else (a bool included:
     /// Python would take `True` as 1.0, a scene never means that).
+    #[must_use]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Python's float(int): rounded to the nearest double, as the reference does"
+    )]
     pub fn as_f64(&self) -> Option<f64> {
         match self {
             Json::Int(i) => Some(*i as f64),
@@ -81,6 +87,7 @@ impl Json {
     }
 
     /// The string, if this is one.
+    #[must_use]
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Json::Str(s) => Some(s),
@@ -93,6 +100,7 @@ impl Json {
     /// (NaN included) true.  The Python reads several optional fields as
     /// `if x:` (`tendon.validate`: `slack` and `pretension`), so the port
     /// asks the same question.
+    #[must_use]
     pub fn truthy(&self) -> bool {
         match self {
             Json::Null => false,
@@ -107,6 +115,7 @@ impl Json {
     }
 
     /// A short name of the value's JSON type, for error messages.
+    #[must_use]
     pub fn type_name(&self) -> &'static str {
         match self {
             Json::Null => "null",
@@ -121,6 +130,7 @@ impl Json {
 
     /// The value as a short piece of JSON for an error message: the whole
     /// value if it is short, else its start and its type.
+    #[must_use]
     pub fn brief(&self) -> String {
         let s = dumps(self, &DumpOptions::compact());
         if s.chars().count() <= 60 {
@@ -160,6 +170,10 @@ impl fmt::Display for ParseError {
 impl std::error::Error for ParseError {}
 
 /// Parses `text` as Python's `json.loads` would (see the module docs).
+///
+/// # Errors
+///
+/// Text that is not JSON: the error gives the message and position Python's would.
 pub fn loads(text: &str) -> Result<Json, ParseError> {
     let mut p = Parser {
         s: text.as_bytes(),
@@ -320,7 +334,7 @@ impl Parser<'_> {
             return Err(self.err("Invalid \\uXXXX escape"));
         }
         self.i += 4;
-        Ok(u32::from_str_radix(h, 16).expect("four hex digits"))
+        u32::from_str_radix(h, 16).map_err(|_| self.err("Invalid \\uXXXX escape"))
     }
 
     fn string(&mut self) -> Result<String, ParseError> {
@@ -477,6 +491,7 @@ pub struct DumpOptions {
 
 impl DumpOptions {
     /// `json.dump(d, f, indent=1)`: the scene writer's (`Scene.save`).
+    #[must_use]
     pub fn scene() -> Self {
         DumpOptions {
             indent: Some(1),
@@ -488,6 +503,7 @@ impl DumpOptions {
     }
 
     /// `json.dumps(d)` with its defaults: one line, `", "` and `": "`.
+    #[must_use]
     pub fn compact() -> Self {
         DumpOptions {
             indent: None,
@@ -502,6 +518,7 @@ impl DumpOptions {
     /// ensure_ascii=False, allow_nan=False, indent=None, separators=(",",
     /// ":"))` (the caller refuses a non-finite float, as `allow_nan=False`
     /// raises on one).
+    #[must_use]
     pub fn fastapi() -> Self {
         DumpOptions {
             indent: None,
@@ -514,6 +531,7 @@ impl DumpOptions {
 }
 
 /// `v` as Python's `json.dumps(v, ...)` writes it under `opts`.
+#[must_use]
 pub fn dumps(v: &Json, opts: &DumpOptions) -> String {
     let mut out = String::new();
     write_value(v, opts, 0, &mut out);
@@ -599,7 +617,8 @@ fn write_str(s: &str, ensure_ascii: bool, out: &mut String) {
             _ => {
                 let mut buf = [0u16; 2];
                 for u in c.encode_utf16(&mut buf) {
-                    out.push_str(&format!("\\u{u:04x}"));
+                    use std::fmt::Write;
+                    let _ = write!(out, "\\u{u:04x}");
                 }
             }
         }
@@ -609,6 +628,7 @@ fn write_str(s: &str, ensure_ascii: bool, out: &mut String) {
 
 /// A float as `json.dumps` writes it: `float.__repr__`, and the words
 /// `NaN`, `Infinity`, `-Infinity` for the non-finite.
+#[must_use]
 pub fn py_float_json(x: f64) -> String {
     if x.is_nan() {
         "NaN".into()
@@ -627,6 +647,19 @@ pub fn py_float_json(x: f64) -> String {
 /// bare point dropped; `nan`, `inf`, `-inf`.  The summary's numbers
 /// (`{:.6g}`) and the messages' (`{:.3g}`).  Both languages round the
 /// exact binary value to the nearest decimal, a tie to even.
+#[must_use]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a precision of at most 17 digits and an f64's decimal exponent (|e| < 400): fit i32"
+)]
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "a precision of at most 17 digits and an f64's decimal exponent (|e| < 400): fit i32"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a precision of at most 17 digits and an f64's decimal exponent (|e| < 400): fit i32"
+)]
 pub fn py_format_g(x: f64, p: usize) -> String {
     if x.is_nan() {
         return "nan".into();
@@ -678,6 +711,19 @@ pub fn py_format_g(x: f64, p: usize) -> String {
 /// 0.d1d2...dn x 10^decpt, Python chooses exponent notation when decpt <=
 /// -4 or decpt > 16, else fixed notation with at least one digit after the
 /// point.  Exponent notation is `d1[.d2...dn]e<sign><at least two digits>`.
+#[must_use]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a precision of at most 17 digits and an f64's decimal exponent (|e| < 400): fit i32"
+)]
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "a precision of at most 17 digits and an f64's decimal exponent (|e| < 400): fit i32"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a precision of at most 17 digits and an f64's decimal exponent (|e| < 400): fit i32"
+)]
 pub fn py_float_repr(x: f64) -> String {
     let (digits, exp) = shortest_digits(x.abs());
     let n = digits.len() as i32;
@@ -695,7 +741,10 @@ pub fn py_float_repr(x: f64) -> String {
         let e10 = decpt - 1;
         out.push('e');
         out.push(if e10 < 0 { '-' } else { '+' });
-        out.push_str(&format!("{:02}", e10.abs()));
+        {
+            use std::fmt::Write;
+            let _ = write!(out, "{:02}", e10.abs());
+        }
     } else if decpt <= 0 {
         out.push_str("0.");
         out.extend(std::iter::repeat_n('0', (-decpt) as usize));
@@ -713,6 +762,10 @@ pub fn py_float_repr(x: f64) -> String {
 }
 
 /// The decimal digits and exponent of `{:e}`: "1.25e-3" -> ("125", -3).
+#[expect(
+    clippy::expect_used,
+    reason = "`e` is Rust's own `{:e}` formatting of a finite f64: digits, `e`, an integer"
+)]
 fn split_exp(e: &str) -> (String, i32) {
     let (mant, exp) = e.split_once('e').expect("LowerExp writes an exponent");
     (
@@ -722,6 +775,18 @@ fn split_exp(e: &str) -> (String, i32) {
 }
 
 /// The value of digits d1d2...dn with the first digit at 10^exp.
+#[expect(
+    clippy::expect_used,
+    reason = "`digits` are split_exp's decimal digits: always a float literal"
+)]
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "a precision of at most 17 digits and an f64's decimal exponent (|e| < 400): fit i32"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a precision of at most 17 digits and an f64's decimal exponent (|e| < 400): fit i32"
+)]
 fn parse_digits(digits: &str, exp: i32) -> f64 {
     format!("{digits}e{}", exp - digits.len() as i32 + 1)
         .parse()
@@ -739,16 +804,25 @@ fn parse_digits(digits: &str, exp: i32) -> f64 {
 /// digits: every double's expansion is shorter) is D - 1 followed by a 5,
 /// the even one of the two is Python's.  The neighbour D + 1 cannot be the
 /// tie's other side, since Rust chose the upper one.
+#[expect(
+    clippy::similar_names,
+    reason = "exp and eexp: the shortest digits' exponent and the exact expansion's"
+)]
+#[expect(
+    clippy::float_cmp,
+    reason = "a round trip either gives x back to the bit or it does not"
+)]
 fn shortest_digits(x: f64) -> (String, i32) {
     let (digits, exp) = split_exp(&format!("{x:e}"));
-    let last = digits.as_bytes()[digits.len() - 1];
+    let last = digits.bytes().last().unwrap_or(b'0');
     if last == b'0' || x == 0.0 {
         // the shortest digits never end in 0 (but 0 itself): no lower neighbour of the same length
         return (digits, exp);
     }
-    let mut lower = digits.clone().into_bytes();
-    *lower.last_mut().unwrap() -= 1;
-    let lower = String::from_utf8(lower).unwrap();
+    // the same digits, the last one less by one (it is 1-9 here)
+    let mut lower = digits.clone();
+    lower.pop();
+    lower.push(char::from(last - 1));
     if parse_digits(&lower, exp) != x {
         return (digits, exp);
     }
@@ -773,7 +847,10 @@ mod tests {
 
     // 948594993710564.25 is exact in binary (the tie case below); clippy reads the
     // .25 as more digits than an f64 holds
-    #[allow(clippy::excessive_precision)]
+    #[allow(
+        clippy::excessive_precision,
+        reason = "948594993710564.25 is exact in binary"
+    )]
     #[test]
     fn float_repr_as_python() {
         // each pair checked against CPython 3.11's repr()
@@ -791,7 +868,7 @@ mod tests {
             (1e15, "1000000000000000.0"),
             (1e16, "1e+16"),
             (1.2345e16, "1.2345e+16"),
-            (123456789012345680.0, "1.2345678901234568e+17"),
+            (123_456_789_012_345_680.0, "1.2345678901234568e+17"),
             (5e-324, "5e-324"),
             (1.7976931348623157e308, "1.7976931348623157e+308"),
             (0.30000000000000004, "0.30000000000000004"),
@@ -799,7 +876,7 @@ mod tests {
             (100.0, "100.0"),
             (1e100, "1e+100"),
             // a tie between two shortest candidates: the even digit, as Gay's dtoa
-            (948594993710564.25, "948594993710564.2"),
+            (948_594_993_710_564.25, "948594993710564.2"),
             (0.125, "0.125"),
         ] {
             assert_eq!(py_float_repr(x), s, "{x:e}");
@@ -875,7 +952,7 @@ mod tests {
             (0.0001, 6, "0.0001"),
             (5e-05, 6, "5e-05"),
             (0.0002, 6, "0.0002"),
-            (1234567.0, 6, "1.23457e+06"),
+            (1_234_567.0, 6, "1.23457e+06"),
             (0.000769889123, 6, "0.000769889"),
             (5.10986e-23, 6, "5.10986e-23"),
             (-3.25, 3, "-3.25"),

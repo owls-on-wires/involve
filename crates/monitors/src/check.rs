@@ -83,6 +83,7 @@ fn load_mesh(
 
 /// `proximity.rotate_rows(q, V)`: each row rotated by the quaternion
 /// (x, y, z, w) as written, `V + 2 u x (u x V + w V)`.
+#[must_use]
 pub fn rotate_rows(q: [f64; 4], v: &[V3]) -> Vec<V3> {
     let u = [q[0], q[1], q[2]];
     let w = q[3];
@@ -106,6 +107,10 @@ pub struct Checked {
 /// `check.start_checks(scene)`: `path_invalid`, then `guides_on_mesh`;
 /// the events of the first that finds any refuse the start.  The
 /// warnings are `guides_on_mesh`'s (none when `path_invalid` refused).
+///
+/// # Errors
+///
+/// A mesh that is missing or does not read, or a guide that cannot be compiled.
 pub fn start_checks(scene: &Scene) -> Result<Checked, CheckError> {
     let ev = path_invalid(scene)?;
     if !ev.is_empty() {
@@ -139,6 +144,10 @@ pub fn start_checks(scene: &Scene) -> Result<Checked, CheckError> {
 /// its points resampled at the scene's spacing (or its points themselves,
 /// `particles`), their arc positions, and each one's radius (the cord's, a
 /// knot's bead on the particle nearest its s).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 pub fn particles(scene: &Scene, c: &involve_scene::Cable) -> (Vec<V3>, Vec<f64>, Vec<f64>) {
     let (x, s) = if c.particles {
         let mut s = vec![0.0];
@@ -180,6 +189,15 @@ pub fn particles(scene: &Scene, c: &involve_scene::Cable) -> (Vec<V3>, Vec<f64>,
 
 /// `lay.resample(points, spacing)`: particles along a polyline, evenly
 /// spaced, the ends kept.
+#[must_use]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap"
+)]
 pub fn resample(points: &[V3], spacing: f64) -> (Vec<V3>, Vec<f64>) {
     let seg: Vec<f64> = points.windows(2).map(|w| norm(sub(w[1], w[0]))).collect();
     let l = pairwise_sum(&seg);
@@ -211,6 +229,34 @@ pub fn resample(points: &[V3], spacing: f64) -> (Vec<V3>, Vec<f64>) {
 /// surface than its radius by more than the scene's penetration target (or
 /// inside it), or a segment crossing the surface.  A scene with no
 /// particle cables (every tendon scene) has none.
+///
+/// # Errors
+///
+/// A body's mesh that is missing or does not read (the message names it).
+///
+/// # Panics
+///
+/// Never: a crossing segment always has its hit (the `expect` says why).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "counts and indices written into an event or a reply: far below i64::MAX"
+)]
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "counts and indices written into an event or a reply: far below i64::MAX"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "counts and indices written into an event or a reply: far below i64::MAX"
+)]
 pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
     // Python loads every body's mesh first (scene_meshes): a mesh that is missing or does
     // not read stops the check there, cables or none
@@ -280,12 +326,12 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
             if !deep.iter().any(|&d| d) && crossing.is_empty() && near[0] && mq.contains(&x[..1])[0]
             {
                 // the whole cable laid inside the body
-                deep.iter_mut().for_each(|d| *d = true);
-                sd.iter_mut().for_each(|d| {
+                deep.fill(true);
+                for d in &mut sd {
                     if !d.is_finite() {
-                        *d = f64::NEG_INFINITY
+                        *d = f64::NEG_INFINITY;
                     }
-                });
+                }
             }
             let any_deep = deep.iter().any(|&d| d);
             if !any_deep && crossing.is_empty() {
@@ -297,9 +343,8 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
                 .first()
                 .map(|&c| vec![c as i64])
                 .unwrap_or_default();
-            if any_deep {
-                let first = deep.iter().position(|&d| d).expect("a deep particle") as i64;
-                cand.push(first.min(x.len() as i64 - 2));
+            if let Some(first) = deep.iter().position(|&d| d) {
+                cand.push((first as i64).min(x.len() as i64 - 2));
             }
             let k = cand.iter().copied().min().unwrap_or(0).max(0) as usize;
             let mut detail = vec![
@@ -336,7 +381,12 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
                         best = Some(h.2);
                     }
                 }
+                #[expect(
+                    clippy::expect_used,
+                    reason = "`crossing` holds the segments of `hits`, so f0's hit is among them"
+                )]
                 let t = best.expect("a crossing of the first crossing segment");
+
                 let p = add(x[f0], scale(t, sub(x[f0 + 1], x[f0])));
                 detail.push(("crossing_segment".into(), Value::Int(f0 as i64)));
                 detail.push(("crossing_x".into(), Value::Float(p[0])));
@@ -457,6 +507,10 @@ struct VertexFaces {
 }
 
 impl VertexFaces {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+    )]
     fn new(n_vertices: usize, faces: &[[u32; 3]]) -> VertexFaces {
         let mut start = vec![0usize; n_vertices + 1];
         for t in faces {
@@ -514,6 +568,10 @@ fn face_normal(t: &[V3; 3]) -> (V3, f64) {
 /// keeps it, a crease between a face and a wall does not).  Any other pair
 /// is the part's own shape, not its tessellation, and is left out: leaving
 /// a pair out can only make the deflection smaller and the check stricter.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 fn facet_deflection(
     mq: &MeshQuery,
     vf: &VertexFaces,
@@ -608,6 +666,14 @@ impl Judgement {
 /// sample against the mesh: its exact nearest face (no reach: the
 /// distance reported is the mesh's, however far), the derived deflection
 /// over the faces hit, and the facing test at twice that deflection.
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a face index of a u32-indexed mesh, from its own nearest query"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a face index of a u32-indexed mesh, from its own nearest query"
+)]
 fn judge(
     mq: &MeshQuery,
     vf: &VertexFaces,
@@ -676,6 +742,14 @@ fn judge(
 /// (right-handed about its axis), an arc being a run of the patch's
 /// sampled azimuths each with an uncovered sample; for a helix (whose turns
 /// share azimuths) and a rectangle, the share of the patch.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "an angle in microradians (|a| < 7e6) and sample counts: exact both ways"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "an angle in microradians (|a| < 7e6) and sample counts: exact both ways"
+)]
 fn uncovered_extent(g: &Compiled, x: &[V3], uncovered: &[bool]) -> String {
     let n_unc = uncovered.iter().filter(|&&u| u).count();
     let share = format!(
@@ -748,6 +822,10 @@ fn uncovered_extent(g: &Compiled, x: &[V3], uncovered: &[bool]) -> String {
 /// on the mesh, how many are inside the part beyond the tolerance, how
 /// many face the wrong way, the derived deflection and the tolerance
 /// (twice it).
+///
+/// # Errors
+///
+/// As [`guide_verdicts`].
 pub fn guides_on_mesh(scene: &Scene) -> Result<Vec<Event>, CheckError> {
     Ok(guides_on_mesh_warned(scene)?.0)
 }
@@ -757,6 +835,14 @@ pub fn guides_on_mesh(scene: &Scene) -> Result<Vec<Event>, CheckError> {
 /// or a chamfer the patch spans), naming the guide, how many samples are
 /// uncovered and where ([`uncovered_extent`]).  A warning never refuses a
 /// start.
+///
+/// # Errors
+///
+/// As [`guide_verdicts`].
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "counts and indices written into an event or a reply: far below i64::MAX"
+)]
 pub fn guides_on_mesh_warned(scene: &Scene) -> Result<(Vec<Event>, Vec<Event>), CheckError> {
     let (mut refused, mut warned) = (Vec::new(), Vec::new());
     for v in guide_verdicts(scene)? {
@@ -891,6 +977,18 @@ pub struct GuideVerdict {
 /// at the step for `d^2 / (4 D)`: a sample then lies within half a step of
 /// a vertex row in each direction, where a chord of sag D is within d of
 /// its circle, so a guide truly on its mesh has a sample within 2 d of it.
+///
+/// # Errors
+///
+/// A body's mesh that is missing or does not read, or a guide that cannot be compiled.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "counts, indices and whole turns far below 2^53: exact in f64"
+)]
 pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
     if !scene.bodies.iter().any(|b| !b.guides.is_empty()) {
         return Ok(Vec::new());
@@ -989,6 +1087,7 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
 /// Python's `round(x, 9)`: the double nearest the decimal rounded to nine
 /// places (correctly rounded both ways; a tie at nine places cannot occur
 /// for a binary fraction, so the rounding rule never decides).
+#[must_use]
 pub fn round9(x: f64) -> f64 {
     if !x.is_finite() {
         return x;

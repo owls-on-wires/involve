@@ -15,20 +15,28 @@
 //! a fine grid of lip frictions) was computed once from that design into
 //! `reference/fixtures/level_5/design.json` (its maker beside it, which
 //! first compares the design's layout with the freeze's field by field).
-//! The design's winding geometry (level5.drum_path) is ported here and
+//! The design's winding geometry (`level5.drum_path`) is ported here and
 //! run on the exporter's lay scenes (`reference/fixtures/level_5/lay_f*`),
 //! and checked against the figures the freeze recorded from the Python one.
 //!
 //! Every L5 scene runs as `involve run`, its start checks first (they pass
 //! since rung V.F; the Python tests ran `run_tendon`, without them) - but
-//! the two lock_shim variants, which keep `--no-check`: the owner's ruling
-//! 3 of 2026-11-11 (GOAL.md) - their collar_top guides are moved off the
+//! the two `lock_shim` variants, which keep `--no-check`: the owner's ruling
+//! 3 of 2026-11-11 (GOAL.md) - their `collar_top` guides are moved off the
 //! meshes by the exporter's shim and the guide check refuses them, as it
 //! should.  CPU budgets are held on the binary's wall time (no less than
 //! its CPU for one serial run; a batch's wall for the side-by-side runs,
 //! as the Python's).
 //!
 //! Skipped in the fast tier (no `reference/`).
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
 
 mod common;
 
@@ -45,29 +53,29 @@ use involve_scene::json::{DumpOptions, Json, dumps};
 const IN_STEP: f64 = 1e-3;
 /// m: A.2 "within 0.5 mm".
 const WINDING_TOL: f64 = 0.5e-3;
-/// m: test_5_D_winding_fit - mechanics' winding fit against the exported
+/// m: `test_5_D_winding_fit` - mechanics' winding fit against the exported
 /// routes' geometry, the same construction since rung 5.D: two
 /// computations' agreement, not a model allowance.
 const FIT_GEOM_TOL: f64 = 1e-6;
-/// m: A.2 "L.string_bias slack within 2 mm".
+/// m: A.2 "`L.string_bias` slack within 2 mm".
 const BIAS_TOL: f64 = 2e-3;
-/// Of L.run_hub_tension: rung 4.4's "the strings carry no tension during extension".
+/// Of `L.run_hub_tension`: rung 4.4's "the strings carry no tension during extension".
 const STRING_SLACK: f64 = 0.01;
-/// m: a stop closed - tendon.STOP_PAST, the stop's own resolution.
+/// m: a stop closed - `tendon.STOP_PAST`, the stop's own resolution.
 const SEAT_GAP: f64 = 1e-6;
 /// N: a stop "carries no load" - under the solver's own force resolution
-/// (a step is accepted at a NEWTON_TOL residual).
+/// (a step is accepted at a `NEWTON_TOL` residual).
 const NO_LOAD: f64 = NEWTON_TOL;
-/// Of lock_take_up's S: A.1's seat clause as restated (rung 5.D), "within 20 %".
+/// Of `lock_take_up`'s S: A.1's seat clause as restated (rung 5.D), "within 20 %".
 const SEAT_TAKEUP_TOL: f64 = 0.2;
-/// Of lock_take_up's S: rung 5.1's angle-driven lock (the ruling of
+/// Of `lock_take_up`'s S: rung 5.1's angle-driven lock (the ruling of
 /// 2026-11-09) - the play never larger than predicted, one-sided.
 const SEAT_PLAY_MAX: f64 = 1.0 + SEAT_TAKEUP_TOL;
 /// s: the rung's "target under 5 min CPU".
 const RUNTIME_CPU: f64 = 300.0;
 /// A.3: "within 20 %".
 const STAT_TOL: f64 = 0.2;
-/// A.4: "within 20 %" (level5.TIME_WINDOW: the same number sizes the scene's windows).
+/// A.4: "within 20 %" (`level5.TIME_WINDOW`: the same number sizes the scene's windows).
 const TIME_TOL: f64 = 0.2;
 /// m: A.6 "B's base on the foot lip within 0.1 mm".
 const HOME_LIP_TOL: f64 = 0.1e-3;
@@ -75,17 +83,17 @@ const HOME_LIP_TOL: f64 = 0.1e-3;
 const HOME_FLUSH_TOL: f64 = 0.2e-3;
 /// Motor time constants after a ramp before the cruise is read (e^-5 of the transient).
 const SETTLE_TAU: f64 = 5.0;
-/// test_5_2_step: the step's effect, relative.
+/// `test_5_2_step`: the step's effect, relative.
 const STEP_TOL: f64 = 1e-3;
-/// s: test_5_2_step's run - the ramp, the motor's transient and the cruise's start.
+/// s: `test_5_2_step`'s run - the ramp, the motor's transient and the cruise's start.
 const STEP_WINDOW: f64 = 0.4;
-/// m: test_5_2_half_step - half A.6's tightest band.
+/// m: `test_5_2_half_step` - half A.6's tightest band.
 const HOME_STEP_TOL: f64 = 0.5 * HOME_LIP_TOL;
-/// Relative: test_5_2_half_step - a twentieth of A.4's band (the ruling of 2026-11-09).
+/// Relative: `test_5_2_half_step` - a twentieth of A.4's band (the ruling of 2026-11-09).
 const TIME_STEP_TOL: f64 = TIME_TOL / 20.0;
 /// s: the cycle's CPU, the tendon mode's "a stroke in a few minutes".
 const RUNTIME_CPU_52: f64 = 300.0;
-/// A.5: "moves it by L.tip_hit_give within 20 %" (A.3's band).
+/// A.5: "moves it by `L.tip_hit_give` within 20 %" (A.3's band).
 const GIVE_TOL: f64 = STAT_TOL;
 /// Relative: the play's cost to the give - a twentieth of A.5's band.
 const PLAY_GIVE_TOL: f64 = GIVE_TOL / 20.0;
@@ -101,7 +109,7 @@ const DRIFT_TOL: f64 = 0.1e-3;
 const ENCODER_COUNTS: f64 = 1.0;
 /// s: rung 5.4's budget, both runs at once.
 const RUNTIME_WALL_54: f64 = 900.0;
-/// counts: the firmware's stall test - no encoder progress for STALL_MS.
+/// counts: the firmware's stall test - no encoder progress for `STALL_MS`.
 const STALL_COUNTS: f64 = ENCODER_COUNTS;
 /// Runs at once: the container's 20 GiB against a sweep run's peak RSS.
 const SWEEP_WORKERS: usize = 8;
@@ -109,13 +117,13 @@ const SWEEP_WORKERS: usize = 8;
 const RUNTIME_WALL_55: f64 = 1200.0;
 
 // -- level5.py's constants the tests read ---------------------------------------------------------
-/// s: the cycle's step (level5.CYCLE_STEP).
+/// s: the cycle's step (`level5.CYCLE_STEP`).
 const CYCLE_STEP: f64 = 1e-3;
 /// level5.CYCLES.
 const CYCLES: usize = 3;
-/// level5.SWEEP_MU and SWEEP_STEP: B.1's lip frictions, 0.05 - 0.15 by 0.01.
+/// `level5.SWEEP_MU` and `SWEEP_STEP`: B.1's lip frictions, 0.05 - 0.15 by 0.01.
 const SWEEP_MU: (f64, f64) = (0.05, 0.15);
-/// level5.SWEEP_STEP.
+/// `level5.SWEEP_STEP`.
 const SWEEP_STEP: f64 = 0.01;
 /// B.2's three orientations (the exporter's scene.BLADE keys) and their runs.
 const BLADES: [(&str, &str); 3] = [
@@ -160,7 +168,11 @@ fn l5_dir(name: &str) -> Option<PathBuf> {
     Some(reference()?.join("L5").join(name))
 }
 
-/// The tolerance table the freeze recorded from test_level5.py, against these constants.
+/// The tolerance table the freeze recorded from `test_level5.py`, against these constants.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn check_tolerances(ex: &Json) {
     for (k, v) in [
         ("IN_STEP", IN_STEP),
@@ -200,7 +212,7 @@ fn check_tolerances(ex: &Json) {
     }
 }
 
-/// The binary's arguments for an L5 scene: the lock_shim pair without its
+/// The binary's arguments for an L5 scene: the `lock_shim` pair without its
 /// start checks (ruling 3 of 2026-11-11: refused by the guide check, by
 /// construction), every other scene with them.
 fn extra(name: &str) -> &'static [&'static str] {
@@ -266,7 +278,7 @@ fn lay(f: &str) -> PathBuf {
 // -- shared readings ----------------------------------------------------------------------------------
 
 /// m: a collar on its stop - under the route check's clearance
-/// (ROUTE_CLEARANCE_RADII cord radii).
+/// (`ROUTE_CLEARANCE_RADII` cord radii).
 fn seat_gap(r: &Run) -> f64 {
     ROUTE_CLEARANCE_RADII * num(path(cable0(&r.scene), &["diameter"])) / 2.0
 }
@@ -342,7 +354,7 @@ fn string_cables(r: &Run) -> Vec<String> {
 }
 
 /// Each drum cable's path (m, per frame): its drum node's wound length plus
-/// its first two segments (_drum_paths).
+/// its first two segments (_`drum_paths`).
 fn drum_paths(r: &Run) -> Vec<(String, Vec<f64>)> {
     let wound = r.a("wound");
     r.names("drums")
@@ -374,7 +386,7 @@ fn all_cols(r: &Run, array: &str) -> Vec<usize> {
     (0..r.a(array).cols).collect()
 }
 
-/// level5.drum_path: the design's own geometry of a winding, in the scene
+/// `level5.drum_path`: the design's own geometry of a winding, in the scene
 /// at `scene` (an export at one extension), worked from the exported nodes
 /// and poses alone - the take-off on the drum's helix, the free span to the
 /// fairlead round's tangent point, the round's arc unrolled straight
@@ -382,6 +394,14 @@ fn all_cols(r: &Run, array: &str) -> Vec<usize> {
 /// found together by alternating them to 1e-12 m.  (wound, free, xs): the
 /// helix from the anchor to the take-off, the rest to node 2 (m), the
 /// helix's length a radian (m).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
 fn drum_path(scene: &Json, cable: &str) -> (f64, f64, f64) {
     let pose = |name: &str| -> ([[f64; 3]; 3], [f64; 3]) {
         let b = body(scene, name);
@@ -505,7 +525,7 @@ fn geo_of(lay0: &Json, lay1: &Json, cab: &str) -> f64 {
     (w0 + f0) - (w1 + f1)
 }
 
-/// The freeze's drum_path figures (at f 0 and 1) against this port's, on
+/// The freeze's `drum_path` figures (at f 0 and 1) against this port's, on
 /// the lay scenes: 1e-12 m (the two computations in floating point).
 fn check_drum_paths(x: &R5) {
     for f in ["0", "1"] {
@@ -541,7 +561,7 @@ struct PushFr {
     after: usize,
 }
 
-/// A cycle's phases (_phases / _cycle_phases).
+/// A cycle's phases (_phases / _`cycle_phases`).
 #[derive(Clone, Debug)]
 struct Ph {
     t_on: f64,
@@ -564,7 +584,7 @@ struct Ph {
 }
 
 /// The phases of one cycle from the scene's schedule (the motor's start
-/// t_on, its power-offs, the press) and the run's stops: the lock's and
+/// `t_on`, its power-offs, the press) and the run's stops: the lock's and
 /// home's arrivals, the cruises, the slow approach's start.
 fn phases(x: &R5, t_on: f64, off1: f64, press: f64, off2: f64, t_end: Option<f64>) -> Ph {
     let r = &x.run;
@@ -651,7 +671,7 @@ fn cycle_phases(x: &R5) -> Ph {
     phases(x, x.motor("settle"), off[0], x.motor("press"), off[1], None)
 }
 
-/// _cycle_phases: each cycle's of a rung 5.4 run, with its push's frames.
+/// _`cycle_phases`: each cycle's of a rung 5.4 run, with its push's frames.
 fn cycles_phases(x: &R5) -> Vec<Ph> {
     let cyc = arr(path(x.ans(), &["cycles"]));
     let t = &x.run.t;
@@ -743,7 +763,11 @@ fn reading(x: &R5, ph: &Ph) -> Reading {
     out
 }
 
-/// _cycle_reading: one cycle's of a rung 5.4 run.
+/// _`cycle_reading`: one cycle's of a rung 5.4 run.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn cycle_reading(x: &R5, c: &Ph) -> Reading {
     let r = &x.run;
     let i = c.i_end;
@@ -761,7 +785,7 @@ fn cycle_reading(x: &R5, c: &Ph) -> Reading {
     out
 }
 
-/// The explained hub unwrap (test_5_2_routes): route_unwrap on an ACE_i
+/// The explained hub unwrap (`test_5_2_routes`): `route_unwrap` on an `ACE_i`
 /// drum node 0 on the Drum, inside a retraction, by under the cord's diameter.
 fn explained_unwrap(e: &Event, d_cord: f64, in_retraction: impl Fn(f64) -> bool) -> bool {
     e.monitor == "route_unwrap"
@@ -777,8 +801,12 @@ fn d_cord(r: &Run) -> f64 {
 }
 
 /// The lock at frame k: B on its land within `tol` and loaded; every
-/// collar above off its land by lock_take_up's S (`tk`) within
-/// SEAT_TAKEUP_TOL, carrying nothing.  The failures' names.
+/// collar above off its land by `lock_take_up`'s S (`tk`) within
+/// `SEAT_TAKEUP_TOL`, carrying nothing.  The failures' names.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn lock_two_sided(x: &R5, k: usize, tk: &Json, label: &str) -> Vec<String> {
     let r = &x.run;
     let tol = seat_gap(r);
@@ -810,14 +838,14 @@ fn lock_two_sided(x: &R5, k: usize, tk: &Json, label: &str) -> Vec<String> {
     bad
 }
 
-/// The drum's stroke angle (rad): routes.drum_angle(L, 1) less (L, 0).
+/// The drum's stroke angle (rad): `routes.drum_angle(L, 1)` less `(L, 0)`.
 fn stroke_angle() -> f64 {
     let d = design();
     (num(path(&d, &["drum_angle_deg", "1"])) - num(path(&d, &["drum_angle_deg", "0"]))).to_radians()
 }
 
 /// (i, w): the frame in `range` before the drum has turned `ang`, and the
-/// weight to it (_f1_frame).
+/// weight to it (_`f1_frame`).
 fn f1_frame(q: &[f64], way: f64, ang: f64, range: std::ops::Range<usize>) -> (usize, f64) {
     let i = range
         .clone()
@@ -866,6 +894,10 @@ fn windings_check(x: &R5, i0: usize, i: usize, w: f64, label: &str) -> Vec<Strin
 }
 
 /// Each string's slack (rest less length over its segments) at (i, w).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn string_slacks(r: &Run, i: usize, w: f64) -> Vec<(String, f64)> {
     string_cables(r)
         .into_iter()
@@ -880,7 +912,7 @@ fn string_slacks(r: &Run, i: usize, w: f64) -> Vec<(String, f64)> {
         .collect()
 }
 
-/// mechanics' chain_peak against the run's chains at frame i: {chain: got / want - 1}.
+/// mechanics' `chain_peak` against the run's chains at frame i: {chain: got / want - 1}.
 fn chains_at(x: &R5, i: usize) -> Vec<(String, f64, f64)> {
     let r = &x.run;
     let ans = x.ans();
@@ -905,7 +937,7 @@ fn settled(r: &Run, i: usize) -> f64 {
     amax(r.a("v").row(i))
 }
 
-/// The cords' working strength (string_break_strength / safety factor).
+/// The cords' working strength (`string_break_strength` / safety factor).
 fn working_strength(x: &R5) -> f64 {
     x.p("string_break_strength") / x.p("string_safety_factor")
 }
@@ -922,13 +954,21 @@ fn stroke_end(x: &R5) -> usize {
     x.run.t.iter().rposition(|&t| t <= te + 1e-12).unwrap()
 }
 
-/// {cable: {role: span length (m)}} at f (the freeze's lengths_f0 / _f1).
+/// {cable: {role: span length (m)}} at f (the freeze's `lengths_f0` / _f1).
 fn lengths<'a>(ex: &'a Json, f: &str) -> impl Fn(&str, &str) -> f64 + 'a {
     let l = path(ex, &[&format!("lengths_f{f}")]);
     move |cab, role| num(path(l, &[cab, role]))
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
 fn test_5_1_cascade() {
     let Some(x) = mk2_run() else { return };
     let r = &x.run;
@@ -1045,6 +1085,10 @@ fn test_5_1_cascade() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn test_5_1_seat() {
     let Some(x) = mk2_run() else { return };
     let r = &x.run;
@@ -1077,8 +1121,12 @@ fn test_5_1_seat() {
     assert!(bad.is_empty(), "the lock not as designed: {bad:?}");
 }
 
-/// Variant lock_shim (run with `--no-check`: ruling 3, the module's doc).
+/// Variant `lock_shim` (run with `--no-check`: ruling 3, the module's doc).
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn test_5_1_lock_shim() {
     let Some(x) = single("stroke_lock_shim") else {
         return;
@@ -1189,6 +1237,10 @@ fn scene_step(r: &Run) -> f64 {
 }
 
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 fn test_5_2_cascade() {
     let Some((x, ph)) = cycle_run() else { return };
     assert_eq!(scene_step(&x.run), CYCLE_STEP);
@@ -1206,6 +1258,10 @@ fn test_5_2_cascade() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn test_5_2_windings() {
     let Some((x, ph)) = cycle_run() else { return };
     let r = &x.run;
@@ -1301,6 +1357,10 @@ fn rich(a: f64, b: f64) -> f64 {
 }
 
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 fn test_5_2_timing() {
     let (Some((x, ph)), Some((y, phy))) = (cycle_run(), cycle_half_run()) else {
         return;
@@ -1355,6 +1415,10 @@ fn gravity_z(sc: &Json) -> f64 {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn test_5_2_home() {
     let (Some((x, ph)), Some((y, phy))) = (cycle_run(), cycle_half_run()) else {
         return;
@@ -1469,8 +1533,8 @@ fn scene_at_step(name: &str, h: f64, dir: &Path) -> PathBuf {
     p
 }
 
-/// test_5_2_step: the design's first STEP_WINDOW s at CYCLE_STEP and at a
-/// fifth of it.  The Python test stepped a solver for STEP_WINDOW s; here
+/// `test_5_2_step`: the design's first `STEP_WINDOW` s at `CYCLE_STEP` and at a
+/// fifth of it.  The Python test stepped a solver for `STEP_WINDOW` s; here
 /// the binary runs the cycle's scene for `--duration STEP_WINDOW` at each
 /// step (the same scene, its step set) and the last frame is read.  (The
 /// Python test also turned the route checks off - a speed setting; the
@@ -1562,6 +1626,10 @@ fn test_5_2_runtime() {
 }
 
 #[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn test_5_2r_richardson() {
     // the extrapolation's error (h = 0.01, 0.005) against the 0.005 run's own: second order leaves
     // ~h / 2 of it, so 0.1 is loose and a sign or factor slip fails
@@ -1626,7 +1694,7 @@ fn empty_run() -> Run {
         scene: Json::Null,
         meta: Json::Null,
         t: Vec::new(),
-        arrays: Default::default(),
+        arrays: std::collections::BTreeMap::new(),
         events: Vec::new(),
         steps: 0,
         halvings: 0,
@@ -1639,6 +1707,10 @@ fn empty_run() -> Run {
 }
 
 #[test]
+#[expect(
+    clippy::similar_names,
+    reason = "the Python test's own names (lay, layf)"
+)]
 fn test_5_d_winding_fit() {
     let Some(x) = design_layout() else { return };
     check_drum_paths(&x);
@@ -1683,6 +1755,10 @@ fn test_5_d_winding_fit() {
 }
 
 /// np.unwrap: each step of the angle brought into [-pi, pi].
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 fn unwrap(a: &[f64]) -> Vec<f64> {
     let mut out = vec![a[0]];
     let mut off = 0.0;
@@ -1699,6 +1775,10 @@ fn unwrap(a: &[f64]) -> Vec<f64> {
 }
 
 #[test]
+#[expect(
+    clippy::similar_names,
+    reason = "the Python test's own names (zin, zmin)"
+)]
 fn test_5_d_spare_groove() {
     let Some(x) = design_layout() else { return };
     let (dia, pitch, spare) = (
@@ -1759,7 +1839,7 @@ fn test_5_d_spare_groove() {
     assert!(bad.is_empty(), "{bad:?}");
 }
 
-/// test_5_D_home_faces: the exported scene at f 0, its stops' gaps as the
+/// `test_5_D_home_faces`: the exported scene at f 0, its stops' gaps as the
 /// solver reads them at t = 0 - the binary's first frame of the lay scene
 /// (the Python test built a solver on it and read its state).
 #[test]
@@ -1789,6 +1869,10 @@ fn test_5_d_home_faces() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn test_5_d_firmware() {
     let Some(x) = design_layout() else { return };
     let d = design();
@@ -1906,6 +1990,10 @@ fn test_5_3_give() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn test_5_3_return() {
     let (Some(x), Some(s)) = (single("push"), single("push_lock_shim")) else {
         return;
@@ -1938,6 +2026,10 @@ fn test_5_3_return() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn test_5_3_load_path() {
     let Some(x) = single("push") else { return };
     let r = &x.run;
@@ -2027,6 +2119,10 @@ struct Cycles {
     wall: f64,
 }
 
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 fn cycles_runs() -> Option<Cycles> {
     static CELL: OnceLock<(Vec<Arc<R5>>, f64)> = OnceLock::new();
     reference()?;
@@ -2046,6 +2142,10 @@ fn cycles_runs() -> Option<Cycles> {
 }
 
 /// The frames under a push (its ramp in to the end of its hold after).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn pushing(x: &R5) -> Vec<bool> {
     let t = &x.run.t;
     let mut m = vec![false; t.len()];
@@ -2096,6 +2196,10 @@ fn test_5_4_cascade() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn test_5_4_windings() {
     let Some(c) = cycles_runs() else { return };
     let (x, cyc) = &c.full;
@@ -2179,6 +2283,10 @@ fn test_5_4_windings() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn test_5_4_statics() {
     let Some(c) = cycles_runs() else { return };
     let (x, cyc) = &c.full;
@@ -2248,6 +2356,10 @@ fn test_5_4_statics() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn test_5_4_timing() {
     let Some(c) = cycles_runs() else { return };
     let a: Vec<Reading> = c
@@ -2289,6 +2401,10 @@ fn test_5_4_timing() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn test_5_4_push() {
     let Some(c) = cycles_runs() else { return };
     let mut bad = Vec::new();
@@ -2343,6 +2459,10 @@ fn test_5_4_push() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn test_5_4_home() {
     let Some(c) = cycles_runs() else { return };
     let (full, half) = (&c.full, &c.half);
@@ -2400,6 +2520,7 @@ fn test_5_4_home() {
 
 #[test]
 fn test_5_4_drift() {
+    type State = (Vec<f64>, Vec<f64>, Vec<f64>, f64);
     let Some(c) = cycles_runs() else { return };
     let mut bad = Vec::new();
     for (key, (x, cyc)) in [("full", &c.full), ("half", &c.half)] {
@@ -2407,7 +2528,6 @@ fn test_5_4_drift() {
         let cpr = x.motor("rad_per_count").abs();
         let (seg, nodes) = (r.names("segments"), r.names("inner_nodes"));
         let qd = r.dof("q", "Drum");
-        type State = (Vec<f64>, Vec<f64>, Vec<f64>, f64);
         let state = |i: usize| -> State {
             (
                 r.a("rest").row(i).to_vec(),
@@ -2512,7 +2632,19 @@ fn test_5_4_runtime() {
 
 // == rung 5.5 =========================================================================================
 
-/// B.1's grid (level5.sweep_mus): 0.05, 0.06, ..., 0.15, rounded to 10 digits.
+/// B.1's grid (`level5.sweep_mus`): 0.05, 0.06, ..., 0.15, rounded to 10 digits.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn sweep_mus() -> Vec<f64> {
     let n = ((SWEEP_MU.1 - SWEEP_MU.0) / SWEEP_STEP).round() as usize;
     (0..=n)
@@ -2520,7 +2652,7 @@ fn sweep_mus() -> Vec<f64> {
         .collect()
 }
 
-/// The sweep run's folder: f"sweep_mu{mu:g}".
+/// The sweep run's folder: `f"sweep_mu{mu:g}"`.
 fn sweep_name(mu: f64) -> String {
     let s = format!("{mu}");
     format!("sweep_mu{s}")
@@ -2533,7 +2665,7 @@ struct SRun {
     rd: SweepRd,
 }
 
-/// _sweep_reading's fields.
+/// _`sweep_reading`'s fields.
 struct SweepRd {
     in_step: f64,
     gap_b: f64,
@@ -2549,6 +2681,10 @@ struct SweepRd {
     home: Home,
 }
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn sweep_reading(x: &R5, ph: &Ph) -> SweepRd {
     let r = &x.run;
     let t = &r.t;
@@ -2623,13 +2759,17 @@ fn sweep_reading(x: &R5, ph: &Ph) -> SweepRd {
     }
 }
 
+#[expect(
+    clippy::struct_field_names,
+    reason = "the friction sweep's runs, named as the Python test names them"
+)]
 struct Sweep {
     sweep: Vec<(f64, SRun)>,
     blade: Vec<(&'static str, SRun)>,
     wall: f64,
 }
 
-/// Rung 5.5's fourteen runs, SWEEP_WORKERS at once.
+/// Rung 5.5's fourteen runs, `SWEEP_WORKERS` at once.
 fn sweep_runs() -> Option<&'static Sweep> {
     static CELL: OnceLock<(Vec<Arc<R5>>, f64)> = OnceLock::new();
     static SW: OnceLock<Sweep> = OnceLock::new();
@@ -2672,8 +2812,8 @@ fn sweep_runs() -> Option<&'static Sweep> {
     }))
 }
 
-/// mechanics at lip friction mu (_mech_at): at a sweep point the freeze's
-/// mechanics_at_mu; between, design.json's 201-point grid, linearly (its
+/// mechanics at lip friction mu (`_mech_at`): at a sweep point the freeze's
+/// `mechanics_at_mu`; between, design.json's 201-point grid, linearly (its
 /// interpolation error recorded there, 7e-6 relative).
 fn mech_grid() -> (Vec<f64>, Vec<f64>, Vec<f64>) {
     let d = design();
@@ -2963,9 +3103,9 @@ fn test_5_5_orientation() {
         }
     }
     let mut got: Vec<&str> = sw.blade.iter().map(|(b, _)| *b).collect();
-    got.sort();
+    got.sort_unstable();
     let mut want: Vec<&str> = BLADES.iter().map(|(b, _)| *b).collect();
-    want.sort();
+    want.sort_unstable();
     assert_eq!(got, want);
     assert!(bad.is_empty(), "{bad:?}");
 }

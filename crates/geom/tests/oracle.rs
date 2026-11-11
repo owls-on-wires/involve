@@ -5,10 +5,14 @@
 //! cable of the reference set's T1, T2 and L5 scenes driven through its
 //! reference trajectory); the test reads them, never runs Python.
 
-// `!(e <= limit)` fails a NaN as well as a large difference, which `e > limit`
-// would let through; and the loops index several parallel arrays at once, as
-// the Python they mirror does.
-#![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 mod common;
 
 use common::*;
@@ -85,6 +89,18 @@ fn small_functions() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn poses_and_point_jacobians() {
     let Some(_) = index() else { return };
     let geo = geometry();
@@ -126,7 +142,7 @@ fn node_frames() {
         w.see1("node r", circle.r, f(g(out, "r")), &case);
         match &node.geom {
             NodeGeom::Wrap { turns, .. } => {
-                w.exact("wrap turns", *turns, i(g(out, "turns")), &case)
+                w.exact("wrap turns", *turns, i(g(out, "turns")), &case);
             }
             NodeGeom::Drum { winding, .. } => {
                 w.see1("drum cz", winding.cz, f(g(out, "cz")), &case);
@@ -224,6 +240,18 @@ fn wrap_and_drum_constructions() {
 }
 
 /// Python's refs ([kind, k, value]) as the crate's.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn refs_of(v: &Json, k_nodes: usize) -> Refs {
     let mut r: Refs = vec![None; k_nodes];
     for e in arr(v) {
@@ -254,6 +282,14 @@ fn refs_flat(r: &Refs) -> Vec<f64> {
         .collect()
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn warm_of(v: &Json, k_nodes: usize) -> Warm {
     let mut out: Warm = vec![None; k_nodes];
     for e in arr(v) {
@@ -264,6 +300,26 @@ fn warm_of(v: &Json, k_nodes: usize) -> Warm {
 }
 
 /// One evaluation's outputs against Python's.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn compare_geometry(
     w: &mut Worst,
     cg: &route::CableGeometry,
@@ -377,6 +433,22 @@ fn compare_geometry(
 }
 
 #[test]
+#[expect(
+    clippy::needless_range_loop,
+    reason = "the index addresses several parallel arrays, as the Python it ports does"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn cable_geometry_sequences() {
     let Some(_) = index() else { return };
     let geo = geometry();

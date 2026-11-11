@@ -68,6 +68,7 @@ pub struct TrajFrame {
 
 impl Solver {
     /// This instant's trajectory frame (`state()`).
+    #[must_use]
     pub fn traj_frame(&self) -> TrajFrame {
         let md = &self.model;
         let ev = &self.last;
@@ -106,8 +107,11 @@ impl Solver {
             x.extend_from_slice(&gc.pts);
             let start = tension.len();
             tension.extend(gc.pseg.iter().map(|&j| sg.p[j]));
-            if tension.len() > start {
-                *tension.last_mut().expect("a cable has points") = 0.0;
+            // the last point's tension is the cable's end, 0
+            if tension.len() > start
+                && let Some(last) = tension.last_mut()
+            {
+                *last = 0.0;
             }
         }
         TrajFrame {
@@ -127,6 +131,10 @@ impl Solver {
     /// evaluation's polylines (the lay's, at the run's start), its keys in
     /// the Python's order: `bodies`, `cables` (each `name`, `start`, `end`,
     /// `s`), `samples`, `substep`, `scene`, `mode`.
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "counts and indices written into an event or a reply: far below i64::MAX"
+    )]
     pub fn traj_meta(&self) -> Vec<(String, Json)> {
         let md = &self.model;
         let mut cabs = Vec::new();

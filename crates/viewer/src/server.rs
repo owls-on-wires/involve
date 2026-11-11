@@ -5,7 +5,7 @@
 //!
 //! It binds a loopback interface only: there is no authentication, so the
 //! server must not listen on a public interface (`ui/serve.py`'s rule).  A
-//! HEAD request gets a GET's headers without the body (tiny_http drops the
+//! HEAD request gets a GET's headers without the body (`tiny_http` drops the
 //! body for HEAD).
 
 use std::net::IpAddr;
@@ -14,13 +14,14 @@ use std::sync::Arc;
 
 use crate::app::App;
 
-/// The default port (`serve.py`'s DEFAULT_PORT; `INVOLVE_UI_PORT`
+/// The default port (`serve.py`'s `DEFAULT_PORT`; `INVOLVE_UI_PORT`
 /// overrides it there and here).
 pub const DEFAULT_PORT: u16 = 8790;
 /// Worker threads.
 pub const WORKERS: usize = 8;
 
 /// Whether `host` is a loopback name or address (`serve.loopback`).
+#[must_use]
 pub fn loopback(host: &str) -> bool {
     if host == "localhost" {
         return true;
@@ -41,6 +42,10 @@ pub struct Server {
 
 impl Server {
     /// Binds `host:port` (loopback only) and builds the state over `roots`.
+    ///
+    /// # Errors
+    ///
+    /// The host is not loopback, or the address cannot be bound.
     pub fn bind(
         host: &str,
         port: u16,
@@ -54,7 +59,7 @@ impl Server {
         }
         let http =
             tiny_http::Server::http((host, port)).map_err(|e| format!("{host}:{port}: {e}"))?;
-        let port = http.server_addr().to_ip().map(|a| a.port()).unwrap_or(port);
+        let port = http.server_addr().to_ip().map_or(port, |a| a.port());
         let app = Arc::new(App::new(roots, cache));
         Ok(Server {
             http: Arc::new(http),
@@ -114,13 +119,14 @@ fn respond(app: &App, rq: tiny_http::Request) {
 }
 
 /// Revalidation of the app's files, as Starlette's `StaticFiles` answers it
-/// (`is_not_modified` / `NotModifiedResponse`): a 200 that carries an ETag
+/// (`is_not_modified` / `NotModifiedResponse`): a 200 that carries an `ETag`
 /// the request's `If-None-Match` names (a comma list, each tag stripped of
 /// spaces, `W/` and quotes' surroundings as Starlette's `strip(" W/")`
 /// does) becomes a 304 with no body, keeping only the headers Starlette
 /// keeps (`etag`, `cache-control`; the others it keeps are never set here).
 /// `/` is `no-cache` (`app.py`'s `_no_stale_app`): the browser revalidates
 /// it on every load, and this answers that cheaply when nothing changed.
+#[must_use]
 pub fn not_modified(reply: crate::app::Reply, if_none_match: &str) -> crate::app::Reply {
     if reply.status != 200 {
         return reply;

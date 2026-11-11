@@ -53,9 +53,9 @@ pub struct TendonCable {
     pub pretension: TendonPretension,
     /// Laid slack by this much (m, default 0); not with a pretension.
     pub slack: f64,
-    /// The breaking load (N) cable_overload judges against, if given.
+    /// The breaking load (N) `cable_overload` judges against, if given.
     pub break_load: Option<f64>,
-    /// break_load / safety_factor is the overload limit (default 1).
+    /// `break_load` / `safety_factor` is the overload limit (default 1).
     pub safety_factor: f64,
     /// The route, first node to last.
     pub nodes: Vec<Node>,
@@ -136,6 +136,7 @@ pub enum NodeKind {
 
 impl NodeKind {
     /// The node type as the scene names it.
+    #[must_use]
     pub fn name(&self) -> &'static str {
         match self {
             NodeKind::End { .. } => "end",
@@ -212,6 +213,14 @@ fn or_zero(o: &Obj, key: &str) -> Result<f64, SceneError> {
     }
 }
 
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 fn node(
     v: &Json,
     path: Path,
@@ -311,6 +320,10 @@ fn node(
     })
 }
 
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+)]
 fn cable(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonCable, SceneError> {
     let o = Obj::of(v, path, "a tendon cable {name, EA, diameter, nodes, ...}")?;
     let name = o.string("name")?;
@@ -383,6 +396,14 @@ fn cable(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonCable, SceneErro
     })
 }
 
+#[expect(
+    clippy::float_cmp,
+    reason = "the no-back's direction is exactly 1 or -1, as the format defines it"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the no-back's direction is exactly 1 or -1 here"
+)]
 fn joint(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonJoint, SceneError> {
     let o = Obj::of(v, path, "a joint {body, parent, mu, ...}")?;
     let known = |key: &str, x: Option<&Json>| match x {
@@ -403,7 +424,7 @@ fn joint(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonJoint, SceneErro
         x => Some(known("parent", x)?),
     };
     let noback = match o.get("noback") {
-        None | Some(Json::Null) | Some(Json::Bool(false)) => None,
+        None | Some(Json::Null | Json::Bool(false)) => None,
         Some(Json::Bool(true)) => Some(NoBack::Both),
         Some(x) => match x.as_f64() {
             Some(w) if w == 1.0 || w == -1.0 => Some(NoBack::OneWay(w as i8)),
@@ -453,6 +474,11 @@ fn joint(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonJoint, SceneErro
 /// Reads and checks the `tendons` section at `path` against the scene's
 /// body names (`tendon.validate`, and the types of every field tendon.py
 /// reads).
+///
+/// # Errors
+///
+/// A field missing, of the wrong type or out of range, or a body name the scene does not have; the
+/// error names its path.
 pub fn parse_tendons(v: &Json, path: &Path, bodies: &[&str]) -> Result<Tendons, SceneError> {
     let o = Obj::of(
         v,

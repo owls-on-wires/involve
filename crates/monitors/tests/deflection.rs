@@ -19,6 +19,14 @@
 //! Frames: the body's own; the cylinder's axis is z, from z = 0 to H, its
 //! vertices on the circle of radius R at angles 2 pi k / N from +x.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
 
@@ -41,6 +49,14 @@ fn scratch(name: &str) -> PathBuf {
 
 /// A closed cylinder of N sides as a binary STL (float32, outward
 /// winding): one quad of two triangles per side, a fan on each cap.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn write_cylinder(path: &Path, n: usize) {
     let ring = |k: usize, z: f64| {
         let a = 2.0 * PI * (k % n) as f64 / n as f64;
@@ -70,11 +86,23 @@ fn write_cylinder(path: &Path, n: usize) {
 
 /// The sides that tessellate the circle of radius R at the chordal sag
 /// `sag` (the nearest whole number).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn sides_for(sag: f64) -> usize {
     (PI / (1.0 - sag / R).acos()).round() as usize
 }
 
 /// The sag of N sides on the circle of radius R.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn sag_of(n: usize) -> f64 {
     R * (1.0 - (PI / n as f64).cos())
 }
@@ -197,6 +225,10 @@ fn a_guide_moved_a_tenth_of_a_millimetre_off_is_refused_on_fine_and_coarse() {
 }
 
 #[test]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn coverage_a_small_overhang_warns_and_a_large_one_refuses() {
     for (name, n, _) in meshes() {
         // radial rings from 0.3 R: to 1.1 R about 1/8 of them hang off the part, to

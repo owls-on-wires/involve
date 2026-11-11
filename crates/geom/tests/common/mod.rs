@@ -4,11 +4,10 @@
 //! the crate's frames and nodes from the scene fields they record, and the
 //! comparison at RUST-GOAL.md's 1e-12 relative.
 
-#![allow(dead_code)]
-// `!(e <= limit)` fails a NaN as well as a large difference, which `e > limit`
-// would let through; and the loops index several parallel arrays at once, as
-// the Python they mirror does.
-#![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
+#![allow(
+    dead_code,
+    reason = "each test binary uses its own share of these helpers"
+)]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -22,7 +21,10 @@ use involve_scene::json::{self, Json};
 mod scene_common;
 // mesh_oracle's only (each test binary compiles this module; the others
 // do not use it)
-#[allow(unused_imports)]
+#[allow(
+    unused_imports,
+    reason = "mesh_oracle's only; the other test binaries do not use it"
+)]
 pub use scene_common::sha256;
 
 /// RUST-GOAL.md, rung R.2: "Rust matches within 1e-12 relative".
@@ -111,7 +113,7 @@ pub fn mat(v: &Json) -> Vec<Vec<f64>> {
 
 // -- building the crate's inputs from the scene fields ------------------------------------------------
 /// The bodies' frames, coordinates numbered in body order (as
-/// TendonSolver numbers them), and their names.
+/// `TendonSolver` numbers them), and their names.
 pub fn frames(bodies: &Json) -> (Vec<Frame>, Vec<String>, usize) {
     let mut out = Vec::new();
     let mut names = Vec::new();
@@ -152,7 +154,7 @@ pub fn node(n: &Json, names: &[String]) -> RouteNode {
         .position(|x| x == g(n, "body").as_str().unwrap())
         .expect("node body");
     let t = g(n, "type").as_str().unwrap();
-    let turns = opt(n, "turns").map(i).unwrap_or(0);
+    let turns = opt(n, "turns").map_or(0, i);
     let geom = match t {
         "end" => NodeGeom::End {
             p: v3(g(n, "point")),
@@ -177,9 +179,9 @@ pub fn node(n: &Json, names: &[String]) -> RouteNode {
             } else {
                 let w = winding(
                     r,
-                    opt(n, "pitch").map(f).unwrap_or(0.0),
-                    opt(n, "anchor").map(f).unwrap_or(0.0),
-                    opt(n, "z").map(f).unwrap_or(0.0),
+                    opt(n, "pitch").map_or(0.0, f),
+                    opt(n, "anchor").map_or(0.0, f),
+                    opt(n, "z").map_or(0.0, f),
                     f(g(n, "wound")),
                 );
                 NodeGeom::Drum { circle, winding: w }
@@ -209,6 +211,10 @@ pub struct Worst {
 /// RUST-GOAL.md's 1e-12 is read as for a vector or matrix: its components
 /// are compared against the quantity's own size, not each against itself
 /// (a component that cancels to 1e-17 is not a quantity in its own right).
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 pub fn rel(a: &[f64], b: &[f64]) -> f64 {
     assert_eq!(a.len(), b.len(), "lengths");
     let scale = b.iter().fold(0.0f64, |m, x| m.max(x.abs()));
@@ -249,13 +255,17 @@ impl Worst {
     }
 
     pub fn see1(&mut self, what: &str, a: f64, b: f64, case: &str) {
-        self.see(what, &[a], &[b], case)
+        self.see(what, &[a], &[b], case);
     }
 
     pub fn see3(&mut self, what: &str, a: V3, b: V3, case: &str) {
-        self.see(what, &a, &b, case)
+        self.see(what, &a, &b, case);
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "a test helper taking values as its callers have them (numbers, small strings)"
+    )]
     pub fn exact<T: PartialEq + std::fmt::Debug>(&mut self, what: &str, a: T, b: T, case: &str) {
         let e = self
             .rows
@@ -271,6 +281,10 @@ impl Worst {
 
     /// Prints the table and fails if any quantity is over `REL` or any
     /// exact comparison differed.
+    #[expect(
+        clippy::neg_cmp_op_on_partial_ord,
+        reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+    )]
     pub fn check(&self, title: &str) {
         println!("{title}: worst relative difference from Python, by quantity (limit {REL:e})");
         for (k, (r, n, case)) in &self.rows {
@@ -301,14 +315,18 @@ pub struct Rng(pub u64);
 
 impl Rng {
     pub fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
         z ^ (z >> 31)
     }
 
     /// Uniform in [0, 1).
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a test's counts, indices and rounded values, well inside each type's range"
+    )]
     pub fn unif(&mut self) -> f64 {
         (self.next() >> 11) as f64 / (1u64 << 53) as f64
     }

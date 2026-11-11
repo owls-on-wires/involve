@@ -1,5 +1,5 @@
 //! The rung R.3 reference runs (RUST-GOAL.md's ladder: T.1's hang,
-//! capstan, tackle, drum and stop scenes, and test_T_1_step's half- and
+//! capstan, tackle, drum and stop scenes, and `test_T_1_step`'s half- and
 //! double-step runs of them) and rung R.4's (T.1's work balance with its
 //! half- and double-step runs, T.2's r4 stroke) run through the library: each must run to its
 //! end with the reference's step count, frame count and halvings
@@ -7,12 +7,20 @@
 //! frames"; RUST-GOAL.md's step outcome: a reference with no halving needs
 //! none).  The Newton iterations are printed beside the reference's.  The
 //! arrays themselves - every q and tension at every frame within 1e-6
-//! relative or 1e-9 absolute (a tension NEWTON_TOL absolute) - were held
+//! relative or 1e-9 absolute (a tension `NEWTON_TOL` absolute) - were held
 //! by the port's NumPy comparison then, and are held to the bit by
 //! `crates/involve/tests` now (the smoke subset and the level T tests).
 //!
 //! The reference set (`reference/`, git-ignored; `involve-testkit`): without
 //! it (the fast tier) the test is skipped.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
 
 use std::path::PathBuf;
 
@@ -88,12 +96,16 @@ fn r4_reference_runs_step_as_the_reference() {
         eprintln!("SKIPPED: INVOLVE_NO_ORACLE is set");
         return;
     };
-    let names: Vec<String> = R4.iter().map(|n| n.to_string()).collect();
+    let names: Vec<String> = R4.iter().map(std::string::ToString::to_string).collect();
     steps_as_the_reference(&root, &names);
 }
 
 /// Each run `<set>/<name>` under `root`: run to its end with the
 /// reference's frames, steps and halvings.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn steps_as_the_reference(root: &std::path::Path, names: &[String]) {
     for n in names {
         let dir = root.join(n);

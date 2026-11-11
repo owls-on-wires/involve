@@ -212,6 +212,18 @@ fn dataclasses(d: &Json, key: &str, fields: &[Field], what: &str) -> Result<Json
 
 /// Python's `involve_scene not in READ_VERSIONS` (`1.0 == 1` and `True ==
 /// 1` in Python, so both are version 1 there, and here).
+#[expect(
+    clippy::float_cmp,
+    reason = "a version written as a float is an integer exactly or not one"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "the versions are small integers: exact both ways"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the versions are small integers: exact both ways"
+)]
 fn version(v: Option<&Json>) -> Option<i64> {
     match v? {
         Json::Int(i) if READ_VERSIONS.contains(i) => Some(*i),

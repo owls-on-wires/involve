@@ -13,6 +13,14 @@
 //! The npz files' own bytes are not compared: their deflate is this
 //! crate's (GOAL.md's record, V.F), the members it holds are the physics.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

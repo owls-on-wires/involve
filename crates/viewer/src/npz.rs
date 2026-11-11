@@ -60,6 +60,7 @@ impl Dtype {
     }
 
     /// NumPy's name for it, for messages (`float64`, `int32`, ...).
+    #[must_use]
     pub fn name(&self) -> String {
         match self {
             Dtype::F8 => "float64".into(),
@@ -87,59 +88,80 @@ pub struct Array {
 
 impl Array {
     /// The number of elements.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.shape.iter().product()
     }
 
     /// Whether it has no elements.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
     /// The elements as f64 (`np.asarray(a, np.float64)`), for a numeric dtype.
+    #[must_use]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "np.asarray(int64, float64): rounded to the nearest double, as NumPy does"
+    )]
     pub fn to_f64(&self) -> Option<Vec<f64>> {
         let d = &self.data;
         Some(match self.dtype {
             Dtype::F8 => d
-                .chunks_exact(8)
-                .map(|c| f64::from_le_bytes(c.try_into().unwrap()))
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .map(|c| f64::from_le_bytes(*c))
                 .collect(),
             Dtype::F4 => d
-                .chunks_exact(4)
-                .map(|c| f32::from_le_bytes(c.try_into().unwrap()) as f64)
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| f64::from(f32::from_le_bytes(*c)))
                 .collect(),
             Dtype::I8 => d
-                .chunks_exact(8)
-                .map(|c| i64::from_le_bytes(c.try_into().unwrap()) as f64)
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .map(|c| i64::from_le_bytes(*c) as f64)
                 .collect(),
             Dtype::I4 => d
-                .chunks_exact(4)
-                .map(|c| i32::from_le_bytes(c.try_into().unwrap()) as f64)
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| f64::from(i32::from_le_bytes(*c)))
                 .collect(),
-            Dtype::U1 => d.iter().map(|&b| b as f64).collect(),
+            Dtype::U1 => d.iter().map(|&b| f64::from(b)).collect(),
             _ => return None,
         })
     }
 
     /// The elements as i64, for an integer dtype.
+    #[must_use]
     pub fn to_i64(&self) -> Option<Vec<i64>> {
         let d = &self.data;
         Some(match self.dtype {
             Dtype::I8 => d
-                .chunks_exact(8)
-                .map(|c| i64::from_le_bytes(c.try_into().unwrap()))
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .map(|c| i64::from_le_bytes(*c))
                 .collect(),
             Dtype::I4 => d
-                .chunks_exact(4)
-                .map(|c| i32::from_le_bytes(c.try_into().unwrap()) as i64)
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| i64::from(i32::from_le_bytes(*c)))
                 .collect(),
-            Dtype::U1 => d.iter().map(|&b| b as i64).collect(),
+            Dtype::U1 => d.iter().map(|&b| i64::from(b)).collect(),
             _ => return None,
         })
     }
 
     /// `str(a)` of a 0-d unicode array: its code points, trailing NULs
     /// dropped (NumPy pads a shorter string with them).
+    #[must_use]
     pub fn to_str(&self) -> Option<String> {
         let Dtype::Unicode(_) = self.dtype else {
             return None;
@@ -149,8 +171,10 @@ impl Array {
         }
         let mut s: String = self
             .data
-            .chunks_exact(4)
-            .map(|c| char::from_u32(u32::from_le_bytes(c.try_into().unwrap())))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| char::from_u32(u32::from_le_bytes(*c)))
             .collect::<Option<String>>()?;
         while s.ends_with('\0') {
             s.pop();
@@ -192,6 +216,10 @@ impl std::fmt::Display for NpzError {
 
 impl Npz {
     /// Opens `path` (`np.load` of an npz: the zip's directory only).
+    ///
+    /// # Errors
+    ///
+    /// The file cannot be read or is not a zip.
     pub fn open(path: &Path) -> Result<Npz, NpzError> {
         let f = File::open(path).map_err(|e| NpzError(format!("{}: {e}", path.display())))?;
         let zip = zip::ZipArchive::new(Box::new(f) as Box<dyn Source>)
@@ -200,6 +228,10 @@ impl Npz {
     }
 
     /// Opens an npz held in memory (`label` names it in a message).
+    ///
+    /// # Errors
+    ///
+    /// The bytes are not a zip.
     pub fn from_bytes(bytes: Shared, label: &Path) -> Result<Npz, NpzError> {
         let r = std::io::Cursor::new(bytes);
         let zip = zip::ZipArchive::new(Box::new(r) as Box<dyn Source>)
@@ -208,6 +240,7 @@ impl Npz {
     }
 
     /// The members' names without `.npy` (`NpzFile.files`).
+    #[must_use]
     pub fn files(&self) -> Vec<String> {
         self.zip
             .file_names()
@@ -217,12 +250,17 @@ impl Npz {
     }
 
     /// Whether the file has the member `name`.
+    #[must_use]
     pub fn has(&self, name: &str) -> bool {
         self.zip.index_for_name(&format!("{name}.npy")).is_some()
             || self.zip.index_for_name(name).is_some()
     }
 
     /// The array `name` (`z[name]`).
+    ///
+    /// # Errors
+    ///
+    /// No such member, or it is not an `.npy` this reader takes (the dtype or header named).
     pub fn array(&mut self, name: &str) -> Result<Array, NpzError> {
         let key = if self.zip.index_for_name(&format!("{name}.npy")).is_some() {
             format!("{name}.npy")
@@ -233,14 +271,27 @@ impl Npz {
             .zip
             .by_name(&key)
             .map_err(|_| NpzError(format!("{name} is not a file in the archive")))?;
-        let mut buf = Vec::with_capacity(m.size() as usize);
+        // the directory's size is the file's word, not a fact: reserve at
+        // most RESERVE_MAX up front and let the read grow the buffer (a
+        // forged size must not ask for an allocation that aborts)
+        let reserve = usize::try_from(m.size().min(RESERVE_MAX)).unwrap_or(0);
+        let mut buf = Vec::with_capacity(reserve);
         m.read_to_end(&mut buf)
             .map_err(|e| NpzError(format!("{name}: {e}")))?;
         parse_npy(&buf).map_err(|e| NpzError(format!("{name}: {e}")))
     }
 }
 
+/// The most a member's read reserves before reading (the container
+/// reader's bound, rung V.1): an npz's arrays are read whole, but what a
+/// zip directory says of a member's size is not trusted with an allocation.
+const RESERVE_MAX: u64 = 64 << 20;
+
 /// A `.npy` file's bytes as an array.
+///
+/// # Errors
+///
+/// Not an `.npy`, or a dtype, order or shape this reader does not take.
 pub fn parse_npy(b: &[u8]) -> Result<Array, String> {
     if b.len() < 10 || &b[..6] != b"\x93NUMPY" {
         return Err("not a .npy array".into());
@@ -305,7 +356,7 @@ fn dict_str(head: &str, key: &str) -> Option<String> {
         return None;
     }
     let end = v[1..].find(q)?;
-    Some(v[1..1 + end].to_string())
+    Some(v[1..=end].to_string())
 }
 
 /// Fortran-order element bytes reordered to C order.
@@ -338,6 +389,7 @@ fn to_c_order(data: &[u8], shape: &[usize], size: usize) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    #[expect(clippy::cast_possible_truncation, reason = "a test's small header")]
     fn npy(descr: &str, fortran: bool, shape: &str, data: &[u8]) -> Vec<u8> {
         let mut h = format!(
             "{{'descr': '{descr}', 'fortran_order': {}, 'shape': {shape}, }}",
@@ -355,6 +407,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     fn reads_shapes_orders_and_strings() {
         let d: Vec<u8> = [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0]
             .iter()

@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 
 /// The repository's root (the workspace's `Cargo.toml` is there): two
 /// folders above this crate.
+#[must_use]
 pub fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -38,6 +39,12 @@ pub fn reference_dir() -> PathBuf {
 /// tier: the caller returns, and the test passes having printed
 /// `SKIPPED`).  With `INVOLVE_REQUIRE_REFERENCE` set a missing folder
 /// panics instead.  `what` names the test's need in the message.
+///
+/// # Panics
+///
+/// With `INVOLVE_REQUIRE_REFERENCE` set and no reference set: the tier
+/// that needs it must not pass by skipping.
+#[must_use]
 pub fn reference(what: &str) -> Option<PathBuf> {
     let root = reference_dir();
     if root.join("T1").is_dir() {
@@ -48,21 +55,24 @@ pub fn reference(what: &str) -> Option<PathBuf> {
          is made; README.md, 'Testing') or set INVOLVE_REFERENCE",
         root.display()
     );
-    if std::env::var_os("INVOLVE_REQUIRE_REFERENCE").is_some() {
-        panic!("{msg} (INVOLVE_REQUIRE_REFERENCE is set)");
-    }
+    assert!(
+        std::env::var_os("INVOLVE_REQUIRE_REFERENCE").is_none(),
+        "{msg} (INVOLVE_REQUIRE_REFERENCE is set)"
+    );
     println!("SKIPPED: {msg}");
     None
 }
 
 /// `tests/reference_manifest.json`: every file of the reference set with
 /// its size and sha256, the content digests and the set's provenance.
+#[must_use]
 pub fn manifest_path() -> PathBuf {
     repo_root().join("tests/reference_manifest.json")
 }
 
 /// `tests/smoke/`: the committed smoke subset (T1 and T2 runs with the
 /// reference's outputs, kilobytes each), checked without `reference/`.
+#[must_use]
 pub fn smoke_dir() -> PathBuf {
     repo_root().join("tests/smoke")
 }
@@ -71,6 +81,15 @@ pub fn smoke_dir() -> PathBuf {
 /// target folder for integration tests when the caller passes
 /// `env!("CARGO_TARGET_TMPDIR")`, named by the process and `name` so tests
 /// running at once never share one.
+///
+/// # Panics
+///
+/// When the folder cannot be made: the test that asked for it fails.
+#[must_use]
+#[expect(
+    clippy::panic,
+    reason = "test support: a scratch folder that cannot be made fails the test that asked for it"
+)]
 pub fn scratch(tmp: &str, name: &str) -> PathBuf {
     let d = Path::new(tmp).join(format!("involve-{}-{name}", std::process::id()));
     // a leftover of an earlier process with the same id: start empty
@@ -82,6 +101,10 @@ pub fn scratch(tmp: &str, name: &str) -> PathBuf {
 }
 
 /// SHA-256's round constants (FIPS 180-4, 4.2.2).
+#[expect(
+    clippy::unreadable_literal,
+    reason = "FIPS 180-4's constants, written as the standard prints them"
+)]
 const K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -101,6 +124,10 @@ pub struct Sha256 {
 }
 
 impl Default for Sha256 {
+    #[expect(
+        clippy::unreadable_literal,
+        reason = "FIPS 180-4's constants, written as the standard prints them"
+    )]
     fn default() -> Self {
         Sha256 {
             h: [
@@ -114,6 +141,10 @@ impl Default for Sha256 {
 }
 
 impl Sha256 {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     fn block(&mut self, b: &[u8]) {
         let mut w = [0u32; 64];
         for i in 0..16 {
@@ -175,6 +206,12 @@ impl Sha256 {
     }
 
     /// The digest, as lowercase hex.
+    ///
+    /// # Panics
+    ///
+    /// Never: the padding fills the last block exactly (FIPS 180-4, 5.1.1),
+    /// which the assertion holds.
+    #[must_use]
     pub fn hex(mut self) -> String {
         let bits = self.len.wrapping_mul(8);
         let mut pad = vec![0x80u8];
@@ -186,11 +223,16 @@ impl Sha256 {
         self.update(&pad);
         self.len = len;
         assert!(self.buf.is_empty());
-        self.h.iter().map(|x| format!("{x:08x}")).collect()
+        self.h.iter().fold(String::with_capacity(64), |mut out, x| {
+            use std::fmt::Write;
+            let _ = write!(out, "{x:08x}");
+            out
+        })
     }
 }
 
 /// The SHA-256 of `data`, as lowercase hex.
+#[must_use]
 pub fn sha256(data: &[u8]) -> String {
     let mut h = Sha256::default();
     h.update(data);

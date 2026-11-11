@@ -71,11 +71,13 @@ pub struct Body {
 
 impl Body {
     /// The coordinate's index, if the body moves.
+    #[must_use]
     pub fn dof(&self) -> Option<usize> {
         self.frame.dof
     }
 
     /// A slide (as opposed to a hinge or a fixed body).
+    #[must_use]
     pub fn is_slide(&self) -> bool {
         self.frame.joint == Joint::Slide
     }
@@ -97,6 +99,7 @@ pub enum Prescribed {
 
 impl Prescribed {
     /// The coordinate at time t.
+    #[must_use]
     pub fn at(&self, t: f64) -> f64 {
         match self {
             Prescribed::Table { t: tt, q } => crate::interp::interp(t, tt, q),
@@ -144,6 +147,7 @@ pub struct Motor {
 impl Motor {
     /// The duty table's value at t (`_duty`): its sign the way it drives,
     /// 0 off - the no-back's hold.
+    #[must_use]
     pub fn duty(&self, t: f64) -> f64 {
         match &self.duty {
             Some((tt, u)) if !tt.is_empty() => crate::interp::interp(t, tt, u),
@@ -211,7 +215,7 @@ pub struct Cable {
     pub slack: f64,
     /// The global index of each inner node's material coordinate (K - 1).
     pub sidx: Vec<usize>,
-    /// Each drum end's wound strain (node k, eps_w): the laid strain of its
+    /// Each drum end's wound strain (node k, `eps_w`): the laid strain of its
     /// segment.
     pub eps_w: Vec<(usize, f64)>,
     /// The material coordinate of the end of an end-drum's winding (the
@@ -225,12 +229,12 @@ pub struct Cable {
 
 impl Cable {
     /// The wound strain of the drum at node k.
+    #[must_use]
     pub fn eps_w_at(&self, k: usize) -> f64 {
         self.eps_w
             .iter()
             .find(|(kk, _)| *kk == k)
-            .map(|(_, e)| *e)
-            .unwrap_or(0.0)
+            .map_or(0.0, |(_, e)| *e)
     }
 }
 
@@ -297,6 +301,7 @@ pub struct LoadTable {
 
 impl LoadTable {
     /// The force at time t (`_load`).
+    #[must_use]
     pub fn at(&self, t: f64) -> V3 {
         std::array::from_fn(|k| crate::interp::interp(t, &self.t, &self.f[k]))
     }
@@ -315,6 +320,30 @@ fn unit_or(v: V3) -> Result<V3, Error> {
 impl Model {
     /// The model of `sc` (`TendonSolver.__init__` up to the lay), at the
     /// step `step` if given (else the scene's settings, else `STEP`).
+    ///
+    /// # Errors
+    ///
+    /// A scene the tendon model cannot be built from (the error names the cable, node or body).
+    #[expect(
+        clippy::neg_cmp_op_on_partial_ord,
+        reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+    )]
+    #[expect(
+        clippy::cast_sign_loss,
+        reason = "newton_max is checked non-negative just above"
+    )]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "newton_max is checked non-negative just above"
+    )]
     pub fn new(sc: &Scene, step: Option<f64>) -> Result<Model, Error> {
         let td = sc
             .tendons
@@ -722,6 +751,7 @@ impl Model {
     }
 
     /// The number of coordinates.
+    #[must_use]
     pub fn nq(&self) -> usize {
         self.dofs.len()
     }
@@ -732,17 +762,23 @@ impl Model {
     /// last time and the motor from then on - a stroke prescribed, then
     /// the motor's own torque (a lock: the motor drives the collars onto
     /// their stops).  A step that ends past the table's end is the motor's.
+    #[must_use]
     pub fn released(&self, i: usize, t1: f64) -> bool {
         self.motor[i].is_some() && self.pres_end[i].is_some_and(|te| t1 > te + 1e-12)
     }
 
-    /// (duty, d duty / d q_i) of motor i at t and its joint's angle q_i
+    /// (duty, d duty / d `q_i`) of motor i at t and its joint's angle `q_i`
     /// (`_duty_at`): the time table's duty, its magnitude capped by the
     /// joint's `duty_cap` at that angle (rung 5.2: a controller that slows
     /// down by position, as a firmware ramps down by its encoder's count -
     /// the cap for the way the duty drives: its second column when > 0,
     /// its third when < 0; linear between the table's angles, its end
     /// values beyond).
+    #[must_use]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     pub fn duty_at(&self, i: usize, m: &Motor, t: f64, q: &[f64]) -> (f64, f64) {
         let u = m.duty(t);
         let Some(cap) = &self.duty_cap[i] else {
@@ -769,6 +805,7 @@ impl Model {
 
     /// The index of segment j of `cable` in the flat segment arrays
     /// (`TendonSolver.seg_index`).
+    #[must_use]
     pub fn seg_index(&self, cable: &str, j: usize) -> Option<usize> {
         let mut n = 0;
         for c in &self.cables {

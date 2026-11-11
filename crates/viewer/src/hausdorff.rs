@@ -37,7 +37,7 @@ pub struct Surface {
 }
 
 fn f64v(p: &[f32; 3]) -> V {
-    [p[0] as f64, p[1] as f64, p[2] as f64]
+    [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]
 }
 
 fn box_dist2(p: V, lo: V, hi: V) -> f64 {
@@ -57,6 +57,11 @@ fn box_dist2(p: V, lo: V, hi: V) -> f64 {
 
 impl Surface {
     /// The surface of a mesh.
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+    )]
     pub fn new(verts: &[[f32; 3]], faces: &[[u32; 3]]) -> Surface {
         let tri: Vec<[V; 3]> = faces
             .iter()
@@ -94,6 +99,10 @@ impl Surface {
         (lo, hi)
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+    )]
     fn build(&mut self, lo_i: usize, hi_i: usize) -> u32 {
         let (lo, hi) = self.bounds(lo_i, hi_i);
         let id = self.nodes.len() as u32;
@@ -120,7 +129,7 @@ impl Surface {
             let t = &tri[f as usize];
             t[0][ax] + t[1][ax] + t[2][ax]
         };
-        let mid = (lo_i + hi_i) / 2;
+        let mid = usize::midpoint(lo_i, hi_i);
         self.order[lo_i..hi_i].select_nth_unstable_by(mid - lo_i, |&x, &y| c(x).total_cmp(&c(y)));
         let a = self.build(lo_i, mid);
         let b = self.build(mid, hi_i);
@@ -132,6 +141,11 @@ impl Surface {
     }
 
     /// The distance from `p` to the surface.
+    #[must_use]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     pub fn distance(&self, p: V) -> f64 {
         if self.nodes.is_empty() {
             return f64::INFINITY;
@@ -176,6 +190,7 @@ impl Surface {
     /// Whether the surface comes within `r` of `p` (a search that stops at
     /// the first face found so near: the decimation's error bound asks
     /// only this).
+    #[must_use]
     pub fn within(&self, p: V, r: f64) -> bool {
         if self.nodes.is_empty() {
             return false;
@@ -213,6 +228,19 @@ impl Surface {
 }
 
 /// The sample points on a mesh's faces (see the module docs).
+#[must_use]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "sample counts from a ceil of a share of a few thousand: exact both ways"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "sample counts from a ceil of a share of a few thousand: exact both ways"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "sample counts from a ceil of a share of a few thousand: exact both ways"
+)]
 pub fn samples(verts: &[[f32; 3]], faces: &[[u32; 3]], samples: usize) -> Vec<V> {
     let tri: Vec<[V; 3]> = faces
         .iter()
@@ -263,6 +291,7 @@ pub fn samples(verts: &[[f32; 3]], faces: &[[u32; 3]], samples: usize) -> Vec<V>
 
 /// The largest distance from the points to the surface, over `threads`
 /// threads.
+#[must_use]
 pub fn max_distance(points: &[V], to: &Surface, threads: usize) -> f64 {
     let threads = threads.max(1);
     let chunk = points.len().div_ceil(threads).max(1);
@@ -272,13 +301,16 @@ pub fn max_distance(points: &[V], to: &Surface, threads: usize) -> f64 {
             .map(|c| sc.spawn(move || c.iter().map(|&p| to.distance(p)).fold(0.0f64, f64::max)))
             .collect();
         hs.into_iter()
-            .map(|h| h.join().expect("a measuring thread"))
+            // a measuring thread that panicked passes its panic on, as an
+            // unjoined scoped thread would
+            .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
             .fold(0.0f64, f64::max)
     })
 }
 
 /// The two one-sided distances (from `a` to `b`, from `b` to `a`); the
 /// Hausdorff distance is their larger.
+#[must_use]
 pub fn hausdorff(
     a: (&[[f32; 3]], &[[u32; 3]]),
     b: (&[[f32; 3]], &[[u32; 3]]),

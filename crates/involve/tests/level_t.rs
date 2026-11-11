@@ -29,6 +29,14 @@
 //!
 //! Skipped in the fast tier (no `reference/`).
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 mod common;
 
 use std::f64::consts::PI;
@@ -55,17 +63,17 @@ const PAYOUT_TOL: f64 = 1e-3;
 const WORK_TOL: f64 = 1e-3;
 /// 0.1 %: an answer between half and double the step.
 const STEP_TOL: f64 = 1e-3;
-/// m: the stop's face to the step's resolution (NEWTON_TOL over the stop's scale).
+/// m: the stop's face to the step's resolution (`NEWTON_TOL` over the stop's scale).
 const STOP_SETTLE: f64 = 1e-9;
 /// m: A.1 / rung 4.4 - every section in step within 1 mm at every output.
 const T2_IN_STEP: f64 = 1e-3;
 /// m: rung 4.4's payout / intake tolerance.
 const T2_WINDING_TOL: f64 = 0.5e-3;
-/// The cruise's tensions against _solve_cascade (rung T.2's bound).
+/// The cruise's tensions against _`solve_cascade` (rung T.2's bound).
 const T2_TENSION_TOL: f64 = 0.04;
 /// Of L.travel: a gap to 4.4a's particle stroke past this is investigated (fails).
 const T2_PARTICLE_GAP: f64 = 0.05;
-/// Of L.run_hub_tension: rung 4.4's 'strings slack during the extension'.
+/// Of `L.run_hub_tension`: rung 4.4's 'strings slack during the extension'.
 const T2_STRING_SLACK: f64 = 0.01;
 /// s: the stroke's solve, the rung's 'a stroke in under a minute'.
 const T2_CPU: f64 = 60.0;
@@ -73,15 +81,15 @@ const T2_CPU: f64 = 60.0;
 // -- the scene builder's constants (levelT.py) the tests read windows with ------------------------
 /// The cord's material in every friction pair (levelT.CORD).
 const CORD: &str = "cord";
-/// s: the calibrations' step (levelT.STEP; test_T_1_step halves and doubles it).
+/// s: the calibrations' step (levelT.STEP; `test_T_1_step` halves and doubles it).
 const STEP: f64 = 1e-4;
-/// s: the tackle's drum ramp (levelT.TK_RAMP).
+/// s: the tackle's drum ramp (`levelT.TK_RAMP`).
 const TK_RAMP: f64 = 0.05;
-/// s: the drum's ramp and its still end (levelT.DR_RAMP, DR_SETTLE).
+/// s: the drum's ramp and its still end (`levelT.DR_RAMP`, `DR_SETTLE`).
 const DR_RAMP: f64 = 0.05;
-/// s: the drum still at the end this long (levelT.DR_SETTLE).
+/// s: the drum still at the end this long (`levelT.DR_SETTLE`).
 const DR_SETTLE: f64 = 0.1;
-/// s: the work scene's drum ramp (levelT.WK_RAMP).
+/// s: the work scene's drum ramp (`levelT.WK_RAMP`).
 const WK_RAMP: f64 = 0.08;
 
 fn t1(name: &str) -> Option<(PathBuf, Json)> {
@@ -117,10 +125,14 @@ fn sim(scene: &Path) -> Arc<Run> {
 }
 
 /// The turn (rad) a cord makes round the cylinder (centre C, axis, radius
-/// R) coming from P_in and leaving for P_out, turning positively about the
+/// R) coming from `P_in` and leaving for `P_out`, turning positively about the
 /// axis: each point's tangent direction, then the angle from the arriving
 /// direction to the leaving one about the axis, in [0, 2 pi)
-/// (test_levelT.tangent_turn, written from the construction).
+/// (`test_levelT.tangent_turn`, written from the construction).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn tangent_turn(c: [f64; 3], axis: [f64; 3], r: f64, p_in: [f64; 3], p_out: [f64; 3]) -> f64 {
     let a = scale(1.0 / norm(axis), axis);
     let tangent = |p: [f64; 3], arriving: bool| -> [f64; 3] {
@@ -225,7 +237,7 @@ fn capstan_theta(sc: &Json) -> f64 {
 
 /// (theta, e^(mu theta), mass 1's acceleration while it slips): the capstan
 /// Atwood's for an extensible cord, by fixed point from the inextensible
-/// answer (test_levelT.capstan_expect, its docstring's derivation).
+/// answer (`test_levelT.capstan_expect`, its docstring's derivation).
 fn capstan_expect(sc: &Json) -> (f64, f64, f64) {
     let th = capstan_theta(sc);
     let post = st(body(sc, "Post"), "material");
@@ -254,6 +266,10 @@ fn capstan_answer(r: &Run) -> f64 {
     2.0 * polyfit(&pick(&t, &k), &pick(&q1, &k), 2)[0]
 }
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn capstan(case: &str, m: &str) {
     for factor in ["0.99", "1.01"] {
         let Some((scene, ex)) = t1(&format!("capstan_{case}_mu{m}_x{factor}")) else {
@@ -323,7 +339,7 @@ fn t_1_capstan_540_0_3() {
 
 // -- (3) tackle -------------------------------------------------------------------------------------
 
-/// (rate, T_fixed, T_drum): the drum's intake over the block's rise
+/// (rate, `T_fixed`, `T_drum`): the drum's intake over the block's rise
 /// (least-squares slope) and the strands' mean tensions, past the ramp.
 fn tackle_answer(r: &Run) -> (f64, f64, f64) {
     let t = r.frame_times();
@@ -397,7 +413,11 @@ fn t_1_tackle_mu0_2() {
 
 /// (payout: rest length off the drum from the mass's place and the
 /// groove's walk; the window's drive torque; the tension's moment about the
-/// axis) - test_levelT.drum_answer.
+/// axis) - `test_levelT.drum_answer`.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn drum_answer(r: &Run) -> (f64, Vec<f64>, Vec<f64>) {
     let sc = &r.scene;
     let cab = cable0(sc);
@@ -756,14 +776,19 @@ fn t_1_route_events() {
     );
 }
 
-/// test_T_1_format: format version 3 - a scene with tendons is written as
+/// `test_T_1_format`: format version 3 - a scene with tendons is written as
 /// version 3 and loads back the same; a scene without them is written as
 /// version 2; a route with an unknown node type, a via at an end, or a
 /// tendon scene not in mode 'tendon' is refused at load.  Through the
 /// scene crate's reader and writer (the binary's), as the Python test went
 /// through `Scene.load` / `save`.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 fn t_1_format() {
+    type Edit = fn(&mut Json);
     let Some((scene, _)) = t1("tackle_mu0.2") else {
         return;
     };
@@ -791,16 +816,15 @@ fn t_1_format() {
     let d0 = loads(&plain.to_json()).unwrap();
     assert_eq!(num(path(&d0, &["involve_scene"])), 2.0);
     assert!(d0.get("tendons").is_none());
-    type Edit = fn(&mut Json);
     let bad: [(&str, Edit); 3] = [
         ("a knot node", |d| {
-            set(node_mut(d, 1), "type", Json::Str("knot".into()))
+            set(node_mut(d, 1), "type", Json::Str("knot".into()));
         }),
         ("a via at an end", |d| {
-            set(node_mut(d, 0), "type", Json::Str("via".into()))
+            set(node_mut(d, 0), "type", Json::Str("via".into()));
         }),
         ("mode dynamic", |d| {
-            set(get_mut(d, "solver"), "mode", Json::Str("dynamic".into()))
+            set(get_mut(d, "solver"), "mode", Json::Str("dynamic".into()));
         }),
     ];
     for (what, edit) in bad {
@@ -863,7 +887,7 @@ struct T2 {
     ex: Json,
 }
 
-/// levelT.r4_stroke run once (`run_tendon`: `--no-check`), with the freeze's
+/// `levelT.r4_stroke` run once (`run_tendon`: `--no-check`), with the freeze's
 /// expected.json (the exporter's answer, the layout, mechanics' figures).
 fn r4_run() -> Option<T2> {
     let root = reference()?;
@@ -913,7 +937,7 @@ fn t2_cruise(t2: &T2) -> Vec<bool> {
         .collect()
 }
 
-/// {cable: {role: span length (m)}} at f (the freeze's lengths_f0 / f1:
+/// {cable: {role: span length (m)}} at f (the freeze's `lengths_f0` / f1:
 /// the exporter's routes laid at f, measured at t = 0).
 fn lengths(ex: &Json, f: &str) -> Vec<(String, Vec<(String, f64)>)> {
     obj(path(ex, &[&format!("lengths_f{f}")]))
@@ -1079,7 +1103,7 @@ fn t_2_windings() {
     assert!(ts < T2_STRING_SLACK * hub);
 }
 
-/// mechanics._solve_cascade's tensions by role (the freeze's
+/// mechanics._`solve_cascade`'s tensions by role (the freeze's
 /// `cascade_tensions`: one column's share of the scene's loads, running,
 /// at the scene's cord-on-section mu).
 fn cascade_want(ex: &Json) -> Vec<(String, f64)> {
@@ -1145,6 +1169,14 @@ fn t_2_particle() {
 }
 
 #[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn t_2_pin() {
     let Some(t2) = r4_run() else { return };
     let (r, ex) = (&t2.run, &t2.ex);
