@@ -18,15 +18,29 @@ use involve_monitors::Event;
 /// One CSV field as `csv.writer` (QUOTE_MINIMAL, the `excel` dialect)
 /// writes it.
 fn csv_field(s: &str) -> String {
-    if s.contains([',', '"', '\r', '\n']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() }
+    if s.contains([',', '"', '\r', '\n']) {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
 }
 
 /// The text of events.csv for `events`.
 pub fn events_csv(events: &[Event]) -> String {
     let mut out = String::from("time,kind,where,value\r\n");
     for e in events {
-        let row = [format!("{:.6}", e.t), e.monitor.clone(), e.place(), e.values()];
-        out.push_str(&row.iter().map(|f| csv_field(f)).collect::<Vec<_>>().join(","));
+        let row = [
+            format!("{:.6}", e.t),
+            e.monitor.clone(),
+            e.place(),
+            e.values(),
+        ];
+        out.push_str(
+            &row.iter()
+                .map(|f| csv_field(f))
+                .collect::<Vec<_>>()
+                .join(","),
+        );
         out.push_str("\r\n");
     }
     out
@@ -60,7 +74,10 @@ pub fn summary_text(events: &[Event], title: &str, notes: &[String]) -> String {
         lines.push(format!(
             "{} event(s): {}",
             events.len(),
-            by.iter().map(|(k, v)| format!("{k} x {}", v.len())).collect::<Vec<_>>().join(", ")
+            by.iter()
+                .map(|(k, v)| format!("{k} x {}", v.len()))
+                .collect::<Vec<_>>()
+                .join(", ")
         ));
     }
     for (k, v) in &by {
@@ -75,21 +92,34 @@ pub fn summary_text(events: &[Event], title: &str, notes: &[String]) -> String {
 }
 
 /// Writes summary.md (`write_summary`).
-pub fn write_summary(events: &[Event], path: &Path, title: &str, notes: &[String]) -> std::io::Result<()> {
+pub fn write_summary(
+    events: &[Event],
+    path: &Path,
+    title: &str,
+    notes: &[String],
+) -> std::io::Result<()> {
     std::fs::write(path, summary_text(events, title, notes))
 }
 
 /// A refused start's events.csv and summary.md in `out`
 /// (`check.write_refusal`): the notes, then "REFUSED TO START: <kinds> at
 /// t = 0", the kinds sorted.
-pub fn write_refusal(events: &[Event], out: &Path, title: &str, notes: &[String]) -> std::io::Result<()> {
+pub fn write_refusal(
+    events: &[Event],
+    out: &Path,
+    title: &str,
+    notes: &[String],
+) -> std::io::Result<()> {
     std::fs::create_dir_all(out)?;
     write_events_csv(events, &out.join("events.csv"))?;
     let mut kinds: Vec<&str> = events.iter().map(|e| e.monitor.as_str()).collect();
     kinds.sort_unstable();
     kinds.dedup();
     let mut notes = notes.to_vec();
-    notes.push(format!("REFUSED TO START: {} at t = 0 (check.py / design.py)", kinds.join(", ")));
+    notes.push(format!(
+        "REFUSED TO START: {} at t = 0 (check.py / design.py)",
+        kinds.join(", ")
+    ));
     write_summary(events, &out.join("summary.md"), title, &notes)
 }
 
@@ -108,8 +138,14 @@ mod tests {
             monitor: "route_fold".into(),
             cable: Some("fold".into()),
             body: Some("Plate".into()),
-            detail: vec![("node".into(), Value::Int(1)), ("in_deg".into(), Value::Float(0.0))],
+            detail: vec![
+                ("node".into(), Value::Int(1)),
+                ("in_deg".into(), Value::Float(0.0)),
+            ],
         };
-        assert_eq!(events_csv(&[e]), "time,kind,where,value\r\n0.050000,route_fold,fold/Plate,node=1 in_deg=0\r\n");
+        assert_eq!(
+            events_csv(&[e]),
+            "time,kind,where,value\r\n0.050000,route_fold,fold/Plate,node=1 in_deg=0\r\n"
+        );
     }
 }

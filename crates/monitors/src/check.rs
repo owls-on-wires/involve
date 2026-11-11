@@ -33,7 +33,9 @@
 use std::f64::consts::PI;
 
 use involve_geom::mesh::MeshQuery;
-use involve_geom::num::{V3, add, cross, dot, norm, np_linspace, pairwise_sum, py_max, py_min, py_round, scale, sub};
+use involve_geom::num::{
+    V3, add, cross, dot, norm, np_linspace, pairwise_sum, py_max, py_min, py_round, scale, sub,
+};
 use involve_scene::Scene;
 use involve_scene::json::Json;
 use involve_tendon::interp::interp;
@@ -67,9 +69,16 @@ pub enum Refusal {
 
 /// A body's mesh read (its file, or its container's member: rung V.1),
 /// the error naming it; None for a body without a mesh.
-fn load_mesh(scene: &Scene, b: &involve_scene::Body) -> Option<Result<involve_scene::stl::Mesh, CheckError>> {
+fn load_mesh(
+    scene: &Scene,
+    b: &involve_scene::Body,
+) -> Option<Result<involve_scene::stl::Mesh, CheckError>> {
     let label = scene.mesh_label(b)?;
-    Some(scene.load_mesh(b)?.map_err(|e| CheckError(format!("{label}: {e}"))))
+    Some(
+        scene
+            .load_mesh(b)?
+            .map_err(|e| CheckError(format!("{label}: {e}"))),
+    )
 }
 
 /// `proximity.rotate_rows(q, V)`: each row rotated by the quaternion
@@ -77,7 +86,9 @@ fn load_mesh(scene: &Scene, b: &involve_scene::Body) -> Option<Result<involve_sc
 pub fn rotate_rows(q: [f64; 4], v: &[V3]) -> Vec<V3> {
     let u = [q[0], q[1], q[2]];
     let w = q[3];
-    v.iter().map(|&x| add(x, scale(2.0, cross(u, add(cross(u, x), scale(w, x)))))).collect()
+    v.iter()
+        .map(|&x| add(x, scale(2.0, cross(u, add(cross(u, x), scale(w, x))))))
+        .collect()
 }
 
 /// What the start checks found ([`start_checks`]).
@@ -98,11 +109,17 @@ pub struct Checked {
 pub fn start_checks(scene: &Scene) -> Result<Checked, CheckError> {
     let ev = path_invalid(scene)?;
     if !ev.is_empty() {
-        return Ok(Checked { refusal: Some((ev, Refusal::PathInvalid)), warnings: Vec::new() });
+        return Ok(Checked {
+            refusal: Some((ev, Refusal::PathInvalid)),
+            warnings: Vec::new(),
+        });
     }
     let (ev, warnings) = guides_on_mesh_warned(scene)?;
     if !ev.is_empty() {
-        return Ok(Checked { refusal: Some((ev, Refusal::GuideOffMesh)), warnings });
+        return Ok(Checked {
+            refusal: Some((ev, Refusal::GuideOffMesh)),
+            warnings,
+        });
     }
     if scene.design_check {
         return Err(CheckError(
@@ -112,7 +129,10 @@ pub fn start_checks(scene: &Scene) -> Result<Checked, CheckError> {
                 .into(),
         ));
     }
-    Ok(Checked { refusal: None, warnings })
+    Ok(Checked {
+        refusal: None,
+        warnings,
+    })
 }
 
 /// The particles the particle solver lays a cable as (`check.particles`):
@@ -137,8 +157,10 @@ pub fn particles(scene: &Scene, c: &involve_scene::Cable) -> (Vec<V3>, Vec<f64>,
             if f.get("type").and_then(Json::as_str) != Some("knot") {
                 continue;
             }
-            let (Some(fs_), Some(d)) = (f.get("s").and_then(Json::as_f64), f.get("diameter").and_then(Json::as_f64))
-            else {
+            let (Some(fs_), Some(d)) = (
+                f.get("s").and_then(Json::as_f64),
+                f.get("diameter").and_then(Json::as_f64),
+            ) else {
                 continue;
             };
             // np.argmin(np.abs(s - f["s"])): the first nearest
@@ -171,7 +193,16 @@ pub fn resample(points: &[V3], spacing: f64) -> (Vec<V3>, Vec<f64>) {
     }
     let col = |k: usize| points.iter().map(|p| p[k]).collect::<Vec<f64>>();
     let (c0, c1, c2) = (col(0), col(1), col(2));
-    let out = s.iter().map(|&si| [interp(si, &cum, &c0), interp(si, &cum, &c1), interp(si, &cum, &c2)]).collect();
+    let out = s
+        .iter()
+        .map(|&si| {
+            [
+                interp(si, &cum, &c0),
+                interp(si, &cum, &c1),
+                interp(si, &cum, &c2),
+            ]
+        })
+        .collect();
     (out, s)
 }
 
@@ -187,7 +218,10 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
     for b in &scene.bodies {
         if let Some(label) = scene.mesh_label(b) {
             if !scene.mesh_exists(b) {
-                return Err(CheckError(format!("body {}: its mesh {label} does not exist", b.name)));
+                return Err(CheckError(format!(
+                    "body {}: its mesh {label} does not exist",
+                    b.name
+                )));
             }
             paths.push(b);
         }
@@ -199,9 +233,14 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
     let tol = scene.solver.penetration_target;
     let mut meshes = Vec::new();
     for b in paths {
-        let Some(m) = load_mesh(scene, b) else { continue };
+        let Some(m) = load_mesh(scene, b) else {
+            continue;
+        };
         let m = m?;
-        let v: Vec<V3> = rotate_rows(b.quaternion, &m.vertices).into_iter().map(|x| add(x, b.position)).collect();
+        let v: Vec<V3> = rotate_rows(b.quaternion, &m.vertices)
+            .into_iter()
+            .map(|x| add(x, b.position))
+            .collect();
         meshes.push((b.name.clone(), MeshQuery::new(v, m.faces)));
     }
     for c in &scene.cables {
@@ -220,21 +259,26 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
             };
             let near: Vec<bool> = x
                 .iter()
-                .map(|p| (0..3).all(|k| p[k] >= lo[k] - reach - span && p[k] <= hi[k] + reach + span))
+                .map(|p| {
+                    (0..3).all(|k| p[k] >= lo[k] - reach - span && p[k] <= hi[k] + reach + span)
+                })
                 .collect();
             if !near.iter().any(|&b| b) {
                 continue;
             }
             let mut sd: Vec<f64> = mq.query(&x, reach + tol).iter().map(|n| n.sd).collect();
             let mut deep: Vec<bool> = sd.iter().zip(&r).map(|(&d, &ri)| d < ri - tol).collect();
-            let seg: Vec<usize> = (0..x.len().saturating_sub(1)).filter(|&i| near[i] || near[i + 1]).collect();
+            let seg: Vec<usize> = (0..x.len().saturating_sub(1))
+                .filter(|&i| near[i] || near[i + 1])
+                .collect();
             let p0: Vec<V3> = seg.iter().map(|&i| x[i]).collect();
             let p1: Vec<V3> = seg.iter().map(|&i| x[i + 1]).collect();
             let hits = mq.segment_hits(&p0, &p1);
             let mut crossing: Vec<usize> = hits.iter().map(|h| seg[h.0]).collect();
             crossing.sort_unstable();
             crossing.dedup();
-            if !deep.iter().any(|&d| d) && crossing.is_empty() && near[0] && mq.contains(&x[..1])[0] {
+            if !deep.iter().any(|&d| d) && crossing.is_empty() && near[0] && mq.contains(&x[..1])[0]
+            {
                 // the whole cable laid inside the body
                 deep.iter_mut().for_each(|d| *d = true);
                 sd.iter_mut().for_each(|d| {
@@ -249,7 +293,10 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
             }
             // the first offending segment along the cable: one that crosses, or one ending at
             // a particle that is too deep
-            let mut cand: Vec<i64> = crossing.first().map(|&c| vec![c as i64]).unwrap_or_default();
+            let mut cand: Vec<i64> = crossing
+                .first()
+                .map(|&c| vec![c as i64])
+                .unwrap_or_default();
             if any_deep {
                 let first = deep.iter().position(|&d| d).expect("a deep particle") as i64;
                 cand.push(first.min(x.len() as i64 - 2));
@@ -259,8 +306,14 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
                 ("segment".to_string(), Value::Int(k as i64)),
                 ("s".into(), Value::Float(s[k])),
                 ("s_end".into(), Value::Float(s[(k + 1).min(s.len() - 1)])),
-                ("segments_crossing".into(), Value::Int(crossing.len() as i64)),
-                ("particles_deep".into(), Value::Int(deep.iter().filter(|&&d| d).count() as i64)),
+                (
+                    "segments_crossing".into(),
+                    Value::Int(crossing.len() as i64),
+                ),
+                (
+                    "particles_deep".into(),
+                    Value::Int(deep.iter().filter(|&&d| d).count() as i64),
+                ),
             ];
             if any_deep {
                 // np.argmin(np.where(deep, sd - r, inf)): the first least
@@ -313,7 +366,11 @@ fn np_max(a: f64, b: f64) -> f64 {
 /// (`check.guide_step`; a flat guide is sampled at the particle spacing).
 fn guide_step(spacing: f64, deflection: f64, g: &Compiled) -> f64 {
     let r = curvature_radius(g);
-    if r.is_finite() { py_min(spacing, (8.0 * r * deflection).powf(0.5)) } else { spacing }
+    if r.is_finite() {
+        py_min(spacing, (8.0 * r * deflection).powf(0.5))
+    } else {
+        spacing
+    }
 }
 
 /// `check.helix_along(scene, G)`: a helix's spacing along its groove, the
@@ -457,7 +514,13 @@ fn face_normal(t: &[V3; 3]) -> (V3, f64) {
 /// keeps it, a crease between a face and a wall does not).  Any other pair
 /// is the part's own shape, not its tessellation, and is left out: leaving
 /// a pair out can only make the deflection smaller and the check stricter.
-fn facet_deflection(mq: &MeshQuery, vf: &VertexFaces, hit: &[u32], circles: &[Circle], ax: V3) -> f64 {
+fn facet_deflection(
+    mq: &MeshQuery,
+    vf: &VertexFaces,
+    hit: &[u32],
+    circles: &[Circle],
+    ax: V3,
+) -> f64 {
     let mut faces: Vec<u32> = Vec::with_capacity(hit.len() * 12);
     for &f in hit {
         for &v in &mq.faces[f as usize] {
@@ -553,11 +616,31 @@ fn judge(
     declared: f64,
     step_deflection: f64,
 ) -> Result<Judgement, SampleError> {
-    let (x, n) = sample(g, guide_step(spacing, step_deflection, g), helix_along(spacing, step_deflection, g))?;
+    let (x, n) = sample(
+        g,
+        guide_step(spacing, step_deflection, g),
+        helix_along(spacing, step_deflection, g),
+    )?;
     let near: Vec<_> = x.iter().map(|&p| mq.nearest(p, f64::INFINITY)).collect();
-    let sd: Vec<f64> = near.iter().map(|q| if q.sd.is_finite() { q.sd } else { f64::NAN }).collect();
-    let off: Vec<f64> = sd.iter().map(|d| if d.is_finite() { d.abs() } else { f64::INFINITY }).collect();
-    let mut hit: Vec<u32> = near.iter().filter(|q| q.face >= 0).map(|q| q.face as u32).collect();
+    let sd: Vec<f64> = near
+        .iter()
+        .map(|q| if q.sd.is_finite() { q.sd } else { f64::NAN })
+        .collect();
+    let off: Vec<f64> = sd
+        .iter()
+        .map(|d| {
+            if d.is_finite() {
+                d.abs()
+            } else {
+                f64::INFINITY
+            }
+        })
+        .collect();
+    let mut hit: Vec<u32> = near
+        .iter()
+        .filter(|q| q.face >= 0)
+        .map(|q| q.face as u32)
+        .collect();
     hit.sort_unstable();
     hit.dedup();
     let facets = facet_deflection(mq, vf, &hit, &guide_circles(g), g.ax);
@@ -570,10 +653,20 @@ fn judge(
             // (at a concave corner the moved sample stays on the wall: ~0)
             nk.iter().all(|v| v.is_finite())
                 && off[k] <= tol
-                && mq.nearest(add(x[k], scale(2.0 * tol, *nk)), f64::INFINITY).sd < -tol
+                && mq
+                    .nearest(add(x[k], scale(2.0 * tol, *nk)), f64::INFINITY)
+                    .sd
+                    < -tol
         })
         .collect();
-    Ok(Judgement { x, sd, off, wrong, facets, deflection })
+    Ok(Judgement {
+        x,
+        sd,
+        off,
+        wrong,
+        facets,
+        deflection,
+    })
 }
 
 /// Where a guide's uncovered samples are, as a person reads it: for a
@@ -585,7 +678,10 @@ fn judge(
 /// share azimuths) and a rectangle, the share of the patch.
 fn uncovered_extent(g: &Compiled, x: &[V3], uncovered: &[bool]) -> String {
     let n_unc = uncovered.iter().filter(|&&u| u).count();
-    let share = format!("{:.1} % of the patch", 100.0 * n_unc as f64 / x.len().max(1) as f64);
+    let share = format!(
+        "{:.1} % of the patch",
+        100.0 * n_unc as f64 / x.len().max(1) as f64
+    );
     if !matches!(g.code, Code::Cyl | Code::Torus | Code::Annulus | Code::Rim) {
         return share;
     }
@@ -636,7 +732,10 @@ fn uncovered_extent(g: &Compiled, x: &[V3], uncovered: &[bool]) -> String {
         runs[0] = (last.0, first.1);
     }
     let deg = |a: i64| a as f64 * 1e-6 * 180.0 / PI;
-    let arcs: Vec<String> = runs.iter().map(|&(s, e)| format!("{:.1}-{:.1} deg", deg(s), deg(e))).collect();
+    let arcs: Vec<String> = runs
+        .iter()
+        .map(|&(s, e)| format!("{:.1}-{:.1} deg", deg(s), deg(e)))
+        .collect();
     format!("{} ({share})", arcs.join(", "))
 }
 
@@ -664,7 +763,10 @@ pub fn guides_on_mesh_warned(scene: &Scene) -> Result<(Vec<Event>, Vec<Event>), 
         let head = |v: &GuideVerdict| -> Vec<(String, Value)> {
             vec![
                 ("guide".into(), Value::Int(v.guide as i64)),
-                ("name".into(), v.name.clone().map_or(Value::None, Value::Str)),
+                (
+                    "name".into(),
+                    v.name.clone().map_or(Value::None, Value::Str),
+                ),
                 ("kind".into(), Value::Str(v.kind.clone())),
             ]
         };
@@ -691,7 +793,10 @@ pub fn guides_on_mesh_warned(scene: &Scene) -> Result<(Vec<Event>, Vec<Event>), 
         } else if let Some(extent) = &v.uncovered {
             let mut detail = head(&v);
             detail.extend([
-                ("uncovered".into(), Value::Int((v.samples - v.samples_on) as i64)),
+                (
+                    "uncovered".into(),
+                    Value::Int((v.samples - v.samples_on) as i64),
+                ),
                 ("samples".into(), Value::Int(v.samples as i64)),
                 ("where".into(), Value::Str(extent.clone())),
                 ("tolerance".into(), Value::Float(v.tolerance)),
@@ -791,7 +896,10 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
         return Ok(Vec::new());
     }
     let declared = scene.mesh_deflection.ok_or_else(|| {
-        CheckError("guides_on_mesh: the scene has guides but no mesh_deflection (Python: float(None))".into())
+        CheckError(
+            "guides_on_mesh: the scene has guides but no mesh_deflection (Python: float(None))"
+                .into(),
+        )
     })?;
     let sp = scene.solver.spacing;
     let mut out = Vec::new();
@@ -799,15 +907,22 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
         if b.guides.is_empty() {
             continue;
         }
-        let m = load_mesh(scene, b)
-            .ok_or_else(|| CheckError(format!("guides_on_mesh: body {} has guides but no mesh", b.name)))??;
+        let m = load_mesh(scene, b).ok_or_else(|| {
+            CheckError(format!(
+                "guides_on_mesh: body {} has guides but no mesh",
+                b.name
+            ))
+        })??;
         let mq = MeshQuery::from_arrays(&m.vertices, &m.faces);
         let vf = VertexFaces::new(mq.vertices.len(), &mq.faces);
         for (i, g) in b.guides.iter().enumerate() {
             let cg = compile(g);
             let err = |e: SampleError| CheckError(format!("body {} guide {i}: {}", b.name, e.0));
             let mut j = judge(&mq, &vf, &cg, sp, declared, declared).map_err(err)?;
-            if j.least() > 2.0 * declared && j.deflection > declared && curvature_radius(&cg).is_finite() {
+            if j.least() > 2.0 * declared
+                && j.deflection > declared
+                && curvature_radius(&cg).is_finite()
+            {
                 let dense = declared * declared / (4.0 * j.deflection);
                 j = judge(&mq, &vf, &cg, sp, declared, dense).map_err(err)?;
             }

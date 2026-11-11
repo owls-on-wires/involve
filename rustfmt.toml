@@ -1,5 +1,13 @@
-# The Python reference is written to 120 columns, and the port reads
-# better side by side with it at the same width.
-max_width = 120
+# Google's Rust style guide (google.github.io/styleguide/rustguide.html,
+# adopted by the owner on 2026-11-10; GOAL.md, rung V.2): its rustfmt
+# options, as "Code formatting and aesthetics" lists them, and
+# `imports_granularity = "Module"` for "a use statement should import items
+# from one module".  The last three are rustfmt's unstable options: the
+# gate runs the nightly-enabled build of the pinned rustfmt
+# (nix/dev.nix; CI a nightly rustfmt), a stable rustfmt warns and skips
+# them.
 edition = "2024"
-use_small_heuristics = "Max"
+max_width = 100
+imports_granularity = "Module"
+format_macro_matchers = true
+hex_literal_case = "Lower"

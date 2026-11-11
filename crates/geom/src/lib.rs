@@ -47,4 +47,7 @@ pub mod route;
 pub use mesh::{Hit, MeshQuery, Nearest};
 pub use num::{M3, V3};
 pub use pose::{Frame, GeomError, Joint, Pose};
-pub use route::{Branch, CableGeometry, Circle, NodeGeom, NodeWorld, Refs, RouteNode, Warm, Winding, cable_geometry};
+pub use route::{
+    Branch, CableGeometry, Circle, NodeGeom, NodeWorld, Refs, RouteNode, Warm, Winding,
+    cable_geometry,
+};

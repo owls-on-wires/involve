@@ -71,10 +71,13 @@ impl Mat {
     }
     /// The largest element (`a.max()`), NaN-propagating as NumPy's.
     pub fn max(&self) -> f64 {
-        self.data
-            .iter()
-            .copied()
-            .fold(f64::NEG_INFINITY, |a, b| if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) })
+        self.data.iter().copied().fold(f64::NEG_INFINITY, |a, b| {
+            if a.is_nan() || b.is_nan() {
+                f64::NAN
+            } else {
+                a.max(b)
+            }
+        })
     }
     /// (row, column) of the largest element (`np.unravel_index(np.argmax(a))`).
     pub fn argmax(&self) -> (usize, usize) {
@@ -103,7 +106,10 @@ pub struct Event {
 impl Event {
     /// A detail as a number (`inf` reads as infinity, as Python's float()).
     pub fn num(&self, k: &str) -> Option<f64> {
-        self.detail.iter().find(|(a, _)| a == k).and_then(|(_, v)| v.parse().ok())
+        self.detail
+            .iter()
+            .find(|(a, _)| a == k)
+            .and_then(|(_, v)| v.parse().ok())
     }
 }
 
@@ -142,18 +148,26 @@ pub struct Run {
 impl Run {
     /// Array `name`.
     pub fn a(&self, name: &str) -> &Mat {
-        self.arrays.get(name).unwrap_or_else(|| panic!("{}: no array {name}", self.name))
+        self.arrays
+            .get(name)
+            .unwrap_or_else(|| panic!("{}: no array {name}", self.name))
     }
     /// The metadata's list `key` as strings.
     pub fn names(&self, key: &str) -> Vec<String> {
         match self.meta.get(key) {
-            Some(Json::Array(a)) => a.iter().map(|x| x.as_str().unwrap_or_default().to_string()).collect(),
+            Some(Json::Array(a)) => a
+                .iter()
+                .map(|x| x.as_str().unwrap_or_default().to_string())
+                .collect(),
             _ => panic!("{}: meta has no list {key}", self.name),
         }
     }
     /// The index of `name` in the metadata's list `key` (`.index()`).
     pub fn idx(&self, key: &str, name: &str) -> usize {
-        self.names(key).iter().position(|n| n == name).unwrap_or_else(|| panic!("{}: {name} not in {key}", self.name))
+        self.names(key)
+            .iter()
+            .position(|n| n == name)
+            .unwrap_or_else(|| panic!("{}: {name} not in {key}", self.name))
     }
     /// A degree of freedom's column (`d[a][:, dofs.index(body)]`).
     pub fn dof(&self, array: &str, body: &str) -> Vec<f64> {
@@ -185,14 +199,17 @@ pub fn read_json(p: &Path) -> Json {
 pub fn path<'a>(v: &'a Json, keys: &[&str]) -> &'a Json {
     let mut x = v;
     for k in keys {
-        x = x.get(k).unwrap_or_else(|| panic!("no field {k} (of {keys:?})"));
+        x = x
+            .get(k)
+            .unwrap_or_else(|| panic!("no field {k} (of {keys:?})"));
     }
     x
 }
 
 /// A number.
 pub fn num(v: &Json) -> f64 {
-    v.as_f64().unwrap_or_else(|| panic!("not a number: {}", v.brief()))
+    v.as_f64()
+        .unwrap_or_else(|| panic!("not a number: {}", v.brief()))
 }
 
 /// A list.
@@ -217,7 +234,9 @@ pub fn v3(v: &Json) -> [f64; 3] {
 
 /// A string field.
 pub fn st<'a>(v: &'a Json, k: &str) -> &'a str {
-    v.get(k).and_then(Json::as_str).unwrap_or_else(|| panic!("no string field {k}"))
+    v.get(k)
+        .and_then(Json::as_str)
+        .unwrap_or_else(|| panic!("no string field {k}"))
 }
 
 /// An object's entries.
@@ -241,7 +260,10 @@ pub fn body<'a>(scene: &'a Json, name: &str) -> &'a Json {
 pub fn mu(scene: &Json, a: &str, b: &str) -> f64 {
     for row in arr(path(scene, &["friction"])) {
         let r = arr(row);
-        let (x, y) = (r[0].as_str().unwrap_or_default(), r[1].as_str().unwrap_or_default());
+        let (x, y) = (
+            r[0].as_str().unwrap_or_default(),
+            r[1].as_str().unwrap_or_default(),
+        );
         if (x == a && y == b) || (x == b && y == a) {
             return num(&r[2]);
         }
@@ -274,7 +296,11 @@ pub fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 /// a x b.
 pub fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 /// |a|.
 pub fn norm(a: [f64; 3]) -> f64 {
@@ -305,7 +331,11 @@ pub fn mean(v: &[f64]) -> f64 {
 
 /// The elements where `mask` holds (`v[mask]`).
 pub fn pick(v: &[f64], mask: &[bool]) -> Vec<f64> {
-    v.iter().zip(mask).filter(|(_, m)| **m).map(|(x, _)| *x).collect()
+    v.iter()
+        .zip(mask)
+        .filter(|(_, m)| **m)
+        .map(|(x, _)| *x)
+        .collect()
 }
 
 /// The largest element.
@@ -329,7 +359,11 @@ pub fn polyfit(x: &[f64], y: &[f64], deg: usize) -> Vec<f64> {
     assert_eq!(x.len(), y.len());
     let n = x.len() as f64;
     let m = x.iter().sum::<f64>() / n;
-    let s = x.iter().map(|v| (v - m).abs()).fold(0.0, f64::max).max(f64::MIN_POSITIVE);
+    let s = x
+        .iter()
+        .map(|v| (v - m).abs())
+        .fold(0.0, f64::max)
+        .max(f64::MIN_POSITIVE);
     let k = deg + 1;
     let mut a = vec![vec![0.0; k + 1]; k];
     for (xi, yi) in x.iter().zip(y) {
@@ -344,7 +378,9 @@ pub fn polyfit(x: &[f64], y: &[f64], deg: usize) -> Vec<f64> {
     }
     // Gaussian elimination with partial pivoting
     for c in 0..k {
-        let piv = (c..k).max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs())).expect("rows");
+        let piv = (c..k)
+            .max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs()))
+            .expect("rows");
         a.swap(c, piv);
         // the pivot row copied: the other rows are updated from it in place
         let pivot = a[c].clone();
@@ -394,10 +430,19 @@ pub fn searchsorted(t: &[f64], x: f64) -> usize {
 /// summary.md's counts: (steps, halvings, Newton iterations, frames, route
 /// checks, route CPU s).
 fn counts(text: &str) -> (usize, usize, usize, usize, usize, f64) {
-    let line = text.lines().find(|l| l.starts_with("- mode tendon: ")).expect("a mode tendon line");
-    let w: Vec<&str> = line.split([' ', '(', ')', ',']).filter(|s| !s.is_empty()).collect();
+    let line = text
+        .lines()
+        .find(|l| l.starts_with("- mode tendon: "))
+        .expect("a mode tendon line");
+    let w: Vec<&str> = line
+        .split([' ', '(', ')', ','])
+        .filter(|s| !s.is_empty())
+        .collect();
     // "- mode tendon: <steps> steps of <h> s (<halved> halved), <iters> Newton iterations, <frames> frames"
-    let n = |i: usize| w[i].parse::<usize>().unwrap_or_else(|e| panic!("{line}: {e}"));
+    let n = |i: usize| {
+        w[i].parse::<usize>()
+            .unwrap_or_else(|e| panic!("{line}: {e}"))
+    };
     let (steps, halved, iters, frames) = (n(3), n(8), n(10), n(13));
     let (mut rc, mut cpu) = (0, 0.0);
     if let Some(l) = text.lines().find(|l| l.starts_with("- route checks: ")) {
@@ -442,9 +487,20 @@ pub fn read_events(p: &Path) -> Vec<Event> {
             None if monitor == "joint_past_stop" => (None, Some(wh)),
             None => (Some(wh), None),
         };
-        let detail =
-            f[3].split(' ').filter_map(|kv| kv.split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect();
-        out.push(Event { t: f[0].parse().expect("a time"), monitor, cable, body, detail });
+        let detail = f[3]
+            .split(' ')
+            .filter_map(|kv| {
+                kv.split_once('=')
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+            })
+            .collect();
+        out.push(Event {
+            t: f[0].parse().expect("a time"),
+            monitor,
+            cable,
+            body,
+            detail,
+        });
     }
     out
 }
@@ -453,7 +509,13 @@ pub fn read_events(p: &Path) -> Vec<Event> {
 pub fn read_run(scene: &Path, out: &Path, wall: f64) -> Run {
     let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz"))
         .unwrap_or_else(|e| panic!("{}: {e}", out.join("tendon.npz").display()));
-    let meta = loads(&z.array("meta").expect("meta").to_str().expect("meta is a string")).expect("meta is JSON");
+    let meta = loads(
+        &z.array("meta")
+            .expect("meta")
+            .to_str()
+            .expect("meta is a string"),
+    )
+    .expect("meta is JSON");
     let mut arrays = BTreeMap::new();
     let mut t = Vec::new();
     for n in z.files() {
@@ -500,7 +562,11 @@ pub fn read_run(scene: &Path, out: &Path, wall: f64) -> Run {
 pub fn run_scenes(tag: &str, scenes: &[PathBuf], extra: &[&str], jobs: usize) -> (Vec<Run>, f64) {
     let out = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), tag);
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_involve"));
-    cmd.arg("run").args(scenes).arg("--out").arg(&out).args(extra);
+    cmd.arg("run")
+        .args(scenes)
+        .arg("--out")
+        .arg(&out)
+        .args(extra);
     if scenes.len() > 1 {
         cmd.arg("--jobs").arg(jobs.to_string());
     }
@@ -517,7 +583,11 @@ pub fn run_scenes(tag: &str, scenes: &[PathBuf], extra: &[&str], jobs: usize) ->
     let runs = scenes
         .iter()
         .map(|s| {
-            let dir = if scenes.len() > 1 { out.join(s.parent().unwrap().file_name().unwrap()) } else { out.clone() };
+            let dir = if scenes.len() > 1 {
+                out.join(s.parent().unwrap().file_name().unwrap())
+            } else {
+                out.clone()
+            };
             read_run(s, &dir, wall)
         })
         .collect();
@@ -535,13 +605,20 @@ pub fn run_once(scene: &Path, extra: &[&str]) -> Arc<Run> {
     static CACHE: OnceLock<RunCache> = OnceLock::new();
     let key = format!("{} {}", scene.display(), extra.join(" "));
     let cell = {
-        let mut m = CACHE.get_or_init(|| Mutex::new(BTreeMap::new())).lock().expect("no panic holds the cache");
+        let mut m = CACHE
+            .get_or_init(|| Mutex::new(BTreeMap::new()))
+            .lock()
+            .expect("no panic holds the cache");
         m.entry(key.clone()).or_default().clone()
     };
     cell.get_or_init(|| {
         let tag = key.replace(['/', ' '], "_");
         let tag = &tag[tag.len().saturating_sub(80)..];
-        Arc::new(run_scenes(tag, &[scene.to_path_buf()], extra, 1).0.remove(0))
+        Arc::new(
+            run_scenes(tag, &[scene.to_path_buf()], extra, 1)
+                .0
+                .remove(0),
+        )
     })
     .clone()
 }
@@ -558,11 +635,17 @@ pub fn richardson(coarse: f64, fine: f64, ratio: f64, order: i32) -> f64 {
 /// mis-transcribed constant here fails.
 pub fn tolerance_is(expected: &Json, name: &str, value: f64) {
     let have = num(path(expected, &["tolerances", name]));
-    assert!(have == value, "tolerance {name}: the Python test's {have}, this test's {value}");
+    assert!(
+        have == value,
+        "tolerance {name}: the Python test's {have}, this test's {value}"
+    );
 }
 
 /// `a` equal to the frozen figure `b` to 1e-12 relative (a derivation here
 /// against the one the freeze recorded from the Python test's).
 pub fn same(what: &str, a: f64, b: f64) {
-    assert!((a - b).abs() <= 1e-12 * b.abs().max(1e-300) || a == b, "{what}: derived {a:e} here, {b:e} as frozen");
+    assert!(
+        (a - b).abs() <= 1e-12 * b.abs().max(1e-300) || a == b,
+        "{what}: derived {a:e} here, {b:e} as frozen"
+    );
 }

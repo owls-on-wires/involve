@@ -126,7 +126,11 @@ fn unit(v: V3) -> V3 {
 /// first, as the Python's `_unit(axis)` does even when `_frame` has.
 fn default_ref(axis: V3) -> V3 {
     let axis = unit(axis);
-    let w = if axis[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+    let w = if axis[0].abs() < 0.9 {
+        [1.0, 0.0, 0.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
     let w = sub(w, scale(dot(w, axis), axis));
     let n = dot(w, w).sqrt();
     [w[0] / n, w[1] / n, w[2] / n]
@@ -181,7 +185,15 @@ pub fn compile(g: &Guide) -> Compiled {
         sr: 0.0,
     };
     match &g.shape {
-        Shape::Cylinder { inside, axis, reference, radius, z0, z1, a } => {
+        Shape::Cylinder {
+            inside,
+            axis,
+            reference,
+            radius,
+            z0,
+            z1,
+            a,
+        } => {
             (out.ax, out.e1, out.e2) = frame(*axis, *reference);
             out.code = Code::Cyl;
             out.r = *radius;
@@ -190,7 +202,14 @@ pub fn compile(g: &Guide) -> Compiled {
             out.side = if *inside { -1.0 } else { 1.0 };
             (out.a0, out.aspan) = span(*a);
         }
-        Shape::Fillet { axis, reference, radius_minor, z0, z1, b } => {
+        Shape::Fillet {
+            axis,
+            reference,
+            radius_minor,
+            z0,
+            z1,
+            b,
+        } => {
             (out.ax, out.e1, out.e2) = frame(*axis, *reference);
             out.code = Code::Cyl;
             out.r = *radius_minor;
@@ -199,7 +218,14 @@ pub fn compile(g: &Guide) -> Compiled {
             out.side = 1.0;
             (out.a0, out.aspan) = span(*b);
         }
-        Shape::Torus { axis, reference, radius_major, radius_minor, a, b } => {
+        Shape::Torus {
+            axis,
+            reference,
+            radius_major,
+            radius_minor,
+            a,
+            b,
+        } => {
             (out.ax, out.e1, out.e2) = frame(*axis, *reference);
             out.code = Code::Torus;
             out.r = *radius_major;
@@ -207,7 +233,19 @@ pub fn compile(g: &Guide) -> Compiled {
             (out.a0, out.aspan) = span(*a);
             (out.b0, out.bspan) = span(*b);
         }
-        Shape::Helix { axis, reference, radius, groove_radius, z0, z1, pitch, hand, phase, extent, crest } => {
+        Shape::Helix {
+            axis,
+            reference,
+            radius,
+            groove_radius,
+            z0,
+            z1,
+            pitch,
+            hand,
+            phase,
+            extent,
+            crest,
+        } => {
             (out.ax, out.e1, out.e2) = frame(*axis, *reference);
             out.code = Code::Helix;
             out.r = *radius;
@@ -224,21 +262,39 @@ pub fn compile(g: &Guide) -> Compiled {
                 out.u1 = c.z1;
             }
         }
-        Shape::Aperture { normal, reference, radius, radius_out } => {
+        Shape::Aperture {
+            normal,
+            reference,
+            radius,
+            radius_out,
+        } => {
             (out.ax, out.e1, out.e2) = frame(*normal, *reference);
             out.code = Code::Annulus;
             out.rin = *radius;
             out.rout = *radius_out;
             out.side = -1.0;
         }
-        Shape::Annulus { normal, reference, radius_in, radius_out, a } => {
+        Shape::Annulus {
+            normal,
+            reference,
+            radius_in,
+            radius_out,
+            a,
+        } => {
             (out.ax, out.e1, out.e2) = frame(*normal, *reference);
             out.code = Code::Annulus;
             out.rin = *radius_in;
             out.rout = *radius_out;
             (out.a0, out.aspan) = span(*a);
         }
-        Shape::Rectangle { normal, u, u0, u1, v0, v1 } => {
+        Shape::Rectangle {
+            normal,
+            u,
+            u0,
+            u1,
+            v0,
+            v1,
+        } => {
             let ax = unit(*normal);
             let uu = unit(sub(*u, scale(dot(*u, ax), ax)));
             out.code = Code::Rect;
@@ -250,7 +306,13 @@ pub fn compile(g: &Guide) -> Compiled {
             out.v0 = *v0;
             out.v1 = *v1;
         }
-        Shape::Rim { axis, reference, radius, a, surface } => {
+        Shape::Rim {
+            axis,
+            reference,
+            radius,
+            a,
+            surface,
+        } => {
             (out.ax, out.e1, out.e2) = frame(*axis, *reference);
             out.code = Code::Rim;
             out.r = *radius;
@@ -261,7 +323,11 @@ pub fn compile(g: &Guide) -> Compiled {
                     out.sp = *point;
                     out.sn = unit(*normal);
                 }
-                RimSurface::Cylinder { point, axis, radius } => {
+                RimSurface::Cylinder {
+                    point,
+                    axis,
+                    radius,
+                } => {
                     out.stype = 1;
                     out.sp = *point;
                     out.sn = unit(*axis);
@@ -323,7 +389,10 @@ fn angles(a0: f64, span: f64, n: usize, full_by: f64, n_open: usize) -> Vec<f64>
     if span >= FULL {
         (0..n).map(|i| a0 + i as f64 * full_by / n as f64).collect()
     } else {
-        np_linspace(0.0, span, n_open).into_iter().map(|x| a0 + x).collect()
+        np_linspace(0.0, span, n_open)
+            .into_iter()
+            .map(|x| a0 + x)
+            .collect()
     }
 }
 
@@ -362,7 +431,11 @@ pub fn rim_curve(g: &Compiled, a: &[f64]) -> Vec<(V3, bool)> {
 /// than `step` along either of its directions (a helix: `along` along its
 /// groove when given), and the patch's outward normal at each (NaN where
 /// it has none).
-pub fn sample(g: &Compiled, step: f64, along: Option<f64>) -> Result<(Vec<V3>, Vec<V3>), SampleError> {
+pub fn sample(
+    g: &Compiled,
+    step: f64,
+    along: Option<f64>,
+) -> Result<(Vec<V3>, Vec<V3>), SampleError> {
     let (p, ax, e1, e2) = (g.p, g.ax, g.e1, g.e2);
     let nan = [f64::NAN; 3];
     let lin = |a: f64, b: f64, length: f64| np_linspace(a, b, count(length.abs() / step, 2));
@@ -388,7 +461,10 @@ pub fn sample(g: &Compiled, step: f64, along: Option<f64>) -> Result<(Vec<V3>, V
             let n_a = count((rr + rho) * g.aspan / step, 2);
             let as_ = angles(g.a0, g.aspan, n_a, g.aspan, n_a);
             let n_b = count(rho * g.bspan / step, if rho == 0.0 { 1 } else { 2 });
-            let bs: Vec<f64> = np_linspace(0.0, g.bspan, n_b).into_iter().map(|x| g.b0 + x).collect();
+            let bs: Vec<f64> = np_linspace(0.0, g.bspan, n_b)
+                .into_iter()
+                .map(|x| g.b0 + x)
+                .collect();
             for &a in &as_ {
                 for &b in &bs {
                     let er = radial(a, e1, e2);
@@ -416,7 +492,10 @@ pub fn sample(g: &Compiled, step: f64, along: Option<f64>) -> Result<(Vec<V3>, V
                     let n2 = sub(ax, scale(gemv(t, ax), t));
                     let nn = dot(n2, n2).sqrt();
                     let n2 = [n2[0] / nn, n2[1] / nn, n2[2] / nn];
-                    let m = add(scale(bt.cos(), [-er[0], -er[1], -er[2]]), scale(bt.sin(), n2));
+                    let m = add(
+                        scale(bt.cos(), [-er[0], -er[1], -er[2]]),
+                        scale(bt.sin(), n2),
+                    );
                     xs.push(add(c, scale(rho, m)));
                     ns.push([-m[0], -m[1], -m[2]]);
                 }
@@ -426,7 +505,10 @@ pub fn sample(g: &Compiled, step: f64, along: Option<f64>) -> Result<(Vec<V3>, V
                 // from the tube's extent up to it (in the axial section, as the query reckons
                 // them)
                 let (rc, r_e, w_e) = (g.rin, rr - rho * g.ext.cos(), rho * g.ext.sin());
-                let er1: Vec<V3> = zs.iter().map(|&z| radial(g.phase + tp * (z - g.z0), e1, e2)).collect();
+                let er1: Vec<V3> = zs
+                    .iter()
+                    .map(|&z| radial(g.phase + tp * (z - g.z0), e1, e2))
+                    .collect();
                 for (k, &z) in zs.iter().enumerate() {
                     if z + pitch / 2.0 <= g.z1 {
                         xs.push(add(add(p, scale(z + pitch / 2.0, ax)), scale(rc, er1[k])));
@@ -448,7 +530,9 @@ pub fn sample(g: &Compiled, step: f64, along: Option<f64>) -> Result<(Vec<V3>, V
         Code::Annulus => {
             let rout = g.rout;
             if rout >= HUGE {
-                return Err(SampleError("an unbounded aperture cannot be sampled: give radius_out".into()));
+                return Err(SampleError(
+                    "an unbounded aperture cannot be sampled: give radius_out".into(),
+                ));
             }
             let rs = lin(g.rin, rout, rout - g.rin);
             let sp = g.aspan;

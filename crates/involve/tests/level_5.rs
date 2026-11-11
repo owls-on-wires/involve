@@ -118,7 +118,11 @@ const SWEEP_MU: (f64, f64) = (0.05, 0.15);
 /// level5.SWEEP_STEP.
 const SWEEP_STEP: f64 = 0.01;
 /// B.2's three orientations (the exporter's scene.BLADE keys) and their runs.
-const BLADES: [(&str, &str); 3] = [("up", "cycle"), ("down", "cycle_down"), ("horizontal", "cycle_horizontal")];
+const BLADES: [(&str, &str); 3] = [
+    ("up", "cycle"),
+    ("down", "cycle_down"),
+    ("horizontal", "cycle_horizontal"),
+];
 /// The exporter's variant that seats every collar.
 const LOCK_SHIM: &str = "lock_shim";
 
@@ -145,7 +149,10 @@ impl R5 {
     }
     /// The sections' letters, A first (L.secs).
     fn secs(&self) -> Vec<String> {
-        arr(path(&self.ex, &["layout", "secs"])).iter().map(|s| st(s, "letter").to_string()).collect()
+        arr(path(&self.ex, &["layout", "secs"]))
+            .iter()
+            .map(|s| st(s, "letter").to_string())
+            .collect()
     }
 }
 
@@ -197,7 +204,11 @@ fn check_tolerances(ex: &Json) {
 /// start checks (ruling 3 of 2026-11-11: refused by the guide check, by
 /// construction), every other scene with them.
 fn extra(name: &str) -> &'static [&'static str] {
-    if name.contains(LOCK_SHIM) { &["--no-check"] } else { &[] }
+    if name.contains(LOCK_SHIM) {
+        &["--no-check"]
+    } else {
+        &[]
+    }
 }
 
 /// The L5 run `name`, run once per test binary.
@@ -205,7 +216,10 @@ fn single(name: &str) -> Option<R5> {
     let dir = l5_dir(name)?;
     let ex = read_json(&dir.join("expected.json"));
     check_tolerances(&ex);
-    Some(R5 { run: run_once(&dir.join("scene.json"), extra(name)), ex })
+    Some(R5 {
+        run: run_once(&dir.join("scene.json"), extra(name)),
+        ex,
+    })
 }
 
 /// The L5 runs `names` side by side (`involve run ... --jobs N`, as the
@@ -227,7 +241,10 @@ fn batch(
             .map(|(r, d)| {
                 let ex = read_json(&d.join("expected.json"));
                 check_tolerances(&ex);
-                Arc::new(R5 { run: Arc::new(r), ex })
+                Arc::new(R5 {
+                    run: Arc::new(r),
+                    ex,
+                })
             })
             .collect();
         (out, wall)
@@ -241,7 +258,9 @@ fn design() -> Json {
 
 /// The exporter's lay scene at f ("0", "0.5", "1").
 fn lay(f: &str) -> PathBuf {
-    reference().unwrap().join(format!("fixtures/level_5/lay_f{f}/scene.json"))
+    reference()
+        .unwrap()
+        .join(format!("fixtures/level_5/lay_f{f}/scene.json"))
 }
 
 // -- shared readings ----------------------------------------------------------------------------------
@@ -259,11 +278,17 @@ fn colv(r: &Run, array: &str, key: &str, name: &str) -> Vec<f64> {
 
 /// {section: its rise along its slide (q), per frame}, B first (_rise).
 fn rise(x: &R5) -> Vec<(String, Vec<f64>)> {
-    x.secs()[1..].iter().map(|s| (s.clone(), x.run.dof("q", s))).collect()
+    x.secs()[1..]
+        .iter()
+        .map(|s| (s.clone(), x.run.dof("q", s)))
+        .collect()
 }
 
 fn zof<'a>(z: &'a [(String, Vec<f64>)], k: &str) -> &'a [f64] {
-    &z.iter().find(|(n, _)| n == k).unwrap_or_else(|| panic!("no section {k}")).1
+    &z.iter()
+        .find(|(n, _)| n == k)
+        .unwrap_or_else(|| panic!("no section {k}"))
+        .1
 }
 
 /// Per frame: the largest |own travel - B's| over the sections (A.1's in step).
@@ -295,7 +320,12 @@ fn collar_stops(r: &Run) -> Vec<(String, String, usize)> {
 
 /// The segments' indices whose name starts with `prefix`.
 fn segs_with(r: &Run, prefix: &str) -> Vec<usize> {
-    r.names("segments").iter().enumerate().filter(|(_, s)| s.starts_with(prefix)).map(|(j, _)| j).collect()
+    r.names("segments")
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.starts_with(prefix))
+        .map(|(j, _)| j)
+        .collect()
 }
 
 /// The blade strings' cable names, sorted.
@@ -322,7 +352,9 @@ fn drum_paths(r: &Run) -> Vec<(String, Vec<f64>)> {
             let cab = dn.split(':').next().unwrap().to_string();
             let l0 = colv(r, "length", "segments", &format!("{cab}:0"));
             let l1 = colv(r, "length", "segments", &format!("{cab}:1"));
-            let p = (0..wound.rows).map(|k| wound.at(k, i) + l0[k] + l1[k]).collect();
+            let p = (0..wound.rows)
+                .map(|k| wound.at(k, i) + l0[k] + l1[k])
+                .collect();
             (cab, p)
         })
         .collect()
@@ -356,9 +388,21 @@ fn drum_path(scene: &Json, cable: &str) -> (f64, f64, f64) {
         let q = nums(path(b, &["quaternion"]));
         let (x, y, z, w) = (q[0], q[1], q[2], q[3]);
         let m = [
-            [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
-            [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
-            [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)],
+            [
+                1.0 - 2.0 * (y * y + z * z),
+                2.0 * (x * y - z * w),
+                2.0 * (x * z + y * w),
+            ],
+            [
+                2.0 * (x * y + z * w),
+                1.0 - 2.0 * (x * x + z * z),
+                2.0 * (y * z - x * w),
+            ],
+            [
+                2.0 * (x * z - y * w),
+                2.0 * (y * z + x * w),
+                1.0 - 2.0 * (x * x + y * y),
+            ],
         ];
         (m, v3(path(b, &["position"])))
     };
@@ -370,7 +414,9 @@ fn drum_path(scene: &Json, cable: &str) -> (f64, f64, f64) {
     let nodes = arr(path(cab, &["nodes"]));
     let (dn, wn, n2) = (&nodes[0], &nodes[1], &nodes[2]);
     assert!(
-        st(dn, "type") == "drum" && st(wn, "type") == "wrap" && ["via", "end"].contains(&st(n2, "type")),
+        st(dn, "type") == "drum"
+            && st(wn, "type") == "wrap"
+            && ["via", "end"].contains(&st(n2, "type")),
         "{cable}"
     );
     let (rd, pd) = pose(st(dn, "body"));
@@ -378,14 +424,28 @@ fn drum_path(scene: &Json, cable: &str) -> (f64, f64, f64) {
     let e1 = mv(&rd, v3(path(dn, &["ref"])));
     let e2 = cross(a, e1);
     let c = add(pd, mv(&rd, v3(path(dn, &["point"]))));
-    let (r, cz) = (num(path(dn, &["radius"])), num(path(dn, &["pitch"])) / (2.0 * PI));
+    let (r, cz) = (
+        num(path(dn, &["radius"])),
+        num(path(dn, &["pitch"])) / (2.0 * PI),
+    );
     let xs = r.hypot(cz);
-    let (anchor, wound, z0) = (num(path(dn, &["anchor"])), num(path(dn, &["wound"])), num(path(dn, &["z"])));
+    let (anchor, wound, z0) = (
+        num(path(dn, &["anchor"])),
+        num(path(dn, &["wound"])),
+        num(path(dn, &["z"])),
+    );
     let (rw, pw) = pose(st(wn, "body"));
     let cw = add(pw, mv(&rw, v3(path(wn, &["point"]))));
     let aw = mv(&rw, v3(path(wn, &["axis"])));
     let rr = num(path(wn, &["radius"]));
-    let f1 = cross(aw, if aw[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] });
+    let f1 = cross(
+        aw,
+        if aw[2].abs() < 0.9 {
+            [0.0, 0.0, 1.0]
+        } else {
+            [1.0, 0.0, 0.0]
+        },
+    );
     let f1 = scale(1.0 / norm(f1), f1);
     let f2 = cross(aw, f1);
     let (r2, p2) = pose(st(n2, "body"));
@@ -398,8 +458,10 @@ fn drum_path(scene: &Json, cable: &str) -> (f64, f64, f64) {
         // the turn: the one nearest the exporter's wound hint (the format's `wound`)
         let k = ((anchor + wound - psi) / (2.0 * PI)).round_ties_even();
         psi += 2.0 * PI * k;
-        let xp =
-            add(add(c, scale(r, add(scale(psi.cos(), e1), scale(psi.sin(), e2)))), scale(z0 + cz * (psi - anchor), a));
+        let xp = add(
+            add(c, scale(r, add(scale(psi.cos(), e1), scale(psi.sin(), e2)))),
+            scale(z0 + cz * (psi - anchor), a),
+        );
         (psi, xp)
     };
     let wrap = |p: [f64; 3]| -> ([f64; 3], f64) {
@@ -413,7 +475,13 @@ fn drum_path(scene: &Json, cable: &str) -> (f64, f64, f64) {
         let (ha, hb) = ((ra * ra - rr * rr).sqrt(), (rb * rb - rr * rr).sqrt());
         let flat = ha + rr * dth + hb;
         let zi = za + (zb - za) * ha / flat;
-        let t = add(add(cw, scale(rr, add(scale(tin.cos(), f1), scale(tin.sin(), f2)))), scale(zi, aw));
+        let t = add(
+            add(
+                cw,
+                scale(rr, add(scale(tin.cos(), f1), scale(tin.sin(), f2))),
+            ),
+            scale(zi, aw),
+        );
         (t, flat.hypot(zb - za))
     };
     let mut p = cw;
@@ -446,7 +514,10 @@ fn check_drum_paths(x: &R5) {
             let (w, fr, xs) = drum_path(&sc, cab);
             for (k, a) in [("wound", w), ("free", fr), ("xs", xs)] {
                 let b = num(path(v, &[k]));
-                assert!((a - b).abs() < 1e-12, "drum_path f {f} {cab} {k}: {a:e} here, {b:e} as frozen");
+                assert!(
+                    (a - b).abs() < 1e-12,
+                    "drum_path f {f} {cab} {k}: {a:e} here, {b:e} as frozen"
+                );
             }
         }
     }
@@ -500,30 +571,56 @@ fn phases(x: &R5, t_on: f64, off1: f64, press: f64, off2: f64, t_end: Option<f64
     let t = &r.t;
     let tol = seat_gap(r);
     let lock_i = r.idx("stops", "A.land_bottom|B.collar_top");
-    let home_i = [r.idx("stops", "Foot.lip_top|B.base"), r.idx("stops", "A.top|F.tip_under")];
+    let home_i = [
+        r.idx("stops", "Foot.lip_top|B.base"),
+        r.idx("stops", "A.top|F.tip_under"),
+    ];
     let i_on = searchsorted(t, t_on);
     let i_press = searchsorted(t, press);
     let gap = |j: usize| r.a("stop_gap").col(j);
     let t_lock = cross_time(t, &gap(lock_i), i_on, tol);
-    let homes: Vec<f64> = home_i.iter().filter_map(|&j| cross_time(t, &gap(j), i_press, tol)).collect();
+    let homes: Vec<f64> = home_i
+        .iter()
+        .filter_map(|&j| cross_time(t, &gap(j), i_press, tol))
+        .collect();
     let t_home = homes.iter().copied().reduce(f64::min);
     let drum = body(&r.scene, "Drum");
     let jz = nums(&arr(path(drum, &["inertia"]))[2])[2];
-    let mot = arr(path(&r.scene, &["drives"])).iter().find(|d| st(d, "type") == "motor").expect("a motor");
+    let mot = arr(path(&r.scene, &["drives"]))
+        .iter()
+        .find(|d| st(d, "type") == "motor")
+        .expect("a motor");
     let tau_m = jz * num(path(mot, &["noload_speed"])) / num(path(mot, &["stall_torque"]));
     let k = r.idx("dofs", "Drum");
-    let pos: Vec<f64> = r.dof("q", "Drum").iter().map(|q| q / x.motor("rad_per_count")).collect();
-    let (accel, full, ledge, ramp) =
-        (x.motor("accel"), x.motor("FULL_TRAVEL_COUNTS"), x.motor("LEDGE_WINDOW_COUNTS"), x.motor("RAMP_COUNTS"));
+    let pos: Vec<f64> = r
+        .dof("q", "Drum")
+        .iter()
+        .map(|q| q / x.motor("rad_per_count"))
+        .collect();
+    let (accel, full, ledge, ramp) = (
+        x.motor("accel"),
+        x.motor("FULL_TRAVEL_COUNTS"),
+        x.motor("LEDGE_WINDOW_COUNTS"),
+        x.motor("RAMP_COUNTS"),
+    );
     let ext = (0..t.len())
         .map(|i| {
-            t[i] > t_on + accel + SETTLE_TAU * tau_m && pos[i] < full - ledge - ramp && t[i] < t_lock.unwrap_or(off1)
+            t[i] > t_on + accel + SETTLE_TAU * tau_m
+                && pos[i] < full - ledge - ramp
+                && t[i] < t_lock.unwrap_or(off1)
         })
         .collect();
     let ret = (0..t.len())
-        .map(|i| t[i] > press + accel + SETTLE_TAU * tau_m && pos[i] > 2.0 * ramp && t[i] < t_home.unwrap_or(off2))
+        .map(|i| {
+            t[i] > press + accel + SETTLE_TAU * tau_m
+                && pos[i] > 2.0 * ramp
+                && t[i] < t_home.unwrap_or(off2)
+        })
         .collect();
-    let approach: Vec<f64> = pos.iter().map(|p| p - x.motor("HOME_APPROACH_COUNTS")).collect();
+    let approach: Vec<f64> = pos
+        .iter()
+        .map(|p| p - x.motor("HOME_APPROACH_COUNTS"))
+        .collect();
     let t_slow = cross_time(t, &approach, i_press, 0.0);
     let last = |v: f64| searchsorted(t, v - 1e-12) - 1;
     let i_end = t_end.map_or(t.len() - 1, last);
@@ -598,7 +695,10 @@ fn home_at(x: &R5, i: usize) -> Home {
 impl Home {
     fn flush(&self) -> Vec<(String, f64)> {
         let b = self.rise[0].1;
-        self.rise[1..].iter().map(|(k, v)| (format!("flush_{k}"), v - b)).collect()
+        self.rise[1..]
+            .iter()
+            .map(|(k, v)| (format!("flush_{k}"), v - b))
+            .collect()
     }
 }
 
@@ -606,7 +706,10 @@ impl Home {
 type Reading = Vec<(String, f64)>;
 
 fn rv(r: &Reading, k: &str) -> f64 {
-    r.iter().find(|(n, _)| n == k).unwrap_or_else(|| panic!("no reading {k}")).1
+    r.iter()
+        .find(|(n, _)| n == k)
+        .unwrap_or_else(|| panic!("no reading {k}"))
+        .1
 }
 
 /// _reading: the cycle's readings that a step can move.
@@ -614,7 +717,12 @@ fn reading(x: &R5, ph: &Ph) -> Reading {
     let r = &x.run;
     let t = &r.t;
     let h = home_at(x, r.t.len() - 1);
-    let tau: Vec<f64> = r.a("drive").col(ph.drum).iter().map(|v| v * ph.way).collect();
+    let tau: Vec<f64> = r
+        .a("drive")
+        .col(ph.drum)
+        .iter()
+        .map(|v| v * ph.way)
+        .collect();
     let (t_lock, t_home, t_slow) = (ph.t_lock.unwrap(), ph.t_home.unwrap(), ph.t_slow.unwrap());
     let lock: Vec<bool> = t.iter().map(|&v| v >= t_lock && v <= ph.off1).collect();
     let home: Vec<bool> = t.iter().map(|&v| v >= t_home).collect();
@@ -678,7 +786,11 @@ fn lock_two_sided(x: &R5, k: usize, tk: &Json, label: &str) -> Vec<String> {
     for (name, sec, j) in collar_stops(r) {
         let (g, f) = (r.a("stop_gap").at(k, j), r.a("stop_force").at(k, j));
         if sec == "B" {
-            println!("  {label} lock (t {:.3} s): {name} gap {:.4} mm, force {f:.3} N (seated)", r.t[k], g * 1e3);
+            println!(
+                "  {label} lock (t {:.3} s): {name} gap {:.4} mm, force {f:.3} N (seated)",
+                r.t[k],
+                g * 1e3
+            );
             if !(g < tol && f > 0.0) {
                 bad.push(name);
             }
@@ -707,7 +819,11 @@ fn stroke_angle() -> f64 {
 /// (i, w): the frame in `range` before the drum has turned `ang`, and the
 /// weight to it (_f1_frame).
 fn f1_frame(q: &[f64], way: f64, ang: f64, range: std::ops::Range<usize>) -> (usize, f64) {
-    let i = range.clone().find(|&k| way * q[k] >= ang.abs()).expect("the drum turns the stroke") - 1;
+    let i = range
+        .clone()
+        .find(|&k| way * q[k] >= ang.abs())
+        .expect("the drum turns the stroke")
+        - 1;
     (i, (ang.abs() - way * q[i]) / (way * (q[i + 1] - q[i])))
 }
 
@@ -726,7 +842,11 @@ fn windings_check(x: &R5, i0: usize, i: usize, w: f64, label: &str) -> Vec<Strin
         let sg = if kind == "S" { 1.0 } else { -1.0 };
         let geo = sg * geo_of(&lay0, &lay1, &cab);
         let got = sg * (p[i0] - at(&p, i, w));
-        let mech = if kind == "S" { x.l("drum_payout") } else { x.l("drive_intake") } * 1e-3;
+        let mech = if kind == "S" {
+            x.l("drum_payout")
+        } else {
+            x.l("drive_intake")
+        } * 1e-3;
         println!(
             "  {label}{cab}: run {:.4} mm; mechanics {:.4} ({:+.4}); geometry {:.4} ({:+.4})",
             got * 1e3,
@@ -751,8 +871,9 @@ fn string_slacks(r: &Run, i: usize, w: f64) -> Vec<(String, f64)> {
         .into_iter()
         .map(|cab| {
             let ks = segs_with(r, &format!("{cab}:"));
-            let s: Vec<f64> =
-                (0..r.t.len()).map(|k| row_sum(r, "rest", k, &ks) - row_sum(r, "length", k, &ks)).collect();
+            let s: Vec<f64> = (0..r.t.len())
+                .map(|k| row_sum(r, "rest", k, &ks) - row_sum(r, "length", k, &ks))
+                .collect();
             let v = if w == 0.0 { s[i] } else { at(&s, i, w) };
             (cab, v)
         })
@@ -815,7 +936,11 @@ fn test_5_1_cascade() {
     let z = rise(&x);
     let off = in_step(&z);
     let i = argmax(&off);
-    println!("\n  in step: worst {:.4} mm at t {:.4} s", off[i] * 1e3, r.t[i]);
+    println!(
+        "\n  in step: worst {:.4} mm at t {:.4} s",
+        off[i] * 1e3,
+        r.t[i]
+    );
     assert!(vmax(&off) < IN_STEP);
     let e = stroke_end(&x);
     let (l0, l1) = (lengths(&x.ex, "0"), lengths(&x.ex, "1"));
@@ -823,12 +948,19 @@ fn test_5_1_cascade() {
     let secs = x.secs();
     let cruise: Vec<bool> = (0..r.t.len()).map(|k| k <= e).collect();
     let roles = |cab: &str| -> Vec<String> {
-        arr(path(ans, &["roles", cab])).iter().map(|v| v.as_str().unwrap().to_string()).collect()
+        arr(path(ans, &["roles", cab]))
+            .iter()
+            .map(|v| v.as_str().unwrap().to_string())
+            .collect()
     };
     let run_of = |cab: &str| -> Vec<(String, String)> {
         roles(cab)
             .into_iter()
-            .zip(arr(path(ans, &["runs", cab])).iter().map(|v| v.as_str().unwrap().to_string()))
+            .zip(
+                arr(path(ans, &["runs", cab]))
+                    .iter()
+                    .map(|v| v.as_str().unwrap().to_string()),
+            )
             .collect()
     };
     let tmax = |cab: &str, rl: &[String]| -> f64 {
@@ -836,24 +968,43 @@ fn test_5_1_cascade() {
         rl.iter()
             .map(|ro| {
                 let j = all.iter().position(|a| a == ro).unwrap();
-                max_masked(r, "tension", &cruise, &[r.idx("segments", &format!("{cab}:{j}"))])
+                max_masked(
+                    r,
+                    "tension",
+                    &cruise,
+                    &[r.idx("segments", &format!("{cab}:{j}"))],
+                )
             })
             .fold(f64::NEG_INFINITY, f64::max)
     };
-    let drive: Vec<String> = run_of("ACE_0").into_iter().filter(|(_, u)| u == "drive#0").map(|(ro, _)| ro).collect();
+    let drive: Vec<String> = run_of("ACE_0")
+        .into_iter()
+        .filter(|(_, u)| u == "drive#0")
+        .map(|(ro, _)| ro)
+        .collect();
     let mut want: Vec<(String, f64)> = vec![("B".into(), x.l("travel") * 1e-3)];
-    let mut tol: Vec<(String, f64)> =
-        vec![("B".into(), tmax("ACE_0", &drive) / ea * drive.iter().map(|d| l0("ACE_0", d)).sum::<f64>() / 2.0)];
+    let mut tol: Vec<(String, f64)> = vec![(
+        "B".into(),
+        tmax("ACE_0", &drive) / ea * drive.iter().map(|d| l0("ACE_0", d)).sum::<f64>() / 2.0,
+    )];
     let mut take: Vec<(String, f64)> = Vec::new();
     let g = |v: &[(String, f64)], k: &str| v.iter().find(|(n, _)| n == k).unwrap().1;
     for k in 2..secs.len() {
         let (lo, hi) = (&secs[k - 2], &secs[k]);
         let cab = if k % 2 == 0 { "ACE_0" } else { "BDF_0" };
-        let rl: Vec<String> =
-            run_of(cab).into_iter().filter(|(_, u)| *u == format!("{lo}{hi}#0")).map(|(ro, _)| ro).collect();
-        let tk = rl.iter().map(|ro| l0(cab, ro)).sum::<f64>() - rl.iter().map(|ro| l1(cab, ro)).sum::<f64>();
+        let rl: Vec<String> = run_of(cab)
+            .into_iter()
+            .filter(|(_, u)| *u == format!("{lo}{hi}#0"))
+            .map(|(ro, _)| ro)
+            .collect();
+        let tk = rl.iter().map(|ro| l0(cab, ro)).sum::<f64>()
+            - rl.iter().map(|ro| l1(cab, ro)).sum::<f64>();
         take.push((hi.clone(), tk));
-        let prev = if k == 2 { "B".to_string() } else { format!("{}-{}", secs[k - 1], secs[k - 2]) };
+        let prev = if k == 2 {
+            "B".to_string()
+        } else {
+            format!("{}-{}", secs[k - 1], secs[k - 2])
+        };
         let key = format!("{hi}-{}", secs[k - 1]);
         let w = g(&want, &prev) - tk;
         let t = g(&tol, &prev) + tmax(cab, &rl) / ea * rl.iter().map(|ro| l0(cab, ro)).sum::<f64>();
@@ -862,10 +1013,16 @@ fn test_5_1_cascade() {
     }
     let mut got: Vec<(String, f64)> = vec![("B".into(), zof(&z, "B")[e])];
     for k in 2..secs.len() {
-        got.push((format!("{}-{}", secs[k], secs[k - 1]), zof(&z, &secs[k])[e] - zof(&z, &secs[k - 1])[e]));
+        got.push((
+            format!("{}-{}", secs[k], secs[k - 1]),
+            zof(&z, &secs[k])[e] - zof(&z, &secs[k - 1])[e],
+        ));
     }
     for (k, w) in &want {
-        let tk = take.iter().find(|(n, _)| Some(n.as_str()) == k.split('-').next()).map_or(0.0, |v| v.1);
+        let tk = take
+            .iter()
+            .find(|(n, _)| Some(n.as_str()) == k.split('-').next())
+            .map_or(0.0, |v| v.1);
         println!(
             "  stroke's end {k}: {:.4} mm, predicted {:.4} (take-up {:.4}), within {:.4}: {:+.4}",
             g(&got, k) * 1e3,
@@ -880,7 +1037,10 @@ fn test_5_1_cascade() {
     }
     let t0 = num(path(ans, &["stroke", "t0"]));
     let pre: Vec<bool> = r.t.iter().map(|&t| t < t0 - 1e-12).collect();
-    let moved = z.iter().map(|(_, v)| amax(&pick(v, &pre))).fold(0.0, f64::max);
+    let moved = z
+        .iter()
+        .map(|(_, v)| amax(&pick(v, &pre)))
+        .fold(0.0, f64::max);
     assert!(moved < 1e-9);
 }
 
@@ -920,11 +1080,15 @@ fn test_5_1_seat() {
 /// Variant lock_shim (run with `--no-check`: ruling 3, the module's doc).
 #[test]
 fn test_5_1_lock_shim() {
-    let Some(x) = single("stroke_lock_shim") else { return };
+    let Some(x) = single("stroke_lock_shim") else {
+        return;
+    };
     let r = &x.run;
     let tol = seat_gap(r);
     let n = r.t.len() - 1;
-    println!("\n  {LOCK_SHIM} (run with --no-check: its collar_top guides are off the meshes, refused by design)");
+    println!(
+        "\n  {LOCK_SHIM} (run with --no-check: its collar_top guides are off the meshes, refused by design)"
+    );
     let mut bad = Vec::new();
     for (name, _, j) in collar_stops(r) {
         let (g, f) = (r.a("stop_gap").at(n, j), r.a("stop_force").at(n, j));
@@ -933,7 +1097,11 @@ fn test_5_1_lock_shim() {
             bad.push(name);
         }
     }
-    assert!(bad.is_empty(), "collars off their stops at the lock (gap over {:.4} mm): {bad:?}", tol * 1e3);
+    assert!(
+        bad.is_empty(),
+        "collars off their stops at the lock (gap over {:.4} mm): {bad:?}",
+        tol * 1e3
+    );
 }
 
 #[test]
@@ -955,7 +1123,11 @@ fn test_5_1_string_slack() {
     let ext: Vec<bool> = r.t.iter().map(|&t| t >= t0 && t <= te).collect();
     let ts = max_masked(r, "tension", &ext, &segs_with(r, "S_"));
     let hub = x.l("run_hub_tension");
-    println!("\n  strings through the extension: at most {:.3} mN (bound {:.3})", ts * 1e3, STRING_SLACK * hub * 1e3);
+    println!(
+        "\n  strings through the extension: at most {:.3} mN (bound {:.3})",
+        ts * 1e3,
+        STRING_SLACK * hub * 1e3
+    );
     let z = rise(&x);
     let secs = x.secs();
     let short = (x.l("n") - 1.0) * x.l("travel") * 1e-3 - zof(&z, secs.last().unwrap())[e];
@@ -1023,7 +1195,11 @@ fn test_5_2_cascade() {
     let z = rise(&x);
     let off = in_step(&z);
     let i = argmax(&off);
-    println!("\n  in step: worst {:.4} mm at t {:.4} s", off[i] * 1e3, x.run.t[i]);
+    println!(
+        "\n  in step: worst {:.4} mm at t {:.4} s",
+        off[i] * 1e3,
+        x.run.t[i]
+    );
     let bad = lock_two_sided(&x, ph.i_off1, path(&x.ex, &["lock_take_up_joint_drag"]), "");
     assert!(vmax(&off) < IN_STEP);
     assert!(bad.is_empty(), "the lock not as designed: {bad:?}");
@@ -1037,7 +1213,10 @@ fn test_5_2_windings() {
     let q = r.dof("q", "Drum");
     let (i, w) = f1_frame(&q, ph.way, stroke_angle(), 0..q.len());
     let mut bad = windings_check(&x, 0, i, w, "");
-    let ext: Vec<bool> = r.t.iter().map(|&t| t > ph.t_on && t <= ph.t_lock.unwrap()).collect();
+    let ext: Vec<bool> =
+        r.t.iter()
+            .map(|&t| t > ph.t_on && t <= ph.t_lock.unwrap())
+            .collect();
     let ts = max_masked(r, "tension", &ext, &segs_with(r, "S_"));
     let hub = x.l("run_hub_tension");
     println!(
@@ -1064,7 +1243,12 @@ fn test_5_2_windings() {
 fn test_5_2_statics() {
     let Some((x, ph)) = cycle_run() else { return };
     let r = &x.run;
-    let tau: Vec<f64> = r.a("drive").col(ph.drum).iter().map(|v| v * ph.way).collect();
+    let tau: Vec<f64> = r
+        .a("drive")
+        .col(ph.drum)
+        .iter()
+        .map(|v| v * ph.way)
+        .collect();
     let t_ext = mean(&pick(&tau, &ph.ext));
     let t_ret = -mean(&pick(&tau, &ph.ret));
     let tc = all_cols(r, "tension");
@@ -1093,7 +1277,10 @@ fn test_5_2_statics() {
     );
     // the motor's own torque only while it is powered (with the power cut the drum's drive is the no-back's)
     let t = &r.t;
-    let on: Vec<bool> = t.iter().map(|&v| (v > ph.t_on && v <= ph.off1) || (v > ph.press && v <= ph.off2)).collect();
+    let on: Vec<bool> = t
+        .iter()
+        .map(|&v| (v > ph.t_on && v <= ph.off1) || (v > ph.press && v <= ph.off2))
+        .collect();
     let drive = r.a("drive").col(ph.drum);
     let mpk = amax(&pick(&drive, &on));
     let hold = amax(&pick(&drive, &on.iter().map(|b| !b).collect::<Vec<_>>()));
@@ -1115,7 +1302,9 @@ fn rich(a: f64, b: f64) -> f64 {
 
 #[test]
 fn test_5_2_timing() {
-    let (Some((x, ph)), Some((y, phy))) = (cycle_run(), cycle_half_run()) else { return };
+    let (Some((x, ph)), Some((y, phy))) = (cycle_run(), cycle_half_run()) else {
+        return;
+    };
     assert_eq!(scene_step(&y.run), CYCLE_STEP / 2.0);
     let (a, b) = (reading(&x, &ph), reading(&y, &phy));
     let t_ext = rich(rv(&a, "extension"), rv(&b, "extension"));
@@ -1167,23 +1356,43 @@ fn gravity_z(sc: &Json) -> f64 {
 
 #[test]
 fn test_5_2_home() {
-    let (Some((x, ph)), Some((y, phy))) = (cycle_run(), cycle_half_run()) else { return };
+    let (Some((x, ph)), Some((y, phy))) = (cycle_run(), cycle_half_run()) else {
+        return;
+    };
     let (a, b) = (reading(&x, &ph), reading(&y, &phy));
     let keys: Vec<String> = std::iter::once("lip".to_string())
-        .chain(a.iter().filter(|(k, _)| k.starts_with("flush")).map(|(k, _)| k.clone()))
+        .chain(
+            a.iter()
+                .filter(|(k, _)| k.starts_with("flush"))
+                .map(|(k, _)| k.clone()),
+        )
         .collect();
-    let conv: Vec<(String, f64)> = keys.iter().map(|k| (k.clone(), rich(rv(&a, k), rv(&b, k)))).collect();
+    let conv: Vec<(String, f64)> = keys
+        .iter()
+        .map(|k| (k.clone(), rich(rv(&a, k), rv(&b, k))))
+        .collect();
     println!("\n  home (mm)    1 ms    0.5 ms   converged");
     for k in &keys {
-        println!("  {k:10} {:9.4} {:9.4} {:9.4}", rv(&a, k) * 1e3, rv(&b, k) * 1e3, rv(&conv, k) * 1e3);
+        println!(
+            "  {k:10} {:9.4} {:9.4} {:9.4}",
+            rv(&a, k) * 1e3,
+            rv(&b, k) * 1e3,
+            rv(&conv, k) * 1e3
+        );
     }
-    let worst = keys[1..].iter().max_by(|p, q| rv(&conv, p).abs().total_cmp(&rv(&conv, q).abs())).unwrap();
+    let worst = keys[1..]
+        .iter()
+        .max_by(|p, q| rv(&conv, p).abs().total_cmp(&rv(&conv, q).abs()))
+        .unwrap();
     let mut bad = Vec::new();
     for (z, p) in [(&x, &ph), (&y, &phy)] {
         let r = &z.run;
         let h = home_at(z, r.t.len() - 1);
         let sk = segs_with(r, "S_");
-        let ts = sk.iter().map(|&j| h.tension[j]).fold(f64::NEG_INFINITY, f64::max);
+        let ts = sk
+            .iter()
+            .map(|&j| h.tension[j])
+            .fold(f64::NEG_INFINITY, f64::max);
         let held = h.force[p.home_i[0]] + h.force[p.home_i[1]];
         let ip = inpull(r, r.t.len() - 1, true);
         println!(
@@ -1209,7 +1418,12 @@ fn test_5_2_routes() {
     for e in x.run.events.iter().take(12) {
         println!("  {e:?}");
     }
-    let other: Vec<&Event> = x.run.events.iter().filter(|e| !explained_unwrap(e, dc, |t| t > ph.press)).collect();
+    let other: Vec<&Event> = x
+        .run
+        .events
+        .iter()
+        .filter(|e| !explained_unwrap(e, dc, |t| t > ph.press))
+        .collect();
     assert!(other.is_empty(), "{other:?}");
 }
 
@@ -1218,12 +1432,16 @@ fn test_5_2_routes() {
 fn scene_at_step(name: &str, h: f64, dir: &Path) -> PathBuf {
     let src = l5_dir(name).unwrap();
     let mut sc = read_json(&src.join("scene.json"));
-    let Json::Object(top) = &mut sc else { panic!("a scene") };
+    let Json::Object(top) = &mut sc else {
+        panic!("a scene")
+    };
     for (k, v) in top.iter_mut() {
         if k == "bodies" {
             let Json::Array(bs) = v else { panic!("bodies") };
             for b in bs {
-                let Json::Object(kv) = b else { panic!("a body") };
+                let Json::Object(kv) = b else {
+                    panic!("a body")
+                };
                 for (bk, bv) in kv.iter_mut() {
                     if let (true, Json::Str(m)) = (bk == "mesh", &*bv) {
                         *bv = Json::Str(src.join(m).canonicalize().unwrap().display().to_string());
@@ -1232,9 +1450,16 @@ fn scene_at_step(name: &str, h: f64, dir: &Path) -> PathBuf {
             }
         }
         if k == "tendons" {
-            let Json::Object(tk) = v else { panic!("tendons") };
-            let (_, s) = tk.iter_mut().find(|(n, _)| n == "settings").expect("settings");
-            let Json::Object(sk) = s else { panic!("settings") };
+            let Json::Object(tk) = v else {
+                panic!("tendons")
+            };
+            let (_, s) = tk
+                .iter_mut()
+                .find(|(n, _)| n == "settings")
+                .expect("settings");
+            let Json::Object(sk) = s else {
+                panic!("settings")
+            };
             sk.iter_mut().find(|(n, _)| n == "step").expect("step").1 = Json::Float(h);
         }
     }
@@ -1261,7 +1486,10 @@ fn test_5_2_step() {
         let (mut runs, _) = run_scenes(&format!("l5_step_{k}"), &[sc], &["--duration", &dur], 1);
         let r = runs.remove(0);
         let n = r.t.len() - 1;
-        assert!((r.t[n] - STEP_WINDOW).abs() < 1e-12, "the run ends at STEP_WINDOW");
+        assert!(
+            (r.t[n] - STEP_WINDOW).abs() < 1e-12,
+            "the run ends at STEP_WINDOW"
+        );
         let q = r.a("q").row(n).to_vec();
         let tq = r.a("drive").at(n, r.idx("dofs", "Drum"));
         assert_eq!(r.names("dofs").last().map(String::as_str), Some("Drum"));
@@ -1282,15 +1510,29 @@ fn test_5_2_step() {
 
 #[test]
 fn test_5_2_half_step() {
-    let (Some((x, ph)), Some((y, phy))) = (cycle_run(), cycle_half_run()) else { return };
+    let (Some((x, ph)), Some((y, phy))) = (cycle_run(), cycle_half_run()) else {
+        return;
+    };
     let (a, b) = (reading(&x, &ph), reading(&y, &phy));
     for (k, v) in &a {
-        println!("  {k:12} {v:12.6e} {:12.6e} ({:+.3e})", rv(&b, k), rv(&b, k) - v);
+        println!(
+            "  {k:12} {v:12.6e} {:12.6e} ({:+.3e})",
+            rv(&b, k),
+            rv(&b, k) - v
+        );
     }
     for k in ["to_slow", "slow"] {
-        println!("  {k}: {:+.3} % a halving", (rv(&b, k) / rv(&a, k) - 1.0) * 100.0);
+        println!(
+            "  {k}: {:+.3} % a halving",
+            (rv(&b, k) / rv(&a, k) - 1.0) * 100.0
+        );
     }
-    println!("  half step: {} steps, wall {:.1} s, events {}", y.run.steps, y.run.wall, y.run.events.len());
+    println!(
+        "  half step: {} steps, wall {:.1} s, events {}",
+        y.run.steps,
+        y.run.wall,
+        y.run.events.len()
+    );
     for k in ["extension", "retraction"] {
         assert!((rv(&b, k) / rv(&a, k) - 1.0).abs() < TIME_STEP_TOL, "{k}");
     }
@@ -1306,7 +1548,9 @@ fn test_5_2_half_step() {
 
 #[test]
 fn test_5_2_runtime() {
-    let (Some((x, _)), Some((y, _))) = (cycle_run(), cycle_half_run()) else { return };
+    let (Some((x, _)), Some((y, _))) = (cycle_run(), cycle_half_run()) else {
+        return;
+    };
     for (nm, z) in [("design 1 ms", &x), ("design 0.5 ms", &y)] {
         let r = &z.run;
         println!(
@@ -1336,12 +1580,29 @@ fn test_5_2r_richardson() {
         );
     }
     assert!(errs[1] < RICH_GAIN * (euler(0.005) - exact).abs());
-    assert!(3.0 < errs[0] / errs[1] && errs[0] / errs[1] < 5.0 && 3.0 < errs[1] / errs[2] && errs[1] / errs[2] < 5.0);
+    assert!(
+        3.0 < errs[0] / errs[1]
+            && errs[0] / errs[1] < 5.0
+            && 3.0 < errs[1] / errs[2]
+            && errs[1] / errs[2] < 5.0
+    );
     let c = 0.3;
     assert!((rich(exact + c * 0.01, exact + c * 0.005) - exact).abs() < 1e-15);
-    assert!((richardson(exact + c * 0.01f64.powi(2), exact + c * 0.005f64.powi(2), 2.0, 2) - exact).abs() < 1e-15);
+    assert!(
+        (richardson(
+            exact + c * 0.01f64.powi(2),
+            exact + c * 0.005f64.powi(2),
+            2.0,
+            2
+        ) - exact)
+            .abs()
+            < 1e-15
+    );
     // the Python helper took dicts and arrays elementwise: here each element is a scalar call
-    let d: Vec<f64> = [(1.0, 0.5), (1.0, 0.5), (2.0, 1.0)].iter().map(|(a, b)| rich(*a, *b)).collect();
+    let d: Vec<f64> = [(1.0, 0.5), (1.0, 0.5), (2.0, 1.0)]
+        .iter()
+        .map(|(a, b)| rich(*a, *b))
+        .collect();
     assert!(d[0] == 0.0 && d[1..].iter().all(|v| v.abs() < 1e-8));
 }
 
@@ -1353,7 +1614,10 @@ fn design_layout() -> Option<R5> {
     let ex = read_json(&dir.join("expected.json"));
     check_tolerances(&ex);
     // no run: the 5.D checks read the design alone; the run handle is the cached cycle's when one exists
-    Some(R5 { run: Arc::new(empty_run()), ex })
+    Some(R5 {
+        run: Arc::new(empty_run()),
+        ex,
+    })
 }
 
 fn empty_run() -> Run {
@@ -1405,8 +1669,16 @@ fn test_5_d_winding_fit() {
         }
     }
     // mechanics' windings_at at f 1 is the layout's own drum_payout / drive_intake (the freeze's)
-    same("payout at f 1", num(path(&d, &["windings_at", "1", "payout"])), x.l("drum_payout"));
-    same("intake at f 1", num(path(&d, &["windings_at", "1", "intake"])), x.l("drive_intake"));
+    same(
+        "payout at f 1",
+        num(path(&d, &["windings_at", "1", "payout"])),
+        x.l("drum_payout"),
+    );
+    same(
+        "intake at f 1",
+        num(path(&d, &["windings_at", "1", "intake"])),
+        x.l("drive_intake"),
+    );
     assert!(bad.is_empty(), "{bad:?}");
 }
 
@@ -1429,7 +1701,11 @@ fn unwrap(a: &[f64]) -> Vec<f64> {
 #[test]
 fn test_5_d_spare_groove() {
     let Some(x) = design_layout() else { return };
-    let (dia, pitch, spare) = (x.p("string_diameter"), x.p("drum_groove_pitch"), x.p("drum_spare_turns"));
+    let (dia, pitch, spare) = (
+        x.p("string_diameter"),
+        x.p("drum_groove_pitch"),
+        x.p("drum_spare_turns"),
+    );
     let turns = x.l("turns");
     let rw = x.l("r_w");
     let mut bad = Vec::new();
@@ -1448,7 +1724,11 @@ fn test_5_d_spare_groove() {
     let d = design();
     let w1 = arr(path(&d, &["blade_windings_f1"]));
     for (i, (&(z0, z1), pts)) in zones.iter().zip(w1).enumerate() {
-        let coil: Vec<[f64; 3]> = arr(pts).iter().map(v3).filter(|p| (p[0].hypot(p[1]) - rw).abs() < 1e-9).collect();
+        let coil: Vec<[f64; 3]> = arr(pts)
+            .iter()
+            .map(v3)
+            .filter(|p| (p[0].hypot(p[1]) - rw).abs() < 1e-9)
+            .collect();
         let ang = unwrap(&coil.iter().map(|p| p[1].atan2(p[0])).collect::<Vec<_>>());
         let turned = (ang[ang.len() - 1] - ang[0]).abs() / (2.0 * PI);
         let zs: Vec<f64> = coil.iter().map(|p| p[2]).collect();
@@ -1466,7 +1746,10 @@ fn test_5_d_spare_groove() {
         for c in arr(path(&sc, &["tendons", "cables"])) {
             if st(c, "name").starts_with("S_") {
                 let got = num(path(&arr(path(c, &["nodes"]))[0], &["wound"])).abs() / (2.0 * PI);
-                println!("  f {f} {}: drum node wound {got:.6} turns (want {want:.6})", st(c, "name"));
+                println!(
+                    "  f {f} {}: drum node wound {got:.6} turns (want {want:.6})",
+                    st(c, "name")
+                );
                 if (got - want).abs() >= 1e-6 {
                     bad.push(format!("node {f} {}", st(c, "name")));
                 }
@@ -1485,7 +1768,13 @@ fn test_5_d_home_faces() {
     let r = run_once(&lay("0"), &[]);
     let secs = x.secs();
     let lip = r.a("stop_gap").at(0, r.idx("stops", "Foot.lip_top|B.base"));
-    let tip = r.a("stop_gap").at(0, r.idx("stops", &format!("A.top|{}.tip_under", secs.last().unwrap())));
+    let tip = r.a("stop_gap").at(
+        0,
+        r.idx(
+            "stops",
+            &format!("A.top|{}.tip_under", secs.last().unwrap()),
+        ),
+    );
     let want_tip = (x.l("n") - 1.0) * x.l("home_overtravel") + x.p("home_flush_tolerance");
     println!(
         "\n  f 0: B's base {:.6} mm over the lip (L.home_overtravel {}); the tip {:.6} mm over A's top (L.tip_clearance {}, derived {want_tip})",
@@ -1513,18 +1802,26 @@ fn test_5_d_firmware() {
         .collect();
     let fv = |k: &str| num(path(&d, &["firmware_value", k]));
     // the firmware's values as the exporter's motor schedule carries them (the frozen scene's)
-    for k in ["HOME_PWM", "LOCK_PWM", "HOME_BACKOFF_COUNTS", "HOME_APPROACH_COUNTS", "RAMP_COUNTS"] {
+    for k in [
+        "HOME_PWM",
+        "LOCK_PWM",
+        "HOME_BACKOFF_COUNTS",
+        "HOME_APPROACH_COUNTS",
+        "RAMP_COUNTS",
+    ] {
         same(k, fv(k), num(path(&x.ex, &["exporter", "motor", k])));
     }
     let (w0, ts) = (x.l("motor_noload_speed"), x.l("motor_tau_stall"));
     let u = fv("HOME_PWM") / fv("LOCK_PWM");
     let w = w0 * (u - x.l("noback_drag") / ts);
     let e = 0.5 * x.l("motor_inertia") * w * w;
-    let e_max = x.p("joint_friction") * x.p("home_impact_share") * x.p("home_seat_tolerance") * 1e-3;
+    let e_max =
+        x.p("joint_friction") * x.p("home_impact_share") * x.p("home_seat_tolerance") * 1e-3;
     let rad = 2.0 * PI / x.p("motor_encoder_counts_per_rev");
     let floor = 2.0 * rad / (x.p("stall_ms") * 1e-3);
     let t_stall = u * ts / (x.l("r_w") * 1e-3) / x.p("blade_string_count");
-    let t_held = t_stall - fv("HOME_BACKOFF_COUNTS") * rad * x.l("r_w") * 1e-3 * x.l("string_stiffness");
+    let t_held =
+        t_stall - fv("HOME_BACKOFF_COUNTS") * rad * x.l("r_w") * 1e-3 * x.l("string_stiffness");
     println!(
         "\n  config.h stale: {stale:?}\n  HOME_PWM {}: {w:.4} rad/s, landing energy {:.3} uJ against {:.3} uJ; stall test floor {floor:.4} \
          rad/s; strings at the slow stall {t_stall:.4} N, held {t_held:.4} N against the LED spring {:.4} N",
@@ -1581,7 +1878,9 @@ fn test_5_3_give_model() {
 
 #[test]
 fn test_5_3_give() {
-    let (Some(x), Some(s)) = (single("push"), single("push_lock_shim")) else { return };
+    let (Some(x), Some(s)) = (single("push"), single("push_lock_shim")) else {
+        return;
+    };
     let want = x.l("tip_hit_give") * 1e-3;
     let mut gv = Vec::new();
     for (nm, z) in [("design", &x), (LOCK_SHIM, &s)] {
@@ -1598,19 +1897,30 @@ fn test_5_3_give() {
         assert!(0.0 < g && g < (1.0 + GIVE_TOL) * want);
     }
     let rel = gv[0] / gv[1] - 1.0;
-    println!("  the play's cost: {:+.3} % (bound {:.0} %)", rel * 100.0, PLAY_GIVE_TOL * 100.0);
+    println!(
+        "  the play's cost: {:+.3} % (bound {:.0} %)",
+        rel * 100.0,
+        PLAY_GIVE_TOL * 100.0
+    );
     assert!(rel.abs() < PLAY_GIVE_TOL);
 }
 
 #[test]
 fn test_5_3_return() {
-    let (Some(x), Some(s)) = (single("push"), single("push_lock_shim")) else { return };
+    let (Some(x), Some(s)) = (single("push"), single("push_lock_shim")) else {
+        return;
+    };
     for (nm, z) in [("design", &x), (LOCK_SHIM, &s)] {
         let r = &z.run;
         let (_, back, fr) = give(z);
         let lock = r.idx("stops", "A.land_bottom|B.collar_top");
         let qd = r.dof("q", "Drum");
-        let moved = amax(&qd[fr.pre..].iter().map(|v| v - qd[fr.pre]).collect::<Vec<_>>());
+        let moved = amax(
+            &qd[fr.pre..]
+                .iter()
+                .map(|v| v - qd[fr.pre])
+                .collect::<Vec<_>>(),
+        );
         let n = r.t.len() - 1;
         let (g, f) = (r.a("stop_gap").at(n, lock), r.a("stop_force").at(n, lock));
         println!(
@@ -1640,7 +1950,10 @@ fn test_5_3_load_path() {
             bad.push(nm.clone());
         }
     }
-    let ts = segs_with(r, "S_").iter().map(|&j| r.a("tension").at(i, j)).fold(f64::NEG_INFINITY, f64::max);
+    let ts = segs_with(r, "S_")
+        .iter()
+        .map(|&j| r.a("tension").at(i, j))
+        .fold(f64::NEG_INFINITY, f64::max);
     println!("  strings: at most {ts:.3e} N");
     if ts >= NO_LOAD {
         bad.push("strings".into());
@@ -1655,7 +1968,10 @@ fn test_5_3_load_path() {
         bad.push("no-back".into());
     }
     for (ch, got, want) in chains_at(&x, i) {
-        println!("  chain {ch}: peak {got:.3} N, L.chain_peak {want:.3} ({:+.1} %)", (got / want - 1.0) * 100.0);
+        println!(
+            "  chain {ch}: peak {got:.3} N, L.chain_peak {want:.3} ({:+.1} %)",
+            (got / want - 1.0) * 100.0
+        );
         if (got / want - 1.0).abs() >= STAT_TOL {
             bad.push(ch);
         }
@@ -1671,7 +1987,11 @@ fn test_5_3_load_path() {
 
 #[test]
 fn test_5_3_routes() {
-    let (Some(x), Some(s), Some(m)) = (single("push"), single("push_lock_shim"), single("push_mu0")) else { return };
+    let (Some(x), Some(s), Some(m)) =
+        (single("push"), single("push_lock_shim"), single("push_mu0"))
+    else {
+        return;
+    };
     for (nm, z) in [("design", &x), (LOCK_SHIM, &s), ("frictionless", &m)] {
         for e in z.run.events.iter().take(6) {
             println!("  {nm}: {e:?}");
@@ -1682,10 +2002,17 @@ fn test_5_3_routes() {
 
 #[test]
 fn test_5_3_runtime() {
-    let (Some(x), Some(s), Some(m)) = (single("push"), single("push_lock_shim"), single("push_mu0")) else { return };
+    let (Some(x), Some(s), Some(m)) =
+        (single("push"), single("push_lock_shim"), single("push_mu0"))
+    else {
+        return;
+    };
     for (nm, z) in [("design", &x), (LOCK_SHIM, &s), ("frictionless", &m)] {
         let r = &z.run;
-        println!("\n  {nm}: {} steps; wall {:.1} s; Newton {}, halvings {}", r.steps, r.wall, r.newton, r.halvings);
+        println!(
+            "\n  {nm}: {} steps; wall {:.1} s; Newton {}, halvings {}",
+            r.steps, r.wall, r.newton, r.halvings
+        );
         assert!(r.wall < RUNTIME_CPU, "{nm}");
     }
 }
@@ -1711,7 +2038,11 @@ fn cycles_runs() -> Option<Cycles> {
     assert_eq!(scene_step(&half.run), CYCLE_STEP / 2.0);
     assert_eq!(arr(path(full.ans(), &["cycles"])).len(), CYCLES);
     let (pf, ph) = (cycles_phases(&full), cycles_phases(&half));
-    Some(Cycles { full: (full, pf), half: (half, ph), wall: *wall })
+    Some(Cycles {
+        full: (full, pf),
+        half: (half, ph),
+        wall: *wall,
+    })
 }
 
 /// The frames under a push (its ramp in to the end of its hold after).
@@ -1735,7 +2066,11 @@ fn test_5_4_cascade() {
     for (key, (x, cyc)) in [("full", &c.full), ("half", &c.half)] {
         let off_all = in_step(&rise(x));
         let p = pushing(x);
-        let off: Vec<f64> = off_all.iter().zip(&p).map(|(o, &q)| if q { 0.0 } else { *o }).collect();
+        let off: Vec<f64> = off_all
+            .iter()
+            .zip(&p)
+            .map(|(o, &q)| if q { 0.0 } else { *o })
+            .collect();
         let i = argmax(&off);
         println!(
             "\n  {key}: in step worst {:.4} mm at t {:.4} s (under the pushes {:.4} mm, A.5's)",
@@ -1769,7 +2104,12 @@ fn test_5_4_windings() {
     let ang = stroke_angle();
     let sk = segs_with(r, "S_");
     let drums = r.names("drums");
-    let sdr: Vec<usize> = drums.iter().enumerate().filter(|(_, d)| d.starts_with("S_")).map(|(m, _)| m).collect();
+    let sdr: Vec<usize> = drums
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| d.starts_with("S_"))
+        .map(|(m, _)| m)
+        .collect();
     let hub = x.l("run_hub_tension");
     let bias = x.l("string_bias");
     let mut bad = Vec::new();
@@ -1777,7 +2117,11 @@ fn test_5_4_windings() {
         let q = r.dof("q", "Drum");
         let (i, w) = f1_frame(&q, ph.way, ang, ph.i_on..ph.i_off1);
         let label = format!("cycle {}: ", n + 1);
-        bad.extend(windings_check(x, ph.i_on, i, w, &label).into_iter().map(|b| format!("{} {b}", n + 1)));
+        bad.extend(
+            windings_check(x, ph.i_on, i, w, &label)
+                .into_iter()
+                .map(|b| format!("{} {b}", n + 1)),
+        );
         // the strings' window: from where the drum has paid out the stretch the previous home left
         // in them (test_level5.py's comment: the home's pull, not the extension's)
         let i_pre = ph.i_on - 1;
@@ -1791,13 +2135,24 @@ fn test_5_4_windings() {
             .max(0.0);
         let wound = r.a("wound");
         let paid: Vec<f64> = (0..r.t.len())
-            .map(|k| sdr.iter().map(|&m| (wound.at(k, m) - wound.at(i_pre, m)).abs()).fold(f64::INFINITY, f64::min))
+            .map(|k| {
+                sdr.iter()
+                    .map(|&m| (wound.at(k, m) - wound.at(i_pre, m)).abs())
+                    .fold(f64::INFINITY, f64::min)
+            })
             .collect();
         let t_lock = ph.t_lock.unwrap();
         let ext_all: Vec<bool> = r.t.iter().map(|&t| t > ph.t_on && t <= t_lock).collect();
-        let ext: Vec<bool> = ext_all.iter().zip(&paid).map(|(e, p)| *e && *p > stretch).collect();
+        let ext: Vec<bool> = ext_all
+            .iter()
+            .zip(&paid)
+            .map(|(e, p)| *e && *p > stretch)
+            .collect();
         let ts = max_masked(r, "tension", &ext, &sk);
-        let t0 = sk.iter().map(|&j| r.a("tension").at(i_pre, j)).fold(f64::NEG_INFINITY, f64::max);
+        let t0 = sk
+            .iter()
+            .map(|&j| r.a("tension").at(i_pre, j))
+            .fold(f64::NEG_INFINITY, f64::max);
         if max_masked(r, "tension", &ext_all, &sk) > t0 + NO_LOAD {
             bad.push(format!("{} strings tightened", n + 1));
         }
@@ -1834,7 +2189,12 @@ fn test_5_4_statics() {
     let (run_t, ret_t) = (x.l("drum_torque_run"), x.l("drum_torque_retract"));
     let mut bad = Vec::new();
     for (n, ph) in cyc.iter().enumerate() {
-        let tau: Vec<f64> = r.a("drive").col(ph.drum).iter().map(|v| v * ph.way).collect();
+        let tau: Vec<f64> = r
+            .a("drive")
+            .col(ph.drum)
+            .iter()
+            .map(|v| v * ph.way)
+            .collect();
         let (t_ext, t_ret) = (mean(&pick(&tau, &ph.ext)), -mean(&pick(&tau, &ph.ret)));
         let pk = max_masked(r, "tension", &ph.ext, &tc);
         let held = ph.push.unwrap().held;
@@ -1850,7 +2210,10 @@ fn test_5_4_statics() {
             (t_ext / run_t - 1.0) * 100.0,
             (t_ret / ret_t - 1.0) * 100.0,
             (pk / want_peak - 1.0) * 100.0,
-            chains.iter().map(|(k, g, w)| format!("{k} {:+.1} %", (g / w - 1.0) * 100.0)).collect::<Vec<_>>()
+            chains
+                .iter()
+                .map(|(k, g, w)| format!("{k} {:+.1} %", (g / w - 1.0) * 100.0))
+                .collect::<Vec<_>>()
         );
         if (t_ext / run_t - 1.0).abs() >= STAT_TOL {
             bad.push(format!("{} run torque", n + 1));
@@ -1868,26 +2231,44 @@ fn test_5_4_statics() {
     let tpk = r.a("tension").max();
     let t = &r.t;
     let on: Vec<bool> = (0..t.len())
-        .map(|k| cyc.iter().any(|c| (t[k] > c.t_on && t[k] <= c.off1) || (t[k] > c.press && t[k] <= c.off2)))
+        .map(|k| {
+            cyc.iter()
+                .any(|c| (t[k] > c.t_on && t[k] <= c.off1) || (t[k] > c.press && t[k] <= c.off2))
+        })
         .collect();
     let mpk = amax(&pick(&r.a("drive").col(cyc[0].drum), &on));
     println!(
         "  outside the pushes the peak {peak:.3} N (L.cord_peak {:.3}); every cord's peak {tpk:.3} N ({lim:.3}); the motor's peak {mpk:.5} N m",
         x.l("cord_peak")
     );
-    assert!(peak < x.l("cord_peak") && tpk < lim && mpk <= x.l("motor_torque_limit") * (1.0 + 1e-12));
+    assert!(
+        peak < x.l("cord_peak") && tpk < lim && mpk <= x.l("motor_torque_limit") * (1.0 + 1e-12)
+    );
     assert!(bad.is_empty(), "{bad:?}");
 }
 
 #[test]
 fn test_5_4_timing() {
     let Some(c) = cycles_runs() else { return };
-    let a: Vec<Reading> = c.full.1.iter().map(|p| cycle_reading(&c.full.0, p)).collect();
-    let b: Vec<Reading> = c.half.1.iter().map(|p| cycle_reading(&c.half.0, p)).collect();
+    let a: Vec<Reading> = c
+        .full
+        .1
+        .iter()
+        .map(|p| cycle_reading(&c.full.0, p))
+        .collect();
+    let b: Vec<Reading> = c
+        .half
+        .1
+        .iter()
+        .map(|p| cycle_reading(&c.half.0, p))
+        .collect();
     let x = &c.full.0;
     let mut bad = Vec::new();
     for (n, (p, q)) in a.iter().zip(&b).enumerate() {
-        for (k, want) in [("extension", x.l("extension_time")), ("retraction", x.l("retraction_time"))] {
+        for (k, want) in [
+            ("extension", x.l("extension_time")),
+            ("retraction", x.l("retraction_time")),
+        ] {
             let v = rich(rv(p, k), rv(q, k));
             println!(
                 "  cycle {}: {k} {:.5} / {:.5} s -> {v:.4} ({:+.1} % of {want:.4})",
@@ -1923,8 +2304,16 @@ fn test_5_4_push() {
             let fr = ph.push.unwrap();
             let (g, back) = (q[fr.pre] - q[fr.held], q[fr.after] - q[fr.pre]);
             let g1v = *g1.get_or_insert(g);
-            let moved = amax(&qd[fr.pre..=fr.after].iter().map(|v| v - qd[fr.pre]).collect::<Vec<_>>());
-            let (gp, f) = (r.a("stop_gap").at(fr.after, lock), r.a("stop_force").at(fr.after, lock));
+            let moved = amax(
+                &qd[fr.pre..=fr.after]
+                    .iter()
+                    .map(|v| v - qd[fr.pre])
+                    .collect::<Vec<_>>(),
+            );
+            let (gp, f) = (
+                r.a("stop_gap").at(fr.after, lock),
+                r.a("stop_force").at(fr.after, lock),
+            );
             let (vh, va) = (settled(r, fr.held), settled(r, fr.after));
             println!(
                 "\n  {key} cycle {}: give {:.4} mm ({:+.1} % of L.tip_hit_give; {:+.3} % of cycle 1's); after {:+.4} mm; B {:.2e} mm {f:.2} N; \
@@ -1961,10 +2350,20 @@ fn test_5_4_home() {
     for (n, (cf, ch)) in full.1.iter().zip(&half.1).enumerate() {
         let (a, b) = (cycle_reading(&full.0, cf), cycle_reading(&half.0, ch));
         let keys: Vec<String> = std::iter::once("lip".to_string())
-            .chain(a.iter().filter(|(k, _)| k.starts_with("flush")).map(|(k, _)| k.clone()))
+            .chain(
+                a.iter()
+                    .filter(|(k, _)| k.starts_with("flush"))
+                    .map(|(k, _)| k.clone()),
+            )
             .collect();
-        let conv: Reading = keys.iter().map(|k| (k.clone(), rich(rv(&a, k), rv(&b, k)))).collect();
-        let worst = keys[1..].iter().max_by(|p, q| rv(&conv, p).abs().total_cmp(&rv(&conv, q).abs())).unwrap();
+        let conv: Reading = keys
+            .iter()
+            .map(|k| (k.clone(), rich(rv(&a, k), rv(&b, k))))
+            .collect();
+        let worst = keys[1..]
+            .iter()
+            .max_by(|p, q| rv(&conv, p).abs().total_cmp(&rv(&conv, q).abs()))
+            .unwrap();
         println!(
             "\n  cycle {}: lip {:.4} / {:.4} -> {:.4} mm; worst top {worst} {:+.4} / {:+.4} -> {:+.4} mm",
             n + 1,
@@ -1981,7 +2380,10 @@ fn test_5_4_home() {
         for (key, x, c) in [("full", &full.0, cf), ("half", &half.0, ch)] {
             let r = &x.run;
             let i = c.i_end;
-            let ts = segs_with(r, "S_").iter().map(|&j| r.a("tension").at(i, j)).fold(f64::NEG_INFINITY, f64::max);
+            let ts = segs_with(r, "S_")
+                .iter()
+                .map(|&j| r.a("tension").at(i, j))
+                .fold(f64::NEG_INFINITY, f64::max);
             let ip = inpull(r, i, false);
             let held = r.a("stop_force").at(i, c.home_i[0]) + r.a("stop_force").at(i, c.home_i[1]);
             println!(
@@ -2007,7 +2409,12 @@ fn test_5_4_drift() {
         let qd = r.dof("q", "Drum");
         type State = (Vec<f64>, Vec<f64>, Vec<f64>, f64);
         let state = |i: usize| -> State {
-            (r.a("rest").row(i).to_vec(), r.a("s").row(i).to_vec(), r.a("wound").row(i).to_vec(), qd[i])
+            (
+                r.a("rest").row(i).to_vec(),
+                r.a("s").row(i).to_vec(),
+                r.a("wound").row(i).to_vec(),
+                qd[i],
+            )
         };
         for (stn, pick_i) in [
             ("lock", (|p: &Ph| p.i_off1) as fn(&Ph) -> usize),
@@ -2016,8 +2423,17 @@ fn test_5_4_drift() {
         ] {
             let rows: Vec<State> = cyc.iter().map(|p| state(pick_i(p))).collect();
             for n in 1..rows.len() {
-                let d = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(p, q)| (p - q).abs()).collect::<Vec<_>>();
-                let (dr, ds, dw) = (d(&rows[n].0, &rows[0].0), d(&rows[n].1, &rows[0].1), d(&rows[n].2, &rows[0].2));
+                let d = |a: &[f64], b: &[f64]| {
+                    a.iter()
+                        .zip(b)
+                        .map(|(p, q)| (p - q).abs())
+                        .collect::<Vec<_>>()
+                };
+                let (dr, ds, dw) = (
+                    d(&rows[n].0, &rows[0].0),
+                    d(&rows[n].1, &rows[0].1),
+                    d(&rows[n].2, &rows[0].2),
+                );
                 let dq = (rows[n].3 - rows[0].3).abs() / cpr;
                 println!(
                     "  {key} {stn} cycle {} - 1: rest {:.5} mm ({}), slides {:.5} mm ({}), wound {:.5} mm, drum {dq:.4} counts",
@@ -2051,7 +2467,16 @@ fn test_5_4_routes() {
         let rets: Vec<(f64, f64)> = cyc
             .iter()
             .enumerate()
-            .map(|(n, p)| (p.press, if n + 1 < cyc.len() { cyc[n + 1].t_on } else { t_last + 1.0 }))
+            .map(|(n, p)| {
+                (
+                    p.press,
+                    if n + 1 < cyc.len() {
+                        cyc[n + 1].t_on
+                    } else {
+                        t_last + 1.0
+                    },
+                )
+            })
             .collect();
         for e in r.events.iter().take(12) {
             println!("  {key}: {e:?}");
@@ -2061,7 +2486,11 @@ fn test_5_4_routes() {
             .iter()
             .filter(|e| !explained_unwrap(e, dc, |t| rets.iter().any(|(a, b)| *a < t && t <= *b)))
             .collect();
-        println!("  {key}: {} events, {} the explained hub unwrap", r.events.len(), r.events.len() - other.len());
+        println!(
+            "  {key}: {} events, {} the explained hub unwrap",
+            r.events.len(),
+            r.events.len() - other.len()
+        );
         bad.extend(other.into_iter().map(|e| format!("{key} {e:?}")));
     }
     assert!(bad.is_empty(), "{bad:?}");
@@ -2086,7 +2515,9 @@ fn test_5_4_runtime() {
 /// B.1's grid (level5.sweep_mus): 0.05, 0.06, ..., 0.15, rounded to 10 digits.
 fn sweep_mus() -> Vec<f64> {
     let n = ((SWEEP_MU.1 - SWEEP_MU.0) / SWEEP_STEP).round() as usize;
-    (0..=n).map(|k| ((SWEEP_MU.0 + k as f64 * SWEEP_STEP) * 1e10).round() / 1e10).collect()
+    (0..=n)
+        .map(|k| ((SWEEP_MU.0 + k as f64 * SWEEP_STEP) * 1e10).round() / 1e10)
+        .collect()
 }
 
 /// The sweep run's folder: f"sweep_mu{mu:g}".
@@ -2125,7 +2556,10 @@ fn sweep_reading(x: &R5, ph: &Ph) -> SweepRd {
     let in_step = vmax(&in_step(&z));
     let tol = seat_gap(r);
     let i = ph.i_off1;
-    let (gap_b, f_b) = (r.a("stop_gap").at(i, ph.lock_i), r.a("stop_force").at(i, ph.lock_i));
+    let (gap_b, f_b) = (
+        r.a("stop_gap").at(i, ph.lock_i),
+        r.a("stop_force").at(i, ph.lock_i),
+    );
     let collars = collar_stops(r)
         .into_iter()
         .filter(|(_, _, j)| *j != ph.lock_i)
@@ -2133,7 +2567,11 @@ fn sweep_reading(x: &R5, ph: &Ph) -> SweepRd {
         .collect();
     let locked = gap_b < tol && f_b > 0.0;
     // the firmware's stall test before B lands: from the ramp's end to the power cut
-    let cnt: Vec<f64> = r.dof("q", "Drum").iter().map(|q| q / x.motor("rad_per_count")).collect();
+    let cnt: Vec<f64> = r
+        .dof("q", "Drum")
+        .iter()
+        .map(|q| q / x.motor("rad_per_count"))
+        .collect();
     let win = x.p("stall_ms") * 1e-3;
     let t0 = ph.t_on + x.motor("accel");
     let lg = r.a("stop_gap").col(ph.lock_i);
@@ -2147,9 +2585,20 @@ fn sweep_reading(x: &R5, ph: &Ph) -> SweepRd {
             }
         }
     }
-    let tau: Vec<f64> = r.a("drive").col(ph.drum).iter().map(|v| v * ph.way).collect();
-    let before: Vec<bool> = (0..t.len()).map(|k| t[k] > ph.t_on && t[k] <= ph.off1 && lg[k] >= tol).collect();
-    let cruise = ph.ext.iter().any(|b| *b).then(|| mean(&pick(&tau, &ph.ext)));
+    let tau: Vec<f64> = r
+        .a("drive")
+        .col(ph.drum)
+        .iter()
+        .map(|v| v * ph.way)
+        .collect();
+    let before: Vec<bool> = (0..t.len())
+        .map(|k| t[k] > ph.t_on && t[k] <= ph.off1 && lg[k] >= tol)
+        .collect();
+    let cruise = ph
+        .ext
+        .iter()
+        .any(|b| *b)
+        .then(|| mean(&pick(&tau, &ph.ext)));
     let outcome = if locked {
         "locked"
     } else if stall.is_some() {
@@ -2187,13 +2636,20 @@ fn sweep_runs() -> Option<&'static Sweep> {
     reference()?;
     Some(SW.get_or_init(|| {
         let mus = sweep_mus();
-        let names: Vec<String> =
-            mus.iter().map(|&m| sweep_name(m)).chain(BLADES.iter().map(|(_, n)| n.to_string())).collect();
+        let names: Vec<String> = mus
+            .iter()
+            .map(|&m| sweep_name(m))
+            .chain(BLADES.iter().map(|(_, n)| n.to_string()))
+            .collect();
         let (runs, wall) = batch(&CELL, "l5_sweep", &names, SWEEP_WORKERS);
         let mk = |x: &Arc<R5>| {
             let ph = cycle_phases(x);
             let rd = sweep_reading(x, &ph);
-            SRun { x: x.clone(), ph, rd }
+            SRun {
+                x: x.clone(),
+                ph,
+                rd,
+            }
         };
         let sweep = mus
             .iter()
@@ -2203,8 +2659,16 @@ fn sweep_runs() -> Option<&'static Sweep> {
                 (m, mk(x))
             })
             .collect();
-        let blade = BLADES.iter().zip(&runs[mus.len()..]).map(|((b, _), x)| (*b, mk(x))).collect();
-        Sweep { sweep, blade, wall: *wall }
+        let blade = BLADES
+            .iter()
+            .zip(&runs[mus.len()..])
+            .map(|((b, _), x)| (*b, mk(x)))
+            .collect();
+        Sweep {
+            sweep,
+            blade,
+            wall: *wall,
+        }
     }))
 }
 
@@ -2214,7 +2678,11 @@ fn sweep_runs() -> Option<&'static Sweep> {
 fn mech_grid() -> (Vec<f64>, Vec<f64>, Vec<f64>) {
     let d = design();
     let g = path(&d, &["mech_at_mu"]);
-    (nums(path(g, &["mu"])), nums(path(g, &["drum_torque_run"])), nums(path(g, &["motor_current_run"])))
+    (
+        nums(path(g, &["mu"])),
+        nums(path(g, &["drum_torque_run"])),
+        nums(path(g, &["motor_current_run"])),
+    )
 }
 
 /// A: mechanics' motor line at drum torque tau (_amps).
@@ -2223,7 +2691,9 @@ fn amps(x: &R5, tau: f64) -> f64 {
 }
 
 fn unsaturated(rd: &SweepRd, x: &R5) -> bool {
-    rd.cruise.is_some() && rd.stall.is_none() && rd.cruise.unwrap() < x.l("motor_torque_limit") * (1.0 - STEP_TOL)
+    rd.cruise.is_some()
+        && rd.stall.is_none()
+        && rd.cruise.unwrap() < x.l("motor_torque_limit") * (1.0 - STEP_TOL)
 }
 
 #[test]
@@ -2231,13 +2701,20 @@ fn test_5_5_sweep_statics() {
     let Some(sw) = sweep_runs() else { return };
     let x0 = &sw.sweep[0].1.x;
     let (gmu, gtau, gamp) = mech_grid();
-    println!("\n  driver limit {:.3} A = {:.5} N m at the drum", x0.l("driver_limit"), x0.l("motor_torque_limit"));
+    println!(
+        "\n  driver limit {:.3} A = {:.5} N m at the drum",
+        x0.l("driver_limit"),
+        x0.l("motor_torque_limit")
+    );
     let mut bad = Vec::new();
     let mut prev: Option<f64> = None;
     for (mu, s) in &sw.sweep {
         let lm = |k: &str| num(path(&s.x.ex, &["mechanics_at_mu", k]));
         // the grid at its node is the freeze's mechanics at the sweep's friction
-        let k = gmu.iter().position(|g| (g - mu).abs() < 1e-12).expect("a grid node at each sweep friction");
+        let k = gmu
+            .iter()
+            .position(|g| (g - mu).abs() < 1e-12)
+            .expect("a grid node at each sweep friction");
         same("grid torque", gtau[k], lm("drum_torque_run"));
         same("grid current", gamp[k], lm("motor_current_run"));
         let ok = unsaturated(&s.rd, x0);
@@ -2247,7 +2724,14 @@ fn test_5_5_sweep_statics() {
             c.map_or("-".into(), |c| format!("{c:.5} ({:.3})", amps(x0, c))),
             lm("drum_torque_run"),
             lm("motor_current_run"),
-            if ok { format!("{:+5.1} %", (c.unwrap() / lm("drum_torque_run") - 1.0) * 100.0) } else { "limit".into() },
+            if ok {
+                format!(
+                    "{:+5.1} %",
+                    (c.unwrap() / lm("drum_torque_run") - 1.0) * 100.0
+                )
+            } else {
+                "limit".into()
+            },
             s.rd.outcome,
             s.rd.gap_b * 1e3
         );
@@ -2259,7 +2743,10 @@ fn test_5_5_sweep_statics() {
             prev = Some(c);
         }
     }
-    assert!(prev.is_some(), "no friction cruised under the motor's limit");
+    assert!(
+        prev.is_some(),
+        "no friction cruised under the motor's limit"
+    );
     assert!(bad.is_empty(), "{bad:?}");
 }
 
@@ -2270,9 +2757,14 @@ fn test_5_5_sweep_limit() {
     let lim = x0.l("motor_torque_limit");
     let (gmu, gtau, _) = mech_grid();
     let mech = |m: f64| interp(m, &gmu, &gtau);
-    let under: Vec<&(f64, SRun)> = sw.sweep.iter().filter(|(_, s)| unsaturated(&s.rd, x0)).collect();
+    let under: Vec<&(f64, SRun)> = sw
+        .sweep
+        .iter()
+        .filter(|(_, s)| unsaturated(&s.rd, x0))
+        .collect();
     let (m_hi, s_hi) = under.last().expect("a friction under the limit");
-    let ratio = s_hi.rd.cruise.unwrap() / num(path(&s_hi.x.ex, &["mechanics_at_mu", "drum_torque_run"]));
+    let ratio =
+        s_hi.rd.cruise.unwrap() / num(path(&s_hi.x.ex, &["mechanics_at_mu", "drum_torque_run"]));
     // mu at which k x mechanics' cruise torque meets the limit, bisected (40 halvings, as the Python)
     let cross = |k: f64| {
         let (mut lo, mut hi) = SWEEP_MU;
@@ -2302,7 +2794,8 @@ fn test_5_5_sweep_limit() {
     // (7e-6 relative in torque, a few 1e-7 in friction) far inside 1e-5
     assert!((mu_mech - num(path(py, &["mechanics"]))).abs() < 1e-5);
     assert!(
-        (band.0 - nums(path(py, &["band"]))[0]).abs() < 1e-5 && (band.1 - nums(path(py, &["band"]))[1]).abs() < 1e-5
+        (band.0 - nums(path(py, &["band"]))[0]).abs() < 1e-5
+            && (band.1 - nums(path(py, &["band"]))[1]).abs() < 1e-5
     );
     for (m, s) in &sw.sweep {
         let rd = &s.rd;
@@ -2315,8 +2808,12 @@ fn test_5_5_sweep_limit() {
             rd.rise_cut * 1e3
         );
     }
-    let wrong: Vec<f64> =
-        sw.sweep.iter().filter(|(m, s)| (*m > mu_run) != s.rd.stall.is_some()).map(|(m, _)| *m).collect();
+    let wrong: Vec<f64> = sw
+        .sweep
+        .iter()
+        .filter(|(m, s)| (*m > mu_run) != s.rd.stall.is_some())
+        .map(|(m, _)| *m)
+        .collect();
     let at_limit: Vec<f64> = sw
         .sweep
         .iter()
@@ -2328,15 +2825,25 @@ fn test_5_5_sweep_limit() {
         wrong.is_empty(),
         "a stall that is not the motor's limit, or a friction over the limit that ran: {wrong:?}"
     );
-    assert!(at_limit.is_empty(), "stalled under the motor's limit: {at_limit:?}");
+    assert!(
+        at_limit.is_empty(),
+        "stalled under the motor's limit: {at_limit:?}"
+    );
 }
 
 /// (lip gap, worst top, strings) at a run's home.
 fn home_figures(s: &SRun) -> (f64, f64, f64) {
     let h = &s.rd.home;
     let lip = h.gap[s.ph.home_i[0]];
-    let flush = h.flush().iter().map(|(_, v)| v.abs()).fold(f64::NEG_INFINITY, f64::max);
-    let ts = segs_with(&s.x.run, "S_").iter().map(|&j| h.tension[j]).fold(f64::NEG_INFINITY, f64::max);
+    let flush = h
+        .flush()
+        .iter()
+        .map(|(_, v)| v.abs())
+        .fold(f64::NEG_INFINITY, f64::max);
+    let ts = segs_with(&s.x.run, "S_")
+        .iter()
+        .map(|&j| h.tension[j])
+        .fold(f64::NEG_INFINITY, f64::max);
     (lip, flush, ts)
 }
 
@@ -2369,11 +2876,18 @@ fn test_5_5_sweep_jam() {
         seen_fail |= !rd.locked;
     }
     let lf = x0.p("lip_friction");
-    let design_mu = sw.sweep.iter().min_by(|a, b| (a.0 - lf).abs().total_cmp(&(b.0 - lf).abs())).unwrap();
+    let design_mu = sw
+        .sweep
+        .iter()
+        .min_by(|a, b| (a.0 - lf).abs().total_cmp(&(b.0 - lf).abs()))
+        .unwrap();
     println!(
         "  the design's lip friction {lf} locks; the first that does not lock {:?}; the first that stalls {:?}",
         sw.sweep.iter().find(|(_, s)| !s.rd.locked).map(|v| v.0),
-        sw.sweep.iter().find(|(_, s)| s.rd.stall.is_some()).map(|v| v.0)
+        sw.sweep
+            .iter()
+            .find(|(_, s)| s.rd.stall.is_some())
+            .map(|v| v.0)
     );
     assert!(design_mu.1.rd.locked);
     assert!(bad.is_empty(), "{bad:?}");
@@ -2383,12 +2897,24 @@ fn test_5_5_sweep_jam() {
 fn test_5_5_sweep_routes() {
     let Some(sw) = sweep_runs() else { return };
     let mut bad = Vec::new();
-    let all = sw.sweep.iter().map(|(m, s)| (format!("{m}"), s)).chain(sw.blade.iter().map(|(b, s)| (b.to_string(), s)));
+    let all = sw
+        .sweep
+        .iter()
+        .map(|(m, s)| (format!("{m}"), s))
+        .chain(sw.blade.iter().map(|(b, s)| (b.to_string(), s)));
     for (key, s) in all {
         let r = &s.x.run;
         let dc = d_cord(r);
-        let other: Vec<&Event> = r.events.iter().filter(|e| !explained_unwrap(e, dc, |t| t > s.ph.press)).collect();
-        println!("  {key}: {} events, {} the explained hub unwrap", r.events.len(), r.events.len() - other.len());
+        let other: Vec<&Event> = r
+            .events
+            .iter()
+            .filter(|e| !explained_unwrap(e, dc, |t| t > s.ph.press))
+            .collect();
+        println!(
+            "  {key}: {} events, {} the explained hub unwrap",
+            r.events.len(),
+            r.events.len() - other.len()
+        );
         bad.extend(other.into_iter().map(|e| format!("{key} {e:?}")));
     }
     assert!(bad.is_empty(), "{bad:?}");
@@ -2402,7 +2928,11 @@ fn test_5_5_orientation() {
     for (b, s) in &sw.blade {
         let (rd, ph) = (&s.rd, &s.ph);
         let (lip, flush, ts) = home_figures(s);
-        let cmax = rd.collars.iter().map(|(_, v)| v.abs()).fold(f64::NEG_INFINITY, f64::max);
+        let cmax = rd
+            .collars
+            .iter()
+            .map(|(_, v)| v.abs())
+            .fold(f64::NEG_INFINITY, f64::max);
         let ext = ph.t_lock.map_or(f64::NAN, |v| v - ph.t_on);
         let ret = ph.t_home.map_or(f64::NAN, |v| v - ph.press);
         println!(
@@ -2455,6 +2985,9 @@ fn test_5_5_runtime() {
             r.steps, r.newton, r.halvings, r.route_cpu
         );
     }
-    println!("  all at once ({SWEEP_WORKERS} jobs): wall {:.1} s", sw.wall);
+    println!(
+        "  all at once ({SWEEP_WORKERS} jobs): wall {:.1} s",
+        sw.wall
+    );
     assert!(sw.wall < RUNTIME_WALL_55);
 }

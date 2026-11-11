@@ -38,7 +38,10 @@ fn digests_path() -> PathBuf {
 
 /// The binary under test: `INVOLVE_GOLDEN_BIN`, or the one Cargo built.
 fn binary() -> PathBuf {
-    std::env::var_os("INVOLVE_GOLDEN_BIN").map_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_involve")), PathBuf::from)
+    std::env::var_os("INVOLVE_GOLDEN_BIN").map_or_else(
+        || PathBuf::from(env!("CARGO_BIN_EXE_involve")),
+        PathBuf::from,
+    )
 }
 
 /// summary.md with the wall time and the route checks' CPU masked.
@@ -76,15 +79,22 @@ fn golden_runs() -> Vec<(String, bool)> {
     let p = involve_testkit::manifest_path();
     let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
     let m = loads(&text).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-    let Some(Json::Object(sets)) = m.get("sets") else { panic!("{}: no sets", p.display()) };
+    let Some(Json::Object(sets)) = m.get("sets") else {
+        panic!("{}: no sets", p.display())
+    };
     let mut runs = Vec::new();
     for (set, v) in sets {
         if !["T1", "T2", "L5"].contains(&set.as_str()) {
             continue;
         }
-        let Json::Object(rs) = v else { panic!("{}: sets.{set} is not an object", p.display()) };
+        let Json::Object(rs) = v else {
+            panic!("{}: sets.{set} is not an object", p.display())
+        };
         for (run, r) in rs {
-            let sc = r.get("start_checks").and_then(Json::as_str).unwrap_or_else(|| panic!("{run}: no start_checks"));
+            let sc = r
+                .get("start_checks")
+                .and_then(Json::as_str)
+                .unwrap_or_else(|| panic!("{run}: no start_checks"));
             runs.push((run.clone(), sc.starts_with("refused")));
         }
     }
@@ -99,14 +109,22 @@ fn run_all(root: &Path, runs: &[&str], extra: &[&str], out: &Path) {
     if runs.is_empty() {
         return;
     }
-    let jobs = std::thread::available_parallelism().map_or(4, |n| n.get()).min(8).to_string();
+    let jobs = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(8)
+        .to_string();
     let scenes: Vec<String> = runs.iter().map(|r| format!("{r}/scene.json")).collect();
     let o = Command::new(binary())
         .current_dir(root)
         .arg("run")
         .args(&scenes)
         .args(extra)
-        .args(["--out", out.to_str().expect("a UTF-8 scratch path"), "--jobs", &jobs])
+        .args([
+            "--out",
+            out.to_str().expect("a UTF-8 scratch path"),
+            "--jobs",
+            &jobs,
+        ])
         .output()
         .expect("the binary runs");
     assert_eq!(
@@ -120,16 +138,28 @@ fn run_all(root: &Path, runs: &[&str], extra: &[&str], out: &Path) {
 
 /// The binary's commit, from `involve version`'s second line.
 fn binary_commit() -> String {
-    let o = Command::new(binary()).arg("version").output().expect("the binary runs");
+    let o = Command::new(binary())
+        .arg("version")
+        .output()
+        .expect("the binary runs");
     let text = String::from_utf8_lossy(&o.stdout).into_owned();
-    text.lines().find_map(|l| l.strip_prefix("commit ")).unwrap_or("unknown").to_string()
+    text.lines()
+        .find_map(|l| l.strip_prefix("commit "))
+        .unwrap_or("unknown")
+        .to_string()
 }
 
 #[test]
 fn the_golden_runs_are_the_golden_digests() {
-    let Some(root) = involve_testkit::reference("the golden digests") else { return };
+    let Some(root) = involve_testkit::reference("the golden digests") else {
+        return;
+    };
     let runs = golden_runs();
-    assert_eq!(runs.len(), 58, "the golden set is 58 runs (T1 34, T2 2, L5 22)");
+    assert_eq!(
+        runs.len(),
+        58,
+        "the golden set is 58 runs (T1 34, T2 2, L5 22)"
+    );
     let out = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "golden");
     // one folder per set: the scenes are all `scene.json`, so each run
     // goes into its folder's name (`involve run`'s rule for shared stems)
@@ -142,18 +172,35 @@ fn the_golden_runs_are_the_golden_digests() {
                 .collect()
         };
         run_all(&root, &of(false), &[], &out.join(set).join("checked"));
-        run_all(&root, &of(true), &["--no-check"], &out.join(set).join("unchecked"));
+        run_all(
+            &root,
+            &of(true),
+            &["--no-check"],
+            &out.join(set).join("unchecked"),
+        );
     }
     let wall = t0.elapsed().as_secs_f64();
     let mut have: Vec<(String, Json)> = Vec::new();
     for (run, skip) in &runs {
         let (set, name) = run.split_once('/').expect("<set>/<run>");
-        let dir = out.join(set).join(if *skip { "unchecked" } else { "checked" }).join(name);
-        let files: Vec<(String, Json)> = FILES.iter().map(|f| ((*f).to_string(), Json::Str(digest(&dir, f)))).collect();
-        let command = format!("involve run {run}/scene.json --out DIR{}", if *skip { " --no-check" } else { "" });
+        let dir = out
+            .join(set)
+            .join(if *skip { "unchecked" } else { "checked" })
+            .join(name);
+        let files: Vec<(String, Json)> = FILES
+            .iter()
+            .map(|f| ((*f).to_string(), Json::Str(digest(&dir, f))))
+            .collect();
+        let command = format!(
+            "involve run {run}/scene.json --out DIR{}",
+            if *skip { " --no-check" } else { "" }
+        );
         have.push((
             run.clone(),
-            Json::Object(vec![("command".into(), Json::Str(command)), ("files".into(), Json::Object(files))]),
+            Json::Object(vec![
+                ("command".into(), Json::Str(command)),
+                ("files".into(), Json::Object(files)),
+            ]),
         ));
     }
     let path = digests_path();
@@ -181,7 +228,9 @@ fn the_golden_runs_are_the_golden_digests() {
     }
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let want = loads(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let Some(Json::Object(want_runs)) = want.get("runs") else { panic!("{}: no runs", path.display()) };
+    let Some(Json::Object(want_runs)) = want.get("runs") else {
+        panic!("{}: no runs", path.display())
+    };
     let names = |v: &[(String, Json)]| v.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>();
     assert_eq!(names(want_runs), names(&have), "the golden runs");
     let mut moved = Vec::new();
@@ -195,7 +244,17 @@ fn the_golden_runs_are_the_golden_digests() {
         }
         assert_eq!(w.get("command"), h.get("command"), "{run}: the command");
     }
-    println!("golden: {} runs, {} files, {wall:.1} s of runs, {} moved", have.len(), have.len() * 4, moved.len());
-    assert!(moved.is_empty(), "{} golden files moved (GOAL.md, ground rule 1):\n{}", moved.len(), moved.join("\n"));
+    println!(
+        "golden: {} runs, {} files, {wall:.1} s of runs, {} moved",
+        have.len(),
+        have.len() * 4,
+        moved.len()
+    );
+    assert!(
+        moved.is_empty(),
+        "{} golden files moved (GOAL.md, ground rule 1):\n{}",
+        moved.len(),
+        moved.join("\n")
+    );
     let _ = std::fs::remove_dir_all(&out);
 }

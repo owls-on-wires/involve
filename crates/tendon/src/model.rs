@@ -226,7 +226,11 @@ pub struct Cable {
 impl Cable {
     /// The wound strain of the drum at node k.
     pub fn eps_w_at(&self, k: usize) -> f64 {
-        self.eps_w.iter().find(|(kk, _)| *kk == k).map(|(_, e)| *e).unwrap_or(0.0)
+        self.eps_w
+            .iter()
+            .find(|(kk, _)| *kk == k)
+            .map(|(_, e)| *e)
+            .unwrap_or(0.0)
     }
 }
 
@@ -312,13 +316,17 @@ impl Model {
     /// The model of `sc` (`TendonSolver.__init__` up to the lay), at the
     /// step `step` if given (else the scene's settings, else `STEP`).
     pub fn new(sc: &Scene, step: Option<f64>) -> Result<Model, Error> {
-        let td =
-            sc.tendons.as_ref().ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
+        let td = sc
+            .tendons
+            .as_ref()
+            .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
         let newton_max = match st.newton_max {
-            Some(n) if n < 0 => return Err(Error::Scene(format!("tendons.settings.newton_max {n} < 0"))),
+            Some(n) if n < 0 => {
+                return Err(Error::Scene(format!("tendons.settings.newton_max {n} < 0")));
+            }
             Some(n) => n as usize,
             None => involve_geom::consts::NEWTON_MAX,
         };
@@ -337,11 +345,18 @@ impl Model {
                     )));
                 }
             };
-            let dof = if joint == Joint::Fixed { None } else { Some(dofs.len()) };
+            let dof = if joint == Joint::Fixed {
+                None
+            } else {
+                Some(dofs.len())
+            };
             let frame = Frame::new(joint, b.position, b.quaternion, b.axis, dof)
                 .map_err(|e| Error::Scene(format!("body {}: {e}", b.name)))?;
             if b.mass.is_none() && b.density.is_some() && b.mesh.is_some() {
-                return Err(not_ported(&format!("body {}: a mass from its mesh and density", b.name)));
+                return Err(not_ported(&format!(
+                    "body {}: a mass from its mesh and density",
+                    b.name
+                )));
             }
             let mass = b.mass.unwrap_or(0.0);
             let com = b.com.unwrap_or([0.0; 3]);
@@ -353,7 +368,9 @@ impl Model {
                     let a = frame.axis;
                     let d = matvec(&frame.r0, com);
                     let iw = matmul(&matmul(&frame.r0, &inertia), &transpose(&frame.r0));
-                    let ia: V3 = std::array::from_fn(|c| a[0] * iw[0][c] + a[1] * iw[1][c] + a[2] * iw[2][c]);
+                    let ia: V3 = std::array::from_fn(|c| {
+                        a[0] * iw[0][c] + a[1] * iw[1][c] + a[2] * iw[2][c]
+                    });
                     dot(ia, a) + mass * (dot(d, d) - dot(a, d) * dot(a, d))
                 }
                 Joint::Slide => mass,
@@ -377,7 +394,9 @@ impl Model {
         }
         let bi: HashMap<&str, usize> = bodies.iter().map(|b| (b.name.as_str(), b.i)).collect();
         let body = |name: &str| -> Result<usize, Error> {
-            bi.get(name).copied().ok_or_else(|| Error::Scene(format!("unknown body {name:?}")))
+            bi.get(name)
+                .copied()
+                .ok_or_else(|| Error::Scene(format!("unknown body {name:?}")))
         };
         let nq = dofs.len();
         let m: Vec<f64> = dofs.iter().map(|&i| bodies[i].gmass).collect();
@@ -388,16 +407,21 @@ impl Model {
         for d in &sc.drives {
             let b = &bodies[body(&d.body)?];
             let Some(i) = b.dof() else {
-                return Err(Error::Scene(format!("drive on {}: the body has no joint", d.body)));
+                return Err(Error::Scene(format!(
+                    "drive on {}: the body has no joint",
+                    d.body
+                )));
             };
             match d.kind {
                 DriveKind::Angle => {
                     // the table as arrays once (rung T.1: scene.piecewise converted the list on every
                     // call); np.interp is the same linear interpolation, clamped at the ends
-                    let tab =
-                        d.angle.as_ref().ok_or_else(|| Error::Scene(format!("drive on {}: no angle table", d.body)))?;
-                    let last =
-                        tab.last().ok_or_else(|| Error::Scene(format!("drive on {}: an empty angle table", d.body)))?;
+                    let tab = d.angle.as_ref().ok_or_else(|| {
+                        Error::Scene(format!("drive on {}: no angle table", d.body))
+                    })?;
+                    let last = tab.last().ok_or_else(|| {
+                        Error::Scene(format!("drive on {}: an empty angle table", d.body))
+                    })?;
                     pres_end[i] = Some(last[0]);
                     pres[i] = Some(Prescribed::Table {
                         t: tab.iter().map(|r| r[0]).collect(),
@@ -405,7 +429,9 @@ impl Model {
                     });
                 }
                 DriveKind::Velocity => {
-                    let v = d.velocity.ok_or_else(|| Error::Scene(format!("drive on {}: no velocity", d.body)))?;
+                    let v = d
+                        .velocity
+                        .ok_or_else(|| Error::Scene(format!("drive on {}: no velocity", d.body)))?;
                     pres[i] = Some(Prescribed::Velocity(v));
                 }
                 DriveKind::Motor => {
@@ -415,18 +441,26 @@ impl Model {
                     // float(d.stall_torque), float(d.noload_speed) in _q_ext: Python stops there
                     // at the lay's evaluation on a missing one; refused here, before any step
                     let (Some(stall), Some(w0)) = (d.stall_torque, d.noload_speed) else {
-                        return Err(Error::Scene(format!("motor on {}: a stall_torque and a noload_speed", d.body)));
+                        return Err(Error::Scene(format!(
+                            "motor on {}: a stall_torque and a noload_speed",
+                            d.body
+                        )));
                     };
                     if w0 == 0.0 {
-                        return Err(Error::Scene(format!("motor on {}: a noload_speed other than 0", d.body)));
+                        return Err(Error::Scene(format!(
+                            "motor on {}: a noload_speed other than 0",
+                            d.body
+                        )));
                     }
                     motor[i] = Some(Motor {
                         stall,
                         w0,
-                        duty: d
-                            .duty
-                            .as_ref()
-                            .map(|tab| (tab.iter().map(|r| r[0]).collect(), tab.iter().map(|r| r[1]).collect())),
+                        duty: d.duty.as_ref().map(|tab| {
+                            (
+                                tab.iter().map(|r| r[0]).collect(),
+                                tab.iter().map(|r| r[1]).collect(),
+                            )
+                        }),
                         torque_limit: d.torque_limit,
                     });
                 }
@@ -436,7 +470,10 @@ impl Model {
             let b = &bodies[bi_];
             let i = b.dof().unwrap_or(0);
             if b.kind == Kind::Driven && pres[i].is_none() && motor[i].is_none() {
-                return Err(Error::Scene(format!("body {}: driven without an angle drive", b.name)));
+                return Err(Error::Scene(format!(
+                    "body {}: driven without an angle drive",
+                    b.name
+                )));
             }
             if b.gmass <= 0.0 && pres[i].is_none() {
                 return Err(Error::Scene(format!(
@@ -455,7 +492,10 @@ impl Model {
             let has_motor = b.dof().is_some_and(|i| motor[i].is_some());
             if let Some(nb) = j.noback {
                 if !has_motor {
-                    return Err(Error::Scene(format!("noback on {}: a motor-driven hinge", b.name)));
+                    return Err(Error::Scene(format!(
+                        "noback on {}: a motor-driven hinge",
+                        b.name
+                    )));
                 }
                 noback[b.dof().unwrap_or(0)] = Some(match nb {
                     NoBack::Both => 0,
@@ -464,7 +504,10 @@ impl Model {
             }
             if let Some(tab) = &j.duty_cap {
                 if !has_motor {
-                    return Err(Error::Scene(format!("duty_cap on {}: a motor-driven joint", b.name)));
+                    return Err(Error::Scene(format!(
+                        "duty_cap on {}: a motor-driven joint",
+                        b.name
+                    )));
                 }
                 // the table's shape (rows of 3, angles increasing, caps >= 0) is checked at load
                 duty_cap[b.dof().unwrap_or(0)] = Some(DutyCap {
@@ -494,7 +537,13 @@ impl Model {
                     (None, None) => 0.0,
                 };
                 if mu > 0.0 || drag > 0.0 {
-                    fric.push(Fric { body: b.i, parent: p, mu, drag, radius: 0.0 });
+                    fric.push(Fric {
+                        body: b.i,
+                        parent: p,
+                        mu,
+                        drag,
+                        radius: 0.0,
+                    });
                 }
             } else {
                 // a hinge: its drag (a constant torque, N m) and a thrust bearing's friction - mu x
@@ -508,10 +557,19 @@ impl Model {
                     )));
                 }
                 if j.parent.is_some() {
-                    return Err(Error::Scene(format!("hinge friction on {}: against the world (no parent)", b.name)));
+                    return Err(Error::Scene(format!(
+                        "hinge friction on {}: against the world (no parent)",
+                        b.name
+                    )));
                 }
                 if mu > 0.0 || drag > 0.0 {
-                    fric.push(Fric { body: b.i, parent: None, mu, drag, radius: rad });
+                    fric.push(Fric {
+                        body: b.i,
+                        parent: None,
+                        mu,
+                        drag,
+                        radius: rad,
+                    });
                 }
             }
         }
@@ -520,14 +578,25 @@ impl Model {
         for s in &sc.scenario.stops {
             let (ba, bb) = (body(&s.body_a)?, body(&s.body_b)?);
             let face = |bi_: usize, name: &str| {
-                sc.bodies[bi_].guides.iter().find(|g| g.name.as_deref() == Some(name) && g.is_face()).ok_or_else(|| {
-                    Error::Scene(format!("stop: body {} has no face guide named {name:?}", sc.bodies[bi_].name))
-                })
+                sc.bodies[bi_]
+                    .guides
+                    .iter()
+                    .find(|g| g.name.as_deref() == Some(name) && g.is_face())
+                    .ok_or_else(|| {
+                        Error::Scene(format!(
+                            "stop: body {} has no face guide named {name:?}",
+                            sc.bodies[bi_].name
+                        ))
+                    })
             };
             let (fa, fb) = (face(ba, &s.face_a)?, face(bb, &s.face_b)?);
             let na = unit_or(fa.face_normal().unwrap_or([0.0; 3]))?;
             let nb = unit_or(fb.face_normal().unwrap_or([0.0; 3]))?;
-            if dot(matvec(&bodies[ba].frame.r0, na), matvec(&bodies[bb].frame.r0, nb)) > -0.999 {
+            if dot(
+                matvec(&bodies[ba].frame.r0, na),
+                matvec(&bodies[bb].frame.r0, nb),
+            ) > -0.999
+            {
                 return Err(Error::Scene(format!(
                     "stop {}.{}|{}.{}: the faces do not face each other (normals not opposed)",
                     s.body_a, s.face_a, s.body_b, s.face_b
@@ -563,22 +632,43 @@ impl Model {
             for n in &c.nodes {
                 let b = body(&n.body)?;
                 let geom = match &n.kind {
-                    NodeKind::End { normal } => NodeGeom::End { p: n.point, normal: normal.map(unit_or).transpose()? },
-                    NodeKind::Via { normal, turns } => {
-                        NodeGeom::Via { p: n.point, normal: normal.map(unit_or).transpose()?, turns: *turns }
-                    }
-                    NodeKind::Wrap { axis, reference, radius, turns } => NodeGeom::Wrap {
+                    NodeKind::End { normal } => NodeGeom::End {
+                        p: n.point,
+                        normal: normal.map(unit_or).transpose()?,
+                    },
+                    NodeKind::Via { normal, turns } => NodeGeom::Via {
+                        p: n.point,
+                        normal: normal.map(unit_or).transpose()?,
+                        turns: *turns,
+                    },
+                    NodeKind::Wrap {
+                        axis,
+                        reference,
+                        radius,
+                        turns,
+                    } => NodeGeom::Wrap {
                         circle: Circle::new(n.point, *axis, *reference, *radius)
                             .map_err(|e| Error::Scene(format!("tendon {}: {e}", c.name)))?,
                         turns: *turns,
                     },
-                    NodeKind::Drum { axis, reference, radius, pitch, anchor, z, wound } => NodeGeom::Drum {
+                    NodeKind::Drum {
+                        axis,
+                        reference,
+                        radius,
+                        pitch,
+                        anchor,
+                        z,
+                        wound,
+                    } => NodeGeom::Drum {
                         circle: Circle::new(n.point, *axis, *reference, *radius)
                             .map_err(|e| Error::Scene(format!("tendon {}: {e}", c.name)))?,
                         winding: route::winding(*radius, *pitch, *anchor, *z, *wound),
                     },
                 };
-                let material = n.material.clone().unwrap_or_else(|| bodies[b].material.clone());
+                let material = n
+                    .material
+                    .clone()
+                    .unwrap_or_else(|| bodies[b].material.clone());
                 mu.push(match n.kind {
                     NodeKind::Via { .. } | NodeKind::Wrap { .. } => sc.mu(&c.material, &material),
                     _ => 0.0,
@@ -655,7 +745,9 @@ impl Model {
     /// values beyond).
     pub fn duty_at(&self, i: usize, m: &Motor, t: f64, q: &[f64]) -> (f64, f64) {
         let u = m.duty(t);
-        let Some(cap) = &self.duty_cap[i] else { return (u, 0.0) };
+        let Some(cap) = &self.duty_cap[i] else {
+            return (u, 0.0);
+        };
         if u == 0.0 {
             return (u, 0.0);
         }
@@ -667,7 +759,11 @@ impl Model {
         }
         // np.searchsorted(a, x) (side 'left'): the first index with a[k] >= x
         let k = cap.a.partition_point(|&ak| ak < x);
-        let slope = if k == 0 || k >= cap.a.len() { 0.0 } else { (c[k] - c[k - 1]) / (cap.a[k] - cap.a[k - 1]) };
+        let slope = if k == 0 || k >= cap.a.len() {
+            0.0
+        } else {
+            (c[k] - c[k - 1]) / (cap.a[k] - cap.a[k - 1])
+        };
         (cv.copysign(u), slope.copysign(u))
     }
 

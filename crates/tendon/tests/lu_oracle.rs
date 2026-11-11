@@ -12,7 +12,9 @@ use involve_tendon::openblas::{gemm_tile1, getrf, getrs, matmul_tn};
 
 /// The oracle's file `name`, or `None` in the fast tier.
 fn read(name: &str) -> Option<Vec<u8>> {
-    let p = involve_testkit::reference("the LU oracle")?.join("oracles/lu").join(name);
+    let p = involve_testkit::reference("the LU oracle")?
+        .join("oracles/lu")
+        .join(name);
     Some(std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())))
 }
 
@@ -30,7 +32,13 @@ impl Rd<'_> {
     }
     fn f(&mut self, n: usize) -> Vec<f64> {
         let v = (0..n)
-            .map(|k| f64::from_le_bytes(self.0[self.1 + 8 * k..self.1 + 8 * k + 8].try_into().unwrap()))
+            .map(|k| {
+                f64::from_le_bytes(
+                    self.0[self.1 + 8 * k..self.1 + 8 * k + 8]
+                        .try_into()
+                        .unwrap(),
+                )
+            })
             .collect();
         self.1 += 8 * n;
         v
@@ -110,5 +118,8 @@ fn products_are_numpys_to_the_bit() {
         }
         cases += 1;
     }
-    assert!(cases >= 3456 && four_sums > 0, "{cases} products, {four_sums} four-sum elements");
+    assert!(
+        cases >= 3456 && four_sums > 0,
+        "{cases} products, {four_sums} four-sum elements"
+    );
 }

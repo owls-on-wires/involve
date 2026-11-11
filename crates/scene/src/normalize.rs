@@ -155,8 +155,16 @@ fn dataclass(v: &Json, path: &Path, fields: &[Field], what: &str) -> Result<Json
     for (k, _) in kv {
         if !fields.iter().any(|(n, _)| n == k) {
             let names: Vec<&str> = fields.iter().map(|(n, _)| *n).collect();
-            let v = kv.iter().find(|(q, _)| q == k).map(|(_, v)| v.brief()).unwrap_or_default();
-            let whose = if what.ends_with('s') { format!("{what}'") } else { format!("{what}'s") };
+            let v = kv
+                .iter()
+                .find(|(q, _)| q == k)
+                .map(|(_, v)| v.brief())
+                .unwrap_or_default();
+            let whose = if what.ends_with('s') {
+                format!("{what}'")
+            } else {
+                format!("{what}'s")
+            };
             return Err(SceneError::new(
                 &path.key(k),
                 format!("{k:?}: {v}, a field the format's {what} does not have"),
@@ -170,7 +178,10 @@ fn dataclass(v: &Json, path: &Path, fields: &[Field], what: &str) -> Result<Json
             (Some((_, x)), _) => x.clone(),
             (None, Some(d)) => d(),
             (None, None) => {
-                return Err(SceneError::missing(&path.key(name), format!("{what}'s required field {name}")));
+                return Err(SceneError::missing(
+                    &path.key(name),
+                    format!("{what}'s required field {name}"),
+                ));
             }
         };
         out.push((name.to_string(), x));
@@ -184,11 +195,18 @@ fn dataclasses(d: &Json, key: &str, fields: &[Field], what: &str) -> Result<Json
     match d.get(key) {
         None => Ok(empty()),
         Some(Json::Array(a)) => {
-            let items: Result<Vec<Json>, SceneError> =
-                a.iter().enumerate().map(|(i, x)| dataclass(x, &path.item(i, label(x)), fields, what)).collect();
+            let items: Result<Vec<Json>, SceneError> = a
+                .iter()
+                .enumerate()
+                .map(|(i, x)| dataclass(x, &path.item(i, label(x)), fields, what))
+                .collect();
             Ok(Json::Array(items?))
         }
-        Some(v) => Err(SceneError::value(&path, v, format!("a list of {what} objects"))),
+        Some(v) => Err(SceneError::value(
+            &path,
+            v,
+            format!("a list of {what} objects"),
+        )),
     }
 }
 
@@ -214,27 +232,65 @@ pub(crate) fn normalize(d: &Json) -> Result<(Json, i64), SceneError> {
         let p = root.key("involve_scene");
         match d.get("involve_scene") {
             None => SceneError::missing(&p, "the scene format's version, 1, 2 or 3"),
-            Some(v) => SceneError::value(&p, v, "the scene format's version, 1, 2 or 3 (this reader's)"),
+            Some(v) => SceneError::value(
+                &p,
+                v,
+                "the scene format's version, 1, 2 or 3 (this reader's)",
+            ),
         }
     })?;
     let tendons = d.get("tendons").filter(|t| !matches!(t, Json::Null));
-    let version = if tendons.is_some() { TENDON_SCENE_VERSION } else { SCENE_VERSION };
+    let version = if tendons.is_some() {
+        TENDON_SCENE_VERSION
+    } else {
+        SCENE_VERSION
+    };
     let section = |key: &str, fields: &[Field], what: &str| match d.get(key) {
         None => dataclass(&Json::Object(Vec::new()), &root.key(key), fields, what),
         Some(v) => dataclass(v, &root.key(key), fields, what),
     };
     let mut out = vec![
         ("involve_scene".to_string(), Json::Int(version)),
-        ("friction".to_string(), d.get("friction").cloned().unwrap_or_else(empty)),
-        ("bodies".to_string(), dataclasses(d, "bodies", BODY, "body")?),
-        ("cables".to_string(), dataclasses(d, "cables", CABLE, "cable")?),
-        ("drives".to_string(), dataclasses(d, "drives", DRIVE, "drive")?),
-        ("scenario".to_string(), section("scenario", SCENARIO, "scenario")?),
-        ("solver".to_string(), section("solver", SOLVER, "solver settings")?),
-        ("mesh_deflection".to_string(), d.get("mesh_deflection").cloned().unwrap_or(Json::Null)),
-        ("min_wall".to_string(), d.get("min_wall").cloned().unwrap_or(Json::Null)),
-        ("design_check".to_string(), Json::Bool(d.get("design_check").is_some_and(Json::truthy))),
-        ("acknowledged".to_string(), as_list(d.get("acknowledged"), &root.key("acknowledged"))?),
+        (
+            "friction".to_string(),
+            d.get("friction").cloned().unwrap_or_else(empty),
+        ),
+        (
+            "bodies".to_string(),
+            dataclasses(d, "bodies", BODY, "body")?,
+        ),
+        (
+            "cables".to_string(),
+            dataclasses(d, "cables", CABLE, "cable")?,
+        ),
+        (
+            "drives".to_string(),
+            dataclasses(d, "drives", DRIVE, "drive")?,
+        ),
+        (
+            "scenario".to_string(),
+            section("scenario", SCENARIO, "scenario")?,
+        ),
+        (
+            "solver".to_string(),
+            section("solver", SOLVER, "solver settings")?,
+        ),
+        (
+            "mesh_deflection".to_string(),
+            d.get("mesh_deflection").cloned().unwrap_or(Json::Null),
+        ),
+        (
+            "min_wall".to_string(),
+            d.get("min_wall").cloned().unwrap_or(Json::Null),
+        ),
+        (
+            "design_check".to_string(),
+            Json::Bool(d.get("design_check").is_some_and(Json::truthy)),
+        ),
+        (
+            "acknowledged".to_string(),
+            as_list(d.get("acknowledged"), &root.key("acknowledged"))?,
+        ),
     ];
     if let Some(t) = tendons {
         out.push(("tendons".to_string(), t.clone()));
@@ -249,8 +305,12 @@ fn as_list(v: Option<&Json>, path: &Path) -> Result<Json, SceneError> {
     match v {
         None => Ok(empty()),
         Some(Json::Array(a)) => Ok(Json::Array(a.clone())),
-        Some(Json::Object(o)) => Ok(Json::Array(o.iter().map(|(k, _)| Json::Str(k.clone())).collect())),
-        Some(Json::Str(t)) => Ok(Json::Array(t.chars().map(|c| Json::Str(c.to_string())).collect())),
+        Some(Json::Object(o)) => Ok(Json::Array(
+            o.iter().map(|(k, _)| Json::Str(k.clone())).collect(),
+        )),
+        Some(Json::Str(t)) => Ok(Json::Array(
+            t.chars().map(|c| Json::Str(c.to_string())).collect(),
+        )),
         Some(v) => Err(SceneError::value(path, v, "a list of {region, reason}")),
     }
 }

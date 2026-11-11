@@ -110,7 +110,17 @@ impl Solver {
                 *tension.last_mut().expect("a cable has points") = 0.0;
             }
         }
-        TrajFrame { t: self.t, x_body, q_body, v_body, w_body, angle, x, tension, motor_torque }
+        TrajFrame {
+            t: self.t,
+            x_body,
+            q_body,
+            v_body,
+            w_body,
+            angle,
+            x,
+            tension,
+            motor_torque,
+        }
     }
 
     /// The trajectory's meta (`traj_meta()`), read from the last
@@ -123,7 +133,11 @@ impl Solver {
         let mut start = 0i64;
         for (c, gc) in md.cables.iter().zip(&self.last.geo) {
             let n = gc.pts.len() as i64;
-            let s = gc.pseg.iter().map(|&j| Json::Float(c.s_lay[j.min(c.k)])).collect();
+            let s = gc
+                .pseg
+                .iter()
+                .map(|&j| Json::Float(c.s_lay[j.min(c.k)]))
+                .collect();
             cabs.push(Json::Object(vec![
                 ("name".into(), Json::Str(c.name.clone())),
                 ("start".into(), Json::Int(start)),
@@ -133,11 +147,22 @@ impl Solver {
             start += n;
         }
         vec![
-            ("bodies".into(), Json::Array(md.bodies.iter().map(|b| Json::Str(b.name.clone())).collect())),
+            (
+                "bodies".into(),
+                Json::Array(
+                    md.bodies
+                        .iter()
+                        .map(|b| Json::Str(b.name.clone()))
+                        .collect(),
+                ),
+            ),
             ("cables".into(), Json::Array(cabs)),
             ("samples".into(), Json::Int(0)),
             ("substep".into(), Json::Float(md.h)),
-            ("scene".into(), md.scene_path.clone().map_or(Json::Null, Json::Str)),
+            (
+                "scene".into(),
+                md.scene_path.clone().map_or(Json::Null, Json::Str),
+            ),
             ("mode".into(), Json::Str("tendon".into())),
         ]
     }

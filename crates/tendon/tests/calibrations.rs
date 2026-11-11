@@ -51,7 +51,10 @@ fn hang_static_stretch() {
     let q = last.q[0];
     // test_T_1_hang's tolerance: 10 Newton residuals' worth of stretch
     let tol = 10.0 * NEWTON_TOL * l / ea;
-    assert!((q - expect).abs() <= tol, "stretch {q:e}, expected {expect:e}");
+    assert!(
+        (q - expect).abs() <= tol,
+        "stretch {q:e}, expected {expect:e}"
+    );
     assert!((last.tension[0] - m * g).abs() <= 10.0 * NEWTON_TOL);
     assert_eq!(r.frames.len(), 61);
     let c = r.solver.counters;
@@ -66,16 +69,28 @@ fn seated_stop_with_stuck_friction() {
     let c = r.solver.counters;
     // the seated pair is met, by the least-norm direction, and never by halving the step
     assert_eq!(c.halvings, 0);
-    assert!(c.least_norm > 0, "SINGULAR_PIVOT's direction never taken: {c:?}");
+    assert!(
+        c.least_norm > 0,
+        "SINGULAR_PIVOT's direction never taken: {c:?}"
+    );
     let last = r.frames.last().unwrap();
     // seated: the gap held at roundoff (GAP_HOLD's scale), not driven open or shut
-    assert!(last.stop_gap[0].abs() <= 1e-11, "gap {:e}", last.stop_gap[0]);
+    assert!(
+        last.stop_gap[0].abs() <= 1e-11,
+        "gap {:e}",
+        last.stop_gap[0]
+    );
     assert!(last.v[0].abs() < 1e-9, "v {:e}", last.v[0]);
     // however the load splits, stop and friction together carry B's weight and the 0.2 N
     // (the friction's force on B is +f along the axis, the stop's +lam)
     let want = 0.05 * 9.81 + 0.2;
     let carried = last.stop_force[0] + last.friction[0];
-    assert!((carried - want).abs() < 1e-6, "lam {} + f {} against {want}", last.stop_force[0], last.friction[0]);
+    assert!(
+        (carried - want).abs() < 1e-6,
+        "lam {} + f {} against {want}",
+        last.stop_force[0],
+        last.friction[0]
+    );
     // the friction within its bound mu N (0.3 x 0.5 N)
     assert!(last.friction[0].abs() <= 0.3 * 0.5 * (1.0 + 1e-9));
 }
@@ -87,7 +102,12 @@ fn runs_are_deterministic() {
         let (a, b) = (run(&sc, None, None).unwrap(), run(&sc, None, None).unwrap());
         assert_eq!(a.frames.len(), b.frames.len());
         for (x, y) in a.frames.iter().zip(&b.frames) {
-            for (u, v) in [(&x.q, &y.q), (&x.tension, &y.tension), (&x.s, &y.s), (&x.energy, &y.energy)] {
+            for (u, v) in [
+                (&x.q, &y.q),
+                (&x.tension, &y.tension),
+                (&x.s, &y.s),
+                (&x.energy, &y.energy),
+            ] {
                 assert!(u.iter().zip(v).all(|(p, q)| p.to_bits() == q.to_bits()));
             }
         }
@@ -182,16 +202,43 @@ fn motor_noback_duty_cap_drag_thrust_as_python() {
         let r = run(&sc, None, None).unwrap();
         assert!(r.error.is_none(), "noback {}: {:?}", a.noback, r.error);
         let c = r.solver.counters;
-        assert_eq!((c.steps, c.halvings, c.newton_iters), (3000, 0, a.newton), "noback {}", a.noback);
+        assert_eq!(
+            (c.steps, c.halvings, c.newton_iters),
+            (3000, 0, a.newton),
+            "noback {}",
+            a.noback
+        );
         assert_eq!(r.frames.len(), 61);
         let last = r.frames.last().unwrap();
         for k in 0..2 {
-            assert!(close(last.q[k], a.q[k], 1e-9), "noback {}: q[{k}] {} against {}", a.noback, last.q[k], a.q[k]);
-            assert!(close(last.friction[k], a.friction[k], NEWTON_TOL), "noback {}: friction[{k}]", a.noback);
+            assert!(
+                close(last.q[k], a.q[k], 1e-9),
+                "noback {}: q[{k}] {} against {}",
+                a.noback,
+                last.q[k],
+                a.q[k]
+            );
+            assert!(
+                close(last.friction[k], a.friction[k], NEWTON_TOL),
+                "noback {}: friction[{k}]",
+                a.noback
+            );
         }
-        assert!(close(last.tension[0], a.tension, NEWTON_TOL), "noback {}: tension", a.noback);
-        assert!(close(last.drive[0], a.drive, NEWTON_TOL), "noback {}: drive", a.noback);
-        assert!(close(r.frames[20].q[0], a.q_hold, 1e-9), "noback {}: q at 0.1 s", a.noback);
+        assert!(
+            close(last.tension[0], a.tension, NEWTON_TOL),
+            "noback {}: tension",
+            a.noback
+        );
+        assert!(
+            close(last.drive[0], a.drive, NEWTON_TOL),
+            "noback {}: drive",
+            a.noback
+        );
+        assert!(
+            close(r.frames[20].q[0], a.q_hold, 1e-9),
+            "noback {}: q at 0.1 s",
+            a.noback
+        );
         // the trajectory's motor torque is the drum's drive force; the mass, on a slide, has none
         assert_eq!(r.solver.motor_torque(), vec![last.drive[0], 0.0]);
         // while the duty is 0 a two-way no-back holds the drum exactly; +1 lets it turn on
@@ -218,8 +265,14 @@ fn what_a_scene_may_not_ask_for_is_refused() {
     }
     // a no-back or a duty cap names its motor's joint; without a motor it is refused
     for (j, want) in [
-        (r#"{"body": "B", "parent": "A", "noback": true}"#, "noback on B: a motor-driven hinge"),
-        (r#"{"body": "B", "parent": "A", "duty_cap": [[0, 1, 1]]}"#, "duty_cap on B: a motor-driven joint"),
+        (
+            r#"{"body": "B", "parent": "A", "noback": true}"#,
+            "noback on B: a motor-driven hinge",
+        ),
+        (
+            r#"{"body": "B", "parent": "A", "duty_cap": [[0, 1, 1]]}"#,
+            "duty_cap on B: a motor-driven joint",
+        ),
     ] {
         let text = SEATED.replace(r#"{"body": "B", "parent": "A"}"#, j);
         let sc = Scene::parse(&text, None).unwrap();
@@ -231,7 +284,10 @@ fn what_a_scene_may_not_ask_for_is_refused() {
     // a hinge's mu is its thrust bearing's: it needs the bearing's radius
     let text = MOTOR.replace(r#""mu": 0.2, "radius": 0.004,"#, r#""mu": 0.2,"#);
     match run(&Scene::parse(&text, None).unwrap(), None, None) {
-        Err(Error::Scene(m)) => assert!(m.contains("hinge friction on Drum: mu with a radius > 0"), "{m}"),
+        Err(Error::Scene(m)) => assert!(
+            m.contains("hinge friction on Drum: mu with a radius > 0"),
+            "{m}"
+        ),
         other => panic!("a thrust bearing without a radius: {:?}", other.err()),
     }
 }

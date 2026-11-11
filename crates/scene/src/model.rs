@@ -353,7 +353,11 @@ fn kind(o: &Obj) -> Result<Kind, SceneError> {
         Some("slide") => Ok(Kind::Slide),
         Some("hinge") => Ok(Kind::Hinge),
         Some("driven") => Ok(Kind::Driven),
-        _ => Err(SceneError::value(&o.at("kind"), v, format!("a body kind, one of {}", KINDS.join(", ")))),
+        _ => Err(SceneError::value(
+            &o.at("kind"),
+            v,
+            format!("a body kind, one of {}", KINDS.join(", ")),
+        )),
     }
 }
 
@@ -363,7 +367,11 @@ fn mode(o: &Obj) -> Result<Mode, SceneError> {
         Some("dynamic") => Ok(Mode::Dynamic),
         Some("quasistatic") => Ok(Mode::Quasistatic),
         Some("tendon") => Ok(Mode::Tendon),
-        _ => Err(SceneError::value(&o.at("mode"), v, format!("a solver mode, one of {}", MODES.join(", ")))),
+        _ => Err(SceneError::value(
+            &o.at("mode"),
+            v,
+            format!("a solver mode, one of {}", MODES.join(", ")),
+        )),
     }
 }
 
@@ -372,7 +380,14 @@ fn boolean(o: &Obj, key: &str) -> bool {
 }
 
 fn rows2(o: &Obj, key: &str, what: &str) -> Result<Option<Vec<[f64; 2]>>, SceneError> {
-    o.some(key).map(|t| Ok(table(t, &o.at(key), 2, what)?.into_iter().map(|r| [r[0], r[1]]).collect())).transpose()
+    o.some(key)
+        .map(|t| {
+            Ok(table(t, &o.at(key), 2, what)?
+                .into_iter()
+                .map(|r| [r[0], r[1]])
+                .collect())
+        })
+        .transpose()
 }
 
 fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
@@ -389,7 +404,9 @@ fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
             // np.asarray(I, float).reshape(3, 3): [[...] x3] or a flat 9
             let what = "a 3x3 inertia [[Ixx, Ixy, Ixz], [...], [...]] (or its 9 numbers)";
             let flat = match i {
-                Json::Array(rows) if rows.len() == 3 && rows.iter().all(|r| matches!(r, Json::Array(_))) => {
+                Json::Array(rows)
+                    if rows.len() == 3 && rows.iter().all(|r| matches!(r, Json::Array(_))) =>
+                {
                     let mut f = Vec::new();
                     for (k, r) in rows.iter().enumerate() {
                         f.extend(nums(r, &o.at("inertia").item(k, None), Some(3), what)?);
@@ -398,10 +415,18 @@ fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
                 }
                 _ => nums(i, &o.at("inertia"), Some(9), what)?,
             };
-            Some([[flat[0], flat[1], flat[2]], [flat[3], flat[4], flat[5]], [flat[6], flat[7], flat[8]]])
+            Some([
+                [flat[0], flat[1], flat[2]],
+                [flat[3], flat[4], flat[5]],
+                [flat[6], flat[7], flat[8]],
+            ])
         }
     };
-    let guides = o.list("guides", "guides")?.into_iter().map(|(p, g)| parse_guide(g, &p)).collect::<Result<_, _>>()?;
+    let guides = o
+        .list("guides", "guides")?
+        .into_iter()
+        .map(|(p, g)| parse_guide(g, &p))
+        .collect::<Result<_, _>>()?;
     Ok(Body {
         name: o.string("name")?,
         kind: kind(&o)?,
@@ -429,14 +454,25 @@ fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
 fn cable(v: &Json, path: Path) -> Result<Cable, SceneError> {
     let o = Obj::of(v, path, "a cable")?;
     let points = match o.req("points", "the route as laid, [[x, y, z], ...]")? {
-        Json::Array(a) => {
-            a.iter().enumerate().map(|(i, p)| vec3(p, &o.at("points").item(i, None))).collect::<Result<_, _>>()?
+        Json::Array(a) => a
+            .iter()
+            .enumerate()
+            .map(|(i, p)| vec3(p, &o.at("points").item(i, None)))
+            .collect::<Result<_, _>>()?,
+        x => {
+            return Err(SceneError::value(
+                &o.at("points"),
+                x,
+                "the route as laid, [[x, y, z], ...]",
+            ));
         }
-        x => return Err(SceneError::value(&o.at("points"), x, "the route as laid, [[x, y, z], ...]")),
     };
     let pretension = match o.req("pretension", "a tension (N) or [[s, T], ...]")? {
         t @ Json::Array(_) => CablePretension::Table(
-            table(t, &o.at("pretension"), 2, "[[s, T], ...]")?.into_iter().map(|r| [r[0], r[1]]).collect(),
+            table(t, &o.at("pretension"), 2, "[[s, T], ...]")?
+                .into_iter()
+                .map(|r| [r[0], r[1]])
+                .collect(),
         ),
         t => CablePretension::Uniform(crate::read::num(t, &o.at("pretension"))?),
     };
@@ -465,13 +501,27 @@ fn drive(v: &Json, path: Path) -> Result<Drive, SceneError> {
         Some("angle") => DriveKind::Angle,
         Some("velocity") => DriveKind::Velocity,
         Some("motor") => DriveKind::Motor,
-        _ => return Err(SceneError::value(&o.at("type"), t, "a drive type: angle, velocity or motor")),
+        _ => {
+            return Err(SceneError::value(
+                &o.at("type"),
+                t,
+                "a drive type: angle, velocity or motor",
+            ));
+        }
     };
     let current = match o.some("current") {
         None => None,
         Some(c) => {
-            let c = Obj::of(c, o.at("current"), "a motor's current line {i0, i_stall, limit}")?;
-            Some(MotorCurrent { i0: c.f64("i0")?, i_stall: c.f64("i_stall")?, limit: c.f64_opt("limit")? })
+            let c = Obj::of(
+                c,
+                o.at("current"),
+                "a motor's current line {i0, i_stall, limit}",
+            )?;
+            Some(MotorCurrent {
+                i0: c.f64("i0")?,
+                i_stall: c.f64("i_stall")?,
+                limit: c.f64_opt("limit")?,
+            })
         }
     };
     Ok(Drive {
@@ -502,7 +552,10 @@ fn scenario(v: &Json, path: Path) -> Result<Scenario, SceneError> {
                 body: l.string("body")?,
                 // ld.get("point", b.com): absent the com, null refused
                 point: l.vec3_strict("point")?,
-                force: force.into_iter().map(|r| [r[0], r[1], r[2], r[3]]).collect(),
+                force: force
+                    .into_iter()
+                    .map(|r| [r[0], r[1], r[2], r[3]])
+                    .collect(),
             })
         })
         .collect::<Result<_, SceneError>>()?;
@@ -561,7 +614,11 @@ fn solver(v: &Json, path: Path) -> Result<SolverSettings, SceneError> {
 fn friction(v: &Json, path: Path) -> Result<Vec<Friction>, SceneError> {
     let what = "[material, material, mu]";
     let Json::Array(rows) = v else {
-        return Err(SceneError::value(&path, v, format!("a friction table [{what}, ...]")));
+        return Err(SceneError::value(
+            &path,
+            v,
+            format!("a friction table [{what}, ...]"),
+        ));
     };
     rows.iter()
         .enumerate()
@@ -585,7 +642,10 @@ fn list_of<T>(
     what: &str,
     f: fn(&Json, Path) -> Result<T, SceneError>,
 ) -> Result<Vec<T>, SceneError> {
-    d.list(key, what)?.into_iter().map(|(p, v)| f(v, p)).collect()
+    d.list(key, what)?
+        .into_iter()
+        .map(|(p, v)| f(v, p))
+        .collect()
 }
 
 impl Scene {
@@ -595,11 +655,20 @@ impl Scene {
         let path = path.as_ref();
         let shown = path.display().to_string();
         let text = std::fs::read(path).map_err(|e| {
-            SceneError::new(&Path::root(), format!("the file could not be read ({e})"), "a scene file").in_file(&shown)
+            SceneError::new(
+                &Path::root(),
+                format!("the file could not be read ({e})"),
+                "a scene file",
+            )
+            .in_file(&shown)
         })?;
         let text = String::from_utf8(text).map_err(|e| {
-            SceneError::new(&Path::root(), format!("bytes that are not UTF-8 ({e})"), "a UTF-8 JSON file")
-                .in_file(&shown)
+            SceneError::new(
+                &Path::root(),
+                format!("bytes that are not UTF-8 ({e})"),
+                "a UTF-8 JSON file",
+            )
+            .in_file(&shown)
         })?;
         Scene::parse(&text, Some(path.to_path_buf())).map_err(|e| e.in_file(&shown))
     }
@@ -608,7 +677,11 @@ impl Scene {
     /// from, for its meshes).
     pub fn parse(text: &str, path: Option<PathBuf>) -> Result<Scene, SceneError> {
         let d = json::loads(text).map_err(|e| {
-            SceneError::new(&Path::root(), format!("text that is not JSON: {e}"), "a JSON object (a scene)")
+            SceneError::new(
+                &Path::root(),
+                format!("text that is not JSON: {e}"),
+                "a JSON object (a scene)",
+            )
         })?;
         Scene::from_json(&d, path)
     }
@@ -644,7 +717,10 @@ impl Scene {
                 .into_iter()
                 .map(|(p, a)| {
                     let a = Obj::of(a, p, "an acknowledged finding {region, reason}")?;
-                    Ok(Acknowledged { region: a.string("region")?, reason: a.string_opt("reason")? })
+                    Ok(Acknowledged {
+                        region: a.string("region")?,
+                        reason: a.string_opt("reason")?,
+                    })
                 })
                 .collect::<Result<_, SceneError>>()?,
             tendons: None,
@@ -672,11 +748,23 @@ impl Scene {
             }
             if s.solver.mode != Mode::Tendon {
                 let m = d.at("solver").key("mode");
-                let found = d.get("solver").and_then(|x| x.get("mode")).map_or("nothing".into(), Json::brief);
-                return Err(SceneError::new(&m, found, "\"tendon\" (a scene with tendons runs in the tendon mode)"));
+                let found = d
+                    .get("solver")
+                    .and_then(|x| x.get("mode"))
+                    .map_or("nothing".into(), Json::brief);
+                return Err(SceneError::new(
+                    &m,
+                    found,
+                    "\"tendon\" (a scene with tendons runs in the tendon mode)",
+                ));
             }
             let t = parse_tendons(t, &p, &names)?;
-            if let Some((i, b)) = s.bodies.iter().enumerate().find(|(_, b)| b.kind == Kind::Free) {
+            if let Some((i, b)) = s
+                .bodies
+                .iter()
+                .enumerate()
+                .find(|(_, b)| b.kind == Kind::Free)
+            {
                 return Err(SceneError::new(
                     &d.at("bodies").item(i, Some(&b.name)).key("kind"),
                     "\"free\"",
@@ -703,29 +791,49 @@ impl Scene {
     /// checked as they are read.)
     fn validate_g1(&self) -> Result<(), SceneError> {
         let root = Path::root();
-        if self.bodies.iter().any(|b| !b.guides.is_empty()) && !self.mesh_deflection.is_some_and(|m| m > 0.0) {
+        if self.bodies.iter().any(|b| !b.guides.is_empty())
+            && !self.mesh_deflection.is_some_and(|m| m > 0.0)
+        {
             return Err(SceneError::new(
                 &root.key("mesh_deflection"),
-                self.mesh_deflection.map_or("nothing".to_string(), |m| m.to_string()),
+                self.mesh_deflection
+                    .map_or("nothing".to_string(), |m| m.to_string()),
                 "the deflection the meshes were made at, > 0 (a scene with guides: guides_on_mesh floors each guide's derived deflection at it)",
             ));
         }
         for (i, st) in self.scenario.stops.iter().enumerate() {
             let p = root.key("scenario").key("stops").item(i, None);
-            for (bk, b, fk, face) in
-                [("body_a", &st.body_a, "face_a", &st.face_a), ("body_b", &st.body_b, "face_b", &st.face_b)]
-            {
+            for (bk, b, fk, face) in [
+                ("body_a", &st.body_a, "face_a", &st.face_a),
+                ("body_b", &st.body_b, "face_b", &st.face_b),
+            ] {
                 let Some(body) = self.bodies.iter().find(|x| &x.name == b) else {
-                    return Err(SceneError::new(&p.key(bk), format!("{b:?}"), "the name of a body of the scene"));
+                    return Err(SceneError::new(
+                        &p.key(bk),
+                        format!("{b:?}"),
+                        "the name of a body of the scene",
+                    ));
                 };
-                if !body.guides.iter().any(|g| g.name.as_deref() == Some(face.as_str()) && g.is_face()) {
-                    let faces: Vec<&str> =
-                        body.guides.iter().filter(|g| g.is_face()).filter_map(|g| g.name.as_deref()).collect();
+                if !body
+                    .guides
+                    .iter()
+                    .any(|g| g.name.as_deref() == Some(face.as_str()) && g.is_face())
+                {
+                    let faces: Vec<&str> = body
+                        .guides
+                        .iter()
+                        .filter(|g| g.is_face())
+                        .filter_map(|g| g.name.as_deref())
+                        .collect();
                     return Err(SceneError::new(
                         &p.key(fk),
                         format!(
                             "{face:?} (body {b}'s face guides: {})",
-                            if faces.is_empty() { "none".into() } else { faces.join(", ") }
+                            if faces.is_empty() {
+                                "none".into()
+                            } else {
+                                faces.join(", ")
+                            }
                         ),
                         format!("the name of a face guide on body {b}"),
                     ));
@@ -742,7 +850,10 @@ impl Scene {
 
     /// The version this scene is written as: 3 with tendons, else 2.
     pub fn version(&self) -> i64 {
-        self.doc.get("involve_scene").and_then(Json::as_f64).map_or(0, |v| v as i64)
+        self.doc
+            .get("involve_scene")
+            .and_then(Json::as_f64)
+            .map_or(0, |v| v as i64)
     }
 
     /// The scene as Python's `Scene.save` writes it: `json.dump(d, f,
@@ -794,7 +905,10 @@ impl Scene {
         }
         let mesh = body.mesh.as_ref()?;
         let base = match &self.path {
-            Some(p) => absolute(p).parent().map(FsPath::to_path_buf).unwrap_or_default(),
+            Some(p) => absolute(p)
+                .parent()
+                .map(FsPath::to_path_buf)
+                .unwrap_or_default(),
             None => std::env::current_dir().unwrap_or_default(),
         };
         Some(base.join(mesh))
@@ -825,7 +939,9 @@ impl Scene {
     pub fn mesh_bytes(&self, body: &Body) -> Option<Result<Vec<u8>, String>> {
         match &self.members {
             Some(m) => body.mesh.as_ref().map(|n| m.0.read(n)),
-            None => self.mesh_path(body).map(|p| std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))),
+            None => self
+                .mesh_path(body)
+                .map(|p| std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))),
         }
     }
 
@@ -842,7 +958,10 @@ impl Scene {
                         e.file = Some(label);
                         e
                     }),
-                    Err(e) => Err(StlError { file: Some(label), message: format!("could not be read: {e}") }),
+                    Err(e) => Err(StlError {
+                        file: Some(label),
+                        message: format!("could not be read: {e}"),
+                    }),
                 })
             }
             None => self.mesh_path(body).map(load_stl),
@@ -854,7 +973,11 @@ impl Scene {
 /// lexically (`.` dropped, `..` taking off the part before it), without
 /// resolving links.
 pub fn absolute(p: &FsPath) -> PathBuf {
-    let joined = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().unwrap_or_default().join(p) };
+    let joined = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(p)
+    };
     let mut out = PathBuf::new();
     for c in joined.components() {
         match c {

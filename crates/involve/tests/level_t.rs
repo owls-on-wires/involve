@@ -140,7 +140,9 @@ fn tangent_turn(c: [f64; 3], axis: [f64; 3], r: f64, p_in: [f64; 3], p_out: [f64
         panic!("no tangent");
     };
     let (ui, uo) = (tangent(p_in, true), tangent(p_out, false));
-    dot(cross(ui, uo), a).atan2(dot(ui, uo)).rem_euclid(2.0 * PI)
+    dot(cross(ui, uo), a)
+        .atan2(dot(ui, uo))
+        .rem_euclid(2.0 * PI)
 }
 
 fn gravity(sc: &Json) -> [f64; 3] {
@@ -154,13 +156,18 @@ fn mass(sc: &Json, b: &str) -> f64 {
 // -- (1) hang ---------------------------------------------------------------------------------------
 
 fn hang(gname: &str) {
-    let Some((scene, ex)) = t1(&format!("hang_{gname}")) else { return };
+    let Some((scene, ex)) = t1(&format!("hang_{gname}")) else {
+        return;
+    };
     let r = sim(&scene);
     let sc = &r.scene;
     let load = body(sc, "Load");
     let cab = cable0(sc);
     let nodes = arr(path(cab, &["nodes"]));
-    let l = norm(sub(v3(path(load, &["position"])), v3(path(&nodes[0], &["point"]))));
+    let l = norm(sub(
+        v3(path(load, &["position"])),
+        v3(path(&nodes[0], &["point"])),
+    ));
     let g = norm(gravity(sc));
     let ea = num(path(cab, &["EA"]));
     let expect = mass(sc, "Load") * g * l / ea;
@@ -168,9 +175,14 @@ fn hang(gname: &str) {
     same("stretch", expect, num(path(&ex, &["stretch"])));
     let q = *r.dof("q", "Load").last().unwrap();
     let tol = STATIC_STRETCHES * NEWTON_TOL * l / ea;
-    println!("hang {gname}: stretch {q:.12e} m, expected {expect:.12e}, err {:.3e} (tol {tol:.1e})", q - expect);
+    println!(
+        "hang {gname}: stretch {q:.12e} m, expected {expect:.12e}, err {:.3e} (tol {tol:.1e})",
+        q - expect
+    );
     assert!((q - expect).abs() <= tol);
-    assert!((r.a("tension").last()[0] - mass(sc, "Load") * g).abs() <= STATIC_STRETCHES * NEWTON_TOL);
+    assert!(
+        (r.a("tension").last()[0] - mass(sc, "Load") * g).abs() <= STATIC_STRETCHES * NEWTON_TOL
+    );
 }
 
 #[test]
@@ -193,10 +205,22 @@ fn t_1_hang_oblique() {
 fn capstan_theta(sc: &Json) -> f64 {
     let nodes = arr(path(cable0(sc), &["nodes"]));
     let w = &nodes[1];
-    let p1 = add(v3(path(body(sc, "M1"), &["position"])), v3(path(&nodes[0], &["point"])));
-    let p2 = add(v3(path(body(sc, "M2"), &["position"])), v3(path(&nodes[2], &["point"])));
+    let p1 = add(
+        v3(path(body(sc, "M1"), &["position"])),
+        v3(path(&nodes[0], &["point"])),
+    );
+    let p2 = add(
+        v3(path(body(sc, "M2"), &["position"])),
+        v3(path(&nodes[2], &["point"])),
+    );
     let turns = w.get("turns").map_or(0.0, num);
-    tangent_turn(v3(path(w, &["point"])), v3(path(w, &["axis"])), num(path(w, &["radius"])), p1, p2) + 2.0 * PI * turns
+    tangent_turn(
+        v3(path(w, &["point"])),
+        v3(path(w, &["axis"])),
+        num(path(w, &["radius"])),
+        p1,
+        p2,
+    ) + 2.0 * PI * turns
 }
 
 /// (theta, e^(mu theta), mass 1's acceleration while it slips): the capstan
@@ -232,7 +256,9 @@ fn capstan_answer(r: &Run) -> f64 {
 
 fn capstan(case: &str, m: &str) {
     for factor in ["0.99", "1.01"] {
-        let Some((scene, ex)) = t1(&format!("capstan_{case}_mu{m}_x{factor}")) else { return };
+        let Some((scene, ex)) = t1(&format!("capstan_{case}_mu{m}_x{factor}")) else {
+            return;
+        };
         let r = sim(&scene);
         let (th, e, a) = capstan_expect(&r.scene);
         same("theta", th, num(path(&ex, &["theta"])));
@@ -257,7 +283,11 @@ fn capstan(case: &str, m: &str) {
         assert!((theta - th).abs() < 1e-9);
         if factor == "0.99" {
             assert!(amax(&slide) < 1e-12);
-            assert!(t1_.iter().zip(&t2_).all(|(a, b)| *a <= e * b * (1.0 + SLIP_RATIO_TOL)));
+            assert!(
+                t1_.iter()
+                    .zip(&t2_)
+                    .all(|(a, b)| *a <= e * b * (1.0 + SLIP_RATIO_TOL))
+            );
         } else {
             assert!(slide[n] > 1e-3);
             assert!((t1_[n] / t2_[n] / e - 1.0).abs() < SLIP_RATIO_TOL);
@@ -307,12 +337,17 @@ fn tackle_answer(r: &Run) -> (f64, f64, f64) {
 }
 
 fn tackle(m: &str) {
-    let Some((scene, ex)) = t1(&format!("tackle_mu{m}")) else { return };
+    let Some((scene, ex)) = t1(&format!("tackle_mu{m}")) else {
+        return;
+    };
     let r = sim(&scene);
     let sc = &r.scene;
     let nodes = arr(path(cable0(sc), &["nodes"]));
     let w = &nodes[1];
-    let take = add(v3(path(body(sc, "Drum"), &["position"])), [-num(path(&nodes[2], &["radius"])), 0.0, 0.0]);
+    let take = add(
+        v3(path(body(sc, "Drum"), &["position"])),
+        [-num(path(&nodes[2], &["radius"])), 0.0, 0.0],
+    );
     let th = tangent_turn(
         v3(path(w, &["point"])),
         v3(path(w, &["axis"])),
@@ -331,7 +366,11 @@ fn tackle(m: &str) {
     same("theta", th, num(path(&ex, &["theta"])));
     same("capacity", e, num(path(&ex, &["capacity"])));
     same("rate", rate_x, num(path(&ex, &["rate"])));
-    same("W / T_drum", 1.0 + 1.0 / e, num(path(&ex, &["weight_over_drum_tension"])));
+    same(
+        "W / T_drum",
+        1.0 + 1.0 / e,
+        num(path(&ex, &["weight_over_drum_tension"])),
+    );
     println!(
         "tackle mu {m}: theta {:.6} deg, rate {rate:.7} expected {rate_x:.7}, W / T_drum {:.7} expected {:.7}, \
          T_drum / T_fixed {:.7} expected {e:.7}",
@@ -409,7 +448,9 @@ fn drum_answer(r: &Run) -> (f64, Vec<f64>, Vec<f64>) {
 }
 
 fn drum(tag: &str) {
-    let Some((scene, ex)) = t1(&format!("drum_{tag}")) else { return };
+    let Some((scene, ex)) = t1(&format!("drum_{tag}")) else {
+        return;
+    };
     let r = sim(&scene);
     let sc = &r.scene;
     let cab = cable0(sc);
@@ -422,7 +463,12 @@ fn drum(tag: &str) {
     same("turns", n, num(path(&ex, &["turns"])));
     same("payout", expect, num(path(&ex, &["payout"])));
     let (payout, tau, moment) = drum_answer(&r);
-    let worst = amax(&tau.iter().zip(&moment).map(|(t, m)| t / -m - 1.0).collect::<Vec<_>>());
+    let worst = amax(
+        &tau.iter()
+            .zip(&moment)
+            .map(|(t, m)| t / -m - 1.0)
+            .collect::<Vec<_>>(),
+    );
     println!(
         "drum {tag}: payout {payout:.9} m, expected {expect:.9} ({:.2e}); torque {:.9} N m, moment {:.9} ({worst:.2e})",
         payout / expect - 1.0,
@@ -457,14 +503,22 @@ fn stop_gap0(sc: &Json) -> f64 {
             .clone()
     };
     let (fa, fb) = (face("body_a", "face_a"), face("body_b", "face_b"));
-    let pa = add(v3(path(body(sc, st(s, "body_a")), &["position"])), v3(path(&fa, &["point"])));
-    let pb = add(v3(path(body(sc, st(s, "body_b")), &["position"])), v3(path(&fb, &["point"])));
+    let pa = add(
+        v3(path(body(sc, st(s, "body_a")), &["position"])),
+        v3(path(&fa, &["point"])),
+    );
+    let pb = add(
+        v3(path(body(sc, st(s, "body_b")), &["position"])),
+        v3(path(&fb, &["point"])),
+    );
     dot(v3(path(&fa, &["normal"])), sub(pb, pa))
 }
 
 #[test]
 fn t_1_stop() {
-    let Some((scene, ex)) = t1("stop") else { return };
+    let Some((scene, ex)) = t1("stop") else {
+        return;
+    };
     let r = sim(&scene);
     let sc = &r.scene;
     let g0 = stop_gap0(sc);
@@ -477,29 +531,44 @@ fn t_1_stop() {
     println!(
         "stop: gap {g0:.9} m, travel {q:.12} m, err {:.3e}; force {force:.9} expected {load:.9}; events {:?}",
         q + g0,
-        r.events.iter().map(|e| e.monitor.as_str()).collect::<Vec<_>>()
+        r.events
+            .iter()
+            .map(|e| e.monitor.as_str())
+            .collect::<Vec<_>>()
     );
     assert!((q + g0).abs() < STOP_SETTLE);
     assert!(gap.abs() < STOP_SETTLE);
     assert!((force / load - 1.0).abs() < FORCE_TOL);
     assert!(r.a("tension").last()[0] == 0.0);
-    assert!(!r.events.iter().any(|e| e.monitor.starts_with("route_") || e.monitor.starts_with("joint_past")));
+    assert!(
+        !r.events
+            .iter()
+            .any(|e| e.monitor.starts_with("route_") || e.monitor.starts_with("joint_past"))
+    );
 }
 
 // -- (6) work ---------------------------------------------------------------------------------------
 
 /// The energy record's last frame by name (`sol.energy()` at the end).
 fn energy(r: &Run) -> Vec<(String, f64)> {
-    r.names("energy").into_iter().zip(r.a("energy").last().iter().copied()).collect()
+    r.names("energy")
+        .into_iter()
+        .zip(r.a("energy").last().iter().copied())
+        .collect()
 }
 
 fn e_of(e: &[(String, f64)], k: &str) -> f64 {
-    e.iter().find(|(n, _)| n == k).unwrap_or_else(|| panic!("no energy {k}")).1
+    e.iter()
+        .find(|(n, _)| n == k)
+        .unwrap_or_else(|| panic!("no energy {k}"))
+        .1
 }
 
 #[test]
 fn t_1_work() {
-    let Some((scene, ex)) = t1("work") else { return };
+    let Some((scene, ex)) = t1("work") else {
+        return;
+    };
     let r = sim(&scene);
     let sc = &r.scene;
     let e = energy(&r);
@@ -508,7 +577,10 @@ fn t_1_work() {
     let ein = e_of(&e, "in");
     println!(
         "work: {}; out {out:.9}, balance {:.2e} of the input",
-        e.iter().map(|(k, v)| format!("{k} {v:.9}")).collect::<Vec<_>>().join(", "),
+        e.iter()
+            .map(|(k, v)| format!("{k} {v:.9}"))
+            .collect::<Vec<_>>()
+            .join(", "),
         e_of(&e, "balance") / ein
     );
     assert!(ein > 0.0 && e_of(&e, "node") > 0.0 && e_of(&e, "slide") > 0.0);
@@ -516,17 +588,34 @@ fn t_1_work() {
     // while it slides at steady speed: the fairlead's ratio and the rail's friction
     let t = r.frame_times();
     let dur = num(path(sc, &["scenario", "duration"]));
-    let k: Vec<bool> = t.iter().map(|&x| x > WK_RAMP + 0.1 && x < dur - WK_RAMP - 0.05).collect();
+    let k: Vec<bool> = t
+        .iter()
+        .map(|&x| x > WK_RAMP + 0.1 && x < dur - WK_RAMP - 0.05)
+        .collect();
     let mu_v = mu(sc, CORD, "fairlead");
     let cap = (mu_v * PI / 2.0).exp(); // the cord turns 90 deg at the via (block, via, drum side)
     same("via capacity", cap, num(path(&ex, &["via_capacity"])));
-    let (tb, td) = (pick(&r.a("tension").col(0), &k), pick(&r.a("tension").col(1), &k));
-    assert!(amax(&td.iter().zip(&tb).map(|(d, b)| d / b / cap - 1.0).collect::<Vec<_>>()) < SLIP_RATIO_TOL);
+    let (tb, td) = (
+        pick(&r.a("tension").col(0), &k),
+        pick(&r.a("tension").col(1), &k),
+    );
+    assert!(
+        amax(
+            &td.iter()
+                .zip(&tb)
+                .map(|(d, b)| d / b / cap - 1.0)
+                .collect::<Vec<_>>()
+        ) < SLIP_RATIO_TOL
+    );
     let fnorm = mu(sc, "slider", "rail") * mass(sc, "Block") * -gravity(sc)[2];
     same("rail friction", fnorm, num(path(&ex, &["rail_friction"])));
     let fr = pick(&r.a("friction").col(0), &k);
     assert!(amax(&fr.iter().map(|f| f.abs() / fnorm - 1.0).collect::<Vec<_>>()) < FORCE_TOL);
-    assert!(!r.events.iter().any(|e| ["route_", "joint_past", "cable_over"].iter().any(|p| e.monitor.starts_with(p))));
+    assert!(!r.events.iter().any(|e| {
+        ["route_", "joint_past", "cable_over"]
+            .iter()
+            .any(|p| e.monitor.starts_with(p))
+    }));
 }
 
 // -- (7) the step ----------------------------------------------------------------------------------
@@ -545,7 +634,10 @@ fn answers(case: &str, scene: &Path) -> Vec<f64> {
             let (payout, tau, _) = drum_answer(&r);
             vec![payout, mean(&tau)]
         }
-        "stop" => vec![*r.dof("q", "B").last().unwrap(), r.a("stop_force").last()[0]],
+        "stop" => vec![
+            *r.dof("q", "B").last().unwrap(),
+            r.a("stop_force").last()[0],
+        ],
         "work" => {
             let e = energy(&r);
             vec![e_of(&e, "in"), e_of(&e, "node"), e_of(&e, "slide")]
@@ -563,7 +655,9 @@ fn step(case: &str, base: &str) {
     assert!(st0 == STEP, "{base}: the scene's step {st0} is levelT.STEP");
     let b = answers(case, &scene);
     for f in ["0.5", "2"] {
-        let Some((other, ex)) = t1(&format!("step_{case}_x{f}")) else { return };
+        let Some((other, ex)) = t1(&format!("step_{case}_x{f}")) else {
+            return;
+        };
         let h = num(path(cable_settings(&read_json(&other)), &["step"]));
         let fac: f64 = f.parse().unwrap();
         same("the step", h, STEP * fac);
@@ -608,10 +702,20 @@ fn t_1_step_work() {
 
 #[test]
 fn t_1_route_events() {
-    let Some((scene, ex)) = t1("faults") else { return };
+    let Some((scene, ex)) = t1("faults") else {
+        return;
+    };
     let r = sim(&scene);
-    let mut got: Vec<(String, String)> =
-        r.events.iter().map(|e| (e.monitor.clone(), e.cable.clone().or(e.body.clone()).unwrap_or_default())).collect();
+    let mut got: Vec<(String, String)> = r
+        .events
+        .iter()
+        .map(|e| {
+            (
+                e.monitor.clone(),
+                e.cable.clone().or(e.body.clone()).unwrap_or_default(),
+            )
+        })
+        .collect();
     got.sort();
     got.dedup();
     println!("{got:?}");
@@ -628,12 +732,28 @@ fn t_1_route_events() {
     want.sort();
     let frozen: Vec<(String, String)> = arr(path(&ex, &["events"]))
         .iter()
-        .map(|p| (arr(p)[0].as_str().unwrap().to_string(), arr(p)[1].as_str().unwrap().to_string()))
+        .map(|p| {
+            (
+                arr(p)[0].as_str().unwrap().to_string(),
+                arr(p)[1].as_str().unwrap().to_string(),
+            )
+        })
         .collect();
-    assert_eq!(want, frozen, "the test's set is the one the freeze recorded");
+    assert_eq!(
+        want, frozen,
+        "the test's set is the one the freeze recorded"
+    );
     assert_eq!(got, want);
-    let th = r.events.iter().find(|e| e.monitor == "route_through_body").expect("route_through_body");
-    assert!(th.body.as_deref() == Some("Wall") && th.t == 0.0 && th.num("depth").expect("depth") > 0.009);
+    let th = r
+        .events
+        .iter()
+        .find(|e| e.monitor == "route_through_body")
+        .expect("route_through_body");
+    assert!(
+        th.body.as_deref() == Some("Wall")
+            && th.t == 0.0
+            && th.num("depth").expect("depth") > 0.009
+    );
 }
 
 /// test_T_1_format: format version 3 - a scene with tendons is written as
@@ -644,26 +764,44 @@ fn t_1_route_events() {
 /// through `Scene.load` / `save`.
 #[test]
 fn t_1_format() {
-    let Some((scene, _)) = t1("tackle_mu0.2") else { return };
+    let Some((scene, _)) = t1("tackle_mu0.2") else {
+        return;
+    };
     let src = read_json(&scene);
     let sc = involve_scene::Scene::load(&scene).expect("the tackle loads");
     let text = sc.to_json();
     let d = loads(&text).expect("written JSON");
     assert_eq!(num(path(&d, &["involve_scene"])), 3.0);
-    assert!(json_eq(path(&d, &["tendons"]), path(&src, &["tendons"])), "tendons written as read");
-    let again = involve_scene::Scene::parse(&text, Some(scene.clone())).expect("reads back").to_json();
-    assert!(json_eq(&loads(&again).unwrap(), &d), "written again, the same");
-    let plain =
-        involve_scene::Scene::parse(r#"{"involve_scene": 2, "bodies": [{"name": "A", "kind": "fixed"}]}"#, None)
-            .expect("a plain scene");
+    assert!(
+        json_eq(path(&d, &["tendons"]), path(&src, &["tendons"])),
+        "tendons written as read"
+    );
+    let again = involve_scene::Scene::parse(&text, Some(scene.clone()))
+        .expect("reads back")
+        .to_json();
+    assert!(
+        json_eq(&loads(&again).unwrap(), &d),
+        "written again, the same"
+    );
+    let plain = involve_scene::Scene::parse(
+        r#"{"involve_scene": 2, "bodies": [{"name": "A", "kind": "fixed"}]}"#,
+        None,
+    )
+    .expect("a plain scene");
     let d0 = loads(&plain.to_json()).unwrap();
     assert_eq!(num(path(&d0, &["involve_scene"])), 2.0);
     assert!(d0.get("tendons").is_none());
     type Edit = fn(&mut Json);
     let bad: [(&str, Edit); 3] = [
-        ("a knot node", |d| set(node_mut(d, 1), "type", Json::Str("knot".into()))),
-        ("a via at an end", |d| set(node_mut(d, 0), "type", Json::Str("via".into()))),
-        ("mode dynamic", |d| set(get_mut(d, "solver"), "mode", Json::Str("dynamic".into()))),
+        ("a knot node", |d| {
+            set(node_mut(d, 1), "type", Json::Str("knot".into()))
+        }),
+        ("a via at an end", |d| {
+            set(node_mut(d, 0), "type", Json::Str("via".into()))
+        }),
+        ("mode dynamic", |d| {
+            set(get_mut(d, "solver"), "mode", Json::Str("dynamic".into()))
+        }),
     ];
     for (what, edit) in bad {
         let mut dd = d.clone();
@@ -676,14 +814,24 @@ fn t_1_format() {
 }
 
 fn get_mut<'a>(d: &'a mut Json, k: &str) -> &'a mut Json {
-    let Json::Object(kv) = d else { panic!("an object") };
-    &mut kv.iter_mut().find(|(kk, _)| kk == k).unwrap_or_else(|| panic!("no {k}")).1
+    let Json::Object(kv) = d else {
+        panic!("an object")
+    };
+    &mut kv
+        .iter_mut()
+        .find(|(kk, _)| kk == k)
+        .unwrap_or_else(|| panic!("no {k}"))
+        .1
 }
 
 fn node_mut(d: &mut Json, i: usize) -> &mut Json {
     let cables = get_mut(get_mut(d, "tendons"), "cables");
-    let Json::Array(cs) = cables else { panic!("cables") };
-    let Json::Array(nodes) = get_mut(&mut cs[0], "nodes") else { panic!("nodes") };
+    let Json::Array(cs) = cables else {
+        panic!("cables")
+    };
+    let Json::Array(nodes) = get_mut(&mut cs[0], "nodes") else {
+        panic!("nodes")
+    };
     &mut nodes[i]
 }
 
@@ -696,9 +844,13 @@ fn set(d: &mut Json, k: &str, v: Json) {
 fn json_eq(a: &Json, b: &Json) -> bool {
     match (a, b) {
         (Json::Int(_) | Json::Float(_), Json::Int(_) | Json::Float(_)) => a.as_f64() == b.as_f64(),
-        (Json::Array(x), Json::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| json_eq(p, q)),
+        (Json::Array(x), Json::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| json_eq(p, q))
+        }
         (Json::Object(x), Json::Object(y)) => {
-            x.len() == y.len() && x.iter().all(|(k, v)| y.iter().any(|(k2, v2)| k == k2 && json_eq(v, v2)))
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, v)| y.iter().any(|(k2, v2)| k == k2 && json_eq(v, v2)))
         }
         _ => a == b,
     }
@@ -727,7 +879,10 @@ fn r4_run() -> Option<T2> {
     ] {
         tolerance_is(&ex, k, v);
     }
-    Some(T2 { run: run_once(&dir.join("scene.json"), &["--no-check"]), ex })
+    Some(T2 {
+        run: run_once(&dir.join("scene.json"), &["--no-check"]),
+        ex,
+    })
 }
 
 /// {section: its rise along z from the start (m), per frame}.
@@ -751,7 +906,11 @@ fn t2_cruise(t2: &T2) -> Vec<bool> {
     let st = path(&t2.ex, &["exporter", "stroke"]);
     let (t0, tt) = (num(path(st, &["t0"])), num(path(st, &["T"])));
     let a = num(path(&t2.ex, &["layout", "p", "accel_time"]));
-    t2.run.t.iter().map(|&t| t >= t0 + a && t <= t0 + tt - a).collect()
+    t2.run
+        .t
+        .iter()
+        .map(|&t| t >= t0 + a && t <= t0 + tt - a)
+        .collect()
 }
 
 /// {cable: {role: span length (m)}} at f (the freeze's lengths_f0 / f1:
@@ -759,16 +918,34 @@ fn t2_cruise(t2: &T2) -> Vec<bool> {
 fn lengths(ex: &Json, f: &str) -> Vec<(String, Vec<(String, f64)>)> {
     obj(path(ex, &[&format!("lengths_f{f}")]))
         .iter()
-        .map(|(c, roles)| (c.clone(), obj(roles).iter().map(|(r, v)| (r.clone(), num(v))).collect()))
+        .map(|(c, roles)| {
+            (
+                c.clone(),
+                obj(roles)
+                    .iter()
+                    .map(|(r, v)| (r.clone(), num(v)))
+                    .collect(),
+            )
+        })
         .collect()
 }
 
 fn len_of(l: &[(String, Vec<(String, f64)>)], cab: &str, role: &str) -> f64 {
-    l.iter().find(|(c, _)| c == cab).expect("a cable").1.iter().find(|(r, _)| r == role).expect("a role").1
+    l.iter()
+        .find(|(c, _)| c == cab)
+        .expect("a cable")
+        .1
+        .iter()
+        .find(|(r, _)| r == role)
+        .expect("a role")
+        .1
 }
 
 fn roles(ex: &Json, cab: &str) -> Vec<String> {
-    arr(path(ex, &["exporter", "roles", cab])).iter().map(|r| r.as_str().unwrap().to_string()).collect()
+    arr(path(ex, &["exporter", "roles", cab]))
+        .iter()
+        .map(|r| r.as_str().unwrap().to_string())
+        .collect()
 }
 
 #[test]
@@ -781,20 +958,41 @@ fn t_2_cascade() {
     let t0b = num(path(ex, &["exporter", "stroke", "t0"]));
     // (a) in step: each section's own travel (over its parent) against B's
     let (zb, zc, zd) = (z_of(&z, "B"), z_of(&z, "C"), z_of(&z, "D"));
-    let off: Vec<f64> =
-        (0..zb.len()).map(|i| ((zc[i] - zb[i]) - zb[i]).abs().max(((zd[i] - zc[i]) - zb[i]).abs())).collect();
+    let off: Vec<f64> = (0..zb.len())
+        .map(|i| {
+            ((zc[i] - zb[i]) - zb[i])
+                .abs()
+                .max(((zd[i] - zc[i]) - zb[i]).abs())
+        })
+        .collect();
     let k = argmax(&off);
-    println!("  in step: worst {:.4} mm at t {:.1} ms", off[k] * 1e3, r.t[k] * 1e3);
+    println!(
+        "  in step: worst {:.4} mm at t {:.1} ms",
+        off[k] * 1e3,
+        r.t[k] * 1e3
+    );
     assert!(vmax(&off) < T2_IN_STEP);
     // (b) the final travels
     let (l0, l1) = (lengths(ex, "0"), lengths(ex, "1"));
     let sum_all = |l: &[(String, Vec<(String, f64)>)], cab: &str| -> f64 {
-        l.iter().find(|(c, _)| c == cab).unwrap().1.iter().map(|(_, v)| v).sum()
+        l.iter()
+            .find(|(c, _)| c == cab)
+            .unwrap()
+            .1
+            .iter()
+            .map(|(_, v)| v)
+            .sum()
     };
     let ac = ["AC_A_side", "B_top_hole", "AC_C_side"];
-    let take_ace: f64 = ac.iter().map(|r| len_of(&l0, "ACE_0", r) - len_of(&l1, "ACE_0", r)).sum();
+    let take_ace: f64 = ac
+        .iter()
+        .map(|r| len_of(&l0, "ACE_0", r) - len_of(&l1, "ACE_0", r))
+        .sum();
     let take_bd = sum_all(&l0, "BD_0") - sum_all(&l1, "BD_0");
-    let drive: Vec<String> = roles(ex, "ACE_0").into_iter().filter(|r| !ac.contains(&r.as_str())).collect();
+    let drive: Vec<String> = roles(ex, "ACE_0")
+        .into_iter()
+        .filter(|r| !ac.contains(&r.as_str()))
+        .collect();
     let cruise = t2_cruise(&t2);
     let ncols: Vec<usize> = (0..r.a("tension").cols).collect();
     let t_max = r.a("tension").max_over(&cruise, &ncols);
@@ -824,7 +1022,10 @@ fn t_2_cascade() {
     }
     // the drum turned from t0; nothing moved before it
     let pre: Vec<bool> = r.t.iter().map(|&t| t < t0b - 1e-12).collect();
-    let moved = [zb, zc, zd].iter().map(|v| amax(&pick(v, &pre))).fold(0.0, f64::max);
+    let moved = [zb, zc, zd]
+        .iter()
+        .map(|v| amax(&pick(v, &pre)))
+        .fold(0.0, f64::max);
     assert!(moved < 1e-9);
 }
 
@@ -840,10 +1041,16 @@ fn t_2_windings() {
     for (i, dn) in r.names("drums").iter().enumerate() {
         let cab = dn.split(':').next().unwrap();
         let wound = r.a("wound").col(i);
-        let len0 = r.a("length").col(seg.iter().position(|s| *s == format!("{cab}:0")).unwrap());
+        let len0 = r
+            .a("length")
+            .col(seg.iter().position(|s| *s == format!("{cab}:0")).unwrap());
         let p: Vec<f64> = wound.iter().zip(&len0).map(|(a, b)| a + b).collect();
         let got = (p[p.len() - 1] - p[0]).abs();
-        let want = if cab.starts_with("S_") { want_s } else { want_ace };
+        let want = if cab.starts_with("S_") {
+            want_s
+        } else {
+            want_ace
+        };
         println!(
             "  {cab}: {:.4} mm through its fairlead, windings_at {:.4} ({:+.4})",
             got * 1e3,
@@ -856,7 +1063,12 @@ fn t_2_windings() {
     let st = path(ex, &["exporter", "stroke"]);
     let (t0, tt) = (num(path(st, &["t0"])), num(path(st, &["T"])));
     let ext: Vec<bool> = r.t.iter().map(|&t| t >= t0 && t <= t0 + tt).collect();
-    let sk: Vec<usize> = seg.iter().enumerate().filter(|(_, s)| s.starts_with("S_")).map(|(i, _)| i).collect();
+    let sk: Vec<usize> = seg
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.starts_with("S_"))
+        .map(|(i, _)| i)
+        .collect();
     let ts = r.a("tension").max_over(&ext, &sk);
     let hub = num(path(ex, &["layout", "run_hub_tension"]));
     println!(
@@ -871,7 +1083,10 @@ fn t_2_windings() {
 /// `cascade_tensions`: one column's share of the scene's loads, running,
 /// at the scene's cord-on-section mu).
 fn cascade_want(ex: &Json) -> Vec<(String, f64)> {
-    obj(path(ex, &["cascade_tensions"])).iter().map(|(k, v)| (k.clone(), num(v))).collect()
+    obj(path(ex, &["cascade_tensions"]))
+        .iter()
+        .map(|(k, v)| (k.clone(), num(v)))
+        .collect()
 }
 
 #[test]
@@ -885,11 +1100,16 @@ fn t_2_tensions() {
     for (cab, _) in obj(path(ex, &["exporter", "roles"])) {
         for (j, role) in roles(ex, cab).iter().enumerate() {
             if let Some((_, w)) = want.iter().find(|(k, _)| k == role) {
-                let col = r.a("tension").col(seg.iter().position(|s| *s == format!("{cab}:{j}")).unwrap());
+                let col = r
+                    .a("tension")
+                    .col(seg.iter().position(|s| *s == format!("{cab}:{j}")).unwrap());
                 let m = mean(&pick(&col, &cr));
                 let e = m / w - 1.0;
                 worst = worst.max(e.abs());
-                println!("  {cab} {role:15} {m:.5} N against {w:.5} ({:+.2} %)", e * 100.0);
+                println!(
+                    "  {cab} {role:15} {m:.5} N against {w:.5} ({:+.2} %)",
+                    e * 100.0
+                );
             }
         }
     }
@@ -901,17 +1121,26 @@ fn t_2_particle() {
     let Some(t2) = r4_run() else { return };
     let (r, ex) = (&t2.run, &t2.ex);
     let z = t2_z(r);
-    let frames = read_json(&reference().unwrap().join("fixtures/level_t/rung4.4a_frames.json"));
+    let frames = read_json(
+        &reference()
+            .unwrap()
+            .join("fixtures/level_t/rung4.4a_frames.json"),
+    );
     let mut gap: f64 = 0.0;
     for f in arr(path(&frames, &["frames"])) {
         let ft = num(path(f, &["t"]));
         let k = argmax(&r.t.iter().map(|t| -(t - ft).abs()).collect::<Vec<_>>());
-        let g =
-            ["B", "C", "D"].iter().map(|s| (z_of(&z, s)[k] * 1e3 - num(path(f, &["z", s]))).abs()).fold(0.0, f64::max);
+        let g = ["B", "C", "D"]
+            .iter()
+            .map(|s| (z_of(&z, s)[k] * 1e3 - num(path(f, &["z", s]))).abs())
+            .fold(0.0, f64::max);
         gap = gap.max(g);
     }
     let travel = num(path(ex, &["layout", "travel"]));
-    println!("  largest gap {gap:.4} mm ({:.2} % of the travel)", gap / travel * 100.0);
+    println!(
+        "  largest gap {gap:.4} mm ({:.2} % of the travel)",
+        gap / travel * 100.0
+    );
     assert!(gap < T2_PARTICLE_GAP * travel);
 }
 
@@ -921,7 +1150,8 @@ fn t_2_pin() {
     let (r, ex) = (&t2.run, &t2.ex);
     let want = cascade_want(ex);
     let wv = |k: &str| want.iter().find(|(n, _)| n == k).unwrap().1;
-    let r_want = wv("drive_anchored").max(wv("AC_A_side")) / wv("drive_anchored").min(wv("AC_A_side"));
+    let r_want =
+        wv("drive_anchored").max(wv("AC_A_side")) / wv("drive_anchored").min(wv("AC_A_side"));
     let m = arr(path(&r.scene, &["friction"]))
         .iter()
         .find(|row| {
@@ -932,7 +1162,11 @@ fn t_2_pin() {
         .map(|row| num(&arr(row)[2]))
         .expect("a cord-on-capstan friction");
     let cr = t2_cruise(&t2);
-    let (seg, nodes, inner) = (r.names("segments"), r.names("nodes"), r.names("inner_nodes"));
+    let (seg, nodes, inner) = (
+        r.names("segments"),
+        r.names("nodes"),
+        r.names("inner_nodes"),
+    );
     let collapsed = num(path(ex, &["anchor_ratio_collapsed"]));
     let mut n_ace = 0;
     for c in arr(path(&r.scene, &["tendons", "cables"])) {
@@ -942,13 +1176,28 @@ fn t_2_pin() {
         }
         n_ace += 1;
         let k = num(path(ex, &["exporter", "at", cab, "A_anchor"])) as usize;
-        let col = |name: String| r.a("tension").col(seg.iter().position(|s| *s == name).unwrap());
+        let col = |name: String| {
+            r.a("tension")
+                .col(seg.iter().position(|s| *s == name).unwrap())
+        };
         let (ta, t1_) = (col(format!("{cab}:{}", k - 1)), col(format!("{cab}:{k}")));
-        let ratio: Vec<f64> = ta.iter().zip(&t1_).map(|(a, b)| a.max(*b) / a.min(*b)).collect();
-        let ni = nodes.iter().position(|n| n.starts_with(&format!("{cab}:{k}:"))).unwrap();
+        let ratio: Vec<f64> = ta
+            .iter()
+            .zip(&t1_)
+            .map(|(a, b)| a.max(*b) / a.min(*b))
+            .collect();
+        let ni = nodes
+            .iter()
+            .position(|n| n.starts_with(&format!("{cab}:{k}:")))
+            .unwrap();
         let theta = r.a("theta").col(ni);
         let cap: Vec<f64> = theta.iter().map(|th| (m * th).exp()).collect();
-        let slide = r.a("slide").col(inner.iter().position(|n| *n == format!("{cab}:{k}")).unwrap());
+        let slide = r.a("slide").col(
+            inner
+                .iter()
+                .position(|n| *n == format!("{cab}:{k}"))
+                .unwrap(),
+        );
         let rc = mean(&pick(&ratio, &cr));
         println!(
             "  {cab}: cruise ratio {rc:.4} against {r_want:.4} ({:+.2} %); at rest {:.4} (mechanics' collapsed anchor ratio \
@@ -980,12 +1229,29 @@ fn t_2_routes() {
         println!("  broken: {e:?}");
     }
     assert!(!broken.events.is_empty());
-    let mut kinds: Vec<(String, Option<String>, Option<String>)> =
-        broken.events.iter().map(|e| (e.monitor.clone(), e.cable.clone(), e.body.clone())).collect();
+    let mut kinds: Vec<(String, Option<String>, Option<String>)> = broken
+        .events
+        .iter()
+        .map(|e| (e.monitor.clone(), e.cable.clone(), e.body.clone()))
+        .collect();
     kinds.sort();
     kinds.dedup();
-    assert_eq!(kinds, [("route_through_body".to_string(), Some("BD_0".to_string()), Some("C".to_string()))]);
-    assert!(broken.events.iter().map(|e| e.t).fold(f64::INFINITY, f64::min) == 0.0);
+    assert_eq!(
+        kinds,
+        [(
+            "route_through_body".to_string(),
+            Some("BD_0".to_string()),
+            Some("C".to_string())
+        )]
+    );
+    assert!(
+        broken
+            .events
+            .iter()
+            .map(|e| e.t)
+            .fold(f64::INFINITY, f64::min)
+            == 0.0
+    );
 }
 
 #[test]

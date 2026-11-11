@@ -32,7 +32,11 @@ fn pad(n: usize) -> usize {
 /// The size of one record with fixed-length cables (`record_bytes`):
 /// sizing chunks.
 pub fn record_bytes(nb: usize, points_per_cable: &[usize]) -> usize {
-    8 + 32 * nb + points_per_cable.iter().map(|&m| 4 + 12 * m + 4 * m.saturating_sub(1) + m + pad(m)).sum::<usize>()
+    8 + 32 * nb
+        + points_per_cable
+            .iter()
+            .map(|&m| 4 + 12 * m + 4 * m.saturating_sub(1) + m + pad(m))
+            .sum::<usize>()
 }
 
 fn put_f32s(out: &mut Vec<u8>, v: &[f32]) {
@@ -42,7 +46,11 @@ fn put_f32s(out: &mut Vec<u8>, v: &[f32]) {
 }
 
 /// Frame `i` of the view as one record (`encode_record(view.record(i))`).
-pub fn encode_record(v: &TrajectoryView, i: usize, out: &mut Vec<u8>) -> Result<(), TrajectoryError> {
+pub fn encode_record(
+    v: &TrajectoryView,
+    i: usize,
+    out: &mut Vec<u8>,
+) -> Result<(), TrajectoryError> {
     let (nb, n) = (v.nb, v.n);
     let xb = v.field("X")?;
     let qb = v.field("Q")?;
@@ -61,7 +69,10 @@ pub fn encode_record(v: &TrajectoryView, i: usize, out: &mut Vec<u8>) -> Result<
         put_f32s(out, &x.f32()[(i * n + s) * 3..(i * n + e.max(s)) * 3]);
         // a cable's tension entries: one per particle, segment j joining j
         // and j + 1, the last 0 (trajectory.py): its m - 1 segments
-        put_f32s(out, &ten.f32()[i * n + s..i * n + e.saturating_sub(1).max(s)]);
+        put_f32s(
+            out,
+            &ten.f32()[i * n + s..i * n + e.saturating_sub(1).max(s)],
+        );
         out.extend_from_slice(&ct.u8()[i * n + s..i * n + e.max(s)]);
         out.extend(std::iter::repeat_n(0u8, pad(m)));
     }
@@ -70,7 +81,11 @@ pub fn encode_record(v: &TrajectoryView, i: usize, out: &mut Vec<u8>) -> Result<
 
 /// Frames `first .. first + count - 1` of the view (clamped to its length)
 /// as one chunk (`encode_chunk`).
-pub fn encode_chunk(v: &TrajectoryView, first: usize, count: usize) -> Result<Vec<u8>, TrajectoryError> {
+pub fn encode_chunk(
+    v: &TrajectoryView,
+    first: usize,
+    count: usize,
+) -> Result<Vec<u8>, TrajectoryError> {
     let count = count.min(v.len().saturating_sub(first));
     let mut recs: Vec<u8> = Vec::new();
     let mut offsets: Vec<u32> = Vec::with_capacity(count + 1);
@@ -79,7 +94,11 @@ pub fn encode_chunk(v: &TrajectoryView, first: usize, count: usize) -> Result<Ve
         encode_record(v, i, &mut recs)?;
         offsets.push(recs.len() as u32);
     }
-    let (nb, nc) = if count > 0 { (v.nb, v.cables.len()) } else { (0, 0) };
+    let (nb, nc) = if count > 0 {
+        (v.nb, v.cables.len())
+    } else {
+        (0, 0)
+    };
     // json.dumps(..., separators=(",", ":")): the five ints in this order
     let mut head =
         format!("{{\"protocol\":{PROTOCOL},\"first\":{first},\"count\":{count},\"bodies\":{nb},\"cables\":{nc}}}")

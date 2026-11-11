@@ -25,7 +25,9 @@ pub fn loopback(host: &str) -> bool {
     if host == "localhost" {
         return true;
     }
-    host.parse::<IpAddr>().map(|a| a.is_loopback()).unwrap_or(false)
+    host.parse::<IpAddr>()
+        .map(|a| a.is_loopback())
+        .unwrap_or(false)
 }
 
 /// A running server.
@@ -39,14 +41,26 @@ pub struct Server {
 
 impl Server {
     /// Binds `host:port` (loopback only) and builds the state over `roots`.
-    pub fn bind(host: &str, port: u16, roots: &[PathBuf], cache: Option<PathBuf>) -> Result<Server, String> {
+    pub fn bind(
+        host: &str,
+        port: u16,
+        roots: &[PathBuf],
+        cache: Option<PathBuf>,
+    ) -> Result<Server, String> {
         if !loopback(host) {
-            return Err(format!("--host {host}: the server has no authentication and binds loopback only"));
+            return Err(format!(
+                "--host {host}: the server has no authentication and binds loopback only"
+            ));
         }
-        let http = tiny_http::Server::http((host, port)).map_err(|e| format!("{host}:{port}: {e}"))?;
+        let http =
+            tiny_http::Server::http((host, port)).map_err(|e| format!("{host}:{port}: {e}"))?;
         let port = http.server_addr().to_ip().map(|a| a.port()).unwrap_or(port);
         let app = Arc::new(App::new(roots, cache));
-        Ok(Server { http: Arc::new(http), app, port })
+        Ok(Server {
+            http: Arc::new(http),
+            app,
+            port,
+        })
     }
 
     /// Serves until the process ends (or [`Server::stop`]).
@@ -82,7 +96,8 @@ fn respond(app: &App, rq: tiny_http::Request) {
     if let Some(inm) = rq.headers().iter().find(|h| h.field.equiv("if-none-match")) {
         reply = not_modified(reply, inm.value.as_str());
     }
-    let mut resp = tiny_http::Response::from_data(reply.body.to_vec()).with_status_code(reply.status);
+    let mut resp =
+        tiny_http::Response::from_data(reply.body.to_vec()).with_status_code(reply.status);
     let mut add = |k: &str, v: &str| {
         if let Ok(h) = tiny_http::Header::from_bytes(k.as_bytes(), v.as_bytes()) {
             resp.add_header(h);
@@ -110,7 +125,12 @@ pub fn not_modified(reply: crate::app::Reply, if_none_match: &str) -> crate::app
     if reply.status != 200 {
         return reply;
     }
-    let Some(etag) = reply.headers.iter().find(|(k, _)| k == "etag").map(|(_, v)| v.clone()) else {
+    let Some(etag) = reply
+        .headers
+        .iter()
+        .find(|(k, _)| k == "etag")
+        .map(|(_, v)| v.clone())
+    else {
         return reply;
     };
     let hit = if_none_match.trim() == "*"
@@ -121,8 +141,17 @@ pub fn not_modified(reply: crate::app::Reply, if_none_match: &str) -> crate::app
     if !hit {
         return reply;
     }
-    let headers = reply.headers.into_iter().filter(|(k, _)| k == "etag" || k == "cache-control").collect();
-    crate::app::Reply { status: 304, content_type: String::new(), headers, body: std::sync::Arc::new(Vec::new()) }
+    let headers = reply
+        .headers
+        .into_iter()
+        .filter(|(k, _)| k == "etag" || k == "cache-control")
+        .collect();
+    crate::app::Reply {
+        status: 304,
+        content_type: String::new(),
+        headers,
+        body: std::sync::Arc::new(Vec::new()),
+    }
 }
 
 #[cfg(test)]
@@ -134,7 +163,10 @@ mod tests {
         let reply = |headers: Vec<(&str, &str)>| crate::app::Reply {
             status: 200,
             content_type: "text/html".into(),
-            headers: headers.into_iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            headers: headers
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
             body: std::sync::Arc::new(b"x".to_vec()),
         };
         let r = || reply(vec![("etag", "\"abc\""), ("cache-control", "no-cache")]);

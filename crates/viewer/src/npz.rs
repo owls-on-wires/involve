@@ -100,10 +100,22 @@ impl Array {
     pub fn to_f64(&self) -> Option<Vec<f64>> {
         let d = &self.data;
         Some(match self.dtype {
-            Dtype::F8 => d.chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())).collect(),
-            Dtype::F4 => d.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap()) as f64).collect(),
-            Dtype::I8 => d.chunks_exact(8).map(|c| i64::from_le_bytes(c.try_into().unwrap()) as f64).collect(),
-            Dtype::I4 => d.chunks_exact(4).map(|c| i32::from_le_bytes(c.try_into().unwrap()) as f64).collect(),
+            Dtype::F8 => d
+                .chunks_exact(8)
+                .map(|c| f64::from_le_bytes(c.try_into().unwrap()))
+                .collect(),
+            Dtype::F4 => d
+                .chunks_exact(4)
+                .map(|c| f32::from_le_bytes(c.try_into().unwrap()) as f64)
+                .collect(),
+            Dtype::I8 => d
+                .chunks_exact(8)
+                .map(|c| i64::from_le_bytes(c.try_into().unwrap()) as f64)
+                .collect(),
+            Dtype::I4 => d
+                .chunks_exact(4)
+                .map(|c| i32::from_le_bytes(c.try_into().unwrap()) as f64)
+                .collect(),
             Dtype::U1 => d.iter().map(|&b| b as f64).collect(),
             _ => return None,
         })
@@ -113,8 +125,14 @@ impl Array {
     pub fn to_i64(&self) -> Option<Vec<i64>> {
         let d = &self.data;
         Some(match self.dtype {
-            Dtype::I8 => d.chunks_exact(8).map(|c| i64::from_le_bytes(c.try_into().unwrap())).collect(),
-            Dtype::I4 => d.chunks_exact(4).map(|c| i32::from_le_bytes(c.try_into().unwrap()) as i64).collect(),
+            Dtype::I8 => d
+                .chunks_exact(8)
+                .map(|c| i64::from_le_bytes(c.try_into().unwrap()))
+                .collect(),
+            Dtype::I4 => d
+                .chunks_exact(4)
+                .map(|c| i32::from_le_bytes(c.try_into().unwrap()) as i64)
+                .collect(),
             Dtype::U1 => d.iter().map(|&b| b as i64).collect(),
             _ => return None,
         })
@@ -123,7 +141,9 @@ impl Array {
     /// `str(a)` of a 0-d unicode array: its code points, trailing NULs
     /// dropped (NumPy pads a shorter string with them).
     pub fn to_str(&self) -> Option<String> {
-        let Dtype::Unicode(_) = self.dtype else { return None };
+        let Dtype::Unicode(_) = self.dtype else {
+            return None;
+        };
         if !self.shape.is_empty() {
             return None;
         }
@@ -189,12 +209,17 @@ impl Npz {
 
     /// The members' names without `.npy` (`NpzFile.files`).
     pub fn files(&self) -> Vec<String> {
-        self.zip.file_names().flatten().map(|n| n.strip_suffix(".npy").unwrap_or(&n).to_string()).collect()
+        self.zip
+            .file_names()
+            .flatten()
+            .map(|n| n.strip_suffix(".npy").unwrap_or(&n).to_string())
+            .collect()
     }
 
     /// Whether the file has the member `name`.
     pub fn has(&self, name: &str) -> bool {
-        self.zip.index_for_name(&format!("{name}.npy")).is_some() || self.zip.index_for_name(name).is_some()
+        self.zip.index_for_name(&format!("{name}.npy")).is_some()
+            || self.zip.index_for_name(name).is_some()
     }
 
     /// The array `name` (`z[name]`).
@@ -204,9 +229,13 @@ impl Npz {
         } else {
             name.to_string()
         };
-        let mut m = self.zip.by_name(&key).map_err(|_| NpzError(format!("{name} is not a file in the archive")))?;
+        let mut m = self
+            .zip
+            .by_name(&key)
+            .map_err(|_| NpzError(format!("{name} is not a file in the archive")))?;
         let mut buf = Vec::with_capacity(m.size() as usize);
-        m.read_to_end(&mut buf).map_err(|e| NpzError(format!("{name}: {e}")))?;
+        m.read_to_end(&mut buf)
+            .map_err(|e| NpzError(format!("{name}: {e}")))?;
         parse_npy(&buf).map_err(|e| NpzError(format!("{name}: {e}")))
     }
 }
@@ -229,7 +258,9 @@ pub fn parse_npy(b: &[u8]) -> Result<Array, String> {
     let head = std::str::from_utf8(b.get(start..start + hl).ok_or("truncated .npy header")?)
         .map_err(|_| "a .npy header that is not text")?;
     let descr = dict_str(head, "descr").ok_or("no descr in the .npy header")?;
-    let fortran = dict_raw(head, "fortran_order").ok_or("no fortran_order")?.starts_with("True");
+    let fortran = dict_raw(head, "fortran_order")
+        .ok_or("no fortran_order")?
+        .starts_with("True");
     let shape_txt = dict_raw(head, "shape").ok_or("no shape in the .npy header")?;
     let inner = shape_txt.trim_start_matches('(');
     let inner = &inner[..inner.find(')').ok_or("bad shape")?];
@@ -237,13 +268,25 @@ pub fn parse_npy(b: &[u8]) -> Result<Array, String> {
         .split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(|s| s.parse::<usize>().map_err(|_| format!("bad shape {shape_txt}")))
+        .map(|s| {
+            s.parse::<usize>()
+                .map_err(|_| format!("bad shape {shape_txt}"))
+        })
         .collect::<Result<_, _>>()?;
     let dtype = Dtype::parse(&descr);
-    let size = dtype.size().ok_or_else(|| format!("dtype {descr} is not read here"))?;
+    let size = dtype
+        .size()
+        .ok_or_else(|| format!("dtype {descr} is not read here"))?;
     let n: usize = shape.iter().product();
-    let data = b.get(start + hl..start + hl + n * size).ok_or("truncated .npy data")?.to_vec();
-    let data = if fortran && shape.len() > 1 { to_c_order(&data, &shape, size) } else { data };
+    let data = b
+        .get(start + hl..start + hl + n * size)
+        .ok_or("truncated .npy data")?
+        .to_vec();
+    let data = if fortran && shape.len() > 1 {
+        to_c_order(&data, &shape, size)
+    } else {
+        data
+    };
     Ok(Array { dtype, shape, data })
 }
 
@@ -313,15 +356,24 @@ mod tests {
 
     #[test]
     fn reads_shapes_orders_and_strings() {
-        let d: Vec<u8> = [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0].iter().flat_map(|x| x.to_le_bytes()).collect();
+        let d: Vec<u8> = [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0]
+            .iter()
+            .flat_map(|x| x.to_le_bytes())
+            .collect();
         let a = parse_npy(&npy("<f8", false, "(2, 3)", &d)).unwrap();
         assert_eq!(a.shape, vec![2, 3]);
         assert_eq!(a.to_f64().unwrap(), vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
         // the same matrix stored column-major
-        let f: Vec<u8> = [1.0f64, 4.0, 2.0, 5.0, 3.0, 6.0].iter().flat_map(|x| x.to_le_bytes()).collect();
+        let f: Vec<u8> = [1.0f64, 4.0, 2.0, 5.0, 3.0, 6.0]
+            .iter()
+            .flat_map(|x| x.to_le_bytes())
+            .collect();
         let b = parse_npy(&npy("<f8", true, "(2, 3)", &f)).unwrap();
         assert_eq!(b.to_f64().unwrap(), vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
-        let s: Vec<u8> = "ab\0\0".chars().flat_map(|c| (c as u32).to_le_bytes()).collect();
+        let s: Vec<u8> = "ab\0\0"
+            .chars()
+            .flat_map(|c| (c as u32).to_le_bytes())
+            .collect();
         let u = parse_npy(&npy("<U4", false, "()", &s)).unwrap();
         assert_eq!(u.to_str().unwrap(), "ab");
         let i = parse_npy(&npy("<i8", false, "()", &7i64.to_le_bytes())).unwrap();

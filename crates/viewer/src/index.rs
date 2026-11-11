@@ -49,7 +49,9 @@ const INDEX_VERSION: i64 = 1;
 /// Whether `path` is a scene file (`is_scene_file`).
 pub fn is_scene_file(path: &Path) -> bool {
     use std::io::Read;
-    let Ok(f) = std::fs::File::open(path) else { return false };
+    let Ok(f) = std::fs::File::open(path) else {
+        return false;
+    };
     let mut head = Vec::with_capacity(SCENE_PEEK);
     if f.take(SCENE_PEEK as u64).read_to_end(&mut head).is_err() {
         return false;
@@ -130,7 +132,11 @@ impl Run {
             return crate::paths::relpath(&self.path.with_extension(""), &self.base);
         }
         let rel_folder = crate::paths::relpath(&self.folder, &self.base);
-        let base = self.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let base = self
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         if self.kind == Kind::Scene && base != "scene.json" {
             return format!("{rel_folder}:{}", &base[..base.len() - 5]);
         }
@@ -162,14 +168,18 @@ pub struct Index {
 /// root, with the index's pruning: hidden folders and SKIP_DIRS are not
 /// entered, the others in name order.  Calls `visit(folder, file names)`.
 fn walk(folder: &Path, visit: &mut dyn FnMut(&Path, &[String])) {
-    let Ok(rd) = std::fs::read_dir(folder) else { return };
+    let Ok(rd) = std::fs::read_dir(folder) else {
+        return;
+    };
     let mut dirs: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
         // os.walk's is_dir follows a link, so a link to a folder is listed
         // as a folder - and then not walked into (followlinks=False)
-        let is_dir = std::fs::metadata(e.path()).map(|m| m.is_dir()).unwrap_or(false);
+        let is_dir = std::fs::metadata(e.path())
+            .map(|m| m.is_dir())
+            .unwrap_or(false);
         if is_dir {
             let is_link = e.file_type().map(|t| t.is_symlink()).unwrap_or(false);
             if !is_link && !name.starts_with('.') && !SKIP_DIRS.contains(&name.as_str()) {
@@ -222,17 +232,30 @@ impl Index {
                 let found: Vec<(PathBuf, Kind)> = if files.iter().any(|f| f == TRAJECTORY) {
                     vec![(folder.join(TRAJECTORY), Kind::Trajectory)]
                 } else {
-                    scene_files(folder, files).into_iter().map(|p| (p, Kind::Scene)).collect()
+                    scene_files(folder, files)
+                        .into_iter()
+                        .map(|p| (p, Kind::Scene))
+                        .collect()
                 };
                 for (p, kind) in found {
                     let id = format!("{i}/{}", crate::paths::relpath(&p, root));
                     let folder = p.parent().map(Path::to_path_buf).unwrap_or_default();
-                    let r = Run { id, root: root.clone(), path: p, kind, folder, base: root.clone(), container: false };
+                    let r = Run {
+                        id,
+                        root: root.clone(),
+                        path: p,
+                        kind,
+                        folder,
+                        base: root.clone(),
+                        container: false,
+                    };
                     runs.insert(r.id.clone(), r);
                 }
                 let mut cs: Vec<&String> = files
                     .iter()
-                    .filter(|f| !f.starts_with('.') && involve_container::is_container(Path::new(f)))
+                    .filter(|f| {
+                        !f.starts_with('.') && involve_container::is_container(Path::new(f))
+                    })
                     .collect();
                 cs.sort();
                 for f in cs {
@@ -270,9 +293,15 @@ impl Index {
             return self.container_details(run);
         }
         let ev = run.folder.join("events.csv");
-        let mut s: Vec<i128> = sig(&run.path).map_err(|e| format!("FileNotFoundError: {e}"))?.to_vec();
+        let mut s: Vec<i128> = sig(&run.path)
+            .map_err(|e| format!("FileNotFoundError: {e}"))?
+            .to_vec();
         let has_events = ev.exists();
-        s.extend(if has_events { sig(&ev).map(|x| x.to_vec()).unwrap_or(vec![0, 0]) } else { vec![0, 0] });
+        s.extend(if has_events {
+            sig(&ev).map(|x| x.to_vec()).unwrap_or(vec![0, 0])
+        } else {
+            vec![0, 0]
+        });
         let key = text(&run.path);
         if let Some((cs, d)) = self.details.get(&key)
             && *cs == s
@@ -284,7 +313,14 @@ impl Index {
             Kind::Scene => scene_details(&run.path)?,
         };
         d.push(("has_events".into(), Json::Bool(has_events)));
-        d.push(("events".into(), Json::Int(if has_events { count_rows(&ev) as i64 } else { 0 })));
+        d.push((
+            "events".into(),
+            Json::Int(if has_events {
+                count_rows(&ev) as i64
+            } else {
+                0
+            }),
+        ));
         self.details.insert(key, (s, d.clone()));
         self.dirty = true;
         Ok(d)
@@ -295,7 +331,9 @@ impl Index {
     /// members, the events counted in its events.csv; cached on the
     /// container's size and mtime (its members cannot change apart).
     fn container_details(&mut self, run: &Run) -> Result<Vec<(String, Json)>, String> {
-        let mut s: Vec<i128> = sig(&run.path).map_err(|e| format!("FileNotFoundError: {e}"))?.to_vec();
+        let mut s: Vec<i128> = sig(&run.path)
+            .map_err(|e| format!("FileNotFoundError: {e}"))?
+            .to_vec();
         s.extend([0, 0]);
         let key = text(&run.path);
         if let Some((cs, d)) = self.details.get(&key)
@@ -303,16 +341,22 @@ impl Index {
         {
             return Ok(d.clone());
         }
-        let c = involve_container::Container::open(&run.path).map_err(|e| format!("ContainerError: {e}"))?;
+        let c = involve_container::Container::open(&run.path)
+            .map_err(|e| format!("ContainerError: {e}"))?;
         let read = |n: &str| c.read(n).map_err(|e| format!("ContainerError: {e}"));
         let scene = run.unpacked_scene();
         let sd = scene_details_of(&read(involve_container::SCENE)?, &scene)?;
         let mut d = if run.kind == Kind::Trajectory {
             let label = PathBuf::from(c.label(TRAJECTORY));
-            let (meta, t) = crate::traj::read_head_bytes(std::sync::Arc::new(read(TRAJECTORY)?), &label)
-                .map_err(|TrajectoryError(e)| format!("TrajectoryError: {e}"))?;
+            let (meta, t) =
+                crate::traj::read_head_bytes(std::sync::Arc::new(read(TRAJECTORY)?), &label)
+                    .map_err(|TrajectoryError(e)| format!("TrajectoryError: {e}"))?;
             let f = |x: Option<&f64>| x.map_or(Json::Null, |v| Json::Float(*v));
-            let dur = sd.into_iter().find(|(k, _)| k == "scenario_duration").map(|(_, v)| v).unwrap_or(Json::Null);
+            let dur = sd
+                .into_iter()
+                .find(|(k, _)| k == "scenario_duration")
+                .map(|(_, v)| v)
+                .unwrap_or(Json::Null);
             vec![
                 ("scene".into(), Json::Str(text(&scene))),
                 ("bodies".into(), Json::Int(list_len(&meta, "bodies") as i64)),
@@ -320,15 +364,29 @@ impl Index {
                 ("frames".into(), Json::Int(t.len() as i64)),
                 ("t0".into(), f(t.first())),
                 ("t1".into(), f(t.last())),
-                ("duration".into(), Json::Float(if t.is_empty() { 0.0 } else { t[t.len() - 1] - t[0] })),
-                ("output_rate".into(), meta.get("output_rate").cloned().unwrap_or(Json::Null)),
+                (
+                    "duration".into(),
+                    Json::Float(if t.is_empty() {
+                        0.0
+                    } else {
+                        t[t.len() - 1] - t[0]
+                    }),
+                ),
+                (
+                    "output_rate".into(),
+                    meta.get("output_rate").cloned().unwrap_or(Json::Null),
+                ),
                 ("scenario_duration".into(), dur),
             ]
         } else {
             sd
         };
         let has_events = c.has("events.csv");
-        let events = if has_events { count_rows_of(&read("events.csv")?) } else { 0 };
+        let events = if has_events {
+            count_rows_of(&read("events.csv")?)
+        } else {
+            0
+        };
         d.push(("has_events".into(), Json::Bool(has_events)));
         d.push(("events".into(), Json::Int(events as i64)));
         self.details.insert(key, (s, d.clone()));
@@ -337,23 +395,41 @@ impl Index {
     }
 
     fn trajectory_details(&self, run: &Run) -> Result<Vec<(String, Json)>, String> {
-        let (meta, t) = read_head(&run.path).map_err(|TrajectoryError(e)| format!("TrajectoryError: {e}"))?;
-        let scene =
-            scene_of(&self.roots, run, Some(&meta)).map_err(|TrajectoryError(e)| format!("TrajectoryError: {e}"))?;
+        let (meta, t) =
+            read_head(&run.path).map_err(|TrajectoryError(e)| format!("TrajectoryError: {e}"))?;
+        let scene = scene_of(&self.roots, run, Some(&meta))
+            .map_err(|TrajectoryError(e)| format!("TrajectoryError: {e}"))?;
         let f = |x: Option<&f64>| x.map_or(Json::Null, |v| Json::Float(*v));
         let mut d = vec![
-            ("scene".into(), scene.as_ref().map_or(Json::Null, |p| Json::Str(text(p)))),
+            (
+                "scene".into(),
+                scene.as_ref().map_or(Json::Null, |p| Json::Str(text(p))),
+            ),
             ("bodies".into(), Json::Int(list_len(&meta, "bodies") as i64)),
             ("cables".into(), Json::Int(list_len(&meta, "cables") as i64)),
             ("frames".into(), Json::Int(t.len() as i64)),
             ("t0".into(), f(t.first())),
             ("t1".into(), f(t.last())),
-            ("duration".into(), Json::Float(if t.is_empty() { 0.0 } else { t[t.len() - 1] - t[0] })),
-            ("output_rate".into(), meta.get("output_rate").cloned().unwrap_or(Json::Null)),
+            (
+                "duration".into(),
+                Json::Float(if t.is_empty() {
+                    0.0
+                } else {
+                    t[t.len() - 1] - t[0]
+                }),
+            ),
+            (
+                "output_rate".into(),
+                meta.get("output_rate").cloned().unwrap_or(Json::Null),
+            ),
         ];
         if let Some(sc) = scene {
             let sd = scene_details(&sc)?;
-            let dur = sd.into_iter().find(|(k, _)| k == "scenario_duration").map(|(_, v)| v).unwrap_or(Json::Null);
+            let dur = sd
+                .into_iter()
+                .find(|(k, _)| k == "scenario_duration")
+                .map(|(_, v)| v)
+                .unwrap_or(Json::Null);
             d.push(("scenario_duration".into(), dur));
         }
         Ok(d)
@@ -396,12 +472,16 @@ impl Index {
 
     fn load_cache(&mut self) {
         let Some(p) = self.cache_path() else { return };
-        let Ok(txt) = std::fs::read_to_string(&p) else { return };
+        let Ok(txt) = std::fs::read_to_string(&p) else {
+            return;
+        };
         let Ok(c) = loads(&txt) else { return };
         if c.get("version") != Some(&Json::Int(INDEX_VERSION)) {
             return;
         }
-        let Some(Json::Object(runs)) = c.get("runs") else { return };
+        let Some(Json::Object(runs)) = c.get("runs") else {
+            return;
+        };
         for (k, v) in runs {
             let s: Option<Vec<i128>> = match v.get("sig") {
                 Some(Json::Array(a)) => a
@@ -431,11 +511,23 @@ impl Index {
             .into_iter()
             .map(|k| {
                 let (s, d) = &self.details[k];
-                let sig = s.iter().map(|&x| i64::try_from(x).map_or(Json::BigInt(x.to_string()), Json::Int)).collect();
-                (k.clone(), Json::Object(vec![("sig".into(), Json::Array(sig)), ("d".into(), Json::Object(d.clone()))]))
+                let sig = s
+                    .iter()
+                    .map(|&x| i64::try_from(x).map_or(Json::BigInt(x.to_string()), Json::Int))
+                    .collect();
+                (
+                    k.clone(),
+                    Json::Object(vec![
+                        ("sig".into(), Json::Array(sig)),
+                        ("d".into(), Json::Object(d.clone())),
+                    ]),
+                )
             })
             .collect();
-        let doc = Json::Object(vec![("version".into(), Json::Int(INDEX_VERSION)), ("runs".into(), Json::Object(runs))]);
+        let doc = Json::Object(vec![
+            ("version".into(), Json::Int(INDEX_VERSION)),
+            ("runs".into(), Json::Object(runs)),
+        ]);
         let _ = std::fs::create_dir_all(self.cache_dir.as_ref().expect("a cache folder"));
         let tmp = p.with_extension(format!("{}.tmp", std::process::id()));
         if std::fs::write(&tmp, dumps(&doc, &DumpOptions::compact())).is_ok() {
@@ -455,10 +547,22 @@ fn container_run(i: usize, root: &Path, base: &Path, path: PathBuf) -> Run {
         Ok(names) => names.iter().any(|n| n == TRAJECTORY),
         Err(_) => involve_container::Format::of_path(&path) == Some(involve_container::Format::Sim),
     };
-    let kind = if has_traj { Kind::Trajectory } else { Kind::Scene };
+    let kind = if has_traj {
+        Kind::Trajectory
+    } else {
+        Kind::Scene
+    };
     let id = format!("{i}/{}", crate::paths::relpath(&path, base));
     let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    Run { id, root: root.to_path_buf(), path, kind, folder, base: base.to_path_buf(), container: true }
+    Run {
+        id,
+        root: root.to_path_buf(),
+        path,
+        kind,
+        folder,
+        base: base.to_path_buf(),
+        container: true,
+    }
 }
 
 /// A scene's light details from its JSON alone (`_scene_details`): its
@@ -496,8 +600,10 @@ fn count_rows(p: &Path) -> usize {
 
 /// [`count_rows`] of a CSV's bytes.
 fn count_rows_of(b: &[u8]) -> usize {
-    let lines =
-        b.split_inclusive(|&c| c == b'\n').filter(|l| l.iter().any(|c| !c.is_ascii_whitespace() && *c != 0x0b)).count();
+    let lines = b
+        .split_inclusive(|&c| c == b'\n')
+        .filter(|l| l.iter().any(|c| !c.is_ascii_whitespace() && *c != 0x0b))
+        .count();
     lines.saturating_sub(1)
 }
 
@@ -508,7 +614,11 @@ fn count_rows_of(b: &[u8]) -> usize {
 /// root (a scene elsewhere is not read: its meshes could not be served).
 /// The meta is read when not given, and a trajectory this reader refuses
 /// is the error.
-pub fn scene_of(roots: &[PathBuf], run: &Run, meta: Option<&Json>) -> Result<Option<PathBuf>, TrajectoryError> {
+pub fn scene_of(
+    roots: &[PathBuf],
+    run: &Run,
+    meta: Option<&Json>,
+) -> Result<Option<PathBuf>, TrajectoryError> {
     if run.kind == Kind::Scene {
         return Ok(Some(run.path.clone()));
     }
@@ -527,18 +637,32 @@ pub fn scene_of(roots: &[PathBuf], run: &Run, meta: Option<&Json>) -> Result<Opt
     let mut cands: Vec<PathBuf> = Vec::new();
     if !named.is_empty() {
         let np = Path::new(&named);
-        cands.push(if np.is_absolute() { np.to_path_buf() } else { run.folder.join(np) });
+        cands.push(if np.is_absolute() {
+            np.to_path_buf()
+        } else {
+            run.folder.join(np)
+        });
         // os.path.basename: the text after the last '/' (empty for a name
         // ending in one: the folder itself, never a file)
         let base = named.rsplit('/').next().unwrap_or("");
-        cands.push(if base.is_empty() { run.folder.clone() } else { run.folder.join(base) });
+        cands.push(if base.is_empty() {
+            run.folder.clone()
+        } else {
+            run.folder.join(base)
+        });
     }
     let names: Vec<String> = std::fs::read_dir(&run.folder)
-        .map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
         .unwrap_or_default();
     let beside = scene_files(&run.folder, &names);
     if beside.len() == 1 {
         cands.push(beside[0].clone());
     }
-    Ok(cands.into_iter().find(|c| c.is_file() && under(c, roots).is_some() && is_scene_file(c)))
+    Ok(cands
+        .into_iter()
+        .find(|c| c.is_file() && under(c, roots).is_some() && is_scene_file(c)))
 }

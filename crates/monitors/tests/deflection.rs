@@ -120,7 +120,10 @@ fn judge(dir: &Path, n: usize, guides: &[String]) -> (Vec<GuideVerdict>, usize, 
 /// The two meshes: (name, sides, its sag).
 fn meshes() -> [(&'static str, usize, f64); 2] {
     let (fine, coarse) = (sides_for(2.5e-7), sides_for(8e-6));
-    [("fine", fine, sag_of(fine)), ("coarse", coarse, sag_of(coarse))]
+    [
+        ("fine", fine, sag_of(fine)),
+        ("coarse", coarse, sag_of(coarse)),
+    ]
 }
 
 #[test]
@@ -140,9 +143,21 @@ fn the_derived_deflection_is_the_mesh_sag_floored_at_the_declared() {
                 g.facets
             );
             let want = sag.max(DECLARED);
-            assert!((g.deflection - want).abs() <= 0.2 * want, "{name} guide {}: D {:e}", g.guide, g.deflection);
-            assert!(g.deflection >= DECLARED, "the declared deflection is the floor");
-            assert!(g.on_mesh && g.uncovered.is_none(), "{name}: guide {} on its mesh passes: {g:?}", g.guide);
+            assert!(
+                (g.deflection - want).abs() <= 0.2 * want,
+                "{name} guide {}: D {:e}",
+                g.guide,
+                g.deflection
+            );
+            assert!(
+                g.deflection >= DECLARED,
+                "the declared deflection is the floor"
+            );
+            assert!(
+                g.on_mesh && g.uncovered.is_none(),
+                "{name}: guide {} on its mesh passes: {g:?}",
+                g.guide
+            );
         }
         assert_eq!((refused, warned), (0, 0), "{name}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -171,7 +186,10 @@ fn a_guide_moved_a_tenth_of_a_millimetre_off_is_refused_on_fine_and_coarse() {
                 g.deflection,
                 if g.on_mesh { "passed" } else { "refused" }
             );
-            assert!(!g.on_mesh, "{name} {what}: a guide 0.1 mm off its mesh must be refused: {g:?}");
+            assert!(
+                !g.on_mesh,
+                "{name} {what}: a guide 0.1 mm off its mesh must be refused: {g:?}"
+            );
             assert_eq!(refused, 1, "{name} {what}");
             let _ = std::fs::remove_dir_all(&dir);
         }
@@ -184,15 +202,34 @@ fn coverage_a_small_overhang_warns_and_a_large_one_refuses() {
         // radial rings from 0.3 R: to 1.1 R about 1/8 of them hang off the part, to
         // 1.5 R over 1/3
         let dir = scratch(&format!("cover-{name}"));
-        let (v, refused, warned) = judge(&dir, n, &[top_guide(H, 0.3 * R, 1.1 * R), top_guide(H, 0.3 * R, 1.5 * R)]);
+        let (v, refused, warned) = judge(
+            &dir,
+            n,
+            &[
+                top_guide(H, 0.3 * R, 1.1 * R),
+                top_guide(H, 0.3 * R, 1.5 * R),
+            ],
+        );
         let (small, large) = (&v[0], &v[1]);
-        println!("{name}: small overhang {:?} on {}/{}", small.uncovered, small.samples_on, small.samples);
-        println!("{name}: large overhang {:?} on {}/{}", large.uncovered, large.samples_on, large.samples);
+        println!(
+            "{name}: small overhang {:?} on {}/{}",
+            small.uncovered, small.samples_on, small.samples
+        );
+        println!(
+            "{name}: large overhang {:?} on {}/{}",
+            large.uncovered, large.samples_on, large.samples
+        );
         assert!(small.on_mesh, "{name}: {small:?}");
         assert!(small.samples_on as f64 >= MIN_COVERAGE * small.samples as f64);
-        let extent = small.uncovered.as_deref().expect("the overhang is reported");
+        let extent = small
+            .uncovered
+            .as_deref()
+            .expect("the overhang is reported");
         // every azimuth of the full-turn face has an overhanging ring
-        assert!(extent.starts_with("the whole turn (") && extent.ends_with("% of the patch)"), "{extent}");
+        assert!(
+            extent.starts_with("the whole turn (") && extent.ends_with("% of the patch)"),
+            "{extent}"
+        );
         assert!(!large.on_mesh, "{name}: {large:?}");
         assert!((large.samples_on as f64) < MIN_COVERAGE * large.samples as f64);
         assert_eq!((refused, warned), (1, 1), "{name}");

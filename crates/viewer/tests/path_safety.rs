@@ -57,16 +57,26 @@ fn a_mesh_through_a_symlink_then_dotdot_is_refused() {
     let r = app.handle("GET", "/api/run", &format!("run={rid}"));
     assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
     let doc = loads(std::str::from_utf8(&r.body).unwrap()).unwrap();
-    let Some(Json::Array(bodies)) = doc.get("bodies") else { panic!("no bodies: {doc:?}") };
+    let Some(Json::Array(bodies)) = doc.get("bodies") else {
+        panic!("no bodies: {doc:?}")
+    };
     let mesh = |i: usize| bodies[i].get("mesh").cloned().unwrap_or(Json::Null);
-    assert_eq!(mesh(0).get("error").and_then(Json::as_str), Some("outside the server's roots"), "{:?}", mesh(0));
+    assert_eq!(
+        mesh(0).get("error").and_then(Json::as_str),
+        Some("outside the server's roots"),
+        "{:?}",
+        mesh(0)
+    );
     assert!(mesh(0).get("url").is_none());
     assert_eq!(mesh(1).get("faces"), Some(&Json::Int(1)), "{:?}", mesh(1));
 
     let a = app.handle("GET", "/api/mesh", &format!("run={rid}&body=A&faces=0"));
     assert_eq!(a.status, 403, "{}", String::from_utf8_lossy(&a.body));
     let detail = String::from_utf8_lossy(&a.body).into_owned();
-    assert!(detail.contains("outside the server's roots") && detail.contains("lnk/../A.stl"), "{detail}");
+    assert!(
+        detail.contains("outside the server's roots") && detail.contains("lnk/../A.stl"),
+        "{detail}"
+    );
     let b = app.handle("GET", "/api/mesh", &format!("run={rid}&body=B&faces=0"));
     assert_eq!(b.status, 200);
     std::fs::remove_dir_all(&d).unwrap();

@@ -28,7 +28,9 @@ pub const TWO_PI: f64 = 2.0 * PI;
 /// `guides.HUGE`: an unbounded `radius_out`.
 pub const HUGE: f64 = 1e30;
 /// The guide kinds (`guides.KINDS`).
-pub const KINDS: [&str; 7] = ["cylinder", "bore", "edge", "helix", "aperture", "face", "rim"];
+pub const KINDS: [&str; 7] = [
+    "cylinder", "bore", "edge", "helix", "aperture", "face", "rim",
+];
 
 /// One guide: a named patch of the body's surface.
 #[derive(Clone, Debug, PartialEq)]
@@ -260,7 +262,11 @@ impl Guide {
 fn direction(o: &Obj, key: &str) -> Result<[f64; 3], SceneError> {
     let v = o.vec3(key)?;
     if !(norm(v) > 0.0) {
-        return Err(SceneError::new(&o.at(key), format!("{v:?}, a zero vector"), "a direction (not zero)"));
+        return Err(SceneError::new(
+            &o.at(key),
+            format!("{v:?}, a zero vector"),
+            "a direction (not zero)",
+        ));
     }
     Ok(v)
 }
@@ -268,7 +274,9 @@ fn direction(o: &Obj, key: &str) -> Result<[f64; 3], SceneError> {
 /// The `ref` of a guide about `axis`: optional, and if given its part
 /// perpendicular to the axis must not vanish (`guides._frame`).
 fn reference(o: &Obj, axis: [f64; 3]) -> Result<Option<[f64; 3]>, SceneError> {
-    let Some(r) = o.vec3_opt("ref")? else { return Ok(None) };
+    let Some(r) = o.vec3_opt("ref")? else {
+        return Ok(None);
+    };
     let n = norm(axis);
     let ax = [axis[0] / n, axis[1] / n, axis[2] / n];
     let d = r[0] * ax[0] + r[1] * ax[1] + r[2] * ax[2];
@@ -310,12 +318,22 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
     let o = Obj::of(v, path.clone(), "a guide {kind, name, ...}")?;
     let kind = o.string("kind")?;
     if !KINDS.contains(&kind.as_str()) {
-        return Err(SceneError::value(&o.at("kind"), o.get("kind").unwrap(), format!("one of {}", KINDS.join(", "))));
+        return Err(SceneError::value(
+            &o.at("kind"),
+            o.get("kind").unwrap(),
+            format!("one of {}", KINDS.join(", ")),
+        ));
     }
     let name = match o.get("name") {
         None | Some(Json::Null) => None,
         Some(Json::Str(s)) => Some(s.clone()),
-        Some(x) => return Err(SceneError::value(&o.at("name"), x, "a string (the guide's name)")),
+        Some(x) => {
+            return Err(SceneError::value(
+                &o.at("name"),
+                x,
+                "a string (the guide's name)",
+            ));
+        }
     };
     // g.get("point", [0, 0, 0]): absent the origin, null refused
     let point = o.vec3_strict("point")?.unwrap_or([0.0; 3]);
@@ -338,7 +356,11 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
             let (rr, rho) = (o.f64("radius_major")?, o.f64("radius_minor")?);
             if rr < 0.0 || rho < 0.0 {
                 return Err(SceneError::new(
-                    &o.at(if rr < 0.0 { "radius_major" } else { "radius_minor" }),
+                    &o.at(if rr < 0.0 {
+                        "radius_major"
+                    } else {
+                        "radius_minor"
+                    }),
                     format!("radius_major {rr}, radius_minor {rho}"),
                     "edge radii >= 0",
                 ));
@@ -373,10 +395,17 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
             let hand = if h < 0.0 { -1.0 } else { 1.0 };
             let phase = o.f64_or("phase", 0.0)?;
             let extent = o.f64("extent")?;
-            if !(pitch > 0.0 && groove_radius > 0.0 && radius > groove_radius && 0.0 < extent && extent <= PI) {
+            if !(pitch > 0.0
+                && groove_radius > 0.0
+                && radius > groove_radius
+                && 0.0 < extent
+                && extent <= PI)
+            {
                 return Err(SceneError::new(
                     path,
-                    format!("pitch {pitch}, groove_radius {groove_radius}, radius {radius}, extent {extent}"),
+                    format!(
+                        "pitch {pitch}, groove_radius {groove_radius}, radius {radius}, extent {extent}"
+                    ),
                     "a helix with pitch > 0, 0 < groove_radius < radius, 0 < extent <= pi",
                 ));
             }
@@ -405,7 +434,19 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
             } else {
                 None
             };
-            Shape::Helix { axis, reference, radius, groove_radius, z0, z1, pitch, hand, phase, extent, crest }
+            Shape::Helix {
+                axis,
+                reference,
+                radius,
+                groove_radius,
+                z0,
+                z1,
+                pitch,
+                hand,
+                phase,
+                extent,
+                crest,
+            }
         }
         "aperture" => {
             let normal = direction(&o, "normal")?;
@@ -429,7 +470,14 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
                     "a direction in the face's plane",
                 ));
             }
-            Shape::Rectangle { normal, u, u0: o.f64("u0")?, u1: o.f64("u1")?, v0: o.f64("v0")?, v1: o.f64("v1")? }
+            Shape::Rectangle {
+                normal,
+                u,
+                u0: o.f64("u0")?,
+                u1: o.f64("u1")?,
+                v0: o.f64("v0")?,
+                v1: o.f64("v1")?,
+            }
         }
         "face" => {
             let normal = direction(&o, "normal")?;
@@ -448,7 +496,10 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
             let radius = o.f64("radius")?;
             let a = span(&o, "a0", "a1")?;
             let su = Obj::of(
-                o.req("surface", "the surface the hole exits: {type: plane | cylinder, ...}")?,
+                o.req(
+                    "surface",
+                    "the surface the hole exits: {type: plane | cylinder, ...}",
+                )?,
                 o.at("surface"),
                 "a rim's surface",
             )?;
@@ -456,7 +507,8 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
                 "plane" => {
                     let normal = direction(&su, "normal")?;
                     let (na, nn) = (norm(axis), norm(normal));
-                    let c = (axis[0] * normal[0] + axis[1] * normal[1] + axis[2] * normal[2]) / (na * nn);
+                    let c = (axis[0] * normal[0] + axis[1] * normal[1] + axis[2] * normal[2])
+                        / (na * nn);
                     if c.abs() < 1e-6 {
                         return Err(SceneError::new(
                             &su.at("normal"),
@@ -464,7 +516,10 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
                             "a plane the hole crosses",
                         ));
                     }
-                    RimSurface::Plane { point: vec3(su.req("point", "a point")?, &su.at("point"))?, normal }
+                    RimSurface::Plane {
+                        point: vec3(su.req("point", "a point")?, &su.at("point"))?,
+                        normal,
+                    }
                 }
                 "cylinder" => {
                     let s_axis = direction(&su, "axis")?;
@@ -482,17 +537,39 @@ pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
                         radius: sr,
                     }
                 }
-                t => return Err(SceneError::new(&su.at("type"), format!("{t:?}"), "plane or cylinder")),
+                t => {
+                    return Err(SceneError::new(
+                        &su.at("type"),
+                        format!("{t:?}"),
+                        "plane or cylinder",
+                    ));
+                }
             };
             if !(radius > 0.0) {
-                return Err(SceneError::new(&o.at("radius"), radius.to_string(), "a rim radius > 0"));
+                return Err(SceneError::new(
+                    &o.at("radius"),
+                    radius.to_string(),
+                    "a rim radius > 0",
+                ));
             }
-            Shape::Rim { axis, reference, radius, a, surface }
+            Shape::Rim {
+                axis,
+                reference,
+                radius,
+                a,
+                surface,
+            }
         }
     };
     let annulus = match &shape {
-        Shape::Aperture { radius, radius_out, .. } => Some((*radius, *radius_out)),
-        Shape::Annulus { radius_in, radius_out, .. } => Some((*radius_in, *radius_out)),
+        Shape::Aperture {
+            radius, radius_out, ..
+        } => Some((*radius, *radius_out)),
+        Shape::Annulus {
+            radius_in,
+            radius_out,
+            ..
+        } => Some((*radius_in, *radius_out)),
         _ => None,
     };
     if let Some((rin, rout)) = annulus

@@ -154,7 +154,11 @@ fn dot(a: V, b: V) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 fn cross(a: V, b: V) -> V {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 fn norm(a: V) -> f64 {
     dot(a, a).sqrt()
@@ -254,7 +258,11 @@ fn eigen_sym(m: [[f64; 3]; 3]) -> ([f64; 3], [V; 3]) {
         }
     }
     // columns of V are the eigenvectors; return them as rows
-    let vecs = [[v[0][0], v[1][0], v[2][0]], [v[0][1], v[1][1], v[2][1]], [v[0][2], v[1][2], v[2][2]]];
+    let vecs = [
+        [v[0][0], v[1][0], v[2][0]],
+        [v[0][1], v[1][1], v[2][1]],
+        [v[0][2], v[1][2], v[2][2]],
+    ];
     ([a[0][0], a[1][1], a[2][2]], vecs)
 }
 
@@ -283,7 +291,9 @@ impl PartialOrd for Entry {
 }
 impl Ord for Entry {
     fn cmp(&self, o: &Self) -> Ordering {
-        o.cost.total_cmp(&self.cost).then_with(|| (o.a, o.b, o.sa, o.sb).cmp(&(self.a, self.b, self.sa, self.sb)))
+        o.cost
+            .total_cmp(&self.cost)
+            .then_with(|| (o.a, o.b, o.sa, o.sb).cmp(&(self.a, self.b, self.sa, self.sb)))
     }
 }
 
@@ -334,7 +344,10 @@ impl Mesh {
         let (lam, vecs) = eigen_sym(am);
         let lmax = lam.iter().fold(0.0f64, |s, &l| s.max(l.abs()));
         // the residual of the normal equations at the midpoint: -(A m + b)
-        let r = scale(add([dot(am[0], m), dot(am[1], m), dot(am[2], m)], q.b()), -1.0);
+        let r = scale(
+            add([dot(am[0], m), dot(am[1], m), dot(am[2], m)], q.b()),
+            -1.0,
+        );
         let mut x = m;
         if lmax > 0.0 {
             for k in 0..3 {
@@ -372,7 +385,8 @@ impl Mesh {
             // plane or a crease the exact surface.  "As good": within the
             // error of a move of a float32 step (the optimum's own rounding
             // on output would cost as much) or the fraction of the edge.
-            let step = (self.opt.vertex_snap * self.opt.vertex_snap * l2).max(self.f32_step * self.f32_step);
+            let step = (self.opt.vertex_snap * self.opt.vertex_snap * l2)
+                .max(self.f32_step * self.f32_step);
             let tol = (am[0][0] + am[1][1] + am[2][2]) * step;
             let (ca, cb) = (q.eval(pa), q.eval(pb));
             let (cv, pv) = if cb < ca { (cb, pb) } else { (ca, pa) };
@@ -388,8 +402,16 @@ impl Mesh {
             let mut y = [0.0; 3];
             for (j, c) in y.iter_mut().enumerate() {
                 let f = x[j] as f32;
-                let (lo, hi) = if (f as f64) <= x[j] { (f, f.next_up()) } else { (f.next_down(), f) };
-                *c = if k >> j & 1 == 0 { lo as f64 } else { hi as f64 };
+                let (lo, hi) = if (f as f64) <= x[j] {
+                    (f, f.next_up())
+                } else {
+                    (f.next_down(), f)
+                };
+                *c = if k >> j & 1 == 0 {
+                    lo as f64
+                } else {
+                    hi as f64
+                };
             }
             let c = q.eval(y);
             if c < best.0 {
@@ -412,7 +434,11 @@ impl Mesh {
                 }
                 seen.push(f);
                 let t = self.tri[f as usize];
-                let p = [self.pos[t[0] as usize], self.pos[t[1] as usize], self.pos[t[2] as usize]];
+                let p = [
+                    self.pos[t[0] as usize],
+                    self.pos[t[1] as usize],
+                    self.pos[t[2] as usize],
+                ];
                 d += dot(p[0], cross(p[1], p[2]));
                 let has_a = t.contains(&a);
                 let has_b = t.contains(&b);
@@ -463,7 +489,11 @@ impl Mesh {
                 if t.contains(&a) && t.contains(&b) {
                     continue;
                 }
-                let p = [self.pos[t[0] as usize], self.pos[t[1] as usize], self.pos[t[2] as usize]];
+                let p = [
+                    self.pos[t[0] as usize],
+                    self.pos[t[1] as usize],
+                    self.pos[t[2] as usize],
+                ];
                 let n_old = cross(sub(p[1], p[0]), sub(p[2], p[0]));
                 let mut p2 = p;
                 for k in 0..3 {
@@ -474,7 +504,9 @@ impl Mesh {
                 let n_new = cross(sub(p2[1], p2[0]), sub(p2[2], p2[0]));
                 // a face of no area has no way up to keep; one made of no
                 // area is refused (it would be a hole in the display)
-                if norm(n_old) > 0.0 && dot(n_old, n_new) <= self.opt.fold_cos * norm(n_old) * norm(n_new) {
+                if norm(n_old) > 0.0
+                    && dot(n_old, n_new) <= self.opt.fold_cos * norm(n_old) * norm(n_new)
+                {
                     return false;
                 }
             }
@@ -506,7 +538,11 @@ impl Mesh {
             if t.contains(&a) && t.contains(&b) {
                 continue;
             }
-            let mut p = [self.pos[t[0] as usize], self.pos[t[1] as usize], self.pos[t[2] as usize]];
+            let mut p = [
+                self.pos[t[0] as usize],
+                self.pos[t[1] as usize],
+                self.pos[t[2] as usize],
+            ];
             for k in 0..3 {
                 if t[k] == a || t[k] == b {
                     p[k] = x;
@@ -533,7 +569,8 @@ impl Mesh {
         if !self.near_original(x, limit) {
             return false;
         }
-        new.iter().all(|t| self.near_original(scale(add(add(t[0], t[1]), t[2]), 1.0 / 3.0), limit))
+        new.iter()
+            .all(|t| self.near_original(scale(add(add(t[0], t[1]), t[2]), 1.0 / 3.0), limit))
     }
 
     /// Whether `q` is within `limit` of the mesh as written.
@@ -555,8 +592,12 @@ impl Mesh {
             let mut best = (f64::INFINITY, around.first().copied().unwrap_or(0));
             for &f in &around {
                 let t = self.tri[f as usize];
-                let (c, _) =
-                    closest_on_triangle(p, self.pos[t[0] as usize], self.pos[t[1] as usize], self.pos[t[2] as usize]);
+                let (c, _) = closest_on_triangle(
+                    p,
+                    self.pos[t[0] as usize],
+                    self.pos[t[1] as usize],
+                    self.pos[t[2] as usize],
+                );
                 let dd = dot(sub(c, p), sub(c, p));
                 if dd < best.0 {
                     best = (dd, f);
@@ -605,7 +646,16 @@ impl Mesh {
     fn entry(&self, a: u32, b: u32) -> (Entry, V) {
         let (a, b) = if a < b { (a, b) } else { (b, a) };
         let (cost, x) = self.place(a, b);
-        (Entry { cost, a, b, sa: self.stamp[a as usize], sb: self.stamp[b as usize] }, x)
+        (
+            Entry {
+                cost,
+                a,
+                b,
+                sa: self.stamp[a as usize],
+                sb: self.stamp[b as usize],
+            },
+            x,
+        )
     }
 
     fn current(&self, e: &Entry) -> bool {
@@ -618,7 +668,11 @@ impl Mesh {
 
 /// The mesh at no more than `budget` faces (see the module docs).  Faces
 /// of no area in the input (a repeated corner) are dropped first.
-pub fn decimate(verts: &[[f32; 3]], faces: &[[u32; 3]], budget: usize) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
+pub fn decimate(
+    verts: &[[f32; 3]],
+    faces: &[[u32; 3]],
+    budget: usize,
+) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
     decimate_with(verts, faces, budget, &Options::default())
 }
 
@@ -630,12 +684,18 @@ pub fn decimate_with(
     opt: &Options,
 ) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
     let nv = verts.len();
-    let pos: Vec<V> = verts.iter().map(|v| [v[0] as f64, v[1] as f64, v[2] as f64]).collect();
+    let pos: Vec<V> = verts
+        .iter()
+        .map(|v| [v[0] as f64, v[1] as f64, v[2] as f64])
+        .collect();
     let mut m = Mesh {
         pos,
         q: vec![Quadric::default(); nv],
         tri: faces.to_vec(),
-        face_alive: faces.iter().map(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2]).collect(),
+        face_alive: faces
+            .iter()
+            .map(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2])
+            .collect(),
         vf: vec![Vec::new(); nv],
         vert_alive: vec![true; nv],
         stamp: vec![0; nv],
@@ -644,7 +704,10 @@ pub fn decimate_with(
         pts: Vec::new(),
         face_pts: Vec::new(),
         orig: None,
-        f32_step: verts.iter().flat_map(|v| v.iter()).fold(0.0f64, |m, c| m.max((*c as f64).abs()))
+        f32_step: verts
+            .iter()
+            .flat_map(|v| v.iter())
+            .fold(0.0f64, |m, c| m.max((*c as f64).abs()))
             * f32::EPSILON as f64,
     };
     m.faces_left = m.face_alive.iter().filter(|&&a| a).count();
@@ -655,7 +718,11 @@ pub fn decimate_with(
         if !m.face_alive[f] {
             continue;
         }
-        let p = [m.pos[t[0] as usize], m.pos[t[1] as usize], m.pos[t[2] as usize]];
+        let p = [
+            m.pos[t[0] as usize],
+            m.pos[t[1] as usize],
+            m.pos[t[2] as usize],
+        ];
         let n = cross(sub(p[1], p[0]), sub(p[2], p[0]));
         let len = norm(n);
         for k in 0..3 {
@@ -688,7 +755,8 @@ pub fn decimate_with(
             let l = norm(bn);
             if l > 0.0 {
                 let bn = scale(bn, 1.0 / l);
-                let pq = Quadric::plane(bn, -dot(bn, m.pos[u as usize]), BOUNDARY_WEIGHT * dot(e, e));
+                let pq =
+                    Quadric::plane(bn, -dot(bn, m.pos[u as usize]), BOUNDARY_WEIGHT * dot(e, e));
                 m.q[u as usize].add(&pq);
                 m.q[w as usize].add(&pq);
             }
@@ -709,7 +777,13 @@ pub fn decimate_with(
         }
         for (f, t) in faces.iter().enumerate() {
             if m.face_alive[f] {
-                let c = scale(add(add(m.pos[t[0] as usize], m.pos[t[1] as usize]), m.pos[t[2] as usize]), 1.0 / 3.0);
+                let c = scale(
+                    add(
+                        add(m.pos[t[0] as usize], m.pos[t[1] as usize]),
+                        m.pos[t[2] as usize],
+                    ),
+                    1.0 / 3.0,
+                );
                 m.face_pts[f].push(m.pts.len() as u32);
                 m.pts.push(c);
             }
@@ -786,7 +860,10 @@ pub fn decimate_with(
             if !m.within_bound(e.a, e.b, x, bound) {
                 // waits for the next growth of the bound (keyed by the
                 // bound it failed: the least it could need)
-                over.push(Entry { cost: bound * opt.bound_growth, ..fresh });
+                over.push(Entry {
+                    cost: bound * opt.bound_growth,
+                    ..fresh
+                });
                 continue;
             }
             m.collapse_tracked(e.a, e.b, x);
@@ -820,7 +897,13 @@ pub fn decimate_with(
         .iter()
         .enumerate()
         .filter(|(f, _)| m.face_alive[*f])
-        .map(|(_, t)| [used[t[0] as usize], used[t[1] as usize], used[t[2] as usize]])
+        .map(|(_, t)| {
+            [
+                used[t[0] as usize],
+                used[t[1] as usize],
+                used[t[2] as usize],
+            ]
+        })
         .collect();
     (out_v, out_f)
 }
@@ -868,7 +951,11 @@ mod tests {
         assert_eq!(f.len(), 4096);
         for budget in [2000, 500, 100] {
             let (dv, df) = decimate(&v, &f, budget);
-            assert!(df.len() <= budget && df.len() + 4 >= budget, "{budget}: {}", df.len());
+            assert!(
+                df.len() <= budget && df.len() + 4 >= budget,
+                "{budget}: {}",
+                df.len()
+            );
             // still a cylinder: every vertex within a few percent of the surface
             for p in &dv {
                 let rr = (p[0] * p[0] + p[1] * p[1]).sqrt();

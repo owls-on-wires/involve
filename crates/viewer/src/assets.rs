@@ -27,7 +27,11 @@ pub fn get(path: &str) -> Option<(&'static [u8], &'static str, Option<&'static s
     if rel.split('/').any(|p| p == ".." || p == ".") || rel.contains('\\') || rel.contains('\0') {
         return None;
     }
-    let rel = if rel.is_empty() || rel.ends_with('/') { format!("{rel}index.html") } else { rel.to_string() };
+    let rel = if rel.is_empty() || rel.ends_with('/') {
+        format!("{rel}index.html")
+    } else {
+        rel.to_string()
+    };
     let f = APP.get_file(&rel)?;
     let cache = if path == "/" || path.ends_with(".html") {
         Some("no-cache")
@@ -42,7 +46,10 @@ pub fn get(path: &str) -> Option<(&'static [u8], &'static str, Option<&'static s
 /// The content type Starlette's FileResponse gives a file (Python's
 /// `mimetypes`, `; charset=utf-8` on text types).
 pub fn content_type(name: &str) -> &'static str {
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
     match ext.as_str() {
         "html" | "htm" => "text/html; charset=utf-8",
         "js" | "mjs" => "text/javascript; charset=utf-8",

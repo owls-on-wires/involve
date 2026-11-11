@@ -50,8 +50,13 @@ pub fn abspath(p: &Path) -> PathBuf {
 /// and the rest of the path kept as written (the open then fails, as it
 /// would).  Hop count is bounded by the `seen` map, as in Python.
 pub fn real(p: &Path) -> PathBuf {
-    let start = if p.is_absolute() { PathBuf::new() } else { std::env::current_dir().unwrap_or_default() };
-    let mut seen: std::collections::HashMap<PathBuf, Option<PathBuf>> = std::collections::HashMap::new();
+    let start = if p.is_absolute() {
+        PathBuf::new()
+    } else {
+        std::env::current_dir().unwrap_or_default()
+    };
+    let mut seen: std::collections::HashMap<PathBuf, Option<PathBuf>> =
+        std::collections::HashMap::new();
     let (out, _) = join_real(start, p, &mut seen);
     // Python ends with abspath, which only normalises what is left; the walk
     // already left no `.` or `..` behind except above the filesystem root.
@@ -73,8 +78,10 @@ fn join_real(
                 if matches!(c, Component::Prefix(_)) {
                     path = PathBuf::from(c.as_os_str());
                 } else {
-                    let mut root =
-                        path.components().take_while(|x| matches!(x, Component::Prefix(_))).collect::<PathBuf>();
+                    let mut root = path
+                        .components()
+                        .take_while(|x| matches!(x, Component::Prefix(_)))
+                        .collect::<PathBuf>();
                     root.push(c.as_os_str());
                     path = root;
                 }
@@ -87,7 +94,9 @@ fn join_real(
             }
             Component::Normal(name) => {
                 let newpath = path.join(name);
-                let is_link = std::fs::symlink_metadata(&newpath).map(|m| m.file_type().is_symlink()).unwrap_or(false);
+                let is_link = std::fs::symlink_metadata(&newpath)
+                    .map(|m| m.file_type().is_symlink())
+                    .unwrap_or(false);
                 if !is_link {
                     path = newpath;
                     continue;
@@ -151,7 +160,10 @@ pub fn under(path: &Path, roots: &[PathBuf]) -> Option<PathBuf> {
 /// `path` if it lies under a root, else Refused (`paths.check`).
 pub fn check<'a>(path: &'a Path, roots: &[PathBuf]) -> Result<&'a Path, Refused> {
     if under(path, roots).is_none() {
-        return Err(Refused(format!("outside the server's roots: {}", text(path))));
+        return Err(Refused(format!(
+            "outside the server's roots: {}",
+            text(path)
+        )));
     }
     Ok(path)
 }
@@ -165,7 +177,10 @@ pub fn safe_rel(rel: &str) -> Result<&str, Refused> {
     if rel.is_empty() || rel.contains('\0') || rel.starts_with('/') || rel.contains('\\') {
         return Err(bad());
     }
-    if rel.split('/').any(|p| p.is_empty() || p == "." || p == "..") {
+    if rel
+        .split('/')
+        .any(|p| p.is_empty() || p == "." || p == "..")
+    {
         return Err(bad());
     }
     Ok(rel)
@@ -176,13 +191,20 @@ pub fn safe_rel(rel: &str) -> Result<&str, Refused> {
 /// left, then the rest of `path`; `.` when they are the same.
 pub fn relpath(path: &Path, start: &Path) -> String {
     let parts = |p: &Path| -> Vec<String> {
-        abspath(p).components().map(|c: Component| c.as_os_str().to_string_lossy().into_owned()).collect()
+        abspath(p)
+            .components()
+            .map(|c: Component| c.as_os_str().to_string_lossy().into_owned())
+            .collect()
     };
     let (a, b) = (parts(path), parts(start));
     let common = a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count();
     let mut parts: Vec<String> = vec!["..".into(); b.len() - common];
     parts.extend(a[common..].iter().cloned());
-    if parts.is_empty() { ".".into() } else { parts.join(std::path::MAIN_SEPARATOR_STR) }
+    if parts.is_empty() {
+        ".".into()
+    } else {
+        parts.join(std::path::MAIN_SEPARATOR_STR)
+    }
 }
 
 #[cfg(test)]
@@ -191,7 +213,9 @@ mod tests {
 
     #[test]
     fn safe_rel_refuses_what_python_refuses() {
-        for bad in ["", "/x", "a/../b", "a/./b", "a//b", "a/", "..", "a\\b", "a\0b"] {
+        for bad in [
+            "", "/x", "a/../b", "a/./b", "a//b", "a/", "..", "a\\b", "a\0b",
+        ] {
             assert!(safe_rel(bad).is_err(), "{bad:?}");
         }
         assert_eq!(safe_rel("../x").unwrap_err().0, "bad path '../x'");
@@ -201,9 +225,15 @@ mod tests {
 
     #[test]
     fn relpath_as_python() {
-        assert_eq!(relpath(Path::new("/a/b/c.json"), Path::new("/a")), "b/c.json");
+        assert_eq!(
+            relpath(Path::new("/a/b/c.json"), Path::new("/a")),
+            "b/c.json"
+        );
         assert_eq!(relpath(Path::new("/a/b"), Path::new("/a/b")), ".");
-        assert_eq!(relpath(Path::new("/a/x/y"), Path::new("/a/b/c")), "../../x/y");
+        assert_eq!(
+            relpath(Path::new("/a/x/y"), Path::new("/a/b/c")),
+            "../../x/y"
+        );
         assert_eq!(relpath(Path::new("/a/b/../c"), Path::new("/a")), "c");
     }
 
@@ -245,13 +275,19 @@ mod tests {
         assert!(under(&p, &roots).is_none());
         assert!(check(&p, &roots).is_err());
         // What does not exist past the link is kept, the link still resolved.
-        assert_eq!(real(&d.join("root/run/lnk/../none/x")), canon("outside").join("none/x"));
+        assert_eq!(
+            real(&d.join("root/run/lnk/../none/x")),
+            canon("outside").join("none/x")
+        );
         // A link that stays inside is fine, and a plain `..` is still lexical
         // on real directories.
         std::os::unix::fs::symlink("sub", d.join("root/run/in")).unwrap();
         std::fs::create_dir_all(d.join("root/run/sub")).unwrap();
         assert!(under(&d.join("root/run/in/../A.stl"), &roots).is_some());
-        assert_eq!(real(&d.join("root/run/sub/../A.stl")), canon("root/run/A.stl"));
+        assert_eq!(
+            real(&d.join("root/run/sub/../A.stl")),
+            canon("root/run/A.stl")
+        );
         // An absolute link target, and a loop (kept as written, as Python).
         std::os::unix::fs::symlink(d.join("outside"), d.join("root/abs")).unwrap();
         assert_eq!(real(&d.join("root/abs/A.stl")), canon("outside/A.stl"));

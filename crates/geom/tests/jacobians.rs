@@ -50,7 +50,9 @@ mod common;
 use common::*;
 use involve_geom::num::{V3, add, scale, sub};
 use involve_geom::pose::{Frame, Joint, Pose};
-use involve_geom::route::{self, Branch, CableGeometry, Circle, NodeGeom, NodeWorld, Refs, RouteNode, Warm};
+use involve_geom::route::{
+    self, Branch, CableGeometry, Circle, NodeGeom, NodeWorld, Refs, RouteNode, Warm,
+};
 
 /// The central difference's larger step: m on a slide, rad on a hinge (the
 /// Richardson pair is H and H / 2).
@@ -73,7 +75,10 @@ struct Fd {
 
 impl Fd {
     fn new() -> Fd {
-        Fd { worst: Default::default(), skipped: Vec::new() }
+        Fd {
+            worst: Default::default(),
+            skipped: Vec::new(),
+        }
     }
 
     /// An analytic derivative `a` against its difference `fd`, at the scale
@@ -81,10 +86,17 @@ impl Fd {
     /// coordinate's own unit: 1 on a slide, the lever arm's 0.1 m on a
     /// hinge); `asserted` false for the approximate class (printed only).
     fn see(&mut self, what: &str, asserted: bool, a: f64, fd: f64, s: f64, case: &str) {
-        let what = if asserted { what.to_string() } else { format!("{what} (approximate)") };
+        let what = if asserted {
+            what.to_string()
+        } else {
+            format!("{what} (approximate)")
+        };
         let e = (a - fd).abs() / s;
         let e = if e.is_nan() { f64::INFINITY } else { e };
-        let row = self.worst.entry(what).or_insert((0.0, 0, String::new(), asserted));
+        let row = self
+            .worst
+            .entry(what)
+            .or_insert((0.0, 0, String::new(), asserted));
         row.1 += 1;
         if e > row.0 {
             row.0 = e;
@@ -105,9 +117,16 @@ impl Fd {
                 println!("      worst: {c}");
             }
         }
-        let bad: Vec<&String> =
-            self.worst.iter().filter(|(_, (e, _, _, asserted))| *asserted && !(*e <= FD_TOL)).map(|(k, _)| k).collect();
-        assert!(bad.is_empty(), "{title}: derivatives off their differences: {bad:?}");
+        let bad: Vec<&String> = self
+            .worst
+            .iter()
+            .filter(|(_, (e, _, _, asserted))| *asserted && !(*e <= FD_TOL))
+            .map(|(k, _)| k)
+            .collect();
+        assert!(
+            bad.is_empty(),
+            "{title}: derivatives off their differences: {bad:?}"
+        );
     }
 }
 
@@ -133,7 +152,14 @@ fn helical(cg: &CableGeometry, nodes: &[RouteNode], k: usize) -> bool {
 
 /// The route's lengths, wound lengths and take-off angles at q, the
 /// committed branch and the base state's warm start.
-fn at(fr: &[Frame], nodes: &[RouteNode], nq: usize, q: &[f64], refs: &Refs, warm: &Warm) -> CableGeometry {
+fn at(
+    fr: &[Frame],
+    nodes: &[RouteNode],
+    nq: usize,
+    q: &[f64],
+    refs: &Refs,
+    warm: &Warm,
+) -> CableGeometry {
     route::cable_geometry(nodes, fr, &poses(fr, q), nq, Some(refs), Some(warm))
 }
 
@@ -161,7 +187,10 @@ fn check_state(
     // post's top on purpose) and the tangent's derivative singular there;
     // not a state to differentiate, and counted as skipped
     let unwrapped = base.w.iter().any(|w| w.inside)
-        || nodes.iter().zip(&base.w).any(|(n, w)| matches!(n.geom, NodeGeom::Wrap { .. }) && w.dth <= 1e-6);
+        || nodes
+            .iter()
+            .zip(&base.w)
+            .any(|(n, w)| matches!(n.geom, NodeGeom::Wrap { .. }) && w.dth <= 1e-6);
     if unwrapped {
         fd.skipped.push(case.to_string());
         return;
@@ -176,7 +205,12 @@ fn check_state(
             approx_seg[kk] = true;
         }
     }
-    let drum_by_wrap = |kd: usize| matches!(nodes[if kd == 0 { 1 } else { k - 1 }].geom, NodeGeom::Wrap { .. });
+    let drum_by_wrap = |kd: usize| {
+        matches!(
+            nodes[if kd == 0 { 1 } else { k - 1 }].geom,
+            NodeGeom::Wrap { .. }
+        )
+    };
     for d in &base.drums {
         if drum_by_wrap(d.k) {
             approx_seg[d.j] = true;
@@ -186,7 +220,13 @@ fn check_state(
     let inner: Vec<f64> = (1..k).map(|x| 0.01 * x as f64 + 0.003).collect();
     let l0 = |g: &CableGeometry| {
         let wound = |kn: usize| g.drums.iter().find(|d| d.k == kn).map(|d| d.wound);
-        let ew = |kn: usize| eps_w.iter().find(|(x, _)| *x == kn).map(|(_, e)| *e).unwrap_or(0.0);
+        let ew = |kn: usize| {
+            eps_w
+                .iter()
+                .find(|(x, _)| *x == kn)
+                .map(|(_, e)| *e)
+                .unwrap_or(0.0)
+        };
         route::rest_lengths(&route::s_nodes(
             &inner,
             wound(0).map(|w| (w, ew(0))),
@@ -204,7 +244,10 @@ fn check_state(
             g4.push(at(fr, nodes, nq, &qq, refs, &base.warm));
         }
         let diff = |f: &dyn Fn(&CableGeometry) -> f64| {
-            richardson((f(&g4[0]) - f(&g4[1])) / (2.0 * H), (f(&g4[2]) - f(&g4[3])) / H)
+            richardson(
+                (f(&g4[0]) - f(&g4[1])) / (2.0 * H),
+                (f(&g4[2]) - f(&g4[3])) / H,
+            )
         };
         let u = unit_of(fr, i);
         for j in 0..k {
@@ -240,17 +283,38 @@ fn check_state(
             let exact = strict || !drum_by_wrap(d.k);
             let s = d.dpsi.iter().fold(u / 0.01, |m, x| m.max(x.abs()));
             let dp = diff(&|g: &CableGeometry| g.w[d.k].psi);
-            fd.see(&format!("{tag}: drum dpsi/dq"), exact, d.dpsi[i], dp, s, &format!("{case} dof {i}"));
+            fd.see(
+                &format!("{tag}: drum dpsi/dq"),
+                exact,
+                d.dpsi[i],
+                dp,
+                s,
+                &format!("{case} dof {i}"),
+            );
             let dw = diff(&|g: &CableGeometry| g.drums[n].wound);
             let row = base.dl0_row(d.j);
             let s = row.iter().fold(u, |m, x| m.max(x.abs()));
-            fd.see(&format!("{tag}: drum dL0 = -d(wound)/dq"), exact, -row[i], dw, s, &format!("{case} dof {i}"));
+            fd.see(
+                &format!("{tag}: drum dL0 = -d(wound)/dq"),
+                exact,
+                -row[i],
+                dw,
+                s,
+                &format!("{case} dof {i}"),
+            );
         }
         // rest lengths: the drum ends' material coordinates move with q
         for j in 0..k {
             let d = diff(&|g: &CableGeometry| l0(g)[j]);
             let s = (0..nq).fold(u, |m, c| m.max(dq[j * nq + c].abs()));
-            fd.see(&format!("{tag}: rest length dL0/dq"), strict || !approx_seg[j], dq[j * nq + i], d, s, case);
+            fd.see(
+                &format!("{tag}: rest length dL0/dq"),
+                strict || !approx_seg[j],
+                dq[j * nq + i],
+                d,
+                s,
+                case,
+            );
         }
     }
     // the rest lengths in the node slides (linear: exact to rounding)
@@ -274,15 +338,30 @@ fn check_state(
     // grad psi in the neighbour's position
     for (n, d) in base.drums.iter().enumerate() {
         let nw = &base.w[d.k];
-        let NodeGeom::Drum { circle, winding } = &nodes[d.k].geom else { unreachable!() };
-        let p0 = if d.k == 0 { base.w[1].inp } else { base.w[k - 1].out };
+        let NodeGeom::Drum { circle, winding } = &nodes[d.k].geom else {
+            unreachable!()
+        };
+        let p0 = if d.k == 0 {
+            base.w[1].inp
+        } else {
+            base.w[k - 1].out
+        };
         let psi_at = |p: V3| {
-            let mut w = NodeWorld { c: nw.c, a: nw.a, e1: nw.e1, e2: nw.e2, ..Default::default() };
+            let mut w = NodeWorld {
+                c: nw.c,
+                a: nw.a,
+                e1: nw.e1,
+                e2: nw.e2,
+                ..Default::default()
+            };
             let mut r = Some(Branch::Drum(nw.psi));
             route::drum(circle.r, winding, &mut w, p, &mut r, false);
             w.psi
         };
-        let s = nw.gpsi.iter().fold(1.0 / circle.r, |m: f64, x| m.max(x.abs()));
+        let s = nw
+            .gpsi
+            .iter()
+            .fold(1.0 / circle.r, |m: f64, x| m.max(x.abs()));
         let h = 1e-2 * H;
         for ax in 0..3 {
             let mut e = [0.0; 3];
@@ -292,7 +371,14 @@ fn check_state(
                 (psi_at(add(p0, e)) - psi_at(sub(p0, e))) / (2.0 * h),
                 (psi_at(add(p0, e2)) - psi_at(sub(p0, e2))) / h,
             );
-            fd.see(&format!("{tag}: drum grad psi"), true, nw.gpsi[ax], dd, s, &format!("{case} drum {n} axis {ax}"));
+            fd.see(
+                &format!("{tag}: drum grad psi"),
+                true,
+                nw.gpsi[ax],
+                dd,
+                s,
+                &format!("{case} drum {n} axis {ax}"),
+            );
         }
     }
 }
@@ -302,20 +388,41 @@ fn check_points(fd: &mut Fd, fr: &[Frame], q: &[f64], rng: &mut Rng, tag: &str) 
     for b in fr {
         let Some(i) = b.dof else { continue };
         let ps = b.pose(q);
-        let x = [rng.range(-0.1, 0.1), rng.range(-0.1, 0.1), rng.range(-0.1, 0.1)];
+        let x = [
+            rng.range(-0.1, 0.1),
+            rng.range(-0.1, 0.1),
+            rng.range(-0.1, 0.1),
+        ];
         // the body point now at x, in the body frame
         let local = involve_geom::num::matvec(&involve_geom::num::transpose(&ps.r), sub(x, ps.p));
         let (mut qp, mut qm) = (q.to_vec(), q.to_vec());
         qp[i] += H;
         qm[i] -= H;
-        let fdv = scale(1.0 / (2.0 * H), sub(b.pose(&qp).point(local), b.pose(&qm).point(local)));
+        let fdv = scale(
+            1.0 / (2.0 * H),
+            sub(b.pose(&qp).point(local), b.pose(&qm).point(local)),
+        );
         let col = b.jac_col(x);
         for ax in 0..3 {
-            fd.see(&format!("{tag}: point velocity column"), true, col[ax], fdv[ax], 1.0, "point");
+            fd.see(
+                &format!("{tag}: point velocity column"),
+                true,
+                col[ax],
+                fdv[ax],
+                1.0,
+                "point",
+            );
         }
         let u = rng.unit();
         let v = fdv[0] * u[0] + fdv[1] * u[1] + fdv[2] * u[2];
-        fd.see(&format!("{tag}: point velocity along u"), true, b.vel(x, u), v, 1.0, "vel");
+        fd.see(
+            &format!("{tag}: point velocity along u"),
+            true,
+            b.vel(x, u),
+            v,
+            1.0,
+            "vel",
+        );
     }
 }
 
@@ -329,16 +436,32 @@ fn oracle_routes() {
     let mut states = 0;
     for (n, c) in arr(g(&geo, "cables")).iter().enumerate() {
         let src = g(c, "source").as_str().unwrap();
-        let tag = if src == "random" { "random" } else { "reference" };
+        let tag = if src == "random" {
+            "random"
+        } else {
+            "reference"
+        };
         let (fr, names, nq) = frames(g(c, "bodies"));
-        let nodes: Vec<RouteNode> = arr(g(g(c, "cable"), "nodes")).iter().map(|x| node(x, &names)).collect();
-        let eps_w: Vec<(usize, f64)> =
-            arr(g(g(c, "lay"), "eps_w")).iter().map(|e| (i(&arr(e)[0]) as usize, f(&arr(e)[1]))).collect();
+        let nodes: Vec<RouteNode> = arr(g(g(c, "cable"), "nodes"))
+            .iter()
+            .map(|x| node(x, &names))
+            .collect();
+        let eps_w: Vec<(usize, f64)> = arr(g(g(c, "lay"), "eps_w"))
+            .iter()
+            .map(|e| (i(&arr(e)[0]) as usize, f(&arr(e)[1])))
+            .collect();
         let mut refs: Option<Refs> = None;
         let mut warm: Option<Warm> = None;
         for (e, ev) in arr(g(c, "evals")).iter().enumerate() {
             let q = vecf(g(ev, "q"));
-            let cg = route::cable_geometry(&nodes, &fr, &poses(&fr, &q), nq, refs.as_deref(), warm.as_deref());
+            let cg = route::cable_geometry(
+                &nodes,
+                &fr,
+                &poses(&fr, &q),
+                nq,
+                refs.as_deref(),
+                warm.as_deref(),
+            );
             if b(g(ev, "commit")) {
                 refs = Some(cg.commit_refs(&nodes));
             } else if refs.is_none() {
@@ -363,7 +486,13 @@ fn oracle_routes() {
             }
         }
         if n % 10 == 0 {
-            check_points(&mut fd, &fr, &vecf(g(&arr(g(c, "evals"))[0], "q")), &mut rng, tag);
+            check_points(
+                &mut fd,
+                &fr,
+                &vecf(g(&arr(g(c, "evals"))[0], "q")),
+                &mut rng,
+                tag,
+            );
         }
     }
     println!("{states} states in {:.2} s", t0.elapsed().as_secs_f64());
@@ -375,7 +504,8 @@ fn oracle_routes() {
 /// circles) and written in its bodies' frames at q0.
 fn random_route(rng: &mut Rng) -> (Vec<Frame>, Vec<RouteNode>, usize, Vec<f64>) {
     let nb = 2 + (rng.next() % 4) as usize;
-    let mut fr = vec![Frame::new(Joint::Fixed, [0.0; 3], [0.0, 0.0, 0.0, 1.0], None, None).unwrap()];
+    let mut fr =
+        vec![Frame::new(Joint::Fixed, [0.0; 3], [0.0, 0.0, 0.0, 1.0], None, None).unwrap()];
     let mut nq = 0;
     for _ in 1..nb {
         let r = rng.unif();
@@ -387,22 +517,40 @@ fn random_route(rng: &mut Rng) -> (Vec<Frame>, Vec<RouteNode>, usize, Vec<f64>) 
             Joint::Hinge
         };
         let qv = [rng.normal(), rng.normal(), rng.normal(), rng.normal()];
-        let dof = if joint == Joint::Fixed { None } else { Some(nq) };
+        let dof = if joint == Joint::Fixed {
+            None
+        } else {
+            Some(nq)
+        };
         if dof.is_some() {
             nq += 1;
         }
-        let pos = [rng.range(-0.1, 0.1), rng.range(-0.1, 0.1), rng.range(-0.1, 0.1)];
+        let pos = [
+            rng.range(-0.1, 0.1),
+            rng.range(-0.1, 0.1),
+            rng.range(-0.1, 0.1),
+        ];
         fr.push(Frame::new(joint, pos, qv, Some(rng.unit()), dof).unwrap());
     }
     let q0: Vec<f64> = fr
         .iter()
         .filter_map(|b| {
-            b.dof.map(|_| if b.joint == Joint::Slide { rng.range(-1e-3, 1e-3) } else { rng.range(-0.1, 0.1) })
+            b.dof.map(|_| {
+                if b.joint == Joint::Slide {
+                    rng.range(-1e-3, 1e-3)
+                } else {
+                    rng.range(-0.1, 0.1)
+                }
+            })
         })
         .collect();
     let ps = poses(&fr, &q0);
     let k = 1 + (rng.next() % 5) as usize;
-    let mut pts = vec![[rng.range(-0.05, 0.05), rng.range(-0.05, 0.05), rng.range(-0.05, 0.05)]];
+    let mut pts = vec![[
+        rng.range(-0.05, 0.05),
+        rng.range(-0.05, 0.05),
+        rng.range(-0.05, 0.05),
+    ]];
     for _ in 0..k {
         let last = *pts.last().unwrap();
         pts.push(add(last, scale(rng.range(0.008, 0.06), rng.unit())));
@@ -411,14 +559,19 @@ fn random_route(rng: &mut Rng) -> (Vec<Frame>, Vec<RouteNode>, usize, Vec<f64>) 
         let p = &ps[b];
         involve_geom::num::matvec(&involve_geom::num::transpose(&p.r), sub(x, p.p))
     };
-    let ldir = |b: usize, v: V3| involve_geom::num::matvec(&involve_geom::num::transpose(&ps[b].r), v);
+    let ldir =
+        |b: usize, v: V3| involve_geom::num::matvec(&involve_geom::num::transpose(&ps[b].r), v);
     let mut nodes = Vec::new();
     for (kk, &x) in pts.iter().enumerate() {
         let body = (rng.next() % nb as u64) as usize;
         let end = kk == 0 || kk == k;
         let curved = if end {
             rng.unif() < 0.25
-                && !(kk == k && nodes.iter().any(|n: &RouteNode| matches!(n.geom, NodeGeom::Drum { .. })) && k == 1)
+                && !(kk == k
+                    && nodes
+                        .iter()
+                        .any(|n: &RouteNode| matches!(n.geom, NodeGeom::Drum { .. }))
+                    && k == 1)
         } else {
             rng.unif() < 0.5
         };
@@ -426,11 +579,23 @@ fn random_route(rng: &mut Rng) -> (Vec<Frame>, Vec<RouteNode>, usize, Vec<f64>) 
             let p = local(body, x);
             nodes.push(RouteNode {
                 body,
-                geom: if end { NodeGeom::End { p, normal: None } } else { NodeGeom::Via { p, normal: None, turns: 0 } },
+                geom: if end {
+                    NodeGeom::End { p, normal: None }
+                } else {
+                    NodeGeom::Via {
+                        p,
+                        normal: None,
+                        turns: 0,
+                    }
+                },
             });
             continue;
         }
-        let nbrs: Vec<V3> = [kk.wrapping_sub(1), kk + 1].iter().filter(|&&j| j <= k).map(|&j| pts[j]).collect();
+        let nbrs: Vec<V3> = [kk.wrapping_sub(1), kk + 1]
+            .iter()
+            .filter(|&&j| j <= k)
+            .map(|&j| pts[j])
+            .collect();
         let ax = rng.unit();
         let dmin = nbrs
             .iter()
@@ -443,13 +608,26 @@ fn random_route(rng: &mut Rng) -> (Vec<Frame>, Vec<RouteNode>, usize, Vec<f64>) 
         let r = (10f64.powf(rng.range(-3.3, -1.9))).min(dmin / rng.range(1.3, 4.0));
         let circle = Circle::new(local(body, x), ldir(body, ax), None, r).unwrap();
         let geom = if end {
-            let pitch = if rng.unif() < 0.5 { 0.0 } else { rng.range(-1.2e-3, 1.2e-3) };
+            let pitch = if rng.unif() < 0.5 {
+                0.0
+            } else {
+                rng.range(-1.2e-3, 1.2e-3)
+            };
             NodeGeom::Drum {
                 circle,
-                winding: route::winding(r, pitch, rng.range(-4.0, 4.0), rng.range(-3e-3, 3e-3), rng.range(0.0, 80.0)),
+                winding: route::winding(
+                    r,
+                    pitch,
+                    rng.range(-4.0, 4.0),
+                    rng.range(-3e-3, 3e-3),
+                    rng.range(0.0, 80.0),
+                ),
             }
         } else {
-            NodeGeom::Wrap { circle, turns: if rng.unif() < 0.2 { 1 } else { 0 } }
+            NodeGeom::Wrap {
+                circle,
+                turns: if rng.unif() < 0.2 { 1 } else { 0 },
+            }
         };
         nodes.push(RouteNode { body, geom });
     }
@@ -468,10 +646,28 @@ fn own_random_routes() {
         let q: Vec<f64> = q0
             .iter()
             .zip(fr.iter().filter(|b| b.dof.is_some()))
-            .map(|(x, b)| x + if b.joint == Joint::Slide { rng.range(-2e-4, 2e-4) } else { rng.range(-0.02, 0.02) })
+            .map(|(x, b)| {
+                x + if b.joint == Joint::Slide {
+                    rng.range(-2e-4, 2e-4)
+                } else {
+                    rng.range(-0.02, 0.02)
+                }
+            })
             .collect();
         let eps_w = vec![(0usize, 1.5e-3), (nodes.len() - 1, 2.5e-3)];
-        check_state(&mut fd, &fr, &nodes, nq, &q, &refs, &lay.warm, &eps_w, "own", false, &format!("route {n}"));
+        check_state(
+            &mut fd,
+            &fr,
+            &nodes,
+            nq,
+            &q,
+            &refs,
+            &lay.warm,
+            &eps_w,
+            "own",
+            false,
+            &format!("route {n}"),
+        );
         check_points(&mut fd, &fr, &q, &mut rng, "own");
         states += 1;
     }

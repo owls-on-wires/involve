@@ -52,7 +52,9 @@
 //! `TendonSolver._tan` keeps them.
 
 use crate::consts::{INSIDE_EPS, TANGENT_MAX, TANGENT_TOL};
-use crate::num::{V3, add, cross, div, dot, norm, py_hypot, py_max, py_min, py_mod, scale, sub, vecmat};
+use crate::num::{
+    V3, add, cross, div, dot, norm, py_hypot, py_max, py_min, py_mod, scale, sub, vecmat,
+};
 use crate::pose::{Frame, GeomError, Pose, near, perp, unit};
 
 const TAU: f64 = 2.0 * std::f64::consts::PI;
@@ -77,14 +79,25 @@ impl Circle {
     /// `_compile`'s frame of a wrap or drum: the axis made unit, `e1` the
     /// `ref` with its axial part removed and made unit (or `_perp(axis)`
     /// without one), `e2 = axis x e1`.
-    pub fn new(point: V3, axis: V3, reference: Option<V3>, radius: f64) -> Result<Circle, GeomError> {
+    pub fn new(
+        point: V3,
+        axis: V3,
+        reference: Option<V3>,
+        radius: f64,
+    ) -> Result<Circle, GeomError> {
         let zero = || GeomError("a zero direction".into());
         let a = unit(axis).ok_or_else(zero)?;
         let e1 = match reference {
             None => perp(a),
             Some(r) => unit(sub(r, scale(dot(r, a), a))).ok_or_else(zero)?,
         };
-        Ok(Circle { c: point, a, e1, e2: cross(a, e1), r: radius })
+        Ok(Circle {
+            c: point,
+            a,
+            e1,
+            e2: cross(a, e1),
+            r: radius,
+        })
     }
 }
 
@@ -168,7 +181,13 @@ impl RouteNode {
 /// `_compile`'s drum fields: `cz = pitch / 2 pi`, `xs = hypot(r, cz)`.
 pub fn winding(radius: f64, pitch: f64, anchor: f64, z: f64, wound: f64) -> Winding {
     let cz = pitch / TAU;
-    Winding { cz, psi_a: anchor, z_a: z, wound0: wound, xs: py_hypot(radius, cz) }
+    Winding {
+        cz,
+        psi_a: anchor,
+        z_a: z,
+        wound0: wound,
+        xs: py_hypot(radius, cz),
+    }
 }
 
 /// A node's branch reference (`refs[cable][(kind, k)]`): what keeps an
@@ -332,7 +351,11 @@ impl CableGeometry {
             .iter()
             .zip(&self.w)
             .map(|(n, w)| match n.geom {
-                NodeGeom::Wrap { .. } => Some(Branch::Wrap { t: w.wref.0, d: w.wref.1, tm: w.wref.2 }),
+                NodeGeom::Wrap { .. } => Some(Branch::Wrap {
+                    t: w.wref.0,
+                    d: w.wref.1,
+                    tm: w.wref.2,
+                }),
                 NodeGeom::Drum { .. } => Some(Branch::Drum(w.psi)),
                 _ => None,
             })
@@ -346,7 +369,15 @@ impl CableGeometry {
 /// themselves (re-chosen on every pass of the tangent iteration) and
 /// written to `nref`; otherwise `nref` holds the committed branch, which
 /// the evaluation does not move.
-pub fn wrap(r: f64, turns: i64, w: &mut NodeWorld, a_pt: V3, b_pt: V3, nref: &mut Option<Branch>, init: bool) {
+pub fn wrap(
+    r: f64,
+    turns: i64,
+    w: &mut NodeWorld,
+    a_pt: V3,
+    b_pt: V3,
+    nref: &mut Option<Branch>,
+    init: bool,
+) {
     let (c, ax, e1, e2) = (w.c, w.a, w.e1, w.e2);
     let (da, db) = (sub(a_pt, c), sub(b_pt, c));
     let (xa, ya, za) = (dot(da, e1), dot(da, e2), dot(da, ax));
@@ -360,9 +391,18 @@ pub fn wrap(r: f64, turns: i64, w: &mut NodeWorld, a_pt: V3, b_pt: V3, nref: &mu
     let tout = yb.atan2(xb) - (r / rb).acos();
     if init {
         let d = py_mod(tout - tin, TAU) + TAU * turns as f64;
-        *nref = Some(Branch::Wrap { t: tin, d, tm: tin + d / 2.0 });
+        *nref = Some(Branch::Wrap {
+            t: tin,
+            d,
+            tm: tin + d / 2.0,
+        });
     }
-    let Some(Branch::Wrap { t: t_ref, d: d_ref, tm }) = *nref else {
+    let Some(Branch::Wrap {
+        t: t_ref,
+        d: d_ref,
+        tm,
+    }) = *nref
+    else {
         panic!("a wrap evaluated without its branch (init first)");
     };
     let tin = near(tin, t_ref);
@@ -372,7 +412,12 @@ pub fn wrap(r: f64, turns: i64, w: &mut NodeWorld, a_pt: V3, b_pt: V3, nref: &mu
     let (zi, zo) = (za + kk * ha, zb - kk * hb);
     let sf = (1.0 + kk * kk).sqrt();
     let to = tin + dth;
-    let at = |t: f64, z: f64| add(add(c, scale(r, add(scale(t.cos(), e1), scale(t.sin(), e2)))), scale(z, ax));
+    let at = |t: f64, z: f64| {
+        add(
+            add(c, scale(r, add(scale(t.cos(), e1), scale(t.sin(), e2)))),
+            scale(z, ax),
+        )
+    };
     w.inp = at(tin, zi);
     w.out = at(to, zo);
     let zm = zi + kk * r * (tm - tin);
@@ -385,14 +430,25 @@ pub fn wrap(r: f64, turns: i64, w: &mut NodeWorld, a_pt: V3, b_pt: V3, nref: &mu
     w.tin = tin;
     w.wref = (tin, dth, tm);
     // the committed branch stays until commit
-    *nref = Some(Branch::Wrap { t: t_ref, d: d_ref, tm });
+    *nref = Some(Branch::Wrap {
+        t: t_ref,
+        d: d_ref,
+        tm,
+    });
 }
 
 /// `_drum`: a drum's take-off toward its free neighbour P, into `w` (whose
 /// c, a, e1, e2 are the circle in the world): psi, the take-off point (in =
 /// out), the helix tangent X' and grad psi.  At `init` the turn is the one
 /// nearest `anchor + wound`; otherwise the committed psi in `nref`.
-pub fn drum(r: f64, wd: &Winding, w: &mut NodeWorld, p_pt: V3, nref: &mut Option<Branch>, init: bool) {
+pub fn drum(
+    r: f64,
+    wd: &Winding,
+    w: &mut NodeWorld,
+    p_pt: V3,
+    nref: &mut Option<Branch>,
+    init: bool,
+) {
     let (c, ax, e1, e2) = (w.c, w.a, w.e1, w.e2);
     let d = sub(p_pt, c);
     let (x, y) = (dot(d, e1), dot(d, e2));
@@ -410,14 +466,20 @@ pub fn drum(r: f64, wd: &Winding, w: &mut NodeWorld, p_pt: V3, nref: &mut Option
     let (cs, sn) = (psi.cos(), psi.sin());
     let er = add(scale(cs, e1), scale(sn, e2));
     let et = add(scale(-sn, e1), scale(cs, e2));
-    let pt = add(add(c, scale(r, er)), scale(wd.z_a + wd.cz * (psi - wd.psi_a), ax));
+    let pt = add(
+        add(c, scale(r, er)),
+        scale(wd.z_a + wd.cz * (psi - wd.psi_a), ax),
+    );
     w.inp = pt;
     w.out = pt;
     w.xp = add(scale(r, et), scale(wd.cz, ax));
     let (ca, sa) = (al.cos(), al.sin());
     let erp = add(scale(ca, e1), scale(sa, e2));
     let etp = add(scale(-sa, e1), scale(ca, e2));
-    w.gpsi = sub(div(etp, rho), scale(r / (rho * (rho * rho - r * r).sqrt()), erp));
+    w.gpsi = sub(
+        div(etp, rho),
+        scale(r / (rho * (rho * rho - r * r).sqrt()), erp),
+    );
     w.psi = psi;
     w.inside = py_hypot(x, y) <= rin;
 }
@@ -490,7 +552,14 @@ pub fn cable_geometry(
                     let (o_in, o_out) = (w[k].inp, w[k].out);
                     wrap(circle.r, *turns, &mut w[k], a_pt, b_pt, &mut nref[k], init);
                     let (d1, d2) = (sub(w[k].inp, o_in), sub(w[k].out, o_out));
-                    for v in [d1[0].abs(), d1[1].abs(), d1[2].abs(), d2[0].abs(), d2[1].abs(), d2[2].abs()] {
+                    for v in [
+                        d1[0].abs(),
+                        d1[1].abs(),
+                        d1[2].abs(),
+                        d2[0].abs(),
+                        d2[1].abs(),
+                        d2[2].abs(),
+                    ] {
                         change = py_max(change, v);
                     }
                 }
@@ -510,8 +579,15 @@ pub fn cable_geometry(
             break;
         }
     }
-    let warm_out: Warm =
-        (0..nodes.len()).map(|k| if nodes[k].curved() { Some((w[k].inp, w[k].out)) } else { None }).collect();
+    let warm_out: Warm = (0..nodes.len())
+        .map(|k| {
+            if nodes[k].curved() {
+                Some((w[k].inp, w[k].out))
+            } else {
+                None
+            }
+        })
+        .collect();
     // segments
     let mut ell = vec![0.0; kk];
     let mut g = vec![0.0; kk * nq];
@@ -531,7 +607,15 @@ pub fn cable_geometry(
         if let Some(i) = frames[ba].dof {
             g[j * nq + i] -= frames[ba].vel(a_pt, u);
         }
-        spans.push(Span { j, body_a: ba, a: a_pt, body_b: bb, b: b_pt, u, len });
+        spans.push(Span {
+            j,
+            body_a: ba,
+            a: a_pt,
+            body_b: bb,
+            b: b_pt,
+            u,
+            len,
+        });
     }
     let mut drums = Vec::new();
     for k in 0..nodes.len() {
@@ -555,22 +639,36 @@ pub fn cable_geometry(
             NodeGeom::Drum { winding, .. } => {
                 let j = if k == 0 { 0 } else { kk - 1 };
                 let p_pt = if k == 0 { w[1].inp } else { w[kk - 1].out };
-                let pb = if k == 0 { nodes[1].body } else { nodes[kk - 1].body };
+                let pb = if k == 0 {
+                    nodes[1].body
+                } else {
+                    nodes[kk - 1].body
+                };
                 let xt = w[k].inp;
                 let wv = sub(xt, p_pt);
                 let wv = div(wv, py_max(norm(wv), 1e-300));
                 // dpsi = gpsi @ (jac(Pb, P) - jac(drum body, P))
                 let jp = frames[pb].jac(p_pt, nq);
                 let jd = frames[nodes[k].body].jac(p_pt, nq);
-                let m: [Vec<f64>; 3] =
-                    std::array::from_fn(|r| jp[r].iter().zip(&jd[r]).map(|(x, y)| x - y).collect::<Vec<f64>>());
+                let m: [Vec<f64>; 3] = std::array::from_fn(|r| {
+                    jp[r]
+                        .iter()
+                        .zip(&jd[r])
+                        .map(|(x, y)| x - y)
+                        .collect::<Vec<f64>>()
+                });
                 let dpsi = vecmat(w[k].gpsi, [&m[0], &m[1], &m[2]]);
                 let s = dot(wv, w[k].xp);
                 for (i, dp) in dpsi.iter().enumerate() {
                     g[j * nq + i] += s * dp;
                     dl0[j * nq + i] = -winding.xs * dp;
                 }
-                drums.push(DrumTakeoff { k, j, dpsi, wound: winding.xs * (w[k].psi - winding.psi_a) });
+                drums.push(DrumTakeoff {
+                    k,
+                    j,
+                    dpsi,
+                    wound: winding.xs * (w[k].psi - winding.psi_a),
+                });
             }
             NodeGeom::End { .. } => {}
         }
@@ -594,7 +692,20 @@ pub fn cable_geometry(
             }
         }
     }
-    CableGeometry { w, ell, g, dl0, theta, spans, drums, pts, pseg, refs: nref, warm: warm_out, nq }
+    CableGeometry {
+        w,
+        ell,
+        g,
+        dl0,
+        theta,
+        spans,
+        drums,
+        pts,
+        pseg,
+        refs: nref,
+        warm: warm_out,
+        nq,
+    }
 }
 
 /// `_s_nodes`: the material coordinate (rest arc length from the cable's
@@ -646,7 +757,11 @@ pub fn rest_length_ds(j: usize, i: usize) -> f64 {
 pub fn rest_length_dq(geo: &CableGeometry, eps_w: &[(usize, f64)]) -> Vec<f64> {
     let mut out = geo.dl0.clone();
     for d in &geo.drums {
-        let ew = eps_w.iter().find(|(k, _)| *k == d.k).map(|(_, e)| *e).unwrap_or(0.0);
+        let ew = eps_w
+            .iter()
+            .find(|(k, _)| *k == d.k)
+            .map(|(_, e)| *e)
+            .unwrap_or(0.0);
         for v in &mut out[d.j * geo.nq..(d.j + 1) * geo.nq] {
             *v /= 1.0 + ew;
         }

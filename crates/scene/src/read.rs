@@ -64,7 +64,11 @@ impl<'a> Obj<'a> {
     /// `float(None)` refuses it (null is not "the default" there; leaving
     /// the field out is).
     pub fn f64_or(&self, key: &str, default: f64) -> Result<f64, SceneError> {
-        Ok(self.strict(key)?.map(|v| num(v, &self.at(key))).transpose()?.unwrap_or(default))
+        Ok(self
+            .strict(key)?
+            .map(|v| num(v, &self.at(key)))
+            .transpose()?
+            .unwrap_or(default))
     }
 
     /// An optional field Python reads as `d.get(key, default)` and then
@@ -94,12 +98,16 @@ impl<'a> Obj<'a> {
 
     /// [`Obj::strict`] for a string field.
     pub fn string_strict(&self, key: &str) -> Result<Option<String>, SceneError> {
-        self.strict(key)?.map(|v| string(v, &self.at(key))).transpose()
+        self.strict(key)?
+            .map(|v| string(v, &self.at(key)))
+            .transpose()
     }
 
     /// [`Obj::strict`] for a 3-vector field.
     pub fn vec3_strict(&self, key: &str) -> Result<Option<[f64; 3]>, SceneError> {
-        self.strict(key)?.map(|v| vec3(v, &self.at(key))).transpose()
+        self.strict(key)?
+            .map(|v| vec3(v, &self.at(key)))
+            .transpose()
     }
 
     pub fn int_opt(&self, key: &str) -> Result<Option<i64>, SceneError> {
@@ -126,21 +134,30 @@ impl<'a> Obj<'a> {
     pub fn list(&self, key: &str, what: &str) -> Result<Vec<(Path, &'a Json)>, SceneError> {
         match self.get(key) {
             None | Some(Json::Null) => Ok(Vec::new()),
-            Some(Json::Array(a)) => {
-                Ok(a.iter().enumerate().map(|(i, v)| (self.at(key).item(i, label(v)), v)).collect())
-            }
-            Some(v) => Err(SceneError::value(&self.at(key), v, format!("a list of {what}"))),
+            Some(Json::Array(a)) => Ok(a
+                .iter()
+                .enumerate()
+                .map(|(i, v)| (self.at(key).item(i, label(v)), v))
+                .collect()),
+            Some(v) => Err(SceneError::value(
+                &self.at(key),
+                v,
+                format!("a list of {what}"),
+            )),
         }
     }
 }
 
 /// The label an array item carries in a path: its `name`, else its `body`.
 pub(crate) fn label(v: &Json) -> Option<&str> {
-    v.get("name").and_then(Json::as_str).or_else(|| v.get("body").and_then(Json::as_str))
+    v.get("name")
+        .and_then(Json::as_str)
+        .or_else(|| v.get("body").and_then(Json::as_str))
 }
 
 pub(crate) fn num(v: &Json, path: &Path) -> Result<f64, SceneError> {
-    v.as_f64().ok_or_else(|| SceneError::value(path, v, "a number"))
+    v.as_f64()
+        .ok_or_else(|| SceneError::value(path, v, "a number"))
 }
 
 pub(crate) fn int(v: &Json, path: &Path) -> Result<i64, SceneError> {
@@ -152,7 +169,9 @@ pub(crate) fn int(v: &Json, path: &Path) -> Result<i64, SceneError> {
 }
 
 pub(crate) fn string(v: &Json, path: &Path) -> Result<String, SceneError> {
-    v.as_str().map(str::to_string).ok_or_else(|| SceneError::value(path, v, "a string"))
+    v.as_str()
+        .map(str::to_string)
+        .ok_or_else(|| SceneError::value(path, v, "a string"))
 }
 
 pub(crate) fn vec3(v: &Json, path: &Path) -> Result<[f64; 3], SceneError> {
@@ -161,7 +180,12 @@ pub(crate) fn vec3(v: &Json, path: &Path) -> Result<[f64; 3], SceneError> {
 }
 
 /// An array of numbers, of length `n` when given.
-pub(crate) fn nums(v: &Json, path: &Path, n: Option<usize>, expected: &str) -> Result<Vec<f64>, SceneError> {
+pub(crate) fn nums(
+    v: &Json,
+    path: &Path,
+    n: Option<usize>,
+    expected: &str,
+) -> Result<Vec<f64>, SceneError> {
     let Json::Array(a) = v else {
         return Err(SceneError::value(path, v, expected));
     };
@@ -170,20 +194,35 @@ pub(crate) fn nums(v: &Json, path: &Path, n: Option<usize>, expected: &str) -> R
     }
     a.iter()
         .enumerate()
-        .map(|(i, x)| x.as_f64().ok_or_else(|| SceneError::value(&path.item(i, None), x, "a number")))
+        .map(|(i, x)| {
+            x.as_f64()
+                .ok_or_else(|| SceneError::value(&path.item(i, None), x, "a number"))
+        })
         .collect()
 }
 
 /// A table [[c0, c1, ...], ...] of rows of `width` numbers (a drive's
 /// angle, a load's force, a duty cap), at least one row.
-pub(crate) fn table(v: &Json, path: &Path, width: usize, expected: &str) -> Result<Vec<Vec<f64>>, SceneError> {
+pub(crate) fn table(
+    v: &Json,
+    path: &Path,
+    width: usize,
+    expected: &str,
+) -> Result<Vec<Vec<f64>>, SceneError> {
     let Json::Array(rows) = v else {
         return Err(SceneError::value(path, v, expected));
     };
     if rows.is_empty() {
-        return Err(SceneError::value(path, v, format!("{expected}, at least one row")));
+        return Err(SceneError::value(
+            path,
+            v,
+            format!("{expected}, at least one row"),
+        ));
     }
-    rows.iter().enumerate().map(|(i, r)| nums(r, &path.item(i, None), Some(width), expected)).collect()
+    rows.iter()
+        .enumerate()
+        .map(|(i, r)| nums(r, &path.item(i, None), Some(width), expected))
+        .collect()
 }
 
 /// A unit vector's length: `np.linalg.norm` of a 3-vector, `sqrt(x.x)`.

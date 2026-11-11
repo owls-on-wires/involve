@@ -47,7 +47,14 @@ fn shape_repr(shape: &[usize]) -> String {
     match shape.len() {
         0 => "()".into(),
         1 => format!("({},)", shape[0]),
-        _ => format!("({})", shape.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(", ")),
+        _ => format!(
+            "({})",
+            shape
+                .iter()
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     }
 }
 
@@ -68,9 +75,13 @@ pub fn to_bytes(a: &Array) -> Vec<u8> {
         }
         Array::Str(s) => (format!("<U{}", s.chars().count()), Vec::new()),
     };
-    let mut header = format!("{{'descr': '{descr}', 'fortran_order': False, 'shape': {}, }}", shape_repr(&shape));
+    let mut header = format!(
+        "{{'descr': '{descr}', 'fortran_order': False, 'shape': {}, }}",
+        shape_repr(&shape)
+    );
     if let Some(&first) = shape.first() {
-        header.push_str(&" ".repeat(GROWTH_AXIS_MAX_DIGITS.saturating_sub(first.to_string().len())));
+        header
+            .push_str(&" ".repeat(GROWTH_AXIS_MAX_DIGITS.saturating_sub(first.to_string().len())));
     }
     // magic (6) + version (2) + length (2) + header + "\n", padded to ARRAY_ALIGN
     let pad = ARRAY_ALIGN - ((10 + header.len() + 1) % ARRAY_ALIGN);
@@ -114,12 +125,18 @@ mod tests {
     fn header_as_numpy() {
         // np.save of np.zeros((61, 3)): header length 118, total header 128 bytes
         let d = vec![0.0; 183];
-        let b = to_bytes(&Array::F64 { shape: vec![61, 3], data: &d });
+        let b = to_bytes(&Array::F64 {
+            shape: vec![61, 3],
+            data: &d,
+        });
         assert_eq!(&b[..8], b"\x93NUMPY\x01\x00");
         let hl = u16::from_le_bytes([b[8], b[9]]) as usize;
         assert_eq!((10 + hl) % 64, 0);
         let h = std::str::from_utf8(&b[10..10 + hl]).unwrap();
-        assert!(h.starts_with("{'descr': '<f8', 'fortran_order': False, 'shape': (61, 3), }"), "{h}");
+        assert!(
+            h.starts_with("{'descr': '<f8', 'fortran_order': False, 'shape': (61, 3), }"),
+            "{h}"
+        );
         assert!(h.ends_with('\n'));
         assert_eq!(b.len(), 10 + hl + 183 * 8);
         let s = to_bytes(&Array::Str("ab"));
@@ -131,7 +148,10 @@ mod tests {
         );
         assert_eq!(&s[10 + hl..], &[b'a', 0, 0, 0, b'b', 0, 0, 0]);
         // np.save of np.int64(1): '<i8', shape ()
-        let i = to_bytes(&Array::I64 { shape: vec![], data: &[1] });
+        let i = to_bytes(&Array::I64 {
+            shape: vec![],
+            data: &[1],
+        });
         let hl = u16::from_le_bytes([i[8], i[9]]) as usize;
         assert!(
             std::str::from_utf8(&i[10..10 + hl])
@@ -139,7 +159,10 @@ mod tests {
                 .starts_with("{'descr': '<i8', 'fortran_order': False, 'shape': (), }")
         );
         assert_eq!(&i[10 + hl..], &1i64.to_le_bytes());
-        let j = to_bytes(&Array::I32 { shape: vec![2, 0], data: &[] });
+        let j = to_bytes(&Array::I32 {
+            shape: vec![2, 0],
+            data: &[],
+        });
         let hl = u16::from_le_bytes([j[8], j[9]]) as usize;
         assert!(
             std::str::from_utf8(&j[10..10 + hl])

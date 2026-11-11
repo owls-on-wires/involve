@@ -66,7 +66,8 @@ pub fn arr(v: &Json) -> &[Json] {
 }
 
 pub fn f(v: &Json) -> f64 {
-    v.as_f64().unwrap_or_else(|| panic!("expected a number, got {}", v.brief()))
+    v.as_f64()
+        .unwrap_or_else(|| panic!("expected a number, got {}", v.brief()))
 }
 
 pub fn b(v: &Json) -> bool {
@@ -130,8 +131,14 @@ pub fn frames(bodies: &Json) -> (Vec<Frame>, Vec<String>, usize) {
             Some(nq - 1)
         };
         let q = vecf(g(b, "quaternion"));
-        let fr = Frame::new(joint, v3(g(b, "position")), [q[0], q[1], q[2], q[3]], opt(b, "axis").map(v3), dof)
-            .expect("a frame");
+        let fr = Frame::new(
+            joint,
+            v3(g(b, "position")),
+            [q[0], q[1], q[2], q[3]],
+            opt(b, "axis").map(v3),
+            dof,
+        )
+        .expect("a frame");
         out.push(fr);
         names.push(g(b, "name").as_str().unwrap().to_string());
     }
@@ -140,15 +147,31 @@ pub fn frames(bodies: &Json) -> (Vec<Frame>, Vec<String>, usize) {
 
 /// A node from its scene dict (`_compile`'s reading of it).
 pub fn node(n: &Json, names: &[String]) -> RouteNode {
-    let body = names.iter().position(|x| x == g(n, "body").as_str().unwrap()).expect("node body");
+    let body = names
+        .iter()
+        .position(|x| x == g(n, "body").as_str().unwrap())
+        .expect("node body");
     let t = g(n, "type").as_str().unwrap();
     let turns = opt(n, "turns").map(i).unwrap_or(0);
     let geom = match t {
-        "end" => NodeGeom::End { p: v3(g(n, "point")), normal: opt(n, "normal").map(|x| unit(v3(x))) },
-        "via" => NodeGeom::Via { p: v3(g(n, "point")), normal: opt(n, "normal").map(|x| unit(v3(x))), turns },
+        "end" => NodeGeom::End {
+            p: v3(g(n, "point")),
+            normal: opt(n, "normal").map(|x| unit(v3(x))),
+        },
+        "via" => NodeGeom::Via {
+            p: v3(g(n, "point")),
+            normal: opt(n, "normal").map(|x| unit(v3(x))),
+            turns,
+        },
         "wrap" | "drum" => {
             let r = f(g(n, "radius"));
-            let circle = Circle::new(v3(g(n, "point")), v3(g(n, "axis")), opt(n, "ref").map(v3), r).expect("circle");
+            let circle = Circle::new(
+                v3(g(n, "point")),
+                v3(g(n, "axis")),
+                opt(n, "ref").map(v3),
+                r,
+            )
+            .expect("circle");
             if t == "wrap" {
                 NodeGeom::Wrap { circle, turns }
             } else {
@@ -215,7 +238,10 @@ pub fn rel(a: &[f64], b: &[f64]) -> f64 {
 impl Worst {
     pub fn see(&mut self, what: &str, a: &[f64], b: &[f64], case: &str) {
         let r = rel(a, b);
-        let e = self.rows.entry(what.to_string()).or_insert((0.0, 0, String::new()));
+        let e = self
+            .rows
+            .entry(what.to_string())
+            .or_insert((0.0, 0, String::new()));
         e.1 += 1;
         if r > e.0 || (r.is_nan() && !e.0.is_nan()) {
             *e = (r, e.1, format!("{case}: rust {a:?} python {b:?}"));
@@ -231,10 +257,14 @@ impl Worst {
     }
 
     pub fn exact<T: PartialEq + std::fmt::Debug>(&mut self, what: &str, a: T, b: T, case: &str) {
-        let e = self.rows.entry(what.to_string()).or_insert((0.0, 0, String::new()));
+        let e = self
+            .rows
+            .entry(what.to_string())
+            .or_insert((0.0, 0, String::new()));
         e.1 += 1;
         if a != b {
-            self.exact_fail.push(format!("{what} {case}: rust {a:?} python {b:?}"));
+            self.exact_fail
+                .push(format!("{what} {case}: rust {a:?} python {b:?}"));
             e.0 = f64::INFINITY;
         }
     }
@@ -252,8 +282,16 @@ impl Worst {
         for e in self.exact_fail.iter().take(20) {
             println!("  EXACT: {e}");
         }
-        let bad: Vec<&String> = self.rows.iter().filter(|(_, (r, ..))| !(*r <= REL)).map(|(k, _)| k).collect();
-        assert!(bad.is_empty() && self.exact_fail.is_empty(), "{title}: over 1e-12 relative or inexact: {bad:?}");
+        let bad: Vec<&String> = self
+            .rows
+            .iter()
+            .filter(|(_, (r, ..))| !(*r <= REL))
+            .map(|(k, _)| k)
+            .collect();
+        assert!(
+            bad.is_empty() && self.exact_fail.is_empty(),
+            "{title}: over 1e-12 relative or inexact: {bad:?}"
+        );
     }
 }
 
@@ -298,12 +336,18 @@ impl Rng {
 /// Reads a raw little-endian array the oracle wrote (`.f64` / `.i64`).
 pub fn raw_f64(dir: &Path, spec: &Json) -> Vec<f64> {
     let bytes = std::fs::read(dir.join(g(spec, "file").as_str().unwrap())).expect("array file");
-    bytes.chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())).collect()
+    bytes
+        .chunks_exact(8)
+        .map(|c| f64::from_le_bytes(c.try_into().unwrap()))
+        .collect()
 }
 
 pub fn raw_i64(dir: &Path, spec: &Json) -> Vec<i64> {
     let bytes = std::fs::read(dir.join(g(spec, "file").as_str().unwrap())).expect("array file");
-    bytes.chunks_exact(8).map(|c| i64::from_le_bytes(c.try_into().unwrap())).collect()
+    bytes
+        .chunks_exact(8)
+        .map(|c| i64::from_le_bytes(c.try_into().unwrap()))
+        .collect()
 }
 
 pub fn rows3(x: &[f64]) -> Vec<V3> {

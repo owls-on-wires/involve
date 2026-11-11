@@ -35,9 +35,21 @@ pub fn quat_mat(q: [f64; 4]) -> M3 {
     let n = (x * x + y * y + z * z + w * w).sqrt();
     let (x, y, z, w) = (x / n, y / n, z / n, w / n);
     [
-        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
-        [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
-        [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)],
+        [
+            1.0 - 2.0 * (y * y + z * z),
+            2.0 * (x * y - z * w),
+            2.0 * (x * z + y * w),
+        ],
+        [
+            2.0 * (x * y + z * w),
+            1.0 - 2.0 * (x * x + z * z),
+            2.0 * (y * z - x * w),
+        ],
+        [
+            2.0 * (x * z - y * w),
+            2.0 * (y * z + x * w),
+            1.0 - 2.0 * (x * x + y * y),
+        ],
     ]
 }
 
@@ -71,7 +83,11 @@ pub fn quat_mul(p: [f64; 4], q: [f64; 4]) -> [f64; 4] {
 /// `_perp(a)`: a unit vector perpendicular to the unit vector a (a wrap's or
 /// drum's default `ref`): x projected off a, or y when |a_x| >= 0.9.
 pub fn perp(a: V3) -> V3 {
-    let t = if a[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+    let t = if a[0].abs() < 0.9 {
+        [1.0, 0.0, 0.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
     let t = sub(t, scale(dot(t, a), a));
     div(t, norm(t))
 }
@@ -181,9 +197,18 @@ impl Frame {
     /// `TendonSolver.pose(b, q)`: (R, p) at coordinates q.
     pub fn pose(&self, q: &[f64]) -> Pose {
         match (self.joint, self.dof) {
-            (Joint::Slide, Some(i)) => Pose { r: self.r0, p: add(self.p0, scale(q[i], self.axis)) },
-            (Joint::Hinge, Some(i)) => Pose { r: matmul(&rot(self.axis, q[i]), &self.r0), p: self.p0 },
-            _ => Pose { r: self.r0, p: self.p0 },
+            (Joint::Slide, Some(i)) => Pose {
+                r: self.r0,
+                p: add(self.p0, scale(q[i], self.axis)),
+            },
+            (Joint::Hinge, Some(i)) => Pose {
+                r: matmul(&rot(self.axis, q[i]), &self.r0),
+                p: self.p0,
+            },
+            _ => Pose {
+                r: self.r0,
+                p: self.p0,
+            },
         }
     }
 
