@@ -1,0 +1,11 @@
+GET / HTTP/1.1
+ContConneq=ion: 1
+ContConneq=ion: upgr
+GET / HTTP/1.1
+ContConneq<ion: upgrade
+
+abupgr
+GET / HTTP/1.1
+ContConneq<ion: upgrade
+
+abc

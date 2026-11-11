@@ -1,0 +1,5 @@
+GET  HTTP/1.1
+If-None-Match:, 
+Ho:x
+If-None-Mtch:, :
+

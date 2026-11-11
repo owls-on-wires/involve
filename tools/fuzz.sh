@@ -35,6 +35,8 @@ for t in "${targets[@]}"; do
   extra=()
   case "$t" in
     scene_mutate | api) extra=(-len_control=0 -max_len=1024) ;;
+    # header names and values that steer tiny_http's body framing
+    http) extra=(-dict=fuzz/http.dict) ;;
   esac
   cargo "+$tc" fuzz run "$t" "fuzz/corpus/$t" -- \
     -max_total_time="$secs" -timeout=10 -rss_limit_mb=2048 \
