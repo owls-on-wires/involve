@@ -2179,3 +2179,15 @@ a box, a crossing's inside length, the hinge sub-steps).
 `tests/design/make.py` wrote the fixtures once (standard library; no test
 runs Python).
 
+
+### Ruling during V.7, 2026-11-11: the design check stays opt-in in 1.0.0
+
+The builder asked whether the design check should be enforced by default.
+It stays as built for v1.0.0: `involve run` runs it when the scene says
+`design_check: true` or the command line says `--design`; `involve check`
+always reports it. Reasons: the golden set was frozen without it, so a
+default would change what a stranger's first run does with the shipped
+examples; T1's zero-pitch drum scenes and the faults scenes are broken on
+purpose and must keep running; and mk2's and r4's findings are still the
+owner's to read (they are in the V.7 record, untuned). Enforcing by
+default is a v2 question, to be decided with the findings' first review.
