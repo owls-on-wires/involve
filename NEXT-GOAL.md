@@ -1,9 +1,11 @@
 # Involve - NEXT-GOAL: the viewer after v1
 
-**Status: a draft for the owner, written 2026-11-11.** `GOAL.md` stays the
-authority until v1 is done (V.9's stranger's run-through is still open).
-This document is the next batch of work and takes over when v1 closes.
-`GOAL.md` put "the viewer's features" after v1; this is that work.
+**Status: a list being added to, not started (owner, 2026-11-11).**
+`GOAL.md` stays the authority until v1 is done (V.9's stranger's
+run-through is still open). This document is the next batch of work and
+takes over when v1 closes and the owner says start. `GOAL.md` put "the
+viewer's features" after v1; this is that work, and a set of example
+mechanisms to do it against.
 
 ## Why
 
@@ -27,9 +29,18 @@ things show it:
    cord wound on the drum is never drawn, so nothing is seen to wind or
    unwind.
 
+And one thing behind all three: **there is nothing else to look at.** The
+only real designs Involve has run are the lightsaber's (mk2, r4); the
+shipped `examples/` are test-sized (a hang, a capstan, a drum, a stop).
+A viewer tuned on one design fits one design. A handful of clean, varied
+mechanisms shows what Involve can do and gives the UI work something to
+be judged on.
+
 ## Boundary
 
 **In this batch:**
+- `involve-examples`: mechanisms generated with Python and CadQuery, each
+  a scene and its run (N.0). Outside this folder, a project of its own.
 - A general section tool (N.1).
 - A file tree for runs, scenes and containers (N.2).
 - Cords drawn as the solver models them: smooth tubes, arcs on wraps and
@@ -70,18 +81,94 @@ things show it:
 fixtures and reuses it in N.3: two slides on different axes, one hinge, a
 cord over a wrap of more than half a turn and onto a drum of several
 turns, a box-shaped (not round) part. Kilobytes, committed, run by the
-suite itself.
+suite itself. It may be an `.iscene` that `involve-examples` generated,
+copied in with a note of where it came from; Involve's tests never reach
+outside this folder for it.
 
 ## Ladder
 
 | Rung | Delivers | Pass |
 |---|---|---|
+| **N.0** | `../involve-examples`: mechanisms in Python and CadQuery, each generated into an `.iscene` and run into an `.isim` (details below) | Each criterion of *N.0* below; one command builds every example; each passes its own asserted claim; each opens in the viewer |
 | **N.1** | The section tool, general (details below) | Each criterion of *N.1* below; e2e on the fixture and on r4; the blade grep clean; golden and `v_reference` unchanged |
 | **N.2** | The file tree (details below) | Each criterion of *N.2* below; e2e over a root of nested folders, a container, a scene alone and an unreadable run; the VS Code extension's e2e still passes |
 | **N.3** | Cords as rope (details below) | Each criterion of *N.3* below; the frame rate on the largest run within 10 % of today's (`out/e2e/e2e.json`); the first-chunk budget holds; golden and `v_reference` unchanged |
 
-Order: N.1 first (the owner's), then N.2 and N.3 in either order; they do
-not depend on each other.
+Order: N.0 first, since the other three are judged on what it makes;
+then N.1; then N.2 and N.3 in either order (they do not depend on each
+other). N.0 need not be finished before N.1 starts: two or three examples
+are enough to begin, and the rest can follow.
+
+### N.0 - involve-examples
+
+A new project at `/workspace/involve-examples`, beside `involve/`, not
+inside it. It uses Involve as a stranger would: the released binary
+(`INVOLVE_BIN`, default `../involve/target/release/involve`) and the
+documented scene format (`involve/docs/scene-format.md`), nothing
+internal. Involve does not refer to it.
+
+**What an example is.** One Python module that holds the mechanism's
+dimensions, draws its parts with CadQuery, and writes the scene from the
+same numbers: the bodies and their joints, the meshes (STL, metres), the
+cord routes with their vias, wraps and drums placed on the geometry they
+run over, the drive and the loads. The workspace's rule applies in full:
+*derive, never transcribe*. A pulley's wrap radius in the scene is the
+groove radius the CAD cut, plus half the cord, by expression; a route
+point is computed from the part it touches, never typed in.
+
+**What building does.** One command generates every example: the STEP
+and STL of its parts, the `.iscene` (`involve pack`), `involve check`
+with the design check enforced, `involve run` into an `.isim`, and a
+short `README.md` beside it saying what the mechanism is, what the run
+shows and what to look at in the viewer. Generated files go under `out/`
+and are git-ignored; the sources are small.
+
+**Shape of the project.** After `template/`'s where it fits: a small
+shared package (the scene writer, the CadQuery-to-STL step, the common
+parts such as a grooved pulley, a drum, a bracket), one module per
+example, `build.py`, `tests/`, a `README.md` with the gallery. Importing
+an example runs no build.
+
+**The examples.** Chosen to cover what Involve models (slides, hinges,
+cords over vias, wraps and drums, friction, motors, stops) and to look
+different from each other and from a blade. The starting list; the
+builder checks each against the scene format first and records any that
+needs something the format lacks rather than forcing it:
+
+| Example | Shows |
+|---|---|
+| Block and tackle (2:1 and 4:1) | Mechanical advantage: the tension in each fall, the load's travel against the pull |
+| Winch | A motor-driven drum of several turns lifting a mass on a slide: winding on and off, pitch, drum capacity |
+| Capstan hold | Friction round a post: a small tail load holding a large one, and slipping when turns are taken off |
+| Counterweight | A mass and a counterweight over a pulley, with stops at both ends of travel |
+| Tendon arm | A two-hinge arm pulled by antagonist cords from drums at the base: hinges, wraps that change angle through the stroke |
+| Telescoping mast | A three-section box-section cascade: the blade's mechanism on a part that is not round and not a blade |
+| Cable-driven carriage | A carriage on a slide pulled both ways by one drum: pay-out and take-up at once, pretension |
+| A mechanism with faults | One of the above built wrong on purpose (a cord through a part, a drum too short): the check's refusal, the run's events |
+
+Pass:
+- One command from a clean checkout builds every example with exit 0 and
+  no warning; a second build with nothing changed is quick (meshes
+  cached, as mk2's are).
+- Each example passes the start checks and the enforced design check
+  with no REFUSE and every WARN either cleared or acknowledged in the
+  scene with its reason. The faults example is the exception, and its
+  test asserts the refusal and the events it is there to show.
+- **Each example asserts its own claim** from the run's output, with the
+  derivation beside the tolerance: the tackle's fall tension is the load
+  over the number of falls; the capstan holds up to exp(mu theta) and no
+  further; the winch's lift is the wound length; the mast's sections
+  extend in their ratio. An example with no number to check is a
+  picture, not an example.
+- A guard, not a comment, where the scene and the CAD could drift: a
+  test that the scene's guide faces lie on the generated meshes (Involve's
+  own start check does this; the build fails on it), and one that every
+  radius in the scene equals the expression it came from.
+- Each `.isim` opens in the viewer with no error, plays, and a
+  screenshot at start, middle and end is written for the gallery.
+- No example takes more than a minute to run or produces an `.isim` over
+  a few tens of MB; the README gives each one's numbers.
+- The workspace `CLAUDE.md` gets its entry for the project.
 
 ### N.1 - the section tool
 
@@ -252,23 +339,41 @@ Defaults are stated; each is yours to overrule before its rung starts.
 3. **Whether the section's settings go in the address bar** with the run
    and frame, so a shared link opens the same cut. Default: not in this
    batch.
-4. **Rung names.** `N.1`-`N.3` here; say if they should continue the V
-   ladder instead.
-5. **Process.** Default: builder and verifier per rung as in v1, three
-   attempts, the record kept at the end of this file.
+4. **Rung names.** `N.0`-`N.3`.
+5. **Process.** Builder and verifier per rung as in v1, three attempts,
+   the record kept at the end of this file.
+
+Items 1-5 were ruled on 2026-11-11: the defaults stand (record below).
+Open:
+
+6. **The example list** (N.0's table): add, drop or reorder before the
+   rung starts. Default: the eight as listed, the first three built
+   first.
+7. **Whether Involve ships any of them.** Default: no; `involve/examples/`
+   stays the five small scenes, and `involve-examples` is its own
+   project. A later decision can copy some across.
 
 ## Stop conditions
 
-- **Done** when N.1-N.3 have passed, each with its record entry, and the
+- **Done** when N.0-N.3 have passed, each with its record entry, and the
   version that carries them is tagged.
 - **Stop and ask** if a rung needs a new output file or a change to an
-  existing one; if a frozen viewer response would have to change; if
+  existing one; if a frozen viewer response would have to change; if an
+  example can only be built by changing Involve (it is recorded and left
+  out, or the owner decides); if
   drawing a cord faithfully needs a quantity no file holds (the record
   names it); if the frame-rate criterion cannot be met with the true
   shape.
 
 ## Risks
 
+- **An example finds a bug in Involve.** Likely, and welcome: these are
+  the first mechanisms not derived from the lightsaber. The fix is
+  Involve's, under `GOAL.md`'s rules (no golden byte moves), with the
+  example's scene reduced to a regression test there.
+- **Examples that only look right.** A scene can run cleanly and still
+  not be the mechanism its CAD shows. The asserted claim and the
+  guides-on-mesh guard are what stand against that.
 - **N.3 reads a second file per run.** `tendon.npz` is not read by the
   viewer today; its reader must be bounded and refused by name like the
   others, and fuzzed if it is a new parser path.
@@ -300,3 +405,17 @@ want to see the rope itself wrapping and unwrapping." The cause of the
 second was read from the code the same day: the trajectory holds a drum's
 take-off point only and a wrap's two tangent points and marker, so the
 viewer has never had the wound cord to draw.
+
+### 2026-11-11 - owner rulings on the draft
+
+The defaults of *For the owner* 1-5 stand: wound cord in a neutral
+"stored" colour; the tree in its own collapsible panel on the left; the
+section's settings not in the address bar in this batch; rungs named N;
+builder and verifier per rung. Nothing is started: this file is a list
+being added to.
+
+Added the same day: `involve-examples` (N.0), "outside of involve ... use
+Python with CadQuery to generate some scenes and corresponding
+simulations for different mechanisms, just to demonstrate Involve's
+capabilities, and give us clean examples to tune the UI from." Placed
+first because the other rungs are judged on what it produces.
