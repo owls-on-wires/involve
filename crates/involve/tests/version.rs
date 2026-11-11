@@ -58,3 +58,25 @@ fn version_without_any_loader_reports_cpu() {
     let s = check(out);
     println!("{s}");
 }
+
+/// A driver that panics inside the probe (stood in for by
+/// `INVOLVE_TEST_GPU_PANIC`): the probe's boundary reports "none" with the
+/// panic's message and the command succeeds, as R.8 designed it; the panic
+/// hook, which ends any other thread's panic with 70, lets this one unwind
+/// to the probe and prints no bug report (GOAL.md, ruling during V.2).
+#[cfg(feature = "gpu")]
+#[test]
+fn a_driver_that_panics_is_reported_as_none() {
+    let out = involve()
+        .arg("version")
+        .env("INVOLVE_TEST_GPU_PANIC", "1")
+        .output()
+        .expect("the binary runs");
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    let s = check(out);
+    assert!(
+        s.contains("gpu: none, CPU (the driver probe failed: a deliberate panic in the GPU probe"),
+        "{s}"
+    );
+    assert!(!err.contains("this is a bug"), "no bug report: {err}");
+}

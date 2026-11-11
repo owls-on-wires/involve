@@ -280,7 +280,59 @@ impl Npz {
             .map_err(|e| NpzError(format!("{name}: {e}")))?;
         parse_npy(&buf).map_err(|e| NpzError(format!("{name}: {e}")))
     }
+
+    /// The dtype and shape of the array `name`, from its header alone (the
+    /// data is not read): what a reader checks a file's word against before
+    /// it sizes anything by that word (rung V.2).
+    ///
+    /// # Errors
+    ///
+    /// No such member, or its header is not an `.npy` header this reader takes.
+    pub fn header(&mut self, name: &str) -> Result<(Dtype, Vec<usize>), NpzError> {
+        let key = if self.zip.index_for_name(&format!("{name}.npy")).is_some() {
+            format!("{name}.npy")
+        } else {
+            name.to_string()
+        };
+        let m = self
+            .zip
+            .by_name(&key)
+            .map_err(|_| NpzError(format!("{name} is not a file in the archive")))?;
+        // the magic, the version and the header's length (12 bytes at most),
+        // then the header, which NumPy pads to a multiple of 64 bytes; one
+        // longer than HEADER_MAX is not a header NumPy writes
+        let mut m = m.take(12);
+        let mut buf = Vec::with_capacity(12);
+        m.read_to_end(&mut buf)
+            .map_err(|e| NpzError(format!("{name}: {e}")))?;
+        let lengths = match (buf.get(6), buf.get(8..10), buf.get(8..12)) {
+            (Some(1), Some(&[b0, b1]), _) => Some((u64::from(u16::from_le_bytes([b0, b1])), 10)),
+            (Some(2 | 3), _, Some(&[b0, b1, b2, b3])) => {
+                Some((u64::from(u32::from_le_bytes([b0, b1, b2, b3])), 12))
+            }
+            _ => None,
+        };
+        if let Some((hl, start)) = lengths {
+            if hl > HEADER_MAX {
+                return Err(NpzError(format!("{name}: a .npy header of {hl} bytes")));
+            }
+            // buf holds `start` bytes (12 read, 10 of them the v1 prefix)
+            let want = (start + hl).saturating_sub(12);
+            m.into_inner()
+                .take(want)
+                .read_to_end(&mut buf)
+                .map_err(|e| NpzError(format!("{name}: {e}")))?;
+        }
+        // too short, not the magic, or a version not read here: parse_header
+        // names which
+        let h = parse_header(&buf).map_err(|e| NpzError(format!("{name}: {e}")))?;
+        Ok((h.dtype, h.shape))
+    }
 }
+
+/// The longest `.npy` header [`Npz::header`] reads (NumPy's are a few
+/// hundred bytes; a header is the file's word on its own length).
+const HEADER_MAX: u64 = 1 << 20;
 
 /// The most a member's read reserves before reading (the container
 /// reader's bound, rung V.1): an npz's arrays are read whole, but what a
@@ -293,6 +345,51 @@ const RESERVE_MAX: u64 = 64 << 20;
 ///
 /// Not an `.npy`, or a dtype, order or shape this reader does not take.
 pub fn parse_npy(b: &[u8]) -> Result<Array, String> {
+    let h = parse_header(b)?;
+    let size = h
+        .dtype
+        .size()
+        .ok_or_else(|| format!("dtype {} is not read here", h.descr))?;
+    // the header's shape is the file's word: a product or a byte count
+    // that overflows is a shape no file holds (rung V.2: an overflow in a
+    // checked build is a panic, in a release one a wrong slice)
+    let bytes = h
+        .shape
+        .iter()
+        .try_fold(size, |acc, &d| acc.checked_mul(d))
+        .ok_or_else(|| format!("shape {} is too large", h.shape_txt))?;
+    let data = h
+        .data_start
+        .checked_add(bytes)
+        .and_then(|end| b.get(h.data_start..end))
+        .ok_or("truncated .npy data")?
+        .to_vec();
+    let data = if h.fortran && h.shape.len() > 1 {
+        to_c_order(&data, &h.shape, size)
+    } else {
+        data
+    };
+    Ok(Array {
+        dtype: h.dtype,
+        shape: h.shape,
+        data,
+    })
+}
+
+/// A `.npy` member's header: what [`parse_npy`] reads before the data.
+struct Header {
+    descr: String,
+    dtype: Dtype,
+    fortran: bool,
+    shape: Vec<usize>,
+    shape_txt: String,
+    /// The byte the data starts at.
+    data_start: usize,
+}
+
+/// The header of the `.npy` whose first bytes are `b` (the data need not
+/// follow).
+fn parse_header(b: &[u8]) -> Result<Header, String> {
     if b.len() < 10 || &b[..6] != b"\x93NUMPY" {
         return Err("not a .npy array".into());
     }
@@ -324,28 +421,14 @@ pub fn parse_npy(b: &[u8]) -> Result<Array, String> {
                 .map_err(|_| format!("bad shape {shape_txt}"))
         })
         .collect::<Result<_, _>>()?;
-    let dtype = Dtype::parse(&descr);
-    let size = dtype
-        .size()
-        .ok_or_else(|| format!("dtype {descr} is not read here"))?;
-    // the header's shape is the file's word: a product or a byte count
-    // that overflows is a shape no file holds (rung V.2: an overflow in a
-    // checked build is a panic, in a release one a wrong slice)
-    let bytes = shape
-        .iter()
-        .try_fold(size, |acc, &d| acc.checked_mul(d))
-        .ok_or_else(|| format!("shape {shape_txt} is too large"))?;
-    let data = (start + hl)
-        .checked_add(bytes)
-        .and_then(|end| b.get(start + hl..end))
-        .ok_or("truncated .npy data")?
-        .to_vec();
-    let data = if fortran && shape.len() > 1 {
-        to_c_order(&data, &shape, size)
-    } else {
-        data
-    };
-    Ok(Array { dtype, shape, data })
+    Ok(Header {
+        dtype: Dtype::parse(&descr),
+        descr,
+        fortran,
+        shape,
+        shape_txt: shape_txt.to_string(),
+        data_start: start + hl,
+    })
 }
 
 /// The raw text of `key`'s value in the header dict (up to the next

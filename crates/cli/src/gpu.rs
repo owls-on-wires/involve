@@ -10,6 +10,14 @@
 //! The probe never fails the command.  Whatever goes wrong - no adapter,
 //! no loader library, a driver that panics or hangs - it reports "none,
 //! CPU" with the reason, after at most [`PROBE_TIMEOUT`].
+//!
+//! A driver's panic is caught by the probe thread's `catch_unwind`, the
+//! second of Involve's two boundaries (GOAL.md, "Ruling during V.2: the
+//! GPU probe's `catch_unwind` stays"): a wall around code Involve does not
+//! own, as the viewer's request boundary is around a request.  The panic
+//! hook, which ends the process with 70 on any other thread, asks
+//! [`in_probe`] and lets the panic unwind to it.  Tested end to end with
+//! `INVOLVE_TEST_GPU_PANIC` set, which makes the probe panic on purpose.
 
 //!
 //! The probe is the `gpu` feature (on by default).  The static Linux
@@ -40,6 +48,28 @@ use std::time::Duration;
 /// broken one (an ICD stuck on a device it cannot open) is the case this
 /// bounds, so `involve version` always returns.
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+
+#[cfg(feature = "gpu")]
+thread_local! {
+    /// Whether this thread is the probe's (inside its `catch_unwind`).
+    static IN_PROBE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the calling thread is the GPU probe's, where a panic is caught
+/// and reported as "none" (the panic hook asks; GOAL.md rung V.2).
+#[must_use]
+pub fn in_probe() -> bool {
+    // `try_with`: the panic hook calls this, and a hook that panicked
+    // itself would abort with no report
+    #[cfg(feature = "gpu")]
+    {
+        IN_PROBE.try_with(std::cell::Cell::get).unwrap_or(false)
+    }
+    #[cfg(not(feature = "gpu"))]
+    {
+        false
+    }
+}
 
 /// What the probe found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,7 +150,9 @@ pub fn probe_with(backends: wgpu::Backends, timeout: Duration) -> Probe {
     let spawned = thread::Builder::new()
         .name("gpu-probe".into())
         .spawn(move || {
+            IN_PROBE.with(|p| p.set(true));
             let r = std::panic::catch_unwind(|| find_adapter(backends));
+            IN_PROBE.with(|p| p.set(false));
             // the receiver may have given up (timeout): nothing to report then
             let _ = tx.send(r);
         });
@@ -151,8 +183,22 @@ pub fn probe_with(backends: wgpu::Backends, timeout: Duration) -> Probe {
     }
 }
 
+/// The probe's deliberate panic (`INVOLVE_TEST_GPU_PANIC` set: the test of
+/// the probe's boundary, standing in for a driver that panics).
+#[cfg(feature = "gpu")]
+#[expect(
+    clippy::panic,
+    reason = "the test of the probe's boundary: a panic on purpose, only with INVOLVE_TEST_GPU_PANIC set"
+)]
+fn panic_for_test() {
+    panic!("a deliberate panic in the GPU probe (INVOLVE_TEST_GPU_PANIC)");
+}
+
 #[cfg(feature = "gpu")]
 fn find_adapter(backends: wgpu::Backends) -> Probe {
+    if std::env::var_os("INVOLVE_TEST_GPU_PANIC").is_some() {
+        panic_for_test();
+    }
     if backends.is_empty() {
         return Probe::None {
             reason: "no GPU backend enabled".into(),
