@@ -1857,3 +1857,13 @@ the golden digests ... never skips"). The golden digests unchanged.
   may need the runner's own.
 - The startup budget's 0.2 s is wall time on a shared host; the least of
   three has been 0.040 - 0.043 s here, so the margin is wide.
+
+### Ruling during V.6, 2026-11-11: one advisory exception counts as clean
+
+`cargo deny` and `cargo audit` ignore RUSTSEC-2024-0436 (`paste` 1.0.15,
+unmaintained): a compile-time proc-macro that nalgebra 0.34 pulls in
+through simba, with no successor version and no vulnerability. The
+exception is written at both sites with its reason and it is the only one.
+That is "clean" for V.6; the row's intent is that no advisory passes
+unseen, not that nalgebra be replaced. Any further exception needs its own
+ruling here.
