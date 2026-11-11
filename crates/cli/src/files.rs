@@ -1,0 +1,314 @@
+//! The one-file commands (GOAL.md, rung V.1): `involve pack`, `unpack`
+//! and `view`, and the packing of a run's outputs into an `.isim`.  The
+//! formats themselves are the `involve-container` crate's (its module docs
+//! are their specification).
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use involve_container::{Container, Format, REFUSAL_FILES, RUN_FILES};
+
+use crate::EXIT_USAGE;
+
+/// Packs what a run left in the folder `work` into the `.isim` at `file`:
+/// the scene's members (the container's own, unchanged, when the scene came
+/// from one; else the loose scene packed as `involve pack` packs it), then a
+/// run's four files, or a refusal's two.  `Ok(false)` when the run left
+/// neither (it failed before writing anything): no file is written.
+pub(crate) fn pack_run(work: &Path, file: &Path, scene: &str, container: Option<&Container>) -> Result<bool, String> {
+    let want: &[&str] = if work.join(RUN_FILES[0]).exists() {
+        &RUN_FILES
+    } else if REFUSAL_FILES.iter().all(|f| work.join(f).exists()) {
+        &REFUSAL_FILES
+    } else {
+        return Ok(false);
+    };
+    let mut outputs = Vec::with_capacity(want.len());
+    for w in want {
+        let p = work.join(w);
+        let b = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        outputs.push((w.to_string(), b));
+    }
+    let (name, members) = match container {
+        Some(c) => (c.manifest().name.clone(), c.scene_members().map_err(|e| e.0)?),
+        None => (
+            involve_container::default_name(Path::new(scene)),
+            involve_container::scene_members_of_file(Path::new(scene)).map_err(|e| e.0)?,
+        ),
+    };
+    let members =
+        involve_container::sim_members(&name, members, outputs).map_err(|e| format!("{}: {e}", file.display()))?;
+    involve_container::write(file, &members).map_err(|e| e.0)?;
+    Ok(true)
+}
+
+/// The value after a flag, or the usage error.
+fn value<'a>(it: &mut std::slice::Iter<'a, String>, flag: &str) -> Result<&'a String, String> {
+    it.next().ok_or_else(|| format!("{flag} needs a value"))
+}
+
+/// `involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name NAME]`: a
+/// loose scene (a scene file, or a folder holding one) and its meshes in one
+/// file; to an `.isim`, with the run's outputs beside the scene (four, or a
+/// refusal's two).  Exit 0 written, 1 refused or unwritable, 64 usage.
+pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let usage = |err: &mut dyn Write, msg: &str| {
+        let _ = writeln!(
+            err,
+            "involve pack: {msg}\nusage: involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name NAME]"
+        );
+        EXIT_USAGE
+    };
+    let (mut src, mut dst, mut name) = (None, None, None);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let r = match a.as_str() {
+            "-o" | "--out" => value(&mut it, a).map(|v| dst = Some(v.clone())),
+            "--name" => value(&mut it, a).map(|v| name = Some(v.clone())),
+            s if s.starts_with('-') => Err(format!("unknown option {s:?}")),
+            s if src.is_some() => Err(format!("one scene, got a second: {s:?}")),
+            s => {
+                src = Some(s.to_string());
+                Ok(())
+            }
+        };
+        if let Err(m) = r {
+            return usage(err, &m);
+        }
+    }
+    let (Some(src), Some(dst)) = (src, dst) else { return usage(err, "a scene and -o FILE") };
+    if Format::of_path(Path::new(&dst)).is_none() {
+        return usage(err, &format!("-o {dst}: the file must end in .iscene or .isim"));
+    }
+    if involve_container::is_container(Path::new(&src)) {
+        return usage(err, &format!("{src} is packed already (involve unpack opens it into a folder)"));
+    }
+    match involve_container::pack(Path::new(&src), Path::new(&dst), name.as_deref()) {
+        Ok(p) => {
+            let meshes = p.members.iter().filter(|(n, _)| n.starts_with(involve_container::MESHES)).count();
+            let _ = writeln!(
+                out,
+                "{dst}: .{} of {:?}, {} members ({meshes} meshes), {} bytes",
+                p.format.name(),
+                p.name,
+                p.members.len(),
+                p.bytes
+            );
+            0
+        }
+        Err(e) => {
+            let _ = writeln!(err, "involve pack: {e}");
+            1
+        }
+    }
+}
+
+/// `involve unpack x.iscene|x.isim -o DIR`: every member into `DIR`, the
+/// same bytes, `DIR` new or empty.  Exit 0, 1 refused or unwritable, 64
+/// usage.
+pub fn unpack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let usage = |err: &mut dyn Write, msg: &str| {
+        let _ = writeln!(err, "involve unpack: {msg}\nusage: involve unpack x.iscene|x.isim -o DIR");
+        EXIT_USAGE
+    };
+    let (mut src, mut dst) = (None, None);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let r = match a.as_str() {
+            "-o" | "--out" => value(&mut it, a).map(|v| dst = Some(v.clone())),
+            s if s.starts_with('-') => Err(format!("unknown option {s:?}")),
+            s if src.is_some() => Err(format!("one file, got a second: {s:?}")),
+            s => {
+                src = Some(s.to_string());
+                Ok(())
+            }
+        };
+        if let Err(m) = r {
+            return usage(err, &m);
+        }
+    }
+    let (Some(src), Some(dst)) = (src, dst) else { return usage(err, "a file and -o DIR") };
+    match involve_container::unpack(Path::new(&src), Path::new(&dst)) {
+        Ok(m) => {
+            let _ = writeln!(out, "{dst}: {} members from {src}", m.len());
+            0
+        }
+        Err(e) => {
+            let _ = writeln!(err, "involve unpack: {e}");
+            1
+        }
+    }
+}
+
+/// What `involve view FILE` serves: the root, and the run to open (its id
+/// in the server's index, `<root number>/<path under the root>`).  A
+/// container is served as a root of its own (that one file, nothing beside
+/// it); a folder as a root; a loose scene or trajectory from its folder.
+pub fn view_root(file: &Path) -> Result<(PathBuf, Option<String>), String> {
+    let shown = file.display();
+    if !file.exists() {
+        return Err(format!("{shown}: no such file or folder"));
+    }
+    if file.is_dir() {
+        return Ok((file.to_path_buf(), None));
+    }
+    let fname = file.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    if involve_container::is_container(file) {
+        return Ok((file.to_path_buf(), Some(format!("0/{fname}"))));
+    }
+    let folder = involve_scene::absolute(file).parent().map(Path::to_path_buf).unwrap_or_default();
+    Ok((folder, Some(format!("0/{fname}"))))
+}
+
+/// The browser openers tried, in order, for this platform: the command and
+/// its arguments before the URL.
+fn openers() -> Vec<(&'static str, Vec<&'static str>)> {
+    if cfg!(target_os = "macos") {
+        vec![("open", vec![])]
+    } else if cfg!(windows) {
+        vec![("cmd", vec!["/C", "start", ""])]
+    } else {
+        vec![("xdg-open", vec![]), ("gio", vec!["open"])]
+    }
+}
+
+/// Opens `url` in the desktop's browser: Ok(the opener) when one started
+/// and did not fail within a few seconds (one still running then is taken
+/// as having opened it), else Err(what each said).
+fn open_browser(url: &str) -> Result<String, String> {
+    let mut why = Vec::new();
+    for (cmd, pre) in openers() {
+        let child = std::process::Command::new(cmd)
+            .args(&pre)
+            .arg(url)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+        let mut child = match child {
+            Ok(c) => c,
+            Err(e) => {
+                why.push(format!("{cmd}: {e}"));
+                continue;
+            }
+        };
+        let t0 = std::time::Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(st)) if st.success() => return Ok(cmd.to_string()),
+                Ok(Some(st)) => {
+                    why.push(format!("{cmd}: {st}"));
+                    break;
+                }
+                Ok(None) if t0.elapsed() < std::time::Duration::from_secs(5) => {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                Ok(None) => return Ok(cmd.to_string()),
+                Err(e) => {
+                    why.push(format!("{cmd}: {e}"));
+                    break;
+                }
+            }
+        }
+    }
+    Err(why.join("; "))
+}
+
+/// The query value of a run id (`encodeURIComponent`'s escaping).
+fn query_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// `involve view FILE [--port P] [--no-browser]`: `involve serve` on that
+/// one file (a container), folder, or a loose scene's folder, on a free
+/// loopback port unless one is given, and the browser opened on it
+/// (`xdg-open`, `open` or `start`; `--no-browser` or `INVOLVE_NO_BROWSER`
+/// set skips it).  The URL is printed first, as `involve serve` prints its
+/// own (`Involve UI: http://127.0.0.1:P/...`), and again with a note when
+/// no browser could be opened.  Serves until killed.
+pub fn view_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let usage = |err: &mut dyn Write, msg: &str| {
+        let _ = writeln!(err, "involve view: {msg}\nusage: involve view FILE [--port P] [--no-browser]");
+        EXIT_USAGE
+    };
+    let (mut file, mut port, mut browser) = (None, 0u16, std::env::var_os("INVOLVE_NO_BROWSER").is_none());
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let r = match a.as_str() {
+            "--port" => value(&mut it, a).and_then(|v| {
+                v.parse::<u16>().map(|p| port = p).map_err(|_| format!("--port {v:?} is not a port number"))
+            }),
+            "--no-browser" => {
+                browser = false;
+                Ok(())
+            }
+            s if s.starts_with('-') => Err(format!("unknown option {s:?}")),
+            s if file.is_some() => Err(format!("one file, got a second: {s:?}")),
+            s => {
+                file = Some(s.to_string());
+                Ok(())
+            }
+        };
+        if let Err(m) = r {
+            return usage(err, &m);
+        }
+    }
+    let Some(file) = file else { return usage(err, "a file (.isim, .iscene, a scene) or a folder") };
+    let (root, run) = match view_root(Path::new(&file)) {
+        Ok(x) => x,
+        Err(e) => {
+            let _ = writeln!(err, "involve view: {e}");
+            return 1;
+        }
+    };
+    if involve_container::is_container(&root)
+        && let Err(e) = Container::open(&root)
+    {
+        let _ = writeln!(err, "involve view: {e}");
+        return 1;
+    }
+    let host = "127.0.0.1";
+    let server = match involve_viewer::server::Server::bind(host, port, std::slice::from_ref(&root), None) {
+        Ok(s) => s,
+        Err(e) => {
+            let _ = writeln!(err, "involve view: {e}");
+            return 1;
+        }
+    };
+    let query = run.map_or(String::new(), |r| format!("?run={}", query_escape(&r)));
+    let url = format!("http://{host}:{}/{query}", server.port);
+    let _ = writeln!(out, "Involve UI: {url}  (roots: {})", root.display());
+    let _ = out.flush();
+    if browser {
+        match open_browser(&url) {
+            Ok(cmd) => {
+                let _ = writeln!(out, "opened in the browser ({cmd})");
+            }
+            Err(why) => {
+                let _ = writeln!(out, "no browser could be opened ({why}); open {url}");
+            }
+        }
+        let _ = out.flush();
+    }
+    server.run();
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_ids_are_escaped_as_the_app_escapes_them() {
+        assert_eq!(query_escape("0/x y.isim"), "0%2Fx%20y.isim");
+        assert_eq!(query_escape("0/a&b#c"), "0%2Fa%26b%23c");
+    }
+}

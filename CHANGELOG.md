@@ -10,6 +10,15 @@ GOAL.md holds the plan and the record of every decision.
 
 The v1 ladder (GOAL.md, rungs V.0 - V.8).
 
+- **V.1** - one file per scene and per run: `.iscene` (a scene and its
+  meshes) and `.isim` (a run: its scene and outputs, or a refusal), zip
+  archives with an `involve.json` manifest (`crates/container`).
+  `involve pack`, `unpack` and `view`; `involve run x.iscene` writes
+  `x.isim` beside it (`--out x.isim` or `--out DIR` elsewhere);
+  `involve check` and `involve serve --root` take containers, and a
+  served folder lists the containers in it. `serve` now refuses a root
+  that does not exist. A VS Code extension (`vscode/`) opens both kinds
+  of file in the viewer. No output byte moved.
 - **V.F** - the start checks judge each guide against the mesh its scene
   references, with a deflection derived from that mesh's own facets and a
   coverage rule (`guide_uncovered` warns, a guide off its mesh is refused);

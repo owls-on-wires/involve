@@ -31,7 +31,10 @@ export interface BodyInfo {
   material: string | null;
   position: [number, number, number];
   quaternion: [number, number, number, number];
-  com: [number, number, number];
+  /** The mesh's centre of mass in the body frame; null when the server
+   *  has none (a scene's fixed body that names no com): the body frame's
+   *  origin: the mesh is drawn in its body frame as written. */
+  com: [number, number, number] | null;
   axis: [number, number, number] | null;
   mesh: { url: string; faces: number; display_faces: number } | { error: string } | null;
 }

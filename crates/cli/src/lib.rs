@@ -5,9 +5,18 @@
 //! involve run scene.json --out DIR [--duration S] [--no-check]   (rungs R.3 - R.6)
 //! involve run a.json b.json ... --out DIR [--jobs N] [...]       (rung R.8: runs side by side)
 //! involve check scene.json [--out DIR]                            (rung R.5)
-//! involve serve [--port P] [--root DIR ...] [--cache DIR] [--host H]   (rung R.7)
+//! involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H]   (rung R.7; files: V.1)
 //! involve version                                                 (rung R.0)
+//! involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name N]    (rung V.1)
+//! involve unpack x.iscene|x.isim -o DIR                           (rung V.1)
+//! involve view FILE [--port P]                                    (rung V.1)
 //! ```
+//!
+//! Wherever a scene is taken (`run`, `check`), it may be a loose scene file
+//! or a one-file container (`.iscene`, `.isim`: the `involve-container`
+//! crate), read in memory, never extracted.  `involve run x.iscene` writes
+//! `x.isim` beside it; `--out y.isim` writes that file, `--out DIR` the four
+//! loose files as before.
 //!
 //! The arguments are parsed here by hand: four commands and a handful of
 //! flags do not need a parser crate, and every crate the binary links is one
@@ -18,6 +27,7 @@
 
 use std::io::Write;
 
+pub mod files;
 pub mod gpu;
 
 /// The version of this binary (the workspace's `version`).
@@ -38,11 +48,18 @@ const USAGE: &str = "\
 Involve: a mechanism simulator for makers (tendon mode).
 
 usage:
-  involve run scene.json --out DIR [--duration S] [--no-check]
+  involve run scene.json --out DIR|x.isim [--duration S] [--no-check]
+  involve run x.iscene [--out DIR|y.isim] [--duration S] [--no-check]
   involve run a.json b.json ... --out DIR [--jobs N] [--duration S] [--no-check]
-  involve check scene.json [--out DIR]
-  involve serve [--port P] [--root DIR ...] [--cache DIR] [--host H]
+  involve check scene.json|x.iscene|x.isim [--out DIR]
+  involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H]
+  involve view FILE [--port P] [--no-browser]
+  involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name NAME]
+  involve unpack x.iscene|x.isim -o DIR
   involve version
+
+A scene is a scene.json with its meshes beside it, or one file: x.iscene
+(the scene and its meshes) or x.isim (that and a run's outputs).
 
 README.md says what each command does and what the outputs hold;
 GOAL.md is the plan and the record of every decision.
@@ -71,6 +88,9 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
         "run" => run_cmd(&args[1..], out, err),
         "check" => check_cmd(&args[1..], out, err),
         "serve" => serve_cmd(&args[1..], out, err),
+        "view" => files::view_cmd(&args[1..], out, err),
+        "pack" => files::pack_cmd(&args[1..], out, err),
+        "unpack" => files::unpack_cmd(&args[1..], out, err),
         other => {
             let _ = writeln!(err, "involve: unknown command {other:?}\n");
             let _ = write!(err, "{USAGE}");
@@ -182,12 +202,19 @@ fn scene_path(sc: &involve_scene::Scene) -> String {
 /// after all have finished, in the order the scenes were given, so the
 /// output does not depend on which finished first.  The exit status is the
 /// largest of the runs'.
+///
+/// The scene may be a container (rung V.1): `involve run x.iscene` writes
+/// `x.isim` beside it, `--out y.isim` writes that file, `--out DIR` the
+/// loose files as for a scene file ([`target_of`]).  A run into an `.isim`
+/// runs into a hidden folder beside it, which is packed and removed; a
+/// refusal is packed the same way.  Several containers with no `--out`
+/// each get their `.isim` beside them.
 fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
             err,
-            "involve run: {msg}\nusage: involve run scene.json [scene.json ...] --out DIR [--duration S] [--no-check] \
-             [--jobs N]"
+            "involve run: {msg}\nusage: involve run scene.json|x.iscene [...] [--out DIR|x.isim] [--duration S] \
+             [--no-check] [--jobs N]"
         );
         EXIT_USAGE
     };
@@ -212,7 +239,6 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             s => scenes.push(s.to_string()),
         }
     }
-    let Some(dir) = dir else { return usage(err, "a scene and --out DIR") };
     if scenes.is_empty() {
         return usage(err, "a scene and --out DIR");
     }
@@ -221,13 +247,34 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         if jobs.is_some() {
             return usage(err, "--jobs is for several scenes; one run is serial");
         }
-        return run_one(&scenes[0], std::path::Path::new(&dir), &opts, out, err);
+        return match target_of(&scenes[0], dir.as_deref()) {
+            Ok(t) => run_one(&scenes[0], &t, &opts, out, err),
+            Err(msg) => usage(err, &msg),
+        };
     }
-    let folders = match run_folders(&scenes) {
-        Ok(f) => f,
-        Err(msg) => return usage(err, &msg),
+    // several: into folders under --out DIR as before, or, without --out,
+    // each container's .isim beside it (rung V.1)
+    let targets: Vec<Target> = match &dir {
+        Some(dir) => {
+            let folders = match run_folders(&scenes) {
+                Ok(f) => f,
+                Err(msg) => return usage(err, &msg),
+            };
+            let base = std::path::PathBuf::from(dir);
+            folders.iter().map(|f| Target::Folder(base.join(f))).collect()
+        }
+        None => {
+            let mut t: Vec<Target> = Vec::with_capacity(scenes.len());
+            for s in &scenes {
+                match target_of(s, None) {
+                    Ok(x) if t.contains(&x) => return usage(err, &format!("two runs would write {x}")),
+                    Ok(x) => t.push(x),
+                    Err(msg) => return usage(err, &msg),
+                }
+            }
+            t
+        }
     };
-    let base = std::path::PathBuf::from(dir);
     let mut pool = rayon::ThreadPoolBuilder::new().stack_size(RUN_STACK);
     if let Some(n) = jobs {
         pool = pool.num_threads(n);
@@ -243,10 +290,10 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         use rayon::prelude::*;
         scenes
             .par_iter()
-            .zip(folders.par_iter())
-            .map(|(scene, folder)| {
+            .zip(targets.par_iter())
+            .map(|(scene, target)| {
                 let (mut o, mut e) = (Vec::new(), Vec::new());
-                let code = run_one(scene, &base.join(folder), &opts, &mut o, &mut e);
+                let code = run_one(scene, target, &opts, &mut o, &mut e);
                 (code, o, e)
             })
             .collect()
@@ -307,27 +354,134 @@ pub fn run_folders(scenes: &[String]) -> Result<Vec<String>, String> {
     Ok(folders)
 }
 
-/// One run of `involve run` (see [`run_cmd`]): `scene` into `dir`.
-fn run_one(scene: &str, dir: &std::path::Path, opts: &RunOpts, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let (duration, no_check) = (opts.duration, opts.no_check);
+/// Where one run's outputs go.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Target {
+    /// The four files, loose, in this folder (as before rung V.1).
+    Folder(std::path::PathBuf),
+    /// One `.isim`: the scene, its meshes and the four files (or the
+    /// refusal's two) in this file.
+    Sim(std::path::PathBuf),
+}
+
+impl std::fmt::Display for Target {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Target::Folder(p) | Target::Sim(p) => write!(f, "{}", p.display()),
+        }
+    }
+}
+
+/// Where a run of `scene` goes, given `--out` (rung V.1): `--out y.isim`
+/// that file; `--out DIR` that folder; no `--out`, for an `x.iscene`,
+/// `x.isim` beside it.  A loose scene needs `--out`; an `.isim`'s scene is
+/// never run over its own file.
+pub fn target_of(scene: &str, out: Option<&str>) -> Result<Target, String> {
+    use std::path::{Path, PathBuf};
+    let format = involve_container::Format::of_path(Path::new(scene));
+    match out {
+        Some(o) if Path::new(o).extension().is_some_and(|e| e == "isim") => {
+            if involve_scene::absolute(Path::new(o)) == involve_scene::absolute(Path::new(scene)) {
+                return Err(format!("--out {o}: the run would be written over the scene it runs"));
+            }
+            Ok(Target::Sim(PathBuf::from(o)))
+        }
+        Some(o) if Path::new(o).extension().is_some_and(|e| e == "iscene") => {
+            Err(format!("--out {o}: a run writes an .isim or a folder"))
+        }
+        Some(o) => Ok(Target::Folder(PathBuf::from(o))),
+        None => match format {
+            Some(involve_container::Format::Scene) => Ok(Target::Sim(Path::new(scene).with_extension("isim"))),
+            Some(involve_container::Format::Sim) => {
+                Err(format!("{scene}: give --out DIR or --out new.isim (a run is not written over its .isim)"))
+            }
+            None => Err("a scene and --out DIR (or --out x.isim)".into()),
+        },
+    }
+}
+
+/// A scene as `run` and `check` take it (rung V.1): a container
+/// (`.iscene`, `.isim`: read in memory, its meshes members), a folder
+/// holding one scene file, or a scene file.  Returns the scene, its
+/// container if it came from one, and the scene's path as messages and
+/// the summary's title name it.
+pub fn load_scene(
+    scene: &str,
+) -> Result<(involve_scene::Scene, Option<std::sync::Arc<involve_container::Container>>, String), String> {
+    let p = std::path::Path::new(scene);
+    if involve_container::is_container(p) {
+        let c = involve_container::Container::open(p).map_err(|e| e.0)?;
+        let sc = c.scene().map_err(|e| e.0)?;
+        return Ok((sc, Some(c), scene.to_string()));
+    }
+    let file = if p.is_dir() {
+        involve_container::find_scene(p).map_err(|e| e.0)?.to_string_lossy().into_owned()
+    } else {
+        scene.to_string()
+    };
+    let sc = involve_scene::Scene::load(&file).map_err(|e| e.to_string())?;
+    Ok((sc, None, file))
+}
+
+/// One run of `involve run` (see [`run_cmd`]): `scene` to `target`.  An
+/// `.isim` is made by running into a temporary folder beside it (the same
+/// writers, so the same bytes as a folder run) and packing what the run
+/// left there: a run's four files, or a refusal's two; nothing when the
+/// run failed before writing.
+fn run_one(scene: &str, target: &Target, opts: &RunOpts, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let t0 = std::time::Instant::now();
-    let sc = match involve_scene::Scene::load(scene) {
-        Ok(sc) => sc,
+    let (sc, container, scene) = match load_scene(scene) {
+        Ok(x) => x,
         Err(e) => {
             let _ = writeln!(err, "involve run: {e}");
             return 1;
         }
     };
+    let file = match target {
+        Target::Folder(dir) => return run_into(&sc, &scene, dir, None, opts, t0, out, err),
+        Target::Sim(file) => file,
+    };
+    let fname = file.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    let work = file.with_file_name(format!(".{fname}.{}.run", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    let code = run_into(&sc, &scene, &work, Some(file), opts, t0, out, err);
+    let packed = files::pack_run(&work, file, &scene, container.as_deref());
+    let _ = std::fs::remove_dir_all(&work);
+    match packed {
+        Ok(_) => code,
+        Err(e) => {
+            let _ = writeln!(err, "involve run: {e}");
+            code.max(1)
+        }
+    }
+}
+
+/// The run of `sc` (from `scene`) into the folder `dir` (see [`run_cmd`]);
+/// `sim` the `.isim` it will be packed into, which the messages name
+/// instead of the folder.
+#[allow(clippy::too_many_arguments)] // the run's own state, passed once from run_one; a struct would be one use
+fn run_into(
+    sc: &involve_scene::Scene,
+    scene: &str,
+    dir: &std::path::Path,
+    sim: Option<&std::path::Path>,
+    opts: &RunOpts,
+    t0: std::time::Instant,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let (duration, no_check) = (opts.duration, opts.no_check);
     let dir = dir.to_path_buf();
     if let Err(e) = std::fs::create_dir_all(&dir) {
         let _ = writeln!(err, "involve run: {}: {e}", dir.display());
         return 1;
     }
     if !no_check {
-        match checks(&sc, scene, Some(&dir), "run", err) {
+        match checks(sc, scene, Some(&dir), "run", err) {
             Err(code) => return code,
             Ok(Some(_)) => {
-                let _ = writeln!(err, "refused to start; see {}", dir.join("summary.md").display());
+                let shown = sim.map_or_else(|| dir.join("summary.md"), std::path::Path::to_path_buf);
+                let _ = writeln!(err, "refused to start; see {}", shown.display());
                 return EXIT_REFUSED;
             }
             Ok(None) => {}
@@ -341,7 +495,7 @@ fn run_one(scene: &str, dir: &std::path::Path, opts: &RunOpts, out: &mut dyn Wri
         );
         return 1;
     }
-    let mut mon = match involve_monitors::RouteMonitor::new(&sc) {
+    let mut mon = match involve_monitors::RouteMonitor::new(sc) {
         Ok(m) => m,
         Err(e) => {
             let _ = writeln!(err, "involve run: {e}");
@@ -349,7 +503,7 @@ fn run_one(scene: &str, dir: &std::path::Path, opts: &RunOpts, out: &mut dyn Wri
         }
     };
     let interval = sc.tendons.as_ref().map_or(0.0, |t| t.settings.route_interval);
-    let run = match involve_tendon::run_with(&sc, duration, None, &mut |sol, last| {
+    let run = match involve_tendon::run_with(sc, duration, None, &mut |sol, last| {
         mon.check(sol, interval, last);
     }) {
         Ok(r) => r,
@@ -385,7 +539,7 @@ fn run_one(scene: &str, dir: &std::path::Path, opts: &RunOpts, out: &mut dyn Wri
         c.halvings,
         c.newton_iters,
         c.least_norm,
-        paths[0].display()
+        sim.unwrap_or(&paths[0]).display()
     );
     0
 }
@@ -398,7 +552,7 @@ fn run_one(scene: &str, dir: &std::path::Path, opts: &RunOpts, out: &mut dyn Wri
 /// could not be read or checked, 2 refused, 64 a usage error.
 fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
-        let _ = writeln!(err, "involve check: {msg}\nusage: involve check scene.json [--out DIR]");
+        let _ = writeln!(err, "involve check: {msg}\nusage: involve check scene.json|x.iscene|x.isim [--out DIR]");
         EXIT_USAGE
     };
     let (mut scene, mut dir) = (None, None);
@@ -419,8 +573,8 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         }
     }
     let Some(scene) = scene else { return usage(err, "a scene") };
-    let sc = match involve_scene::Scene::load(&scene) {
-        Ok(sc) => sc,
+    let (sc, _, scene) = match load_scene(&scene) {
+        Ok(x) => x,
         Err(e) => {
             let _ = writeln!(err, "involve check: {e}");
             return 1;
@@ -440,8 +594,9 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 }
 
 /// `involve serve`: the viewer's server (the Python server's `serve.py`) on a
-/// loopback address, over the roots given (default: the working
-/// directory; the Python server's defaults are this workspace's folders,
+/// loopback address, over the roots given - folders, or `.isim` / `.iscene`
+/// files, each served alone (rung V.1); a root that is not there is refused
+/// (default: the working directory; the Python server's defaults are this workspace's folders,
 /// which a design-blind binary does not know).  `--cache DIR` keeps the run
 /// index and decimated meshes on disk across restarts (in memory only
 /// without it).  The port defaults to `INVOLVE_UI_PORT` or 8790, as
@@ -450,7 +605,7 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
             err,
-            "involve serve: {msg}\nusage: involve serve [--port P] [--root DIR ...] [--cache DIR] [--host H]"
+            "involve serve: {msg}\nusage: involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H]"
         );
         EXIT_USAGE
     };
@@ -488,6 +643,18 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     };
     if roots.is_empty() {
         roots.push(".".into());
+    }
+    // a root is a folder or a container file (rung V.1); anything else
+    // would serve nothing, silently
+    for r in &roots {
+        if r.is_file() && !involve_container::is_container(r) {
+            let _ = writeln!(err, "involve serve: --root {}: a folder or an .isim / .iscene file", r.display());
+            return 1;
+        }
+        if !r.exists() {
+            let _ = writeln!(err, "involve serve: --root {}: no such file or folder", r.display());
+            return 1;
+        }
     }
     if !involve_viewer::server::loopback(&host) {
         return usage(err, &format!("--host {host}: the server has no authentication and binds loopback only"));

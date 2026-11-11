@@ -95,11 +95,12 @@ impl RouteMonitor {
         let route_check = sc.tendons.as_ref().is_none_or(|t| t.settings.route_check);
         if route_check {
             for (i, b) in sc.bodies.iter().enumerate() {
-                let Some(path) = sc.mesh_path(b) else { continue };
-                if !path.exists() {
+                // a file, or a container's member read from memory (rung V.1)
+                if !sc.mesh_exists(b) {
                     continue;
                 }
-                let m = involve_scene::stl::load_stl(&path).map_err(|e| MonitorError(e.to_string()))?;
+                let Some(m) = sc.load_mesh(b) else { continue };
+                let m = m.map_err(|e| MonitorError(e.to_string()))?;
                 meshes.push((i, MeshQuery::from_arrays(&m.vertices, &m.faces)));
             }
         }

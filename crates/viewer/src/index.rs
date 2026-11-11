@@ -11,6 +11,15 @@
 //! never a path the server joins blindly (the index is the only way from an
 //! id to a file).
 //!
+//! One-file runs and scenes (rung V.1): an `.isim` or `.iscene` file in a
+//! walked folder, or given as a root itself, is a run (an `.isim` holding a
+//! trajectory) or a scene (an `.iscene`, or an `.isim` of a refusal), read
+//! through the container's zip reader, never extracted.  Its id is
+//! `<root number>/<the container's path under the root>` (a root that is
+//! the file: its file name) - a key, like every id.  It is listed as the
+//! folder it unpacks to: its `name` is its path under the root without the
+//! extension, and its `scene` that name and `/scene.json`.
+//!
 //! The walk only lists directories; nothing is parsed until a listing asks,
 //! and each run's details are cached on the file's (size, mtime) and its
 //! events.csv's, in memory and, when the server has a cache folder, in
@@ -86,24 +95,41 @@ pub struct Run {
     pub id: String,
     /// The root (its real path).
     pub root: PathBuf,
-    /// The trajectory or scene file.
+    /// The trajectory or scene file (or the container, rung V.1).
     pub path: PathBuf,
     /// Which.
     pub kind: Kind,
     /// The folder holding it.
     pub folder: PathBuf,
+    /// The folder the id, the name and the scene are relative to: the
+    /// root, or, for a root that is a container file, the folder it is in.
+    pub base: PathBuf,
+    /// Whether `path` is a container (`.isim`, `.iscene`), its files its
+    /// members (rung V.1).
+    pub container: bool,
 }
 
 impl Run {
     /// The file's path under the root.
     pub fn rel(&self) -> String {
-        crate::paths::relpath(&self.path, &self.root)
+        crate::paths::relpath(&self.path, &self.base)
+    }
+
+    /// Where a container's scene would be if it were unpacked beside it
+    /// (`<the container without its extension>/scene.json`): the path its
+    /// listing and summary give as `scene`.
+    pub fn unpacked_scene(&self) -> PathBuf {
+        self.path.with_extension("").join(involve_container::SCENE)
     }
 
     /// Its name in the listing: the folder under the root, and for a scene
-    /// not named scene.json, `folder:stem`.
+    /// not named scene.json, `folder:stem`; for a container, its path under
+    /// the root without the extension (the folder it unpacks to).
     pub fn name(&self) -> String {
-        let rel_folder = crate::paths::relpath(&self.folder, &self.root);
+        if self.container {
+            return crate::paths::relpath(&self.path.with_extension(""), &self.base);
+        }
+        let rel_folder = crate::paths::relpath(&self.folder, &self.base);
         let base = self.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         if self.kind == Kind::Scene && base != "scene.json" {
             return format!("{rel_folder}:{}", &base[..base.len() - 5]);
@@ -175,10 +201,20 @@ impl Index {
         ix
     }
 
-    /// Walks the roots for runs (`scan`).
+    /// Walks the roots for runs (`scan`): in each folder a trajectory.npz,
+    /// else its scene files; and every container file (rung V.1).  A root
+    /// that is a container file is that one run.
     pub fn scan(&mut self) {
         let mut runs = BTreeMap::new();
         for (i, root) in self.roots.iter().enumerate() {
+            if root.is_file() {
+                if involve_container::is_container(root) {
+                    let base = root.parent().map(Path::to_path_buf).unwrap_or_default();
+                    let r = container_run(i, root, &base, root.clone());
+                    runs.insert(r.id.clone(), r);
+                }
+                continue;
+            }
             if !root.is_dir() {
                 continue;
             }
@@ -191,7 +227,17 @@ impl Index {
                 for (p, kind) in found {
                     let id = format!("{i}/{}", crate::paths::relpath(&p, root));
                     let folder = p.parent().map(Path::to_path_buf).unwrap_or_default();
-                    runs.insert(id.clone(), Run { id, root: root.clone(), path: p, kind, folder });
+                    let r = Run { id, root: root.clone(), path: p, kind, folder, base: root.clone(), container: false };
+                    runs.insert(r.id.clone(), r);
+                }
+                let mut cs: Vec<&String> = files
+                    .iter()
+                    .filter(|f| !f.starts_with('.') && involve_container::is_container(Path::new(f)))
+                    .collect();
+                cs.sort();
+                for f in cs {
+                    let r = container_run(i, root, root, folder.join(f));
+                    runs.insert(r.id.clone(), r);
                 }
             });
         }
@@ -220,6 +266,9 @@ impl Index {
     /// A run's details (`details`), from the cache when its files have
     /// not changed.
     fn details(&mut self, run: &Run) -> Result<Vec<(String, Json)>, String> {
+        if run.container {
+            return self.container_details(run);
+        }
         let ev = run.folder.join("events.csv");
         let mut s: Vec<i128> = sig(&run.path).map_err(|e| format!("FileNotFoundError: {e}"))?.to_vec();
         let has_events = ev.exists();
@@ -236,6 +285,52 @@ impl Index {
         };
         d.push(("has_events".into(), Json::Bool(has_events)));
         d.push(("events".into(), Json::Int(if has_events { count_rows(&ev) as i64 } else { 0 })));
+        self.details.insert(key, (s, d.clone()));
+        self.dirty = true;
+        Ok(d)
+    }
+
+    /// A container's details (rung V.1), as a folder's are made: the
+    /// trajectory's head and the scene's light details read from its
+    /// members, the events counted in its events.csv; cached on the
+    /// container's size and mtime (its members cannot change apart).
+    fn container_details(&mut self, run: &Run) -> Result<Vec<(String, Json)>, String> {
+        let mut s: Vec<i128> = sig(&run.path).map_err(|e| format!("FileNotFoundError: {e}"))?.to_vec();
+        s.extend([0, 0]);
+        let key = text(&run.path);
+        if let Some((cs, d)) = self.details.get(&key)
+            && *cs == s
+        {
+            return Ok(d.clone());
+        }
+        let c = involve_container::Container::open(&run.path).map_err(|e| format!("ContainerError: {e}"))?;
+        let read = |n: &str| c.read(n).map_err(|e| format!("ContainerError: {e}"));
+        let scene = run.unpacked_scene();
+        let sd = scene_details_of(&read(involve_container::SCENE)?, &scene)?;
+        let mut d = if run.kind == Kind::Trajectory {
+            let label = PathBuf::from(c.label(TRAJECTORY));
+            let (meta, t) = crate::traj::read_head_bytes(std::sync::Arc::new(read(TRAJECTORY)?), &label)
+                .map_err(|TrajectoryError(e)| format!("TrajectoryError: {e}"))?;
+            let f = |x: Option<&f64>| x.map_or(Json::Null, |v| Json::Float(*v));
+            let dur = sd.into_iter().find(|(k, _)| k == "scenario_duration").map(|(_, v)| v).unwrap_or(Json::Null);
+            vec![
+                ("scene".into(), Json::Str(text(&scene))),
+                ("bodies".into(), Json::Int(list_len(&meta, "bodies") as i64)),
+                ("cables".into(), Json::Int(list_len(&meta, "cables") as i64)),
+                ("frames".into(), Json::Int(t.len() as i64)),
+                ("t0".into(), f(t.first())),
+                ("t1".into(), f(t.last())),
+                ("duration".into(), Json::Float(if t.is_empty() { 0.0 } else { t[t.len() - 1] - t[0] })),
+                ("output_rate".into(), meta.get("output_rate").cloned().unwrap_or(Json::Null)),
+                ("scenario_duration".into(), dur),
+            ]
+        } else {
+            sd
+        };
+        let has_events = c.has("events.csv");
+        let events = if has_events { count_rows_of(&read("events.csv")?) } else { 0 };
+        d.push(("has_events".into(), Json::Bool(has_events)));
+        d.push(("events".into(), Json::Int(events as i64)));
         self.details.insert(key, (s, d.clone()));
         self.dirty = true;
         Ok(d)
@@ -281,6 +376,13 @@ impl Index {
             match self.details(&r) {
                 Ok(d) => e.extend(d),
                 Err(msg) => e.push(("error".into(), Json::Str(msg))),
+            }
+            // every listed scene is under a root: shown under its run's
+            // (the container's own folder for a root that is a container)
+            if let Some((_, Json::Str(s))) = e.iter_mut().find(|(k, _)| k == "scene")
+                && !s.is_empty()
+            {
+                *s = crate::paths::relpath(Path::new(s.as_str()), &r.base);
             }
             out.push(Json::Object(e));
         }
@@ -343,11 +445,33 @@ impl Index {
     }
 }
 
+/// A container's run (rung V.1): the file `path`, found under root `i`,
+/// its id and name relative to `base`; a trajectory run when the
+/// container holds a trajectory, else a scene (an `.iscene`, or an `.isim`
+/// of a refusal).  Only the zip's directory is read; a file that is not one
+/// is listed by its extension and refused when its details are read.
+fn container_run(i: usize, root: &Path, base: &Path, path: PathBuf) -> Run {
+    let has_traj = match involve_container::member_names(&path) {
+        Ok(names) => names.iter().any(|n| n == TRAJECTORY),
+        Err(_) => involve_container::Format::of_path(&path) == Some(involve_container::Format::Sim),
+    };
+    let kind = if has_traj { Kind::Trajectory } else { Kind::Scene };
+    let id = format!("{i}/{}", crate::paths::relpath(&path, base));
+    let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    Run { id, root: root.to_path_buf(), path, kind, folder, base: base.to_path_buf(), container: true }
+}
+
 /// A scene's light details from its JSON alone (`_scene_details`): its
 /// path, counts and the scenario's duration as written.
 fn scene_details(path: &Path) -> Result<Vec<(String, Json)>, String> {
     let raw = std::fs::read(path).map_err(|e| format!("OSError: {e}"))?;
-    let txt = String::from_utf8(raw).map_err(|e| format!("JSONDecodeError: {e}"))?;
+    scene_details_of(&raw, path)
+}
+
+/// [`scene_details`] of a scene's bytes, `path` the scene's (for a
+/// container's, where it would be unpacked).
+fn scene_details_of(raw: &[u8], path: &Path) -> Result<Vec<(String, Json)>, String> {
+    let txt = String::from_utf8(raw.to_vec()).map_err(|e| format!("JSONDecodeError: {e}"))?;
     let d = loads(&txt).map_err(|e| format!("JSONDecodeError: {e}"))?;
     let dur = match d.get("scenario") {
         Some(sc) => sc.get("duration").cloned().unwrap_or(Json::Null),
@@ -367,6 +491,11 @@ fn scene_details(path: &Path) -> Result<Vec<(String, Json)>, String> {
 /// (`_count_rows`).
 fn count_rows(p: &Path) -> usize {
     let Ok(b) = std::fs::read(p) else { return 0 };
+    count_rows_of(&b)
+}
+
+/// [`count_rows`] of a CSV's bytes.
+fn count_rows_of(b: &[u8]) -> usize {
     let lines =
         b.split_inclusive(|&c| c == b'\n').filter(|l| l.iter().any(|c| !c.is_ascii_whitespace() && *c != 0x0b)).count();
     lines.saturating_sub(1)

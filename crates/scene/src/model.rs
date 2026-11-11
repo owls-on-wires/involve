@@ -23,8 +23,10 @@ use std::path::{Component, Path as FsPath, PathBuf};
 use crate::error::{Path, SceneError};
 use crate::guides::{Guide, parse_guide};
 use crate::json::{self, DumpOptions, Json};
+use crate::members::MemberSource;
 use crate::normalize::normalize;
 use crate::read::{Obj, int, nums, string, table, vec3};
+use crate::stl::{Mesh, StlError, load_stl, read_stl};
 use crate::tendons::{Tendons, parse_tendons};
 
 /// Body kinds (`scene.KINDS`).
@@ -337,6 +339,9 @@ pub struct Scene {
     pub acknowledged: Vec<Acknowledged>,
     /// The tendon mode's section.
     pub tendons: Option<Tendons>,
+    /// The container the scene was read from (rung V.1), when it was:
+    /// its bodies' `mesh` fields then name members of it, not files.
+    pub members: Option<MemberSource>,
     doc: Json,
 }
 
@@ -643,6 +648,7 @@ impl Scene {
                 })
                 .collect::<Result<_, SceneError>>()?,
             tendons: None,
+            members: None,
             doc: Json::Null,
         };
         s.validate_g1()?;
@@ -778,13 +784,69 @@ impl Scene {
     /// folder of the scene file's absolute path (the working directory if
     /// the scene has no file), as `os.path.join(os.path.dirname(
     /// os.path.abspath(path)), mesh)` makes it.
+    ///
+    /// None for a scene read from a container ([`Scene::members`]): its
+    /// meshes are members, not files, and are read with
+    /// [`Scene::load_mesh`] / [`Scene::mesh_bytes`].
     pub fn mesh_path(&self, body: &Body) -> Option<PathBuf> {
+        if self.members.is_some() {
+            return None;
+        }
         let mesh = body.mesh.as_ref()?;
         let base = match &self.path {
             Some(p) => absolute(p).parent().map(FsPath::to_path_buf).unwrap_or_default(),
             None => std::env::current_dir().unwrap_or_default(),
         };
         Some(base.join(mesh))
+    }
+
+    /// A body's mesh as a message names it: its file's path, or
+    /// `container[member]`; None for a body without a mesh.
+    pub fn mesh_label(&self, body: &Body) -> Option<String> {
+        match &self.members {
+            Some(m) => body.mesh.as_ref().map(|n| m.label(n)),
+            None => self.mesh_path(body).map(|p| p.display().to_string()),
+        }
+    }
+
+    /// Whether a body has a mesh that is there: its file exists, or the
+    /// container holds the member (a container missing one is refused when
+    /// it is opened, so this is true for every mesh a container names).
+    pub fn mesh_exists(&self, body: &Body) -> bool {
+        match (&self.members, &body.mesh) {
+            (Some(m), Some(n)) => m.0.has(n),
+            (None, _) => self.mesh_path(body).is_some_and(|p| p.exists()),
+            (Some(_), None) => false,
+        }
+    }
+
+    /// The bytes of a body's mesh (the file's, or the member's read into
+    /// memory), None for a body without one.
+    pub fn mesh_bytes(&self, body: &Body) -> Option<Result<Vec<u8>, String>> {
+        match &self.members {
+            Some(m) => body.mesh.as_ref().map(|n| m.0.read(n)),
+            None => self.mesh_path(body).map(|p| std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))),
+        }
+    }
+
+    /// A body's mesh read ([`load_stl`] of its file, or [`read_stl`] of the
+    /// member's bytes, the error naming `container[member]`), None for a
+    /// body without one.
+    pub fn load_mesh(&self, body: &Body) -> Option<Result<Mesh, StlError>> {
+        match &self.members {
+            Some(m) => {
+                let name = body.mesh.as_ref()?;
+                let label = m.label(name);
+                Some(match m.0.read(name) {
+                    Ok(bytes) => read_stl(&bytes).map_err(|mut e| {
+                        e.file = Some(label);
+                        e
+                    }),
+                    Err(e) => Err(StlError { file: Some(label), message: format!("could not be read: {e}") }),
+                })
+            }
+            None => self.mesh_path(body).map(load_stl),
+        }
     }
 }
 

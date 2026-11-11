@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 
 use involve_scene::json::{Json, loads};
 
-use crate::npz::{Dtype, Npz};
+use crate::npz::{Dtype, Npz, Shared};
 
 /// The trajectory format version this reader takes (`TRAJECTORY_VERSION`).
 pub const TRAJECTORY_VERSION: i64 = 1;
@@ -75,7 +75,24 @@ impl Field {
 /// `read_head`: the meta (parsed) and the time axis (float64) of a
 /// trajectory, reading those two members only, after the version check.
 pub fn read_head(path: &Path) -> Result<(Json, Vec<f64>), TrajectoryError> {
-    let mut z = open(path)?;
+    read_head_of(&Src::File(path.to_path_buf()), path)
+}
+
+/// [`read_head`] of a trajectory held in memory (a container's member,
+/// rung V.1), `label` naming it in a message.
+pub fn read_head_bytes(bytes: Arc<Vec<u8>>, label: &Path) -> Result<(Json, Vec<f64>), TrajectoryError> {
+    read_head_of(&Src::Bytes(Shared(bytes)), label)
+}
+
+/// Where a trajectory is read from.
+#[derive(Clone)]
+enum Src {
+    File(PathBuf),
+    Bytes(Shared),
+}
+
+fn read_head_of(src: &Src, path: &Path) -> Result<(Json, Vec<f64>), TrajectoryError> {
+    let mut z = open(src, path)?;
     check_version(path, &mut z)?;
     let meta = z.array("meta").map_err(|e| TrajectoryError(e.0))?;
     let text = meta.to_str().ok_or_else(|| TrajectoryError(format!("{}: meta is not a string", path.display())))?;
@@ -85,8 +102,12 @@ pub fn read_head(path: &Path) -> Result<(Json, Vec<f64>), TrajectoryError> {
     Ok((meta, t))
 }
 
-fn open(path: &Path) -> Result<Npz, TrajectoryError> {
-    Npz::open(path).map_err(|e| TrajectoryError(e.0))
+fn open(src: &Src, path: &Path) -> Result<Npz, TrajectoryError> {
+    match src {
+        Src::File(p) => Npz::open(p),
+        Src::Bytes(b) => Npz::from_bytes(b.clone(), path),
+    }
+    .map_err(|e| TrajectoryError(e.0))
 }
 
 fn check_version(path: &Path, z: &mut Npz) -> Result<(), TrajectoryError> {
@@ -129,8 +150,10 @@ pub fn json_int(v: Option<&Json>) -> Option<i64> {
 
 /// A trajectory file as a frame source (`TrajectoryView`).
 pub struct TrajectoryView {
-    /// The file.
+    /// The file (for a container's member, `container[trajectory.npz]`: the
+    /// name messages give it).
     pub path: PathBuf,
+    src: Src,
     /// Its meta.
     pub meta: Json,
     /// Its time axis.
@@ -147,7 +170,18 @@ pub struct TrajectoryView {
 impl TrajectoryView {
     /// Opens `path`: its head is read and checked; the fields wait.
     pub fn open(path: &Path) -> Result<TrajectoryView, TrajectoryError> {
-        let (meta, t) = read_head(path)?;
+        TrajectoryView::open_src(Src::File(path.to_path_buf()), path)
+    }
+
+    /// Opens a trajectory held in memory (a container's member, rung V.1),
+    /// `label` naming it in a message, as [`TrajectoryView::open`] opens a
+    /// file.
+    pub fn open_bytes(bytes: Arc<Vec<u8>>, label: &Path) -> Result<TrajectoryView, TrajectoryError> {
+        TrajectoryView::open_src(Src::Bytes(Shared(bytes)), label)
+    }
+
+    fn open_src(src: Src, path: &Path) -> Result<TrajectoryView, TrajectoryError> {
+        let (meta, t) = read_head_of(&src, path)?;
         let nb = list_len(&meta, "bodies");
         let mut cables = Vec::new();
         if let Some(Json::Array(cs)) = meta.get("cables") {
@@ -166,7 +200,7 @@ impl TrajectoryView {
             }
         }
         let n = cables.iter().map(|(s, e)| e.saturating_sub(*s)).sum();
-        Ok(TrajectoryView { path: path.to_path_buf(), meta, t, nb, cables, n, fields: Mutex::new(HashMap::new()) })
+        Ok(TrajectoryView { path: path.to_path_buf(), src, meta, t, nb, cables, n, fields: Mutex::new(HashMap::new()) })
     }
 
     /// The number of frames.
@@ -187,7 +221,7 @@ impl TrajectoryView {
             return Ok(f.clone());
         }
         let (dt, shape) = field_spec(k, self.nb, self.n).expect("a display field");
-        let mut z = open(&self.path)?;
+        let mut z = open(&self.src, &self.path)?;
         let a = z.array(k).map_err(|e| TrajectoryError(format!("{}: {e}", self.path.display())))?;
         let fmt_shape = |s: &[usize]| {
             if s.len() == 1 {

@@ -13,6 +13,9 @@
 // with an events.csv written here (three events at a quarter, half and
 // three quarters of its duration) - the samples' own runs recorded none,
 // and the timeline's markers need some.  It is a test fixture, named so.
+// Beside it, a scene alone: the capstan's scene and mesh without a run,
+// its fixed body's `com` removed (a scene may leave a fixed body's com
+// out; the server then sends null, which the app once could not draw).
 import { test, expect, type Browser, type BrowserContext, type Page as PwPage } from "@playwright/test";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -58,6 +61,13 @@ test.beforeAll(async () => {
   eventTimes = [0.25, 0.5, 0.75].map((f) => t0 + f * (t1 - t0));
   const rows = ["time,kind,where,value", ...eventTimes.map((s, k) => `${g6(s)},test_fixture_event,cable,n=${k}`)];
   fs.writeFileSync(path.join(dst, "events.csv"), rows.join("\r\n") + "\r\n");
+  // tmp/scene-alone-fixture: the capstan's scene alone, no com on its fixed body
+  const alone = path.join(tmp, "scene-alone-fixture");
+  fs.mkdirSync(alone);
+  const sc = JSON.parse(fs.readFileSync(path.join(SAMPLE_ROOT, "capstan", "capstan.json"), "utf8"));
+  for (const b of sc.bodies) if (b.kind === "fixed") delete b.com;
+  fs.writeFileSync(path.join(alone, "scene.json"), JSON.stringify(sc, null, 1));
+  for (const b of sc.bodies) if (b.mesh) fs.copyFileSync(path.join(SAMPLE_ROOT, "capstan", b.mesh), path.join(alone, b.mesh));
   server = await startServer([SAMPLE_ROOT, tmp]);
   fs.mkdirSync(OUT, { recursive: true });
 });
@@ -151,6 +161,23 @@ for (const name of SAMPLE_NAMES) {
     }
   });
 }
+
+test("a scene alone draws its bodies", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.page.goto(`${server.url}?run=${encodeURIComponent("1/scene-alone-fixture/scene.json")}`);
+    await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.ready; })()", undefined, {
+      timeout: 60_000, // one small mesh: seconds; the app that failed on a null com never got ready
+    });
+    const s = await p.state();
+    expect(s.frames).toBe(0);
+    expect(s.meshesPending).toBe(0);
+    await p.page.screenshot({ path: path.join(OUT, "scene-alone-fixture.png") });
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
 
 test("events on the timeline", async ({ browser }) => {
   const p = await Page.make(browser);

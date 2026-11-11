@@ -322,7 +322,8 @@ export class Viewer {
     const geom = new THREE.BufferGeometry();
     geom.setAttribute("position", new THREE.BufferAttribute(data.vertices, 3));
     geom.setIndex(new THREE.BufferAttribute(data.faces, 1));
-    geom.translate(-b.info.com[0], -b.info.com[1], -b.info.com[2]);
+    const [cx, cy, cz] = b.info.com ?? [0, 0, 0];
+    geom.translate(-cx, -cy, -cz);
     geom.computeVertexNormals();
     const mesh = new THREE.Mesh(geom, b.material);
     mesh.name = b.info.name;
@@ -455,7 +456,7 @@ export class Viewer {
         // placed at position + R com
         const q = new THREE.Quaternion(...b.info.quaternion);
         b.object.quaternion.copy(q);
-        b.object.position.set(...b.info.com).applyQuaternion(q).add(new THREE.Vector3(...b.info.position));
+        b.object.position.set(...(b.info.com ?? [0, 0, 0])).applyQuaternion(q).add(new THREE.Vector3(...b.info.position));
       }
     });
     this.layCables(f);

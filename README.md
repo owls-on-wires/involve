@@ -47,6 +47,33 @@ the browser: the bodies in 3-D, the cords coloured by tension, a timeline
 with the events on it. It binds the loopback address only (it has no
 authentication).
 
+## One file per scene, one per run
+
+A scene and its meshes travel as one `.iscene`; a run as one `.isim` (the
+scene it ran and its outputs, or the refusal and its events). Both are
+plain zip archives - any unzip tool opens them - with a small
+`involve.json` manifest first; the `involve-container` crate's docs
+(`crates/container/src/lib.rs`) are the format's specification.
+
+```
+./involve pack scene.json -o arm.iscene     # a scene file, or a folder holding one, and its meshes
+./involve run arm.iscene                    # -> arm.isim beside it (or --out x.isim, or --out DIR for loose files)
+./involve view arm.isim                     # serves that one file and opens the browser on it
+./involve unpack arm.isim -o arm/           # every member back out, the same bytes
+```
+
+The outputs of a run from an `.iscene` are the loose run's outputs, byte
+for byte, except where the scene's file is named (the summary's title and
+`scene:` line, the trajectory's `scene` entry). `involve serve --root`
+takes a container file as well as a folder, and lists the containers in a
+folder beside the loose runs: a container appears as the folder it would
+unpack to (`arm.isim` as `arm`, its scene as `arm/scene.json`).
+`involve check` reads all three kinds of scene.
+
+`vscode/` is a VS Code (and code-server) extension that opens `.isim` and
+`.iscene` files in the viewer, through `involve serve` on that file
+(`vscode/README.md`).
+
 The x86-64 binaries need an x86-64-v3 CPU (Haswell, 2013, or later). On an
 older one, build from source without that flag (`.cargo/config.toml` says
 how): the same numbers, slower.
@@ -116,9 +143,11 @@ crates/tendon       the model and the implicit step (backward Euler, semi-smooth
 crates/monitors     the start checks, the route and load monitors
 crates/output       tendon.npz, trajectory.npz, events.csv, summary.md
 crates/viewer       the HTTP server, the frame and mesh protocols, decimation, the app
-crates/cli          run, check, serve, version
+crates/container    the .iscene and .isim files: their format, pack and unpack
+crates/cli          run, check, serve, view, pack, unpack, version
 crates/involve      the `involve` binary and its integration tests
 crates/testkit      where the reference set is, for every test
+vscode/             the VS Code extension (TypeScript; vscode/README.md)
 ui/                 the web app (TypeScript, Vite, three.js; ui/README.md, ui/PROTOCOL.md)
 tests/smoke/        the fast tier's runs
 tools/              build-app.sh, release.sh, pack_reference.sh, check_reference.sh, bench.py

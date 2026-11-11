@@ -1,0 +1,286 @@
+//! The one-file commands against the binary (GOAL.md, rung V.1): where a
+//! run of a container goes, a refusal packed as an `.isim`, `check` on
+//! containers, `pack` / `unpack`, and `serve` / `view` on a file printing
+//! the URL they serve.  The smoke subset's scenes; the fast tier.
+
+use std::io::{BufRead, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+fn bin() -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_involve"));
+    c.env("INVOLVE_NO_BROWSER", "1");
+    c
+}
+
+fn run(args: &[&dyn AsRef<std::ffi::OsStr>]) -> Output {
+    let mut c = bin();
+    for a in args {
+        c.arg(a);
+    }
+    c.output().expect("the binary runs")
+}
+
+fn text(o: &Output) -> String {
+    format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+}
+
+fn tmp(name: &str) -> PathBuf {
+    involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name)
+}
+
+fn stop() -> PathBuf {
+    involve_testkit::smoke_dir().join("T1/stop")
+}
+
+/// T1/stop with its land guide lifted 0.1 mm off A's top face: the start
+/// checks refuse it (`guide_off_mesh`), with its meshes beside it.
+fn refused_scene(d: &Path) -> PathBuf {
+    let s = d.join("lifted");
+    std::fs::create_dir_all(&s).unwrap();
+    for f in ["A.stl", "B.stl"] {
+        std::fs::copy(stop().join(f), s.join(f)).unwrap();
+    }
+    let text = std::fs::read_to_string(stop().join("scene.json")).unwrap();
+    let old = "\"name\": \"land\",\n     \"point\": [\n      0,\n      0,\n      0\n     ]";
+    assert!(text.contains(old), "T1/stop's land guide as written");
+    let lifted = text.replace(old, "\"name\": \"land\",\n     \"point\": [\n      0,\n      0,\n      0.0001\n     ]");
+    std::fs::write(s.join("scene.json"), lifted).unwrap();
+    s.join("scene.json")
+}
+
+#[test]
+fn a_run_of_a_container_goes_beside_it_or_where_out_says() {
+    let d = tmp("targets");
+    let iscene = d.join("stop.iscene");
+    assert!(run(&[&"pack", &stop(), &"-o", &iscene]).status.success());
+    // beside it
+    let o = run(&[&"run", &iscene]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(d.join("stop.isim").is_file());
+    // --out DIR: the four loose files, as before
+    let o = run(&[&"run", &iscene, &"--out", &d.join("dir")]);
+    assert!(o.status.success(), "{}", text(&o));
+    for f in ["trajectory.npz", "tendon.npz", "events.csv", "summary.md"] {
+        assert!(d.join("dir").join(f).is_file(), "{f}");
+    }
+    // --out y.isim, from a container and from a loose scene: the same
+    // members bar the scene's name in the outputs
+    let o = run(&[&"run", &iscene, &"--out", &d.join("y.isim")]);
+    assert!(o.status.success(), "{}", text(&o));
+    let o = run(&[&"run", &stop().join("scene.json"), &"--out", &d.join("loose.isim")]);
+    assert!(o.status.success(), "{}", text(&o));
+    let (y, l) = (
+        involve_container::Container::open(d.join("y.isim")).unwrap(),
+        involve_container::Container::open(d.join("loose.isim")).unwrap(),
+    );
+    assert_eq!(y.members(), l.members());
+    for m in ["involve.json", "scene.json", "meshes/A.stl", "meshes/B.stl", "events.csv"] {
+        assert!(y.read(m).unwrap() == l.read(m).unwrap(), "{m}");
+    }
+    // no .isim written over its own scene, no .iscene as a run's output, a
+    // loose scene still needs --out
+    for (args, why) in [
+        (vec![d.join("stop.isim")], "give --out DIR or --out new.isim"),
+        (vec![d.join("stop.isim"), "--out".into(), d.join("stop.isim")], "written over the scene it runs"),
+        (vec![iscene.clone(), "--out".into(), d.join("z.iscene")], "a run writes an .isim or a folder"),
+        (vec![stop().join("scene.json")], "a scene and --out DIR"),
+    ] {
+        let mut c = bin();
+        c.arg("run").args(&args);
+        let o = c.output().unwrap();
+        assert_eq!(o.status.code(), Some(64), "{args:?}: {}", text(&o));
+        assert!(text(&o).contains(why), "{args:?}: {}", text(&o));
+    }
+    // an .isim's scene runs again, to a new file
+    let o = run(&[&"run", &d.join("stop.isim"), &"--out", &d.join("again.isim")]);
+    assert!(o.status.success(), "{}", text(&o));
+    // several containers without --out: each beside its own
+    let other = d.join("sub");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::copy(&iscene, other.join("stop.iscene")).unwrap();
+    std::fs::remove_file(d.join("stop.isim")).unwrap();
+    let o = run(&[&"run", &iscene, &other.join("stop.iscene"), &"--jobs", &"2"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(d.join("stop.isim").is_file() && other.join("stop.isim").is_file());
+    // no temporary folder or file left behind
+    for e in std::fs::read_dir(&d).unwrap() {
+        let n = e.unwrap().file_name().to_string_lossy().into_owned();
+        assert!(!n.starts_with('.'), "left behind: {n}");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_refused_start_packs_its_refusal() {
+    let d = tmp("refusal");
+    let scene = refused_scene(&d);
+    let o = run(&[&"run", &scene, &"--out", &d.join("folder")]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    let iscene = d.join("lifted.iscene");
+    assert!(run(&[&"pack", &scene, &"-o", &iscene]).status.success());
+    let o = run(&[&"check", &iscene]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert!(text(&o).contains("guide_off_mesh"), "{}", text(&o));
+    let o = run(&[&"run", &iscene]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    let isim = d.join("lifted.isim");
+    assert!(text(&o).contains(&format!("refused to start; see {}", isim.display())), "{}", text(&o));
+    let c = involve_container::Container::open(&isim).unwrap();
+    assert!(c.manifest().refused);
+    assert_eq!(&c.members()[c.members().len() - 2..], ["events.csv", "summary.md"]);
+    assert!(!c.has("trajectory.npz"));
+    // the refusal's events are the folder run's, to the byte
+    assert!(c.read("events.csv").unwrap() == std::fs::read(d.join("folder/events.csv")).unwrap());
+    let ev = String::from_utf8(c.read("events.csv").unwrap()).unwrap();
+    assert!(ev.contains("guide_off_mesh"), "{ev}");
+    // and it is a scene to the viewer, with its events
+    let s = String::from_utf8(c.read("summary.md").unwrap()).unwrap();
+    assert!(s.contains(&format!("- scene: {}", iscene.display())), "{s}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn check_reads_every_kind_of_scene() {
+    let d = tmp("check");
+    let iscene = d.join("stop.iscene");
+    assert!(run(&[&"pack", &stop(), &"-o", &iscene]).status.success());
+    assert!(run(&[&"run", &iscene]).status.success());
+    for s in [stop().join("scene.json"), stop(), iscene.clone(), d.join("stop.isim")] {
+        let o = run(&[&"check", &s]);
+        assert!(o.status.success(), "{}: {}", s.display(), text(&o));
+        assert!(text(&o).contains("the start checks pass"), "{}", text(&o));
+    }
+    // a damaged container is an error naming it, not a crash
+    std::fs::write(d.join("bad.iscene"), b"PK\x03\x04 not really").unwrap();
+    let o = run(&[&"check", &d.join("bad.iscene")]);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(text(&o).contains("bad.iscene: not an Involve container"), "{}", text(&o));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn pack_and_unpack_on_the_command_line() {
+    let d = tmp("pack-cli");
+    let (a, b) = (d.join("a.iscene"), d.join("b.iscene"));
+    let o = run(&[&"pack", &stop(), &"-o", &a]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains(".iscene of \"stop\", 4 members (2 meshes)"), "{}", text(&o));
+    assert!(run(&[&"pack", &stop().join("scene.json"), &"--out", &b, &"--name", &"stop"]).status.success());
+    assert!(std::fs::read(&a).unwrap() == std::fs::read(&b).unwrap(), "packed twice, two files");
+    let o = run(&[&"unpack", &a, &"-o", &d.join("u")]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains("4 members from"), "{}", text(&o));
+    for (args, code, why) in [
+        (vec!["pack"], 64, "a scene and -o FILE"),
+        (vec!["pack", "x", "-o", "y.zip"], 64, "must end in .iscene or .isim"),
+        (vec!["pack", "x", "--frob"], 64, "unknown option"),
+        (vec!["unpack", "x.isim"], 64, "a file and -o DIR"),
+        (
+            vec!["pack", "/nonexistent-involve/scene.json", "-o", "/nonexistent-involve/x.iscene"],
+            1,
+            "could not be read",
+        ),
+        (vec!["unpack", "/nonexistent-involve/x.isim", "-o", "/nonexistent-involve/u"], 1, "x.isim"),
+    ] {
+        let o = run(&args.iter().map(|s| s as &dyn AsRef<std::ffi::OsStr>).collect::<Vec<_>>());
+        assert_eq!(o.status.code(), Some(code), "{args:?}: {}", text(&o));
+        assert!(text(&o).contains(why), "{args:?}: {}", text(&o));
+    }
+    let o = run(&[&"pack", &a, &"-o", &d.join("c.iscene")]);
+    assert_eq!(o.status.code(), Some(64), "{}", text(&o));
+    let o = run(&[&"unpack", &a, &"-o", &d.join("u")]);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(text(&o).contains("not empty"), "{}", text(&o));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A server started by the binary, killed when dropped.
+struct Served(std::process::Child, String);
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Starts `involve args...` and reads its first line: the URL it serves.
+fn serve(args: &[&dyn AsRef<std::ffi::OsStr>]) -> Served {
+    let mut c = bin();
+    for a in args {
+        c.arg(a);
+    }
+    let mut child = c.stdout(Stdio::piped()).stderr(Stdio::null()).spawn().expect("the binary starts");
+    let mut line = String::new();
+    std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    Served(child, line)
+}
+
+/// GET `path` from `host:port`: (status line, body).
+fn get(addr: &str, path: &str) -> (String, String) {
+    let mut s = std::net::TcpStream::connect(addr).unwrap();
+    write!(s, "GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").unwrap();
+    let mut r = Vec::new();
+    s.read_to_end(&mut r).unwrap();
+    let r = String::from_utf8_lossy(&r).into_owned();
+    let (head, body) = r.split_once("\r\n\r\n").unwrap_or((&r, ""));
+    (head.lines().next().unwrap_or("").to_string(), body.to_string())
+}
+
+fn addr_of(line: &str) -> String {
+    let i = line.find("http://").unwrap_or_else(|| panic!("no URL in {line:?}")) + 7;
+    line[i..].split('/').next().unwrap().to_string()
+}
+
+#[test]
+fn serve_and_view_on_a_file_print_the_url_they_serve() {
+    let d = tmp("view");
+    let iscene = d.join("stop.iscene");
+    assert!(run(&[&"pack", &stop(), &"-o", &iscene]).status.success());
+    assert!(run(&[&"run", &iscene]).status.success());
+    let isim = d.join("stop.isim");
+    // view: a free port, the run's id in the URL, the browser not opened here
+    let v = serve(&[&"view", &isim]);
+    assert!(v.1.starts_with("Involve UI: http://127.0.0.1:"), "{}", v.1);
+    assert!(v.1.contains("/?run=0%2Fstop.isim"), "{}", v.1);
+    let addr = addr_of(&v.1);
+    assert_ne!(addr, "127.0.0.1:0");
+    let (status, body) = get(&addr, "/api/runs");
+    assert!(status.contains("200"), "{status}");
+    let j = involve_scene::json::loads(&body).unwrap();
+    let runs = match j.get("runs") {
+        Some(involve_scene::json::Json::Array(a)) => a.clone(),
+        _ => panic!("{body}"),
+    };
+    assert_eq!(runs.len(), 1, "one file, one run: {body}");
+    let id = |r: &involve_scene::json::Json| r.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    assert_eq!(id(&runs[0]), "0/stop.isim");
+    assert_eq!(runs[0].get("name").and_then(|x| x.as_str()), Some("stop"));
+    assert_eq!(runs[0].get("scene").and_then(|x| x.as_str()), Some("stop/scene.json"));
+    assert_eq!(runs[0].get("frames"), Some(&involve_scene::json::Json::Int(41)));
+    let (status, _) = get(&addr, "/api/frames?run=0%2Fstop.isim&start=0&count=2");
+    assert!(status.contains("200"), "{status}");
+    let (status, _) = get(&addr, "/api/mesh?run=0%2Fstop.isim&body=A");
+    assert!(status.contains("200"), "{status}");
+    // nothing beside the file is served
+    let (status, _) = get(&addr, "/api/run?run=0%2Fstop.iscene");
+    assert!(status.contains("404"), "{status}");
+    drop(v);
+    // serve: files and folders as roots, port 0
+    let s = serve(&[&"serve", &"--port", &"0", &"--root", &isim, &"--root", &d]);
+    assert!(s.1.starts_with("Involve UI: http://127.0.0.1:"), "{}", s.1);
+    let (_, body) = get(&addr_of(&s.1), "/api/runs");
+    for want in ["\"id\":\"0/stop.isim\"", "\"id\":\"1/stop.isim\"", "\"id\":\"1/stop.iscene\""] {
+        assert!(body.contains(want), "{want}: {body}");
+    }
+    drop(s);
+    // a file that is not there, or not a container
+    let o = run(&[&"view", &d.join("none.isim")]);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    std::fs::write(d.join("bad.isim"), b"no").unwrap();
+    let o = run(&[&"view", &d.join("bad.isim")]);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(text(&o).contains("not an Involve container"), "{}", text(&o));
+    let _ = std::fs::remove_dir_all(&d);
+}
