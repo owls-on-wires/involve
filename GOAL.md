@@ -103,7 +103,7 @@ outside this folder for it.
 |---|---|---|
 | **N.0** | `../involve-examples`: mechanisms in Python and CadQuery, each generated into an `.iscene` and run into an `.isim` (details below) | Each criterion of *N.0* below; one command builds every example; each passes its own asserted claim; each opens in the viewer **Passed 2026-11-11** (0e04ad4, 9d3c0e9 CLAUDE.md, this record): eight examples (tackle, winch, capstan, counterweight, arm, mast, carriage, faults), `python3 build.py` from a clean `out/` exit 0, no warning, 29 s (a second build 1.6 s: meshes and runs cached); pytest 76 passed, 1 skipped (the faults example's checks, held by `test_faults.py`); every example but faults 0 refuse / 0 warn under the enforced design check; runs 85-1761 frames, 0.2-1.0 s, `.isim` 0.07-0.90 MB; 24 screenshots, no console error, each run plays; the radius guard catches a 20 um groove; four findings for Involve (design record), the program unchanged |
 | **N.1** | The section tool, general (details below) | Each criterion of *N.1* below; e2e on the fixture and on r4; the blade grep clean; golden and `v_reference` unchanged **Passed 2026-11-11** (662a1e2, this record): `ui/src/section.ts` pure, 22 vitest tests (a 10:1 part's range across its axis is its width); fixture `e2e/fixtures/relay.iscene` (involve-examples 2ee41a4); `e2e/section.spec.ts` 7 tests: all 11 references on the fixture cut where they say, the crank-carried plane stays on the crank at frames 0/130/260, the hinge-only variant offers no slide; r4's default plane 0 m from today's and 0.0000 % of pixels differ, the slider's ends at +-14.17 mm still cut the part; blade grep clean; vitest 49, e2e 43 passed; golden and the 150 `v_reference` responses unchanged (no Rust touched); gate 787 s |
-| **N.2** | The file tree (details below) | Each criterion of *N.2* below; e2e over a root of nested folders, a container, a scene alone and an unreadable run; the VS Code extension's e2e still passes |
+| **N.2** | The file tree (details below) | Each criterion of *N.2* below; e2e over a root of nested folders, a container, a scene alone and an unreadable run; the VS Code extension's e2e still passes **Passed 2026-11-11** (5373912, this record): `ui/src/tree.ts` pure, 15 vitest tests (5,000 runs built in about 8 ms); `ui/src/filetree.ts` draws it; `e2e/tree.spec.ts` 6 tests over a root built from `examples/` (folders three deep, a loose run, a container run and scene, a scene alone, an unreadable run, an id needing escaping): each opens or shows its error, reload keeps the folders and the run, a run written in appears on refresh with the open run not reloaded, the whole tree by keys alone, Space plays outside it, one item or a 700 px window starts as a strip; vitest 64, e2e 49 passed; the VS Code extension's unit tests and e2e (`.isim` and `.iscene`) pass unchanged; no Rust touched, golden and the 150 `v_reference` responses unchanged; gate 789 s |
 | **N.3** | Cords as rope (details below) | Each criterion of *N.3* below; the frame rate on the largest run within 10 % of today's (`out/e2e/e2e.json`); the first-chunk budget holds; golden and `v_reference` unchanged |
 
 | **N.4** | The five shipped examples render properly, as scenes and as runs (details below) | Each criterion of *N.4* below; an e2e test opens all ten (five `.iscene`, five `.isim`) and holds each to what it should show **Passed 2026-11-11** (1e44e1f, this record): a tendon scene alone lists and draws its cords as laid (equal to a run's first frame to 1e-12 m); `/api/nodes` added; mesh-less bodies drawn from the scene (wraps, drums, knots, rings, markers sized to their mechanism); the no-load legend; `e2e/examples.spec.ts` 12 tests (the ten, the drum paying out, faults close up); vitest 27, e2e 36 passed; golden and the 150 `v_reference` responses unchanged (none moved); gate 707 s; faults still small at the home view (owner, item 12) |
@@ -971,3 +971,103 @@ Numbers: the gate 787 s (fmt, clippy both feature sets, doc, the fast
 tier, the full tier 61 test binaries 283 passed 0 failed with the golden
 digests and `every_v_response`, the app, the release build, vitest 49
 in 5 files, e2e 43 passed in 5.7 min).
+
+### 2026-11-11 - N.2 passed: the file tree
+
+Built (5373912): the run drop-down and its filter replaced by a file
+panel at the left edge, the owner's default 2 (its own collapsible
+panel, the bodies and cables list beside it, after the strip when it is
+shut).
+
+- **The model** (`ui/src/tree.ts`, pure, 15 vitest tests). Built in
+  the app from `/api/runs` alone: `roots`, each entry's id (its root
+  number) and `path`. Roots at the top, named by their folder, with as
+  many parent folders as tell two of one name apart (`one/runs`,
+  `two/runs`; the full path as the title); folders as on disk, only
+  those on the way to an item; items: a loose run is its folder (the
+  path ends in `trajectory.npz`), a folder whose scene is `scene.json`
+  likewise, any other scene file by its stem, a container by its stem
+  with its extension as the kind mark (`run`, `scene`, `isim`,
+  `iscene`). A root that is one container is that one item. A folder
+  may be an item and hold more (a sweep that is itself a run): a click
+  on its name opens it, its arrow opens the folder. Sorted folders
+  first, numbers in names as numbers (case2 before case10). The filter
+  keeps the items whose path or id holds every word and their folders.
+  Keys follow the WAI-ARIA tree: Up, Down, Home, End, Right opens or
+  steps in, Left shuts or steps out, Enter or Space opens. Folder keys
+  are the root's path and the path under it, not the root's number, so
+  what is remembered open survives a server started with the roots in
+  another order. 5,000 runs (three shapes, two roots) build in 7.7-8.4
+  ms, against the criterion's 50.
+- **The panel** (`ui/src/filetree.ts`): flat rows with `aria-level`,
+  one with `tabindex` 0 (a roving focus: Tab enters the tree once and
+  leaves it), names as text, never markup. The tree's keys stop in it
+  (`stopPropagation`), and `main.ts`'s timeline handler also ignores a
+  key whose target is in the tree or the filter; elsewhere Space plays
+  and the arrows step, as before. Remembered in `localStorage` (refusal
+  tolerated): folders opened or shut against the default (roots open,
+  folders shut), at most 2,000; whether the panel was collapsed. It
+  starts as a strip for a single item (the VS Code editor, `involve
+  view FILE`) or a window under 900 px (`NARROW_PX`: open, it and the
+  bodies list take 600 px). Opening a run, also from a `?run=` address,
+  opens its folders and remembers them open; "refresh" asks
+  `/api/runs` again and redraws the tree around the open run without
+  loading it again (the e2e test checks that no `/api/run`, frames or
+  mesh request follows). Enter or Space on the run already shown does
+  nothing; on one showing its error page it retries.
+- **The server: unchanged.** `/api/runs` already walks the roots for
+  every request (`index.rs`, `listing`, which calls `scan`; the details
+  come from its cache while a file is unchanged), so no parameter was
+  needed; `ui/PROTOCOL.md` now says so, and how the tree reads the
+  answer. No Rust was touched; golden and `v_reference` unchanged
+  (the full tier ran).
+- **Also fixed, seen in this rung's screenshots:** a run that fails to
+  open left the previous run's bodies, cords and legend beside its error
+  page; they are emptied now (`clearPanels`).
+
+The e2e test (`ui/e2e/tree.spec.ts`, 6 tests, about 6 s): a root the
+suite builds from `examples/` with the binary - `deep/er/still/hang/`
+(a loose run, unpacked from an `.isim`), `deep/er/drum.isim`,
+`deep/stop.iscene`, `scenes/capstan/` (a scene alone),
+`broken/` (trajectory.npz not a zip), and `odd & #1 %20 'q'/` (a loose
+run whose id needs escaping). Each opens from a click, the open one
+alone marked and in the address; the unreadable one is greyed (opacity
+under 1), its title holds the listing's `error`, and it opens onto the
+error page (422) with Chromium's one line for the refused fetch as the
+only console error. From a `?run=` address its folders are open; a
+folder opened by hand is open after a reload, and the run's own folders
+are opened again even when shut by hand; the odd id survives the
+address and a reload. A run written into the root appears after
+refresh, the open run on the same frame (7), not reloaded; the filter
+narrows to it and its folders ("1 of 7 match"), Escape clears it. From
+the keyboard: Tab reaches the tree, the focus on the open item; Home,
+then Right and Down alone reach every row and open every folder, with
+the timeline's frame and play state untouched; Enter opens an item;
+Left steps out and shuts, Right opens; Space in the tree shuts a folder
+and plays nothing; typed in the filter, a space is a character; with
+the focus out, Right steps a frame and Space plays and pauses. A server
+whose root is one container starts with the panel a strip (38 px, the
+bodies list after it at 58 px), its one item selected; a 700 px window
+starts as a strip too. `examples.spec.ts`'s check of the picker's cable
+count now reads the tree's open item's hover text. Screenshots in
+`out/e2e/tree/`, looked at: the tree reads as a file manager's, marks
+and frame counts aligned on the right, the unreadable row grey, the
+strip legible. The VS Code extension (unchanged): its unit tests 3
+passed, 2 skipped (as before: they need `INVOLVE_BIN`, `INVOLVE_ISIM`),
+and its e2e opens `relay.isim` and `relay.iscene` from code-server's
+explorer to a drawn run in 6.3 s and 6.0 s with the panel a strip
+(`out/next/N.2/vscode-relay-*.png`); it prints three 404 console lines
+from the editor's page and its frames, which it does not fail on; they
+are taken to be the editor's, not checked against the 1.0.0 app here
+(the app's own suite asserts a clean console on the same requests).
+
+Open, for N.5 and N.7: at 700 px with the panel opened by hand, the
+bodies list and the controls overlap (the narrow layout predates N.2,
+N.1 finding 4); the tree has no resize handle (280 px; long names are
+cut with an ellipsis, the whole on hover).
+
+Numbers: the gate 789 s (fmt, clippy both feature sets, the fast tier,
+the full tier with the golden digests and `every_v_response` all ok,
+the app, the release build, vitest 64 in 6 files, e2e 49 passed in 5.8
+min); frame rate on r4 unchanged (5.9 / 7.4 / 7.5 frames a second at
+the three detail levels, SwiftShader).
