@@ -1,4 +1,4 @@
-//! events.csv and summary.md (`involve-py/involve/monitors.py`'s
+//! events.csv and summary.md (the Python engine's `involve/monitors.py`'s
 //! `write_events_csv` and `write_summary`), and a refused start's pair
 //! (`check.write_refusal`).
 //!

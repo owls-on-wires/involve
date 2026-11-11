@@ -1,7 +1,7 @@
 //! The viewer: the HTTP server's endpoints (`/api/runs`, `/api/run`,
 //! `/api/frames`, `/api/mesh`, `/api/events`, `/api/summary`) with the
 //! same JSON and the same binary encodings as the Python server
-//! (`involve-py/ui/server/`, `ui/PROTOCOL.md`: frames `IVF1`, meshes
+//! (the Python server, `ui/PROTOCOL.md`: frames `IVF1`, meshes
 //! `IVM1`), the run index, path safety under the roots, quadric mesh
 //! decimation, and the TypeScript app compiled into the binary
 //! (`involve serve`; rung R.7).

@@ -57,8 +57,8 @@
 //!
 //! The emulation is held to SciPy and NumPy bit for bit: on all 645
 //! Newton systems of a level 5 run's first 30 ms and on random systems
-//! (rung R.6's scratch, `involve-py/out/rust/R.6/lu/`), and in the tests
-//! on `involve-py/tools/lu_oracle.py`'s random systems of every size to 100
+//! (rung R.6's scratch), and in the tests
+//! on the Python engine's `tools/lu_oracle.py`'s random systems of every size to 100
 //! and 3456 products of every shape the step forms (`tests/lu_oracle.rs`).
 //! Another machine's OpenBLAS (another kernel set) rounds differently in
 //! the last bits, and RUST-GOAL.md's tolerances still judge the port there.

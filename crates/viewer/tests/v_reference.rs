@@ -1,10 +1,13 @@
 //! The V reference set (RUST-GOAL.md, rung R.7): every response the Python
 //! server gave on the frozen viewer runs, asked of this server.
 //!
-//! `involve-py/out/reference/V/api/index.json` lists 150 requests with
-//! their status, content type and `x-involve-*` headers, each body in a
-//! file beside it (frozen by `involve-py/tools/freeze_reference.py`, from
-//! `ui/serve.py` with an empty cache).  Each is asked of [`App::handle`]
+//! `reference/V/api/index.json` lists 150 requests with their status,
+//! content type and `x-involve-*` headers, each body in a file beside it
+//! (frozen from the Python server with an empty cache; the manifest's
+//! provenance).  The runs are served from `reference/V/runs` wherever the
+//! set lives: the index's `root` is where they were when frozen, and the
+//! one response that names its root (`/api/runs`) is compared with that
+//! path read as the root served now (rung V.0).  Each is asked of [`App::handle`]
 //! and must be the same to the byte, with the same status, type and
 //! headers - with one exception the rung names: a decimated mesh (a budget
 //! under the mesh's face count) is VTK's quadric decimation in Python and
@@ -16,8 +19,8 @@
 //! measured numbers are printed (`--nocapture`) and recorded in
 //! RUST-GOAL.md's design record.
 //!
-//! The reference is git-ignored (433 MB): the test fails with how to make
-//! it when it is missing, unless `INVOLVE_NO_ORACLE` is set (CI).
+//! The reference is git-ignored (233 MB of it here): without it (the fast
+//! tier) the test is skipped.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -34,19 +37,7 @@ use involve_viewer::meshes::decode;
 const SAMPLES: usize = 250_000;
 
 fn reference() -> Option<PathBuf> {
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../involve-py/out/reference/V");
-    if p.join("api/index.json").is_file() {
-        return Some(p);
-    }
-    if std::env::var_os("INVOLVE_NO_ORACLE").is_some() {
-        println!("SKIPPED: no V reference at {} and INVOLVE_NO_ORACLE is set", p.display());
-        return None;
-    }
-    panic!(
-        "no V reference at {}: make it with `cd involve-py && python3 tools/freeze_reference.py --sets V` \
-         (or set INVOLVE_NO_ORACLE to skip)",
-        p.display()
-    );
+    Some(involve_testkit::reference("the V responses")?.join("V"))
 }
 
 fn s(j: &Json, k: &str) -> String {
@@ -57,8 +48,10 @@ fn s(j: &Json, k: &str) -> String {
 fn every_v_response() {
     let Some(refd) = reference() else { return };
     let idx = loads(&std::fs::read_to_string(refd.join("api/index.json")).unwrap()).unwrap();
-    let root = PathBuf::from(s(&idx, "root"));
-    let app = App::new(&[root], None);
+    // the runs where the set is now, and the root they were frozen under
+    let frozen_root = s(&idx, "root");
+    let root = refd.join("runs").canonicalize().expect("V/runs");
+    let app = App::new(std::slice::from_ref(&root), None);
     let Some(Json::Array(responses)) = idx.get("responses") else { panic!("no responses") };
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     // asked in parallel (the decimations take seconds each, a minute for
@@ -86,7 +79,12 @@ fn every_v_response() {
     for (r, got) in responses.iter().zip(replies) {
         let req = s(r, "request");
         let file = s(r, "file");
-        let want = std::fs::read(refd.join("api").join(&file)).unwrap();
+        let mut want = std::fs::read(refd.join("api").join(&file)).unwrap();
+        if req == "/api/runs" {
+            // the run index names the root it serves: the frozen root read as this one
+            let text = String::from_utf8(want).expect("/api/runs is UTF-8");
+            want = text.replace(&format!("\"{frozen_root}\""), &format!("\"{}\"", root.display())).into_bytes();
+        }
         let got = got.into_inner().unwrap().expect("asked");
         let status = r.get("status").and_then(Json::as_f64).unwrap() as u16;
         if got.status != status || got.content_type != s(r, "content_type") {
@@ -121,7 +119,16 @@ fn every_v_response() {
             .find_map(|p| p.strip_prefix("faces="))
             .map_or(involve_viewer::meshes::DISPLAY_FACES, |f| f.parse().unwrap());
         let Some((_, gf)) = decode(&got.body) else {
-            failures.push(format!("{req}: not IVM1 and not the reference's bytes"));
+            let at = got.body.iter().zip(&want).position(|(a, b)| a != b).unwrap_or(got.body.len().min(want.len()));
+            let show =
+                |b: &[u8]| String::from_utf8_lossy(&b[at.saturating_sub(60)..(at + 60).min(b.len())]).into_owned();
+            failures.push(format!(
+                "{req}: not IVM1 and not the reference's bytes ({} vs {} bytes; at byte {at}: {:?} vs {:?})",
+                got.body.len(),
+                want.len(),
+                show(&got.body),
+                show(&want)
+            ));
             continue;
         };
         let Some((_, wf)) = decode(&want) else {

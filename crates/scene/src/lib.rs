@@ -1,8 +1,8 @@
 //! Involve's scene format: reading versions 1 to 3 and writing version 3
 //! (a scene with tendons) or version 2 (one without), byte for byte as the
-//! Python writer does (`involve-py/involve/scene.py`, `Scene.save`); STL
+//! Python writer does (the Python engine's `involve/scene.py`, `Scene.save`); STL
 //! meshes as the Python engine loads them; guides as data.  Rung R.1 of
-//! `involve-py/RUST-GOAL.md`.
+//! phase R's specification (CHANGELOG.md).
 //!
 //! - [`json`]: JSON as Python's `json` module reads and writes it (ints and
 //!   floats apart, key order kept, `repr` float text, NaN and Infinity).

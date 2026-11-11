@@ -1,0 +1,6 @@
+# The toolchain Involve is built and tested with (rustc 1.93: the version
+# the workspace's nixpkgs pins, so a rustup machine and the nix shell build
+# the same thing).  rustfmt and clippy are part of the gate (README).
+[toolchain]
+channel = "1.93"
+components = ["rustfmt", "clippy"]

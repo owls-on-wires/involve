@@ -1,6 +1,6 @@
 //! The step: `TendonSolver._geometry` (through [`involve_geom::route`]),
 //! `_evaluate`, `_system`, `_solve_held`, `step`, `_commit` and the
-//! readings (`tstate`, `energy`) of `involve-py/involve/tendon.py`.
+//! readings (`tstate`, `energy`) of the Python engine's `involve/tendon.py`.
 //!
 //! **The unknowns** of a step of h from (q0, v0, s0) are x = (v_free, s,
 //! lam, f): the free coordinates' velocities at the step's end, every

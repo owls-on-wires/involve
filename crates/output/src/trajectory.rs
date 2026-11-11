@@ -1,4 +1,4 @@
-//! trajectory.npz, format version 1 (`involve-py/involve/trajectory.py`'s
+//! trajectory.npz, format version 1 (the Python engine's `involve/trajectory.py`'s
 //! `Trajectory.save`), from a tendon run's frames: `involve_trajectory` (a
 //! 0-d int64, the format version), `meta` (the JSON of the run's meta with
 //! the writer's version, keys sorted, as a 0-d unicode array), `t` [F] and

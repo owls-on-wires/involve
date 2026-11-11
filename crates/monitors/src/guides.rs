@@ -1,4 +1,4 @@
-//! A guide's patch as points (`involve-py/involve/guides.py`'s
+//! A guide's patch as points (the Python engine's `involve/guides.py`'s
 //! `compile_guide` frame, `curvature_radius`, `sample` and `rim_curve`):
 //! what `guides_on_mesh` queries against the body's mesh.
 //!

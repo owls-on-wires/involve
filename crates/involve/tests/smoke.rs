@@ -1,0 +1,121 @@
+//! The smoke subset (GOAL.md, "The golden set"; `tests/smoke/README.md`):
+//! six reference runs committed with their outputs, run by the binary and
+//! compared for bit equality without `reference/` - the fast tier's, and
+//! CI's on every push.
+//!
+//! - `events.csv` to the byte;
+//! - `summary.md` equal but for the lines a run cannot repeat (the scene's
+//!   path, the wall time, the route checks' CPU);
+//! - `tendon.npz` and `trajectory.npz`: the same members, each the same
+//!   array (dtype, shape and bytes), the metadata's `scene` path and
+//!   `involve` version aside (the reference engine wrote 0.1.0).
+//!
+//! The npz files' own bytes are not compared: their deflate is this
+//! crate's (GOAL.md's record, V.F), the members it holds are the physics.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use involve_scene::json::{DumpOptions, Json, dumps, loads};
+
+/// summary.md with what a run cannot repeat masked.
+fn masked(p: &Path) -> String {
+    let t = std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    t.lines()
+        .map(|l| {
+            if l.starts_with("- scene: ") {
+                "- scene: *".to_string()
+            } else if l.starts_with("- wall time ") {
+                "- wall time *".to_string()
+            } else if let (true, Some(i)) = (l.starts_with("- route checks: "), l.find(" (")) {
+                format!("{} (* CPU)", &l[..i])
+            } else {
+                l.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The npz's members: name -> (dtype, shape, bytes); a `meta` member as
+/// its JSON with `scene` and `involve` removed, written back.
+fn members(p: &Path) -> Vec<(String, String, Vec<usize>, Vec<u8>)> {
+    let mut z = involve_viewer::npz::Npz::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let mut names = z.files();
+    names.sort();
+    names
+        .into_iter()
+        .map(|n| {
+            let a = z.array(&n).unwrap_or_else(|e| panic!("{}: {n}: {e}", p.display()));
+            if n.trim_end_matches(".npy") == "meta" {
+                let text = a.to_str().unwrap_or_else(|| panic!("{}: meta is a string", p.display()));
+                let Ok(Json::Object(mut kv)) = loads(&text) else { panic!("{}: meta is a JSON object", p.display()) };
+                kv.retain(|(k, _)| k != "scene" && k != "involve");
+                let text = dumps(&Json::Object(kv), &DumpOptions::scene());
+                return (n, "meta".to_string(), Vec::new(), text.into_bytes());
+            }
+            (n, a.dtype.name(), a.shape, a.data)
+        })
+        .collect()
+}
+
+fn runs() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for set in ["T1", "T2"] {
+        let dir = involve_testkit::smoke_dir().join(set);
+        for e in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+            let p = e.expect("a folder entry").path();
+            if p.join("scene.json").is_file() {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn the_smoke_runs_are_the_references_bits() {
+    let runs = runs();
+    let names: Vec<String> = runs.iter().map(|r| r.file_name().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(
+        names,
+        ["capstan_180_mu0.3_x1.01", "drum_p1.2mm", "faults", "hang_down", "stop", "r4_broken"],
+        "the smoke subset is the six runs tests/smoke/README.md lists"
+    );
+    for r in &runs {
+        let name = r.file_name().unwrap().to_string_lossy().into_owned();
+        let out = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("smoke-{name}"));
+        let o = Command::new(env!("CARGO_BIN_EXE_involve"))
+            .arg("run")
+            .arg(r.join("scene.json"))
+            .arg("--out")
+            .arg(&out)
+            .output()
+            .expect("the binary runs");
+        assert!(
+            o.status.success(),
+            "{name}: {}\n{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        );
+        let ev = |d: &Path| std::fs::read(d.join("events.csv")).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(ev(&out) == ev(r), "{name}: events.csv differs from the reference's");
+        assert_eq!(masked(&out.join("summary.md")), masked(&r.join("summary.md")), "{name}: summary.md");
+        for f in ["tendon.npz", "trajectory.npz"] {
+            let (got, want) = (members(&out.join(f)), members(&r.join(f)));
+            let gn: Vec<&String> = got.iter().map(|m| &m.0).collect();
+            let wn: Vec<&String> = want.iter().map(|m| &m.0).collect();
+            assert_eq!(gn, wn, "{name}: {f}'s members");
+            for (g, w) in got.iter().zip(&want) {
+                assert!(g == w, "{name}: {f}: {} differs from the reference's", g.0);
+            }
+        }
+        if name == "r4_broken" {
+            let text = String::from_utf8(ev(&out)).expect("UTF-8");
+            assert!(text.contains(",route_through_body,BD_0/C,"), "{name}: {text}");
+        }
+        let _ = std::fs::remove_dir_all(&out);
+        println!("{name}: events.csv, summary.md and every npz array the reference's");
+    }
+}

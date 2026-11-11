@@ -1,5 +1,5 @@
 //! The tendon mode's section of a scene (`tendons`, scene version 3, rung
-//! T.1; `involve-py/involve/tendon.py` reads it, `tendon.validate` checks
+//! T.1; the Python engine's `involve/tendon.py` reads it, `tendon.validate` checks
 //! it at load).
 //!
 //! Each cable is a route of nodes fixed to bodies, every `point`, `axis`

@@ -1,0 +1,250 @@
+// What the end-to-end tests share: where the reference set and the binary
+// are, starting `involve serve` on a free loopback port, and a reader of
+// the runs' trajectory.npz (NumPy's zip of .npy arrays) so a test compares
+// what the server sends with the file itself, not with the server's own
+// reading of it.
+import { spawn, type ChildProcess } from "node:child_process";
+import * as fs from "node:fs";
+import * as net from "node:net";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as zlib from "node:zlib";
+
+/** The repository: this file is ui/e2e/support.ts. */
+export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+/** reference/ (INVOLVE_REFERENCE overrides, as the Rust tests' helper). */
+export const REFERENCE = process.env.INVOLVE_REFERENCE ?? path.join(REPO, "reference");
+
+/** The viewer runs the tests serve: the sample runs of the reference set. */
+export const SAMPLE_ROOT = path.join(REFERENCE, "V", "runs");
+
+/** The three sample runs, smallest first. */
+export const SAMPLE_NAMES = ["capstan", "cascade", "r4"] as const;
+
+/** Screenshots and the frame-rate record (git-ignored). */
+export const OUT = path.join(REPO, "out", "e2e");
+
+/** The binary: INVOLVE_BIN, else the release build (it carries the app). */
+export const BINARY = process.env.INVOLVE_BIN ?? path.join(REPO, "target", "release", "involve");
+
+export function samplesPresent(): string[] {
+  return SAMPLE_NAMES.filter((n) => fs.existsSync(path.join(SAMPLE_ROOT, n, "trajectory.npz")));
+}
+
+/** Why the tests cannot run here, or null. */
+export function missing(): string | null {
+  if (samplesPresent().length === 0) return `no sample runs under ${SAMPLE_ROOT} (reference/ not fetched)`;
+  if (!process.env.CHROMIUM_PATH) return "CHROMIUM_PATH unset: run inside the workspace's nix-shell";
+  if (!fs.existsSync(BINARY)) return `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`;
+  return null;
+}
+
+export function sampleId(name: string): string {
+  return `0/${name}/trajectory.npz`;
+}
+
+export async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.listen(0, "127.0.0.1", () => {
+      const a = s.address();
+      s.close(() => (typeof a === "object" && a ? resolve(a.port) : reject(new Error("no port"))));
+    });
+  });
+}
+
+export interface Server {
+  url: string;
+  proc: ChildProcess;
+  log: string;
+  stop(): Promise<void>;
+}
+
+/** `involve serve --port P --root ROOT... [extra]`, waited for until
+ *  /api/runs answers.  `seconds` is the wait from the spawn. */
+export async function startServer(roots: string[], extra: string[] = []): Promise<Server & { seconds: number }> {
+  const port = await freePort();
+  const args = ["serve", "--port", String(port), ...roots.flatMap((r) => ["--root", r]), ...extra];
+  const t0 = performance.now();
+  const proc = spawn(BINARY, args, { stdio: ["ignore", "pipe", "pipe"] });
+  let log = "";
+  proc.stdout?.on("data", (b: Buffer) => (log += b.toString()));
+  proc.stderr?.on("data", (b: Buffer) => (log += b.toString()));
+  const url = `http://127.0.0.1:${port}/`;
+  for (let i = 0; i < 1500; i++) {
+    if (proc.exitCode !== null) throw new Error(`involve serve exited ${proc.exitCode}: ${log}`);
+    try {
+      const r = await fetch(url + "api/runs");
+      if (r.ok) {
+        await r.arrayBuffer();
+        break;
+      }
+    } catch {
+      // not listening yet
+    }
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  const seconds = (performance.now() - t0) / 1000;
+  const stop = async () => {
+    if (proc.exitCode === null) {
+      proc.kill("SIGTERM");
+      await new Promise((r) => proc.once("exit", r));
+    }
+  };
+  return { url, proc, log, seconds, stop };
+}
+
+// -- trajectory.npz --------------------------------------------------------------------------------
+
+/** One .npy array: its shape and its data as numbers (or a string). */
+export interface NpyArray {
+  shape: number[];
+  dtype: string;
+  data: Float64Array | Int32Array | BigInt64Array | string;
+}
+
+/** The zip's members, inflated (stored and deflated members: what
+ *  numpy.savez and savez_compressed write). */
+function unzip(buf: Buffer): Map<string, Buffer> {
+  // the end of central directory record: the last PK\x05\x06
+  let eocd = buf.length - 22;
+  while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+  if (eocd < 0) throw new Error("not a zip");
+  const n = buf.readUInt16LE(eocd + 10);
+  let off = buf.readUInt32LE(eocd + 16);
+  const out = new Map<string, Buffer>();
+  for (let i = 0; i < n; i++) {
+    if (buf.readUInt32LE(off) !== 0x02014b50) throw new Error("bad central directory");
+    const method = buf.readUInt16LE(off + 10);
+    let csize = buf.readUInt32LE(off + 20);
+    const nlen = buf.readUInt16LE(off + 28);
+    const xlen = buf.readUInt16LE(off + 30);
+    const clen = buf.readUInt16LE(off + 32);
+    let local = buf.readUInt32LE(off + 42);
+    const name = buf.toString("utf8", off + 46, off + 46 + nlen);
+    // zip64: the sizes and offset in the extra field when the 32-bit ones are full
+    let x = off + 46 + nlen;
+    const xend = x + xlen;
+    while (x + 4 <= xend) {
+      const id = buf.readUInt16LE(x);
+      const sz = buf.readUInt16LE(x + 2);
+      if (id === 0x0001) {
+        let p = x + 4;
+        if (buf.readUInt32LE(off + 24) === 0xffffffff) p += 8;
+        if (csize === 0xffffffff) {
+          csize = Number(buf.readBigUInt64LE(p));
+          p += 8;
+        }
+        if (local === 0xffffffff) local = Number(buf.readBigUInt64LE(p));
+      }
+      x += 4 + sz;
+    }
+    const lnlen = buf.readUInt16LE(local + 26);
+    const lxlen = buf.readUInt16LE(local + 28);
+    const start = local + 30 + lnlen + lxlen;
+    const raw = buf.subarray(start, start + csize);
+    out.set(name, method === 0 ? raw : zlib.inflateRawSync(raw));
+    off += 46 + nlen + xlen + clen;
+  }
+  return out;
+}
+
+function parseNpy(b: Buffer): NpyArray {
+  if (b.toString("latin1", 1, 6) !== "NUMPY") throw new Error("not a .npy");
+  const major = b[6] ?? 1;
+  const hlen = major === 1 ? b.readUInt16LE(8) : b.readUInt32LE(8);
+  const hstart = major === 1 ? 10 : 12;
+  const header = b.toString("latin1", hstart, hstart + hlen);
+  const descr = /'descr':\s*'([^']+)'/.exec(header)?.[1] ?? "";
+  if (/'fortran_order':\s*True/.test(header)) throw new Error("Fortran order");
+  const shape = (/'shape':\s*\(([^)]*)\)/.exec(header)?.[1] ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s !== "")
+    .map(Number);
+  const body = b.subarray(hstart + hlen);
+  const copy = (bytes: number) => body.buffer.slice(body.byteOffset, body.byteOffset + bytes);
+  const count = shape.reduce((a, c) => a * c, 1);
+  let data: NpyArray["data"];
+  if (descr === "<f8") data = new Float64Array(copy(count * 8));
+  else if (descr === "<i4") data = new Int32Array(copy(count * 4));
+  else if (descr === "<i8") data = new BigInt64Array(copy(count * 8));
+  else if (descr.startsWith("<U")) {
+    const chars = Number(descr.slice(2));
+    let s = "";
+    for (let i = 0; i < chars; i++) {
+      const c = body.readUInt32LE(i * 4);
+      if (c === 0) break;
+      s += String.fromCodePoint(c);
+    }
+    data = s;
+  } else throw new Error(`dtype ${descr}`);
+  return { shape, dtype: descr, data };
+}
+
+/** A trajectory.npz, every member read. */
+export class Npz {
+  readonly arrays = new Map<string, NpyArray>();
+  constructor(file: string) {
+    for (const [name, b] of unzip(fs.readFileSync(file))) this.arrays.set(name.replace(/\.npy$/, ""), parseNpy(b));
+  }
+  get(name: string): NpyArray {
+    const a = this.arrays.get(name);
+    if (!a) throw new Error(`no array ${name}`);
+    return a;
+  }
+  /** A numeric array's values as float64 (an int32 array widened). */
+  num(name: string): Float64Array {
+    const a = this.get(name);
+    if (typeof a.data === "string" || a.data instanceof BigInt64Array) throw new Error(`${name} is not float`);
+    return a.data instanceof Float64Array ? a.data : Float64Array.from(a.data);
+  }
+  /** The metadata (the `meta` member, JSON). */
+  meta(): Record<string, any> {
+    const m = this.get("meta").data;
+    if (typeof m !== "string") throw new Error("meta is not a string");
+    return JSON.parse(m);
+  }
+}
+
+/** A float as float32 rounds it (the server's frames are float32). */
+export const f32 = Math.fround;
+
+/** Python's f"{x:.6g}" for the magnitudes the tests write (1e-4 <= |x| < 1e6). */
+export function g6(x: number): string {
+  return String(Number(x.toPrecision(6)));
+}
+
+/** np.searchsorted(t, x) (side left). */
+export function searchsorted(t: ArrayLike<number>, x: number): number {
+  let lo = 0;
+  let hi = t.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((t[mid] as number) < x) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** The face count of an STL file (binary: its header's count; ASCII: its facets). */
+export function stlFaceCount(file: string): number {
+  const b = fs.readFileSync(file);
+  if (b.length >= 84 && 84 + 50 * b.readUInt32LE(80) === b.length) return b.readUInt32LE(80);
+  return (b.toString("latin1").match(/\bfacet\s+normal\b/g) ?? []).length;
+}
+
+/** q (x y z w) applied to v. */
+export function quatRotate(q: number[], v: number[]): number[] {
+  const [x, y, z, w] = q as [number, number, number, number];
+  const [vx, vy, vz] = v as [number, number, number];
+  // v + 2 w (u x v) + 2 u x (u x v), u the vector part
+  const cx = y * vz - z * vy;
+  const cy = z * vx - x * vz;
+  const cz = x * vy - y * vx;
+  const ccx = y * cz - z * cy;
+  const ccy = z * cx - x * cz;
+  const ccz = x * cy - y * cx;
+  return [vx + 2 * (w * cx + ccx), vy + 2 * (w * cy + ccy), vz + 2 * (w * cz + ccz)];
+}

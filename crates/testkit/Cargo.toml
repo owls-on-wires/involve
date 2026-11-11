@@ -1,0 +1,15 @@
+[package]
+name = "involve-testkit"
+description = "What Involve's tests share: where the reference set and the smoke subset are"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# No dependencies: every test crate of the workspace (the scene crate's
+# among them) can use it without a cycle.
+[dependencies]

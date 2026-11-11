@@ -1,0 +1,7 @@
+time,kind,where,value
+0.000000,joint_past_stop,B,stop=A.land|B.collar gap=-0.001
+0.000000,route_through_body,through/Wall,segment=0 depth=inf clearance=0.00025
+0.010000,cable_overload,strong,segment=0 tension=8.50428 limit=5
+0.050000,route_fold,fold/Plate,node=1 in_deg=0 out_deg=90
+0.050000,cable_overload,strong,segment=0 tension=5.50415 limit=5
+0.140000,route_unwrap,unwrap/Post,node=1 wrap_deg=-0.194301 inside=False

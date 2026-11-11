@@ -1,15 +1,17 @@
-//! Rung R.1's pass criterion against the Python reference (RUST-GOAL.md):
-//! every scene in the repository loads, and written back it is byte-
-//! identical to Python's writer; every scene Python refuses is refused,
-//! naming the field Python's refusal names; every distinct STL loads into
-//! the very arrays trimesh gives the engine.
+//! Rung R.1's pass criterion against the Python reference (RUST-GOAL.md,
+//! the port's history): every scene in the workspace of the time loads, and
+//! written back it is byte-identical to Python's writer; every scene Python
+//! refuses is refused, naming the field Python's refusal names; every
+//! distinct STL loads into the very arrays trimesh gives the engine.
 //!
-//! The oracle is what Python made of each file, recorded by
-//! `involve-py/tools/scene_oracle.py` into `involve-py/out/rust/oracle`
-//! (git-ignored, like the scenes and meshes it covers; about 65 s to
-//! regenerate).  The test refuses a stale oracle (a source whose size or
-//! mtime changed, a scene on disk the oracle does not list) rather than
-//! pass on old answers; it needs the oracle, and says how to make it.
+//! The oracle is what Python made of each file (`reference/oracles/scene`,
+//! frozen; its `index.orig.json` names the tool, commit and date), and its
+//! sources were frozen with it under `reference/oracles/sources` and the
+//! reference set's own runs (rung V.0: the index's paths are relative to
+//! `reference/`).  The test refuses an oracle that does not describe its
+//! sources (a size or mtime changed and the bytes with it, a scene under
+//! the roots the oracle does not list) rather than pass on other answers.
+//! Without the reference set (the fast tier) it is skipped.
 
 mod common;
 
@@ -20,28 +22,13 @@ use std::time::{Instant, UNIX_EPOCH};
 use involve_scene::json::{self, Json};
 use involve_scene::{Scene, load_stl};
 
-/// The oracle's index.  Missing, it fails the test with how to make it -
-/// unless `INVOLVE_NO_ORACLE` is set, as on CI, which has neither the
-/// Python engine nor the scenes (all git-ignored): there the test says it
-/// was skipped and passes.  On this workspace the oracle is a pass
-/// criterion of rung R.1, so a missing one is never a silent pass.
-fn index() -> Option<Json> {
-    let dir = common::oracle_dir();
+/// The reference root, the oracle's folder and its index, or `None` in the
+/// fast tier.
+fn index() -> Option<(PathBuf, PathBuf, Json)> {
+    let (root, dir) = common::oracle()?;
     let p = dir.join("index.json");
-    let text = match std::fs::read_to_string(&p) {
-        Ok(t) => t,
-        Err(e) if std::env::var_os("INVOLVE_NO_ORACLE").is_some() => {
-            println!("SKIPPED: no scene oracle at {} ({e}) and INVOLVE_NO_ORACLE is set", p.display());
-            return None;
-        }
-        Err(e) => panic!(
-            "no scene oracle at {} ({e}).  Make it with\n    cd involve-py && python3 tools/scene_oracle.py\n\
-             (Python's Scene.load + writer on every scene, trimesh on every STL; ~65 s), or set\n\
-             INVOLVE_NO_ORACLE=1 where there is no Python reference (CI)",
-            p.display()
-        ),
-    };
-    Some(json::loads(&text).expect("the oracle's index is JSON"))
+    let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    Some((root, dir, json::loads(&text).expect("the oracle's index is JSON")))
 }
 
 fn s<'a>(v: &'a Json, k: &str) -> &'a str {
@@ -56,8 +43,9 @@ fn n(v: &Json, k: &str) -> u64 {
 /// the mtime moved, the same bytes (sha256).  A Python test that re-runs a
 /// scene builder rewrites the same scene with a new mtime; that is not a
 /// stale oracle, a re-export with other content is.
-fn fresh(row: &Json) -> Result<(), String> {
-    let p = s(row, "source");
+fn fresh(root: &Path, row: &Json) -> Result<(), String> {
+    let p = root.join(s(row, "source"));
+    let p = p.to_str().expect("a UTF-8 path");
     let m = std::fs::metadata(p).map_err(|e| format!("{p}: gone ({e})"))?;
     let mtime = m.modified().unwrap().duration_since(UNIX_EPOCH).unwrap().as_nanos() as u64;
     // mtime_ns as a JSON int: exact in i64; compared to the microsecond, as f64 would round it
@@ -79,16 +67,13 @@ fn fresh(row: &Json) -> Result<(), String> {
     Ok(())
 }
 
-fn walk(dir: &Path, skip: &Path, ext: &str, out: &mut Vec<PathBuf>) {
+fn walk(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
-        if p.starts_with(skip) {
-            continue;
-        }
         let ft = e.file_type().unwrap();
         if ft.is_dir() {
-            walk(&p, skip, ext, out);
+            walk(&p, ext, out);
         } else if p.extension().is_some_and(|x| x == ext) {
             out.push(p);
         }
@@ -132,22 +117,24 @@ fn python_field(kind: &str, msg: &str) -> String {
 
 #[test]
 fn every_scene_as_python_reads_and_writes_it() {
-    let Some(idx) = index() else { return };
-    let dir = common::oracle_dir();
+    let Some((root, dir, idx)) = index() else { return };
     let rows = match idx.get("scenes") {
         Some(Json::Array(a)) => a,
         _ => panic!("index: scenes"),
     };
-    // the oracle is current and complete: every scene on disk is in it
-    let stale: Vec<String> = rows.iter().filter_map(|r| fresh(r).err()).collect();
-    assert!(stale.is_empty(), "the oracle is stale; rerun tools/scene_oracle.py:\n{}", stale.join("\n"));
-    let skip = PathBuf::from(s(&idx, "skip"));
+    // the oracle describes its sources, and completely: every scene under its roots is in it
+    let stale: Vec<String> = rows.iter().filter_map(|r| fresh(&root, r).err()).collect();
+    assert!(
+        stale.is_empty(),
+        "the oracle does not describe its sources (tools/check_reference.sh):\n{}",
+        stale.join("\n")
+    );
     let mut found = Vec::new();
     for r in match idx.get("roots") {
         Some(Json::Array(a)) => a,
         _ => panic!("index: roots"),
     } {
-        walk(Path::new(r.as_str().unwrap()), &skip, "json", &mut found);
+        walk(&root.join(r.as_str().unwrap()), "json", &mut found);
     }
     let on_disk: BTreeSet<String> = found
         .iter()
@@ -155,16 +142,17 @@ fn every_scene_as_python_reads_and_writes_it() {
             let Ok(text) = std::fs::read_to_string(p) else { return false };
             matches!(json::loads(&text), Ok(Json::Object(kv)) if kv.iter().any(|(k, _)| k == "involve_scene"))
         })
-        .map(|p| p.display().to_string())
+        .map(|p| p.strip_prefix(&root).unwrap().display().to_string())
         .collect();
     let listed: BTreeSet<String> = rows.iter().map(|r| s(r, "source").to_string()).collect();
-    assert_eq!(on_disk, listed, "the scenes on disk are not the oracle's; rerun tools/scene_oracle.py");
+    assert_eq!(on_disk, listed, "the scenes under the oracle's roots are not the ones it lists");
 
     let t0 = Instant::now();
     let (mut same, mut refused, mut bytes) = (0, 0, 0usize);
     let mut failures = Vec::new();
     for r in rows {
-        let src = s(r, "source");
+        let src = root.join(s(r, "source"));
+        let src = src.to_str().expect("a UTF-8 path");
         let got = Scene::load(src);
         match (r.get("written"), got) {
             (Some(Json::Str(w)), Ok(scene)) => {
@@ -220,20 +208,24 @@ fn every_scene_as_python_reads_and_writes_it() {
 
 #[test]
 fn every_mesh_as_trimesh_loads_it() {
-    let Some(idx) = index() else { return };
+    let Some((root, _, idx)) = index() else { return };
     let rows = match idx.get("meshes") {
         Some(Json::Array(a)) if !a.is_empty() => a,
-        _ => panic!("the oracle has no meshes (made with --no-meshes?); rerun tools/scene_oracle.py"),
+        _ => panic!("the oracle has no meshes"),
     };
-    let stale: Vec<String> = rows.iter().filter_map(|r| fresh(r).err()).collect();
-    assert!(stale.is_empty(), "the oracle is stale; rerun tools/scene_oracle.py:\n{}", stale.join("\n"));
+    let stale: Vec<String> = rows.iter().filter_map(|r| fresh(&root, r).err()).collect();
+    assert!(
+        stale.is_empty(),
+        "the oracle does not describe its sources (tools/check_reference.sh):\n{}",
+        stale.join("\n")
+    );
     let t0 = Instant::now();
     let (mut faces, mut bytes) = (0usize, 0u64);
     let mut failures = Vec::new();
     for r in rows {
-        let src = s(r, "source");
+        let src = root.join(s(r, "source"));
         bytes += n(r, "size");
-        let m = match load_stl(src) {
+        let m = match load_stl(&src) {
             Ok(m) => m,
             Err(e) => {
                 failures.push(format!("{e}"));
@@ -257,7 +249,7 @@ fn every_mesh_as_trimesh_loads_it() {
         let want =
             (n(r, "vertices"), n(r, "faces"), s(r, "vertices_sha256").to_string(), s(r, "faces_sha256").to_string());
         if got != want {
-            failures.push(format!("{src}: rust {got:?}, trimesh {want:?}"));
+            failures.push(format!("{}: rust {got:?}, trimesh {want:?}", src.display()));
         }
     }
     println!(

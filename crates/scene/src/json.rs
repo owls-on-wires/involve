@@ -1,5 +1,5 @@
 //! JSON as Python's `json` module reads and writes it, so that a scene this
-//! crate writes is byte for byte the scene `involve-py`'s `Scene.save`
+//! crate writes is byte for byte the scene the Python engine's `Scene.save`
 //! writes (`json.dump(d, f, indent=1)`), and the JSON documents later rungs
 //! write (trajectory meta, the viewer's responses) can be made equal too.
 //!

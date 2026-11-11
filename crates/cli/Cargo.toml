@@ -3,6 +3,7 @@ name = "involve-cli"
 description = "Involve's command line: run, check, serve, version (Involve, RUST-GOAL.md)"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 build = "build.rs"

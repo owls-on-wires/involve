@@ -1,9 +1,12 @@
 """The decoder tests' fixtures: chunks encoded by the server's own encoder
 (server/frames.py encode_chunk), so decode.test.ts checks the TypeScript
 decoder against the bytes the server really sends, not against a second
-encoder written alongside it.  Regenerate after a protocol change:
+encoder written alongside it.  The fixtures are committed; they were made
+with the Python server's package (its `server/` folder, on the path as
+PYTHON_UI below), the reference the binary's server reproduces.  To
+regenerate after a protocol change:
 
-    cd /root/wt/involve-ui/involve && python3 ui/app/src/fixtures/make_fixtures.py
+    PYTHON_UI=<the Python engine's ui folder> python3 src/fixtures/make_fixtures.py
 
 Writes chunk.bin + chunk.json (the same frames as plain numbers, float32-
 rounded) and mesh.bin + mesh.json.  The source is synthetic and small: two
@@ -18,7 +21,7 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-UI = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+UI = os.environ["PYTHON_UI"]   # the folder holding the Python server's `server` package
 sys.path[:0] = [os.path.dirname(UI), UI]
 
 from server import frames as F  # noqa: E402

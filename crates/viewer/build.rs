@@ -1,19 +1,17 @@
 //! Copies the built web app into `OUT_DIR/app`, where `include_dir!`
 //! compiles it into the binary (src/assets.rs).
 //!
-//! The app is the one TypeScript app of `involve-py/ui/app`: the Python
-//! server serves it from disk, this crate from the binary, and there is one
-//! source of it.  It is built by npm, not by cargo: `involve/tools/build-app.sh`
-//! runs `npm ci && npm run build` there with the nix nodejs (README).  A
-//! cargo build must not need node, so when no build is found the binary is
-//! made without the app and serves the placeholder page the Python server
-//! serves without one (`app.py`), and this script says so as a cargo
-//! warning.
+//! The app is the TypeScript app in `ui/` (its README).  It is built by
+//! npm, not by cargo: `tools/build-app.sh` runs `npm ci && npm run build`
+//! there with the nix nodejs.  A debug build must not need node, so when no
+//! build is found it is made without the app, serves a placeholder page,
+//! and this script says so as a cargo warning.  A release build without the
+//! app would ship a viewer that shows nothing, so it fails instead, naming
+//! the script to run.
 //!
 //! Where the build is read from: `INVOLVE_APP_DIST` if set, else
-//! `../../../involve-py/ui/app/dist` from this crate.  The copy is
-//! byte for byte and in a fixed order, so the same dist gives the same
-//! binary.
+//! `../../ui/dist` from this crate.  The copy is byte for byte and in a
+//! fixed order, so the same dist gives the same binary.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -42,7 +40,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=INVOLVE_APP_DIST");
     let dist = match std::env::var_os("INVOLVE_APP_DIST") {
         Some(p) => PathBuf::from(p),
-        None => manifest.join("../../../involve-py/ui/app/dist"),
+        None => manifest.join("../../ui/dist"),
     };
     // A directory: cargo re-runs this script when anything under it changes
     // (a rebuild of the app), or when it appears.
@@ -54,11 +52,17 @@ fn main() {
     if dist.join("index.html").is_file() {
         let n = copy_tree(&dist, &out).expect("copy the app's dist");
         println!("cargo:rustc-env=INVOLVE_APP_FILES={n}");
+    } else if std::env::var("PROFILE").as_deref() == Ok("release") {
+        panic!(
+            "the web app is not built ({}): a release binary must carry it - run tools/build-app.sh first \
+             (or set INVOLVE_APP_DIST to a built dist)",
+            dist.display()
+        );
     } else {
         println!("cargo:rustc-env=INVOLVE_APP_FILES=0");
         println!(
             "cargo:warning=the web app is not built ({}): `involve serve` will serve a placeholder page; \
-             run involve/tools/build-app.sh first",
+             run tools/build-app.sh first",
             dist.display()
         );
     }

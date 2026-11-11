@@ -2,8 +2,8 @@
 //! route-level cords (end, via, wrap and drum nodes), stepped by backward
 //! Euler with a semi-smooth Newton solve, a predictor, a line search, step
 //! halving, `GAP_HOLD` and the singular-pivot fallback.  The translation of
-//! `involve-py/involve/tendon.py`, rung by rung as its design record
-//! (`involve-py/docs/INVOLVE-GOAL.md`) explains each fix.
+//! the Python engine's `involve/tendon.py`, rung by rung as its design record
+//! (the Python engine's design record) explains each fix.
 //!
 //! - [`model`]: the scene made a model (`TendonSolver.__init__`,
 //!   `_compile`): bodies, coordinates and masses, drives, slide friction,

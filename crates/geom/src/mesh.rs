@@ -1,5 +1,5 @@
 //! Exact point-to-mesh and segment-to-mesh queries in float64:
-//! `involve-py/involve/proximity.py`'s `MeshQuery` (closest point, signed
+//! the Python engine's `involve/proximity.py`'s `MeshQuery` (closest point, signed
 //! distance by angle-weighted pseudo-normals, ray-parity containment,
 //! Moller-Trumbore segment crossings), `design.segment_hits_chunked` and
 //! `tendon.RouteMonitor._inside`, the queries the tendon mode's start

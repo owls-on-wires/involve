@@ -1,5 +1,5 @@
 //! The tendon mode's model of a scene: `TendonSolver.__init__` and
-//! `_compile` / `_lay` of `involve-py/involve/tendon.py`.
+//! `_compile` / `_lay` of the Python engine's `involve/tendon.py`.
 //!
 //! Bodies on tier-1 joints, one coordinate each (a slide's travel along its
 //! axis in m, a hinge's angle about its axis through its position in rad,
@@ -300,7 +300,7 @@ impl LoadTable {
 
 fn not_ported(what: &str) -> Error {
     Error::NotPorted(format!(
-        "{what}: not in the Rust engine (no scene of the reference set uses it; involve-py/RUST-GOAL.md, rung R.4)"
+        "{what}: not in this engine (no scene of the reference set uses it; phase R's rung R.4, CHANGELOG.md)"
     ))
 }
 

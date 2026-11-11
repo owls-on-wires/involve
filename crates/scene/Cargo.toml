@@ -3,6 +3,7 @@ name = "involve-scene"
 description = "Read and write Involve's scene format, versions 1 to 3 (Involve, RUST-GOAL.md)"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
@@ -10,3 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+
+[dev-dependencies]
+# Where the reference set is (rung V.0: one helper for every test).
+involve-testkit.workspace = true

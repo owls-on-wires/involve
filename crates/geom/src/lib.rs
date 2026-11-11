@@ -3,9 +3,9 @@
 //! lengths and their Jacobians; the mesh hierarchy and the exact queries the
 //! checks and monitors use (closest point, inside or outside, segment
 //! against mesh).  A function-for-function port of the geometry of
-//! `involve-py/involve/tendon.py` and of `proximity.py`'s `MeshQuery`
-//! (rung R.2 of `involve-py/RUST-GOAL.md`), tested against Python's own
-//! answers on random inputs (`involve-py/tools/geom_oracle.py`) at 1e-12
+//! the Python engine's `involve/tendon.py` and of `proximity.py`'s `MeshQuery`
+//! (rung R.2 of phase R, CHANGELOG.md), tested against Python's own
+//! answers on random inputs (the Python engine's `tools/geom_oracle.py`) at 1e-12
 //! relative and its Jacobians against central differences.
 //!
 //! - [`num`]: three-vectors and 3 x 3 matrices, summed in NumPy's order, and

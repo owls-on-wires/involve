@@ -3,7 +3,7 @@
 //! reference set's T2 and L5 scenes (mk2 as exported for its runs, the
 //! 218 k-face drum included) and T1's boxes, Python's answers on 10^4
 //! random points and 10^4 random segments of each kind
-//! (`involve-py/tools/geom_oracle.py`): the build (winding, r_small, the
+//! (the Python engine's `tools/geom_oracle.py`): the build (winding, r_small, the
 //! small / big split, the pseudo-normals), `query` at two reaches (the face
 //! equal; the signed distance, closest point and direction within 1e-12),
 //! the route monitor's inside test and `contains` (equal), and the
@@ -60,10 +60,16 @@ fn mesh_queries_equal_meshquery() {
     let mut timing = Vec::new();
     for m in meshes {
         let name = g(m, "name").as_str().unwrap();
-        let src = g(m, "source").as_str().unwrap();
-        let data = std::fs::read(src).unwrap_or_else(|e| panic!("{src}: {e}"));
-        assert_eq!(sha256(&data), g(m, "sha256").as_str().unwrap(), "{src} changed since the oracle was made");
-        let mesh = load_stl(src).expect("the STL loads");
+        // relative to the reference set's root (rung V.0)
+        let src = involve_testkit::reference_dir().join(g(m, "source").as_str().unwrap());
+        let data = std::fs::read(&src).unwrap_or_else(|e| panic!("{}: {e}", src.display()));
+        assert_eq!(
+            sha256(&data),
+            g(m, "sha256").as_str().unwrap(),
+            "{} changed since the oracle was made",
+            src.display()
+        );
+        let mesh = load_stl(&src).expect("the STL loads");
         let t0 = std::time::Instant::now();
         let mq = MeshQuery::from_arrays(&mesh.vertices, &mesh.faces);
         let t_build = t0.elapsed().as_secs_f64();

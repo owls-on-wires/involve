@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # The release binaries, built from a git ref (a tag) in a clean tree of
-# their own (rung R.8; RUST-GOAL.md, ground rule 6 and the R.8 ladder row).
+# their own (rung R.8 of phase R; CHANGELOG.md).
 #
 #   tools/release.sh [REF] [OUT]          REF: a tag or commit (default HEAD)
 #
 # What it does, for each target this machine can build (TARGETS, default
 # the two Linux ones):
-#   1. `git archive REF involve involve-py/ui/app`: the committed sources and
-#      nothing else (no target/, no node_modules/, no stray file) into a
+#   1. `git archive REF` of this repository's folder: the committed sources
+#      and nothing else (no target/, no node_modules/, no stray file) into a
 #      fresh folder;
-#   2. the web app built there (`npm ci && npm run build`: the lock file
+#   2. the web app built there (ui/: `npm ci && npm run build`, the lock file
 #      decides every package), which the viewer crate compiles in;
 #   3. `cargo build --release --locked -p involve --no-default-features`
 #      for the target, statically linked (+crt-static against glibc's
@@ -31,30 +31,34 @@
 # it; another channel can give other bytes, never other numbers than its
 # libm's.
 #
-# What it cannot build here, and CI does (.github/workflows/involve.yml):
+# What it cannot build here, and CI does (.github/workflows/ci.yml):
 # macOS arm64 (Apple's linker and SDK) and Windows x86-64 (MSVC's linker
 # and static CRT).  Both are type-checked here by `cargo check --target`
-# with rustup's std for them (RUST-GOAL.md's R.8 record).
+# with rustup's std for them (phase R's record, CHANGELOG.md).
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # involve/
 repo="$(git -c safe.directory='*' -C "$here" rev-parse --show-toplevel)"
 ref="${1:-HEAD}"
 commit="$(git -c safe.directory='*' -C "$repo" rev-parse --short=12 "$ref^{commit}")"
-out="${2:-$repo/involve-py/out/rust/release/$commit}"
+# this folder's place in its repository ("" once it is a repository of its
+# own, "involve/" while it sits inside the workspace's)
+prefix="$(git -c safe.directory='*' -C "$here" rev-parse --show-prefix)"
+out="${2:-$here/out/release/$commit}"
 targets="${TARGETS:-x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu}"
 work="$(mktemp -d "${TMPDIR:-/tmp}/involve-release.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 src="$work/src"
 mkdir -p "$src" "$out"
 echo "release of $ref ($commit) in $src"
-git -c safe.directory='*' -C "$repo" archive "$ref" involve involve-py/ui/app | tar -x -C "$src"
-version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$src/involve/Cargo.toml" | head -1)"
+git -c safe.directory='*' -C "$repo" archive "$ref" "${prefix:-.}" | tar -x -C "$src"
+root="$src/${prefix%/}"
+version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)"
 
 # the web app (node from the caller's PATH, else nixpkgs')
 if command -v npm >/dev/null 2>&1; then
-    (cd "$src/involve-py/ui/app" && npm ci --no-audit --no-fund --loglevel=error && npm run build >/dev/null)
+    (cd "$root/ui" && npm ci --no-audit --no-fund --loglevel=error && npm run build >/dev/null)
 else
-    nix-shell -p nodejs --run "cd '$src/involve-py/ui/app' && npm ci --no-audit --no-fund --loglevel=error && npm run build >/dev/null"
+    nix-shell -p nodejs --run "cd '$root/ui' && npm ci --no-audit --no-fund --loglevel=error && npm run build >/dev/null"
 fi
 
 cargo_home="${CARGO_HOME:-$HOME/.cargo}"
@@ -62,15 +66,15 @@ for target in $targets; do
     case "$target" in
         x86_64-unknown-linux-gnu) shell=nix/static-x86_64.nix; run="" ;;
         aarch64-unknown-linux-gnu) shell=nix/static-aarch64.nix; run="qemu-aarch64" ;;
-        *) echo "release.sh: $target is CI's to build (.github/workflows/involve.yml)" >&2; exit 64 ;;
+        *) echo "release.sh: $target is CI's to build (.github/workflows/ci.yml)" >&2; exit 64 ;;
     esac
     tv="${target//-/_}"
     # the target's rustflags, added to .cargo/config.toml's (cargo joins the arrays)
     # (TOML literal strings, in single quotes: they pass the two shells' quoting)
     flags="['-C','target-feature=+crt-static','-L','native=\$GLIBC_STATIC','--remap-path-prefix=$src=/involve-src','--remap-path-prefix=$cargo_home=/cargo']"
-    nix-shell "$src/involve/$shell" --run "
+    nix-shell "$root/$shell" --run "
         set -euo pipefail
-        cd '$src/involve'
+        cd '$root'
         INVOLVE_GIT_COMMIT=$commit cargo build --release --locked -p involve --no-default-features \
             --target $target --config \"target.$target.rustflags=$flags\"
         b=target/$target/release/involve

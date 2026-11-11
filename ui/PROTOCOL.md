@@ -25,7 +25,7 @@ version, a corrupt file) is 422 with the reader's message as `detail`.
 | `GET /api/events?run=ID` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv |
 | `GET /api/summary?run=ID` | summary.md, text |
 | `GET /api/docs` | the generated OpenAPI page |
-| `GET /` | the web app (`ui/app/dist`), or a placeholder if it is not built |
+| `GET /` | the web app (`ui/dist`, compiled into the binary), or a placeholder if it is not built |
 
 ### The scene summary (`/api/run`)
 
