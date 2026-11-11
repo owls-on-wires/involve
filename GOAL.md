@@ -106,7 +106,7 @@ outside this folder for it.
 | **N.2** | The file tree (details below) | Each criterion of *N.2* below; e2e over a root of nested folders, a container, a scene alone and an unreadable run; the VS Code extension's e2e still passes |
 | **N.3** | Cords as rope (details below) | Each criterion of *N.3* below; the frame rate on the largest run within 10 % of today's (`out/e2e/e2e.json`); the first-chunk budget holds; golden and `v_reference` unchanged |
 
-| **N.4** | The five shipped examples render properly, as scenes and as runs (details below) | Each criterion of *N.4* below; an e2e test opens all ten (five `.iscene`, five `.isim`) and holds each to what it should show |
+| **N.4** | The five shipped examples render properly, as scenes and as runs (details below) | Each criterion of *N.4* below; an e2e test opens all ten (five `.iscene`, five `.isim`) and holds each to what it should show **Passed 2026-11-11** (1e44e1f, this record): a tendon scene alone lists and draws its cords as laid (equal to a run's first frame to 1e-12 m); `/api/nodes` added; mesh-less bodies drawn from the scene (wraps, drums, knots, rings, markers sized to their mechanism); the no-load legend; `e2e/examples.spec.ts` 12 tests (the ten, the drum paying out, faults close up); vitest 27, e2e 36 passed; golden and the 150 `v_reference` responses unchanged (none moved); gate 707 s; faults still small at the home view (owner, item 12) |
 
 | **N.5** | The UI audit: everything in the viewer exercised on the new examples; a report of bugs, usability and performance faults, and the necessary features that are missing (details below) | The report exists with its coverage table complete, every finding reproducible from what it records; the owner has ruled on each proposed feature |
 | **N.6** | The audit acted on: every bug, usability and performance finding fixed or deferred by the owner; every approved feature built | Each finding closed with its test or its ruling; a second, independent pass over the coverage table finds nothing of severity "broken" or "blocks a task" |
@@ -591,6 +591,16 @@ Open:
     the report exists.
 11. **The settings list and the two themes** (N.7): the list above is a
     proposal; say what is missing or unwanted.
+12. **The faults example at the home view** (N.4, fault 4). After N.4
+    every body of it is drawn (its post, its hole, its knots, its masses)
+    and each set-up reads close up (`out/next/N.4/after/
+    faults.isim_closeup_*.png`), but at the home view its five set-ups,
+    each 0.1-0.4 m, sit over 2.5 m and are each a few dozen pixels
+    across. Default: leave it; the example is the smoke test's scene, its
+    run is a golden run, and its point is the six events on the timeline,
+    which read. Alternatives: a smaller faults scene for `examples/`
+    only (the smoke scene and its golden run kept), or a "fit to the
+    selected body" view control (an N.5 candidate).
 
 ## Stop conditions
 
@@ -781,3 +791,109 @@ design check's refusal and the run's events are things a maker would
 do; runs are cached on the packed scene's bytes and the binary's (a run
 is deterministic; a rerun differs only in `summary.md`'s wall time), so
 the screenshots, keyed on the `.isim`, are not retaken.
+
+### 2026-11-11 - N.4 passed: the shipped examples drawn properly
+
+Built (1e44e1f): the four faults of *N.4*, each fixed where it lived.
+
+1. **A scene alone shows no cords: fixed in the server.** Confirmed as
+   read: a tendon scene keeps its cords in `tendons.cables`, and both the
+   summary of a scene alone and its `/api/runs` entry read the top-level
+   `cables`, empty in such a scene. Now a scene whose `solver.mode` is
+   "tendon" lists `tendons.cables` in order, each with its diameter and
+   break load, and its `route` is the polyline a run of it holds at its
+   first frame, from the tendon mode's own model and route geometry at
+   the coordinates a run starts from (`crates/viewer/src/lay.rs`; the
+   viewer crate now depends on `involve-tendon`, already in the binary).
+   A scene the model refuses (a moving body with no mass: finding 2 of
+   N.0 shows `check` passes such a scene) is sketched through its
+   nodes' points rather than refused. `crates/viewer/tests/
+   tendon_scenes.rs` holds the five shipped scenes and the five T1 smoke
+   scenes alone to their runs' first frames, to 1e-12 m. **Frozen
+   responses moved: none.** The 150 responses of `v_reference` are of
+   five runs (capstan, cascade, faults, mk2_cycle, r4), no scene alone
+   among them; a run's cords are its trajectory meta's and their `route`
+   stays null. What changed in protocol 1's answers is a tendon scene
+   alone's `/api/run` (its `cables`) and its `/api/runs` entry (its
+   `cables` count), as *N.4* allowed; written into `ui/PROTOCOL.md`.
+2. **Bodies are dots: fixed in the viewer**, by owner's default 8 (the
+   shipped scenes keep no meshes). A new endpoint, `/api/nodes`, gives
+   each tendon cord's nodes in their bodies' frames (the scene's fields,
+   a wrap's or drum's basis as the solver takes it, a drum's take-off
+   angle at the lay); `ui/src/glyphs.ts` (pure, 8 vitest tests) plans
+   what a mesh-less body is drawn as: a wrap or drum as a see-through
+   cylinder (opacity 0.28) with a dashed outline at the node's radius
+   less half the cord - a drum spanning its winding at the lay, padded
+   two cord diameters, widened to the take-offs the run's frames show,
+   its anchor's line solid so it is seen to turn - a cord's end as a
+   knot, a hole as a ring round its normal, a moving body as a marker at
+   its centre of mass, a fixed body with nodes by its nodes alone (the
+   dots at the origin of faults' Top, Post, Plate and Anchor were in the
+   wrong place: their cords end metres away). Sizes: a marker 4 % of its
+   mechanism's scale, the diagonal of the box round the nodes and moving
+   bodies of the bodies its cords join (capstan 0.2 m, hang 0.4 m, a
+   faults set-up 0.1-0.4 m), not 1 % of the whole scene's. The framing
+   (refit) now holds these glyphs and, for a scene alone, its cords as
+   laid; it held only meshes before, so a scene alone with one small
+   mesh (stop) was fitted to that mesh and lost its tether.
+3. **The legend's nonsense: fixed.** A run whose peak tension is at or
+   under the scale's floor (`MIN_SCALE_N`, 1e-9 N) shows "No cord
+   carries load in this run: every cord is slack throughout." with the
+   slack swatch and no bar or ticks (`hasLoad` in `tension.ts`).
+4. **Faults, looked at again.** Before: four grey dots at the origin
+   (the fixed bodies), dots 25 mm across on a 2.5 m floor. After: each
+   set-up drawn (the post's wrap, the plate's hole, every knot and
+   mass), legible close up; at the home view still five small groups,
+   each a few dozen pixels. The owner's judgment is asked (*For the
+   owner*, item 12) rather than the example changed: its scene is the
+   smoke test's and its run a golden run.
+
+Also found and fixed: `window.__involve.state().complete` stayed false
+for a scene alone (nothing to load), which hung N.0's gallery script;
+it is true once a scene alone is open. Found and left: a wrap is still
+drawn through its two tangent points and marker, so the cord makes
+chords across the drawn wrap (the capstan's "roof" now sits inside the
+post's circle), and a drum's wound turns are not drawn - both N.3's; a
+tendon event's cable part stays in `where` (`/api/events` matches the
+particle cables only, "ported as it is") - changing it would move
+faults' frozen events response; the cord on a home-view screenshot of
+`hang` is a dim 1-pixel line (the true-diameter tube is sub-pixel), as
+before - N.5's to judge.
+
+The e2e test (`ui/e2e/examples.spec.ts`, 12 tests, 25 s): each of the
+ten opens with no error and a clean console; the cords listed, the
+info panel's count and the picker's are the scene's (`involve unpack`'s
+scene.json, not the server); a scene alone draws segments for every
+cord; every wrap and drum node has its body's mesh or the glyph drawn
+from it, at the node's radius less half the cord, with lit pixels at
+the node on screen; stop's legend says no cord carries load and prints
+no `e-9`. The runs are made by the suite with the binary. Two more: the
+drum's take-off moves 2.4 mm along its axis over the run (two turns at
+pitch 1.2 mm) and stays inside the drawn drum, pictured close up at the
+start, middle and end; faults' five set-ups pictured close up.
+
+**Screenshots**, before (the 1.0.0 viewer, binary at e32d0a1) and after,
+1400 x 900, the same script (`out/next/N.4/shots.mjs`): each scene
+alone at its lay and each run at its first, middle and last frame,
+`out/next/N.4/before/` and `out/next/N.4/after/` (`<name>.iscene_f0.png`,
+`<name>.isim_f<i>.png`), the close-ups in `after/` beside them. Against
+`examples/README.md`'s "what a run shows": capstan - the post is drawn
+and the cord's two sides carry different colours (2.54 N against about
+1 N on the scale; the hover names each), but the heavier mass sinks
+1.5 mm over the run (`tendon.npz` q), which the home view does not
+show - zoomed in it does; hang - the mass
+hangs on a loaded cord (its stretch, under a millimetre, is not seen at
+this scale); drum - the drum is drawn and, close up, the take-off moves
+along it as it pays out; stop - the slide rests on the stop, the slack
+tether drawn in the slack colour and the legend saying so; faults - six
+events on the timeline, each set-up drawn (close up). Each sentence is
+something a person can see, with the zoom where the motion is small
+(capstan's sinking and hang's stretch are under 2 mm in 0.2-0.4 m).
+
+Numbers: the gate 707 s (fmt, clippy both feature sets, doc, the fast
+tier, the full tier 61 test binaries 283 passed 0 failed with the golden
+digests and `every_v_response`, the app, the release build, vitest 27,
+e2e 36 passed in 3.8 min); frame rate on r4 unchanged in kind (5.9 /
+7.4 / 7.5 frames a second at the three detail levels, SwiftShader);
+`api` and `scene_mutate` fuzzed 90 s each with `/api/nodes` and the lay
+added, no crash (362,278 and 6,671 runs).
