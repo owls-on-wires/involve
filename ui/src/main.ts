@@ -10,7 +10,8 @@ import { FrameStore } from "./frames";
 import { SPEEDS, TimeAxis, defaultSpeed, eventTolerance } from "./playback";
 import { planGlyphs } from "./glyphs";
 import { NO_LOAD_TEXT, SLACK_COLOUR, SLACK_FRACTION, formatNewtons, hasLoad } from "./tension";
-import { Viewer, type ClipMode } from "./viewer";
+import { canCarry, defaultReference, describe, fmtMm, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
+import { Viewer } from "./viewer";
 
 // Meshes fetched at once: the server decimates a big STL on first request
 // (seconds for r4's drum), so a few in parallel keep the rest coming.
@@ -21,6 +22,8 @@ const MESH_PARALLEL = 3;
 const DETAIL_FRACTIONS = [1, 0.4, 0.1] as const;
 // Shift + arrow steps this many frames.
 const BIG_STEP = 10;
+// The section's "move" slider: this many steps over its range.
+const OFFSET_STEPS = 1000;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const e = document.getElementById(id);
@@ -145,7 +148,10 @@ function fillBodyList(run: RunSummary): void {
     cb.type = "checkbox";
     cb.checked = true;
     cb.title = "show / hide";
-    cb.addEventListener("change", () => viewer.setBodyVisible(i, cb.checked));
+    cb.addEventListener("change", () => {
+      viewer.setBodyVisible(i, cb.checked);
+      syncSection(); // the section's range is over what is visible
+    });
     const sw = document.createElement("div");
     sw.className = "component-color";
     sw.style.background = b.colour;
@@ -314,6 +320,7 @@ async function openRun(id: string, frame = 0): Promise<void> {
       if (store.complete && S.ready && !viewer.cameraTouched) {
         viewer.refit(extentFrames());
         viewer.home();
+        syncSection(); // the range, over the whole stroke now in
       }
       if (S.want !== S.frame && store.has(S.want)) show(S.want);
       renderTimeline();
@@ -331,9 +338,11 @@ async function openRun(id: string, frame = 0): Promise<void> {
     }
   }
   viewer.load(run, first);
+  fillSectionRefs();
   const nd = await nodes;
   if (gen !== S.generation) return;
   viewer.setGlyphs(glyphPlan(run, nd), run.cables.map((c) => c.diameter ?? 0));
+  syncSection();
   S.simTime = S.axis ? S.axis.time(S.frame) : 0;
   fillBodyList(run);
   fillLegend(run);
@@ -444,6 +453,7 @@ function loadMeshes(run: RunSummary, gen: number): void {
         viewer.refit(extentFrames());
         viewer.homeIfUntouched();
         viewer.setFrame(S.store?.frames[S.frame] ?? null);
+        syncSection(); // the range, over the meshes now in
         if (failed) status(`${failed} mesh(es) not loaded: see the body list`, true);
       }
       renderInfo();
@@ -698,19 +708,7 @@ function setupControls(): void {
   });
   $<HTMLInputElement>("edges").addEventListener("change", (e) => viewer.setEdges((e.target as HTMLInputElement).checked));
 
-  const clipMode = $<HTMLSelectElement>("clipMode");
-  const angle = $<HTMLInputElement>("clipAngle");
-  const offset = $<HTMLInputElement>("clipOffset");
-  const clip = (): void => {
-    const mode = clipMode.value as ClipMode;
-    viewer.setClip(mode, Number(angle.value), Number(offset.value));
-    for (const el of document.querySelectorAll<HTMLElement>(".clipOnly")) el.hidden = mode === "off";
-    angle.parentElement!.hidden = mode !== "lengthwise";
-    $("clipAngleVal").textContent = `${angle.value} deg`;
-    $("clipOffsetVal").textContent = `${Math.round(Number(offset.value) * 100)}%`;
-  };
-  for (const el of [clipMode, angle, offset]) el.addEventListener("input", clip);
-  clip();
+  setupSection();
 
   const thick = $<HTMLInputElement>("thickness");
   const th = (): void => {
@@ -725,7 +723,7 @@ function setupControls(): void {
 
   window.addEventListener("keydown", (ev) => {
     const t = ev.target as HTMLElement;
-    if (t instanceof HTMLInputElement && t.type === "text") return;
+    if (t instanceof HTMLInputElement && (t.type === "text" || t.type === "number")) return;
     if (t instanceof HTMLSelectElement) return;
     const big = ev.shiftKey ? BIG_STEP : 1;
     if (ev.key === "ArrowLeft") step(-big);
@@ -736,6 +734,105 @@ function setupControls(): void {
     else return;
     ev.preventDefault();
   });
+}
+
+// ---- the section (section.ts works out the plane; viewer.ts applies it) ------
+
+/** The reference menu for the open run: the world axes, its bodies with
+ *  an axis, the view. */
+function fillSectionRefs(): void {
+  const sel = $<HTMLSelectElement>("clipRef");
+  sel.innerHTML = "";
+  for (const o of referenceOptions(viewer.sectionBodies)) {
+    const el = document.createElement("option");
+    el.value = o.key;
+    el.textContent = o.label;
+    sel.appendChild(el);
+  }
+}
+
+/** The world's up, for the default reference: against gravity. */
+function upOf(run: RunSummary | null): [number, number, number] {
+  const g = run?.gravity ?? [0, 0, 0];
+  const n = Math.hypot(g[0], g[1], g[2]);
+  return n > 0 ? [-g[0] / n, -g[1] / n, -g[2] / n] : [0, 0, 1];
+}
+
+/** The section's controls set from the viewer's settings: the menus, the
+ *  turn, the "move" slider over its range (mm) and the exact offset, the
+ *  checkboxes, the plane's name and the default's reason. */
+function syncSection(): void {
+  const s = viewer.section;
+  const off = s.mode === "off";
+  $<HTMLSelectElement>("clipMode").value = s.mode;
+  for (const el of document.querySelectorAll<HTMLElement>(".clipOnly")) el.hidden = off;
+  $<HTMLSelectElement>("clipRef").value = refKey(s.reference);
+  $("clipAngleRow").hidden = off || s.mode !== "contains";
+  $("clipViewRow").hidden = off || s.reference.kind !== "view";
+  const angle = $<HTMLInputElement>("clipAngle");
+  angle.value = String(s.turnDeg);
+  $("clipAngleVal").textContent = `${s.turnDeg} deg`;
+  const carried = $<HTMLInputElement>("clipCarried");
+  carried.checked = s.carried;
+  carried.disabled = !canCarry(s.reference);
+  $("clipCarriedLabel").classList.toggle("disabled", carried.disabled);
+  $<HTMLInputElement>("clipFlip").checked = s.flip;
+  $<HTMLInputElement>("clipCords").checked = s.cutCords;
+  const slider = $<HTMLInputElement>("clipOffset");
+  const r = viewer.sectionRange();
+  if (r) {
+    // millimetres on the slider; the value set after the bounds, which
+    // clamp it (the setting itself is not clamped: an exact offset typed
+    // past the range stays as typed)
+    const [lo, hi] = [r[0] * 1000, r[1] * 1000];
+    slider.min = String(lo);
+    slider.max = String(hi);
+    slider.step = String((hi - lo) / OFFSET_STEPS || "any");
+    slider.disabled = false;
+  } else slider.disabled = true;
+  slider.value = String(s.offset * 1000);
+  const box = $<HTMLInputElement>("clipOffsetMm");
+  if (document.activeElement !== box) box.value = fmtMm(s.offset);
+  $("clipName").textContent = off ? "" : `The plane: ${describe(s, viewer.sectionBodies)}.`;
+  const d = defaultReference(viewer.sectionBodies, upOf(S.run));
+  $("clipDefault").textContent = off ? "" : `Default axis: ${d.reason}.`;
+}
+
+/** A change from a control (or a test): the viewer told, the controls set
+ *  back from it. */
+function changeSection(c: Partial<SectionSettings>): void {
+  // a reference that cannot be carried is not
+  if (c.reference && !canCarry(c.reference)) c = { ...c, carried: false };
+  viewer.setSection(c);
+  syncSection();
+}
+
+/** A reference from the menu's key; the view is taken now. */
+function referenceOf(key: string): Reference {
+  if (key === "view") return { kind: "view", direction: viewer.viewDirection() };
+  const [kind, k] = key.split(":");
+  return kind === "body" ? { kind: "body", body: Number(k) } : { kind: "world", axis: Number(k) as 0 | 1 | 2 };
+}
+
+function setupSection(): void {
+  $<HTMLSelectElement>("clipMode").addEventListener("change", (e) =>
+    changeSection({ mode: (e.target as HTMLSelectElement).value as SectionMode }),
+  );
+  $<HTMLSelectElement>("clipRef").addEventListener("change", (e) =>
+    changeSection({ reference: referenceOf((e.target as HTMLSelectElement).value), offset: 0 }),
+  );
+  $("clipView").addEventListener("click", () => changeSection({ reference: referenceOf("view") }));
+  $<HTMLInputElement>("clipAngle").addEventListener("input", (e) => changeSection({ turnDeg: Number((e.target as HTMLInputElement).value) }));
+  $<HTMLInputElement>("clipOffset").addEventListener("input", (e) => changeSection({ offset: Number((e.target as HTMLInputElement).value) / 1000 }));
+  $<HTMLInputElement>("clipOffsetMm").addEventListener("change", (e) => {
+    const v = Number((e.target as HTMLInputElement).value);
+    if (Number.isFinite(v)) changeSection({ offset: v / 1000 });
+    else syncSection();
+  });
+  $<HTMLInputElement>("clipCarried").addEventListener("change", (e) => changeSection({ carried: (e.target as HTMLInputElement).checked }));
+  $<HTMLInputElement>("clipFlip").addEventListener("change", (e) => changeSection({ flip: (e.target as HTMLInputElement).checked }));
+  $<HTMLInputElement>("clipCords").addEventListener("change", (e) => changeSection({ cutCords: (e.target as HTMLInputElement).checked }));
+  syncSection();
 }
 
 // ---- the loop ------------------------------------------------------------
@@ -789,7 +886,36 @@ window.__involve = {
     $<HTMLSelectElement>("speed").value = String(i);
   },
   setOpacity: (i: number, o: number) => viewer.setBodyOpacity(i, o),
-  setClip: (m: ClipMode, a = 0, o = 0) => viewer.setClip(m, a, o),
+  // the section, as the panel shows it and as the tests drive it: `ref`
+  // is a reference menu key ("world:2", "body:3", "view")
+  section: () => ({
+    settings: viewer.section, plane: viewer.plane, range: viewer.sectionRange(), centre: viewer.sectionCentre(),
+    framingCentre: viewer.framingCentre, viewDirection: viewer.viewDirection(),
+    label: describe(viewer.section, viewer.sectionBodies), cordsCut: viewer.cordsCut,
+    options: referenceOptions(viewer.sectionBodies).map((o) => ({ key: o.key, label: o.label })),
+    default: defaultReference(viewer.sectionBodies, upOf(S.run)),
+    controls: {
+      mode: $<HTMLSelectElement>("clipMode").value, ref: $<HTMLSelectElement>("clipRef").value,
+      turn: Number($<HTMLInputElement>("clipAngle").value), slider: Number($<HTMLInputElement>("clipOffset").value),
+      sliderMin: Number($<HTMLInputElement>("clipOffset").min), sliderMax: Number($<HTMLInputElement>("clipOffset").max),
+      offsetMm: $<HTMLInputElement>("clipOffsetMm").value, carried: $<HTMLInputElement>("clipCarried").checked,
+      flip: $<HTMLInputElement>("clipFlip").checked, cords: $<HTMLInputElement>("clipCords").checked,
+      name: $("clipName").textContent, defaultText: $("clipDefault").textContent,
+    },
+  }),
+  setSection: (o: Partial<Omit<SectionSettings, "reference">> & { ref?: string }) => {
+    const { ref, ...rest } = o;
+    changeSection(ref !== undefined ? { ...rest, reference: referenceOf(ref) } : rest);
+  },
+  overridePlane: (p: { normal: [number, number, number]; point: [number, number, number] } | null) => viewer.overridePlane(p),
+  lookFrom: (from: [number, number, number], to: [number, number, number]) => viewer.lookFrom(from, to),
+  setBodyVisible: (i: number, on: boolean) => {
+    const cb = document.querySelectorAll<HTMLInputElement>("#bodyList .component-item input[type=checkbox]")[i];
+    if (cb) cb.checked = on;
+    viewer.setBodyVisible(i, on);
+    syncSection();
+  },
+  setCableVisible: (j: number, on: boolean) => viewer.setCableVisible(j, on),
   cablePoint: (j: number, k: number) => {
     const p = viewer.current?.cables[j]?.points;
     return p && 3 * k + 2 < p.length ? viewer.toClient(p[3 * k]!, p[3 * k + 1]!, p[3 * k + 2]!) : null;

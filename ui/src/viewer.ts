@@ -1,5 +1,6 @@
 // The 3-D view: bodies as meshes in their poses, cables as chains of
-// cylinders coloured by tension, an optional section plane.
+// cylinders coloured by tension, an optional section plane (section.ts
+// works out where it goes; this file applies it).
 //
 // The look is the workspace's Serenity STEP viewer's (charts/
 // step_viewer.serenity.html), choice for choice: black background, a 75 deg
@@ -25,13 +26,24 @@ import type { Frame } from "./decode";
 import type { MeshData } from "./decode";
 import { TensionScale, type RGB } from "./tension";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
+import {
+  defaultSettings,
+  sectionPlane,
+  sectionRange,
+  visibleCentre,
+  type Extent,
+  type Plane,
+  type PoseSet,
+  type SectionBody,
+  type SectionSettings,
+} from "./section";
 
 // Serenity's choices (see the header).
 const BACKGROUND = 0x000000;
 const FIT_UNITS = 100;
 const CAMERA_FOV = 75;
 // Serenity's home view direction; the distance is fitted (home()) so the
-// model fills the view whatever its proportions - a blade 10x longer than
+// model fills the view whatever its proportions - a part 10x longer than
 // it is wide, fitted into 100 units along its length, is otherwise a thin
 // stick in the middle of the screen.
 const CAMERA_HOME = new THREE.Vector3(100, 100, 200);
@@ -73,8 +85,11 @@ const GLYPH_GENERATORS = 8;
 const GLYPH_DASHES = 36;
 // Hovering a cable: the nearest segment within this many pixels.
 const HOVER_PIXELS = 8;
-
-export type ClipMode = "off" | "lengthwise" | "across";
+// The section's range and centre (section.ts) are measured over the points
+// of what is drawn for each body; a mesh of more vertices than this is
+// sampled evenly down to it (the extent is then short of the true one by
+// at most the gap between samples, well inside the range's inset).
+const EXTENT_POINTS = 4000;
 
 export interface BodyView {
   info: BodyInfo;
@@ -135,13 +150,24 @@ export class Viewer {
   private touched = false; // the camera was moved by hand since home()
   private up = new THREE.Vector3(0, 0, 1);
   private centre = new THREE.Vector3();
-  private bladeAxis = new THREE.Vector3(0, 0, 1);
-  private bladePoint = new THREE.Vector3();
-  private bladeRange: [number, number] = [-0.5, 0.5];
   readonly clipPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
-  clipMode: ClipMode = "off";
-  clipAngleDeg = 0;
-  clipOffset = 0; // -1..1 of the half-extent across (lengthwise) or along (across) the axis
+  // The section (section.ts): what the user chose, the bodies as the tool
+  // sees them, the stroke's poses it ranges over (refit's samples), each
+  // body's points in its own frame (cached until what is drawn changes),
+  // and the centre of what is visible (cached until that changes).
+  section: SectionSettings = defaultSettings([], [0, 0, 1]);
+  sectionBodies: SectionBody[] = [];
+  private samples: PoseSet[] = [];
+  private extentPoints: (Float32Array | null)[] | null = null;
+  private centreCache: [number, number, number] | null = null;
+  // the range for the settings it was measured with (all but the offset,
+  // the flip and the cords): a slider dragged asks for it every step
+  private rangeCache: { key: string; range: [number, number] | null } | null = null;
+  // the plane as last applied (world, metres), for the panel and the tests
+  plane: Plane | null = null;
+  // tests only: a plane to cut with instead of the settings' (the old cut,
+  // to compare the default against)
+  private override: Plane | null = null;
   thickness = 1;
   showEdges = true;
   current: Frame | null = null;
@@ -242,8 +268,14 @@ export class Viewer {
       this.world.add(object);
       this.bodies.push({ info: b, object, mesh: null, edges: null, material, visible: true, opacity: 1, faces: 0, glyphs: [], glyphMaterials: [] });
     }
+    this.sectionBodies = run.bodies.map((b) => ({ name: b.name, kind: b.kind, axis: b.axis, position: b.position, quaternion: b.quaternion }));
+    // a new mechanism: its own default reference, no offset, not carried;
+    // whether a section is on, and which half and what it cuts, are kept
+    const d = defaultSettings(this.sectionBodies, [this.up.x, this.up.y, this.up.z]);
+    this.section = { ...d, mode: this.section.mode, flip: this.section.flip, cutCords: this.section.cutCords };
+    this.samples = [];
+    this.dropExtent();
     this.frameBounds(run, first);
-    this.findBladeAxis();
     this.setFrame(first);
     this.home();
   }
@@ -289,9 +321,10 @@ export class Viewer {
   }
 
   /** Refit to the meshes once they are in: the bodies' true extent, over
-   *  the given frames (a sample of the run: an extending blade is several
+   *  the given frames (a sample of the run: a telescoping part is several
    *  times longer at the end than at frame 0, and the home view should hold
-   *  the whole stroke), and the cables' points in them. */
+   *  the whole stroke), and the cables' points in them.  The same frames
+   *  are the section's stroke (its range and centre). */
   refit(frames: Frame[]): void {
     // a drum drawn from the scene first widened to the run's take-offs, so
     // the box holds it
@@ -318,29 +351,116 @@ export class Viewer {
     // a cord's end on a body that has no mesh)
     if (!frames.length) for (const c of this.cableInfo) for (const p of c.route ?? []) box.expandByPoint(v.set(...p));
     if (!box.isEmpty()) this.fit(box);
-    this.findBladeAxis();
+    this.samples = frames.map((f) => this.posesOf(f));
+    this.dropExtent();
+    this.updateClip();
+  }
+
+  /** The framing's centre (world, metres): the middle of the box the home
+   *  view fits (the bodies and cords over the stroke). */
+  get framingCentre(): [number, number, number] {
+    return [this.centre.x, this.centre.y, this.centre.z];
   }
 
   get cameraTouched(): boolean {
     return this.touched;
   }
 
-  /** The blade axis: the slide axis of the sections (the bodies that slide
-   *  along it), turned into the world by the body's initial orientation;
-   *  without a sliding body, the scene's up. */
-  private findBladeAxis(): void {
-    const slide = this.bodies.find((b) => b.info.kind === "slide" && b.info.axis);
-    if (slide && slide.info.axis) {
-      this.bladeAxis.set(...slide.info.axis).applyQuaternion(new THREE.Quaternion(...slide.info.quaternion)).normalize();
-    } else {
-      this.bladeAxis.copy(this.up);
+  /** Every body frame's pose (origin, orientation) at a frame, or as
+   *  drawn now (null): what section.ts places a plane and measures by.  A
+   *  body's object sits at its com (the trajectory's X), so its frame's
+   *  origin is X - Q com. */
+  private posesOf(f: Frame | null): PoseSet {
+    const q = new THREE.Quaternion();
+    const x = new THREE.Vector3();
+    return this.bodies.map((b, i) => {
+      if (f) {
+        x.fromArray(f.X, 3 * i);
+        q.fromArray(f.Q, 4 * i);
+      } else {
+        x.copy(b.object.position);
+        q.copy(b.object.quaternion);
+      }
+      const c = new THREE.Vector3(...(b.info.com ?? [0, 0, 0])).applyQuaternion(q);
+      return { origin: [x.x - c.x, x.y - c.y, x.z - c.z], q: [q.x, q.y, q.z, q.w] };
+    });
+  }
+
+  /** What is drawn changed (a mesh in, a glyph widened): the section's
+   *  points and centre are measured again when next asked for. */
+  private dropExtent(): void {
+    this.extentPoints = null;
+    this.centreCache = null;
+    this.rangeCache = null;
+  }
+
+  /** Each body's points in its own frame (section.ts's Extent): the
+   *  vertices of its mesh and glyphs, sampled down to EXTENT_POINTS. */
+  private extent(): Extent {
+    if (!this.extentPoints) {
+      this.extentPoints = this.bodies.map((b) => {
+        const all: number[] = [];
+        const com = b.info.com ?? [0, 0, 0];
+        const walk = (o: THREE.Object3D, m: THREE.Matrix4): void => {
+          for (const c of o.children) {
+            c.updateMatrix();
+            const cm = new THREE.Matrix4().multiplyMatrices(m, c.matrix);
+            if (c instanceof THREE.Mesh || c instanceof THREE.LineSegments) {
+              const pos = (c.geometry as THREE.BufferGeometry).getAttribute("position");
+              if (pos) {
+                const v = new THREE.Vector3();
+                const stride = Math.max(1, Math.ceil(pos.count / EXTENT_POINTS));
+                for (let k = 0; k < pos.count; k += stride) {
+                  v.fromBufferAttribute(pos, k).applyMatrix4(cm);
+                  // the object's frame is the body's moved by -com
+                  all.push(v.x + com[0], v.y + com[1], v.z + com[2]);
+                }
+              }
+            }
+            walk(c, cm);
+          }
+        };
+        walk(b.object, new THREE.Matrix4());
+        return all.length ? Float32Array.from(all) : null;
+      });
     }
-    this.bladePoint.copy(this.centre);
-    // the model's extent along the axis, from the bodies' positions and the
-    // centre (good enough for the "across" slider's range)
-    const half = this.size / 2;
-    this.bladeRange = [-half, half];
-    this.updateClip();
+    return { points: this.extentPoints, visible: this.bodies.map((b) => b.visible) };
+  }
+
+  /** The stroke the section ranges over: refit's frames, or the bodies as
+   *  drawn now (a scene alone, or before the run is in). */
+  private stroke(): PoseSet[] {
+    return this.samples.length ? this.samples : [this.posesOf(null)];
+  }
+
+  /** The centre of what is visible over the stroke (a world or view
+   *  reference's plane goes through it); the framing's centre when
+   *  nothing visible has a point. */
+  sectionCentre(): [number, number, number] {
+    if (!this.centreCache) {
+      const c = visibleCentre(this.stroke(), this.extent());
+      this.centreCache = c ?? [this.centre.x, this.centre.y, this.centre.z];
+    }
+    return this.centreCache;
+  }
+
+  /** The "move" range (metres from offset 0 along the plane's normal), or
+   *  null when nothing visible has a point. */
+  sectionRange(): [number, number] | null {
+    const s = this.section;
+    if (s.mode === "off") return null;
+    const key = JSON.stringify([s.mode, s.reference, s.turnDeg, s.carried]);
+    if (this.rangeCache?.key !== key) {
+      this.rangeCache = { key, range: sectionRange(s, this.sectionBodies, this.stroke(), this.extent(), this.sectionCentre()) };
+    }
+    return this.rangeCache.range;
+  }
+
+  /** The direction the camera looks, in the world (scene metres' frame). */
+  viewDirection(): [number, number, number] {
+    const d = this.camera.getWorldDirection(new THREE.Vector3());
+    d.applyQuaternion(this.root.quaternion.clone().invert());
+    return [d.x, d.y, d.z];
   }
 
   home(): void {
@@ -364,6 +484,7 @@ export class Viewer {
     const b = this.bodies[index];
     if (!b) return;
     this.dropMesh(b);
+    this.dropExtent();
     const geom = new THREE.BufferGeometry();
     geom.setAttribute("position", new THREE.BufferAttribute(data.vertices, 3));
     geom.setIndex(new THREE.BufferAttribute(data.faces, 1));
@@ -408,6 +529,7 @@ export class Viewer {
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), b.material);
     b.object.add(mesh);
     b.mesh = mesh;
+    this.dropExtent();
     this.needsRender = true;
   }
 
@@ -420,7 +542,8 @@ export class Viewer {
     this.diameters = diameters;
     for (const b of this.bodies) this.dropGlyphs(b);
     for (const g of plan.glyphs) this.addGlyph(g);
-    this.needsRender = true;
+    this.dropExtent();
+    this.updateClip();
   }
 
   private dropGlyphs(b: BodyView): void {
@@ -546,6 +669,7 @@ export class Viewer {
         });
         b.glyphs = b.glyphs.filter((x) => x !== entry);
         this.addGlyph(w);
+        this.dropExtent();
       }
     }
   }
@@ -574,7 +698,11 @@ export class Viewer {
     if (!b) return;
     b.visible = on;
     b.object.visible = on;
-    this.needsRender = true;
+    // what is visible moved: a world or view reference's centre with it,
+    // and the range
+    this.centreCache = null;
+    this.rangeCache = null;
+    this.updateClip();
   }
 
   setBodyOpacity(i: number, opacity: number): void {
@@ -607,47 +735,72 @@ export class Viewer {
     this.setFrame(this.current);
   }
 
-  setClip(mode: ClipMode, angleDeg = this.clipAngleDeg, offset = this.clipOffset): void {
-    this.clipMode = mode;
-    this.clipAngleDeg = angleDeg;
-    this.clipOffset = offset;
+  /** Change the section (any of its settings); the plane is placed again. */
+  setSection(s: Partial<SectionSettings>): void {
+    this.section = { ...this.section, ...s };
     this.updateClip();
   }
 
-  /** The section plane in display coordinates.  Lengthwise: a plane
-   *  containing the blade axis, turned about it by the angle, moved across
-   *  it by the offset.  Across: normal to the axis, moved along it.  Only
-   *  the bodies are cut: the cords inside them are the point of cutting. */
+  /** Tests only: cut with this plane (world, metres; the half kept is
+   *  normal . (x - point) <= 0) whatever the settings say; null: the
+   *  settings again. */
+  overridePlane(p: Plane | null): void {
+    this.override = p;
+    this.updateClip();
+  }
+
+  /** The section plane, from the settings (section.ts) at the bodies'
+   *  poses as drawn, into display coordinates.  The bodies are cut, and
+   *  the cords too when asked: by default not, as the cords inside the
+   *  bodies are the point of cutting. */
   private updateClip(): void {
-    const n = new THREE.Vector3();
-    const p = this.bladePoint.clone();
-    if (this.clipMode === "lengthwise") {
-      const ref = Math.abs(this.bladeAxis.x) < 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
-      n.crossVectors(this.bladeAxis, ref).normalize();
-      n.applyAxisAngle(this.bladeAxis, THREE.MathUtils.degToRad(this.clipAngleDeg));
-      p.addScaledVector(n, (this.clipOffset * this.size) / 2);
-    } else {
-      n.copy(this.bladeAxis);
-      const [lo, hi] = this.bladeRange;
-      p.addScaledVector(n, lo + ((this.clipOffset + 1) / 2) * (hi - lo));
+    const on = this.override !== null || this.section.mode !== "off";
+    this.plane = this.override ?? (this.section.mode === "off" ? null : sectionPlane(this.section, this.sectionBodies, this.posesOf(null), this.sectionCentre()));
+    if (on && this.plane) {
+      const n = new THREE.Vector3(...this.plane.normal);
+      const p = new THREE.Vector3(...this.plane.point);
+      this.world.updateMatrixWorld(true);
+      // keep the half on the -n side (three.js keeps where n.x + c > 0)
+      this.clipPlane.setFromNormalAndCoplanarPoint(n.negate(), p).applyMatrix4(this.world.matrixWorld);
     }
-    this.world.updateMatrixWorld(true);
-    // keep the half on the -n side (three.js keeps where n.x + c > 0)
-    this.clipPlane.setFromNormalAndCoplanarPoint(n.negate(), p).applyMatrix4(this.world.matrixWorld);
     for (const b of this.bodies) this.applyClip(b);
+    this.applyCordClip();
     this.needsRender = true;
   }
 
-  private applyClip(b: BodyView): void {
-    const planes = this.clipMode === "off" ? [] : [this.clipPlane];
-    b.material.clippingPlanes = planes;
-    b.material.needsUpdate = true;
-    for (const m of b.glyphMaterials) {
-      m.clippingPlanes = planes;
-      m.needsUpdate = true;
+  /** Whether a plane is cutting now. */
+  private get cutting(): boolean {
+    return this.plane !== null && (this.override !== null || this.section.mode !== "off");
+  }
+
+  /** The cords' materials cut too, when the section says so. */
+  private applyCordClip(): void {
+    const planes = this.cutting && this.section.cutCords ? [this.clipPlane] : [];
+    for (const o of [this.cables, this.cableLines]) {
+      if (!o) continue;
+      const m = o.material as THREE.Material;
+      if ((m.clippingPlanes?.length ?? 0) !== planes.length) {
+        m.clippingPlanes = planes;
+        m.needsUpdate = true;
+      }
     }
-    if (b.edges) {
-      const m = b.edges.material as THREE.LineBasicMaterial;
+  }
+
+  /** For the tests: whether the cords' materials carry the plane. */
+  get cordsCut(): boolean {
+    const m = this.cables?.material as THREE.Material | undefined;
+    return (m?.clippingPlanes?.length ?? 0) > 0;
+  }
+
+  private applyClip(b: BodyView): void {
+    const planes = this.cutting ? [this.clipPlane] : [];
+    const mats: THREE.Material[] = [b.material, ...b.glyphMaterials];
+    if (b.edges) mats.push(b.edges.material as THREE.Material);
+    for (const m of mats) {
+      // the plane is one object moved in place (its uniforms are read every
+      // render); a material is rebuilt only when it gains or loses it - a
+      // carried plane moves every frame
+      if ((m.clippingPlanes?.length ?? 0) === planes.length && m.clippingPlanes?.[0] === planes[0]) continue;
       m.clippingPlanes = planes;
       m.needsUpdate = true;
     }
@@ -670,6 +823,8 @@ export class Viewer {
       }
     });
     this.layCables(f);
+    // a plane carried by its body follows the body's pose
+    if (this.section.mode !== "off" && this.section.carried) this.updateClip();
     this.needsRender = true;
   }
 
@@ -775,6 +930,8 @@ export class Viewer {
     im.instanceMatrix.needsUpdate = true;
     im.instanceColor!.needsUpdate = true;
     this.routeOnly = f === null;
+    // a cable mesh made anew above has no planes yet
+    this.applyCordClip();
   }
 
   get tensionScale(): TensionScale {
@@ -835,6 +992,18 @@ export class Viewer {
     const d = (distance * FIT_UNITS) / this.size;
     this.controls.target.copy(t);
     this.camera.position.copy(t).add(CAMERA_HOME.clone().setLength(d));
+    this.controls.update();
+    this.touched = true;
+    this.needsRender = true;
+  }
+
+  /** For the tests: the camera at a world point looking at another (both
+   *  metres) - put in a section's plane, it sees the plane edge-on. */
+  lookFrom(from: [number, number, number], target: [number, number, number]): void {
+    this.world.updateMatrixWorld(true);
+    const t = new THREE.Vector3(...target).applyMatrix4(this.world.matrixWorld);
+    this.controls.target.copy(t);
+    this.camera.position.copy(new THREE.Vector3(...from).applyMatrix4(this.world.matrixWorld));
     this.controls.update();
     this.touched = true;
     this.needsRender = true;

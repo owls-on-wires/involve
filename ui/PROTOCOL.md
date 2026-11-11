@@ -154,13 +154,17 @@ A cable is a **polyline of m points with its m - 1 segment tensions**
 point (`states` names them; 0 where a source has none). The particle solver
 writes the same m every frame (the cable's particle count); a source whose
 polylines change length from frame to frame (the tendon mode's routes,
-involve/tendon.py, in progress) encodes the same way - each record says its
-own m, which is why records are walked, not indexed by a fixed stride, and
-why the offsets table is there for random access.
+`crates/tendon`: a route's points follow its wraps and drums) encodes the
+same way - each record says its own m, which is why records are walked,
+not indexed by a fixed stride, and why the offsets table is there for
+random access.
 
-`server/frames.py` holds the encoder and the reference decoder
-(`decode_chunk`); the tests decode with it and compare to
-`involve.trajectory.Trajectory.load` to float32.
+`crates/viewer/src/frames.rs` holds the encoder (`encode_chunk`) and
+`ui/src/decode.ts` the app's decoder; `decode.test.ts` builds chunks byte
+for byte as the encoder does, `ui/e2e/server.spec.ts` decodes the
+server's chunks with its own reader and compares them to the run's
+`trajectory.npz`, read directly, to float32, and
+`crates/viewer/tests/v_reference.rs` holds 150 responses byte for byte.
 
 Streaming a finished run: fetch `chunk_frames` at a time from 0 (or from the
 frame being looked at), and start playing when the first chunk is in.
@@ -170,9 +174,10 @@ frame being looked at), and start playing when the first chunk is in.
 A live run will be pushed over `WS /api/live?run=ID`: every message is one
 `IVF1` chunk (normally `count` 1, the next frame), byte for byte what
 `/api/frames` returns for that frame, so the client feeds both to the same
-decoder. The seam is `frames.encode_chunk(source, first, count)`, which takes
-any FrameSource (`len()`, `record(i) -> Record`); a live run is a FrameSource
-that grows. The route's place is marked in `server/app.py`.
+decoder. The seam is `encode_chunk` (`crates/viewer/src/frames.rs`), which
+today takes a finished run's trajectory; a live run would hand it the
+frames as they come. No route is reserved for it yet in
+`crates/viewer/src/app.rs`.
 
 ## Meshes: `IVM1`
 

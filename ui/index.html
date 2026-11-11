@@ -23,14 +23,23 @@
       <select id="runSelect" aria-label="Run"></select>
       <div class="row">
         <label for="clipMode">Section</label>
-        <select id="clipMode">
+        <select id="clipMode" title="a plane that cuts the bodies away on one side">
           <option value="off">off</option>
-          <option value="lengthwise">lengthwise (along the blade axis)</option>
-          <option value="across">across the blade axis</option>
+          <option value="contains">plane containing an axis</option>
+          <option value="normal">plane normal to an axis</option>
         </select>
       </div>
-      <div class="row clipOnly"><label for="clipAngle">turn</label><input id="clipAngle" type="range" min="0" max="180" step="1" value="0" /><span id="clipAngleVal" class="val"></span></div>
-      <div class="row clipOnly"><label for="clipOffset">move</label><input id="clipOffset" type="range" min="-1" max="1" step="0.01" value="0" /><span id="clipOffsetVal" class="val"></span></div>
+      <div class="row clipOnly"><label for="clipRef">axis</label><select id="clipRef" title="what the plane is placed by: a world axis, a body's joint axis (through the body's own axis line), or the view direction as it is when chosen"></select></div>
+      <div class="clipOnly hint" id="clipName"></div>
+      <div class="clipOnly hint" id="clipDefault"></div>
+      <div class="row clipOnly" id="clipViewRow"><button id="clipView" title="take the camera's direction now as the axis">take the view direction again</button></div>
+      <div class="row clipOnly" id="clipAngleRow"><label for="clipAngle">turn</label><input id="clipAngle" type="range" min="0" max="180" step="1" value="0" title="the plane turned about the axis; 0 contains the body's own x (world x for a world axis)" /><span id="clipAngleVal" class="val"></span></div>
+      <div class="row clipOnly"><label for="clipOffset">move</label><input id="clipOffset" type="range" min="-1" max="1" step="any" value="0" title="along the plane's normal, over what is visible through the run" /><input id="clipOffsetMm" type="number" step="any" value="0" title="the offset in mm: type an exact one" /><span class="unit">mm</span></div>
+      <div class="row clipOnly checks">
+        <label id="clipCarriedLabel" title="the plane follows the reference body's pose each frame (otherwise it stays where the scene's start put it)"><input id="clipCarried" type="checkbox" /> carried by the body</label>
+        <label title="keep the other half"><input id="clipFlip" type="checkbox" /> flip</label>
+        <label title="cut the cords as well as the bodies"><input id="clipCords" type="checkbox" /> cut cords</label>
+      </div>
       <div class="row"><label for="thickness">cable width</label><input id="thickness" type="range" min="1" max="8" step="0.5" value="1" /><span id="thicknessVal" class="val"></span></div>
       <div class="row"><label for="detail">mesh detail</label><select id="detail" title="faces a body is drawn with (the server decimates)"></select></div>
       <label class="row"><input id="edges" type="checkbox" checked /> edges</label>

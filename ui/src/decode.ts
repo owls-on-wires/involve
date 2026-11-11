@@ -1,7 +1,8 @@
 // Decoders for the server's two binary formats (PROTOCOL.md): IVF1 frame
-// chunks and IVM1 meshes.  This mirrors server/frames.py's decode_chunk, the
-// reference decoder; decode.test.ts builds chunks byte for byte the way
-// encode_chunk does and holds the two to the same layout.
+// chunks and IVM1 meshes.  It reads what the server's encoder writes
+// (crates/viewer/src/frames.rs, encode_chunk); decode.test.ts builds chunks
+// byte for byte the way encode_chunk does and holds the two to the same
+// layout.
 //
 // Every array is a typed-array *view* into the fetched buffer, not a copy: a
 // chunk of r4 is ~1 MB and the viewer keeps every chunk of a run, so copying

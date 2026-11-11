@@ -253,16 +253,17 @@ test("events on the timeline", async ({ browser }) => {
 });
 
 test("section, opacity and hover", async ({ browser }) => {
-  // the largest run at its middle frame: the bodies see-through and cut
-  // lengthwise along the blade axis (screenshot), then a cord hovered: the
-  // tooltip names it and gives its tension at this frame
+  // the largest run at its middle frame: the bodies see-through and cut by
+  // a plane containing the default axis (the slides' shared one: lengthwise
+  // down a telescoping part; screenshot), then a cord hovered: the tooltip
+  // names it and gives its tension at this frame
   const name = largest();
   const p = await Page.make(browser);
   try {
     await p.open(sampleId(name));
     const n: number = (await p.state()).frames;
     await p.seek(Math.floor(n / 2));
-    await p.page.selectOption("#clipMode", "lengthwise");
+    await p.page.selectOption("#clipMode", "contains");
     const op = p.page.locator("#bodyList .component-opacity");
     const nb = await op.count();
     for (let i = 0; i < nb; i++) await op.nth(i).fill("0.35");

@@ -9,7 +9,7 @@ GOAL.md holds the plan and the record of every decision.
 ## Unreleased
 
 - **Examples of mechanisms**, outside Involve: `../involve-examples`
-  (rung N.0 of the viewer batch) builds eight mechanisms in Python and
+  (rung N.0 of the viewer batch) builds eight mechanisms (nine since N.1) in Python and
   CadQuery into scenes, runs them and asserts what each run shows. The
   program is unchanged by it. It found two places where
   `docs/scene-format.md` does not say what the tendon mode does (a
@@ -29,6 +29,24 @@ GOAL.md holds the plan and the record of every decision.
   gives each cord's nodes in their bodies' frames. No answer the viewer
   gives for a run changed; a tendon scene alone's `/api/run` and its
   `/api/runs` entry did (ui/PROTOCOL.md).
+- **A general section tool** (rung N.1). The section cut no longer
+  assumes a telescoping part (one axis from the first sliding body, cut
+  through the model's middle, sliders ranged for something long and
+  round). The plane is placed by a reference the user picks - a world
+  axis, any body with a joint axis (a slide, hinge or driven body,
+  through its own axis line), or the view direction taken when chosen -
+  and either contains that axis (turned about it from the body's own
+  frame x) or is normal to it; it stays where the scene's start put it
+  or is carried by its body each frame; the "move" slider spans what is
+  visible along the plane's normal over the run, in mm, with a box for
+  an exact offset; a flip keeps the other half; the cords can be cut
+  too. The panel names the plane ("containing Crank's axis, turned 30
+  deg") and says why its default axis is the default. A scene whose
+  slides share one axis opens cut as before (r4: the same plane, the
+  same picture); one whose do not, or that has none, defaults to world
+  up. The e2e suite has its first fixture that is not a lightsaber:
+  `involve-examples`' relay (two slides on different axes, a hinge, a
+  wrap of more than half a turn, a drum of several turns).
 
 ## 1.0.0 - v1 (tag `involve-v1.0.0`, 2026-11-11)
 

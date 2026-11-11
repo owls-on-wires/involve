@@ -1,5 +1,5 @@
 // The playback clock: simulated time against wall time, pure logic (the
-// timeline's DOM is in timeline.ts).  Kept apart so it is testable without
+// timeline's DOM is wired in main.ts).  Kept apart so it is testable without
 // a browser.
 
 /** A playback speed: simulated seconds per wall second, or one frame per
