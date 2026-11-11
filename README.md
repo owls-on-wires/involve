@@ -91,7 +91,9 @@ cargo build --release                    # target/release/involve, the app compi
 A debug build without `ui/dist` builds anyway (with a cargo warning) and
 serves a placeholder page; a release build refuses, naming
 `tools/build-app.sh`. Without cargo on `PATH`, nixpkgs has one:
-`nix-shell -p cargo rustc clippy rustfmt --run 'cargo build --release'`.
+`nix-shell -p cargo rustc clippy rustfmt --run 'cargo build --release'`; for the
+format check, `nix-shell nix/dev.nix` (a rustfmt with the nightly options
+`rustfmt.toml` uses: `CONTRIBUTING.md`).
 
 ## Test
 
