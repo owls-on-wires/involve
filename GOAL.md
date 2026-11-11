@@ -101,7 +101,7 @@ outside this folder for it.
 
 | Rung | Delivers | Pass |
 |---|---|---|
-| **N.0** | `../involve-examples`: mechanisms in Python and CadQuery, each generated into an `.iscene` and run into an `.isim` (details below) | Each criterion of *N.0* below; one command builds every example; each passes its own asserted claim; each opens in the viewer |
+| **N.0** | `../involve-examples`: mechanisms in Python and CadQuery, each generated into an `.iscene` and run into an `.isim` (details below) | Each criterion of *N.0* below; one command builds every example; each passes its own asserted claim; each opens in the viewer **Passed 2026-11-11** (0e04ad4, 9d3c0e9 CLAUDE.md, this record): eight examples (tackle, winch, capstan, counterweight, arm, mast, carriage, faults), `python3 build.py` from a clean `out/` exit 0, no warning, 29 s (a second build 1.6 s: meshes and runs cached); pytest 76 passed, 1 skipped (the faults example's checks, held by `test_faults.py`); every example but faults 0 refuse / 0 warn under the enforced design check; runs 85-1761 frames, 0.2-1.0 s, `.isim` 0.07-0.90 MB; 24 screenshots, no console error, each run plays; the radius guard catches a 20 um groove; four findings for Involve (design record), the program unchanged |
 | **N.1** | The section tool, general (details below) | Each criterion of *N.1* below; e2e on the fixture and on r4; the blade grep clean; golden and `v_reference` unchanged |
 | **N.2** | The file tree (details below) | Each criterion of *N.2* below; e2e over a root of nested folders, a container, a scene alone and an unreadable run; the VS Code extension's e2e still passes |
 | **N.3** | Cords as rope (details below) | Each criterion of *N.3* below; the frame rate on the largest run within 10 % of today's (`out/e2e/e2e.json`); the first-chunk budget holds; golden and `v_reference` unchanged |
@@ -727,3 +727,57 @@ without pausing, tagged v1.1 at the end. So:
   keep their writer stamp through the test hook, as at 1.0.0.
 - The record of v1's process holds: builder and verifier per rung, three
   attempts, scratch under `out/next/<rung>/`.
+
+### 2026-11-11 - N.0 passed: involve-examples; four findings for Involve
+
+`/workspace/involve-examples` (0e04ad4): eight mechanisms in Python and
+CadQuery, each built into an `.iscene`, checked with the design check
+enforced, run into an `.isim`, pictured in the viewer at start, middle
+and end, and holding its claim in `tests/` with the tolerance's
+derivation beside it. The table's list stands, with one reduction (3
+below). Numbers: clean build 29 s, warm 1.6 s; pytest 76 passed, 1
+skipped; runs 0.2-1.0 s, `.isim` 0.07-0.90 MB; 0 refuse and 0 warn on
+the seven sound examples. Nothing under `involve/` changed but this
+record, so the Involve gate was not rerun and no golden byte moved.
+
+What building them found in Involve, for a later rung or the owner (none
+changes a file format; the first two are documentation, fixed only in
+the examples' own writer so far):
+
+1. **A drum's `wound` is an angle, documented as a length.**
+   `docs/scene-format.md` (from `crates/scene/src/format.rs`; the WOUND
+   limit in `validate.rs`, `tendons.rs`'s field doc) says "number (m) ...
+   the length wound on at t = 0"; the solver (`crates/geom/src/route.rs`)
+   takes it as the angle in rad from the anchor to the take-off at the
+   lay. Shown: `wound` 12.566 on a 6 mm winding gives `tendon.npz`
+   `wound` 0.0754 m. The fix is the text, the limit's unit and its
+   reason (which speaks of "81 m of turns"); error messages that quote
+   the limit change with it, which is why it is not done inside N.0.
+2. **`com` and `inertia` left out.** The page says a left-out `com` is
+   the mesh's and a left-out `inertia` comes from the mesh and the mass;
+   the tendon mode (`crates/tendon/src/model.rs`, as involve-py's) takes
+   the origin and zero, so a driven drum with no `inertia` passes
+   `involve check` and is refused by `involve run` (65, "moves on its
+   joint with no mass (or inertia about the axis)"). Changing the
+   behaviour would move golden bytes; the page should say what the
+   tendon mode does, and `check` could refuse what `run` will. The
+   examples write both from the CAD on every moving body.
+3. **No serial joints in the tendon mode.** Each joint is to the world
+   (tier 1), so N.0's two-hinge arm cannot be written; the tendon arm is
+   one link on one hinge with antagonist cords, recorded in its module.
+4. **A step that does not converge.** The counterweight with its push
+   at 0.7 s stops: "the step does not converge at h = 3.91e-07 s",
+   t = 0.751745 s, the car landing a second time on its buffer on a
+   slack cord as the push ramps up. It runs with the push at 0.6, 0.65,
+   0.8, 1.0, 1.2 s and with the step at 5e-5 s. The scenes are under
+   `out/next/N.0/cw/` (not committed); the example pushes at 1.3 s and
+   says why.
+
+Choices made on the way: each example faces the viewer's default camera
+(it looks from -y; the mast is drawn in its own frame and turned 90
+degrees about z, parts and scene alike); the faults example is the winch
+with a short drum, a brace and an under-rated cord, so that the
+design check's refusal and the run's events are things a maker would
+do; runs are cached on the packed scene's bytes and the binary's (a run
+is deterministic; a rerun differs only in `summary.md`'s wall time), so
+the screenshots, keyed on the `.isim`, are not retaken.

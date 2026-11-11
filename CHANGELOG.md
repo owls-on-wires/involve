@@ -6,6 +6,18 @@ particles on a GPU solver, then the tendon mode); phase R ported the tendon
 mode to this one Rust binary, and v1 makes the binary a program of its own.
 GOAL.md holds the plan and the record of every decision.
 
+## Unreleased
+
+- **Examples of mechanisms**, outside Involve: `../involve-examples`
+  (rung N.0 of the viewer batch) builds eight mechanisms in Python and
+  CadQuery into scenes, runs them and asserts what each run shows. The
+  program is unchanged by it. It found two places where
+  `docs/scene-format.md` does not say what the tendon mode does (a
+  drum's `wound` is an angle in rad, not a length; a moving body's
+  left-out `com` and `inertia` are its origin and none, not the mesh's),
+  a two-hinge chain the format cannot express, and one scene whose step
+  does not converge; GOAL.md's design record holds the detail.
+
 ## 1.0.0 - v1 (tag `involve-v1.0.0`, 2026-11-11)
 
 Involve as a program of its own: a stranger downloads one file, runs the
