@@ -167,10 +167,13 @@ left as they are: changing either moves bytes.
 
 ## Stop conditions
 
-- **Done** when V.9's tag exists, its CI release carries four binaries,
-  the stranger's run-through passed, `STABILITY.md` has no crash class
-  without a test or a stated gap, and the golden digests are those V.F
-  recorded.
+- **Done** when V.9's tag exists, its release carries the two Linux
+  binaries this machine builds and reproduces (x86-64 and arm64; the
+  macOS and Windows ones are CI's, built on the first tag push once the
+  owner ties the remote - the owner's amendment of 2026-11-11, design
+  record), the stranger's run-through passed, `STABILITY.md` has no crash
+  class without a test or a stated gap, and the golden digests are those
+  V.F recorded.
 - **Stop and ask** if a rung needs a format change beyond what its row
   names; if a physics byte moves anywhere but V.F; if a rung fails three
   attempts; if the VS Code extension cannot be made to open the
@@ -2561,7 +2564,7 @@ which is what rule 1 protects, and a re-seeded set would prove only that
 digests are re-seeded, with a ruling here, only when the arrays are meant
 to change.
 
-### Every rung has passed, 2026-11-11 19:00 UTC; Done awaits the four binaries
+### Every rung has passed, 2026-11-11 19:00 UTC; Done, by the owner's amendment
 
 V.9 verified (an independent Opus verifier, from outside the workflow:
 the gate on HEAD, 60 suites, 280 ok, golden 0 moved, the fast tier 27.1 s;
@@ -2603,3 +2606,17 @@ near-zero vias, thin clearances) await the owner's reading; the fuzz
 corpus (22 MB) sits in the workspace repository; the 45 validation bounds
 and the vendored `tiny_http` patches are the builder's choices. These are
 NEXT-GOAL.md's to take or leave.
+
+### Owner's amendment, 2026-11-11 19:15 UTC: Done with the two Linux binaries
+
+Asked how to close the ladder when the four-binary clause cannot be met
+without a remote, the owner chose to amend the clause: Done means the
+release carries the two Linux binaries built and reproduced here
+(x86-64 `2563c8da...`, arm64 `5bc1332b...`, three builds of the tag
+byte-identical), and the macOS arm64 and Windows x86-64 binaries are CI's
+on the first tag push. With that amendment every clause of Done holds:
+the tag `involve-v1.0.0` = 14d86dd; the two binaries; the stranger's
+run-through passed twice; `STABILITY.md` complete; the golden digests
+V.F's. **The v1 ladder is Done.** What CI adds when it first runs (the
+other two binaries, the published reference set, the budgets' baseline on
+the runner) is recorded as the first task of what follows.
