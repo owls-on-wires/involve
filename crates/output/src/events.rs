@@ -131,9 +131,25 @@ pub enum RefusedBy {
 /// A refused start's summary notes: `notes`, then "REFUSED TO START:
 /// `<kinds>` at t = 0", the kinds sorted (`check.write_refusal`'s), and
 /// who refused it.
+///
+/// The kinds are those of the events that refused. Every start-check event
+/// refuses, so there all of them are named (the frozen format, to the
+/// byte). The design check's events also carry its WARNs (each with a
+/// `level` detail), and a WARN never refuses, so only its `REFUSE` events'
+/// classes are named; the WARNs stay in events.csv.
 #[must_use]
 pub fn refusal_notes(events: &[Event], notes: &[String], by: RefusedBy) -> Vec<String> {
-    let mut kinds: Vec<&str> = events.iter().map(|e| e.monitor.as_str()).collect();
+    let refused = |e: &&Event| match by {
+        RefusedBy::StartChecks => true,
+        RefusedBy::DesignCheck => {
+            matches!(e.get("level"), Some(involve_monitors::Value::Str(l)) if l == "REFUSE")
+        }
+    };
+    let mut kinds: Vec<&str> = events
+        .iter()
+        .filter(refused)
+        .map(|e| e.monitor.as_str())
+        .collect();
     kinds.sort_unstable();
     kinds.dedup();
     let mut notes = notes.to_vec();
@@ -198,6 +214,34 @@ mod tests {
         assert_eq!(
             events_csv(&[e]),
             "time,kind,where,value\r\n0.050000,route_fold,fold/Plate,node=1 in_deg=0\r\n"
+        );
+    }
+    /// A design refusal names only the classes that refused: its WARN
+    /// events go to events.csv, not into the "REFUSED TO START" line. A
+    /// start-check refusal names every event's kind, as the frozen format.
+    #[test]
+    fn a_design_refusal_names_only_its_refusing_classes() {
+        let ev = |class: &str, level: &str| Event {
+            t: 0.0,
+            monitor: class.into(),
+            cable: None,
+            body: None,
+            detail: vec![("level".into(), Value::Str(level.into()))],
+        };
+        let events = [
+            ev("cord_clearance", "REFUSE"),
+            ev("plausible", "WARN"),
+            ev("via_angle", "WARN"),
+        ];
+        let last = |by| refusal_notes(&events, &[], by).pop().unwrap();
+        assert_eq!(
+            last(RefusedBy::DesignCheck),
+            "REFUSED TO START: cord_clearance at t = 0 (the design check)"
+        );
+        assert_eq!(
+            last(RefusedBy::StartChecks),
+            "REFUSED TO START: cord_clearance, plausible, via_angle at t = 0 \
+             (check.py / design.py)"
         );
     }
 }
