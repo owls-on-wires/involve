@@ -1,0 +1,127 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "bodies": [
+  {
+   "name": "Base",
+   "kind": "fixed",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": null,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": null,
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Puck",
+   "kind": "slide",
+   "mesh": "Puck.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.008,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  }
+ ],
+ "cables": [],
+ "drives": [],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -10.2024
+  ],
+  "duration": 0.02,
+  "output_rate": 200.0,
+  "loads": [],
+  "expect": [],
+  "taut": [],
+  "stops": []
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "mesh_deflection": 1e-06,
+ "min_wall": null,
+ "design_check": false,
+ "acknowledged": [],
+ "tendons": {
+  "cables": [
+   {
+    "name": "cord",
+    "EA": 2000.0,
+    "diameter": 0.0005,
+    "material": "cord",
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Base",
+      "point": [
+       0,
+       0,
+       0.05
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Puck",
+      "point": [
+       0,
+       0,
+       0.005
+      ]
+     }
+    ]
+   }
+  ],
+  "settings": {
+   "step": 0.001
+  }
+ }
+}

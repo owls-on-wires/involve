@@ -1,0 +1,302 @@
+//! The design check (GOAL.md, rung V.7) through the binary: each class's
+//! fixture under `tests/design/` (a scene that triggers it and the same
+//! scene a step on the safe side, `fixtures.json`) checked with `check
+//! --json`; the table; `check`'s status, enforced and not; `run` enforced
+//! (refused before the solve, the refusal written as the start checks
+//! write theirs) and not (its files the bytes they were); an
+//! acknowledged finding NOTED.  The fast tier: every fixture is a cord or
+//! two and a box.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use involve_scene::json::{Json, loads};
+
+fn run(args: &[&dyn AsRef<std::ffi::OsStr>]) -> Output {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_involve"));
+    c.env("INVOLVE_NO_BROWSER", "1");
+    for a in args {
+        c.arg(a);
+    }
+    c.output().expect("the binary runs")
+}
+
+fn text(b: &[u8]) -> String {
+    String::from_utf8_lossy(b).into_owned()
+}
+
+fn tmp(name: &str) -> PathBuf {
+    involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name)
+}
+
+fn fixtures_dir() -> PathBuf {
+    involve_testkit::repo_root().join("tests/design")
+}
+
+fn fixture(rel: &str) -> PathBuf {
+    fixtures_dir().join(rel).join("scene.json")
+}
+
+fn arr(j: &Json) -> &[Json] {
+    match j {
+        Json::Array(v) => v,
+        _ => panic!("an array: {j:?}"),
+    }
+}
+
+fn int(j: &Json, key: &str) -> f64 {
+    j.get(key).and_then(Json::as_f64).unwrap()
+}
+
+fn s<'a>(j: &'a Json, key: &str) -> &'a str {
+    j.get(key).and_then(Json::as_str).unwrap_or("")
+}
+
+/// `check --json` on a scene: its status and the document.
+fn check_json(sc: &Path, extra: &[&str]) -> (Option<i32>, Json) {
+    let mut args: Vec<&dyn AsRef<std::ffi::OsStr>> = vec![&"check", &"--json"];
+    for e in extra {
+        args.push(e);
+    }
+    args.push(&sc);
+    let o = run(&args);
+    let out = text(&o.stdout);
+    let j = loads(&out).unwrap_or_else(|e| panic!("{}: not JSON ({e}): {out}", sc.display()));
+    (o.status.code(), j)
+}
+
+#[test]
+fn each_class_triggers_and_just_does_not() {
+    let list =
+        loads(&std::fs::read_to_string(fixtures_dir().join("fixtures.json")).unwrap()).unwrap();
+    let mut classes = std::collections::BTreeMap::<String, (usize, usize)>::new();
+    for f in arr(&list) {
+        let (scene, class, want) = (s(f, "scene"), s(f, "class"), s(f, "want"));
+        let sc = fixtures_dir().join(scene);
+        let (code, j) = check_json(&sc, &[]);
+        // not enforced: the status is the start checks' alone
+        assert_eq!(code, Some(0), "{scene}");
+        assert_eq!(j.get("enforced"), Some(&Json::Bool(false)), "{scene}");
+        let of_class: Vec<&Json> = arr(j.get("findings").unwrap())
+            .iter()
+            .filter(|x| s(x, "class") == class)
+            .collect();
+        let got = match of_class.as_slice() {
+            [] => "none",
+            [one] if one.get("noted").is_some_and(|n| !matches!(n, Json::Null)) => "NOTED",
+            [one] => s(one, "level"),
+            more => panic!("{scene}: one finding of {class} expected: {more:?}"),
+        };
+        assert_eq!(got, want, "{scene} ({}): {j:?}", s(f, "why"));
+        // a finding names its place, its reason and the time
+        for x in &of_class {
+            assert!(
+                !s(x, "region").is_empty() && !s(x, "reason").is_empty(),
+                "{x:?}"
+            );
+            assert!(x.get("t").and_then(Json::as_f64).is_some(), "{x:?}");
+        }
+        let e = classes.entry(class.to_string()).or_default();
+        if want == "none" {
+            e.1 += 1;
+        } else {
+            e.0 += 1;
+        }
+        // the counts are the findings'
+        let lv = |l: &str| {
+            arr(j.get("findings").unwrap())
+                .iter()
+                .filter(|x| {
+                    s(x, "level") == l && x.get("noted").is_none_or(|n| matches!(n, Json::Null))
+                })
+                .count()
+        };
+        #[expect(clippy::cast_precision_loss, reason = "a handful of findings")]
+        let counts = (lv("REFUSE") as f64, lv("WARN") as f64);
+        assert_eq!((int(&j, "refuse"), int(&j, "warn")), counts, "{scene}");
+    }
+    // every class has a fixture that triggers it and one that just does not
+    for c in [
+        "cord_clearance",
+        "bend_radius",
+        "wrap_angle",
+        "via_angle",
+        "capstan",
+        "drum_capacity",
+        "stop",
+        "plausible",
+        "units",
+    ] {
+        let (hit, miss) = classes.get(c).copied().unwrap_or_default();
+        assert!(hit > 0 && miss > 0, "{c}: {hit} triggering, {miss} not");
+    }
+}
+
+#[test]
+fn the_table_names_each_finding() {
+    let sc = fixture("cord_clearance/touch");
+    let o = run(&[&"check", &sc]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    let out = text(&o.stdout);
+    for want in [
+        "design check: 1 refuse, 0 warn, 0 noted",
+        "not enforced",
+        "REFUSE  cord_clearance  cord/segment 0/Block",
+        "the cord touches Block",
+        "-> move the span 0.120 mm further from Block there",
+    ] {
+        assert!(out.contains(want), "{want:?} in {out}");
+    }
+    // the start checks' line first, as it was
+    assert!(
+        out.starts_with(&format!("{}: the start checks pass", sc.display())),
+        "{out}"
+    );
+}
+
+#[test]
+fn check_refuses_when_enforced() {
+    let sc = fixture("cord_clearance/touch");
+    // --design enforces it: exit 2, as run would
+    let (code, j) = check_json(&sc, &["--design"]);
+    assert_eq!(code, Some(2));
+    assert_eq!(j.get("enforced"), Some(&Json::Bool(true)));
+    // so does the scene's design_check
+    let d = tmp("design_enforced");
+    let scene = copy_with(&sc, &d, |t| {
+        t.replacen("\"design_check\": false", "\"design_check\": true", 1)
+    });
+    let o = run(&[&"check", &scene]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
+    assert!(
+        text(&o.stderr).contains("design check"),
+        "{}",
+        text(&o.stderr)
+    );
+    // a WARN never refuses
+    let (code, j) = check_json(&fixture("cord_clearance/near"), &["--design"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(int(&j, "warn"), 1.0);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn an_acknowledged_finding_is_noted_and_never_refuses() {
+    let sc = fixture("cord_clearance/acknowledged");
+    let (code, j) = check_json(&sc, &["--design"]);
+    assert_eq!(code, Some(0));
+    assert_eq!((int(&j, "refuse"), int(&j, "noted")), (0.0, 1.0));
+    let f = &arr(j.get("findings").unwrap())[0];
+    assert!(
+        s(f, "noted").contains("cord_clearance:cord/segment 0/Bl?ck"),
+        "{f:?}"
+    );
+    let d = tmp("design_noted");
+    let o = run(&[&"run", &sc, &"--design", &"--out", &d.join("out")]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    let summary = std::fs::read_to_string(d.join("out/summary.md")).unwrap();
+    assert!(summary.contains("design NOTED cord_clearance"), "{summary}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn run_enforced_refuses_before_the_solve() {
+    let sc = fixture("cord_clearance/touch");
+    let d = tmp("design_refused");
+    let out = d.join("out");
+    let o = run(&[&"run", &sc, &"--design", &"--out", &out]);
+    let e = text(&o.stderr);
+    assert_eq!(o.status.code(), Some(2), "{e}");
+    assert!(
+        e.contains("design REFUSE cord_clearance:cord/segment 0/Block"),
+        "{e}"
+    );
+    assert!(e.contains("refused to start (the design check)"), "{e}");
+    // the refusal as the start checks write theirs: events.csv with the
+    // finding an event of its class, summary.md; no trajectory
+    let ev = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    assert!(ev.starts_with("time,kind,where,value"), "{ev}");
+    assert!(ev.contains("0.000000,cord_clearance,cord/Block,"), "{ev}");
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains("REFUSED TO START: cord_clearance at t = 0 (the design check)"),
+        "{summary}"
+    );
+    assert!(!out.join("trajectory.npz").exists());
+    // --no-check skips it with the start checks
+    let o = run(&[
+        &"run",
+        &sc,
+        &"--design",
+        &"--no-check",
+        &"--force",
+        &"--out",
+        &out,
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    assert!(out.join("trajectory.npz").exists());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn run_not_enforced_is_untouched() {
+    // a scene with a REFUSE, not enforced: run runs as it always did
+    let d = tmp("design_untouched");
+    let o = run(&[
+        &"run",
+        &fixture("cord_clearance/touch"),
+        &"--out",
+        &d.join("t"),
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    assert!(!text(&o.stderr).contains("design"), "{}", text(&o.stderr));
+    // enforced with only a WARN: the same files to the byte, the WARN on
+    // stderr and in summary.md
+    let sc = fixture("cord_clearance/near");
+    let a = run(&[&"run", &sc, &"--out", &d.join("a")]);
+    let b = run(&[&"run", &sc, &"--design", &"--out", &d.join("b")]);
+    assert_eq!(a.status.code(), Some(0), "{}", text(&a.stderr));
+    assert_eq!(b.status.code(), Some(0), "{}", text(&b.stderr));
+    assert!(
+        text(&b.stderr).contains("design WARN cord_clearance"),
+        "{}",
+        text(&b.stderr)
+    );
+    for f in ["events.csv", "tendon.npz", "trajectory.npz"] {
+        assert_eq!(
+            std::fs::read(d.join("a").join(f)).unwrap(),
+            std::fs::read(d.join("b").join(f)).unwrap(),
+            "{f}"
+        );
+    }
+    let summary = std::fs::read_to_string(d.join("b/summary.md")).unwrap();
+    assert!(
+        summary.contains("- design WARN cord_clearance"),
+        "{summary}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A fixture's scene with `edit` applied, written into `d` with the
+/// meshes beside it.
+fn copy_with(sc: &Path, d: &Path, edit: impl Fn(String) -> String) -> PathBuf {
+    std::fs::create_dir_all(d).unwrap();
+    for e in std::fs::read_dir(sc.parent().unwrap()).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().is_some_and(|x| x == "stl") {
+            std::fs::copy(&p, d.join(p.file_name().unwrap())).unwrap();
+        }
+    }
+    let t = std::fs::read_to_string(sc).unwrap();
+    let out = edit(t.clone());
+    assert_ne!(out, t, "the edit changed nothing");
+    std::fs::write(d.join("scene.json"), out).unwrap();
+    d.join("scene.json")
+}

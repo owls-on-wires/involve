@@ -14,6 +14,7 @@ members = [
     "crates/geom",
     "crates/tendon",
     "crates/monitors",
+    "crates/design",
     "crates/output",
     "crates/viewer",
     "crates/container",
@@ -62,6 +63,8 @@ involve-scene = { path = "crates/scene" }
 involve-geom = { path = "crates/geom" }
 involve-tendon = { path = "crates/tendon" }
 involve-monitors = { path = "crates/monitors" }
+# The design check (rung V.7).
+involve-design = { path = "crates/design" }
 involve-output = { path = "crates/output" }
 involve-viewer = { path = "crates/viewer" }
 # The one-file formats, .iscene and .isim (rung V.1).

@@ -1,0 +1,18 @@
+[package]
+name = "involve-design"
+description = "Involve's design check: a scene judged as a design before it runs (GOAL.md, rung V.7)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+involve-scene.workspace = true
+involve-geom.workspace = true
+involve-tendon.workspace = true
+# The finding as an event (events.csv's row) and the guides' compiled frames.
+involve-monitors.workspace = true

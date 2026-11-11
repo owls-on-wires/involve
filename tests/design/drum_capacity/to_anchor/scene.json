@@ -1,0 +1,177 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "bodies": [
+  {
+   "name": "Drum",
+   "kind": "driven",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.02,
+   "com": null,
+   "inertia": [
+    [
+     2e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     2e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     2e-06
+    ]
+   ],
+   "density": null,
+   "axis": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    -0.006,
+    -0.0048,
+    -0.15
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  }
+ ],
+ "cables": [],
+ "drives": [
+  {
+   "body": "Drum",
+   "type": "angle",
+   "angle": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.02,
+     24.932741228718346
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "duration": 0.02,
+  "output_rate": 200.0,
+  "loads": [],
+  "expect": [],
+  "taut": [],
+  "stops": []
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "mesh_deflection": 1e-06,
+ "min_wall": null,
+ "design_check": false,
+ "acknowledged": [],
+ "tendons": {
+  "cables": [
+   {
+    "name": "cord",
+    "EA": 2000.0,
+    "diameter": 0.0005,
+    "material": "cord",
+    "nodes": [
+     {
+      "type": "drum",
+      "body": "Drum",
+      "point": [
+       0,
+       0,
+       0
+      ],
+      "axis": [
+       0.0,
+       -1.0,
+       0.0
+      ],
+      "ref": [
+       -1,
+       0,
+       0
+      ],
+      "radius": 0.006,
+      "pitch": 0.0012,
+      "anchor": 0.0,
+      "z": 0.0,
+      "wound": 25.132741228718345
+     },
+     {
+      "type": "end",
+      "body": "Load",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ],
+  "settings": {
+   "step": 0.001
+  }
+ }
+}

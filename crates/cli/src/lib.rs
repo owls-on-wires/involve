@@ -112,7 +112,7 @@ usage:
   involve run scene.json --out DIR|x.isim [--duration S] [--no-check] [RUN OPTIONS]
   involve run x.iscene [--out DIR|y.isim] [--duration S] [--no-check] [RUN OPTIONS]
   involve run a.json b.json ... --out DIR [--jobs N] [--duration S] [--no-check] [RUN OPTIONS]
-  involve check scene.json|x.iscene|x.isim [--out DIR]
+  involve check scene.json|x.iscene|x.isim [--out DIR] [--design] [--json]
   involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H]
                 [--decimate-jobs N]
   involve view FILE [--port P] [--no-browser]
@@ -124,6 +124,9 @@ A scene is a scene.json with its meshes beside it, or one file: x.iscene
 (the scene and its meshes) or x.isim (that and a run's outputs).
 
 run options:
+  --design          enforce the design check (as the scene's design_check:
+                    true does): a REFUSE it finds stops the run before it
+                    starts, its WARNs go to summary.md
   --force           write into a folder that is not empty, or over an .isim
                     (only the files involve run writes are replaced)
   --max-steps N     stop after N steps, as an interrupt does
@@ -136,12 +139,19 @@ A run writes each file as NAME.part and renames it when whole.  Ctrl-C
 (or SIGTERM) finishes the step, writes every file and marks summary.md
 stopped; a second Ctrl-C stops at once.
 
+check options:
+  --design          judge as involve run --design would (exit 2 on a REFUSE)
+  --json            the design check's findings as JSON on stdout
+involve check runs the start checks, then the design check (GOAL.md, V.7),
+whose findings it prints as a table; the design check stops a run only
+when enforced (the scene's design_check: true, or --design).
+
 exit status:
   0   done
   1   the run stopped (the step failed, an interrupt, --max-steps or
       --max-wall; its frames up to then are written)
-  2   refused to start: the start checks (involve check says why), or
-      more than 10^8 frames or --max-memory
+  2   refused to start: the start checks or an enforced design check
+      (involve check says why), or more than 10^8 frames or --max-memory
   64  the command line is wrong (an argument that is not UTF-8 included)
   65  an input was read and is not valid (a scene, a container, a mesh)
   70  a bug in Involve (the message says where to report it)
@@ -413,8 +423,8 @@ fn checks(
 ) -> Result<Option<Vec<involve_monitors::Event>>, i32> {
     match involve_monitors::start_checks(sc) {
         Err(e) => {
-            // a mesh not valid, a guide that cannot be sampled, a design
-            // check asked for: the scene's fault, found while checking it
+            // a mesh not valid, a guide that cannot be sampled: the
+            // scene's fault, found while checking it
             // (65); a mesh file the system would not read (a folder, no
             // permission): 74.  The scene file first, then what in it.
             let _ = writeln!(err, "involve {cmd}: {scene}: {e}");
@@ -443,6 +453,7 @@ fn checks(
                     dir,
                     &title(scene, false),
                     &notes,
+                    involve_output::events::RefusedBy::StartChecks,
                 ) {
                     let _ = writeln!(err, "involve {cmd}: {e}");
                     return Err(EXIT_IO);
@@ -452,6 +463,108 @@ fn checks(
             Ok(Some(events))
         }
     }
+}
+
+/// Whether the design check is enforced on `sc` (rung V.7): the scene's
+/// `design_check: true`, or `--design`.
+fn design_enforced(sc: &involve_scene::Scene, flag: bool) -> bool {
+    flag || sc.design_check
+}
+
+/// The design check of `sc` (rung V.7); Err(status) when it could not be
+/// made (a mesh that exists and does not read: 65, or 74 for the system's
+/// refusal), the message naming the scene.
+fn design_report(
+    sc: &involve_scene::Scene,
+    scene: &str,
+    cmd: &str,
+    err: &mut dyn Write,
+) -> Result<involve_design::Report, i32> {
+    involve_design::design_check(sc).map_err(|e| {
+        let _ = writeln!(err, "involve {cmd}: {scene}: {e}");
+        match e.1 {
+            involve_scene::stl::Cause::Data => EXIT_DATA,
+            involve_scene::stl::Cause::Io => EXIT_IO,
+        }
+    })
+}
+
+/// A design finding as one line (stderr's, summary.md's note): `design
+/// LEVEL class:region at t = ..: reason -> adjustment`.
+fn design_line(f: &involve_design::Finding) -> String {
+    let level = if f.noted.is_some() {
+        "NOTED"
+    } else {
+        f.level.name()
+    };
+    let mut s = format!(
+        "design {level} {} at t = {:.4} s: {}",
+        f.key(),
+        f.t,
+        f.reason
+    );
+    if let Some(a) = &f.adjustment {
+        s.push_str(" -> ");
+        s.push_str(a);
+    }
+    if let Some(n) = &f.noted {
+        s.push_str(" [acknowledged: ");
+        s.push_str(n);
+        s.push(']');
+    }
+    s
+}
+
+/// The enforced design check before a run (rung V.7): Ok(lines) when it
+/// may start (its WARN and NOTED findings as summary.md's notes, printed
+/// on stderr too); Err(status) when it refuses (2, the refusal written
+/// into `dir` as the start checks write theirs) or cannot be made.
+fn design_gate(
+    sc: &involve_scene::Scene,
+    scene: &str,
+    dir: Option<&std::path::Path>,
+    err: &mut dyn Write,
+) -> Result<Vec<String>, i32> {
+    let report = design_report(sc, scene, "run", err)?;
+    let refusals: Vec<&involve_design::Finding> = report.refusals().collect();
+    if !refusals.is_empty() {
+        for f in &refusals {
+            let _ = writeln!(err, "{}", design_line(f));
+        }
+        if let Some(dir) = dir {
+            let events = report.events();
+            let notes = vec![
+                format!("scene: {}", scene_path(sc)),
+                format!(
+                    "design check: {} refuse, {} warn, {} noted ({} poses)",
+                    refusals.len(),
+                    report.warnings().count(),
+                    report.noted().count(),
+                    report.poses
+                ),
+            ];
+            if let Err(e) = involve_output::events::write_refusal(
+                &events,
+                dir,
+                &title(scene, false),
+                &notes,
+                involve_output::events::RefusedBy::DesignCheck,
+            ) {
+                let _ = writeln!(err, "involve run: {e}");
+                return Err(EXIT_IO);
+            }
+        }
+        return Err(EXIT_REFUSED);
+    }
+    let lines: Vec<String> = report
+        .warnings()
+        .chain(report.noted())
+        .map(design_line)
+        .collect();
+    for l in &lines {
+        let _ = writeln!(err, "{l}");
+    }
+    Ok(lines)
 }
 
 /// The scene's path as Python prints `sc.path` (as given; None without
@@ -514,7 +627,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         let _ = writeln!(
             err,
             "involve run: {msg}\nusage: involve run scene.json|x.iscene [...] [--out DIR|x.isim] [--duration S] \
-             [--no-check] [--jobs N] [--force] [--max-steps N] [--max-wall S] [--max-memory SIZE] \
+             [--no-check] [--design] [--jobs N] [--force] [--max-steps N] [--max-wall S] [--max-memory SIZE] \
              [--dry-run] [-q|--quiet] [--progress]"
         );
         EXIT_USAGE
@@ -553,6 +666,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 None => return usage(err, "--max-memory needs a size such as 4G or 512M"),
             },
             "--no-check" => opts.no_check = true,
+            "--design" => opts.design = true,
             "--force" => opts.force = true,
             "--dry-run" => opts.dry_run = true,
             "-q" | "--quiet" => quiet = true,
@@ -676,8 +790,11 @@ const RUN_STACK: usize = 16 << 20;
 struct RunOpts {
     /// `--duration S`: the scene's duration replaced.
     duration: Option<f64>,
-    /// `--no-check`: the start checks skipped.
+    /// `--no-check`: the start checks (and the design check) skipped.
     no_check: bool,
+    /// `--design`: the design check enforced, as a scene's
+    /// `design_check: true` enforces it (rung V.7).
+    design: bool,
     /// `--force`: a target that is not empty is written into, only the
     /// files a run writes replaced (rung V.4, [`runctl::claim`]).
     force: bool,
@@ -701,6 +818,7 @@ impl Default for RunOpts {
         RunOpts {
             duration: None,
             no_check: false,
+            design: false,
             force: false,
             max_steps: None,
             max_wall: None,
@@ -984,6 +1102,14 @@ fn dry_run(
             }
             Ok(None) => {}
         }
+        if design_enforced(sc, opts.design)
+            && let Err(code) = design_gate(sc, scene, None, err)
+        {
+            if code == EXIT_REFUSED {
+                let _ = writeln!(err, "involve run: {scene}: the design check refuses it");
+            }
+            return code;
+        }
     }
     let monitor = match involve_monitors::RouteMonitor::new(sc) {
         Ok(m) => m,
@@ -1066,6 +1192,27 @@ fn run_into(
                 return EXIT_REFUSED;
             }
             Ok(None) => {}
+        }
+    }
+    // the design check, when enforced (rung V.7): after the start checks,
+    // before anything is built; its WARNs go into summary.md's notes
+    let mut design_notes = Vec::new();
+    if !no_check && design_enforced(sc, opts.design) {
+        match design_gate(sc, scene, Some(&dir), err) {
+            Ok(lines) => design_notes = lines,
+            Err(code) => {
+                if code == EXIT_REFUSED {
+                    runctl::remove_stale(&dir, &involve_container::REFUSAL_FILES);
+                    let shown =
+                        sim.map_or_else(|| dir.join("summary.md"), std::path::Path::to_path_buf);
+                    let _ = writeln!(
+                        err,
+                        "refused to start (the design check); see {}",
+                        shown.display()
+                    );
+                }
+                return code;
+            }
         }
     }
     if sc.tendons.is_none() {
@@ -1170,7 +1317,8 @@ fn run_into(
                 cpu: mon.cpu,
                 worst: &mon.worst,
             };
-            let notes = involve_output::tendon::run_notes(&run, &route, wall);
+            let mut notes = involve_output::tendon::run_notes(&run, &route, wall);
+            notes.extend(design_notes.iter().cloned());
             batch.write(
                 "summary.md",
                 involve_output::events::summary_text(&mon.events, &title(scene, true), &notes)
@@ -1222,22 +1370,28 @@ fn run_into(
     0
 }
 
-/// `involve check scene.json [--out DIR]`: the start checks alone
-/// (`check.start_checks`: `path_invalid`, then `guides_on_mesh`), as
-/// `involve run` makes them before a start.  Each event is printed on
+/// `involve check scene.json [--out DIR] [--design] [--json]`: the start
+/// checks (`check.start_checks`: `path_invalid`, then `guides_on_mesh`), as
+/// `involve run` makes them before a start, then the design check (rung
+/// V.7), its findings a table on stdout (`--json`: a JSON document, and the
+/// start checks' line goes to stderr).  Each start-check event is printed on
 /// stderr; with `--out`, a refusal's events.csv and summary.md are written
-/// into DIR as `involve run` leaves them.  Exit 0 the scene may start, 2
-/// refused, 64 a usage error, 65 the scene is not valid, 74 a file not
-/// read or written.
+/// into DIR as `involve run` leaves them.  The exit status says what
+/// `involve run` would do: 0 the scene may start, 2 refused (by the start
+/// checks, or by a design REFUSE when the design check is enforced: the
+/// scene's `design_check`, or `--design`), 64 a usage error, 65 the scene
+/// is not valid, 74 a file not read or written.
 fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
             err,
-            "involve check: {msg}\nusage: involve check scene.json|x.iscene|x.isim [--out DIR]"
+            "involve check: {msg}\nusage: involve check scene.json|x.iscene|x.isim [--out DIR] \
+             [--design] [--json]"
         );
         EXIT_USAGE
     };
     let (mut scene, mut dir) = (None, None);
+    let (mut design, mut json) = (false, false);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -1245,6 +1399,8 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 Some(d) => dir = Some(std::path::PathBuf::from(d)),
                 None => return usage(err, "--out needs a folder"),
             },
+            "--design" => design = true,
+            "--json" => json = true,
             s if s.starts_with('-') => return usage(err, &format!("unknown option {s:?}")),
             s => {
                 if scene.is_some() {
@@ -1271,10 +1427,39 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             EXIT_REFUSED
         }
         Ok(None) => {
-            let _ = writeln!(
-                out,
-                "{scene}: the start checks pass (path_invalid, guides_on_mesh)"
-            );
+            let pass = format!("{scene}: the start checks pass (path_invalid, guides_on_mesh)");
+            if json {
+                let _ = writeln!(err, "{pass}");
+            } else {
+                let _ = writeln!(out, "{pass}");
+            }
+            let report = match design_report(&sc, &scene, "check", err) {
+                Ok(r) => r,
+                Err(code) => return code,
+            };
+            let enforced = design_enforced(&sc, design);
+            if json {
+                let _ = write!(out, "{}", report.json(enforced));
+            } else {
+                let _ = write!(out, "{}", report.table(enforced));
+            }
+            if enforced && report.refusals().next().is_some() {
+                if dir.is_some() {
+                    // the refusal written as involve run writes it
+                    let mut quiet = std::io::sink();
+                    if let Err(code) = design_gate(&sc, &scene, dir.as_deref(), &mut quiet)
+                        && code != EXIT_REFUSED
+                    {
+                        return code;
+                    }
+                }
+                let _ = writeln!(
+                    err,
+                    "refused to start: the design check found {} REFUSE finding(s)",
+                    report.refusals().count()
+                );
+                return EXIT_REFUSED;
+            }
             0
         }
     }

@@ -59,7 +59,8 @@ A run keeps every frame in memory until it writes them: one of more than
 estimate and runs nothing.
 
 `involve run a.json b.json ... --out DIR --jobs N` runs several scenes side
-by side. `involve check scene.json` runs the start checks alone.
+by side. `involve check scene.json` runs the start checks and the design
+check (below) and runs nothing.
 `involve serve` lists every run and scene under its roots and shows them in
 the browser: the bodies in 3-D, the cords coloured by tension, a timeline
 with the events on it. It binds the loopback address only (it has no
@@ -219,6 +220,7 @@ crates/scene        the scene format (JSON versions 1-3), STL, guides
 crates/geom         poses, cord geometry on wraps and drums, the mesh BVH and its queries
 crates/tendon       the model and the implicit step (backward Euler, semi-smooth Newton)
 crates/monitors     the start checks, the route and load monitors
+crates/design       the design check: findings at rest and along the stroke
 crates/output       tendon.npz, trajectory.npz, events.csv, summary.md
 crates/viewer       the HTTP server, the frame and mesh protocols, decimation, the app
 crates/container    the .iscene and .isim files: their format, pack and unpack
@@ -228,6 +230,7 @@ crates/testkit      where the reference set is, for every test
 vscode/             the VS Code extension (TypeScript; vscode/README.md)
 ui/                 the web app (TypeScript, Vite, three.js; ui/README.md, ui/PROTOCOL.md)
 tests/smoke/        the fast tier's runs
+tests/design/       the design check's fixtures, a pair for each class
 STABILITY.md        each crash class, what covers it, what does not
 tests/budgets.toml  the performance budgets and their baselines
 tools/              build-app.sh, release.sh, pack_reference.sh, check_reference.sh, bench.py
@@ -258,12 +261,46 @@ gpu: none, CPU (static binary: no GPU probe)
 The last line is a GPU probe (wgpu): the adapter, or `none, CPU (why)`. It
 never fails the command; the solver runs on the CPU regardless.
 
+## The design check
+
+`involve check` judges the scene as a design, without solving it: the
+routes are laid at rest and at 16 poses of the drives' stroke (plus each
+angle table's extremes), and each finding is a level (`REFUSE` or
+`WARN`), a class, a region (`cable/segment 2/Body`, `cable/node 1`,
+`stop A.land|B.collar`, `body B/density`), the time, the reason with its
+numbers and, where it can be named, the adjustment that clears it. The
+classes:
+
+| Class | What it judges |
+|---|---|
+| `cord_clearance` | each straight span against every part's mesh: REFUSE when the cord touches or enters a part (its centre line nearer than its radius), WARN within its radius + 0.1 mm |
+| `bend_radius` | the radius each wrap, drum and via (where the scene gives its `edge` or `rim`) bends the cord round, against the cable's `min_bend_radius` (REFUSE below it) or 2 x its diameter when it declares none (WARN) |
+| `wrap_angle` | a wrap's arc: REFUSE when the cord is off it, WARN under 5 deg or within 5 deg of a turn |
+| `via_angle` | a via's bend: REFUSE folded back (within 1 deg of 180, or reached from behind its `normal`), WARN within 5 deg of 180 or under 5 deg |
+| `capstan` | mu x theta over ln 10^4 at a via or wrap (WARN) |
+| `drum_capacity` | a drum paid out past its anchor, its winding off its grooved length, two windings over each other (REFUSE) |
+| `stop` | past at rest, driven through, faces that do not meet where the gap closes (REFUSE); a gap that never closes (WARN) |
+| `plausible`, `units` | masses, densities, inertias, cords' stiffness and strength, friction, sizes and gravity outside documented ranges (WARN) |
+
+`check` prints the table on stdout (`--json`: the findings as a JSON
+document; the start checks' line goes to stderr then). The check is
+*enforced* when the scene says `"design_check": true` or the command line
+says `--design`: then a REFUSE refuses the start - `involve run` exits 2
+before the solve, writing the findings into the output folder as the
+start checks write theirs, and `involve check` exits 2 as well. A WARN
+never refuses; an enforced run prints it and notes it in `summary.md`.
+Not enforced, `involve run` does not run the check at all. A scene's
+`acknowledged` entries (`{"region": pattern, "reason": ...}`) are shell
+patterns on `class:region` (`cord_clearance:S_*/segment 0/Drum`): a
+finding one matches is NOTED, shown with the reason, and never refuses.
+GOAL.md's design record has each rule's threshold and its reason.
+
 ## Exit statuses and bugs
 
 `involve --help` lists the exit statuses: 0 done, 1 the run stopped (the
 step failed, an interrupt, `--max-steps` or `--max-wall`; its frames up to
-then written), 2 refused to start (the start checks, or more frames than
-10^8 or `--max-memory` allow), 64 the command line is wrong, 65 an input
+then written), 2 refused to start (the start checks, an enforced design
+check's REFUSE, or more frames than 10^8 or `--max-memory` allow), 64 the command line is wrong, 65 an input
 was read and is not valid (a scene, a container, a mesh), 70 a bug, 74 a
 file could not be read or written (a full disk, a read-only folder, an
 output folder that is not empty without `--force`, or a port not bound;

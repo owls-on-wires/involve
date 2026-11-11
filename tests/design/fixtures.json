@@ -1,0 +1,170 @@
+[
+ {
+  "scene": "cord_clearance/touch/scene.json",
+  "class": "cord_clearance",
+  "want": "REFUSE",
+  "why": "the centre line 20 um nearer the block than the cord's radius"
+ },
+ {
+  "scene": "cord_clearance/near/scene.json",
+  "class": "cord_clearance",
+  "want": "WARN",
+  "why": "10 um inside the radius + the 0.1 mm clearance"
+ },
+ {
+  "scene": "cord_clearance/clear/scene.json",
+  "class": "cord_clearance",
+  "want": "none",
+  "why": "10 um outside the radius + the clearance"
+ },
+ {
+  "scene": "cord_clearance/acknowledged/scene.json",
+  "class": "cord_clearance",
+  "want": "NOTED",
+  "why": "the touch, its finding acknowledged by a pattern"
+ },
+ {
+  "scene": "bend_radius/below_default/scene.json",
+  "class": "bend_radius",
+  "want": "WARN",
+  "why": "a wrap 10 um under the default 2 x diameter"
+ },
+ {
+  "scene": "bend_radius/at_default/scene.json",
+  "class": "bend_radius",
+  "want": "none",
+  "why": "a wrap 10 um over the default"
+ },
+ {
+  "scene": "bend_radius/below_declared/scene.json",
+  "class": "bend_radius",
+  "want": "REFUSE",
+  "why": "a wrap 10 um under the cable's declared minimum"
+ },
+ {
+  "scene": "bend_radius/at_declared/scene.json",
+  "class": "bend_radius",
+  "want": "none",
+  "why": "a wrap 10 um over the declared minimum"
+ },
+ {
+  "scene": "wrap_angle/inside/scene.json",
+  "class": "wrap_angle",
+  "want": "REFUSE",
+  "why": "the cord's end 1 % inside the wrap's circle"
+ },
+ {
+  "scene": "wrap_angle/outside/scene.json",
+  "class": "wrap_angle",
+  "want": "none",
+  "why": "the cord's end 1 % outside the wrap's circle"
+ },
+ {
+  "scene": "wrap_angle/small/scene.json",
+  "class": "wrap_angle",
+  "want": "WARN",
+  "why": "an arc half a degree under 5 deg"
+ },
+ {
+  "scene": "wrap_angle/enough/scene.json",
+  "class": "wrap_angle",
+  "want": "none",
+  "why": "an arc half a degree over 5 deg"
+ },
+ {
+  "scene": "via_angle/fold/scene.json",
+  "class": "via_angle",
+  "want": "REFUSE",
+  "why": "a via that turns the cord back on itself: half a degree from 180"
+ },
+ {
+  "scene": "via_angle/hairpin/scene.json",
+  "class": "via_angle",
+  "want": "WARN",
+  "why": "1.5 deg from 180: outside the fold, inside the 5 deg hairpin band"
+ },
+ {
+  "scene": "via_angle/slight/scene.json",
+  "class": "via_angle",
+  "want": "WARN",
+  "why": "a via that turns the cord half a degree under 5 deg"
+ },
+ {
+  "scene": "via_angle/turning/scene.json",
+  "class": "via_angle",
+  "want": "none",
+  "why": "half a degree over 5 deg"
+ },
+ {
+  "scene": "capstan/high/scene.json",
+  "class": "capstan",
+  "want": "WARN",
+  "why": "mu theta 1 % over ln 1e4"
+ },
+ {
+  "scene": "capstan/within/scene.json",
+  "class": "capstan",
+  "want": "none",
+  "why": "mu theta 1 % under ln 1e4"
+ },
+ {
+  "scene": "drum_capacity/past_anchor/scene.json",
+  "class": "drum_capacity",
+  "want": "REFUSE",
+  "why": "the drive pays out 0.2 rad past the anchor"
+ },
+ {
+  "scene": "drum_capacity/to_anchor/scene.json",
+  "class": "drum_capacity",
+  "want": "none",
+  "why": "the drive stops 0.2 rad short of the anchor"
+ },
+ {
+  "scene": "stop/past/scene.json",
+  "class": "stop",
+  "want": "REFUSE",
+  "why": "the collar 1.5 um past the land at rest"
+ },
+ {
+  "scene": "stop/seated/scene.json",
+  "class": "stop",
+  "want": "none",
+  "why": "0.5 um into the land: within STOP_PAST"
+ },
+ {
+  "scene": "stop/beside/scene.json",
+  "class": "stop",
+  "want": "REFUSE",
+  "why": "the collar 0.1 mm beyond the land's edge: the faces do not meet"
+ },
+ {
+  "scene": "stop/overlapping/scene.json",
+  "class": "stop",
+  "want": "none",
+  "why": "the collar 0.1 mm over the land's edge"
+ },
+ {
+  "scene": "plausible/dense/scene.json",
+  "class": "plausible",
+  "want": "WARN",
+  "why": "25,300 kg/m^3: 1 % over the bound"
+ },
+ {
+  "scene": "plausible/tungsten/scene.json",
+  "class": "plausible",
+  "want": "none",
+  "why": "24,700 kg/m^3: 1 % under the bound"
+ },
+ {
+  "scene": "units/gravity/scene.json",
+  "class": "units",
+  "want": "WARN",
+  "why": "gravity 6 % over 9.81"
+ },
+ {
+  "scene": "units/gravity_near/scene.json",
+  "class": "units",
+  "want": "none",
+  "why": "gravity 4 % over 9.81"
+ }
+]

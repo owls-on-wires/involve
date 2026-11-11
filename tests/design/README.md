@@ -1,0 +1,21 @@
+# The design check's fixtures
+
+Rung V.7's acceptance (GOAL.md): for each class of the design check a
+scene that triggers it and the same scene a step on the safe side of the
+threshold - a cord 10 um nearer a block than its radius and 10 um
+further than its radius + the 0.1 mm clearance, a wrap 10 um under and
+over its minimum bend radius, mu theta 1 % over and under ln 10^4, a stop
+1.5 um past and 0.5 um into its face, and so on. `fixtures.json` lists
+each scene, its class, the level the check must give (`REFUSE`, `WARN`,
+`NOTED` for the one acknowledged by a pattern, `none` for no finding of
+that class) and why.
+
+`make.py` wrote them once, by hand, with Python's standard library:
+
+    python3 -I tests/design/make.py
+
+No test runs it or any Python; the files are committed. Every scene is a
+cord or two of 0.5 mm, boxes for parts (binary STL, 12 facets), no
+gravity unless the fixture is about gravity. The test is
+`crates/involve/tests/design.rs`: each scene through `involve check
+--json`, and `check` and `run` enforced and not on the clearance pair.
