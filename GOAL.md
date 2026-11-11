@@ -2180,6 +2180,35 @@ a box, a crossing's inside length, the hinge sub-steps).
 runs Python).
 
 
+### V.7, second pass, 2026-11-11: the gate's clippy, the refusal line
+
+The verifier rejected the first pass: `cargo clippy --all-targets -- -D
+warnings` failed on `crates/involve/tests/design.rs` (`clippy::float_cmp`,
+`assert_eq!(int(&j, "warn"), 1.0)`), with clippy 0.1.93 under both the
+prescribed shell and `nix/dev.nix`, default features and `--all-features`.
+The first pass's claim that clippy was clean was wrong. Fixed without an
+allow: the test's `int()` reads a count as the JSON integer it is
+(`usize`, a non-integer panics naming the key), and every count compares
+as an integer.
+
+The verifier's minor finding, fixed too: a design refusal's summary.md
+line "REFUSED TO START: ..." named every finding's class, WARNs included
+(r4_broken read "cord_clearance, plausible, via_angle"). `refusal_notes`
+(crates/output/src/events.rs) now names, for the design check, only the
+classes of events whose `level` is REFUSE; the WARN events stay in
+events.csv. The start checks' line is unchanged (every event refuses
+there; the frozen format, to the byte). r4_broken with `--design` now
+reads "REFUSED TO START: cord_clearance at t = 0 (the design check)". A
+unit test in involve-output covers both refusers.
+
+Gate: `cargo fmt --all --check` clean (stable and nightly `nix/dev.nix`);
+`cargo clippy --all-targets -- -D warnings` and with `--all-features`
+clean under both toolchains; the full tier 256 ok (57 "test result: ok"
+lines; design 6, golden 1 in 30.6 s, level_5 42, v_reference 1 in
+239.2 s, involve-output 4) in 387 s with its compile;
+`tools/check_reference.sh` 2120 files equal; no digest moved.
+
+
 ### Ruling during V.7, 2026-11-11: the design check stays opt-in in 1.0.0
 
 The builder asked whether the design check should be enforced by default.
