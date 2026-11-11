@@ -53,7 +53,14 @@ pub fn events_csv(events: &[Event]) -> String {
 ///
 /// The file cannot be written.
 pub fn write_events_csv(events: &[Event], path: &Path) -> std::io::Result<()> {
-    std::fs::write(path, events_csv(events))
+    whole(path, events_csv(events).as_bytes())
+}
+
+/// `bytes` to `path` whole or not at all (`involve_atomic::write_file`),
+/// the error an I/O error naming the file.
+fn whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    involve_atomic::write_file(path, bytes)
+        .map_err(|e| std::io::Error::new(e.source.kind(), e.to_string()))
 }
 
 /// The text of summary.md (`write_summary`): the title, the notes (each a
@@ -108,24 +115,13 @@ pub fn write_summary(
     title: &str,
     notes: &[String],
 ) -> std::io::Result<()> {
-    std::fs::write(path, summary_text(events, title, notes))
+    whole(path, summary_text(events, title, notes).as_bytes())
 }
 
-/// A refused start's events.csv and summary.md in `out`
-/// (`check.write_refusal`): the notes, then "REFUSED TO START: <kinds> at
-/// t = 0", the kinds sorted.
-///
-/// # Errors
-///
-/// A file cannot be written.
-pub fn write_refusal(
-    events: &[Event],
-    out: &Path,
-    title: &str,
-    notes: &[String],
-) -> std::io::Result<()> {
-    std::fs::create_dir_all(out)?;
-    write_events_csv(events, &out.join("events.csv"))?;
+/// A refused start's summary notes: `notes`, then "REFUSED TO START:
+/// <kinds> at t = 0", the kinds sorted (`check.write_refusal`'s).
+#[must_use]
+pub fn refusal_notes(events: &[Event], notes: &[String]) -> Vec<String> {
     let mut kinds: Vec<&str> = events.iter().map(|e| e.monitor.as_str()).collect();
     kinds.sort_unstable();
     kinds.dedup();
@@ -134,7 +130,33 @@ pub fn write_refusal(
         "REFUSED TO START: {} at t = 0 (check.py / design.py)",
         kinds.join(", ")
     ));
-    write_summary(events, &out.join("summary.md"), title, &notes)
+    notes
+}
+
+/// A refused start's events.csv and summary.md in `out`
+/// (`check.write_refusal`), the folder made if need be; the two files
+/// written whole or not at all (`involve_atomic`: each to a `.part`,
+/// fsynced, then both renamed, summary.md last).
+///
+/// # Errors
+///
+/// The folder cannot be made or a file cannot be written: the error names
+/// the path.
+pub fn write_refusal(
+    events: &[Event],
+    out: &Path,
+    title: &str,
+    notes: &[String],
+) -> Result<(), involve_atomic::WriteError> {
+    std::fs::create_dir_all(out).map_err(|source| involve_atomic::WriteError {
+        path: out.to_path_buf(),
+        source,
+    })?;
+    let mut b = involve_atomic::Batch::new(out);
+    b.write("events.csv", events_csv(events).as_bytes())?;
+    let notes = refusal_notes(events, notes);
+    b.write("summary.md", summary_text(events, title, &notes).as_bytes())?;
+    b.commit()
 }
 
 #[cfg(test)]

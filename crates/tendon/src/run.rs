@@ -36,6 +36,46 @@ pub struct Run {
     pub traj_meta: Vec<(String, Json)>,
     /// What stopped the run before its end, if anything.
     pub error: Option<Error>,
+    /// Why the run was stopped from outside before its end (rung V.4: an
+    /// interruption, a cap), if it was: the reason as the step hook gave
+    /// it, and the solver's time when it stopped (after the step that was
+    /// in progress; the frames end at the last output frame before it).
+    pub stopped: Option<Stopped>,
+}
+
+/// A run stopped by its caller between two steps ([`Prepared::run`]'s
+/// `on_step` hook): an interruption or a cap (rung V.4).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stopped {
+    /// The hook's reason ("interrupted", "--max-steps 100 reached").
+    pub reason: String,
+    /// The solver's time after the last step (s).
+    pub t: f64,
+}
+
+/// How many output frames after the first a run of `sc` for `duration`
+/// (default the scenario's) has: `round(duration x output_rate)`, Python's
+/// `round`; `None` when that is not a finite count (no frame after the
+/// first is then made, as before).  The count the memory estimate and the
+/// 10^8 frame cap read before anything is built (rung V.4).
+#[must_use]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a frame count from round, finite and positive (checked): `as` saturates; capped at 10^8 by the CLI before a run"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a frame count from round, finite and positive (checked): `as` saturates; capped at 10^8 by the CLI before a run"
+)]
+pub fn frame_count(sc: &Scene, duration: Option<f64>) -> Option<usize> {
+    let t_end = duration.unwrap_or(sc.scenario.duration);
+    let dt_out = 1.0 / sc.scenario.output_rate;
+    let nfr = involve_geom::num::py_round(t_end / dt_out);
+    if nfr.is_finite() {
+        Some(if nfr > 0.0 { nfr as usize } else { 0 })
+    } else {
+        None
+    }
 }
 
 /// Runs `sc` for `duration` (default the scenario's) at the step `step`
@@ -59,34 +99,37 @@ pub fn run(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<Run, 
 /// # Errors
 ///
 /// As [`run`].
-#[expect(
-    clippy::cast_sign_loss,
-    reason = "a frame count from round, finite and positive (checked): `as` saturates; its size is V.4's cap; frame indices exact in f64"
-)]
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a frame count from round, finite and positive (checked): `as` saturates; its size is V.4's cap; frame indices exact in f64"
-)]
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a frame count from round, finite and positive (checked): `as` saturates; its size is V.4's cap; frame indices exact in f64"
-)]
 pub fn run_with(
     sc: &Scene,
     duration: Option<f64>,
     step: Option<f64>,
     on_frame: &mut dyn FnMut(&Solver, bool),
 ) -> Result<Run, Error> {
+    Ok(prepare(sc, duration, step)?.run(on_frame, &mut |_: &Solver| None))
+}
+
+/// A run built and not yet stepped ([`prepare`]): the model, the solver
+/// at its lay, and the frame count, so that a caller can reckon what the
+/// frames will take before any is made (rung V.4's memory estimate).
+pub struct Prepared {
+    solver: Solver,
+    nfr: usize,
+    dt_out: f64,
+    traj_meta: Vec<(String, Json)>,
+}
+
+/// Builds the run of `sc` for `duration` at `step` ([`run`]'s arguments)
+/// up to its first step: the model, the solver and its lay.
+///
+/// # Errors
+///
+/// As [`run`].
+pub fn prepare(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<Prepared, Error> {
     let model = Model::new(sc, step)?;
-    let mut solver = Solver::new(model)?;
+    let solver = Solver::new(model)?;
     let t_end = duration.unwrap_or(sc.scenario.duration);
     let dt_out = 1.0 / sc.scenario.output_rate;
-    let nfr = involve_geom::num::py_round(t_end / dt_out);
-    let nfr = if nfr.is_finite() && nfr > 0.0 {
-        nfr as usize
-    } else {
-        0
-    };
+    let nfr = frame_count(sc, duration).unwrap_or(0);
     // dict(sol.traj_meta(), output_rate=sc.scenario.output_rate, duration=T): the rate as
     // the scene holds it (an int stays an int, as Python's Scenario keeps the JSON's
     // type), the duration a float
@@ -99,26 +142,104 @@ pub fn run_with(
         .unwrap_or(Json::Float(sc.scenario.output_rate));
     traj_meta.push(("output_rate".into(), rate));
     traj_meta.push(("duration".into(), Json::Float(t_end)));
-    on_frame(&solver, false);
-    let mut traj = vec![solver.traj_frame()];
-    let mut frames = vec![solver.tstate()];
-    let mut error = None;
-    for f in 1..=nfr {
-        if let Err(e) = solver.advance(f as f64 * dt_out) {
-            error = Some(e);
-            break;
-        }
-        on_frame(&solver, f == nfr);
+    Ok(Prepared {
+        solver,
+        nfr,
+        dt_out,
+        traj_meta,
+    })
+}
+
+impl Prepared {
+    /// The solver at its lay, before the first step.
+    #[must_use]
+    pub fn solver(&self) -> &Solver {
+        &self.solver
+    }
+
+    /// The frames the run records if it runs to its end: the first and one
+    /// per output interval after it.
+    #[must_use]
+    pub fn frames(&self) -> usize {
+        self.nfr + 1
+    }
+
+    /// Steps the run to its end ([`run_with`]'s `on_frame`), calling
+    /// `on_step(solver)` after every committed step; a `Some(reason)` from
+    /// it stops the run there (rung V.4: an interruption, a cap), the step
+    /// in progress finished and the frames recorded so far kept - the
+    /// partial interval since the last output frame is not a frame; a stop
+    /// on the step that lands on a frame keeps that frame, and one on the
+    /// run's last step is no stop (the run is whole).  The hooks read the
+    /// solver; the steps are those of a run without them.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "frame indices up to the 10^8 cap: exact in f64"
+    )]
+    pub fn run(
+        self,
+        on_frame: &mut dyn FnMut(&Solver, bool),
+        on_step: &mut dyn FnMut(&Solver) -> Option<String>,
+    ) -> Run {
+        let Prepared {
+            mut solver,
+            nfr,
+            dt_out,
+            traj_meta,
+        } = self;
+        on_frame(&solver, false);
+        // sized once for the run to its end (the estimate's count)
+        let mut traj = Vec::with_capacity(nfr + 1);
+        let mut frames = Vec::with_capacity(nfr + 1);
         traj.push(solver.traj_frame());
         frames.push(solver.tstate());
+        let mut error = None;
+        let mut stopped = None;
+        for f in 1..=nfr {
+            let t_frame = f as f64 * dt_out;
+            let stop = match solver.advance_until(t_frame, on_step) {
+                Err(e) => {
+                    error = Some(e);
+                    break;
+                }
+                Ok(stop) => stop,
+            };
+            // stopped by the hook: on the step that reached this frame (the
+            // loop in `advance_until` would have ended there), the frame is
+            // whole and is recorded; at the run's last frame the run is
+            // whole and was not stopped
+            let reached = solver.t >= t_frame - 1e-12 * t_frame.max(1.0);
+            if let Some(reason) = &stop
+                && !reached
+            {
+                stopped = Some(Stopped {
+                    reason: reason.clone(),
+                    t: solver.t,
+                });
+                break;
+            }
+            on_frame(&solver, f == nfr);
+            traj.push(solver.traj_frame());
+            frames.push(solver.tstate());
+            if let Some(reason) = stop
+                && f < nfr
+            {
+                stopped = Some(Stopped {
+                    reason,
+                    t: solver.t,
+                });
+                break;
+            }
+        }
+        Run {
+            solver,
+            frames,
+            traj,
+            traj_meta,
+            error,
+            stopped,
+        }
     }
-    Ok(Run {
-        solver,
-        frames,
-        traj,
-        traj_meta,
-        error,
-    })
 }
 
 /// tendon.npz's meta (`dict(sol.tendon_meta(), tendon=TENDON_VERSION,

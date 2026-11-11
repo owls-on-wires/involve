@@ -20,6 +20,16 @@ involve-output.workspace = true
 involve-viewer.workspace = true
 # The one-file formats (rung V.1).
 involve-container.workspace = true
+# The run's files written whole or not at all (rung V.4).
+involve-atomic.workspace = true
+# Interruption (rung V.4): SIGINT, SIGTERM and SIGHUP on Unix, the console's
+# Ctrl-C, Ctrl-Break and close on Windows, each a call to one handler on a
+# thread of its own - what `involve run` needs to finish its step and write
+# its files, without `unsafe` here (the workspace forbids it; signal(2) and
+# SetConsoleCtrlHandler are only reachable through it).  Pure Rust over
+# `nix` (Unix) and `windows-sys`: no system library beyond libc/kernel32.
+# `termination` adds SIGTERM and SIGHUP to SIGINT.
+ctrlc = { version = "=3.5.2", features = ["termination"] }
 # Runs side by side (`involve run a.json b.json ... --jobs N`, rung R.8):
 # RUST-GOAL.md's crate table names rayon for the sweeps, one run per thread.
 # Pure Rust; each run stays serial on its thread.

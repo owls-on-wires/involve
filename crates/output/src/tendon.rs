@@ -8,6 +8,7 @@
 //! `friction` (F x friction rows), `energy` (F x 8) - the order and shapes
 //! `np.asarray(list_of_rows, float)` gives Python's.
 
+use std::io::{Seek, Write};
 use std::path::Path;
 
 use involve_scene::json::{DumpOptions, dumps, py_format_g};
@@ -15,6 +16,7 @@ use involve_tendon::run::{Run, tendon_meta};
 use involve_tendon::{ENERGY_KEYS, TState};
 
 use crate::npy::Array;
+use crate::npz::NpzWriter;
 
 /// The tendon arrays' names, in tendon.npz's order.
 pub const FIELDS: [&str; 15] = [
@@ -60,17 +62,33 @@ fn field(ts: &TState, k: &str) -> Vec<f64> {
     }
 }
 
-/// Writes `run`'s tendon.npz to `path`.
+/// Writes `run`'s tendon.npz to `path`, straight to the file (`involve
+/// run` writes through [`write_tendon`] into a `.part`).
 ///
 /// # Errors
 ///
 /// The file cannot be written.
 pub fn write_tendon_npz(path: &Path, run: &Run) -> std::io::Result<()> {
+    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
+    write_tendon(file, run).map(|_| ())
+}
+
+/// Writes `run`'s tendon.npz to `w`, one field at a time: each is gathered
+/// from the frames just before it is written (rung V.4; the bytes are
+/// those of gathering them all first).
+///
+/// # Errors
+///
+/// The writer fails.
+pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
     let meta = dumps(&tendon_meta(&run.solver), &DumpOptions::compact());
     let nfr = run.frames.len();
-    let mut cols: Vec<(Vec<usize>, Vec<f64>)> = Vec::new();
+    let mut z = NpzWriter::new(w);
+    z.add("meta", &Array::Str(&meta))?;
     for k in FIELDS {
-        let mut data = Vec::new();
+        // sized once: the estimate counts one field, not a doubling's slack
+        let mut data =
+            Vec::with_capacity(nfr * run.frames.first().map_or(0, |f| field(f, k).len()));
         let mut width = 0;
         for f in &run.frames {
             let row = field(f, k);
@@ -85,19 +103,9 @@ pub fn write_tendon_npz(path: &Path, run: &Run) -> std::io::Result<()> {
         } else {
             vec![nfr, width]
         };
-        cols.push((shape, data));
+        z.add(k, &Array::F64 { shape, data: &data })?;
     }
-    let mut arrays: Vec<(&str, Array)> = vec![("meta", Array::Str(&meta))];
-    for (k, (shape, data)) in FIELDS.iter().zip(&cols) {
-        arrays.push((
-            k,
-            Array::F64 {
-                shape: shape.clone(),
-                data,
-            },
-        ));
-    }
-    crate::npz::write(path, &arrays)
+    z.finish()
 }
 
 /// What the route monitor measured, for the run's notes.
@@ -114,7 +122,9 @@ pub struct RouteNotes<'a> {
 /// summary.md's notes for a tendon run (`run_tendon`'s `notes`, in its
 /// words): the scene, the span checks and their time, the steps, halvings,
 /// Newton iterations and frames, the wall time, the energy accounts, each
-/// span's deepest reach into a body, and the error that stopped the run.
+/// span's deepest reach into a body, the error that stopped the run, and
+/// (rung V.4) the interrupt or cap that stopped it: `stopped: interrupted
+/// at t = ...`.
 #[must_use]
 pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     let sol = &run.solver;
@@ -155,6 +165,16 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     }
     if let Some(err) = &run.error {
         notes.push(format!("ABORTED at t = {:.6} s: {err}", sol.t));
+    }
+    // a run stopped from outside (rung V.4): an interrupt or a cap, and
+    // where its frames end (the last output frame before it)
+    if let Some(st) = &run.stopped {
+        notes.push(format!(
+            "stopped: {} at t = {:.6} s; the frames end at t = {:.6} s",
+            st.reason,
+            st.t,
+            run.traj.last().map_or(0.0, |f| f.t)
+        ));
     }
     notes
 }

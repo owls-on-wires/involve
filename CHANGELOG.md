@@ -10,6 +10,22 @@ GOAL.md holds the plan and the record of every decision.
 
 The v1 ladder (GOAL.md, rungs V.0 - V.8).
 
+- **V.4** - runs that fail well. Every file `involve run` writes goes to
+  `NAME.part`, is fsynced and renamed (the folder synced on Unix), so a
+  kill or a full disk leaves no half file under its name; a disk full, a
+  read-only or unmakeable target is a message with the path and the
+  system's error, exit 74. The output folder must be new or empty and an
+  `.isim` must not exist, unless `--force`, which replaces only Involve's
+  files and removes the `.part` files a run that did not finish left.
+  Ctrl-C / SIGTERM finish the step, write every file and mark summary.md
+  `stopped: interrupted at t = ...` (exit 1); a second one stops at once
+  (130). A progress line on a terminal (`-q`, `--progress`);
+  `--max-steps`, `--max-wall`; a run of more than 10^8 frames, or whose
+  frames' memory estimate passes `--max-memory` (default 4G), refused
+  before it starts (2); `--dry-run` prints the estimate. The start checks
+  no longer resample a guide far off a coarse mesh at millions of points
+  (`guide_not_resampled`, capped at 2^22). The `ctrlc` crate. No output
+  byte moved.
 - **V.3** - inputs refused at load by field name (`involve_scene::validate`):
   every number of a scene finite, each quantity within a documented range
   (`validate::LIMITS`), at least one body, unique names, known bodies, no

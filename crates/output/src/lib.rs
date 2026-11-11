@@ -9,13 +9,18 @@
 //! - [`npz`]: a zip of `.npy` members, deflated (`np.savez_compressed`);
 //! - [`tendon`]: tendon.npz from a run's frames, and the run's notes;
 //! - [`trajectory`]: trajectory.npz (format version 1);
-//! - [`events`]: events.csv, summary.md, and a refused start's pair.
+//! - [`events`]: events.csv, summary.md, and a refused start's pair;
+//! - [`estimate`]: the memory a run's frames and their writing will take,
+//!   reckoned before the first frame (rung V.4).
 //!
 //! Status: rung R.3 wrote tendon.npz (its arrays and meta exactly as
 //! `run_tendon` writes them); rung R.5 adds trajectory.npz, events.csv and
 //! summary.md as `run_tendon` and `run.run` write them, each read back by
-//! Python's own readers in the rung's tests.
+//! Python's own readers in the rung's tests.  Rung V.4: `involve run`
+//! writes each file through `involve_atomic` (a `.part`, fsynced, then
+//! renamed), and the npz writers take one array at a time.
 
+pub mod estimate;
 pub mod events;
 pub mod npy;
 pub mod npz;

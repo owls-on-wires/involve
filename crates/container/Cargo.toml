@@ -20,6 +20,9 @@ involve-scene.workspace = true
 # file's bytes depend only on its contents).  No crate added to the binary.
 zip = { version = "=9.5.0", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# A container is written whole or not at all: x.isim.part, fsynced, renamed
+# (rung V.4).
+involve-atomic.workspace = true
 
 [dev-dependencies]
 # The smoke subset's runs (rung V.0's helper) are the tests' scenes.

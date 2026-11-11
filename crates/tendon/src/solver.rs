@@ -1261,11 +1261,31 @@ impl Solver {
     ///
     /// A step fails ([`Solver::step`]); the state stays at the last good step.
     pub fn advance(&mut self, t_end: f64) -> Result<(), Error> {
+        self.advance_until(t_end, &mut |_: &Solver| None)
+            .map(|_| ())
+    }
+
+    /// [`Solver::advance`], calling `on_step(self)` after every committed
+    /// step: a `Some(reason)` stops there, before `t_end`, and is returned
+    /// (rung V.4: an interruption or a cap between two steps).  The steps
+    /// are [`Solver::advance`]'s: the hook only reads.
+    ///
+    /// # Errors
+    ///
+    /// As [`Solver::advance`].
+    pub fn advance_until(
+        &mut self,
+        t_end: f64,
+        on_step: &mut dyn FnMut(&Solver) -> Option<String>,
+    ) -> Result<Option<String>, Error> {
         while self.t < t_end - 1e-12 * t_end.max(1.0) {
             let h = self.model.h.min(t_end - self.t);
             self.step(h, 0)?;
+            if let Some(reason) = on_step(self) {
+                return Ok(Some(reason));
+            }
         }
-        Ok(())
+        Ok(None)
     }
 
     /// The kinetic energy (J), `0.5 sum(m v v)`.

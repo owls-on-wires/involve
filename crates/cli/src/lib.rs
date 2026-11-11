@@ -10,6 +10,8 @@
 //! involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name N]    (rung V.1)
 //! involve unpack x.iscene|x.isim -o DIR                           (rung V.1)
 //! involve view FILE [--port P]                                    (rung V.1)
+//! involve run ... [--force] [--max-steps N] [--max-wall S] [--max-memory SIZE]
+//!                 [--dry-run] [-q|--quiet] [--progress]            (rung V.4: runctl)
 //! ```
 //!
 //! Wherever a scene is taken (`run`, `check`), it may be a loose scene file
@@ -30,12 +32,14 @@
 //! container, a mesh), 70 a bug in Involve (`EX_SOFTWARE`: the panic
 //! hook, [`install_panic_hook`]), 74 the system refused to read or write
 //! (`EX_IOERR`: a file not there or not readable, a folder not writable, a
-//! port taken).
+//! port taken); and 130 a run ended by a second interrupt (rung V.4,
+//! [`runctl::EXIT_KILLED`]).
 
 use std::io::Write;
 
 pub mod files;
 pub mod gpu;
+pub mod runctl;
 
 /// The version of this binary (the workspace's `version`).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -44,10 +48,12 @@ pub const COMMIT: &str = env!("INVOLVE_GIT_COMMIT");
 /// The target triple the binary was built for.
 pub const TARGET: &str = env!("INVOLVE_TARGET");
 
-/// Exit status of a run that stopped (the step failed; its frames up to
-/// the failure are written): `involve.run`'s 1.
+/// Exit status of a run that stopped (the step failed, an interrupt, a
+/// cap: rung V.4; its frames up to then are written): `involve.run`'s 1.
 pub const EXIT_STOPPED: i32 = 1;
-/// Exit status of a scene the start checks refuse (`involve.run`'s 2).
+/// Exit status of a run refused to start (`involve.run`'s 2): the start
+/// checks refused the scene, or its frames would pass 10^8 or
+/// `--max-memory` (rung V.4).
 pub const EXIT_REFUSED: i32 = 2;
 /// Exit status of a usage error (sysexits.h's `EX_USAGE`).
 pub const EXIT_USAGE: i32 = 64;
@@ -103,9 +109,9 @@ const USAGE: &str = "\
 Involve: a mechanism simulator for makers (tendon mode).
 
 usage:
-  involve run scene.json --out DIR|x.isim [--duration S] [--no-check]
-  involve run x.iscene [--out DIR|y.isim] [--duration S] [--no-check]
-  involve run a.json b.json ... --out DIR [--jobs N] [--duration S] [--no-check]
+  involve run scene.json --out DIR|x.isim [--duration S] [--no-check] [RUN OPTIONS]
+  involve run x.iscene [--out DIR|y.isim] [--duration S] [--no-check] [RUN OPTIONS]
+  involve run a.json b.json ... --out DIR [--jobs N] [--duration S] [--no-check] [RUN OPTIONS]
   involve check scene.json|x.iscene|x.isim [--out DIR]
   involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H]
   involve view FILE [--port P] [--no-browser]
@@ -116,15 +122,32 @@ usage:
 A scene is a scene.json with its meshes beside it, or one file: x.iscene
 (the scene and its meshes) or x.isim (that and a run's outputs).
 
+run options:
+  --force           write into a folder that is not empty, or over an .isim
+                    (only the files involve run writes are replaced)
+  --max-steps N     stop after N steps, as an interrupt does
+  --max-wall S      stop after S seconds of wall time, as an interrupt does
+  --max-memory SIZE the most the frames may take (default 4G; 512M, 16G, ...)
+  --dry-run         print the frames' memory estimate; run nothing
+  -q, --quiet       no progress line
+  --progress        the progress line even when stderr is not a terminal
+A run writes each file as NAME.part and renames it when whole.  Ctrl-C
+(or SIGTERM) finishes the step, writes every file and marks summary.md
+stopped; a second Ctrl-C stops at once.
+
 exit status:
   0   done
-  1   the run stopped (the step failed; its frames up to then are written)
-  2   the start checks refused the scene (involve check says why)
+  1   the run stopped (the step failed, an interrupt, --max-steps or
+      --max-wall; its frames up to then are written)
+  2   refused to start: the start checks (involve check says why), or
+      more than 10^8 frames or --max-memory
   64  the command line is wrong (an argument that is not UTF-8 included)
   65  an input was read and is not valid (a scene, a container, a mesh)
   70  a bug in Involve (the message says where to report it)
   74  a file could not be read or written (standard output included),
-      or a port not bound
+      a port not bound, or an output folder not empty (--force)
+  130 a second interrupt stopped the run at once (files not yet renamed
+      are left as .part)
 
 README.md says what each command does and what the outputs hold;
 GOAL.md is the plan and the record of every decision.
@@ -413,13 +436,14 @@ fn checks(
             print_warnings(err, &warnings);
             if let Some(dir) = dir {
                 let notes = vec![format!("scene: {}", scene_path(sc))];
+                // whole or not at all (rung V.4); the error names the file
                 if let Err(e) = involve_output::events::write_refusal(
                     &events,
                     dir,
                     &title(scene, false),
                     &notes,
                 ) {
-                    let _ = writeln!(err, "involve {cmd}: {}: {e}", dir.display());
+                    let _ = writeln!(err, "involve {cmd}: {e}");
                     return Err(EXIT_IO);
                 }
             }
@@ -480,17 +504,23 @@ fn duration_arg(raw: Option<&String>) -> Result<f64, String> {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the flags of one command, parsed in one place, then the dispatch to one run or several"
+)]
 fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
             err,
             "involve run: {msg}\nusage: involve run scene.json|x.iscene [...] [--out DIR|x.isim] [--duration S] \
-             [--no-check] [--jobs N]"
+             [--no-check] [--jobs N] [--force] [--max-steps N] [--max-wall S] [--max-memory SIZE] \
+             [--dry-run] [-q|--quiet] [--progress]"
         );
         EXIT_USAGE
     };
-    let (mut scenes, mut dir, mut duration, mut no_check, mut jobs) =
-        (Vec::new(), None, None, false, None);
+    let (mut scenes, mut dir, mut jobs) = (Vec::new(), None, None);
+    let mut opts = RunOpts::default();
+    let (mut quiet, mut progress) = (false, false);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -499,14 +529,33 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 None => return usage(err, "--out needs a folder"),
             },
             "--duration" => match duration_arg(it.next()) {
-                Ok(d) => duration = Some(d),
+                Ok(d) => opts.duration = Some(d),
                 Err(msg) => return usage(err, &msg),
             },
             "--jobs" => match it.next().map(|d| d.parse::<usize>()) {
                 Some(Ok(n)) if n >= 1 => jobs = Some(n),
                 _ => return usage(err, "--jobs needs a number of threads, 1 or more"),
             },
-            "--no-check" => no_check = true,
+            "--max-steps" => match it.next().map(|d| d.parse::<usize>()) {
+                Some(Ok(n)) if n >= 1 => opts.max_steps = Some(n),
+                _ => return usage(err, "--max-steps needs a number of steps, 1 or more"),
+            },
+            "--max-wall" => match it.next().map(|d| (d, d.parse::<f64>())) {
+                Some((raw, Ok(w))) if w.is_finite() && w > 0.0 && w <= 1e9 => {
+                    opts.max_wall = Some((raw.clone(), std::time::Duration::from_secs_f64(w)));
+                }
+                _ => return usage(err, "--max-wall needs a time in seconds, > 0"),
+            },
+            "--max-memory" => match it.next().map(|d| runctl::parse_size(d)) {
+                Some(Ok(b)) => opts.max_memory = b,
+                Some(Err(msg)) => return usage(err, &msg),
+                None => return usage(err, "--max-memory needs a size such as 4G or 512M"),
+            },
+            "--no-check" => opts.no_check = true,
+            "--force" => opts.force = true,
+            "--dry-run" => opts.dry_run = true,
+            "-q" | "--quiet" => quiet = true,
+            "--progress" => progress = true,
             s if s.starts_with('-') => return usage(err, &format!("unknown option {s:?}")),
             s => scenes.push(s.to_string()),
         }
@@ -514,13 +563,40 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if scenes.is_empty() {
         return usage(err, "a scene and --out DIR");
     }
-    let opts = RunOpts { duration, no_check };
+    if quiet && progress {
+        return usage(err, "--quiet and --progress ask for opposite things");
+    }
+    // the progress line (rung V.4): one run's, on a terminal unless
+    // --quiet, or wherever with --progress; several runs print theirs after
+    // all have finished, so no line is drawn for them
+    {
+        use std::io::IsTerminal;
+        opts.progress =
+            scenes.len() == 1 && (progress || (!quiet && std::io::stderr().is_terminal()));
+    }
+    if !opts.dry_run
+        && let Err(e) = runctl::install_interrupt_handler()
+    {
+        let _ = writeln!(
+            err,
+            "involve run: no interrupt handler ({e}): an interrupt ends the run at once"
+        );
+    }
+    runctl::test_disk_budget();
     if scenes.len() == 1 {
         if jobs.is_some() {
             return usage(err, "--jobs is for several scenes; one run is serial");
         }
         return match target_of(&scenes[0], dir.as_deref()) {
             Ok(t) => run_one(&scenes[0], &t, &opts, out, err),
+            // a dry run writes nothing: it needs no --out
+            Err(_) if opts.dry_run => run_one(
+                &scenes[0],
+                &Target::Folder(std::path::PathBuf::new()),
+                &opts,
+                out,
+                err,
+            ),
             Err(msg) => usage(err, &msg),
         };
     }
@@ -540,6 +616,8 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         let mut t: Vec<Target> = Vec::with_capacity(scenes.len());
         for s in &scenes {
             match target_of(s, None) {
+                // a dry run writes nothing: it needs no --out
+                Err(_) if opts.dry_run => t.push(Target::Folder(std::path::PathBuf::new())),
                 Ok(x) if t.contains(&x) => {
                     return usage(err, &format!("two runs would write {x}"));
                 }
@@ -590,11 +668,46 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 const RUN_STACK: usize = 16 << 20;
 
 /// The flags of one `involve run`.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent switches of the command line, each read in one place"
+)]
 struct RunOpts {
     /// `--duration S`: the scene's duration replaced.
     duration: Option<f64>,
     /// `--no-check`: the start checks skipped.
     no_check: bool,
+    /// `--force`: a target that is not empty is written into, only the
+    /// files a run writes replaced (rung V.4, [`runctl::claim`]).
+    force: bool,
+    /// `--max-steps N`: the run stopped after N steps.
+    max_steps: Option<usize>,
+    /// `--max-wall S`: the run stopped once S seconds have passed since
+    /// the command started (the flag's text, for the summary, and the
+    /// time).
+    max_wall: Option<(String, std::time::Duration)>,
+    /// `--max-memory SIZE`: the most the frames and their writing may take
+    /// (bytes).
+    max_memory: u64,
+    /// `--dry-run`: the estimate printed, nothing run or written.
+    dry_run: bool,
+    /// The progress line drawn on stderr.
+    progress: bool,
+}
+
+impl Default for RunOpts {
+    fn default() -> Self {
+        RunOpts {
+            duration: None,
+            no_check: false,
+            force: false,
+            max_steps: None,
+            max_wall: None,
+            max_memory: runctl::DEFAULT_MAX_MEMORY,
+            dry_run: false,
+            progress: false,
+        }
+    }
 }
 
 /// The folder under `--out` each of several scenes is run into: the scene
@@ -756,6 +869,11 @@ fn setup_status(e: &involve_tendon::Error) -> i32 {
 /// writers, so the same bytes as a folder run) and packing what the run
 /// left there: a run's four files, or a refusal's two; nothing when the
 /// run failed before writing.
+///
+/// Rung V.4's order: the scene read; its frame count against 10^8; the
+/// target claimed under the output policy ([`runctl::claim`]); the start
+/// checks; the model built and the frames' memory reckoned against
+/// `--max-memory`; the run; the files, each whole or not at all.
 fn run_one(
     scene: &str,
     target: &Target,
@@ -764,6 +882,10 @@ fn run_one(
     err: &mut dyn Write,
 ) -> i32 {
     let t0 = std::time::Instant::now();
+    if runctl::interrupted() {
+        let _ = writeln!(err, "involve run: {scene}: not started: interrupted");
+        return EXIT_STOPPED;
+    }
     let (sc, container, scene) = match load_scene(scene) {
         Ok(x) => x,
         Err(f) => {
@@ -771,6 +893,18 @@ fn run_one(
             return f.status;
         }
     };
+    // the frame count from the scene alone, before anything is built
+    if let Err(msg) = frames_within_cap(&sc, opts.duration) {
+        let _ = writeln!(err, "involve run: {scene}: {msg}");
+        return EXIT_REFUSED;
+    }
+    if opts.dry_run {
+        return dry_run(&sc, &scene, opts, out, err);
+    }
+    if let Err(f) = runctl::claim(target, opts.force, err) {
+        let _ = writeln!(err, "involve run: {}", f.message);
+        return f.status;
+    }
     let file = match target {
         Target::Folder(dir) => return run_into(&sc, &scene, dir, None, opts, t0, out, err),
         Target::Sim(file) => file,
@@ -794,12 +928,115 @@ fn run_one(
     }
 }
 
+/// Refuses a run of more than [`runctl::MAX_FRAMES`] frames (or a count
+/// that is not finite), naming the count and what sets it.
+fn frames_within_cap(sc: &involve_scene::Scene, duration: Option<f64>) -> Result<(), String> {
+    let t_end = duration.unwrap_or(sc.scenario.duration);
+    let rate = sc.scenario.output_rate;
+    match involve_tendon::frame_count(sc, duration) {
+        Some(n) if n < runctl::MAX_FRAMES => Ok(()),
+        n => Err(format!(
+            "{t_end} s at {rate} frames/s is {} frames, more than a run keeps (10^8); lower \
+             scenario.duration (or --duration) or scenario.output_rate",
+            n.map_or_else(|| "a number of".into(), |n| (n + 1).to_string())
+        )),
+    }
+}
+
+/// The frames' memory, as `--dry-run` prints it and a refusal names it.
+fn estimate_text(e: &involve_output::estimate::Estimate, limit: u64) -> String {
+    use involve_output::estimate::human;
+    format!(
+        "frame buffers {} ({} frames x ({} trajectory + {} tendon arrays)), writing {} (the \
+         largest array, {}, gathered and encoded): {} against --max-memory {}",
+        human(e.buffers()),
+        e.frames,
+        human(e.traj_frame as u64),
+        human(e.tendon_frame as u64),
+        human(e.writing()),
+        human(e.largest_array),
+        human(e.total()),
+        human(limit)
+    )
+}
+
+/// `--dry-run`: the start checks made (unless `--no-check`), the route
+/// monitor and the model built, as a run makes them, and the frames'
+/// memory printed beside what the process holds then; nothing stepped or
+/// written.  0, or 2 when the checks refuse the scene or the run would be
+/// refused for its memory.
+fn dry_run(
+    sc: &involve_scene::Scene,
+    scene: &str,
+    opts: &RunOpts,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    // the start checks and the route monitor as the run makes them, so
+    // that what the process holds now is what the run's would
+    if !opts.no_check {
+        match checks(sc, scene, None, "run", err) {
+            Err(code) => return code,
+            Ok(Some(_)) => {
+                let _ = writeln!(err, "involve run: {scene}: the start checks refuse it");
+                return EXIT_REFUSED;
+            }
+            Ok(None) => {}
+        }
+    }
+    let monitor = match involve_monitors::RouteMonitor::new(sc) {
+        Ok(m) => m,
+        Err(e) => {
+            let _ = writeln!(err, "involve run: {scene}: {e}");
+            return EXIT_DATA;
+        }
+    };
+    let prepared = match involve_tendon::prepare(sc, opts.duration, None) {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = writeln!(err, "involve run: {scene}: {e}");
+            return setup_status(&e);
+        }
+    };
+    let e = involve_output::estimate::estimate(&prepared);
+    let _ = writeln!(out, "{scene}: {}", estimate_text(&e, opts.max_memory));
+    match runctl::resident() {
+        Some((now, _)) => {
+            let _ = writeln!(
+                out,
+                "{scene}: the model, built, holds {} now: the run's peak is about {}",
+                involve_output::estimate::human(now),
+                involve_output::estimate::human(now.saturating_add(e.total()))
+            );
+        }
+        None => {
+            let _ = writeln!(
+                out,
+                "{scene}: the model's own memory is not measured on this platform"
+            );
+        }
+    }
+    drop(monitor);
+    if e.total() > opts.max_memory {
+        let _ = writeln!(
+            out,
+            "{scene}: a run would be refused: raise --max-memory to run it"
+        );
+        return EXIT_REFUSED;
+    }
+    0
+}
+
 /// The run of `sc` (from `scene`) into the folder `dir` (see [`run_cmd`]);
 /// `sim` the `.isim` it will be packed into, which the messages name
 /// instead of the folder.
 #[expect(
     clippy::too_many_arguments,
     reason = "the run's own state, passed once from run_one; a struct would have one use"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the run in the order it happens: checks, model, estimate, steps, files"
 )]
 fn run_into(
     sc: &involve_scene::Scene,
@@ -821,6 +1058,7 @@ fn run_into(
         match checks(sc, scene, Some(&dir), "run", err) {
             Err(code) => return code,
             Ok(Some(_)) => {
+                runctl::remove_stale(&dir, &involve_container::REFUSAL_FILES);
                 let shown =
                     sim.map_or_else(|| dir.join("summary.md"), std::path::Path::to_path_buf);
                 let _ = writeln!(err, "refused to start; see {}", shown.display());
@@ -848,43 +1086,100 @@ fn run_into(
         .tendons
         .as_ref()
         .map_or(0.0, |t| t.settings.route_interval);
-    let run = match involve_tendon::run_with(sc, duration, None, &mut |sol, last| {
-        mon.check(sol, interval, last);
-    }) {
-        Ok(r) => r,
+    // an interrupt during the checks: nothing run, nothing written
+    if runctl::interrupted() {
+        let _ = writeln!(err, "involve run: {scene}: not started: interrupted");
+        return EXIT_STOPPED;
+    }
+    let prepared = match involve_tendon::prepare(sc, duration, None) {
+        Ok(p) => p,
         Err(e) => {
             let status = setup_status(&e);
             let _ = writeln!(err, "involve run: {scene}: {e}");
             return status;
         }
     };
-    let paths = [
-        dir.join("trajectory.npz"),
-        dir.join("tendon.npz"),
-        dir.join("events.csv"),
-        dir.join("summary.md"),
-    ];
-    let written = involve_output::trajectory::write_trajectory_npz(&paths[0], &run)
-        .and_then(|()| involve_output::tendon::write_tendon_npz(&paths[1], &run));
-    let wall = t0.elapsed().as_secs_f64();
-    let route = involve_output::tendon::RouteNotes {
-        checks: mon.route_checks,
-        cpu: mon.cpu,
-        worst: &mon.worst,
+    // the frames' memory, before the first frame is made (rung V.4)
+    let est = involve_output::estimate::estimate(&prepared);
+    if est.total() > opts.max_memory {
+        let _ = writeln!(
+            err,
+            "involve run: {scene}: refused: the frames would take more than the limit: {}; \
+             raise it with --max-memory SIZE, or lower the duration or the output rate",
+            estimate_text(&est, opts.max_memory)
+        );
+        return EXIT_REFUSED;
+    }
+    let t_end = duration.unwrap_or(sc.scenario.duration);
+    let mut progress = runctl::Progress::new(opts.progress, t_end);
+    let pause_at = runctl::test_pause_step();
+    let run = {
+        let err = &mut *err;
+        prepared.run(
+            &mut |sol, last| {
+                mon.check(sol, interval, last);
+            },
+            &mut |sol| {
+                let steps = sol.counters.steps;
+                runctl::pause_at_step(pause_at, steps);
+                progress.tick(sol, err);
+                if runctl::interrupted() {
+                    return Some("interrupted".into());
+                }
+                if let Some(n) = opts.max_steps
+                    && steps >= n
+                {
+                    return Some(format!("--max-steps {n} reached"));
+                }
+                if let Some((raw, w)) = &opts.max_wall
+                    && t0.elapsed() >= *w
+                {
+                    return Some(format!("--max-wall {raw} s reached"));
+                }
+                None
+            },
+        )
     };
-    let notes = involve_output::tendon::run_notes(&run, &route, wall);
-    let written = written
-        .and_then(|()| involve_output::events::write_events_csv(&mon.events, &paths[2]))
+    progress.clear(err);
+    // every file to its .part, fsynced, then all renamed, summary.md last
+    // (rung V.4): a kill or a full disk leaves no half file under a final
+    // name
+    let mut batch = involve_atomic::Batch::new(&dir);
+    let mut wall = 0.0;
+    let written = batch
+        .write_with("trajectory.npz", |w| {
+            involve_output::trajectory::write_trajectory(w, &run).map(|_| ())
+        })
         .and_then(|()| {
-            involve_output::events::write_summary(
-                &mon.events,
-                &paths[3],
-                &title(scene, true),
-                &notes,
+            runctl::pause_in_write();
+            batch.write_with("tendon.npz", |w| {
+                involve_output::tendon::write_tendon(w, &run).map(|_| ())
+            })
+        })
+        .and_then(|()| {
+            wall = t0.elapsed().as_secs_f64();
+            batch.write(
+                "events.csv",
+                involve_output::events::events_csv(&mon.events).as_bytes(),
             )
-        });
+        })
+        .and_then(|()| {
+            let route = involve_output::tendon::RouteNotes {
+                checks: mon.route_checks,
+                cpu: mon.cpu,
+                worst: &mon.worst,
+            };
+            let notes = involve_output::tendon::run_notes(&run, &route, wall);
+            batch.write(
+                "summary.md",
+                involve_output::events::summary_text(&mon.events, &title(scene, true), &notes)
+                    .as_bytes(),
+            )
+        })
+        .and_then(|()| batch.commit());
+    runctl::report_peak(err);
     if let Err(e) = written {
-        let _ = writeln!(err, "involve run: {}: {e}", dir.display());
+        let _ = writeln!(err, "involve run: {e}");
         return EXIT_IO;
     }
     let c = run.solver.counters;
@@ -893,6 +1188,21 @@ fn run_into(
             err,
             "involve run: {scene}: stopped at t = {:.6} s: {e}",
             run.solver.t
+        );
+        return EXIT_STOPPED;
+    }
+    let shown = sim.map_or_else(|| dir.join("summary.md"), std::path::Path::to_path_buf);
+    if let Some(st) = &run.stopped {
+        let last = run.traj.last().map_or(0.0, |f| f.t);
+        let _ = writeln!(
+            err,
+            "involve run: {scene}: stopped: {} at t = {:.6} s; every file is written, its frames \
+             to t = {last:.6} s ({} frames, {} steps); see {}",
+            st.reason,
+            st.t,
+            run.traj.len(),
+            c.steps,
+            shown.display()
         );
         return EXIT_STOPPED;
     }
@@ -905,7 +1215,8 @@ fn run_into(
         c.halvings,
         c.newton_iters,
         c.least_norm,
-        sim.unwrap_or(&paths[0]).display()
+        sim.map_or_else(|| dir.join("trajectory.npz"), std::path::Path::to_path_buf)
+            .display()
     );
     0
 }

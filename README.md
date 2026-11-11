@@ -40,6 +40,24 @@ output folder with the events that caused it, and the command exits 2;
   body, a cord unwrapping or folding, a cord over its strength, a joint
   past its stop), with times and values.
 
+Each file is written as `NAME.part`, flushed to the disk and renamed when
+whole, so a crash, a kill or a full disk never leaves half a file under its
+name. The output folder must be new or empty (an `.isim` must not exist);
+`--force` replaces only the files `involve run` writes there, and removes a
+`.part` a run that did not finish left (it names each).
+
+While a run steps, a terminal shows one line of progress (simulated time,
+steps, Newton iterations, steps a second, the time left; `-q` hides it,
+`--progress` draws it on any stderr). Ctrl-C (or SIGTERM) finishes the
+step in progress, writes every file with `summary.md` marked `stopped:
+interrupted at t = ...`, and exits 1; a second Ctrl-C stops at once (130),
+leaving the file being written as `.part`. `--max-steps N` and
+`--max-wall SECONDS` stop a run the same way, `summary.md` naming the cap.
+A run keeps every frame in memory until it writes them: one of more than
+10^8 frames, or whose frames would take more than `--max-memory` (default
+4G), is refused before it starts with the numbers; `--dry-run` prints the
+estimate and runs nothing.
+
 `involve run a.json b.json ... --out DIR --jobs N` runs several scenes side
 by side. `involve check scene.json` runs the start checks alone.
 `involve serve` lists every run and scene under its roots and shows them in
@@ -214,11 +232,15 @@ never fails the command; the solver runs on the CPU regardless.
 
 ## Exit statuses and bugs
 
-`involve --help` lists the exit statuses: 0 done, 1 the run stopped (its
-frames up to then written), 2 the start checks refused the scene, 64 the
-command line is wrong, 65 an input was read and is not valid (a scene, a
-container, a mesh), 70 a bug, 74 a file could not be read or written (or a
-port not bound; standard output that cannot be written turns a 0 into 74).
+`involve --help` lists the exit statuses: 0 done, 1 the run stopped (the
+step failed, an interrupt, `--max-steps` or `--max-wall`; its frames up to
+then written), 2 refused to start (the start checks, or more frames than
+10^8 or `--max-memory` allow), 64 the command line is wrong, 65 an input
+was read and is not valid (a scene, a container, a mesh), 70 a bug, 74 a
+file could not be read or written (a full disk, a read-only folder, an
+output folder that is not empty without `--force`, or a port not bound;
+standard output that cannot be written turns a 0 into 74), 130 a second
+interrupt stopped the run at once.
 An argument that is not UTF-8 is a command-line error (64): paths and
 flags are read as UTF-8. Every message names the file, the field or the
 request.

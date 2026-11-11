@@ -53,7 +53,7 @@ pub mod solver;
 pub mod traj;
 
 pub use model::Model;
-pub use run::{Run, run, run_with};
+pub use run::{Prepared, Run, Stopped, frame_count, prepare, run, run_with};
 pub use solver::{Counters, ENERGY_KEYS, Solver, TState};
 pub use traj::TrajFrame;
 

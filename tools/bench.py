@@ -139,8 +139,10 @@ def main():
         flags = every[name]["command"].split("--out DIR", 1)[1].split()
         cpus, walls = [], []
         for rep in range(a.repeat):
+            # --force: the repeats write into the same folder (rung V.4's
+            # output policy refuses a folder that is not empty without it)
             code, wall, cpu, text = run_timed([a.bin, "run", os.path.join(a.root, name, "scene.json"), "--out", got]
-                                              + flags)
+                                              + flags + ["--force"])
             if code != 0:
                 print(f"FAIL {name}: exit {code}\n{text}")
                 return 1

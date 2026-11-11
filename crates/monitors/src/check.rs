@@ -41,7 +41,7 @@ use involve_scene::json::Json;
 use involve_tendon::interp::interp;
 
 use crate::event::{Event, Value};
-use crate::guides::{Code, Compiled, SampleError, compile, curvature_radius, sample};
+use crate::guides::{Code, Compiled, SampleError, compile, curvature_radius, sample, sample_count};
 use involve_scene::guides::HUGE;
 use involve_scene::stl::Cause;
 
@@ -878,8 +878,9 @@ pub fn guides_on_mesh(scene: &Scene) -> Result<Vec<Event>, CheckError> {
 /// [`guides_on_mesh`]'s refusals, and its warnings: one `guide_uncovered`
 /// event per guide that passes with samples off its mesh (a notch, a hole
 /// or a chamfer the patch spans), naming the guide, how many samples are
-/// uncovered and where ([`uncovered_extent`]).  A warning never refuses a
-/// start.
+/// uncovered and where ([`uncovered_extent`]); one `guide_not_resampled`
+/// per guide whose dense resampling would pass [`DENSE_MAX`] (rung V.4),
+/// naming the count.  A warning never refuses a start.
 ///
 /// # Errors
 ///
@@ -901,6 +902,27 @@ pub fn guides_on_mesh_warned(scene: &Scene) -> Result<(Vec<Event>, Vec<Event>), 
                 ("kind".into(), Value::Str(v.kind.clone())),
             ]
         };
+        if let Some(k) = v.not_resampled {
+            let mut detail = head(&v);
+            detail.extend([
+                (
+                    "samples".into(),
+                    if k == usize::MAX {
+                        Value::Str("more than usize".into())
+                    } else {
+                        Value::Int(k as i64)
+                    },
+                ),
+                ("most".into(), Value::Int(DENSE_MAX as i64)),
+            ]);
+            warned.push(Event {
+                t: 0.0,
+                monitor: "guide_not_resampled".into(),
+                cable: None,
+                body: Some(v.body.clone()),
+                detail,
+            });
+        }
         if !v.on_mesh {
             let mut detail = head(&v);
             detail.extend([
@@ -991,7 +1013,20 @@ pub struct GuideVerdict {
     pub uncovered: Option<String>,
     /// Whether the guide passes.
     pub on_mesh: bool,
+    /// The samples the dense resampling would have taken, when it was not
+    /// made because they pass [`DENSE_MAX`] (rung V.4; `usize::MAX` for a
+    /// count past `usize`): the guide is judged at its first step.
+    pub not_resampled: Option<usize>,
 }
+
+/// The most samples the dense resampling of one guide takes (2^22, about
+/// 4.2 million: some 0.55 GB at the 131 bytes a judged sample holds, as
+/// V.F's verifier measured).  A guide on its mesh never needs it: the
+/// golden set's largest guide is judged on 312,000 samples at its first
+/// step, and a guide that needs the dense step touches nowhere at the
+/// first; past it, the guide is judged at the first step (refused: it
+/// touches nowhere) with a `guide_not_resampled` warning naming the count.
+pub const DENSE_MAX: usize = 1 << 22;
 
 /// Every guide of the scene judged against the mesh its body references,
 /// in the scene's order (bodies, then guides).  Each guide's patch is
@@ -1034,6 +1069,10 @@ pub struct GuideVerdict {
     clippy::cast_precision_loss,
     reason = "counts, indices and whole turns far below 2^53: exact in f64"
 )]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one guide's judgement in the order the rule states it: sample, resample, count, place"
+)]
 pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
     if !scene.bodies.iter().any(|b| !b.guides.is_empty()) {
         return Ok(Vec::new());
@@ -1070,12 +1109,25 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
                 CheckError::data(format!("bodies[{bi}]({}).guides[{i}]{gl}: {}", b.name, e.0))
             };
             let mut j = judge(&mq, &vf, &cg, sp, declared, declared).map_err(err)?;
+            let mut not_resampled = None;
             if j.least() > 2.0 * declared
                 && j.deflection > declared
                 && curvature_radius(&cg).is_finite()
             {
                 let dense = declared * declared / (4.0 * j.deflection);
-                j = judge(&mq, &vf, &cg, sp, declared, dense).map_err(err)?;
+                // the dense sampling's size before it is made (rung V.4): a
+                // guide far from a coarse mesh asks for millions of samples
+                // (V.F's verifier: 20.6 M, 2.7 GB for one cylinder 0.1 mm
+                // off); past DENSE_MAX it is judged at the first step, where
+                // it touches nowhere and is refused, and a warning says so
+                let wanted =
+                    sample_count(&cg, guide_step(sp, dense, &cg), helix_along(sp, dense, &cg));
+                match wanted {
+                    Some(k) if k <= DENSE_MAX => {
+                        j = judge(&mq, &vf, &cg, sp, declared, dense).map_err(err)?;
+                    }
+                    k => not_resampled = Some(k.unwrap_or(usize::MAX)),
+                }
             }
             let n = j.x.len();
             let tol = 2.0 * j.deflection;
@@ -1131,6 +1183,7 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
                 tolerance: tol,
                 uncovered: any_uncovered.then(|| uncovered_extent(&cg, &j.x, &uncovered)),
                 on_mesh,
+                not_resampled,
             });
         }
     }

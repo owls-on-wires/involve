@@ -1,0 +1,16 @@
+[package]
+name = "involve-atomic"
+description = "Files written whole or not at all: a .part beside each, fsynced, then renamed (Involve, rung V.4)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# No dependencies: std's files only.  Its own crate (rung V.4) because the
+# run's outputs (involve-output) and the containers (involve-container)
+# write through it, and neither depends on the other.
+[dependencies]
