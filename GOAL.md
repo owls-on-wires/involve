@@ -102,7 +102,7 @@ outside this folder for it.
 | Rung | Delivers | Pass |
 |---|---|---|
 | **N.0** | `../involve-examples`: mechanisms in Python and CadQuery, each generated into an `.iscene` and run into an `.isim` (details below) | Each criterion of *N.0* below; one command builds every example; each passes its own asserted claim; each opens in the viewer **Passed 2026-11-11** (0e04ad4, 9d3c0e9 CLAUDE.md, this record): eight examples (tackle, winch, capstan, counterweight, arm, mast, carriage, faults), `python3 build.py` from a clean `out/` exit 0, no warning, 29 s (a second build 1.6 s: meshes and runs cached); pytest 76 passed, 1 skipped (the faults example's checks, held by `test_faults.py`); every example but faults 0 refuse / 0 warn under the enforced design check; runs 85-1761 frames, 0.2-1.0 s, `.isim` 0.07-0.90 MB; 24 screenshots, no console error, each run plays; the radius guard catches a 20 um groove; four findings for Involve (design record), the program unchanged |
-| **N.1** | The section tool, general (details below) | Each criterion of *N.1* below; e2e on the fixture and on r4; the blade grep clean; golden and `v_reference` unchanged |
+| **N.1** | The section tool, general (details below) | Each criterion of *N.1* below; e2e on the fixture and on r4; the blade grep clean; golden and `v_reference` unchanged **Passed 2026-11-11** (662a1e2, this record): `ui/src/section.ts` pure, 22 vitest tests (a 10:1 part's range across its axis is its width); fixture `e2e/fixtures/relay.iscene` (involve-examples 2ee41a4); `e2e/section.spec.ts` 7 tests: all 11 references on the fixture cut where they say, the crank-carried plane stays on the crank at frames 0/130/260, the hinge-only variant offers no slide; r4's default plane 0 m from today's and 0.0000 % of pixels differ, the slider's ends at +-14.17 mm still cut the part; blade grep clean; vitest 49, e2e 43 passed; golden and the 150 `v_reference` responses unchanged (no Rust touched); gate 787 s |
 | **N.2** | The file tree (details below) | Each criterion of *N.2* below; e2e over a root of nested folders, a container, a scene alone and an unreadable run; the VS Code extension's e2e still passes |
 | **N.3** | Cords as rope (details below) | Each criterion of *N.3* below; the frame rate on the largest run within 10 % of today's (`out/e2e/e2e.json`); the first-chunk budget holds; golden and `v_reference` unchanged |
 
@@ -897,3 +897,77 @@ e2e 36 passed in 3.8 min); frame rate on r4 unchanged in kind (5.9 /
 7.4 / 7.5 frames a second at the three detail levels, SwiftShader);
 `api` and `scene_mutate` fuzzed 90 s each with `/api/nodes` and the lay
 added, no crash (362,278 and 6,671 runs).
+
+### 2026-11-11 - N.1 passed: the section tool, general
+
+Built (662a1e2): the blade clip replaced by a section tool that knows
+nothing of any scene.
+
+- **The fixture.** `involve-examples` gained `relay` (2ee41a4): a fixed
+  frame; Lift, a box sliding along z; Shuttle, a box sliding along x; a
+  weighted bell crank hinged about -y; a driven drum of three turns at
+  the lay (4.33 at the end); the hoist wraps the head sheave 193.9 deg.
+  261 frames, 0 events, 0 refuse / 0 warn, run 0.25 s, scene 75 kB with
+  its meshes. Copied to `ui/e2e/fixtures/relay.iscene` with its origin
+  and sha256 beside it; the suite runs it with the binary under test.
+- **The model** (`ui/src/section.ts`, pure, 22 vitest tests). References:
+  world X/Y/Z, every body with an axis (slide, hinge, driven), and the
+  view direction taken when chosen. Modes: plane containing the axis,
+  plane normal to it. Default: the slides' axis when every slide shares
+  one line direction (r4, mk2), else world Z, the reason printed under
+  the list ("world Z (up), as its slides do not share one axis", "... as
+  the scene has no sliding body", "B's axis, shared by all 3 sliding
+  bodies"). A body's plane goes through its own axis line; a world or
+  view plane through the centre of the visible bodies. Turn's zero is the
+  body frame's x (its y when x lies along the axis); for world or view,
+  world x (world y when the axis is near x). The move range is the
+  extent of the visible bodies along the normal over the whole run
+  (sampled at most 4000 vertices a body over the stroke's frames), inset
+  2 % so the ends still cut; read out in mm with a number box. Flip,
+  carried by the body (only offered when the reference is a body), and
+  cut cords (off by default: cords stay whole, as before).
+- **r4 and the old blade.** The default on r4 is "plane containing B's
+  axis" at move 0: its plane equals the 1.0.0 viewer's lengthwise cut
+  ([0, -2.2e-16, 1, 0] both), and a screenshot of the 3-D region against
+  the old binary's differs in 0 pixels (`out/next/N.1/before/`,
+  `after/`). The slider's ends, +-14.17 mm, leave 221 and 2467 pixels of
+  the part (102 and 2592 taken away). mk2 shares r4's coaxial slides and
+  takes the same default; it is covered by the unit test of the rule,
+  not by an e2e run (no mk2 run in the e2e set).
+
+The e2e test (`ui/e2e/section.spec.ts`, 7 tests, about 1.9 min): each of
+the 11 references on the fixture, looked at edge-on, removes the pixels
+on its far side and the plane equals the one computed from the unpacked
+scene; a plane carried by the crank stays on it at frames 0, 130 and
+260 (to 1e-7 m: poses are float32); a variant with the slides made fixed
+offers no slide and defaults to world Z saying so; both ends of the move
+slider cut something and a typed -4.25 mm lands; the settings survive a
+change of frame and of mesh detail; cords are cut only when asked; r4's
+default is today's cut. Screenshots in `out/e2e/section/`.
+
+Decisions: the view direction is captured when chosen, not followed
+(a plane that turns with the camera cuts nothing steadily); the range
+covers the whole run, not the current frame, so the slider does not
+rescale while playing; cords whole by default since a cut cord reads as
+a broken one.
+
+Findings, not fixed (later rungs):
+
+1. **`route_through_body` false positive.** `MeshQuery::inside`
+   (`crates/geom/src/mesh.rs`) casts its parity ray only the box's
+   diagonal plus 1 mm, while its doc says twice the diagonal plus a
+   metre; from a point outside the box but beyond that reach the ray can
+   end inside the mesh, odd parity, "inside". Seen building relay: drag
+   through Drum, depth inf, at 0.66 s, with the span 20 mm clear. relay
+   writes its drag cord shuttle - foot - lift to step round it. A
+   checker fix moves no golden byte but may move frozen check output:
+   for N.5/N.6.
+2. **Event time tolerance.** `ui/src/playback.ts` assumes events.csv
+   prints 6 significant digits; `crates/output/src/events.rs` writes
+   time as `%.6f` (6 decimals), so the tolerance may be too tight for
+   small times. For N.5's audit.
+
+Numbers: the gate 787 s (fmt, clippy both feature sets, doc, the fast
+tier, the full tier 61 test binaries 283 passed 0 failed with the golden
+digests and `every_v_response`, the app, the release build, vitest 49
+in 5 files, e2e 43 passed in 5.7 min).
