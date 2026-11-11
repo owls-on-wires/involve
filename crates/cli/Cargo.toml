@@ -16,6 +16,8 @@ involve-scene.workspace = true
 involve-geom.workspace = true
 involve-tendon.workspace = true
 involve-monitors.workspace = true
+# The design check (rung V.7).
+involve-design.workspace = true
 involve-output.workspace = true
 involve-viewer.workspace = true
 # The one-file formats (rung V.1).

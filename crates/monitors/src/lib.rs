@@ -20,8 +20,7 @@
 //! `path_invalid`), and a signed distance is positive outside it.
 //!
 //! Status: rung R.5 of phase R's specification (CHANGELOG.md).  The design check
-//! (`design_check`) is phase R.D: a scene asking for it is refused by name
-//! when the checks run.
+//! (`design_check`) is the `involve-design` crate's (GOAL.md, rung V.7).
 
 pub mod check;
 pub mod event;

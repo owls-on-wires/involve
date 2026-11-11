@@ -488,6 +488,7 @@ dependencies = [
  "ctrlc",
  "involve-atomic",
  "involve-container",
+ "involve-design",
  "involve-geom",
  "involve-monitors",
  "involve-output",
@@ -507,6 +508,16 @@ dependencies = [
  "involve-scene",
  "involve-testkit",
  "zip",
+]
+
+[[package]]
+name = "involve-design"
+version = "0.2.0"
+dependencies = [
+ "involve-geom",
+ "involve-monitors",
+ "involve-scene",
+ "involve-tendon",
 ]
 
 [[package]]

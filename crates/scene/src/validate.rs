@@ -253,7 +253,8 @@ pub const SAFETY_FACTOR: Limit = lim(
     1e3,
     "the limit is the breaking load over it (the golden set: 1 to 3); zero divides by zero",
 );
-/// A wrap's, drum's or bearing's radius (m).
+/// A wrap's, drum's or bearing's radius (m); a cord's `min_bend_radius`
+/// (rung V.7).
 pub const RADIUS: Limit = lim(
     "a radius",
     "m",
@@ -978,6 +979,7 @@ impl Scene {
             check(&p.key("slack"), c.slack, &SLACK)?;
             check_opt(&p.key("break_load"), c.break_load, &BREAK_LOAD)?;
             check(&p.key("safety_factor"), c.safety_factor, &SAFETY_FACTOR)?;
+            check_opt(&p.key("min_bend_radius"), c.min_bend_radius, &RADIUS)?;
             for (k, n) in c.nodes.iter().enumerate() {
                 let np = p.key("nodes").item(k, Some(&n.body));
                 check_each(&np.key("point"), &n.point, &LENGTH)?;

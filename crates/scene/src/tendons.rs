@@ -57,6 +57,11 @@ pub struct TendonCable {
     pub break_load: Option<f64>,
     /// `break_load` / `safety_factor` is the overload limit (default 1).
     pub safety_factor: f64,
+    /// The least bend radius of the cord's centre line (m) the design
+    /// check (rung V.7 of GOAL.md) judges its guides against, if given;
+    /// absent, the check uses its default (twice the diameter) and only
+    /// warns.  The solver does not read it.
+    pub min_bend_radius: Option<f64>,
     /// The route, first node to last.
     pub nodes: Vec<Node>,
 }
@@ -392,6 +397,7 @@ fn cable(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonCable, SceneErro
         slack: or_zero(&o, "slack")?,
         break_load: o.f64_opt("break_load")?,
         safety_factor: o.f64_or("safety_factor", 1.0)?,
+        min_bend_radius: o.f64_opt("min_bend_radius")?,
         nodes,
     })
 }

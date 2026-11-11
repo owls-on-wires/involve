@@ -2,9 +2,9 @@
 //! (the Python engine's `involve/check.py`): `path_invalid` (a particle cable laid
 //! through a body, rung P.2) and `guides_on_mesh` (a body's guides off its
 //! mesh, rung G.1), in that order, each on the CPU; the first that finds
-//! events refuses the start.  The design check (`design_check`, rung G.1)
-//! is phase R.D: a scene that asks for it is refused by name here rather
-//! than started unchecked.
+//! events refuses the start.  The design check (`design_check`) is
+//! another crate's (`involve-design`, GOAL.md's rung V.7), run after these
+//! by the command line.
 //!
 //! Frames: `path_invalid` works in the world (each body's mesh posed where
 //! the scene places it at t = 0: `position + R vertices`); `guides_on_mesh`
@@ -47,7 +47,7 @@ use involve_scene::stl::Cause;
 
 /// Why the checks could not be made (Python raises there and the run
 /// never starts): a mesh missing or unreadable, a guide that cannot be
-/// sampled, a scene asking for the design check (phase R.D).  The cause
+/// sampled.  The cause
 /// says whose fault: a mesh file the system would not read is
 /// [`Cause::Io`], everything else (the scene's fields, a mesh's bytes)
 /// [`Cause::Data`] (the command line's 74 and 65, rung V.2).
@@ -103,6 +103,17 @@ fn load_mesh(
     )
 }
 
+/// A body's mesh read as the start checks read it (its file, or its
+/// container's member), the error naming it with its cause; None for a
+/// body without a mesh.  The design check's (rung V.7) way in.
+#[must_use]
+pub fn load_body_mesh(
+    scene: &Scene,
+    b: &involve_scene::Body,
+) -> Option<Result<involve_scene::stl::Mesh, CheckError>> {
+    load_mesh(scene, b)
+}
+
 /// `proximity.rotate_rows(q, V)`: each row rotated by the quaternion
 /// (x, y, z, w) as written, `V + 2 u x (u x V + w V)`.
 #[must_use]
@@ -147,14 +158,6 @@ pub fn start_checks(scene: &Scene) -> Result<Checked, CheckError> {
             refusal: Some((ev, Refusal::GuideOffMesh)),
             warnings,
         });
-    }
-    if scene.design_check {
-        return Err(CheckError::data(
-            "the scene asks for the design check (design_check: true), which this engine does not \
-             have yet (GOAL.md: the design check is a later rung): start without the checks \
-             (--no-check)"
-                .into(),
-        ));
     }
     Ok(Checked {
         refusal: None,

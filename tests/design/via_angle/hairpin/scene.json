@@ -1,0 +1,167 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "bodies": [
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": null,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": null,
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Plate",
+   "kind": "fixed",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": null,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": null,
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    -0.04998286624877787,
+    0.0,
+    0.0013088474153936712
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    -0.9996573249755574,
+    0.0,
+    0.026176948307873427
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  }
+ ],
+ "cables": [],
+ "drives": [],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "duration": 0.02,
+  "output_rate": 200.0,
+  "loads": [],
+  "expect": [],
+  "taut": [],
+  "stops": []
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "mesh_deflection": 1e-06,
+ "min_wall": null,
+ "design_check": false,
+ "acknowledged": [],
+ "tendons": {
+  "cables": [
+   {
+    "name": "cord",
+    "EA": 2000.0,
+    "diameter": 0.0005,
+    "material": "cord",
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Anchor",
+      "point": [
+       -0.05,
+       0,
+       0
+      ]
+     },
+     {
+      "type": "via",
+      "body": "Plate",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Load",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ],
+  "settings": {
+   "step": 0.001
+  }
+ }
+}

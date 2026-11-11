@@ -283,14 +283,17 @@ fn exit_65_an_input_that_is_not_valid() {
             ],
         );
     }
-    // the design check asked for: the scene file and the field
+    // the design check asked for: refused by name until rung V.7, run
+    // since (tests/design.rs); T1/stop's one finding is a WARN, so it passes
     let sc = edited("T1/stop", &d.join("design"), |t| {
         t.replacen("\"design_check\": false", "\"design_check\": true", 1)
     });
-    expect(
-        &run(&[&"check", &sc]),
-        65,
-        &[sc.to_str().unwrap(), "design_check"],
+    let o = run(&[&"check", &sc]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(
+        String::from_utf8_lossy(&o.stdout).contains("design check: 0 refuse, 1 warn"),
+        "{}",
+        String::from_utf8_lossy(&o.stdout)
     );
     let _ = std::fs::remove_dir_all(&d);
 }

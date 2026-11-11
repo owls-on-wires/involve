@@ -118,17 +118,32 @@ pub fn write_summary(
     whole(path, summary_text(events, title, notes).as_bytes())
 }
 
+/// Who refused a start, as the summary's last note names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefusedBy {
+    /// The start checks: the note the reference set's refusals carry, to
+    /// the byte (`(check.py / design.py)`, the frozen format's words).
+    StartChecks,
+    /// Involve's own design check (rung V.7).
+    DesignCheck,
+}
+
 /// A refused start's summary notes: `notes`, then "REFUSED TO START:
-/// `<kinds>` at t = 0", the kinds sorted (`check.write_refusal`'s).
+/// `<kinds>` at t = 0", the kinds sorted (`check.write_refusal`'s), and
+/// who refused it.
 #[must_use]
-pub fn refusal_notes(events: &[Event], notes: &[String]) -> Vec<String> {
+pub fn refusal_notes(events: &[Event], notes: &[String], by: RefusedBy) -> Vec<String> {
     let mut kinds: Vec<&str> = events.iter().map(|e| e.monitor.as_str()).collect();
     kinds.sort_unstable();
     kinds.dedup();
     let mut notes = notes.to_vec();
     notes.push(format!(
-        "REFUSED TO START: {} at t = 0 (check.py / design.py)",
-        kinds.join(", ")
+        "REFUSED TO START: {} at t = 0 ({})",
+        kinds.join(", "),
+        match by {
+            RefusedBy::StartChecks => "check.py / design.py",
+            RefusedBy::DesignCheck => "the design check",
+        }
     ));
     notes
 }
@@ -147,6 +162,7 @@ pub fn write_refusal(
     out: &Path,
     title: &str,
     notes: &[String],
+    by: RefusedBy,
 ) -> Result<(), involve_atomic::WriteError> {
     std::fs::create_dir_all(out).map_err(|source| involve_atomic::WriteError {
         path: out.to_path_buf(),
@@ -154,7 +170,7 @@ pub fn write_refusal(
     })?;
     let mut b = involve_atomic::Batch::new(out);
     b.write("events.csv", events_csv(events).as_bytes())?;
-    let notes = refusal_notes(events, notes);
+    let notes = refusal_notes(events, notes, by);
     b.write("summary.md", summary_text(events, title, &notes).as_bytes())?;
     b.commit()
 }

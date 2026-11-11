@@ -1,0 +1,595 @@
+//! Involve's design check (GOAL.md, rung V.7): a scene judged as a
+//! design before it runs - fast, without stepping the solver - with
+//! findings that REFUSE or WARN, each naming where, why and, where the rule
+//! can say it, the change that would clear it.
+//!
+//! The classes, their rules, thresholds and reasons are GOAL.md's "V.7
+//! scope" entry; each module states its own:
+//!
+//! - [`clearance`]: `cord_clearance`, every straight span of every route
+//!   against every body's mesh, at rest and along the stroke;
+//! - [`routes`]: `bend_radius`, `wrap_angle`, `via_angle`, `capstan` and
+//!   `drum_capacity`, each guide of each route;
+//! - [`stops`]: `stop`, each stop's gap, motion and faces;
+//! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
+//! - [`stroke`]: the poses the check judges (rest, then the scene's drives
+//!   sampled without solving) and the routes laid at them.
+//!
+//! The check is pure: it reads the scene and its meshes and builds the
+//! tendon model and the routes with the same functions a run uses
+//! (`involve_tendon::Model::new`, `involve_geom::route::cable_geometry`),
+//! but never steps, and it shares no state with a run.  Whether its
+//! findings stop `involve run` is the command line's (the scene's
+//! `design_check`, or `--design`).
+//!
+//! Frames and units: SI (m, kg, s, rad); a mesh is queried in its body's
+//! own frame, a route laid in the world; a signed distance is positive
+//! outside a part.  Numbers in a finding's text are in millimetres and
+//! degrees, which is how a maker reads a part.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+
+use involve_geom::mesh::MeshQuery;
+use involve_monitors::event::{Event, Value};
+use involve_monitors::{CheckError, check};
+use involve_scene::Scene;
+use involve_scene::json::{DumpOptions, Json, dumps};
+use involve_scene::stl::Mesh;
+
+pub mod bodies;
+pub mod clearance;
+pub mod fnmatch;
+pub mod routes;
+pub mod stops;
+pub mod stroke;
+
+/// How serious a finding is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Level {
+    /// Worth a look; never stops a run.
+    Warn,
+    /// The design as written cannot work as the model says: an enforced
+    /// check stops the run before the solve.
+    Refuse,
+}
+
+impl Level {
+    /// The level as the table and the JSON print it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Level::Refuse => "REFUSE",
+            Level::Warn => "WARN",
+        }
+    }
+}
+
+/// A finding's class (GOAL.md's V.7 scope, one rule set each).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Class {
+    /// A cord's span too near a part.
+    CordClearance,
+    /// A cord bent tighter than its minimum.
+    BendRadius,
+    /// A wrap the cord is off, or nearly off, or nearly round twice.
+    WrapAngle,
+    /// A via that folds the cord back or barely turns it.
+    ViaAngle,
+    /// A capstan whose holding ratio is past what friction is known to.
+    CapstanRatio,
+    /// A drum whose winding runs out, off its groove or onto another.
+    DrumCapacity,
+    /// A stop past at rest, driven through, never closing, or whose faces
+    /// miss.
+    Stop,
+    /// A mass, inertia, stiffness, strength or friction out of range.
+    Plausible,
+    /// A size or gravity that looks like the wrong unit.
+    Units,
+}
+
+/// Every class, in the order the report lists them.
+pub const CLASSES: [Class; 9] = [
+    Class::CordClearance,
+    Class::BendRadius,
+    Class::WrapAngle,
+    Class::ViaAngle,
+    Class::CapstanRatio,
+    Class::DrumCapacity,
+    Class::Stop,
+    Class::Plausible,
+    Class::Units,
+];
+
+impl Class {
+    /// The class as a finding, an `acknowledged` pattern and events.csv
+    /// name it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Class::CordClearance => "cord_clearance",
+            Class::BendRadius => "bend_radius",
+            Class::WrapAngle => "wrap_angle",
+            Class::ViaAngle => "via_angle",
+            Class::CapstanRatio => "capstan",
+            Class::DrumCapacity => "drum_capacity",
+            Class::Stop => "stop",
+            Class::Plausible => "plausible",
+            Class::Units => "units",
+        }
+    }
+}
+
+/// One finding.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Finding {
+    /// REFUSE or WARN.
+    pub level: Level,
+    /// Its class.
+    pub class: Class,
+    /// Where: `cable/segment j/body`, `cable/node k`, `stop A.f|B.g`,
+    /// `body B/mass`, ...  An `acknowledged` pattern matches
+    /// `class:region`.
+    pub region: String,
+    /// The cable it is on, if any (events.csv's `where`).
+    pub cable: Option<String>,
+    /// The body it is on, if any.
+    pub body: Option<String>,
+    /// The stroke's time it was found at (s; 0 at rest).  For a finding
+    /// seen at several poses, the time of its worst.
+    pub t: f64,
+    /// The rule and the numbers.
+    pub reason: String,
+    /// The change that would clear it, when the rule can name one.
+    pub adjustment: Option<String>,
+    /// The acknowledged pattern that matched it and the pattern's reason,
+    /// if one did: a noted finding never refuses and is not a warning.
+    pub noted: Option<String>,
+    /// How bad, within its class and level (larger is worse): the worst
+    /// pose's is kept when one region is found at several.
+    pub severity: f64,
+}
+
+impl Finding {
+    /// A finding with no adjustment, at rest, severity 0.
+    #[must_use]
+    pub fn new(level: Level, class: Class, region: impl Into<String>, reason: String) -> Finding {
+        Finding {
+            level,
+            class,
+            region: region.into(),
+            cable: None,
+            body: None,
+            t: 0.0,
+            reason,
+            adjustment: None,
+            noted: None,
+            severity: 0.0,
+        }
+    }
+
+    /// The same finding with its cable named.
+    #[must_use]
+    pub fn cable(mut self, c: &str) -> Finding {
+        self.cable = Some(c.to_string());
+        self
+    }
+
+    /// The same finding with its body named.
+    #[must_use]
+    pub fn body(mut self, b: &str) -> Finding {
+        self.body = Some(b.to_string());
+        self
+    }
+
+    /// The same finding at the stroke's time t.
+    #[must_use]
+    pub fn at(mut self, t: f64) -> Finding {
+        self.t = t;
+        self
+    }
+
+    /// The same finding with an adjustment.
+    #[must_use]
+    pub fn adjust(mut self, a: String) -> Finding {
+        self.adjustment = Some(a);
+        self
+    }
+
+    /// The same finding with a severity (larger is worse).
+    #[must_use]
+    pub fn severity(mut self, s: f64) -> Finding {
+        self.severity = s;
+        self
+    }
+
+    /// `class:region`, what an `acknowledged` pattern is matched against.
+    #[must_use]
+    pub fn key(&self) -> String {
+        format!("{}:{}", self.class.name(), self.region)
+    }
+
+    /// The finding as an event (events.csv's row, summary.md's line): its
+    /// class the event's kind.
+    #[must_use]
+    pub fn event(&self) -> Event {
+        let mut detail = vec![
+            ("level".to_string(), Value::Str(self.level.name().into())),
+            ("region".to_string(), Value::Str(self.region.clone())),
+            ("reason".to_string(), Value::Str(self.reason.clone())),
+        ];
+        if let Some(a) = &self.adjustment {
+            detail.push(("adjustment".to_string(), Value::Str(a.clone())));
+        }
+        Event {
+            t: self.t,
+            monitor: self.class.name().into(),
+            cable: self.cable.clone(),
+            body: self.body.clone(),
+            detail,
+        }
+    }
+}
+
+/// The findings as they are made: one a (class, region), the worst kept
+/// (a REFUSE over a WARN, then the larger severity, then the first found),
+/// in the order each region was first found.
+#[derive(Clone, Debug, Default)]
+pub struct Findings {
+    list: Vec<Finding>,
+    index: HashMap<(Class, String), usize>,
+}
+
+impl Findings {
+    /// Adds a finding, or keeps the worse of it and the one already there.
+    pub fn add(&mut self, f: Finding) {
+        let key = (f.class, f.region.clone());
+        if let Some(&i) = self.index.get(&key) {
+            let old = &self.list[i];
+            if (f.level, f.severity) > (old.level, old.severity) {
+                self.list[i] = f;
+            }
+        } else {
+            self.index.insert(key, self.list.len());
+            self.list.push(f);
+        }
+    }
+
+    /// The findings so far, in order.
+    #[must_use]
+    pub fn list(&self) -> &[Finding] {
+        &self.list
+    }
+}
+
+/// What the design check found, and what it did not judge.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Report {
+    /// The findings: REFUSE first, then WARN, then the noted ones, each in
+    /// the order found.
+    pub findings: Vec<Finding>,
+    /// What the check could not judge and why, and how it posed the
+    /// stroke (the table's and the JSON's notes).
+    pub notes: Vec<String>,
+    /// The poses judged (rest included).
+    pub poses: usize,
+}
+
+impl Report {
+    /// The REFUSE findings no `acknowledged` pattern matched.
+    pub fn refusals(&self) -> impl Iterator<Item = &Finding> {
+        self.findings
+            .iter()
+            .filter(|f| f.level == Level::Refuse && f.noted.is_none())
+    }
+
+    /// The WARN findings no `acknowledged` pattern matched.
+    pub fn warnings(&self) -> impl Iterator<Item = &Finding> {
+        self.findings
+            .iter()
+            .filter(|f| f.level == Level::Warn && f.noted.is_none())
+    }
+
+    /// The findings an `acknowledged` pattern matched.
+    pub fn noted(&self) -> impl Iterator<Item = &Finding> {
+        self.findings.iter().filter(|f| f.noted.is_some())
+    }
+
+    /// The unacknowledged findings as events (a refusal's events.csv):
+    /// the REFUSEs, then the WARNs.
+    #[must_use]
+    pub fn events(&self) -> Vec<Event> {
+        self.refusals()
+            .chain(self.warnings())
+            .map(Finding::event)
+            .collect()
+    }
+
+    /// The findings as a table (`involve check`'s stdout): a header, one
+    /// line a finding (level, class, region, t, reason, then the
+    /// adjustment on its own line), the notes, and a closing count.
+    /// `enforced` false marks the REFUSEs as not stopping a run.
+    #[must_use]
+    pub fn table(&self, enforced: bool) -> String {
+        let mut s = String::new();
+        let _ = writeln!(
+            s,
+            "design check: {} refuse, {} warn, {} noted ({} poses){}",
+            self.refusals().count(),
+            self.warnings().count(),
+            self.noted().count(),
+            self.poses,
+            if enforced {
+                ""
+            } else {
+                " - not enforced: the scene does not set design_check (involve run --design, or \
+                 check --design, enforces it)"
+            }
+        );
+        if !self.findings.is_empty() {
+            let w_class = self
+                .findings
+                .iter()
+                .map(|f| f.class.name().len())
+                .max()
+                .unwrap_or(0);
+            let w_region = self
+                .findings
+                .iter()
+                .map(|f| f.region.chars().count())
+                .max()
+                .unwrap_or(0)
+                .min(48);
+            let _ = writeln!(
+                s,
+                "  {:<6}  {:<w_class$}  {:<w_region$}  {:>8}  reason",
+                "level", "class", "region", "t (s)"
+            );
+            for f in &self.findings {
+                let level = if f.noted.is_some() {
+                    "NOTED"
+                } else {
+                    f.level.name()
+                };
+                let _ = writeln!(
+                    s,
+                    "  {level:<6}  {:<w_class$}  {:<w_region$}  {:>8.4}  {}",
+                    f.class.name(),
+                    f.region,
+                    f.t,
+                    f.reason
+                );
+                if let Some(a) = &f.adjustment {
+                    let _ = writeln!(s, "  {:<6}  -> {a}", "");
+                }
+                if let Some(n) = &f.noted {
+                    let _ = writeln!(s, "  {:<6}  acknowledged: {n}", "");
+                }
+            }
+        }
+        for n in &self.notes {
+            let _ = writeln!(s, "  note: {n}");
+        }
+        s
+    }
+
+    /// The report as a JSON document (`involve check --json`): `enforced`,
+    /// the counts, `findings` (each `level`, `class`, `region`, `cable`,
+    /// `body`, `t`, `reason`, `adjustment`, `noted`), `notes`, `poses`.
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "counts of findings and poses, far below i64::MAX"
+    )]
+    pub fn json(&self, enforced: bool) -> String {
+        let opt = |s: &Option<String>| s.clone().map_or(Json::Null, Json::Str);
+        let findings = self
+            .findings
+            .iter()
+            .map(|f| {
+                Json::Object(vec![
+                    ("level".into(), Json::Str(f.level.name().into())),
+                    ("class".into(), Json::Str(f.class.name().into())),
+                    ("region".into(), Json::Str(f.region.clone())),
+                    ("cable".into(), opt(&f.cable)),
+                    ("body".into(), opt(&f.body)),
+                    ("t".into(), Json::Float(f.t)),
+                    ("reason".into(), Json::Str(f.reason.clone())),
+                    ("adjustment".into(), opt(&f.adjustment)),
+                    ("noted".into(), opt(&f.noted)),
+                ])
+            })
+            .collect();
+        let doc = Json::Object(vec![
+            ("enforced".into(), Json::Bool(enforced)),
+            ("refuse".into(), Json::Int(self.refusals().count() as i64)),
+            ("warn".into(), Json::Int(self.warnings().count() as i64)),
+            ("noted".into(), Json::Int(self.noted().count() as i64)),
+            ("poses".into(), Json::Int(self.poses as i64)),
+            ("findings".into(), Json::Array(findings)),
+            (
+                "notes".into(),
+                Json::Array(self.notes.iter().cloned().map(Json::Str).collect()),
+            ),
+        ]);
+        let mut opts = DumpOptions::compact();
+        opts.indent = Some(2);
+        opts.item_sep = ",".into();
+        let mut s = dumps(&doc, &opts);
+        s.push('\n');
+        s
+    }
+}
+
+/// Each body's mesh as read, by body index (None: no mesh, or its file
+/// is not there - the start checks have judged that already).
+///
+/// # Errors
+///
+/// A mesh that exists and does not read (the error names it, with the
+/// start checks' cause: the system's or the data's).
+pub fn meshes(scene: &Scene) -> Result<Vec<Option<Mesh>>, CheckError> {
+    scene
+        .bodies
+        .iter()
+        .map(|b| {
+            if !scene.mesh_exists(b) {
+                return Ok(None);
+            }
+            check::load_body_mesh(scene, b).transpose()
+        })
+        .collect()
+}
+
+/// The meshes as queries (their hierarchy built), for the classes that
+/// measure distances to them.  Only a scene with routes needs them: the
+/// hierarchy of a fine mesh takes seconds, and the body classes read the
+/// mesh's vertices and faces alone.
+#[must_use]
+pub fn queries(meshes: &[Option<Mesh>]) -> Vec<Option<MeshQuery>> {
+    meshes
+        .iter()
+        .map(|m| {
+            m.as_ref()
+                .map(|m| MeshQuery::from_arrays(&m.vertices, &m.faces))
+        })
+        .collect()
+}
+
+/// The design check of `scene`: every class of GOAL.md's V.7 scope, at
+/// rest and along the stroke, the scene's `acknowledged` patterns applied.
+///
+/// # Errors
+///
+/// A body's mesh that exists and does not read.
+pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
+    let raw = meshes(scene)?;
+    let mut found = Findings::default();
+    let mut notes = Vec::new();
+    bodies::check(scene, &raw, &mut found);
+    let mut poses = 1;
+    match stroke::Stroke::new(scene) {
+        Ok(None) => notes.push(
+            "the scene has no tendons section: its bodies, friction and units are judged, its \
+             routes and stops are not"
+                .into(),
+        ),
+        Err(e) => notes.push(format!(
+            "the routes and stops are not judged: the tendon model cannot be built ({e})"
+        )),
+        Ok(Some(st)) => {
+            let meshes = queries(&raw);
+            poses = st.poses.len();
+            notes.extend(st.notes.iter().cloned());
+            routes::check(scene, &st, &meshes, &mut found, &mut notes);
+            stops::check(scene, &st, &mut found);
+            bodies::spans(&st, &mut found);
+            let tol = scene
+                .mesh_deflection
+                .filter(|m| *m > 0.0)
+                .unwrap_or(clearance::TOUCH_TOL);
+            clearance::check(&st, &meshes, tol, &mut found);
+        }
+    }
+    let mut findings: Vec<Finding> = found.list.clone();
+    for f in &mut findings {
+        let key = f.key();
+        if let Some(a) = scene
+            .acknowledged
+            .iter()
+            .find(|a| fnmatch::fnmatch(&a.region, &key))
+        {
+            f.noted = Some(format!(
+                "{} ({})",
+                a.region,
+                a.reason.as_deref().unwrap_or("no reason given")
+            ));
+        }
+    }
+    // REFUSE, then WARN, then noted; stable within each
+    let rank = |f: &Finding| match (f.noted.is_some(), f.level) {
+        (false, Level::Refuse) => 0,
+        (false, Level::Warn) => 1,
+        (true, _) => 2,
+    };
+    findings.sort_by_key(rank);
+    Ok(Report {
+        findings,
+        notes,
+        poses,
+    })
+}
+
+/// A length in millimetres as a finding prints it (three decimals: a
+/// micrometre, below what a printed part holds).
+#[must_use]
+pub fn mm(x: f64) -> String {
+    format!("{:.3} mm", x * 1e3)
+}
+
+/// An angle in degrees as a finding prints it.
+#[must_use]
+pub fn deg(x: f64) -> String {
+    format!("{:.2} deg", x.to_degrees())
+}
+
+/// A body-frame point in millimetres.
+#[must_use]
+pub fn at_mm(p: [f64; 3]) -> String {
+    format!(
+        "({:.3}, {:.3}, {:.3}) mm",
+        p[0] * 1e3,
+        p[1] * 1e3,
+        p[2] * 1e3
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Class, Finding, Findings, Level};
+
+    #[test]
+    fn a_region_keeps_its_worst_finding() {
+        let mut f = Findings::default();
+        let w = |s: f64| {
+            Finding::new(
+                Level::Warn,
+                Class::CordClearance,
+                "c/segment 0/B",
+                "w".into(),
+            )
+            .severity(s)
+        };
+        f.add(w(1.0));
+        f.add(w(3.0));
+        f.add(w(2.0));
+        assert_eq!(f.list().len(), 1);
+        assert!((f.list()[0].severity - 3.0).abs() < f64::EPSILON);
+        // a REFUSE over any WARN, whatever its severity
+        f.add(
+            Finding::new(
+                Level::Refuse,
+                Class::CordClearance,
+                "c/segment 0/B",
+                "r".into(),
+            )
+            .severity(0.5),
+        );
+        assert_eq!(f.list()[0].level, Level::Refuse);
+        // another class or region is its own
+        f.add(Finding::new(
+            Level::Warn,
+            Class::BendRadius,
+            "c/segment 0/B",
+            "b".into(),
+        ));
+        f.add(Finding::new(
+            Level::Warn,
+            Class::CordClearance,
+            "c/segment 1/B",
+            "x".into(),
+        ));
+        assert_eq!(f.list().len(), 3);
+    }
+}

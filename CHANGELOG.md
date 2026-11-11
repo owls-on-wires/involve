@@ -10,6 +10,19 @@ GOAL.md holds the plan and the record of every decision.
 
 The v1 ladder (GOAL.md, rungs V.0 - V.8).
 
+- **V.7** - Involve's own design check (`crates/design`), written fresh:
+  `involve check` lays the routes at rest and along the drives' stroke
+  without solving and prints findings (REFUSE / WARN, class, region,
+  time, reason, adjustment) in nine classes - cord clearance to every
+  part, bend radius, wrap and via angles, capstan ratio, drum capacity,
+  stops, plausible values and units; `--json` for a document. Enforced by
+  the scene's `design_check: true` (refused by name until now) or
+  `--design`: a REFUSE stops `run` before the solve (exit 2, the refusal
+  written as the start checks write theirs) and makes `check` exit 2.
+  `acknowledged` patterns on `class:region` turn a finding into a note.
+  New optional cable field `min_bend_radius`. Not enforced, `run` does
+  not run it: no output byte moved. Fixtures for each class under
+  `tests/design/`.
 - **V.6** - tests and measures. Two tiers: plain `cargo test --all` is
   the fast tier (22 s here; the reference tests print SKIPPED even when
   `reference/` is there), `--features reference` the full tier (a missing
