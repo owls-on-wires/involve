@@ -24,6 +24,7 @@ import type { BodyInfo, CableInfo, RunSummary } from "./api";
 import type { Frame } from "./decode";
 import type { MeshData } from "./decode";
 import { TensionScale, type RGB } from "./tension";
+import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 
 // Serenity's choices (see the header).
 const BACKGROUND = 0x000000;
@@ -54,8 +55,22 @@ const CABLE_RADIAL_SEGMENTS = 8;
 // The colour of a cable that has no tension to show (a scene alone: its
 // route as laid).
 const UNLOADED_ROUTE_COLOUR = "#bbbbbb";
-// A body with no mesh: a marker sphere this fraction of the scene's size.
+// A body with no mesh: a marker sphere this fraction of the scene's size,
+// when no glyph plan (glyphs.ts) sized it to its mechanism.
 const MARKER_RADIUS_FRACTION = 0.01;
+// Geometry drawn from the scene rather than a part (a wrap or drum on a
+// body with no mesh; glyphs.ts): see-through, with a dashed outline, so it
+// never reads as a part the scene does not have.  The fill's opacity, the
+// outline's mix toward white, and the segments round a circle.
+const GLYPH_FILL_OPACITY = 0.28;
+const GLYPH_LINE_LIGHTEN = 0.45;
+const GLYPH_SEGMENTS = 48;
+// The outline's generators (lines along the cylinder), evenly round it;
+// a drum's first, at its anchor's angle, is drawn solid so its turning
+// is seen.
+const GLYPH_GENERATORS = 8;
+// Dashes: this many a circumference.
+const GLYPH_DASHES = 36;
 // Hovering a cable: the nearest segment within this many pixels.
 const HOVER_PIXELS = 8;
 
@@ -70,6 +85,24 @@ export interface BodyView {
   visible: boolean;
   opacity: number;
   faces: number;
+  /** What glyphs.ts drew for the body (scene geometry, markers, knots). */
+  glyphs: { glyph: Glyph; object: THREE.Object3D }[];
+  /** The see-through materials of those glyphs (the body's own material
+   *  draws its markers and knots): clipped and faded with the body. */
+  glyphMaterials: THREE.Material[];
+}
+
+/** A glyph as drawn (glyphsDrawn, for the tests). */
+export interface DrawnGlyph {
+  body: number;
+  role: string;
+  cable: number | null;
+  node: number | null;
+  world: [number, number, number];
+  radius: number;
+  length: number;
+  span: [number, number] | null;
+  visible: boolean;
 }
 
 export interface HoverHit {
@@ -114,6 +147,10 @@ export class Viewer {
   current: Frame | null = null;
   private routeOnly = false;
   private needsRender = true;
+  // the glyph plan (glyphs.ts) and the cords' diameters, for a drum widened
+  // to the take-offs a run's frames show
+  private plan: GlyphPlan | null = null;
+  private diameters: number[] = [];
 
   constructor(private readonly container: HTMLElement) {
     const w = container.clientWidth || window.innerWidth;
@@ -174,7 +211,9 @@ export class Viewer {
       b.mesh?.geometry.dispose();
       b.edges?.geometry.dispose();
       b.material.dispose();
+      this.dropGlyphs(b);
     }
+    this.plan = null;
     this.world.clear();
     this.cables?.geometry.dispose();
     this.cables = null;
@@ -201,7 +240,7 @@ export class Viewer {
       const object = new THREE.Group();
       object.name = b.name;
       this.world.add(object);
-      this.bodies.push({ info: b, object, mesh: null, edges: null, material, visible: true, opacity: 1, faces: 0 });
+      this.bodies.push({ info: b, object, mesh: null, edges: null, material, visible: true, opacity: 1, faces: 0, glyphs: [], glyphMaterials: [] });
     }
     this.frameBounds(run, first);
     this.findBladeAxis();
@@ -254,6 +293,9 @@ export class Viewer {
    *  times longer at the end than at frame 0, and the home view should hold
    *  the whole stroke), and the cables' points in them. */
   refit(frames: Frame[]): void {
+    // a drum drawn from the scene first widened to the run's take-offs, so
+    // the box holds it
+    this.widenDrums(frames);
     const box = new THREE.Box3();
     const poses = frames.length ? frames : [null];
     const pose = new THREE.Matrix4();
@@ -261,9 +303,9 @@ export class Viewer {
     const x = new THREE.Vector3();
     const one = new THREE.Vector3(1, 1, 1);
     this.bodies.forEach((b, i) => {
-      if (!b.mesh) return;
-      b.mesh.geometry.computeBoundingBox();
-      const local = b.mesh.geometry.boundingBox!;
+      // the mesh and whatever was drawn for the body (glyphs.ts), in its frame
+      const local = localBox(b.object);
+      if (local.isEmpty()) return;
       for (const f of poses) {
         if (f) pose.compose(x.fromArray(f.X, 3 * i), q.fromArray(f.Q, 4 * i), one);
         else pose.compose(b.object.position, b.object.quaternion, one);
@@ -272,6 +314,9 @@ export class Viewer {
     });
     const v = new THREE.Vector3();
     for (const f of frames) for (const c of f.cables) for (let k = 0; k < c.points.length; k += 3) box.expandByPoint(v.fromArray(c.points, k));
+    // a scene alone: its cords as laid (a route may reach past every part:
+    // a cord's end on a body that has no mesh)
+    if (!frames.length) for (const c of this.cableInfo) for (const p of c.route ?? []) box.expandByPoint(v.set(...p));
     if (!box.isEmpty()) this.fit(box);
     this.findBladeAxis();
   }
@@ -353,15 +398,175 @@ export class Viewer {
     b.faces = 0;
   }
 
-  /** A marker for a body that has no mesh. */
+  /** A marker for a body whose mesh could not be loaded (a body that has
+   *  none is drawn by its glyphs: setGlyphs), sized as the plan sized the
+   *  body's mechanism. */
   setMarker(index: number): void {
     const b = this.bodies[index];
     if (!b || b.mesh) return;
-    const r = this.size * MARKER_RADIUS_FRACTION;
+    const r = this.plan?.markerRadius[index] ?? this.size * MARKER_RADIUS_FRACTION;
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), b.material);
     b.object.add(mesh);
     b.mesh = mesh;
     this.needsRender = true;
+  }
+
+  /** Draw a glyph plan (glyphs.ts): for each body with no mesh, its
+   *  wraps and drums from the scene's node geometry, its cords' ends and
+   *  holes, its marker.  `diameters` are the cords', for a drum widened
+   *  later (refit). */
+  setGlyphs(plan: GlyphPlan, diameters: number[]): void {
+    this.plan = plan;
+    this.diameters = diameters;
+    for (const b of this.bodies) this.dropGlyphs(b);
+    for (const g of plan.glyphs) this.addGlyph(g);
+    this.needsRender = true;
+  }
+
+  private dropGlyphs(b: BodyView): void {
+    for (const { object } of b.glyphs) {
+      b.object.remove(object);
+      object.traverse((o) => {
+        if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
+      });
+    }
+    for (const m of b.glyphMaterials) m.dispose();
+    b.glyphs = [];
+    b.glyphMaterials = [];
+  }
+
+  private addGlyph(g: Glyph): void {
+    const b = this.bodies[g.body];
+    if (!b) return;
+    const object = this.makeGlyph(b, g);
+    // drawn about the body's com, as its mesh is (setMesh)
+    const [cx, cy, cz] = b.info.com ?? [0, 0, 0];
+    object.position.sub(new THREE.Vector3(cx, cy, cz));
+    b.object.add(object);
+    b.glyphs.push({ glyph: g, object });
+    this.applyClip(b);
+    b.material.needsUpdate = true;
+  }
+
+  /** One glyph as three.js objects, in the body's frame. */
+  private makeGlyph(b: BodyView, g: Glyph): THREE.Object3D {
+    const centre = new THREE.Vector3(...g.centre);
+    const axis = new THREE.Vector3(...g.axis).normalize();
+    if (g.role === "marker" || g.role === "end") {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(g.radius, 16, 12), b.material);
+      m.position.copy(centre);
+      m.name = `${b.info.name}:${g.role}`;
+      return m;
+    }
+    if (g.role === "via") {
+      const tube = Math.min(g.length, g.radius * 0.5);
+      const m = new THREE.Mesh(new THREE.TorusGeometry(g.radius, tube, 8, GLYPH_SEGMENTS), b.material);
+      m.position.copy(centre);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
+      m.name = `${b.info.name}:via`;
+      return m;
+    }
+    // a wrap or a drum: a see-through cylinder and its dashed outline
+    const colour = new THREE.Color(b.info.colour);
+    const group = new THREE.Group();
+    group.name = `${b.info.name}:${g.role}`;
+    const fillMat = new THREE.MeshPhongMaterial({
+      color: colour, transparent: true, opacity: GLYPH_FILL_OPACITY * b.opacity, depthWrite: false, side: THREE.DoubleSide,
+    });
+    fillMat.userData.baseOpacity = GLYPH_FILL_OPACITY;
+    const fill = new THREE.Mesh(new THREE.CylinderGeometry(g.radius, g.radius, g.length, GLYPH_SEGMENTS, 1, false), fillMat);
+    fill.position.copy(centre);
+    fill.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
+    group.add(fill);
+    // the outline: both rims and the generators, laid in the body frame
+    const e1 = new THREE.Vector3(...g.e1);
+    const e2 = new THREE.Vector3().crossVectors(axis, e1);
+    const at = (angle: number, h: number): THREE.Vector3 =>
+      centre.clone().addScaledVector(axis, h).addScaledVector(e1, g.radius * Math.cos(angle)).addScaledVector(e2, g.radius * Math.sin(angle));
+    const half = g.length / 2;
+    const dashed: THREE.Vector3[] = [];
+    for (const h of [-half, half])
+      for (let k = 0; k < GLYPH_SEGMENTS; k++) dashed.push(at((2 * Math.PI * k) / GLYPH_SEGMENTS, h), at((2 * Math.PI * (k + 1)) / GLYPH_SEGMENTS, h));
+    const a0 = g.anchor ?? 0;
+    const solid: THREE.Vector3[] = [];
+    for (let k = 0; k < GLYPH_GENERATORS; k++) {
+      const ang = a0 + (2 * Math.PI * k) / GLYPH_GENERATORS;
+      (k === 0 && g.role === "drum" ? solid : dashed).push(at(ang, -half), at(ang, half));
+    }
+    const lineColour = colour.clone().lerp(new THREE.Color(0xffffff), GLYPH_LINE_LIGHTEN);
+    const dash = (2 * Math.PI * g.radius) / GLYPH_DASHES;
+    const dashMat = new THREE.LineDashedMaterial({ color: lineColour, dashSize: dash, gapSize: dash, transparent: true });
+    dashMat.userData.baseOpacity = 1;
+    const outline = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(dashed), dashMat);
+    outline.computeLineDistances();
+    group.add(outline);
+    b.glyphMaterials.push(fillMat, dashMat);
+    if (solid.length) {
+      const solidMat = new THREE.LineBasicMaterial({ color: lineColour, transparent: true });
+      solidMat.userData.baseOpacity = 1;
+      group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(solid), solidMat));
+      b.glyphMaterials.push(solidMat);
+    }
+    return group;
+  }
+
+  /** A drum drawn from the scene widened to every take-off the given
+   *  frames show (its cord's end point on the drum, in the drum's frame):
+   *  a run that winds on more than the lay held stays on the drawn drum. */
+  private widenDrums(frames: Frame[]): void {
+    if (!this.plan || !frames.length) return;
+    for (const b of this.bodies) {
+      for (const entry of b.glyphs) {
+        const g = entry.glyph;
+        if (g.role !== "drum" || g.cable === null) continue;
+        const bi = g.body;
+        let w = g;
+        for (const f of frames) {
+          const c = f.cables[g.cable];
+          if (!c || c.points.length < 3) continue;
+          // the drum is a route's first or last node: its take-off is the
+          // polyline's first or last point
+          const k = g.node === 0 ? 0 : c.points.length / 3 - 1;
+          const p: V3 = [c.points[3 * k]!, c.points[3 * k + 1]!, c.points[3 * k + 2]!];
+          const X: V3 = [f.X[3 * bi]!, f.X[3 * bi + 1]!, f.X[3 * bi + 2]!];
+          const Q: [number, number, number, number] = [f.Q[4 * bi]!, f.Q[4 * bi + 1]!, f.Q[4 * bi + 2]!, f.Q[4 * bi + 3]!];
+          w = extendDrum(w, axialOf(toBody(p, X, Q, b.info.com), g.point, g.axis), this.diameters[g.cable] ?? 0);
+        }
+        if (w === g) continue;
+        b.object.remove(entry.object);
+        entry.object.traverse((o) => {
+          if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
+            o.geometry.dispose();
+            const m = o.material as THREE.Material;
+            if (m !== b.material) {
+              m.dispose();
+              b.glyphMaterials = b.glyphMaterials.filter((x) => x !== m);
+            }
+          }
+        });
+        b.glyphs = b.glyphs.filter((x) => x !== entry);
+        this.addGlyph(w);
+      }
+    }
+  }
+
+  /** For the tests: every glyph drawn, with its centre in the world
+   *  (metres) at the frame shown. */
+  glyphsDrawn(): DrawnGlyph[] {
+    this.world.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(this.world.matrixWorld).invert();
+    const out: DrawnGlyph[] = [];
+    for (const b of this.bodies)
+      for (const { glyph: g, object } of b.glyphs) {
+        // the glyph's centre: its node's point moved by -com, in the body's object
+        const [cx, cy, cz] = b.info.com ?? [0, 0, 0];
+        const p = new THREE.Vector3(...g.centre).sub(new THREE.Vector3(cx, cy, cz)).applyMatrix4(b.object.matrixWorld).applyMatrix4(inv);
+        out.push({
+          body: g.body, role: g.role, cable: g.cable, node: g.node, world: [p.x, p.y, p.z], radius: g.radius, length: g.length,
+          span: g.span ?? null, visible: object.visible,
+        });
+      }
+    return out;
   }
 
   setBodyVisible(i: number, on: boolean): void {
@@ -376,6 +581,7 @@ export class Viewer {
     const b = this.bodies[i];
     if (!b) return;
     b.opacity = opacity;
+    for (const m of b.glyphMaterials) m.opacity = (m.userData.baseOpacity as number) * opacity;
     b.material.opacity = opacity;
     b.material.transparent = opacity < 1;
     // a see-through body must not hide the cords behind it in the depth buffer
@@ -436,6 +642,10 @@ export class Viewer {
     const planes = this.clipMode === "off" ? [] : [this.clipPlane];
     b.material.clippingPlanes = planes;
     b.material.needsUpdate = true;
+    for (const m of b.glyphMaterials) {
+      m.clippingPlanes = planes;
+      m.needsUpdate = true;
+    }
     if (b.edges) {
       const m = b.edges.material as THREE.LineBasicMaterial;
       m.clippingPlanes = planes;
@@ -617,6 +827,19 @@ export class Viewer {
     return { cable, segment, tension: T };
   }
 
+  /** For the tests' close-ups: the camera aimed at a world point (metres)
+   *  from `distance` metres along the home view's direction. */
+  focus(x: number, y: number, z: number, distance: number): void {
+    this.world.updateMatrixWorld(true);
+    const t = new THREE.Vector3(x, y, z).applyMatrix4(this.world.matrixWorld);
+    const d = (distance * FIT_UNITS) / this.size;
+    this.controls.target.copy(t);
+    this.camera.position.copy(t).add(CAMERA_HOME.clone().setLength(d));
+    this.controls.update();
+    this.touched = true;
+    this.needsRender = true;
+  }
+
   /** A point of the world (metres) in client pixels: the tests hover a cord. */
   toClient(x: number, y: number, z: number): { x: number; y: number } {
     this.world.updateMatrixWorld(true);
@@ -626,7 +849,7 @@ export class Viewer {
   }
 
   /** For the tests: a digest of what is drawn. */
-  digest(): { X: number[]; colourSum: number[]; pointSum: number; segments: number } {
+  digest(): { X: number[]; colourSum: number[]; pointSum: number; segments: number; cableSegments: number[] } {
     const X = this.bodies.map((b) => [b.object.position.x, b.object.position.y, b.object.position.z, b.object.quaternion.x, b.object.quaternion.y, b.object.quaternion.z, b.object.quaternion.w]).flat();
     const s = [0, 0, 0];
     const im = this.cables;
@@ -639,6 +862,30 @@ export class Viewer {
       const m = im.instanceMatrix.array as Float32Array;
       for (let k = 0; k < im.count; k++) p += m[16 * k + 12]! + m[16 * k + 13]! + m[16 * k + 14]!;
     }
-    return { X, colourSum: s, pointSum: p, segments: im ? im.count : 0 };
+    // the segments drawn for each cord (rung N.4: a scene alone draws every cord)
+    const cableSegments = this.cableInfo.map(() => 0);
+    for (let k = 0; k < (im ? im.count : 0); k++) cableSegments[this.instCable[k]!]!++;
+    return { X, colourSum: s, pointSum: p, segments: im ? im.count : 0, cableSegments };
   }
+}
+
+/** An object's extent in its own frame: the bounding boxes of the meshes
+ *  and lines under it, each through its place in the object (refit: a
+ *  body's mesh and its glyphs together). */
+function localBox(root: THREE.Object3D): THREE.Box3 {
+  const box = new THREE.Box3();
+  const walk = (o: THREE.Object3D, m: THREE.Matrix4): void => {
+    for (const c of o.children) {
+      c.updateMatrix();
+      const cm = new THREE.Matrix4().multiplyMatrices(m, c.matrix);
+      if (c instanceof THREE.Mesh || c instanceof THREE.LineSegments) {
+        const g = c.geometry as THREE.BufferGeometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        if (g.boundingBox && !g.boundingBox.isEmpty()) box.union(g.boundingBox.clone().applyMatrix4(cm));
+      }
+      walk(c, cm);
+    }
+  };
+  walk(root, new THREE.Matrix4());
+  return box;
 }

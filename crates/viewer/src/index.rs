@@ -621,10 +621,24 @@ fn scene_details_of(raw: &[u8], path: &Path) -> Result<Vec<(String, Json)>, Stri
         Some(sc) => sc.get("duration").cloned().unwrap_or(Json::Null),
         None => Json::Null,
     };
+    // a tendon scene's cords are `tendons.cables` (rung N.4, fault 1: the
+    // top-level list, which such a scene leaves empty, was counted, and
+    // the listing said "0 cables"); read from the JSON as the rest of the
+    // listing is, so listing a root stays light.  A trajectory's count is
+    // its meta's, which already lists the cords: no run's entry moves.
+    let tendon = d
+        .get("solver")
+        .and_then(|s| s.get("mode"))
+        .and_then(Json::as_str)
+        == Some("tendon");
+    let cables = match d.get("tendons") {
+        Some(td) if tendon => list_len(td, "cables"),
+        _ => list_len(&d, "cables"),
+    };
     Ok(vec![
         ("scene".into(), Json::Str(text(path))),
         ("bodies".into(), Json::Int(list_len(&d, "bodies") as i64)),
-        ("cables".into(), Json::Int(list_len(&d, "cables") as i64)),
+        ("cables".into(), Json::Int(cables as i64)),
         ("frames".into(), Json::Int(0)),
         ("duration".into(), Json::Null),
         ("scenario_duration".into(), dur),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOAD_RAMP, SLACK_COLOUR, SLACK_FRACTION, TensionScale, formatNewtons, type RGB } from "./tension";
+import { LOAD_RAMP, MIN_SCALE_N, SLACK_COLOUR, SLACK_FRACTION, TensionScale, formatNewtons, hasLoad, type RGB } from "./tension";
 
 const rgb = (hex: string): RGB => {
   const v = parseInt(hex.slice(1), 16);
@@ -65,5 +65,15 @@ describe("formatNewtons", () => {
     expect(formatNewtons(0.0523)).toBe("52.3 mN");
     expect(formatNewtons(12.345)).toBe("12.3 N");
     expect(formatNewtons(0)).toBe("0 N");
+  });
+});
+
+describe("hasLoad", () => {
+  it("tells a run with a loaded cord from one where every cord is slack", () => {
+    expect(hasLoad(2.54)).toBe(true);
+    expect(hasLoad(1e-6)).toBe(true);
+    expect(hasLoad(MIN_SCALE_N)).toBe(false);
+    expect(hasLoad(0)).toBe(false);
+    expect(hasLoad(NaN)).toBe(false);
   });
 });

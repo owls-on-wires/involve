@@ -17,6 +17,18 @@ GOAL.md holds the plan and the record of every decision.
   left-out `com` and `inertia` are its origin and none, not the mesh's),
   a two-hinge chain the format cannot express, and one scene whose step
   does not converge; GOAL.md's design record holds the detail.
+- **The shipped examples drawn properly in the viewer** (rung N.4). A
+  tendon scene opened alone lists its cords and draws them as laid (it
+  showed "0 cables" and none: the summary read the particle solver's
+  empty list); a body with no mesh is drawn from its scene - a wrap or
+  drum on it as a see-through cylinder at the node's radius, a cord's
+  end as a knot, a hole as a ring, a moving body as a marker sized to
+  its mechanism - where it was a dot 1 % of the scene's size; a run in
+  which no cord carries load says so in the legend instead of printing
+  the scale's floor (1e-9 N) as ticks. A new endpoint, `/api/nodes`,
+  gives each cord's nodes in their bodies' frames. No answer the viewer
+  gives for a run changed; a tendon scene alone's `/api/run` and its
+  `/api/runs` entry did (ui/PROTOCOL.md).
 
 ## 1.0.0 - v1 (tag `involve-v1.0.0`, 2026-11-11)
 

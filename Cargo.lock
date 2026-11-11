@@ -586,6 +586,7 @@ dependencies = [
  "involve-container",
  "involve-geom",
  "involve-scene",
+ "involve-tendon",
  "involve-testkit",
  "tiny_http",
  "zip",

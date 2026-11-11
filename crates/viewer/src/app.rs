@@ -10,6 +10,7 @@
 //! GET /api/mesh?run=ID&body=NAME&faces=B a body's mesh (binary, IVM1)
 //! GET /api/events?run=ID                 events.csv as JSON
 //! GET /api/summary?run=ID                summary.md as text
+//! GET /api/nodes?run=ID                  the tendon cords' nodes, body frames (rung N.4)
 //! GET /api/status                        the server's bounds and load (rung V.5)
 //! GET /                                  the web app (compiled in), if built
 //! ```
@@ -520,6 +521,7 @@ impl App {
             "/api/mesh" => self.mesh(&q),
             "/api/events" => self.with_run(&q, &[], |s, run, _| s.events(&run)),
             "/api/summary" => self.with_run(&q, &[], |s, run, _| s.summary(&run)),
+            "/api/nodes" => self.with_run(&q, &[], |s, run, _| s.nodes(&run)),
             _ => Ok(Self::static_file(path)),
         };
         r.unwrap_or_else(|Stop(reply)| reply)
@@ -1105,6 +1107,22 @@ impl App {
                     )));
                 }
             },
+            // a scene alone in the tendon mode (rung N.4, fault 1): its
+            // cords are `tendons.cables`, in the order a run's meta would
+            // list them, each drawn as laid (`lay.rs`).  Protocol 1 listed
+            // the top-level `cables` here, which a tendon scene leaves
+            // empty, so such a scene showed "0 cables": a correction, the
+            // one exception GOAL.md's ground rule 2 allows; no answer for
+            // a run moves (a run's cables are its trajectory's meta)
+            None if crate::lay::is_tendon(&sc) => tendon_cables
+                .iter()
+                .map(|c| {
+                    Json::Object(vec![(
+                        "name".into(),
+                        c.get("name").cloned().unwrap_or(Json::Null),
+                    )])
+                })
+                .collect(),
             None => doc_cables
                 .iter()
                 .map(|c| {
@@ -1114,6 +1132,13 @@ impl App {
                     )])
                 })
                 .collect(),
+        };
+        // the tendon cords' polylines as laid, for a scene alone (a run
+        // draws its frames' points instead)
+        let laid = if v.is_none() && crate::lay::is_tendon(&sc) {
+            crate::lay::laid(&sc)
+        } else {
+            None
         };
         let mut cables = Vec::new();
         let mut ppc = Vec::new();
@@ -1140,9 +1165,14 @@ impl App {
                 ("diameter".into(), pick("diameter")),
                 (
                     "route".into(),
-                    c.as_ref().map_or(Json::Null, |c| {
-                        c.get("points").cloned().unwrap_or(Json::Null)
-                    }),
+                    match (&c, &laid) {
+                        (Some(c), _) => c.get("points").cloned().unwrap_or(Json::Null),
+                        (None, Some(l)) => l
+                            .routes
+                            .get(j)
+                            .map_or(Json::Null, |r| crate::lay::route_json(r)),
+                        (None, None) => Json::Null,
+                    },
                 ),
                 (
                     "start".into(),
@@ -1384,6 +1414,21 @@ impl App {
         let ev = crate::events::read_events(&txt, &cables, &bodies)
             .map_err(|e| Stop(Reply::detail(422, format!("{at}: {}", e.0))))?;
         Ok(Reply::json(200, &Json::Object(vec![("events".into(), ev)])))
+    }
+
+    /// `/api/nodes` (rung N.4, an addition within protocol 1): the scene's
+    /// tendon cords with their nodes in their bodies' frames
+    /// ([`crate::lay::nodes_json`]), for a run or a scene alone - what the
+    /// app draws a wrap or a drum from where its body has no mesh.
+    fn nodes(&self, r: &Run) -> R<Reply> {
+        let Some(sc) = self.scene_of(r)? else {
+            return Err(Stop(Reply::detail(
+                404,
+                format!("{}: its scene is not under the roots", r.id),
+            )));
+        };
+        on_time(&r.id)?;
+        Ok(Reply::json(200, &crate::lay::nodes_json(&sc)))
     }
 
     /// `/api/summary`: summary.md as text, its line ends made `\n` as

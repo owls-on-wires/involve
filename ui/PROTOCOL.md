@@ -59,6 +59,7 @@ listed.
 | `GET /api/mesh?run=ID&body=NAME&faces=B` | the body's mesh (`IVM1`, below) at no more than B faces (default `display_faces`, 50 000; `0` = as written), header `X-Involve-Faces` |
 | `GET /api/events?run=ID` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv |
 | `GET /api/summary?run=ID` | summary.md, text |
+| `GET /api/nodes?run=ID` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1 (rung N.4) |
 | `GET /api/status` | the server's bounds and load (rung V.5; not cached): `{involve, protocol, requests: {in_flight, answer_s}, mesh_cache: {entries, bytes, limit, disk, corrupt_removed}, decimation: {jobs, running, faces, faces_limit, waiting, queue, wait_s, timeout_s, refused}, limits: {...}}` - an addition within protocol 1 |
 | `GET /api/docs` | the generated OpenAPI page |
 | `GET /` | the web app (`ui/dist`, compiled into the binary), or a placeholder if it is not built |
@@ -71,7 +72,7 @@ listed.
             position, quaternion,              # the scene's initial pose of the body frame (x y z w)
             com,                               # the com in the body frame (from frame 0; see below)
             axis, mesh: {url, faces, display_faces} | {error} | null}],
-  cables: [{index, name, diameter, route,      # route: the polyline as laid (scene's points)
+  cables: [{index, name, diameter, route,      # route: the polyline as laid (a scene alone; below), else null
             start, end, points,                # particle range in the trajectory, its count
             break_load, safety_factor, tension_max}],
   states: {"0": "free", "1": "fixed", ...},     # per-point contact state codes (solver.C_*)
@@ -83,12 +84,56 @@ listed.
   events: {url, present}, summary_md }
 ```
 
+**A scene alone's cords** (rung N.4). For a scene alone the cords are
+the scene's: a particle scene's top-level `cables`, each `route` its
+`points`; a tendon scene's (`solver.mode` "tendon") `tendons.cables`,
+in their order, each `route` the polyline a run of it would hold at its
+first frame - an end's or via's point, a wrap's in-tangent point,
+marker and out-tangent point, a drum's take-off - from the tendon
+mode's own route geometry at the coordinates a run starts from (0, or a
+prescribed joint's value at t = 0). A scene the tendon mode's model
+refuses (a moving body with no mass, say) gets the polyline through its
+nodes' points at the scene's poses instead (`/api/nodes` says which:
+`exact`). Before N.4 a tendon scene alone was summarised with the
+top-level list, which it leaves empty: no cords, and `/api/runs` counted
+0 for it. This is the one correction to protocol 1's answers the viewer
+batch makes (GOAL.md, ground rule 2): only a tendon scene alone's
+`/api/run` and its `/api/runs` entry changed; a run's cords are its
+trajectory's, and no answer for a run moved (the 150 frozen responses
+of `v_reference`, all runs, hold).
+
 Placing a mesh. A frame's body position `X` is the body's **centre of mass**
 (the solver's state), not the mesh frame's origin. A mesh vertex `v` (body
 frame) is at `X + R(Q) (v - com)`. The summary's `com` is derived from frame 0
 (`X0 = position + R(q0) com`), so it is the solver's own com however the
 scene declared it. For a scene alone, place the mesh at `position`,
 `quaternion`.
+
+### The cords' nodes (`/api/nodes`, rung N.4)
+
+```
+{ cables: [{name, diameter,                     # tendons.cables, in order (none: a particle scene)
+            nodes: [{type, body, body_index,    # "end" | "via" | "wrap" | "drum"; the body by name and index
+                     point,                     # body frame, m
+                     normal?,                   # end, via: the hole's axis, if the scene gives one
+                     turns?,                    # via, wrap
+                     axis?, e1?, radius?,       # wrap, drum: the unit axis and in-plane basis
+                                                #   (the scene's ref projected off the axis, or the
+                                                #   solver's perpendicular), the cord's centre radius
+                     pitch?, anchor?, z?,       # drum: as the scene writes them
+                     wound?,                    # drum: as written (an angle in rad, GOAL.md's N.0 finding 1)
+                     psi?}]}],                  # drum: the take-off's angle from the anchor at the lay (rad)
+  exact }                                       # false: the model refused the scene; psi is null
+```
+
+Everything is the scene's, or worked out from it as the solver works it
+out; nothing comes from a run's files, so a run and its scene alone give
+the same answer. The app draws from it what a body with no mesh would
+otherwise leave out: a wrap or drum as a see-through cylinder at its
+radius less half the cord (a drum over the cord wound on it at the lay,
+widened to the take-offs a run's frames show), a cord's end as a knot, a
+hole as a ring (`ui/src/glyphs.ts`). A node is fixed to its body, so it
+is placed as the body's mesh is (below).
 
 ## Frames: `IVF1`
 

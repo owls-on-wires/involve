@@ -1,0 +1,249 @@
+//! A tendon scene's cords as laid, and their nodes' own geometry: what the
+//! viewer draws for a scene alone and for a body with no mesh (GOAL.md,
+//! rung N.4).
+//!
+//! **Why.**  A tendon scene's cords are under `tendons.cables`, as routes
+//! of nodes; the top-level `cables` (the particle solver's polylines) is
+//! empty.  Until N.4 the summary of a scene alone listed the top-level
+//! list only, so a tendon scene opened alone showed "0 cables" and drew
+//! none.  What a run's first frame draws for such a cord is its route's
+//! polyline at the lay (`crates/tendon/src/traj.rs`: an end's or a via's
+//! point, a wrap's in-tangent point, marker and out-tangent point, a
+//! drum's take-off); [`laid`] gives exactly that polyline for the scene
+//! alone, from the same geometry ([`involve_geom::route::cable_geometry`])
+//! at the coordinates a run starts from (every coordinate 0 but a
+//! prescribed one, at its drive's value at t = 0, as `Solver::new` sets
+//! them).
+//!
+//! **When the model cannot be built.**  The tendon mode's model refuses
+//! some scenes that are still worth looking at: a moving body with no
+//! mass, a mass from a mesh's density (`involve run` refuses them too,
+//! naming why).  The viewer is not the place to refuse them; for such a
+//! scene the route is drawn through its nodes' own points at the scene's
+//! poses (a wrap's or drum's centre for a curved node), and the summary
+//! cannot tell the two apart - the drawing is a sketch of where the cord
+//! goes, which is all a scene alone promises.  [`Laid::exact`] says which.
+//!
+//! **The nodes' geometry** ([`nodes_json`], `/api/nodes`): each cord's
+//! nodes as the scene writes them, in their body's frame (a node is fixed
+//! to its body), with what the viewer needs to draw a wrap or a drum where
+//! the body has no mesh to show it: the circle's in-plane basis `e1` (the
+//! scene's `ref` projected off the axis, or the solver's own perpendicular
+//! without one) and, for a drum, the take-off's angle from its anchor at
+//! the lay (`psi`, rad), so the drawn drum spans the cord wound on it.
+//! Nothing is added to any output file: all of it is the scene's, or
+//! computed from the scene as the solver computes it.
+
+use involve_geom::num::V3;
+use involve_geom::pose::{Frame, Joint, Pose};
+use involve_geom::route::{self, Circle, NodeGeom};
+use involve_scene::json::Json;
+use involve_scene::tendons::NodeKind;
+use involve_scene::{Mode, Scene};
+
+/// The scene's tendon cords at the lay.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Laid {
+    /// Each cord's polyline in the world (m), in `tendons.cables` order.
+    pub routes: Vec<Vec<V3>>,
+    /// Each cord's nodes: a drum's take-off angle from its anchor at the
+    /// lay (rad), `None` at the other nodes (and for a sketch).
+    pub psi: Vec<Vec<Option<f64>>>,
+    /// Whether the polylines are the solver's geometry (true) or a sketch
+    /// through the nodes' points (false: the model refused the scene).
+    pub exact: bool,
+}
+
+/// Whether the scene runs in the tendon mode with cords to draw: the
+/// summary and the listing then count and show `tendons.cables`.
+#[must_use]
+pub fn is_tendon(sc: &Scene) -> bool {
+    sc.solver.mode == Mode::Tendon && sc.tendons.is_some()
+}
+
+/// The coordinates a run starts from (`Solver::new`): 0, or a prescribed
+/// coordinate's value at t = 0.
+fn q0(md: &involve_tendon::Model) -> Vec<f64> {
+    let mut q = vec![0.0; md.nq()];
+    for (i, p) in md.pres.iter().enumerate() {
+        if let Some(p) = p {
+            q[i] = p.at(0.0);
+        }
+    }
+    q
+}
+
+/// The scene's tendon cords at the lay (module doc), or `None` when the
+/// scene has no `tendons` section.
+#[must_use]
+pub fn laid(sc: &Scene) -> Option<Laid> {
+    let td = sc.tendons.as_ref()?;
+    if let Ok(md) = involve_tendon::Model::new(sc, None) {
+        let q = q0(&md);
+        let poses: Vec<Pose> = md.frames.iter().map(|f| f.pose(&q)).collect();
+        let nq = md.nq();
+        let mut routes = Vec::with_capacity(md.cables.len());
+        let mut psi = Vec::with_capacity(md.cables.len());
+        for c in &md.cables {
+            let g = route::cable_geometry(&c.nodes, &md.frames, &poses, nq, None, None);
+            psi.push(
+                c.nodes
+                    .iter()
+                    .zip(&g.w)
+                    .map(|(n, w)| match &n.geom {
+                        NodeGeom::Drum { winding, .. } => Some(w.psi - winding.psi_a),
+                        _ => None,
+                    })
+                    .collect(),
+            );
+            routes.push(g.pts);
+        }
+        return Some(Laid {
+            routes,
+            psi,
+            exact: true,
+        });
+    }
+    // the sketch: each node's point at its body's pose as the scene writes it
+    let pose = |name: &str| -> Option<Pose> {
+        let b = sc.body(name)?;
+        Frame::new(Joint::Fixed, b.position, b.quaternion, None, None)
+            .ok()
+            .map(|f| f.pose(&[]))
+    };
+    let routes = td
+        .cables
+        .iter()
+        .map(|c| {
+            c.nodes
+                .iter()
+                .filter_map(|n| pose(&n.body).map(|p| p.point(n.point)))
+                .collect()
+        })
+        .collect();
+    let psi = td
+        .cables
+        .iter()
+        .map(|c| vec![None; c.nodes.len()])
+        .collect();
+    Some(Laid {
+        routes,
+        psi,
+        exact: false,
+    })
+}
+
+fn vec3(v: V3) -> Json {
+    Json::Array(v.iter().map(|&x| Json::Float(x)).collect())
+}
+
+fn opt3(v: Option<V3>) -> Json {
+    v.map_or(Json::Null, vec3)
+}
+
+/// One cord's nodes for `/api/nodes` (module doc; `ui/PROTOCOL.md` has
+/// the fields).  `psi` is [`Laid::psi`]'s row for the cord, if any.
+fn cable_nodes(
+    sc: &Scene,
+    c: &involve_scene::tendons::TendonCable,
+    psi: Option<&[Option<f64>]>,
+) -> Json {
+    let body_index = |name: &str| {
+        sc.bodies
+            .iter()
+            .position(|b| b.name == name)
+            .map_or(Json::Null, |i| Json::Int(i64::try_from(i).unwrap_or(-1)))
+    };
+    let mut out = Vec::with_capacity(c.nodes.len());
+    for (k, n) in c.nodes.iter().enumerate() {
+        let mut o = vec![
+            ("type".to_string(), Json::Str(n.kind.name().into())),
+            ("body".to_string(), Json::Str(n.body.clone())),
+            ("body_index".to_string(), body_index(&n.body)),
+            ("point".to_string(), vec3(n.point)),
+        ];
+        // a curved node's basis, as the solver takes it (Circle::new: the
+        // ref projected off the axis, or perp(axis)); none when the axis
+        // or the ref is degenerate (the scene's validation refuses those
+        // already: this is the viewer not trusting it)
+        let basis = |axis: V3, reference: Option<V3>, radius: f64| {
+            Circle::new(n.point, axis, reference, radius).ok()
+        };
+        match &n.kind {
+            NodeKind::End { normal } => o.push(("normal".into(), opt3(*normal))),
+            NodeKind::Via { normal, turns } => {
+                o.push(("normal".into(), opt3(*normal)));
+                o.push(("turns".into(), Json::Int(*turns)));
+            }
+            NodeKind::Wrap {
+                axis,
+                reference,
+                radius,
+                turns,
+            } => {
+                let ci = basis(*axis, *reference, *radius);
+                o.push(("axis".into(), opt3(ci.map(|c| c.a))));
+                o.push(("e1".into(), opt3(ci.map(|c| c.e1))));
+                o.push(("radius".into(), Json::Float(*radius)));
+                o.push(("turns".into(), Json::Int(*turns)));
+            }
+            NodeKind::Drum {
+                axis,
+                reference,
+                radius,
+                pitch,
+                anchor,
+                z,
+                wound,
+            } => {
+                let ci = basis(*axis, *reference, *radius);
+                o.push(("axis".into(), opt3(ci.map(|c| c.a))));
+                o.push(("e1".into(), opt3(ci.map(|c| c.e1))));
+                o.push(("radius".into(), Json::Float(*radius)));
+                o.push(("pitch".into(), Json::Float(*pitch)));
+                o.push(("anchor".into(), Json::Float(*anchor)));
+                o.push(("z".into(), Json::Float(*z)));
+                o.push(("wound".into(), Json::Float(*wound)));
+                let p = psi.and_then(|r| r.get(k).copied().flatten());
+                o.push(("psi".into(), p.map_or(Json::Null, Json::Float)));
+            }
+        }
+        out.push(Json::Object(o));
+    }
+    Json::Object(vec![
+        ("name".into(), Json::Str(c.name.clone())),
+        ("diameter".into(), Json::Float(c.diameter)),
+        ("nodes".into(), Json::Array(out)),
+    ])
+}
+
+/// `/api/nodes`'s body: `{"cables": [...], "exact": bool}`, every tendon
+/// cord of the scene with its nodes (an empty list for a scene with no
+/// `tendons`).
+#[must_use]
+pub fn nodes_json(sc: &Scene) -> Json {
+    let lay = laid(sc);
+    let cables = sc.tendons.as_ref().map_or(Vec::new(), |td| {
+        td.cables
+            .iter()
+            .enumerate()
+            .map(|(j, c)| {
+                cable_nodes(
+                    sc,
+                    c,
+                    lay.as_ref().and_then(|l| l.psi.get(j)).map(Vec::as_slice),
+                )
+            })
+            .collect()
+    });
+    Json::Object(vec![
+        ("cables".into(), Json::Array(cables)),
+        ("exact".into(), Json::Bool(lay.is_some_and(|l| l.exact))),
+    ])
+}
+
+/// A polyline as the summary's `route`: `[[x, y, z], ...]`.
+#[must_use]
+pub fn route_json(pts: &[V3]) -> Json {
+    Json::Array(pts.iter().map(|&p| vec3(p)).collect())
+}

@@ -76,6 +76,40 @@ export interface RunSummary {
   summary_md: boolean;
 }
 
+/** One node of a tendon cord as `/api/nodes` gives it (rung N.4): the
+ *  scene's own fields, in its body's frame, plus a wrap's or drum's
+ *  in-plane basis `e1` and a drum's take-off angle from its anchor at the
+ *  lay (`psi`, rad).  Fields a node type does not have are absent. */
+export interface NodeInfo {
+  type: "end" | "via" | "wrap" | "drum";
+  body: string;
+  body_index: number | null;
+  point: [number, number, number];
+  normal?: [number, number, number] | null;
+  turns?: number;
+  axis?: [number, number, number] | null;
+  e1?: [number, number, number] | null;
+  radius?: number;
+  pitch?: number;
+  anchor?: number;
+  z?: number;
+  wound?: number;
+  psi?: number | null;
+}
+
+export interface CableNodes {
+  name: string;
+  diameter: number;
+  nodes: NodeInfo[];
+}
+
+/** `/api/nodes`: every tendon cord of the run's scene (none for a particle
+ *  scene); `exact` false when the server could only sketch the lay. */
+export interface NodesAnswer {
+  cables: CableNodes[];
+  exact: boolean;
+}
+
 export interface RunEvent {
   t: number;
   kind: string;
@@ -119,6 +153,10 @@ export async function getRuns(): Promise<RunListing[]> {
 
 export async function getRun(id: string): Promise<RunSummary> {
   return (await (await get(`/api/run?run=${q(id)}`)).json()) as RunSummary;
+}
+
+export async function getNodes(id: string): Promise<NodesAnswer> {
+  return (await (await get(`/api/nodes?run=${q(id)}`)).json()) as NodesAnswer;
 }
 
 export async function getEvents(id: string): Promise<RunEvent[]> {

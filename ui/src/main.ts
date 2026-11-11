@@ -4,11 +4,12 @@
 // kept up to date, so a view can be shared or reloaded).
 
 import "./style.css";
-import { ApiError, getBinary, getEvents, getRun, getRuns, meshUrl, type RunEvent, type RunListing, type RunSummary } from "./api";
+import { ApiError, getBinary, getEvents, getNodes, getRun, getRuns, meshUrl, type CableNodes, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
 import { SPEEDS, TimeAxis, defaultSpeed, eventTolerance } from "./playback";
-import { SLACK_COLOUR, SLACK_FRACTION, formatNewtons } from "./tension";
+import { planGlyphs } from "./glyphs";
+import { NO_LOAD_TEXT, SLACK_COLOUR, SLACK_FRACTION, formatNewtons, hasLoad } from "./tension";
 import { Viewer, type ClipMode } from "./viewer";
 
 // Meshes fetched at once: the server decimates a big STL on first request
@@ -205,6 +206,13 @@ function fillLegend(run: RunSummary): void {
     el.innerHTML = run.cables.length ? `<div class="title">Cables: routes as laid (no frames)</div>` : "";
     return;
   }
+  if (!hasLoad(run.tension.max)) {
+    // no cord carries load: words, no scale (its floor is not a measurement)
+    el.innerHTML = `
+    <div class="title">Cable tension</div>
+    <div class="slack"><i style="background:${SLACK_COLOUR}"></i>${esc(NO_LOAD_TEXT)}</div>`;
+    return;
+  }
   const sc = viewer.tensionScale;
   const ticks = sc.ticks(3);
   el.innerHTML = `
@@ -282,6 +290,12 @@ async function openRun(id: string, frame = 0): Promise<void> {
   if (gen !== S.generation) return;
   S.run = run;
   S.meshesPending = run.bodies.length; // counted down by loadMeshes
+  // the cords' nodes (rung N.4): what a body with no mesh is drawn from;
+  // asked at once, so it arrives while the first chunk does
+  const nodes = getNodes(run.id).catch((e: unknown): NodesAnswer => {
+    console.warn(`nodes: ${errText(e)}`); // drawn without them: markers only
+    return { cables: [], exact: false };
+  });
   const n = run.kind === "trajectory" ? run.time.frames : 0;
   S.axis = n ? new TimeAxis(n, run.time.t, run.time.t0, run.time.t1) : null;
   S.frame = S.want = Math.min(Math.max(frame, 0), Math.max(n - 1, 0));
@@ -317,6 +331,9 @@ async function openRun(id: string, frame = 0): Promise<void> {
     }
   }
   viewer.load(run, first);
+  const nd = await nodes;
+  if (gen !== S.generation) return;
+  viewer.setGlyphs(glyphPlan(run, nd), run.cables.map((c) => c.diameter ?? 0));
   S.simTime = S.axis ? S.axis.time(S.frame) : 0;
   fillBodyList(run);
   fillLegend(run);
@@ -336,6 +353,20 @@ async function openRun(id: string, frame = 0): Promise<void> {
       .catch((e: unknown) => status(`events: ${errText(e)}`, true));
   }
   fillEvents();
+}
+
+/** The glyph plan (glyphs.ts) for a run: its bodies, and the scene's
+ *  cords' nodes in the summary's cable order (matched by name: a run's
+ *  cords are its trajectory's, a scene's its tendons'). */
+function glyphPlan(run: RunSummary, nd: NodesAnswer) {
+  const byName = new Map(nd.cables.map((c) => [c.name, c]));
+  const cables: CableNodes[] = run.cables.map((c) => byName.get(c.name) ?? { name: c.name, diameter: c.diameter ?? 0, nodes: [] });
+  return planGlyphs(
+    run.bodies.map((b) => ({
+      kind: b.kind, hasMesh: !!b.mesh && "url" in b.mesh, position: b.position, quaternion: b.quaternion, com: b.com,
+    })),
+    cables,
+  );
 }
 
 function store_error(): string | null {
@@ -419,7 +450,8 @@ function loadMeshes(run: RunSummary, gen: number): void {
       next();
     };
     if (!b.mesh || !("url" in b.mesh)) {
-      viewer.setMarker(i);
+      // drawn by its glyphs (setGlyphs): its wraps and drums, its cords'
+      // ends, its marker
       done();
       return;
     }
@@ -741,11 +773,16 @@ declare global {
 window.__involve = {
   state: () => ({
     run: S.run?.id ?? null, frame: S.frame, want: S.want, frames: S.axis?.frames ?? 0,
-    loaded: S.store?.loaded ?? 0, complete: S.store?.complete ?? false, playing: S.playing,
+    // a scene alone has no frames to load: complete once it is open (the
+    // N.0 gallery's wait for "ready and complete" hung on one)
+    loaded: S.store?.loaded ?? 0, complete: S.store ? S.store.complete : S.run !== null && S.axis === null, playing: S.playing,
     meshesPending: S.meshesPending, ready: S.ready, fps, renderMs, events: S.events.length, speed: S.speed,
     error: S.error,
   }),
   digest: () => viewer.digest(),
+  glyphs: () => viewer.glyphsDrawn(),
+  focus: (x: number, y: number, z: number, d: number) => viewer.focus(x, y, z, d),
+  toClient: (x: number, y: number, z: number) => viewer.toClient(x, y, z),
   seek, play, pause, openRun, viewer,
   setSpeed: (i: number) => {
     S.speed = i;

@@ -1,0 +1,185 @@
+import { describe, expect, it } from "vitest";
+import type { CableNodes } from "./api";
+import {
+  KNOT_DIAMETERS,
+  MARKER_FRACTION,
+  WRAP_DIAMETERS,
+  axialOf,
+  drumSpan,
+  extendDrum,
+  perp,
+  planGlyphs,
+  rotate,
+  toBody,
+  type GlyphBody,
+  type Quat,
+  type V3,
+} from "./glyphs";
+
+const I: Quat = [0, 0, 0, 1];
+const body = (kind: string, position: V3, hasMesh = false, com: V3 | null = null, quaternion: Quat = I): GlyphBody => ({
+  kind,
+  hasMesh,
+  position,
+  quaternion,
+  com,
+});
+const close = (a: number[], b: number[], tol = 1e-12): void => {
+  expect(a.length).toBe(b.length);
+  a.forEach((x, k) => expect(Math.abs(x - b[k]!)).toBeLessThanOrEqual(tol));
+};
+
+// The shipped capstan (examples/capstan.iscene): two masses on slides
+// hanging from a fixed post, the cord over a 10 mm wrap on the post.
+const capstanBodies = [body("fixed", [0, 0, 0]), body("slide", [-0.01, 0, -0.2]), body("slide", [0.01, 0, -0.2])];
+const capstanCords: CableNodes[] = [
+  {
+    name: "rope",
+    diameter: 0.0005,
+    nodes: [
+      { type: "end", body: "M1", body_index: 1, point: [0, 0, 0] },
+      { type: "wrap", body: "Post", body_index: 0, point: [0, 0, 0], axis: [0, 1, 0], e1: [1, 0, 0], radius: 0.01, turns: 0 },
+      { type: "end", body: "M2", body_index: 2, point: [0, 0, 0] },
+    ],
+  },
+];
+
+describe("planGlyphs", () => {
+  it("draws a wrap on a mesh-less body at its own radius, less half the cord", () => {
+    const p = planGlyphs(capstanBodies, capstanCords);
+    const w = p.glyphs.filter((g) => g.role === "wrap");
+    expect(w).toHaveLength(1);
+    expect(w[0]!.body).toBe(0);
+    expect(w[0]!.cable).toBe(0);
+    expect(w[0]!.node).toBe(1);
+    expect(w[0]!.radius).toBeCloseTo(0.01 - 0.00025, 15);
+    expect(w[0]!.length).toBe(Math.max(0.01, WRAP_DIAMETERS * 0.0005));
+    close(w[0]!.axis, [0, 1, 0]);
+    // the post is the wrap: no marker for it; each mass a marker
+    const m = p.glyphs.filter((g) => g.role === "marker").map((g) => g.body);
+    expect(m.sort()).toEqual([1, 2]);
+    // the masses' ends sit at their centres of mass: no knot over the marker
+    expect(p.glyphs.filter((g) => g.role === "end")).toHaveLength(0);
+  });
+
+  it("sizes a marker to its mechanism, not to the whole scene", () => {
+    // the capstan, and a second, unconnected hang 2 m away: each set-up's
+    // markers follow its own extent
+    const bodies = [...capstanBodies, body("fixed", [2, 0, 0]), body("slide", [2, 0, -0.4])];
+    const cords: CableNodes[] = [
+      ...capstanCords,
+      {
+        name: "hang",
+        diameter: 0.0005,
+        nodes: [
+          { type: "end", body: "Top", body_index: 3, point: [0, 0, 0] },
+          { type: "end", body: "Load", body_index: 4, point: [0, 0, 0] },
+        ],
+      },
+    ];
+    const p = planGlyphs(bodies, cords);
+    // the capstan's points: the wrap's centre and two masses 20 mm apart, 0.2 m below
+    const capstan = Math.hypot(0.02, 0.2);
+    expect(p.scale[1]).toBeCloseTo(capstan, 12);
+    expect(p.markerRadius[1]).toBeCloseTo(MARKER_FRACTION * capstan, 12);
+    expect(p.scale[4]).toBeCloseTo(0.4, 12);
+    expect(p.markerRadius[4]).toBeCloseTo(MARKER_FRACTION * 0.4, 12);
+    // the hang's fixed top is drawn as a knot at its end, not a marker
+    const top = p.glyphs.filter((g) => g.body === 3);
+    expect(top.map((g) => g.role)).toEqual(["end"]);
+    expect(top[0]!.radius).toBeGreaterThanOrEqual(KNOT_DIAMETERS * 0.0005);
+  });
+
+  it("draws nothing over a body that has a mesh", () => {
+    const bodies = capstanBodies.map((b, i) => (i === 0 ? { ...b, hasMesh: true } : b));
+    const p = planGlyphs(bodies, capstanCords);
+    expect(p.glyphs.some((g) => g.body === 0)).toBe(false);
+  });
+
+  it("spans a drum over the cord wound on it at the lay", () => {
+    // the shipped drum: r 6 mm, pitch 1.2 mm, four turns wound
+    const wound = 8 * Math.PI;
+    const cords: CableNodes[] = [
+      {
+        name: "line",
+        diameter: 0.0005,
+        nodes: [
+          { type: "drum", body: "Drum", body_index: 0, point: [0, 0, 0], axis: [0, -1, 0], e1: [-1, 0, 0], radius: 0.006, pitch: 0.0012, anchor: 0, z: 0, wound, psi: wound },
+          { type: "end", body: "Mass", body_index: 1, point: [0, 0, 0] },
+        ],
+      },
+    ];
+    const p = planGlyphs([body("driven", [0, 0, 0]), body("slide", [-0.006, -0.0048, -0.15])], cords);
+    const d = p.glyphs.find((g) => g.role === "drum")!;
+    expect(drumSpan(cords[0]!.nodes[0]!)).toEqual([0, 0.0012 * 4]);
+    // the four turns' 4.8 mm, padded 1 mm (2 cord diameters) each side
+    expect(d.length).toBeCloseTo(0.0048 + 2 * 0.001, 12);
+    // its middle 2.4 mm along the axis (-y) from the node's point
+    close(d.centre, [0, -0.0024, 0]);
+    // a driven drum is drawn as the drum: no marker
+    expect(p.glyphs.some((g) => g.body === 0 && g.role === "marker")).toBe(false);
+    // a take-off seen past the span widens it; one inside does not
+    expect(extendDrum(d, 0.002, 0.0005)).toBe(d);
+    const e = extendDrum(d, 0.01, 0.0005);
+    expect(e.span).toEqual([0, 0.01]);
+    expect(e.length).toBeCloseTo(0.01 + 0.002, 12);
+    close(e.centre, [0, -0.005, 0]);
+  });
+
+  it("draws a hole as a ring round its normal, and a body no cord touches as a marker", () => {
+    const cords: CableNodes[] = [
+      {
+        name: "fold",
+        diameter: 0.0005,
+        nodes: [
+          { type: "end", body: "Plate", body_index: 0, point: [0, 0.2, 0.1] },
+          { type: "via", body: "Plate", body_index: 0, point: [0, 0.2, 0], normal: [0, 0, -2] },
+          { type: "end", body: "Back", body_index: 1, point: [0, -0.1, 0] },
+        ],
+      },
+    ];
+    const p = planGlyphs([body("fixed", [0, 0, 0]), body("slide", [0, 0.3, -0.05]), body("fixed", [5, 5, 5])], cords);
+    const via = p.glyphs.find((g) => g.role === "via")!;
+    close(via.axis, [0, 0, -1]);
+    // Back's end is 0.1 m from its origin (its com: none given, so 0): a knot as well as the marker
+    expect(p.glyphs.filter((g) => g.body === 1).map((g) => g.role).sort()).toEqual(["end", "marker"]);
+    expect(p.glyphs.filter((g) => g.body === 2).map((g) => g.role)).toEqual(["marker"]);
+    // the plate: its end and its hole, no marker at its origin
+    expect(p.glyphs.filter((g) => g.body === 0).map((g) => g.role).sort()).toEqual(["end", "via"]);
+  });
+
+  it("ignores a node whose body is unknown, and a wrap with no radius", () => {
+    const cords: CableNodes[] = [
+      {
+        name: "x",
+        diameter: 0,
+        nodes: [
+          { type: "end", body: "?", body_index: null, point: [0, 0, 0] },
+          { type: "wrap", body: "A", body_index: 0, point: [0, 0, 0], axis: [0, 0, 1], radius: 0 },
+          { type: "end", body: "?", body_index: 7, point: [0, 0, 0] },
+        ],
+      },
+    ];
+    const p = planGlyphs([body("fixed", [0, 0, 0])], cords);
+    expect(p.glyphs.every((g) => g.role !== "wrap")).toBe(true);
+    expect(p.markerRadius[0]).toBeGreaterThan(0);
+  });
+});
+
+describe("frames", () => {
+  it("rotates and takes a world point back into its body's frame", () => {
+    const q: Quat = [0, 0, Math.SQRT1_2, Math.SQRT1_2]; // 90 deg about z
+    close(rotate(q, [1, 0, 0]), [0, 1, 0], 1e-15);
+    // a body whose com (body frame) is (0.1, 0, 0), at X with that turn:
+    // its body-frame point (0.3, 0, 0) is at X + R (0.3 - 0.1, 0, 0)
+    const X: V3 = [1, 2, 3];
+    const p: V3 = [1, 2.2, 3];
+    close(toBody(p, X, q, [0.1, 0, 0]), [0.3, 0, 0], 1e-15);
+    expect(axialOf([0, 0, 5], [0, 0, 1], [0, 0, 1])).toBe(4);
+  });
+
+  it("takes the solver's perpendicular", () => {
+    close(perp([0, 0, 1]), [1, 0, 0]);
+    close(perp([1, 0, 0]), [0, 1, 0]);
+  });
+});

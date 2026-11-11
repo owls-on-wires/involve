@@ -289,11 +289,11 @@ dependencies = [
 
 [[package]]
 name = "involve-atomic"
-version = "0.2.0"
+version = "1.0.0"
 
 [[package]]
 name = "involve-container"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "flate2",
  "involve-atomic",
@@ -315,15 +315,15 @@ dependencies = [
 
 [[package]]
 name = "involve-geom"
-version = "0.2.0"
+version = "1.0.0"
 
 [[package]]
 name = "involve-scene"
-version = "0.2.0"
+version = "1.0.0"
 
 [[package]]
 name = "involve-tendon"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "involve-geom",
  "involve-scene",
@@ -332,7 +332,7 @@ dependencies = [
 
 [[package]]
 name = "involve-viewer"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "flate2",
  "include_dir",
@@ -340,6 +340,7 @@ dependencies = [
  "involve-container",
  "involve-geom",
  "involve-scene",
+ "involve-tendon",
  "tiny_http",
  "zip",
 ]

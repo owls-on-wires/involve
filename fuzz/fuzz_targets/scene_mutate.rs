@@ -4,7 +4,9 @@
 //! are a scene the reader takes but for the edit.  The reader and the
 //! rules never panic; a scene they take builds its model and, when asked,
 //! runs a few steps without a panic (the solver's own refusals are
-//! errors, not crashes).
+//! errors, not crashes).  The viewer's lay of a valid scene (rung N.4:
+//! a scene alone's cords as laid and `/api/nodes`, which read the same
+//! scene; `involve_viewer::lay`) never panics either.
 #![no_main]
 
 use involve_fuzz::Mutation;
@@ -25,6 +27,8 @@ libfuzzer_sys::fuzz_target!(|m: Mutation| {
         .as_ref()
         .and_then(|t| t.settings.step)
         .unwrap_or(1e-3);
+    // what the viewer draws of it (`/api/run` of the scene alone, `/api/nodes`)
+    let _ = involve_viewer::lay::nodes_json(&s);
     if !m.run {
         let _ = involve_tendon::model::Model::new(&s, None);
         return;

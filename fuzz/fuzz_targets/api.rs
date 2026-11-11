@@ -40,6 +40,7 @@ const PATHS: &[&str] = &[
     "/api/mesh",
     "/api/events",
     "/api/summary",
+    "/api/nodes",
     "/",
     "/index.html",
 ];

@@ -86,6 +86,19 @@ export class TensionScale {
   }
 }
 
+/** Whether a run has any loaded cord to scale (rung N.4, fault 3).  A
+ *  run whose peak is at or under MIN_SCALE_N has none: the scale would be
+ *  its floor, and its ticks ("1.00e-9 mN ... 0.00000100 mN") and its
+ *  slack line ("slack: at most 1.00e-9 mN") would print that floor as if
+ *  it were a measurement.  The legend then says so in words and shows no
+ *  scale. */
+export function hasLoad(peak: number): boolean {
+  return peak > MIN_SCALE_N; // NaN: no load to scale
+}
+
+/** The legend's words for a run with no loaded cord. */
+export const NO_LOAD_TEXT = "No cord carries load in this run: every cord is slack throughout.";
+
 /** Newtons at three significant figures, switching to mN below 1 N so a
  *  string pretension of 0.05 N does not read "0.05". */
 export function formatNewtons(v: number): string {
