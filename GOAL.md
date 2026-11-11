@@ -761,3 +761,12 @@ boundary, `CONTRIBUTING.md`). Nothing outside `involve/`.
 - *Open*: CI's nightly rustfmt job unrun (needs the remote); the
   `repository` URL (owner); 65 (owner); V.9's version byte in the npz
   meta; `indexing_slicing` for the readers, with V.3.
+
+### Ruling during V.2, 2026-11-11: exit 65 stays
+
+V.2 added exit 65 (`EX_DATAERR`) for an input that was read and is not
+valid - bad JSON, a bad field, a damaged container, a mesh the scene names
+that is missing - beyond the six statuses the row listed. It stays: 2 means
+the scene is valid and a start check refused it on the geometry, 65 means
+the input itself is wrong, and a script wants to tell them apart. The
+list in `--help` and the README is the seven.
