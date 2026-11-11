@@ -136,7 +136,7 @@ decision with new digests in the record, never a side effect.
 |---|---|---|
 | **V.F** | The mesh_deflection fix: `guides_on_mesh` judges a guide against the mesh the scene references, with a tolerance derived from that mesh's own tessellation (its chordal deflection from the guide's primitive, from facet size and dihedral angles), the scene's `mesh_deflection` a floor; a coverage rule (ruling of 2026-11-11 below) so a stop face or land may span a notch or hole in the part. `involve run` on mk2's scenes without `--no-check` | The derived deflection of the fine meshes is the declared 5e-7 (their raw facet sag, 2.3-2.9e-7, is recorded), of the coarse `t` meshes 8-9 µm; every L5 scene passes its start checks and runs without `--no-check` EXCEPT the two lock_shim variants, whose collar_top guides the exporter moves without moving the meshes (B 0.187 mm off: refused by construction, recorded, their runs keep `--no-check`); A's `top` guide passes with the coverage WARN naming its three 20° notches; a guide moved 0.1 mm off its mesh is refused on both a fine and a coarse mesh; `r4_broken` keeps its `route_through_body` refusal (its 37 boundary-sag guide events go, A's top stays as a WARN or a refusal as the rule says - recorded); the L5 arrays and events bit-identical to the golden set; the manifest's expected entries for the 20 passing runs updated with the record saying so **Passed 2026-11-11** (2e620bf): fine meshes D = 5e-7 (raw sag 2.3-2.9e-7), coarse `t` meshes 8.78 µm (mk2) and 8.95 µm (r4) largest, 3.5-8.9 µm per guide; 20 L5 runs start without `--no-check`, their four files R.8's release digests to the byte; the lock_shim pair refused (27 events each); A's top warned (6 arcs, 18.4 % mk2 / 14.6 % r4); a 0.1 mm move refused on fine and coarse, out and in; `r4_broken` passes its checks and keeps `route_through_body`; 2 refusals in the set (was 25) |
 | **V.0** | Standalone (the folder stays inside the workspace repository for now - the owner ties it to its existing remote later; nothing in this rung depends on that): the web app's source at `ui/` with `ui/README.md`, `tools/build-app.sh` (`npm ci && npm run build`) and `build.rs` bundling `ui/dist`; `PROTOCOL.md` moved; `reference/` and the manifest; the smoke subset; the Python physics checks rewritten as Rust integration tests; the e2e tests under `@playwright/test` in `ui/`; LICENSE (Apache-2.0, the owner's choice of 2026-11-10); `rust-toolchain.toml`; CI on the four targets, a release with checksums on an `involve-v*` tag; CHANGELOG.md | `grep -r involve-py` over the repository finds nothing but history in CHANGELOG and this document; `cargo test --all` passes with `reference/` present and the smoke tier passes without it; the 72 physics assertions and the 22 e2e and server tests pass against the binary with the same numbers the Python tests asserted; CI green on all four targets (the first run of that workflow, so its failures are this rung's to fix); the golden digests unchanged **Passed 2026-11-11** (60003f5): `grep -r involve-py` finds CHANGELOG.md, this document and one README sentence; the full tier 558 s, every suite ok (level_t 30, level_5 42, v_reference 1 in 397 s, reference_set, smoke); the fast tier passes with `reference/` moved away; the reference set the manifest's (2120 files); ui/e2e 22 passed (7 page, 15 server); CI written and linted, not run (no remote yet: Risks, owner ruling 2026-11-10); golden unchanged |
-| **V.1** | `.iscene` (zip: `involve.json` magic member with the format version, `scene.json`, `meshes/`) and `.isim` (zip: the `.iscene` members, the four output files); `involve pack` / `unpack`; `run`, `check`, `serve` accept both and folders; `involve run x.iscene` writes `x.isim` beside it; `involve view FILE` serves and opens the browser; the viewer's index lists files and folders; a VS Code extension under `vscode/` registering a custom editor for `*.isim` and `*.iscene` that starts `involve serve` on demand and embeds the viewer, the way `serenity.visualize` opens `*.glb` in this workspace (`.vscode/settings.json`, `workbench.editorAssociations`) | A packed scene unpacks to the same bytes; a run from a folder and from its `.iscene` give identical outputs; the viewer's responses for a run are identical whether served from the folder or the `.isim` (except the run id); the VS Code extension is best effort (owner, 2026-11-11: not needed for the goal) - whatever is built is committed under `vscode/` with its README saying what works and what does not, and neither its installation nor the owner's confirmation is a pass criterion; format versioning tested (a newer version refused by name); fuzzed in V.3 |
+| **V.1** | `.iscene` (zip: `involve.json` magic member with the format version, `scene.json`, `meshes/`) and `.isim` (zip: the `.iscene` members, the four output files); `involve pack` / `unpack`; `run`, `check`, `serve` accept both and folders; `involve run x.iscene` writes `x.isim` beside it; `involve view FILE` serves and opens the browser; the viewer's index lists files and folders; a VS Code extension under `vscode/` registering a custom editor for `*.isim` and `*.iscene` that starts `involve serve` on demand and embeds the viewer, the way `serenity.visualize` opens `*.glb` in this workspace (`.vscode/settings.json`, `workbench.editorAssociations`) | A packed scene unpacks to the same bytes; a run from a folder and from its `.iscene` give identical outputs; the viewer's responses for a run are identical whether served from the folder or the `.isim` (except the run id); the VS Code extension is best effort (owner, 2026-11-11: not needed for the goal) - whatever is built is committed under `vscode/` with its README saying what works and what does not, and neither its installation nor the owner's confirmation is a pass criterion; format versioning tested (a newer version refused by name); fuzzed in V.3 **Passed 2026-11-11** (811c238, workspace edc26df): a packed scene unpacks to the same bytes and packs again to the same file; the six smoke runs from their `.iscene` equal the folder runs byte for byte but where the scene's file is named (summary title and `scene:` line, the npz meta's `scene`); the viewer's responses for T1 stop, T1 faults, T2 r4_broken (fast tier) and V faults, V mk2_cycle (full tier) equal from the folder and the `.isim` but for the id; a version 2 manifest refused naming the file, the version and this involve's; the full tier 339 s, 180 tests, every suite ok; ui/e2e 23 passed; the extension opens an `.isim` and an `.iscene` from code-server's explorer and draws them (its e2e, 19 s); golden unchanged |
 | **V.2** | The golden digests (ruling of 2026-11-11 below): `tests/golden_digests.json` with the binary's own sha256 of every output file of the 58 golden runs (summary.md with its times masked, the scene path out of the npz meta), and a full-tier test that runs all 58 and compares - the gate's "no byte moved" check from here on. Then the style guide and the error policy. Google's Rust style guide (google.github.io/styleguide/rustguide.html) adopted: `rustfmt.toml` with its options (`max_width = 100`, `imports_granularity = Module`, `format_macro_matchers`, `hex_literal_case = Lower`; a nightly rustfmt for the check if the stable one ignores them) and the tree reformatted in one commit; clippy's `pedantic` group denied with each allow at its site and its reason, plus `wildcard_imports` and the lints the guide names; the guide's judgment rules (`Rc`/`Arc`, `dyn`, `impl Into`, `#[must_use]`, `#[non_exhaustive]`, iterator chains) as a review checklist in `CONTRIBUTING.md`. No panic reachable from input or I/O; a panic hook naming the bug, the version and where to report, exit 70; `unwrap_used` / `expect_used` denied outside tests with each allow justified at its site; every error names the file, the field or the request; exit codes documented in `--help` and tested (0, 1 run stopped, 2 refused, 64 usage, 70 bug, 74 I/O) | The ~90 unwrap/expect sites classified in the record (proven-unreachable with its reason, or converted); a test per exit code; the hook tested by a deliberate panic behind a hidden flag; every message in a test; the golden digests unchanged |
 | **V.3** | Inputs: NaN, inf, negative, zero and absurd values refused at load by field name; structure-aware fuzzing (`cargo fuzz` with libFuzzer, or `proptest` where nightly is unwanted) of every reader: scene JSON, STL, `.iscene`, `.isim`, npz, `events.csv`, IVF1, IVM1, HTTP requests; a corpus under `fuzz/corpus/` committed; a time-boxed fuzz job in CI | Each fuzz target runs 10 minutes locally with no crash, timeout or out-of-memory, and 2 minutes in CI; every crash found during the rung is a regression test; a table of refused values with the message each gives; the golden digests unchanged |
 | **V.4** | Runs that fail well: outputs written to a temporary name, fsynced and renamed; disk-full, read-only and unwritable `--out` reported with the path; Ctrl-C finishes the step, writes every file and a `summary.md` marked stopped, a second Ctrl-C kills; progress with ETA on a TTY, quiet otherwise; `--max-steps` and `--max-wall`; a memory estimate before the frame buffers are allocated, refused above a limit with the number; a non-empty `--out` refused unless `--force` | Tests under a filled tmpfs, a read-only target and a SIGINT at a fixed step; a killed run leaves no partial file (checked by name); the estimate within 20 % of the measured peak on L5's cycles3; the golden digests unchanged |
@@ -541,3 +541,89 @@ is amended: the containers, the commands and the viewer's handling of them
 are the rung; the extension is committed as far as it got, with a README
 stating its state, and is neither installed nor confirmed for the pass.
 Opening an `.isim` from the explorer stays a wish for after v1.
+
+### V.1 - one file per scene and per run, 2026-11-11
+
+**Built.** Commits 811c238 (everything under `involve/`), edc26df (the
+workspace's `.vscode/settings.json`: `*.isim` and `*.iscene` mapped to
+`involve.viewer`, the one change outside this folder).
+
+- *The format* (`crates/container`, its module docs the specification):
+  a zip; `involve.json` first (`{format: "iscene"|"isim", version: 1,
+  name, involve, refused}`, unknown fields refused); `scene.json` with every
+  body's mesh rewritten to `meshes/<file name>` (`-2`, `-3` on a name
+  collision); an `.isim` adds trajectory.npz, tendon.npz, events.csv and
+  summary.md, or a refusal's events.csv and summary.md. Opening checks, in
+  order: the zip, each member name (no `..`, `.`, empty component, leading
+  `/`, backslash, `:`, NUL), duplicates, the manifest first and readable, a
+  version this involve reads (a newer one refused as `.isim format version
+  2 is newer than this involve (0.2.0) reads (version 1)`), the extension
+  matching the format, scene.json, every mesh it names present, the outputs
+  present, nothing else - each message names the file and the member.
+  Writing is deterministic: members in a fixed order, every member deflated
+  at level 6 (the npz members too: they are stored, not compressed, inside;
+  r4_broken's 3.6 MB is 1.2 MB packed), dated 1980-01-01, mode 0644. A
+  member is read on demand, size-checked against its directory entry.
+- *The name*: the file stem, or the folder's name for a `scene.json`; an
+  `involve.json` beside a packed folder's scene supplies it (so a folder
+  unpacked from a container packs back to the same bytes); `--name`
+  overrides.
+- *Running a container*: into a hidden folder `.<name>.isim.<pid>.run`
+  beside the output, then packed and the folder removed, so a failed run
+  leaves no half-written `.isim`. The outputs are the folder run's bytes
+  but where the scene's file is named: summary.md's title and `- scene:`
+  line, and trajectory.npz's meta `scene` - the path the run was given.
+  Read as "identical outputs" for the pass, since the path is the input's
+  own name; V.2's golden digests already take the scene path out of the
+  meta and mask the summary.
+- *What cannot be packed*: an `.isim` needs tendon.npz, so the particle
+  runs in the reference set (V's capstan and cascade, r4) have no `.isim`;
+  the containers test uses the tendon runs (T1 stop and faults, T2
+  r4_broken, V faults and mk2_cycle).
+- *The viewer*: a root may be a container file; a folder's containers are
+  listed beside its loose runs, hidden files skipped. A container is shown
+  as the folder it unpacks to (`arm.isim` as `arm`, scene `arm/scene.json`),
+  its id the container's path (`0/arm.isim`). Containers are kept open in
+  a 16-entry LRU; meshes are cached keyed on the container's real path,
+  size, mtime, the member and the budget. `ui/PROTOCOL.md` says so.
+- *`involve serve`* now refuses a root that does not exist (it listed
+  nothing before) and a file root that is not a container.
+- *`involve view FILE`*: serves the file (a container as its only root; a
+  loose scene from its folder) on a free loopback port and opens the
+  browser (`xdg-open`/`gio open`, `open`, `start`; `--no-browser` or
+  `INVOLVE_NO_BROWSER` skips it), printing the URL first.
+- *A bug found in the app, fixed*: a scene alone whose fixed body names no
+  `com` gets `com: null` from `/api/run` (the protocol's answer since the
+  Python server); the app spread it and threw, drawing nothing - for a loose
+  scene as for an `.iscene`. The app now takes the body frame's origin. New
+  ui/e2e test `a scene alone draws its bodies` (the capstan scene, its fixed
+  body's com removed): fails (never ready) on the old app, passes now.
+- *The VS Code extension* (`vscode/`, best effort per the ruling below):
+  a read-only custom editor `involve.viewer`, priority default; one shared
+  `involve serve --port 0 --root FILE` per file, refcounted; the webview
+  frames the server through `asExternalUri` (code-server's `/proxy/PORT/`;
+  the proxy template drops the query, so the extension appends `?run=`).
+  `enableScripts` must be on even for a frame-only webview: the frame
+  inherits the webview's sandbox, and the first try drew nothing.
+  Installed here with `env -u LD_LIBRARY_PATH
+  /usr/lib/code-server/bin/code-server --install-extension
+  vscode/involve-viewer.vsix`. Its e2e (`npm run e2e`) starts a code-server
+  of its own with a fresh profile, workspace trust off and only this
+  extension, double-clicks the file in the explorer and waits for a drawn
+  run: `.isim` and `.iscene` both pass, 19 s each. Dev dependencies pinned
+  exactly; `npm audit` reports 3 moderate findings, all through
+  `@vscode/vsce`'s `glob` (packaging only, not shipped).
+- *A side effect, cleaned up*: the first e2e tries drove the owner's
+  running code-server (port 8080) and then a second one that handed its
+  folder to it (`VSCODE_IPC_HOOK_CLI` inherited from the terminal); the
+  workspace's terminal extension opened tmux clients on the owner's tmux
+  server, 10 in all, each killed by name afterwards (the owner's own
+  sessions untouched; `out/v1/V.1/tmux-before.txt` is the list before).
+  The e2e now strips `VSCODE_*` from its code-server's environment and
+  loads no other extension; the last runs added no tmux session.
+- *Numbers*: the full tier 339 s (V.0: 558 s; the machine was quieter), 180
+  tests; new: container 3 unit + 4 format, cli 1 unit, involve files 5 and
+  one smoke test, viewer containers 2; ui/e2e 23 (8 app, 15 server); the
+  extension's unit tests 5.
+- *Open*: desktop VS Code, macOS and Windows not tried (the extension's
+  README lists what was); fuzzing the reader is V.3's.
