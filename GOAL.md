@@ -2508,3 +2508,16 @@ CHANGELOG), 0b98960 (the README's run-through fixes; tagged
   unrun; `ui/` and `vscode/` package versions left at 0.1.0 (their own
   numbering); `involve help` names `docs/...` files a release user reaches
   through the README's links, not on disk.
+
+### Ruling during V.9, 2026-11-11: the golden digests keep the 0.2.0 writer stamp
+
+V.9 bumped the crate to 1.0.0, and the trajectory's npz meta carries the
+writer's version, so every npz golden digest would move for a string that
+is not physics. The builder kept the digests as they are and gave the
+golden test a hidden hook (`INVOLVE_TEST_WRITER_VERSION`) that stamps the
+runs 0.2.0 for the comparison; the shipped binary stamps 1.0.0. That
+stays: the digests prove the arrays and events have not moved since R.8,
+which is what rule 1 protects, and a re-seeded set would prove only that
+1.0.0 equals itself. The smoke tests check the real 1.0.0 stamp. The
+digests are re-seeded, with a ruling here, only when the arrays are meant
+to change.
