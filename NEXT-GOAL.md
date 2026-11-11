@@ -49,10 +49,19 @@ be judged on.
   rounded vias, the winding on a drum laid turn by turn and moving with it
   (N.3).
 
-**Not in this batch (named, not dropped):**
+- A UI audit on the new examples, its findings fixed, and the features it
+  shows to be necessary built (N.5, N.6).
+- Polish: looks, motion, settings, the Involve title and version (N.7).
+
+At the end of this batch the viewer is a polished experience: nothing in
+it broken, awkward or missing that a user of a physics simulator would
+expect to find.
+
+**Not in this batch (named, not dropped), unless the audit shows one to
+be necessary and the owner agrees:**
 - Plots of `tendon.npz` (joint positions, drives, stop forces, energy),
   the design check's findings in the 3-D view, body picking and read-outs,
-  events marked in the 3-D view. Each is a later batch.
+  events marked in the 3-D view.
 - Live streaming of a run in progress.
 - Capped (filled) section faces; a second section plane.
 - Any change to the solver, the scene format, or the four output files.
@@ -98,7 +107,13 @@ outside this folder for it.
 
 | **N.4** | The five shipped examples render properly, as scenes and as runs (details below) | Each criterion of *N.4* below; an e2e test opens all ten (five `.iscene`, five `.isim`) and holds each to what it should show |
 
-Order: N.4 is a repair and can go at any time, the sooner the better (see
+| **N.5** | The UI audit: everything in the viewer exercised on the new examples; a report of bugs, usability and performance faults, and the necessary features that are missing (details below) | The report exists with its coverage table complete, every finding reproducible from what it records; the owner has ruled on each proposed feature |
+| **N.6** | The audit acted on: every bug, usability and performance finding fixed or deferred by the owner; every approved feature built | Each finding closed with its test or its ruling; a second, independent pass over the coverage table finds nothing of severity "broken" or "blocks a task" |
+| **N.7** | Polish: aesthetics and motion, settings (light and dark, font, the common parameters), the "Involve" title with the version at the top left (details below) | Each criterion of *N.7* below; the closing walk-through (below) passes |
+
+Order: N.5-N.7 come last and in that order, after N.0-N.4: the audit
+looks at the viewer as those rungs leave it, on the examples N.0 made.
+N.4 is a repair and can go at any time, the sooner the better (see
 its note on V.9). Of the rest: N.0 first, since the other three are judged on what it makes;
 then N.1; then N.2 and N.3 in either order (they do not depend on each
 other). N.0 need not be finished before N.1 starts: two or three examples
@@ -386,6 +401,158 @@ to viewer" with these same five files. They will see what the
 screenshots show. Whether faults 1-3 are fixed before 1.0.0's
 run-through or after is the owner's (item 9).
 
+### N.5 - the UI audit
+
+One agent, with the built binary, a browser and `involve-examples`' runs
+and scenes, and no brief but this section. It changes nothing in the
+program; it writes `out/next/audit/REPORT.md` with its screenshots and
+measurements beside it. A second agent, independent, checks the report.
+
+**Coverage: everything it can reach.** The report opens with a table of
+every control, panel, key, pointer gesture, address-bar parameter and
+state of the app, each marked as exercised, and on which examples. At
+least:
+
+- every example as a scene alone and as a run, and the shipped five;
+  an unreadable file; an empty root; a root of many runs;
+- every control at its ends and in between, and in combination (a
+  section while playing, a hidden body under a section, detail changed
+  mid-playback, a scrub ahead of the loaded frames);
+- the keyboard alone, start to finish; the pointer alone; touch if the
+  browser can emulate it;
+- window sizes from a narrow editor pane to a wide screen; browser zoom;
+  the VS Code webview;
+- reload and the back button at each state; a link opened cold;
+- a slow connection (throttled), a cold mesh cache, the server stopped
+  and restarted under an open page;
+- what a new user does first: opening the page with no instructions and
+  trying to see what the mechanism does.
+
+**Four kinds of finding**, each with what was done, what was seen, what
+was expected, a screenshot or a number, and a severity (broken / blocks
+a task / slows a task / cosmetic):
+
+1. **Bugs**: it does something wrong.
+2. **Usability**: it works and is hard to find, read, reach or
+   understand; a label that needs the source to interpret; a result with
+   no feedback; something that cannot be undone.
+3. **Performance**: measured, not felt - time to first picture, frame
+   rate while playing and while orbiting, the cost of each control, memory
+   over a long session, on the largest example and the smallest - against
+   stated thresholds (60 frames a second or the machine's best, 100 ms to
+   answer a control, no growth in memory over ten open-and-close cycles).
+4. **Necessary missing features.** The bar is stated here because it is
+   the part most easily overdone: **only what is missing, never what
+   could be better.** A feature is proposed when a user of a physics
+   simulator would expect it and cannot do a basic task without it; each
+   proposal names the task that fails, how it was tried on which example,
+   and the smallest thing that would make it possible. "X would be nicer
+   as Y" is a usability finding or nothing. The auditor is told to expect
+   a short list.
+
+   To keep the bar honest the report measures the viewer against **the
+   minimum a physics simulation's viewer is expected to give**, and says
+   for each line whether it is there, partly there or absent: see the
+   state of any part at any time (position, angle, speed); see any force
+   the run computed (cord tension, drive, stop); plot a quantity against
+   time and read a value off it; find when and where an event happened
+   and go there; measure a distance or an angle; control the camera
+   (orbit, pan, zoom, standard views, fit, perspective or orthographic);
+   pick a part or a cord in the picture and learn what it is; know the
+   units, the axes and the direction of gravity; play, pause, step, loop
+   and change speed; compare the same thing at two times; take the
+   picture or the numbers out (an image, a table). Lines that are absent
+   are the candidates; the auditor may add a line, with its reason, and
+   may argue one is not needed for this program.
+
+The owner rules on each proposal: build in N.6, defer, or refuse. The
+items this document listed as "not in this batch" come in only this way.
+
+Pass:
+- The coverage table has no row unexercised without a reason.
+- The second agent reproduces a sample of at least ten findings,
+  including every "broken", from the report alone, and tries for a
+  quarter of the first agent's time to find what it missed; what it
+  finds is added.
+- Every performance figure names the machine, the renderer (software
+  WebGL here: say so, and what that means for the numbers) and the
+  example.
+- Every feature proposal is in the form above; one that reads as an
+  improvement is struck by the verifier.
+
+### N.6 - the audit acted on
+
+Every finding gets one of: fixed, with a test that would have caught it
+(e2e or unit); deferred, by the owner, with the reason; not a fault, by
+the owner. Every approved feature is built to its stated smallest form,
+with its test and its line in `ui/README.md`. Ground rules 1-5 hold; a
+feature that needs data the viewer does not read yet (plots need
+`tendon.npz`) adds to the protocol and is bounded and fuzzed like the
+rest.
+
+Pass:
+- The report's table of findings has a closing column filled for every
+  row.
+- A fresh agent repeats the coverage table on the result: no finding of
+  severity "broken" or "blocks a task", and every line of the minimum
+  list is "there" or carries the owner's ruling.
+- The performance thresholds are met on the largest example, or the
+  record says by how much not and why.
+
+### N.7 - polish
+
+Last, on a viewer that already works.
+
+- **The title.** "Involve" at the top left with the version beside it
+  (the server's, from `/api/status`, never a number typed into the app),
+  the commit on hover. It is the app's home: clicking it does nothing
+  surprising.
+- **Light and dark.** Both designed, not one inverted: the 3-D
+  background, grid, edges, the tension ramp and the slack colour are
+  chosen for each so that loads read as well on white as on black. The
+  default follows the system; the choice is remembered.
+- **Settings**, one panel, remembered per browser, each with a reset:
+  theme; font (the interface's and its size; a monospaced face for
+  numbers); units and precision for lengths, forces and times; the
+  defaults the controls open with (playback speed, cord width, mesh
+  detail, edges); up axis and the grid; reduced motion. The auditor's
+  report may add to this list; nothing goes in that no one would change.
+- **Looks.** One spacing scale, one type scale, one set of control
+  styles; panels aligned to each other; icons instead of glyph
+  characters on the transport buttons; numbers in tabular figures that do
+  not jitter as they change; text that never clips without a tooltip;
+  focus rings visible in both themes; contrast at WCAG AA.
+- **Motion, where it helps.** Panels and tree folders open and close
+  with a short transition; the camera eases to a view (reset, fit,
+  standard views) instead of jumping; hover and press states on every
+  control; a loading state that shows progress rather than a blank. Never
+  on the simulation itself: a frame is shown as computed. All of it off
+  under reduced motion.
+- **Words.** Every label, tooltip, empty state and error read through
+  once for one voice and no jargon from the source.
+
+Pass:
+- The title's version equals `involve version`'s, in a test.
+- Every screen of the e2e suite captured in both themes; the tension
+  legend and a loaded, a slack and a stored cord told apart in each
+  (colour difference measured, not judged).
+- Each setting changes what it says, survives a reload, and resets; the
+  app works with storage unavailable.
+- An automated accessibility pass (axe or the like) with no serious
+  finding; keyboard reach unchanged from N.2.
+- No transition delays an action: the thresholds of N.5 still hold, and
+  with reduced motion nothing animates.
+- The VS Code webview shows the same, in the editor's theme by default.
+
+### The closing walk-through
+
+The batch ends as v1 does, with a stranger. A fresh agent with the
+binary, `involve-examples` and no document but the README opens each
+example, follows what its README says the run shows, and uses every
+part of the viewer once. It reports anything broken, confusing, slow or
+ugly. The batch is done when that report is empty of anything the owner
+does not accept.
+
 ## For the owner
 
 Defaults are stated; each is yours to overrule before its rung starts.
@@ -400,7 +567,7 @@ Defaults are stated; each is yours to overrule before its rung starts.
 3. **Whether the section's settings go in the address bar** with the run
    and frame, so a shared link opens the same cut. Default: not in this
    batch.
-4. **Rung names.** `N.0`-`N.4`.
+4. **Rung names.** `N.0`-`N.7`.
 5. **Process.** Builder and verifier per rung as in v1, three attempts,
    the record kept at the end of this file.
 
@@ -417,13 +584,18 @@ Open:
    the smoke tests' and make the viewer draw wraps and drums from the
    scene; a stranger's own first scene will have no meshes either.
    Alternative: also give the examples small meshes.
-9. **N.4 before or after v1's run-through.** Default: after, as the rest
-   of this list; say if faults 1-3 should go into v1 instead.
+9. **N.4 before or after v1's run-through.** Ruled 2026-11-11: after;
+   all of this list is queued behind the current build.
+10. **The audit's proposals** (N.5): yours to rule on, one by one, when
+    the report exists.
+11. **The settings list and the two themes** (N.7): the list above is a
+    proposal; say what is missing or unwanted.
 
 ## Stop conditions
 
-- **Done** when N.0-N.4 have passed, each with its record entry, and the
-  version that carries them is tagged.
+- **Done** when N.0-N.7 have passed, each with its record entry, the
+  closing walk-through's report is accepted, and the version that carries
+  them is tagged.
 - **Stop and ask** if a rung needs a new output file or a change to an
   existing one; if a frozen viewer response would have to change; if an
   example can only be built by changing Involve (it is recorded and left
@@ -441,6 +613,19 @@ Open:
 - **Examples that only look right.** A scene can run cleanly and still
   not be the mechanism its CAD shows. The asserted claim and the
   guides-on-mesh guard are what stand against that.
+- **The audit grows the batch without end.** Its feature bar ("missing,
+  not better"), the owner's ruling on each proposal and the smallest-form
+  rule are what hold it. If the approved list is more than the rest of
+  the batch put together, it is split and the remainder becomes the next
+  goal.
+- **Auditing through a software renderer.** Headless Chromium here draws
+  with SwiftShader: frame rates are far below a real GPU's, and some
+  faults (driver-specific, high-DPI, touch) cannot be seen at all. The
+  report says what it could not cover; the owner's own look on a real
+  machine is the check for those.
+- **Polish judged by an agent.** "Looks nice" is not a test. The measured
+  criteria (contrast, alignment, both themes captured) carry what can be
+  measured; the rest is the owner's eye on the screenshots.
 - **N.3 reads a second file per run.** `tendon.npz` is not read by the
   viewer today; its reader must be bounded and refused by name like the
   others, and fuzzed if it is a new parser path.
@@ -496,3 +681,25 @@ alone shows no cords, mesh-less bodies are dots so the drum and capstan
 examples show no drum and no post, the legend prints its floor when
 nothing is loaded, and faults is unreadable. Causes read from the code
 for 1 and 3, not yet proven by a fix. Nothing was changed in the program.
+
+### 2026-11-11 - N.5-N.7 added: the audit, its fixes, polish
+
+The owner: nothing is to be done yet, "all work is being queued for
+after the current build"; N.4 therefore waits with the rest (item 9).
+At the end of the goal, a UI audit on the new examples, the agent to
+"cover everything in the UI that it can, looking for bugs, usability and
+performance issues, proposing some necessary missing features (it should
+only propose things it believes are missing, not straight
+improvements). It should have the minimum for what users would expect
+out of a physics sim. Last, simple aesthetics (everything looks nice, ui
+animations where appropriate), settings (light/dark mode, font, common
+params), and adding an "Involve" title to the top left, with a version
+number. At the end of the goal, the experience should be polished."
+
+Written as three rungs so that finding, fixing and finishing are judged
+apart: N.5 reports and changes nothing, the owner rules on its
+proposals, N.6 builds, N.7 polishes what then works. The "minimum
+expected of a physics sim" is spelled out in N.5 as a list the auditor
+measures against, so that a proposal is an absent line of that list and
+not a preference. The plots, picking and read-outs first listed as "not
+in this batch" can come in through that door and no other.
