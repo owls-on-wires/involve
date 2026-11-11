@@ -1,0 +1,19 @@
+€SOLID Part
+  FACET NORM vertex 0 0 -3E-03
+    ENDLOOP
+  ENDFACET
+  er loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+facet normal 0 0 1
+outer loop
+vertex 0 0e 
+v0rtex 0 1 0
+vert$$$$$$$$fac˜‹ß‘’l 0 0 1ÿÿÿs outer loop
+      vertex
+    endloop
+  endfacet
+ENDSOLID Part

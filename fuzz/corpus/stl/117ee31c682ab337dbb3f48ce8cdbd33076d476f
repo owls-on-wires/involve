@@ -1,0 +1,25 @@
+solid a
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+eÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿndloop
+endf
+endsolid a
+solid b
+facet normal 0 0 1
+outebp
+vertex 8 0 0
+vertex 1 0 0
+vertex 0 1 0
+endl
+endfacet
+endsolid a
+solid b
+facet jormal 0 0uter loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+facetv 0et
+endsolid b

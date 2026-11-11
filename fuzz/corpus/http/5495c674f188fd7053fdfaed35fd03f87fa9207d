@@ -1,0 +1,3 @@
+GET /api/frames?run=0/stop/0/st=0/.npzckunt=3 HTTP/1.1
+Ho-Motch: "x"
+

@@ -1,0 +1,80 @@
+{
+ "involve_scene": 3,
+ "friction": [
+  [
+   "cord",
+   "section",
+   0.05
+  ],
+  [
+   "cord",
+   "fairlead",
+   0.05
+  ],
+  [
+   "cord",
+   "drum",
+   0.1
+  ],
+  [
+   "cord",
+   "capstan",
+   0.1
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "A",
+   "kind": "fixed",
+   "mesh": "../meshes/A-t13d27961a9b0.stl",
+   "material": "section",
+   "position": [
+    0.0,
+    0.0,
+    0.106
+   ],
+   "quasamples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "radius_in": 0.00622,
+     "radius_out": 0.0066,
+     "a0": -4.473547373513231,
+     "a1": -3.9040330360595505
+    },
+    {
+     "kindus_in": 0.00622,
+     "radius_out": 0.0066,
+     "a0": -5.8698107755,
+     "a1": -4.602164736857283
+      [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "ref": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius_in{
+  "involve_scene": 3,
+  "tendons": null,": "wrap",
+      "body": "Bulkhead",
+      "point": [
+       0.005093515538715872,
+       -0.0121585168774623,
+       0.005906828544597573
+      ],
+      "axis": [
+       -0.17493475424569363,
+       -0.9845800281119859,
+       0.0
+      ],
+      "radius": 0.00218
+  }
+}

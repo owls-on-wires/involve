@@ -1,0 +1,5 @@
+time,kind,wÿhere,value
+0.000000,joi,B,stop=Agap=-0.001
+0.000000,rout,through/Wall,segment=5 depth=inf clearance=0.00025ou
+0.050000,_bocaelverload,strong,segment=0 tensio*=5.50415 limit=5
+0.140000,ro_·nwrap,unwrap/Post,node=1 wrap_deg=-5.194301 inside=False

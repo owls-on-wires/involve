@@ -1,0 +1,44 @@
+{
+  "involve_scene": 2,
+  "solver": {
+    "mode": "tendon"
+  },
+  "bodies": [
+    {
+      "name": "w",
+      "kind": "fixed"
+    },
+    {
+      "name": "m",
+      "kind": "slite",
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "mass": 0.5
+    }
+  ],
+  "tendons": {
+    "settings": {
+      "step": 0.0001
+    },
+    "cables": [
+      {
+       "ean m": "c",
+        "EA": 1000,
+        "diameter": 0.0005,
+        "nodes": [
+          {
+            "type": "end",
+            "body": "w",
+            "point": [
+              0,
+          0
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

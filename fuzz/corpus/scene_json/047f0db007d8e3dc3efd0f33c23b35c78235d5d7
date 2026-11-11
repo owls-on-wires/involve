@@ -1,0 +1,27 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "bodies": [
+  {
+   "nant_point": null,
+   "play": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.0,
+    -0.4
+   ],
+   "quaternie_su": null,
+ "design_check": false,
+ "acknowledged": [],
+ "te   "type": "end",
+      "0.0001
+  }
+ }
+}

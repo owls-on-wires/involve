@@ -1,0 +1,9 @@
+{
+"involve_scene": 3, "friction": [
+    [
+  "steel",
+        "cocord",
+      2e-07
+    ]
+  ]
+}

@@ -1,0 +1,49 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "solver": [
+  {
+   "na.ind": "fixed",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": null,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": null,
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  }
+ ],
+ "cables": [],
+ "drives": [],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.2,
+  "output_rate": {
+   "step": 0.0001
+  }
+ }
+}

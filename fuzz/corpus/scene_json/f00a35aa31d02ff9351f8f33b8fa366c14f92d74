@@ -1,0 +1,26 @@
+{
+  "involve_scene": 2,
+  "bodies": [
+    {
+      "name": "b",
+      "kind": "hinge",
+      "axys": [
+        0,
+        0,
+        1
+      ],
+      "mass": 1,
+      "inertia": [
+ ]
+    }
+  ],
+  "solver": {
+    "iterations": 3,
+    "spacon": 2,
+    "gratiltvity": [
+    0,
+      -9.81,
+      0
+    ]
+  }
+}

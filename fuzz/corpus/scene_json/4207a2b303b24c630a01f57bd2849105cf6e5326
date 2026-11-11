@@ -1,0 +1,13 @@
+{
+   "kind": "fixed",
+   "mesh": "A.stl",
+   "y_forces": false,
+  "crease": false,
+  "wrap": false,
+  "lay_settle": 0,
+  "adaptive": nu,l,
+  "mode  "type": "end",
+ 0.0001
+  }
+ }
+}

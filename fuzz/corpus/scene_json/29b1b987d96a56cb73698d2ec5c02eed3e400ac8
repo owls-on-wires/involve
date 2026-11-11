@@ -1,0 +1,27 @@
+{
+  "involve_scene": 2,
+  "bodies": [
+    {
+      "name": "b",
+      "kind": "hinge",
+      "axis": [
+        0,
+        0,
+        0
+ ],"inertia": [
+        1, 0,
+        0,
+        0,
+        1
+      ]
+    }
+  ],
+  "0,1solver": {
+    "iterationsuadtion": 2,
+    "grav|ity": [
+      0,
+      -9.81,
+      0
+    ]
+  }
+}

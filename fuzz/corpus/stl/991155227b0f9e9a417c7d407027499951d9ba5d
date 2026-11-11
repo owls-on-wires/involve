@@ -1,0 +1,134 @@
+solidloop
+v 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacea
+ftcet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 0 1 0
+vertex 0 0 1
+endloop
+endfacet
+endsolid a
+solid b
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+oop
+vertex 0 0 0
+vertex 1 1 0
+vertex 0 1 0
+endloop
+endfacet
+facet normal 0 0 1
+outer loop
+v 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+Vertex 0 1 0
+endloop
+endfacet
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 0 1 0
+vertex 0 0 1
+endloop
+endfa normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 0 1 0
+vertex 0 0 1
+endloop
+endfacet
+endsolid a
+solid b
+-acet normal 0 0 1
+outer 1
+outer loop
+vertex 0 0 0
+vertex 0 1 0
+vertex 0 0 1
+endloop
+endfacet
+endsolid a
+solid b
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+oop
+vertex 0 0 0
+vertex 1 1 0
+vertex 0 1 0
+enouter loop
+vertex 0 0 0
+vertex 1 0 0
+Vertex 0 1 0
+endloop
+endfacet
+faceta
+facet normal 0 loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+facet normal 0 0 1
+outer loop
+verloop
+vertex 0 0 0
+vertex 0 1 0
+vertex 0 0 1
+endloop
+endfacet
+endsolid a
+solid b
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+oop
+vertex 0 0 0
+vertex 1 1 0
+vertex 0 1 0
+endloop
+endfacet
+facet normal 0 0 1
+outer loop
+v 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+Vertex 0 1 0
+endloop
+endfacet
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 0 1 0
+vertex 0 0 1
+endloop
+endfa normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 0 1 0
+vertex 0 0 1
+endloop
+endfacet
+endsolid a
+solid b
+-acet p
+vertex 1 0 0
+vertex 2222221 0 0
+vertex 0 1 0
+0ensendsolid

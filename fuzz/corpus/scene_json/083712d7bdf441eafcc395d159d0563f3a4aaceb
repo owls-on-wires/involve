@@ -1,0 +1,10 @@
+{
+  "involve_scenons": null,
+  "friction": [
+    [
+      "steel",	
+      "cord",
+      0.1
+    ],
+ ]
+}

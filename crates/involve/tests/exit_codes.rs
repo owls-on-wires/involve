@@ -138,6 +138,16 @@ fn exit_64_a_command_line_that_is_wrong() {
         (vec!["check"], vec!["involve check: a scene"]),
         (vec!["serve", "--port", "x"], vec!["--port \"x\""]),
         (vec!["pack", "x", "-o", "y.zip"], vec!["-o y.zip"]),
+        // rung V.3: --duration within the scene's own bound (1e300 ran
+        // until killed)
+        (
+            vec!["run", "a.json", "--out", "d", "--duration", "1e300"],
+            vec!["--duration needs a time in seconds: a duration > 0 and <= 3600 s"],
+        ),
+        (
+            vec!["run", "a.json", "--out", "d", "--duration", "0"],
+            vec!["a duration > 0"],
+        ),
     ] {
         let a: Vec<&dyn AsRef<std::ffi::OsStr>> = args
             .iter()
@@ -199,6 +209,50 @@ fn exit_65_an_input_that_is_not_valid() {
     let sc = edited("T1/stop", &d.join("mesh"), |t| t + " ");
     std::fs::remove_file(d.join("mesh/A.stl")).unwrap();
     expect(&run(&[&"check", &sc]), 65, &["A.stl"]);
+    // a mesh that is not an STL (rung V.3; V.2 read it as an empty mesh
+    // and refused the guide on it, 2): the file named, the reason said
+    let sc = edited("T1/stop", &d.join("notstl"), |t| t + " ");
+    std::fs::write(d.join("notstl/A.stl"), b"twenty bytes of text").unwrap();
+    for o in [
+        run(&[&"check", &sc]),
+        run(&[&"run", &sc, &"--out", &d.join("notstl_out")]),
+    ] {
+        expect(&o, 65, &["notstl/A.stl", "not an STL: 20 bytes"]);
+    }
+    // a scene's number that is not finite (rung V.3: "mass": NaN stopped
+    // the run at t = 0 with "SVD did not converge"): refused at load, the
+    // body named; check and run alike
+    let sc = edited("T1/stop", &d.join("nan"), |t| {
+        t.replacen("\"mass\": 0.05", "\"mass\": NaN", 1)
+    });
+    for o in [
+        run(&[&"check", &sc]),
+        run(&[&"run", &sc, &"--out", &d.join("nan_out")]),
+    ] {
+        expect(
+            &o,
+            65,
+            &[
+                sc.to_str().unwrap(),
+                "bodies[1](B).mass",
+                "a finite number",
+                "NaN",
+            ],
+        );
+    }
+    // a value out of its bound: a step of 1e-30 s
+    let sc = edited("T1/stop", &d.join("step"), |t| {
+        t.replacen("\"step\": 0.0001", "\"step\": 1e-30", 1)
+    });
+    expect(
+        &run(&[&"check", &sc]),
+        65,
+        &[
+            sc.to_str().unwrap(),
+            "tendons.settings.step",
+            "a step >= 1e-7 and <= 1 s",
+        ],
+    );
     // a guide's extent beyond any sample count (rung V.2's second pass:
     // `u0 = 1e308` overflowed `ceil(x) + 1`, exit 70): the scene file, the
     // body's guide by its place in the file, the step
@@ -221,8 +275,11 @@ fn exit_65_an_input_that_is_not_valid() {
             65,
             &[
                 sc.to_str().unwrap(),
-                "bodies[0](A).guides[0](land)",
-                "samples along one direction",
+                // since rung V.3 the input rules refuse it at load, by its
+                // field (GUIDE's bound); the count's own bound, which
+                // refused it in V.2, stays behind them (guides::tests)
+                "bodies[0](A).guides[0](land).u0",
+                "a guide's number >= -1000 and <= 1000",
             ],
         );
     }

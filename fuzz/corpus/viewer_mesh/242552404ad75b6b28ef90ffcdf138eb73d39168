@@ -1,0 +1,71 @@
+solid 
+facet normal 0.0 0.0 ”Œ—…
+outer loop
+ve’’’’rtex 0.0 0.0 0.0
+vertex 0.01 0.0 0.0
+vertex 0.0 0.0 0.01
+endloop
+endfacet
+facet .0 0.01 0.0
+endloop
+endfacet
+facet normal 0.5773502691896258 0.5773502691896258 0.5773502691896258
+outer loop
+ver.ex 0.01 0.0 0.0
+vertex 0.0 0.01 0.0
+vertex 0.0 0.0 0.01
+enloodp
+enormal -1.0 0.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+verteÅ 0endfacet
+facet normal 0.5773502691896258 0.5773502691896258 0.5773502691896258
+outer loop
+ver.ex 0.01 0.0 0.0
+vertex 0.0 0.01 0.0
+vertex 0.0 0.0 0.01
+enloodp
+enormal -1.0 0.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+verteÅ 0.0 0.0 0.01
+vetrex 0.0 0.01 0.0
+endloop
+endfacet
+facet normal 0.5773502691896258 0.5773502691896258 0.5773502691896258
+outer loop
+ver.ex 0.01 0.0 0.0
+vertex 0.0 0.01 0.0
+vertex 0.0 0.0 0.01
+enloodp
+entfacet
+
+endsoli loop
+vertex 0.0 0.0 0.0
+verteÅ 0.0 0.0 0.01
+vetrex 0.0 0.01 0.0
+endloop
+endfacet
+facet normal 0.577350269.0 0.0 0.01
+vetrex 0.0 0.01 0.0
+endloop
+endfacet
+facet normal 0.5773502691896258 0.5773502691896258 0.5773502691896258
+outer loop
+ver.ex 0.01 0.0 0.0
+vertex 0.0 0.01 0.0
+vertex 0.0 0.0 0.01
+enloodp
+entfacet
+
+endsoli loop
+vertex 0.0 0.0 0.0
+verteÅ 0.0 0.0 0.01
+vetrex 0.0 0.01 0.0
+endloop
+endfacet
+facet normal 0.5773502691896258 0.5773502691896258 0.5773502691896258
+outer loop
+ver.ex 0.01 0.0 0.1
+vertex 0.0 0.01 0.0
+verd

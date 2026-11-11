@@ -10,6 +10,21 @@ GOAL.md holds the plan and the record of every decision.
 
 The v1 ladder (GOAL.md, rungs V.0 - V.8).
 
+- **V.3** - inputs refused at load by field name (`involve_scene::validate`):
+  every number of a scene finite, each quantity within a documented range
+  (`validate::LIMITS`), at least one body, unique names, known bodies, no
+  joint cycle - 65 naming the file and the field, where a NaN mass or a
+  1e-30 s step reached the model; every reference scene passes. A mesh that is
+  not an STL, has no facets, a coordinate that is not finite or past 1e6,
+  or claims more than 1e7 facets is refused by name (65) instead of read
+  as an empty mesh. `--duration` takes (0, 3600] s. The viewer: a bad
+  `events.csv` row is a 422 naming the row (was 500), a truncated npz
+  member names its header's shape; a request line of HTTP/2.0 or later no
+  longer hangs its connection (`tiny_http` 0.12.0 vendored with a
+  one-line fix, `vendor/README.md`); a mesh budget below what a mesh can
+  reach no longer loops forever. Eleven libFuzzer targets (`fuzz/`), their
+  corpus committed, `tools/fuzz.sh`, a weekly CI job. No output byte
+  moved.
 - **V.2** - the golden digests (`tests/golden_digests.json`, the 58
   golden runs' sha256, checked by the full tier); Google's Rust style
   (`rustfmt.toml`, the tree reformatted), clippy's `pedantic` group and

@@ -1,0 +1,16 @@
+{
+ "ibodies": [
+  {
+   "name": "Post",
+   "kind": "fixed",
+   "mesh": null,
+   "itmang": null,
+   "play": 3,
+  "tendons": null,
+  "friction": [
+  "cord",
+      0e-0 0.0,
+0  "joint_0.0001
+  }
+ }
+}

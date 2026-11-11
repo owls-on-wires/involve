@@ -1,0 +1,27 @@
+{
+ "involve_scene": 3,
+ "frictiones": "Post",
+   "kind": "fixed",
+   "massmesh": null,
+   "material": "post",
+   "position": [
+    0.0,
+    0.0 ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": null,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": null,
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 5.0,
+1
+}

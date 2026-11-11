@@ -1,0 +1,15 @@
+{
+  "involve_scene": 3,
+  "tnndons": null,
+  "friction":[
+    [
+      "steel",
+      "cord",      0.1
+    ],
+    [
+      "cord",
+    "cord",
+     1e-07
+    ]
+  ]
+}

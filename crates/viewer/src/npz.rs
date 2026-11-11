@@ -358,11 +358,21 @@ pub fn parse_npy(b: &[u8]) -> Result<Array, String> {
         .iter()
         .try_fold(size, |acc, &d| acc.checked_mul(d))
         .ok_or_else(|| format!("shape {} is too large", h.shape_txt))?;
+    // a header that lies about its shape: refused by what it claims
+    // against what is there (rung V.3)
     let data = h
         .data_start
         .checked_add(bytes)
         .and_then(|end| b.get(h.data_start..end))
-        .ok_or("truncated .npy data")?
+        .ok_or_else(|| {
+            format!(
+                "truncated .npy data: its header's shape {} of {} asks for {bytes} bytes, \
+                 the member holds {}",
+                tuple(&h.shape),
+                h.descr,
+                b.len().saturating_sub(h.data_start)
+            )
+        })?
         .to_vec();
     let data = if h.fortran && h.shape.len() > 1 {
         to_c_order(&data, &h.shape, size)
@@ -374,6 +384,21 @@ pub fn parse_npy(b: &[u8]) -> Result<Array, String> {
         shape: h.shape,
         data,
     })
+}
+
+/// A shape as NumPy prints it: `(n,)`, `(a, b)`, `()`.
+fn tuple(shape: &[usize]) -> String {
+    match shape {
+        [n] => format!("({n},)"),
+        _ => format!(
+            "({})",
+            shape
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
 }
 
 /// A `.npy` member's header: what [`parse_npy`] reads before the data.
@@ -489,7 +514,14 @@ mod tests {
         assert!(e.contains("too large"), "{e}");
         let big = npy("<f8", false, "(1000000,)", &[0; 16]);
         let e = parse_npy(&big).unwrap_err();
-        assert!(e.contains("truncated"), "{e}");
+        // rung V.3: the lie named, the claim against what is there
+        assert!(
+            e.contains(
+                "truncated .npy data: its header's shape (1000000,) of <f8 asks for 8000000 \
+                 bytes, the member holds 16"
+            ),
+            "{e}"
+        );
     }
 
     #[expect(clippy::cast_possible_truncation, reason = "a test's small header")]

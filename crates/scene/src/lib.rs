@@ -16,6 +16,10 @@
 //!   `geom` crate's, rung R.2).
 //! - [`members`]: a scene read from inside a container (`.iscene`,
 //!   `.isim`): its meshes are the container's members, read from memory.
+//! - [`validate`]: Involve's input rules (rung V.3): every number finite,
+//!   the structure whole, every quantity within a documented bound
+//!   ([`Scene::validate`], [`Scene::load_valid`]); the reader above reads
+//!   what the Python engine read, these refuse what no mechanism is.
 //! - [`stl`]: binary and ASCII STL into an indexed mesh with trimesh's
 //!   vertex merge, so the arrays equal those `proximity.MeshQuery` is built
 //!   from.
@@ -36,6 +40,7 @@ mod normalize;
 mod read;
 pub mod stl;
 pub mod tendons;
+pub mod validate;
 
 pub use error::SceneError;
 pub use members::{MemberSource, Members};
@@ -44,4 +49,4 @@ pub use model::{
     MODES, Mode, MotorCurrent, Scenario, Scene, SolverSettings, Stop, absolute,
 };
 pub use normalize::{READ_VERSIONS, SCENE_VERSION, TENDON_SCENE_VERSION};
-pub use stl::{Mesh, StlError, load_stl, read_stl};
+pub use stl::{Mesh, StlError, load_stl, load_stl_valid, read_stl, read_stl_valid};

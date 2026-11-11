@@ -1,0 +1,55 @@
+€solid a
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 0 1 0
+vertex 0 0 1
+endloop
+endfacet
+endsolid a
+solnd b
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+facet normal 0 0ex 0 0 0
+vertex 0 1 0
+vmal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 0 1 0
+vertex 0 0 1
+endloop
+endfacet
+endsolid a
+solnd b
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+facet normal 0 0ex 0 0 0
+vertex 0 1 0
+vertex 0 0 1
+endloop
+endfacet
+endsolid b

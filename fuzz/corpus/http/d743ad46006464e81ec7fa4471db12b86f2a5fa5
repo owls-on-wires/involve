@@ -1,0 +1,2 @@
+GET /api/frames?run=0/stop/trajectory.npz&start=5&count=2 HTTP/1.1
+

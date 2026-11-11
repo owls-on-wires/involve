@@ -1,0 +1,73 @@
+{
+ "involve_scene": 3,
+ "friction": [
+  [
+   "cord",
+   "section",
+   0.05
+  ],
+  [
+   "cord",
+   "fairlead",
+   0.05
+  ],
+  [
+   "cord",
+   "drum",
+   0.1
+  ],
+  [
+   "cord",
+   "capstan",
+   0.1
+  ]
+ ],
+ "bnt": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": [
+    {
+     "kind": "face",
+     "name": "land_bottom",
+     "point": [
+      5.0,
+      0.0,
+      0.04
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "ref": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "radius_in": 0.00762,
+     "radius_out": 0.008,
+     "a0": -270419016640729852,
+     "a1": -0.49735981365345905
+    },
+    {
+     "kind": "face",
+     "name": "land_bottom",
+     "point": [
+      0.0,
+      0.0,
+      0.04
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "ref": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "ra   "step": 0.0002
+  }
+ }
+}

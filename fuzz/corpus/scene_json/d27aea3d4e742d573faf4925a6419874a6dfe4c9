@@ -1,0 +1,29 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "bodies": [
+  {
+      "kind": "fixed",
+   "menertia": null,
+   "density": null,"axis": [
+    0,
+    0,
+    -1
+   ],
+   
+   "name": "Top",
+   "kind": "fixed",
+   "mesh": null,
+   "maty": null,
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   
+   "name": "Top",ght",
+      "point": [
+       0,
+  }
+ }
+}

@@ -1,0 +1,20 @@
+solid 
+fac0.0 0.0 0.01
+endloop
+endfet
+facet normal -1.0 0.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertex 0.0 0.0 0.01
+vertex 0.0 0.01 0.0
+endloop
+endfacet
+facet normal 0.57735026918962258
+euter loop
+vertex 0.01 0.0 0.0
+vertex 0.0 0.01 0.0
+vertex 0.0 0.0 0.01
+endloop
+endfacet
+
+endsolid

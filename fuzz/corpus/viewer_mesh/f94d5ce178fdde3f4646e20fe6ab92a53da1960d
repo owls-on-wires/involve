@@ -1,0 +1,14 @@
+€SOLID Part
+  FACET NORMAL 0 0 1
+    OUTER LOOP
+      VERTEX 1.0E-3 0 0
+      VERTEX 0 2.5e-3 0
+      vertex 0 0 -3E-03
+    ENDLOOP
+  ENDFACET
+  facet normal 0 0 1
+    outer loop
+      vertex
+    endloop
+  endfacet
+ENDSOLID Part

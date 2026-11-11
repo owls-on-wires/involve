@@ -1,0 +1,29 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "solver": [
+  {
+   "name": "A",
+   "kind": "fixed",
+   "mesh": "A.sop",
+   "kind": "fixed",
+   "mesh": null,
+   "material": "default",
+      "wrap": true,
+   "guides": []
+  }
+ ],
+ "cables": [],
+ "drives": [],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.2,
+  "output_rate": {
+   "step": 0.0001
+  }
+ }
+}

@@ -1,0 +1,2 @@
+time,kind,where,value
+0.0,joint_past_stop,B,stop=A.land|B.collar gap=inf clce=0))=2 wrap_deg=-0.194301 inside=False

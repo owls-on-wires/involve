@@ -1,0 +1,7 @@
+time,kind,where,value
+0.000000,joint_past_stop,B,stop=A.5out_deg=90
+0.050000,cablelue
+0.000000,jo2ti_past_stop,B,stop=.5out_deg=90
+0.050000,ca0000,cablelue
+0.000000,jo2ti_past_stop,B,stop=.5out_deg=90
+0.050000,cabl.0,stron

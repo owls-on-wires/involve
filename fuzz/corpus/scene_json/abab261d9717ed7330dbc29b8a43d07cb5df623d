@@ -1,0 +1,24 @@
+{
+ "ie": 3,
+ "friction": [
+  [
+   "cord",
+   "section",
+   0.05
+  ],
+  [
+   "cord",
+   "fairlead",
+   0.05
+  ],
+  [
+   "cord",
+   "drum",
+   0.1
+  ],
+  [
+   "cord",
+   "capstan",
+   0.1"qu  ],
+.00622,
+ 

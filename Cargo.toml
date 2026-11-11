@@ -21,6 +21,11 @@ members = [
     "crates/involve",
     "crates/testkit",
 ]
+# The fuzz targets are a crate of their own (rung V.3, fuzz/Cargo.toml):
+# they build on a nightly toolchain with libFuzzer's flags.
+# vendor/: crates patched in place (vendor/README.md), built as
+# dependencies, not linted or tested as Involve's own.
+exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
 # 0.2.0: the Python engine writes "involve": "0.1.0" into a trajectory's
@@ -65,6 +70,11 @@ involve-container = { path = "crates/container" }
 involve-cli = { path = "crates/cli", default-features = false }
 # Test-only: where the reference set and the smoke subset are (rung V.0).
 involve-testkit = { path = "crates/testkit" }
+
+[patch.crates-io]
+# The HTTP server with one fix (vendor/README.md: a request line naming
+# HTTP/2.0 hung its connection; rung V.3).
+tiny_http = { path = "vendor/tiny_http" }
 
 [profile.dev]
 # Optimised a little even in development (rung R.1): the tests read every

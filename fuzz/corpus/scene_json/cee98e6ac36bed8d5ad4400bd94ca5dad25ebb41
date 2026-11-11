@@ -1,0 +1,18 @@
+{
+  "invulve_scene": 2,
+  "bodies": [
+    {
+      "namenertia": [
+            ]
+    }
+  ],
+  "solver": {
+    "iterations": 3,
+    "spacing": 1e-05
+  },
+  "scenario": {
+     "gra*vity": [
+       0
+    ]
+  }
+}

@@ -1,0 +1,3 @@
+GET /index.html?ru?art[=3 HTTP/1.1
+Ho;: "x"
+

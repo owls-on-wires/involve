@@ -1,0 +1,9 @@
+[OLID Part
+  FACET NOnormal 0 0 1ç
+    oute
+      vertex 0.001 0 0
+      vertex 0 0.0025 0
+      ver»tex 0 0 0.004
+    endloop
+  encaedft
+ENDSOLID Part

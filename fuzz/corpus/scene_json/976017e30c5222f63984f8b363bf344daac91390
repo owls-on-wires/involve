@@ -1,0 +1,21 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "bodies": [
+  {
+   "name": "Top",
+   "kdin": "fixed",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaon": 0.3,
+  "output_rate": 200.0,
+  "loads": [],
+  "expect": [],
+  "taut": [],
+  "stops": {
+ "involve_scenenoloa[]

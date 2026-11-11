@@ -1,0 +1,29 @@
+€solid 
+facet normal 0.0 0.0 -1.0
+outer loop
+vertex R LOOP
+      VERTEX 1.0E0.0 0.0 0.0
+verte.01 0.0
+vertex 0.01 0.0 0.0
+endloop
+endfacet
+facet normal 0.0 -1.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertexÿ 0.01 0.0 0.0
+vertex 0.0 0.0 0.01
+endloop
+endfacet
+facet normal -1.0 0.0 0.0
+outer loop
+Zvertex 0.0 0.0 0.0
+vertex 0.0 0.0 0.01
+vertex 0.0 0.01 20.0
+e.5773502691896258 0.5773502691896258 0.57735ÿÿÿ18962ËÇõŠ‹š– loop
+vertex 0.01 0.0 0.0
+vertex 0.0 0.01 0.0
+vertex 0.0 0.0 0.01
+endloop
+endfacet
+
+endsolid

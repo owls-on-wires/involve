@@ -1,0 +1,5 @@
+GET /api/fr HTTP/1.1
+Hof-None-Match:un=0/ctt: x
+-!:1
+Hof-None-acMth: "x"
+

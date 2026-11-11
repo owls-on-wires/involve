@@ -1,0 +1,26 @@
+{
+  "inn": 2,
+    "gravivvl_oescene": 2,
+  "bodies": [
+    {
+      "name": "b",
+  "inertia": [
+        1,       0,
+        0,
+          1
+      ]
+    }
+  ],
+  "solver": {
+    "iterations": 3,
+    "spacing": 1e-05
+  },
+  "scenario": {
+    "duration": 2,
+    "gravity": [
+      0,
+      -9.81,
+      0
+    ]
+  }
+}

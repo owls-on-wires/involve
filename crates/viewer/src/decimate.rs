@@ -844,6 +844,7 @@ pub fn decimate_with(
     let mut refused: Vec<(u32, u32)> = Vec::new();
     let mut checks = true;
     let mut collapsed_since_retry = true;
+    let mut collapsed_since_growth = true;
     while m.faces_left > budget {
         let Some(e) = heap.pop() else {
             // The heap is dry with the mesh still over budget.  First the
@@ -851,6 +852,18 @@ pub fn decimate_with(
             // least), and what it now admits comes back with what the
             // checks refused (their neighbourhood may have changed since).
             if let Some(least) = over.peek().map(|o| o.cost) {
+                // A bound grown to infinity with no collapse since the last
+                // growth admits nothing more: what waits measures NaN or
+                // infinity (a collapse that leaves no surface, as the last
+                // two faces of a closed mesh asked for one face).  The
+                // state no longer changes, so another round would be the
+                // same round for ever (rung V.3's fuzzing: a budget of 1
+                // face on a 12-face box never returned).  The mesh stays
+                // over its budget; a finite error is always reached first.
+                if !bound.is_finite() && !collapsed_since_growth {
+                    break;
+                }
+                collapsed_since_growth = false;
                 bound = (bound * opt.bound_growth).max(least);
                 while let Some(top) = over.peek_mut() {
                     if top.cost > bound {
@@ -920,6 +933,7 @@ pub fn decimate_with(
             m.collapse(e.a, e.b, x);
         }
         collapsed_since_retry = true;
+        collapsed_since_growth = true;
         for w in m.neighbours(e.a) {
             heap.push(m.entry(e.a, w).0);
         }
@@ -992,6 +1006,46 @@ mod tests {
             f.push([b0, t1, t0]);
         }
         (v, f)
+    }
+
+    /// Rung V.3 (found by probing `/api/mesh?faces=1`): a budget no
+    /// collapse can reach - one face of a closed box, or none - returns
+    /// with the mesh over it, where it looped for ever.
+    #[test]
+    fn a_budget_below_what_a_mesh_can_reach_returns() {
+        let v: Vec<[f32; 3]> = (0..8u8)
+            .map(|k| {
+                [
+                    f32::from(k & 1),
+                    f32::from((k >> 1) & 1),
+                    f32::from((k >> 2) & 1),
+                ]
+            })
+            .collect();
+        let f: Vec<[u32; 3]> = vec![
+            [0, 2, 1],
+            [1, 2, 3],
+            [4, 5, 6],
+            [5, 7, 6],
+            [0, 1, 4],
+            [1, 5, 4],
+            [2, 6, 3],
+            [3, 6, 7],
+            [0, 4, 2],
+            [2, 4, 6],
+            [1, 3, 5],
+            [3, 7, 5],
+        ];
+        for budget in [1, 0] {
+            let t = std::time::Instant::now();
+            let (_, of) = decimate(&v, &f, budget);
+            assert!(
+                t.elapsed().as_secs() < 5,
+                "budget {budget}: {:?}",
+                t.elapsed()
+            );
+            assert!(of.len() <= 2, "budget {budget}: {} faces", of.len());
+        }
     }
 
     #[test]

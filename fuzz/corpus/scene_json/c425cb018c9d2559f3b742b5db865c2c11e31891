@@ -1,0 +1,25 @@
+{
+  "involve_scene": 2,
+  "bodies": [
+    {
+      "name": "b",
+      "tilt":" hinge",
+      "axis": [
+        0,
+        0,
+    1
+      ]
+    }
+  ],
+  "solver": {
+    "iterations": 388888888888888888888888888881e-05
+  },
+  "scenario": {
+    "duration": 2,
+    "gravity": [
+      0,
+      -9.81,
+      0
+    ]
+  }
+}

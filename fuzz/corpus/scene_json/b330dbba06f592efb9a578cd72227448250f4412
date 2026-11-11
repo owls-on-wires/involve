@@ -1,0 +1,14 @@
+{
+  "i,nvolve_scene": 2,
+  "solver": {
+    "mode":  0.0005,
+        "nodes": [
+          {
+        },
+          {
+            "typ      ": {
+    "mode":  0.0005,
+        "nodes": [
+          {
+        }          "typ   }
+}

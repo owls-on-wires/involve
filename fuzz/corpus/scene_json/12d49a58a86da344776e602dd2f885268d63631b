@@ -1,0 +1,41 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "solver": [
+  {
+   "name": "A",
+   "kind": "fixed",
+   "mesh": "A.sop",
+   "kind": "fixed",
+   "mesh": null,
+   "mion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "masamples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+  
+   "wrap": true,
+   "guides": []
+  }
+ ],
+ "cables": [],
+ "drives": [],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.2,
+  "output_rate": {
+   "step": 0.0001
+  }
+ }
+}

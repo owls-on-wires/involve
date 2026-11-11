@@ -1,0 +1,5 @@
+time,kind,where,value
+0.000015,st_stop,B,stop=A.land|B.coÿ00025
+0010,cable_overload,strong,segment=0 tension=4.50415 limit=5
+0.140000,|oute_unwrap,unwrapÿÿ3 gap=gh/Wall,segment=' depth=inf clearance=0.00040
+0000,cable_overload,strong,segment=0 tension=5.50415 limitde=1 wraq_deg=-0.194301 inside=F__alse

@@ -1,0 +1,7 @@
+GET /api/nt=3 HTTP/1.1
+Hof-NoneMatch: "x"
+
+GET /..?rnt=3 HTTP/1.1
+zHof-None: "x"
+
+GET /ar"

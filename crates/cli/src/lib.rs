@@ -467,6 +467,19 @@ fn scene_path(sc: &involve_scene::Scene) -> String {
 /// runs into a hidden folder beside it, which is packed and removed; a
 /// refusal is packed the same way.  Several containers with no `--out`
 /// each get their `.isim` beside them.
+/// `--duration S`: a time within the scene's own bound (rung V.3: a
+/// duration of 1e300 s ran until it was killed), or the usage message.
+fn duration_arg(raw: Option<&String>) -> Result<f64, String> {
+    let bound = &involve_scene::validate::DURATION;
+    match raw.map(|d| d.parse::<f64>()) {
+        Some(Ok(d)) if bound.admits(d) => Ok(d),
+        _ => Err(format!(
+            "--duration needs a time in seconds: {}",
+            bound.expected()
+        )),
+    }
+}
+
 fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
@@ -485,9 +498,9 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 Some(d) => dir = Some(d.clone()),
                 None => return usage(err, "--out needs a folder"),
             },
-            "--duration" => match it.next().map(|d| d.parse::<f64>()) {
-                Some(Ok(d)) if d.is_finite() && d >= 0.0 => duration = Some(d),
-                _ => return usage(err, "--duration needs a time in seconds"),
+            "--duration" => match duration_arg(it.next()) {
+                Ok(d) => duration = Some(d),
+                Err(msg) => return usage(err, &msg),
             },
             "--jobs" => match it.next().map(|d| d.parse::<usize>()) {
                 Some(Ok(n)) if n >= 1 => jobs = Some(n),
@@ -722,7 +735,9 @@ pub fn load_scene(
     if let Err(e) = std::fs::File::open(&file) {
         return Err(Failure::io(format!("{file}: {e}")));
     }
-    let sc = involve_scene::Scene::load(&file).map_err(|e| Failure::data(e.to_string()))?;
+    // the reader, then Involve's input rules (rung V.3): a NaN, a zero
+    // mass or a step of 1e-30 s refused here, by field, not at t = 0
+    let sc = involve_scene::Scene::load_valid(&file).map_err(|e| Failure::data(e.to_string()))?;
     Ok((sc, None, file))
 }
 

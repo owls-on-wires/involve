@@ -87,6 +87,32 @@ jobs:
           cargo build --release --locked -p involve
           cd ui && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci && CHROMIUM_PATH="$(command -v chromium-browser || command -v chromium)" npm run e2e
 
+  fuzz:
+    # rung V.3: every fuzz target two minutes, on the weekly schedule (and
+    # by hand); a crash, a timeout over 10 s or a resident set over 2 GB
+    # fails the job and its input is kept as an artifact (fuzz/README.md)
+    name: fuzz (2 min a target)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    needs: app
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ui-dist, path: ui/dist }
+      # libFuzzer's instrumentation needs a nightly compiler: the release
+      # CI's rustfmt already pins (fuzz/README.md)
+      - run: rustup toolchain install nightly-2025-12-04 --profile minimal
+      - run: cargo install cargo-fuzz --version 0.13.1 --locked
+      - run: tools/fuzz.sh 120
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts
+          path: |
+            fuzz/artifacts
+            out/fuzz
+
   release:
     name: build ${{ matrix.target }}
     if: startsWith(github.ref, 'refs/tags/involve-v')

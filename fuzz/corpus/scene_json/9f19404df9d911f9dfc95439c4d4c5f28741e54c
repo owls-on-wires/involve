@@ -1,0 +1,15 @@
+{
+  "involve_scene": 3,
+  "tendo=ns": null,
+  "frictirn": [
+   [ 
+     "scord",
+      0.1
+   ],
+    [
+      "cord",
+      "cord",
+ 1e-07
+    ]
+  ]
+}
