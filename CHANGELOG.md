@@ -6,10 +6,81 @@ particles on a GPU solver, then the tendon mode); phase R ported the tendon
 mode to this one Rust binary, and v1 makes the binary a program of its own.
 GOAL.md holds the plan and the record of every decision.
 
-## Unreleased - v1
+## 1.0.0 - v1 (tag `involve-v1.0.0`, 2026-11-11)
 
-The v1 ladder (GOAL.md, rungs V.0 - V.8).
+Involve as a program of its own: a stranger downloads one file, runs the
+examples, opens the result in a browser, and never sees a crash. The
+physics is phase R's, bit for bit: on x86-64 Linux every output file of
+the 58 golden runs is 0.2.0's, byte for byte, but for the version the
+trajectory's meta names (`"involve": "1.0.0"`).
 
+**What a user notices**, against 0.2.0:
+
+- **Binaries.** One file per platform: Linux x86-64 and arm64 (static:
+  any distribution, no library needed), macOS arm64, Windows x86-64, with
+  `SHA256SUMS`, and `involve-1.0.0-examples.tar.gz` (five small scenes).
+  The static Linux binaries have no GPU probe and say so (`gpu: none
+  (static build, no probe)`); the solver runs on the CPU everywhere.
+- **The x86-64 binary needs an x86-64-v3 CPU** (AVX2 and FMA: Intel
+  Haswell, AMD Excavator, 2013 - 2015, or later). On an older CPU it stops
+  before anything else with exit 69, naming what the CPU lacks and the
+  command that builds Involve for it (`RUSTFLAGS="-C
+  target-cpu=x86-64-v2" cargo build --release`: the same bits on a CPU
+  with FMA, within the stated tolerances without it, about 2x slower).
+- **One file per scene and per run**: `.iscene` and `.isim` (zip
+  archives); `involve run x.iscene` writes `x.isim` beside it; `involve
+  pack`, `unpack` and `view` (serves one file and opens the browser).
+- **The start checks pass on real designs**: a guide is judged against
+  its own mesh's tessellation (a stop face may span a notch), so a scene
+  that is right runs without `--no-check`.
+- **Inputs refused by name**: a NaN, a negative mass, a step of 1e-30 s,
+  a field the format does not have - exit 65 naming the file and the
+  field, at load. `docs/scene-format.md` lists every field, its default,
+  its bounds and every rule (generated from the reader's own tables).
+- **Exit statuses** a script can act on: 0 done, 1 stopped, 2 refused to
+  start, 64 usage, 65 invalid input, 69 this CPU, 70 a bug (with a report
+  saying where to send it), 74 I/O, 130 a second interrupt.
+- **Runs that fail well**: every file written whole or not at all; Ctrl-C
+  finishes the step and writes everything, marked stopped; a progress line
+  on a terminal; caps `--max-steps`, `--max-wall`, `--max-memory` (default
+  4G) and `--max-frames` (default 10^8), each refusal naming its flag; an
+  output folder that is not empty refused unless `--force`.
+- **The viewer bounded**: loopback only, every request, connection and
+  decimation limited, a graceful stop on Ctrl-C, an unreadable run shown
+  as an error page with the reason.
+- **Involve's own design check** (`involve check`): cord clearance, bend
+  radius, wrap and via angles, capstan, drum capacity, stops, plausible
+  values; opt-in for `involve run` (`--design` or the scene's
+  `design_check: true`), never changing a run's outputs.
+- **Documentation**: `involve help` and `involve COMMAND --help` for every
+  command and flag (what, default, why); `involve version --json`;
+  `docs/scene-format.md`, `docs/outputs.md`; the README's quick start.
+
+**Known limits** (`STABILITY.md`): the macOS, Windows and native arm64
+binaries are built and checked by CI, which has not run yet (no remote:
+their first run is the release's); Windows' console Ctrl-C is untested; a
+thread the system refuses to create crashes the viewer (exit 70); a CPU or
+hypervisor that lies about its features gets an illegal instruction. Not in
+v1: the particle solver, contact, live streaming into the viewer.
+
+The rungs (GOAL.md holds the record of each):
+
+- **V.9** - publishable. `involve help [COMMAND]` and `--help` / `-h` on
+  every command, each flag with what it does, its default and why (a test
+  holds every parser's flags to its text: `involve serve --help` used to
+  say "--help needs a value"); `involve version --json`; `--max-frames N`
+  (V.4's 10^8 cap made a flag, at most 2^32 - 1, the refusal naming it;
+  the owner's ruling during V.7); `docs/scene-format.md` generated from
+  the scene crate's field tables, defaults, bounds and rules
+  (`involve_scene::format`, `tools/gen_format_docs.sh`; tests hold the
+  table to the reader and the validator, and the file to the generator)
+  and `docs/outputs.md`; five examples (`examples/`, the smoke scenes
+  packed, 1 - 47 KB) shipped as `involve-<version>-examples.tar.gz`
+  (`tools/pack_examples.sh`, reproducible); the README's quick start,
+  followed by a stranger from download to viewer; version 1.0.0 (the
+  trajectory meta's `involve` with it; the golden digests, made by 0.2.0,
+  are compared with that stamp set back by a hidden test hook, so every
+  other byte is still compared). No physics byte moved.
 - **V.8** - portability. The x86-64 binary (built for x86-64-v3) asks
   the CPU before anything else and refuses one without AVX2 and FMA by
   name - exit 69 (new), the features it lacks, and the from-source

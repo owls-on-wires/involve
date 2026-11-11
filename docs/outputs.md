@@ -1,0 +1,127 @@
+# What a run writes
+
+`involve run` writes four files: `trajectory.npz`, `tendon.npz`,
+`events.csv` and `summary.md` - loose into a folder (`--out DIR`), or
+packed with the scene into one `.isim` (the default for an `.iscene`, or
+`--out x.isim`). A scene the start checks refuse writes only `events.csv`
+and `summary.md`, naming what refused it. This page says what each file
+holds; `docs/scene-format.md` is the scene.
+
+Units are SI (m, kg, s, N, rad) and positions are in the world frame
+unless a field says otherwise. Each file is written as `NAME.part`, flushed
+to the disk and renamed when whole: a file under its own name is always
+complete.
+
+## trajectory.npz
+
+Every body and every cord at each output frame: what the viewer draws. A
+NumPy `.npz` (a zip of `.npy` arrays, format version 1); `numpy.load`
+reads it, and any zip tool lists it. F is the number of frames
+(`scenario.duration x scenario.output_rate + 1`), nb the number of bodies
+(every body of the scene, in its order), n the number of cord points (all
+cords, one after another).
+
+| Array | Shape, type | What it is |
+|---|---|---|
+| `involve_trajectory` | (), int64 | the file's format version: 1 |
+| `meta` | (), unicode | JSON (below) |
+| `t` | F, float64 | each frame's time (s) |
+| `X` | F x nb x 3 | each body's centre of mass in the world (m) |
+| `Q` | F x nb x 4 | each body's orientation, a quaternion x, y, z, w |
+| `V` | F x nb x 3 | each body's centre-of-mass velocity (m/s) |
+| `W` | F x nb x 3 | each body's angular velocity (rad/s; a hinge's about its axis, 0 for slides and fixed bodies) |
+| `angle` | F x nb | a hinge's angle (rad); 0 for other bodies |
+| `x` | F x n x 3 | each cord's points as drawn: an end's or a via's point, a wrap's tangent points and the point between, a drum's take-off |
+| `tension` | F x n | the tension of the segment that starts at each point (N); a cord's last point carries 0 |
+| `motor_torque` | F x nb | a hinge's drive torque (N m: a motor's, or what holds a prescribed or held joint); 0 elsewhere |
+| `ctype`, `cbody` | F x n, int32 | the particle solver's contact fields, at their neutral values here (0, -1) |
+| `reaction` | F x n x 3 | the particle solver's contact reactions: zero here |
+| `bb_depth_end` | F x 0 | the particle solver's samples: none here |
+| `motor_current` | F x nb | NaN: the tendon mode has no current model |
+
+`meta` holds `bodies` (their names, in the arrays' order), `cables` (for
+each cord its `name`, its points' range `start`-`end` in `x` and `tension`,
+and `s`, each point's arc position as laid, m), `mode` (`"tendon"`),
+`substep` (the step, s), `samples` (0), `scene` (the scene file's path as
+given to `involve run`) and `involve` (the version of the program that
+wrote it).
+
+## tendon.npz
+
+The solver's own state at each frame, for analysis: one float64 array a
+quantity, a row a frame, and a `meta` JSON naming the columns.
+
+| Array | Shape | What it is |
+|---|---|---|
+| `t` | F | time (s) |
+| `q`, `v` | F x nq | each moving joint's coordinate (m on a slide, rad on a hinge) and its rate; `meta.dofs` names the bodies |
+| `drive` | F x nq | each prescribed joint's drive force or torque (N, N m) |
+| `tension`, `length`, `rest` | F x segments | each cord segment's tension (N), length and rest length (m); `meta.segments` names them (`cord:k`) |
+| `theta` | F x nodes | each node's turn: the angle the cord wraps or bends through there (rad); `meta.nodes` (`cord:k:type:body`) |
+| `s`, `slide` | F x inner nodes | at each via and wrap, the cord's arc position there and how far it has slid from where it was laid (m); `meta.inner_nodes` |
+| `wound` | F x drums | the length wound on each drum (m); `meta.drums` |
+| `stop_gap`, `stop_force` | F x stops | each stop's gap (m) and contact force (N); `meta.stops` |
+| `friction` | F x rows | each joint friction row's force (N, N m); `meta.friction` (`body\|parent`) |
+| `energy` | F x 8 | the energy record (J), `meta.energy` names its columns: `in` (work done by the drives, gravity and the loads), `node` (dissipated by friction at vias and wraps), `damp` (in the cords' damping), `slide` (at the slides), `kinetic`, `elastic`, `start` (kinetic plus elastic at t = 0), and `balance` = in - (kinetic + elastic - start) - dissipated, which a good step keeps near 0 |
+
+`meta` also holds `step` (s), `tendon` (the file's version, 1) and
+`scene`.
+
+## events.csv
+
+What the monitors saw, one row an event, in time order: a CSV file with
+the header `time,kind,where,value` (rows ended by `\r\n`, a field quoted
+when it holds a comma or a quote).
+
+- `time`: s, six decimals;
+- `kind`: the monitor - `route_through_body` (a span of cord through a
+  part's mesh), `route_unwrap` (a cord come off a wrap), `route_fold` (a
+  cord folded back at a via), `cable_overload` (tension past `break_load /
+  safety_factor`), `joint_past_stop` (a joint past its stop's faces); in a
+  refusal, the start checks' `path_invalid` (a route laid through a part)
+  and `guide_off_mesh` (a guide face not on its part's mesh); in a
+  refusal by the design check (`--design`), the finding's class
+  (`cord_clearance`, `bend_radius`, `wrap_angle`, `via_angle`, `capstan`,
+  `drum_capacity`, `stop`, `plausible`, `units`), its `value` holding
+  `level`, `region`, `reason` and `adjustment`;
+- `where`: the cord and the body, `cable/body` (or one of them);
+- `value`: the details as `key=value` pairs (`segment=0 tension=8.50428
+  limit=5`).
+
+```
+time,kind,where,value
+0.000000,joint_past_stop,B,stop=A.land|B.collar gap=-0.001
+0.010000,cable_overload,strong,segment=0 tension=8.50428 limit=5
+```
+
+## summary.md
+
+The run in words: a title naming the scene file, then notes - the scene's
+path, the route checks made, the steps (and how many were halved), the
+Newton iterations and frames, the wall time, the energy balance, the
+deepest a route went through a part - then the events grouped by monitor.
+A run that did not finish says why in a `stopped:` line (`stopped:
+interrupted at t = ...`, `--max-steps 523 reached`); a refused start says
+`refused to start` and lists what refused it. With the design check
+enforced (`--design`), its WARN findings are notes here.
+
+## .iscene and .isim
+
+Both are zip archives - any unzip tool opens them, and `involve unpack`
+writes their members out byte for byte - holding, in this order:
+
+| Member | In | What |
+|---|---|---|
+| `involve.json` | both | the manifest: `{"format": "iscene" or "isim", "version": 1, "name", "involve", "refused" (an .isim of a refusal)}` |
+| `scene.json` | both | the scene, each body's `mesh` naming its member (`meshes/A.stl`) |
+| `meshes/<file>` | both | every mesh the scene names, as the STL's bytes |
+| `trajectory.npz`, `tendon.npz`, `events.csv`, `summary.md` | `.isim` of a run | the four files above, as written |
+| `events.csv`, `summary.md` | `.isim` of a refusal | the refusal |
+
+`version` is the layout's (1); a file with a newer one is refused, naming
+both versions. `name` is the scene's (shown in the viewer), `involve` the
+version of the program that wrote the file. A packed file depends only on
+its members: packing the same scene twice gives the same bytes. The
+outputs of a run from an `.iscene` are those of a run from its unpacked
+folder, byte for byte, except where the scene's file is named (the
+summary's title and `scene:` line, the trajectory's `meta.scene`).

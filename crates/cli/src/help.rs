@@ -1,0 +1,446 @@
+//! `involve --help` and `involve help COMMAND` (rung V.9): the command
+//! line documented where it is used.  Each flag says what it does, its
+//! default and why it is there, so a person never needs the README to read
+//! a command line; the README and `docs/` say the rest.
+//!
+//! The texts are plain constants (no parser crate: the CLI is parsed by
+//! hand, `lib.rs`).  A test holds them to the parsers: every flag a parser
+//! matches appears in its command's text, and every flag a text names is
+//! one its parser takes (`tests` below), so a flag cannot be added without
+//! its documentation, nor documentation outlive its flag.
+
+/// The overview: `involve`, `involve --help`, `involve help`.
+pub const OVERVIEW: &str = "\
+Involve: a mechanism simulator for makers.
+
+A scene describes a mechanism - rigid bodies on slides and hinges, cords
+over pulleys, through holes and onto drums, friction, motors, stops.
+Involve runs it and writes what the design does: where each part goes,
+what each cord carries, and every event (a cord through a part, off its
+route or past its strength, a joint past its stop).
+
+usage: involve COMMAND [ARGS]
+
+commands:
+  run      run a scene and write its outputs (.isim or a folder)
+  check    judge a scene without running it: the start checks, the design check
+  view     open a run or a scene in the browser (serves one file)
+  serve    serve every run and scene under folders to the browser
+  pack     pack a scene and its meshes into one .iscene (or a run into .isim)
+  unpack   unpack an .iscene or .isim into a folder
+  version  the version, commit, target and GPU (--json for a document)
+  help     this text, or one command's (involve help run)
+
+A scene is a scene.json with the meshes (STL) it names beside it, a folder
+holding one, or one file: x.iscene (the scene and its meshes) or x.isim
+(that and a run's outputs).  docs/scene-format.md is the scene format,
+docs/outputs.md the files a run writes.
+
+Try:   involve run capstan.iscene        (writes capstan.isim beside it)
+       involve view capstan.isim         (opens the viewer in the browser)
+
+Every command takes --help (or -h) for its own flags.
+
+exit status:
+  0   done
+  1   the run stopped (the step failed, an interrupt, --max-steps or
+      --max-wall; its frames up to then are written)
+  2   refused to start: the start checks or an enforced design check
+      (involve check says why), or more frames than --max-frames or
+      --max-memory allow
+  64  the command line is wrong (an argument that is not UTF-8 included)
+  65  an input was read and is not valid (a scene, a container, a mesh)
+  69  this CPU cannot run this build (x86-64: AVX2 and FMA are needed;
+      the message says how to build Involve for it)
+  70  a bug in Involve (the message says where to report it)
+  74  a file could not be read or written (standard output included),
+      a port not bound, or an output folder not empty (--force)
+  130 a second interrupt stopped the run at once (files not yet renamed
+      are left as .part)
+
+environment:
+  INVOLVE_UI_PORT     serve's port when --port is not given (default 8790)
+  INVOLVE_NO_BROWSER  set: view prints the address and opens no browser
+";
+
+/// `involve help run`.
+pub const RUN: &str = "\
+involve run: run a scene and write its outputs.
+
+usage:
+  involve run SCENE [--out DIR|y.isim] [OPTIONS]
+  involve run SCENE SCENE ... [--out DIR] [--jobs N] [OPTIONS]
+
+SCENE is x.iscene, x.isim (the scene inside it), a scene.json with its
+meshes beside it, or a folder holding one.  The start checks run first
+(a cord laid through a part, a guide face off its part's mesh): a refusal
+writes events.csv and summary.md naming each event and exits 2.  Then the
+run, and four files: trajectory.npz (every body and cord at each frame),
+tendon.npz (the solver's own state), events.csv and summary.md (what the
+monitors saw).  docs/outputs.md describes them.
+
+where the outputs go:
+  --out DIR         the four files, loose, in DIR (new or empty).
+  --out y.isim      one file holding the scene, its meshes and the four
+                    files.
+                    Default: x.iscene runs into x.isim beside it; a loose
+                    scene.json needs --out.  With several scenes, --out DIR
+                    gets one folder per scene (named after the scene file,
+                    or its folder when the files share a name); without
+                    --out each .iscene gets its .isim beside it.
+  --force           write into a folder that is not empty, or over an
+                    existing .isim.  Only the files involve run writes are
+                    replaced, and .part files a run that did not finish left
+                    are removed (each is named).  Default: refused (74), so
+                    a run never overwrites what it did not write.
+
+the run:
+  --duration S      run for S seconds instead of the scene's
+                    scenario.duration (0 < S <= 3600).  Default: the scene's.
+  --no-check        skip the start checks (and the design check).  Default:
+                    they run; a scene they refuse does not start.  For a
+                    scene whose geometry is known to be off its meshes on
+                    purpose; the run's monitors still report what happens.
+  --design          enforce the design check as the scene's
+                    \"design_check\": true does: a REFUSE finding stops the
+                    run before it starts (2), WARN findings go into
+                    summary.md.  Default: not enforced (and not run);
+                    involve check always reports it.
+  --jobs N          with several scenes, run N side by side (one per
+                    thread).  Default: one per core.  One run is always
+                    serial, so its outputs never depend on N.
+
+caps (a cap reached stops the run as an interrupt does: every file is
+written and summary.md says which cap; exit 1):
+  --max-steps N     stop after N solver steps.  Default: no limit.
+  --max-wall S      stop after S seconds of wall-clock time.  Default: no
+                    limit.
+  --max-memory SIZE the most the frames may take in memory, e.g. 512M, 16G
+                    or a number of bytes.  Default: 4G.  A run keeps every
+                    frame until it writes them; one whose frames would
+                    take more is refused before it starts (2), with the
+                    estimate.  A fixed default, not a share of this
+                    machine's memory, so the same scene runs or is refused
+                    alike everywhere.
+  --max-frames N    the most output frames a run may make (duration x
+                    scenario.output_rate + 1).  Default: 100000000 (10^8);
+                    at most 4294967295.  Refused before anything is built
+                    (2).  It bounds the frame count, not memory (that is
+                    --max-memory): the viewer numbers frames with 32 bits,
+                    and a count past 10^8 is nearly always a slip in the
+                    duration or the output rate.
+  --dry-run         build the model and print the frames' memory estimate;
+                    run and write nothing (no --out needed).
+
+progress:
+  -q, --quiet       no progress line.
+  --progress        the progress line even when stderr is not a terminal.
+                    Default: one line (simulated time, steps, steps a
+                    second, time left) when stderr is a terminal.
+
+Every file is written as NAME.part, flushed and renamed when whole, so a
+crash or a full disk never leaves half a file under its name.  Ctrl-C (or
+SIGTERM) finishes the step in progress, writes every file with summary.md
+marked stopped, and exits 1; a second Ctrl-C stops at once (130).
+
+exit status: 0 ran, 1 stopped, 2 refused to start, 64 usage, 65 the scene
+is not valid, 74 a file not read or written (involve --help lists all).
+";
+
+/// `involve help check`.
+pub const CHECK: &str = "\
+involve check: judge a scene without running it.
+
+usage: involve check SCENE [--out DIR] [--design] [--json]
+
+The start checks first, as involve run makes them (a cord laid through a
+part, a guide face off its part's mesh), each event on stderr.  Then the
+design check: the routes laid at rest and along the drives' stroke, and
+each finding (REFUSE or WARN, its class, the region, the reason and, when
+it can be named, the adjustment) printed as a table.  SCENE as for
+involve run.
+
+  --out DIR         when the scene is refused, write the refusal's
+                    events.csv and summary.md into DIR, as involve run
+                    would.  Default: nothing is written.
+  --design          judge as involve run --design would: a REFUSE finding
+                    makes the exit status 2.  Default: the scene's
+                    \"design_check\" decides; a finding that is not
+                    enforced never changes the status.
+  --json            the design check's findings as a JSON document on
+                    stdout (the start checks' line goes to stderr).
+                    Default: a table.
+
+exit status: 0 the scene may start, 2 it would be refused, 64 usage, 65
+the scene is not valid, 74 a file not read.
+";
+
+/// `involve help view`.
+pub const VIEW: &str = "\
+involve view: open a run or a scene in the browser.
+
+usage: involve view FILE [--port P] [--no-browser]
+
+FILE is an .isim (a run), an .iscene, a scene.json or trajectory.npz, or
+a folder.  It is served alone, as involve serve would serve it, on the
+loopback address, and the browser is opened on it: the bodies in 3-D, the
+cords coloured by tension, a timeline with the events on it.  The address
+is printed first (Involve UI: http://127.0.0.1:P/...).  Ctrl-C stops it.
+
+  --port P          the port.  Default: a free one the system picks.
+  --no-browser      print the address and open no browser (as the
+                    environment's INVOLVE_NO_BROWSER does).  Default: the
+                    desktop's opener (xdg-open or gio, open, start); when
+                    none works the address is printed again with a note.
+
+exit status: 0 stopped by a signal, 64 usage, 65 the file is not a run or
+a scene, 74 not readable or the port not bound.
+";
+
+/// `involve help serve`.
+pub const SERVE: &str = "\
+involve serve: serve every run and scene under folders to the browser.
+
+usage: involve serve [--root DIR|FILE ...] [--port P] [--cache DIR]
+                     [--host H] [--decimate-jobs N]
+
+Lists every run (a folder with trajectory.npz, an .isim) and every scene
+under the roots and shows them in the browser at the address it prints.
+It has no authentication, so it binds the loopback address only.  Its
+requests, answers and decimations are bounded (GET /api/status shows the
+bounds and the load).  Ctrl-C or SIGTERM stops it gracefully: requests
+already received are answered (10 s at most), then exit 0; a second
+signal stops it at once (130).
+
+  --root DIR|FILE   a folder to list, or one .isim / .iscene to serve;
+                    repeat it for several.  Default: the current folder.
+  --port P          the port.  Default: INVOLVE_UI_PORT, else 8790.
+  --cache DIR       keep the run index and the decimated meshes on disk,
+                    so a restart does not decimate again.  Default: in
+                    memory only.  Each entry is checked by its SHA-256 on
+                    every read; a damaged one is computed again.
+  --host H          the address to bind: a loopback one (127.0.0.1, ::1,
+                    localhost).  Default: 127.0.0.1.  Any other is refused
+                    (64): the server has no authentication.
+  --decimate-jobs N meshes decimated at once for the viewer's coarser
+                    levels (1 to 64).  Default: half the cores.  Each takes
+                    memory in proportion to its mesh's faces; requests
+                    beyond these wait in a queue, and past it get 503 with
+                    Retry-After.
+
+exit status: 0 stopped gracefully, 1 requests were still being answered
+when the grace ran out, 64 usage, 74 a root missing or the port not bound.
+";
+
+/// `involve help pack`.
+pub const PACK: &str = "\
+involve pack: pack a scene and its meshes into one file.
+
+usage: involve pack SCENE -o x.iscene|x.isim [--name NAME]
+
+SCENE is a scene.json or a folder holding one; every mesh it names is
+packed with it.  To an .isim, the run's outputs in the scene's folder are
+packed too (the four files, or a refusal's two).  The file is a zip
+archive any unzip tool opens, with an involve.json manifest first
+(docs/outputs.md).  The scene is checked as involve run checks it.
+
+  -o, --out FILE    the file to write, ending in .iscene or .isim
+                    (required).
+  --name NAME       the name the manifest gives the scene, shown by the
+                    viewer.  Default: the scene file's name without .json,
+                    or its folder's name for a file named scene.json.
+
+exit status: 0 written, 64 usage, 65 the scene or a mesh not valid, 74 a
+file not read or written.
+";
+
+/// `involve help unpack`.
+pub const UNPACK: &str = "\
+involve unpack: unpack an .iscene or .isim into a folder.
+
+usage: involve unpack FILE -o DIR
+
+Writes every member of FILE into DIR, byte for byte: the scene, its meshes
+and, for an .isim, the run's outputs.
+
+  -o, --out DIR     the folder to write (required), new or empty: nothing
+                    is overwritten.
+
+exit status: 0 written, 64 usage, 65 not a container (or DIR not empty),
+74 a file not read or written.
+";
+
+/// `involve help version`.
+pub const VERSION: &str = "\
+involve version: what this binary is.
+
+usage: involve version [--json]
+
+Prints the version, the git commit it was built from, the target it was
+built for and what the GPU probe found (the solver runs on the CPU
+whatever it finds; the static Linux release binaries have no probe and say
+so).
+
+  --json            the same as a JSON document: version, commit, target,
+                    features (the GPU probe built in or not, the CPU
+                    features the build requires) and gpu.  Default: four
+                    lines of text.
+";
+
+/// `involve help help`.
+pub const HELP: &str = "\
+involve help: the command line's documentation.
+
+usage: involve help [COMMAND]
+       involve COMMAND --help
+
+Without a command, the overview: the commands, the exit statuses and the
+environment.  With one, that command's flags: what each does, its default
+and why.
+";
+
+/// The flags no text documents: hidden test hooks, which only make the
+/// binary fail on purpose (`involve version --panic-for-test`, the panic
+/// hook's test, rung V.2).
+pub const HIDDEN: [&str; 1] = ["--panic-for-test"];
+
+/// The commands, each with its text, in the overview's order.
+pub const COMMANDS: [(&str, &str); 8] = [
+    ("run", RUN),
+    ("check", CHECK),
+    ("view", VIEW),
+    ("serve", SERVE),
+    ("pack", PACK),
+    ("unpack", UNPACK),
+    ("version", VERSION),
+    ("help", HELP),
+];
+
+/// The text of `command`, or `None` for a command Involve does not have.
+#[must_use]
+pub fn of(command: &str) -> Option<&'static str> {
+    COMMANDS
+        .iter()
+        .find(|(c, _)| *c == command)
+        .map(|(_, t)| *t)
+}
+
+/// Whether `args` (a command's arguments) ask for its help: `--help` or
+/// `-h` anywhere, as every command takes them.
+#[must_use]
+pub fn asked(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--help" || a == "-h")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The flags named in a help text: each `-x` or `--word` that starts
+    /// an option line (two spaces, then the flag) in its flag lists.
+    fn documented(text: &str) -> Vec<String> {
+        let mut flags = Vec::new();
+        for l in text.lines() {
+            let Some(rest) = l.strip_prefix("  ") else {
+                continue;
+            };
+            if !rest.starts_with('-') {
+                continue;
+            }
+            for w in rest.split([' ', ',']) {
+                if w.starts_with('-') && w.len() > 1 {
+                    flags.push(w.to_string());
+                } else if !w.is_empty() {
+                    break;
+                }
+            }
+        }
+        flags
+    }
+
+    /// The flags a parser matches: the string literals `"-x"` and
+    /// `"--word"` in the source of the function `name`.
+    fn parsed(source: &str, name: &str) -> Vec<String> {
+        let start = source
+            .find(&format!("fn {name}("))
+            .unwrap_or_else(|| panic!("no fn {name}"));
+        let body = &source[start..];
+        // to the function's closing brace, at the start of a line
+        let end = body.find("\n}\n").map_or(body.len(), |e| e + 2);
+        let body = &body[..end];
+        let mut flags = Vec::new();
+        let mut rest = body;
+        while let Some(i) = rest.find("\"-") {
+            let tail = &rest[i + 1..];
+            let close = tail.find('"').unwrap_or(0);
+            let lit = &tail[..close];
+            if lit.len() > 1
+                && lit
+                    .trim_start_matches('-')
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-')
+                && !lit.trim_start_matches('-').is_empty()
+            {
+                flags.push(lit.to_string());
+            }
+            rest = &tail[close + 1..];
+        }
+        flags.sort();
+        flags.dedup();
+        flags
+    }
+
+    /// Every flag a command's parser matches is in its text, and every
+    /// flag its text lists is one the parser matches (or the help flags
+    /// every command takes).
+    #[test]
+    fn every_flag_is_documented_and_every_documented_flag_parsed() {
+        let lib = include_str!("lib.rs");
+        let files = include_str!("files.rs");
+        let cases = [
+            ("run", lib, "run_cmd"),
+            ("check", lib, "check_cmd"),
+            ("serve", lib, "serve_cmd"),
+            ("view", files, "view_cmd"),
+            ("pack", files, "pack_cmd"),
+            ("unpack", files, "unpack_cmd"),
+            ("version", lib, "version_cmd"),
+        ];
+        for (cmd, source, func) in cases {
+            let text = of(cmd).unwrap();
+            let doc = documented(text);
+            let parsed = parsed(source, func);
+            assert!(!parsed.is_empty(), "{cmd}: no flags found in {func}");
+            for f in parsed.iter().filter(|f| !HIDDEN.contains(&f.as_str())) {
+                assert!(
+                    doc.contains(f),
+                    "involve {cmd}: {f} is parsed by {func} but not documented in its help: {doc:?}"
+                );
+            }
+            for f in &doc {
+                assert!(
+                    parsed.contains(f),
+                    "involve {cmd}: {f} is documented but {func} does not parse it: {parsed:?}"
+                );
+            }
+        }
+    }
+
+    /// Every command the overview lists has a text, and every text is
+    /// listed; each text fits a terminal (80 columns).
+    #[test]
+    fn the_overview_lists_every_command_and_texts_fit_a_terminal() {
+        for (cmd, text) in COMMANDS {
+            assert!(
+                OVERVIEW.contains(&format!("\n  {cmd} ")),
+                "the overview does not list {cmd}"
+            );
+            assert!(text.starts_with(&format!("involve {cmd}: ")), "{cmd}");
+        }
+        for text in std::iter::once(OVERVIEW).chain(COMMANDS.iter().map(|(_, t)| *t)) {
+            for l in text.lines() {
+                assert!(l.chars().count() <= 80, "over 80 columns: {l:?}");
+            }
+        }
+    }
+}

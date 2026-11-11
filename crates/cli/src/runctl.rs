@@ -23,8 +23,8 @@
 //!   steps a second, the time left - when stderr is a terminal and
 //!   `--quiet` is not given, or always with `--progress`.
 //! - **Caps**: `--max-steps N`, `--max-wall SECONDS` stop a run as an
-//!   interruption does, summary.md naming the cap; more than [`MAX_FRAMES`]
-//!   frames, or frames whose memory passes `--max-memory`
+//!   interruption does, summary.md naming the cap; more than `--max-frames`
+//!   ([`DEFAULT_MAX_FRAMES`]) frames, or frames whose memory passes `--max-memory`
 //!   ([`DEFAULT_MAX_MEMORY`]), are refused before the first frame.
 //!
 //! **Hidden test hooks** (environment variables, as `INVOLVE_TEST_PANIC`
@@ -35,7 +35,10 @@
 //! `INVOLVE_TEST_DISK_BYTES=N` lets the outputs write N bytes and then
 //! fails them as a full disk does (`involve_atomic::set_byte_budget`);
 //! `INVOLVE_TEST_REPORT_PEAK=1` prints the process's peak resident memory
-//! after the run (Linux).  Each pause gives up after two minutes.
+//! after the run (Linux); `INVOLVE_TEST_WRITER_VERSION=V` stamps V into the
+//! trajectory meta's `"involve"` instead of this binary's version
+//! ([`writer_version`], rung V.9: the golden digests' 0.2.0).  Each pause
+//! gives up after two minutes.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -49,10 +52,19 @@ use crate::{Failure, Target};
 /// names are whole; one being written is left as `.part`.
 pub const EXIT_KILLED: i32 = 130;
 
-/// The most frames a run keeps (10^8): a duration and an output rate past
-/// it are refused before anything is built, whatever `--max-memory` says
-/// (at a few hundred bytes a frame it is tens of gigabytes).
-pub const MAX_FRAMES: usize = 100_000_000;
+/// `--max-frames`' default, the most frames a run keeps (10^8, rung V.4;
+/// a flag from rung V.9, the owner's ruling during V.7): a duration and
+/// an output rate past it are refused before anything is built.  At a few
+/// hundred bytes a frame 10^8 is tens of gigabytes, so `--max-memory`
+/// refuses most such runs anyway; this cap is on the count, and a count
+/// past it is nearly always a slip in the duration or the rate.
+pub const DEFAULT_MAX_FRAMES: usize = 100_000_000;
+
+/// The largest `--max-frames` takes: 2^32 - 1.  The viewer's frame chunks
+/// (IVF1, `involve_viewer::frames`) number each frame with a `u32`, so a
+/// run of more frames could be written but not shown; every frame index
+/// below it is also exact in the f64 a frame's time is computed in.
+pub const MAX_FRAMES_LIMIT: usize = u32::MAX as usize;
 
 /// `--max-memory`'s default: 4 GiB for the frame buffers and their
 /// writing.  The golden set's largest run (three cycles, 16,252
@@ -447,6 +459,22 @@ pub fn remove_stale(dir: &Path, written: &[&str]) {
         if !written.contains(&o) {
             let _ = std::fs::remove_file(dir.join(o));
         }
+    }
+}
+
+/// The version `involve run` stamps into trajectory.npz's meta: this
+/// binary's ([`involve_output::trajectory::WRITER_VERSION`]), or the
+/// hidden test hook `INVOLVE_TEST_WRITER_VERSION`'s (rung V.9).  The hook
+/// exists for the golden digests, which a 0.2.0 binary made: the golden
+/// test runs 1.0.0 with the hook at 0.2.0, so the meta's one
+/// program-naming field is the old one and every byte of every file is
+/// still compared.  It takes at most 32 printable ASCII characters, else
+/// it is ignored; it changes no number of a run.
+#[must_use]
+pub fn writer_version() -> String {
+    match std::env::var("INVOLVE_TEST_WRITER_VERSION") {
+        Ok(v) if !v.is_empty() && v.len() <= 32 && v.bytes().all(|b| b.is_ascii_graphic()) => v,
+        _ => involve_output::trajectory::WRITER_VERSION.to_string(),
     }
 }
 

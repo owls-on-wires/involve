@@ -12,6 +12,24 @@
 use crate::error::{Path, SceneError};
 use crate::json::Json;
 
+#[cfg(test)]
+thread_local! {
+    /// The field paths read on this thread while [`record`] runs.
+    static RECORD: std::cell::RefCell<Option<std::collections::BTreeSet<String>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` and returns, with its result, the path pattern of every field
+/// the reader looked up meanwhile (present or not): the test of the
+/// format's table (`crate::format`).
+#[cfg(test)]
+pub(crate) fn record<T>(f: impl FnOnce() -> T) -> (T, std::collections::BTreeSet<String>) {
+    RECORD.with(|r| *r.borrow_mut() = Some(std::collections::BTreeSet::new()));
+    let out = f();
+    let set = RECORD.with(|r| r.borrow_mut().take()).unwrap_or_default();
+    (out, set)
+}
+
 /// An object's fields, with the path to it.
 pub(crate) struct Obj<'a> {
     pub kv: &'a [(String, Json)],
@@ -27,8 +45,16 @@ impl<'a> Obj<'a> {
         }
     }
 
-    /// The raw value of `key`, absent or present.
+    /// The raw value of `key`, absent or present.  Every read of a field
+    /// comes through here, so a test build records each field's path
+    /// ([`record`]): the format's table is held to what the reader reads.
     pub fn get(&self, key: &str) -> Option<&'a Json> {
+        #[cfg(test)]
+        RECORD.with(|r| {
+            if let Some(set) = r.borrow_mut().as_mut() {
+                set.insert(self.at(key).pattern());
+            }
+        });
         self.kv.iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }
 

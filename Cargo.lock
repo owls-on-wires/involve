@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "involve"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "involve-cli",
  "involve-container",
@@ -479,11 +479,11 @@ dependencies = [
 
 [[package]]
 name = "involve-atomic"
-version = "0.2.0"
+version = "1.0.0"
 
 [[package]]
 name = "involve-cli"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "ctrlc",
  "involve-atomic",
@@ -502,7 +502,7 @@ dependencies = [
 
 [[package]]
 name = "involve-container"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "flate2",
  "involve-atomic",
@@ -513,7 +513,7 @@ dependencies = [
 
 [[package]]
 name = "involve-design"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "involve-geom",
  "involve-monitors",
@@ -523,7 +523,7 @@ dependencies = [
 
 [[package]]
 name = "involve-geom"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "involve-scene",
  "involve-testkit",
@@ -531,7 +531,7 @@ dependencies = [
 
 [[package]]
 name = "involve-monitors"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "involve-geom",
  "involve-output",
@@ -542,7 +542,7 @@ dependencies = [
 
 [[package]]
 name = "involve-output"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "flate2",
  "involve-atomic",
@@ -554,14 +554,14 @@ dependencies = [
 
 [[package]]
 name = "involve-scene"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "involve-testkit",
 ]
 
 [[package]]
 name = "involve-tendon"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "involve-geom",
  "involve-scene",
@@ -571,14 +571,14 @@ dependencies = [
 
 [[package]]
 name = "involve-testkit"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "involve-atomic",
 ]
 
 [[package]]
 name = "involve-viewer"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "flate2",
  "include_dir",

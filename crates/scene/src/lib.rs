@@ -20,6 +20,9 @@
 //!   the structure whole, every quantity within a documented bound
 //!   ([`Scene::validate`], [`Scene::load_valid`]); the reader above reads
 //!   what the Python engine read, these refuse what no mechanism is.
+//! - [`format`](mod@format): the format's reference - every field, its type, its
+//!   default, its bound and its meaning - from which `docs/scene-format.md`
+//!   is written (rung V.9; its tests hold it to the reader and the rules).
 //! - [`stl`]: binary and ASCII STL into an indexed mesh with trimesh's
 //!   vertex merge, so the arrays equal those `proximity.MeshQuery` is built
 //!   from.
@@ -32,6 +35,7 @@
 //! things fall) and a load's force are world vectors.
 
 pub mod error;
+pub mod format;
 pub mod guides;
 pub mod json;
 pub mod members;

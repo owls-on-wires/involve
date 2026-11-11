@@ -55,22 +55,32 @@ fn binary() -> PathBuf {
     )
 }
 
+/// The version the golden digests' binary stamped into each
+/// trajectory.npz's meta (`"involve"`).  From rung V.9 the binary is 1.0.0
+/// and stamps that; the test sets the stamp back with the hidden hook
+/// `INVOLVE_TEST_WRITER_VERSION` (`involve_cli::runctl::writer_version`), so
+/// the comparison still covers every byte of every file - the stamp is the
+/// one field that names the program, not the physics.
+const DIGESTS_WRITER_VERSION: &str = "0.2.0";
+
 /// A command starting the binary, through `INVOLVE_GOLDEN_RUNNER` when it
-/// is set (rung V.8: `qemu-aarch64` runs the arm64 binary here, which then
-/// matched every digest; another platform's binary is held to the
+/// is set (rung V.8: `qemu-aarch64` runs the arm64 binary here, which
+/// matched 192 of the 232 files to the bit; another platform's binary is held to the
 /// tolerances, `platform.rs`, and this test only says whether it is also
-/// to the bit).
+/// to the bit), with the stamp of [`DIGESTS_WRITER_VERSION`].
 fn command() -> Command {
     let runner = std::env::var("INVOLVE_GOLDEN_RUNNER").unwrap_or_default();
     let mut words = runner.split_whitespace();
-    match words.next() {
+    let mut c = match words.next() {
         Some(first) => {
             let mut c = Command::new(first);
             c.args(words).arg(binary());
             c
         }
         None => Command::new(binary()),
-    }
+    };
+    c.env("INVOLVE_TEST_WRITER_VERSION", DIGESTS_WRITER_VERSION);
+    c
 }
 
 /// summary.md with the wall time and the route checks' CPU masked.
