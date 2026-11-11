@@ -51,8 +51,13 @@ fn arr(j: &Json) -> &[Json] {
     }
 }
 
-fn int(j: &Json, key: &str) -> f64 {
-    j.get(key).and_then(Json::as_f64).unwrap()
+/// A count in the JSON document: an integer, compared as one (a float
+/// compare would be clippy's `float_cmp`, and a count is never fractional).
+fn int(j: &Json, key: &str) -> usize {
+    match j.get(key) {
+        Some(Json::Int(n)) => usize::try_from(*n).expect("a count >= 0"),
+        other => panic!("{key}: an integer count, found {other:?}"),
+    }
 }
 
 fn s<'a>(j: &'a Json, key: &str) -> &'a str {
@@ -118,8 +123,7 @@ fn each_class_triggers_and_just_does_not() {
                 })
                 .count()
         };
-        #[expect(clippy::cast_precision_loss, reason = "a handful of findings")]
-        let counts = (lv("REFUSE") as f64, lv("WARN") as f64);
+        let counts = (lv("REFUSE"), lv("WARN"));
         assert_eq!((int(&j, "refuse"), int(&j, "warn")), counts, "{scene}");
     }
     // every class has a fixture that triggers it and one that just does not
@@ -183,7 +187,7 @@ fn check_refuses_when_enforced() {
     // a WARN never refuses
     let (code, j) = check_json(&fixture("cord_clearance/near"), &["--design"]);
     assert_eq!(code, Some(0));
-    assert_eq!(int(&j, "warn"), 1.0);
+    assert_eq!(int(&j, "warn"), 1);
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -192,7 +196,7 @@ fn an_acknowledged_finding_is_noted_and_never_refuses() {
     let sc = fixture("cord_clearance/acknowledged");
     let (code, j) = check_json(&sc, &["--design"]);
     assert_eq!(code, Some(0));
-    assert_eq!((int(&j, "refuse"), int(&j, "noted")), (0.0, 1.0));
+    assert_eq!((int(&j, "refuse"), int(&j, "noted")), (0, 1));
     let f = &arr(j.get("findings").unwrap())[0];
     assert!(
         s(f, "noted").contains("cord_clearance:cord/segment 0/Bl?ck"),
