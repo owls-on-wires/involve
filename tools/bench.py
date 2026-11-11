@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Rung R.8's measurements: the binary's CPU time per reference scene, the
 sweep's wall time with its runs in parallel, the viewer's first frame, and a
-digest of every output file (RUST-GOAL.md, "Performance targets").
+digest of every output file (phase R's performance targets, CHANGELOG.md).
 
     python3 tools/bench.py [--bin B] [--out DIR] [--sets T1,T2,L5] [--sweep]
                            [--viewer] [--digests FILE] [--against FILE]
 
-Each reference run (involve-py/out/reference/<set>/<name>/) is run by the
+Each reference run (reference/<set>/<name>/) is run by the
 binary alone, one at a time, with the flags of the manifest's own command
 (`--no-check` on the level 5 runs, as the reference was made).  Its CPU time
 is the child's user + system time from wait4(2), so a busy machine slows the
@@ -34,8 +34,9 @@ run to run by that much.  `--cpus 2` pins every child to one P-core thread,
 which is how the rung's figures are stated, the least of `--repeat 3`; the sweep is pinned to the
 P-cores' 16 threads with `--sweep-cpus 0-15` (without it, every CPU).
 
-No physics is measured here; the comparison with the reference is
-involve-py/tools/compare_reference.py's.
+No physics is measured here; the comparison with the reference is the
+tests' (cargo test: crates/involve/tests/reference_set.rs, level_t.rs,
+level_5.rs).
 """
 import argparse
 import fnmatch
@@ -52,12 +53,11 @@ import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WORKSPACE = os.path.dirname(os.path.dirname(HERE))
-PY = os.path.join(WORKSPACE, "involve-py")
+REPO = os.path.dirname(HERE)
 SWEEP = ["L5/cycle", "L5/cycle_down", "L5/cycle_horizontal"] + [f"L5/sweep_mu{m}" for m in (
     "0.05", "0.06", "0.07", "0.08", "0.09", "0.1", "0.11", "0.12", "0.13", "0.14", "0.15")]
 # summary.md's two measured times: masked before hashing (the reference's own
-# content digest, tools/freeze_reference.py, masks the same two)
+# content digest, made when the set was frozen, masks the same two)
 TIMES = [(re.compile(r"wall time [0-9.eE+-]+ s"), "wall time <t> s"),
          (re.compile(r"\([0-9.eE+-]+ s CPU\)"), "(<t> s CPU)")]
 
@@ -102,9 +102,9 @@ def run_timed(cmd, cpus=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--bin", default=os.path.join(WORKSPACE, "involve", "target", "release", "involve"))
-    ap.add_argument("--root", default=os.path.join(PY, "out", "reference"))
-    ap.add_argument("--out", default=os.path.join(PY, "out", "rust", "R.8", "bench"))
+    ap.add_argument("--bin", default=os.path.join(REPO, "target", "release", "involve"))
+    ap.add_argument("--root", default=os.environ.get("INVOLVE_REFERENCE", os.path.join(REPO, "reference")))
+    ap.add_argument("--out", default=os.path.join(REPO, "out", "bench"))
     ap.add_argument("--sets", default="T1,T2,L5", help="comma-separated sets or <set>/<glob> runs; '' for none")
     ap.add_argument("--sweep", action="store_true")
     ap.add_argument("--jobs", type=int, default=0, help="the sweep's threads (0: the binary's default)")
@@ -122,7 +122,7 @@ def main():
     global CPUS
     if a.cpus:
         CPUS = cpu_set(a.cpus)
-    man = json.load(open(os.path.join(PY, "tests", "reference_manifest.json")))
+    man = json.load(open(os.path.join(REPO, "tests", "reference_manifest.json")))
     every = {n: e for s in man["sets"].values() for n, e in s.items() if "command" in e}
     pats = [p for p in a.sets.split(",") if p]
     chosen = sorted(n for n in every if any(fnmatch.fnmatch(n, p if "/" in p else p + "/*") for p in pats))

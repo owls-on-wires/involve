@@ -1,5 +1,5 @@
 //! An event: what a check or a monitor found, at a time, where (a cable
-//! and / or a body), with its values (`involve-py/involve/monitors.py`'s
+//! and / or a body), with its values (the Python engine's `involve/monitors.py`'s
 //! `Event`).  An event is data: a run writes every one to events.csv and
 //! summary.md, and a check's events refuse a start.
 

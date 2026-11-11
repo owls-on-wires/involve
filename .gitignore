@@ -1,11 +1,13 @@
 # Cargo's build output.
 target/
-# The viewer's web app is built by npm (tools/build-app.sh) into
-# ../involve-py/ui/app/dist, git-ignored there (involve-py/ui/.gitignore),
-# and compiled into the binary from there by crates/viewer/build.rs: nothing
-# of it is committed here.
-# Scratch of the v1 ladder's builders and verifiers (GOAL.md rule 3).
-out/
-# The golden set and oracle dumps, copied in by rung V.0 (GOAL.md: the
-# golden set); tests/reference_manifest.json is what is committed.
+# The web app's dependencies and its build (tools/build-app.sh writes
+# ui/dist, which crates/viewer/build.rs compiles into the binary): built,
+# never committed.
+ui/node_modules/
+ui/dist/
+# The reference set: the golden outputs and the oracle dumps (README,
+# "The reference set"), fetched or copied in, never committed;
+# tests/reference_manifest.json is what is committed.
 reference/
+# Scratch: the e2e screenshots, release builds, the ladder's logs.
+out/

@@ -2,37 +2,18 @@
 //! (rung R.6): `openblas::getrf` / `getrs` against `scipy.linalg.lu_factor`
 //! / `lu_solve` (the factor, the pivots and the solution), and
 //! `openblas::gemm_sum` against NumPy's `A.T @ B`, on the random cases
-//! `involve-py/tools/lu_oracle.py` records (into `involve-py/out/rust/
-//! lu-oracle`, git-ignored; `INVOLVE_LU_ORACLE` points elsewhere).  Missing,
-//! the test fails with how to make it, unless `INVOLVE_NO_ORACLE` is set
-//! (CI: no Python there), when it skips.  The bits are those of the
+//! the LU oracle records (`reference/oracles/lu`, frozen by rung V.0; its
+//! index names NumPy, SciPy and the OpenBLAS builds).  Without the
+//! reference set (the fast tier) the test skips.  The bits are those of the
 //! OpenBLAS kernels on the machine that made the oracle (its index names
 //! them); another machine's kernels round differently.
 
-use std::path::{Path, PathBuf};
-
 use involve_tendon::openblas::{gemm_tile1, getrf, getrs, matmul_tn};
 
-fn oracle_dir() -> PathBuf {
-    std::env::var_os("INVOLVE_LU_ORACLE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../involve-py/out/rust/lu-oracle"))
-}
-
+/// The oracle's file `name`, or `None` in the fast tier.
 fn read(name: &str) -> Option<Vec<u8>> {
-    let p = oracle_dir().join(name);
-    match std::fs::read(&p) {
-        Ok(b) => Some(b),
-        Err(e) if std::env::var_os("INVOLVE_NO_ORACLE").is_some() => {
-            println!("SKIPPED: no LU oracle at {} ({e}) and INVOLVE_NO_ORACLE is set", p.display());
-            None
-        }
-        Err(e) => panic!(
-            "no LU oracle at {} ({e}).  Make it with\n    cd involve-py && python3 tools/lu_oracle.py\n\
-             (seconds), or set INVOLVE_NO_ORACLE=1 where there is no Python reference (CI)",
-            p.display()
-        ),
-    }
+    let p = involve_testkit::reference("the LU oracle")?.join("oracles/lu").join(name);
+    Some(std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())))
 }
 
 /// A little-endian reader over the oracle's records.

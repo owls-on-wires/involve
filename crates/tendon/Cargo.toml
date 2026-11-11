@@ -3,6 +3,7 @@ name = "involve-tendon"
 description = "The tendon mode's model and implicit step (Involve, RUST-GOAL.md)"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
@@ -19,3 +20,7 @@ involve-geom.workspace = true
 # as SciPy's OpenBLAS does, to the bit (the matrix is still held in a
 # DMatrix).  Pure Rust; `std` only (no macros crate, no BLAS).
 nalgebra = { version = "=0.34.1", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+# Where the reference set is (rung V.0: one helper for every test).
+involve-testkit.workspace = true

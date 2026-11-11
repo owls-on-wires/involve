@@ -1,5 +1,5 @@
 //! The tendon mode's named numerical constants, each with the Python's
-//! name, value and reason (`involve-py/involve/tendon.py`, "numerical
+//! name, value and reason (the Python engine's `involve/tendon.py`, "numerical
 //! constants (each with its reason)"; RUST-GOAL.md, ground rule 3: "the
 //! same named constants ... in one module").
 //!

@@ -1,4 +1,4 @@
-//! The scene as a typed model (`involve-py/involve/scene.py`'s dataclasses),
+//! The scene as a typed model (the Python engine's `involve/scene.py`'s dataclasses),
 //! read from the written document (`normalize`) and checked as
 //! `Scene.load` checks it.
 //!

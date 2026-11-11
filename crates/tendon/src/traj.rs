@@ -1,5 +1,5 @@
 //! The trajectory's frame and meta (`TendonSolver.state` and `traj_meta`):
-//! what trajectory.npz (format version 1, `involve-py/involve/
+//! what trajectory.npz (format version 1, the Python engine's `involve/
 //! trajectory.py`) holds for a tendon run, read from the solver at an
 //! output frame.  Writing the file is the `involve-output` crate's.
 //!

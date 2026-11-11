@@ -12,7 +12,7 @@
 //! The arguments are parsed here by hand: four commands and a handful of
 //! flags do not need a parser crate, and every crate the binary links is one
 //! RUST-GOAL.md's table names.  Exit statuses follow the Python runner's
-//! where it has one (`involve-py/involve/run.py`: 0 ran, 1 the run failed,
+//! where it has one (the Python engine's `involve/run.py`: 0 ran, 1 the run failed,
 //! 2 refused to start); a usage error is 64 (`EX_USAGE`), so it never reads
 //! as a refusal.
 
@@ -44,8 +44,8 @@ usage:
   involve serve [--port P] [--root DIR ...] [--cache DIR] [--host H]
   involve version
 
-The specification is involve-py/RUST-GOAL.md; the Python engine in
-involve-py is the reference these commands reproduce.
+README.md says what each command does and what the outputs hold;
+GOAL.md is the plan and the record of every decision.
 ";
 
 /// Runs the command line `args` (without the program name), writing to
@@ -439,7 +439,7 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     }
 }
 
-/// `involve serve`: the viewer's server (`involve-py/ui/serve.py`) on a
+/// `involve serve`: the viewer's server (the Python server's `serve.py`) on a
 /// loopback address, over the roots given (default: the working
 /// directory; the Python server's defaults are this workspace's folders,
 /// which a design-blind binary does not know).  `--cache DIR` keeps the run

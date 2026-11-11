@@ -1,0 +1,189 @@
+# Involve's CI: the checks on every push, the web app's build, the release
+# binaries for the four targets on an `involve-v*` tag (with checksums and
+# the packed reference set), and a scheduled full tier against the
+# reference set fetched from the latest release.
+#
+# Written for this folder as a repository of its own (its root is the
+# repository's root). Until the owner ties the folder to its remote it sits
+# inside the workspace's repository, where GitHub does not read it: this
+# workflow has been linted (actionlint) but has not run (GOAL.md, rung V.0).
+#
+# The Linux binaries link glibc statically (+crt-static), not musl: the
+# numbers go through libm, and musl's differs from glibc's in the last bits
+# (CHANGELOG.md, 0.2.0). They are built without the GPU probe
+# (--no-default-features): a static executable cannot load a Vulkan loader.
+# x86-64 builds target x86-64-v3 (.cargo/config.toml says why).
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["involve-v*"]
+  pull_request:
+  schedule:
+    # the full tier, weekly (Monday 04:17 UTC): the reference set is 2.9 GB
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  checks:
+    name: fmt, clippy, fast tier
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # rust-toolchain.toml pins the version and its components
+      - run: rustup show active-toolchain
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      # the fast tier: no reference/ here, so the reference tests report
+      # SKIPPED and tests/smoke/ runs
+      - run: cargo test --all --locked
+
+  app:
+    name: web app
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: ui/package-lock.json }
+      - run: tools/build-app.sh
+      - run: npm test
+        working-directory: ui
+      - uses: actions/upload-artifact@v4
+        with: { name: ui-dist, path: ui/dist }
+
+  full:
+    name: full tier (reference set)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    needs: app
+    env:
+      GH_TOKEN: ${{ github.token }}
+      INVOLVE_REQUIRE_REFERENCE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ui-dist, path: ui/dist }
+      - name: fetch the reference set (the latest release's asset)
+        run: |
+          gh release download --pattern 'involve-reference-*.tar.zst' --dir "$RUNNER_TEMP"
+          tar --zstd -xf "$RUNNER_TEMP"/involve-reference-*.tar.zst
+          tools/check_reference.sh
+      - run: cargo test --all --locked --release
+      - name: e2e
+        run: |
+          sudo apt-get update && sudo apt-get install -y chromium-browser
+          cargo build --release --locked -p involve
+          cd ui && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci && CHROMIUM_PATH="$(command -v chromium-browser || command -v chromium)" npm run e2e
+
+  release:
+    name: build ${{ matrix.target }}
+    if: startsWith(github.ref, 'refs/tags/involve-v')
+    needs: [checks, app]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # static: the Linux binaries' flags (crt-static, no GPU probe); the
+          # macOS and Windows ones keep the probe (Metal, DX12 are system APIs)
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04, exe: involve, static: true }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm, exe: involve, static: true }
+          - { target: aarch64-apple-darwin, os: macos-14, exe: involve, static: false }
+          - { target: x86_64-pc-windows-msvc, os: windows-2022, exe: involve.exe, static: false }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ui-dist, path: ui/dist }
+      - name: Rust
+        shell: bash
+        run: rustup target add ${{ matrix.target }}
+      - name: build (static Linux)
+        if: matrix.static
+        shell: bash
+        # glibc's static archives are in libc6-dev on the runner image;
+        # INVOLVE_GIT_COMMIT names the commit in `involve version`
+        run: >
+          INVOLVE_GIT_COMMIT="${GITHUB_SHA::12}" cargo build --release --locked -p involve --no-default-features
+          --target ${{ matrix.target }}
+          --config 'target.${{ matrix.target }}.rustflags=["-C","target-feature=+crt-static"]'
+      - name: build
+        if: ${{ !matrix.static }}
+        shell: bash
+        # .cargo/config.toml links the MSVC C runtime statically
+        run: INVOLVE_GIT_COMMIT="${GITHUB_SHA::12}" cargo build --release --locked -p involve --target ${{ matrix.target }}
+      - name: static (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          B=target/${{ matrix.target }}/release/involve
+          file "$B"
+          file "$B" | grep -Eq 'static(-pie)? linked|statically linked'
+          ldd "$B" 2>&1 | tee /dev/stderr | grep -Eq 'not a dynamic executable|statically linked'
+          "$B" version | grep -q "^target ${{ matrix.target }}$"
+          # a clean machine: an image with nothing in it but the binary
+          mkdir clean && cp "$B" clean/involve
+          printf 'FROM scratch\nCOPY involve /involve\nENTRYPOINT ["/involve"]\n' > clean/Dockerfile
+          docker build -q -t involve-clean clean
+          docker run --rm involve-clean version
+      - name: static (macOS)
+        if: runner.os == 'macOS'
+        # macOS has no static C runtime: libSystem is on every Mac. Nothing
+        # else may be linked (no Homebrew library, no dylib of our own).
+        run: |
+          B=target/${{ matrix.target }}/release/involve
+          otool -L "$B"
+          if otool -L "$B" | tail -n +2 | grep -Ev '/usr/lib/libSystem|/usr/lib/libobjc|/usr/lib/libc\+\+|/System/Library/Frameworks/'; then exit 1; fi
+          "$B" version
+      - name: static (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        # the MSVC CRT is linked statically (+crt-static): only system DLLs
+        # remain (kernel32, ntdll, ...), present on every Windows
+        run: |
+          $B = "target/${{ matrix.target }}/release/involve.exe"
+          $dumpbin = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio\2022\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          & $dumpbin.FullName /dependents $B
+          & $B version
+      - name: name it
+        shell: bash
+        run: |
+          v="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          mkdir dist-bin
+          cp "target/${{ matrix.target }}/release/${{ matrix.exe }}" "dist-bin/involve-$v-${{ matrix.target }}${{ runner.os == 'Windows' && '.exe' || '' }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: involve-${{ matrix.target }}
+          path: dist-bin/*
+
+  publish:
+    name: publish the release
+    if: startsWith(github.ref, 'refs/tags/involve-v')
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: bins, pattern: "involve-*", merge-multiple: true }
+      - name: checksums
+        run: cd bins && sha256sum involve-* > SHA256SUMS && cat SHA256SUMS
+      # The reference set travels with each release (tools/pack_reference.sh
+      # makes the archive; the owner uploads it to the tag's release once,
+      # since CI has no copy of the 2.9 GB set to pack): attached here when
+      # the previous release has it.
+      - name: release
+        run: |
+          gh release create "$GITHUB_REF_NAME" bins/* --title "$GITHUB_REF_NAME" --notes-file CHANGELOG.md --verify-tag
+          prev="$(gh release list --limit 2 --json tagName --jq '.[1].tagName' || true)"
+          if [ -n "$prev" ] && gh release download "$prev" --pattern 'involve-reference-*.tar.zst' --dir ref 2>/dev/null; then
+            gh release upload "$GITHUB_REF_NAME" ref/*
+          fi

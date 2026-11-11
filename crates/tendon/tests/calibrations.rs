@@ -6,7 +6,7 @@
 //! limit, hinge drag and thrust bearing, and a slide's drag, against the
 //! Python engine's numbers (rung R.4); and the model's refusals of what a
 //! scene may not ask for.  The comparison with the frozen
-//! reference is involve-py/tools/compare_reference.py's (and reference.rs's
+//! reference is the Python engine's tools/compare_reference.py's (and reference.rs's
 //! step counts).
 
 use involve_geom::consts::NEWTON_TOL;
@@ -96,7 +96,7 @@ fn runs_are_deterministic() {
 }
 
 /// T1/drum_p0mm's drum and hanging mass with the drum made a free hinge on
-/// a motor (rung R.4's scratch scene, involve-py/out/rust/R.4/
+/// a motor (rung R.4's scratch scene, made by phase R's
 /// motor_scenes.py): duty 1 (to 0.04 s), 0 (the no-back's hold), -0.6, 0;
 /// a duty cap by the drum's angle (active: the duty 1 is capped to 0.8 -
 /// 0.5 x 0.25 rad^-1 q), the driver's torque limit 0.045 N m (active at the

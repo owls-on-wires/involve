@@ -1,11 +1,11 @@
 //! The scene crate against its committed fixtures (`tests/fixtures/`, made
-//! by `involve-py/tools/scene_oracle.py --fixtures` from the Python code
+//! by the Python engine's `tools/scene_oracle.py --fixtures` from the Python code
 //! itself), and the malformed-scene suite: each fault a scene can carry,
 //! the field its refusal must name, and what it must say.
 //!
 //! `stop_scene.json` is not made by `--fixtures`: it is T.1's stop scene
 //! as Python's `Scene.save` wrote it (`scenes/levelT.py`, copied from
-//! `involve-py/out/levelT/stop/scene.json`), a version-3 scene with guides,
+//! the Python ladder's level T stop scene), a version-3 scene with guides,
 //! a stop and a tendon, which the malformed-scene suite breaks field by
 //! field.
 

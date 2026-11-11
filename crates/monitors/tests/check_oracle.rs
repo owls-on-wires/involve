@@ -1,5 +1,6 @@
 //! The start checks against Python's own answers on workspace scenes with
-//! every guide kind and particle cables (`involve-py/tools/check_oracle.py`;
+//! every guide kind and particle cables (the check oracle, frozen in
+//! `reference/oracles/check` with its scenes; its `index.orig.json` as made;
 //! the reference set's refusals are all `face` guides): `path_invalid`'s
 //! events.csv text equal to the byte, every guide's samples and every
 //! particle cable's particles equal to the bit (a position-weighted sum of
@@ -7,11 +8,12 @@
 //! rule - no guide refused by `guides_on_mesh` that Python's stricter rule
 //! passed.
 //!
-//! The oracle is git-ignored (involve-py/out/rust/check-oracle; the
-//! INVOLVE_CHECK_ORACLE variable points elsewhere).  Missing, the test fails
-//! with how to make it, unless INVOLVE_NO_ORACLE is set (CI, which has no
-//! workspace scenes).  A scene changed since the oracle was made (its size
-//! or modification time) fails as stale.
+//! The oracle is part of the reference set (rung V.0: its paths relative
+//! to `reference/`; three derived scenes named their meshes by absolute
+//! path and were written again with relative ones, their size and digest
+//! as frozen kept under `frozen`).  Without the set (the fast tier) the
+//! test is skipped.  A scene that is not the one the oracle describes (its
+//! size or modification time) fails.
 
 use std::path::PathBuf;
 
@@ -21,23 +23,13 @@ use involve_output::events::events_csv;
 use involve_scene::Scene;
 use involve_scene::json::{Json, loads};
 
-fn oracle() -> Option<Json> {
-    let dir = std::env::var_os("INVOLVE_CHECK_ORACLE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../involve-py/out/rust/check-oracle"));
-    let p = dir.join("index.json");
-    match std::fs::read_to_string(&p) {
-        Ok(t) => Some(loads(&t).expect("the oracle's index.json")),
-        Err(e) if std::env::var_os("INVOLVE_NO_ORACLE").is_some() => {
-            println!("SKIPPED: no check oracle at {} ({e}) and INVOLVE_NO_ORACLE is set", p.display());
-            None
-        }
-        Err(e) => panic!(
-            "no check oracle at {} ({e}): make it with `cd involve-py && python3 tools/check_oracle.py` \
-             (Python's start checks on workspace scenes; a few minutes), or set INVOLVE_NO_ORACLE=1",
-            p.display()
-        ),
-    }
+/// The reference set's root and the oracle's index, or `None` in the fast
+/// tier.
+fn oracle() -> Option<(PathBuf, Json)> {
+    let root = involve_testkit::reference("the check oracle")?;
+    let p = root.join("oracles/check/index.json");
+    let t = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    Some((root.clone(), loads(&t).expect("the oracle's index.json")))
 }
 
 /// sum_i bits_i * (i * 0x9E3779B97F4A7C15 + 1) mod 2^64 (the oracle's digest).
@@ -53,19 +45,20 @@ fn want_u64(j: &Json, k: &str) -> u64 {
 
 #[test]
 fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
-    let Some(ix) = oracle() else { return };
+    let Some((root, ix)) = oracle() else { return };
     let Some(Json::Array(scenes)) = ix.get("scenes") else { panic!("index.json: no scenes") };
     assert!(!scenes.is_empty());
     let (mut n_guides, mut n_cables, mut n_events) = (0, 0, 0);
     for e in scenes {
-        let path = e.get("path").and_then(Json::as_str).expect("path");
+        let path = root.join(e.get("path").and_then(Json::as_str).expect("path"));
+        let path = path.to_str().expect("a UTF-8 path");
         let md = std::fs::metadata(path).unwrap_or_else(|err| panic!("{path}: {err}"));
         let mtime = md.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
         let (size, mt) =
             (e.get("size").and_then(Json::as_f64).unwrap(), e.get("mtime").and_then(Json::as_f64).unwrap());
         assert!(
             md.len() as f64 == size && (mtime - mt).abs() < 1e-5,
-            "{path}: changed since the check oracle was made; re-run `python3 tools/check_oracle.py`"
+            "{path}: not the scene the check oracle describes (tools/check_reference.sh)"
         );
         let sc = Scene::load(path).unwrap_or_else(|err| panic!("{path}: {err}"));
         // the samples of every guide, to the bit

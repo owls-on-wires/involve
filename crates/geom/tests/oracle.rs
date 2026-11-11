@@ -1,7 +1,7 @@
 //! Rung R.2's pass criterion for the tendon geometry (RUST-GOAL.md): unit
 //! cases against Python's functions on random inputs, within 1e-12
 //! relative.  The answers are Python's own, recorded by
-//! `involve-py/tools/geom_oracle.py` (2000 random cases a function, every
+//! the Python engine's `tools/geom_oracle.py` (2000 random cases a function, every
 //! cable of the reference set's T1, T2 and L5 scenes driven through its
 //! reference trajectory); the test reads them, never runs Python.
 

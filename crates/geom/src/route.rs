@@ -1,6 +1,6 @@
 //! A cable's route at coordinates q: `TendonSolver._compile`'s node frames,
 //! `_geometry` with its tangent iteration, `_wrap`, `_drum`,
-//! `_commit_refs` and `_s_nodes` of `involve-py/involve/tendon.py`.
+//! `_commit_refs` and `_s_nodes` of the Python engine's `involve/tendon.py`.
 //!
 //! Frames and signs, exactly as tendon.py states them:
 //!

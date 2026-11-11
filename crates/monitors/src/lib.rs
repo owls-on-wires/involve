@@ -1,7 +1,7 @@
 //! The checks a tendon scene must pass before it starts (`path_invalid`,
 //! `guides_on_mesh`) and the monitors that watch a run (`route_through_body`,
 //! `route_unwrap`, `route_fold`, `cable_overload`, `joint_past_stop`), as
-//! `involve-py/involve/check.py` and the tendon mode's `RouteMonitor`
+//! the Python engine's `involve/check.py` and the tendon mode's `RouteMonitor`
 //! define them; each finding an event with a time, a kind, where and its
 //! values.
 //!
@@ -19,7 +19,7 @@
 //! for the route monitor and `guides_on_mesh`, the world for
 //! `path_invalid`), and a signed distance is positive outside it.
 //!
-//! Status: rung R.5 of involve-py/RUST-GOAL.md.  The design check
+//! Status: rung R.5 of phase R's specification (CHANGELOG.md).  The design check
 //! (`design_check`) is phase R.D: a scene asking for it is refused by name
 //! when the checks run.
 

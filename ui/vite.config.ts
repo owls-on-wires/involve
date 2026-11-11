@@ -1,9 +1,9 @@
 /// <reference types="vitest" />
-// Vite: `npm run build` writes dist/, which the Involve server serves at /
-// (serve.py --app defaults to ui/app/dist); `npm run dev` serves the app with
+// Vite: `npm run build` writes dist/, which the binary compiles in and
+// `involve serve` serves at / (README.md); `npm run dev` serves the app with
 // hot reload and forwards /api to a running server, so the same relative
-// URLs work in both.  The server's port is the one serve.py defaults to,
-// overridable with INVOLVE_UI_PORT exactly as serve.py reads it.
+// URLs work in both.  The server's port is the one `involve serve` defaults
+// to, overridable with INVOLVE_UI_PORT.
 import { defineConfig } from "vite";
 
 const SERVER_PORT = process.env.INVOLVE_UI_PORT ?? "8790";

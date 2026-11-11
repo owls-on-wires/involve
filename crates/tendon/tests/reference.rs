@@ -7,33 +7,19 @@
 //! frames"; RUST-GOAL.md's step outcome: a reference with no halving needs
 //! none).  The Newton iterations are printed beside the reference's.  The
 //! arrays themselves - every q and tension at every frame within 1e-6
-//! relative or 1e-9 absolute (a tension NEWTON_TOL absolute) - are held
-//! by involve-py/tools/compare_reference.py --rung R.3 / --rung R.4,
-//! which reads both npz files with NumPy.
+//! relative or 1e-9 absolute (a tension NEWTON_TOL absolute) - were held
+//! by the port's NumPy comparison then, and are held to the bit by
+//! `crates/involve/tests` now (the smoke subset and the level T tests).
 //!
-//! The reference set (involve-py/out/reference, git-ignored, frozen by
-//! tools/freeze_reference.py) is found there or at INVOLVE_REFERENCE; when
-//! it is missing the test fails with how to make it, unless
-//! INVOLVE_NO_ORACLE is set (CI, which has no Python), where it is skipped.
+//! The reference set (`reference/`, git-ignored; `involve-testkit`): without
+//! it (the fast tier) the test is skipped.
 
 use std::path::PathBuf;
 
 use involve_scene::Scene;
 
 fn reference_root() -> Option<PathBuf> {
-    if std::env::var_os("INVOLVE_NO_ORACLE").is_some() {
-        return None;
-    }
-    let root = std::env::var_os("INVOLVE_REFERENCE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../involve-py/out/reference"));
-    assert!(
-        root.join("T1").is_dir(),
-        "no reference set at {}: cd involve-py && python3 tools/freeze_reference.py --only T1 (or set \
-         INVOLVE_REFERENCE; INVOLVE_NO_ORACLE=1 skips)",
-        root.display()
-    );
-    Some(root)
+    involve_testkit::reference("the R.3 / R.4 reference runs")
 }
 
 /// (steps, halvings, Newton iterations, frames) from a summary.md.

@@ -1,6 +1,6 @@
 //! What the geometry crate's integration tests share: where Python's
-//! answers are (`involve-py/tools/geom_oracle.py` writes them into
-//! `involve-py/out/rust/geom-oracle`, git-ignored), reading them, building
+//! answers are (`reference/oracles/geom`, frozen by rung V.0; its
+//! `index.orig.json` names the tool, commit, seed and date), reading them, building
 //! the crate's frames and nodes from the scene fields they record, and the
 //! comparison at RUST-GOAL.md's 1e-12 relative.
 
@@ -20,57 +20,34 @@ use involve_scene::json::{self, Json};
 
 #[path = "../../../scene/tests/common/mod.rs"]
 mod scene_common;
+// mesh_oracle's only (each test binary compiles this module; the others
+// do not use it)
+#[allow(unused_imports)]
 pub use scene_common::sha256;
 
 /// RUST-GOAL.md, rung R.2: "Rust matches within 1e-12 relative".
 pub const REL: f64 = 1e-12;
 
-/// `/workspace/involve-py`.
-pub fn involve_py() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../involve-py")
+/// The reference set's root, or `None` in the fast tier.
+pub fn reference() -> Option<PathBuf> {
+    involve_testkit::reference("the geometry oracle")
 }
 
-/// The oracle's folder (INVOLVE_GEOM_ORACLE overrides).
+/// The oracle's folder: `oracles/geom` in the reference set.
 pub fn oracle_dir() -> PathBuf {
-    std::env::var_os("INVOLVE_GEOM_ORACLE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| involve_py().join("out/rust/geom-oracle"))
+    involve_testkit::reference_dir().join("oracles/geom")
 }
 
-/// The oracle's index, checked current: the Python files its answers come
-/// from and every mesh it read must still have the digests it recorded.
-/// Missing, it fails with how to make it, unless INVOLVE_NO_ORACLE is set
-/// (CI: neither Python nor the git-ignored reference set is there), when
-/// the caller skips.
+/// The oracle's index, or `None` in the fast tier (the caller skips).  It
+/// names the Python files the answers came from with their digests
+/// (`sources`, as made); the manifest's digest of the oracle itself is
+/// what holds it now (`tools/check_reference.sh`), and each mesh it read
+/// is checked against the digest it recorded where it is used.
 pub fn index() -> Option<Json> {
+    reference()?;
     let p = oracle_dir().join("index.json");
-    let text = match std::fs::read_to_string(&p) {
-        Ok(t) => t,
-        Err(e) if std::env::var_os("INVOLVE_NO_ORACLE").is_some() => {
-            println!("SKIPPED: no geometry oracle at {} ({e}) and INVOLVE_NO_ORACLE is set", p.display());
-            return None;
-        }
-        Err(e) => panic!(
-            "no geometry oracle at {} ({e}).  Make it with\n    cd involve-py && python3 tools/geom_oracle.py\n\
-             (Python's tendon geometry and MeshQuery on random inputs; ~4 min), or set INVOLVE_NO_ORACLE=1 \
-             where there is no Python reference (CI)",
-            p.display()
-        ),
-    };
-    let idx = json::loads(&text).expect("the oracle's index is JSON");
-    let src = idx.get("sources").expect("index: sources");
-    if let Json::Object(kv) = src {
-        for (f, h) in kv {
-            let data = std::fs::read(involve_py().join(f)).unwrap_or_else(|e| panic!("{f}: {e}"));
-            assert_eq!(
-                sha256(&data),
-                h.as_str().unwrap(),
-                "the geometry oracle is stale: {f} changed since it was made (re-run \
-                 `cd involve-py && python3 tools/geom_oracle.py`)"
-            );
-        }
-    }
-    Some(idx)
+    let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    Some(json::loads(&text).expect("the oracle's index is JSON"))
 }
 
 /// `geometry.json`, parsed.

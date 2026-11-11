@@ -1,0 +1,53 @@
+# Changelog
+
+Involve's versions, newest first. Involve began as a Python research engine
+in the `involve-py` folder of its author's workspace (rigid bodies, cords as
+particles on a GPU solver, then the tendon mode); phase R ported the tendon
+mode to this one Rust binary, and v1 makes the binary a program of its own.
+GOAL.md holds the plan and the record of every decision.
+
+## Unreleased - v1
+
+The v1 ladder (GOAL.md, rungs V.0 - V.8).
+
+- **V.F** - the start checks judge each guide against the mesh its scene
+  references, with a deflection derived from that mesh's own facets and a
+  coverage rule (`guide_uncovered` warns, a guide off its mesh is refused);
+  every level 5 reference scene but the two `lock_shim` variants now starts
+  without `--no-check`. No output byte moved.
+- **V.0** - standalone: the web app's source moved here (`ui/`, with
+  `PROTOCOL.md`, `tools/build-app.sh`, a release build refusing to run
+  without it); the reference set copied in (`reference/`, git-ignored, its
+  manifest `tests/reference_manifest.json` committed, `tools/check_reference.sh`,
+  `tools/pack_reference.sh`) with one helper for every test
+  (`crates/testkit`, `INVOLVE_REFERENCE`); a fast tier that needs no
+  reference (`tests/smoke/`); the Python ladder's physics assertions
+  rewritten as Rust tests (`crates/involve/tests/level_t.rs`, 30;
+  `level_5.rs`, 42) and its viewer tests as `@playwright/test`
+  (`ui/e2e/`, 22: 7 in the page, 15 of the server); Apache-2.0
+  (`LICENSE`, `NOTICE`); `rust-toolchain.toml`; CI
+  (`.github/workflows/ci.yml`: fmt, clippy and the fast tier on every push,
+  the app's build, the four release targets on an `involve-v*` tag with
+  checksums, a scheduled full tier against the released reference set).
+
+## 0.2.0 - phase R (tag `involve-v0.2.0`)
+
+The tendon mode in Rust, accepted against the Python engine's frozen
+outputs (R.0 - R.8):
+
+- R.0 the workspace and `involve version` (with a GPU probe);
+- R.1 the scene format (JSON versions 1-3, STL, guides), byte for byte;
+- R.2 the geometry and the exact mesh queries, to 1e-12 of Python's answers;
+- R.3 / R.4 the model and the implicit step (backward Euler, semi-smooth
+  Newton, the capstan at wraps and vias, drums, stops, slide friction,
+  motors, the no-back, the energy record);
+- R.5 `involve run` and `involve check`: the start checks, the route and
+  load monitors, trajectory.npz, tendon.npz, events.csv and summary.md as
+  the Python engine writes them;
+- R.6 mk2 (a telescoping lightsaber blade) end to end: every level 5 run,
+  the dense algebra the reference's own (OpenBLAS's LU kernels), 19 of 22
+  runs to the bit, the three others chaotic after a least-norm step;
+- R.7 `involve serve`: the viewer's server and the web app in the binary;
+- R.8 speed and packaging: several runs side by side (`--jobs`), static
+  Linux binaries (glibc, not musl: musl's libm differs in the last bits)
+  built reproducibly from a tag (`tools/release.sh`).

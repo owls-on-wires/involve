@@ -1,5 +1,5 @@
 //! Guides as data: a body's analytic contact patches (`Body.guides`, scene
-//! version 2; `involve-py/involve/guides.py`), read and checked as
+//! version 2; the Python engine's `involve/guides.py`), read and checked as
 //! `guides.compile_guide` checks them.  Their geometry (signed distance,
 //! closest point, the frame each one's angles are measured in) is the
 //! `geom` crate's, rung R.2.

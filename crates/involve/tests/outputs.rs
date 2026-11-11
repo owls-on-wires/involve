@@ -1,6 +1,6 @@
 //! Rung R.5's outputs as the binary writes them, against the frozen
-//! reference set (involve-py/out/reference; INVOLVE_REFERENCE elsewhere,
-//! INVOLVE_NO_ORACLE skips where there is no Python):
+//! reference set (`reference/`, through `involve-testkit`; skipped in the
+//! fast tier):
 //!
 //! - T.1's faults scene (every route and load monitor fires on it):
 //!   events.csv equal to the byte, summary.md equal but for the lines a run
@@ -16,8 +16,8 @@
 //!   (summary.md as above).
 //!
 //! The arrays of trajectory.npz and tendon.npz against the reference's
-//! are held by `compare_reference.py --rung R.5`, which reads them with
-//! NumPy.
+//! are held to the bit by `smoke.rs` (the committed subset) and the level
+//! T and level 5 tests (`level_t.rs`, `level_5.rs`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -25,28 +25,12 @@ use std::process::Command;
 use involve_scene::json::{Json, loads};
 
 fn reference_root() -> Option<PathBuf> {
-    if std::env::var_os("INVOLVE_NO_ORACLE").is_some() {
-        println!("SKIPPED: INVOLVE_NO_ORACLE is set");
-        return None;
-    }
-    let root = std::env::var_os("INVOLVE_REFERENCE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../involve-py/out/reference"));
-    assert!(
-        root.join("T1").is_dir() && root.join("T2").is_dir(),
-        "no reference set at {}: cd involve-py && python3 tools/freeze_reference.py --only T1,T2 (or set \
-         INVOLVE_REFERENCE; INVOLVE_NO_ORACLE=1 skips)",
-        root.display()
-    );
-    Some(root)
+    involve_testkit::reference("the R.5 / V.F output checks")
 }
 
 /// A fresh, empty folder for one test's outputs.
 fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("involve-r5-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("r5-{name}"))
 }
 
 /// `involve <args>`: its exit status and stdout.
@@ -98,13 +82,11 @@ fn faults_events_and_summary_equal_the_reference() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// The reference manifest (involve-py/tests/reference_manifest.json beside
-/// the set; INVOLVE_REFERENCE_MANIFEST elsewhere): its `sets` say how each
-/// run was made and what its start checks give (rung V.F's bookkeeping).
-fn manifest(root: &Path) -> Json {
-    let p = std::env::var_os("INVOLVE_REFERENCE_MANIFEST")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| root.join("../../tests/reference_manifest.json"));
+/// The reference manifest (`tests/reference_manifest.json`, committed):
+/// its `sets` say how each run was made and what its start checks give
+/// (rung V.F's bookkeeping).
+fn manifest() -> Json {
+    let p = involve_testkit::manifest_path();
     let t = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
     loads(&t).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
@@ -112,8 +94,8 @@ fn manifest(root: &Path) -> Json {
 /// Every run of the T1, T2 and L5 sets with what the manifest says its
 /// start checks give (`passed ...` or `refused: check/events.csv ...`),
 /// and V's runs that are copies of one of them, with that run's.
-fn start_check_verdicts(root: &Path) -> Vec<(String, String)> {
-    let m = manifest(root);
+fn start_check_verdicts() -> Vec<(String, String)> {
+    let m = manifest();
     let Some(Json::Object(sets)) = m.get("sets") else { panic!("the manifest has no sets") };
     let mut out: Vec<(String, String)> = Vec::new();
     for (set, runs) in sets {
@@ -153,7 +135,7 @@ fn runs_start_checks(sets: &[(String, Json)], name: &str) -> Option<String> {
 fn refusals_equal_the_reference() {
     let Some(root) = reference_root() else { return };
     let refused: Vec<String> =
-        start_check_verdicts(&root).into_iter().filter(|(_, sc)| sc.starts_with("refused")).map(|(r, _)| r).collect();
+        start_check_verdicts().into_iter().filter(|(_, sc)| sc.starts_with("refused")).map(|(r, _)| r).collect();
     assert_eq!(refused, ["L5/push_lock_shim", "L5/stroke_lock_shim"], "the refusals the set holds");
     for name in &refused {
         let r = root.join(name);
@@ -198,7 +180,7 @@ fn check(scene: &Path) -> (i32, String, String) {
 #[test]
 fn start_checks_pass_where_the_manifest_says() {
     let Some(root) = reference_root() else { return };
-    let verdicts = start_check_verdicts(&root);
+    let verdicts = start_check_verdicts();
     let (mut passed, mut warned) = (0, 0);
     for (name, sc) in &verdicts {
         let scene = root.join(name).join("scene.json");

@@ -1,5 +1,5 @@
 //! The checks a scene must pass before a run starts
-//! (`involve-py/involve/check.py`): `path_invalid` (a particle cable laid
+//! (the Python engine's `involve/check.py`): `path_invalid` (a particle cable laid
 //! through a body, rung P.2) and `guides_on_mesh` (a body's guides off its
 //! mesh, rung G.1), in that order, each on the CPU; the first that finds
 //! events refuses the start.  The design check (`design_check`, rung G.1)
@@ -104,10 +104,9 @@ pub fn start_checks(scene: &Scene) -> Result<Checked, CheckError> {
     }
     if scene.design_check {
         return Err(CheckError(
-            "the scene asks for the design check (design_check: true), which is phase R.D of \
-             involve-py/RUST-GOAL.md and not in the Rust engine: check it with the Python engine \
-             (cd involve-py && python3 -m involve.run scene.json --out DIR), or start without the \
-             checks (--no-check)"
+            "the scene asks for the design check (design_check: true), which this engine does not \
+             have yet (GOAL.md: the design check is a later rung): start without the checks \
+             (--no-check)"
                 .into(),
         ));
     }
