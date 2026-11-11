@@ -866,3 +866,17 @@ that is missing - beyond the six statuses the row listed. It stays: 2 means
 the scene is valid and a start check refused it on the geometry, 65 means
 the input itself is wrong, and a script wants to tell them apart. The
 list in `--help` and the README is the seven.
+
+### Ruling during V.2, 2026-11-11: the GPU probe's `catch_unwind` stays
+
+The second pass's verifier found a second `catch_unwind`, around the GPU
+probe (`crates/cli/src/gpu.rs`): R.8 designed `involve version` so that a
+driver that panics reports `none` with the message and the command
+succeeds. The V.2 panic hook defeated it: it runs before the unwind, sees
+no request in progress, and exits 70. Ruling: the probe's boundary is the
+same kind as the viewer's request boundary - a wall around code Involve
+does not own (a GPU driver there, a request's handling here), the
+exception the style guide allows - and it stays. The hook recognises the
+probe thread (as `in_handler` marks a request) and returns, so the probe's
+`none` stands; a panic anywhere else still exits 70. The record and
+`CONTRIBUTING.md` say two boundaries, and name both.
