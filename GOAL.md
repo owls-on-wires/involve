@@ -138,7 +138,7 @@ decision with new digests in the record, never a side effect.
 | **V.0** | Standalone (the folder stays inside the workspace repository for now - the owner ties it to its existing remote later; nothing in this rung depends on that): the web app's source at `ui/` with `ui/README.md`, `tools/build-app.sh` (`npm ci && npm run build`) and `build.rs` bundling `ui/dist`; `PROTOCOL.md` moved; `reference/` and the manifest; the smoke subset; the Python physics checks rewritten as Rust integration tests; the e2e tests under `@playwright/test` in `ui/`; LICENSE (Apache-2.0, the owner's choice of 2026-11-10); `rust-toolchain.toml`; CI on the four targets, a release with checksums on an `involve-v*` tag; CHANGELOG.md | `grep -r involve-py` over the repository finds nothing but history in CHANGELOG and this document; `cargo test --all` passes with `reference/` present and the smoke tier passes without it; the 72 physics assertions and the 22 e2e and server tests pass against the binary with the same numbers the Python tests asserted; CI green on all four targets (the first run of that workflow, so its failures are this rung's to fix); the golden digests unchanged **Passed 2026-11-11** (60003f5): `grep -r involve-py` finds CHANGELOG.md, this document and one README sentence; the full tier 558 s, every suite ok (level_t 30, level_5 42, v_reference 1 in 397 s, reference_set, smoke); the fast tier passes with `reference/` moved away; the reference set the manifest's (2120 files); ui/e2e 22 passed (7 page, 15 server); CI written and linted, not run (no remote yet: Risks, owner ruling 2026-11-10); golden unchanged |
 | **V.1** | `.iscene` (zip: `involve.json` magic member with the format version, `scene.json`, `meshes/`) and `.isim` (zip: the `.iscene` members, the four output files); `involve pack` / `unpack`; `run`, `check`, `serve` accept both and folders; `involve run x.iscene` writes `x.isim` beside it; `involve view FILE` serves and opens the browser; the viewer's index lists files and folders; a VS Code extension under `vscode/` registering a custom editor for `*.isim` and `*.iscene` that starts `involve serve` on demand and embeds the viewer, the way `serenity.visualize` opens `*.glb` in this workspace (`.vscode/settings.json`, `workbench.editorAssociations`) | A packed scene unpacks to the same bytes; a run from a folder and from its `.iscene` give identical outputs; the viewer's responses for a run are identical whether served from the folder or the `.isim` (except the run id); the VS Code extension is best effort (owner, 2026-11-11: not needed for the goal) - whatever is built is committed under `vscode/` with its README saying what works and what does not, and neither its installation nor the owner's confirmation is a pass criterion; format versioning tested (a newer version refused by name); fuzzed in V.3 **Passed 2026-11-11** (811c238, workspace edc26df): a packed scene unpacks to the same bytes and packs again to the same file; the six smoke runs from their `.iscene` equal the folder runs byte for byte but where the scene's file is named (summary title and `scene:` line, the npz meta's `scene`); the viewer's responses for T1 stop, T1 faults, T2 r4_broken (fast tier) and V faults, V mk2_cycle (full tier) equal from the folder and the `.isim` but for the id; a version 2 manifest refused naming the file, the version and this involve's; the full tier 339 s, 180 tests, every suite ok; ui/e2e 23 passed; the extension opens an `.isim` and an `.iscene` from code-server's explorer and draws them (its e2e, 19 s); golden unchanged |
 | **V.2** | The golden digests (ruling of 2026-11-11 below): `tests/golden_digests.json` with the binary's own sha256 of every output file of the 58 golden runs (summary.md with its times masked, the scene path out of the npz meta), and a full-tier test that runs all 58 and compares - the gate's "no byte moved" check from here on. Then the style guide and the error policy. Google's Rust style guide (google.github.io/styleguide/rustguide.html) adopted: `rustfmt.toml` with its options (`max_width = 100`, `imports_granularity = Module`, `format_macro_matchers`, `hex_literal_case = Lower`; a nightly rustfmt for the check if the stable one ignores them) and the tree reformatted in one commit; clippy's `pedantic` group denied with each allow at its site and its reason, plus `wildcard_imports` and the lints the guide names; the guide's judgment rules (`Rc`/`Arc`, `dyn`, `impl Into`, `#[must_use]`, `#[non_exhaustive]`, iterator chains) as a review checklist in `CONTRIBUTING.md`. No panic reachable from input or I/O; a panic hook naming the bug, the version and where to report, exit 70; `unwrap_used` / `expect_used` denied outside tests with each allow justified at its site; every error names the file, the field or the request; exit codes documented in `--help` and tested (0, 1 run stopped, 2 refused, 64 usage, 70 bug, 74 I/O) | The ~90 unwrap/expect sites classified in the record (proven-unreachable with its reason, or converted); a test per exit code; the hook tested by a deliberate panic behind a hidden flag; every message in a test; the golden digests unchanged. **Passed 2026-11-11** (ae3edd1 digests, fa03d4d nightly rustfmt, 00a7ef8 reformat, 9096374 lints, 0fd1260 exit codes and hook): golden 58 runs, 232 files, 0 moved; fmt and clippy (pedantic, both feature sets) clean; every unwrap/expect/panic/unreachable site classified below; exit_codes.rs one test per status (0, 1, 2, 64, 65, 70, 74) and the viewer boundary; the full tier 318 s, 189 tests, every suite ok. **Second pass** (the verifier found a non-UTF-8 argument aborting past the hook and `u0 = 1e308` overflowing a sample count): `args_os`, the count bounded and refused by name, stdout errors 74, a mesh folder 74; 192 tests, golden unchanged (record below). **Third pass** (the verifier forged a trajectory meta in an `.isim`: `cables[0].end` = 2^62 overflowed the frame record's size, and 2170205185142300184 with three bodies wrapped it to 0 in release, then divided by): the meta's ranges checked at open against the particle count the fields' headers hold, `record_bytes` checked, the GPU probe's boundary recognised by the hook (ruling below); ae9544d; 194 tests, golden unchanged (record below) |
-| **V.3** | Inputs: NaN, inf, negative, zero and absurd values refused at load by field name; structure-aware fuzzing (`cargo fuzz` with libFuzzer, or `proptest` where nightly is unwanted) of every reader: scene JSON, STL, `.iscene`, `.isim`, npz, `events.csv`, IVF1, IVM1, HTTP requests; a corpus under `fuzz/corpus/` committed; a time-boxed fuzz job in CI | Each fuzz target runs 10 minutes locally with no crash, timeout or out-of-memory, and 2 minutes in CI; every crash found during the rung is a regression test; a table of refused values with the message each gives; the golden digests unchanged **Passed 2026-11-11** (281d46d): eleven cargo-fuzz targets (scene JSON, scene mutations, STL, viewer meshes, IVM1, containers, the manifest, npz with IVF1 chunks, events.csv, the API, HTTP) 10 minutes each, every one exit 0 with no crash, timeout or out-of-memory (49,197 to 109,679,826 runs); three faults found (an HTTP/2.0 request line hung its connection in tiny_http, vendored and patched; a decimation budget below reach looped for ever; a 1e35 coordinate took 10 s), each fixed with a regression test in its crate; the input rules (`validate::LIMITS`, 45 bounds) refuse by field name, every reference scene passes, the tables of refused values and messages below; corpus minimised and committed (9588 files, 22.4 MB); CI job `fuzz` 2 minutes a target on the schedule (unrun until the remote); the full tier 206 tests ok; golden unchanged |
+| **V.3** | Inputs: NaN, inf, negative, zero and absurd values refused at load by field name; structure-aware fuzzing (`cargo fuzz` with libFuzzer, or `proptest` where nightly is unwanted) of every reader: scene JSON, STL, `.iscene`, `.isim`, npz, `events.csv`, IVF1, IVM1, HTTP requests; a corpus under `fuzz/corpus/` committed; a time-boxed fuzz job in CI | Each fuzz target runs 10 minutes locally with no crash, timeout or out-of-memory, and 2 minutes in CI; every crash found during the rung is a regression test; a table of refused values with the message each gives; the golden digests unchanged **Passed 2026-11-11** (281d46d): eleven cargo-fuzz targets (scene JSON, scene mutations, STL, viewer meshes, IVM1, containers, the manifest, npz with IVF1 chunks, events.csv, the API, HTTP) 10 minutes each, every one exit 0 with no crash, timeout or out-of-memory (49,197 to 109,679,826 runs); three faults found (an HTTP/2.0 request line hung its connection in tiny_http, vendored and patched; a decimation budget below reach looped for ever; a 1e35 coordinate took 10 s), each fixed with a regression test in its crate; second pass (6098e96, verifier's rejection): a declared `Content-Length: 99999999999` aborted `serve` in tiny_http's body drain, drained through a fixed buffer now, the request head bounded at 1 MiB, `http_body.rs`, `fuzz/http.dict`, `http` 10 minutes again exit 0 (1,437,984 runs, cov 7223), the full tier 208 ok in 345 s; the input rules (`validate::LIMITS`, 45 bounds) refuse by field name, every reference scene passes, the tables of refused values and messages below; corpus minimised and committed (9588 files, 22.4 MB); CI job `fuzz` 2 minutes a target on the schedule (unrun until the remote); the full tier 206 tests ok; golden unchanged |
 | **V.4** | Runs that fail well: outputs written to a temporary name, fsynced and renamed; disk-full, read-only and unwritable `--out` reported with the path; Ctrl-C finishes the step, writes every file and a `summary.md` marked stopped, a second Ctrl-C kills; progress with ETA on a TTY, quiet otherwise; `--max-steps` and `--max-wall`; a memory estimate before the frame buffers are allocated, refused above a limit with the number; a non-empty `--out` refused unless `--force` | Tests under a filled tmpfs, a read-only target and a SIGINT at a fixed step; a killed run leaves no partial file (checked by name); the estimate within 20 % of the measured peak on L5's cycles3; the golden digests unchanged |
 | **V.5** | The viewer bounded: request size, path and query limits, per-request timeouts, at most N concurrent decimations with a queue and a 503 beyond it, the mesh cache's on-disk entries written atomically and verified by digest, graceful shutdown on SIGTERM, an error page from the app when a run is unreadable, tolerant reading of npz written by other tools (NumPy's own writer, older versions) | A load test (`tools/load.sh`: 20 clients, cold cache, the big-drum scene) with no error, no request over its timeout, memory bounded; the cache survives a kill mid-write; the V responses unchanged; the e2e tests pass |
 | **V.6** | Tests and measures: the fast tier (`cargo test`, under 30 s, no `reference/`) and the full tier (`cargo test --features reference` or an env flag); callgrind instruction budgets per scene with R.8's counts as the baseline (cycle 26.57 G, r4 7.15 G, +5 % fails); binary size and first-frame startup budgets; `cargo deny`, `cargo audit`, `cargo doc --no-deps -D warnings` in CI; `STABILITY.md`: each crash class (bad input, I/O failure, interruption, resource exhaustion, concurrency, platform) with the tests that cover it and what is not covered | CI runs both tiers (the full tier on a schedule with `reference/` fetched or cached); a budget regression fails CI; the stability document reviewed against the fuzz corpus and the crash classes |
@@ -1194,12 +1194,72 @@ in its crate:**
   `api` (one decimation takes seconds: V.5's per-request time).
 - The corpus, `fuzz/corpus/<target>/`, seeded from the smoke subset, the
   scene crate's fixtures, IVM1 buffers the server wrote and a few HTTP
-  requests, grown by the runs and minimised (`cargo fuzz cmin`):
-  CORPUS.
+  requests, grown by the runs and minimised (`cargo fuzz cmin`): 9588
+  files, 22.4 MB at 281d46d (the table under *Numbers*), then the
+  second pass's `http` merge (+571 files, +0.6 MB).
 - CI: job `fuzz` in `.github/workflows/ci.yml`, on the weekly schedule
   and by hand, after the app job: the nightly, cargo-fuzz 0.13.1,
   `tools/fuzz.sh 120`, the artifacts kept on failure (actionlint clean;
   unrun until the remote exists, as V.2's nightly rustfmt job).
+
+**Second pass (the verifier's rejection, 2026-11-11; 6098e96).** A single HTTP
+request killed `involve serve`: `GET /api/runs` with `Content-Length:
+99999999999` and three body bytes was answered 200, then the process
+aborted, "memory allocation of 99999999999 bytes failed", status 134
+(POST the same after its 405). An allocation failure, not a panic: V.2's
+hook never sees it. The `http` target fails on that input under ASan;
+neither ten-minute run (builder's, verifier's) generated it.
+
+- *Cause*: `tiny_http`'s `EqualReader::drop` drains a body the handler
+  did not read (so the connection's next request starts in the right
+  place) into `vec![0; remaining_to_read]`, the client's declared length,
+  on each pass of its loop. The viewer reads no body. Fixed in the
+  vendored copy (`src/util/equal_reader.rs`, "Involve's patch"): drained
+  through a fixed 8 KiB buffer.
+- *The same class, fixed with it*: the request line and headers were
+  read for as long as the client sent them before a blank line, every
+  byte held (`ClientConnection::read_next_line`). Bounded now at
+  `HEAD_MAX_BYTES` = 1 MiB for the whole head (a browser's is a few
+  kB); past it, 400 and the connection closed, as a malformed header
+  already was. The verifier's V.3 probe of a 2 MB header, answered 200
+  before, is now 400; a 0.5 MB header is still served.
+- *Tests*: `crates/viewer/tests/http_body.rs` -
+  `a_body_declared_huge_is_drained_not_allocated` (GET 200, POST 405,
+  HEAD 200 with `Content-Length: 99999999999` and 3 bytes, a 100 kB body
+  sent whole; after each, a new connection is served) and
+  `a_head_past_a_mebibyte_is_refused_400` (a 2 MiB request line, 1.2 MB
+  of headers, a 0.5 MB header served). Unpatched, the first aborts the
+  test binary: "memory allocation of 99999999999 bytes failed", SIGABRT.
+  The verifier's input is in the corpus (`fuzz/corpus/http/cl_input.bin`);
+  the fuzz build runs it in 29 ms, exit 0.
+- *A dictionary for `http`* (`fuzz/http.dict`, 38 entries, passed by
+  `tools/fuzz.sh`): the header names and values that steer the body
+  framing (`Content-Length` small, 1025, huge and u64::MAX;
+  `Transfer-Encoding`; `Expect: 100-continue`; `Connection: close /
+  upgrade`), the versions and the routes. Its ten minutes
+  (`out/v1/V.3/fix2/fuzz_http.txt`, the old corpus read, new inputs to
+  scratch): `#1437984 DONE cov: 7223 ft: 23635 corp: 1929/1558Kb exec/s:
+  2392 rss: 577Mb`, "Done 1437984 runs in 601 second(s)", peak RSS 577
+  MB, exit 0 - cov 7223 against 6857 / 6920 without the dictionary.
+  Merged into the corpus (`-merge=1`): 571 new files, 303 new edges.
+- *Left for V.5 (server limits)*: a client that declares a body and then
+  neither sends it nor closes holds the worker that answered it in the
+  drain (8 workers; with the fixed buffer it holds no memory). That was
+  so before for any Content-Length over 1024; it is a time bound per
+  connection, V.5's with tiny_http's thread a connection. Also from the
+  verifier, not changed here: some npz refusals name the member and not
+  the file ("t: dtype >f8 is not read here"; the viewer's 422 wraps them
+  with the run), and `container::read_member` caps only its up-front
+  reservation, so a zip member honestly declaring gigabytes (a deflate
+  bomb) is read whole (V.4/V.5's resource bounds).
+- *The gate again* (`out/v1/V.3/fix2/gate.sh`, `gate.txt`): fmt 0,
+  clippy 0 and 0 (`--no-default-features`), the fuzz crate's fmt 0 and
+  clippy 0; `check_reference.sh` "2120 files, every sha256 equal";
+  `INVOLVE_REQUIRE_REFERENCE=1 cargo test --all --no-fail-fast` 46
+  suites ok, 208 passed (206 + `http_body` 2), 0 failed; golden 1
+  passed in 31.7 s (the 232 digests unchanged), level_5 42, level_t 30,
+  v_reference 207.4 s. Wall 345 s. The verifier's `cl_abort.sh` on the
+  new build: "HTTP/1.1 200 OK", "server alive".
 
 **For later rungs**: tiny_http spends a thread a connection (an idle
 open connection holds one; V.5's server limits); decimating 200 faces to
