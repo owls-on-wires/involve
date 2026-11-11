@@ -212,15 +212,29 @@ fn or_zero(o: &Obj, key: &str) -> Result<f64, SceneError> {
     }
 }
 
-fn node(v: &Json, path: Path, k: usize, last: usize, bodies: &[&str], cable: &str) -> Result<Node, SceneError> {
+fn node(
+    v: &Json,
+    path: Path,
+    k: usize,
+    last: usize,
+    bodies: &[&str],
+    cable: &str,
+) -> Result<Node, SceneError> {
     let o = Obj::of(v, path, "a node {type, body, point, ...}")?;
     let t = match o.get("type") {
         Some(Json::Str(t)) if NODE_TYPES.contains(&t.as_str()) => t.as_str(),
         Some(x) => {
-            return Err(SceneError::value(&o.at("type"), x, format!("a node type, one of {}", NODE_TYPES.join(", "))));
+            return Err(SceneError::value(
+                &o.at("type"),
+                x,
+                format!("a node type, one of {}", NODE_TYPES.join(", ")),
+            ));
         }
         None => {
-            return Err(SceneError::missing(&o.at("type"), format!("a node type, one of {}", NODE_TYPES.join(", "))));
+            return Err(SceneError::missing(
+                &o.at("type"),
+                format!("a node type, one of {}", NODE_TYPES.join(", ")),
+            ));
         }
     };
     let body = match o.get("body") {
@@ -232,7 +246,12 @@ fn node(v: &Json, path: Path, k: usize, last: usize, bodies: &[&str], cable: &st
                 format!("the name of a body of the scene (cable {cable}, node {k})"),
             ));
         }
-        None => return Err(SceneError::missing(&o.at("body"), "the name of a body of the scene")),
+        None => {
+            return Err(SceneError::missing(
+                &o.at("body"),
+                "the name of a body of the scene",
+            ));
+        }
     };
     let end = k == 0 || k == last;
     if end && !matches!(t, "end" | "drum") {
@@ -261,8 +280,13 @@ fn node(v: &Json, path: Path, k: usize, last: usize, bodies: &[&str], cable: &st
     // has no entry, and give mu 0 silently - refused here instead of read as "the body's"
     let material = o.string_strict("material")?;
     let kind = match t {
-        "end" => NodeKind::End { normal: o.vec3_opt("normal")? },
-        "via" => NodeKind::Via { normal: o.vec3_opt("normal")?, turns: turns(&o)? },
+        "end" => NodeKind::End {
+            normal: o.vec3_opt("normal")?,
+        },
+        "via" => NodeKind::Via {
+            normal: o.vec3_opt("normal")?,
+            turns: turns(&o)?,
+        },
         "wrap" => NodeKind::Wrap {
             axis: o.vec3("axis")?,
             reference: o.vec3_opt("ref")?,
@@ -279,7 +303,12 @@ fn node(v: &Json, path: Path, k: usize, last: usize, bodies: &[&str], cable: &st
             wound: o.f64("wound")?,
         },
     };
-    Ok(Node { body, point, material, kind })
+    Ok(Node {
+        body,
+        point,
+        material,
+        kind,
+    })
 }
 
 fn cable(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonCable, SceneError> {
@@ -321,7 +350,12 @@ fn cable(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonCable, SceneErro
         None => TendonPretension::Uniform(0.0),
         Some(p) if !p.truthy() => TendonPretension::Uniform(0.0),
         Some(p @ Json::Array(_)) => {
-            let t = nums(p, &o.at("pretension"), None, "a tension (N), or one for each segment")?;
+            let t = nums(
+                p,
+                &o.at("pretension"),
+                None,
+                "a tension (N), or one for each segment",
+            )?;
             if t.len() != segments {
                 return Err(SceneError::new(
                     &o.at("pretension"),
@@ -337,7 +371,9 @@ fn cable(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonCable, SceneErro
         name,
         ea: o.f64("EA")?,
         diameter: o.f64("diameter")?,
-        material: o.string_strict("material")?.unwrap_or_else(|| "default".into()),
+        material: o
+            .string_strict("material")?
+            .unwrap_or_else(|| "default".into()),
         damping: o.f64_or("damping", 0.0)?,
         pretension,
         slack: or_zero(&o, "slack")?,
@@ -351,8 +387,15 @@ fn joint(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonJoint, SceneErro
     let o = Obj::of(v, path, "a joint {body, parent, mu, ...}")?;
     let known = |key: &str, x: Option<&Json>| match x {
         Some(Json::Str(b)) if bodies.contains(&b.as_str()) => Ok(b.clone()),
-        Some(x) => Err(SceneError::value(&o.at(key), x, "the name of a body of the scene")),
-        None => Err(SceneError::missing(&o.at(key), "the name of a body of the scene")),
+        Some(x) => Err(SceneError::value(
+            &o.at(key),
+            x,
+            "the name of a body of the scene",
+        )),
+        None => Err(SceneError::missing(
+            &o.at(key),
+            "the name of a body of the scene",
+        )),
     };
     let body = known("body", o.get("body"))?;
     let parent = match o.get("parent") {
@@ -378,8 +421,8 @@ fn joint(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonJoint, SceneErro
         Some(t) => {
             let what = "[[angle, cap out, cap in], ...], angles increasing, caps >= 0";
             let rows = table(t, &o.at("duty_cap"), 3, what)?;
-            let ok =
-                rows.windows(2).all(|w| w[1][0] - w[0][0] > 0.0) && rows.iter().all(|r| r[1] >= 0.0 && r[2] >= 0.0);
+            let ok = rows.windows(2).all(|w| w[1][0] - w[0][0] > 0.0)
+                && rows.iter().all(|r| r[1] >= 0.0 && r[2] >= 0.0);
             if !ok {
                 return Err(SceneError::value(&o.at("duty_cap"), t, what));
             }
@@ -388,7 +431,11 @@ fn joint(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonJoint, SceneErro
     };
     let drag = or_zero(&o, "drag")?;
     if drag < 0.0 {
-        return Err(SceneError::new(&o.at("drag"), drag.to_string(), "a drag >= 0"));
+        return Err(SceneError::new(
+            &o.at("drag"),
+            drag.to_string(),
+            "a drag >= 0",
+        ));
     }
     Ok(TendonJoint {
         body,
@@ -407,7 +454,11 @@ fn joint(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonJoint, SceneErro
 /// body names (`tendon.validate`, and the types of every field tendon.py
 /// reads).
 pub fn parse_tendons(v: &Json, path: &Path, bodies: &[&str]) -> Result<Tendons, SceneError> {
-    let o = Obj::of(v, path.clone(), "the tendons section {cables, joints, settings}")?;
+    let o = Obj::of(
+        v,
+        path.clone(),
+        "the tendons section {cables, joints, settings}",
+    )?;
     if !o.get("cables").is_some_and(Json::truthy) {
         return Err(SceneError::new(
             &o.at("cables"),
@@ -415,15 +466,30 @@ pub fn parse_tendons(v: &Json, path: &Path, bodies: &[&str]) -> Result<Tendons, 
             "a tendons section with at least one cable",
         ));
     }
-    let cables =
-        o.list("cables", "tendon cables")?.into_iter().map(|(p, c)| cable(c, p, bodies)).collect::<Result<_, _>>()?;
-    let joints = o.list("joints", "joints")?.into_iter().map(|(p, j)| joint(j, p, bodies)).collect::<Result<_, _>>()?;
+    let cables = o
+        .list("cables", "tendon cables")?
+        .into_iter()
+        .map(|(p, c)| cable(c, p, bodies))
+        .collect::<Result<_, _>>()?;
+    let joints = o
+        .list("joints", "joints")?
+        .into_iter()
+        .map(|(p, j)| joint(j, p, bodies))
+        .collect::<Result<_, _>>()?;
     let settings = match o.get("settings") {
-        None => {
-            TendonSettings { step: None, newton_tol: None, newton_max: None, route_check: true, route_interval: 0.0 }
-        }
+        None => TendonSettings {
+            step: None,
+            newton_tol: None,
+            newton_max: None,
+            route_check: true,
+            route_interval: 0.0,
+        },
         Some(s) => {
-            let s = Obj::of(s, o.at("settings"), "the tendon settings {step, newton_tol, ...}")?;
+            let s = Obj::of(
+                s,
+                o.at("settings"),
+                "the tendon settings {step, newton_tol, ...}",
+            )?;
             TendonSettings {
                 // float(st.get("step", STEP)) ...: absent the named default, null refused
                 step: s.f64_strict("step")?,
@@ -434,5 +500,9 @@ pub fn parse_tendons(v: &Json, path: &Path, bodies: &[&str]) -> Result<Tendons, 
             }
         }
     };
-    Ok(Tendons { cables, joints, settings })
+    Ok(Tendons {
+        cables,
+        joints,
+        settings,
+    })
 }

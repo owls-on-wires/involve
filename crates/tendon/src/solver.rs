@@ -50,13 +50,14 @@ use involve_geom::pose::Pose;
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
 use involve_scene::tendons::TendonPretension;
 
-use crate::Error;
 use crate::linalg::{How, newton_dir};
 use crate::model::{Cable, Model};
-use crate::openblas;
+use crate::{Error, openblas};
 
 /// The energy accounts' names, in tendon.npz's order (`ENERGY_KEYS`).
-pub const ENERGY_KEYS: [&str; 8] = ["in", "node", "damp", "slide", "kinetic", "elastic", "start", "balance"];
+pub const ENERGY_KEYS: [&str; 8] = [
+    "in", "node", "damp", "slide", "kinetic", "elastic", "start", "balance",
+];
 
 /// One cable's state at an evaluation (`_evaluate`'s `segs` entry).
 #[derive(Clone, Debug)]
@@ -289,7 +290,13 @@ impl Solver {
         let (geo, poses) = sol.geometry(&sol.q.clone(), true);
         sol.refs = geo.iter().map(|g| g.refs.clone()).collect();
         sol.lay(&geo)?;
-        let (q, v, s, lam, ff) = (sol.q.clone(), sol.v.clone(), sol.s.clone(), sol.lam.clone(), sol.ff.clone());
+        let (q, v, s, lam, ff) = (
+            sol.q.clone(),
+            sol.v.clone(),
+            sol.s.clone(),
+            sol.lam.clone(),
+            sol.ff.clone(),
+        );
         let h = sol.model.h;
         let ev = sol.evaluate(&q, &v, &s, &lam, &ff, h, 0.0, Some((geo, poses)), true)?;
         sol.set_thrust(&ev);
@@ -307,7 +314,11 @@ impl Solver {
         let nq = self.model.nq();
         let mut out = Vec::with_capacity(self.model.cables.len());
         for (ci, c) in self.model.cables.iter().enumerate() {
-            let (refs, warm) = if init { (None, None) } else { (Some(&self.refs[ci][..]), Some(&self.warm[ci][..])) };
+            let (refs, warm) = if init {
+                (None, None)
+            } else {
+                (Some(&self.refs[ci][..]), Some(&self.warm[ci][..]))
+            };
             let cg = route::cable_geometry(&c.nodes, frames, &poses, nq, refs, warm);
             self.warm[ci] = cg.warm.clone();
             out.push(cg);
@@ -328,10 +339,17 @@ impl Solver {
                 TendonPretension::PerSegment(v) => v.clone(),
             };
             if t0.len() != k {
-                return Err(Error::Scene(format!("tendon {}: a pretension for each of its {k} segments", c.name)));
+                return Err(Error::Scene(format!(
+                    "tendon {}: a pretension for each of its {k} segments",
+                    c.name
+                )));
             }
             let ell = &gc.ell;
-            let mut l0: Vec<f64> = ell.iter().zip(&t0).map(|(l, t)| l / (1.0 + t / c.ea)).collect();
+            let mut l0: Vec<f64> = ell
+                .iter()
+                .zip(&t0)
+                .map(|(l, t)| l / (1.0 + t / c.ea))
+                .collect();
             if c.slack != 0.0 {
                 let tot = pairwise_sum(ell);
                 l0 = ell.iter().map(|l| l * (1.0 + c.slack / tot)).collect();
@@ -352,7 +370,11 @@ impl Solver {
                     *v += w0;
                 }
             }
-            c.stot = gc.drums.iter().find(|d| d.k == k).map(|d| sn[k] + d.wound / (1.0 + c.eps_w_at(k)));
+            c.stot = gc
+                .drums
+                .iter()
+                .find(|d| d.k == k)
+                .map(|d| sn[k] + d.wound / (1.0 + c.eps_w_at(k)));
             c.eps0 = ell.iter().zip(&l0).map(|(l, l0)| l / l0 - 1.0).collect();
             s.extend_from_slice(&sn[1..k]);
             c.s_lay = sn;
@@ -366,8 +388,16 @@ impl Solver {
     /// The material coordinate at every node of cable c (`_s_nodes`).
     fn s_nodes(c: &Cable, gc: &CableGeometry, s: &[f64]) -> Vec<f64> {
         let inner: Vec<f64> = c.sidx.iter().map(|&i| s[i]).collect();
-        let start = gc.drums.iter().find(|d| d.k == 0).map(|d| (d.wound, c.eps_w_at(0)));
-        let end = gc.drums.iter().find(|d| d.k == c.k).map(|d| (d.wound, c.eps_w_at(c.k), c.stot.unwrap_or(0.0)));
+        let start = gc
+            .drums
+            .iter()
+            .find(|d| d.k == 0)
+            .map(|d| (d.wound, c.eps_w_at(0)));
+        let end = gc
+            .drums
+            .iter()
+            .find(|d| d.k == c.k)
+            .map(|d| (d.wound, c.eps_w_at(c.k), c.stot.unwrap_or(0.0)));
         route::s_nodes(&inner, start, end, c.s_lay[c.k])
     }
 
@@ -378,7 +408,13 @@ impl Solver {
     /// A motor's torque is the line `stall u - stall / w0 v`, u the duty
     /// (capped by angle, [`Model::duty_at`]); past the driver's
     /// `torque_limit` it is the limit, with no slope in v or q.
-    fn q_ext(&self, q: &[f64], v: &[f64], t: f64, poses: &[Pose]) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
+    fn q_ext(
+        &self,
+        q: &[f64],
+        v: &[f64],
+        t: f64,
+        poses: &[Pose],
+    ) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
         let md = &self.model;
         let nq = md.nq();
         let mut qe = zeros(nq);
@@ -389,7 +425,10 @@ impl Solver {
                 qe[i] += b.mass * dot(md.g, b.frame.axis);
             } else {
                 let d = matvec(&poses[bi].r, b.com);
-                qe[i] += dot(b.frame.axis, involve_geom::num::cross(d, scale(b.mass, md.g)));
+                qe[i] += dot(
+                    b.frame.axis,
+                    involve_geom::num::cross(d, scale(b.mass, md.g)),
+                );
             }
         }
         for ld in &md.loads {
@@ -518,8 +557,14 @@ impl Solver {
             }
             let ell = &gc.ell;
             let eps: Vec<f64> = ell.iter().zip(&l0).map(|(l, l0)| l / l0 - 1.0).collect();
-            let epsd: Vec<f64> =
-                if first { zeros(k) } else { eps.iter().zip(&self.eps_prev[ci]).map(|(e, ep)| (e - ep) / h).collect() };
+            let epsd: Vec<f64> = if first {
+                zeros(k)
+            } else {
+                eps.iter()
+                    .zip(&self.eps_prev[ci])
+                    .map(|(e, ep)| (e - ep) / h)
+                    .collect()
+            };
             let mut p = zeros(k);
             let mut n = zeros(k);
             let mut d = zeros(k);
@@ -538,7 +583,11 @@ impl Solver {
                 d[j] = p[j] - pel;
                 n[j] = pel * (1.0 + eps[j] / 2.0) + d[j] * (1.0 + eps[j]);
                 lam_[j] = ell[j] / l0[j];
-                kk[j] = if act { ea * (1.0 + if first { 0.0 } else { beta / h }) / l0[j] } else { 0.0 };
+                kk[j] = if act {
+                    ea * (1.0 + if first { 0.0 } else { beta / h }) / l0[j]
+                } else {
+                    0.0
+                };
             }
             // the wound cord's rest length: its length over 1 + eps_w
             let dl0 = route::rest_length_dq(gc, &c.eps_w);
@@ -587,27 +636,64 @@ impl Solver {
             // sums; openblas::matmul_tn, rung R.6) - a sum in another order differs in the last
             // bit, and on mk2 that bit decided whether a step converged or was halved
             // (subtracted in place, element by element: the same bits as the product formed first)
-            openblas::matmul_tn_sub(&mut kqq, k, nq, nq, |j, a| gh[j * nq + a], |j, b| kk[j] * gh[j * nq + b]);
+            openblas::matmul_tn_sub(
+                &mut kqq,
+                k,
+                nq,
+                nq,
+                |j, a| gh[j * nq + a],
+                |j, b| kk[j] * gh[j * nq + b],
+            );
             // dPds is zero outside the cable's own nodes' columns (sidx, a contiguous range): with
             // Gh finite, only those columns change (openblas::matmul_tn_sub_cols; rung R.8, a sixth
             // of the product on mk2); a non-finite Gh takes the whole product, NaN for NaN
             let cols = c.sidx.first().map_or(0..0, |&s0| s0..s0 + c.sidx.len());
             debug_assert!(c.sidx.iter().enumerate().all(|(t, &i)| i == cols.start + t));
             if gh.iter().all(|x| x.is_finite()) {
-                openblas::matmul_tn_sub_cols(&mut kqs, k, nq, ns, cols, |j, a| gh[j * nq + a], |j, i| dpds[j * ns + i]);
+                openblas::matmul_tn_sub_cols(
+                    &mut kqs,
+                    k,
+                    nq,
+                    ns,
+                    cols,
+                    |j, a| gh[j * nq + a],
+                    |j, i| dpds[j * ns + i],
+                );
             } else {
-                openblas::matmul_tn_sub(&mut kqs, k, nq, ns, |j, a| gh[j * nq + a], |j, i| dpds[j * ns + i]);
+                openblas::matmul_tn_sub(
+                    &mut kqs,
+                    k,
+                    nq,
+                    ns,
+                    |j, a| gh[j * nq + a],
+                    |j, i| dpds[j * ns + i],
+                );
             }
             // float(np.sum(np.where(eps > 0, EA L0 eps^2 / 2, 0))): NumPy's pairwise sum (rung R.6;
             // a plain running sum differs in the last bit from eight segments on)
             el.clear();
-            el.extend((0..k).map(|j| if eps[j] > 0.0 { ea * l0[j] * eps[j] * eps[j] / 2.0 } else { 0.0 }));
+            el.extend((0..k).map(|j| {
+                if eps[j] > 0.0 {
+                    ea * l0[j] * eps[j] * eps[j] / 2.0
+                } else {
+                    0.0
+                }
+            }));
             u += pairwise_sum(&el);
             for sp in &gc.spans {
                 f3[sp.body_a] = add(f3[sp.body_a], scale(p[sp.j], sp.u));
                 f3[sp.body_b] = sub(f3[sp.body_b], scale(p[sp.j], sp.u));
             }
-            segs.push(Seg { p, dpdq, dpds, n, eps, l0, d, ell: ell.clone() });
+            segs.push(Seg {
+                p,
+                dpdq,
+                dpds,
+                n,
+                eps,
+                l0,
+                d,
+                ell: ell.clone(),
+            });
         }
         let (qe, dqv, qm, dqq) = self.q_ext(q1, v1, t1, &poses);
         for i in 0..nq {
@@ -634,7 +720,11 @@ impl Solver {
             if let Some(pi) = fr.parent {
                 let p = &md.bodies[pi];
                 if let Some(pd) = p.dof() {
-                    jf[i * nq + pd] = if p.is_slide() { -dot(b.frame.axis, p.frame.axis) } else { 0.0 };
+                    jf[i * nq + pd] = if p.is_slide() {
+                        -dot(b.frame.axis, p.frame.axis)
+                    } else {
+                        0.0
+                    };
                 }
             }
             nf[i] = fr.drag;
@@ -693,7 +783,12 @@ impl Solver {
     /// The residual R and Jacobian J (row-major) of a step's unknowns x =
     /// (v_free, s, lam, f) (`_system`); every row in N (or N m).
     fn system(&mut self, x: &[f64], ctx: &Ctx) -> Result<(Vec<f64>, Vec<f64>, Eval), Error> {
-        let (nq, ns, nst, nfr) = (self.model.nq(), self.model.ns, self.model.stops.len(), self.model.fric.len());
+        let (nq, ns, nst, nfr) = (
+            self.model.nq(),
+            self.model.ns,
+            self.model.stops.len(),
+            self.model.fric.len(),
+        );
         let free = &ctx.free;
         let h = ctx.h;
         let nf = free.len();
@@ -719,7 +814,11 @@ impl Solver {
             for (b, &k) in free.iter().enumerate() {
                 // d(-Q)/dv = -h dQ/dq
                 let kv = -h * ev.kqq[i * nq + k];
-                jm[a * n + b] = if a == b { m[i] / h + kv - ev.dqv[i] } else { kv };
+                jm[a * n + b] = if a == b {
+                    m[i] / h + kv - ev.dqv[i]
+                } else {
+                    kv
+                };
             }
             for c in 0..ns {
                 jm[a * n + nf + c] = -ev.kqs[i * ns + c];
@@ -814,7 +913,11 @@ impl Solver {
         }
         // stop rows: min(g - g_ref, gamma_g lam) = 0, in N (GAP_HOLD: a seated stop holds its
         // roundoff gap, g_ref)
-        let mmax = m.iter().cloned().fold(f64::NEG_INFINITY, f64::max).max(1e-12);
+        let mmax = m
+            .iter()
+            .cloned()
+            .fold(f64::NEG_INFINITY, f64::max)
+            .max(1e-12);
         for i in 0..nst {
             let row = nf + ns + i;
             let gam = h * h / mmax;
@@ -833,7 +936,9 @@ impl Solver {
             let row = nf + ns + nst + i;
             let b = &self.model.bodies[self.model.fric[i].body];
             let kf = b.gmass.max(1e-12) / h;
-            let vr: f64 = (0..nq).map(|c| ev.jf[i * nq + c] * v1[c]).fold(0.0, |s, x| s + x);
+            let vr: f64 = (0..nq)
+                .map(|c| ev.jf[i * nq + c] * v1[c])
+                .fold(0.0, |s, x| s + x);
             let tr = ff[i] - kf * vr;
             let nmax = ev.nf[i];
             if !free.iter().any(|&fi| ev.jf[i * nq + fi] != 0.0) {
@@ -871,11 +976,18 @@ impl Solver {
                 _ => None,
             })
             .collect();
-        let hold: Vec<usize> = off.iter().filter(|(_, w)| *w == 0).map(|(i, _)| *i).collect();
+        let hold: Vec<usize> = off
+            .iter()
+            .filter(|(_, w)| *w == 0)
+            .map(|(i, _)| *i)
+            .collect();
         let res = self.solve_held(h, &hold)?;
         if let Some((ev, _)) = &res {
-            let back: Vec<usize> =
-                off.iter().filter(|(i, w)| *w != 0 && ev.v1[*i] * f64::from(*w) < 0.0).map(|(i, _)| *i).collect();
+            let back: Vec<usize> = off
+                .iter()
+                .filter(|(i, w)| *w != 0 && ev.v1[*i] * f64::from(*w) < 0.0)
+                .map(|(i, _)| *i)
+                .collect();
             if !back.is_empty() {
                 let both: Vec<usize> = hold.iter().chain(&back).copied().collect();
                 return self.solve_held(h, &both);
@@ -892,30 +1004,62 @@ impl Solver {
         let nq = self.model.nq();
         // sorted({prescribed and not yet released} | hold)
         let presi: Vec<usize> = (0..nq)
-            .filter(|&i| (self.model.pres[i].is_some() && !self.model.released(i, t1)) || hold.contains(&i))
+            .filter(|&i| {
+                (self.model.pres[i].is_some() && !self.model.released(i, t1)) || hold.contains(&i)
+            })
             .collect();
         let free: Vec<usize> = (0..nq).filter(|i| !presi.contains(i)).collect();
         // a prescribed coordinate at its table's value, a held one where it is
-        let qp: Vec<f64> = presi.iter().map(|&i| self.model.pres[i].as_ref().map_or(self.q[i], |p| p.at(t1))).collect();
+        let qp: Vec<f64> = presi
+            .iter()
+            .map(|&i| self.model.pres[i].as_ref().map_or(self.q[i], |p| p.at(t1)))
+            .collect();
         let mut vp = zeros(nq);
         for (a, &i) in presi.iter().enumerate() {
             vp[i] = (qp[a] - self.q[i]) / h;
         }
-        let gref: Vec<f64> = self.last.g.iter().map(|&g0| if g0.abs() <= GAP_HOLD { g0 } else { 0.0 }).collect();
-        let ctx = Ctx { free, presi, qp, vp, h, t1, gref };
+        let gref: Vec<f64> = self
+            .last
+            .g
+            .iter()
+            .map(|&g0| if g0.abs() <= GAP_HOLD { g0 } else { 0.0 })
+            .collect();
+        let ctx = Ctx {
+            free,
+            presi,
+            qp,
+            vp,
+            h,
+            t1,
+            gref,
+        };
         // The predictor: the last step's rates carried on (velocity at its acceleration, every node
         // sliding at its rate, the stop and friction forces as they were).  A node sliding steadily
         // then starts in its sliding state; from rest (v = v0, ds = 0) the semi-smooth Newton
         // thrashed between stick and the two slides, ~6 iterations a step (rung T.1's tackle).
-        let ratio = if self.h_last != 0.0 { h / self.h_last } else { 0.0 };
-        let mut x: Vec<f64> = ctx.free.iter().map(|&i| self.v[i] + ratio * self.dv[i]).collect();
+        let ratio = if self.h_last != 0.0 {
+            h / self.h_last
+        } else {
+            0.0
+        };
+        let mut x: Vec<f64> = ctx
+            .free
+            .iter()
+            .map(|&i| self.v[i] + ratio * self.dv[i])
+            .collect();
         x.extend(self.s.iter().zip(&self.ds).map(|(s, d)| s + ratio * d));
         x.extend_from_slice(&self.lam);
         x.extend_from_slice(&self.ff);
         let (mut r, mut jm, mut ev) = self.system(&x, &ctx)?;
         for _ in 0..self.model.newton_max {
             self.counters.newton_iters += 1;
-            let rmax = r.iter().fold(0.0f64, |m, v| if v.abs() > m || v.is_nan() { v.abs() } else { m });
+            let rmax = r.iter().fold(0.0f64, |m, v| {
+                if v.abs() > m || v.is_nan() {
+                    v.abs()
+                } else {
+                    m
+                }
+            });
             if rmax < self.model.newton_tol {
                 return Ok(Some((ev, ctx)));
             }
@@ -946,7 +1090,9 @@ impl Solver {
                 }
                 al *= 0.5;
             }
-            let Some((rn, jn, evn)) = trial else { return Ok(None) };
+            let Some((rn, jn, evn)) = trial else {
+                return Ok(None);
+            };
             x = xn;
             r = rn;
             jm = jn;
@@ -989,7 +1135,9 @@ impl Solver {
         let nq = self.model.nq();
         let dq: Vec<f64> = (0..nq).map(|i| ev.q1[i] - self.q[i]).collect();
         // the prescribed coordinates' drive force
-        let drive: Vec<f64> = (0..nq).map(|i| self.model.m[i] * (ev.v1[i] - self.v[i]) / h - ev.qtot[i]).collect();
+        let drive: Vec<f64> = (0..nq)
+            .map(|i| self.model.m[i] * (ev.v1[i] - self.v[i]) / h - ev.qtot[i])
+            .collect();
         // float(drive[presi] @ dq[presi]) + float((Qe + Qm) @ dq): NumPy's 1-D dot, `0. + ddot`
         // (openblas::ddot; rung R.6)
         let dp: Vec<f64> = ctx.presi.iter().map(|&i| drive[i]).collect();
@@ -1005,21 +1153,40 @@ impl Solver {
                 let fk = sg.n[k - 1] - sg.n[k];
                 self.e_node += fk * (ev.s1[i] - self.s[i]);
             }
-            let terms: Vec<f64> = (0..c.k).map(|j| sg.d[j] * sg.l0[j] * (sg.eps[j] - self.eps_prev[ci][j])).collect();
+            let terms: Vec<f64> = (0..c.k)
+                .map(|j| sg.d[j] * sg.l0[j] * (sg.eps[j] - self.eps_prev[ci][j]))
+                .collect();
             self.e_damp += pairwise_sum(&terms);
         }
         let nfr = self.model.fric.len();
         if nfr > 0 {
             let terms: Vec<f64> = (0..nfr)
-                .map(|i| -(ev.ff[i] * (0..nq).map(|c| ev.jf[i * nq + c] * dq[c]).fold(0.0, |s, x| s + x)))
+                .map(|i| {
+                    -(ev.ff[i]
+                        * (0..nq)
+                            .map(|c| ev.jf[i * nq + c] * dq[c])
+                            .fold(0.0, |s, x| s + x))
+                })
                 .collect();
             self.e_slide += pairwise_sum(&terms);
         }
         // the prescribed coordinates' drive force; a motor's own torque where its joint is free
-        let mut df: Vec<f64> = (0..nq).map(|i| if ctx.presi.contains(&i) { drive[i] } else { 0.0 }).collect();
+        let mut df: Vec<f64> = (0..nq)
+            .map(|i| {
+                if ctx.presi.contains(&i) {
+                    drive[i]
+                } else {
+                    0.0
+                }
+            })
+            .collect();
         for i in 0..nq {
             if self.model.motor[i].is_some() {
-                df[i] = if ctx.presi.contains(&i) { drive[i] } else { ev.qm[i] };
+                df[i] = if ctx.presi.contains(&i) {
+                    drive[i]
+                } else {
+                    ev.qm[i]
+                };
             }
         }
         self.drive_force = Some(df);
@@ -1035,7 +1202,13 @@ impl Solver {
         // as _commit calls _set_thrust before self.t += h
         self.set_thrust(&ev);
         self.eps_prev = ev.segs.iter().map(|s| s.eps.clone()).collect();
-        self.refs = self.model.cables.iter().zip(&ev.geo).map(|(c, g)| g.commit_refs(&c.nodes)).collect();
+        self.refs = self
+            .model
+            .cables
+            .iter()
+            .zip(&ev.geo)
+            .map(|(c, g)| g.commit_refs(&c.nodes))
+            .collect();
         self.t += h;
         self.counters.steps += 1;
         self.last = ev;
@@ -1053,7 +1226,13 @@ impl Solver {
 
     /// The kinetic energy (J), `0.5 sum(m v v)`.
     pub fn kinetic(&self) -> f64 {
-        let t: Vec<f64> = self.model.m.iter().zip(&self.v).map(|(m, v)| m * v * v).collect();
+        let t: Vec<f64> = self
+            .model
+            .m
+            .iter()
+            .zip(&self.v)
+            .map(|(m, v)| m * v * v)
+            .collect();
         0.5 * pairwise_sum(&t)
     }
 
@@ -1064,7 +1243,16 @@ impl Solver {
     pub fn energy(&self) -> [f64; 8] {
         let (k, u) = (self.kinetic(), self.last.u);
         let diss = self.e_node + self.e_damp + self.e_slide;
-        [self.e_in, self.e_node, self.e_damp, self.e_slide, k, u, self.e0, self.e_in - (k + u - self.e0) - diss]
+        [
+            self.e_in,
+            self.e_node,
+            self.e_damp,
+            self.e_slide,
+            k,
+            u,
+            self.e0,
+            self.e_in - (k + u - self.e0) - diss,
+        ]
     }
 
     /// Each body's motor torque for the trajectory (`state()`'s
@@ -1086,8 +1274,12 @@ impl Solver {
     /// This instant's tendon arrays (`tstate`).
     pub fn tstate(&self) -> TState {
         let ev = &self.last;
-        let cat =
-            |f: &dyn Fn(&Seg) -> &Vec<f64>| ev.segs.iter().flat_map(|s| f(s).iter().cloned()).collect::<Vec<f64>>();
+        let cat = |f: &dyn Fn(&Seg) -> &Vec<f64>| {
+            ev.segs
+                .iter()
+                .flat_map(|s| f(s).iter().cloned())
+                .collect::<Vec<f64>>()
+        };
         TState {
             t: self.t,
             q: self.q.clone(),
@@ -1097,9 +1289,20 @@ impl Solver {
             tension: cat(&|s| &s.p),
             length: cat(&|s| &s.ell),
             rest: cat(&|s| &s.l0),
-            theta: ev.geo.iter().flat_map(|g| g.theta.iter().cloned()).collect(),
-            wound: ev.geo.iter().flat_map(|g| g.drums.iter().map(|d| d.wound)).collect(),
-            drive: self.drive_force.clone().unwrap_or_else(|| zeros(self.model.nq())),
+            theta: ev
+                .geo
+                .iter()
+                .flat_map(|g| g.theta.iter().cloned())
+                .collect(),
+            wound: ev
+                .geo
+                .iter()
+                .flat_map(|g| g.drums.iter().map(|d| d.wound))
+                .collect(),
+            drive: self
+                .drive_force
+                .clone()
+                .unwrap_or_else(|| zeros(self.model.nq())),
             stop_force: self.lam.clone(),
             stop_gap: ev.g.clone(),
             friction: self.ff.clone(),

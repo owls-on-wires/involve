@@ -33,7 +33,11 @@ fn printable(c: char) -> bool {
 /// single quote and no double one, `\\`, `\t`, `\n`, `\r`, `\xhh` for the
 /// other controls, `\xhh` / `\uhhhh` / `\Uhhhhhhhh` for what is not printable.
 pub fn str_repr(s: &str) -> String {
-    let quote = if s.contains('\'') && !s.contains('"') { '"' } else { '\'' };
+    let quote = if s.contains('\'') && !s.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
     let mut out = String::with_capacity(s.len() + 2);
     out.push(quote);
     for c in s.chars() {
@@ -70,16 +74,26 @@ pub fn json_repr(v: &Json) -> String {
             if x.is_nan() {
                 "nan".into()
             } else if x.is_infinite() {
-                if *x > 0.0 { "inf".into() } else { "-inf".into() }
+                if *x > 0.0 {
+                    "inf".into()
+                } else {
+                    "-inf".into()
+                }
             } else {
                 py_float_repr(*x)
             }
         }
         Json::Str(s) => str_repr(s),
-        Json::Array(a) => format!("[{}]", a.iter().map(json_repr).collect::<Vec<_>>().join(", ")),
+        Json::Array(a) => format!(
+            "[{}]",
+            a.iter().map(json_repr).collect::<Vec<_>>().join(", ")
+        ),
         Json::Object(o) => format!(
             "{{{}}}",
-            o.iter().map(|(k, x)| format!("{}: {}", str_repr(k), json_repr(x))).collect::<Vec<_>>().join(", ")
+            o.iter()
+                .map(|(k, x)| format!("{}: {}", str_repr(k), json_repr(x)))
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
     }
 }
@@ -111,7 +125,11 @@ fn digits_with_underscores(s: &str) -> Option<String> {
 fn int_json(neg: bool, digits: &str) -> Json {
     let d = digits.trim_start_matches('0');
     let d = if d.is_empty() { "0" } else { d };
-    let text = if neg && d != "0" { format!("-{d}") } else { d.to_string() };
+    let text = if neg && d != "0" {
+        format!("-{d}")
+    } else {
+        d.to_string()
+    };
     match text.parse::<i64>() {
         Ok(i) => Json::Int(i),
         Err(_) => Json::BigInt(text),
@@ -159,7 +177,11 @@ pub fn py_float(s: &str) -> Option<f64> {
             Some(k) => (&mant[..k], Some(&mant[k + 1..])),
             None => (mant, None),
         };
-        let ip = if ip.is_empty() { String::new() } else { digits_with_underscores(ip)? };
+        let ip = if ip.is_empty() {
+            String::new()
+        } else {
+            digits_with_underscores(ip)?
+        };
         let fp = match fp {
             Some("") | None => String::new(),
             Some(f) => digits_with_underscores(f)?,
@@ -167,7 +189,11 @@ pub fn py_float(s: &str) -> Option<f64> {
         if ip.is_empty() && fp.is_empty() {
             return None;
         }
-        let mut text = format!("{}.{}", if ip.is_empty() { "0" } else { &ip }, if fp.is_empty() { "0" } else { &fp });
+        let mut text = format!(
+            "{}.{}",
+            if ip.is_empty() { "0" } else { &ip },
+            if fp.is_empty() { "0" } else { &fp }
+        );
         if let Some(e) = exp {
             let (en, eb) = match e.as_bytes().first() {
                 Some(b'-') => ("-", &e[1..]),
@@ -224,7 +250,12 @@ mod tests {
         assert_eq!(str_repr("é/x"), "'é/x'");
         assert_eq!(str_repr("a\0b\nc\\"), "'a\\x00b\\nc\\\\'");
         assert_eq!(str_repr("\u{a0}\u{2028}"), "'\\xa0\\u2028'");
-        let v = Json::Array(vec![Json::Str("A".into()), Json::Null, Json::Float(1.0), Json::Int(2)]);
+        let v = Json::Array(vec![
+            Json::Str("A".into()),
+            Json::Null,
+            Json::Float(1.0),
+            Json::Int(2),
+        ]);
         assert_eq!(json_repr(&v), "['A', None, 1.0, 2]");
     }
 

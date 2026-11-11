@@ -28,15 +28,23 @@ fn index() -> Option<(PathBuf, PathBuf, Json)> {
     let (root, dir) = common::oracle()?;
     let p = dir.join("index.json");
     let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-    Some((root, dir, json::loads(&text).expect("the oracle's index is JSON")))
+    Some((
+        root,
+        dir,
+        json::loads(&text).expect("the oracle's index is JSON"),
+    ))
 }
 
 fn s<'a>(v: &'a Json, k: &str) -> &'a str {
-    v.get(k).and_then(Json::as_str).unwrap_or_else(|| panic!("index field {k}"))
+    v.get(k)
+        .and_then(Json::as_str)
+        .unwrap_or_else(|| panic!("index field {k}"))
 }
 
 fn n(v: &Json, k: &str) -> u64 {
-    v.get(k).and_then(Json::as_f64).unwrap_or_else(|| panic!("index field {k}")) as u64
+    v.get(k)
+        .and_then(Json::as_f64)
+        .unwrap_or_else(|| panic!("index field {k}")) as u64
 }
 
 /// The oracle was made from this very file: same size and mtime, or, when
@@ -47,7 +55,12 @@ fn fresh(root: &Path, row: &Json) -> Result<(), String> {
     let p = root.join(s(row, "source"));
     let p = p.to_str().expect("a UTF-8 path");
     let m = std::fs::metadata(p).map_err(|e| format!("{p}: gone ({e})"))?;
-    let mtime = m.modified().unwrap().duration_since(UNIX_EPOCH).unwrap().as_nanos() as u64;
+    let mtime = m
+        .modified()
+        .unwrap()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos() as u64;
     // mtime_ns as a JSON int: exact in i64; compared to the microsecond, as f64 would round it
     let want = match row.get("mtime_ns") {
         Some(Json::Int(i)) => *i as u64,
@@ -61,14 +74,18 @@ fn fresh(root: &Path, row: &Json) -> Result<(), String> {
         let mut h = common::Sha256::default();
         h.update(&bytes);
         if row.get("sha256").and_then(Json::as_str) != Some(h.hex().as_str()) {
-            return Err(format!("{p}: changed since the oracle was made (its content)"));
+            return Err(format!(
+                "{p}: changed since the oracle was made (its content)"
+            ));
         }
     }
     Ok(())
 }
 
 fn walk(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let p = e.path();
         let ft = e.file_type().unwrap();
@@ -106,7 +123,10 @@ fn python_field(kind: &str, msg: &str) -> String {
     if let Some(i) = msg.find(": guide ")
         && msg.contains(": kind ")
     {
-        let k: String = msg[i + 8..].chars().take_while(char::is_ascii_digit).collect();
+        let k: String = msg[i + 8..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
         return format!("guides[{k}]");
     }
     if msg.starts_with("tendon ") {
@@ -117,7 +137,9 @@ fn python_field(kind: &str, msg: &str) -> String {
 
 #[test]
 fn every_scene_as_python_reads_and_writes_it() {
-    let Some((root, dir, idx)) = index() else { return };
+    let Some((root, dir, idx)) = index() else {
+        return;
+    };
     let rows = match idx.get("scenes") {
         Some(Json::Array(a)) => a,
         _ => panic!("index: scenes"),
@@ -145,7 +167,10 @@ fn every_scene_as_python_reads_and_writes_it() {
         .map(|p| p.strip_prefix(&root).unwrap().display().to_string())
         .collect();
     let listed: BTreeSet<String> = rows.iter().map(|r| s(r, "source").to_string()).collect();
-    assert_eq!(on_disk, listed, "the scenes under the oracle's roots are not the ones it lists");
+    assert_eq!(
+        on_disk, listed,
+        "the scenes under the oracle's roots are not the ones it lists"
+    );
 
     let t0 = Instant::now();
     let (mut same, mut refused, mut bytes) = (0, 0, 0usize);
@@ -160,8 +185,11 @@ fn every_scene_as_python_reads_and_writes_it() {
                 let text = scene.to_json();
                 bytes += text.len();
                 if text != want {
-                    let at =
-                        text.bytes().zip(want.bytes()).position(|(a, b)| a != b).unwrap_or(text.len().min(want.len()));
+                    let at = text
+                        .bytes()
+                        .zip(want.bytes())
+                        .position(|(a, b)| a != b)
+                        .unwrap_or(text.len().min(want.len()));
                     let lo = at.saturating_sub(80);
                     failures.push(format!(
                         "{src}: written differently from Python at byte {at}:\n  rust:   {:?}\n  python: {:?}",
@@ -173,15 +201,22 @@ fn every_scene_as_python_reads_and_writes_it() {
                 // what Python wrote reads back to itself (the written form is a fixed point)
                 match Scene::parse(&want, Some(PathBuf::from(src))) {
                     Ok(again) if again.to_json() == want => {}
-                    Ok(_) => failures.push(format!("{src}: Python's written form does not write back to itself")),
-                    Err(e) => failures.push(format!("{src}: Python's written form is refused: {e}")),
+                    Ok(_) => failures.push(format!(
+                        "{src}: Python's written form does not write back to itself"
+                    )),
+                    Err(e) => {
+                        failures.push(format!("{src}: Python's written form is refused: {e}"))
+                    }
                 }
                 same += 1;
             }
-            (Some(Json::Str(_)), Err(e)) => failures.push(format!("{src}: Python loads it, Rust refuses: {e}")),
-            (_, Ok(_)) => {
-                failures.push(format!("{src}: Python refuses it ({}), Rust loads it", r.get("error").unwrap().brief()))
+            (Some(Json::Str(_)), Err(e)) => {
+                failures.push(format!("{src}: Python loads it, Rust refuses: {e}"))
             }
+            (_, Ok(_)) => failures.push(format!(
+                "{src}: Python refuses it ({}), Rust loads it",
+                r.get("error").unwrap().brief()
+            )),
             (_, Err(e)) => {
                 let er = r.get("error").unwrap();
                 let field = python_field(s(er, "type"), s(er, "message"));
@@ -202,13 +237,23 @@ fn every_scene_as_python_reads_and_writes_it() {
         bytes as f64 / 1e6,
         t0.elapsed().as_secs_f64()
     );
-    assert!(failures.is_empty(), "{} scene(s) differ from Python:\n{}", failures.len(), failures.join("\n"));
-    assert!(same > 400 && refused > 0, "the oracle covers too little: {same} loaded, {refused} refused");
+    assert!(
+        failures.is_empty(),
+        "{} scene(s) differ from Python:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert!(
+        same > 400 && refused > 0,
+        "the oracle covers too little: {same} loaded, {refused} refused"
+    );
 }
 
 #[test]
 fn every_mesh_as_trimesh_loads_it() {
-    let Some((root, _, idx)) = index() else { return };
+    let Some((root, _, idx)) = index() else {
+        return;
+    };
     let rows = match idx.get("meshes") {
         Some(Json::Array(a)) if !a.is_empty() => a,
         _ => panic!("the oracle has no meshes"),
@@ -245,9 +290,18 @@ fn every_mesh_as_trimesh_loads_it() {
                 hf.update(&(*i as i64).to_le_bytes());
             }
         }
-        let got = (m.vertices.len() as u64, m.faces.len() as u64, hv.hex(), hf.hex());
-        let want =
-            (n(r, "vertices"), n(r, "faces"), s(r, "vertices_sha256").to_string(), s(r, "faces_sha256").to_string());
+        let got = (
+            m.vertices.len() as u64,
+            m.faces.len() as u64,
+            hv.hex(),
+            hf.hex(),
+        );
+        let want = (
+            n(r, "vertices"),
+            n(r, "faces"),
+            s(r, "vertices_sha256").to_string(),
+            s(r, "faces_sha256").to_string(),
+        );
         if got != want {
             failures.push(format!("{}: rust {got:?}, trimesh {want:?}", src.display()));
         }
@@ -258,5 +312,10 @@ fn every_mesh_as_trimesh_loads_it() {
         bytes as f64 / 1e6,
         t0.elapsed().as_secs_f64()
     );
-    assert!(failures.is_empty(), "{} mesh(es) differ from trimesh:\n{}", failures.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} mesh(es) differ from trimesh:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }

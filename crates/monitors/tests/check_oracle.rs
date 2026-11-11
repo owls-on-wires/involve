@@ -35,7 +35,10 @@ fn oracle() -> Option<(PathBuf, Json)> {
 /// sum_i bits_i * (i * 0x9E3779B97F4A7C15 + 1) mod 2^64 (the oracle's digest).
 fn digest(v: impl IntoIterator<Item = f64>) -> u64 {
     v.into_iter().enumerate().fold(0u64, |acc, (i, x)| {
-        acc.wrapping_add(x.to_bits().wrapping_mul((i as u64).wrapping_mul(0x9E3779B97F4A7C15).wrapping_add(1)))
+        acc.wrapping_add(
+            x.to_bits()
+                .wrapping_mul((i as u64).wrapping_mul(0x9e3779b97f4a7c15).wrapping_add(1)),
+        )
     })
 }
 
@@ -46,23 +49,34 @@ fn want_u64(j: &Json, k: &str) -> u64 {
 #[test]
 fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
     let Some((root, ix)) = oracle() else { return };
-    let Some(Json::Array(scenes)) = ix.get("scenes") else { panic!("index.json: no scenes") };
+    let Some(Json::Array(scenes)) = ix.get("scenes") else {
+        panic!("index.json: no scenes")
+    };
     assert!(!scenes.is_empty());
     let (mut n_guides, mut n_cables, mut n_events) = (0, 0, 0);
     for e in scenes {
         let path = root.join(e.get("path").and_then(Json::as_str).expect("path"));
         let path = path.to_str().expect("a UTF-8 path");
         let md = std::fs::metadata(path).unwrap_or_else(|err| panic!("{path}: {err}"));
-        let mtime = md.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
-        let (size, mt) =
-            (e.get("size").and_then(Json::as_f64).unwrap(), e.get("mtime").and_then(Json::as_f64).unwrap());
+        let mtime = md
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64();
+        let (size, mt) = (
+            e.get("size").and_then(Json::as_f64).unwrap(),
+            e.get("mtime").and_then(Json::as_f64).unwrap(),
+        );
         assert!(
             md.len() as f64 == size && (mtime - mt).abs() < 1e-5,
             "{path}: not the scene the check oracle describes (tools/check_reference.sh)"
         );
         let sc = Scene::load(path).unwrap_or_else(|err| panic!("{path}: {err}"));
         // the samples of every guide, to the bit
-        let Some(Json::Array(gs)) = e.get("guides") else { panic!("guides") };
+        let Some(Json::Array(gs)) = e.get("guides") else {
+            panic!("guides")
+        };
         let mut k = 0;
         for b in &sc.bodies {
             for (i, g) in b.guides.iter().enumerate() {
@@ -73,31 +87,61 @@ fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
                 let sp = sc.solver.spacing;
                 let defl = sc.mesh_deflection.unwrap();
                 let r = curvature_radius(&cg);
-                let step = if r.is_finite() { sp.min((8.0 * r * defl).powf(0.5)) } else { sp };
-                let along =
-                    (cg.code == involve_monitors::guides::Code::Helix).then(|| sp.min((8.0 * cg.r * defl).powf(0.5)));
+                let step = if r.is_finite() {
+                    sp.min((8.0 * r * defl).powf(0.5))
+                } else {
+                    sp
+                };
+                let along = (cg.code == involve_monitors::guides::Code::Helix)
+                    .then(|| sp.min((8.0 * cg.r * defl).powf(0.5)));
                 let (x, n) = sample(&cg, step, along).unwrap();
                 let what = format!("{path}: body {} guide {i} ({})", b.name, g.kind());
-                assert_eq!(x.len() as f64, w.get("n").and_then(Json::as_f64).unwrap(), "{what}: sample count");
+                assert_eq!(
+                    x.len() as f64,
+                    w.get("n").and_then(Json::as_f64).unwrap(),
+                    "{what}: sample count"
+                );
                 if let Some(Json::Array(f)) = w.get("first") {
                     let f: Vec<f64> = f.iter().map(|v| v.as_f64().unwrap()).collect();
                     assert_eq!(x[0].to_vec(), f, "{what}: first sample");
                 }
-                assert_eq!(digest(x.iter().flatten().copied()), want_u64(w, "x"), "{what}: the samples' bits");
-                assert_eq!(digest(n.iter().flatten().copied()), want_u64(w, "nrm"), "{what}: the normals' bits");
+                assert_eq!(
+                    digest(x.iter().flatten().copied()),
+                    want_u64(w, "x"),
+                    "{what}: the samples' bits"
+                );
+                assert_eq!(
+                    digest(n.iter().flatten().copied()),
+                    want_u64(w, "nrm"),
+                    "{what}: the normals' bits"
+                );
                 n_guides += 1;
             }
         }
         assert_eq!(k, gs.len(), "{path}: guide count");
         // the particles of every particle cable, to the bit
-        let Some(Json::Array(cs)) = e.get("cables") else { panic!("cables") };
+        let Some(Json::Array(cs)) = e.get("cables") else {
+            panic!("cables")
+        };
         assert_eq!(cs.len(), sc.cables.len());
         for (c, w) in sc.cables.iter().zip(cs) {
             let (x, s, r) = particles(&sc, c);
             let what = format!("{path}: cable {}", c.name);
-            assert_eq!(x.len() as f64, w.get("n").and_then(Json::as_f64).unwrap(), "{what}: particle count");
-            assert_eq!(digest(x.iter().flatten().copied()), want_u64(w, "x"), "{what}: positions");
-            assert_eq!(digest(s.iter().copied()), want_u64(w, "s"), "{what}: arc positions");
+            assert_eq!(
+                x.len() as f64,
+                w.get("n").and_then(Json::as_f64).unwrap(),
+                "{what}: particle count"
+            );
+            assert_eq!(
+                digest(x.iter().flatten().copied()),
+                want_u64(w, "x"),
+                "{what}: positions"
+            );
+            assert_eq!(
+                digest(s.iter().copied()),
+                want_u64(w, "s"),
+                "{what}: arc positions"
+            );
             assert_eq!(digest(r.iter().copied()), want_u64(w, "r"), "{what}: radii");
             n_cables += 1;
         }
@@ -105,7 +149,11 @@ fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
         let t0 = std::time::Instant::now();
         let pi = path_invalid(&sc).unwrap();
         let t_pi = t0.elapsed().as_secs_f64();
-        assert_eq!(events_csv(&pi), e.get("path_invalid").and_then(Json::as_str).unwrap(), "{path}: path_invalid");
+        assert_eq!(
+            events_csv(&pi),
+            e.get("path_invalid").and_then(Json::as_str).unwrap(),
+            "{path}: path_invalid"
+        );
         let py = e.get("seconds").unwrap();
         let py_pi = py.get("path_invalid").and_then(Json::as_f64).unwrap();
         n_events += pi.len();
@@ -128,12 +176,23 @@ fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
                     .skip(1)
                     .map(|l| {
                         let f: Vec<&str> = l.splitn(4, ',').collect();
-                        let guide = f[3].trim_matches('"').split(' ').next().unwrap_or("").to_string();
+                        let guide = f[3]
+                            .trim_matches('"')
+                            .split(' ')
+                            .next()
+                            .unwrap_or("")
+                            .to_string();
                         (f[2].to_string(), guide)
                     })
                     .collect();
                 for ev in &go {
-                    let key = (ev.place(), format!("guide={}", ev.get("guide").map(|v| v.text()).unwrap_or_default()));
+                    let key = (
+                        ev.place(),
+                        format!(
+                            "guide={}",
+                            ev.get("guide").map(|v| v.text()).unwrap_or_default()
+                        ),
+                    );
                     assert!(
                         refused_by_python.contains(&key),
                         "{path}: Involve refuses {key:?}, which Python's stricter rule passed: {}",
@@ -154,7 +213,10 @@ fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
                 }
                 n_events += go.len();
             }
-            None => println!("{path}: path_invalid {} events in {t_pi:.2} s (Python {py_pi:.1} s)", pi.len()),
+            None => println!(
+                "{path}: path_invalid {} events in {t_pi:.2} s (Python {py_pi:.1} s)",
+                pi.len()
+            ),
         }
     }
     println!(

@@ -18,7 +18,8 @@ pub fn write(path: &Path, arrays: &[(&str, Array)]) -> std::io::Result<()> {
         .compression_method(zip::CompressionMethod::Deflated)
         .last_modified_time(zip::DateTime::default());
     for (name, a) in arrays {
-        zw.start_file(format!("{name}.npy"), opts).map_err(std::io::Error::other)?;
+        zw.start_file(format!("{name}.npy"), opts)
+            .map_err(std::io::Error::other)?;
         zw.write_all(&to_bytes(a))?;
     }
     let mut inner = zw.finish().map_err(std::io::Error::other)?;

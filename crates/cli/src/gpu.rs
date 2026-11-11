@@ -66,8 +66,17 @@ impl Probe {
     /// The one line `involve version` prints after "gpu: ".
     pub fn line(&self) -> String {
         match self {
-            Probe::Adapter { name, backend, device_type, driver } => {
-                let drv = if driver.is_empty() { String::new() } else { format!(", {driver}") };
+            Probe::Adapter {
+                name,
+                backend,
+                device_type,
+                driver,
+            } => {
+                let drv = if driver.is_empty() {
+                    String::new()
+                } else {
+                    format!(", {driver}")
+                };
                 format!("{name} ({backend}, {device_type}{drv})")
             }
             Probe::None { reason } => format!("none, CPU ({reason})"),
@@ -82,14 +91,19 @@ pub const NO_PROBE: &str = "this static build has no GPU probe: a statically lin
 /// The probe of a build without the `gpu` feature: always none, saying why.
 #[cfg(not(feature = "gpu"))]
 pub fn probe() -> Probe {
-    Probe::None { reason: NO_PROBE.into() }
+    Probe::None {
+        reason: NO_PROBE.into(),
+    }
 }
 
 /// The probe on the backends Involve is built with (Vulkan, Metal, DX12),
 /// bounded by [`PROBE_TIMEOUT`].
 #[cfg(feature = "gpu")]
 pub fn probe() -> Probe {
-    probe_with(wgpu::Backends::VULKAN | wgpu::Backends::METAL | wgpu::Backends::DX12, PROBE_TIMEOUT)
+    probe_with(
+        wgpu::Backends::VULKAN | wgpu::Backends::METAL | wgpu::Backends::DX12,
+        PROBE_TIMEOUT,
+    )
 }
 
 /// The probe on `backends`, in a thread of its own so that a panic or a
@@ -99,13 +113,17 @@ pub fn probe() -> Probe {
 #[cfg(feature = "gpu")]
 pub fn probe_with(backends: wgpu::Backends, timeout: Duration) -> Probe {
     let (tx, rx) = mpsc::channel();
-    let spawned = thread::Builder::new().name("gpu-probe".into()).spawn(move || {
-        let r = std::panic::catch_unwind(|| find_adapter(backends));
-        // the receiver may have given up (timeout): nothing to report then
-        let _ = tx.send(r);
-    });
+    let spawned = thread::Builder::new()
+        .name("gpu-probe".into())
+        .spawn(move || {
+            let r = std::panic::catch_unwind(|| find_adapter(backends));
+            // the receiver may have given up (timeout): nothing to report then
+            let _ = tx.send(r);
+        });
     if let Err(e) = spawned {
-        return Probe::None { reason: format!("the probe thread did not start: {e}") };
+        return Probe::None {
+            reason: format!("the probe thread did not start: {e}"),
+        };
     }
     match rx.recv_timeout(timeout) {
         Ok(Ok(p)) => p,
@@ -115,16 +133,22 @@ pub fn probe_with(backends: wgpu::Backends, timeout: Duration) -> Probe {
                 .cloned()
                 .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
                 .unwrap_or_else(|| "a panic".to_string());
-            Probe::None { reason: format!("the driver probe failed: {msg}") }
+            Probe::None {
+                reason: format!("the driver probe failed: {msg}"),
+            }
         }
-        Err(_) => Probe::None { reason: format!("no answer from the driver in {} s", timeout.as_secs()) },
+        Err(_) => Probe::None {
+            reason: format!("no answer from the driver in {} s", timeout.as_secs()),
+        },
     }
 }
 
 #[cfg(feature = "gpu")]
 fn find_adapter(backends: wgpu::Backends) -> Probe {
     if backends.is_empty() {
-        return Probe::None { reason: "no GPU backend enabled".into() };
+        return Probe::None {
+            reason: "no GPU backend enabled".into(),
+        };
     }
     // Not new_without_display_handle_from_env: WGPU_BACKEND and the like
     // would let the environment change what `involve version` reports.
@@ -140,8 +164,11 @@ fn find_adapter(backends: wgpu::Backends) -> Probe {
     match block_on(instance.request_adapter(&req)) {
         Ok(a) => {
             let i = a.get_info();
-            let driver =
-                [i.driver.trim(), i.driver_info.trim()].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>();
+            let driver = [i.driver.trim(), i.driver_info.trim()]
+                .iter()
+                .filter(|s| !s.is_empty())
+                .cloned()
+                .collect::<Vec<_>>();
             Probe::Adapter {
                 name: i.name,
                 backend: format!("{:?}", i.backend),
@@ -149,16 +176,20 @@ fn find_adapter(backends: wgpu::Backends) -> Probe {
                 driver: driver.join(" "),
             }
         }
-        Err(e) => Probe::None { reason: format!("no adapter on {}: {e}", names(backends)) },
+        Err(e) => Probe::None {
+            reason: format!("no adapter on {}: {e}", names(backends)),
+        },
     }
 }
 
 #[cfg(feature = "gpu")]
 fn names(b: wgpu::Backends) -> String {
     let mut v = Vec::new();
-    for (flag, n) in
-        [(wgpu::Backends::VULKAN, "Vulkan"), (wgpu::Backends::METAL, "Metal"), (wgpu::Backends::DX12, "DX12")]
-    {
+    for (flag, n) in [
+        (wgpu::Backends::VULKAN, "Vulkan"),
+        (wgpu::Backends::METAL, "Metal"),
+        (wgpu::Backends::DX12, "DX12"),
+    ] {
         if b.contains(flag) {
             v.push(n);
         }

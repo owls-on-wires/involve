@@ -17,41 +17,70 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
     for e in rd {
         let e = e.unwrap_or_else(|err| panic!("{}: {err}", dir.display()));
         let p = e.path();
-        let ft = e.file_type().unwrap_or_else(|err| panic!("{}: {err}", p.display()));
+        let ft = e
+            .file_type()
+            .unwrap_or_else(|err| panic!("{}: {err}", p.display()));
         if ft.is_dir() {
             walk(root, &p, out);
         } else {
             let rel = p.strip_prefix(root).expect("under the root");
-            out.push(rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"));
+            out.push(
+                rel.components()
+                    .map(|c| c.as_os_str().to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/"),
+            );
         }
     }
 }
 
 #[test]
 fn the_reference_set_is_the_manifests() {
-    let Some(root) = involve_testkit::reference("the golden check") else { return };
-    let text = std::fs::read_to_string(involve_testkit::manifest_path()).expect("tests/reference_manifest.json");
+    let Some(root) = involve_testkit::reference("the golden check") else {
+        return;
+    };
+    let text = std::fs::read_to_string(involve_testkit::manifest_path())
+        .expect("tests/reference_manifest.json");
     let m = loads(&text).expect("the manifest is JSON");
-    let Some(Json::Object(files)) = m.get("files") else { panic!("the manifest has no files") };
+    let Some(Json::Object(files)) = m.get("files") else {
+        panic!("the manifest has no files")
+    };
     let want: BTreeMap<&str, (u64, &str)> = files
         .iter()
         .map(|(k, v)| {
             let size = v.get("size").and_then(Json::as_f64).expect("size") as u64;
-            (k.as_str(), (size, v.get("sha256").and_then(Json::as_str).expect("sha256")))
+            (
+                k.as_str(),
+                (
+                    size,
+                    v.get("sha256").and_then(Json::as_str).expect("sha256"),
+                ),
+            )
         })
         .collect();
     let mut have = Vec::new();
     walk(&root, &root, &mut have);
     have.sort();
-    let missing: Vec<&&str> = want.keys().filter(|k| have.binary_search(&k.to_string()).is_err()).collect();
-    let extra: Vec<&String> = have.iter().filter(|k| !want.contains_key(k.as_str())).collect();
+    let missing: Vec<&&str> = want
+        .keys()
+        .filter(|k| have.binary_search(&k.to_string()).is_err())
+        .collect();
+    let extra: Vec<&String> = have
+        .iter()
+        .filter(|k| !want.contains_key(k.as_str()))
+        .collect();
     assert!(
         missing.is_empty(),
         "{} files of the manifest missing, first {:?}",
         missing.len(),
         &missing[..missing.len().min(5)]
     );
-    assert!(extra.is_empty(), "{} files not in the manifest, first {:?}", extra.len(), &extra[..extra.len().min(5)]);
+    assert!(
+        extra.is_empty(),
+        "{} files not in the manifest, first {:?}",
+        extra.len(),
+        &extra[..extra.len().min(5)]
+    );
     // digested on every core: 3 GB, seconds
     let names: Vec<&str> = want.keys().copied().collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -64,15 +93,25 @@ fn the_reference_set_is_the_manifests() {
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     let Some(name) = names.get(i) else { break };
                     let (size, sha) = want[name];
-                    let data = std::fs::read(root.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+                    let data =
+                        std::fs::read(root.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
                     if data.len() as u64 != size || involve_testkit::sha256(&data) != sha {
-                        bad.lock().expect("no panic holds it").push((*name).to_string());
+                        bad.lock()
+                            .expect("no panic holds it")
+                            .push((*name).to_string());
                     }
                 }
             });
         }
     });
     let bad = bad.into_inner().expect("no panic holds it");
-    assert!(bad.is_empty(), "{} files differ from the manifest (size or sha256): {bad:?}", bad.len());
-    println!("the reference set is the manifest's: {} files, every size and sha256 equal", names.len());
+    assert!(
+        bad.is_empty(),
+        "{} files differ from the manifest (size or sha256): {bad:?}",
+        bad.len()
+    );
+    println!(
+        "the reference set is the manifest's: {} files, every size and sha256 equal",
+        names.len()
+    );
 }

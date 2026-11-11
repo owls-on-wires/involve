@@ -70,7 +70,10 @@ impl fmt::Display for StlError {
 impl std::error::Error for StlError {}
 
 fn err(message: impl Into<String>) -> StlError {
-    StlError { file: None, message: message.into() }
+    StlError {
+        file: None,
+        message: message.into(),
+    }
 }
 
 /// `trimesh.tol.merge`'s digits: vertices are one when they agree to 1e-8
@@ -86,8 +89,10 @@ const FACE: usize = 50;
 pub fn load_stl(path: impl AsRef<Path>) -> Result<Mesh, StlError> {
     let path = path.as_ref();
     let shown = path.display().to_string();
-    let bytes = std::fs::read(path)
-        .map_err(|e| StlError { file: Some(shown.clone()), message: format!("could not be read: {e}") })?;
+    let bytes = std::fs::read(path).map_err(|e| StlError {
+        file: Some(shown.clone()),
+        message: format!("could not be read: {e}"),
+    })?;
     read_stl(&bytes).map_err(|mut e| {
         e.file = Some(shown);
         e
@@ -113,7 +118,9 @@ fn read_binary(data: &[u8], n: usize) -> Mesh {
     for k in 0..n {
         let f = &data[k * FACE + 12..k * FACE + 48];
         for c in 0..3 {
-            let x = |j: usize| f32::from_le_bytes(f[12 * c + 4 * j..12 * c + 4 * j + 4].try_into().unwrap()) as f64;
+            let x = |j: usize| {
+                f32::from_le_bytes(f[12 * c + 4 * j..12 * c + 4 * j + 4].try_into().unwrap()) as f64
+            };
             v.push([x(0), x(1), x(2)]);
         }
     }
@@ -125,7 +132,10 @@ fn find(h: &[u8], needle: &[u8], start: usize) -> Option<usize> {
     if start > h.len() {
         return None;
     }
-    h[start..].windows(needle.len()).position(|w| w == needle).map(|i| i + start)
+    h[start..]
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .map(|i| i + start)
 }
 
 fn read_ascii(bytes: &[u8]) -> Result<Mesh, StlError> {
@@ -138,7 +148,9 @@ fn read_ascii(bytes: &[u8]) -> Result<Mesh, StlError> {
     for _ in 0..low.len() {
         let start = find(low, b"solid", position);
         let end = find(low, b"endsolid", position);
-        let (Some(s), Some(e)) = (start, end) else { break };
+        let (Some(s), Some(e)) = (start, end) else {
+            break;
+        };
         position = e + "endsolid".len();
         if s > e {
             return Err(err("`endsolid` precedes `solid`"));
@@ -150,23 +162,30 @@ fn read_ascii(bytes: &[u8]) -> Result<Mesh, StlError> {
         for piece in solid.split("vertex").skip(1) {
             let line = match piece.find('\n') {
                 Some(i) => &piece[..i],
-                None => &piece[..piece.len().saturating_sub(piece.chars().last().map_or(0, char::len_utf8))],
+                None => {
+                    &piece[..piece
+                        .len()
+                        .saturating_sub(piece.chars().last().map_or(0, char::len_utf8))]
+                }
             };
             for tok in line.split_ascii_whitespace() {
-                nums.push(
-                    tok.parse::<f64>()
-                        .map_err(|_| err(format!("ASCII STL: {tok:?} is not a number after `vertex`")))?,
-                );
+                nums.push(tok.parse::<f64>().map_err(|_| {
+                    err(format!("ASCII STL: {tok:?} is not a number after `vertex`"))
+                })?);
             }
         }
         if nums.len() < 3 {
             continue;
         }
         if nums.len() % 3 != 0 {
-            return Err(err("ASCII STL: incorrect number of vertices (the coordinates are not a multiple of three)"));
+            return Err(err(
+                "ASCII STL: incorrect number of vertices (the coordinates are not a multiple of three)",
+            ));
         }
         if (nums.len() / 3) % 3 != 0 {
-            return Err(err("ASCII STL: the vertices are not a multiple of three (whole triangles)"));
+            return Err(err(
+                "ASCII STL: the vertices are not a multiple of three (whole triangles)",
+            ));
         }
         let v: Vec<[f64; 3]> = nums.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
         meshes.push(process(v));
@@ -176,7 +195,11 @@ fn read_ascii(bytes: &[u8]) -> Result<Mesh, StlError> {
     for m in meshes {
         let off = out.vertices.len() as u32;
         out.vertices.extend(m.vertices);
-        out.faces.extend(m.faces.into_iter().map(|f| [f[0] + off, f[1] + off, f[2] + off]));
+        out.faces.extend(
+            m.faces
+                .into_iter()
+                .map(|f| [f[0] + off, f[1] + off, f[2] + off]),
+        );
     }
     Ok(out)
 }
@@ -184,7 +207,9 @@ fn read_ascii(bytes: &[u8]) -> Result<Mesh, StlError> {
 /// A triangle soup (every three vertices a face) as trimesh processes it:
 /// `remove_infinite_values`, then `merge_vertices` (see the module docs).
 fn process(soup: Vec<[f64; 3]>) -> Mesh {
-    let mut faces: Vec<[u32; 3]> = (0..soup.len() as u32 / 3).map(|k| [3 * k, 3 * k + 1, 3 * k + 2]).collect();
+    let mut faces: Vec<[u32; 3]> = (0..soup.len() as u32 / 3)
+        .map(|k| [3 * k, 3 * k + 1, 3 * k + 2])
+        .collect();
     let mut vertices = soup;
     // remove_infinite_values -> update_vertices(mask): kept vertices renumbered in order,
     // a dropped one's index mapped to 0 (inverse is zeros where the mask is false)
@@ -198,7 +223,11 @@ fn process(soup: Vec<[f64; 3]>) -> Mesh {
             }
         }
         for f in &mut faces {
-            *f = [inverse[f[0] as usize], inverse[f[1] as usize], inverse[f[2] as usize]];
+            *f = [
+                inverse[f[0] as usize],
+                inverse[f[1] as usize],
+                inverse[f[2] as usize],
+            ];
         }
         vertices = kept;
     }
@@ -238,8 +267,14 @@ fn merge(vertices: Vec<[f64; 3]>, faces: Vec<[u32; 3]>) -> Mesh {
         // update_vertices with an empty mask returns early: nothing changes
         return Mesh { vertices, faces };
     }
-    let faces = faces.into_iter().map(|f| f.map(|i| inverse[i as usize])).collect();
-    Mesh { vertices: kept, faces }
+    let faces = faces
+        .into_iter()
+        .map(|f| f.map(|i| inverse[i as usize]))
+        .collect();
+    Mesh {
+        vertices: kept,
+        faces,
+    }
 }
 
 #[cfg(test)]
@@ -277,7 +312,10 @@ mod tests {
             [0.0, 0.0, 0.0],
             [1.0 + 4e-9, 0.0, 0.0],
         ]);
-        assert_eq!(m.vertices, vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
+        assert_eq!(
+            m.vertices,
+            vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+        );
         assert_eq!(m.faces, vec![[0, 1, 2], [1, 0, 1]]);
     }
 }

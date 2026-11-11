@@ -25,7 +25,13 @@ pub const WRITER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// `json.dumps(meta, sort_keys=True)`.
 fn sorted() -> DumpOptions {
-    DumpOptions { indent: None, sort_keys: true, item_sep: ", ".into(), key_sep: ": ".into(), ensure_ascii: true }
+    DumpOptions {
+        indent: None,
+        sort_keys: true,
+        item_sep: ", ".into(),
+        key_sep: ": ".into(),
+        ensure_ascii: true,
+    }
 }
 
 /// The meta as written: the run's, with `"involve"` the writer's version.
@@ -43,7 +49,9 @@ pub fn write_trajectory_npz(path: &Path, run: &Run) -> std::io::Result<()> {
     let nb = run.solver.model.bodies.len();
     let n = fr.first().map_or(0, |f| f.x.len());
     let flat3 = |g: &dyn Fn(&involve_tendon::TrajFrame) -> &Vec<[f64; 3]>| -> Vec<f64> {
-        fr.iter().flat_map(|f| g(f).iter().flat_map(|v| v.iter().copied())).collect()
+        fr.iter()
+            .flat_map(|f| g(f).iter().flat_map(|v| v.iter().copied()))
+            .collect()
     };
     let flat1 = |g: &dyn Fn(&involve_tendon::TrajFrame) -> &Vec<f64>| -> Vec<f64> {
         fr.iter().flat_map(|f| g(f).iter().copied()).collect()
@@ -52,7 +60,10 @@ pub fn write_trajectory_npz(path: &Path, run: &Run) -> std::io::Result<()> {
     let meta = meta_json(run);
     let t: Vec<f64> = fr.iter().map(|f| f.t).collect();
     let xb = flat3(&|f| &f.x_body);
-    let qb: Vec<f64> = fr.iter().flat_map(|f| f.q_body.iter().flat_map(|v| v.iter().copied())).collect();
+    let qb: Vec<f64> = fr
+        .iter()
+        .flat_map(|f| f.q_body.iter().flat_map(|v| v.iter().copied()))
+        .collect();
     let vb = flat3(&|f| &f.v_body);
     let wb = flat3(&|f| &f.w_body);
     let angle = flat1(&|f| &f.angle);
@@ -64,22 +75,112 @@ pub fn write_trajectory_npz(path: &Path, run: &Run) -> std::io::Result<()> {
     let mt = flat1(&|f| &f.motor_torque);
     let mc = vec![f64::NAN; nf * nb];
     let arrays: Vec<(&str, Array)> = vec![
-        ("involve_trajectory", Array::I64 { shape: vec![], data: &version }),
+        (
+            "involve_trajectory",
+            Array::I64 {
+                shape: vec![],
+                data: &version,
+            },
+        ),
         ("meta", Array::Str(&meta)),
-        ("t", Array::F64 { shape: vec![nf], data: &t }),
-        ("X", Array::F64 { shape: vec![nf, nb, 3], data: &xb }),
-        ("Q", Array::F64 { shape: vec![nf, nb, 4], data: &qb }),
-        ("V", Array::F64 { shape: vec![nf, nb, 3], data: &vb }),
-        ("W", Array::F64 { shape: vec![nf, nb, 3], data: &wb }),
-        ("angle", Array::F64 { shape: vec![nf, nb], data: &angle }),
-        ("x", Array::F64 { shape: vec![nf, n, 3], data: &x }),
-        ("tension", Array::F64 { shape: vec![nf, n], data: &tension }),
-        ("ctype", Array::I32 { shape: vec![nf, n], data: &ctype }),
-        ("cbody", Array::I32 { shape: vec![nf, n], data: &cbody }),
-        ("reaction", Array::F64 { shape: vec![nf, n, 3], data: &reaction }),
-        ("bb_depth_end", Array::F64 { shape: vec![nf, 0], data: &[] }),
-        ("motor_torque", Array::F64 { shape: vec![nf, nb], data: &mt }),
-        ("motor_current", Array::F64 { shape: vec![nf, nb], data: &mc }),
+        (
+            "t",
+            Array::F64 {
+                shape: vec![nf],
+                data: &t,
+            },
+        ),
+        (
+            "X",
+            Array::F64 {
+                shape: vec![nf, nb, 3],
+                data: &xb,
+            },
+        ),
+        (
+            "Q",
+            Array::F64 {
+                shape: vec![nf, nb, 4],
+                data: &qb,
+            },
+        ),
+        (
+            "V",
+            Array::F64 {
+                shape: vec![nf, nb, 3],
+                data: &vb,
+            },
+        ),
+        (
+            "W",
+            Array::F64 {
+                shape: vec![nf, nb, 3],
+                data: &wb,
+            },
+        ),
+        (
+            "angle",
+            Array::F64 {
+                shape: vec![nf, nb],
+                data: &angle,
+            },
+        ),
+        (
+            "x",
+            Array::F64 {
+                shape: vec![nf, n, 3],
+                data: &x,
+            },
+        ),
+        (
+            "tension",
+            Array::F64 {
+                shape: vec![nf, n],
+                data: &tension,
+            },
+        ),
+        (
+            "ctype",
+            Array::I32 {
+                shape: vec![nf, n],
+                data: &ctype,
+            },
+        ),
+        (
+            "cbody",
+            Array::I32 {
+                shape: vec![nf, n],
+                data: &cbody,
+            },
+        ),
+        (
+            "reaction",
+            Array::F64 {
+                shape: vec![nf, n, 3],
+                data: &reaction,
+            },
+        ),
+        (
+            "bb_depth_end",
+            Array::F64 {
+                shape: vec![nf, 0],
+                data: &[],
+            },
+        ),
+        (
+            "motor_torque",
+            Array::F64 {
+                shape: vec![nf, nb],
+                data: &mt,
+            },
+        ),
+        (
+            "motor_current",
+            Array::F64 {
+                shape: vec![nf, nb],
+                data: &mc,
+            },
+        ),
     ];
     crate::npz::write(path, &arrays)
 }

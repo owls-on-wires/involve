@@ -22,11 +22,23 @@ use involve_geom::MeshQuery;
 use involve_geom::consts::ROUTE_REACH;
 use involve_scene::load_stl;
 
-fn hits_equal(w: &mut Worst, what: &str, rust: &[(usize, u32, f64)], si: &[i64], fi: &[i64], t: &[f64], case: &str) {
+fn hits_equal(
+    w: &mut Worst,
+    what: &str,
+    rust: &[(usize, u32, f64)],
+    si: &[i64],
+    fi: &[i64],
+    t: &[f64],
+    case: &str,
+) {
     let r: Vec<(i64, i64)> = rust.iter().map(|h| (h.0 as i64, h.1 as i64)).collect();
     let p: Vec<(i64, i64)> = si.iter().zip(fi).map(|(a, b)| (*a, *b)).collect();
     if r != p {
-        let first = r.iter().zip(&p).position(|(a, b)| a != b).unwrap_or(r.len().min(p.len()));
+        let first = r
+            .iter()
+            .zip(&p)
+            .position(|(a, b)| a != b)
+            .unwrap_or(r.len().min(p.len()));
         w.exact(
             &format!("{what} pairs"),
             r.get(first).copied(),
@@ -38,12 +50,18 @@ fn hits_equal(w: &mut Worst, what: &str, rust: &[(usize, u32, f64)], si: &[i64],
     w.exact(&format!("{what} pairs"), r.len(), p.len(), case);
     // t in [0, 1] along the segment: relative to the segment, i.e. to 1
     for (h, &tp) in rust.iter().zip(t) {
-        let e = w.rows.entry(format!("{what} t")).or_insert((0.0, 0, String::new()));
+        let e = w
+            .rows
+            .entry(format!("{what} t"))
+            .or_insert((0.0, 0, String::new()));
         e.1 += 1;
         let d = (h.2 - tp).abs();
         if d > e.0 {
             e.0 = d;
-            e.2 = format!("{case}: segment {} face {} rust {} python {}", h.0, h.1, h.2, tp);
+            e.2 = format!(
+                "{case}: segment {} face {} rust {} python {}",
+                h.0, h.1, h.2, tp
+            );
         }
     }
 }
@@ -52,7 +70,10 @@ fn hits_equal(w: &mut Worst, what: &str, rust: &[(usize, u32, f64)], si: &[i64],
 fn mesh_queries_equal_meshquery() {
     let Some(idx) = index() else { return };
     let meshes = arr(g(&idx, "meshes"));
-    assert!(!meshes.is_empty(), "the oracle has no meshes (made with --no-meshes?)");
+    assert!(
+        !meshes.is_empty(),
+        "the oracle has no meshes (made with --no-meshes?)"
+    );
     let reaches = vecf(g(&idx, "reaches"));
     let mut w = Worst::default();
     let mut ties = 0usize;
@@ -82,7 +103,12 @@ fn mesh_queries_equal_meshquery() {
         w.see1("r_small", mq.r_small, f(g(m, "r_small")), &case);
         w.exact("n_small", mq.small.len() as i64, i(g(m, "n_small")), &case);
         let big: Vec<i64> = raw_i64(&dir, g(a, "big"));
-        w.exact("big faces", mq.big.iter().map(|&x| x as i64).collect::<Vec<_>>(), big, &case);
+        w.exact(
+            "big faces",
+            mq.big.iter().map(|&x| x as i64).collect::<Vec<_>>(),
+            big,
+            &case,
+        );
         let bb = arr(g(m, "bbox"));
         w.see3("bbox lo", mq.bbox.0, v3(&bb[0]), &case);
         w.see3("bbox hi", mq.bbox.1, v3(&bb[1]), &case);
@@ -106,7 +132,10 @@ fn mesh_queries_equal_meshquery() {
                 if r.face != face[k] {
                     // equal only as a tie: the same distance and closest
                     // point from two faces sharing the feature
-                    let tie = r.face >= 0 && face[k] >= 0 && rel(&[r.sd], &[sd[k]]) <= REL && rel(&r.cp, &cp[k]) <= REL;
+                    let tie = r.face >= 0
+                        && face[k] >= 0
+                        && rel(&[r.sd], &[sd[k]]) <= REL
+                        && rel(&r.cp, &cp[k]) <= REL;
                     if tie {
                         ties += 1;
                     }
@@ -124,16 +153,27 @@ fn mesh_queries_equal_meshquery() {
         let t2 = std::time::Instant::now();
         let ins = mq.inside(&pts, ROUTE_REACH);
         let py_ins = raw_i64(&dir, g(a, "inside"));
-        let bad = ins.iter().zip(&py_ins).filter(|(r, p)| (**r as i64) != **p).count();
+        let bad = ins
+            .iter()
+            .zip(&py_ins)
+            .filter(|(r, p)| (**r as i64) != **p)
+            .count();
         w.exact("inside (route monitor)", bad, 0, &case);
         let py_c = raw_i64(&dir, g(a, "contains"));
         let cont = mq.contains(&pts[..py_c.len()]);
-        let bad = cont.iter().zip(&py_c).filter(|(r, p)| (**r as i64) != **p).count();
+        let bad = cont
+            .iter()
+            .zip(&py_c)
+            .filter(|(r, p)| (**r as i64) != **p)
+            .count();
         w.exact("contains", bad, 0, &case);
         let t_inside = t2.elapsed().as_secs_f64();
         // crossings
         let t3 = std::time::Instant::now();
-        let (s0, s1) = (rows3(&raw_f64(&dir, g(a, "s0"))), rows3(&raw_f64(&dir, g(a, "s1"))));
+        let (s0, s1) = (
+            rows3(&raw_f64(&dir, g(a, "s0"))),
+            rows3(&raw_f64(&dir, g(a, "s1"))),
+        );
         let hits = mq.segment_hits(&s0, &s1);
         hits_equal(
             &mut w,
@@ -144,7 +184,10 @@ fn mesh_queries_equal_meshquery() {
             &raw_f64(&dir, g(a, "h_t")),
             &case,
         );
-        let (c0, c1) = (rows3(&raw_f64(&dir, g(a, "c0"))), rows3(&raw_f64(&dir, g(a, "c1"))));
+        let (c0, c1) = (
+            rows3(&raw_f64(&dir, g(a, "c0"))),
+            rows3(&raw_f64(&dir, g(a, "c1"))),
+        );
         let hits = mq.segment_hits_chunked(&c0, &c1);
         hits_equal(
             &mut w,

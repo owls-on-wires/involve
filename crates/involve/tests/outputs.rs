@@ -35,8 +35,14 @@ fn scratch(name: &str) -> PathBuf {
 
 /// `involve <args>`: its exit status and stdout.
 fn involve(args: &[&str]) -> (i32, String) {
-    let o = Command::new(env!("CARGO_BIN_EXE_involve")).args(args).output().expect("the binary runs");
-    (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned())
+    let o = Command::new(env!("CARGO_BIN_EXE_involve"))
+        .args(args)
+        .output()
+        .expect("the binary runs");
+    (
+        o.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&o.stdout).into_owned(),
+    )
 }
 
 /// summary.md with what a run cannot repeat masked: the scene's path (its
@@ -68,14 +74,23 @@ fn faults_events_and_summary_equal_the_reference() {
     let Some(root) = reference_root() else { return };
     let r = root.join("T1/faults");
     let out = scratch("faults");
-    let (code, stdout) = involve(&["run", r.join("scene.json").to_str().unwrap(), "--out", out.to_str().unwrap()]);
+    let (code, stdout) = involve(&[
+        "run",
+        r.join("scene.json").to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
     assert_eq!(code, 0, "{stdout}");
     assert_eq!(
         String::from_utf8(bytes(&out.join("events.csv"))).unwrap(),
         String::from_utf8(bytes(&r.join("events.csv"))).unwrap(),
         "events.csv"
     );
-    assert_eq!(masked(&out.join("summary.md")), masked(&r.join("summary.md")), "summary.md");
+    assert_eq!(
+        masked(&out.join("summary.md")),
+        masked(&r.join("summary.md")),
+        "summary.md"
+    );
     for f in ["trajectory.npz", "tendon.npz"] {
         assert!(out.join(f).is_file(), "{f} written");
     }
@@ -96,7 +111,9 @@ fn manifest() -> Json {
 /// and V's runs that are copies of one of them, with that run's.
 fn start_check_verdicts() -> Vec<(String, String)> {
     let m = manifest();
-    let Some(Json::Object(sets)) = m.get("sets") else { panic!("the manifest has no sets") };
+    let Some(Json::Object(sets)) = m.get("sets") else {
+        panic!("the manifest has no sets")
+    };
     let mut out: Vec<(String, String)> = Vec::new();
     for (set, runs) in sets {
         let Json::Object(runs) = runs else { continue };
@@ -119,7 +136,9 @@ fn start_check_verdicts() -> Vec<(String, String)> {
 fn runs_start_checks(sets: &[(String, Json)], name: &str) -> Option<String> {
     let set = name.split('/').next()?;
     let runs = sets.iter().find(|(s, _)| s == set)?.1.get(name)?;
-    runs.get("start_checks").and_then(Json::as_str).map(str::to_string)
+    runs.get("start_checks")
+        .and_then(Json::as_str)
+        .map(str::to_string)
 }
 
 /// The start-check refusals the set holds (rung V.F: the two lock_shim
@@ -134,27 +153,65 @@ fn runs_start_checks(sets: &[(String, Json)], name: &str) -> Option<String> {
 #[test]
 fn refusals_equal_the_reference() {
     let Some(root) = reference_root() else { return };
-    let refused: Vec<String> =
-        start_check_verdicts().into_iter().filter(|(_, sc)| sc.starts_with("refused")).map(|(r, _)| r).collect();
-    assert_eq!(refused, ["L5/push_lock_shim", "L5/stroke_lock_shim"], "the refusals the set holds");
+    let refused: Vec<String> = start_check_verdicts()
+        .into_iter()
+        .filter(|(_, sc)| sc.starts_with("refused"))
+        .map(|(r, _)| r)
+        .collect();
+    assert_eq!(
+        refused,
+        ["L5/push_lock_shim", "L5/stroke_lock_shim"],
+        "the refusals the set holds"
+    );
     for name in &refused {
         let r = root.join(name);
         let tag = name.replace('/', "_");
         let scene = r.join("scene.json");
         let want_ev = String::from_utf8(bytes(&r.join("check/events.csv"))).unwrap();
         let want_md = masked(&r.join("check/summary.md"));
-        assert!(want_ev.lines().skip(1).all(|l| l.contains(",guide_off_mesh,")), "{name}: {want_ev}");
+        assert!(
+            want_ev
+                .lines()
+                .skip(1)
+                .all(|l| l.contains(",guide_off_mesh,")),
+            "{name}: {want_ev}"
+        );
         // `involve check --out`, then `involve run` without --no-check: the same refusal
         let out = scratch(&format!("check-{tag}"));
-        let (code, _) = involve(&["check", scene.to_str().unwrap(), "--out", out.to_str().unwrap()]);
+        let (code, _) = involve(&[
+            "check",
+            scene.to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+        ]);
         assert_eq!(code, 2, "{name}: involve check refuses");
-        assert_eq!(String::from_utf8(bytes(&out.join("events.csv"))).unwrap(), want_ev, "{name}: check events.csv");
-        assert_eq!(masked(&out.join("summary.md")), want_md, "{name}: check summary.md");
+        assert_eq!(
+            String::from_utf8(bytes(&out.join("events.csv"))).unwrap(),
+            want_ev,
+            "{name}: check events.csv"
+        );
+        assert_eq!(
+            masked(&out.join("summary.md")),
+            want_md,
+            "{name}: check summary.md"
+        );
         let run = scratch(&format!("run-{tag}"));
-        let (code, _) = involve(&["run", scene.to_str().unwrap(), "--out", run.to_str().unwrap()]);
+        let (code, _) = involve(&[
+            "run",
+            scene.to_str().unwrap(),
+            "--out",
+            run.to_str().unwrap(),
+        ]);
         assert_eq!(code, 2, "{name}: involve run refuses to start");
-        assert_eq!(bytes(&run.join("events.csv")), bytes(&out.join("events.csv")), "{name}: run's refusal");
-        assert!(!run.join("trajectory.npz").exists(), "{name}: a refused run writes no trajectory");
+        assert_eq!(
+            bytes(&run.join("events.csv")),
+            bytes(&out.join("events.csv")),
+            "{name}: run's refusal"
+        );
+        assert!(
+            !run.join("trajectory.npz").exists(),
+            "{name}: a refused run writes no trajectory"
+        );
         let _ = std::fs::remove_dir_all(&out);
         let _ = std::fs::remove_dir_all(&run);
     }
@@ -163,7 +220,11 @@ fn refusals_equal_the_reference() {
 
 /// `involve check` (stdout, stderr and status) on a scene.
 fn check(scene: &Path) -> (i32, String, String) {
-    let o = Command::new(env!("CARGO_BIN_EXE_involve")).arg("check").arg(scene).output().expect("the binary runs");
+    let o = Command::new(env!("CARGO_BIN_EXE_involve"))
+        .arg("check")
+        .arg(scene)
+        .output()
+        .expect("the binary runs");
     (
         o.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&o.stdout).into_owned(),
@@ -199,27 +260,41 @@ fn start_checks_pass_where_the_manifest_says() {
         }
         assert_eq!(warns.len(), 1, "{name}: one warning\n{stderr}");
         let w = warns[0];
-        assert!(w.starts_with("WARN guide_uncovered: None / A: guide=6 name=top kind=face "), "{name}: {w}");
+        assert!(
+            w.starts_with("WARN guide_uncovered: None / A: guide=6 name=top kind=face "),
+            "{name}: {w}"
+        );
         let at = w.find("where=").expect("where") + 6;
         let arcs = &w[at..w.find(" (").expect("the share")];
         assert_eq!(arcs.split(", ").count(), 6, "{name}: six arcs: {arcs}");
-        let share: f64 = w[w.find(" (").unwrap() + 2..].split(' ').next().unwrap().parse().unwrap();
+        let share: f64 = w[w.find(" (").unwrap() + 2..]
+            .split(' ')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
         assert!(share < 25.0, "{name}: {share} % uncovered");
         warned += 1;
     }
     assert!(passed >= 56, "{passed} runs pass");
-    println!("{} runs: {passed} pass their start checks, {warned} with A's top warned", verdicts.len());
+    println!(
+        "{} runs: {passed} pass their start checks, {warned} with A's top warned",
+        verdicts.len()
+    );
 }
 
 /// npz members as arrays: (name, dtype, shape, data).
 fn arrays(p: &Path) -> Vec<(String, String, Vec<usize>, Vec<u8>)> {
-    let mut z = involve_viewer::npz::Npz::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let mut z =
+        involve_viewer::npz::Npz::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
     let mut names = z.files();
     names.sort();
     names
         .into_iter()
         .map(|n| {
-            let a = z.array(&n).unwrap_or_else(|e| panic!("{}: {n}: {e}", p.display()));
+            let a = z
+                .array(&n)
+                .unwrap_or_else(|e| panic!("{}: {n}: {e}", p.display()));
             (n, a.dtype.name(), a.shape, a.data)
         })
         .collect()
@@ -242,17 +317,41 @@ fn checked_runs_are_the_unchecked_bytes() {
         let r = root.join(name);
         let scene = r.join("scene.json");
         let tag = name.replace('/', "_");
-        let (with, without) = (scratch(&format!("checked-{tag}")), scratch(&format!("unchecked-{tag}")));
-        let (code, stdout) = involve(&["run", scene.to_str().unwrap(), "--out", with.to_str().unwrap()]);
+        let (with, without) = (
+            scratch(&format!("checked-{tag}")),
+            scratch(&format!("unchecked-{tag}")),
+        );
+        let (code, stdout) = involve(&[
+            "run",
+            scene.to_str().unwrap(),
+            "--out",
+            with.to_str().unwrap(),
+        ]);
         assert_eq!(code, 0, "{name}: runs without --no-check: {stdout}");
-        let (code, stdout) =
-            involve(&["run", scene.to_str().unwrap(), "--out", without.to_str().unwrap(), "--no-check"]);
+        let (code, stdout) = involve(&[
+            "run",
+            scene.to_str().unwrap(),
+            "--out",
+            without.to_str().unwrap(),
+            "--no-check",
+        ]);
         assert_eq!(code, 0, "{name}: {stdout}");
         for f in ["trajectory.npz", "tendon.npz", "events.csv"] {
-            assert!(bytes(&with.join(f)) == bytes(&without.join(f)), "{name}: {f} moved by the checks");
+            assert!(
+                bytes(&with.join(f)) == bytes(&without.join(f)),
+                "{name}: {f} moved by the checks"
+            );
         }
-        assert_eq!(masked(&with.join("summary.md")), masked(&without.join("summary.md")), "{name}: summary.md");
-        assert_eq!(bytes(&with.join("events.csv")), bytes(&r.join("events.csv")), "{name}: events.csv");
+        assert_eq!(
+            masked(&with.join("summary.md")),
+            masked(&without.join("summary.md")),
+            "{name}: summary.md"
+        );
+        assert_eq!(
+            bytes(&with.join("events.csv")),
+            bytes(&r.join("events.csv")),
+            "{name}: events.csv"
+        );
         for f in ["trajectory.npz", "tendon.npz"] {
             let (got, want) = (arrays(&with.join(f)), arrays(&r.join(f)));
             assert_eq!(got.len(), want.len(), "{name}: {f} members");
@@ -277,15 +376,25 @@ fn a_run_repeats_to_the_byte() {
     let Some(root) = reference_root() else { return };
     for name in ["faults", "drum_p1.2mm"] {
         let scene = root.join("T1").join(name).join("scene.json");
-        let dirs: Vec<PathBuf> = (0..2).map(|i| scratch(&format!("repeat-{name}-{i}"))).collect();
+        let dirs: Vec<PathBuf> = (0..2)
+            .map(|i| scratch(&format!("repeat-{name}-{i}")))
+            .collect();
         for d in &dirs {
-            let (code, stdout) = involve(&["run", scene.to_str().unwrap(), "--out", d.to_str().unwrap()]);
+            let (code, stdout) =
+                involve(&["run", scene.to_str().unwrap(), "--out", d.to_str().unwrap()]);
             assert_eq!(code, 0, "{name}: {stdout}");
         }
         for f in ["trajectory.npz", "tendon.npz", "events.csv"] {
-            assert!(bytes(&dirs[0].join(f)) == bytes(&dirs[1].join(f)), "{name}: {f} differs run to run");
+            assert!(
+                bytes(&dirs[0].join(f)) == bytes(&dirs[1].join(f)),
+                "{name}: {f} differs run to run"
+            );
         }
-        assert_eq!(masked(&dirs[0].join("summary.md")), masked(&dirs[1].join("summary.md")), "{name}: summary.md");
+        assert_eq!(
+            masked(&dirs[0].join("summary.md")),
+            masked(&dirs[1].join("summary.md")),
+            "{name}: summary.md"
+        );
         for d in &dirs {
             let _ = std::fs::remove_dir_all(d);
         }
@@ -300,9 +409,25 @@ fn a_run_repeats_to_the_byte() {
 #[test]
 fn side_by_side_runs_are_the_lone_runs_bytes() {
     let Some(root) = reference_root() else { return };
-    let names = ["faults", "drum_p1.2mm", "tackle_mu0.2", "work", "capstan_540_mu0.3_x1.01", "step_work_x0.5"];
-    let scenes: Vec<String> =
-        names.iter().map(|n| root.join("T1").join(n).join("scene.json").to_str().unwrap().to_string()).collect();
+    let names = [
+        "faults",
+        "drum_p1.2mm",
+        "tackle_mu0.2",
+        "work",
+        "capstan_540_mu0.3_x1.01",
+        "step_work_x0.5",
+    ];
+    let scenes: Vec<String> = names
+        .iter()
+        .map(|n| {
+            root.join("T1")
+                .join(n)
+                .join("scene.json")
+                .to_str()
+                .unwrap()
+                .to_string()
+        })
+        .collect();
     let together = scratch("together");
     let mut args = vec!["run"];
     args.extend(scenes.iter().map(|s| s.as_str()));
@@ -310,7 +435,10 @@ fn side_by_side_runs_are_the_lone_runs_bytes() {
     let (code, stdout) = involve(&args);
     assert_eq!(code, 0, "{stdout}");
     // what each run prints, in the order the scenes were given
-    let order: Vec<usize> = names.iter().map(|n| stdout.find(&format!("/{n}/trajectory.npz")).unwrap()).collect();
+    let order: Vec<usize> = names
+        .iter()
+        .map(|n| stdout.find(&format!("/{n}/trajectory.npz")).unwrap())
+        .collect();
     assert!(order.windows(2).all(|w| w[0] < w[1]), "{stdout}");
     for (name, scene) in names.iter().zip(&scenes) {
         let alone = scratch(&format!("alone-{name}"));
@@ -318,9 +446,16 @@ fn side_by_side_runs_are_the_lone_runs_bytes() {
         assert_eq!(code, 0, "{name}: {out}");
         let side = together.join(name);
         for f in ["trajectory.npz", "tendon.npz", "events.csv"] {
-            assert!(bytes(&alone.join(f)) == bytes(&side.join(f)), "{name}: {f} differs side by side");
+            assert!(
+                bytes(&alone.join(f)) == bytes(&side.join(f)),
+                "{name}: {f} differs side by side"
+            );
         }
-        assert_eq!(masked(&alone.join("summary.md")), masked(&side.join("summary.md")), "{name}: summary.md");
+        assert_eq!(
+            masked(&alone.join("summary.md")),
+            masked(&side.join("summary.md")),
+            "{name}: summary.md"
+        );
         let _ = std::fs::remove_dir_all(&alone);
     }
     let _ = std::fs::remove_dir_all(&together);
@@ -328,19 +463,36 @@ fn side_by_side_runs_are_the_lone_runs_bytes() {
 
 /// `scene` (an L5 reference scene) written into `dir` with its meshes named
 /// by absolute path and `edit` applied to body `body`'s guide `guide`.
-fn edited_scene(scene: &Path, dir: &Path, body: &str, guide: usize, edit: impl Fn(&mut Json)) -> PathBuf {
+fn edited_scene(
+    scene: &Path,
+    dir: &Path,
+    body: &str,
+    guide: usize,
+    edit: impl Fn(&mut Json),
+) -> PathBuf {
     let mut d = loads(&std::fs::read_to_string(scene).unwrap()).unwrap();
     let base = scene.parent().unwrap();
-    let Json::Object(top) = &mut d else { panic!("a scene") };
-    let Some((_, Json::Array(bodies))) = top.iter_mut().find(|(k, _)| k == "bodies") else { panic!("bodies") };
+    let Json::Object(top) = &mut d else {
+        panic!("a scene")
+    };
+    let Some((_, Json::Array(bodies))) = top.iter_mut().find(|(k, _)| k == "bodies") else {
+        panic!("bodies")
+    };
     for b in bodies.iter_mut() {
         let Json::Object(kv) = b else { continue };
-        let is = kv.iter().any(|(k, v)| k == "name" && v.as_str() == Some(body));
+        let is = kv
+            .iter()
+            .any(|(k, v)| k == "name" && v.as_str() == Some(body));
         for (k, v) in kv.iter_mut() {
             if k == "mesh"
                 && let Json::Str(m) = v
             {
-                *m = base.join(&*m).canonicalize().unwrap().to_string_lossy().into_owned();
+                *m = base
+                    .join(&*m)
+                    .canonicalize()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
             }
             if k == "guides" && is {
                 let Json::Array(gs) = v else { panic!("guides") };
@@ -349,7 +501,11 @@ fn edited_scene(scene: &Path, dir: &Path, body: &str, guide: usize, edit: impl F
         }
     }
     let p = dir.join("scene.json");
-    std::fs::write(&p, involve_scene::json::dumps(&d, &involve_scene::json::DumpOptions::scene())).unwrap();
+    std::fs::write(
+        &p,
+        involve_scene::json::dumps(&d, &involve_scene::json::DumpOptions::scene()),
+    )
+    .unwrap();
     p
 }
 
@@ -370,28 +526,51 @@ fn a_guide_moved_off_its_mesh_is_refused() {
     for (what, dz) in [("unmoved", 0.0), ("out", -1e-4), ("in", 1e-4)] {
         let dir = scratch(&format!("moved-{what}"));
         let p = edited_scene(&scene, &dir, "A", 0, |g| {
-            let Json::Object(kv) = g else { panic!("a guide") };
-            assert!(kv.iter().any(|(k, v)| k == "name" && v.as_str() == Some("land_bottom")));
-            let Some((_, Json::Array(pt))) = kv.iter_mut().find(|(k, _)| k == "point") else { panic!("point") };
-            let Json::Float(z) = &mut pt[2] else { panic!("z") };
+            let Json::Object(kv) = g else {
+                panic!("a guide")
+            };
+            assert!(
+                kv.iter()
+                    .any(|(k, v)| k == "name" && v.as_str() == Some("land_bottom"))
+            );
+            let Some((_, Json::Array(pt))) = kv.iter_mut().find(|(k, _)| k == "point") else {
+                panic!("point")
+            };
+            let Json::Float(z) = &mut pt[2] else {
+                panic!("z")
+            };
             *z += dz;
         });
         let (code, _, stderr) = check(&p);
-        let off: Vec<&str> = stderr.lines().filter(|l| l.starts_with("guide_off_mesh: ")).collect();
+        let off: Vec<&str> = stderr
+            .lines()
+            .filter(|l| l.starts_with("guide_off_mesh: "))
+            .collect();
         println!("{what}: exit {code}, {off:?}");
         if dz == 0.0 {
             assert_eq!(code, 0, "{what}: {stderr}");
         } else {
-            assert_eq!(code, 2, "{what}: a guide 0.1 mm off its mesh is refused\n{stderr}");
+            assert_eq!(
+                code, 2,
+                "{what}: a guide 0.1 mm off its mesh is refused\n{stderr}"
+            );
             assert_eq!(off.len(), 1, "{what}: {stderr}");
-            assert!(off[0].starts_with("guide_off_mesh: None / A: guide=0 name=land_bottom kind=face "), "{}", off[0]);
+            assert!(
+                off[0].starts_with("guide_off_mesh: None / A: guide=0 name=land_bottom kind=face "),
+                "{}",
+                off[0]
+            );
             // the face's inner ring lies on the bore wall it meets, moved or not, so a few
             // samples stay on the mesh: the move is refused by coverage (under 3/4 on)
             let field = |k: &str| -> usize {
                 let at = off[0].find(&format!(" {k}=")).expect(k) + k.len() + 2;
                 off[0][at..].split(' ').next().unwrap().parse().unwrap()
             };
-            assert!(4 * field("samples_on") < 3 * field("samples"), "{what}: too few samples on: {}", off[0]);
+            assert!(
+                4 * field("samples_on") < 3 * field("samples"),
+                "{what}: too few samples on: {}",
+                off[0]
+            );
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

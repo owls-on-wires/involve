@@ -28,7 +28,12 @@ pub struct SceneError {
 impl SceneError {
     /// A refusal of the field at `path`.
     pub fn new(path: &Path, found: impl Into<String>, expected: impl Into<String>) -> Self {
-        SceneError { file: None, field: path.to_string(), found: found.into(), expected: expected.into() }
+        SceneError {
+            file: None,
+            field: path.to_string(),
+            found: found.into(),
+            expected: expected.into(),
+        }
     }
 
     /// A refusal of the value `v` at `path`.
@@ -59,8 +64,16 @@ impl fmt::Display for SceneError {
         if let Some(file) = &self.file {
             write!(f, "{file}: ")?;
         }
-        let field = if self.field.is_empty() { "the scene" } else { &self.field };
-        write!(f, "{field}: expected {}; found {}", self.expected, self.found)
+        let field = if self.field.is_empty() {
+            "the scene"
+        } else {
+            &self.field
+        };
+        write!(
+            f,
+            "{field}: expected {}; found {}",
+            self.expected, self.found
+        )
     }
 }
 

@@ -56,7 +56,11 @@ pub fn csv_rows(text: &str) -> Vec<Vec<String>> {
                     '\n' | '\r' => {
                         row.push(String::new());
                         end_row(&mut row, &mut rows);
-                        st = if c == '\r' { S::EatCrnl } else { S::StartRecord };
+                        st = if c == '\r' {
+                            S::EatCrnl
+                        } else {
+                            S::StartRecord
+                        };
                     }
                     _ => {
                         field.push(c);
@@ -72,7 +76,11 @@ pub fn csv_rows(text: &str) -> Vec<Vec<String>> {
                 '\n' | '\r' => {
                     row.push(std::mem::take(&mut field));
                     end_row(&mut row, &mut rows);
-                    st = if c == '\r' { S::EatCrnl } else { S::StartRecord };
+                    st = if c == '\r' {
+                        S::EatCrnl
+                    } else {
+                        S::StartRecord
+                    };
                 }
                 _ => field.push(c),
             },
@@ -92,7 +100,11 @@ pub fn csv_rows(text: &str) -> Vec<Vec<String>> {
                 '\n' | '\r' => {
                     row.push(std::mem::take(&mut field));
                     end_row(&mut row, &mut rows);
-                    st = if c == '\r' { S::EatCrnl } else { S::StartRecord };
+                    st = if c == '\r' {
+                        S::EatCrnl
+                    } else {
+                        S::StartRecord
+                    };
                 }
                 _ => {
                     field.push(c);
@@ -186,17 +198,28 @@ pub struct EventsError(pub String);
 pub fn read_events(text: &str, cables: &[String], bodies: &[String]) -> Result<Json, EventsError> {
     let rows = csv_rows(text);
     let mut it = rows.into_iter();
-    let Some(header) = it.next() else { return Ok(Json::Array(Vec::new())) };
+    let Some(header) = it.next() else {
+        return Ok(Json::Array(Vec::new()));
+    };
     let mut out = Vec::new();
     for row in it {
         if row.is_empty() {
             continue;
         }
-        let get = |k: &str| header.iter().position(|h| h == k).and_then(|i| row.get(i)).map(String::as_str);
+        let get = |k: &str| {
+            header
+                .iter()
+                .position(|h| h == k)
+                .and_then(|i| row.get(i))
+                .map(String::as_str)
+        };
         let time = get("time").ok_or_else(|| EventsError("KeyError: 'time'".into()))?;
-        let t = py_float(time)
-            .filter(|x| x.is_finite())
-            .ok_or_else(|| EventsError(format!("could not convert string to float: {}", crate::py::str_repr(time))))?;
+        let t = py_float(time).filter(|x| x.is_finite()).ok_or_else(|| {
+            EventsError(format!(
+                "could not convert string to float: {}",
+                crate::py::str_repr(time)
+            ))
+        })?;
         let kind = get("kind").ok_or_else(|| EventsError("KeyError: 'kind'".into()))?;
         let wh = get("where").unwrap_or("").to_string();
         let mut values: Vec<(String, Json)> = Vec::new();

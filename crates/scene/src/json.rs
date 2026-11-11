@@ -149,7 +149,11 @@ pub struct ParseError {
 
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: line {} column {} (char {})", self.message, self.line, self.column, self.offset)
+        write!(
+            f,
+            "{}: line {} column {} (char {})",
+            self.message, self.line, self.column, self.offset
+        )
     }
 }
 
@@ -157,7 +161,11 @@ impl std::error::Error for ParseError {}
 
 /// Parses `text` as Python's `json.loads` would (see the module docs).
 pub fn loads(text: &str) -> Result<Json, ParseError> {
-    let mut p = Parser { s: text.as_bytes(), i: 0, text };
+    let mut p = Parser {
+        s: text.as_bytes(),
+        i: 0,
+        text,
+    };
     p.ws();
     let v = p.value()?;
     p.ws();
@@ -189,7 +197,12 @@ impl Parser<'_> {
         let before = &self.text[..cut];
         let line = before.matches('\n').count() + 1;
         let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
-        ParseError { message: message.to_string(), line, column, offset: off }
+        ParseError {
+            message: message.to_string(),
+            line,
+            column,
+            offset: off,
+        }
     }
 
     fn ws(&mut self) {
@@ -286,7 +299,9 @@ impl Parser<'_> {
         let lex = &self.text[start..self.i];
         if float {
             // Rust's parse is correctly rounded, as Python's float() is ("1e400" is inf in both)
-            Ok(Json::Float(lex.parse::<f64>().map_err(|_| self.err("Bad number"))?))
+            Ok(Json::Float(
+                lex.parse::<f64>().map_err(|_| self.err("Bad number"))?,
+            ))
         } else {
             match lex.parse::<i64>() {
                 Ok(i) => Ok(Json::Int(i)),
@@ -296,7 +311,10 @@ impl Parser<'_> {
     }
 
     fn hex4(&mut self) -> Result<u32, ParseError> {
-        let h = self.s.get(self.i..self.i + 4).ok_or_else(|| self.err("Invalid \\uXXXX escape"))?;
+        let h = self
+            .s
+            .get(self.i..self.i + 4)
+            .ok_or_else(|| self.err("Invalid \\uXXXX escape"))?;
         let h = std::str::from_utf8(h).map_err(|_| self.err("Invalid \\uXXXX escape"))?;
         if !h.bytes().all(|c| c.is_ascii_hexdigit()) {
             return Err(self.err("Invalid \\uXXXX escape"));
@@ -323,7 +341,9 @@ impl Parser<'_> {
                 }
                 Some(b'\\') => {
                     self.i += 1;
-                    let c = self.peek().ok_or_else(|| self.err("Unterminated string starting at"))?;
+                    let c = self
+                        .peek()
+                        .ok_or_else(|| self.err("Unterminated string starting at"))?;
                     self.i += 1;
                     match c {
                         b'"' => out.push('"'),
@@ -342,7 +362,9 @@ impl Parser<'_> {
                                     self.i += 2;
                                     let lo = self.hex4()?;
                                     if (0xdc00..0xe000).contains(&lo) {
-                                        char::from_u32(0x10000 + ((u - 0xd800) << 10) + (lo - 0xdc00))
+                                        char::from_u32(
+                                            0x10000 + ((u - 0xd800) << 10) + (lo - 0xdc00),
+                                        )
                                     } else {
                                         None
                                     }
@@ -352,7 +374,9 @@ impl Parser<'_> {
                             } else {
                                 char::from_u32(u)
                             };
-                            out.push(ch.ok_or_else(|| self.err("Lone surrogate in \\u escape (not supported)"))?);
+                            out.push(ch.ok_or_else(|| {
+                                self.err("Lone surrogate in \\u escape (not supported)")
+                            })?);
                         }
                         _ => {
                             self.i -= 2;
@@ -465,7 +489,13 @@ impl DumpOptions {
 
     /// `json.dumps(d)` with its defaults: one line, `", "` and `": "`.
     pub fn compact() -> Self {
-        DumpOptions { indent: None, sort_keys: false, item_sep: ", ".into(), key_sep: ": ".into(), ensure_ascii: true }
+        DumpOptions {
+            indent: None,
+            sort_keys: false,
+            item_sep: ", ".into(),
+            key_sep: ": ".into(),
+            ensure_ascii: true,
+        }
     }
 
     /// FastAPI's `JSONResponse.render`: `json.dumps(content,
@@ -473,7 +503,13 @@ impl DumpOptions {
     /// ":"))` (the caller refuses a non-finite float, as `allow_nan=False`
     /// raises on one).
     pub fn fastapi() -> Self {
-        DumpOptions { indent: None, sort_keys: false, item_sep: ",".into(), key_sep: ":".into(), ensure_ascii: false }
+        DumpOptions {
+            indent: None,
+            sort_keys: false,
+            item_sep: ",".into(),
+            key_sep: ":".into(),
+            ensure_ascii: false,
+        }
     }
 }
 
@@ -600,18 +636,31 @@ pub fn py_format_g(x: f64, p: usize) -> String {
     }
     let p = p.max(1);
     if x == 0.0 {
-        return if x.is_sign_negative() { "-0".into() } else { "0".into() };
+        return if x.is_sign_negative() {
+            "-0".into()
+        } else {
+            "0".into()
+        };
     }
     let sci = format!("{:.*e}", p - 1, x);
     let (mant, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
     let exp: i32 = exp.parse().unwrap_or(0);
     let strip = |s: &str| -> String {
-        if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s.to_string() }
+        if s.contains('.') {
+            s.trim_end_matches('0').trim_end_matches('.').to_string()
+        } else {
+            s.to_string()
+        }
     };
     if exp >= -4 && exp < p as i32 {
         strip(&format!("{:.*}", (p as i32 - 1 - exp) as usize, x))
     } else {
-        format!("{}e{}{:02}", strip(mant), if exp < 0 { '-' } else { '+' }, exp.abs())
+        format!(
+            "{}e{}{:02}",
+            strip(mant),
+            if exp < 0 { '-' } else { '+' },
+            exp.abs()
+        )
     }
 }
 
@@ -666,12 +715,17 @@ pub fn py_float_repr(x: f64) -> String {
 /// The decimal digits and exponent of `{:e}`: "1.25e-3" -> ("125", -3).
 fn split_exp(e: &str) -> (String, i32) {
     let (mant, exp) = e.split_once('e').expect("LowerExp writes an exponent");
-    (mant.chars().filter(|c| *c != '.').collect(), exp.parse().expect("an integer exponent"))
+    (
+        mant.chars().filter(|c| *c != '.').collect(),
+        exp.parse().expect("an integer exponent"),
+    )
 }
 
 /// The value of digits d1d2...dn with the first digit at 10^exp.
 fn parse_digits(digits: &str, exp: i32) -> f64 {
-    format!("{digits}e{}", exp - digits.len() as i32 + 1).parse().expect("digits")
+    format!("{digits}e{}", exp - digits.len() as i32 + 1)
+        .parse()
+        .expect("digits")
 }
 
 /// The shortest round-trip digits of a finite `x >= 0` and the exponent of
@@ -700,7 +754,11 @@ fn shortest_digits(x: f64) -> (String, i32) {
     }
     let (exact, eexp) = split_exp(&format!("{x:.800e}"));
     let exact = exact.trim_end_matches('0');
-    if eexp == exp && exact.len() == digits.len() + 1 && exact.starts_with(&lower) && exact.ends_with('5') {
+    if eexp == exp
+        && exact.len() == digits.len() + 1
+        && exact.starts_with(&lower)
+        && exact.ends_with('5')
+    {
         // a tie: the even last digit
         if (last - b'0') % 2 == 1 {
             return (lower, exp);
@@ -751,7 +809,8 @@ mod tests {
     #[test]
     fn dumps_indent_one_as_python() {
         // json.dumps({"a": [1, 2.0, {}], "b": {"c": None, "d": []}, "e": "\u00e9\n"}, indent=1)
-        let v = loads(r#"{"a": [1, 2.0, {}], "b": {"c": null, "d": []}, "e": "\u00e9\n"}"#).unwrap();
+        let v =
+            loads(r#"{"a": [1, 2.0, {}], "b": {"c": null, "d": []}, "e": "\u00e9\n"}"#).unwrap();
         let want = "{\n \"a\": [\n  1,\n  2.0,\n  {}\n ],\n \"b\": {\n  \"c\": null,\n  \"d\": []\n },\n \"e\": \"\\u00e9\\n\"\n}";
         assert_eq!(dumps(&v, &DumpOptions::scene()), want);
         assert_eq!(
@@ -766,7 +825,10 @@ mod tests {
         assert_eq!(loads("1.0").unwrap(), Json::Float(1.0));
         assert_eq!(loads("-1e2").unwrap(), Json::Float(-100.0));
         assert_eq!(loads("1e400").unwrap(), Json::Float(f64::INFINITY));
-        assert_eq!(loads("123456789012345678901").unwrap(), Json::BigInt("123456789012345678901".into()));
+        assert_eq!(
+            loads("123456789012345678901").unwrap(),
+            Json::BigInt("123456789012345678901".into())
+        );
         assert!(matches!(loads("NaN").unwrap(), Json::Float(x) if x.is_nan()));
         assert_eq!(loads("-Infinity").unwrap(), Json::Float(f64::NEG_INFINITY));
         // a repeated key: the first place, the last value
@@ -774,11 +836,24 @@ mod tests {
             loads(r#"{"a": 1, "b": 2, "a": 3}"#).unwrap(),
             Json::Object(vec![("a".into(), Json::Int(3)), ("b".into(), Json::Int(2))])
         );
-        assert_eq!(loads(r#""\ud83d\ude00""#).unwrap(), Json::Str("\u{1f600}".into()));
+        assert_eq!(
+            loads(r#""\ud83d\ude00""#).unwrap(),
+            Json::Str("\u{1f600}".into())
+        );
         // what json.loads refuses
-        for bad in
-            ["01", "1.", "[1,]", "{\"a\" 1}", "\"a\nb\"", "\"\\x\"", "[1] 2", "", "tru", "{'a': 1}", "\"\\ud83d\""]
-        {
+        for bad in [
+            "01",
+            "1.",
+            "[1,]",
+            "{\"a\" 1}",
+            "\"a\nb\"",
+            "\"\\x\"",
+            "[1] 2",
+            "",
+            "tru",
+            "{'a': 1}",
+            "\"\\ud83d\"",
+        ] {
             assert!(loads(bad).is_err(), "{bad:?} should not parse");
         }
         let e = loads("{\n \"a\": [1,\n  2,,]\n}").unwrap_err();
@@ -788,7 +863,10 @@ mod tests {
     #[test]
     fn string_escapes_as_python() {
         let v = Json::Str("q\"b\\\u{7f}\u{1}\u{1f600}/".into());
-        assert_eq!(dumps(&v, &DumpOptions::compact()), r#""q\"b\\\u007f\u0001\ud83d\ude00/""#);
+        assert_eq!(
+            dumps(&v, &DumpOptions::compact()),
+            r#""q\"b\\\u007f\u0001\ud83d\ude00/""#
+        );
     }
 
     #[test]

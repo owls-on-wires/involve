@@ -191,7 +191,9 @@ impl Manifest {
             Some(Json::Str(s)) => match Format::of_name(s) {
                 Some(f) => f,
                 None => {
-                    return fail(format!("{at}: format {s:?} is not an Involve container (\"iscene\" or \"isim\")"));
+                    return fail(format!(
+                        "{at}: format {s:?} is not an Involve container (\"iscene\" or \"isim\")"
+                    ));
                 }
             },
             other => {
@@ -220,7 +222,10 @@ impl Manifest {
         }
         let string = |k: &str| match d.get(k) {
             Some(Json::Str(s)) => Ok(s.clone()),
-            other => fail(format!("{at}: {k} must be a string, found {}", other.map_or("nothing".into(), Json::brief))),
+            other => fail(format!(
+                "{at}: {k} must be a string, found {}",
+                other.map_or("nothing".into(), Json::brief)
+            )),
         };
         let name = string("name")?;
         let involve = string("involve")?;
@@ -234,15 +239,26 @@ impl Manifest {
             }
             (Format::Scene, None) => false,
             (Format::Scene, Some(v)) => {
-                return fail(format!("{at}: an .iscene has no refused field, found {}", v.brief()));
+                return fail(format!(
+                    "{at}: an .iscene has no refused field, found {}",
+                    v.brief()
+                ));
             }
         };
         for (k, _) in fields {
             if !["format", "version", "name", "involve", "refused"].contains(&k.as_str()) {
-                return fail(format!("{at}: unknown field {k:?} in a version {FORMAT_VERSION} manifest"));
+                return fail(format!(
+                    "{at}: unknown field {k:?} in a version {FORMAT_VERSION} manifest"
+                ));
             }
         }
-        Ok(Manifest { format, version, name, involve, refused })
+        Ok(Manifest {
+            format,
+            version,
+            name,
+            involve,
+            refused,
+        })
     }
 
     /// The members the format needs besides the manifest, the scene and its
@@ -268,17 +284,23 @@ pub fn check_member_name(name: &str) -> Result<(), String> {
         return Err(format!("member {name:?} holds a NUL"));
     }
     if name.contains('\\') {
-        return Err(format!("member {name:?} holds a backslash (a path separator on Windows)"));
+        return Err(format!(
+            "member {name:?} holds a backslash (a path separator on Windows)"
+        ));
     }
     if name.starts_with('/') {
         return Err(format!("member {name:?} is an absolute path"));
     }
     if name.contains(':') {
         // `C:x` is a drive on Windows, `a:b` a file's alternate stream
-        return Err(format!("member {name:?} holds ':' (a drive or a stream on Windows)"));
+        return Err(format!(
+            "member {name:?} holds ':' (a drive or a stream on Windows)"
+        ));
     }
     if name.split('/').any(|c| c == "..") {
-        return Err(format!("member {name:?} holds '..' (a path out of the folder)"));
+        return Err(format!(
+            "member {name:?} holds '..' (a path out of the folder)"
+        ));
     }
     if name.split('/').any(|c| c.is_empty() || c == ".") {
         return Err(format!("member {name:?} holds an empty or '.' component"));
@@ -293,7 +315,10 @@ fn mesh_refs(doc: &Json) -> Vec<(String, String)> {
     if let Some(Json::Array(bodies)) = doc.get("bodies") {
         for (i, b) in bodies.iter().enumerate() {
             if let Some(Json::Str(m)) = b.get("mesh") {
-                let name = b.get("name").and_then(Json::as_str).map_or_else(|| format!("#{i}"), str::to_string);
+                let name = b
+                    .get("name")
+                    .and_then(Json::as_str)
+                    .map_or_else(|| format!("#{i}"), str::to_string);
                 out.push((name, m.clone()));
             }
         }
@@ -313,7 +338,10 @@ pub struct Container {
 
 impl std::fmt::Debug for Container {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Container").field("path", &self.path).field("manifest", &self.manifest).finish()
+        f.debug_struct("Container")
+            .field("path", &self.path)
+            .field("manifest", &self.manifest)
+            .finish()
     }
 }
 
@@ -323,8 +351,11 @@ impl std::fmt::Debug for Container {
 pub fn member_names(path: &Path) -> Result<Vec<String>, ContainerError> {
     let file = path.display().to_string();
     let f = std::fs::File::open(path).map_err(|e| ContainerError(format!("{file}: {e}")))?;
-    let zip = zip::ZipArchive::new(f)
-        .map_err(|e| ContainerError(format!("{file}: not an Involve container (not a zip file: {e})")))?;
+    let zip = zip::ZipArchive::new(f).map_err(|e| {
+        ContainerError(format!(
+            "{file}: not an Involve container (not a zip file: {e})"
+        ))
+    })?;
     Ok(zip.file_names().flatten().map(|n| n.into_owned()).collect())
 }
 
@@ -338,7 +369,9 @@ fn read_member<R: Read + Seek>(
     name: &str,
     file: &str,
 ) -> Result<Vec<u8>, ContainerError> {
-    let mut m = zip.by_name(name).map_err(|e| ContainerError(format!("{file}[{name}]: {e}")))?;
+    let mut m = zip
+        .by_name(name)
+        .map_err(|e| ContainerError(format!("{file}[{name}]: {e}")))?;
     let size = m.size();
     let mut buf = Vec::with_capacity(size.min(RESERVE_MAX) as usize);
     (&mut m)
@@ -346,7 +379,10 @@ fn read_member<R: Read + Seek>(
         .read_to_end(&mut buf)
         .map_err(|e| ContainerError(format!("{file}[{name}]: {e}")))?;
     if buf.len() as u64 != size {
-        return fail(format!("{file}[{name}]: {} bytes where the zip's directory says {size}", buf.len()));
+        return fail(format!(
+            "{file}[{name}]: {} bytes where the zip's directory says {size}",
+            buf.len()
+        ));
     }
     Ok(buf)
 }
@@ -360,8 +396,11 @@ impl Container {
         let path = path.as_ref();
         let file = path.display().to_string();
         let f = std::fs::File::open(path).map_err(|e| ContainerError(format!("{file}: {e}")))?;
-        let mut zip = zip::ZipArchive::new(f)
-            .map_err(|e| ContainerError(format!("{file}: not an Involve container (not a zip file: {e})")))?;
+        let mut zip = zip::ZipArchive::new(f).map_err(|e| {
+            ContainerError(format!(
+                "{file}: not an Involve container (not a zip file: {e})"
+            ))
+        })?;
         let mut names = Vec::with_capacity(zip.len());
         for i in 0..zip.len() {
             let n = match zip.name_for_index(i) {
@@ -376,7 +415,9 @@ impl Container {
         }
         if names.first().map(String::as_str) != Some(MANIFEST) {
             return fail(match names.iter().any(|n| n == MANIFEST) {
-                true => format!("{file}: {MANIFEST} is not the first member (an Involve container starts with it)"),
+                true => format!(
+                    "{file}: {MANIFEST} is not the first member (an Involve container starts with it)"
+                ),
                 false => format!("{file}: not an Involve container (no {MANIFEST} member)"),
             });
         }
@@ -395,12 +436,15 @@ impl Container {
         }
         let scene = read_member(&mut zip, SCENE, &file)?;
         let at = format!("{file}[{SCENE}]");
-        let text = std::str::from_utf8(&scene).map_err(|e| ContainerError(format!("{at}: not UTF-8 ({e})")))?;
+        let text = std::str::from_utf8(&scene)
+            .map_err(|e| ContainerError(format!("{at}: not UTF-8 ({e})")))?;
         let doc = loads(text).map_err(|e| ContainerError(format!("{at}: not JSON: {e}")))?;
         let mut meshes: Vec<String> = Vec::new();
         for (body, m) in mesh_refs(&doc) {
             if !m.starts_with(MESHES) || check_member_name(&m).is_err() {
-                return fail(format!("{at}: body {body}'s mesh {m:?} is not a member under {MESHES}"));
+                return fail(format!(
+                    "{at}: body {body}'s mesh {m:?} is not a member under {MESHES}"
+                ));
             }
             if !names.contains(&m) {
                 return fail(format!("{file}: missing member {m} (body {body}'s mesh)"));
@@ -411,22 +455,38 @@ impl Container {
         }
         for o in manifest.outputs() {
             if !names.iter().any(|n| n == o) {
-                let what = if manifest.refused { "a refusal's file" } else { "a run's output" };
+                let what = if manifest.refused {
+                    "a refusal's file"
+                } else {
+                    "a run's output"
+                };
                 return fail(format!("{file}: missing member {o} ({what})"));
             }
         }
         for n in &names {
-            let known = n == MANIFEST || n == SCENE || meshes.contains(n) || manifest.outputs().contains(&n.as_str());
+            let known = n == MANIFEST
+                || n == SCENE
+                || meshes.contains(n)
+                || manifest.outputs().contains(&n.as_str());
             if !known {
-                let why =
-                    if n.starts_with(MESHES) { "a mesh scene.json does not name" } else { "not part of the format" };
+                let why = if n.starts_with(MESHES) {
+                    "a mesh scene.json does not name"
+                } else {
+                    "not part of the format"
+                };
                 return fail(format!(
                     "{file}: member {n:?} is {why} (an .{} version {FORMAT_VERSION})",
                     manifest.format.name()
                 ));
             }
         }
-        Ok(Arc::new(Container { path: path.to_path_buf(), manifest, names, meshes, zip: Mutex::new(zip) }))
+        Ok(Arc::new(Container {
+            path: path.to_path_buf(),
+            manifest,
+            names,
+            meshes,
+            zip: Mutex::new(zip),
+        }))
     }
 
     /// The file.
@@ -474,9 +534,10 @@ impl Container {
     pub fn scene(self: &Arc<Self>) -> Result<Scene, ContainerError> {
         let bytes = self.read(SCENE)?;
         let at = self.label(SCENE);
-        let text = String::from_utf8(bytes).map_err(|e| ContainerError(format!("{at}: not UTF-8 ({e})")))?;
-        let mut sc =
-            Scene::parse(&text, Some(self.path.clone())).map_err(|e| ContainerError(e.in_file(&at).to_string()))?;
+        let text = String::from_utf8(bytes)
+            .map_err(|e| ContainerError(format!("{at}: not UTF-8 ({e})")))?;
+        let mut sc = Scene::parse(&text, Some(self.path.clone()))
+            .map_err(|e| ContainerError(e.in_file(&at).to_string()))?;
         sc.members = Some(MemberSource(self.clone()));
         Ok(sc)
     }
@@ -497,7 +558,10 @@ impl Container {
 
     /// Every member's bytes in the file's order.
     pub fn all_members(&self) -> Result<Vec<(String, Vec<u8>)>, ContainerError> {
-        self.names.iter().map(|n| Ok((n.clone(), self.read(n)?))).collect()
+        self.names
+            .iter()
+            .map(|n| Ok((n.clone(), self.read(n)?)))
+            .collect()
     }
 }
 
@@ -539,7 +603,10 @@ pub fn to_bytes(members: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ContainerError
 pub fn write(path: &Path, members: &[(String, Vec<u8>)]) -> Result<(), ContainerError> {
     let bytes = to_bytes(members)?;
     let shown = path.display();
-    let fname = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    let fname = path
+        .file_name()
+        .map(|f| f.to_string_lossy().into_owned())
+        .unwrap_or_default();
     if fname.is_empty() {
         return fail(format!("{shown}: not a file name"));
     }
@@ -565,22 +632,41 @@ pub fn sim_members(
     let want: &[&str] = if refused { &REFUSAL_FILES } else { &RUN_FILES };
     for w in want {
         if !has(&outputs, w) {
-            return fail(format!("missing {w} ({})", if refused { "a refusal's file" } else { "a run's output" }));
+            return fail(format!(
+                "missing {w} ({})",
+                if refused {
+                    "a refusal's file"
+                } else {
+                    "a run's output"
+                }
+            ));
         }
     }
     if outputs.len() != want.len() {
-        return fail(format!("outputs {:?}: a run's four files or a refusal's two", outputs.iter().map(|o| &o.0)));
+        return fail(format!(
+            "outputs {:?}: a run's four files or a refusal's two",
+            outputs.iter().map(|o| &o.0)
+        ));
     }
     outputs.sort_by_key(|(k, _)| want.iter().position(|w| w == k));
-    let mut out = vec![(MANIFEST.to_string(), Manifest::new(Format::Sim, name, refused).to_bytes())];
+    let mut out = vec![(
+        MANIFEST.to_string(),
+        Manifest::new(Format::Sim, name, refused).to_bytes(),
+    )];
     out.extend(scene);
     out.extend(outputs);
     Ok(out)
 }
 
 /// The members of an `.iscene`: its manifest and the scene's members.
-pub fn scene_container_members(name: &str, scene: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
-    let mut out = vec![(MANIFEST.to_string(), Manifest::new(Format::Scene, name, false).to_bytes())];
+pub fn scene_container_members(
+    name: &str,
+    scene: Vec<(String, Vec<u8>)>,
+) -> Vec<(String, Vec<u8>)> {
+    let mut out = vec![(
+        MANIFEST.to_string(),
+        Manifest::new(Format::Scene, name, false).to_bytes(),
+    )];
     out.extend(scene);
     out
 }
@@ -599,18 +685,31 @@ pub fn find_scene(dir: &Path) -> Result<PathBuf, ContainerError> {
         .flatten()
         .map(|e| e.path())
         .filter(|p| {
-            let n = p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-            n.ends_with(".json") && !n.starts_with('.') && n != "expected.json" && n != MANIFEST && is_scene_file(p)
+            let n = p
+                .file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            n.ends_with(".json")
+                && !n.starts_with('.')
+                && n != "expected.json"
+                && n != MANIFEST
+                && is_scene_file(p)
         })
         .collect();
     found.sort();
     match found.len() {
         1 => Ok(found.remove(0)),
-        0 => fail(format!("{shown}: no scene file (scene.json, or one .json with \"involve_scene\")")),
+        0 => fail(format!(
+            "{shown}: no scene file (scene.json, or one .json with \"involve_scene\")"
+        )),
         _ => fail(format!(
             "{shown}: {} scene files ({}); name the one to pack",
             found.len(),
-            found.iter().map(|p| p.file_name().unwrap_or_default().to_string_lossy()).collect::<Vec<_>>().join(", ")
+            found
+                .iter()
+                .map(|p| p.file_name().unwrap_or_default().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join(", ")
         )),
     }
 }
@@ -618,7 +717,9 @@ pub fn find_scene(dir: &Path) -> Result<PathBuf, ContainerError> {
 /// Whether a file is a scene: its first 256 bytes hold `"involve_scene"`
 /// (the scene writer writes the version key first).
 pub fn is_scene_file(p: &Path) -> bool {
-    let Ok(f) = std::fs::File::open(p) else { return false };
+    let Ok(f) = std::fs::File::open(p) else {
+        return false;
+    };
     let mut head = Vec::with_capacity(256);
     if f.take(256).read_to_end(&mut head).is_err() {
         return false;
@@ -629,7 +730,10 @@ pub fn is_scene_file(p: &Path) -> bool {
 /// The name a scene is given when packed: the scene file's stem, or, for a
 /// file named `scene.json`, the folder it is in.
 pub fn default_name(scene_file: &Path) -> String {
-    let stem = scene_file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = scene_file
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     if stem != "scene" && !stem.is_empty() {
         return stem;
     }
@@ -649,7 +753,8 @@ pub fn scene_members_of_file(scene_file: &Path) -> Result<Vec<(String, Vec<u8>)>
     let shown = scene_file.display().to_string();
     let sc = Scene::load(scene_file).map_err(|e| ContainerError(e.to_string()))?;
     let raw = std::fs::read(scene_file).map_err(|e| ContainerError(format!("{shown}: {e}")))?;
-    let text = String::from_utf8(raw).map_err(|e| ContainerError(format!("{shown}: not UTF-8 ({e})")))?;
+    let text =
+        String::from_utf8(raw).map_err(|e| ContainerError(format!("{shown}: not UTF-8 ({e})")))?;
     let mut doc = loads(&text).map_err(|e| ContainerError(format!("{shown}: not JSON: {e}")))?;
     // each distinct file (by its real path) gets one member
     let mut by_file: Vec<(PathBuf, String)> = Vec::new();
@@ -659,21 +764,32 @@ pub fn scene_members_of_file(scene_file: &Path) -> Result<Vec<(String, Vec<u8>)>
     };
     for (i, b) in bodies.iter_mut().enumerate() {
         let Json::Object(kv) = b else { continue };
-        let Some((_, Json::Str(mesh))) = kv.iter_mut().find(|(k, _)| k == "mesh") else { continue };
-        let body = sc.bodies.get(i).map_or_else(|| format!("#{i}"), |b| b.name.clone());
+        let Some((_, Json::Str(mesh))) = kv.iter_mut().find(|(k, _)| k == "mesh") else {
+            continue;
+        };
+        let body = sc
+            .bodies
+            .get(i)
+            .map_or_else(|| format!("#{i}"), |b| b.name.clone());
         let file = sc.bodies.get(i).and_then(|b| sc.mesh_path(b));
         let Some(file) = file.filter(|_| !mesh.is_empty()) else {
-            return fail(format!("{shown}: body {body}'s mesh {mesh:?} names no file"));
+            return fail(format!(
+                "{shown}: body {body}'s mesh {mesh:?} names no file"
+            ));
         };
         if !file.is_file() {
-            return fail(format!("{shown}: body {body}'s mesh {} is not a file", file.display()));
+            return fail(format!(
+                "{shown}: body {body}'s mesh {} is not a file",
+                file.display()
+            ));
         }
         let real = std::fs::canonicalize(&file).unwrap_or_else(|_| file.clone());
         let member = match by_file.iter().find(|(p, _)| *p == real) {
             Some((_, m)) => m.clone(),
             None => {
                 let m = member_for(&file, &by_file);
-                let bytes = std::fs::read(&file).map_err(|e| ContainerError(format!("{}: {e}", file.display())))?;
+                let bytes = std::fs::read(&file)
+                    .map_err(|e| ContainerError(format!("{}: {e}", file.display())))?;
                 by_file.push((real, m.clone()));
                 meshes.push((m.clone(), bytes));
                 m
@@ -701,10 +817,26 @@ fn dumped(doc: &Json) -> Vec<u8> {
 /// The member a mesh file gets: `meshes/<file name>`, or with `-2`, `-3`,
 /// ... before the extension when another file has taken that name.
 fn member_for(file: &Path, taken: &[(PathBuf, String)]) -> String {
-    let fname = file.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| "mesh.stl".into());
+    let fname = file
+        .file_name()
+        .map(|f| f.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "mesh.stl".into());
     // a name a member may hold on every platform
-    let fname: String = fname.chars().map(|c| if c == '\\' || c == '\0' || c == ':' { '_' } else { c }).collect();
-    let fname = if fname == "." || fname == ".." || fname.is_empty() { "mesh.stl".to_string() } else { fname };
+    let fname: String = fname
+        .chars()
+        .map(|c| {
+            if c == '\\' || c == '\0' || c == ':' {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let fname = if fname == "." || fname == ".." || fname.is_empty() {
+        "mesh.stl".to_string()
+    } else {
+        fname
+    };
     let first = format!("{MESHES}{fname}");
     let used = |m: &str| taken.iter().any(|(_, t)| t == m);
     if !used(&first) {
@@ -714,7 +846,10 @@ fn member_for(file: &Path, taken: &[(PathBuf, String)]) -> String {
         Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
         _ => (fname.clone(), String::new()),
     };
-    (2..).map(|k| format!("{MESHES}{stem}-{k}{ext}")).find(|m| !used(m)).unwrap_or(first)
+    (2..)
+        .map(|k| format!("{MESHES}{stem}-{k}{ext}"))
+        .find(|m| !used(m))
+        .unwrap_or(first)
 }
 
 /// What [`pack`] wrote.
@@ -739,10 +874,20 @@ pub struct Packed {
 /// and packing again gives the same bytes), else [`default_name`].
 pub fn pack(src: &Path, out: &Path, name: Option<&str>) -> Result<Packed, ContainerError> {
     let Some(format) = Format::of_path(out) else {
-        return fail(format!("{}: the output must end in .iscene or .isim", out.display()));
+        return fail(format!(
+            "{}: the output must end in .iscene or .isim",
+            out.display()
+        ));
     };
-    let scene_file = if src.is_dir() { find_scene(src)? } else { src.to_path_buf() };
-    let folder = involve_scene::absolute(&scene_file).parent().map(Path::to_path_buf).unwrap_or_default();
+    let scene_file = if src.is_dir() {
+        find_scene(src)?
+    } else {
+        src.to_path_buf()
+    };
+    let folder = involve_scene::absolute(&scene_file)
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
     let name = match name {
         Some(n) => n.to_string(),
         None => unpacked_name(&folder).unwrap_or_else(|| default_name(&scene_file)),
@@ -751,7 +896,11 @@ pub fn pack(src: &Path, out: &Path, name: Option<&str>) -> Result<Packed, Contai
     let members = match format {
         Format::Scene => scene_container_members(&name, scene),
         Format::Sim => {
-            let want: &[&str] = if folder.join(RUN_FILES[0]).exists() { &RUN_FILES } else { &REFUSAL_FILES };
+            let want: &[&str] = if folder.join(RUN_FILES[0]).exists() {
+                &RUN_FILES
+            } else {
+                &REFUSAL_FILES
+            };
             let mut outputs = Vec::new();
             for w in want {
                 let p = folder.join(w);
@@ -763,22 +912,32 @@ pub fn pack(src: &Path, out: &Path, name: Option<&str>) -> Result<Packed, Contai
                 }
                 outputs.push((
                     w.to_string(),
-                    std::fs::read(&p).map_err(|e| ContainerError(format!("{}: {e}", p.display())))?,
+                    std::fs::read(&p)
+                        .map_err(|e| ContainerError(format!("{}: {e}", p.display())))?,
                 ));
             }
             sim_members(&name, scene, outputs)?
         }
     };
     write(out, &members)?;
-    let bytes = std::fs::metadata(out).map(|m| m.len() as usize).unwrap_or(0);
-    Ok(Packed { format, name, members: members.iter().map(|(n, b)| (n.clone(), b.len())).collect(), bytes })
+    let bytes = std::fs::metadata(out)
+        .map(|m| m.len() as usize)
+        .unwrap_or(0);
+    Ok(Packed {
+        format,
+        name,
+        members: members.iter().map(|(n, b)| (n.clone(), b.len())).collect(),
+        bytes,
+    })
 }
 
 /// The name in a folder's `involve.json`, when it holds one this reader
 /// reads (a folder an unpacked container left).
 fn unpacked_name(folder: &Path) -> Option<String> {
     let b = std::fs::read(folder.join(MANIFEST)).ok()?;
-    Manifest::parse(&b, &folder.display().to_string()).ok().map(|m| m.name)
+    Manifest::parse(&b, &folder.display().to_string())
+        .ok()
+        .map(|m| m.name)
 }
 
 /// `involve unpack FILE -o DIR`: every member of the container written to
@@ -792,7 +951,9 @@ pub fn unpack(file: &Path, dir: &Path) -> Result<Vec<String>, ContainerError> {
     if dir.exists() {
         let mut rd = std::fs::read_dir(dir).map_err(|e| ContainerError(format!("{shown}: {e}")))?;
         if rd.next().is_some() {
-            return fail(format!("{shown}: not empty (unpack writes into a new or empty folder)"));
+            return fail(format!(
+                "{shown}: not empty (unpack writes into a new or empty folder)"
+            ));
         }
     }
     std::fs::create_dir_all(dir).map_err(|e| ContainerError(format!("{shown}: {e}")))?;
@@ -800,7 +961,8 @@ pub fn unpack(file: &Path, dir: &Path) -> Result<Vec<String>, ContainerError> {
         let bytes = c.read(n)?;
         let p = n.split('/').fold(dir.to_path_buf(), |p, c| p.join(c));
         if let Some(parent) = p.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| ContainerError(format!("{}: {e}", parent.display())))?;
+            std::fs::create_dir_all(parent)
+                .map_err(|e| ContainerError(format!("{}: {e}", parent.display())))?;
         }
         std::fs::write(&p, &bytes).map_err(|e| ContainerError(format!("{}: {e}", p.display())))?;
     }
@@ -813,12 +975,30 @@ mod tests {
 
     #[test]
     fn member_names_that_would_leave_a_folder_are_refused() {
-        for bad in
-            ["", "/etc/x", "../x", "a/../../x", "a/./b", "a//b", "a/", "a\\b", "a\0b", "C:/x", "c:x", "a/b:c", ".."]
-        {
+        for bad in [
+            "",
+            "/etc/x",
+            "../x",
+            "a/../../x",
+            "a/./b",
+            "a//b",
+            "a/",
+            "a\\b",
+            "a\0b",
+            "C:/x",
+            "c:x",
+            "a/b:c",
+            "..",
+        ] {
             assert!(check_member_name(bad).is_err(), "{bad:?}");
         }
-        for good in ["involve.json", "meshes/A.stl", "meshes/a..b.stl", "meshes/.hidden", "meshes/a b.stl"] {
+        for good in [
+            "involve.json",
+            "meshes/A.stl",
+            "meshes/a..b.stl",
+            "meshes/.hidden",
+            "meshes/a b.stl",
+        ] {
             assert!(check_member_name(good).is_ok(), "{good:?}");
         }
     }
@@ -828,13 +1008,24 @@ mod tests {
         let m = Manifest::new(Format::Sim, "capstan", true);
         assert_eq!(Manifest::parse(&m.to_bytes(), "x.isim").unwrap(), m);
         let text = String::from_utf8(m.to_bytes()).unwrap();
-        assert!(text.starts_with("{\n \"format\": \"isim\",\n \"version\": 1,"), "{text}");
+        assert!(
+            text.starts_with("{\n \"format\": \"isim\",\n \"version\": 1,"),
+            "{text}"
+        );
         let newer = text.replace("\"version\": 1", "\"version\": 2");
         let e = Manifest::parse(newer.as_bytes(), "x.isim").unwrap_err().0;
-        assert!(e.contains("format version 2 is newer") && e.contains("reads (version 1)"), "{e}");
+        assert!(
+            e.contains("format version 2 is newer") && e.contains("reads (version 1)"),
+            "{e}"
+        );
         let s = Manifest::new(Format::Scene, "a", false);
         assert!(!String::from_utf8(s.to_bytes()).unwrap().contains("refused"));
-        assert!(Manifest::parse(b"{\"format\": \"zip\"}", "x").unwrap_err().0.contains("not an Involve container"));
+        assert!(
+            Manifest::parse(b"{\"format\": \"zip\"}", "x")
+                .unwrap_err()
+                .0
+                .contains("not an Involve container")
+        );
         assert!(Manifest::parse(b"[]", "x").is_err());
     }
 
@@ -843,7 +1034,11 @@ mod tests {
         let taken = vec![(PathBuf::from("/a/A.stl"), "meshes/A.stl".to_string())];
         assert_eq!(member_for(Path::new("/b/A.stl"), &taken), "meshes/A-2.stl");
         assert_eq!(member_for(Path::new("/b/B.stl"), &taken), "meshes/B.stl");
-        let taken2 = [taken.clone(), vec![(PathBuf::from("/c/A.stl"), "meshes/A-2.stl".into())]].concat();
+        let taken2 = [
+            taken.clone(),
+            vec![(PathBuf::from("/c/A.stl"), "meshes/A-2.stl".into())],
+        ]
+        .concat();
         assert_eq!(member_for(Path::new("/d/A.stl"), &taken2), "meshes/A-3.stl");
     }
 }

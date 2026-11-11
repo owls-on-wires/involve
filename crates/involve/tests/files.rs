@@ -22,7 +22,11 @@ fn run(args: &[&dyn AsRef<std::ffi::OsStr>]) -> Output {
 }
 
 fn text(o: &Output) -> String {
-    format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    )
 }
 
 fn tmp(name: &str) -> PathBuf {
@@ -44,7 +48,10 @@ fn refused_scene(d: &Path) -> PathBuf {
     let text = std::fs::read_to_string(stop().join("scene.json")).unwrap();
     let old = "\"name\": \"land\",\n     \"point\": [\n      0,\n      0,\n      0\n     ]";
     assert!(text.contains(old), "T1/stop's land guide as written");
-    let lifted = text.replace(old, "\"name\": \"land\",\n     \"point\": [\n      0,\n      0,\n      0.0001\n     ]");
+    let lifted = text.replace(
+        old,
+        "\"name\": \"land\",\n     \"point\": [\n      0,\n      0,\n      0.0001\n     ]",
+    );
     std::fs::write(s.join("scene.json"), lifted).unwrap();
     s.join("scene.json")
 }
@@ -68,22 +75,42 @@ fn a_run_of_a_container_goes_beside_it_or_where_out_says() {
     // members bar the scene's name in the outputs
     let o = run(&[&"run", &iscene, &"--out", &d.join("y.isim")]);
     assert!(o.status.success(), "{}", text(&o));
-    let o = run(&[&"run", &stop().join("scene.json"), &"--out", &d.join("loose.isim")]);
+    let o = run(&[
+        &"run",
+        &stop().join("scene.json"),
+        &"--out",
+        &d.join("loose.isim"),
+    ]);
     assert!(o.status.success(), "{}", text(&o));
     let (y, l) = (
         involve_container::Container::open(d.join("y.isim")).unwrap(),
         involve_container::Container::open(d.join("loose.isim")).unwrap(),
     );
     assert_eq!(y.members(), l.members());
-    for m in ["involve.json", "scene.json", "meshes/A.stl", "meshes/B.stl", "events.csv"] {
+    for m in [
+        "involve.json",
+        "scene.json",
+        "meshes/A.stl",
+        "meshes/B.stl",
+        "events.csv",
+    ] {
         assert!(y.read(m).unwrap() == l.read(m).unwrap(), "{m}");
     }
     // no .isim written over its own scene, no .iscene as a run's output, a
     // loose scene still needs --out
     for (args, why) in [
-        (vec![d.join("stop.isim")], "give --out DIR or --out new.isim"),
-        (vec![d.join("stop.isim"), "--out".into(), d.join("stop.isim")], "written over the scene it runs"),
-        (vec![iscene.clone(), "--out".into(), d.join("z.iscene")], "a run writes an .isim or a folder"),
+        (
+            vec![d.join("stop.isim")],
+            "give --out DIR or --out new.isim",
+        ),
+        (
+            vec![d.join("stop.isim"), "--out".into(), d.join("stop.isim")],
+            "written over the scene it runs",
+        ),
+        (
+            vec![iscene.clone(), "--out".into(), d.join("z.iscene")],
+            "a run writes an .isim or a folder",
+        ),
         (vec![stop().join("scene.json")], "a scene and --out DIR"),
     ] {
         let mut c = bin();
@@ -93,7 +120,12 @@ fn a_run_of_a_container_goes_beside_it_or_where_out_says() {
         assert!(text(&o).contains(why), "{args:?}: {}", text(&o));
     }
     // an .isim's scene runs again, to a new file
-    let o = run(&[&"run", &d.join("stop.isim"), &"--out", &d.join("again.isim")]);
+    let o = run(&[
+        &"run",
+        &d.join("stop.isim"),
+        &"--out",
+        &d.join("again.isim"),
+    ]);
     assert!(o.status.success(), "{}", text(&o));
     // several containers without --out: each beside its own
     let other = d.join("sub");
@@ -125,10 +157,17 @@ fn a_refused_start_packs_its_refusal() {
     let o = run(&[&"run", &iscene]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     let isim = d.join("lifted.isim");
-    assert!(text(&o).contains(&format!("refused to start; see {}", isim.display())), "{}", text(&o));
+    assert!(
+        text(&o).contains(&format!("refused to start; see {}", isim.display())),
+        "{}",
+        text(&o)
+    );
     let c = involve_container::Container::open(&isim).unwrap();
     assert!(c.manifest().refused);
-    assert_eq!(&c.members()[c.members().len() - 2..], ["events.csv", "summary.md"]);
+    assert_eq!(
+        &c.members()[c.members().len() - 2..],
+        ["events.csv", "summary.md"]
+    );
     assert!(!c.has("trajectory.npz"));
     // the refusal's events are the folder run's, to the byte
     assert!(c.read("events.csv").unwrap() == std::fs::read(d.join("folder/events.csv")).unwrap());
@@ -146,7 +185,12 @@ fn check_reads_every_kind_of_scene() {
     let iscene = d.join("stop.iscene");
     assert!(run(&[&"pack", &stop(), &"-o", &iscene]).status.success());
     assert!(run(&[&"run", &iscene]).status.success());
-    for s in [stop().join("scene.json"), stop(), iscene.clone(), d.join("stop.isim")] {
+    for s in [
+        stop().join("scene.json"),
+        stop(),
+        iscene.clone(),
+        d.join("stop.isim"),
+    ] {
         let o = run(&[&"check", &s]);
         assert!(o.status.success(), "{}: {}", s.display(), text(&o));
         assert!(text(&o).contains("the start checks pass"), "{}", text(&o));
@@ -155,7 +199,11 @@ fn check_reads_every_kind_of_scene() {
     std::fs::write(d.join("bad.iscene"), b"PK\x03\x04 not really").unwrap();
     let o = run(&[&"check", &d.join("bad.iscene")]);
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
-    assert!(text(&o).contains("bad.iscene: not an Involve container"), "{}", text(&o));
+    assert!(
+        text(&o).contains("bad.iscene: not an Involve container"),
+        "{}",
+        text(&o)
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -165,25 +213,64 @@ fn pack_and_unpack_on_the_command_line() {
     let (a, b) = (d.join("a.iscene"), d.join("b.iscene"));
     let o = run(&[&"pack", &stop(), &"-o", &a]);
     assert!(o.status.success(), "{}", text(&o));
-    assert!(text(&o).contains(".iscene of \"stop\", 4 members (2 meshes)"), "{}", text(&o));
-    assert!(run(&[&"pack", &stop().join("scene.json"), &"--out", &b, &"--name", &"stop"]).status.success());
-    assert!(std::fs::read(&a).unwrap() == std::fs::read(&b).unwrap(), "packed twice, two files");
+    assert!(
+        text(&o).contains(".iscene of \"stop\", 4 members (2 meshes)"),
+        "{}",
+        text(&o)
+    );
+    assert!(
+        run(&[
+            &"pack",
+            &stop().join("scene.json"),
+            &"--out",
+            &b,
+            &"--name",
+            &"stop"
+        ])
+        .status
+        .success()
+    );
+    assert!(
+        std::fs::read(&a).unwrap() == std::fs::read(&b).unwrap(),
+        "packed twice, two files"
+    );
     let o = run(&[&"unpack", &a, &"-o", &d.join("u")]);
     assert!(o.status.success(), "{}", text(&o));
     assert!(text(&o).contains("4 members from"), "{}", text(&o));
     for (args, code, why) in [
         (vec!["pack"], 64, "a scene and -o FILE"),
-        (vec!["pack", "x", "-o", "y.zip"], 64, "must end in .iscene or .isim"),
+        (
+            vec!["pack", "x", "-o", "y.zip"],
+            64,
+            "must end in .iscene or .isim",
+        ),
         (vec!["pack", "x", "--frob"], 64, "unknown option"),
         (vec!["unpack", "x.isim"], 64, "a file and -o DIR"),
         (
-            vec!["pack", "/nonexistent-involve/scene.json", "-o", "/nonexistent-involve/x.iscene"],
+            vec![
+                "pack",
+                "/nonexistent-involve/scene.json",
+                "-o",
+                "/nonexistent-involve/x.iscene",
+            ],
             1,
             "could not be read",
         ),
-        (vec!["unpack", "/nonexistent-involve/x.isim", "-o", "/nonexistent-involve/u"], 1, "x.isim"),
+        (
+            vec![
+                "unpack",
+                "/nonexistent-involve/x.isim",
+                "-o",
+                "/nonexistent-involve/u",
+            ],
+            1,
+            "x.isim",
+        ),
     ] {
-        let o = run(&args.iter().map(|s| s as &dyn AsRef<std::ffi::OsStr>).collect::<Vec<_>>());
+        let o = run(&args
+            .iter()
+            .map(|s| s as &dyn AsRef<std::ffi::OsStr>)
+            .collect::<Vec<_>>());
         assert_eq!(o.status.code(), Some(code), "{args:?}: {}", text(&o));
         assert!(text(&o).contains(why), "{args:?}: {}", text(&o));
     }
@@ -211,25 +298,41 @@ fn serve(args: &[&dyn AsRef<std::ffi::OsStr>]) -> Served {
     for a in args {
         c.arg(a);
     }
-    let mut child = c.stdout(Stdio::piped()).stderr(Stdio::null()).spawn().expect("the binary starts");
+    let mut child = c
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the binary starts");
     let mut line = String::new();
-    std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    std::io::BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
     Served(child, line)
 }
 
 /// GET `path` from `host:port`: (status line, body).
 fn get(addr: &str, path: &str) -> (String, String) {
     let mut s = std::net::TcpStream::connect(addr).unwrap();
-    write!(s, "GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").unwrap();
+    write!(
+        s,
+        "GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
     let mut r = Vec::new();
     s.read_to_end(&mut r).unwrap();
     let r = String::from_utf8_lossy(&r).into_owned();
     let (head, body) = r.split_once("\r\n\r\n").unwrap_or((&r, ""));
-    (head.lines().next().unwrap_or("").to_string(), body.to_string())
+    (
+        head.lines().next().unwrap_or("").to_string(),
+        body.to_string(),
+    )
 }
 
 fn addr_of(line: &str) -> String {
-    let i = line.find("http://").unwrap_or_else(|| panic!("no URL in {line:?}")) + 7;
+    let i = line
+        .find("http://")
+        .unwrap_or_else(|| panic!("no URL in {line:?}"))
+        + 7;
     line[i..].split('/').next().unwrap().to_string()
 }
 
@@ -254,11 +357,22 @@ fn serve_and_view_on_a_file_print_the_url_they_serve() {
         _ => panic!("{body}"),
     };
     assert_eq!(runs.len(), 1, "one file, one run: {body}");
-    let id = |r: &involve_scene::json::Json| r.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let id = |r: &involve_scene::json::Json| {
+        r.get("id")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
     assert_eq!(id(&runs[0]), "0/stop.isim");
     assert_eq!(runs[0].get("name").and_then(|x| x.as_str()), Some("stop"));
-    assert_eq!(runs[0].get("scene").and_then(|x| x.as_str()), Some("stop/scene.json"));
-    assert_eq!(runs[0].get("frames"), Some(&involve_scene::json::Json::Int(41)));
+    assert_eq!(
+        runs[0].get("scene").and_then(|x| x.as_str()),
+        Some("stop/scene.json")
+    );
+    assert_eq!(
+        runs[0].get("frames"),
+        Some(&involve_scene::json::Json::Int(41))
+    );
     let (status, _) = get(&addr, "/api/frames?run=0%2Fstop.isim&start=0&count=2");
     assert!(status.contains("200"), "{status}");
     let (status, _) = get(&addr, "/api/mesh?run=0%2Fstop.isim&body=A");
@@ -271,7 +385,11 @@ fn serve_and_view_on_a_file_print_the_url_they_serve() {
     let s = serve(&[&"serve", &"--port", &"0", &"--root", &isim, &"--root", &d]);
     assert!(s.1.starts_with("Involve UI: http://127.0.0.1:"), "{}", s.1);
     let (_, body) = get(&addr_of(&s.1), "/api/runs");
-    for want in ["\"id\":\"0/stop.isim\"", "\"id\":\"1/stop.isim\"", "\"id\":\"1/stop.iscene\""] {
+    for want in [
+        "\"id\":\"0/stop.isim\"",
+        "\"id\":\"1/stop.isim\"",
+        "\"id\":\"1/stop.iscene\"",
+    ] {
         assert!(body.contains(want), "{want}: {body}");
     }
     drop(s);
@@ -281,6 +399,10 @@ fn serve_and_view_on_a_file_print_the_url_they_serve() {
     std::fs::write(d.join("bad.isim"), b"no").unwrap();
     let o = run(&[&"view", &d.join("bad.isim")]);
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
-    assert!(text(&o).contains("not an Involve container"), "{}", text(&o));
+    assert!(
+        text(&o).contains("not an Involve container"),
+        "{}",
+        text(&o)
+    );
     let _ = std::fs::remove_dir_all(&d);
 }

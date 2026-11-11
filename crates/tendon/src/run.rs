@@ -62,7 +62,11 @@ pub fn run_with(
     let t_end = duration.unwrap_or(sc.scenario.duration);
     let dt_out = 1.0 / sc.scenario.output_rate;
     let nfr = involve_geom::num::py_round(t_end / dt_out);
-    let nfr = if nfr.is_finite() && nfr > 0.0 { nfr as usize } else { 0 };
+    let nfr = if nfr.is_finite() && nfr > 0.0 {
+        nfr as usize
+    } else {
+        0
+    };
     // dict(sol.traj_meta(), output_rate=sc.scenario.output_rate, duration=T): the rate as
     // the scene holds it (an int stays an int, as Python's Scenario keeps the JSON's
     // type), the duration a float
@@ -88,7 +92,13 @@ pub fn run_with(
         traj.push(solver.traj_frame());
         frames.push(solver.tstate());
     }
-    Ok(Run { solver, frames, traj, traj_meta, error })
+    Ok(Run {
+        solver,
+        frames,
+        traj,
+        traj_meta,
+        error,
+    })
 }
 
 /// tendon.npz's meta (`dict(sol.tendon_meta(), tendon=TENDON_VERSION,
@@ -105,7 +115,10 @@ pub fn tendon_meta(sol: &Solver) -> Json {
             segs.push(s(format!("{}:{j}", c.name)));
         }
         for (k, n) in c.nodes.iter().enumerate() {
-            nodes.push(s(format!("{}:{k}:{}:{}", c.name, c.types[k], md.bodies[n.body].name)));
+            nodes.push(s(format!(
+                "{}:{k}:{}:{}",
+                c.name, c.types[k], md.bodies[n.body].name
+            )));
             if c.types[k] == "drum" {
                 drums.push(s(format!("{}:{k}", c.name)));
             }
@@ -118,20 +131,41 @@ pub fn tendon_meta(sol: &Solver) -> Json {
         .fric
         .iter()
         .map(|f| {
-            s(format!("{}|{}", md.bodies[f.body].name, f.parent.map(|p| md.bodies[p].name.as_str()).unwrap_or("")))
+            s(format!(
+                "{}|{}",
+                md.bodies[f.body].name,
+                f.parent.map(|p| md.bodies[p].name.as_str()).unwrap_or("")
+            ))
         })
         .collect();
     Json::Object(vec![
-        ("dofs".into(), Json::Array(md.dofs.iter().map(|&i| s(md.bodies[i].name.clone())).collect())),
+        (
+            "dofs".into(),
+            Json::Array(
+                md.dofs
+                    .iter()
+                    .map(|&i| s(md.bodies[i].name.clone()))
+                    .collect(),
+            ),
+        ),
         ("segments".into(), Json::Array(segs)),
         ("nodes".into(), Json::Array(nodes)),
         ("drums".into(), Json::Array(drums)),
         ("inner_nodes".into(), Json::Array(inner)),
-        ("stops".into(), Json::Array(md.stops.iter().map(|st| s(st.name.clone())).collect())),
+        (
+            "stops".into(),
+            Json::Array(md.stops.iter().map(|st| s(st.name.clone())).collect()),
+        ),
         ("friction".into(), Json::Array(fric)),
-        ("energy".into(), Json::Array(ENERGY_KEYS.iter().map(|k| s(k.to_string())).collect())),
+        (
+            "energy".into(),
+            Json::Array(ENERGY_KEYS.iter().map(|k| s(k.to_string())).collect()),
+        ),
         ("step".into(), Json::Float(md.h)),
         ("tendon".into(), Json::Int(TENDON_VERSION)),
-        ("scene".into(), md.scene_path.clone().map_or(Json::Null, Json::Str)),
+        (
+            "scene".into(),
+            md.scene_path.clone().map_or(Json::Null, Json::Str),
+        ),
     ])
 }

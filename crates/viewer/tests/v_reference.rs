@@ -41,7 +41,10 @@ fn reference() -> Option<PathBuf> {
 }
 
 fn s(j: &Json, k: &str) -> String {
-    j.get(k).and_then(Json::as_str).unwrap_or_default().to_string()
+    j.get(k)
+        .and_then(Json::as_str)
+        .unwrap_or_default()
+        .to_string()
 }
 
 #[test]
@@ -52,7 +55,9 @@ fn every_v_response() {
     let frozen_root = s(&idx, "root");
     let root = refd.join("runs").canonicalize().expect("V/runs");
     let app = App::new(std::slice::from_ref(&root), None);
-    let Some(Json::Array(responses)) = idx.get("responses") else { panic!("no responses") };
+    let Some(Json::Array(responses)) = idx.get("responses") else {
+        panic!("no responses")
+    };
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     // asked in parallel (the decimations take seconds each, a minute for
     // the largest; the app serialises two asks of one level), answers
@@ -83,7 +88,12 @@ fn every_v_response() {
         if req == "/api/runs" {
             // the run index names the root it serves: the frozen root read as this one
             let text = String::from_utf8(want).expect("/api/runs is UTF-8");
-            want = text.replace(&format!("\"{frozen_root}\""), &format!("\"{}\"", root.display())).into_bytes();
+            want = text
+                .replace(
+                    &format!("\"{frozen_root}\""),
+                    &format!("\"{}\"", root.display()),
+                )
+                .into_bytes();
         }
         let got = got.into_inner().unwrap().expect("asked");
         let status = r.get("status").and_then(Json::as_f64).unwrap() as u16;
@@ -96,8 +106,15 @@ fn every_v_response() {
             ));
             continue;
         }
-        let Some(Json::Object(want_h)) = r.get("headers") else { panic!() };
-        let header = |k: &str| got.headers.iter().find(|(h, _)| h == k).map(|(_, v)| v.clone());
+        let Some(Json::Object(want_h)) = r.get("headers") else {
+            panic!()
+        };
+        let header = |k: &str| {
+            got.headers
+                .iter()
+                .find(|(h, _)| h == k)
+                .map(|(_, v)| v.clone())
+        };
         for (k, v) in want_h {
             if file.ends_with(".ivm") && k == "x-involve-faces" && *got.body != want {
                 continue; // a decimation's own count, checked below
@@ -117,11 +134,20 @@ fn every_v_response() {
         let budget = req
             .split('&')
             .find_map(|p| p.strip_prefix("faces="))
-            .map_or(involve_viewer::meshes::DISPLAY_FACES, |f| f.parse().unwrap());
+            .map_or(involve_viewer::meshes::DISPLAY_FACES, |f| {
+                f.parse().unwrap()
+            });
         let Some((_, gf)) = decode(&got.body) else {
-            let at = got.body.iter().zip(&want).position(|(a, b)| a != b).unwrap_or(got.body.len().min(want.len()));
-            let show =
-                |b: &[u8]| String::from_utf8_lossy(&b[at.saturating_sub(60)..(at + 60).min(b.len())]).into_owned();
+            let at = got
+                .body
+                .iter()
+                .zip(&want)
+                .position(|(a, b)| a != b)
+                .unwrap_or(got.body.len().min(want.len()));
+            let show = |b: &[u8]| {
+                String::from_utf8_lossy(&b[at.saturating_sub(60)..(at + 60).min(b.len())])
+                    .into_owned()
+            };
             failures.push(format!(
                 "{req}: not IVM1 and not the reference's bytes ({} vs {} bytes; at byte {at}: {:?} vs {:?})",
                 got.body.len(),
@@ -132,16 +158,30 @@ fn every_v_response() {
             continue;
         };
         let Some((_, wf)) = decode(&want) else {
-            failures.push(format!("{req}: differs from the reference ({} vs {} bytes)", got.body.len(), want.len()));
+            failures.push(format!(
+                "{req}: differs from the reference ({} vs {} bytes)",
+                got.body.len(),
+                want.len()
+            ));
             continue;
         };
-        if gf.len() > budget || header("x-involve-faces") != Some(gf.len().to_string()) || wf.len() <= budget / 2 {
-            failures.push(format!("{req}: {} faces for a budget of {budget}", gf.len()));
+        if gf.len() > budget
+            || header("x-involve-faces") != Some(gf.len().to_string())
+            || wf.len() <= budget / 2
+        {
+            failures.push(format!(
+                "{req}: {} faces for a budget of {budget}",
+                gf.len()
+            ));
             continue;
         }
         decimated.push((file, budget, got.body.to_vec(), want));
     }
-    println!("{exact} of {} responses the reference's to the byte; {} decimated", responses.len(), decimated.len());
+    println!(
+        "{exact} of {} responses the reference's to the byte; {} decimated",
+        responses.len(),
+        decimated.len()
+    );
     // the decimations: each level measured once (`default` is the 50,000
     // level asked without `faces`, the same bytes as `.50000`)
     let mut seen: HashMap<Vec<u8>, ()> = HashMap::new();
@@ -172,8 +212,15 @@ fn every_v_response() {
             hr / hp
         );
         if hr > hp {
-            failures.push(format!("{file}: Hausdorff {hr:.4e} m against Python's {hp:.4e} m"));
+            failures.push(format!(
+                "{file}: Hausdorff {hr:.4e} m against Python's {hp:.4e} m"
+            ));
         }
     }
-    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }

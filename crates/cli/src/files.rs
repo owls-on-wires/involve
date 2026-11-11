@@ -15,7 +15,12 @@ use crate::EXIT_USAGE;
 /// from one; else the loose scene packed as `involve pack` packs it), then a
 /// run's four files, or a refusal's two.  `Ok(false)` when the run left
 /// neither (it failed before writing anything): no file is written.
-pub(crate) fn pack_run(work: &Path, file: &Path, scene: &str, container: Option<&Container>) -> Result<bool, String> {
+pub(crate) fn pack_run(
+    work: &Path,
+    file: &Path,
+    scene: &str,
+    container: Option<&Container>,
+) -> Result<bool, String> {
     let want: &[&str] = if work.join(RUN_FILES[0]).exists() {
         &RUN_FILES
     } else if REFUSAL_FILES.iter().all(|f| work.join(f).exists()) {
@@ -30,14 +35,17 @@ pub(crate) fn pack_run(work: &Path, file: &Path, scene: &str, container: Option<
         outputs.push((w.to_string(), b));
     }
     let (name, members) = match container {
-        Some(c) => (c.manifest().name.clone(), c.scene_members().map_err(|e| e.0)?),
+        Some(c) => (
+            c.manifest().name.clone(),
+            c.scene_members().map_err(|e| e.0)?,
+        ),
         None => (
             involve_container::default_name(Path::new(scene)),
             involve_container::scene_members_of_file(Path::new(scene)).map_err(|e| e.0)?,
         ),
     };
-    let members =
-        involve_container::sim_members(&name, members, outputs).map_err(|e| format!("{}: {e}", file.display()))?;
+    let members = involve_container::sim_members(&name, members, outputs)
+        .map_err(|e| format!("{}: {e}", file.display()))?;
     involve_container::write(file, &members).map_err(|e| e.0)?;
     Ok(true)
 }
@@ -76,16 +84,28 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
             return usage(err, &m);
         }
     }
-    let (Some(src), Some(dst)) = (src, dst) else { return usage(err, "a scene and -o FILE") };
+    let (Some(src), Some(dst)) = (src, dst) else {
+        return usage(err, "a scene and -o FILE");
+    };
     if Format::of_path(Path::new(&dst)).is_none() {
-        return usage(err, &format!("-o {dst}: the file must end in .iscene or .isim"));
+        return usage(
+            err,
+            &format!("-o {dst}: the file must end in .iscene or .isim"),
+        );
     }
     if involve_container::is_container(Path::new(&src)) {
-        return usage(err, &format!("{src} is packed already (involve unpack opens it into a folder)"));
+        return usage(
+            err,
+            &format!("{src} is packed already (involve unpack opens it into a folder)"),
+        );
     }
     match involve_container::pack(Path::new(&src), Path::new(&dst), name.as_deref()) {
         Ok(p) => {
-            let meshes = p.members.iter().filter(|(n, _)| n.starts_with(involve_container::MESHES)).count();
+            let meshes = p
+                .members
+                .iter()
+                .filter(|(n, _)| n.starts_with(involve_container::MESHES))
+                .count();
             let _ = writeln!(
                 out,
                 "{dst}: .{} of {:?}, {} members ({meshes} meshes), {} bytes",
@@ -108,7 +128,10 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
 /// usage.
 pub fn unpack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
-        let _ = writeln!(err, "involve unpack: {msg}\nusage: involve unpack x.iscene|x.isim -o DIR");
+        let _ = writeln!(
+            err,
+            "involve unpack: {msg}\nusage: involve unpack x.iscene|x.isim -o DIR"
+        );
         EXIT_USAGE
     };
     let (mut src, mut dst) = (None, None);
@@ -127,7 +150,9 @@ pub fn unpack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
             return usage(err, &m);
         }
     }
-    let (Some(src), Some(dst)) = (src, dst) else { return usage(err, "a file and -o DIR") };
+    let (Some(src), Some(dst)) = (src, dst) else {
+        return usage(err, "a file and -o DIR");
+    };
     match involve_container::unpack(Path::new(&src), Path::new(&dst)) {
         Ok(m) => {
             let _ = writeln!(out, "{dst}: {} members from {src}", m.len());
@@ -152,11 +177,17 @@ pub fn view_root(file: &Path) -> Result<(PathBuf, Option<String>), String> {
     if file.is_dir() {
         return Ok((file.to_path_buf(), None));
     }
-    let fname = file.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    let fname = file
+        .file_name()
+        .map(|f| f.to_string_lossy().into_owned())
+        .unwrap_or_default();
     if involve_container::is_container(file) {
         return Ok((file.to_path_buf(), Some(format!("0/{fname}"))));
     }
-    let folder = involve_scene::absolute(file).parent().map(Path::to_path_buf).unwrap_or_default();
+    let folder = involve_scene::absolute(file)
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
     Ok((folder, Some(format!("0/{fname}"))))
 }
 
@@ -236,15 +267,21 @@ fn query_escape(s: &str) -> String {
 /// no browser could be opened.  Serves until killed.
 pub fn view_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
-        let _ = writeln!(err, "involve view: {msg}\nusage: involve view FILE [--port P] [--no-browser]");
+        let _ = writeln!(
+            err,
+            "involve view: {msg}\nusage: involve view FILE [--port P] [--no-browser]"
+        );
         EXIT_USAGE
     };
-    let (mut file, mut port, mut browser) = (None, 0u16, std::env::var_os("INVOLVE_NO_BROWSER").is_none());
+    let (mut file, mut port, mut browser) =
+        (None, 0u16, std::env::var_os("INVOLVE_NO_BROWSER").is_none());
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let r = match a.as_str() {
             "--port" => value(&mut it, a).and_then(|v| {
-                v.parse::<u16>().map(|p| port = p).map_err(|_| format!("--port {v:?} is not a port number"))
+                v.parse::<u16>()
+                    .map(|p| port = p)
+                    .map_err(|_| format!("--port {v:?} is not a port number"))
             }),
             "--no-browser" => {
                 browser = false;
@@ -261,7 +298,9 @@ pub fn view_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
             return usage(err, &m);
         }
     }
-    let Some(file) = file else { return usage(err, "a file (.isim, .iscene, a scene) or a folder") };
+    let Some(file) = file else {
+        return usage(err, "a file (.isim, .iscene, a scene) or a folder");
+    };
     let (root, run) = match view_root(Path::new(&file)) {
         Ok(x) => x,
         Err(e) => {
@@ -276,13 +315,14 @@ pub fn view_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
         return 1;
     }
     let host = "127.0.0.1";
-    let server = match involve_viewer::server::Server::bind(host, port, std::slice::from_ref(&root), None) {
-        Ok(s) => s,
-        Err(e) => {
-            let _ = writeln!(err, "involve view: {e}");
-            return 1;
-        }
-    };
+    let server =
+        match involve_viewer::server::Server::bind(host, port, std::slice::from_ref(&root), None) {
+            Ok(s) => s,
+            Err(e) => {
+                let _ = writeln!(err, "involve view: {e}");
+                return 1;
+            }
+        };
     let query = run.map_or(String::new(), |r| format!("?run={}", query_escape(&r)));
     let url = format!("http://{host}:{}/{query}", server.port);
     let _ = writeln!(out, "Involve UI: {url}  (roots: {})", root.display());

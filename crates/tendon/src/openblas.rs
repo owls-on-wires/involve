@@ -225,7 +225,16 @@ fn gemv_n_sub(rows: usize, cols: usize, a: impl Fn(usize, usize) -> f64, x: &[f6
 /// a slice, so the rows run as vector FMAs without a bounds check per
 /// element; the last one to three rows go through [`gemv_n`]'s own loop.
 #[allow(clippy::too_many_arguments)]
-fn gemv_n_sub_cm(a: &[f64], n: usize, r0: usize, c0: usize, rows: usize, cols: usize, x: &[f64], y: &mut [f64]) {
+fn gemv_n_sub_cm(
+    a: &[f64],
+    n: usize,
+    r0: usize,
+    c0: usize,
+    rows: usize,
+    cols: usize,
+    x: &[f64],
+    y: &mut [f64],
+) {
     if rows < 1 || cols < 1 {
         return;
     }
@@ -265,7 +274,15 @@ fn gemv_n_sub_cm(a: &[f64], n: usize, r0: usize, c0: usize, rows: usize, cols: u
     }
     if m3 > 0 {
         // the last rows: gemv_n's plain loop (not `whole`: the matrix is a block of a larger one)
-        gemv_n(alpha, m3, cols, false, |r, k| a[ix(n, r0 + nb + r, c0 + k)], x, &mut y[nb..rows]);
+        gemv_n(
+            alpha,
+            m3,
+            cols,
+            false,
+            |r, k| a[ix(n, r0 + nb + r, c0 + k)],
+            x,
+            &mut y[nb..rows],
+        );
     }
 }
 
@@ -324,7 +341,8 @@ fn gemv_n(
             let c4 = cols & !3;
             while k < c4 {
                 if rows == 1 {
-                    t += ((a(r, k) * x[k] + a(r, k + 1) * x[k + 1]) + a(r, k + 2) * x[k + 2]) + a(r, k + 3) * x[k + 3];
+                    t += ((a(r, k) * x[k] + a(r, k + 1) * x[k + 1]) + a(r, k + 2) * x[k + 2])
+                        + a(r, k + 3) * x[k + 3];
                 } else {
                     t += a(r, k) * x[k] + a(r, k + 1) * x[k + 1];
                     t += a(r, k + 2) * x[k + 2] + a(r, k + 3) * x[k + 3];
@@ -373,7 +391,17 @@ fn daxpy(len: usize, alpha: f64, x: impl Fn(usize) -> f64, y: &mut [f64]) {
 /// B (B's rows lie above C's) in either caller (getrf's trailing update,
 /// trsm's block update), so a sum never reads an element this call writes.
 #[allow(clippy::too_many_arguments)]
-fn gemm_sub(a: &mut [f64], n: usize, r0: usize, mm: usize, c0: usize, nn: usize, ka: usize, kb: usize, kk: usize) {
+fn gemm_sub(
+    a: &mut [f64],
+    n: usize,
+    r0: usize,
+    mm: usize,
+    c0: usize,
+    nn: usize,
+    ka: usize,
+    kb: usize,
+    kk: usize,
+) {
     if mm == 0 || nn == 0 || kk == 0 {
         return;
     }
@@ -525,14 +553,25 @@ pub fn getrs(lu: &[f64], n: usize, ipiv: &[usize], b: &mut [f64]) {
             if i + 1 < min_i {
                 let r = is + i;
                 let alpha = -b[r];
-                daxpy(min_i - i - 1, alpha, |k| lu[ix(n, r + 1 + k, r)], &mut b[r + 1..]);
+                daxpy(
+                    min_i - i - 1,
+                    alpha,
+                    |k| lu[ix(n, r + 1 + k, r)],
+                    &mut b[r + 1..],
+                );
             }
         }
         if n - is > min_i {
             x.clear();
             x.extend_from_slice(&b[is..is + min_i]);
             let r1 = is + min_i;
-            gemv_n_sub(n - r1, min_i, |r, k| lu[ix(n, r1 + r, is + k)], &x, &mut b[r1..]);
+            gemv_n_sub(
+                n - r1,
+                min_i,
+                |r, k| lu[ix(n, r1 + r, is + k)],
+                &x,
+                &mut b[r1..],
+            );
         }
         is += DTB;
     }
@@ -546,7 +585,12 @@ pub fn getrs(lu: &[f64], n: usize, ipiv: &[usize], b: &mut [f64]) {
             b[r] /= lu[ix(n, r, r)];
             if i + 1 < min_i {
                 let alpha = -b[r];
-                daxpy(min_i - i - 1, alpha, |k| lu[ix(n, top + k, r)], &mut b[top..]);
+                daxpy(
+                    min_i - i - 1,
+                    alpha,
+                    |k| lu[ix(n, top + k, r)],
+                    &mut b[top..],
+                );
             }
         }
         if top > 0 {
@@ -667,7 +711,8 @@ pub fn matmul_tn(
     } else {
         for row in 0..m {
             for col in 0..n {
-                c[row * n + col] = gemm_sum(k, |t| a(t, row), |t| b(t, col), gemm_tile1(m, n, row, col));
+                c[row * n + col] =
+                    gemm_sum(k, |t| a(t, row), |t| b(t, col), gemm_tile1(m, n, row, col));
             }
         }
     }
@@ -706,7 +751,8 @@ pub fn matmul_tn_sub(
     } else {
         for row in 0..m {
             for col in 0..n {
-                c[row * n + col] -= gemm_sum(k, |t| a(t, row), |t| b(t, col), gemm_tile1(m, n, row, col));
+                c[row * n + col] -=
+                    gemm_sum(k, |t| a(t, row), |t| b(t, col), gemm_tile1(m, n, row, col));
             }
         }
     }
@@ -743,7 +789,8 @@ pub fn matmul_tn_sub_cols(
     }
     for row in 0..m {
         for col in cols.clone() {
-            c[row * n + col] -= gemm_sum(k, |t| a(t, row), |t| b(t, col), gemm_tile1(m, n, row, col));
+            c[row * n + col] -=
+                gemm_sum(k, |t| a(t, row), |t| b(t, col), gemm_tile1(m, n, row, col));
         }
     }
 }

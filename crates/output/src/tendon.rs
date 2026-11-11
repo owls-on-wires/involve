@@ -72,12 +72,22 @@ pub fn write_tendon_npz(path: &Path, run: &Run) -> std::io::Result<()> {
         if nfr == 0 {
             width = 0;
         }
-        let shape = if k == "t" { vec![nfr] } else { vec![nfr, width] };
+        let shape = if k == "t" {
+            vec![nfr]
+        } else {
+            vec![nfr, width]
+        };
         cols.push((shape, data));
     }
     let mut arrays: Vec<(&str, Array)> = vec![("meta", Array::Str(&meta))];
     for (k, (shape, data)) in FIELDS.iter().zip(&cols) {
-        arrays.push((k, Array::F64 { shape: shape.clone(), data }));
+        arrays.push((
+            k,
+            Array::F64 {
+                shape: shape.clone(),
+                data,
+            },
+        ));
     }
     crate::npz::write(path, &arrays)
 }
@@ -101,7 +111,11 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     let sol = &run.solver;
     let c = sol.counters;
     let e = sol.energy();
-    let scene = sol.model.scene_path.clone().unwrap_or_else(|| "None".into());
+    let scene = sol
+        .model
+        .scene_path
+        .clone()
+        .unwrap_or_else(|| "None".into());
     let mut notes = vec![
         format!("scene: {scene}"),
         format!("route checks: {} ({:.1} s CPU)", route.checks, route.cpu),
@@ -116,11 +130,19 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
         format!("wall time {wall:.1} s"),
         format!(
             "energy (J): {}",
-            ENERGY_KEYS.iter().zip(e).map(|(k, v)| format!("{k} {}", py_format_g(v, 6))).collect::<Vec<_>>().join(", ")
+            ENERGY_KEYS
+                .iter()
+                .zip(e)
+                .map(|(k, v)| format!("{k} {}", py_format_g(v, 6)))
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
     ];
     for ((cable, j, body), d) in route.worst {
-        notes.push(format!("route {cable} segment {j} in {body}: deepest {} mm", py_format_g(d * 1e3, 4)));
+        notes.push(format!(
+            "route {cable} segment {j} in {body}: deepest {} mm",
+            py_format_g(d * 1e3, 4)
+        ));
     }
     if let Some(err) = &run.error {
         notes.push(format!("ABORTED at t = {:.6} s: {err}", sol.t));

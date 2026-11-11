@@ -31,7 +31,9 @@
 
 use std::collections::HashMap;
 
-use crate::num::{V3, add, cross, div, dot_ein, norm, np_maximum, np_round15, pairwise_sum, py_max, scale, sub};
+use crate::num::{
+    V3, add, cross, div, dot_ein, norm, np_maximum, np_round15, pairwise_sum, py_max, scale, sub,
+};
 
 /// Faces a leaf of the hierarchy holds at most.
 const LEAF: usize = 4;
@@ -163,7 +165,11 @@ fn pseudo_normals(v: &[V3], f: &[[u32; 3]]) -> Vec<[V3; 7]> {
     let mut eid = vec![[0u32; 3]; f.len()];
     for (e, &(p, q)) in pairs.iter().enumerate() {
         for (i, t) in f.iter().enumerate() {
-            let key = if t[p] <= t[q] { (t[p], t[q]) } else { (t[q], t[p]) };
+            let key = if t[p] <= t[q] {
+                (t[p], t[q])
+            } else {
+                (t[q], t[p])
+            };
             let n = id.len() as u32;
             eid[i][e] = *id.entry(key).or_insert(n);
         }
@@ -252,7 +258,11 @@ pub fn segment_triangle(o: V3, dirn: V3, t: &[V3; 3], eps: f64) -> Option<f64> {
     let q = cross(s, e1);
     let vv = f * dot_ein(dirn, q);
     let tt = f * dot_ein(e2, q);
-    if ok && uu >= 0.0 && vv >= 0.0 && uu + vv <= 1.0 && (0.0..=1.0).contains(&tt) { Some(tt) } else { None }
+    if ok && uu >= 0.0 && vv >= 0.0 && uu + vv <= 1.0 && (0.0..=1.0).contains(&tt) {
+        Some(tt)
+    } else {
+        None
+    }
 }
 
 /// `segment_hits`'s `eps`.
@@ -276,19 +286,42 @@ impl MeshQuery {
             })
             .collect();
         let flipped = pairwise_sum(&vol) < 0.0;
-        let f: Vec<[u32; 3]> = if flipped { faces.iter().map(|t| [t[2], t[1], t[0]]).collect() } else { faces };
+        let f: Vec<[u32; 3]> = if flipped {
+            faces.iter().map(|t| [t[2], t[1], t[0]]).collect()
+        } else {
+            faces
+        };
         let pn = pseudo_normals(&v, &f);
-        let tri: Vec<[V3; 3]> = f.iter().map(|t| [v[t[0] as usize], v[t[1] as usize], v[t[2] as usize]]).collect();
-        let lo: Vec<V3> =
-            tri.iter().map(|t| std::array::from_fn(|k| np_min(np_min(t[0][k], t[1][k]), t[2][k]))).collect();
-        let hi: Vec<V3> =
-            tri.iter().map(|t| std::array::from_fn(|k| np_maximum(np_maximum(t[0][k], t[1][k]), t[2][k]))).collect();
-        let centre: Vec<V3> = lo.iter().zip(&hi).map(|(l, h)| scale(0.5, add(*l, *h))).collect();
-        let rad: Vec<f64> = lo.iter().zip(&hi).map(|(l, h)| norm(sub(*h, *l)) / 2.0).collect();
+        let tri: Vec<[V3; 3]> = f
+            .iter()
+            .map(|t| [v[t[0] as usize], v[t[1] as usize], v[t[2] as usize]])
+            .collect();
+        let lo: Vec<V3> = tri
+            .iter()
+            .map(|t| std::array::from_fn(|k| np_min(np_min(t[0][k], t[1][k]), t[2][k])))
+            .collect();
+        let hi: Vec<V3> = tri
+            .iter()
+            .map(|t| std::array::from_fn(|k| np_maximum(np_maximum(t[0][k], t[1][k]), t[2][k])))
+            .collect();
+        let centre: Vec<V3> = lo
+            .iter()
+            .zip(&hi)
+            .map(|(l, h)| scale(0.5, add(*l, *h)))
+            .collect();
+        let rad: Vec<f64> = lo
+            .iter()
+            .zip(&hi)
+            .map(|(l, h)| norm(sub(*h, *l)) / 2.0)
+            .collect();
         let med = median(&rad);
         let is_small: Vec<bool> = rad.iter().map(|&r| r <= 4.0 * med).collect();
-        let small: Vec<u32> = (0..f.len() as u32).filter(|&i| is_small[i as usize]).collect();
-        let big: Vec<u32> = (0..f.len() as u32).filter(|&i| !is_small[i as usize]).collect();
+        let small: Vec<u32> = (0..f.len() as u32)
+            .filter(|&i| is_small[i as usize])
+            .collect();
+        let big: Vec<u32> = (0..f.len() as u32)
+            .filter(|&i| !is_small[i as usize])
+            .collect();
         let mut r_small = 0.0f64;
         let mut first = true;
         for &i in &small {
@@ -354,7 +387,11 @@ impl MeshQuery {
         let mut clo = [f64::INFINITY; 3];
         let mut chi = [f64::NEG_INFINITY; 3];
         for &i in idx.iter() {
-            let (l, h, c) = (self.lo[i as usize], self.hi[i as usize], self.centre[i as usize]);
+            let (l, h, c) = (
+                self.lo[i as usize],
+                self.hi[i as usize],
+                self.centre[i as usize],
+            );
             for k in 0..3 {
                 lo[k] = lo[k].min(l[k]);
                 hi[k] = hi[k].max(h[k]);
@@ -363,7 +400,13 @@ impl MeshQuery {
             }
         }
         let me = self.nodes.len() as u32;
-        self.nodes.push(Node { lo, hi, a: start as u32, n: idx.len() as u32, b: 0 });
+        self.nodes.push(Node {
+            lo,
+            hi,
+            a: start as u32,
+            n: idx.len() as u32,
+            b: 0,
+        });
         if idx.len() <= LEAF {
             return me;
         }
@@ -380,7 +423,9 @@ impl MeshQuery {
         // a total order (the centre, then the index) so the build is the
         // same on every run and platform
         idx.select_nth_unstable_by(mid, |&p, &q| {
-            cen[p as usize][axis].total_cmp(&cen[q as usize][axis]).then(p.cmp(&q))
+            cen[p as usize][axis]
+                .total_cmp(&cen[q as usize][axis])
+                .then(p.cmp(&q))
         });
         let (left, right) = idx.split_at_mut(mid);
         let l = self.build_node(left, start);
@@ -463,7 +508,12 @@ impl MeshQuery {
     /// `reach` (a tie to the lowest face index), as a signed distance, the
     /// closest point, the outward direction and the face.
     pub fn nearest(&self, p: V3, reach: f64) -> Nearest {
-        let none = Nearest { sd: f64::INFINITY, cp: [f64::NAN; 3], u: [f64::NAN; 3], face: -1 };
+        let none = Nearest {
+            sd: f64::INFINITY,
+            cp: [f64::NAN; 3],
+            u: [f64::NAN; 3],
+            face: -1,
+        };
         if self.nodes.is_empty() {
             return none;
         }
@@ -526,8 +576,17 @@ impl MeshQuery {
         let d = norm(dv);
         let nrm = self.pn[f as usize][feat];
         let side = if dot_ein(dv, nrm) >= 0.0 { 1.0 } else { -1.0 };
-        let u = if d > 1e-15 { scale(side, div(dv, d)) } else { nrm };
-        Nearest { sd: d * side, cp: c, u, face: f as i64 }
+        let u = if d > 1e-15 {
+            scale(side, div(dv, d))
+        } else {
+            nrm
+        };
+        Nearest {
+            sd: d * side,
+            cp: c,
+            u,
+            face: f as i64,
+        }
     }
 
     /// `MeshQuery.query(P, reach, pairs)` for one point whose candidate
@@ -554,7 +613,12 @@ impl MeshQuery {
         match (best, nan) {
             (Some((_, f, c, feat)), _) => self.answer(p, f, c, feat),
             (None, Some((f, c, feat))) => self.answer(p, f, c, feat),
-            (None, None) => Nearest { sd: f64::INFINITY, cp: [f64::NAN; 3], u: [f64::NAN; 3], face: -1 },
+            (None, None) => Nearest {
+                sd: f64::INFINITY,
+                cp: [f64::NAN; 3],
+                u: [f64::NAN; 3],
+                face: -1,
+            },
         }
     }
 
@@ -733,7 +797,11 @@ fn median(x: &[f64]) -> f64 {
     let mut s = x.to_vec();
     s.sort_by(f64::total_cmp);
     let n = s.len();
-    if n % 2 == 1 { s[n / 2] } else { (s[n / 2 - 1] + s[n / 2]) / 2.0 }
+    if n % 2 == 1 {
+        s[n / 2]
+    } else {
+        (s[n / 2 - 1] + s[n / 2]) / 2.0
+    }
 }
 
 /// Whether the segment o + t dirn, t in [0, 1], may meet the box (lo, hi):

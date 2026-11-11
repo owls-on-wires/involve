@@ -60,9 +60,19 @@ impl Surface {
     pub fn new(verts: &[[f32; 3]], faces: &[[u32; 3]]) -> Surface {
         let tri: Vec<[V; 3]> = faces
             .iter()
-            .map(|f| [f64v(&verts[f[0] as usize]), f64v(&verts[f[1] as usize]), f64v(&verts[f[2] as usize])])
+            .map(|f| {
+                [
+                    f64v(&verts[f[0] as usize]),
+                    f64v(&verts[f[1] as usize]),
+                    f64v(&verts[f[2] as usize]),
+                ]
+            })
             .collect();
-        let mut s = Surface { tri, nodes: Vec::new(), order: (0..faces.len() as u32).collect() };
+        let mut s = Surface {
+            tri,
+            nodes: Vec::new(),
+            order: (0..faces.len() as u32).collect(),
+        };
         if !s.tri.is_empty() {
             let n = s.order.len();
             s.build(0, n);
@@ -87,7 +97,13 @@ impl Surface {
     fn build(&mut self, lo_i: usize, hi_i: usize) -> u32 {
         let (lo, hi) = self.bounds(lo_i, hi_i);
         let id = self.nodes.len() as u32;
-        self.nodes.push(Node { lo, hi, a: lo_i as u32, n: (hi_i - lo_i) as u32, b: 0 });
+        self.nodes.push(Node {
+            lo,
+            hi,
+            a: lo_i as u32,
+            n: (hi_i - lo_i) as u32,
+            b: 0,
+        });
         if hi_i - lo_i <= 4 {
             return id;
         }
@@ -200,18 +216,32 @@ impl Surface {
 pub fn samples(verts: &[[f32; 3]], faces: &[[u32; 3]], samples: usize) -> Vec<V> {
     let tri: Vec<[V; 3]> = faces
         .iter()
-        .map(|f| [f64v(&verts[f[0] as usize]), f64v(&verts[f[1] as usize]), f64v(&verts[f[2] as usize])])
+        .map(|f| {
+            [
+                f64v(&verts[f[0] as usize]),
+                f64v(&verts[f[1] as usize]),
+                f64v(&verts[f[2] as usize]),
+            ]
+        })
         .collect();
     let area = |t: &[V; 3]| {
         let u = [t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]];
         let v = [t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]];
-        let c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let c = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
         0.5 * (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt()
     };
     let total: f64 = tri.iter().map(area).sum();
     let mut out = Vec::new();
     for t in &tri {
-        let k = if total > 0.0 { (area(t) / total * samples as f64).ceil() as usize } else { 1 };
+        let k = if total > 0.0 {
+            (area(t) / total * samples as f64).ceil() as usize
+        } else {
+            1
+        };
         // lattice resolution r: (r + 1)(r + 2) / 2 points, at least 2
         let mut r = 2usize;
         while (r + 1) * (r + 2) / 2 < k {
@@ -241,7 +271,9 @@ pub fn max_distance(points: &[V], to: &Surface, threads: usize) -> f64 {
             .chunks(chunk)
             .map(|c| sc.spawn(move || c.iter().map(|&p| to.distance(p)).fold(0.0f64, f64::max)))
             .collect();
-        hs.into_iter().map(|h| h.join().expect("a measuring thread")).fold(0.0f64, f64::max)
+        hs.into_iter()
+            .map(|h| h.join().expect("a measuring thread"))
+            .fold(0.0f64, f64::max)
     })
 }
 
@@ -257,7 +289,10 @@ pub fn hausdorff(
     let sb = Surface::new(b.0, b.1);
     let pa = samples(a.0, a.1, samples_per_side);
     let pb = samples(b.0, b.1, samples_per_side);
-    (max_distance(&pa, &sb, threads), max_distance(&pb, &sa, threads))
+    (
+        max_distance(&pa, &sb, threads),
+        max_distance(&pb, &sa, threads),
+    )
 }
 
 #[cfg(test)]
@@ -266,7 +301,12 @@ mod tests {
 
     #[test]
     fn distances_of_a_shifted_square() {
-        let v = [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
+        let v = [
+            [0.0f32, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
         let f = [[0u32, 1, 2], [0, 2, 3]];
         let w: Vec<[f32; 3]> = v.iter().map(|p| [p[0], p[1], 0.25]).collect();
         let (ab, ba) = hausdorff((&v, &f), (&w, &f), 1000, 2);

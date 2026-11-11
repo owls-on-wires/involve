@@ -32,7 +32,9 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use involve_geom::consts::{FOLD_MARGIN, ROUTE_CLEARANCE_RADII, ROUTE_REACH, STOP_PAST, TANGENT_TOL};
+use involve_geom::consts::{
+    FOLD_MARGIN, ROUTE_CLEARANCE_RADII, ROUTE_REACH, STOP_PAST, TANGENT_TOL,
+};
 use involve_geom::mesh::MeshQuery;
 use involve_geom::num::{V3, add, dot, norm, np_round15, py_max, py_min, rowmat, scale, sub};
 use involve_tendon::Solver;
@@ -132,7 +134,10 @@ impl RouteMonitor {
                 monitor: monitor.into(),
                 cable: cable.map(Into::into),
                 body: body.map(Into::into),
-                detail: detail.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+                detail: detail
+                    .into_iter()
+                    .map(|(k, v)| (k.to_string(), v))
+                    .collect(),
             });
         }
         if on {
@@ -164,7 +169,15 @@ impl RouteMonitor {
                             ("wrap_deg", Value::Float(w.dth.to_degrees())),
                             ("inside", Value::Bool(w.inside)),
                         ];
-                        self.fire(Key::Unwrap(nm.into(), k), bad, t, "route_unwrap", Some(nm), Some(body), detail);
+                        self.fire(
+                            Key::Unwrap(nm.into(), k),
+                            bad,
+                            t,
+                            "route_unwrap",
+                            Some(nm),
+                            Some(body),
+                            detail,
+                        );
                     }
                     "drum" => {
                         let wound = gc.drums.iter().find(|d| d.k == k).map_or(0.0, |d| d.wound);
@@ -176,7 +189,15 @@ impl RouteMonitor {
                             ("wound", Value::Float(wound)),
                             ("inside", Value::Bool(w.inside)),
                         ];
-                        self.fire(Key::Unwrap(nm.into(), k), bad, t, "route_unwrap", Some(nm), Some(body), detail);
+                        self.fire(
+                            Key::Unwrap(nm.into(), k),
+                            bad,
+                            t,
+                            "route_unwrap",
+                            Some(nm),
+                            Some(body),
+                            detail,
+                        );
                     }
                     "via" => {
                         let (bad, detail) = match w.normal {
@@ -194,10 +215,21 @@ impl RouteMonitor {
                             }
                             None => (
                                 w.bend > std::f64::consts::PI - FOLD_MARGIN,
-                                vec![("node", Value::Int(k as i64)), ("bend_deg", Value::Float(w.bend.to_degrees()))],
+                                vec![
+                                    ("node", Value::Int(k as i64)),
+                                    ("bend_deg", Value::Float(w.bend.to_degrees())),
+                                ],
                             ),
                         };
-                        self.fire(Key::Fold(nm.into(), k), bad, t, "route_fold", Some(nm), Some(body), detail);
+                        self.fire(
+                            Key::Fold(nm.into(), k),
+                            bad,
+                            t,
+                            "route_fold",
+                            Some(nm),
+                            Some(body),
+                            detail,
+                        );
                     }
                     _ => {}
                 }
@@ -210,15 +242,34 @@ impl RouteMonitor {
                         ("tension", Value::Float(tj)),
                         ("limit", Value::Float(lim)),
                     ];
-                    self.fire(Key::Over(nm.into(), j), tj > lim, t, "cable_overload", Some(nm), None, detail);
+                    self.fire(
+                        Key::Over(nm.into(), j),
+                        tj > lim,
+                        t,
+                        "cable_overload",
+                        Some(nm),
+                        None,
+                        detail,
+                    );
                 }
             }
         }
         for (i, st) in md.stops.iter().enumerate() {
             let g = ev.g[i];
-            let detail = vec![("stop", Value::Str(st.name.clone())), ("gap", Value::Float(g))];
+            let detail = vec![
+                ("stop", Value::Str(st.name.clone())),
+                ("gap", Value::Float(g)),
+            ];
             let body = md.bodies[st.b].name.clone();
-            self.fire(Key::Stop(i), g < -STOP_PAST, t, "joint_past_stop", None, Some(&body), detail);
+            self.fire(
+                Key::Stop(i),
+                g < -STOP_PAST,
+                t,
+                "joint_past_stop",
+                None,
+                Some(&body),
+                detail,
+            );
         }
         let due = match self.t_route {
             None => true,
@@ -280,8 +331,14 @@ impl RouteMonitor {
         for (bi, mq) in &self.meshes {
             let (bi, body) = (*bi, md.bodies[*bi].name.as_str());
             let pose = &geo.poses[bi];
-            let a: Vec<V3> = rows.iter().map(|r| rowmat(sub(r.a, pose.p), &pose.r)).collect();
-            let b: Vec<V3> = rows.iter().map(|r| rowmat(sub(r.b, pose.p), &pose.r)).collect();
+            let a: Vec<V3> = rows
+                .iter()
+                .map(|r| rowmat(sub(r.a, pose.p), &pose.r))
+                .collect();
+            let b: Vec<V3> = rows
+                .iter()
+                .map(|r| rowmat(sub(r.b, pose.p), &pose.r))
+                .collect();
             let (lo, hi) = mq.bbox;
             let near: Vec<usize> = (0..rows.len())
                 .filter(|&i| {
@@ -363,7 +420,13 @@ impl RouteMonitor {
                 *wv = py_max(*wv, depth);
                 let clearance = ROUTE_CLEARANCE_RADII * r;
                 if depth > clearance {
-                    fires.push((row.cable.to_string(), row.j, body.to_string(), depth, clearance));
+                    fires.push((
+                        row.cable.to_string(),
+                        row.j,
+                        body.to_string(),
+                        depth,
+                        clearance,
+                    ));
                 }
             }
         }
@@ -391,8 +454,15 @@ impl RouteMonitor {
             .iter()
             .filter(|k| match k {
                 Key::Through(cn, j, body) => {
-                    let r = md.cables.iter().find(|c| &c.name == cn).map_or(0.0, |c| c.r);
-                    let d = found.get(&(cn.clone(), *j, body.clone())).copied().unwrap_or(-1.0);
+                    let r = md
+                        .cables
+                        .iter()
+                        .find(|c| &c.name == cn)
+                        .map_or(0.0, |c| c.r);
+                    let d = found
+                        .get(&(cn.clone(), *j, body.clone()))
+                        .copied()
+                        .unwrap_or(-1.0);
                     d <= ROUTE_CLEARANCE_RADII * r
                 }
                 _ => false,

@@ -80,7 +80,10 @@ pub fn read_head(path: &Path) -> Result<(Json, Vec<f64>), TrajectoryError> {
 
 /// [`read_head`] of a trajectory held in memory (a container's member,
 /// rung V.1), `label` naming it in a message.
-pub fn read_head_bytes(bytes: Arc<Vec<u8>>, label: &Path) -> Result<(Json, Vec<f64>), TrajectoryError> {
+pub fn read_head_bytes(
+    bytes: Arc<Vec<u8>>,
+    label: &Path,
+) -> Result<(Json, Vec<f64>), TrajectoryError> {
     read_head_of(&Src::Bytes(Shared(bytes)), label)
 }
 
@@ -95,10 +98,15 @@ fn read_head_of(src: &Src, path: &Path) -> Result<(Json, Vec<f64>), TrajectoryEr
     let mut z = open(src, path)?;
     check_version(path, &mut z)?;
     let meta = z.array("meta").map_err(|e| TrajectoryError(e.0))?;
-    let text = meta.to_str().ok_or_else(|| TrajectoryError(format!("{}: meta is not a string", path.display())))?;
-    let meta = loads(&text).map_err(|e| TrajectoryError(format!("{}: meta: {e}", path.display())))?;
+    let text = meta
+        .to_str()
+        .ok_or_else(|| TrajectoryError(format!("{}: meta is not a string", path.display())))?;
+    let meta =
+        loads(&text).map_err(|e| TrajectoryError(format!("{}: meta: {e}", path.display())))?;
     let t = z.array("t").map_err(|e| TrajectoryError(e.0))?;
-    let t = t.to_f64().ok_or_else(|| TrajectoryError(format!("{}: t is {}", path.display(), t.dtype.name())))?;
+    let t = t
+        .to_f64()
+        .ok_or_else(|| TrajectoryError(format!("{}: t is {}", path.display(), t.dtype.name())))?;
     Ok((meta, t))
 }
 
@@ -112,13 +120,20 @@ fn open(src: &Src, path: &Path) -> Result<Npz, TrajectoryError> {
 
 fn check_version(path: &Path, z: &mut Npz) -> Result<(), TrajectoryError> {
     if !z.has("involve_trajectory") {
-        return Err(TrajectoryError(format!("{}: not an Involve trajectory (no format version)", path.display())));
+        return Err(TrajectoryError(format!(
+            "{}: not an Involve trajectory (no format version)",
+            path.display()
+        )));
     }
-    let v = z.array("involve_trajectory").map_err(|e| TrajectoryError(e.0))?;
-    let v = v
-        .to_i64()
-        .and_then(|v| v.first().copied())
-        .ok_or_else(|| TrajectoryError(format!("{}: the format version is not an integer", path.display())))?;
+    let v = z
+        .array("involve_trajectory")
+        .map_err(|e| TrajectoryError(e.0))?;
+    let v = v.to_i64().and_then(|v| v.first().copied()).ok_or_else(|| {
+        TrajectoryError(format!(
+            "{}: the format version is not an integer",
+            path.display()
+        ))
+    })?;
     if v != TRAJECTORY_VERSION {
         return Err(TrajectoryError(format!(
             "{}: trajectory version {v} (this reader: {TRAJECTORY_VERSION})",
@@ -176,7 +191,10 @@ impl TrajectoryView {
     /// Opens a trajectory held in memory (a container's member, rung V.1),
     /// `label` naming it in a message, as [`TrajectoryView::open`] opens a
     /// file.
-    pub fn open_bytes(bytes: Arc<Vec<u8>>, label: &Path) -> Result<TrajectoryView, TrajectoryError> {
+    pub fn open_bytes(
+        bytes: Arc<Vec<u8>>,
+        label: &Path,
+    ) -> Result<TrajectoryView, TrajectoryError> {
         TrajectoryView::open_src(Src::Bytes(Shared(bytes)), label)
     }
 
@@ -200,7 +218,16 @@ impl TrajectoryView {
             }
         }
         let n = cables.iter().map(|(s, e)| e.saturating_sub(*s)).sum();
-        Ok(TrajectoryView { path: path.to_path_buf(), src, meta, t, nb, cables, n, fields: Mutex::new(HashMap::new()) })
+        Ok(TrajectoryView {
+            path: path.to_path_buf(),
+            src,
+            meta,
+            t,
+            nb,
+            cables,
+            n,
+            fields: Mutex::new(HashMap::new()),
+        })
     }
 
     /// The number of frames.
@@ -222,15 +249,26 @@ impl TrajectoryView {
         }
         let (dt, shape) = field_spec(k, self.nb, self.n).expect("a display field");
         let mut z = open(&self.src, &self.path)?;
-        let a = z.array(k).map_err(|e| TrajectoryError(format!("{}: {e}", self.path.display())))?;
+        let a = z
+            .array(k)
+            .map_err(|e| TrajectoryError(format!("{}: {e}", self.path.display())))?;
         let fmt_shape = |s: &[usize]| {
             if s.len() == 1 {
                 format!("({},)", s[0])
             } else {
-                format!("({})", s.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", "))
+                format!(
+                    "({})",
+                    s.iter()
+                        .map(|x| x.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
             }
         };
-        if a.dtype != dt || a.shape.len() != shape.len() + 1 || a.shape[1..] != shape[..] || a.shape[0] != self.t.len()
+        if a.dtype != dt
+            || a.shape.len() != shape.len() + 1
+            || a.shape[1..] != shape[..]
+            || a.shape[0] != self.t.len()
         {
             return Err(TrajectoryError(format!(
                 "{}: field {k} is {} {}",
@@ -242,12 +280,21 @@ impl TrajectoryView {
         let f = if k == "ctype" {
             let v = a.to_i64().expect("int32");
             if v.iter().any(|&x| !(0..=255).contains(&x)) {
-                return Err(TrajectoryError(format!("{}: {k} outside 0..255", self.path.display())));
+                return Err(TrajectoryError(format!(
+                    "{}: {k} outside 0..255",
+                    self.path.display()
+                )));
             }
             Field::U8(v.into_iter().map(|x| x as u8).collect())
         } else {
             // np.ascontiguousarray(a, dtype=float32): round to nearest
-            Field::F32(a.to_f64().expect("float64").into_iter().map(|x| x as f32).collect())
+            Field::F32(
+                a.to_f64()
+                    .expect("float64")
+                    .into_iter()
+                    .map(|x| x as f32)
+                    .collect(),
+            )
         };
         let f = Arc::new(f);
         fields.insert(k, f.clone());

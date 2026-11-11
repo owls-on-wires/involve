@@ -40,16 +40,23 @@ fn masked(p: &Path) -> String {
 /// The npz's members: name -> (dtype, shape, bytes); a `meta` member as
 /// its JSON with `scene` and `involve` removed, written back.
 fn members(p: &Path) -> Vec<(String, String, Vec<usize>, Vec<u8>)> {
-    let mut z = involve_viewer::npz::Npz::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let mut z =
+        involve_viewer::npz::Npz::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
     let mut names = z.files();
     names.sort();
     names
         .into_iter()
         .map(|n| {
-            let a = z.array(&n).unwrap_or_else(|e| panic!("{}: {n}: {e}", p.display()));
+            let a = z
+                .array(&n)
+                .unwrap_or_else(|e| panic!("{}: {n}: {e}", p.display()));
             if n.trim_end_matches(".npy") == "meta" {
-                let text = a.to_str().unwrap_or_else(|| panic!("{}: meta is a string", p.display()));
-                let Ok(Json::Object(mut kv)) = loads(&text) else { panic!("{}: meta is a JSON object", p.display()) };
+                let text = a
+                    .to_str()
+                    .unwrap_or_else(|| panic!("{}: meta is a string", p.display()));
+                let Ok(Json::Object(mut kv)) = loads(&text) else {
+                    panic!("{}: meta is a JSON object", p.display())
+                };
                 kv.retain(|(k, _)| k != "scene" && k != "involve");
                 let text = dumps(&Json::Object(kv), &DumpOptions::scene());
                 return (n, "meta".to_string(), Vec::new(), text.into_bytes());
@@ -77,10 +84,20 @@ fn runs() -> Vec<PathBuf> {
 #[test]
 fn the_smoke_runs_are_the_references_bits() {
     let runs = runs();
-    let names: Vec<String> = runs.iter().map(|r| r.file_name().unwrap().to_string_lossy().into_owned()).collect();
+    let names: Vec<String> = runs
+        .iter()
+        .map(|r| r.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
     assert_eq!(
         names,
-        ["capstan_180_mu0.3_x1.01", "drum_p1.2mm", "faults", "hang_down", "stop", "r4_broken"],
+        [
+            "capstan_180_mu0.3_x1.01",
+            "drum_p1.2mm",
+            "faults",
+            "hang_down",
+            "stop",
+            "r4_broken"
+        ],
         "the smoke subset is the six runs tests/smoke/README.md lists"
     );
     for r in &runs {
@@ -99,9 +116,18 @@ fn the_smoke_runs_are_the_references_bits() {
             String::from_utf8_lossy(&o.stdout),
             String::from_utf8_lossy(&o.stderr)
         );
-        let ev = |d: &Path| std::fs::read(d.join("events.csv")).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert!(ev(&out) == ev(r), "{name}: events.csv differs from the reference's");
-        assert_eq!(masked(&out.join("summary.md")), masked(&r.join("summary.md")), "{name}: summary.md");
+        let ev = |d: &Path| {
+            std::fs::read(d.join("events.csv")).unwrap_or_else(|e| panic!("{name}: {e}"))
+        };
+        assert!(
+            ev(&out) == ev(r),
+            "{name}: events.csv differs from the reference's"
+        );
+        assert_eq!(
+            masked(&out.join("summary.md")),
+            masked(&r.join("summary.md")),
+            "{name}: summary.md"
+        );
         for f in ["tendon.npz", "trajectory.npz"] {
             let (got, want) = (members(&out.join(f)), members(&r.join(f)));
             let gn: Vec<&String> = got.iter().map(|m| &m.0).collect();
@@ -113,7 +139,10 @@ fn the_smoke_runs_are_the_references_bits() {
         }
         if name == "r4_broken" {
             let text = String::from_utf8(ev(&out)).expect("UTF-8");
-            assert!(text.contains(",route_through_body,BD_0/C,"), "{name}: {text}");
+            assert!(
+                text.contains(",route_through_body,BD_0/C,"),
+                "{name}: {text}"
+            );
         }
         let _ = std::fs::remove_dir_all(&out);
         println!("{name}: events.csv, summary.md and every npz array the reference's");
@@ -127,7 +156,13 @@ fn the_smoke_runs_are_the_references_bits() {
 fn masked_title(p: &Path) -> String {
     masked(p)
         .lines()
-        .map(|l| if l.starts_with("# Involve ") { "# Involve *" } else { l })
+        .map(|l| {
+            if l.starts_with("# Involve ") {
+                "# Involve *"
+            } else {
+                l
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -135,17 +170,25 @@ fn masked_title(p: &Path) -> String {
 /// The npz's members, the metadata's `scene` aside (its `involve` kept:
 /// both runs are this binary's).
 fn members_but_scene(p: &Path) -> Vec<(String, Vec<u8>)> {
-    let mut z = involve_viewer::npz::Npz::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let mut z =
+        involve_viewer::npz::Npz::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
     let mut names = z.files();
     names.sort();
     names
         .into_iter()
         .map(|n| {
-            let a = z.array(&n).unwrap_or_else(|e| panic!("{}: {n}: {e}", p.display()));
+            let a = z
+                .array(&n)
+                .unwrap_or_else(|e| panic!("{}: {n}: {e}", p.display()));
             if n == "meta" {
-                let Ok(Json::Object(mut kv)) = loads(&a.to_str().expect("meta")) else { panic!("meta") };
+                let Ok(Json::Object(mut kv)) = loads(&a.to_str().expect("meta")) else {
+                    panic!("meta")
+                };
                 kv.retain(|(k, _)| k != "scene");
-                return (n, dumps(&Json::Object(kv), &DumpOptions::scene()).into_bytes());
+                return (
+                    n,
+                    dumps(&Json::Object(kv), &DumpOptions::scene()).into_bytes(),
+                );
             }
             let mut b = format!("{} {:?} ", a.dtype.name(), a.shape).into_bytes();
             b.extend(a.data);
@@ -165,34 +208,82 @@ fn the_smoke_runs_from_their_iscene_are_the_folder_runs() {
     let bin = env!("CARGO_BIN_EXE_involve");
     for r in &runs() {
         let name = r.file_name().unwrap().to_string_lossy().into_owned();
-        let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("smoke-iscene-{name}"));
+        let d =
+            involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("smoke-iscene-{name}"));
         let folder = d.join("folder");
-        let o = Command::new(bin).arg("run").arg(r.join("scene.json")).arg("--out").arg(&folder).output().unwrap();
-        assert!(o.status.success(), "{name}: {}", String::from_utf8_lossy(&o.stderr));
+        let o = Command::new(bin)
+            .arg("run")
+            .arg(r.join("scene.json"))
+            .arg("--out")
+            .arg(&folder)
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
         let iscene = d.join(format!("{name}.iscene"));
-        let o = Command::new(bin).arg("pack").arg(r).arg("-o").arg(&iscene).output().unwrap();
-        assert!(o.status.success(), "{name}: {}", String::from_utf8_lossy(&o.stderr));
+        let o = Command::new(bin)
+            .arg("pack")
+            .arg(r)
+            .arg("-o")
+            .arg(&iscene)
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
         let o = Command::new(bin).arg("run").arg(&iscene).output().unwrap();
-        assert!(o.status.success(), "{name}: {}", String::from_utf8_lossy(&o.stderr));
+        assert!(
+            o.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
         let isim = d.join(format!("{name}.isim"));
-        assert!(String::from_utf8_lossy(&o.stdout).contains(&format!("-> {}", isim.display())), "{name}");
+        assert!(
+            String::from_utf8_lossy(&o.stdout).contains(&format!("-> {}", isim.display())),
+            "{name}"
+        );
         let unpacked = d.join("unpacked");
-        let o = Command::new(bin).arg("unpack").arg(&isim).arg("-o").arg(&unpacked).output().unwrap();
-        assert!(o.status.success(), "{name}: {}", String::from_utf8_lossy(&o.stderr));
+        let o = Command::new(bin)
+            .arg("unpack")
+            .arg(&isim)
+            .arg("-o")
+            .arg(&unpacked)
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
         // the .isim carries the .iscene's scene and meshes unchanged
         let c = involve_container::Container::open(&iscene).unwrap();
         for m in c.members().iter().skip(1) {
-            assert!(std::fs::read(unpacked.join(m)).unwrap() == c.read(m).unwrap(), "{name}: {m}");
+            assert!(
+                std::fs::read(unpacked.join(m)).unwrap() == c.read(m).unwrap(),
+                "{name}: {m}"
+            );
         }
-        let read = |p: PathBuf| std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-        assert!(read(unpacked.join("events.csv")) == read(folder.join("events.csv")), "{name}: events.csv");
+        let read =
+            |p: PathBuf| std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+        assert!(
+            read(unpacked.join("events.csv")) == read(folder.join("events.csv")),
+            "{name}: events.csv"
+        );
         assert_eq!(
             masked_title(&unpacked.join("summary.md")),
             masked_title(&folder.join("summary.md")),
             "{name}: summary.md"
         );
         let summary = std::fs::read_to_string(unpacked.join("summary.md")).unwrap();
-        assert!(summary.starts_with(&format!("# Involve tendon run: {name}.iscene\n")), "{name}: {summary}");
+        assert!(
+            summary.starts_with(&format!("# Involve tendon run: {name}.iscene\n")),
+            "{name}: {summary}"
+        );
         for f in ["tendon.npz", "trajectory.npz"] {
             assert!(
                 members_but_scene(&unpacked.join(f)) == members_but_scene(&folder.join(f)),
@@ -200,7 +291,10 @@ fn the_smoke_runs_from_their_iscene_are_the_folder_runs() {
             );
             // and the reference's, as the folder run's are
             let (got, want) = (members(&unpacked.join(f)), members(&r.join(f)));
-            assert!(got == want, "{name}: {f} from the .iscene is not the reference's");
+            assert!(
+                got == want,
+                "{name}: {f} from the .iscene is not the reference's"
+            );
         }
         let _ = std::fs::remove_dir_all(&d);
         println!("{name}: the .iscene's run is the folder run's");

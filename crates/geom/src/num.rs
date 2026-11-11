@@ -98,7 +98,11 @@ pub fn norm(a: V3) -> f64 {
 /// `np.cross(a, b)`.
 #[inline]
 pub fn cross(a: V3, b: V3) -> V3 {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 /// `m @ x`: OpenBLAS's `dgemv` order, `fma(m_r2, x2, fma(m_r0, x0, m_r1 x1))`.
@@ -131,12 +135,18 @@ pub fn rowmat(x: V3, m: &M3) -> V3 {
 /// `x @ M` for a 3 x n matrix given as its three rows: NumPy's own loop,
 /// summed in order, a column at a time.
 pub fn vecmat(x: V3, m: [&[f64]; 3]) -> Vec<f64> {
-    (0..m[0].len()).map(|c| (x[0] * m[0][c] + x[1] * m[1][c]) + x[2] * m[2][c]).collect()
+    (0..m[0].len())
+        .map(|c| (x[0] * m[0][c] + x[1] * m[1][c]) + x[2] * m[2][c])
+        .collect()
 }
 
 /// The transpose.
 pub fn transpose(m: &M3) -> M3 {
-    [[m[0][0], m[1][0], m[2][0]], [m[0][1], m[1][1], m[2][1]], [m[0][2], m[1][2], m[2][2]]]
+    [
+        [m[0][0], m[1][0], m[2][0]],
+        [m[0][1], m[1][1], m[2][1]],
+        [m[0][2], m[1][2], m[2][2]],
+    ]
 }
 
 /// Python's `min(a, b)`: `a` unless `b < a` (so a NaN `b` never wins, and a
@@ -169,7 +179,11 @@ pub fn np_maximum(a: f64, b: f64) -> f64 {
 /// a zero takes the divisor's sign).
 pub fn py_mod(x: f64, y: f64) -> f64 {
     let m = x % y; // fmod
-    if m != 0.0 { if (y < 0.0) != (m < 0.0) { m + y } else { m } } else { 0.0f64.copysign(y) }
+    if m != 0.0 {
+        if (y < 0.0) != (m < 0.0) { m + y } else { m }
+    } else {
+        0.0f64.copysign(y)
+    }
 }
 
 /// Python's `round(x)` for a float: to the nearest integer, a tie to the
@@ -333,7 +347,10 @@ mod tests {
 
     #[test]
     fn python_mod_and_round() {
-        assert_eq!(py_mod(-1.0, 2.0 * std::f64::consts::PI), 2.0 * std::f64::consts::PI - 1.0);
+        assert_eq!(
+            py_mod(-1.0, 2.0 * std::f64::consts::PI),
+            2.0 * std::f64::consts::PI - 1.0
+        );
         assert_eq!(py_mod(7.0, 3.0), 1.0);
         assert_eq!(py_mod(-7.0, 3.0), 2.0);
         assert_eq!(py_mod(7.0, -3.0), -2.0);

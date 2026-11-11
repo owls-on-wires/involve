@@ -45,8 +45,8 @@ pub mod tendons;
 pub use error::SceneError;
 pub use members::{MemberSource, Members};
 pub use model::{
-    Acknowledged, Body, Cable, CablePretension, Drive, DriveKind, Friction, KINDS, Kind, Load, MODES, Mode,
-    MotorCurrent, Scenario, Scene, SolverSettings, Stop, absolute,
+    Acknowledged, Body, Cable, CablePretension, Drive, DriveKind, Friction, KINDS, Kind, Load,
+    MODES, Mode, MotorCurrent, Scenario, Scene, SolverSettings, Stop, absolute,
 };
 pub use normalize::{READ_VERSIONS, SCENE_VERSION, TENDON_SCENE_VERSION};
 pub use stl::{Mesh, StlError, load_stl, read_stl};

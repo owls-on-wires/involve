@@ -97,7 +97,9 @@ fn lu_solve(mut lu: Vec<f64>, b: &[f64]) -> Option<Vec<f64>> {
 /// solution, singular values at or under `eps max(m, n) s_max` dropped.
 fn least_norm(a: DMatrix<f64>, b: &DVector<f64>) -> Result<Vec<f64>, NoDirection> {
     if a.iter().any(|v| !v.is_finite()) || b.iter().any(|v| !v.is_finite()) {
-        return Err(NoDirection("SVD did not converge (the step's Jacobian is not finite)".into()));
+        return Err(NoDirection(
+            "SVD did not converge (the step's Jacobian is not finite)".into(),
+        ));
     }
     let n = a.nrows().max(a.ncols());
     let svd = a.svd(true, true);
@@ -105,7 +107,9 @@ fn least_norm(a: DMatrix<f64>, b: &DVector<f64>) -> Result<Vec<f64>, NoDirection
     let cut = f64::EPSILON * n as f64 * smax;
     // SVD::solve keeps the singular values strictly greater than its eps;
     // LAPACK's gelsd zeroes those <= rcond s_max: the same set
-    let x = svd.solve(b, cut).map_err(|e| NoDirection(format!("SVD solve failed: {e}")))?;
+    let x = svd
+        .solve(b, cut)
+        .map_err(|e| NoDirection(format!("SVD solve failed: {e}")))?;
     Ok(x.iter().cloned().collect())
 }
 
@@ -133,9 +137,16 @@ mod tests {
         let r = [-2.0, -2.0];
         let (dx, how) = newton_dir(&j, &r).unwrap();
         assert_eq!(how, How::LeastNorm);
-        assert!((dx[0] - 1.0).abs() < 1e-14 && (dx[1] - 1.0).abs() < 1e-14, "{dx:?}");
+        assert!(
+            (dx[0] - 1.0).abs() < 1e-14 && (dx[1] - 1.0).abs() < 1e-14,
+            "{dx:?}"
+        );
         let (_, how) = newton_dir(&[1.0, 0.0, 0.0, 1e-14], &[1.0, 1.0]).unwrap();
-        assert_eq!(how, How::LeastNorm, "a pivot under SINGULAR_PIVOT x the largest");
+        assert_eq!(
+            how,
+            How::LeastNorm,
+            "a pivot under SINGULAR_PIVOT x the largest"
+        );
         let (_, how) = newton_dir(&[1.0, 0.0, 0.0, 1e-12], &[1.0, 1.0]).unwrap();
         assert_eq!(how, How::Lu);
         assert!(newton_dir(&[f64::NAN, 0.0, 0.0, 1.0], &[1.0, 1.0]).is_err());

@@ -75,7 +75,11 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
     match cmd.as_str() {
         "version" | "--version" | "-V" => {
             if args.len() > 1 {
-                let _ = writeln!(err, "involve version: no arguments expected, got {:?}", &args[1..]);
+                let _ = writeln!(
+                    err,
+                    "involve version: no arguments expected, got {:?}",
+                    &args[1..]
+                );
                 return EXIT_USAGE;
             }
             let _ = write!(out, "{}", version_text(&gpu::probe()));
@@ -101,14 +105,23 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
 
 /// What `involve version` prints, given the GPU probe's result.
 pub fn version_text(probe: &gpu::Probe) -> String {
-    format!("involve {VERSION}\ncommit {COMMIT}\ntarget {TARGET}\ngpu: {}\n", probe.line())
+    format!(
+        "involve {VERSION}\ncommit {COMMIT}\ntarget {TARGET}\ngpu: {}\n",
+        probe.line()
+    )
 }
 
 /// The title a run's summary.md carries (`run.run`'s `name`, or
 /// `run_tendon`'s with `tendon`): the scene file's base name.
 fn title(scene: &str, tendon: bool) -> String {
-    let base = std::path::Path::new(scene).file_name().map(|f| f.to_string_lossy().into_owned());
-    format!("Involve {}run: {}", if tendon { "tendon " } else { "" }, base.unwrap_or_else(|| "scene".into()))
+    let base = std::path::Path::new(scene)
+        .file_name()
+        .map(|f| f.to_string_lossy().into_owned());
+    format!(
+        "Involve {}run: {}",
+        if tendon { "tendon " } else { "" },
+        base.unwrap_or_else(|| "scene".into())
+    )
 }
 
 /// Each event as `involve.run` prints a refusal's on stderr: the monitor,
@@ -154,15 +167,26 @@ fn checks(
             let _ = writeln!(err, "involve {cmd}: {e}");
             Err(1)
         }
-        Ok(involve_monitors::Checked { refusal: None, warnings }) => {
+        Ok(involve_monitors::Checked {
+            refusal: None,
+            warnings,
+        }) => {
             print_warnings(err, &warnings);
             Ok(None)
         }
-        Ok(involve_monitors::Checked { refusal: Some((events, _)), warnings }) => {
+        Ok(involve_monitors::Checked {
+            refusal: Some((events, _)),
+            warnings,
+        }) => {
             print_warnings(err, &warnings);
             if let Some(dir) = dir {
                 let notes = vec![format!("scene: {}", scene_path(sc))];
-                if let Err(e) = involve_output::events::write_refusal(&events, dir, &title(scene, false), &notes) {
+                if let Err(e) = involve_output::events::write_refusal(
+                    &events,
+                    dir,
+                    &title(scene, false),
+                    &notes,
+                ) {
                     let _ = writeln!(err, "involve {cmd}: {}: {e}", dir.display());
                     return Err(1);
                 }
@@ -176,7 +200,9 @@ fn checks(
 /// The scene's path as Python prints `sc.path` (as given; None without
 /// one).
 fn scene_path(sc: &involve_scene::Scene) -> String {
-    sc.path.as_ref().map_or_else(|| "None".into(), |p| p.to_string_lossy().into_owned())
+    sc.path
+        .as_ref()
+        .map_or_else(|| "None".into(), |p| p.to_string_lossy().into_owned())
 }
 
 /// `involve run scene.json --out DIR [--duration S] [--no-check]`: the
@@ -218,7 +244,8 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         );
         EXIT_USAGE
     };
-    let (mut scenes, mut dir, mut duration, mut no_check, mut jobs) = (Vec::new(), None, None, false, None);
+    let (mut scenes, mut dir, mut duration, mut no_check, mut jobs) =
+        (Vec::new(), None, None, false, None);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -261,13 +288,18 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 Err(msg) => return usage(err, &msg),
             };
             let base = std::path::PathBuf::from(dir);
-            folders.iter().map(|f| Target::Folder(base.join(f))).collect()
+            folders
+                .iter()
+                .map(|f| Target::Folder(base.join(f)))
+                .collect()
         }
         None => {
             let mut t: Vec<Target> = Vec::with_capacity(scenes.len());
             for s in &scenes {
                 match target_of(s, None) {
-                    Ok(x) if t.contains(&x) => return usage(err, &format!("two runs would write {x}")),
+                    Ok(x) if t.contains(&x) => {
+                        return usage(err, &format!("two runs would write {x}"));
+                    }
                     Ok(x) => t.push(x),
                     Err(msg) => return usage(err, &msg),
                 }
@@ -329,10 +361,18 @@ struct RunOpts {
 /// overwriting the other's files.
 pub fn run_folders(scenes: &[String]) -> Result<Vec<String>, String> {
     use std::path::Path;
-    let stem = |s: &str| Path::new(s).file_stem().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = |s: &str| {
+        Path::new(s)
+            .file_stem()
+            .map(|f| f.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
     let parent = |s: &str| {
         let abs = std::path::absolute(s).unwrap_or_else(|_| Path::new(s).to_path_buf());
-        abs.parent().and_then(|p| p.file_name()).map(|f| f.to_string_lossy().into_owned()).unwrap_or_default()
+        abs.parent()
+            .and_then(|p| p.file_name())
+            .map(|f| f.to_string_lossy().into_owned())
+            .unwrap_or_default()
     };
     let stems: Vec<String> = scenes.iter().map(|s| stem(s)).collect();
     let mut folders = Vec::with_capacity(scenes.len());
@@ -382,7 +422,9 @@ pub fn target_of(scene: &str, out: Option<&str>) -> Result<Target, String> {
     match out {
         Some(o) if Path::new(o).extension().is_some_and(|e| e == "isim") => {
             if involve_scene::absolute(Path::new(o)) == involve_scene::absolute(Path::new(scene)) {
-                return Err(format!("--out {o}: the run would be written over the scene it runs"));
+                return Err(format!(
+                    "--out {o}: the run would be written over the scene it runs"
+                ));
             }
             Ok(Target::Sim(PathBuf::from(o)))
         }
@@ -391,10 +433,12 @@ pub fn target_of(scene: &str, out: Option<&str>) -> Result<Target, String> {
         }
         Some(o) => Ok(Target::Folder(PathBuf::from(o))),
         None => match format {
-            Some(involve_container::Format::Scene) => Ok(Target::Sim(Path::new(scene).with_extension("isim"))),
-            Some(involve_container::Format::Sim) => {
-                Err(format!("{scene}: give --out DIR or --out new.isim (a run is not written over its .isim)"))
+            Some(involve_container::Format::Scene) => {
+                Ok(Target::Sim(Path::new(scene).with_extension("isim")))
             }
+            Some(involve_container::Format::Sim) => Err(format!(
+                "{scene}: give --out DIR or --out new.isim (a run is not written over its .isim)"
+            )),
             None => Err("a scene and --out DIR (or --out x.isim)".into()),
         },
     }
@@ -407,7 +451,14 @@ pub fn target_of(scene: &str, out: Option<&str>) -> Result<Target, String> {
 /// the summary's title name it.
 pub fn load_scene(
     scene: &str,
-) -> Result<(involve_scene::Scene, Option<std::sync::Arc<involve_container::Container>>, String), String> {
+) -> Result<
+    (
+        involve_scene::Scene,
+        Option<std::sync::Arc<involve_container::Container>>,
+        String,
+    ),
+    String,
+> {
     let p = std::path::Path::new(scene);
     if involve_container::is_container(p) {
         let c = involve_container::Container::open(p).map_err(|e| e.0)?;
@@ -415,7 +466,10 @@ pub fn load_scene(
         return Ok((sc, Some(c), scene.to_string()));
     }
     let file = if p.is_dir() {
-        involve_container::find_scene(p).map_err(|e| e.0)?.to_string_lossy().into_owned()
+        involve_container::find_scene(p)
+            .map_err(|e| e.0)?
+            .to_string_lossy()
+            .into_owned()
     } else {
         scene.to_string()
     };
@@ -428,7 +482,13 @@ pub fn load_scene(
 /// writers, so the same bytes as a folder run) and packing what the run
 /// left there: a run's four files, or a refusal's two; nothing when the
 /// run failed before writing.
-fn run_one(scene: &str, target: &Target, opts: &RunOpts, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_one(
+    scene: &str,
+    target: &Target,
+    opts: &RunOpts,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let t0 = std::time::Instant::now();
     let (sc, container, scene) = match load_scene(scene) {
         Ok(x) => x,
@@ -441,7 +501,10 @@ fn run_one(scene: &str, target: &Target, opts: &RunOpts, out: &mut dyn Write, er
         Target::Folder(dir) => return run_into(&sc, &scene, dir, None, opts, t0, out, err),
         Target::Sim(file) => file,
     };
-    let fname = file.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    let fname = file
+        .file_name()
+        .map(|f| f.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let work = file.with_file_name(format!(".{fname}.{}.run", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     let code = run_into(&sc, &scene, &work, Some(file), opts, t0, out, err);
@@ -480,7 +543,8 @@ fn run_into(
         match checks(sc, scene, Some(&dir), "run", err) {
             Err(code) => return code,
             Ok(Some(_)) => {
-                let shown = sim.map_or_else(|| dir.join("summary.md"), std::path::Path::to_path_buf);
+                let shown =
+                    sim.map_or_else(|| dir.join("summary.md"), std::path::Path::to_path_buf);
                 let _ = writeln!(err, "refused to start; see {}", shown.display());
                 return EXIT_REFUSED;
             }
@@ -502,7 +566,10 @@ fn run_into(
             return 1;
         }
     };
-    let interval = sc.tendons.as_ref().map_or(0.0, |t| t.settings.route_interval);
+    let interval = sc
+        .tendons
+        .as_ref()
+        .map_or(0.0, |t| t.settings.route_interval);
     let run = match involve_tendon::run_with(sc, duration, None, &mut |sol, last| {
         mon.check(sol, interval, last);
     }) {
@@ -512,22 +579,42 @@ fn run_into(
             return 1;
         }
     };
-    let paths = [dir.join("trajectory.npz"), dir.join("tendon.npz"), dir.join("events.csv"), dir.join("summary.md")];
+    let paths = [
+        dir.join("trajectory.npz"),
+        dir.join("tendon.npz"),
+        dir.join("events.csv"),
+        dir.join("summary.md"),
+    ];
     let written = involve_output::trajectory::write_trajectory_npz(&paths[0], &run)
         .and_then(|_| involve_output::tendon::write_tendon_npz(&paths[1], &run));
     let wall = t0.elapsed().as_secs_f64();
-    let route = involve_output::tendon::RouteNotes { checks: mon.route_checks, cpu: mon.cpu, worst: &mon.worst };
+    let route = involve_output::tendon::RouteNotes {
+        checks: mon.route_checks,
+        cpu: mon.cpu,
+        worst: &mon.worst,
+    };
     let notes = involve_output::tendon::run_notes(&run, &route, wall);
     let written = written
         .and_then(|_| involve_output::events::write_events_csv(&mon.events, &paths[2]))
-        .and_then(|_| involve_output::events::write_summary(&mon.events, &paths[3], &title(scene, true), &notes));
+        .and_then(|_| {
+            involve_output::events::write_summary(
+                &mon.events,
+                &paths[3],
+                &title(scene, true),
+                &notes,
+            )
+        });
     if let Err(e) = written {
         let _ = writeln!(err, "involve run: {}: {e}", dir.display());
         return 1;
     }
     let c = run.solver.counters;
     if let Some(e) = &run.error {
-        let _ = writeln!(err, "involve run: stopped at t = {:.6} s: {e}", run.solver.t);
+        let _ = writeln!(
+            err,
+            "involve run: stopped at t = {:.6} s: {e}",
+            run.solver.t
+        );
         return 1;
     }
     let _ = writeln!(
@@ -552,7 +639,10 @@ fn run_into(
 /// could not be read or checked, 2 refused, 64 a usage error.
 fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
-        let _ = writeln!(err, "involve check: {msg}\nusage: involve check scene.json|x.iscene|x.isim [--out DIR]");
+        let _ = writeln!(
+            err,
+            "involve check: {msg}\nusage: involve check scene.json|x.iscene|x.isim [--out DIR]"
+        );
         EXIT_USAGE
     };
     let (mut scene, mut dir) = (None, None);
@@ -572,7 +662,9 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             }
         }
     }
-    let Some(scene) = scene else { return usage(err, "a scene") };
+    let Some(scene) = scene else {
+        return usage(err, "a scene");
+    };
     let (sc, _, scene) = match load_scene(&scene) {
         Ok(x) => x,
         Err(e) => {
@@ -587,7 +679,10 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             EXIT_REFUSED
         }
         Ok(None) => {
-            let _ = writeln!(out, "{scene}: the start checks pass (path_invalid, guides_on_mesh)");
+            let _ = writeln!(
+                out,
+                "{scene}: the start checks pass (path_invalid, guides_on_mesh)"
+            );
             0
         }
     }
@@ -636,7 +731,9 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         None => match std::env::var("INVOLVE_UI_PORT") {
             Ok(v) => match v.parse::<u16>() {
                 Ok(p) => p,
-                Err(_) => return usage(err, &format!("INVOLVE_UI_PORT={v:?} is not a port number")),
+                Err(_) => {
+                    return usage(err, &format!("INVOLVE_UI_PORT={v:?} is not a port number"));
+                }
             },
             Err(_) => involve_viewer::server::DEFAULT_PORT,
         },
@@ -648,16 +745,27 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     // would serve nothing, silently
     for r in &roots {
         if r.is_file() && !involve_container::is_container(r) {
-            let _ = writeln!(err, "involve serve: --root {}: a folder or an .isim / .iscene file", r.display());
+            let _ = writeln!(
+                err,
+                "involve serve: --root {}: a folder or an .isim / .iscene file",
+                r.display()
+            );
             return 1;
         }
         if !r.exists() {
-            let _ = writeln!(err, "involve serve: --root {}: no such file or folder", r.display());
+            let _ = writeln!(
+                err,
+                "involve serve: --root {}: no such file or folder",
+                r.display()
+            );
             return 1;
         }
     }
     if !involve_viewer::server::loopback(&host) {
-        return usage(err, &format!("--host {host}: the server has no authentication and binds loopback only"));
+        return usage(
+            err,
+            &format!("--host {host}: the server has no authentication and binds loopback only"),
+        );
     }
     let server = match involve_viewer::server::Server::bind(&host, port, &roots, cache) {
         Ok(s) => s,
@@ -667,8 +775,17 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         }
     };
     let shown: Vec<String> = roots.iter().map(|r| r.display().to_string()).collect();
-    let app = if involve_viewer::assets::built() { "" } else { " [the web app is not built: a placeholder at /]" };
-    let _ = writeln!(out, "Involve UI: http://{host}:{}/  (roots: {}){app}", server.port, shown.join(", "));
+    let app = if involve_viewer::assets::built() {
+        ""
+    } else {
+        " [the web app is not built: a placeholder at /]"
+    };
+    let _ = writeln!(
+        out,
+        "Involve UI: http://{host}:{}/  (roots: {}){app}",
+        server.port,
+        shown.join(", ")
+    );
     let _ = out.flush();
     server.run();
     0
@@ -682,18 +799,27 @@ mod tests {
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         let (mut o, mut e) = (Vec::new(), Vec::new());
         let code = main_with(&args, &mut o, &mut e);
-        (code, String::from_utf8(o).unwrap(), String::from_utf8(e).unwrap())
+        (
+            code,
+            String::from_utf8(o).unwrap(),
+            String::from_utf8(e).unwrap(),
+        )
     }
 
     #[test]
     fn version_text_names_version_commit_target_and_gpu() {
-        let t = version_text(&gpu::Probe::None { reason: "test".into() });
+        let t = version_text(&gpu::Probe::None {
+            reason: "test".into(),
+        });
         let lines: Vec<&str> = t.lines().collect();
         assert_eq!(lines[0], format!("involve {VERSION}"));
         assert_eq!(lines[1], format!("commit {COMMIT}"));
         assert_eq!(lines[2], format!("target {TARGET}"));
         assert_eq!(lines[3], "gpu: none, CPU (test)");
-        assert!(COMMIT == "unknown" || COMMIT.chars().all(|c| c.is_ascii_hexdigit()), "{COMMIT}");
+        assert!(
+            COMMIT == "unknown" || COMMIT.chars().all(|c| c.is_ascii_hexdigit()),
+            "{COMMIT}"
+        );
     }
 
     #[test]
@@ -709,10 +835,25 @@ mod tests {
     #[test]
     fn run_and_check_usage() {
         assert_eq!(run(&["run", "--out"]).0, EXIT_USAGE);
-        assert_eq!(run(&["run", "a.json", "--out", "d", "--jobs", "2"]).0, EXIT_USAGE);
-        assert_eq!(run(&["run", "a.json", "b.json", "--out", "d", "--jobs", "0"]).0, EXIT_USAGE);
-        assert_eq!(run(&["run", "x/a.json", "y/a.json", "x/b.json", "--out", "d", "--jobs", "x"]).0, EXIT_USAGE);
-        assert_eq!(run(&["run", "a.json", "--out", "d", "--duration", "x"]).0, EXIT_USAGE);
+        assert_eq!(
+            run(&["run", "a.json", "--out", "d", "--jobs", "2"]).0,
+            EXIT_USAGE
+        );
+        assert_eq!(
+            run(&["run", "a.json", "b.json", "--out", "d", "--jobs", "0"]).0,
+            EXIT_USAGE
+        );
+        assert_eq!(
+            run(&[
+                "run", "x/a.json", "y/a.json", "x/b.json", "--out", "d", "--jobs", "x"
+            ])
+            .0,
+            EXIT_USAGE
+        );
+        assert_eq!(
+            run(&["run", "a.json", "--out", "d", "--duration", "x"]).0,
+            EXIT_USAGE
+        );
         assert_eq!(run(&["check"]).0, EXIT_USAGE);
         assert_eq!(run(&["check", "a.json", "--frob"]).0, EXIT_USAGE);
         let (code, _, err) = run(&["check", "/nonexistent-involve-test/scene.json"]);
@@ -722,10 +863,24 @@ mod tests {
     #[test]
     fn several_scenes_run_into_named_folders() {
         let v = |a: &[&str]| run_folders(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-        assert_eq!(v(&["a/sweep_a.json", "a/sweep_b.json"]).unwrap(), ["sweep_a", "sweep_b"]);
-        assert_eq!(v(&["r/mu0.05/scene.json", "r/mu0.06/scene.json", "x.json"]).unwrap(), ["mu0.05", "mu0.06", "x"]);
-        assert!(v(&["p/scene.json", "q/p/scene.json"]).unwrap_err().contains("both run into"));
-        assert!(v(&["a/x.json", "b/x.json", "c/a.json"]).unwrap_err().contains("both run into"));
+        assert_eq!(
+            v(&["a/sweep_a.json", "a/sweep_b.json"]).unwrap(),
+            ["sweep_a", "sweep_b"]
+        );
+        assert_eq!(
+            v(&["r/mu0.05/scene.json", "r/mu0.06/scene.json", "x.json"]).unwrap(),
+            ["mu0.05", "mu0.06", "x"]
+        );
+        assert!(
+            v(&["p/scene.json", "q/p/scene.json"])
+                .unwrap_err()
+                .contains("both run into")
+        );
+        assert!(
+            v(&["a/x.json", "b/x.json", "c/a.json"])
+                .unwrap_err()
+                .contains("both run into")
+        );
         // two missing scenes: each fails on its own, in the order given, and
         // the status is the worst (1: could not be read)
         let (code, _, err) = run(&[

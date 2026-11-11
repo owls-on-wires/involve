@@ -24,7 +24,10 @@ fn reference_root() -> Option<PathBuf> {
 
 /// (steps, halvings, Newton iterations, frames) from a summary.md.
 fn counts(text: &str) -> (usize, usize, usize, usize) {
-    let line = text.lines().find(|l| l.contains("mode tendon: ")).expect("a mode tendon line");
+    let line = text
+        .lines()
+        .find(|l| l.contains("mode tendon: "))
+        .expect("a mode tendon line");
     let nums: Vec<usize> = line
         .split(|c: char| !c.is_ascii_digit() && c != '.' && c != 'e' && c != '-')
         .filter_map(|w| w.parse::<usize>().ok())
@@ -47,7 +50,12 @@ const R3: [&str; 10] = [
 ];
 
 /// Rung R.4's runs, `<set>/<name>`.
-const R4: [&str; 4] = ["T1/work", "T1/step_work_x0.5", "T1/step_work_x2", "T2/r4_stroke"];
+const R4: [&str; 4] = [
+    "T1/work",
+    "T1/step_work_x0.5",
+    "T1/step_work_x2",
+    "T2/r4_stroke",
+];
 
 #[test]
 fn r3_reference_runs_step_as_the_reference() {
@@ -58,7 +66,15 @@ fn r3_reference_runs_step_as_the_reference() {
     let mut names: Vec<String> = std::fs::read_dir(root.join("T1"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|n| R3.iter().any(|p| if p.ends_with('_') { n.starts_with(p) } else { n == p }))
+        .filter(|n| {
+            R3.iter().any(|p| {
+                if p.ends_with('_') {
+                    n.starts_with(p)
+                } else {
+                    n == p
+                }
+            })
+        })
         .collect();
     names.sort();
     assert_eq!(names.len(), 30, "{names:?}");
@@ -81,11 +97,16 @@ fn r4_reference_runs_step_as_the_reference() {
 fn steps_as_the_reference(root: &std::path::Path, names: &[String]) {
     for n in names {
         let dir = root.join(n);
-        assert!(dir.join("scene.json").is_file(), "no reference run {}", dir.display());
+        assert!(
+            dir.join("scene.json").is_file(),
+            "no reference run {}",
+            dir.display()
+        );
         let sc = Scene::load(dir.join("scene.json")).unwrap();
         let r = involve_tendon::run(&sc, None, None).unwrap();
         assert!(r.error.is_none(), "{n}: {:?}", r.error);
-        let (steps, halved, iters, frames) = counts(&std::fs::read_to_string(dir.join("summary.md")).unwrap());
+        let (steps, halved, iters, frames) =
+            counts(&std::fs::read_to_string(dir.join("summary.md")).unwrap());
         let c = r.solver.counters;
         println!(
             "{n}: steps {} / {steps}, halved {} / {halved}, Newton {} / {iters}, frames {} / {frames}",
@@ -97,9 +118,15 @@ fn steps_as_the_reference(root: &std::path::Path, names: &[String]) {
         assert_eq!(r.frames.len(), frames, "{n}");
         assert_eq!(c.steps, steps, "{n}");
         if halved == 0 {
-            assert_eq!(c.halvings, 0, "{n}: halved where the reference accepted every step");
+            assert_eq!(
+                c.halvings, 0,
+                "{n}: halved where the reference accepted every step"
+            );
         } else {
-            assert!((c.halvings as f64 - halved as f64).abs() <= 0.01 * halved as f64, "{n}");
+            assert!(
+                (c.halvings as f64 - halved as f64).abs() <= 0.01 * halved as f64,
+                "{n}"
+            );
         }
     }
 }

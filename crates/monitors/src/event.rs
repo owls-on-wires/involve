@@ -34,7 +34,13 @@ impl Value {
             Value::Bool(b) => if *b { "True" } else { "False" }.into(),
             Value::Str(s) => s.clone(),
             Value::None => "None".into(),
-            Value::Floats(v) => format!("[{}]", v.iter().map(|x| py_float_repr(*x)).collect::<Vec<_>>().join(", ")),
+            Value::Floats(v) => format!(
+                "[{}]",
+                v.iter()
+                    .map(|x| py_float_repr(*x))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         }
     }
 
@@ -84,7 +90,11 @@ impl Event {
     /// The detail as `key=value` pairs joined by spaces (events.csv's
     /// `value` column, summary.md's line).
     pub fn values(&self) -> String {
-        self.detail.iter().map(|(k, v)| format!("{k}={}", v.text())).collect::<Vec<_>>().join(" ")
+        self.detail
+            .iter()
+            .map(|(k, v)| format!("{k}={}", v.text()))
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 }
 

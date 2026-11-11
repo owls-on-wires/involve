@@ -43,9 +43,19 @@ fn same(what: &str, folder: &Reply, sim: &Reply, fid: &str, sid: &str) {
     if folder.content_type.starts_with("application/json") {
         let f = String::from_utf8(fb.to_vec()).unwrap().replace(fid, sid);
         let s = String::from_utf8(sb.to_vec()).unwrap();
-        assert!(f == s, "{what}: the .isim's answer differs\n folder: {}\n .isim:  {}", short(&f), short(&s));
+        assert!(
+            f == s,
+            "{what}: the .isim's answer differs\n folder: {}\n .isim:  {}",
+            short(&f),
+            short(&s)
+        );
     } else {
-        assert!(fb == sb, "{what}: the .isim's answer differs ({} / {} bytes)", fb.len(), sb.len());
+        assert!(
+            fb == sb,
+            "{what}: the .isim's answer differs ({} / {} bytes)",
+            fb.len(),
+            sb.len()
+        );
     }
 }
 
@@ -68,16 +78,28 @@ fn int(j: Option<&Json>) -> usize {
 /// `.isim`; returns the requests compared.
 fn compare(root: &Path, folder: &str, scratch: &Path) -> usize {
     let isim = scratch.join(format!("{folder}.isim"));
-    involve_container::pack(&root.join(folder), &isim, None).unwrap_or_else(|e| panic!("{folder}: {e}"));
-    let (fa, sa) = (App::new(&[root.to_path_buf()], None), App::new(&[scratch.to_path_buf()], None));
-    let (fid, sid) = (format!("0/{folder}/trajectory.npz"), format!("0/{folder}.isim"));
+    involve_container::pack(&root.join(folder), &isim, None)
+        .unwrap_or_else(|e| panic!("{folder}: {e}"));
+    let (fa, sa) = (
+        App::new(&[root.to_path_buf()], None),
+        App::new(&[scratch.to_path_buf()], None),
+    );
+    let (fid, sid) = (
+        format!("0/{folder}/trajectory.npz"),
+        format!("0/{folder}.isim"),
+    );
     let mut n = 0;
     let mut check = |what: &str, f: Reply, s: Reply| {
         same(&format!("{folder}: {what}"), &f, &s, &fid, &sid);
         n += 1;
     };
     let run = ask(&fa, "/api/run", &fid, "");
-    assert_eq!(run.status, 200, "{folder}: {}", String::from_utf8_lossy(&run.body));
+    assert_eq!(
+        run.status,
+        200,
+        "{folder}: {}",
+        String::from_utf8_lossy(&run.body)
+    );
     check("/api/run", run.clone(), ask(&sa, "/api/run", &sid, ""));
     let j = json(&run);
     let frames = int(j.get("time").and_then(|t| t.get("frames")));
@@ -92,15 +114,33 @@ fn compare(root: &Path, folder: &str, scratch: &Path) -> usize {
         );
     }
     let rest = "&start=3&count=7";
-    check("/api/frames, a window", ask(&fa, "/api/frames", &fid, rest), ask(&sa, "/api/frames", &sid, rest));
+    check(
+        "/api/frames, a window",
+        ask(&fa, "/api/frames", &fid, rest),
+        ask(&sa, "/api/frames", &sid, rest),
+    );
     let rest = format!("&start={frames}");
     let past = ask(&fa, "/api/frames", &fid, &rest);
     assert_eq!(past.status, 416);
-    check("/api/frames past the end", past, ask(&sa, "/api/frames", &sid, &rest));
-    check("/api/events", ask(&fa, "/api/events", &fid, ""), ask(&sa, "/api/events", &sid, ""));
-    check("/api/summary", ask(&fa, "/api/summary", &fid, ""), ask(&sa, "/api/summary", &sid, ""));
+    check(
+        "/api/frames past the end",
+        past,
+        ask(&sa, "/api/frames", &sid, &rest),
+    );
+    check(
+        "/api/events",
+        ask(&fa, "/api/events", &fid, ""),
+        ask(&sa, "/api/events", &sid, ""),
+    );
+    check(
+        "/api/summary",
+        ask(&fa, "/api/summary", &fid, ""),
+        ask(&sa, "/api/summary", &sid, ""),
+    );
     let mut smallest: Option<(usize, String)> = None;
-    let Some(Json::Array(bodies)) = j.get("bodies") else { panic!("{folder}: bodies") };
+    let Some(Json::Array(bodies)) = j.get("bodies") else {
+        panic!("{folder}: bodies")
+    };
     let mut meshes = 0;
     for b in bodies {
         let name = b.get("name").and_then(Json::as_str).unwrap().to_string();
@@ -108,7 +148,11 @@ fn compare(root: &Path, folder: &str, scratch: &Path) -> usize {
         let body = format!("&body={name}");
         if faces <= involve_viewer::meshes::DISPLAY_FACES {
             // the default level; over it, a decimation (the drum's: the V test's)
-            check(&format!("/api/mesh {name}"), ask(&fa, "/api/mesh", &fid, &body), ask(&sa, "/api/mesh", &sid, &body));
+            check(
+                &format!("/api/mesh {name}"),
+                ask(&fa, "/api/mesh", &fid, &body),
+                ask(&sa, "/api/mesh", &sid, &body),
+            );
         }
         if faces == 0 {
             continue;
@@ -129,25 +173,51 @@ fn compare(root: &Path, folder: &str, scratch: &Path) -> usize {
         let r = format!("&body={name}&faces={}", faces / 3);
         let f = ask(&fa, "/api/mesh", &fid, &r);
         assert_eq!(f.status, 200);
-        check(&format!("/api/mesh {name} at {} faces", faces / 3), f, ask(&sa, "/api/mesh", &sid, &r));
+        check(
+            &format!("/api/mesh {name} at {} faces", faces / 3),
+            f,
+            ask(&sa, "/api/mesh", &sid, &r),
+        );
     }
     let r = "&body=no%20such%20body";
-    check("/api/mesh of an unknown body", ask(&fa, "/api/mesh", &fid, r), ask(&sa, "/api/mesh", &sid, r));
+    check(
+        "/api/mesh of an unknown body",
+        ask(&fa, "/api/mesh", &fid, r),
+        ask(&sa, "/api/mesh", &sid, r),
+    );
     // the listing's entry: the same, but where the file is
     let entry = |app: &App, id: &str| -> Vec<(String, Json)> {
         let l = json(&app.handle("GET", "/api/runs", ""));
-        let Some(Json::Array(runs)) = l.get("runs") else { panic!("runs") };
-        let e = runs.iter().find(|r| r.get("id").and_then(Json::as_str) == Some(id)).expect("listed");
-        let Json::Object(kv) = e else { panic!("an object") };
-        kv.iter().filter(|(k, _)| !["id", "root", "path"].contains(&k.as_str())).cloned().collect()
+        let Some(Json::Array(runs)) = l.get("runs") else {
+            panic!("runs")
+        };
+        let e = runs
+            .iter()
+            .find(|r| r.get("id").and_then(Json::as_str) == Some(id))
+            .expect("listed");
+        let Json::Object(kv) = e else {
+            panic!("an object")
+        };
+        kv.iter()
+            .filter(|(k, _)| !["id", "root", "path"].contains(&k.as_str()))
+            .cloned()
+            .collect()
     };
-    assert!(entry(&fa, &fid) == entry(&sa, &sid), "{folder}: the listing's entry");
+    assert!(
+        entry(&fa, &fid) == entry(&sa, &sid),
+        "{folder}: the listing's entry"
+    );
     n + 1
 }
 
 fn smoke_compare(set: &str, runs: &[&str], name: &str) {
-    let root = involve_testkit::smoke_dir().join(set).canonicalize().unwrap();
-    let scratch = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name).canonicalize().unwrap();
+    let root = involve_testkit::smoke_dir()
+        .join(set)
+        .canonicalize()
+        .unwrap();
+    let scratch = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name)
+        .canonicalize()
+        .unwrap();
     for run in runs {
         let n = compare(&root, run, &scratch);
         println!("{set}/{run}: {n} answers, the .isim's equal to the folder's");
@@ -163,9 +233,13 @@ fn the_smoke_runs_answer_the_same_from_their_isim() {
 
 #[test]
 fn the_v_runs_answer_the_same_from_their_isim() {
-    let Some(refd) = involve_testkit::reference("the V runs packed as .isim") else { return };
+    let Some(refd) = involve_testkit::reference("the V runs packed as .isim") else {
+        return;
+    };
     let root: PathBuf = refd.join("V/runs").canonicalize().unwrap();
-    let scratch = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "viewer-isim-v").canonicalize().unwrap();
+    let scratch = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "viewer-isim-v")
+        .canonicalize()
+        .unwrap();
     for run in ["faults", "mk2_cycle"] {
         let n = compare(&root, run, &scratch);
         println!("V/{run}: {n} answers, the .isim's equal to the folder's");

@@ -51,10 +51,16 @@ impl std::fmt::Display for MeshError {
 /// size (a binary STL), else None.
 fn binary_count(path: &Path) -> Result<Option<usize>, MeshError> {
     use std::io::Read;
-    let size = std::fs::metadata(path).map_err(|e| MeshError(format!("{}: {e}", path.display())))?.len() as usize;
-    let mut f = std::fs::File::open(path).map_err(|e| MeshError(format!("{}: {e}", path.display())))?;
+    let size = std::fs::metadata(path)
+        .map_err(|e| MeshError(format!("{}: {e}", path.display())))?
+        .len() as usize;
+    let mut f =
+        std::fs::File::open(path).map_err(|e| MeshError(format!("{}: {e}", path.display())))?;
     let mut head = Vec::with_capacity(STL_HEADER + 4);
-    (&mut f).take((STL_HEADER + 4) as u64).read_to_end(&mut head).map_err(|e| MeshError(e.to_string()))?;
+    (&mut f)
+        .take((STL_HEADER + 4) as u64)
+        .read_to_end(&mut head)
+        .map_err(|e| MeshError(e.to_string()))?;
     Ok(binary_count_of(&head, size))
 }
 
@@ -99,8 +105,12 @@ fn ascii_triangles(path: &Path, bytes: &[u8]) -> Result<Vec<[f32; 3]>, MeshError
         }
         let mut v = [0f32; 3];
         for c in &mut v {
-            let w =
-                it.next().ok_or_else(|| MeshError(format!("{}: a vertex line without 3 numbers", path.display())))?;
+            let w = it.next().ok_or_else(|| {
+                MeshError(format!(
+                    "{}: a vertex line without 3 numbers",
+                    path.display()
+                ))
+            })?;
             *c = crate::py::py_float(w)
                 .ok_or_else(|| MeshError(format!("{}: {w:?} is not a number", path.display())))?
                 as f32;
@@ -139,7 +149,9 @@ pub fn read_stl_bytes(bytes: &[u8], path: &Path) -> Result<TriMesh, MeshError> {
                 let base = STL_HEADER + 4 + r * STL_RECORD + 12;
                 for k in 0..3 {
                     let o = base + 12 * k;
-                    let c = |j: usize| f32::from_le_bytes(bytes[o + 4 * j..o + 4 * j + 4].try_into().unwrap());
+                    let c = |j: usize| {
+                        f32::from_le_bytes(bytes[o + 4 * j..o + 4 * j + 4].try_into().unwrap())
+                    };
                     t.push([c(0), c(1), c(2)]);
                 }
             }
@@ -209,15 +221,35 @@ pub fn decode(buf: &[u8]) -> Option<TriMesh> {
     }
     let f32_at = |o: usize| f32::from_le_bytes(buf[o..o + 4].try_into().unwrap());
     let u32_at = |o: usize| u32::from_le_bytes(buf[o..o + 4].try_into().unwrap());
-    let v = (0..nv).map(|i| [f32_at(12 + 12 * i), f32_at(16 + 12 * i), f32_at(20 + 12 * i)]).collect();
+    let v = (0..nv)
+        .map(|i| {
+            [
+                f32_at(12 + 12 * i),
+                f32_at(16 + 12 * i),
+                f32_at(20 + 12 * i),
+            ]
+        })
+        .collect();
     let b = 12 + 12 * nv;
-    let f = (0..nf).map(|i| [u32_at(b + 12 * i), u32_at(b + 4 + 12 * i), u32_at(b + 8 + 12 * i)]).collect();
+    let f = (0..nf)
+        .map(|i| {
+            [
+                u32_at(b + 12 * i),
+                u32_at(b + 4 + 12 * i),
+                u32_at(b + 8 + 12 * i),
+            ]
+        })
+        .collect();
     Some((v, f))
 }
 
 /// The mesh at no more than `budget` faces (`decimate`); itself when the
 /// budget is 0 or already met.
-pub fn at_budget(verts: Vec<[f32; 3]>, faces: Vec<[u32; 3]>, budget: usize) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
+pub fn at_budget(
+    verts: Vec<[f32; 3]>,
+    faces: Vec<[u32; 3]>,
+    budget: usize,
+) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
     if budget == 0 || faces.len() <= budget {
         return (verts, faces);
     }
@@ -281,7 +313,11 @@ impl MeshCache {
         }
         m.1 += size;
         while m.1 > self.limit && m.0.len() > 1 {
-            let oldest = m.0.iter().min_by_key(|(_, v)| v.1).map(|(k, _)| k.clone()).expect("non-empty");
+            let oldest =
+                m.0.iter()
+                    .min_by_key(|(_, v)| v.1)
+                    .map(|(k, _)| k.clone())
+                    .expect("non-empty");
             let (b, _) = m.0.remove(&oldest).expect("present");
             m.1 -= b.len() as u64;
         }
@@ -289,13 +325,24 @@ impl MeshCache {
 
     /// `mesh_bytes`: (IVM1 bytes, face count) of the STL at `path` (under a
     /// root) at a face budget, from a cache when it is there.
-    pub fn mesh_bytes(&self, path: &Path, roots: &[PathBuf], budget: usize) -> Result<Served, Refused> {
+    pub fn mesh_bytes(
+        &self,
+        path: &Path,
+        roots: &[PathBuf],
+        budget: usize,
+    ) -> Result<Served, Refused> {
         check(path, roots)?;
         let st = match std::fs::metadata(path) {
             Ok(m) => m,
             Err(e) => return Ok(Err(MeshError(format!("{}: {e}", path.display())))),
         };
-        let k = format!("{}|{}|{}|{}", text(&real(path)), st.len(), mtime_ns(&st), budget);
+        let k = format!(
+            "{}|{}|{}|{}",
+            text(&real(path)),
+            st.len(),
+            mtime_ns(&st),
+            budget
+        );
         Ok(self.serve(&k, budget, || read_stl(path)))
     }
 
@@ -315,25 +362,43 @@ impl MeshCache {
             Ok(m) => m,
             Err(e) => return Err(MeshError(format!("{}: {e}", file.display()))),
         };
-        let k = format!("{}[{name}]|{}|{}|{}", text(&real(file)), st.len(), mtime_ns(&st), budget);
+        let k = format!(
+            "{}[{name}]|{}|{}|{}",
+            text(&real(file)),
+            st.len(),
+            mtime_ns(&st),
+            budget
+        );
         let label = PathBuf::from(format!("{}[{name}]", file.display()));
-        self.serve(&k, budget, || read_stl_bytes(&bytes().map_err(MeshError)?, &label))
+        self.serve(&k, budget, || {
+            read_stl_bytes(&bytes().map_err(MeshError)?, &label)
+        })
     }
 
     /// The level `budget` of the mesh `load` reads, under the cache key `k`.
-    fn serve(&self, k: &str, budget: usize, load: impl FnOnce() -> Result<TriMesh, MeshError>) -> Served {
+    fn serve(
+        &self,
+        k: &str,
+        budget: usize,
+        load: impl FnOnce() -> Result<TriMesh, MeshError>,
+    ) -> Served {
         let k = k.to_string();
         let faces_of = |b: &[u8]| u32::from_le_bytes(b[8..12].try_into().unwrap()) as usize;
         let lock = {
             let mut l = self.locks.lock().unwrap_or_else(|e| e.into_inner());
-            l.entry(k.clone()).or_insert_with(|| Arc::new(Mutex::new(()))).clone()
+            l.entry(k.clone())
+                .or_insert_with(|| Arc::new(Mutex::new(())))
+                .clone()
         };
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(b) = self.mem_get(&k) {
             let n = faces_of(&b);
             return Ok((b, n));
         }
-        let cpath = self.dir.as_ref().map(|d| d.join(format!("{:016x}.ivm", fnv64(&k))));
+        let cpath = self
+            .dir
+            .as_ref()
+            .map(|d| d.join(format!("{:016x}.ivm", fnv64(&k))));
         if let Some(cp) = &cpath
             && let Ok(b) = std::fs::read(cp)
             && decode(&b).is_some()
@@ -376,13 +441,27 @@ mod tests {
 
     #[test]
     fn weld_orders_by_bytes_and_keeps_signed_zero_apart() {
-        let tri =
-            [[1.0f32, 0.0, 0.0], [0.0, 1.0, 0.0], [-0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let tri = [
+            [1.0f32, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [-0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
         let (v, f) = weld(&tri);
         // bytes: 0.0 = 00 00 00 00, 1.0 = 00 00 80 3f, -0.0 = 00 00 00 80;
         // so 0.0 < -0.0 < 1.0 by the first differing byte:
         // [0,0,0] < [0,1,0] < [-0,0,0] < [1,0,0]
-        assert_eq!(v, vec![[0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]);
+        assert_eq!(
+            v,
+            vec![
+                [0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [-0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0]
+            ]
+        );
         assert_eq!(v[2][0].to_bits(), (-0.0f32).to_bits());
         assert_eq!(f, vec![[3, 1, 2], [3, 0, 1]]);
         let b = encode(&v, &f);
