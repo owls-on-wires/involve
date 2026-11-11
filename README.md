@@ -84,11 +84,15 @@ scene and the run's outputs (exit status 0). Running it again needs
 
 This serves that one file on your computer's loopback address and opens
 your browser on it. It prints the address first, for example
-`Involve UI: http://127.0.0.1:41537/?run=0%2Fcapstan.isim`; if no browser
-opens (a server, a container, an SSH session), it says so and you open
-that address yourself - with `--no-browser` it does not try. Over SSH,
-forward the port first (`ssh -L 41537:127.0.0.1:41537 host`, with the
-port it printed, or choose one with `--port 8790`).
+`Involve UI: http://127.0.0.1:41537/?run=0%2Fcapstan.isim  (roots:
+examples/capstan.isim)`; if no browser opens (a server, a container, an
+SSH session), it says so and you open that address yourself - with
+`--no-browser` it does not try. Over SSH, forward the port first (`ssh -L
+41537:127.0.0.1:41537 host`, with the port it printed, or choose one with
+`--port 8790`; a port something else holds is refused by name, exit 74:
+pick another). With no browser at all, `curl
+http://127.0.0.1:41537/api/runs` (the port it printed) shows what is
+being served: the run's name, bodies, cables, frames and events.
 
 In the browser you see the run in 3-D on a grid: the post at the top and
 the cord running over it down to the two weights (the bodies M1 and M2,
@@ -109,11 +113,15 @@ to zoom. Press Ctrl-C in the terminal to stop the server.
   timeline have six events (a joint past its stop, a cord through a
   wall, a cord over its strength twice, a fold, an unwrap).
 - `./involve check examples/stop.iscene`: judges a scene without running
-  it - the start checks, then the design check's table.
+  it - the start checks, then the design check's table. Its one WARN
+  (body B's density) is meant: the example carries it to show the table.
 - `./involve help` lists the commands; `./involve help run` (or `./involve
   run --help`) says what every flag does, its default and why.
 - `./involve unpack examples/hang.iscene -o hang/` gives the scene as a
-  `scene.json` and its meshes: the start of a scene of your own.
+  `scene.json` (and `involve.json`, the container's own small manifest,
+  which `involve pack` writes again: leave it or delete it): the start of
+  a scene of your own. `hang` has no meshes; unpack `stop.iscene` to see
+  two small STL files beside the scene.
   [`docs/scene-format.md`](docs/scene-format.md) (in this repository,
   beside this README) is the format, field by field;
   [`docs/outputs.md`](docs/outputs.md) says what the four output files
