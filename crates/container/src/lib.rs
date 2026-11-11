@@ -690,29 +690,20 @@ pub fn to_bytes(members: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ContainerError
     Ok(zw.finish().map_err(|e| err(&e))?.into_inner())
 }
 
-/// Writes `members` to `path`: whole, to a temporary name beside it, then
-/// renamed, so a reader never sees half a file.
+/// Writes `members` to `path` whole or not at all (rung V.4,
+/// `involve_atomic`): to `path.part` beside it, fsynced, then renamed and
+/// the folder synced, so a reader never sees half a file and a kill leaves
+/// at most the `.part`.
 ///
 /// # Errors
 ///
 /// The bytes cannot be made, or the file cannot be written or renamed (the path named).
 pub fn write(path: &Path, members: &[(String, Vec<u8>)]) -> Result<(), ContainerError> {
     let bytes = to_bytes(members)?;
-    let shown = path.display();
-    let fname = path
-        .file_name()
-        .map(|f| f.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    if fname.is_empty() {
-        return fail(format!("{shown}: not a file name"));
+    if path.file_name().is_none() {
+        return fail(format!("{}: not a file name", path.display()));
     }
-    let tmp = path.with_file_name(format!(".{fname}.{}.tmp", std::process::id()));
-    std::fs::write(&tmp, &bytes)
-        .map_err(|e| ContainerError::io(format!("{}: {e}", tmp.display())))?;
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        ContainerError::io(format!("{shown}: {e}"))
-    })
+    involve_atomic::write_file(path, &bytes).map_err(|e| ContainerError::io(e.to_string()))
 }
 
 /// The members of an `.isim`: its manifest, the scene's members

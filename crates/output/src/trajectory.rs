@@ -9,12 +9,14 @@
 //! other array is float64.  How the tendon mode fills the particle
 //! solver's fields is `involve_tendon::traj`'s module doc.
 
+use std::io::{Seek, Write};
 use std::path::Path;
 
 use involve_scene::json::{DumpOptions, Json, dumps};
 use involve_tendon::run::Run;
 
 use crate::npy::Array;
+use crate::npz::NpzWriter;
 
 /// The format version (`TRAJECTORY_VERSION`).
 pub const TRAJECTORY_VERSION: i64 = 1;
@@ -43,153 +45,113 @@ pub fn meta_json(run: &Run) -> String {
     dumps(&Json::Object(m), &sorted())
 }
 
-/// Writes `run`'s trajectory.npz to `path`.
+/// Writes `run`'s trajectory.npz to `path`, straight to the file (`involve
+/// run` writes through [`write_trajectory`] into a `.part`).
 ///
 /// # Errors
 ///
 /// The file cannot be written.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
-)]
 pub fn write_trajectory_npz(path: &Path, run: &Run) -> std::io::Result<()> {
+    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
+    write_trajectory(file, run).map(|_| ())
+}
+
+/// The members of trajectory.npz in the file's order (`FIELDS` of the
+/// Python's `Trajectory.save` after its version and meta).
+pub const MEMBERS: [&str; 16] = [
+    "involve_trajectory",
+    "meta",
+    "t",
+    "X",
+    "Q",
+    "V",
+    "W",
+    "angle",
+    "x",
+    "tension",
+    "ctype",
+    "cbody",
+    "reaction",
+    "bb_depth_end",
+    "motor_torque",
+    "motor_current",
+];
+
+/// Writes `run`'s trajectory.npz to `w`, one member at a time: each array
+/// is gathered from the frames just before it is written and dropped after
+/// (rung V.4), so the writing holds one array beside the frames, not all
+/// of them - the bytes are those of gathering them all first.
+///
+/// # Errors
+///
+/// The writer fails.
+pub fn write_trajectory<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
     let fr = &run.traj;
     let nf = fr.len();
     let nb = run.solver.model.bodies.len();
     let n = fr.first().map_or(0, |f| f.x.len());
+    // each gathered into an array sized once (the estimate counts the
+    // array and its .npy bytes, not a growing buffer's copies)
     let flat3 = |g: &dyn Fn(&involve_tendon::TrajFrame) -> &Vec<[f64; 3]>| -> Vec<f64> {
-        fr.iter()
-            .flat_map(|f| g(f).iter().flat_map(|v| v.iter().copied()))
-            .collect()
+        let mut v = Vec::with_capacity(nf * fr.first().map_or(0, |f| g(f).len()) * 3);
+        v.extend(
+            fr.iter()
+                .flat_map(|f| g(f).iter().flat_map(|p| p.iter().copied())),
+        );
+        v
     };
     let flat1 = |g: &dyn Fn(&involve_tendon::TrajFrame) -> &Vec<f64>| -> Vec<f64> {
-        fr.iter().flat_map(|f| g(f).iter().copied()).collect()
+        let mut v = Vec::with_capacity(nf * fr.first().map_or(0, |f| g(f).len()));
+        v.extend(fr.iter().flat_map(|f| g(f).iter().copied()));
+        v
     };
-    let version = [TRAJECTORY_VERSION];
-    let meta = meta_json(run);
-    let t: Vec<f64> = fr.iter().map(|f| f.t).collect();
-    let xb = flat3(&|f| &f.x_body);
-    let qb: Vec<f64> = fr
-        .iter()
-        .flat_map(|f| f.q_body.iter().flat_map(|v| v.iter().copied()))
-        .collect();
-    let vb = flat3(&|f| &f.v_body);
-    let wb = flat3(&|f| &f.w_body);
-    let angle = flat1(&|f| &f.angle);
-    let x = flat3(&|f| &f.x);
-    let tension = flat1(&|f| &f.tension);
-    let ctype = vec![0i32; nf * n];
-    let cbody = vec![-1i32; nf * n];
-    let reaction = vec![0.0; nf * n * 3];
-    let mt = flat1(&|f| &f.motor_torque);
-    let mc = vec![f64::NAN; nf * nb];
-    let arrays: Vec<(&str, Array)> = vec![
-        (
-            "involve_trajectory",
-            Array::I64 {
+    let f64s = |shape: Vec<usize>, data: &[f64]| -> Vec<u8> {
+        crate::npy::to_bytes(&Array::F64 { shape, data })
+    };
+    let mut z = NpzWriter::new(w);
+    for name in MEMBERS {
+        // each member's .npy bytes, built from an array that lives only
+        // in this arm
+        let bytes = match name {
+            "involve_trajectory" => crate::npy::to_bytes(&Array::I64 {
                 shape: vec![],
-                data: &version,
-            },
-        ),
-        ("meta", Array::Str(&meta)),
-        (
-            "t",
-            Array::F64 {
-                shape: vec![nf],
-                data: &t,
-            },
-        ),
-        (
-            "X",
-            Array::F64 {
-                shape: vec![nf, nb, 3],
-                data: &xb,
-            },
-        ),
-        (
-            "Q",
-            Array::F64 {
-                shape: vec![nf, nb, 4],
-                data: &qb,
-            },
-        ),
-        (
-            "V",
-            Array::F64 {
-                shape: vec![nf, nb, 3],
-                data: &vb,
-            },
-        ),
-        (
-            "W",
-            Array::F64 {
-                shape: vec![nf, nb, 3],
-                data: &wb,
-            },
-        ),
-        (
-            "angle",
-            Array::F64 {
-                shape: vec![nf, nb],
-                data: &angle,
-            },
-        ),
-        (
-            "x",
-            Array::F64 {
-                shape: vec![nf, n, 3],
-                data: &x,
-            },
-        ),
-        (
-            "tension",
-            Array::F64 {
+                data: &[TRAJECTORY_VERSION],
+            }),
+            "meta" => crate::npy::to_bytes(&Array::Str(&meta_json(run))),
+            "t" => f64s(vec![nf], &fr.iter().map(|f| f.t).collect::<Vec<f64>>()),
+            "X" => f64s(vec![nf, nb, 3], &flat3(&|f| &f.x_body)),
+            "Q" => {
+                let mut q = Vec::with_capacity(nf * nb * 4);
+                q.extend(
+                    fr.iter()
+                        .flat_map(|f| f.q_body.iter().flat_map(|v| v.iter().copied())),
+                );
+                f64s(vec![nf, nb, 4], &q)
+            }
+            "V" => f64s(vec![nf, nb, 3], &flat3(&|f| &f.v_body)),
+            "W" => f64s(vec![nf, nb, 3], &flat3(&|f| &f.w_body)),
+            "angle" => f64s(vec![nf, nb], &flat1(&|f| &f.angle)),
+            "x" => f64s(vec![nf, n, 3], &flat3(&|f| &f.x)),
+            "tension" => f64s(vec![nf, n], &flat1(&|f| &f.tension)),
+            "ctype" => crate::npy::to_bytes(&Array::I32 {
                 shape: vec![nf, n],
-                data: &tension,
-            },
-        ),
-        (
-            "ctype",
-            Array::I32 {
+                data: &vec![0i32; nf * n],
+            }),
+            "cbody" => crate::npy::to_bytes(&Array::I32 {
                 shape: vec![nf, n],
-                data: &ctype,
-            },
-        ),
-        (
-            "cbody",
-            Array::I32 {
-                shape: vec![nf, n],
-                data: &cbody,
-            },
-        ),
-        (
-            "reaction",
-            Array::F64 {
-                shape: vec![nf, n, 3],
-                data: &reaction,
-            },
-        ),
-        (
-            "bb_depth_end",
-            Array::F64 {
-                shape: vec![nf, 0],
-                data: &[],
-            },
-        ),
-        (
-            "motor_torque",
-            Array::F64 {
-                shape: vec![nf, nb],
-                data: &mt,
-            },
-        ),
-        (
-            "motor_current",
-            Array::F64 {
-                shape: vec![nf, nb],
-                data: &mc,
-            },
-        ),
-    ];
-    crate::npz::write(path, &arrays)
+                data: &vec![-1i32; nf * n],
+            }),
+            "reaction" => f64s(vec![nf, n, 3], &vec![0.0; nf * n * 3]),
+            "bb_depth_end" => f64s(vec![nf, 0], &[]),
+            "motor_torque" => f64s(vec![nf, nb], &flat1(&|f| &f.motor_torque)),
+            "motor_current" => f64s(vec![nf, nb], &vec![f64::NAN; nf * nb]),
+            #[expect(
+                clippy::unreachable,
+                reason = "name is one of MEMBERS, the list this loop walks"
+            )]
+            _ => unreachable!("{name}"),
+        };
+        z.add_npy(name, &bytes)?;
+    }
+    z.finish()
 }

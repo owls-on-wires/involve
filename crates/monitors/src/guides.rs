@@ -466,6 +466,54 @@ pub fn rim_curve(g: &Compiled, a: &[f64]) -> Vec<(V3, bool)> {
         .collect()
 }
 
+/// How many points [`sample`] makes of `g` at `step` (`along` a helix's
+/// groove), reckoned without making them: at least as many as it makes (a
+/// rim's points where its line misses the cylinder are counted, a helix's
+/// crest walls bounded above), so that a caller can refuse a sampling too
+/// large to hold before it is made (rung V.4: the start checks' dense
+/// resampling).  `None` when [`sample`] would refuse the guide, or the
+/// count passes `usize`.
+#[must_use]
+pub fn sample_count(g: &Compiled, step: f64, along: Option<f64>) -> Option<usize> {
+    let n = |x: f64, n0: usize| count(x, n0);
+    let lin = |length: f64| n(length.abs() / step, 2);
+    match g.code {
+        Code::Cyl => {
+            lin(g.z1 - g.z0)?.checked_mul(n(g.r * g.aspan / step, if g.r == 0.0 { 1 } else { 2 })?)
+        }
+        Code::Torus => n((g.r + g.rm) * g.aspan / step, 2)?
+            .checked_mul(n(g.rm * g.bspan / step, if g.rm == 0.0 { 1 } else { 2 })?),
+        Code::Helix => {
+            let tp = g.hand * TWO_PI / g.pitch;
+            let length = (g.z1 - g.z0) * py_hypot(1.0, g.r * tp);
+            let zs = n(length / along.unwrap_or(step), 2)?;
+            let tube = zs.checked_mul(n(2.0 * g.ext * g.rm / step, 2)?)?;
+            if g.rin > 0.0 {
+                // the crest: a point a turn, and two walls of rows from the
+                // tube's extent up to it (none when the crest is inside it)
+                let r_e = g.r - g.rm * g.ext.cos();
+                let walls = if g.rin > r_e {
+                    lin(g.rin - r_e)?.checked_mul(2)?.checked_mul(zs)?
+                } else {
+                    0
+                };
+                tube.checked_add(zs)?.checked_add(walls)
+            } else {
+                Some(tube)
+            }
+        }
+        Code::Annulus => {
+            if g.rout >= HUGE {
+                return None;
+            }
+            // the angles: n_a round a whole turn, n_a + 1 over a part
+            lin(g.rout - g.rin)?.checked_mul(n(g.aspan * g.rout / step, 9)?)
+        }
+        Code::Rim => n(g.r * g.aspan / step, 8),
+        Code::Rect => lin(g.u1 - g.u0)?.checked_mul(lin(g.v1 - g.v0)?),
+    }
+}
+
 /// `sample(G, step, along)`: points on the guide's patch no further apart
 /// than `step` along either of its directions (a helix: `along` along its
 /// groove when given), and the patch's outward normal at each (NaN where

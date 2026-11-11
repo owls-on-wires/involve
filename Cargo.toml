@@ -17,6 +17,7 @@ members = [
     "crates/output",
     "crates/viewer",
     "crates/container",
+    "crates/atomic",
     "crates/cli",
     "crates/involve",
     "crates/testkit",
@@ -65,6 +66,8 @@ involve-output = { path = "crates/output" }
 involve-viewer = { path = "crates/viewer" }
 # The one-file formats, .iscene and .isim (rung V.1).
 involve-container = { path = "crates/container" }
+# Files written whole or not at all: .part, fsync, rename (rung V.4).
+involve-atomic = { path = "crates/atomic" }
 # default-features off here so the binary's own `gpu` feature decides
 # whether the GPU probe (wgpu) is built in (rung R.8; on by default there).
 involve-cli = { path = "crates/cli", default-features = false }
@@ -72,8 +75,9 @@ involve-cli = { path = "crates/cli", default-features = false }
 involve-testkit = { path = "crates/testkit" }
 
 [patch.crates-io]
-# The HTTP server with one fix (vendor/README.md: a request line naming
-# HTTP/2.0 hung its connection; rung V.3).
+# The HTTP server with Involve's patches (vendor/README.md lists them: a
+# request line naming HTTP/2.0 hung its connection, a declared
+# Content-Length was allocated whole, a request head had no bound; rung V.3).
 tiny_http = { path = "vendor/tiny_http" }
 
 [profile.dev]

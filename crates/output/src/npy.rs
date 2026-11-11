@@ -93,7 +93,15 @@ pub fn to_bytes(a: &Array) -> Vec<u8> {
     let pad = if pad == ARRAY_ALIGN { 0 } else { pad };
     header.push_str(&" ".repeat(pad));
     header.push('\n');
-    let mut out = Vec::with_capacity(10 + header.len());
+    // sized once for the header and the data (the memory estimate counts
+    // one copy of the array's bytes, not a doubling's slack)
+    let data_bytes = match a {
+        Array::F64 { data, .. } => data.len() * 8,
+        Array::I32 { data, .. } => data.len() * 4,
+        Array::I64 { data, .. } => data.len() * 8,
+        Array::Str(s) => s.chars().count() * 4,
+    };
+    let mut out = Vec::with_capacity(10 + header.len() + data_bytes);
     out.extend_from_slice(b"\x93NUMPY\x01\x00");
     out.extend_from_slice(&(header.len() as u16).to_le_bytes());
     out.extend_from_slice(header.as_bytes());

@@ -1,0 +1,949 @@
+//! Runs that fail well (GOAL.md, rung V.4), against the binary: the
+//! outputs written whole or not at all under a full disk (the byte-budget
+//! double: this container cannot mount a tmpfs, GOAL.md's V.4 record), a
+//! read-only target, a target that is a file or cannot be made; SIGINT
+//! and SIGTERM at a fixed step (the hidden pause hook holds the run there
+//! until the signal arrives), a second signal in the write, SIGKILL in the
+//! write; the output policy and `--force`; the caps; the frame and memory
+//! refusals and `--dry-run`; the progress line.  Every message the rung
+//! adds is asserted here.  The smoke subset's `T1/stop` (2000 steps of 0.1
+//! ms, 41 frames at 200 a second) is the scene; the fast tier, but for the
+//! last two tests (the reference set's L5: the estimate against the
+//! measured peak, and the start checks' dense resampling cap).
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
+use std::io::BufRead;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+const BIN: &str = env!("CARGO_BIN_EXE_involve");
+
+fn tmp(name: &str) -> PathBuf {
+    involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name)
+}
+
+fn stop_scene() -> PathBuf {
+    involve_testkit::smoke_dir().join("T1/stop/scene.json")
+}
+
+fn run(args: &[&dyn AsRef<std::ffi::OsStr>], envs: &[(&str, &str)]) -> Output {
+    let mut c = Command::new(BIN);
+    for a in args {
+        c.arg(a);
+    }
+    for (k, v) in envs {
+        c.env(k, v);
+    }
+    c.output().expect("the binary runs")
+}
+
+fn stderr(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stderr).into_owned()
+}
+
+/// The names in `d`, sorted (none when it is not there).
+fn names(d: &Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(d)
+        .map(|rd| {
+            rd.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+const FOUR: [&str; 4] = ["events.csv", "summary.md", "tendon.npz", "trajectory.npz"];
+
+/// Every member of an npz as f64 rows (its first axis), by name; `meta`
+/// and the version left out.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "the int32 members are 0 and -1 (ctype, cbody): exact in f64"
+)]
+fn npz_rows(p: &Path) -> Vec<(String, Vec<usize>, Vec<f64>)> {
+    let mut z = involve_viewer::npz::Npz::open(p).unwrap();
+    let mut out = Vec::new();
+    for f in z.files() {
+        let name = f.trim_end_matches(".npy").to_string();
+        if name == "meta" || name == "involve_trajectory" {
+            continue;
+        }
+        let a = z.array(&name).unwrap();
+        let v = a
+            .to_f64()
+            .or_else(|| a.to_i64().map(|i| i.iter().map(|&x| x as f64).collect()))
+            .unwrap();
+        out.push((name, a.shape.clone(), v));
+    }
+    out
+}
+
+/// The interrupted run's arrays are the whole run's first `frames` rows,
+/// bit for bit (the steps are the same; only the end differs).
+fn is_prefix(part: &Path, whole: &Path, frames: usize) {
+    for f in ["trajectory.npz", "tendon.npz"] {
+        let (p, w) = (npz_rows(&part.join(f)), npz_rows(&whole.join(f)));
+        assert_eq!(p.len(), w.len(), "{f}");
+        for ((name, ps, pv), (_, ws, wv)) in p.iter().zip(&w) {
+            assert_eq!(ps[0], frames, "{f} {name}: {ps:?}");
+            assert_eq!(&ps[1..], &ws[1..], "{f} {name}");
+            let n = pv.len();
+            let same = pv
+                .iter()
+                .zip(&wv[..n])
+                .all(|(a, b)| a.to_bits() == b.to_bits());
+            assert!(
+                same,
+                "{f} {name}: not the whole run's first {frames} frames"
+            );
+        }
+    }
+}
+
+/// `involve run args` with `envs`, sending each `(line, signal)` of
+/// `signals` in turn when stderr shows a line holding `line` (the pause
+/// hook's announcement); the exit status, the signal that ended it, and
+/// stderr.
+#[cfg(unix)]
+fn run_signalled(
+    args: &[&dyn AsRef<std::ffi::OsStr>],
+    envs: &[(&str, &str)],
+    signals: &[(&str, &str)],
+) -> (Option<i32>, Option<i32>, String) {
+    use std::os::unix::process::ExitStatusExt;
+    let mut c = Command::new(BIN);
+    for a in args {
+        c.arg(a);
+    }
+    for (k, v) in envs {
+        c.env(k, v);
+    }
+    let mut child = c
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid = child.id().to_string();
+    let reader = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut text = String::new();
+    let mut next = 0;
+    for line in reader.lines() {
+        let line = line.unwrap();
+        text.push_str(&line);
+        text.push('\n');
+        if let Some((key, sig)) = signals.get(next)
+            && line.contains(key)
+        {
+            let k = Command::new("kill")
+                .args(["-s", sig, &pid])
+                .status()
+                .unwrap();
+            assert!(k.success(), "kill -s {sig} {pid}");
+            next += 1;
+        }
+    }
+    let st = child.wait().unwrap();
+    assert_eq!(next, signals.len(), "not every signal was sent:\n{text}");
+    (st.code(), st.signal(), text)
+}
+
+#[test]
+fn a_full_disk_leaves_no_file_under_a_final_name() {
+    let d = tmp("v4-full");
+    let sc = stop_scene();
+    // the bytes the outputs take when the disk has room: every budget below
+    // fails, every one above writes the four files
+    let whole = d.join("whole");
+    let o = run(&[&"run", &sc, &"--out", &whole], &[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let total: u64 = FOUR
+        .iter()
+        .map(|f| std::fs::metadata(whole.join(f)).unwrap().len())
+        .sum();
+    let (mut failed, mut named) = (0, std::collections::BTreeSet::new());
+    for k in 0..=40u64 {
+        // past the files' own size: the zip writer rewrites each member's
+        // header, so a run writes a little more than its files hold
+        let budget = k * (total + total / 4) / 40;
+        let out = d.join(format!("b{budget}"));
+        let o = run(
+            &[&"run", &sc, &"--out", &out],
+            &[("INVOLVE_TEST_DISK_BYTES", &budget.to_string())],
+        );
+        let e = stderr(&o);
+        if o.status.success() {
+            assert_eq!(names(&out), FOUR, "{budget}: {e}");
+            for f in ["trajectory.npz", "tendon.npz", "events.csv"] {
+                assert_eq!(
+                    std::fs::read(out.join(f)).unwrap(),
+                    std::fs::read(whole.join(f)).unwrap(),
+                    "{budget}: {f}"
+                );
+            }
+            continue;
+        }
+        failed += 1;
+        assert_eq!(o.status.code(), Some(74), "{budget}: {e}");
+        // the message: the .part's path and the system's error, alone
+        let line = e.trim_end();
+        let part = line
+            .strip_prefix("involve run: ")
+            .and_then(|l| l.strip_suffix(": No space left on device (os error 28)"))
+            .unwrap_or_else(|| panic!("{budget}: {e}"));
+        assert!(
+            Path::new(part).extension().is_some_and(|x| x == "part"),
+            "{budget}: {e}"
+        );
+        named.insert(
+            Path::new(part)
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+        );
+        // nothing left: no final name, and the .part removed
+        assert!(names(&out).is_empty(), "{budget}: {:?}", names(&out));
+    }
+    assert!(failed >= 10, "{failed} budgets failed");
+    // the npz files are where the bytes are; each fails somewhere
+    assert!(named.contains("trajectory.npz.part"), "{named:?}");
+    assert!(named.contains("tendon.npz.part"), "{named:?}");
+
+    // an .isim: the run's files in the hidden folder, then the container;
+    // a full disk at any point leaves no stop.isim
+    let iscene = d.join("stop.iscene");
+    let o = run(
+        &[
+            &"pack",
+            &involve_testkit::smoke_dir().join("T1/stop"),
+            &"-o",
+            &iscene,
+        ],
+        &[],
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    let mut named = std::collections::BTreeSet::new();
+    let mut done = false;
+    for k in 0..=60u64 {
+        let budget = k * total / 20;
+        let sim = d.join("stop.isim");
+        let _ = std::fs::remove_file(&sim);
+        let o = run(
+            &[&"run", &iscene],
+            &[("INVOLVE_TEST_DISK_BYTES", &budget.to_string())],
+        );
+        let e = stderr(&o);
+        let left: Vec<String> = names(&d)
+            .into_iter()
+            .filter(|n| {
+                n.starts_with(".stop.isim") || Path::new(n).extension().is_some_and(|x| x == "part")
+            })
+            .collect();
+        assert!(left.is_empty(), "{budget}: {left:?}");
+        if o.status.success() {
+            involve_container::Container::open(&sim).unwrap();
+            done = true;
+            break;
+        }
+        assert_eq!(o.status.code(), Some(74), "{budget}: {e}");
+        assert!(!sim.exists(), "{budget}");
+        assert!(
+            e.contains(": No space left on device (os error 28)"),
+            "{budget}: {e}"
+        );
+        let part = e.lines().last().unwrap();
+        named.insert(part.contains("stop.isim.part"));
+    }
+    assert!(done, "no budget wrote the .isim");
+    assert!(
+        named.contains(&true),
+        "the container's own .part never failed"
+    );
+}
+
+#[test]
+fn a_target_not_writable_is_named_with_the_system_error() {
+    let d = tmp("v4-target");
+    let sc = stop_scene();
+    // a target that is a file, a path through a file
+    let file = d.join("a-file");
+    std::fs::write(&file, "x").unwrap();
+    let o = run(&[&"run", &sc, &"--out", &file], &[]);
+    assert_eq!(o.status.code(), Some(74));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "involve run: {}: File exists (os error 17)\n",
+            file.display()
+        )
+    );
+    let o = run(&[&"run", &sc, &"--out", &file.join("x")], &[]);
+    assert_eq!(o.status.code(), Some(74));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "involve run: {}: Not a directory (os error 20)\n",
+            file.join("x").display()
+        )
+    );
+    // a read-only file system (/sys here: as root, a folder's mode does not
+    // stop a write, a read-only mount does)
+    let ro = Path::new("/sys/involve-v4-test");
+    if std::fs::create_dir(ro).is_err_and(|e| e.raw_os_error() == Some(30)) {
+        let o = run(&[&"run", &sc, &"--out", &ro], &[]);
+        assert_eq!(o.status.code(), Some(74));
+        assert_eq!(
+            stderr(&o),
+            "involve run: /sys/involve-v4-test: Read-only file system (os error 30)\n"
+        );
+        let o = run(&[&"run", &sc, &"--out", &"/sys/involve-v4-test.isim"], &[]);
+        assert_eq!(o.status.code(), Some(74));
+        assert_eq!(
+            stderr(&o),
+            "involve run: /sys/involve-v4-test.isim.part: Read-only file system (os error 30)\n"
+        );
+    } else {
+        eprintln!("a_target_not_writable: /sys is not a read-only mount here; that case skipped");
+    }
+    // a folder whose mode refuses writing, where that binds (not root)
+    let locked = d.join("locked");
+    std::fs::create_dir(&locked).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+        if std::fs::write(locked.join("probe"), "x").is_err() {
+            let o = run(&[&"run", &sc, &"--out", &locked], &[]);
+            assert_eq!(o.status.code(), Some(74));
+            assert_eq!(
+                stderr(&o),
+                format!(
+                    "involve run: {}: Permission denied (os error 13)\n",
+                    locked.join("summary.md.part").display()
+                )
+            );
+        } else {
+            let _ = std::fs::remove_file(locked.join("probe"));
+        }
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the output policy case by case, each with its message: one story of one folder"
+)]
+fn a_target_in_use_is_refused_unless_forced() {
+    let d = tmp("v4-force");
+    let sc = stop_scene();
+    let out = d.join("out");
+    assert!(run(&[&"run", &sc, &"--out", &out], &[]).status.success());
+    // not empty: refused, naming what is there and what --force does
+    let o = run(&[&"run", &sc, &"--out", &out], &[]);
+    assert_eq!(o.status.code(), Some(74));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "involve run: {}: not empty (events.csv, summary.md, tendon.npz, trajectory.npz); \
+             --force replaces what involve run writes there (trajectory.npz, tendon.npz, \
+             events.csv, summary.md and their .part files) and leaves the rest\n",
+            out.display()
+        )
+    );
+    // a .part a run left, and a file of the owner's
+    std::fs::write(out.join("tendon.npz.part"), "half").unwrap();
+    std::fs::write(out.join("notes.txt"), "mine").unwrap();
+    let o = run(&[&"run", &sc, &"--out", &out], &[]);
+    assert_eq!(o.status.code(), Some(74));
+    assert!(
+        stderr(&o).contains(&format!(
+            "; a run that did not finish left {}; --force",
+            out.join("tendon.npz.part").display()
+        )),
+        "{}",
+        stderr(&o)
+    );
+    let o = run(&[&"run", &sc, &"--out", &out, &"--force"], &[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "involve run: removed {}, left by a run that did not finish\n",
+            out.join("tendon.npz.part").display()
+        )
+    );
+    let mut want: Vec<&str> = FOUR.to_vec();
+    want.push("notes.txt");
+    want.sort_unstable();
+    assert_eq!(names(&out), want);
+    assert_eq!(std::fs::read(out.join("notes.txt")).unwrap(), b"mine");
+    // a refusal over a run, forced: the old npz files go with it, the
+    // owner's file stays (the folder holds one result).  r4_broken (its
+    // meshes) runs; with a face guide half a metre off A it is refused.
+    let broken = involve_testkit::smoke_dir().join("T2/r4_broken");
+    let out = d.join("r4");
+    let o = run(&[&"run", &broken.join("scene.json"), &"--out", &out], &[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    std::fs::write(out.join("notes.txt"), "mine").unwrap();
+    let text = std::fs::read_to_string(broken.join("scene.json")).unwrap();
+    let meshes = broken.parent().unwrap().join("meshes");
+    let text = text.replace("\"../meshes/", &format!("\"{}/", meshes.display()));
+    let at = text.find("\"guides\": [").unwrap() + "\"guides\": [".len();
+    let far = "{\"kind\": \"face\", \"name\": \"nowhere\", \"point\": [0.5, 0.5, 0.5], \
+               \"normal\": [0, 0, 1], \"ref\": [1, 0, 0], \"radius_in\": 0.0, \"radius_out\": \
+               0.002, \"a0\": 0.0, \"a1\": 6.283185307179586},";
+    let refused = d.join("refused.json");
+    std::fs::write(&refused, format!("{}{far}{}", &text[..at], &text[at..])).unwrap();
+    let o = run(&[&"run", &refused, &"--out", &out, &"--force"], &[]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert_eq!(names(&out), ["events.csv", "notes.txt", "summary.md"]);
+    assert!(
+        std::fs::read_to_string(out.join("summary.md"))
+            .unwrap()
+            .contains("REFUSED TO START: guide_off_mesh")
+    );
+
+    // an .isim: an existing one refused, forced replaced; what a run that
+    // did not finish left beside it named and removed
+    let iscene = d.join("stop.iscene");
+    assert!(
+        run(
+            &[
+                &"pack",
+                &involve_testkit::smoke_dir().join("T1/stop"),
+                &"-o",
+                &iscene
+            ],
+            &[]
+        )
+        .status
+        .success()
+    );
+    let sim = d.join("stop.isim");
+    assert!(run(&[&"run", &iscene], &[]).status.success());
+    let o = run(&[&"run", &iscene], &[]);
+    assert_eq!(o.status.code(), Some(74));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "involve run: {}: exists; --force replaces it\n",
+            sim.display()
+        )
+    );
+    std::fs::remove_file(&sim).unwrap();
+    std::fs::write(d.join("stop.isim.part"), "half").unwrap();
+    std::fs::create_dir(d.join(".stop.isim.99999.run")).unwrap();
+    let o = run(&[&"run", &iscene], &[]);
+    assert_eq!(o.status.code(), Some(74));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "involve run: {}: a run that did not finish left {}, {}; --force removes it\n",
+            sim.display(),
+            d.join(".stop.isim.99999.run").display(),
+            d.join("stop.isim.part").display()
+        )
+    );
+    let o = run(&[&"run", &iscene, &"--force"], &[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "involve run: removed {}, left by a run that did not finish\n\
+             involve run: removed {}, left by a run that did not finish\n",
+            d.join(".stop.isim.99999.run").display(),
+            d.join("stop.isim.part").display()
+        )
+    );
+    assert!(!d.join("stop.isim.part").exists());
+    involve_container::Container::open(&sim).unwrap();
+
+    // an .isim that is a folder; a folder of many entries (five named)
+    let dir_sim = d.join("dir.isim");
+    std::fs::create_dir(&dir_sim).unwrap();
+    let o = run(&[&"run", &sc, &"--out", &dir_sim], &[]);
+    assert_eq!(o.status.code(), Some(74));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "involve run: {}: a folder, not an .isim (give --out DIR for a folder)\n",
+            dir_sim.display()
+        )
+    );
+    let many = d.join("many");
+    std::fs::create_dir(&many).unwrap();
+    for k in 0..7 {
+        std::fs::write(many.join(format!("f{k}")), "").unwrap();
+    }
+    let o = run(&[&"run", &sc, &"--out", &many], &[]);
+    assert_eq!(o.status.code(), Some(74));
+    assert!(
+        stderr(&o).starts_with(&format!(
+            "involve run: {}: not empty (f0, f1, f2, f3, f4 and 2 more); --force",
+            many.display()
+        )),
+        "{}",
+        stderr(&o)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped() {
+    let d = tmp("v4-sigint");
+    let sc = stop_scene();
+    let whole = d.join("whole");
+    assert!(run(&[&"run", &sc, &"--out", &whole], &[]).status.success());
+    // (step, signal, frames written, stopped at, frames end at): a step
+    // between two frames (the partial interval is not a frame), a step on
+    // a frame (that frame is kept), SIGTERM as SIGINT
+    for (step, sig, frames, at, end) in [
+        ("523", "INT", 11, "0.052300", "0.050000"),
+        ("500", "INT", 11, "0.050000", "0.050000"),
+        ("1234", "TERM", 25, "0.123400", "0.120000"),
+    ] {
+        let out = d.join(format!("s{step}"));
+        let (code, signal, e) = run_signalled(
+            &[&"run", &sc, &"--out", &out],
+            &[("INVOLVE_TEST_PAUSE_AT_STEP", step)],
+            &[("test pause at step", sig)],
+        );
+        assert_eq!((code, signal), (Some(1), None), "{e}");
+        assert_eq!(
+            e,
+            format!(
+                "involve: test pause at step {step}\n\ninvolve run: interrupted: finishing the \
+                 step in progress, then writing every file (interrupt again to stop at once)\n\
+                 involve run: {}: stopped: interrupted at t = {at} s; every file is written, its \
+                 frames to t = {end} s ({frames} frames, {step} steps); see {}\n",
+                sc.display(),
+                out.join("summary.md").display()
+            )
+        );
+        assert_eq!(names(&out), FOUR);
+        let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+        assert!(
+            summary.contains(&format!(
+                "\n- stopped: interrupted at t = {at} s; the frames end at t = {end} s\n"
+            )),
+            "{summary}"
+        );
+        assert!(
+            summary.contains(&format!("mode tendon: {step} steps of 0.0001 s")),
+            "{summary}"
+        );
+        // whole files, read back; the whole run's first frames to the bit
+        is_prefix(&out, &whole, frames);
+        assert_eq!(
+            std::fs::read(out.join("events.csv")).unwrap(),
+            std::fs::read(whole.join("events.csv")).unwrap()
+        );
+    }
+}
+
+/// Several runs (`--jobs 1`): an interrupt stops the one stepping and the
+/// ones not yet started do not start.
+#[cfg(unix)]
+#[test]
+fn an_interrupt_stops_several_runs_and_starts_no_more() {
+    let d = tmp("v4-jobs");
+    let a = stop_scene();
+    let b = involve_testkit::smoke_dir().join("T1/hang_down/scene.json");
+    let out = d.join("out");
+    let (code, signal, e) = run_signalled(
+        &[&"run", &a, &b, &"--out", &out, &"--jobs", &"1"],
+        &[("INVOLVE_TEST_PAUSE_AT_STEP", "523")],
+        &[("test pause at step", "INT")],
+    );
+    assert_eq!((code, signal), (Some(1), None), "{e}");
+    assert!(
+        e.contains(&format!(
+            "involve run: {}: stopped: interrupted at t = 0.052300 s;",
+            a.display()
+        )),
+        "{e}"
+    );
+    assert!(
+        e.contains(&format!(
+            "involve run: {}: not started: interrupted\n",
+            b.display()
+        )),
+        "{e}"
+    );
+    assert_eq!(names(&out.join("stop")), FOUR);
+    assert!(!out.join("hang_down").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_second_signal_or_a_kill_in_the_write_leaves_only_part_files() {
+    let d = tmp("v4-second");
+    let sc = stop_scene();
+    // a second SIGINT while the files are written: stopped at once, 130,
+    // the file being written left as .part, nothing under a final name
+    let out = d.join("second");
+    let (code, signal, e) = run_signalled(
+        &[&"run", &sc, &"--out", &out],
+        &[
+            ("INVOLVE_TEST_PAUSE_AT_STEP", "700"),
+            ("INVOLVE_TEST_PAUSE_IN_WRITE", "1"),
+        ],
+        &[
+            ("test pause at step", "INT"),
+            ("test pause in the write", "INT"),
+        ],
+    );
+    assert_eq!((code, signal), (Some(130), None), "{e}");
+    assert!(
+        e.ends_with(
+            "involve: test pause in the write\n\ninvolve run: interrupted again: stopped at \
+             once; a file not yet renamed is left as .part (involve run --force removes it)\n"
+        ),
+        "{e}"
+    );
+    assert_eq!(names(&out), ["trajectory.npz.part"]);
+    // the next run names it; with --force removes it and runs
+    let o = run(&[&"run", &sc, &"--out", &out], &[]);
+    assert_eq!(o.status.code(), Some(74));
+    assert!(
+        stderr(&o).contains("a run that did not finish left"),
+        "{}",
+        stderr(&o)
+    );
+    let o = run(&[&"run", &sc, &"--out", &out, &"--force"], &[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(names(&out), FOUR);
+
+    // SIGKILL in the write (no handler runs): no final name at all, in a
+    // folder and for an .isim (its hidden run folder left, named next time)
+    let out = d.join("killed");
+    let (code, signal, e) = run_signalled(
+        &[&"run", &sc, &"--out", &out],
+        &[("INVOLVE_TEST_PAUSE_IN_WRITE", "1")],
+        &[("test pause in the write", "KILL")],
+    );
+    assert_eq!((code, signal), (None, Some(9)), "{e}");
+    for f in FOUR {
+        assert!(!out.join(f).exists(), "{f} under its final name");
+    }
+    assert_eq!(names(&out), ["trajectory.npz.part"]);
+    let sim = d.join("killed.isim");
+    let (code, signal, e) = run_signalled(
+        &[&"run", &sc, &"--out", &sim],
+        &[("INVOLVE_TEST_PAUSE_IN_WRITE", "1")],
+        &[("test pause in the write", "KILL")],
+    );
+    assert_eq!((code, signal), (None, Some(9)), "{e}");
+    assert!(!sim.exists());
+    let left: Vec<String> = names(&d)
+        .into_iter()
+        .filter(|n| n.starts_with(".killed.isim."))
+        .collect();
+    assert_eq!(left.len(), 1, "{:?}", names(&d));
+    let o = run(&[&"run", &sc, &"--out", &sim, &"--force"], &[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert!(stderr(&o).contains(&format!("removed {}", d.join(&left[0]).display())));
+    involve_container::Container::open(&sim).unwrap();
+}
+
+#[test]
+fn caps_stop_a_run_as_an_interrupt_does() {
+    let d = tmp("v4-caps");
+    let sc = stop_scene();
+    let out = d.join("steps");
+    let o = run(&[&"run", &sc, &"--out", &out, &"--max-steps", &"523"], &[]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "involve run: {}: stopped: --max-steps 523 reached at t = 0.052300 s; every file is \
+             written, its frames to t = 0.050000 s (11 frames, 523 steps); see {}\n",
+            sc.display(),
+            out.join("summary.md").display()
+        )
+    );
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains(
+            "\n- stopped: --max-steps 523 reached at t = 0.052300 s; the frames end at t = \
+             0.050000 s\n"
+        ),
+        "{summary}"
+    );
+    // the wall cap, reached at the first step
+    let out = d.join("wall");
+    let o = run(&[&"run", &sc, &"--out", &out, &"--max-wall", &"1e-9"], &[]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(
+        stderr(&o).contains(": stopped: --max-wall 1e-9 s reached at t = 0.000100 s;"),
+        "{}",
+        stderr(&o)
+    );
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains("- stopped: --max-wall 1e-9 s reached at t = 0.000100 s"),
+        "{summary}"
+    );
+    // a cap the run does not reach: no mark, exit 0
+    let out = d.join("free");
+    let o = run(&[&"run", &sc, &"--out", &out, &"--max-steps", &"2000"], &[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert!(
+        !std::fs::read_to_string(out.join("summary.md"))
+            .unwrap()
+            .contains("stopped")
+    );
+    // the flags' own usage
+    for (args, msg) in [
+        (
+            vec!["--max-steps", "0"],
+            "--max-steps needs a number of steps, 1 or more",
+        ),
+        (
+            vec!["--max-steps", "x"],
+            "--max-steps needs a number of steps, 1 or more",
+        ),
+        (
+            vec!["--max-wall", "-1"],
+            "--max-wall needs a time in seconds, > 0",
+        ),
+        (
+            vec!["--max-wall", "inf"],
+            "--max-wall needs a time in seconds, > 0",
+        ),
+        (
+            vec!["--max-memory", "lots"],
+            "--max-memory \"lots\": a size such as 4G, 512M or 1073741824 (bytes)",
+        ),
+        (
+            vec!["--max-memory"],
+            "--max-memory needs a size such as 4G or 512M",
+        ),
+        (
+            vec!["-q", "--progress"],
+            "--quiet and --progress ask for opposite things",
+        ),
+    ] {
+        let mut a: Vec<&dyn AsRef<std::ffi::OsStr>> = vec![&"run", &sc, &"--out", &out];
+        for x in &args {
+            a.push(x);
+        }
+        let o = run(&a, &[]);
+        assert_eq!(o.status.code(), Some(64), "{args:?}");
+        assert!(
+            stderr(&o).starts_with(&format!("involve run: {msg}\nusage: involve run ")),
+            "{args:?}: {}",
+            stderr(&o)
+        );
+    }
+}
+
+#[test]
+fn frames_past_the_caps_are_refused_before_the_run() {
+    let d = tmp("v4-frames");
+    let sc = stop_scene();
+    // 3600 s at 10^6 frames a second: 3.6e9 frames, refused from the scene
+    // alone, nothing made
+    let fast = d.join("fast.json");
+    let text = std::fs::read_to_string(&sc).unwrap();
+    std::fs::write(
+        &fast,
+        text.replace("\"output_rate\": 200.0", "\"output_rate\": 1000000.0"),
+    )
+    .unwrap();
+    let out = d.join("out");
+    let o = run(
+        &[&"run", &fast, &"--out", &out, &"--duration", &"3600"],
+        &[],
+    );
+    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "involve run: {}: 3600 s at 1000000 frames/s is 3600000001 frames, more than a run \
+             keeps (10^8); lower scenario.duration (or --duration) or scenario.output_rate\n",
+            fast.display()
+        )
+    );
+    assert!(!out.exists());
+    // the memory limit: refused with the numbers and the flag, nothing
+    // written
+    let o = run(&[&"run", &sc, &"--out", &out, &"--max-memory", &"1K"], &[]);
+    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "involve run: {}: refused: the frames would take more than the limit: frame buffers \
+             63.6 kB (41 frames x (776 B trajectory + 776 B tendon arrays)), writing 7.9 kB \
+             (the largest array, 3.9 kB, gathered and encoded): 71.5 kB against --max-memory 1.0 \
+             kB; raise it with --max-memory SIZE, or lower the duration or the output rate\n",
+            sc.display()
+        )
+    );
+    assert!(names(&out).is_empty(), "{:?}", names(&out));
+    // --dry-run: the same numbers on stdout, nothing written, no --out needed
+    let o = run(&[&"run", &sc, &"--dry-run"], &[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let text = String::from_utf8_lossy(&o.stdout).into_owned();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines[0],
+        format!(
+            "{}: frame buffers 63.6 kB (41 frames x (776 B trajectory + 776 B tendon arrays)), \
+             writing 7.9 kB (the largest array, 3.9 kB, gathered and encoded): 71.5 kB against \
+             --max-memory 4.3 GB",
+            sc.display()
+        )
+    );
+    #[cfg(target_os = "linux")]
+    assert!(
+        lines[1].starts_with(&format!("{}: the model, built, holds ", sc.display()))
+            && lines[1].contains(" now: the run's peak is about "),
+        "{}",
+        lines[1]
+    );
+    let o = run(&[&"run", &sc, &"--dry-run", &"--max-memory", &"1K"], &[]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&o.stdout)
+            .ends_with(": a run would be refused: raise --max-memory to run it\n")
+    );
+    // a dry run makes the start checks as the run would: a guide off its
+    // mesh refuses it (2), nothing written
+    let broken = involve_testkit::smoke_dir().join("T2/r4_broken");
+    let text = std::fs::read_to_string(broken.join("scene.json")).unwrap();
+    let meshes = broken.parent().unwrap().join("meshes");
+    let text = text.replace("\"../meshes/", &format!("\"{}/", meshes.display()));
+    let at = text.find("\"guides\": [").unwrap() + "\"guides\": [".len();
+    let far = "{\"kind\": \"face\", \"name\": \"nowhere\", \"point\": [0.5, 0.5, 0.5], \
+               \"normal\": [0, 0, 1], \"ref\": [1, 0, 0], \"radius_in\": 0.0, \"radius_out\": \
+               0.002, \"a0\": 0.0, \"a1\": 6.283185307179586},";
+    let refused = d.join("refused.json");
+    std::fs::write(&refused, format!("{}{far}{}", &text[..at], &text[at..])).unwrap();
+    let o = run(&[&"run", &refused, &"--dry-run"], &[]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(
+        stderr(&o).ends_with(&format!(
+            "involve run: {}: the start checks refuse it\n",
+            refused.display()
+        )),
+        "{}",
+        stderr(&o)
+    );
+    assert_eq!(o.stdout, b"");
+}
+
+#[test]
+fn the_progress_line_is_drawn_only_when_asked_or_on_a_terminal() {
+    let d = tmp("v4-progress");
+    let sc = stop_scene();
+    // stderr is a pipe here: no line unless --progress
+    let o = run(&[&"run", &sc, &"--out", &d.join("a")], &[]);
+    assert!(o.status.success());
+    assert_eq!(stderr(&o), "");
+    let o = run(&[&"run", &sc, &"--out", &d.join("b"), &"--progress"], &[]);
+    assert!(o.status.success());
+    let e = stderr(&o);
+    // drawn at the first step at least, then cleared before the result
+    assert!(e.starts_with("\rt 0.000 / 0.200 s | 1 steps | "), "{e:?}");
+    assert!(
+        e.contains(" Newton iterations | ") && e.contains(" steps/s | ETA "),
+        "{e:?}"
+    );
+    assert!(e.ends_with('\r') && !e.contains('\n'), "{e:?}");
+    let o = run(&[&"run", &sc, &"--out", &d.join("c"), &"-q"], &[]);
+    assert!(o.status.success());
+    assert_eq!(stderr(&o), "");
+}
+
+/// The estimate `--dry-run` prints for L5's three cycles against the peak
+/// the run itself measures (`VmHWM`): within 20 % (the rung's acceptance).
+#[cfg(target_os = "linux")]
+#[test]
+fn the_estimate_is_within_a_fifth_of_the_peak_on_cycles3() {
+    let Some(root) = involve_testkit::reference("the estimate on L5/cycles3") else {
+        return;
+    };
+    let sc = root.join("L5/cycles3/scene.json");
+    let o = run(&[&"run", &sc, &"--dry-run"], &[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let text = String::from_utf8_lossy(&o.stdout).into_owned();
+    let mb = text
+        .split("the run's peak is about ")
+        .nth(1)
+        .and_then(|t| t.strip_suffix(" MB\n"))
+        .and_then(|t| t.parse::<f64>().ok())
+        .unwrap_or_else(|| panic!("{text}"));
+    let out = tmp("v4-cycles3");
+    let o = run(
+        &[&"run", &sc, &"--out", &out.join("run")],
+        &[("INVOLVE_TEST_REPORT_PEAK", "1")],
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    let e = stderr(&o);
+    let peak: f64 = e
+        .lines()
+        .find_map(|l| l.strip_prefix("involve: peak resident "))
+        .and_then(|l| l.strip_suffix(" bytes"))
+        .and_then(|l| l.parse().ok())
+        .unwrap_or_else(|| panic!("{e}"));
+    let est = mb * 1e6;
+    let off = (est - peak) / peak;
+    eprintln!(
+        "cycles3: estimate {est:.0} B, peak {peak:.0} B, {:+.1} %",
+        off * 100.0
+    );
+    assert!(
+        off.abs() <= 0.2,
+        "estimate {est} against peak {peak}: {off}"
+    );
+}
+
+/// The start checks' dense resampling past its cap (V.F's finding): a
+/// cylinder guide 0.1 mm off a coarse mesh is refused in a fraction of a
+/// second with the warning naming the count, not resampled at 20.6 million
+/// points (2.7 GB, 10 s).
+#[test]
+fn a_guide_far_off_a_coarse_mesh_is_not_resampled_past_the_cap() {
+    let Some(root) = involve_testkit::reference("the dense resampling cap on L5/cycle") else {
+        return;
+    };
+    let d = tmp("v4-dense");
+    let text = std::fs::read_to_string(root.join("L5/cycle/scene.json")).unwrap();
+    let meshes = root.join("L5/meshes");
+    let text = text.replace("\"../meshes/", &format!("\"{}/", meshes.display()));
+    let guide = "{\"kind\": \"cylinder\", \"name\": \"far\", \"point\": [0, 0, 0], \"axis\": \
+                 [0, 0, 1], \"ref\": [1, 0, 0], \"radius\": 0.0091, \"z0\": 0.0, \"z1\": 0.197, \
+                 \"a0\": 0.0, \"a1\": 6.283185307179586}";
+    // A is the scene's first body; its guides' list opens after its name
+    let at = text.find("\"guides\": [").unwrap() + "\"guides\": [".len();
+    let edited = format!("{}{guide},{}", &text[..at], &text[at..]);
+    let sc = d.join("scene.json");
+    std::fs::write(&sc, edited).unwrap();
+    let t0 = std::time::Instant::now();
+    let o = run(&[&"check", &sc], &[]);
+    let secs = t0.elapsed().as_secs_f64();
+    let e = stderr(&o);
+    assert_eq!(o.status.code(), Some(2), "{e}");
+    assert!(
+        e.contains(
+            "WARN guide_not_resampled: None / A: guide=0 name=far kind=cylinder \
+             samples=20634192 most=4194304\n"
+        ),
+        "{e}"
+    );
+    assert!(
+        e.contains("guide_off_mesh: None / A: guide=0 name=far kind=cylinder"),
+        "{e}"
+    );
+    assert!(secs < 10.0, "{secs} s");
+}
