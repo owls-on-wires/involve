@@ -32,7 +32,10 @@ thread_local! {
 /// caught and answered with a 500 (the panic hook asks, GOAL.md rung V.2).
 #[must_use]
 pub fn in_handler() -> bool {
-    IN_HANDLER.with(Cell::get)
+    // `try_with`: the panic hook calls this, and a hook that panicked
+    // itself would abort the process with no report (a thread-local being
+    // torn down is not one answering a request)
+    IN_HANDLER.try_with(Cell::get).unwrap_or(false)
 }
 
 /// The request that panics on purpose, for the test of the boundary

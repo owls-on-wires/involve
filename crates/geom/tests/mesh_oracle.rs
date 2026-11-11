@@ -21,7 +21,7 @@
 
 mod common;
 
-use common::*;
+use common::{REL, Worst, arr, b, f, g, i, index, raw_f64, raw_i64, rel, rows3, sha256, v3, vecf};
 use involve_geom::MeshQuery;
 use involve_geom::consts::ROUTE_REACH;
 use involve_scene::load_stl;

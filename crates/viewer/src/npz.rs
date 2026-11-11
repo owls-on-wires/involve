@@ -328,9 +328,16 @@ pub fn parse_npy(b: &[u8]) -> Result<Array, String> {
     let size = dtype
         .size()
         .ok_or_else(|| format!("dtype {descr} is not read here"))?;
-    let n: usize = shape.iter().product();
-    let data = b
-        .get(start + hl..start + hl + n * size)
+    // the header's shape is the file's word: a product or a byte count
+    // that overflows is a shape no file holds (rung V.2: an overflow in a
+    // checked build is a panic, in a release one a wrong slice)
+    let bytes = shape
+        .iter()
+        .try_fold(size, |acc, &d| acc.checked_mul(d))
+        .ok_or_else(|| format!("shape {shape_txt} is too large"))?;
+    let data = (start + hl)
+        .checked_add(bytes)
+        .and_then(|end| b.get(start + hl..end))
         .ok_or("truncated .npy data")?
         .to_vec();
     let data = if fortran && shape.len() > 1 {
@@ -388,6 +395,19 @@ fn to_c_order(data: &[u8], shape: &[usize], size: usize) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_forged_shape_is_refused_not_overflowed() {
+        // rung V.2: the header's shape multiplied out overflows usize (a
+        // panic in a checked build); and one that fits but outruns the
+        // bytes is a truncation, both by name
+        let huge = npy("<f8", false, "(4294967296, 4294967296, 16)", &[]);
+        let e = parse_npy(&huge).unwrap_err();
+        assert!(e.contains("too large"), "{e}");
+        let big = npy("<f8", false, "(1000000,)", &[0; 16]);
+        let e = parse_npy(&big).unwrap_err();
+        assert!(e.contains("truncated"), "{e}");
+    }
 
     #[expect(clippy::cast_possible_truncation, reason = "a test's small header")]
     fn npy(descr: &str, fortran: bool, shape: &str, data: &[u8]) -> Vec<u8> {

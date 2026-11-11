@@ -186,7 +186,10 @@ never fails the command; the solver runs on the CPU regardless.
 frames up to then written), 2 the start checks refused the scene, 64 the
 command line is wrong, 65 an input was read and is not valid (a scene, a
 container, a mesh), 70 a bug, 74 a file could not be read or written (or a
-port not bound). Every message names the file, the field or the request.
+port not bound; standard output that cannot be written turns a 0 into 74).
+An argument that is not UTF-8 is a command-line error (64): paths and
+flags are read as UTF-8. Every message names the file, the field or the
+request.
 
 ### Reporting a bug
 

@@ -15,7 +15,7 @@
 
 mod common;
 
-use common::*;
+use common::{Worst, arr, b, f, frames, g, geometry, i, index, mat, node, opt, v3, vecf};
 use involve_geom::num::M3;
 
 use involve_geom::pose::{self, Pose};

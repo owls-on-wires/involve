@@ -322,16 +322,8 @@ impl RouteMonitor {
         reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
     )]
     #[expect(
-        clippy::cast_sign_loss,
-        reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap; segment indices far below i64::MAX"
-    )]
-    #[expect(
         clippy::cast_possible_wrap,
-        reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap; segment indices far below i64::MAX"
-    )]
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap; segment indices far below i64::MAX"
+        reason = "segment indices far below i64::MAX"
     )]
     fn through(&mut self, sol: &Solver) {
         struct Row<'a> {
@@ -430,8 +422,15 @@ impl RouteMonitor {
                 let r = row.r;
                 let mut depth = -1e300;
                 for &(f0, f1) in &ins {
-                    // max(2, int(math.ceil((f1 - f0) * L / (0.5 * r))) + 1)
-                    let ns = (((f1 - f0) * len / (0.5 * r)).ceil() as i64 + 1).max(2) as usize;
+                    // max(2, int(math.ceil((f1 - f0) * L / (0.5 * r))) + 1); an
+                    // interval longer than 2^31 cord radii (an infinite span
+                    // after a step gone wrong, a cord of 1e-300 m) has no
+                    // count to sample at: it is reckoned inside by more than 4
+                    // radii, as a point with no face in reach is below
+                    let Some(ns) = crate::guides::count((f1 - f0) * len / (0.5 * r), 2) else {
+                        depth = py_max(depth, f64::INFINITY);
+                        continue;
+                    };
                     let f: Vec<f64> = if ns > 2 {
                         let l = involve_geom::num::np_linspace(f0, f1, ns);
                         l[1..ns - 1].to_vec()

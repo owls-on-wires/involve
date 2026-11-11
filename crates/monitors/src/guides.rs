@@ -378,17 +378,37 @@ fn gemv(x: V3, v: V3) -> f64 {
     0.0 + x[2].mul_add(v[2], x[0].mul_add(v[0], x[1] * v[1]))
 }
 
-/// `max(n0, int(math.ceil(x)) + 1)`.
+/// The most samples [`count`] gives along one direction of a guide (or a
+/// route check's interval, or a cable's particles): 2^32.  Not a memory
+/// cap (V.4's: 2^32 points are 100 GB) but the bound beyond which the
+/// count is no longer an integer the sampling can hold: a field like
+/// `u0 = 1e308` or a step of 1e-300 asks for an infinite count, whose
+/// `ceil(x) + 1` overflowed (a panic in a checked build, a silent wrap to
+/// `n0` samples in a release one; rung V.2).
+pub const MAX_COUNT: usize = 1 << 32;
+
+/// `max(n0, int(math.ceil(x)) + 1)` as a sample count, or `None` when `x`
+/// is above [`MAX_COUNT`] (+inf included).  An `x` at or below 0, or NaN,
+/// gives `max(n0, 1)`, as the saturating cast of before did (Python's
+/// `int(ceil(nan))` raises; no golden scene reaches it).
 #[expect(
     clippy::cast_sign_loss,
-    reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap"
+    reason = "x is in (0, 2^32] here: its ceiling is a positive integer exact in usize"
 )]
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap"
+    reason = "x is in (0, 2^32] here: its ceiling is a positive integer exact in usize"
 )]
-fn count(x: f64, n0: i64) -> usize {
-    (x.ceil() as i64 + 1).max(n0) as usize
+#[expect(clippy::cast_precision_loss, reason = "2^32 is exact in f64")]
+#[must_use]
+pub fn count(x: f64, n0: usize) -> Option<usize> {
+    if x.is_nan() || x <= 0.0 {
+        return Some(n0.max(1));
+    }
+    if x > MAX_COUNT as f64 {
+        return None;
+    }
+    Some((x.ceil() as usize + 1).max(n0))
 }
 
 /// `cos(a) e1 + sin(a) e2`.
@@ -453,7 +473,8 @@ pub fn rim_curve(g: &Compiled, a: &[f64]) -> Vec<(V3, bool)> {
 ///
 /// # Errors
 ///
-/// An aperture (annulus) with no outer radius: an unbounded patch cannot be sampled.
+/// An aperture (annulus) with no outer radius: an unbounded patch cannot be
+/// sampled; a direction that would take more than [`MAX_COUNT`] samples.
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
@@ -462,14 +483,6 @@ pub fn rim_curve(g: &Compiled, a: &[f64]) -> Vec<(V3, bool)> {
     clippy::too_many_lines,
     reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
 )]
-#[expect(
-    clippy::cast_sign_loss,
-    reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap"
-)]
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap"
-)]
 pub fn sample(
     g: &Compiled,
     step: f64,
@@ -477,15 +490,27 @@ pub fn sample(
 ) -> Result<(Vec<V3>, Vec<V3>), SampleError> {
     let (p, ax, e1, e2) = (g.p, g.ax, g.e1, g.e2);
     let nan = [f64::NAN; 3];
-    let lin = |a: f64, b: f64, length: f64| np_linspace(a, b, count(length.abs() / step, 2));
+    // a count beyond MAX_COUNT is the guide's fields (an extent, a radius,
+    // an angle span) out of all proportion to the step: refused by name
+    let n = |x: f64, n0: usize| {
+        count(x, n0).ok_or_else(|| {
+            SampleError(format!(
+                "its extent at the step {step:e} m asks for {x:e} samples along one direction \
+                 (more than {MAX_COUNT}): a length, radius or span out of range"
+            ))
+        })
+    };
+    let lin = |a: f64, b: f64, length: f64| -> Result<Vec<f64>, SampleError> {
+        Ok(np_linspace(a, b, n(length.abs() / step, 2)?))
+    };
     let mut xs = Vec::new();
     let mut ns = Vec::new();
     match g.code {
         Code::Cyl => {
             let rr = g.r;
-            let hs = lin(g.z0, g.z1, g.z1 - g.z0);
+            let hs = lin(g.z0, g.z1, g.z1 - g.z0)?;
             let sp = g.aspan;
-            let n_a = count(rr * sp / step, if rr == 0.0 { 1 } else { 2 });
+            let n_a = n(rr * sp / step, if rr == 0.0 { 1 } else { 2 })?;
             let as_ = angles(g.a0, sp, n_a, sp, n_a);
             for &h in &hs {
                 for &a in &as_ {
@@ -497,9 +522,9 @@ pub fn sample(
         }
         Code::Torus => {
             let (rr, rho) = (g.r, g.rm);
-            let n_a = count((rr + rho) * g.aspan / step, 2);
+            let n_a = n((rr + rho) * g.aspan / step, 2)?;
             let as_ = angles(g.a0, g.aspan, n_a, g.aspan, n_a);
-            let n_b = count(rho * g.bspan / step, if rho == 0.0 { 1 } else { 2 });
+            let n_b = n(rho * g.bspan / step, if rho == 0.0 { 1 } else { 2 })?;
             let bs: Vec<f64> = np_linspace(0.0, g.bspan, n_b)
                 .into_iter()
                 .map(|x| g.b0 + x)
@@ -517,8 +542,8 @@ pub fn sample(
             let (rr, rho, pitch) = (g.r, g.rm, g.pitch);
             let tp = g.hand * TWO_PI / pitch;
             let length = (g.z1 - g.z0) * py_hypot(1.0, rr * tp);
-            let zs = np_linspace(g.z0, g.z1, count(length / along.unwrap_or(step), 2));
-            let bs = np_linspace(-g.ext, g.ext, count(2.0 * g.ext * rho / step, 2));
+            let zs = np_linspace(g.z0, g.z1, n(length / along.unwrap_or(step), 2)?);
+            let bs = np_linspace(-g.ext, g.ext, n(2.0 * g.ext * rho / step, 2)?);
             for &z in &zs {
                 for &bt in &bs {
                     let th = g.phase + tp * (z - g.z0);
@@ -555,7 +580,7 @@ pub fn sample(
                     }
                 }
                 if rc > r_e {
-                    for rr2 in lin(r_e, rc, rc - r_e) {
+                    for rr2 in lin(r_e, rc, rc - r_e)? {
                         for sgn in [-1.0, 1.0] {
                             for (k, &z) in zs.iter().enumerate() {
                                 xs.push(add(add(p, scale(z + sgn * w_e, ax)), scale(rr2, er1[k])));
@@ -573,9 +598,11 @@ pub fn sample(
                     "an unbounded aperture cannot be sampled: give radius_out".into(),
                 ));
             }
-            let rs = lin(g.rin, rout, rout - g.rin);
+            let rs = lin(g.rin, rout, rout - g.rin)?;
             let sp = g.aspan;
-            let n_a = ((sp * rout / step).ceil() as i64).max(8) as usize;
+            // max(8, ceil(x)) (no + 1 here), through `n` for its bound:
+            // max(ceil(x) + 1, 9) - 1 is the same count
+            let n_a = n(sp * rout / step, 9)? - 1;
             let as_ = angles(g.a0, sp, n_a, TWO_PI, n_a + 1);
             for &r in &rs {
                 for &a in &as_ {
@@ -585,7 +612,7 @@ pub fn sample(
             }
         }
         Code::Rim => {
-            let n_a = count(g.r * g.aspan / step, 8);
+            let n_a = n(g.r * g.aspan / step, 8)?;
             let as_ = angles(g.a0, g.aspan, n_a, TWO_PI, n_a);
             for (x, ok) in rim_curve(g, &as_) {
                 if ok {
@@ -595,8 +622,8 @@ pub fn sample(
             }
         }
         Code::Rect => {
-            let us = lin(g.u0, g.u1, g.u1 - g.u0);
-            let vs = lin(g.v0, g.v1, g.v1 - g.v0);
+            let us = lin(g.u0, g.u1, g.u1 - g.u0)?;
+            let vs = lin(g.v0, g.v1, g.v1 - g.v0)?;
             for &u in &us {
                 for &v in &vs {
                     xs.push(add(add(p, scale(u, e1)), scale(v, e2)));
@@ -606,4 +633,28 @@ pub fn sample(
         }
     }
     Ok((xs, ns))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_COUNT, count};
+
+    #[test]
+    fn count_is_the_python_formula_and_refuses_beyond_its_bound() {
+        // max(n0, ceil(x) + 1) where Python has it
+        assert_eq!(count(3.2, 2), Some(5));
+        assert_eq!(count(0.5, 2), Some(2));
+        assert_eq!(count(7.0, 8), Some(8));
+        // at or below zero, NaN: the floor, as the saturating cast had it
+        assert_eq!(count(-1e300, 2), Some(2));
+        assert_eq!(count(f64::NAN, 1), Some(1));
+        assert_eq!(count(f64::NEG_INFINITY, 8), Some(8));
+        // rung V.2: u0 = 1e308 made this inf, and ceil(inf) + 1 overflowed
+        assert_eq!(count(f64::INFINITY, 2), None);
+        assert_eq!(count(1e300, 2), None);
+        #[expect(clippy::cast_precision_loss, reason = "2^32 is exact in f64")]
+        let top = MAX_COUNT as f64;
+        assert_eq!(count(top, 2), Some(MAX_COUNT + 1));
+        assert_eq!(count(top * 2.0, 2), None);
+    }
 }

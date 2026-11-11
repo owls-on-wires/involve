@@ -51,7 +51,7 @@
 
 mod common;
 
-use common::*;
+use common::{Rng, arr, b, f, frames, g, geometry, i, index, node, vecf};
 use involve_geom::num::{V3, add, scale, sub};
 use involve_geom::pose::{Frame, Joint, Pose};
 use involve_geom::route::{

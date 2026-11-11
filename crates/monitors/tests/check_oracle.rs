@@ -152,7 +152,7 @@ fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
         };
         assert_eq!(cs.len(), sc.cables.len());
         for (c, w) in sc.cables.iter().zip(cs) {
-            let (x, s, r) = particles(&sc, c);
+            let (x, s, r) = particles(&sc, c).unwrap();
             let what = format!("{path}: cable {}", c.name);
             assert_eq!(
                 x.len() as f64,

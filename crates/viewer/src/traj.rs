@@ -249,7 +249,23 @@ impl TrajectoryView {
                 }
             }
         }
-        let n = cables.iter().map(|(s, e)| e.saturating_sub(*s)).sum();
+        // saturating: the ranges are the meta's word (a forged one must not
+        // overflow the sum, rung V.2); each range must lie within the total,
+        // or a frame's slices would run past the fields their shape is
+        // checked against
+        let n = cables.iter().fold(0usize, |acc, (s, e)| {
+            acc.saturating_add(e.saturating_sub(*s))
+        });
+        if let Some((k, (s, e))) = cables
+            .iter()
+            .enumerate()
+            .find(|(_, (s, e))| *s > n || *e > n)
+        {
+            return Err(TrajectoryError(format!(
+                "{}: cable {k}'s particle range {s}..{e} in the meta is not within its {n} particles",
+                path.display()
+            )));
+        }
         Ok(TrajectoryView {
             path: path.to_path_buf(),
             src,
