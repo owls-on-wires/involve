@@ -847,7 +847,7 @@ mod tests {
 
     // 948594993710564.25 is exact in binary (the tie case below); clippy reads the
     // .25 as more digits than an f64 holds
-    #[allow(
+    #[expect(
         clippy::excessive_precision,
         reason = "948594993710564.25 is exact in binary"
     )]

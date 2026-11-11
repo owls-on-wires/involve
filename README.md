@@ -180,6 +180,22 @@ gpu: none, CPU (static binary: no GPU probe)
 The last line is a GPU probe (wgpu): the adapter, or `none, CPU (why)`. It
 never fails the command; the solver runs on the CPU regardless.
 
+## Exit statuses and bugs
+
+`involve --help` lists the exit statuses: 0 done, 1 the run stopped (its
+frames up to then written), 2 the start checks refused the scene, 64 the
+command line is wrong, 65 an input was read and is not valid (a scene, a
+container, a mesh), 70 a bug, 74 a file could not be read or written (or a
+port not bound). Every message names the file, the field or the request.
+
+### Reporting a bug
+
+A panic is a bug in Involve, never a fault of the scene: the binary says
+so on stderr with its version, commit, target, the command line and where
+the panic was, and exits 70 (the viewer answers that request 500 and goes
+on serving). Send that message to the maintainers with, if you can, the
+scene (`involve pack` makes it one file).
+
 ## License
 
 Apache-2.0 (`LICENSE`, `NOTICE`).

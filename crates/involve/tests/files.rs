@@ -210,7 +210,7 @@ fn check_reads_every_kind_of_scene() {
     // a damaged container is an error naming it, not a crash
     std::fs::write(d.join("bad.iscene"), b"PK\x03\x04 not really").unwrap();
     let o = run(&[&"check", &d.join("bad.iscene")]);
-    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert_eq!(o.status.code(), Some(65), "{}", text(&o));
     assert!(
         text(&o).contains("bad.iscene: not an Involve container"),
         "{}",
@@ -265,7 +265,7 @@ fn pack_and_unpack_on_the_command_line() {
                 "-o",
                 "/nonexistent-involve/x.iscene",
             ],
-            1,
+            74,
             "could not be read",
         ),
         (
@@ -275,7 +275,7 @@ fn pack_and_unpack_on_the_command_line() {
                 "-o",
                 "/nonexistent-involve/u",
             ],
-            1,
+            74,
             "x.isim",
         ),
     ] {
@@ -289,7 +289,7 @@ fn pack_and_unpack_on_the_command_line() {
     let o = run(&[&"pack", &a, &"-o", &d.join("c.iscene")]);
     assert_eq!(o.status.code(), Some(64), "{}", text(&o));
     let o = run(&[&"unpack", &a, &"-o", &d.join("u")]);
-    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert_eq!(o.status.code(), Some(74), "{}", text(&o));
     assert!(text(&o).contains("not empty"), "{}", text(&o));
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -411,10 +411,10 @@ fn serve_and_view_on_a_file_print_the_url_they_serve() {
     drop(s);
     // a file that is not there, or not a container
     let o = run(&[&"view", &d.join("none.isim")]);
-    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert_eq!(o.status.code(), Some(74), "{}", text(&o));
     std::fs::write(d.join("bad.isim"), b"no").unwrap();
     let o = run(&[&"view", &d.join("bad.isim")]);
-    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert_eq!(o.status.code(), Some(65), "{}", text(&o));
     assert!(
         text(&o).contains("not an Involve container"),
         "{}",

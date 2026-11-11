@@ -10,6 +10,15 @@ GOAL.md holds the plan and the record of every decision.
 
 The v1 ladder (GOAL.md, rungs V.0 - V.8).
 
+- **V.2** - the golden digests (`tests/golden_digests.json`, the 58
+  golden runs' sha256, checked by the full tier); Google's Rust style
+  (`rustfmt.toml`, the tree reformatted), clippy's `pedantic` group and
+  `unwrap_used` / `expect_used` / `panic` denied outside tests,
+  `CONTRIBUTING.md`'s review checklist. Exit statuses documented in
+  `--help`: a scene that is not valid now exits 65 and a file that cannot
+  be read or written 74 (both were 1, which is now only a run that
+  stopped); a panic prints a bug report and exits 70; the viewer answers
+  a request that panics 500 and serves on. No output byte moved.
 - **V.1** - one file per scene and per run: `.iscene` (a scene and its
   meshes) and `.isim` (a run: its scene and outputs, or a refusal), zip
   archives with an `involve.json` manifest (`crates/container`).

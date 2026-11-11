@@ -117,9 +117,35 @@ pub fn is_container(p: &Path) -> bool {
 }
 
 /// Why a container could not be read, written, packed or unpacked: the
-/// message names the file and, where there is one, the member.
+/// message names the file and, where there is one, the member; the cause
+/// says whether the system refused (a file not there or not readable, a
+/// folder not writable) or the bytes were wrong, which the command line's
+/// exit status tells apart (74 against 65).
 #[derive(Clone, Debug, PartialEq)]
-pub struct ContainerError(pub String);
+pub struct ContainerError(pub String, pub Cause);
+
+/// The two kinds of [`ContainerError`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    /// The bytes were read and are not what the format holds (or a scene
+    /// or mesh in them is not valid).
+    Data,
+    /// The system refused: a file could not be opened, read, written or
+    /// renamed, a folder not read or made.
+    Io,
+}
+
+impl ContainerError {
+    /// A refusal of what was read.
+    pub fn data(message: impl Into<String>) -> Self {
+        ContainerError(message.into(), Cause::Data)
+    }
+
+    /// A failure of the system to read or write.
+    pub fn io(message: impl Into<String>) -> Self {
+        ContainerError(message.into(), Cause::Io)
+    }
+}
 
 impl std::fmt::Display for ContainerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -130,7 +156,7 @@ impl std::fmt::Display for ContainerError {
 impl std::error::Error for ContainerError {}
 
 fn fail<T>(msg: impl Into<String>) -> Result<T, ContainerError> {
-    Err(ContainerError(msg.into()))
+    Err(ContainerError::data(msg))
 }
 
 /// The manifest (`involve.json`).
@@ -193,7 +219,7 @@ impl Manifest {
         let Ok(text) = std::str::from_utf8(bytes) else {
             return fail(format!("{at}: not UTF-8 text (the manifest is JSON)"));
         };
-        let d = loads(text).map_err(|e| ContainerError(format!("{at}: not JSON: {e}")))?;
+        let d = loads(text).map_err(|e| ContainerError::data(format!("{at}: not JSON: {e}")))?;
         let Json::Object(fields) = &d else {
             return fail(format!("{at}: not a JSON object (the manifest)"));
         };
@@ -369,9 +395,9 @@ impl std::fmt::Debug for Container {
 /// The file cannot be read or is not a zip.
 pub fn member_names(path: &Path) -> Result<Vec<String>, ContainerError> {
     let file = path.display().to_string();
-    let f = std::fs::File::open(path).map_err(|e| ContainerError(format!("{file}: {e}")))?;
+    let f = std::fs::File::open(path).map_err(|e| ContainerError::io(format!("{file}: {e}")))?;
     let zip = zip::ZipArchive::new(f).map_err(|e| {
-        ContainerError(format!(
+        ContainerError::data(format!(
             "{file}: not an Involve container (not a zip file: {e})"
         ))
     })?;
@@ -394,13 +420,13 @@ fn read_member<R: Read + Seek>(
 ) -> Result<Vec<u8>, ContainerError> {
     let mut m = zip
         .by_name(name)
-        .map_err(|e| ContainerError(format!("{file}[{name}]: {e}")))?;
+        .map_err(|e| ContainerError::data(format!("{file}[{name}]: {e}")))?;
     let size = m.size();
     let mut buf = Vec::with_capacity(size.min(RESERVE_MAX) as usize);
     (&mut m)
         .take(size.saturating_add(1))
         .read_to_end(&mut buf)
-        .map_err(|e| ContainerError(format!("{file}[{name}]: {e}")))?;
+        .map_err(|e| ContainerError::data(format!("{file}[{name}]: {e}")))?;
     if buf.len() as u64 != size {
         return fail(format!(
             "{file}[{name}]: {} bytes where the zip's directory says {size}",
@@ -422,9 +448,10 @@ impl Container {
     pub fn open(path: impl AsRef<Path>) -> Result<Arc<Container>, ContainerError> {
         let path = path.as_ref();
         let file = path.display().to_string();
-        let f = std::fs::File::open(path).map_err(|e| ContainerError(format!("{file}: {e}")))?;
+        let f =
+            std::fs::File::open(path).map_err(|e| ContainerError::io(format!("{file}: {e}")))?;
         let mut zip = zip::ZipArchive::new(f).map_err(|e| {
-            ContainerError(format!(
+            ContainerError::data(format!(
                 "{file}: not an Involve container (not a zip file: {e})"
             ))
         })?;
@@ -434,7 +461,7 @@ impl Container {
                 Some(Ok(n)) => n.into_owned(),
                 _ => return fail(format!("{file}: member {i} has no readable name")),
             };
-            check_member_name(&n).map_err(|e| ContainerError(format!("{file}: {e}")))?;
+            check_member_name(&n).map_err(|e| ContainerError::data(format!("{file}: {e}")))?;
             if names.contains(&n) {
                 return fail(format!("{file}: two members named {n:?}"));
             }
@@ -465,8 +492,8 @@ impl Container {
         let scene = read_member(&mut zip, SCENE, &file)?;
         let at = format!("{file}[{SCENE}]");
         let text = std::str::from_utf8(&scene)
-            .map_err(|e| ContainerError(format!("{at}: not UTF-8 ({e})")))?;
-        let doc = loads(text).map_err(|e| ContainerError(format!("{at}: not JSON: {e}")))?;
+            .map_err(|e| ContainerError::data(format!("{at}: not UTF-8 ({e})")))?;
+        let doc = loads(text).map_err(|e| ContainerError::data(format!("{at}: not JSON: {e}")))?;
         let mut meshes: Vec<String> = Vec::new();
         for (body, m) in mesh_refs(&doc) {
             if !m.starts_with(MESHES) || check_member_name(&m).is_err() {
@@ -567,7 +594,7 @@ impl Container {
                 *z = std::fs::File::open(&self.path)
                     .map_err(|e| e.to_string())
                     .and_then(|f| zip::ZipArchive::new(f).map_err(|e| e.to_string()))
-                    .map_err(|e| ContainerError(format!("{file}: {e}")))?;
+                    .map_err(|e| ContainerError::io(format!("{file}: {e}")))?;
                 self.zip.clear_poison();
                 z
             }
@@ -585,9 +612,9 @@ impl Container {
         let bytes = self.read(SCENE)?;
         let at = self.label(SCENE);
         let text = String::from_utf8(bytes)
-            .map_err(|e| ContainerError(format!("{at}: not UTF-8 ({e})")))?;
+            .map_err(|e| ContainerError::data(format!("{at}: not UTF-8 ({e})")))?;
         let mut sc = Scene::parse(&text, Some(self.path.clone()))
-            .map_err(|e| ContainerError(e.in_file(&at).to_string()))?;
+            .map_err(|e| ContainerError::data(e.in_file(&at).to_string()))?;
         sc.members = Some(MemberSource(self.clone()));
         Ok(sc)
     }
@@ -651,7 +678,7 @@ pub fn to_bytes(members: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ContainerError
         .system(zip::System::Unix)
         .unix_permissions(0o644)
         .large_file(false);
-    let err = |e: &dyn std::fmt::Display| ContainerError(format!("writing a container: {e}"));
+    let err = |e: &dyn std::fmt::Display| ContainerError::data(format!("writing a container: {e}"));
     for (name, bytes) in members {
         check_member_name(name).map_err(|e| err(&e))?;
         zw.start_file(name.as_str(), opts).map_err(|e| err(&e))?;
@@ -677,10 +704,11 @@ pub fn write(path: &Path, members: &[(String, Vec<u8>)]) -> Result<(), Container
         return fail(format!("{shown}: not a file name"));
     }
     let tmp = path.with_file_name(format!(".{fname}.{}.tmp", std::process::id()));
-    std::fs::write(&tmp, &bytes).map_err(|e| ContainerError(format!("{}: {e}", tmp.display())))?;
+    std::fs::write(&tmp, &bytes)
+        .map_err(|e| ContainerError::io(format!("{}: {e}", tmp.display())))?;
     std::fs::rename(&tmp, path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
-        ContainerError(format!("{shown}: {e}"))
+        ContainerError::io(format!("{shown}: {e}"))
     })
 }
 
@@ -759,7 +787,7 @@ pub fn find_scene(dir: &Path) -> Result<PathBuf, ContainerError> {
     if direct.is_file() {
         return Ok(direct);
     }
-    let rd = std::fs::read_dir(dir).map_err(|e| ContainerError(format!("{shown}: {e}")))?;
+    let rd = std::fs::read_dir(dir).map_err(|e| ContainerError::io(format!("{shown}: {e}")))?;
     let mut found: Vec<PathBuf> = rd
         .flatten()
         .map(|e| e.path())
@@ -836,11 +864,14 @@ pub fn default_name(scene_file: &Path) -> String {
 /// The scene does not load, or a mesh it names is not a readable file.
 pub fn scene_members_of_file(scene_file: &Path) -> Result<Vec<(String, Vec<u8>)>, ContainerError> {
     let shown = scene_file.display().to_string();
-    let sc = Scene::load(scene_file).map_err(|e| ContainerError(e.to_string()))?;
-    let raw = std::fs::read(scene_file).map_err(|e| ContainerError(format!("{shown}: {e}")))?;
-    let text =
-        String::from_utf8(raw).map_err(|e| ContainerError(format!("{shown}: not UTF-8 ({e})")))?;
-    let mut doc = loads(&text).map_err(|e| ContainerError(format!("{shown}: not JSON: {e}")))?;
+    // read first, so a file that cannot be read is the system's failure
+    let raw = std::fs::read(scene_file)
+        .map_err(|e| ContainerError::io(format!("{shown}: the file could not be read ({e})")))?;
+    let sc = Scene::load(scene_file).map_err(|e| ContainerError::data(e.to_string()))?;
+    let text = String::from_utf8(raw)
+        .map_err(|e| ContainerError::data(format!("{shown}: not UTF-8 ({e})")))?;
+    let mut doc =
+        loads(&text).map_err(|e| ContainerError::data(format!("{shown}: not JSON: {e}")))?;
     // each distinct file (by its real path) gets one member
     let mut by_file: Vec<(PathBuf, String)> = Vec::new();
     let mut meshes: Vec<(String, Vec<u8>)> = Vec::new();
@@ -874,7 +905,7 @@ pub fn scene_members_of_file(scene_file: &Path) -> Result<Vec<(String, Vec<u8>)>
         } else {
             let m = member_for(&file, &by_file);
             let bytes = std::fs::read(&file)
-                .map_err(|e| ContainerError(format!("{}: {e}", file.display())))?;
+                .map_err(|e| ContainerError::io(format!("{}: {e}", file.display())))?;
             by_file.push((real, m.clone()));
             meshes.push((m.clone(), bytes));
             m
@@ -1006,7 +1037,7 @@ pub fn pack(src: &Path, out: &Path, name: Option<&str>) -> Result<Packed, Contai
                 outputs.push((
                     w.to_string(),
                     std::fs::read(&p)
-                        .map_err(|e| ContainerError(format!("{}: {e}", p.display())))?,
+                        .map_err(|e| ContainerError::io(format!("{}: {e}", p.display())))?,
                 ));
             }
             sim_members(&name, scene, outputs)?
@@ -1046,22 +1077,25 @@ pub fn unpack(file: &Path, dir: &Path) -> Result<Vec<String>, ContainerError> {
     let c = Container::open(file)?;
     let shown = dir.display();
     if dir.exists() {
-        let mut rd = std::fs::read_dir(dir).map_err(|e| ContainerError(format!("{shown}: {e}")))?;
+        let mut rd =
+            std::fs::read_dir(dir).map_err(|e| ContainerError::io(format!("{shown}: {e}")))?;
         if rd.next().is_some() {
-            return fail(format!(
+            // the output folder refused, as one not writable is (74)
+            return Err(ContainerError::io(format!(
                 "{shown}: not empty (unpack writes into a new or empty folder)"
-            ));
+            )));
         }
     }
-    std::fs::create_dir_all(dir).map_err(|e| ContainerError(format!("{shown}: {e}")))?;
+    std::fs::create_dir_all(dir).map_err(|e| ContainerError::io(format!("{shown}: {e}")))?;
     for n in c.members() {
         let bytes = c.read(n)?;
         let p = n.split('/').fold(dir.to_path_buf(), |p, c| p.join(c));
         if let Some(parent) = p.parent() {
             std::fs::create_dir_all(parent)
-                .map_err(|e| ContainerError(format!("{}: {e}", parent.display())))?;
+                .map_err(|e| ContainerError::io(format!("{}: {e}", parent.display())))?;
         }
-        std::fs::write(&p, &bytes).map_err(|e| ContainerError(format!("{}: {e}", p.display())))?;
+        std::fs::write(&p, &bytes)
+            .map_err(|e| ContainerError::io(format!("{}: {e}", p.display())))?;
     }
     Ok(c.members().to_vec())
 }

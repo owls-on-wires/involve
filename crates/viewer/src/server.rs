@@ -8,6 +8,7 @@
 //! HEAD request gets a GET's headers without the body (`tiny_http` drops the
 //! body for HEAD).
 
+use std::cell::Cell;
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,6 +20,24 @@ use crate::app::App;
 pub const DEFAULT_PORT: u16 = 8790;
 /// Worker threads.
 pub const WORKERS: usize = 8;
+
+thread_local! {
+    /// Whether this thread is answering a request (inside [`respond`]'s
+    /// `catch_unwind`): the command line's panic hook then reports the bug
+    /// and lets the request answer 500, instead of ending the process.
+    static IN_HANDLER: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether the calling thread is answering a request, where a panic is
+/// caught and answered with a 500 (the panic hook asks, GOAL.md rung V.2).
+#[must_use]
+pub fn in_handler() -> bool {
+    IN_HANDLER.with(Cell::get)
+}
+
+/// The request that panics on purpose, for the test of the boundary
+/// below; answered only by a server started with `INVOLVE_TEST_PANIC` set.
+pub const PANIC_PATH: &str = "/api/__panic_for_test";
 
 /// Whether `host` is a loopback name or address (`serve.loopback`).
 #[must_use]
@@ -38,6 +57,8 @@ pub struct Server {
     pub app: Arc<App>,
     /// The port bound (useful when 0 asked for a free one).
     pub port: u16,
+    /// Whether [`PANIC_PATH`] panics (`INVOLVE_TEST_PANIC` set at bind).
+    test_panic: bool,
 }
 
 impl Server {
@@ -65,6 +86,7 @@ impl Server {
             http: Arc::new(http),
             app,
             port,
+            test_panic: std::env::var_os("INVOLVE_TEST_PANIC").is_some(),
         })
     }
 
@@ -74,9 +96,10 @@ impl Server {
             .map(|_| {
                 let http = self.http.clone();
                 let app = self.app.clone();
+                let test_panic = self.test_panic;
                 std::thread::spawn(move || {
                     while let Ok(rq) = http.recv() {
-                        respond(&app, rq);
+                        respond(&app, rq, test_panic);
                     }
                 })
             })
@@ -92,12 +115,28 @@ impl Server {
     }
 }
 
-fn respond(app: &App, rq: tiny_http::Request) {
+/// Answers one request.  A panic in the answer is a bug (no input is meant
+/// to reach one: GOAL.md rung V.2), and it is caught here, the one
+/// `catch_unwind` in Involve: the guide's rule is to let a panic end the
+/// process, and this boundary is the exception it allows, defense in depth
+/// for a long-running server, so one bad request answers 500 (the hook
+/// having printed the report on stderr) and the others go on.  The state
+/// a panic may leave half-changed is behind mutexes, which
+/// [`crate::sync::lock_or_reset`] resets when poisoned.
+fn respond(app: &App, rq: tiny_http::Request, test_panic: bool) {
     let url = rq.url().to_string();
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
     let path = crate::app::unquote(path, false);
     let method = rq.method().as_str().to_string();
-    let mut reply = app.handle(&method, &path, query);
+    IN_HANDLER.with(|h| h.set(true));
+    let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if test_panic && path == PANIC_PATH {
+            panic_for_test();
+        }
+        app.handle(&method, &path, query)
+    }));
+    IN_HANDLER.with(|h| h.set(false));
+    let mut reply = answer.unwrap_or_else(|_| bug_reply(&method, &path));
     if let Some(inm) = rq.headers().iter().find(|h| h.field.equiv("if-none-match")) {
         reply = not_modified(reply, inm.value.as_str());
     }
@@ -116,6 +155,30 @@ fn respond(app: &App, rq: tiny_http::Request) {
         add(k, v);
     }
     let _ = rq.respond(resp);
+}
+
+/// The deliberate panic behind [`PANIC_PATH`].
+#[expect(
+    clippy::panic,
+    reason = "the test of the request boundary: a panic on purpose, served only with INVOLVE_TEST_PANIC set"
+)]
+fn panic_for_test() {
+    panic!("a deliberate panic for the test of the request boundary ({PANIC_PATH})");
+}
+
+/// The 500 a request that panicked gets: it names the request and says
+/// the server's stderr has the report.
+fn bug_reply(method: &str, path: &str) -> crate::app::Reply {
+    let text = format!(
+        "{{\"detail\": \"a bug in Involve answering {method} {}: the server's stderr has the report\"}}",
+        path.replace(['"', '\\'], "")
+    );
+    crate::app::Reply {
+        status: 500,
+        content_type: "application/json".into(),
+        headers: Vec::new(),
+        body: std::sync::Arc::new(text.into_bytes()),
+    }
 }
 
 /// Revalidation of the app's files, as Starlette's `StaticFiles` answers it

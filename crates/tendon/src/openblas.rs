@@ -236,7 +236,7 @@ fn gemv_n_sub(rows: usize, cols: usize, a: impl Fn(usize, usize) -> f64, x: &[f6
 /// alpha -1 (rung R.8), but each of the four columns a kernel pass reads is
 /// a slice, so the rows run as vector FMAs without a bounds check per
 /// element; the last one to three rows go through [`gemv_n`]'s own loop.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the operands and block ranges one BLAS call takes, as OpenBLAS's kernel is called"
 )]
@@ -413,7 +413,7 @@ fn daxpy(len: usize, alpha: f64, x: impl Fn(usize) -> f64, y: &mut [f64]) {
 /// sums are complete; C never overlaps A (A's columns lie left of C's) or
 /// B (B's rows lie above C's) in either caller (getrf's trailing update,
 /// trsm's block update), so a sum never reads an element this call writes.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the operands and block ranges one BLAS call takes, as OpenBLAS's kernel is called"
 )]
@@ -820,10 +820,6 @@ pub fn matmul_tn_sub(
 /// on a C that starts at +0.0 never makes (x - x is +0.0 when rounding to
 /// nearest).  So the result is [`matmul_tn_sub`]'s to the bit, for k x
 /// |cols| products in place of k x n.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "matmul_tn_sub's arguments and the column range: one product's operands"
-)]
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
