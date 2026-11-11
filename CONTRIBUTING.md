@@ -56,9 +56,13 @@ through, one line each.
   `panic!` / `unreachable!` are denied outside tests; where one stays, it
   is an invariant, written as `#[expect(clippy::..., reason = "...")]` at
   the function or statement that holds it, the reason saying why it
-  cannot happen. `catch_unwind` is used in one place, the viewer's
-  request boundary (`crates/viewer/src/server.rs`); everywhere else a
-  panic ends the process through the hook (exit 70).
+  cannot happen. `catch_unwind` is used in two places, each a wall
+  around code Involve does not own and each recognised by the hook: the
+  viewer's request boundary (`crates/viewer/src/server.rs`, a request
+  answers 500 and the server goes on) and the GPU probe
+  (`crates/cli/src/gpu.rs`, a driver's panic reports "none"; GOAL.md,
+  ruling during V.2). Everywhere else a panic ends the process through
+  the hook (exit 70). A third needs a ruling.
 - **Allows:** `#[expect]` rather than `#[allow]` (it fails when the lint
   stops firing), always with `reason`, at the narrowest site; a
   crate-level allow only for a whole test crate's `unwrap` / `panic`.

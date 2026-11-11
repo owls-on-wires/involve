@@ -137,7 +137,7 @@ decision with new digests in the record, never a side effect.
 | **V.F** | The mesh_deflection fix: `guides_on_mesh` judges a guide against the mesh the scene references, with a tolerance derived from that mesh's own tessellation (its chordal deflection from the guide's primitive, from facet size and dihedral angles), the scene's `mesh_deflection` a floor; a coverage rule (ruling of 2026-11-11 below) so a stop face or land may span a notch or hole in the part. `involve run` on mk2's scenes without `--no-check` | The derived deflection of the fine meshes is the declared 5e-7 (their raw facet sag, 2.3-2.9e-7, is recorded), of the coarse `t` meshes 8-9 µm; every L5 scene passes its start checks and runs without `--no-check` EXCEPT the two lock_shim variants, whose collar_top guides the exporter moves without moving the meshes (B 0.187 mm off: refused by construction, recorded, their runs keep `--no-check`); A's `top` guide passes with the coverage WARN naming its three 20° notches; a guide moved 0.1 mm off its mesh is refused on both a fine and a coarse mesh; `r4_broken` keeps its `route_through_body` refusal (its 37 boundary-sag guide events go, A's top stays as a WARN or a refusal as the rule says - recorded); the L5 arrays and events bit-identical to the golden set; the manifest's expected entries for the 20 passing runs updated with the record saying so **Passed 2026-11-11** (2e620bf): fine meshes D = 5e-7 (raw sag 2.3-2.9e-7), coarse `t` meshes 8.78 µm (mk2) and 8.95 µm (r4) largest, 3.5-8.9 µm per guide; 20 L5 runs start without `--no-check`, their four files R.8's release digests to the byte; the lock_shim pair refused (27 events each); A's top warned (6 arcs, 18.4 % mk2 / 14.6 % r4); a 0.1 mm move refused on fine and coarse, out and in; `r4_broken` passes its checks and keeps `route_through_body`; 2 refusals in the set (was 25) |
 | **V.0** | Standalone (the folder stays inside the workspace repository for now - the owner ties it to its existing remote later; nothing in this rung depends on that): the web app's source at `ui/` with `ui/README.md`, `tools/build-app.sh` (`npm ci && npm run build`) and `build.rs` bundling `ui/dist`; `PROTOCOL.md` moved; `reference/` and the manifest; the smoke subset; the Python physics checks rewritten as Rust integration tests; the e2e tests under `@playwright/test` in `ui/`; LICENSE (Apache-2.0, the owner's choice of 2026-11-10); `rust-toolchain.toml`; CI on the four targets, a release with checksums on an `involve-v*` tag; CHANGELOG.md | `grep -r involve-py` over the repository finds nothing but history in CHANGELOG and this document; `cargo test --all` passes with `reference/` present and the smoke tier passes without it; the 72 physics assertions and the 22 e2e and server tests pass against the binary with the same numbers the Python tests asserted; CI green on all four targets (the first run of that workflow, so its failures are this rung's to fix); the golden digests unchanged **Passed 2026-11-11** (60003f5): `grep -r involve-py` finds CHANGELOG.md, this document and one README sentence; the full tier 558 s, every suite ok (level_t 30, level_5 42, v_reference 1 in 397 s, reference_set, smoke); the fast tier passes with `reference/` moved away; the reference set the manifest's (2120 files); ui/e2e 22 passed (7 page, 15 server); CI written and linted, not run (no remote yet: Risks, owner ruling 2026-11-10); golden unchanged |
 | **V.1** | `.iscene` (zip: `involve.json` magic member with the format version, `scene.json`, `meshes/`) and `.isim` (zip: the `.iscene` members, the four output files); `involve pack` / `unpack`; `run`, `check`, `serve` accept both and folders; `involve run x.iscene` writes `x.isim` beside it; `involve view FILE` serves and opens the browser; the viewer's index lists files and folders; a VS Code extension under `vscode/` registering a custom editor for `*.isim` and `*.iscene` that starts `involve serve` on demand and embeds the viewer, the way `serenity.visualize` opens `*.glb` in this workspace (`.vscode/settings.json`, `workbench.editorAssociations`) | A packed scene unpacks to the same bytes; a run from a folder and from its `.iscene` give identical outputs; the viewer's responses for a run are identical whether served from the folder or the `.isim` (except the run id); the VS Code extension is best effort (owner, 2026-11-11: not needed for the goal) - whatever is built is committed under `vscode/` with its README saying what works and what does not, and neither its installation nor the owner's confirmation is a pass criterion; format versioning tested (a newer version refused by name); fuzzed in V.3 **Passed 2026-11-11** (811c238, workspace edc26df): a packed scene unpacks to the same bytes and packs again to the same file; the six smoke runs from their `.iscene` equal the folder runs byte for byte but where the scene's file is named (summary title and `scene:` line, the npz meta's `scene`); the viewer's responses for T1 stop, T1 faults, T2 r4_broken (fast tier) and V faults, V mk2_cycle (full tier) equal from the folder and the `.isim` but for the id; a version 2 manifest refused naming the file, the version and this involve's; the full tier 339 s, 180 tests, every suite ok; ui/e2e 23 passed; the extension opens an `.isim` and an `.iscene` from code-server's explorer and draws them (its e2e, 19 s); golden unchanged |
-| **V.2** | The golden digests (ruling of 2026-11-11 below): `tests/golden_digests.json` with the binary's own sha256 of every output file of the 58 golden runs (summary.md with its times masked, the scene path out of the npz meta), and a full-tier test that runs all 58 and compares - the gate's "no byte moved" check from here on. Then the style guide and the error policy. Google's Rust style guide (google.github.io/styleguide/rustguide.html) adopted: `rustfmt.toml` with its options (`max_width = 100`, `imports_granularity = Module`, `format_macro_matchers`, `hex_literal_case = Lower`; a nightly rustfmt for the check if the stable one ignores them) and the tree reformatted in one commit; clippy's `pedantic` group denied with each allow at its site and its reason, plus `wildcard_imports` and the lints the guide names; the guide's judgment rules (`Rc`/`Arc`, `dyn`, `impl Into`, `#[must_use]`, `#[non_exhaustive]`, iterator chains) as a review checklist in `CONTRIBUTING.md`. No panic reachable from input or I/O; a panic hook naming the bug, the version and where to report, exit 70; `unwrap_used` / `expect_used` denied outside tests with each allow justified at its site; every error names the file, the field or the request; exit codes documented in `--help` and tested (0, 1 run stopped, 2 refused, 64 usage, 70 bug, 74 I/O) | The ~90 unwrap/expect sites classified in the record (proven-unreachable with its reason, or converted); a test per exit code; the hook tested by a deliberate panic behind a hidden flag; every message in a test; the golden digests unchanged. **Passed 2026-11-11** (ae3edd1 digests, fa03d4d nightly rustfmt, 00a7ef8 reformat, 9096374 lints, 0fd1260 exit codes and hook): golden 58 runs, 232 files, 0 moved; fmt and clippy (pedantic, both feature sets) clean; every unwrap/expect/panic/unreachable site classified below; exit_codes.rs one test per status (0, 1, 2, 64, 65, 70, 74) and the viewer boundary; the full tier 318 s, 189 tests, every suite ok. **Second pass** (the verifier found a non-UTF-8 argument aborting past the hook and `u0 = 1e308` overflowing a sample count): `args_os`, the count bounded and refused by name, stdout errors 74, a mesh folder 74; 192 tests, golden unchanged (record below) |
+| **V.2** | The golden digests (ruling of 2026-11-11 below): `tests/golden_digests.json` with the binary's own sha256 of every output file of the 58 golden runs (summary.md with its times masked, the scene path out of the npz meta), and a full-tier test that runs all 58 and compares - the gate's "no byte moved" check from here on. Then the style guide and the error policy. Google's Rust style guide (google.github.io/styleguide/rustguide.html) adopted: `rustfmt.toml` with its options (`max_width = 100`, `imports_granularity = Module`, `format_macro_matchers`, `hex_literal_case = Lower`; a nightly rustfmt for the check if the stable one ignores them) and the tree reformatted in one commit; clippy's `pedantic` group denied with each allow at its site and its reason, plus `wildcard_imports` and the lints the guide names; the guide's judgment rules (`Rc`/`Arc`, `dyn`, `impl Into`, `#[must_use]`, `#[non_exhaustive]`, iterator chains) as a review checklist in `CONTRIBUTING.md`. No panic reachable from input or I/O; a panic hook naming the bug, the version and where to report, exit 70; `unwrap_used` / `expect_used` denied outside tests with each allow justified at its site; every error names the file, the field or the request; exit codes documented in `--help` and tested (0, 1 run stopped, 2 refused, 64 usage, 70 bug, 74 I/O) | The ~90 unwrap/expect sites classified in the record (proven-unreachable with its reason, or converted); a test per exit code; the hook tested by a deliberate panic behind a hidden flag; every message in a test; the golden digests unchanged. **Passed 2026-11-11** (ae3edd1 digests, fa03d4d nightly rustfmt, 00a7ef8 reformat, 9096374 lints, 0fd1260 exit codes and hook): golden 58 runs, 232 files, 0 moved; fmt and clippy (pedantic, both feature sets) clean; every unwrap/expect/panic/unreachable site classified below; exit_codes.rs one test per status (0, 1, 2, 64, 65, 70, 74) and the viewer boundary; the full tier 318 s, 189 tests, every suite ok. **Second pass** (the verifier found a non-UTF-8 argument aborting past the hook and `u0 = 1e308` overflowing a sample count): `args_os`, the count bounded and refused by name, stdout errors 74, a mesh folder 74; 192 tests, golden unchanged (record below). **Third pass** (the verifier forged a trajectory meta in an `.isim`: `cables[0].end` = 2^62 overflowed the frame record's size, and 2170205185142300184 with three bodies wrapped it to 0 in release, then divided by): the meta's ranges checked at open against the particle count the fields' headers hold, `record_bytes` checked, the GPU probe's boundary recognised by the hook (ruling below); ae9544d; 194 tests, golden unchanged (record below) |
 | **V.3** | Inputs: NaN, inf, negative, zero and absurd values refused at load by field name; structure-aware fuzzing (`cargo fuzz` with libFuzzer, or `proptest` where nightly is unwanted) of every reader: scene JSON, STL, `.iscene`, `.isim`, npz, `events.csv`, IVF1, IVM1, HTTP requests; a corpus under `fuzz/corpus/` committed; a time-boxed fuzz job in CI | Each fuzz target runs 10 minutes locally with no crash, timeout or out-of-memory, and 2 minutes in CI; every crash found during the rung is a regression test; a table of refused values with the message each gives; the golden digests unchanged |
 | **V.4** | Runs that fail well: outputs written to a temporary name, fsynced and renamed; disk-full, read-only and unwritable `--out` reported with the path; Ctrl-C finishes the step, writes every file and a `summary.md` marked stopped, a second Ctrl-C kills; progress with ETA on a TTY, quiet otherwise; `--max-steps` and `--max-wall`; a memory estimate before the frame buffers are allocated, refused above a limit with the number; a non-empty `--out` refused unless `--force` | Tests under a filled tmpfs, a read-only target and a SIGINT at a fixed step; a killed run leaves no partial file (checked by name); the estimate within 20 % of the measured peak on L5's cycles3; the golden digests unchanged |
 | **V.5** | The viewer bounded: request size, path and query limits, per-request timeouts, at most N concurrent decimations with a queue and a 503 beyond it, the mesh cache's on-disk entries written atomically and verified by digest, graceful shutdown on SIGTERM, an error page from the app when a run is unreadable, tolerant reading of npz written by other tools (NumPy's own writer, older versions) | A load test (`tools/load.sh`: 20 clients, cold cache, the big-drum scene) with no error, no request over its timeout, memory bounded; the cache survives a kill mid-write; the V responses unchanged; the e2e tests pass |
@@ -740,8 +740,9 @@ boundary, `CONTRIBUTING.md`). Nothing outside `involve/`.
   workspace has no `repository` in Cargo.toml and no git remote, so the
   report points at README.md's "Reporting a bug"; once the owner sets
   `repository`, the hook names it (`CARGO_PKG_REPOSITORY`).
-- *The request boundary*: the viewer's `respond` is the one
-  `catch_unwind` in Involve (the guide lets a panic end the process; a
+- *The request boundary*: the viewer's `respond` is one of the two
+  `catch_unwind`s in Involve, the other the GPU probe's (third pass and
+  the ruling below; the guide lets a panic end the process; a
   long-running server is the exception it allows, defense in depth). A
   thread-local tells the hook it is inside a request: it prints the report
   and returns, the request answers 500 naming the request, the server goes
@@ -857,6 +858,74 @@ them past the hook.  Fixed, and the class each belongs to audited.
   23 - 38 and nothing else of ours running (a host neighbour's; the
   viewer's changes here are three constant-time checks on open).  For
   the owner if the budget matters: the gate's time is the host's load.
+
+### V.2, third pass - what the verifier found, 2026-11-11
+
+The second pass was rejected: a panic still reachable from a file passed
+between people, and a second `catch_unwind` the record did not count.
+
+- *A forged trajectory meta* (in an `.isim`, served by `involve view` or
+  `serve`): the second pass bounded each cable range by `n`, but `n` was
+  the (saturating) sum of those same ranges, so it bounded nothing a
+  forger controls.  `cables[0].end = 2^62` overflowed `12 * m` in
+  `frames::record_bytes` (a checked-build panic, caught at the request
+  boundary as a 500 with the bug report); `2170205185142300184` with three
+  bodies wrapped the record size to exactly 0 in the release build, and
+  `MAX_CHUNK_BYTES / rec` divided by it.  Fixed three ways, each
+  sufficient for its own path:
+  - `TrajectoryView::open` sums the ranges with `checked_add` (refused by
+    name on overflow), keeps the range-within-total check, and then reads
+    the *headers* of the `x`, `tension` and `ctype` members (new
+    `Npz::header`: the 10-12 byte prefix and the header, at most 1 MiB,
+    never the data) and refuses a file whose particle dimension is not the
+    meta's total: "FILE: field x is float64 (41, 2, 3): not the
+    4611686018427387904 particles of the meta's cables" (422).  A member
+    that is missing or whose header cannot be read is left to the field's
+    own load, which refuses it by name as before.  So every range the
+    frames slice is within a field the header sizes, and the load checks
+    the data against that shape.
+  - `record_bytes` returns `Option` (`checked_mul` / `checked_add`); the
+    two callers (`/api/run`'s `record_bytes` and `chunk_frames`,
+    `/api/frames`' chunk sizing) go through `app::sized`, which refuses
+    `None` or 0 naming the trajectory (422), so no division by a wrapped
+    size is possible.
+  - The other meta-derived sizes, re-audited: `nb` is the length of a
+    list in memory and every slice by it is of a field whose shape
+    `(T, nb, ...)` the load checked; frame indices are bounded by `t`'s
+    length, which every field's first dimension is checked against; the
+    chunk's frame count by `MAX_CHUNK_BYTES / rec` and the trajectory's
+    length; `points` in `/api/run` (`end - start` of the meta) is within
+    the checked total.  `parse_npy` shares its header parser with
+    `Npz::header` (no change to what it accepts).
+  - Tested: `crates/viewer/tests/forged.rs` forges T1/stop's meta three
+    ways (2^62; 2170205185142300184; the honest end + 1, one particle
+    more than the fields hold), serves each from its folder and from its
+    packed `.isim`, and asks `/api/run` and `/api/frames`: 422 naming the
+    trajectory, every time.  Against the second pass's viewer the same
+    test fails with the verifier's panic ("attempt to multiply with
+    overflow", `frames.rs:39:27`).  `frames::tests` asserts the
+    overflowing sizes are `None`.  By hand on the release build
+    (`out/v1/V.2/rel3/`): both forged `.isim`s answer 422 under `serve`,
+    `/api/runs` 200, no bug report on stderr.
+- *The GPU probe's `catch_unwind`*: the owner's ruling above (it stays,
+  a second boundary).  `gpu.rs` marks its probe thread in a thread-local
+  (`gpu::in_probe`, read with `try_with` as `in_handler` is); the hook
+  returns at once on that thread, printing nothing, and the panic unwinds
+  to the probe's `catch_unwind`, which reports "none, CPU (the driver
+  probe failed: ...)" and the command exits 0, as R.8 designed.  A hidden
+  `INVOLVE_TEST_GPU_PANIC` makes the probe panic on purpose; `version.rs`
+  `a_driver_that_panics_is_reported_as_none` runs it end to end (exit 0,
+  the line, no bug report).  The record above, `CONTRIBUTING.md` and the
+  comment at `server.rs`'s boundary now say two boundaries and name both.
+- *Numbers*: the gate (`out/v1/V.2/gate3.sh`, `nix/dev.nix`, output
+  `gate3.txt`): fmt 0, clippy 0 (default features) and 0
+  (`--no-default-features`); `tools/check_reference.sh` "2120 files,
+  every sha256 equal"; `INVOLVE_REQUIRE_REFERENCE=1 cargo test --all`
+  43 suites ok, 194 tests (192 + forged 1 + version 1); golden 1 passed
+  in 54.4 s - the 232 digests unchanged; v_reference 334.7 s;
+  exit_codes 9.  Wall 560 s including the compile (load average 22-39).
+  `tests/runtimes.csv`'s V.2 row is now `V.2,560,ae9544d`: the first
+  pass's `318,0fd1260` was a gate the rung did not pass.
 
 ### Ruling during V.2, 2026-11-11: exit 65 stays
 
