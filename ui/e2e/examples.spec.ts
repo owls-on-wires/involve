@@ -148,8 +148,10 @@ async function holdTo(p: Page, name: string, kind: "scene" | "run"): Promise<voi
   expect(listed.length, `${name} ${kind}: cords listed`).toBe(cords.length);
   cords.forEach((c: any, j: number) => expect(listed[j]!.startsWith(c.name), `${name}: ${listed[j]}`).toBe(true));
   await expect(p.page.locator("#info")).toContainText(`Cables: ${cords.length}`);
-  const picker = await p.page.locator("#runSelect option:checked").innerText();
-  expect(picker, `${name} ${kind}: the picker`).toContain(`${cords.length} cables`);
+  // the file tree's open item (rung N.2; the run drop-down before it)
+  // gives the listing's count on hover
+  const picked = await p.page.locator("#tree [role=treeitem][aria-selected=true]").getAttribute("title");
+  expect(picked, `${name} ${kind}: the file tree's open item`).toMatch(new RegExp(`\\b${cords.length} cables?\\b`));
   // every cord drawn
   const dg: any = await p.page.evaluate("window.__involve.digest()");
   expect(dg.cableSegments.length).toBe(cords.length);

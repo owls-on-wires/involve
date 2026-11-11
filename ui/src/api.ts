@@ -147,8 +147,21 @@ async function get(path: string, signal?: AbortSignal): Promise<Response> {
 
 export const q = encodeURIComponent;
 
+/** `/api/runs` whole: the server's roots (in the order the ids number
+ *  them) and every run under them.  The server walks its roots again for
+ *  each one, so asking again is a refresh (rung N.2's file tree). */
+export interface RunList {
+  roots: string[];
+  runs: RunListing[];
+}
+
+export async function getRunList(): Promise<RunList> {
+  const j = (await (await get("/api/runs")).json()) as Partial<RunList>;
+  return { roots: Array.isArray(j.roots) ? j.roots : [], runs: Array.isArray(j.runs) ? j.runs : [] };
+}
+
 export async function getRuns(): Promise<RunListing[]> {
-  return ((await (await get("/api/runs")).json()) as { runs: RunListing[] }).runs;
+  return (await getRunList()).runs;
 }
 
 export async function getRun(id: string): Promise<RunSummary> {

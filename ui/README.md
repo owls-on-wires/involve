@@ -5,6 +5,32 @@ coloured by tension, a play / scrub timeline over the frames with the
 run's events on it, section cuts and per-body opacity, a tooltip with a
 cord's tension under the pointer. View only: runs are made by `involve run`.
 
+The file panel (rung N.2, `src/tree.ts` builds the tree, `src/filetree.ts`
+draws it) is a tree of what the server serves, at the left edge: its
+roots at the top (each named by its folder, with as many parent folders
+as tell two of the same name apart), then the folders on disk, then the
+items - a run (a loose run is its folder, one item), a scene alone, a
+container (`.isim`, `.iscene`) - each with a kind mark (`run`, `scene`,
+`isim`, `iscene`) and, for a run, its frames and duration. A folder that
+holds nothing openable is not shown (the tree is made from `/api/runs`,
+not from the disk). An unreadable item is greyed, the server's reason on
+hover, and opens onto the error page. A click opens an item; the open
+one is highlighted and its folders opened, also from a `?run=` address;
+folders open and shut (a click on the name of a plain folder, or its
+arrow), and which are open is remembered in the browser (`localStorage`;
+roots start open, folders shut); the filter narrows the tree to the
+items whose path or id holds every word typed, and their folders
+(Escape clears it); "refresh" asks for the list again (the server walks
+its roots for every `/api/runs`) and keeps the open run as it is. From
+the keyboard: Tab reaches the tree (one row takes the focus), Up and
+Down move, Right opens a folder or steps in, Left shuts it or steps
+out, Home and End, Enter or Space opens an item; those keys stay in the
+tree, so the timeline's arrows and Space work wherever else the focus
+is but a field. The panel collapses to a strip with its button; it
+starts as one when the server has a single item (the VS Code editor,
+`involve view FILE`) or the window is under 900 px wide. The bodies and
+cables list sits beside it, after the strip when it is shut.
+
 A body with no mesh is drawn from its scene (rung N.4, `src/glyphs.ts`):
 a wrap or drum on it as a see-through cylinder with a dashed outline at
 the node's radius (a drum spans the cord wound on it, and its anchor's
@@ -56,7 +82,7 @@ forwards `/api` to a running `involve serve` (port 8790, or
 ## Test
 
 ```
-npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section
+npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree
 npm run e2e                  # @playwright/test: e2e/, against the binary's server
 ```
 
@@ -87,3 +113,16 @@ staying on it through the run; the fixture with its slides made fixed
 cutting something; the settings kept through a change of frame and of
 detail; r4's default cut the same plane and the same picture as the
 first cut's. Screenshots in `../out/e2e/section/`.
+`e2e/tree.spec.ts` holds the file tree to GOAL.md's N.2 over a root the
+suite builds from `../examples/` with the binary (no reference set):
+folders three deep holding a loose run, a container run, a container
+scene, a scene alone, an unreadable run, and a folder whose id needs
+escaping. Each item opens (the unreadable one onto its error page, the
+server's reason on its row's hover); the open one is marked with its
+folders open, from a click and from a `?run=` address; a folder opened
+by hand is open again after a reload; a run written into the root
+appears after "refresh", the open run not reloaded; the filter narrows;
+every row is reached and every folder opened with the keys alone, which
+do not reach the timeline, and Space plays once the focus is out of the
+tree; a server of one container, and a 700 px window, start with the
+panel shut. Screenshots in `../out/e2e/tree/`.

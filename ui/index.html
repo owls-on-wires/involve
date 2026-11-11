@@ -9,6 +9,19 @@
   <body>
     <div id="view"></div>
 
+    <nav id="files" class="panel" aria-label="Files">
+      <div class="files-head">
+        <button id="filesToggle" aria-controls="filesBody" aria-expanded="true" title="hide the files (to a strip)">&laquo;</button>
+        <h3>Files</h3>
+        <button id="filesRefresh" title="read the server's list of runs and scenes again (the open run stays open)">refresh</button>
+      </div>
+      <div id="filesBody">
+        <input id="treeFilter" type="search" placeholder="filter" spellcheck="false" aria-label="Filter the files" title="narrow the tree to the items whose path or id holds every word typed (Escape clears)" />
+        <div id="tree" aria-label="Runs and scenes"></div>
+        <div id="treeNote" class="hint"></div>
+      </div>
+    </nav>
+
     <div id="components" class="panel">
       <h3>Bodies</h3>
       <div id="bodyList"></div>
@@ -17,10 +30,6 @@
     </div>
 
     <div id="controls" class="panel">
-      <label class="row">Run
-        <input id="runFilter" type="text" placeholder="filter" spellcheck="false" />
-      </label>
-      <select id="runSelect" aria-label="Run"></select>
       <div class="row">
         <label for="clipMode">Section</label>
         <select id="clipMode" title="a plane that cuts the bodies away on one side">

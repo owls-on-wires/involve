@@ -98,10 +98,13 @@ In the browser you see the run in 3-D on a grid: the post at the top and
 the cord running over it down to the two weights (the bodies M1 and M2,
 drawn as small markers: this example has no meshes), the cord coloured by
 its tension (scale on the right: about 2.5 N on the heavy side, 1 N on the
-light). The left panel lists the bodies (Post fixed, M1 and M2 slides) and
-the cord (`rope`, peak 2.54 N); the right panel the run (`capstan (51
-frames, 3 bodies, 1 cables)`), the tension scale and the events (none
-here). At the bottom, a timeline: press play (the speed menu starts at
+light). At the left edge, a strip marked "Files": the file panel, shut
+because there is one file to show; open it and it shows `capstan`, marked
+`isim`, with its 51 frames and 250 ms (served a folder, `involve view
+DIR`, it starts open, with every run, scene and container in it as a
+tree). Beside it a panel lists the bodies (Post fixed, M1 and M2 slides)
+and the cord (`rope`, peak 2.54 N); the right panel holds the tension
+scale and the events (none here). At the bottom, a timeline: press play (the speed menu starts at
 1/100 slow motion) or drag the slider through the 0.25 s, and the heavy
 side sinks as the cord slips round the post. Drag to turn the view, scroll
 to zoom. Press Ctrl-C in the terminal to stop the server.

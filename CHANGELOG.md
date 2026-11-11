@@ -47,6 +47,23 @@ GOAL.md holds the plan and the record of every decision.
   up. The e2e suite has its first fixture that is not a lightsaber:
   `involve-examples`' relay (two slides on different axes, a hinge, a
   wrap of more than half a turn, a drum of several turns).
+- **A file tree in place of the run drop-down** (rung N.2). A panel at
+  the left edge shows what the server serves as it is on disk: its
+  roots, the folders, and each run (a loose run is its folder, one
+  item), scene alone and container (`.isim`, `.iscene`) with a kind
+  mark and, for a run, its frames and duration; an unreadable one
+  greyed, the server's reason on hover, opening onto the error page.
+  The open item is highlighted with its folders opened, also from a
+  `?run=` address; the folders opened are remembered in the browser; a
+  filter narrows the tree to matches and their folders; "refresh"
+  re-reads the list and keeps the open run; the arrow keys, Home, End
+  and Enter work in the tree without reaching the timeline. The panel
+  collapses to a strip, and starts as one for a single item (the VS
+  Code editor, `involve view FILE`) or a window under 900 px. Built in
+  the app from `/api/runs` as it was (the server already walks its
+  roots for every request): no protocol change. A run that cannot be
+  opened no longer leaves the last run's bodies and legend beside its
+  error page.
 
 ## 1.0.0 - v1 (tag `involve-v1.0.0`, 2026-11-11)
 

@@ -12,6 +12,15 @@
   --loaded-color: #3a3a3a;
   --playhead-color: #ffffff;
   --event-color: #f0c040;
+  --selected-bg: #1d3557;
+  --focus-color: #6aa7ff;
+  --mark-run: #8fd18f;
+  --mark-scene: #8fb8e0;
+  --mark-container: #d0b0f0;
+  /* the file panel's width, open and as a strip: the panels beside it
+     (bodies, info) start after it */
+  --files-w: 280px;
+  --files-strip: 38px;
   color-scheme: dark;
 }
 [hidden] { display: none !important; }
@@ -35,7 +44,7 @@ body {
 }
 h3 { margin: 0 0 10px 0; font-size: 13px; font-weight: 600; }
 h3.sub { margin-top: 12px; }
-button, select, input[type="text"] {
+button, select, input[type="text"], input[type="search"] {
   background: var(--bg-color);
   border: 1px solid var(--control-border);
   border-radius: 3px;
@@ -46,7 +55,7 @@ button, select, input[type="text"] {
 button { cursor: pointer; }
 button:hover { opacity: 0.8; }
 
-#components { top: 10px; left: 10px; max-height: calc(100vh - 190px); overflow-y: auto; min-width: 200px; max-width: 320px; }
+#components { top: 10px; left: calc(var(--files-w) + 20px); max-height: calc(100vh - 190px); overflow-y: auto; min-width: 200px; max-width: 320px; }
 .component-item { display: flex; align-items: center; margin: 5px 0; padding: 3px; border-radius: 3px; gap: 6px; }
 .component-item:hover { background: var(--control-border); }
 .component-item input[type="checkbox"] { width: 16px; height: 16px; margin: 0; cursor: pointer; }
@@ -64,7 +73,7 @@ button:hover { opacity: 0.8; }
 #controls .row input[type="range"] { flex: 1; min-width: 0; }
 #controls .row label { min-width: 62px; }
 #controls .val { width: 44px; text-align: right; font-size: 10px; color: var(--muted-color); }
-#runSelect, #controls button { width: 100%; }
+#controls button { width: 100%; }
 #clipMode, #clipRef, #detail { flex: 1; min-width: 0; }
 #controls .hint { font-size: 10px; color: var(--muted-color); line-height: 1.35; }
 #controls .checks { flex-wrap: wrap; gap: 4px 10px; }
@@ -82,7 +91,7 @@ button:hover { opacity: 0.8; }
 .event-item:hover { background: var(--control-border); }
 .event-item b { color: var(--event-color); font-weight: 600; }
 
-#info { left: 10px; bottom: 96px; font-size: 11px; line-height: 1.5; }
+#info { left: calc(var(--files-w) + 20px); bottom: 96px; font-size: 11px; line-height: 1.5; }
 #status { left: 50%; top: 10px; transform: translateX(-50%); }
 #status.error { color: var(--error-color); background: var(--error-bg); border-color: var(--error-color); }
 #runError {
@@ -118,3 +127,43 @@ button:hover { opacity: 0.8; }
 }
 #playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--playhead-color); pointer-events: none; }
 #controls label.disabled { opacity: 0.45; }
+
+/* The file panel (rung N.2, filetree.ts): the left edge, from the top to
+   the timeline; collapsed, a strip with its button and its name. */
+body.files-collapsed { --files-w: var(--files-strip); }
+#files {
+  top: 10px; left: 10px; bottom: 96px; width: var(--files-w); box-sizing: border-box;
+  display: flex; flex-direction: column; padding: 8px;
+}
+.files-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.files-head h3 { margin: 0; flex: 1; }
+.files-head button { padding: 2px 8px; }
+#filesToggle { min-width: 22px; padding: 2px 4px; }
+#filesBody { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 6px; }
+#treeFilter { width: 100%; box-sizing: border-box; }
+#tree { flex: 1; min-height: 0; overflow: auto; }
+#treeNote { font-size: 10px; color: var(--muted-color); }
+#files.collapsed { padding: 6px 4px; }
+#files.collapsed .files-head { flex-direction: column; gap: 10px; }
+#files.collapsed .files-head h3 { writing-mode: vertical-rl; flex: none; cursor: default; }
+#files.collapsed #filesBody, #files.collapsed #filesRefresh { display: none; }
+.tree-row {
+  display: flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 3px;
+  cursor: pointer; white-space: nowrap; font-size: 11px; line-height: 16px; outline: none;
+}
+.tree-row:hover { background: var(--control-border); }
+.tree-row:focus-visible { box-shadow: inset 0 0 0 1px var(--focus-color); }
+.tree-row.open-run { background: var(--selected-bg); }
+.tree-row.root .tree-name { font-weight: 600; }
+.tree-chev { flex: none; width: 10px; color: var(--muted-color); text-align: center; }
+.tree-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tree-mark {
+  flex: none; font-size: 9px; line-height: 12px; padding: 0 3px; border-radius: 2px;
+  border: 1px solid currentColor; opacity: 0.85;
+}
+.tree-mark.run { color: var(--mark-run); }
+.tree-mark.scene { color: var(--mark-scene); }
+.tree-mark.container { color: var(--mark-container); }
+.tree-meta { flex: none; font-size: 10px; color: var(--muted-color); font-variant-numeric: tabular-nums; }
+.tree-row.unreadable { color: var(--muted-color); opacity: 0.55; }
+.tree-row.unreadable .tree-mark { color: var(--muted-color); }

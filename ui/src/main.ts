@@ -1,16 +1,17 @@
 // The Involve viewer: wires the server's data (api.ts, frames.ts) to the
-// 3-D view (viewer.ts) and the panels.  View only: nothing here changes a
+// 3-D view (viewer.ts), the file tree (filetree.ts) and the panels.  View only: nothing here changes a
 // run.  ?run=ID&frame=N in the address bar opens a run at a frame (and is
 // kept up to date, so a view can be shared or reloaded).
 
 import "./style.css";
-import { ApiError, getBinary, getEvents, getNodes, getRun, getRuns, meshUrl, type CableNodes, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
+import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, meshUrl, type CableNodes, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
 import { SPEEDS, TimeAxis, defaultSpeed, eventTolerance } from "./playback";
 import { planGlyphs } from "./glyphs";
 import { NO_LOAD_TEXT, SLACK_COLOUR, SLACK_FRACTION, formatNewtons, hasLoad } from "./tension";
 import { canCarry, defaultReference, describe, fmtMm, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
+import { FileTree } from "./filetree";
 import { Viewer } from "./viewer";
 
 // Meshes fetched at once: the server decimates a big STL on first request
@@ -107,33 +108,38 @@ function runError(id: string | null, e: unknown = null): void {
   console.warn(`${id}: ${errText(e)}`); // data, not a bug: a warning
 }
 
-// ---- run picker ----------------------------------------------------------
+// ---- the file tree (rung N.2: tree.ts builds it, filetree.ts draws it) -------
 
-function fillRunPicker(): void {
-  const sel = $<HTMLSelectElement>("runSelect");
-  const f = $<HTMLInputElement>("runFilter").value.trim().toLowerCase();
-  sel.innerHTML = "";
-  const groups: [string, RunListing[]][] = [
-    ["Runs (with frames)", S.runs.filter((r) => r.kind === "trajectory")],
-    ["Scenes (initial poses, no frames)", S.runs.filter((r) => r.kind === "scene")],
-  ];
-  for (const [label, runs] of groups) {
-    const shown = runs.filter((r) => !f || r.id.toLowerCase().includes(f) || r.name.toLowerCase().includes(f));
-    if (!shown.length) continue;
-    const og = document.createElement("optgroup");
-    og.label = `${label}: ${shown.length}`;
-    for (const r of shown) {
-      const o = document.createElement("option");
-      o.value = r.id;
-      const what = r.kind === "trajectory" ? `${r.frames} frames, ` : "";
-      o.textContent = `${r.name} (${what}${r.bodies} bodies, ${r.cables} cables)${r.error ? " - unreadable" : ""}`;
-      o.title = r.error ?? r.id;
-      o.disabled = !!r.error;
-      og.appendChild(o);
-    }
-    sel.appendChild(og);
+// A click or Enter on an item opens it; an unreadable one too, onto its
+// error page (the server's own words, as a run that fails while loading).
+const files = new FileTree(
+  {
+    panel: $("files"), tree: $("tree"), filter: $<HTMLInputElement>("treeFilter"),
+    refresh: $<HTMLButtonElement>("filesRefresh"), toggle: $<HTMLButtonElement>("filesToggle"), note: $("treeNote"),
+  },
+  // the run already open and shown is not loaded again (Enter or Space
+  // on its row); one on its error page is (a retry)
+  (id) => {
+    if (id === S.run?.id && S.error === null) return;
+    void openRun(id);
+  },
+);
+
+/** The server's list asked for again (the refresh control): the tree
+ *  rebuilt, the folders open as they were, the open run kept open - it is
+ *  not reloaded, even if it has gone from the list. */
+async function refreshList(): Promise<void> {
+  const btn = $<HTMLButtonElement>("filesRefresh");
+  btn.disabled = true;
+  try {
+    const list = await getRunList();
+    S.runs = list.runs;
+    files.setList(list.roots, list.runs);
+  } catch (e) {
+    status(`run list: ${errText(e)}`, true);
+  } finally {
+    btn.disabled = false;
   }
-  if (S.run) sel.value = S.run.id;
 }
 
 // ---- the body and cable lists (Serenity's component list) ------------------
@@ -200,6 +206,18 @@ function fillBodyList(run: RunSummary): void {
     cl.appendChild(item);
   });
   if (!run.cables.length) cl.textContent = "none";
+}
+
+/** The panels that describe a run emptied: under an error page they
+ *  would describe the run open before it (seen in N.2's screenshots: the
+ *  last run's bodies and legend beside "This run cannot be shown"). */
+function clearPanels(): void {
+  $("bodyList").textContent = "";
+  $("cableList").textContent = "";
+  $("legend").textContent = "";
+  $("eventList").textContent = "";
+  $("eventMarks").textContent = "";
+  $("eventsBox").hidden = true;
 }
 
 function esc(s: string): string {
@@ -280,6 +298,7 @@ async function openRun(id: string, frame = 0): Promise<void> {
   S.events = [];
   updatePlayButton();
   runError(null);
+  files.setOpenRun(id);
   status(`loading ${id} ...`);
   let run: RunSummary;
   try {
@@ -288,6 +307,7 @@ async function openRun(id: string, frame = 0): Promise<void> {
     if (gen !== S.generation) return;
     S.run = null;
     viewer.clear();
+    clearPanels();
     status(null);
     runError(id, e);
     renderUi();
@@ -307,7 +327,6 @@ async function openRun(id: string, frame = 0): Promise<void> {
   S.frame = S.want = Math.min(Math.max(frame, 0), Math.max(n - 1, 0));
   S.speed = defaultSpeed(run.time.t1 - run.time.t0);
   $<HTMLSelectElement>("speed").value = String(S.speed);
-  fillRunPicker();
 
   let first = null;
   if (n) {
@@ -333,6 +352,7 @@ async function openRun(id: string, frame = 0): Promise<void> {
       status(null);
       runError(id, new Error(store.error ?? "no frames"));
       viewer.clear();
+      clearPanels();
       renderUi();
       return;
     }
@@ -718,13 +738,15 @@ function setupControls(): void {
   thick.addEventListener("input", th);
   th();
 
-  $<HTMLInputElement>("runFilter").addEventListener("input", fillRunPicker);
-  $<HTMLSelectElement>("runSelect").addEventListener("change", (e) => void openRun((e.target as HTMLSelectElement).value));
+  $("filesRefresh").addEventListener("click", () => void refreshList());
 
+  // the timeline's keys, wherever the focus is but in a field or the file
+  // tree (whose own keys stop there: filetree.ts)
   window.addEventListener("keydown", (ev) => {
     const t = ev.target as HTMLElement;
-    if (t instanceof HTMLInputElement && (t.type === "text" || t.type === "number")) return;
+    if (t instanceof HTMLInputElement && (t.type === "text" || t.type === "number" || t.type === "search")) return;
     if (t instanceof HTMLSelectElement) return;
+    if (t instanceof Element && t.closest("#tree")) return;
     const big = ev.shiftKey ? BIG_STEP : 1;
     if (ev.key === "ArrowLeft") step(-big);
     else if (ev.key === "ArrowRight") step(big);
@@ -881,6 +903,10 @@ window.__involve = {
   focus: (x: number, y: number, z: number, d: number) => viewer.focus(x, y, z, d),
   toClient: (x: number, y: number, z: number) => viewer.toClient(x, y, z),
   seek, play, pause, openRun, viewer,
+  // the file tree as drawn (rows, the open one, the panel collapsed or
+  // not), and its refresh as the button does it
+  tree: () => files.snapshot(),
+  refreshTree: () => refreshList(),
   setSpeed: (i: number) => {
     S.speed = i;
     $<HTMLSelectElement>("speed").value = String(i);
@@ -933,13 +959,14 @@ async function start(): Promise<void> {
   setupControls();
   renderUi();
   requestAnimationFrame(loop);
+  let roots: string[];
   try {
-    S.runs = await getRuns();
+    ({ roots, runs: S.runs } = await getRunList());
   } catch (e) {
     status(`run list: ${errText(e)}`, true);
     return;
   }
-  fillRunPicker();
+  files.setList(roots, S.runs, true);
   const p = new URLSearchParams(location.search);
   const want = p.get("run");
   const id = want ?? S.runs.find((r) => r.kind === "trajectory" && !r.error && r.frames > 1)?.id ?? S.runs[0]?.id;

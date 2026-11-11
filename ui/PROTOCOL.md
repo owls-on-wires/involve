@@ -53,7 +53,7 @@ listed.
 
 | Request | Answer |
 |---|---|
-| `GET /api/runs` | `{roots, runs: [{id, name, kind: "trajectory" \| "scene", root, path, scene, frames, t0, t1, duration, output_rate, scenario_duration, bodies, cables, has_events, events}]}` - a broken file is listed with `error` |
+| `GET /api/runs` | `{roots, runs: [{id, name, kind: "trajectory" \| "scene", root, path, scene, frames, t0, t1, duration, output_rate, scenario_duration, bodies, cables, has_events, events}]}` - a broken file is listed with `error`; the roots are walked again for every request, so asking again is a refresh |
 | `GET /api/run?run=ID` | the scene summary (below) |
 | `GET /api/frames?run=ID&start=I&count=N` | a frame chunk (`IVF1`, below), frames I .. I+N-1, clamped to the run; N defaults to the summary's `chunk_frames` and is capped at 16 MB of records; 416 if I is past the end; 404 for a scene alone |
 | `GET /api/mesh?run=ID&body=NAME&faces=B` | the body's mesh (`IVM1`, below) at no more than B faces (default `display_faces`, 50 000; `0` = as written), header `X-Involve-Faces` |
@@ -63,6 +63,20 @@ listed.
 | `GET /api/status` | the server's bounds and load (rung V.5; not cached): `{involve, protocol, requests: {in_flight, answer_s}, mesh_cache: {entries, bytes, limit, disk, corrupt_removed}, decimation: {jobs, running, faces, faces_limit, waiting, queue, wait_s, timeout_s, refused}, limits: {...}}` - an addition within protocol 1 |
 | `GET /api/docs` | the generated OpenAPI page |
 | `GET /` | the web app (`ui/dist`, compiled into the binary), or a placeholder if it is not built |
+
+### The run list and the file tree (`/api/runs`, rung N.2)
+
+The app's file tree is built from this answer alone, in the app
+(`ui/src/tree.ts`): `roots` gives each root's path in the order the ids
+number them; an entry's id says its root (`<root number>/...`) and its
+`path` where it is under that root (for a root that is one container,
+the container's file name). A path ending in `trajectory.npz` is a loose
+run, shown as its folder; `scene.json` is shown as its folder too; any
+other scene file, and every container, as an item in its folder. The
+server walks its roots afresh on each `/api/runs` (`index.rs`,
+`listing`: the walk lists directories; a run's details come from its
+cache while its files are unchanged), so the tree's refresh is the same
+request again: no parameter was added, and no answer changed.
 
 ### The scene summary (`/api/run`)
 
