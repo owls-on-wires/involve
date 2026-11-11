@@ -1,0 +1,68 @@
+# cargo-deny's policy for Involve's dependencies (GOAL.md, ground rule 5
+# and rung V.6): `cargo deny check` is clean in CI on every push.
+#
+# - licenses: only the permissive ones the owner allowed (MIT, Apache-2.0,
+#   BSD, ISC, Zlib, Unicode); a dependency under anything else fails;
+# - advisories: every RustSec advisory (a vulnerability, an unmaintained or
+#   unsound crate, a yanked version) fails, unless listed in `ignore` with
+#   its reason;
+# - bans: a crate in two versions is a warning (it costs size and build
+#   time, but is not wrong), a wildcard version requirement fails;
+# - sources: crates.io only; the one patched crate is vendored in place
+#   (vendor/README.md), not fetched from git.
+#
+# The graph is every feature's (the GPU probe's wgpu included) on the
+# four release targets, so what a platform pulls in alone is judged too.
+
+[graph]
+all-features = true
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+
+[advisories]
+# RustSec's database (fetched by cargo-deny; cargo-audit reads the same)
+db-urls = ["https://github.com/rustsec/advisory-db"]
+yanked = "deny"
+ignore = [
+    # paste 1.0.15 is unmaintained (archived by its author, 2024): no
+    # vulnerability, and no maintained version exists to move to.  It is a
+    # proc-macro run at compile time by simba (nalgebra's scalar traits),
+    # nothing of it is in the binary, and nalgebra 0.34 / simba 0.9 have no
+    # release without it.  Revisit when simba drops it (rung V.6's record).
+    { id = "RUSTSEC-2024-0436", reason = "unmaintained, compile-time only (simba's proc-macro), no successor version; GOAL.md V.6" },
+]
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+]
+confidence-threshold = 0.9
+# the list is the owner's policy, not this graph's inventory: a license it
+# allows that no dependency uses today is not a finding
+unused-allowed-license = "allow"
+# Involve's own crates (publish = false) are Apache-2.0 by Cargo.toml's
+# workspace.package; they are not judged as dependencies.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# path dependencies (the workspace's own crates, vendor/tiny_http) have no
+# version requirement by nature
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

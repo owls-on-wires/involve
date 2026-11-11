@@ -73,9 +73,19 @@ through, one line each.
 ## Before a commit
 
 ```
-nix-shell nix/dev.nix --run 'cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo test --all'
+nix-shell nix/dev.nix --run 'cargo fmt --all --check \
+  && cargo clippy --all-targets -- -D warnings \
+  && cargo clippy --all-targets --all-features -- -D warnings \
+  && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace \
+  && cargo test --all --features reference'
+nix-shell -p valgrind --run 'cargo test --release -p involve --features budgets --test budgets'
+nix-shell -p cargo-deny cargo-audit --run 'cargo deny check && cargo audit'
 ```
 
-With `reference/` present, `cargo test --all` is the full tier, the golden
+Plain `cargo test --all` is the fast tier (seconds; the reference tests
+print SKIPPED). `--features reference` is the full tier, the golden
 digests included (`crates/involve/tests/golden.rs`): no output byte may
 move unless the change is a design decision with its record in GOAL.md.
+The budgets (`tests/budgets.toml`) fail a change that makes a run 5 %
+more instructions, the binary 10 % larger, or the viewer's first frame
+slower than 0.2 s; a baseline moves only with a record in GOAL.md.

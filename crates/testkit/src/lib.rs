@@ -11,13 +11,22 @@
 //! `crates/involve/tests/reference_set.rs` and `tools/check_reference.sh`
 //! refuse a folder that does not match it.
 //!
-//! Two tiers.  The fast tier is `cargo test` without the folder: a test that
-//! needs it prints `SKIPPED` and passes, and the smoke subset under
-//! `tests/smoke/` (committed, kilobytes) still checks the binary's outputs
-//! for bit equality.  The full tier is `cargo test` with the folder present,
-//! and `INVOLVE_REQUIRE_REFERENCE=1` turns a missing folder into a failure
-//! (the gate and CI's scheduled job set it, so a mistyped path can never
-//! pass by skipping).
+//! Two tiers (rung V.6).  The **fast tier** is plain `cargo test --all`: the
+//! unit tests, the format fixtures and the smoke subset under `tests/smoke/`
+//! (committed, kilobytes), which still checks the binary's outputs for bit
+//! equality.  A test that needs the reference set prints `SKIPPED` and
+//! passes, whether the folder is there or not, so the tier takes seconds on
+//! a machine that holds the set.  The **full tier** is
+//! `cargo test --all --features reference`: this crate's `reference`
+//! feature (one crate has it, and Cargo unifies a test-support crate's
+//! features across the workspace, so every test crate sees it) turns each
+//! such test on, and a missing folder is then a failure, never a skip, so
+//! a mistyped path can never pass the full tier by skipping.  A cargo
+//! feature rather than an environment flag: the tier is in the command
+//! line Cargo prints and CI runs, `INVOLVE_REFERENCE` already names the
+//! folder, and a flag left set in a shell would make every `cargo test`
+//! the slow one without saying so.  One crate's tests alone:
+//! `cargo test -p <crate> --features involve-testkit/reference`.
 
 use std::path::{Path, PathBuf};
 
@@ -35,32 +44,38 @@ pub fn reference_dir() -> PathBuf {
         .map_or_else(|| repo_root().join("reference"), PathBuf::from)
 }
 
-/// The reference set's root, or `None` when it is not there (the fast
-/// tier: the caller returns, and the test passes having printed
-/// `SKIPPED`).  With `INVOLVE_REQUIRE_REFERENCE` set a missing folder
-/// panics instead.  `what` names the test's need in the message.
+/// Whether this build is the full tier (the `reference` feature).
+#[must_use]
+pub const fn full_tier() -> bool {
+    cfg!(feature = "reference")
+}
+
+/// The reference set's root in the full tier, or `None` in the fast tier
+/// (the caller returns, and the test passes having printed `SKIPPED`).
+/// `what` names the test's need in the message.
 ///
 /// # Panics
 ///
-/// With `INVOLVE_REQUIRE_REFERENCE` set and no reference set: the tier
-/// that needs it must not pass by skipping.
+/// In the full tier (the `reference` feature) when the reference set is not
+/// there: the tier that needs it must not pass by skipping.
 #[must_use]
 pub fn reference(what: &str) -> Option<PathBuf> {
-    let root = reference_dir();
-    if root.join("T1").is_dir() {
-        return Some(root);
+    if !full_tier() {
+        println!(
+            "SKIPPED: {what} needs the reference set: the full tier, \
+             `cargo test --all --features reference` (README.md, 'Test')"
+        );
+        return None;
     }
-    let msg = format!(
-        "no reference set at {} for {what}: fetch it (tools/pack_reference.sh says how the release asset \
-         is made; README.md, 'Testing') or set INVOLVE_REFERENCE",
+    let root = reference_dir();
+    assert!(
+        root.join("T1").is_dir(),
+        "no reference set at {} for {what}: fetch it (tools/pack_reference.sh says how the release \
+         asset is made; README.md, 'The reference set') or set INVOLVE_REFERENCE (the full tier, \
+         the `reference` feature, never skips)",
         root.display()
     );
-    assert!(
-        std::env::var_os("INVOLVE_REQUIRE_REFERENCE").is_none(),
-        "{msg} (INVOLVE_REQUIRE_REFERENCE is set)"
-    );
-    println!("SKIPPED: {msg}");
-    None
+    Some(root)
 }
 
 /// `tests/reference_manifest.json`: every file of the reference set with

@@ -435,3 +435,14 @@ fn a_panic_answering_a_request_is_a_500_and_the_server_goes_on() {
     assert!(e.contains("involve: this is a bug in Involve"), "{e}");
     assert!(e.contains("the request was answered 500"), "{e}");
 }
+
+#[test]
+fn exit_74_a_port_in_use() {
+    // rung V.6 (STABILITY.md, I/O failure): a port another process holds
+    // is the system's refusal, named with the address
+    let held = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = held.local_addr().unwrap().port().to_string();
+    let root = involve_testkit::smoke_dir().join("T1");
+    let o = run(&[&"serve", &"--port", &port, &"--root", &root]);
+    expect(&o, 74, &[&format!("127.0.0.1:{port}"), "os error"]);
+}

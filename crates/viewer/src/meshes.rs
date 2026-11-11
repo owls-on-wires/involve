@@ -141,10 +141,10 @@ fn ascii_triangles(path: &Path, bytes: &[u8]) -> Result<Vec<[f32; 3]>, MeshError
     Ok(out)
 }
 
-/// A triangle mesh: (vertices [nv][3] float32, faces [nf][3] u32).
+/// A triangle mesh: (vertices `[nv][3]` float32, faces `[nf][3]` u32).
 pub type TriMesh = (Vec<[f32; 3]>, Vec<[u32; 3]>);
 
-/// `read_stl`: (vertices [nv][3] float32, faces [nf][3] u32), welded.
+/// `read_stl`: (vertices `[nv][3]` float32, faces `[nf][3]` u32), welded.
 ///
 /// # Errors
 ///

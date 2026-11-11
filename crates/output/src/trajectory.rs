@@ -1,7 +1,7 @@
 //! trajectory.npz, format version 1 (the Python engine's `involve/trajectory.py`'s
 //! `Trajectory.save`), from a tendon run's frames: `involve_trajectory` (a
 //! 0-d int64, the format version), `meta` (the JSON of the run's meta with
-//! the writer's version, keys sorted, as a 0-d unicode array), `t` [F] and
+//! the writer's version, keys sorted, as a 0-d unicode array), `t` \[F\] and
 //! the per-frame fields in `FIELDS`' order, each stacked over the F frames:
 //! `X`, `V`, `W` [F, nb, 3], `Q` [F, nb, 4], `angle` [F, nb], `x` [F, n, 3],
 //! `tension` [F, n], `ctype`, `cbody` [F, n] (int32), `reaction` [F, n, 3],

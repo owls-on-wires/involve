@@ -119,7 +119,7 @@ pub fn write_summary(
 }
 
 /// A refused start's summary notes: `notes`, then "REFUSED TO START:
-/// <kinds> at t = 0", the kinds sorted (`check.write_refusal`'s).
+/// `<kinds>` at t = 0", the kinds sorted (`check.write_refusal`'s).
 #[must_use]
 pub fn refusal_notes(events: &[Event], notes: &[String]) -> Vec<String> {
     let mut kinds: Vec<&str> = events.iter().map(|e| e.monitor.as_str()).collect();

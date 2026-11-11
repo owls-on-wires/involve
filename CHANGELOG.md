@@ -10,6 +10,21 @@ GOAL.md holds the plan and the record of every decision.
 
 The v1 ladder (GOAL.md, rungs V.0 - V.8).
 
+- **V.6** - tests and measures. Two tiers: plain `cargo test --all` is
+  the fast tier (22 s here; the reference tests print SKIPPED even when
+  `reference/` is there), `--features reference` the full tier (a missing
+  set fails it; `INVOLVE_REQUIRE_REFERENCE` is gone). Budgets as tests
+  (`tests/budgets.toml`, `--release --features budgets`): callgrind's
+  instruction counts of `involve run` on r4's stroke and mk2's cycle
+  against R.8's (+5 % fails), the release binary's size (+10 %), the
+  time from starting `involve serve` to the cycle's first frame chunk
+  (0.2 s). `cargo deny` (`deny.toml`) and `cargo audit`
+  (`.cargo/audit.toml`) clean, `cargo doc --no-deps -D warnings` clean
+  (its broken doc links fixed), all three in CI on every push; the
+  scheduled full tier caches the reference set and runs the budgets.
+  `STABILITY.md`: every crash class with what covers it and what does
+  not. New tests: a server out of file descriptors recovers, a run with
+  none spare runs, a port in use is 74. No output byte moved.
 - **V.5** - the viewer bounded. Requests past a size limit are refused
   (414, 431, 400); a connection that sends nothing, a head too slowly, a
   body it declared, or never reads its answer is closed on a time limit

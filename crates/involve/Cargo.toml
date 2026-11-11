@@ -36,3 +36,9 @@ default = ["gpu"]
 # binaries are built with --no-default-features (tools/release.sh): a
 # static executable cannot load a Vulkan loader (rung R.8).
 gpu = ["involve-cli/gpu"]
+# The performance budgets (rung V.6, tests/budgets.rs and
+# tests/budgets.toml): callgrind's instruction counts, the binary's size,
+# the startup to the first frame.  Off by default: they need the release
+# profile, the reference set and valgrind, and take minutes.
+#   cargo test --release -p involve --features budgets --test budgets
+budgets = []

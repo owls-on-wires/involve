@@ -124,13 +124,19 @@ format check, `nix-shell nix/dev.nix` (a rustfmt with the nightly options
 ```
 cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
-cargo test --all                         # the fast tier without reference/, the full tier with it
+cargo test --all                         # the fast tier: seconds, no reference/ needed
+cargo test --all --features reference    # the full tier: every test, reference/ required
+cargo test --release -p involve --features budgets --test budgets   # the budgets (valgrind)
 cd ui && npm test && npm run e2e         # the app's unit tests; the e2e suite (below)
 ```
 
 The **fast tier** needs nothing but this repository: the unit tests, the
 format fixtures, and `tests/smoke/` (six small runs and their outputs,
-checked byte for byte). The **full tier** adds the reference set (below):
+checked byte for byte); a test that needs the reference set prints
+SKIPPED, whether the set is there or not (22 s on the development
+machine). The **full tier** (`--features reference`, the test kit's
+feature; a missing set is then a failure, never a skip) adds the
+reference set (below):
 every frozen output reproduced to the bit, the golden digests, the start
 checks' refusals, the viewer's 150 frozen responses, and the physics
 assertions - `crates/involve/tests/level_t.rs` (30 tests: hangs, capstans,
@@ -188,9 +194,23 @@ engine is held to and the oracle dumps the tests read; its manifest,
 sha256, the provenance of each set). `tools/check_reference.sh` checks a
 folder against it; `INVOLVE_REFERENCE` points the tests at another place.
 `tools/pack_reference.sh` packs it into one `.tar.zst` with the manifest,
-which a release carries as an asset and CI's scheduled job fetches. With
-`INVOLVE_REQUIRE_REFERENCE=1` a missing set fails the tests instead of
-skipping them.
+which a release carries as an asset and CI's scheduled job fetches. The
+full tier (`--features reference`) fails, rather than skips, when the set
+is missing.
+
+**Budgets** (`tests/budgets.toml`, `crates/involve/tests/budgets.rs`):
+valgrind's instruction count of `involve run` on r4's stroke and mk2's
+cycle (R.8's counts, more than 5 % over fails), the release binary's size
+(10 %), and the time from starting `involve serve` to the mk2 cycle's
+first frame chunk (0.2 s, the least of three). They need the release
+profile, the reference set and valgrind; CI runs them with the full tier.
+
+**Dependencies**: `cargo deny check` (`deny.toml`: licenses MIT,
+Apache-2.0, BSD, ISC, Zlib, Unicode; RustSec advisories; duplicate
+versions warned; crates.io only) and `cargo audit` (`.cargo/audit.toml`)
+are clean, in CI on every push. `STABILITY.md` lists each way Involve
+could crash, the tests and fuzz targets that cover it, and what is not
+covered.
 
 ## Layout
 
@@ -208,6 +228,8 @@ crates/testkit      where the reference set is, for every test
 vscode/             the VS Code extension (TypeScript; vscode/README.md)
 ui/                 the web app (TypeScript, Vite, three.js; ui/README.md, ui/PROTOCOL.md)
 tests/smoke/        the fast tier's runs
+STABILITY.md        each crash class, what covers it, what does not
+tests/budgets.toml  the performance budgets and their baselines
 tools/              build-app.sh, release.sh, pack_reference.sh, check_reference.sh, bench.py
 nix/                the static Linux release toolchains
 GOAL.md             the plan: the ladder of rungs, the rules, the record of every decision

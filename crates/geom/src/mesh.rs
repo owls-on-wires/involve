@@ -744,7 +744,7 @@ impl MeshQuery {
     }
 
     /// `MeshQuery.segment_hits(P0, P1)`: every (segment, face, t) where
-    /// segment i, P0[i] -> P1[i], crosses a face, by segment and then face.
+    /// segment i, `P0[i] -> P1[i]`, crosses a face, by segment and then face.
     #[must_use]
     pub fn segment_hits(&self, p0: &[V3], p1: &[V3]) -> Vec<Hit> {
         let mut out = Vec::new();
