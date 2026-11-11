@@ -18,6 +18,8 @@ involve-tendon.workspace = true
 involve-monitors.workspace = true
 involve-output.workspace = true
 involve-viewer.workspace = true
+# The one-file formats (rung V.1).
+involve-container.workspace = true
 # Runs side by side (`involve run a.json b.json ... --jobs N`, rung R.8):
 # RUST-GOAL.md's crate table names rayon for the sweeps, one run per thread.
 # Pure Rust; each run stays serial on its thread.

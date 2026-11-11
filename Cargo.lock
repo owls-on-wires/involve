@@ -457,6 +457,7 @@ name = "involve"
 version = "0.2.0"
 dependencies = [
  "involve-cli",
+ "involve-container",
  "involve-geom",
  "involve-scene",
  "involve-testkit",
@@ -467,6 +468,7 @@ dependencies = [
 name = "involve-cli"
 version = "0.2.0"
 dependencies = [
+ "involve-container",
  "involve-geom",
  "involve-monitors",
  "involve-output",
@@ -475,6 +477,16 @@ dependencies = [
  "involve-viewer",
  "rayon",
  "wgpu",
+]
+
+[[package]]
+name = "involve-container"
+version = "0.2.0"
+dependencies = [
+ "flate2",
+ "involve-scene",
+ "involve-testkit",
+ "zip",
 ]
 
 [[package]]
@@ -534,6 +546,7 @@ version = "0.2.0"
 dependencies = [
  "flate2",
  "include_dir",
+ "involve-container",
  "involve-geom",
  "involve-scene",
  "involve-testkit",

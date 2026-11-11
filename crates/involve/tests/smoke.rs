@@ -119,3 +119,90 @@ fn the_smoke_runs_are_the_references_bits() {
         println!("{name}: events.csv, summary.md and every npz array the reference's");
     }
 }
+
+/// What two runs of one scene cannot share when one ran from a folder and
+/// one from its `.iscene` (rung V.1): the scene's file, which the summary
+/// names in its title and its `- scene:` line, and the npz metadata in its
+/// `scene` field.  Everything else is compared to the byte.
+fn masked_title(p: &Path) -> String {
+    masked(p)
+        .lines()
+        .map(|l| if l.starts_with("# Involve ") { "# Involve *" } else { l })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The npz's members, the metadata's `scene` aside (its `involve` kept:
+/// both runs are this binary's).
+fn members_but_scene(p: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut z = involve_viewer::npz::Npz::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let mut names = z.files();
+    names.sort();
+    names
+        .into_iter()
+        .map(|n| {
+            let a = z.array(&n).unwrap_or_else(|e| panic!("{}: {n}: {e}", p.display()));
+            if n == "meta" {
+                let Ok(Json::Object(mut kv)) = loads(&a.to_str().expect("meta")) else { panic!("meta") };
+                kv.retain(|(k, _)| k != "scene");
+                return (n, dumps(&Json::Object(kv), &DumpOptions::scene()).into_bytes());
+            }
+            let mut b = format!("{} {:?} ", a.dtype.name(), a.shape).into_bytes();
+            b.extend(a.data);
+            (n, b)
+        })
+        .collect()
+}
+
+/// Rung V.1: each smoke run packed into an `.iscene` and run from it
+/// (`involve run x.iscene`, which writes `x.isim` beside it) gives the
+/// outputs the folder run gives - `events.csv` to the byte, every npz
+/// member the same array (the metadata's `scene` path aside), summary.md
+/// the same but for the scene's name and the times - and so the
+/// reference's bits.
+#[test]
+fn the_smoke_runs_from_their_iscene_are_the_folder_runs() {
+    let bin = env!("CARGO_BIN_EXE_involve");
+    for r in &runs() {
+        let name = r.file_name().unwrap().to_string_lossy().into_owned();
+        let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("smoke-iscene-{name}"));
+        let folder = d.join("folder");
+        let o = Command::new(bin).arg("run").arg(r.join("scene.json")).arg("--out").arg(&folder).output().unwrap();
+        assert!(o.status.success(), "{name}: {}", String::from_utf8_lossy(&o.stderr));
+        let iscene = d.join(format!("{name}.iscene"));
+        let o = Command::new(bin).arg("pack").arg(r).arg("-o").arg(&iscene).output().unwrap();
+        assert!(o.status.success(), "{name}: {}", String::from_utf8_lossy(&o.stderr));
+        let o = Command::new(bin).arg("run").arg(&iscene).output().unwrap();
+        assert!(o.status.success(), "{name}: {}", String::from_utf8_lossy(&o.stderr));
+        let isim = d.join(format!("{name}.isim"));
+        assert!(String::from_utf8_lossy(&o.stdout).contains(&format!("-> {}", isim.display())), "{name}");
+        let unpacked = d.join("unpacked");
+        let o = Command::new(bin).arg("unpack").arg(&isim).arg("-o").arg(&unpacked).output().unwrap();
+        assert!(o.status.success(), "{name}: {}", String::from_utf8_lossy(&o.stderr));
+        // the .isim carries the .iscene's scene and meshes unchanged
+        let c = involve_container::Container::open(&iscene).unwrap();
+        for m in c.members().iter().skip(1) {
+            assert!(std::fs::read(unpacked.join(m)).unwrap() == c.read(m).unwrap(), "{name}: {m}");
+        }
+        let read = |p: PathBuf| std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+        assert!(read(unpacked.join("events.csv")) == read(folder.join("events.csv")), "{name}: events.csv");
+        assert_eq!(
+            masked_title(&unpacked.join("summary.md")),
+            masked_title(&folder.join("summary.md")),
+            "{name}: summary.md"
+        );
+        let summary = std::fs::read_to_string(unpacked.join("summary.md")).unwrap();
+        assert!(summary.starts_with(&format!("# Involve tendon run: {name}.iscene\n")), "{name}: {summary}");
+        for f in ["tendon.npz", "trajectory.npz"] {
+            assert!(
+                members_but_scene(&unpacked.join(f)) == members_but_scene(&folder.join(f)),
+                "{name}: {f} from the .iscene differs from the folder run's"
+            );
+            // and the reference's, as the folder run's are
+            let (got, want) = (members(&unpacked.join(f)), members(&r.join(f)));
+            assert!(got == want, "{name}: {f} from the .iscene is not the reference's");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+        println!("{name}: the .iscene's run is the folder run's");
+    }
+}

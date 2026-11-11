@@ -1,0 +1,9 @@
+# The packaged extension is out/extension.js, out/serve.js and the
+# manifest: the sources, the tests and the build's tools stay out.
+src/**
+out/test/**
+out/e2e/**
+node_modules/**
+tsconfig.json
+*.vsix
+.gitignore

@@ -32,12 +32,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use involve_container::Container;
 use involve_scene::Scene;
 use involve_scene::json::{DumpOptions, Json, dumps};
 
 use crate::frames::{self, record_bytes};
 use crate::index::{Index, Kind, Run, scene_of};
-use crate::meshes::{DISPLAY_FACES, MeshCache, mtime_ns, stl_face_count};
+use crate::meshes::{DISPLAY_FACES, MeshCache, mtime_ns, stl_face_count, stl_face_count_bytes};
 use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
@@ -156,16 +157,20 @@ impl<K: PartialEq, V: Clone> Lru<K, V> {
 
 type FileKey = (PathBuf, u64, i128);
 
-/// The server's state: the roots, the run index, the loaded trajectories
-/// and scenes, and the mesh cache.
+/// The server's state: the roots, the run index, the loaded trajectories,
+/// scenes and containers, and the mesh cache.
 pub struct App {
     /// The roots, real paths.
     pub roots: Vec<PathBuf>,
     index: Mutex<Index>,
     views: Mutex<Lru<FileKey, Arc<TrajectoryView>>>,
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
+    containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
 }
+
+/// Containers held open (LRU): one open file each.
+pub const CONTAINERS_KEPT: usize = 16;
 
 fn file_key(p: &Path) -> std::io::Result<FileKey> {
     let m = std::fs::metadata(p)?;
@@ -313,6 +318,7 @@ impl App {
             index: Mutex::new(index),
             views: Mutex::new(Lru { items: Vec::new(), cap: VIEWS_KEPT }),
             scenes: Mutex::new(Lru { items: Vec::new(), cap: SCENES_KEPT }),
+            containers: Mutex::new(Lru { items: Vec::new(), cap: CONTAINERS_KEPT }),
             meshes: MeshCache::new(cache_dir),
         }
     }
@@ -385,6 +391,46 @@ impl App {
         }
     }
 
+    /// A container run's container (rung V.1), opened and checked once
+    /// per (path, size, mtime); a container this reader refuses is 422 with
+    /// the reader's message.
+    fn container_of(&self, run: &Run) -> R<Arc<Container>> {
+        let key = file_key(&run.path).map_err(|e| Stop(Reply::detail(422, format!("{}: {e}", text(&run.path)))))?;
+        if let Some(c) = self.containers.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+            return Ok(c);
+        }
+        let c = Container::open(&run.path).map_err(|e| Stop(Reply::detail(422, e.0)))?;
+        self.containers.lock().unwrap_or_else(|e| e.into_inner()).put(key, c.clone());
+        Ok(c)
+    }
+
+    /// One of a run's files beside its trajectory or scene (`events.csv`,
+    /// `summary.md`): the folder's file, checked under the roots, or the
+    /// container's member; None when there is none.
+    fn run_file(&self, r: &Run, name: &str) -> R<Option<Vec<u8>>> {
+        if r.container {
+            let c = self.container_of(r)?;
+            if !c.has(name) {
+                return Ok(None);
+            }
+            return c.read(name).map(Some).map_err(|e| Stop(Reply::detail(500, e.0)));
+        }
+        let p = r.folder.join(name);
+        if !p.exists() {
+            return Ok(None);
+        }
+        check(&p, &self.roots)?;
+        std::fs::read(&p).map(Some).map_err(|e| Stop(Reply::detail(500, e.to_string())))
+    }
+
+    /// Whether a run has the file `name` beside it (or as a member).
+    fn has_file(&self, r: &Run, name: &str) -> R<bool> {
+        if r.container {
+            return Ok(self.container_of(r)?.has(name));
+        }
+        Ok(r.folder.join(name).exists())
+    }
+
     fn view_of(&self, run: &Run) -> R<Arc<TrajectoryView>> {
         if run.kind != Kind::Trajectory {
             return Err(Stop(Reply::detail(404, format!("{}: a scene alone, no frames", run.id))));
@@ -393,7 +439,13 @@ impl App {
         if let Some(v) = self.views.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
             return Ok(v);
         }
-        let v = Arc::new(TrajectoryView::open(&run.path)?);
+        let v = if run.container {
+            let c = self.container_of(run)?;
+            let bytes = c.read(crate::index::TRAJECTORY).map_err(|e| Stop(Reply::detail(422, e.0)))?;
+            Arc::new(TrajectoryView::open_bytes(Arc::new(bytes), Path::new(&c.label(crate::index::TRAJECTORY)))?)
+        } else {
+            Arc::new(TrajectoryView::open(&run.path)?)
+        };
         self.views.lock().unwrap_or_else(|e| e.into_inner()).put(key, v.clone());
         Ok(v)
     }
@@ -413,25 +465,25 @@ impl App {
     }
 
     fn scene_of(&self, run: &Run) -> R<Option<Arc<Scene>>> {
+        if run.container {
+            let key = file_key(&run.path).map_err(|e| Stop(Reply::detail(422, format!("{}: {e}", text(&run.path)))))?;
+            if let Some(s) = self.scenes.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+                return Ok(Some(s));
+            }
+            let sc = Arc::new(self.container_of(run)?.scene().map_err(|e| Stop(Reply::detail(422, e.0)))?);
+            self.scenes.lock().unwrap_or_else(|e| e.into_inner()).put(key, sc.clone());
+            return Ok(Some(sc));
+        }
         match scene_of(&self.roots, run, None)? {
             None => Ok(None),
             Some(p) => Ok(Some(self.load_scene(&p)?)),
         }
     }
 
-    /// `/api/runs`.
+    /// `/api/runs` (each scene shown under its run's root: the index's
+    /// listing makes it relative).
     fn runs(&self) -> Reply {
-        let mut list = self.lock_index().listing();
-        for r in list.iter_mut() {
-            let Json::Object(o) = r else { continue };
-            let root = o.iter().find(|(k, _)| k == "root").and_then(|(_, v)| v.as_str()).map(PathBuf::from);
-            if let (Some(root), Some((_, Json::Str(s)))) = (root, o.iter_mut().find(|(k, _)| k == "scene"))
-                && !s.is_empty()
-            {
-                // every listed scene is under a root: shown under its run's
-                *s = relpath(Path::new(s.as_str()), &root);
-            }
-        }
+        let list = self.lock_index().listing();
         let roots = self.roots.iter().map(|r| Json::Str(text(r))).collect();
         Reply::json(200, &Json::Object(vec![("roots".into(), Json::Array(roots)), ("runs".into(), Json::Array(list))]))
     }
@@ -471,7 +523,20 @@ impl App {
             let bd = doc_bodies.get(i).cloned().unwrap_or(Json::Null);
             let field = |k: &str| bd.get(k).cloned().unwrap_or(Json::Null);
             let mut mesh = Json::Null;
-            if let Some(mp) = sc.mesh_path(b)
+            if let (Some(ms), Some(name)) = (&sc.members, &b.mesh)
+                && ms.0.has(name)
+            {
+                // a container's member (rung V.1): inside the container,
+                // which is under a root
+                let bytes = ms.0.read(name).map_err(|e| Stop(Reply::detail(500, e)))?;
+                let faces = stl_face_count_bytes(&bytes, Path::new(&ms.label(name)))
+                    .map_err(|e| Stop(Reply::detail(500, e.0)))?;
+                mesh = Json::Object(vec![
+                    ("url".into(), Json::Str(format!("/api/mesh?run={}&body={}", r.id, b.name))),
+                    ("faces".into(), Json::Int(faces as i64)),
+                    ("display_faces".into(), Json::Int(DISPLAY_FACES as i64)),
+                ]);
+            } else if let Some(mp) = sc.mesh_path(b)
                 && mp.is_file()
             {
                 mesh = match check(&mp, &self.roots) {
@@ -596,7 +661,12 @@ impl App {
         let t: &[f64] = v.as_ref().map_or(&[], |v| &v.t);
         let rec = record_bytes(bodies.len(), &ppc);
         let scenario = doc.get("scenario").cloned().unwrap_or(Json::Null);
-        let scene_rel = relpath(sc.path.as_deref().unwrap_or(Path::new("")), &r.root);
+        let scene_rel = if r.container {
+            relpath(&r.unpacked_scene(), &r.base)
+        } else {
+            relpath(sc.path.as_deref().unwrap_or(Path::new("")), &r.root)
+        };
+        let (has_events, has_summary) = (self.has_file(&r, "events.csv")?, self.has_file(&r, "summary.md")?);
         let id = r.id.clone();
         let out = Json::Object(vec![
             ("id".into(), Json::Str(id.clone())),
@@ -652,10 +722,10 @@ impl App {
                 "events".into(),
                 Json::Object(vec![
                     ("url".into(), Json::Str(format!("/api/events?run={id}"))),
-                    ("present".into(), Json::Bool(r.folder.join("events.csv").exists())),
+                    ("present".into(), Json::Bool(has_events)),
                 ]),
             ),
-            ("summary_md".into(), Json::Bool(r.folder.join("summary.md").exists())),
+            ("summary_md".into(), Json::Bool(has_summary)),
         ]);
         Ok(Reply::json(200, &out))
     }
@@ -704,11 +774,19 @@ impl App {
         let Some(b) = sc.body(body) else {
             return Err(Stop(Reply::detail(404, format!("no body {}", str_repr(body)))));
         };
-        let mp = match sc.mesh_path(b) {
-            Some(mp) if mp.is_file() => mp,
-            _ => return Err(Stop(Reply::detail(404, format!("body {body}: no mesh")))),
+        let served = if let (Some(ms), Some(name)) = (&sc.members, &b.mesh) {
+            if !ms.0.has(name) {
+                return Err(Stop(Reply::detail(404, format!("body {body}: no mesh"))));
+            }
+            self.meshes.member_bytes(&r.path, name, faces, || ms.0.read(name))
+        } else {
+            let mp = match sc.mesh_path(b) {
+                Some(mp) if mp.is_file() => mp,
+                _ => return Err(Stop(Reply::detail(404, format!("body {body}: no mesh")))),
+            };
+            self.meshes.mesh_bytes(&mp, &self.roots, faces)?
         };
-        let (buf, nf) = self.meshes.mesh_bytes(&mp, &self.roots, faces)?.map_err(|e| Stop(Reply::detail(500, e.0)))?;
+        let (buf, nf) = served.map_err(|e| Stop(Reply::detail(500, e.0)))?;
         Ok(Reply { status: 200, content_type: OCTET.into(), headers: Vec::new(), body: buf }
             .header("x-involve-faces", nf.to_string())
             .header("cache-control", "max-age=3600"))
@@ -716,8 +794,7 @@ impl App {
 
     /// `/api/events`.
     fn events(&self, r: Run) -> R<Reply> {
-        let p = r.folder.join("events.csv");
-        if !p.exists() {
+        if !self.has_file(&r, "events.csv")? {
             return Ok(Reply::json(200, &Json::Object(vec![("events".into(), Json::Array(Vec::new()))])));
         }
         let sc = self.scene_of(&r)?;
@@ -726,8 +803,7 @@ impl App {
         // a tendon event's cable part stays in `where`; ported as it is)
         let cables: Vec<String> = sc.as_ref().map_or(Vec::new(), |s| s.cables.iter().map(|c| c.name.clone()).collect());
         let bodies: Vec<String> = sc.as_ref().map_or(Vec::new(), |s| s.bodies.iter().map(|b| b.name.clone()).collect());
-        check(&p, &self.roots)?;
-        let txt = std::fs::read(&p).map_err(|e| Stop(Reply::detail(500, e.to_string())))?;
+        let txt = self.run_file(&r, "events.csv")?.unwrap_or_default();
         let txt = String::from_utf8(txt)
             .map_err(|_| Stop(Reply::new(500, "text/plain; charset=utf-8", b"Internal Server Error".to_vec())))?;
         let ev = crate::events::read_events(&txt, &cables, &bodies)
@@ -738,12 +814,9 @@ impl App {
     /// `/api/summary`: summary.md as text, its line ends made `\n` as
     /// Python's text-mode read makes them.
     fn summary(&self, r: Run) -> R<Reply> {
-        let p = r.folder.join("summary.md");
-        if !p.exists() {
+        let Some(txt) = self.run_file(&r, "summary.md")? else {
             return Err(Stop(Reply::detail(404, "no summary.md")));
-        }
-        check(&p, &self.roots)?;
-        let txt = std::fs::read(&p).map_err(|e| Stop(Reply::detail(500, e.to_string())))?;
+        };
         let txt = String::from_utf8(txt)
             .map_err(|_| Stop(Reply::new(500, "text/plain; charset=utf-8", b"Internal Server Error".to_vec())))?;
         let txt = txt.replace("\r\n", "\n").replace('\r', "\n");

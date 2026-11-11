@@ -27,6 +27,8 @@ involve-viewer.workspace = true
 involve-geom.workspace = true
 # Where the reference set is (rung V.0: one helper for every test).
 involve-testkit.workspace = true
+# The one-file formats (rung V.1): the tests pack scenes and read .isim files.
+involve-container.workspace = true
 
 [features]
 default = ["gpu"]

@@ -55,13 +55,18 @@ fn binary_count(path: &Path) -> Result<Option<usize>, MeshError> {
     let mut f = std::fs::File::open(path).map_err(|e| MeshError(format!("{}: {e}", path.display())))?;
     let mut head = Vec::with_capacity(STL_HEADER + 4);
     (&mut f).take((STL_HEADER + 4) as u64).read_to_end(&mut head).map_err(|e| MeshError(e.to_string()))?;
-    if head.len() == STL_HEADER + 4 {
-        let n = u32::from_le_bytes(head[STL_HEADER..].try_into().unwrap()) as usize;
-        if STL_HEADER + 4 + n * STL_RECORD == size {
-            return Ok(Some(n));
+    Ok(binary_count_of(&head, size))
+}
+
+/// [`binary_count`] from the file's first bytes and its size.
+fn binary_count_of(head: &[u8], size: usize) -> Option<usize> {
+    if head.len() >= STL_HEADER + 4 {
+        let n = u32::from_le_bytes(head[STL_HEADER..STL_HEADER + 4].try_into().unwrap()) as usize;
+        if (n as u128) * (STL_RECORD as u128) + (STL_HEADER as u128) + 4 == size as u128 {
+            return Some(n);
         }
     }
-    Ok(None)
+    None
 }
 
 /// The face count of an STL without reading it all (`stl_face_count`):
@@ -70,6 +75,15 @@ pub fn stl_face_count(path: &Path) -> Result<usize, MeshError> {
     match binary_count(path)? {
         Some(n) => Ok(n),
         None => Ok(read_stl(path)?.1.len()),
+    }
+}
+
+/// [`stl_face_count`] of an STL held in memory (a container's member,
+/// rung V.1), `label` naming it in a message.
+pub fn stl_face_count_bytes(bytes: &[u8], label: &Path) -> Result<usize, MeshError> {
+    match binary_count_of(bytes, bytes.len()) {
+        Some(n) => Ok(n),
+        None => Ok(read_stl_bytes(bytes, label)?.1.len()),
     }
 }
 
@@ -112,7 +126,13 @@ type Memory = (HashMap<String, (Arc<Vec<u8>>, u64)>, u64, u64);
 /// `read_stl`: (vertices [nv][3] float32, faces [nf][3] u32), welded.
 pub fn read_stl(path: &Path) -> Result<TriMesh, MeshError> {
     let bytes = std::fs::read(path).map_err(|e| MeshError(format!("{}: {e}", path.display())))?;
-    let tri: Vec<[f32; 3]> = match binary_count(path)? {
+    read_stl_bytes(&bytes, path)
+}
+
+/// [`read_stl`] of an STL's bytes (a file's, or a container's member read
+/// into memory, rung V.1), `path` naming it in a message.
+pub fn read_stl_bytes(bytes: &[u8], path: &Path) -> Result<TriMesh, MeshError> {
+    let tri: Vec<[f32; 3]> = match binary_count_of(bytes, bytes.len()) {
         Some(n) => {
             let mut t = Vec::with_capacity(3 * n);
             for r in 0..n {
@@ -125,7 +145,7 @@ pub fn read_stl(path: &Path) -> Result<TriMesh, MeshError> {
             }
             t
         }
-        None => ascii_triangles(path, &bytes)?,
+        None => ascii_triangles(path, bytes)?,
     };
     Ok(weld(&tri))
 }
@@ -276,6 +296,33 @@ impl MeshCache {
             Err(e) => return Ok(Err(MeshError(format!("{}: {e}", path.display())))),
         };
         let k = format!("{}|{}|{}|{}", text(&real(path)), st.len(), mtime_ns(&st), budget);
+        Ok(self.serve(&k, budget, || read_stl(path)))
+    }
+
+    /// [`MeshCache::mesh_bytes`] of a container's member (rung V.1): the
+    /// container at `file` (under a root: it is a run the index found),
+    /// the member `name`, its bytes read by `bytes` only when no cache has
+    /// the level.  Keyed on the container's real path, size and mtime and
+    /// the member's name, so a re-packed file is never served stale.
+    pub fn member_bytes(
+        &self,
+        file: &Path,
+        name: &str,
+        budget: usize,
+        bytes: impl FnOnce() -> Result<Vec<u8>, String>,
+    ) -> Served {
+        let st = match std::fs::metadata(file) {
+            Ok(m) => m,
+            Err(e) => return Err(MeshError(format!("{}: {e}", file.display()))),
+        };
+        let k = format!("{}[{name}]|{}|{}|{}", text(&real(file)), st.len(), mtime_ns(&st), budget);
+        let label = PathBuf::from(format!("{}[{name}]", file.display()));
+        self.serve(&k, budget, || read_stl_bytes(&bytes().map_err(MeshError)?, &label))
+    }
+
+    /// The level `budget` of the mesh `load` reads, under the cache key `k`.
+    fn serve(&self, k: &str, budget: usize, load: impl FnOnce() -> Result<TriMesh, MeshError>) -> Served {
+        let k = k.to_string();
         let faces_of = |b: &[u8]| u32::from_le_bytes(b[8..12].try_into().unwrap()) as usize;
         let lock = {
             let mut l = self.locks.lock().unwrap_or_else(|e| e.into_inner());
@@ -284,7 +331,7 @@ impl MeshCache {
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(b) = self.mem_get(&k) {
             let n = faces_of(&b);
-            return Ok(Ok((b, n)));
+            return Ok((b, n));
         }
         let cpath = self.dir.as_ref().map(|d| d.join(format!("{:016x}.ivm", fnv64(&k))));
         if let Some(cp) = &cpath
@@ -294,12 +341,9 @@ impl MeshCache {
             let b = Arc::new(b);
             self.mem_put(&k, b.clone());
             let n = faces_of(&b);
-            return Ok(Ok((b, n)));
+            return Ok((b, n));
         }
-        let (v, f) = match read_stl(path) {
-            Ok(m) => m,
-            Err(e) => return Ok(Err(e)),
-        };
+        let (v, f) = load()?;
         let (v, f) = at_budget(v, f, budget);
         let buf = Arc::new(encode(&v, &f));
         if let Some(cp) = &cpath {
@@ -311,7 +355,7 @@ impl MeshCache {
             }
         }
         self.mem_put(&k, buf.clone());
-        Ok(Ok((buf, f.len())))
+        Ok((buf, f.len()))
     }
 }
 

@@ -16,6 +16,7 @@ members = [
     "crates/monitors",
     "crates/output",
     "crates/viewer",
+    "crates/container",
     "crates/cli",
     "crates/involve",
     "crates/testkit",
@@ -46,6 +47,8 @@ involve-tendon = { path = "crates/tendon" }
 involve-monitors = { path = "crates/monitors" }
 involve-output = { path = "crates/output" }
 involve-viewer = { path = "crates/viewer" }
+# The one-file formats, .iscene and .isim (rung V.1).
+involve-container = { path = "crates/container" }
 # default-features off here so the binary's own `gpu` feature decides
 # whether the GPU probe (wgpu) is built in (rung R.8; on by default there).
 involve-cli = { path = "crates/cli", default-features = false }

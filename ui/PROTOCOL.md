@@ -14,6 +14,17 @@ a file a scene names outside every root (a mesh at `../../x.stl`) is 403;
 a run whose scene or trajectory this server's reader refuses (a newer format
 version, a corrupt file) is 422 with the reader's message as `detail`.
 
+A root is a folder or one container file (`.isim`, `.iscene`; the
+`involve-container` crate specifies them). A container is listed as the
+folder it unpacks to: its `name` is its path under the root without the
+extension, its `scene` that name with `/scene.json`; its id is
+`<root number>/<path of the container file>` (for a root that is a
+container, the file's name: `0/arm.isim`). Every endpoint answers for a
+container's members as for the loose files: a mesh is read from
+`meshes/` inside the file, and cached keyed on the container's real path,
+size, mtime, the member's name and the budget. Hidden files are not
+listed.
+
 ## Endpoints
 
 | Request | Answer |

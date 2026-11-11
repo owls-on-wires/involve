@@ -14,6 +14,8 @@
 //!   joints, settings).
 //! - [`guides`]: a body's analytic patches as data (their geometry is the
 //!   `geom` crate's, rung R.2).
+//! - [`members`]: a scene read from inside a container (`.iscene`,
+//!   `.isim`): its meshes are the container's members, read from memory.
 //! - [`stl`]: binary and ASCII STL into an indexed mesh with trimesh's
 //!   vertex merge, so the arrays equal those `proximity.MeshQuery` is built
 //!   from.
@@ -33,6 +35,7 @@
 pub mod error;
 pub mod guides;
 pub mod json;
+pub mod members;
 mod model;
 mod normalize;
 mod read;
@@ -40,6 +43,7 @@ pub mod stl;
 pub mod tendons;
 
 pub use error::SceneError;
+pub use members::{MemberSource, Members};
 pub use model::{
     Acknowledged, Body, Cable, CablePretension, Drive, DriveKind, Friction, KINDS, Kind, Load, MODES, Mode,
     MotorCurrent, Scenario, Scene, SolverSettings, Stop, absolute,

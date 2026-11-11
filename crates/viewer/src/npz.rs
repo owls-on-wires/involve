@@ -7,8 +7,9 @@
 //! see it.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Seek};
 use std::path::Path;
+use std::sync::Arc;
 
 /// An element type the viewer reads (`descr`, little-endian or
 /// byte-order-free).  A big-endian array is not the dtype the trajectory
@@ -138,9 +139,25 @@ impl Array {
     }
 }
 
+/// What an npz is read from: a file, or bytes in memory (a container's
+/// member, rung V.1: read through the container's zip reader, never
+/// extracted).
+trait Source: Read + Seek + Send {}
+impl<T: Read + Seek + Send> Source for T {}
+
+/// Shared bytes as a reader's buffer.
+#[derive(Clone)]
+pub struct Shared(pub Arc<Vec<u8>>);
+
+impl AsRef<[u8]> for Shared {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 /// An open `.npz` file.
 pub struct Npz {
-    zip: zip::ZipArchive<File>,
+    zip: zip::ZipArchive<Box<dyn Source>>,
 }
 
 /// Why a file could not be read as an npz or a member as an npy array.
@@ -157,7 +174,16 @@ impl Npz {
     /// Opens `path` (`np.load` of an npz: the zip's directory only).
     pub fn open(path: &Path) -> Result<Npz, NpzError> {
         let f = File::open(path).map_err(|e| NpzError(format!("{}: {e}", path.display())))?;
-        let zip = zip::ZipArchive::new(f).map_err(|e| NpzError(format!("{}: not an npz ({e})", path.display())))?;
+        let zip = zip::ZipArchive::new(Box::new(f) as Box<dyn Source>)
+            .map_err(|e| NpzError(format!("{}: not an npz ({e})", path.display())))?;
+        Ok(Npz { zip })
+    }
+
+    /// Opens an npz held in memory (`label` names it in a message).
+    pub fn from_bytes(bytes: Shared, label: &Path) -> Result<Npz, NpzError> {
+        let r = std::io::Cursor::new(bytes);
+        let zip = zip::ZipArchive::new(Box::new(r) as Box<dyn Source>)
+            .map_err(|e| NpzError(format!("{}: not an npz ({e})", label.display())))?;
         Ok(Npz { zip })
     }
 

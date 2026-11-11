@@ -1,0 +1,72 @@
+# Involve for VS Code
+
+Opens Involve's one-file runs and scenes in the Involve viewer, inside the
+editor: double-click an `.isim` (a run: the scene, its meshes and the run's
+outputs) or an `.iscene` (a scene and its meshes) in the explorer and the
+viewer shows the bodies in 3-D, the cords coloured by tension and the
+timeline with the run's events.
+
+It is a read-only custom editor (`involve.viewer`). On open it starts
+`involve serve --port 0 --root FILE` - the file as the server's only root,
+on a free loopback port - waits for the address the server prints, and
+shows the web app the binary carries in a webview. Every editor open on one
+file shares its server; the server stops when the last one closes. In a
+browser-based editor (code-server) the webview reaches the server through
+the editor's port proxy (`vscode.env.asExternalUri`).
+
+## Settings
+
+- `involve.path`: the `involve` binary. Empty (the default): `involve` on
+  the `PATH`, else `target/release/involve` in a workspace folder or a
+  folder directly below one (a built checkout of Involve).
+- `involve.startTimeout`: seconds to wait for the server's address (30).
+
+The server's output goes to the "Involve" output channel.
+
+## Build and install
+
+With Node.js (the workspace's nix one):
+
+```
+npm ci
+npm run compile          # tsc: src/ -> out/
+npm test                 # unit tests; INVOLVE_BIN and INVOLVE_ISIM add a real server's
+npm run package          # vsce: involve-viewer.vsix
+code --install-extension involve-viewer.vsix         # VS Code
+code-server --install-extension involve-viewer.vsix  # code-server
+```
+
+The custom editor's `priority` is `default`, so an `.isim` or `.iscene`
+opens in the viewer without any setting; to make it explicit (as the
+workspace this was built in does for Serenity's `*.glb`), add to
+`.vscode/settings.json`:
+
+```json
+"workbench.editorAssociations": { "*.isim": "involve.viewer", "*.iscene": "involve.viewer" }
+```
+
+`npm run e2e` (`out/e2e/code-server.js`) starts a code-server of its own
+(`CODE_SERVER_BIN`; a fresh profile, workspace trust off, only this
+extension, linked from where it is installed) on a free port, drives it in
+headless Chromium (`CHROMIUM_PATH`): it walks the explorer to `ISIM` (a
+path under the workspace), opens it with a double click, waits for the
+viewer to draw it - every frame and mesh in - and saves a screenshot
+(`SHOT`).
+
+## What works and what does not
+
+Checked 2026-11-11 against code-server 4.x (VS Code 1.109) on Linux, with
+the extension installed from the `.vsix`:
+
+- works: an `.isim` (a run with frames, events, cords) and an `.iscene`
+  (a scene alone) open from the explorer by double click and draw in the
+  webview, through code-server's `/proxy/PORT/` (`npm run e2e`, 19 s from
+  the double click to a drawn run, most of it the editor starting);
+- works: the server is shared by the editors open on one file and stops
+  with the last;
+- not tried: desktop VS Code (there the webview reaches `127.0.0.1`
+  through `asExternalUri`'s port mapping, the documented path), Windows and
+  macOS, VS Code's remote modes other than code-server;
+- not built: the Marketplace (the package is local, publisher `involve`);
+  a view of a folder of runs (`involve view DIR` does that in the
+  browser); live reload when the file changes (close and reopen).

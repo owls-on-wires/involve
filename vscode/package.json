@@ -1,0 +1,78 @@
+{
+  "name": "involve-viewer",
+  "displayName": "Involve",
+  "description": "Opens Involve's one-file runs and scenes (.isim, .iscene) in the Involve viewer: the bodies in 3-D, the cords coloured by tension, the timeline with the events.",
+  "version": "0.1.0",
+  "publisher": "involve",
+  "license": "Apache-2.0",
+  "private": true,
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Visualization"
+  ],
+  "activationEvents": [],
+  "main": "./out/extension.js",
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "involve.viewer",
+        "displayName": "Involve viewer",
+        "selector": [
+          {
+            "filenamePattern": "*.isim"
+          },
+          {
+            "filenamePattern": "*.iscene"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "involve.openViewer",
+        "title": "Open in the Involve viewer"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "involve.openViewer",
+          "when": "resourceExtname =~ /^\\.(isim|iscene)$/",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Involve",
+      "properties": {
+        "involve.path": {
+          "type": "string",
+          "default": "",
+          "description": "The involve binary. Empty: `involve` on the PATH, else target/release/involve in a workspace folder or one level below it (an Involve checkout)."
+        },
+        "involve.startTimeout": {
+          "type": "number",
+          "default": 30,
+          "description": "Seconds to wait for `involve serve` to print the address it serves."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "test": "node --test out/test/serve.test.js",
+    "package": "vsce package --skip-license --allow-missing-repository --out involve-viewer.vsix",
+    "e2e": "node out/e2e/code-server.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.9.0",
+    "@types/vscode": "1.85.0",
+    "@vscode/vsce": "3.2.1",
+    "typescript": "5.6.3"
+  }
+}

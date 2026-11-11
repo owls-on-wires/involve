@@ -31,7 +31,6 @@
 //! more thing to keep in step.
 
 use std::f64::consts::PI;
-use std::path::PathBuf;
 
 use involve_geom::mesh::MeshQuery;
 use involve_geom::num::{V3, add, cross, dot, norm, np_linspace, pairwise_sum, py_max, py_min, py_round, scale, sub};
@@ -66,8 +65,11 @@ pub enum Refusal {
     GuideOffMesh,
 }
 
-fn load_mesh(path: &PathBuf) -> Result<involve_scene::stl::Mesh, CheckError> {
-    involve_scene::stl::load_stl(path).map_err(|e| CheckError(format!("{}: {e}", path.display())))
+/// A body's mesh read (its file, or its container's member: rung V.1),
+/// the error naming it; None for a body without a mesh.
+fn load_mesh(scene: &Scene, b: &involve_scene::Body) -> Option<Result<involve_scene::stl::Mesh, CheckError>> {
+    let label = scene.mesh_label(b)?;
+    Some(scene.load_mesh(b)?.map_err(|e| CheckError(format!("{label}: {e}"))))
 }
 
 /// `proximity.rotate_rows(q, V)`: each row rotated by the quaternion
@@ -183,11 +185,11 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
     // not read stops the check there, cables or none
     let mut paths = Vec::new();
     for b in &scene.bodies {
-        if let Some(p) = scene.mesh_path(b) {
-            if !p.exists() {
-                return Err(CheckError(format!("body {}: its mesh {} does not exist", b.name, p.display())));
+        if let Some(label) = scene.mesh_label(b) {
+            if !scene.mesh_exists(b) {
+                return Err(CheckError(format!("body {}: its mesh {label} does not exist", b.name)));
             }
-            paths.push((b, p));
+            paths.push(b);
         }
     }
     let mut events = Vec::new();
@@ -196,8 +198,9 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
     }
     let tol = scene.solver.penetration_target;
     let mut meshes = Vec::new();
-    for (b, p) in paths {
-        let m = load_mesh(&p)?;
+    for b in paths {
+        let Some(m) = load_mesh(scene, b) else { continue };
+        let m = m?;
         let v: Vec<V3> = rotate_rows(b.quaternion, &m.vertices).into_iter().map(|x| add(x, b.position)).collect();
         meshes.push((b.name.clone(), MeshQuery::new(v, m.faces)));
     }
@@ -796,10 +799,8 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
         if b.guides.is_empty() {
             continue;
         }
-        let path = scene
-            .mesh_path(b)
-            .ok_or_else(|| CheckError(format!("guides_on_mesh: body {} has guides but no mesh", b.name)))?;
-        let m = load_mesh(&path)?;
+        let m = load_mesh(scene, b)
+            .ok_or_else(|| CheckError(format!("guides_on_mesh: body {} has guides but no mesh", b.name)))??;
         let mq = MeshQuery::from_arrays(&m.vertices, &m.faces);
         let vf = VertexFaces::new(mq.vertices.len(), &mq.faces);
         for (i, g) in b.guides.iter().enumerate() {
