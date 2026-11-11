@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Involve Viewer</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <div id="view"></div>
+
+    <div id="components" class="panel">
+      <h3>Bodies</h3>
+      <div id="bodyList"></div>
+      <h3 class="sub">Cables</h3>
+      <div id="cableList"></div>
+    </div>
+
+    <div id="controls" class="panel">
+      <label class="row">Run
+        <input id="runFilter" type="text" placeholder="filter" spellcheck="false" />
+      </label>
+      <select id="runSelect" aria-label="Run"></select>
+      <div class="row">
+        <label for="clipMode">Section</label>
+        <select id="clipMode">
+          <option value="off">off</option>
+          <option value="lengthwise">lengthwise (along the blade axis)</option>
+          <option value="across">across the blade axis</option>
+        </select>
+      </div>
+      <div class="row clipOnly"><label for="clipAngle">turn</label><input id="clipAngle" type="range" min="0" max="180" step="1" value="0" /><span id="clipAngleVal" class="val"></span></div>
+      <div class="row clipOnly"><label for="clipOffset">move</label><input id="clipOffset" type="range" min="-1" max="1" step="0.01" value="0" /><span id="clipOffsetVal" class="val"></span></div>
+      <div class="row"><label for="thickness">cable width</label><input id="thickness" type="range" min="1" max="8" step="0.5" value="1" /><span id="thicknessVal" class="val"></span></div>
+      <div class="row"><label for="detail">mesh detail</label><select id="detail" title="faces a body is drawn with (the server decimates)"></select></div>
+      <label class="row"><input id="edges" type="checkbox" checked /> edges</label>
+      <button id="home">Reset view</button>
+      <div id="legend"></div>
+      <div id="eventsBox"><h3 class="sub">Events <span id="eventCount"></span></h3><div id="eventList"></div></div>
+    </div>
+
+    <div id="info" class="panel"></div>
+    <div id="status" class="panel" hidden></div>
+    <div id="tooltip" hidden></div>
+
+    <div id="timeline" class="panel">
+      <div class="buttons">
+        <button id="first" title="first frame (Home)">|&#9664;</button>
+        <button id="back" title="one frame back (Left arrow; Shift: 10)">&#9664;|</button>
+        <button id="play" title="play / pause (Space)">&#9654;</button>
+        <button id="fwd" title="one frame forward (Right arrow; Shift: 10)">|&#9654;</button>
+        <button id="last" title="last frame (End)">&#9654;|</button>
+        <select id="speed" title="playback speed" aria-label="Playback speed"></select>
+        <span id="clock"></span>
+      </div>
+      <div id="track" title="click or drag to scrub">
+        <div id="loaded"></div>
+        <div id="eventMarks"></div>
+        <div id="playhead"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

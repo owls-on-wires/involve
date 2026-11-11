@@ -1,0 +1,24 @@
+{
+  "name": "involve-ui-app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Involve run viewer: bodies in 3-D, cables coloured by tension, a frame-by-frame timeline.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "cd ../.. && python3 -m pytest ui/tests/test_e2e.py -s"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.9.0",
+    "@types/three": "0.160.0",
+    "typescript": "5.6.3",
+    "vite": "5.4.11",
+    "vitest": "2.1.8"
+  }
+}
