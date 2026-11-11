@@ -278,11 +278,18 @@ pub fn bug_report(message: &str, location: &str, args: &[String]) -> String {
 /// Installs the panic hook (rung V.2): a panic is a bug, and the hook
 /// says so on stderr ([`bug_report`]) and ends the process with
 /// [`EXIT_BUG`] (70), whatever thread it was on (a run on a pool thread
-/// included).  On a viewer thread answering a request the report is
+/// included), but the GPU probe's ([`gpu::in_probe`]): there a driver's
+/// panic unwinds to the probe, which reports "none".  On a viewer thread answering a request the report is
 /// printed and the panic unwinds to the request's boundary, which answers
 /// 500 and serves on ([`involve_viewer::server::in_handler`]).
 pub fn install_panic_hook() {
     std::panic::set_hook(Box::new(|info| {
+        // the GPU probe's thread: a driver's panic (code Involve does not
+        // own) unwinds to the probe's boundary, which reports "none" with
+        // its message; no bug report (GOAL.md, ruling during V.2)
+        if gpu::in_probe() {
+            return;
+        }
         let payload = info.payload();
         let message = payload
             .downcast_ref::<&str>()

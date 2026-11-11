@@ -154,6 +154,18 @@ impl From<TrajectoryError> for Stop {
 
 type R<T> = Result<T, Stop>;
 
+/// A frame record's size ([`record_bytes`]) or the refusal of a trajectory
+/// whose bodies and cables add up to a record no `usize` holds (rung V.2:
+/// sized from the file's word, and divided by).  A size it returns is never
+/// 0.
+fn sized(rec: Option<usize>, file: &str) -> R<usize> {
+    rec.filter(|&b| b > 0).ok_or_else(|| {
+        Stop::from(TrajectoryError(format!(
+            "{file}: the bodies and cables of the meta make a frame record larger than any file holds"
+        )))
+    })
+}
+
 /// A small least-recently-used map.
 struct Lru<K, V> {
     items: Vec<(K, V)>,
@@ -859,7 +871,11 @@ impl App {
             ]));
         }
         let t: &[f64] = v.as_ref().map_or(&[], |v| &v.t);
-        let rec = record_bytes(bodies.len(), &ppc);
+        let rec = sized(
+            record_bytes(bodies.len(), &ppc),
+            &v.as_ref()
+                .map_or_else(|| r.id.clone(), |v| v.path.display().to_string()),
+        )?;
         let scenario = doc.get("scenario").cloned().unwrap_or(Json::Null);
         let scene_rel = if r.container {
             relpath(&r.unpacked_scene(), &r.base)
@@ -967,7 +983,7 @@ impl App {
             )));
         }
         let ppc: Vec<usize> = v.cables.iter().map(|(s, e)| e.saturating_sub(*s)).collect();
-        let rec = record_bytes(v.nb, &ppc);
+        let rec = sized(record_bytes(v.nb, &ppc), &v.path.display().to_string())?;
         let limit = (MAX_CHUNK_BYTES / rec).max(1);
         let count = count.unwrap_or((CHUNK_BYTES / rec).max(1)).min(limit);
         let buf = frames::encode_chunk(&v, start, count)?;

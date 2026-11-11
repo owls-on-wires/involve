@@ -119,8 +119,9 @@ impl Server {
 }
 
 /// Answers one request.  A panic in the answer is a bug (no input is meant
-/// to reach one: GOAL.md rung V.2), and it is caught here, the one
-/// `catch_unwind` in Involve: the guide's rule is to let a panic end the
+/// to reach one: GOAL.md rung V.2), and it is caught here, one of
+/// Involve's two `catch_unwind`s (the other the GPU probe's, around a
+/// driver; GOAL.md, ruling during V.2): the guide's rule is to let a panic end the
 /// process, and this boundary is the exception it allows, defense in depth
 /// for a long-running server, so one bad request answers 500 (the hook
 /// having printed the report on stderr) and the others go on.  The state

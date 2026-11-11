@@ -249,13 +249,18 @@ impl TrajectoryView {
                 }
             }
         }
-        // saturating: the ranges are the meta's word (a forged one must not
-        // overflow the sum, rung V.2); each range must lie within the total,
-        // or a frame's slices would run past the fields their shape is
-        // checked against
-        let n = cables.iter().fold(0usize, |acc, (s, e)| {
-            acc.saturating_add(e.saturating_sub(*s))
-        });
+        // checked: the ranges are the meta's word, and a forged one must not
+        // overflow the sum (rung V.2); each range must lie within the total
+        let n = cables
+            .iter()
+            .try_fold(0usize, |acc, (s, e)| acc.checked_add(e.saturating_sub(*s)))
+            .ok_or_else(|| {
+                TrajectoryError(format!(
+                    "{}: the cables' particle ranges in the meta add up to more particles than any \
+                     file holds",
+                    path.display()
+                ))
+            })?;
         if let Some((k, (s, e))) = cables
             .iter()
             .enumerate()
@@ -265,6 +270,30 @@ impl TrajectoryView {
                 "{}: cable {k}'s particle range {s}..{e} in the meta is not within its {n} particles",
                 path.display()
             )));
+        }
+        // ... and the total must be the particle count the particle fields'
+        // shapes hold, read from their headers now: the frames are sized
+        // from the meta's ranges (`record_bytes`) before a field is loaded,
+        // so a meta that claims more particles than the file has must be
+        // refused here, by name (rung V.2's third pass: a forged
+        // cables[0].end of 2^62 overflowed the record size).  A field that
+        // is missing or whose header cannot be read is left to its own load
+        // ([`TrajectoryView::field`]), which refuses it with its message.
+        let mut z = open(&src, path)?;
+        for k in ["x", "tension", "ctype"] {
+            if !z.has(k) {
+                continue;
+            }
+            if let Ok((dtype, shape)) = z.header(k)
+                && shape.get(1) != Some(&n)
+            {
+                return Err(TrajectoryError(format!(
+                    "{}: field {k} is {} {}: not the {n} particles of the meta's cables",
+                    path.display(),
+                    dtype.name(),
+                    fmt_shape(&shape)
+                )));
+            }
         }
         Ok(TrajectoryView {
             path: path.to_path_buf(),
@@ -324,19 +353,6 @@ impl TrajectoryView {
         let a = z
             .array(k)
             .map_err(|e| TrajectoryError(format!("{}: {e}", self.path.display())))?;
-        let fmt_shape = |s: &[usize]| {
-            if s.len() == 1 {
-                format!("({},)", s[0])
-            } else {
-                format!(
-                    "({})",
-                    s.iter()
-                        .map(std::string::ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )
-            }
-        };
         if a.dtype != dt
             || a.shape.len() != shape.len() + 1
             || a.shape[1..] != shape[..]
@@ -402,6 +418,20 @@ impl TrajectoryView {
         }
         // Python's max(per, default=0.0)
         Ok((if per.is_empty() { 0.0 } else { first_max(&per) }, per))
+    }
+}
+
+/// A shape as Python prints a tuple: `(3,)`, `(2, 3)`, `()`.
+fn fmt_shape(s: &[usize]) -> String {
+    match s {
+        [one] => format!("({one},)"),
+        _ => format!(
+            "({})",
+            s.iter()
+                .map(std::string::ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     }
 }
 

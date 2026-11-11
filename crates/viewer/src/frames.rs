@@ -30,14 +30,26 @@ fn pad(n: usize) -> usize {
 }
 
 /// The size of one record with fixed-length cables (`record_bytes`):
-/// sizing chunks.
+/// sizing chunks.  `None` when the size overflows `usize`: the counts are
+/// a trajectory's word, and a forged one must be refused, not wrapped (a
+/// panic in a checked build; in a release build a wrapped size, 0 among
+/// them, divided by; rung V.2).  Never 0 when it is `Some`: a record holds
+/// at least its frame number and time.
 #[must_use]
-pub fn record_bytes(nb: usize, points_per_cable: &[usize]) -> usize {
-    8 + 32 * nb
-        + points_per_cable
-            .iter()
-            .map(|&m| 4 + 12 * m + 4 * m.saturating_sub(1) + m + pad(m))
-            .sum::<usize>()
+pub fn record_bytes(nb: usize, points_per_cable: &[usize]) -> Option<usize> {
+    // 4 + 12 m + 4 (m - 1) + m + pad(m): 17 m + pad(m), or 4 when m = 0
+    let cable = |m: usize| {
+        if m == 0 {
+            Some(4)
+        } else {
+            m.checked_mul(17)?.checked_add(pad(m))
+        }
+    };
+    points_per_cable
+        .iter()
+        .try_fold(nb.checked_mul(32)?.checked_add(8)?, |acc, &m| {
+            acc.checked_add(cable(m)?)
+        })
 }
 
 fn put_f32s(out: &mut Vec<u8>, v: &[f32]) {
@@ -143,8 +155,15 @@ mod tests {
     #[test]
     fn record_size_as_python() {
         // record_bytes(1, [3]) = 8 + 32 + (4 + 36 + 8 + 3 + 1)
-        assert_eq!(record_bytes(1, &[3]), 92);
-        assert_eq!(record_bytes(2, &[]), 72);
-        assert_eq!(record_bytes(0, &[0]), 12);
+        assert_eq!(record_bytes(1, &[3]), Some(92));
+        assert_eq!(record_bytes(2, &[]), Some(72));
+        assert_eq!(record_bytes(0, &[0]), Some(12));
+        // rung V.2: sizes a forged meta asks for overflow and are refused,
+        // never wrapped (2170205185142300184 points and 3 bodies wrapped to
+        // exactly 0 in a release build, which the chunk sizing divided by)
+        assert_eq!(record_bytes(0, &[1 << 62]), None);
+        assert_eq!(record_bytes(3, &[2_170_205_185_142_300_184]), None);
+        assert_eq!(record_bytes(usize::MAX / 32 + 1, &[]), None);
+        assert_eq!(record_bytes(0, &[usize::MAX / 17, usize::MAX / 17]), None);
     }
 }
