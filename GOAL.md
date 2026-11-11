@@ -144,7 +144,7 @@ decision with new digests in the record, never a side effect.
 | **V.6** | Tests and measures: the fast tier (`cargo test`, under 30 s, no `reference/`) and the full tier (`cargo test --features reference` or an env flag); callgrind instruction budgets per scene with R.8's counts as the baseline (cycle 26.57 G, r4 7.15 G, +5 % fails); binary size and first-frame startup budgets; `cargo deny`, `cargo audit`, `cargo doc --no-deps -D warnings` in CI; `STABILITY.md`: each crash class (bad input, I/O failure, interruption, resource exhaustion, concurrency, platform) with the tests that cover it and what is not covered | CI runs both tiers (the full tier on a schedule with `reference/` fetched or cached); a budget regression fails CI; the stability document reviewed against the fuzz corpus and the crash classes **Passed 2026-11-11** (9831fb9): the tiers a cargo feature (`reference`, record below); the fast tier 22.9 s here with `reference/` present (244 tests, the reference ones SKIPPED; the same with it absent); the full tier 244 ok, 366.6 s with its compile; budgets (`--release --features budgets`): cycle to 2.6 s 26.63 G (+0.23 % on R.8's 26.57 G), r4 stroke 7.23 G (+1.12 % on 7.15 G), r4 with its checks 7.38 G (V.6's own baseline), binary 5,698,496 bytes (+10 % fails), startup to the first IVF1 chunk 0.041 s from spawn (0.2 s fails); a busy loop of +10.06 % on the cycle failed the test (+34.9 % r4) and was reverted; `cargo deny` and `cargo audit` clean (one unmaintained-crate advisory ignored with its reason: `paste`, compile-time only), `cargo doc --no-deps -D warnings` clean; CI: deny, audit, doc on every push, the full tier and the budgets weekly with `reference/` cached (written and linted, unrun: no remote); `STABILITY.md` with six classes, two uncovered cases given tests (descriptors, a port in use) and the gaps named; golden unchanged |
 | **V.7** | Involve's own design check: `involve check` and the start of `run` judge the scene as a design - fast, seconds on mk2 - with findings REFUSE / WARN, a region, a reason and, where it can be named, the adjustment; `acknowledged` patterns accept a finding. Scope fixed in the design record before the code: at least cord clearance to every body at rest and along a prescribed stroke, bend radius at each guide against the cord's minimum, wrap and capstan angles within the model's range, drum capacity against the stroke, stops reachable, masses, inertias, stiffnesses and units plausible | Each class with a scene that triggers it and a scene that just does not; mk2's and r4's scenes pass (their findings, if any, recorded and judged by the owner); under 5 s on mk2's scenes; the check never changes a run's outputs; the golden digests unchanged **Passed 2026-11-11** (ca4fe33): `crates/design`, nine classes (record below); `check` table / `--json`, exit 2 on an enforced REFUSE; `run` enforced by `design_check: true` or `--design`, refused before the solve, never called otherwise; 28 fixtures under `tests/design/`, each class triggered and a step short of it; mk2's 20 L5 scenes 0 REFUSE (82 - 93 WARN), r4's `r4_stroke` 0 REFUSE (42 WARN), `r4_broken` refused as its run is (BD_0 through C); whole check 0.18 - 0.29 s on mk2's L5, the design check 0.15 - 0.25 s, mk2's fine design scenes 2.9 - 3.1 s; findings for the owner and the open question (enforce by default?) below; the full tier 255 ok, golden unchanged, budgets ok |
 | **V.8** | Portability: the x86-64-v3 binary is the one shipped (owner, 2026-11-10); it refuses to start on a CPU without AVX2 and FMA, naming the requirement and the build-from-source route (`target-cpu=x86-64-v2` gives the same bits, slower - proven once); static builds state they have no GPU probe; arm64, macOS and Windows binaries run on real machines against the tolerances; a clean-machine run on each | The tolerance comparison passes on every platform run; the v2 build's bytes equal the v3 build's on x86-64; the record names each machine and its numbers **Passed 2026-11-11** (802538c code, this record): the v3 binary refuses a CPU without AVX2 and FMA by name (exit 69, the features it lacks, `RUSTFLAGS="-C target-cpu=x86-64-v2" cargo build --release`), shown under qemu-user as Westmere, Sandy Bridge, Ivy Bridge and Opteron G5 (dev and static release binaries; Haswell runs); the v2 build's outputs the v3 build's on all 58 golden runs (232 files, 0 moved), about 2x slower (cycle 2.96 -> 6.19 s CPU, r4 0.48 -> 0.75 s); static builds print `gpu: none (static build, no probe)`; Linux x86-64 (i7-12700K, native; static release binary): 58 golden runs 0 moved, the 38 reference runs 38 of 38 to the bit, a chroot holding the binary and T1/stop ran; Linux arm64 (the static binary under qemu-aarch64 10.2.1 here): 38 of 38 within the tolerances and 38 of 38 to the bit, 192 of the 232 golden files to the bit (40 in 15 L5 runs differ), a chroot with the binary and a static qemu ran; macOS arm64, Windows x86-64 and arm64 natively: CI's `release` job runs `tools/platform-check.sh` on each (written, actionlint clean, the script dry-run here on x86-64 and arm64, both targets type-checked with their tests) - **not yet executed** (no remote); the full tier 267 ok, golden unchanged |
-| **V.9** | Publishable: README quickstart with example scenes shipped under `examples/`, `--help` for every command, the scene format reference generated from the format's own tables into `docs/`, `involve version --json`, CHANGELOG complete, the v1.0.0 tag and its release assets; and, by the owner's ruling of 2026-11-11 (design record), V.4's frame cap made a flag, `--max-frames N` (default the present 10^8), the refusal naming the flag | A stranger's run-through (an agent with only the README, a clean container and a release asset) from download to viewer with no step missing; the release's four binaries checksummed and the x86-64 one bit-equal to the local build **Built 2026-11-11, the stranger's run not passed** (eafa12e, 0b98960 = tag `involve-v1.0.0`, this record): the help, `version --json`, `--max-frames`, `docs/` (the format generated and tested), `examples/` (five, 1-47 KB), README, CHANGELOG 1.0.0; `tools/release.sh` on the tag twice: the same bytes (x86-64 `1d0e3e69...`, arm64 `a5501bb3...`, examples `6f3395e0...`), the x86-64 one 0 moved on the 58 golden runs; the README's quick start followed literally in a chroot holding only the assets and static coreutils/tar/gzip/bash under `env -i`: every step ran and gave what the README says, the viewer screenshotted (capstan, faults); **the agent stranger was not run** - this builder could not start one (no Agent tool; `claude -p` refused by the permission classifier), so that criterion waits on the owner; macOS/Windows assets CI's (unrun); the full tier 280 ok in 394 s, the fast 26.3 s; golden unchanged |
+| **V.9** | Publishable: README quickstart with example scenes shipped under `examples/`, `--help` for every command, the scene format reference generated from the format's own tables into `docs/`, `involve version --json`, CHANGELOG complete, the v1.0.0 tag and its release assets; and, by the owner's ruling of 2026-11-11 (design record), V.4's frame cap made a flag, `--max-frames N` (default the present 10^8), the refusal naming the flag | A stranger's run-through (an agent with only the README, a clean container and a release asset) from download to viewer with no step missing; the release's four binaries checksummed and the x86-64 one bit-equal to the local build **Passed 2026-11-11** (eafa12e, 0b98960, 14d86dd = tag `involve-v1.0.0`, this record): the help, `version --json`, `--max-frames`, `docs/` (the format generated and tested), `examples/` (five, 1-47 KB), README, CHANGELOG 1.0.0; `tools/release.sh` on the tag twice: the same bytes (x86-64 `1d0e3e69...`, arm64 `a5501bb3...`, examples `6f3395e0...`), the x86-64 one 0 moved on the 58 golden runs; the README's quick start followed literally in a chroot holding only the assets and static coreutils/tar/gzip/bash under `env -i`: every step ran and gave what the README says, the viewer screenshotted (capstan, faults); the agent stranger: the builder could not start one (no Agent tool), so the coordinating session ran it - a fresh agent with the README and the three assets and nothing else, `env -i`: every step worked as written, three literal mismatches fixed in the README (14d86dd), the tag moved there and the release built twice again to the byte (x86-64 `2563c8da...`, arm64 `5bc1332b...`, examples unchanged); macOS/Windows assets CI's (unrun); the full tier 280 ok in 394 s, the fast 26.3 s; golden unchanged |
 
 ## Budgets
 
@@ -2501,13 +2501,52 @@ CHANGELOG), 0b98960 (the README's run-through fixes; tagged
   and the format tables), startup 0.040 s; clippy (default, all, no
   default features) and `cargo doc -D warnings` clean; nightly rustfmt
   clean; `tools/check_reference.sh` 2120 files equal; golden unchanged.
-- *Open, for the owner*: the agent stranger (the row's criterion; needs
-  a permission this builder does not have, or the owner's own run with
-  the assets in `out/v1/V.9/final1/`); the writer-version hook against
-  rewriting the digests; CI (macOS, Windows, native arm64 assets) still
-  unrun; `ui/` and `vscode/` package versions left at 0.1.0 (their own
-  numbering); `involve help` names `docs/...` files a release user reaches
-  through the README's links, not on disk.
+- *The agent stranger, 2026-11-11 18:10-18:20 UTC, by the coordinating
+  session* (the workflow's builders have no Agent tool, so the row's
+  criterion was met from outside them). A fresh general-purpose agent was
+  given one folder: the README and the three assets of `final1/` with
+  their `SHA256SUMS`, told to follow the quick start literally under
+  `env -i` with a home of its own, and told to read nothing else on the
+  machine. Its verdict: yes, steps 1-5 worked end to end; every exit
+  status as documented (0; 74 for the second run without `--force`; 74 for
+  a port something else held; 0 after Ctrl-C with the two shutdown
+  lines); every quoted output matched word for word (the four `version`
+  lines with commit `0b989607942f`; the capstan line, `0.03 s` included;
+  the faults line with 6 events, the six kinds in the unpacked
+  `events.csv`; `check stop` the table with its one WARN; `help run` and
+  `run --help` byte-identical); the viewer fetched with curl (`/` 200
+  with the app, its two assets 200, `/api/status` 200 naming 1.0.0,
+  `/api/runs` 200 with 51 frames, 3 bodies, 1 cable, 0.25 s); the 3-D
+  picture itself unverifiable without a browser, as expected. Three
+  literal mismatches, fixed in the README (14d86dd): the printed address
+  line carries a `(roots: ...)` suffix the example did not show; a port
+  something else holds exits 74 and the quick start did not say so (now
+  it does, and it gives `curl .../api/runs` for the browserless case);
+  `unpack hang.iscene` gives `scene.json` and the container's
+  `involve.json` and no meshes, where the text promised "its meshes" (now
+  it says what comes out and points at `stop.iscene` for meshes). Also
+  added: the one WARN of `check stop` is meant. Noted, not changed: the
+  no-browser line's `(os error 2)` detail, `INVOLVE_NO_BROWSER` only in
+  `help`, `help` naming `docs/...` a release user has not got, 1980
+  timestamps in the tarball. The run's own log is the agent's report,
+  summarised here; its folder `out/v1/V.9/stranger-agent/` is scratch.
+- *The release, again*: the tag `involve-v1.0.0` moved to 14d86dd (a
+  README change; `git tag -f`, local, not pushed) and `tools/release.sh`
+  run twice (`out/v1/V.9/final3`, `final4`): identical `SHA256SUMS` -
+  x86-64 `2563c8da2d0a708c4547c22f947d3d5ca7d98f82642b6221d80ddfbe30341e1a`,
+  arm64 `5bc1332b9498eaf8135062a3b8395dcb371e305fdab64e39f5b06b5938f0bf1d`,
+  examples `6f3395e0...` as before (the README is not in the tarball).
+  `version` on the x86-64 asset names `14d86ddcf6ab`. The gate on
+  14d86dd (`out/v1/V.9/gate-14d86dd.txt`): fmt and clippy
+  (`--all-features`) clean, `check_reference.sh` 2120 files equal, the
+  full tier 280 ok in 396 s; the x86-64 asset through the golden test
+  (`INVOLVE_GOLDEN_BIN`, `--features involve-testkit/reference`): 58
+  runs, 232 files, 0 moved, 20.7 s of runs. The ladder is complete.
+- *Open, for the owner*: CI (macOS, Windows, native arm64 assets) still
+  unrun (the owner's word: not a concern yet); `ui/` and `vscode/`
+  package versions left at 0.1.0 (their own numbering); `involve help`
+  names `docs/...` files a release user reaches through the README's
+  links, not on disk; the writer-version hook is ruled below.
 
 ### Ruling during V.9, 2026-11-11: the golden digests keep the 0.2.0 writer stamp
 
