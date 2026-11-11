@@ -10,6 +10,8 @@ publish.workspace = true
 [lints]
 workspace = true
 
-# No dependencies: every test crate of the workspace (the scene crate's
-# among them) can use it without a cycle.
+# Only involve-atomic, which has none (its SHA-256: rung V.5): every test
+# crate of the workspace (the scene crate's among them) can use it without
+# a cycle.
 [dependencies]
+involve-atomic.workspace = true

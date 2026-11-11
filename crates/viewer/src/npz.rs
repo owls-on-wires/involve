@@ -278,7 +278,7 @@ impl Npz {
         let mut buf = Vec::with_capacity(reserve);
         m.read_to_end(&mut buf)
             .map_err(|e| NpzError(format!("{name}: {e}")))?;
-        parse_npy(&buf).map_err(|e| NpzError(format!("{name}: {e}")))
+        parse_npy_vec(buf).map_err(|e| NpzError(format!("{name}: {e}")))
     }
 
     /// The dtype and shape of the array `name`, from its header alone (the
@@ -345,7 +345,18 @@ const RESERVE_MAX: u64 = 64 << 20;
 ///
 /// Not an `.npy`, or a dtype, order or shape this reader does not take.
 pub fn parse_npy(b: &[u8]) -> Result<Array, String> {
-    let h = parse_header(b)?;
+    parse_npy_vec(b.to_vec())
+}
+
+/// [`parse_npy`] of a member read into `b`, its data kept in place (rung
+/// V.5: the header cut off the front, not the data copied out, so a
+/// member's load holds its bytes once).
+///
+/// # Errors
+///
+/// As [`parse_npy`].
+pub fn parse_npy_vec(mut b: Vec<u8>) -> Result<Array, String> {
+    let h = parse_header(&b)?;
     let size = h
         .dtype
         .size()
@@ -360,10 +371,10 @@ pub fn parse_npy(b: &[u8]) -> Result<Array, String> {
         .ok_or_else(|| format!("shape {} is too large", h.shape_txt))?;
     // a header that lies about its shape: refused by what it claims
     // against what is there (rung V.3)
-    let data = h
+    let end = h
         .data_start
         .checked_add(bytes)
-        .and_then(|end| b.get(h.data_start..end))
+        .filter(|&end| end <= b.len())
         .ok_or_else(|| {
             format!(
                 "truncated .npy data: its header's shape {} of {} asks for {bytes} bytes, \
@@ -372,8 +383,10 @@ pub fn parse_npy(b: &[u8]) -> Result<Array, String> {
                 h.descr,
                 b.len().saturating_sub(h.data_start)
             )
-        })?
-        .to_vec();
+        })?;
+    b.truncate(end);
+    b.drain(..h.data_start);
+    let data = b;
     let data = if h.fortran && h.shape.len() > 1 {
         to_c_order(&data, &h.shape, size)
     } else {
@@ -441,6 +454,9 @@ fn parse_header(b: &[u8]) -> Result<Header, String> {
         .split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
+        // Python 2's NumPy printed a shape's longs with their suffix,
+        // `(41L, 3L)` (rung V.5: NumPy reads such a file, so this does)
+        .map(|s| s.strip_suffix(['L', 'l']).unwrap_or(s))
         .map(|s| {
             s.parse::<usize>()
                 .map_err(|_| format!("bad shape {shape_txt}"))

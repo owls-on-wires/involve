@@ -7,7 +7,10 @@ use std::str::FromStr;
 
 use std::sync::mpsc::Sender;
 
-use crate::util::{EqualReader, FusedReader};
+use crate::util::{Clock, EqualReader, FusedReader};
+use crate::Limits;
+use std::sync::Arc;
+use std::time::Duration;
 use crate::{HTTPVersion, Header, Method, Response, StatusCode};
 use chunked_transfer::Decoder;
 
@@ -72,12 +75,58 @@ pub struct Request {
     // true if a `100 Continue` response must be sent when `as_reader()` is called
     must_send_continue: bool,
 
-    // If Some, a message must be sent after responding
-    notify_when_responded: Option<Sender<()>>,
+    // If Some, a message must be sent after responding (Involve's patch,
+    // rung V.5: with the body left unread, for the connection's thread to
+    // drain)
+    notify_when_responded: Option<Sender<Option<Unread>>>,
+
+    // Involve's patch (rung V.5, vendor/README.md): the connection's limits
+    // and clocks (None for a TestRequest), and whether the connection must
+    // close after this request (a chunked body, which is not drained)
+    bounds: Option<Bounds>,
+    close_after: bool,
+}
+
+/// Involve's patch (rung V.5): what a request needs to bound its answer and
+/// the drain of its body - the server's [`Limits`] and its connection's
+/// two clocks (`util::clock`).
+pub(crate) struct Bounds {
+    pub(crate) limits: Arc<Limits>,
+    pub(crate) read_clock: Arc<Clock>,
+    pub(crate) write_clock: Arc<Clock>,
+}
+
+/// Involve's patch (rung V.5): the body a request's handler did not read,
+/// handed back to its connection's thread, which drains it (by dropping
+/// this) before it reads the next request.  Upstream drained it on the
+/// thread that answered: a client that declared a body and sent it slowly
+/// held a worker - with the drain bounded, for its time (`Limits::drain`),
+/// which forty such connections still made a stall of every worker.
+pub(crate) struct Unread {
+    reader: Option<Box<dyn Read + Send + 'static>>,
+    bounds: Option<(Arc<Clock>, Duration)>,
+    close_after: bool,
+}
+
+impl Drop for Unread {
+    fn drop(&mut self) {
+        // the drain's time, from now; `EqualReader`'s drop drains within it
+        // and closes the clock when the body cannot be drained whole
+        if let Some((clock, drain)) = &self.bounds {
+            clock.arm(*drain);
+        }
+        drop(self.reader.take());
+        // a chunked body is not drained: the next request would start in it
+        if self.close_after {
+            if let Some((clock, _)) = &self.bounds {
+                clock.close();
+            }
+        }
+    }
 }
 
 struct NotifyOnDrop<R> {
-    sender: Sender<()>,
+    sender: Sender<Option<Unread>>,
     inner: R,
 }
 
@@ -96,7 +145,9 @@ impl<R: Write> Write for NotifyOnDrop<R> {
 }
 impl<R> Drop for NotifyOnDrop<R> {
     fn drop(&mut self) {
-        self.sender.send(()).unwrap();
+        // Involve's patch (rung V.5): the receiving connection thread may
+        // have ended (its client closed); a send to it is not a panic
+        let _ = self.sender.send(None);
     }
 }
 
@@ -135,6 +186,7 @@ pub fn new_request<R, W>(
     remote_addr: Option<SocketAddr>,
     mut source_data: R,
     writer: W,
+    bounds: Option<Bounds>,
 ) -> Result<Request, RequestCreationError>
 where
     R: Read + Send + 'static,
@@ -212,7 +264,16 @@ where
 
             Box::new(Cursor::new(buffer)) as Box<dyn Read + Send + 'static>
         } else {
-            let (data_reader, _) = EqualReader::new(source_data, content_length); // TODO:
+            // Involve's patch (rung V.5): the drain of an unread body is
+            // bounded (the request's drop arms its time; past its size the
+            // connection is closed instead of read)
+            let (data_reader, _) = EqualReader::new(
+                source_data,
+                content_length,
+                bounds
+                    .as_ref()
+                    .map(|b| (b.read_clock.clone(), b.limits.drain_bytes)),
+            ); // TODO:
             Box::new(FusedReader::new(data_reader)) as Box<dyn Read + Send + 'static>
         }
     } else if transfer_encoding.is_some() {
@@ -238,6 +299,10 @@ where
         body_length: content_length,
         must_send_continue: expects_continue,
         notify_when_responded: None,
+        // a chunked body is not drained when unread: the next request
+        // would start in the middle of it, so the connection closes
+        close_after: transfer_encoding.is_some() && !connection_upgrade,
+        bounds,
     })
 }
 
@@ -433,11 +498,10 @@ impl Request {
     where
         R: Read,
     {
-        let res = self.respond_impl(response);
-        if let Some(sender) = self.notify_when_responded.take() {
-            sender.send(()).unwrap();
-        }
-        res
+        // Involve's patch (rung V.5): the connection's thread is told the
+        // request is done in `drop`, after the unread body is drained, so it
+        // reads the next request only then (and arms its clock only then)
+        self.respond_impl(response)
     }
 
     fn respond_impl<R>(&mut self, response: Response<R>) -> Result<(), IoError>
@@ -445,6 +509,12 @@ impl Request {
         R: Read,
     {
         let mut writer = self.extract_writer_impl();
+
+        // Involve's patch (rung V.5): the answer is written within the
+        // write limit, from now
+        if let Some(b) = &self.bounds {
+            b.write_clock.arm(b.limits.write);
+        }
 
         let do_not_send_body = self.method == Method::Head;
 
@@ -469,7 +539,7 @@ impl Request {
         })
     }
 
-    pub(crate) fn with_notify_sender(mut self, sender: Sender<()>) -> Self {
+    pub(crate) fn with_notify_sender(mut self, sender: Sender<Option<Unread>>) -> Self {
         self.notify_when_responded = Some(sender);
         self
     }
@@ -490,9 +560,29 @@ impl Drop for Request {
         if self.response_writer.is_some() {
             let response = Response::empty(500);
             let _ = self.respond_impl(response); // ignoring any potential error
-            if let Some(sender) = self.notify_when_responded.take() {
-                sender.send(()).unwrap();
+        }
+        // Involve's patch (rung V.5): the body the handler did not read is
+        // handed to the connection's thread ([`Unread`]), which drains it
+        // within the drain limit, closes a connection that cannot be
+        // resumed, and only then reads the next request.  Upstream drained
+        // it here, on the thread that answered, and told the connection's
+        // thread at the answer: the next request's wait then raced this
+        // drain for the connection's read half.
+        let unread = Unread {
+            reader: self.data_reader.take(),
+            bounds: self
+                .bounds
+                .as_ref()
+                .map(|b| (b.read_clock.clone(), b.limits.drain)),
+            close_after: self.close_after,
+        };
+        match self.notify_when_responded.take() {
+            // the connection's thread may be gone (its client closed): the
+            // send fails and the body is dropped here, drained or not
+            Some(sender) => {
+                let _ = sender.send(Some(unread));
             }
+            None => drop(unread),
         }
     }
 }

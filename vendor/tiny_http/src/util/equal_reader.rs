@@ -1,5 +1,8 @@
 use std::io::Read;
 use std::io::Result as IoResult;
+use std::sync::Arc;
+
+use crate::util::Clock;
 use std::sync::mpsc::channel;
 use std::sync::mpsc::{Receiver, Sender};
 
@@ -15,19 +18,27 @@ where
     reader: R,
     size: usize,
     last_read_signal: Sender<IoResult<()>>,
+    // Involve's patch (rung V.5): the connection's read clock and the most
+    // an unread body may drain; past it the clock is closed instead
+    drain: Option<(Arc<Clock>, usize)>,
 }
 
 impl<R> EqualReader<R>
 where
     R: Read,
 {
-    pub fn new(reader: R, size: usize) -> (EqualReader<R>, Receiver<IoResult<()>>) {
+    pub fn new(
+        reader: R,
+        size: usize,
+        drain: Option<(Arc<Clock>, usize)>,
+    ) -> (EqualReader<R>, Receiver<IoResult<()>>) {
         let (tx, rx) = channel();
 
         let r = EqualReader {
             reader,
             size,
             last_read_signal: tx,
+            drain,
         };
 
         (r, rx)
@@ -74,16 +85,35 @@ where
         // failure, which no panic hook sees.
         let mut buf = [0u8; 8192];
 
+        // Involve's patch (rung V.5): a body larger than the drain's size
+        // bound is not read at all, and one that does not arrive within the
+        // drain's time (the request's drop arms it) stops the drain: either
+        // way the connection is closed (its clock), as its next request
+        // would start inside this body.  Upstream read whatever the client
+        // declared for as long as it took: a client that declared a body
+        // and sent none held the worker that answered it for ever.
+        if let Some((clock, most)) = &self.drain {
+            if remaining_to_read > *most {
+                clock.close();
+                return;
+            }
+        }
         while remaining_to_read > 0 {
             let n = remaining_to_read.min(buf.len());
 
             match self.reader.read(&mut buf[..n]) {
                 Err(e) => {
                     self.last_read_signal.send(Err(e)).ok();
+                    if let Some((clock, _)) = &self.drain {
+                        clock.close();
+                    }
                     break;
                 }
                 Ok(0) => {
                     self.last_read_signal.send(Ok(())).ok();
+                    if let Some((clock, _)) = &self.drain {
+                        clock.close();
+                    }
                     break;
                 }
                 Ok(other) => {
@@ -106,7 +136,7 @@ mod tests {
         let mut org_reader = Cursor::new("hello world".to_string().into_bytes());
 
         {
-            let (mut equal_reader, _) = EqualReader::new(org_reader.by_ref(), 5);
+            let (mut equal_reader, _) = EqualReader::new(org_reader.by_ref(), 5, None);
 
             let mut string = String::new();
             equal_reader.read_to_string(&mut string).unwrap();
@@ -125,7 +155,7 @@ mod tests {
         let mut org_reader = Cursor::new("hello world".to_string().into_bytes());
 
         {
-            let (mut equal_reader, _) = EqualReader::new(org_reader.by_ref(), 5);
+            let (mut equal_reader, _) = EqualReader::new(org_reader.by_ref(), 5, None);
 
             let mut vec = [0];
             equal_reader.read_exact(&mut vec).unwrap();

@@ -22,9 +22,11 @@
 //! a cache folder, keyed on the STL's real path, size, mtime and the budget,
 //! so a re-exported mesh is never served stale.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use crate::paths::{Refused, check, real, text};
 
@@ -141,13 +143,6 @@ fn ascii_triangles(path: &Path, bytes: &[u8]) -> Result<Vec<[f32; 3]>, MeshError
 
 /// A triangle mesh: (vertices [nv][3] float32, faces [nf][3] u32).
 pub type TriMesh = (Vec<[f32; 3]>, Vec<[u32; 3]>);
-
-/// A mesh served: (IVM1 bytes, face count), or why the STL could not be read.
-pub type Served = Result<(Arc<Vec<u8>>, usize), MeshError>;
-
-/// The in-memory cache: (IVM1 bytes and last use by key, bytes held, use
-/// counter).
-type Memory = (HashMap<String, (Arc<Vec<u8>>, u64)>, u64, u64);
 
 /// `read_stl`: (vertices [nv][3] float32, faces [nf][3] u32), welded.
 ///
@@ -332,8 +327,9 @@ pub fn at_budget(
     crate::decimate::decimate(&verts, &faces, budget)
 }
 
-/// FNV-1a, 64 bit: the disk cache's file names (a key, not a digest
-/// anyone checks; the in-tree hash keeps the crate free of one).
+/// FNV-1a, 64 bit: the disk cache's file names.  A name, not the entry's
+/// check: two keys of one name are told apart by the key stored in the
+/// entry, and the entry's integrity is its SHA-256 ([`ENTRY_MAGIC`]).
 fn fnv64(s: &str) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in s.bytes() {
@@ -343,15 +339,356 @@ fn fnv64(s: &str) -> u64 {
     h
 }
 
-/// The meshes served: an in-memory cache (bounded by bytes, least
-/// recently used out first), a disk cache when the server has a folder for
-/// one, and one lock per mesh and budget so that a decimation is done once
-/// however many requests ask for it at once.
+/// The magic of an entry of the disk cache (rung V.5):
+///
+/// ```text
+/// entry := "IVC1"  u8 sha256[32]  u32 key_len  key[key_len]  IVM1 mesh
+/// ```
+///
+/// The digest covers everything after it (the key and the mesh), and is
+/// checked on every read: an entry whose digest, key length or mesh does
+/// not check is corrupt (a disk's fault, a write another process
+/// interleaved), is deleted and the level is computed again.  An entry
+/// whose stored key is not the request's (two keys of one file name) is a
+/// miss, replaced by the new level.  Entries are written whole
+/// (`involve_atomic`: `NAME.part`, fsynced, renamed), so a kill mid-write
+/// leaves a `.part` the cache never reads, and the next write of that
+/// entry replaces.
+pub const ENTRY_MAGIC: &[u8; 4] = b"IVC1";
+
+/// An entry's bytes for `key` and the `IVM1` mesh `ivm` ([`ENTRY_MAGIC`]).
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a cache key is a path, a size, a time and a budget: far below 4 GB"
+)]
+pub fn entry_bytes(key: &str, ivm: &[u8]) -> Vec<u8> {
+    let mut body = Vec::with_capacity(4 + key.len() + ivm.len());
+    body.extend_from_slice(&(key.len() as u32).to_le_bytes());
+    body.extend_from_slice(key.as_bytes());
+    body.extend_from_slice(ivm);
+    let mut out = Vec::with_capacity(36 + body.len());
+    out.extend_from_slice(ENTRY_MAGIC);
+    out.extend_from_slice(&involve_atomic::sha256::digest(&body));
+    out.extend_from_slice(&body);
+    out
+}
+
+/// What an entry of the disk cache holds, read back.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Entry {
+    /// The mesh of the key asked for.
+    Mesh(Vec<u8>),
+    /// A whole entry of another key (two keys of one file name).
+    OtherKey,
+    /// Not an entry (the reason): its digest, its layout or its mesh fails.
+    Corrupt(String),
+}
+
+/// Reads an entry's bytes ([`ENTRY_MAGIC`]) for `key`.
+#[must_use]
+pub fn read_entry(bytes: &[u8], key: &str) -> Entry {
+    if bytes.len() < 40 || &bytes[..4] != ENTRY_MAGIC {
+        return Entry::Corrupt("not an IVC1 entry".into());
+    }
+    let body = &bytes[36..];
+    if involve_atomic::sha256::digest(body)[..] != bytes[4..36] {
+        return Entry::Corrupt("its SHA-256 is not the one it holds".into());
+    }
+    let Some(klen) = u32_le(body, 0).map(|n| n as usize) else {
+        return Entry::Corrupt("no key length".into());
+    };
+    let Some(stored) = body.get(4..4 + klen) else {
+        return Entry::Corrupt(format!("a key of {klen} bytes past its end"));
+    };
+    if stored != key.as_bytes() {
+        return Entry::OtherKey;
+    }
+    let ivm = &body[4 + klen..];
+    if decode(ivm).is_none() {
+        return Entry::Corrupt("its mesh is not IVM1".into());
+    }
+    Entry::Mesh(ivm.to_vec())
+}
+
+/// How the decimations are bounded (rung V.5; `involve serve
+/// --decimate-jobs`).  A decimation is the one answer that may take
+/// seconds (the 0.2 M-face drum of the L5 cycle takes about 35 s to 50,000
+/// faces on this machine), so it is exempt from the server's per-request
+/// time and bounded here instead: how many run at once, how many faces they
+/// hold together, how many requests may wait for one and how long, and how
+/// long one may run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Decimation {
+    /// Decimations at once (default: half the cores, at least 1).
+    pub jobs: usize,
+    /// Requests that may wait - for a slot, or for the same level another
+    /// request is computing; one more is answered 503 with `Retry-After`.
+    pub queue: usize,
+    /// How long a request may wait; past it 503 with `Retry-After`.
+    pub wait: Duration,
+    /// How long one decimation may run; past it the level is refused (503,
+    /// nothing cached).
+    pub timeout: Duration,
+    /// The faces the running decimations may hold together (each face is
+    /// a few hundred bytes of the decimation's state: the memory bound); a
+    /// mesh larger than this runs alone.
+    pub faces: usize,
+}
+
+/// Faces a decimation's state holds per face of its mesh, measured (rung
+/// V.5: the drum, 218,763 faces, peaked at about 100 MB): for the record
+/// and [`Decimation::faces`]' default.
+pub const BYTES_PER_FACE: usize = 460;
+
+/// A mesh read and welded without a decimation slot when it is at most this
+/// many faces (estimated from its STL's size) and its level asks for no
+/// decimation: a few milliseconds and a few megabytes.  A larger one takes
+/// a slot before it is read, so the reads of large meshes are bounded with
+/// their decimations.
+pub const FREE_LOAD_FACES: usize = 1_000_000;
+
+impl Decimation {
+    /// The queue's default for `jobs` slots: two waiting requests a slot,
+    /// at least 8 (a browser asks for a scene's bodies at once).
+    #[must_use]
+    pub fn queue_for(jobs: usize) -> usize {
+        (2 * jobs).max(8)
+    }
+}
+
+impl Default for Decimation {
+    fn default() -> Decimation {
+        let cores = std::thread::available_parallelism().map_or(2, std::num::NonZero::get);
+        let jobs = (cores / 2).max(1);
+        Decimation {
+            jobs,
+            queue: Decimation::queue_for(jobs),
+            wait: Duration::from_secs(120),
+            timeout: Duration::from_secs(300),
+            // 2 M faces: about 0.9 GB of decimation state at once
+            faces: 2_000_000,
+        }
+    }
+}
+
+/// Why a level was not served.
+#[derive(Clone, Debug)]
+pub enum ServeError {
+    /// The mesh could not be read (its file or member, named).
+    Mesh(MeshError),
+    /// The decimation queue is full, or the wait passed its bound: 503
+    /// with `Retry-After` (seconds).
+    Busy(String, u64),
+    /// The decimation passed its time bound: 503, nothing cached.
+    Overtime(String),
+}
+
+impl From<MeshError> for ServeError {
+    fn from(e: MeshError) -> ServeError {
+        ServeError::Mesh(e)
+    }
+}
+
+/// A mesh served: (IVM1 bytes, face count), or why not.
+pub type Served = Result<(Arc<Vec<u8>>, usize), ServeError>;
+
+/// The in-memory cache: (IVM1 bytes and last use by key, bytes held, use
+/// counter).
+type Memory = (HashMap<String, (Arc<Vec<u8>>, u64)>, u64, u64);
+
+/// The decimation gate's state.
+#[derive(Default)]
+struct GateState {
+    /// The levels being computed now (one request each; the others wait).
+    building: HashSet<String>,
+    /// Decimation slots taken, and the faces their meshes hold.
+    running: usize,
+    faces: usize,
+    /// Requests waiting (for a slot or a level being computed).
+    waiting: usize,
+    /// Requests answered 503 by the gate since the server started.
+    refused: u64,
+}
+
+/// The decimation gate ([`Decimation`]).
+pub(crate) struct Gate {
+    cfg: Decimation,
+    state: Mutex<GateState>,
+    cond: Condvar,
+}
+
+/// A level this request computes: released (and its waiters woken) when
+/// dropped, whatever the outcome.
+pub(crate) struct Claim<'a> {
+    gate: &'a Gate,
+    key: String,
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        let mut s = self.gate.lock();
+        s.building.remove(&self.key);
+        self.gate.cond.notify_all();
+    }
+}
+
+/// A decimation slot held, with its mesh's faces.
+pub(crate) struct Slot<'a> {
+    gate: &'a Gate,
+    faces: usize,
+}
+
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        let mut s = self.gate.lock();
+        s.running -= 1;
+        s.faces -= self.faces;
+        self.gate.cond.notify_all();
+    }
+}
+
+impl Gate {
+    fn new(cfg: Decimation) -> Gate {
+        Gate {
+            cfg,
+            state: Mutex::new(GateState::default()),
+            cond: Condvar::new(),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, GateState> {
+        // counters and a set of keys: a panic elsewhere (caught at the
+        // request boundary) cannot leave them half-changed, since every
+        // change is one statement under this lock; a poisoned lock is
+        // therefore used as it is, never reset (a reset would forget the
+        // slots other requests hold)
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Waits, as one of the queue's requests, until `ready` (under the
+    /// lock) or the wait's bound; `what` names the wait in a refusal.
+    fn wait_for(
+        &self,
+        what: &str,
+        mut ready: impl FnMut(&mut GateState) -> bool,
+    ) -> Result<(), ServeError> {
+        let deadline = Instant::now() + self.cfg.wait;
+        let mut s = self.lock();
+        if ready(&mut s) {
+            return Ok(());
+        }
+        if s.waiting >= self.cfg.queue {
+            s.refused += 1;
+            return Err(ServeError::Busy(
+                format!(
+                    "{what}: the decimation queue is full ({} running, {} waiting, at most {} \
+                     waiting)",
+                    s.running, s.waiting, self.cfg.queue
+                ),
+                RETRY_AFTER_FULL,
+            ));
+        }
+        s.waiting += 1;
+        loop {
+            let now = Instant::now();
+            if now >= deadline {
+                s.waiting -= 1;
+                s.refused += 1;
+                return Err(ServeError::Busy(
+                    format!(
+                        "{what}: waited {} s for the decimations before it, the server's bound",
+                        self.cfg.wait.as_secs()
+                    ),
+                    RETRY_AFTER_WAITED,
+                ));
+            }
+            s = self
+                .cond
+                .wait_timeout(s, deadline - now)
+                .map_or_else(|p| p.into_inner().0, |(g, _)| g);
+            if ready(&mut s) {
+                s.waiting -= 1;
+                return Ok(());
+            }
+        }
+    }
+
+    /// The level `key` for this request to compute, waiting (in the queue)
+    /// while another request computes it; the caller then reads the cache
+    /// again, since the other request has most likely cached it.
+    fn claim(&self, key: &str, what: &str) -> Result<Claim<'_>, ServeError> {
+        self.wait_for(what, |s| s.building.insert(key.to_string()))?;
+        Ok(Claim {
+            gate: self,
+            key: key.to_string(),
+        })
+    }
+
+    /// A decimation slot for a mesh of `faces`, waited for in the queue.
+    fn slot(&self, faces: usize, what: &str) -> Result<Slot<'_>, ServeError> {
+        let (jobs, most) = (self.cfg.jobs.max(1), self.cfg.faces);
+        self.wait_for(what, |s| {
+            let fits = s.running == 0 || s.faces.saturating_add(faces) <= most;
+            if s.running < jobs && fits {
+                s.running += 1;
+                s.faces += faces;
+                true
+            } else {
+                false
+            }
+        })?;
+        Ok(Slot { gate: self, faces })
+    }
+}
+
+/// `Retry-After` (seconds) when the queue was full: a decimation takes
+/// seconds to tens of seconds.
+pub const RETRY_AFTER_FULL: u64 = 5;
+/// `Retry-After` after a wait passed its bound: the decimations before it
+/// are long ones.
+pub const RETRY_AFTER_WAITED: u64 = 30;
+
+/// What the cache and the gate hold now, for `/api/status` (rung V.5).
+#[derive(Clone, Debug)]
+pub struct CacheStatus {
+    /// Levels held in memory, and their bytes.
+    pub entries: usize,
+    /// The bytes they hold.
+    pub bytes: u64,
+    /// The in-memory bound ([`MEMORY_CACHE_BYTES`]).
+    pub limit: u64,
+    /// The disk cache's folder, if any.
+    pub disk: Option<PathBuf>,
+    /// Entries found corrupt on disk, deleted and recomputed, since start.
+    pub corrupt: u64,
+    /// Decimations running, the faces they hold, requests waiting, and
+    /// requests the gate answered 503.
+    pub running: usize,
+    /// The faces the running decimations hold.
+    pub faces: usize,
+    /// Requests waiting.
+    pub waiting: usize,
+    /// Requests answered 503 since start.
+    pub refused: u64,
+    /// The gate's bounds.
+    pub decimation: Decimation,
+}
+
+/// The meshes served: an in-memory cache (bounded by bytes, least recently
+/// used out first), a disk cache when the server has a folder for one
+/// (entries verified on every read: [`ENTRY_MAGIC`]), and the decimation
+/// gate: one request computes a level however many ask for it at once, at
+/// most [`Decimation::jobs`] decimations run, and the others wait in a
+/// bounded queue for a bounded time.
 pub struct MeshCache {
     dir: Option<PathBuf>,
     mem: Mutex<Memory>,
-    locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    pub(crate) gate: Gate,
     limit: u64,
+    corrupt: AtomicU64,
 }
 
 /// The in-memory cache's size: a few 0.3 M-face meshes at every level.
@@ -360,14 +697,38 @@ pub const MEMORY_CACHE_BYTES: u64 = 512 << 20;
 impl MeshCache {
     /// A cache, on disk under `dir/meshes-rs` when given (a folder of its
     /// own: the Python server's `meshes/` beside it holds VTK's decimations,
-    /// which this server must not serve as its own).
+    /// which this server must not serve as its own), its decimations
+    /// bounded by `decimation`.
     #[must_use]
-    pub fn new(dir: Option<PathBuf>) -> MeshCache {
+    pub fn new(dir: Option<PathBuf>, decimation: Decimation) -> MeshCache {
         MeshCache {
             dir: dir.map(|d| d.join("meshes-rs")),
             mem: Mutex::new((HashMap::new(), 0, 0)),
-            locks: Mutex::new(HashMap::new()),
+            gate: Gate::new(decimation),
             limit: MEMORY_CACHE_BYTES,
+            corrupt: AtomicU64::new(0),
+        }
+    }
+
+    /// What the cache and the decimation gate hold now.
+    #[must_use]
+    pub fn status(&self) -> CacheStatus {
+        let (entries, bytes) = {
+            let m = crate::sync::lock_or_reset(&self.mem, |m| *m = (HashMap::new(), 0, 0));
+            (m.0.len(), m.1)
+        };
+        let g = self.gate.lock();
+        CacheStatus {
+            entries,
+            bytes,
+            limit: self.limit,
+            disk: self.dir.clone(),
+            corrupt: self.corrupt.load(Ordering::Relaxed),
+            running: g.running,
+            faces: g.faces,
+            waiting: g.waiting,
+            refused: g.refused,
+            decimation: self.gate.cfg.clone(),
         }
     }
 
@@ -404,7 +765,8 @@ impl MeshCache {
     ///
     /// # Errors
     ///
-    /// The path is outside the roots, or the file cannot be read or is not an STL.
+    /// The path is outside the roots; inside, the [`ServeError`]: the file
+    /// cannot be read or is not an STL, or the decimation's bounds refused.
     pub fn mesh_bytes(
         &self,
         path: &Path,
@@ -414,7 +776,9 @@ impl MeshCache {
         check(path, roots)?;
         let st = match std::fs::metadata(path) {
             Ok(m) => m,
-            Err(e) => return Ok(Err(MeshError(format!("{}: {e}", path.display())))),
+            Err(e) => {
+                return Ok(Err(MeshError(format!("{}: {e}", path.display())).into()));
+            }
         };
         let k = format!(
             "{}|{}|{}|{}",
@@ -423,28 +787,32 @@ impl MeshCache {
             mtime_ns(&st),
             budget
         );
-        Ok(self.serve(&k, budget, || read_stl(path)))
+        let what = format!("{} at {budget} faces", path.display());
+        Ok(self.serve(&k, &what, budget, st.len(), || read_stl(path)))
     }
 
     /// [`MeshCache::mesh_bytes`] of a container's member (rung V.1): the
     /// container at `file` (under a root: it is a run the index found),
-    /// the member `name`, its bytes read by `bytes` only when no cache has
-    /// the level.  Keyed on the container's real path, size and mtime and
-    /// the member's name, so a re-packed file is never served stale.
+    /// the member `name` of `size` bytes, its bytes read by `bytes` only
+    /// when no cache has the level.  Keyed on the container's real path,
+    /// size and mtime and the member's name, so a re-packed file is never
+    /// served stale.
     ///
     /// # Errors
     ///
-    /// The file is outside the roots, or the member cannot be read or is not an STL.
+    /// The [`ServeError`]: the member cannot be read or is not an STL, or
+    /// the decimation's bounds refused.
     pub fn member_bytes(
         &self,
         file: &Path,
         name: &str,
+        size: u64,
         budget: usize,
         bytes: impl FnOnce() -> Result<Vec<u8>, String>,
     ) -> Served {
         let st = match std::fs::metadata(file) {
             Ok(m) => m,
-            Err(e) => return Err(MeshError(format!("{}: {e}", file.display()))),
+            Err(e) => return Err(MeshError(format!("{}: {e}", file.display())).into()),
         };
         let k = format!(
             "{}[{name}]|{}|{}|{}",
@@ -454,62 +822,160 @@ impl MeshCache {
             budget
         );
         let label = PathBuf::from(format!("{}[{name}]", file.display()));
-        self.serve(&k, budget, || {
+        let what = format!("{} at {budget} faces", label.display());
+        self.serve(&k, &what, budget, size, || {
             read_stl_bytes(&bytes().map_err(MeshError)?, &label)
         })
     }
 
-    /// The level `budget` of the mesh `load` reads, under the cache key `k`.
+    /// The disk entry's path for key `k`.
+    fn entry_path(&self, k: &str) -> Option<PathBuf> {
+        self.dir
+            .as_ref()
+            .map(|d| d.join(format!("{:016x}.ivc", fnv64(k))))
+    }
+
+    /// The level `k` from the disk cache, if a whole entry for it is
+    /// there; a corrupt entry is deleted (and said so on stderr: a disk's
+    /// fault is the operator's to know).
+    fn disk_get(&self, k: &str) -> Option<Arc<Vec<u8>>> {
+        let cp = self.entry_path(k)?;
+        let bytes = std::fs::read(&cp).ok()?;
+        match read_entry(&bytes, k) {
+            Entry::Mesh(ivm) => Some(Arc::new(ivm)),
+            Entry::OtherKey => None,
+            Entry::Corrupt(why) => {
+                let _ = std::fs::remove_file(&cp);
+                self.corrupt.fetch_add(1, Ordering::Relaxed);
+                eprintln!(
+                    "involve serve: {}: a corrupt cache entry ({why}): removed, the level is \
+                     computed again",
+                    cp.display()
+                );
+                None
+            }
+        }
+    }
+
+    /// Writes the level `k` to the disk cache, whole or not at all; a
+    /// failure (a full disk, a read-only folder) leaves the level in memory
+    /// only.
+    fn disk_put(&self, k: &str, ivm: &[u8]) {
+        let Some(cp) = self.entry_path(k) else {
+            return;
+        };
+        let (Some(dir), Some(name)) = (cp.parent(), cp.file_name()) else {
+            return;
+        };
+        let _ = std::fs::create_dir_all(dir);
+        let bytes = entry_bytes(k, ivm);
+        let mut batch = involve_atomic::Batch::new(dir);
+        let written = batch.write_with(&name.to_string_lossy(), |w| {
+            use std::io::Write;
+            let half = bytes.len() / 2;
+            w.write_all(&bytes[..half])?;
+            pause_in_cache_write(&cp);
+            w.write_all(&bytes[half..])
+        });
+        if written.is_ok() {
+            let _ = batch.commit();
+        }
+    }
+
+    /// The level `budget` of the mesh `load` reads (an STL of `size` bytes),
+    /// under the cache key `k`; `what` names it in a refusal.
     fn serve(
         &self,
         k: &str,
+        what: &str,
         budget: usize,
+        size: u64,
         load: impl FnOnce() -> Result<TriMesh, MeshError>,
     ) -> Served {
-        let k = k.to_string();
         // an IVM1 buffer's face count (encode wrote it, or decode checked it)
         let faces_of = |b: &[u8]| u32_le(b, 8).map_or(0, |n| n as usize);
-        let lock = {
-            let mut l = crate::sync::lock_or_reset(&self.locks, HashMap::clear);
-            l.entry(k.clone())
-                .or_insert_with(|| Arc::new(Mutex::new(())))
-                .clone()
+        let cached = || {
+            if let Some(b) = self.mem_get(k) {
+                return Some(b);
+            }
+            let b = self.disk_get(k)?;
+            self.mem_put(k, b.clone());
+            Some(b)
         };
-        let _held = crate::sync::lock_or_reset(&lock, |()| {});
-        if let Some(b) = self.mem_get(&k) {
+        if let Some(b) = cached() {
             let n = faces_of(&b);
             return Ok((b, n));
         }
-        let cpath = self
-            .dir
-            .as_ref()
-            .map(|d| d.join(format!("{:016x}.ivm", fnv64(&k))));
-        if let Some(cp) = &cpath
-            && let Ok(b) = std::fs::read(cp)
-            && decode(&b).is_some()
-        {
-            let b = Arc::new(b);
-            self.mem_put(&k, b.clone());
+        // one request computes the level; the others wait for it (bounded)
+        // and then find it cached (or, when the one before failed, compute
+        // it themselves)
+        let _claim = self.gate.claim(k, what)?;
+        if let Some(b) = cached() {
             let n = faces_of(&b);
             return Ok((b, n));
         }
+        // read whole into memory below: bounded first by the size the file
+        // system or the zip's directory gives (rung V.5)
+        if size > crate::config::STL_BYTES_MAX {
+            return Err(MeshError(format!(
+                "{what}: an STL of {size} bytes: more than the {} the server reads",
+                crate::config::STL_BYTES_MAX
+            ))
+            .into());
+        }
+        // the faces an STL of this size holds at most (a binary STL's
+        // exact count; an ASCII one has fewer)
+        let est = usize::try_from(size.saturating_sub(84) / 50).unwrap_or(usize::MAX);
+        let decimates = |faces: usize| budget != 0 && faces > budget;
+        let mut slot = if est > FREE_LOAD_FACES || decimates(est) {
+            Some(self.gate.slot(est, what)?)
+        } else {
+            None
+        };
         let (v, f) = load()?;
-        let (v, f) = at_budget(v, f, budget);
+        let (v, f) = if decimates(f.len()) {
+            if slot.is_none() {
+                slot = Some(self.gate.slot(f.len(), what)?);
+            }
+            let deadline = Instant::now() + self.gate.cfg.timeout;
+            let stop = || Instant::now() >= deadline;
+            crate::decimate::decimate_until(
+                &v,
+                &f,
+                budget,
+                &crate::decimate::Options::default(),
+                &stop,
+            )
+            .ok_or_else(|| {
+                ServeError::Overtime(format!(
+                    "{what}: the decimation of {} faces did not finish within the server's {} s \
+                     (ask for fewer faces, or faces=0 for the mesh as written)",
+                    f.len(),
+                    self.gate.cfg.timeout.as_secs()
+                ))
+            })?
+        } else {
+            (v, f)
+        };
+        drop(slot);
         let buf = Arc::new(encode(&v, &f));
-        if let Some(cp) = &cpath {
-            // written whole then renamed, so a reader never sees half a file
-            if let Some(dir) = cp.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-
-            let tmp = cp.with_extension(format!("{}.tmp", std::process::id()));
-            if std::fs::write(&tmp, &buf[..]).is_ok() {
-                let _ = std::fs::rename(&tmp, cp);
-            }
-        }
-        self.mem_put(&k, buf.clone());
+        self.disk_put(k, &buf);
+        self.mem_put(k, buf.clone());
         Ok((buf, f.len()))
     }
+}
+
+/// The hidden test hook `INVOLVE_TEST_PAUSE_IN_CACHE_WRITE` (rung V.5, as
+/// `involve run`'s `INVOLVE_TEST_PAUSE_IN_WRITE`): set, a cache entry's
+/// write holds after its first half until the process is killed (two
+/// minutes at most), having said so on stderr - the test of a kill
+/// mid-write.
+fn pause_in_cache_write(entry: &Path) {
+    if std::env::var_os("INVOLVE_TEST_PAUSE_IN_CACHE_WRITE").is_none() {
+        return;
+    }
+    eprintln!("involve: test pause in the cache write {}", entry.display());
+    std::thread::sleep(Duration::from_secs(120));
 }
 
 /// A file's modification time in nanoseconds since the epoch (`st_mtime_ns`).
@@ -598,5 +1064,223 @@ mod tests {
             let e = read_stl_bytes(&bytes, p).unwrap_err();
             assert!(e.0.contains(says), "{e:?} does not say {says:?}");
         }
+    }
+
+    // ---- rung V.5: the decimation gate and the cache's integrity ----
+
+    /// A grid of `n` x `n` squares, two faces each: a mesh to decimate.
+    fn grid(n: u32) -> TriMesh {
+        let mut v = Vec::new();
+        for j in 0..=n {
+            for i in 0..=n {
+                #[expect(clippy::cast_precision_loss, reason = "a small grid's indices")]
+                v.push([i as f32, j as f32, ((i * j) % 7) as f32 * 0.01]);
+            }
+        }
+        let mut f = Vec::new();
+        let at = |i: u32, j: u32| j * (n + 1) + i;
+        for j in 0..n {
+            for i in 0..n {
+                f.push([at(i, j), at(i + 1, j), at(i + 1, j + 1)]);
+                f.push([at(i, j), at(i + 1, j + 1), at(i, j + 1)]);
+            }
+        }
+        (v, f)
+    }
+
+    fn bounds(jobs: usize, queue: usize, wait_ms: u64) -> Decimation {
+        Decimation {
+            jobs,
+            queue,
+            wait: Duration::from_millis(wait_ms),
+            timeout: Duration::from_secs(60),
+            faces: 1_000,
+        }
+    }
+
+    /// Waits (two seconds at most) until `n` requests wait at the gate.
+    fn until_waiting(g: &Gate, n: usize) {
+        let t0 = Instant::now();
+        while g.lock().waiting != n {
+            assert!(
+                t0.elapsed() < Duration::from_secs(2),
+                "{} waiting",
+                g.lock().waiting
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn a_full_queue_is_refused_with_retry_after() {
+        let g = Gate::new(bounds(1, 1, 10_000));
+        let held = g.slot(10, "a").unwrap();
+        std::thread::scope(|sc| {
+            let waiter = sc.spawn(|| g.slot(10, "b").map(|_| ()));
+            until_waiting(&g, 1);
+            match g.slot(10, "c") {
+                Err(ServeError::Busy(why, after)) => {
+                    assert_eq!(after, RETRY_AFTER_FULL);
+                    assert!(why.contains("c: the decimation queue is full"), "{why}");
+                }
+                _ => panic!("the third request was not refused"),
+            }
+            drop(held);
+            // the one waiting gets the slot once it is released
+            assert!(waiter.join().unwrap().is_ok());
+        });
+        let s = g.lock();
+        assert_eq!((s.running, s.faces, s.waiting, s.refused), (0, 0, 0, 1));
+    }
+
+    #[test]
+    fn a_wait_past_its_bound_is_refused_with_retry_after() {
+        let g = Gate::new(bounds(1, 4, 150));
+        let _held = g.slot(10, "a").unwrap();
+        let t0 = Instant::now();
+        match g.slot(10, "b") {
+            Err(ServeError::Busy(why, after)) => {
+                assert_eq!(after, RETRY_AFTER_WAITED);
+                assert!(why.contains("b: waited"), "{why}");
+            }
+            _ => panic!("the wait was not bounded"),
+        }
+        let took = t0.elapsed();
+        assert!(
+            took >= Duration::from_millis(150) && took < Duration::from_secs(2),
+            "{took:?}"
+        );
+        assert_eq!(g.lock().waiting, 0);
+    }
+
+    #[test]
+    fn the_running_faces_are_bounded_and_a_larger_mesh_runs_alone() {
+        let g = Gate::new(bounds(4, 4, 10_000));
+        let a = g.slot(600, "a").unwrap();
+        std::thread::scope(|sc| {
+            // 600 + 600 > 1000: the second waits though slots are free
+            let b = sc.spawn(|| g.slot(600, "b").map(|s| s.faces));
+            until_waiting(&g, 1);
+            assert_eq!(g.lock().running, 1);
+            drop(a);
+            assert_eq!(b.join().unwrap().ok(), Some(600));
+        });
+        // nothing running: a mesh past the bound takes a slot, alone
+        let big = g.slot(5_000, "big").unwrap();
+        {
+            // one guard: the lock is not reentrant
+            let s = g.lock();
+            assert_eq!((s.running, s.faces), (1, 5_000));
+        }
+        drop(big);
+    }
+
+    #[test]
+    fn one_request_computes_a_level_however_many_ask() {
+        let cache = MeshCache::new(None, bounds(2, 16, 10_000));
+        let loads = AtomicU64::new(0);
+        let answers: Vec<Arc<Vec<u8>>> = std::thread::scope(|sc| {
+            let hs: Vec<_> = (0..8)
+                .map(|_| {
+                    sc.spawn(|| {
+                        cache
+                            .serve("k|1|2|100", "the grid at 100 faces", 100, 10_000, || {
+                                loads.fetch_add(1, Ordering::SeqCst);
+                                std::thread::sleep(Duration::from_millis(100));
+                                Ok(grid(20))
+                            })
+                            .map(|(b, _)| b)
+                            .ok()
+                            .unwrap()
+                    })
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        assert_eq!(loads.load(Ordering::SeqCst), 1);
+        // every answer is the one buffer, shared
+        assert!(answers.iter().all(|a| Arc::ptr_eq(a, &answers[0])));
+        let st = cache.status();
+        assert_eq!((st.running, st.waiting, st.refused), (0, 0, 0));
+    }
+
+    #[test]
+    fn a_decimation_past_its_time_is_refused_and_not_cached() {
+        let mut b = bounds(1, 4, 10_000);
+        b.timeout = Duration::ZERO;
+        let cache = MeshCache::new(None, b);
+        let r = cache.serve("k|grid|0", "the grid", 100, 10_000, || Ok(grid(20)));
+        match r {
+            Err(ServeError::Overtime(why)) => {
+                assert!(
+                    why.contains("the grid: the decimation of 800 faces"),
+                    "{why}"
+                );
+            }
+            _ => panic!("the decimation was not stopped"),
+        }
+        assert!(cache.mem_get("k|grid|0").is_none());
+        // the slot and the claim were released
+        assert_eq!(cache.gate.lock().running, 0);
+        assert!(cache.gate.lock().building.is_empty());
+    }
+
+    #[test]
+    fn a_corrupt_or_truncated_disk_entry_is_removed_and_computed_again() {
+        let dir = std::env::temp_dir().join(format!("involve-cache-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let key = "k|grid|100";
+        let first = MeshCache::new(Some(dir.clone()), bounds(1, 4, 10_000));
+        let want = first
+            .serve(key, "grid", 100, 10_000, || Ok(grid(20)))
+            .ok()
+            .unwrap()
+            .0;
+        let path = first.entry_path(key).unwrap();
+        let whole = std::fs::read(&path).unwrap();
+        assert_eq!(read_entry(&whole, key), Entry::Mesh(want.to_vec()));
+        let flipped = {
+            let mut b = whole.clone();
+            let i = b.len() - 3;
+            b[i] ^= 0x40;
+            b
+        };
+        for (what, bytes) in [
+            ("a flipped byte", flipped),
+            ("truncated", whole[..whole.len() / 2].to_vec()),
+            ("empty", Vec::new()),
+        ] {
+            std::fs::write(&path, &bytes).unwrap();
+            // a new server: nothing in memory
+            let cache = MeshCache::new(Some(dir.clone()), bounds(1, 4, 10_000));
+            let loads = AtomicU64::new(0);
+            let got = cache
+                .serve(key, "grid", 100, 10_000, || {
+                    loads.fetch_add(1, Ordering::SeqCst);
+                    Ok(grid(20))
+                })
+                .ok()
+                .unwrap()
+                .0;
+            assert_eq!(got, want, "{what}: served other bytes");
+            assert_eq!(
+                loads.load(Ordering::SeqCst),
+                1,
+                "{what}: not computed again"
+            );
+            assert_eq!(cache.status().corrupt, 1, "{what}: not counted");
+            // the entry written again, whole
+            assert_eq!(
+                read_entry(&std::fs::read(&path).unwrap(), key),
+                Entry::Mesh(want.to_vec())
+            );
+        }
+        // an entry another key wrote (a hash collision) is not served
+        let other = MeshCache::new(Some(dir.clone()), bounds(1, 4, 10_000));
+        assert!(other.disk_get(key).is_some());
+        std::fs::write(&path, entry_bytes("another key", &want)).unwrap();
+        assert!(other.disk_get(key).is_none());
+        assert_eq!(other.status().corrupt, 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

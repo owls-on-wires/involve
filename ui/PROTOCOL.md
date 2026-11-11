@@ -14,6 +14,30 @@ a file a scene names outside every root (a mesh at `../../x.stl`) is 403;
 a run whose scene or trajectory this server's reader refuses (a newer format
 version, a corrupt file) is 422 with the reader's message as `detail`.
 
+**Bounds** (rung V.5; `/api/status` reports each, the binary's
+`involve_viewer::config` defines them).  A request line past 16 KiB is
+414; a header line past 16 KiB, more than 100 header lines or more than 64
+KiB of head 431 (these three without a body: the server has not read the
+request).  A URL (path and query) past 8 KiB is 414, more than 16 query
+parameters, a value past 4 KiB or a run id past 2 KiB 400, each with a
+`detail`.  A connection waiting 30 s for its next request is closed; a
+head not in within 10 s of its first byte is 408; an answer not produced
+within 30 s is 503 with `Retry-After: 1` (what was loaded stays loaded:
+asking again goes on), except a mesh's decimation, bounded on its own: at
+most `jobs` at once (`involve serve --decimate-jobs N`, default half the
+cores), a queue of `queue` requests waiting at most 120 s, one
+decimation at most 300 s; a full queue is 503 with `Retry-After: 5`, a
+wait past its bound 503 with `Retry-After: 30`, a decimation past its
+time 503 (nothing cached: ask for fewer faces, or 0).  An answer must be
+written within 60 s; a body is never read: one of at most 1 MiB is
+drained within 5 s, a larger one closes the connection.  At most 256
+connections (503, `Retry-After: 1`, past it).  A run whose display
+frames (float32) would take more than 512 MiB is 422 naming its numbers,
+as is a `summary.md` or `events.csv` past 64 MiB or a container's
+trajectory past 1 GiB.  While the server shuts down (SIGTERM, SIGINT) a
+new connection is refused and a request on an open one is 503 with
+`Retry-After: 1`.
+
 A root is a folder or one container file (`.isim`, `.iscene`; the
 `involve-container` crate specifies them). A container is listed as the
 folder it unpacks to: its `name` is its path under the root without the
@@ -35,6 +59,7 @@ listed.
 | `GET /api/mesh?run=ID&body=NAME&faces=B` | the body's mesh (`IVM1`, below) at no more than B faces (default `display_faces`, 50 000; `0` = as written), header `X-Involve-Faces` |
 | `GET /api/events?run=ID` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv |
 | `GET /api/summary?run=ID` | summary.md, text |
+| `GET /api/status` | the server's bounds and load (rung V.5; not cached): `{involve, protocol, requests: {in_flight, answer_s}, mesh_cache: {entries, bytes, limit, disk, corrupt_removed}, decimation: {jobs, running, faces, faces_limit, waiting, queue, wait_s, timeout_s, refused}, limits: {...}}` - an addition within protocol 1 |
 | `GET /api/docs` | the generated OpenAPI page |
 | `GET /` | the web app (`ui/dist`, compiled into the binary), or a placeholder if it is not built |
 

@@ -1,6 +1,10 @@
 use std::io::Result as IoResult;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::util::clock::Clock;
 
 use crate::connection::Connection;
 #[cfg(any(feature = "ssl-openssl", feature = "ssl-rustls"))]
@@ -52,6 +56,24 @@ impl Stream {
             Stream::Https(ssl_stream) => ssl_stream.shutdown(how),
         }
     }
+
+    // Involve's patch (rung V.5): the socket timeouts the clocks set.  Over
+    // TLS the timeouts are not set (Involve builds without TLS).
+    fn set_read_timeout(&self, t: Option<Duration>) -> IoResult<()> {
+        match self {
+            Stream::Http(tcp_stream) => tcp_stream.set_read_timeout(t),
+            #[cfg(any(feature = "ssl-openssl", feature = "ssl-rustls"))]
+            Stream::Https(_) => Ok(()),
+        }
+    }
+
+    fn set_write_timeout(&self, t: Option<Duration>) -> IoResult<()> {
+        match self {
+            Stream::Http(tcp_stream) => tcp_stream.set_write_timeout(t),
+            #[cfg(any(feature = "ssl-openssl", feature = "ssl-rustls"))]
+            Stream::Https(_) => Ok(()),
+        }
+    }
 }
 
 impl Read for Stream {
@@ -86,6 +108,8 @@ pub struct RefinedTcpStream {
     stream: Stream,
     close_read: bool,
     close_write: bool,
+    // Involve's patch (rung V.5, `util::clock`): this half's deadline
+    clock: Arc<Clock>,
 }
 
 impl RefinedTcpStream {
@@ -101,12 +125,14 @@ impl RefinedTcpStream {
             stream: read,
             close_read: true,
             close_write: false,
+            clock: Arc::new(Clock::default()),
         };
 
         let write = RefinedTcpStream {
             stream: write,
             close_read: false,
             close_write: true,
+            clock: Arc::new(Clock::default()),
         };
 
         (read, write)
@@ -120,6 +146,11 @@ impl RefinedTcpStream {
 
     pub(crate) fn peer_addr(&mut self) -> IoResult<Option<SocketAddr>> {
         self.stream.peer_addr()
+    }
+
+    /// Involve's patch (rung V.5): this half's clock, for whoever arms it.
+    pub(crate) fn clock(&self) -> Arc<Clock> {
+        self.clock.clone()
     }
 }
 
@@ -135,15 +166,54 @@ impl Drop for RefinedTcpStream {
     }
 }
 
+// Involve's patch (rung V.5, `util::clock`): each call is given the time
+// its clock leaves; a socket timeout (WouldBlock on Unix, TimedOut on
+// Windows) or an interrupted call is retried until the clock says the
+// deadline passed, so the socket's timeout is only ever the clock's.
+fn timed_out(e: &std::io::Error) -> bool {
+    matches!(
+        e.kind(),
+        ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+    )
+}
+
 impl Read for RefinedTcpStream {
     fn read(&mut self, buf: &mut [u8]) -> IoResult<usize> {
-        self.stream.read(buf)
+        loop {
+            let left = self.clock.left()?;
+            self.stream.set_read_timeout(left)?;
+            match self.stream.read(buf) {
+                Err(e) if timed_out(&e) => continue,
+                r => return r,
+            }
+        }
+    }
+}
+
+impl RefinedTcpStream {
+    // A write past its deadline leaves the peer half an answer: the
+    // connection cannot go on, so both directions are shut and the
+    // connection's thread sees the end of its stream.
+    fn give_up(&mut self, e: std::io::Error) -> std::io::Error {
+        self.clock.close();
+        let _ = self.stream.shutdown(Shutdown::Both);
+        e
     }
 }
 
 impl Write for RefinedTcpStream {
     fn write(&mut self, buf: &[u8]) -> IoResult<usize> {
-        self.stream.write(buf)
+        loop {
+            let left = match self.clock.left() {
+                Ok(l) => l,
+                Err(e) => return Err(self.give_up(e)),
+            };
+            self.stream.set_write_timeout(left)?;
+            match self.stream.write(buf) {
+                Err(e) if timed_out(&e) => continue,
+                r => return r,
+            }
+        }
     }
 
     fn flush(&mut self) -> IoResult<()> {

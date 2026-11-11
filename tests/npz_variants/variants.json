@@ -1,0 +1,83 @@
+{
+ "made_by": "tests/npz_variants/make.py",
+ "numpy": "2.4.0",
+ "python": "3.11.14",
+ "source": "tests/smoke/T1/faults/trajectory.npz",
+ "variants": [
+  {
+   "file": "savez.npz",
+   "how": "numpy.savez: stored, zip64 extra fields forced (NumPy's own writer)",
+   "expect": "same"
+  },
+  {
+   "file": "savez_compressed.npz",
+   "how": "numpy.savez_compressed: deflated, zip64 forced",
+   "expect": "same"
+  },
+  {
+   "file": "no_zip64.npz",
+   "how": "zipfile, deflated, no zip64 records",
+   "expect": "same"
+  },
+  {
+   "file": "streamed.npz",
+   "how": "zipfile to an unseekable sink: data descriptors (flag bit 3), deflated",
+   "expect": "same"
+  },
+  {
+   "file": "streamed_stored_zip64.npz",
+   "how": "unseekable sink, stored, zip64 forced: data descriptors with 64-bit sizes",
+   "expect": "same"
+  },
+  {
+   "file": "utf8_flag.npz",
+   "how": "member names flagged UTF-8 (flag bit 11)",
+   "expect": "same"
+  },
+  {
+   "file": "fortran.npz",
+   "how": "numpy.savez of Fortran-ordered arrays: fortran_order True for every array of 2 or more axes",
+   "expect": "same"
+  },
+  {
+   "file": "npy_v2.npz",
+   "how": ".npy format version 2.0 (a 4-byte header length)",
+   "expect": "same"
+  },
+  {
+   "file": "npy_v3.npz",
+   "how": ".npy format version 3.0 (a UTF-8 header)",
+   "expect": "same"
+  },
+  {
+   "file": "pad16.npz",
+   "how": "headers padded to 16 bytes, as NumPy before 1.14 wrote them",
+   "expect": "same"
+  },
+  {
+   "file": "py2_long.npz",
+   "how": "Python 2's longs in the shape: (41L, 11L, 3L), padded to 16 bytes",
+   "expect": "same"
+  },
+  {
+   "file": "no_suffix.npz",
+   "how": "members named without .npy (np.load reads both)",
+   "expect": "same"
+  },
+  {
+   "file": "pickled_extra.npz",
+   "how": "an extra member holding a pickled object array (|O), never read",
+   "expect": "same"
+  },
+  {
+   "file": "pickled_meta.npz",
+   "how": "the meta as a pickled object array: refused by name, never unpickled",
+   "expect": "422"
+  },
+  {
+   "file": "big_endian.npz",
+   "how": "X big-endian (>f8): not the float64 the format names, refused by name",
+   "expect": "422"
+  }
+ ]
+}

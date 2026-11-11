@@ -336,6 +336,7 @@ version = "0.2.0"
 dependencies = [
  "flate2",
  "include_dir",
+ "involve-atomic",
  "involve-container",
  "involve-geom",
  "involve-scene",

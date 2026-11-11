@@ -5,7 +5,7 @@
 //! involve run scene.json --out DIR [--duration S] [--no-check]   (rungs R.3 - R.6)
 //! involve run a.json b.json ... --out DIR [--jobs N] [...]       (rung R.8: runs side by side)
 //! involve check scene.json [--out DIR]                            (rung R.5)
-//! involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H]   (rung R.7; files: V.1)
+//! involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H] [--decimate-jobs N]   (rung R.7; files: V.1; bounds: V.5)
 //! involve version                                                 (rung R.0)
 //! involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name N]    (rung V.1)
 //! involve unpack x.iscene|x.isim -o DIR                           (rung V.1)
@@ -114,6 +114,7 @@ usage:
   involve run a.json b.json ... --out DIR [--jobs N] [--duration S] [--no-check] [RUN OPTIONS]
   involve check scene.json|x.iscene|x.isim [--out DIR]
   involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H]
+                [--decimate-jobs N]
   involve view FILE [--port P] [--no-browser]
   involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name NAME]
   involve unpack x.iscene|x.isim -o DIR
@@ -1286,12 +1287,15 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 /// which a design-blind binary does not know).  `--cache DIR` keeps the run
 /// index and decimated meshes on disk across restarts (in memory only
 /// without it).  The port defaults to `INVOLVE_UI_PORT` or 8790, as
-/// serve.py's does.  Serves until killed.
+/// serve.py's does.  `--decimate-jobs N` (1 to [`MAX_DECIMATE_JOBS`]) sets
+/// how many meshes are decimated at once (default: half the cores, rung
+/// V.5).  Serves until SIGINT or SIGTERM, then shuts down gracefully
+/// ([`serve_until_signalled`]).
 fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
             err,
-            "involve serve: {msg}\nusage: involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H]"
+            "involve serve: {msg}\nusage: involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H] [--decimate-jobs N]"
         );
         EXIT_USAGE
     };
@@ -1299,6 +1303,7 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut host = "127.0.0.1".to_string();
     let mut roots: Vec<std::path::PathBuf> = Vec::new();
     let mut cache: Option<std::path::PathBuf> = None;
+    let mut config = involve_viewer::config::Config::default();
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
@@ -1313,30 +1318,26 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             "--host" => host.clone_from(val),
             "--root" => roots.push(val.into()),
             "--cache" => cache = Some(val.into()),
+            "--decimate-jobs" => match val.parse::<usize>() {
+                Ok(n) if (1..=MAX_DECIMATE_JOBS).contains(&n) => {
+                    config.decimation.jobs = n;
+                    // the queue follows the slots, as its default does
+                    config.decimation.queue = involve_viewer::meshes::Decimation::queue_for(n);
+                }
+                _ => {
+                    return usage(
+                        err,
+                        &format!("--decimate-jobs {val:?}: a number from 1 to {MAX_DECIMATE_JOBS}"),
+                    );
+                }
+            },
             _ => return usage(err, &format!("unknown argument {flag:?}")),
         }
         i += 2;
     }
-    let port = match port {
-        Some(p) => p,
-        None => match std::env::var("INVOLVE_UI_PORT") {
-            Ok(v) => match v.parse::<u16>() {
-                Ok(p) => p,
-                Err(_) => {
-                    return usage(err, &format!("INVOLVE_UI_PORT={v:?} is not a port number"));
-                }
-            },
-            Err(std::env::VarError::NotUnicode(v)) => {
-                return usage(
-                    err,
-                    &format!(
-                        "INVOLVE_UI_PORT={:?} is not a port number",
-                        v.to_string_lossy()
-                    ),
-                );
-            }
-            Err(std::env::VarError::NotPresent) => involve_viewer::server::DEFAULT_PORT,
-        },
+    let port = match port.map_or_else(env_port, Ok) {
+        Ok(p) => p,
+        Err(m) => return usage(err, &m),
     };
     if roots.is_empty() {
         roots.push(".".into());
@@ -1367,7 +1368,9 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             &format!("--host {host}: the server has no authentication and binds loopback only"),
         );
     }
-    let server = match involve_viewer::server::Server::bind(&host, port, &roots, cache) {
+    test_shutdown_grace(&mut config);
+    let server = match involve_viewer::server::Server::bind_with(&host, port, &roots, cache, config)
+    {
         Ok(s) => s,
         Err(e) => {
             let _ = writeln!(err, "involve serve: {e}");
@@ -1387,8 +1390,90 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         shown.join(", ")
     );
     let _ = out.flush();
-    server.run();
-    0
+    serve_until_signalled(&server, "involve serve", err)
+}
+
+/// `involve serve`'s port when `--port` is not given: `INVOLVE_UI_PORT`,
+/// or [`involve_viewer::server::DEFAULT_PORT`].
+fn env_port() -> Result<u16, String> {
+    match std::env::var("INVOLVE_UI_PORT") {
+        Ok(v) => v
+            .parse::<u16>()
+            .map_err(|_| format!("INVOLVE_UI_PORT={v:?} is not a port number")),
+        Err(std::env::VarError::NotUnicode(v)) => Err(format!(
+            "INVOLVE_UI_PORT={:?} is not a port number",
+            v.to_string_lossy()
+        )),
+        Err(std::env::VarError::NotPresent) => Ok(involve_viewer::server::DEFAULT_PORT),
+    }
+}
+
+/// The most decimations `--decimate-jobs` may run at once: each takes
+/// about [`involve_viewer::meshes::BYTES_PER_FACE`] bytes a face, and past
+/// the cores more slots only share them.
+pub const MAX_DECIMATE_JOBS: usize = 64;
+
+/// `INVOLVE_TEST_SHUTDOWN_GRACE_MS=N`, a hidden test hook (as
+/// `INVOLVE_TEST_PANIC` is): the shutdown's grace shortened to N ms, so a
+/// test of a request that outlasts it does not wait ten seconds.
+fn test_shutdown_grace(config: &mut involve_viewer::config::Config) {
+    if let Some(ms) = std::env::var("INVOLVE_TEST_SHUTDOWN_GRACE_MS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        config.shutdown_grace = std::time::Duration::from_millis(ms);
+    }
+}
+
+/// Serves until the first SIGINT or SIGTERM (Windows: Ctrl-C, Ctrl-Break),
+/// then shuts down gracefully (rung V.5): the listening socket closed, the
+/// requests received answered within the grace
+/// ([`involve_viewer::config::SHUTDOWN_GRACE`]), a line on stderr saying
+/// so, exit 0 (1 when requests were still being answered at the end of
+/// the grace).  A second signal ends the process at once with
+/// [`runctl::EXIT_KILLED`] (130).  Without a handler (the platform
+/// refused one) the server runs until killed, as before.
+pub fn serve_until_signalled(
+    server: &involve_viewer::server::Server,
+    name: &'static str,
+    err: &mut dyn Write,
+) -> i32 {
+    let handle = server.shutdown_handle();
+    let signals = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = signals.clone();
+    if let Err(e) = ctrlc::set_handler(move || {
+        let n = seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let mut e = std::io::stderr();
+        if n == 1 {
+            let _ = writeln!(
+                e,
+                "{name}: shutting down: answering the requests received (signal again to stop at once)"
+            );
+            handle.shutdown();
+        } else {
+            let _ = writeln!(e, "{name}: stopped at once");
+            let _ = e.flush();
+            std::process::exit(runctl::EXIT_KILLED);
+        }
+    }) {
+        let _ = writeln!(
+            err,
+            "{name}: no signal handler ({e}): stop it by killing it"
+        );
+    }
+    let stopped = server.run();
+    if stopped.abandoned == 0 {
+        let _ = writeln!(err, "{name}: stopped: every request received was answered");
+        0
+    } else {
+        let _ = writeln!(
+            err,
+            "{name}: stopped: {} request(s) still being answered when the grace ({} ms) ran out",
+            stopped.abandoned,
+            server.app.config().shutdown_grace.as_millis()
+        );
+        1
+    }
 }
 
 #[cfg(test)]

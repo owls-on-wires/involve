@@ -574,6 +574,20 @@ impl Container {
         format!("{}[{name}]", self.path.display())
     }
 
+    /// The size of the member `name` as the zip's directory declares it
+    /// (its uncompressed bytes), without reading it; `None` when there is
+    /// no such member or the archive cannot be asked (rung V.5: the viewer
+    /// bounds what it reads into memory by this first; [`Container::read`]
+    /// refuses a member that is not its declared size).
+    #[must_use]
+    pub fn size(&self, name: &str) -> Option<u64> {
+        if !self.has(name) {
+            return None;
+        }
+        let mut z = self.zip.lock().ok()?;
+        z.by_name(name).ok().map(|m| m.size())
+    }
+
     /// The bytes of the member `name`, read into memory.
     ///
     /// # Errors
@@ -664,6 +678,10 @@ impl Members for Container {
 
     fn read(&self, name: &str) -> Result<Vec<u8>, String> {
         Container::read(self, name).map_err(|e| e.0)
+    }
+
+    fn size(&self, name: &str) -> Option<u64> {
+        Container::size(self, name)
     }
 }
 

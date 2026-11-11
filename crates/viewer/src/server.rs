@@ -1,24 +1,40 @@
-//! The HTTP layer: `tiny_http` on a loopback address, a few worker
-//! threads taking requests from it (so a mesh being decimated does not
-//! stall a chunk of frames, as uvicorn's thread pool does not), each
-//! answered by [`crate::app::App::handle`].
+//! The HTTP layer: `tiny_http` on a loopback address, worker threads
+//! taking requests from it (so a mesh being decimated does not stall a
+//! chunk of frames, as uvicorn's thread pool does not), each answered by
+//! [`crate::app::App::answer`].
 //!
 //! It binds a loopback interface only: there is no authentication, so the
 //! server must not listen on a public interface (`ui/serve.py`'s rule).  A
 //! HEAD request gets a GET's headers without the body (`tiny_http` drops the
 //! body for HEAD).
+//!
+//! Rung V.5 bounds it ([`crate::config`]): the HTTP layer's limits on a
+//! request's head, a connection's time and the connections open (the
+//! vendored `tiny_http`'s patches, `vendor/README.md`); an answer's body
+//! written from the bytes the app holds (a cached mesh level is shared,
+//! not copied); [`WORKERS`] workers plus one for each decimation slot and
+//! each place in the decimation queue, so requests waiting for
+//! decimations never hold every worker; and a graceful shutdown
+//! ([`Server::shutdown`]): the listening socket closed, a request that
+//! arrives on an open connection answered 503, the requests received
+//! answered, up to [`crate::config::Config::shutdown_grace`].
 
 use std::cell::Cell;
+use std::io::Read;
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use crate::app::App;
+use crate::config::Config;
 
 /// The default port (`serve.py`'s `DEFAULT_PORT`; `INVOLVE_UI_PORT`
 /// overrides it there and here).
 pub const DEFAULT_PORT: u16 = 8790;
-/// Worker threads.
+/// Worker threads for the answers that are not decimations; the server
+/// adds one for each decimation slot and each place in its queue.
 pub const WORKERS: usize = 8;
 
 thread_local! {
@@ -42,6 +58,12 @@ pub fn in_handler() -> bool {
 /// below; answered only by a server started with `INVOLVE_TEST_PANIC` set.
 pub const PANIC_PATH: &str = "/api/__panic_for_test";
 
+/// The request that takes `ms` milliseconds on purpose (`?ms=N`, at most a
+/// minute), for the tests of the graceful shutdown (rung V.5); answered
+/// only by a server started with `INVOLVE_TEST_SLEEP` set, which says
+/// `involve: test sleep N ms` on stderr when it starts.
+pub const SLEEP_PATH: &str = "/api/__sleep_for_test";
+
 /// Whether `host` is a loopback name or address (`serve.loopback`).
 #[must_use]
 pub fn loopback(host: &str) -> bool {
@@ -62,6 +84,36 @@ pub struct Server {
     pub port: u16,
     /// Whether [`PANIC_PATH`] panics (`INVOLVE_TEST_PANIC` set at bind).
     test_panic: bool,
+    /// Whether [`SLEEP_PATH`] sleeps (`INVOLVE_TEST_SLEEP` set at bind).
+    test_sleep: bool,
+    /// Set by [`Server::shutdown`].
+    closing: Arc<AtomicBool>,
+    /// The worker threads ([`WORKERS`] and the decimations' share).
+    workers: usize,
+}
+
+/// How a server's [`Server::run`] ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stopped {
+    /// Requests still being answered when the grace ran out (their
+    /// connections end with the process).
+    pub abandoned: usize,
+}
+
+/// A handle that shuts a server down from another thread (a signal
+/// handler's): [`Server::shutdown`]'s work, without the server itself.
+#[derive(Clone)]
+pub struct ShutdownHandle {
+    http: Arc<tiny_http::Server>,
+    closing: Arc<AtomicBool>,
+}
+
+impl ShutdownHandle {
+    /// Starts the graceful shutdown ([`Server::shutdown`]).
+    pub fn shutdown(&self) {
+        self.closing.store(true, Ordering::SeqCst);
+        self.http.stop_accepting();
+    }
 }
 
 impl Server {
@@ -76,45 +128,132 @@ impl Server {
         roots: &[PathBuf],
         cache: Option<PathBuf>,
     ) -> Result<Server, String> {
+        Server::bind_with(host, port, roots, cache, Config::default())
+    }
+
+    /// [`Server::bind`] with its bounds given ([`Config`]).
+    ///
+    /// # Errors
+    ///
+    /// The host is not loopback, or the address cannot be bound.
+    pub fn bind_with(
+        host: &str,
+        port: u16,
+        roots: &[PathBuf],
+        cache: Option<PathBuf>,
+        config: Config,
+    ) -> Result<Server, String> {
         if !loopback(host) {
             return Err(format!(
                 "--host {host}: the server has no authentication and binds loopback only"
             ));
         }
-        let http =
-            tiny_http::Server::http((host, port)).map_err(|e| format!("{host}:{port}: {e}"))?;
+        let http = tiny_http::Server::http_with((host, port), config.http.clone())
+            .map_err(|e| format!("{host}:{port}: {e}"))?;
         let port = http.server_addr().to_ip().map_or(port, |a| a.port());
-        let app = Arc::new(App::new(roots, cache));
+        let workers = WORKERS + config.decimation.jobs.max(1) + config.decimation.queue;
+        let app = Arc::new(App::with_config(roots, cache, config));
         Ok(Server {
             http: Arc::new(http),
             app,
             port,
             test_panic: std::env::var_os("INVOLVE_TEST_PANIC").is_some(),
+            test_sleep: std::env::var_os("INVOLVE_TEST_SLEEP").is_some(),
+            closing: Arc::new(AtomicBool::new(false)),
+            workers,
         })
     }
 
-    /// Serves until the process ends (or [`Server::stop`]).
-    pub fn run(&self) {
-        let handles: Vec<_> = (0..WORKERS)
-            .map(|_| {
-                let http = self.http.clone();
-                let app = self.app.clone();
-                let test_panic = self.test_panic;
-                std::thread::spawn(move || {
-                    while let Ok(rq) = http.recv() {
-                        respond(&app, rq, test_panic);
-                    }
-                })
-            })
-            .collect();
-        for h in handles {
-            let _ = h.join();
+    /// The worker threads [`Server::run`] starts.
+    #[must_use]
+    pub fn workers(&self) -> usize {
+        self.workers
+    }
+
+    /// A handle for [`Server::shutdown`] from another thread.
+    #[must_use]
+    pub fn shutdown_handle(&self) -> ShutdownHandle {
+        ShutdownHandle {
+            http: self.http.clone(),
+            closing: self.closing.clone(),
         }
     }
 
-    /// Stops the workers (their `recv` returns an error).
+    /// Starts the graceful shutdown: no new connection (the listening
+    /// socket closes), a request that arrives on an open one answered 503
+    /// and its connection closed; [`Server::run`] returns once the requests
+    /// received are answered, or when the grace runs out.
+    pub fn shutdown(&self) {
+        self.shutdown_handle().shutdown();
+    }
+
+    /// Serves until [`Server::shutdown`] (or the process ends), then
+    /// answers the requests received, for at most the grace.
+    #[must_use]
+    pub fn run(&self) -> Stopped {
+        let busy = Arc::new(AtomicUsize::new(0));
+        let exited = Arc::new(AtomicUsize::new(0));
+        let handles: Vec<_> = (0..self.workers)
+            .map(|_| {
+                let http = self.http.clone();
+                let app = self.app.clone();
+                let (test_panic, test_sleep) = (self.test_panic, self.test_sleep);
+                let (closing, busy, exited) = (self.closing.clone(), busy.clone(), exited.clone());
+                std::thread::spawn(move || {
+                    loop {
+                        match http.recv_timeout(Duration::from_millis(100)) {
+                            Ok(Some(rq)) => {
+                                busy.fetch_add(1, Ordering::SeqCst);
+                                respond(&app, rq, test_panic, test_sleep);
+                                busy.fetch_sub(1, Ordering::SeqCst);
+                            }
+                            // nothing received for a while: once closing,
+                            // every request received has been taken
+                            Ok(None) | Err(_) => {
+                                if closing.load(Ordering::SeqCst) {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    exited.fetch_add(1, Ordering::SeqCst);
+                })
+            })
+            .collect();
+        while !self.closing.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let grace = Instant::now() + self.app.config().shutdown_grace;
+        while exited.load(Ordering::SeqCst) < handles.len() && Instant::now() < grace {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if exited.load(Ordering::SeqCst) == handles.len() {
+            for h in handles {
+                let _ = h.join();
+            }
+        }
+        Stopped {
+            abandoned: busy.load(Ordering::SeqCst),
+        }
+    }
+
+    /// [`Server::shutdown`] (the name before rung V.5).
     pub fn stop(&self) {
-        self.http.unblock();
+        self.shutdown();
+    }
+}
+
+/// An answer's body as the response's reader: the app's bytes, shared (a
+/// cached mesh level is the cache's own buffer), never copied (rung V.5).
+struct Body(Arc<Vec<u8>>, usize);
+
+impl Read for Body {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let rest = self.0.get(self.1..).unwrap_or_default();
+        let n = rest.len().min(buf.len());
+        buf[..n].copy_from_slice(&rest[..n]);
+        self.1 += n;
+        Ok(n)
     }
 }
 
@@ -127,7 +266,7 @@ impl Server {
 /// having printed the report on stderr) and the others go on.  The state
 /// a panic may leave half-changed is behind mutexes, which
 /// [`crate::sync::lock_or_reset`] resets when poisoned.
-fn respond(app: &App, rq: tiny_http::Request, test_panic: bool) {
+fn respond(app: &App, rq: tiny_http::Request, test_panic: bool, test_sleep: bool) {
     let url = rq.url().to_string();
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
     let path = crate::app::unquote(path, false);
@@ -137,15 +276,24 @@ fn respond(app: &App, rq: tiny_http::Request, test_panic: bool) {
         if test_panic && path == PANIC_PATH {
             panic_for_test();
         }
-        app.handle(&method, &path, query)
+        if test_sleep && path == SLEEP_PATH {
+            return sleep_for_test(query);
+        }
+        app.answer(&method, &path, query)
     }));
     IN_HANDLER.with(|h| h.set(false));
     let mut reply = answer.unwrap_or_else(|_| bug_reply(&method, &path));
     if let Some(inm) = rq.headers().iter().find(|h| h.field.equiv("if-none-match")) {
         reply = not_modified(reply, inm.value.as_str());
     }
-    let mut resp =
-        tiny_http::Response::from_data(reply.body.to_vec()).with_status_code(reply.status);
+    let len = reply.body.len();
+    let mut resp = tiny_http::Response::new(
+        tiny_http::StatusCode(reply.status),
+        Vec::new(),
+        Body(reply.body.clone(), 0),
+        Some(len),
+        None,
+    );
     let mut add = |k: &str, v: &str| {
         if let Ok(h) = tiny_http::Header::from_bytes(k.as_bytes(), v.as_bytes()) {
             resp.add_header(h);
@@ -168,6 +316,25 @@ fn respond(app: &App, rq: tiny_http::Request, test_panic: bool) {
 )]
 fn panic_for_test() {
     panic!("a deliberate panic for the test of the request boundary ({PANIC_PATH})");
+}
+
+/// The answer of [`SLEEP_PATH`]: `?ms=N` milliseconds (a minute at most)
+/// slept, announced on stderr first.
+fn sleep_for_test(query: &str) -> crate::app::Reply {
+    let ms = crate::app::parse_query(query)
+        .iter()
+        .find(|(k, _)| k == "ms")
+        .and_then(|(_, v)| v.parse::<u64>().ok())
+        .unwrap_or(0)
+        .min(60_000);
+    eprintln!("involve: test sleep {ms} ms");
+    std::thread::sleep(Duration::from_millis(ms));
+    crate::app::Reply {
+        status: 200,
+        content_type: "application/json".into(),
+        headers: Vec::new(),
+        body: Arc::new(format!("{{\"slept_ms\": {ms}}}").into_bytes()),
+    }
 }
 
 /// The 500 a request that panicked gets: it names the request and says

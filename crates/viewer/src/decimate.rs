@@ -710,6 +710,31 @@ pub fn decimate(
 
 /// [`decimate`] with its choices given.
 #[must_use]
+pub fn decimate_with(
+    verts: &[[f32; 3]],
+    faces: &[[u32; 3]],
+    budget: usize,
+    opt: &Options,
+) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
+    // `never` never stops it, so the result is always there; the fallback
+    // (the mesh as written) is the type's, not a path taken
+    decimate_until(verts, faces, budget, opt, &|| false)
+        .unwrap_or_else(|| (verts.to_vec(), faces.to_vec()))
+}
+
+/// How many collapses [`decimate_until`] makes between two asks of `stop`
+/// (an `Instant::now()` a thousand collapses costs nothing measurable).
+const STOP_EVERY: usize = 1024;
+
+/// A decimated mesh: its vertices and faces.
+pub type Decimated = (Vec<[f32; 3]>, Vec<[u32; 3]>);
+
+/// [`decimate_with`], asking `stop` before the first collapse and every
+/// [`STOP_EVERY`] steps after: `None` when it said stop (rung V.5: the
+/// server's bound on one decimation's time).  The steps it takes are
+/// [`decimate_with`]'s, so a decimation that finishes gives the same mesh,
+/// stopped or not before.
+#[must_use]
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
@@ -722,12 +747,16 @@ pub fn decimate(
     clippy::cast_possible_truncation,
     reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
 )]
-pub fn decimate_with(
+pub fn decimate_until(
     verts: &[[f32; 3]],
     faces: &[[u32; 3]],
     budget: usize,
     opt: &Options,
-) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
+    stop: &dyn Fn() -> bool,
+) -> Option<Decimated> {
+    if stop() {
+        return None;
+    }
     let nv = verts.len();
     let pos: Vec<V> = verts
         .iter()
@@ -845,7 +874,12 @@ pub fn decimate_with(
     let mut checks = true;
     let mut collapsed_since_retry = true;
     let mut collapsed_since_growth = true;
+    let mut steps = 0usize;
     while m.faces_left > budget {
+        steps += 1;
+        if steps.is_multiple_of(STOP_EVERY) && stop() {
+            return None;
+        }
         let Some(e) = heap.pop() else {
             // The heap is dry with the mesh still over budget.  First the
             // bound grows to the least error waiting (and by its factor at
@@ -968,7 +1002,7 @@ pub fn decimate_with(
             ]
         })
         .collect();
-    (out_v, out_f)
+    Some((out_v, out_f))
 }
 
 #[cfg(test)]

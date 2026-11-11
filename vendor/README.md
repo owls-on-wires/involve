@@ -10,7 +10,8 @@ clippy and tests are Involve's own code's, as for any dependency.
 
 The HTTP server under `involve serve` (phase R's crate table), the
 crates.io release's `src/`, `Cargo.toml`, licences, README and CHANGELOG,
-with three changes, each marked "Involve's patch" at its site:
+with the changes below, each marked "Involve's patch" at its site (rung
+V.3's three, then rung V.5's bounds):
 
 - **A request line naming HTTP/2.0 or HTTP/3.0 hung its connection**
   (found by the `http` fuzz target, rung V.3).  The connection's loop
@@ -33,13 +34,52 @@ with three changes, each marked "Involve's patch" at its site:
   failure aborted the whole process (status 134), which no panic hook
   sees.  The patch drains through a fixed 8 KiB buffer.
 - **A request head was held in memory however long it was**
-  (`src/client.rs`, `HEAD_MAX_BYTES`).  The request line and headers were
-  read for as long as the client sent them before a blank line, so a
-  connection's memory grew with what it was sent.  Past 1 MiB of head
-  (a browser's is a few kilobytes) the request is answered 400 and the
-  connection closed, as a malformed header already was.
+  (`src/client.rs`).  The request line and headers were read for as long
+  as the client sent them before a blank line, so a connection's memory
+  grew with what it was sent.  V.3 answered past 1 MiB of head with 400;
+  V.5 replaced that with the bounds of `Limits` (below).
 
   Both are tested by `crates/viewer/tests/http_body.rs`.
+
+Rung V.5 (GOAL.md: the viewer bounded) adds `Limits`
+(`Server::http_with`, `Server::from_listener_with`; `Default` keeps
+upstream's behaviour as near as a bound allows: hours, megabytes):
+
+- **Time on every socket call** (`src/util/clock.rs`,
+  `src/util/refined_tcp_stream.rs`).  Upstream's reads and writes blocked
+  for as long as the peer kept them waiting: a client that sent nothing,
+  sent a head a byte at a time, declared a body and never sent it, or
+  never read its answer held its thread for ever.  Each half of a
+  connection now has a clock, armed by whoever starts a phase of its life
+  (the wait for a request: `idle`, closed unanswered; a head from its
+  first byte: `head`, 408; an answer: `write`; an unread body: `drain`),
+  and every socket call is given only the time left (`SO_RCVTIMEO` /
+  `SO_SNDTIMEO` set before it).  A write past its time shuts the socket.
+- **The head's sizes, answered as HTTP says** (`src/client.rs`): a request
+  line past `request_line` is 414, a header line past `header_line`, more
+  than `headers` lines or more than `head_bytes` in all 431.
+- **An unread body drained by the connection's own thread, bounded**
+  (`src/request.rs`'s `Unread`, `src/util/equal_reader.rs`).  Upstream
+  drained it on the thread that answered, for as long as it took: forty
+  connections declaring a body and sending it slowly held every worker.
+  The request hands its unread body back with the notice that it is
+  answered; the connection's thread drains it within `drain`, or closes the
+  connection when it is larger than `drain_bytes`, does not arrive in time,
+  or is chunked.  One request of a connection is in flight at a time, for
+  HTTP as upstream did for HTTPS, so a client cannot queue requests
+  without bound by pipelining them.
+- **The connections capped** (`src/lib.rs`): past `connections` a new one
+  is answered 503 (`Retry-After: 1`) and closed on the accept thread.  A
+  failed `accept` (a reset connection, the process out of descriptors)
+  waits 50 ms and goes on; upstream ended the server on it.
+- **A graceful stop** (`Server::stop_accepting`): the listening socket is
+  closed and a request that arrives on an open connection is answered 503
+  and its connection closed; the requests received are still answered.
+- **An error answer is written within `write`** too, and a request
+  dropped by a connection whose thread ended is not a panic.
+
+  Tested by `crates/viewer/tests/http_limits.rs` (and the shutdown by
+  `crates/involve/tests/serve_bounds.rs`).
 
 Upstream: <https://github.com/tiny-http/tiny-http> (MIT OR Apache-2.0, the
 licence files kept beside the source).  To drop the copy, a release with

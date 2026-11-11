@@ -27,6 +27,14 @@ pub trait Members: Send + Sync {
     ///
     /// The member is missing or cannot be read; the message names the container and the member.
     fn read(&self, name: &str) -> Result<Vec<u8>, String>;
+
+    /// The member's size in bytes as its source declares it, before it is
+    /// read (rung V.5: a reader that holds a member in memory bounds it
+    /// first); `None` when the source cannot say.
+    fn size(&self, name: &str) -> Option<u64> {
+        let _ = name;
+        None
+    }
 }
 
 /// A shared handle on a scene's container.  Two handles are equal when

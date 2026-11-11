@@ -63,7 +63,13 @@ by side. `involve check scene.json` runs the start checks alone.
 `involve serve` lists every run and scene under its roots and shows them in
 the browser: the bodies in 3-D, the cords coloured by tension, a timeline
 with the events on it. It binds the loopback address only (it has no
-authentication).
+authentication). Its requests, answers, connections and decimations are
+bounded (`ui/PROTOCOL.md`, *Bounds*; `/api/status` shows them and the
+load); `--decimate-jobs N` sets how many meshes are decimated at once
+(default half the cores). Ctrl-C or SIGTERM stops it gracefully: the
+requests received are answered (10 s at most), then exit 0; a second
+signal stops it at once (130). A run the server cannot read is shown
+as an error page in the app, with the server's reason.
 
 ## One file per scene, one per run
 
