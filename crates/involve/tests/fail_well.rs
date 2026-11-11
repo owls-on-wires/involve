@@ -748,6 +748,61 @@ fn caps_stop_a_run_as_an_interrupt_does() {
     }
 }
 
+/// The frame cap is a flag (rung V.9; the owner's ruling during V.7).
+#[test]
+fn the_frame_cap_is_a_flag() {
+    let d = tmp("v9-max-frames");
+    let sc = stop_scene();
+    let fast = d.join("fast.json");
+    let text = std::fs::read_to_string(&sc).unwrap();
+    std::fs::write(
+        &fast,
+        text.replace("\"output_rate\": 200.0", "\"output_rate\": 1000000.0"),
+    )
+    .unwrap();
+    let out = d.join("out");
+    // raised past the count, the frame cap
+    // passes and the memory limit refuses the same run by its numbers;
+    // lowered under a run's count, it refuses a run the default lets go
+    let o = run(
+        &[
+            &"run",
+            &fast,
+            &"--out",
+            &out,
+            &"--duration",
+            &"3600",
+            &"--max-frames",
+            &"4000000000",
+            // fast.json's meshes are not beside it: no start checks
+            &"--no-check",
+        ],
+        &[],
+    );
+    assert_eq!(o.status.code(), Some(2));
+    assert!(
+        stderr(&o).contains("refused: the frames would take more than the limit"),
+        "{}",
+        stderr(&o)
+    );
+    assert!(!out.exists() || names(&out).is_empty());
+    let o = run(&[&"run", &sc, &"--out", &out, &"--max-frames", &"40"], &[]);
+    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "involve run: {}: 0.2 s at 200 frames/s is 41 frames, more than --max-frames 40 \
+             allows; lower scenario.duration (or --duration) or scenario.output_rate, or raise \
+             --max-frames (at most 4294967295)\n",
+            sc.display()
+        )
+    );
+    assert!(!out.exists() || names(&out).is_empty());
+    let o = run(&[&"run", &sc, &"--out", &out, &"--max-frames", &"41"], &[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    std::fs::remove_dir_all(&out).unwrap();
+}
+
 #[test]
 fn frames_past_the_caps_are_refused_before_the_run() {
     let d = tmp("v4-frames");
@@ -770,8 +825,9 @@ fn frames_past_the_caps_are_refused_before_the_run() {
     assert_eq!(
         stderr(&o),
         format!(
-            "involve run: {}: 3600 s at 1000000 frames/s is 3600000001 frames, more than a run \
-             keeps (10^8); lower scenario.duration (or --duration) or scenario.output_rate\n",
+            "involve run: {}: 3600 s at 1000000 frames/s is 3600000001 frames, more than \
+             --max-frames 100000000 allows; lower scenario.duration (or --duration) or \
+             scenario.output_rate, or raise --max-frames (at most 4294967295)\n",
             fast.display()
         )
     );

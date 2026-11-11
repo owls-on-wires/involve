@@ -17,7 +17,7 @@ use crate::json::Json;
 use crate::read::label;
 
 /// A dataclass field: its name, and its default (`None`: required).
-type Field = (&'static str, Option<fn() -> Json>);
+pub(crate) type Field = (&'static str, Option<fn() -> Json>);
 
 fn f(x: f64) -> Json {
     Json::Float(x)

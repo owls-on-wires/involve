@@ -42,6 +42,7 @@ use std::io::Write;
 pub mod cpu;
 pub mod files;
 pub mod gpu;
+pub mod help;
 pub mod runctl;
 
 /// The version of this binary (the workspace's `version`).
@@ -55,8 +56,8 @@ pub const TARGET: &str = env!("INVOLVE_TARGET");
 /// cap: rung V.4; its frames up to then are written): `involve.run`'s 1.
 pub const EXIT_STOPPED: i32 = 1;
 /// Exit status of a run refused to start (`involve.run`'s 2): the start
-/// checks refused the scene, or its frames would pass 10^8 or
-/// `--max-memory` (rung V.4).
+/// checks refused the scene, or its frames would pass `--max-frames` or
+/// `--max-memory` (rungs V.4, V.9).
 pub const EXIT_REFUSED: i32 = 2;
 /// Exit status of a usage error (sysexits.h's `EX_USAGE`).
 pub const EXIT_USAGE: i32 = 64;
@@ -112,67 +113,6 @@ impl From<involve_container::ContainerError> for Failure {
         }
     }
 }
-
-const USAGE: &str = "\
-Involve: a mechanism simulator for makers (tendon mode).
-
-usage:
-  involve run scene.json --out DIR|x.isim [--duration S] [--no-check] [RUN OPTIONS]
-  involve run x.iscene [--out DIR|y.isim] [--duration S] [--no-check] [RUN OPTIONS]
-  involve run a.json b.json ... --out DIR [--jobs N] [--duration S] [--no-check] [RUN OPTIONS]
-  involve check scene.json|x.iscene|x.isim [--out DIR] [--design] [--json]
-  involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H]
-                [--decimate-jobs N]
-  involve view FILE [--port P] [--no-browser]
-  involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name NAME]
-  involve unpack x.iscene|x.isim -o DIR
-  involve version
-
-A scene is a scene.json with its meshes beside it, or one file: x.iscene
-(the scene and its meshes) or x.isim (that and a run's outputs).
-
-run options:
-  --design          enforce the design check (as the scene's design_check:
-                    true does): a REFUSE it finds stops the run before it
-                    starts, its WARNs go to summary.md
-  --force           write into a folder that is not empty, or over an .isim
-                    (only the files involve run writes are replaced)
-  --max-steps N     stop after N steps, as an interrupt does
-  --max-wall S      stop after S seconds of wall time, as an interrupt does
-  --max-memory SIZE the most the frames may take (default 4G; 512M, 16G, ...)
-  --dry-run         print the frames' memory estimate; run nothing
-  -q, --quiet       no progress line
-  --progress        the progress line even when stderr is not a terminal
-A run writes each file as NAME.part and renames it when whole.  Ctrl-C
-(or SIGTERM) finishes the step, writes every file and marks summary.md
-stopped; a second Ctrl-C stops at once.
-
-check options:
-  --design          judge as involve run --design would (exit 2 on a REFUSE)
-  --json            the design check's findings as JSON on stdout
-involve check runs the start checks, then the design check (GOAL.md, V.7),
-whose findings it prints as a table; the design check stops a run only
-when enforced (the scene's design_check: true, or --design).
-
-exit status:
-  0   done
-  1   the run stopped (the step failed, an interrupt, --max-steps or
-      --max-wall; its frames up to then are written)
-  2   refused to start: the start checks or an enforced design check
-      (involve check says why), or more than 10^8 frames or --max-memory
-  64  the command line is wrong (an argument that is not UTF-8 included)
-  65  an input was read and is not valid (a scene, a container, a mesh)
-  69  this CPU cannot run this build (x86-64: AVX2 and FMA are needed;
-      the message says how to build Involve for it)
-  70  a bug in Involve (the message says where to report it)
-  74  a file could not be read or written (standard output included),
-      a port not bound, or an output folder not empty (--force)
-  130 a second interrupt stopped the run at once (files not yet renamed
-      are left as .part)
-
-README.md says what each command does and what the outputs hold;
-GOAL.md is the plan and the record of every decision.
-";
 
 /// A writer that remembers the first error a write or flush met: the
 /// commands write their reports with `let _ = write!(..)` (a report that
@@ -256,29 +196,42 @@ pub fn main_os(args: impl IntoIterator<Item = std::ffi::OsString>) -> i32 {
 /// `out` and `err`; returns the process's exit status.
 pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let Some(cmd) = args.first() else {
-        let _ = write!(err, "{USAGE}");
+        let _ = write!(err, "{}", help::OVERVIEW);
         return EXIT_USAGE;
     };
+    // `involve COMMAND --help` (or -h), wherever it stands: the command's
+    // documentation on stdout, and nothing run (rung V.9)
+    if let Some(text) = help::of(cmd.as_str())
+        && help::asked(&args[1..])
+    {
+        let _ = write!(out, "{text}");
+        return 0;
+    }
     match cmd.as_str() {
-        "version" | "--version" | "-V" => {
-            if args.len() == 2 && args[1] == "--panic-for-test" {
-                return panic_for_test();
+        "version" | "--version" | "-V" => version_cmd(&args[1..], out, err),
+        "help" | "--help" | "-h" => match args.get(1..).unwrap_or_default() {
+            [] => {
+                let _ = write!(out, "{}", help::OVERVIEW);
+                0
             }
-            if args.len() > 1 {
-                let _ = writeln!(
-                    err,
-                    "involve version: no arguments expected, got {:?}",
-                    &args[1..]
-                );
-                return EXIT_USAGE;
+            [c] => {
+                if let Some(text) = help::of(c) {
+                    let _ = write!(out, "{text}");
+                    0
+                } else {
+                    let _ = writeln!(
+                        err,
+                        "involve help: no command {c:?}; the commands: {}",
+                        help::COMMANDS.map(|(c, _)| c).join(", ")
+                    );
+                    EXIT_USAGE
+                }
             }
-            let _ = write!(out, "{}", version_text(&gpu::probe()));
-            0
-        }
-        "help" | "--help" | "-h" => {
-            let _ = write!(out, "{USAGE}");
-            0
-        }
+            more => {
+                let _ = writeln!(err, "involve help: one command at most, got {more:?}");
+                EXIT_USAGE
+            }
+        },
         "run" => run_cmd(&args[1..], out, err),
         "check" => check_cmd(&args[1..], out, err),
         "serve" => serve_cmd(&args[1..], out, err),
@@ -286,11 +239,41 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
         "pack" => files::pack_cmd(&args[1..], out, err),
         "unpack" => files::unpack_cmd(&args[1..], out, err),
         other => {
-            let _ = writeln!(err, "involve: unknown command {other:?}\n");
-            let _ = write!(err, "{USAGE}");
+            let _ = writeln!(
+                err,
+                "involve: unknown command {other:?} (involve --help lists the commands)"
+            );
             EXIT_USAGE
         }
     }
+}
+
+/// `involve version [--json]`: the version, the commit, the target and
+/// the GPU probe's line ([`version_text`]), or the same as a JSON document
+/// ([`version_json`], rung V.9).
+fn version_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let usage = |err: &mut dyn Write, msg: &str| {
+        let _ = writeln!(
+            err,
+            "involve version: {msg}\nusage: involve version [--json]"
+        );
+        EXIT_USAGE
+    };
+    let mut json = false;
+    for a in args {
+        match a.as_str() {
+            "--json" => json = true,
+            "--panic-for-test" if args.len() == 1 => return panic_for_test(),
+            s => return usage(err, &format!("unknown argument {s:?}")),
+        }
+    }
+    let probe = gpu::probe();
+    if json {
+        let _ = write!(out, "{}", version_json(&probe));
+    } else {
+        let _ = write!(out, "{}", version_text(&probe));
+    }
+    0
 }
 
 /// Where a bug is reported: the workspace's `repository` (Cargo.toml),
@@ -378,6 +361,66 @@ pub fn version_text(probe: &gpu::Probe) -> String {
         "involve {VERSION}\ncommit {COMMIT}\ntarget {TARGET}\ngpu: {}\n",
         probe.line()
     )
+}
+
+/// What `involve version --json` prints (rung V.9), given the GPU probe's
+/// result: one JSON object, indented, a newline after it -
+///
+/// - `version`, `commit`, `target`: as the text's first three lines;
+/// - `features`: `gpu_probe` (whether the GPU probe is built in: false in
+///   the static Linux release binaries) and `cpu` (the CPU features the
+///   build was compiled to use among x86-64-v2's and v3's, which the
+///   binary asks the CPU for before anything else, [`cpu`]; empty on
+///   other architectures);
+/// - `gpu`: `probe` (`"adapter"`, `"none"` or `"not built"`), `line` (the
+///   text's), and the adapter's `name`, `backend`, `device_type` and
+///   `driver`, or `reason` for none.
+#[must_use]
+pub fn version_json(probe: &gpu::Probe) -> String {
+    use involve_scene::json::{DumpOptions, Json, dumps};
+    let s = |x: &str| Json::Str(x.to_string());
+    let mut g = Vec::new();
+    match probe {
+        gpu::Probe::Adapter {
+            name,
+            backend,
+            device_type,
+            driver,
+        } => {
+            g.push(("probe".to_string(), s("adapter")));
+            g.push(("name".to_string(), s(name)));
+            g.push(("backend".to_string(), s(backend)));
+            g.push(("device_type".to_string(), s(device_type)));
+            g.push(("driver".to_string(), s(driver)));
+        }
+        gpu::Probe::None { reason } => {
+            g.push(("probe".to_string(), s("none")));
+            g.push(("reason".to_string(), s(reason)));
+        }
+        gpu::Probe::NotBuilt => g.push(("probe".to_string(), s("not built"))),
+    }
+    g.push(("line".to_string(), s(&probe.line())));
+    let cpu: Vec<Json> = cpu::FEATURES
+        .iter()
+        .filter(|f| f.compiled)
+        .map(|f| s(f.name))
+        .collect();
+    let doc = Json::Object(vec![
+        ("version".to_string(), s(VERSION)),
+        ("commit".to_string(), s(COMMIT)),
+        ("target".to_string(), s(TARGET)),
+        (
+            "features".to_string(),
+            Json::Object(vec![
+                ("gpu_probe".to_string(), Json::Bool(cfg!(feature = "gpu"))),
+                ("cpu".to_string(), Json::Array(cpu)),
+            ]),
+        ),
+        ("gpu".to_string(), Json::Object(g)),
+    ]);
+    let mut opts = DumpOptions::scene();
+    opts.indent = Some(2);
+    dumps(&doc, &opts) + "\n"
 }
 
 /// The title a run's summary.md carries (`run.run`'s `name`, or
@@ -638,7 +681,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             err,
             "involve run: {msg}\nusage: involve run scene.json|x.iscene [...] [--out DIR|x.isim] [--duration S] \
              [--no-check] [--design] [--jobs N] [--force] [--max-steps N] [--max-wall S] [--max-memory SIZE] \
-             [--dry-run] [-q|--quiet] [--progress]"
+             [--max-frames N] [--dry-run] [-q|--quiet] [--progress]\n(involve help run says what each does)"
         );
         EXIT_USAGE
     };
@@ -674,6 +717,18 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 Some(Ok(b)) => opts.max_memory = b,
                 Some(Err(msg)) => return usage(err, &msg),
                 None => return usage(err, "--max-memory needs a size such as 4G or 512M"),
+            },
+            "--max-frames" => match it.next().map(|d| d.parse::<usize>()) {
+                Some(Ok(n)) if (1..=runctl::MAX_FRAMES_LIMIT).contains(&n) => opts.max_frames = n,
+                _ => {
+                    return usage(
+                        err,
+                        &format!(
+                            "--max-frames needs a number of frames, 1 to {}",
+                            runctl::MAX_FRAMES_LIMIT
+                        ),
+                    );
+                }
             },
             "--no-check" => opts.no_check = true,
             "--design" => opts.design = true,
@@ -817,6 +872,9 @@ struct RunOpts {
     /// `--max-memory SIZE`: the most the frames and their writing may take
     /// (bytes).
     max_memory: u64,
+    /// `--max-frames N`: the most output frames a run may make (rung V.9;
+    /// [`runctl::DEFAULT_MAX_FRAMES`]).
+    max_frames: usize,
     /// `--dry-run`: the estimate printed, nothing run or written.
     dry_run: bool,
     /// The progress line drawn on stderr.
@@ -833,6 +891,7 @@ impl Default for RunOpts {
             max_steps: None,
             max_wall: None,
             max_memory: runctl::DEFAULT_MAX_MEMORY,
+            max_frames: runctl::DEFAULT_MAX_FRAMES,
             dry_run: false,
             progress: false,
         }
@@ -999,7 +1058,8 @@ fn setup_status(e: &involve_tendon::Error) -> i32 {
 /// left there: a run's four files, or a refusal's two; nothing when the
 /// run failed before writing.
 ///
-/// Rung V.4's order: the scene read; its frame count against 10^8; the
+/// Rung V.4's order: the scene read; its frame count against
+/// `--max-frames`; the
 /// target claimed under the output policy ([`runctl::claim`]); the start
 /// checks; the model built and the frames' memory reckoned against
 /// `--max-memory`; the run; the files, each whole or not at all.
@@ -1023,7 +1083,7 @@ fn run_one(
         }
     };
     // the frame count from the scene alone, before anything is built
-    if let Err(msg) = frames_within_cap(&sc, opts.duration) {
+    if let Err(msg) = frames_within_cap(&sc, opts.duration, opts.max_frames) {
         let _ = writeln!(err, "involve run: {scene}: {msg}");
         return EXIT_REFUSED;
     }
@@ -1057,17 +1117,25 @@ fn run_one(
     }
 }
 
-/// Refuses a run of more than [`runctl::MAX_FRAMES`] frames (or a count
-/// that is not finite), naming the count and what sets it.
-fn frames_within_cap(sc: &involve_scene::Scene, duration: Option<f64>) -> Result<(), String> {
+/// Refuses a run of more than `--max-frames` frames (`max_frames`,
+/// [`runctl::DEFAULT_MAX_FRAMES`]; or a count that is not finite), naming
+/// the count, what sets it and the flag that raises the cap.
+fn frames_within_cap(
+    sc: &involve_scene::Scene,
+    duration: Option<f64>,
+    max_frames: usize,
+) -> Result<(), String> {
     let t_end = duration.unwrap_or(sc.scenario.duration);
     let rate = sc.scenario.output_rate;
+    // frame_count is the frames after the first: the run makes one more
     match involve_tendon::frame_count(sc, duration) {
-        Some(n) if n < runctl::MAX_FRAMES => Ok(()),
+        Some(n) if n < max_frames => Ok(()),
         n => Err(format!(
-            "{t_end} s at {rate} frames/s is {} frames, more than a run keeps (10^8); lower \
-             scenario.duration (or --duration) or scenario.output_rate",
-            n.map_or_else(|| "a number of".into(), |n| (n + 1).to_string())
+            "{t_end} s at {rate} frames/s is {} frames, more than --max-frames {max_frames} \
+             allows; lower scenario.duration (or --duration) or scenario.output_rate, or raise \
+             --max-frames (at most {})",
+            n.map_or_else(|| "a number of".into(), |n| (n + 1).to_string()),
+            runctl::MAX_FRAMES_LIMIT
         )),
     }
 }
@@ -1306,7 +1374,8 @@ fn run_into(
     let mut wall = 0.0;
     let written = batch
         .write_with("trajectory.npz", |w| {
-            involve_output::trajectory::write_trajectory(w, &run).map(|_| ())
+            involve_output::trajectory::write_trajectory_stamped(w, &run, &runctl::writer_version())
+                .map(|_| ())
         })
         .and_then(|()| {
             runctl::pause_in_write();
@@ -1709,7 +1778,101 @@ mod tests {
         assert_eq!(run(&["version", "extra"]).0, EXIT_USAGE);
         let (code, out, _) = run(&["help"]);
         assert_eq!(code, 0);
-        assert!(out.contains("involve run scene.json --out DIR"));
+        assert_eq!(out, help::OVERVIEW);
+        assert_eq!(run(&["help", "nothing"]).0, EXIT_USAGE);
+        assert_eq!(run(&["help", "run", "check"]).0, EXIT_USAGE);
+    }
+
+    /// `involve help COMMAND`, `involve COMMAND --help` and `-h` anywhere
+    /// among a command's arguments print that command's text, exit 0 and
+    /// run nothing (rung V.9: `involve serve --help` used to answer
+    /// "--help needs a value").
+    #[test]
+    fn every_command_answers_help() {
+        for (cmd, text) in help::COMMANDS {
+            for args in [
+                vec!["help", cmd],
+                vec![cmd, "--help"],
+                vec![cmd, "-h"],
+                vec![
+                    cmd,
+                    "/nonexistent-involve-test/x.json",
+                    "--out",
+                    "d",
+                    "--help",
+                ],
+            ] {
+                let (code, out, err) = run(&args);
+                assert_eq!(code, 0, "{args:?}: {err}");
+                assert_eq!(out, text, "{args:?}");
+                assert!(err.is_empty(), "{args:?}: {err}");
+            }
+        }
+        let (code, out, _) = run(&["--help"]);
+        assert_eq!((code, out.as_str()), (0, help::OVERVIEW));
+        // no command: the overview on stderr, a usage error
+        let (code, out, err) = run(&[]);
+        assert_eq!(
+            (code, out.as_str(), err.as_str()),
+            (EXIT_USAGE, "", help::OVERVIEW)
+        );
+    }
+
+    /// `involve version --json`: one object with the version, the commit,
+    /// the target, the features and the probe; anything else is a usage
+    /// error.
+    #[test]
+    fn version_json_is_a_document() {
+        use involve_scene::json::{Json, loads};
+        let probe = gpu::Probe::None {
+            reason: "test".into(),
+        };
+        let doc = loads(&version_json(&probe)).unwrap();
+        assert_eq!(doc.get("version").and_then(Json::as_str), Some(VERSION));
+        assert_eq!(doc.get("commit").and_then(Json::as_str), Some(COMMIT));
+        assert_eq!(doc.get("target").and_then(Json::as_str), Some(TARGET));
+        let f = doc.get("features").unwrap();
+        assert_eq!(f.get("gpu_probe"), Some(&Json::Bool(cfg!(feature = "gpu"))));
+        let Some(Json::Array(cpu)) = f.get("cpu") else {
+            panic!("features.cpu: {f:?}")
+        };
+        if cfg!(all(target_arch = "x86_64", target_feature = "avx2")) {
+            assert!(cpu.contains(&Json::Str("AVX2".into())), "{cpu:?}");
+            assert!(cpu.contains(&Json::Str("FMA".into())), "{cpu:?}");
+        }
+        let g = doc.get("gpu").unwrap();
+        assert_eq!(g.get("probe").and_then(Json::as_str), Some("none"));
+        assert_eq!(g.get("reason").and_then(Json::as_str), Some("test"));
+        assert_eq!(
+            g.get("line").and_then(Json::as_str),
+            Some("none, CPU (test)")
+        );
+        let doc = loads(&version_json(&gpu::Probe::NotBuilt)).unwrap();
+        assert_eq!(
+            doc.get("gpu")
+                .and_then(|g| g.get("probe"))
+                .and_then(Json::as_str),
+            Some("not built")
+        );
+        assert_eq!(run(&["version", "--jsn"]).0, EXIT_USAGE);
+        assert_eq!(run(&["version", "--json", "x"]).0, EXIT_USAGE);
+    }
+
+    /// `--max-frames` takes 1 to 2^32 - 1; anything else is a usage error.
+    #[test]
+    fn max_frames_is_bounded() {
+        for bad in ["0", "-1", "x", "4294967296", "1e3"] {
+            let (code, _, err) = run(&["run", "a.json", "--out", "d", "--max-frames", bad]);
+            assert_eq!(code, EXIT_USAGE, "{bad}: {err}");
+            assert!(
+                err.contains("--max-frames needs a number of frames, 1 to 4294967295"),
+                "{err}"
+            );
+        }
+        assert_eq!(
+            run(&["run", "a.json", "--out", "d", "--max-frames"]).0,
+            EXIT_USAGE
+        );
     }
 
     #[test]

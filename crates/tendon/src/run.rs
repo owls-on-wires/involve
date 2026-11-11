@@ -57,15 +57,15 @@ pub struct Stopped {
 /// (default the scenario's) has: `round(duration x output_rate)`, Python's
 /// `round`; `None` when that is not a finite count (no frame after the
 /// first is then made, as before).  The count the memory estimate and the
-/// 10^8 frame cap read before anything is built (rung V.4).
+/// frame cap (`--max-frames`) read before anything is built (rungs V.4, V.9).
 #[must_use]
 #[expect(
     clippy::cast_sign_loss,
-    reason = "a frame count from round, finite and positive (checked): `as` saturates; capped at 10^8 by the CLI before a run"
+    reason = "a frame count from round, finite and positive (checked): `as` saturates; capped by the CLI before a run (--max-frames, at most 2^32 - 1)"
 )]
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "a frame count from round, finite and positive (checked): `as` saturates; capped at 10^8 by the CLI before a run"
+    reason = "a frame count from round, finite and positive (checked): `as` saturates; capped by the CLI before a run (--max-frames, at most 2^32 - 1)"
 )]
 pub fn frame_count(sc: &Scene, duration: Option<f64>) -> Option<usize> {
     let t_end = duration.unwrap_or(sc.scenario.duration);
@@ -174,7 +174,7 @@ impl Prepared {
     /// solver; the steps are those of a run without them.
     #[expect(
         clippy::cast_precision_loss,
-        reason = "frame indices up to the 10^8 cap: exact in f64"
+        reason = "frame indices up to the CLI's --max-frames cap (at most 2^32 - 1): exact in f64"
     )]
     pub fn run(
         self,

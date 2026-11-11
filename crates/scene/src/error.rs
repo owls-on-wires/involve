@@ -116,6 +116,39 @@ impl Path {
     }
 }
 
+impl Path {
+    /// The path with every array index (and its label) written `[]`:
+    /// `bodies[].guides[].radius`, the form the format's field table
+    /// ([`crate::format::FIELDS`]) names a field by.
+    #[must_use]
+    pub fn pattern(&self) -> String {
+        pattern_of(&self.to_string())
+    }
+}
+
+/// A field path as an error names it (`bodies[2](drum).guides[0](top).radius`)
+/// with every index and label written `[]` (`bodies[].guides[].radius`).
+#[must_use]
+pub fn pattern_of(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    let mut rest = field;
+    while let Some(i) = rest.find('[') {
+        out.push_str(&rest[..i]);
+        out.push_str("[]");
+        let after = &rest[i..];
+        let close = after.find(']').map_or(after.len(), |c| c + 1);
+        let mut tail = &after[close..];
+        // an item's label, `(name)`: up to its closing parenthesis
+        if tail.starts_with('(') {
+            let end = tail.find(')').map_or(tail.len(), |c| c + 1);
+            tail = &tail[end..];
+        }
+        rest = tail;
+    }
+    out.push_str(rest);
+    out
+}
+
 impl fmt::Display for Path {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let s: String = self.parts.concat();

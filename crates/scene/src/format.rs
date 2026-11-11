@@ -1,0 +1,1908 @@
+//! The scene format's reference (rung V.9): every field a scene file may
+//! hold, its type, whether it is required or what it defaults to, the
+//! bound Involve's input rules hold it to, and what it means - and
+//! [`reference()`], which writes `docs/scene-format.md` from them.
+//!
+//! The defaults of the dataclass sections (`bodies[]`, `cables[]`,
+//! `drives[]`, `scenario`, `solver`) are not restated here: they are read
+//! from the reader's own tables (`normalize`'s `BODY`, `CABLE`, ...), the
+//! ones a scene is filled from.  The bounds are [`crate::validate`]'s
+//! [`Limit`]s, named by their [`LIMITS`] names, with their words and
+//! reasons.  The structure rules are [`crate::validate::RULES`].
+//!
+//! Nothing here can go stale silently.  The tests below hold the table to
+//! the code: every field the reader looks up while reading
+//! `tests/format/every_field.json` and every scene committed in the
+//! repository is in the table, and every field of the table is looked up;
+//! each section's fields are the reader's table's; each bound the table
+//! names is the one the validator refuses an out-of-range value with, and
+//! a numeric field the table gives no bound has none; a required field
+//! left out is refused by name, an optional one is not.  And
+//! `docs/scene-format.md` is compared with [`reference()`]'s output by a test
+//! (`crates/involve/tests/docs.rs`), so the committed file is the one the
+//! code writes: `INVOLVE_WRITE_DOCS=1` rewrites it
+//! (`tools/gen_format_docs.sh`).
+
+use std::fmt::Write;
+
+use crate::json::{DumpOptions, dumps};
+use crate::normalize;
+use crate::validate::{LIMITS, Limit, RULES};
+
+/// Whether a field must be given, and what it is when it is not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Need {
+    /// A scene without it is refused, naming it.
+    Required,
+    /// Left out, it is this (in words or JSON).
+    Default(&'static str),
+    /// A field of a dataclass section: required or defaulted as the
+    /// reader's table (`normalize`) says, which [`reference()`] reads.
+    Table,
+    /// Required in the case named, else absent (null).
+    When(&'static str),
+}
+
+/// One field of the scene format.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Field {
+    /// Where it is: object keys joined by `.`, an array's items by `[]`
+    /// (`tendons.cables[].nodes[].radius`), as an error's path names it
+    /// with the indices taken out.
+    pub path: &'static str,
+    /// Its JSON type, in words (`number (m)`, `[x, y, z] (m)`, `string`).
+    pub ty: &'static str,
+    /// Required, or its default.
+    pub need: Need,
+    /// The bounds the input rules hold it to: names in [`LIMITS`] (a table
+    /// whose columns have different bounds names each).
+    pub limits: &'static [&'static str],
+    /// What it is and what reads it.  "(particle solver)" marks a field
+    /// v1's tendon mode reads but does not use (the particle solver is
+    /// not in v1); it is checked and kept, so a scene that has it loads.
+    pub doc: &'static str,
+}
+
+const fn f(
+    path: &'static str,
+    ty: &'static str,
+    need: Need,
+    limits: &'static [&'static str],
+    doc: &'static str,
+) -> Field {
+    Field {
+        path,
+        ty,
+        need,
+        limits,
+        doc,
+    }
+}
+
+use Need::{Default as D, Required as R, Table as T, When as W};
+
+/// The sections of a scene, in the reference's order: (the path of the
+/// object or of an array's items, the heading, what it is).
+pub const SECTIONS: &[(&str, &str, &str)] = &[
+    (
+        "",
+        "The document",
+        "A scene is one JSON object.  Units are SI throughout - metres, kilograms, seconds, \
+         newtons, radians - and every number must be finite.  Frames: the world frame is the \
+         scene's; every body has a pose in it (`position`, `quaternion`), and a body's mesh, \
+         `com`, `inertia`, guides and every tendon node's point and axis are in that body's own \
+         frame.  A joint's `axis`, `gravity` and a load's force are world vectors.  A field the \
+         format does not have is refused in the dataclass sections and kept (unread) elsewhere.",
+    ),
+    (
+        "acknowledged[]",
+        "acknowledged[]: design findings accepted",
+        "Each entry turns the design check's findings it matches into notes that never refuse \
+         (`involve check`; README, \"The design check\").",
+    ),
+    (
+        "bodies[]",
+        "bodies[]: the parts",
+        "Each rigid part: its joint (`kind`), its pose, its mass and its mesh.  A `fixed` body \
+         never moves; `slide` translates along `axis`; `hinge` turns about `axis` through its \
+         `position`; `driven` is a hinge whose angle a drive prescribes; `free` (six degrees of \
+         freedom) is the particle solver's and refused by the tendon mode.",
+    ),
+    (
+        "bodies[].guides[]",
+        "bodies[].guides[]: analytic contact patches",
+        "The surfaces a cord or a stop meets, described exactly (a cylinder, a bore, a rounded \
+         edge, a drum's helical groove, a hole, a flat face, a hole's rim) in the body's frame. \
+         The start checks hold each guide to its body's mesh (it must lie on it: the scene's \
+         `mesh_deflection` is the floor of the tolerance), stops name face guides, and the \
+         design check measures bends against them.  Angles about a guide's `axis` are measured \
+         from `ref` (its part across the axis) toward `axis x ref`; without `ref`, from world x \
+         made perpendicular to the axis (world y for an axis within 26 deg of x).  Which fields \
+         a guide has depends on its `kind`; every number of a guide is bounded by GUIDE.",
+    ),
+    (
+        "bodies[].guides[].surface",
+        "bodies[].guides[].surface: what a rim's hole exits through",
+        "A `plane` (`point`, `normal`) or a `cylinder` (a tube's wall: `point` on its axis, \
+         `axis`, `radius`, wider than the hole).",
+    ),
+    (
+        "cables[]",
+        "cables[]: the particle solver's cables",
+        "Cords as chains of particles, for the particle solver, which is not in v1: the tendon \
+         mode does not run them (its cords are `tendons.cables[]`).  They are read and checked \
+         so that a scene that has them loads.",
+    ),
+    (
+        "drives[]",
+        "drives[]: what moves the joints",
+        "A drive acts on one body's joint: `angle` prescribes its coordinate from a table, \
+         `velocity` at a constant rate, `motor` is a DC motor (a torque-speed line, a duty \
+         table) whose speed the mechanism decides.",
+    ),
+    (
+        "drives[].current",
+        "drives[].current: a motor's current line",
+        "The current from the torque, for the `motor_current` monitor.",
+    ),
+    (
+        "scenario",
+        "scenario: what happens",
+        "How long the run is, how often it records a frame, gravity, loads and the stops.",
+    ),
+    (
+        "scenario.loads[]",
+        "scenario.loads[]: external forces",
+        "A force on a body, from a table of times.",
+    ),
+    (
+        "scenario.stops[]",
+        "scenario.stops[]: faces that meet",
+        "Two face guides (on two bodies) that stop a joint when they meet.",
+    ),
+    (
+        "solver",
+        "solver: the solver's settings",
+        "`mode` chooses the solver: `tendon` is v1's (and the one a scene with a `tendons` \
+         section must say); the other fields are the particle solver's, read and kept.",
+    ),
+    (
+        "tendons",
+        "tendons: the tendon mode's cords, joints and step",
+        "The section v1 runs (scene version 3).  Each cord is a route of nodes fixed to bodies; \
+         nothing in a route says how far anything moves.",
+    ),
+    (
+        "tendons.cables[]",
+        "tendons.cables[]: the cords",
+        "One cord: its stiffness, its size, its friction material, how it is laid, and its \
+         route of nodes from first to last.",
+    ),
+    (
+        "tendons.cables[].nodes[]",
+        "tendons.cables[].nodes[]: a cord's route",
+        "An `end` (a knot or ball fixed to its body) or a `drum` at each end of the route; \
+         `via` (a hole or fairlead the cord slides through, with friction) and `wrap` (round a \
+         cylinder or a rounded edge, with capstan friction) between.  Every point and axis is \
+         in the node's body's frame.  A drum pays the cord out along a pitched winding: \
+         `radius` x angle, advancing `pitch` a turn.",
+    ),
+    (
+        "tendons.joints[]",
+        "tendons.joints[]: joint friction and limits",
+        "One entry for each body whose joint has friction, drag, a thrust bearing, a no-back \
+         or a duty cap.",
+    ),
+    (
+        "tendons.settings",
+        "tendons.settings: the step",
+        "The implicit step (backward Euler, a semi-smooth Newton) and the route checks.  Left \
+         out, each is the tendon mode's own default.",
+    ),
+];
+
+/// Every field, section by section in [`SECTIONS`]' order.
+pub const FIELDS: &[Field] = &[
+    // the document
+    f(
+        "involve_scene",
+        "integer",
+        R,
+        &[],
+        "The format's version: 1, 2 or 3 (a scene with `tendons` is written as 3).  Every \
+         version reads the same way; later versions only added optional fields.",
+    ),
+    f(
+        "friction",
+        "[[material, material, mu], ...]",
+        D("[]"),
+        &["MU"],
+        "The friction table: the coefficient between two materials (either order).  A cord's \
+         `material` against a node's (or its body's) gives a via's or a wrap's friction; a \
+         joint's body against its parent's gives a slide's.  A pair not listed has none.",
+    ),
+    f(
+        "bodies",
+        "list of objects",
+        R,
+        &[],
+        "The parts (below): at least one.",
+    ),
+    f(
+        "cables",
+        "list of objects",
+        D("[]"),
+        &[],
+        "The particle solver's cables (below).",
+    ),
+    f(
+        "drives",
+        "list of objects",
+        D("[]"),
+        &[],
+        "The drives (below).",
+    ),
+    f(
+        "scenario",
+        "object",
+        D("every field its default"),
+        &[],
+        "The scenario (below).",
+    ),
+    f(
+        "solver",
+        "object",
+        D("every field its default"),
+        &[],
+        "The solver settings (below).",
+    ),
+    f(
+        "mesh_deflection",
+        "number (m) or null",
+        W("when a body has guides"),
+        &["DEFLECTION"],
+        "The chordal deflection the meshes were made at (> 0): the start checks floor each \
+         guide's tolerance at it.",
+    ),
+    f(
+        "min_wall",
+        "number (m) or null",
+        D("null"),
+        &["MIN_WALL"],
+        "The thinnest wall the parts' process makes (a design value; kept).",
+    ),
+    f(
+        "design_check",
+        "boolean",
+        D("false"),
+        &[],
+        "true enforces the design check on `involve run`: a REFUSE finding stops the run before \
+         it starts (as `--design` does).",
+    ),
+    f(
+        "acknowledged",
+        "list of objects",
+        D("[]"),
+        &[],
+        "Design findings accepted (below).",
+    ),
+    f(
+        "tendons",
+        "object or null",
+        W("when solver.mode is \"tendon\""),
+        &[],
+        "The tendon mode's section (below).  v1 runs only the tendon mode: `involve run` \
+         refuses a scene without it (the particle solver's scenes are read, not run).",
+    ),
+    // acknowledged[]
+    f(
+        "acknowledged[].region",
+        "string",
+        R,
+        &[],
+        "A shell pattern on a finding's `class:region` (`cord_clearance:S_*/segment 0/Drum`).",
+    ),
+    f(
+        "acknowledged[].reason",
+        "string or null",
+        D("null"),
+        &[],
+        "Why it is accepted, shown beside the finding.",
+    ),
+    // bodies[]
+    f(
+        "bodies[].name",
+        "string",
+        T,
+        &[],
+        "Its name, unique among the bodies: nodes, joints, drives, loads and stops name it.",
+    ),
+    f(
+        "bodies[].kind",
+        "\"fixed\", \"slide\", \"hinge\", \"driven\" or \"free\"",
+        T,
+        &[],
+        "Its joint (the section's text).",
+    ),
+    f(
+        "bodies[].mesh",
+        "string or null",
+        T,
+        &[],
+        "Its STL file, relative to the scene file, in the body's frame (m).  The start checks, \
+         the route monitors and the viewer read it; a body without one is not drawn and no cord \
+         is checked against it.",
+    ),
+    f(
+        "bodies[].material",
+        "string",
+        T,
+        &[],
+        "Its material, for the friction table.",
+    ),
+    f(
+        "bodies[].position",
+        "[x, y, z] (m)",
+        T,
+        &["LENGTH"],
+        "Its frame's origin in the world.",
+    ),
+    f(
+        "bodies[].quaternion",
+        "[x, y, z, w]",
+        T,
+        &["QUATERNION"],
+        "Its frame's orientation in the world (normalised when read).",
+    ),
+    f(
+        "bodies[].mass",
+        "number (kg) or null",
+        T,
+        &["MASS"],
+        "Its mass.  Left out, `density` times the mesh's volume.  A moving body needs one or \
+         the other.",
+    ),
+    f(
+        "bodies[].com",
+        "[x, y, z] (m) or null",
+        T,
+        &["LENGTH"],
+        "Its centre of mass in its own frame.  Left out, the mesh's (or its origin).",
+    ),
+    f(
+        "bodies[].inertia",
+        "3x3 (or 9 numbers) (kg m^2) or null",
+        T,
+        &["INERTIA", "INERTIA_OFF"],
+        "Its inertia about the centre of mass, in its own frame.  Left out, from the mesh and \
+         the mass.",
+    ),
+    f(
+        "bodies[].density",
+        "number (kg/m^3) or null",
+        T,
+        &["DENSITY"],
+        "Its density, for the mass when `mass` is not given.",
+    ),
+    f(
+        "bodies[].axis",
+        "[x, y, z] or null",
+        T,
+        &["DIRECTION"],
+        "A slide's direction or a hinge's (or driven body's) axis, world frame.  Required for \
+         those kinds.",
+    ),
+    f(
+        "bodies[].samples",
+        "number (m) or null",
+        T,
+        &["SPACING"],
+        "(particle solver) The spacing of its surface samples.",
+    ),
+    f(
+        "bodies[].grooves",
+        "list",
+        T,
+        &[],
+        "(particle solver) The `cable_off_groove` monitor's grooves; kept as read.",
+    ),
+    f(
+        "bodies[].sample_subset",
+        "any",
+        T,
+        &[],
+        "(particle solver) Kept as read.",
+    ),
+    f(
+        "bodies[].sample_margin",
+        "number (m) or null",
+        T,
+        &["SMALL_LENGTH"],
+        "(particle solver) The samples' margin.",
+    ),
+    f(
+        "bodies[].play",
+        "number (m)",
+        T,
+        &["SMALL_LENGTH"],
+        "(particle solver) A slide's lateral play.",
+    ),
+    f(
+        "bodies[].joint_point",
+        "[x, y, z] (m) or null",
+        T,
+        &["LENGTH"],
+        "(particle solver) A slide's joint line point, world frame.",
+    ),
+    f(
+        "bodies[].tilt",
+        "any",
+        T,
+        &[],
+        "(particle solver) The `body_tilt` monitor's limit; kept as read.",
+    ),
+    f(
+        "bodies[].wrap",
+        "boolean",
+        T,
+        &[],
+        "(particle solver) Its wrap features.",
+    ),
+    f(
+        "bodies[].guides",
+        "list of objects",
+        T,
+        &[],
+        "Its guides (below).",
+    ),
+    // bodies[].guides[]
+    f(
+        "bodies[].guides[].kind",
+        "\"cylinder\", \"bore\", \"edge\", \"helix\", \"aperture\", \"face\" or \"rim\"",
+        R,
+        &[],
+        "What patch it is: `cylinder` (met from outside) and `bore` (from inside): `axis`, \
+         `radius`, `z0`-`z1` along the axis, `a0`-`a1` about it.  `edge`: a rounded edge, the \
+         tube of `radius_minor` round a circle of `radius_major` about `axis` (a torus; \
+         `a0`-`a1` about the axis, `b0`-`b1` round the tube from the outward radial toward \
+         +axis), or with `radius_major` 0 a straight fillet along `axis` (`z0`-`z1`, `b0`-`b1` \
+         about the line); `radius_minor` 0 is the sharp edge itself.  `helix`: a drum's groove \
+         (`axis`, `radius` of the cutter's centre line, `groove_radius`, `z0`-`z1`, `pitch`, \
+         `hand`, `phase`, `extent`, and optionally the land: `crest`, `crest_z0`, `crest_z1`). \
+         `aperture`: a plane with a round hole (`normal`, `radius`, `radius_out`).  `face`: a \
+         flat face, an annulus (`normal`, `radius_in`, `radius_out`, `a0`-`a1`) or, with `u`, \
+         a rectangle (`normal`, `u`, `u0`-`u1`, `v0`-`v1`).  `rim`: a round hole's sharp exit \
+         (`axis`, `radius`, `a0`-`a1`, `surface`).",
+    ),
+    f(
+        "bodies[].guides[].name",
+        "string or null",
+        D("null"),
+        &[],
+        "Its name: several patches of one surface share it, and a stop names its faces by it.",
+    ),
+    f(
+        "bodies[].guides[].point",
+        "[x, y, z] (m)",
+        D("[0, 0, 0]"),
+        &["GUIDE"],
+        "Its centre or origin, in the body's frame.",
+    ),
+    f(
+        "bodies[].guides[].axis",
+        "[x, y, z]",
+        R,
+        &[],
+        "cylinder, bore, edge, helix, rim: the axis (not zero; made unit).",
+    ),
+    f(
+        "bodies[].guides[].ref",
+        "[x, y, z] or null",
+        D("from world x"),
+        &[],
+        "Where angles about the axis (or a face's normal) are measured from.",
+    ),
+    f(
+        "bodies[].guides[].radius",
+        "number (m)",
+        R,
+        &[],
+        "cylinder, bore, rim: the radius; helix: the cutter's centre line's radius; aperture: \
+         the hole's.",
+    ),
+    f(
+        "bodies[].guides[].z0",
+        "number (m)",
+        R,
+        &[],
+        "cylinder, bore, helix, a straight edge: where the patch starts along the axis from \
+         `point`.",
+    ),
+    f(
+        "bodies[].guides[].z1",
+        "number (m)",
+        R,
+        &[],
+        "... and where it ends.",
+    ),
+    f(
+        "bodies[].guides[].a0",
+        "number (rad)",
+        D("0"),
+        &[],
+        "cylinder, bore, edge (a torus), face (an annulus), rim: where the range about the axis \
+         starts.",
+    ),
+    f(
+        "bodies[].guides[].a1",
+        "number (rad)",
+        D("2 pi"),
+        &[],
+        "... and where it ends (a range of a turn or more is the whole turn).",
+    ),
+    f(
+        "bodies[].guides[].b0",
+        "number (rad)",
+        D("0"),
+        &[],
+        "edge: where the range round the tube starts.",
+    ),
+    f(
+        "bodies[].guides[].b1",
+        "number (rad)",
+        D("2 pi"),
+        &[],
+        "edge: ... and where it ends.",
+    ),
+    f(
+        "bodies[].guides[].radius_major",
+        "number (m)",
+        R,
+        &[],
+        "edge: the rim circle's radius (0: a straight edge).",
+    ),
+    f(
+        "bodies[].guides[].radius_minor",
+        "number (m)",
+        R,
+        &[],
+        "edge: the rounding's radius (0: the sharp edge).",
+    ),
+    f(
+        "bodies[].guides[].groove_radius",
+        "number (m)",
+        R,
+        &[],
+        "helix: the groove tube's radius, between 0 and `radius`.",
+    ),
+    f(
+        "bodies[].guides[].pitch",
+        "number (m)",
+        R,
+        &[],
+        "helix: the axial advance a turn, > 0.",
+    ),
+    f(
+        "bodies[].guides[].hand",
+        "number",
+        D("1"),
+        &[],
+        "helix: its sign is the helix's hand (0 counts as +1).",
+    ),
+    f(
+        "bodies[].guides[].phase",
+        "number (rad)",
+        D("0"),
+        &[],
+        "helix: the centre line's angle at `z0`.",
+    ),
+    f(
+        "bodies[].guides[].extent",
+        "number (rad)",
+        R,
+        &[],
+        "helix: the groove's angular extent below the crest, in (0, pi].",
+    ),
+    f(
+        "bodies[].guides[].crest",
+        "number (m) or null",
+        D("no land"),
+        &[],
+        "helix: the land's radius between the grooves.",
+    ),
+    f(
+        "bodies[].guides[].crest_z0",
+        "number (m)",
+        D("z0 - pitch / 2"),
+        &[],
+        "helix: where the land starts.",
+    ),
+    f(
+        "bodies[].guides[].crest_z1",
+        "number (m)",
+        D("z1 + pitch / 2"),
+        &[],
+        "helix: where the land ends.",
+    ),
+    f(
+        "bodies[].guides[].normal",
+        "[x, y, z]",
+        R,
+        &[],
+        "aperture, face: the plane's outward normal.",
+    ),
+    f(
+        "bodies[].guides[].radius_in",
+        "number (m)",
+        D("0"),
+        &[],
+        "face (an annulus): the inner radius.",
+    ),
+    f(
+        "bodies[].guides[].radius_out",
+        "number (m) or null",
+        D("unbounded"),
+        &[],
+        "face (an annulus), aperture: the outer radius (null or 0: unbounded).",
+    ),
+    f(
+        "bodies[].guides[].u",
+        "[x, y, z]",
+        D("an annulus"),
+        &[],
+        "face: given, the face is a rectangle with this first direction (its part in the \
+         plane); the second is `normal x u`.",
+    ),
+    f(
+        "bodies[].guides[].u0",
+        "number (m)",
+        R,
+        &[],
+        "face (a rectangle): from, along u.",
+    ),
+    f(
+        "bodies[].guides[].u1",
+        "number (m)",
+        R,
+        &[],
+        "face (a rectangle): to, along u.",
+    ),
+    f(
+        "bodies[].guides[].v0",
+        "number (m)",
+        R,
+        &[],
+        "face (a rectangle): from, along v.",
+    ),
+    f(
+        "bodies[].guides[].v1",
+        "number (m)",
+        R,
+        &[],
+        "face (a rectangle): to, along v.",
+    ),
+    f(
+        "bodies[].guides[].surface",
+        "object",
+        R,
+        &[],
+        "rim: the surface the hole exits through (below).",
+    ),
+    // bodies[].guides[].surface
+    f(
+        "bodies[].guides[].surface.type",
+        "\"plane\" or \"cylinder\"",
+        R,
+        &[],
+        "Which surface.",
+    ),
+    f(
+        "bodies[].guides[].surface.point",
+        "[x, y, z] (m)",
+        R,
+        &[],
+        "A point of the plane, or of the cylinder's axis.",
+    ),
+    f(
+        "bodies[].guides[].surface.normal",
+        "[x, y, z]",
+        R,
+        &[],
+        "plane: its normal (not along the hole).",
+    ),
+    f(
+        "bodies[].guides[].surface.axis",
+        "[x, y, z]",
+        R,
+        &[],
+        "cylinder: its axis.",
+    ),
+    f(
+        "bodies[].guides[].surface.radius",
+        "number (m)",
+        R,
+        &[],
+        "cylinder: its radius, larger than the hole's.",
+    ),
+    // cables[]
+    f(
+        "cables[].name",
+        "string",
+        T,
+        &[],
+        "Its name, unique among these cables.",
+    ),
+    f(
+        "cables[].points",
+        "[[x, y, z], ...] (m)",
+        T,
+        &["LENGTH"],
+        "Its route as laid, world frame: at least two points.",
+    ),
+    f(
+        "cables[].diameter",
+        "number (m)",
+        T,
+        &["DIAMETER"],
+        "Its diameter.",
+    ),
+    f(
+        "cables[].EA",
+        "number (N)",
+        T,
+        &["EA"],
+        "Its axial stiffness.",
+    ),
+    f(
+        "cables[].density",
+        "number (kg/m^3)",
+        T,
+        &["CORD_DENSITY"],
+        "Its density.",
+    ),
+    f("cables[].material", "string", T, &[], "Its material."),
+    f(
+        "cables[].features",
+        "list",
+        T,
+        &[],
+        "Fixed points, pins, knots, masses, cuts; kept as read.",
+    ),
+    f(
+        "cables[].pretension",
+        "number (N) or [[s, T], ...]",
+        T,
+        &["TENSION", "LENGTH"],
+        "The tension it is laid at: one, or from arc position s on, T.",
+    ),
+    f(
+        "cables[].break_load",
+        "number (N) or null",
+        T,
+        &["BREAK_LOAD"],
+        "Its breaking load.",
+    ),
+    f(
+        "cables[].safety_factor",
+        "number",
+        T,
+        &["SAFETY_FACTOR"],
+        "The overload's safety factor.",
+    ),
+    f(
+        "cables[].slack",
+        "number (m)",
+        T,
+        &["SMALL_LENGTH"],
+        "Laid slack by this much.",
+    ),
+    f(
+        "cables[].particles",
+        "boolean",
+        T,
+        &[],
+        "The points are the particles.",
+    ),
+    f(
+        "cables[].drawn",
+        "any",
+        T,
+        &[],
+        "The route as drawn; kept as read.",
+    ),
+    f(
+        "cables[].running_tension",
+        "number (N) or null",
+        T,
+        &["TENSION"],
+        "The design's running tension.",
+    ),
+    // drives[]
+    f(
+        "drives[].body",
+        "string",
+        T,
+        &[],
+        "The body whose joint it drives.",
+    ),
+    f(
+        "drives[].type",
+        "\"angle\", \"velocity\" or \"motor\"",
+        T,
+        &[],
+        "What kind of drive (the section's text).",
+    ),
+    f(
+        "drives[].angle",
+        "[[t, q], ...] or null",
+        T,
+        &["TABLE_TIME", "DRIVE_VALUE"],
+        "angle: the joint coordinate q (rad, or m on a slide) at time t (s), linear between \
+         rows.",
+    ),
+    f(
+        "drives[].velocity",
+        "number or null",
+        T,
+        &["DRIVE_VALUE"],
+        "velocity: the rate (rad/s, or m/s on a slide).",
+    ),
+    f(
+        "drives[].stall_torque",
+        "number (N m) or null",
+        T,
+        &["TORQUE"],
+        "motor: the torque at standstill and full duty.",
+    ),
+    f(
+        "drives[].noload_speed",
+        "number (rad/s) or null",
+        T,
+        &["SPEED"],
+        "motor: the speed with no load at full duty.",
+    ),
+    f(
+        "drives[].duty",
+        "[[t, duty], ...] or null",
+        T,
+        &["TABLE_TIME", "DUTY"],
+        "motor: the duty (-1 to 1) at time t (s), linear between rows; the sign is the way it \
+         turns.",
+    ),
+    f(
+        "drives[].torque_limit",
+        "number (N m) or null",
+        T,
+        &["TORQUE"],
+        "motor: |torque| at most this (a current limit).",
+    ),
+    f(
+        "drives[].current",
+        "object or null",
+        T,
+        &[],
+        "motor: its current line (below).",
+    ),
+    f(
+        "drives[].stall_window",
+        "number (s) or null",
+        T,
+        &["TIME"],
+        "motor: `motor_stall` reports a stall that lasts this long.",
+    ),
+    f(
+        "drives[].stall_fraction",
+        "number",
+        T,
+        &["FRACTION"],
+        "motor: stalled is slower than this share of the no-load speed times |duty|.",
+    ),
+    // drives[].current
+    f(
+        "drives[].current.i0",
+        "number (A)",
+        R,
+        &["CURRENT"],
+        "The no-load current.",
+    ),
+    f(
+        "drives[].current.i_stall",
+        "number (A)",
+        R,
+        &["CURRENT"],
+        "The stall current.",
+    ),
+    f(
+        "drives[].current.limit",
+        "number (A) or null",
+        D("null"),
+        &["CURRENT"],
+        "The current `motor_current` judges against.",
+    ),
+    // scenario
+    f(
+        "scenario.gravity",
+        "[x, y, z] (m/s^2)",
+        T,
+        &["GRAVITY"],
+        "Gravity, world frame, pointing where things fall.",
+    ),
+    f(
+        "scenario.duration",
+        "number (s)",
+        T,
+        &["DURATION"],
+        "How long a run is (`involve run --duration` replaces it).",
+    ),
+    f(
+        "scenario.output_rate",
+        "number (1/s)",
+        T,
+        &["OUTPUT_RATE"],
+        "Frames a second: duration x output_rate + 1 frames are written (at most \
+         `--max-frames`).",
+    ),
+    f(
+        "scenario.loads",
+        "list of objects",
+        T,
+        &[],
+        "External loads (below).",
+    ),
+    f(
+        "scenario.expect",
+        "list",
+        T,
+        &[],
+        "(particle solver) The strokes its monitors judge; kept as read.",
+    ),
+    f(
+        "scenario.taut",
+        "list",
+        T,
+        &[],
+        "(particle solver) The runs that should carry tension; kept as read.",
+    ),
+    f(
+        "scenario.stops",
+        "list of objects",
+        T,
+        &[],
+        "Joint stops (below).",
+    ),
+    // scenario.loads[]
+    f(
+        "scenario.loads[].body",
+        "string",
+        R,
+        &[],
+        "The body loaded.",
+    ),
+    f(
+        "scenario.loads[].point",
+        "[x, y, z] (m)",
+        D("the body's centre of mass"),
+        &["LENGTH"],
+        "Where, in the body's frame.",
+    ),
+    f(
+        "scenario.loads[].force",
+        "[[t, fx, fy, fz], ...]",
+        R,
+        &["TABLE_TIME", "FORCE"],
+        "The force (N, world frame) at time t (s), linear between rows.",
+    ),
+    // scenario.stops[]
+    f("scenario.stops[].body_a", "string", R, &[], "One body."),
+    f(
+        "scenario.stops[].face_a",
+        "string",
+        R,
+        &[],
+        "The name of a `face` guide on `body_a`.",
+    ),
+    f(
+        "scenario.stops[].body_b",
+        "string",
+        R,
+        &[],
+        "The other body.",
+    ),
+    f(
+        "scenario.stops[].face_b",
+        "string",
+        R,
+        &[],
+        "The name of a `face` guide on `body_b`: the joint stops where the two faces meet.",
+    ),
+    // solver
+    f(
+        "solver.spacing",
+        "number (m)",
+        T,
+        &["SPACING"],
+        "(particle solver)",
+    ),
+    f(
+        "solver.substep",
+        "number (s)",
+        T,
+        &["STEP"],
+        "(particle solver)",
+    ),
+    f(
+        "solver.iterations",
+        "integer",
+        T,
+        &["ITERATIONS"],
+        "(particle solver)",
+    ),
+    f(
+        "solver.contact_margin",
+        "number (m)",
+        T,
+        &["SMALL_LENGTH"],
+        "(particle solver)",
+    ),
+    f(
+        "solver.penetration_target",
+        "number (m)",
+        T,
+        &["SMALL_LENGTH"],
+        "(particle solver)",
+    ),
+    f(
+        "solver.slack_tension",
+        "number (N)",
+        T,
+        &["TENSION"],
+        "(particle solver)",
+    ),
+    f(
+        "solver.damping",
+        "number (1/s)",
+        T,
+        &["DAMPING_RATE"],
+        "(particle solver)",
+    ),
+    f(
+        "solver.damping_until",
+        "number (s) or null",
+        T,
+        &["TIME"],
+        "(particle solver)",
+    ),
+    f("solver.theta", "number", T, &[], "(particle solver)"),
+    f("solver.beta_damping", "number", T, &[], "(particle solver)"),
+    f(
+        "solver.release_margin",
+        "number (m)",
+        T,
+        &["SMALL_LENGTH"],
+        "(particle solver)",
+    ),
+    f(
+        "solver.friction_iterations",
+        "integer",
+        T,
+        &["COUNT"],
+        "(particle solver)",
+    ),
+    f("solver.lay_forces", "boolean", T, &[], "(particle solver)"),
+    f("solver.crease", "boolean", T, &[], "(particle solver)"),
+    f("solver.wrap", "boolean", T, &[], "(particle solver)"),
+    f(
+        "solver.lay_settle",
+        "integer",
+        T,
+        &["COUNT"],
+        "(particle solver)",
+    ),
+    f(
+        "solver.adaptive",
+        "object or null",
+        T,
+        &[],
+        "(particle solver) Kept as read.",
+    ),
+    f(
+        "solver.mode",
+        "\"tendon\", \"dynamic\" or \"quasistatic\"",
+        T,
+        &[],
+        "The solver: `tendon` is the one v1 runs, and a scene with a `tendons` section must say \
+         it.",
+    ),
+    f(
+        "solver.step",
+        "number (s) or null",
+        T,
+        &["STEP"],
+        "(particle solver)",
+    ),
+    f(
+        "solver.newton_tol",
+        "number or null",
+        T,
+        &["NEWTON_TOL"],
+        "(particle solver)",
+    ),
+    f(
+        "solver.newton_max",
+        "integer or null",
+        T,
+        &["ITERATIONS"],
+        "(particle solver)",
+    ),
+    // tendons
+    f(
+        "tendons.cables",
+        "list of objects",
+        R,
+        &[],
+        "The cords (below): at least one.",
+    ),
+    f(
+        "tendons.joints",
+        "list of objects",
+        D("[]"),
+        &[],
+        "Joint friction and limits (below).",
+    ),
+    f(
+        "tendons.settings",
+        "object",
+        D("every field its default"),
+        &[],
+        "The step (below).",
+    ),
+    // tendons.cables[]
+    f(
+        "tendons.cables[].name",
+        "string",
+        R,
+        &[],
+        "Its name, unique among the cords: events and the viewer name it.",
+    ),
+    f(
+        "tendons.cables[].EA",
+        "number (N)",
+        R,
+        &["EA"],
+        "Its axial stiffness: tension = EA x strain.",
+    ),
+    f(
+        "tendons.cables[].diameter",
+        "number (m)",
+        R,
+        &["DIAMETER"],
+        "Its diameter: its radius is a wrap's and a span's clearance.",
+    ),
+    f(
+        "tendons.cables[].material",
+        "string",
+        D("\"default\""),
+        &[],
+        "Its material, for the friction table.",
+    ),
+    f(
+        "tendons.cables[].damping",
+        "number (s)",
+        D("0"),
+        &["DAMPING"],
+        "Material damping: tension = EA (strain + damping x strain rate).",
+    ),
+    f(
+        "tendons.cables[].pretension",
+        "number (N) or [T, ...]",
+        D("0 (laid at rest)"),
+        &["TENSION"],
+        "The tension it is laid at: one for every segment, or one for each segment (nodes - \
+         1).  Not with `slack`.",
+    ),
+    f(
+        "tendons.cables[].slack",
+        "number (m)",
+        D("0"),
+        &["SLACK"],
+        "Laid this much longer than its route.  Not with `pretension`.",
+    ),
+    f(
+        "tendons.cables[].break_load",
+        "number (N) or null",
+        D("null (not judged)"),
+        &["BREAK_LOAD"],
+        "The breaking load `cable_overload` judges against.",
+    ),
+    f(
+        "tendons.cables[].safety_factor",
+        "number",
+        D("1"),
+        &["SAFETY_FACTOR"],
+        "`break_load` / `safety_factor` is the overload limit.",
+    ),
+    f(
+        "tendons.cables[].min_bend_radius",
+        "number (m) or null",
+        D("null"),
+        &["RADIUS"],
+        "The least bend radius of the cord's centre line the design check holds each guide \
+         to (REFUSE below it); left out, the check warns under twice the diameter.  The solver \
+         does not read it.",
+    ),
+    f(
+        "tendons.cables[].nodes",
+        "list of objects",
+        R,
+        &[],
+        "Its route, first node to last (below): at least two.",
+    ),
+    // tendons.cables[].nodes[]
+    f(
+        "tendons.cables[].nodes[].type",
+        "\"end\", \"via\", \"wrap\" or \"drum\"",
+        R,
+        &[],
+        "The node's kind: `end` or `drum` first and last, `via` or `wrap` between.",
+    ),
+    f(
+        "tendons.cables[].nodes[].body",
+        "string",
+        R,
+        &[],
+        "The body it is fixed to.",
+    ),
+    f(
+        "tendons.cables[].nodes[].point",
+        "[x, y, z] (m)",
+        R,
+        &["LENGTH"],
+        "An end's or via's point; a wrap's or drum's centre on its axis (body frame).",
+    ),
+    f(
+        "tendons.cables[].nodes[].material",
+        "string",
+        D("its body's"),
+        &[],
+        "Its material, for the friction table.",
+    ),
+    f(
+        "tendons.cables[].nodes[].normal",
+        "[x, y, z] or null",
+        D("null"),
+        &["DIRECTION"],
+        "end, via: the hole's axis, if it sits in one (a via's fold is judged against it).",
+    ),
+    f(
+        "tendons.cables[].nodes[].turns",
+        "integer",
+        D("0"),
+        &["TURNS"],
+        "via, wrap: whole turns besides the bend (a capstan anchor).",
+    ),
+    f(
+        "tendons.cables[].nodes[].axis",
+        "[x, y, z]",
+        R,
+        &["DIRECTION"],
+        "wrap, drum: the cylinder's axis; a wrap turns the cord positively about it from the \
+         route's first node toward its last.",
+    ),
+    f(
+        "tendons.cables[].nodes[].ref",
+        "[x, y, z] or null",
+        D("from world x"),
+        &["DIRECTION"],
+        "wrap, drum: where angles (a drum's `anchor`) are measured from.",
+    ),
+    f(
+        "tendons.cables[].nodes[].radius",
+        "number (m)",
+        R,
+        &["RADIUS"],
+        "wrap, drum: the cord's centre radius, > 0.",
+    ),
+    f(
+        "tendons.cables[].nodes[].pitch",
+        "number (m)",
+        D("0"),
+        &["LENGTH"],
+        "drum: the winding's axial advance a turn.",
+    ),
+    f(
+        "tendons.cables[].nodes[].anchor",
+        "number (rad)",
+        D("0"),
+        &["ANGLE"],
+        "drum: the anchor's angle.",
+    ),
+    f(
+        "tendons.cables[].nodes[].z",
+        "number (m)",
+        D("0"),
+        &["LENGTH"],
+        "drum: the anchor's place along the axis.",
+    ),
+    f(
+        "tendons.cables[].nodes[].wound",
+        "number (m)",
+        R,
+        &["WOUND"],
+        "drum: the length wound on at t = 0.",
+    ),
+    // tendons.joints[]
+    f(
+        "tendons.joints[].body",
+        "string",
+        R,
+        &[],
+        "The body on the joint (one entry each).",
+    ),
+    f(
+        "tendons.joints[].parent",
+        "string or null",
+        D("null"),
+        &[],
+        "The body it slides on: the friction table's other material, and where the reaction \
+         goes.  The chain of parents must end.",
+    ),
+    f(
+        "tendons.joints[].friction",
+        "boolean",
+        D("true"),
+        &[],
+        "false switches the joint's friction off.",
+    ),
+    f(
+        "tendons.joints[].mu",
+        "number or null",
+        D("the friction table's"),
+        &["MU"],
+        "A slide's coefficient; a hinge's thrust bearing's (with `radius`).",
+    ),
+    f(
+        "tendons.joints[].drag",
+        "number",
+        D("0"),
+        &["DRAG"],
+        "A constant Coulomb drag (N on a slide, N m on a hinge).",
+    ),
+    f(
+        "tendons.joints[].radius",
+        "number (m)",
+        D("0 (no bearing)"),
+        &["BEARING"],
+        "A hinge's thrust bearing radius.",
+    ),
+    f(
+        "tendons.joints[].noback",
+        "true, 1, -1 or null",
+        D("null"),
+        &[],
+        "A no-back on a motor-driven hinge: true holds it both ways while the duty is 0; +1 or \
+         -1 holds it except turning that way.",
+    ),
+    f(
+        "tendons.joints[].duty_cap",
+        "[[angle, cap out, cap in], ...] or null",
+        D("null"),
+        &["DRIVE_VALUE", "DUTY_CAP"],
+        "The motor's duty capped by the joint's angle, linear between rows (angles increasing, \
+         caps >= 0).",
+    ),
+    // tendons.settings
+    f(
+        "tendons.settings.step",
+        "number (s)",
+        D("1e-4"),
+        &["STEP"],
+        "The step.",
+    ),
+    f(
+        "tendons.settings.newton_tol",
+        "number (N or N m)",
+        D("1e-8"),
+        &["NEWTON_TOL"],
+        "The Newton residual a step is accepted at.",
+    ),
+    f(
+        "tendons.settings.newton_max",
+        "integer",
+        D("30"),
+        &["ITERATIONS"],
+        "Newton iterations before the step is halved.",
+    ),
+    f(
+        "tendons.settings.route_check",
+        "boolean",
+        D("true"),
+        &[],
+        "Check each span against the meshes (`route_through_body`).",
+    ),
+    f(
+        "tendons.settings.route_interval",
+        "number (s)",
+        D("0 (every frame)"),
+        &["TIME"],
+        "Check the spans at most this often.",
+    ),
+];
+
+/// The section a field is in: its path up to the last `.`.
+#[must_use]
+pub fn section_of(path: &str) -> &str {
+    path.rfind('.').map_or("", |i| &path[..i])
+}
+
+/// The field's name: its path after the last `.`.
+#[must_use]
+pub fn name_of(path: &str) -> &str {
+    path.rfind('.').map_or(path, |i| &path[i + 1..])
+}
+
+/// The reader's table for a dataclass section, if `section` is one.
+fn table_of(section: &str) -> Option<&'static [normalize::Field]> {
+    match section {
+        "bodies[]" => Some(normalize::BODY),
+        "cables[]" => Some(normalize::CABLE),
+        "drives[]" => Some(normalize::DRIVE),
+        "scenario" => Some(normalize::SCENARIO),
+        "solver" => Some(normalize::SOLVER),
+        _ => None,
+    }
+}
+
+/// What the reference says of a field's need: "required", or its
+/// default (a dataclass field's from the reader's table, as JSON).
+#[must_use]
+pub fn need_text(field: &Field) -> String {
+    match field.need {
+        Need::Required => "required".into(),
+        Need::Default(d) => d.into(),
+        Need::When(w) => format!("required {w}; else null"),
+        Need::Table => {
+            let section = section_of(field.path);
+            let name = name_of(field.path);
+            match table_of(section).and_then(|t| t.iter().find(|(n, _)| *n == name)) {
+                Some((_, None)) => "required".into(),
+                Some((_, Some(d))) => dumps(&d(), &DumpOptions::compact()),
+                None => "?".into(),
+            }
+        }
+    }
+}
+
+/// The limit named `name` in [`LIMITS`].
+#[must_use]
+pub fn limit(name: &str) -> Option<&'static Limit> {
+    LIMITS.iter().find(|(n, _)| *n == name).map(|(_, l)| l)
+}
+
+/// A Markdown table cell: `|` escaped, one line.
+fn cell(text: &str) -> String {
+    text.replace('|', "\\|").replace('\n', " ")
+}
+
+/// `docs/scene-format.md`: the format's reference, written from
+/// [`SECTIONS`], [`FIELDS`], the reader's tables, [`LIMITS`] and
+/// [`RULES`].
+#[must_use]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one page written top to bottom: split, its parts would only be called once each, in order"
+)]
+pub fn reference() -> String {
+    let mut o = String::new();
+    let _ = writeln!(o, "# The scene format\n");
+    let _ = writeln!(
+        o,
+        "<!-- Generated by `tools/gen_format_docs.sh` from the scene crate's own tables \
+         (crates/scene/src/format.rs, the reader's defaults, validate.rs's limits and rules). \
+         Do not edit: a test compares this file with what the code writes. -->\n"
+    );
+    let _ = writeln!(
+        o,
+        "A scene is a JSON file (`scene.json`) with the meshes it names beside it, or the same \
+         packed into one `.iscene` (`involve pack`; docs/outputs.md describes the container).  \
+         This page lists every field, section by section: its type, whether it is required \
+         or what it is when left out, the bounds Involve holds it to, and what it is.  The \
+         reader takes versions {} of the format and writes version {} (a scene with \
+         `tendons`) or {}.\n",
+        crate::READ_VERSIONS
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", "),
+        crate::TENDON_SCENE_VERSION,
+        crate::SCENE_VERSION,
+    );
+    let _ = writeln!(
+        o,
+        "A scene that breaks a rule is refused when it is read, by every command (exit 65), \
+         with the file, the field's path and what was expected:\n\n```\ninvolve check: s.json: \
+         bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 kg; found -1.0\n```\n"
+    );
+    let _ = writeln!(o, "## Contents\n");
+    for (path, title, _) in SECTIONS {
+        let anchor: String = title
+            .chars()
+            .filter_map(|c| {
+                if c.is_ascii_alphanumeric() {
+                    Some(c.to_ascii_lowercase())
+                } else if c == ' ' || c == '-' {
+                    Some('-')
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let _ = writeln!(
+            o,
+            "- [{}](#{anchor})",
+            if path.is_empty() { title } else { path }
+        );
+    }
+    let _ = writeln!(
+        o,
+        "- [Bounds](#bounds)\n- [Rules](#rules)\n- [Meshes](#meshes)\n"
+    );
+    for (path, title, intro) in SECTIONS {
+        let _ = writeln!(o, "## {title}\n\n{intro}\n");
+        let _ = writeln!(o, "| Field | Type | Left out | Bounds | What it is |");
+        let _ = writeln!(o, "|---|---|---|---|---|");
+        for fld in FIELDS.iter().filter(|x| section_of(x.path) == *path) {
+            let bounds: Vec<String> = fld
+                .limits
+                .iter()
+                .map(|n| match limit(n) {
+                    Some(l) => format!("{n}: {}", l.expected()),
+                    None => (*n).to_string(),
+                })
+                .collect();
+            let _ = writeln!(
+                o,
+                "| `{}` | {} | {} | {} | {} |",
+                name_of(fld.path),
+                cell(fld.ty),
+                cell(&need_text(fld)),
+                cell(&bounds.join("; ")),
+                cell(fld.doc)
+            );
+        }
+        let _ = writeln!(o);
+    }
+    let _ = writeln!(
+        o,
+        "## Bounds\n\nEach bound is a plausibility limit, not a property of the solver: wide \
+         enough for anything a maker builds, narrow enough that a number outside it is a slip \
+         (a unit, a sign, a missing decimal point) and that the arithmetic stays far from \
+         overflow.  A bound on a vector is on each component (a length) or on its norm (a \
+         direction, which is made unit).\n"
+    );
+    let _ = writeln!(o, "| Name | Bounds | Why |");
+    let _ = writeln!(o, "|---|---|---|");
+    for (n, l) in LIMITS {
+        let _ = writeln!(o, "| {n} | {} | {} |", cell(&l.expected()), cell(l.reason));
+    }
+    let _ = writeln!(
+        o,
+        "\n## Rules\n\nBesides each field's type and bounds, a scene is refused unless:\n"
+    );
+    for r in RULES {
+        let _ = writeln!(o, "- {r}");
+    }
+    let _ = writeln!(
+        o,
+        "\n## Meshes\n\nA body's `mesh` is an STL file (binary or ASCII), relative to the \
+         scene file, in the body's frame and in metres.  It must hold at least one facet, at \
+         most {} facets, and every coordinate finite and within {} m of its origin.  Its \
+         vertices are merged as the reference engine merged them (to {} decimal digits).",
+        crate::stl::MAX_FACES,
+        crate::stl::MAX_COORDINATE,
+        crate::stl::MERGE_DIGITS
+    );
+    o
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::{Path as FsPath, PathBuf};
+
+    use super::*;
+    use crate::Scene;
+    use crate::error::pattern_of;
+    use crate::json::{Json, loads};
+
+    /// The repository's root (two folders above this crate).
+    fn repo() -> PathBuf {
+        FsPath::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    /// The fixture that holds every field at least once.
+    fn every_field() -> Json {
+        let p = repo().join("tests/format/every_field.json");
+        let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+        loads(&text).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+    }
+
+    /// Every scene committed in the repository: the smoke subset, the
+    /// design fixtures, the examples (unpacked here from the folders
+    /// they were packed from: the smoke subset) and the fixture above.
+    fn committed_scenes() -> Vec<PathBuf> {
+        let mut out = vec![repo().join("tests/format/every_field.json")];
+        let mut stack = vec![repo().join("tests/smoke"), repo().join("tests/design")];
+        while let Some(d) = stack.pop() {
+            let Ok(rd) = std::fs::read_dir(&d) else {
+                continue;
+            };
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "json")
+                    && std::fs::read_to_string(&p).is_ok_and(|t| t.contains("\"involve_scene\""))
+                {
+                    out.push(p);
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    fn read(doc: &Json) -> Result<Scene, crate::SceneError> {
+        let s = Scene::from_json(doc, None)?;
+        s.validate()?;
+        Ok(s)
+    }
+
+    /// Every field the reader looks up is in the table, and every field
+    /// of the table is looked up, reading the fixture (which also reads
+    /// cleanly).
+    #[test]
+    fn the_table_is_what_the_reader_reads() {
+        let table: BTreeSet<&str> = FIELDS.iter().map(|x| x.path).collect();
+        assert_eq!(table.len(), FIELDS.len(), "a field listed twice");
+        let mut seen = BTreeSet::new();
+        for p in committed_scenes() {
+            let text = std::fs::read_to_string(&p).unwrap();
+            let Ok(doc) = loads(&text) else { continue };
+            let (r, read) = crate::read::record(|| read(&doc));
+            if p.ends_with("every_field.json") {
+                r.unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+            }
+            for f in &read {
+                assert!(
+                    table.contains(f.as_str()),
+                    "{}: the reader reads {f}, which the format's table (crates/scene/src/format.rs) does not list",
+                    p.display()
+                );
+            }
+            seen.extend(read);
+        }
+        for f in &table {
+            // the top-level lists and sections the dataclass reader fills
+            // are read whole (normalize), not looked up by key
+            assert!(
+                seen.contains(*f) || section_of(f).is_empty(),
+                "{f} is in the table but the reader never looked it up (tests/format/every_field.json must hold it)"
+            );
+        }
+    }
+
+    /// Each dataclass section's fields are the reader's table's, in its
+    /// order; every section has a heading and every field a section.
+    #[test]
+    fn the_sections_are_the_readers_tables() {
+        for section in ["bodies[]", "cables[]", "drives[]", "scenario", "solver"] {
+            let want: Vec<&str> = table_of(section).unwrap().iter().map(|(n, _)| *n).collect();
+            let have: Vec<&str> = FIELDS
+                .iter()
+                .filter(|x| section_of(x.path) == section)
+                .map(|x| name_of(x.path))
+                .collect();
+            assert_eq!(have, want, "{section}");
+            for x in FIELDS.iter().filter(|x| section_of(x.path) == section) {
+                assert_eq!(x.need, Need::Table, "{}", x.path);
+            }
+        }
+        for x in FIELDS {
+            assert!(
+                SECTIONS.iter().any(|(p, _, _)| *p == section_of(x.path)),
+                "{}: no section",
+                x.path
+            );
+            if x.need == Need::Table {
+                assert!(table_of(section_of(x.path)).is_some(), "{}", x.path);
+            }
+            for n in x.limits {
+                assert!(limit(n).is_some(), "{}: no limit {n}", x.path);
+            }
+        }
+    }
+
+    /// The first object at `section` (a pattern) in `doc` that has `key`.
+    fn find_mut<'a>(doc: &'a mut Json, section: &str, key: &str) -> Option<&'a mut Json> {
+        fn walk<'a>(v: &'a mut Json, parts: &[&str], key: &str) -> Option<&'a mut Json> {
+            match parts.split_first() {
+                None => match v {
+                    Json::Object(kv) if kv.iter().any(|(k, _)| k == key) => Some(v),
+                    _ => None,
+                },
+                Some((first, rest)) => {
+                    let (name, items) = match first.strip_suffix("[]") {
+                        Some(n) => (n, true),
+                        None => (*first, false),
+                    };
+                    let Json::Object(kv) = v else { return None };
+                    let child = kv.iter_mut().find(|(k, _)| k == name).map(|(_, c)| c)?;
+                    if items {
+                        let Json::Array(a) = child else { return None };
+                        a.iter_mut().find_map(|x| walk(x, rest, key))
+                    } else {
+                        walk(child, rest, key)
+                    }
+                }
+            }
+        }
+        let parts: Vec<&str> = if section.is_empty() {
+            Vec::new()
+        } else {
+            section.split('.').collect()
+        };
+        walk(doc, &parts, key)
+    }
+
+    /// `v` with every number in it replaced by `x` (integers by `i`).
+    fn every_number(v: &Json, x: f64, i: i64) -> Json {
+        match v {
+            Json::Array(a) => Json::Array(a.iter().map(|y| every_number(y, x, i)).collect()),
+            Json::Object(kv) => Json::Object(
+                kv.iter()
+                    .map(|(k, y)| (k.clone(), every_number(y, x, i)))
+                    .collect(),
+            ),
+            Json::Int(_) => Json::Int(i),
+            Json::Float(_) | Json::Null => Json::Float(x),
+            other => other.clone(),
+        }
+    }
+
+    /// `v` with its last number replaced by `x` (an integer by `i`).
+    fn last_number(json: &Json, value: f64, int: i64) -> Json {
+        match json {
+            Json::Array(items) if !items.is_empty() => {
+                let mut items = items.clone();
+                let last = items.len() - 1;
+                items[last] = last_number(&items[last], value, int);
+                Json::Array(items)
+            }
+            other => every_number(other, value, int),
+        }
+    }
+
+    /// Each bound the table names is the one the input rules refuse an
+    /// out-of-range value of that field with; a numeric field the table
+    /// gives no bound is refused by no bound (a guide's numbers excepted:
+    /// GUIDE bounds them all, after the guide's own rules).
+    #[test]
+    fn each_bound_is_the_validators() {
+        let base = every_field();
+        read(&base).unwrap();
+        for fld in FIELDS {
+            let (section, key) = (section_of(fld.path), name_of(fld.path));
+            let orig = find_slot(&mut base.clone(), section, key).clone();
+            let numeric = match &orig {
+                Json::Int(_) | Json::Float(_) | Json::Null => true,
+                Json::Array(a) => !a
+                    .iter()
+                    .any(|x| matches!(x, Json::Str(_) | Json::Object(_))),
+                _ => false,
+            };
+            if !numeric {
+                continue;
+            }
+            // (the probe found a refusal at this field, by which bound)
+            let mut matched: Option<Option<&str>> = None;
+            // every number of the value out of range, then only its last
+            // (a table's rows have their own rules, such as increasing
+            // times, that every number at once would break first)
+            let probes = [(1e30, 1_000_000_000_000i64), (-1e30, -1_000_000_000_000)]
+                .into_iter()
+                .flat_map(|(x, i)| [every_number(&orig, x, i), last_number(&orig, x, i)]);
+            for probe in probes {
+                let mut doc = base.clone();
+                *find_slot(&mut doc, section, key) = probe;
+                let Err(e) = read(&doc) else { continue };
+                if !pattern_of(&e.field).starts_with(fld.path) {
+                    continue;
+                }
+                let named = LIMITS
+                    .iter()
+                    .find(|(_, l)| e.expected == l.expected())
+                    .map(|(n, _)| *n);
+                matched = Some(named);
+                if named.is_some() {
+                    break;
+                }
+            }
+            let in_guide = section.starts_with("bodies[].guides[]");
+            match (matched.flatten(), fld.limits.is_empty()) {
+                (Some(n), false) => assert!(
+                    fld.limits.contains(&n),
+                    "{}: the validator refuses it by {n}, the table says {:?}",
+                    fld.path,
+                    fld.limits
+                ),
+                (Some(n), true) => assert!(
+                    in_guide && n == "GUIDE",
+                    "{}: the validator bounds it by {n}, the table names no bound",
+                    fld.path
+                ),
+                (None, false) => panic!(
+                    "{}: the table names {:?}, but no out-of-range value is refused by it",
+                    fld.path, fld.limits
+                ),
+                (None, true) => {}
+            }
+        }
+    }
+
+    /// The slot of `key` in the first object at `section` that has it.
+    fn find_slot<'a>(doc: &'a mut Json, section: &str, key: &str) -> &'a mut Json {
+        let Some(Json::Object(kv)) = find_mut(doc, section, key) else {
+            panic!("{section}.{key}: not in tests/format/every_field.json")
+        };
+        kv.iter_mut()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v)
+            .unwrap()
+    }
+
+    /// A required field left out is refused naming it; a defaulted one
+    /// left out is not refused at its path.
+    #[test]
+    fn required_fields_are_refused_when_left_out() {
+        let base = every_field();
+        for fld in FIELDS.iter().filter(|x| x.need != Need::Table) {
+            let (section, key) = (section_of(fld.path), name_of(fld.path));
+            let mut doc = base.clone();
+            let Some(Json::Object(kv)) = find_mut(&mut doc, section, key) else {
+                panic!("{}: not in tests/format/every_field.json", fld.path)
+            };
+            kv.retain(|(k, _)| k != key);
+            let r = read(&doc);
+            let at_field = r
+                .as_ref()
+                .err()
+                .is_some_and(|e| pattern_of(&e.field) == fld.path);
+            match fld.need {
+                // required in a case: the fixture may or may not be it
+                Need::When(_) => {}
+                // a top-level list left out is refused by what names it
+                Need::Required if section.is_empty() => assert!(
+                    r.is_err(),
+                    "{}: required, but a scene without it reads",
+                    fld.path
+                ),
+                Need::Required => assert!(
+                    at_field,
+                    "{}: required, but a scene without it gives {:?}",
+                    fld.path,
+                    r.err()
+                ),
+                _ => assert!(
+                    !at_field,
+                    "{}: has a default, but a scene without it is refused: {:?}",
+                    fld.path,
+                    r.err()
+                ),
+            }
+        }
+        // and a dataclass field's need is the table's, by construction
+        for fld in FIELDS.iter().filter(|x| x.need == Need::Table) {
+            assert_ne!(need_text(fld), "?", "{}", fld.path);
+        }
+    }
+}

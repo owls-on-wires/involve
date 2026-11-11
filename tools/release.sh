@@ -21,7 +21,9 @@
 #      user-mode emulator) and names the commit, the target and
 #      `gpu: none (static build, no probe)`; (tools/platform-check.sh then
 #      runs a binary on the smoke subset against the tolerances, rung V.8);
-#   5. copied to OUT/involve-<version>-<target>, and OUT/SHA256SUMS written.
+#   5. copied to OUT/involve-<version>-<target>; the examples packed as
+#      OUT/involve-<version>-examples.tar.gz (tools/pack_examples.sh, rung
+#      V.9); and OUT/SHA256SUMS written over them all.
 #
 # Reproducible: the build's absolute paths are remapped
 # (--remap-path-prefix: the source folder to /involve-src, CARGO_HOME to
@@ -97,5 +99,7 @@ for target in $targets; do
         cp \$b '$out/involve-$version-$target'
     "
 done
+# the examples the README's quick start runs, one asset (rung V.9)
+"$root/tools/pack_examples.sh" "$out" "$version" >/dev/null
 (cd "$out" && sha256sum involve-"$version"-* > SHA256SUMS && cat SHA256SUMS)
 echo "release: $out"

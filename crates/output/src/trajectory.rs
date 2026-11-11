@@ -22,7 +22,11 @@ use crate::npz::NpzWriter;
 pub const TRAJECTORY_VERSION: i64 = 1;
 
 /// The version the writer stamps into the meta (`"involve"`: the Python
-/// engine writes its package's 0.1.0; this is the Rust workspace's).
+/// engine writes its package's 0.1.0; this is the Rust workspace's, 1.0.0
+/// from rung V.9).  It is the one byte of a trajectory that names the
+/// program rather than the physics: [`write_trajectory_stamped`] takes
+/// another, so the golden digests (made by 0.2.0) still hold every other
+/// byte to the bit.
 pub const WRITER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// `json.dumps(meta, sort_keys=True)`.
@@ -39,9 +43,15 @@ fn sorted() -> DumpOptions {
 /// The meta as written: the run's, with `"involve"` the writer's version.
 #[must_use]
 pub fn meta_json(run: &Run) -> String {
+    meta_json_stamped(run, WRITER_VERSION)
+}
+
+/// The meta with `"involve"` = `writer` (see [`write_trajectory_stamped`]).
+#[must_use]
+pub fn meta_json_stamped(run: &Run, writer: &str) -> String {
     let mut m = run.traj_meta.clone();
     m.retain(|(k, _)| k != "involve");
-    m.push(("involve".into(), Json::Str(WRITER_VERSION.into())));
+    m.push(("involve".into(), Json::Str(writer.into())));
     dumps(&Json::Object(m), &sorted())
 }
 
@@ -86,6 +96,24 @@ pub const MEMBERS: [&str; 16] = [
 ///
 /// The writer fails.
 pub fn write_trajectory<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
+    write_trajectory_stamped(w, run, WRITER_VERSION)
+}
+
+/// [`write_trajectory`] with the meta's `"involve"` = `writer` instead of
+/// [`WRITER_VERSION`].  `involve run` passes another only for its hidden
+/// test hook `INVOLVE_TEST_WRITER_VERSION` (rung V.9): the golden digests
+/// were made by a binary that stamped 0.2.0, and the golden test asks the
+/// 1.0.0 binary to stamp the same so that every other byte of the file is
+/// still compared.
+///
+/// # Errors
+///
+/// The writer fails.
+pub fn write_trajectory_stamped<W: Write + Seek>(
+    w: W,
+    run: &Run,
+    writer: &str,
+) -> std::io::Result<W> {
     let fr = &run.traj;
     let nf = fr.len();
     let nb = run.solver.model.bodies.len();
@@ -117,7 +145,7 @@ pub fn write_trajectory<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> 
                 shape: vec![],
                 data: &[TRAJECTORY_VERSION],
             }),
-            "meta" => crate::npy::to_bytes(&Array::Str(&meta_json(run))),
+            "meta" => crate::npy::to_bytes(&Array::Str(&meta_json_stamped(run, writer))),
             "t" => f64s(vec![nf], &fr.iter().map(|f| f.t).collect::<Vec<f64>>()),
             "X" => f64s(vec![nf, nb, 3], &flat3(&|f| &f.x_body)),
             "Q" => {

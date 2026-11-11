@@ -261,6 +261,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: bins, pattern: "involve-*", merge-multiple: true }
+      # the examples the README's quick start runs (rung V.9), one asset
+      - name: examples
+        run: tools/pack_examples.sh bins
       - name: checksums
         run: cd bins && sha256sum involve-* > SHA256SUMS && cat SHA256SUMS
       # The reference set travels with each release (tools/pack_reference.sh

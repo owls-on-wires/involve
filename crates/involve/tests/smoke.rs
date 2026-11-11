@@ -74,6 +74,24 @@ fn members(p: &Path) -> Vec<(String, String, Vec<usize>, Vec<u8>)> {
         .collect()
 }
 
+/// The trajectory meta's `"involve"`: the version of the program that
+/// wrote the file.
+fn stamp(p: &Path) -> String {
+    let mut z =
+        involve_viewer::npz::Npz::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let a = z
+        .array("meta")
+        .unwrap_or_else(|e| panic!("{}: meta: {e}", p.display()));
+    let text = a
+        .to_str()
+        .unwrap_or_else(|| panic!("{}: meta is a string", p.display()));
+    let m = loads(&text).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    m.get("involve")
+        .and_then(Json::as_str)
+        .unwrap_or_else(|| panic!("{}: no \"involve\" in the meta", p.display()))
+        .to_string()
+}
+
 fn runs() -> Vec<PathBuf> {
     let mut out = Vec::new();
     for set in ["T1", "T2"] {
@@ -146,6 +164,13 @@ fn the_smoke_runs_are_the_references_bits() {
                 assert!(g == w, "{name}: {f}: {} differs from the reference's", g.0);
             }
         }
+        // the one field the comparison above sets aside that this binary
+        // writes: the meta's stamp is its own version (rung V.9: 1.0.0)
+        assert_eq!(
+            stamp(&out.join("trajectory.npz")),
+            env!("CARGO_PKG_VERSION"),
+            "{name}: the trajectory's \"involve\""
+        );
         if name == "r4_broken" {
             let text = String::from_utf8(ev(&out)).expect("UTF-8");
             assert!(

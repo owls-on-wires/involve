@@ -12,23 +12,123 @@ Involve began as a Python research engine (`involve-py`), which remains
 the reference these results were checked against; this repository is the
 program that grew out of it.
 
-## Try it
+## Quick start
 
-Download the binary for your platform from a release (`involve-<version>-<target>`,
-with `SHA256SUMS` beside it). On Linux the binaries are static: any Linux of
-the same architecture runs them.
+You need the binary for your platform and the examples, both from the
+release page (`involve-v1.0.0`):
+
+| File | What |
+|---|---|
+| `involve-1.0.0-x86_64-unknown-linux-gnu` | Linux, x86-64 (static: any distribution) |
+| `involve-1.0.0-aarch64-unknown-linux-gnu` | Linux, arm64 (static) |
+| `involve-1.0.0-aarch64-apple-darwin` | macOS, Apple silicon |
+| `involve-1.0.0-x86_64-pc-windows-msvc.exe` | Windows, x86-64 |
+| `involve-1.0.0-examples.tar.gz` | five small example scenes |
+| `SHA256SUMS` | the checksums of all of the above |
+
+The steps below are for Linux x86-64; on another platform use its file's
+name (on Windows, run `involve.exe` in PowerShell or a terminal: `tar`
+ships with Windows 10 and later).
+
+**1. Check the download and make it runnable.** In the folder you
+downloaded the files into:
 
 ```
-chmod +x involve-0.2.0-x86_64-unknown-linux-gnu && mv involve-0.2.0-x86_64-unknown-linux-gnu involve
+sha256sum --check --ignore-missing SHA256SUMS
+chmod +x involve-1.0.0-x86_64-unknown-linux-gnu
+mv involve-1.0.0-x86_64-unknown-linux-gnu involve
 ./involve version
-./involve run scene.json --out run      # a scene, with the meshes it names beside it
-./involve serve --root .                # then open http://127.0.0.1:8790/
 ```
 
-`involve run` runs the start checks first (a route laid through a part, a
-guide face that is not on its part's mesh): a refusal is written into the
-output folder with the events that caused it, and the command exits 2;
-`--no-check` skips them. Then it runs the scene and writes:
+`sha256sum` prints `OK` for each file you have (on macOS: `shasum -a 256
+--check --ignore-missing SHA256SUMS`). `involve version` prints
+four lines: `involve 1.0.0`, the commit it was built from, the target, and
+`gpu: none (static build, no probe)` (the solver runs on the CPU). On an
+x86-64 CPU older than about 2013 (no AVX2 and FMA) it says so instead and
+exits 69: see *Build from source*.
+
+**2. Unpack the examples.**
+
+```
+tar -xzf involve-1.0.0-examples.tar.gz
+```
+
+This makes a folder `examples/` with five scenes (`capstan.iscene`,
+`hang.iscene`, `drum.iscene`, `stop.iscene`, `faults.iscene`) and a
+README saying what each is. An `.iscene` is one file holding a scene and
+its meshes.
+
+**3. Run one.**
+
+```
+./involve run examples/capstan.iscene
+```
+
+The capstan is a cord over a fixed round post between two weights, the
+heavier just too heavy for the post's friction to hold. The run takes a
+fraction of a second and prints one line:
+
+```
+51 frames, 0 events, 2500 steps (0 halved, 5000 Newton iterations, 0 least-norm directions), 0.03 s -> examples/capstan.isim
+```
+
+It wrote `examples/capstan.isim` beside the scene: one file holding the
+scene and the run's outputs (exit status 0). Running it again needs
+`--force` to replace that file.
+
+**4. Look at it.**
+
+```
+./involve view examples/capstan.isim
+```
+
+This serves that one file on your computer's loopback address and opens
+your browser on it. It prints the address first, for example
+`Involve UI: http://127.0.0.1:41537/?run=0%2Fcapstan.isim`; if no browser
+opens (a server, a container, an SSH session), it says so and you open
+that address yourself - with `--no-browser` it does not try. Over SSH,
+forward the port first (`ssh -L 41537:127.0.0.1:41537 host`, with the
+port it printed, or choose one with `--port 8790`).
+
+In the browser you see the run in 3-D on a grid: the post at the top and
+the cord running over it down to the two weights (the bodies M1 and M2,
+drawn as small markers: this example has no meshes), the cord coloured by
+its tension (scale on the right: about 2.5 N on the heavy side, 1 N on the
+light). The left panel lists the bodies (Post fixed, M1 and M2 slides) and
+the cord (`rope`, peak 2.54 N); the right panel the run (`capstan (51
+frames, 3 bodies, 1 cables)`), the tension scale and the events (none
+here). At the bottom, a timeline: press play (the speed menu starts at
+1/100 slow motion) or drag the slider through the 0.25 s, and the heavy
+side sinks as the cord slips round the post. Drag to turn the view, scroll
+to zoom. Press Ctrl-C in the terminal to stop the server.
+
+**5. Next.**
+
+- `./involve run examples/faults.iscene`, then view `examples/faults.isim`:
+  a scene made to set off every monitor, so the events panel and the
+  timeline have six events (a cord through a wall, a cord over its
+  strength, a fold, an unwrap, a joint past its stop).
+- `./involve check examples/stop.iscene`: judges a scene without running
+  it - the start checks, then the design check's table.
+- `./involve help` lists the commands; `./involve help run` (or `./involve
+  run --help`) says what every flag does, its default and why.
+- `./involve unpack examples/hang.iscene -o hang/` gives the scene as a
+  `scene.json` and its meshes: the start of a scene of your own.
+  [`docs/scene-format.md`](docs/scene-format.md) (in this repository,
+  beside this README) is the format, field by field;
+  [`docs/outputs.md`](docs/outputs.md) says what the four output files
+  hold.
+
+## What a run does
+
+`involve run` reads the scene (a `scene.json` with its meshes beside it,
+a folder holding one, an `.iscene` or an `.isim`) and checks it: a value
+out of its range or a field it does not know is refused by name (exit 65;
+*Input rules*). Then the start checks (a route laid through a part, a guide
+face that is not on its part's mesh): a refusal is written with the events
+that caused it, and the command exits 2; `--no-check` skips them. Then it
+runs the scene and writes four files - into `x.isim` beside an `x.iscene`,
+or into `--out DIR` (or `--out y.isim`):
 
 - `trajectory.npz` - every body's pose and every cord's points and
   tensions at each output frame (NumPy's npz, format version 1);
@@ -40,11 +140,12 @@ output folder with the events that caused it, and the command exits 2;
   body, a cord unwrapping or folding, a cord over its strength, a joint
   past its stop), with times and values.
 
-Each file is written as `NAME.part`, flushed to the disk and renamed when
-whole, so a crash, a kill or a full disk never leaves half a file under its
-name. The output folder must be new or empty (an `.isim` must not exist);
-`--force` replaces only the files `involve run` writes there, and removes a
-`.part` a run that did not finish left (it names each).
+`docs/outputs.md` describes each file. Each is written as `NAME.part`,
+flushed to the disk and renamed when whole, so a crash, a kill or a full
+disk never leaves half a file under its name. The output folder must be
+new or empty (an `.isim` must not exist); `--force` replaces only the files
+`involve run` writes there, and removes a `.part` a run that did not finish
+left (it names each).
 
 While a run steps, a terminal shows one line of progress (simulated time,
 steps, Newton iterations, steps a second, the time left; `-q` hides it,
@@ -53,10 +154,13 @@ step in progress, writes every file with `summary.md` marked `stopped:
 interrupted at t = ...`, and exits 1; a second Ctrl-C stops at once (130),
 leaving the file being written as `.part`. `--max-steps N` and
 `--max-wall SECONDS` stop a run the same way, `summary.md` naming the cap.
-A run keeps every frame in memory until it writes them: one of more than
-10^8 frames, or whose frames would take more than `--max-memory` (default
-4G), is refused before it starts with the numbers; `--dry-run` prints the
-estimate and runs nothing.
+A run keeps every frame in memory until it writes them: one of more frames
+than `--max-frames` (default 10^8, at most 2^32 - 1: the viewer numbers
+frames with 32 bits, and a count past 10^8 is nearly always a slip in the
+duration or the output rate), or whose frames would take more than
+`--max-memory` (default 4G), is refused before it starts with the numbers
+and the flag that raises the cap; `--dry-run` prints the estimate and runs
+nothing.
 
 `involve run a.json b.json ... --out DIR --jobs N` runs several scenes side
 by side. `involve check scene.json` runs the start checks and the design
@@ -156,8 +260,13 @@ The **fast tier** needs nothing but this repository: the unit tests, the
 format fixtures, and `tests/smoke/` (seven small runs and their outputs,
 checked byte for byte, and judged by the tolerances as other platforms
 are: `crates/involve/tests/platform.rs`); a test that needs the reference set prints
-SKIPPED, whether the set is there or not (22 s on the development
-machine). The **full tier** (`--features reference`, the test kit's
+SKIPPED, whether the set is there or not (about 28 s on the development
+machine). It also holds the published documents to the code
+(`crates/involve/tests/docs.rs`): `docs/scene-format.md` is what
+`tools/gen_format_docs.sh` writes from the scene crate's own tables, and
+each example is its smoke scene packed by the binary and runs to the smoke
+run's events; and every command's `--help` lists exactly the flags its
+parser takes (`crates/cli/src/help.rs`). The **full tier** (`--features reference`, the test kit's
 feature; a missing set is then a failure, never a skip) adds the
 reference set (below):
 every frozen output reproduced to the bit, the golden digests, the start
@@ -196,7 +305,9 @@ and `1e999` refused), each quantity within a documented range (mass
 within 1 km, a step 1e-7 - 1 s, a duration up to an hour, a cord's EA
 1e-3 - 1e9 N, ...; the table `validate::LIMITS` holds each with its
 reason), at least one body, names unique, every body a joint, load,
-drive or node names present, no joint chain a cycle. Every reference
+drive or node names present, no joint chain a cycle. `docs/scene-format.md`
+lists every field with its type, its default, its bounds and what it is,
+and every rule. Every reference
 scene passes them. A mesh must be an STL with at least one facet, every
 coordinate finite and within 1e6 of its origin and at most 1e7 facets.
 A refusal exits 65 and names the file and the field:
@@ -253,9 +364,13 @@ vscode/             the VS Code extension (TypeScript; vscode/README.md)
 ui/                 the web app (TypeScript, Vite, three.js; ui/README.md, ui/PROTOCOL.md)
 tests/smoke/        the fast tier's runs
 tests/design/       the design check's fixtures, a pair for each class
+tests/format/       a scene holding every field of the format (the format reference's test)
+examples/           five small scenes, one .iscene each (examples/README.md)
+docs/               scene-format.md (generated: tools/gen_format_docs.sh), outputs.md
 STABILITY.md        each crash class, what covers it, what does not
 tests/budgets.toml  the performance budgets and their baselines
-tools/              build-app.sh, release.sh, pack_reference.sh, check_reference.sh, bench.py
+tools/              build-app.sh, release.sh, pack_examples.sh, gen_format_docs.sh,
+                    pack_reference.sh, check_reference.sh, platform-check.sh, bench.py
 nix/                the static Linux release toolchains
 GOAL.md             the plan: the ladder of rungs, the rules, the record of every decision
 CHANGELOG.md        what each version changed
@@ -265,10 +380,12 @@ CHANGELOG.md        what each version changed
 
 `tools/release.sh [TAG]` builds the static Linux binaries (x86-64, arm64)
 from a tag in a clean tree, reproducibly (two runs on one tag give the same
-bytes), and writes `SHA256SUMS`. CI (`.github/workflows/ci.yml`) builds all
-four targets - Linux x86-64 and arm64, macOS arm64, Windows x86-64 - on an
-`involve-v*` tag and publishes them with their checksums and the packed
-reference set.
+bytes), packs the examples (`tools/pack_examples.sh`:
+`involve-<version>-examples.tar.gz`, unpacking to `examples/`) and writes
+`SHA256SUMS` over them all. CI (`.github/workflows/ci.yml`) builds all four
+targets - Linux x86-64 and arm64, macOS arm64, Windows x86-64 - on an
+`involve-v*` tag and publishes them with the examples, their checksums and
+the packed reference set.
 
 **Platforms** (rung V.8): `tools/platform-check.sh BINARY [RUNNER]` checks
 one platform's binary where it runs - `involve version`, a clean run (the
@@ -284,8 +401,8 @@ machines; here the arm64 binary runs under qemu
 
 ```
 $ involve version
-involve 0.2.0
-commit 73c266ff9ac2
+involve 1.0.0
+commit 0123456789ab
 target x86_64-unknown-linux-gnu
 gpu: none (static build, no probe)
 ```
@@ -293,7 +410,12 @@ gpu: none (static build, no probe)
 The last line is a GPU probe (wgpu): the adapter, or `none, CPU (why)`. It
 never fails the command; the solver runs on the CPU regardless. The static
 Linux release binaries have no probe (a static executable cannot load a
-Vulkan loader) and say so.
+Vulkan loader) and say so. `involve version --json` prints the same as a
+JSON document - `version`, `commit`, `target`, `features` (`gpu_probe`:
+whether the probe is built in; `cpu`: the CPU features the binary
+requires, which it checks before anything else) and `gpu` (`probe`:
+`adapter`, `none` or `not built`, with the adapter's `name`, `backend`,
+`device_type` and `driver`, or the `reason`, and the text's `line`).
 
 ## The design check
 
@@ -334,7 +456,8 @@ GOAL.md's design record has each rule's threshold and its reason.
 `involve --help` lists the exit statuses: 0 done, 1 the run stopped (the
 step failed, an interrupt, `--max-steps` or `--max-wall`; its frames up to
 then written), 2 refused to start (the start checks, an enforced design
-check's REFUSE, or more frames than 10^8 or `--max-memory` allow), 64 the command line is wrong, 65 an input
+check's REFUSE, or more frames than `--max-frames` or `--max-memory`
+allow), 64 the command line is wrong, 65 an input
 was read and is not valid (a scene, a container, a mesh), 69 this CPU
 cannot run this build (an x86-64 CPU without AVX2 and FMA: the message
 names what it lacks and how to build for it), 70 a bug, 74 a
