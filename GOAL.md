@@ -141,7 +141,7 @@ decision with new digests in the record, never a side effect.
 | **V.3** | Inputs: NaN, inf, negative, zero and absurd values refused at load by field name; structure-aware fuzzing (`cargo fuzz` with libFuzzer, or `proptest` where nightly is unwanted) of every reader: scene JSON, STL, `.iscene`, `.isim`, npz, `events.csv`, IVF1, IVM1, HTTP requests; a corpus under `fuzz/corpus/` committed; a time-boxed fuzz job in CI | Each fuzz target runs 10 minutes locally with no crash, timeout or out-of-memory, and 2 minutes in CI; every crash found during the rung is a regression test; a table of refused values with the message each gives; the golden digests unchanged **Passed 2026-11-11** (281d46d): eleven cargo-fuzz targets (scene JSON, scene mutations, STL, viewer meshes, IVM1, containers, the manifest, npz with IVF1 chunks, events.csv, the API, HTTP) 10 minutes each, every one exit 0 with no crash, timeout or out-of-memory (49,197 to 109,679,826 runs); three faults found (an HTTP/2.0 request line hung its connection in tiny_http, vendored and patched; a decimation budget below reach looped for ever; a 1e35 coordinate took 10 s), each fixed with a regression test in its crate; second pass (6098e96, verifier's rejection): a declared `Content-Length: 99999999999` aborted `serve` in tiny_http's body drain, drained through a fixed buffer now, the request head bounded at 1 MiB, `http_body.rs`, `fuzz/http.dict`, `http` 10 minutes again exit 0 (1,437,984 runs, cov 7223), the full tier 208 ok in 345 s; the input rules (`validate::LIMITS`, 45 bounds) refuse by field name, every reference scene passes, the tables of refused values and messages below; corpus minimised and committed (9588 files, 22.4 MB); CI job `fuzz` 2 minutes a target on the schedule (unrun until the remote); the full tier 206 tests ok; golden unchanged |
 | **V.4** | Runs that fail well: outputs written to a temporary name, fsynced and renamed; disk-full, read-only and unwritable `--out` reported with the path; Ctrl-C finishes the step, writes every file and a `summary.md` marked stopped, a second Ctrl-C kills; progress with ETA on a TTY, quiet otherwise; `--max-steps` and `--max-wall`; a memory estimate before the frame buffers are allocated, refused above a limit with the number; a non-empty `--out` refused unless `--force` | Tests under a filled tmpfs, a read-only target and a SIGINT at a fixed step; a killed run leaves no partial file (checked by name); the estimate within 20 % of the measured peak on L5's cycles3; the golden digests unchanged **Passed 2026-11-11** (e8ce3a4): a full disk is the outputs' byte budget failing as `ENOSPC` (the double, recorded) and, by the verifier's hand, the container's 64 MB `/dev/shm` filled to 14 sizes (28 runs, all as the double): 41 budgets on T1/stop, every failure 74 naming the `.part` with "No space left on device (os error 28)" and an empty folder, every success the whole run's bytes, and the `.isim` likewise; a read-only target (`/sys`, EROFS), a file, a path through a file: 74 with the path and the system's words; SIGINT at steps 523 and 500 and SIGTERM at 1234 (the pause hook): exit 1, the four files whole and the whole run's first 11 / 11 / 25 frames to the bit, summary.md `stopped: interrupted at t = ...`; a second SIGINT in the write: 130, only `trajectory.npz.part`; SIGKILL in the write: no final name, in a folder and for an `.isim`; cycles3 estimate 377.8 MB against a measured peak of 387.4 MB (-2.5 %; the peak was 441 MB before the writers gathered one array at a time); the full tier 352 s, 223 tests ok; golden unchanged (dev and release) |
 | **V.5** | The viewer bounded: request size, path and query limits, per-request timeouts, at most N concurrent decimations with a queue and a 503 beyond it, the mesh cache's on-disk entries written atomically and verified by digest, graceful shutdown on SIGTERM, an error page from the app when a run is unreadable, tolerant reading of npz written by other tools (NumPy's own writer, older versions) | A load test (`tools/load.sh`: 20 clients, cold cache, the big-drum scene) with no error, no request over its timeout, memory bounded; the cache survives a kill mid-write; the V responses unchanged; the e2e tests pass **Passed 2026-11-11** (a8ace90): `tools/load.sh` 20 clients, cold cache, the L5 cycle (the 218,763-face drum): 760 answers, all 200, no 503, the slowest 37.2 s (the drum's decimation, within its 120 s wait and 300 s bound), every other within 0.040 s of its 30 s, peak RSS 429.5 MB; SIGKILL mid-write of a cache entry leaves only its `.part` and a restart serves the same bytes; a corrupt entry removed and recomputed; SIGTERM answers the request in flight and exits 0; the limits 414/431/400/408/503 tested; 13 npz variants served as the original, 2 refused by name; v_reference unchanged; e2e 24 passed (the error page added); the full tier 242 tests ok in 406 s; golden unchanged |
-| **V.6** | Tests and measures: the fast tier (`cargo test`, under 30 s, no `reference/`) and the full tier (`cargo test --features reference` or an env flag); callgrind instruction budgets per scene with R.8's counts as the baseline (cycle 26.57 G, r4 7.15 G, +5 % fails); binary size and first-frame startup budgets; `cargo deny`, `cargo audit`, `cargo doc --no-deps -D warnings` in CI; `STABILITY.md`: each crash class (bad input, I/O failure, interruption, resource exhaustion, concurrency, platform) with the tests that cover it and what is not covered | CI runs both tiers (the full tier on a schedule with `reference/` fetched or cached); a budget regression fails CI; the stability document reviewed against the fuzz corpus and the crash classes |
+| **V.6** | Tests and measures: the fast tier (`cargo test`, under 30 s, no `reference/`) and the full tier (`cargo test --features reference` or an env flag); callgrind instruction budgets per scene with R.8's counts as the baseline (cycle 26.57 G, r4 7.15 G, +5 % fails); binary size and first-frame startup budgets; `cargo deny`, `cargo audit`, `cargo doc --no-deps -D warnings` in CI; `STABILITY.md`: each crash class (bad input, I/O failure, interruption, resource exhaustion, concurrency, platform) with the tests that cover it and what is not covered | CI runs both tiers (the full tier on a schedule with `reference/` fetched or cached); a budget regression fails CI; the stability document reviewed against the fuzz corpus and the crash classes **Passed 2026-11-11** (9831fb9): the tiers a cargo feature (`reference`, record below); the fast tier 22.9 s here with `reference/` present (244 tests, the reference ones SKIPPED; the same with it absent); the full tier 244 ok, 366.6 s with its compile; budgets (`--release --features budgets`): cycle to 2.6 s 26.63 G (+0.23 % on R.8's 26.57 G), r4 stroke 7.23 G (+1.12 % on 7.15 G), r4 with its checks 7.38 G (V.6's own baseline), binary 5,698,496 bytes (+10 % fails), startup to the first IVF1 chunk 0.041 s from spawn (0.2 s fails); a busy loop of +10.06 % on the cycle failed the test (+34.9 % r4) and was reverted; `cargo deny` and `cargo audit` clean (one unmaintained-crate advisory ignored with its reason: `paste`, compile-time only), `cargo doc --no-deps -D warnings` clean; CI: deny, audit, doc on every push, the full tier and the budgets weekly with `reference/` cached (written and linted, unrun: no remote); `STABILITY.md` with six classes, two uncovered cases given tests (descriptors, a port in use) and the gaps named; golden unchanged |
 | **V.7** | Involve's own design check: `involve check` and the start of `run` judge the scene as a design - fast, seconds on mk2 - with findings REFUSE / WARN, a region, a reason and, where it can be named, the adjustment; `acknowledged` patterns accept a finding. Scope fixed in the design record before the code: at least cord clearance to every body at rest and along a prescribed stroke, bend radius at each guide against the cord's minimum, wrap and capstan angles within the model's range, drum capacity against the stroke, stops reachable, masses, inertias, stiffnesses and units plausible | Each class with a scene that triggers it and a scene that just does not; mk2's and r4's scenes pass (their findings, if any, recorded and judged by the owner); under 5 s on mk2's scenes; the check never changes a run's outputs; the golden digests unchanged |
 | **V.8** | Portability: the x86-64-v3 binary is the one shipped (owner, 2026-11-10); it refuses to start on a CPU without AVX2 and FMA, naming the requirement and the build-from-source route (`target-cpu=x86-64-v2` gives the same bits, slower - proven once); static builds state they have no GPU probe; arm64, macOS and Windows binaries run on real machines against the tolerances; a clean-machine run on each | The tolerance comparison passes on every platform run; the v2 build's bytes equal the v3 build's on x86-64; the record names each machine and its numbers |
 | **V.9** | Publishable: README quickstart with example scenes shipped under `examples/`, `--help` for every command, the scene format reference generated from the format's own tables into `docs/`, `involve version --json`, CHANGELOG complete, the v1.0.0 tag and its release assets | A stranger's run-through (an agent with only the README, a clean container and a release asset) from download to viewer with no step missing; the release's four binaries checksummed and the x86-64 one bit-equal to the local build |
@@ -1705,3 +1705,155 @@ golden digests unchanged.
 - Old `.ivm` cache entries from before this rung are left on disk,
   ignored.
 - tiny_http still spends a thread a connection (now at most 256).
+
+### V.6 - tests and measures, 2026-11-11
+
+**Built.** Commit 9831fb9 (the tiers, the budgets, deny/audit, the doc
+links, STABILITY.md, CI, two new tests) and this record. Nothing outside
+`involve/`.
+
+- *The two tiers: a cargo feature, `reference`* (on `involve-testkit`,
+  the one crate every reference-backed test goes through:
+  `involve_testkit::reference(what)`). Off (plain `cargo test --all`),
+  every such test prints SKIPPED and passes **whether `reference/` is
+  there or not**, so the fast tier is the same seconds on this machine as
+  on CI's; on, a missing set is a failure. Chosen over the environment
+  flag the spec offered (`INVOLVE_REFERENCE=1`): `INVOLVE_REFERENCE`
+  already names the set's folder (a path, used by
+  `tools/check_reference.sh` and the tests), the tier shows in the command
+  line Cargo and CI print, and a flag left set in a shell would make every
+  `cargo test` the slow one silently. Cargo unifies a dev-dependency's
+  features across the workspace, so `cargo test --all --features
+  reference` reaches every crate's tests (checked: `rustc` is given
+  `feature="reference"` for the test kit); one crate alone takes
+  `--features involve-testkit/reference`. `INVOLVE_REQUIRE_REFERENCE` is
+  gone: the feature is that rule. The smoke subset, the exit codes, the
+  fail-well tests (but the two on L5), the viewer's HTTP bounds and the
+  serve bounds stay in the fast tier.
+- *The budgets* (`tests/budgets.toml`, `crates/involve/tests/budgets.rs`,
+  the involve crate's `budgets` feature; `cargo test --release -p involve
+  --features budgets --test budgets`). Each needs the release profile (a
+  debug build fails naming the command), the reference set and valgrind;
+  a missing one fails, never skips. The TOML is read by the test's own
+  parser (sections, `key = number | "string"`, comments; anything else
+  refused by line), so no crate is added.
+  - *Instructions*: valgrind's callgrind, `Collected` of the one `involve
+    run` process. R.8's counts were taken as R.8's bench ran the runs:
+    `--no-check` (the Python-era checks refused both scenes then) and
+    mk2's cycle **simulated to t = 2.6 s** (R.8's record: "mk2's cycle to
+    2.6 s"). Re-measured on 0d27566's release binary: the cycle to 2.6 s
+    26,630,420,085 (+0.2 % on 26.57 G), the whole 4.53 s cycle
+    45,714,058,117 (45,914,231,981 with the checks), r4's stroke
+    7,224,359,586 (+1.0 % on 7.15 G), 7,386,510,825 with the checks. So
+    the budgets keep R.8's definition and R.8's numbers as baselines (the
+    test writes a copy of L5/cycle's scene with `scenario.duration` 2.6
+    beside a link to its meshes), and a third budget, r4's stroke with
+    the start checks on, holds V.F's checks (baseline V.6's own, 0d27566).
+    The three run side by side (a count does not depend on load): 76 s
+    for the three budgets' tests.
+  - *Size*: the release binary `cargo test --release` builds
+    (`target/release/involve`, default features, the GPU probe in):
+    5,698,496 bytes, the same file `cargo build --release` makes;
+    +10 % fails (6,268,346).
+  - *Startup*: `involve serve` started cold on a root holding the L5
+    cycle's frozen run and a link to its meshes; the time from the
+    process's spawn to the last byte of the first IVF1 chunk (GET
+    /api/runs, /api/run, /api/frames with the server's chunk_frames: 491
+    frames, 1,048,848 bytes), HTTP/1.0 so nothing is chunked; the least
+    of three; 0.2 s fails. R.8's 0.053 s was from the first request with
+    the server listening: this counts the start too (the stricter
+    reading) and prints both. Measured: 0.040 - 0.045 s from spawn, 0.039
+    - 0.043 s from the first request.
+- *The deliberate regression* (`out/v1/V.6/regress.patch`, `regress.txt`,
+  `regress.log`): a busy loop of 250,000 `black_box` iterations after
+  each committed step in `Solver::step`, applied to the working tree,
+  the budget test run, the file restored with `git checkout` (its diff
+  empty after). The test failed, naming all three: mk2_cycle
+  29,243,176,211 (+10.06 %, limit +5 %), r4_stroke 9,647,005,859
+  (+34.92 %), r4_stroke_checked 9,810,083,409 (+32.81 %) - `test result:
+  FAILED. 0 passed; 1 failed`. In the working tree rather than on a
+  branch: the workspace repository holds the owner's uncommitted files,
+  and switching branches there is not this rung's to do; the patch and
+  the restore are the same steps.
+- *cargo deny* (`deny.toml`, cargo-deny 0.19.0 from nixpkgs): licenses
+  MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, Unicode-3.0 /
+  Unicode-DFS-2016 (the owner's list; a listed license no dependency
+  uses is not a finding: `unused-allowed-license = "allow"`); the graph
+  with every feature on the four release targets; advisories with
+  yanked versions denied; duplicates warned (hashbrown, syn: two
+  versions each, through wgpu and the proc-macros); crates.io only.
+  Result: "advisories ok, bans ok, licenses ok, sources ok". **One
+  advisory is ignored with its reason**: RUSTSEC-2024-0436, `paste`
+  1.0.15 unmaintained (archived by its author; no vulnerability, no
+  successor version), a proc-macro run at compile time by `simba`
+  (nalgebra 0.34's scalar traits); nothing of it is in the binary and no
+  nalgebra / simba release drops it. The owner may prefer otherwise
+  (the alternative is replacing nalgebra, a physics-adjacent change that
+  rule 1 makes expensive).
+- *cargo audit* (`.cargo/audit.toml`, cargo-audit 0.22.0): the same one
+  exception; unmaintained, unsound and notice advisories and yanked
+  crates fail (`deny = ["warnings"]`); 1458 advisories loaded, 170 crates
+  scanned, exit 0.
+- *cargo doc --no-deps --workspace with -D warnings*: fifteen errors on
+  twelve lines, all fixed in the comments only: a link to a method that
+  is not there (`Batch::create` -> `Batch::write_with`), an ambiguous
+  `run` (function and module), public docs linking private items
+  (`shortest_digits`, `STOP_EVERY`, `uncovered_extent`,
+  `facet_deflection`: now plain code spans), and `[i]`, `[3]`, `[F]`,
+  `<kinds>` read as links or HTML (now code spans or escaped).
+- *CI* (`.github/workflows/ci.yml`, actionlint clean, still unrun: no
+  remote): `checks` adds clippy with every feature and the doc check;
+  a new `deny` job (cargo-deny-action v2 with `--all-features`, cargo
+  audit 0.22.0 pinned) on every push, and the release builds need it; the
+  scheduled `full` job caches `reference/` under the manifest's hash
+  (fetched from the release asset on a miss), runs
+  `--features reference` and then the budgets (valgrind from apt).
+  The budgets' baselines are this machine's: a GitHub runner's glibc and
+  CPU may count differently; a first run off by more than the margin is
+  the owner's to re-baseline (recorded in the workflow).
+- *STABILITY.md*: the six classes, each a table of cases with what
+  Involve does, the tests and fuzz targets, and what is not covered.
+  Writing it found two cases no test held, and they now have tests:
+  file descriptors (`crates/involve/tests/resources.rs`: a run with 0-4
+  descriptors spare above those it inherits runs; a server limited to
+  24 spare with 64 connections held leaves the excess in the kernel's
+  queue, answers or resets the one waiting once they are freed, answers a
+  fresh request, and exits 0 on SIGTERM - 10 of 10 runs passed) and a
+  port in use (`exit_codes.rs`, `exit_74_a_port_in_use`). The gaps it
+  states plainly, among them: **a thread that cannot be created** ends
+  the viewer through the panic hook (exit 70: `std::thread::spawn`
+  panics and tiny_http spawns one a connection; untestable here as
+  root); an allocation failure aborts (134) past the estimate's reach;
+  `unpack` writes members in place, not through `.part`; two live
+  servers on one cache folder can waste a decimation; Windows signals,
+  rename and paths, macOS, and the pre-AVX2 refusal are V.8's.
+- *Also*: fail_well.rs's module doc no longer says no tmpfs was
+  possible (V.4's correction).
+
+**Numbers** (`out/v1/V.6/gate.sh`, `gate2.txt`; the logs `gate-fast.log`,
+`gate-full.log`, `gate-budgets.log`, `gate-deny.log`, `gate-audit.log`):
+fmt 0; clippy 0 (default, `--all-features`, `--no-default-features`);
+the fuzz crate's fmt and clippy 0; `cargo doc` 0; `tools/check_reference.sh`
+"2120 files, every sha256 equal"; the fast tier (`cargo test --all`, built
+first, then timed, `reference/` present) 54 suites, 244 passed, **22.9 s**
+(22.8 s in an earlier gate run that failed only on the new test's
+formatting; with `INVOLVE_REFERENCE=/nonexistent` 244 passed
+too, `tiers-absent.txt`); the full tier (`--features reference`) 54 suites,
+244 passed, 0 failed, 366.6 s with its compile (v_reference 226.6 s,
+golden 28.9 s, level_5 25.9 s), golden, the reference set, the smoke runs
+and every V response ok; the release golden 1 passed (21.0 s); the budgets
+3 passed in 76.0 s (cycle 26,631,133,633, r4 7,230,050,107, r4 checked
+7,384,854,233, size 5,698,496, startup 0.0407 s); `cargo deny` 0, `cargo
+audit` 0. The gate's wall time 528.6 s, within the 20 minutes. The full
+tier without the set fails by name ("no reference set at /nonexistent for
+the golden digests ... never skips"). The golden digests unchanged.
+
+**Open / for later rungs**:
+- The `paste` advisory exception (above), the owner's to accept.
+- A thread that cannot be created is a crash of the viewer (STABILITY.md,
+  resource exhaustion): handling it means `thread::Builder::spawn` in the
+  vendored tiny_http and refusing the connection - a V.8 or later item.
+- CI's budgets have never run on a runner (no remote); their baselines
+  may need the runner's own.
+- The startup budget's 0.2 s is wall time on a shared host; the least of
+  three has been 0.040 - 0.043 s here, so the margin is wide.
