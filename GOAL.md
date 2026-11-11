@@ -138,7 +138,7 @@ decision with new digests in the record, never a side effect.
 | **V.0** | Standalone (the folder stays inside the workspace repository for now - the owner ties it to its existing remote later; nothing in this rung depends on that): the web app's source at `ui/` with `ui/README.md`, `tools/build-app.sh` (`npm ci && npm run build`) and `build.rs` bundling `ui/dist`; `PROTOCOL.md` moved; `reference/` and the manifest; the smoke subset; the Python physics checks rewritten as Rust integration tests; the e2e tests under `@playwright/test` in `ui/`; LICENSE (Apache-2.0, the owner's choice of 2026-11-10); `rust-toolchain.toml`; CI on the four targets, a release with checksums on an `involve-v*` tag; CHANGELOG.md | `grep -r involve-py` over the repository finds nothing but history in CHANGELOG and this document; `cargo test --all` passes with `reference/` present and the smoke tier passes without it; the 72 physics assertions and the 22 e2e and server tests pass against the binary with the same numbers the Python tests asserted; CI green on all four targets (the first run of that workflow, so its failures are this rung's to fix); the golden digests unchanged **Passed 2026-11-11** (60003f5): `grep -r involve-py` finds CHANGELOG.md, this document and one README sentence; the full tier 558 s, every suite ok (level_t 30, level_5 42, v_reference 1 in 397 s, reference_set, smoke); the fast tier passes with `reference/` moved away; the reference set the manifest's (2120 files); ui/e2e 22 passed (7 page, 15 server); CI written and linted, not run (no remote yet: Risks, owner ruling 2026-11-10); golden unchanged |
 | **V.1** | `.iscene` (zip: `involve.json` magic member with the format version, `scene.json`, `meshes/`) and `.isim` (zip: the `.iscene` members, the four output files); `involve pack` / `unpack`; `run`, `check`, `serve` accept both and folders; `involve run x.iscene` writes `x.isim` beside it; `involve view FILE` serves and opens the browser; the viewer's index lists files and folders; a VS Code extension under `vscode/` registering a custom editor for `*.isim` and `*.iscene` that starts `involve serve` on demand and embeds the viewer, the way `serenity.visualize` opens `*.glb` in this workspace (`.vscode/settings.json`, `workbench.editorAssociations`) | A packed scene unpacks to the same bytes; a run from a folder and from its `.iscene` give identical outputs; the viewer's responses for a run are identical whether served from the folder or the `.isim` (except the run id); the VS Code extension is best effort (owner, 2026-11-11: not needed for the goal) - whatever is built is committed under `vscode/` with its README saying what works and what does not, and neither its installation nor the owner's confirmation is a pass criterion; format versioning tested (a newer version refused by name); fuzzed in V.3 **Passed 2026-11-11** (811c238, workspace edc26df): a packed scene unpacks to the same bytes and packs again to the same file; the six smoke runs from their `.iscene` equal the folder runs byte for byte but where the scene's file is named (summary title and `scene:` line, the npz meta's `scene`); the viewer's responses for T1 stop, T1 faults, T2 r4_broken (fast tier) and V faults, V mk2_cycle (full tier) equal from the folder and the `.isim` but for the id; a version 2 manifest refused naming the file, the version and this involve's; the full tier 339 s, 180 tests, every suite ok; ui/e2e 23 passed; the extension opens an `.isim` and an `.iscene` from code-server's explorer and draws them (its e2e, 19 s); golden unchanged |
 | **V.2** | The golden digests (ruling of 2026-11-11 below): `tests/golden_digests.json` with the binary's own sha256 of every output file of the 58 golden runs (summary.md with its times masked, the scene path out of the npz meta), and a full-tier test that runs all 58 and compares - the gate's "no byte moved" check from here on. Then the style guide and the error policy. Google's Rust style guide (google.github.io/styleguide/rustguide.html) adopted: `rustfmt.toml` with its options (`max_width = 100`, `imports_granularity = Module`, `format_macro_matchers`, `hex_literal_case = Lower`; a nightly rustfmt for the check if the stable one ignores them) and the tree reformatted in one commit; clippy's `pedantic` group denied with each allow at its site and its reason, plus `wildcard_imports` and the lints the guide names; the guide's judgment rules (`Rc`/`Arc`, `dyn`, `impl Into`, `#[must_use]`, `#[non_exhaustive]`, iterator chains) as a review checklist in `CONTRIBUTING.md`. No panic reachable from input or I/O; a panic hook naming the bug, the version and where to report, exit 70; `unwrap_used` / `expect_used` denied outside tests with each allow justified at its site; every error names the file, the field or the request; exit codes documented in `--help` and tested (0, 1 run stopped, 2 refused, 64 usage, 70 bug, 74 I/O) | The ~90 unwrap/expect sites classified in the record (proven-unreachable with its reason, or converted); a test per exit code; the hook tested by a deliberate panic behind a hidden flag; every message in a test; the golden digests unchanged. **Passed 2026-11-11** (ae3edd1 digests, fa03d4d nightly rustfmt, 00a7ef8 reformat, 9096374 lints, 0fd1260 exit codes and hook): golden 58 runs, 232 files, 0 moved; fmt and clippy (pedantic, both feature sets) clean; every unwrap/expect/panic/unreachable site classified below; exit_codes.rs one test per status (0, 1, 2, 64, 65, 70, 74) and the viewer boundary; the full tier 318 s, 189 tests, every suite ok. **Second pass** (the verifier found a non-UTF-8 argument aborting past the hook and `u0 = 1e308` overflowing a sample count): `args_os`, the count bounded and refused by name, stdout errors 74, a mesh folder 74; 192 tests, golden unchanged (record below). **Third pass** (the verifier forged a trajectory meta in an `.isim`: `cables[0].end` = 2^62 overflowed the frame record's size, and 2170205185142300184 with three bodies wrapped it to 0 in release, then divided by): the meta's ranges checked at open against the particle count the fields' headers hold, `record_bytes` checked, the GPU probe's boundary recognised by the hook (ruling below); ae9544d; 194 tests, golden unchanged (record below) |
-| **V.3** | Inputs: NaN, inf, negative, zero and absurd values refused at load by field name; structure-aware fuzzing (`cargo fuzz` with libFuzzer, or `proptest` where nightly is unwanted) of every reader: scene JSON, STL, `.iscene`, `.isim`, npz, `events.csv`, IVF1, IVM1, HTTP requests; a corpus under `fuzz/corpus/` committed; a time-boxed fuzz job in CI | Each fuzz target runs 10 minutes locally with no crash, timeout or out-of-memory, and 2 minutes in CI; every crash found during the rung is a regression test; a table of refused values with the message each gives; the golden digests unchanged |
+| **V.3** | Inputs: NaN, inf, negative, zero and absurd values refused at load by field name; structure-aware fuzzing (`cargo fuzz` with libFuzzer, or `proptest` where nightly is unwanted) of every reader: scene JSON, STL, `.iscene`, `.isim`, npz, `events.csv`, IVF1, IVM1, HTTP requests; a corpus under `fuzz/corpus/` committed; a time-boxed fuzz job in CI | Each fuzz target runs 10 minutes locally with no crash, timeout or out-of-memory, and 2 minutes in CI; every crash found during the rung is a regression test; a table of refused values with the message each gives; the golden digests unchanged **Passed 2026-11-11** (281d46d): eleven cargo-fuzz targets (scene JSON, scene mutations, STL, viewer meshes, IVM1, containers, the manifest, npz with IVF1 chunks, events.csv, the API, HTTP) 10 minutes each, every one exit 0 with no crash, timeout or out-of-memory (49,197 to 109,679,826 runs); three faults found (an HTTP/2.0 request line hung its connection in tiny_http, vendored and patched; a decimation budget below reach looped for ever; a 1e35 coordinate took 10 s), each fixed with a regression test in its crate; the input rules (`validate::LIMITS`, 45 bounds) refuse by field name, every reference scene passes, the tables of refused values and messages below; corpus minimised and committed (9588 files, 22.4 MB); CI job `fuzz` 2 minutes a target on the schedule (unrun until the remote); the full tier 206 tests ok; golden unchanged |
 | **V.4** | Runs that fail well: outputs written to a temporary name, fsynced and renamed; disk-full, read-only and unwritable `--out` reported with the path; Ctrl-C finishes the step, writes every file and a `summary.md` marked stopped, a second Ctrl-C kills; progress with ETA on a TTY, quiet otherwise; `--max-steps` and `--max-wall`; a memory estimate before the frame buffers are allocated, refused above a limit with the number; a non-empty `--out` refused unless `--force` | Tests under a filled tmpfs, a read-only target and a SIGINT at a fixed step; a killed run leaves no partial file (checked by name); the estimate within 20 % of the measured peak on L5's cycles3; the golden digests unchanged |
 | **V.5** | The viewer bounded: request size, path and query limits, per-request timeouts, at most N concurrent decimations with a queue and a 503 beyond it, the mesh cache's on-disk entries written atomically and verified by digest, graceful shutdown on SIGTERM, an error page from the app when a run is unreadable, tolerant reading of npz written by other tools (NumPy's own writer, older versions) | A load test (`tools/load.sh`: 20 clients, cold cache, the big-drum scene) with no error, no request over its timeout, memory bounded; the cache survives a kill mid-write; the V responses unchanged; the e2e tests pass |
 | **V.6** | Tests and measures: the fast tier (`cargo test`, under 30 s, no `reference/`) and the full tier (`cargo test --features reference` or an env flag); callgrind instruction budgets per scene with R.8's counts as the baseline (cycle 26.57 G, r4 7.15 G, +5 % fails); binary size and first-frame startup budgets; `cargo deny`, `cargo audit`, `cargo doc --no-deps -D warnings` in CI; `STABILITY.md`: each crash class (bad input, I/O failure, interruption, resource exhaustion, concurrency, platform) with the tests that cover it and what is not covered | CI runs both tiers (the full tier on a schedule with `reference/` fetched or cached); a budget regression fails CI; the stability document reviewed against the fuzz corpus and the crash classes |
@@ -949,3 +949,317 @@ exception the style guide allows - and it stays. The hook recognises the
 probe thread (as `in_handler` marks a request) and returns, so the probe's
 `none` stands; a panic anywhere else still exits 70. The record and
 `CONTRIBUTING.md` say two boundaries, and name both.
+
+### V.3 - inputs refused by name, the readers fuzzed, 2026-11-11
+
+**Built.** Commits 281d46d (the rules, the fixes, the fuzz crate and
+its corpus) and this record. Nothing outside `involve/`.
+
+- *Where the rules live*: `crates/scene/src/validate.rs`,
+  `Scene::validate()`, run after `Scene::parse` and before anything is
+  built; `Scene::load_valid(path)` is the two together, and every entry
+  point that takes a scene from someone else calls it: the CLI's
+  `load_scene` (`run`, `check`), `pack` (`scene_members_of_file`),
+  `Container::scene()` (`.iscene` / `.isim` for every command) and the
+  viewer's `App::load_scene`. The reader itself is unchanged: it stays
+  the format's faithful reading (the frozen outputs depend on what it
+  accepts and how), and the rules are one place a reader of the code can
+  find every bound. Three passes, each stopping at the first refusal:
+  every number in the document finite (a walk of the whole JSON, so a
+  NaN in a field the model ignores is refused too); the structure (at
+  least one body; unique body names, particle cable names and tendon
+  cable names; one tendon joint entry a body; drives' and loads' bodies
+  present; a particle cable of at least two points; no joint parent
+  chain a cycle, the cycle printed: "the chain B -> A -> B"); then each
+  quantity's range. The reader's own refusals (a tendon cable with fewer
+  than two nodes, a node, stop or guide naming what is not there, EA not
+  > 0, ...) are kept and come first. A message is the field's path as
+  the reader names it, what is expected (the `Limit`'s words and bound),
+  and what was found printed as Python's `repr` prints it.
+- *The bounds* (`validate::LIMITS`, 45 of them, each with its reason in
+  the source): wide enough that every scene of the reference set (the
+  oracle's scene files and every run's `scene.json`: the test counts over
+  900) and the smoke subset passes with orders of magnitude to spare
+  (`every_reference_scene_passes_the_rules`), narrow enough that the
+  overflows and runs-for-ever V.2's sweep found (a position or an output
+  rate of 1e308, a step of 1e-300 or -1) are refused at load. A bound is
+  not a physics check: the start checks still judge the geometry.
+
+  | Limit | Quantity | Admits | Why |
+  |---|---|---|---|
+| `LENGTH` | a coordinate | >= -1e3, <= 1e3 m (each component) | a maker's mechanism is under a few metres (the golden set's largest coordinate is 2 m); 1 km keeps every squared distance and every count of samples along a length far from overflow (V.2 found a position of 1e308 running for ever) |
+| `MASS` | a mass | >= 1e-6, <= 1e4 kg | 1 mg to 10 t (the golden set: 1.7 g to 1.7 kg); zero or negative has no inertia to step, and past these the joint's equations against a cord's stiffness are a units slip that halves the step without end |
+| `DENSITY` | a density | >= 1.0, <= 1e5 kg/m^3 | air is 1.2 and osmium 22,590 (the golden set: 1000 to 7850); outside, the mass the mesh gives is the slip rule MASS refuses |
+| `INERTIA` | an inertia's diagonal | >= 1e-15, <= 1e4 kg m^2 | a 1 mg body 30 micrometres across to a 10 t body 2 m across (the golden set's least is 3.4e-8); zero or negative is not a body's |
+| `INERTIA_OFF` | an inertia's product | >= -1e4, <= 1e4 kg m^2 | no larger than the largest diagonal INERTIA allows |
+| `DIRECTION` | a direction's length | >= 1e-6, <= 1e6  | it is made unit; zero has no direction, and a length past these loses its digits when squared |
+| `QUATERNION` | a quaternion's length | >= 0.5, <= 2.0  | it is normalised, so it need not be exactly unit (four rounded digits are not), but zero is no rotation and a length far from 1 is a component dropped or doubled |
+| `DIAMETER` | a cord's diameter | >= 1e-6, <= 0.1 m | a micrometre fibre to a 10 cm rope (the golden set: 0.36 to 1 mm) |
+| `EA` | an axial stiffness EA | >= 1e-3, <= 1e9 N | a thread of rubber to a 70 mm steel bar (the golden set: 2000 to 10000 N); zero or negative is a cord that does not pull |
+| `CORD_DENSITY` | a cord's density | >= 1.0, <= 1e5 kg/m^3 | as DENSITY (the golden set: 485 to 970) |
+| `DAMPING` | a cord's damping | >= 0.0, <= 10.0 s | a time constant: the golden set's is 3 to 13 ms; negative damping adds energy |
+| `TENSION` | a tension | >= 0.0, <= 1e7 N | a cord pulls, never pushes (the golden set's largest is 222 N); 10 MN is a crane's |
+| `BREAK_LOAD` | a breaking load | > 0.0, <= 1e7 N | as TENSION, and zero would judge every tension an overload |
+| `SAFETY_FACTOR` | a safety factor | > 0.0, <= 1e3  | the limit is the breaking load over it (the golden set: 1 to 3); zero divides by zero |
+| `RADIUS` | a radius | >= 1e-6, <= 1e3 m | positive (a radius of zero has no wrap); 1 km as LENGTH (the golden set: 0.72 to 12.5 mm) |
+| `TURNS` | whole turns | >= 0.0, <= 1e4  | a count; the golden set's most is 7, and the capstan's exp(mu theta) overflows near 1e4 turns at mu 0.01 |
+| `WOUND` | a wound length | >= 0.0, <= 1e4 m | what is on the drum (the golden set's most is 81 m of turns); negative is not wound |
+| `ANGLE` | an angle | >= -1e4, <= 1e4 rad | 1600 turns either way; past that a double's angle has lost its millimetres at a drum's radius |
+| `MU` | a friction coefficient | >= 0.0, <= 100.0  | negative friction drives; the golden set's friction table holds 10 as 'does not slip', and 100 is past any exp(mu theta) a wrap can reach |
+| `DRAG` | a drag | >= 0.0, <= 1e6 N or N m | a Coulomb drag opposes motion (the golden set: 0.01 to 1) |
+| `STEP` | a step | >= 1e-7, <= 1.0 s | the golden set's are 50 us to 1 ms, and a step is halved where it fails; below 0.1 us a one-second run is ten million steps before any halving (V.2 found 1e-300 running for ever), and over 1 s no motion of a mechanism is resolved |
+| `DURATION` | a duration | > 0.0, <= 3600.0 s | a stroke is seconds (the golden set's longest is 16.25 s); an hour at the default 1 ms step is 3.6 million steps, and every frame is kept in memory until the files are written |
+| `OUTPUT_RATE` | an output rate | > 0.0, <= 1e6 frames/s | frames a second (the golden set: 100 to 200,000); zero has no frames |
+| `NEWTON_TOL` | a Newton tolerance | > 0.0, <= 1e3 N or N m | a residual force (the golden set: 2.8e-7 to 6.7e-6); zero is never reached |
+| `ITERATIONS` | an iteration count | >= 1.0, <= 1e6  | at least one (the golden set: 2 to 40) |
+| `COUNT` | a count | >= 0.0, <= 1e9  | not negative (the golden set's most is 400) |
+| `TIME` | a time | >= 0.0, <= 3600.0 s | as DURATION; not negative |
+| `SPACING` | a spacing | >= 1e-7, <= 1.0 m | the golden set's are 90 um to 61 mm; the cord is resampled at it (V.2 bounds the count at 2^32, this keeps it near what memory holds) |
+| `SMALL_LENGTH` | a distance | >= 0.0, <= 1.0 m | not negative; the golden set's are 1 um to 37 mm |
+| `DEFLECTION` | a mesh deflection | >= 1e-9, <= 1e-2 m | an STL holds float32: at 0.1 m from its origin a coordinate's last digit is 7e-9 m, so a deflection under 1 nm cannot be what the mesh was made at; the guides' samples are spaced by it (the golden set: 0.5 to 1 um) |
+| `MIN_WALL` | a wall thickness | > 0.0, <= 1.0 m | positive (the golden set: 0.5 mm) |
+| `GRAVITY` | gravity | >= -1e3, <= 1e3 m/s^2 (each component) | 100 g either way (the golden set: 9.81) |
+| `FORCE` | a force | >= -1e7, <= 1e7 N (each component) | as TENSION (the golden set's largest is 30 N) |
+| `TABLE_TIME` | a table's time | >= -3600.0, <= 3600.0 s | as DURATION |
+| `DRIVE_VALUE` | a drive's angle, position or speed | >= -1e4, <= 1e4 rad, m, rad/s or m/s | as ANGLE (the golden set's largest is 72 rad) |
+| `DUTY` | a duty | >= -1.0, <= 1.0  | the share of the supply the motor is given, signed: -1 to 1 by definition |
+| `TORQUE` | a torque | > 0.0, <= 1e6 N m | positive (the golden set: 0.13 to 0.29 N m) |
+| `SPEED` | a no-load speed | > 0.0, <= 1e5 rad/s | positive; 1e5 rad/s is a million rpm (the golden set: 65 rad/s) |
+| `CURRENT` | a current | >= 0.0, <= 1e4 A | not negative |
+| `FRACTION` | a fraction | > 0.0, <= 1.0  | a share of the no-load speed (the golden set: 0.05) |
+| `GUIDE` | a guide's number | >= -1e3, <= 1e3 m, rad or a direction's component | as LENGTH; an angle span past 1000 rad is 160 turns, and every guide is sampled along its extent (the golden set's largest is 8.3 rad) |
+| `SLACK` | a slack | >= 0.0, <= 1e3 m | a length of cord laid loose; negative is a pretension, which has its own field |
+| `BEARING` | a bearing radius | >= 0.0, <= 1e3 m | zero (no bearing, the default) or the bearing's radius |
+| `DUTY_CAP` | a duty cap | >= 0.0, <= 1e3  | the reader requires >= 0; the golden set's caps go to 143 (a cap over 1 never binds) |
+| `DAMPING_RATE` | a damping rate | >= 0.0, <= 1e6 1/s | not negative (the golden set: 0 to 1000) |
+
+- *The table of refusals* (`crates/scene/tests/validate.rs`, the
+  messages as `involve check` prints them after `FILE: `; T1/stop's
+  smoke scene with one field changed):
+
+  | Field = value | Message |
+  |---|---|
+  | `bodies[1].mass` = `NaN` | bodies[1](B).mass: expected a finite number (NaN, Infinity and numbers past 1.8e308 such as 1e999 are not quantities); found NaN (not a finite number) |
+  | `bodies[1].mass` = `Infinity` | bodies[1](B).mass: expected a finite number (NaN, Infinity and numbers past 1.8e308 such as 1e999 are not quantities); found Infinity (not a finite number) |
+  | `bodies[1].mass` = `-Infinity` | bodies[1](B).mass: expected a finite number (NaN, Infinity and numbers past 1.8e308 such as 1e999 are not quantities); found -Infinity (not a finite number) |
+  | `bodies[1].mass` = `1e999` | bodies[1](B).mass: expected a finite number (NaN, Infinity and numbers past 1.8e308 such as 1e999 are not quantities); found Infinity (not a finite number) |
+  | `bodies[1].position[2]` = `NaN` | bodies[1](B).position[2]: expected a finite number (NaN, Infinity and numbers past 1.8e308 such as 1e999 are not quantities); found NaN (not a finite number) |
+  | `scenario.duration` = `Infinity` | scenario.duration: expected a finite number (NaN, Infinity and numbers past 1.8e308 such as 1e999 are not quantities); found Infinity (not a finite number) |
+  | `tendons.cables[0].EA` = `NaN` | tendons.cables[0](tether).EA: expected EA > 0; found NaN |
+  | `bodies[1].mass` = `0` | bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 kg; found 0.0 |
+  | `bodies[1].mass` = `-1.0` | bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 kg; found -1.0 |
+  | `bodies[1].inertia` = `[[-1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]` | bodies[1](B).inertia[0][0]: expected an inertia's diagonal >= 1e-15 and <= 10000 kg m^2; found -1e-06 |
+  | `bodies[1].inertia` = `[[0, 0, 0], [0, 0, 0], [0, 0, 0]]` | bodies[1](B).inertia[0][0]: expected an inertia's diagonal >= 1e-15 and <= 10000 kg m^2; found 0.0 |
+  | `tendons.cables[0].diameter` = `1e-9` | tendons.cables[0](tether).diameter: expected a cord's diameter >= 1e-6 and <= 0.1 m; found 1e-09 |
+  | `scenario.duration` = `0` | scenario.duration: expected a duration > 0 and <= 3600 s; found 0.0 |
+  | `scenario.duration` = `-0.5` | scenario.duration: expected a duration > 0 and <= 3600 s; found -0.5 |
+  | `scenario.output_rate` = `0` | scenario.output_rate: expected an output rate > 0 and <= 1e6 frames/s; found 0.0 |
+  | `scenario.output_rate` = `-100` | scenario.output_rate: expected an output rate > 0 and <= 1e6 frames/s; found -100.0 |
+  | `tendons.settings.step` = `0.0` | tendons.settings.step: expected a step >= 1e-7 and <= 1 s; found 0.0 |
+  | `tendons.settings.step` = `-0.001` | tendons.settings.step: expected a step >= 1e-7 and <= 1 s; found -0.001 |
+  | `tendons.cables[0].damping` = `-0.01` | tendons.cables[0](tether).damping: expected a cord's damping >= 0 and <= 10 s; found -0.01 |
+  | `tendons.cables[0].slack` = `-0.01` | tendons.cables[0](tether).slack: expected a slack >= 0 and <= 1000 m; found -0.01 |
+  | `tendons.joints` = `[{"body": "B", "mu": -0.1}]` | tendons.joints[0](B).mu: expected a friction coefficient >= 0 and <= 100; found -0.1 |
+  | `mesh_deflection` = `1e-12` | mesh_deflection: expected a mesh deflection >= 1e-9 and <= 0.01 m; found 1e-12 |
+  | `bodies[1].mass` = `1e30` | bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 kg; found 1e+30 |
+  | `tendons.settings.step` = `1e-30` | tendons.settings.step: expected a step >= 1e-7 and <= 1 s; found 1e-30 |
+  | `bodies[1].position[0]` = `1e308` | bodies[1](B).position[0]: expected a coordinate >= -1000 and <= 1000 m (each component); found 1e+308 |
+  | `scenario.duration` = `1e300` | scenario.duration: expected a duration > 0 and <= 3600 s; found 1e+300 |
+  | `scenario.output_rate` = `1e308` | scenario.output_rate: expected an output rate > 0 and <= 1e6 frames/s; found 1e+308 |
+  | `tendons.cables[0].EA` = `1e300` | tendons.cables[0](tether).EA: expected an axial stiffness EA >= 1e-3 and <= 1e9 N; found 1e+300 |
+  | `scenario.gravity[2]` = `-1e6` | scenario.gravity[2]: expected gravity >= -1000 and <= 1000 m/s^2 (each component); found -1000000.0 |
+  | `bodies[1].quaternion` = `[0, 0, 0, 0]` | bodies[1](B).quaternion: expected a quaternion's length >= 0.5 and <= 2; found [0.0, 0.0, 0.0, 0.0] (length 0.0) |
+  | `bodies[1].axis` = `[0, 0, 0]` | bodies[1](B).axis: expected a direction's length >= 1e-6 and <= 1e6; found [0.0, 0.0, 0.0] (length 0.0) |
+  | `bodies[1].axis` = `[1e-300, 0, 0]` | bodies[1](B).axis: expected a direction's length >= 1e-6 and <= 1e6; found [1e-300, 0.0, 0.0] (length 0.0) |
+
+  The structure (`the_structure_refused_by_name`, the same scene):
+
+  | Case | Message |
+  |---|---|
+  | no bodies | bodies: expected at least one body (a scene with nothing in it has nothing to run); found no bodies |
+  | a second body named B | bodies[3](B).name: expected a name no other body has (nodes, joints, drives and stops name bodies); found "B", the name of an earlier body |
+  | a tendon cable of one node | tendons.cables[0](tether).nodes: expected a route of at least two nodes; found 1 node(s) |
+  | a second cable named tether | tendons.cables[1](tether).name: expected a name no other tendon cable has (events and the viewer name cables); found "tether", the name of an earlier cable |
+  | a joint's parent missing | tendons.joints[0](B).parent: expected the name of a body of the scene; found "Z" |
+  | a joint its own parent | tendons.joints[0](B).parent: expected a parent chain that ends (a body cannot slide on itself, directly or round a cycle); found the chain B -> B |
+  | a parent cycle | tendons.joints[0](B).parent: ... found the chain B -> A -> B |
+  | two joints for B | tendons.joints[1](B).body: expected one joint entry for each body; found "B", a body an earlier joint already names |
+  | a stop, a node, a load, a drive naming body Z | scenario.stops[0].body_a / tendons.cables[0](tether).nodes[0](Z).body / scenario.loads[0](Z).body / drives[0](Z).body: expected the name of a body of the scene; found "Z" |
+
+  The meshes (`stl::tests::the_valid_reader_refuses_what_is_not_a_mesh`;
+  `involve check` prints `SCENE: MESH: ` before each) and the viewer's
+  files:
+
+  | Input | Message |
+  |---|---|
+  | 20 bytes of text | not an STL: 20 bytes, too short for a binary STL's header, and no ASCII `solid` ... `endsolid` with a facet |
+  | a binary header claiming 1e9 facets | not an STL: neither binary (its header claims 1000000000 facets, which is 84 + 50 x 1000000000 = 50000000084 bytes; the file has 684) nor ASCII (no `solid` ... `endsolid` with a facet) |
+  | a binary STL of 0 facets | a binary STL with no facets (its header's count is 0) |
+  | a NaN vertex, binary / ASCII | facet 0's vertex 0 has a coordinate that is not finite (NaN) / ASCII STL: solid 0's vertex 2 is not finite ([NaN, 1.0, 0.0]) |
+  | a coordinate of 1e7 m | facet 0's vertex 0 has a coordinate of 1e7, past the 1e6 a mesh may reach |
+  | more than 1e7 facets | a binary STL of N facets: more than the 10000000 a mesh may have |
+  | (viewer) an npz member shorter than its header | truncated .npy data: its header's shape (1000000,) of <f8 asks for 8000000 bytes, the member holds 16 (422) |
+  | (viewer) an `events.csv` time that is not a number | row 3: the time 'x' is not a finite number (could not convert string to float: 'x') (422, was a bare 500) |
+  | (viewer) an `events.csv` without `time` / `kind` | row 2: no `time` field (KeyError: 'time'; the header is '...') (422) |
+  | `--duration 1e300` / `0` | --duration needs a time in seconds: a duration > 0 and <= 3600 s (64) |
+
+  IVM1 and IVF1 counts: IVM1's decoder (the mesh cache) already checked
+  its counts against its length; the `ivm1` target found nothing. IVF1
+  has no decoder in Involve; its sizes come from a trajectory's meta,
+  which V.2's third pass bounds by the members' headers (`forged.rs`).
+- *A mesh*: `stl::read_stl_valid` (and `load_stl_valid`) is the reader
+  for a scene's meshes (`Scene::load_mesh`); `read_stl`, trimesh's
+  faithful reading, stays for what reads it as the Python did. Refused:
+  bytes that are neither a binary STL of the size its count gives nor an
+  ASCII one with a facet, no facets, a coordinate not finite or past
+  `MAX_COORDINATE` = 1e6 (a mesh in metres or millimetres is far inside;
+  1e35 made the viewer's decimation take 10 s), more than `MAX_FACES` =
+  1e7 facets (500 MB of binary STL; the largest of the reference set is
+  r4's drum, 55k). V.2's "a damaged STL reads as an empty mesh and the
+  guide on it is refused (2)" is now 65 naming the file. The viewer's
+  own reader (`meshes::read_stl_bytes`) has the same rules.
+- *`exit_codes.rs`, one expectation moved*: V.2's second pass tested
+  `bodies[0].guides[0].u0 = 1e308` as 65 "bodies[0](A).guides[0](land)
+  ... samples along one direction" (the sample count's bound). The input
+  rules now refuse it first, at load, as
+  "bodies[0](A).guides[0](land).u0: expected a guide's number >= -1000
+  and <= 1000"; the test asks for that message. The count's bound is not
+  removed or loosened and stays tested where it lives (`guides::tests`).
+  New cases: a mesh of text (65, `not an STL: 20 bytes`, check and run),
+  `"mass": NaN` (65 naming `bodies[1](B).mass`; it used to stop the run
+  at t = 0 with "SVD did not converge"), a 1e-30 s step (65), and
+  `--duration 1e300` and `0` (64; 1e300 ran until killed).
+
+**Found by the fuzzing and the probing, each fixed and a regression test
+in its crate:**
+
+- *A request line of HTTP/2.0 or later hung its connection for ever*
+  (the `http` target: its first minute ran 731 inputs, each such one
+  waiting out the target's 5 s). `tiny_http` 0.12.0 answers it 505 by
+  asking its writer sink for a writer while the request it just read
+  holds that writer; the sequential writer waits for one that is never
+  dropped. Ground rule 5 allows vendoring: `vendor/tiny_http/` is the
+  crates.io release with a one-line patch in `src/client.rs`
+  (`rq.into_writer()`), `[patch.crates-io]` in the root and fuzz
+  `Cargo.toml`, the workspace excluding it, `vendor/README.md` saying
+  what and why. `crates/viewer/tests/http_versions.rs`
+  (`a_version_past_1_1_is_answered_505_and_closed`): fails unpatched
+  (10 s timeout), passes patched. The http target then ran 1214 exec/s.
+- *A mesh budget below what a mesh can reach never returned*
+  (`/api/mesh?faces=1` on T1 stop's 12-face box, probing the `api`
+  target's parameters): the decimation's bound grew to infinity and the
+  same round repeated. `decimate_with` now stops when the bound is
+  infinite and nothing collapsed since it last grew (the mesh stays over
+  its budget; a finite bound is always tried first, so no budget a
+  mesh can reach is decided differently: the frozen responses and the
+  digests are unchanged). `decimate::tests::a_budget_below_what_a_mesh_can_reach_returns`.
+- *A coordinate of 1e35 made one decimation take 10 s* (`viewer_mesh`,
+  libFuzzer's timeout): the quadric errors overflow and every collapse
+  is retried. Refused at read (`MAX_COORDINATE`, above);
+  `meshes::tests::a_mesh_that_is_not_one_is_refused`.
+- *Messages that named nothing*: a bad `events.csv` row was a bare
+  "KeyError: 'time'" and a 500 from `/api/events` and `/api/summary`;
+  now the row, the field, and a 422 naming the file
+  (`events::tests::a_bad_row_is_refused_by_row`). A truncated npz member
+  now says its header's shape and what the member holds (`npz::tests`).
+
+**The fuzzing** (`fuzz/`, `fuzz/README.md`, `tools/fuzz.sh`):
+
+- libFuzzer through cargo-fuzz 0.13.1 on `nightly-2025-12-04` (rustc
+  1.93.0-nightly: the release the stable toolchain pins, and CI's rustfmt
+  nightly). Here: `nix-shell -p rustup cargo-fuzz` (nixpkgs' rustup and
+  cargo-fuzz; `~/.rustup` 1.9 GB). The `proptest` alternative the row
+  allows was not needed.
+- `fuzz/` is a crate outside the workspace (`exclude`), its lints the
+  workspace's (clippy -D warnings and fmt clean on stable), `libfuzzer-sys`
+  =0.4.13 and `arbitrary` =1.5.0 pinned, its `Cargo.lock` committed;
+  neither reaches the binary's dependency tree.
+- Eleven targets, every reader the row names: `scene_json` (parse,
+  validate, the writer read back), `scene_mutate` (structure-aware: one
+  of five smoke scenes with up to three `arbitrary` edits - a special
+  number, another type, a body name, removed, repeated, emptied - then
+  validate, `Model::new`, and a few steps when it starts), `stl` (both
+  readers), `viewer_mesh` (read, weld, decimate to a budget, IVM1 encode
+  and decode), `ivm1`, `container` (`.iscene` / `.isim`: open, scene,
+  members, trajectory), `container_parts` (the manifest, member names),
+  `npz` (every member, the trajectory view, display fields, IVF1 frame
+  chunks), `events_csv`, `api` (every endpoint through `App::handle` over
+  the T1 runs and two containers, a reply must not be 5xx), `http` (a
+  live `serve` over a socket: an answer and a close within 5 s).
+  A crash, a 10 s input (`-timeout=10`) or 2 GB resident
+  (`-rss_limit_mb=2048`) fails a target.
+- Not fuzzed, recorded: the start checks under `scene_mutate` (their
+  dense resampling has no memory cap: V.F's finding, V.4's cap - a guide
+  moved off its mesh is a known out-of-memory) and r4's 2.7 MB drum under
+  `api` (one decimation takes seconds: V.5's per-request time).
+- The corpus, `fuzz/corpus/<target>/`, seeded from the smoke subset, the
+  scene crate's fixtures, IVM1 buffers the server wrote and a few HTTP
+  requests, grown by the runs and minimised (`cargo fuzz cmin`):
+  CORPUS.
+- CI: job `fuzz` in `.github/workflows/ci.yml`, on the weekly schedule
+  and by hand, after the app job: the nightly, cargo-fuzz 0.13.1,
+  `tools/fuzz.sh 120`, the artifacts kept on failure (actionlint clean;
+  unrun until the remote exists, as V.2's nightly rustfmt job).
+
+**For later rungs**: tiny_http spends a thread a connection (an idle
+open connection holds one; V.5's server limits); decimating 200 faces to
+a budget of 1 takes 0.5 s, r4's drum seconds (V.5's per-request time);
+the start checks' dense resampling memory (V.4); a valid scene of an
+hour at 1 us output is still a long run (V.4's progress and caps).
+
+**Numbers.**
+
+- *The fuzzing, ten minutes a target* (`tools/fuzz.sh 600`, one at a
+  time, `out/v1/V.3/fuzz600.txt`, the logs `out/fuzz/<target>.log`):
+  every target exit 0, no crash, timeout or out-of-memory; libFuzzer's
+  last lines:
+
+  | Target | Final status line | Done |
+  |---|---|---|
+  | api | #1783379 DONE cov: 9110 ft: 21465 corp: 1038/83Kb exec/s: 2967 rss: 423Mb | Done 1783379 runs in 601 second(s) |
+  | container | #607258 DONE cov: 4674 ft: 11896 corp: 848/6937Kb exec/s: 1010 rss: 520Mb | Done 607258 runs in 601 second(s) |
+  | container_parts | #19604236 DONE cov: 1263 ft: 6016 corp: 1502/415Kb exec/s: 32619 rss: 580Mb | Done 19604236 runs in 601 second(s) |
+  | events_csv | #2382903 DONE cov: 1040 ft: 6278 corp: 1471/550Kb exec/s: 3964 rss: 540Mb | Done 2382903 runs in 601 second(s) |
+  | http | #2071942 DONE cov: 6857 ft: 20643 corp: 1539/768Kb exec/s: 3447 rss: 677Mb | Done 2071942 runs in 601 second(s) |
+  | ivm1 | #109679826 DONE cov: 149 ft: 501 corp: 27/4357b exec/s: 182495 rss: 578Mb | Done 109679826 runs in 601 second(s) |
+  | npz | #607793 DONE cov: 3051 ft: 13216 corp: 1223/9646Kb exec/s: 1011 rss: 457Mb | Done 607793 runs in 601 second(s) |
+  | scene_json | #2363127 DONE cov: 3237 ft: 12188 corp: 1224/8063Kb exec/s: 3931 rss: 564Mb | Done 2363127 runs in 601 second(s) |
+  | scene_mutate | #49197 DONE cov: 5170 ft: 15797 corp: 1194/60Kb exec/s: 81 rss: 671Mb | Done 49197 runs in 601 second(s) |
+  | stl | #3607699 DONE cov: 535 ft: 2428 corp: 287/644Kb exec/s: 6002 rss: 478Mb | Done 3607699 runs in 601 second(s) |
+  | viewer_mesh | #15666 DONE cov: 2409 ft: 13376 corp: 737/3595Kb exec/s: 25 rss: 712Mb | Done 15666 runs in 607 second(s) |
+
+  `scene_mutate` (81/s: most inputs build a model and step it) and
+  `viewer_mesh` (25/s: a decimation each) are the slow ones. The 60 s
+  pass before it (`fuzz60.txt`) found the HTTP hang and the 1e35
+  decimation (a slow unit saved by libFuzzer; it now reads in 0 ms).
+- *The corpus minimised* (`cargo fuzz cmin`, `out/v1/V.3/cmin.txt`):
+
+  | Target | Before | After |
+  |---|---|---|
+  | api | 1975 files, 134877 bytes | 877 files, 74459 bytes |
+  | container | 1900 files, 12758408 bytes | 687 files, 4930291 bytes |
+  | container_parts | 5711 files, 1639304 bytes | 1475 files, 334933 bytes |
+  | events_csv | 5862 files, 1118296 bytes | 1430 files, 508535 bytes |
+  | http | 2309 files, 820335 bytes | 1159 files, 574308 bytes |
+  | ivm1 | 36 files, 6229 bytes | 27 files, 4417 bytes |
+  | npz | 1973 files, 15184854 bytes | 916 files, 6807663 bytes |
+  | scene_json | 3351 files, 12105968 bytes | 1157 files, 5932567 bytes |
+  | scene_mutate | 1282 files, 62271 bytes | 1003 files, 47510 bytes |
+  | stl | 1439 files, 2179124 bytes | 258 files, 405217 bytes |
+  | viewer_mesh | 821 files, 3866319 bytes | 599 files, 2750138 bytes |
+
+  In all 9588 files, 22.4 MB (most of it the seeds: containers, npz
+  files and scenes of the smoke subset and the mutations libFuzzer kept
+  of them).
+- *The gate* (`out/v1/V.3/gate.sh`, `nix/dev.nix`, output `gate.txt`):
+  fmt 0; clippy 0 (default features) and 0 (`--no-default-features`);
+  the fuzz crate's fmt 0 and clippy 0 (stable); `tools/check_reference.sh`
+  "2120 files, every sha256 equal"; `INVOLVE_REQUIRE_REFERENCE=1 cargo
+  test --all --no-fail-fast` every suite ok, 206 tests passed, 0 failed
+  (194 + validate 7, http_versions 1, the unit tests: stl 1, decimate 1,
+  events 1, meshes 1, and exit_codes' new cases inside its 9); golden 1
+  passed in 31.8 s - the 232 digests unchanged; v_reference 207.9 s;
+  level_t 30, level_5 42. Wall 349 s including the compile.
+- *Open*: CI's fuzz job unrun (needs the remote); the corpus is 22 MB in
+  the workspace repository (owner: keep it there, or move it to the
+  reference set's release asset and keep only the seeds).
