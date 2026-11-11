@@ -99,9 +99,9 @@ unpack to (`arm.isim` as `arm`, its scene as `arm/scene.json`).
 `.iscene` files in the viewer, through `involve serve` on that file
 (`vscode/README.md`).
 
-The x86-64 binaries need an x86-64-v3 CPU (Haswell, 2013, or later). On an
-older one, build from source without that flag (`.cargo/config.toml` says
-how): the same numbers, slower.
+The x86-64 binaries need an x86-64-v3 CPU (AVX2 and FMA: Intel Haswell,
+AMD Excavator, 2013 - 2015, or later). On an older one the binary says so
+and stops (exit 69) with the command that builds Involve for it (below).
 
 ## Build from source
 
@@ -112,6 +112,27 @@ With [rustup](https://rustup.rs) (the toolchain is pinned in
 tools/build-app.sh                       # npm ci && npm run build in ui/ -> ui/dist
 cargo build --release                    # target/release/involve, the app compiled in
 ```
+
+**On an x86-64 CPU without AVX2 and FMA** (older than Haswell or
+Excavator), build for the x86-64-v2 level instead (Nehalem, 2008, and
+later; `RUSTFLAGS` takes the place of `.cargo/config.toml`'s v3 flag):
+
+```
+RUSTFLAGS="-C target-cpu=x86-64-v2" cargo build --release
+```
+
+It computes the same equations: on a CPU with AVX2 and FMA its outputs
+are the v3 binary's to the bit (all 58 golden runs, rung V.8), each fused
+multiply-add of the LU a call into the C library's `fma`, correctly
+rounded as the instruction is. It is slower - measured on the development
+machine (CPU time, least of three): r4's stroke 0.48 s (v3) against
+0.75 s (v2), mk2's motor cycle 2.96 s against 6.19 s, about 2x. On a CPU
+that really lacks AVX2 and FMA, glibc's maths functions (`sin`, `exp`,
+...) take their non-FMA variants, which round some last bits differently:
+two of the seven smoke runs then differ from the reference in their last
+bits, within the tolerances every other platform is held to (shown under
+qemu's Westmere model and with glibc's FMA variants switched off; GOAL.md,
+V.8).
 
 A debug build without `ui/dist` builds anyway (with a cargo warning) and
 serves a placeholder page; a release build refuses, naming
@@ -132,8 +153,9 @@ cd ui && npm test && npm run e2e         # the app's unit tests; the e2e suite (
 ```
 
 The **fast tier** needs nothing but this repository: the unit tests, the
-format fixtures, and `tests/smoke/` (six small runs and their outputs,
-checked byte for byte); a test that needs the reference set prints
+format fixtures, and `tests/smoke/` (seven small runs and their outputs,
+checked byte for byte, and judged by the tolerances as other platforms
+are: `crates/involve/tests/platform.rs`); a test that needs the reference set prints
 SKIPPED, whether the set is there or not (22 s on the development
 machine). The **full tier** (`--features reference`, the test kit's
 feature; a missing set is then a failure, never a skip) adds the
@@ -248,6 +270,16 @@ four targets - Linux x86-64 and arm64, macOS arm64, Windows x86-64 - on an
 `involve-v*` tag and publishes them with their checksums and the packed
 reference set.
 
+**Platforms** (rung V.8): `tools/platform-check.sh BINARY [RUNNER]` checks
+one platform's binary where it runs - `involve version`, a clean run (the
+binary alone with a smoke scene in an empty folder and an empty
+environment, then `--force` over its own files), and the smoke subset
+judged by RUST-GOAL.md's tolerances (`crates/involve/tests/platform.rs`;
+to the bit on x86-64 Linux). CI runs it on each of the four targets' own
+machines; here the arm64 binary runs under qemu
+(`tools/platform-check.sh involve-aarch64 qemu-aarch64`).
+`PLATFORM_CHECK_FULL=1` adds the 38 reference runs.
+
 ## `involve version`
 
 ```
@@ -255,11 +287,13 @@ $ involve version
 involve 0.2.0
 commit 73c266ff9ac2
 target x86_64-unknown-linux-gnu
-gpu: none, CPU (static binary: no GPU probe)
+gpu: none (static build, no probe)
 ```
 
 The last line is a GPU probe (wgpu): the adapter, or `none, CPU (why)`. It
-never fails the command; the solver runs on the CPU regardless.
+never fails the command; the solver runs on the CPU regardless. The static
+Linux release binaries have no probe (a static executable cannot load a
+Vulkan loader) and say so.
 
 ## The design check
 
@@ -301,7 +335,9 @@ GOAL.md's design record has each rule's threshold and its reason.
 step failed, an interrupt, `--max-steps` or `--max-wall`; its frames up to
 then written), 2 refused to start (the start checks, an enforced design
 check's REFUSE, or more frames than 10^8 or `--max-memory` allow), 64 the command line is wrong, 65 an input
-was read and is not valid (a scene, a container, a mesh), 70 a bug, 74 a
+was read and is not valid (a scene, a container, a mesh), 69 this CPU
+cannot run this build (an x86-64 CPU without AVX2 and FMA: the message
+names what it lacks and how to build for it), 70 a bug, 74 a
 file could not be read or written (a full disk, a read-only folder, an
 output folder that is not empty without `--force`, or a port not bound;
 standard output that cannot be written turns a 0 into 74), 130 a second

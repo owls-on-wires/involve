@@ -53,9 +53,15 @@ jobs:
       - run: cargo clippy --all-targets --all-features --locked -- -D warnings
       - run: cargo doc --no-deps --workspace --locked
         env: { RUSTDOCFLAGS: "-D warnings" }
+      # qemu's user-mode emulator runs the x86-64-v3 binary as older CPUs
+      # (Westmere, Sandy Bridge, ...): the refusal by name instead of an
+      # illegal instruction (rung V.8, crates/involve/tests/cpu.rs); with
+      # INVOLVE_REQUIRE_QEMU a missing qemu fails that test, never skips it
+      - run: sudo apt-get update && sudo apt-get install -y qemu-user
       # the fast tier (rung V.6): plain `cargo test`, no reference/; the
       # reference tests print SKIPPED and tests/smoke/ runs
       - run: cargo test --all --locked
+        env: { INVOLVE_REQUIRE_QEMU: "1" }
 
   deny:
     # rung V.6: licenses, advisories, duplicate versions, sources
@@ -150,8 +156,12 @@ jobs:
             out/fuzz
 
   release:
+    # On a tag: the four binaries, each checked on its own platform
+    # (tools/platform-check.sh, rung V.8) before it is published.  By hand
+    # (workflow_dispatch) too, to run the platform checks without a release:
+    # `publish` stays tag-only.
     name: build ${{ matrix.target }}
-    if: startsWith(github.ref, 'refs/tags/involve-v')
+    if: startsWith(github.ref, 'refs/tags/involve-v') || github.event_name == 'workflow_dispatch'
     needs: [checks, deny, app]
     strategy:
       fail-fast: false
@@ -193,6 +203,7 @@ jobs:
           file "$B" | grep -Eq 'static(-pie)? linked|statically linked'
           ldd "$B" 2>&1 | tee /dev/stderr | grep -Eq 'not a dynamic executable|statically linked'
           "$B" version | grep -q "^target ${{ matrix.target }}$"
+          "$B" version | grep -q '^gpu: none (static build, no probe)$'
           # a clean machine: an image with nothing in it but the binary
           mkdir clean && cp "$B" clean/involve
           printf 'FROM scratch\nCOPY involve /involve\nENTRYPOINT ["/involve"]\n' > clean/Dockerfile
@@ -217,6 +228,15 @@ jobs:
           $dumpbin = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio\2022\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
           & $dumpbin.FullName /dependents $B
           & $B version
+      # rung V.8: on this platform's own machine, the binary's version, a
+      # clean run (the binary alone with a smoke scene in an empty folder,
+      # an empty environment, then --force over its own files: the rename
+      # over an existing file), and the smoke subset judged by RUST-GOAL's
+      # tolerances (to the bit on x86-64 Linux): T1's five scenes, r4's
+      # stroke and its broken route
+      - name: platform check
+        shell: bash
+        run: tools/platform-check.sh "target/${{ matrix.target }}/release/${{ matrix.exe }}"
       - name: name it
         shell: bash
         run: |

@@ -71,7 +71,7 @@ failure exits 74 naming the path and the system's words.
 | `--max-steps`, `--max-wall` | stop as an interrupt does (exit 1, files whole) | `fail_well.rs` (caps stop a run as an interrupt does) | - |
 | SIGTERM / SIGINT to `involve serve` / `view` | stops accepting, answers the requests received within a 10 s grace, exit 0; 1 naming how many were cut; a second signal 130 | `serve_bounds.rs` | A request in flight when the grace runs out gets no answer (by design, exit 1). |
 | SIGKILL of the viewer while caching | only the entry's `.part` remains; a restart serves the same bytes | `serve_bounds.rs` | - |
-| Windows: Ctrl-C, Ctrl-Break, closing the console | the same handler (the `ctrlc` crate) | none | **Not run on Windows** (V.8): the handler and Windows' rename-over-existing semantics are untested there. |
+| Windows: Ctrl-C, Ctrl-Break, closing the console | the same handler (the `ctrlc` crate) | none | **Not run on Windows.** V.8's CI job runs the Windows binary but sends it no console event (that needs `GenerateConsoleCtrlEvent` from a process on the same console); open. The rename over existing files is in the job (below). |
 
 ## 4. Resource exhaustion
 
@@ -110,14 +110,14 @@ full). The viewer is where threads meet:
 | Case | What Involve does | Covered by | Not covered |
 |---|---|---|---|
 | Paths that are not UTF-8 | arguments must be UTF-8 (64, naming the problem); file names inside are read as UTF-8 | `exit_codes.rs` (64, an argument that is not UTF-8) | A scene whose mesh path is not UTF-8 cannot be written in JSON anyway. |
-| Path separators | scenes name meshes with `/` relative to the scene; joined with the platform's rules | `involve/tests/files.rs`, the smoke subset (Linux) | A scene written on Windows with `\` separators read on Linux is refused as a missing mesh (74), not translated; not tested. Windows paths and drive letters are untested (V.8). |
+| Path separators | scenes name meshes with `/` relative to the scene; joined with the platform's rules | `involve/tests/files.rs`, the smoke subset (Linux; on every platform in V.8's CI job) | A scene written on Windows with `\` separators read on Linux is refused as an input that is not valid (65: "its mesh .../m\A.stl does not exist", as any missing mesh is), not translated; with `--no-check` a tendon run never opens its meshes and runs (V.8 checked both by hand, `out/v1/V.8/bs/`). On Windows, the CI job's smoke runs (relative `/` paths, a drive-letter working folder) are the only cover, written and not yet executed (no remote); `\` in a scene there is untested. |
 | Symbolic links | the viewer resolves a link before a `..` (a link then `..` cannot leave the roots) | `viewer/tests/path_safety.rs`, `viewer/src/paths.rs` | - |
 | Line endings | JSON treats `\r` as whitespace; `events.csv` reads `\r\n`, `\n` and `\r`; ASCII STL splits on any whitespace | `viewer/src/events.rs`; fuzz `scene_json`, `events_csv`, `stl` | Involve writes `\n` everywhere, on every platform (its outputs are compared byte for byte). |
-| Signals on Windows | see interruption | none | **Not run on Windows** (V.8). |
-| Rename over an existing file | POSIX `rename` replaces atomically; Windows' `MoveFileEx` with replace is what std uses, and the directory sync is a no-op there | `fail_well.rs` (Linux) | **Not run on Windows or macOS** (V.8). |
-| CPU features | the x86-64 binaries need x86-64-v3 (AVX2, FMA); an older CPU stops with an illegal instruction | none | **The refusal by name is V.8's**; today an older CPU gets SIGILL, not a message. |
-| Static Linux binaries | no GPU probe (`version` says so) | `involve/tests/version.rs` (a probe with no loader; a driver that panics) | - |
-| Bit equality across platforms | x86-64 glibc to the bit; arm64, macOS, Windows within RUST-GOAL's tolerances | the golden digests (x86-64, full) | Only x86-64 Linux is run here; arm64 was run under qemu at R.8; macOS and Windows are V.8's. |
+| Signals on Windows | see interruption | none | **Not run on Windows** (see interruption): open. |
+| Rename over an existing file | POSIX `rename` replaces atomically; Windows' `MoveFileEx` with replace is what std uses, and the directory sync is a no-op there | `fail_well.rs` (Linux); `tools/platform-check.sh` (a run, then `--force` over its own four files, the same bytes), in CI's job on each of the four platforms (V.8) | The CI job is written and its script dry-run here (x86-64 and arm64 Linux), **not yet executed on macOS or Windows** (no remote). |
+| CPU features | the x86-64 binaries need x86-64-v3 (AVX2, FMA); `main` asks the CPU (CPUID) before anything else and refuses one that lacks a feature the build was compiled to use: exit 69, the features named, the build-from-source route (`RUSTFLAGS="-C target-cpu=x86-64-v2"`) | `involve/tests/cpu.rs`: under qemu-user as a Westmere (no AVX), Sandy Bridge, Ivy Bridge and Opteron G5 (FMA, no AVX2), refused by name; as a Haswell it runs; the test hook for the words on any machine; `crates/cli/src/cpu.rs` units | A CPU or hypervisor whose CPUID claims a feature it lacks still dies of SIGILL. The check takes OSXSAVE as the OS's AVX support (`xgetbv` is `unsafe`). |
+| Static Linux binaries | no GPU probe (`version` says `gpu: none (static build, no probe)`) | `involve/tests/version.rs` (a probe with no loader; a driver that panics) | - |
+| Bit equality across platforms | x86-64 glibc to the bit; arm64, macOS, Windows within RUST-GOAL's tolerances | the golden digests (x86-64, full); `involve/tests/platform.rs` (any binary: the smoke subset, and in the full tier R.8's 38 reference runs, by the tolerances); arm64 under qemu-user (V.8: 38 of 38) | macOS arm64 and Windows x86-64 only in CI's job (written, dry-run here, **not yet executed**: no remote); arm64 natively likewise. An x86-64 CPU without FMA (a from-source v2 build) is within the tolerances, not to the bit: glibc's maths functions take other variants there (V.8). |
 
 ## Fuzz targets and their readers
 

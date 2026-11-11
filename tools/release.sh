@@ -18,7 +18,9 @@
 #      (the archive has no .git);
 #   4. the binary checked: `file` says static, glibc's ldd says
 #      "statically linked", `involve version` runs (arm64 under qemu's
-#      user-mode emulator) and names the commit and the target;
+#      user-mode emulator) and names the commit, the target and
+#      `gpu: none (static build, no probe)`; (tools/platform-check.sh then
+#      runs a binary on the smoke subset against the tolerances, rung V.8);
 #   5. copied to OUT/involve-<version>-<target>, and OUT/SHA256SUMS written.
 #
 # Reproducible: the build's absolute paths are remapped
@@ -87,6 +89,8 @@ for target in $targets; do
         $run \$b version | tee '$work/version.$tv'
         grep -q '^commit $commit\$' '$work/version.$tv'
         grep -q '^target $target\$' '$work/version.$tv'
+        # rung V.8: a static build says it has no GPU probe, in these words
+        grep -q '^gpu: none (static build, no probe)\$' '$work/version.$tv'
         cp \$b '$out/involve-$version-$target'
     "
 done

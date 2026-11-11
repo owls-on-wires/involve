@@ -47,6 +47,16 @@ rayon = "=1.12.0"
 # Linux release binaries, which cannot load a Vulkan loader (src/gpu.rs).
 wgpu = { version = "=30.0.1", default-features = false, features = ["std", "parking_lot", "vulkan", "metal", "dx12"], optional = true }
 
+# The CPU check of the x86-64 binary (rung V.8, src/cpu.rs): the x86-64-v3
+# build refuses by name a CPU without AVX2 and FMA.  std's
+# `is_x86_feature_detected!` is the constant `true` in a build compiled
+# for those features (it asks `cfg!(target_feature)` first), and the CPUID
+# instruction is `unsafe` in Rust 1.93, which the workspace forbids; this
+# crate wraps CPUID (pure Rust, MIT, its one dependency bitflags already in
+# the lock).  x86-64 only.
+[target.'cfg(target_arch = "x86_64")'.dependencies]
+raw-cpuid = "=11.6.0"
+
 [features]
 default = ["gpu"]
 # The GPU probe of `involve version` (wgpu).

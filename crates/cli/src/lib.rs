@@ -32,11 +32,14 @@
 //! container, a mesh), 70 a bug in Involve (`EX_SOFTWARE`: the panic
 //! hook, [`install_panic_hook`]), 74 the system refused to read or write
 //! (`EX_IOERR`: a file not there or not readable, a folder not writable, a
-//! port taken); and 130 a run ended by a second interrupt (rung V.4,
+//! port taken), 69 this CPU cannot run this build (`EX_UNAVAILABLE`: an
+//! x86-64 binary built for x86-64-v3 on a CPU without AVX2 and FMA, rung
+//! V.8, [`cpu`]); and 130 a run ended by a second interrupt (rung V.4,
 //! [`runctl::EXIT_KILLED`]).
 
 use std::io::Write;
 
+pub mod cpu;
 pub mod files;
 pub mod gpu;
 pub mod runctl;
@@ -60,6 +63,11 @@ pub const EXIT_USAGE: i32 = 64;
 /// Exit status of an input that was read and is not valid: a scene, a
 /// container, a mesh (sysexits.h's `EX_DATAERR`).
 pub const EXIT_DATA: i32 = 65;
+/// Exit status of a binary this CPU cannot run (sysexits.h's
+/// `EX_UNAVAILABLE`, rung V.8): built for CPU features this one lacks
+/// (x86-64-v3's AVX2 and FMA); [`cpu::refuse`] names them and the
+/// build-from-source route. Checked by `main` before anything else.
+pub const EXIT_UNAVAILABLE: i32 = 69;
 /// Exit status of a bug: a panic, reported by the hook (sysexits.h's
 /// `EX_SOFTWARE`).
 pub const EXIT_BUG: i32 = 70;
@@ -154,6 +162,8 @@ exit status:
       (involve check says why), or more than 10^8 frames or --max-memory
   64  the command line is wrong (an argument that is not UTF-8 included)
   65  an input was read and is not valid (a scene, a container, a mesh)
+  69  this CPU cannot run this build (x86-64: AVX2 and FMA are needed;
+      the message says how to build Involve for it)
   70  a bug in Involve (the message says where to report it)
   74  a file could not be read or written (standard output included),
       a port not bound, or an output folder not empty (--force)
