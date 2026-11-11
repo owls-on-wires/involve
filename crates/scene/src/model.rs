@@ -1006,6 +1006,9 @@ impl Scene {
                     Err(e) => Err(StlError {
                         file: Some(label),
                         message: format!("could not be read: {e}"),
+                        // the container opened and lists the member: a
+                        // member that does not inflate is damaged bytes
+                        cause: crate::stl::Cause::Data,
                     }),
                 })
             }

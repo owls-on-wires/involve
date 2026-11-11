@@ -43,12 +43,24 @@ use involve_tendon::interp::interp;
 use crate::event::{Event, Value};
 use crate::guides::{Code, Compiled, SampleError, compile, curvature_radius, sample};
 use involve_scene::guides::HUGE;
+use involve_scene::stl::Cause;
 
 /// Why the checks could not be made (Python raises there and the run
 /// never starts): a mesh missing or unreadable, a guide that cannot be
-/// sampled, a scene asking for the design check (phase R.D).
+/// sampled, a scene asking for the design check (phase R.D).  The cause
+/// says whose fault: a mesh file the system would not read is
+/// [`Cause::Io`], everything else (the scene's fields, a mesh's bytes)
+/// [`Cause::Data`] (the command line's 74 and 65, rung V.2).
 #[derive(Clone, Debug, PartialEq)]
-pub struct CheckError(pub String);
+pub struct CheckError(pub String, pub Cause);
+
+impl CheckError {
+    /// A check that the scene's own content stops ([`Cause::Data`]).
+    #[must_use]
+    pub fn data(message: String) -> Self {
+        CheckError(message, Cause::Data)
+    }
+}
 
 impl std::fmt::Display for CheckError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -77,7 +89,17 @@ fn load_mesh(
     Some(
         scene
             .load_mesh(b)?
-            .map_err(|e| CheckError(format!("{label}: {e}"))),
+            // the error names its file already (the path or the
+            // container's member); the label only when it has none
+            .map_err(|e| {
+                let cause = e.cause;
+                let message = if e.file.is_some() {
+                    e.to_string()
+                } else {
+                    format!("{label}: {e}")
+                };
+                CheckError(message, cause)
+            }),
     )
 }
 
@@ -127,7 +149,7 @@ pub fn start_checks(scene: &Scene) -> Result<Checked, CheckError> {
         });
     }
     if scene.design_check {
-        return Err(CheckError(
+        return Err(CheckError::data(
             "the scene asks for the design check (design_check: true), which this engine does not \
              have yet (GOAL.md: the design check is a later rung): start without the checks \
              (--no-check)"
@@ -140,15 +162,23 @@ pub fn start_checks(scene: &Scene) -> Result<Checked, CheckError> {
     })
 }
 
+/// A cable's particles ([`particles`]): their positions, arc positions
+/// and radii.
+pub type Particles = (Vec<V3>, Vec<f64>, Vec<f64>);
+
 /// The particles the particle solver lays a cable as (`check.particles`):
 /// its points resampled at the scene's spacing (or its points themselves,
 /// `particles`), their arc positions, and each one's radius (the cord's, a
 /// knot's bead on the particle nearest its s).
+///
+/// # Errors
+///
+/// The cable is more than [`crate::guides::MAX_COUNT`] spacings long.
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
 )]
-pub fn particles(scene: &Scene, c: &involve_scene::Cable) -> (Vec<V3>, Vec<f64>, Vec<f64>) {
+pub fn particles(scene: &Scene, c: &involve_scene::Cable) -> Result<Particles, CheckError> {
     let (x, s) = if c.particles {
         let mut s = vec![0.0];
         let mut acc = 0.0;
@@ -158,7 +188,14 @@ pub fn particles(scene: &Scene, c: &involve_scene::Cable) -> (Vec<V3>, Vec<f64>,
         }
         (c.points.clone(), s)
     } else {
-        resample(&c.points, scene.solver.spacing)
+        resample(&c.points, scene.solver.spacing).ok_or_else(|| {
+            CheckError::data(format!(
+                "cable {}: its points at solver.spacing {:e} m are more than {} particles",
+                c.name,
+                scene.solver.spacing,
+                crate::guides::MAX_COUNT
+            ))
+        })?
     };
     let mut r = vec![c.diameter / 2.0; x.len()];
     if let Json::Array(fs) = &c.features {
@@ -184,24 +221,32 @@ pub fn particles(scene: &Scene, c: &involve_scene::Cable) -> (Vec<V3>, Vec<f64>,
             }
         }
     }
-    (x, s, r)
+    Ok((x, s, r))
 }
 
 /// `lay.resample(points, spacing)`: particles along a polyline, evenly
-/// spaced, the ends kept.
+/// spaced, the ends kept; `None` when the polyline is more than
+/// [`crate::guides::MAX_COUNT`] spacings long (a spacing of 1e-300, a
+/// point at 1e308: no count of particles to lay, rung V.2).
 #[must_use]
 #[expect(
     clippy::cast_sign_loss,
-    reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap"
+    reason = "the rounded count is in [1, 2^32] here: exact in usize"
 )]
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap"
+    reason = "the rounded count is in [1, 2^32] here: exact in usize"
 )]
-pub fn resample(points: &[V3], spacing: f64) -> (Vec<V3>, Vec<f64>) {
+#[expect(clippy::cast_precision_loss, reason = "2^32 is exact in f64")]
+pub fn resample(points: &[V3], spacing: f64) -> Option<(Vec<V3>, Vec<f64>)> {
     let seg: Vec<f64> = points.windows(2).map(|w| norm(sub(w[1], w[0]))).collect();
     let l = pairwise_sum(&seg);
-    let n = py_round(l / spacing).max(1.0) as usize;
+    // (NaN.max(1.0) is 1, as the saturating cast of before had it)
+    let n = py_round(l / spacing).max(1.0);
+    if n > crate::guides::MAX_COUNT as f64 {
+        return None;
+    }
+    let n = n as usize;
     let s = np_linspace(0.0, l, n + 1);
     let mut cum = vec![0.0];
     let mut acc = 0.0;
@@ -221,7 +266,7 @@ pub fn resample(points: &[V3], spacing: f64) -> (Vec<V3>, Vec<f64>) {
             ]
         })
         .collect();
-    (out, s)
+    Some((out, s))
 }
 
 /// `check.path_invalid(scene)`: one event per (cable, body) whose route,
@@ -264,7 +309,7 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
     for b in &scene.bodies {
         if let Some(label) = scene.mesh_label(b) {
             if !scene.mesh_exists(b) {
-                return Err(CheckError(format!(
+                return Err(CheckError::data(format!(
                     "body {}: its mesh {label} does not exist",
                     b.name
                 )));
@@ -290,7 +335,7 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
         meshes.push((b.name.clone(), MeshQuery::new(v, m.faces)));
     }
     for c in &scene.cables {
-        let (x, s, r) = particles(scene, c);
+        let (x, s, r) = particles(scene, c)?;
         if x.is_empty() {
             continue;
         }
@@ -994,20 +1039,20 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
         return Ok(Vec::new());
     }
     let declared = scene.mesh_deflection.ok_or_else(|| {
-        CheckError(
+        CheckError::data(
             "guides_on_mesh: the scene has guides but no mesh_deflection (Python: float(None))"
                 .into(),
         )
     })?;
     let sp = scene.solver.spacing;
     let mut out = Vec::new();
-    for b in &scene.bodies {
+    for (bi, b) in scene.bodies.iter().enumerate() {
         if b.guides.is_empty() {
             continue;
         }
         let m = load_mesh(scene, b).ok_or_else(|| {
-            CheckError(format!(
-                "guides_on_mesh: body {} has guides but no mesh",
+            CheckError::data(format!(
+                "guides_on_mesh: bodies[{bi}]({}) has guides but no mesh",
                 b.name
             ))
         })??;
@@ -1015,7 +1060,15 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
         let vf = VertexFaces::new(mq.vertices.len(), &mq.faces);
         for (i, g) in b.guides.iter().enumerate() {
             let cg = compile(g);
-            let err = |e: SampleError| CheckError(format!("body {} guide {i}: {}", b.name, e.0));
+            let err = |e: SampleError| {
+                // the guide as the scene reader names a field
+                // (`bodies[2](drum).guides[0](top)`)
+                let gl = g
+                    .name
+                    .as_deref()
+                    .map_or(String::new(), |n| format!("({n})"));
+                CheckError::data(format!("bodies[{bi}]({}).guides[{i}]{gl}: {}", b.name, e.0))
+            };
             let mut j = judge(&mq, &vf, &cg, sp, declared, declared).map_err(err)?;
             if j.least() > 2.0 * declared
                 && j.deflection > declared

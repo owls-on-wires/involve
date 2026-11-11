@@ -4,9 +4,8 @@
 
 fn main() {
     involve_cli::install_panic_hook();
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    // stdout and stderr unlocked: a lock held here for the whole command
-    // would leave a pool thread's panic hook waiting on stderr for ever
-    let code = involve_cli::main_with(&args, &mut std::io::stdout(), &mut std::io::stderr());
+    // `args_os`: `std::env::args` panics on an argument that is not UTF-8;
+    // `main_os` refuses one by name instead (exit 64)
+    let code = involve_cli::main_os(std::env::args_os().skip(1));
     std::process::exit(code);
 }

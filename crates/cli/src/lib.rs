@@ -120,14 +120,93 @@ exit status:
   0   done
   1   the run stopped (the step failed; its frames up to then are written)
   2   the start checks refused the scene (involve check says why)
-  64  the command line is wrong
+  64  the command line is wrong (an argument that is not UTF-8 included)
   65  an input was read and is not valid (a scene, a container, a mesh)
   70  a bug in Involve (the message says where to report it)
-  74  a file could not be read or written, or a port not bound
+  74  a file could not be read or written (standard output included),
+      or a port not bound
 
 README.md says what each command does and what the outputs hold;
 GOAL.md is the plan and the record of every decision.
 ";
+
+/// A writer that remembers the first error a write or flush met: the
+/// commands write their reports with `let _ = write!(..)` (a report that
+/// cannot be printed is no reason to stop a run half-way), and
+/// [`main_os`] asks this afterwards so that an unwritable standard output
+/// still ends in [`EXIT_IO`] (`involve check s.json > /dev/full`).
+struct Tracked<W: Write> {
+    inner: W,
+    failed: Option<std::io::Error>,
+}
+
+impl<W: Write> Tracked<W> {
+    /// Keeps the first error, passes every result on.
+    fn note<T>(&mut self, r: std::io::Result<T>) -> std::io::Result<T> {
+        if let Err(e) = &r
+            && self.failed.is_none()
+        {
+            self.failed = Some(std::io::Error::new(e.kind(), e.to_string()));
+        }
+        r
+    }
+}
+
+impl<W: Write> Write for Tracked<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let r = self.inner.write(buf);
+        self.note(r)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let r = self.inner.flush();
+        self.note(r)
+    }
+}
+
+/// Runs the process's command line `args` (without the program name) on
+/// the process's standard output and error: the binary's `main`.
+///
+/// Two things [`main_with`] cannot see are settled here.  An argument that
+/// is not UTF-8 is a usage error ([`EXIT_USAGE`], the argument named
+/// lossily): Involve's paths, flags and scene files are UTF-8 throughout
+/// (a scene names its meshes in JSON, which is UTF-8).  And standard output
+/// that could not be written (a full disk, a closed pipe) turns a status 0
+/// into [`EXIT_IO`]; a command that failed keeps its own status, the more
+/// specific one, and the write's failure is printed beside its message.
+pub fn main_os(args: impl IntoIterator<Item = std::ffi::OsString>) -> i32 {
+    let mut stderr = std::io::stderr();
+    let mut utf8 = Vec::new();
+    for (k, a) in args.into_iter().enumerate() {
+        match a.into_string() {
+            Ok(s) => utf8.push(s),
+            Err(a) => {
+                let _ = writeln!(
+                    stderr,
+                    "involve: argument {} {:?} is not valid UTF-8 (Involve reads UTF-8 paths and flags)",
+                    k + 1,
+                    a.to_string_lossy()
+                );
+                return EXIT_USAGE;
+            }
+        }
+    }
+    // stdout and stderr unlocked: a lock held here for the whole command
+    // would leave a pool thread's panic hook waiting on stderr for ever
+    let mut out = Tracked {
+        inner: std::io::stdout(),
+        failed: None,
+    };
+    let code = main_with(&utf8, &mut out, &mut stderr);
+    let _ = out.flush();
+    match out.failed {
+        Some(e) => {
+            let _ = writeln!(stderr, "involve: standard output could not be written: {e}");
+            if code == 0 { EXIT_IO } else { code }
+        }
+        None => code,
+    }
+}
 
 /// Runs the command line `args` (without the program name), writing to
 /// `out` and `err`; returns the process's exit status.
@@ -214,7 +293,12 @@ pub fn install_panic_hook() {
             || "(no location)".into(),
             |l| format!("{}:{}:{}", l.file(), l.line(), l.column()),
         );
-        let args: Vec<String> = std::env::args().skip(1).collect();
+        // `args_os`, lossily: `std::env::args` panics on an argument that is
+        // not UTF-8, and a panic inside the hook aborts with no report
+        let args: Vec<String> = std::env::args_os()
+            .skip(1)
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
         let mut stderr = std::io::stderr();
         let _ = stderr.write_all(bug_report(&message, &location, &args).as_bytes());
         if involve_viewer::server::in_handler() {
@@ -298,10 +382,15 @@ fn checks(
 ) -> Result<Option<Vec<involve_monitors::Event>>, i32> {
     match involve_monitors::start_checks(sc) {
         Err(e) => {
-            // a mesh missing or unreadable, a guide that does not compile:
-            // the scene's fault, found while checking it
-            let _ = writeln!(err, "involve {cmd}: {e}");
-            Err(EXIT_DATA)
+            // a mesh not valid, a guide that cannot be sampled, a design
+            // check asked for: the scene's fault, found while checking it
+            // (65); a mesh file the system would not read (a folder, no
+            // permission): 74.  The scene file first, then what in it.
+            let _ = writeln!(err, "involve {cmd}: {scene}: {e}");
+            Err(match e.1 {
+                involve_scene::stl::Cause::Data => EXIT_DATA,
+                involve_scene::stl::Cause::Io => EXIT_IO,
+            })
         }
         Ok(involve_monitors::Checked {
             refusal: None,
@@ -452,7 +541,9 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         }
     };
     let results: Vec<(i32, Vec<u8>, Vec<u8>)> = pool.install(|| {
-        use rayon::prelude::*;
+        // the traits by name, not rayon's prelude (the style guide: no
+        // wildcard imports; traits imported where they are used)
+        use rayon::iter::{IndexedParallelIterator, IntoParallelRefIterator, ParallelIterator};
         scenes
             .par_iter()
             .zip(targets.par_iter())
@@ -902,7 +993,16 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                     return usage(err, &format!("INVOLVE_UI_PORT={v:?} is not a port number"));
                 }
             },
-            Err(_) => involve_viewer::server::DEFAULT_PORT,
+            Err(std::env::VarError::NotUnicode(v)) => {
+                return usage(
+                    err,
+                    &format!(
+                        "INVOLVE_UI_PORT={:?} is not a port number",
+                        v.to_string_lossy()
+                    ),
+                );
+            }
+            Err(std::env::VarError::NotPresent) => involve_viewer::server::DEFAULT_PORT,
         },
     };
     if roots.is_empty() {

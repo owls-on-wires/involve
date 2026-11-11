@@ -147,6 +147,24 @@ fn exit_64_a_command_line_that_is_wrong() {
     }
 }
 
+/// An argument that is not UTF-8 (a Unix path can be any bytes): a usage
+/// error naming the argument, never `std::env::args`'s panic, which
+/// before V.2's second pass aborted the process (134) when the panic
+/// hook read the arguments the same way.
+#[cfg(unix)]
+#[test]
+fn exit_64_an_argument_that_is_not_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+    let bad = std::ffi::OsStr::from_bytes(b"a\xff.json");
+    for args in [
+        vec![&"check" as &dyn AsRef<std::ffi::OsStr>, &bad],
+        vec![&"run", &bad, &"--out", &"x"],
+        vec![&"version", &bad],
+    ] {
+        expect(&run(&args), 64, &["not valid UTF-8", "a\u{fffd}.json"]);
+    }
+}
+
 #[test]
 fn exit_65_an_input_that_is_not_valid() {
     let d = tmp("exit65");
@@ -181,6 +199,42 @@ fn exit_65_an_input_that_is_not_valid() {
     let sc = edited("T1/stop", &d.join("mesh"), |t| t + " ");
     std::fs::remove_file(d.join("mesh/A.stl")).unwrap();
     expect(&run(&[&"check", &sc]), 65, &["A.stl"]);
+    // a guide's extent beyond any sample count (rung V.2's second pass:
+    // `u0 = 1e308` overflowed `ceil(x) + 1`, exit 70): the scene file, the
+    // body's guide by its place in the file, the step
+    let sc = edited("T1/stop", &d.join("u0"), |t| {
+        t.replacen("\"u0\": -0.01,", "\"u0\": 1e308,", 1)
+    });
+    for o in [
+        run(&[&"check", &sc]),
+        run(&[
+            &"run",
+            &sc,
+            &"--out",
+            &d.join("u0out"),
+            &"--duration",
+            &"0.02",
+        ]),
+    ] {
+        expect(
+            &o,
+            65,
+            &[
+                sc.to_str().unwrap(),
+                "bodies[0](A).guides[0](land)",
+                "samples along one direction",
+            ],
+        );
+    }
+    // the design check asked for: the scene file and the field
+    let sc = edited("T1/stop", &d.join("design"), |t| {
+        t.replacen("\"design_check\": false", "\"design_check\": true", 1)
+    });
+    expect(
+        &run(&[&"check", &sc]),
+        65,
+        &[sc.to_str().unwrap(), "design_check"],
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -209,6 +263,41 @@ fn exit_74_a_file_that_cannot_be_read_or_written() {
         74,
         &[iscene.to_str().unwrap()],
     );
+    // a mesh the scene names that is a folder: the system will not read
+    // it (74, not 65), its path said once
+    let sc = edited("T1/stop", &d.join("meshdir"), |t| t + " ");
+    let mesh = d.join("meshdir/A.stl");
+    std::fs::remove_file(&mesh).unwrap();
+    std::fs::create_dir(&mesh).unwrap();
+    let o = run(&[&"check", &sc]);
+    expect(&o, 74, &[sc.to_str().unwrap(), mesh.to_str().unwrap()]);
+    assert_eq!(
+        stderr(&o).matches(mesh.to_str().unwrap()).count(),
+        1,
+        "{}",
+        stderr(&o)
+    );
+    // standard output that cannot be written (rung V.2's second pass: a
+    // report lost to a full disk used to exit 0)
+    if Path::new("/dev/full").exists() {
+        for args in [
+            vec![&"version" as &dyn AsRef<std::ffi::OsStr>],
+            vec![&"--help"],
+            vec![
+                &"check",
+                &involve_testkit::smoke_dir().join("T1/stop/scene.json"),
+            ],
+        ] {
+            let full = std::fs::OpenOptions::new()
+                .write(true)
+                .open("/dev/full")
+                .unwrap();
+            let mut c = Command::new(env!("CARGO_BIN_EXE_involve"));
+            c.args(args.iter().map(AsRef::as_ref)).stdout(full);
+            let o = c.output().unwrap();
+            expect(&o, 74, &["standard output could not be written"]);
+        }
+    }
     let _ = std::fs::remove_dir_all(&d);
 }
 

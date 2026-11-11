@@ -43,7 +43,11 @@ use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use common::*;
+use common::{
+    NEWTON_TOL, Run, add, amax, argmax, arr, body, cable0, cross, dot, least_squares_ratio, mean,
+    mu, norm, num, obj, path, pick, polyfit, read_json, reference, run_once, same, scale, st, sub,
+    tolerance_is, v3, vmax,
+};
 use involve_scene::json::{Json, loads};
 
 // -- tolerances (test_levelT.py's, each with its reason; checked against the freeze's table) ----------

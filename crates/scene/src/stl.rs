@@ -56,6 +56,19 @@ pub struct StlError {
     pub file: Option<String>,
     /// What was wrong with it.
     pub message: String,
+    /// Whose fault: the bytes, or the system that would not hand them
+    /// over (the command line's exit 65 or 74, rung V.2).
+    pub cause: Cause,
+}
+
+/// The two kinds of [`StlError`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    /// The bytes were read and are not a mesh this reader takes.
+    Data,
+    /// The file could not be opened or read (missing, a folder, no
+    /// permission).
+    Io,
 }
 
 impl fmt::Display for StlError {
@@ -73,6 +86,7 @@ fn err(message: impl Into<String>) -> StlError {
     StlError {
         file: None,
         message: message.into(),
+        cause: Cause::Data,
     }
 }
 
@@ -96,6 +110,7 @@ pub fn load_stl(path: impl AsRef<Path>) -> Result<Mesh, StlError> {
     let bytes = std::fs::read(path).map_err(|e| StlError {
         file: Some(shown.clone()),
         message: format!("could not be read: {e}"),
+        cause: Cause::Io,
     })?;
     read_stl(&bytes).map_err(|mut e| {
         e.file = Some(shown);
