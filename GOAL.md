@@ -1,11 +1,12 @@
-# Involve - NEXT-GOAL: the viewer after v1
+# Involve - GOAL: the viewer batch, v1.1
 
-**Status: a list being added to, not started (owner, 2026-11-11).**
-`GOAL.md` stays the authority until v1 is done (V.9's stranger's
-run-through is still open). This document is the next batch of work and
-takes over when v1 closes and the owner says start. `GOAL.md` put "the
-viewer's features" after v1; this is that work, and a set of example
-mechanisms to do it against.
+**Status: started 2026-11-11 by the owner** ("GOAL.md. Use dynamic
+workflows with Opus where appropriate. This can be tagged as involve
+v1.1"). This document is the authority for Involve. v1 is done (tag
+`involve-v1.0.0`; its GOAL.md, with every ruling and record, is in
+history at 844b5b3) and its ground rules carry over as stated below.
+This batch is the viewer's features, a set of example mechanisms to build
+them against, and a polish pass; it ends as tag `involve-v1.1.0`.
 
 ## Why
 
@@ -703,3 +704,26 @@ expected of a physics sim" is spelled out in N.5 as a list the auditor
 measures against, so that a proposal is an absent line of that list and
 not a preference. The plots, picking and read-outs first listed as "not
 in this batch" can come in through that door and no other.
+
+### 2026-11-11 - started; how the owner's decisions are taken
+
+The owner set this document as the goal and asked for it to be run
+without pausing, tagged v1.1 at the end. So:
+
+- The open items of *For the owner* take their stated defaults: the
+  eight examples as listed (6), none shipped inside Involve (7), the
+  shipped five keep their mesh-less scenes and the viewer draws wraps and
+  drums from the scene (8), the settings list as proposed (11).
+- **The audit's proposals (item 10) are ruled on by the main session**
+  in the owner's place, by the bar N.5 states (missing, not better; the
+  smallest form), each ruling written here with its reason so the owner
+  can overrule any of them afterwards. Deferred proposals are listed for
+  the next goal, not dropped.
+- "Stop and ask" conditions still stop a rung; the main session decides
+  what it can under this document and records it, and takes to the owner
+  only what would change a file format or the physics.
+- The version: `1.1.0` in `Cargo.toml` and the app when N.7 passes; the
+  tag `involve-v1.1.0` after the closing walk-through. The golden digests
+  keep their writer stamp through the test hook, as at 1.0.0.
+- The record of v1's process holds: builder and verifier per rung, three
+  attempts, scratch under `out/next/<rung>/`.
