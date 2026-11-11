@@ -139,7 +139,7 @@ decision with new digests in the record, never a side effect.
 | **V.1** | `.iscene` (zip: `involve.json` magic member with the format version, `scene.json`, `meshes/`) and `.isim` (zip: the `.iscene` members, the four output files); `involve pack` / `unpack`; `run`, `check`, `serve` accept both and folders; `involve run x.iscene` writes `x.isim` beside it; `involve view FILE` serves and opens the browser; the viewer's index lists files and folders; a VS Code extension under `vscode/` registering a custom editor for `*.isim` and `*.iscene` that starts `involve serve` on demand and embeds the viewer, the way `serenity.visualize` opens `*.glb` in this workspace (`.vscode/settings.json`, `workbench.editorAssociations`) | A packed scene unpacks to the same bytes; a run from a folder and from its `.iscene` give identical outputs; the viewer's responses for a run are identical whether served from the folder or the `.isim` (except the run id); the VS Code extension is best effort (owner, 2026-11-11: not needed for the goal) - whatever is built is committed under `vscode/` with its README saying what works and what does not, and neither its installation nor the owner's confirmation is a pass criterion; format versioning tested (a newer version refused by name); fuzzed in V.3 **Passed 2026-11-11** (811c238, workspace edc26df): a packed scene unpacks to the same bytes and packs again to the same file; the six smoke runs from their `.iscene` equal the folder runs byte for byte but where the scene's file is named (summary title and `scene:` line, the npz meta's `scene`); the viewer's responses for T1 stop, T1 faults, T2 r4_broken (fast tier) and V faults, V mk2_cycle (full tier) equal from the folder and the `.isim` but for the id; a version 2 manifest refused naming the file, the version and this involve's; the full tier 339 s, 180 tests, every suite ok; ui/e2e 23 passed; the extension opens an `.isim` and an `.iscene` from code-server's explorer and draws them (its e2e, 19 s); golden unchanged |
 | **V.2** | The golden digests (ruling of 2026-11-11 below): `tests/golden_digests.json` with the binary's own sha256 of every output file of the 58 golden runs (summary.md with its times masked, the scene path out of the npz meta), and a full-tier test that runs all 58 and compares - the gate's "no byte moved" check from here on. Then the style guide and the error policy. Google's Rust style guide (google.github.io/styleguide/rustguide.html) adopted: `rustfmt.toml` with its options (`max_width = 100`, `imports_granularity = Module`, `format_macro_matchers`, `hex_literal_case = Lower`; a nightly rustfmt for the check if the stable one ignores them) and the tree reformatted in one commit; clippy's `pedantic` group denied with each allow at its site and its reason, plus `wildcard_imports` and the lints the guide names; the guide's judgment rules (`Rc`/`Arc`, `dyn`, `impl Into`, `#[must_use]`, `#[non_exhaustive]`, iterator chains) as a review checklist in `CONTRIBUTING.md`. No panic reachable from input or I/O; a panic hook naming the bug, the version and where to report, exit 70; `unwrap_used` / `expect_used` denied outside tests with each allow justified at its site; every error names the file, the field or the request; exit codes documented in `--help` and tested (0, 1 run stopped, 2 refused, 64 usage, 70 bug, 74 I/O) | The ~90 unwrap/expect sites classified in the record (proven-unreachable with its reason, or converted); a test per exit code; the hook tested by a deliberate panic behind a hidden flag; every message in a test; the golden digests unchanged. **Passed 2026-11-11** (ae3edd1 digests, fa03d4d nightly rustfmt, 00a7ef8 reformat, 9096374 lints, 0fd1260 exit codes and hook): golden 58 runs, 232 files, 0 moved; fmt and clippy (pedantic, both feature sets) clean; every unwrap/expect/panic/unreachable site classified below; exit_codes.rs one test per status (0, 1, 2, 64, 65, 70, 74) and the viewer boundary; the full tier 318 s, 189 tests, every suite ok. **Second pass** (the verifier found a non-UTF-8 argument aborting past the hook and `u0 = 1e308` overflowing a sample count): `args_os`, the count bounded and refused by name, stdout errors 74, a mesh folder 74; 192 tests, golden unchanged (record below). **Third pass** (the verifier forged a trajectory meta in an `.isim`: `cables[0].end` = 2^62 overflowed the frame record's size, and 2170205185142300184 with three bodies wrapped it to 0 in release, then divided by): the meta's ranges checked at open against the particle count the fields' headers hold, `record_bytes` checked, the GPU probe's boundary recognised by the hook (ruling below); ae9544d; 194 tests, golden unchanged (record below) |
 | **V.3** | Inputs: NaN, inf, negative, zero and absurd values refused at load by field name; structure-aware fuzzing (`cargo fuzz` with libFuzzer, or `proptest` where nightly is unwanted) of every reader: scene JSON, STL, `.iscene`, `.isim`, npz, `events.csv`, IVF1, IVM1, HTTP requests; a corpus under `fuzz/corpus/` committed; a time-boxed fuzz job in CI | Each fuzz target runs 10 minutes locally with no crash, timeout or out-of-memory, and 2 minutes in CI; every crash found during the rung is a regression test; a table of refused values with the message each gives; the golden digests unchanged **Passed 2026-11-11** (281d46d): eleven cargo-fuzz targets (scene JSON, scene mutations, STL, viewer meshes, IVM1, containers, the manifest, npz with IVF1 chunks, events.csv, the API, HTTP) 10 minutes each, every one exit 0 with no crash, timeout or out-of-memory (49,197 to 109,679,826 runs); three faults found (an HTTP/2.0 request line hung its connection in tiny_http, vendored and patched; a decimation budget below reach looped for ever; a 1e35 coordinate took 10 s), each fixed with a regression test in its crate; second pass (6098e96, verifier's rejection): a declared `Content-Length: 99999999999` aborted `serve` in tiny_http's body drain, drained through a fixed buffer now, the request head bounded at 1 MiB, `http_body.rs`, `fuzz/http.dict`, `http` 10 minutes again exit 0 (1,437,984 runs, cov 7223), the full tier 208 ok in 345 s; the input rules (`validate::LIMITS`, 45 bounds) refuse by field name, every reference scene passes, the tables of refused values and messages below; corpus minimised and committed (9588 files, 22.4 MB); CI job `fuzz` 2 minutes a target on the schedule (unrun until the remote); the full tier 206 tests ok; golden unchanged |
-| **V.4** | Runs that fail well: outputs written to a temporary name, fsynced and renamed; disk-full, read-only and unwritable `--out` reported with the path; Ctrl-C finishes the step, writes every file and a `summary.md` marked stopped, a second Ctrl-C kills; progress with ETA on a TTY, quiet otherwise; `--max-steps` and `--max-wall`; a memory estimate before the frame buffers are allocated, refused above a limit with the number; a non-empty `--out` refused unless `--force` | Tests under a filled tmpfs, a read-only target and a SIGINT at a fixed step; a killed run leaves no partial file (checked by name); the estimate within 20 % of the measured peak on L5's cycles3; the golden digests unchanged |
+| **V.4** | Runs that fail well: outputs written to a temporary name, fsynced and renamed; disk-full, read-only and unwritable `--out` reported with the path; Ctrl-C finishes the step, writes every file and a `summary.md` marked stopped, a second Ctrl-C kills; progress with ETA on a TTY, quiet otherwise; `--max-steps` and `--max-wall`; a memory estimate before the frame buffers are allocated, refused above a limit with the number; a non-empty `--out` refused unless `--force` | Tests under a filled tmpfs, a read-only target and a SIGINT at a fixed step; a killed run leaves no partial file (checked by name); the estimate within 20 % of the measured peak on L5's cycles3; the golden digests unchanged **Passed 2026-11-11** (e8ce3a4): no tmpfs can be mounted here (no `CAP_SYS_ADMIN`, no user namespaces), so a full disk is the outputs' byte budget failing as `ENOSPC` (the double, recorded): 41 budgets on T1/stop, every failure 74 naming the `.part` with "No space left on device (os error 28)" and an empty folder, every success the whole run's bytes, and the `.isim` likewise; a read-only target (`/sys`, EROFS), a file, a path through a file: 74 with the path and the system's words; SIGINT at steps 523 and 500 and SIGTERM at 1234 (the pause hook): exit 1, the four files whole and the whole run's first 11 / 11 / 25 frames to the bit, summary.md `stopped: interrupted at t = ...`; a second SIGINT in the write: 130, only `trajectory.npz.part`; SIGKILL in the write: no final name, in a folder and for an `.isim`; cycles3 estimate 377.8 MB against a measured peak of 387.4 MB (-2.5 %; the peak was 441 MB before the writers gathered one array at a time); the full tier 352 s, 223 tests ok; golden unchanged (dev and release) |
 | **V.5** | The viewer bounded: request size, path and query limits, per-request timeouts, at most N concurrent decimations with a queue and a 503 beyond it, the mesh cache's on-disk entries written atomically and verified by digest, graceful shutdown on SIGTERM, an error page from the app when a run is unreadable, tolerant reading of npz written by other tools (NumPy's own writer, older versions) | A load test (`tools/load.sh`: 20 clients, cold cache, the big-drum scene) with no error, no request over its timeout, memory bounded; the cache survives a kill mid-write; the V responses unchanged; the e2e tests pass |
 | **V.6** | Tests and measures: the fast tier (`cargo test`, under 30 s, no `reference/`) and the full tier (`cargo test --features reference` or an env flag); callgrind instruction budgets per scene with R.8's counts as the baseline (cycle 26.57 G, r4 7.15 G, +5 % fails); binary size and first-frame startup budgets; `cargo deny`, `cargo audit`, `cargo doc --no-deps -D warnings` in CI; `STABILITY.md`: each crash class (bad input, I/O failure, interruption, resource exhaustion, concurrency, platform) with the tests that cover it and what is not covered | CI runs both tiers (the full tier on a schedule with `reference/` fetched or cached); a budget regression fails CI; the stability document reviewed against the fuzz corpus and the crash classes |
 | **V.7** | Involve's own design check: `involve check` and the start of `run` judge the scene as a design - fast, seconds on mk2 - with findings REFUSE / WARN, a region, a reason and, where it can be named, the adjustment; `acknowledged` patterns accept a finding. Scope fixed in the design record before the code: at least cord clearance to every body at rest and along a prescribed stroke, bend radius at each guide against the cord's minimum, wrap and capstan angles within the model's range, drum capacity against the stroke, stops reachable, masses, inertias, stiffnesses and units plausible | Each class with a scene that triggers it and a scene that just does not; mk2's and r4's scenes pass (their findings, if any, recorded and judged by the owner); under 5 s on mk2's scenes; the check never changes a run's outputs; the golden digests unchanged |
@@ -1323,3 +1323,187 @@ hour at 1 us output is still a long run (V.4's progress and caps).
 - *Open*: CI's fuzz job unrun (needs the remote); the corpus is 22 MB in
   the workspace repository (owner: keep it there, or move it to the
   reference set's release asset and keep only the seeds).
+
+### V.4 - runs that fail well, 2026-11-11
+
+**Built.** Commits e8ce3a4 (code, tests, README, CHANGELOG) and this
+record. Nothing outside `involve/`.
+
+- *Atomic outputs* (`crates/atomic`, a new workspace crate with no
+  dependencies: the run's writers in `involve-output` and the containers
+  in `involve-container` both need it and neither depends on the other).
+  A `Batch` writes each file to `NAME.part` (created, written, flushed,
+  `sync_all`), then `commit` renames them in the order written - a run's
+  summary.md last, the sign the rest are there - and fsyncs the folder
+  (Unix: a folder opened for reading syncs; EINVAL taken as "needs none";
+  Windows: nothing, std has no call and NTFS journals the rename). A batch
+  dropped uncommitted removes its `.part` files (a failed write cleans up);
+  a killed process cannot, and its `.part` files stay for the next run to
+  name. `involve run` (the four files), a refusal's pair (`write_refusal`,
+  also `involve check --out`), `.isim` and `involve pack`
+  (`container::write`: `x.isim.part`, was `.x.isim.PID.tmp` without fsync)
+  all write this way. `unpack` writes plain files into a new or empty
+  folder, unchanged.
+- *The npz writers one array at a time*: `NpzWriter` takes a member, and
+  trajectory.npz / tendon.npz gather each array just before it is added
+  (sized once) and drop it after, where before every array was gathered
+  first. Same arrays, same order, each member deflated alone: the same
+  bytes (the golden digests). The writing's peak beside the frames is now
+  one array and its `.npy` bytes. A zip-writer guard: after the file's
+  first error it takes and drops the rest, answering the positions a file
+  would have, so zip 9.5 never sees the failure - an error mid-member left
+  its bookkeeping behind its position (a debug assertion,
+  `file_end >= self.stats.start`, panicked: found by the budget sweep at
+  887 bytes, a 70 before the guard) and its `Drop` printed
+  `ZipWriter::drop: failed to finalize archive` on stderr.
+- *The output policy* (`runctl::claim`, before the start checks): a
+  folder target must be new or empty; an `.isim` must not exist; anything
+  else is 74 naming what is there (five names, "and N more") and what
+  `--force` does. `--force` removes only Involve's: the four files' `.part`
+  files (named on stderr, "removed X, left by a run that did not finish"),
+  an `.isim`'s `x.isim.part` and its hidden run folders `.x.isim.*.run`;
+  the four files themselves are replaced at the commit, and a refusal over
+  a run removes the old npz files so the folder holds one result; never the
+  folder, never another file (the test keeps a `notes.txt`). The target is
+  made and probed (a `.part` created and removed) before the run, so a
+  read-only folder is found in milliseconds, not after the run. 74, as
+  `unpack`'s "not empty" already was.
+- *Interruption* (the `ctrlc` crate 3.5.2, feature `termination`; its
+  `nix` and `windows-sys` were already in the lock through wgpu, so it
+  adds itself alone): installed by `involve run` only. The first SIGINT,
+  SIGTERM or SIGHUP (Windows: Ctrl-C, Ctrl-Break, console close) sets a
+  flag the step hook reads after every committed step
+  (`Solver::advance_until`, `Prepared::run`): the step finishes, the run
+  stops, every file is written, summary.md gets `stopped: interrupted at t
+  = T s; the frames end at t = F s`, exit 1. A stop on the step that lands
+  on an output frame keeps that frame; one on the run's last step is no
+  stop. The second signal, at any time, ends the process from the
+  handler's thread: 130 (128 + SIGINT), the file being written left as
+  `.part`. Runs not yet started (several scenes) do not start ("not
+  started: interrupted", 1). Why `ctrlc` and not std: the workspace
+  forbids `unsafe`, and signal(2) / `SetConsoleCtrlHandler` are reachable
+  only through it. The Windows half is not run here (V.8).
+- *Progress* (`runctl::Progress`): one line on stderr, `\r`-rewritten at
+  most four times a second, `t 1.234 / 16.251 s | 1234 steps | 3601
+  Newton iterations | 1180 steps/s | ETA 12 s`, cleared before the
+  result line; on when stderr is a terminal and `-q` is not given, or
+  with `--progress`; `-q` with `--progress` is 64. Several runs draw none
+  (their messages are buffered and printed at the end): recorded, not a
+  goal.
+- *Caps*: `--max-steps N` and `--max-wall SECONDS` (wall time since the
+  command started, checked after each step) stop as an interrupt does,
+  summary.md naming the cap (`stopped: --max-steps 523 reached at t =
+  ...`). Before anything is built, a frame count `round(duration x
+  rate) + 1` of 10^8 or more (or not finite) is refused, 2, naming the
+  numbers and the fields (a hard limit: tens of GB). After the start
+  checks, the route monitor and the model, the estimate
+  (`involve_output::estimate`) is checked against `--max-memory` (default
+  4 GiB, a fixed number so a scene is refused or run alike everywhere;
+  `512M`, `16G`, `1.5GiB`, bytes): over it, 2, with the frame buffers,
+  the frames, each frame's two sizes, the writing, the largest array and
+  the limit. Exit 2 because the run is refused to start, as the start
+  checks' is (the help says both); it writes nothing.
+- *The estimate*: per frame, the trajectory frame's and the tendon arrays'
+  `Vec` capacities (what was allocated: a frame built by pushing rounds
+  up; the lengths alone under-read cycles3's frames by 22 %) each rounded
+  as glibc's malloc rounds a block, plus the structs; times the frame
+  count; plus the writing, twice the largest array (gathered, and its
+  `.npy` bytes). `--dry-run` makes the start checks, the route monitor and
+  the model as a run does, then prints the estimate and, on Linux, what
+  the process holds then (`/proc/self/status` VmRSS) and their sum, "the
+  run's peak is about"; it steps nothing and writes nothing, needs no
+  `--out`, and exits 2 when the run would be refused.
+- *The start checks' dense resampling* (V.F's open item 1): before the
+  dense judge, `guides::sample_count` reckons the sampling's size without
+  making it (exactly `sample`'s counts; an upper bound for a rim and a
+  helix's crest); past `DENSE_MAX` = 2^22 samples the guide is judged at
+  its first step, where it touches nowhere and is refused as before, and a
+  `guide_not_resampled` warning names the count. V.F's verifier's guide
+  (a cylinder r 9.1 mm, 0.197 m, 0.1 mm off A's coarse mesh in L5/cycle):
+  20,634,192 samples reckoned (V.F measured that many), refused in 0.17 s
+  at 46 MB, where it took 10.4 s and 2.71 GB (`out/v1/V.4/bigguide/`); on
+  its mesh (r 9.0 mm) unchanged, 312,000 samples, 0.29 s. No reference
+  scene reaches the cap (the full tier's start-check tests unchanged).
+- *Hidden test hooks* (environment, as `INVOLVE_TEST_PANIC`):
+  `INVOLVE_TEST_PAUSE_AT_STEP=N` (holds the run after step N until an
+  interrupt; the announcement goes to the process's stderr, so a run
+  among several is reachable), `INVOLVE_TEST_PAUSE_IN_WRITE=1` (holds the
+  writing after its first file), `INVOLVE_TEST_DISK_BYTES=N` (the byte
+  budget), `INVOLVE_TEST_REPORT_PEAK=1` (VmHWM after the run). Each pause
+  gives up after two minutes.
+
+**The acceptance, item by item** (`crates/involve/tests/fail_well.rs`,
+11 tests; the last two full tier):
+
+- *A filled tmpfs*: not possible in this container - `mount -t tmpfs`
+  "permission denied", `unshare -rm` "Operation not permitted" (no
+  `CAP_SYS_ADMIN`, no user namespaces). The double instead
+  (`a_full_disk_leaves_no_file_under_a_final_name`): the byte budget at
+  41 points from 0 to 1.25 x the outputs' size on T1/stop - every failing
+  budget exits 74 with exactly `involve run: <dir>/<file>.part: No space
+  left on device (os error 28)` and leaves the folder empty, failures
+  landing in both npz files; every passing one writes the four files, the
+  three physics files the unlimited run's bytes. An `.isim` from an
+  `.iscene` swept the same way: no `stop.isim` and no `.part` or run folder
+  left on any failure, the container's own `stop.isim.part` among the
+  failures, then a whole container. A scratch sweep at 37-byte steps up to
+  12,000 (`out/v1/V.4`, by hand): 264 budgets, 0 bad, first success at
+  9,768 bytes. The atomic crate's unit test drives the same double.
+- *A read-only target*: `/sys` (read-only sysfs here; as root a folder's
+  mode does not stop a write): `--out /sys/involve-v4-test` 74 "Read-only
+  file system (os error 30)", and its `.isim` names `x.isim.part`. A 0555
+  folder is tested where it binds (not as root: skipped here, said so). A
+  file as the target: "File exists (os error 17)"; a path through a file:
+  "Not a directory (os error 20)".
+- *A SIGINT at a fixed step* (`an_interrupt_at_a_fixed_step_...`): the
+  pause hook holds the run, the harness reads stderr and sends the signal
+  with `kill`. Step 523 (between frames): exit 1, 11 frames to t = 0.05,
+  `stopped: interrupted at t = 0.052300 s; the frames end at t = 0.050000
+  s`; step 500 (on frame 10): 11 frames, both 0.050000; SIGTERM at 1234:
+  25 frames. Each file read back whole; every npz member's rows are the
+  uninterrupted run's first rows to the bit; events.csv equal. Several
+  runs, `--jobs 1`: the stepping one stopped, the next "not started".
+- *A killed run* (`a_second_signal_or_a_kill_in_the_write_...`): the
+  write-pause after the first file; SIGKILL leaves `trajectory.npz.part`
+  only, no final name (each checked); for an `.isim`, no `killed.isim`,
+  its hidden run folder left and removed (named) by the next `--force`. A
+  second SIGINT there: 130, the message, only the `.part`; the next run is
+  refused naming it, `--force` removes it and runs.
+- *The estimate on cycles3* (`the_estimate_is_within_a_fifth_...`, the
+  dev build; release by hand, `out/v1/V.4/cycles3_dry.txt`,
+  `cycles3_peak.txt`): frame buffers 193.7 MB (16,252 frames x (6.5 kB +
+  5.4 kB)), writing 84.3 MB (x: 42.1 MB), the model and monitor 99.8 MB,
+  estimated peak 377.8 MB; measured VmHWM 387,428,352 B (GNU time 378,348
+  kB): -2.5 %. Before the rung the same run's peak was 430,944 kB (441 MB)
+  with every array gathered at once.
+- *Every message*: each new message is asserted in `fail_well.rs`
+  (exact text where it has no measured number), but two: "no interrupt
+  handler (...)" (only when the platform refuses the handler) and "the
+  model's own memory is not measured on this platform" (not Linux).
+- *Golden*: `golden` 1 passed in the full tier (dev build, 29.6 s) and
+  with `INVOLVE_GOLDEN_BIN` the release binary (19.5 s): the 232 digests
+  unchanged. cycles3's three physics files `cmp`-equal before and after.
+
+**The gate** (`out/v1/V.4/gate.sh`, `gate.txt`, `nix/dev.nix`): fmt 0;
+clippy 0 (default features) and 0 (`--no-default-features`); the fuzz
+crate's fmt 0 and clippy 0 (its lock gains `involve-atomic`);
+`tools/check_reference.sh` "2120 files, every sha256 equal";
+`INVOLVE_REQUIRE_REFERENCE=1 cargo test --all --no-fail-fast` 50 suites,
+223 passed, 0 failed (fail_well 11, level_5 42, level_t 30, golden 1,
+v_reference 1 in 205.9 s); wall 352 s including the compile, within the
+20-minute budget. `tools/bench.py` passes `--force` to its repeats.
+
+**Open / for later rungs**:
+- Where the start checks' warnings go (V.F's open item) is unchanged:
+  stderr only; `guide_not_resampled` joins `guide_uncovered` there.
+- V.5: the viewer's mesh cache entries can use `involve_atomic` for its
+  "written atomically" item.
+- V.6's callgrind budgets: the step hook adds an atomic load and two
+  comparisons a step, the writers the same work in another order; the
+  golden suite ran in 29.6 s (V.3: 31.8 s).
+- `--max-memory`'s 4 GiB is printed as 4.3 GB (the sizes are shown in
+  powers of 1000).
+- The Windows console handler and Windows' rename-over semantics are
+  V.8's to run.
+- Owner: whether 10^8 frames should be raisable (today only
+  `--max-memory` is), and whether 4 GiB is the right default.
