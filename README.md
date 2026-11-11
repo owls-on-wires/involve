@@ -106,8 +106,8 @@ to zoom. Press Ctrl-C in the terminal to stop the server.
 
 - `./involve run examples/faults.iscene`, then view `examples/faults.isim`:
   a scene made to set off every monitor, so the events panel and the
-  timeline have six events (a cord through a wall, a cord over its
-  strength, a fold, an unwrap, a joint past its stop).
+  timeline have six events (a joint past its stop, a cord through a
+  wall, a cord over its strength twice, a fold, an unwrap).
 - `./involve check examples/stop.iscene`: judges a scene without running
   it - the start checks, then the design check's table.
 - `./involve help` lists the commands; `./involve help run` (or `./involve
