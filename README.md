@@ -121,7 +121,7 @@ to zoom. Press Ctrl-C in the terminal to stop the server.
   `scene.json` (and `involve.json`, the container's own small manifest,
   which `involve pack` writes again: leave it or delete it): the start of
   a scene of your own. `hang` has no meshes; unpack `stop.iscene` to see
-  two small STL files beside the scene.
+  two small STL files under `meshes/`.
   [`docs/scene-format.md`](docs/scene-format.md) (in this repository,
   beside this README) is the format, field by field;
   [`docs/outputs.md`](docs/outputs.md) says what the four output files
