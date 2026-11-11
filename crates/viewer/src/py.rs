@@ -25,13 +25,14 @@ fn printable(c: char) -> bool {
         | 0x2000..=0x200f | 0x2028..=0x202f | 0x205f..=0x2064 | 0x2066..=0x206f | 0x3000
         | 0xd800..=0xf8ff | 0xfdd0..=0xfdef | 0xfeff | 0xfff9..=0xfffb | 0xfffe..=0xffff
         | 0x110bd | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a | 0xe0001..=0xe007f
-        | 0xf0000..=0x10ffff)
+        | 0xf0000..=0x0010_ffff)
         && (u & 0xfffe) != 0xfffe
 }
 
 /// `repr(s)` of a Python `str`: single quotes unless the text holds a
 /// single quote and no double one, `\\`, `\t`, `\n`, `\r`, `\xhh` for the
 /// other controls, `\xhh` / `\uhhhh` / `\Uhhhhhhhh` for what is not printable.
+#[must_use]
 pub fn str_repr(s: &str) -> String {
     let quote = if s.contains('\'') && !s.contains('"') {
         '"'
@@ -51,9 +52,14 @@ pub fn str_repr(s: &str) -> String {
                 out.push(c);
             }
             c if printable(c) => out.push(c),
-            c if (c as u32) <= 0xff => out.push_str(&format!("\\x{:02x}", c as u32)),
-            c if (c as u32) <= 0xffff => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push_str(&format!("\\U{:08x}", c as u32)),
+            c => {
+                use std::fmt::Write;
+                let _ = match c as u32 {
+                    u @ ..=0xff => write!(out, "\\x{u:02x}"),
+                    u @ ..=0xffff => write!(out, "\\u{u:04x}"),
+                    u => write!(out, "\\U{u:08x}"),
+                };
+            }
         }
     }
     out.push(quote);
@@ -99,9 +105,10 @@ pub fn json_repr(v: &Json) -> String {
 }
 
 /// Python's `str.isspace` for one character (the whitespace `str.strip`,
-/// `int()` and `float()` drop): Unicode White_Space plus the four
+/// `int()` and `float()` drop): Unicode `White_Space` plus the four
 /// information separators 0x1c..0x1f, which Python counts and Rust's
 /// `char::is_whitespace` does not.
+#[must_use]
 pub fn is_space(c: char) -> bool {
     c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }

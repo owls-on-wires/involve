@@ -44,12 +44,6 @@
 //! open and its force positive pushing the faces apart; a node's material
 //! coordinate grows from the route's first node to its last.
 
-// The port keeps the Python's index loops: rows and columns of row-major
-// matrices addressed by the same index the Python uses (`J[row, nf + i]`), so
-// the two read side by side; iterator rewrites would hide that.  And `not x >
-// y` is the Python's rule where NaN must fail a check (as in involve-scene).
-#![allow(clippy::needless_range_loop, clippy::neg_cmp_op_on_partial_ord)]
-
 pub mod interp;
 pub mod linalg;
 pub mod model;

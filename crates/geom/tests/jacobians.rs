@@ -11,7 +11,7 @@
 //! - a drum's d(psi)/dq, and d(wound)/dq = -dL0, likewise; its grad psi
 //!   against psi at the neighbour moved along each axis;
 //! - the rest lengths' derivatives in q (`rest_length_dq`) and in the node
-//!   slides (`rest_length_ds`) against L0 = diff(s_nodes).
+//!   slides (`rest_length_ds`) against L0 = `diff(s_nodes)`.
 //!
 //! The states are every evaluation of the oracle's routes - Python's random
 //! ones, and every cable of the reference set's T1, T2 and L5 scenes along
@@ -41,10 +41,14 @@
 //! finding in RUST-GOAL.md's design record (rung R.2), and no reference
 //! scene reaches it.
 
-// `!(e <= limit)` fails a NaN as well as a large difference, which `e > limit`
-// would let through; and the loops index several parallel arrays at once, as
-// the Python they mirror does.
-#![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 mod common;
 
 use common::*;
@@ -63,7 +67,7 @@ const H: f64 = 2e-6;
 /// shortest span the routes have (mk2's 0.15 mm via-to-via span: the plain
 /// central difference's h^2 term was 7e-6 there at h = 1e-6), and the
 /// lengths' own noise over 2h is ~1e-7 (the tangent iteration stops at
-/// TANGENT_TOL = 1e-13 m, and a drum's take-off span is first order in its
+/// `TANGENT_TOL` = 1e-13 m, and a drum's take-off span is first order in its
 /// neighbouring tangent point).  An analytic derivative that is wrong is
 /// wrong by its own size (a missing term, a sign), far over 1e-5.
 const FD_TOL: f64 = 1e-5;
@@ -76,7 +80,7 @@ struct Fd {
 impl Fd {
     fn new() -> Fd {
         Fd {
-            worst: Default::default(),
+            worst: std::collections::BTreeMap::new(),
             skipped: Vec::new(),
         }
     }
@@ -104,6 +108,10 @@ impl Fd {
         }
     }
 
+    #[expect(
+        clippy::neg_cmp_op_on_partial_ord,
+        reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+    )]
     fn check(&self, title: &str) {
         println!("{title}: worst |analytic - Richardson difference| / scale (limit {FD_TOL:e})");
         println!(
@@ -146,6 +154,10 @@ fn unit_of(fr: &[Frame], i: usize) -> f64 {
 }
 
 /// Whether wrap node k walks a helix (cap = dth / sf differs from dth).
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 fn helical(cg: &CableGeometry, nodes: &[RouteNode], k: usize) -> bool {
     matches!(nodes[k].geom, NodeGeom::Wrap { .. }) && cg.w[k].cap != cg.w[k].dth
 }
@@ -166,7 +178,26 @@ fn at(
 /// Every derivative at one state of a route (q, the committed branch, the
 /// warm start).  `strict`: assert every derivative (the reference set's
 /// states); otherwise the approximate class is printed only.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one state's inputs, each a different array of the oracle"
+)]
+#[expect(
+    clippy::needless_range_loop,
+    reason = "the index addresses several parallel arrays, as the Python it ports does"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn check_state(
     fd: &mut Fd,
     fr: &[Frame],
@@ -224,8 +255,7 @@ fn check_state(
             eps_w
                 .iter()
                 .find(|(x, _)| *x == kn)
-                .map(|(_, e)| *e)
-                .unwrap_or(0.0)
+                .map_or(0.0, |(_, e)| *e)
         };
         route::rest_lengths(&route::s_nodes(
             &inner,
@@ -384,6 +414,10 @@ fn check_state(
 }
 
 /// Every body's point velocity column against its pose at q +- h.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn check_points(fd: &mut Fd, fr: &[Frame], q: &[f64], rng: &mut Rng, tag: &str) {
     for b in fr {
         let Some(i) = b.dof else { continue };
@@ -427,6 +461,14 @@ fn check_points(fd: &mut Fd, fr: &[Frame], q: &[f64], rng: &mut Rng, tag: &str) 
 }
 
 #[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn oracle_routes() {
     let Some(_) = index() else { return };
     let geo = geometry();
@@ -502,6 +544,14 @@ fn oracle_routes() {
 /// A random route of the test's own, laid out in the world (a walk of 8 -
 /// 60 mm steps, wraps and drums with their neighbours outside their
 /// circles) and written in its bodies' frames at q0.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn random_route(rng: &mut Rng) -> (Vec<Frame>, Vec<RouteNode>, usize, Vec<f64>) {
     let nb = 2 + (rng.next() % 4) as usize;
     let mut fr =
@@ -626,7 +676,7 @@ fn random_route(rng: &mut Rng) -> (Vec<Frame>, Vec<RouteNode>, usize, Vec<f64>) 
         } else {
             NodeGeom::Wrap {
                 circle,
-                turns: if rng.unif() < 0.2 { 1 } else { 0 },
+                turns: i64::from(rng.unif() < 0.2),
             }
         };
         nodes.push(RouteNode { body, geom });
@@ -637,7 +687,7 @@ fn random_route(rng: &mut Rng) -> (Vec<Frame>, Vec<RouteNode>, usize, Vec<f64>) 
 #[test]
 fn own_random_routes() {
     let mut fd = Fd::new();
-    let mut rng = Rng(20261110);
+    let mut rng = Rng(20_261_110);
     let mut states = 0;
     for n in 0..1500 {
         let (fr, nodes, nq, q0) = random_route(&mut rng);

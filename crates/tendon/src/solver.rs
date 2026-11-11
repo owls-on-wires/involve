@@ -2,7 +2,7 @@
 //! `_evaluate`, `_system`, `_solve_held`, `step`, `_commit` and the
 //! readings (`tstate`, `energy`) of the Python engine's `involve/tendon.py`.
 //!
-//! **The unknowns** of a step of h from (q0, v0, s0) are x = (v_free, s,
+//! **The unknowns** of a step of h from (q0, v0, s0) are x = (`v_free`, s,
 //! lam, f): the free coordinates' velocities at the step's end, every
 //! inner node's material coordinate, each stop's force and each friction
 //! row's force.  q1 = q0 + h v1 (backward Euler), a prescribed
@@ -185,7 +185,7 @@ pub struct Counters {
     pub halvings: usize,
     /// Newton iterations (each residual check counts one).
     pub newton_iters: usize,
-    /// Newton directions found by the least-norm solve (SINGULAR_PIVOT).
+    /// Newton directions found by the least-norm solve (`SINGULAR_PIVOT`).
     pub least_norm: usize,
 }
 
@@ -253,6 +253,10 @@ fn refill(v: &mut Vec<f64>, n: usize) {
 impl Solver {
     /// The solver for `model` at its lay (`TendonSolver.__init__` from
     /// the geometry on).
+    ///
+    /// # Errors
+    ///
+    /// The lay fails: a route that cannot be laid or a segment of non-positive rest length.
     pub fn new(model: Model) -> Result<Solver, Error> {
         let nq = model.nq();
         let mut q = zeros(nq);
@@ -320,7 +324,7 @@ impl Solver {
                 (Some(&self.refs[ci][..]), Some(&self.warm[ci][..]))
             };
             let cg = route::cable_geometry(&c.nodes, frames, &poses, nq, refs, warm);
-            self.warm[ci] = cg.warm.clone();
+            self.warm[ci].clone_from(&cg.warm);
             out.push(cg);
         }
         (out, poses)
@@ -402,12 +406,16 @@ impl Solver {
     }
 
     /// Gravity, loads and motors on the coordinates at (q, v, t)
-    /// (`_q_ext`): (Q, dQ/dv diagonal, Q_motor, dQ_motor/dq diagonal - a
+    /// (`_q_ext`): (Q, dQ/dv diagonal, `Q_motor`, `dQ_motor/dq` diagonal - a
     /// duty cap's slope).
     ///
     /// A motor's torque is the line `stall u - stall / w0 v`, u the duty
     /// (capped by angle, [`Model::duty_at`]); past the driver's
     /// `torque_limit` it is the limit, with no slope in v or q.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     fn q_ext(
         &self,
         q: &[f64],
@@ -473,7 +481,7 @@ impl Solver {
     /// Each hinge thrust bearing's normal force for the next step
     /// (`_set_thrust`): the axial component of the cords', gravity's and
     /// the loads' force on the body at the committed evaluation `ev`, the
-    /// loads read at the solver's time (THRUST_LAG: the bearing's normal
+    /// loads read at the solver's time (`THRUST_LAG`: the bearing's normal
     /// force is the last committed step's axial pull, not the step's own -
     /// it depends on every cord's tension, and left out of the Jacobian it
     /// cost a Newton iteration a step; lagged, its error is the pull's
@@ -515,7 +523,22 @@ impl Solver {
     /// Everything at the end of a step (`_evaluate`): tensions, forces,
     /// and their derivatives over (q, s).  `geo` reuses an evaluation's
     /// route (the lay's); `first` is the lay's own (no strain rate).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a step's state (q, v, s, lam, ff), its h and t and the reused route: one call's inputs"
+    )]
+    #[expect(
+        clippy::similar_names,
+        reason = "derivatives named by their notation (dp/ds and its kin)"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+    )]
     fn evaluate(
         &mut self,
         q1: &[f64],
@@ -548,7 +571,7 @@ impl Solver {
             let sn = Self::s_nodes(c, gc, s1);
             let l0 = route::rest_lengths(&sn);
             if l0.iter().any(|&l| l <= 0.0) {
-                let lmin = l0.iter().cloned().fold(f64::INFINITY, f64::min);
+                let lmin = l0.iter().copied().fold(f64::INFINITY, f64::min);
                 return Err(Error::Tendon(format!(
                     "tendon {}: a segment's rest length <= 0 ({} m)",
                     c.name,
@@ -781,7 +804,23 @@ impl Solver {
     }
 
     /// The residual R and Jacobian J (row-major) of a step's unknowns x =
-    /// (v_free, s, lam, f) (`_system`); every row in N (or N m).
+    /// (`v_free`, s, lam, f) (`_system`); every row in N (or N m).
+    #[expect(
+        clippy::needless_range_loop,
+        reason = "the index addresses several parallel arrays, as the Python it ports does"
+    )]
+    #[expect(
+        clippy::similar_names,
+        reason = "derivatives named by their notation (db/ds and its kin)"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+    )]
     fn system(&mut self, x: &[f64], ctx: &Ctx) -> Result<(Vec<f64>, Vec<f64>, Eval), Error> {
         let (nq, ns, nst, nfr) = (
             self.model.nq(),
@@ -915,7 +954,7 @@ impl Solver {
         // roundoff gap, g_ref)
         let mmax = m
             .iter()
-            .cloned()
+            .copied()
             .fold(f64::NEG_INFINITY, f64::max)
             .max(1e-12);
         for i in 0..nst {
@@ -1037,10 +1076,10 @@ impl Solver {
         // sliding at its rate, the stop and friction forces as they were).  A node sliding steadily
         // then starts in its sliding state; from rest (v = v0, ds = 0) the semi-smooth Newton
         // thrashed between stick and the two slides, ~6 iterations a step (rung T.1's tackle).
-        let ratio = if self.h_last != 0.0 {
-            h / self.h_last
-        } else {
+        let ratio = if self.h_last == 0.0 {
             0.0
+        } else {
+            h / self.h_last
         };
         let mut x: Vec<f64> = ctx
             .free
@@ -1102,36 +1141,37 @@ impl Solver {
     }
 
     /// One step of h, halved on a Newton failure (`step`).
+    ///
+    /// # Errors
+    ///
+    /// Newton fails at the smallest step the halving allows.
     pub fn step(&mut self, h: f64, depth: usize) -> Result<(), Error> {
         let res = match self.solve(h) {
             Ok(r) => r,
             Err(Error::Tendon(_)) => None,
             Err(e) => return Err(e),
         };
-        match res {
-            Some((ev, ctx)) => {
-                self.commit(ev, ctx, h);
-                Ok(())
+        if let Some((ev, ctx)) = res {
+            self.commit(ev, &ctx, h);
+            Ok(())
+        } else {
+            if depth >= HALVINGS {
+                return Err(Error::Tendon(format!(
+                    "t = {} s: the step does not converge at h = {} s",
+                    involve_scene::json::py_format_g(self.t, 6),
+                    involve_scene::json::py_format_g(h, 3)
+                )));
             }
-            None => {
-                if depth >= HALVINGS {
-                    return Err(Error::Tendon(format!(
-                        "t = {} s: the step does not converge at h = {} s",
-                        involve_scene::json::py_format_g(self.t, 6),
-                        involve_scene::json::py_format_g(h, 3)
-                    )));
-                }
-                self.counters.halvings += 1;
-                self.step(h / 2.0, depth + 1)?;
-                self.step(h / 2.0, depth + 1)
-            }
+            self.counters.halvings += 1;
+            self.step(h / 2.0, depth + 1)?;
+            self.step(h / 2.0, depth + 1)
         }
     }
 
     /// The step's results made the state (`_commit`): the energy accounts
     /// (the step's end values times its increments), the drives' forces,
     /// the predictor's rates, the strains and the branch references.
-    fn commit(&mut self, ev: Eval, ctx: Ctx, h: f64) {
+    fn commit(&mut self, ev: Eval, ctx: &Ctx, h: f64) {
         let nq = self.model.nq();
         let dq: Vec<f64> = (0..nq).map(|i| ev.q1[i] - self.q[i]).collect();
         // the prescribed coordinates' drive force
@@ -1214,8 +1254,12 @@ impl Solver {
         self.last = ev;
     }
 
-    /// Steps of h to t_end, the last one shortened to land on it
+    /// Steps of h to `t_end`, the last one shortened to land on it
     /// (`advance`).
+    ///
+    /// # Errors
+    ///
+    /// A step fails ([`Solver::step`]); the state stays at the last good step.
     pub fn advance(&mut self, t_end: f64) -> Result<(), Error> {
         while self.t < t_end - 1e-12 * t_end.max(1.0) {
             let h = self.model.h.min(t_end - self.t);
@@ -1225,6 +1269,7 @@ impl Solver {
     }
 
     /// The kinetic energy (J), `0.5 sum(m v v)`.
+    #[must_use]
     pub fn kinetic(&self) -> f64 {
         let t: Vec<f64> = self
             .model
@@ -1240,6 +1285,7 @@ impl Solver {
     /// gravity, loads), dissipated at the nodes, in the damping, at the
     /// slides; kinetic, elastic, their start; and the balance in -
     /// (kinetic + elastic - start) - dissipated.
+    #[must_use]
     pub fn energy(&self) -> [f64; 8] {
         let (k, u) = (self.kinetic(), self.last.u);
         let diss = self.e_node + self.e_damp + self.e_slide;
@@ -1260,6 +1306,7 @@ impl Solver {
     /// torque prescribing it), 0 on slides and fixed bodies.  Its
     /// `motor_current` is NaN throughout (the tendon mode has no current
     /// model).  trajectory.npz itself is written from rung R.5 on.
+    #[must_use]
     pub fn motor_torque(&self) -> Vec<f64> {
         let md = &self.model;
         md.bodies
@@ -1272,12 +1319,13 @@ impl Solver {
     }
 
     /// This instant's tendon arrays (`tstate`).
+    #[must_use]
     pub fn tstate(&self) -> TState {
         let ev = &self.last;
         let cat = |f: &dyn Fn(&Seg) -> &Vec<f64>| {
             ev.segs
                 .iter()
-                .flat_map(|s| f(s).iter().cloned())
+                .flat_map(|s| f(s).iter().copied())
                 .collect::<Vec<f64>>()
         };
         TState {
@@ -1292,7 +1340,7 @@ impl Solver {
             theta: ev
                 .geo
                 .iter()
-                .flat_map(|g| g.theta.iter().cloned())
+                .flat_map(|g| g.theta.iter().copied())
                 .collect(),
             wound: ev
                 .geo

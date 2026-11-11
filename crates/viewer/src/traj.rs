@@ -56,6 +56,7 @@ pub enum Field {
 
 impl Field {
     /// The float32 values.
+    #[must_use]
     pub fn f32(&self) -> &[f32] {
         match self {
             Field::F32(v) => v,
@@ -64,6 +65,7 @@ impl Field {
     }
 
     /// The bytes.
+    #[must_use]
     pub fn u8(&self) -> &[u8] {
         match self {
             Field::U8(v) => v,
@@ -74,12 +76,20 @@ impl Field {
 
 /// `read_head`: the meta (parsed) and the time axis (float64) of a
 /// trajectory, reading those two members only, after the version check.
+///
+/// # Errors
+///
+/// The file cannot be read, or is not a trajectory of a version this reader takes.
 pub fn read_head(path: &Path) -> Result<(Json, Vec<f64>), TrajectoryError> {
     read_head_of(&Src::File(path.to_path_buf()), path)
 }
 
 /// [`read_head`] of a trajectory held in memory (a container's member,
 /// rung V.1), `label` naming it in a message.
+///
+/// # Errors
+///
+/// The bytes are not a trajectory of a version this reader takes.
 pub fn read_head_bytes(
     bytes: Arc<Vec<u8>>,
     label: &Path,
@@ -144,6 +154,7 @@ fn check_version(path: &Path, z: &mut Npz) -> Result<(), TrajectoryError> {
 }
 
 /// The length of a JSON list (`len(meta.get(k, []))`), 0 when absent.
+#[must_use]
 pub fn list_len(meta: &Json, k: &str) -> usize {
     match meta.get(k) {
         Some(Json::Array(a)) => a.len(),
@@ -154,11 +165,16 @@ pub fn list_len(meta: &Json, k: &str) -> usize {
 }
 
 /// A JSON number as an integer (`int(x)`), truncating a float.
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "Python's int(x) of a finite float: `as` saturates beyond i64, which no index the meta holds reaches"
+)]
 pub fn json_int(v: Option<&Json>) -> Option<i64> {
     match v? {
         Json::Int(i) => Some(*i),
         Json::Float(x) if x.is_finite() => Some(x.trunc() as i64),
-        Json::Bool(b) => Some(*b as i64),
+        Json::Bool(b) => Some(i64::from(*b)),
         _ => None,
     }
 }
@@ -184,6 +200,10 @@ pub struct TrajectoryView {
 
 impl TrajectoryView {
     /// Opens `path`: its head is read and checked; the fields wait.
+    ///
+    /// # Errors
+    ///
+    /// The file cannot be read, or its head is not a trajectory's.
     pub fn open(path: &Path) -> Result<TrajectoryView, TrajectoryError> {
         TrajectoryView::open_src(Src::File(path.to_path_buf()), path)
     }
@@ -191,6 +211,10 @@ impl TrajectoryView {
     /// Opens a trajectory held in memory (a container's member, rung V.1),
     /// `label` naming it in a message, as [`TrajectoryView::open`] opens a
     /// file.
+    ///
+    /// # Errors
+    ///
+    /// The bytes' head is not a trajectory's.
     pub fn open_bytes(
         bytes: Arc<Vec<u8>>,
         label: &Path,
@@ -198,6 +222,14 @@ impl TrajectoryView {
         TrajectoryView::open_src(Src::Bytes(Shared(bytes)), label)
     }
 
+    #[expect(
+        clippy::cast_sign_loss,
+        reason = "checked non-negative in the pattern; a cable's point index"
+    )]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "checked non-negative in the pattern; a cable's point index"
+    )]
     fn open_src(src: Src, path: &Path) -> Result<TrajectoryView, TrajectoryError> {
         let (meta, t) = read_head_of(&src, path)?;
         let nb = list_len(&meta, "bodies");
@@ -242,12 +274,36 @@ impl TrajectoryView {
 
     /// The display field `k` (`X`, `Q`, `angle`, `x`, `tension`, `ctype`),
     /// loaded and checked on first use.
+    ///
+    /// # Errors
+    ///
+    /// The field is missing, or not of its dtype and shape.
+    #[expect(
+        clippy::cast_sign_loss,
+        reason = "ctype is checked within 0..=255 just above; the positions are stored as the f32 the frames carry"
+    )]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "ctype is checked within 0..=255 just above; the positions are stored as the f32 the frames carry"
+    )]
     pub fn field(&self, k: &'static str) -> Result<Arc<Field>, TrajectoryError> {
-        let mut fields = self.fields.lock().unwrap_or_else(|e| e.into_inner());
+        let mut fields = crate::sync::lock_or_reset(&self.fields, HashMap::clear);
         if let Some(f) = fields.get(k) {
             return Ok(f.clone());
         }
-        let (dt, shape) = field_spec(k, self.nb, self.n).expect("a display field");
+        let (dt, shape) = field_spec(k, self.nb, self.n).ok_or_else(|| {
+            TrajectoryError(format!(
+                "{}: {k} is not a display field",
+                self.path.display()
+            ))
+        })?;
+        let wrong_type = || {
+            TrajectoryError(format!(
+                "{}: field {k} is not {}",
+                self.path.display(),
+                dt.name()
+            ))
+        };
         let mut z = open(&self.src, &self.path)?;
         let a = z
             .array(k)
@@ -259,7 +315,7 @@ impl TrajectoryView {
                 format!(
                     "({})",
                     s.iter()
-                        .map(|x| x.to_string())
+                        .map(std::string::ToString::to_string)
                         .collect::<Vec<_>>()
                         .join(", ")
                 )
@@ -278,7 +334,7 @@ impl TrajectoryView {
             )));
         }
         let f = if k == "ctype" {
-            let v = a.to_i64().expect("int32");
+            let v = a.to_i64().ok_or_else(wrong_type)?;
             if v.iter().any(|&x| !(0..=255).contains(&x)) {
                 return Err(TrajectoryError(format!(
                     "{}: {k} outside 0..255",
@@ -290,7 +346,7 @@ impl TrajectoryView {
             // np.ascontiguousarray(a, dtype=float32): round to nearest
             Field::F32(
                 a.to_f64()
-                    .expect("float64")
+                    .ok_or_else(wrong_type)?
                     .into_iter()
                     .map(|x| x as f32)
                     .collect(),
@@ -304,6 +360,10 @@ impl TrajectoryView {
     /// `tension_range`: the largest segment tension over the run, and each
     /// cable's (segment j of a cable is its particle entry j; the last entry
     /// of each cable is not a segment), as float32 maxima with `initial=0.0`.
+    ///
+    /// # Errors
+    ///
+    /// The tension field cannot be read ([`TrajectoryView::field`]).
     pub fn tension_range(&self) -> Result<(f32, Vec<f32>), TrajectoryError> {
         let t = self.field("tension")?;
         let t = t.f32();

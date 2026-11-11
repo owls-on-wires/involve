@@ -47,12 +47,14 @@ impl SceneError {
     }
 
     /// The same error, said of the scene file `file`.
+    #[must_use]
     pub fn in_file(mut self, file: impl Into<String>) -> Self {
         self.file = Some(file.into());
         self
     }
 
     /// The last part of the field's path: the field's own name.
+    #[must_use]
     pub fn field_name(&self) -> &str {
         let last = self.field.rsplit('.').next().unwrap_or("");
         last.split(['[', '(']).next().unwrap_or(last)
@@ -88,11 +90,13 @@ pub struct Path {
 
 impl Path {
     /// The document itself.
+    #[must_use]
     pub fn root() -> Self {
         Path::default()
     }
 
     /// The field `key` of the object at this path.
+    #[must_use]
     pub fn key(&self, key: &str) -> Path {
         let mut p = self.clone();
         p.parts.push(format!(".{key}"));
@@ -101,6 +105,7 @@ impl Path {
 
     /// Item `i` of the array at this path, labelled with the item's name
     /// when it has one (`bodies[2](drum)`).
+    #[must_use]
     pub fn item(&self, i: usize, label: Option<&str>) -> Path {
         let mut p = self.clone();
         match label {

@@ -26,6 +26,7 @@ pub enum Value {
 impl Value {
     /// The value as events.csv and summary.md print it: a float with
     /// Python's `format(v, ".6g")`, anything else as `str(v)`.
+    #[must_use]
     pub fn text(&self) -> String {
         use involve_scene::json::{py_float_repr, py_format_g};
         match self {
@@ -45,6 +46,7 @@ impl Value {
     }
 
     /// The float, if this is one.
+    #[must_use]
     pub fn as_f64(&self) -> Option<f64> {
         match self {
             Value::Float(x) => Some(*x),
@@ -72,12 +74,14 @@ pub struct Event {
 
 impl Event {
     /// The detail value under `key`.
+    #[must_use]
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.detail.iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }
 
     /// `"/".join(x for x in (cable, body) if x)`: where, as events.csv and
     /// summary.md name it (an empty name counts as absent, as in Python).
+    #[must_use]
     pub fn place(&self) -> String {
         [&self.cable, &self.body]
             .iter()
@@ -89,6 +93,7 @@ impl Event {
 
     /// The detail as `key=value` pairs joined by spaces (events.csv's
     /// `value` column, summary.md's line).
+    #[must_use]
     pub fn values(&self) -> String {
         self.detail
             .iter()

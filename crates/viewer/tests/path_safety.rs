@@ -8,6 +8,13 @@
 //! folder is built here, in a temporary directory, so the test needs no
 //! reference set.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
 #![cfg(unix)]
 
 use std::path::Path;

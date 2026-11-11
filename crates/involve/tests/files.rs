@@ -3,6 +3,14 @@
 //! containers, `pack` / `unpack`, and `serve` / `view` on a file printing
 //! the URL they serve.  The smoke subset's scenes; the fast tier.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -57,6 +65,10 @@ fn refused_scene(d: &Path) -> PathBuf {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn a_run_of_a_container_goes_beside_it_or_where_out_says() {
     let d = tmp("targets");
     let iscene = d.join("stop.iscene");
@@ -337,6 +349,10 @@ fn addr_of(line: &str) -> String {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
 fn serve_and_view_on_a_file_print_the_url_they_serve() {
     let d = tmp("view");
     let iscene = d.join("stop.iscene");

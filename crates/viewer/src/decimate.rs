@@ -6,7 +6,7 @@
 //! **What it must do.**  The meshes it meets are CAD tessellations, up to
 //! 0.3 M faces, made largely of slivers: a 1024-section cylinder's cap
 //! fan, a revolved section's walls.  A collapse rule that refuses any move
-//! leaving a triangle with near-parallel edges (fast_simplification's, tried
+//! leaving a triangle with near-parallel edges (`fast_simplification`'s, tried
 //! first in Python) removes almost nothing from such a mesh.  So nothing
 //! here looks at a triangle's shape: a collapse is refused only if it
 //! would fold a face, or pinch the surface (the link condition), and
@@ -217,6 +217,10 @@ impl Quadric {
 /// The eigen-decomposition of a symmetric 3 x 3 matrix by cyclic Jacobi
 /// rotations: (eigenvalues, eigenvectors as rows).  A fixed sweep count
 /// and order, so it is deterministic; 3 x 3 converges in a few sweeps.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 fn eigen_sym(m: [[f64; 3]; 3]) -> ([f64; 3], [V; 3]) {
     let mut a = m;
     let mut v = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
@@ -238,7 +242,7 @@ fn eigen_sym(m: [[f64; 3]; 3]) -> ([f64; 3], [V; 3]) {
             let c = 1.0 / (t * t + 1.0).sqrt();
             let s = t * c;
             // A <- J^T A J with J the rotation in the (p, q) plane
-            for row in a.iter_mut() {
+            for row in &mut a {
                 let (akp, akq) = (row[p], row[q]);
                 row[p] = c * akp - s * akq;
                 row[q] = s * akp + c * akq;
@@ -249,7 +253,7 @@ fn eigen_sym(m: [[f64; 3]; 3]) -> ([f64; 3], [V; 3]) {
                 a[q][k] = s * rp[k] + c * rq[k];
             }
             // eigenvectors: V <- V J (kept as rows of V^T)
-            for row in v.iter_mut() {
+            for row in &mut v {
                 let vp = row[p];
                 let vq = row[q];
                 row[p] = c * vp - s * vq;
@@ -267,7 +271,7 @@ fn eigen_sym(m: [[f64; 3]; 3]) -> ([f64; 3], [V; 3]) {
 }
 
 /// A heap entry: an edge's collapse cost and the stamps of its two
-/// vertices when it was computed.  Ordered so the BinaryHeap (a max-heap)
+/// vertices when it was computed.  Ordered so the `BinaryHeap` (a max-heap)
 /// pops the least cost first, ties to the lower vertex pair.
 #[derive(Clone, Copy, Debug)]
 struct Entry {
@@ -335,6 +339,14 @@ impl Mesh {
     }
 
     /// The merged vertex's position and the collapse's quadric error.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "IVM1 stores f32: the position rounded to nearest, as NumPy's astype(float32)"
+    )]
     fn place(&self, a: u32, b: u32) -> (f64, V) {
         let q = Quadric::sum(&self.q[a as usize], &self.q[b as usize]);
         let pa = self.pos[a as usize];
@@ -402,15 +414,15 @@ impl Mesh {
             let mut y = [0.0; 3];
             for (j, c) in y.iter_mut().enumerate() {
                 let f = x[j] as f32;
-                let (lo, hi) = if (f as f64) <= x[j] {
+                let (lo, hi) = if f64::from(f) <= x[j] {
                     (f, f.next_up())
                 } else {
                     (f.next_down(), f)
                 };
                 *c = if k >> j & 1 == 0 {
-                    lo as f64
+                    f64::from(lo)
                 } else {
-                    hi as f64
+                    f64::from(hi)
                 };
             }
             let c = q.eval(y);
@@ -423,6 +435,10 @@ impl Mesh {
 
     /// The plane `g . x = d` of positions of the merged vertex that keep
     /// the signed volume (6x, about the origin) of the faces around the edge.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     fn volume_plane(&self, a: u32, b: u32) -> (V, f64) {
         let mut g = [0.0; 3];
         let mut d = 0.0;
@@ -446,7 +462,10 @@ impl Mesh {
                     continue; // vanishes: contributes nothing after
                 }
                 // the corner that moves, and the other two in winding order
-                let k = t.iter().position(|&w| w == a || w == b).expect("a corner");
+                // every face visited here has a or b as a corner
+                let Some(k) = t.iter().position(|&w| w == a || w == b) else {
+                    continue;
+                };
                 let p1 = p[(k + 1) % 3];
                 let p2 = p[(k + 2) % 3];
                 g = add(g, cross(p1, p2));
@@ -457,6 +476,10 @@ impl Mesh {
 
     /// Whether collapsing a-b to x keeps every surviving face the right
     /// way up and the surface manifold.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     fn valid(&self, a: u32, b: u32, x: V) -> bool {
         // the link condition
         let na = self.neighbours(a);
@@ -530,6 +553,10 @@ impl Mesh {
     /// around the edge within `limit` of a face the collapse leaves, and the
     /// merged vertex and the new faces' centroids within `limit` of the mesh
     /// as written.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     fn within_bound(&self, a: u32, b: u32, x: V, limit: f64) -> bool {
         let region = self.region(a, b);
         let mut new: Vec<[V; 3]> = Vec::with_capacity(region.len());
@@ -580,6 +607,10 @@ impl Mesh {
 
     /// Collapses b into a at x, the tracked points of the faces around the
     /// edge reassigned to the nearest face around the merged vertex.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     fn collapse_tracked(&mut self, a: u32, b: u32, x: V) {
         let mut moved: Vec<u32> = Vec::new();
         for f in self.region(a, b) {
@@ -630,7 +661,7 @@ impl Mesh {
                     }
                 }
             } else {
-                for w in self.tri[fu].iter_mut() {
+                for w in &mut self.tri[fu] {
                     if *w == b {
                         *w = a;
                     }
@@ -668,6 +699,7 @@ impl Mesh {
 
 /// The mesh at no more than `budget` faces (see the module docs).  Faces
 /// of no area in the input (a repeated corner) are dropped first.
+#[must_use]
 pub fn decimate(
     verts: &[[f32; 3]],
     faces: &[[u32; 3]],
@@ -677,6 +709,19 @@ pub fn decimate(
 }
 
 /// [`decimate`] with its choices given.
+#[must_use]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+)]
 pub fn decimate_with(
     verts: &[[f32; 3]],
     faces: &[[u32; 3]],
@@ -686,7 +731,7 @@ pub fn decimate_with(
     let nv = verts.len();
     let pos: Vec<V> = verts
         .iter()
-        .map(|v| [v[0] as f64, v[1] as f64, v[2] as f64])
+        .map(|v| [f64::from(v[0]), f64::from(v[1]), f64::from(v[2])])
         .collect();
     let mut m = Mesh {
         pos,
@@ -707,8 +752,8 @@ pub fn decimate_with(
         f32_step: verts
             .iter()
             .flat_map(|v| v.iter())
-            .fold(0.0f64, |m, c| m.max((*c as f64).abs()))
-            * f32::EPSILON as f64,
+            .fold(0.0f64, |m, c| m.max(f64::from(*c).abs()))
+            * f64::from(f32::EPSILON),
     };
     m.faces_left = m.face_alive.iter().filter(|&&a| a).count();
     // planes, area-weighted; edges and their face counts for the boundary
@@ -807,8 +852,12 @@ pub fn decimate_with(
             // checks refused (their neighbourhood may have changed since).
             if let Some(least) = over.peek().map(|o| o.cost) {
                 bound = (bound * opt.bound_growth).max(least);
-                while over.peek().is_some_and(|o| o.cost <= bound) {
-                    let o = over.pop().expect("peeked");
+                while let Some(top) = over.peek_mut() {
+                    if top.cost > bound {
+                        break;
+                    }
+                    let o = std::collections::binary_heap::PeekMut::pop(top);
+
                     if m.vert_alive[o.a as usize] && m.vert_alive[o.b as usize] {
                         heap.push(m.entry(o.a, o.b).0);
                     }
@@ -914,6 +963,18 @@ mod tests {
 
     /// A closed cylinder of `n` sections: two cap fans of slivers and a wall
     /// of long thin quads (the capstan sample's kind of mesh).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a test mesh of a few hundred sides"
+    )]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a test mesh of a few hundred sides"
+    )]
     fn cylinder(n: usize, r: f32, h: f32) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
         let mut v = vec![[0.0, 0.0, 0.0], [0.0, 0.0, h]];
         for k in 0..n {

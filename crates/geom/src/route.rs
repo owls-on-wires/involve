@@ -79,6 +79,10 @@ impl Circle {
     /// `_compile`'s frame of a wrap or drum: the axis made unit, `e1` the
     /// `ref` with its axial part removed and made unit (or `_perp(axis)`
     /// without one), `e2 = axis x e1`.
+    ///
+    /// # Errors
+    ///
+    /// A zero axis, or a `ref` along the axis.
     pub fn new(
         point: V3,
         axis: V3,
@@ -131,7 +135,7 @@ pub enum NodeGeom {
     Via {
         /// Body frame.
         p: V3,
-        /// Unit, body frame: the way the cord passes through (route_fold's).
+        /// Unit, body frame: the way the cord passes through (`route_fold`'s).
         normal: Option<V3>,
         /// Whole turns round the body there (a capstan anchor).
         turns: i64,
@@ -164,6 +168,7 @@ pub struct RouteNode {
 
 impl RouteNode {
     /// A wrap or drum node's circle.
+    #[must_use]
     pub fn circle(&self) -> Option<&Circle> {
         match &self.geom {
             NodeGeom::Wrap { circle, .. } | NodeGeom::Drum { circle, .. } => Some(circle),
@@ -173,12 +178,14 @@ impl RouteNode {
 
     /// Whether it is a wrap or a drum (a curved node: its points are found
     /// by the tangent iteration).
+    #[must_use]
     pub fn curved(&self) -> bool {
         self.circle().is_some()
     }
 }
 
 /// `_compile`'s drum fields: `cz = pitch / 2 pi`, `xs = hypot(r, cz)`.
+#[must_use]
 pub fn winding(radius: f64, pitch: f64, anchor: f64, z: f64, wound: f64) -> Winding {
     let cz = pitch / TAU;
     Winding {
@@ -307,7 +314,7 @@ pub struct CableGeometry {
     /// Each segment's length (m): its span and its wraps' arcs to their
     /// markers.
     pub ell: Vec<f64>,
-    /// d(ell_j)/dq, K rows of nq, row-major.
+    /// `d(ell_j)/dq`, K rows of nq, row-major.
     pub g: Vec<f64>,
     /// The q-dependent part of each segment's rest length, d/dq (a drum
     /// segment's `-xs dpsi/dq`), K rows of nq.
@@ -335,17 +342,20 @@ pub struct CableGeometry {
 
 impl CableGeometry {
     /// Segment j's row of `g`.
+    #[must_use]
     pub fn g_row(&self, j: usize) -> &[f64] {
         &self.g[j * self.nq..(j + 1) * self.nq]
     }
 
     /// Segment j's row of `dl0`.
+    #[must_use]
     pub fn dl0_row(&self, j: usize) -> &[f64] {
         &self.dl0[j * self.nq..(j + 1) * self.nq]
     }
 
     /// `_commit_refs` for this cable: each wrap's (tin, dth, tm) and each
     /// drum's psi from this evaluation, to be the next evaluations' branch.
+    #[must_use]
     pub fn commit_refs(&self, nodes: &[RouteNode]) -> Refs {
         nodes
             .iter()
@@ -369,6 +379,15 @@ impl CableGeometry {
 /// themselves (re-chosen on every pass of the tangent iteration) and
 /// written to `nref`; otherwise `nref` holds the committed branch, which
 /// the evaluation does not move.
+///
+/// # Panics
+///
+/// When `init` is false and `nref` holds no wrap branch: a caller's bug
+/// ([`cable_geometry`] inits every node first, and a node's kind is fixed).
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "counts, indices and whole turns far below 2^53: exact in f64"
+)]
 pub fn wrap(
     r: f64,
     turns: i64,
@@ -397,6 +416,11 @@ pub fn wrap(
             tm: tin + d / 2.0,
         });
     }
+    #[expect(
+        clippy::panic,
+        reason = "cable_geometry inits every node's branch on its first call and a node's kind \
+                  never changes: a missing or foreign branch is a caller's bug (# Panics)"
+    )]
     let Some(Branch::Wrap {
         t: t_ref,
         d: d_ref,
@@ -441,6 +465,15 @@ pub fn wrap(
 /// c, a, e1, e2 are the circle in the world): psi, the take-off point (in =
 /// out), the helix tangent X' and grad psi.  At `init` the turn is the one
 /// nearest `anchor + wound`; otherwise the committed psi in `nref`.
+///
+/// # Panics
+///
+/// When `init` is false and `nref` holds no drum branch: a caller's bug
+/// ([`cable_geometry`] inits every node first, and a node's kind is fixed).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 pub fn drum(
     r: f64,
     wd: &Winding,
@@ -459,6 +492,11 @@ pub fn drum(
     if init {
         *nref = Some(Branch::Drum(near(psi, wd.psi_a + wd.wound0)));
     }
+    #[expect(
+        clippy::panic,
+        reason = "cable_geometry inits every node's branch on its first call and a node's kind \
+                  never changes: a missing or foreign branch is a caller's bug (# Panics)"
+    )]
     let Some(Branch::Drum(pref)) = *nref else {
         panic!("a drum evaluated without its branch (init first)");
     };
@@ -492,6 +530,19 @@ pub fn drum(
 /// (None: start from the centres).  Where the iteration starts changes
 /// nothing but the last bits: it stops when no tangent point moves by
 /// `TANGENT_TOL` in a pass, or after `TANGENT_MAX` passes.
+#[must_use]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "counts, indices and whole turns far below 2^53: exact in f64"
+)]
 pub fn cable_geometry(
     nodes: &[RouteNode],
     frames: &[Frame],
@@ -572,6 +623,10 @@ pub fn cable_geometry(
                         change = py_max(change, v);
                     }
                 }
+                #[expect(
+                    clippy::unreachable,
+                    reason = "`curved` holds exactly the wrap and drum nodes (RouteNode::curved)"
+                )]
                 _ => unreachable!(),
             }
         }
@@ -713,6 +768,7 @@ pub fn cable_geometry(
 /// (K - 1 of them); a start drum's is its wound length at the laid strain,
 /// `wound / (1 + eps_w)`, and a plain start's 0; an end drum's is
 /// `S_tot - wound / (1 + eps_w)`, a plain end's the lay's `s_end`.
+#[must_use]
 pub fn s_nodes(
     inner: &[f64],
     start_drum: Option<(f64, f64)>,
@@ -735,12 +791,14 @@ pub fn s_nodes(
 
 /// The segments' rest lengths from the nodes' material coordinates,
 /// `L0_j = s_(j+1) - s_j` (`np.diff`).
+#[must_use]
 pub fn rest_lengths(sn: &[f64]) -> Vec<f64> {
     sn.windows(2).map(|p| p[1] - p[0]).collect()
 }
 
-/// d(L0_j)/d(inner_i): +1 where node i + 1 ends segment j, -1 where it
+/// `d(L0_j)/d(inner_i)`: +1 where node i + 1 ends segment j, -1 where it
 /// starts it (`_evaluate`'s dPds pattern before its factor `kk lam`).
+#[must_use]
 pub fn rest_length_ds(j: usize, i: usize) -> f64 {
     if i == j {
         1.0
@@ -751,17 +809,17 @@ pub fn rest_length_ds(j: usize, i: usize) -> f64 {
     }
 }
 
-/// d(L0_j)/dq: a drum segment's `dl0` row over `1 + eps_w`, the wound cord
+/// `d(L0_j)/dq`: a drum segment's `dl0` row over `1 + eps_w`, the wound cord
 /// leaving at its laid strain (`_evaluate`'s `dL0[d["j"]] /= 1.0 + eps_w`);
 /// zero for every other segment.
+#[must_use]
 pub fn rest_length_dq(geo: &CableGeometry, eps_w: &[(usize, f64)]) -> Vec<f64> {
     let mut out = geo.dl0.clone();
     for d in &geo.drums {
         let ew = eps_w
             .iter()
             .find(|(k, _)| *k == d.k)
-            .map(|(_, e)| *e)
-            .unwrap_or(0.0);
+            .map_or(0.0, |(_, e)| *e);
         for v in &mut out[d.j * geo.nq..(d.j + 1) * geo.nq] {
             *v /= 1.0 + ew;
         }

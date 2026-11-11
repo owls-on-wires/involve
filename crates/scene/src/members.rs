@@ -22,6 +22,10 @@ pub trait Members: Send + Sync {
     fn has(&self, name: &str) -> bool;
     /// The bytes of the member `name`, or why they could not be read
     /// (the message names the container and the member).
+    ///
+    /// # Errors
+    ///
+    /// The member is missing or cannot be read; the message names the container and the member.
     fn read(&self, name: &str) -> Result<Vec<u8>, String>;
 }
 
@@ -33,6 +37,7 @@ pub struct MemberSource(pub Arc<dyn Members>);
 
 impl MemberSource {
     /// A member as a message names it: `container[member]`.
+    #[must_use]
     pub fn label(&self, name: &str) -> String {
         format!("{}[{name}]", self.0.label())
     }

@@ -9,6 +9,14 @@
 //! a stop and a tendon, which the malformed-scene suite breaks field by
 //! field.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 mod common;
 
 use involve_scene::json::{self, DumpOptions, Json, py_float_repr};
@@ -38,6 +46,14 @@ fn float_text_is_python_repr() {
 }
 
 #[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn stl_as_trimesh_loads_it() {
     let want = json::loads(&fixture("stl_expected.json")).unwrap();
     let Json::Object(cases) = want else { panic!() };
@@ -79,6 +95,10 @@ fn stl_as_trimesh_loads_it() {
 }
 
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 fn small_scenes_written_as_python_writes_them() {
     for name in [
         "v1_empty",
@@ -115,6 +135,10 @@ fn small_scenes_written_as_python_writes_them() {
 }
 
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 fn a_python_scene_round_trips_and_reads_typed() {
     let text = fixture("stop_scene.json");
     let mut s = Scene::parse(&text, None).unwrap();
@@ -348,7 +372,7 @@ fn malformed_bodies() {
     refused(
         |d| {
             *at(d, &["drives"]) =
-                j("[{\"body\": \"B\", \"type\": \"angle\", \"angle\": [[0, 1, 2]]}]")
+                j("[{\"body\": \"B\", \"type\": \"angle\", \"angle\": [[0, 1, 2]]}]");
         },
         "drives[0](B).angle[0]",
         "[[t, angle], ...]",
@@ -356,6 +380,10 @@ fn malformed_bodies() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test, its checks in the order its derivation makes them"
+)]
 fn malformed_guides_and_stops() {
     fn path(k: &str) -> impl Fn(&mut Json) -> &mut Json + '_ {
         move |d| at(d, &["bodies", "0", "guides", "0", k])
@@ -386,7 +414,7 @@ fn malformed_guides_and_stops() {
             *at(d, &["bodies", "0", "guides", "0"]) = j(
                 r#"{"kind": "face", "name": "land", "point": [0, 0, 0], "normal": [0, 0, 1], "radius_out": 0.01}"#,
             );
-            *path(k)(d) = j(v)
+            *path(k)(d) = j(v);
         }
     };
     refused(
@@ -410,7 +438,7 @@ fn malformed_guides_and_stops() {
             *at(d, &["bodies", "0", "guides", "0"]) = j(
                 r#"{"kind": "helix", "name": "g", "axis": [0, 0, 1], "radius": 0.01,
             "groove_radius": 0.02, "z0": 0, "z1": 0.01, "pitch": 0.001, "extent": 1.0}"#,
-            )
+            );
         },
         "guides[0](g)",
         "0 < groove_radius < radius",
@@ -418,7 +446,7 @@ fn malformed_guides_and_stops() {
     refused(
         |d| {
             *at(d, &["bodies", "0", "guides", "0"]) =
-                j(r#"{"kind": "cylinder", "name": "g", "axis": [0, 0, 1], "z0": 0, "z1": 1}"#)
+                j(r#"{"kind": "cylinder", "name": "g", "axis": [0, 0, 1], "z0": 0, "z1": 1}"#);
         },
         "guides[0](g).radius",
         "missing",
@@ -428,7 +456,7 @@ fn malformed_guides_and_stops() {
             *at(d, &["bodies", "0", "guides", "0"]) = j(
                 r#"{"kind": "rim", "name": "g", "axis": [0, 0, 1], "radius": 0.001,
             "surface": {"type": "plane", "point": [0, 0, 0], "normal": [1, 0, 0]}}"#,
-            )
+            );
         },
         "guides[0](g).surface.normal",
         "a plane the hole crosses",
@@ -476,7 +504,7 @@ fn malformed_guides_and_stops() {
     refused(
         |d| {
             *at(d, &["scenario", "loads"]) =
-                j(r#"[{"body": "B", "point": null, "force": [[0, 1, 2, 3]]}]"#)
+                j(r#"[{"body": "B", "point": null, "force": [[0, 1, 2, 3]]}]"#);
         },
         "scenario.loads[0](B).point",
         "left out for its default",
@@ -484,12 +512,16 @@ fn malformed_guides_and_stops() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test, its checks in the order its derivation makes them"
+)]
 fn malformed_tendons() {
     let c = |k: &[&str]| -> Vec<String> {
         ["tendons", "cables", "0"]
             .iter()
             .chain(k)
-            .map(|s| s.to_string())
+            .map(std::string::ToString::to_string)
             .collect()
     };
     let set = |k: &[&str], v: &str| {
@@ -554,7 +586,7 @@ fn malformed_tendons() {
     refused(
         |d| {
             remove(d, &["tendons", "cables", "0", "slack"]);
-            set(&["pretension"], "[1.0, 2.0]")(d)
+            set(&["pretension"], "[1.0, 2.0]")(d);
         },
         "cables[0](tether).pretension",
         "each of the route's 1 segments",
@@ -657,6 +689,10 @@ fn malformed_tendons() {
 }
 
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 fn tendons_read_typed() {
     let mut d = j(&fixture("stop_scene.json"));
     *at(&mut d, &["tendons", "cables", "0", "nodes"]) = j(r#"[

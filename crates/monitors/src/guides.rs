@@ -153,6 +153,11 @@ fn span(s: Span) -> (f64, f64) {
 
 /// `compile_guide(g)`'s record of a guide the scene has read (its checks
 /// made there).
+#[must_use]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
 pub fn compile(g: &Guide) -> Compiled {
     let mut out = Compiled {
         code: Code::Cyl,
@@ -341,6 +346,7 @@ pub fn compile(g: &Guide) -> Compiled {
 
 /// `curvature_radius(G)`: the guide's least radius of curvature (m; inf
 /// for a plane or a straight sharp edge).
+#[must_use]
 pub fn curvature_radius(g: &Compiled) -> f64 {
     match g.code {
         Code::Cyl => {
@@ -373,6 +379,14 @@ fn gemv(x: V3, v: V3) -> f64 {
 }
 
 /// `max(n0, int(math.ceil(x)) + 1)`.
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap"
+)]
 fn count(x: f64, n0: i64) -> usize {
     (x.ceil() as i64 + 1).max(n0) as usize
 }
@@ -385,6 +399,10 @@ fn radial(a: f64, e1: V3, e2: V3) -> V3 {
 /// The angles a closed or open range is sampled at: `a0 + arange(n) span
 /// / n` round a whole turn (`full_by`, the turn's own width for an
 /// annulus), else `a0 + linspace(0, span, n_open)`.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "counts, indices and whole turns far below 2^53: exact in f64"
+)]
 fn angles(a0: f64, span: f64, n: usize, full_by: f64, n_open: usize) -> Vec<f64> {
     if span >= FULL {
         (0..n).map(|i| a0 + i as f64 * full_by / n as f64).collect()
@@ -396,12 +414,13 @@ fn angles(a0: f64, span: f64, n: usize, full_by: f64, n_open: usize) -> Vec<f64>
     }
 }
 
-/// Why a guide cannot be sampled (`sample`'s ValueError).
+/// Why a guide cannot be sampled (`sample`'s `ValueError`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SampleError(pub String);
 
 /// `rim_curve(G, a)`: the rim's points at hole angles `a`, and whether
 /// each is valid (the hole's line meets the cylinder).
+#[must_use]
 pub fn rim_curve(g: &Compiled, a: &[f64]) -> Vec<(V3, bool)> {
     a.iter()
         .map(|&ai| {
@@ -431,6 +450,26 @@ pub fn rim_curve(g: &Compiled, a: &[f64]) -> Vec<(V3, bool)> {
 /// than `step` along either of its directions (a helix: `along` along its
 /// groove when given), and the patch's outward normal at each (NaN where
 /// it has none).
+///
+/// # Errors
+///
+/// An aperture (annulus) with no outer radius: an unbounded patch cannot be sampled.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap"
+)]
 pub fn sample(
     g: &Compiled,
     step: f64,

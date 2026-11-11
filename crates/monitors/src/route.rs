@@ -92,6 +92,10 @@ impl RouteMonitor {
     /// The monitor of a run of `sc`: every body's mesh loaded (its own
     /// frame) when the scene's `route_check` is on (the default), a body
     /// whose mesh file is missing skipped, as `os.path.exists` skips it.
+    ///
+    /// # Errors
+    ///
+    /// A body's mesh file that exists but does not read.
     pub fn new(sc: &involve_scene::Scene) -> Result<RouteMonitor, MonitorError> {
         let mut meshes = Vec::new();
         let route_check = sc.tendons.as_ref().is_none_or(|t| t.settings.route_check);
@@ -117,7 +121,10 @@ impl RouteMonitor {
         })
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "an event's key, state and fields; a struct would have this one use"
+    )]
     fn fire(
         &mut self,
         key: Key,
@@ -151,6 +158,14 @@ impl RouteMonitor {
     /// new.  The spans against the meshes every `route_interval` s of the
     /// run (every frame when 0), at its first frame and, with `last`, its
     /// last.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+    )]
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "counts and indices written into an event or a reply: far below i64::MAX"
+    )]
     pub fn check(&mut self, sol: &Solver, route_interval: f64, last: bool) -> usize {
         let new0 = self.events.len();
         let md = &sol.model;
@@ -294,6 +309,30 @@ impl RouteMonitor {
     /// its node), and each interval left inside is sampled at half a cord
     /// radius for its depth: the distance to the nearest face, or "more
     /// than 4 cord radii" (inf) where none is that near.
+    #[expect(
+        clippy::float_cmp,
+        reason = "the interval ends are the clamped 0 and 1 themselves, set and not computed"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+    )]
+    #[expect(
+        clippy::cast_sign_loss,
+        reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap; segment indices far below i64::MAX"
+    )]
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap; segment indices far below i64::MAX"
+    )]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a sample count from ceil or round: `as` saturates and the max floors it; its size is V.4's cap; segment indices far below i64::MAX"
+    )]
     fn through(&mut self, sol: &Solver) {
         struct Row<'a> {
             cable: &'a str,

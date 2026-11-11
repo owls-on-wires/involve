@@ -45,6 +45,11 @@ pub enum How {
 /// `-J^-1 R` for the n x n row-major Jacobian `j` and residual `r`, by LU,
 /// or the least-norm solution of `J dx = -R` when a pivot is under
 /// `SINGULAR_PIVOT` times the largest (`_newton_dir`).
+///
+/// # Errors
+///
+/// No direction: the LU marks `j` singular and the least-norm solve fails
+/// (a Jacobian or residual not finite, or the SVD not converging).
 pub fn newton_dir(j: &[f64], r: &[f64]) -> Result<(Vec<f64>, How), NoDirection> {
     let n = r.len();
     debug_assert_eq!(j.len(), n * n);
@@ -68,10 +73,14 @@ pub fn newton_dir(j: &[f64], r: &[f64]) -> Result<(Vec<f64>, How), NoDirection> 
 }
 
 /// The LU solve, or None when the factor marks the matrix singular
-/// (SINGULAR_PIVOT) or holds anything not finite (`np.all(np.isfinite(lu))`).
+/// (`SINGULAR_PIVOT`) or holds anything not finite (`np.all(np.isfinite(lu))`).
 /// The factor and the solve are `openblas::getrf` / `getrs`: SciPy's own
 /// arithmetic, to the bit (rung R.6), so the pivot ratio read and the
 /// direction returned are the reference's.
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+)]
 fn lu_solve(mut lu: Vec<f64>, b: &[f64]) -> Option<Vec<f64>> {
     let n = b.len();
     let mut ipiv = vec![0usize; n];
@@ -95,6 +104,10 @@ fn lu_solve(mut lu: Vec<f64>, b: &[f64]) -> Option<Vec<f64>> {
 
 /// `np.linalg.lstsq(A, b, rcond=None)[0]`: the minimum-norm least-squares
 /// solution, singular values at or under `eps max(m, n) s_max` dropped.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "counts, indices and whole turns far below 2^53: exact in f64"
+)]
 fn least_norm(a: DMatrix<f64>, b: &DVector<f64>) -> Result<Vec<f64>, NoDirection> {
     if a.iter().any(|v| !v.is_finite()) || b.iter().any(|v| !v.is_finite()) {
         return Err(NoDirection(
@@ -103,14 +116,14 @@ fn least_norm(a: DMatrix<f64>, b: &DVector<f64>) -> Result<Vec<f64>, NoDirection
     }
     let n = a.nrows().max(a.ncols());
     let svd = a.svd(true, true);
-    let smax = svd.singular_values.iter().cloned().fold(0.0f64, f64::max);
+    let smax = svd.singular_values.iter().copied().fold(0.0f64, f64::max);
     let cut = f64::EPSILON * n as f64 * smax;
     // SVD::solve keeps the singular values strictly greater than its eps;
     // LAPACK's gelsd zeroes those <= rcond s_max: the same set
     let x = svd
         .solve(b, cut)
         .map_err(|e| NoDirection(format!("SVD solve failed: {e}")))?;
-    Ok(x.iter().cloned().collect())
+    Ok(x.iter().copied().collect())
 }
 
 #[cfg(test)]

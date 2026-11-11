@@ -28,8 +28,13 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
     if s.is_empty() { None } else { Some(s) }
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "a build script fails by panicking: cargo prints the message and stops the build"
+)]
 fn main() {
     println!("cargo:rerun-if-env-changed=INVOLVE_GIT_COMMIT");
+
     let dir =
         PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
     let commit = match std::env::var("INVOLVE_GIT_COMMIT") {

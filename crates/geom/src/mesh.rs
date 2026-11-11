@@ -8,17 +8,17 @@
 //! The mesh is in whatever frame its vertices are given in (the tendon mode
 //! queries each body's mesh in the body's own frame).  Its faces are wound
 //! outward: a mesh whose signed volume is negative is turned inside out
-//! first (each face reversed), as MeshQuery does, and every sign is read
+//! first (each face reversed), as `MeshQuery` does, and every sign is read
 //! against that winding.  A signed distance is positive outside.
 //!
-//! **Equal to MeshQuery, answer for answer.**  Python finds a point's
+//! **Equal to `MeshQuery`, answer for answer.**  Python finds a point's
 //! candidate faces with a k-d tree of the small faces' centres (every face
 //! whose centre is within `reach + r_small`, `r_small` the largest small
 //! face's bounding radius) and the big faces' boxes (every face whose box,
 //! grown by `reach`, holds the point); the answer is the nearest
 //! candidate, a tie to the lowest face index.  A point with no face within
 //! reach can still have candidates, and then its answer is the nearest of
-//! them, not the nearest face of the mesh: that is part of what MeshQuery
+//! them, not the nearest face of the mesh: that is part of what `MeshQuery`
 //! returns (a caller compares the distance with its reach), so the port
 //! keeps the very same candidate rule and finds the nearest candidate by a
 //! bounding-volume hierarchy over the faces' boxes, pruning only what
@@ -129,6 +129,14 @@ fn np_min(a: f64, b: f64) -> f64 {
 /// `pseudo_normals(V, F)`: each face's seven unit feature normals, summed
 /// in Python's order (`np.add.at` over the faces, vertex slots a b c in
 /// turn; edges ab of every face, then ac, then bc).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+)]
 fn pseudo_normals(v: &[V3], f: &[[u32; 3]]) -> Vec<[V3; 7]> {
     let fnorm: Vec<V3> = f
         .iter()
@@ -202,6 +210,11 @@ fn pseudo_normals(v: &[V3], f: &[[u32; 3]]) -> Vec<[V3; 7]> {
 /// Collision Detection 5.1.5, the regions tested in Python's order): the
 /// closest point and its feature, 0 1 2 the vertices a b c, 3 4 5 the edges
 /// ab ac bc, 6 the face.
+#[must_use]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 pub fn closest_on_triangle(p: V3, a: V3, b: V3, c: V3) -> (V3, usize) {
     let (ab, ac, ap) = (sub(b, a), sub(c, a), sub(p, a));
     let d1 = dot_ein(ab, ap);
@@ -246,6 +259,11 @@ pub fn closest_on_triangle(p: V3, a: V3, b: V3, c: V3) -> (V3, usize) {
 /// [0, 1]; a crossing exactly on an edge may count for both faces sharing
 /// it).
 #[inline]
+#[must_use]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 pub fn segment_triangle(o: V3, dirn: V3, t: &[V3; 3], eps: f64) -> Option<f64> {
     let e1 = sub(t[1], t[0]);
     let e2 = sub(t[2], t[0]);
@@ -276,6 +294,11 @@ impl MeshQuery {
     /// `MeshQuery(vertices, faces)`: the outward winding, the pseudo-normals,
     /// the faces' boxes and radii, the small / big split at 4 x the median
     /// radius, and the hierarchy.
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+    )]
     pub fn new(vertices: Vec<V3>, faces: Vec<[u32; 3]>) -> MeshQuery {
         let v = vertices;
         let vol: Vec<f64> = faces
@@ -364,11 +387,16 @@ impl MeshQuery {
 
     /// The mesh as `MeshQuery.from_trimesh(tm)` makes it from a loaded STL's
     /// arrays.
+    #[must_use]
     pub fn from_arrays(vertices: &[[f64; 3]], faces: &[[u32; 3]]) -> MeshQuery {
         MeshQuery::new(vertices.to_vec(), faces.to_vec())
     }
 
     // -- the hierarchy -------------------------------------------------------------------
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+    )]
     fn build(&mut self) {
         let n = self.faces.len();
         self.order = (0..n as u32).collect();
@@ -381,6 +409,10 @@ impl MeshQuery {
         self.order = order;
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+    )]
     fn build_node(&mut self, idx: &mut [u32], start: usize) -> u32 {
         let mut lo = [f64::INFINITY; 3];
         let mut hi = [f64::NEG_INFINITY; 3];
@@ -449,11 +481,12 @@ impl MeshQuery {
         s.sqrt()
     }
 
-    /// Whether face f is one of MeshQuery's candidates for p at `reach`: a
+    /// Whether face f is one of `MeshQuery`'s candidates for p at `reach`: a
     /// small face whose centre is within `reach + r_small` (cKDTree's test,
     /// the squared distance summed in order against the squared radius), a
     /// big face whose box grown by `reach` holds p.
     #[inline]
+    #[must_use]
     pub fn is_candidate(&self, f: u32, p: V3, reach: f64) -> bool {
         let f = f as usize;
         if self.is_small[f] {
@@ -477,6 +510,7 @@ impl MeshQuery {
 
     /// `MeshQuery.candidates` for one point: every candidate face, in
     /// increasing order.
+    #[must_use]
     pub fn candidates(&self, p: V3, reach: f64) -> Vec<u32> {
         let mut out = Vec::new();
         if self.nodes.is_empty() {
@@ -507,6 +541,11 @@ impl MeshQuery {
     /// `MeshQuery.query` for one point: the nearest of its candidates at
     /// `reach` (a tie to the lowest face index), as a signed distance, the
     /// closest point, the outward direction and the face.
+    #[must_use]
+    #[expect(
+        clippy::float_cmp,
+        reason = "equal distances compare exactly: the tie goes to the lower face, as the Python's argmin"
+    )]
     pub fn nearest(&self, p: V3, reach: f64) -> Nearest {
         let none = Nearest {
             sd: f64::INFINITY,
@@ -562,8 +601,7 @@ impl MeshQuery {
             }
         }
         match (best, nan) {
-            (Some((_, f, c, feat)), _) => self.answer(p, f, c, feat),
-            (None, Some((f, c, feat))) => self.answer(p, f, c, feat),
+            (Some((_, f, c, feat)), _) | (None, Some((f, c, feat))) => self.answer(p, f, c, feat),
             (None, None) => none,
         }
     }
@@ -571,6 +609,10 @@ impl MeshQuery {
     /// The answer for p on face f at its closest point c (feature `feat`):
     /// the signed distance by the feature's pseudo-normal, the outward
     /// direction.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     fn answer(&self, p: V3, f: u32, c: V3, feat: usize) -> Nearest {
         let dv = sub(p, c);
         let d = norm(dv);
@@ -585,16 +627,21 @@ impl MeshQuery {
             sd: d * side,
             cp: c,
             u,
-            face: f as i64,
+            face: i64::from(f),
         }
     }
 
     /// `MeshQuery.query(P, reach, pairs)` for one point whose candidate
     /// faces are given (a caller's own candidate rule, as
-    /// `check._FacePoints` gives guides_on_mesh): the nearest of `faces`
+    /// `check._FacePoints` gives `guides_on_mesh`): the nearest of `faces`
     /// whatever its distance, a tie to the lowest face index (a NaN
     /// distance, a degenerate face's, only when no other is finite), or no
     /// answer (+inf, face -1) when `faces` is empty.
+    #[must_use]
+    #[expect(
+        clippy::float_cmp,
+        reason = "equal distances compare exactly: the tie goes to the lower face, as the Python's argmin"
+    )]
     pub fn nearest_of(&self, p: V3, faces: &[u32]) -> Nearest {
         let mut best: Option<(f64, u32, V3, usize)> = None;
         let mut nan: Option<(u32, V3, usize)> = None;
@@ -611,8 +658,7 @@ impl MeshQuery {
             }
         }
         match (best, nan) {
-            (Some((_, f, c, feat)), _) => self.answer(p, f, c, feat),
-            (None, Some((f, c, feat))) => self.answer(p, f, c, feat),
+            (Some((_, f, c, feat)), _) | (None, Some((f, c, feat))) => self.answer(p, f, c, feat),
             (None, None) => Nearest {
                 sd: f64::INFINITY,
                 cp: [f64::NAN; 3],
@@ -626,6 +672,11 @@ impl MeshQuery {
     /// at most `dist` grown by a part in 1e9 for the rounding), in
     /// increasing order: a superset of the faces with a point within
     /// `dist`.
+    #[must_use]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
     pub fn faces_within(&self, p: V3, dist: f64) -> Vec<u32> {
         let mut out = Vec::new();
         if self.nodes.is_empty() {
@@ -660,6 +711,7 @@ impl MeshQuery {
     }
 
     /// `MeshQuery.query(P, reach)` over points.
+    #[must_use]
     pub fn query(&self, pts: &[V3], reach: f64) -> Vec<Nearest> {
         pts.iter().map(|&p| self.nearest(p, reach)).collect()
     }
@@ -693,6 +745,7 @@ impl MeshQuery {
 
     /// `MeshQuery.segment_hits(P0, P1)`: every (segment, face, t) where
     /// segment i, P0[i] -> P1[i], crosses a face, by segment and then face.
+    #[must_use]
     pub fn segment_hits(&self, p0: &[V3], p1: &[V3]) -> Vec<Hit> {
         let mut out = Vec::new();
         let mut faces = Vec::new();
@@ -713,6 +766,19 @@ impl MeshQuery {
     /// on its own, t mapped back along the whole segment (the pieces'
     /// arithmetic, and so their t, are Python's).  A crossing exactly at a
     /// piece's end can be counted twice, as in Python.
+    #[must_use]
+    #[expect(
+        clippy::cast_sign_loss,
+        reason = "a segment's piece count: ceil of a finite length over a positive piece, at least 1; exact in f64"
+    )]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a segment's piece count: ceil of a finite length over a positive piece, at least 1; exact in f64"
+    )]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a segment's piece count: ceil of a finite length over a positive piece, at least 1; exact in f64"
+    )]
     pub fn segment_hits_chunked(&self, p0: &[V3], p1: &[V3]) -> Vec<Hit> {
         let piece = 2.0 * py_max(self.r_small, 1e-9);
         let mut out = Vec::new();
@@ -741,6 +807,7 @@ impl MeshQuery {
     /// `MeshQuery.contains(P)`: inside by the parity of the faces a ray from
     /// the point crosses (`RAY_DIR`, twice the box's diagonal plus a metre
     /// long), every crossing counted.
+    #[must_use]
     pub fn contains(&self, pts: &[V3]) -> Vec<bool> {
         let d = div(RAY_DIR, norm(RAY_DIR));
         let far = norm(sub(self.bbox.1, self.bbox.0)) * 2.0 + 1.0;
@@ -800,7 +867,7 @@ fn median(x: &[f64]) -> f64 {
     if n % 2 == 1 {
         s[n / 2]
     } else {
-        (s[n / 2 - 1] + s[n / 2]) / 2.0
+        f64::midpoint(s[n / 2 - 1], s[n / 2])
     }
 }
 
@@ -808,6 +875,10 @@ fn median(x: &[f64]) -> f64 {
 /// a slab test with the box grown by `SLAB_PAD` and t by 1e-9 at either
 /// end, so rounding never drops a face that is crossed.
 #[inline]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 fn slab(o: V3, dirn: V3, lo: V3, hi: V3) -> bool {
     let (mut t0, mut t1) = (-1e-9f64, 1.0f64 + 1e-9);
     for k in 0..3 {

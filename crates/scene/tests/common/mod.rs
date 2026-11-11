@@ -4,7 +4,10 @@
 //! `involve-testkit`'s 60-line implementation keeps the tests free of a
 //! crate for it).
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test binary uses its own share of these helpers"
+)]
 
 use std::path::{Path, PathBuf};
 

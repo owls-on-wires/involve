@@ -24,7 +24,7 @@
 //! names and bytes: a fixed member order, every member dated 1980-01-01
 //! 00:00 (the zip epoch, as the npz writer dates its members), the same
 //! Unix permissions (0644) and system, deflate at a fixed level through
-//! miniz_oxide, no extra fields and no comment.  Packing twice gives the
+//! `miniz_oxide`, no extra fields and no comment.  Packing twice gives the
 //! same sha256.
 //!
 //! **Reading** never extracts to disk: the members are read through the zip
@@ -68,7 +68,7 @@ pub const MESHES: &str = "meshes/";
 pub const RUN_FILES: [&str; 4] = ["trajectory.npz", "tendon.npz", "events.csv", "summary.md"];
 /// A refusal's two files, in the order they are packed.
 pub const REFUSAL_FILES: [&str; 2] = ["events.csv", "summary.md"];
-/// The deflate level every member is written at (miniz_oxide's default;
+/// The deflate level every member is written at (`miniz_oxide`'s default;
 /// fixed here so a later default cannot change a packed file's bytes).
 pub const DEFLATE_LEVEL: i64 = 6;
 
@@ -83,6 +83,7 @@ pub enum Format {
 
 impl Format {
     /// The manifest's `format` and the file's extension: `iscene`, `isim`.
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Format::Scene => "iscene",
@@ -91,6 +92,7 @@ impl Format {
     }
 
     /// The format a file's extension names, if it names one.
+    #[must_use]
     pub fn of_path(p: &Path) -> Option<Format> {
         match p.extension()?.to_str()? {
             "iscene" => Some(Format::Scene),
@@ -109,6 +111,7 @@ impl Format {
 }
 
 /// Whether a path names a container by its extension (`.iscene`, `.isim`).
+#[must_use]
 pub fn is_container(p: &Path) -> bool {
     Format::of_path(p).is_some()
 }
@@ -148,6 +151,7 @@ pub struct Manifest {
 
 impl Manifest {
     /// A manifest this program writes.
+    #[must_use]
     pub fn new(format: Format, name: &str, refused: bool) -> Manifest {
         Manifest {
             format,
@@ -160,6 +164,7 @@ impl Manifest {
 
     /// Its bytes: the scene writer's JSON (`indent=1`), keys in the order
     /// documented, a newline at the end.
+    #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut kv = vec![
             ("format".to_string(), Json::Str(self.format.name().into())),
@@ -178,6 +183,11 @@ impl Manifest {
     /// Reads a manifest's bytes (`file` names the container in a message).
     /// The version is checked before anything else the manifest holds, so
     /// a newer layout is refused by its version whatever else changed.
+    ///
+    /// # Errors
+    ///
+    /// Not JSON, an unknown or missing field, another format, or a version this involve does not
+    /// read (a newer one named as such).
     pub fn parse(bytes: &[u8], file: &str) -> Result<Manifest, ContainerError> {
         let at = format!("{file}[{MANIFEST}]");
         let Ok(text) = std::str::from_utf8(bytes) else {
@@ -263,6 +273,7 @@ impl Manifest {
 
     /// The members the format needs besides the manifest, the scene and its
     /// meshes: a run's four files, a refusal's two, or none.
+    #[must_use]
     pub fn outputs(&self) -> &'static [&'static str] {
         match (self.format, self.refused) {
             (Format::Scene, _) => &[],
@@ -276,6 +287,10 @@ impl Manifest {
 /// separated, no empty, `.` or `..` component, no backslash, NUL or `:`
 /// (a drive, or an alternate stream, on Windows) - a name that, joined to
 /// the folder it is unpacked into, stays inside it on every platform.  The error says what is wrong.
+///
+/// # Errors
+///
+/// The name breaks one of the rules above; the message says which.
 pub fn check_member_name(name: &str) -> Result<(), String> {
     if name.is_empty() {
         return Err("an empty member name".into());
@@ -341,13 +356,17 @@ impl std::fmt::Debug for Container {
         f.debug_struct("Container")
             .field("path", &self.path)
             .field("manifest", &self.manifest)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
 /// The member names of the zip at `path`, from its directory alone (no
 /// member read, nothing checked): what the viewer's index needs to list a
 /// container (whether an `.isim` holds a trajectory) without opening it.
+///
+/// # Errors
+///
+/// The file cannot be read or is not a zip.
 pub fn member_names(path: &Path) -> Result<Vec<String>, ContainerError> {
     let file = path.display().to_string();
     let f = std::fs::File::open(path).map_err(|e| ContainerError(format!("{file}: {e}")))?;
@@ -356,7 +375,11 @@ pub fn member_names(path: &Path) -> Result<Vec<String>, ContainerError> {
             "{file}: not an Involve container (not a zip file: {e})"
         ))
     })?;
-    Ok(zip.file_names().flatten().map(|n| n.into_owned()).collect())
+    Ok(zip
+        .file_names()
+        .flatten()
+        .map(std::borrow::Cow::into_owned)
+        .collect())
 }
 
 /// The largest buffer reserved up front for a member: a member's size in
@@ -392,6 +415,10 @@ impl Container {
     /// of refusals): the zip's directory, the manifest, the scene's mesh
     /// references and the member list.  Nothing but the manifest and
     /// `scene.json` is read.
+    ///
+    /// # Errors
+    ///
+    /// Any of the refusals in the module docs; the message names the file and the member.
     pub fn open(path: impl AsRef<Path>) -> Result<Arc<Container>, ContainerError> {
         let path = path.as_ref();
         let file = path.display().to_string();
@@ -414,11 +441,12 @@ impl Container {
             names.push(n);
         }
         if names.first().map(String::as_str) != Some(MANIFEST) {
-            return fail(match names.iter().any(|n| n == MANIFEST) {
-                true => format!(
+            return fail(if names.iter().any(|n| n == MANIFEST) {
+                format!(
                     "{file}: {MANIFEST} is not the first member (an Involve container starts with it)"
-                ),
-                false => format!("{file}: not an Involve container (no {MANIFEST} member)"),
+                )
+            } else {
+                format!("{file}: not an Involve container (no {MANIFEST} member)")
             });
         }
         let manifest = Manifest::parse(&read_member(&mut zip, MANIFEST, &file)?, &file)?;
@@ -520,17 +548,39 @@ impl Container {
     }
 
     /// The bytes of the member `name`, read into memory.
+    ///
+    /// # Errors
+    ///
+    /// No such member, or it cannot be read or is not its directory's size.
     pub fn read(&self, name: &str) -> Result<Vec<u8>, ContainerError> {
         let file = self.path.display().to_string();
         if !self.has(name) {
             return fail(format!("{file}: no member {name}"));
         }
-        let mut z = self.zip.lock().unwrap_or_else(|e| e.into_inner());
+        let mut z = match self.zip.lock() {
+            Ok(z) => z,
+            // a panic elsewhere while this was held (the viewer catches
+            // one at its handler boundary): the style guide bars using what
+            // it left, so the archive is opened afresh
+            Err(poisoned) => {
+                let mut z = poisoned.into_inner();
+                *z = std::fs::File::open(&self.path)
+                    .map_err(|e| e.to_string())
+                    .and_then(|f| zip::ZipArchive::new(f).map_err(|e| e.to_string()))
+                    .map_err(|e| ContainerError(format!("{file}: {e}")))?;
+                self.zip.clear_poison();
+                z
+            }
+        };
         read_member(&mut z, name, &file)
     }
 
     /// The scene, read from `scene.json` (`Scene::parse`, its path the
     /// container's), its meshes the container's members.
+    ///
+    /// # Errors
+    ///
+    /// `scene.json` cannot be read, is not UTF-8, or is not a valid scene (the field named).
     pub fn scene(self: &Arc<Self>) -> Result<Scene, ContainerError> {
         let bytes = self.read(SCENE)?;
         let at = self.label(SCENE);
@@ -545,6 +595,10 @@ impl Container {
     /// The scene's members (`scene.json` and its meshes, sorted), as they
     /// are, for a container made from this one (`involve run x.iscene`
     /// writes them into `x.isim` unchanged).
+    ///
+    /// # Errors
+    ///
+    /// A member cannot be read.
     pub fn scene_members(&self) -> Result<Vec<(String, Vec<u8>)>, ContainerError> {
         let mut out = vec![(SCENE.to_string(), self.read(SCENE)?)];
         let mut meshes = self.meshes.clone();
@@ -557,6 +611,10 @@ impl Container {
     }
 
     /// Every member's bytes in the file's order.
+    ///
+    /// # Errors
+    ///
+    /// A member cannot be read.
     pub fn all_members(&self) -> Result<Vec<(String, Vec<u8>)>, ContainerError> {
         self.names
             .iter()
@@ -580,6 +638,10 @@ impl Members for Container {
 }
 
 /// The zip bytes of `members` (the module docs' deterministic layout).
+///
+/// # Errors
+///
+/// The zip writer fails (it writes to memory: a member over zip's limits).
 pub fn to_bytes(members: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ContainerError> {
     let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let opts = zip::write::SimpleFileOptions::default()
@@ -600,6 +662,10 @@ pub fn to_bytes(members: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ContainerError
 
 /// Writes `members` to `path`: whole, to a temporary name beside it, then
 /// renamed, so a reader never sees half a file.
+///
+/// # Errors
+///
+/// The bytes cannot be made, or the file cannot be written or renamed (the path named).
 pub fn write(path: &Path, members: &[(String, Vec<u8>)]) -> Result<(), ContainerError> {
     let bytes = to_bytes(members)?;
     let shown = path.display();
@@ -622,6 +688,10 @@ pub fn write(path: &Path, members: &[(String, Vec<u8>)]) -> Result<(), Container
 /// (`scene.json` first, then the meshes), then the outputs in the format's
 /// order.  `outputs` are (name, bytes), a run's four files or a refusal's
 /// two; any other set is refused.
+///
+/// # Errors
+///
+/// `outputs` is neither a run's four files nor a refusal's two.
 pub fn sim_members(
     name: &str,
     scene: Vec<(String, Vec<u8>)>,
@@ -659,6 +729,7 @@ pub fn sim_members(
 }
 
 /// The members of an `.iscene`: its manifest and the scene's members.
+#[must_use]
 pub fn scene_container_members(
     name: &str,
     scene: Vec<(String, Vec<u8>)>,
@@ -674,6 +745,14 @@ pub fn scene_container_members(
 /// The scene file a folder holds: `scene.json`, else its only scene file
 /// (a `.json` whose first 256 bytes hold the `"involve_scene"` key, as the
 /// viewer's index finds them; `expected.json` and hidden files aside).
+///
+/// # Errors
+///
+/// The folder cannot be read, or holds no scene file or more than one.
+#[expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "the names are the formats' own, in lower case as the Python engine matched them"
+)]
 pub fn find_scene(dir: &Path) -> Result<PathBuf, ContainerError> {
     let shown = dir.display();
     let direct = dir.join(SCENE);
@@ -716,6 +795,7 @@ pub fn find_scene(dir: &Path) -> Result<PathBuf, ContainerError> {
 
 /// Whether a file is a scene: its first 256 bytes hold `"involve_scene"`
 /// (the scene writer writes the version key first).
+#[must_use]
 pub fn is_scene_file(p: &Path) -> bool {
     let Ok(f) = std::fs::File::open(p) else {
         return false;
@@ -729,6 +809,7 @@ pub fn is_scene_file(p: &Path) -> bool {
 
 /// The name a scene is given when packed: the scene file's stem, or, for a
 /// file named `scene.json`, the folder it is in.
+#[must_use]
 pub fn default_name(scene_file: &Path) -> String {
     let stem = scene_file
         .file_stem()
@@ -749,6 +830,10 @@ pub fn default_name(scene_file: &Path) -> String {
 /// `mesh` rewritten to its member) and each mesh file's bytes as
 /// `meshes/<name>`, sorted (the module docs' naming rule).  The scene must
 /// load (`Scene::load`), and every mesh it names must be a file.
+///
+/// # Errors
+///
+/// The scene does not load, or a mesh it names is not a readable file.
 pub fn scene_members_of_file(scene_file: &Path) -> Result<Vec<(String, Vec<u8>)>, ContainerError> {
     let shown = scene_file.display().to_string();
     let sc = Scene::load(scene_file).map_err(|e| ContainerError(e.to_string()))?;
@@ -784,16 +869,15 @@ pub fn scene_members_of_file(scene_file: &Path) -> Result<Vec<(String, Vec<u8>)>
             ));
         }
         let real = std::fs::canonicalize(&file).unwrap_or_else(|_| file.clone());
-        let member = match by_file.iter().find(|(p, _)| *p == real) {
-            Some((_, m)) => m.clone(),
-            None => {
-                let m = member_for(&file, &by_file);
-                let bytes = std::fs::read(&file)
-                    .map_err(|e| ContainerError(format!("{}: {e}", file.display())))?;
-                by_file.push((real, m.clone()));
-                meshes.push((m.clone(), bytes));
-                m
-            }
+        let member = if let Some((_, m)) = by_file.iter().find(|(p, _)| *p == real) {
+            m.clone()
+        } else {
+            let m = member_for(&file, &by_file);
+            let bytes = std::fs::read(&file)
+                .map_err(|e| ContainerError(format!("{}: {e}", file.display())))?;
+            by_file.push((real, m.clone()));
+            meshes.push((m.clone(), bytes));
+            m
         };
         *mesh = member;
     }
@@ -819,8 +903,7 @@ fn dumped(doc: &Json) -> Vec<u8> {
 fn member_for(file: &Path, taken: &[(PathBuf, String)]) -> String {
     let fname = file
         .file_name()
-        .map(|f| f.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "mesh.stl".into());
+        .map_or_else(|| "mesh.stl".into(), |f| f.to_string_lossy().into_owned());
     // a name a member may hold on every platform
     let fname: String = fname
         .chars()
@@ -846,7 +929,8 @@ fn member_for(file: &Path, taken: &[(PathBuf, String)]) -> String {
         Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
         _ => (fname.clone(), String::new()),
     };
-    (2..)
+    // taken.len() + 1 candidates: one of them is free
+    (2..=taken.len() + 2)
         .map(|k| format!("{MESHES}{stem}-{k}{ext}"))
         .find(|m| !used(m))
         .unwrap_or(first)
@@ -872,6 +956,15 @@ pub struct Packed {
 /// The name is `name` when given, else the `name` of an `involve.json` in
 /// the scene's folder (a folder an unpacked container left, so unpacking
 /// and packing again gives the same bytes), else [`default_name`].
+///
+/// # Errors
+///
+/// The scene does not load, an output is missing, or `OUT` cannot be written; the message names the
+/// file.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a zip member's u64 size: every release target is 64-bit, where usize holds it"
+)]
 pub fn pack(src: &Path, out: &Path, name: Option<&str>) -> Result<Packed, ContainerError> {
     let Some(format) = Format::of_path(out) else {
         return fail(format!(
@@ -945,6 +1038,10 @@ fn unpacked_name(folder: &Path) -> Option<String> {
 /// included).  The container is checked first ([`Container::open`]), so
 /// no member name can leave `DIR`; `DIR` must not exist or be empty.
 /// Returns the members written.
+///
+/// # Errors
+///
+/// The container is refused, `DIR` is not empty, or a member cannot be written.
 pub fn unpack(file: &Path, dir: &Path) -> Result<Vec<String>, ContainerError> {
     let c = Container::open(file)?;
     let shown = dir.display();

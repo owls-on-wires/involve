@@ -40,6 +40,17 @@ publish = false
 missing_docs = "deny"
 unsafe_code = "forbid"
 
+[workspace.lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+wildcard_imports = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+allow_attributes_without_reason = "deny"
+
 [workspace.dependencies]
 involve-scene = { path = "crates/scene" }
 involve-geom = { path = "crates/geom" }

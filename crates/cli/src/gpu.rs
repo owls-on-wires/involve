@@ -64,6 +64,7 @@ pub enum Probe {
 
 impl Probe {
     /// The one line `involve version` prints after "gpu: ".
+    #[must_use]
     pub fn line(&self) -> String {
         match self {
             Probe::Adapter {
@@ -90,6 +91,7 @@ pub const NO_PROBE: &str = "this static build has no GPU probe: a statically lin
 
 /// The probe of a build without the `gpu` feature: always none, saying why.
 #[cfg(not(feature = "gpu"))]
+#[must_use]
 pub fn probe() -> Probe {
     Probe::None {
         reason: NO_PROBE.into(),
@@ -99,6 +101,7 @@ pub fn probe() -> Probe {
 /// The probe on the backends Involve is built with (Vulkan, Metal, DX12),
 /// bounded by [`PROBE_TIMEOUT`].
 #[cfg(feature = "gpu")]
+#[must_use]
 pub fn probe() -> Probe {
     probe_with(
         wgpu::Backends::VULKAN | wgpu::Backends::METAL | wgpu::Backends::DX12,
@@ -111,6 +114,7 @@ pub fn probe() -> Probe {
 /// its message, a hang longer than `timeout` "none" (the thread is left to
 /// the process's exit).
 #[cfg(feature = "gpu")]
+#[must_use]
 pub fn probe_with(backends: wgpu::Backends, timeout: Duration) -> Probe {
     let (tx, rx) = mpsc::channel();
     let spawned = thread::Builder::new()
@@ -131,7 +135,11 @@ pub fn probe_with(backends: wgpu::Backends, timeout: Duration) -> Probe {
             let msg = panic
                 .downcast_ref::<String>()
                 .cloned()
-                .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
+                .or_else(|| {
+                    panic
+                        .downcast_ref::<&str>()
+                        .map(std::string::ToString::to_string)
+                })
                 .unwrap_or_else(|| "a panic".to_string());
             Probe::None {
                 reason: format!("the driver probe failed: {msg}"),
@@ -167,7 +175,7 @@ fn find_adapter(backends: wgpu::Backends) -> Probe {
             let driver = [i.driver.trim(), i.driver_info.trim()]
                 .iter()
                 .filter(|s| !s.is_empty())
-                .cloned()
+                .copied()
                 .collect::<Vec<_>>();
             Probe::Adapter {
                 name: i.name,

@@ -15,6 +15,14 @@
 //! test is skipped.  A scene that is not the one the oracle describes (its
 //! size or modification time) fails.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 use std::path::PathBuf;
 
 use involve_monitors::check::{guides_on_mesh_warned, particles, path_invalid};
@@ -32,12 +40,15 @@ fn oracle() -> Option<(PathBuf, Json)> {
     Some((root.clone(), loads(&t).expect("the oracle's index.json")))
 }
 
-/// sum_i bits_i * (i * 0x9E3779B97F4A7C15 + 1) mod 2^64 (the oracle's digest).
+/// `sum_i` `bits_i` * (i * 0x9E3779B97F4A7C15 + 1) mod 2^64 (the oracle's digest).
 fn digest(v: impl IntoIterator<Item = f64>) -> u64 {
     v.into_iter().enumerate().fold(0u64, |acc, (i, x)| {
         acc.wrapping_add(
-            x.to_bits()
-                .wrapping_mul((i as u64).wrapping_mul(0x9e3779b97f4a7c15).wrapping_add(1)),
+            x.to_bits().wrapping_mul(
+                (i as u64)
+                    .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                    .wrapping_add(1),
+            ),
         )
     })
 }
@@ -47,6 +58,22 @@ fn want_u64(j: &Json, k: &str) -> u64 {
 }
 
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
     let Some((root, ix)) = oracle() else { return };
     let Some(Json::Array(scenes)) = ix.get("scenes") else {
@@ -190,7 +217,9 @@ fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
                         ev.place(),
                         format!(
                             "guide={}",
-                            ev.get("guide").map(|v| v.text()).unwrap_or_default()
+                            ev.get("guide")
+                                .map(involve_monitors::Value::text)
+                                .unwrap_or_default()
                         ),
                     );
                     assert!(

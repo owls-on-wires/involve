@@ -34,4 +34,5 @@ pub mod npz;
 pub mod paths;
 pub mod py;
 pub mod server;
+mod sync;
 pub mod traj;

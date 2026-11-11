@@ -47,6 +47,7 @@ const INDEX_FILE: &str = "index-rs.json";
 const INDEX_VERSION: i64 = 1;
 
 /// Whether `path` is a scene file (`is_scene_file`).
+#[must_use]
 pub fn is_scene_file(path: &Path) -> bool {
     use std::io::Read;
     let Ok(f) = std::fs::File::open(path) else {
@@ -60,6 +61,11 @@ pub fn is_scene_file(path: &Path) -> bool {
 }
 
 /// The scene files among a folder's file names, sorted (`scene_files`).
+#[must_use]
+#[expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "the names are the formats' own, in lower case as the Python engine matched them"
+)]
 pub fn scene_files(folder: &Path, names: &[String]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = names
         .iter()
@@ -82,6 +88,7 @@ pub enum Kind {
 
 impl Kind {
     /// Its name in the listing.
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Kind::Trajectory => "trajectory",
@@ -113,6 +120,7 @@ pub struct Run {
 
 impl Run {
     /// The file's path under the root.
+    #[must_use]
     pub fn rel(&self) -> String {
         crate::paths::relpath(&self.path, &self.base)
     }
@@ -120,6 +128,7 @@ impl Run {
     /// Where a container's scene would be if it were unpacked beside it
     /// (`<the container without its extension>/scene.json`): the path its
     /// listing and summary give as `scene`.
+    #[must_use]
     pub fn unpacked_scene(&self) -> PathBuf {
         self.path.with_extension("").join(involve_container::SCENE)
     }
@@ -127,6 +136,7 @@ impl Run {
     /// Its name in the listing: the folder under the root, and for a scene
     /// not named scene.json, `folder:stem`; for a container, its path under
     /// the root without the extension (the folder it unpacks to).
+    #[must_use]
     pub fn name(&self) -> String {
         if self.container {
             return crate::paths::relpath(&self.path.with_extension(""), &self.base);
@@ -146,7 +156,7 @@ impl Run {
 
 fn sig(p: &Path) -> std::io::Result<[i128; 2]> {
     let m = std::fs::metadata(p)?;
-    Ok([m.len() as i128, crate::meshes::mtime_ns(&m)])
+    Ok([i128::from(m.len()), crate::meshes::mtime_ns(&m)])
 }
 
 /// A run's details as last read: (the files' mtimes they were read at, the
@@ -165,7 +175,7 @@ pub struct Index {
 }
 
 /// Python's `os.walk` (top-down, not following links to folders) over one
-/// root, with the index's pruning: hidden folders and SKIP_DIRS are not
+/// root, with the index's pruning: hidden folders and `SKIP_DIRS` are not
 /// entered, the others in name order.  Calls `visit(folder, file names)`.
 fn walk(folder: &Path, visit: &mut dyn FnMut(&Path, &[String])) {
     let Ok(rd) = std::fs::read_dir(folder) else {
@@ -199,6 +209,7 @@ fn walk(folder: &Path, visit: &mut dyn FnMut(&Path, &[String])) {
 impl Index {
     /// An index over `roots` (made real paths), its details cache read
     /// from `cache_dir` when there is one.
+    #[must_use]
     pub fn new(roots: &[PathBuf], cache_dir: Option<PathBuf>) -> Index {
         let mut ix = Index {
             roots: roots.iter().map(|r| real(r)).collect(),
@@ -209,6 +220,15 @@ impl Index {
         };
         ix.load_cache();
         ix
+    }
+
+    /// The index made afresh over the same roots and walked again: what a
+    /// mutex poisoned by a panicking request holds is not trusted
+    /// (`crate::sync`).
+    pub(crate) fn reset(&mut self) {
+        let roots = std::mem::take(&mut self.roots);
+        *self = Index::new(&roots, self.cache_dir.take());
+        self.scan();
     }
 
     /// Walks the roots for runs (`scan`): in each folder a trajectory.npz,
@@ -271,10 +291,13 @@ impl Index {
     /// indexed (a run finished since the last walk).  Malformed ids,
     /// traversal included, are refused before any lookup.  `Ok(None)` is
     /// "no such run".
+    ///
+    /// # Errors
+    ///
+    /// A malformed id (traversal included).
     pub fn get(&mut self, rid: &str) -> Result<Option<Run>, Refused> {
-        let (head, rel) = match rid.split_once('/') {
-            Some((h, r)) => (h, r),
-            None => return Err(Refused(format!("bad run id {}", crate::py::str_repr(rid)))),
+        let Some((head, rel)) = rid.split_once('/') else {
+            return Err(Refused(format!("bad run id {}", crate::py::str_repr(rid))));
         };
         if head.is_empty() || !head.chars().all(|c| c.is_ascii_digit()) {
             return Err(Refused(format!("bad run id {}", crate::py::str_repr(rid))));
@@ -288,6 +311,10 @@ impl Index {
 
     /// A run's details (`details`), from the cache when its files have
     /// not changed.
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "counts and indices written into an event or a reply: far below i64::MAX"
+    )]
     fn details(&mut self, run: &Run) -> Result<Vec<(String, Json)>, String> {
         if run.container {
             return self.container_details(run);
@@ -330,6 +357,10 @@ impl Index {
     /// trajectory's head and the scene's light details read from its
     /// members, the events counted in its events.csv; cached on the
     /// container's size and mtime (its members cannot change apart).
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "counts and indices written into an event or a reply: far below i64::MAX"
+    )]
     fn container_details(&mut self, run: &Run) -> Result<Vec<(String, Json)>, String> {
         let mut s: Vec<i128> = sig(&run.path)
             .map_err(|e| format!("FileNotFoundError: {e}"))?
@@ -355,8 +386,7 @@ impl Index {
             let dur = sd
                 .into_iter()
                 .find(|(k, _)| k == "scenario_duration")
-                .map(|(_, v)| v)
-                .unwrap_or(Json::Null);
+                .map_or(Json::Null, |(_, v)| v);
             vec![
                 ("scene".into(), Json::Str(text(&scene))),
                 ("bodies".into(), Json::Int(list_len(&meta, "bodies") as i64)),
@@ -394,6 +424,10 @@ impl Index {
         Ok(d)
     }
 
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "counts and indices written into an event or a reply: far below i64::MAX"
+    )]
     fn trajectory_details(&self, run: &Run) -> Result<Vec<(String, Json)>, String> {
         let (meta, t) =
             read_head(&run.path).map_err(|TrajectoryError(e)| format!("TrajectoryError: {e}"))?;
@@ -428,8 +462,7 @@ impl Index {
             let dur = sd
                 .into_iter()
                 .find(|(k, _)| k == "scenario_duration")
-                .map(|(_, v)| v)
-                .unwrap_or(Json::Null);
+                .map_or(Json::Null, |(_, v)| v);
             d.push(("scenario_duration".into(), dur));
         }
         Ok(d)
@@ -487,7 +520,7 @@ impl Index {
                 Some(Json::Array(a)) => a
                     .iter()
                     .map(|x| match x {
-                        Json::Int(i) => Some(*i as i128),
+                        Json::Int(i) => Some(i128::from(*i)),
                         Json::BigInt(s) => s.parse().ok(),
                         _ => None,
                     })
@@ -528,7 +561,10 @@ impl Index {
             ("version".into(), Json::Int(INDEX_VERSION)),
             ("runs".into(), Json::Object(runs)),
         ]);
-        let _ = std::fs::create_dir_all(self.cache_dir.as_ref().expect("a cache folder"));
+        if let Some(dir) = &self.cache_dir {
+            let _ = std::fs::create_dir_all(dir);
+        }
+
         let tmp = p.with_extension(format!("{}.tmp", std::process::id()));
         if std::fs::write(&tmp, dumps(&doc, &DumpOptions::compact())).is_ok() {
             let _ = std::fs::rename(&tmp, &p);
@@ -574,6 +610,10 @@ fn scene_details(path: &Path) -> Result<Vec<(String, Json)>, String> {
 
 /// [`scene_details`] of a scene's bytes, `path` the scene's (for a
 /// container's, where it would be unpacked).
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "counts and indices written into an event or a reply: far below i64::MAX"
+)]
 fn scene_details_of(raw: &[u8], path: &Path) -> Result<Vec<(String, Json)>, String> {
     let txt = String::from_utf8(raw.to_vec()).map_err(|e| format!("JSONDecodeError: {e}"))?;
     let d = loads(&txt).map_err(|e| format!("JSONDecodeError: {e}"))?;
@@ -614,6 +654,14 @@ fn count_rows_of(b: &[u8]) -> usize {
 /// root (a scene elsewhere is not read: its meshes could not be served).
 /// The meta is read when not given, and a trajectory this reader refuses
 /// is the error.
+///
+/// # Errors
+///
+/// The trajectory's head cannot be read.
+#[expect(
+    clippy::similar_names,
+    reason = "named (the scene the meta names) beside names (the files in the folder)"
+)]
 pub fn scene_of(
     roots: &[PathBuf],
     run: &Run,
@@ -623,12 +671,11 @@ pub fn scene_of(
         return Ok(Some(run.path.clone()));
     }
     let owned;
-    let meta = match meta {
-        Some(m) => m,
-        None => {
-            owned = read_head(&run.path)?.0;
-            &owned
-        }
+    let meta = if let Some(m) = meta {
+        m
+    } else {
+        owned = read_head(&run.path)?.0;
+        &owned
     };
     let named = match meta.get("scene") {
         Some(Json::Str(s)) => s.clone(),

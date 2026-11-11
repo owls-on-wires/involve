@@ -11,6 +11,7 @@ use include_dir::{Dir, include_dir};
 static APP: Dir<'static> = include_dir!("$OUT_DIR/app");
 
 /// Whether the binary carries the app (else `/` is the placeholder page).
+#[must_use]
 pub fn built() -> bool {
     APP.get_file("index.html").is_some()
 }
@@ -22,6 +23,11 @@ pub const PLACEHOLDER: &str = "<!doctype html><meta charset=utf-8><title>Involve
 
 /// A file of the app: (bytes, content type, cache header if any) for a
 /// request path (`/` and a folder are their index.html).
+#[must_use]
+#[expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "the names are the formats' own, in lower case as the Python engine matched them"
+)]
 pub fn get(path: &str) -> Option<(&'static [u8], &'static str, Option<&'static str>)> {
     let rel = path.trim_start_matches('/');
     if rel.split('/').any(|p| p == ".." || p == ".") || rel.contains('\\') || rel.contains('\0') {
@@ -43,8 +49,9 @@ pub fn get(path: &str) -> Option<(&'static [u8], &'static str, Option<&'static s
     Some((f.contents(), content_type(&rel), cache))
 }
 
-/// The content type Starlette's FileResponse gives a file (Python's
+/// The content type Starlette's `FileResponse` gives a file (Python's
 /// `mimetypes`, `; charset=utf-8` on text types).
+#[must_use]
 pub fn content_type(name: &str) -> &'static str {
     let ext = name
         .rsplit_once('.')
@@ -54,8 +61,7 @@ pub fn content_type(name: &str) -> &'static str {
         "html" | "htm" => "text/html; charset=utf-8",
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
-        "json" => "application/json",
-        "map" => "application/json",
+        "json" | "map" => "application/json",
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "ico" => "image/vnd.microsoft.icon",
@@ -70,11 +76,12 @@ pub fn content_type(name: &str) -> &'static str {
 
 /// A strong validator for a file (its FNV-1a 64 hash): what Starlette's
 /// `etag` is for, a browser revalidating the never-cached page.
+#[must_use]
 pub fn etag(bytes: &[u8]) -> String {
-    let mut h: u64 = 0xcbf29ce484222325;
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for &b in bytes {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x100000001b3);
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
     }
     format!("\"{h:016x}\"")
 }

@@ -10,7 +10,7 @@
 //! ref`; without a `ref`, from `guides.default_ref(axis)` (world x made
 //! perpendicular to the axis, or world y for an axis within 26 deg of x).
 //!
-//! The defaults below are compile_guide's: `point` the origin, an angle
+//! The defaults below are `compile_guide`'s: `point` the origin, an angle
 //! range the whole turn (`a0` 0, `a1` 2 pi), `phase` 0, `hand` +1 (any
 //! value's sign; 0 counts as +1), `radius_in` 0, `radius_out` unbounded
 //! (absent, null or 0).  A guide may carry fields the tendon mode does not
@@ -45,7 +45,7 @@ pub struct Guide {
 }
 
 /// An angle range [a0, a1] about an axis (rad); a1 >= a0, and a range of a
-/// turn or more is the whole turn (compile_guide's `_span`).
+/// turn or more is the whole turn (`compile_guide`'s `_span`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Span {
     /// Where the range starts (rad).
@@ -96,7 +96,7 @@ pub enum Shape {
     },
     /// `edge` with `radius_major` 0: a straight fillet, the cylinder of
     /// `radius_minor` round the line point + h axis, h in [z0, z1], over `b`
-    /// about it from `ref` (radius_minor 0: the sharp edge, a segment).
+    /// about it from `ref` (`radius_minor` 0: the sharp edge, a segment).
     Fillet {
         /// The edge's line.
         axis: [f64; 3],
@@ -113,7 +113,7 @@ pub enum Shape {
     },
     /// `helix`: a drum's groove, contact from inside the tube of
     /// `groove_radius` round the cutter's centre line point + z axis +
-    /// radius e_r(phase + hand 2 pi (z - z0) / pitch), z in [z0, z1], the
+    /// radius `e_r(phase + hand 2 pi (z - z0) / pitch)`, z in [z0, z1], the
     /// part within `extent` of the inward radial.
     Helix {
         /// The drum's axis.
@@ -122,7 +122,7 @@ pub enum Shape {
         reference: Option<[f64; 3]>,
         /// The centre line's radius from the axis (m).
         radius: f64,
-        /// The groove tube's radius (m), 0 < groove_radius < radius.
+        /// The groove tube's radius (m), 0 < `groove_radius` < radius.
         groove_radius: f64,
         /// The axial range start (m).
         z0: f64,
@@ -232,6 +232,7 @@ pub enum RimSurface {
 
 impl Guide {
     /// The guide's kind as the scene names it.
+    #[must_use]
     pub fn kind(&self) -> &'static str {
         match &self.shape {
             Shape::Cylinder { inside: false, .. } => "cylinder",
@@ -245,11 +246,13 @@ impl Guide {
     }
 
     /// True for a `face` guide (a stop's faces must be).
+    #[must_use]
     pub fn is_face(&self) -> bool {
         self.kind() == "face"
     }
 
     /// A face guide's outward normal (as written), for a stop.
+    #[must_use]
     pub fn face_normal(&self) -> Option<[f64; 3]> {
         match &self.shape {
             Shape::Annulus { normal, .. } | Shape::Rectangle { normal, .. } => Some(*normal),
@@ -259,6 +262,10 @@ impl Guide {
 }
 
 /// A direction that must not be zero (`guides._unit`).
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+)]
 fn direction(o: &Obj, key: &str) -> Result<[f64; 3], SceneError> {
     let v = o.vec3(key)?;
     if !(norm(v) > 0.0) {
@@ -273,6 +280,14 @@ fn direction(o: &Obj, key: &str) -> Result<[f64; 3], SceneError> {
 
 /// The `ref` of a guide about `axis`: optional, and if given its part
 /// perpendicular to the axis must not vanish (`guides._frame`).
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
 fn reference(o: &Obj, axis: [f64; 3]) -> Result<Option<[f64; 3]>, SceneError> {
     let Some(r) = o.vec3_opt("ref")? else {
         return Ok(None);
@@ -314,13 +329,29 @@ fn radius_out(o: &Obj) -> Result<f64, SceneError> {
 }
 
 /// Reads and checks one guide at `path` (`guides.compile_guide`'s checks).
+///
+/// # Errors
+///
+/// A field missing, of the wrong type or out of range; the error names its path.
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
 pub fn parse_guide(v: &Json, path: &Path) -> Result<Guide, SceneError> {
     let o = Obj::of(v, path.clone(), "a guide {kind, name, ...}")?;
     let kind = o.string("kind")?;
     if !KINDS.contains(&kind.as_str()) {
         return Err(SceneError::value(
             &o.at("kind"),
-            o.get("kind").unwrap(),
+            o.get("kind").unwrap_or(&Json::Null),
             format!("one of {}", KINDS.join(", ")),
         ));
     }

@@ -15,7 +15,7 @@ use std::path::Path;
 
 use involve_monitors::Event;
 
-/// One CSV field as `csv.writer` (QUOTE_MINIMAL, the `excel` dialect)
+/// One CSV field as `csv.writer` (`QUOTE_MINIMAL`, the `excel` dialect)
 /// writes it.
 fn csv_field(s: &str) -> String {
     if s.contains([',', '"', '\r', '\n']) {
@@ -26,6 +26,7 @@ fn csv_field(s: &str) -> String {
 }
 
 /// The text of events.csv for `events`.
+#[must_use]
 pub fn events_csv(events: &[Event]) -> String {
     let mut out = String::from("time,kind,where,value\r\n");
     for e in events {
@@ -47,12 +48,17 @@ pub fn events_csv(events: &[Event]) -> String {
 }
 
 /// Writes events.csv (`write_events_csv`).
+///
+/// # Errors
+///
+/// The file cannot be written.
 pub fn write_events_csv(events: &[Event], path: &Path) -> std::io::Result<()> {
     std::fs::write(path, events_csv(events))
 }
 
 /// The text of summary.md (`write_summary`): the title, the notes (each a
 /// `- ` line), then every event grouped by monitor.
+#[must_use]
 pub fn summary_text(events: &[Event], title: &str, notes: &[String]) -> String {
     let mut by: Vec<(&str, Vec<&Event>)> = Vec::new();
     for e in events {
@@ -92,6 +98,10 @@ pub fn summary_text(events: &[Event], title: &str, notes: &[String]) -> String {
 }
 
 /// Writes summary.md (`write_summary`).
+///
+/// # Errors
+///
+/// The file cannot be written.
 pub fn write_summary(
     events: &[Event],
     path: &Path,
@@ -104,6 +114,10 @@ pub fn write_summary(
 /// A refused start's events.csv and summary.md in `out`
 /// (`check.write_refusal`): the notes, then "REFUSED TO START: <kinds> at
 /// t = 0", the kinds sorted.
+///
+/// # Errors
+///
+/// A file cannot be written.
 pub fn write_refusal(
     events: &[Event],
     out: &Path,

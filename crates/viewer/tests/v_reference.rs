@@ -22,6 +22,14 @@
 //! The reference is git-ignored (233 MB of it here): without it (the fast
 //! tier) the test is skipped.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -48,6 +56,22 @@ fn s(j: &Json, k: &str) -> String {
 }
 
 #[test]
+#[expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "the names are the formats' own, in lower case as the Python engine matched them"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test, its checks in the order its derivation makes them"
+)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn every_v_response() {
     let Some(refd) = reference() else { return };
     let idx = loads(&std::fs::read_to_string(refd.join("api/index.json")).unwrap()).unwrap();
@@ -58,7 +82,7 @@ fn every_v_response() {
     let Some(Json::Array(responses)) = idx.get("responses") else {
         panic!("no responses")
     };
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let threads = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
     // asked in parallel (the decimations take seconds each, a minute for
     // the largest; the app serialises two asks of one level), answers
     // checked in order
@@ -184,13 +208,13 @@ fn every_v_response() {
     );
     // the decimations: each level measured once (`default` is the 50,000
     // level asked without `faces`, the same bytes as `.50000`)
-    let mut seen: HashMap<Vec<u8>, ()> = HashMap::new();
+    let mut seen: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
     println!(
         "{:<34} {:>7} {:>7} {:>11} {:>11} {:>11} {:>11}",
         "mesh", "budget", "faces", "py dec>full", "py full>dec", "rs dec>full", "rs full>dec"
     );
     for (file, budget, got, want) in &decimated {
-        if seen.insert(got.clone(), ()).is_some() {
+        if !seen.insert(got.clone()) {
             continue;
         }
         let stem = file.rsplitn(3, '.').nth(2).unwrap().to_string();

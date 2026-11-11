@@ -6,6 +6,14 @@
 //! `tools/check_reference.sh` is the same check with coreutils, for a
 //! machine without the toolchain.  Skipped in the fast tier (no set).
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -35,6 +43,14 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
 }
 
 #[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn the_reference_set_is_the_manifests() {
     let Some(root) = involve_testkit::reference("the golden check") else {
         return;
@@ -85,7 +101,7 @@ fn the_reference_set_is_the_manifests() {
     let names: Vec<&str> = want.keys().copied().collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let bad = std::sync::Mutex::new(Vec::new());
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let threads = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
     std::thread::scope(|sc| {
         for _ in 0..threads {
             sc.spawn(|| {

@@ -23,6 +23,14 @@
 //! the same bytes from either source; the levels of the 0.2 M-face drum are
 //! left to the V test.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 use std::path::{Path, PathBuf};
 
 use involve_scene::json::{Json, loads};
@@ -67,6 +75,14 @@ fn json(r: &Reply) -> Json {
     loads(std::str::from_utf8(&r.body).unwrap()).unwrap()
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn int(j: Option<&Json>) -> usize {
     match j {
         Some(Json::Int(i)) => *i as usize,
@@ -76,6 +92,14 @@ fn int(j: Option<&Json>) -> usize {
 
 /// Every response for the run in `folder` (under `root`) and for its
 /// `.isim`; returns the requests compared.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
 fn compare(root: &Path, folder: &str, scratch: &Path) -> usize {
     let isim = scratch.join(format!("{folder}.isim"));
     involve_container::pack(&root.join(folder), &isim, None)

@@ -27,6 +27,7 @@ impl std::fmt::Display for Refused {
 /// `os.path.abspath`: joined to the working directory and normalised
 /// lexically (`.` dropped, `..` taking off the part before it), without
 /// resolving links.
+#[must_use]
 pub fn abspath(p: &Path) -> PathBuf {
     involve_scene::absolute(p)
 }
@@ -49,6 +50,7 @@ pub fn abspath(p: &Path) -> PathBuf {
 /// A symlink loop is answered as Python 3.11 answers it: the looping link
 /// and the rest of the path kept as written (the open then fails, as it
 /// would).  Hop count is bounded by the `seen` map, as in Python.
+#[must_use]
 pub fn real(p: &Path) -> PathBuf {
     let start = if p.is_absolute() {
         PathBuf::new()
@@ -101,27 +103,23 @@ fn join_real(
                     path = newpath;
                     continue;
                 }
-                if let Some(known) = seen.get(&newpath) {
-                    match known {
-                        Some(resolved) => {
-                            path = resolved.clone();
-                            continue;
-                        }
-                        None => {
-                            // A loop: the link and the rest kept as written.
-                            let mut out = newpath;
-                            out.extend(comps);
-                            return (out, false);
-                        }
-                    }
-                }
-                seen.insert(newpath.clone(), None);
-                let target = match std::fs::read_link(&newpath) {
-                    Ok(t) => t,
-                    Err(_) => {
-                        path = newpath;
+                match seen.get(&newpath) {
+                    Some(Some(resolved)) => {
+                        path.clone_from(resolved);
                         continue;
                     }
+                    Some(None) => {
+                        // A loop: the link and the rest kept as written.
+                        let mut out = newpath;
+                        out.extend(comps);
+                        return (out, false);
+                    }
+                    None => {}
+                }
+                seen.insert(newpath.clone(), None);
+                let Ok(target) = std::fs::read_link(&newpath) else {
+                    path = newpath;
+                    continue;
                 };
                 let (resolved, ok) = join_real(path, &target, seen);
                 if !ok {
@@ -139,11 +137,13 @@ fn join_real(
 
 /// The text of a path (lossy only for a name that is not UTF-8, which the
 /// JSON answers could not carry anyway).
+#[must_use]
 pub fn text(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
 /// The root `path` lies under (its real path), else None (`paths.under`).
+#[must_use]
 pub fn under(path: &Path, roots: &[PathBuf]) -> Option<PathBuf> {
     let rp = text(&real(path));
     for r in roots {
@@ -158,6 +158,10 @@ pub fn under(path: &Path, roots: &[PathBuf]) -> Option<PathBuf> {
 }
 
 /// `path` if it lies under a root, else Refused (`paths.check`).
+///
+/// # Errors
+///
+/// The path is not under any root.
 pub fn check<'a>(path: &'a Path, roots: &[PathBuf]) -> Result<&'a Path, Refused> {
     if under(path, roots).is_none() {
         return Err(Refused(format!(
@@ -172,6 +176,10 @@ pub fn check<'a>(path: &'a Path, roots: &[PathBuf]) -> Result<&'a Path, Refused>
 /// empty, or holding `..` / `.` / empty components, a backslash or a NUL -
 /// before any lookup, so a traversal attempt is answered the same way
 /// whether or not the target exists.
+///
+/// # Errors
+///
+/// The path breaks one of the rules above.
 pub fn safe_rel(rel: &str) -> Result<&str, Refused> {
     let bad = || Refused(format!("bad path {}", crate::py::str_repr(rel)));
     if rel.is_empty() || rel.contains('\0') || rel.starts_with('/') || rel.contains('\\') {
@@ -189,6 +197,7 @@ pub fn safe_rel(rel: &str) -> Result<&str, Refused> {
 /// `os.path.relpath(path, start)`: both made absolute (lexically), the
 /// common leading components dropped, `..` for each component of `start`
 /// left, then the rest of `path`; `.` when they are the same.
+#[must_use]
 pub fn relpath(path: &Path, start: &Path) -> String {
     let parts = |p: &Path| -> Vec<String> {
         abspath(p)

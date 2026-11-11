@@ -3,7 +3,7 @@
 //! reference set's T2 and L5 scenes (mk2 as exported for its runs, the
 //! 218 k-face drum included) and T1's boxes, Python's answers on 10^4
 //! random points and 10^4 random segments of each kind
-//! (the Python engine's `tools/geom_oracle.py`): the build (winding, r_small, the
+//! (the Python engine's `tools/geom_oracle.py`): the build (winding, `r_small`, the
 //! small / big split, the pseudo-normals), `query` at two reaches (the face
 //! equal; the signed distance, closest point and direction within 1e-12),
 //! the route monitor's inside test and `contains` (equal), and the
@@ -11,10 +11,14 @@
 //! (`segment_hits_chunked`): the same (segment, face) pairs, in the same
 //! order, t within 1e-12.
 
-// `!(e <= limit)` fails a NaN as well as a large difference, which `e > limit`
-// would let through; and the loops index several parallel arrays at once, as
-// the Python they mirror does.
-#![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
 mod common;
 
 use common::*;
@@ -22,6 +26,14 @@ use involve_geom::MeshQuery;
 use involve_geom::consts::ROUTE_REACH;
 use involve_scene::load_stl;
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn hits_equal(
     w: &mut Worst,
     what: &str,
@@ -31,7 +43,7 @@ fn hits_equal(
     t: &[f64],
     case: &str,
 ) {
-    let r: Vec<(i64, i64)> = rust.iter().map(|h| (h.0 as i64, h.1 as i64)).collect();
+    let r: Vec<(i64, i64)> = rust.iter().map(|h| (h.0 as i64, i64::from(h.1))).collect();
     let p: Vec<(i64, i64)> = si.iter().zip(fi).map(|(a, b)| (*a, *b)).collect();
     if r != p {
         let first = r
@@ -67,6 +79,18 @@ fn hits_equal(
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+)]
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "a test's counts, indices and rounded values, well inside each type's range"
+)]
 fn mesh_queries_equal_meshquery() {
     let Some(idx) = index() else { return };
     let meshes = arr(g(&idx, "meshes"));
@@ -105,7 +129,7 @@ fn mesh_queries_equal_meshquery() {
         let big: Vec<i64> = raw_i64(&dir, g(a, "big"));
         w.exact(
             "big faces",
-            mq.big.iter().map(|&x| x as i64).collect::<Vec<_>>(),
+            mq.big.iter().map(|&x| i64::from(x)).collect::<Vec<_>>(),
             big,
             &case,
         );
@@ -156,7 +180,7 @@ fn mesh_queries_equal_meshquery() {
         let bad = ins
             .iter()
             .zip(&py_ins)
-            .filter(|(r, p)| (**r as i64) != **p)
+            .filter(|(r, p)| i64::from(**r) != **p)
             .count();
         w.exact("inside (route monitor)", bad, 0, &case);
         let py_c = raw_i64(&dir, g(a, "contains"));
@@ -164,7 +188,7 @@ fn mesh_queries_equal_meshquery() {
         let bad = cont
             .iter()
             .zip(&py_c)
-            .filter(|(r, p)| (**r as i64) != **p)
+            .filter(|(r, p)| i64::from(**r) != **p)
             .count();
         w.exact("contains", bad, 0, &case);
         let t_inside = t2.elapsed().as_secs_f64();
@@ -216,6 +240,10 @@ fn mesh_queries_equal_meshquery() {
 }
 
 /// Python's `f"{x:g}"` for the reaches the oracle names its files by.
+#[expect(
+    clippy::float_cmp,
+    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+)]
 fn py_g(x: f64) -> String {
     if x == 0.002 {
         "0.002".into()

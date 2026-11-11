@@ -2,9 +2,9 @@
 //! force="mesh")` (trimesh 4.10.1), into an indexed triangle mesh whose
 //! vertices and faces are, number for number and in the same order, the
 //! arrays `proximity.MeshQuery` is built from (`tm.vertices`, `tm.faces`).
-//! The order matters: MeshQuery's candidate lists, its face indices and its
+//! The order matters: `MeshQuery`'s candidate lists, its face indices and its
 //! pseudo-normals (summed over a vertex's faces) all follow it, and rung
-//! R.2's queries must equal MeshQuery's.
+//! R.2's queries must equal `MeshQuery`'s.
 //!
 //! What trimesh does, and so what this does:
 //!
@@ -12,7 +12,7 @@
 //!    and its length after the header is exactly the header's face count
 //!    times 50 bytes; otherwise it is read as ASCII.  Binary vertices are
 //!    little-endian float32, widened to float64.  Each facet's normal and
-//!    attribute bytes are not used (MeshQuery computes its own normals).
+//!    attribute bytes are not used (`MeshQuery` computes its own normals).
 //! 2. **ASCII** is read as trimesh reads it: the text lower-cased and
 //!    stripped; each `solid` ... `endsolid` chunk a mesh of its own; in a
 //!    chunk, the text after each `vertex` up to the end of its line, all of
@@ -86,6 +86,10 @@ const HEADER: usize = 84;
 const FACE: usize = 50;
 
 /// Reads the STL file at `path` (see the module docs).
+///
+/// # Errors
+///
+/// The file cannot be read, or is neither a binary STL of its size nor ASCII STL.
 pub fn load_stl(path: impl AsRef<Path>) -> Result<Mesh, StlError> {
     let path = path.as_ref();
     let shown = path.display().to_string();
@@ -100,6 +104,10 @@ pub fn load_stl(path: impl AsRef<Path>) -> Result<Mesh, StlError> {
 }
 
 /// Reads an STL from its bytes (see the module docs).
+///
+/// # Errors
+///
+/// Bytes that are neither a binary STL of their size nor ASCII STL.
 pub fn read_stl(bytes: &[u8]) -> Result<Mesh, StlError> {
     if bytes.len() >= HEADER {
         let n = u32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]) as usize;
@@ -115,15 +123,23 @@ fn read_binary(data: &[u8], n: usize) -> Mesh {
         return Mesh::default();
     }
     let mut v = Vec::with_capacity(3 * n);
-    for k in 0..n {
-        let f = &data[k * FACE + 12..k * FACE + 48];
+    // each record: the normal (12 bytes, unused), three vertices of three
+    // little-endian f32, the attribute count (2 bytes)
+    for record in data.chunks_exact(FACE).take(n) {
+        let coord = |o: usize| {
+            f64::from(f32::from_le_bytes([
+                record[o],
+                record[o + 1],
+                record[o + 2],
+                record[o + 3],
+            ]))
+        };
         for c in 0..3 {
-            let x = |j: usize| {
-                f32::from_le_bytes(f[12 * c + 4 * j..12 * c + 4 * j + 4].try_into().unwrap()) as f64
-            };
-            v.push([x(0), x(1), x(2)]);
+            let o = 12 + 12 * c;
+            v.push([coord(o), coord(o + 4), coord(o + 8)]);
         }
     }
+
     process(v)
 }
 
@@ -138,6 +154,10 @@ fn find(h: &[u8], needle: &[u8], start: usize) -> Option<usize> {
         .map(|i| i + start)
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+)]
 fn read_ascii(bytes: &[u8]) -> Result<Mesh, StlError> {
     // trimesh: decode_text (UTF-8, else a guessed encoding ignoring errors), strip(), lower()
     let text = String::from_utf8_lossy(bytes);
@@ -206,6 +226,10 @@ fn read_ascii(bytes: &[u8]) -> Result<Mesh, StlError> {
 
 /// A triangle soup (every three vertices a face) as trimesh processes it:
 /// `remove_infinite_values`, then `merge_vertices` (see the module docs).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+)]
 fn process(soup: Vec<[f64; 3]>) -> Mesh {
     let mut faces: Vec<[u32; 3]> = (0..soup.len() as u32 / 3)
         .map(|k| [3 * k, 3 * k + 1, 3 * k + 2])
@@ -235,6 +259,10 @@ fn process(soup: Vec<[f64; 3]>) -> Mesh {
 }
 
 /// trimesh's `merge_vertices` (see the module docs).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL); a vertex's weld key saturates for an absurd coordinate, which then only welds with its like"
+)]
 fn merge(vertices: Vec<[f64; 3]>, faces: Vec<[u32; 3]>) -> Mesh {
     if vertices.is_empty() {
         return Mesh { vertices, faces };
@@ -282,6 +310,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+    )]
     fn binary_or_ascii_by_length() {
         // a "solid" header on a binary file of the right length is still binary (trimesh's test)
         let mut b = b"solid looks like ascii".to_vec();

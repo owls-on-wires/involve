@@ -6,7 +6,7 @@
 //!   events.csv equal to the byte, summary.md equal but for the lines a run
 //!   cannot repeat (the scene's path, the wall time, the CPU seconds);
 //! - every start-check refusal the set holds (since rung V.F of GOAL.md the
-//!   two L5 lock_shim runs, `guide_off_mesh`): `involve check --out` and
+//!   two L5 `lock_shim` runs, `guide_off_mesh`): `involve check --out` and
 //!   `involve run` exit 2 and write the reference's check/events.csv to the
 //!   byte, summary.md equal but for the scene's path;
 //! - rung V.F: every other scene's start checks pass, as the manifest says
@@ -18,6 +18,14 @@
 //! The arrays of trajectory.npz and tendon.npz against the reference's
 //! are held to the bit by `smoke.rs` (the committed subset) and the level
 //! T and level 5 tests (`level_t.rs`, `level_5.rs`).
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -141,8 +149,8 @@ fn runs_start_checks(sets: &[(String, Json)], name: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// The start-check refusals the set holds (rung V.F: the two lock_shim
-/// runs of L5, whose exporter moves the collar_top guides 0.08 - 0.19 mm off
+/// The start-check refusals the set holds (rung V.F: the two `lock_shim`
+/// runs of L5, whose exporter moves the `collar_top` guides 0.08 - 0.19 mm off
 /// their meshes - refused by construction, the owner's ruling of
 /// 2026-11-11 - their runs made with --no-check): `involve check --out`
 /// and `involve run` without --no-check exit 2 and write the reference's
@@ -235,7 +243,7 @@ fn check(scene: &Path) -> (i32, String, String) {
 /// Rung V.F: every scene of the set whose start checks the manifest says
 /// pass does pass (`involve check` exit 0), the 20 mk2 L5 runs and r4's two
 /// T2 runs among them, which Python's rule refused.  Each of those (and
-/// each refused lock_shim run) warns exactly once, `guide_uncovered` on
+/// each refused `lock_shim` run) warns exactly once, `guide_uncovered` on
 /// A's full-turn `top` face: six arcs (the part's three notches under it
 /// and its three cord holes), under a quarter of the patch.
 #[test]
@@ -302,7 +310,7 @@ fn arrays(p: &Path) -> Vec<(String, String, Vec<usize>, Vec<u8>)> {
 
 /// Rung V.F: runs that Python's rule refused now start without
 /// `--no-check`, and passing the checks moves no byte: r4's broken route
-/// (T2/r4_broken: its start checks pass, A's top warned, and the run
+/// (`T2/r4_broken`: its start checks pass, A's top warned, and the run
 /// reports its `route_through_body` as before), r4's stroke and two mk2 L5
 /// runs.  Each writes the bytes the same binary writes with --no-check,
 /// events.csv is the reference's to the byte, and every tendon.npz and
@@ -430,7 +438,7 @@ fn side_by_side_runs_are_the_lone_runs_bytes() {
         .collect();
     let together = scratch("together");
     let mut args = vec!["run"];
-    args.extend(scenes.iter().map(|s| s.as_str()));
+    args.extend(scenes.iter().map(std::string::String::as_str));
     args.extend(["--out", together.to_str().unwrap(), "--jobs", "3"]);
     let (code, stdout) = involve(&args);
     assert_eq!(code, 0, "{stdout}");
