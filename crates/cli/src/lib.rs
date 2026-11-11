@@ -106,8 +106,20 @@ fn print_events(err: &mut dyn Write, events: &[involve_monitors::Event]) {
     }
 }
 
+/// The start checks' warnings (rung V.F's `guide_uncovered`), one line
+/// each on stderr, `WARN ` before the event as [`print_events`] prints
+/// one: a warning does not refuse a start and is not written into the
+/// run's files (they are the physics' alone, and bit-equal to the golden
+/// set's).
+fn print_warnings(err: &mut dyn Write, events: &[involve_monitors::Event]) {
+    for e in events {
+        let _ = write!(err, "WARN ");
+        print_events(err, std::slice::from_ref(e));
+    }
+}
+
 /// The start checks on `sc` (`check.start_checks`): Ok(None) when it may
-/// start; Ok(Some(events)) when refused, the refusal written into `dir`
+/// start (its warnings printed); Ok(Some(events)) when refused, the refusal written into `dir`
 /// (events.csv, summary.md: `check.write_refusal`) when one is given;
 /// Err(status) when the checks could not be made.
 fn checks(
@@ -122,8 +134,12 @@ fn checks(
             let _ = writeln!(err, "involve {cmd}: {e}");
             Err(1)
         }
-        Ok(None) => Ok(None),
-        Ok(Some((events, _))) => {
+        Ok(involve_monitors::Checked { refusal: None, warnings }) => {
+            print_warnings(err, &warnings);
+            Ok(None)
+        }
+        Ok(involve_monitors::Checked { refusal: Some((events, _)), warnings }) => {
+            print_warnings(err, &warnings);
             if let Some(dir) = dir {
                 let notes = vec![format!("scene: {}", scene_path(sc))];
                 if let Err(e) = involve_output::events::write_refusal(&events, dir, &title(scene, false), &notes) {

@@ -23,15 +23,17 @@ of the same architecture runs them:
 ```
 mv involve-0.2.0-x86_64-unknown-linux-gnu involve && chmod +x involve
 ./involve version
-./involve run scene.json --out run --no-check   # a scene and the meshes it names, beside it
-./involve serve --root .                          # then open http://127.0.0.1:8790/
+./involve run scene.json --out run   # a scene and the meshes it names, beside it
+./involve serve --root .              # then open http://127.0.0.1:8790/
 ```
 
 A scene is what mk2's exporter writes (`../radiant-strike-mk2/src/scene.py`)
 or any of the reference set's (`../involve-py/out/reference/L5/<run>/scene.json`
-with `L5/meshes/`). `--no-check` because mk2's scenes are refused by the
-start check `guides_on_mesh` until its exporter writes the meshes it states
-(RUST-GOAL.md, R.0); without it a refusal is written into `run/` and named.
+with `L5/meshes/`). The start checks run first (`path_invalid`,
+`guides_on_mesh`): a refusal is written into `run/` and named, and a
+warning (`WARN guide_uncovered`: a guide face spanning a notch or a hole of
+its part) is printed and does not stop the run.  mk2's and r4's scenes pass
+them since rung V.F; `--no-check` skips them.
 `involve serve` lists every run and scene under its roots; the viewer is
 compiled into the binary.  Rung R.8 did exactly this in an empty root
 (chroot: the binary, mk2's motor-cycle scene and its meshes, nothing
@@ -45,6 +47,16 @@ FMA); on an older one, build from source without that flag (`.cargo/config.toml`
 says how and why): the same numbers, slower.
 
 ## Status
+
+Rung **V.F** (GOAL.md, the v1 ladder): `guides_on_mesh` judges each guide
+against the mesh its body references, with the deflection derived from that
+mesh's own facets (the chordal sag `r (1 - cos(delta / 2))` of the facet
+pairs that tessellate the guide's circles, floored at the scene's declared
+`mesh_deflection`) and a coverage rule (at least 3/4 of the samples within
+twice it, none inside the part beyond that; the rest a `guide_uncovered`
+warning).  Every L5 reference scene now starts without `--no-check` but the
+two lock_shim variants, whose exporter moves collar_top guides off their
+meshes (refused, as ruled); passing the checks moves no output byte.
 
 Rung **R.8**: speed and packaging.  The performance targets of RUST-GOAL.md
 are met on this machine while the shared host is quiet (its design record

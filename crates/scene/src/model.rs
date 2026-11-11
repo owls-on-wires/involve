@@ -701,7 +701,7 @@ impl Scene {
             return Err(SceneError::new(
                 &root.key("mesh_deflection"),
                 self.mesh_deflection.map_or("nothing".to_string(), |m| m.to_string()),
-                "the deflection the meshes were made at, > 0 (a scene with guides: guides_on_mesh holds every guide within twice it)",
+                "the deflection the meshes were made at, > 0 (a scene with guides: guides_on_mesh floors each guide's derived deflection at it)",
             ));
         }
         for (i, st) in self.scenario.stops.iter().enumerate() {
