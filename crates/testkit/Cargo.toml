@@ -15,3 +15,9 @@ workspace = true
 # a cycle.
 [dependencies]
 involve-atomic.workspace = true
+
+[features]
+# The full tier (rung V.6): the tests that need reference/ run, and a
+# missing set fails them.  Off, they print SKIPPED (the fast tier).
+# `cargo test --all --features reference` (src/lib.rs says why a feature).
+reference = []

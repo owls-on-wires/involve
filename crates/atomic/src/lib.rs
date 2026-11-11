@@ -126,7 +126,7 @@ impl Seek for Budgeted {
     }
 }
 
-/// One `.part` file being written (from [`Batch::create`]): a buffered,
+/// One `.part` file being written (handed to the closure of [`Batch::write_with`]): a buffered,
 /// seekable writer (a zip writer seeks back to its local headers).
 pub struct PartFile {
     w: BufWriter<Budgeted>,

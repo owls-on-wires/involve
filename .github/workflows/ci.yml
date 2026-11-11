@@ -1,7 +1,9 @@
-# Involve's CI: the checks on every push, the web app's build, the release
+# Involve's CI: the checks on every push (fmt, clippy, doc, the fast tier,
+# cargo deny and cargo audit), the web app's build, the release
 # binaries for the four targets on an `involve-v*` tag (with checksums and
 # the packed reference set), and a scheduled full tier against the
-# reference set fetched from the latest release.
+# reference set fetched from the latest release (or its cache) and the
+# performance budgets (rung V.6).
 #
 # Written for this folder as a repository of its own (its root is the
 # repository's root). Until the owner ties the folder to its remote it sits
@@ -33,7 +35,7 @@ env:
 
 jobs:
   checks:
-    name: fmt, clippy, fast tier
+    name: fmt, clippy, doc, fast tier
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -46,9 +48,27 @@ jobs:
       - run: rustup toolchain install nightly-2025-12-04 --profile minimal --component rustfmt
       - run: cargo +nightly-2025-12-04 fmt --all --check
       - run: cargo clippy --all-targets --locked -- -D warnings
-      # the fast tier: no reference/ here, so the reference tests report
-      # SKIPPED and tests/smoke/ runs
+      # every feature too: the budgets' test and the full tier's switch
+      # are compiled (and linted) only with theirs
+      - run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - run: cargo doc --no-deps --workspace --locked
+        env: { RUSTDOCFLAGS: "-D warnings" }
+      # the fast tier (rung V.6): plain `cargo test`, no reference/; the
+      # reference tests print SKIPPED and tests/smoke/ runs
       - run: cargo test --all --locked
+
+  deny:
+    # rung V.6: licenses, advisories, duplicate versions, sources
+    # (deny.toml), and RustSec's advisories again by cargo-audit
+    # (.cargo/audit.toml); both on every push
+    name: cargo deny, cargo audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with: { command: check, arguments: --all-features }
+      - run: cargo install cargo-audit --version 0.22.0 --locked
+      - run: cargo audit
 
   app:
     name: web app
@@ -64,26 +84,42 @@ jobs:
         with: { name: ui-dist, path: ui/dist }
 
   full:
-    name: full tier (reference set)
+    name: full tier (reference set), budgets
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     needs: app
     env:
       GH_TOKEN: ${{ github.token }}
-      INVOLVE_REQUIRE_REFERENCE: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: ui-dist, path: ui/dist }
+      # the 2.9 GB set is cached under its manifest's digest, so a week
+      # whose manifest did not change does not fetch it again
+      - id: refcache
+        uses: actions/cache@v4
+        with:
+          path: reference
+          key: reference-${{ hashFiles('tests/reference_manifest.json') }}
       - name: fetch the reference set (the latest release's asset)
+        if: steps.refcache.outputs.cache-hit != 'true'
         run: |
           gh release download --pattern 'involve-reference-*.tar.zst' --dir "$RUNNER_TEMP"
           tar --zstd -xf "$RUNNER_TEMP"/involve-reference-*.tar.zst
-          tools/check_reference.sh
-      - run: cargo test --all --locked --release
+      - run: tools/check_reference.sh
+      # the full tier (rung V.6): the `reference` feature runs every test
+      # that needs reference/, and a missing set fails them, never skips
+      - run: cargo test --all --locked --release --features reference
+      # the budgets (tests/budgets.toml): callgrind's instruction counts,
+      # the binary's size, the startup to the first frame; a budget
+      # exceeded fails the job.  Their baselines were measured on the
+      # development machine (GOAL.md, V.6): a first run on the runner that
+      # differs by more than the margin is the owner's to re-baseline.
+      - run: sudo apt-get update && sudo apt-get install -y valgrind
+      - run: cargo test --release --locked -p involve --features budgets --test budgets -- --nocapture
       - name: e2e
         run: |
-          sudo apt-get update && sudo apt-get install -y chromium-browser
+          sudo apt-get install -y chromium-browser
           cargo build --release --locked -p involve
           cd ui && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci && CHROMIUM_PATH="$(command -v chromium-browser || command -v chromium)" npm run e2e
 
@@ -116,7 +152,7 @@ jobs:
   release:
     name: build ${{ matrix.target }}
     if: startsWith(github.ref, 'refs/tags/involve-v')
-    needs: [checks, app]
+    needs: [checks, deny, app]
     strategy:
       fail-fast: false
       matrix:

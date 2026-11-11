@@ -1,0 +1,105 @@
+# Involve's performance budgets as regression tests (GOAL.md, rung V.6;
+# "Budgets"): crates/involve/tests/budgets.rs reads this file and fails a
+# budget that is exceeded.  Run them with the release binary and the
+# reference set (the scenes are there) and valgrind on PATH:
+#
+#   cargo test --release -p involve --features budgets --test budgets
+#
+# A change to a baseline is a decision with its record in GOAL.md, never a
+# way to make the test pass.  Each budget says where its baseline comes
+# from (the date and the commit of the binary that measured it) and what
+# was measured at V.6, so a drift that stays inside the margin is visible.
+#
+# The file is read by the test's own parser, which takes only what is
+# written here: `[section.name]` headers, `key = value` with a value a
+# number or a "string" without escapes, and comment lines.  Anything else
+# is refused by line number.
+
+# ---------------------------------------------------------------------
+# Instruction counts: valgrind's callgrind, the total `Collected` of the
+# one `involve run` process (every thread, the program's start and its
+# file writes included).  Counted instructions do not depend on the
+# machine's load, which is why they are the regression measure here and
+# CPU time is only reported (GOAL.md, Risks).
+#
+# R.8's two counts (RUST-GOAL.md's R.8 record, "a load-independent
+# measure of the cuts") were taken as R.8's bench ran the runs: start
+# checks off (`--no-check`; before V.F the Python-era checks refused
+# both scenes), and mk2's cycle simulated to t = 2.6 s ("mk2's cycle to
+# 2.6 s"), not its whole 4.53 s.  V.6 re-measured both ways on the
+# binary of 0d27566: the cycle to 2.6 s is 26.63 G (+0.2 % on R.8), the
+# whole cycle 45.71 G (45.91 G with the checks); r4's stroke 7.22 G
+# (+1.0 %), 7.39 G with the checks.  `measured_v6` is the test's own
+# count on the binary `cargo test --release` built (within 0.03 % of a
+# `cargo build --release` binary's: the environment's size moves a count
+# by a few thousand instructions).  The budgets keep R.8's
+# definition so R.8's numbers stay the baseline, and a third budget holds
+# the start checks (V.F's rule) on r4's stroke, its baseline V.6's own.
+# ---------------------------------------------------------------------
+
+[instructions.r4_stroke]
+scene = "T2/r4_stroke/scene.json"
+flags = "--no-check"
+# 0: the scene's own duration
+duration = 0
+baseline = 7150000000
+baseline_date = "2026-11-10"
+baseline_commit = "b45e5f4"
+measured_v6 = 7221998688
+fail_over = 0.05
+
+[instructions.mk2_cycle]
+scene = "L5/cycle/scene.json"
+flags = "--no-check"
+# R.8 counted the cycle to t = 2.6 s; the test writes a copy of the scene
+# with this duration beside a link to its meshes
+duration = 2.6
+baseline = 26570000000
+baseline_date = "2026-11-10"
+baseline_commit = "b45e5f4"
+measured_v6 = 26632171345
+fail_over = 0.05
+
+[instructions.r4_stroke_checked]
+scene = "T2/r4_stroke/scene.json"
+# the start checks on, as `involve run` runs by default (V.F's guides on
+# their meshes, the route checks): their cost has a budget of its own
+flags = ""
+duration = 0
+baseline = 7386510825
+baseline_date = "2026-11-11"
+baseline_commit = "0d27566"
+measured_v6 = 7384852284
+fail_over = 0.05
+
+# ---------------------------------------------------------------------
+# The release binary's size: the file Cargo built for the test (the
+# release profile, default features: the GPU probe in).  The static
+# Linux release binaries (tools/release.sh, --no-default-features) are
+# smaller; this budget guards the same code's growth.
+# ---------------------------------------------------------------------
+
+[size.involve]
+baseline_bytes = 5698496
+baseline_date = "2026-11-11"
+baseline_commit = "0d27566"
+fail_over = 0.10
+
+# ---------------------------------------------------------------------
+# Startup to the first frame: `involve serve` started cold on a root
+# holding the L5 cycle's frozen run (4,531 frames) and a link to its
+# meshes; the time from the process's spawn to the last byte of the
+# first IVF1 chunk, through GET /api/runs, /api/run and /api/frames with
+# the server's own chunk_frames.  R.8's 0.053 s was measured from the
+# first request (the server already listening); this test counts the
+# server's start as well, the stricter reading, and reports both.  Wall
+# time is noisy on a shared host: three runs, the least.
+# ---------------------------------------------------------------------
+
+[startup.mk2_cycle_first_chunk]
+run = "L5/cycle"
+baseline_s = 0.053
+baseline_date = "2026-11-10"
+baseline_commit = "b45e5f4"
+fail_at_s = 0.2
+runs = 3

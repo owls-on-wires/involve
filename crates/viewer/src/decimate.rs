@@ -730,7 +730,7 @@ const STOP_EVERY: usize = 1024;
 pub type Decimated = (Vec<[f32; 3]>, Vec<[u32; 3]>);
 
 /// [`decimate_with`], asking `stop` before the first collapse and every
-/// [`STOP_EVERY`] steps after: `None` when it said stop (rung V.5: the
+/// `STOP_EVERY` steps after: `None` when it said stop (rung V.5: the
 /// server's bound on one decimation's time).  The steps it takes are
 /// [`decimate_with`]'s, so a decimation that finishes gives the same mesh,
 /// stopped or not before.

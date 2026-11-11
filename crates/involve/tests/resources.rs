@@ -1,0 +1,169 @@
+//! Resource exhaustion that no other test reaches (rung V.6, `STABILITY.md`):
+//! the process's file descriptors.  A run with only a handful of
+//! descriptors either runs or stops with exit 74 naming the file it could
+//! not open, never a panic; a server out of descriptors leaves the
+//! connections it cannot accept waiting in the kernel's queue (`tiny_http`'s
+//! accept loop waits 50 ms and goes on, vendor/README.md), answers or
+//! resets them once descriptors are free, and goes on serving.  The limit is set with the shell's `ulimit
+//! -n` before `exec`, so the binary itself starts under it.
+
+#![cfg(unix)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+const BIN: &str = env!("CARGO_BIN_EXE_involve");
+
+/// `involve ARGS` started under `ulimit -n`: `spare` descriptors above
+/// the highest one the shell already holds (a test harness's child
+/// inherits a few, Cargo's jobserver pipes among them, so an absolute
+/// number would measure the harness).  Linux's `/proc` names them.
+fn limited(spare: u32, args: &str) -> Command {
+    let mut c = Command::new("bash");
+    c.arg("-c")
+        .arg(format!(
+            "top=$(ls /proc/$$/fd | sort -n | tail -1); ulimit -n $((top + 1 + {spare})) && \
+             exec \"$0\" {args}"
+        ))
+        .arg(BIN);
+    c
+}
+
+#[test]
+fn a_run_with_few_descriptors_runs_or_names_what_it_could_not_open() {
+    // T1/faults reads a mesh (Wall.stl) and writes four files: each open
+    // is one descriptor at a time (each closed before the next), so it
+    // runs with none spare; the test asks that it never panics as the
+    // count rises
+    let scene = involve_testkit::smoke_dir().join("T1/faults/scene.json");
+    let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "few-descriptors");
+    for n in 0..=4 {
+        let out = tmp.join(format!("o{n}"));
+        let r = limited(
+            n,
+            &format!("run '{}' --out '{}'", scene.display(), out.display()),
+        )
+        .output()
+        .unwrap();
+        let err = String::from_utf8_lossy(&r.stderr);
+        let code = r.status.code();
+        assert!(
+            code == Some(0) || (code == Some(74) && err.contains("os error 24")),
+            "{n} spare descriptors: {code:?}\n{err}"
+        );
+        assert!(
+            !err.contains("panicked") && !err.contains("a bug in Involve"),
+            "{err}"
+        );
+    }
+}
+
+/// A server killed when dropped.
+struct Served(Child);
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn a_server_out_of_descriptors_waits_and_answers_when_they_are_free() {
+    let root = involve_testkit::smoke_dir().join("T1");
+    let mut child = limited(24, &format!("serve --port 0 --root '{}'", root.display()))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let mut err = child.stderr.take().unwrap();
+    let mut served = Served(child);
+    let mut first = String::new();
+    out.read_line(&mut first).unwrap();
+    let port: u16 = first
+        .split("127.0.0.1:")
+        .nth(1)
+        .and_then(|r| r.split('/').next())
+        .and_then(|p| p.parse().ok())
+        .unwrap_or_else(|| panic!("no port in {first:?}"));
+    // more connections than the process may have descriptors: the
+    // kernel completes them all (the listen queue), the server accepts
+    // what it can hold
+    let mut held: Vec<TcpStream> = (0..64)
+        .map(|_| TcpStream::connect(("127.0.0.1", port)).unwrap())
+        .collect();
+    let mut last = held.pop().unwrap();
+    last.write_all(b"GET /api/runs HTTP/1.0\r\nHost: x\r\n\r\n")
+        .unwrap();
+    last.set_read_timeout(Some(Duration::from_millis(500)))
+        .unwrap();
+    let mut b = [0u8; 1];
+    let early = last.read(&mut b);
+    assert!(
+        early.is_err(),
+        "the 64th connection was answered: the test no longer exhausts the descriptors"
+    );
+    // free them.  The waiting connection is then answered, or, when the
+    // server took it while out of descriptors (accepted, but its second
+    // handle could not be made), reset: either within the 10 s, never a
+    // hang (STABILITY.md says so)
+    held.clear();
+    let t0 = Instant::now();
+    last.set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    let mut answer = Vec::new();
+    match last.read_to_end(&mut answer) {
+        Ok(_) => assert!(
+            answer.starts_with(b"HTTP/1.0 200") || answer.is_empty(),
+            "{:?}",
+            String::from_utf8_lossy(&answer[..answer.len().min(80)])
+        ),
+        Err(e) => assert!(
+            matches!(
+                e.kind(),
+                std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
+            ),
+            "the waiting connection: {e}"
+        ),
+    }
+    println!(
+        "the waiting connection: {} bytes after {:.3} s",
+        answer.len(),
+        t0.elapsed().as_secs_f64()
+    );
+    // a new connection is answered: the server recovered
+    let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    c.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    c.write_all(b"GET /api/runs HTTP/1.0\r\nHost: x\r\n\r\n")
+        .unwrap();
+    let mut fresh = Vec::new();
+    c.read_to_end(&mut fresh).unwrap();
+    assert!(
+        fresh.starts_with(b"HTTP/1.0 200"),
+        "{:?}",
+        String::from_utf8_lossy(&fresh[..fresh.len().min(80)])
+    );
+    // and the server is still whole: a signal stops it with exit 0
+    let k = Command::new("kill")
+        .args(["-s", "TERM", &served.0.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(k.success());
+    let st = served.0.wait().unwrap();
+    let mut text = String::new();
+    err.read_to_string(&mut text).unwrap();
+    assert_eq!(st.code(), Some(0), "{text}");
+    assert!(
+        !text.contains("panicked") && !text.contains("a bug in Involve"),
+        "{text}"
+    );
+}

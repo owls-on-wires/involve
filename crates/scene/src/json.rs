@@ -706,7 +706,7 @@ pub fn py_format_g(x: f64, p: usize) -> String {
 /// halfway between two shortest candidates, Gay's dtoa takes the one whose
 /// last digit is even and Rust's the upper one (found by the committed
 /// fixture: 948594993710564.25 is `948594993710564.2` in Python, `.3` in
-/// Rust).  [`shortest_digits`] settles that case as Python does.  With the
+/// Rust).  `shortest_digits` (private) settles that case as Python does.  With the
 /// value written
 /// 0.d1d2...dn x 10^decpt, Python chooses exponent notation when decpt <=
 /// -4 or decpt > 16, else fixed notation with at least one digit after the

@@ -10,7 +10,7 @@
 //!   stops, loads, cables.
 //! - [`solver`]: the lay, the evaluation, the step's system, Newton, the
 //!   step and its halving, the commit, the energy record, the readings.
-//! - [`run`]: a run's frames at the scene's output rate (`run_tendon`'s
+//! - [`run`](mod@run): a run's frames at the scene's output rate (`run_tendon`'s
 //!   loop, with a hook at every frame for the route monitor) and
 //!   tendon.npz's meta.
 //! - [`traj`]: the trajectory's frame and meta (`state()`, `traj_meta()`).

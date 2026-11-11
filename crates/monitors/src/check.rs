@@ -878,7 +878,7 @@ pub fn guides_on_mesh(scene: &Scene) -> Result<Vec<Event>, CheckError> {
 /// [`guides_on_mesh`]'s refusals, and its warnings: one `guide_uncovered`
 /// event per guide that passes with samples off its mesh (a notch, a hole
 /// or a chamfer the patch spans), naming the guide, how many samples are
-/// uncovered and where ([`uncovered_extent`]); one `guide_not_resampled`
+/// uncovered and where (`uncovered_extent`); one `guide_not_resampled`
 /// per guide whose dense resampling would pass [`DENSE_MAX`] (rung V.4),
 /// naming the count.  A warning never refuses a start.
 ///
@@ -1009,7 +1009,7 @@ pub struct GuideVerdict {
     /// distance is held within twice the declared deflection).
     pub tolerance: f64,
     /// Where the samples off the mesh (outside the part) are, when some are
-    /// ([`uncovered_extent`]).
+    /// (`uncovered_extent`).
     pub uncovered: Option<String>,
     /// Whether the guide passes.
     pub on_mesh: bool,
@@ -1035,7 +1035,7 @@ pub const DENSE_MAX: usize = 1 << 22;
 /// verdict does not depend on the pose).  A tessellation's vertices lie on
 /// the true surface and its facets stray from it by at most its chordal
 /// deflection, so with D the deflection derived from the facets the
-/// samples are nearest to ([`facet_deflection`], floored at the scene's
+/// samples are nearest to (`facet_deflection`, floored at the scene's
 /// declared `mesh_deflection` d) a sample is ON the mesh within 2 D of
 /// it, and a guide passes when
 ///
