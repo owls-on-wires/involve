@@ -17,11 +17,15 @@
 # is computed, and Rust never contracts or reassociates floating point on
 # its own, so AVX2's wider registers cannot reorder a sum (the rung's bench
 # holds every output file to the same bytes with and without the flag).
-# The cost: such a binary stops with an illegal instruction on an x86-64
-# CPU older than Haswell.  A runtime choice between two builds of the step
-# would need `unsafe` to call a `#[target_feature]` function, which the
-# workspace forbids.  On such a machine, build from source without this
-# flag (RUSTFLAGS="" or a config of your own): the same results, slower.
+# The cost: such a binary cannot run on an x86-64 CPU older than Haswell;
+# it says so and stops (exit 69, rung V.8: crates/cli/src/cpu.rs) instead
+# of dying of an illegal instruction.  A runtime choice between two builds
+# of the step would need `unsafe` to call a `#[target_feature]` function,
+# which the workspace forbids.  On such a machine, build from source with
+# RUSTFLAGS="-C target-cpu=x86-64-v2" (RUSTFLAGS replaces these flags):
+# the same equations, about 2x slower; to the bit on a CPU with FMA (V.8
+# ran the 58 golden runs), within the tolerances on one without (glibc's
+# maths functions then take their non-FMA variants; README.md).
 # The flag applies to the host build here too (the dev tests, the gnu
 # release build); aarch64 has fused multiply-add in its baseline.
 [target.x86_64-unknown-linux-gnu]

@@ -3,6 +3,19 @@
 //! one file a maker downloads (RUST-GOAL.md, ground rule 6).
 
 fn main() {
+    // First, before any of Involve's own code: the x86-64 binary is built
+    // for x86-64-v3 and the compiler may use AVX2 and FMA anywhere after
+    // this line, so a CPU without them is refused by name (exit 69) rather
+    // than killed by an illegal instruction wherever one first appears
+    // (rung V.8; involve_cli::cpu says why the check is safe to run there)
+    involve_cli::cpu::refuse();
+    run();
+}
+
+/// Everything after the CPU check, in a function of its own so that none
+/// of its code (its locals' set-up included) can be scheduled before it.
+#[inline(never)]
+fn run() {
     involve_cli::install_panic_hook();
     // `args_os`: `std::env::args` panics on an argument that is not UTF-8;
     // `main_os` refuses one by name instead (exit 64)

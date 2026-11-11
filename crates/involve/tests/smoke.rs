@@ -1,5 +1,5 @@
 //! The smoke subset (GOAL.md, "The golden set"; `tests/smoke/README.md`):
-//! six reference runs committed with their outputs, run by the binary and
+//! seven reference runs committed with their outputs, run by the binary and
 //! compared for bit equality without `reference/` - the fast tier's, and
 //! CI's on every push.
 //!
@@ -104,9 +104,10 @@ fn the_smoke_runs_are_the_references_bits() {
             "faults",
             "hang_down",
             "stop",
-            "r4_broken"
+            "r4_broken",
+            "r4_stroke"
         ],
-        "the smoke subset is the six runs tests/smoke/README.md lists"
+        "the smoke subset is the seven runs tests/smoke/README.md lists"
     );
     for r in &runs {
         let name = r.file_name().unwrap().to_string_lossy().into_owned();

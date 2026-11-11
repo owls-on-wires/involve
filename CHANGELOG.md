@@ -10,6 +10,20 @@ GOAL.md holds the plan and the record of every decision.
 
 The v1 ladder (GOAL.md, rungs V.0 - V.8).
 
+- **V.8** - portability. The x86-64 binary (built for x86-64-v3) asks
+  the CPU before anything else and refuses one without AVX2 and FMA by
+  name - exit 69 (new), the features it lacks, and the from-source
+  command `RUSTFLAGS="-C target-cpu=x86-64-v2" cargo build --release` -
+  where it used to die of an illegal instruction (`raw-cpuid` added: std's
+  detection is folded to `true` in such a build, and CPUID is `unsafe`).
+  The v2 build proven once: the 58 golden runs to the bit on a CPU with
+  FMA, about 2x slower (README). Static builds' `involve version` says
+  `gpu: none (static build, no probe)`. `crates/involve/tests/platform.rs`:
+  any binary on the smoke subset (and the 38 reference runs) judged by
+  RUST-GOAL's tolerances; `tools/platform-check.sh` (version, a clean run,
+  the comparison) in CI's release job on all four targets. The smoke
+  subset gains r4's stroke. `.gitattributes`: test data keeps its line
+  endings on Windows. No output byte moved.
 - **V.7** - Involve's own design check (`crates/design`), written fresh:
   `involve check` lays the routes at rest and along the drives' stroke
   without solving and prints findings (REFUSE / WARN, class, region,

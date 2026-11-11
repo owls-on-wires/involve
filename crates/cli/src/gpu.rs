@@ -24,8 +24,9 @@
 //! release binaries are built without it (rung R.8): a statically linked
 //! executable cannot load the Vulkan loader safely (musl's cannot `dlopen`
 //! at all; glibc's can, but the loader brings the system's shared libc
-//! into a process that already holds a static one), so there the probe
-//! reports "none, CPU" with that reason and wgpu is not linked.  The
+//! into a process that already holds a static one), so there `involve
+//! version` prints `gpu: none (static build, no probe)` ([`NO_PROBE`],
+//! rung V.8's wording) and wgpu is not linked.  The
 //! dynamically linked build (`cargo build --release`) keeps it; R.P, which
 //! needs the GPU, builds on that.
 
@@ -90,6 +91,9 @@ pub enum Probe {
         /// Why: no adapter on the enabled backends, or the probe failed.
         reason: String,
     },
+    /// A build without the probe (the `gpu` feature off: the static Linux
+    /// release binaries): nothing was asked, Involve runs on the CPU.
+    NotBuilt,
 }
 
 impl Probe {
@@ -111,21 +115,21 @@ impl Probe {
                 format!("{name} ({backend}, {device_type}{drv})")
             }
             Probe::None { reason } => format!("none, CPU ({reason})"),
+            Probe::NotBuilt => NO_PROBE.to_string(),
         }
     }
 }
 
-/// What a build without the `gpu` feature reports.
-pub const NO_PROBE: &str = "this static build has no GPU probe: a statically linked binary cannot load a \
-                            Vulkan loader; the dynamically linked build has the probe";
+/// What a build without the `gpu` feature reports after "gpu: " (rung V.8).
+/// Why it has no probe: a statically linked binary cannot load a Vulkan
+/// loader (the module's documentation); the dynamically linked build has it.
+pub const NO_PROBE: &str = "none (static build, no probe)";
 
-/// The probe of a build without the `gpu` feature: always none, saying why.
+/// The probe of a build without the `gpu` feature: [`Probe::NotBuilt`].
 #[cfg(not(feature = "gpu"))]
 #[must_use]
 pub fn probe() -> Probe {
-    Probe::None {
-        reason: NO_PROBE.into(),
-    }
+    Probe::NotBuilt
 }
 
 /// The probe on the backends Involve is built with (Vulkan, Metal, DX12),
@@ -285,6 +289,13 @@ mod tests {
         let p = probe_with(wgpu::Backends::empty(), PROBE_TIMEOUT);
         assert!(matches!(p, Probe::None { .. }), "{p:?}");
         assert!(p.line().starts_with("none, CPU ("), "{}", p.line());
+    }
+
+    #[test]
+    fn a_build_without_the_probe_says_so() {
+        assert_eq!(Probe::NotBuilt.line(), "none (static build, no probe)");
+        #[cfg(not(feature = "gpu"))]
+        assert_eq!(probe(), Probe::NotBuilt);
     }
 
     #[test]

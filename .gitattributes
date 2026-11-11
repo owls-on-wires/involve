@@ -1,2 +1,6 @@
-# Fixture with CRLF line endings on purpose; keep the bytes as they are.
-crates/scene/tests/fixtures/hand_ascii.stl -text
+# The committed test data is compared byte for byte (the smoke subset's
+# events.csv and summary.md, the fixtures' scenes): no line-ending
+# conversion on any checkout, Windows' (core.autocrlf) included (rung V.8:
+# CI's Windows job runs the smoke subset).
+tests/** -text
+crates/*/tests/** -text
