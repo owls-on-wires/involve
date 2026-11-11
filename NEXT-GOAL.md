@@ -41,6 +41,8 @@ be judged on.
 **In this batch:**
 - `involve-examples`: mechanisms generated with Python and CadQuery, each
   a scene and its run (N.0). Outside this folder, a project of its own.
+- The shipped `examples/` shown properly: what the viewer gets wrong on
+  them found and fixed (N.4).
 - A general section tool (N.1).
 - A file tree for runs, scenes and containers (N.2).
 - Cords drawn as the solver models them: smooth tubes, arcs on wraps and
@@ -94,7 +96,10 @@ outside this folder for it.
 | **N.2** | The file tree (details below) | Each criterion of *N.2* below; e2e over a root of nested folders, a container, a scene alone and an unreadable run; the VS Code extension's e2e still passes |
 | **N.3** | Cords as rope (details below) | Each criterion of *N.3* below; the frame rate on the largest run within 10 % of today's (`out/e2e/e2e.json`); the first-chunk budget holds; golden and `v_reference` unchanged |
 
-Order: N.0 first, since the other three are judged on what it makes;
+| **N.4** | The five shipped examples render properly, as scenes and as runs (details below) | Each criterion of *N.4* below; an e2e test opens all ten (five `.iscene`, five `.isim`) and holds each to what it should show |
+
+Order: N.4 is a repair and can go at any time, the sooner the better (see
+its note on V.9). Of the rest: N.0 first, since the other three are judged on what it makes;
 then N.1; then N.2 and N.3 in either order (they do not depend on each
 other). N.0 need not be finished before N.1 starts: two or three examples
 are enough to begin, and the rest can follow.
@@ -325,6 +330,62 @@ Pass:
 - Hover gives the named place on a span, a wrap and a drum.
 - Golden digests and `v_reference` unchanged.
 
+### N.4 - the shipped examples in the viewer
+
+The owner's doubt, 2026-11-11: "I'm not sure the iscene files currently
+in the example folder actually render properly in the UI." Checked the
+same day with the 1.0.0 binary (32b62ff): each `examples/*.iscene` run
+into its `.isim`, all ten opened in headless Chromium, screenshots at the
+first, middle and last frame under `out/next/examples-check/`
+(git-ignored). The doubt is right. All ten open with no error and a clean
+console, the frames load and faults' six events are on the timeline; but
+what is drawn is poor, in four ways:
+
+| # | What is seen | Where | Cause, as far as it was read |
+|---|---|---|---|
+| 1 | **A scene alone shows no cords**: the picker says "0 cables", the list says "none", nothing is drawn but the bodies | all five `.iscene` | The examples are tendon scenes: their cords are under `tendons.cables`, the top-level `cables` is empty. The index counts the top-level list (`crates/viewer/src/index.rs`, `list_len(.., "cables")`), and the summary has no route to give for them. To confirm in the rung |
+| 2 | **Bodies are dots.** A body with no mesh is a marker sphere 1 % of the scene's size. The drum example shows no drum: a dot and a line. The capstan's post is a dot with the cord making a pointed roof over it | `capstan`, `hang`, `drum` have no mesh at all; `faults` 3 of 11 bodies, `stop` 2 of 3 | The scenes name no meshes (they are the smoke tests' scenes, kept to kilobytes). The viewer has nothing to draw, although the scene says where each wrap and drum is and how big |
+| 3 | **A legend of nonsense** when no cord carries load: ticks "1.00e-9 mN ... 0.00000100 mN", "slack: at most 1.00e-9 mN" | `stop` (its tether is slack throughout) | The scale's floor (`MIN_SCALE_N`) is shown as if it were a measurement |
+| 4 | **Faults is unreadable**: eleven bodies, mostly dots, scattered over a wide floor, three of four cords "peak 0 N" | `faults` | Five separate small set-ups in one scene, drawn with 2's dots; whether more than 2 and 3 is wrong here is to be judged once they are fixed |
+
+Deliver:
+- **1 fixed in the server**: a scene alone lists its tendon cords and
+  draws their routes as laid (and, after N.3, through their wraps and
+  round their drums at the lay). This changes answers protocol 1 gives
+  today for such scenes; it is a correction, the one exception to ground
+  rule 2, and the record lists every frozen response that moves.
+- **2, in the viewer**: a wrap or drum on a body with no mesh is drawn
+  from the node's own geometry (its axis, radius, and for a drum its
+  wound length), in a style that says "from the scene, not a part" - so
+  a cord never bends round nothing. Other mesh-less bodies keep a marker,
+  sized to be seen and scaled to the mechanism rather than the floor.
+- **2, in the examples**: whether the shipped five should also carry
+  meshes is the owner's (item 8 below); N.0's examples all do.
+- **3**: a run with no loaded cord says so in the legend, with no scale.
+- **4**: looked at again after the above, with before and after
+  screenshots in the record, and the owner's judgment asked if it is
+  still hard to read.
+- Anything else found on the way is listed in the record, fixed if it
+  is a fault of this kind, deferred with a reason if not.
+
+Pass:
+- An e2e test opens all ten and asserts, for each: no error; the cord
+  count shown equals the scene's; for a scene alone, drawn cord segments
+  > 0 wherever the scene has a cord; every wrap and drum node has
+  something drawn at it; the legend's text for `stop`.
+- Before and after screenshots of all ten in the record, looked at by
+  the verifier against `examples/README.md`'s column "what a run shows":
+  each sentence there is something a person can see.
+- `crates/involve/tests/docs.rs` still holds each example to its smoke
+  scene (or, if the examples change, is changed with them and says why).
+- Golden digests unchanged; the `v_reference` responses unchanged except
+  those the record lists under fault 1.
+
+**A note on V.9.** v1's last open item is a stranger going "from download
+to viewer" with these same five files. They will see what the
+screenshots show. Whether faults 1-3 are fixed before 1.0.0's
+run-through or after is the owner's (item 9).
+
 ## For the owner
 
 Defaults are stated; each is yours to overrule before its rung starts.
@@ -339,7 +400,7 @@ Defaults are stated; each is yours to overrule before its rung starts.
 3. **Whether the section's settings go in the address bar** with the run
    and frame, so a shared link opens the same cut. Default: not in this
    batch.
-4. **Rung names.** `N.0`-`N.3`.
+4. **Rung names.** `N.0`-`N.4`.
 5. **Process.** Builder and verifier per rung as in v1, three attempts,
    the record kept at the end of this file.
 
@@ -352,10 +413,16 @@ Open:
 7. **Whether Involve ships any of them.** Default: no; `involve/examples/`
    stays the five small scenes, and `involve-examples` is its own
    project. A later decision can copy some across.
+8. **Meshes for the shipped five** (N.4). Default: leave the scenes as
+   the smoke tests' and make the viewer draw wraps and drums from the
+   scene; a stranger's own first scene will have no meshes either.
+   Alternative: also give the examples small meshes.
+9. **N.4 before or after v1's run-through.** Default: after, as the rest
+   of this list; say if faults 1-3 should go into v1 instead.
 
 ## Stop conditions
 
-- **Done** when N.0-N.3 have passed, each with its record entry, and the
+- **Done** when N.0-N.4 have passed, each with its record entry, and the
   version that carries them is tagged.
 - **Stop and ask** if a rung needs a new output file or a change to an
   existing one; if a frozen viewer response would have to change; if an
@@ -419,3 +486,13 @@ Python with CadQuery to generate some scenes and corresponding
 simulations for different mechanisms, just to demonstrate Involve's
 capabilities, and give us clean examples to tune the UI from." Placed
 first because the other rungs are judged on what it produces.
+
+### 2026-11-11 - N.4 added: the shipped examples checked in the viewer
+
+The owner doubted that `examples/*.iscene` render properly and asked for
+a note to investigate and fix. Checked at once rather than only noted
+(the method and the four faults are in *N.4*): no errors, but a scene
+alone shows no cords, mesh-less bodies are dots so the drum and capstan
+examples show no drum and no post, the legend prints its floor when
+nothing is loaded, and faults is unreadable. Causes read from the code
+for 1 and 3, not yet proven by a fix. Nothing was changed in the program.
