@@ -1,0 +1,1090 @@
+//! Involve's input rules (rung V.3): what a scene must hold before a
+//! program of Involve's acts on it, beyond what the format's reader checks.
+//!
+//! The reader ([`Scene::parse`], [`Scene::load`]) reads what the Python
+//! engine read, value for value, so that the scene oracle and the golden
+//! set stay its proof; it takes `NaN`, `Infinity` and `1e999` (Python's
+//! `json` reads all three, the last as infinity), a mass of zero, a step of
+//! 1e-30 s, an empty body list.  None of those is a mechanism: each one
+//! either stops a run at t = 0 with a message about the arithmetic (a NaN
+//! mass gave "SVD did not converge") or runs for ever.  [`Scene::validate`]
+//! refuses them at load, naming the field, and every entry point of the
+//! program calls it after the reader (`involve run`, `check`, `pack`, the
+//! viewer, a container's scene: [`Scene::load_valid`]).
+//!
+//! The rules, in the order they are checked (each refusal is a
+//! [`SceneError`]: the field's path, what was found, what is expected):
+//!
+//! 1. **Every number is finite**, anywhere in the document, the parts kept
+//!    as read included: `NaN`, `Infinity`, `-Infinity`, a number past
+//!    1.8e308 (`1e999`) and an integer of more digits than a double holds
+//!    are refused where they stand.
+//! 2. **The structure**: at least one body; body names, cable names (each
+//!    list) and tendon joints' bodies unique; every name a drive, a load or a
+//!    joint gives is a body of the scene; a tendon joint's `parent` chain
+//!    ends (no body is its own parent, directly or round a cycle); a
+//!    particle cable has at least two points (one segment).
+//! 3. **Ranges**: each physical quantity within its bounds below.  A bound
+//!    is a plausibility limit, not a property of the solver: wide enough
+//!    for anything a maker builds (the golden set's values are quoted, and
+//!    lie well inside), narrow enough that a number outside it is a slip -
+//!    a unit (grams written as kilograms is inside; tonnes as grams is
+//!    not), a sign, a missing decimal point - and that the solver's
+//!    arithmetic stays far from overflow, underflow and runs that do not
+//!    end.  [`LIMITS`] is the table, with each bound's reason; the README
+//!    and GOAL.md's V.3 record quote it.
+//!
+//! Frames do not matter here: a bound on a vector is on each component (a
+//! length) or on its norm (a direction, which the model makes unit).
+
+use std::collections::{HashMap, HashSet};
+
+use crate::error::{Path, SceneError};
+use crate::json::Json;
+use crate::model::{CablePretension, Scene};
+use crate::read::label;
+use crate::tendons::{NodeKind, TendonPretension};
+
+/// One quantity's bounds: `lo <= x <= hi`, or `lo < x` when `open_lo`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Limit {
+    /// What it is, as a message says it.
+    pub what: &'static str,
+    /// The unit, as the format states it.
+    pub unit: &'static str,
+    /// The least value.
+    pub lo: f64,
+    /// Whether `lo` itself is refused (`x > lo`).
+    pub open_lo: bool,
+    /// The largest value.
+    pub hi: f64,
+    /// Why these bounds.
+    pub reason: &'static str,
+}
+
+impl Limit {
+    /// Whether `x` is inside (NaN never is).
+    #[must_use]
+    pub fn admits(&self, x: f64) -> bool {
+        let above = if self.open_lo {
+            x > self.lo
+        } else {
+            x >= self.lo
+        };
+        above && x <= self.hi
+    }
+
+    /// The bounds in words: `> 0 and <= 10000 kg`.
+    #[must_use]
+    pub fn expected(&self) -> String {
+        let lo = if self.open_lo {
+            format!("> {}", show(self.lo))
+        } else {
+            format!(">= {}", show(self.lo))
+        };
+        let unit = if self.unit.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", self.unit)
+        };
+        format!("{} {lo} and <= {}{unit}", self.what, show(self.hi))
+    }
+}
+
+/// A bound as a person writes it: `1e-6`, `10000`, `0.5`.
+fn show(x: f64) -> String {
+    if x != 0.0 && (x.abs() >= 1e5 || x.abs() < 1e-2) {
+        format!("{x:e}")
+    } else {
+        format!("{x}")
+    }
+}
+
+const fn lim(
+    what: &'static str,
+    unit: &'static str,
+    lo: f64,
+    open_lo: bool,
+    hi: f64,
+    reason: &'static str,
+) -> Limit {
+    Limit {
+        what,
+        unit,
+        lo,
+        open_lo,
+        hi,
+        reason,
+    }
+}
+
+/// A coordinate or length in a body's frame or the world's (m): 1 km.
+pub const LENGTH: Limit = lim(
+    "a coordinate",
+    "m (each component)",
+    -1e3,
+    false,
+    1e3,
+    "a maker's mechanism is under a few metres (the golden set's largest coordinate is 2 m); \
+     1 km keeps every squared distance and every count of samples along a length far from \
+     overflow (V.2 found a position of 1e308 running for ever)",
+);
+/// A body's mass (kg).
+pub const MASS: Limit = lim(
+    "a mass",
+    "kg",
+    1e-6,
+    false,
+    1e4,
+    "1 mg to 10 t (the golden set: 1.7 g to 1.7 kg); zero or negative has no inertia to step, \
+     and past these the joint's equations against a cord's stiffness are a units slip that \
+     halves the step without end",
+);
+/// A body's density (kg/m^3).
+pub const DENSITY: Limit = lim(
+    "a density",
+    "kg/m^3",
+    1.0,
+    false,
+    1e5,
+    "air is 1.2 and osmium 22,590 (the golden set: 1000 to 7850); outside, the mass the mesh \
+     gives is the slip rule MASS refuses",
+);
+/// An inertia's diagonal (kg m^2).
+pub const INERTIA: Limit = lim(
+    "an inertia's diagonal",
+    "kg m^2",
+    1e-15,
+    false,
+    1e4,
+    "a 1 mg body 30 micrometres across to a 10 t body 2 m across (the golden set's least is \
+     3.4e-8); zero or negative is not a body's",
+);
+/// An inertia's off-diagonal term (kg m^2).
+pub const INERTIA_OFF: Limit = lim(
+    "an inertia's product",
+    "kg m^2",
+    -1e4,
+    false,
+    1e4,
+    "no larger than the largest diagonal INERTIA allows",
+);
+/// The norm of a direction the model makes unit (an axis, a normal).
+pub const DIRECTION: Limit = lim(
+    "a direction's length",
+    "",
+    1e-6,
+    false,
+    1e6,
+    "it is made unit; zero has no direction, and a length past these loses its digits when \
+     squared",
+);
+/// The norm of a body's quaternion (normalised by the model).
+pub const QUATERNION: Limit = lim(
+    "a quaternion's length",
+    "",
+    0.5,
+    false,
+    2.0,
+    "it is normalised, so it need not be exactly unit (four rounded digits are not), but zero \
+     is no rotation and a length far from 1 is a component dropped or doubled",
+);
+/// A cord's diameter (m).
+pub const DIAMETER: Limit = lim(
+    "a cord's diameter",
+    "m",
+    1e-6,
+    false,
+    0.1,
+    "a micrometre fibre to a 10 cm rope (the golden set: 0.36 to 1 mm)",
+);
+/// A cord's axial stiffness EA (N).
+pub const EA: Limit = lim(
+    "an axial stiffness EA",
+    "N",
+    1e-3,
+    false,
+    1e9,
+    "a thread of rubber to a 70 mm steel bar (the golden set: 2000 to 10000 N); zero or \
+     negative is a cord that does not pull",
+);
+/// A cord's material density (kg/m^3).
+pub const CORD_DENSITY: Limit = lim(
+    "a cord's density",
+    "kg/m^3",
+    1.0,
+    false,
+    1e5,
+    "as DENSITY (the golden set: 485 to 970)",
+);
+/// A cord's material damping (s).
+pub const DAMPING: Limit = lim(
+    "a cord's damping",
+    "s",
+    0.0,
+    false,
+    10.0,
+    "a time constant: the golden set's is 3 to 13 ms; negative damping adds energy",
+);
+/// A tension (N): pretension, a breaking load, a running tension.
+pub const TENSION: Limit = lim(
+    "a tension",
+    "N",
+    0.0,
+    false,
+    1e7,
+    "a cord pulls, never pushes (the golden set's largest is 222 N); 10 MN is a crane's",
+);
+/// A breaking load (N), when given.
+pub const BREAK_LOAD: Limit = lim(
+    "a breaking load",
+    "N",
+    0.0,
+    true,
+    1e7,
+    "as TENSION, and zero would judge every tension an overload",
+);
+/// The overload's safety factor.
+pub const SAFETY_FACTOR: Limit = lim(
+    "a safety factor",
+    "",
+    0.0,
+    true,
+    1e3,
+    "the limit is the breaking load over it (the golden set: 1 to 3); zero divides by zero",
+);
+/// A wrap's, drum's or bearing's radius (m).
+pub const RADIUS: Limit = lim(
+    "a radius",
+    "m",
+    1e-6,
+    false,
+    1e3,
+    "positive (a radius of zero has no wrap); 1 km as LENGTH (the golden set: 0.72 to 12.5 mm)",
+);
+/// Whole turns on a via or wrap.
+pub const TURNS: Limit = lim(
+    "whole turns",
+    "",
+    0.0,
+    false,
+    1e4,
+    "a count; the golden set's most is 7, and the capstan's exp(mu theta) overflows near \
+     1e4 turns at mu 0.01",
+);
+/// A drum's wound length at t = 0 (m).
+pub const WOUND: Limit = lim(
+    "a wound length",
+    "m",
+    0.0,
+    false,
+    1e4,
+    "what is on the drum (the golden set's most is 81 m of turns); negative is not wound",
+);
+/// An angle (rad): a drum's anchor, a guide's span.
+pub const ANGLE: Limit = lim(
+    "an angle",
+    "rad",
+    -1e4,
+    false,
+    1e4,
+    "1600 turns either way; past that a double's angle has lost its millimetres at a drum's \
+     radius",
+);
+/// A friction coefficient.
+pub const MU: Limit = lim(
+    "a friction coefficient",
+    "",
+    0.0,
+    false,
+    100.0,
+    "negative friction drives; the golden set's friction table holds 10 as 'does not slip', \
+     and 100 is past any exp(mu theta) a wrap can reach",
+);
+/// A drag (N or N m).
+pub const DRAG: Limit = lim(
+    "a drag",
+    "N or N m",
+    0.0,
+    false,
+    1e6,
+    "a Coulomb drag opposes motion (the golden set: 0.01 to 1)",
+);
+/// The tendon step, or the particle solver's (s).
+pub const STEP: Limit = lim(
+    "a step",
+    "s",
+    1e-7,
+    false,
+    1.0,
+    "the golden set's are 50 us to 1 ms, and a step is halved where it fails; below 0.1 us a \
+     one-second run is ten million steps before any halving (V.2 found 1e-300 running for \
+     ever), and over 1 s no motion of a mechanism is resolved",
+);
+/// A run's duration (s).
+pub const DURATION: Limit = lim(
+    "a duration",
+    "s",
+    0.0,
+    true,
+    3600.0,
+    "a stroke is seconds (the golden set's longest is 16.25 s); an hour at the default 1 ms \
+     step is 3.6 million steps, and every frame is kept in memory until the files are written",
+);
+/// Frames a second.
+pub const OUTPUT_RATE: Limit = lim(
+    "an output rate",
+    "frames/s",
+    0.0,
+    true,
+    1e6,
+    "frames a second (the golden set: 100 to 200,000); zero has no frames",
+);
+/// A Newton tolerance (N or N m).
+pub const NEWTON_TOL: Limit = lim(
+    "a Newton tolerance",
+    "N or N m",
+    0.0,
+    true,
+    1e3,
+    "a residual force (the golden set: 2.8e-7 to 6.7e-6); zero is never reached",
+);
+/// Newton iterations, or the particle solver's iteration counts.
+pub const ITERATIONS: Limit = lim(
+    "an iteration count",
+    "",
+    1.0,
+    false,
+    1e6,
+    "at least one (the golden set: 2 to 40)",
+);
+/// A count that may be zero (friction iterations, settling steps).
+pub const COUNT: Limit = lim(
+    "a count",
+    "",
+    0.0,
+    false,
+    1e9,
+    "not negative (the golden set's most is 400)",
+);
+/// A time a setting gives (s): a route interval, a stall window, a
+/// damping cut-off.
+pub const TIME: Limit = lim(
+    "a time",
+    "s",
+    0.0,
+    false,
+    3600.0,
+    "as DURATION; not negative",
+);
+/// A spacing or sample distance (m).
+pub const SPACING: Limit = lim(
+    "a spacing",
+    "m",
+    1e-7,
+    false,
+    1.0,
+    "the golden set's are 90 um to 61 mm; the cord is resampled at it (V.2 bounds the count \
+     at 2^32, this keeps it near what memory holds)",
+);
+/// A distance the particle solver keeps (m): play, margins, targets.
+pub const SMALL_LENGTH: Limit = lim(
+    "a distance",
+    "m",
+    0.0,
+    false,
+    1.0,
+    "not negative; the golden set's are 1 um to 37 mm",
+);
+/// The deflection the meshes were made at (m).
+pub const DEFLECTION: Limit = lim(
+    "a mesh deflection",
+    "m",
+    1e-9,
+    false,
+    1e-2,
+    "an STL holds float32: at 0.1 m from its origin a coordinate's last digit is 7e-9 m, so \
+     a deflection under 1 nm cannot be what the mesh was made at; the guides' samples are \
+     spaced by it (the golden set: 0.5 to 1 um)",
+);
+/// The least wall the design allows (m).
+pub const MIN_WALL: Limit = lim(
+    "a wall thickness",
+    "m",
+    0.0,
+    true,
+    1.0,
+    "positive (the golden set: 0.5 mm)",
+);
+/// Gravity, each component (m/s^2).
+pub const GRAVITY: Limit = lim(
+    "gravity",
+    "m/s^2 (each component)",
+    -1e3,
+    false,
+    1e3,
+    "100 g either way (the golden set: 9.81)",
+);
+/// A force a load applies, each component (N).
+pub const FORCE: Limit = lim(
+    "a force",
+    "N (each component)",
+    -1e7,
+    false,
+    1e7,
+    "as TENSION (the golden set's largest is 30 N)",
+);
+/// A time in a table (s).
+pub const TABLE_TIME: Limit = lim("a table's time", "s", -3600.0, false, 3600.0, "as DURATION");
+/// A joint coordinate a drive prescribes (rad or m), or its speed.
+pub const DRIVE_VALUE: Limit = lim(
+    "a drive's angle, position or speed",
+    "rad, m, rad/s or m/s",
+    -1e4,
+    false,
+    1e4,
+    "as ANGLE (the golden set's largest is 72 rad)",
+);
+/// A motor's duty.
+pub const DUTY: Limit = lim(
+    "a duty",
+    "",
+    -1.0,
+    false,
+    1.0,
+    "the share of the supply the motor is given, signed: -1 to 1 by definition",
+);
+/// A motor's torque (N m).
+pub const TORQUE: Limit = lim(
+    "a torque",
+    "N m",
+    0.0,
+    true,
+    1e6,
+    "positive (the golden set: 0.13 to 0.29 N m)",
+);
+/// A motor's no-load speed (rad/s).
+pub const SPEED: Limit = lim(
+    "a no-load speed",
+    "rad/s",
+    0.0,
+    true,
+    1e5,
+    "positive; 1e5 rad/s is a million rpm (the golden set: 65 rad/s)",
+);
+/// A motor's current (A).
+pub const CURRENT: Limit = lim("a current", "A", 0.0, false, 1e4, "not negative");
+/// A share (0 to 1].
+pub const FRACTION: Limit = lim(
+    "a fraction",
+    "",
+    0.0,
+    true,
+    1.0,
+    "a share of the no-load speed (the golden set: 0.05)",
+);
+/// A guide's numbers: lengths (m), angles (rad), direction components.
+pub const GUIDE: Limit = lim(
+    "a guide's number",
+    "m, rad or a direction's component",
+    -1e3,
+    false,
+    1e3,
+    "as LENGTH; an angle span past 1000 rad is 160 turns, and every guide is sampled along \
+     its extent (the golden set's largest is 8.3 rad)",
+);
+
+/// Every bound, for the record and the tests: (the name a message uses,
+/// the limit).
+pub const LIMITS: &[(&str, Limit)] = &[
+    ("LENGTH", LENGTH),
+    ("MASS", MASS),
+    ("DENSITY", DENSITY),
+    ("INERTIA", INERTIA),
+    ("INERTIA_OFF", INERTIA_OFF),
+    ("DIRECTION", DIRECTION),
+    ("QUATERNION", QUATERNION),
+    ("DIAMETER", DIAMETER),
+    ("EA", EA),
+    ("CORD_DENSITY", CORD_DENSITY),
+    ("DAMPING", DAMPING),
+    ("TENSION", TENSION),
+    ("BREAK_LOAD", BREAK_LOAD),
+    ("SAFETY_FACTOR", SAFETY_FACTOR),
+    ("RADIUS", RADIUS),
+    ("TURNS", TURNS),
+    ("WOUND", WOUND),
+    ("ANGLE", ANGLE),
+    ("MU", MU),
+    ("DRAG", DRAG),
+    ("STEP", STEP),
+    ("DURATION", DURATION),
+    ("OUTPUT_RATE", OUTPUT_RATE),
+    ("NEWTON_TOL", NEWTON_TOL),
+    ("ITERATIONS", ITERATIONS),
+    ("COUNT", COUNT),
+    ("TIME", TIME),
+    ("SPACING", SPACING),
+    ("SMALL_LENGTH", SMALL_LENGTH),
+    ("DEFLECTION", DEFLECTION),
+    ("MIN_WALL", MIN_WALL),
+    ("GRAVITY", GRAVITY),
+    ("FORCE", FORCE),
+    ("TABLE_TIME", TABLE_TIME),
+    ("DRIVE_VALUE", DRIVE_VALUE),
+    ("DUTY", DUTY),
+    ("TORQUE", TORQUE),
+    ("SPEED", SPEED),
+    ("CURRENT", CURRENT),
+    ("FRACTION", FRACTION),
+    ("GUIDE", GUIDE),
+    ("SLACK", SLACK),
+    ("BEARING", BEARING),
+    ("DUTY_CAP", DUTY_CAP),
+    ("DAMPING_RATE", DAMPING_RATE),
+];
+
+type R = Result<(), SceneError>;
+
+/// `x` within `l`, or the refusal naming `p`.
+fn check(p: &Path, x: f64, l: &Limit) -> R {
+    if l.admits(x) {
+        Ok(())
+    } else {
+        Err(SceneError::new(p, num_text(x), l.expected()))
+    }
+}
+
+/// An optional value within `l`.
+fn check_opt(p: &Path, x: Option<f64>, l: &Limit) -> R {
+    x.map_or(Ok(()), |x| check(p, x, l))
+}
+
+/// An integer within `l`.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a count compared with a bound of at most 1e9: exact in a double"
+)]
+fn check_int(p: &Path, x: i64, l: &Limit) -> R {
+    check(p, x as f64, l)
+}
+
+/// Every component of a vector within `l`, each named by its index.
+fn check_each(p: &Path, v: &[f64], l: &Limit) -> R {
+    for (i, x) in v.iter().enumerate() {
+        check(&p.item(i, None), *x, l)?;
+    }
+    Ok(())
+}
+
+/// A direction: its norm within [`DIRECTION`].
+fn check_dir(p: &Path, v: [f64; 3]) -> R {
+    let n = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+    if DIRECTION.admits(n) {
+        Ok(())
+    } else {
+        Err(SceneError::new(
+            p,
+            format!("{v:?} (length {})", num_text(n)),
+            DIRECTION.expected(),
+        ))
+    }
+}
+
+/// A number as a message shows it: as the scene's JSON writes it
+/// (Python's repr: `1e+300`, `NaN`, `Infinity`).
+fn num_text(x: f64) -> String {
+    crate::json::dumps(&Json::Float(x), &crate::json::DumpOptions::compact())
+}
+
+/// Rule 1: every number in `v` finite, the first that is not named.
+fn finite(v: &Json, p: &Path) -> R {
+    match v {
+        Json::Int(_) | Json::Null | Json::Bool(_) | Json::Str(_) => Ok(()),
+        Json::Float(x) if x.is_finite() => Ok(()),
+        Json::Float(_) | Json::BigInt(_) => {
+            if v.as_f64().is_some_and(f64::is_finite) {
+                return Ok(());
+            }
+            Err(SceneError::new(
+                p,
+                format!("{} (not a finite number)", v.brief()),
+                "a finite number (NaN, Infinity and numbers past 1.8e308 such as 1e999 are not \
+                 quantities)",
+            ))
+        }
+        Json::Array(a) => {
+            for (i, x) in a.iter().enumerate() {
+                finite(x, &p.item(i, label(x)))?;
+            }
+            Ok(())
+        }
+        Json::Object(kv) => {
+            for (k, x) in kv {
+                finite(x, &p.key(k))?;
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Every number of a guide (a subtree of the document) within [`GUIDE`].
+fn guide_numbers(v: &Json, p: &Path) -> R {
+    match v {
+        Json::Array(a) => {
+            for (i, x) in a.iter().enumerate() {
+                guide_numbers(x, &p.item(i, None))?;
+            }
+            Ok(())
+        }
+        Json::Object(kv) => {
+            for (k, x) in kv {
+                guide_numbers(x, &p.key(k))?;
+            }
+            Ok(())
+        }
+        _ => match v.as_f64() {
+            Some(x) => check(p, x, &GUIDE),
+            None => Ok(()),
+        },
+    }
+}
+
+/// The first name that appears twice in `names` (with the second's index).
+fn duplicate<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<(usize, &'a str)> {
+    let mut seen = HashSet::new();
+    names
+        .into_iter()
+        .enumerate()
+        .find(|(_, n)| !seen.insert(*n))
+}
+
+/// A tendon joint's `parent` chain ends: no body slides on itself,
+/// directly or round a cycle (rule 2).
+fn joint_chains(jp: &Path, t: &crate::tendons::Tendons) -> R {
+    let parent: HashMap<&str, &str> = t
+        .joints
+        .iter()
+        .filter_map(|j| j.parent.as_deref().map(|p| (j.body.as_str(), p)))
+        .collect();
+    for (i, j) in t.joints.iter().enumerate() {
+        // follow the chain: it must end within as many links as there
+        // are joints, or it goes round
+        let mut at = j.body.as_str();
+        let mut chain = vec![at];
+        while let Some(&p) = parent.get(at) {
+            chain.push(p);
+            if p == j.body {
+                return Err(SceneError::new(
+                    &jp.item(i, Some(&j.body)).key("parent"),
+                    format!("the chain {}", chain.join(" -> ")),
+                    "a parent chain that ends (a body cannot slide on itself, directly or \
+                     round a cycle)",
+                ));
+            }
+            if chain.len() > t.joints.len() + 1 {
+                break;
+            }
+            at = p;
+        }
+    }
+    Ok(())
+}
+
+impl Scene {
+    /// [`Scene::load`] and then [`Scene::validate`]: what every entry
+    /// point of the program reads a scene file with (rung V.3).
+    ///
+    /// # Errors
+    ///
+    /// What [`Scene::load`] refuses, or what [`Scene::validate`] refuses, the
+    /// error naming the file and the field.
+    pub fn load_valid(path: impl AsRef<std::path::Path>) -> Result<Scene, SceneError> {
+        let path = path.as_ref();
+        let s = Scene::load(path)?;
+        s.validate()
+            .map_err(|e| e.in_file(path.display().to_string()))?;
+        Ok(s)
+    }
+
+    /// Checks the input rules of the module docs: every number finite,
+    /// the structure whole, every quantity within its [`LIMITS`].  A scene
+    /// the reader took and this refuses is one the program does not act
+    /// on.
+    ///
+    /// # Errors
+    ///
+    /// The first rule broken; the error names the field's path (a body by
+    /// its name), the value found and the bounds expected.
+    pub fn validate(&self) -> Result<(), SceneError> {
+        let root = Path::root();
+        finite(self.doc(), &root)?;
+        self.structure(&root)?;
+        self.ranges(&root)
+    }
+
+    /// Rule 2 (module docs).
+    fn structure(&self, root: &Path) -> R {
+        if self.bodies.is_empty() {
+            return Err(SceneError::new(
+                &root.key("bodies"),
+                "no bodies",
+                "at least one body (a scene with nothing in it has nothing to run)",
+            ));
+        }
+        let bp = root.key("bodies");
+        if let Some((i, n)) = duplicate(self.bodies.iter().map(|b| b.name.as_str())) {
+            return Err(SceneError::new(
+                &bp.item(i, Some(n)).key("name"),
+                format!("{n:?}, the name of an earlier body"),
+                "a name no other body has (nodes, joints, drives and stops name bodies)",
+            ));
+        }
+        let names: HashSet<&str> = self.bodies.iter().map(|b| b.name.as_str()).collect();
+        let known = |p: Path, b: &str| -> R {
+            if names.contains(b) {
+                Ok(())
+            } else {
+                Err(SceneError::new(
+                    &p,
+                    format!("{b:?}"),
+                    "the name of a body of the scene",
+                ))
+            }
+        };
+        let cp = root.key("cables");
+        if let Some((i, n)) = duplicate(self.cables.iter().map(|c| c.name.as_str())) {
+            return Err(SceneError::new(
+                &cp.item(i, Some(n)).key("name"),
+                format!("{n:?}, the name of an earlier cable"),
+                "a name no other cable has",
+            ));
+        }
+        for (i, c) in self.cables.iter().enumerate() {
+            if c.points.len() < 2 {
+                return Err(SceneError::new(
+                    &cp.item(i, Some(&c.name)).key("points"),
+                    format!("{} point(s)", c.points.len()),
+                    "a route of at least two points (one segment)",
+                ));
+            }
+        }
+        for (i, d) in self.drives.iter().enumerate() {
+            known(
+                root.key("drives").item(i, Some(&d.body)).key("body"),
+                &d.body,
+            )?;
+        }
+        for (i, l) in self.scenario.loads.iter().enumerate() {
+            known(
+                root.key("scenario")
+                    .key("loads")
+                    .item(i, Some(&l.body))
+                    .key("body"),
+                &l.body,
+            )?;
+        }
+        let Some(t) = &self.tendons else {
+            return Ok(());
+        };
+        let tp = root.key("tendons");
+        if let Some((i, n)) = duplicate(t.cables.iter().map(|c| c.name.as_str())) {
+            return Err(SceneError::new(
+                &tp.key("cables").item(i, Some(n)).key("name"),
+                format!("{n:?}, the name of an earlier cable"),
+                "a name no other tendon cable has (events and the viewer name cables)",
+            ));
+        }
+        let jp = tp.key("joints");
+        if let Some((i, n)) = duplicate(t.joints.iter().map(|j| j.body.as_str())) {
+            return Err(SceneError::new(
+                &jp.item(i, Some(n)).key("body"),
+                format!("{n:?}, a body an earlier joint already names"),
+                "one joint entry for each body",
+            ));
+        }
+        joint_chains(&jp, t)
+    }
+
+    /// Rule 3 (module docs): [`LIMITS`] field by field.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one check per field of the format, in the format's order: a table, read down"
+    )]
+    fn ranges(&self, root: &Path) -> R {
+        if let Some(Json::Array(bodies)) = self.doc().get("bodies") {
+            for (i, b) in bodies.iter().enumerate() {
+                let bp = root.key("bodies").item(i, label(b));
+                if let Some(Json::Array(gs)) = b.get("guides") {
+                    for (k, g) in gs.iter().enumerate() {
+                        guide_numbers(g, &bp.key("guides").item(k, label(g)))?;
+                    }
+                }
+            }
+        }
+        for (i, b) in self.bodies.iter().enumerate() {
+            let p = root.key("bodies").item(i, Some(&b.name));
+            check_each(&p.key("position"), &b.position, &LENGTH)?;
+            let q = b.quaternion;
+            let qn = q.iter().map(|x| x * x).sum::<f64>().sqrt();
+            if !QUATERNION.admits(qn) {
+                return Err(SceneError::new(
+                    &p.key("quaternion"),
+                    format!("{q:?} (length {})", num_text(qn)),
+                    QUATERNION.expected(),
+                ));
+            }
+            check_opt(&p.key("mass"), b.mass, &MASS)?;
+            if let Some(c) = b.com {
+                check_each(&p.key("com"), &c, &LENGTH)?;
+            }
+            if let Some(m) = b.inertia {
+                let ip = p.key("inertia");
+                for (r, row) in m.iter().enumerate() {
+                    for (c, x) in row.iter().enumerate() {
+                        let l = if r == c { &INERTIA } else { &INERTIA_OFF };
+                        check(&ip.item(r, None).item(c, None), *x, l)?;
+                    }
+                }
+            }
+            check_opt(&p.key("density"), b.density, &DENSITY)?;
+            if let Some(a) = b.axis {
+                check_dir(&p.key("axis"), a)?;
+            }
+            check_opt(&p.key("samples"), b.samples, &SPACING)?;
+            check_opt(&p.key("sample_margin"), b.sample_margin, &SMALL_LENGTH)?;
+            check(&p.key("play"), b.play, &SMALL_LENGTH)?;
+            if let Some(j) = b.joint_point {
+                check_each(&p.key("joint_point"), &j, &LENGTH)?;
+            }
+        }
+        for (i, c) in self.cables.iter().enumerate() {
+            let p = root.key("cables").item(i, Some(&c.name));
+            for (k, x) in c.points.iter().enumerate() {
+                check_each(&p.key("points").item(k, None), x, &LENGTH)?;
+            }
+            check(&p.key("diameter"), c.diameter, &DIAMETER)?;
+            check(&p.key("EA"), c.ea, &EA)?;
+            check(&p.key("density"), c.density, &CORD_DENSITY)?;
+            match &c.pretension {
+                CablePretension::Uniform(t) => check(&p.key("pretension"), *t, &TENSION)?,
+                CablePretension::Table(rows) => {
+                    for (k, r) in rows.iter().enumerate() {
+                        let rp = p.key("pretension").item(k, None);
+                        check(&rp.item(0, None), r[0], &LENGTH)?;
+                        check(&rp.item(1, None), r[1], &TENSION)?;
+                    }
+                }
+            }
+            check_opt(&p.key("break_load"), c.break_load, &BREAK_LOAD)?;
+            check(&p.key("safety_factor"), c.safety_factor, &SAFETY_FACTOR)?;
+            check(&p.key("slack"), c.slack, &SMALL_LENGTH)?;
+            check_opt(&p.key("running_tension"), c.running_tension, &TENSION)?;
+        }
+        for (i, d) in self.drives.iter().enumerate() {
+            let p = root.key("drives").item(i, Some(&d.body));
+            for (key, table, value) in [("angle", &d.angle, &DRIVE_VALUE), ("duty", &d.duty, &DUTY)]
+            {
+                for (k, r) in table.iter().flatten().enumerate() {
+                    let rp = p.key(key).item(k, None);
+                    check(&rp.item(0, None), r[0], &TABLE_TIME)?;
+                    check(&rp.item(1, None), r[1], value)?;
+                }
+            }
+            check_opt(&p.key("velocity"), d.velocity, &DRIVE_VALUE)?;
+            check_opt(&p.key("stall_torque"), d.stall_torque, &TORQUE)?;
+            check_opt(&p.key("noload_speed"), d.noload_speed, &SPEED)?;
+            check_opt(&p.key("torque_limit"), d.torque_limit, &TORQUE)?;
+            if let Some(c) = &d.current {
+                let cp = p.key("current");
+                check(&cp.key("i0"), c.i0, &CURRENT)?;
+                check(&cp.key("i_stall"), c.i_stall, &CURRENT)?;
+                check_opt(&cp.key("limit"), c.limit, &CURRENT)?;
+            }
+            check_opt(&p.key("stall_window"), d.stall_window, &TIME)?;
+            check(&p.key("stall_fraction"), d.stall_fraction, &FRACTION)?;
+        }
+        let sp = root.key("scenario");
+        let s = &self.scenario;
+        check_each(&sp.key("gravity"), &s.gravity, &GRAVITY)?;
+        check(&sp.key("duration"), s.duration, &DURATION)?;
+        check(&sp.key("output_rate"), s.output_rate, &OUTPUT_RATE)?;
+        for (i, l) in s.loads.iter().enumerate() {
+            let p = sp.key("loads").item(i, Some(&l.body));
+            if let Some(x) = l.point {
+                check_each(&p.key("point"), &x, &LENGTH)?;
+            }
+            for (k, r) in l.force.iter().enumerate() {
+                let rp = p.key("force").item(k, None);
+                check(&rp.item(0, None), r[0], &TABLE_TIME)?;
+                for (c, x) in r.iter().enumerate().skip(1) {
+                    check(&rp.item(c, None), *x, &FORCE)?;
+                }
+            }
+        }
+        let vp = root.key("solver");
+        let v = &self.solver;
+        check(&vp.key("spacing"), v.spacing, &SPACING)?;
+        check(&vp.key("substep"), v.substep, &STEP)?;
+        check_int(&vp.key("iterations"), v.iterations, &ITERATIONS)?;
+        check(&vp.key("contact_margin"), v.contact_margin, &SMALL_LENGTH)?;
+        check(
+            &vp.key("penetration_target"),
+            v.penetration_target,
+            &SMALL_LENGTH,
+        )?;
+        check(&vp.key("slack_tension"), v.slack_tension, &TENSION)?;
+        check(&vp.key("damping"), v.damping, &DAMPING_RATE)?;
+        check_opt(&vp.key("damping_until"), v.damping_until, &TIME)?;
+        check(&vp.key("release_margin"), v.release_margin, &SMALL_LENGTH)?;
+        check_int(
+            &vp.key("friction_iterations"),
+            v.friction_iterations,
+            &COUNT,
+        )?;
+        check_int(&vp.key("lay_settle"), v.lay_settle, &COUNT)?;
+        check_opt(&vp.key("step"), v.step, &STEP)?;
+        check_opt(&vp.key("newton_tol"), v.newton_tol, &NEWTON_TOL)?;
+        if let Some(n) = v.newton_max {
+            check_int(&vp.key("newton_max"), n, &ITERATIONS)?;
+        }
+        check_opt(
+            &root.key("mesh_deflection"),
+            self.mesh_deflection,
+            &DEFLECTION,
+        )?;
+        check_opt(&root.key("min_wall"), self.min_wall, &MIN_WALL)?;
+        for (i, f) in self.friction.iter().enumerate() {
+            check(&root.key("friction").item(i, None).item(2, None), f.mu, &MU)?;
+        }
+        if let Some(t) = &self.tendons {
+            Self::tendon_ranges(root, t)?;
+        }
+        Ok(())
+    }
+
+    /// Rule 3 for the `tendons` section.
+    fn tendon_ranges(root: &Path, t: &crate::tendons::Tendons) -> R {
+        let tp = root.key("tendons");
+        for (i, c) in t.cables.iter().enumerate() {
+            let p = tp.key("cables").item(i, Some(&c.name));
+            check(&p.key("EA"), c.ea, &EA)?;
+            check(&p.key("diameter"), c.diameter, &DIAMETER)?;
+            check(&p.key("damping"), c.damping, &DAMPING)?;
+            match &c.pretension {
+                TendonPretension::Uniform(x) => check(&p.key("pretension"), *x, &TENSION)?,
+                TendonPretension::PerSegment(v) => check_each(&p.key("pretension"), v, &TENSION)?,
+            }
+            check(&p.key("slack"), c.slack, &SLACK)?;
+            check_opt(&p.key("break_load"), c.break_load, &BREAK_LOAD)?;
+            check(&p.key("safety_factor"), c.safety_factor, &SAFETY_FACTOR)?;
+            for (k, n) in c.nodes.iter().enumerate() {
+                let np = p.key("nodes").item(k, Some(&n.body));
+                check_each(&np.key("point"), &n.point, &LENGTH)?;
+                match &n.kind {
+                    NodeKind::End { normal } => {
+                        if let Some(d) = normal {
+                            check_dir(&np.key("normal"), *d)?;
+                        }
+                    }
+                    NodeKind::Via { normal, turns } => {
+                        if let Some(d) = normal {
+                            check_dir(&np.key("normal"), *d)?;
+                        }
+                        check_int(&np.key("turns"), *turns, &TURNS)?;
+                    }
+                    NodeKind::Wrap {
+                        axis,
+                        reference,
+                        radius,
+                        turns,
+                    } => {
+                        check_dir(&np.key("axis"), *axis)?;
+                        if let Some(d) = reference {
+                            check_dir(&np.key("ref"), *d)?;
+                        }
+                        check(&np.key("radius"), *radius, &RADIUS)?;
+                        check_int(&np.key("turns"), *turns, &TURNS)?;
+                    }
+                    NodeKind::Drum {
+                        axis,
+                        reference,
+                        radius,
+                        pitch,
+                        anchor,
+                        z,
+                        wound,
+                    } => {
+                        check_dir(&np.key("axis"), *axis)?;
+                        if let Some(d) = reference {
+                            check_dir(&np.key("ref"), *d)?;
+                        }
+                        check(&np.key("radius"), *radius, &RADIUS)?;
+                        check(&np.key("pitch"), *pitch, &LENGTH)?;
+                        check(&np.key("anchor"), *anchor, &ANGLE)?;
+                        check(&np.key("z"), *z, &LENGTH)?;
+                        check(&np.key("wound"), *wound, &WOUND)?;
+                    }
+                }
+            }
+        }
+        for (i, j) in t.joints.iter().enumerate() {
+            let p = tp.key("joints").item(i, Some(&j.body));
+            check_opt(&p.key("mu"), j.mu, &MU)?;
+            check(&p.key("drag"), j.drag, &DRAG)?;
+            check(&p.key("radius"), j.radius, &BEARING)?;
+            for (k, r) in j.duty_cap.iter().flatten().enumerate() {
+                let rp = p.key("duty_cap").item(k, None);
+                check(&rp.item(0, None), r[0], &DRIVE_VALUE)?;
+                check(&rp.item(1, None), r[1], &DUTY_CAP)?;
+                check(&rp.item(2, None), r[2], &DUTY_CAP)?;
+            }
+        }
+        let sp = tp.key("settings");
+        let s = &t.settings;
+        check_opt(&sp.key("step"), s.step, &STEP)?;
+        check_opt(&sp.key("newton_tol"), s.newton_tol, &NEWTON_TOL)?;
+        if let Some(n) = s.newton_max {
+            check_int(&sp.key("newton_max"), n, &ITERATIONS)?;
+        }
+        check(&sp.key("route_interval"), s.route_interval, &TIME)?;
+        Ok(())
+    }
+}
+
+/// A tendon cord's laid slack (m): not negative.
+pub const SLACK: Limit = lim(
+    "a slack",
+    "m",
+    0.0,
+    false,
+    1e3,
+    "a length of cord laid loose; negative is a pretension, which has its own field",
+);
+/// A thrust bearing's radius (m), zero when there is none.
+pub const BEARING: Limit = lim(
+    "a bearing radius",
+    "m",
+    0.0,
+    false,
+    1e3,
+    "zero (no bearing, the default) or the bearing's radius",
+);
+/// A duty cap (the largest duty allowed at an angle).
+pub const DUTY_CAP: Limit = lim(
+    "a duty cap",
+    "",
+    0.0,
+    false,
+    1e3,
+    "the reader requires >= 0; the golden set's caps go to 143 (a cap over 1 never binds)",
+);
+/// The particle solver's velocity damping (1/s).
+pub const DAMPING_RATE: Limit = lim(
+    "a damping rate",
+    "1/s",
+    0.0,
+    false,
+    1e6,
+    "not negative (the golden set: 0 to 1000)",
+);

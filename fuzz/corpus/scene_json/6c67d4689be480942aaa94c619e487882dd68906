@@ -1,0 +1,8 @@
+{
+   "kind": "fixed",
+   "mesh": "A.stl",
+   "y_forces": false,
+  "crease": false,
+  "wrap": false,
+   }
+}

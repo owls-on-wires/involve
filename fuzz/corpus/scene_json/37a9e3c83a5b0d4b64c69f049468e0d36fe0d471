@@ -1,0 +1,14 @@
+{
+  "involve_scene": 2,
+  "sver": {
+    "mode": "tendon"
+  },
+  "bodies": [
+    {
+      "name": "w",
+      "kind": "fixed"
+    },
+    {
+      "name": "m",
+    % "kind": "slide",
+      "a

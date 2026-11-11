@@ -1,0 +1,6 @@
+GT /api/f=3 HTTP/1.1
+Host: x3TP/1.1
+Host: x
+te:
+te:"x"
+

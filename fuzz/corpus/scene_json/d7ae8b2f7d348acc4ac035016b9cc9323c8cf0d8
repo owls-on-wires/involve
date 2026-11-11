@@ -1,0 +1,9 @@
+{
+  "involve_scene": 3,
+  "tendons": null,
+  "min_wall": [
+   [
+      1e-07
+    ]
+  ]
+}

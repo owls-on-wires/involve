@@ -1,0 +1,38 @@
+{
+  "involve_scene": 2,
+  "drivesoylver": {
+    "mode": "tendon"
+  },
+  "bodies": [
+    {
+      "name": "w",
+      "kind": "fixed"
+    },
+    {
+      "name": "m",
+      "kind": "slide",
+      "axis": [
+        0,
+        0,
+        0
+      ],
+      "mass": 0.5
+    }
+  ],
+  "tendons": {
+    "sett*ngs": {
+      "step": 0.0001
+    },
+    "cables": [
+      {
+        "name": "c",
+        "EA": 1000,
+        "diameter": 0.0005,
+        "nodes": [
+      {
+     }
+        ]
+      }
+    ]
+  }
+}

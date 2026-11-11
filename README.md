@@ -124,6 +124,38 @@ checked against the files themselves, and the app driven in headless
 Chromium (`CHROMIUM_PATH` names the browser; `INVOLVE_BIN` the binary,
 default `target/release/involve`).
 
+**Fuzzing** (`fuzz/`, `fuzz/README.md`): eleven libFuzzer targets, one
+per reader of a file or a request Involve takes from someone else (scene
+JSON, a scene mutated field by field, STL, the viewer's meshes, IVM1,
+`.iscene` / `.isim`, the manifest, npz with IVF1 frames, `events.csv`,
+the viewer's API, its HTTP layer). `tools/fuzz.sh 600` runs each ten
+minutes (a nightly toolchain and cargo-fuzz; the README says which);
+CI runs each two minutes on its weekly schedule. The corpus,
+`fuzz/corpus/<target>/`, is committed.
+
+## Input rules
+
+A scene is checked at load, before anything is built from it
+(`involve_scene::validate`, every command that reads one: `run`,
+`check`, `pack`, `serve`, `view`): every number finite (NaN, Infinity
+and `1e999` refused), each quantity within a documented range (mass
+1e-6 - 1e4 kg, inertia's diagonal 1e-15 - 1e4 kg m^2, a coordinate
+within 1 km, a step 1e-7 - 1 s, a duration up to an hour, a cord's EA
+1e-3 - 1e9 N, ...; the table `validate::LIMITS` holds each with its
+reason), at least one body, names unique, every body a joint, load,
+drive or node names present, no joint chain a cycle. Every reference
+scene passes them. A mesh must be an STL with at least one facet, every
+coordinate finite and within 1e6 of its origin and at most 1e7 facets.
+A refusal exits 65 and names the file and the field:
+
+```
+$ involve check s.json
+involve check: s.json: bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 kg; found -1.0
+```
+
+The viewer refuses a damaged `events.csv` by row and an npz whose header
+claims more than it holds by shape (422, naming the file).
+
 ## The reference set
 
 `reference/` (git-ignored, about 2.9 GB) holds the frozen outputs the

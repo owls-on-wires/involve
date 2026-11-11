@@ -1,0 +1,19 @@
+{
+  "involve_scene": 3,
+  "tendons": null,
+  "min_wall": [
+    [
+      "stuel",
+      "cord",
+      0.1
+    ],
+    [
+     "cor?d",     "rd",
+      0.1
+    ],
+    [
+      "cocord",
+      1e-07
+    ]
+  ]
+}

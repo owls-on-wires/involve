@@ -1,0 +1,26 @@
+€SOLID Part
+  FACET NORMAL ACET NORMAL 0 0 1
+    OUTER LOOP
+      VERTEX 1.0E-3 0 0
+      VERTEX 0 2.5e-3 0
+      vertex 0 0 -3E-03
+    ENDLOOP
+  ENDFACET
+  facet normal 0 0 1
+    outer loop
+      ve¤tex 0.001 0 004
+    endloop0 0 1
+    OUTER LOOP
+     VERTEX 1.0E-3 0 0
+      VERTEX 0 2.5e-3 0
+      vertex 0 0 -3E-03
+    ENDLOOP
+  ENÛFACET
+  facet normal 0 0 1
+    outer loop
+      ve¤tex 0.001 0 0
+      vertex 0 0.0027 0
+      ve'rtex 0 0 0.004
+    endloop
+  endfacet
+ENDSOLID Part

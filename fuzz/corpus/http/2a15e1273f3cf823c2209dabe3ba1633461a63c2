@@ -1,0 +1,3 @@
+GET /api/ftarme3 HTTP/1.1
+Hof-None-Match:"x"
+

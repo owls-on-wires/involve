@@ -1,0 +1,20 @@
+{
+ "involve_scene": 3,
+ "friction": [
+  [
+   "cord",
+   "post",
+   1.3
+  ]
+ ],
+ "bodiesnd": "fixed",
+   "mesh": null,
+   "mateinertiarial": "post",
+   "position": [
+    1.0
+   ],
+   "mass": null,   
+"com": null,
+ ia
+ }
+}

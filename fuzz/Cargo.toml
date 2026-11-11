@@ -1,0 +1,135 @@
+# Involve's fuzz targets (rung V.3): one per reader, run by cargo-fuzz
+# (libFuzzer) on a nightly toolchain - `fuzz/README.md` says how, and which
+# toolchain.  A crate of its own, outside the workspace (the root
+# Cargo.toml excludes it): libFuzzer's instrumentation needs nightly flags
+# the workspace's stable build does not take, and its dependencies
+# (libfuzzer-sys, arbitrary) are the fuzzing's alone, never the binary's.
+# Its own Cargo.lock is committed, as the workspace's is.
+[package]
+name = "involve-fuzz"
+description = "Fuzz targets for Involve's readers (Involve, GOAL.md rung V.3)"
+version = "0.0.0"
+license = "Apache-2.0"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+wildcard_imports = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+allow_attributes_without_reason = "deny"
+
+[dependencies]
+# libFuzzer's driver and the `fuzz_target!` macro (cargo-fuzz's own pair;
+# rung V.3's record).  Pinned exactly, as the workspace's crates are.
+libfuzzer-sys = "=0.4.13"
+# Structure-aware inputs: a mutation of a valid scene, a request
+# (`scene_mutate`, `api`).  The version libfuzzer-sys depends on.
+arbitrary = { version = "=1.5.0", features = ["derive"] }
+involve-scene = { path = "../crates/scene" }
+involve-container = { path = "../crates/container" }
+involve-viewer = { path = "../crates/viewer" }
+involve-tendon = { path = "../crates/tendon" }
+
+[patch.crates-io]
+# The workspace's patched HTTP server (vendor/README.md).
+tiny_http = { path = "../vendor/tiny_http" }
+
+# Each target: a binary, no tests, docs or benches of its own.
+[[bin]]
+name = "scene_json"
+path = "fuzz_targets/scene_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "scene_mutate"
+path = "fuzz_targets/scene_mutate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "stl"
+path = "fuzz_targets/stl.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "viewer_mesh"
+path = "fuzz_targets/viewer_mesh.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ivm1"
+path = "fuzz_targets/ivm1.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "container"
+path = "fuzz_targets/container.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "container_parts"
+path = "fuzz_targets/container_parts.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "npz"
+path = "fuzz_targets/npz.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "events_csv"
+path = "fuzz_targets/events_csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "api"
+path = "fuzz_targets/api.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "http"
+path = "fuzz_targets/http.rs"
+test = false
+doc = false
+bench = false
+
+[lib]
+path = "src/lib.rs"
+test = false
+doc = false
+bench = false

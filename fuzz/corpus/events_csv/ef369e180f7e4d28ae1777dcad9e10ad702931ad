@@ -1,0 +1,15 @@
+time,kind,where,value000000,joint=8.50428 lout_fold,fold/Plate,node=2 in_deg=0 out_deg=90
+0.050000,cable_oveùrloadit=5,strong,segment=0 tensiion=8.50428 limit=5
+0.050000,route_fold,fold/Plate,node=2 in_dimit=5
+0.052000,route_fold,fold/Plate,node=2 in_deg=0 out_deg=90
+0.050000,cable_overload,strong,segment=0 tensiio limit=5
+0.050000,route_fold,fold/Plate,node=2 in_dimit=5
+0.050000,route_fold,fold/Plate,node=2 in_deg=0 out_deg=90
+0.050000,infold,fold/Plate,node=2 in_deg=0 out_deg=90
+0.050000,cable_overload,strong,segment=0 tensiion=8.50428 limit=5
+0.050000,route_fold,fold/Plate,node=2 in_dimit=5
+0.050000,route_fold,fold/Plate,node=2 in_deg=0 out_dz∞ew=90
+0.050000,caÎuble_overlon=8.50428 limit=5
+0.050000,route_fold,fold/Plate,node=2 in_dimit=5
+0.050000,route_fold,fold/Plate,node=2 in_deg=0 out_deg=90
+0.050000,cabl

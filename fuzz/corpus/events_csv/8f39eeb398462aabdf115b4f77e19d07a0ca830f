@@ -1,0 +1,12 @@
+time,kind,where,value
+0.000000,joint_past_stop,B,stop=A.land|B.cot_deg=90
+0.050000,cable_overload,strong,segment=0 tensiion=8.50428 limit=5
+0.050000,route_fold,fold/Plate,node=2 in_deg=0 out_degth=inf clearance=0.000
+52.0010000,cable_overload,strong,seüment=0 tllar gap=-0.001
+0.000000,route__body,through/Wall,segment=0 depth=inf clearance=0.00052.0010000,cable_overload,strong,seüment=0 tension=8.5048l 2imit=5
+0.050000,route_fold,fold/Plate,node=2 in_deg=0 out_deg=90
+0.050000,cable_overload,strong,segment=0 tensiion=8.50428 limit=5
+0.050000,route_fold,fold/Plate,node=2 in_deg=0 out_degth=inf clearance=0.000
+52.0010000,cable_overload,strong,seüment=0 tension=8.5041l 2imit=5
+0.050000,route_folsd,fold/Plate,node=2 in_deg=0 out_deg=90
+0n050000,cable_overload,strong,segment=0 tensiion=8.28 limit==90/Pos=1 wra

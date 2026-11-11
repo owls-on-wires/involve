@@ -1,0 +1,10 @@
+{
+  "involve_scene": 3,
+  "tendo=ns": null,
+  "friction": [
+    [ 
+     "steelsample_subsetd",
+        1e-07
+    ]
+  ]
+}

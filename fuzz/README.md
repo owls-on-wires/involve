@@ -1,0 +1,87 @@
+# Fuzzing Involve's readers
+
+Rung V.3 of `GOAL.md`: every reader of a file or a request that Involve
+takes from someone else is fuzzed, with libFuzzer through `cargo fuzz`.  A
+target fails on a panic, on an input that takes more than 10 s
+(`-timeout=10`) and on a resident set over 2 GB (`-rss_limit_mb=2048`); a
+failure's input is saved under `fuzz/artifacts/<target>/`, minimised
+(`cargo fuzz tmin`), fixed, and added as a regression test **in the crate
+it belongs to**, not only here.
+
+## The targets
+
+| Target | Reader | Input |
+|---|---|---|
+| `scene_json` | `Scene::parse`, `Scene::validate`, the writer read back | arbitrary text |
+| `scene_mutate` | the same, `Model::new` and a few steps of a run | a smoke scene with up to three edits (`arbitrary`): a value replaced by a special number (NaN, infinity, 1e308, the bounds' edges), another type, a name, or removed or repeated |
+| `stl` | `read_stl` (trimesh's reading) and `read_stl_valid` (the input rules) | arbitrary bytes |
+| `viewer_mesh` | the viewer's STL reader, the weld, the decimation to a budget, IVM1 encode and decode | a budget byte and arbitrary bytes |
+| `ivm1` | `meshes::decode`, which reads the mesh cache's files | arbitrary bytes |
+| `container` | `Container::open`, its scene, every member, the trajectory of an `.isim` | an extension byte and arbitrary bytes |
+| `container_parts` | the manifest (`involve.json`) and `check_member_name` | arbitrary bytes |
+| `npz` | `Npz` (every member's header and array), `TrajectoryView`, each display field, frame chunks (the IVF1 encoder) | arbitrary bytes |
+| `events_csv` | `csv_rows`, `read_events` | arbitrary text |
+| `api` | every endpoint through `App::handle` | a method, a path and a query built from the run ids, the parameters and arbitrary values (`arbitrary`), or raw text; a reply must not be a 5xx |
+| `http` | `involve serve`'s HTTP layer (`tiny_http`'s parser, the URL split, the headers it reads) over a socket | arbitrary bytes; an answer and a close within 5 s |
+
+IVF1 has no decoder in Involve (the web app decodes it); its encoder is
+reached through `npz`, `container` and `api`.  The `api` and `http`
+targets serve the smoke subset's T1 runs and two containers packed from
+them, not r4's meshes: decimating its 2.7 MB drum takes seconds, a
+per-request time bound that is rung V.5's, not a reader's fault.  The
+start checks are not run by `scene_mutate`: their dense resampling has no
+memory cap yet (V.F's finding, V.4's cap), and a guide moved off its mesh
+would be an out-of-memory that is already known.
+
+## Running them
+
+libFuzzer's instrumentation needs a nightly compiler.  The toolchain is
+`nightly-2025-12-04` (rustc 1.93.0-nightly, the release the stable
+toolchain pins, and the one CI's rustfmt already uses), with cargo-fuzz
+0.13.1.  On this workspace's machine both come from nixpkgs' rustup and
+cargo-fuzz:
+
+```
+nix-shell -p rustup cargo-fuzz --run 'rustup toolchain install nightly-2025-12-04 --profile minimal'
+nix-shell -p rustup cargo-fuzz --run 'tools/fuzz.sh 600'          # every target, 10 minutes each
+nix-shell -p rustup cargo-fuzz --run 'tools/fuzz.sh 60 npz stl'   # some, a minute each
+```
+
+`tools/fuzz.sh` runs the targets one at a time (memory: each is bounded at
+2 GB) and writes each log to `out/fuzz/<target>.log`.  CI runs every
+target 2 minutes on its weekly schedule (`.github/workflows/ci.yml`,
+job `fuzz`).
+
+One target by hand, and a crash reproduced:
+
+```
+cargo +nightly-2025-12-04 fuzz run npz fuzz/corpus/npz -- -timeout=10 -rss_limit_mb=2048
+cargo +nightly-2025-12-04 fuzz run npz fuzz/artifacts/npz/crash-...
+cargo +nightly-2025-12-04 fuzz tmin npz fuzz/artifacts/npz/crash-...
+```
+
+## The corpus
+
+`fuzz/corpus/<target>/` is committed: seeded from the smoke subset (its
+scenes, meshes, npz files, events, containers packed from its runs), the
+scene crate's fixtures, IVM1 buffers the server wrote for the smoke
+meshes and a few HTTP requests, then grown by the fuzzing and minimised
+before each commit:
+
+```
+cargo +nightly-2025-12-04 fuzz cmin <target> fuzz/corpus/<target>
+```
+
+`fuzz/target/`, `fuzz/artifacts/` and `fuzz/coverage/` are not committed.
+
+## The crate
+
+`fuzz/` is a crate of its own, outside the workspace (the root
+`Cargo.toml` excludes it): libFuzzer's flags are nightly ones, and its two
+dependencies, `libfuzzer-sys` 0.4.13 and `arbitrary` 1.5.0, are the
+fuzzing's, never the binary's.  Its `Cargo.lock` is committed.  Its lints
+are the workspace's, checked with the stable toolchain:
+
+```
+cd fuzz && cargo clippy --all-targets -- -D warnings && cargo fmt --check
+```

@@ -1,0 +1,38 @@
+//! Structure-aware scenes (rung V.3): a seed scene from the smoke subset
+//! with up to three edits (a value replaced by a special number, a string,
+//! another type, a name; a value removed or repeated), so that most inputs
+//! are a scene the reader takes but for the edit.  The reader and the
+//! rules never panic; a scene they take builds its model and, when asked,
+//! runs a few steps without a panic (the solver's own refusals are
+//! errors, not crashes).
+#![no_main]
+
+use involve_fuzz::Mutation;
+use involve_scene::Scene;
+
+libfuzzer_sys::fuzz_target!(|m: Mutation| {
+    let Some((text, file)) = m.apply() else {
+        return;
+    };
+    let Ok(s) = Scene::parse(&text, Some(file)) else {
+        return;
+    };
+    if s.validate().is_err() {
+        return;
+    }
+    let step = s
+        .tendons
+        .as_ref()
+        .and_then(|t| t.settings.step)
+        .unwrap_or(1e-3);
+    if !m.run {
+        let _ = involve_tendon::model::Model::new(&s, None);
+        return;
+    }
+    // a few output frames at most, and no more than a few dozen steps
+    let duration = (2.0 / s.scenario.output_rate)
+        .min(20.0 * step)
+        .min(s.scenario.duration)
+        .min(0.01);
+    let _ = involve_tendon::run::run(&s, Some(duration), None);
+});

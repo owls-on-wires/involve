@@ -203,7 +203,8 @@ pub struct EventsError(pub String);
 ///
 /// # Errors
 ///
-/// A row that does not read as events.csv (the row and the field named).
+/// A row that does not read as events.csv (the row and the field named;
+/// rows are counted with the header as row 1).
 pub fn read_events(text: &str, cables: &[String], bodies: &[String]) -> Result<Json, EventsError> {
     let rows = csv_rows(text);
     let mut it = rows.into_iter();
@@ -211,7 +212,9 @@ pub fn read_events(text: &str, cables: &[String], bodies: &[String]) -> Result<J
         return Ok(Json::Array(Vec::new()));
     };
     let mut out = Vec::new();
-    for row in it {
+    // rows counted as a spreadsheet shows them: the header is row 1 (a
+    // quoted field may span lines, so this is not always the line)
+    for (n, row) in it.enumerate().map(|(i, r)| (i + 2, r)) {
         if row.is_empty() {
             continue;
         }
@@ -222,14 +225,25 @@ pub fn read_events(text: &str, cables: &[String], bodies: &[String]) -> Result<J
                 .and_then(|i| row.get(i))
                 .map(String::as_str)
         };
-        let time = get("time").ok_or_else(|| EventsError("KeyError: 'time'".into()))?;
+        let time = get("time").ok_or_else(|| {
+            EventsError(format!(
+                "row {n}: no `time` field (KeyError: 'time'; the header is {})",
+                crate::py::str_repr(&header.join(","))
+            ))
+        })?;
         let t = py_float(time).filter(|x| x.is_finite()).ok_or_else(|| {
             EventsError(format!(
-                "could not convert string to float: {}",
+                "row {n}: the time {} is not a finite number (could not convert string to float: {})",
+                crate::py::str_repr(time),
                 crate::py::str_repr(time)
             ))
         })?;
-        let kind = get("kind").ok_or_else(|| EventsError("KeyError: 'kind'".into()))?;
+        let kind = get("kind").ok_or_else(|| {
+            EventsError(format!(
+                "row {n}: no `kind` field (KeyError: 'kind'; the header is {})",
+                crate::py::str_repr(&header.join(","))
+            ))
+        })?;
         let wh = get("where").unwrap_or("").to_string();
         let mut values: Vec<(String, Json)> = Vec::new();
         for (k, v) in pairs(get("value").unwrap_or("")) {
@@ -288,5 +302,32 @@ mod tests {
              \"where\": \"tether/A\", \"values\": {\"depth\": \"inf\", \"seg\": 3, \"f\": 1.5, \"n\": 10, \
              \"x\": \"a=b\", \"q\": \"nan\"}}]"
         );
+    }
+
+    /// Rung V.3: a bad row is refused naming the row and the field.
+    #[test]
+    fn a_bad_row_is_refused_by_row() {
+        let cases = [
+            (
+                "time,kind,where,value\n0.1,a,,\nx,b,,\n",
+                "row 3: the time 'x' is not a finite number",
+            ),
+            (
+                "time,kind,where,value\n0.1,a,,\nnan,b,,\n",
+                "row 3: the time 'nan' is not a finite number",
+            ),
+            (
+                "time,kind,where,value\n1e999,a,,\n",
+                "row 2: the time '1e999' is not a finite number",
+            ),
+            ("when,kind\n0.1,a\n", "row 2: no `time` field"),
+            ("time,what\n0.1,a\n", "row 2: no `kind` field"),
+            // a short row: its kind is not there
+            ("time,kind,where,value\n0.1\n", "row 2: no `kind` field"),
+        ];
+        for (csv, says) in cases {
+            let e = read_events(csv, &[], &[]).expect_err(csv);
+            assert!(e.0.contains(says), "{:?} does not say {says:?}", e.0);
+        }
     }
 }

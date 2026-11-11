@@ -1,0 +1,12 @@
+SOLID Part
+  FACET NOR 0 1 0
+endloop
+endfacet
+facet normal 0 0 1
+outer loop
+vertax 0 0 0
+vert,x 0 1 0
+vertex 0 0 1
+endloop
+endfacet
+endsoli normal 0.5773502

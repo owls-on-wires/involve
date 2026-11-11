@@ -1,0 +1,14 @@
+SOLID RarUTER OP
+      VERTEX 1.0E-30
+      vertex 0 0 -3
+    E 0
+      VERTEX 0 2.5e-3 0
+      vertex 0 0 -3E-03
+    EN&DLOOP
+  ENDt     VERTEX 0.0E-3 0 0
+      VERTEX 0 2.5e-3 0
+      vertex 0 0 -3
+    E 0
+      VERTEX 0 2.3 0
+ tex 0 0 -acet
+ENDSOLID Part

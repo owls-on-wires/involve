@@ -1,0 +1,18 @@
+SOLID Part
+  FACET NORMAL 0 0 1
+    OUTER LOOP
+      VERTEX 1.0E-31.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertex 0.01 0.0 0.0
+vertex 0.0 0.0 0.01
+endloop
+endfacet
+facet normal -1.0 0.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertex 0.0 0.0 0.01
+vertex 0.0 0.01 0.0
+endloop
+endfacet
+facet normal 0.5773502

@@ -1,0 +1,9 @@
+€SOLI-3E-03
+    ENDL´°P
+  ENDFACET
+  facet normal 0 0 1
+    oute  ENDFACET
+  facet normal 0 0 1
+    outer loop
+          vertex 00 .0025 endfacet
+ENDSOLID Part

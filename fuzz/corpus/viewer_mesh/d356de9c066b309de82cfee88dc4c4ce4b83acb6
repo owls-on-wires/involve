@@ -1,0 +1,13 @@
+solid a
+facet nodloop
+”…›™acet
+endsolid a
+slid b
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+verxte 1 0 0
+vertex 0 2 0
+enoop
+endfacetÊfatec normal 01  0
+outer lo

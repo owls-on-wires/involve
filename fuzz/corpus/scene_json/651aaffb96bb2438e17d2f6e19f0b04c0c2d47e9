@@ -1,0 +1,27 @@
+{
+  "invulve_scene": 2,
+  "bodies": [
+    {
+      "name": "b",
+      "kind": "hinge",
+      "axis": [
+        0,
+        0,
+       1
+      ],
+      "mastypes": 1,
+      "inertia": [
+            ]
+    }
+  ],
+  "solver": {
+    "iterations": 3,
+    "spacing": 1e-05
+  },
+  "scenario": {
+    "duration": 2,
+    "gra*vity": [
+       0
+    ]
+  }
+}

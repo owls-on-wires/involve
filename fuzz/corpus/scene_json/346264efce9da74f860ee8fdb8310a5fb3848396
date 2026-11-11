@@ -1,0 +1,14 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "bodies": [
+  {
+   "nples": null,
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.0,
+  	-Infinity		z	4	 ],
+   "quaternion": [
+    0.: "Tmin_wall"kind": "fixed",
+it "

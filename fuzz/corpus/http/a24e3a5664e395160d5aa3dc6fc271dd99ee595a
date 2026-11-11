@@ -1,0 +1,13 @@
+GET / HTTP/1.1
+HTt:  / HTTP/1.1
+~Host: x
+bIf/NoMetnac-ht: 1
+HTt:  / HTTP/1.1
+~zHost: x
+bIf/NoMetnac-ht:  /
+HTt:  / HTTP/1.1
+~Host:  1
+HTt:  / HTTP/1.1
+~Host: x
+ t x
+bMff/NoM

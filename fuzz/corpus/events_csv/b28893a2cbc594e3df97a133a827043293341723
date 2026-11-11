@@ -1,0 +1,4 @@
+time,kind,where,value
+0.000000,jonst_stop,B,slar gap=-,.001
+0.000000,
+0.000000,jointstop,B,stop=-,de=False

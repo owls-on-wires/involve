@@ -1,0 +1,257 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "bodies": [
+  {
+   "name": "A",
+   "kind": "fixed",
+   "mesh": "A.stl",
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": null,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": null,
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 5.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": [
+    {
+     "kind": "face",
+     "name": "land",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.01,
+     "u1": 0.01,
+     "v0": -0.01,
+     "v1": 0.01
+    }
+   ]
+  },
+  {
+   "name": "B",
+   "kind": "slide",
+   "mesh": "B.stl",
+   "material": "default",
+   "position": [
+    0,
+    0,
+    0.004
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": [
+    {
+     "kind": "face",
+     "name": "collar",
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "u0": -0.005,
+     "u1": 0.005,
+     "v0": -0.005,
+     "v1": 0.005
+    }
+   ]
+  },
+  {
+   "name": "Top",
+   "kind": "fixed",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": null,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": null,
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  }
+ ],
+ "cables": [],
+ "drives": [],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.2,
+  "output_rate": 200.0,
+  "loads": [
+   {
+    "body": "B",
+    "point": [
+     0,
+     0,
+     0
+    ],
+    "force": [
+     [
+      0.0,
+      0,
+      0,
+      -2.0
+     ],
+     [
+      1.0,
+      0,
+      0,
+      -2.0
+     ]
+    ]
+   }
+  ],
+  "expect": [],
+  "taut": [],
+  "stops": [
+   {
+    "body_a": "A",
+    "face_a": "land",
+    "body_b": "B",
+    "face_b": "collar"
+   }
+  ]
+ },
+ "solver": {
+  "spacing": 0.0003,
+  "substep": 0.0001,
+  "iterations": 2,
+  "contact_margin": 0.0002,
+  "penetration_target": 1e-06,
+  "slack_tension": 0.001,
+  "damping": 0.0,
+  "damping_until": null,
+  "theta": 0.5,
+  "beta_damping": 0.1,
+  "release_margin": 5e-05,
+  "friction_iterations": 4,
+  "lay_forces": false,
+  "crease": false,
+  "wrap": false,
+  "lay_settle": 0,
+  "adaptive": null,
+  "mode": "tendon",
+  "step": null,
+  "newton_tol": null,
+  "newton_max": null
+ },
+ "mesh_deflection": 1e-06,
+ "mnlwa_li": null,
+ "design_check": false,
+ "acknowledged": [],
+ "tendons": {
+  "cables": [
+   {
+    "name": "tether",
+    "EA": 2000.0,
+    "diameter": 0.0005,
+    "material": "cord",
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Top",
+      "point": [
+       0,
+       0,
+       0.2
+      ]
+     },
+     {
+      "type": "end",
+      "body": "B",
+      "point": [
+       0,
+       0,
+       0.01
+      ]
+     }
+    ],
+    "slack": 0.008
+   }
+  ],
+  "settings": {
+   "step": 0.0001
+  }
+ }
+}

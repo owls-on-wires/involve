@@ -1,0 +1,13 @@
+time,kind,where,v,e
+0.000000,joint_tast_stop,0 =5.50415 limit=5
+0.140000,routeg·nwrap,unwrap/cord,time,kind,where,vae
+0.000000,joint_tast_stop,0 =5.50415 li,where,v,e
+0.000000,joint_tast_stop,0 =5.50415 limit=5
+0.140000,routeg·nwrap,unwrap/cord,time,kind,where,vae
+0.000000,joint_tast_stop,0 =5.50415 limit=5
+0.140000,routeg·nwrap,unwrap/cord,wrap/cord,node=1 wra=5
+0.140000,routeg·nwrap,unwrap/0.19430wrap/cord,node=1 wra=5
+0.140000,routeg·nwrap,unwrap/cord,mit=5
+0.140000,routeg·nwrap,unwrap/cord,wrap/cord,node=1 wra=5
+0.140000,routeg·nwrap,unwrap/0.19430wrap/cord,node=1 wra=5
+0.140000,routeg·nwrap,unwrap/cord,cord,time,kind,where,_deg=-0.194301 inside=False

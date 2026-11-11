@@ -1,0 +1,16 @@
+{
+  "involve_scene": 2,
+  "name": "b",
+      "kind": "hinge",
+      "axis": [
+          0,
+        1    ],
+    "name": "b",
+      "kind": "hinge",
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "m }
+}

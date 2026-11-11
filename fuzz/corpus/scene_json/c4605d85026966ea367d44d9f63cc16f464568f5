@@ -1,0 +1,125 @@
+{
+ "involve_scene": 3,
+ "friction": [
+  [
+   "cord",
+   "post",
+   0.3
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "Post",
+   "kind": "fixed",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    -0.01,
+    0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.25919957191602166,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "M2",
+   "kind": "slide",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.010000000000000012,
+        0.0,
+    1.0
+   ],
+   "mass": 0.25919957191602166,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "M2",
+   "kind": "slide",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.010000000000000012,
+    0.0,
+    -0.2
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    6.123233995736766e-17,
+    0.0,
+    -1.0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  }
+ ],
+ "cables": [],
+ "drives": [],
+ "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIscenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "deration": 0.25,
+  "output_rate": 200.0,
+  "lgs": {
+   "step": 0.0001
+  }
+ }
+}

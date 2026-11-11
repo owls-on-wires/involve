@@ -603,7 +603,8 @@ impl Container {
     }
 
     /// The scene, read from `scene.json` (`Scene::parse`, its path the
-    /// container's), its meshes the container's members.
+    /// container's, then `Scene::validate`), its meshes the container's
+    /// members.
     ///
     /// # Errors
     ///
@@ -613,7 +614,9 @@ impl Container {
         let at = self.label(SCENE);
         let text = String::from_utf8(bytes)
             .map_err(|e| ContainerError::data(format!("{at}: not UTF-8 ({e})")))?;
+        // the reader, then Involve's input rules (rung V.3), as for a file
         let mut sc = Scene::parse(&text, Some(self.path.clone()))
+            .and_then(|s| s.validate().map(|()| s))
             .map_err(|e| ContainerError::data(e.in_file(&at).to_string()))?;
         sc.members = Some(MemberSource(self.clone()));
         Ok(sc)
@@ -867,7 +870,7 @@ pub fn scene_members_of_file(scene_file: &Path) -> Result<Vec<(String, Vec<u8>)>
     // read first, so a file that cannot be read is the system's failure
     let raw = std::fs::read(scene_file)
         .map_err(|e| ContainerError::io(format!("{shown}: the file could not be read ({e})")))?;
-    let sc = Scene::load(scene_file).map_err(|e| ContainerError::data(e.to_string()))?;
+    let sc = Scene::load_valid(scene_file).map_err(|e| ContainerError::data(e.to_string()))?;
     let text = String::from_utf8(raw)
         .map_err(|e| ContainerError::data(format!("{shown}: not UTF-8 ({e})")))?;
     let mut doc =

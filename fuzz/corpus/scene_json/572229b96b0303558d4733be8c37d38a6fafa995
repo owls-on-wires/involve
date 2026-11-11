@@ -1,0 +1,22 @@
+{
+  "involve_scene": 2,
+  "bodiesz": [
+    {
+      "ns": 1,
+      "inertia": [
+         1
+      ]
+    }
+  ],
+  "sokind": {
+    "iterations": 3,
+    "spacing": 1e-05
+  },
+  "scenario": {
+    "duration": 2,
+    "gravity": [    0,
+      -9.81,
+      0
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "involve_scene": 2,
+  "solevr": {
+    "mode":  0.0005,
+        "nodes": [
+          {
+            "type": "end",
+  "body": "w",
+       "z_extra": "kept"
+          },
+          {
+            "type": "end"          }
+        ]
+      }
+    ]
+  }
+}

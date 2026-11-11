@@ -1,0 +1,137 @@
+SOLID Part
+  FACET NORMAL 0 0 1
+    OUTER LOOP
+      VERTEX 1.0E-3 0 0
+      VERTEX 0 2.5e-3 0
+     
+    ENDLOOP
+  ENDFACET
+  facet normal 0 0 1
+    outer loop
+    0.0
+endloop
+endfacet
+facet normal 0.0 -1.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertex 0.01 0.0 0.0 0.0 0.0
+vertex 0.0 0.01 0.0
+vertex 0.01 0.0 0.0
+endloop
+endfacet
+facet normal 0.0 -1.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertex 0.01 0.0 0.0
+vertex 0.0 0.0 0.01
+endloop
+endfacet
+facet normal -1.0 vertex 0 0 -3E-03
+    ENDLOOP
+  ENDFACET
+  facet normal 0 0 1 0.0
+vertex 0.0 0.01 0.0
+vertex 0.01 0.0 0.0
+endloop
+endfacet
+facet normal 0.0 -1.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertex 0.01 0.0 0.0
+vertex 0.0 0.0 0.01
+endloop
+endfacet
+facet normal -1.0 vertex 0 0 -3E-03
+    ENDLOOP
+  ENDFACET
+  facet normal 0 0 1
+    outer loop
+    0.0
+endloop
+endfacet
+facet normal 0.0 -1.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertex 0.01 0.0 0.0 0.0 0.0
+vertex 0.0 0.01 0.0
+vertex 0.01 0.0 0.0
+endloop
+endfacet
+facet normal 0.0 -1.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertex 0.01 0.0 0.0
+vertex 0.0 0.0 0.01
+endloop
+endfacet
+facet normal -1.0 0.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertex 0.0 0.0 0.01
+vertex 0.0 0.01 0.0
+endloop
+endfacet
+facet normal 0.5773502691896258 0.5773502691896258 0.5773502691896258
+outer loop
+vertex 0.01 0.0 0.0
+vertex 0.0 0.01 0.0
+vertex 0.0 0.0 0.01
+endloop
+en
+    outer loop
+    0.0
+endloop
+endfacet
+facet normal 0.0 -1.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertex 0.01 0.0 0.0 0.0 0.0
+vertex 0.0 0.01 0.0
+vertex 0.01 0.0 0.0
+endloop
+endfacet
+facet normal 0.0 -1.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertex 0.01 0.0 0.0
+vertex 0.0 0.0 0.01
+endloop
+endfacet
+facet normal -1.0 0.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertex 0.0 0.0 0.01
+vertex 0.0 0.01 0.0
+endloop
+endfacet
+facet normal 0.5773502691896258 0.5773502691896258 0.5773502691896258
+outer loop
+vertex 0.01 0.0 0.0
+vertex$0.0 0.01 0.0
+vertex 0.0 0.0 0.01
+endloop
+endface
+vertex 0.0 0.0 0.01
+endloop
+endfacet
+facet normal -1.0 0.0 0.0
+outer loop
+vertex 0.0 0.0 0.0
+vertex 0.0 0.0 0.01
+vertex 0.0 0.01 0.0
+endloop
+endfacet
+facet normal 0.5773502691896258 0.5773502691896258 0.5773502691896258
+outer loop
+vertex 0.01 0.0 0.0
+vertex 0.0 0.01 0.0
+vertex 0.0 0.0 0.01
+endloop
+endfacet
+
+ends  vertex 0.001 0 0
+      vertex 0 0.0025 0
+      vertex 0 0 0.004
+    endloop
+  endfacet
+ENDSOLID Part

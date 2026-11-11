@@ -1,0 +1,8 @@
+solid 
+fac0.id 
+fac0.0 0ndloop
+endfacet
+facet normal -1.0 0.0 0.0
+outer loop
+verte loop
+          vertex 0 0.0025 evsolid

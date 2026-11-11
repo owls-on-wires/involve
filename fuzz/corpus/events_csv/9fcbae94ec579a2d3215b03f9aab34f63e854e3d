@@ -1,0 +1,3 @@
+time,kind,where,value
+0.000000,jp=1-0.0dy,through/Wall,segment=5 dep+h=i cleg=90
+0.050000,cable_overload,strong,see=1 wrap_deg=-0.19$30q iÿÿÿÿÿÿÿnside=False

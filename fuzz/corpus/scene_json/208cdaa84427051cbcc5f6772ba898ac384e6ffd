@@ -1,0 +1,98 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "bodies": [
+  {
+   "name": "Top",
+   "kind": "fixed",
+   "mesh": null,
+   "material": "default",
+   "positcon": [
+    0.2,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": null,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": null,
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  }
+ ],
+ "cables": [],
+ "drives": [],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.3,
+  "output_rate": 199.0,
+  "loads": [],
+  "ekindt": [],
+  "taut": [],
+  "stops": []
+ },
+ "solver": {
+  "spacing": 0.0003,
+  "subt": 0,
+  "adaptive": null,
+  "mode": "tendon",
+  "step": null,
+  "newton_tol": null,
+  "newton_max": null
+ },
+ "mesh_deflection": null,
+ "min_wall": null,
+ "design_check": false,
+ "acknowledged": [],
+ "tendons": {
+  "cables": [
+   {
+    "name": "hanger",
+    "EA": 2000.0,
+    "diameter": 0.0005,
+    "material": "cord",
+    "damping": 0.00632455532033676,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Top",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Load",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ],
+  "settings": {
+   "step": 0.0001
+  }
+ }
+}

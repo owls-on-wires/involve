@@ -1,0 +1,109 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "bodies": [
+  {
+   "name": "Top",  "mesh": null,
+   "material": "default",
+   "position": [
+    -0.5,
+    0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   
+  "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": null,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": null,
+   "samples": null,
+   "gros": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "plaial": "default",
+   "position": [
+    -0.5,
+    0,
+    0.1
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": null,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": null,
+   "al": "default",
+   "position": [
+    0.0,
+    0.3,
+    -5.05
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.1,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "samples": null,
+   "grooves": [],
+   "samples": null,
+   "grooves": [],
+   "sam": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": null,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": null,
+   "samples": null,
+   "grooves": [],

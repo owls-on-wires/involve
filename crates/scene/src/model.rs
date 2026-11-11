@@ -26,7 +26,7 @@ use crate::json::{self, DumpOptions, Json};
 use crate::members::MemberSource;
 use crate::normalize::normalize;
 use crate::read::{Obj, int, nums, string, table, vec3};
-use crate::stl::{Mesh, StlError, load_stl, read_stl};
+use crate::stl::{Mesh, StlError, load_stl_valid, read_stl_valid};
 use crate::tendons::{Tendons, parse_tendons};
 
 /// Body kinds (`scene.KINDS`).
@@ -990,16 +990,19 @@ impl Scene {
         }
     }
 
-    /// A body's mesh read ([`load_stl`] of its file, or [`read_stl`] of the
-    /// member's bytes, the error naming `container[member]`), None for a
-    /// body without one.
+    /// A body's mesh read ([`load_stl_valid`] of its file, or
+    /// [`read_stl_valid`] of the member's bytes, the error naming
+    /// `container[member]`), None for a body without one.  The valid
+    /// readers (rung V.3): a file that is not an STL, has no facets or a
+    /// vertex that is not finite is refused by name, where trimesh read it
+    /// as an empty or a spiked mesh.
     pub fn load_mesh(&self, body: &Body) -> Option<Result<Mesh, StlError>> {
         match &self.members {
             Some(m) => {
                 let name = body.mesh.as_ref()?;
                 let label = m.label(name);
                 Some(match m.0.read(name) {
-                    Ok(bytes) => read_stl(&bytes).map_err(|mut e| {
+                    Ok(bytes) => read_stl_valid(&bytes).map_err(|mut e| {
                         e.file = Some(label);
                         e
                     }),
@@ -1012,7 +1015,7 @@ impl Scene {
                     }),
                 })
             }
-            None => self.mesh_path(body).map(load_stl),
+            None => self.mesh_path(body).map(load_stl_valid),
         }
     }
 }

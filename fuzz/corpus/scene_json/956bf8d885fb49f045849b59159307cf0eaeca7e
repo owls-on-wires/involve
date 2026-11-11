@@ -1,0 +1,69 @@
+{
+ "involve_scene": 3,
+ "friction": [
+  [
+   "cord",
+   "section",
+   0.05
+  ],
+  [
+   "cord",
+   "fairlead",
+   0.05
+  ],
+  [
+   "cord",
+   "drum",
+   0.1
+  ],
+  [
+   "cord",
+   "capstan",
+   0.1
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "A",
+   "kind": "fixed",
+   "mesh": "../meshes/A-t26d27961a9b0.stl",
+   "material": "section",
+   "position": [
+    0.0,
+    0.0,
+    0.106
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 274,
+     "a1": 1.663696598933105
+    },
+    {
+     "kind": "face",
+     "name": "cgllar_top",
+     "point": [
+      0.0,
+      0.0,
+      0.01
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "ref": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius_in": 0.0049009619050555541,
+     "a1": 2.249583200885826	    },
+    {
+     "kind": "face",
+     "name": "collar_top",
+     "point":         {
+     "kind": "fac   

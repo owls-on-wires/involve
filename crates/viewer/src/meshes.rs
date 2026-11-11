@@ -167,6 +167,13 @@ pub fn read_stl(path: &Path) -> Result<TriMesh, MeshError> {
 /// The bytes are not an STL.
 pub fn read_stl_bytes(bytes: &[u8], path: &Path) -> Result<TriMesh, MeshError> {
     let tri: Vec<[f32; 3]> = match binary_count_of(bytes, bytes.len()) {
+        Some(n) if n > involve_scene::stl::MAX_FACES => {
+            return Err(MeshError(format!(
+                "{}: a binary STL of {n} facets: more than the {} a mesh may have",
+                path.display(),
+                involve_scene::stl::MAX_FACES
+            )));
+        }
         Some(n) => {
             // n records after the header and the count (binary_count_of
             // checked the size): the normal, three vertices, the attribute
@@ -183,6 +190,28 @@ pub fn read_stl_bytes(bytes: &[u8], path: &Path) -> Result<TriMesh, MeshError> {
         }
         None => ascii_triangles(path, bytes)?,
     };
+    // rung V.3's rules, as the scene's reader has them: a mesh is facets,
+    // each corner a finite point (NaN would weld, decimate and reach the
+    // app as a vertex nowhere)
+    if tri.is_empty() {
+        return Err(MeshError(format!(
+            "{}: an STL with no facets",
+            path.display()
+        )));
+    }
+    let far = involve_scene::stl::MAX_COORDINATE;
+    if let Some(i) = tri
+        .iter()
+        .position(|v| !v.iter().all(|x| f64::from(*x).abs() <= far))
+    {
+        return Err(MeshError(format!(
+            "{}: facet {}'s vertex {} is not finite or past {far:e} ({:?})",
+            path.display(),
+            i / 3,
+            i % 3,
+            tri[i]
+        )));
+    }
     Ok(weld(&tri))
 }
 
@@ -530,5 +559,44 @@ mod tests {
         assert_eq!(f, vec![[3, 1, 2], [3, 0, 1]]);
         let b = encode(&v, &f);
         assert_eq!(decode(&b).unwrap(), (v, f));
+    }
+
+    /// Rung V.3: the viewer's reader refuses what the scene's does - no
+    /// facets, a corner not finite or past `MAX_COORDINATE` (the
+    /// `viewer_mesh` target: 1e35 made a decimation take 10 s) - naming
+    /// the file.
+    #[test]
+    fn a_mesh_that_is_not_one_is_refused() {
+        let stl = |tris: &[[[f32; 3]; 3]]| {
+            let mut b = vec![0u8; 80];
+            b.extend_from_slice(&u32::try_from(tris.len()).unwrap().to_le_bytes());
+            for t in tris {
+                b.extend_from_slice(&[0u8; 12]);
+                for v in t {
+                    for x in v {
+                        b.extend_from_slice(&x.to_le_bytes());
+                    }
+                }
+                b.extend_from_slice(&[0u8; 2]);
+            }
+            b
+        };
+        let tri = [[0f32, 0., 0.], [1., 0., 0.], [0., 1., 0.]];
+        let p = Path::new("m.stl");
+        assert!(read_stl_bytes(&stl(&[tri]), p).is_ok());
+        for (bytes, says) in [
+            (stl(&[]), "m.stl: an STL with no facets"),
+            (
+                stl(&[tri, [[0., 0., 0.], [f32::NAN, 0., 0.], [0., 1., 0.]]]),
+                "m.stl: facet 1's vertex 1 is not finite or past 1e6",
+            ),
+            (
+                stl(&[[[0., 0., 1e35], [1., 0., 0.], [0., 1., 0.]]]),
+                "m.stl: facet 0's vertex 0 is not finite or past 1e6",
+            ),
+        ] {
+            let e = read_stl_bytes(&bytes, p).unwrap_err();
+            assert!(e.0.contains(says), "{e:?} does not say {says:?}");
+        }
     }
 }

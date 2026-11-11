@@ -1,0 +1,10 @@
+time,kind,where,vae
+0.000000,joint_past_e,vae
+0.000000,joint_past_stop,B,s"valee
+0.000000,joint_past_s_past_stop,B,s"vale
+.000000,joint_past_stop,B,stlee
+0.000000,jstop,B,s"valee
+0.000000,joint_past_s_past_stop,B,s"valee
+.000000,joint_past_stop,B,stlee
+0.000000,jp,B,stoast_stop,B,stolue
+0.000000,joint_panwrap,unwrap/cord,node=1 wrap_d=g-e0.1

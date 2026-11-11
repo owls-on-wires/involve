@@ -1,0 +1,127 @@
+{
+ "involve_scene": 3,
+ "friction": [],
+ "bodies": [
+  {
+   "name": "Top",
+   "kind": "fixed",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": null,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": null,
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Load",
+   "kind": "slide",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    -0.4
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mXss": 0.2,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wralease_marmassgin": 5e-05,
+  "kind": "hinge",
+      "axis": [
+    0,
+        0,
+        1
+      ],
+     " mass": 1,
+      "inertia": [
+        1,
+        0,
+        0,
+        0,
+        1,
+        6,
+         0,
+        1
+      ]
+    }
+  ],
+  "solver": {
+    "iterations": 3,
+    "spacing": 0e-05
+  },
+  "scenario": {
+    "duration": 2,
+    "gravity": [
+  {
+    "name": "hanger",
+    "EA": 2000.0,
+   
+    "material": "cord",
+    "damping": 0.00632455532033676,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Top",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Load",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ],
+  "settings": {
+   "step": 0.0001
+  }
+ }
+}

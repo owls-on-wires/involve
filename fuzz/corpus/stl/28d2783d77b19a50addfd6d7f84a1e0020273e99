@@ -1,0 +1,80 @@
+solid a
+facet normal 0 loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+end
+facet normaluter loop
+vertex 0 0 0
+vertex 0 1 0
+vertex 0 0 1
+endloop
+ter loop
+vertex 5 0 0
+vertex 1 0 0
+Vertex 0 1 0
+endloop
+endfacet
+faceta
+facet normal 0 loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloo 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+(facet normal 0 0 1
+outer loop
+v 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacea
+ftcet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 0 1 0
+vertex 0 0 1
+endloop
+endfacet
+endsolid a
+solid b
+facet normal 1 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+oop
+vertex 0 0 0
+vertex 1 1 0
+vertex 0 1 0
+endloop
+endfacet
+facet normal 0 0 
+vertex 0 0 0
+vertex 1 0 0
+Vertex 0 1 0
+endloop
+endfacet
+facet normal 0 0 1
+osolid b
+-acet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+facet loop
+vertex 0 0 0
+vertex 0 1 0
+vertex 0 0 1
+endloop
+endf`cet
+endsolid b

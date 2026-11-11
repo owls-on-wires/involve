@@ -530,6 +530,15 @@ impl App {
             .map_err(|e| Stop(Reply::detail(500, e.to_string())))
     }
 
+    /// How a message names a run's file `name`: its path, or the
+    /// container's `file[member]`.
+    fn file_label(&self, r: &Run, name: &str) -> R<String> {
+        if r.container {
+            return Ok(self.container_of(r)?.label(name));
+        }
+        Ok(text(&r.folder.join(name)))
+    }
+
     /// Whether a run has the file `name` beside it (or as a member).
     fn has_file(&self, r: &Run, name: &str) -> R<bool> {
         if r.container {
@@ -566,7 +575,8 @@ impl App {
         Ok(v)
     }
 
-    /// `load_scene`: `Scene::load`, kept (LRU) on (path, size, mtime): an
+    /// `load_scene`: `Scene::load_valid` (the reader and the input rules of
+    /// rung V.3), kept (LRU) on (path, size, mtime): an
     /// exporter's scene is up to 3.5 MB of JSON, and every mesh request of
     /// a run needs it.
     fn load_scene(&self, p: &Path) -> R<Arc<Scene>> {
@@ -575,7 +585,8 @@ impl App {
         if let Some(s) = crate::sync::lock_or_reset(&self.scenes, |l| l.items.clear()).get(&key) {
             return Ok(s);
         }
-        let sc = Arc::new(Scene::load(p).map_err(|e| Stop(Reply::detail(422, e.to_string())))?);
+        let sc =
+            Arc::new(Scene::load_valid(p).map_err(|e| Stop(Reply::detail(422, e.to_string())))?);
         crate::sync::lock_or_reset(&self.scenes, |l| l.items.clear()).put(key, sc.clone());
         Ok(sc)
     }
@@ -1071,20 +1082,13 @@ impl App {
             s.bodies.iter().map(|b| b.name.clone()).collect()
         });
         let txt = self.run_file(r, "events.csv")?.unwrap_or_default();
-        let txt = String::from_utf8(txt).map_err(|_| {
-            Stop(Reply::new(
-                500,
-                "text/plain; charset=utf-8",
-                b"Internal Server Error".to_vec(),
-            ))
-        })?;
-        let ev = crate::events::read_events(&txt, &cables, &bodies).map_err(|_| {
-            Stop(Reply::new(
-                500,
-                "text/plain; charset=utf-8",
-                b"Internal Server Error".to_vec(),
-            ))
-        })?;
+        // rung V.3: a damaged events.csv is refused naming the file and the
+        // row (the Python server raised: a bare 500)
+        let at = self.file_label(r, "events.csv")?;
+        let txt = String::from_utf8(txt)
+            .map_err(|e| Stop(Reply::detail(422, format!("{at}: not UTF-8 ({e})"))))?;
+        let ev = crate::events::read_events(&txt, &cables, &bodies)
+            .map_err(|e| Stop(Reply::detail(422, format!("{at}: {}", e.0))))?;
         Ok(Reply::json(200, &Json::Object(vec![("events".into(), ev)])))
     }
 
@@ -1094,13 +1098,9 @@ impl App {
         let Some(txt) = self.run_file(r, "summary.md")? else {
             return Err(Stop(Reply::detail(404, "no summary.md")));
         };
-        let txt = String::from_utf8(txt).map_err(|_| {
-            Stop(Reply::new(
-                500,
-                "text/plain; charset=utf-8",
-                b"Internal Server Error".to_vec(),
-            ))
-        })?;
+        let at = self.file_label(r, "summary.md")?;
+        let txt = String::from_utf8(txt)
+            .map_err(|e| Stop(Reply::detail(422, format!("{at}: not UTF-8 ({e})"))))?;
         let txt = txt.replace("\r\n", "\n").replace('\r', "\n");
         Ok(Reply::new(
             200,

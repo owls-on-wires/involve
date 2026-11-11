@@ -1,0 +1,17 @@
+solid şÿÿûa
+fa
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+en…doopt
+endsolid a
+solid b
+facet normoop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloendfacet
+endsolid a
+sol loop
+vertexendlõš‘›™acet
+endsolid b

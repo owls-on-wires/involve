@@ -1,0 +1,19 @@
+{
+  "involve_scene": 2,
+  "bodies": [
+    {
+      "name": "b",
+      "kind": "hinge"  }
+  ],
+  "solver": {
+    "iterations": 3,
+    "spacing": 0e-05
+  },
+  "scenario": {
+    "duration": 2,
+    "gravity": [
+      0,-9.81,
+      0
+    ]
+  }
+}

@@ -11,3 +11,8 @@ ui/dist/
 reference/
 # Scratch: the e2e screenshots, release builds, the ladder's logs.
 out/
+# cargo-fuzz's build, its crash artifacts and coverage (fuzz/README.md):
+# the corpus under fuzz/corpus/ is committed, these are not.
+fuzz/target/
+fuzz/artifacts/
+fuzz/coverage/

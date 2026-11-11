@@ -1,0 +1,100 @@
+{
+ "involve_scene": 3,
+ "friction": [
+  [
+   "cord",
+   "section",
+   0.05
+  ],
+  [
+   "cord",
+   "fairlead",
+   0.05
+  ],
+  [
+   "cord",
+   "drum",
+   0.1
+  ],
+  [
+   "cord",
+   "capstan",
+   0.1
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "A",
+   "kind": "fixed",
+   "mesh": "../meshes/A-t13d27961a9b0.stl",
+   "material": "section",
+   "position": [
+    0.0,
+    0.0,
+ {
+     "kind": "face",
+     "name": "land_bottom",
+     "point": [
+      0.0,
+      0.0,
+      0.04
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "ref": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius_in": 0.00762,
+     "radius_out": 0.008,
+     "a0": -2.0419016640729852,
+     "a1": -0.49735981365345905
+    },
+    {
+     "kind": "face",
+     "name": "land_bottom",
+     "point": [
+      0.0,
+      0.0,
+      [
+     6.881133508879089e-07,
+     1.934738718863695e-12,
+     1.6462172495913293e-11
+    ],
+    [
+     1.934738718863695e-12,
+     6.881332179989794e-07,
+     1.3242631507588012e-11
+    ],
+    [
+     1.6462172495913293e-11,
+     1.3242631507588012e-11,
+     1.3342364744763982e-07
+    ]
+   ],
+   "density": null,
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": [
+       0.0,NaN
+      0.0,
+      -1.0
+     ],
+     "ref": [
+     s/D-t63d27961a9b0.stl",
+  ] "material": 

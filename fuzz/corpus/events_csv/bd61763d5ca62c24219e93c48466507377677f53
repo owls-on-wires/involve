@@ -1,0 +1,6 @@
+time,kind,where,value
+0.000000,joint_zpast_stop,B,stop=A.5out_deg=90
+0.050000,ci2t_past_stop,B,stop=A.5out_deg=90
+0.050000,cable_/vstop,B,stop=A.5out_deg=90
+0,art_stop,B,stop=.A5out_deg=90
+0.050000,cable_ng,seg

@@ -1,0 +1,8 @@
+HEAD /art[0&count=3 HTTP/1.1
+Hof-None-Match: "x"
+
+GET /api/sut&start[0&count=3 HTTP/1.1
+Hof-Non: "x"
+
+GET /api/summcapstary.pzp/tnrynpzTz&bo/y==rtapzTz&bo/y=A/ HTTP/1.0
+
