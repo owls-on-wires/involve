@@ -1867,3 +1867,158 @@ exception is written at both sites with its reason and it is the only one.
 That is "clean" for V.6; the row's intent is that no advisory passes
 unseen, not that nalgebra be replaced. Any further exception needs its own
 ruling here.
+
+### V.7 scope - the design check, fixed before the code, 2026-11-11
+
+Written fresh against the scene format (rule 6), not a port of
+`design.py`. A new crate, `crates/design` (`involve-design`), depending
+on the scene, geom, tendon and monitors crates; no crate added to the
+lock. The check builds the tendon model (`Model::new`) and lays the
+routes with `involve_geom::route::cable_geometry` at poses it chooses -
+it never steps the solver, and it shares no state with a run.
+
+**When it runs, and what it changes** (the golden set decides this: its
+56 checked runs must keep their bytes, and the budgets measure `involve
+run` with its checks):
+- `involve check` always runs it after the start checks and prints its
+  findings as a table on stdout (`--json`: the findings as a JSON
+  document instead); stderr keeps the start checks' lines as they are.
+- `involve run` runs it only when it is *enforced*: the scene's
+  `design_check: true` (the format's existing field, "the design check
+  runs at load", refused by name until now), or `--design` on the
+  command line. `--no-check` skips it with the start checks. Enforced, an
+  unacknowledged REFUSE stops the run before the solve: exit 2, the
+  refusal written as the start checks write theirs (`events.csv` with
+  each finding an event whose kind is its class, `summary.md`), and the
+  WARNs go to stderr and to `summary.md` (a "design check" note per
+  finding). Not enforced, `run` does not run it at all, so a run's files
+  and its instruction count are what they were. No golden scene sets
+  `design_check`, so the golden digests cannot move by construction; the
+  gate re-proves it anyway.
+- `involve check`'s exit status says what `run` would do: 2 when the
+  start checks refuse, or the design check finds an unacknowledged
+  REFUSE and is enforced (`design_check: true` or `check --design`);
+  otherwise 0, the table marking an unenforced REFUSE "(not enforced:
+  the scene does not set design_check)".
+- Open for the owner: whether the check should be enforced by default.
+  That changes the meaning of an absent `design_check` (a format
+  change) and would refuse mk2's or r4's golden runs if they carry a
+  REFUSE - this rung reports their findings instead.
+
+**A finding**: `{level: REFUSE | WARN, class, region, t, reason,
+adjustment}` - `region` names where (`cable/segment j/body`,
+`cable/node k`, `stop A.face|B.face`, `body B/mass`, ...), `t` the
+stroke's time (0 at rest), `reason` the rule and the numbers,
+`adjustment` the change that clears it when the rule can name one ("raise
+the wrap radius to 0.72 mm", "move the span 0.05 mm further from B").
+`acknowledged` patterns (the scene's existing list of `{region, reason}`)
+are fnmatch patterns (`*`, `?`, `[...]`) on `class:region`; a finding a
+pattern matches is NOTED (shown with the pattern's reason, never refuses,
+never counted as a WARN). The patterns the Python check wrote
+(`Drum/ACE_*/c8`) name its classes and match none of these.
+
+**The stroke.** Rest is q = 0 with the routes laid as the run lays them.
+The stroke is the scene's drives sampled without solving: `STROKE_POSES`
+= 16 instants evenly over [0, duration], plus each angle table's
+extreme times; each prescribed coordinate at its value then (`angle`:
+the table, clamped; `velocity`: v t; a joint whose angle table hands it
+to a motor keeps the table's last value); every other coordinate at 0
+(a motor alone prescribes no angle: its joint is held, and the check
+says so in its report). Between two poses the routes are re-laid in
+sub-steps of at most pi/8 on any hinge so that every wrap and drum keeps
+its branch (`commit_refs`), as the solver keeps it step to step. A scene
+without a `tendons` section is judged on its bodies, stops, friction and
+units only.
+
+**The classes**, each rule, its thresholds and its reason:
+
+1. `cord_clearance` - at rest and at every stroke pose, every straight
+   span of every route against every body's mesh (the mesh in its body's
+   frame, the span taken into it by the pose, as `route_through_body`
+   does): the least distance from the cord's centre line to the part.
+   The run at a span's own end on the body it starts or ends on (the
+   hole, the wrap's pin, the knot: contact by design) is excepted, as
+   `route_through_body` excepts it - here the run within the clearance
+   band, not only inside the part. REFUSE below the cord's radius r (the
+   cord touches or enters the part); WARN below r + `CORD_CLEARANCE` =
+   0.1 mm (a printed part is within about 0.1 mm of its model, so a cord
+   nearer than that may rub the real part, and the meshes' own facet
+   sag, at most 9 µm in the reference set, is well inside it). Sampled
+   by sphere tracing (the distance is 1-Lipschitz along the span), with
+   a step of at most min(r, `CORD_CLEARANCE`) / 4 inside the band, so a
+   dip below a threshold is missed by at most that step's half.
+   Adjustment: the distance to gain, at the closest point (body frame).
+   Not judged: a wrap's arc and a drum's winding (on their part by
+   design; their radii are classes 2 and 4).
+2. `bend_radius` - the cord's bend radius at each guide against its
+   minimum: a wrap's radius, a drum's radius, and a via's where the scene
+   says it - an `edge` guide (torus or fillet) of the via's body whose
+   tube passes within a cord diameter of the via (radius
+   `radius_minor` + r), or a `rim` there (a sharp exit: r). A via with
+   neither, or a via's whole `turns`, has no radius in the scene and is
+   not judged (counted in the report). The minimum is the cable's new
+   optional field `min_bend_radius` (m, > 0, of the cord's centre line);
+   absent, the default `2 x diameter` (a pin of three cord diameters, the
+   bend at which braided synthetic cords are commonly rated to keep
+   roughly two thirds of their strength). REFUSE below a declared
+   minimum; WARN below the default (a default is a guess and does not
+   refuse). Adjustment: the radius to raise it to.
+3. `wrap_angle` - each wrap's arc at rest and along the stroke: REFUSE
+   when the cord is off it (arc <= 0, or a neighbour on or inside its
+   circle: `route_unwrap`'s condition); WARN when the arc is under
+   `ANGLE_NEAR` = 5 deg (a small motion takes the cord off) or within 5
+   deg of a whole turn (the spans nearly cross: the model has no
+   self-contact).
+4. `via_angle` - each via's bend: REFUSE within `FOLD_MARGIN` (1 deg) of
+   pi, or a via with a `normal` reached from its wrong side (`route_fold`'s
+   condition); WARN within 5 deg of pi (a hairpin whose bearing side
+   flips with a small motion) or under 5 deg on a via without `turns` (it
+   barely turns the cord, so a via meant to guide may not bear, while
+   the model applies its friction as if it did).
+5. `capstan` - each via's and wrap's capstan angle theta (its bend or arc
+   plus 2 pi x turns) with its node's mu: WARN when mu theta > ln 10^4
+   (a holding ratio past 10^4 to one is beyond what a friction
+   coefficient is known to: 10 % on mu moves it by e^(0.1 mu theta)).
+6. `drum_capacity` - each drum winding along the stroke: REFUSE when the
+   stroke pays out past the anchor (the wound angle psi - anchor below
+   0); REFUSE when the winding's axial band (from the anchor's z to the
+   take-off's, widened by r) leaves the drum's grooved length - a
+   coaxial `helix` guide's [z0, z1] on the drum's body, else the body
+   mesh's extent along the axis; neither: not judged (counted); REFUSE
+   when two windings on one drum body at radii within a cord diameter of
+   each other have bands that overlap (the cords would wind over each
+   other). Adjustment: the turns or length too many.
+7. `stop` - each stop: REFUSE past at rest (gap < -`STOP_PAST`:
+   `joint_past_stop` at t = 0); REFUSE when the stroke's prescribed
+   motion alone (both bodies prescribed or fixed) drives it past
+   (`STOP_PAST`); REFUSE when its faces do not overlap where they meet
+   (face b's patches, every guide of that name, sampled and carried along
+   the joint to the closing gap for a slide, none inside face a's
+   patches: the model would stop a joint the parts do not); WARN when
+   the gap cannot close (no coordinate moves it: both fixed, or every
+   moving joint parallel to the faces) or, with both bodies prescribed or
+   fixed, when the stroke never closes it. Adjustment: the move that
+   seats it ("move B -0.4 mm along its axis").
+8. `plausible` - WARN outside documented ranges (each range's reason in
+   the code): a body's mass 1e-5 - 1e3 kg; with a mesh, its mass over
+   the mesh's volume 50 - 25,000 kg/m^3 (foam to past tungsten); an
+   inertia's principal moments positive and each at most the sum of the
+   other two (1e-9 relative slack), its radius of gyration sqrt(Imax / m)
+   at most the mesh's half-diagonal; a cord's EA over its section, E,
+   1e6 - 4e11 Pa (rubber to steel), its `break_load` over its section
+   1e6 - 6e9 Pa; every friction coefficient (the table's and the
+   joints') 0 - 1.
+9. `units` - WARN: a body's mesh larger than 10 m or smaller than 0.1 mm
+   across (millimetres read as metres, or the reverse); a span longer
+   than 10 m; a cord diameter outside 10 µm - 50 mm; a wrap's or drum's
+   radius over 1 m; gravity's magnitude neither 0 nor within 5 % of
+   9.81 m/s^2.
+
+**Acceptance as this rung reads it**: fixtures under `tests/design/`,
+for each class a scene that triggers it and one that just does not
+(the same scene a step on the safe side of the threshold), run through
+the binary (`check`, `check --json`, `run` enforced and not); mk2's
+L5 scenes and r4's T2 scenes checked, their findings listed here for the
+owner, no rule tuned to them; the time on each (under 5 s); the golden
+digests unchanged and `involve run` without enforcement untouched (the
+budgets re-run).
