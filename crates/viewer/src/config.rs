@@ -86,7 +86,7 @@ pub const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
 pub const CONNECTIONS_MAX: usize = 256;
 
 /// The most a run's display fields (positions, orientations, angles, the
-/// cords' points, tensions and contact states, float32) may take: about a
+/// cords' points, tensions and contact states, float32) may take: about 2.3
 /// million frames of the L5 cycle (233 bytes a frame).
 pub const VIEW_FIELDS_MAX: u64 = 512 << 20;
 /// The largest trajectory member of a container the viewer reads into

@@ -140,7 +140,7 @@ decision with new digests in the record, never a side effect.
 | **V.2** | The golden digests (ruling of 2026-11-11 below): `tests/golden_digests.json` with the binary's own sha256 of every output file of the 58 golden runs (summary.md with its times masked, the scene path out of the npz meta), and a full-tier test that runs all 58 and compares - the gate's "no byte moved" check from here on. Then the style guide and the error policy. Google's Rust style guide (google.github.io/styleguide/rustguide.html) adopted: `rustfmt.toml` with its options (`max_width = 100`, `imports_granularity = Module`, `format_macro_matchers`, `hex_literal_case = Lower`; a nightly rustfmt for the check if the stable one ignores them) and the tree reformatted in one commit; clippy's `pedantic` group denied with each allow at its site and its reason, plus `wildcard_imports` and the lints the guide names; the guide's judgment rules (`Rc`/`Arc`, `dyn`, `impl Into`, `#[must_use]`, `#[non_exhaustive]`, iterator chains) as a review checklist in `CONTRIBUTING.md`. No panic reachable from input or I/O; a panic hook naming the bug, the version and where to report, exit 70; `unwrap_used` / `expect_used` denied outside tests with each allow justified at its site; every error names the file, the field or the request; exit codes documented in `--help` and tested (0, 1 run stopped, 2 refused, 64 usage, 70 bug, 74 I/O) | The ~90 unwrap/expect sites classified in the record (proven-unreachable with its reason, or converted); a test per exit code; the hook tested by a deliberate panic behind a hidden flag; every message in a test; the golden digests unchanged. **Passed 2026-11-11** (ae3edd1 digests, fa03d4d nightly rustfmt, 00a7ef8 reformat, 9096374 lints, 0fd1260 exit codes and hook): golden 58 runs, 232 files, 0 moved; fmt and clippy (pedantic, both feature sets) clean; every unwrap/expect/panic/unreachable site classified below; exit_codes.rs one test per status (0, 1, 2, 64, 65, 70, 74) and the viewer boundary; the full tier 318 s, 189 tests, every suite ok. **Second pass** (the verifier found a non-UTF-8 argument aborting past the hook and `u0 = 1e308` overflowing a sample count): `args_os`, the count bounded and refused by name, stdout errors 74, a mesh folder 74; 192 tests, golden unchanged (record below). **Third pass** (the verifier forged a trajectory meta in an `.isim`: `cables[0].end` = 2^62 overflowed the frame record's size, and 2170205185142300184 with three bodies wrapped it to 0 in release, then divided by): the meta's ranges checked at open against the particle count the fields' headers hold, `record_bytes` checked, the GPU probe's boundary recognised by the hook (ruling below); ae9544d; 194 tests, golden unchanged (record below) |
 | **V.3** | Inputs: NaN, inf, negative, zero and absurd values refused at load by field name; structure-aware fuzzing (`cargo fuzz` with libFuzzer, or `proptest` where nightly is unwanted) of every reader: scene JSON, STL, `.iscene`, `.isim`, npz, `events.csv`, IVF1, IVM1, HTTP requests; a corpus under `fuzz/corpus/` committed; a time-boxed fuzz job in CI | Each fuzz target runs 10 minutes locally with no crash, timeout or out-of-memory, and 2 minutes in CI; every crash found during the rung is a regression test; a table of refused values with the message each gives; the golden digests unchanged **Passed 2026-11-11** (281d46d): eleven cargo-fuzz targets (scene JSON, scene mutations, STL, viewer meshes, IVM1, containers, the manifest, npz with IVF1 chunks, events.csv, the API, HTTP) 10 minutes each, every one exit 0 with no crash, timeout or out-of-memory (49,197 to 109,679,826 runs); three faults found (an HTTP/2.0 request line hung its connection in tiny_http, vendored and patched; a decimation budget below reach looped for ever; a 1e35 coordinate took 10 s), each fixed with a regression test in its crate; second pass (6098e96, verifier's rejection): a declared `Content-Length: 99999999999` aborted `serve` in tiny_http's body drain, drained through a fixed buffer now, the request head bounded at 1 MiB, `http_body.rs`, `fuzz/http.dict`, `http` 10 minutes again exit 0 (1,437,984 runs, cov 7223), the full tier 208 ok in 345 s; the input rules (`validate::LIMITS`, 45 bounds) refuse by field name, every reference scene passes, the tables of refused values and messages below; corpus minimised and committed (9588 files, 22.4 MB); CI job `fuzz` 2 minutes a target on the schedule (unrun until the remote); the full tier 206 tests ok; golden unchanged |
 | **V.4** | Runs that fail well: outputs written to a temporary name, fsynced and renamed; disk-full, read-only and unwritable `--out` reported with the path; Ctrl-C finishes the step, writes every file and a `summary.md` marked stopped, a second Ctrl-C kills; progress with ETA on a TTY, quiet otherwise; `--max-steps` and `--max-wall`; a memory estimate before the frame buffers are allocated, refused above a limit with the number; a non-empty `--out` refused unless `--force` | Tests under a filled tmpfs, a read-only target and a SIGINT at a fixed step; a killed run leaves no partial file (checked by name); the estimate within 20 % of the measured peak on L5's cycles3; the golden digests unchanged **Passed 2026-11-11** (e8ce3a4): a full disk is the outputs' byte budget failing as `ENOSPC` (the double, recorded) and, by the verifier's hand, the container's 64 MB `/dev/shm` filled to 14 sizes (28 runs, all as the double): 41 budgets on T1/stop, every failure 74 naming the `.part` with "No space left on device (os error 28)" and an empty folder, every success the whole run's bytes, and the `.isim` likewise; a read-only target (`/sys`, EROFS), a file, a path through a file: 74 with the path and the system's words; SIGINT at steps 523 and 500 and SIGTERM at 1234 (the pause hook): exit 1, the four files whole and the whole run's first 11 / 11 / 25 frames to the bit, summary.md `stopped: interrupted at t = ...`; a second SIGINT in the write: 130, only `trajectory.npz.part`; SIGKILL in the write: no final name, in a folder and for an `.isim`; cycles3 estimate 377.8 MB against a measured peak of 387.4 MB (-2.5 %; the peak was 441 MB before the writers gathered one array at a time); the full tier 352 s, 223 tests ok; golden unchanged (dev and release) |
-| **V.5** | The viewer bounded: request size, path and query limits, per-request timeouts, at most N concurrent decimations with a queue and a 503 beyond it, the mesh cache's on-disk entries written atomically and verified by digest, graceful shutdown on SIGTERM, an error page from the app when a run is unreadable, tolerant reading of npz written by other tools (NumPy's own writer, older versions) | A load test (`tools/load.sh`: 20 clients, cold cache, the big-drum scene) with no error, no request over its timeout, memory bounded; the cache survives a kill mid-write; the V responses unchanged; the e2e tests pass |
+| **V.5** | The viewer bounded: request size, path and query limits, per-request timeouts, at most N concurrent decimations with a queue and a 503 beyond it, the mesh cache's on-disk entries written atomically and verified by digest, graceful shutdown on SIGTERM, an error page from the app when a run is unreadable, tolerant reading of npz written by other tools (NumPy's own writer, older versions) | A load test (`tools/load.sh`: 20 clients, cold cache, the big-drum scene) with no error, no request over its timeout, memory bounded; the cache survives a kill mid-write; the V responses unchanged; the e2e tests pass **Passed 2026-11-11** (a8ace90): `tools/load.sh` 20 clients, cold cache, the L5 cycle (the 218,763-face drum): 760 answers, all 200, no 503, the slowest 37.2 s (the drum's decimation, within its 120 s wait and 300 s bound), every other within 0.040 s of its 30 s, peak RSS 429.5 MB; SIGKILL mid-write of a cache entry leaves only its `.part` and a restart serves the same bytes; a corrupt entry removed and recomputed; SIGTERM answers the request in flight and exits 0; the limits 414/431/400/408/503 tested; 13 npz variants served as the original, 2 refused by name; v_reference unchanged; e2e 24 passed (the error page added); the full tier 242 tests ok in 406 s; golden unchanged |
 | **V.6** | Tests and measures: the fast tier (`cargo test`, under 30 s, no `reference/`) and the full tier (`cargo test --features reference` or an env flag); callgrind instruction budgets per scene with R.8's counts as the baseline (cycle 26.57 G, r4 7.15 G, +5 % fails); binary size and first-frame startup budgets; `cargo deny`, `cargo audit`, `cargo doc --no-deps -D warnings` in CI; `STABILITY.md`: each crash class (bad input, I/O failure, interruption, resource exhaustion, concurrency, platform) with the tests that cover it and what is not covered | CI runs both tiers (the full tier on a schedule with `reference/` fetched or cached); a budget regression fails CI; the stability document reviewed against the fuzz corpus and the crash classes |
 | **V.7** | Involve's own design check: `involve check` and the start of `run` judge the scene as a design - fast, seconds on mk2 - with findings REFUSE / WARN, a region, a reason and, where it can be named, the adjustment; `acknowledged` patterns accept a finding. Scope fixed in the design record before the code: at least cord clearance to every body at rest and along a prescribed stroke, bend radius at each guide against the cord's minimum, wrap and capstan angles within the model's range, drum capacity against the stroke, stops reachable, masses, inertias, stiffnesses and units plausible | Each class with a scene that triggers it and a scene that just does not; mk2's and r4's scenes pass (their findings, if any, recorded and judged by the owner); under 5 s on mk2's scenes; the check never changes a run's outputs; the golden digests unchanged |
 | **V.8** | Portability: the x86-64-v3 binary is the one shipped (owner, 2026-11-10); it refuses to start on a CPU without AVX2 and FMA, naming the requirement and the build-from-source route (`target-cpu=x86-64-v2` gives the same bits, slower - proven once); static builds state they have no GPU probe; arm64, macOS and Windows binaries run on real machines against the tolerances; a clean-machine run on each | The tolerance comparison passes on every platform run; the v2 build's bytes equal the v3 build's on x86-64; the record names each machine and its numbers |
@@ -1514,3 +1514,194 @@ v_reference 1 in 205.9 s); wall 352 s including the compile, within the
   V.8's to run.
 - Owner: whether 10^8 frames should be raisable (today only
   `--max-memory` is), and whether 4 GiB is the right default.
+
+### V.5 - the viewer bounded, 2026-11-11
+
+**Built.** Commit a8ace90 (code, tests, fixtures, docs) and this record.
+Nothing outside `involve/`.
+
+**The bounds** (`crates/viewer/src/config.rs`, one place; `/api/status`
+reports each; `ui/PROTOCOL.md`'s *Bounds*):
+
+| What | Bound | Past it |
+|---|---|---|
+| request line | 16 KiB | 414 (tiny_http, no body) |
+| a header line / header lines / head | 16 KiB / 100 / 64 KiB | 431 (tiny_http, no body) |
+| URL (path + query) | 8 KiB | 414 with a detail |
+| query parameters / a value / a run id | 16 / 4 KiB / 2 KiB | 400 with a detail |
+| wait for the next request (keep-alive) | 30 s | closed, unanswered |
+| a head from its first byte | 10 s | 408 |
+| producing an answer (not a decimation) | 30 s | 503, `Retry-After: 1` |
+| writing an answer | 60 s (16 MiB at 0.3 MB/s) | connection shut |
+| draining an unread body | 1 MiB, 5 s | connection closed |
+| connections open | 256 | 503, `Retry-After: 1`, closed |
+| decimations at once | `--decimate-jobs N`, default cores/2 (10 here), 1-64 | queued |
+| faces decimating together | 2 M (a larger mesh runs alone) | queued |
+| requests waiting for a decimation | max(8, 2 N) (20 here) | 503, `Retry-After: 5` |
+| a wait | 120 s | 503, `Retry-After: 30` |
+| one decimation | 300 s | 503, nothing cached |
+| a run's display fields (float32) | 512 MiB (about 2.3 M frames of the L5 cycle) | 422 naming the numbers |
+| a container's trajectory member | 1 GiB | 422 |
+| `summary.md`, `events.csv` | 64 MiB | 422 |
+| an STL (file or member, its declared size) | 1 GiB | 500 naming it, before any read |
+| the shutdown's grace | 10 s | exit 1, the requests named by count |
+
+The numbers: a browser's head is a few KiB (cookies for a shared loopback
+host can be several, hence 16 KiB lines); the API's longest URL is a mesh's,
+a run id and a body name; the decimation of the L5 drum (218,763 faces) to
+50,000 takes 35.5 s on this machine, so a decimation is the one answer
+exempt from the 30 s and bounded on its own; the 300 s is eight drums.
+`BYTES_PER_FACE` 460 is measured: three sequential drum decimations
+peaked at 347 MB with the run loaded.
+
+**Decisions.**
+
+- *The HTTP layer's bounds go in the vendored tiny_http* (`vendor/README.md`
+  lists each patch): the timeouts must hold while a request is being read,
+  which is before the app sees it. A `Clock` per half of a connection,
+  armed by whoever starts a phase (the connection's thread before the wait
+  and at a request's first byte; the request before its answer and its
+  drain); every socket call gets the time left as `SO_RCVTIMEO` /
+  `SO_SNDTIMEO`. Considered: a reaper thread closing stale sockets - it
+  needs the sockets in a shared table and races the threads using them.
+- *An unread body is drained by the connection's own thread*: the first
+  version drained it in the request's drop on the worker (as upstream),
+  bounded to 5 s; the test with forty connections each declaring 100 kB
+  and sending 10 bytes held all 38 workers (a plain request waited 1.05 s
+  with a 1 s drain). The request now hands its body back with the notice
+  that it is answered (`request::Unread`). A body of at most 1 KiB is still
+  read with the head (tiny_http's rule), so declaring one and not sending
+  it is 408 after the head's 10 s, on the connection's thread.
+- *V.3's head bound is replaced*: `http_body.rs`'s 2 MiB request line is
+  now 414 and the 1.2 MB of headers 431 (were 400), and its "0.5 MB
+  header served" case is now 431: a header line of 0.5 MB is past the new
+  16 KiB bound. A head just within every bound (three 15 KiB lines) is
+  added and served. Stricter, and named by HTTP's own statuses.
+- *One request in flight per connection*, HTTP as upstream did for HTTPS:
+  a client cannot queue requests without bound by pipelining.
+- *The decimation gate* (`meshes.rs`): a level is claimed by one request;
+  the others wait in the queue and find it cached (single flight, which
+  replaces the per-key lock map); slots are weighted by faces; a queue
+  full or a wait past its bound is 503 with `Retry-After` (5 s, 30 s); a
+  decimation is asked to stop every 1024 collapses (`decimate_until`) and
+  past 300 s nothing is cached. A large mesh (over 1 M faces estimated from
+  its size) takes a slot before it is read, so its read is bounded with
+  its decimation.
+- *Workers*: 8 + jobs + queue (38 here), so requests waiting for
+  decimations never hold every worker: frames and runs are still answered
+  at once (the load test's frames, max 0.040 s while 19 requests waited
+  for the drum).
+- *The answer's time* is checked between an answer's stages (`on_time`),
+  never inside one: what was loaded stays (a trajectory opened, a field
+  read), so the same request asked again goes on. No answer of the V
+  set comes near it.
+- *Bodies shared*: a reply's `Arc<Vec<u8>>` is the response's reader; a
+  cached mesh level was copied per request before (`to_vec`).
+- *The disk cache* (`meshes-rs/<fnv64>.ivc`): `IVC1`, the SHA-256 of the
+  rest, the key's length and the key, the IVM1 bytes; written through
+  `involve_atomic::Batch` (a `.part`, fsynced, renamed). A read that fails
+  its digest, its magic or its IVM1 is deleted, said on stderr, counted in
+  `/api/status` (`corrupt_removed`) and computed again; a key that differs
+  (a hash collision) is not served. SHA-256 moved from the test kit into
+  `involve-atomic` (the kit re-exports it); `[profile.dev.package]` opt-level
+  3 for it, as for the kit before. The old `.ivm` entries are ignored, not
+  removed.
+- *Shutdown* (`serve_until_signalled`, the `ctrlc` crate as V.4): the first
+  SIGINT/SIGTERM stops accepting (the listening socket closed), a request
+  that arrives on an open connection is 503 `Retry-After: 1` and closed,
+  the requests received are answered within the grace; exit 0, or 1 naming
+  how many were still being answered; a second signal exits 130. `involve
+  view` the same.
+- *The app's error page* (`ui/index.html` `#runError`, `main.ts`
+  `runError`): a run whose `/api/run` or first frames fail shows the run
+  id, the server's own detail (its 422 names the file), what the status
+  means and a retry, instead of a blank view; a warning in the console,
+  not an error (a refused run is data). Chromium logs its own line for
+  each refused fetch; the e2e test expects exactly those.
+- *npz other tools wrote* (`tests/npz_variants/`, made once by hand with
+  NumPy 2.4.0 under Python 3.11.14; no test runs Python): fifteen variants
+  of the smoke T1 faults trajectory. Thirteen must be served exactly as the
+  original (every answer: run, 9 frame requests, events, summary, three
+  meshes): savez (zip64 forced), savez_compressed, zipfile without zip64,
+  streamed (data descriptors, deflated; and stored with zip64), UTF-8
+  name flag, Fortran order, `.npy` 2.0 and 3.0, 16-byte header padding,
+  Python 2's `(41L,)`, members without `.npy`, an extra pickled member;
+  two refused 422 naming the file (a pickled meta, a big-endian `X`).
+  Found and fixed: Python 2's `L` in a shape was "bad shape"; the pickled
+  meta's refusal named the member and not the file (V.3's open item: the
+  trajectory reader's version and head errors now name the file).
+- *The deflate bomb* (V.3's open item): `container::read_member` already
+  reads at most the declared size + 1; the viewer now bounds the declared
+  size before reading (trajectory 1 GiB, STL 1 GiB, text 64 MiB).
+
+**Tests** (each a new file or new cases):
+`crates/viewer/tests/http_limits.rs` (7: each head bound's status, idle
+close and a slow head 408, eighty connections declaring bodies not sent
+answered while a plain request takes < 0.9 s, a 64 MiB answer to a client
+that never reads cut at the 1 s write bound, the connection cap's 503
+and recovery, an answer past its time 503 then answered, `/api/status`);
+`crates/involve/tests/serve_bounds.rs` (4, the binary: SIGTERM and SIGINT
+with a request in flight - answered whole, new connections refused, a
+request on a kept connection 503, exit 0; the grace of 0.3 s run out by a
+20 s request, exit 1 in < 3 s; a second signal 130; SIGKILL in a cache
+entry's write leaves only `<hash>.ivc.part`, a restart serves the same
+bytes as a server without cache and writes the entry; a flipped byte
+removed, said and recomputed; `--decimate-jobs` 0/65/x/-1 refused 64, 3
+reported); `meshes.rs` unit tests (6: a full queue 503 with Retry-After 5,
+a wait past 150 ms 503 with 30, the faces bound and a larger mesh alone,
+eight requests one load sharing one buffer, a decimation past its time
+not cached, a flipped / truncated / empty entry removed and recomputed
+and another key's entry not served); `npz_variants.rs`; `http_body.rs`
+(V.3's cases at their new statuses); e2e `an unreadable run shows the
+error page`.
+
+**The load test** (`tools/load.sh`, `crates/viewer/examples/load.rs`,
+`out/v1/V.5/load.txt`): the release binary on a copy of
+`reference/L5/cycle` and its meshes, a new cache folder; 20 clients at
+once, each `/api/run`, the 10 frame chunks, and the 9 meshed bodies at the
+display default, 20,000 and 5,000 faces (a 503 would be retried after its
+`Retry-After`, and counted):
+
+    load: frames             200 answers  statuses {200: 200}  median 0.013 s  max 0.040 s  193579 kB
+    load: mesh faces         180 answers  statuses {200: 180}  median 0.017 s  max 35.895 s  24047 kB
+    load: mesh=20000 faces   180 answers  statuses {200: 180}  median 0.022 s  max 36.701 s  13247 kB
+    load: mesh=5000 faces    180 answers  statuses {200: 180}  median 0.019 s  max 37.213 s  7847 kB
+    load: run                 20 answers  statuses {200: 20}  median 0.025 s  max 0.027 s  1566 kB
+    load: 20 clients, 110.5 s wall
+    load: ok
+    load.sh: 110.5 s; server peak VmHWM: 429528 kB
+
+760 answers, all 200, no 503, no error; the slowest 37.2 s, a drum
+decimation the other 19 clients waited for (within the 120 s wait and
+the 300 s bound); every other answer within 0.040 s against its 30 s;
+peak resident 429.5 MB (the in-memory cache 2.3 MB at the end, 27
+levels). At the drum the queue held 19 of its 20 places: a 21st client
+asking at that moment gets 503 `Retry-After: 5`, by design.
+
+**The e2e tests** (`out/v1/V.5/e2e.txt`): 24 passed (23 before and the
+error page) in 3.5 min.
+
+**The gate** (`out/v1/V.5/gate.sh`, `gate.txt`): fmt 0; clippy 0 and 0
+(`--no-default-features`); the fuzz crate's fmt 0 and clippy 0 (its lock
+gains the kit's `involve-atomic`); `tools/check_reference.sh` "2120 files,
+every sha256 equal"; `INVOLVE_REQUIRE_REFERENCE=1 cargo test --all
+--no-fail-fast` 53 suites, 242 passed, 0 failed (http_limits 7,
+serve_bounds 4, http_body 2, npz_variants 1, the viewer's unit tests 26,
+fail_well 11, level_5 42, level_t 30, golden 1 in 33.8 s, v_reference 1 in
+234.8 s - the V responses unchanged); wall 406 s including the compile,
+within the 20-minute budget; the release golden 1 passed in 20.4 s. The
+golden digests unchanged.
+
+**Open / for later rungs**:
+- An unknown run id rescans the roots' index; the scan is not
+  rate-limited (a client asking ids that do not exist makes the server
+  walk its roots each time).
+- The decimation itself is not faster (35.5 s for the drum): it would
+  move the V responses' bytes. A 21st simultaneous client of a cold
+  drum is refused 503 with `Retry-After`.
+- v_reference took 234.8 s (V.4: 205.9 s); not investigated (its
+  decimations dominate; the stop check is one comparison per 1024
+  collapses).
+- Old `.ivm` cache entries from before this rung are left on disk,
+  ignored.
+- tiny_http still spends a thread a connection (now at most 256).
