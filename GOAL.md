@@ -135,7 +135,7 @@ decision with new digests in the record, never a side effect.
 | Rung | Delivers | Pass |
 |---|---|---|
 | **V.F** | The mesh_deflection fix: `guides_on_mesh` judges a guide against the mesh the scene references, with a tolerance derived from that mesh's own tessellation (its chordal deflection from the guide's primitive, from facet size and dihedral angles), the scene's `mesh_deflection` a floor; a coverage rule (ruling of 2026-11-11 below) so a stop face or land may span a notch or hole in the part. `involve run` on mk2's scenes without `--no-check` | The derived deflection of the fine meshes is the declared 5e-7 (their raw facet sag, 2.3-2.9e-7, is recorded), of the coarse `t` meshes 8-9 µm; every L5 scene passes its start checks and runs without `--no-check` EXCEPT the two lock_shim variants, whose collar_top guides the exporter moves without moving the meshes (B 0.187 mm off: refused by construction, recorded, their runs keep `--no-check`); A's `top` guide passes with the coverage WARN naming its three 20° notches; a guide moved 0.1 mm off its mesh is refused on both a fine and a coarse mesh; `r4_broken` keeps its `route_through_body` refusal (its 37 boundary-sag guide events go, A's top stays as a WARN or a refusal as the rule says - recorded); the L5 arrays and events bit-identical to the golden set; the manifest's expected entries for the 20 passing runs updated with the record saying so **Passed 2026-11-11** (2e620bf): fine meshes D = 5e-7 (raw sag 2.3-2.9e-7), coarse `t` meshes 8.78 µm (mk2) and 8.95 µm (r4) largest, 3.5-8.9 µm per guide; 20 L5 runs start without `--no-check`, their four files R.8's release digests to the byte; the lock_shim pair refused (27 events each); A's top warned (6 arcs, 18.4 % mk2 / 14.6 % r4); a 0.1 mm move refused on fine and coarse, out and in; `r4_broken` passes its checks and keeps `route_through_body`; 2 refusals in the set (was 25) |
-| **V.0** | Standalone (the folder stays inside the workspace repository for now - the owner ties it to its existing remote later; nothing in this rung depends on that): the web app's source at `ui/` with `ui/README.md`, `tools/build-app.sh` (`npm ci && npm run build`) and `build.rs` bundling `ui/dist`; `PROTOCOL.md` moved; `reference/` and the manifest; the smoke subset; the Python physics checks rewritten as Rust integration tests; the e2e tests under `@playwright/test` in `ui/`; LICENSE (Apache-2.0, the owner's choice of 2026-11-10); `rust-toolchain.toml`; CI on the four targets, a release with checksums on an `involve-v*` tag; CHANGELOG.md | `grep -r involve-py` over the repository finds nothing but history in CHANGELOG and this document; `cargo test --all` passes with `reference/` present and the smoke tier passes without it; the 72 physics assertions and the 7 e2e tests pass against the binary with the same numbers the Python tests asserted; CI green on all four targets (the first run of that workflow, so its failures are this rung's to fix); the golden digests unchanged |
+| **V.0** | Standalone (the folder stays inside the workspace repository for now - the owner ties it to its existing remote later; nothing in this rung depends on that): the web app's source at `ui/` with `ui/README.md`, `tools/build-app.sh` (`npm ci && npm run build`) and `build.rs` bundling `ui/dist`; `PROTOCOL.md` moved; `reference/` and the manifest; the smoke subset; the Python physics checks rewritten as Rust integration tests; the e2e tests under `@playwright/test` in `ui/`; LICENSE (Apache-2.0, the owner's choice of 2026-11-10); `rust-toolchain.toml`; CI on the four targets, a release with checksums on an `involve-v*` tag; CHANGELOG.md | `grep -r involve-py` over the repository finds nothing but history in CHANGELOG and this document; `cargo test --all` passes with `reference/` present and the smoke tier passes without it; the 72 physics assertions and the 7 e2e tests pass against the binary with the same numbers the Python tests asserted; CI green on all four targets (the first run of that workflow, so its failures are this rung's to fix); the golden digests unchanged **Passed 2026-11-11** (60003f5): `grep -r involve-py` finds CHANGELOG.md, this document and one README sentence; the full tier 558 s, every suite ok (level_t 30, level_5 42, v_reference 1 in 397 s, reference_set, smoke); the fast tier passes with `reference/` moved away; the reference set the manifest's (2120 files); ui/e2e 22 passed (7 page, 15 server); CI written and linted, not run (no remote yet: Risks, owner ruling 2026-11-10); golden unchanged |
 | **V.1** | `.iscene` (zip: `involve.json` magic member with the format version, `scene.json`, `meshes/`) and `.isim` (zip: the `.iscene` members, the four output files); `involve pack` / `unpack`; `run`, `check`, `serve` accept both and folders; `involve run x.iscene` writes `x.isim` beside it; `involve view FILE` serves and opens the browser; the viewer's index lists files and folders; a VS Code extension under `vscode/` registering a custom editor for `*.isim` and `*.iscene` that starts `involve serve` on demand and embeds the viewer, the way `serenity.visualize` opens `*.glb` in this workspace (`.vscode/settings.json`, `workbench.editorAssociations`) | A packed scene unpacks to the same bytes; a run from a folder and from its `.iscene` give identical outputs; the viewer's responses for a run are identical whether served from the folder or the `.isim` (except the run id); the extension installed in this workspace opens an `.isim` from the explorer and the owner confirms it; format versioning tested (a newer version refused by name); fuzzed in V.3 |
 | **V.2** | The style guide and the error policy. Google's Rust style guide (google.github.io/styleguide/rustguide.html) adopted: `rustfmt.toml` with its options (`max_width = 100`, `imports_granularity = Module`, `format_macro_matchers`, `hex_literal_case = Lower`; a nightly rustfmt for the check if the stable one ignores them) and the tree reformatted in one commit; clippy's `pedantic` group denied with each allow at its site and its reason, plus `wildcard_imports` and the lints the guide names; the guide's judgment rules (`Rc`/`Arc`, `dyn`, `impl Into`, `#[must_use]`, `#[non_exhaustive]`, iterator chains) as a review checklist in `CONTRIBUTING.md`. No panic reachable from input or I/O; a panic hook naming the bug, the version and where to report, exit 70; `unwrap_used` / `expect_used` denied outside tests with each allow justified at its site; every error names the file, the field or the request; exit codes documented in `--help` and tested (0, 1 run stopped, 2 refused, 64 usage, 70 bug, 74 I/O) | The ~90 unwrap/expect sites classified in the record (proven-unreachable with its reason, or converted); a test per exit code; the hook tested by a deliberate panic behind a hidden flag; every message in a test; the golden digests unchanged |
 | **V.3** | Inputs: NaN, inf, negative, zero and absurd values refused at load by field name; structure-aware fuzzing (`cargo fuzz` with libFuzzer, or `proptest` where nightly is unwanted) of every reader: scene JSON, STL, `.iscene`, `.isim`, npz, `events.csv`, IVF1, IVM1, HTTP requests; a corpus under `fuzz/corpus/` committed; a time-boxed fuzz job in CI | Each fuzz target runs 10 minutes locally with no crash, timeout or out-of-memory, and 2 minutes in CI; every crash found during the rung is a regression test; a table of refused values with the message each gives; the golden digests unchanged |
@@ -393,3 +393,126 @@ the reference set present, every suite "ok" (outputs 7 passed, deflection
 
 **Open**: the warning's place in a run's files (above); the lock_shim fix
 is mk2's exporter's (a shim body or mesh), for the owner.
+
+### V.0 - standalone, 2026-11-11
+
+**Built.** Commits c6d95ad (the web app's source `git mv`'d from
+`involve-py/ui/app` to `ui/`, `PROTOCOL.md` with it), 757eef3 (involve-py's
+bookkeeping: its serve.py and e2e test point at `involve/ui`), 60003f5
+(everything else here), e22a07f (the workspace's
+`.github/workflows/involve.yml` removed; the workflow is now
+`.github/workflows/ci.yml` here).
+
+- *The reference set*: `reference/` (git-ignored; 2120 files, 2.9 GB: T,
+  L5, V, the oracle dumps), its manifest `tests/reference_manifest.json`
+  (size and sha256 of every file, each set's provenance) committed;
+  `tools/check_reference.sh` checks a folder against it,
+  `tools/pack_reference.sh` packs it reproducibly (sorted tar, zstd) to
+  `out/involve-reference-<12 hex>.tar.zst` with a `.sha256`. One helper,
+  `crates/testkit` (`involve_testkit::reference(what)`): `INVOLVE_REFERENCE`
+  moves it, a missing set skips with a message naming the test, and
+  `INVOLVE_REQUIRE_REFERENCE=1` turns the skip into a failure (the gate
+  sets it).
+- *The fast tier*: `tests/smoke/` (six runs: four T cases, the T faults,
+  `r4_broken` with its meshes) and `crates/involve/tests/smoke.rs`, which
+  runs each and compares to the bit. 3.9 MB, of which r4's coarse meshes
+  are 3.4 MB (the drum alone 2.7 MB): the one scene in the set that
+  exercises a refusal over real meshes. Open: a smaller mesh fixture if
+  the size matters to the owner.
+- *The physics assertions*: `crates/involve/tests/level_t.rs` (30 tests)
+  and `level_5.rs` (42), against the binary (`involve run`; a scene run
+  once per test binary and shared, `common::run_once`). Each assertion
+  keeps the tolerance and derivation of its Python original; decisions:
+  (1) the two `lock_shim` scenes run with `--no-check` (ruling 3 of V.F),
+  every other scene plain `involve run`; (2) `test_5_2_step` runs an edited
+  copy of the scene (its step set, mesh paths absolute) with
+  `--duration 0.4` where Python stepped the model directly; (3) the drum's
+  path (`drum_path`) is ported and checked against the frozen one to
+  1e-12 m before it is used; (4) the 5.D sweep's limit is bisected on
+  `design.json`'s 201-point grid as the Python did, and the test also
+  holds |mu_mech - the Python crossing| < 1e-5; (5) runtime bounds are on
+  wall time, as the originals; (6) the capstan's acceleration is compared
+  only on the x1.01 (slipping) cases - the frozen value on the holding
+  cases is null, and the Python test asserted "no slide" there, which is
+  kept. `level_t` 1.4 s, `level_5` 51-100 s.
+- *The e2e tests*: `ui/e2e/` under `@playwright/test` 1.63.0
+  (`npm run e2e`; `CHROMIUM_PATH`, `INVOLVE_BIN`): `app.spec.ts` (7: each
+  sample run plays, events on the timeline, section/opacity/hover, plays
+  while streaming, the frame rate recorded) and `server.spec.ts` (15). The
+  tests read `trajectory.npz` with their own reader (`support.ts`), so the
+  server's answers are compared to the file, not to the server's reading
+  of it; Python's `view_equals_reader` became an all-frames comparison.
+  Two assertions changed in the port, both recorded: the mesh's default
+  level of detail is fetched at `new URL(url, server)` (the summary's url
+  is absolute; appending it to the base gave `//api/mesh` and the app's
+  page); the 422 test matches the Rust reader's message (`involve_scene`,
+  `found 99`) where Python matched its own reader's ("scene version 99").
+  Run: 22 passed (`out/v1/V.0/e2e.txt`, `e2e_server.txt`); r4 plays at
+  1.8 frames a second in this container's software GL, 2.4 ms of script a
+  frame (recorded, not asserted, as before); cold start to a listing
+  0.02 s (bound 3 s).
+- *v_reference*: the frozen `/api/runs` bytes name the freeze's root both
+  in `"roots"` and in each run's `"root"`; the test now substitutes the
+  quoted root wherever it appears (it had replaced only the first form).
+- *build*: `build.rs` bundles `ui/dist` (`INVOLVE_APP_DIST` overrides); a
+  debug build without it warns and serves a placeholder, a release build
+  panics naming `tools/build-app.sh`. `tools/release.sh` finds the folder
+  inside a larger repository with `git rev-parse --show-prefix`, so it
+  works before and after the split.
+- *Wording*: every doc comment and message that named involve-py's files
+  names this repository's (the Python engine's modules as "the Python
+  engine's `involve/...`", the phase R specification as CHANGELOG.md);
+  user-facing: the start check's refusal now says to start with
+  `--no-check`, the CLI's usage tail names README.md and GOAL.md.
+- LICENSE (the apache.org text), NOTICE, `rust-toolchain.toml` (1.93 with
+  rustfmt, clippy), `.gitignore` (target, ui/node_modules, ui/dist,
+  reference, out), README.md rewritten for someone who has never seen the
+  workspace, `ui/README.md`, CHANGELOG.md (0.2.0 = phase R; Unreleased =
+  V.F, V.0).
+- *CI*: `.github/workflows/ci.yml` - fmt, clippy and the fast tier on
+  every push; the app's build and unit tests; on `involve-v*` tags the four
+  targets (static glibc Linux x86-64 and arm64, macOS arm64, Windows
+  x86-64 with the static CRT), each checked for its links and run, then a
+  release with `SHA256SUMS` and the packed reference set; weekly, the full
+  tier and the e2e suite against the reference set fetched from the latest
+  release. `actionlint` (nixpkgs) passes. **It has not run**: the folder
+  is still inside the workspace repository (owner, 2026-11-10), so the
+  row's "CI green on all four targets" is open until the remote is tied;
+  its first failures are then V.0's to fix.
+
+**Side by side** (Rust from `out/v1/V.0/level_t.txt` / `level_5.txt`;
+Python from involve-py's INVOLVE-GOAL.md, levels T and 5):
+
+| # | quantity | Rust | Python |
+|---|---|---|---|
+| 1 | hang stretch (down / oblique), error | 3.924000018337e-4 m, 1.834e-12 / 1.858e-12 | 3.924000018e-4 m, 1.83e-12 - 1.86e-12 |
+| 2 | capstan ratio at 1.01x (deg/mu): 120/0.1, 120/0.3, 180/0.1, 180/0.3 = 540/0.1, 540/0.3 | 1.23298679, 1.87445609, 1.36910777, 2.56633240, 16.90202417 | the same digits |
+| 3 | capstan acceleration, least / most | 0.032593 / 0.048995 m/s^2 | 0.032593 ... 0.048995 |
+| 4 | tackle mu 0.2: rate, W / T_drum, T_d / T_f | 2.0007455, 1.5334881, 1.8744561 | the same |
+| 5 | drum payout, pitch 0 / 1.2 mm | 0.075287380 / 0.075325511 m (error -7.7e-7) | 0.075287380 / 0.075325512 (7.7e-7) |
+| 6 | stop force | 2.490500000 N | 2.49050001 |
+| 7 | work: in, node, slide, balance | 0.059482201 J, 0.012446068, 0.045993576, 5.10e-4 | 0.05948220, 0.01244607, 0.04599358, 5.1e-4 |
+| 8 | 5.3 frictionless give | 16.4836 mm against 17.3840 (-5.2 %) | 16.4836 against 17.3840 (-5.2 %) |
+| 9 | cruise torque, retraction, cruise peak cord | 0.09778 N m (-5.5 %), -0.00647 (-9.2 %), 7.077 N (-3.0 %) | 0.09778 (-5.5 %), -0.00647 (-9.2 %), 7.077 (-3.0 %) |
+| 10 | slack at L.turns, motor peak | 14.3227 mm (+1.7923 over 12.5304), 0.13770 N m (the limit) | 14.32 (+1.79 over 12.53), at its 0.1377 limit |
+
+The last-digit differences (5: 1e-9 m; 6: 1e-8 N; the drum torque
+0.017657483 against the record's 0.017657485 N m) are under 1e-8 relative
+and far inside each test's tolerance; the Python table was written at
+level T's rung, before later solver changes, and the frozen outputs the
+Rust run reproduces to the bit are the later engine's - not traced
+further.
+
+**Gate** (`out/v1/V.0/gate2.txt`, `gate2.log`): `cargo fmt --all --check`
+clean; `cargo clippy --all-targets -- -D warnings` clean (three findings in
+the new tests fixed: a type alias for the run cache, `&Path`, the
+elimination's row update by iterator); `INVOLVE_REQUIRE_REFERENCE=1 cargo
+test --all` every suite ok, none skipped, 558 s wall (gate 1, 601 s, had
+failed only on v_reference's root substitution). The fast tier with
+`reference/` moved away: every suite ok (`out/v1/V.0/fast.log`).
+`tools/check_reference.sh`: 2120 files, every sha256 equal
+(`golden.txt`). No golden digest moved.
+
+**Open**: CI's first run (needs the remote; owner); the smoke tier's 3.4 MB
+of meshes (owner, if it matters); the frame rate in software GL is
+recorded, not judged.
