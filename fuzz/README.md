@@ -47,6 +47,13 @@ nix-shell -p rustup cargo-fuzz --run 'tools/fuzz.sh 600'          # every target
 nix-shell -p rustup cargo-fuzz --run 'tools/fuzz.sh 60 npz stl'   # some, a minute each
 ```
 
+The `http` target runs with a dictionary, `fuzz/http.dict` (`-dict=`;
+`tools/fuzz.sh` passes it): the header names and values that steer
+`tiny_http`'s body framing (`Content-Length`, `Transfer-Encoding`,
+`Expect`, `Connection: upgrade`) and the viewer's routes, which the
+fuzzer otherwise has to guess byte by byte (twenty minutes without it
+never declared a large `Content-Length`; `vendor/README.md`).
+
 `tools/fuzz.sh` runs the targets one at a time (memory: each is bounded at
 2 GB) and writes each log to `out/fuzz/<target>.log`.  CI runs every
 target 2 minutes on its weekly schedule (`.github/workflows/ci.yml`,

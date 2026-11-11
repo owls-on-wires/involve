@@ -12,6 +12,15 @@ use crate::util::RefinedTcpStream;
 use crate::util::{SequentialReader, SequentialReaderBuilder, SequentialWriterBuilder};
 use crate::Request;
 
+/// Involve's patch (GOAL.md rung V.3, vendor/README.md): the most bytes a
+/// request line and its headers may take together.  Upstream read a line,
+/// and lines, for as long as the client sent them, so the memory a
+/// connection held grew with whatever it was sent before a blank line (a
+/// gigabyte with no line end was a gigabyte held).  A browser's header
+/// section is a few kilobytes; past this the request is answered 400 and
+/// the connection closed, as a malformed header is.
+const HEAD_MAX_BYTES: usize = 1 << 20;
+
 /// A ClientConnection is an object that will store a socket to a client
 /// and return Request objects.
 pub struct ClientConnection {
@@ -77,7 +86,12 @@ impl ClientConnection {
     ///
     /// Reads until `CRLF` is reached. The next read will start
     ///  at the first byte of the new line.
-    fn read_next_line(&mut self) -> IoResult<AsciiString> {
+    ///
+    /// `budget` is what is left of [`HEAD_MAX_BYTES`] for this request's
+    /// head (Involve's patch): a line that would exhaust it is an
+    /// `ErrorKind::InvalidData` error, which [`ClientConnection::read`]
+    /// answers 400.
+    fn read_next_line(&mut self, budget: &mut usize) -> IoResult<AsciiString> {
         let mut buf = Vec::new();
         let mut prev_byte_was_cr = false;
 
@@ -97,6 +111,13 @@ impl ClientConnection {
 
             prev_byte_was_cr = byte == b'\r';
 
+            if *budget == 0 {
+                return Err(IoError::new(
+                    ErrorKind::InvalidData,
+                    "request head over HEAD_MAX_BYTES",
+                ));
+            }
+            *budget -= 1;
             buf.push(byte);
         }
     }
@@ -104,10 +125,17 @@ impl ClientConnection {
     /// Reads a request from the stream.
     /// Blocks until the header has been read.
     fn read(&mut self) -> Result<Request, ReadError> {
+        let mut budget = HEAD_MAX_BYTES;
         let (method, path, version, headers) = {
             // reading the request line
             let (method, path, version) = {
-                let line = self.read_next_line().map_err(ReadError::ReadIoError)?;
+                let line = self.read_next_line(&mut budget).map_err(|e| {
+                    if e.kind() == ErrorKind::InvalidData {
+                        ReadError::WrongRequestLine
+                    } else {
+                        ReadError::ReadIoError(e)
+                    }
+                })?;
 
                 parse_request_line(
                     line.as_str().trim(), // TODO: remove this conversion
@@ -118,7 +146,13 @@ impl ClientConnection {
             let headers = {
                 let mut headers = Vec::new();
                 loop {
-                    let line = self.read_next_line().map_err(ReadError::ReadIoError)?;
+                    let line = self.read_next_line(&mut budget).map_err(|e| {
+                        if e.kind() == ErrorKind::InvalidData {
+                            ReadError::WrongHeader(version.clone())
+                        } else {
+                            ReadError::ReadIoError(e)
+                        }
+                    })?;
 
                     if line.is_empty() {
                         break;

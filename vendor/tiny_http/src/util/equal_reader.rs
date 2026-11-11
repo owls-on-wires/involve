@@ -65,11 +65,19 @@ where
 {
     fn drop(&mut self) {
         let mut remaining_to_read = self.size;
+        // Involve's patch (GOAL.md rung V.3, vendor/README.md): the unread
+        // body is drained through a fixed buffer.  Upstream allocated
+        // `vec![0; remaining_to_read]`, the client's declared
+        // Content-Length, on every pass of this loop: one request declaring
+        // 99999999999 bytes and dropped unread (every viewer request: it
+        // serves GET and HEAD) aborted the whole server on the allocation
+        // failure, which no panic hook sees.
+        let mut buf = [0u8; 8192];
 
         while remaining_to_read > 0 {
-            let mut buf = vec![0; remaining_to_read];
+            let n = remaining_to_read.min(buf.len());
 
-            match self.reader.read(&mut buf) {
+            match self.reader.read(&mut buf[..n]) {
                 Err(e) => {
                     self.last_read_signal.send(Err(e)).ok();
                     break;
