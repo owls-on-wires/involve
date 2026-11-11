@@ -142,7 +142,7 @@ decision with new digests in the record, never a side effect.
 | **V.4** | Runs that fail well: outputs written to a temporary name, fsynced and renamed; disk-full, read-only and unwritable `--out` reported with the path; Ctrl-C finishes the step, writes every file and a `summary.md` marked stopped, a second Ctrl-C kills; progress with ETA on a TTY, quiet otherwise; `--max-steps` and `--max-wall`; a memory estimate before the frame buffers are allocated, refused above a limit with the number; a non-empty `--out` refused unless `--force` | Tests under a filled tmpfs, a read-only target and a SIGINT at a fixed step; a killed run leaves no partial file (checked by name); the estimate within 20 % of the measured peak on L5's cycles3; the golden digests unchanged **Passed 2026-11-11** (e8ce3a4): a full disk is the outputs' byte budget failing as `ENOSPC` (the double, recorded) and, by the verifier's hand, the container's 64 MB `/dev/shm` filled to 14 sizes (28 runs, all as the double): 41 budgets on T1/stop, every failure 74 naming the `.part` with "No space left on device (os error 28)" and an empty folder, every success the whole run's bytes, and the `.isim` likewise; a read-only target (`/sys`, EROFS), a file, a path through a file: 74 with the path and the system's words; SIGINT at steps 523 and 500 and SIGTERM at 1234 (the pause hook): exit 1, the four files whole and the whole run's first 11 / 11 / 25 frames to the bit, summary.md `stopped: interrupted at t = ...`; a second SIGINT in the write: 130, only `trajectory.npz.part`; SIGKILL in the write: no final name, in a folder and for an `.isim`; cycles3 estimate 377.8 MB against a measured peak of 387.4 MB (-2.5 %; the peak was 441 MB before the writers gathered one array at a time); the full tier 352 s, 223 tests ok; golden unchanged (dev and release) |
 | **V.5** | The viewer bounded: request size, path and query limits, per-request timeouts, at most N concurrent decimations with a queue and a 503 beyond it, the mesh cache's on-disk entries written atomically and verified by digest, graceful shutdown on SIGTERM, an error page from the app when a run is unreadable, tolerant reading of npz written by other tools (NumPy's own writer, older versions) | A load test (`tools/load.sh`: 20 clients, cold cache, the big-drum scene) with no error, no request over its timeout, memory bounded; the cache survives a kill mid-write; the V responses unchanged; the e2e tests pass **Passed 2026-11-11** (a8ace90): `tools/load.sh` 20 clients, cold cache, the L5 cycle (the 218,763-face drum): 760 answers, all 200, no 503, the slowest 37.2 s (the drum's decimation, within its 120 s wait and 300 s bound), every other within 0.040 s of its 30 s, peak RSS 429.5 MB; SIGKILL mid-write of a cache entry leaves only its `.part` and a restart serves the same bytes; a corrupt entry removed and recomputed; SIGTERM answers the request in flight and exits 0; the limits 414/431/400/408/503 tested; 13 npz variants served as the original, 2 refused by name; v_reference unchanged; e2e 24 passed (the error page added); the full tier 242 tests ok in 406 s; golden unchanged |
 | **V.6** | Tests and measures: the fast tier (`cargo test`, under 30 s, no `reference/`) and the full tier (`cargo test --features reference` or an env flag); callgrind instruction budgets per scene with R.8's counts as the baseline (cycle 26.57 G, r4 7.15 G, +5 % fails); binary size and first-frame startup budgets; `cargo deny`, `cargo audit`, `cargo doc --no-deps -D warnings` in CI; `STABILITY.md`: each crash class (bad input, I/O failure, interruption, resource exhaustion, concurrency, platform) with the tests that cover it and what is not covered | CI runs both tiers (the full tier on a schedule with `reference/` fetched or cached); a budget regression fails CI; the stability document reviewed against the fuzz corpus and the crash classes **Passed 2026-11-11** (9831fb9): the tiers a cargo feature (`reference`, record below); the fast tier 22.9 s here with `reference/` present (244 tests, the reference ones SKIPPED; the same with it absent); the full tier 244 ok, 366.6 s with its compile; budgets (`--release --features budgets`): cycle to 2.6 s 26.63 G (+0.23 % on R.8's 26.57 G), r4 stroke 7.23 G (+1.12 % on 7.15 G), r4 with its checks 7.38 G (V.6's own baseline), binary 5,698,496 bytes (+10 % fails), startup to the first IVF1 chunk 0.041 s from spawn (0.2 s fails); a busy loop of +10.06 % on the cycle failed the test (+34.9 % r4) and was reverted; `cargo deny` and `cargo audit` clean (one unmaintained-crate advisory ignored with its reason: `paste`, compile-time only), `cargo doc --no-deps -D warnings` clean; CI: deny, audit, doc on every push, the full tier and the budgets weekly with `reference/` cached (written and linted, unrun: no remote); `STABILITY.md` with six classes, two uncovered cases given tests (descriptors, a port in use) and the gaps named; golden unchanged |
-| **V.7** | Involve's own design check: `involve check` and the start of `run` judge the scene as a design - fast, seconds on mk2 - with findings REFUSE / WARN, a region, a reason and, where it can be named, the adjustment; `acknowledged` patterns accept a finding. Scope fixed in the design record before the code: at least cord clearance to every body at rest and along a prescribed stroke, bend radius at each guide against the cord's minimum, wrap and capstan angles within the model's range, drum capacity against the stroke, stops reachable, masses, inertias, stiffnesses and units plausible | Each class with a scene that triggers it and a scene that just does not; mk2's and r4's scenes pass (their findings, if any, recorded and judged by the owner); under 5 s on mk2's scenes; the check never changes a run's outputs; the golden digests unchanged |
+| **V.7** | Involve's own design check: `involve check` and the start of `run` judge the scene as a design - fast, seconds on mk2 - with findings REFUSE / WARN, a region, a reason and, where it can be named, the adjustment; `acknowledged` patterns accept a finding. Scope fixed in the design record before the code: at least cord clearance to every body at rest and along a prescribed stroke, bend radius at each guide against the cord's minimum, wrap and capstan angles within the model's range, drum capacity against the stroke, stops reachable, masses, inertias, stiffnesses and units plausible | Each class with a scene that triggers it and a scene that just does not; mk2's and r4's scenes pass (their findings, if any, recorded and judged by the owner); under 5 s on mk2's scenes; the check never changes a run's outputs; the golden digests unchanged **Passed 2026-11-11** (ca4fe33): `crates/design`, nine classes (record below); `check` table / `--json`, exit 2 on an enforced REFUSE; `run` enforced by `design_check: true` or `--design`, refused before the solve, never called otherwise; 28 fixtures under `tests/design/`, each class triggered and a step short of it; mk2's 20 L5 scenes 0 REFUSE (82 - 93 WARN), r4's `r4_stroke` 0 REFUSE (42 WARN), `r4_broken` refused as its run is (BD_0 through C); whole check 0.18 - 0.29 s on mk2's L5, the design check 0.15 - 0.25 s, mk2's fine design scenes 2.9 - 3.1 s; findings for the owner and the open question (enforce by default?) below; the full tier 255 ok, golden unchanged, budgets ok |
 | **V.8** | Portability: the x86-64-v3 binary is the one shipped (owner, 2026-11-10); it refuses to start on a CPU without AVX2 and FMA, naming the requirement and the build-from-source route (`target-cpu=x86-64-v2` gives the same bits, slower - proven once); static builds state they have no GPU probe; arm64, macOS and Windows binaries run on real machines against the tolerances; a clean-machine run on each | The tolerance comparison passes on every platform run; the v2 build's bytes equal the v3 build's on x86-64; the record names each machine and its numbers |
 | **V.9** | Publishable: README quickstart with example scenes shipped under `examples/`, `--help` for every command, the scene format reference generated from the format's own tables into `docs/`, `involve version --json`, CHANGELOG complete, the v1.0.0 tag and its release assets; and, by the owner's ruling of 2026-11-11 (design record), V.4's frame cap made a flag, `--max-frames N` (default the present 10^8), the refusal naming the flag | A stranger's run-through (an agent with only the README, a clean container and a release asset) from download to viewer with no step missing; the release's four binaries checksummed and the x86-64 one bit-equal to the local build |
 
@@ -2036,3 +2036,146 @@ viewer's chunking, not memory, which `--max-memory` bounds). V.9's row
 carries it so that the stranger's README and the format docs are written
 once. The owner also said not to worry about CI yet: the unrun workflow
 stays a note, not a blocker, through V.9.
+
+### V.7 - Involve's own design check, 2026-11-11
+
+**Built.** Commit 444fa7c (the scope above, before the code) and
+ca4fe33 (the check, its fixtures and tests, this record). Nothing
+outside `involve/`.
+
+- *`crates/design` (`involve-design`)*: `design_check(&Scene) -> Report`.
+  `stroke.rs` poses the scene as the scope says (rest, `STROKE_POSES` =
+  16 evenly, each angle table's extreme times; hinge sub-steps of at most
+  pi/8, each committing its branches; at most 20,000 between two poses,
+  a note past that); `clearance.rs` (class 1), `routes.rs` (2-6),
+  `stops.rs` (7), `bodies.rs` (8, 9), `fnmatch.rs` (the `acknowledged`
+  patterns, Python's `fnmatchcase` rules, unit-tested). Findings merge by
+  `(class, region)`, the worst kept (a REFUSE over a WARN, then the
+  larger severity), so a span near a part at every pose is one row with
+  its worst time. No crate added to the lock (the new one depends on the
+  scene, geom, tendon and monitors crates only).
+- *The command line*: `involve check [--design] [--json]`: the start
+  checks' line, then the table on stdout (`--json`: the document on
+  stdout, the start checks' line on stderr); exit 2 when the start checks
+  refuse or an enforced REFUSE is found (`--design` or the scene's
+  `design_check: true`). `involve run --design`; the scene's
+  `design_check: true` no longer refused by name (phase R.D's message
+  gone, `exit_codes.rs` updated: T1/stop with it set passes with its one
+  WARN). Enforced: the check runs after the start checks (`--no-check`
+  skips both); a REFUSE is exit 2 with `design REFUSE class:region ...`
+  lines on stderr and the refusal in `--out` (`events.csv`, one event per
+  finding, kind = class; `summary.md` ending `REFUSED TO START: <classes>
+  at t = 0 (the design check)` - `write_refusal` takes who refused,
+  `RefusedBy`, so the start checks' refusals keep their frozen words to
+  the byte); WARNs and NOTED findings to stderr and a `design ...` note in
+  `summary.md`. Not enforced, `run` never calls it.
+- *New cable field* `min_bend_radius` (m, optional; validated with the
+  radius bound, `validate.rs`).
+- *Meshes*: the body classes read the raw mesh (its box, its volume by
+  the divergence theorem); the BVH (`MeshQuery`) is built only for a
+  scene with tendons. Before this split the fine particle meshes of mk2's
+  design scenes spent ~12 s building hierarchies their scenes (no
+  tendons section) never queried; now 2.9 - 3.1 s, 2.8 s of it reading
+  the STL files.
+
+**Amendments to the scope, each found while building:**
+
+1. *Clearance is exact, not sphere-traced.* The span is compared with
+   every facet near it (box-culled): the segment-triangle distance is
+   convex along the span, so each facet's stretch within the threshold is
+   one interval (the minimum, then two 48-step bisections); their union
+   with the stretch inside (crossings by parity, `route_through_body`'s
+   way) gives the runs. No step size to choose, nothing missed between
+   samples; the cost on mk2's L5 scenes is 0.15 - 0.25 s for the whole
+   check.
+2. *Touching has a tolerance*: REFUSE when the centre line is nearer than
+   r - tol, tol the scene's `mesh_deflection` (else 1 µm). A cord laid
+   tangent to a wall (mk2's exporter lays 15 such spans at exactly 0.180
+   mm from their tube walls) reads a rounding either side of r on a
+   faceted mesh; it is a WARN (within r + 0.1 mm), not a touch.
+3. *The end-run exception keeps a stretch inside that does not reach
+   the node.* As first written, the near band at a span's own end on its
+   own body was excepted whole, and it swallowed `r4_broken`'s BD_0
+   segment 1 - a span between two vias on C that lies 0.35 mm inside C's
+   wall (the run's `route_through_body`, depth 0.000349977). Now, as
+   `route_through_body` does, only the stretch inside that reaches the
+   node is the node's; another stretch inside is judged: REFUSE when its
+   centre line goes deeper than the cord's radius (the run's own
+   threshold, `ROUTE_CLEARANCE_RADII` = 1), WARN when shallower ("dips
+   into the part its node is on ... bears on the part's edge"): mk2's
+   cords leaving their drum grooves at the fleet angle dip 3 - 14 µm into
+   the groove's ridge 0.29 - 0.37 mm from the take-off, which the run
+   (correctly) does not call a route through the drum. `r4_broken` is
+   refused by the design check as by its run.
+4. *Drum pitch*: a winding of more than one turn whose |pitch| is under
+   the cord's diameter is a REFUSE (its turns would stack on each
+   other) - the overlap rule of class 6 applied to a winding with
+   itself. T1's `drum_p0mm`, `tackle*`, `work`, `step_*` scenes (pitch 0,
+   the physics tests' idealisation) carry it, not enforced.
+5. *Findings carry their cable and body* (JSON `cable`, `body`) beside the
+   region, for a viewer to colour later; the region stays the
+   acknowledged pattern's target.
+
+**Measured** (release binary, this machine):
+
+| Scenes | `involve check` (whole) | design check alone | Findings |
+|---|---|---|---|
+| mk2 L5 (20 passing scenes, cycle, stroke, push, sweeps) | 0.18 - 0.29 s | 0.145 s (cycle), 0.245 s (stroke) | 0 REFUSE; 82 - 93 WARN |
+| mk2 L5 lock_shim (2) | 0.02 - 0.03 s | - | the start checks refuse (V.F) |
+| r4 T2 `r4_stroke` / `r4_broken` | 0.11 / 0.07 s | 0.070 s | 0 / 1 REFUSE; 42 / 40 WARN |
+| V/runs r4 (particle, no tendons), mk2_cycle, cascade | 1.2 / 0.19 / 0.73 s | 0.24 s (r4) | 1 / 88 / 0 WARN |
+| mk2 design scenes `design_mk2_f0` / `f1` (fine particle meshes) | 35.5 s / - (start checks refuse `f1`) | 3.1 / 2.9 s | 1 WARN |
+| T1 (34 scenes) | 2 - 9 ms | | `faults` 4 REFUSE + 1 WARN; pitch-0 drums 1 REFUSE each; `stop` 1 WARN |
+
+Every class's fixture pair (`tests/design/`, 28 scenes) gives its level
+and its neighbour a step on the safe side gives none.
+
+**mk2's and r4's findings, for the owner** (no rule tuned to them):
+
+- `plausible`: the Drum's inertia (mk2 7.61e-7, 7.61e-7, 5.62e-5 kg m^2;
+  r4 1.01e-7, 1.01e-7, 5.56e-5) is not a rigid body's: the axial moment
+  is ~37x (mk2) and ~275x (r4) the sum of the other two, where a body's
+  is at most their sum. The exporter's tensor looks like the axial moment
+  of a disc with the transverse ones of something much smaller; the
+  tendon mode only turns the drum about its axis, so the run is not
+  affected, but the number is wrong.
+- `via_angle` WARN: ACE node 7 bends its cord 0.00 deg and S node 4 0.26
+  deg (mk2) / 1.07 deg (r4): vias that do not turn the cord, while the
+  model applies their friction as if they bore.
+- `cord_clearance` WARN: 81 - 86 spans (mk2) and 33 - 35 (r4) pass within
+  r + 0.1 mm of a part - the nested sections' bores, 0.06 - 0.10 mm of
+  gap, 15 of them laid tangent at exactly r along a wall; and the drum
+  take-offs' 3 - 14 µm dips into the groove ridge (amendment 3).
+- None of mk2's or r4's golden scenes carries a REFUSE: enforcing the
+  check by default would refuse none of them, but would refuse T1's
+  pitch-0 drum scenes and `faults` (the physics tests' idealisations and
+  the fault scene, by design). Still open for the owner: enforce by
+  default?
+- The Python check's acknowledged patterns in the exported scenes
+  (`Drum/ACE_*/c8` and the like) name its classes and match none of
+  these, as the scope said.
+
+**Gate**: fmt (nightly, `nix/dev.nix`) and clippy (both feature sets,
+`-D warnings`) clean, `cargo doc --no-deps --workspace` with `-D
+warnings` clean; the full tier (`cargo test --all --features reference`)
+255 ok in 384 s with its compile, the golden test among them (58 runs,
+no digest moved); `tools/check_reference.sh` 2120 files equal; the fast
+tier 255 ok (the reference tests SKIPPED), 23 s warm; the budgets
+(`--release --features budgets`, valgrind) 3 ok - the instruction counts
+within budget (a run not enforced never calls the check), the binary
+5,874,624 bytes (+3.1 % on 5,698,496; +10 % fails).
+
+**Tests**: `crates/involve/tests/design.rs` (6: every fixture through
+`check --json`, the counts against the findings, each of the nine classes
+with a triggering and a non-triggering scene; the table; `check` exit 2
+enforced by `--design` and by the scene, a WARN never refusing; an
+acknowledged finding NOTED, enforced run passing and noting it; `run
+--design` refused before the solve with the events and summary, and
+`--no-check` skipping it; a run not enforced untouched, and a run
+enforced with only a WARN writing `events.csv`, `tendon.npz` and
+`trajectory.npz` byte-identical to the plain run); `involve-design` unit
+tests (5: fnmatch, the merge, exact clearance distances and intervals on
+a box, a crossing's inside length, the hinge sub-steps).
+`tests/design/make.py` wrote the fixtures once (standard library; no test
+runs Python).
+
