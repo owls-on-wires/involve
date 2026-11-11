@@ -51,6 +51,9 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/involve-release.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 src="$work/src"
 mkdir -p "$src" "$out"
+# absolute: the builds below run from the archive's folder (a relative OUT
+# failed there at the copy, rung V.8)
+out="$(cd "$out" && pwd)"
 echo "release of $ref ($commit) in $src"
 git -c safe.directory='*' -C "$repo" archive "$ref" "${prefix:-.}" | tar -x -C "$src"
 root="$src/${prefix%/}"

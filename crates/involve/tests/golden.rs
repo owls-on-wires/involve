@@ -18,6 +18,9 @@
 //!   plainly (`involve run`), the two runs the set holds as refusals with
 //!   `--no-check` (GOAL.md, V.F ruling 3).
 //!
+//! `INVOLVE_GOLDEN_BIN` names another binary, `INVOLVE_GOLDEN_RUNNER` a
+//! program to start it through (`qemu-aarch64`).
+//!
 //! `INVOLVE_GOLDEN_WRITE=1` writes the file instead of comparing (once, with
 //! the release binary: `INVOLVE_GOLDEN_BIN=target/release/involve`); a
 //! change to the file is a design decision with its record (GOAL.md, "The
@@ -50,6 +53,24 @@ fn binary() -> PathBuf {
         || PathBuf::from(env!("CARGO_BIN_EXE_involve")),
         PathBuf::from,
     )
+}
+
+/// A command starting the binary, through `INVOLVE_GOLDEN_RUNNER` when it
+/// is set (rung V.8: `qemu-aarch64` runs the arm64 binary here, which then
+/// matched every digest; another platform's binary is held to the
+/// tolerances, `platform.rs`, and this test only says whether it is also
+/// to the bit).
+fn command() -> Command {
+    let runner = std::env::var("INVOLVE_GOLDEN_RUNNER").unwrap_or_default();
+    let mut words = runner.split_whitespace();
+    match words.next() {
+        Some(first) => {
+            let mut c = Command::new(first);
+            c.args(words).arg(binary());
+            c
+        }
+        None => Command::new(binary()),
+    }
 }
 
 /// summary.md with the wall time and the route checks' CPU masked.
@@ -122,7 +143,7 @@ fn run_all(root: &Path, runs: &[&str], extra: &[&str], out: &Path) {
         .min(8)
         .to_string();
     let scenes: Vec<String> = runs.iter().map(|r| format!("{r}/scene.json")).collect();
-    let o = Command::new(binary())
+    let o = command()
         .current_dir(root)
         .arg("run")
         .args(&scenes)
@@ -146,10 +167,7 @@ fn run_all(root: &Path, runs: &[&str], extra: &[&str], out: &Path) {
 
 /// The binary's commit, from `involve version`'s second line.
 fn binary_commit() -> String {
-    let o = Command::new(binary())
-        .arg("version")
-        .output()
-        .expect("the binary runs");
+    let o = command().arg("version").output().expect("the binary runs");
     let text = String::from_utf8_lossy(&o.stdout).into_owned();
     text.lines()
         .find_map(|l| l.strip_prefix("commit "))

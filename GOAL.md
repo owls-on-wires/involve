@@ -143,7 +143,7 @@ decision with new digests in the record, never a side effect.
 | **V.5** | The viewer bounded: request size, path and query limits, per-request timeouts, at most N concurrent decimations with a queue and a 503 beyond it, the mesh cache's on-disk entries written atomically and verified by digest, graceful shutdown on SIGTERM, an error page from the app when a run is unreadable, tolerant reading of npz written by other tools (NumPy's own writer, older versions) | A load test (`tools/load.sh`: 20 clients, cold cache, the big-drum scene) with no error, no request over its timeout, memory bounded; the cache survives a kill mid-write; the V responses unchanged; the e2e tests pass **Passed 2026-11-11** (a8ace90): `tools/load.sh` 20 clients, cold cache, the L5 cycle (the 218,763-face drum): 760 answers, all 200, no 503, the slowest 37.2 s (the drum's decimation, within its 120 s wait and 300 s bound), every other within 0.040 s of its 30 s, peak RSS 429.5 MB; SIGKILL mid-write of a cache entry leaves only its `.part` and a restart serves the same bytes; a corrupt entry removed and recomputed; SIGTERM answers the request in flight and exits 0; the limits 414/431/400/408/503 tested; 13 npz variants served as the original, 2 refused by name; v_reference unchanged; e2e 24 passed (the error page added); the full tier 242 tests ok in 406 s; golden unchanged |
 | **V.6** | Tests and measures: the fast tier (`cargo test`, under 30 s, no `reference/`) and the full tier (`cargo test --features reference` or an env flag); callgrind instruction budgets per scene with R.8's counts as the baseline (cycle 26.57 G, r4 7.15 G, +5 % fails); binary size and first-frame startup budgets; `cargo deny`, `cargo audit`, `cargo doc --no-deps -D warnings` in CI; `STABILITY.md`: each crash class (bad input, I/O failure, interruption, resource exhaustion, concurrency, platform) with the tests that cover it and what is not covered | CI runs both tiers (the full tier on a schedule with `reference/` fetched or cached); a budget regression fails CI; the stability document reviewed against the fuzz corpus and the crash classes **Passed 2026-11-11** (9831fb9): the tiers a cargo feature (`reference`, record below); the fast tier 22.9 s here with `reference/` present (244 tests, the reference ones SKIPPED; the same with it absent); the full tier 244 ok, 366.6 s with its compile; budgets (`--release --features budgets`): cycle to 2.6 s 26.63 G (+0.23 % on R.8's 26.57 G), r4 stroke 7.23 G (+1.12 % on 7.15 G), r4 with its checks 7.38 G (V.6's own baseline), binary 5,698,496 bytes (+10 % fails), startup to the first IVF1 chunk 0.041 s from spawn (0.2 s fails); a busy loop of +10.06 % on the cycle failed the test (+34.9 % r4) and was reverted; `cargo deny` and `cargo audit` clean (one unmaintained-crate advisory ignored with its reason: `paste`, compile-time only), `cargo doc --no-deps -D warnings` clean; CI: deny, audit, doc on every push, the full tier and the budgets weekly with `reference/` cached (written and linted, unrun: no remote); `STABILITY.md` with six classes, two uncovered cases given tests (descriptors, a port in use) and the gaps named; golden unchanged |
 | **V.7** | Involve's own design check: `involve check` and the start of `run` judge the scene as a design - fast, seconds on mk2 - with findings REFUSE / WARN, a region, a reason and, where it can be named, the adjustment; `acknowledged` patterns accept a finding. Scope fixed in the design record before the code: at least cord clearance to every body at rest and along a prescribed stroke, bend radius at each guide against the cord's minimum, wrap and capstan angles within the model's range, drum capacity against the stroke, stops reachable, masses, inertias, stiffnesses and units plausible | Each class with a scene that triggers it and a scene that just does not; mk2's and r4's scenes pass (their findings, if any, recorded and judged by the owner); under 5 s on mk2's scenes; the check never changes a run's outputs; the golden digests unchanged **Passed 2026-11-11** (ca4fe33): `crates/design`, nine classes (record below); `check` table / `--json`, exit 2 on an enforced REFUSE; `run` enforced by `design_check: true` or `--design`, refused before the solve, never called otherwise; 28 fixtures under `tests/design/`, each class triggered and a step short of it; mk2's 20 L5 scenes 0 REFUSE (82 - 93 WARN), r4's `r4_stroke` 0 REFUSE (42 WARN), `r4_broken` refused as its run is (BD_0 through C); whole check 0.18 - 0.29 s on mk2's L5, the design check 0.15 - 0.25 s, mk2's fine design scenes 2.9 - 3.1 s; findings for the owner and the open question (enforce by default?) below; the full tier 255 ok, golden unchanged, budgets ok |
-| **V.8** | Portability: the x86-64-v3 binary is the one shipped (owner, 2026-11-10); it refuses to start on a CPU without AVX2 and FMA, naming the requirement and the build-from-source route (`target-cpu=x86-64-v2` gives the same bits, slower - proven once); static builds state they have no GPU probe; arm64, macOS and Windows binaries run on real machines against the tolerances; a clean-machine run on each | The tolerance comparison passes on every platform run; the v2 build's bytes equal the v3 build's on x86-64; the record names each machine and its numbers |
+| **V.8** | Portability: the x86-64-v3 binary is the one shipped (owner, 2026-11-10); it refuses to start on a CPU without AVX2 and FMA, naming the requirement and the build-from-source route (`target-cpu=x86-64-v2` gives the same bits, slower - proven once); static builds state they have no GPU probe; arm64, macOS and Windows binaries run on real machines against the tolerances; a clean-machine run on each | The tolerance comparison passes on every platform run; the v2 build's bytes equal the v3 build's on x86-64; the record names each machine and its numbers **Passed 2026-11-11** (802538c code, this record): the v3 binary refuses a CPU without AVX2 and FMA by name (exit 69, the features it lacks, `RUSTFLAGS="-C target-cpu=x86-64-v2" cargo build --release`), shown under qemu-user as Westmere, Sandy Bridge, Ivy Bridge and Opteron G5 (dev and static release binaries; Haswell runs); the v2 build's outputs the v3 build's on all 58 golden runs (232 files, 0 moved), about 2x slower (cycle 2.96 -> 6.19 s CPU, r4 0.48 -> 0.75 s); static builds print `gpu: none (static build, no probe)`; Linux x86-64 (i7-12700K, native; static release binary): 58 golden runs 0 moved, the 38 reference runs 38 of 38 to the bit, a chroot holding the binary and T1/stop ran; Linux arm64 (the static binary under qemu-aarch64 10.2.1 here): 38 of 38 within the tolerances and 38 of 38 to the bit, 192 of the 232 golden files to the bit (40 in 15 L5 runs differ), a chroot with the binary and a static qemu ran; macOS arm64, Windows x86-64 and arm64 natively: CI's `release` job runs `tools/platform-check.sh` on each (written, actionlint clean, the script dry-run here on x86-64 and arm64, both targets type-checked with their tests) - **not yet executed** (no remote); the full tier 267 ok, golden unchanged |
 | **V.9** | Publishable: README quickstart with example scenes shipped under `examples/`, `--help` for every command, the scene format reference generated from the format's own tables into `docs/`, `involve version --json`, CHANGELOG complete, the v1.0.0 tag and its release assets; and, by the owner's ruling of 2026-11-11 (design record), V.4's frame cap made a flag, `--max-frames N` (default the present 10^8), the refusal naming the flag | A stranger's run-through (an agent with only the README, a clean container and a release asset) from download to viewer with no step missing; the release's four binaries checksummed and the x86-64 one bit-equal to the local build |
 
 ## Budgets
@@ -2220,3 +2220,168 @@ examples; T1's zero-pitch drum scenes and the faults scenes are broken on
 purpose and must keep running; and mk2's and r4's findings are still the
 owner's to read (they are in the V.7 record, untuned). Enforcing by
 default is a v2 question, to be decided with the findings' first review.
+
+
+### V.8 - portability, 2026-11-11
+
+**Built.** Commit 802538c (the code, the tests, CI, the docs) and this
+record (with `tools/release.sh`'s relative `OUT` and `golden.rs`'s runner).
+
+- *The CPU refusal* (`crates/cli/src/cpu.rs`, called first in `main`): the
+  x86-64 binary asks the CPU (CPUID) for every feature it was compiled to
+  use among those x86-64-v2 and v3 add (15: AVX2, FMA, AVX, BMI1/2, LZCNT,
+  MOVBE, F16C, XSAVE+OSXSAVE, SSE3, SSSE3, SSE4.1/4.2, POPCNT,
+  CMPXCHG16B) and refuses a CPU that lacks one: **exit 69** (sysexits'
+  `EX_UNAVAILABLE`; new, in `--help`, README and the lib docs), stderr
+  naming what it lacks, the level the binary is built for, and the route
+  `RUSTFLAGS="-C target-cpu=x86-64-v2" cargo build --release` (`x86-64`
+  when the CPU lacks a v2 feature too). A v2 build checks the v2 set and
+  runs on an AVX-less CPU; a baseline build checks nothing; arm64 nothing.
+- *Amendment to the row's wording: not `is_x86_feature_detected!`.* The
+  std macro expands to `cfg!(target_feature = "avx2") || <detection>`, so
+  in a build compiled for AVX2 it is the constant `true`: measured, a v3
+  build answered AVX2 and FMA under qemu's Westmere and Sandy Bridge and
+  then died of SIGILL (`out/v1/V.8/exp`). CPUID is `unsafe` in 1.93
+  (R.8 tried it; so is `xgetbv`). **Crate added: `raw-cpuid` =11.6.0**
+  (MIT, pure Rust, x86-64 only, its one dependency `bitflags` 2.13.2
+  already in the lock), for `native_cpuid::cpuid_count`; `cargo deny`'s
+  license list allows MIT.
+- *The check must run on the CPU it judges.* Every function of the
+  workspace is compiled for v3, and qemu caught the check itself using
+  what it was checking for, twice: the first version (raw-cpuid's
+  `FeatureInfo` structs, a `format!`ed message) died on Westmere at a
+  `vmovdqu` (AVX) inside the check; the second (fifteen shifts and ors)
+  on Sandy Bridge at `vpbroadcastd` (LLVM's SLP vectoriser, AVX2), then
+  at `shrx` (BMI2) once written as a loop with a variable shift. Now the
+  refused path holds only scalars: each feature one register tested
+  against a constant and a branch, chained through `black_box`; the
+  lacking mask as `COMPILED - (have & COMPILED)` (not `& !have`, BMI1's
+  `andn`); the message as `&'static str` pieces written through std's
+  precompiled `Stderr` and `process::exit` (no allocation, no
+  formatting); `main`'s remainder in an `#[inline(never)]` function. The
+  test hook `INVOLVE_TEST_CPU_LACKS` is read only after the CPU passed.
+  Caveats in STABILITY.md: a CPU or hypervisor that lies in CPUID still
+  gets SIGILL; OSXSAVE stands for the OS's AVX support.
+- *Tests*: `crates/involve/tests/cpu.rs` (3): the hook refuses five
+  commands with the exact message and 69; the message's words; and under
+  `qemu-x86_64 -cpu` Westmere ("lacks AVX2, FMA, AVX, BMI1, BMI2, LZCNT,
+  MOVBE, F16C, XSAVE"), SandyBridge (".. F16C"), IvyBridge (".. MOVBE")
+  and Opteron_G5 ("AVX2, BMI1, BMI2, MOVBE": qemu's model has FMA and
+  AVX), `version` and `run` each refused, 69, by name; Haswell runs
+  `version` and T1/hang_down (events.csv the reference's). qemu from the
+  PATH or `INVOLVE_QEMU_X86_64`; SKIPPED without it unless
+  `INVOLVE_REQUIRE_QEMU` (the gate and CI's checks job set it; CI installs
+  `qemu-user`). The static release binary refuses the same way (by hand,
+  `out/v1/V.8/qemu/static-x86.txt`). `cpu.rs` units (4, both feature sets).
+- *The v2 build, proven once* (`RUSTFLAGS="-C target-cpu=x86-64-v2" cargo
+  build --release`, `target/x86-64-v2`): **all 58 golden runs, 232 files,
+  0 moved** (`INVOLVE_GOLDEN_BIN`, 45.4 s of runs; `out/v1/V.8/v2-golden.txt`)
+  and the smoke subset (r4's stroke included) 7 of 7 to the bit - more
+  than the row's "smoke subset and r4". Slower, CPU time least of three
+  pinned to one core, load ~8 on 20 threads (`out/v1/V.8/timing/`): r4
+  stroke 0.48 s (v3) / 0.75 s (v2); mk2 cycle 2.96 s / 6.19 s; recorded
+  in the README's build section.
+- *Finding: on a CPU without FMA the v2 build is within the tolerances,
+  not to the bit - and not because of Involve.* Under qemu's Westmere the
+  v2 binary gave 5 of 7 smoke runs to the bit (T1/drum_p1.2mm and
+  T2/r4_stroke differ in last bits), and 38 of 38 reference runs within
+  the tolerances, 28 to the bit (worst 0.60 of the tolerance, L5/stroke's
+  trajectory tension; `out/v1/V.8/v2-westmere-38.txt`). The cause is
+  glibc: on this machine, `GLIBC_TUNABLES=glibc.cpu.hwcaps=-AVX2` or
+  `=-FMA` reproduces the same two differences **with the v3 binary too**,
+  whose own fused multiply-adds are inline `vfmadd`: glibc's maths
+  functions (`sin`, `exp`, ...) have FMA variants it picks by CPU, and the
+  non-FMA ones round some last bits differently. (`-AVX2_Usable`, the
+  pre-2.33 tunable names, change nothing.) The LU's `mul_add` through
+  libm's `fma` is exact, as the row says. So the refusal's message says
+  "the same equations, slower; on this CPU some results may differ in
+  their last bits (the C library's maths functions), within Involve's
+  stated tolerances", and the README says so.
+- *The static build's line*: `Probe::NotBuilt`, printed `gpu: none (static
+  build, no probe)`; `tools/release.sh` and CI's static Linux step grep
+  for the words. (The old `NO_PROBE` sentence is gone; only `version`
+  printed it.)
+- *The platform comparison* (`crates/involve/tests/platform.rs`): phase
+  R's `compare_reference.py --files` rewritten in Rust so CI on each
+  platform needs only the repository: q and tension 1e-6 relative / 1e-9
+  m-rad / `NEWTON_TOL` N (imported), trajectory's t, X, Q, angle, x,
+  tension likewise, its constant fields equal, every array's dtype and
+  shape, the metas key for key (scene and version aside), the same frames
+  and steps and halvings within 1 % (none where the reference has none),
+  events.csv's rows equal with differing values numbers within the
+  tolerance, summary.md masked (Newton count and energy reported when not
+  to the bit). Any binary (`INVOLVE_PLATFORM_BIN`, through
+  `INVOLVE_PLATFORM_RUNNER`): `the_smoke_runs_within_the_tolerances`
+  (fast tier; **to the bit when the binary's target is
+  x86_64-unknown-linux-gnu**) and `the_reference_runs_within_the_tolerances`
+  (full tier: R.8's 38 runs, each started with its checks, as the
+  manifest says they pass); `the_tolerances_judge_what_they_should` on
+  known numbers. Shown to detect: the v2/Westmere smoke run failed its
+  bit requirement on exactly the two runs that differ.
+- *The smoke subset gains `T2/r4_stroke`* (scene, events, summary, two
+  npz; 1.1 MB; the meshes shared): the row's "r4" in every platform's job
+  had only r4_broken's 25 steps. The bit test passes on it (smoke.rs:
+  seven runs).
+- *`tools/platform-check.sh BINARY [RUNNER]`*: version (a Linux binary
+  must be the static build), a clean run (an empty folder with the binary
+  and T1/stop, `env -i` - Windows keeps SYSTEMROOT - then `--force` over
+  its own four files, the same bytes: the rename over existing files on
+  each platform), the smoke comparison (`PLATFORM_CHECK_FULL=1` adds the
+  38). bash 3.2 safe (macOS); shellcheck clean.
+- *CI* (`.github/workflows/ci.yml`, actionlint clean): the `release`
+  job's matrix (x86-64 and arm64 Linux, macOS arm64, Windows x86-64, each
+  on its own runner) runs `platform check` after its build, and runs on
+  `workflow_dispatch` too (publishing stays tag-only); the checks job
+  installs `qemu-user` and sets `INVOLVE_REQUIRE_QEMU`; `.gitattributes`
+  keeps `tests/**` and `crates/*/tests/**` free of line-ending conversion
+  (a Windows checkout's autocrlf would have changed events.csv).
+- *Also*: `tools/release.sh` made `OUT` absolute (a relative one failed at
+  the copy, found running it); `golden.rs` takes `INVOLVE_GOLDEN_RUNNER`
+  (below); STABILITY.md's platform rows (the CPU, rename, signals, bit
+  equality, and the V.6 verifier's backslash row: 65, not 74, and
+  `--no-check` runs, checked by hand in `out/v1/V.8/bs/`); `.cargo/
+  config.toml`'s comment; CHANGELOG.
+
+**The machines and their numbers.**
+
+| Machine | CPU | What ran | Result |
+|---|---|---|---|
+| This workspace, Linux x86-64, glibc 2.42, kernel 6.12 | Intel Core i7-12700K (20 threads; AVX2, FMA) | dev build: the gate; static release binary (`tools/release.sh` on 802538c, sha256 `d29f6d72...`): `platform-check.sh` with `PLATFORM_CHECK_FULL=1`, the golden test, a chroot | **to the bit**: 58 golden runs 232 files 0 moved (static, 25.3 s of runs); 38 of 38 reference runs to the bit; smoke 7 of 7; chroot (binary, scene, two meshes; `env -i`): version, run (events.csv the reference's), check |
+| The same, as older x86-64 CPUs | qemu-x86_64 10.2.1 `-cpu` Westmere, SandyBridge, IvyBridge, Opteron_G5; Haswell | the v3 binaries; the v2 build | v3 refused by name, 69; on Haswell it runs; v2 on Westmere: 38 of 38 within the tolerances, 28 to the bit |
+| Linux arm64, emulated | qemu-aarch64 10.2.1 (user mode) on the i7-12700K | static arm64 binary (`54a8a561...`): `platform-check.sh ... qemu-aarch64` full; the golden test through `INVOLVE_GOLDEN_RUNNER`; a chroot | **38 of 38 within the tolerances, 38 of 38 to the bit** (R.8 had judged them only by the tolerances); smoke 7 of 7 to the bit; golden 192 of 232 files to the bit, 40 differ (15 L5 runs: the cycles, cycles3, push, push_lock_shim, the friction sweep's 0.05/0.06/0.11-0.15; not judged further, the row asks the 38); chroot holding the binary, a static qemu-aarch64 (nixpkgs' pkgsStatic) and T1/stop: version and run, events.csv the reference's |
+| Linux arm64, native | - | CI `release` job, `ubuntu-24.04-arm` | **not yet executed** (no remote; no machine provided) |
+| macOS arm64 | - | CI `release` job, `macos-14`: build, `otool`, `platform-check.sh` | **not yet executed**; `cargo check --release --locked -p involve --tests --bins --target aarch64-apple-darwin` passes here (rustup's 1.93 std, `out/v1/V.8/cross-check.txt`) |
+| Windows x86-64 | - | CI `release` job, `windows-2022`: build, `dumpbin`, `platform-check.sh` (git-bash) | **not yet executed**; `cargo check ... --target x86_64-pc-windows-msvc` passes (4 warnings in `fail_well.rs`, its Unix-only helpers unused there: minor, open) |
+
+Why arm64 is to the bit on the 38: glibc's aarch64 libm is compiled with
+fused multiply-adds, as the FMA variants x86-64 glibc picks on this CPU
+are, and Rust never contracts on its own; where an L5 run's path is long
+or near a least-norm step (R.6's chaotic-scene notes) a last bit
+somewhere still diverges - the 40 golden files.
+
+**Gate** (`out/v1/V.8/gate.sh`, `gate.txt`, `full.log`): fmt (nightly,
+`nix/dev.nix`) 0; clippy `-D warnings` default, `--all-features`,
+`--no-default-features` 0; `cargo doc --no-deps --workspace -D warnings`
+0; `tools/check_reference.sh` 2120 files equal; the full tier
+(`cargo test --all --features reference`, `INVOLVE_REQUIRE_QEMU=1`) 59
+result lines, **267 passed, 0 failed**, 407 s with its compile (cpu 3,
+platform 3 in 4.6 s, smoke 2, golden 1 in 34.0 s, level_5 42 in 32.3 s,
+v_reference 1 in 240.1 s); gate wall 420 s. The fast tier 267 ok in
+28.0 s (V.6's budget 30 s: r4's stroke in the smoke subset, run three
+ways, and the qemu tests added ~4 s; watch it). actionlint and shellcheck
+clean. The record's commit was gated again (`gate2.txt`: 267 passed, 0
+failed, 436 s; its fmt step caught `golden.rs`'s new call unformatted,
+fixed, then fmt and both clippies clean and golden, cpu and platform
+re-run: `gate2-after-fmt.txt`, golden 58 runs 0 moved). **The golden
+digests unchanged.**
+
+**Open / for the owner**:
+- macOS, Windows and native arm64 have never run: the first push of a
+  tag or a `workflow_dispatch` runs them; their first failures are this
+  rung's kind of work (the job's script has only been dry-run on Linux).
+  Windows' console Ctrl-C is still not exercised anywhere (STABILITY.md).
+- Exit 69 is a new status; whether the owner wants another number.
+- The v2 route is within the tolerances, not to the bit, on a CPU that
+  really lacks FMA (glibc, above). The ladder row's "the same bits" holds
+  on this machine and is recorded as such.
+- `fail_well.rs` warns on Windows (unused Unix-only helpers).
