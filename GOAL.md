@@ -2561,7 +2561,7 @@ which is what rule 1 protects, and a re-seeded set would prove only that
 digests are re-seeded, with a ruling here, only when the arrays are meant
 to change.
 
-### The ladder is complete, 2026-11-11 19:00 UTC
+### Every rung has passed, 2026-11-11 19:00 UTC; Done awaits the four binaries
 
 V.9 verified (an independent Opus verifier, from outside the workflow:
 the gate on HEAD, 60 suites, 280 ok, golden 0 moved, the fast tier 27.1 s;
@@ -2572,17 +2572,23 @@ Every rung V.F, V.0-V.9 has passed its verifier; the ladder ran 2026-11-10
 19:30 to 2026-11-11 19:00 UTC, 32 agents, V.2 in three attempts, V.3 and
 V.7 in two, the rest in one.
 
-The stop condition **Done**, clause by clause: the tag `involve-v1.0.0`
-exists (14d86dd, local: the owner pushes); its release carries the two
-Linux binaries built and reproduced here, the macOS and Windows ones being
-CI's, which has no remote yet and which the owner ruled no concern for
-this ladder (ruling 480b045) - so that clause is met as far as this
-machine can meet it and the first tag push completes it; the stranger's
+The stop condition **Done**, clause by clause. Met: the tag
+`involve-v1.0.0` exists (14d86dd, local: the owner pushes); the stranger's
 run-through passed (twice: the coordinating session's agent on
 `0b98960`'s assets, the verifier's on the tag's); `STABILITY.md` names a
 test or a stated gap for every crash class; the golden digests are those
 V.F recorded (`tests/golden_digests.json` unchanged since 802538c, and
-R.8's bytes before that).
+R.8's bytes before that). **Not met: "its CI release carries four
+binaries."** The release here carries two (Linux x86-64 and arm64, built
+and reproduced three times); the macOS arm64 and Windows x86-64 binaries
+are CI's only, CI has never run because the repository has no remote, and
+the owner's word of 2026-11-11 ("don't worry about CI yet") was about CI,
+not an amendment of this condition. So the ladder's rungs have all
+passed and the ladder is NOT yet Done. It becomes Done when the owner
+either ties the remote and pushes the tag (CI builds the four and
+publishes them with the checksums and the packed reference set; the
+budgets re-baseline on the runner) or amends this clause to the two
+binaries this machine can build. That choice is the owner's (rule 9).
 
 Left for the owner, none a defect of the program (the verifier's
 findings and the open items of V.5-V.9): `examples/README.md` mixes KB
