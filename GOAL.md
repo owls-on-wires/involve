@@ -2385,3 +2385,22 @@ digests unchanged.**
   really lacks FMA (glibc, above). The ladder row's "the same bits" holds
   on this machine and is recorded as such.
 - `fail_well.rs` warns on Windows (unused Unix-only helpers).
+
+### Ruling during V.8, 2026-11-11: exit 69, and what "same bits" means for the v2 route
+
+Two questions from V.8's builder, ruled so that nothing waits on them:
+
+- **Exit 69** (`EX_UNAVAILABLE`) for a CPU that lacks what the binary was
+  built for stays. It is sysexits' number for a service the host cannot
+  provide, it is none of the seven already taken (0, 1, 2, 64, 65, 70,
+  74), and it is reached before any input is read, so neither 64 nor 65
+  fits. The list in `--help`, the README and the lib docs is the eight.
+- **"Same bits" for the from-source v2 route** holds as the row meant it:
+  the v2 build gives the golden set's bytes on this machine (58 runs, 0
+  moved) and on any CPU with FMA. On a CPU without FMA the difference is
+  glibc's, not Involve's: libm selects its non-FMA variants (shown with
+  `GLIBC_TUNABLES=glibc.cpu.hwcaps=-FMA` on the v3 binary itself, which
+  moves the same two smoke runs), and the results are within the
+  tolerances (38 of 38 under qemu Westmere, 28 to the bit). The refusal
+  message and the README say so. Involve does not ship its own libm to
+  close this; that is a v2 question if anyone asks for it.
