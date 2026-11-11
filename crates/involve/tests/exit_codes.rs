@@ -1,0 +1,291 @@
+//! The exit statuses (GOAL.md, rung V.2), one test each against the
+//! binary, every one asking that the message names what it is about (the
+//! file, the field or the request); the panic hook by the hidden flag that
+//! panics on purpose; the viewer's request boundary by the request that
+//! panics on purpose.  The smoke subset's scenes, changed in a scratch
+//! folder; the fast tier.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
+use std::io::{BufRead, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+fn run(args: &[&dyn AsRef<std::ffi::OsStr>]) -> Output {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_involve"));
+    c.env("INVOLVE_NO_BROWSER", "1");
+    for a in args {
+        c.arg(a);
+    }
+    c.output().expect("the binary runs")
+}
+
+fn stderr(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stderr).into_owned()
+}
+
+fn tmp(name: &str) -> PathBuf {
+    involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name)
+}
+
+/// A smoke scene's scene.json, `edit` applied to its text, written into
+/// `d` (with the meshes it names copied beside it).
+fn edited(run: &str, d: &Path, edit: impl Fn(String) -> String) -> PathBuf {
+    let src = involve_testkit::smoke_dir().join(run);
+    std::fs::create_dir_all(d).unwrap();
+    for e in std::fs::read_dir(&src).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().is_some_and(|x| x == "stl") {
+            std::fs::copy(&p, d.join(p.file_name().unwrap())).unwrap();
+        }
+    }
+    let text = std::fs::read_to_string(src.join("scene.json")).unwrap();
+    let out = edit(text.clone());
+    assert_ne!(out, text, "{run}: the edit changed nothing");
+    std::fs::write(d.join("scene.json"), out).unwrap();
+    d.join("scene.json")
+}
+
+/// The status, asked to be `want`, and stderr, asked to name each of
+/// `names`.
+fn expect(o: &Output, want: i32, names: &[&str]) {
+    let e = stderr(o);
+    assert_eq!(o.status.code(), Some(want), "{e}");
+    for n in names {
+        assert!(e.contains(n), "the message names {n:?}: {e}");
+    }
+}
+
+#[test]
+fn exit_0_a_run_that_ran() {
+    let d = tmp("exit0");
+    let sc = involve_testkit::smoke_dir().join("T1/hang_down/scene.json");
+    let o = run(&[&"run", &sc, &"--out", &d.join("out")]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let help = run(&[&"--help"]);
+    assert_eq!(help.status.code(), Some(0));
+    // the statuses are documented in --help, each one
+    let text = String::from_utf8_lossy(&help.stdout).into_owned();
+    for code in ["0 ", "1 ", "2 ", "64 ", "65 ", "70 ", "74 "] {
+        assert!(
+            text.contains(&format!("\n  {code}")),
+            "--help lists {code}: {text}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn exit_1_a_run_that_stopped() {
+    // T1/drum_p1.2mm with its drum turned the other way, four turns: it
+    // winds the cord in until the step cannot converge
+    let d = tmp("exit1");
+    let sc = edited("T1/drum_p1.2mm", &d.join("in"), |t| {
+        let mut j = involve_scene::json::loads(&t).unwrap();
+        let involve_scene::json::Json::Object(top) = &mut j else {
+            panic!("a scene is an object")
+        };
+        let drives = top.iter_mut().find(|(k, _)| k == "drives").unwrap();
+        let involve_scene::json::Json::Array(ds) = &mut drives.1 else {
+            panic!("drives is a list")
+        };
+        let involve_scene::json::Json::Object(d0) = &mut ds[0] else {
+            panic!("a drive is an object")
+        };
+        let angle = d0.iter_mut().find(|(k, _)| k == "angle").unwrap();
+        angle.1 = involve_scene::json::loads("[[0.0, 0.0], [0.45, -40.0]]").unwrap();
+        involve_scene::json::dumps(&j, &involve_scene::json::DumpOptions::scene())
+    });
+    let out = d.join("out");
+    let o = run(&[&"run", &sc, &"--out", &out]);
+    expect(&o, 1, &[sc.to_str().unwrap(), "stopped at t = "]);
+    // its frames up to the stop are written
+    assert!(out.join("trajectory.npz").exists());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn exit_2_a_scene_the_start_checks_refuse() {
+    // T1/stop with its land guide lifted 0.1 mm off A's top face
+    let d = tmp("exit2");
+    let sc = edited("T1/stop", &d.join("in"), |t| {
+        t.replace(
+            "\"name\": \"land\",\n     \"point\": [\n      0,\n      0,\n      0\n     ]",
+            "\"name\": \"land\",\n     \"point\": [\n      0,\n      0,\n      0.0001\n     ]",
+        )
+    });
+    let o = run(&[&"check", &sc]);
+    expect(&o, 2, &["guide_off_mesh", "refused to start"]);
+    let o = run(&[&"run", &sc, &"--out", &d.join("out")]);
+    expect(&o, 2, &["refused to start; see ", "summary.md"]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn exit_64_a_command_line_that_is_wrong() {
+    for (args, names) in [
+        (vec!["frobnicate"], vec!["unknown command \"frobnicate\""]),
+        (
+            vec!["run", "a.json", "--frob"],
+            vec!["involve run", "--frob"],
+        ),
+        (vec!["check"], vec!["involve check: a scene"]),
+        (vec!["serve", "--port", "x"], vec!["--port \"x\""]),
+        (vec!["pack", "x", "-o", "y.zip"], vec!["-o y.zip"]),
+    ] {
+        let a: Vec<&dyn AsRef<std::ffi::OsStr>> = args
+            .iter()
+            .map(|s| s as &dyn AsRef<std::ffi::OsStr>)
+            .collect();
+        expect(&run(&a), 64, &names);
+    }
+}
+
+#[test]
+fn exit_65_an_input_that_is_not_valid() {
+    let d = tmp("exit65");
+    // a field of the wrong type: the message names the file and the field
+    let sc = edited("T1/hang_down", &d.join("field"), |t| {
+        let i = t.find("\"duration\": ").unwrap() + "\"duration\": ".len();
+        let j = i + t[i..].find([',', '\n']).unwrap();
+        format!("{}\"long\"{}", &t[..i], &t[j..])
+    });
+    let o = run(&[&"check", &sc]);
+    expect(
+        &o,
+        65,
+        &[sc.to_str().unwrap(), "scenario.duration", "\"long\""],
+    );
+    let o = run(&[&"run", &sc, &"--out", &d.join("out")]);
+    expect(&o, 65, &[sc.to_str().unwrap(), "scenario.duration"]);
+    // not JSON at all
+    let bad = d.join("bad.json");
+    std::fs::write(&bad, "{ not json").unwrap();
+    expect(&run(&[&"check", &bad]), 65, &[bad.to_str().unwrap()]);
+    // a damaged container
+    let iscene = d.join("bad.iscene");
+    std::fs::write(&iscene, b"PK\x03\x04 not really").unwrap();
+    expect(
+        &run(&[&"check", &iscene]),
+        65,
+        &[iscene.to_str().unwrap(), "not an Involve container"],
+    );
+    // a mesh the scene names that is not there: the scene's fault, found
+    // by the start checks (a loose scene's meshes are its own part)
+    let sc = edited("T1/stop", &d.join("mesh"), |t| t + " ");
+    std::fs::remove_file(d.join("mesh/A.stl")).unwrap();
+    expect(&run(&[&"check", &sc]), 65, &["A.stl"]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn exit_74_a_file_that_cannot_be_read_or_written() {
+    let d = tmp("exit74");
+    let none = d.join("none.json");
+    expect(&run(&[&"check", &none]), 74, &[none.to_str().unwrap()]);
+    expect(
+        &run(&[&"run", &none, &"--out", &d.join("out")]),
+        74,
+        &[none.to_str().unwrap()],
+    );
+    // an output folder that cannot be made: under a file
+    std::fs::write(d.join("file"), b"").unwrap();
+    let sc = involve_testkit::smoke_dir().join("T1/hang_down/scene.json");
+    let out = d.join("file/out");
+    expect(
+        &run(&[&"run", &sc, &"--out", &out]),
+        74,
+        &[out.to_str().unwrap()],
+    );
+    let iscene = d.join("x.iscene");
+    expect(
+        &run(&[&"unpack", &iscene, &"-o", &d.join("u")]),
+        74,
+        &[iscene.to_str().unwrap()],
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn exit_70_a_panic_is_reported_as_a_bug() {
+    let o = run(&[&"version", &"--panic-for-test"]);
+    let e = stderr(&o);
+    assert_eq!(o.status.code(), Some(70), "{e}");
+    for want in [
+        "involve: this is a bug in Involve",
+        &format!("involve {}", env!("CARGO_PKG_VERSION")),
+        "commit ",
+        "target ",
+        "command: involve version --panic-for-test",
+        "panic: a deliberate panic for the test of the hook",
+        "at: crates/cli/src/lib.rs:",
+        "Please report it to ",
+    ] {
+        assert!(e.contains(want), "the report says {want:?}: {e}");
+    }
+    // stderr only: stdout stays clean for what a script reads
+    assert!(
+        o.stdout.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&o.stdout)
+    );
+}
+
+/// GET `path` from `addr`: (status line, body).
+fn get(addr: &str, path: &str) -> (String, String) {
+    let mut s = std::net::TcpStream::connect(addr).unwrap();
+    write!(
+        s,
+        "GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut r = Vec::new();
+    s.read_to_end(&mut r).unwrap();
+    let r = String::from_utf8_lossy(&r).into_owned();
+    let (head, body) = r.split_once("\r\n\r\n").unwrap_or((&r, ""));
+    (
+        head.lines().next().unwrap_or("").to_string(),
+        body.to_string(),
+    )
+}
+
+#[test]
+fn a_panic_answering_a_request_is_a_500_and_the_server_goes_on() {
+    let root = involve_testkit::smoke_dir().join("T1/stop");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_involve"))
+        .args(["serve", "--port", "0", "--root"])
+        .arg(&root)
+        .env("INVOLVE_TEST_PANIC", "1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the binary starts");
+    let mut line = String::new();
+    std::io::BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let i = line.find("http://").unwrap() + 7;
+    let addr = line[i..].split('/').next().unwrap().to_string();
+    let (status, body) = get(&addr, involve_viewer::server::PANIC_PATH);
+    let (after, _) = get(&addr, "/api/runs");
+    let (again, _) = get(&addr, involve_viewer::server::PANIC_PATH);
+    let _ = child.kill();
+    let _ = child.wait();
+    let mut e = String::new();
+    child.stderr.take().unwrap().read_to_string(&mut e).unwrap();
+    assert!(status.contains(" 500"), "{status}");
+    assert!(
+        body.contains(&format!("GET {}", involve_viewer::server::PANIC_PATH)),
+        "the 500 names the request: {body}"
+    );
+    assert!(after.contains(" 200"), "the server goes on: {after}");
+    assert!(again.contains(" 500"), "and answers the next one: {again}");
+    assert!(e.contains("involve: this is a bug in Involve"), "{e}");
+    assert!(e.contains("the request was answered 500"), "{e}");
+}

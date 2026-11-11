@@ -266,7 +266,7 @@ pub struct Scenario {
 /// The solver settings (`scene.SolverSettings`).  The particle solver's
 /// fields are typed and kept for phase R.P; the tendon mode reads `mode`.
 #[derive(Clone, Debug, PartialEq)]
-#[allow(
+#[expect(
     missing_docs,
     reason = "the particle solver's settings, named as the scene format names them (phase R.P)"
 )]

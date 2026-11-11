@@ -20,10 +20,17 @@
 //!
 //! The arguments are parsed here by hand: four commands and a handful of
 //! flags do not need a parser crate, and every crate the binary links is one
-//! RUST-GOAL.md's table names.  Exit statuses follow the Python runner's
-//! where it has one (the Python engine's `involve/run.py`: 0 ran, 1 the run failed,
-//! 2 refused to start); a usage error is 64 (`EX_USAGE`), so it never reads
-//! as a refusal.
+//! RUST-GOAL.md's table names.
+//!
+//! Exit statuses (rung V.2; `involve --help` lists them): the Python
+//! runner's where it has one (the Python engine's `involve/run.py`: 0 ran,
+//! 1 the run stopped, 2 refused to start), and sysexits.h's for the rest,
+//! so a script can tell whose fault a failure is: 64 the command line
+//! (`EX_USAGE`), 65 the input read and not valid (`EX_DATAERR`: a scene, a
+//! container, a mesh), 70 a bug in Involve (`EX_SOFTWARE`: the panic
+//! hook, [`install_panic_hook`]), 74 the system refused to read or write
+//! (`EX_IOERR`: a file not there or not readable, a folder not writable, a
+//! port taken).
 
 use std::io::Write;
 
@@ -37,12 +44,60 @@ pub const COMMIT: &str = env!("INVOLVE_GIT_COMMIT");
 /// The target triple the binary was built for.
 pub const TARGET: &str = env!("INVOLVE_TARGET");
 
-/// Exit status of a usage error (sysexits.h's `EX_USAGE`).
-pub const EXIT_USAGE: i32 = 64;
-/// Exit status of a command this build does not have yet.
-pub const EXIT_NOT_BUILT: i32 = 1;
+/// Exit status of a run that stopped (the step failed; its frames up to
+/// the failure are written): `involve.run`'s 1.
+pub const EXIT_STOPPED: i32 = 1;
 /// Exit status of a scene the start checks refuse (`involve.run`'s 2).
 pub const EXIT_REFUSED: i32 = 2;
+/// Exit status of a usage error (sysexits.h's `EX_USAGE`).
+pub const EXIT_USAGE: i32 = 64;
+/// Exit status of an input that was read and is not valid: a scene, a
+/// container, a mesh (sysexits.h's `EX_DATAERR`).
+pub const EXIT_DATA: i32 = 65;
+/// Exit status of a bug: a panic, reported by the hook (sysexits.h's
+/// `EX_SOFTWARE`).
+pub const EXIT_BUG: i32 = 70;
+/// Exit status of a failure to read or write: an input not there or not
+/// readable, an output not writable, a port that cannot be bound
+/// (sysexits.h's `EX_IOERR`).
+pub const EXIT_IO: i32 = 74;
+
+/// What a command could not do: the message (naming the file, the field
+/// or the request) and the exit status that says whose fault it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failure {
+    /// One of the `EXIT_` statuses.
+    pub status: i32,
+    /// The message, without the command's prefix.
+    pub message: String,
+}
+
+impl Failure {
+    /// An input read and not valid ([`EXIT_DATA`]).
+    pub fn data(message: impl Into<String>) -> Self {
+        Failure {
+            status: EXIT_DATA,
+            message: message.into(),
+        }
+    }
+
+    /// A failure to read or write ([`EXIT_IO`]).
+    pub fn io(message: impl Into<String>) -> Self {
+        Failure {
+            status: EXIT_IO,
+            message: message.into(),
+        }
+    }
+}
+
+impl From<involve_container::ContainerError> for Failure {
+    fn from(e: involve_container::ContainerError) -> Self {
+        match e.1 {
+            involve_container::Cause::Io => Failure::io(e.0),
+            involve_container::Cause::Data => Failure::data(e.0),
+        }
+    }
+}
 
 const USAGE: &str = "\
 Involve: a mechanism simulator for makers (tendon mode).
@@ -61,6 +116,15 @@ usage:
 A scene is a scene.json with its meshes beside it, or one file: x.iscene
 (the scene and its meshes) or x.isim (that and a run's outputs).
 
+exit status:
+  0   done
+  1   the run stopped (the step failed; its frames up to then are written)
+  2   the start checks refused the scene (involve check says why)
+  64  the command line is wrong
+  65  an input was read and is not valid (a scene, a container, a mesh)
+  70  a bug in Involve (the message says where to report it)
+  74  a file could not be read or written, or a port not bound
+
 README.md says what each command does and what the outputs hold;
 GOAL.md is the plan and the record of every decision.
 ";
@@ -74,6 +138,9 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
     };
     match cmd.as_str() {
         "version" | "--version" | "-V" => {
+            if args.len() == 2 && args[1] == "--panic-for-test" {
+                return panic_for_test();
+            }
             if args.len() > 1 {
                 let _ = writeln!(
                     err,
@@ -101,6 +168,72 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
             EXIT_USAGE
         }
     }
+}
+
+/// Where a bug is reported: the workspace's `repository` (Cargo.toml),
+/// or, while it has none, the README's section on it.
+fn report_to() -> &'static str {
+    match env!("CARGO_PKG_REPOSITORY") {
+        "" => "the maintainers (README.md, \"Reporting a bug\")",
+        r => r,
+    }
+}
+
+/// The report the panic hook prints: that this is a bug, the version, the
+/// commit and the target, the command line, the panic's message and
+/// place, and where to report it.
+#[must_use]
+pub fn bug_report(message: &str, location: &str, args: &[String]) -> String {
+    format!(
+        "involve: this is a bug in Involve, not a fault of the scene or the command line.\n  \
+         involve {VERSION}, commit {COMMIT}, target {TARGET}\n  \
+         command: involve {}\n  \
+         panic: {message}\n  \
+         at: {location}\n\
+         Please report it to {} with this message and, if you can, the scene.\n",
+        args.join(" "),
+        report_to()
+    )
+}
+
+/// Installs the panic hook (rung V.2): a panic is a bug, and the hook
+/// says so on stderr ([`bug_report`]) and ends the process with
+/// [`EXIT_BUG`] (70), whatever thread it was on (a run on a pool thread
+/// included).  On a viewer thread answering a request the report is
+/// printed and the panic unwinds to the request's boundary, which answers
+/// 500 and serves on ([`involve_viewer::server::in_handler`]).
+pub fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let payload = info.payload();
+        let message = payload
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_string())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "(a panic with no message)".into());
+        let location = info.location().map_or_else(
+            || "(no location)".into(),
+            |l| format!("{}:{}:{}", l.file(), l.line(), l.column()),
+        );
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        let mut stderr = std::io::stderr();
+        let _ = stderr.write_all(bug_report(&message, &location, &args).as_bytes());
+        if involve_viewer::server::in_handler() {
+            let _ = stderr.write_all(b"  (the request was answered 500; the server goes on)\n");
+            return;
+        }
+        let _ = stderr.flush();
+        std::process::exit(EXIT_BUG);
+    }));
+}
+
+/// The deliberate panic of `involve version --panic-for-test` (hidden: the
+/// test of the panic hook).
+#[expect(
+    clippy::panic,
+    reason = "the test of the panic hook: a panic on purpose, behind a hidden flag"
+)]
+fn panic_for_test() -> i32 {
+    panic!("a deliberate panic for the test of the hook (involve version --panic-for-test)");
 }
 
 /// What `involve version` prints, given the GPU probe's result.
@@ -165,8 +298,10 @@ fn checks(
 ) -> Result<Option<Vec<involve_monitors::Event>>, i32> {
     match involve_monitors::start_checks(sc) {
         Err(e) => {
+            // a mesh missing or unreadable, a guide that does not compile:
+            // the scene's fault, found while checking it
             let _ = writeln!(err, "involve {cmd}: {e}");
-            Err(1)
+            Err(EXIT_DATA)
         }
         Ok(involve_monitors::Checked {
             refusal: None,
@@ -189,7 +324,7 @@ fn checks(
                     &notes,
                 ) {
                     let _ = writeln!(err, "involve {cmd}: {}: {e}", dir.display());
-                    return Err(1);
+                    return Err(EXIT_IO);
                 }
             }
             print_events(err, &events);
@@ -213,9 +348,9 @@ fn scene_path(sc: &involve_scene::Scene) -> String {
 /// refuses to start, DIR getting events.csv and summary.md naming each
 /// (exit 2).  Then the run, the route monitors checked at every output
 /// frame, and DIR gets trajectory.npz, tendon.npz, events.csv and
-/// summary.md.  Exit 0 ran, 1 the scene could not be read, checked or run,
-/// or the run stopped (its frames written first), 2 refused to start, 64 a
-/// usage error.
+/// summary.md.  Exit 0 ran, 1 the run stopped (its frames written first),
+/// 2 refused to start, 64 a usage error, 65 the scene is not valid (or
+/// not one the tendon mode runs), 74 a file not read or written.
 ///
 /// Several scenes (`involve run a.json b.json ... --out DIR [--jobs N]`,
 /// rung R.8: RUST-GOAL.md's sweeps, "parallelism is across runs") are run
@@ -313,7 +448,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Ok(p) => p,
         Err(e) => {
             let _ = writeln!(err, "involve run: no thread pool: {e}");
-            return 1;
+            return EXIT_IO;
         }
     };
     let results: Vec<(i32, Vec<u8>, Vec<u8>)> = pool.install(|| {
@@ -459,7 +594,8 @@ pub fn target_of(scene: &str, out: Option<&str>) -> Result<Target, String> {
 ///
 /// # Errors
 ///
-/// The scene cannot be read or is not valid; the message names the file and the field.
+/// The scene cannot be read ([`EXIT_IO`]) or is not valid ([`EXIT_DATA`]);
+/// the message names the file and the field.
 pub fn load_scene(
     scene: &str,
 ) -> Result<
@@ -468,24 +604,38 @@ pub fn load_scene(
         Option<std::sync::Arc<involve_container::Container>>,
         String,
     ),
-    String,
+    Failure,
 > {
     let p = std::path::Path::new(scene);
     if involve_container::is_container(p) {
-        let c = involve_container::Container::open(p).map_err(|e| e.0)?;
-        let sc = c.scene().map_err(|e| e.0)?;
+        let c = involve_container::Container::open(p)?;
+        let sc = c.scene()?;
         return Ok((sc, Some(c), scene.to_string()));
     }
     let file = if p.is_dir() {
-        involve_container::find_scene(p)
-            .map_err(|e| e.0)?
+        involve_container::find_scene(p)?
             .to_string_lossy()
             .into_owned()
     } else {
         scene.to_string()
     };
-    let sc = involve_scene::Scene::load(&file).map_err(|e| e.to_string())?;
+    // opened first, so a file that is not there or not readable is the
+    // system's failure (74) and what Scene::load refuses is the scene's (65)
+    if let Err(e) = std::fs::File::open(&file) {
+        return Err(Failure::io(format!("{file}: {e}")));
+    }
+    let sc = involve_scene::Scene::load(&file).map_err(|e| Failure::data(e.to_string()))?;
     Ok((sc, None, file))
+}
+
+/// The exit status of a run that could not start: the model could not be
+/// built from the scene ([`EXIT_DATA`]), or the first step failed before a
+/// frame (the run stopped, [`EXIT_STOPPED`]).
+fn setup_status(e: &involve_tendon::Error) -> i32 {
+    match e {
+        involve_tendon::Error::Scene(_) | involve_tendon::Error::NotPorted(_) => EXIT_DATA,
+        involve_tendon::Error::Tendon(_) | involve_tendon::Error::Numerical(_) => EXIT_STOPPED,
+    }
 }
 
 /// One run of `involve run` (see [`run_cmd`]): `scene` to `target`.  An
@@ -503,9 +653,9 @@ fn run_one(
     let t0 = std::time::Instant::now();
     let (sc, container, scene) = match load_scene(scene) {
         Ok(x) => x,
-        Err(e) => {
-            let _ = writeln!(err, "involve run: {e}");
-            return 1;
+        Err(f) => {
+            let _ = writeln!(err, "involve run: {}", f.message);
+            return f.status;
         }
     };
     let file = match target {
@@ -524,8 +674,9 @@ fn run_one(
     match packed {
         Ok(_) => code,
         Err(e) => {
-            let _ = writeln!(err, "involve run: {e}");
-            code.max(1)
+            let f = Failure::from(e);
+            let _ = writeln!(err, "involve run: {}", f.message);
+            code.max(f.status)
         }
     }
 }
@@ -533,7 +684,7 @@ fn run_one(
 /// The run of `sc` (from `scene`) into the folder `dir` (see [`run_cmd`]);
 /// `sim` the `.isim` it will be packed into, which the messages name
 /// instead of the folder.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the run's own state, passed once from run_one; a struct would have one use"
 )]
@@ -551,7 +702,7 @@ fn run_into(
     let dir = dir.to_path_buf();
     if let Err(e) = std::fs::create_dir_all(&dir) {
         let _ = writeln!(err, "involve run: {}: {e}", dir.display());
-        return 1;
+        return EXIT_IO;
     }
     if !no_check {
         match checks(sc, scene, Some(&dir), "run", err) {
@@ -571,13 +722,13 @@ fn run_into(
             "involve run: {scene} has no tendons section: the particle solver is phase R.P (not ported); \
              the Python engine runs it"
         );
-        return 1;
+        return EXIT_DATA;
     }
     let mut mon = match involve_monitors::RouteMonitor::new(sc) {
         Ok(m) => m,
         Err(e) => {
-            let _ = writeln!(err, "involve run: {e}");
-            return 1;
+            let _ = writeln!(err, "involve run: {scene}: {e}");
+            return EXIT_DATA;
         }
     };
     let interval = sc
@@ -589,8 +740,9 @@ fn run_into(
     }) {
         Ok(r) => r,
         Err(e) => {
-            let _ = writeln!(err, "involve run: {e}");
-            return 1;
+            let status = setup_status(&e);
+            let _ = writeln!(err, "involve run: {scene}: {e}");
+            return status;
         }
     };
     let paths = [
@@ -620,16 +772,16 @@ fn run_into(
         });
     if let Err(e) = written {
         let _ = writeln!(err, "involve run: {}: {e}", dir.display());
-        return 1;
+        return EXIT_IO;
     }
     let c = run.solver.counters;
     if let Some(e) = &run.error {
         let _ = writeln!(
             err,
-            "involve run: stopped at t = {:.6} s: {e}",
+            "involve run: {scene}: stopped at t = {:.6} s: {e}",
             run.solver.t
         );
-        return 1;
+        return EXIT_STOPPED;
     }
     let _ = writeln!(
         out,
@@ -649,8 +801,9 @@ fn run_into(
 /// (`check.start_checks`: `path_invalid`, then `guides_on_mesh`), as
 /// `involve run` makes them before a start.  Each event is printed on
 /// stderr; with `--out`, a refusal's events.csv and summary.md are written
-/// into DIR as `involve run` leaves them.  Exit 0 the scene may start, 1 it
-/// could not be read or checked, 2 refused, 64 a usage error.
+/// into DIR as `involve run` leaves them.  Exit 0 the scene may start, 2
+/// refused, 64 a usage error, 65 the scene is not valid, 74 a file not
+/// read or written.
 fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
@@ -681,9 +834,9 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     };
     let (sc, _, scene) = match load_scene(&scene) {
         Ok(x) => x,
-        Err(e) => {
-            let _ = writeln!(err, "involve check: {e}");
-            return 1;
+        Err(f) => {
+            let _ = writeln!(err, "involve check: {}", f.message);
+            return f.status;
         }
     };
     match checks(&sc, &scene, dir.as_deref(), "check", err) {
@@ -764,7 +917,7 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 "involve serve: --root {}: a folder or an .isim / .iscene file",
                 r.display()
             );
-            return 1;
+            return EXIT_USAGE;
         }
         if !r.exists() {
             let _ = writeln!(
@@ -772,7 +925,7 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 "involve serve: --root {}: no such file or folder",
                 r.display()
             );
-            return 1;
+            return EXIT_IO;
         }
     }
     if !involve_viewer::server::loopback(&host) {
@@ -785,7 +938,7 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Ok(s) => s,
         Err(e) => {
             let _ = writeln!(err, "involve serve: {e}");
-            return 1;
+            return EXIT_IO;
         }
     };
     let shown: Vec<String> = roots.iter().map(|r| r.display().to_string()).collect();
@@ -871,7 +1024,7 @@ mod tests {
         assert_eq!(run(&["check"]).0, EXIT_USAGE);
         assert_eq!(run(&["check", "a.json", "--frob"]).0, EXIT_USAGE);
         let (code, _, err) = run(&["check", "/nonexistent-involve-test/scene.json"]);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, EXIT_IO, "{err}");
     }
 
     #[test]
@@ -902,7 +1055,7 @@ mod tests {
                 .contains("both run into")
         );
         // two missing scenes: each fails on its own, in the order given, and
-        // the status is the worst (1: could not be read)
+        // the status is the worst (74: could not be read)
         let (code, _, err) = run(&[
             "run",
             "/nonexistent-involve-test/a.json",
@@ -912,7 +1065,7 @@ mod tests {
             "--jobs",
             "2",
         ]);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, EXIT_IO, "{err}");
         let (a, b) = (err.find("a.json").unwrap(), err.find("b.json").unwrap());
         assert!(a < b, "{err}");
     }

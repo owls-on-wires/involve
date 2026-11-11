@@ -121,7 +121,7 @@ impl RouteMonitor {
         })
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         reason = "an event's key, state and fields; a struct would have this one use"
     )]

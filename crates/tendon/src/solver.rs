@@ -523,7 +523,7 @@ impl Solver {
     /// Everything at the end of a step (`_evaluate`): tensions, forces,
     /// and their derivatives over (q, s).  `geo` reuses an evaluation's
     /// route (the lay's); `first` is the lay's own (no strain rate).
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         reason = "a step's state (q, v, s, lam, ff), its h and t and the reused route: one call's inputs"
     )]

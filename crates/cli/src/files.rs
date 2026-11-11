@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use involve_container::{Container, Format, REFUSAL_FILES, RUN_FILES};
 
-use crate::EXIT_USAGE;
+use crate::{EXIT_DATA, EXIT_IO, EXIT_USAGE, Failure};
 
 /// Packs what a run left in the folder `work` into the `.isim` at `file`:
 /// the scene's members (the container's own, unchanged, when the scene came
@@ -20,7 +20,7 @@ pub(crate) fn pack_run(
     file: &Path,
     scene: &str,
     container: Option<&Container>,
-) -> Result<bool, String> {
+) -> Result<bool, involve_container::ContainerError> {
     let want: &[&str] = if work.join(RUN_FILES[0]).exists() {
         &RUN_FILES
     } else if REFUSAL_FILES.iter().all(|f| work.join(f).exists()) {
@@ -31,22 +31,21 @@ pub(crate) fn pack_run(
     let mut outputs = Vec::with_capacity(want.len());
     for w in want {
         let p = work.join(w);
-        let b = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        let b = std::fs::read(&p)
+            .map_err(|e| involve_container::ContainerError::io(format!("{}: {e}", p.display())))?;
         outputs.push((w.to_string(), b));
     }
     let (name, members) = match container {
-        Some(c) => (
-            c.manifest().name.clone(),
-            c.scene_members().map_err(|e| e.0)?,
-        ),
+        Some(c) => (c.manifest().name.clone(), c.scene_members()?),
         None => (
             involve_container::default_name(Path::new(scene)),
-            involve_container::scene_members_of_file(Path::new(scene)).map_err(|e| e.0)?,
+            involve_container::scene_members_of_file(Path::new(scene))?,
         ),
     };
-    let members = involve_container::sim_members(&name, members, outputs)
-        .map_err(|e| format!("{}: {e}", file.display()))?;
-    involve_container::write(file, &members).map_err(|e| e.0)?;
+    let members = involve_container::sim_members(&name, members, outputs).map_err(|e| {
+        involve_container::ContainerError(format!("{}: {}", file.display(), e.0), e.1)
+    })?;
+    involve_container::write(file, &members)?;
     Ok(true)
 }
 
@@ -58,7 +57,8 @@ fn value<'a>(it: &mut std::slice::Iter<'a, String>, flag: &str) -> Result<&'a St
 /// `involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name NAME]`: a
 /// loose scene (a scene file, or a folder holding one) and its meshes in one
 /// file; to an `.isim`, with the run's outputs beside the scene (four, or a
-/// refusal's two).  Exit 0 written, 1 refused or unwritable, 64 usage.
+/// refusal's two).  Exit 0 written, 64 usage, 65 the scene or a mesh not
+/// valid, 74 a file not read or written.
 pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
@@ -117,15 +117,16 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
             0
         }
         Err(e) => {
-            let _ = writeln!(err, "involve pack: {e}");
-            1
+            let f = Failure::from(e);
+            let _ = writeln!(err, "involve pack: {}", f.message);
+            f.status
         }
     }
 }
 
 /// `involve unpack x.iscene|x.isim -o DIR`: every member into `DIR`, the
-/// same bytes, `DIR` new or empty.  Exit 0, 1 refused or unwritable, 64
-/// usage.
+/// same bytes, `DIR` new or empty.  Exit 0, 64 usage, 65 the file is not
+/// a container (or `DIR` is not empty), 74 a file not read or written.
 pub fn unpack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
@@ -159,8 +160,9 @@ pub fn unpack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
             0
         }
         Err(e) => {
-            let _ = writeln!(err, "involve unpack: {e}");
-            1
+            let f = Failure::from(e);
+            let _ = writeln!(err, "involve unpack: {}", f.message);
+            f.status
         }
     }
 }
@@ -310,14 +312,19 @@ pub fn view_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
         Ok(x) => x,
         Err(e) => {
             let _ = writeln!(err, "involve view: {e}");
-            return 1;
+            return if Path::new(&file).exists() {
+                EXIT_DATA
+            } else {
+                EXIT_IO
+            };
         }
     };
     if involve_container::is_container(&root)
         && let Err(e) = Container::open(&root)
     {
-        let _ = writeln!(err, "involve view: {e}");
-        return 1;
+        let f = Failure::from(e);
+        let _ = writeln!(err, "involve view: {}", f.message);
+        return f.status;
     }
     let host = "127.0.0.1";
     let server =
@@ -325,7 +332,7 @@ pub fn view_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
             Ok(s) => s,
             Err(e) => {
                 let _ = writeln!(err, "involve view: {e}");
-                return 1;
+                return EXIT_IO;
             }
         };
     let query = run.map_or(String::new(), |r| format!("?run={}", query_escape(&r)));
