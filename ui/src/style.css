@@ -80,6 +80,18 @@ button:hover { opacity: 0.8; }
 #info { left: 10px; bottom: 96px; font-size: 11px; line-height: 1.5; }
 #status { left: 50%; top: 10px; transform: translateX(-50%); }
 #status.error { color: var(--error-color); background: var(--error-bg); border-color: var(--error-color); }
+#runError {
+  left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15;
+  width: min(560px, calc(100vw - 40px)); padding: 16px 18px;
+  border-color: var(--error-color); background: var(--error-bg);
+}
+#runError h2 { margin: 0 0 8px 0; font-size: 15px; color: var(--error-color); }
+#runError .file { margin: 0 0 8px 0; color: var(--muted-color); word-break: break-all; }
+#runError pre {
+  margin: 0 0 10px 0; white-space: pre-wrap; word-break: break-word;
+  font-size: 12px; max-height: 40vh; overflow-y: auto;
+}
+#runError .hint { margin: 0 0 10px 0; }
 #tooltip {
   position: fixed; pointer-events: none; z-index: 20;
   background: var(--control-bg); border: 1px solid var(--control-border); border-radius: 4px;

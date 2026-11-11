@@ -30,6 +30,10 @@ impl std::fmt::Display for TrajectoryError {
     }
 }
 
+/// The display fields (`frames.DISPLAY_FIELDS`), in the order a frame
+/// record holds them.
+pub const DISPLAY_FIELDS: [&str; 6] = ["X", "Q", "angle", "x", "tension", "ctype"];
+
 /// The display fields (`frames.DISPLAY_FIELDS`) with the trajectory
 /// format's dtype and per-frame shape for each (`trajectory.FIELDS`):
 /// `(name, float64?, shape from (nb, n))`.
@@ -107,13 +111,16 @@ enum Src {
 fn read_head_of(src: &Src, path: &Path) -> Result<(Json, Vec<f64>), TrajectoryError> {
     let mut z = open(src, path)?;
     check_version(path, &mut z)?;
-    let meta = z.array("meta").map_err(|e| TrajectoryError(e.0))?;
+    // a member's refusal names the member; the file is named here (rung
+    // V.5: "meta: dtype |O is not read here" said which array, not where)
+    let named = |e: crate::npz::NpzError| TrajectoryError(format!("{}: {e}", path.display()));
+    let meta = z.array("meta").map_err(named)?;
     let text = meta
         .to_str()
         .ok_or_else(|| TrajectoryError(format!("{}: meta is not a string", path.display())))?;
     let meta =
         loads(&text).map_err(|e| TrajectoryError(format!("{}: meta: {e}", path.display())))?;
-    let t = z.array("t").map_err(|e| TrajectoryError(e.0))?;
+    let t = z.array("t").map_err(named)?;
     let t = t
         .to_f64()
         .ok_or_else(|| TrajectoryError(format!("{}: t is {}", path.display(), t.dtype.name())))?;
@@ -137,7 +144,7 @@ fn check_version(path: &Path, z: &mut Npz) -> Result<(), TrajectoryError> {
     }
     let v = z
         .array("involve_trajectory")
-        .map_err(|e| TrajectoryError(e.0))?;
+        .map_err(|e| TrajectoryError(format!("{}: {e}", path.display())))?;
     let v = v.to_i64().and_then(|v| v.first().copied()).ok_or_else(|| {
         TrajectoryError(format!(
             "{}: the format version is not an integer",
@@ -312,6 +319,18 @@ impl TrajectoryView {
         self.t.len()
     }
 
+    /// The bytes the display fields take once loaded (rung V.5: reckoned
+    /// from the head before any is loaded): per frame, float32 positions,
+    /// orientations and angles of the bodies, points and tensions of the
+    /// cords, and a byte of contact state a point; saturating.
+    #[must_use]
+    pub fn display_bytes(&self) -> u64 {
+        let per_frame = (self.nb as u64)
+            .saturating_mul(8 * 4)
+            .saturating_add((self.n as u64).saturating_mul(4 * 4 + 1));
+        per_frame.saturating_mul(self.t.len() as u64)
+    }
+
     /// Whether it has no frames.
     pub fn is_empty(&self) -> bool {
         self.t.is_empty()
@@ -375,12 +394,20 @@ impl TrajectoryView {
             }
             Field::U8(v.into_iter().map(|x| x as u8).collect())
         } else {
-            // np.ascontiguousarray(a, dtype=float32): round to nearest
+            // np.ascontiguousarray(a, dtype=float32): round to nearest.
+            // The dtype is float64 (checked above): each element straight
+            // from its bytes, without a float64 copy of the whole field
+            // between (rung V.5: a field's load holds the member's bytes
+            // and its float32 values, no more)
+            if a.dtype != Dtype::F8 {
+                return Err(wrong_type());
+            }
             Field::F32(
-                a.to_f64()
-                    .ok_or_else(wrong_type)?
-                    .into_iter()
-                    .map(|x| x as f32)
+                a.data
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .map(|c| f64::from_le_bytes(*c) as f32)
                     .collect(),
             )
         };

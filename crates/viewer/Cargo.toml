@@ -19,6 +19,9 @@ involve-scene.workspace = true
 involve-geom.workspace = true
 # The one-file formats (rung V.1): a container is a root, or a run in a folder.
 involve-container.workspace = true
+# The mesh cache's entries on disk (rung V.5): written whole (`.part`,
+# fsync, rename) and verified by their SHA-256 on every read.
+involve-atomic.workspace = true
 # Reading trajectory.npz: the same zip crate and deflate backend as the
 # writer in involve-output (R.0's decision: miniz_oxide only, no C codec).
 zip = { version = "=9.5.0", default-features = false, features = ["deflate-flate2"] }

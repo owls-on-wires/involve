@@ -77,7 +77,10 @@ involve-testkit = { path = "crates/testkit" }
 [patch.crates-io]
 # The HTTP server with Involve's patches (vendor/README.md lists them: a
 # request line naming HTTP/2.0 hung its connection, a declared
-# Content-Length was allocated whole, a request head had no bound; rung V.3).
+# Content-Length was allocated whole, a request head had no bound, rung
+# V.3; a connection had no time bound, no count bound and no limit on
+# requests queued by pipelining, and an accept error ended the server,
+# rung V.5).
 tiny_http = { path = "vendor/tiny_http" }
 
 [profile.dev]
@@ -101,6 +104,12 @@ opt-level = 3
 # Its SHA-256 digests the reference set (3 GB) in the golden check
 # (crates/involve/tests/reference_set.rs, rung V.0): fully optimised it
 # takes seconds, at opt-level 1 most of a minute.
+opt-level = 3
+
+[profile.dev.package.involve-atomic]
+# The SHA-256 the testkit's digests use lives here from rung V.5 (the
+# viewer's cache entries are verified with it): optimised as the testkit
+# was, for the same reason.
 opt-level = 3
 
 [profile.release]

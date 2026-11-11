@@ -100,7 +100,8 @@ use std::io::ErrorKind as IoErrorKind;
 use std::io::Result as IoResult;
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering::{Relaxed, SeqCst};
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread;
@@ -124,6 +125,82 @@ mod response;
 mod ssl;
 mod test;
 mod util;
+
+/// Involve's patch (rung V.5, vendor/README.md): the bounds a connection
+/// is held to.  Upstream had none: a client could hold a connection's
+/// thread for as long as it liked (sending nothing, sending a head a byte at
+/// a time, declaring a body it never sent, never reading its answer) and
+/// open as many connections as the process had descriptors.
+#[derive(Clone, Debug)]
+pub struct Limits {
+    /// How long a connection may wait for its next request (keep-alive);
+    /// past it the connection is closed with no answer.
+    pub idle: Duration,
+    /// How long a request's line and headers may take, from their first
+    /// byte; past it 408 and the connection closed.
+    pub head: Duration,
+    /// How long the unread body of an answered request may take to drain;
+    /// past it the connection is closed.
+    pub drain: Duration,
+    /// How long one answer may take to write; past it the connection is
+    /// closed (shut both ways) and the write fails `TimedOut`.
+    pub write: Duration,
+    /// The longest request line; past it 414 and the connection closed.
+    pub request_line: usize,
+    /// The longest header line; past it 431 and the connection closed.
+    pub header_line: usize,
+    /// The most bytes of the request line and headers together; past it 431.
+    pub head_bytes: usize,
+    /// The most header lines; past it 431.
+    pub headers: usize,
+    /// The largest unread body drained so that the connection can take its
+    /// next request; a larger one closes the connection instead.
+    pub drain_bytes: usize,
+    /// The most connections open at once; past it a new connection is
+    /// answered 503 (`Retry-After: 1`) and closed.
+    pub connections: usize,
+}
+
+impl Default for Limits {
+    /// Upstream's behaviour as near as a bound allows: hours, megabytes.
+    /// A server sets its own (Involve's are in `involve_viewer::server`).
+    fn default() -> Self {
+        Limits {
+            idle: Duration::from_secs(3600),
+            head: Duration::from_secs(3600),
+            drain: Duration::from_secs(3600),
+            write: Duration::from_secs(3600),
+            request_line: 1 << 20,
+            header_line: 1 << 20,
+            head_bytes: 1 << 20,
+            headers: 10_000,
+            drain_bytes: usize::MAX,
+            connections: 10_000,
+        }
+    }
+}
+
+/// Decrements the count of open connections when a connection's task ends.
+struct Held(Arc<AtomicUsize>);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, SeqCst);
+    }
+}
+
+/// A connection past `Limits::connections`: 503 and closed, written on the
+/// accept thread with a short send timeout (the answer fits the socket's
+/// buffer; the timeout only guards against a peer that cannot take it).
+fn refuse_busy(sock: Connection) {
+    use std::io::Write;
+    let mut sock = sock;
+    let _ = sock.set_write_timeout(Some(Duration::from_secs(1)));
+    let _ = sock.write_all(
+        b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+    );
+    let _ = sock.shutdown(Shutdown::Both);
+}
 
 /// The main class of this library.
 ///
@@ -235,6 +312,19 @@ impl Server {
         Self::from_listener(listener, config.ssl)
     }
 
+    /// Involve's patch (rung V.5): [`Server::http`] with the bounds a
+    /// connection is held to ([`Limits`]).
+    pub fn http_with<A>(
+        addr: A,
+        limits: Limits,
+    ) -> Result<Server, Box<dyn Error + Send + Sync + 'static>>
+    where
+        A: ToSocketAddrs,
+    {
+        let listener = ConfigListenAddr::from_socket_addrs(addr)?.bind()?;
+        Self::from_listener_with(listener, None, limits)
+    }
+
     /// Builds a new server using the specified TCP listener.
     ///
     /// This is useful if you've constructed TcpListener using some less usual method
@@ -243,6 +333,17 @@ impl Server {
         listener: L,
         ssl_config: Option<SslConfig>,
     ) -> Result<Server, Box<dyn Error + Send + Sync + 'static>> {
+        Self::from_listener_with(listener, ssl_config, Limits::default())
+    }
+
+    /// Involve's patch (rung V.5): [`Server::from_listener`] with the
+    /// bounds a connection is held to.
+    pub fn from_listener_with<L: Into<Listener>>(
+        listener: L,
+        ssl_config: Option<SslConfig>,
+        limits: Limits,
+    ) -> Result<Server, Box<dyn Error + Send + Sync + 'static>> {
+        let limits = Arc::new(limits);
         let listener = listener.into();
         // building the "close" variable
         let close_trigger = Arc::new(AtomicBool::new(false));
@@ -288,10 +389,18 @@ impl Server {
         thread::spawn(move || {
             // a tasks pool is used to dispatch the connections into threads
             let tasks_pool = util::TaskPool::new();
+            // Involve's patch (rung V.5): the connections open now (each
+            // holds a thread and two descriptors); past `limits.connections`
+            // a new one is answered 503 and closed at once
+            let live = Arc::new(AtomicUsize::new(0));
 
             log::debug!("Running accept thread");
             while !inside_close_trigger.load(Relaxed) {
                 let new_client = match server.accept() {
+                    Ok((sock, _)) if live.load(SeqCst) >= limits.connections => {
+                        refuse_busy(sock);
+                        continue;
+                    }
                     Ok((sock, _)) => {
                         use util::RefinedTcpStream;
                         let (read_closable, write_closable) = match ssl {
@@ -311,7 +420,12 @@ impl Server {
                             Some(ref _ssl) => unreachable!(),
                         };
 
-                        Ok(ClientConnection::new(write_closable, read_closable))
+                        Ok(ClientConnection::new(
+                            write_closable,
+                            read_closable,
+                            limits.clone(),
+                            inside_close_trigger.clone(),
+                        ))
                     }
                     Err(e) => Err(e),
                 };
@@ -320,28 +434,45 @@ impl Server {
                     Ok(client) => {
                         let messages = inside_messages.clone();
                         let mut client = Some(client);
+                        live.fetch_add(1, SeqCst);
+                        let held = Held(live.clone());
                         tasks_pool.spawn(Box::new(move || {
+                            let _held = &held;
                             if let Some(client) = client.take() {
-                                // Synchronization is needed for HTTPS requests to avoid a deadlock
-                                if client.secure() {
-                                    let (sender, receiver) = mpsc::channel();
-                                    for rq in client {
-                                        messages.push(rq.with_notify_sender(sender.clone()).into());
-                                        receiver.recv().unwrap();
-                                    }
-                                } else {
-                                    for rq in client {
-                                        messages.push(rq.into());
+                                // Involve's patch (rung V.5): one request of a
+                                // connection at a time, HTTP as HTTPS (upstream
+                                // did this for HTTPS only, to avoid a
+                                // deadlock).  The connection's thread reads the
+                                // next request once this one is answered and
+                                // its body drained, so a client cannot queue
+                                // requests without bound by pipelining them,
+                                // and the read half's clock has one user at a
+                                // time.  The unread body comes back with the
+                                // notice (`request::Unread`).
+                                let (sender, receiver) = mpsc::channel();
+                                for rq in client {
+                                    messages.push(rq.with_notify_sender(sender.clone()).into());
+                                    // the answer is written; the body
+                                    // its handler left unread is drained
+                                    // here (by its drop), on this thread,
+                                    // not the worker's
+                                    match receiver.recv() {
+                                        Ok(unread) => drop(unread),
+                                        Err(_) => break,
                                     }
                                 }
                             }
                         }));
                     }
 
+                    // Involve's patch (rung V.5): upstream ended the accept
+                    // loop on the first error, and with it the server; a
+                    // failed accept is a moment's condition (a connection
+                    // reset before it was taken, the process out of
+                    // descriptors), so the loop waits a little and goes on
                     Err(e) => {
                         log::error!("Error accepting new client: {}", e);
-                        inside_messages.push(e.into());
-                        break;
+                        thread::sleep(Duration::from_millis(50));
                     }
                 }
             }
@@ -403,6 +534,33 @@ impl Server {
         }
     }
 
+    /// Involve's patch (rung V.5): stops taking connections - the listening
+    /// socket is closed - and new requests: a connection open now answers
+    /// its next request 503 and closes.  The requests already received
+    /// stay in the queue for [`Server::recv`] and [`Server::recv_timeout`].
+    pub fn stop_accepting(&self) {
+        if self.close.swap(true, SeqCst) {
+            return;
+        }
+        self.wake_accept();
+    }
+
+    // Connects briefly to ourselves to unblock the accept thread, which
+    // then sees the close flag and ends (dropping the listener).
+    fn wake_accept(&self) {
+        let maybe_stream = match &self.listening_addr {
+            ListenAddr::IP(addr) => TcpStream::connect(addr).map(Connection::from),
+            #[cfg(unix)]
+            ListenAddr::Unix(addr) => match addr.as_pathname() {
+                Some(path) => std::os::unix::net::UnixStream::connect(path).map(Connection::from),
+                None => return,
+            },
+        };
+        if let Ok(stream) = maybe_stream {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+    }
+
     /// Unblock thread stuck in recv() or incoming_requests().
     /// If there are several such threads, only one is unblocked.
     /// This method allows graceful shutdown of server.
@@ -420,19 +578,8 @@ impl Iterator for IncomingRequests<'_> {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        self.close.store(true, Relaxed);
-        // Connect briefly to ourselves to unblock the accept thread
-        let maybe_stream = match &self.listening_addr {
-            ListenAddr::IP(addr) => TcpStream::connect(addr).map(Connection::from),
-            #[cfg(unix)]
-            ListenAddr::Unix(addr) => {
-                // TODO: use connect_addr when its stabilized.
-                let path = addr.as_pathname().unwrap();
-                std::os::unix::net::UnixStream::connect(path).map(Connection::from)
-            }
-        };
-        if let Ok(stream) = maybe_stream {
-            let _ = stream.shutdown(Shutdown::Both);
+        if !self.close.swap(true, SeqCst) {
+            self.wake_accept();
         }
 
         #[cfg(unix)]

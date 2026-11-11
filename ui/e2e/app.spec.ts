@@ -16,6 +16,10 @@
 // Beside it, a scene alone: the capstan's scene and mesh without a run,
 // its fixed body's `com` removed (a scene may leave a fixed body's com
 // out; the server then sends null, which the app once could not draw).
+// And an unreadable run (rung V.5): the capstan's folder with its
+// trajectory.npz replaced by bytes that are not a zip, which the app must
+// show as its error page - the server's 422 detail naming the file, what
+// it means, a retry - not a blank view.
 import { test, expect, type Browser, type BrowserContext, type Page as PwPage } from "@playwright/test";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -68,6 +72,10 @@ test.beforeAll(async () => {
   for (const b of sc.bodies) if (b.kind === "fixed") delete b.com;
   fs.writeFileSync(path.join(alone, "scene.json"), JSON.stringify(sc, null, 1));
   for (const b of sc.bodies) if (b.mesh) fs.copyFileSync(path.join(SAMPLE_ROOT, "capstan", b.mesh), path.join(alone, b.mesh));
+  // tmp/unreadable-fixture: the capstan run, its trajectory not a zip
+  const bad = path.join(tmp, "unreadable-fixture");
+  fs.cpSync(path.join(SAMPLE_ROOT, "capstan"), bad, { recursive: true });
+  fs.writeFileSync(path.join(bad, "trajectory.npz"), "this is not a zip: an e2e fixture\n");
   server = await startServer([SAMPLE_ROOT, tmp]);
   fs.mkdirSync(OUT, { recursive: true });
 });
@@ -174,6 +182,42 @@ test("a scene alone draws its bodies", async ({ browser }) => {
     expect(s.meshesPending).toBe(0);
     await p.page.screenshot({ path: path.join(OUT, "scene-alone-fixture.png") });
     expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("an unreadable run shows the error page", async ({ browser }) => {
+  const p = await Page.make(browser);
+  const id = "1/unreadable-fixture/trajectory.npz";
+  try {
+    await p.page.goto(`${server.url}?run=${encodeURIComponent(id)}`);
+    await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.error; })()", undefined, {
+      timeout: 60_000,
+    });
+    const page = p.page.locator("#runError");
+    await expect(page).toBeVisible();
+    await expect(page.locator("h2")).toHaveText("This run cannot be shown");
+    await expect(page.locator("#runErrorRun")).toHaveText(id);
+    // the server's own words: the status and the file named
+    const detail = (await page.locator("#runErrorDetail").textContent()) ?? "";
+    expect(detail).toMatch(/^422 /);
+    expect(detail).toContain("unreadable-fixture/trajectory.npz");
+    await expect(page.locator("#runErrorHint")).toContainText("refused it");
+    await expect(p.page.locator("#status")).toBeHidden();
+    await p.page.screenshot({ path: path.join(OUT, "unreadable-fixture.png") });
+    // a retry asks again and shows the same page
+    await page.locator("#runErrorRetry").click();
+    await p.page.waitForFunction("(() => window.__involve.state().error !== null)()");
+    await expect(page).toBeVisible();
+    // another run hides it
+    await p.open(sampleId("capstan"));
+    await expect(page).toBeHidden();
+    expect((await p.state()).error).toBeNull();
+    // the console's only errors are Chromium's own line for each refused
+    // fetch (the first load and the retry); the app logs a warning
+    const refused = "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)";
+    expect(p.errors).toEqual([refused, refused]);
   } finally {
     await p.close();
   }

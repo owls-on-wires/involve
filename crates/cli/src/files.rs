@@ -271,7 +271,8 @@ fn query_escape(s: &str) -> String {
 /// (`xdg-open`, `open` or `start`; `--no-browser` or `INVOLVE_NO_BROWSER`
 /// set skips it).  The URL is printed first, as `involve serve` prints its
 /// own (`Involve UI: http://127.0.0.1:P/...`), and again with a note when
-/// no browser could be opened.  Serves until killed.
+/// no browser could be opened.  Serves until SIGINT or SIGTERM, then
+/// shuts down as `involve serve` does ([`crate::serve_until_signalled`]).
 pub fn view_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
@@ -327,14 +328,21 @@ pub fn view_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
         return f.status;
     }
     let host = "127.0.0.1";
-    let server =
-        match involve_viewer::server::Server::bind(host, port, std::slice::from_ref(&root), None) {
-            Ok(s) => s,
-            Err(e) => {
-                let _ = writeln!(err, "involve view: {e}");
-                return EXIT_IO;
-            }
-        };
+    let mut config = involve_viewer::config::Config::default();
+    crate::test_shutdown_grace(&mut config);
+    let server = match involve_viewer::server::Server::bind_with(
+        host,
+        port,
+        std::slice::from_ref(&root),
+        None,
+        config,
+    ) {
+        Ok(s) => s,
+        Err(e) => {
+            let _ = writeln!(err, "involve view: {e}");
+            return EXIT_IO;
+        }
+    };
     let query = run.map_or(String::new(), |r| format!("?run={}", query_escape(&r)));
     let url = format!("http://{host}:{}/{query}", server.port);
     let _ = writeln!(out, "Involve UI: {url}  (roots: {})", root.display());
@@ -350,8 +358,7 @@ pub fn view_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
         }
         let _ = out.flush();
     }
-    server.run();
-    0
+    crate::serve_until_signalled(&server, "involve view", err)
 }
 
 #[cfg(test)]

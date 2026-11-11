@@ -10,6 +10,22 @@ GOAL.md holds the plan and the record of every decision.
 
 The v1 ladder (GOAL.md, rungs V.0 - V.8).
 
+- **V.5** - the viewer bounded. Requests past a size limit are refused
+  (414, 431, 400); a connection that sends nothing, a head too slowly, a
+  body it declared, or never reads its answer is closed on a time limit
+  (the vendored tiny_http's clocks), an unread body drained by its
+  connection's thread, at most 256 connections; an answer has 30 s (503,
+  `Retry-After`). Decimations bounded: at most `--decimate-jobs N` at
+  once (default half the cores), one request computing a level however
+  many ask, a bounded queue and wait (503 with `Retry-After`), 300 s
+  each. The disk mesh cache's entries written atomically
+  (`involve_atomic`) and verified by SHA-256 on every read, a corrupt one
+  removed and computed again. Answers' bodies shared, not copied.
+  `/api/status`. SIGTERM / Ctrl-C shut the server down gracefully (exit 0;
+  a second signal 130). The app shows an unreadable run as an error page
+  with the server's reason. npz files other tools wrote are read: Python
+  2's `L` in a shape (fifteen variants tested); a refused trajectory's
+  message names its file. `tools/load.sh`: twenty clients on a cold cache.
 - **V.4** - runs that fail well. Every file `involve run` writes goes to
   `NAME.part`, is fsynced and renamed (the folder synced on Unix), so a
   kill or a full disk leaves no half file under its name; a disk full, a

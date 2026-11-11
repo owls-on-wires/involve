@@ -44,10 +44,12 @@ interface State {
   meshesPending: number;
   ready: boolean; // the run's first frame and every mesh are drawn
   detail: number; // index into DETAIL_FRACTIONS
+  error: string | null; // the error page's detail, when a run could not be shown
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, frame: 0, want: 0,
   playing: false, speed: 0, simTime: 0, generation: 0, meshesPending: 0, ready: false, detail: 0,
+  error: null,
 };
 
 // ---- status line ---------------------------------------------------------
@@ -61,6 +63,45 @@ function status(msg: string | null, error = false): void {
 }
 
 const errText = (e: unknown): string => (e instanceof ApiError || e instanceof Error ? e.message : String(e));
+
+// ---- the error page (rung V.5) ---------------------------------------------
+
+/** What the server's refusal means to someone looking at a run, by status. */
+function errorHint(code: number | null): string {
+  switch (code) {
+    case 422:
+      return "The server read the file and refused it: it is not a run this viewer can read (the detail above says what). Pick another run, or write the file again with Involve.";
+    case 404:
+      return "There is no such run under the server's roots: it was moved or deleted. Pick another run.";
+    case 503:
+      return "The server is busy or shutting down: try again in a moment.";
+    case 400:
+    case 414:
+      return "The server refused the request as larger than its limits.";
+    case null:
+      return "The server could not be reached.";
+    default:
+      return "The server failed to answer; its log says why.";
+  }
+}
+
+/** The error page over the view: the run, the server's own words, what it
+ *  means, and a retry; `null` hides it. */
+function runError(id: string | null, e: unknown = null): void {
+  const el = $("runError");
+  S.error = id === null ? null : errText(e);
+  el.hidden = id === null;
+  if (id === null) return;
+  // a frame chunk's failure is a message naming the status ("frames 0..99:
+  // 422 ..."): read it back from there
+  const named = /\b([45]\d\d)\b/.exec(errText(e));
+  const code = e instanceof ApiError ? e.status : e instanceof TypeError ? null : named ? Number(named[1]) : -1;
+  $("runErrorRun").textContent = id;
+  $("runErrorDetail").textContent = errText(e);
+  $("runErrorHint").textContent = errorHint(code);
+  $("runErrorRetry").onclick = () => void openRun(id, S.want);
+  console.warn(`${id}: ${errText(e)}`); // data, not a bug: a warning
+}
 
 // ---- run picker ----------------------------------------------------------
 
@@ -224,6 +265,7 @@ async function openRun(id: string, frame = 0): Promise<void> {
   S.playing = false;
   S.events = [];
   updatePlayButton();
+  runError(null);
   status(`loading ${id} ...`);
   let run: RunSummary;
   try {
@@ -232,7 +274,8 @@ async function openRun(id: string, frame = 0): Promise<void> {
     if (gen !== S.generation) return;
     S.run = null;
     viewer.clear();
-    status(`${id}: ${errText(e)}`, true);
+    status(null);
+    runError(id, e);
     renderUi();
     return;
   }
@@ -265,7 +308,12 @@ async function openRun(id: string, frame = 0): Promise<void> {
     first = await waitFor(store, S.frame, gen);
     if (gen !== S.generation) return;
     if (!first) {
-      status(store.error ?? `${id}: no frames`, true);
+      // the run's frames cannot be read: the error page, not a blank view
+      status(null);
+      runError(id, new Error(store.error ?? "no frames"));
+      viewer.clear();
+      renderUi();
+      return;
     }
   }
   viewer.load(run, first);
@@ -695,6 +743,7 @@ window.__involve = {
     run: S.run?.id ?? null, frame: S.frame, want: S.want, frames: S.axis?.frames ?? 0,
     loaded: S.store?.loaded ?? 0, complete: S.store?.complete ?? false, playing: S.playing,
     meshesPending: S.meshesPending, ready: S.ready, fps, renderMs, events: S.events.length, speed: S.speed,
+    error: S.error,
   }),
   digest: () => viewer.digest(),
   seek, play, pause, openRun, viewer,

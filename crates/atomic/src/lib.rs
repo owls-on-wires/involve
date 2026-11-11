@@ -26,6 +26,8 @@
 //! binary sets it from a hidden environment variable for the tests; it is
 //! unlimited otherwise.
 
+pub mod sha256;
+
 use std::io::{self, BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

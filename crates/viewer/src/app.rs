@@ -10,8 +10,17 @@
 //! GET /api/mesh?run=ID&body=NAME&faces=B a body's mesh (binary, IVM1)
 //! GET /api/events?run=ID                 events.csv as JSON
 //! GET /api/summary?run=ID                summary.md as text
+//! GET /api/status                        the server's bounds and load (rung V.5)
 //! GET /                                  the web app (compiled in), if built
 //! ```
+//!
+//! Rung V.5 bounds every answer ([`crate::config`]): a URL, its query and
+//! a run id past their sizes are refused (414, 400) before anything is
+//! read; an answer not produced within its time is 503 with `Retry-After`
+//! (what was loaded stays, so the request asked again goes on from there);
+//! a decimation the gate cannot take now is 503 with `Retry-After`; a
+//! run's frames or text files past what the viewer holds in memory are
+//! refused (422) naming the numbers.
 //!
 //! The answers are the Python server's to the byte: the JSON as FastAPI
 //! writes it (`ensure_ascii=False`, no spaces, Python's float repr), the
@@ -29,16 +38,22 @@
 //! key, never a path) or `paths::check` (a scene's mesh), and every file
 //! is opened read-only: nothing is ever written under a root.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use involve_container::Container;
 use involve_scene::Scene;
 use involve_scene::json::{DumpOptions, Json, dumps};
 
+use crate::config::{self, Config};
 use crate::frames::{self, record_bytes};
 use crate::index::{Index, Kind, Run, scene_of};
-use crate::meshes::{DISPLAY_FACES, MeshCache, mtime_ns, stl_face_count, stl_face_count_bytes};
+use crate::meshes::{
+    DISPLAY_FACES, MeshCache, ServeError, mtime_ns, stl_face_count, stl_face_count_bytes,
+};
 use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
@@ -193,7 +208,7 @@ impl<K: PartialEq, V: Clone> Lru<K, V> {
 type FileKey = (PathBuf, u64, i128);
 
 /// The server's state: the roots, the run index, the loaded trajectories,
-/// scenes and containers, and the mesh cache.
+/// scenes and containers, the mesh cache, and the bounds it answers within.
 pub struct App {
     /// The roots, real paths.
     pub roots: Vec<PathBuf>,
@@ -202,6 +217,45 @@ pub struct App {
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
     containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
+    config: Config,
+    in_flight: AtomicUsize,
+}
+
+thread_local! {
+    /// When the answer this thread is producing must be done by
+    /// ([`App::answer`]; none for [`App::handle`]): checked between the
+    /// stages of an answer ([`on_time`]).
+    static DEADLINE: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Whether the answer in progress is still within its time; past it, the
+/// 503 that says so (rung V.5).  Loading is checked between its stages,
+/// never inside one: a stage done is kept (a trajectory opened, a field
+/// loaded), so the same request asked again continues.
+fn on_time(what: &str) -> R<()> {
+    let late = DEADLINE.with(|d| d.get().is_some_and(|t| Instant::now() >= t));
+    if late {
+        return Err(Stop(
+            Reply::detail(
+                503,
+                format!(
+                    "{what}: not answered within the server's time for an answer; what was \
+                     loaded is kept, so asking again goes on from there"
+                ),
+            )
+            .header("retry-after", "1"),
+        ));
+    }
+    Ok(())
+}
+
+/// Counts a request in flight while it lives.
+struct InFlight<'a>(&'a AtomicUsize);
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// Containers held open (LRU): one open file each.
@@ -383,9 +437,15 @@ fn json_sub(a: &Json, b: &Json) -> Json {
 impl App {
     /// The server's state over `roots`, with a cache folder for the run
     /// index and decimated meshes if given (`create_app`); the roots are
-    /// walked once now.
+    /// walked once now.  The bounds are [`Config::default`]'s.
     #[must_use]
     pub fn new(roots: &[PathBuf], cache_dir: Option<PathBuf>) -> App {
+        App::with_config(roots, cache_dir, Config::default())
+    }
+
+    /// [`App::new`] with its bounds given.
+    #[must_use]
+    pub fn with_config(roots: &[PathBuf], cache_dir: Option<PathBuf>, config: Config) -> App {
         let mut index = Index::new(roots, cache_dir.clone());
         index.scan();
         App {
@@ -403,8 +463,29 @@ impl App {
                 items: Vec::new(),
                 cap: CONTAINERS_KEPT,
             }),
-            meshes: MeshCache::new(cache_dir),
+            meshes: MeshCache::new(cache_dir, config.decimation.clone()),
+            config,
+            in_flight: AtomicUsize::new(0),
         }
+    }
+
+    /// The bounds it answers within.
+    #[must_use]
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    /// [`App::handle`] within the server's time for an answer
+    /// ([`Config::response`], a decimation excepted): what the HTTP layer
+    /// calls.  Counted in `/api/status`'s requests in flight.
+    pub fn answer(&self, method: &str, path: &str, query: &str) -> Reply {
+        self.in_flight.fetch_add(1, Ordering::SeqCst);
+        let _counted = InFlight(&self.in_flight);
+        let deadline = Instant::now().checked_add(self.config.response);
+        let before = DEADLINE.with(|d| d.replace(deadline));
+        let reply = self.handle(method, path, query);
+        DEADLINE.with(|d| d.set(before));
+        reply
     }
 
     fn lock_index(&self) -> std::sync::MutexGuard<'_, Index> {
@@ -417,9 +498,13 @@ impl App {
             // every path is a route: the API's, or the app's mount at "/"
             return Reply::detail(405, "Method Not Allowed").header("allow", "GET, HEAD");
         }
+        if let Err(Stop(reply)) = Self::within_limits(path, query) {
+            return reply;
+        }
         let q = parse_query(query);
         let r = match path {
             "/api/runs" => Ok(self.runs()),
+            "/api/status" => Ok(self.status()),
             "/api/run" => self.with_run(&q, &[], |s, run, _| s.run_summary(&run)),
             "/api/frames" => self.with_run(
                 &q,
@@ -438,6 +523,138 @@ impl App {
             _ => Ok(Self::static_file(path)),
         };
         r.unwrap_or_else(|Stop(reply)| reply)
+    }
+
+    /// The request's own bounds (rung V.5, [`crate::config`]): the URL's
+    /// length (414), the query's parameter count, each value's length and
+    /// the run id's (400), checked before anything is decoded further or
+    /// read.
+    fn within_limits(path: &str, query: &str) -> R<()> {
+        let url = path.len() + 1 + query.len();
+        if url > config::URL_MAX {
+            return Err(Stop(Reply::detail(
+                414,
+                format!(
+                    "a URL of {url} bytes: at most {} (the path and the query)",
+                    config::URL_MAX
+                ),
+            )));
+        }
+        let pieces = query.split('&').filter(|p| !p.is_empty()).count();
+        if pieces > config::QUERY_PARAMS_MAX {
+            return Err(Stop(Reply::detail(
+                400,
+                format!(
+                    "{pieces} query parameters: at most {}",
+                    config::QUERY_PARAMS_MAX
+                ),
+            )));
+        }
+        for (k, v) in parse_query(query) {
+            let most = if k == "run" {
+                config::RUN_ID_MAX
+            } else {
+                config::QUERY_VALUE_MAX
+            };
+            if v.len() > most {
+                let what = if k == "run" {
+                    "a run id".to_string()
+                } else {
+                    format!("query parameter {}", str_repr(&k[..k.len().min(64)]))
+                };
+                return Err(Stop(Reply::detail(
+                    400,
+                    format!("{what} of {} bytes: at most {most}", v.len()),
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// `/api/status` (rung V.5, an addition to `ui/PROTOCOL.md`'s version
+    /// 1): the bounds the server answers within and its load now - the
+    /// mesh cache's bytes against its bound, the decimations running and
+    /// waiting, the requests in flight.
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "counts and bounds written into a reply: far below i64::MAX"
+    )]
+    fn status(&self) -> Reply {
+        let c = self.meshes.status();
+        let d = &c.decimation;
+        let int = |x: u64| Json::Int(x as i64);
+        let us = |x: usize| Json::Int(x as i64);
+        let secs = |t: std::time::Duration| Json::Float(t.as_secs_f64());
+        let h = &self.config.http;
+        let obj = |v: Vec<(&str, Json)>| {
+            Json::Object(v.into_iter().map(|(k, x)| (k.to_string(), x)).collect())
+        };
+        let out = obj(vec![
+            ("involve", Json::Str(env!("CARGO_PKG_VERSION").into())),
+            ("protocol", Json::Int(frames::PROTOCOL)),
+            (
+                "requests",
+                obj(vec![
+                    ("in_flight", us(self.in_flight.load(Ordering::SeqCst))),
+                    ("answer_s", secs(self.config.response)),
+                ]),
+            ),
+            (
+                "mesh_cache",
+                obj(vec![
+                    ("entries", us(c.entries)),
+                    ("bytes", int(c.bytes)),
+                    ("limit", int(c.limit)),
+                    (
+                        "disk",
+                        c.disk.as_ref().map_or(Json::Null, |p| Json::Str(text(p))),
+                    ),
+                    ("corrupt_removed", int(c.corrupt)),
+                ]),
+            ),
+            (
+                "decimation",
+                obj(vec![
+                    ("jobs", us(d.jobs)),
+                    ("running", us(c.running)),
+                    ("faces", us(c.faces)),
+                    ("faces_limit", us(d.faces)),
+                    ("waiting", us(c.waiting)),
+                    ("queue", us(d.queue)),
+                    ("wait_s", secs(d.wait)),
+                    ("timeout_s", secs(d.timeout)),
+                    ("refused", int(c.refused)),
+                ]),
+            ),
+            (
+                "limits",
+                obj(vec![
+                    ("request_line", us(h.request_line)),
+                    ("header_line", us(h.header_line)),
+                    ("headers", us(h.headers)),
+                    ("head_bytes", us(h.head_bytes)),
+                    ("url", us(config::URL_MAX)),
+                    ("query_params", us(config::QUERY_PARAMS_MAX)),
+                    ("query_value", us(config::QUERY_VALUE_MAX)),
+                    ("run_id", us(config::RUN_ID_MAX)),
+                    ("drain_bytes", us(h.drain_bytes)),
+                    ("connections", us(h.connections)),
+                    ("idle_s", secs(h.idle)),
+                    ("head_s", secs(h.head)),
+                    ("write_s", secs(h.write)),
+                    ("drain_s", secs(h.drain)),
+                    ("chunk_bytes", us(MAX_CHUNK_BYTES)),
+                    ("view_fields_bytes", int(config::VIEW_FIELDS_MAX)),
+                    ("text_file_bytes", int(config::TEXT_FILE_MAX)),
+                    ("stl_bytes", int(config::STL_BYTES_MAX)),
+                    (
+                        "container_trajectory_bytes",
+                        int(config::CONTAINER_TRAJECTORY_MAX),
+                    ),
+                ]),
+            ),
+        ]);
+        Reply::json(200, &out).header("cache-control", "no-store")
     }
 
     /// Validates `run` and the integer parameters (each with its lower
@@ -477,6 +694,7 @@ impl App {
             )));
         };
         let run = self.run_of(rid)?;
+        on_time(&run.id)?;
         f(self, run, vals)
     }
 
@@ -510,10 +728,25 @@ impl App {
     /// `summary.md`): the folder's file, checked under the roots, or the
     /// container's member; None when there is none.
     fn run_file(&self, r: &Run, name: &str) -> R<Option<Vec<u8>>> {
+        // rung V.5: a text file is read whole, so its size is bounded first
+        let too_big = |at: String, size: u64| {
+            Stop(Reply::detail(
+                422,
+                format!(
+                    "{at}: {size} bytes, more than the {} the viewer reads",
+                    config::TEXT_FILE_MAX
+                ),
+            ))
+        };
         if r.container {
             let c = self.container_of(r)?;
             if !c.has(name) {
                 return Ok(None);
+            }
+            if let Some(size) = c.size(name)
+                && size > config::TEXT_FILE_MAX
+            {
+                return Err(too_big(c.label(name), size));
             }
             return c
                 .read(name)
@@ -525,6 +758,11 @@ impl App {
             return Ok(None);
         }
         check(&p, &self.roots)?;
+        if let Ok(m) = std::fs::metadata(&p)
+            && m.len() > config::TEXT_FILE_MAX
+        {
+            return Err(too_big(text(&p), m.len()));
+        }
         std::fs::read(&p)
             .map(Some)
             .map_err(|e| Stop(Reply::detail(500, e.to_string())))
@@ -561,6 +799,20 @@ impl App {
         }
         let v = if run.container {
             let c = self.container_of(run)?;
+            // rung V.5: the member is held in memory, so its size is bounded
+            if let Some(size) = c.size(crate::index::TRAJECTORY)
+                && size > config::CONTAINER_TRAJECTORY_MAX
+            {
+                return Err(Stop(Reply::detail(
+                    422,
+                    format!(
+                        "{}: {size} bytes, more than the {} of a container's trajectory the \
+                         viewer holds in memory",
+                        c.label(crate::index::TRAJECTORY),
+                        config::CONTAINER_TRAJECTORY_MAX
+                    ),
+                )));
+            }
             let bytes = c
                 .read(crate::index::TRAJECTORY)
                 .map_err(|e| Stop(Reply::detail(422, e.0)))?;
@@ -571,8 +823,36 @@ impl App {
         } else {
             Arc::new(TrajectoryView::open(&run.path)?)
         };
+        // rung V.5: what showing the run would hold, before any of it is
+        // loaded (the frames, bodies and particles are the head's)
+        let held = v.display_bytes();
+        if held > config::VIEW_FIELDS_MAX {
+            return Err(Stop(Reply::detail(
+                422,
+                format!(
+                    "{}: {} frames of {} bodies and {} cord points take {held} bytes to show, \
+                     more than the viewer's {} (a shorter run, or a lower output_rate)",
+                    v.path.display(),
+                    v.len(),
+                    v.nb,
+                    v.n,
+                    config::VIEW_FIELDS_MAX
+                ),
+            )));
+        }
         crate::sync::lock_or_reset(&self.views, |l| l.items.clear()).put(key, v.clone());
+        on_time(&run.id)?;
         Ok(v)
+    }
+
+    /// Loads the display fields one at a time, the answer's time checked
+    /// between them (a field loaded is kept with its view).
+    fn load_fields(v: &TrajectoryView, what: &str) -> R<()> {
+        for k in crate::traj::DISPLAY_FIELDS {
+            on_time(what)?;
+            v.field(k)?;
+        }
+        on_time(what)
     }
 
     /// `load_scene`: `Scene::load_valid` (the reader and the input rules of
@@ -808,6 +1088,7 @@ impl App {
         };
         let (tmax, per) = match &v {
             Some(v) => {
+                on_time(&r.id)?;
                 let (m, p) = v.tension_range()?;
                 (f64::from(m), p.into_iter().map(f64::from).collect())
             }
@@ -997,6 +1278,7 @@ impl App {
         let rec = sized(record_bytes(v.nb, &ppc), &v.path.display().to_string())?;
         let limit = (MAX_CHUNK_BYTES / rec).max(1);
         let count = count.unwrap_or((CHUNK_BYTES / rec).max(1)).min(limit);
+        Self::load_fields(&v, &r.id)?;
         let buf = frames::encode_chunk(&v, start, count)?;
         let shown = count.min(v.len() - start);
         Ok(Reply::new(200, OCTET, buf)
@@ -1043,16 +1325,28 @@ impl App {
             if !ms.0.has(name) {
                 return Err(Stop(Reply::detail(404, format!("body {body}: no mesh"))));
             }
+            let size = ms.0.size(name).unwrap_or(u64::MAX);
+            on_time(&r.id)?;
             self.meshes
-                .member_bytes(&r.path, name, faces, || ms.0.read(name))
+                .member_bytes(&r.path, name, size, faces, || ms.0.read(name))
         } else {
             let mp = match sc.mesh_path(b) {
                 Some(mp) if mp.is_file() => mp,
                 _ => return Err(Stop(Reply::detail(404, format!("body {body}: no mesh")))),
             };
+            on_time(&r.id)?;
             self.meshes.mesh_bytes(&mp, &self.roots, faces)?
         };
-        let (buf, nf) = served.map_err(|e| Stop(Reply::detail(500, e.0)))?;
+        let (buf, nf) = served.map_err(|e| {
+            Stop(match e {
+                ServeError::Mesh(e) => Reply::detail(500, e.0),
+                // rung V.5: the decimation gate's refusals
+                ServeError::Busy(why, after) => {
+                    Reply::detail(503, why).header("retry-after", after.to_string())
+                }
+                ServeError::Overtime(why) => Reply::detail(503, why),
+            })
+        })?;
         Ok(Reply {
             status: 200,
             content_type: OCTET.into(),

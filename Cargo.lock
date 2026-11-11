@@ -560,6 +560,9 @@ dependencies = [
 [[package]]
 name = "involve-testkit"
 version = "0.2.0"
+dependencies = [
+ "involve-atomic",
+]
 
 [[package]]
 name = "involve-viewer"
@@ -567,6 +570,7 @@ version = "0.2.0"
 dependencies = [
  "flate2",
  "include_dir",
+ "involve-atomic",
  "involve-container",
  "involve-geom",
  "involve-scene",

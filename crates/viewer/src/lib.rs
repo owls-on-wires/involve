@@ -19,11 +19,13 @@
 //! - [`events`]: events.csv to JSON;
 //! - [`app`]: the endpoints, as a function from request to reply;
 //! - [`server`]: the HTTP layer; [`assets`]: the embedded app;
+//! - [`config`]: the bounds the server answers within (rung V.5);
 //! - [`hausdorff`]: measuring a decimation (tests and reports only);
 //! - [`py`]: the pieces of Python's text behaviour the answers carry.
 
 pub mod app;
 pub mod assets;
+pub mod config;
 pub mod decimate;
 pub mod events;
 pub mod frames;
