@@ -8,7 +8,9 @@
 //! - [`event`]: the event and its typed values, printed as Python prints
 //!   them;
 //! - [`check`]: the start checks (`start_checks`, `path_invalid`,
-//!   `guides_on_mesh`);
+//!   `guides_on_mesh`: since rung V.F of GOAL.md judged against the mesh's
+//!   own tessellation, with a coverage rule whose uncovered extents are
+//!   warnings);
 //! - [`guides`]: a guide's patch sampled as points (the check's input);
 //! - [`route`]: the route monitor, checked at every output frame.
 //!
@@ -26,6 +28,6 @@ pub mod event;
 pub mod guides;
 pub mod route;
 
-pub use check::{CheckError, Refusal, start_checks};
+pub use check::{CheckError, Checked, Refusal, start_checks};
 pub use event::{Event, Value};
 pub use route::RouteMonitor;

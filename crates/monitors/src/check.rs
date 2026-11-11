@@ -12,6 +12,17 @@
 //! so its verdict does not depend on the pose.  Distances in metres; a
 //! signed distance is positive outside the mesh.
 //!
+//! Rung V.F of GOAL.md changed `guides_on_mesh` from Python's rule (every
+//! sample within twice the scene's declared `mesh_deflection`, which
+//! refused every scene whose meshes are coarser than it declares: the
+//! reference set's level 5 scenes reference tessellations of sag 8 - 9 um
+//! and declare 0.5 um) to a judgement against the mesh the body references: the
+//! deflection derived from its own facets, the declared value a floor, and
+//! a coverage rule for a face that spans a notch or a hole of its part
+//! ([`guide_verdicts`] states the rule, GOAL.md's design record the
+//! numbers).  A passing guide with uncovered samples is a warning, never a
+//! refusal; the run's files do not carry it.
+//!
 //! Python caches a body's `guides_on_mesh` verdict beside its mesh
 //! (`.guides-<mesh>-<hash>.json`) because its queries cost minutes on a
 //! grooved drum.  The port computes the verdict each time, through the
@@ -19,6 +30,7 @@
 //! the same by construction, and a cache the Rust trusted would be one
 //! more thing to keep in step.
 
+use std::f64::consts::PI;
 use std::path::PathBuf;
 
 use involve_geom::mesh::MeshQuery;
@@ -28,7 +40,8 @@ use involve_scene::json::Json;
 use involve_tendon::interp::interp;
 
 use crate::event::{Event, Value};
-use crate::guides::{Code, compile, curvature_radius, sample};
+use crate::guides::{Code, Compiled, SampleError, compile, curvature_radius, sample};
+use involve_scene::guides::HUGE;
 
 /// Why the checks could not be made (Python raises there and the run
 /// never starts): a mesh missing or unreadable, a guide that cannot be
@@ -65,16 +78,29 @@ pub fn rotate_rows(q: [f64; 4], v: &[V3]) -> Vec<V3> {
     v.iter().map(|&x| add(x, scale(2.0, cross(u, add(cross(u, x), scale(w, x)))))).collect()
 }
 
-/// `check.start_checks(scene)`: the events of the first start check that
-/// finds any, and which check it was; none when the scene may start.
-pub fn start_checks(scene: &Scene) -> Result<Option<(Vec<Event>, Refusal)>, CheckError> {
+/// What the start checks found ([`start_checks`]).
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Checked {
+    /// The events of the first check that refuses the start, and which
+    /// check it was; none when the scene may start.
+    pub refusal: Option<(Vec<Event>, Refusal)>,
+    /// Findings that do not refuse a start (`guide_uncovered`: a guide
+    /// spanning a gap in its part, rung V.F).  A run prints them; they are
+    /// not written into its files, which are the physics' alone.
+    pub warnings: Vec<Event>,
+}
+
+/// `check.start_checks(scene)`: `path_invalid`, then `guides_on_mesh`;
+/// the events of the first that finds any refuse the start.  The
+/// warnings are `guides_on_mesh`'s (none when `path_invalid` refused).
+pub fn start_checks(scene: &Scene) -> Result<Checked, CheckError> {
     let ev = path_invalid(scene)?;
     if !ev.is_empty() {
-        return Ok(Some((ev, Refusal::PathInvalid)));
+        return Ok(Checked { refusal: Some((ev, Refusal::PathInvalid)), warnings: Vec::new() });
     }
-    let ev = guides_on_mesh(scene)?;
+    let (ev, warnings) = guides_on_mesh_warned(scene)?;
     if !ev.is_empty() {
-        return Ok(Some((ev, Refusal::GuideOffMesh)));
+        return Ok(Checked { refusal: Some((ev, Refusal::GuideOffMesh)), warnings });
     }
     if scene.design_check {
         return Err(CheckError(
@@ -85,7 +111,7 @@ pub fn start_checks(scene: &Scene) -> Result<Option<(Vec<Event>, Refusal)>, Chec
                 .into(),
         ));
     }
-    Ok(None)
+    Ok(Checked { refusal: None, warnings })
 }
 
 /// The particles the particle solver lays a cable as (`check.particles`):
@@ -279,171 +305,494 @@ fn np_max(a: f64, b: f64) -> f64 {
     involve_geom::num::np_maximum(a, b)
 }
 
-/// `check.guide_step(scene, G)`: a guide's sample spacing, the chord whose
-/// sag on its least radius of curvature is the mesh deflection,
-/// `sqrt(8 R delta)`, never coarser than the particle spacing.
-fn guide_step(spacing: f64, deflection: f64, g: &crate::guides::Compiled) -> f64 {
+/// A guide's sample spacing for a deflection `deflection`: the chord whose
+/// sag on the guide's least radius of curvature is that deflection,
+/// `sqrt(8 R deflection)`, never coarser than the particle spacing
+/// (`check.guide_step`; a flat guide is sampled at the particle spacing).
+fn guide_step(spacing: f64, deflection: f64, g: &Compiled) -> f64 {
     let r = curvature_radius(g);
     if r.is_finite() { py_min(spacing, (8.0 * r * deflection).powf(0.5)) } else { spacing }
 }
 
 /// `check.helix_along(scene, G)`: a helix's spacing along its groove, the
-/// chord whose sag on the helix's own radius is the mesh deflection, never
+/// chord whose sag on the helix's own radius is the deflection, never
 /// coarser than the particle spacing; None for any other guide.
-fn helix_along(spacing: f64, deflection: f64, g: &crate::guides::Compiled) -> Option<f64> {
+fn helix_along(spacing: f64, deflection: f64, g: &Compiled) -> Option<f64> {
     (g.code == Code::Helix).then(|| py_min(spacing, (8.0 * g.r * deflection).powf(0.5)))
 }
 
-/// `check._FacePoints`: points on every face of a mesh at a spacing, so
-/// that every point of a face is within `pad` of one of its points; a face
-/// is a candidate for a point at `reach` when one of its points is within
-/// `reach + pad` (cKDTree's `query_ball_point`, its squared distance summed
-/// in order against the squared radius).  The points are not stored: a
-/// face's are found by their index windows along its edges and over its
-/// grid, and made with the Python's arithmetic, so the candidate set is the
-/// Python's.
-struct FacePoints<'a> {
-    mq: &'a MeshQuery,
-    /// Each face's edge point counts (ab, bc, ca) and its grid's size (0:
-    /// none).
-    k: Vec<([usize; 3], usize)>,
-    pad: f64,
+/// How far (as a fraction) the radius a facet pair implies may differ from
+/// the guide's circle it is taken to tessellate.  A pair that tessellates
+/// a circle of radius r implies exactly r (its chord `h` and its turn
+/// `delta` satisfy `h = 2 r sin(delta / 2)`); 20 % leaves room for an
+/// uneven division and the STL's float32 vertices, and is far tighter than
+/// the factor a crease between unrelated faces lands at.
+const RADIUS_MATCH: f64 = 0.2;
+
+/// The largest turn between two facets that is still read as the
+/// tessellation of a curved surface (rad): a polygon turning more than 60
+/// degrees per side is a hexagon, not an approximation of its circle, so
+/// such a pair is a crease of the part (a face meeting a wall) whose
+/// "sag" says nothing about the tessellation.
+const MAX_TESSELLATION_TURN: f64 = PI / 3.0;
+
+/// One circle a guide's surface is made of, which a mesh tessellates by
+/// chords: a radius range (m) and whether the circle is about the guide's
+/// own axis (a revolution: its facets' normals keep their component along
+/// the axis from one facet to the next) or about a curve (a torus's or a
+/// groove's tube, whose facets turn about the tube's centre line).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Circle {
+    lo: f64,
+    hi: f64,
+    about_axis: bool,
 }
 
-impl<'a> FacePoints<'a> {
-    fn new(mq: &'a MeshQuery, step: f64) -> FacePoints<'a> {
-        let mut k = Vec::with_capacity(mq.tri.len());
-        let mut small_max: Option<f64> = None;
-        for t in &mq.tri {
-            let (a, b, c) = (t[0], t[1], t[2]);
-            let mut ks = [0usize; 3];
-            for (e, (p0, p1)) in [(a, b), (b, c), (c, a)].into_iter().enumerate() {
-                let l = norm(sub(p1, p0));
-                ks[e] = ((l / step).ceil() as i64).max(1) as usize;
-            }
-            let ea = norm(sub(b, c));
-            let eb = norm(sub(c, a));
-            let ec = norm(sub(a, b));
-            let area = 0.5 * norm(cross(sub(b, a), sub(c, a)));
-            let rin = 2.0 * area / involve_geom::num::np_maximum(ea + eb + ec, 1e-300);
-            let n = if rin > step {
-                // max(a[f], b[f], c[f]): Python's max, the first largest
-                let m = py_max(py_max(ea, eb), ec);
-                (m / step).ceil() as usize
-            } else {
-                small_max = Some(small_max.map_or(rin, |s| np_max(s, rin)));
-                0
-            };
-            k.push((ks, n));
+/// The circles of a guide's patch whose chords make its tessellation's
+/// sag (frames: the guide's own, `ax` its axis or normal): a cylinder's
+/// radius; a torus's tube and its revolution's radii; a groove's tube,
+/// its centre line's revolution and its crest; a plane annulus's bounding
+/// circles (the patch reaches the circles where its face meets a bore or a
+/// wall, and the mesh's boundary there is that wall's chords); a rim's
+/// hole and the cylinder it exits; none for a rectangle, whose plane and
+/// straight edges a mesh holds exactly.
+fn guide_circles(g: &Compiled) -> Vec<Circle> {
+    let mut out = Vec::new();
+    let mut push = |lo: f64, hi: f64, about_axis: bool| {
+        if lo > 0.0 && hi.is_finite() && hi < HUGE {
+            out.push(Circle { lo, hi, about_axis });
         }
-        let pad = py_max(small_max.unwrap_or(0.0), step) + step;
-        FacePoints { mq, k, pad }
+    };
+    match g.code {
+        Code::Cyl => push(g.r, g.r, true),
+        Code::Torus => {
+            push(g.rm, g.rm, false);
+            push(g.r - g.rm, g.r + g.rm, true);
+        }
+        Code::Helix => {
+            push(g.rm, g.rm, false);
+            push(g.r - g.rm, g.r + g.rm, true);
+            push(g.rin, g.rin, true);
+        }
+        Code::Annulus => {
+            push(g.rin, g.rin, true);
+            push(g.rout, g.rout, true);
+        }
+        Code::Rect => {}
+        Code::Rim => {
+            push(g.r, g.r, true);
+            if g.stype == 1 {
+                push(g.sr, g.sr, false);
+            }
+        }
+    }
+    out
+}
+
+/// Each vertex's faces (compressed rows: vertex v's are
+/// `faces[start[v]..start[v + 1]]`, in increasing order): a mesh's
+/// adjacency, from which a face's neighbours across its edges are found.
+struct VertexFaces {
+    start: Vec<usize>,
+    faces: Vec<u32>,
+}
+
+impl VertexFaces {
+    fn new(n_vertices: usize, faces: &[[u32; 3]]) -> VertexFaces {
+        let mut start = vec![0usize; n_vertices + 1];
+        for t in faces {
+            for &v in t {
+                start[v as usize + 1] += 1;
+            }
+        }
+        for i in 0..n_vertices {
+            start[i + 1] += start[i];
+        }
+        let mut fill = start.clone();
+        let mut out = vec![0u32; start[n_vertices]];
+        for (f, t) in faces.iter().enumerate() {
+            for &v in t {
+                out[fill[v as usize]] = f as u32;
+                fill[v as usize] += 1;
+            }
+        }
+        VertexFaces { start, faces: out }
     }
 
-    /// Whether some point of face f is within `rr` of p (`d^2 <= rr^2`).
-    fn within(&self, f: u32, p: V3, rr: f64) -> bool {
-        let t = &self.mq.tri[f as usize];
-        let r2 = rr * rr;
-        let close = |q: V3| {
-            let (dx, dy, dz) = (p[0] - q[0], p[1] - q[1], p[2] - q[2]);
-            ((0.0 + dx * dx) + dy * dy) + dz * dz <= r2
-        };
-        let (ks, n) = self.k[f as usize];
-        for (e, (p0, p1)) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])].into_iter().enumerate() {
-            let kk = ks[e];
-            let d = sub(p1, p0);
-            let l2 = dot(d, d);
-            // the window of indices whose points can be within rr: the projection's
-            // parameter +- rr / L, widened by two points for the rounding
-            let (lo, hi) = if l2 > 0.0 {
-                let tp = dot(sub(p, p0), d) / l2;
-                let w = rr / l2.sqrt();
-                let lo = ((tp - w) * kk as f64).floor() - 2.0;
-                let hi = ((tp + w) * kk as f64).ceil() + 2.0;
-                (lo.max(0.0), hi.min(kk as f64 - 1.0))
-            } else {
-                (0.0, kk as f64 - 1.0)
-            };
-            if lo > hi {
-                continue;
-            }
-            for j in lo as usize..=hi as usize {
-                let tj = j as f64 / kk as f64;
-                if close(add(p0, scale(tj, d))) {
-                    return true;
-                }
-            }
-        }
-        if n > 0 {
-            // the grid A + u (B - A) + v (C - A), u = j / n, v = i / n, u + v <= 1
-            let (a, e1, e2) = (t[0], sub(t[1], t[0]), sub(t[2], t[0]));
-            let (g11, g12, g22) = (dot(e1, e1), dot(e1, e2), dot(e2, e2));
-            let det = g11 * g22 - g12 * g12;
-            let w = sub(p, a);
-            let (r1, r2_) = (dot(w, e1), dot(w, e2));
-            let (u0, v0) = ((g22 * r1 - g12 * r2_) / det, (g11 * r2_ - g12 * r1) / det);
-            // the disc of radius rr in the plane, in (u, v): half-widths rr sqrt of the
-            // inverse Gram matrix's diagonal
-            let (du, dv) = (rr * (g22 / det).sqrt(), rr * (g11 / det).sqrt());
-            let nf = n as f64;
-            let ju = (((u0 - du) * nf).floor() - 2.0).max(0.0);
-            let jhi = (((u0 + du) * nf).ceil() + 2.0).min(nf);
-            let iv = (((v0 - dv) * nf).floor() - 2.0).max(0.0);
-            let ihi = (((v0 + dv) * nf).ceil() + 2.0).min(nf);
-            if det > 0.0 && ju <= jhi && iv <= ihi {
-                for i in iv as usize..=ihi as usize {
-                    let v = i as f64 / nf;
-                    for j in ju as usize..=jhi as usize {
-                        let u = j as f64 / nf;
-                        if u + v <= 1.0 && close(add(add(a, scale(u, e1)), scale(v, e2))) {
-                            return true;
-                        }
-                    }
-                }
-            } else if det <= 0.0 || det.is_nan() {
-                for i in 0..=n {
-                    let v = i as f64 / nf;
-                    for j in 0..=n {
-                        let u = j as f64 / nf;
-                        if u + v <= 1.0 && close(add(add(a, scale(u, e1)), scale(v, e2))) {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        false
-    }
-
-    /// The candidate faces of p at `reach`, in increasing order.
-    fn candidates(&self, p: V3, reach: f64) -> Vec<u32> {
-        let rr = reach + self.pad;
-        self.mq.faces_within(p, rr).into_iter().filter(|&f| self.within(f, p, rr)).collect()
+    fn of(&self, v: u32) -> &[u32] {
+        &self.faces[self.start[v as usize]..self.start[v as usize + 1]]
     }
 }
 
-/// `check.guides_on_mesh(scene)`: one `guide_off_mesh` event per guide not
-/// on its body's mesh.  Each guide's patch is sampled (at `guide_step`, a
-/// helix along its groove at `helix_along`) and every sample queried
-/// against the body's mesh in the body's frame: the mesh must be within
-/// twice the scene's `mesh_deflection` of every sample, and where the patch
-/// has a normal, the sample moved out along it by that tolerance must be
-/// outside the mesh.  The detail: the guide's index, name and kind, the
-/// worst sample's distance (the nearest candidate face's, which past the
-/// query's reach of ten tolerances is the candidates' nearest, not the
-/// mesh's: Python's candidate rule, reproduced) and where it is (body
-/// frame, rounded to the nanometre), how many samples there are, how many
-/// are off, how many face the wrong way, and the tolerance.
+/// A face's unit normal from its corners as wound (outward on a mesh that
+/// `MeshQuery` has oriented), and twice its area; NaN for a degenerate face.
+fn face_normal(t: &[V3; 3]) -> (V3, f64) {
+    let c = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+    let a2 = norm(c);
+    (scale(1.0 / a2, c), a2)
+}
+
+/// The chordal deflection of a mesh around a guide, derived from the
+/// mesh's own facets (m; 0 where no facet pair tessellates one of the
+/// guide's circles): over the faces the guide's samples are nearest
+/// to and every face sharing a vertex with one of them (the nearest point
+/// of a sample beside a face's boundary is on an edge or a vertex, and
+/// the faces across it are as near), every pair of faces across an edge
+/// that tessellates one of the guide's circles gives the sag of its
+/// chord, and the largest is the patch's deflection (the caller floors it
+/// at the scene's declared `mesh_deflection`).
+///
+/// A pair across an edge turning by `delta` (the angle between the two
+/// outward normals), the face `h` high over that edge, implies the circle
+/// `R = h / (2 sin(delta / 2))` and the sag `R (1 - cos(delta / 2))`
+/// (`2 R sin^2(delta / 4)`, which keeps its digits for a small turn): on
+/// a cylinder tessellated in strips, h is the chord between two
+/// generators and R is the cylinder's radius exactly.  The pair counts
+/// when R is within [`RADIUS_MATCH`] of one of the guide's circles
+/// ([`guide_circles`]), the turn is at most [`MAX_TESSELLATION_TURN`],
+/// and, for a circle about the guide's axis, both normals have the same
+/// component along the axis (within a quarter of the turn: a revolution
+/// keeps it, a crease between a face and a wall does not).  Any other pair
+/// is the part's own shape, not its tessellation, and is left out: leaving
+/// a pair out can only make the deflection smaller and the check stricter.
+fn facet_deflection(mq: &MeshQuery, vf: &VertexFaces, hit: &[u32], circles: &[Circle], ax: V3) -> f64 {
+    let mut faces: Vec<u32> = Vec::with_capacity(hit.len() * 12);
+    for &f in hit {
+        for &v in &mq.faces[f as usize] {
+            faces.extend_from_slice(vf.of(v));
+        }
+    }
+    faces.sort_unstable();
+    faces.dedup();
+    let mut d = 0.0;
+    if circles.is_empty() {
+        return d;
+    }
+    for &f in &faces {
+        let fi = f as usize;
+        let t = &mq.tri[fi];
+        let (nf, a2) = face_normal(t);
+        for e in 0..3 {
+            let (va, vb) = (mq.faces[fi][e], mq.faces[fi][(e + 1) % 3]);
+            let len = norm(sub(t[(e + 1) % 3], t[e]));
+            let h = a2 / len;
+            for &g in vf.of(va) {
+                if g == f || !mq.faces[g as usize].contains(&vb) {
+                    continue;
+                }
+                let (ng, _) = face_normal(&mq.tri[g as usize]);
+                let delta = norm(cross(nf, ng)).atan2(dot(nf, ng));
+                if !(delta > 0.0 && delta <= MAX_TESSELLATION_TURN && h.is_finite()) {
+                    continue;
+                }
+                let r = h / (2.0 * (delta / 2.0).sin());
+                let axial = (dot(nf, ax) - dot(ng, ax)).abs();
+                let matches = circles.iter().any(|c| {
+                    r >= (1.0 - RADIUS_MATCH) * c.lo
+                        && r <= (1.0 + RADIUS_MATCH) * c.hi
+                        && (!c.about_axis || axial <= 0.25 * delta)
+                });
+                if matches {
+                    let s = (delta / 4.0).sin();
+                    d = py_max(d, 2.0 * r * s * s);
+                }
+            }
+        }
+    }
+    d
+}
+
+/// The share of a guide's samples that must lie on its mesh (within twice
+/// the derived deflection) for the guide to pass (the owner's ruling of
+/// 2026-11-11, GOAL.md): a stop face or a land legitimately spans a notch,
+/// a hole or a chamfer of the part, and whether a cord can catch there is
+/// the design check's question, not the start check's.  Three 20 degree
+/// notches under a full-turn face are 17 % uncovered and pass; a guide
+/// moved off its mesh has no sample on it and is refused.  A choice,
+/// recorded there; a scene cannot lower it.
+pub const MIN_COVERAGE: f64 = 0.75;
+
+/// One guide judged against its body's mesh at one sampling.
+#[derive(Clone, Debug)]
+struct Judgement {
+    /// The samples (body frame).
+    x: Vec<V3>,
+    /// Each sample's signed distance to the mesh (m; positive outside the
+    /// part; NaN with no face).
+    sd: Vec<f64>,
+    /// Each sample's distance to the mesh (m; +inf with no face).
+    off: Vec<f64>,
+    /// Whether the sample, moved out along its patch's normal by the
+    /// tolerance, lands inside the part (the patch faces the wrong way).
+    wrong: Vec<bool>,
+    /// The facets' deflection ([`facet_deflection`]).
+    facets: f64,
+    /// It floored at the declared deflection: the deflection the
+    /// tolerance is twice.
+    deflection: f64,
+}
+
+impl Judgement {
+    /// The least sample distance (+inf with no sample).
+    fn least(&self) -> f64 {
+        self.off.iter().fold(f64::INFINITY, |m, &v| py_min(m, v))
+    }
+}
+
+/// Samples a guide at the step for `step_deflection` and queries every
+/// sample against the mesh: its exact nearest face (no reach: the
+/// distance reported is the mesh's, however far), the derived deflection
+/// over the faces hit, and the facing test at twice that deflection.
+fn judge(
+    mq: &MeshQuery,
+    vf: &VertexFaces,
+    g: &Compiled,
+    spacing: f64,
+    declared: f64,
+    step_deflection: f64,
+) -> Result<Judgement, SampleError> {
+    let (x, n) = sample(g, guide_step(spacing, step_deflection, g), helix_along(spacing, step_deflection, g))?;
+    let near: Vec<_> = x.iter().map(|&p| mq.nearest(p, f64::INFINITY)).collect();
+    let sd: Vec<f64> = near.iter().map(|q| if q.sd.is_finite() { q.sd } else { f64::NAN }).collect();
+    let off: Vec<f64> = sd.iter().map(|d| if d.is_finite() { d.abs() } else { f64::INFINITY }).collect();
+    let mut hit: Vec<u32> = near.iter().filter(|q| q.face >= 0).map(|q| q.face as u32).collect();
+    hit.sort_unstable();
+    hit.dedup();
+    let facets = facet_deflection(mq, vf, &hit, &guide_circles(g), g.ax);
+    let deflection = py_max(facets, declared);
+    let tol = 2.0 * deflection;
+    let wrong = n
+        .iter()
+        .enumerate()
+        .map(|(k, nk)| {
+            // (at a concave corner the moved sample stays on the wall: ~0)
+            nk.iter().all(|v| v.is_finite())
+                && off[k] <= tol
+                && mq.nearest(add(x[k], scale(2.0 * tol, *nk)), f64::INFINITY).sd < -tol
+        })
+        .collect();
+    Ok(Judgement { x, sd, off, wrong, facets, deflection })
+}
+
+/// Where a guide's uncovered samples are, as a person reads it: for a
+/// round guide (a cylinder, a torus, an annulus, a rim: their samples lie
+/// on circles about the guide's axis) the arcs of azimuth they span, in
+/// degrees from the guide's reference direction `e1` toward `e2`
+/// (right-handed about its axis), an arc being a run of the patch's
+/// sampled azimuths each with an uncovered sample; for a helix (whose turns
+/// share azimuths) and a rectangle, the share of the patch.
+fn uncovered_extent(g: &Compiled, x: &[V3], uncovered: &[bool]) -> String {
+    let n_unc = uncovered.iter().filter(|&&u| u).count();
+    let share = format!("{:.1} % of the patch", 100.0 * n_unc as f64 / x.len().max(1) as f64);
+    if !matches!(g.code, Code::Cyl | Code::Torus | Code::Annulus | Code::Rim) {
+        return share;
+    }
+    // each sample's azimuth, quantised to a microradian so that the samples
+    // of one angle (an annulus's rings, a cylinder's rows) share it whatever
+    // their rounding
+    let q = |p: V3| {
+        let d = sub(p, g.p);
+        let a = dot(d, g.e2).atan2(dot(d, g.e1));
+        let a = if a < 0.0 { a + 2.0 * PI } else { a };
+        (a * 1e6).round() as i64
+    };
+    let mut az: Vec<(i64, bool)> = x.iter().zip(uncovered).map(|(&p, &u)| (q(p), u)).collect();
+    az.sort_unstable();
+    // one entry per azimuth: uncovered when any of its samples is
+    let mut cols: Vec<(i64, bool)> = Vec::with_capacity(az.len());
+    for (a, u) in az {
+        match cols.last_mut() {
+            Some(last) if last.0 == a => last.1 |= u,
+            _ => cols.push((a, u)),
+        }
+    }
+    if g.aspan >= crate::guides::FULL && cols.iter().all(|c| c.1) {
+        return format!("the whole turn ({share})");
+    }
+    let mut runs: Vec<(i64, i64)> = Vec::new();
+    let mut open: Option<i64> = None;
+    for (k, &(a, u)) in cols.iter().enumerate() {
+        match (u, open) {
+            (true, None) => open = Some(a),
+            (false, Some(s)) => {
+                runs.push((s, cols[k - 1].0));
+                open = None;
+            }
+            _ => {}
+        }
+    }
+    if let (Some(s), Some(&(last, _))) = (open, cols.last()) {
+        runs.push((s, last));
+    }
+    // a full-turn patch's runs at 0 and 360 degrees are one arc across 0
+    let wraps = cols.first().is_some_and(|c| c.1) && cols.last().is_some_and(|c| c.1);
+    if g.aspan >= crate::guides::FULL
+        && runs.len() > 1
+        && wraps
+        && let (Some(first), Some(last)) = (runs.first().copied(), runs.pop())
+    {
+        runs[0] = (last.0, first.1);
+    }
+    let deg = |a: i64| a as f64 * 1e-6 * 180.0 / PI;
+    let arcs: Vec<String> = runs.iter().map(|&(s, e)| format!("{:.1}-{:.1} deg", deg(s), deg(e))).collect();
+    format!("{} ({share})", arcs.join(", "))
+}
+
+/// `guides_on_mesh(scene)` (rung V.F): one `guide_off_mesh` event per
+/// guide not on the mesh its body references, judged against that mesh's
+/// own tessellation (the rule is [`guide_verdicts`]').  The detail: the
+/// guide's index, name and kind, where the event points (body frame,
+/// rounded to the nanometre; [`GuideVerdict::at`]) and that sample's
+/// distance, the least distance, how many samples there are, how many are
+/// on the mesh, how many are inside the part beyond the tolerance, how
+/// many face the wrong way, the derived deflection and the tolerance
+/// (twice it).
 pub fn guides_on_mesh(scene: &Scene) -> Result<Vec<Event>, CheckError> {
+    Ok(guides_on_mesh_warned(scene)?.0)
+}
+
+/// [`guides_on_mesh`]'s refusals, and its warnings: one `guide_uncovered`
+/// event per guide that passes with samples off its mesh (a notch, a hole
+/// or a chamfer the patch spans), naming the guide, how many samples are
+/// uncovered and where ([`uncovered_extent`]).  A warning never refuses a
+/// start.
+pub fn guides_on_mesh_warned(scene: &Scene) -> Result<(Vec<Event>, Vec<Event>), CheckError> {
+    let (mut refused, mut warned) = (Vec::new(), Vec::new());
+    for v in guide_verdicts(scene)? {
+        let head = |v: &GuideVerdict| -> Vec<(String, Value)> {
+            vec![
+                ("guide".into(), Value::Int(v.guide as i64)),
+                ("name".into(), v.name.clone().map_or(Value::None, Value::Str)),
+                ("kind".into(), Value::Str(v.kind.clone())),
+            ]
+        };
+        if !v.on_mesh {
+            let mut detail = head(&v);
+            detail.extend([
+                ("distance".into(), Value::Float(v.distance)),
+                ("at".into(), Value::Floats(v.at.map(round9).to_vec())),
+                ("least".into(), Value::Float(v.least)),
+                ("samples".into(), Value::Int(v.samples as i64)),
+                ("samples_on".into(), Value::Int(v.samples_on as i64)),
+                ("samples_inside".into(), Value::Int(v.samples_inside as i64)),
+                ("facing_wrong".into(), Value::Int(v.facing_wrong as i64)),
+                ("deflection".into(), Value::Float(v.deflection)),
+                ("tolerance".into(), Value::Float(v.tolerance)),
+            ]);
+            refused.push(Event {
+                t: 0.0,
+                monitor: "guide_off_mesh".into(),
+                cable: None,
+                body: Some(v.body.clone()),
+                detail,
+            });
+        } else if let Some(extent) = &v.uncovered {
+            let mut detail = head(&v);
+            detail.extend([
+                ("uncovered".into(), Value::Int((v.samples - v.samples_on) as i64)),
+                ("samples".into(), Value::Int(v.samples as i64)),
+                ("where".into(), Value::Str(extent.clone())),
+                ("tolerance".into(), Value::Float(v.tolerance)),
+            ]);
+            warned.push(Event {
+                t: 0.0,
+                monitor: "guide_uncovered".into(),
+                cable: None,
+                body: Some(v.body.clone()),
+                detail,
+            });
+        }
+    }
+    Ok((refused, warned))
+}
+
+/// One guide's verdict from [`guide_verdicts`] (distances in metres, the
+/// body's frame).
+#[derive(Clone, Debug, PartialEq)]
+pub struct GuideVerdict {
+    /// The body.
+    pub body: String,
+    /// The guide's index in the body's list.
+    pub guide: usize,
+    /// The guide's name, if it has one.
+    pub name: Option<String>,
+    /// The guide's kind as the scene writes it.
+    pub kind: String,
+    /// How many samples were judged (the dense resampling's, when made).
+    pub samples: usize,
+    /// How many are on the mesh: within the tolerance of it.
+    pub samples_on: usize,
+    /// How many are inside the part by more than the tolerance (material
+    /// in front of the guide: a cord there would meet it first).
+    pub samples_inside: usize,
+    /// The least sample distance to the mesh (+inf with no face).
+    pub least: f64,
+    /// The greatest (+inf with no face).
+    pub worst: f64,
+    /// Where a refusal points: the deepest sample inside the part when one
+    /// is beyond the tolerance, else the farthest sample when too few are
+    /// on the mesh or none touches it, else the first sample facing the
+    /// wrong way.
+    pub at: V3,
+    /// That sample's distance to the mesh.
+    pub distance: f64,
+    /// Samples facing the wrong way.
+    pub facing_wrong: usize,
+    /// The largest chordal sag of the facet pairs around the guide that
+    /// tessellate one of its circles (0 when none does: a flat patch with
+    /// straight edges, or a mesh finer than its sampling can see).
+    pub facets: f64,
+    /// The deflection derived from the mesh's facets around the guide:
+    /// `facets` floored at the scene's declared `mesh_deflection`.
+    pub deflection: f64,
+    /// Twice the derived deflection: the reach of "on the mesh" (the least
+    /// distance is held within twice the declared deflection).
+    pub tolerance: f64,
+    /// Where the samples off the mesh (outside the part) are, when some are
+    /// ([`uncovered_extent`]).
+    pub uncovered: Option<String>,
+    /// Whether the guide passes.
+    pub on_mesh: bool,
+}
+
+/// Every guide of the scene judged against the mesh its body references,
+/// in the scene's order (bodies, then guides).  Each guide's patch is
+/// sampled and every sample's exact signed distance to the mesh found
+/// (body frame: guides and mesh file are both written there, so the
+/// verdict does not depend on the pose).  A tessellation's vertices lie on
+/// the true surface and its facets stray from it by at most its chordal
+/// deflection, so with D the deflection derived from the facets the
+/// samples are nearest to ([`facet_deflection`], floored at the scene's
+/// declared `mesh_deflection` d) a sample is ON the mesh within 2 D of
+/// it, and a guide passes when
+///
+/// - it touches the mesh: its LEAST sample distance is within 2 d (a guide
+///   moved off its face touches nowhere);
+/// - it is covered: at least [`MIN_COVERAGE`] of its samples are on;
+/// - nothing is in front of it: no sample is inside the part by more than
+///   2 D;
+/// - it faces the right way: where the patch has a normal, a sample moved
+///   out along it by twice the tolerance is not inside the part.
+///
+/// The samples off the mesh outside the part are the patch spanning a gap
+/// in the part, reported by [`guides_on_mesh_warned`] as a warning.
+///
+/// The sampling: the guide's step for d (`sqrt(8 R d)` on its least radius
+/// of curvature R, the particle spacing at most).  On a mesh coarser than
+/// declared (D > d) a curved patch's samples can all fall between the
+/// vertices, so a guide that touches nowhere at that step is sampled again
+/// at the step for `d^2 / (4 D)`: a sample then lies within half a step of
+/// a vertex row in each direction, where a chord of sag D is within d of
+/// its circle, so a guide truly on its mesh has a sample within 2 d of it.
+pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
     if !scene.bodies.iter().any(|b| !b.guides.is_empty()) {
         return Ok(Vec::new());
     }
-    let deflection = scene.mesh_deflection.ok_or_else(|| {
+    let declared = scene.mesh_deflection.ok_or_else(|| {
         CheckError("guides_on_mesh: the scene has guides but no mesh_deflection (Python: float(None))".into())
     })?;
-    let tol = 2.0 * deflection;
     let sp = scene.solver.spacing;
-    let mut events = Vec::new();
+    let mut out = Vec::new();
     for b in &scene.bodies {
         if b.guides.is_empty() {
             continue;
@@ -453,103 +802,73 @@ pub fn guides_on_mesh(scene: &Scene) -> Result<Vec<Event>, CheckError> {
             .ok_or_else(|| CheckError(format!("guides_on_mesh: body {} has guides but no mesh", b.name)))?;
         let m = load_mesh(&path)?;
         let mq = MeshQuery::from_arrays(&m.vertices, &m.faces);
-        // long faces (MeshQuery's candidate radius over the particle spacing): the
-        // candidates by points on the faces at twice the faces' median width (their shortest
-        // edge), so a sample's candidates are the few faces beside it
-        let fp = if mq.r_small > sp {
-            let short: Vec<f64> = mq
-                .tri
-                .iter()
-                .map(|t| {
-                    let l = [norm(sub(t[1], t[0])), norm(sub(t[2], t[1])), norm(sub(t[0], t[2]))];
-                    // np.min over the three: NaN wins
-                    l.iter().skip(1).fold(l[0], |m, &v| np_min(m, v))
-                })
-                .collect();
-            Some(FacePoints::new(&mq, 2.0 * median(&short)))
-        } else {
-            None
-        };
-        let reach = 10.0 * tol;
-        let sd_of = |x: V3| match &fp {
-            Some(fp) => mq.nearest_of(x, &fp.candidates(x, reach)).sd,
-            None => mq.nearest(x, reach).sd,
-        };
+        let vf = VertexFaces::new(mq.vertices.len(), &mq.faces);
         for (i, g) in b.guides.iter().enumerate() {
             let cg = compile(g);
-            let (x, n) = sample(&cg, guide_step(sp, deflection, &cg), helix_along(sp, deflection, &cg))
-                .map_err(|e| CheckError(format!("body {} guide {i}: {}", b.name, e.0)))?;
-            // the identity pose (Python's rotate_rows by (0, 0, 0, 1) plus the origin)
-            let xw: Vec<V3> = rotate_rows([0.0, 0.0, 0.0, 1.0], &x).into_iter().map(|p| add(p, [0.0; 3])).collect();
-            let off: Vec<f64> =
-                xw.iter().map(|&p| sd_of(p)).map(|d| if d.is_finite() { d.abs() } else { f64::INFINITY }).collect();
-            let mut wrong = vec![false; x.len()];
-            for (k, nk) in n.iter().enumerate() {
-                let has_n = nk.iter().all(|v| v.is_finite()) && off[k] <= tol;
-                if has_n {
-                    let nw = rotate_rows([0.0, 0.0, 0.0, 1.0], &[*nk])[0];
-                    let so = sd_of(add(xw[k], scale(2.0 * tol, nw)));
-                    // (at a concave corner it stays on the wall: ~0)
-                    wrong[k] = so < -tol;
-                }
+            let err = |e: SampleError| CheckError(format!("body {} guide {i}: {}", b.name, e.0));
+            let mut j = judge(&mq, &vf, &cg, sp, declared, declared).map_err(err)?;
+            if j.least() > 2.0 * declared && j.deflection > declared && curvature_radius(&cg).is_finite() {
+                let dense = declared * declared / (4.0 * j.deflection);
+                j = judge(&mq, &vf, &cg, sp, declared, dense).map_err(err)?;
             }
-            // np.argmax(np.where(np.isfinite(off), off, 1e300)): the first largest
+            let n = j.x.len();
+            let tol = 2.0 * j.deflection;
+            let least = j.least();
+            let on: Vec<bool> = j.off.iter().map(|&o| o <= tol).collect();
+            let inside: Vec<bool> = j.sd.iter().map(|&d| d < -tol).collect();
+            let uncovered: Vec<bool> = on.iter().zip(&inside).map(|(&o, &i)| !o && !i).collect();
+            let samples_on = on.iter().filter(|&&o| o).count();
+            let samples_inside = inside.iter().filter(|&&i| i).count();
+            // the first largest, an infinite distance counting as the largest
             let key = |v: f64| if v.is_finite() { v } else { 1e300 };
             let mut k = 0;
-            for j in 1..off.len() {
-                if key(off[j]) > key(off[k]) {
-                    k = j;
+            for q in 1..n {
+                if key(j.off[q]) > key(j.off[k]) {
+                    k = q;
                 }
             }
-            let any_wrong = wrong.iter().any(|&w| w);
-            if off.is_empty() || (off[k] <= tol && !any_wrong) {
-                continue;
-            }
-            let j = if off[k] <= tol && any_wrong { wrong.iter().position(|&w| w).expect("a wrong sample") } else { k };
-            let at = x[j].map(round9);
-            events.push(Event {
-                t: 0.0,
-                monitor: "guide_off_mesh".into(),
-                cable: None,
-                body: Some(b.name.clone()),
-                detail: vec![
-                    ("guide".into(), Value::Int(i as i64)),
-                    ("name".into(), g.name.clone().map_or(Value::None, Value::Str)),
-                    ("kind".into(), Value::Str(g.kind().into())),
-                    ("worst".into(), Value::Float(off[k])),
-                    ("at".into(), Value::Floats(at.to_vec())),
-                    ("samples".into(), Value::Int(x.len() as i64)),
-                    ("samples_off".into(), Value::Int(off.iter().filter(|&&o| o > tol).count() as i64)),
-                    ("facing_wrong".into(), Value::Int(wrong.iter().filter(|&&w| w).count() as i64)),
-                    ("tolerance".into(), Value::Float(tol)),
-                ],
+            let worst = j.off.get(k).copied().unwrap_or(0.0);
+            let touches = least <= 2.0 * declared;
+            let covered = samples_on as f64 >= MIN_COVERAGE * n as f64;
+            let any_wrong = j.wrong.iter().any(|&w| w);
+            let on_mesh = n == 0 || (touches && covered && samples_inside == 0 && !any_wrong);
+            let w = if samples_inside > 0 {
+                // the deepest: the first least signed distance
+                let mut d = 0;
+                for q in 1..n {
+                    if j.sd[q] < j.sd[d] || j.sd[d].is_nan() {
+                        d = q;
+                    }
+                }
+                d
+            } else if (!touches || !covered) || !any_wrong {
+                k
+            } else {
+                j.wrong.iter().position(|&w| w).unwrap_or(k)
+            };
+            let any_uncovered = uncovered.iter().any(|&u| u);
+            out.push(GuideVerdict {
+                body: b.name.clone(),
+                guide: i,
+                name: g.name.clone(),
+                kind: g.kind().into(),
+                samples: n,
+                samples_on,
+                samples_inside,
+                least,
+                worst,
+                at: j.x.get(w).copied().unwrap_or([f64::NAN; 3]),
+                distance: j.off.get(w).copied().unwrap_or(0.0),
+                facing_wrong: j.wrong.iter().filter(|&&w| w).count(),
+                facets: j.facets,
+                deflection: j.deflection,
+                tolerance: tol,
+                uncovered: any_uncovered.then(|| uncovered_extent(&cg, &j.x, &uncovered)),
+                on_mesh,
             });
         }
     }
-    Ok(events)
-}
-
-/// `np.minimum` of two floats (NaN wins).
-fn np_min(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else if a <= b {
-        a
-    } else {
-        b
-    }
-}
-
-/// `np.median` (NaN if any is NaN; the mean of the middle two of an even
-/// count, `(a + b) / 2`).
-fn median(x: &[f64]) -> f64 {
-    if x.is_empty() || x.iter().any(|v| v.is_nan()) {
-        return f64::NAN;
-    }
-    let mut s = x.to_vec();
-    s.sort_by(f64::total_cmp);
-    let n = s.len();
-    if n % 2 == 1 { s[n / 2] } else { (s[n / 2 - 1] + s[n / 2]) / 2.0 }
+    Ok(out)
 }
 
 /// Python's `round(x, 9)`: the double nearest the decimal rounded to nine

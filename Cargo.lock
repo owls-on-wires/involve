@@ -457,6 +457,8 @@ name = "involve"
 version = "0.2.0"
 dependencies = [
  "involve-cli",
+ "involve-scene",
+ "involve-viewer",
 ]
 
 [[package]]

@@ -134,7 +134,7 @@ decision with new digests in the record, never a side effect.
 
 | Rung | Delivers | Pass |
 |---|---|---|
-| **V.F** | The mesh_deflection fix: `guides_on_mesh` judges a guide against the mesh the scene references, with a tolerance derived from that mesh's own tessellation (its chordal deflection from the guide's primitive, from facet size and dihedral angles), the scene's `mesh_deflection` a floor; a coverage rule (ruling of 2026-11-11 below) so a stop face or land may span a notch or hole in the part. `involve run` on mk2's scenes without `--no-check` | The derived deflection of the fine meshes is the declared 5e-7 (their raw facet sag, 2.3-2.9e-7, is recorded), of the coarse `t` meshes 8-9 µm; every L5 scene passes its start checks and runs without `--no-check` EXCEPT the two lock_shim variants, whose collar_top guides the exporter moves without moving the meshes (B 0.187 mm off: refused by construction, recorded, their runs keep `--no-check`); A's `top` guide passes with the coverage WARN naming its three 20° notches; a guide moved 0.1 mm off its mesh is refused on both a fine and a coarse mesh; `r4_broken` keeps its `route_through_body` refusal (its 37 boundary-sag guide events go, A's top stays as a WARN or a refusal as the rule says - recorded); the L5 arrays and events bit-identical to the golden set; the manifest's expected entries for the 20 passing runs updated with the record saying so |
+| **V.F** | The mesh_deflection fix: `guides_on_mesh` judges a guide against the mesh the scene references, with a tolerance derived from that mesh's own tessellation (its chordal deflection from the guide's primitive, from facet size and dihedral angles), the scene's `mesh_deflection` a floor; a coverage rule (ruling of 2026-11-11 below) so a stop face or land may span a notch or hole in the part. `involve run` on mk2's scenes without `--no-check` | The derived deflection of the fine meshes is the declared 5e-7 (their raw facet sag, 2.3-2.9e-7, is recorded), of the coarse `t` meshes 8-9 µm; every L5 scene passes its start checks and runs without `--no-check` EXCEPT the two lock_shim variants, whose collar_top guides the exporter moves without moving the meshes (B 0.187 mm off: refused by construction, recorded, their runs keep `--no-check`); A's `top` guide passes with the coverage WARN naming its three 20° notches; a guide moved 0.1 mm off its mesh is refused on both a fine and a coarse mesh; `r4_broken` keeps its `route_through_body` refusal (its 37 boundary-sag guide events go, A's top stays as a WARN or a refusal as the rule says - recorded); the L5 arrays and events bit-identical to the golden set; the manifest's expected entries for the 20 passing runs updated with the record saying so **Passed 2026-11-11** (commit in the record): fine meshes D = 5e-7 (raw sag 2.3-2.9e-7), coarse `t` meshes 8.78 µm (mk2) and 8.95 µm (r4) largest, 3.5-8.9 µm per guide; 20 L5 runs start without `--no-check`, their four files R.8's release digests to the byte; the lock_shim pair refused (27 events each); A's top warned (6 arcs, 18.4 % mk2 / 14.6 % r4); a 0.1 mm move refused on fine and coarse, out and in; `r4_broken` passes its checks and keeps `route_through_body`; 2 refusals in the set (was 25) |
 | **V.0** | Standalone (the folder stays inside the workspace repository for now - the owner ties it to its existing remote later; nothing in this rung depends on that): the web app's source at `ui/` with `ui/README.md`, `tools/build-app.sh` (`npm ci && npm run build`) and `build.rs` bundling `ui/dist`; `PROTOCOL.md` moved; `reference/` and the manifest; the smoke subset; the Python physics checks rewritten as Rust integration tests; the e2e tests under `@playwright/test` in `ui/`; LICENSE (Apache-2.0, the owner's choice of 2026-11-10); `rust-toolchain.toml`; CI on the four targets, a release with checksums on an `involve-v*` tag; CHANGELOG.md | `grep -r involve-py` over the repository finds nothing but history in CHANGELOG and this document; `cargo test --all` passes with `reference/` present and the smoke tier passes without it; the 72 physics assertions and the 7 e2e tests pass against the binary with the same numbers the Python tests asserted; CI green on all four targets (the first run of that workflow, so its failures are this rung's to fix); the golden digests unchanged |
 | **V.1** | `.iscene` (zip: `involve.json` magic member with the format version, `scene.json`, `meshes/`) and `.isim` (zip: the `.iscene` members, the four output files); `involve pack` / `unpack`; `run`, `check`, `serve` accept both and folders; `involve run x.iscene` writes `x.isim` beside it; `involve view FILE` serves and opens the browser; the viewer's index lists files and folders; a VS Code extension under `vscode/` registering a custom editor for `*.isim` and `*.iscene` that starts `involve serve` on demand and embeds the viewer, the way `serenity.visualize` opens `*.glb` in this workspace (`.vscode/settings.json`, `workbench.editorAssociations`) | A packed scene unpacks to the same bytes; a run from a folder and from its `.iscene` give identical outputs; the viewer's responses for a run are identical whether served from the folder or the `.isim` (except the run id); the extension installed in this workspace opens an `.isim` from the explorer and the owner confirms it; format versioning tested (a newer version refused by name); fuzzed in V.3 |
 | **V.2** | The style guide and the error policy. Google's Rust style guide (google.github.io/styleguide/rustguide.html) adopted: `rustfmt.toml` with its options (`max_width = 100`, `imports_granularity = Module`, `format_macro_matchers`, `hex_literal_case = Lower`; a nightly rustfmt for the check if the stable one ignores them) and the tree reformatted in one commit; clippy's `pedantic` group denied with each allow at its site and its reason, plus `wildcard_imports` and the lints the guide names; the guide's judgment rules (`Rc`/`Arc`, `dyn`, `impl Into`, `#[must_use]`, `#[non_exhaustive]`, iterator chains) as a review checklist in `CONTRIBUTING.md`. No panic reachable from input or I/O; a panic hook naming the bug, the version and where to report, exit 70; `unwrap_used` / `expect_used` denied outside tests with each allow justified at its site; every error names the file, the field or the request; exit codes documented in `--help` and tested (0, 1 run stopped, 2 refused, 64 usage, 70 bug, 74 I/O) | The ~90 unwrap/expect sites classified in the record (proven-unreachable with its reason, or converted); a test per exit code; the hook tested by a deliberate panic behind a hidden flag; every message in a test; the golden digests unchanged |
@@ -258,3 +258,138 @@ the exporter's shim while the meshes are not (B 0.187 mm off). Rulings:
    under it is a correct outcome.
 5. The row above is amended accordingly; the ladder restarts V.F with
    three fresh attempts.
+
+### V.F - the mesh_deflection fix, 2026-11-11 (attempt 1 of the restarted three)
+
+**Built.** `crates/monitors/src/check.rs`: `guide_verdicts` (public, one
+`GuideVerdict` per guide), `guides_on_mesh` (its refusals) and
+`guides_on_mesh_warned` (refusals and warnings); `start_checks` returns
+`Checked { refusal, warnings }` and the CLI prints each warning as
+`WARN guide_uncovered: ...` on stderr. Started from attempt 1's patch
+(`out/v1/V.F/vf-attempt1.patch`, ruling 1) and added the coverage rule
+(ruling 2). No crate added; `involve` gains workspace crates as
+dev-dependencies (`involve-scene` for the manifest, `involve-viewer`'s
+npz reader for array comparison).
+
+**The rule** (`guide_verdicts`' docs; frames: the body's own, signed
+distance positive outside the part):
+- *Derived deflection D* per guide (ruling 4): over the faces the samples
+  are nearest to and their vertex neighbours, every facet pair across an
+  edge that tessellates one of the guide's circles (implied radius
+  `h / (2 sin(delta/2))` within 20 % of a circle of the guide, turn at most
+  60°, for a circle about the guide's axis the normals' axial components
+  equal within delta/4) gives the sag `r (1 - cos(delta/2))`; D is the
+  largest, floored at the declared `mesh_deflection` d.
+- *On*: a sample within 2 D of the mesh. A guide passes when its least
+  sample distance is within 2 d (vertices lie on the true surface), at
+  least `MIN_COVERAGE` = 3/4 of its samples are on, no sample is inside the
+  part by more than 2 D, and no sample faces the wrong way (the facing test
+  as before). The samples off the mesh outside the part are a
+  `guide_uncovered` warning: guide, body, count and where (arcs in degrees
+  from the guide's `ref` about its axis for a cylinder, torus, annulus or
+  rim; the share of the patch for a helix or rectangle).
+- *Sampling rule*: the guide's step for d (`sqrt(8 R d)`, the particle
+  spacing at most). When nothing touches at that step and D > d, the guide
+  is resampled at the step for `d^2 / (4 D)`: every sample is then within
+  half a step of a vertex row, where a chord of sag D is within d of its
+  circle, so a guide on its mesh has a sample within 2 d.
+- *Warnings are not written into the run's files*: events.csv and
+  summary.md are the physics' and stay the golden bytes (rule 1); they go
+  to stderr of `run` and `check`. Open for V.4 / V.7: whether a run's
+  summary should list them (a format change, the owner's).
+
+**Measured** (scratch probe `out/v1/V.F/probe`, logs `l5.txt`,
+`fine_all.txt`, `moved/probe.txt`; fine meshes found by their facet sag,
+no name in code):
+- *Fine meshes* (the design check's, `radiant-strike-mk2/output/involve/*`:
+  design_mk2_f0, r4's G1_r4_f0.5_fairleads, r4_extend_f0_1_g,
+  ABC3_tackle_None_g_laid): raw facet sag per body 2.33e-7 - 2.88e-7 (mk2's
+  drum 4.79e-7), so D = 5.0e-7 = the declared value on every guide. r4's
+  fine drum's helix facets: 1.159e-5 (G1 fairleads) and 2.69e-6 (extend),
+  judged at their own D; every guide there passes (452 + 305 + 301 + 240
+  guides, 0 refused). r4_extend_f0_1_g, which Python refused (6 drum
+  grooves), passes with 6 warnings (1.2 - 2.5 % of each groove, the runouts).
+  check_oracle.rs now asserts Involve refuses no guide Python's stricter
+  rule passed.
+- *Coarse `t` meshes* (the L5 and T2 scenes): D per guide 3.5e-6 - 8.87e-6,
+  largest facet sag 8.78e-6 (mk2) and 8.95e-6 (r4). That explains R.5's
+  refusals: their worst samples, 1.1 - 8.75 µm, are this sag against a
+  1 µm tolerance. R.5's 0.58 mm (A's `top`, worst 5.789e-4 m) is not sag:
+  it is the depth under the face where it spans the part's gaps - the
+  coverage rule's case.
+- *A's `top`* (full-turn annulus): 771 / 945 samples on (mk2, 18.4 %
+  uncovered), 807 / 945 (r4, 14.6 %); the warning names six arcs: three
+  notches (mk2 9.5-30.5°, 129.5-150.5°, 249.5-270.5°, 21° each; r4 13.4°
+  each) and three 3.8° arcs centred on 0°, 120°, 240° (A's cord holes,
+  `A_top_hole` in the exporter's roles). It passes with the warning.
+- *L5*: 20 of 22 runs pass their start checks (0.02 - 0.03 s each, release)
+  and run WITHOUT `--no-check` (`out/v1/V.F/l5_runs.py`, `l5_runs.txt`):
+  "SUMMARY: 20 ran without --no-check, files equal to R.8's digests; 2
+  refused as ruled; 6 with tendon.npz arrays = Python's to the bit
+  ['push_mu0', 'stroke', 'sweep_mu0.07', 'sweep_mu0.08', 'sweep_mu0.09',
+  'sweep_mu0.1']; 640 npz members checked; fail=0" - each run's
+  tendon.npz, trajectory.npz and events.csv are the sha256 R.8's release
+  binary wrote with `--no-check` (`involve-py/out/rust/R.8/digests-rel.json`,
+  summary.md with its times masked too), so passing the checks moves no
+  byte; against the Python reference the same 6 (+ stroke_lock_shim, now
+  refused) are to the bit as R.6 recorded, the rest within R.6's tolerance.
+- *The lock_shim pair* (ruling 3): refused, 27 `guide_off_mesh` events
+  each (was 63): B's 9 collar_top guides 0.187 mm INSIDE B (samples_inside
+  63 of 99 etc.), D's, E's and F's 6 each 0.048 / 0.072 / 0.077 mm off
+  outside (a third of the samples on: the ring that stays on the bore
+  wall). Their runs keep `--no-check`; `refusals_equal_the_reference`
+  expects exactly these two.
+- *r4_broken*: was 38 events (37 boundary-sag guides + A's `top`); now its
+  start checks pass with A's `top` warned (14.6 %), the run starts without
+  `--no-check`, and its events.csv is the reference's to the byte: the
+  `route_through_body` (BD_0/C, segment 1, depth 0.35 mm) stays. Right:
+  the 37 were the tessellation, A's top is the part's holes and notches,
+  and the broken route is the run's to find. r4_stroke likewise passes.
+- *A guide moved 0.1 mm off*: refused on both meshes, out and in. Coarse
+  (L5/stroke, A's first land_bottom along its normal; Rust test
+  `a_guide_moved_off_its_mesh_is_refused`): out 41/123 on, in 45/123 on
+  with 78 inside - the land's inner ring stays on its bore wall, so it is
+  the coverage rule that refuses. Fine (design_mk2_f0's A, scratch
+  `moved/`): cylinder `outside` +0.1 mm 0/8272 on, -0.1 mm 7282 inside;
+  land_bottom out 41/123 on, in 78 inside; unmoved both pass. Synthetic
+  (`crates/monitors/tests/deflection.rs`, a cylinder of 421 / 75 sides,
+  sag 2.51e-7 / 7.89e-6): derived facets 2.5077e-7 / 7.8947e-6, D 5e-7 /
+  7.89e-6; every move refused on both; a face overhanging its part by
+  0.1 R warns (15.4 %), by 0.5 R refuses (40 %).
+
+**Bookkeeping** (data, as the row says; Python ran no engine):
+`involve-py/tests/reference_manifest.json` (sha256 9bb7ee9f... ->
+7bf6c5a0...): the 20 passing L5 runs lost `check/` (40 files, backed up in
+`out/v1/V.F/old_check/`) and their `sets` entry says "passed (Involve rung
+V.F ...)"; the lock_shim runs' `check/events.csv` (both
+35b25c516646479eefc84e019ea970752eb9437460b7e13b845ee3acb0db1744, 6703 B)
+and `check/summary.md` (push c7da77372cbba5ef29f5683c995a34976dd7f4dd7d76bbfe3ce9fc7ebd53678d,
+stroke a6d0423e6208ad12db9017edfe7dc7724fe618552dca3889ecbe9483d80f8997)
+are Involve's refusal; T2's two `sets` entries say they pass now, their
+`check/` and V/runs/mk2_cycle's kept as the Python rule's history (the
+row names L5's files only; V.0 decides when it moves the set); a
+`bookkeeping` note in the manifest. Every run output (the npz files,
+events.csv, summary.md) is unchanged. Golden check
+(`out/v1/V.F/golden_check.py`, the freeze's content rule):
+"608 files, 608 in the manifest, 608 equal, 0 problems". (Found: 26
+summary.md files' raw sha256 differ from the manifest while their content
+digests match - a later `--verify` rewrote them with other wall times; the
+check compares content for summaries, as the freeze defines.)
+
+**Tests**: `crates/monitors/tests/deflection.rs` (3, new);
+`crates/involve/tests/outputs.rs`: `refusals_equal_the_reference`
+rewritten (the 2 refusals), `start_checks_pass_where_the_manifest_says`
+(60 runs: 58 pass, 25 with A's top warned), `checked_runs_are_the_unchecked_bytes`
+(r4_broken, r4_stroke, push_mu0, stroke: with and without `--no-check`
+the same bytes, arrays the reference's), `a_guide_moved_off_its_mesh_is_refused`;
+`crates/monitors/tests/check_oracle.rs` (the subset property).
+
+**Gate** (`out/v1/V.F/gate.txt`): `cargo fmt --all --check` clean,
+`cargo clippy --all-targets -- -D warnings` clean, `cargo test --all` with
+the reference set present, every suite "ok" (outputs 7 passed, deflection
+3, check_oracle 1, v_reference 1 in 240 s, ...), 334 s wall - within the
+20 min budget; the L5 sweep and golden check re-run on the final build
+(`l5_runs_final.txt`, the summary and "608 equal, 0 problems" above).
+
+**Open**: the warning's place in a run's files (above); the lock_shim fix
+is mk2's exporter's (a shim body or mesh), for the owner.

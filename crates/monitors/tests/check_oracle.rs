@@ -1,9 +1,11 @@
 //! The start checks against Python's own answers on workspace scenes with
 //! every guide kind and particle cables (`involve-py/tools/check_oracle.py`;
-//! the reference set's refusals are all `face` guides): `path_invalid`'s and
-//! `guides_on_mesh`'s events.csv text equal to the byte, every guide's
-//! samples and every particle cable's particles equal to the bit (a
-//! position-weighted sum of their float64 bit patterns).
+//! the reference set's refusals are all `face` guides): `path_invalid`'s
+//! events.csv text equal to the byte, every guide's samples and every
+//! particle cable's particles equal to the bit (a position-weighted sum of
+//! their float64 bit patterns), and - since rung V.F of GOAL.md changed the
+//! rule - no guide refused by `guides_on_mesh` that Python's stricter rule
+//! passed.
 //!
 //! The oracle is git-ignored (involve-py/out/rust/check-oracle; the
 //! INVOLVE_CHECK_ORACLE variable points elsewhere).  Missing, the test fails
@@ -13,7 +15,7 @@
 
 use std::path::PathBuf;
 
-use involve_monitors::check::{guides_on_mesh, particles, path_invalid};
+use involve_monitors::check::{guides_on_mesh_warned, particles, path_invalid};
 use involve_monitors::guides::{compile, curvature_radius, sample};
 use involve_output::events::events_csv;
 use involve_scene::Scene;
@@ -118,17 +120,45 @@ fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
         // in the body frame, are the base scene's
         match e.get("guides_on_mesh").and_then(Json::as_str) {
             Some(want) => {
+                // rung V.F (GOAL.md): guides_on_mesh judges a guide against its own mesh's
+                // tessellation (a derived deflection D >= the declared d, and a coverage rule),
+                // where Python held every sample within 2 d.  Python's verdicts are no longer the
+                // answer, but they bound it: a guide Python passed has every sample within
+                // 2 d <= 2 D, so it is on, covered and touching under the new rule too - Involve
+                // refuses no guide Python passed.  Where Python refused, the new verdict is
+                // printed (r4's fine drum: its helix facets' own D, the owner's ruling 4).
                 let t0 = std::time::Instant::now();
-                let go = guides_on_mesh(&sc).unwrap();
+                let (go, warned) = guides_on_mesh_warned(&sc).unwrap();
                 let t_go = t0.elapsed().as_secs_f64();
-                assert_eq!(events_csv(&go), want, "{path}: guides_on_mesh");
+                let refused_by_python: Vec<(String, String)> = want
+                    .lines()
+                    .skip(1)
+                    .map(|l| {
+                        let f: Vec<&str> = l.splitn(4, ',').collect();
+                        let guide = f[3].trim_matches('"').split(' ').next().unwrap_or("").to_string();
+                        (f[2].to_string(), guide)
+                    })
+                    .collect();
+                for ev in &go {
+                    let key = (ev.place(), format!("guide={}", ev.get("guide").map(|v| v.text()).unwrap_or_default()));
+                    assert!(
+                        refused_by_python.contains(&key),
+                        "{path}: Involve refuses {key:?}, which Python's stricter rule passed: {}",
+                        ev.values()
+                    );
+                }
                 println!(
-                    "{path}: path_invalid {} events in {t_pi:.2} s (Python {py_pi:.1} s), guides_on_mesh {} events \
-                     in {t_go:.2} s (Python {:.1} s)",
+                    "{path}: path_invalid {} events in {t_pi:.2} s (Python {py_pi:.1} s), guides_on_mesh {} refused \
+                     ({} by Python's rule), {} warned, in {t_go:.2} s (Python {:.1} s)",
                     pi.len(),
                     go.len(),
+                    refused_by_python.len(),
+                    warned.len(),
                     py.get("guides_on_mesh").and_then(Json::as_f64).unwrap()
                 );
+                for w in &warned {
+                    println!("  WARN {} {}", w.place(), w.values());
+                }
                 n_events += go.len();
             }
             None => println!("{path}: path_invalid {} events in {t_pi:.2} s (Python {py_pi:.1} s)", pi.len()),

@@ -16,6 +16,12 @@ path = "src/main.rs"
 [dependencies]
 involve-cli.workspace = true
 
+[dev-dependencies]
+# The integration tests read the reference manifest (the scene crate's JSON)
+# and compare npz arrays (the viewer's npz reader): workspace crates only.
+involve-scene.workspace = true
+involve-viewer.workspace = true
+
 [features]
 default = ["gpu"]
 # The GPU probe (involve-cli's `gpu`, wgpu).  The static Linux release
