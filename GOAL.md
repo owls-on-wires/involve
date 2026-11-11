@@ -137,7 +137,7 @@ decision with new digests in the record, never a side effect.
 | **V.F** | The mesh_deflection fix: `guides_on_mesh` judges a guide against the mesh the scene references, with a tolerance derived from that mesh's own tessellation (its chordal deflection from the guide's primitive, from facet size and dihedral angles), the scene's `mesh_deflection` a floor; a coverage rule (ruling of 2026-11-11 below) so a stop face or land may span a notch or hole in the part. `involve run` on mk2's scenes without `--no-check` | The derived deflection of the fine meshes is the declared 5e-7 (their raw facet sag, 2.3-2.9e-7, is recorded), of the coarse `t` meshes 8-9 µm; every L5 scene passes its start checks and runs without `--no-check` EXCEPT the two lock_shim variants, whose collar_top guides the exporter moves without moving the meshes (B 0.187 mm off: refused by construction, recorded, their runs keep `--no-check`); A's `top` guide passes with the coverage WARN naming its three 20° notches; a guide moved 0.1 mm off its mesh is refused on both a fine and a coarse mesh; `r4_broken` keeps its `route_through_body` refusal (its 37 boundary-sag guide events go, A's top stays as a WARN or a refusal as the rule says - recorded); the L5 arrays and events bit-identical to the golden set; the manifest's expected entries for the 20 passing runs updated with the record saying so **Passed 2026-11-11** (2e620bf): fine meshes D = 5e-7 (raw sag 2.3-2.9e-7), coarse `t` meshes 8.78 µm (mk2) and 8.95 µm (r4) largest, 3.5-8.9 µm per guide; 20 L5 runs start without `--no-check`, their four files R.8's release digests to the byte; the lock_shim pair refused (27 events each); A's top warned (6 arcs, 18.4 % mk2 / 14.6 % r4); a 0.1 mm move refused on fine and coarse, out and in; `r4_broken` passes its checks and keeps `route_through_body`; 2 refusals in the set (was 25) |
 | **V.0** | Standalone (the folder stays inside the workspace repository for now - the owner ties it to its existing remote later; nothing in this rung depends on that): the web app's source at `ui/` with `ui/README.md`, `tools/build-app.sh` (`npm ci && npm run build`) and `build.rs` bundling `ui/dist`; `PROTOCOL.md` moved; `reference/` and the manifest; the smoke subset; the Python physics checks rewritten as Rust integration tests; the e2e tests under `@playwright/test` in `ui/`; LICENSE (Apache-2.0, the owner's choice of 2026-11-10); `rust-toolchain.toml`; CI on the four targets, a release with checksums on an `involve-v*` tag; CHANGELOG.md | `grep -r involve-py` over the repository finds nothing but history in CHANGELOG and this document; `cargo test --all` passes with `reference/` present and the smoke tier passes without it; the 72 physics assertions and the 22 e2e and server tests pass against the binary with the same numbers the Python tests asserted; CI green on all four targets (the first run of that workflow, so its failures are this rung's to fix); the golden digests unchanged **Passed 2026-11-11** (60003f5): `grep -r involve-py` finds CHANGELOG.md, this document and one README sentence; the full tier 558 s, every suite ok (level_t 30, level_5 42, v_reference 1 in 397 s, reference_set, smoke); the fast tier passes with `reference/` moved away; the reference set the manifest's (2120 files); ui/e2e 22 passed (7 page, 15 server); CI written and linted, not run (no remote yet: Risks, owner ruling 2026-11-10); golden unchanged |
 | **V.1** | `.iscene` (zip: `involve.json` magic member with the format version, `scene.json`, `meshes/`) and `.isim` (zip: the `.iscene` members, the four output files); `involve pack` / `unpack`; `run`, `check`, `serve` accept both and folders; `involve run x.iscene` writes `x.isim` beside it; `involve view FILE` serves and opens the browser; the viewer's index lists files and folders; a VS Code extension under `vscode/` registering a custom editor for `*.isim` and `*.iscene` that starts `involve serve` on demand and embeds the viewer, the way `serenity.visualize` opens `*.glb` in this workspace (`.vscode/settings.json`, `workbench.editorAssociations`) | A packed scene unpacks to the same bytes; a run from a folder and from its `.iscene` give identical outputs; the viewer's responses for a run are identical whether served from the folder or the `.isim` (except the run id); the VS Code extension is best effort (owner, 2026-11-11: not needed for the goal) - whatever is built is committed under `vscode/` with its README saying what works and what does not, and neither its installation nor the owner's confirmation is a pass criterion; format versioning tested (a newer version refused by name); fuzzed in V.3 **Passed 2026-11-11** (811c238, workspace edc26df): a packed scene unpacks to the same bytes and packs again to the same file; the six smoke runs from their `.iscene` equal the folder runs byte for byte but where the scene's file is named (summary title and `scene:` line, the npz meta's `scene`); the viewer's responses for T1 stop, T1 faults, T2 r4_broken (fast tier) and V faults, V mk2_cycle (full tier) equal from the folder and the `.isim` but for the id; a version 2 manifest refused naming the file, the version and this involve's; the full tier 339 s, 180 tests, every suite ok; ui/e2e 23 passed; the extension opens an `.isim` and an `.iscene` from code-server's explorer and draws them (its e2e, 19 s); golden unchanged |
-| **V.2** | The golden digests (ruling of 2026-11-11 below): `tests/golden_digests.json` with the binary's own sha256 of every output file of the 58 golden runs (summary.md with its times masked, the scene path out of the npz meta), and a full-tier test that runs all 58 and compares - the gate's "no byte moved" check from here on. Then the style guide and the error policy. Google's Rust style guide (google.github.io/styleguide/rustguide.html) adopted: `rustfmt.toml` with its options (`max_width = 100`, `imports_granularity = Module`, `format_macro_matchers`, `hex_literal_case = Lower`; a nightly rustfmt for the check if the stable one ignores them) and the tree reformatted in one commit; clippy's `pedantic` group denied with each allow at its site and its reason, plus `wildcard_imports` and the lints the guide names; the guide's judgment rules (`Rc`/`Arc`, `dyn`, `impl Into`, `#[must_use]`, `#[non_exhaustive]`, iterator chains) as a review checklist in `CONTRIBUTING.md`. No panic reachable from input or I/O; a panic hook naming the bug, the version and where to report, exit 70; `unwrap_used` / `expect_used` denied outside tests with each allow justified at its site; every error names the file, the field or the request; exit codes documented in `--help` and tested (0, 1 run stopped, 2 refused, 64 usage, 70 bug, 74 I/O) | The ~90 unwrap/expect sites classified in the record (proven-unreachable with its reason, or converted); a test per exit code; the hook tested by a deliberate panic behind a hidden flag; every message in a test; the golden digests unchanged. **Passed 2026-11-11** (ae3edd1 digests, fa03d4d nightly rustfmt, 00a7ef8 reformat, 9096374 lints, 0fd1260 exit codes and hook): golden 58 runs, 232 files, 0 moved; fmt and clippy (pedantic, both feature sets) clean; every unwrap/expect/panic/unreachable site classified below; exit_codes.rs one test per status (0, 1, 2, 64, 65, 70, 74) and the viewer boundary; the full tier 318 s, 189 tests, every suite ok |
+| **V.2** | The golden digests (ruling of 2026-11-11 below): `tests/golden_digests.json` with the binary's own sha256 of every output file of the 58 golden runs (summary.md with its times masked, the scene path out of the npz meta), and a full-tier test that runs all 58 and compares - the gate's "no byte moved" check from here on. Then the style guide and the error policy. Google's Rust style guide (google.github.io/styleguide/rustguide.html) adopted: `rustfmt.toml` with its options (`max_width = 100`, `imports_granularity = Module`, `format_macro_matchers`, `hex_literal_case = Lower`; a nightly rustfmt for the check if the stable one ignores them) and the tree reformatted in one commit; clippy's `pedantic` group denied with each allow at its site and its reason, plus `wildcard_imports` and the lints the guide names; the guide's judgment rules (`Rc`/`Arc`, `dyn`, `impl Into`, `#[must_use]`, `#[non_exhaustive]`, iterator chains) as a review checklist in `CONTRIBUTING.md`. No panic reachable from input or I/O; a panic hook naming the bug, the version and where to report, exit 70; `unwrap_used` / `expect_used` denied outside tests with each allow justified at its site; every error names the file, the field or the request; exit codes documented in `--help` and tested (0, 1 run stopped, 2 refused, 64 usage, 70 bug, 74 I/O) | The ~90 unwrap/expect sites classified in the record (proven-unreachable with its reason, or converted); a test per exit code; the hook tested by a deliberate panic behind a hidden flag; every message in a test; the golden digests unchanged. **Passed 2026-11-11** (ae3edd1 digests, fa03d4d nightly rustfmt, 00a7ef8 reformat, 9096374 lints, 0fd1260 exit codes and hook): golden 58 runs, 232 files, 0 moved; fmt and clippy (pedantic, both feature sets) clean; every unwrap/expect/panic/unreachable site classified below; exit_codes.rs one test per status (0, 1, 2, 64, 65, 70, 74) and the viewer boundary; the full tier 318 s, 189 tests, every suite ok. **Second pass** (the verifier found a non-UTF-8 argument aborting past the hook and `u0 = 1e308` overflowing a sample count): `args_os`, the count bounded and refused by name, stdout errors 74, a mesh folder 74; 192 tests, golden unchanged (record below) |
 | **V.3** | Inputs: NaN, inf, negative, zero and absurd values refused at load by field name; structure-aware fuzzing (`cargo fuzz` with libFuzzer, or `proptest` where nightly is unwanted) of every reader: scene JSON, STL, `.iscene`, `.isim`, npz, `events.csv`, IVF1, IVM1, HTTP requests; a corpus under `fuzz/corpus/` committed; a time-boxed fuzz job in CI | Each fuzz target runs 10 minutes locally with no crash, timeout or out-of-memory, and 2 minutes in CI; every crash found during the rung is a regression test; a table of refused values with the message each gives; the golden digests unchanged |
 | **V.4** | Runs that fail well: outputs written to a temporary name, fsynced and renamed; disk-full, read-only and unwritable `--out` reported with the path; Ctrl-C finishes the step, writes every file and a `summary.md` marked stopped, a second Ctrl-C kills; progress with ETA on a TTY, quiet otherwise; `--max-steps` and `--max-wall`; a memory estimate before the frame buffers are allocated, refused above a limit with the number; a non-empty `--out` refused unless `--force` | Tests under a filled tmpfs, a read-only target and a SIGINT at a fixed step; a killed run leaves no partial file (checked by name); the estimate within 20 % of the measured peak on L5's cycles3; the golden digests unchanged |
 | **V.5** | The viewer bounded: request size, path and query limits, per-request timeouts, at most N concurrent decimations with a queue and a 503 beyond it, the mesh cache's on-disk entries written atomically and verified by digest, graceful shutdown on SIGTERM, an error page from the app when a run is unreadable, tolerant reading of npz written by other tools (NumPy's own writer, older versions) | A load test (`tools/load.sh`: 20 clients, cold cache, the big-drum scene) with no error, no request over its timeout, memory bounded; the cache survives a kill mid-write; the V responses unchanged; the e2e tests pass |
@@ -761,6 +761,102 @@ boundary, `CONTRIBUTING.md`). Nothing outside `involve/`.
 - *Open*: CI's nightly rustfmt job unrun (needs the remote); the
   `repository` URL (owner); 65 (owner); V.9's version byte in the npz
   meta; `indexing_slicing` for the readers, with V.3.
+
+### V.2, second pass - what the verifier found, 2026-11-11
+
+The first pass was rejected: two panics reachable from input, one of
+them past the hook.  Fixed, and the class each belongs to audited.
+
+- *A non-UTF-8 argument* (`involve check $'\xff.json'`): `main` read
+  `std::env::args()`, which panics on one; the hook read it again inside
+  the panic and the process aborted (134, no report).  `main` now hands
+  `std::env::args_os()` to `involve_cli::main_os`, which refuses an
+  argument that is not UTF-8 by its place and its lossy text (64: paths,
+  flags and scene files are UTF-8 throughout; a scene names its meshes in
+  JSON).  The hook reads `args_os()` lossily and asks the viewer's
+  thread-local with `try_with`: nothing in it can panic.  The other
+  `env::var` reads: `INVOLVE_UI_PORT` not UTF-8 is now 64 (was the default
+  port, silently); the rest are `var_os` or build scripts.
+- *Integer overflow from a scene field* (`bodies[0].guides[0].u0 = 1e308`:
+  `count()`'s `ceil(x) as i64 + 1` overflowed - a panic in the checked
+  dev/test build, a silent wrap to `n0` samples in release).  The audit
+  of every float-to-integer cast followed by arithmetic (231 `as` casts
+  to an integer outside tests, read one by one) found three on input:
+  `guides::count` (every guide's sampling), the route check's interval
+  count in `route.rs` `through`, and `check::resample`'s particle count
+  (`n + 1`).  `guides::count` now returns `None` above `MAX_COUNT` = 2^32
+  (+inf included) and is bit-for-bit the old formula below it (x <= 0 or
+  NaN gives `max(n0, 1)`, as the saturating cast did; unit-tested).
+  `sample` refuses such a guide by name (65: "SCENE: bodies[0](A).guides[0](land):
+  its extent at the step 3e-4 m asks for inf samples along one
+  direction"); `resample` refuses a cable more than 2^32 spacings long
+  (65, naming the cable and `solver.spacing`); `through`, which runs
+  mid-run and has no error path, reckons an interval it cannot count
+  as deeper than 4 radii (the value it gives a point with no face in
+  reach) - only an infinite span or a 1e-300 m cord gets there.  2^32 is
+  the integer bound, not a memory cap: a guide asking for 2^31 samples
+  still runs out of memory (an allocation abort, 134), which is V.4's cap
+  with the dense resampling finding of V.F.  The other casts: indices
+  and counts of the model's own arrays, saturating casts with no
+  arithmetic after them, or JSON integers range-checked first
+  (`read.rs`'s `|x| < 9e15`).
+- *The viewer's readers, the same class*: `npz::parse_npy` multiplied the
+  header's shape out unchecked (a forged `(2^32, 2^32, 16)` overflowed);
+  now `checked_mul` and "shape ... is too large".  A trajectory's meta
+  cable ranges summed unchecked and could point past the fields their
+  shape is checked against; now a saturating sum, and a range beyond the
+  total refused naming the file and the cable.  Both inside the request
+  boundary already (a 500, the server on), now an error by name instead.
+- *Standard output not writable* (`involve check s.json > /dev/full` was
+  0): `main_os` wraps stdout in a writer that keeps the first error; a 0
+  becomes 74 with "standard output could not be written: ..." on stderr,
+  a failed command keeps its own status.  A *closed* stdout (`>&-`) is
+  still 0: Rust's stdout treats EBADF as a sink by design.
+- *A mesh that is a folder*: was 65 with its path twice.  `StlError` and
+  `CheckError` now carry a cause (`stl::Cause::{Data, Io}`): a mesh the
+  system would not read is 74, bytes that are not a mesh 65; the path once
+  (the error names its file; the label only when it has none).
+- *Every start-check error names the scene file* (`involve check:
+  SCENE: ...`), the `design_check: true` refusal included; a guide by its
+  place in the file as the scene reader names a field
+  (`bodies[0](A).guides[0](land)`).
+- *Wildcard imports*: `rayon::prelude::*` replaced by the three traits by
+  name; the five test crates' `use common::*` by the names each uses.
+  None left (`grep '::\*;'` outside `use super::*` finds nothing).
+- *Tests added*: exit_codes `exit_64_an_argument_that_is_not_utf8`
+  (check, run, version with `a\xff.json`); in `exit_65` the u0 = 1e308
+  scene (check and run: 65, the scene file, `bodies[0](A).guides[0](land)`) and
+  the design check naming the scene file; in `exit_74` the mesh folder
+  (74, path once) and stdout to `/dev/full` (version, --help, check: 74);
+  `guides::tests` the count's formula and bound; `npz::tests` the forged
+  shape.
+- *Re-checked*: the verifier's sweep (`out/v1/V.2/verify/
+  mutate_scenes.py`, with -1e308 and 1e-300 added to its values, over
+  the four T1 smoke scenes): 14,982 check and run invocations, no 70,
+  no signal, every 65 naming the scene file; the codes 0, 1, 2, 65 and
+  74 (a `mesh` of "" is the scene's folder: 74); 51 runs past the 10 s
+  timeout, all of them a body or node position of 1e308, an
+  `output_rate` of 1e308 or a `tendons.settings.step` of -1, -1e308 or
+  1e-300 - a run that does not end, V.4's progress and caps (a step that
+  is not > 0 is also V.3's input validation).  The malformed-input script:
+  every case 0, 2, 64, 65 or 74; none 70 or a signal (`--duration 1e300`
+  runs until killed: V.4's progress and caps).
+- *Not changed*: a binary or ASCII STL that is damaged still reads as an
+  empty or partial mesh and the guide on it is refused (2), as the Python
+  engine did; V.3's input validation.  `indexing_slicing` stays
+  undenied (first pass's decision); the readers are V.3's fuzz targets.
+- *Numbers*: the gate (`out/v1/V.2/gate2.sh`, `nix/dev.nix`): fmt,
+  clippy (both feature sets) clean; `tools/check_reference.sh` 2120
+  files, every sha256 equal; `INVOLVE_REQUIRE_REFERENCE=1 cargo test
+  --all` 42 suites ok, 192 tests (189 + 3: exit_codes 9, guides 1, npz
+  1), golden 1 passed - the 232 digests unchanged.  765 s wall including
+  the compile, under the 15-minute budget but over the first pass's
+  318 s: the machine's load average was 65 on 20 cores during it (golden
+  62 s against 28 s, level_5 60 s against 27 s, v_reference 523 s
+  against 218 s); v_reference alone afterwards 443 s with the load at
+  23 - 38 and nothing else of ours running (a host neighbour's; the
+  viewer's changes here are three constant-time checks on open).  For
+  the owner if the budget matters: the gate's time is the host's load.
 
 ### Ruling during V.2, 2026-11-11: exit 65 stays
 
