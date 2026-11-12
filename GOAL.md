@@ -110,7 +110,7 @@ outside this folder for it.
 
 | **N.5** | The UI audit: everything in the viewer exercised on the new examples; a report of bugs, usability and performance faults, and the necessary features that are missing (details below) | The report exists with its coverage table complete, every finding reproducible from what it records; the owner has ruled on each proposed feature **Passed 2026-11-12** (this record): 115 screenshots, ten scripts and their measurements in `out/next/audit/`; every row of the coverage table exercised but a real GPU, other browsers and desktop VS Code (none on this machine); 12 bugs (1 broken, 1 blocks a task), 20 usability findings (3 block a task), 7 performance findings (all on software WebGL, named), 5 features proposed, 1 struck by the checker and refiled; the checker reproduced 11 of 12 sampled claims, every broken and blocking finding among them, and added B-11, B-12, U-19; each proposal ruled in the record |
 | **N.6** | The audit acted on: every bug, usability and performance finding fixed or deferred by the owner; every approved feature built | Each finding closed with its test or its ruling; a second, independent pass over the coverage table finds nothing of severity "broken" or "blocks a task" **Passed 2026-11-12** (part 1 c242e0a, part 2 753ca78, a9f8bdf; the second pass, this record): every B, U, P and F row closed by its test or ruling (the tables of parts 1 and 2); a fresh agent repeated the coverage table on the binary at 9f7392d (nine examples as runs and scenes, the shipped five, the reference runs, three unreadable files, an empty root, 480 runs; keyboard, pointer, emulated touch, 360-2560 px, zoom 50-200 %, the VS Code webview, address, reload, Back, cold links, 2 Mbit/s, the server stopped mid-stream): B-1, B-2, U-1, U-4, U-6 and 14 others retried by their own steps, all closed; 0 broken, 0 blocks a task, 4 lesser findings for N.7; every minimum-list line there or ruled; on SwiftShader mk2 plays at 22.3 fps (20.3 before) and orbits at 22.9, r4 orbits at 8.3 (5.0), the examples at 60; ten open cycles: GPU geometries 13 throughout, JS heap 4.4 to 5.0 MB |
-| **N.7** | Polish: aesthetics and motion, settings (light and dark, font, the common parameters), the "Involve" title with the version at the top left (details below) | Each criterion of *N.7* below; the closing walk-through (below) passes **Passed 2026-11-12 but for the closing walk-through** (72dafc1, this record): the title's version equal to `involve version`'s in a test; light and dark designed (`ui/src/theme.ts`), every e2e screenshot taken in both; loaded, slack and stored cords and the background measured at least 19.2 apart (CIEDE2000) as drawn in either theme, the legend's swatches at least 23.8; seventeen settings each seen to change, kept through a reload, reset one by one and all at once, and the app working with storage refused; axe-core: no serious or critical finding, both themes, 1400 and 360 px, settings open; Tab reaches every control; the camera's ease lands exactly on the view and delays no action, nothing animates under reduced motion; the VS Code webview in the editor's theme, light and dark; version 1.1.0; golden and the 150 `v_reference` responses unchanged; gate 1109 s |
+| **N.7** | Polish: aesthetics and motion, settings (light and dark, font, the common parameters), the "Involve" title with the version at the top left (details below) | Each criterion of *N.7* below; the closing walk-through (below) passes **Passed 2026-11-12 but for the closing walk-through** (72dafc1, this record; the walk-through's round 1: its six must-fix items fixed, the rest fixed or left for the owner with reasons, record "the closing walk-through, round 1"): the title's version equal to `involve version`'s in a test; light and dark designed (`ui/src/theme.ts`), every e2e screenshot taken in both; loaded, slack and stored cords and the background measured at least 19.2 apart (CIEDE2000) as drawn in either theme, the legend's swatches at least 23.8; seventeen settings each seen to change, kept through a reload, reset one by one and all at once, and the app working with storage refused; axe-core: no serious or critical finding, both themes, 1400 and 360 px, settings open; Tab reaches every control; the camera's ease lands exactly on the view and delays no action, nothing animates under reduced motion; the VS Code webview in the editor's theme, light and dark; version 1.1.0; golden and the 150 `v_reference` responses unchanged; gate 1109 s |
 
 Order: N.5-N.7 come last and in that order, after N.0-N.4: the audit
 looks at the viewer as those rungs leave it, on the examples N.0 made.
@@ -1833,3 +1833,163 @@ live switch would need a script in the webview's page, whose CSP now
 allows none); the closing walk-through is the batch's last step and
 the owner's to start.
 
+
+### 2026-11-12 - the closing walk-through, round 1: what it found and what was done
+
+A fresh agent with the binary at 48fd05a, `involve-examples` and the
+READMEs alone walked every example and every part of the viewer
+(`out/next/walk-1/`, 148 screenshots). Its six must-fix items, each
+fixed and held by `e2e/walk.spec.ts` (5 tests, on the runs it was seen
+on: the carriage, counterweight, tackle, winch, relay and faults
+fixtures, the shipped stop and faults; `carriage.iscene` and
+`faults.iscene` copied in from `involve-examples` 2ee41a4 with their
+sha256 in `e2e/fixtures/README.md`) and `src/walk.test.ts` (20 vitest
+tests):
+
+1. **Float noise in e-notation** ("speed: -1.272e-13 deg/s",
+   "stop Frame.buffer|Car.floor: -1.14e-21 mN", a plot's "2.086e-20
+   mm"). `units.ts` `quiet(v, scale)`: a value no more than a millionth
+   of its quantity's size in the run reads 0. The size
+   (`plot.ts` `quantityScale`) is the larger of the quantity's own
+   largest and what the run's sizes make of its dimension: a slide's
+   travel the model's largest side (the framing box), a hinge's half a
+   turn, a speed either over the run's span, a force the run's largest
+   (`runForceScale`: the cords' peak, every stop, every slide's drive),
+   a torque that force at the model's size; so a quantity that is
+   residue all through (a drive nothing applies) reads 0 rather than
+   being blown up into a curve. The read-out takes the run's sizes
+   alone (no pass over the frames a render); the plot quiets the series
+   it draws and labels (a residue series is drawn flat at 0) and the
+   value at the pointer. Only the words and the drawing: the numbers the
+   read-out and the plot hand the tests stay the files' own (the gate's
+   first run found `features.spec.ts` holding them number for number,
+   rightly, and the quieting was moved out of them).
+   A millionth because the read-out and the plot give about five
+   figures: a value a millionth of its quantity's size is below the
+   fifth figure of anything else that quantity reads. Measured: 114
+   read-out lines and 84 plots over the five runs at their first and
+   last frames, every body and every quantity, none in e-notation; the
+   counterweight's car at the end reads "stop Frame.buffer|Car.floor: 0
+   N" (its claim), the carriage's drum "speed: 0 deg/s". The files and
+   frames keep the values.
+2. **Mesh detail labels.** A level caps each body's faces, so the menu
+   said the cap ("5,000 faces") where the info panel counts all the
+   bodies ("12,432 faces drawn"). Each level is now named by the faces
+   it draws for the run (`info.ts` `facesAt`: each mesh's faces, as the
+   summary lists them, at no more than the cap), the cap a body in its
+   title; the settings' levels say "At most 40 % of it a body". Measured
+   against the server's `X-Involve-Faces` on tackle, relay, arm and mast
+   at all three levels: equal every time; the e2e test holds the label
+   to the info panel's count at each level on tackle (12,536 / 12,536 /
+   12,432) and relay (5,764 at all three: its meshes are all under the
+   caps, and the menu now says so by reading alike).
+3. **Event numbers hidden and raw.** `src/events.ts`: each value named
+   and in the settings' units (forces `tension`, `limit`; lengths
+   `depth`, `clearance`, `gap`, `wound` and the arc positions; angles
+   the `_deg` keys; indices and names as they are; a key it does not
+   know as the file gives it). The row shows them on a second line
+   ("segment 0, tension 13.2 N, limit 11.1 N"; "segment 0, depth 0.505
+   mm, clearance 0.500 mm"), the row's and the mark's title the whole
+   line. A click (a tap, Enter) on an event or its mark goes to its
+   frame and writes the event under the track, where it reads at 360 px
+   with the View panel folded; it goes when the frame asked for moves
+   away. The rating: a cord with a break load gives its overload limit
+   (break load over safety factor, the `cable_overload` limit) in its
+   row ("peak 20.9 N, limit 11.1 N"), and its tension's plot draws the
+   limit dashed across the strip in the error colour with its label
+   (the range widened to hold it; `plotRange(v, also)`, `yOfValue`). The
+   test holds the line's height to the limit's in the plot's range.
+4. **Zoom to a part; panning.** OrbitControls' `zoomToCursor`: the wheel
+   and a pinch move the camera down the pointer's ray. Measured on the
+   winch: the drum 157 px off the view's centre, twelve wheel steps
+   close in to 29 % of the distance and the drum moves 3.4 px (a zoom to
+   the centre would have carried it 380 px; the 3.4 is the pointer's
+   rounding to a whole pixel, magnified). three r160 reads a
+   middle-button drag's pointer as (x, x) (`handleMouseDownDolly`), so
+   for that drag the zoom goes to the centre as before (the test: the
+   orbit's centre does not move) and the wheel after it is the
+   pointer's again. README and `ui/README.md` say: drag turns,
+   right-drag pans (Shift and an arrow with the view focused), the
+   wheel zooms toward the pointer.
+5. **The section's mode menu cut its words.** "along an axis" and
+   "across an axis" (each option's title says the plane in full; the
+   panel's "The plane: containing ..." line is unchanged): widest 85 px
+   in 144 px; the detail menu 102 in 144.
+6. **The relay README's numbers** (`involve-examples`). Its SHOWS gave
+   the rigid geometry's crank turn (49.4 degrees) where the run's is
+   47.4 at the end: the hoist's and the drag cord's stretch keep the
+   shuttle 0.33 mm short of the haul, and near the end of its turn a
+   millimetre of the shuttle's travel turns the crank 4 degrees. An
+   example may now give `shows(run)` (`build.py`'s `readme`), and the
+   relay's quotes the lift (49.83 mm), the shuttle (49.67 mm) and the
+   crank (47.4 degrees) at the run's last frame, says which plots read
+   them, and says the head's 193.9-degree wrap is `tendon.npz`'s theta,
+   drawn but not given as an angle in the viewer. `test_relay.py`
+   holds the README's numbers to the run's. The winch's and the relay's
+   "zoom to the drum" now say "point at the drum and scroll"; the
+   winch's "the turns themselves are drawn from a later version" (stale
+   since N.3) is gone.
+
+Of the may-stand items, done as small and plainly right:
+
+- The counterweight README's "the viewer shows the bodies meet": it now
+  says to click the car or plot a stop's force.
+- Involve's README, step 4 ("the heavy side sinks"): M1 sinks 1.5 mm in
+  the 0.25 s (tendon.npz `q`, 1.526 mm), too little to see; it now says
+  so, to click M1, and that its slide's axis points down, so sinking
+  reads as positive.
+
+Left for the owner, each with its reason:
+
+- Shipped faults: the near-empty 3-D view at home and marks that
+  overlap at t = 0 and 50 ms. N.4's item 12 ruled the faults scene left
+  as the smoke test's (its run is a golden run); spreading overlapping
+  marks is a feature, not a fix. "deepest inf mm" is `summary.md`'s
+  own line: changing it moves golden bytes (ground rule 1).
+- The capstan's 1.5-turn wraps: hover values jump between adjacent
+  pixels (the coils overlap on screen; each value is a real coil's).
+  The pick's order among overlapping tubes is a design choice; its
+  README already says the extra turn is in the friction.
+- No 3-D highlight on the selected body (only its row); Escape does not
+  clear the selection; a drum with cord on it cannot be clicked (the
+  cord takes the pick; the list works). Each is a new behaviour, not a
+  fault in a ruled one.
+- The settings popover over the Bodies panel (an overlay, cosmetic,
+  recorded at N.7).
+- At "Larger (130 %)" with monospaced figures, the tree's name, the
+  speed menu and the legend's lbf labels clip or wrap (rows have
+  tooltips; a layout pass at 130 % is not small). 8x cable width hiding
+  the mechanism is the user's choice.
+- At 360 px: an open panel leaves the 3-D view small, the triad over
+  it; events only in the View panel (the chosen one now also under the
+  track); the plot pushes the info box over the model; marks overlap.
+  The narrow layout is N.6 part 1's ruling (panels one at a time over
+  the view).
+- Words: "tension (most along it)", "this cable's most now", the
+  legend's title wrapping to "peak)"; the clock's "210.000 ms" at 5 ms
+  frames (the standard digits are the strings the viewer always gave,
+  which tests and the settings' "digits" rest on; the setting takes
+  fewer).
+- The collapsed Files strip running the window's height at desktop
+  size (cosmetic).
+- The clicked event row barely marked in the light theme (the chosen
+  event is now written under the track).
+- The plot strip and the track take no keyboard focus; values come from
+  "at the playhead" (the timeline's keys step it). Not small.
+- `involve version`'s gpu line of about 300 characters of wgpu reasons
+  on a machine with no GPU (this machine's).
+
+Measured at the gate (below): golden and the 150 `v_reference`
+responses unchanged (no Rust changed); vitest 22 files, 210 tests passed (190 before); e2e 108 passed (103 before; `walk.spec.ts` adds 5);
+`involve-examples` `python3 build.py` exit 0, no warning, pytest 88
+passed, 1 skipped. Gate 1165 s: the gate script 780 s, whose reference
+tier stopped at `resources.rs`'s descriptor test (the flake recorded at
+N.6 part 1: "a server out of descriptors waits", failed under load, 1
+passed 1 failed), so the whole reference tier was run again on its own
+with `--no-fail-fast`, 385 s: every test result ok, 0 failed, the
+golden digests and `every_v_response` ok. The gate's first run (1120
+s) failed three `features.spec.ts` tests, which held the read-out's and
+the plot's numbers to the files number for number while this rung had
+quieted them; the quieting was moved into the words and the drawing
+(above), and the second run passed. The version stays 1.1.0 (CHANGELOG's
+1.1.0 section gains these fixes); the tag is the owner's.

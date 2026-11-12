@@ -17,6 +17,24 @@ trajectory's meta and a packed container's manifest now name 1.1.0 as
 their writer (the five `examples/` packed again for it, nothing else in
 them changed).
 
+- **The closing walk-through, round 1** (rung N.7: a stranger with the
+  binary, `involve-examples` and the READMEs walked every example and
+  every part of the viewer). The solver's floating-point residue reads 0
+  in the read-out and the plot (a drum at rest read "-1.272e-13 deg/s",
+  a stop let go "-1.14e-21 mN"): a value under a millionth of its
+  quantity's size in the run, never less than the model's size or the
+  run's largest force. The mesh detail menu names each level by the
+  faces it draws for the run, all bodies together, as the info panel
+  counts them (it named the cap a body). An event's values are named and
+  in units in its row ("tension 13.2 N, limit 11.1 N", "depth 0.505 mm,
+  clearance 0.500 mm"; they were raw SI in the browser's tooltip alone),
+  a click on an event or its mark writes it under the track, a cord's
+  row gives its overload limit (break load over safety factor), and its
+  tension's plot draws that limit across it. The wheel and a pinch zoom
+  toward the place under the pointer (they closed in on the model's
+  middle, so a part pointed at left the screen), and the README says
+  how to pan. The section's menu says "along an axis" and "across an
+  axis" (its words were cut off at 1400 px).
 - **Polish** (rung N.7). "Involve" and the server's version at the top
   left (from `/api/status`, which now also gives the `commit`; the
   commit on hover), the page's title the run's name. A light theme and a

@@ -271,6 +271,12 @@ button:focus-visible, select:focus-visible, input:focus-visible, .event-item:foc
 }
 .event-item:hover:not(:disabled) { background: var(--row-hover); border: none; }
 .event-item b { color: var(--event-color); font-weight: 600; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+/* an event's values, named and in units, under its row's first line (the
+   closing walk-through, item 3: they were in the browser's tooltip alone),
+   wrapped rather than cut */
+.event-values { display: block; white-space: normal; color: var(--muted-color); font-size: var(--fs-xs); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+/* the event chosen, under the track (and the plot): it reads at any width */
+#eventNote { font-size: var(--fs-sm); margin-top: var(--sp-1); font-variant-numeric: tabular-nums; }
 
 /* ---- the info panel (bottom left), the status line, the error page ----- */
 /* a bounded width, the words wrapped: a long read-out line (a refusal's
@@ -490,6 +496,12 @@ button.component-name:hover:not(:disabled) { background: none; border: none; tex
 #plotLine { fill: none; stroke: var(--plot-line); stroke-width: 1.5px; }
 #plotHead { stroke: var(--playhead-color); stroke-width: 2px; }
 #plotCursor { stroke: var(--muted-color); stroke-width: 1px; stroke-dasharray: 3 3; }
+/* a cord's overload limit across its tension (the closing walk-through,
+   item 3): dashed in the error colour (past it the run reports an
+   overload; the line itself is in the events' colour in dark), its label
+   on it at the right */
+#plotLimit { stroke: var(--error-color); stroke-width: 1.5px; stroke-dasharray: 6 4; }
+#plotLimitLabel { left: auto; right: 6px; transform: translateY(-100%); color: var(--error-color); }
 .plot-label { position: absolute; left: 6px; font-size: var(--fs-xs); color: var(--muted-color); pointer-events: none; line-height: 13px; }
 #plotHi { top: 1px; }
 #plotLo { bottom: 1px; }

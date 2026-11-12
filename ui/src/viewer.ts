@@ -289,6 +289,33 @@ export class Viewer {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.05;
+    // The wheel and a pinch zoom toward the place under the pointer, not
+    // the orbit's centre (the closing walk-through, item 4: pointed at a
+    // drum and scrolled, the view closed in on the model's middle and the
+    // drum left the screen).  OrbitControls moves the camera down the
+    // pointer's ray, so what is under the pointer stays there, and puts the
+    // orbit's centre ahead of the camera at the distance it had; the view
+    // offset (applyOffset) is in the projection the ray is made from, so
+    // the ray is the pointer's with a panel open too.  A middle-button
+    // drag also dollies, and three r160 reads its pointer as (x, x)
+    // (OrbitControls handleMouseDownDolly): it would close in on a place
+    // nobody pointed at, so for that drag the zoom goes to the centre, as
+    // it always did.
+    this.controls.zoomToCursor = true;
+    container.addEventListener(
+      "pointerdown",
+      (ev) => {
+        this.controls.zoomToCursor = !(ev.pointerType === "mouse" && ev.button === 1);
+      },
+      { capture: true },
+    );
+    container.addEventListener(
+      "wheel",
+      () => {
+        this.controls.zoomToCursor = true;
+      },
+      { capture: true, passive: true },
+    );
     this.controls.addEventListener("change", () => {
       this.needsRender = true;
       this.cameraMoved();

@@ -55,8 +55,13 @@ focus: a slider takes its arrows, Home, End and the page keys; a
 checkbox or a button Space and Enter; a field or a menu every key;
 anything else (the page, the timeline) gives Space to play and pause,
 Left and Right to step a frame (Shift: 10), Home and End to the ends.
-The 3-D view takes the focus by Tab (a click on it takes the focus off
-any control, so the arrows step the frame after a mouse orbit): there
+A drag turns the view, a right-drag moves it sideways, and the wheel
+or a pinch zooms toward the place under the pointer (OrbitControls'
+`zoomToCursor`: point at a part and scroll to close in on it; a
+middle-button drag zooms toward the orbit's centre, as three r160 reads
+that drag's pointer wrongly). The 3-D view takes the focus by Tab (a
+click on it takes the focus off any control, so the arrows step the
+frame after a mouse orbit): there
 the arrows orbit the camera, Shift and an arrow pans, + and - (or Page
 Up and Page Down) zoom; Space, Home and End stay the timeline's. Every control shows a
 focus ring; each show / hide box is named by its body or cord; the
@@ -75,7 +80,11 @@ between runs. A frame chunk or a mesh that failed because the server
 was away or busy is asked for again, at 0.5 s and doubling to 8 s;
 one the server refused is not. A scrub ahead of the frames loaded
 shows a dashed playhead where it went and the clock names the frame.
-A change of mesh detail counts the meshes in ("2 of 5 in") and keeps
+The mesh detail menu names each level by the faces it draws for the
+run, all bodies together (each body's mesh at no more than the level's
+cap, `facesAt`), which is what the info panel then counts drawn; on a
+run whose meshes are all under the caps the levels read alike. A
+change of mesh detail counts the meshes in ("2 of 5 in") and keeps
 those drawn until theirs arrive; one that does not come is marked in
 the body list, and if none came the menu goes back to the level drawn.
 
@@ -97,6 +106,16 @@ the body list, and if none came the menu goes back to the level drawn.
   least and most at the side; the playhead is the timeline's, the
   pointer on the strip reads the value at its frame, and a press or a
   tap goes there.
+- The closing walk-through's round 1 (rung N.7): a value under a
+  millionth of its quantity's size in the run reads 0 in the read-out
+  and the plot (`quiet`, `quantityScale`: the size never less than the
+  model's, the run's span or its largest force), so the solver's
+  residue (a drum at rest, a stop let go) is not shown as "-1.14e-21
+  mN". An event's values are named and in the settings' units in its
+  row (`src/events.ts`), and a click on the event or its mark writes it
+  under the track (until the frame moves away); a cord with a break
+  load gives its overload limit (break load over safety factor) in its
+  row, and its tension's plot draws that limit, dashed, across it.
 - F-3, a body under the pointer: lit, its name and kind in the tooltip
   (a body with no mesh, drawn from the scene, says so) and its row in
   the list marked; a row hovered or focused lights its body; a cord
@@ -216,7 +235,7 @@ forwards `/api` to a running `involve serve` (port 8790, or
 ## Test
 
 ```
-npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube, the panels, keys, camera, address, clock, info words and retries, the read-out, the plot, the views and the triad
+npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube, the panels, keys, camera, address, clock, info words and retries, the read-out, the plot, the views and the triad, the walk-through's residue, detail counts and event words
 npm run e2e                  # @playwright/test: e2e/, against the binary's server
 ```
 
@@ -303,3 +322,14 @@ glyph; each standard view's direction and distance with the model's
 box corners inside the uncovered view; the triad's arrows against the
 projections of the world's axes and gravity, the grid's square; all of
 it at 360 px by touch. Screenshots in `../out/e2e/features/`.
+`e2e/walk.spec.ts` holds the closing walk-through's round 1 on the runs
+it was seen on (the carriage, counterweight, tackle, winch, relay and
+faults fixtures, the shipped stop and faults): no read-out line or plot
+label in e-notation at the start and the end, every body and every
+quantity; each mesh detail level's label equal to the faces the info
+panel counts drawn; an event's values in units in its row and under the
+track (at 360 px too), the cord's limit in its row and across its plot
+at its height; the drum pointed at staying under the pointer as the
+wheel closes in (a middle drag leaving the orbit's centre); the
+section's and detail menus' words whole. Screenshots in
+`../out/e2e/walk/`.

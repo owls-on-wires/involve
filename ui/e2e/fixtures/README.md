@@ -42,3 +42,20 @@ run's own `tendon.npz` and `trajectory.npz`. Copied from
 as its `python3 build.py` last wrote it (2026-11-12), sha256
 `ed8fa275c2d69784733d8a4623dc0e07809603a51617154aaea3ba48362bae9e`
 (40 kB). A copy, run by the suite itself as the others are.
+
+`carriage.iscene`, `faults.iscene` - two more `involve-examples`
+mechanisms, for the closing walk-through's round 1 (GOAL.md, rung N.7;
+`e2e/walk.spec.ts`): the carriage's drum comes to rest at the end of its
+run (its speed is the solver's residue there, which the read-out must
+show as 0), and the faults example's events judge a cord's tension
+against its overload limit and a span's depth against its clearance
+(their values must read in units). The faults example is run with
+`--no-check`, as its own build runs it (its design check refuses it on
+purpose). Copied from `involve-examples` (commit 2ee41a4) `out/<name>/
+<name>.iscene` as its `python3 build.py` last wrote them (2026-11-12,
+Involve 1.1.0), sha256:
+
+- `carriage.iscene` `7f78997702f75d906c36d87c0c520a9546e42255c3af094127e05eb4edf31ec2` (53 kB)
+- `faults.iscene` `e9f1ed1799c56efec47ad2105d8d15b01475f8db0e5806bfc348cfb41ea6afd3` (25 kB)
+
+Copies, run by the suite itself as the others are.

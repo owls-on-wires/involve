@@ -82,8 +82,8 @@
         <label for="clipMode">Section</label>
         <select id="clipMode" title="a plane that cuts the bodies away on one side">
           <option value="off">off</option>
-          <option value="contains">plane containing an axis</option>
-          <option value="normal">plane normal to an axis</option>
+          <option value="contains" title="a plane containing the axis: the cut runs along it">along an axis</option>
+          <option value="normal" title="a plane normal to the axis: the cut runs across it">across an axis</option>
         </select>
       </div>
       <div class="row clipOnly"><label for="clipRef">axis</label><select id="clipRef" title="what places the plane: a world axis, a body's joint axis (the plane through the body's own axis line), or the view direction when chosen"></select></div>
@@ -153,14 +153,16 @@
       <div id="plot" hidden>
         <div id="plotStrip" title="the quantity over the run: point to read a value, click or drag to go to that frame">
           <svg id="plotSvg" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+            <line id="plotLimit" x1="0" x2="1000" vector-effect="non-scaling-stroke" visibility="hidden"></line>
             <path id="plotLine" vector-effect="non-scaling-stroke"></path>
             <line id="plotCursor" y1="0" y2="100" vector-effect="non-scaling-stroke" visibility="hidden"></line>
             <line id="plotHead" y1="0" y2="100" vector-effect="non-scaling-stroke"></line>
           </svg>
-          <span id="plotHi" class="plot-label"></span><span id="plotLo" class="plot-label"></span>
+          <span id="plotHi" class="plot-label"></span><span id="plotLo" class="plot-label"></span><span id="plotLimitLabel" class="plot-label" hidden></span>
         </div>
         <div id="plotValue" aria-live="polite"></div>
       </div>
+      <div id="eventNote" aria-live="polite" hidden></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -153,3 +153,32 @@ export function fmtDuration(s: number, u: Units = current): string {
   const p = sig(3 + u.timeDigits);
   return timeInMs(s, u) ? `${Number((s * 1000).toPrecision(p))} ms` : `${Number(s.toPrecision(p))} s`;
 }
+
+// ---- float noise --------------------------------------------------------------
+
+/** A value under this fraction of its quantity's size in the run is shown
+ *  as 0 (`quiet`). */
+export const NOISE_FRACTION = 1e-6;
+
+/** A value with the solver's floating-point residue taken for what it is
+ *  (the closing walk-through, item 1): 0 where |v| is no more than
+ *  NOISE_FRACTION of `scale`, the size the quantity has in the run (plot.ts,
+ *  `quantityScale`), else v as it is.
+ *
+ *  Why.  A drum come to rest read "speed: -1.272e-13 deg/s", a stop
+ *  that had let go "-1.14e-21 mN", a plot's floor "2.086e-20 mm": numbers
+ *  that look like measurements and are rounding left over from a solve
+ *  in doubles, in exactly the place a user reads a claim (the stop's force
+ *  once it has let go).  The read-out and the plot give about five
+ *  significant figures of a value; a value a millionth of its quantity's
+ *  size in the run is below the fifth figure of anything else that
+ *  quantity reads, so nothing a user could read is lost.  The scale is not
+ *  the quantity's own largest alone but at least the model's size (or the
+ *  run's largest force; `quantityScale`): a quantity that is residue all
+ *  through the run (a body that never moves, a drive nothing applies)
+ *  reads 0, where a scale of its own would blow its residue up into a
+ *  curve.  The value is only shown so: the files and the frames keep it. */
+export function quiet(v: number, scale: number): number {
+  if (!Number.isFinite(v) || !(scale > 0) || !Number.isFinite(scale)) return v;
+  return Math.abs(v) <= scale * NOISE_FRACTION ? 0 : v;
+}

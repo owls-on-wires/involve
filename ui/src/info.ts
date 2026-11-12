@@ -21,6 +21,18 @@ export function cablesLine(total: number, shown: number, points: number): string
   return `Cables: ${total}${inner ? ` (${inner})` : ""}`;
 }
 
+/** The faces a detail level draws for a run: each body's mesh at no more
+ *  than `cap` faces (the server's decimation gives the cap, or the mesh
+ *  as written where it has fewer), summed.  The closing walk-through, item
+ *  2: the menu said "5,000 faces" (the cap, a body) while the info panel
+ *  said "12,432 faces drawn" (all the bodies), and on a run whose every
+ *  mesh is under the cap all three levels drew the same. */
+export function facesAt(meshFaces: readonly number[], cap: number): number {
+  let n = 0;
+  for (const f of meshFaces) n += Math.min(f, cap);
+  return n;
+}
+
 /** A mesh detail level as the menu names it: short enough not to be cut
  *  off in the menu (U-10: "50,000 faces a body (serv"); the menu's title
  *  says the rest. */

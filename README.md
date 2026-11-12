@@ -106,8 +106,14 @@ tree). Beside it a panel lists the bodies (Post fixed, M1 and M2 slides)
 and the cord (`rope`, peak 2.54 N); the right panel holds the tension
 scale and the events (none here). At the bottom, a timeline: press play (the speed menu starts at
 1/100 slow motion) or drag the slider through the 0.25 s, and the heavy
-side sinks as the cord slips round the post. Drag to turn the view, scroll
-to zoom. Press Ctrl-C in the terminal to stop the server.
+side sinks as the cord slips round the post: by 1.5 mm, too little to
+see at this size, so click M1 to read it (its travel is along its
+slide's axis, which points down: sinking reads as positive). Drag to
+turn the view, right-drag to move it sideways (or, with the view
+focused, Shift and an arrow key), scroll to zoom toward the place under
+the pointer: point at a part and scroll to close in on it. Click a body
+(or its name) to read its joint; the menu beside the speed plots one
+quantity over the run. Press Ctrl-C in the terminal to stop the server.
 
 **5. Next.**
 

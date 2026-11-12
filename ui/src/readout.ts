@@ -34,7 +34,7 @@
 // in the settings is used instead (units.ts, rung N.7).
 
 import { formatNewtons } from "./tension";
-import { fmtForce, fmtNumber as fmtDigits, fmtTorque, toLengthUnit, units } from "./units";
+import { fmtForce, fmtNumber as fmtDigits, fmtTorque, quiet, toLengthUnit, units } from "./units";
 
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
@@ -214,9 +214,23 @@ export function forcesWhy(o: { scene: boolean; tendon: boolean; turnsError: stri
   return "not loaded yet";
 }
 
+/** The sizes the read-out's numbers have in the run (plot.ts,
+ *  `quantityScale`), each in the unit it is shown in: a value under a
+ *  millionth of its size is the solver's residue and its words read 0
+ *  (units.ts, `quiet`; the closing walk-through, item 1).  Left out:
+ *  shown as it is.  Only the words: the numbers the read-out returns stay
+ *  the files' own, which the e2e suite holds them to number for number. */
+export interface ReadoutScales {
+  coordinate?: number;
+  speed?: number;
+  drive?: number;
+  force?: number;
+}
+
 /** The read-out of body `b` at a frame: `coord` its coordinate (SI) or
  *  null, `speed` its rate (SI) or null, `forces` from the run's joints or
- *  null for a run whose files hold none (`why` says which). */
+ *  null for a run whose files hold none (`why` says which); `scales` the
+ *  sizes that tell residue from a value. */
 export function readout(
   b: JointBody,
   coord: number | null,
@@ -224,10 +238,12 @@ export function readout(
   forces: ReturnType<typeof bodyForces> | null,
   why: string,
   scene = false,
+  scales: ReadoutScales = {},
 ): Readout {
   const lines: string[] = [];
   const lin = isLinear(b.kind);
   const unit = coordinateUnit(b.kind);
+  const q = (v: number, scale: number | undefined): number => (scale === undefined ? v : quiet(v, scale));
   const c = coord === null ? null : shownCoordinate(b.kind, coord);
   const s = speed === null ? null : shownCoordinate(b.kind, speed);
   if (!hasJoint(b.kind)) lines.push(`${b.kind}: no joint to measure`);
@@ -238,8 +254,8 @@ export function readout(
     lines.push(`${lin ? "travel" : "angle"}, speed and forces: none in a scene alone (open its run to see them)`);
     return { title: `${b.name} (${b.kind})`, lines, coordinate: null, speed: null, drive: null, stops: [] };
   } else {
-    lines.push(`${lin ? "travel from frame 0" : "angle"}: ${c === null ? "-" : `${fmtNumber(c, b.kind)} ${unit}`}`);
-    lines.push(`speed: ${s === null ? "- (no neighbouring frame loaded)" : `${fmtNumber(s, b.kind)} ${unit}/s`}`);
+    lines.push(`${lin ? "travel from frame 0" : "angle"}: ${c === null ? "-" : `${fmtNumber(q(c, scales.coordinate), b.kind)} ${unit}`}`);
+    lines.push(`speed: ${s === null ? "- (no neighbouring frame loaded)" : `${fmtNumber(q(s, scales.speed), b.kind)} ${unit}/s`}`);
   }
   let drive: number | null = null;
   const stops = forces?.stops ?? [];
@@ -248,9 +264,10 @@ export function readout(
   } else {
     if (forces.drive !== null) {
       drive = forces.drive;
-      lines.push(forces.driven || forces.drive !== 0 ? `drive: ${fmtDrive(b.kind, forces.drive)}` : "drive: none (nothing drives it)");
+      const shown = q(drive, scales.drive);
+      lines.push(forces.driven || shown !== 0 ? `drive: ${fmtDrive(b.kind, shown)}` : "drive: none (nothing drives it)");
     }
-    for (const st of stops) lines.push(`stop ${st.name}: ${formatNewtons(st.force)}`);
+    for (const st of stops) lines.push(`stop ${st.name}: ${formatNewtons(q(st.force, scales.force))}`);
   }
   return { title: `${b.name} (${b.kind})`, lines, coordinate: c, speed: s, drive, stops };
 }

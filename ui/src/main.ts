@@ -10,13 +10,14 @@ import "./style.css";
 import { addressDue, clampFrame, historyAction, readAddress, runAddress, type OpenCause } from "./address";
 import { largestFree, triad, triadMarks, type Rect } from "./camera";
 import { clockNote } from "./clock";
-import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, emptyRootText, gridText, meshFailure, meshProgress } from "./info";
+import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, emptyRootText, facesAt, gridText, meshFailure, meshProgress } from "./info";
 import { keyOwner, cameraKey, timelineKey } from "./keys";
 import { PANELS, isNarrow, placeCorner, placeTip, relayout, startPanels, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
 import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, type SettingId, type Settings, type Store } from "./settings";
-import { fmtLengthNumber, fmtTime as unitsTime, lengthScale, setUnits, units } from "./units";
+import { fmtLengthNumber, fmtTime as unitsTime, lengthScale, quiet, setUnits, units } from "./units";
+import { eventLine, eventValues } from "./events";
 import { PALETTES } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
@@ -26,7 +27,7 @@ import { NO_LOAD_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } fro
 import { canCarry, clampOffset, defaultReference, describe, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { bodyForces, coordinate, forcesWhy, rate, readout, type JointBody, type Readout, type V3 } from "./readout";
-import { fmtValue, frameAtX, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, series, valueAt, xOfFrame, type Quantity } from "./plot";
+import { fmtValue, frameAtX, overloadLimit, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, valueAt, xOfFrame, yOfValue, type Quantity, type RunScale } from "./plot";
 import { Viewer } from "./viewer";
 
 // Meshes fetched at once: the server decimates a big STL on first request
@@ -73,12 +74,13 @@ interface State {
   viewHover: number | null;
   rowHover: number | null;
   plot: Quantity | null; // F-2: what the strip plots, or nothing
+  eventShown: number | null; // the event chosen, written under the track
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, frame: 0, want: 0,
   playing: false, speed: 0, simTime: 0, generation: 0, meshesPending: 0, ready: false, detail: 0,
   error: null, asked: null, meshNote: null, meshNoteError: false,
-  selected: null, viewHover: null, rowHover: null, plot: null,
+  selected: null, viewHover: null, rowHover: null, plot: null, eventShown: null,
 };
 
 // ---- status line ---------------------------------------------------------
@@ -277,13 +279,17 @@ function fillBodyList(run: RunSummary): void {
   if (!run.cables.length) cl.textContent = "none";
 }
 
-/** A cord's row: its name, its peak, and in its title its points,
+/** A cord's row: its name, its peak and its overload limit (the closing
+ *  walk-through, item 3: the rating an overload event is judged against
+ *  was in no place the viewer showed), and in its title its points,
  *  diameter and break load, in the settings' units. */
 function cableWords(el: HTMLElement, c: RunSummary["cables"][number]): void {
-  const peak = c.tension_max !== null ? `peak ${formatNewtons(c.tension_max)}` : "";
-  el.innerHTML = `${esc(c.name)}<span class="component-kind">${peak}</span>`;
+  const lim = overloadLimit(c);
+  const peak = [c.tension_max !== null ? `peak ${formatNewtons(c.tension_max)}` : "", lim !== null ? `limit ${formatNewtons(lim)}` : ""].filter((x) => x).join(", ");
+  el.innerHTML = `${esc(c.name)}<span class="component-kind">${esc(peak)}</span>`;
   el.title = `${c.name}: ${c.points ?? "?"} points, diameter ${c.diameter !== null ? `${fmtLengthNumber(c.diameter)} ${units().length}` : "?"}` +
-    (c.break_load ? `, break load ${formatNewtons(c.break_load)}` : "");
+    (c.break_load ? `, break load ${formatNewtons(c.break_load)}` : "") +
+    (lim !== null && c.safety_factor !== null && c.safety_factor !== 1 ? ` over a safety factor of ${c.safety_factor}` : "");
 }
 
 /** The cords' rows written again (a unit changed); the boxes kept. */
@@ -353,7 +359,38 @@ function currentReadout(): Readout | null {
     jointsError: st?.jointsError ?? null,
   });
   const forces = meta ? bodyForces(b.name, meta, st?.frames[S.frame]?.joints) : null;
-  return readout(b, coord, speed, forces, why, run.kind !== "trajectory");
+  // the sizes that tell the solver's residue from a value (item 1 of the
+  // closing walk-through): the run's, not this body's series, so a read-out
+  // costs no pass over the frames
+  const sc = runScale();
+  const bodies = jointBodies();
+  const k = meta ? meta.dofs.findIndex((d) => d.body === b.name) : -1;
+  const scales = {
+    coordinate: quantityScale({ kind: "coordinate", body: i }, bodies, sc),
+    speed: quantityScale({ kind: "speed", body: i }, bodies, sc),
+    drive: quantityScale({ kind: "drive", body: i, dof: Math.max(k, 0) }, bodies, sc),
+    force: quantityScale({ kind: "stop", stop: 0 }, bodies, sc),
+  };
+  return readout(b, coord, speed, forces, why, run.kind !== "trajectory", scales);
+}
+
+/** The run's sizes (plot.ts, RunScale): the model's largest side, the
+ *  run's span and its largest force, the force over the frames loaded
+ *  (cached: made again when a chunk comes in or another run opens). */
+let forceCache: { key: string; force: number } | null = null;
+function runScale(): RunScale {
+  const run = S.run;
+  const st = S.store;
+  const ax = S.axis;
+  const box = viewer.framingBox;
+  const size = Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]);
+  const key = `${S.generation}|${st?.loaded ?? 0}`;
+  if (forceCache?.key !== key) {
+    const kinds = new Map((run?.bodies ?? []).map((b) => [b.name, b.kind]));
+    const linear = (st?.jointsMeta?.dofs ?? []).map((d) => kinds.get(d.body) === "slide");
+    forceCache = { key, force: runForceScale(run?.tension.max ?? 0, st?.frames ?? [], linear) };
+  }
+  return { size, duration: ax ? ax.t1 - ax.t0 : 0, force: forceCache.force };
 }
 
 function renderReadout(): void {
@@ -375,6 +412,7 @@ function clearPanels(): void {
   $("legend").textContent = "";
   $("eventList").textContent = "";
   $("eventMarks").textContent = "";
+  $("eventNote").hidden = true;
   $("eventsBox").hidden = true;
   $("readout").hidden = true;
   $("readoutHint").hidden = true;
@@ -427,15 +465,26 @@ function fillEvents(): void {
   const ax = S.axis;
   if (!ax) return;
   const span = ax.t1 - ax.t0 || 1;
-  S.events.forEach((e) => {
-    const vals = Object.entries(e.values).map(([k, v]) => `${k}=${v}`).join(" ");
-    const desc = `${fmtTime(e.t)}  ${e.kind}  ${e.where}${vals ? "  " + vals : ""}`;
-    const jump = (): void => seek(ax.frameAtOrAfter(e.t, eventTolerance(e.t)));
+  S.events.forEach((e, k) => {
+    // its values named and in the viewer's units (events.ts; the closing
+    // walk-through, item 3: they were "tension=13.2092 limit=11.1333" in
+    // the browser's tooltip alone)
+    const vals = eventValues(e.values);
+    const desc = eventLine(fmtTime(e.t), e);
+    // a choice (a click, a tap, Enter) goes to its frame and writes the
+    // event under the track, where it reads at any width (at 360 px the
+    // list is in the folded View panel); a hover gives the same in the
+    // title
+    const jump = (): void => {
+      S.eventShown = k;
+      seek(ax.frameAtOrAfter(e.t, eventTolerance(e.t)));
+      renderEventNote();
+    };
     // a button, so the keyboard reaches it (U-4: they were divs)
     const item = document.createElement("button");
     item.type = "button";
     item.className = "event-item";
-    item.innerHTML = `<b>${esc(fmtTime(e.t))}</b> ${esc(e.kind)} <span class="component-kind">${esc(e.where)}</span>`;
+    item.innerHTML = `<b>${esc(fmtTime(e.t))}</b> ${esc(e.kind)} <span class="component-kind">${esc(e.where)}</span>${vals ? `<span class="event-values">${esc(vals)}</span>` : ""}`;
     item.title = desc;
     item.addEventListener("click", jump);
     list.appendChild(item);
@@ -448,6 +497,24 @@ function fillEvents(): void {
     marks.appendChild(m);
   });
   if (!S.events.length) list.textContent = "none recorded";
+  renderEventNote();
+}
+
+/** The chosen event under the track (`S.eventShown`), while the frame
+ *  asked for is the one it went to (shown, or on its way): a step or a
+ *  play away clears it, as it no longer says what is shown. */
+function renderEventNote(): void {
+  const el = $("eventNote");
+  const ax = S.axis;
+  const e = S.eventShown !== null ? S.events[S.eventShown] : undefined;
+  const at = e && ax ? ax.frameAtOrAfter(e.t, eventTolerance(e.t)) : -1;
+  const show = !!e && !!ax && S.want === at;
+  if (!show) S.eventShown = null;
+  const text = show ? `event: ${eventLine(fmtTime(e.t), e)}` : "";
+  if (el.hidden === !show && el.textContent === text) return;
+  el.textContent = text;
+  el.hidden = !show;
+  queueFree(); // the timeline grew or shrank: the panels above it follow
 }
 
 // ---- time formatting ---------------------------------------------------
@@ -492,6 +559,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   // a new run: no body chosen, none marked, nothing plotted
   S.selected = S.viewHover = S.rowHover = null;
   S.plot = null;
+  S.eventShown = null;
   updatePlayButton();
   runError(null);
   files.setOpenRun(id);
@@ -676,17 +744,25 @@ function displayFaces(run: RunSummary | null): number | null {
   return null;
 }
 
+/** Each body's mesh's faces as written (the summary's), for the menu. */
+function meshFaces(run: RunSummary | null): number[] {
+  return (run?.bodies ?? []).flatMap((b) => (b.mesh && "url" in b.mesh ? [b.mesh.faces] : []));
+}
+
 function fillDetail(): void {
   const sel = $<HTMLSelectElement>("detail");
   const d = displayFaces(S.run);
+  const faces = meshFaces(S.run);
   sel.innerHTML = "";
   DETAIL_FRACTIONS.forEach((f, i) => {
     const o = document.createElement("option");
     o.value = String(i);
-    // short enough for the menu (U-10: "50,000 faces a body (serv"); the
-    // rest in its title
-    o.textContent = detailLabel(d === null ? null : Math.round(d * f), f === 1);
-    o.title = d === null ? "" : `${Math.round(d * f).toLocaleString("en-US")} faces a body${f === 1 ? ": the server's display level" : ""}`;
+    // what the level draws for this run, all bodies together, as the info
+    // panel counts them (the closing walk-through, item 2: it named the
+    // cap a body); short enough for the menu (U-10), the cap in its title
+    const cap = d === null ? null : Math.round(d * f);
+    o.textContent = detailLabel(cap === null ? null : facesAt(faces, cap), f === 1);
+    o.title = cap === null ? "" : `at most ${cap.toLocaleString("en-US")} faces a body${f === 1 ? " (the server's display level)" : ""}: ${facesAt(faces, cap).toLocaleString("en-US")} for this run's ${faces.length} ${faces.length === 1 ? "mesh" : "meshes"}`;
     sel.appendChild(o);
   });
   sel.value = String(S.detail);
@@ -712,8 +788,9 @@ function loadMeshes(run: RunSummary, gen: number): void {
   S.ready = false;
   const d = displayFaces(run);
   const level = S.detail;
-  const levelName = detailLabel(d === null ? null : Math.round(d * DETAIL_FRACTIONS[level]!), level === 0);
-  const previous = level === drawnDetail ? null : detailLabel(d === null ? null : Math.round(d * DETAIL_FRACTIONS[drawnDetail]!), drawnDetail === 0);
+  const mf = meshFaces(run);
+  const levelName = detailLabel(d === null ? null : facesAt(mf, Math.round(d * DETAIL_FRACTIONS[level]!)), level === 0);
+  const previous = level === drawnDetail ? null : detailLabel(d === null ? null : facesAt(mf, Math.round(d * DETAIL_FRACTIONS[drawnDetail]!)), drawnDetail === 0);
   const faces = d === null || level === 0 ? undefined : Math.round(d * DETAIL_FRACTIONS[level]!);
   const failed = new Set<number>();
   let kept = 0;
@@ -847,6 +924,7 @@ function show(i: number): void {
   renderInfo();
   renderReadout();
   renderPlotHead();
+  renderEventNote();
   updateTooltip();
   // while playing too, paced (B-11: a link copied during play was stale)
   if (S.run && addressDue(S.playing, lastAddress, performance.now())) writeAddress(S.run.id, i);
@@ -999,9 +1077,12 @@ function fillPlotOptions(): void {
 
 /** The quantity's values over the run, cached for the frames loaded (a
  *  chunk in, or another quantity, makes them again). */
-let plotCache: { key: string; values: Float64Array; range: [number, number] | null; extent: [number, number] | null } | null = null;
+let plotCache: { key: string; values: Float64Array; shown: Float64Array; range: [number, number] | null; extent: [number, number] | null; scale: number; limit: number | null } | null = null;
 
-function plotValues(): { values: Float64Array; range: [number, number] | null; extent: [number, number] | null } | null {
+/** `values`: the quantity's as the files give them (the test hook's,
+ *  held number for number to the files); `shown`: the same with the
+ *  solver's residue read as 0, which the strip draws and labels. */
+function plotValues(): { values: Float64Array; shown: Float64Array; range: [number, number] | null; extent: [number, number] | null; scale: number; limit: number | null } | null {
   const q = S.plot;
   const ax = S.axis;
   const st = S.store;
@@ -1009,7 +1090,16 @@ function plotValues(): { values: Float64Array; range: [number, number] | null; e
   const key = `${S.generation}|${quantityKey(q)}|${st.loaded}`;
   if (plotCache?.key !== key) {
     const values = series(q, ax.frames, (k) => st.frames[k], (k) => ax.time(k), jointBodies());
-    plotCache = { key, values, range: plotRange(values), extent: plotExtent(values) };
+    // the solver's residue reads 0 (item 1 of the closing walk-through): a
+    // drum come to rest, a stop let go; a quantity that is residue all
+    // through is drawn flat at 0, not blown up to fill the strip
+    const scale = quantityScale(q, jointBodies(), runScale(), values);
+    const shown = values.map((x) => quiet(x, scale));
+    // a cord's overload limit, drawn across its tension (item 3): the
+    // rating cable_overload judges against
+    const c = q.kind === "tension" ? S.run?.cables[q.cable] : undefined;
+    const limit = c ? overloadLimit(c) : null;
+    plotCache = { key, values, shown, range: plotRange(shown, limit), extent: plotExtent(shown), scale, limit };
   }
   return plotCache;
 }
@@ -1020,7 +1110,23 @@ function renderPlot(): void {
   const v = plotValues();
   box.hidden = v === null;
   if (!v) return;
-  $("plotLine").setAttribute("d", v.range ? plotPath(v.values, v.range, 1000, 100) : "");
+  $("plotLine").setAttribute("d", v.range ? plotPath(v.shown, v.range, 1000, 100) : "");
+  const lim = $("plotLimit");
+  const limLabel = $("plotLimitLabel");
+  if (v.range && v.limit !== null) {
+    const y = yOfValue(v.limit, v.range, 100).toFixed(2);
+    lim.setAttribute("y1", y);
+    lim.setAttribute("y2", y);
+    lim.setAttribute("visibility", "visible");
+    limLabel.textContent = `limit ${formatNewtons(v.limit)}`;
+    // the line's height in the strip (the drawing is inset 14 px top and
+    // bottom, style.css), the label sitting on it at the right
+    limLabel.style.top = `calc(14px + (100% - 28px) * ${(Number(y) / 100).toFixed(4)})`;
+    limLabel.hidden = false;
+  } else {
+    lim.setAttribute("visibility", "hidden");
+    limLabel.hidden = true;
+  }
   // the values' own ends, not the drawing's padded range
   $("plotHi").textContent = v.range ? `max ${fmtValue(S.plot!, v.extent![1], jointBodies())}` : "";
   $("plotLo").textContent = v.range ? `min ${fmtValue(S.plot!, v.extent![0], jointBodies())}` : "";
@@ -1051,7 +1157,8 @@ function renderPlotHead(): void {
     cur.setAttribute("x2", px);
   }
   const st = S.store;
-  const val = st ? valueAt(q, f, n, (k) => st.frames[k], (k) => ax.time(k), jointBodies()) : null;
+  const raw = st ? valueAt(q, f, n, (k) => st.frames[k], (k) => ax.time(k), jointBodies()) : null;
+  const val = raw === null ? null : quiet(raw, plotValues()?.scale ?? 0);
   const where = plotPointer === null ? "at the playhead" : "at the pointer";
   $("plotValue").textContent = `${where}: t = ${fmtTime(ax.time(f))}, frame ${f}: ${fmtValue(q, val, jointBodies())}`;
 }
@@ -1554,7 +1661,9 @@ function browserStore(): Store | null {
 
 const FIELDS = settingFields(
   SPEEDS.map((x) => x.label),
-  DETAIL_FRACTIONS.map((f, i) => (i === 0 ? "Full (the server's level)" : `${Math.round(f * 100)} % of the faces`)),
+  // a level caps each body's faces, so a mesh under the cap is drawn whole
+  // (the closing walk-through, item 2: "40 % of the faces" was not so)
+  DETAIL_FRACTIONS.map((f, i) => (i === 0 ? "Full (the server's level)" : `At most ${Math.round(f * 100)} % of it a body`)),
 );
 let settings: Settings = loadSettings(browserStore(), FIELDS);
 /** Whether the settings could be kept (false: storage refused; they hold

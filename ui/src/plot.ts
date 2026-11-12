@@ -167,11 +167,16 @@ export function plotExtent(v: ArrayLike<number>): [number, number] | null {
 
 /** The strip's vertical range over the known values: [lo, hi], widened
  *  a little so the line does not run along the edges, and never empty (a
- *  constant is drawn mid-strip). */
-export function plotRange(v: ArrayLike<number>): [number, number] | null {
+ *  constant is drawn mid-strip).  `also`: a value the strip must hold
+ *  too (a cord's overload limit, drawn as a line across it). */
+export function plotRange(v: ArrayLike<number>, also: number | null = null): [number, number] | null {
   const e = plotExtent(v);
   if (!e) return null;
-  const [lo, hi] = e;
+  let [lo, hi] = e;
+  if (also !== null && Number.isFinite(also)) {
+    lo = Math.min(lo, also);
+    hi = Math.max(hi, also);
+  }
   if (hi === lo) {
     const pad = Math.abs(hi) > 0 ? Math.abs(hi) * 0.1 : 1;
     return [lo - pad, hi + pad];
@@ -189,6 +194,12 @@ export function xOfFrame(i: number, n: number, w: number): number {
 export function frameAtX(x: number, n: number, w: number): number {
   if (n < 2 || !(w > 0)) return 0;
   return Math.min(Math.max(Math.round((x / w) * (n - 1)), 0), n - 1);
+}
+
+/** A value's height in a strip `h` tall (y down) over `range`. */
+export function yOfValue(x: number, range: [number, number], h: number): number {
+  const [lo, hi] = range;
+  return h - ((x - lo) / (hi - lo || 1)) * h;
 }
 
 /** The line as an SVG path in a box `w` x `h` (y down): a move at the
@@ -228,4 +239,77 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
       return `${fmtNumber(v, kind)} ${coordinateUnit(kind)}${q.kind === "speed" ? "/s" : ""}`;
     }
   }
+}
+
+// ---- the sizes of things in the run (the closing walk-through) ---------------
+
+/** The run's own sizes, for `quantityScale`: the model's largest side (m,
+ *  the framing box's), the run's span (s) and its largest force (N:
+ *  `runForceScale`). */
+export interface RunScale {
+  size: number;
+  duration: number;
+  force: number;
+}
+
+/** The size a quantity has in the run, in its shown units (the read-out's
+ *  and the plot's: mm or the length unit, deg, N, N m), for `quiet`
+ *  (units.ts): the larger of what the run's own sizes make of its
+ *  dimension (a slide's travel the model's size, a hinge's half a turn,
+ *  a speed either over the run's span, a force the run's largest, a
+ *  torque that force at the model's size) and, when given, the largest of
+ *  its own values. */
+export function quantityScale(q: Quantity, bodies: JointBody[], s: RunScale, values?: ArrayLike<number>): number {
+  const size = Number.isFinite(s.size) && s.size > 0 ? s.size : 0;
+  const span = Number.isFinite(s.duration) && s.duration > 0 ? s.duration : 1;
+  const force = Number.isFinite(s.force) && s.force > 0 ? s.force : 0;
+  let dim = 0;
+  switch (q.kind) {
+    case "coordinate":
+    case "speed": {
+      const kind = bodies[q.body]?.kind ?? "";
+      const d = isLinear(kind) ? shownCoordinate(kind, size) : 180;
+      dim = q.kind === "speed" ? d / span : d;
+      break;
+    }
+    case "drive":
+      dim = isLinear(bodies[q.body]?.kind ?? "") ? force : force * size;
+      break;
+    case "tension":
+    case "stop":
+      dim = force;
+      break;
+  }
+  let own = 0;
+  if (values) {
+    for (let i = 0; i < values.length; i++) {
+      const a = Math.abs(values[i] as number);
+      if (Number.isFinite(a) && a > own) own = a;
+    }
+  }
+  return Math.max(dim, own);
+}
+
+/** The run's largest force (N): its cords' peak tension (the summary's)
+ *  and every stop's force and every slide's drive in the frames loaded. */
+export function runForceScale(tensionMax: number, frames: Iterable<PlotFrame | undefined>, linearDof: readonly boolean[]): number {
+  let m = Number.isFinite(tensionMax) && tensionMax > 0 ? tensionMax : 0;
+  for (const f of frames) {
+    const j = f?.joints;
+    if (!j) continue;
+    for (const x of j.force) if (Number.isFinite(x) && Math.abs(x) > m) m = Math.abs(x);
+    j.drive.forEach((x, k) => {
+      if (linearDof[k] && Number.isFinite(x) && Math.abs(x) > m) m = Math.abs(x);
+    });
+  }
+  return m;
+}
+
+/** A cord's overload limit (N): its break load over its safety factor (1
+ *  when none is given), the tension `cable_overload` judges against
+ *  (docs/scene-format.md); null for a cord with no break load. */
+export function overloadLimit(c: { break_load: number | null; safety_factor: number | null }): number | null {
+  if (c.break_load === null || !(c.break_load > 0)) return null;
+  const f = c.safety_factor !== null && c.safety_factor > 0 ? c.safety_factor : 1;
+  return c.break_load / f;
 }
