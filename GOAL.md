@@ -109,7 +109,7 @@ outside this folder for it.
 | **N.4** | The five shipped examples render properly, as scenes and as runs (details below) | Each criterion of *N.4* below; an e2e test opens all ten (five `.iscene`, five `.isim`) and holds each to what it should show **Passed 2026-11-11** (1e44e1f, this record): a tendon scene alone lists and draws its cords as laid (equal to a run's first frame to 1e-12 m); `/api/nodes` added; mesh-less bodies drawn from the scene (wraps, drums, knots, rings, markers sized to their mechanism); the no-load legend; `e2e/examples.spec.ts` 12 tests (the ten, the drum paying out, faults close up); vitest 27, e2e 36 passed; golden and the 150 `v_reference` responses unchanged (none moved); gate 707 s; faults still small at the home view (owner, item 12) |
 
 | **N.5** | The UI audit: everything in the viewer exercised on the new examples; a report of bugs, usability and performance faults, and the necessary features that are missing (details below) | The report exists with its coverage table complete, every finding reproducible from what it records; the owner has ruled on each proposed feature **Passed 2026-11-12** (this record): 115 screenshots, ten scripts and their measurements in `out/next/audit/`; every row of the coverage table exercised but a real GPU, other browsers and desktop VS Code (none on this machine); 12 bugs (1 broken, 1 blocks a task), 20 usability findings (3 block a task), 7 performance findings (all on software WebGL, named), 5 features proposed, 1 struck by the checker and refiled; the checker reproduced 11 of 12 sampled claims, every broken and blocking finding among them, and added B-11, B-12, U-19; each proposal ruled in the record |
-| **N.6** | The audit acted on: every bug, usability and performance finding fixed or deferred by the owner; every approved feature built | Each finding closed with its test or its ruling; a second, independent pass over the coverage table finds nothing of severity "broken" or "blocks a task" |
+| **N.6** | The audit acted on: every bug, usability and performance finding fixed or deferred by the owner; every approved feature built | Each finding closed with its test or its ruling; a second, independent pass over the coverage table finds nothing of severity "broken" or "blocks a task" **Passed 2026-11-12** (part 1 c242e0a, part 2 753ca78, a9f8bdf; the second pass, this record): every B, U, P and F row closed by its test or ruling (the tables of parts 1 and 2); a fresh agent repeated the coverage table on the binary at 9f7392d (nine examples as runs and scenes, the shipped five, the reference runs, three unreadable files, an empty root, 480 runs; keyboard, pointer, emulated touch, 360-2560 px, zoom 50-200 %, the VS Code webview, address, reload, Back, cold links, 2 Mbit/s, the server stopped mid-stream): B-1, B-2, U-1, U-4, U-6 and 14 others retried by their own steps, all closed; 0 broken, 0 blocks a task, 4 lesser findings for N.7; every minimum-list line there or ruled; on SwiftShader mk2 plays at 22.3 fps (20.3 before) and orbits at 22.9, r4 orbits at 8.3 (5.0), the examples at 60; ten open cycles: GPU geometries 13 throughout, JS heap 4.4 to 5.0 MB |
 | **N.7** | Polish: aesthetics and motion, settings (light and dark, font, the common parameters), the "Involve" title with the version at the top left (details below) | Each criterion of *N.7* below; the closing walk-through (below) passes |
 
 Order: N.5-N.7 come last and in that order, after N.0-N.4: the audit
@@ -1668,3 +1668,61 @@ each is closed here, nothing else changed.
   than the particle words it borrowed before). ui/README.md and the e2e
   string follow.
 
+
+### 2026-11-12 - N.6 passed: the second pass
+
+A fresh agent, who built none of it, repeated the first audit's coverage
+table on the viewer at 9f7392d (binary built after the app, nothing
+rebuilt), the new things included: the read-out, the plot strip, hover
+and select of bodies, the standard views, the triad and grid, the narrow
+layout, the keyboard camera, touch. Its own scripts, measurements and
+120 screenshots are in `out/next/N.6/pass2-1/`; its section "Second
+pass 1" is appended to `out/next/audit/REPORT.md`. It changed nothing in
+the program.
+
+- **The audit's broken and blocking findings**, each retried by its own
+  steps: B-1 (`frame=abc` opens at 0, `12.7` at 13), B-2 (arrows on a
+  slider, Space on a box or a button act on the control, the frame
+  stays), U-1 (no sideways scroll and the clock on screen from 360 px,
+  and at 200 % zoom), U-4 (the canvas reached by Tab; arrows orbit,
+  Shift pans, + and Page Down zoom; event items are buttons; focus rings
+  seen; boxes named), U-6 (a tap on a cord shows its tension, a tap on a
+  body its read-out; controls 32 px tall): all closed. Fourteen others
+  sampled (B-3 to B-9, B-11, B-12, U-3, U-7, U-8, U-12, U-17): all
+  closed as recorded.
+- **Nothing broken, nothing that blocks a task.** Every minimum-list
+  line is there or carries the owner's ruling (event place in 3-D,
+  ruler, orthographic, loop, two times, image or table out: deferred).
+- **Performance** (i7-12700K, SwiftShader, load 1.3-7.5): mk2's cycle
+  first frame 0.50 s, playing 22.3 fps with 2.6 ms of script, orbiting
+  22.9 (the audit: 20.3 and 20.3); r4 orbiting 8.3 fps (5.0), its
+  controls 85-509 ms, two software-rendered frames; arm, the largest
+  example, 60 fps and every control 26-69 ms. Ten open-and-close
+  cycles: GPU geometries 13 at each, DOM nodes and listeners flat, the
+  JS heap 4.4 to 5.0 MB (below). "The machine's best" stands as the
+  threshold on the large runs (part 1's ruling); the owner's look on a
+  real GPU is the check.
+
+Lesser findings, for N.7:
+
+- `?run=` with an empty value opens nothing and says "Nothing to open
+  under the server's roots" beside a tree of 36 items (slows a task; a
+  click on a row opens the run).
+- The JS heap grows about 60 kB an open cycle over ten (4.4 to 5.0 MB,
+  as the audit's 4.2 to 4.8); GPU and DOM flat. Not traced.
+- At 360 and 420 px the triad's box overlaps the info panel's by 20 and
+  9 px (the arrows clear of the text; cosmetic).
+- The VS Code e2e harness, starting its own code-server, opened `.isim`
+  to a blank editor with no webview four times of four while `.iscene`
+  passed; with a code-server started by hand with the same flags,
+  profile and extension (`CODE_SERVER_URL`), both `.isim` runs passed
+  in 6 s, the narrow layout in the pane. Same extension and binary, so
+  the harness's start-up; to be looked at before N.7's gate leans on it.
+- Seen again, already open: a tap's tooltip over the read-out's head at
+  390 px; the status line over the bodies panel's title with a long
+  message; the plot's max and min labels over the curve; a scene
+  alone's read-out "speed: - (no neighbouring frame loaded)"; the
+  standard views of a tall, thin model look small along -Z (as ruled).
+
+Next: N.7 (polish), whose pass ends with the closing walk-through: a
+stranger with the binary, `involve-examples` and the README alone.
