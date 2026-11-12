@@ -233,9 +233,50 @@ body.narrow #files:not(.collapsed), body.narrow #components:not(.collapsed), bod
 body.narrow #controls:not(.collapsed) { left: auto; right: calc(var(--files-strip) + 16px); }
 body.narrow #info { left: calc(var(--files-strip) + 16px); max-width: calc(100vw - 2 * var(--files-strip) - 52px); }
 body.narrow.panel-open #info { display: none; }
+/* narrow, a body chosen: the read-out alone, without the run's summary
+   above it, so the panel covers as little of the model as it can (seen at
+   360 px in N.6b's screenshots: both together hid most of the view) */
+body.narrow #info.reading #infoText { display: none; }
+body.narrow #info.reading #readout { margin-top: 0; padding-top: 0; border-top: 0; }
 
 /* No run open (its error page): nothing to list (U-10). */
 body.no-run #components, body.no-run #info { display: none; }
 /* A body whose mesh did not come at the detail asked for (B-8). */
 .component-item.mesh-failed .component-name { color: var(--error-color); }
 .component-item.mesh-failed .component-name::after { content: " (mesh not loaded)"; font-size: 10px; }
+
+/* Rung N.6 (the audit's features).  F-1: the read-out of the chosen body,
+   in the info panel (on screen in every layout, as the clock is). */
+#readout { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--control-border); }
+.readout-head { display: flex; align-items: center; gap: 6px; }
+.readout-head strong { flex: 1; }
+#readoutClear { padding: 0 6px; line-height: 16px; }
+#readoutLines { font-variant-numeric: tabular-nums; }
+#info .hint { color: var(--muted-color); font-size: 10px; }
+/* F-3: a body's row marked while it is hovered (here or in the view), and
+   while it is the chosen one; its name is the button that chooses it. */
+.component-item.hovered { background: var(--control-border); }
+.component-item.selected { background: var(--selected-bg); }
+button.component-name {
+  background: none; border: none; padding: 0; text-align: left; color: inherit; cursor: pointer; min-width: 0;
+}
+/* F-2: one quantity over the run, under the timeline, its frame 0 and
+   last frame under the track's. */
+#plot { margin-top: 6px; }
+#plotStrip { position: relative; height: 56px; background: var(--track-bg); border-radius: 3px; cursor: crosshair; touch-action: none; }
+#plotSvg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#plotLine { fill: none; stroke: var(--event-color); stroke-width: 1.5px; }
+#plotHead { stroke: var(--playhead-color); stroke-width: 2px; }
+#plotCursor { stroke: var(--muted-color); stroke-width: 1px; stroke-dasharray: 3 3; }
+.plot-label { position: absolute; left: 4px; font-size: 10px; color: var(--muted-color); pointer-events: none; font-variant-numeric: tabular-nums; }
+#plotHi { top: 2px; }
+#plotLo { bottom: 2px; }
+#plotValue { font-size: 11px; margin-top: 3px; font-variant-numeric: tabular-nums; min-height: 14px; }
+#plotQuantity { max-width: 280px; min-width: 0; }
+/* F-4: the standard views, three to a row. */
+#controls .row.views button { flex: 1; width: auto; padding: 4px 2px; }
+/* F-5: the world's axes and gravity in the free part's lower right corner
+   (main.ts places it), under the panels. */
+#triad { position: absolute; z-index: 9; pointer-events: none; }
+#triad line { stroke-width: 2.5px; stroke-linecap: round; }
+#triad text { font-size: 11px; font-weight: 600; dominant-baseline: middle; text-anchor: middle; }

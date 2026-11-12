@@ -122,3 +122,54 @@ describe("cordRadius (U-3)", () => {
     expect(cordRadius(0, px, 1)).toBe(0);
   });
 });
+
+import { VIEW_POLE_TILT, standardOffset, triad, triadMarks } from "./camera";
+
+describe("standardOffset (F-4)", () => {
+  const up: V3 = [0, 0, 1];
+  it("puts the camera on the axis's + side, looking along -X, -Y", () => {
+    expect(standardOffset(0, up)).toEqual([1, 0, 0]);
+    expect(standardOffset(1, up)).toEqual([0, 1, 0]);
+  });
+  it("tilts the view along gravity off its pole so the world's +Y is up on the screen", () => {
+    const o = standardOffset(2, up);
+    expect(Math.hypot(...o)).toBeCloseTo(1, 12);
+    // on the +Z side, a little toward -Y: looking down, +Y at the screen's top
+    expect(o[2]).toBeCloseTo(Math.cos(VIEW_POLE_TILT), 12);
+    expect(o[1]).toBeCloseTo(-Math.sin(VIEW_POLE_TILT), 12);
+    expect(o[0]).toBe(0);
+    // gravity on -y: the -Y view is the one along it, +X up on the screen
+    const p = standardOffset(1, [0, 1, 0]);
+    expect(p[0]).toBeCloseTo(-Math.sin(VIEW_POLE_TILT), 12);
+    expect(standardOffset(2, [0, 1, 0])).toEqual([0, 0, 1]);
+  });
+});
+
+describe("triad (F-5)", () => {
+  // the camera looking along -Y from +Y with z up: x to the screen's left
+  // (the camera's right is -x), z up, y toward the viewer
+  const rot = [-1, 0, 0, 0, 0, 1, 0, 1, 0];
+  it("projects the world's axes as the camera sees them, back to front", () => {
+    const t = triad(rot, [0, 0, -9.81]);
+    expect(t.axes.map((a) => a.name)).toEqual(["X", "Z", "Y"]);
+    const by = Object.fromEntries(t.axes.map((a) => [a.name, a]));
+    expect([by.X!.x, by.X!.y, by.X!.z]).toEqual([-1, -0, 0]);
+    expect([by.Z!.x, by.Z!.y]).toEqual([0, -1]); // up on the screen is -y in pixels
+    expect(by.Y!.z).toBe(1);
+    expect([t.gravity!.x, t.gravity!.y]).toEqual([0, 1]); // down the screen
+    expect(triad(rot, [0, 0, 0]).gravity).toBeNull();
+  });
+  it("marks an arrow at or away from the viewer and sets its label aside", () => {
+    const m = triadMarks(triad(rot, [0, 9.81, 0]), 28);
+    const y = m.find((x) => x.name === "Y")!;
+    expect(y.toward).toBe(true);
+    expect([y.lx, y.ly]).toEqual([-12, 12]);
+    const g = m.find((x) => x.name === "g")!;
+    expect(g.toward).toBe(true);
+    expect([g.lx, g.ly]).toEqual([12, 12]);
+    const x = m.find((q) => q.name === "X")!;
+    expect(x.toward).toBeNull();
+    expect(x.x).toBeCloseTo(-28, 12);
+    expect(x.lx).toBeCloseTo(-28 * 1.3, 12);
+  });
+});

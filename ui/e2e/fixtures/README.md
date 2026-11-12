@@ -32,3 +32,13 @@ sha256:
 
 Copies, not links, run by the suite itself as `relay.iscene` is. If an
 example changes, copy it again and say so here.
+
+`counterweight.iscene` - a mass and a counterweight on two slides over a
+pulley, with stops at both ends of the car's travel (three stops: the
+buffer under it, two at the top), for rung N.6's read-out and plot
+(`e2e/features.spec.ts`): a stop's force and a slide's travel against the
+run's own `tendon.npz` and `trajectory.npz`. Copied from
+`involve-examples` (commit 2ee41a4) `out/counterweight/counterweight.iscene`
+as its `python3 build.py` last wrote it (2026-11-12), sha256
+`ed8fa275c2d69784733d8a4623dc0e07809603a51617154aaea3ba48362bae9e`
+(40 kB). A copy, run by the suite itself as the others are.

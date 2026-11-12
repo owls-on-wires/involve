@@ -60,7 +60,7 @@ listed.
 | `GET /api/events?run=ID` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv |
 | `GET /api/summary?run=ID` | summary.md, text |
 | `GET /api/nodes?run=ID&bends=1` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1 (rung N.4); `bends=1` adds each via's `bend_radius` (rung N.3; without it, or with `bends=0`, the answer is N.4's byte for byte) |
-| `GET /api/turns?run=ID&start=I&count=N` | each tendon cord's wrap angles and drums' wound lengths for frames I .. I+N-1, read from the run's `tendon.npz` (below) - an addition within protocol 1 (rung N.3); `count` defaults to, and is capped at, as many frames as fit in 1,048,576 values (clamped to the run); 416 if I is past the end; 404 for a scene alone or a run with no `tendon.npz`; 422 naming the file if it is not a tendon.npz of this scene's cords |
+| `GET /api/turns?run=ID&start=I&count=N[&joints=1]` | each tendon cord's wrap angles and drums' wound lengths for frames I .. I+N-1, read from the run's `tendon.npz` (below) - an addition within protocol 1 (rung N.3); `count` defaults to, and is capped at, as many frames as fit in 1,048,576 values (clamped to the run; with `joints=1` the joints' values count too); 416 if I is past the end; 404 for a scene alone or a run with no `tendon.npz`; 422 naming the file if it is not a tendon.npz of this scene's cords. `joints=1` (rung N.6) adds each moving body's drive and each stop's force over the same frames (below); 422 naming it if `joints` is not 0 or 1, or if the file's `dofs` and `stops` are not the scene's joints. Without it the answer is byte for byte what it was |
 | `GET /api/status` | the server's bounds and load (rung V.5; not cached): `{involve, protocol, requests: {in_flight, answer_s}, mesh_cache: {entries, bytes, limit, disk, corrupt_removed}, decimation: {jobs, running, faces, faces_limit, waiting, queue, wait_s, timeout_s, refused}, limits: {...}}` - an addition within protocol 1 |
 | `GET /api/docs` | the generated OpenAPI page |
 | `GET /` | the web app (`ui/dist`, compiled into the binary), or a placeholder if it is not built |
@@ -181,6 +181,33 @@ wrap, a drum's turn) and the stored turns' own colour need the route's
 structure where the line is drawn; `/api/frames` and `IVF1` are
 unchanged. A run with no `tendon.npz` (a particle run) is drawn through
 its points as given.
+
+### The joints' forces (`/api/turns?joints=1`, rung N.6)
+
+```
+{ ...the answer above...,
+  joints: { dofs:  [{body,                 # tendon.npz meta.dofs: the scene's moving bodies, in order
+                     driven,               # the scene drives it (a `drives` entry, or kind "driven")
+                     drive: [N or N m...]}],   # a value a frame: tendon.npz `drive`
+            stops: [{name,                 # tendon.npz meta.stops: "A.feature|B.feature"
+                     body_a, body_b,       # the stop's two bodies
+                     force: [N...]}] } }   # a value a frame: tendon.npz `stop_force`
+```
+
+What the frames cannot say about a joint: the force or torque its drive
+applies (a prescribed joint's, or a motor's own where its joint runs
+free) and the force each stop carries. The values are the file's
+float64 columns, number for number; one that is not finite is null.
+The file's `meta.dofs` must be the scene's non-fixed bodies in order and
+its `meta.stops` the scene's stops, each named `A.fa|B.fb`, or the
+answer is 422 naming the file; the arrays read are bounded as every
+viewer read is (`VIEW_FIELDS_MAX` values a field) and the reader is
+fuzzed (`fuzz/`, the `npz` and `api` targets). The app asks for the
+joints with each chunk's turns and shows them in a chosen body's
+read-out and the plot (`ui/src/readout.ts`, `ui/src/plot.ts`); a joint's
+coordinate and speed it takes from the frames, for any run. A particle
+run has no `tendon.npz`: its drives' and stops' forces are in no file
+the viewer reads, and the read-out says so.
 
 ## Frames: `IVF1`
 

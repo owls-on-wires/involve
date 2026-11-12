@@ -1,0 +1,227 @@
+// One quantity plotted over the run, in a strip under the timeline (rung
+// N.6, the audit's F-2).  Pure: which quantities there are, each one's
+// value at a frame, the strip's range and its line; main.ts draws the
+// line (an SVG path) and the playhead, and reads a value at the pointer.
+//
+// Why.  A mechanism's claims are about a quantity over time - when a body
+// lands on its stop and what a cord's tension does then, whether a
+// pulling cord carries the friction's share more throughout - and before
+// this the only way to see one was to step frame by frame with the
+// pointer on a hairline (REPORT.md, F-2).  The ruling's smallest form:
+// one strip, one quantity, the playhead shared with the timeline, a value
+// read at the pointer.  No second plot, no axes editor, no export.
+//
+// The quantities.  A cord's tension: the most along it at each frame (its
+// segments' tensions in the frame, as the timeline's frames carry them; a
+// tendon cord's spans differ across a wrap by friction, so one number a
+// frame is the largest, as the cable list's "peak" is over the run).  A
+// moving body's coordinate and speed (readout.ts: from the frames); its
+// drive and each stop's force, where the run's tendon.npz holds them
+// (readout.ts, /api/turns?joints=1).  Values are in the units shown (mm,
+// deg, N, N m), so the strip's labels and the read-out agree.
+//
+// Frames not loaded yet are gaps in the line, never zeros: the strip fills
+// in as the chunks arrive.
+
+import { coordinate, fmtDrive, fmtNumber, hasJoint, isLinear, rate, shownCoordinate, type JointBody, type JointsMeta, type V3 } from "./readout";
+import { formatNewtons } from "./tension";
+
+/** What is plotted. */
+export type Quantity =
+  | { kind: "tension"; cable: number }
+  | { kind: "coordinate"; body: number }
+  | { kind: "speed"; body: number }
+  | { kind: "drive"; body: number; dof: number }
+  | { kind: "stop"; stop: number };
+
+export interface QuantityOption {
+  key: string;
+  label: string;
+  quantity: Quantity;
+}
+
+export function quantityKey(q: Quantity): string {
+  switch (q.kind) {
+    case "tension":
+      return `tension:${q.cable}`;
+    case "coordinate":
+    case "speed":
+      return `${q.kind}:${q.body}`;
+    case "drive":
+      return `drive:${q.body}`;
+    case "stop":
+      return `stop:${q.stop}`;
+  }
+}
+
+/** The menu: every cord's tension, every moving body's coordinate and
+ *  speed, and where the run's joints are known (`meta`, null: none) each
+ *  driven body's drive and each stop's force. */
+export function quantityOptions(bodies: JointBody[], cables: { name: string }[], meta: JointsMeta | null): QuantityOption[] {
+  const out: QuantityOption[] = [];
+  const add = (quantity: Quantity, label: string): void => {
+    out.push({ key: quantityKey(quantity), label, quantity });
+  };
+  cables.forEach((c, j) => add({ kind: "tension", cable: j }, `${c.name}: tension (most along it), N`));
+  bodies.forEach((b, i) => {
+    if (!hasJoint(b.kind)) return;
+    const lin = isLinear(b.kind);
+    add({ kind: "coordinate", body: i }, `${b.name}: ${lin ? "travel, mm" : "angle, deg"}`);
+    add({ kind: "speed", body: i }, `${b.name}: speed, ${lin ? "mm/s" : "deg/s"}`);
+  });
+  if (meta) {
+    meta.dofs.forEach((d, k) => {
+      if (!d.driven) return;
+      const i = bodies.findIndex((b) => b.name === d.body);
+      if (i < 0) return;
+      add({ kind: "drive", body: i, dof: k }, `${d.body}: drive, ${isLinear(bodies[i]!.kind) ? "N" : "N m"}`);
+    });
+    meta.stops.forEach((s, k) => add({ kind: "stop", stop: k }, `stop ${s.name}: force, N`));
+  }
+  return out;
+}
+
+/** What a frame gives the plot: the frame's poses and cords (decode.ts's
+ *  Frame, the fields used) and its joints' forces if the run has them. */
+export interface PlotFrame {
+  X: ArrayLike<number>;
+  angle: ArrayLike<number>;
+  cables: { tension: ArrayLike<number> }[];
+  joints?: { drive: number[]; force: number[] };
+}
+
+/** The value of `q` at frame `i` (in the units shown), or null when the
+ *  frame (or, for a speed, both of its neighbours) is not loaded or the
+ *  frame does not hold it. */
+export function valueAt(
+  q: Quantity,
+  i: number,
+  n: number,
+  frame: (k: number) => PlotFrame | undefined,
+  time: (k: number) => number,
+  bodies: JointBody[],
+): number | null {
+  const f = frame(i);
+  switch (q.kind) {
+    case "tension": {
+      const t = f?.cables[q.cable]?.tension;
+      if (!t) return null;
+      let m = 0;
+      for (let k = 0; k < t.length; k++) if ((t[k] as number) > m) m = t[k] as number;
+      return m;
+    }
+    case "coordinate":
+    case "speed": {
+      const b = bodies[q.body];
+      if (!b) return null;
+      const at = (k: number): number | null => {
+        const g = frame(k);
+        if (!g) return null;
+        const X: V3 = [g.X[3 * q.body] as number, g.X[3 * q.body + 1] as number, g.X[3 * q.body + 2] as number];
+        return coordinate(b, X, g.angle[q.body] as number);
+      };
+      const v = q.kind === "coordinate" ? at(i) : rate(i, n, at, time);
+      return v === null ? null : shownCoordinate(b.kind, v);
+    }
+    case "drive": {
+      const v = f?.joints?.drive[q.dof];
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    case "stop": {
+      const v = f?.joints?.force[q.stop];
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+  }
+}
+
+/** The quantity over the whole run: a value a frame, NaN where not known. */
+export function series(
+  q: Quantity,
+  n: number,
+  frame: (k: number) => PlotFrame | undefined,
+  time: (k: number) => number,
+  bodies: JointBody[],
+): Float64Array {
+  const out = new Float64Array(n);
+  for (let i = 0; i < n; i++) out[i] = valueAt(q, i, n, frame, time, bodies) ?? NaN;
+  return out;
+}
+
+/** The least and the most of the known values (the strip's labels), or
+ *  null when none is known. */
+export function plotExtent(v: ArrayLike<number>): [number, number] | null {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < v.length; i++) {
+    const x = v[i] as number;
+    if (!Number.isFinite(x)) continue;
+    if (x < lo) lo = x;
+    if (x > hi) hi = x;
+  }
+  return lo > hi ? null : [lo, hi];
+}
+
+/** The strip's vertical range over the known values: [lo, hi], widened
+ *  a little so the line does not run along the edges, and never empty (a
+ *  constant is drawn mid-strip). */
+export function plotRange(v: ArrayLike<number>): [number, number] | null {
+  const e = plotExtent(v);
+  if (!e) return null;
+  const [lo, hi] = e;
+  if (hi === lo) {
+    const pad = Math.abs(hi) > 0 ? Math.abs(hi) * 0.1 : 1;
+    return [lo - pad, hi + pad];
+  }
+  const pad = (hi - lo) * 0.05;
+  return [lo - pad, hi + pad];
+}
+
+/** Frame i's place across a strip `w` wide (the timeline's: frame 0 at
+ *  the left edge, the last at the right), and back. */
+export function xOfFrame(i: number, n: number, w: number): number {
+  return n > 1 ? (i / (n - 1)) * w : 0;
+}
+
+export function frameAtX(x: number, n: number, w: number): number {
+  if (n < 2 || !(w > 0)) return 0;
+  return Math.min(Math.max(Math.round((x / w) * (n - 1)), 0), n - 1);
+}
+
+/** The line as an SVG path in a box `w` x `h` (y down): a move at the
+ *  start of each run of known values, gaps where they are not. */
+export function plotPath(v: ArrayLike<number>, range: [number, number], w: number, h: number): string {
+  const n = v.length;
+  const [lo, hi] = range;
+  const span = hi - lo || 1;
+  const parts: string[] = [];
+  let pen = false;
+  for (let i = 0; i < n; i++) {
+    const x = v[i] as number;
+    if (!Number.isFinite(x)) {
+      pen = false;
+      continue;
+    }
+    const px = xOfFrame(i, n, w);
+    const py = h - ((x - lo) / span) * h;
+    parts.push(`${pen ? "L" : "M"}${px.toFixed(2)} ${py.toFixed(2)}`);
+    pen = true;
+  }
+  return parts.join("");
+}
+
+/** A value of the quantity in words, its unit with it. */
+export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): string {
+  if (v === null || !Number.isFinite(v)) return "-";
+  switch (q.kind) {
+    case "tension":
+    case "stop":
+      return formatNewtons(v);
+    case "drive":
+      return fmtDrive(bodies[q.body]?.kind ?? "hinge", v);
+    case "coordinate":
+    case "speed": {
+      const lin = isLinear(bodies[q.body]?.kind ?? "");
+      return `${fmtNumber(v)} ${lin ? "mm" : "deg"}${q.kind === "speed" ? "/s" : ""}`;
+    }
+  }
+}

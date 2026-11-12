@@ -79,6 +79,35 @@ A change of mesh detail counts the meshes in ("2 of 5 in") and keeps
 those drawn until theirs arrive; one that does not come is marked in
 the body list, and if none came the menu goes back to the level drawn.
 
+**What the page tells you** (rung N.6, the audit's F-1 to F-5;
+`src/readout.ts`, `src/plot.ts`, `src/camera.ts`, `src/info.ts`):
+
+- F-1, a body's read-out: click a body (or tap it, or its name in the
+  list, by mouse or Enter) and the info panel reads, at the frame shown,
+  its travel from frame 0 (a slide, mm) or angle (a hinge, deg), its
+  speed (the neighbouring frames' difference), its drive's force or
+  torque and the force at each of its stops (from `tendon.npz`, through
+  `/api/turns?joints=1`; a particle run says they are in none of its
+  files). The x button, or the name again, lets it go.
+- F-2, a plot: the menu beside the speed plots one quantity over the
+  run in a strip under the timeline (a cord's tension, the most along
+  it; a body's travel, angle or speed; a drive; a stop's force), its
+  least and most at the side; the playhead is the timeline's, the
+  pointer on the strip reads the value at its frame, and a press or a
+  tap goes there.
+- F-3, a body under the pointer: lit, its name and kind in the tooltip
+  (a body with no mesh, drawn from the scene, says so) and its row in
+  the list marked; a row hovered or focused lights its body; a cord
+  under the pointer is named first.
+- F-4, standard views: the buttons "along -X", "along -Y", "along -Z"
+  look along each world axis at the home distance, the model fitted in
+  the part of the window no panel covers (the view along gravity is
+  tilted a milliradian off it, so the screen's up stays defined).
+- F-5, orientation: the world's X, Y and Z and gravity's direction (g)
+  drawn at the view's lower right corner as the camera turns (an axis
+  toward or away from the eye a dot or a ring), and the legend says the
+  size of one grid square.
+
 A body with no mesh is drawn from its scene (rung N.4, `src/glyphs.ts`):
 a wrap or drum on it as a see-through cylinder with a dashed outline at
 the node's radius (a drum spans the cord wound on it, and its anchor's
@@ -152,7 +181,7 @@ forwards `/api` to a running `involve serve` (port 8790, or
 ## Test
 
 ```
-npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube, the panels, keys, camera, address, clock, info words and retries
+npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube, the panels, keys, camera, address, clock, info words and retries, the read-out, the plot, the views and the triad
 npm run e2e                  # @playwright/test: e2e/, against the binary's server
 ```
 
@@ -228,3 +257,14 @@ camera's keys and the focus rings, a tap on a touch screen, Back and
 Forward, the zoom's bounds, the menu's and the error page's words, an
 empty root, a scrub ahead of the stream. The server's failures are
 made by the browser's request routing. Screenshots in `../out/e2e/audit/`.
+`e2e/features.spec.ts` holds F-1 to F-5 to the run's files: every
+read-out number against `trajectory.npz` (within the frames' float32)
+and `tendon.npz` (`q`, `drive`, `stop_force`: number for number) on the
+relay and counterweight fixtures and the reference set's mk2 cycle and
+r4; each plotted series against the files, the playhead, the pointer's
+value and a press's seek; hover, row marks, click, drag, keyboard and
+tap selection, and the capstan example's mesh-less post picked by its
+glyph; each standard view's direction and distance with the model's
+box corners inside the uncovered view; the triad's arrows against the
+projections of the world's axes and gravity, the grid's square; all of
+it at 360 px by touch. Screenshots in `../out/e2e/features/`.

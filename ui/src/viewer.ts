@@ -38,7 +38,7 @@ import {
   type Rope,
 } from "./rope";
 import { TubeBuffer } from "./tube";
-import { cordRadius, dolly, farPlane, homeDistance, orbit, pan, pixelSize, viewOffset, zoomBounds, type Rect } from "./camera";
+import { cordRadius, dolly, farPlane, homeDistance, orbit, pan, pixelSize, standardOffset, viewOffset, zoomBounds, type Rect } from "./camera";
 import type { CameraMove } from "./keys";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
@@ -111,6 +111,14 @@ const FAR = 10000;
 const PIXEL_RELAY = 0.15;
 // Hovering a cable: the nearest segment within this many pixels.
 const HOVER_PIXELS = 8;
+// A body marked (rung N.6, F-3): its material's emissive colour while the
+// pointer is on it or on its row in the list, and while it is the body
+// chosen for the read-out.  Emissive is a uniform, read at each draw: no
+// shader is rebuilt to mark or unmark (P-3's lesson).  The colour of a
+// body stays its kind's (the ruling on U-9); the mark only lightens it, a
+// selected body toward blue so the two are told apart.
+const HOVER_EMISSIVE = 0x404040;
+const SELECTED_EMISSIVE = 0x1c3c78;
 // The section's range and centre (section.ts) are measured over the points
 // of what is drawn for each body; a mesh of more vertices than this is
 // sampled evenly down to it (the extent is then short of the true one by
@@ -194,6 +202,7 @@ export class Viewer {
   private touched = false; // the camera was moved by hand since home()
   private up = new THREE.Vector3(0, 0, 1);
   private centre = new THREE.Vector3();
+  private fitBox = new THREE.Box3();
   readonly clipPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
   // The section (section.ts): what the user chose, the bodies as the tool
   // sees them, the stroke's poses it ranges over (refit's samples), each
@@ -236,6 +245,14 @@ export class Viewer {
   // to the take-offs a run's frames show
   private plan: GlyphPlan | null = null;
   private diameters: number[] = [];
+  // the home view's direction (display units, from the target): Serenity's,
+  // or a standard view's (F-4) - what the view is fitted again along when
+  // the panels or the model's extent change and the camera was not moved
+  private homeDir = CAMERA_HOME.clone();
+  // the bodies marked (F-3): under the pointer (or its list row), chosen
+  private hovered: number | null = null;
+  private selected: number | null = null;
+  private readonly ray = new THREE.Raycaster();
 
   constructor(private readonly container: HTMLElement) {
     const w = container.clientWidth || window.innerWidth;
@@ -289,7 +306,7 @@ export class Viewer {
   setFree(free: Rect | null): void {
     this.free = free;
     this.applyOffset();
-    if (!this.touched) this.home();
+    if (!this.touched) this.frameView(this.homeDir);
     this.needsRender = true;
   }
 
@@ -393,6 +410,8 @@ export class Viewer {
     this.ropeNodes = [];
     this.bodies = [];
     this.current = null;
+    this.hovered = null;
+    this.selected = null;
     this.dropGrid();
     this.needsRender = true;
   }
@@ -463,6 +482,7 @@ export class Viewer {
   /** Fit the world into FIT_UNITS, centred, up turned to +y. */
   private fit(box: THREE.Box3): void {
     if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5));
+    this.fitBox = box.clone();
     const size = box.getSize(new THREE.Vector3());
     this.size = Math.max(size.x, size.y, size.z, 1e-6);
     box.getCenter(this.centre);
@@ -635,12 +655,50 @@ export class Viewer {
    *  fitted into the whole window, the left 560 px of it behind the
    *  panels), and the zoom bounded from that distance (U-8). */
   home(): void {
+    this.frameView(CAMERA_HOME);
+  }
+
+  /** A standard view (F-4, rung N.6): the camera looking along -X, -Y or
+   *  -Z of the world (`axis` 0, 1, 2) at the home distance, the model
+   *  fitted into the part of the window no panel covers, as home() fits
+   *  it; perspective, as every view is.  camera.ts's standardOffset says
+   *  where the camera sits for the view that looks along gravity. */
+  standardView(axis: 0 | 1 | 2): void {
+    const o = standardOffset(axis, [this.up.x, this.up.y, this.up.z]);
+    this.frameView(new THREE.Vector3(...o).applyQuaternion(this.root.quaternion));
+  }
+
+  /** The direction the camera looks (world) and its distance from the
+   *  target (display units), for the tests: a standard view is along its
+   *  axis at the home distance. */
+  get viewState(): { direction: [number, number, number]; distance: number; homeDistance: number } {
+    const r = this.radius || FIT_UNITS / 2;
+    const H = this.container.clientHeight || window.innerHeight;
+    return {
+      direction: this.viewDirection(),
+      distance: this.camera.position.distanceTo(this.controls.target),
+      homeDistance: homeDistance(r, this.camera.fov, H, this.freeRect(), HOME_FILL),
+    };
+  }
+
+  /** The model's framing box (world, metres): what the home view and the
+   *  standard views fit (its circumscribed sphere), for the tests. */
+  get framingBox(): { min: [number, number, number]; max: [number, number, number] } {
+    const b = this.fitBox;
+    return { min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] };
+  }
+
+  /** The camera along `dir` (display units, from the target) at the
+   *  distance that fits the model's sphere into the free part of the
+   *  window; the zoom bounded from there (U-8). */
+  private frameView(dir: THREE.Vector3): void {
+    this.homeDir = dir.clone();
     const r = this.radius || FIT_UNITS / 2;
     const H = this.container.clientHeight || window.innerHeight;
     this.offsetOn = true;
     this.applyOffset();
     const d = homeDistance(r, this.camera.fov, H, this.freeRect(), HOME_FILL);
-    this.camera.position.copy(CAMERA_HOME).setLength(d);
+    this.camera.position.copy(dir).setLength(d);
     this.controls.target.set(0, 0, 0);
     const z = zoomBounds(FIT_UNITS, d);
     this.zoomMin = z.min;
@@ -657,7 +715,7 @@ export class Viewer {
   /** home(), unless the camera has been moved by hand since (a refit when
    *  the meshes arrive must not undo the user's orbit). */
   homeIfUntouched(): void {
-    if (!this.touched) this.home();
+    if (!this.touched) this.frameView(this.homeDir);
   }
 
   setMesh(index: number, data: MeshData, faces: number): void {
@@ -747,6 +805,9 @@ export class Viewer {
     object.position.sub(new THREE.Vector3(cx, cy, cz));
     b.object.add(object);
     b.glyphs.push({ glyph: g, object });
+    // a glyph made again (a drum widened) keeps its body's mark (F-3)
+    const e = g.body === this.selected ? SELECTED_EMISSIVE : g.body === this.hovered ? HOVER_EMISSIVE : 0x000000;
+    for (const m of b.glyphMaterials) if (m instanceof THREE.MeshPhongMaterial) m.emissive.setHex(e);
     this.applyClip(b);
     b.material.needsUpdate = true;
   }
@@ -1244,6 +1305,76 @@ export class Viewer {
     const tb = r.tB[segment]!;
     const T = this.routeOnly || !this.current || stored || !isFinite(ta) ? null : ta + (tb - ta) * at;
     return { cable, segment, place, where: describePlace(place, this.ropeNodes[cable] ?? []), tension: T, stored };
+  }
+
+  /** The body under the pointer (rung N.6, F-3): the nearest visible
+   *  mesh or glyph a ray through the pixel meets, on the kept side of a
+   *  section (a part cut away is not there to point at).  Lines (edges,
+   *  outlines) are not hit: they are drawn on the surfaces that are. */
+  pickBody(clientX: number, clientY: number): number | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!(rect.width > 0 && rect.height > 0)) return null;
+    // the pixel in the canvas's normalised coordinates; the projection
+    // (with its view offset, U-2) maps them as it maps the picture
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -(((clientY - rect.top) / rect.height) * 2 - 1));
+    this.camera.updateMatrixWorld();
+    this.world.updateMatrixWorld(true);
+    this.ray.setFromCamera(ndc, this.camera);
+    const owner = new Map<THREE.Object3D, number>();
+    const targets: THREE.Object3D[] = [];
+    this.bodies.forEach((b, i) => {
+      if (!b.visible) return;
+      b.object.traverse((o) => {
+        if (o instanceof THREE.Mesh && o.visible) {
+          owner.set(o, i);
+          targets.push(o);
+        }
+      });
+    });
+    const cut = this.cutting;
+    for (const h of this.ray.intersectObjects(targets, false)) {
+      if (cut && this.clipPlane.distanceToPoint(h.point) < 0) continue;
+      const i = owner.get(h.object);
+      if (i !== undefined) return i;
+    }
+    return null;
+  }
+
+  /** The bodies marked (F-3): `hovered` under the pointer or its row in
+   *  the list, `selected` the one chosen for the read-out (null: none). */
+  setMarks(hovered: number | null, selected: number | null): void {
+    if (hovered === this.hovered && selected === this.selected) return;
+    this.hovered = hovered;
+    this.selected = selected;
+    this.bodies.forEach((b, i) => {
+      const e = i === selected ? SELECTED_EMISSIVE : i === hovered ? HOVER_EMISSIVE : 0x000000;
+      b.material.emissive.setHex(e);
+      for (const m of b.glyphMaterials) if (m instanceof THREE.MeshPhongMaterial) m.emissive.setHex(e);
+    });
+    this.needsRender = true;
+  }
+
+  /** The marks as set, for the tests. */
+  get marks(): { hovered: number | null; selected: number | null } {
+    return { hovered: this.hovered, selected: this.selected };
+  }
+
+  /** The grid's cell (F-5): the side of one square, metres.  The grid is
+   *  GRID.size display units cut in GRID.divisions, and a display unit
+   *  is the model's largest extent over FIT_UNITS, so a cell is a tenth
+   *  of the model's size and changes from run to run: the legend says it. */
+  get gridCell(): number {
+    return ((GRID.size / GRID.divisions) * this.size) / FIT_UNITS;
+  }
+
+  /** The rotation from the world (scene metres' frame) to the camera's
+   *  (x right, y up, z toward the viewer), row-major: what the corner
+   *  triad is drawn with (camera.ts, triad). */
+  cameraRotation(): number[] {
+    this.camera.updateMatrixWorld();
+    const q = this.camera.quaternion.clone().invert().multiply(this.root.quaternion);
+    const m = new THREE.Matrix4().makeRotationFromQuaternion(q).elements; // column-major
+    return [m[0]!, m[4]!, m[8]!, m[1]!, m[5]!, m[9]!, m[2]!, m[6]!, m[10]!];
   }
 
   /** For the tests' close-ups: the camera aimed at a world point (metres)

@@ -11,6 +11,12 @@
 //! - Refusals by name: a scene alone has no frames (404), a run with no
 //!   `tendon.npz` (404), a frame past the end (416), a `tendon.npz` that is
 //!   not a zip or whose columns are another scene's (422, naming the file).
+//! - `/api/turns?joints=1` (rung N.6, the read-out's forces) adds each
+//!   moving body's `drive` and each stop's `force`, the file's columns
+//!   number for number, matched to the scene's bodies and stops by name;
+//!   `joints=0` is the plain answer byte for byte, and the rest of a
+//!   joints answer is the plain one; a file whose joints are not the
+//!   scene's is refused by name (422).
 //! - `/api/nodes` without `bends` (or with `bends=0`) is the answer rung
 //!   N.4 gave, byte for byte; with `bends=1` the same but for a
 //!   `bend_radius` on every via: null where the scene gives none, an edge
@@ -427,4 +433,187 @@ fn mk2_cycle_turns_every_chunk() {
         n * 18 <= TURNS_VALUES_MAX && n == frames.min(TURNS_VALUES_MAX / 18),
         "{n}"
     );
+}
+
+/// The meta of a tendon.npz.
+fn npz_meta(p: &Path) -> Json {
+    let mut z = Npz::open(p).unwrap();
+    loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap()
+}
+
+#[test]
+fn joints_are_the_files_columns() {
+    let app = App::new(&[smoke_t1()], None);
+    let mut dofs_seen = 0;
+    let mut stops_seen = 0;
+    for id in run_ids(&app) {
+        let folder = smoke_t1().join(id.split('/').nth(1).unwrap());
+        let q = format!("run={}&start=1&count=7", enc(&id));
+        let plain = app.handle("GET", "/api/turns", &q);
+        let zero = app.handle("GET", "/api/turns", &format!("{q}&joints=0"));
+        assert_eq!(plain.status, 200, "{id}");
+        assert_eq!(plain.body, zero.body, "{id}: joints=0 is the plain answer");
+        let with = get(&app, "/api/turns", &format!("{q}&joints=1"));
+        // the rest of the answer is the plain one, value for value
+        let Json::Object(items) = &with else { panic!() };
+        let rest = Json::Object(
+            items
+                .iter()
+                .filter(|(k, _)| k != "joints")
+                .cloned()
+                .collect(),
+        );
+        assert_eq!(
+            rest,
+            loads(std::str::from_utf8(&plain.body).unwrap()).unwrap(),
+            "{id}"
+        );
+        let first = 1;
+        let got = with.get("count").and_then(Json::as_f64).unwrap() as usize;
+        let j = with.get("joints").unwrap();
+        let tendon = folder.join("tendon.npz");
+        let meta = npz_meta(&tendon);
+        let sc = Scene::load(folder.join("scene.json")).unwrap();
+        let (drive, dsh) = npz_f64(&tendon, "drive");
+        let (force, fsh) = npz_f64(&tendon, "stop_force");
+        let names = |k: &str| -> Vec<String> {
+            arr(meta.get(k).unwrap())
+                .iter()
+                .map(|v| v.as_str().unwrap().to_string())
+                .collect()
+        };
+        let dofs = arr(j.get("dofs").unwrap());
+        assert_eq!(
+            dofs.iter()
+                .map(|d| d.get("body").and_then(Json::as_str).unwrap().to_string())
+                .collect::<Vec<_>>(),
+            names("dofs"),
+            "{id}"
+        );
+        for (k, d) in dofs.iter().enumerate() {
+            let body = d.get("body").and_then(Json::as_str).unwrap();
+            let driven = sc.drives.iter().any(|x| x.body == body)
+                || sc
+                    .bodies
+                    .iter()
+                    .any(|b| b.name == body && b.kind.name() == "driven");
+            assert_eq!(d.get("driven"), Some(&Json::Bool(driven)), "{id} {body}");
+            let v = arr(d.get("drive").unwrap());
+            assert_eq!(v.len(), got, "{id} {body}");
+            for (i, x) in v.iter().enumerate() {
+                assert_eq!(
+                    x.as_f64().unwrap(),
+                    drive[(first + i) * dsh[1] + k],
+                    "{id} {body} {i}"
+                );
+            }
+            dofs_seen += 1;
+        }
+        let stops = arr(j.get("stops").unwrap());
+        assert_eq!(
+            stops
+                .iter()
+                .map(|d| d.get("name").and_then(Json::as_str).unwrap().to_string())
+                .collect::<Vec<_>>(),
+            names("stops"),
+            "{id}"
+        );
+        for (k, (st, s)) in stops.iter().zip(&sc.scenario.stops).enumerate() {
+            assert_eq!(
+                st.get("body_a").and_then(Json::as_str),
+                Some(s.body_a.as_str())
+            );
+            assert_eq!(
+                st.get("body_b").and_then(Json::as_str),
+                Some(s.body_b.as_str())
+            );
+            let v = arr(st.get("force").unwrap());
+            assert_eq!(v.len(), got, "{id}");
+            for (i, x) in v.iter().enumerate() {
+                assert_eq!(
+                    x.as_f64().unwrap(),
+                    force[(first + i) * fsh[1] + k],
+                    "{id} stop {k} {i}"
+                );
+            }
+            stops_seen += 1;
+        }
+    }
+    // the smoke subset has driven joints (drum, faults) and stops (stop, faults)
+    assert!(
+        dofs_seen >= 8 && stops_seen >= 2,
+        "{dofs_seen} {stops_seen}"
+    );
+}
+
+#[test]
+fn joints_refused_by_name_and_bounded() {
+    let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "joints-refused");
+    // the stop run with its stop taken out of the scene: the cords are the
+    // file's, the stops are not
+    let dst = tmp.join("nostop");
+    std::fs::create_dir_all(&dst).unwrap();
+    for e in std::fs::read_dir(smoke_t1().join("stop")).unwrap() {
+        let e = e.unwrap();
+        std::fs::copy(e.path(), dst.join(e.file_name())).unwrap();
+    }
+    let text = std::fs::read_to_string(dst.join("scene.json")).unwrap();
+    let mut doc = loads(&text).unwrap();
+    if let Json::Object(o) = &mut doc {
+        for (k, v) in o.iter_mut() {
+            if k == "scenario"
+                && let Json::Object(so) = v
+            {
+                for (sk, sv) in so.iter_mut() {
+                    if sk == "stops" {
+                        *sv = Json::Array(Vec::new());
+                    }
+                }
+            }
+        }
+    }
+    std::fs::write(
+        dst.join("scene.json"),
+        involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::scene()),
+    )
+    .unwrap();
+    let app = App::new(std::slice::from_ref(&tmp), None);
+    let id = enc("0/nostop/trajectory.npz");
+    let (s, b) = answer(&app, "/api/turns", &format!("run={id}"));
+    assert_eq!(s, 200, "the turns alone still read: {b}");
+    let (s, b) = answer(&app, "/api/turns", &format!("run={id}&joints=1"));
+    assert_eq!(s, 422, "{b}");
+    assert!(
+        b.contains("tendon.npz") && b.contains("not the scene's joints"),
+        "{b}"
+    );
+    let (s, b) = answer(&app, "/api/turns", &format!("run={id}&joints=-1"));
+    assert_eq!(s, 422, "a negative joints is a malformed parameter: {b}");
+    let (s, b) = answer(&app, "/api/turns", &format!("run={id}&joints=x"));
+    assert_eq!(s, 422, "{b}");
+}
+
+#[test]
+fn mk2_cycle_joints_bounded() {
+    let Some(root) = involve_testkit::reference("mk2's cycle joints") else {
+        return;
+    };
+    let runs = root.join("V/runs");
+    let app = App::new(std::slice::from_ref(&runs), None);
+    let id = "0/mk2_cycle/trajectory.npz";
+    // 18 turns, 6 drives and 7 stops a frame: the count is bounded with all
+    let a = get(
+        &app,
+        "/api/turns",
+        &format!("run={}&count=1000000000&joints=1", enc(id)),
+    );
+    let n = a.get("count").and_then(Json::as_f64).unwrap() as usize;
+    let frames = a.get("frames").and_then(Json::as_f64).unwrap() as usize;
+    assert!(
+        n * 31 <= TURNS_VALUES_MAX && n == frames.min(TURNS_VALUES_MAX / 31),
+        "{n}"
+    );
+    let j = a.get("joints").unwrap();
+    assert_eq!(arr(j.get("dofs").unwrap()).len(), 6);
+    assert_eq!(arr(j.get("stops").unwrap()).len(), 7);
 }

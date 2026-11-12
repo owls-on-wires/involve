@@ -58,3 +58,20 @@ export function emptyRootText(roots: readonly string[]): string {
     "then press refresh; or start involve serve with --root naming where they are."
   );
 }
+
+/** The tooltip for a body under the pointer (rung N.6, F-3: before it,
+ *  hovering a body did nothing and same-kind bodies looked alike): its
+ *  name and its kind, and, for a body the scene gives no mesh, that what
+ *  is drawn is the scene's geometry (glyphs.ts).  Text, not markup. */
+export function bodyTip(name: string, kind: string, hasMesh: boolean): { name: string; detail: string } {
+  return { name, detail: `${kind}${hasMesh ? "" : " (no mesh: drawn from the scene)"}` };
+}
+
+/** The grid's cell in the legend (F-5): a cell is a tenth of the model's
+ *  size, so it changes from run to run and must be said.  `cell` in m. */
+export function gridText(cell: number): string {
+  if (!(cell > 0) || !Number.isFinite(cell)) return "";
+  const mm = cell * 1000;
+  const s = mm >= 100 ? mm.toFixed(0) : mm >= 10 ? mm.toFixed(1) : mm.toPrecision(3);
+  return `Grid: one square is ${s} mm across.`;
+}

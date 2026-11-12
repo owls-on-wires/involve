@@ -13,7 +13,8 @@
 //! GET /api/nodes?run=ID                  the tendon cords' nodes, body frames (rung N.4);
 //!                                        &bends=1 adds each via's bend radius (rung N.3)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
-//!                                        from tendon.npz (rung N.3)
+//!                                        from tendon.npz (rung N.3); &joints=1 adds each
+//!                                        joint's drive and each stop's force (rung N.6)
 //! GET /api/status                        the server's bounds and load (rung V.5)
 //! GET /                                  the web app (compiled in), if built
 //! ```
@@ -61,7 +62,7 @@ use crate::meshes::{
 use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
-use crate::turns::{TENDON, Turns, TurnsError};
+use crate::turns::{Joints, TENDON, Turns, TurnsError};
 
 /// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
 /// (the app reads them from the summary).  Fixed parts recede (grey), the
@@ -225,6 +226,7 @@ pub struct App {
     index: Mutex<Index>,
     views: Mutex<Lru<FileKey, Arc<TrajectoryView>>>,
     turns: Mutex<Lru<FileKey, Arc<Turns>>>,
+    joints: Mutex<Lru<FileKey, Arc<Joints>>>,
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
     containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
@@ -470,6 +472,10 @@ impl App {
                 items: Vec::new(),
                 cap: VIEWS_KEPT,
             }),
+            joints: Mutex::new(Lru {
+                items: Vec::new(),
+                cap: VIEWS_KEPT,
+            }),
             scenes: Mutex::new(Lru {
                 items: Vec::new(),
                 cap: SCENES_KEPT,
@@ -541,12 +547,13 @@ impl App {
             }),
             "/api/turns" => self.with_run(
                 &q,
-                &[("start", Some(0)), ("count", None)],
+                &[("start", Some(0)), ("count", None), ("joints", Some(0))],
                 |s, run, ints| {
                     s.turns(
                         &run,
                         ints[0].as_ref().map_or(0, as_count),
                         ints[1].as_ref().map(as_count),
+                        ints[2].as_ref().is_some_and(|v| as_count(v) > 0),
                     )
                 },
             ),
@@ -1477,7 +1484,14 @@ impl App {
     /// for a run with no `tendon.npz` (a particle run, or one whose file
     /// was removed: the app then draws the trajectory's points); 416 for a
     /// frame past the end; 422 for a file the reader refuses.
-    fn turns(&self, r: &Run, start: usize, count: Option<usize>) -> R<Reply> {
+    ///
+    /// `joints` (rung N.6, `&joints=1`) adds `joints`: each moving body's
+    /// drive and each stop's force over the same frames ([`Joints`]), what
+    /// the app's read-out and plot show beside a body's coordinate.  The
+    /// frames an answer may carry are then counted with those values too,
+    /// so it stays within [`TURNS_VALUES_MAX`]; without it the answer is
+    /// N.3's, byte for byte.
+    fn turns(&self, r: &Run, start: usize, count: Option<usize>, joints: bool) -> R<Reply> {
         let v = self.view_of(r)?;
         let frames = v.len();
         if start >= frames {
@@ -1496,9 +1510,40 @@ impl App {
             return Err(Stop(Reply::detail(404, format!("{}: no {TENDON}", r.id))));
         }
         on_time(&r.id)?;
+        let t = self.tendon_cached(r, &self.turns, |src, label| {
+            Turns::read(src, label, &sc, frames)
+        })?;
+        let j = if joints {
+            Some(self.tendon_cached(r, &self.joints, |src, label| {
+                Joints::read(src, label, &sc, frames)
+            })?)
+        } else {
+            None
+        };
+        on_time(&r.id)?;
+        let per = t.per_frame() + j.as_ref().map_or(0, |j| j.per_frame());
+        let cap = (TURNS_VALUES_MAX / per.max(1)).max(1);
+        let count = count.unwrap_or(cap).min(cap);
+        let mut body = t.json(start, count);
+        if let (Some(j), Json::Object(items)) = (&j, &mut body) {
+            items.push(("joints".into(), j.json(start, count)));
+        }
+        Ok(Reply::json(200, &body))
+    }
+
+    /// A run's `tendon.npz` read by `read` (the turns or the joints),
+    /// cached in `cache` keyed on the file (or the container with the
+    /// member's name joined on: a container is a file, so the two never
+    /// meet).  A container's member is read into memory, so its size is
+    /// bounded first (rung V.5, as a container's trajectory is).  A file
+    /// the reader refuses is 422 naming it.
+    fn tendon_cached<T>(
+        &self,
+        r: &Run,
+        cache: &Mutex<Lru<FileKey, Arc<T>>>,
+        read: impl FnOnce(crate::turns::Src<'_>, &Path) -> Result<T, TurnsError>,
+    ) -> R<Arc<T>> {
         let refused = |e: TurnsError| Stop(Reply::detail(422, e.0));
-        // the cache's key: the file, or the container with the member's
-        // name joined on (a container is a file, so the two never meet)
         let src_path = if r.container {
             r.path.clone()
         } else {
@@ -1511,48 +1556,34 @@ impl App {
         if r.container {
             key.0 = key.0.join(TENDON);
         }
-        let cached = crate::sync::lock_or_reset(&self.turns, |l| l.items.clear()).get(&key);
-        let t = if let Some(t) = cached {
-            t
+        let cached = crate::sync::lock_or_reset(cache, |l| l.items.clear()).get(&key);
+        if let Some(t) = cached {
+            return Ok(t);
+        }
+        let t = if r.container {
+            let c = self.container_of(r)?;
+            if let Some(size) = c.size(TENDON)
+                && size > config::CONTAINER_TRAJECTORY_MAX
+            {
+                return Err(Stop(Reply::detail(
+                    422,
+                    format!(
+                        "{}: {size} bytes, more than the {} of a container's member the \
+                         viewer reads into memory",
+                        c.label(TENDON),
+                        config::CONTAINER_TRAJECTORY_MAX
+                    ),
+                )));
+            }
+            let bytes = c.read(TENDON).map_err(|e| Stop(Reply::detail(422, e.0)))?;
+            let label = PathBuf::from(c.label(TENDON));
+            read(crate::turns::Src::Bytes(Arc::new(bytes)), &label).map_err(refused)?
         } else {
-            let t = if r.container {
-                let c = self.container_of(r)?;
-                // rung V.5: the member is read into memory, so its size is
-                // bounded first (as a container's trajectory is)
-                if let Some(size) = c.size(TENDON)
-                    && size > config::CONTAINER_TRAJECTORY_MAX
-                {
-                    return Err(Stop(Reply::detail(
-                        422,
-                        format!(
-                            "{}: {size} bytes, more than the {} of a container's member the \
-                             viewer reads into memory",
-                            c.label(TENDON),
-                            config::CONTAINER_TRAJECTORY_MAX
-                        ),
-                    )));
-                }
-                let bytes = c.read(TENDON).map_err(|e| Stop(Reply::detail(422, e.0)))?;
-                let label = PathBuf::from(c.label(TENDON));
-                Turns::read(
-                    crate::turns::Src::Bytes(Arc::new(bytes)),
-                    &label,
-                    &sc,
-                    frames,
-                )
-                .map_err(refused)?
-            } else {
-                Turns::read(crate::turns::Src::File(&src_path), &src_path, &sc, frames)
-                    .map_err(refused)?
-            };
-            let t = Arc::new(t);
-            crate::sync::lock_or_reset(&self.turns, |l| l.items.clear()).put(key, t.clone());
-            t
+            read(crate::turns::Src::File(&src_path), &src_path).map_err(refused)?
         };
-        on_time(&r.id)?;
-        let cap = (TURNS_VALUES_MAX / t.per_frame()).max(1);
-        let count = count.unwrap_or(cap).min(cap);
-        Ok(Reply::json(200, &t.json(start, count)))
+        let t = Arc::new(t);
+        crate::sync::lock_or_reset(cache, |l| l.items.clear()).put(key, t.clone());
+        Ok(t)
     }
 
     /// `/api/summary`: summary.md as text, its line ends made `\n` as

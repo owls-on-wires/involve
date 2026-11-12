@@ -37,3 +37,18 @@ describe("the empty root (U-12)", () => {
     expect(emptyRootText(["/a", "/b"])).toContain("roots: /a, /b");
   });
 });
+
+import { bodyTip, gridText } from "./info";
+
+describe("bodyTip and gridText (F-3, F-5)", () => {
+  it("names a body and its kind, and says when it has no mesh", () => {
+    expect(bodyTip("LoadB", "slide", true)).toEqual({ name: "LoadB", detail: "slide" });
+    expect(bodyTip("Post", "fixed", false).detail).toBe("fixed (no mesh: drawn from the scene)");
+  });
+  it("gives the grid's square in mm", () => {
+    expect(gridText(0.048)).toBe("Grid: one square is 48.0 mm across.");
+    expect(gridText(0.25)).toBe("Grid: one square is 250 mm across.");
+    expect(gridText(0.00123)).toBe("Grid: one square is 1.23 mm across.");
+    expect(gridText(0)).toBe("");
+  });
+});

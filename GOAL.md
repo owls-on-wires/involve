@@ -1429,7 +1429,7 @@ place:
 | U-6 | `layout.test.ts` "placeTip"; e2e "U-6: on a touch screen a tap on a cord ..." |
 | U-7 | `address.test.ts` "historyAction"; e2e "U-7, U-19: Back and Forward ..."; speed, cord width, detail and edges are N.7's remembered defaults; hidden bodies and the camera deferred (ruling) |
 | U-8 | `camera.test.ts` "zoomBounds and dolly"; e2e "U-8: the zoom is bounded both ways" |
-| U-9 | by F-3 (part 2), ruling |
+| U-9 | by F-3: `features.spec.ts` "F-3: ..." (part 2's table) |
 | U-10 | `info.test.ts` "detailLabel"; e2e "U-10: the detail menu's words fit; the error page leaves no empty lists"; the other words N.7's (ruling) |
 | U-11 | with B-8 (progress "n of m in", the meshes drawn kept) |
 | U-12 | `info.test.ts` "the empty root"; e2e "U-12: an empty root says which root and what to put there" |
@@ -1440,7 +1440,7 @@ place:
 | U-17 | `clock.test.ts`; e2e "U-17: a scrub ahead of the loaded frames shows where it went" |
 | U-18 | deliberate: the server walks its roots without following links to folders (`crates/viewer/src/index.rs`, `walk`, as `os.walk`) and reads only files under a root once links are resolved (`paths.rs`); said in `ui/README.md` (files panel) and `README.md` (`involve serve`) |
 | U-19 | with U-7 |
-| U-20 | by F-3 (part 2), ruling |
+| U-20 | by F-3: `features.spec.ts` "F-3: ..." (part 2's table) |
 | P-1 | the tube built about 2-3x faster (above); the rest the renderer's (ruling) |
 | P-2 | the renderer's (ruling); orbiting lays no cord unless a pixel's size changes by 15 % (U-3) |
 | P-3 | opacity rebuilds the shader only when a body turns see-through or opaque (`viewer.ts`, `setBodyOpacity`); e2e "B-2, U-5" counts the material's rebuilds over ten slider steps ([1, 0, 0, 0, 0, 0, 0, 1, 0, 1]; every step 1 with the old code) and the shader programs at 0.9 and 0.3; the others recorded (ruling) |
@@ -1479,3 +1479,136 @@ the 360 px window's info panel lies over the lower part of the model
 when every panel is folded; `resources.rs`'s descriptor test failed once
 in the fast tier under load 21 (a read after recovery, line 144) and
 passed in the full tier the same hour - not this rung's code, noted.
+
+### 2026-11-12 - N.6, part 2: the features F-1 to F-5
+
+Built (this commit; the N.6 row stays open: the second coverage pass
+and the report's closing column are part 3). Each feature in the
+ruling's smallest form; the new logic in pure modules with vitest
+(`readout.ts`, `plot.ts`, and additions to `camera.ts` and `info.ts`),
+`main.ts` wiring them; nothing scene-specific in the app or binary.
+
+- **The protocol grows by one parameter**: `/api/turns?joints=1`
+  (`crates/viewer/src/turns.rs`, `Joints`; `app.rs`). It adds, over the
+  same frames, each moving body's `drive` and each stop's
+  `stop_force` from `tendon.npz`, with the file's `meta.dofs` (driven
+  or not, from the scene) and `meta.stops` (each with its two bodies).
+  Without the parameter the answer is byte for byte what it was (the
+  150 frozen `v_reference` responses hold, the golden files do not
+  move); the frame cap counts the joints' values with the turns'
+  (mk2's cycle: 31 values a frame with joints). Refused by name (422):
+  `joints` other than 0 or 1, and a file whose `dofs` or `stops` are
+  not the scene's joints in order (test: the stop run's file with its
+  scene's stops removed). Bounded as every viewer read
+  (`VIEW_FIELDS_MAX`), cached as the turns are. Fuzzed: the `npz`
+  target also runs the joints reader and its JSON, the `api` target
+  knows the key; 90 s each, 89,293 and 294,918 runs, no crash. Rust
+  tests `joints_are_the_files_columns`, `joints_refused_by_name_and_bounded`,
+  `mk2_cycle_joints_bounded` (reference tier).
+- **F-1, the read-out** (`readout.ts`). A body chosen (a click or a tap
+  on it, Enter or a click on its name, which is now a button with
+  `aria-pressed`) shows in the info panel: a slide's travel from frame
+  0 in mm (its centre of mass along its axis: the summary's `com` is
+  worked out from frame 0, so X - position - R(q0) com along the axis
+  is the travel without frame 0 loaded), a hinge's or a driven body's
+  angle in degrees (the frame's `angle`); its speed by the neighbouring
+  frames' difference (central inside, one-sided at an end or a gap);
+  its drive (N, or N m for a hinge) and each of its stops' forces
+  from `tendon.npz`. Coordinate and speed come from the frames, for
+  any run, as ruled; the forces only from the file. A particle run (no
+  `tendon.npz`) says "drive and stop forces: in none of this run's
+  files". Measured against the files (e2e): every coordinate within
+  the float32 frames' rounding of `trajectory.npz` and of `tendon.npz`
+  `q`; every drive and stop force equal to the file's, number for
+  number. The speed by difference against the solver's own `v`
+  (printed, not asserted): worst 22.5 % of max(|v|, 1) inside the
+  runs (the counterweight at frame 1, accelerating from rest), and at
+  the ends, where the difference is one-sided, 530 % (frame 0 from
+  rest: v = 0 against half a step's mean). The ruling asked for the
+  frames' speed; the solver's `v` is in the same file and could be
+  read beside the forces if the owner wants it (noted, not built).
+- **F-2, the plot** (`plot.ts`). A menu beside the playback speed
+  ("plot: nothing" by default) offers each cord's tension (the most
+  along it each frame: a tendon cord's spans differ across a wrap, and
+  one number a frame is the largest, as the list's "peak" is), each
+  moving body's travel or angle and speed, each driven body's drive and
+  each stop's force (the last two only where the run has the joints).
+  One strip under the timeline, its least and most at the side, gaps
+  where frames are not loaded yet; the playhead is the timeline's
+  frame; the pointer on the strip reads the value at its frame ("at
+  the pointer: t = .., frame N: value"; off it, "at the playhead"); a
+  press or a drag goes to its frame. Measured: the counterweight's
+  rope tension equals the float32 maximum over its segments in
+  `trajectory.npz` at every frame; each of its three stops' forces and
+  the relay drum's drive equal `tendon.npz`'s columns; mk2's collar
+  stop over all 4,531 frames equals its column.
+- **F-3, a body under the pointer** (the fix for U-9 and U-20). The
+  pick (`viewer.ts`, `pickBody`) is a raycast on the visible bodies'
+  meshes and glyphs (a body with no mesh is picked by what draws it),
+  skipping the side a section cuts away; a cord under the pointer is
+  named first, as before. The body is lit (an emissive tint, stronger
+  when chosen), its tooltip says its name and kind ("(no mesh: drawn
+  from the scene)" for a glyph-drawn body), its row is marked; a row
+  hovered or focused lights its body. A click (moved under 10 px)
+  chooses; a drag orbits and chooses nothing. Cost on the largest run,
+  r4 with 332,170 faces drawn: median 2.0 ms a pick, worst 11.9 ms over
+  40 points (the pick runs at most once a drawn frame).
+- **F-4, the standard views**: "along -X", "along -Y", "along -Z"
+  in the view controls, each the camera looking along that world axis
+  at the home distance, fitted in the part of the window no panel
+  covers. Decided: literally along the axis, so the camera sits on the
+  axis's + side; the home view looks from the -Y side, so "along -Y"
+  is the home side's opposite (noted). The view along gravity's axis
+  (Z for a z-up scene) is tilted 1e-3 rad off it toward -Y (-X when Y
+  is up) so the screen's up stays defined. Measured: direction within
+  2e-3 of the axis, distance equal to the home distance to 1e-9, every
+  corner of the model's box inside the free rectangle, wide and at 360
+  px, by click and by Enter.
+- **F-5, the triad and the grid**: the world's X, Y, Z (red, green,
+  blue) and gravity (g, gold, dashed) drawn from the camera's rotation
+  in an SVG at the free part's lower right corner (lower left is the
+  info panel's), back to front; an axis nearly along the line of sight
+  is a dot (toward) or a ring (away), its label beside it. The legend
+  says "Grid: one square is N mm across" (a tenth of the model's
+  largest extent; it changes from run to run). Measured: each arrow
+  within 4 deg of the screen direction the camera projects that world
+  axis (and gravity) to, at the home view and along -X and -Y.
+- **Narrow, by touch**: at 360 px a tap chooses a body; while a body is
+  chosen the info panel shows the read-out alone (the run's summary
+  above it left out: together they hid most of the model in this
+  part's screenshots); the plot strip fits and a tap on it seeks; no
+  sideways scroll; the standard views fit what the open panel leaves.
+- **Tests**: vitest 153 in 17 files (from 126 in 15: `readout.test.ts`
+  13, `plot.test.ts` 8, more in `camera.test.ts` and `info.test.ts`);
+  `e2e/features.spec.ts` 9 tests (the relay and counterweight fixtures,
+  the latter copied in from `involve-examples` 2ee41a4 with its sha256
+  in `e2e/fixtures/README.md`; the shipped capstan, whose post has no
+  mesh; mk2's cycle and r4 from the reference set); the e2e suite 94.
+  Screenshots in `out/e2e/features/`, looked at. The gate caught one
+  test of part 1 out of step: `audit.spec.ts`'s U-4 reached an opacity
+  slider by one Tab from the body's box, and the body's name is now a
+  button between them; it Tabs past the name, checking its focus ring
+  too.
+
+| Feature | Closed by |
+|---|---|
+| F-1 | `readout.test.ts`; `turns.rs` tests above; e2e "F-1: a chosen body's travel or angle, speed, drive and stop forces are the run's files'" and "F-1 on the reference runs" |
+| F-2 | `plot.test.ts`; e2e "F-2: the plotted quantity is the run's files' ..." and "F-2 on the reference run" |
+| F-3 (U-9, U-20) | `info.test.ts` "bodyTip and gridText"; e2e "F-3: a body hovered is named and its row marked ..." and "F-3's pick on the largest run" |
+| F-4 | `camera.test.ts` "standardOffset (F-4)"; e2e "F-4: along -X, -Y, -Z ..." |
+| F-5 | `camera.test.ts` "triad (F-5)"; `info.test.ts` "bodyTip and gridText"; e2e "F-5: the corner axes follow the camera ..." |
+| all, narrow | e2e "the features at 360 px by touch ..." |
+
+What no file holds (F-1's ruling: the record names it): a particle
+run's drive and stop forces. Its `trajectory.npz` has `motor_torque`
+(a hinge motor's torque) but no slide drive's force and no stop
+force; the viewer does not read `motor_torque` (one quantity for one
+joint kind in one mode; left out to keep one source for the forces).
+No solver output was added.
+
+Open: a tendon run whose scene has no cords asks no `/api/turns`, so
+its joints are not fetched (the app asks for joints with the turns;
+none of the examples or the reference set is such a run); on a touch
+screen the tooltip of a tap stays at the tap's point and is picked
+again as the frames change, so it can name the body that moves under
+it (as for cords since part 1); the speed's one-sided ends (above).

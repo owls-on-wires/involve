@@ -1,0 +1,232 @@
+// A chosen body's state at the frame shown (rung N.6, the audit's F-1):
+// its joint's coordinate and speed, its drive's force or torque and the
+// force at each of its stops.  Pure: main.ts asks it for the words and
+// the numbers, and draws them in the info panel.
+//
+// Why these and where they come from.  "How far has it moved, how fast,
+// and what holds it" is the first question a mechanism's claim asks (a
+// stage risen so far, an angle at a cord's peak, a stop holding at rest),
+// and before this nothing on screen answered it (the audit's REPORT.md,
+// F-1).
+//
+// - The coordinate and the speed come from the frames the app already
+//   has, for any run (the ruling, GOAL.md's N.5 record): a hinge's (or a
+//   driven body's) angle is the frame's `angle`, the joint's own; a
+//   slide's travel is its centre of mass along its axis from where the
+//   run starts.  The summary's `com` is worked out from frame 0 (X0 =
+//   position + R(q0) com, PROTOCOL.md), so (X - position - R(q0) com) .
+//   axis is X - X0 along the axis: frame 0 need not be loaded to say it.
+//   The speed is the difference of the neighbouring frames' coordinates
+//   over their times (central where both are loaded, one-sided at an end
+//   or beside a gap): what the frames hold, not the solver's own rate
+//   (tendon.npz `v`), which the read-out does not ask for; the two agree
+//   to the frames' spacing (the e2e suite prints by how much).
+// - The forces come from the run's `tendon.npz` (`/api/turns?joints=1`):
+//   each moving body's `drive` (a prescribed joint's force or torque, a
+//   motor's own torque where its joint runs free) and each stop's
+//   `stop_force`.  A run with no such file (a particle run) has them in
+//   no file the viewer reads, and the read-out says so rather than
+//   showing a zero.
+//
+// Units on screen: mm and mm/s for a slide, degrees and deg/s for a
+// hinge, N for a slide's drive and every stop, N m for a hinge's drive.
+
+import { formatNewtons } from "./tension";
+
+export type V3 = [number, number, number];
+export type Q4 = [number, number, number, number];
+
+/** What the read-out needs of a body (the summary's fields). */
+export interface JointBody {
+  name: string;
+  kind: string;
+  axis: V3 | null;
+  position: V3;
+  quaternion: Q4;
+  com: V3 | null;
+}
+
+/** A body moves on a joint the read-out can measure. */
+export function hasJoint(kind: string): boolean {
+  return kind === "slide" || kind === "hinge" || kind === "driven";
+}
+
+/** A slide measures in metres, a hinge in radians. */
+export function isLinear(kind: string): boolean {
+  return kind === "slide";
+}
+
+function rotate(q: Q4, v: V3): V3 {
+  const [x, y, z, w] = q;
+  const cx = y * v[2] - z * v[1];
+  const cy = z * v[0] - x * v[2];
+  const cz = x * v[1] - y * v[0];
+  return [
+    v[0] + 2 * (w * cx + (y * cz - z * cy)),
+    v[1] + 2 * (w * cy + (z * cx - x * cz)),
+    v[2] + 2 * (w * cz + (x * cy - y * cx)),
+  ];
+}
+
+/** The joint's coordinate at a frame (SI: m along a slide's axis from
+ *  where the run starts, rad for a hinge's angle), from the frame's
+ *  centre of mass `X` and `angle`; null for a body with no joint (or a
+ *  slide with no axis). */
+export function coordinate(b: JointBody, X: V3, angle: number): number | null {
+  if (b.kind === "hinge" || b.kind === "driven") return Number.isFinite(angle) ? angle : null;
+  if (b.kind !== "slide" || !b.axis) return null;
+  const n = Math.hypot(b.axis[0], b.axis[1], b.axis[2]);
+  if (!(n > 0)) return null;
+  const c = rotate(b.quaternion, b.com ?? [0, 0, 0]);
+  const d: V3 = [X[0] - b.position[0] - c[0], X[1] - b.position[1] - c[1], X[2] - b.position[2] - c[2]];
+  return (d[0] * b.axis[0] + d[1] * b.axis[1] + d[2] * b.axis[2]) / n;
+}
+
+/** The rate of a coordinate at frame `i` of `n`, by the difference of its
+ *  neighbours: central where both are loaded, one-sided where one is,
+ *  null where neither is (or the times do not advance).  `at(k)` is the
+ *  coordinate at frame k or null if that frame is not loaded; `time(k)`
+ *  its time. */
+export function rate(i: number, n: number, at: (k: number) => number | null, time: (k: number) => number): number | null {
+  const here = at(i);
+  const prev = i > 0 ? at(i - 1) : null;
+  const next = i < n - 1 ? at(i + 1) : null;
+  const d = (a: number, b: number, ka: number, kb: number): number | null => {
+    const dt = time(kb) - time(ka);
+    return dt > 0 ? (b - a) / dt : null;
+  };
+  if (prev !== null && next !== null) return d(prev, next, i - 1, i + 1);
+  if (here === null) return null;
+  if (next !== null) return d(here, next, i, i + 1);
+  if (prev !== null) return d(prev, here, i - 1, i);
+  return null;
+}
+
+// ---- the joints' forces (/api/turns?joints=1) ---------------------------------
+
+/** The run's joints as tendon.npz names them: each moving body (`driven`:
+ *  the scene drives it) and each stop with its two bodies. */
+export interface JointsMeta {
+  dofs: { body: string; driven: boolean }[];
+  stops: { name: string; body_a: string; body_b: string }[];
+}
+
+/** One frame's forces: a drive a moving body (`meta.dofs`' order), a
+ *  force a stop; NaN where the file had a value JSON cannot carry. */
+export interface FrameJoints {
+  drive: number[];
+  force: number[];
+}
+
+/** The `joints` of an `/api/turns?joints=1` answer: the meta, and each
+ *  of its `count` frames' forces.  null if the answer has none (an older
+ *  server) or is not of that shape. */
+export function parseJoints(j: unknown): { meta: JointsMeta; frames: FrameJoints[] } | null {
+  const o = j as { count?: unknown; joints?: { dofs?: unknown; stops?: unknown } };
+  const jo = o?.joints;
+  if (!jo || !Array.isArray(jo.dofs) || !Array.isArray(jo.stops) || typeof o.count !== "number") return null;
+  const count = o.count;
+  const str = (v: unknown): string => (typeof v === "string" ? v : "");
+  const num = (v: unknown): number => (typeof v === "number" ? v : NaN);
+  const dofs = jo.dofs as { body?: unknown; driven?: unknown; drive?: unknown }[];
+  const stops = jo.stops as { name?: unknown; body_a?: unknown; body_b?: unknown; force?: unknown }[];
+  const meta: JointsMeta = {
+    dofs: dofs.map((d) => ({ body: str(d.body), driven: d.driven === true })),
+    stops: stops.map((s) => ({ name: str(s.name), body_a: str(s.body_a), body_b: str(s.body_b) })),
+  };
+  const col = (v: unknown, f: number): number => (Array.isArray(v) ? num(v[f]) : NaN);
+  const frames: FrameJoints[] = [];
+  for (let f = 0; f < count; f++) {
+    frames.push({ drive: dofs.map((d) => col(d.drive, f)), force: stops.map((s) => col(s.force, f)) });
+  }
+  return { meta, frames };
+}
+
+/** A body's forces at a frame: its drive (null when it has no joint in
+ *  the file) and whether the scene drives it, and every stop it is one
+ *  of the two bodies of. */
+export function bodyForces(
+  name: string,
+  meta: JointsMeta,
+  fj: FrameJoints | undefined,
+): { drive: number | null; driven: boolean; stops: { name: string; force: number }[] } {
+  const k = meta.dofs.findIndex((d) => d.body === name);
+  const stops: { name: string; force: number }[] = [];
+  meta.stops.forEach((s, i) => {
+    if (s.body_a === name || s.body_b === name) stops.push({ name: s.name, force: fj ? (fj.force[i] ?? NaN) : NaN });
+  });
+  return { drive: k < 0 ? null : fj ? (fj.drive[k] ?? NaN) : NaN, driven: k >= 0 && meta.dofs[k]!.driven, stops };
+}
+
+// ---- the words -----------------------------------------------------------------
+
+/** A coordinate in the units shown: mm for a slide, degrees for a hinge. */
+export function shownCoordinate(kind: string, v: number): number {
+  return isLinear(kind) ? v * 1000 : (v * 180) / Math.PI;
+}
+
+/** About five significant figures, at least one decimal (a joint creeping
+ *  by hundredths of a mm still reads; a stage at 1300 mm reads to 0.1). */
+export function fmtNumber(v: number): string {
+  if (!Number.isFinite(v)) return "-";
+  const a = Math.abs(v);
+  if (a === 0) return "0";
+  if (a >= 1e6 || a < 1e-3) return v.toExponential(3);
+  const digits = Math.floor(Math.log10(a)) + 1; // before the point
+  return v.toFixed(Math.max(1, 5 - digits));
+}
+
+/** A drive's force (a slide's, N) or torque (a hinge's, N m). */
+export function fmtDrive(kind: string, v: number): string {
+  if (!Number.isFinite(v)) return "-";
+  if (isLinear(kind)) return formatNewtons(v);
+  const a = Math.abs(v);
+  if (a === 0) return "0 N m";
+  if (a < 1) return `${(v * 1000).toPrecision(3)} mN m`;
+  return `${v.toPrecision(3)} N m`;
+}
+
+/** What the read-out shows, line by line, and its numbers (for the
+ *  tests and the plot: in the units shown). */
+export interface Readout {
+  title: string;
+  lines: string[];
+  coordinate: number | null;
+  speed: number | null;
+  drive: number | null;
+  stops: { name: string; force: number }[];
+}
+
+/** The read-out of body `b` at a frame: `coord` its coordinate (SI) or
+ *  null, `speed` its rate (SI) or null, `forces` from the run's joints or
+ *  null for a run whose files hold none (`why` says which). */
+export function readout(
+  b: JointBody,
+  coord: number | null,
+  speed: number | null,
+  forces: ReturnType<typeof bodyForces> | null,
+  why: string,
+): Readout {
+  const lines: string[] = [];
+  const lin = isLinear(b.kind);
+  const unit = lin ? "mm" : "deg";
+  const c = coord === null ? null : shownCoordinate(b.kind, coord);
+  const s = speed === null ? null : shownCoordinate(b.kind, speed);
+  if (!hasJoint(b.kind)) lines.push(`${b.kind}: no joint to measure`);
+  else {
+    lines.push(`${lin ? "travel from frame 0" : "angle"}: ${c === null ? "-" : `${fmtNumber(c)} ${unit}`}`);
+    lines.push(`speed: ${s === null ? "- (no neighbouring frame loaded)" : `${fmtNumber(s)} ${unit}/s`}`);
+  }
+  let drive: number | null = null;
+  const stops = forces?.stops ?? [];
+  if (forces === null) {
+    if (hasJoint(b.kind)) lines.push(`drive and stop forces: ${why}`);
+  } else {
+    if (forces.drive !== null) {
+      drive = forces.drive;
+      lines.push(forces.driven || forces.drive !== 0 ? `drive: ${fmtDrive(b.kind, forces.drive)}` : "drive: none (nothing drives it)");
+    }
+    for (const st of stops) lines.push(`stop ${st.name}: ${formatNewtons(st.force)}`);
+  }
+  return { title: `${b.name} (${b.kind})`, lines, coordinate: c, speed: s, drive, stops };
+}

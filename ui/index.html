@@ -63,12 +63,26 @@
       <div class="row"><label for="detail">mesh detail</label><select id="detail" title="faces a body is drawn with (the server decimates)"></select></div>
       <label class="row"><input id="edges" type="checkbox" checked /> edges</label>
       <button id="home">Reset view</button>
+      <div class="row views" role="group" aria-label="Standard views">
+        <button id="viewX" title="look along -X of the world (the camera on the +X side), the model fitted into the view">along -X</button>
+        <button id="viewY" title="look along -Y of the world (the camera on the +Y side), the model fitted into the view">along -Y</button>
+        <button id="viewZ" title="look along -Z of the world (the camera on the +Z side), the model fitted into the view">along -Z</button>
+      </div>
       <div id="legend"></div>
+      <div id="gridNote" class="hint"></div>
       <div id="eventsBox"><h3 class="sub">Events <span id="eventCount"></span></h3><div id="eventList"></div></div>
       </div>
     </div>
 
-    <div id="info" class="panel"></div>
+    <div id="info" class="panel">
+      <div id="infoText"></div>
+      <div id="readout" hidden>
+        <div class="readout-head"><strong id="readoutTitle"></strong><button id="readoutClear" title="clear the selection" aria-label="clear the selected body">&times;</button></div>
+        <div id="readoutLines"></div>
+      </div>
+      <div id="readoutHint" class="hint">Click a body, or its name in the list, to read its joint.</div>
+    </div>
+    <svg id="triad" aria-hidden="true" width="88" height="88" viewBox="-44 -44 88 88"></svg>
     <div id="status" class="panel" hidden></div>
     <div id="runError" class="panel" role="alert" hidden>
       <h2>This run cannot be shown</h2>
@@ -87,6 +101,7 @@
         <button id="fwd" title="one frame forward (Right arrow; Shift: 10)">|&#9654;</button>
         <button id="last" title="last frame (End)">&#9654;|</button>
         <select id="speed" title="playback speed" aria-label="Playback speed"></select>
+        <select id="plotQuantity" title="plot one quantity over the run, under the timeline" aria-label="Plot a quantity over the run"></select>
         <span id="clock"></span>
       </div>
       <div id="track" title="click or drag to scrub">
@@ -94,6 +109,17 @@
         <div id="eventMarks"></div>
         <div id="wanthead" hidden></div>
         <div id="playhead"></div>
+      </div>
+      <div id="plot" hidden>
+        <div id="plotStrip" title="the quantity over the run: point to read a value, click or drag to go to that frame">
+          <svg id="plotSvg" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+            <path id="plotLine" vector-effect="non-scaling-stroke"></path>
+            <line id="plotCursor" y1="0" y2="100" vector-effect="non-scaling-stroke" visibility="hidden"></line>
+            <line id="plotHead" y1="0" y2="100" vector-effect="non-scaling-stroke"></line>
+          </svg>
+          <span id="plotHi" class="plot-label"></span><span id="plotLo" class="plot-label"></span>
+        </div>
+        <div id="plotValue" aria-live="polite"></div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

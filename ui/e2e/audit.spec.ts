@@ -749,8 +749,16 @@ test("U-4: the 3-D view takes the focus and its keys move the camera; event item
     expect(unnamed).toBe(0);
     const labels: string[] = await p.page.evaluate(() => [...document.querySelectorAll("#bodyList input[type=checkbox]")].map((b) => b.getAttribute("aria-label")!));
     expect(new Set(labels).size).toBe(labels.length);
-    // the focus ring on an opacity slider reached by Tab
+    // the focus ring on an opacity slider reached by Tab (past the body's
+    // name, a button since N.6's F-3, ringed the same)
     await p.page.locator("#bodyList input[type=checkbox]").first().focus();
+    await p.page.keyboard.press("Tab");
+    const nameRing = await p.page.evaluate(() => {
+      const e = document.activeElement as HTMLElement;
+      const s = getComputedStyle(e);
+      return { cls: e.className, style: s.outlineStyle, width: s.outlineWidth };
+    });
+    expect(nameRing).toEqual({ cls: "component-name", style: "solid", width: "2px" });
     await p.page.keyboard.press("Tab");
     const style = await p.page.evaluate(() => {
       const e = document.activeElement as HTMLElement;

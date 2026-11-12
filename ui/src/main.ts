@@ -8,9 +8,9 @@
 
 import "./style.css";
 import { addressDue, clampFrame, historyAction, readAddress, runAddress, type OpenCause } from "./address";
-import { largestFree, type Rect } from "./camera";
+import { largestFree, triad, triadMarks, type Rect } from "./camera";
 import { clockNote } from "./clock";
-import { bodiesLine, cablesLine, detailLabel, emptyRootText, meshFailure, meshProgress } from "./info";
+import { bodiesLine, bodyTip, cablesLine, detailLabel, emptyRootText, gridText, meshFailure, meshProgress } from "./info";
 import { keyOwner, cameraKey, timelineKey } from "./keys";
 import { PANELS, isNarrow, placeTip, relayout, startPanels, togglePanel, type OpenPanels, type PanelId } from "./layout";
 import { failureStatus, retryDelay, retryable } from "./retry";
@@ -22,6 +22,8 @@ import { planGlyphs } from "./glyphs";
 import { NO_LOAD_TEXT, SLACK_COLOUR, SLACK_FRACTION, STORED_COLOUR, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
 import { canCarry, clampOffset, defaultReference, describe, fmtMm, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
+import { bodyForces, coordinate, rate, readout, type JointBody, type Readout, type V3 } from "./readout";
+import { fmtValue, frameAtX, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, series, valueAt, xOfFrame, type Quantity } from "./plot";
 import { Viewer } from "./viewer";
 
 // Meshes fetched at once: the server decimates a big STL on first request
@@ -61,11 +63,19 @@ interface State {
   asked: { id: string; frame: number } | null; // the run and frame last asked for (a retry asks again: B-7)
   meshNote: string | null; // the meshes' progress, or why some did not load (U-11, B-8)
   meshNoteError: boolean;
+  // rung N.6 (F-3, F-1): the body chosen for the read-out; the body under
+  // the pointer in the view, and the one whose row the pointer (or the
+  // keyboard's focus) is on - either marks it
+  selected: number | null;
+  viewHover: number | null;
+  rowHover: number | null;
+  plot: Quantity | null; // F-2: what the strip plots, or nothing
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, frame: 0, want: 0,
   playing: false, speed: 0, simTime: 0, generation: 0, meshesPending: 0, ready: false, detail: 0,
   error: null, asked: null, meshNote: null, meshNoteError: false,
+  selected: null, viewHover: null, rowHover: null, plot: null,
 };
 
 // ---- status line ---------------------------------------------------------
@@ -181,11 +191,22 @@ function fillBodyList(run: RunSummary): void {
     sw.className = "component-color";
     sw.style.background = b.colour;
     sw.title = `${b.kind} (colour by kind)`;
-    const name = document.createElement("div");
+    // the name chooses the body for the read-out (F-1, F-3): a button, so
+    // the keyboard and a tap reach it; pressed again, it lets go
+    const name = document.createElement("button");
+    name.type = "button";
     name.className = "component-name";
     name.innerHTML = `${esc(b.name)}<span class="component-kind">${esc(b.kind)}</span>`;
+    name.setAttribute("aria-pressed", "false");
     const mesh = b.mesh && "url" in b.mesh ? `${b.mesh.faces.toLocaleString()} faces in the STL` : b.mesh ? b.mesh.error : "no mesh";
-    name.title = `${b.name}: ${b.kind}${b.material ? `, ${b.material}` : ""}; ${mesh}`;
+    name.title = `${b.name}: ${b.kind}${b.material ? `, ${b.material}` : ""}; ${mesh}. Click to read its joint`;
+    name.addEventListener("click", () => select(S.selected === i ? null : i));
+    // a row pointed at, or its name focused from the keyboard, marks its
+    // body in the view (F-3's reverse)
+    item.addEventListener("pointerenter", () => rowHover(i));
+    item.addEventListener("pointerleave", () => rowHover(null));
+    name.addEventListener("focus", () => rowHover(i));
+    name.addEventListener("blur", () => rowHover(null));
     const op = document.createElement("input");
     op.type = "range";
     op.className = "component-opacity";
@@ -233,6 +254,77 @@ function fillBodyList(run: RunSummary): void {
   if (!run.cables.length) cl.textContent = "none";
 }
 
+// ---- the chosen body and the marks (rung N.6: F-1, F-3) --------------------
+
+/** The pointer (or the keyboard's focus) on a body's row, or off it. */
+function rowHover(i: number | null): void {
+  S.rowHover = i;
+  markBodies();
+}
+
+/** The body chosen for the read-out (null: none), marked in the view and
+ *  in the list. */
+function select(i: number | null): void {
+  S.selected = i !== null && S.run && i >= 0 && i < S.run.bodies.length ? i : null;
+  markBodies();
+  renderReadout();
+}
+
+/** The marks as the state says: in the view (viewer.ts, setMarks) and on
+ *  the rows (`hovered`: pointed at here or in the view; `selected`). */
+function markBodies(): void {
+  const hovered = S.rowHover ?? S.viewHover;
+  viewer.setMarks(hovered, S.selected);
+  document.querySelectorAll<HTMLElement>("#bodyList .component-item").forEach((row, i) => {
+    row.classList.toggle("hovered", i === hovered);
+    row.classList.toggle("selected", i === S.selected);
+    row.querySelector(".component-name")?.setAttribute("aria-pressed", String(i === S.selected));
+  });
+}
+
+/** A body as the read-out and the plot take it (the summary's fields). */
+function jointBodies(): JointBody[] {
+  return (S.run?.bodies ?? []).map((b) => ({ name: b.name, kind: b.kind, axis: b.axis, position: b.position, quaternion: b.quaternion, com: b.com }));
+}
+
+/** The read-out of the chosen body at the frame shown (readout.ts). */
+function currentReadout(): Readout | null {
+  const run = S.run;
+  const i = S.selected;
+  if (!run || i === null) return null;
+  const b = jointBodies()[i];
+  if (!b) return null;
+  const st = S.store;
+  const at = (k: number): number | null => {
+    const f = st?.frames[k];
+    if (!f) return null;
+    const X: V3 = [f.X[3 * i]!, f.X[3 * i + 1]!, f.X[3 * i + 2]!];
+    return coordinate(b, X, f.angle[i]!);
+  };
+  const ax = S.axis;
+  const coord = ax ? at(S.frame) : null;
+  const speed = ax ? rate(S.frame, ax.frames, at, (k) => ax.time(k)) : null;
+  const meta = st?.jointsMeta ?? null;
+  const why =
+    run.kind !== "trajectory"
+      ? "a scene alone has no run"
+      : st?.turnsError
+        ? `not read (${st.turnsError})`
+        : "in none of this run's files (it has no tendon.npz: a particle run)";
+  const forces = meta ? bodyForces(b.name, meta, st?.frames[S.frame]?.joints) : null;
+  return readout(b, coord, speed, forces, why);
+}
+
+function renderReadout(): void {
+  const r = currentReadout();
+  $("readout").hidden = r === null;
+  $("info").classList.toggle("reading", r !== null);
+  $("readoutHint").hidden = r !== null || !S.run;
+  if (!r) return;
+  $("readoutTitle").textContent = r.title;
+  $("readoutLines").innerHTML = r.lines.map((l) => `<div>${esc(l)}</div>`).join("");
+}
+
 /** The panels that describe a run emptied: under an error page they
  *  would describe the run open before it (seen in N.2's screenshots: the
  *  last run's bodies and legend beside "This run cannot be shown"). */
@@ -243,6 +335,11 @@ function clearPanels(): void {
   $("eventList").textContent = "";
   $("eventMarks").textContent = "";
   $("eventsBox").hidden = true;
+  $("readout").hidden = true;
+  $("readoutHint").hidden = true;
+  $("plot").hidden = true;
+  $<HTMLSelectElement>("plotQuantity").innerHTML = "";
+  $<HTMLSelectElement>("plotQuantity").disabled = true;
 }
 
 function esc(s: string): string {
@@ -345,6 +442,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.axis = null;
   S.playing = false;
   S.events = [];
+  // a new run: no body chosen, none marked, nothing plotted
+  S.selected = S.viewHover = S.rowHover = null;
+  S.plot = null;
   updatePlayButton();
   runError(null);
   files.setOpenRun(id);
@@ -400,11 +500,16 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
       // the whole run is in: frame the whole stroke (unless the view was moved)
       if (store.complete && S.ready && !viewer.cameraTouched) {
         viewer.refit(extentFrames());
-        viewer.home();
+        viewer.homeIfUntouched(); // along the view chosen (a standard view, F-4)
         syncSection(); // the range, over the whole stroke now in
       }
       if (S.want !== S.frame && store.has(S.want)) show(S.want);
       renderTimeline();
+      // a chunk in: the plot's line grows; the joints' names may have come
+      // (the plot's menu, the read-out's forces)
+      fillPlotOptions();
+      renderPlot();
+      renderReadout();
     };
     // wait for the first chunk (the one holding the frame asked for)
     first = await waitFor(store, S.frame, gen);
@@ -427,6 +532,10 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   syncSection();
   S.simTime = S.axis ? S.axis.time(S.frame) : 0;
   fillBodyList(run);
+  markBodies();
+  renderReadout();
+  fillPlotOptions();
+  renderPlot();
   fillLegend(run, ropeNodes.some((x) => x?.some((k) => k.type === "drum") ?? false));
   fillDetail();
   renderUi();
@@ -681,6 +790,8 @@ function show(i: number): void {
   viewer.setFrame(f);
   renderTimeline();
   renderInfo();
+  renderReadout();
+  renderPlotHead();
   updateTooltip();
   // while playing too, paced (B-11: a link copied during play was stale)
   if (S.run && addressDue(S.playing, lastAddress, performance.now())) writeAddress(S.run.id, i);
@@ -799,6 +910,174 @@ track.addEventListener("pointermove", (ev) => {
   if (track.hasPointerCapture(ev.pointerId)) seek(trackFrame(ev));
 });
 
+// ---- the plot (rung N.6: F-2, plot.ts) -----------------------------------------
+
+/** The plot's menu for the open run: nothing, every cord's tension, every
+ *  moving body's coordinate and speed, the drives and stops the run's
+ *  joints hold (once their names have come with the first chunk).  Made
+ *  again only when its options change, the choice kept. */
+function fillPlotOptions(): void {
+  const sel = $<HTMLSelectElement>("plotQuantity");
+  const run = S.run;
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null) : [];
+  const key = ["none", ...opts.map((o) => o.key)].join("|");
+  if (sel.dataset.key !== key) {
+    sel.dataset.key = key;
+    sel.innerHTML = "";
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = "plot: nothing";
+    sel.appendChild(none);
+    for (const o of opts) {
+      const el = document.createElement("option");
+      el.value = o.key;
+      el.textContent = `plot ${o.label}`;
+      sel.appendChild(el);
+    }
+  }
+  sel.disabled = !opts.length;
+  const want = S.plot ? quantityKey(S.plot) : "";
+  if (!opts.some((o) => o.key === want)) S.plot = null;
+  sel.value = S.plot ? want : "";
+}
+
+/** The quantity's values over the run, cached for the frames loaded (a
+ *  chunk in, or another quantity, makes them again). */
+let plotCache: { key: string; values: Float64Array; range: [number, number] | null; extent: [number, number] | null } | null = null;
+
+function plotValues(): { values: Float64Array; range: [number, number] | null; extent: [number, number] | null } | null {
+  const q = S.plot;
+  const ax = S.axis;
+  const st = S.store;
+  if (!q || !ax || !st) return null;
+  const key = `${S.generation}|${quantityKey(q)}|${st.loaded}`;
+  if (plotCache?.key !== key) {
+    const values = series(q, ax.frames, (k) => st.frames[k], (k) => ax.time(k), jointBodies());
+    plotCache = { key, values, range: plotRange(values), extent: plotExtent(values) };
+  }
+  return plotCache;
+}
+
+/** The strip: its line over the run, its range's ends, the playhead. */
+function renderPlot(): void {
+  const box = $("plot");
+  const v = plotValues();
+  box.hidden = v === null;
+  if (!v) return;
+  $("plotLine").setAttribute("d", v.range ? plotPath(v.values, v.range, 1000, 100) : "");
+  // the values' own ends, not the drawing's padded range
+  $("plotHi").textContent = v.range ? `max ${fmtValue(S.plot!, v.extent![1], jointBodies())}` : "";
+  $("plotLo").textContent = v.range ? `min ${fmtValue(S.plot!, v.extent![0], jointBodies())}` : "";
+  renderPlotHead();
+  queueFree(); // the timeline grew or shrank: the panels above it follow
+}
+
+/** The value at the pointer over the strip (null: off it). */
+let plotPointer: number | null = null;
+
+/** The strip's playhead (the timeline's frame) and the value read: at the
+ *  pointer's frame while it is over the strip, else at the frame shown. */
+function renderPlotHead(): void {
+  const q = S.plot;
+  const ax = S.axis;
+  if (!q || !ax || $("plot").hidden) return;
+  const n = ax.frames;
+  const x = xOfFrame(S.frame, n, 1000).toFixed(2);
+  const head = $("plotHead");
+  head.setAttribute("x1", x);
+  head.setAttribute("x2", x);
+  const cur = $("plotCursor");
+  cur.setAttribute("visibility", plotPointer === null ? "hidden" : "visible");
+  const f = plotPointer ?? S.frame;
+  if (plotPointer !== null) {
+    const px = xOfFrame(plotPointer, n, 1000).toFixed(2);
+    cur.setAttribute("x1", px);
+    cur.setAttribute("x2", px);
+  }
+  const st = S.store;
+  const val = st ? valueAt(q, f, n, (k) => st.frames[k], (k) => ax.time(k), jointBodies()) : null;
+  const where = plotPointer === null ? "at the playhead" : "at the pointer";
+  $("plotValue").textContent = `${where}: t = ${fmtTime(ax.time(f))}, frame ${f}: ${fmtValue(q, val, jointBodies())}`;
+}
+
+function setupPlot(): void {
+  const sel = $<HTMLSelectElement>("plotQuantity");
+  sel.addEventListener("change", () => {
+    const run = S.run;
+    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null).find((x) => x.key === sel.value) : undefined;
+    S.plot = o?.quantity ?? null;
+    plotPointer = null;
+    renderPlot();
+  });
+  const strip = $("plotStrip");
+  const frameOf = (ev: PointerEvent): number => {
+    const r = strip.getBoundingClientRect();
+    return frameAtX(ev.clientX - r.left, S.axis?.frames ?? 1, r.width);
+  };
+  // pointing reads a value; a press (a click, a tap) or a drag goes to that
+  // frame, as the track does: the playhead is the timeline's
+  strip.addEventListener("pointermove", (ev) => {
+    if (!S.axis) return;
+    plotPointer = frameOf(ev);
+    if (strip.hasPointerCapture(ev.pointerId)) seek(plotPointer);
+    renderPlotHead();
+  });
+  strip.addEventListener("pointerdown", (ev) => {
+    if (!S.axis) return;
+    pause();
+    strip.setPointerCapture(ev.pointerId);
+    plotPointer = frameOf(ev);
+    seek(plotPointer);
+    renderPlotHead();
+  });
+  strip.addEventListener("pointerleave", (ev) => {
+    // a touch leaves as it lifts: its value stays read until the next
+    if (ev.pointerType === "touch") return;
+    plotPointer = null;
+    renderPlotHead();
+  });
+}
+
+// ---- the camera's standard views and the corner axes (F-4, F-5) ---------------
+
+let triadKey = "";
+/** The corner triad (camera.ts, triad): the world's axes and gravity as
+ *  the camera sees them, drawn again when the camera has turned; and the
+ *  grid's cell in the legend, when the model's size has changed. */
+function renderTriad(): void {
+  const svg = $("triad");
+  const run = S.run;
+  svg.style.display = run ? "" : "none";
+  if (!run) return;
+  const rot = viewer.cameraRotation();
+  const key = rot.map((x) => x.toFixed(4)).join(",");
+  if (key !== triadKey) {
+    triadKey = key;
+    const marks = triadMarks(triad(rot, run.gravity), 28);
+    const colour: Record<string, string> = { X: "#ff5a5a", Y: "#5ad25a", Z: "#5a9bff", g: "#f0c040" };
+    let out = "";
+    for (const m of marks) {
+      const c = colour[m.name]!;
+      const g = m.name === "g";
+      out += `<line x1="0" y1="0" x2="${m.x.toFixed(1)}" y2="${m.y.toFixed(1)}" stroke="${c}" opacity="${m.dim ? 0.55 : 1}"${g ? ' stroke-dasharray="3 2" stroke-width="1.6"' : ""}/>`;
+      if (m.toward !== null) {
+        // at or away from the viewer: a dot or a ring where it points
+        out += `<circle cx="${m.x.toFixed(1)}" cy="${m.y.toFixed(1)}" r="3.2" stroke="${c}" stroke-width="1.5" fill="${m.toward ? c : "none"}"/>`;
+      } else if (g) {
+        const h = Math.hypot(m.x, m.y);
+        const [ux, uy] = [m.x / h, m.y / h];
+        const p = (a: number): string => `${(m.x - ux * 6 - uy * a).toFixed(1)},${(m.y - uy * 6 + ux * a).toFixed(1)}`;
+        out += `<polygon points="${m.x.toFixed(1)},${m.y.toFixed(1)} ${p(3.5)} ${p(-3.5)}" fill="${c}"/>`;
+      }
+      out += `<text x="${m.lx.toFixed(1)}" y="${m.ly.toFixed(1)}" fill="${c}">${m.name}</text>`;
+    }
+    svg.innerHTML = `<title>The world's axes as the camera sees them, and gravity (g)</title>${out}`;
+  }
+  const g = gridText(viewer.gridCell);
+  const note = $("gridNote");
+  if (note.textContent !== g) note.textContent = g;
+}
+
 // ---- info panel ----------------------------------------------------------
 
 let fps = 0;
@@ -806,7 +1085,9 @@ let renderMs = 0;
 
 function renderInfo(): void {
   const run = S.run;
-  const el = $("info");
+  // the read-out (F-1) keeps its own elements: its button is not made anew
+  // with the text every frame
+  const el = $("infoText");
   if (!run) {
     el.innerHTML = "<strong>No run</strong>";
     return;
@@ -831,13 +1112,40 @@ let mouse: { x: number; y: number } | null = null;
 // shows what hover shows, until the next tap)
 let tapped = false;
 
+/** What is under the pointer: a cord within a few pixels (as before:
+ *  cords are thin and drawn over the parts), else the body the pointer is
+ *  on (rung N.6, F-3), else nothing. */
+function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; body: number | null } {
+  const cord = viewer.pick(x, y);
+  return { cord, body: cord ? null : viewer.pickBody(x, y) };
+}
+
+function setViewHover(i: number | null): void {
+  if (S.viewHover === i) return;
+  S.viewHover = i;
+  markBodies();
+}
+
 function updateTooltip(): void {
   const tip = $("tooltip");
   if (!mouse || !S.run) {
     tip.hidden = true;
+    setViewHover(null);
     return;
   }
-  const hit = viewer.pick(mouse.x, mouse.y);
+  const { cord: hit, body } = pickAt(mouse.x, mouse.y);
+  setViewHover(body);
+  if (!hit && body !== null) {
+    // a body: its name and kind (F-3, the fix for U-9 and U-20)
+    const b = S.run.bodies[body]!;
+    const t = bodyTip(b.name, b.kind, !!b.mesh && "url" in b.mesh);
+    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${esc(t.detail)}`;
+    tip.hidden = false;
+    const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight);
+    tip.style.left = `${at.left}px`;
+    tip.style.top = `${at.top}px`;
+    return;
+  }
   if (!hit) {
     tip.hidden = true;
     return;
@@ -899,11 +1207,25 @@ canvas.addEventListener("pointerleave", (ev) => {
 });
 // a tap (a touch that did not move): the tooltip for the cord under it
 let touchStart: { x: number; y: number; t: number } | null = null;
+// a mouse press, to tell a click (it chooses the body under it: F-3) from
+// a drag (an orbit, which chooses nothing)
+let pressStart: { x: number; y: number } | null = null;
 canvas.addEventListener("pointerdown", (ev) => {
   touchStart = ev.pointerType === "touch" ? { x: ev.clientX, y: ev.clientY, t: performance.now() } : null;
+  pressStart = ev.pointerType !== "touch" && ev.button === 0 ? { x: ev.clientX, y: ev.clientY } : null;
 });
 canvas.addEventListener("pointerup", (ev) => {
-  if (ev.pointerType !== "touch" || !touchStart) return;
+  if (ev.pointerType !== "touch") {
+    const p = pressStart;
+    pressStart = null;
+    if (!p || Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > TAP_PIXELS) return;
+    // a click on a body chooses it; on a cord or on nothing it changes
+    // nothing (the read-out is let go by its own button, or the name)
+    const { body } = pickAt(ev.clientX, ev.clientY);
+    if (body !== null) select(body);
+    return;
+  }
+  if (!touchStart) return;
   const moved = Math.hypot(ev.clientX - touchStart.x, ev.clientY - touchStart.y);
   touchStart = null;
   if (moved > TAP_PIXELS) {
@@ -916,6 +1238,9 @@ canvas.addEventListener("pointerup", (ev) => {
   mouse = { x: ev.clientX, y: ev.clientY };
   tapped = true;
   updateTooltip();
+  // a tap on a body also chooses it, as a click does (F-3, U-6)
+  const { body } = pickAt(ev.clientX, ev.clientY);
+  if (body !== null) select(body);
 });
 // the camera moved under a still pointer (B-5: the wheel, a drag's
 // damping, a key): picked again there, so the tooltip is never stale
@@ -949,6 +1274,13 @@ function setupControls(): void {
   $("fwd").addEventListener("click", () => step(1));
   $("play").addEventListener("click", () => (S.playing ? pause() : play()));
   $("home").addEventListener("click", () => viewer.home());
+  // F-4: the standard views
+  $("viewX").addEventListener("click", () => viewer.standardView(0));
+  $("viewY").addEventListener("click", () => viewer.standardView(1));
+  $("viewZ").addEventListener("click", () => viewer.standardView(2));
+  // F-1: the read-out let go
+  $("readoutClear").addEventListener("click", () => select(null));
+  setupPlot();
   $<HTMLSelectElement>("detail").addEventListener("change", (e) => {
     S.detail = Number((e.target as HTMLSelectElement).value);
     if (S.run) loadMeshes(S.run, S.generation);
@@ -1108,6 +1440,7 @@ function loop(now: number): void {
   const t0 = performance.now();
   advance(now);
   const drew = viewer.render();
+  if (drew) renderTriad();
   if (drew) {
     frames++;
     msSum += performance.now() - t0;
@@ -1208,6 +1541,29 @@ window.__involve = {
     $<HTMLSelectElement>("detail").value = String(i);
     if (S.run) loadMeshes(S.run, S.generation);
   },
+  // rung N.6b: the features.  F-1's read-out as computed and as shown;
+  // F-3's pick and marks; F-2's plot (its values over the run, as drawn,
+  // and the words under it); F-4's view; F-5's triad and grid
+  readout: () => ({ value: currentReadout(), shown: $("readout").hidden ? null : ($("readout").textContent ?? "") }),
+  select: (i: number | null) => select(i),
+  pickBody: (x: number, y: number) => viewer.pickBody(x, y),
+  marks: () => ({ ...viewer.marks, rows: [...document.querySelectorAll<HTMLElement>("#bodyList .component-item")].map((r) => r.className) }),
+  plot: () => {
+    const v = plotValues();
+    return {
+      key: S.plot ? quantityKey(S.plot) : null,
+      options: [...$<HTMLSelectElement>("plotQuantity").options].map((o) => ({ key: o.value, label: o.textContent ?? "" })),
+      values: v ? Array.from(v.values, (x) => (Number.isFinite(x) ? x : null)) : null,
+      range: v?.range ?? null,
+      path: $("plotLine").getAttribute("d") ?? "",
+      head: Number($("plotHead").getAttribute("x1")),
+      text: $("plotValue").textContent ?? "",
+      hidden: $("plot").hidden,
+    };
+  },
+  view: () => ({ ...viewer.viewState, box: viewer.framingBox, free: freeRect() }),
+  triad: () => ({ rot: viewer.cameraRotation(), svg: $("triad").innerHTML, rect: $("triad").getBoundingClientRect().toJSON(), grid: viewer.gridCell, gridText: $("gridNote").textContent }),
+  jointsMeta: () => S.store?.jointsMeta ?? null,
 };
 
 // ---- the panels' layout (layout.ts; rung N.6a: U-1, U-2, U-14) ---------------
@@ -1288,7 +1644,14 @@ function queueFree(): void {
     freeQueued = false;
     const tl = $("timeline").getBoundingClientRect();
     document.documentElement.style.setProperty("--tl-space", `${Math.round(window.innerHeight - tl.top + 4)}px`);
-    viewer.setFree(freeRect());
+    const free = freeRect();
+    viewer.setFree(free);
+    // the corner axes (F-5) in the free part's lower right corner (the
+    // info panel, left out of the free part, is at the lower left)
+    const tr = $("triad");
+    const view = $("view").getBoundingClientRect();
+    tr.style.left = `${Math.round(view.left + free.x + free.w - 94)}px`;
+    tr.style.top = `${Math.round(view.top + free.y + free.h - 94)}px`;
   });
 }
 

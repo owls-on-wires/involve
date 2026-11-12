@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { bodyForces, coordinate, fmtDrive, fmtNumber, parseJoints, rate, readout, shownCoordinate, type JointBody, type JointsMeta } from "./readout";
+
+// A slide along a tilted axis whose scene pose is turned 90 deg about z,
+// its com off the frame's origin: the travel must be measured along the
+// axis from where the run starts, whatever the com and the turn.
+const s = Math.SQRT1_2;
+const slide: JointBody = {
+  name: "Lift", kind: "slide", axis: [0, 0.6, 0.8], position: [1, 2, 3], quaternion: [0, 0, s, s], com: [0.1, 0, 0],
+};
+// where the com is at the scene's pose: position + R(q) com = (1, 2.1, 3)
+const X0: [number, number, number] = [1, 2.1, 3];
+
+describe("coordinate (F-1)", () => {
+  it("is 0 at the scene's pose and the travel along the axis after", () => {
+    expect(coordinate(slide, X0, 0)).toBeCloseTo(0, 12);
+    // 0.25 m along the axis, and 1 m across it (which is not travel)
+    const X: [number, number, number] = [X0[0] + 1, X0[1] + 0.25 * 0.6, X0[2] + 0.25 * 0.8];
+    expect(coordinate(slide, X, 0)).toBeCloseTo(0.25, 12);
+    // an axis not of unit length measures the same
+    expect(coordinate({ ...slide, axis: [0, 3, 4] }, X, 0)).toBeCloseTo(0.25, 12);
+  });
+  it("is a hinge's or driven body's angle as the frame gives it", () => {
+    expect(coordinate({ ...slide, kind: "hinge" }, X0, 0.3)).toBe(0.3);
+    expect(coordinate({ ...slide, kind: "driven" }, X0, -2)).toBe(-2);
+  });
+  it("is null for a body with no joint, or a slide with no axis", () => {
+    expect(coordinate({ ...slide, kind: "fixed" }, X0, 0)).toBeNull();
+    expect(coordinate({ ...slide, axis: null }, X0, 0)).toBeNull();
+    expect(coordinate({ ...slide, axis: [0, 0, 0] }, X0, 0)).toBeNull();
+  });
+});
+
+describe("rate (F-1)", () => {
+  const time = (k: number): number => k * 0.01;
+  const x = (k: number): number => 2 * time(k) * time(k); // v = 4 t
+  it("is the central difference where both neighbours are loaded", () => {
+    // exact for a quadratic: 4 t at t = 0.05
+    expect(rate(5, 10, x, time)).toBeCloseTo(0.2, 12);
+  });
+  it("is one-sided at the ends and beside a gap, null with no neighbour", () => {
+    expect(rate(0, 10, x, time)).toBeCloseTo((x(1) - x(0)) / 0.01, 12);
+    expect(rate(9, 10, x, time)).toBeCloseTo((x(9) - x(8)) / 0.01, 12);
+    const gap = (k: number): number | null => (k === 4 ? null : x(k));
+    expect(rate(5, 10, gap, time)).toBeCloseTo((x(6) - x(5)) / 0.01, 12);
+    const alone = (k: number): number | null => (k === 5 ? x(k) : null);
+    expect(rate(5, 10, alone, time)).toBeNull();
+    expect(rate(0, 1, x, time)).toBeNull();
+  });
+  it("is null where the times do not advance", () => {
+    expect(rate(5, 10, x, () => 0)).toBeNull();
+  });
+});
+
+const answer = {
+  first: 3, count: 2, frames: 10, cables: [],
+  joints: {
+    dofs: [{ body: "Car", driven: false, drive: [0, 0] }, { body: "Drum", driven: true, drive: [1.5, null] }],
+    stops: [
+      { name: "Frame.buffer|Car.floor", body_a: "Frame", body_b: "Car", force: [0, 12.5] },
+      { name: "Frame.top|Drum.x", body_a: "Frame", body_b: "Drum", force: [3, 4] },
+    ],
+  },
+};
+
+describe("parseJoints and bodyForces (F-1)", () => {
+  it("reads the meta and each frame's forces, a null as NaN", () => {
+    const j = parseJoints(answer)!;
+    expect(j.meta.dofs).toEqual([{ body: "Car", driven: false }, { body: "Drum", driven: true }]);
+    expect(j.meta.stops.map((x) => x.name)).toEqual(["Frame.buffer|Car.floor", "Frame.top|Drum.x"]);
+    expect(j.frames).toHaveLength(2);
+    expect(j.frames[0]).toEqual({ drive: [0, 1.5], force: [0, 3] });
+    expect(j.frames[1]!.drive[1]).toBeNaN();
+  });
+  it("is null for an answer without joints (an older server)", () => {
+    expect(parseJoints({ count: 2, cables: [] })).toBeNull();
+    expect(parseJoints(null)).toBeNull();
+    expect(parseJoints({ joints: { dofs: [], stops: [] } })).toBeNull();
+  });
+  it("gives a body its drive and every stop it is one of the bodies of", () => {
+    const j = parseJoints(answer)!;
+    const car = bodyForces("Car", j.meta, j.frames[1]);
+    expect(car).toEqual({ drive: 0, driven: false, stops: [{ name: "Frame.buffer|Car.floor", force: 12.5 }] });
+    const frame = bodyForces("Frame", j.meta, j.frames[0]);
+    expect(frame.drive).toBeNull();
+    expect(frame.stops.map((x) => x.force)).toEqual([0, 3]);
+    expect(bodyForces("Drum", j.meta, j.frames[0]).driven).toBe(true);
+  });
+});
+
+describe("readout's words (F-1)", () => {
+  const meta: JointsMeta = parseJoints(answer)!.meta;
+  it("shows a slide in mm and mm/s, a free joint's drive as none", () => {
+    const f = bodyForces("Car", meta, { drive: [0, 2], force: [12.5, 0] });
+    const r = readout({ ...slide, name: "Car" }, 0.0123456, -0.5, f, "");
+    expect(r.title).toBe("Car (slide)");
+    expect(r.coordinate).toBeCloseTo(12.3456, 9);
+    expect(r.speed).toBeCloseTo(-500, 9);
+    expect(r.lines).toEqual([
+      "travel from frame 0: 12.346 mm",
+      "speed: -500.00 mm/s",
+      "drive: none (nothing drives it)",
+      "stop Frame.buffer|Car.floor: 12.5 N",
+    ]);
+  });
+  it("shows a hinge in degrees and its drive in N m", () => {
+    const f = bodyForces("Drum", meta, { drive: [0, 2.5], force: [0, 4] });
+    const r = readout({ ...slide, name: "Drum", kind: "driven" }, Math.PI / 2, Math.PI, f, "");
+    expect(r.lines.slice(0, 3)).toEqual(["angle: 90.000 deg", "speed: 180.00 deg/s", "drive: 2.50 N m"]);
+    expect(r.drive).toBe(2.5);
+  });
+  it("says why a run has no forces, and that a fixed body has no joint", () => {
+    const r = readout(slide, 0, null, null, "in none of this run's files");
+    expect(r.lines).toEqual(["travel from frame 0: 0 mm", "speed: - (no neighbouring frame loaded)", "drive and stop forces: in none of this run's files"]);
+    expect(readout({ ...slide, kind: "fixed" }, null, null, null, "x").lines).toEqual(["fixed: no joint to measure"]);
+  });
+  it("formats numbers to about five figures and drives by their kind", () => {
+    expect(fmtNumber(1300.27)).toBe("1300.3");
+    expect(fmtNumber(0)).toBe("0");
+    expect(fmtNumber(NaN)).toBe("-");
+    expect(fmtNumber(2e-5)).toBe("2.000e-5");
+    expect(fmtDrive("slide", 2)).toBe("2.00 N");
+    expect(fmtDrive("hinge", 0.0123)).toBe("12.3 mN m");
+    expect(shownCoordinate("hinge", Math.PI)).toBeCloseTo(180, 12);
+    expect(shownCoordinate("slide", 0.5)).toBe(500);
+  });
+});

@@ -177,9 +177,11 @@ export async function getNodes(id: string, bends = false): Promise<NodesAnswer> 
 }
 
 /** `/api/turns` for frames start .. start + count - 1 (rung N.3): each
- *  wrap's theta and each drum's wound length a frame, from tendon.npz. */
-export function turnsUrl(id: string, start: number, count: number): string {
-  return `/api/turns?run=${q(id)}&start=${start}&count=${count}`;
+ *  wrap's theta and each drum's wound length a frame, from tendon.npz;
+ *  `joints` (rung N.6) adds each moving body's drive and each stop's
+ *  force over the same frames. */
+export function turnsUrl(id: string, start: number, count: number, joints = false): string {
+  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1" : ""}`;
 }
 
 export async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {

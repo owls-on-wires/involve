@@ -16,7 +16,10 @@
 // a run (`turnsFor`, the cords' names) each chunk's /api/turns is fetched
 // beside its frames and the two arrive together, so a frame is never shown
 // without them.  A turns request that fails leaves its frames drawn through
-// their points (the message kept in `turnsError`), never unshown.
+// their points (the message kept in `turnsError`), never unshown.  The
+// same request carries the run's joints (`&joints=1`, rung N.6: each
+// moving body's drive and each stop's force, what the read-out and the
+// plot show); their names come once, in `jointsMeta`.
 //
 // A chunk that fails because the server could not be reached or was busy
 // (no answer, a 502, 503, 504 or 429: retry.ts) is asked for again after
@@ -31,6 +34,7 @@
 import { decodeChunk, type Frame } from "./decode";
 import { getBinary, framesUrl, getJson, turnsUrl } from "./api";
 import { parseTurns, type CordTurns } from "./rope";
+import { parseJoints, type FrameJoints, type JointsMeta } from "./readout";
 import { failureStatus, retryDelay, retryable } from "./retry";
 
 // Chunks in flight at once: two keep the connection busy while one decodes,
@@ -54,6 +58,9 @@ export class FrameStore {
   onChange: () => void = () => {};
 
   turnsError: string | null = null;
+  /** The run's joints as its tendon.npz names them (the first turns
+   *  answer's), or null: not known yet, or a run with none. */
+  jointsMeta: JointsMeta | null = null;
 
   constructor(
     readonly runId: string,
@@ -106,11 +113,12 @@ export class FrameStore {
 
   /** A decoded chunk, from a fetch now or (phase 2) a live push, with
    *  its frames' turns if it has them (one a frame, from its first). */
-  add(buf: ArrayBuffer, turns: (CordTurns | null)[][] | null = null): void {
+  add(buf: ArrayBuffer, turns: (CordTurns | null)[][] | null = null, joints: FrameJoints[] | null = null): void {
     const { header, frames } = decodeChunk(buf);
     frames.forEach((f, k) => {
       const i = header.first + k;
       if (turns?.[k]) f.turns = turns[k];
+      if (joints?.[k]) f.joints = joints[k];
       if (i < this.total && this.frames[i] === undefined) {
         this.frames[i] = f;
         this.loaded++;
@@ -148,8 +156,12 @@ export class FrameStore {
       const count = Math.min(this.chunkFrames, this.total - start);
       const names = this.turnsFor;
       const turns = names
-        ? getJson(turnsUrl(this.runId, start, count), this.abort.signal)
-            .then((j) => parseTurns(j, names))
+        ? getJson(turnsUrl(this.runId, start, count, true), this.abort.signal)
+            .then((j) => {
+              const jt = parseJoints(j);
+              if (jt && !this.jointsMeta) this.jointsMeta = jt.meta;
+              return { turns: parseTurns(j, names), joints: jt?.frames ?? null };
+            })
             .catch((e: unknown) => {
               if (this.abort.signal.aborted) throw e;
               this.turnsError = `turns ${start}..${start + count - 1}: ${e instanceof Error ? e.message : String(e)}`;
@@ -159,7 +171,7 @@ export class FrameStore {
         : Promise.resolve(null);
       Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns])
         .then(([buf, tt]) => {
-          this.add(buf, tt);
+          this.add(buf, tt?.turns ?? null, tt?.joints ?? null);
           this.chunkState[c] = 2;
           this.failed.delete(c);
           if (this.failing.delete(c) && this.failing.size === 0) this.error = null;

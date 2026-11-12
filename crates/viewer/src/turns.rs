@@ -128,6 +128,32 @@ fn names(meta: &Json, path: &Path, k: &str) -> Result<Vec<String>, TurnsError> {
     }
 }
 
+/// The file opened and its meta read, its version checked.
+fn open(src: Src<'_>, label: &Path) -> Result<(Npz, Json), TurnsError> {
+    let z = match src {
+        Src::File(p) => Npz::open(p),
+        Src::Bytes(b) => Npz::from_bytes(Shared(b), label),
+    };
+    let mut z = z.map_err(|e| TurnsError(e.0))?;
+    let path = label;
+    let meta = z.array("meta").map_err(|e| refuse(path, e))?;
+    let text = meta
+        .to_str()
+        .ok_or_else(|| refuse(path, "meta is not a string"))?;
+    let meta = loads(&text).map_err(|e| refuse(path, format!("meta: {e}")))?;
+    if crate::traj::json_int(meta.get("tendon")) != Some(TENDON_VERSION) {
+        return Err(refuse(
+            path,
+            format!(
+                "tendon version {} (this reader: {TENDON_VERSION})",
+                meta.get("tendon")
+                    .map_or_else(|| "none".to_string(), Json::brief)
+            ),
+        ));
+    }
+    Ok((z, meta))
+}
+
 impl Turns {
     /// Reads the turns of a run of `scene` from its `tendon.npz`, which must
     /// hold `frames` frames (the trajectory's).
@@ -144,27 +170,8 @@ impl Turns {
         scene: &Scene,
         frames: usize,
     ) -> Result<Turns, TurnsError> {
-        let mut z = match src {
-            Src::File(p) => Npz::open(p),
-            Src::Bytes(b) => Npz::from_bytes(Shared(b), label),
-        }
-        .map_err(|e| TurnsError(e.0))?;
+        let (mut z, meta) = open(src, label)?;
         let path = label;
-        let meta = z.array("meta").map_err(|e| refuse(path, e))?;
-        let text = meta
-            .to_str()
-            .ok_or_else(|| refuse(path, "meta is not a string"))?;
-        let meta = loads(&text).map_err(|e| refuse(path, format!("meta: {e}")))?;
-        if crate::traj::json_int(meta.get("tendon")) != Some(TENDON_VERSION) {
-            return Err(refuse(
-                path,
-                format!(
-                    "tendon version {} (this reader: {TENDON_VERSION})",
-                    meta.get("tendon")
-                        .map_or_else(|| "none".to_string(), Json::brief)
-                ),
-            ));
-        }
         let nodes = names(&meta, path, "nodes")?;
         let drums = names(&meta, path, "drums")?;
         // the columns the scene's cords make, as the writer names them
@@ -313,6 +320,193 @@ impl Turns {
             ("count".into(), int(end - start)),
             ("frames".into(), int(self.frames)),
             ("cables".into(), Json::Array(cables)),
+        ])
+    }
+}
+
+/// What a run's `tendon.npz` says of its joints, frame by frame: each
+/// moving body's drive force or torque (`drive`) and each stop's contact
+/// force (`stop_force`) - the forces rung N.6's read-out (F-1) and plot
+/// (F-2) show beside a body's coordinate and speed (`/api/turns?joints=1`).
+///
+/// **Why from this file.**  The coordinate and the speed the app works out
+/// from the frames it already has (a hinge's angle, a slide's centre of
+/// mass along its axis); the forces are in no frame.  `tendon.npz` writes
+/// both, the solver's own numbers: `drive` (frames x `meta.dofs`, every
+/// body with a joint in the scene's order: a prescribed joint's force or
+/// torque, a motor's own torque where its joint runs free, 0 for a joint
+/// nothing drives) and `stop_force` (frames x `meta.stops`, named
+/// `A.face_a|B.face_b`).  Nothing is added to any file (ground rule 1).
+/// A particle run writes no `tendon.npz`: its drive and stop forces are in
+/// no file the viewer reads (its trajectory's `motor_torque` is a hinge
+/// motor's alone, and not read here: GOAL.md's record, N.6 part 2).
+///
+/// **What is checked.**  The columns are matched to the scene, as the
+/// turns' are: `meta.dofs` must be the scene's bodies that are not fixed,
+/// in order, and `meta.stops` the scene's stops by the name the writer
+/// gives them, in order, so a force is never shown on the wrong body.
+/// Bounds as [`Turns::read`]'s: shapes from the headers before any data is
+/// read, the two arrays within [`crate::config::VIEW_FIELDS_MAX`]; a
+/// container's member is bounded by the caller.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Joints {
+    /// The file (for a container's member, `container[tendon.npz]`).
+    pub path: PathBuf,
+    /// The number of frames.
+    pub frames: usize,
+    /// The bodies with a joint (`meta.dofs`), and whether the scene drives
+    /// each (a drive names it, or its kind is `driven`).
+    pub dofs: Vec<(String, bool)>,
+    /// Each one's drive force (N) or torque (N m), frames x dofs.
+    pub drive: Vec<f64>,
+    /// The stops: name, and the two bodies whose faces meet.
+    pub stops: Vec<(String, String, String)>,
+    /// Each stop's contact force (N), frames x stops.
+    pub force: Vec<f64>,
+}
+
+impl Joints {
+    /// Reads the joints of a run of `scene` from its `tendon.npz`, which
+    /// must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.dofs` is not the scene's moving bodies,
+    /// or `meta.stops` not its stops.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<Joints, TurnsError> {
+        let (mut z, meta) = open(src, label)?;
+        let path = label;
+        let dofs = names(&meta, path, "dofs")?;
+        let stops = names(&meta, path, "stops")?;
+        let want_dofs: Vec<&str> = scene
+            .bodies
+            .iter()
+            .filter(|b| b.kind.name() != "fixed")
+            .map(|b| b.name.as_str())
+            .collect();
+        let want_stops: Vec<String> = scene
+            .scenario
+            .stops
+            .iter()
+            .map(|s| format!("{}.{}|{}.{}", s.body_a, s.face_a, s.body_b, s.face_b))
+            .collect();
+        if dofs != want_dofs || stops != want_stops {
+            return Err(refuse(
+                path,
+                format!(
+                    "meta.dofs and meta.stops are not the scene's joints ({} bodies and {} stops \
+                     against the scene's {} moving bodies and {} stops)",
+                    dofs.len(),
+                    stops.len(),
+                    want_dofs.len(),
+                    want_stops.len()
+                ),
+            ));
+        }
+        let (nq, ns) = (dofs.len(), stops.len());
+        let bytes = (frames as u64)
+            .saturating_mul((nq + ns) as u64)
+            .saturating_mul(8);
+        if bytes > crate::config::VIEW_FIELDS_MAX {
+            return Err(refuse(
+                path,
+                format!(
+                    "{frames} frames of {nq} joints and {ns} stops take {bytes} bytes, more than \
+                     the viewer's {}",
+                    crate::config::VIEW_FIELDS_MAX
+                ),
+            ));
+        }
+        array_f64(&mut z, path, "t", &[frames])?;
+        let drive = array_f64(&mut z, path, "drive", &[frames, nq])?;
+        let force = array_f64(&mut z, path, "stop_force", &[frames, ns])?;
+        let driven = |name: &str| {
+            scene.drives.iter().any(|d| d.body == name)
+                || scene
+                    .bodies
+                    .iter()
+                    .any(|b| b.name == name && b.kind.name() == "driven")
+        };
+        Ok(Joints {
+            path: path.to_path_buf(),
+            frames,
+            dofs: dofs
+                .into_iter()
+                .map(|n| {
+                    let d = driven(&n);
+                    (n, d)
+                })
+                .collect(),
+            drive,
+            stops: scene
+                .scenario
+                .stops
+                .iter()
+                .zip(stops)
+                .map(|(s, n)| (n, s.body_a.clone(), s.body_b.clone()))
+                .collect(),
+            force,
+        })
+    }
+
+    /// The numbers one frame takes in an answer.
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        self.dofs.len() + self.stops.len()
+    }
+
+    /// `/api/turns?joints=1`'s `joints` for frames `start .. start + count`
+    /// (clamped to the run): `{dofs: [{body, driven, drive}], stops: [{name,
+    /// body_a, body_b, force}]}`, `drive` and `force` a value a frame.
+    #[must_use]
+    pub fn json(&self, start: usize, count: usize) -> Json {
+        let end = start.saturating_add(count).min(self.frames);
+        let start = start.min(end);
+        let num = |x: f64| {
+            if x.is_finite() {
+                Json::Float(x)
+            } else {
+                Json::Null
+            }
+        };
+        // column `k` of a frames x `w` array over the frames answered
+        let column = |v: &[f64], w: usize, k: usize| {
+            Json::Array((start..end).map(|f| num(v[f * w + k])).collect())
+        };
+        let (nq, ns) = (self.dofs.len(), self.stops.len());
+        let dofs = self
+            .dofs
+            .iter()
+            .enumerate()
+            .map(|(k, (name, driven))| {
+                Json::Object(vec![
+                    ("body".into(), Json::Str(name.clone())),
+                    ("driven".into(), Json::Bool(*driven)),
+                    ("drive".into(), column(&self.drive, nq, k)),
+                ])
+            })
+            .collect();
+        let stops = self
+            .stops
+            .iter()
+            .enumerate()
+            .map(|(k, (name, a, b))| {
+                Json::Object(vec![
+                    ("name".into(), Json::Str(name.clone())),
+                    ("body_a".into(), Json::Str(a.clone())),
+                    ("body_b".into(), Json::Str(b.clone())),
+                    ("force".into(), column(&self.force, ns, k)),
+                ])
+            })
+            .collect();
+        Json::Object(vec![
+            ("dofs".into(), Json::Array(dofs)),
+            ("stops".into(), Json::Array(stops)),
         ])
     }
 }

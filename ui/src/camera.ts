@@ -190,3 +190,96 @@ export function cordRadius(radius: number, pixel: number, factor: number): numbe
   if (!(radius > 0)) return 0; // a cord with no diameter: the line only
   return Math.max(radius, (MIN_CORD_PX / 2) * pixel) * factor;
 }
+
+// ---- standard views (F-4, rung N.6) ------------------------------------------
+
+/** The unit vector from the target to the camera (world frame) for the
+ *  view looking along -X, -Y or -Z of the world (`axis` 0, 1, 2): the
+ *  camera on that axis's + side.  The screen's up is gravity's up (`up`,
+ *  a unit vector), as everywhere in the viewer; for the view that looks
+ *  along up itself (the top view of a scene with gravity on -z) there is
+ *  no such screen up, and OrbitControls, which keeps the camera's up on
+ *  gravity's, cannot sit exactly on that pole: the camera is tilted off
+ *  it by VIEW_POLE_TILT, toward -Y of the world (or -X when the view is
+ *  along Y), so the world's +Y (+X) is up on the screen and the turn of
+ *  the picture is fixed, not left to the arithmetic's rounding.  The
+ *  tilt, 1e-3 rad, moves a point at the model's edge by a twentieth of
+ *  a pixel at the home distance. */
+export const VIEW_POLE_TILT = 1e-3;
+
+export function standardOffset(axis: 0 | 1 | 2, up: V3): V3 {
+  const e: V3 = [0, 0, 0];
+  e[axis] = 1;
+  const along = e[0] * up[0] + e[1] * up[1] + e[2] * up[2];
+  if (Math.abs(along) < 1 - 1e-9) return e;
+  const side: V3 = [0, 0, 0];
+  side[axis === 1 ? 0 : 1] = 1;
+  const c = Math.cos(VIEW_POLE_TILT);
+  const s = Math.sin(VIEW_POLE_TILT);
+  return [e[0] * c - side[0] * s, e[1] * c - side[1] * s, e[2] * c - side[2] * s];
+}
+
+// ---- the corner axes (F-5, rung N.6) ---------------------------------------------
+
+/** One arrow of the corner triad: a world direction as the camera sees
+ *  it, on the screen (`x` right, `y` down, unit length for a direction in
+ *  the screen's plane) and its depth (`z` > 0: toward the viewer). */
+export interface TriadArrow {
+  name: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** The world's X, Y and Z, and gravity's direction (null when the scene
+ *  has none), as the camera sees them: `rot` is the rotation from the
+ *  world (scene metres' frame) to the camera's (x right, y up, z toward
+ *  the viewer), row-major 3 x 3.  The arrows are ordered back to front,
+ *  so the nearest is drawn last. */
+export function triad(rot: readonly number[], gravity: V3): { axes: TriadArrow[]; gravity: TriadArrow | null } {
+  const see = (name: string, v: V3): TriadArrow => {
+    const cx = rot[0]! * v[0] + rot[1]! * v[1] + rot[2]! * v[2];
+    const cy = rot[3]! * v[0] + rot[4]! * v[1] + rot[5]! * v[2];
+    const cz = rot[6]! * v[0] + rot[7]! * v[1] + rot[8]! * v[2];
+    return { name, x: cx, y: -cy, z: cz };
+  };
+  const axes = [see("X", [1, 0, 0]), see("Y", [0, 1, 0]), see("Z", [0, 0, 1])].sort((a, b) => a.z - b.z);
+  const g = len(gravity);
+  return { axes, gravity: g > 0 ? see("g", scale(gravity, 1 / g)) : null };
+}
+
+/** The triad as drawn, `L` pixels an arrow: each arrow's end and its
+ *  label's place.  An arrow that points at or away from the viewer is
+ *  short on the screen and its label would sit on the centre, on top of
+ *  another's (the top view's Z and g did): under a third of its length it
+ *  is marked instead - `toward` true for a dot (it points at the viewer),
+ *  false for a ring (away) - and its label set off to the side, the
+ *  axes' to the lower left, gravity's to the lower right.  `dim`: it
+ *  points away, behind the screen's plane. */
+export interface TriadMark {
+  name: string;
+  x: number;
+  y: number;
+  lx: number;
+  ly: number;
+  toward: boolean | null;
+  dim: boolean;
+}
+
+export function triadMarks(t: ReturnType<typeof triad>, L: number): TriadMark[] {
+  const mark = (a: TriadArrow, length: number, aside: [number, number]): TriadMark => {
+    const x = a.x * length;
+    const y = a.y * length;
+    const short = Math.hypot(a.x, a.y) < 1 / 3;
+    return {
+      name: a.name, x, y,
+      lx: short ? aside[0] : x * 1.3,
+      ly: short ? aside[1] : y * 1.3,
+      toward: short ? a.z > 0 : null,
+      dim: a.z < -0.2,
+    };
+  };
+  const out = t.axes.map((a) => mark(a, L, [-12, 12]));
+  if (t.gravity) out.push(mark(t.gravity, L * 0.8, [12, 12]));
+  return out;
+}

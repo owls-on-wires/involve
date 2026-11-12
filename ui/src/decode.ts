@@ -44,6 +44,10 @@ export interface Frame {
   /** Each cord's turns at this frame (/api/turns, rung N.3; frames.ts
    *  adds them for a tendon run): what lays its wraps and drums. */
   turns?: (CordTurns | null)[];
+  /** Its joints' forces (/api/turns?joints=1, rung N.6; frames.ts adds
+   *  them for a tendon run): each moving body's drive, each stop's force,
+   *  in the store's `jointsMeta` order. */
+  joints?: { drive: number[]; force: number[] };
 }
 
 export interface Chunk {

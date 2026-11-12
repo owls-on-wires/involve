@@ -19,7 +19,7 @@ it belongs to**, not only here.
 | `ivm1` | `meshes::decode`, which reads the mesh cache's files | arbitrary bytes |
 | `container` | `Container::open`, its scene, every member, the trajectory of an `.isim` | an extension byte and arbitrary bytes |
 | `container_parts` | the manifest (`involve.json`) and `check_member_name` | arbitrary bytes |
-| `npz` | `Npz` (every member's header and array), `TrajectoryView`, each display field, frame chunks (the IVF1 encoder) | arbitrary bytes |
+| `npz` | `Npz` (every member's header and array), `TrajectoryView`, each display field, frame chunks (the IVF1 encoder); the same bytes as a `tendon.npz`'s turns (`/api/turns`, rung N.3) and joints (`&joints=1`, rung N.6) against the faults smoke scene | arbitrary bytes |
 | `events_csv` | `csv_rows`, `read_events` | arbitrary text |
 | `api` | every endpoint through `App::handle` | a method, a path and a query built from the run ids, the parameters and arbitrary values (`arbitrary`), or raw text; a reply must not be a 5xx |
 | `http` | `involve serve`'s HTTP layer (`tiny_http`'s parser, the URL split, the headers it reads) over a socket | arbitrary bytes; an answer and a close within 5 s |

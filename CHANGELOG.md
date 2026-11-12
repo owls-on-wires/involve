@@ -8,6 +8,21 @@ GOAL.md holds the plan and the record of every decision.
 
 ## Unreleased
 
+- **The UI audit's features, part 2** (rung N.6 of the viewer batch:
+  F-1 to F-5). Click, tap or Enter on a body (or its name in the list)
+  and the info panel reads its travel or angle and speed at the frame
+  shown, its drive's force or torque and its stops' forces; one quantity
+  (a cord's tension, a body's travel, angle or speed, a drive, a stop's
+  force) plots over the run under the timeline, the playhead shared, a
+  value read at the pointer and a press going to its frame. A body under
+  the pointer is lit and named with its kind, its row marked, and a row
+  hovered lights its body. "along -X", "along -Y" and "along -Z" look
+  along each world axis at the home distance; the world's axes and
+  gravity are drawn in the view's corner as the camera turns, and the
+  legend gives the grid's square. `/api/turns` takes `joints=1` for each
+  moving body's drive and each stop's force from `tendon.npz` (without
+  it the answer is unchanged; the reader is bounded, refuses a file of
+  another scene's joints by name, and is fuzzed).
 - **The UI audit's findings acted on, part 1** (rung N.6 of the viewer
   batch). Keys go to the focused control (a slider its arrows, a box or a
   button Space), the 3-D view takes the focus by Tab and its keys orbit,
