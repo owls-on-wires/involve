@@ -33,12 +33,53 @@ export function facesAt(meshFaces: readonly number[], cap: number): number {
   return n;
 }
 
+/** The faces each detail level draws for a run (`fractions` of the
+ *  server's display level `display`, each a cap a body), finest first;
+ *  null for every level when the run has no mesh the server decimates. */
+export function levelFaces(meshFaces: readonly number[], display: number | null, fractions: readonly number[]): (number | null)[] {
+  return fractions.map((f) => (display === null ? null : facesAt(meshFaces, Math.round(display * f))));
+}
+
+/** The levels the menu offers: each that draws fewer faces than the
+ *  finer ones before it (the closing walk-through, round 3, item 2: on a
+ *  run whose meshes are all under the caps the menu said "5,764 faces
+ *  (full) / 5,764 faces / 5,764 faces", and choosing a coarser one
+ *  changed nothing).  Level 0, the full one, is always offered.  The faces
+ *  never grow as the cap falls (`facesAt`), so one level alike with the
+ *  level before it is alike with every finer one. */
+export function offeredLevels(faces: readonly (number | null)[]): number[] {
+  const out: number[] = [];
+  faces.forEach((n, i) => {
+    if (i === 0 || (n !== null && n !== faces[out[out.length - 1]!])) out.push(i);
+  });
+  return out;
+}
+
+/** The offered level the menu shows for `level`: the finest that draws
+ *  what it draws (itself when it is offered).  A level asked for (by the
+ *  settings' default) that draws what a finer one does is shown as that
+ *  one, so the menu never stands on a choice it does not list. */
+export function shownLevel(faces: readonly (number | null)[], level: number): number {
+  const i = Math.min(Math.max(Math.round(level), 0), Math.max(faces.length - 1, 0));
+  const want = faces[i];
+  if (want === null || want === undefined) return 0;
+  return faces.findIndex((n) => n === want);
+}
+
 /** A mesh detail level as the menu names it: short enough not to be cut
  *  off in the menu (U-10: "50,000 faces a body (serv"); the menu's title
  *  says the rest. */
 export function detailLabel(faces: number | null, full: boolean): string {
   if (faces === null) return "-";
   return `${faces.toLocaleString("en-US")} faces${full ? " (full)" : ""}`;
+}
+
+/** A detail level as the settings name it (the mesh detail a run opens
+ *  with).  A level caps each body's faces, so a mesh under the cap is
+ *  drawn whole (round 1, item 2: "40 % of the faces" was not so); round
+ *  3, item 2: "At most 40 % of it a body" was not English. */
+export function detailSettingLabel(fraction: number): string {
+  return fraction >= 1 ? "Full (the server's level)" : `At most ${Math.round(fraction * 100)} % of full`;
 }
 
 /** The status line while meshes load (U-11, P-4: a detail change on a
@@ -93,4 +134,33 @@ export function gridText(cell: number): string {
 export function brandText(version: string | null, commit: string | null): { version: string; title: string } {
   if (!version) return { version: "", title: "the server did not say its version" };
   return { version, title: `Involve ${version}${commit ? `, commit ${commit}` : ""}` };
+}
+
+/** What the server's refusal of a run means to someone looking at it, by
+ *  its status and its words (`detail`, the error page's line above the
+ *  hint).  A 400 is either a run id the server will not look up (a root
+ *  that is not a number, `..`, an empty part: "bad run id ...") or a
+ *  request past its bounds ("... at most N", ui/PROTOCOL.md); the closing
+ *  walk-through, round 3, item 4: `?run=nope%2Fx.isim` was told "larger
+ *  than its limits", which it was not. */
+export function errorHint(code: number | null, detail = ""): string {
+  switch (code) {
+    case 422:
+      return "The server read the file and refused it: it is not a run this viewer can read (the detail above says what). Pick another run, or write the file again with Involve.";
+    case 404:
+      return "There is no such run under the server's roots: it was moved or deleted. Pick another run.";
+    case 503:
+      return "The server is busy or shutting down: try again in a moment.";
+    case 400:
+      if (/\bbad run id\b/.test(detail))
+        return "The address names no run the server can look up: a run id is a root's number, a slash and the file's path under that root (as the files panel opens them). Pick a run from the files.";
+      if (/\bat most\b/.test(detail)) return "The server refused the request as larger than its limits (the detail above says which).";
+      return "The server refused the request as malformed (the detail above says why). Pick a run from the files.";
+    case 414:
+      return "The server refused the request as larger than its limits.";
+    case null:
+      return "The server could not be reached.";
+    default:
+      return "The server failed to answer; its log says why.";
+  }
 }

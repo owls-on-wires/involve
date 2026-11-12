@@ -33,6 +33,7 @@ import {
   leafMeta,
   leafTitle,
   locate,
+  nearestScroll,
   treeKey,
   visibleRows,
   type Row,
@@ -198,7 +199,14 @@ export class FileTree {
     this.render();
     if (id !== null) {
       const hit = locate(this.shown, id);
-      if (hit) this.byKey.get(hit.node.key)?.scrollIntoView({ block: "nearest" });
+      // by hand, not scrollIntoView: that would move the page's Tab
+      // starting point to the row (tree.ts nearestScroll)
+      const el = hit ? this.byKey.get(hit.node.key) : undefined;
+      if (el) {
+        const box = this.els.tree.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        this.els.tree.scrollTop = nearestScroll(this.els.tree.scrollTop, box.top, box.height, r.top, r.height);
+      }
     }
   }
 

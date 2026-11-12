@@ -10,7 +10,7 @@ import "./style.css";
 import { addressDue, clampFrame, historyAction, readAddress, runAddress, type OpenCause } from "./address";
 import { largestFree, triad, triadMarks, type Rect } from "./camera";
 import { clockNote } from "./clock";
-import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, emptyRootText, facesAt, gridText, meshFailure, meshProgress } from "./info";
+import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, shownLevel } from "./info";
 import { keyOwner, cameraKey, pageStep, timelineKey, wrapFocus } from "./keys";
 import { PANELS, isNarrow, placeCorner, placeTip, relayout, startPanels, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { failureStatus, retryDelay, retryable } from "./retry";
@@ -27,7 +27,7 @@ import { NO_LOAD_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } fro
 import { canCarry, clampOffset, defaultReference, describe, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { bodyForces, coordinate, forcesWhy, rate, readout, type JointBody, type Readout, type V3 } from "./readout";
-import { fmtValue, frameAtX, overloadLimit, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, valueAt, xOfFrame, yOfValue, type Quantity, type RunScale } from "./plot";
+import { fmtValue, frameAtX, menuKey, overloadLimit, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type Quantity, type RunScale } from "./plot";
 import { Viewer } from "./viewer";
 
 // Meshes fetched at once: the server decimates a big STL on first request
@@ -122,25 +122,6 @@ const errText = (e: unknown): string => (e instanceof ApiError || e instanceof E
 
 // ---- the error page (rung V.5) ---------------------------------------------
 
-/** What the server's refusal means to someone looking at a run, by status. */
-function errorHint(code: number | null): string {
-  switch (code) {
-    case 422:
-      return "The server read the file and refused it: it is not a run this viewer can read (the detail above says what). Pick another run, or write the file again with Involve.";
-    case 404:
-      return "There is no such run under the server's roots: it was moved or deleted. Pick another run.";
-    case 503:
-      return "The server is busy or shutting down: try again in a moment.";
-    case 400:
-    case 414:
-      return "The server refused the request as larger than its limits.";
-    case null:
-      return "The server could not be reached.";
-    default:
-      return "The server failed to answer; its log says why.";
-  }
-}
-
 /** The error page over the view: the run, the server's own words, what it
  *  means, and a retry; `null` hides it. */
 function runError(id: string | null, e: unknown = null): void {
@@ -154,7 +135,7 @@ function runError(id: string | null, e: unknown = null): void {
   const code = e instanceof ApiError ? e.status : e instanceof TypeError ? null : named ? Number(named[1]) : -1;
   $("runErrorRun").textContent = id;
   $("runErrorDetail").textContent = errText(e);
-  $("runErrorHint").textContent = errorHint(code);
+  $("runErrorHint").textContent = errorHint(code, errText(e));
   // the frame asked for with this run, not the frame of the run shown
   // before it (B-7: "Try again" opened the new run at the old one's frame)
   const frame = S.asked?.id === id ? S.asked.frame : 0;
@@ -417,8 +398,17 @@ function clearPanels(): void {
   $("readout").hidden = true;
   $("readoutHint").hidden = true;
   $("plot").hidden = true;
-  $<HTMLSelectElement>("plotQuantity").innerHTML = "";
-  $<HTMLSelectElement>("plotQuantity").disabled = true;
+  // the menus say there is nothing to choose, rather than keeping the run
+  // before's levels or shrinking to an empty box (the closing
+  // walk-through, round 3, a may-stand item)
+  const plotMenu = $<HTMLSelectElement>("plotQuantity");
+  plotMenu.innerHTML = '<option value="">plot: nothing</option>';
+  plotMenu.dataset.key = "";
+  plotMenu.disabled = true;
+  const detail = $<HTMLSelectElement>("detail");
+  detail.innerHTML = `<option value="${S.detail}">-</option>`;
+  detail.disabled = true;
+  $("gridNote").textContent = "";
 }
 
 function esc(s: string): string {
@@ -757,20 +747,31 @@ function fillDetail(): void {
   const sel = $<HTMLSelectElement>("detail");
   const d = displayFaces(S.run);
   const faces = meshFaces(S.run);
+  const each = levelFaces(faces, d, DETAIL_FRACTIONS);
   sel.innerHTML = "";
-  DETAIL_FRACTIONS.forEach((f, i) => {
+  // only the levels that draw fewer faces than the finer ones (the closing
+  // walk-through, round 3, item 2): a level alike with a finer one is not
+  // a choice
+  for (const i of offeredLevels(each)) {
+    const f = DETAIL_FRACTIONS[i]!;
     const o = document.createElement("option");
     o.value = String(i);
     // what the level draws for this run, all bodies together, as the info
     // panel counts them (the closing walk-through, item 2: it named the
     // cap a body); short enough for the menu (U-10), the cap in its title
     const cap = d === null ? null : Math.round(d * f);
-    o.textContent = detailLabel(cap === null ? null : facesAt(faces, cap), f === 1);
+    o.textContent = detailLabel(each[i] ?? null, f === 1);
     o.title = cap === null ? "" : `at most ${cap.toLocaleString("en-US")} faces a body${f === 1 ? " (the server's display level)" : ""}: ${facesAt(faces, cap).toLocaleString("en-US")} for this run's ${faces.length} ${faces.length === 1 ? "mesh" : "meshes"}`;
     sel.appendChild(o);
-  });
-  sel.value = String(S.detail);
+  }
+  selectDetail(S.detail);
   sel.disabled = d === null;
+}
+
+/** The detail menu set to show `level`: the offered level that draws what
+ *  it draws for the open run (info.ts `shownLevel`). */
+function selectDetail(level: number): void {
+  $<HTMLSelectElement>("detail").value = String(shownLevel(levelFaces(meshFaces(S.run), displayFaces(S.run), DETAIL_FRACTIONS), level));
 }
 
 /** Each mesh at the chosen detail.  The meshes drawn stay until each new
@@ -793,8 +794,15 @@ function loadMeshes(run: RunSummary, gen: number): void {
   const d = displayFaces(run);
   const level = S.detail;
   const mf = meshFaces(run);
-  const levelName = detailLabel(d === null ? null : facesAt(mf, Math.round(d * DETAIL_FRACTIONS[level]!)), level === 0);
-  const previous = level === drawnDetail ? null : detailLabel(d === null ? null : facesAt(mf, Math.round(d * DETAIL_FRACTIONS[drawnDetail]!)), drawnDetail === 0);
+  // each level named as the menu names it: by the offered level that
+  // draws the same (info.ts shownLevel)
+  const each = levelFaces(mf, d, DETAIL_FRACTIONS);
+  const named = (l: number): string => {
+    const k = shownLevel(each, l);
+    return detailLabel(each[k] ?? null, k === 0);
+  };
+  const levelName = named(level);
+  const previous = level === drawnDetail ? null : named(drawnDetail);
   const faces = d === null || level === 0 ? undefined : Math.round(d * DETAIL_FRACTIONS[level]!);
   const failed = new Set<number>();
   let kept = 0;
@@ -839,7 +847,7 @@ function loadMeshes(run: RunSummary, gen: number): void {
             // it came after all: the level asked for is the level drawn
             revert = false;
             S.detail = level;
-            $<HTMLSelectElement>("detail").value = String(level);
+            selectDetail(level);
           }
           if (!failed.size) drawnDetail = level;
           // framed again with it, as when the meshes all came at once
@@ -870,7 +878,7 @@ function loadMeshes(run: RunSummary, gen: number): void {
         if (failed.size && failed.size === withMesh && kept === failed.size && previous !== null) {
           revert = true;
           S.detail = drawnDetail;
-          $<HTMLSelectElement>("detail").value = String(drawnDetail);
+          selectDetail(drawnDetail);
         } else if (!failed.size) drawnDetail = level;
         viewer.refit(extentFrames());
         viewer.homeIfUntouched();
@@ -1070,7 +1078,7 @@ function fillPlotOptions(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   const run = S.run;
   const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null) : [];
-  const key = ["none", ...opts.map((o) => o.key)].join("|");
+  const key = menuKey(opts);
   if (sel.dataset.key !== key) {
     sel.dataset.key = key;
     sel.innerHTML = "";
@@ -1103,7 +1111,7 @@ function plotValues(): { values: Float64Array; shown: Float64Array; range: [numb
   const ax = S.axis;
   const st = S.store;
   if (!q || !ax || !st) return null;
-  const key = `${S.generation}|${quantityKey(q)}|${st.loaded}`;
+  const key = seriesKey(S.generation, q, st.loaded, units());
   if (plotCache?.key !== key) {
     const values = series(q, ax.frames, (k) => st.frames[k], (k) => ax.time(k), jointBodies());
     // the solver's residue reads 0 (item 1 of the closing walk-through): a
@@ -1227,7 +1235,12 @@ function renderTriad(): void {
   const svg = $("triad");
   const run = S.run;
   svg.style.display = run ? "" : "none";
-  if (!run) return;
+  if (!run || S.error !== null) {
+    // no run shown (none, or its error page): no grid to describe (round
+    // 3: the run before's "Grid: one square is ..." stayed)
+    $("gridNote").textContent = "";
+    if (!run) return;
+  }
   const rot = viewer.cameraRotation();
   const key = rot.map((x) => x.toFixed(4)).join(",");
   if (key !== triadKey) {
@@ -1253,7 +1266,7 @@ function renderTriad(): void {
     }
     svg.innerHTML = `<title>The world's axes as the camera sees them, and gravity (g)</title>${out}`;
   }
-  const g = gridText(viewer.gridCell);
+  const g = S.error === null ? gridText(viewer.gridCell) : "";
   const note = $("gridNote");
   if (note.textContent !== g) note.textContent = g;
 }
@@ -1692,9 +1705,7 @@ function browserStore(): Store | null {
 
 const FIELDS = settingFields(
   SPEEDS.map((x) => x.label),
-  // a level caps each body's faces, so a mesh under the cap is drawn whole
-  // (the closing walk-through, item 2: "40 % of the faces" was not so)
-  DETAIL_FRACTIONS.map((f, i) => (i === 0 ? "Full (the server's level)" : `At most ${Math.round(f * 100)} % of it a body`)),
+  DETAIL_FRACTIONS.map(detailSettingLabel),
 );
 let settings: Settings = loadSettings(browserStore(), FIELDS);
 /** Whether the settings could be kept (false: storage refused; they hold
@@ -1781,7 +1792,7 @@ function setSetting(id: SettingId, value: string): void {
   }
   if (id === "detail" && Number(value) !== S.detail) {
     S.detail = Number(value);
-    $<HTMLSelectElement>("detail").value = value;
+    selectDetail(S.detail);
     if (S.run) loadMeshes(S.run, S.generation);
   }
   renderSettings();
@@ -1925,6 +1936,9 @@ window.__involve = {
     loaded: S.store?.loaded ?? 0, complete: S.store ? S.store.complete : S.run !== null && S.axis === null, playing: S.playing,
     meshesPending: S.meshesPending, ready: S.ready, fps, renderMs, events: S.events.length, speed: S.speed,
     error: S.error,
+    // the mesh detail asked for (the settings' or the menu's), which the
+    // menu shows as the offered level drawing the same (round 3, item 2)
+    detail: S.detail,
   }),
   digest: () => viewer.digest(),
   // each cord as drawn (rope.ts): its centre line, what each segment is
@@ -1992,7 +2006,7 @@ window.__involve = {
   tooltip: () => ({ hidden: $("tooltip").hidden, text: $("tooltip").textContent ?? "" }),
   setDetail: (i: number) => {
     S.detail = i;
-    $<HTMLSelectElement>("detail").value = String(i);
+    selectDetail(i);
     if (S.run) loadMeshes(S.run, S.generation);
   },
   // rung N.6b: the features.  F-1's read-out as computed and as shown;

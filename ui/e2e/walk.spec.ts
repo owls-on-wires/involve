@@ -187,7 +187,10 @@ test("2: each mesh detail level is named by the faces the info panel counts draw
         await p.ev(`window.__involve.setDetail(${level})`);
         await p.page.waitForFunction("window.__involve.state().ready && window.__involve.state().meshesPending === 0");
         await p.page.waitForTimeout(200);
-        const label: string = await p.ev(`document.querySelector('#detail').options[${level}].textContent`);
+        // the level as the menu shows it: since round 3 (item 2) a level
+        // that draws what a finer one does is not listed, and is shown as
+        // that one (walk3.spec.ts)
+        const label: string = await p.ev("document.querySelector('#detail').selectedOptions[0].textContent");
         const info: string = await p.ev("document.getElementById('infoText').textContent");
         const want = Number(label.replace(/ faces.*/, "").replace(/,/g, ""));
         const drawn = Number((/([\d,]+) faces drawn/.exec(info)?.[1] ?? "").replace(/,/g, ""));

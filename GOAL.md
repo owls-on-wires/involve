@@ -2128,3 +2128,134 @@ with `--no-fail-fast`, as round 1 suggested; `resources.rs`'s flake did
 not recur); the first run, 1136 s, was clean but for the motion test
 above. The version stays 1.1.0 (CHANGELOG's 1.1.0 section gains these
 fixes); the tag is the owner's.
+
+
+### 2026-11-12 - the closing walk-through, round 3: what it found and what was done
+
+A fresh agent with the binary at 26cbf10, `involve-examples` and the
+READMEs alone walked every example and every part of the viewer a third
+time (`out/next/walk-3/`, 268 screenshots). Its five must-fix items,
+the viewer's four held by `e2e/walk3.spec.ts` (4 tests, on the
+counterweight, tackle and relay fixtures laid out as `involve-examples`
+lays them, and a file that is not a run) and `src/walk3.test.ts` (10
+vitest tests); each failure was first seen on the old binary (in the
+walk-through's screenshots, and items 1-4 again in a probe under
+`out/next/W.3/probe/`):
+
+1. **The plot kept its numbers when the unit changed.** The values the
+   strip draws are in the units shown, and were cached under the run,
+   the quantity and the frames loaded, not the units: after Lengths =
+   in the labels read the millimetres ("max 60.000 in"). The key now
+   holds every unit and digits setting (`plot.ts` `seriesKey`), and
+   the menu is made again when its options' words change, not only
+   their keys (`menuKey`: it kept ", mm" and ", N"). Measured on the
+   counterweight at its last frame: "max 60.000 mm / min -80.000 mm",
+   value 60.000 mm, become "max 2.3622 in / min -3.1496 in", value
+   2.3622 in, menu "plot Car: travel, in"; the rope's "max 42.8 N"
+   becomes "max 9.62 lbf", every option of the menu in the new units.
+   The test holds each number to the old one over 25.4 (or 4.448).
+2. **Detail levels that draw alike.** The menu now offers only the
+   levels that draw fewer faces than the finer ones (`info.ts`
+   `levelFaces`, `offeredLevels`): relay "5,764 faces (full)" alone,
+   tackle "12,536 faces (full) / 12,432 faces"; a level the settings
+   ask for that draws what a finer one does is shown as that one
+   (`shownLevel`), and the request is as asked, so nothing the server
+   sees changed. Round 1 had ruled that alike levels should read alike;
+   the walk-through found a menu of three identical choices confusing,
+   and dropping the duplicates is the smaller thing a user meets. The
+   settings name the levels "Full (the server's level)", "At most 40 %
+   of full", "At most 10 % of full" (`detailSettingLabel`; a first try,
+   "Each body at most 40 % of full", was cut in its menu and is now
+   held whole at 100 and 130 % text), the help saying the share is
+   each body's and a mesh under the cap is drawn whole. Three tests
+   moved with the menu, none loosened: `walk.spec.ts`'s item 2 reads
+   the level shown rather than an option by index (each level asked for
+   still equals the info panel's count: tackle 12,536 / 12,536 /
+   12,432, relay 5,764 three times); `audit.spec.ts`'s B-8 runs on
+   tackle (copied into its root), whose menu offers two levels (relay's
+   offers one), refusing the coarsest after the full one is drawn, the
+   menu back at "0"; `polish.spec.ts`'s detail setting reads the level
+   asked (`state().detail`, added to the hook) with the menu's value,
+   since on the counterweight's small meshes the menu shows "full"
+   whatever is asked; `app.spec.ts`'s frame-rate pass measures the
+   levels offered.
+3. **The Tab order.** Two causes. The 3-D view's element was first in
+   the page, so the view came before the settings and the files, which
+   came after the timeline: it is now after the View panel
+   (`index.html`; its place on screen is the style's, and nothing paints
+   differently: the panels stack by their z-index). And the first Tab
+   after a run opened went to the Bodies panel because the file tree
+   scrolled to the open run with `scrollIntoView`, which in Chromium
+   moves the page's sequential-focus starting point to that row (seen
+   in a probe: after `scrollIntoView` on the speed menu the next Tab
+   went to the plot menu). The tree now scrolls its box by hand
+   (`tree.ts` `nearestScroll`, tested). The order now, from a run
+   opened by its address, 1400 px: settings, files (fold, refresh,
+   filter, the tree's one stop), Bodies, View, the 3-D view, the
+   transport, speed, plot, track; 360 px the same with the panels as
+   strips. The "invisible BODY stop" is the browser's own: past the
+   last control the focus leaves the page (headless Chromium reports
+   `document.body`; a browser's address bar takes it), which is what
+   lets a keyboard user leave the page and is not the page's to remove
+   (WCAG 2.1.2, no keyboard trap). It now falls where a page ends,
+   between the track and the settings, and the test holds it there and
+   the next Tab back on the settings.
+4. **The 400 hint.** The hint was by status alone, and a 400 is either
+   a run id the server will not look up ("bad run id ...") or a request
+   past its bounds ("... at most N"); the hint (`info.ts` `errorHint`,
+   out of main.ts) now reads the detail: "The address names no run the
+   server can look up: a run id is a root's number, a slash and the
+   file's path under that root (as the files panel opens them). Pick a
+   run from the files." A bound keeps "larger than its limits", a 414
+   too. (An id past the server's 2 KiB bound never reaches the app: the
+   server refuses the page's own address, as PROTOCOL.md says.) No Rust
+   changed: the frozen 400 bodies stay.
+5. **Colour words in the examples' READMEs** (`involve-examples`). The
+   arm's ("the warmer colour"), the mast's ("the warmest ... the
+   coolest") and the counterweight's ("the dark end of the scale") now
+   name a cord by its place on the legend's tension bar (the right end
+   the peak, in both themes), and say the two themes' bars differ.
+
+Of the may-stand items, done as small and plainly right:
+
+- Under an unreadable run's error page the View panel kept the run
+  before's mesh detail and grid note, and the plot menu was an empty
+  narrow box: the detail menu reads "-" (disabled), the grid note is
+  empty (it was written only while a run was open), the plot menu
+  "plot: nothing" (disabled). Held in `walk3.spec.ts` test 4; the next
+  run fills them again.
+- At "Larger (130 %)" the Files panel (364 px since round 2) peeked out
+  beside the 340 px settings: the settings' width and label column grow
+  with the text size (442 px at 130 %); at 100 % nothing moves.
+
+Left for the owner, each with its reason:
+
+- The shipped faults' specks at the home view: N.4's item 12 (the run
+  is a golden run). The events list's last row at its scroll edge and
+  "through/..." cut: normal scrolling and the row's title has it.
+- Other selects clipped at 130 % (the View panel's mesh detail menu,
+  "12,536 faces (fu"): round 1's reason (a layout pass at 130 % is not
+  small); the option's title has the words.
+- "inside False" in a `route_unwrap` event: a key the viewer does not
+  know, shown as `events.csv` gives it (round 1, item 3; round 2).
+- The tension scale's left label is the slack threshold, not 0: the
+  legend as ruled at N.3 and N.4 (the slack swatch says so beside it).
+- The plot's "limit" label over a spiking trace; the counterweight's
+  buffer plot dominated by its 567 N landing spike (its README says
+  so): the strip's range is the values', as ruled in round 1.
+- Escape does not clear a body's read-out: round 1's reason (a new
+  behaviour; Escape already closes the settings and clears the filter).
+- `involve version`'s gpu line here: a local build's probe text, not
+  the release binary's static "no probe".
+- SwiftShader frame rate: nothing reported.
+
+Measured at the gate (below): golden and the 150 `v_reference`
+responses unchanged (no Rust changed); vitest 23 files, 228 tests (218
+before; `walk3.test.ts` adds 10); e2e 117 (113 before; `walk3.spec.ts` adds 4); `involve-examples`
+`python3 build.py` exit 0, no warning (its READMEs regenerated with
+the new words), pytest 88 passed, 1 skipped. The VS Code extension's
+e2e not run: neither `vscode/` nor the theme handling changed. Gate
+1179 s, every step clean (the reference tier with `--no-fail-fast`:
+every result ok, `every_v_response` and the golden digests ok), first
+time. The version stays 1.1.0 (CHANGELOG's 1.1.0 section gains
+these fixes); the tag is the owner's.

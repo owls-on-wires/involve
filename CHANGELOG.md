@@ -17,6 +17,25 @@ trajectory's meta and a packed container's manifest now name 1.1.0 as
 their writer (the five `examples/` packed again for it, nothing else in
 them changed).
 
+- **The closing walk-through, round 3** (rung N.7). The plot's min and
+  max labels and its menu follow a change of units (after Lengths = in
+  they kept the millimetres' numbers, "max 60.000 in", and the menu said
+  "mm"; forces the same). The mesh detail menu offers only the levels
+  that draw differently for the run (a run whose meshes are all under
+  the coarser caps offered "5,764 faces" three times), and the settings
+  name the levels "At most 40 % of full". Tab runs as the page reads:
+  the settings, the files, Bodies, View, the 3-D view, the timeline (the
+  view came first in the page and the settings and files after the
+  timeline; opening a run moved the first Tab to the Bodies panel). A
+  malformed run id in the address is told so ("400 bad run id" was
+  hinted as a request larger than the server's limits). Under an
+  unreadable run's error page the View panel no longer keeps the run
+  before's mesh detail and grid, and the plot's menu says "plot:
+  nothing"; at the largest text size the settings grow with their words
+  over the files panel. In `involve-examples`, the arm's, mast's and
+  counterweight's READMEs name a cord's colour by its place on the
+  legend's tension bar, not "warmer" or "the dark end" (the two themes'
+  bars run differently).
 - **The closing walk-through, round 2** (rung N.7). A tooltip is
   opaque (over the View panel the panel's words showed through it). At
   the largest text size the file tree's names stay whole: the open files

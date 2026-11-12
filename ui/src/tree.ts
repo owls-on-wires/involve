@@ -474,3 +474,20 @@ export class OpenFolders {
     return o;
   }
 }
+
+/** The scroll that brings an item into its scrolling box by the least
+ *  movement (`scrollIntoView`'s "nearest", for one box): unchanged when
+ *  the item is wholly in view, else its nearer edge brought to the box's.
+ *  Tops are on the page (getBoundingClientRect's).  The file tree scrolls
+ *  to the open run with this rather than `scrollIntoView`, because in
+ *  Chromium that moves the page's Tab starting point to the item: the
+ *  first Tab after a run opened went to the panel after the tree (the
+ *  closing walk-through, round 3, item 3: "the first Tab lands in the
+ *  Bodies panel"). */
+export function nearestScroll(scrollTop: number, boxTop: number, boxHeight: number, itemTop: number, itemHeight: number): number {
+  const above = itemTop - boxTop;
+  const below = itemTop + itemHeight - (boxTop + boxHeight);
+  if (above < 0 || itemHeight > boxHeight) return scrollTop + above;
+  if (below > 0) return scrollTop + below;
+  return scrollTop;
+}

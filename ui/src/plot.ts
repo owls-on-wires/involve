@@ -25,7 +25,7 @@
 
 import { coordinate, coordinateUnit, fmtDrive, fmtNumber, hasJoint, isLinear, rate, shownCoordinate, type JointBody, type JointsMeta, type V3 } from "./readout";
 import { formatNewtons } from "./tension";
-import { forceUnitName } from "./units";
+import { forceUnitName, type Units } from "./units";
 
 /** What is plotted. */
 export type Quantity =
@@ -53,6 +53,24 @@ export function quantityKey(q: Quantity): string {
     case "stop":
       return `stop:${q.stop}`;
   }
+}
+
+/** What the plot's values are kept under between renders: the run (its
+ *  generation), the quantity, the frames loaded, and the units, since the
+ *  values are in the units shown.  The closing walk-through, round 3,
+ *  item 1: the key held no units, so after Settings > Lengths = in the
+ *  strip's labels kept the millimetres ("max 60.000 in") while the value
+ *  at the playhead, made afresh, read 2.3622 in. */
+export function seriesKey(generation: number, q: Quantity, loaded: number, u: Units): string {
+  return `${generation}|${quantityKey(q)}|${loaded}|${u.length},${u.lengthDigits}|${u.force},${u.forceDigits}|${u.time},${u.timeDigits}`;
+}
+
+/** What the plot's menu is made again on a change of: each option's key
+ *  and its words.  The words carry the unit ("Car: travel, mm"), so a
+ *  change of unit makes the menu again (round 3, item 1: it kept "mm"
+ *  and "N" while the strip and the read-out had moved to in and lbf). */
+export function menuKey(opts: readonly QuantityOption[]): string {
+  return ["none", ...opts.map((o) => `${o.key}=${o.label}`)].join("|");
 }
 
 /** The menu: every cord's tension, every moving body's coordinate and

@@ -24,6 +24,10 @@ import { BINARY, OUT, REPO, SAMPLE_ROOT, startServer, type Server, shoot } from 
 const SHOTS = path.join(OUT, "audit");
 const RELAY = "0/relay.isim";
 const FAULTS = "0/faults.isim";
+// a run whose detail levels draw differently (relay's meshes are all under
+// the coarser caps, so since round 3 of the closing walk-through its menu
+// offers the full level alone): tackle's coarsest draws fewer faces
+const TACKLE = "0/tackle.isim";
 const MK2 = "1/mk2_cycle/trajectory.npz";
 const mk2 = fs.existsSync(path.join(SAMPLE_ROOT, "mk2_cycle", "trajectory.npz"));
 /** A pixel is a cord's when it differs from the cords-hidden picture by
@@ -41,7 +45,8 @@ test.beforeAll(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-audit-"));
   fs.copyFileSync(path.join(REPO, "ui", "e2e", "fixtures", "relay.iscene"), path.join(tmp, "relay.iscene"));
   fs.copyFileSync(path.join(REPO, "examples", "faults.iscene"), path.join(tmp, "faults.iscene"));
-  for (const n of ["relay", "faults"]) execFileSync(BINARY, ["run", path.join(tmp, `${n}.iscene`)], { stdio: "ignore" });
+  fs.copyFileSync(path.join(REPO, "ui", "e2e", "fixtures", "tackle.iscene"), path.join(tmp, "tackle.iscene"));
+  for (const n of ["relay", "faults", "tackle"]) execFileSync(BINARY, ["run", path.join(tmp, `${n}.iscene`)], { stdio: "ignore" });
   server = await startServer(mk2 ? [tmp, SAMPLE_ROOT] : [tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -357,14 +362,17 @@ test("B-7: Try again opens a run at its own frame, not the last run's", async ({
 test("B-8, U-11: a detail level that does not come keeps what is drawn, says so, and the menu goes back", async ({ browser }) => {
   const p = await Page.make(browser);
   try {
-    await p.open(RELAY, 0);
+    // on tackle, whose levels the menu offers are the full one and the
+    // coarsest ("2"); relay's are alike, so its menu offers one (round 3)
+    await p.open(TACKLE, 0);
+    expect(await p.page.evaluate("[...document.querySelector('#detail').options].map((o) => o.value)")).toEqual(["0", "2"]);
     const faces0: number = (await p.page.evaluate("window.__involve.viewer.bodies.reduce((a, b) => a + b.faces, 0)"));
     // U-11: progress while the meshes come (each held a moment)
     await p.page.route("**/api/mesh?*faces=*", async (r) => {
       await new Promise((res) => setTimeout(res, 700));
       await r.continue();
     });
-    await p.page.selectOption("#detail", "1");
+    await p.page.selectOption("#detail", "2");
     await p.page.waitForFunction("/meshes at .*: \\d+ of \\d+ in/.test(document.querySelector('#status').textContent)");
     const during = await p.page.locator("#status").innerText();
     console.log(`U-11: ${during}`);
@@ -373,7 +381,11 @@ test("B-8, U-11: a detail level that does not come keeps what is drawn, says so,
     await p.drawn();
     expect(await p.rect("#status")).toBeNull();
     await p.page.unroute("**/api/mesh?*faces=*");
-    // B-8: level 2 refused for every mesh (a 500: not asked again)
+    // back to the full level, drawn
+    await p.page.selectOption("#detail", "0");
+    await p.page.waitForFunction("window.__involve.state().ready");
+    await p.drawn();
+    // B-8: the coarsest refused for every mesh (a 500: not asked again)
     await p.page.route("**/api/mesh?*faces=*", (r) => r.fulfill({ status: 500, body: '{"detail":"no"}' }));
     const before: number = await p.page.evaluate("window.__involve.viewer.bodies.reduce((a, b) => a + b.faces, 0)");
     await p.page.selectOption("#detail", "2");
@@ -383,7 +395,7 @@ test("B-8, U-11: a detail level that does not come keeps what is drawn, says so,
     console.log(`B-8: ${msg}`);
     expect(msg).toContain("not loaded at");
     expect(msg).toContain("drawn as before");
-    expect(await p.page.inputValue("#detail"), "the menu shows the level drawn").toBe("1");
+    expect(await p.page.inputValue("#detail"), "the menu shows the level drawn").toBe("0");
     expect(await p.page.locator("#bodyList .component-item.mesh-failed").count()).toBeGreaterThan(0);
     expect(await p.page.evaluate("window.__involve.viewer.bodies.reduce((a, b) => a + b.faces, 0)")).toBe(before);
     expect(faces0).toBeGreaterThan(0);

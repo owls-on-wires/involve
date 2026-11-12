@@ -301,7 +301,10 @@ const SETTING_CHECKS: { id: string; value: string; read: string }[] = [
   { id: "timeDigits", value: "-1", read: "document.querySelector('#clock').textContent" },
   { id: "speed", value: "5", read: "document.querySelector('#speed').value" },
   { id: "cordWidth", value: "3", read: "document.querySelector('#thicknessVal').textContent + ' ' + window.__involve.viewer.thickness" },
-  { id: "detail", value: "2", read: "document.querySelector('#detail').value" },
+  // the level asked for: the menu shows it as the offered level that draws
+  // the same (round 3 of the closing walk-through, item 2), which on this
+  // run's small meshes is the full one whatever is asked
+  { id: "detail", value: "2", read: "window.__involve.state().detail + ' ' + document.querySelector('#detail').value" },
   { id: "edges", value: "off", read: "String(document.querySelector('#edges').checked) + ' ' + window.__involve.viewer.showEdges" },
   { id: "up", value: "x", read: "JSON.stringify(window.__involve.triad().rot.map((v) => v.toFixed(3)))" },
   { id: "grid", value: "off", read: "String(window.__involve.viewer.grid.visible)" },

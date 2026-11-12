@@ -55,8 +55,13 @@ focus: a slider takes its arrows, Home, End and the page keys; a
 checkbox or a button Space and Enter; a field or a menu every key;
 anything else (the page, the timeline) gives Space to play and pause,
 Left and Right to step a frame (Shift: 10), Home and End to the ends.
-The timeline's track is a slider in the Tab order (after the plot's
-menu): focused, it takes those keys and Up and Down as well, and Page
+Tab runs as the page reads: the settings, the files, the Bodies and
+View panels, the 3-D view, the read-out's button, the transport and the
+timeline's track, then the browser's own stop (its address bar) before
+the first again. The tree scrolls to the open run by hand
+(`nearestScroll`), not by `scrollIntoView`, which in Chromium would
+move the Tab starting point there. The timeline's track is a slider in
+the Tab order (after the plot's menu): focused, it takes those keys and Up and Down as well, and Page
 Up and Page Down go a tenth of the run (`pageStep`); its aria value is
 the frame.
 A drag turns the view, a right-drag moves it sideways, and the wheel
@@ -89,8 +94,11 @@ one the server refused is not. A scrub ahead of the frames loaded
 shows a dashed playhead where it went and the clock names the frame.
 The mesh detail menu names each level by the faces it draws for the
 run, all bodies together (each body's mesh at no more than the level's
-cap, `facesAt`), which is what the info panel then counts drawn; on a
-run whose meshes are all under the caps the levels read alike. A
+cap, `facesAt`), which is what the info panel then counts drawn; it
+offers only the levels that draw differently (`offeredLevels`: on a
+run whose meshes are all under the caps, the full level alone), and a
+level the settings ask for that draws what a finer one does is shown as
+that one (`shownLevel`). A
 change of mesh detail counts the meshes in ("2 of 5 in") and keeps
 those drawn until theirs arrive; one that does not come is marked in
 the body list, and if none came the menu goes back to the level drawn.
@@ -244,7 +252,7 @@ forwards `/api` to a running `involve serve` (port 8790, or
 ## Test
 
 ```
-npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube, the panels, keys, camera, address, clock, info words and retries, the read-out, the plot, the views and the triad, the walk-through's residue, detail counts and event words
+npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube, the panels, keys, camera, address, clock, info words and retries, the read-out, the plot, the views and the triad, the walk-through's residue, detail counts and levels, event words, the plot's keys and the error hints
 npm run e2e                  # @playwright/test: e2e/, against the binary's server
 ```
 
@@ -352,3 +360,14 @@ moved by its keys; Tab kept inside the settings both ways and Escape
 closing them from the panel, from a control behind and with nothing
 focused; at 360 px by touch, a tap's tooltip gone after a tap on the
 timeline or a button. Screenshots in `../out/e2e/walk2/`.
+`e2e/walk3.spec.ts` holds round 3 (counterweight, tackle and relay laid
+out the same way): the plot's labels, value and menu in inches and
+then lbf, each number the millimetres' or newtons' converted; the
+detail menu's levels all different (relay one, tackle two), each level
+asked for shown as the one the info panel counts, the settings' level
+words whole at 100 and 130 %; the Tab order at 1400 and 360 px from a
+run opened by its address (the settings first, then the files, Bodies,
+View, the 3-D view, the timeline, the page's edge after the track);
+`?run=nope%2Fx.isim`'s hint, and an unreadable run after a good one
+leaving no detail, grid or plot of it. Screenshots in
+`../out/e2e/walk3/`.

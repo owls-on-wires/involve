@@ -349,8 +349,10 @@ test("frame rate", async ({ browser }) => {
     out.renderer = await p.page.evaluate(`(() => { const gl = document.querySelector('#view canvas').getContext('webgl2');
       const e = gl.getExtension('WEBGL_debug_renderer_info');
       return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); })()`);
-    const levels = await p.page.locator("#detail option").count();
-    for (let level = 0; level < levels; level++) {
+    // the levels the menu offers (since round 3 of the closing
+    // walk-through, only those that draw differently)
+    const levels: number[] = await p.page.evaluate("[...document.querySelector('#detail').options].map((o) => Number(o.value))");
+    for (const level of levels) {
       await p.page.evaluate(`window.__involve.setDetail(${level})`);
       await p.page.waitForFunction("(() => window.__involve.state().ready)()", undefined, { timeout: LOAD_TIMEOUT_MS });
       out.levels.push(await measure(p, level));
@@ -389,7 +391,7 @@ async function measure(p: Page, level: number): Promise<any> {
     FPS_SECONDS,
   );
   res.level = level;
-  res.detail = await p.page.locator("#detail option").nth(level).innerText();
+  res.detail = await p.page.evaluate("document.querySelector('#detail').selectedOptions[0].textContent");
   res.cable_segments = (await p.digest()).segments;
   res.info = (await p.page.locator("#info").innerText()).split(/\s+/).join(" ");
   await shoot(p.page, path.join(OUT, `playing_detail${level}.png`));

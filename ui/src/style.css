@@ -212,7 +212,10 @@ button:focus-visible, select:focus-visible, input:focus-visible, .event-item:foc
 /* ---- the settings (rung N.7) -------------------------------------------- */
 #settings {
   top: var(--top-left); left: 10px; z-index: 16;
-  width: min(340px, calc(100vw - 20px)); max-height: calc(100vh - var(--top-left) - var(--tl-space) - 10px);
+  /* as wide as its words: at a larger text size it grows with them, and
+     covers the files panel (364 px at 130 %), which peeked out beside a
+     340 px one (the closing walk-through, round 3) */
+  width: min(calc(340px * var(--text-scale)), calc(100vw - 20px)); max-height: calc(100vh - var(--top-left) - var(--tl-space) - 10px);
   overflow-y: auto; padding: var(--sp-3) var(--sp-3) var(--sp-2);
   background: var(--panel-solid);
 }
@@ -220,7 +223,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, .event-item:foc
 #settings .panel-head h3 { flex: 1; }
 #settings h4 { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-sm); font-weight: 600; color: var(--muted-color); }
 #settings h4:first-child { margin-top: 0; }
-.setting { display: grid; grid-template-columns: 96px 1fr 22px; align-items: center; gap: var(--sp-2); margin: 0 0 6px 0; }
+.setting { display: grid; grid-template-columns: calc(96px * var(--text-scale)) 1fr 22px; align-items: center; gap: var(--sp-2); margin: 0 0 6px 0; }
 .setting label { font-size: var(--fs-sm); }
 .setting select { width: 100%; min-width: 0; font-size: var(--fs-sm); }
 .setting .icon-button { width: 22px; min-width: 22px; min-height: 22px; border-color: transparent; background: transparent; color: var(--muted-color); }
