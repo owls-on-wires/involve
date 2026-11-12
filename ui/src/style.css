@@ -36,8 +36,10 @@
   --t-panel: 160ms;
   --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
   /* the file panel's width, open and as a strip: the panels beside it
-     (bodies, info) start after it */
-  --files-w: 280px;
+     (bodies, info) start after it.  The open width grows with the text
+     size (the closing walk-through, round 2, item 2: at 130 % the names
+     were cut to "a..", "caps..." in a panel sized for 100 %). */
+  --files-w: calc(280px * var(--text-scale));
   --files-strip: 38px;
   /* the left column starts under the title (rung N.7) */
   --top-left: 50px;
@@ -187,7 +189,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 
 /* Focus rings on every control (U-4), visible in both themes: the
    keyboard's place always seen. */
-button:focus-visible, select:focus-visible, input:focus-visible, .event-item:focus-visible, #view canvas:focus-visible, .tree-row:focus-visible {
+button:focus-visible, select:focus-visible, input:focus-visible, .event-item:focus-visible, #view canvas:focus-visible, .tree-row:focus-visible, #track:focus-visible {
   outline: 2px solid var(--focus-color); outline-offset: 1px;
 }
 #view canvas:focus-visible { outline-offset: -2px; }
@@ -274,6 +276,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, .event-item:foc
 /* an event's values, named and in units, under its row's first line (the
    closing walk-through, item 3: they were in the browser's tooltip alone),
    wrapped rather than cut */
+.event-value { white-space: nowrap; }
 .event-values { display: block; white-space: normal; color: var(--muted-color); font-size: var(--fs-xs); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 /* the event chosen, under the track (and the plot): it reads at any width */
 #eventNote { font-size: var(--fs-sm); margin-top: var(--sp-1); font-variant-numeric: tabular-nums; }
@@ -315,9 +318,14 @@ button:focus-visible, select:focus-visible, input:focus-visible, .event-item:foc
   font-size: var(--fs-sm); max-height: 40vh; overflow-y: auto;
 }
 #runError .hint { margin: 0 0 10px 0; font-size: var(--fs-sm); }
+/* Opaque (the closing walk-through, round 2, item 1): on the panels'
+   see-through ground a tip over the View panel showed the panel's words
+   through its own ("1.46 N  rid: one square is 28.0 mm across").  The
+   panels stay see-through over the 3-D view; the tip is read, not seen
+   through. */
 #tooltip {
   position: fixed; pointer-events: none; z-index: 20;
-  background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: var(--radius-sm); box-shadow: var(--panel-shadow);
+  background: var(--panel-solid); border: 1px solid var(--panel-border); border-radius: var(--radius-sm); box-shadow: var(--panel-shadow);
   padding: 6px var(--sp-2); font-size: var(--fs-sm); line-height: 1.45; max-width: min(420px, calc(100vw - 8px)); box-sizing: border-box;
 }
 
@@ -386,7 +394,13 @@ body.files-collapsed { --files-w: var(--files-strip); }
 .tree-mark.run { color: var(--mark-run); }
 .tree-mark.scene { color: var(--mark-scene); }
 .tree-mark.container { color: var(--mark-container); }
-.tree-meta { flex: none; font-size: var(--fs-xs); color: var(--muted-color); }
+/* When a row is short of room the meta gives way first and the name last
+   (the closing walk-through, round 2, item 2: the meta stayed whole while
+   the names went to "re...", so the runs could not be told apart).  Flex
+   shrinks in proportion to shrink factor times width, so a factor a
+   thousand times the name's takes the room from the meta until it is
+   gone; only then is the name cut.  The row's title gives both in full. */
+.tree-meta { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); color: var(--muted-color); }
 .tree-row.unreadable { color: var(--muted-color); }
 .tree-row.unreadable .tree-name { text-decoration: line-through; text-decoration-color: var(--muted-color); }
 .tree-row.unreadable .tree-mark { color: var(--muted-color); }

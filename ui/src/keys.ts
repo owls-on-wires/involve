@@ -73,8 +73,24 @@ export const BIG_STEP = 10;
  *  nothing. */
 export type TimelineAction = { kind: "step"; frames: number } | { kind: "toggle" };
 
-export function timelineKey(key: string, shift: boolean): TimelineAction | null {
+export function timelineKey(key: string, shift: boolean, slider?: { page: number }): TimelineAction | null {
   const big = shift ? BIG_STEP : 1;
+  if (slider) {
+    // the track itself focused (the closing walk-through, round 2, item 3:
+    // it took no focus, so a keyboard could seek only frame by frame): a
+    // slider's keys as ARIA's slider pattern gives them, up and right
+    // forward, the page keys a page at a time
+    switch (key) {
+      case "ArrowUp":
+        return { kind: "step", frames: big };
+      case "ArrowDown":
+        return { kind: "step", frames: -big };
+      case "PageUp":
+        return { kind: "step", frames: slider.page };
+      case "PageDown":
+        return { kind: "step", frames: -slider.page };
+    }
+  }
   switch (key) {
     case "ArrowLeft":
       return { kind: "step", frames: -big };
@@ -89,6 +105,29 @@ export function timelineKey(key: string, shift: boolean): TimelineAction | null 
     default:
       return null;
   }
+}
+
+/** The page keys' step on the focused track: a tenth of the run, never
+ *  under BIG_STEP.  A run of 1,761 frames goes 176 a press, so any place
+ *  in it is at most five presses and a few arrows away (with Shift and an
+ *  arrow alone it was up to 176 presses). */
+export function pageStep(frames: number): number {
+  return Math.max(BIG_STEP, Math.round(Math.max(frames - 1, 0) / 10));
+}
+
+/** Where Tab goes inside a dialog that keeps the focus (the settings: the
+ *  closing walk-through, round 2, item 4, where Tab past the last control
+ *  went on to the Bodies panel hidden under it): from the last control
+ *  forward to the first, from the first back to the last; anywhere else
+ *  null, the browser's own order.  `at` is the focused control's index
+ *  among the dialog's `count` (-1 when the focus is not on one of them,
+ *  which goes to the first, or with Shift the last). */
+export function wrapFocus(at: number, count: number, shift: boolean): number | null {
+  if (count <= 0) return null;
+  if (at < 0) return shift ? count - 1 : 0;
+  if (!shift && at === count - 1) return 0;
+  if (shift && at === 0) return count - 1;
+  return null;
 }
 
 /** A camera move from a key on the 3-D view: an orbit (radians about the

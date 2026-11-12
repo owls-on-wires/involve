@@ -695,6 +695,16 @@ test("F-5: the corner axes follow the camera, gravity's arrow from the scene, th
 
 // ---- narrow, touch ----------------------------------------------------------------
 
+/** The tooltip's area over the info panel (px^2), 0 when it is hidden. */
+function tipOverInfo(p: Page): Promise<number> {
+  return p.ev<number>(`(() => {
+    const t = document.querySelector("#tooltip"), i = document.querySelector("#info");
+    if (t.hidden) return 0;
+    const a = t.getBoundingClientRect(), b = i.getBoundingClientRect();
+    return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  })()`);
+}
+
 test("the features at 360 px by touch: a tap selects, the read-out shows, the plot reads, the views fit", async ({ browser }) => {
   const p = await Page.make(browser, { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   try {
@@ -711,6 +721,12 @@ test("the features at 360 px by touch: a tap selects, the read-out shows, the pl
     expect(await p.page.locator("#infoText").isVisible()).toBe(false);
     const ro = (await p.page.locator("#readout").boundingBox())!;
     expect(ro.x >= 0 && ro.x + ro.width <= 360 && ro.y >= 0 && ro.y + ro.height <= 740, JSON.stringify(ro)).toBe(true);
+    // the tap's tooltip clear of the read-out it opened, while it is shown:
+    // since the closing walk-through's round 2 (item 5) a tap on the plot
+    // below lets the tip go, so the same check further down finds it
+    // hidden; here it is held while the tip is up
+    expect((await p.ev<any>("window.__involve.tooltip()")).hidden).toBe(false);
+    expect(await tipOverInfo(p), "the tooltip's area over the info panel just after the tap, px^2").toBe(0);
     // the plot: chosen from its menu, a tap on the strip goes to its frame and reads it
     await p.page.selectOption("#plotQuantity", "coordinate:1");
     await p.page.waitForTimeout(200);
@@ -725,13 +741,7 @@ test("the features at 360 px by touch: a tap selects, the read-out shows, the pl
     expect(await p.ev<number>("document.scrollingElement.scrollWidth")).toBeLessThanOrEqual(360);
     // a tap's tooltip clear of the read-out it opened (rung N.7; N.6's
     // second pass found it over the read-out at 390 px)
-    const clash = await p.ev<number>(`(() => {
-      const t = document.querySelector("#tooltip"), i = document.querySelector("#info");
-      if (t.hidden) return 0;
-      const a = t.getBoundingClientRect(), b = i.getBoundingClientRect();
-      return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-    })()`);
-    expect(clash, "the tooltip's area over the info panel, px^2").toBe(0);
+    expect(await tipOverInfo(p), "the tooltip's area over the info panel, px^2").toBe(0);
     await p.shot("narrow_360_selected_plot");
     // the views: the controls panel opened over the view, a view taken, the
     // model fitted into what the open panel leaves

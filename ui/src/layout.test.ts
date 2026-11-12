@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NARROW_LAYOUT_PX, isNarrow, placeCorner, placeTip, relayout, startPanels, togglePanel } from "./layout";
+import { NARROW_LAYOUT_PX, isNarrow, placeCorner, placeTip, relayout, startPanels, tapTipStays, togglePanel } from "./layout";
 
 // U-6: the tooltip stays in the window.
 describe("placeTip (U-6)", () => {
@@ -82,5 +82,18 @@ describe("placeCorner and placeTip's avoid (N.7)", () => {
     expect(placeTip(100, 480, 200, 50, 400, 800, 14, avoid)).toEqual({ left: 114, top: 336 });
     const high = { x: 50, y: 30, w: 300, h: 150 };
     expect(placeTip(100, 60, 200, 50, 400, 800, 14, high)).toEqual({ left: 114, top: 194 });
+  });
+});
+
+// The closing walk-through, round 2, item 5: a tap's tooltip stayed after
+// a tap on the timeline.
+describe("tapTipStays", () => {
+  it("keeps a tap's tip for a press in the view (the next tap picks again) and drops it for any other", () => {
+    expect(tapTipStays(true, true)).toBe(true);
+    expect(tapTipStays(true, false)).toBe(false);
+  });
+  it("has no tap's tip to keep when the last was a mouse", () => {
+    expect(tapTipStays(false, true)).toBe(false);
+    expect(tapTipStays(false, false)).toBe(false);
   });
 });

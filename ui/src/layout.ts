@@ -47,6 +47,17 @@ export function togglePanel(open: OpenPanels, id: PanelId, narrow: boolean): Ope
   return { files: false, bodies: false, controls: false, [id]: on };
 }
 
+/** Whether a tap's tooltip outlives a press (the closing walk-through,
+ *  round 2, item 5): on a touch screen a tap shows what hover shows and
+ *  the tip stays until the next tap in the 3-D view, which picks again;
+ *  a press anywhere else (the timeline, a panel, a button) is the user
+ *  turned to something else, and the tip goes.  It stayed, over the
+ *  model and beside the read-out, after a tap on the timeline.  A
+ *  mouse's tip follows the pointer and is not a tap's. */
+export function tapTipStays(tapped: boolean, pressOnView: boolean): boolean {
+  return tapped && pressOnView;
+}
+
 /** Where the tooltip goes: below and right of the pointer (`x`, `y`) by
  *  `gap`, moved to its other side where it would leave the window (`W` x
  *  `H`), and never past the window's top left.  Seen on a phone (U-6): a

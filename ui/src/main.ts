@@ -11,13 +11,13 @@ import { addressDue, clampFrame, historyAction, readAddress, runAddress, type Op
 import { largestFree, triad, triadMarks, type Rect } from "./camera";
 import { clockNote } from "./clock";
 import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, emptyRootText, facesAt, gridText, meshFailure, meshProgress } from "./info";
-import { keyOwner, cameraKey, timelineKey } from "./keys";
-import { PANELS, isNarrow, placeCorner, placeTip, relayout, startPanels, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
+import { keyOwner, cameraKey, pageStep, timelineKey, wrapFocus } from "./keys";
+import { PANELS, isNarrow, placeCorner, placeTip, relayout, startPanels, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
 import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, type SettingId, type Settings, type Store } from "./settings";
 import { fmtLengthNumber, fmtTime as unitsTime, lengthScale, quiet, setUnits, units } from "./units";
-import { eventLine, eventValues } from "./events";
+import { eventLine, eventValueWords, eventValues } from "./events";
 import { PALETTES } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
@@ -484,7 +484,11 @@ function fillEvents(): void {
     const item = document.createElement("button");
     item.type = "button";
     item.className = "event-item";
-    item.innerHTML = `<b>${esc(fmtTime(e.t))}</b> ${esc(e.kind)} <span class="component-kind">${esc(e.where)}</span>${vals ? `<span class="event-values">${esc(vals)}</span>` : ""}`;
+    // each value kept whole on its line, the row wrapping between them
+    // (the closing walk-through, round 2: "clearance 0.500" and its "mm"
+    // fell on two lines); the text is eventValues' to the character
+    const parts = Object.entries(e.values).map(([key, v]) => `<span class="event-value">${esc(eventValueWords(key, v))}</span>`).join(", ");
+    item.innerHTML = `<b>${esc(fmtTime(e.t))}</b> ${esc(e.kind)} <span class="component-kind">${esc(e.where)}</span>${vals ? `<span class="event-values">${parts}</span>` : ""}`;
     item.title = desc;
     item.addEventListener("click", jump);
     list.appendChild(item);
@@ -1024,6 +1028,18 @@ function renderTimeline(): void {
     });
     clock.textContent = `t = ${fmtTime(ax.time(S.frame))} / ${fmtTime(ax.t1)}    frame ${S.frame} / ${n - 1}${note}`;
   }
+  // the track as a slider (the closing walk-through, round 2, item 3): its
+  // value the frame, read out as the clock reads it; out of the Tab order
+  // with no frames (a scene alone)
+  const tr = $("track");
+  const value = String(ax ? S.frame : 0);
+  if (tr.getAttribute("aria-valuenow") !== value || tr.getAttribute("aria-valuemax") !== String(Math.max(n - 1, 0))) {
+    tr.setAttribute("aria-valuemax", String(Math.max(n - 1, 0)));
+    tr.setAttribute("aria-valuenow", value);
+    tr.setAttribute("aria-valuetext", ax ? `frame ${S.frame} of ${n - 1}, t = ${fmtTime(ax.time(S.frame))}` : "no frames");
+  }
+  tr.tabIndex = ax ? 0 : -1;
+  tr.setAttribute("aria-disabled", String(!ax));
   for (const id of ["first", "back", "play", "fwd", "last", "speed"]) $<HTMLButtonElement>(id).disabled = !ax;
 }
 
@@ -1428,6 +1444,20 @@ canvas.addEventListener("pointerup", (ev) => {
     updateTooltip();
   }
 });
+// a press anywhere but the 3-D view lets a tap's tooltip go (layout.ts,
+// tapTipStays): seen on a phone, it stayed over the model after a tap on
+// the timeline.  In the capture phase, before the track or a panel's own
+// handler, so a tip is never left over what the press brings up.
+document.addEventListener(
+  "pointerdown",
+  (ev) => {
+    if (!tapped || tapTipStays(tapped, ev.target === canvas)) return;
+    mouse = null;
+    tapped = false;
+    updateTooltip();
+  },
+  true,
+);
 // the camera moved under a still pointer (B-5: the wheel, a drag's
 // damping, a key): picked again there, so the tooltip is never stale
 viewer.onCameraChange = queueTooltip;
@@ -1507,7 +1537,8 @@ function setupControls(): void {
       ev.preventDefault();
       return;
     }
-    const a = timelineKey(ev.key, ev.shiftKey);
+    // the focused track takes a slider's keys as well (keys.ts)
+    const a = timelineKey(ev.key, ev.shiftKey, t.id === "track" ? { page: pageStep(S.axis?.frames ?? 0) } : undefined);
     if (!a) return;
     if (a.kind === "toggle") S.playing ? pause() : play();
     else step(a.frames);
@@ -1845,13 +1876,35 @@ function setupSettings(): void {
     }
     renderSettings();
   });
-  // Escape closes it, from anywhere in it
-  $("settings").addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape") {
-      ev.stopPropagation();
-      openSettings(false);
-    }
-  });
+  // Escape closes it from anywhere on the page while it is open, and Tab
+  // stays inside it, past its last control round to its first (the
+  // closing walk-through, round 2, item 4: Escape did nothing unless the
+  // focus was in the panel, and Tab went on to the Bodies panel's
+  // checkboxes hidden under it).  On the window, in the capture phase, so
+  // it comes before the page's other keys; a click elsewhere still works.
+  window.addEventListener(
+    "keydown",
+    (ev) => {
+      const panel = $("settings");
+      if (panel.hidden) return;
+      if (ev.key === "Escape") {
+        ev.stopPropagation();
+        ev.preventDefault();
+        openSettings(false);
+        return;
+      }
+      if (ev.key !== "Tab" || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const stops = [...panel.querySelectorAll<HTMLElement>("button, select, input")].filter((e) => !(e as HTMLButtonElement).disabled && e.tabIndex >= 0 && e.offsetParent !== null);
+      const at = stops.indexOf(document.activeElement as HTMLElement);
+      // the focus outside the panel (a click on the page behind it) is let be
+      if (at < 0 && !panel.contains(document.activeElement)) return;
+      const go = wrapFocus(at, stops.length, ev.shiftKey);
+      if (go === null) return;
+      ev.preventDefault();
+      stops[go]!.focus();
+    },
+    true,
+  );
   // the system's theme or motion changed: "System" follows it at once
   systemDark.addEventListener("change", () => applySettings(false));
   systemReduce.addEventListener("change", () => applySettings(false));

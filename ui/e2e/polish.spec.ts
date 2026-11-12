@@ -461,8 +461,18 @@ test("motion: the camera eases to a view, lands on it exactly, delays nothing; r
     const now = await p.ev<any>("window.__involve.camera()");
     // the view is decided at the click: its pose is final at once
     expect(now.easing).toBe(true);
-    const view = await p.ev<any>("window.__involve.view()");
-    expect(Math.abs(view.direction[0])).toBeGreaterThan(0.99);
+    // read off the pose the camera eases to (camera().pose), which is the
+    // view's.  This line read the camera's own direction (view()), which
+    // is the end pose's only until the first eased frame is drawn (the
+    // controls aim the camera at the end pose before the ease puts it
+    // back at its start): a race on the frame's timing, which the suite
+    // lost in three runs of five once the closing walk-through's round 2
+    // moved that timing (no slower: the same ease times and frame rate
+    // measured either side).  The N.7 verifier had found the 0.99 weak.
+    const pose = now.pose as { position: number[]; target: number[] };
+    const dir = [0, 1, 2].map((k) => pose.position[k]! - pose.target[k]!);
+    const len = Math.hypot(dir[0]!, dir[1]!, dir[2]!);
+    expect(Math.abs(dir[0]! / len)).toBeGreaterThan(1 - 1e-9);
     // and an action during the ease is not kept waiting
     const t0 = Date.now();
     await p.page.click("#fwd");

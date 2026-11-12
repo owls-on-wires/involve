@@ -1993,3 +1993,138 @@ the plot's numbers to the files number for number while this rung had
 quieted them; the quieting was moved into the words and the drawing
 (above), and the second run passed. The version stays 1.1.0 (CHANGELOG's
 1.1.0 section gains these fixes); the tag is the owner's.
+
+
+### 2026-11-12 - the closing walk-through, round 2: what it found and what was done
+
+A fresh agent with the binary at 69dbafb, `involve-examples` and the
+READMEs alone walked every example and every part of the viewer again
+(`out/next/walk-2/`, 106 screenshots). Its seven must-fix items, the
+viewer's five held by `e2e/walk2.spec.ts` (5 tests, on the six
+fixtures laid out as `involve-examples` lays them, `out/<name>/`; each
+test seen to fail on the old code where it was tried, items 1 and 2)
+and `keys.test.ts` / `layout.test.ts` (8 vitest tests):
+
+1. **A tooltip showed a panel's words through it.** Its ground was the
+   panels' see-through one (94 % in dark, 95 % in light); it is now
+   opaque (`--panel-solid`). The test finds a cord whose tip lands over
+   the View panel on tackle (the walk-through's fall), and the tip's
+   pixels are alike with the panel's words there and hidden, in both
+   themes (on the old style it failed at once in dark).
+2. **At "Larger (130 %)" the tree cut the names to "a..", "re..."** while
+   the meta beside them stayed whole. The open files panel's width is
+   now 280 px times the text size (364 px at 130 %), and a row's meta
+   gives way before its name (`flex-shrink` 1000 against the name's 1:
+   the meta shrinks to nothing before the name loses a pixel; the row's
+   title has both). The test: 20 rows (every folder opened), every name
+   whole at 130 % with monospaced figures, every meta still shown (it
+   failed on the old style). At 100 % nothing moves: 280 px as before.
+3. **The track took no focus.** `#track` is a slider in the Tab order,
+   the stop after the plot's menu (`role="slider"`, its aria value the
+   frame, its value text "frame N of M, t = ..."; out of the order for a
+   scene alone). Focused, it takes the timeline's keys and a slider's:
+   Up and Down as Right and Left, Page Up and Page Down a tenth of the
+   run (`keys.ts` `pageStep`: 176 frames on arm's 1,761, so any place is
+   at most five presses and a few arrows away), Home and End. Elsewhere
+   the keys are as they were (Up, Down and the page keys only on the
+   track; the 3-D view keeps its own). A focus ring as the controls'.
+4. **The settings let Tab out and kept Escape in.** A capture-phase
+   handler while the panel is open: Escape closes it from anywhere (the
+   focus given back to the gear only if it was in the panel or nowhere),
+   and Tab and Shift-Tab go round inside it (`keys.ts` `wrapFocus`). The
+   test: 60 Tabs and 60 Shift-Tabs never leave the panel; first to last
+   and back; Escape from inside, from the Play button behind it, and with
+   nothing focused.
+5. **A tap's tooltip stayed after a tap on the timeline.** A press
+   anywhere but the 3-D view now lets a tap's tip go (`layout.ts`
+   `tapTipStays`; a capture-phase `pointerdown` on the document). The
+   tap on a body still shows its name and kind (N.6's ruling and
+   `features.spec.ts`'s check), clear of the read-out. The test at 360
+   px by touch: the tip shown after the tap on Block4, gone after a tap
+   on the timeline (the read-out stays) and after one on a button.
+   `features.spec.ts`'s check that the tip lies clear of the read-out
+   was at the test's end, after a tap on the plot, where the tip is now
+   gone (so it would pass by the tip being hidden): it is now made also
+   right after the body's tap, with the tip asserted shown.
+6. **The counterweight's colour** (`involve-examples`). The scale's top
+   is the run's peak, 42.8 N in four frames as the car lands, while the
+   cord carries 4.6 N (the median frame; `trajectory.npz`). The README
+   now says why the colour barely changes and to plot the cord's tension
+   or point at it. The colour scale is unchanged (the legend's, ruled at
+   N.3: "this run's peak").
+7. **The winch's turns hidden by the flange** (`involve-examples`). The
+   README says to turn the view (a drag, or "along -X") before closing
+   in on the drum.
+
+Of the may-stand items, done as small and plainly right:
+
+- An event's value no longer splits from its unit at a line's end: each
+  value is its own `nowrap` span, the row wrapping between them (the
+  text is `eventValues`' to the character, which `walk.spec.ts` holds).
+  `walk2.spec.ts` checks every value on one line at 130 % (not seen to
+  fail on the old code at that width: the walk-through's split was at
+  another).
+- The arm's README no longer names "GOAL.md" ("One hinge, not two: ...").
+- The carriage's "colours swap": as item 6, the swap is about 0.3 N of a
+  3.26 N scale with both cords at their 3.0 N pretension; the README
+  says it is slight and how to read it.
+
+Left for the owner, each with its reason:
+
+- The Tab order (Bodies, View, the transport, the 3-D view, then the
+  settings and the files, which sit top left on screen). Reordering it
+  changes every keyboard path and the narrow layout's; not small. The
+  track now sits in it after the plot's menu.
+- The tree's three rows per example and the build's `scene/` folder:
+  the tree shows what is on disk (N.2), the folder is `involve-examples`'
+  output. Opened folders stay open by design (remembered, N.2).
+- At 360 px: an open side panel leaves the view small with the triad on
+  it; the mobile Bodies names cut with room; "Click" on touch. The
+  narrow layout is N.6 part 1's ruling; the words are N.7's pass.
+- Number formatting (over-precise times, "-0.0016019 deg", the offset
+  box's digits): the standard digits are the strings the viewer always
+  gave, which tests and the settings' "digits" rest on (round 1's
+  reason). The shipped faults' "depth inf", "inside False": an event's
+  values as `events.csv` gives them where the key is not one the viewer
+  knows (round 1, item 3); the run is a golden run.
+- The info box's "Playing:" line resizing it: the frame-rate read-out
+  the audit's performance findings asked for; a fixed slot is a layout
+  change.
+- No 3-D mark for a `route_through_body` event: events in the 3-D view
+  are outside this batch (Boundary).
+- The shipped faults' scattered strokes at the home view: N.4's item 12.
+- Three alike mesh detail levels on small meshes: round 1 ruled the menu
+  should say so by reading alike.
+- The event list's "nothing matches the filter" at the bottom and the
+  long tree's last row at the panel's edge: normal scrolling.
+- `involve check`'s "the start checks pass (path_invalid,
+  guides_on_mesh)": the CLI's v1 wording, which `involve-examples`'
+  `test_build.py` pins word for word; not the viewer.
+- The frame rate (9.8-22 fps): this machine's software WebGL.
+
+**A test fixed, not loosened.** `polish.spec.ts`'s motion test read the
+camera's own direction (`view()`) right after a standard view's click
+to check that the view is decided at the click. The camera points at
+the end pose only until the first eased frame is drawn (frameView aims
+the controls at the end pose before putting the camera back at its
+start), so the line raced the renderer. The first gate lost the race
+(|x| 0.437 against 0.99), and so did 2 of 4 runs on its own; with HEAD's
+UI 6 of 6 passed, with this rung's style without the files panel's new
+width 6 of 6, with it 2 of 4. Not slower: on the relay run the ease
+took 321-344 ms with and 322-337 ms without, playback 20.0 and 19.7-20.0
+fps. The check now reads the pose the camera eases to (`camera().pose`,
+the view's own) and holds its direction along X to 1e-9 (was 0.99, which
+the N.7 verifier had called weak); 8 of 8 passed. The race itself is in
+the test; the app's behaviour (the ease, its landing exactly on the
+pose, a step during it at once) is held by the same test as before.
+
+Measured at the gate (below): golden and the 150 `v_reference`
+responses unchanged (no Rust changed); vitest 22 files, 218 tests (210
+before); e2e 113 (108 before; `walk2.spec.ts` adds 5); `involve-examples`
+`python3 build.py` exit 0, no warning, pytest 88 passed, 1 skipped. The
+VS Code extension's e2e not run: neither `vscode/` nor the theme
+handling changed. Gate 1118 s, every step clean (the reference tier run
+with `--no-fail-fast`, as round 1 suggested; `resources.rs`'s flake did
+not recur); the first run, 1136 s, was clean but for the motion test
+above. The version stays 1.1.0 (CHANGELOG's 1.1.0 section gains these
+fixes); the tag is the owner's.

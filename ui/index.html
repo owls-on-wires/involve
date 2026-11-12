@@ -144,7 +144,10 @@
         <select id="plotQuantity" title="plot one quantity over the run, under the timeline" aria-label="Plot a quantity over the run"></select>
         <span id="clock" class="num"></span>
       </div>
-      <div id="track" title="click or drag to go to a frame">
+      <!-- A slider the keyboard reaches (the closing walk-through, round 2,
+           item 3): arrows a frame (Shift ten), Page Up and Down a tenth of
+           the run, Home and End the ends; main.ts keeps its aria values. -->
+      <div id="track" tabindex="0" role="slider" aria-label="Frame" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" title="click or drag to go to a frame; focused, the arrows step (Shift: 10), Page Up and Page Down a tenth of the run, Home and End the ends">
         <div id="loaded"></div>
         <div id="eventMarks"></div>
         <div id="wanthead" hidden></div>

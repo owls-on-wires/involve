@@ -17,6 +17,22 @@ trajectory's meta and a packed container's manifest now name 1.1.0 as
 their writer (the five `examples/` packed again for it, nothing else in
 them changed).
 
+- **The closing walk-through, round 2** (rung N.7). A tooltip is
+  opaque (over the View panel the panel's words showed through it). At
+  the largest text size the file tree's names stay whole: the open files
+  panel grows with the text, and a row's frames and duration give way
+  before its name (they were cut to "a..", "re..." beside a whole meta).
+  The timeline's track is a slider in the Tab order: the arrows (Up and
+  Down too) step, Page Up and Page Down go a tenth of the run, Home and
+  End the ends (a keyboard could only step frame by frame). The settings
+  keep Tab inside themselves, and Escape closes them from anywhere (Tab
+  went on to the Bodies panel under them; Escape worked only inside).
+  On a touch screen a tap's tooltip goes at a press anywhere but the 3-D
+  view (it stayed over the model after a tap on the timeline). An
+  event's value no longer splits from its unit at a line's end. In
+  `involve-examples`, the counterweight's README says why the cord's
+  colour barely changes (the scale is a landing spike's) and to plot its
+  tension, the winch's to turn the view before closing in on the drum.
 - **The closing walk-through, round 1** (rung N.7: a stranger with the
   binary, `involve-examples` and the READMEs walked every example and
   every part of the viewer). The solver's floating-point residue reads 0

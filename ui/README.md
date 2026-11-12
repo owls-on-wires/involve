@@ -55,6 +55,10 @@ focus: a slider takes its arrows, Home, End and the page keys; a
 checkbox or a button Space and Enter; a field or a menu every key;
 anything else (the page, the timeline) gives Space to play and pause,
 Left and Right to step a frame (Shift: 10), Home and End to the ends.
+The timeline's track is a slider in the Tab order (after the plot's
+menu): focused, it takes those keys and Up and Down as well, and Page
+Up and Page Down go a tenth of the run (`pageStep`); its aria value is
+the frame.
 A drag turns the view, a right-drag moves it sideways, and the wheel
 or a pinch zooms toward the place under the pointer (OrbitControls'
 `zoomToCursor`: point at a part and scroll to close in on it; a
@@ -71,8 +75,11 @@ wheel, a pinch and the keys alike; at the inner bound the keys carry
 the orbit's centre forward. A cord is never drawn under 3 px across at
 the orbit's centre (`MIN_CORD_PX`), so its colour reads at the home
 view; close up it is its true size, and the cable width multiplies
-either. On a touch screen a tap on a cord shows its tooltip, and the
-controls are at least 32 px tall. The address (`?run=ID&frame=N`) is
+either. On a touch screen a tap on a cord or a body shows its tooltip
+until the next tap in the view, and a press anywhere else (the
+timeline, a panel) lets it go (`tapTipStays`); the controls are at
+least 32 px tall. The tooltip is opaque: a panel's words never show
+through it. The address (`?run=ID&frame=N`) is
 written while playing too (at most once a second); a frame that is not
 a whole number opens the nearest one, anything else frame 0; a run
 opened from the tree adds a history entry, so Back and Forward move
@@ -204,7 +211,9 @@ its reset, and "Reset all" resets them together; they are kept in the
 browser (`localStorage`, key `involve.settings`, only what differs
 from the default) and read back on the next visit. Where the browser
 refuses storage (a private window, a sandboxed frame) they hold for the
-page's life and the panel says so. Escape closes the panel. Motion: the
+page's life and the panel says so. While it is open, Escape closes it
+from anywhere on the page and Tab and Shift-Tab go round inside it
+(`wrapFocus`), never on to the panels under it. Motion: the
 panels and tree folders come in over a short transition, the camera
 eases to a reset or a standard view (`EASE_MS`, 320 ms; the view is
 decided at the click, so a step, a seek or a second click is never kept
@@ -332,4 +341,14 @@ track (at 360 px too), the cord's limit in its row and across its plot
 at its height; the drum pointed at staying under the pointer as the
 wheel closes in (a middle drag leaving the orbit's centre); the
 section's and detail menus' words whole. Screenshots in
-`../out/e2e/walk/`.
+`../out/e2e/walk/`. `e2e/walk2.spec.ts` holds round 2 (the six
+fixtures laid out as involve-examples lays them): a tooltip over the
+View panel alike pixel for pixel with the panel's words there and
+gone, both themes; every file tree name whole at 130 % text with
+monospaced figures (the open files panel's width grows with the text
+size, and a row's meta gives way before its name), each event value
+whole on its line; the track reached by Tab after the plot's menu and
+moved by its keys; Tab kept inside the settings both ways and Escape
+closing them from the panel, from a control behind and with nothing
+focused; at 360 px by touch, a tap's tooltip gone after a tap on the
+timeline or a button. Screenshots in `../out/e2e/walk2/`.
