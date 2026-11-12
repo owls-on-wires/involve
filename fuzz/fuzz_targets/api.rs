@@ -41,10 +41,11 @@ const PATHS: &[&str] = &[
     "/api/events",
     "/api/summary",
     "/api/nodes",
+    "/api/turns",
     "/",
     "/index.html",
 ];
-const KEYS: &[&str] = &["run", "start", "count", "body", "faces", "x"];
+const KEYS: &[&str] = &["run", "start", "count", "body", "faces", "bends", "x"];
 const ODD: &[&str] = &[
     "99999999999999999999",
     "-99999999999999999999",

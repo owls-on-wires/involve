@@ -40,6 +40,28 @@ to its mechanism (the bodies its cords join), not to the whole scene.
 A scene alone draws its cords as laid; a run whose cords never carry
 load says so in the legend instead of showing a scale.
 
+A tendon cord is drawn as the solver models it (rung N.3, `src/rope.ts`
+lays the line, `src/tube.ts` makes its mesh): an arc round each wrap
+(through its whole turns: the run's `theta`), every turn wound on each
+drum (a helix of the drum's radius and pitch from its anchor, laid in
+whole fractions of a turn so that it turns with the drum, its length the
+run's `wound`), a fillet at a via the scene gives a bend radius (an
+edge or rim guide), a corner at one it does not, straight spans between.
+Curves are sampled to a chord error of a tenth of the cord's radius and
+a length error of 0.02 %, with a cap of 60,000 points a frame across
+all cords. A straight span keeps its segment's tension colour; across a
+wrap or a fillet the colour runs from the incoming span's to the
+outgoing one's; the turns wound on a drum carry no tension in the model
+and have their own colour ("stored", in the legend). Each cord is one
+continuous tube (rings shared from segment to segment, mitred joints,
+smooth shading, round ends) with the 1-pixel line still drawn through
+it so a thin cord stays visible from far away. The tooltip names the
+place: the span between two named nodes, "on wrap 1 (Frame)", "wound on
+Drum, turn 3 of 7". The server sends the nodes' geometry once
+(`/api/nodes?bends=1`) and the turns beside each chunk of frames
+(`/api/turns`); a particle run, or a run with no `tendon.npz`, is drawn
+through its points as given.
+
 The section (rung N.1, `src/section.ts`) cuts the bodies by a plane
 placed by a reference the user picks in the panel: world X, Y or Z; any
 body with a joint axis (a slide's direction, a hinge's or driven body's
@@ -82,7 +104,7 @@ forwards `/api` to a running `involve serve` (port 8790, or
 ## Test
 
 ```
-npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree
+npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube
 npm run e2e                  # @playwright/test: e2e/, against the binary's server
 ```
 
@@ -126,3 +148,22 @@ every row is reached and every folder opened with the keys alone, which
 do not reach the timeline, and Space plays once the focus is out of the
 tree; a server of one container, and a 700 px window, start with the
 panel shut. Screenshots in `../out/e2e/tree/`.
+`e2e/rope.spec.ts` holds the cords drawn as rope to GOAL.md's N.3,
+against the runs' own files (`trajectory.npz`, `tendon.npz`): every
+frame, each cord's drawn length is the solver's (`length` summed plus
+`wound`) within 0.1 % and its ends are the trajectory's (at a drum, the
+take-off is the vertex where the stored turns meet the free cord);
+every drawn point of a wrap or drum is on its circle within the chord
+tolerance; a drum's anchor and the point a turn on keep their place in
+the drum's frame; the turns drawn are `wound` over the helix's length a
+turn; the line turns by at most 4 deg between segments (in the node's
+plane at a tangent point, where the model has a fleet angle), and at a
+via with no radius by the trajectory's own angle; a close-up of a wrap
+and of a via against committed reference images
+(`e2e/rope.spec.ts-snapshots/`); the tooltip on a span, a wrap and a
+drum. The runs: the relay fixture, three `involve-examples` scenes copied
+in as fixtures (`e2e/fixtures/README.md`), the shipped examples drum and
+capstan (run by the suite), the reference set's mk2 cycle (every one of
+its 4,531 frames) and r4 (a particle run, drawn through its points).
+Screenshots, the mk2 drum close up at no, half and full stroke, in
+`../out/e2e/rope/`.

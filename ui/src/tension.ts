@@ -13,6 +13,15 @@
 // cord's colour change while its tension did not.
 
 export const SLACK_COLOUR = "#35d0d0";
+// Cord wound on a drum (rung N.3): the model keeps no tension for it, so it
+// is neither loaded nor slack and must read as neither (the owner's default
+// 1, GOAL.md: "a neutral 'stored' colour of its own, in the legend,
+// distinct from slack").  A warm grey: no hue of the load ramp's reds and
+// yellows, none of slack's cyan, and darker than the light grey of a scene
+// alone's route as laid, so on black it reads as cord at rest.
+export const STORED_COLOUR = "#9b8f7e";
+/** The legend's words for it. */
+export const STORED_TEXT = "wound on a drum: stored (the model keeps no tension on it)";
 // Low -> high load.  Lightness rises monotonically (red -> orange -> pale
 // yellow), so the order reads without the legend and survives greyscale.
 export const LOAD_RAMP: readonly string[] = ["#b2182b", "#e34a33", "#fc8d59", "#fdcc8a", "#ffffd4"];

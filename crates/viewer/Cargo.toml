@@ -21,6 +21,11 @@ involve-geom.workspace = true
 # as laid, from the same model and route geometry a run starts from
 # (`lay.rs`).  Already in the binary (`involve run`): no size added.
 involve-tendon.workspace = true
+# A via's bend radius as the scene gives it (rung N.3, `/api/nodes`'s
+# `bends`): the design check's own `via_radius`, so the drawn fillet is
+# the radius the check judges.  Already in the binary (`involve check
+# --design`): no size added.
+involve-design.workspace = true
 # The one-file formats (rung V.1): a container is a root, or a run in a folder.
 involve-container.workspace = true
 # The mesh cache's entries on disk (rung V.5): written whole (`.part`,

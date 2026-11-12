@@ -1,6 +1,7 @@
-// The 3-D view: bodies as meshes in their poses, cables as chains of
-// cylinders coloured by tension, an optional section plane (section.ts
-// works out where it goes; this file applies it).
+// The 3-D view: bodies as meshes in their poses, cords as tubes coloured
+// by tension (rope.ts lays a tendon cord's centre line as the solver
+// models it, tube.ts makes the tube), an optional section plane
+// (section.ts works out where it goes; this file applies it).
 //
 // The look is the workspace's Serenity STEP viewer's (charts/
 // step_viewer.serenity.html), choice for choice: black background, a 75 deg
@@ -21,10 +22,22 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { BodyInfo, CableInfo, RunSummary } from "./api";
+import type { BodyInfo, CableInfo, NodeInfo, RunSummary } from "./api";
 import type { Frame } from "./decode";
 import type { MeshData } from "./decode";
-import { TensionScale, type RGB } from "./tension";
+import { STORED_COLOUR, TensionScale, type RGB } from "./tension";
+import {
+  CHORD_FRACTION,
+  SEG_STORED,
+  describePlace,
+  layRopes,
+  straightRope,
+  type BodyPose,
+  type LayInput,
+  type Place,
+  type Rope,
+} from "./rope";
+import { TubeBuffer } from "./tube";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
   defaultSettings,
@@ -63,7 +76,6 @@ const GRID = { size: 200, divisions: 20, centre: 0x444444, lines: 0x222222 };
 // Slack segments are drawn thinner as well as in the slack colour: the
 // difference survives a colour-blind eye and a dim screen.
 const SLACK_RADIUS_FACTOR = 0.6;
-const CABLE_RADIAL_SEGMENTS = 8;
 // The colour of a cable that has no tension to show (a scene alone: its
 // route as laid).
 const UNLOADED_ROUTE_COLOUR = "#bbbbbb";
@@ -122,8 +134,17 @@ export interface DrawnGlyph {
 
 export interface HoverHit {
   cable: number;
+  /** The drawn segment's index in its cord's rope. */
   segment: number;
+  /** Its place on the route, and that in words (rope.ts). */
+  place: Place;
+  where: string;
+  /** The tension there (N): the segment's, or across a wrap or fillet the
+   *  value where the pointer is; null where the model keeps none (a scene
+   *  alone; the cord stored on a drum). */
   tension: number | null;
+  /** The cord stored on a drum. */
+  stored: boolean;
 }
 
 export class Viewer {
@@ -137,13 +158,22 @@ export class Viewer {
   bodies: BodyView[] = [];
   private cableInfo: CableInfo[] = [];
   cableVisible: boolean[] = [];
-  private cables: THREE.InstancedMesh | null = null;
-  // the 1-pixel line along every drawn segment (see the cord-size note)
+  // every cord's tube, one mesh (tube.ts), and the 1-pixel line along
+  // every drawn segment (see the cord-size note)
+  private cables: THREE.Mesh | null = null;
   private cableLines: THREE.LineSegments | null = null;
-  // per instance: which cable and segment it draws (rebuilt each frame: a
-  // tendon route's point count can change)
-  private instCable = new Int32Array(0);
-  private instSeg = new Int32Array(0);
+  private readonly tubes = new TubeBuffer();
+  // the ropes as last laid (rope.ts), one a cord (null: hidden), and per
+  // drawn segment its cord and its index in the rope, its ends (world),
+  // for hover (rebuilt each frame: a route's point count changes)
+  private ropes: (Rope | null)[] = [];
+  private segCable = new Int32Array(0);
+  private segIndex = new Int32Array(0);
+  private segEnds = new Float32Array(0);
+  private segCount = 0;
+  // each cord's nodes (/api/nodes with bends), in the summary's cord
+  // order, to lay it as the model has it; null: drawn through its points
+  private ropeNodes: (NodeInfo[] | null)[] = [];
   private scale = new TensionScale(0);
   private size = 1; // the scene's largest extent, metres
   private radius = 0; // the model's bounding sphere, display units
@@ -243,6 +273,10 @@ export class Viewer {
     this.world.clear();
     this.cables?.geometry.dispose();
     this.cables = null;
+    this.cableLines?.geometry.dispose();
+    this.cableLines = null;
+    this.ropes = [];
+    this.ropeNodes = [];
     this.bodies = [];
     this.current = null;
     if (this.grid) this.scene.remove(this.grid);
@@ -251,11 +285,13 @@ export class Viewer {
   }
 
   /** Set up a run: one object per body (meshes arrive later, setMesh),
-   *  the cable instances, the framing from frame 0 (or the scene's poses). */
-  load(run: RunSummary, first: Frame | null): void {
+   *  the cords (laid through their nodes where `ropeNodes` gives them,
+   *  rope.ts), the framing from frame 0 (or the scene's poses). */
+  load(run: RunSummary, first: Frame | null, ropeNodes: (NodeInfo[] | null)[] = []): void {
     this.clear();
     this.cableInfo = run.cables;
     this.cableVisible = run.cables.map(() => true);
+    this.ropeNodes = ropeNodes;
     this.scale = new TensionScale(run.tension.max);
     this.routeOnly = first === null;
     const g = new THREE.Vector3(...run.gravity);
@@ -828,40 +864,84 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  private layCables(f: Frame | null): void {
-    // the polylines to draw: a frame's, or the scene's routes
-    const lines: { points: ArrayLike<number>; tension: ArrayLike<number> | null }[] = f
-      ? f.cables.map((c) => ({ points: c.points, tension: c.tension }))
-      : this.cableInfo.map((c) => ({ points: (c.route ?? []).flat(), tension: null }));
-    let n = 0;
-    lines.forEach((l, j) => {
-      if (this.cableVisible[j] !== false) n += Math.max(l.points.length / 3 - 1, 0);
-    });
-    if (!this.cables || this.cables.instanceMatrix.count < n) {
-      if (this.cables) {
-        this.world.remove(this.cables);
-        this.cables.geometry.dispose();
-        (this.cables.material as THREE.Material).dispose();
-      }
-      // a unit cylinder along +y from 0 to 1, stretched onto each segment
-      const geom = new THREE.CylinderGeometry(1, 1, 1, CABLE_RADIAL_SEGMENTS, 1, true).translate(0, 0.5, 0);
-      const cap = Math.max(n, 1);
-      this.cables = new THREE.InstancedMesh(geom, new THREE.MeshPhongMaterial({ side: THREE.DoubleSide }), cap);
-      this.cables.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      this.cables.setColorAt(0, new THREE.Color());
-      this.cables.instanceColor!.setUsage(THREE.DynamicDrawUsage);
-      this.cables.frustumCulled = false;
-      this.world.add(this.cables);
-      this.instCable = new Int32Array(cap);
-      this.instSeg = new Int32Array(cap);
+  /** Each cord's nodes for laying it as the model has it (rope.ts), in
+   *  the summary's cord order (null: drawn through its points); the
+   *  frame shown is laid again. */
+  setRopeNodes(nodes: (NodeInfo[] | null)[]): void {
+    this.ropeNodes = nodes;
+    this.layCables(this.current);
+    this.needsRender = true;
+  }
+
+  /** A body's pose at a frame (null: as the scene places it). */
+  private poseAt(f: Frame | null, i: number): BodyPose | null {
+    const b = this.bodies[i];
+    if (!b) return null;
+    const com = b.info.com ?? [0, 0, 0];
+    if (f) {
+      return {
+        X: [f.X[3 * i]!, f.X[3 * i + 1]!, f.X[3 * i + 2]!],
+        Q: [f.Q[4 * i]!, f.Q[4 * i + 1]!, f.Q[4 * i + 2]!, f.Q[4 * i + 3]!],
+        com,
+      };
     }
+    const q = new THREE.Quaternion(...b.info.quaternion);
+    const x = new THREE.Vector3(...com).applyQuaternion(q).add(new THREE.Vector3(...b.info.position));
+    return { X: [x.x, x.y, x.z], Q: b.info.quaternion, com };
+  }
+
+  /** The cords of a frame (or a scene alone's, as laid) as ropes: laid
+   *  through their wraps, drums and fillets where the scene's nodes say
+   *  how (a tendon cord), else through their points. */
+  private layRopesAt(f: Frame | null): (Rope | null)[] {
+    const inputs: { j: number; inp: LayInput }[] = [];
+    const out: (Rope | null)[] = this.cableInfo.map(() => null);
+    this.cableInfo.forEach((info, j) => {
+      if (this.cableVisible[j] === false) return;
+      const points: ArrayLike<number> = f ? (f.cables[j]?.points ?? []) : (info.route ?? []).flat();
+      const tension = f ? (f.cables[j]?.tension ?? null) : null;
+      const nodes = this.ropeNodes[j];
+      // a run's turns at this frame; a scene alone lays at the lay
+      const turns = f ? (f.turns?.[j] ?? null) : null;
+      if (!nodes || (f && !turns)) {
+        out[j] = straightRope(points, tension);
+        return;
+      }
+      const d = info.diameter ?? 0;
+      inputs.push({
+        j,
+        inp: {
+          nodes, diameter: d, points, tension, turns,
+          pose: (i) => this.poseAt(f, i),
+          chord: d > 0 ? CHORD_FRACTION * (d / 2) : this.size * 1e-5,
+        },
+      });
+    });
+    const laid = layRopes(inputs.map((x) => x.inp));
+    inputs.forEach((x, k) => (out[x.j] = laid[k]!));
+    return out;
+  }
+
+  private layCables(f: Frame | null): void {
+    this.ropes = this.layRopesAt(f);
+    const tubes = this.tubes;
+    tubes.clear();
+    let n = 0;
+    for (const r of this.ropes) if (r) n += r.kind.length;
+    if (this.segCable.length < n) {
+      const cap = Math.max(1024, 2 * n);
+      this.segCable = new Int32Array(cap);
+      this.segIndex = new Int32Array(cap);
+      this.segEnds = new Float32Array(6 * cap);
+    }
+    // the 1-pixel line: two vertices a segment
     if (!this.cableLines || (this.cableLines.geometry.getAttribute("position") as THREE.BufferAttribute).count < 2 * n) {
       if (this.cableLines) {
         this.world.remove(this.cableLines);
         this.cableLines.geometry.dispose();
         (this.cableLines.material as THREE.Material).dispose();
       }
-      const cap = Math.max(n, 1);
+      const cap = Math.max(n, 1024);
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6 * cap), 3).setUsage(THREE.DynamicDrawUsage));
       g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(6 * cap), 3).setUsage(THREE.DynamicDrawUsage));
@@ -873,75 +953,98 @@ export class Viewer {
     const lcol = this.cableLines.geometry.getAttribute("color") as THREE.BufferAttribute;
     const lp = lpos.array as Float32Array;
     const lc = lcol.array as Float32Array;
-    const im = this.cables;
-    const mat = im.instanceMatrix.array as Float32Array;
-    const col = im.instanceColor!.array as Float32Array;
-    const rgb: RGB = [0, 0, 0];
     const route: RGB = [0, 0, 0];
     new THREE.Color(UNLOADED_ROUTE_COLOUR).toArray(route);
-    const a = new THREE.Vector3();
-    const b = new THREE.Vector3();
-    const d = new THREE.Vector3();
-    const u = new THREE.Vector3();
-    const w = new THREE.Vector3();
+    const stored: RGB = [0, 0, 0];
+    new THREE.Color(STORED_COLOUR).toArray(stored);
+    const routeOnly = f === null;
     let k = 0;
-    lines.forEach((l, j) => {
-      if (this.cableVisible[j] === false) return;
+    this.ropes.forEach((r, j) => {
+      if (!r) return;
       const info = this.cableInfo[j];
       // a cord with no diameter in its scene gets the line only (r0 = 0)
       const r0 = ((info?.diameter ?? 0) / 2) * this.thickness;
-      const m = l.points.length / 3;
-      for (let s = 0; s < m - 1; s++) {
-        a.set(l.points[3 * s]!, l.points[3 * s + 1]!, l.points[3 * s + 2]!);
-        b.set(l.points[3 * s + 3]!, l.points[3 * s + 4]!, l.points[3 * s + 5]!);
-        d.subVectors(b, a);
-        const len = d.length();
-        const t = l.tension ? l.tension[s]! : NaN;
-        const slack = l.tension !== null && this.scale.isSlack(t);
-        const r = slack ? r0 * SLACK_RADIUS_FACTOR : r0;
-        // the instance matrix written directly (column-major): an
-        // orthonormal frame (u, d, w) scaled (r, len, r), at a.  No
-        // Matrix4.compose / quaternion per segment: thousands per frame.
-        if (len > 0) d.divideScalar(len);
-        else d.set(0, 1, 0);
-        u.set(Math.abs(d.x) < 0.9 ? 1 : 0, Math.abs(d.x) < 0.9 ? 0 : 1, 0);
-        w.crossVectors(u, d).normalize();
-        u.crossVectors(d, w);
-        const o = 16 * k;
-        mat[o] = u.x * r; mat[o + 1] = u.y * r; mat[o + 2] = u.z * r; mat[o + 3] = 0;
-        mat[o + 4] = d.x * len; mat[o + 5] = d.y * len; mat[o + 6] = d.z * len; mat[o + 7] = 0;
-        mat[o + 8] = w.x * r; mat[o + 9] = w.y * r; mat[o + 10] = w.z * r; mat[o + 11] = 0;
-        mat[o + 12] = a.x; mat[o + 13] = a.y; mat[o + 14] = a.z; mat[o + 15] = 1;
-        const c = l.tension ? this.scale.colour(t, rgb) : route;
-        col[3 * k] = c[0]; col[3 * k + 1] = c[1]; col[3 * k + 2] = c[2];
-        lp[6 * k] = a.x; lp[6 * k + 1] = a.y; lp[6 * k + 2] = a.z;
-        lp[6 * k + 3] = b.x; lp[6 * k + 4] = b.y; lp[6 * k + 5] = b.z;
-        lc[6 * k] = c[0]; lc[6 * k + 1] = c[1]; lc[6 * k + 2] = c[2];
-        lc[6 * k + 3] = c[0]; lc[6 * k + 4] = c[1]; lc[6 * k + 5] = c[2];
-        this.instCable[k] = j;
-        this.instSeg[k] = s;
+      const S = r.kind.length;
+      const cA: RGB[] = new Array(S);
+      const cB: RGB[] = new Array(S);
+      const rA: number[] = new Array(S);
+      const rB: number[] = new Array(S);
+      const look = (t: number, kind: number): [RGB, number] => {
+        if (kind === SEG_STORED) return [stored, r0];
+        if (routeOnly) return [route, r0];
+        const c = this.scale.colour(t, [0, 0, 0]);
+        return [c, this.scale.isSlack(t) ? r0 * SLACK_RADIUS_FACTOR : r0];
+      };
+      for (let s = 0; s < S; s++) {
+        [cA[s], rA[s]] = look(r.tA[s]!, r.kind[s]!);
+        [cB[s], rB[s]] = look(r.tB[s]!, r.kind[s]!);
+        const o = 3 * s;
+        for (let q = 0; q < 6; q++) {
+          lp[6 * k + q] = r.points[o + q]!;
+          this.segEnds[6 * k + q] = r.points[o + q]!;
+        }
+        for (let q = 0; q < 3; q++) {
+          lc[6 * k + q] = cA[s]![q]!;
+          lc[6 * k + 3 + q] = cB[s]![q]!;
+        }
+        this.segCable[k] = j;
+        this.segIndex[k] = s;
         k++;
       }
+      if (r0 > 0) tubes.add(r.points, cA, cB, rA, rB);
     });
-    im.count = k;
+    this.segCount = k;
     this.cableLines.geometry.setDrawRange(0, 2 * k);
     lpos.needsUpdate = true;
     lcol.needsUpdate = true;
-    im.instanceMatrix.needsUpdate = true;
-    im.instanceColor!.needsUpdate = true;
-    this.routeOnly = f === null;
-    // a cable mesh made anew above has no planes yet
+    this.uploadTubes();
+    this.routeOnly = routeOnly;
+    // a cable mesh made anew has no planes yet
     this.applyCordClip();
+  }
+
+  /** The tubes' arrays to the GPU: the same buffers updated in place, or
+   *  made anew when the arrays grew. */
+  private uploadTubes(): void {
+    const t = this.tubes;
+    if (!this.cables || t.grew || this.cables.geometry.getAttribute("position").array !== t.position) {
+      if (this.cables) {
+        this.world.remove(this.cables);
+        this.cables.geometry.dispose();
+        (this.cables.material as THREE.Material).dispose();
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(t.position, 3).setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute("normal", new THREE.BufferAttribute(t.normal, 3).setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute("color", new THREE.BufferAttribute(t.colour, 3).setUsage(THREE.DynamicDrawUsage));
+      g.setIndex(new THREE.BufferAttribute(t.index, 1).setUsage(THREE.DynamicDrawUsage));
+      this.cables = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+      this.cables.frustumCulled = false;
+      this.world.add(this.cables);
+    } else {
+      const g = this.cables.geometry;
+      for (const k of ["position", "normal", "color"]) {
+        const a = g.getAttribute(k) as THREE.BufferAttribute;
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, 3 * t.vertices);
+        a.needsUpdate = true;
+      }
+      const ix = g.getIndex()!;
+      ix.clearUpdateRanges();
+      ix.addUpdateRange(0, t.indices);
+      ix.needsUpdate = true;
+    }
+    this.cables.geometry.setDrawRange(0, t.indices);
   }
 
   get tensionScale(): TensionScale {
     return this.scale;
   }
 
-  /** The cable segment nearest the pointer on screen (within HOVER_PIXELS). */
+  /** The drawn segment nearest the pointer on screen (within
+   *  HOVER_PIXELS), named in its route's own terms (rope.ts). */
   pick(clientX: number, clientY: number): HoverHit | null {
-    const im = this.cables;
-    if (!im || im.count === 0) return null;
+    if (this.segCount === 0) return null;
     const rect = this.renderer.domElement.getBoundingClientRect();
     const px = clientX - rect.left;
     const py = clientY - rect.top;
@@ -951,7 +1054,7 @@ export class Viewer {
     this.world.updateMatrixWorld(true);
     const m = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse).multiply(this.world.matrixWorld);
     const e = m.elements;
-    const mat = im.instanceMatrix.array as Float32Array;
+    const se = this.segEnds;
     const proj = (x: number, y: number, z: number, out: number[]): boolean => {
       const cw = e[3]! * x + e[7]! * y + e[11]! * z + e[15]!;
       if (cw <= 0) return false;
@@ -963,10 +1066,10 @@ export class Viewer {
     const B = [0, 0];
     let best = HOVER_PIXELS * HOVER_PIXELS;
     let hit = -1;
-    for (let k = 0; k < im.count; k++) {
-      const o = 16 * k;
-      const ax = mat[o + 12]!, ay = mat[o + 13]!, az = mat[o + 14]!;
-      if (!proj(ax, ay, az, A) || !proj(ax + mat[o + 4]!, ay + mat[o + 5]!, az + mat[o + 6]!, B)) continue;
+    let at = 0;
+    for (let k = 0; k < this.segCount; k++) {
+      const o = 6 * k;
+      if (!proj(se[o]!, se[o + 1]!, se[o + 2]!, A) || !proj(se[o + 3]!, se[o + 4]!, se[o + 5]!, B)) continue;
       const dx = B[0]! - A[0]!, dy = B[1]! - A[1]!;
       const L = dx * dx + dy * dy;
       const t = L > 0 ? Math.min(1, Math.max(0, ((px - A[0]!) * dx + (py - A[1]!) * dy) / L)) : 0;
@@ -975,13 +1078,19 @@ export class Viewer {
       if (d2 < best) {
         best = d2;
         hit = k;
+        at = t;
       }
     }
     if (hit < 0) return null;
-    const cable = this.instCable[hit]!;
-    const segment = this.instSeg[hit]!;
-    const T = this.routeOnly || !this.current ? null : (this.current.cables[cable]?.tension[segment] ?? null);
-    return { cable, segment, tension: T };
+    const cable = this.segCable[hit]!;
+    const segment = this.segIndex[hit]!;
+    const r = this.ropes[cable]!;
+    const place = r.places[r.place[segment]!]!;
+    const stored = r.kind[segment] === SEG_STORED;
+    const ta = r.tA[segment]!;
+    const tb = r.tB[segment]!;
+    const T = this.routeOnly || !this.current || stored || !isFinite(ta) ? null : ta + (tb - ta) * at;
+    return { cable, segment, place, where: describePlace(place, this.ropeNodes[cable] ?? []), tension: T, stored };
   }
 
   /** For the tests' close-ups: the camera aimed at a world point (metres)
@@ -1017,24 +1126,48 @@ export class Viewer {
     return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
   }
 
-  /** For the tests: a digest of what is drawn. */
-  digest(): { X: number[]; colourSum: number[]; pointSum: number; segments: number; cableSegments: number[] } {
+  /** For the tests: a digest of what is drawn (each drawn segment's
+   *  start colour and start point summed, the segments drawn, each cord's). */
+  digest(): { X: number[]; colourSum: number[]; pointSum: number; segments: number; cableSegments: number[]; tubeVertices: number } {
     const X = this.bodies.map((b) => [b.object.position.x, b.object.position.y, b.object.position.z, b.object.quaternion.x, b.object.quaternion.y, b.object.quaternion.z, b.object.quaternion.w]).flat();
     const s = [0, 0, 0];
-    const im = this.cables;
-    if (im) {
-      const c = im.instanceColor!.array as Float32Array;
-      for (let k = 0; k < im.count; k++) for (let i = 0; i < 3; i++) s[i]! += c[3 * k + i]!;
-    }
     let p = 0;
-    if (im) {
-      const m = im.instanceMatrix.array as Float32Array;
-      for (let k = 0; k < im.count; k++) p += m[16 * k + 12]! + m[16 * k + 13]! + m[16 * k + 14]!;
+    const lc = this.cableLines ? ((this.cableLines.geometry.getAttribute("color") as THREE.BufferAttribute).array as Float32Array) : new Float32Array(0);
+    for (let k = 0; k < this.segCount; k++) {
+      for (let i = 0; i < 3; i++) s[i]! += lc[6 * k + i]!;
+      p += this.segEnds[6 * k]! + this.segEnds[6 * k + 1]! + this.segEnds[6 * k + 2]!;
     }
     // the segments drawn for each cord (rung N.4: a scene alone draws every cord)
     const cableSegments = this.cableInfo.map(() => 0);
-    for (let k = 0; k < (im ? im.count : 0); k++) cableSegments[this.instCable[k]!]!++;
-    return { X, colourSum: s, pointSum: p, segments: im ? im.count : 0, cableSegments };
+    for (let k = 0; k < this.segCount; k++) cableSegments[this.segCable[k]!]!++;
+    return { X, colourSum: s, pointSum: p, segments: this.segCount, cableSegments, tubeVertices: this.tubes.vertices };
+  }
+
+  /** For the tests: each cord's drawn centre line and what each segment
+   *  is, as last laid (rope.ts), with its drums' windings. */
+  /** The cords of any loaded frame laid as they would be drawn, without
+   *  drawing them (the e2e suite holds every frame of a run to the files
+   *  this way: seeking each of thousands would take minutes); `words`
+   *  false leaves the places in words out (the cost of thousands). */
+  ropesFor(f: Frame, words = true): ReturnType<Viewer["ropesDrawn"]> {
+    const keep = this.ropes;
+    this.ropes = this.layRopesAt(f);
+    const out = this.ropesDrawn(words);
+    this.ropes = keep;
+    return out;
+  }
+
+  ropesDrawn(words = true): ({ points: number[]; kind: number[]; tA: number[]; tB: number[]; place: number[]; placeList: Place[]; places: string[]; exact: boolean; drums: Rope["drums"] } | null)[] {
+    return this.ropes.map((r, j) =>
+      r
+        ? {
+            points: r.points, kind: r.kind, tA: r.tA, tB: r.tB, exact: r.exact, drums: r.drums,
+            // each segment's place, as data and in words
+            place: r.place, placeList: r.places,
+            places: words ? r.place.map((q) => describePlace(r.places[q]!, this.ropeNodes[j] ?? [])) : [],
+          }
+        : null,
+    );
   }
 }
 

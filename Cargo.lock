@@ -584,6 +584,7 @@ dependencies = [
  "include_dir",
  "involve-atomic",
  "involve-container",
+ "involve-design",
  "involve-geom",
  "involve-scene",
  "involve-tendon",

@@ -27,8 +27,9 @@ libfuzzer_sys::fuzz_target!(|m: Mutation| {
         .as_ref()
         .and_then(|t| t.settings.step)
         .unwrap_or(1e-3);
-    // what the viewer draws of it (`/api/run` of the scene alone, `/api/nodes`)
-    let _ = involve_viewer::lay::nodes_json(&s);
+    // what the viewer draws of it (`/api/run` of the scene alone, `/api/nodes`,
+    // with each via's bend radius as rung N.3 asks for it)
+    let _ = involve_viewer::lay::nodes_json(&s, involve_viewer::lay::Bends::Radii);
     if !m.run {
         let _ = involve_tendon::model::Model::new(&s, None);
         return;

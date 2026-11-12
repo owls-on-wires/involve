@@ -83,8 +83,8 @@ button:hover { opacity: 0.8; }
 
 #legend .bar { height: 12px; border-radius: 2px; margin: 4px 0 2px 0; }
 #legend .ticks { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted-color); }
-#legend .slack { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11px; }
-#legend .slack i { display: inline-block; width: 24px; height: 6px; border-radius: 2px; }
+#legend .slack, #legend .stored { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11px; }
+#legend .slack i, #legend .stored i { display: inline-block; width: 24px; height: 6px; border-radius: 2px; flex: none; }
 #legend .title { font-weight: 600; margin-top: 8px; }
 #eventList { max-height: 160px; overflow-y: auto; font-size: 11px; }
 .event-item { padding: 2px 3px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

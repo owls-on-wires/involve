@@ -64,6 +64,24 @@ GOAL.md holds the plan and the record of every decision.
   roots for every request): no protocol change. A run that cannot be
   opened no longer leaves the last run's bodies and legend beside its
   error page.
+- **Cords drawn as rope** (rung N.3). A tendon cord is drawn as the
+  solver models it, not through the handful of points a trajectory
+  keeps: an arc round each wrap (through its whole turns), every turn
+  wound on each drum, turning with the drum and paying out and taking
+  up as the run does, a fillet at a via on an edge or rim guide, a
+  corner at a via without one, straight spans between. Its length is
+  the solver's within 0.02 % on every frame tested (0.1 % promised).
+  Each cord is one continuous tube (no gaps or crossings at its joints,
+  smooth shading, round ends) over the 1-pixel line. The turns on a
+  drum carry no tension in the model and have their own colour,
+  "stored", in the legend. The tooltip names the place: a span between
+  two named nodes, a wrap, a drum's turn ("wound on Drum, turn 3 of
+  7"). Two additions to the protocol: `/api/turns` (each wrap's angle
+  and each drum's wound length a frame, from the run's `tendon.npz`,
+  which the viewer now reads, bounded and refused by name) and
+  `/api/nodes?bends=1` (each via's bend radius). Without them every
+  answer is as before; `/api/frames` and its format are unchanged. A
+  particle run is drawn through its points as before, in the new tube.
 
 ## 1.0.0 - v1 (tag `involve-v1.0.0`, 2026-11-11)
 

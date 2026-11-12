@@ -59,7 +59,8 @@ listed.
 | `GET /api/mesh?run=ID&body=NAME&faces=B` | the body's mesh (`IVM1`, below) at no more than B faces (default `display_faces`, 50 000; `0` = as written), header `X-Involve-Faces` |
 | `GET /api/events?run=ID` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv |
 | `GET /api/summary?run=ID` | summary.md, text |
-| `GET /api/nodes?run=ID` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1 (rung N.4) |
+| `GET /api/nodes?run=ID&bends=1` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1 (rung N.4); `bends=1` adds each via's `bend_radius` (rung N.3; without it, or with `bends=0`, the answer is N.4's byte for byte) |
+| `GET /api/turns?run=ID&start=I&count=N` | each tendon cord's wrap angles and drums' wound lengths for frames I .. I+N-1, read from the run's `tendon.npz` (below) - an addition within protocol 1 (rung N.3); `count` defaults to, and is capped at, as many frames as fit in 1,048,576 values (clamped to the run); 416 if I is past the end; 404 for a scene alone or a run with no `tendon.npz`; 422 naming the file if it is not a tendon.npz of this scene's cords |
 | `GET /api/status` | the server's bounds and load (rung V.5; not cached): `{involve, protocol, requests: {in_flight, answer_s}, mesh_cache: {entries, bytes, limit, disk, corrupt_removed}, decimation: {jobs, running, faces, faces_limit, waiting, queue, wait_s, timeout_s, refused}, limits: {...}}` - an addition within protocol 1 |
 | `GET /api/docs` | the generated OpenAPI page |
 | `GET /` | the web app (`ui/dist`, compiled into the binary), or a placeholder if it is not built |
@@ -140,6 +141,12 @@ scene declared it. For a scene alone, place the mesh at `position`,
   exact }                                       # false: the model refused the scene; psi is null
 ```
 
+With `bends=1` every via also has `bend_radius`: the radius of the
+cord's centre line round the edge or rim guide the scene puts at it
+(the guide's own radius plus half the cord, as the design check's
+`via_radius` finds it), or null where the scene gives none: there the
+model has a corner, and the app draws one.
+
 Everything is the scene's, or worked out from it as the solver works it
 out; nothing comes from a run's files, so a run and its scene alone give
 the same answer. The app draws from it what a body with no mesh would
@@ -148,6 +155,32 @@ radius less half the cord (a drum over the cord wound on it at the lay,
 widened to the take-offs a run's frames show), a cord's end as a knot, a
 hole as a ring (`ui/src/glyphs.ts`). A node is fixed to its body, so it
 is placed as the body's mesh is (below).
+
+### The cords' turns (`/api/turns`, rung N.3)
+
+```
+{ first, count, frames,                  # the frames answered, and the run's
+  cables: [{name,                        # tendons.cables, in order
+            wraps: [k...],               # the cord's wrap nodes' indices
+            theta: [[rad...]...],        # a row a frame, a value a wrap: tendon.npz `theta`
+            drums: [k...],               # the cord's drum nodes' indices
+            wound: [[m...]...]}]}        # a row a frame, a value a drum: tendon.npz `wound`
+```
+
+The two things a trajectory's points cannot say: a point's angle on a
+circle is known only modulo a turn, so a wrap's whole turns come from
+its `theta` (the capstan angle) and a drum's from its `wound` length.
+The values are the file's float64 columns, number for number; a value
+that is not finite (the solver writes none) is null. The app asks for
+each chunk's turns beside its frames (`ui/src/frames.ts`) and lays each
+tendon cord as the solver models it: arcs round its wraps, every turn
+wound on its drums, fillets at the vias with a `bend_radius`, straight
+spans between (`ui/src/rope.ts`). The app, not the server, lays the
+curves because the tooltip's places (a span between two named nodes, a
+wrap, a drum's turn) and the stored turns' own colour need the route's
+structure where the line is drawn; `/api/frames` and `IVF1` are
+unchanged. A run with no `tendon.npz` (a particle run) is drawn through
+its points as given.
 
 ## Frames: `IVF1`
 

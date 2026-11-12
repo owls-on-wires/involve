@@ -10,6 +10,8 @@
 // field 4-byte aligned (the header is space-padded, each cable's state bytes
 // are padded), which is what makes Float32Array views legal.
 
+import type { CordTurns } from "./rope";
+
 export const FRAME_MAGIC = "IVF1";
 export const MESH_MAGIC = "IVM1";
 export const FRAME_PROTOCOL = 1;
@@ -39,6 +41,9 @@ export interface Frame {
   Q: Float32Array; // [nb * 4], x y z w
   angle: Float32Array; // [nb]
   cables: CableFrame[];
+  /** Each cord's turns at this frame (/api/turns, rung N.3; frames.ts
+   *  adds them for a tendon run): what lays its wraps and drums. */
+  turns?: (CordTurns | null)[];
 }
 
 export interface Chunk {

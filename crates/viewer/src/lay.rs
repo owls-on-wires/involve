@@ -141,12 +141,25 @@ fn opt3(v: Option<V3>) -> Json {
     v.map_or(Json::Null, vec3)
 }
 
+/// Whether `/api/nodes` gives each via's bend radius (rung N.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bends {
+    /// Not asked (`/api/nodes` as rung N.4 answers it, byte for byte).
+    Left,
+    /// Each via's `bend_radius`: the radius its cord's centre line bends
+    /// at as the scene gives it (an `edge` or `rim` guide of its body at
+    /// the via, [`involve_design::routes::via_radius`]), or null where the
+    /// scene gives none - a corner, as the model has it.
+    Radii,
+}
+
 /// One cord's nodes for `/api/nodes` (module doc; `ui/PROTOCOL.md` has
 /// the fields).  `psi` is [`Laid::psi`]'s row for the cord, if any.
 fn cable_nodes(
     sc: &Scene,
     c: &involve_scene::tendons::TendonCable,
     psi: Option<&[Option<f64>]>,
+    bends: Bends,
 ) -> Json {
     let body_index = |name: &str| {
         sc.bodies
@@ -174,6 +187,16 @@ fn cable_nodes(
             NodeKind::Via { normal, turns } => {
                 o.push(("normal".into(), opt3(*normal)));
                 o.push(("turns".into(), Json::Int(*turns)));
+                if bends == Bends::Radii {
+                    let rv = involve_design::routes::via_radius(
+                        sc,
+                        &n.body,
+                        n.point,
+                        c.diameter / 2.0,
+                        c.diameter,
+                    );
+                    o.push(("bend_radius".into(), rv.map_or(Json::Null, Json::Float)));
+                }
             }
             NodeKind::Wrap {
                 axis,
@@ -219,9 +242,9 @@ fn cable_nodes(
 
 /// `/api/nodes`'s body: `{"cables": [...], "exact": bool}`, every tendon
 /// cord of the scene with its nodes (an empty list for a scene with no
-/// `tendons`).
+/// `tendons`), each via with its bend radius when `bends` asks for it.
 #[must_use]
-pub fn nodes_json(sc: &Scene) -> Json {
+pub fn nodes_json(sc: &Scene, bends: Bends) -> Json {
     let lay = laid(sc);
     let cables = sc.tendons.as_ref().map_or(Vec::new(), |td| {
         td.cables
@@ -232,6 +255,7 @@ pub fn nodes_json(sc: &Scene) -> Json {
                     sc,
                     c,
                     lay.as_ref().and_then(|l| l.psi.get(j)).map(Vec::as_slice),
+                    bends,
                 )
             })
             .collect()

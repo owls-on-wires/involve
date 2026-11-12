@@ -16,3 +16,19 @@ is a copy, not a link: Involve's tests never reach outside this folder.
 The suite runs it itself (`involve run`) into a temporary root, so the
 run is always this binary's. If the example changes, copy it again and
 say so here.
+
+`winch.iscene`, `capstan.iscene`, `tackle.iscene` - three more
+`involve-examples` mechanisms for rung N.3's cords drawn as rope
+(`e2e/rope.spec.ts`): the winch's cord starts on a drum (its first
+node), the tackle's two falls end on drums (their last nodes) after
+wraps on moving blocks, and the capstan's cords take whole turns round
+a wrap. Copied from `involve-examples` (commit 2ee41a4) `out/<name>/
+<name>.iscene` as its `python3 build.py` last wrote them (2026-11-11),
+sha256:
+
+- `winch.iscene` `89dda251e26e137defd95b72b47ff12ace2d524d55b21ef15bdebe62c0387d17` (19 kB)
+- `capstan.iscene` `c4935fc290293af96b21336cc3a22b01a524064e217a00b944cc76d8f993a8ec` (41 kB)
+- `tackle.iscene` `00431188d14ef235368cce9213e61e28cdf615537fb0d3cead46d748f62bdb67` (136 kB)
+
+Copies, not links, run by the suite itself as `relay.iscene` is. If an
+example changes, copy it again and say so here.

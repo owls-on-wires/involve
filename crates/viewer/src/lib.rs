@@ -1,6 +1,7 @@
 //! The viewer: the HTTP server's endpoints (`/api/runs`, `/api/run`,
 //! `/api/frames`, `/api/mesh`, `/api/events`, `/api/summary`, and
-//! `/api/nodes`, added within protocol 1 by rung N.4) with the
+//! `/api/nodes`, added within protocol 1 by rung N.4, and `/api/turns`
+//! by rung N.3) with the
 //! same JSON and the same binary encodings as the Python server
 //! (the Python server, `ui/PROTOCOL.md`: frames `IVF1`, meshes
 //! `IVM1`), the run index, path safety under the roots, quadric mesh
@@ -20,6 +21,8 @@
 //! - [`events`]: events.csv to JSON;
 //! - [`lay`]: a tendon scene's cords as laid and their nodes' geometry
 //!   (a scene alone's routes, `/api/nodes`; rung N.4);
+//! - [`turns`]: a run's wrap angles and drum wound lengths from its
+//!   `tendon.npz` (`/api/turns`; rung N.3);
 //! - [`app`]: the endpoints, as a function from request to reply;
 //! - [`server`]: the HTTP layer; [`assets`]: the embedded app;
 //! - [`config`]: the bounds the server answers within (rung V.5);
@@ -42,3 +45,4 @@ pub mod py;
 pub mod server;
 mod sync;
 pub mod traj;
+pub mod turns;

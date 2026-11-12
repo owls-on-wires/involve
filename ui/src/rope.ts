@@ -1,0 +1,611 @@
+// A cord's drawn centre line as the solver models it (rung N.3): arcs on
+// its wraps, the winding on its drums turn by turn, fillets at the vias the
+// scene gives a radius, straight spans between.
+//
+// Why.  A run's trajectory keeps a handful of points a cord: an end's or
+// via's point, a wrap's in-tangent point, a marker and its out-tangent
+// point, a drum's take-off alone (crates/tendon/src/traj.rs).  Drawn
+// through those points, a cord round a pulley is two chords with a corner
+// cutting across the pulley, and a drum shows one point travelling round
+// it: the cord wound on it is never seen to wind or unwind.  The solver's
+// own model is more than those points, and everything it needs is already
+// in what the viewer is sent:
+//
+// - the nodes' geometry, in their bodies' frames (/api/nodes): a wrap's or
+//   drum's centre, axis, in-plane basis e1 and the cord's centre radius; a
+//   drum's pitch, anchor angle and axial place; a via's bend radius where
+//   the scene gives one (an edge or rim guide at it; &bends=1);
+// - the bodies' poses at the frame (the frame's X and Q, the summary's com);
+// - the trajectory's points, which are the tangent points themselves;
+// - the whole turns, which no point can say (an angle on a circle is known
+//   only modulo a turn): each wrap's theta and each drum's wound length a
+//   frame, from tendon.npz (/api/turns).
+//
+// The geometry is route.rs's (crates/geom/src/route.rs, module doc), laid
+// in the node's body frame and carried into the world by the body's pose:
+//
+// - a wrap: the cord's centre at `radius` from the axis, turning
+//   positively about it from the in-tangent to the out-tangent through dth
+//   (the arc's angle in its plane), its axial place linear in the angle (a
+//   helix: route.rs's unrolled straight line).  The tangent points' angles
+//   give dth modulo a turn; the run's theta (the capstan angle, dth / sf
+//   with sf = sqrt(1 + kk^2), kk = dz / (r dth)) picks the turn; a scene
+//   alone takes the lay's own choice, the scene's whole `turns` on top of
+//   the arc (route.rs, `wrap` at init).
+// - a drum: the helix of `radius` and `pitch` from the anchor (angle
+//   `anchor` from e1, axial place `z`) positively about the axis to the
+//   take-off at angle psi; psi is the take-off point's angle, its turn the
+//   one nearest anchor + wound / xs (xs = hypot(r, pitch / 2 pi), the
+//   helix's length a radian; tendon.npz's wound is xs (psi - anchor)), or
+//   for a scene alone the lay's own psi (/api/nodes).  The winding is laid
+//   from the anchor in steps of a whole fraction of a turn, so a material
+//   point of it (the anchor, a turn from it) is the same vertex in the
+//   drum's frame at every frame: the winding turns with the drum.
+// - a via with a bend radius R: the corner replaced by the arc of radius R
+//   tangent to both spans (shorter than R tan(bend / 2) along each span:
+//   at most half of either, R reduced to fit); a via without one stays a
+//   corner, as the model has it.
+// - a straight span stays straight, from a node's out point to the next
+//   node's in point.
+//
+// Tension (the run's, a segment of the trajectory's polyline a value): a
+// span keeps its segment's; across a wrap or a fillet the colour runs from
+// the incoming span's tension to the outgoing one's; the cord wound on a
+// drum carries none in the model and is drawn as "stored" (the owner's
+// default 1, GOAL.md: its own neutral colour, in the legend).
+//
+// Curves are sampled so the chord's sag stays under `chord` (default a
+// fraction of the cord's radius: CHORD_FRACTION), with a cap on the
+// points a frame (layRopes widens the tolerance to keep under it).  A cord
+// whose points are not the model's (a particle run, a scene sketched
+// through its nodes, a node list that does not match) is drawn through its
+// points as given: straightRope.
+//
+// Everything here is plain numbers (no three.js, no DOM): rope.test.ts
+// holds it to the geometry, and the e2e suite to the files.
+
+import type { NodeInfo } from "./api";
+import { rotate, unrotate, type Quat, type V3 } from "./glyphs";
+
+/** The chord tolerance as a fraction of the cord's radius: the sag of a
+ *  drawn chord under a tenth of the cord's radius is invisible beside the
+ *  tube itself. */
+export const CHORD_FRACTION = 0.1;
+/** The length a sampled arc may lose to its chords, as a fraction: a chord
+ *  of angle dphi is short of its arc by dphi^2 / 24 of it, so the step is
+ *  at most sqrt(24 x LENGTH_ERROR) = 0.069 rad (91 chords a turn).  The
+ *  sag criterion alone does not hold it: on the fixture's 6 mm drum under
+ *  a 1 mm cord a twentieth of a millimetre of sag is a 0.26 rad step, 0.28
+ *  % short, and GOAL.md's N.3 holds the drawn length to the solver's
+ *  within 0.1 %. */
+export const LENGTH_ERROR = 2e-4;
+/** Never fewer than this many chords a whole turn, whatever the point cap
+ *  asks (a drum's winding stays a helix, not a polygon). */
+export const MIN_PER_TURN = 12;
+/** Never more than this many (a cord much thinner than its pulley: points
+ *  nobody sees). */
+export const MAX_PER_TURN = 720;
+/** The points a frame, every cord together, layRopes keeps under. */
+export const POINT_CAP = 60000;
+/** A drawn point closer than this to the last one is not drawn (m). */
+const SAME_POINT = 1e-12;
+
+/** What a drawn segment is. */
+export const SEG_SPAN = 0;
+export const SEG_WRAP = 1;
+export const SEG_STORED = 2;
+export const SEG_FILLET = 3;
+
+/** Where on its route a drawn segment is, in the route's own terms. */
+export type Place =
+  | { kind: "span"; from: number; to: number }
+  | { kind: "wrap"; node: number }
+  | { kind: "via"; node: number }
+  | { kind: "drum"; node: number; turn: number; turns: number }
+  | { kind: "points"; segment: number };
+
+/** A body's pose at a frame: a body-frame point p is at X + R(Q) (p - com). */
+export interface BodyPose {
+  X: V3;
+  Q: Quat;
+  com: V3;
+}
+
+/** A run's turns at one frame for one cord: each wrap's theta (rad) and
+ *  each drum's wound length (m), by node index (/api/turns). */
+export interface CordTurns {
+  theta: Map<number, number>;
+  wound: Map<number, number>;
+}
+
+/** A drum's winding as drawn (for the tests and the tooltip): its node,
+ *  body, the drawn vertices from the anchor (`first`, in the rope's
+ *  order: the anchor is `first` at a route's first node, the last vertex
+ *  at its last), the chords a turn, the wound angle (rad). */
+export interface DrawnDrum {
+  node: number;
+  body: number;
+  anchorVertex: number;
+  perTurn: number;
+  step: number;
+  angle: number;
+  wound: number;
+  turns: number;
+}
+
+export interface Rope {
+  /** The drawn centre line, world metres, 3 a vertex. */
+  points: number[];
+  /** A segment's tension at its start and at its end (N; NaN: none). */
+  tA: number[];
+  tB: number[];
+  /** What each segment is (SEG_*). */
+  kind: number[];
+  /** Each segment's place, an index into `places`. */
+  place: number[];
+  places: Place[];
+  /** Laid from the model (true) or through the points as given (false). */
+  exact: boolean;
+  drums: DrawnDrum[];
+}
+
+export interface LayInput {
+  nodes: NodeInfo[];
+  diameter: number;
+  /** The cord's polyline: a frame's points, or a scene alone's route. */
+  points: ArrayLike<number>;
+  /** Its segments' tensions (one fewer than its points), or null. */
+  tension: ArrayLike<number> | null;
+  /** A body's pose at this frame, by its index. */
+  pose: (body: number) => BodyPose | null;
+  /** The run's turns at this frame, or null for a scene alone (the lay). */
+  turns: CordTurns | null;
+  /** The chord tolerance (m). */
+  chord: number;
+  /** The point cap's widening of every step (layRopes; 1: none). */
+  coarse?: number;
+}
+
+// ---- small vector helpers ----------------------------------------------------
+
+const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a: V3): number => Math.sqrt(dot(a, a));
+const unit = (a: V3): V3 | null => {
+  const n = norm(a);
+  return n > 0 && isFinite(n) ? mul(a, 1 / n) : null;
+};
+const TAU = 2 * Math.PI;
+
+/** Python's a % b for b > 0 (the result in [0, b)). */
+const pmod = (a: number, b: number): number => ((a % b) + b) % b;
+
+/** The angle step that keeps a chord's sag on a circle of radius r under
+ *  tol (2 acos(1 - tol / r)) and its length within LENGTH_ERROR of its
+ *  arc's, unless `coarse` > 1 widens it (the point cap: layRopes), held
+ *  within MIN_PER_TURN .. MAX_PER_TURN chords a turn. */
+export function angleStep(r: number, tol: number, coarse = 1): number {
+  const lo = TAU / MAX_PER_TURN;
+  const hi = TAU / MIN_PER_TURN;
+  if (!(r > 0) || !(tol > 0)) return hi;
+  const sag = tol >= 2 * r ? Math.PI : 2 * Math.acos(1 - tol / r);
+  const s = Math.min(sag, Math.sqrt(24 * LENGTH_ERROR)) * Math.sqrt(Math.max(coarse, 1));
+  return Math.min(hi, Math.max(lo, s));
+}
+
+/** The number of points a route's polyline holds for these nodes (an end,
+ *  via or drum one, a wrap three: in-tangent, marker, out-tangent). */
+export function expectedPoints(nodes: NodeInfo[]): number {
+  return nodes.reduce((a, n) => a + (n.type === "wrap" ? 3 : 1), 0);
+}
+
+/** A node's name in a tooltip: its type, its index on the route and its body. */
+export function nodeName(nodes: NodeInfo[], k: number): string {
+  const n = nodes[k];
+  return n ? `${n.type} ${k} (${n.body})` : `node ${k}`;
+}
+
+/** A place in the route's own words. */
+export function describePlace(p: Place, nodes: NodeInfo[]): string {
+  switch (p.kind) {
+    case "span":
+      return `span between ${nodeName(nodes, p.from)} and ${nodeName(nodes, p.to)}`;
+    case "wrap":
+      return `on wrap ${p.node} (${nodes[p.node]?.body ?? "?"})`;
+    case "via":
+      return `round via ${p.node} (${nodes[p.node]?.body ?? "?"})`;
+    case "drum":
+      return `wound on ${nodes[p.node]?.body ?? "?"}, turn ${p.turn} of ${p.turns}`;
+    case "points":
+      return `segment ${p.segment}`;
+  }
+}
+
+/** A cord drawn through its points as given (a particle run, a sketch):
+ *  one segment a pair of points, each with its own tension. */
+export function straightRope(points: ArrayLike<number>, tension: ArrayLike<number> | null): Rope {
+  const m = Math.floor(points.length / 3);
+  const r: Rope = { points: Array.from(points).slice(0, 3 * m), tA: [], tB: [], kind: [], place: [], places: [], exact: false, drums: [] };
+  for (let s = 0; s < m - 1; s++) {
+    const t = tension ? (tension[s] ?? NaN) : NaN;
+    r.tA.push(t);
+    r.tB.push(t);
+    r.kind.push(SEG_SPAN);
+    r.places.push({ kind: "points", segment: s });
+    r.place.push(s);
+  }
+  return r;
+}
+
+/** A body-frame point at a pose, in the world. */
+function toWorld(ps: BodyPose, p: V3): V3 {
+  return add(ps.X, rotate(ps.Q, sub(p, ps.com)));
+}
+
+/** A world point in a body's frame. */
+function toBodyFrame(ps: BodyPose, p: V3): V3 {
+  return add(unrotate(ps.Q, sub(p, ps.X)), ps.com);
+}
+
+/** A curved node's frame in its body: centre, axis, e1, e2, radius. */
+interface Circle {
+  c: V3;
+  a: V3;
+  e1: V3;
+  e2: V3;
+  r: number;
+}
+
+function circleOf(n: NodeInfo): Circle | null {
+  const a = unit(n.axis ?? [0, 0, 0]);
+  const e1 = unit(n.e1 ?? [0, 0, 0]);
+  const r = n.radius ?? 0;
+  if (!a || !e1 || !(r > 0)) return null;
+  return { c: n.point, a, e1, e2: cross(a, e1), r };
+}
+
+/** A point on a circle's helix: angle phi from e1, axial place z (body frame). */
+function onCircle(ci: Circle, phi: number, z: number): V3 {
+  return add(add(ci.c, add(mul(ci.e1, ci.r * Math.cos(phi)), mul(ci.e2, ci.r * Math.sin(phi)))), mul(ci.a, z));
+}
+
+/** A body-frame point's angle about a circle's axis and its axial place. */
+function angleOf(ci: Circle, p: V3): { phi: number; z: number } {
+  const d = sub(p, ci.c);
+  return { phi: Math.atan2(dot(d, ci.e2), dot(d, ci.e1)), z: dot(d, ci.a) };
+}
+
+/** The capstan angle of a helical arc (route.rs: cap = dth / sf, sf =
+ *  sqrt(1 + kk^2), kk = dz / (r dth)). */
+function capOf(dth: number, dz: number, r: number): number {
+  if (dth === 0) return 0;
+  const kk = dz / (r * dth);
+  return dth / Math.sqrt(1 + kk * kk);
+}
+
+/** A wrap's arc angle dth from its tangent points' angles (body frame): the
+ *  turn picked by the run's theta, or for a scene alone the lay's (the
+ *  arc's angle modulo a turn plus the scene's whole `turns`). */
+export function wrapAngle(phiIn: number, phiOut: number, dz: number, r: number, theta: number | null, turns: number): number {
+  const base = pmod(phiOut - phiIn, TAU);
+  if (theta === null || !isFinite(theta)) return base + TAU * turns;
+  const n0 = Math.round((theta - base) / TAU);
+  let best = base + TAU * n0;
+  let err = Infinity;
+  for (let n = n0 - 1; n <= n0 + 1; n++) {
+    const d = base + TAU * n;
+    const e = Math.abs(capOf(d, dz, r) - theta);
+    if (e < err) {
+      err = e;
+      best = d;
+    }
+  }
+  return best;
+}
+
+/** A drum's wound angle from the anchor (rad): the take-off's angle modulo
+ *  a turn, its turn the one nearest `estimate` (rad). */
+export function drumAngle(phiTakeoff: number, anchor: number, estimate: number): number {
+  const m = phiTakeoff - anchor;
+  return m + TAU * Math.round((estimate - m) / TAU);
+}
+
+/** The rope as it is built: vertices and segments, a drawn point within
+ *  SAME_POINT of the last one dropped (with its segment). */
+class Builder {
+  r: Rope = { points: [], tA: [], tB: [], kind: [], place: [], places: [], exact: true, drums: [] };
+  private last: V3 | null = null;
+  get vertices(): number {
+    return this.r.points.length / 3;
+  }
+  start(p: V3): void {
+    this.r.points.push(p[0], p[1], p[2]);
+    this.last = p;
+  }
+  place(p: Place): number {
+    this.r.places.push(p);
+    return this.r.places.length - 1;
+  }
+  to(p: V3, ta: number, tb: number, kind: number, place: number): void {
+    if (this.last && norm(sub(p, this.last)) <= SAME_POINT) return;
+    this.r.points.push(p[0], p[1], p[2]);
+    this.r.tA.push(ta);
+    this.r.tB.push(tb);
+    this.r.kind.push(kind);
+    this.r.place.push(place);
+    this.last = p;
+  }
+}
+
+/** The winding of a drum node, body frame, from its anchor: the vertices
+ *  at the anchor, every whole fraction of a turn after it, and the
+ *  take-off's own angle last (its point is replaced by the trajectory's). */
+function winding(n: NodeInfo, ci: Circle, omega: number, tol: number, coarse: number): { pts: V3[]; phi: number[]; perTurn: number; step: number } {
+  const anchor = n.anchor ?? 0;
+  const z0 = n.z ?? 0;
+  const cz = (n.pitch ?? 0) / TAU;
+  const perTurn = Math.ceil(TAU / angleStep(ci.r, tol, coarse) - 1e-9);
+  const step = TAU / perTurn;
+  const pts: V3[] = [];
+  const phi: number[] = [];
+  let whole = Math.floor(omega / step + 1e-9);
+  // a sliver past the last whole step, shorter along the helix than the
+  // chord tolerance, is not drawn as a chord of its own: the take-off
+  // takes that vertex's place.  Its end is the trajectory's float32 point
+  // and its start the helix's, so a chord a few hundred nanometres long
+  // points anywhere (the winch fixture at one whole turn drew a 16 deg
+  // kink there); merged, the last chord is longer by under the tolerance.
+  const xs = Math.hypot(ci.r, cz);
+  if (whole >= 1 && (omega - whole * step) * xs < tol) whole -= 1;
+  for (let j = 0; j <= whole; j++) {
+    const a = j * step;
+    pts.push(onCircle(ci, anchor + a, z0 + cz * a));
+    phi.push(a);
+  }
+  if (omega - whole * step > 1e-9) {
+    pts.push(onCircle(ci, anchor + omega, z0 + cz * omega));
+    phi.push(omega);
+  }
+  return { pts, phi, perTurn, step };
+}
+
+/** One cord laid as the model has it (module header), or through its
+ *  points as given when they are not the model's. */
+export function layRope(inp: LayInput): Rope {
+  const { nodes, points, tension, pose, turns, chord } = inp;
+  const coarse = inp.coarse ?? 1;
+  const m = Math.floor(points.length / 3);
+  if (nodes.length < 2 || m !== expectedPoints(nodes)) return straightRope(points, tension);
+  // each node's first point in the polyline
+  const at: number[] = [];
+  let i = 0;
+  for (const n of nodes) {
+    at.push(i);
+    i += n.type === "wrap" ? 3 : 1;
+  }
+  const P = (k: number): V3 => [points[3 * k]!, points[3 * k + 1]!, points[3 * k + 2]!];
+  const T = (k: number): number => (tension && k < tension.length ? tension[k]! : NaN);
+  const inIdx = (k: number): number => at[k]!;
+  const outIdx = (k: number): number => at[k]! + (nodes[k]!.type === "wrap" ? 2 : 0);
+  const posed = (k: number): BodyPose | null => {
+    const bi = nodes[k]!.body_index;
+    return bi === null || bi === undefined ? null : pose(bi);
+  };
+  const K = nodes.length - 1;
+  const b = new Builder();
+
+  /** A drum node's winding in the world, ordered from the anchor, with
+   *  its place per chord; null when there is nothing wound (or no frame). */
+  const drumOf = (k: number): { pts: V3[]; places: number[]; dd: DrawnDrum } | null => {
+    const n = nodes[k]!;
+    const ps = posed(k);
+    const ci = circleOf(n);
+    if (!ps || !ci) return null;
+    const take = toBodyFrame(ps, P(at[k]!));
+    const { phi } = angleOf(ci, take);
+    const anchor = n.anchor ?? 0;
+    const cz = (n.pitch ?? 0) / TAU;
+    const xs = Math.hypot(ci.r, cz);
+    const w = turns?.wound.get(k);
+    // the run's wound length, or the lay's angle (a scene alone; a run
+    // whose tendon.npz did not list the drum: the angle laid, then the
+    // scene's own `wound`, an angle too: GOAL.md's N.0 finding 1)
+    const estimate = w !== undefined && isFinite(w) ? w / xs : (n.psi ?? n.wound ?? null);
+    if (estimate === null) return null;
+    const omega = drumAngle(phi, anchor, estimate);
+    // unwound to (or past) its anchor, or wound less than the chord
+    // tolerance along the helix (a sliver whose direction is the float32
+    // noise in the take-off): nothing drawn on the drum
+    if (!(omega * xs > chord)) return null;
+    const wd = winding(n, ci, omega, chord, coarse);
+    const nTurns = Math.max(1, Math.ceil(omega / TAU - 1e-9));
+    const placeIds: number[] = [];
+    const ids = new Map<number, number>();
+    for (let j = 1; j < wd.pts.length; j++) {
+      const mid = (wd.phi[j - 1]! + wd.phi[j]!) / 2;
+      const turn = Math.min(nTurns, Math.floor(mid / TAU) + 1);
+      if (!ids.has(turn)) ids.set(turn, b.place({ kind: "drum", node: k, turn, turns: nTurns }));
+      placeIds.push(ids.get(turn)!);
+    }
+    const world = wd.pts.map((p) => toWorld(ps, p));
+    // the take-off is the trajectory's own point
+    world[world.length - 1] = P(at[k]!);
+    return {
+      pts: world,
+      places: placeIds,
+      dd: { node: k, body: n.body_index ?? -1, anchorVertex: -1, perTurn: wd.perTurn, step: wd.step, angle: omega, wound: xs * omega, turns: omega / TAU },
+    };
+  };
+
+  // the first node: a drum's winding from its anchor to the take-off, or
+  // the cord's end
+  let cur: V3 = P(0);
+  if (nodes[0]!.type === "drum") {
+    const d = drumOf(0);
+    if (d) {
+      d.dd.anchorVertex = 0;
+      b.start(d.pts[0]!);
+      for (let j = 1; j < d.pts.length; j++) b.to(d.pts[j]!, NaN, NaN, SEG_STORED, d.places[j - 1]!);
+      b.r.drums.push(d.dd);
+    } else b.start(cur);
+  } else b.start(cur);
+
+  // a via's fillet waiting to be drawn: where the span before it ends
+  for (let k = 0; k < K; k++) {
+    const next = nodes[k + 1]!;
+    const tSpan = T(outIdx(k));
+    const span = b.place({ kind: "span", from: k, to: k + 1 });
+    const pin = P(inIdx(k + 1));
+    if (next.type === "wrap") {
+      b.to(pin, tSpan, tSpan, SEG_SPAN, span);
+      const ps = posed(k + 1);
+      const ci = circleOf(next);
+      const pout = P(outIdx(k + 1));
+      const tOut = T(outIdx(k + 1));
+      const wp = b.place({ kind: "wrap", node: k + 1 });
+      if (!ps || !ci) {
+        b.to(P(inIdx(k + 1) + 1), tSpan, tOut, SEG_WRAP, wp);
+        b.to(pout, tOut, tOut, SEG_WRAP, wp);
+      } else {
+        const a = angleOf(ci, toBodyFrame(ps, pin));
+        const o = angleOf(ci, toBodyFrame(ps, pout));
+        const dz = o.z - a.z;
+        const theta = turns ? (turns.theta.get(k + 1) ?? null) : null;
+        const dth = wrapAngle(a.phi, o.phi, dz, ci.r, theta, next.turns ?? 0);
+        if (dth > 0) {
+          const nSeg = Math.max(1, Math.ceil(dth / angleStep(ci.r, chord, coarse)));
+          let prev = tSpan;
+          for (let j = 1; j <= nSeg; j++) {
+            const f = j / nSeg;
+            const tt = tSpan + (tOut - tSpan) * f;
+            const p = j === nSeg ? pout : toWorld(ps, onCircle(ci, a.phi + dth * f, a.z + dz * f));
+            b.to(p, prev, tt, SEG_WRAP, wp);
+            prev = tt;
+          }
+        } else {
+          // come off the wrap (the run's route_unwrap): no arc to lay
+          b.to(pout, tSpan, tOut, SEG_WRAP, wp);
+        }
+      }
+      cur = pout;
+      continue;
+    }
+    if (next.type === "via" && k + 1 < K && (next.bend_radius ?? 0) > 0) {
+      // the fillet: tangent to the span in and the span out
+      const v = pin;
+      const after = P(inIdx(k + 2));
+      const uIn = unit(sub(v, P(outIdx(k))));
+      const uOut = unit(sub(after, v));
+      const tOut = T(at[k + 1]!);
+      if (uIn && uOut) {
+        const beta = Math.acos(Math.max(-1, Math.min(1, dot(uIn, uOut))));
+        if (beta > 1e-6 && beta < Math.PI - 1e-6) {
+          const R0 = next.bend_radius!;
+          const room = 0.5 * Math.min(norm(sub(v, cur)), norm(sub(after, v)));
+          const t = Math.min(R0 * Math.tan(beta / 2), room);
+          const R = t / Math.tan(beta / 2);
+          const s = sub(v, mul(uIn, t));
+          const nPerp = unit(sub(uOut, mul(uIn, dot(uOut, uIn))));
+          const axis = unit(cross(uIn, uOut));
+          if (nPerp && axis && R > 0) {
+            const c = add(s, mul(nPerp, R));
+            const r0 = sub(s, c);
+            b.to(s, tSpan, tSpan, SEG_SPAN, span);
+            const fp = b.place({ kind: "via", node: k + 1 });
+            const nSeg = Math.max(1, Math.ceil(beta / angleStep(R, chord, coarse)));
+            let prev = tSpan;
+            for (let j = 1; j <= nSeg; j++) {
+              const f = j / nSeg;
+              const ang = beta * f;
+              // r0 turned about the axis (Rodrigues; r0 is square to it)
+              const p = add(c, add(mul(r0, Math.cos(ang)), mul(cross(axis, r0), Math.sin(ang))));
+              const tt = tSpan + (tOut - tSpan) * f;
+              b.to(p, prev, tt, SEG_FILLET, fp);
+              prev = tt;
+            }
+            cur = add(v, mul(uOut, t));
+            continue;
+          }
+        }
+      }
+    }
+    b.to(pin, tSpan, tSpan, SEG_SPAN, span);
+    cur = pin;
+  }
+
+  // the last node: a drum's winding from the take-off back to its anchor
+  if (nodes[K]!.type === "drum") {
+    const d = drumOf(K);
+    if (d) {
+      const n = d.pts.length;
+      for (let j = n - 2; j >= 0; j--) b.to(d.pts[j]!, NaN, NaN, SEG_STORED, d.places[j]!);
+      d.dd.anchorVertex = b.vertices - 1;
+      b.r.drums.push(d.dd);
+    }
+  }
+  return b.r;
+}
+
+/** Every cord of a frame laid (layRope), every step widened together
+ *  when the points would pass `cap`: a curve's points go as its step's
+ *  inverse, so the widening is the excess squared under the square root
+ *  angleStep takes (a little more, for the whole chords), tried a few
+ *  times; the per-turn floor then holds whatever is left. */
+export function layRopes(inputs: LayInput[], cap = POINT_CAP): Rope[] {
+  let ropes = inputs.map(layRope);
+  let coarse = 1;
+  for (let k = 0; k < 4; k++) {
+    const total = ropes.reduce((a, r) => a + r.points.length / 3, 0);
+    if (total <= cap) break;
+    coarse *= (1.05 * total / cap) ** 2;
+    ropes = inputs.map((i) => layRope({ ...i, coarse }));
+  }
+  return ropes;
+}
+
+/** A rope's length (m): its chords summed, and the part of it wound on drums. */
+export function ropeLength(r: Rope): { total: number; stored: number } {
+  let total = 0;
+  let stored = 0;
+  for (let s = 0; s < r.kind.length; s++) {
+    const a: V3 = [r.points[3 * s]!, r.points[3 * s + 1]!, r.points[3 * s + 2]!];
+    const b: V3 = [r.points[3 * s + 3]!, r.points[3 * s + 4]!, r.points[3 * s + 5]!];
+    const l = norm(sub(b, a));
+    total += l;
+    if (r.kind[s] === SEG_STORED) stored += l;
+  }
+  return { total, stored };
+}
+
+/** /api/turns's answer for a chunk: for each frame of it, each of the
+ *  summary's cords' turns (matched by name; null for a cord it does not
+ *  list). */
+export function parseTurns(j: unknown, names: string[]): (CordTurns | null)[][] {
+  const o = j as { count?: number; cables?: { name?: string; wraps?: number[]; theta?: (number | null)[][]; drums?: number[]; wound?: (number | null)[][] }[] };
+  const count = typeof o.count === "number" ? o.count : 0;
+  const byName = new Map((o.cables ?? []).map((c) => [c.name ?? "", c]));
+  const out: (CordTurns | null)[][] = [];
+  for (let f = 0; f < count; f++) {
+    out.push(
+      names.map((nm) => {
+        const c = byName.get(nm);
+        if (!c) return null;
+        const theta = new Map<number, number>();
+        const wound = new Map<number, number>();
+        (c.wraps ?? []).forEach((k, i) => {
+          const v = c.theta?.[f]?.[i];
+          if (typeof v === "number") theta.set(k, v);
+        });
+        (c.drums ?? []).forEach((k, i) => {
+          const v = c.wound?.[f]?.[i];
+          if (typeof v === "number") wound.set(k, v);
+        });
+        return { theta, wound };
+      }),
+    );
+  }
+  return out;
+}

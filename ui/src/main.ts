@@ -4,12 +4,12 @@
 // kept up to date, so a view can be shared or reloaded).
 
 import "./style.css";
-import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, meshUrl, type CableNodes, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
+import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
 import { SPEEDS, TimeAxis, defaultSpeed, eventTolerance } from "./playback";
 import { planGlyphs } from "./glyphs";
-import { NO_LOAD_TEXT, SLACK_COLOUR, SLACK_FRACTION, formatNewtons, hasLoad } from "./tension";
+import { NO_LOAD_TEXT, SLACK_COLOUR, SLACK_FRACTION, STORED_COLOUR, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
 import { canCarry, defaultReference, describe, fmtMm, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { Viewer } from "./viewer";
@@ -224,17 +224,20 @@ function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-function fillLegend(run: RunSummary): void {
+/** The legend: the tension scale (or why there is none), slack, and
+ *  the cord stored on a drum where a cord has one (rung N.3). */
+function fillLegend(run: RunSummary, drums: boolean): void {
   const el = $("legend");
+  const stored = drums ? `<div class="stored"><i style="background:${STORED_COLOUR}"></i>${esc(STORED_TEXT)}</div>` : "";
   if (run.kind !== "trajectory" || !run.cables.length) {
-    el.innerHTML = run.cables.length ? `<div class="title">Cables: routes as laid (no frames)</div>` : "";
+    el.innerHTML = run.cables.length ? `<div class="title">Cables: routes as laid (no frames)</div>${stored}` : "";
     return;
   }
   if (!hasLoad(run.tension.max)) {
     // no cord carries load: words, no scale (its floor is not a measurement)
     el.innerHTML = `
     <div class="title">Cable tension</div>
-    <div class="slack"><i style="background:${SLACK_COLOUR}"></i>${esc(NO_LOAD_TEXT)}</div>`;
+    <div class="slack"><i style="background:${SLACK_COLOUR}"></i>${esc(NO_LOAD_TEXT)}</div>${stored}`;
     return;
   }
   const sc = viewer.tensionScale;
@@ -243,7 +246,7 @@ function fillLegend(run: RunSummary): void {
     <div class="title">Cable tension (scale: this run's peak)</div>
     <div class="bar" style="background:${sc.cssGradient()}"></div>
     <div class="ticks">${ticks.map((t) => `<span>${t.label}</span>`).join("")}</div>
-    <div class="slack"><i style="background:${SLACK_COLOUR}"></i>slack: at most ${formatNewtons(sc.slack)} (${SLACK_FRACTION * 100}% of peak), drawn thinner</div>`;
+    <div class="slack"><i style="background:${SLACK_COLOUR}"></i>slack: at most ${formatNewtons(sc.slack)} (${SLACK_FRACTION * 100}% of peak), drawn thinner</div>${stored}`;
 }
 
 function fillEvents(): void {
@@ -316,12 +319,18 @@ async function openRun(id: string, frame = 0): Promise<void> {
   if (gen !== S.generation) return;
   S.run = run;
   S.meshesPending = run.bodies.length; // counted down by loadMeshes
-  // the cords' nodes (rung N.4): what a body with no mesh is drawn from;
-  // asked at once, so it arrives while the first chunk does
-  const nodes = getNodes(run.id).catch((e: unknown): NodesAnswer => {
-    console.warn(`nodes: ${errText(e)}`); // drawn without them: markers only
+  // the cords' nodes (rung N.4: what a body with no mesh is drawn from;
+  // rung N.3: what a cord is laid through, each via's bend radius with
+  // them), asked once the summary has come: a run that cannot be read
+  // then shows its error page with one refused request in the console,
+  // not two.  Before the frames: a tendon run's frames come with their
+  // turns (frames.ts), and only the nodes say whether it is one.
+  const nd = await getNodes(run.id, true).catch((e: unknown): NodesAnswer => {
+    console.warn(`nodes: ${errText(e)}`); // drawn without them: markers, cords through their points
     return { cables: [], exact: false };
   });
+  if (gen !== S.generation) return;
+  const ropeNodes = ropeNodesOf(run, nd);
   const n = run.kind === "trajectory" ? run.time.frames : 0;
   S.axis = n ? new TimeAxis(n, run.time.t, run.time.t0, run.time.t1) : null;
   S.frame = S.want = Math.min(Math.max(frame, 0), Math.max(n - 1, 0));
@@ -330,7 +339,8 @@ async function openRun(id: string, frame = 0): Promise<void> {
 
   let first = null;
   if (n) {
-    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame);
+    const tendon = ropeNodes.some((x) => x !== null);
+    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon ? run.cables.map((c) => c.name) : null);
     S.store = store;
     store.onChange = () => {
       if (gen !== S.generation) return;
@@ -357,15 +367,13 @@ async function openRun(id: string, frame = 0): Promise<void> {
       return;
     }
   }
-  viewer.load(run, first);
+  viewer.load(run, first, ropeNodes);
   fillSectionRefs();
-  const nd = await nodes;
-  if (gen !== S.generation) return;
   viewer.setGlyphs(glyphPlan(run, nd), run.cables.map((c) => c.diameter ?? 0));
   syncSection();
   S.simTime = S.axis ? S.axis.time(S.frame) : 0;
   fillBodyList(run);
-  fillLegend(run);
+  fillLegend(run, ropeNodes.some((x) => x?.some((k) => k.type === "drum") ?? false));
   fillDetail();
   renderUi();
   status(store_error(), !!store_error());
@@ -382,6 +390,15 @@ async function openRun(id: string, frame = 0): Promise<void> {
       .catch((e: unknown) => status(`events: ${errText(e)}`, true));
   }
   fillEvents();
+}
+
+/** Each of the summary's cords' nodes to lay it through (rope.ts),
+ *  matched by name: a tendon cord's, or null (a particle cord; a scene
+ *  alone the server could only sketch, whose route is not the model's). */
+function ropeNodesOf(run: RunSummary, nd: NodesAnswer): (NodeInfo[] | null)[] {
+  if (run.kind === "scene" && !nd.exact) return run.cables.map(() => null);
+  const byName = new Map(nd.cables.map((c) => [c.name, c.nodes]));
+  return run.cables.map((c) => byName.get(c.name) ?? null);
 }
 
 /** The glyph plan (glyphs.ts) for a run: its bodies, and the scene's
@@ -671,10 +688,14 @@ function updateTooltip(): void {
   const cf = viewer.current?.cables[hit.cable];
   let peakNow = 0;
   if (cf) for (let k = 0; k < cf.tension.length; k++) peakNow = Math.max(peakNow, cf.tension[k]!);
-  tip.innerHTML = T === null
-    ? `<strong>${esc(c?.name ?? "?")}</strong><br>route as laid, segment ${hit.segment}`
-    : `<strong>${esc(c?.name ?? "?")}</strong><br>segment ${hit.segment}: ${viewer.tensionScale.isSlack(T) ? "slack" : formatNewtons(T)}` +
-      `<br>this cable's most now: ${formatNewtons(peakNow)}`;
+  // the place in the route's own terms (rope.ts): a span between two
+  // named nodes, on a wrap, round a via, wound on a drum turn by turn
+  const name = `<strong>${esc(c?.name ?? "?")}</strong><br>${esc(hit.where)}`;
+  tip.innerHTML = hit.stored
+    ? `${name}<br>stored: the model keeps no tension on the cord wound on a drum`
+    : T === null
+      ? `${name}<br>route as laid`
+      : `${name}: ${viewer.tensionScale.isSlack(T) ? "slack" : formatNewtons(T)}<br>this cable's most now: ${formatNewtons(peakNow)}`;
   tip.hidden = false;
   tip.style.left = `${mouse.x + 14}px`;
   tip.style.top = `${mouse.y + 14}px`;
@@ -899,6 +920,16 @@ window.__involve = {
     error: S.error,
   }),
   digest: () => viewer.digest(),
+  // each cord as drawn (rope.ts): its centre line, what each segment is
+  // and where, its drums' windings (rung N.3)
+  ropes: () => viewer.ropesDrawn(),
+  // any loaded frame's cords laid as they would be drawn (the e2e suite
+  // checks every frame of a run against its files without seeking each)
+  ropesAt: (i: number, words = true) => {
+    const f = S.store?.frames[i];
+    return f ? viewer.ropesFor(f, words) : null;
+  },
+  hover: (x: number, y: number) => viewer.pick(x, y),
   glyphs: () => viewer.glyphsDrawn(),
   focus: (x: number, y: number, z: number, d: number) => viewer.focus(x, y, z, d),
   toClient: (x: number, y: number, z: number) => viewer.toClient(x, y, z),

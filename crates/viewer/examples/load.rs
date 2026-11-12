@@ -1,7 +1,8 @@
 //! The load test of rung V.5 (GOAL.md; `tools/load.sh` runs it): `N`
 //! clients at once against a running `involve serve`, each asking what the
 //! web app asks for a run - `/api/run`, every chunk of `/api/frames` from
-//! frame 0, and every body's `/api/mesh` at the app's three levels of
+//! frame 0 with its chunk of `/api/turns` (rung N.3: the run must be a
+//! tendon run, as the load test's is), and every body's `/api/mesh` at the app's three levels of
 //! detail (the display default, 20,000 and 5,000 faces) - on a cold cache.
 //!
 //! ```text
@@ -142,6 +143,13 @@ fn client(port: u16, run: &str, tally: &Mutex<BTreeMap<String, Tally>>) {
             port,
             &format!("/api/frames?run={run}&start={start}&count={chunk}"),
             "frames",
+            tally,
+        );
+        // and its turns, as the app asks for a tendon run's (rung N.3)
+        ask(
+            port,
+            &format!("/api/turns?run={run}&start={start}&count={chunk}"),
+            "turns",
             tally,
         );
         start += chunk;

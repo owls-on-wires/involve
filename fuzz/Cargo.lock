@@ -302,6 +302,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "involve-design"
+version = "1.0.0"
+dependencies = [
+ "involve-geom",
+ "involve-monitors",
+ "involve-scene",
+ "involve-tendon",
+]
+
+[[package]]
 name = "involve-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -316,6 +326,15 @@ dependencies = [
 [[package]]
 name = "involve-geom"
 version = "1.0.0"
+
+[[package]]
+name = "involve-monitors"
+version = "1.0.0"
+dependencies = [
+ "involve-geom",
+ "involve-scene",
+ "involve-tendon",
+]
 
 [[package]]
 name = "involve-scene"
@@ -338,6 +357,7 @@ dependencies = [
  "include_dir",
  "involve-atomic",
  "involve-container",
+ "involve-design",
  "involve-geom",
  "involve-scene",
  "involve-tendon",

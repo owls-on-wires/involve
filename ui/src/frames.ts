@@ -10,9 +10,17 @@
 //
 // Phase 2 (a live run): the same decoder's output arrives over a WebSocket,
 // one chunk per message, through add() - nothing else here changes.
+//
+// A tendon run's cords are drawn through their wraps and round their drums
+// (rope.ts), which takes each frame's turns as well as its points: for such
+// a run (`turnsFor`, the cords' names) each chunk's /api/turns is fetched
+// beside its frames and the two arrive together, so a frame is never shown
+// without them.  A turns request that fails leaves its frames drawn through
+// their points (the message kept in `turnsError`), never unshown.
 
 import { decodeChunk, type Frame } from "./decode";
-import { getBinary, framesUrl } from "./api";
+import { getBinary, framesUrl, getJson, turnsUrl } from "./api";
+import { parseTurns, type CordTurns } from "./rope";
 
 // Chunks in flight at once: two keep the connection busy while one decodes,
 // without letting a scrub's chunk queue behind many others.
@@ -29,7 +37,15 @@ export class FrameStore {
   error: string | null = null;
   onChange: () => void = () => {};
 
-  constructor(readonly runId: string, readonly total: number, readonly chunkFrames: number, startAt = 0) {
+  turnsError: string | null = null;
+
+  constructor(
+    readonly runId: string,
+    readonly total: number,
+    readonly chunkFrames: number,
+    startAt = 0,
+    readonly turnsFor: string[] | null = null,
+  ) {
     this.frames = new Array<Frame | undefined>(total);
     this.nChunks = Math.ceil(total / chunkFrames);
     this.chunkState = new Uint8Array(this.nChunks);
@@ -72,11 +88,13 @@ export class FrameStore {
     return out;
   }
 
-  /** A decoded chunk, from a fetch now or (phase 2) a live push. */
-  add(buf: ArrayBuffer): void {
+  /** A decoded chunk, from a fetch now or (phase 2) a live push, with
+   *  its frames' turns if it has them (one a frame, from its first). */
+  add(buf: ArrayBuffer, turns: (CordTurns | null)[][] | null = null): void {
     const { header, frames } = decodeChunk(buf);
     frames.forEach((f, k) => {
       const i = header.first + k;
+      if (turns?.[k]) f.turns = turns[k];
       if (i < this.total && this.frames[i] === undefined) {
         this.frames[i] = f;
         this.loaded++;
@@ -97,9 +115,20 @@ export class FrameStore {
       this.inFlight++;
       const start = c * this.chunkFrames;
       const count = Math.min(this.chunkFrames, this.total - start);
-      getBinary(framesUrl(this.runId, start, count), this.abort.signal)
-        .then((buf) => {
-          this.add(buf);
+      const names = this.turnsFor;
+      const turns = names
+        ? getJson(turnsUrl(this.runId, start, count), this.abort.signal)
+            .then((j) => parseTurns(j, names))
+            .catch((e: unknown) => {
+              if (this.abort.signal.aborted) throw e;
+              this.turnsError = `turns ${start}..${start + count - 1}: ${e instanceof Error ? e.message : String(e)}`;
+              console.warn(this.turnsError); // drawn through its points: data, not a bug
+              return null;
+            })
+        : Promise.resolve(null);
+      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns])
+        .then(([buf, tt]) => {
+          this.add(buf, tt);
           this.chunkState[c] = 2;
         })
         .catch((e: unknown) => {

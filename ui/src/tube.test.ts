@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import type { RGB } from "./tension";
+import { CAP_RINGS, RADIAL, TubeBuffer } from "./tube";
+
+type V3 = [number, number, number];
+const RED: RGB = [1, 0, 0];
+const GREY: RGB = [0.5, 0.5, 0.5];
+const r = 0.002;
+
+const vtx = (t: TubeBuffer, i: number): V3 => [t.position[3 * i]!, t.position[3 * i + 1]!, t.position[3 * i + 2]!];
+/** A point's distance from the line through a along u (unit). */
+function fromLine(p: V3, a: V3, u: V3): number {
+  const d: V3 = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+  const k = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
+  return Math.hypot(d[0] - k * u[0], d[1] - k * u[1], d[2] - k * u[2]);
+}
+const caps = 2 * (CAP_RINGS * RADIAL + 1);
+const add = (t: TubeBuffer, pts: number[], c: RGB[] = [], rad: number[] = []): number => {
+  const S = pts.length / 3 - 1;
+  const cs = c.length ? c : Array.from({ length: S }, () => RED);
+  const rs = rad.length ? rad : Array.from({ length: S }, () => r);
+  return t.add(pts, cs, cs, rs, rs);
+};
+
+describe("a cord's tube", () => {
+  it("is one ring a vertex, shared by the segments either side, and two round ends", () => {
+    const t = new TubeBuffer();
+    const n = add(t, [0, 0, 0, 1, 0, 0, 2, 0, 0, 3, 0, 0]);
+    expect(n).toBe(4 * RADIAL + caps);
+    // every ring vertex on the tube's wall
+    for (let i = 0; i < 4 * RADIAL; i++) expect(fromLine(vtx(t, i), [0, 0, 0], [1, 0, 0])).toBeCloseTo(r, 9); // float32 positions
+    // the ends' poles a radius past the ends: round, not open
+    const poles = [...Array(t.vertices).keys()].map((i) => vtx(t, i)[0]);
+    expect(Math.min(...poles)).toBeCloseTo(-r, 9);
+    expect(Math.max(...poles)).toBeCloseTo(3 + r, 6);
+    // normals are unit and radial (smooth shading round and along)
+    for (let i = 0; i < t.vertices; i++) expect(Math.hypot(t.normal[3 * i]!, t.normal[3 * i + 1]!, t.normal[3 * i + 2]!)).toBeCloseTo(1, 6);
+    // every index a vertex of this tube
+    for (let k = 0; k < t.indices; k++) expect(t.index[k]!).toBeLessThan(t.vertices);
+  });
+
+  it("meets itself at a corner with no gap and no overlap (a mitre)", () => {
+    const t = new TubeBuffer();
+    add(t, [-1, 0, 0, 0, 0, 0, 0, 1, 0]);
+    // the corner's ring lies on both segments' walls at once: on the
+    // incoming cylinder and on the outgoing one, and in the bisecting plane
+    const ring = RADIAL; // the second ring: the corner's
+    for (let j = 0; j < RADIAL; j++) {
+      const p = vtx(t, ring + j);
+      expect(fromLine(p, [-1, 0, 0], [1, 0, 0])).toBeCloseTo(r, 9);
+      expect(fromLine(p, [0, 1, 0], [0, 1, 0])).toBeCloseTo(r, 9);
+    }
+  });
+
+  it("does not twist along a curve (parallel transport)", () => {
+    const t = new TubeBuffer();
+    const pts: number[] = [];
+    const N = 64;
+    for (let i = 0; i <= N; i++) pts.push(Math.cos((Math.PI * i) / N), Math.sin((Math.PI * i) / N), 0);
+    add(t, pts);
+    // ring vertex 0 stays on the same side of the curve's plane all along
+    const side = (i: number): number => Math.sign(Math.round(t.normal[3 * i * RADIAL + 2]! * 1e9));
+    for (let i = 1; i <= N; i++) expect(side(i)).toBe(side(0));
+  });
+
+  it("changes colour or radius at a vertex with a second ring in the same place", () => {
+    const t = new TubeBuffer();
+    const n = t.add([0, 0, 0, 1, 0, 0, 2, 0, 0], [GREY, RED], [GREY, RED], [r, r], [r, r]);
+    expect(n).toBe(4 * RADIAL + caps);
+    for (let j = 0; j < RADIAL; j++) expect(vtx(t, RADIAL + j)).toEqual(vtx(t, 2 * RADIAL + j));
+    const t2 = new TubeBuffer();
+    expect(t2.add([0, 0, 0, 1, 0, 0, 2, 0, 0], [RED, RED], [RED, RED], [r, r / 2], [r, r / 2])).toBe(4 * RADIAL + caps);
+  });
+
+  it("appends cords one after another into arrays that grow", () => {
+    const t = new TubeBuffer();
+    for (let k = 0; k < 200; k++) add(t, [k, 0, 0, k, 1, 0, k, 2, 1]);
+    expect(t.vertices).toBe(200 * (3 * RADIAL + caps));
+    expect(t.grew).toBe(true);
+    t.clear();
+    expect(t.vertices).toBe(0);
+    add(t, [0, 0, 0, 1, 1, 1]);
+    expect(t.grew).toBe(false);
+  });
+
+  it("draws nothing for a cord of one point", () => {
+    const t = new TubeBuffer();
+    expect(t.add([1, 2, 3], [], [], [], [])).toBe(0);
+    expect(t.add([1, 2, 3, 1, 2, 3], [RED], [RED], [r], [r])).toBe(0);
+  });
+});

@@ -95,6 +95,10 @@ export interface NodeInfo {
   z?: number;
   wound?: number;
   psi?: number | null;
+  /** A via's bend radius as the scene gives it (an edge or rim guide at
+   *  it), the cord's centre line's; null where it gives none (rung N.3,
+   *  `/api/nodes?bends=1`). */
+  bend_radius?: number | null;
 }
 
 export interface CableNodes {
@@ -168,8 +172,18 @@ export async function getRun(id: string): Promise<RunSummary> {
   return (await (await get(`/api/run?run=${q(id)}`)).json()) as RunSummary;
 }
 
-export async function getNodes(id: string): Promise<NodesAnswer> {
-  return (await (await get(`/api/nodes?run=${q(id)}`)).json()) as NodesAnswer;
+export async function getNodes(id: string, bends = false): Promise<NodesAnswer> {
+  return (await (await get(`/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}`)).json()) as NodesAnswer;
+}
+
+/** `/api/turns` for frames start .. start + count - 1 (rung N.3): each
+ *  wrap's theta and each drum's wound length a frame, from tendon.npz. */
+export function turnsUrl(id: string, start: number, count: number): string {
+  return `/api/turns?run=${q(id)}&start=${start}&count=${count}`;
+}
+
+export async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
+  return (await get(path, signal)).json();
 }
 
 export async function getEvents(id: string): Promise<RunEvent[]> {

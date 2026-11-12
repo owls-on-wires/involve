@@ -390,11 +390,17 @@ pub fn check(
 /// or the via inside the hole the guide rounds - the least of those found.
 /// An edge bends the cord's centre at its radius plus the cord's; a rim
 /// (a sharp exit) at the cord's own radius.
+///
+/// `x` is the via's point in its body's frame, `r` the cord's radius and
+/// `d` its diameter.  Public for the viewer (rung N.3 of the viewer
+/// batch): it rounds a drawn cord's corner at a via with this radius, the
+/// one the check judges, so the picture and the check never disagree.
+#[must_use]
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the geometry it computes (points, radii, coordinates as the formulas name them)"
 )]
-fn via_radius(scene: &Scene, body: &str, x: V3, r: f64, d: f64) -> Option<f64> {
+pub fn via_radius(scene: &Scene, body: &str, x: V3, r: f64, d: f64) -> Option<f64> {
     let b = scene.body(body)?;
     let mut best: Option<f64> = None;
     for g in &b.guides {

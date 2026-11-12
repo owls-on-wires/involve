@@ -186,8 +186,16 @@ function parseNpy(b: Buffer): NpyArray {
 /** A trajectory.npz, every member read. */
 export class Npz {
   readonly arrays = new Map<string, NpyArray>();
-  constructor(file: string) {
-    for (const [name, b] of unzip(fs.readFileSync(file))) this.arrays.set(name.replace(/\.npy$/, ""), parseNpy(b));
+  /** A .npz file, or with `member` the .npz of that name inside a zip
+   *  container (an .isim: rung N.3 reads a run's tendon.npz from one). */
+  constructor(file: string, member?: string) {
+    let buf = fs.readFileSync(file);
+    if (member !== undefined) {
+      const inner = unzip(buf).get(member);
+      if (!inner) throw new Error(`no ${member} in ${file}`);
+      buf = inner;
+    }
+    for (const [name, b] of unzip(buf)) this.arrays.set(name.replace(/\.npy$/, ""), parseNpy(b));
   }
   get(name: string): NpyArray {
     const a = this.arrays.get(name);
