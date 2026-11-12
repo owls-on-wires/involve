@@ -123,9 +123,12 @@ export function bodyTip(name: string, kind: string, hasMesh: boolean): { name: s
 }
 
 /** The grid's cell in the legend (F-5): a cell is a tenth of the model's
- *  size, so it changes from run to run and must be said.  `cell` in m. */
-export function gridText(cell: number): string {
-  if (!(cell > 0) || !Number.isFinite(cell)) return "";
+ *  size, so it changes from run to run and must be said.  `cell` in m.
+ *  Nothing while the grid is hidden (`shown`, Settings > Grid: the
+ *  closing walk-through, round 4, found the note describing a grid that
+ *  was not drawn). */
+export function gridText(cell: number, shown = true): string {
+  if (!shown || !(cell > 0) || !Number.isFinite(cell)) return "";
   return `Grid: one square is ${fmtCell(cell)} ${units().length} across.`;
 }
 

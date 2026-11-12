@@ -128,13 +128,19 @@ the body list, and if none came the menu goes back to the level drawn.
   residue (a drum at rest, a stop let go) is not shown as "-1.14e-21
   mN". An event's values are named and in the settings' units in its
   row (`src/events.ts`), and a click on the event or its mark writes it
-  under the track (until the frame moves away); a cord with a break
+  under the track (until the frame moves away); a depth the route
+  monitor gives as `inf` reads "over 4 cord radii (deep inside the
+  part)" (round 4); the events list takes the View panel's free height
+  (at least the 160 px it had; `src/layout.ts`, `eventListCap`); a cord with a break
   load gives its overload limit (break load over safety factor) in its
   row, and its tension's plot draws that limit, dashed, across it.
 - F-3, a body under the pointer: lit, its name and kind in the tooltip
   (a body with no mesh, drawn from the scene, says so) and its row in
   the list marked; a row hovered or focused lights its body; a cord
-  under the pointer is named first.
+  under the pointer is named first, unless it is the cord's end buried
+  in the body it is fixed to, deeper than the pick's reach
+  (`src/pick.ts`: the middle of a marker a cord's end sits in is the
+  body's, to hover and to click; the closing walk-through's round 4).
 - F-4, standard views: the buttons "along -X", "along -Y", "along -Z"
   look along each world axis at the home distance, the model fitted in
   the part of the window no panel covers (the view along gravity is
@@ -252,7 +258,7 @@ forwards `/api` to a running `involve serve` (port 8790, or
 ## Test
 
 ```
-npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube, the panels, keys, camera, address, clock, info words and retries, the read-out, the plot, the views and the triad, the walk-through's residue, detail counts and levels, event words, the plot's keys and the error hints
+npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube, the panels, keys, camera, address, clock, info words and retries, the read-out, the plot, the views and the triad, the walk-through's residue, detail counts and levels, event words, the plot's keys and the error hints, the pick between a cord and a body, the events list's height
 npm run e2e                  # @playwright/test: e2e/, against the binary's server
 ```
 
@@ -370,4 +376,14 @@ run opened by its address (the settings first, then the files, Bodies,
 View, the 3-D view, the timeline, the page's edge after the track);
 `?run=nope%2Fx.isim`'s hint, and an unreadable run after a good one
 leaving no detail, grid or plot of it. Screenshots in
-`../out/e2e/walk3/`.
+`../out/e2e/walk3/`. `e2e/walk4.spec.ts` holds round 4 on the shipped
+capstan and faults (run by the suite into its root) and the tackle
+fixture: the middle of each of the capstan's markers, where a cord's
+end is within the pick's reach, named and chosen as its body; the rope
+away from them still the rope, a click on it choosing nothing; every
+point of the tackle's falls drawn over a part still its cord; the
+faults run's six events whole in the list at 1400 x 860 with neither
+it nor the panel scrolling, the old 160 px and the panel scrolling at
+1400 x 560 with the section open, and at 360 px; the infinite depth in
+words in the row, its title, the mark and under the track. Screenshots
+in `../out/e2e/walk4/`.

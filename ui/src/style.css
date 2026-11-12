@@ -269,6 +269,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, .event-item:foc
 #legend .slack, #legend .stored { display: flex; align-items: center; gap: var(--sp-2); margin-top: 6px; font-size: var(--fs-sm); line-height: 1.35; }
 #legend .slack i, #legend .stored i { display: inline-block; width: 22px; height: 6px; border-radius: 3px; flex: none; }
 #legend .title { font-weight: 600; margin-top: var(--sp-2); }
+/* 160 px until the page has measured the View panel: main.ts then gives
+   the list the panel's free height (layout.ts, eventListCap; round 4) */
 #eventList { max-height: 160px; overflow-y: auto; font-size: var(--fs-sm); }
 .event-item {
   display: block; width: 100%; text-align: left; background: none; border: none; color: inherit; font: inherit; min-height: 0;

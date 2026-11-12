@@ -166,6 +166,17 @@ export interface HoverHit {
   tension: number | null;
   /** The cord stored on a drum. */
   stored: boolean;
+  /** The nearest point's depth along the camera's view direction, and
+   *  how far behind a body's surface the cord there is still within reach
+   *  (its drawn radius and HOVER_PIXELS at that depth), in display units
+   *  (pick.ts: a body in front of the cord by more takes the pointer
+   *  instead; round 4, item 1). */
+  depth: number;
+  reach: number;
+  /** The bodies (summary indices) the cord's ends on this segment are
+   *  fixed to: a span's "end" nodes; none for a wrap, via or drum, or a
+   *  cord drawn through its points (pick.ts). */
+  ends: number[];
 }
 
 export class Viewer {
@@ -192,6 +203,9 @@ export class Viewer {
   private segIndex = new Int32Array(0);
   private segEnds = new Float32Array(0);
   private segCount = 0;
+  // each cord's drawn radius (m) as last laid, for the pick's depth test
+  // (pick.ts)
+  private cordR0: number[] = [];
   // each cord's nodes (/api/nodes with bends), in the summary's cord
   // order, to lay it as the model has it; null: drawn through its points
   private ropeNodes: (NodeInfo[] | null)[] = [];
@@ -1307,6 +1321,7 @@ export class Viewer {
       const info = this.cableInfo[j];
       // a cord with no diameter in its scene gets the line only (r0 = 0)
       const r0 = cordRadius((info?.diameter ?? 0) / 2, this.pixelM, this.thickness);
+      this.cordR0[j] = r0;
       const S = r.kind.length;
       const cA: RGB[] = new Array(S);
       const cB: RGB[] = new Array(S);
@@ -1433,7 +1448,25 @@ export class Viewer {
     const ta = r.tA[segment]!;
     const tb = r.tB[segment]!;
     const T = this.routeOnly || !this.current || stored || !isFinite(ta) ? null : ta + (tb - ta) * at;
-    return { cable, segment, place, where: describePlace(place, this.ropeNodes[cable] ?? []), tension: T, stored };
+    // the nearest point's depth: its clip w, which for this perspective
+    // camera is its distance along the view direction (display units)
+    const o = 6 * hit;
+    const x = se[o]! + at * (se[o + 3]! - se[o]!);
+    const y = se[o + 1]! + at * (se[o + 4]! - se[o + 1]!);
+    const z = se[o + 2]! + at * (se[o + 5]! - se[o + 2]!);
+    const depth = e[3]! * x + e[7]! * y + e[11]! * z + e[15]!;
+    // a pixel's size at that depth: the projection maps a height 2 w /
+    // P[5] at depth w onto the view's H pixels
+    const pixel = (2 * depth) / (this.camera.projectionMatrix.elements[5]! * H);
+    const reach = (this.cordR0[cable] ?? 0) * this.root.scale.x + HOVER_PIXELS * pixel;
+    const nodes = this.ropeNodes[cable] ?? [];
+    const ends: number[] = [];
+    if (place.kind === "span")
+      for (const k of [place.from, place.to]) {
+        const n = nodes[k];
+        if (n?.type === "end" && n.body_index !== null) ends.push(n.body_index);
+      }
+    return { cable, segment, place, where: describePlace(place, nodes), tension: T, stored, depth, reach, ends };
   }
 
   /** The body under the pointer (rung N.6, F-3): the nearest visible
@@ -1441,6 +1474,13 @@ export class Viewer {
    *  section (a part cut away is not there to point at).  Lines (edges,
    *  outlines) are not hit: they are drawn on the surfaces that are. */
   pickBody(clientX: number, clientY: number): number | null {
+    return this.pickBodyHit(clientX, clientY)?.body ?? null;
+  }
+
+  /** pickBody's body and the depth of the point the ray meets it at,
+   *  along the view direction in display units (pick.ts compares it with
+   *  a cord's). */
+  pickBodyHit(clientX: number, clientY: number): { body: number; depth: number } | null {
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (!(rect.width > 0 && rect.height > 0)) return null;
     // the pixel in the canvas's normalised coordinates; the projection
@@ -1464,7 +1504,7 @@ export class Viewer {
     for (const h of this.ray.intersectObjects(targets, false)) {
       if (cut && this.clipPlane.distanceToPoint(h.point) < 0) continue;
       const i = owner.get(h.object);
-      if (i !== undefined) return i;
+      if (i !== undefined) return { body: i, depth: -h.point.clone().applyMatrix4(this.camera.matrixWorldInverse).z };
     }
     return null;
   }

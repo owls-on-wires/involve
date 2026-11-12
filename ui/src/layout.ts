@@ -121,3 +121,24 @@ export function relayout(narrow: boolean, current: OpenPanels, filesWide: boolea
   if (narrow) return { panels: startPanels(true, false), filesWide: current.files };
   return { panels: startPanels(false, filesWide), filesWide };
 }
+
+/** The events list's height cap before this round, kept as its floor
+ *  (style.css gives it until the page has measured the panel). */
+export const EVENT_LIST_MIN_PX = 160;
+
+/** The events list's height cap (the closing walk-through, round 4, item
+ *  2).  The list scrolls inside the View panel, and was capped at 160 px
+ *  whatever the panel had free: in the shipped faults run, at 1400 x 860,
+ *  its sixth event was cut in half (the scroll bar an overlay, unseen)
+ *  with about 180 px of the panel's height unused below it.  Now it takes
+ *  what the panel can give: its height now (`list`) plus the panel's
+ *  height limit (`limit`, its max-height, or its height where top and
+ *  bottom fix it) less the height the panel's content needs (`need`).
+ *  Where the panel is already full (a short window, the section's rows
+ *  open) the list keeps the old floor and the panel scrolls, as before.
+ *  The cap does not depend on the list's own height (a taller list adds
+ *  as much to `need`), so applying it settles at once. */
+export function eventListCap(list: number, limit: number, need: number, floor = EVENT_LIST_MIN_PX): number {
+  if (!(Number.isFinite(list) && Number.isFinite(limit) && Number.isFinite(need))) return floor;
+  return Math.max(floor, Math.floor(list + limit - need));
+}

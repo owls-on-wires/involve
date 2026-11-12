@@ -86,7 +86,12 @@ when it holds a comma or a quote).
   `level`, `region`, `reason` and `adjustment`;
 - `where`: the cord and the body, `cable/body` (or one of them);
 - `value`: the details as `key=value` pairs (`segment=0 tension=8.50428
-  limit=5`).
+  limit=5`). A `route_through_body` event's `depth` (and summary.md's
+  `deepest`) is `inf` when the span goes deeper into the part than the
+  check measures: it finds a sampled point's depth from the nearest face
+  within 4 cord radii, and a point with no face that near is more than 4
+  cord radii inside (the viewer reads it as "over 4 cord radii (deep
+  inside the part)").
 
 ```
 time,kind,where,value
@@ -99,7 +104,9 @@ time,kind,where,value
 The run in words: a title naming the scene file, then notes - the scene's
 path, the route checks made, the steps (and how many were halved), the
 Newton iterations and frames, the wall time, the energy balance, the
-deepest a route went through a part - then the events grouped by monitor.
+deepest a route went through a part (`inf mm`: more than 4 cord radii
+inside it, past what the check measures; see `events.csv`) - then the
+events grouped by monitor.
 A run that did not finish says why in a `stopped:` line (`stopped:
 interrupted at t = ...`, `--max-steps 523 reached`); a refused start says
 `refused to start` and lists what refused it. With the design check

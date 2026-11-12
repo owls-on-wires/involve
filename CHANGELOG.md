@@ -17,6 +17,19 @@ trajectory's meta and a packed container's manifest now name 1.1.0 as
 their writer (the five `examples/` packed again for it, nothing else in
 them changed).
 
+- **The closing walk-through, round 4** (rung N.7). The middle of a
+  body drawn as a marker is the body's, to hover and to click (a cord's
+  end sits at the marker's centre and won the pick, so clicking the
+  middle of the capstan's M1, as the README says to, chose nothing): a
+  cord's end buried in the body it is fixed to, deeper than the pick's
+  reach, gives the pointer to the body; anywhere else a cord in reach is
+  named first, as before. The events list
+  takes the View panel's free height (it was capped at 160 px and cut
+  the faults run's sixth event in half with the panel's space unused). A
+  depth the route monitor gives as `inf` reads "over 4 cord radii (deep
+  inside the part)"; summary.md's "deepest inf mm" is unchanged (an
+  output file) and `docs/outputs.md` and the README now say what it
+  means. With the grid hidden the legend no longer describes it.
 - **The closing walk-through, round 3** (rung N.7). The plot's min and
   max labels and its menu follow a change of units (after Lengths = in
   they kept the millimetres' numbers, "max 60.000 in", and the menu said

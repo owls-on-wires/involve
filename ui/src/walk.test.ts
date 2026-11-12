@@ -126,7 +126,11 @@ describe("an event's values in words (item 3)", () => {
   });
   it("a key it does not know, or a value that is not a finite number, as the file gives it", () => {
     expect(eventValueWords("ratio", 0.5)).toBe("ratio 0.50000");
-    expect(eventValueWords("depth", "inf")).toBe("depth inf");
+    // (an infinite depth is worded since round 4, item 3: walk4.test.ts;
+    // any other key's infinity, and a depth that is not a number, stay
+    // as the file gives them)
+    expect(eventValueWords("gap", "inf")).toBe("gap inf");
+    expect(eventValueWords("depth", "nan")).toBe("depth nan");
     expect(eventValueWords("inside", true)).toBe("inside true");
   });
   it("in the settings' units", () => {

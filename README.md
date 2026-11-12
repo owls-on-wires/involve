@@ -120,7 +120,11 @@ quantity over the run. Press Ctrl-C in the terminal to stop the server.
 - `./involve run examples/faults.iscene`, then view `examples/faults.isim`:
   a scene made to set off every monitor, so the events panel and the
   timeline have six events (a joint past its stop, a cord through a
-  wall, a cord over its strength twice, a fold, an unwrap).
+  wall, a cord over its strength twice, a fold, an unwrap). The cord
+  through the wall runs deep inside it: `summary.md` gives its depth
+  as `deepest inf mm` and the viewer as "over 4 cord radii (deep inside
+  the part)", more than the check measures
+  ([`docs/outputs.md`](docs/outputs.md), `events.csv`).
 - `./involve check examples/stop.iscene`: judges a scene without running
   it - the start checks, then the design check's table. Its one WARN
   (body B's density) is meant: the example carries it to show the table.

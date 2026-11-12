@@ -30,8 +30,29 @@ const FORCES = new Set(["tension", "limit"]);
 /** Keys whose value is a length (m). */
 const LENGTHS = new Set(["depth", "clearance", "gap", "wound", "s", "s_end", "deepest", "worst"]);
 
+/** Keys whose value is how deep a cord goes into a part (m), which the
+ *  route monitor gives as infinite past its reach (below). */
+const DEPTHS = new Set(["depth", "deepest", "worst"]);
+
+/** An infinite depth in words (the closing walk-through, round 4, item
+ *  3: "depth inf" was shown with nothing to say what it means).  The
+ *  route monitor (crates/monitors, route.rs) measures a span's depth in
+ *  a part from the nearest face within 4 cord radii of each point it
+ *  samples inside; a point with no face that near is deeper than the
+ *  check measures, and the file says `inf` (summary.md "deepest inf mm",
+ *  an output file, keeps its words: docs/outputs.md says what they mean).
+ *  The server sends the file's `inf` as the string it is (JSON has no
+ *  infinity); a number is taken as well. */
+export const DEEP_WORDS = "over 4 cord radii (deep inside the part)";
+
+function infinite(v: number | string | boolean | null): boolean {
+  if (typeof v === "number") return v === Infinity;
+  return typeof v === "string" && /^\+?(inf|infinity)$/i.test(v.trim());
+}
+
 /** One value in words: its key and its number in the viewer's units. */
 export function eventValueWords(key: string, v: number | string | boolean | null): string {
+  if (DEPTHS.has(key) && infinite(v)) return `${key} ${DEEP_WORDS}`;
   if (typeof v === "number" && Number.isFinite(v)) {
     if (FORCES.has(key)) return `${key} ${formatNewtons(v)}`;
     if (LENGTHS.has(key)) return `${key} ${fmtLength(v)}`;

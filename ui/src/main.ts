@@ -12,7 +12,8 @@ import { largestFree, triad, triadMarks, type Rect } from "./camera";
 import { clockNote } from "./clock";
 import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, shownLevel } from "./info";
 import { keyOwner, cameraKey, pageStep, timelineKey, wrapFocus } from "./keys";
-import { PANELS, isNarrow, placeCorner, placeTip, relayout, startPanels, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
+import { PANELS, eventListCap, isNarrow, placeCorner, placeTip, relayout, startPanels, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
+import { pickWinner } from "./pick";
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
 import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, type SettingId, type Settings, type Store } from "./settings";
@@ -444,6 +445,37 @@ function fillLegend(run: RunSummary, drums: boolean): void {
 }
 /** What the legend was last filled for (a theme or a unit changed: filled again). */
 let legendArgs: { run: RunSummary; drums: boolean } | null = null;
+
+/** The events list's height cap from the View panel as laid out now
+ *  (layout.ts, eventListCap).  Measured in the next frame, not in the
+ *  ResizeObserver's own callback: a size set there is a loop the browser
+ *  reports as an error. */
+let fitQueued = false;
+function queueFitEvents(): void {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => {
+    fitQueued = false;
+    fitEvents();
+  });
+}
+function fitEvents(): void {
+  const panel = $("controls");
+  const box = $("eventsBox");
+  const list = $("eventList");
+  if (panel.classList.contains("collapsed") || box.hidden) return;
+  const cs = getComputedStyle(panel);
+  const pr = panel.getBoundingClientRect();
+  // the panel's border box at most: its max-height (border-box, wide), or
+  // its height where its top and bottom are fixed (narrow: max-height none)
+  const max = parseFloat(cs.maxHeight);
+  const limit = Number.isFinite(max) ? max : pr.height;
+  // what its content needs: down to the events box's margin, unscrolled,
+  // and the panel's own padding and border below it
+  const need =
+    box.getBoundingClientRect().bottom + parseFloat(getComputedStyle(box).marginBottom) + panel.scrollTop - pr.top + parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth);
+  list.style.maxHeight = `${eventListCap(list.clientHeight, limit, need)}px`;
+}
 
 function fillEvents(): void {
   const list = $("eventList");
@@ -1266,7 +1298,7 @@ function renderTriad(): void {
     }
     svg.innerHTML = `<title>The world's axes as the camera sees them, and gravity (g)</title>${out}`;
   }
-  const g = S.error === null ? gridText(viewer.gridCell) : "";
+  const g = S.error === null ? gridText(viewer.gridCell, settings.grid === "on") : "";
   const note = $("gridNote");
   if (note.textContent !== g) note.textContent = g;
 }
@@ -1307,12 +1339,20 @@ let mouse: { x: number; y: number } | null = null;
 // shows what hover shows, until the next tap)
 let tapped = false;
 
-/** What is under the pointer: a cord within a few pixels (as before:
- *  cords are thin and drawn over the parts), else the body the pointer is
- *  on (rung N.6, F-3), else nothing. */
+/** What is under the pointer: a cord within a few pixels (cords are thin
+ *  and drawn over the parts) or the body the pointer is on (rung N.6,
+ *  F-3): the cord, unless it is the cord's end buried in its own body
+ *  (pick.ts: the middle of a marker a cord's end sits in is the body's;
+ *  round 4, item 1); else nothing. */
 function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; body: number | null } {
   const cord = viewer.pick(x, y);
-  return { cord, body: cord ? null : viewer.pickBody(x, y) };
+  // a cord with no end on the segment nearest the pointer (a wrap, a via,
+  // a drum, a cord drawn through its points) wins whatever is behind it:
+  // no ray is cast, so a cord's hover costs what it did before (the
+  // raycast is the pick's dear part on a large run: features.spec.ts)
+  if (cord && cord.ends.length === 0) return { cord, body: null };
+  const body = viewer.pickBodyHit(x, y);
+  return pickWinner(cord, body) === "cord" ? { cord, body: null } : { cord: null, body: body?.body ?? null };
 }
 
 function setViewHover(i: number | null): void {
@@ -2155,7 +2195,16 @@ function freeRect(): Rect {
   return largestFree(view.width, view.height, rects);
 }
 
-window.addEventListener("resize", () => layoutPanels());
+window.addEventListener("resize", () => {
+  layoutPanels();
+  queueFitEvents();
+});
+// the events list takes the View panel's free height (layout.ts,
+// eventListCap; round 4, item 2): measured again whenever the panel's
+// content changes size (a run's events, the section's rows, the text
+// size) and on a resize
+const controlsSizes = new ResizeObserver(() => queueFitEvents());
+controlsSizes.observe($("controlsBody"));
 const panelSizes = new ResizeObserver(() => queueFree());
 for (const id of ["brand", "files", "components", "controls", "timeline", "info"]) panelSizes.observe($(id));
 

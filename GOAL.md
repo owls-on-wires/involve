@@ -2259,3 +2259,136 @@ e2e not run: neither `vscode/` nor the theme handling changed. Gate
 every result ok, `every_v_response` and the golden digests ok), first
 time. The version stays 1.1.0 (CHANGELOG's 1.1.0 section gains
 these fixes); the tag is the owner's.
+
+### 2026-11-12 - the closing walk-through, round 4: what it found and what was done
+
+A fresh agent with the binary at 96e61b5, `involve-examples` and the
+READMEs alone walked every example and every part of the viewer a fourth
+time (`out/next/walk-4/`, 115 screenshots). Its three must-fix items are
+held by `e2e/walk4.spec.ts` (5 tests, on the shipped capstan and faults,
+run by the suite into its root as the README's first run does, and the
+tackle fixture) and `src/walk4.test.ts` (14 vitest tests); each failure
+was seen on the old binary in the walk-through's screenshots (07, 94,
+99), and the tests' own preconditions hold the case (a cord within the
+pick's reach of each marker's centre; the old list's 160 px cap):
+
+1. **The middle of a marker chose nothing.** A cord is picked within
+   HOVER_PIXELS (8) of its drawn centre line and always won over the
+   body under the pointer; a cord's end is fixed at its body's anchor,
+   which on a body drawn as a marker is the marker's centre, so the
+   middle of the shipped capstan's M1 was the rope's and a click there
+   (a click on a cord does nothing) chose nothing. Now (`src/pick.ts`,
+   `pickWinner`) the body wins where the cord's segment ends on that
+   body (a span's "end" node fixed to it) and the cord there lies behind
+   the body's surface under the pointer by more than the pick's reach
+   (the cord's drawn radius and 8 px at that depth: `viewer.ts` gives
+   the cord's depth, reach and ends with its hit, `pickBodyHit` the
+   body's depth); anywhere else the cord is named first, as before.
+   Measured: the walk-through's own steps (`involve view
+   examples/capstan.isim`, 1400 x 860) put M1's middle at (689.8, 557.5)
+   against its (689, 557); hovering there names M1 and a click reads
+   it, as at each marker of the capstan served in a folder; the rope
+   above the markers and on its wrap is still the rope and a click on it
+   chooses nothing; all 18 points of the tackle's falls drawn over a part
+   at frame 100 still name their cord. Two wider rules were tried first
+   and dropped, each on a test it broke (both runs of the gate are under
+   `out/next/W.4/`): "the pointer takes what it sees" (any body in front
+   of the cord by more than its radius) gave the tackle's falls, in
+   their sheaves' grooves behind the flanges, to the sheaves; with 8 px
+   of depth added it still gave `rope.spec.ts`'s close-up of the relay's
+   wrap ("on wrap 1 (Frame)", N.3) to the frame, and `app.spec.ts`'s r4
+   cords, seen through its parts at 35 % opacity, to the parts. A wrap, a
+   via and a drum are on their body by design and a cord there is what
+   the pointer is for; the rule is held to the cord's own buried end. A
+   marker drawn smaller than the reach (zoomed far out) stays the cord's
+   at its middle: zoom in, or click its name. A cord whose nearest
+   segment has no end (a wrap, a via, a drum, a cord drawn through its
+   points) wins without the ray being cast, so its hover costs what it
+   did (the raycast is the pick's dear part on r4: `features.spec.ts`'s
+   F-3 measure).
+2. **The events list's last row cut.** The list was capped at 160 px
+   whatever the View panel had free. It now takes the panel's free
+   height (`layout.ts`, `eventListCap`: its height now plus the panel's
+   limit less what its content needs, never under the old 160), measured
+   by `main.ts` in the frame after the panel's body changes size (a
+   ResizeObserver; set in the observer's own callback it would be a loop
+   the browser reports) and on a resize. The faults run at 1400 x 860:
+   the list 202 px for its six rows, cap 329, neither it nor the panel
+   scrolling (607 of 607 px). Where the panel is full (1400 x 560 with
+   the section's rows open) the list keeps 160 px and the panel scrolls,
+   as before; at 360 px the open panel is full too (list 160 of 202 px,
+   the panel 25 px over): the two scroll, as they did.
+3. **"depth inf".** The route monitor measures a span's depth in a part
+   from the nearest face within 4 cord radii of each point it samples
+   inside (`crates/monitors/src/route.rs`); a point with no face that
+   near is deeper than it measures and the file says `inf`. The viewer
+   now reads it as "depth over 4 cord radii (deep inside the part)" in
+   the row, its title, the mark and the line under the track (`events.ts`
+   `DEEP_WORDS`; the keys depth, deepest and worst, the server's string
+   `inf` or a number); any other key's infinity stays as the file gives
+   it. summary.md's "deepest inf mm" is an output file and keeps its
+   bytes; `docs/outputs.md` (events.csv and summary.md) and the README's
+   faults bullet now say what it means. One test moved, none loosened:
+   `walk.test.ts` held `depth inf` as shown as given; it now holds that
+   for another key (`gap inf`) and a depth that is not a number (`depth
+   nan`), the infinite depth's words being `walk4.test.ts`'s.
+
+Of the may-stand items, done as small and plainly right:
+
+- With Grid set to Hidden the legend no longer says "Grid: one square is
+  ... across" (`info.ts` `gridText` takes whether the grid is drawn;
+  held in `walk4.spec.ts` test 4 and `walk4.test.ts`).
+
+Left for the owner, each with its reason:
+
+- At 360 px body names cut ("Carriag...") beside the opacity slider's
+  full width, and the plot's trace over the "limit" label: a layout pass
+  at 360 px is not small (round 1's reason); each name's title carries it
+  whole on hover, the strip's range is the values' (ruled in round 1).
+- The section's controls move a line when its description grows while
+  the offset slider is in use: holding a line for words that are not
+  always there leaves a gap the rest of the time; a choice, not a fix.
+- Text cut short (the axis menu's "the view direction (take", the mesh
+  detail's "2,844 faces (ful" at Larger text, lbf scale labels wrapping
+  at the most digits): round 1's and round 3's reason (a layout pass at
+  130 % and at the extreme settings is not small); a menu opened shows
+  its options whole.
+- Dark theme: the top of the tension ramp is pale cream, near-peak cords
+  close to the stored swatch: the palettes were designed and measured at
+  N.7 (loaded, slack, stored and background at least 19.2 apart,
+  CIEDE2000); a new ramp is the owner's eye on a real screen.
+- The legend's low end is 0.1 % of the peak, not 0: the slack threshold,
+  as ruled at N.3 and N.4 (the slack swatch says so beside it).
+- The shipped faults scene's scattered set-ups at the home view: N.4's
+  item 12 (its run is a golden run).
+- A served folder of `involve-examples` lists each example three times
+  (the scene, the run and the unpacked scene its build leaves in `out/`):
+  the tree shows what is there; it is that project's layout.
+- Travel signs follow each slide's axis (a sinking load + in the shipped
+  capstan, - in the examples'): the read-out's coordinate is the joint's
+  own, as ruled at N.6 (F-1), and the README says so ("sinking reads as
+  positive").
+- About 3 s to the first frame and modest frame rates: SwiftShader.
+
+Measured at the gate (`out/next/W.4/`): golden and the 150 `v_reference`
+responses unchanged (no Rust changed); vitest 24 files, 242 tests (228
+before; `walk4.test.ts` adds 14); e2e 122 (117 before; `walk4.spec.ts`
+adds 5); `involve-examples` `python3 build.py` exit 0, no warning,
+pytest 88 passed, 1 skipped (it did not change). The VS Code
+extension's e2e not run: neither `vscode/` nor the theme handling
+changed. Three gate runs: the first (`gate1.log`) failed two e2e tests
+with the first, wider pick rule (item 1's account); the second, every
+step clean (e2e 122 passed, 1474 s); the third, after the raycast was
+skipped for a cord with no end, clean in fmt, clippy, the fast tier,
+the release build and e2e (122 passed) but, with the host's load at
+28-35 from outside this container (nothing of the gate's running
+between steps), one frozen response answered 503 (the server's
+RESPONSE_TIME, the mk2 drum's mesh at 50,000 faces) and vitest's
+5,000-run tree took 51.6 ms against its 50; both passed when run again
+(`ref5.log`: every result ok, `every_v_response` and the golden digests
+ok; `vitest5.log`: 242 passed; a run between them, `ref4.log`, had the
+descriptor test's timing fail under the same load). The same load put
+`features.spec.ts`'s F-3 pick on r4 at a median of 14.6 ms (its bound
+16; 2.3 ms in the first run). Gate 2040 s (the third run, loaded). The
+version stays 1.1.0 (CHANGELOG's 1.1.0 section gains these fixes); the
+tag is the owner's.
