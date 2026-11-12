@@ -197,6 +197,22 @@ export interface Readout {
   stops: { name: string; force: number }[];
 }
 
+/** Why a run's drive and stop forces are not shown (the read-out's line
+ *  when `bodyForces` gave none): a scene alone has no run; a run drawn
+ *  through its points (no cords' turns asked: a particle run) has them in
+ *  no file the viewer reads (its trajectory.npz holds `motor_torque`, but
+ *  the viewer reads that file's points, not its torques: the verifier of
+ *  N.6 part 2 found the old words, "in none of this run's files", untrue);
+ *  a turns or joints request the server refused or that failed says so,
+ *  with its message; else they are still coming. */
+export function forcesWhy(o: { scene: boolean; tendon: boolean; turnsError: string | null; jointsError: string | null }): string {
+  if (o.scene) return "a scene alone has no run";
+  if (!o.tendon) return "in no file the viewer reads (a particle run)";
+  if (o.turnsError) return `not read (${o.turnsError})`;
+  if (o.jointsError) return `not read (${o.jointsError})`;
+  return "not loaded yet";
+}
+
 /** The read-out of body `b` at a frame: `coord` its coordinate (SI) or
  *  null, `speed` its rate (SI) or null, `forces` from the run's joints or
  *  null for a run whose files hold none (`why` says which). */

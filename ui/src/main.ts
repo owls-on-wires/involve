@@ -22,7 +22,7 @@ import { planGlyphs } from "./glyphs";
 import { NO_LOAD_TEXT, SLACK_COLOUR, SLACK_FRACTION, STORED_COLOUR, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
 import { canCarry, clampOffset, defaultReference, describe, fmtMm, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
-import { bodyForces, coordinate, rate, readout, type JointBody, type Readout, type V3 } from "./readout";
+import { bodyForces, coordinate, forcesWhy, rate, readout, type JointBody, type Readout, type V3 } from "./readout";
 import { fmtValue, frameAtX, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, series, valueAt, xOfFrame, type Quantity } from "./plot";
 import { Viewer } from "./viewer";
 
@@ -305,12 +305,12 @@ function currentReadout(): Readout | null {
   const coord = ax ? at(S.frame) : null;
   const speed = ax ? rate(S.frame, ax.frames, at, (k) => ax.time(k)) : null;
   const meta = st?.jointsMeta ?? null;
-  const why =
-    run.kind !== "trajectory"
-      ? "a scene alone has no run"
-      : st?.turnsError
-        ? `not read (${st.turnsError})`
-        : "in none of this run's files (it has no tendon.npz: a particle run)";
+  const why = forcesWhy({
+    scene: run.kind !== "trajectory",
+    tendon: !!st?.turnsFor,
+    turnsError: st?.turnsError ?? null,
+    jointsError: st?.jointsError ?? null,
+  });
   const forces = meta ? bodyForces(b.name, meta, st?.frames[S.frame]?.joints) : null;
   return readout(b, coord, speed, forces, why);
 }
@@ -1564,6 +1564,7 @@ window.__involve = {
   view: () => ({ ...viewer.viewState, box: viewer.framingBox, free: freeRect() }),
   triad: () => ({ rot: viewer.cameraRotation(), svg: $("triad").innerHTML, rect: $("triad").getBoundingClientRect().toJSON(), grid: viewer.gridCell, gridText: $("gridNote").textContent }),
   jointsMeta: () => S.store?.jointsMeta ?? null,
+  turnsErrors: () => ({ turns: S.store?.turnsError ?? null, joints: S.store?.jointsError ?? null }),
 };
 
 // ---- the panels' layout (layout.ts; rung N.6a: U-1, U-2, U-14) ---------------

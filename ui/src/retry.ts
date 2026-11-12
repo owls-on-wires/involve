@@ -33,3 +33,13 @@ export function failureStatus(e: unknown): number | null {
   if (e instanceof TypeError) return null;
   return -1;
 }
+
+/** Whether a failed `/api/turns?...&joints=1` is asked again without the
+ *  joints (frames.ts): a 422, the server refusing the request.  The joints
+ *  are the likelier cause (a scene edited after its run: its stops or
+ *  bodies no longer the file's), and the turns alone may still read; if
+ *  the turns are what it refuses, the second ask says so as before.  Any
+ *  other failure is the chunk's, retried or not as `retryable` says. */
+export function turnsWithoutJoints(status: number | null): boolean {
+  return status === 422;
+}

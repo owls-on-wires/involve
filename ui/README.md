@@ -87,8 +87,10 @@ the body list, and if none came the menu goes back to the level drawn.
   its travel from frame 0 (a slide, mm) or angle (a hinge, deg), its
   speed (the neighbouring frames' difference), its drive's force or
   torque and the force at each of its stops (from `tendon.npz`, through
-  `/api/turns?joints=1`; a particle run says they are in none of its
-  files). The x button, or the name again, lets it go.
+  `/api/turns?joints=1`; a particle run says they are in no file the
+  viewer reads; a run whose file the server refuses the joints of, a
+  scene edited after its run, says they were not read, and its cords
+  are still laid from their turns). The x button, or the name again, lets it go.
 - F-2, a plot: the menu beside the speed plots one quantity over the
   run in a strip under the timeline (a cord's tension, the most along
   it; a body's travel, angle or speed; a drive; a stop's force), its

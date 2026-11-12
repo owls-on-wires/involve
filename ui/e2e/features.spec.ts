@@ -37,12 +37,16 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, startServer, type Server } from "./support";
+import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, startServer, unzip, type Server } from "./support";
 
 const SHOTS = path.join(OUT, "features");
 const RELAY = "0/relay.isim";
 const CW = "0/counterweight.isim";
 const CAPSTAN = "0/capstan.isim";
+/** The counterweight run unpacked into a folder with one stop taken out of
+ *  its scene (a scene edited after its run): the server refuses its joints
+ *  (422), never its turns. */
+const CW_EDITED = "0/cw_edited/trajectory.npz";
 const MK2 = "1/mk2_cycle/trajectory.npz";
 const R4 = "1/r4/trajectory.npz";
 const hasMk2 = fs.existsSync(path.join(SAMPLE_ROOT, "mk2_cycle", "tendon.npz"));
@@ -66,6 +70,14 @@ test.beforeAll(async () => {
     fs.copyFileSync(src, path.join(tmp, `${n}.iscene`));
     execFileSync(BINARY, ["run", path.join(tmp, `${n}.iscene`)], { stdio: "ignore" });
   }
+  const edited = path.join(tmp, "cw_edited");
+  for (const [name, b] of unzip(fs.readFileSync(path.join(tmp, "counterweight.isim")))) {
+    fs.mkdirSync(path.dirname(path.join(edited, name)), { recursive: true });
+    fs.writeFileSync(path.join(edited, name), b);
+  }
+  const doc = JSON.parse(fs.readFileSync(path.join(edited, "scene.json"), "utf8"));
+  doc.scenario.stops.pop();
+  fs.writeFileSync(path.join(edited, "scene.json"), JSON.stringify(doc, null, 2));
   server = await startServer(fs.existsSync(SAMPLE_ROOT) ? [tmp, SAMPLE_ROOT] : [tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -302,7 +314,7 @@ test("F-1 on the reference runs: mk2's drive and stops; r4's travel, and no forc
     await p.seek(peak);
     await p.shot("F1_mk2_B_landed");
 
-    // r4 is a particle run: travel from its frames, and the forces in none of its files
+    // r4 is a particle run: travel from its frames, and the forces in no file the viewer reads
     await p.open(R4, 0, false);
     const r4 = files(R4);
     expect(r4.tendon).toBeNull();
@@ -318,9 +330,56 @@ test("F-1 on the reference runs: mk2's drive and stops; r4's travel, and no forc
       expect(Math.abs(r.coordinate - e.coord)).toBeLessThanOrEqual(e.coordTol);
       expect(Math.abs(r.speed - e.speed)).toBeLessThanOrEqual(e.speedTol);
       expect(r.drive).toBeNull();
-      expect(r.lines.at(-1)).toBe("drive and stop forces: in none of this run's files (it has no tendon.npz: a particle run)");
+      expect(r.lines.at(-1)).toBe("drive and stop forces: in no file the viewer reads (a particle run)");
     }
     expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("F-1 on a scene edited after its run: the joints refused cost the forces alone, the cords still laid from their turns", async ({ browser }) => {
+  // The verifier of N.6 part 2: the app asked for the turns and the joints
+  // in one request, and the server's refusal of the joints (the file's
+  // stops no longer the scene's) lost the turns too, the pulley's wrap
+  // drawn as two chords.  Now the turns are asked again without them.
+  const p = await Page.make(browser);
+  try {
+    await p.open(CW);
+    const n = (await p.state()).frames as number;
+    const fs_ = [0, Math.floor(n / 2), n - 1];
+    const want = new Map<number, any>();
+    for (const f of fs_) want.set(f, await p.ev(`window.__involve.ropesAt(${f}, false)`));
+    await p.open(CW_EDITED);
+    expect(await p.ev("window.__involve.turnsErrors()")).toEqual({ turns: null, joints: expect.stringContaining("not the scene's joints") });
+    expect(await p.ev("window.__involve.jointsMeta()")).toBeNull();
+    for (const f of fs_) {
+      const got = await p.ev<any[]>(`window.__involve.ropesAt(${f}, false)`);
+      expect(got.length).toBeGreaterThan(0);
+      for (const r of got) {
+        expect(r.exact, `f${f}: laid from the turns`).toBe(true);
+        expect(r.kind, `f${f}: a wrap round the pulley`).toContain(1); // SEG_WRAP
+      }
+      // the same line the run drew before its scene was edited
+      expect(got.map((r) => r.points)).toEqual(want.get(f).map((r: any) => r.points));
+    }
+    const run = await p.ev<any>("window.__involve.viewer.bodies.map((b) => b.info)");
+    const car = run.findIndex((b: any) => b.name === "Car");
+    expect(car).toBeGreaterThanOrEqual(0);
+    await p.ev(`window.__involve.select(${car})`);
+    await p.seek(n - 1);
+    const r = await p.ev<any>("window.__involve.readout()");
+    const last = r.value.lines.at(-1) as string;
+    expect(last).toMatch(/^drive and stop forces: not read \(422 .*tendon\.npz: .*not the scene's joints .*\)$/);
+    expect(r.shown).toContain(last);
+    // its travel still read from the frames
+    expect(r.value.coordinate).not.toBeNull();
+    // the long line wraps inside a bounded panel, not across the window
+    const box = await p.page.locator("#info").boundingBox();
+    expect(box!.width).toBeLessThanOrEqual(440.5);
+    await p.shot("F1_edited_scene_cw");
+    // the only errors the page saw are the refused requests' own
+    expect(p.errors.filter((e) => !/status of 422/.test(e))).toEqual([]);
   } finally {
     await p.close();
   }

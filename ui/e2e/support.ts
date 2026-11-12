@@ -106,7 +106,7 @@ export interface NpyArray {
 
 /** The zip's members, inflated (stored and deflated members: what
  *  numpy.savez and savez_compressed write). */
-function unzip(buf: Buffer): Map<string, Buffer> {
+export function unzip(buf: Buffer): Map<string, Buffer> {
   // the end of central directory record: the last PK\x05\x06
   let eocd = buf.length - 22;
   while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;

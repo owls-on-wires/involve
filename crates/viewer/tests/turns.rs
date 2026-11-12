@@ -547,6 +547,25 @@ fn joints_are_the_files_columns() {
 }
 
 #[test]
+fn joints_above_zero_is_one() {
+    // `joints` is read as `bends` is (PROTOCOL.md): a whole number, any
+    // above 0 meaning 1, however large (the verifier of N.6 part 2 found
+    // the doc saying "0 or 1" against this behaviour; the doc was made
+    // true, and this pins it)
+    let app = App::new(&[smoke_t1()], None);
+    for id in run_ids(&app) {
+        let q = format!("run={}&start=1&count=7", enc(&id));
+        let one = app.handle("GET", "/api/turns", &format!("{q}&joints=1"));
+        assert_eq!(one.status, 200, "{id}");
+        for v in ["2", "99999999999999999999"] {
+            let other = app.handle("GET", "/api/turns", &format!("{q}&joints={v}"));
+            assert_eq!(other.status, 200, "{id}: joints={v}");
+            assert_eq!(other.body, one.body, "{id}: joints={v} is joints=1");
+        }
+    }
+}
+
+#[test]
 fn joints_refused_by_name_and_bounded() {
     let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "joints-refused");
     // the stop run with its stop taken out of the scene: the cords are the
@@ -591,6 +610,9 @@ fn joints_refused_by_name_and_bounded() {
     assert_eq!(s, 422, "a negative joints is a malformed parameter: {b}");
     let (s, b) = answer(&app, "/api/turns", &format!("run={id}&joints=x"));
     assert_eq!(s, 422, "{b}");
+    assert!(b.contains("joints"), "refused by name: {b}");
+    let (s, b) = answer(&app, "/api/turns", &format!("run={id}&joints="));
+    assert_eq!(s, 422, "an empty joints is not a whole number: {b}");
 }
 
 #[test]

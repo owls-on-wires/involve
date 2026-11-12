@@ -19,7 +19,14 @@
 // their points (the message kept in `turnsError`), never unshown.  The
 // same request carries the run's joints (`&joints=1`, rung N.6: each
 // moving body's drive and each stop's force, what the read-out and the
-// plot show); their names come once, in `jointsMeta`.
+// plot show); their names come once, in `jointsMeta`.  A server that
+// refuses the joints (a 422: the file's `dofs` or `stops` are not the
+// scene's joints, a scene edited after its run) refuses the whole answer,
+// so the chunk's turns are asked for again without them and every later
+// chunk asks without them: a joints refusal costs the forces alone, never
+// the cords' wraps (N.3's drawing; the verifier of N.6 part 2 found a
+// pulley's wrap lost to it).  The refusal is kept in `jointsError`, and
+// the read-out says the forces were not read.
 //
 // A chunk that fails because the server could not be reached or was busy
 // (no answer, a 502, 503, 504 or 429: retry.ts) is asked for again after
@@ -35,7 +42,7 @@ import { decodeChunk, type Frame } from "./decode";
 import { getBinary, framesUrl, getJson, turnsUrl } from "./api";
 import { parseTurns, type CordTurns } from "./rope";
 import { parseJoints, type FrameJoints, type JointsMeta } from "./readout";
-import { failureStatus, retryDelay, retryable } from "./retry";
+import { failureStatus, retryDelay, retryable, turnsWithoutJoints } from "./retry";
 
 // Chunks in flight at once: two keep the connection busy while one decodes,
 // without letting a scrub's chunk queue behind many others.
@@ -61,6 +68,10 @@ export class FrameStore {
   /** The run's joints as its tendon.npz names them (the first turns
    *  answer's), or null: not known yet, or a run with none. */
   jointsMeta: JointsMeta | null = null;
+  /** The server's refusal of the joints (the turns read without them),
+   *  or null; once set, no chunk asks for the joints again. */
+  jointsError: string | null = null;
+  private askJoints = true;
 
   constructor(
     readonly runId: string,
@@ -146,6 +157,28 @@ export class FrameStore {
     return this.failing.size;
   }
 
+  /** One chunk's turns, with the joints while the server has not refused
+   *  them; on a refusal of a joints request, the turns again without. */
+  private turnsAndJoints(start: number, count: number, names: string[]): Promise<{ turns: (CordTurns | null)[][]; joints: FrameJoints[] | null }> {
+    const plain = (): Promise<{ turns: (CordTurns | null)[][]; joints: null }> =>
+      getJson(turnsUrl(this.runId, start, count), this.abort.signal).then((j) => ({ turns: parseTurns(j, names), joints: null }));
+    if (!this.askJoints) return plain();
+    return getJson(turnsUrl(this.runId, start, count, true), this.abort.signal).then(
+      (j) => {
+        const jt = parseJoints(j);
+        if (jt && !this.jointsMeta) this.jointsMeta = jt.meta;
+        return { turns: parseTurns(j, names), joints: jt?.frames ?? null };
+      },
+      (e: unknown) => {
+        if (this.abort.signal.aborted || !turnsWithoutJoints(failureStatus(e))) throw e;
+        this.askJoints = false;
+        this.jointsError ??= e instanceof Error ? e.message : String(e);
+        console.warn(`joints refused, turns asked without them: ${this.jointsError}`);
+        return plain();
+      },
+    );
+  }
+
   private pump(): void {
     while (this.inFlight < PARALLEL && this.order.length && !this.abort.signal.aborted) {
       const c = this.order.shift()!;
@@ -156,12 +189,7 @@ export class FrameStore {
       const count = Math.min(this.chunkFrames, this.total - start);
       const names = this.turnsFor;
       const turns = names
-        ? getJson(turnsUrl(this.runId, start, count, true), this.abort.signal)
-            .then((j) => {
-              const jt = parseJoints(j);
-              if (jt && !this.jointsMeta) this.jointsMeta = jt.meta;
-              return { turns: parseTurns(j, names), joints: jt?.frames ?? null };
-            })
+        ? this.turnsAndJoints(start, count, names)
             .catch((e: unknown) => {
               if (this.abort.signal.aborted) throw e;
               this.turnsError = `turns ${start}..${start + count - 1}: ${e instanceof Error ? e.message : String(e)}`;

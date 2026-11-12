@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RETRY_FIRST_MS, RETRY_MAX_MS, failureStatus, retryDelay, retryable } from "./retry";
+import { RETRY_FIRST_MS, RETRY_MAX_MS, failureStatus, retryDelay, retryable, turnsWithoutJoints } from "./retry";
 
 // B-12: chunks that failed while the server was stopped were never asked
 // for again.
@@ -18,5 +18,12 @@ describe("retryable and retryDelay (B-12)", () => {
     expect(failureStatus({ status: 503 })).toBe(503);
     expect(failureStatus(new TypeError("Failed to fetch"))).toBeNull();
     expect(failureStatus(new Error("bad chunk"))).toBe(-1);
+  });
+});
+
+describe("turnsWithoutJoints (a joints refusal costs only the forces)", () => {
+  it("asks again without the joints on a 422 alone", () => {
+    expect(turnsWithoutJoints(422)).toBe(true);
+    for (const st of [null, -1, 400, 404, 416, 429, 500, 502, 503, 504]) expect(turnsWithoutJoints(st)).toBe(false);
   });
 });

@@ -98,7 +98,13 @@ button:hover { opacity: 0.8; }
 .event-item:hover { background: var(--control-border); }
 .event-item b { color: var(--event-color); font-weight: 600; }
 
-#info { left: calc(var(--files-w) + 20px); bottom: calc(var(--tl-space) + 10px); font-size: 11px; line-height: 1.5; }
+/* a bounded width, the words wrapped: a long read-out line (a refusal's
+   message) stretched it across the whole window at 1400 px, over the
+   lower model (the verifier of N.6 part 2); the narrow layout sets its own */
+#info {
+  left: calc(var(--files-w) + 20px); bottom: calc(var(--tl-space) + 10px); font-size: 11px; line-height: 1.5;
+  max-width: min(440px, calc(100vw - var(--files-w) - 60px)); box-sizing: border-box; overflow-wrap: anywhere;
+}
 /* B-10: never wider than the window less its margins, the words wrapped,
    so a long message neither runs off the sides nor pushes off the top */
 #status { left: 50%; top: 10px; transform: translateX(-50%); z-index: 12; max-width: min(640px, calc(100vw - 40px)); box-sizing: border-box; overflow-wrap: anywhere; }

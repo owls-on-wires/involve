@@ -1497,7 +1497,10 @@ ruling's smallest form; the new logic in pure modules with vitest
   150 frozen `v_reference` responses hold, the golden files do not
   move); the frame cap counts the joints' values with the turns'
   (mk2's cycle: 31 values a frame with joints). Refused by name (422):
-  `joints` other than 0 or 1, and a file whose `dofs` or `stops` are
+  a `joints` that is not a whole number 0 or more (any value above 0
+  means 1, as `bends` is read; first written here as "other than 0 or
+  1", which was not the code's behaviour: corrected after the
+  verifier, below), and a file whose `dofs` or `stops` are
   not the scene's joints in order (test: the stop run's file with its
   scene's stops removed). Bounded as every viewer read
   (`VIEW_FIELDS_MAX`), cached as the turns are. Fuzzed: the `npz`
@@ -1516,8 +1519,9 @@ ruling's smallest form; the new logic in pure modules with vitest
   its drive (N, or N m for a hinge) and each of its stops' forces
   from `tendon.npz`. Coordinate and speed come from the frames, for
   any run, as ruled; the forces only from the file. A particle run (no
-  `tendon.npz`) says "drive and stop forces: in none of this run's
-  files". Measured against the files (e2e): every coordinate within
+  `tendon.npz`) says "drive and stop forces: in no file the viewer
+  reads (a particle run)" (first worded "in none of this run's
+  files", untrue: corrected after the verifier, below). Measured against the files (e2e): every coordinate within
   the float32 frames' rounding of `trajectory.npz` and of `tendon.npz`
   `q`; every drive and stop force equal to the file's, number for
   number. The speed by difference against the solver's own `v`
@@ -1592,7 +1596,7 @@ ruling's smallest form; the new logic in pure modules with vitest
 
 | Feature | Closed by |
 |---|---|
-| F-1 | `readout.test.ts`; `turns.rs` tests above; e2e "F-1: a chosen body's travel or angle, speed, drive and stop forces are the run's files'" and "F-1 on the reference runs" |
+| F-1 | `readout.test.ts`; `turns.rs` tests above; e2e "F-1: a chosen body's travel or angle, speed, drive and stop forces are the run's files'", "F-1 on the reference runs" and (after the verifier) "F-1 on a scene edited after its run" |
 | F-2 | `plot.test.ts`; e2e "F-2: the plotted quantity is the run's files' ..." and "F-2 on the reference run" |
 | F-3 (U-9, U-20) | `info.test.ts` "bodyTip and gridText"; e2e "F-3: a body hovered is named and its row marked ..." and "F-3's pick on the largest run" |
 | F-4 | `camera.test.ts` "standardOffset (F-4)"; e2e "F-4: along -X, -Y, -Z ..." |
@@ -1606,9 +1610,61 @@ force; the viewer does not read `motor_torque` (one quantity for one
 joint kind in one mode; left out to keep one source for the forces).
 No solver output was added.
 
-Open: a tendon run whose scene has no cords asks no `/api/turns`, so
-its joints are not fetched (the app asks for joints with the turns;
-none of the examples or the reference set is such a run); on a touch
+Open: (a tendon run with no cords, first listed here, cannot exist:
+`involve run` refuses a tendon scene without "at least one cable", as
+the verifier found); on a touch
 screen the tooltip of a tap stays at the tap's point and is picked
 again as the frames change, so it can name the body that moves under
 it (as for cords since part 1); the speed's one-sided ends (above).
+
+### 2026-11-12 - N.6, part 2: the verifier's four items
+
+The verifier sent part 2 back on two required items and two small ones;
+each is closed here, nothing else changed.
+
+- **A joints refusal lost the cords' turns** (required; a regression
+  of N.3). The app asked for each chunk's turns and joints in one
+  request (`/api/turns?...&joints=1`), and the server answers a file
+  whose `meta.dofs` or `meta.stops` are not the scene's joints (a scene
+  edited after its run) with one 422 for the whole request, so the
+  turns went with the joints and a pulley's wrap was drawn as two
+  chords. Fixed in the app, the protocol as it was: on a 422 to a
+  joints request the chunk's turns are asked again without `joints`,
+  and every later chunk asks without it (`frames.ts`,
+  `turnsAndJoints`; the rule in `retry.ts`, `turnsWithoutJoints`: a
+  422 alone, vitest); the refusal is kept in the store's
+  `jointsError` and the read-out says "drive and stop forces: not
+  read (422 ...: meta.dofs and meta.stops are not the scene's joints
+  ...)". The other way, the server answering the turns and the joints
+  error apart, would have changed a `joints=1` answer's shape for one
+  case; the app's second request costs one round trip once a run.
+  Test: e2e "F-1 on a scene edited after its run" (the counterweight
+  run unpacked into a folder, one stop taken out of its scene): the
+  store holds no turns error and the joints refusal; at frames 0, the
+  middle and the last every cord is laid from its turns with a wrap
+  segment, its drawn points equal to the unedited run's, number for
+  number; the car's read-out ends with that line, shown. The browser's
+  own "status of 422" console lines are the only errors allowed there.
+- **PROTOCOL.md said "422 if `joints` is not 0 or 1"** (required). The
+  code reads `joints` as `bends`: any whole number above 0 means 1. The
+  doc now says so (the simplest fix the verifier named; the behaviour
+  matches `bends`, which shipped in N.3), and a new Rust test,
+  `joints_above_zero_is_one`, pins it: `joints=2` and `joints=99999999999999999999` answer byte for
+  byte as `joints=1` on every smoke run; `joints_refused_by_name_and_bounded`
+  now also refuses an empty `joints` and checks the refusal names it.
+- **The info panel stretched across the window** (small): a long line
+  (the refusal above) made it 1,340 px wide at 1400 px. The wide `#info`
+  now has `max-width: min(440px, 100vw - files width - 60px)` and wraps
+  (the narrow layout keeps its own); the new e2e test asserts the panel
+  at most 440 px wide with that line, and its screenshot
+  (`out/e2e/features/F1_edited_scene_cw.png`) was looked at: five
+  wrapped lines, clear of the model.
+- **The particle run's words were untrue** (small): its
+  `trajectory.npz` holds `motor_torque`, so "in none of this run's
+  files" was wrong. It now says "in no file the viewer reads (a
+  particle run)", PROTOCOL.md's wording; the words for every case are
+  one pure function, `readout.ts` `forcesWhy`, with vitest (a tendon
+  run whose joints have not come yet now says "not loaded yet" rather
+  than the particle words it borrowed before). ui/README.md and the e2e
+  string follow.
+

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bodyForces, coordinate, fmtDrive, fmtNumber, parseJoints, rate, readout, shownCoordinate, type JointBody, type JointsMeta } from "./readout";
+import { bodyForces, coordinate, fmtDrive, forcesWhy, fmtNumber, parseJoints, rate, readout, shownCoordinate, type JointBody, type JointsMeta } from "./readout";
 
 // A slide along a tilted axis whose scene pose is turned 90 deg about z,
 // its com off the frame's origin: the travel must be measured along the
@@ -123,5 +123,20 @@ describe("readout's words (F-1)", () => {
     expect(fmtDrive("hinge", 0.0123)).toBe("12.3 mN m");
     expect(shownCoordinate("hinge", Math.PI)).toBeCloseTo(180, 12);
     expect(shownCoordinate("slide", 0.5)).toBe(500);
+  });
+});
+
+describe("forcesWhy (F-1: why no forces are shown)", () => {
+  const base = { scene: false, tendon: true, turnsError: null, jointsError: null };
+  it("names each case in its own words", () => {
+    expect(forcesWhy({ ...base, scene: true })).toBe("a scene alone has no run");
+    expect(forcesWhy({ ...base, tendon: false })).toBe("in no file the viewer reads (a particle run)");
+    expect(forcesWhy({ ...base, jointsError: "422: meta.dofs and meta.stops are not the scene's joints" })).toBe(
+      "not read (422: meta.dofs and meta.stops are not the scene's joints)",
+    );
+    expect(forcesWhy(base)).toBe("not loaded yet");
+  });
+  it("puts a turns failure before a joints refusal (the turns are the whole answer)", () => {
+    expect(forcesWhy({ ...base, turnsError: "turns 0..9: down", jointsError: "j" })).toBe("not read (turns 0..9: down)");
   });
 });

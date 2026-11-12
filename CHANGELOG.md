@@ -21,8 +21,11 @@ GOAL.md holds the plan and the record of every decision.
   gravity are drawn in the view's corner as the camera turns, and the
   legend gives the grid's square. `/api/turns` takes `joints=1` for each
   moving body's drive and each stop's force from `tendon.npz` (without
-  it the answer is unchanged; the reader is bounded, refuses a file of
-  another scene's joints by name, and is fuzzed).
+  it the answer is unchanged; any value above 0 means 1, as for
+  `bends`; the reader is bounded, refuses a file of another scene's
+  joints by name, and is fuzzed). A run whose joints the server refuses
+  (a scene edited after its run) still has its cords laid from their
+  turns: only the forces are lost, and the read-out says so.
 - **The UI audit's findings acted on, part 1** (rung N.6 of the viewer
   batch). Keys go to the focused control (a slider its arrows, a box or a
   button Space), the 3-D view takes the focus by Tab and its keys orbit,
