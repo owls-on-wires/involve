@@ -185,7 +185,11 @@ load); `--decimate-jobs N` sets how many meshes are decimated at once
 (default half the cores). Ctrl-C or SIGTERM stops it gracefully: the
 requests received are answered (10 s at most), then exit 0; a second
 signal stops it at once (130). A run the server cannot read is shown
-as an error page in the app, with the server's reason.
+as an error page in the app, with the server's reason. A folder linked
+into a root (a symbolic link) is not listed: the server does not follow
+links to folders, and reads only files that lie under a root once links
+are resolved. Link the files themselves, or name the folder with another
+`--root`.
 
 ## One file per scene, one per run
 

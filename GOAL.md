@@ -1318,7 +1318,7 @@ read file by file, kept where right (the Rust of a-c, the pure modules
 `address`, `camera`, `clock`, `info`, `layout`, `retry`), rewritten
 where out of step (`keys.ts` against its own test) and wired here.
 
-- **Pure modules, vitest** (125 tests in 15 files, from 85 in 8):
+- **Pure modules, vitest** (126 tests in 15 files, from 85 in 8):
   `address.ts` (a frame from the address, the history's push or
   replace, the address's pace while playing), `keys.ts` (who takes a
   key: the focused control, the camera on the canvas, else the
@@ -1329,7 +1329,7 @@ where out of step (`keys.ts` against its own test) and wired here.
   `clock.ts`, `info.ts` (the info panel's, status line's and menu's
   words), `retry.ts` (which failures are asked again, and when).
   `main.ts` only wires them; `viewer.ts` applies the camera's.
-- **The e2e test** `ui/e2e/audit.spec.ts`, 22 tests, each named by its
+- **The e2e test** `ui/e2e/audit.spec.ts`, 23 tests, each named by its
   findings, the server's failures made by Playwright's request routing
   (nothing stopped). Screenshots in `out/e2e/audit/`, looked at: the
   narrow strips at 360, 420, 700 and 950 px, each panel open alone
@@ -1421,10 +1421,10 @@ place:
 | B-10 | e2e "B-10: the status line stays inside the window" (the audit's screenshot shows no clipping at 1400 px; the line is now bounded to the window at any width) |
 | B-11 | `address.test.ts` "addressDue"; e2e "B-11: the address follows playback" |
 | B-12 | `retry.test.ts`; e2e "B-12: frames and a mesh that failed while the server was away are asked for again" |
-| U-1 | `layout.test.ts`; e2e "U-1, U-14: a narrow window folds the panels to strips" |
+| U-1 | `layout.test.ts` (with "folds going narrow and, going wide, gives the files panel back as it was"); e2e "U-1, U-14: a narrow window folds the panels to strips" and "U-1: a trip through a narrow window gives the wide panels back" |
 | U-2 | `camera.test.ts` "largestFree and viewOffset"; e2e "U-2: the home view fits the model into the part ... no panel covers" |
 | U-3 | `camera.test.ts` "cordRadius"; e2e "U-3: at the home view a cord is at least three pixels wide" |
-| U-4 | `keys.test.ts`, `camera.test.ts` "orbit and pan"; e2e "U-4: the 3-D view takes the focus ..." |
+| U-4 | `keys.test.ts`, `camera.test.ts` "orbit and pan"; e2e "U-4: the 3-D view takes the focus ...", which reaches the canvas by Tab presses and asserts its tabIndex >= 0 (fails with tabIndex -1) |
 | U-5 | with B-2 |
 | U-6 | `layout.test.ts` "placeTip"; e2e "U-6: on a touch screen a tap on a cord ..." |
 | U-7 | `address.test.ts` "historyAction"; e2e "U-7, U-19: Back and Forward ..."; speed, cord width, detail and edges are N.7's remembered defaults; hidden bodies and the camera deferred (ruling) |
@@ -1438,12 +1438,12 @@ place:
 | U-15 | stands (owner, item 12); F-3's hover will name the groups |
 | U-16 | not a fault (ruling) |
 | U-17 | `clock.test.ts`; e2e "U-17: a scrub ahead of the loaded frames shows where it went" |
-| U-18 | deliberate: the server walks its roots without following links to folders (`crates/viewer/src/index.rs`, `walk`, as `os.walk`) and reads only files under a root once links are resolved (`paths.rs`); said in `ui/README.md` |
+| U-18 | deliberate: the server walks its roots without following links to folders (`crates/viewer/src/index.rs`, `walk`, as `os.walk`) and reads only files under a root once links are resolved (`paths.rs`); said in `ui/README.md` (files panel) and `README.md` (`involve serve`) |
 | U-19 | with U-7 |
 | U-20 | by F-3 (part 2), ruling |
 | P-1 | the tube built about 2-3x faster (above); the rest the renderer's (ruling) |
 | P-2 | the renderer's (ruling); orbiting lays no cord unless a pixel's size changes by 15 % (U-3) |
-| P-3 | opacity rebuilds the shader only when a body turns see-through or opaque (`viewer.ts`, `setBodyOpacity`); covered by B-2's test moving a body's opacity by key; the others recorded (ruling) |
+| P-3 | opacity rebuilds the shader only when a body turns see-through or opaque (`viewer.ts`, `setBodyOpacity`); e2e "B-2, U-5" counts the material's rebuilds over ten slider steps ([1, 0, 0, 0, 0, 0, 0, 1, 0, 1]; every step 1 with the old code) and the shader programs at 0.9 and 0.3; the others recorded (ruling) |
 | P-4 | with U-11; the decimation's own time deferred (ruling) |
 | P-5 | B-4 |
 | P-6 | with U-17 |
@@ -1454,6 +1454,24 @@ place:
 | d | `playback.test.ts` "lands an event below 0.1 s ..." |
 | e | `tree.test.ts`, `rope.test.ts`, `section.test.ts`, `section.spec.ts` names, PROTOCOL.md, `ui/README.md` |
 | f | deferred to the next goal |
+
+The verifier's first look sent part 1 back on three items, all fixed
+in its second commit, each test seen to fail with its fix reverted
+(the app and binary rebuilt): U-4's e2e focused the canvas from a
+script (`page.focus` focuses a tabIndex -1 element, so the test passed
+with the bug), now it Tabs to the canvas from the top of the page (with
+tabIndex -1: "Received: INPUT") and asserts the tabIndex; P-3 had no
+test of its own, now B-2's e2e counts the body material's `version`
+across ten opacity steps made in one script task (a draw between steps
+would count three's own two bumps a draw for a see-through two-sided
+material, its back-then-front passes; found while writing the test);
+U-18's sentence added to `README.md`'s `involve serve`. And two small:
+`relayout`'s doc comment was orphaned above `placeTip`, and the files
+panel's open state was lost on a trip through a narrow window (the
+fold overwrote the only record of it): `relayout` now keeps the wide
+state of the files panel (`filesWide`; a page started narrow takes the
+files panel's wide start, `FileTree.openWhenWide`), with a vitest and
+an e2e test.
 
 Open: the status line, when it carries a long message at 1400 px, lies
 over the bodies panel's title (it did before; now wrapped and bounded);

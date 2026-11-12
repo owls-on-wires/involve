@@ -44,7 +44,10 @@ wide (`NARROW_LAYOUT_PX`: a VS Code editor pane, a phone, a browser
 zoomed in) every panel starts as a strip - the files and the bodies
 down the left edge, the view controls at the right - and they open one
 at a time over the view; the timeline wraps, the clock on its own line,
-so nothing scrolls sideways and the time is always on screen. The home
+so nothing scrolls sideways and the time is always on screen. A window
+made narrow folds every panel; made wide again, the bodies and controls
+open and the files panel is as it was when the window was last wide
+(`relayout`). The home
 view fits the model into the largest part of the window no panel covers
 (the camera's picture centred there), again when a panel opens or folds
 if the camera has not been moved by hand. Keys go to what has the

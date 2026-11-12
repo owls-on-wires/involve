@@ -15,7 +15,9 @@ GOAL.md holds the plan and the record of every decision.
   named; event list items are buttons. In a window under 1000 px the
   panels fold to strips and open one at a time, the timeline wraps and
   the clock stays on screen; the bodies and view panels fold in a wide
-  window too. The home view fits the model into the part of the window
+  window too, and a trip through a narrow window gives the files panel
+  back as it was. `involve serve` says (README) that a folder linked
+  into a root is not listed. The home view fits the model into the part of the window
   no panel covers; the zoom is bounded both ways; a cord is never drawn
   under 3 px across at the orbit's centre. A tap on a cord shows its
   tooltip; controls are 32 px tall under a touch screen. The address

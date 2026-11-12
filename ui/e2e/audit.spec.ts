@@ -152,9 +152,49 @@ test("B-2, U-5: keys go to the focused control, the timeline's elsewhere", async
     expect(await frame()).toBe(100);
     // a body's opacity slider
     const op = p.page.locator("#bodyList .component-opacity").first();
+    // P-3: each needsUpdate on a material bumps its version and makes
+    // three re-pick (on a cache miss, compile) its shader program at the
+    // next draw; before the fix every step of the slider did it.  Now only
+    // a step that turns the body see-through or opaque may.  The steps are
+    // made in one script task, so no frame is drawn between them: three
+    // itself bumps a see-through two-sided material twice a draw (its
+    // back-then-front passes), which a step-by-step count would mistake
+    // for the slider's
+    const bumps: number[] = await p.page.evaluate(() => {
+      const el = document.querySelector<HTMLInputElement>("#bodyList .component-opacity")!;
+      const m = (window as any).__involve.viewer.bodies[0].material;
+      const out: number[] = [];
+      for (const v of [0.95, 0.9, 0.85, 0.6, 0.3, 0.05, 0.5, 1, 1, 0.9]) {
+        const before = m.version;
+        el.value = String(v);
+        el.dispatchEvent(new Event("input"));
+        out.push(m.version - before);
+      }
+      return out;
+    });
+    expect(bumps, "a rebuild only on 1 -> 0.95, 0.5 -> 1 and 1 -> 0.9").toEqual([1, 0, 0, 0, 0, 0, 0, 1, 0, 1]);
+    // and no new program from moving within see-through, once drawn
+    await p.drawn();
+    const programs: number = await p.page.evaluate("window.__involve.viewer.renderer.info.programs.length");
+    await p.page.evaluate(() => {
+      const el = document.querySelector<HTMLInputElement>("#bodyList .component-opacity")!;
+      el.value = "0.3";
+      el.dispatchEvent(new Event("input"));
+    });
+    await p.drawn();
+    expect(await p.page.evaluate("window.__involve.viewer.renderer.info.programs.length"), "no new shader program").toBe(programs);
+    // the slider by key, back to opaque
+    await p.page.evaluate(() => {
+      const el = document.querySelector<HTMLInputElement>("#bodyList .component-opacity")!;
+      el.value = "1";
+      el.dispatchEvent(new Event("input"));
+    });
     await op.focus();
     await p.page.keyboard.press("ArrowLeft");
     expect(Number(await op.inputValue())).toBeCloseTo(0.95, 9);
+    expect(await frame()).toBe(100);
+    await p.page.keyboard.press("End");
+    expect(Number(await op.inputValue())).toBe(1);
     expect(await frame()).toBe(100);
     // the section's turn (no number box: the keyboard is its only way)
     await p.page.evaluate("window.__involve.setSection({ mode: 'contains' })");
@@ -508,6 +548,35 @@ test("U-1, U-14: a narrow window folds the panels to strips; one opens at a time
   }
 });
 
+test("U-1: a trip through a narrow window gives the wide panels back, the files panel as it was", async ({ browser }) => {
+  // seen by N.6a's verifier: the files panel open at 1400 px came back
+  // folded after 600 px (the fold had overwritten its state)
+  const p = await Page.make(browser, { viewport: { width: 1400, height: 900 } });
+  try {
+    await p.open(RELAY, 0);
+    expect((await p.layout()).panels).toEqual({ files: true, bodies: true, controls: true });
+    await p.page.setViewportSize({ width: 600, height: 900 });
+    await p.page.waitForFunction("window.__involve.layout().narrow === true");
+    expect((await p.layout()).panels).toEqual({ files: false, bodies: false, controls: false });
+    // a panel opened while narrow is not what comes back
+    await p.page.evaluate("window.__involve.togglePanel('controls')");
+    await p.page.setViewportSize({ width: 1400, height: 900 });
+    await p.page.waitForFunction("window.__involve.layout().narrow === false");
+    expect((await p.layout()).panels).toEqual({ files: true, bodies: true, controls: true });
+    expect(await p.page.locator("#files").evaluate((e) => e.classList.contains("collapsed"))).toBe(false);
+    // folded wide by its button: folded again after the trip
+    await p.page.click("#filesToggle");
+    await p.page.setViewportSize({ width: 600, height: 900 });
+    await p.page.waitForFunction("window.__involve.layout().narrow === true");
+    await p.page.setViewportSize({ width: 1400, height: 900 });
+    await p.page.waitForFunction("window.__involve.layout().narrow === false");
+    expect((await p.layout()).panels).toEqual({ files: false, bodies: true, controls: true });
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
 test("U-2: the home view fits the model into the part of the window no panel covers", async ({ browser }) => {
   for (const [w, h] of [
     [1400, 900],
@@ -635,8 +704,20 @@ test("U-4: the 3-D view takes the focus and its keys move the camera; event item
     await p.open(FAULTS, 0);
     const cam = () => p.page.evaluate("window.__involve.layout().zoom");
     const pos = () => p.page.evaluate("window.__involve.viewer.camera.position.toArray()");
-    await p.page.focus("#view canvas");
-    expect(await p.page.evaluate("document.activeElement.tagName")).toBe("CANVAS");
+    // U-4's cause was a canvas with tabIndex -1: a script can focus it, a
+    // keyboard cannot.  So the view is reached the way a keyboard user
+    // reaches it, by Tab presses from the top of the page, never by
+    // page.focus (which focuses a tabIndex -1 element and so passed with
+    // the bug in place)
+    expect(await p.page.evaluate("document.querySelector('#view canvas').tabIndex")).toBeGreaterThanOrEqual(0);
+    await p.page.evaluate("document.activeElement && document.activeElement.blur()");
+    let presses = 0;
+    for (; presses < 80; presses++) {
+      if ((await p.page.evaluate("document.activeElement ? document.activeElement.tagName : ''")) === "CANVAS") break;
+      await p.page.keyboard.press("Tab");
+    }
+    expect(await p.page.evaluate("document.activeElement.tagName"), "the 3-D view is in the Tab order").toBe("CANVAS");
+    expect(presses).toBeGreaterThan(0);
     const p0: number[] = await pos();
     await p.page.keyboard.press("ArrowLeft");
     const p1: number[] = await pos();

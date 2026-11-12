@@ -153,6 +153,13 @@ export class FileTree {
     });
   }
 
+  /** Whether the panel would start open in a wide window (more than one
+   *  item, and not folded by a wide window's choice): what a page opened
+   *  narrow gives it on going wide (layout.ts, relayout). */
+  get openWhenWide(): boolean {
+    return this.items > 1 && !this.collapsedRemembered;
+  }
+
   get collapsed(): boolean {
     return this.els.panel.classList.contains("collapsed");
   }

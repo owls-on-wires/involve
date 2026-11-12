@@ -47,10 +47,6 @@ export function togglePanel(open: OpenPanels, id: PanelId, narrow: boolean): Ope
   return { files: false, bodies: false, controls: false, [id]: on };
 }
 
-/** The window crossing the width (a resize, a zoom, a pane dragged):
- *  narrow, everything folds (a panel left open over the view would cover
- *  it); wide, the bodies and controls open again and the files panel is
- *  as it was remembered. */
 /** Where the tooltip goes: below and right of the pointer (`x`, `y`) by
  *  `gap`, moved to its other side where it would leave the window (`W` x
  *  `H`), and never past the window's top left.  Seen on a phone (U-6): a
@@ -63,6 +59,17 @@ export function placeTip(x: number, y: number, w: number, h: number, W: number, 
   return { left: Math.max(0, Math.min(left, W - w)), top: Math.max(0, Math.min(top, H - h)) };
 }
 
-export function relayout(narrow: boolean, filesOpen: boolean): OpenPanels {
-  return startPanels(narrow, filesOpen);
+/** The window crossing the width (a resize, a zoom, a pane dragged).
+ *  Going narrow, everything folds (a panel left open over the view would
+ *  cover it), and the files panel's wide state is kept in `filesWide`;
+ *  going wide, the bodies and controls open again and the files panel
+ *  is as it was when the window was last wide.  Without the memory a
+ *  files panel open at 1400 px came back folded after a trip through
+ *  600 px: the fold had overwritten the only record of it.  A panel
+ *  opened while narrow is not remembered (as filetree.ts does not
+ *  remember a narrow window's strips).  Called only on a crossing:
+ *  `current` is the state on the side being left. */
+export function relayout(narrow: boolean, current: OpenPanels, filesWide: boolean): { panels: OpenPanels; filesWide: boolean } {
+  if (narrow) return { panels: startPanels(true, false), filesWide: current.files };
+  return { panels: startPanels(false, filesWide), filesWide };
 }

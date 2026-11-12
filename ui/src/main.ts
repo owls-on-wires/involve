@@ -1221,6 +1221,9 @@ const TOGGLE_WORDS: Record<PanelId, [string, string, string, string]> = {
 };
 let panels: OpenPanels = { files: true, bodies: true, controls: true };
 let narrow = false;
+/** The files panel's state when the window was last wide, kept through a
+ *  narrow spell (layout.ts, relayout). */
+let filesWide = true;
 
 /** The panels open or folded as `panels` says; the files panel through its
  *  own control (filetree.ts remembers it, wide). */
@@ -1251,7 +1254,12 @@ function layoutPanels(first = false): void {
   const n = isNarrow(window.innerWidth);
   if (!first && n === narrow) return queueFree();
   narrow = n;
-  panels = first ? startPanels(n, !files.collapsed) : relayout(n, !files.collapsed);
+  if (first) {
+    panels = startPanels(n, !files.collapsed);
+    filesWide = files.openWhenWide;
+  } else {
+    ({ panels, filesWide } = relayout(n, panels, filesWide));
+  }
   applyPanels();
 }
 

@@ -24,7 +24,19 @@ describe("the panels (U-1, U-14)", () => {
   it("starts folded when narrow, open when wide", () => {
     expect(startPanels(true, true)).toEqual({ files: false, bodies: false, controls: false });
     expect(startPanels(false, false)).toEqual({ files: false, bodies: true, controls: true });
-    expect(relayout(true, true)).toEqual({ files: false, bodies: false, controls: false });
+  });
+  it("folds going narrow and, going wide, gives the files panel back as it was", () => {
+    // the files panel open wide, through a narrow window, wide again
+    const wide = { files: true, bodies: true, controls: true };
+    const n = relayout(true, wide, false);
+    expect(n.panels).toEqual({ files: false, bodies: false, controls: false });
+    expect(n.filesWide).toBe(true);
+    // a panel opened while narrow is not what comes back
+    const w = relayout(false, togglePanel(n.panels, "controls", true), n.filesWide);
+    expect(w.panels).toEqual({ files: true, bodies: true, controls: true });
+    // folded wide, folded again after the trip
+    const n2 = relayout(true, { files: false, bodies: true, controls: false }, true);
+    expect(relayout(false, togglePanel(n2.panels, "files", true), n2.filesWide).panels).toEqual({ files: false, bodies: true, controls: true });
   });
   it("opens one at a time when narrow, each alone when wide", () => {
     let o = startPanels(true, false);
