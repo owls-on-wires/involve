@@ -1,0 +1,155 @@
+// Numbers in words (rung N.7, the settings' units and digits): lengths,
+// forces, torques and times as the viewer shows them.  Pure.  The
+// standard choices (mm, N with mN under 1 N, s with ms for a run under a
+// second, standard digits) give exactly the strings the viewer gave
+// before the settings existed, so a test that reads one is unchanged.
+//
+// The choice in force is one module value (`setUnits`), read by every
+// formatter that is not handed one: the read-out, the plot, the legend,
+// the section and the tree all format through here, and threading the
+// choice through each of their signatures would change every caller for
+// one value that changes only from the settings panel.
+
+export interface Units {
+  length: "mm" | "m" | "in";
+  force: "auto" | "N" | "lbf";
+  time: "auto" | "s" | "ms";
+  /** Digits more (+) or fewer (-) than the standard. */
+  lengthDigits: number;
+  forceDigits: number;
+  timeDigits: number;
+}
+
+export const STANDARD_UNITS: Readonly<Units> = { length: "mm", force: "auto", time: "auto", lengthDigits: 0, forceDigits: 0, timeDigits: 0 };
+
+let current: Units = { ...STANDARD_UNITS };
+
+export function setUnits(u: Units): void {
+  current = { ...u };
+}
+
+export function units(): Units {
+  return current;
+}
+
+/** Newtons in a pound-force (exact by definition: 0.45359237 kg x 9.80665). */
+export const N_PER_LBF = 4.4482216152605;
+/** Metres in an inch (exact). */
+export const M_PER_IN = 0.0254;
+
+const clampDigits = (d: number): number => Math.min(Math.max(Math.round(d), 0), 20);
+const sig = (d: number): number => Math.min(Math.max(Math.round(d), 1), 21);
+
+// ---- forces -----------------------------------------------------------------
+
+/** A force: three significant figures (and the setting's more or fewer);
+ *  "auto" in N with mN under 1 N, so a string pretension of 0.05 N does
+ *  not read "0.05". */
+export function fmtForce(v: number, u: Units = current): string {
+  if (!isFinite(v)) return "-";
+  const p = sig(3 + u.forceDigits);
+  if (u.force === "lbf") {
+    const x = v / N_PER_LBF;
+    return x === 0 ? "0 lbf" : `${x.toPrecision(p)} lbf`;
+  }
+  const a = Math.abs(v);
+  if (a === 0) return "0 N";
+  if (u.force === "auto" && a < 1) return `${(v * 1000).toPrecision(p)} mN`;
+  return `${v.toPrecision(p)} N`;
+}
+
+/** A torque (a hinge's drive): N m as forces are N (mN m under 1 N m),
+ *  or lbf in where forces are lbf. */
+export function fmtTorque(v: number, u: Units = current): string {
+  if (!Number.isFinite(v)) return "-";
+  const p = sig(3 + u.forceDigits);
+  if (u.force === "lbf") {
+    const x = v / N_PER_LBF / M_PER_IN;
+    return x === 0 ? "0 lbf in" : `${x.toPrecision(p)} lbf in`;
+  }
+  const a = Math.abs(v);
+  if (a === 0) return "0 N m";
+  if (u.force === "auto" && a < 1) return `${(v * 1000).toPrecision(p)} mN m`;
+  return `${v.toPrecision(p)} N m`;
+}
+
+/** The unit forces are shown in, for a label (a plot's menu): "auto"
+ *  says N, the unit of the scale. */
+export function forceUnitName(u: Units = current): string {
+  return u.force === "lbf" ? "lbf" : "N";
+}
+
+// ---- lengths ----------------------------------------------------------------
+
+/** A length unit's size in metres. */
+export function lengthScale(u: Units = current): number {
+  return u.length === "mm" ? 1e-3 : u.length === "in" ? M_PER_IN : 1;
+}
+
+/** A length in metres in the unit shown. */
+export function toLengthUnit(m: number, u: Units = current): number {
+  return m / lengthScale(u);
+}
+
+// The decimals a length is given for its size are the millimetre's (1
+// over 100 mm, 2 over 1 mm, 3 under): an inch is 25 mm, so one more; a
+// metre a thousand, so three more.
+const EXTRA_DECIMALS: Record<Units["length"], number> = { mm: 0, in: 1, m: 3 };
+
+/** A length's number in the unit shown (no unit): the section's box and
+ *  its words. */
+export function fmtLengthNumber(m: number, u: Units = current): string {
+  const x = toLengthUnit(m, u);
+  const a = Math.abs(x) * (lengthScale(u) / 1e-3); // its size in mm
+  const d = (a >= 100 ? 1 : a >= 1 ? 2 : 3) + EXTRA_DECIMALS[u.length] + u.lengthDigits;
+  return x.toFixed(clampDigits(d));
+}
+
+/** A length with its unit. */
+export function fmtLength(m: number, u: Units = current): string {
+  return `${fmtLengthNumber(m, u)} ${u.length}`;
+}
+
+/** A grid cell's size: whole millimetres over 100 mm, one decimal over 10,
+ *  three significant figures under (as the legend always said). */
+export function fmtCell(m: number, u: Units = current): string {
+  const x = toLengthUnit(m, u);
+  const a = Math.abs(x) * (lengthScale(u) / 1e-3);
+  const extra = EXTRA_DECIMALS[u.length] + u.lengthDigits;
+  if (a >= 100) return x.toFixed(clampDigits(0 + extra));
+  if (a >= 10) return x.toFixed(clampDigits(1 + extra));
+  return x.toPrecision(sig(3 + u.lengthDigits));
+}
+
+/** A number of the read-out and the plot (a travel, an angle, a speed):
+ *  about five significant figures, at least one decimal, so a joint
+ *  creeping by hundredths of a mm still reads and a stage at 1300 mm reads
+ *  to 0.1.  `digits` is the setting's more or fewer. */
+export function fmtNumber(v: number, digits = 0): string {
+  if (!Number.isFinite(v)) return "-";
+  const a = Math.abs(v);
+  if (a === 0) return "0";
+  if (a >= 1e6 || a < 1e-3) return v.toExponential(clampDigits(3 + digits));
+  const before = Math.floor(Math.log10(a)) + 1; // digits before the point
+  return v.toFixed(clampDigits(Math.max(1, 5 - before) + digits));
+}
+
+// ---- times ------------------------------------------------------------------
+
+/** Whether times are shown in ms: "auto" for a run shorter than a second
+ *  (most of them), else as chosen. */
+export function timeInMs(span: number, u: Units = current): boolean {
+  return u.time === "ms" || (u.time === "auto" && !(span >= 1));
+}
+
+/** A time on the clock, an event, the plot: 3 decimals in ms, 4 in s. */
+export function fmtTime(t: number, span: number, u: Units = current): string {
+  return timeInMs(span, u) ? `${(t * 1000).toFixed(clampDigits(3 + u.timeDigits))} ms` : `${t.toFixed(clampDigits(4 + u.timeDigits))} s`;
+}
+
+/** A duration in a list (the file tree): three significant figures,
+ *  trailing zeros dropped; "auto" in ms under a second. */
+export function fmtDuration(s: number, u: Units = current): string {
+  const p = sig(3 + u.timeDigits);
+  return timeInMs(s, u) ? `${Number((s * 1000).toPrecision(p))} ms` : `${Number(s.toPrecision(p))} s`;
+}

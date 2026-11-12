@@ -3,20 +3,58 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Involve Viewer</title>
+    <title>Involve</title>
     <link rel="icon" href="data:," />
   </head>
   <body>
+    <!-- The icons (rung N.7: the transport's glyph characters drew at a
+         different size and weight on every system), drawn with
+         currentColor so each theme's text colour is theirs. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <symbol id="i-first" viewBox="0 0 16 16"><path d="M3.5 3v10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/><path d="M13 3.6v8.8a.6.6 0 0 1-.92.5L5.6 8.5a.6.6 0 0 1 0-1l6.48-4.4A.6.6 0 0 1 13 3.6Z" fill="currentColor"/></symbol>
+        <symbol id="i-back" viewBox="0 0 16 16"><path d="M12.5 3v10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/><path d="M10 3.6v8.8a.6.6 0 0 1-.92.5L2.6 8.5a.6.6 0 0 1 0-1l6.48-4.4A.6.6 0 0 1 10 3.6Z" fill="currentColor"/></symbol>
+        <symbol id="i-play" viewBox="0 0 16 16"><path d="M4.5 2.9v10.2a.7.7 0 0 0 1.06.6l8.3-5.1a.7.7 0 0 0 0-1.2l-8.3-5.1a.7.7 0 0 0-1.06.6Z" fill="currentColor"/></symbol>
+        <symbol id="i-pause" viewBox="0 0 16 16"><rect x="3.5" y="2.5" width="3.2" height="11" rx=".8" fill="currentColor"/><rect x="9.3" y="2.5" width="3.2" height="11" rx=".8" fill="currentColor"/></symbol>
+        <symbol id="i-fwd" viewBox="0 0 16 16"><path d="M3.5 3v10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/><path d="M6 3.6v8.8a.6.6 0 0 0 .92.5l6.48-4.4a.6.6 0 0 0 0-1L6.92 3.1A.6.6 0 0 0 6 3.6Z" fill="currentColor"/></symbol>
+        <symbol id="i-last" viewBox="0 0 16 16"><path d="M12.5 3v10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/><path d="M3 3.6v8.8a.6.6 0 0 0 .92.5l6.48-4.4a.6.6 0 0 0 0-1L3.92 3.1A.6.6 0 0 0 3 3.6Z" fill="currentColor"/></symbol>
+        <symbol id="i-chevron" viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+        <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.46-3.54" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/><path d="M13.2 2.6v3.2H10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+        <symbol id="i-gear" viewBox="0 0 16 16"><path d="M6.9 1.5h2.2l.35 1.75 1.3.54 1.49-.99 1.56 1.56-.99 1.49.54 1.3 1.75.35v2.2l-1.75.35-.54 1.3.99 1.49-1.56 1.56-1.49-.99-1.3.54-.35 1.75H6.9l-.35-1.75-1.3-.54-1.49.99-1.56-1.56.99-1.49-.54-1.3L1.5 9.1V6.9l1.75-.35.54-1.3-.99-1.49 1.56-1.56 1.49.99 1.3-.54Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" fill="none"/><circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.3" fill="none"/></symbol>
+        <symbol id="i-close" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/></symbol>
+        <symbol id="i-reset" viewBox="0 0 16 16"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/><path d="M3 2.4v3h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+      </defs>
+    </svg>
+
     <div id="view"></div>
+
+    <!-- The app's name and the server's version (rung N.7: from
+         /api/status, never typed here), the commit in its title; and the
+         settings.  Plain text: clicking the name does nothing. -->
+    <header id="brand">
+      <span class="brand-name">Involve</span>
+      <span id="brandVersion" class="brand-version" title="the server's version"></span>
+      <button id="settingsOpen" class="icon-button" aria-label="Settings" title="Settings: theme, typeface, units, the controls' defaults" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg></button>
+    </header>
+
+    <section id="settings" class="panel" role="dialog" aria-labelledby="settingsTitle" hidden>
+      <div class="panel-head">
+        <h3 id="settingsTitle">Settings</h3>
+        <button id="settingsReset" title="every setting back to its default">Reset all</button>
+        <button id="settingsClose" class="icon-button" aria-label="Close the settings" title="close (Escape)"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div id="settingsBody" class="panel-body"></div>
+      <p id="settingsNote" class="hint" hidden>This browser keeps nothing for this page (storage is off): the settings hold until the page is closed.</p>
+    </section>
 
     <nav id="files" class="panel" aria-label="Files">
       <div class="files-head">
-        <button id="filesToggle" aria-controls="filesBody" aria-expanded="true" title="hide the files (to a strip)">&laquo;</button>
+        <button id="filesToggle" class="fold" aria-controls="filesBody" aria-expanded="true" aria-label="Files" title="hide the files (to a strip)"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
         <h3>Files</h3>
-        <button id="filesRefresh" title="read the server's list of runs and scenes again (the open run stays open)">refresh</button>
+        <button id="filesRefresh" title="read the server's list again (the open run stays open)"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span>Refresh</span></button>
       </div>
       <div id="filesBody">
-        <input id="treeFilter" type="search" placeholder="filter" spellcheck="false" aria-label="Filter the files" title="narrow the tree to the items whose path or id holds every word typed (Escape clears)" />
+        <input id="treeFilter" type="search" placeholder="Filter" spellcheck="false" aria-label="Filter the files" title="show only the items whose path holds every word typed (Escape clears)" />
         <div id="tree" aria-label="Runs and scenes"></div>
         <div id="treeNote" class="hint"></div>
       </div>
@@ -24,7 +62,7 @@
 
     <div id="components" class="panel" role="region" aria-label="Bodies and cables">
       <div class="panel-head">
-        <button id="componentsToggle" class="fold" aria-controls="componentsBody" aria-expanded="true" title="hide the bodies and cables (to a strip)">&laquo;</button>
+        <button id="componentsToggle" class="fold" aria-controls="componentsBody" aria-expanded="true" aria-label="Bodies and cables" title="hide the bodies and cables (to a strip)"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
         <h3>Bodies</h3>
       </div>
       <div id="componentsBody" class="panel-body">
@@ -36,7 +74,7 @@
 
     <div id="controls" class="panel" role="region" aria-label="View controls">
       <div class="panel-head">
-        <button id="controlsToggle" class="fold" aria-controls="controlsBody" aria-expanded="true" title="hide the view controls (to a strip)">&raquo;</button>
+        <button id="controlsToggle" class="fold" aria-controls="controlsBody" aria-expanded="true" aria-label="View controls" title="hide the view controls (to a strip)"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
         <h3>View</h3>
       </div>
       <div id="controlsBody" class="panel-body">
@@ -48,21 +86,21 @@
           <option value="normal">plane normal to an axis</option>
         </select>
       </div>
-      <div class="row clipOnly"><label for="clipRef">axis</label><select id="clipRef" title="what the plane is placed by: a world axis, a body's joint axis (through the body's own axis line), or the view direction as it is when chosen"></select></div>
+      <div class="row clipOnly"><label for="clipRef">axis</label><select id="clipRef" title="what places the plane: a world axis, a body's joint axis (the plane through the body's own axis line), or the view direction when chosen"></select></div>
       <div class="clipOnly hint" id="clipName"></div>
       <div class="clipOnly hint" id="clipDefault"></div>
-      <div class="row clipOnly" id="clipViewRow"><button id="clipView" title="take the camera's direction now as the axis">take the view direction again</button></div>
-      <div class="row clipOnly" id="clipAngleRow"><label for="clipAngle">turn</label><input id="clipAngle" type="range" min="0" max="180" step="1" value="0" title="the plane turned about the axis; 0 contains the body's own x (world x for a world axis)" /><span id="clipAngleVal" class="val"></span></div>
-      <div class="row clipOnly"><label for="clipOffset">move</label><input id="clipOffset" type="range" min="-1" max="1" step="any" value="0" title="along the plane's normal, over what is visible through the run" /><input id="clipOffsetMm" type="number" step="any" value="0" title="the offset in mm: type an exact one" /><span class="unit">mm</span></div>
+      <div class="row clipOnly" id="clipViewRow"><button id="clipView" title="take the camera's direction now as the axis">Take the view direction again</button></div>
+      <div class="row clipOnly" id="clipAngleRow"><label for="clipAngle">turn</label><input id="clipAngle" type="range" min="0" max="180" step="1" value="0" title="the plane turned about the axis; 0 holds the body's own x (world x for a world axis)" /><span id="clipAngleVal" class="val"></span></div>
+      <div class="row clipOnly"><label for="clipOffset">move</label><input id="clipOffset" type="range" min="-1" max="1" step="any" value="0" title="along the plane's normal, over what is visible through the run" /><input id="clipOffsetMm" type="number" step="any" value="0" aria-label="Offset" title="the offset: type an exact one" /><span id="clipOffsetUnit" class="unit">mm</span></div>
       <div class="row clipOnly checks">
-        <label id="clipCarriedLabel" title="the plane follows the reference body's pose each frame (otherwise it stays where the scene's start put it)"><input id="clipCarried" type="checkbox" /> carried by the body</label>
+        <label id="clipCarriedLabel" title="the plane follows the reference body each frame (otherwise it stays where the run's start put it)"><input id="clipCarried" type="checkbox" /> carried by the body</label>
         <label title="keep the other half"><input id="clipFlip" type="checkbox" /> flip</label>
-        <label title="cut the cords as well as the bodies"><input id="clipCords" type="checkbox" /> cut cords</label>
+        <label title="cut the cables as well as the bodies"><input id="clipCords" type="checkbox" /> cut cables</label>
       </div>
-      <div class="row"><label for="thickness">cable width</label><input id="thickness" aria-describedby="thicknessVal" title="the cords drawn wider: from their true size, never under a few pixels on screen" type="range" min="1" max="8" step="0.5" value="1" /><span id="thicknessVal" class="val"></span></div>
-      <div class="row"><label for="detail">mesh detail</label><select id="detail" title="faces a body is drawn with (the server decimates)"></select></div>
-      <label class="row"><input id="edges" type="checkbox" checked /> edges</label>
-      <button id="home">Reset view</button>
+      <div class="row"><label for="thickness">cable width</label><input id="thickness" aria-describedby="thicknessVal" title="the cables drawn wider: from their true size, never under a few pixels on screen" type="range" min="1" max="8" step="0.5" value="1" /><span id="thicknessVal" class="val"></span></div>
+      <div class="row"><label for="detail">mesh detail</label><select id="detail" title="how many faces each body is drawn with (the server simplifies the meshes)"></select></div>
+      <label class="row check-row"><input id="edges" type="checkbox" checked /> edges</label>
+      <button id="home" title="the model fitted into the view, from the front corner">Reset view</button>
       <div class="row views" role="group" aria-label="Standard views">
         <button id="viewX" title="look along -X of the world (the camera on the +X side), the model fitted into the view">along -X</button>
         <button id="viewY" title="look along -Y of the world (the camera on the +Y side), the model fitted into the view">along -Y</button>
@@ -77,13 +115,13 @@
     <div id="info" class="panel">
       <div id="infoText"></div>
       <div id="readout" hidden>
-        <div class="readout-head"><strong id="readoutTitle"></strong><button id="readoutClear" title="clear the selection" aria-label="clear the selected body">&times;</button></div>
+        <div class="readout-head"><strong id="readoutTitle"></strong><button id="readoutClear" class="icon-button" title="clear the selection" aria-label="clear the selected body"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
         <div id="readoutLines"></div>
       </div>
       <div id="readoutHint" class="hint">Click a body, or its name in the list, to read its joint.</div>
     </div>
     <svg id="triad" aria-hidden="true" width="88" height="88" viewBox="-44 -44 88 88"></svg>
-    <div id="status" class="panel" hidden></div>
+    <div id="status" class="panel" role="status" hidden><span id="statusText"></span><div id="progress" hidden><div id="progressBar"></div></div></div>
     <div id="runError" class="panel" role="alert" hidden>
       <h2>This run cannot be shown</h2>
       <p class="file" id="runErrorRun"></p>
@@ -95,16 +133,18 @@
 
     <div id="timeline" class="panel">
       <div class="buttons">
-        <button id="first" title="first frame (Home)">|&#9664;</button>
-        <button id="back" title="one frame back (Left arrow; Shift: 10)">&#9664;|</button>
-        <button id="play" title="play / pause (Space)">&#9654;</button>
-        <button id="fwd" title="one frame forward (Right arrow; Shift: 10)">|&#9654;</button>
-        <button id="last" title="last frame (End)">&#9654;|</button>
+        <div class="transport" role="group" aria-label="Playback">
+          <button id="first" aria-label="First frame" title="first frame (Home)"><svg class="icon" aria-hidden="true"><use href="#i-first"/></svg></button>
+          <button id="back" aria-label="One frame back" title="one frame back (Left arrow; Shift: 10)"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <button id="play" class="primary" aria-label="Play" title="play (Space)"><svg class="icon" aria-hidden="true"><use id="playIcon" href="#i-play"/></svg></button>
+          <button id="fwd" aria-label="One frame forward" title="one frame forward (Right arrow; Shift: 10)"><svg class="icon" aria-hidden="true"><use href="#i-fwd"/></svg></button>
+          <button id="last" aria-label="Last frame" title="last frame (End)"><svg class="icon" aria-hidden="true"><use href="#i-last"/></svg></button>
+        </div>
         <select id="speed" title="playback speed" aria-label="Playback speed"></select>
         <select id="plotQuantity" title="plot one quantity over the run, under the timeline" aria-label="Plot a quantity over the run"></select>
-        <span id="clock"></span>
+        <span id="clock" class="num"></span>
       </div>
-      <div id="track" title="click or drag to scrub">
+      <div id="track" title="click or drag to go to a frame">
         <div id="loaded"></div>
         <div id="eventMarks"></div>
         <div id="wanthead" hidden></div>

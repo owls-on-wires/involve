@@ -165,7 +165,7 @@ fn the_smoke_runs_are_the_references_bits() {
             }
         }
         // the one field the comparison above sets aside that this binary
-        // writes: the meta's stamp is its own version (rung V.9: 1.0.0)
+        // writes: the meta's stamp is its own version (rung V.9: 1.0.0; rung N.7: 1.1.0)
         assert_eq!(
             stamp(&out.join("trajectory.npz")),
             env!("CARGO_PKG_VERSION"),

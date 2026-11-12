@@ -18,6 +18,9 @@
 //   ISIM             the file, relative to WORKSPACE
 //   SHOT             where the screenshot goes (default: beside the file, .png)
 //   CHROMIUM_PATH    the browser (nixpkgs', as the app's e2e suite)
+//   EDITOR_THEME     the editor's colour theme, by name (default: the
+//                    editor's own default, a light one); the viewer must
+//                    open in its kind, light or dark (rung N.7)
 
 import { chromium, type Frame, type Page } from "@playwright/test";
 import * as cp from "child_process";
@@ -54,7 +57,11 @@ async function startEditor(): Promise<string> {
   fs.mkdirSync(path.join(data, "User"), { recursive: true });
   fs.writeFileSync(
     path.join(data, "User", "settings.json"),
-    JSON.stringify({ "security.workspace.trust.enabled": false, "workbench.startupEditor": "none" }),
+    JSON.stringify({
+      "security.workspace.trust.enabled": false,
+      "workbench.startupEditor": "none",
+      ...(process.env.EDITOR_THEME ? { "workbench.colorTheme": process.env.EDITOR_THEME } : {}),
+    }),
   );
   // only this extension, linked from where it is installed: the editor's
   // other extensions are not under test, and some act on the machine (a
@@ -191,6 +198,13 @@ async function main(): Promise<void> {
   }
   console.log(`viewer state: ${JSON.stringify(state)}`);
   if (!String(state.run ?? "").endsWith(parts[parts.length - 1]!)) fail(`the viewer opened ${state.run}`);
+  // rung N.7: the viewer in the editor's theme (the workbench's classes:
+  // vs light, vs-dark dark, hc-light and hc-black high contrast)
+  const workbench = await page.evaluate(() => document.querySelector(".monaco-workbench")?.className ?? "");
+  const editorTheme = /\b(vs|hc-light)\b/.test(workbench) && !/\bvs-dark\b/.test(workbench) ? "light" : "dark";
+  const viewerTheme = await frame.evaluate("document.documentElement.dataset.theme");
+  console.log(`themes: the editor's ${editorTheme}, the viewer's ${viewerTheme}`);
+  if (viewerTheme !== editorTheme) fail(`the viewer is ${viewerTheme} in a ${editorTheme} editor`);
   if (Number(state.frames) > 0) await frame.evaluate(`window.__involve.seek(${Math.floor(Number(state.frames) / 2)})`);
   await page.waitForTimeout(1500);
   await page.setViewportSize({ width: 1600, height: 1000 });

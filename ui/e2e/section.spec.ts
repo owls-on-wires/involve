@@ -33,7 +33,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, SAMPLE_ROOT, sampleId, samplesPresent, startServer, type Server } from "./support";
+import { BINARY, OUT, REPO, SAMPLE_ROOT, sampleId, samplesPresent, startServer, type Server, shoot } from "./support";
 
 type V3 = [number, number, number];
 const SHOTS = path.join(OUT, "section");
@@ -298,7 +298,7 @@ async function cutsSomething(p: Page, distance: number, label: string): Promise<
   console.log(`${label}: ${Math.round(took)} pixels taken away, ${Math.round(left)} left`);
   expect(took, `${label}: the plane took something away`).toBeGreaterThan(SLIVER);
   expect(left, `${label}: the plane left something`).toBeGreaterThan(SLIVER);
-  await p.page.screenshot({ path: path.join(SHOTS, `${label.replace(/-/g, "minus ").replace(/[^A-Za-z0-9]+/g, "_")}.png`) });
+  await shoot(p.page, path.join(SHOTS, `${label.replace(/-/g, "minus ").replace(/[^A-Za-z0-9]+/g, "_")}.png`));
 }
 
 const bodyOf = (name: string): any => scene.bodies.find((b: any) => b.name === name);
@@ -317,7 +317,7 @@ test("the fixture offers every axis, and says why its default is world Z", async
     expect(on.controls.defaultText).toBe("Default axis: world Z (up), as its slides do not share one axis.");
     expect(on.controls.name).toBe("The plane: containing world Z.");
     expect(on.controls.ref).toBe("world:2");
-    await p.page.screenshot({ path: path.join(SHOTS, "relay_default_contains.png") });
+    await shoot(p.page, path.join(SHOTS, "relay_default_contains.png"));
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
@@ -370,7 +370,7 @@ test("each reference cuts where it says, on the fixture", async ({ browser }) =>
       await p.drawn();
       // the sign kept in the name ("-" as "minus"): normal to +x and to -x
       // were one file, the second over the first (N.6)
-      await p.page.screenshot({ path: path.join(SHOTS, `relay_${label.replace(/-/g, "minus ").replace(/[^A-Za-z]+/g, "_")}.png`) });
+      await shoot(p.page, path.join(SHOTS, `relay_${label.replace(/-/g, "minus ").replace(/[^A-Za-z]+/g, "_")}.png`));
     }
     // the view direction: taken when chosen, the plane normal to it
     await p.page.evaluate("window.__involve.viewer.home()");
@@ -416,7 +416,7 @@ test("a plane carried by the crank stays on it through the run", async ({ browse
       cutsWhereItSays(`carried by the crank, frame ${f}`, e);
       await p.page.evaluate("window.__involve.viewer.home()");
       await p.show("all", 5, 3);
-      await p.page.screenshot({ path: path.join(SHOTS, `relay_carried_by_crank_f${f}.png`) });
+      await shoot(p.page, path.join(SHOTS, `relay_carried_by_crank_f${f}.png`));
       await p.show([BODY.Crank], 5, 3);
     }
     // fixed, at the last frame it is where the scene put it: the crank has
@@ -447,7 +447,7 @@ test("the hinge-only variant offers no slide and defaults to a world axis", asyn
     cutsWhereItSays("hinge-only, containing world Z", e);
     await p.page.evaluate("window.__involve.viewer.home()");
     await p.drawn();
-    await p.page.screenshot({ path: path.join(SHOTS, "hinge-only_default.png") });
+    await shoot(p.page, path.join(SHOTS, "hinge-only_default.png"));
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
@@ -503,8 +503,8 @@ test("the section's settings survive a change of frame and of mesh detail; cords
     expect(after.settings).toEqual(before);
     expect(after.cordsCut).toBe(true);
     expect(after.controls).toMatchObject({ mode: "contains", ref: `body:${BODY.Crank}`, turn: 30, offsetMm: "4.00", carried: true, flip: true, cords: true });
-    expect(after.controls.name).toBe("The plane: containing Crank's axis, turned 30 deg, moved +4.00 mm, the other half kept, carried by Crank, cords cut too.");
-    await p.page.screenshot({ path: path.join(SHOTS, "relay_settings_after_detail.png") });
+    expect(after.controls.name).toBe("The plane: containing Crank's axis, turned 30 deg, moved +4.00 mm, the other half kept, carried by Crank, cables cut too.");
+    await shoot(p.page, path.join(SHOTS, "relay_settings_after_detail.png"));
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
@@ -533,11 +533,11 @@ test("r4: the default cut is the first cut, and the slider stays inside the part
     console.log(`r4: the default plane is ${gap.toExponential(3)} m from the first cut's`);
     expect(gap).toBeLessThan(1e-6);
     await p.snap("default");
-    await p.page.screenshot({ path: path.join(SHOTS, "r4_default_contains.png") });
+    await shoot(p.page, path.join(SHOTS, "r4_default_contains.png"));
     await p.page.evaluate((pl) => (window as any).__involve.overridePlane(pl), old);
     await p.drawn();
     await p.snap("first");
-    await p.page.screenshot({ path: path.join(SHOTS, "r4_first_cut.png") });
+    await shoot(p.page, path.join(SHOTS, "r4_first_cut.png"));
     await p.page.evaluate("window.__involve.overridePlane(null)");
     await p.drawn();
     const cmp = await p.sides("default", "first", { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 });

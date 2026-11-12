@@ -21,7 +21,7 @@ folders open and shut (a click on the name of a plain folder, or its
 arrow), and which are open is remembered in the browser (`localStorage`;
 roots start open, folders shut); the filter narrows the tree to the
 items whose path or id holds every word typed, and their folders
-(Escape clears it); "refresh" asks for the list again (the server walks
+(Escape clears it); "Refresh" asks for the list again (the server walks
 its roots for every `/api/runs`) and keeps the open run as it is. From
 the keyboard: Tab reaches the tree (one row takes the focus), Up and
 Down move, Right opens a folder or steps in, Left shuts it or steps
@@ -153,13 +153,46 @@ the body (it follows the body's pose each frame); a world or view plane
 goes through the centre of what is visible. "move" spans the visible
 bodies' extent along the plane's normal over the run, less 2 % at each
 end so that its whole travel cuts something, in mm, with a box for an
-exact offset; "flip" keeps the other half; "cut cords" cuts the cords as
+exact offset; "flip" keeps the other half; "cut cables" cuts the cords as
 well (by default only the bodies are cut: the cords inside them are what
 a cut is for). The panel names the plane by what defines it and gives
 the default's reason: the slides' axis when every sliding body shares one
 (a telescoping part opens cut lengthwise, as before), else world up. The
 settings stay through a change of frame or mesh detail; opening another
 run takes its own default axis.
+
+**The title, themes, settings and motion** (rung N.7; `src/settings.ts`,
+`src/theme.ts`, `src/units.ts`, `src/motion.ts`). "Involve" at the top
+left with the server's version beside it (`/api/status`'s `involve`,
+never a number in the app) and its commit on hover; the page's title is
+the open run's name. Two themes, each with its own palette for the page
+and the 3-D view (background, grid, edges, the tension ramp, the slack
+and the stored colours; `PALETTES`): the dark one is the viewer's
+colours as they were; the light one is chosen for white, its ramp
+darker toward the peak. `theme.test.ts` holds every pair of the
+palette's cord colours at least 20 apart in CIEDE2000, and
+`e2e/polish.spec.ts` measures the pixels drawn: a loaded, a slack and a
+stored cord and the background at least 10 apart, the legend's swatches
+20. The gear by the title opens the settings: theme (System follows the
+system's choice; in the VS Code editor it is the editor's, passed in the
+address as `&theme=light|dark`), typeface, text size, numbers in
+even-width or monospaced figures, motion; the unit and digits of
+lengths (mm, m, in), forces (N with mN under 1 N, N, lbf; a hinge's
+torque in N m or lbf in) and times (s with ms for a run under a second,
+s, ms); the speed, cable width, mesh detail and edges a run opens with;
+the up axis (against gravity or a world axis) and the grid. Each has
+its reset, and "Reset all" resets them together; they are kept in the
+browser (`localStorage`, key `involve.settings`, only what differs
+from the default) and read back on the next visit. Where the browser
+refuses storage (a private window, a sandboxed frame) they hold for the
+page's life and the panel says so. Escape closes the panel. Motion: the
+panels and tree folders come in over a short transition, the camera
+eases to a reset or a standard view (`EASE_MS`, 320 ms; the view is
+decided at the click, so a step, a seek or a second click is never kept
+waiting, and a drag or a key takes the camera at once), a mesh load
+shows a progress bar under the status line. Under reduced motion (the
+system's choice or the setting) none of it moves; the simulation is
+never smoothed in either: a frame is shown as computed.
 
 TypeScript, Vite and three.js (0.160.0), no framework. The server's API
 and the binary frame and mesh formats (`IVF1`, `IVM1`) are in

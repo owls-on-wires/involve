@@ -30,7 +30,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
 
 const SHOTS = path.join(OUT, "tree");
 
@@ -172,7 +172,7 @@ class Page {
   }
 }
 
-const shot = (p: Page, name: string): Promise<Buffer> => p.page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+const shot = (p: Page, name: string): Promise<Buffer> => shoot(p.page, path.join(SHOTS, `${name}.png`));
 
 test("the tree shows the root as it is on disk, and each item opens or shows its error", async ({ browser }) => {
   const p = await Page.make(browser);
@@ -208,11 +208,23 @@ test("the tree shows the root as it is on disk, and each item opens or shows its
     const reason = listing.runs.find((r) => r.id === ID.broken)!.error!;
     expect(reason).toBeTruthy();
     expect(byId(ID.broken).title).toContain(reason);
-    const look = await p.page.evaluate((id) => {
-      const row = [...document.querySelectorAll<HTMLElement>("#tree [role=treeitem]")].find((r) => r.dataset.id === id)!;
-      return { opacity: Number(getComputedStyle(row).opacity), title: row.title };
-    }, ID.broken);
-    expect(look.opacity).toBeLessThan(1);
+    // greyed: from rung N.7 by a muted colour (and struck through) rather
+    // than a fade, so its words keep AA contrast; either way it reads
+    // fainter than a readable row: its colour nearer the panel's
+    const look = await p.page.evaluate(([id, ok]) => {
+      const rows = [...document.querySelectorAll<HTMLElement>("#tree [role=treeitem]")];
+      const row = rows.find((r) => r.dataset.id === id)!;
+      const good = rows.find((r) => r.dataset.id === ok)!;
+      const rgb = (c: string) => c.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+      const lum = (c: string) => rgb(c).reduce((a, v) => a + v, 0) / 3;
+      const bg = lum(getComputedStyle(document.querySelector("#files")!).backgroundColor);
+      const fade = Number(getComputedStyle(row).opacity);
+      return {
+        fainter: fade < 1 || Math.abs(lum(getComputedStyle(row).color) - bg) < Math.abs(lum(getComputedStyle(good).color) - bg),
+        title: row.title,
+      };
+    }, [ID.broken, ID.odd] as const);
+    expect(look.fainter).toBe(true);
     expect(look.title).toContain(reason);
     await shot(p, "tree_all_open");
 
@@ -428,11 +440,11 @@ test("one item: the panel starts collapsed to its strip, and opens", async ({ br
     // the bodies list starts after the strip
     const left = await page.locator("#components").evaluate((e) => e.getBoundingClientRect().left);
     expect(left).toBeLessThan(70);
-    await page.screenshot({ path: path.join(SHOTS, "single_collapsed.png") });
+    await shoot(page, path.join(SHOTS, "single_collapsed.png"));
     await page.locator("#filesToggle").click();
     t = (await page.evaluate("window.__involve.tree()")) as TreeInfo;
     expect(t.collapsed).toBe(false);
-    await page.screenshot({ path: path.join(SHOTS, "single_opened.png") });
+    await shoot(page, path.join(SHOTS, "single_opened.png"));
     expect(errors).toEqual([]);
   } finally {
     await ctx.close();

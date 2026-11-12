@@ -51,12 +51,49 @@ export function togglePanel(open: OpenPanels, id: PanelId, narrow: boolean): Ope
  *  `gap`, moved to its other side where it would leave the window (`W` x
  *  `H`), and never past the window's top left.  Seen on a phone (U-6): a
  *  tap near the right edge put the tooltip half off the screen. */
-export function placeTip(x: number, y: number, w: number, h: number, W: number, H: number, gap = 14): { left: number; top: number } {
+export function placeTip(
+  x: number, y: number, w: number, h: number, W: number, H: number, gap = 14, avoid: Box | null = null,
+): { left: number; top: number } {
   let left = x + gap;
   let top = y + gap;
   if (left + w > W) left = x - gap - w;
   if (top + h > H) top = y - gap - h;
+  // rung N.7: a tip that would lie over `avoid` (the info panel, whose
+  // read-out a tap's tip covered at 390 px: N.6's second pass) goes above
+  // the pointer instead; and where the pointer is itself under the panel
+  // (a tap whose read-out then opened over the place tapped), above the
+  // panel, else below it - whichever is in the window first
+  const over = (t: number): boolean => !!avoid && left < avoid.x + avoid.w && left + w > avoid.x && t < avoid.y + avoid.h && t + h > avoid.y;
+  if (avoid && over(top)) {
+    const tries = [y - gap - h, avoid.y - gap - h, avoid.y + avoid.h + gap];
+    const ok = tries.find((t) => t >= 0 && t + h <= H && !over(t));
+    if (ok !== undefined) top = ok;
+  }
   return { left: Math.max(0, Math.min(left, W - w)), top: Math.max(0, Math.min(top, H - h)) };
+}
+
+/** A rectangle on the page (CSS px). */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Where a corner mark of `size` goes (the axis triad, F-5): in the lower
+ *  right of `free` (the part of the view no panel covers) inset by
+ *  `inset`; moved up clear of `avoid` (the info panel, which the free
+ *  part leaves out) when the two would overlap, as long as it stays in
+ *  `free`.  At 360 and 420 px the triad's box lay 20 and 9 px over the
+ *  info panel's (N.6's second pass, S-2). */
+export function placeCorner(free: Box, size: number, inset: number, avoid: Box | null): { left: number; top: number } {
+  const left = free.x + free.w - size - inset;
+  let top = free.y + free.h - size - inset;
+  if (avoid && left < avoid.x + avoid.w && left + size > avoid.x && top < avoid.y + avoid.h && top + size > avoid.y) {
+    const above = avoid.y - size - inset;
+    if (above >= free.y) top = above;
+  }
+  return { left: Math.round(left), top: Math.round(top) };
 }
 
 /** The window crossing the width (a resize, a zoom, a pane dragged).

@@ -23,8 +23,9 @@
 // Frames not loaded yet are gaps in the line, never zeros: the strip fills
 // in as the chunks arrive.
 
-import { coordinate, fmtDrive, fmtNumber, hasJoint, isLinear, rate, shownCoordinate, type JointBody, type JointsMeta, type V3 } from "./readout";
+import { coordinate, coordinateUnit, fmtDrive, fmtNumber, hasJoint, isLinear, rate, shownCoordinate, type JointBody, type JointsMeta, type V3 } from "./readout";
 import { formatNewtons } from "./tension";
+import { forceUnitName } from "./units";
 
 /** What is plotted. */
 export type Quantity =
@@ -62,21 +63,24 @@ export function quantityOptions(bodies: JointBody[], cables: { name: string }[],
   const add = (quantity: Quantity, label: string): void => {
     out.push({ key: quantityKey(quantity), label, quantity });
   };
-  cables.forEach((c, j) => add({ kind: "tension", cable: j }, `${c.name}: tension (most along it), N`));
+  const F = forceUnitName();
+  const torque = F === "lbf" ? "lbf in" : "N m";
+  cables.forEach((c, j) => add({ kind: "tension", cable: j }, `${c.name}: tension (most along it), ${F}`));
   bodies.forEach((b, i) => {
     if (!hasJoint(b.kind)) return;
     const lin = isLinear(b.kind);
-    add({ kind: "coordinate", body: i }, `${b.name}: ${lin ? "travel, mm" : "angle, deg"}`);
-    add({ kind: "speed", body: i }, `${b.name}: speed, ${lin ? "mm/s" : "deg/s"}`);
+    const u = coordinateUnit(b.kind);
+    add({ kind: "coordinate", body: i }, `${b.name}: ${lin ? "travel" : "angle"}, ${u}`);
+    add({ kind: "speed", body: i }, `${b.name}: speed, ${u}/s`);
   });
   if (meta) {
     meta.dofs.forEach((d, k) => {
       if (!d.driven) return;
       const i = bodies.findIndex((b) => b.name === d.body);
       if (i < 0) return;
-      add({ kind: "drive", body: i, dof: k }, `${d.body}: drive, ${isLinear(bodies[i]!.kind) ? "N" : "N m"}`);
+      add({ kind: "drive", body: i, dof: k }, `${d.body}: drive, ${isLinear(bodies[i]!.kind) ? F : torque}`);
     });
-    meta.stops.forEach((s, k) => add({ kind: "stop", stop: k }, `stop ${s.name}: force, N`));
+    meta.stops.forEach((s, k) => add({ kind: "stop", stop: k }, `stop ${s.name}: force, ${F}`));
   }
   return out;
 }
@@ -220,8 +224,8 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
       return fmtDrive(bodies[q.body]?.kind ?? "hinge", v);
     case "coordinate":
     case "speed": {
-      const lin = isLinear(bodies[q.body]?.kind ?? "");
-      return `${fmtNumber(v)} ${lin ? "mm" : "deg"}${q.kind === "speed" ? "/s" : ""}`;
+      const kind = bodies[q.body]?.kind ?? "";
+      return `${fmtNumber(v, kind)} ${coordinateUnit(kind)}${q.kind === "speed" ? "/s" : ""}`;
     }
   }
 }

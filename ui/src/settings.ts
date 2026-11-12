@@ -1,0 +1,187 @@
+// The settings (rung N.7): one panel, remembered per browser, each with a
+// reset.  Pure: what there is to set, its choices and default, reading a
+// stored copy back (anything unknown or garbled is the default, never an
+// error), and what "system" means for the theme and for motion; main.ts
+// draws the panel from SETTING_FIELDS and applies the values.
+//
+// The list is GOAL.md's (N.7, owner item 11's default) with the audit's
+// one addition, the defaults the controls open with (the U-7 ruling:
+// speed, cord width, mesh detail, edges), and nothing else: each is a
+// thing someone would change - a light room, a small or a large screen, a
+// shop that works in inches, a slow machine (mesh detail), a reader who
+// gets seasick (reduced motion).  It is not a place for every control:
+// the section, the camera and what is hidden stay where they are and are
+// not remembered (the U-7 ruling).
+//
+// Storage.  localStorage, which a browser may refuse (a private window, a
+// sandboxed frame, storage switched off: reading it then throws).  Every
+// read and write is guarded; with no storage the settings hold for the
+// page's life and the app works as it would on a first visit.
+
+/** Where the settings are kept (one JSON object). */
+export const SETTINGS_KEY = "involve.settings";
+
+export type ThemeChoice = "system" | "light" | "dark";
+export type MotionChoice = "system" | "reduce" | "full";
+
+export interface Settings {
+  theme: ThemeChoice;
+  /** The interface's typeface: a stack of faces every system has (the
+   *  binary serves the app offline: no web fonts are fetched). */
+  font: "system" | "neutral" | "serif";
+  /** The interface's text size, in percent of the standard. */
+  textSize: "90" | "100" | "115" | "130";
+  /** Numbers in the interface's face with tabular figures, or in a
+   *  monospaced face. */
+  numbers: "tabular" | "mono";
+  lengthUnit: "mm" | "m" | "in";
+  forceUnit: "auto" | "N" | "lbf";
+  timeUnit: "auto" | "s" | "ms";
+  /** Digits more (or fewer) than the standard, each kind its own. */
+  lengthDigits: "-1" | "0" | "1" | "2";
+  forceDigits: "-1" | "0" | "1" | "2";
+  timeDigits: "-1" | "0" | "1" | "2";
+  /** The playback speed a run opens with: "fit" is the one that makes it
+   *  last about eight seconds (playback.ts, defaultSpeed); else an index
+   *  into SPEEDS. */
+  speed: string;
+  cordWidth: string;
+  /** Index into the mesh detail menu (main.ts's DETAIL_FRACTIONS). */
+  detail: "0" | "1" | "2";
+  edges: "on" | "off";
+  /** The world's direction drawn up the screen: against gravity (the
+   *  scene's own up), or a world axis whatever gravity says. */
+  up: "gravity" | "z" | "y" | "x";
+  grid: "on" | "off";
+  motion: MotionChoice;
+}
+
+export type SettingId = keyof Settings;
+
+export interface SettingField {
+  id: SettingId;
+  /** Its label in the panel. */
+  label: string;
+  /** What it does, in a sentence (the control's title). */
+  help: string;
+  /** The panel's group it is shown under. */
+  group: "Appearance" | "Units" | "Controls open with" | "View";
+  options: { value: string; label: string }[];
+}
+
+const opts = (pairs: [string, string][]): { value: string; label: string }[] => pairs.map(([value, label]) => ({ value, label }));
+
+/** The playback speeds' labels, in SPEEDS's order (passed in, so this
+ *  module does not import the timeline's). */
+export function settingFields(speedLabels: readonly string[], detailLabels: readonly string[]): SettingField[] {
+  const digits = opts([["-1", "fewer"], ["0", "standard"], ["1", "more"], ["2", "most"]]);
+  return [
+    { id: "theme", group: "Appearance", label: "Theme", help: "Light or dark; System follows the system's choice (in VS Code, the editor's theme)", options: opts([["system", "System"], ["light", "Light"], ["dark", "Dark"]]) },
+    { id: "font", group: "Appearance", label: "Typeface", help: "The typeface of the panels' words", options: opts([["system", "System sans-serif"], ["neutral", "Helvetica / Arial"], ["serif", "Serif"]]) },
+    { id: "textSize", group: "Appearance", label: "Text size", help: "The size of the panels' words", options: opts([["90", "Small (90 %)"], ["100", "Standard"], ["115", "Large (115 %)"], ["130", "Larger (130 %)"]]) },
+    { id: "numbers", group: "Appearance", label: "Numbers", help: "Numbers in the panels' typeface with figures of one width, or in a monospaced face", options: opts([["tabular", "Even-width figures"], ["mono", "Monospaced"]]) },
+    { id: "motion", group: "Appearance", label: "Motion", help: "Panels, folders and the camera move briefly to their place; Reduced shows each at once. System follows the system's choice. The simulation itself is never smoothed", options: opts([["system", "System"], ["reduce", "Reduced"], ["full", "Full"]]) },
+    { id: "lengthUnit", group: "Units", label: "Lengths", help: "The unit of lengths: travel, the section's offset, the grid, a cable's diameter", options: opts([["mm", "mm"], ["m", "m"], ["in", "in"]]) },
+    { id: "lengthDigits", group: "Units", label: "Length digits", help: "How many digits lengths are shown with", options: digits },
+    { id: "forceUnit", group: "Units", label: "Forces", help: "The unit of forces: tensions, drives and stops (a hinge's torque in the matching N m or lbf in)", options: opts([["auto", "N (mN under 1 N)"], ["N", "N"], ["lbf", "lbf"]]) },
+    { id: "forceDigits", group: "Units", label: "Force digits", help: "How many significant figures forces are shown with", options: digits },
+    { id: "timeUnit", group: "Units", label: "Times", help: "The unit of times: the clock, events, the plot; the standard choice gives a run shorter than a second in ms", options: opts([["auto", "s (ms under 1 s)"], ["s", "s"], ["ms", "ms"]]) },
+    { id: "timeDigits", group: "Units", label: "Time digits", help: "How many decimals times are shown with", options: digits },
+    { id: "speed", group: "Controls open with", label: "Playback speed", help: "The speed a run opens with; Fitted is the one that plays the run in about eight seconds", options: [{ value: "fit", label: "Fitted to the run" }, ...speedLabels.map((l, i) => ({ value: String(i), label: l }))] },
+    { id: "cordWidth", group: "Controls open with", label: "Cable width", help: "The cable width a run opens with", options: ["1", "1.5", "2", "3", "4", "6", "8"].map((v) => ({ value: v, label: `${v}x` })) },
+    { id: "detail", group: "Controls open with", label: "Mesh detail", help: "The mesh detail a run opens with: fewer faces draw faster on a slow machine", options: detailLabels.map((l, i) => ({ value: String(i), label: l })) },
+    { id: "edges", group: "Controls open with", label: "Edges", help: "Whether a run opens with the parts' edges drawn", options: opts([["on", "Drawn"], ["off", "Hidden"]]) },
+    { id: "up", group: "View", label: "Up", help: "The world's direction drawn up the screen: against gravity (the scene's up), or a world axis", options: opts([["gravity", "Against gravity"], ["z", "+Z"], ["y", "+Y"], ["x", "+X"]]) },
+    { id: "grid", group: "View", label: "Grid", help: "The floor grid under the model", options: opts([["on", "Shown"], ["off", "Hidden"]]) },
+  ];
+}
+
+export const DEFAULT_SETTINGS: Readonly<Settings> = {
+  theme: "system",
+  font: "system",
+  textSize: "100",
+  numbers: "tabular",
+  lengthUnit: "mm",
+  forceUnit: "auto",
+  timeUnit: "auto",
+  lengthDigits: "0",
+  forceDigits: "0",
+  timeDigits: "0",
+  speed: "fit",
+  cordWidth: "1",
+  detail: "0",
+  edges: "on",
+  up: "gravity",
+  grid: "on",
+  motion: "system",
+};
+
+/** Settings from what was stored: each field kept if it is one of its
+ *  choices, else the default (an old or hand-edited copy, a field a later
+ *  version dropped, anything not JSON). */
+export function parseSettings(raw: string | null, fields: readonly SettingField[]): Settings {
+  const out: Settings = { ...DEFAULT_SETTINGS };
+  if (raw === null) return out;
+  let o: unknown;
+  try {
+    o = JSON.parse(raw);
+  } catch {
+    return out;
+  }
+  if (typeof o !== "object" || o === null || Array.isArray(o)) return out;
+  const rec = o as Record<string, unknown>;
+  for (const f of fields) {
+    const v = rec[f.id];
+    if (typeof v === "string" && f.options.some((x) => x.value === v)) (out as unknown as Record<string, string>)[f.id] = v;
+  }
+  return out;
+}
+
+/** What is stored: only the fields that differ from the default, so a
+ *  default changed by a later version reaches those who never chose. */
+export function serialiseSettings(s: Settings): string {
+  const o: Record<string, string> = {};
+  for (const k of Object.keys(DEFAULT_SETTINGS) as SettingId[]) if (s[k] !== DEFAULT_SETTINGS[k]) o[k] = s[k];
+  return JSON.stringify(o);
+}
+
+/** The theme drawn: the choice, or for "system" the address's (the VS
+ *  Code pane passes the editor's) and else the system's. */
+export function resolveTheme(choice: ThemeChoice, addressTheme: "light" | "dark" | null, systemDark: boolean): "light" | "dark" {
+  if (choice !== "system") return choice;
+  return addressTheme ?? (systemDark ? "dark" : "light");
+}
+
+/** Whether motion is reduced: the choice, or the system's. */
+export function resolveReduced(choice: MotionChoice, systemReduce: boolean): boolean {
+  return choice === "system" ? systemReduce : choice === "reduce";
+}
+
+/** A storage that may be missing or refuse (localStorage's reads and
+ *  writes throw in a private or sandboxed window). */
+export interface Store {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+}
+
+export function loadSettings(store: Store | null, fields: readonly SettingField[]): Settings {
+  let raw: string | null = null;
+  try {
+    raw = store ? store.getItem(SETTINGS_KEY) : null;
+  } catch {
+    raw = null;
+  }
+  return parseSettings(raw, fields);
+}
+
+/** Whether the settings were kept (false: no storage; they hold for the
+ *  page's life only). */
+export function saveSettings(store: Store | null, s: Settings): boolean {
+  try {
+    if (!store) return false;
+    store.setItem(SETTINGS_KEY, serialiseSettings(s));
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -22,8 +22,8 @@ use crate::npz::NpzWriter;
 pub const TRAJECTORY_VERSION: i64 = 1;
 
 /// The version the writer stamps into the meta (`"involve"`: the Python
-/// engine writes its package's 0.1.0; this is the Rust workspace's, 1.0.0
-/// from rung V.9).  It is the one byte of a trajectory that names the
+/// engine writes its package's 0.1.0; this is the Rust workspace's: 1.0.0
+/// from rung V.9, 1.1.0 from rung N.7).  It is the one byte of a trajectory that names the
 /// program rather than the physics: [`write_trajectory_stamped`] takes
 /// another, so the golden digests (made by 0.2.0) still hold every other
 /// byte to the bit.
@@ -103,7 +103,7 @@ pub fn write_trajectory<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> 
 /// [`WRITER_VERSION`].  `involve run` passes another only for its hidden
 /// test hook `INVOLVE_TEST_WRITER_VERSION` (rung V.9): the golden digests
 /// were made by a binary that stamped 0.2.0, and the golden test asks the
-/// 1.0.0 binary to stamp the same so that every other byte of the file is
+/// binary (1.0.0, now 1.1.0) to stamp the same so that every other byte of the file is
 /// still compared.
 ///
 /// # Errors

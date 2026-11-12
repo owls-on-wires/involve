@@ -32,7 +32,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
 
 const NAMES = ["capstan", "hang", "drum", "stop", "faults"] as const;
 const SHOTS = path.join(OUT, "examples");
@@ -40,7 +40,7 @@ const SHOTS = path.join(OUT, "examples");
  *  black background. */
 const LIT = 24;
 /** The text the legend shows for a run with no loaded cord (tension.ts). */
-const NO_LOAD = "No cord carries load in this run";
+const NO_LOAD = "No cable carries load in this run";
 
 test.describe.configure({ mode: "serial" });
 
@@ -191,7 +191,7 @@ for (const name of NAMES) {
       const st = await p.open(`0/${name}.iscene`);
       expect(st.frames).toBe(0);
       expect(st.complete).toBe(true);
-      await p.page.screenshot({ path: path.join(SHOTS, `${name}.iscene_f0.png`) });
+      await shoot(p.page, path.join(SHOTS, `${name}.iscene_f0.png`));
       await holdTo(p, name, "scene");
     } finally {
       await p.close();
@@ -206,7 +206,7 @@ for (const name of NAMES) {
       for (const f of [0, Math.floor((st.frames - 1) / 2), st.frames - 1]) {
         await p.seek(f);
         await holdTo(p, name, "run");
-        await p.page.screenshot({ path: path.join(SHOTS, `${name}.isim_f${f}.png`) });
+        await shoot(p.page, path.join(SHOTS, `${name}.isim_f${f}.png`));
       }
     } finally {
       await p.close();
@@ -231,7 +231,7 @@ test("the drum pays out along its pitch, on the drawn drum", async ({ browser })
       await p.seek(f);
       await p.page.evaluate("window.__involve.focus(0, 0, 0, 0.04)");
       await p.page.waitForTimeout(400);
-      await p.page.screenshot({ path: path.join(SHOTS, `drum.isim_closeup_f${f}.png`) });
+      await shoot(p.page, path.join(SHOTS, `drum.isim_closeup_f${f}.png`));
       shots.push(await takeoff());
     }
     const dy = shots[2]![1]! - shots[0]![1]!;
@@ -270,7 +270,7 @@ test("the faults example's five set-ups, close up", async ({ browser }) => {
     for (const [label, at] of where) {
       await p.page.evaluate(`window.__involve.focus(${at.join(",")}, 0.35)`);
       await p.page.waitForTimeout(400);
-      await p.page.screenshot({ path: path.join(SHOTS, `faults.isim_closeup_${label}.png`) });
+      await shoot(p.page, path.join(SHOTS, `faults.isim_closeup_${label}.png`));
     }
     expect(p.errors).toEqual([]);
   } finally {

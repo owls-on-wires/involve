@@ -328,7 +328,10 @@ pub fn view_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
         return f.status;
     }
     let host = "127.0.0.1";
-    let mut config = involve_viewer::config::Config::default();
+    let mut config = involve_viewer::config::Config {
+        commit: crate::COMMIT.to_string(),
+        ..involve_viewer::config::Config::default()
+    };
     crate::test_shutdown_grace(&mut config);
     let server = match involve_viewer::server::Server::bind_with(
         host,

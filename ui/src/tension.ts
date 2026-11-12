@@ -12,6 +12,8 @@
 // force in every frame of a run; frame-by-frame rescaling would make a
 // cord's colour change while its tension did not.
 
+import { fmtForce } from "./units";
+
 export const SLACK_COLOUR = "#35d0d0";
 // Cord wound on a drum (rung N.3): the model keeps no tension for it, so it
 // is neither loaded nor slack and must read as neither (the owner's default
@@ -35,21 +37,29 @@ export const MIN_SCALE_N = 1e-9;
 
 export type RGB = [number, number, number]; // 0..1
 
-function hexToRgb(hex: string): RGB {
+export function hexToRgb(hex: string): RGB {
   const v = parseInt(hex.slice(1), 16);
   return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
 }
 
-const SLACK_RGB = hexToRgb(SLACK_COLOUR);
-const RAMP_RGB = LOAD_RAMP.map(hexToRgb);
-
 export class TensionScale {
   readonly max: number;
   readonly slack: number;
+  private readonly slackRgb: RGB;
+  private readonly rampRgb: RGB[];
 
-  constructor(peak: number) {
+  /** `ramp` and `slackColour`: the theme's (theme.ts; rung N.7: a light
+   *  background needs its own, the heaviest load the darkest there); the
+   *  dark theme's are this file's. */
+  constructor(
+    peak: number,
+    readonly ramp: readonly string[] = LOAD_RAMP,
+    readonly slackColour: string = SLACK_COLOUR,
+  ) {
     this.max = Math.max(peak, MIN_SCALE_N);
     this.slack = this.max * SLACK_FRACTION;
+    this.slackRgb = hexToRgb(slackColour);
+    this.rampRgb = ramp.map(hexToRgb);
   }
 
   isSlack(t: number): boolean {
@@ -64,16 +74,17 @@ export class TensionScale {
   /** The colour of a segment carrying t newtons, into out (0..1 RGB). */
   colour(t: number, out: RGB = [0, 0, 0]): RGB {
     if (this.isSlack(t)) {
-      out[0] = SLACK_RGB[0];
-      out[1] = SLACK_RGB[1];
-      out[2] = SLACK_RGB[2];
+      out[0] = this.slackRgb[0];
+      out[1] = this.slackRgb[1];
+      out[2] = this.slackRgb[2];
       return out;
     }
-    const x = this.fraction(t) * (RAMP_RGB.length - 1);
-    const i = Math.min(Math.floor(x), RAMP_RGB.length - 2);
+    const ramp = this.rampRgb;
+    const x = this.fraction(t) * (ramp.length - 1);
+    const i = Math.min(Math.floor(x), ramp.length - 2);
     const f = x - i;
-    const a = RAMP_RGB[i]!;
-    const b = RAMP_RGB[i + 1]!;
+    const a = ramp[i]!;
+    const b = ramp[i + 1]!;
     for (let k = 0; k < 3; k++) out[k] = a[k]! + (b[k]! - a[k]!) * f;
     return out;
   }
@@ -91,7 +102,7 @@ export class TensionScale {
 
   /** A CSS gradient of the loaded ramp, for the legend bar. */
   cssGradient(): string {
-    return `linear-gradient(to right, ${LOAD_RAMP.join(", ")})`;
+    return `linear-gradient(to right, ${this.ramp.join(", ")})`;
   }
 }
 
@@ -106,14 +117,11 @@ export function hasLoad(peak: number): boolean {
 }
 
 /** The legend's words for a run with no loaded cord. */
-export const NO_LOAD_TEXT = "No cord carries load in this run: every cord is slack throughout.";
+export const NO_LOAD_TEXT = "No cable carries load in this run: every cable is slack throughout.";
 
 /** Newtons at three significant figures, switching to mN below 1 N so a
- *  string pretension of 0.05 N does not read "0.05". */
+ *  string pretension of 0.05 N does not read "0.05" - with the settings'
+ *  standard units; other units and digits as chosen (units.ts). */
 export function formatNewtons(v: number): string {
-  if (!isFinite(v)) return "-";
-  const a = Math.abs(v);
-  if (a === 0) return "0 N";
-  if (a < 1) return `${(v * 1000).toPrecision(3)} mN`;
-  return `${v.toPrecision(3)} N`;
+  return fmtForce(v);
 }

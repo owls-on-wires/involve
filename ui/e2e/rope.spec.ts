@@ -45,7 +45,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, quatRotate, startServer, type Server } from "./support";
+import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, quatRotate, startServer, type Server, shoot } from "./support";
 
 /** The drawn length's largest error as a fraction of the solver's (GOAL.md N.3: 0.1 %). */
 const LENGTH_TOLERANCE = 1e-3;
@@ -622,7 +622,7 @@ test("the mk2 cycle's drums turn with their cords, turns counted at no, half and
       const c = toWorldAt(run, f, drum.body_index)(drum.point);
       await p.page.evaluate(`window.__involve.focus(${c.join(",")}, 0.03)`);
       await p.page.waitForTimeout(500);
-      await p.page.screenshot({ path: path.join(SHOTS, `mk2_cycle_drum_f${f}.png`) });
+      await shoot(p.page, path.join(SHOTS, `mk2_cycle_drum_f${f}.png`));
     }
     // material points: across the three frames, wherever wound a turn
     for (const [key, pts] of seen[0]!) {
@@ -691,7 +691,7 @@ async function closeUp(p: Page, c: V3, d: number, name: string): Promise<void> {
   for (let i = 0; i < nb; i++) await p.page.evaluate(`window.__involve.setOpacity(${i}, 0.25)`);
   await p.page.evaluate(`window.__involve.focus(${c.join(",")}, ${d})`);
   await p.page.waitForTimeout(800);
-  await p.page.screenshot({ path: path.join(SHOTS, `${name}_full.png`) });
+  await shoot(p.page, path.join(SHOTS, `${name}_full.png`));
   // the focus is the canvas's centre, (700, 450) in the 1400 x 900 window;
   // a 240 px square round it is clear of the panels
   const shot = await p.page.screenshot({ clip: { x: 580, y: 330, width: 240, height: 240 } });
@@ -847,7 +847,7 @@ test("hover names the place: a span, a wrap, a drum's turn", async ({ browser })
       expect(text).toContain(hit.where);
       if (stored) expect(text).toContain("stored");
       else expect(text.includes(" N") || text.includes("slack"), text).toBe(true);
-      await p.page.screenshot({ path: path.join(SHOTS, `relay_hover_${["span", "wrap", "stored"][kind]}.png`) });
+      await shoot(p.page, path.join(SHOTS, `relay_hover_${["span", "wrap", "stored"][kind]}.png`));
     }
     expect(p.errors).toEqual([]);
   } finally {

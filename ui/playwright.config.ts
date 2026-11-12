@@ -16,6 +16,12 @@ export default defineConfig({
   outputDir: "../out/e2e/results",
   use: {
     viewport: { width: 1400, height: 900 },
+    // rung N.7: the suite's pages in the dark theme (the screenshots taken
+    // in both, support.ts) and with motion reduced, so a camera or a panel
+    // is where an action put it when the next step reads it; polish.spec.ts
+    // sets its own where it tests the light theme and the motion
+    colorScheme: "dark",
+    reducedMotion: "reduce",
     launchOptions: {
       executablePath: process.env.CHROMIUM_PATH,
       args: [

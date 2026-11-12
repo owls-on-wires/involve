@@ -256,3 +256,27 @@ export function quatRotate(q: number[], v: number[]): number[] {
   const ccz = x * cy - y * cx;
   return [vx + 2 * (w * cx + ccx), vy + 2 * (w * cy + ccy), vz + 2 * (w * cz + ccz)];
 }
+
+/** A screenshot of the app as it is (the dark theme: the suite runs in
+ *  it, playwright.config.ts) to `file`, and the same screen in the light
+ *  theme beside it, `<name>.light.png` (rung N.7: every screen of the suite
+ *  captured in both themes).  The light one is drawn through the app's
+ *  test hook `showTheme`, which recolours the page and the 3-D view and
+ *  keeps nothing; the theme is put back before this returns, so the test
+ *  goes on as if only one picture had been taken.  A page without the app
+ *  (or before it started) gets the one picture.  Returns the first. */
+export async function shoot(page: import("@playwright/test").Page, file: string): Promise<Buffer> {
+  const first = await page.screenshot({ path: file });
+  const frames = (): Promise<void> =>
+    page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+  const has = await page.evaluate(() => typeof (window as any).__involve?.showTheme === "function").catch(() => false);
+  if (!has) return first;
+  const now = await page.evaluate(() => document.documentElement.dataset.theme ?? "dark");
+  const other = now === "light" ? "dark" : "light";
+  await page.evaluate((t) => (window as any).__involve.showTheme(t), other);
+  await frames();
+  await page.screenshot({ path: file.replace(/\.png$/, `.${other}.png`) });
+  await page.evaluate(() => (window as any).__involve.showTheme(null));
+  await frames();
+  return first;
+}

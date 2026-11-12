@@ -110,7 +110,7 @@ outside this folder for it.
 
 | **N.5** | The UI audit: everything in the viewer exercised on the new examples; a report of bugs, usability and performance faults, and the necessary features that are missing (details below) | The report exists with its coverage table complete, every finding reproducible from what it records; the owner has ruled on each proposed feature **Passed 2026-11-12** (this record): 115 screenshots, ten scripts and their measurements in `out/next/audit/`; every row of the coverage table exercised but a real GPU, other browsers and desktop VS Code (none on this machine); 12 bugs (1 broken, 1 blocks a task), 20 usability findings (3 block a task), 7 performance findings (all on software WebGL, named), 5 features proposed, 1 struck by the checker and refiled; the checker reproduced 11 of 12 sampled claims, every broken and blocking finding among them, and added B-11, B-12, U-19; each proposal ruled in the record |
 | **N.6** | The audit acted on: every bug, usability and performance finding fixed or deferred by the owner; every approved feature built | Each finding closed with its test or its ruling; a second, independent pass over the coverage table finds nothing of severity "broken" or "blocks a task" **Passed 2026-11-12** (part 1 c242e0a, part 2 753ca78, a9f8bdf; the second pass, this record): every B, U, P and F row closed by its test or ruling (the tables of parts 1 and 2); a fresh agent repeated the coverage table on the binary at 9f7392d (nine examples as runs and scenes, the shipped five, the reference runs, three unreadable files, an empty root, 480 runs; keyboard, pointer, emulated touch, 360-2560 px, zoom 50-200 %, the VS Code webview, address, reload, Back, cold links, 2 Mbit/s, the server stopped mid-stream): B-1, B-2, U-1, U-4, U-6 and 14 others retried by their own steps, all closed; 0 broken, 0 blocks a task, 4 lesser findings for N.7; every minimum-list line there or ruled; on SwiftShader mk2 plays at 22.3 fps (20.3 before) and orbits at 22.9, r4 orbits at 8.3 (5.0), the examples at 60; ten open cycles: GPU geometries 13 throughout, JS heap 4.4 to 5.0 MB |
-| **N.7** | Polish: aesthetics and motion, settings (light and dark, font, the common parameters), the "Involve" title with the version at the top left (details below) | Each criterion of *N.7* below; the closing walk-through (below) passes |
+| **N.7** | Polish: aesthetics and motion, settings (light and dark, font, the common parameters), the "Involve" title with the version at the top left (details below) | Each criterion of *N.7* below; the closing walk-through (below) passes **Passed 2026-11-12 but for the closing walk-through** (COMMIT, this record): the title's version equal to `involve version`'s in a test; light and dark designed (`ui/src/theme.ts`), every e2e screenshot taken in both; loaded, slack and stored cords and the background measured at least 19.2 apart (CIEDE2000) as drawn in either theme, the legend's swatches at least 23.8; seventeen settings each seen to change, kept through a reload, reset one by one and all at once, and the app working with storage refused; axe-core: no serious or critical finding, both themes, 1400 and 360 px, settings open; Tab reaches every control; the camera's ease lands exactly on the view and delays no action, nothing animates under reduced motion; the VS Code webview in the editor's theme, light and dark; version 1.1.0; golden and the 150 `v_reference` responses unchanged; gate 1109 s |
 
 Order: N.5-N.7 come last and in that order, after N.0-N.4: the audit
 looks at the viewer as those rungs leave it, on the examples N.0 made.
@@ -1726,3 +1726,110 @@ Lesser findings, for N.7:
 
 Next: N.7 (polish), whose pass ends with the closing walk-through: a
 stranger with the binary, `involve-examples` and the README alone.
+
+### 2026-11-12 - N.7 passed but for the closing walk-through: polish; 1.1.0
+
+What was built (`ui/`; one Rust change):
+
+- **The title.** "Involve" and the server's version at the top left,
+  the commit on hover; the gear beside it opens the settings. The
+  version is `/api/status`'s `involve` and the commit its new `commit`
+  (the binary's build stamp, `unknown` without one; `crates/viewer`
+  `Config::commit`, set by `serve` and `view`): an addition within
+  protocol 1 (`ui/PROTOCOL.md`). The page's title is the run's name.
+  Clicking the name does nothing.
+- **Light and dark** (`ui/src/theme.ts`, `PALETTES`). Dark is the
+  viewer's colours as they were, so no dark screenshot changed for
+  colour. Light: background #f4f5f7, grid and edges in greys, the ramp
+  orange to deep plum (darker toward the peak, where dark's runs to
+  pale yellow), slack a teal and stored a warm grey chosen against
+  white. `theme.test.ts` holds CIEDE2000 (Sharma's test vectors) and
+  each palette's cord colours at least 20 apart; the page's tokens
+  (`style.css`, `:root[data-theme]`) carry both themes, focus rings
+  included. The default is the system's (in VS Code, the editor's, by
+  `&theme=` in the address); the choice is kept.
+- **Settings** (`ui/src/settings.ts`, a list main.ts builds the panel
+  from): theme; typeface, text size, numbers (even-width figures or
+  monospaced); motion; the units and digits of lengths, forces and
+  times (`ui/src/units.ts`: every number the viewer writes goes through
+  it, and its defaults give the strings as they were, which
+  `units.test.ts` checks against the old formatters); the speed, cable
+  width, mesh detail and edges a run opens with; up (against gravity or
+  a world axis) and the grid. Each has a reset; "Reset all". Kept in
+  `localStorage` (`involve.settings`, only what differs from the
+  default; anything garbled reads as the default); with storage refused
+  they hold for the page and the panel says so. Nothing else was added:
+  the audit's report asked for no more.
+- **Looks.** An icon sprite (transport, folds, refresh, gear, reset,
+  close) in place of glyph characters; spacing and type scales as
+  tokens; panels on one inset with a shadow; tabular figures; hover and
+  press states; the status line with a progress bar.
+- **Motion** (`ui/src/motion.ts`). The camera eases (320 ms, ease-out,
+  the direction slerped) to a reset or standard view; the end pose is
+  decided at the click, so the view's state is final at once, and a
+  drag, a key, a focus or a second view takes over without waiting.
+  Panels and tree folders come in over 160 ms. All of it off under
+  reduced motion (system or setting); a frame is never smoothed.
+- **Words.** "cable" everywhere the page names a cord (the docs keep
+  "cord", the model's word), the legend's and the empty states'
+  sentences read through, the scene alone's read-out says why it has no
+  travel or forces.
+- **The second pass's lesser findings.** S-1: `?run=` empty is no run
+  (`readAddress`, a test). S-2: the triad placed clear of the info panel
+  (`placeCorner`, tests). The status line placed in the free part of the
+  view, not over the bodies panel's title; the plot's labels inset off
+  its curve; the plot menu's width bounded; a tap's tooltip kept off the
+  info panel, above the panel when the place tapped is under it
+  (`placeTip`, tests, and a check in `features.spec.ts` at 360 px that
+  caught the case where the read-out opened over the tap). The heap's
+  60 kB a cycle is not traced (below). S-4 did not reproduce: the VS
+  Code harness passed every run from the start of this rung.
+
+The pass, measured (`e2e/polish.spec.ts`, its numbers in
+`out/e2e/polish/colour_differences.txt`):
+
+- The title: `#brandVersion` is `involve version`'s first line, its
+  hover the commit; at the top left within 20 px.
+- Both themes: the suite runs dark (`playwright.config.ts`) and
+  `support.ts`'s `shoot` takes every screenshot in both (162 pairs in
+  `out/e2e/`, looked at at 360, 420, 900, 1400 and 2560 px). Drawn colours (bodies hidden, grid off, cable
+  width 8, the camera brought to a segment, the background read with
+  that cable hidden): dark loaded / slack 41.6, loaded / stored 19.6,
+  slack / stored 25.7, against the background 31.9, 40.0, 22.8; light
+  35.8, 19.2, 24.1 and 48.3, 47.6, 53.6 (the floor set at 10). The
+  legend's swatches and bar ends 23.8 to 94.3 (floor 20).
+- Settings: each of the seventeen chosen from its menu changes a value
+  read off the page, all survive a reload, each reset by its own button
+  and all by "Reset all"; with `localStorage` throwing the app opens,
+  steps and changes theme, the note shows, nothing is kept.
+- axe-core 4.10.3 (a dev dependency, injected): no serious or critical
+  finding in either theme at 1400 and 360 px, a body selected, the
+  settings open.
+- Keyboard: Tab reaches every shown control at 1400 and 360 px, the new
+  ones included; Escape closes the settings and gives the focus back.
+- Motion: under full motion a standard view is eased and its pose final
+  at the click, a step during the ease answers at once, the ease ends
+  exactly on the pose; a fold applies within the click; under reduced
+  motion no ease and `document.getAnimations()` is empty.
+- VS Code: the extension passes the editor's theme kind; the harness
+  checks the viewer's theme against the workbench's: light in
+  `/workspace` (whose own settings fix its theme), dark with the
+  editor in Dark Modern (`EDITOR_THEME`, on `involve-examples` alone).
+  The webview's background is the editor's while the viewer loads.
+
+**Version 1.1.0.** The workspace crates, both lockfiles, README's
+release names, the comments that named 1.0.0 as the binary's. The
+golden test still sets the trajectory's stamp to 0.2.0 by the hidden
+hook: no golden digest moved. `involve pack` writes its version into a
+container's manifest, so the five `examples/*.iscene` were packed again
+(`examples/README.md`'s commands; `docs.rs` holds them byte for byte to
+the binary's pack; only the manifest's `involve` changed). CHANGELOG:
+the batch as 1.1.0, dated today; the tag is the owner's.
+
+Not done, as notes: the JS heap's slow growth over open cycles (60 kB a
+cycle, GPU and DOM flat) is not traced; an open VS Code viewer keeps
+its theme when the editor's changes (reopening takes the new one: a
+live switch would need a script in the webview's page, whose CSP now
+allows none); the closing walk-through is the batch's last step and
+the owner's to start.
+

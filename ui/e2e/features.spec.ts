@@ -37,7 +37,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, startServer, unzip, type Server } from "./support";
+import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, startServer, unzip, type Server, shoot } from "./support";
 
 const SHOTS = path.join(OUT, "features");
 const RELAY = "0/relay.isim";
@@ -129,7 +129,7 @@ class Page {
     return this.page.evaluate(js) as Promise<T>;
   }
   shot(name: string): Promise<Buffer> {
-    return this.page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+    return shoot(this.page, path.join(SHOTS, `${name}.png`));
   }
   close(): Promise<void> {
     return this.ctx.close();
@@ -723,6 +723,15 @@ test("the features at 360 px by touch: a tap selects, the read-out shows, the pl
     expect((await p.ev<any>("window.__involve.plot()")).text).toMatch(/frame \d+: -?[\d.]+ mm/);
     // nothing scrolls sideways
     expect(await p.ev<number>("document.scrollingElement.scrollWidth")).toBeLessThanOrEqual(360);
+    // a tap's tooltip clear of the read-out it opened (rung N.7; N.6's
+    // second pass found it over the read-out at 390 px)
+    const clash = await p.ev<number>(`(() => {
+      const t = document.querySelector("#tooltip"), i = document.querySelector("#info");
+      if (t.hidden) return 0;
+      const a = t.getBoundingClientRect(), b = i.getBoundingClientRect();
+      return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    })()`);
+    expect(clash, "the tooltip's area over the info panel, px^2").toBe(0);
     await p.shot("narrow_360_selected_plot");
     // the views: the controls panel opened over the view, a view taken, the
     // model fitted into what the open panel leaves

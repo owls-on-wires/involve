@@ -14,6 +14,15 @@ file shares its server; the server stops when the last one closes. In a
 browser-based editor (code-server) the webview reaches the server through
 the editor's port proxy (`vscode.env.asExternalUri`).
 
+The viewer opens in the editor's theme: light for a light or high
+contrast light theme, dark for the others (the address carries
+`&theme=light` or `&theme=dark`; the viewer's settings, the gear by its
+title, can choose another, and its "System" choice reads "As the
+editor"). An editor opened before the editor's theme changed keeps its
+page as it is (its frame and view); one opened after takes the new
+theme. The webview's own background is the editor's while the viewer
+loads.
+
 ## Settings
 
 - `involve.path`: the `involve` binary. Empty (the default): `involve` on
@@ -62,6 +71,8 @@ the extension installed from the `.vsix`:
   (a scene alone) open from the explorer by double click and draw in the
   webview, through code-server's `/proxy/PORT/` (`npm run e2e`, 19 s from
   the double click to a drawn run, most of it the editor starting);
+- works (2026-11-12, rung N.7): the viewer in the editor's theme, the
+  e2e harness checking the viewer's theme against the workbench's;
 - works: the server is shared by the editors open on one file and stops
   with the last;
 - not tried: desktop VS Code (there the webview reaches `127.0.0.1`

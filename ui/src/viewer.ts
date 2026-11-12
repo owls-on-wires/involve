@@ -25,7 +25,9 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { BodyInfo, CableInfo, NodeInfo, RunSummary } from "./api";
 import type { Frame } from "./decode";
 import type { MeshData } from "./decode";
-import { STORED_COLOUR, TensionScale, type RGB } from "./tension";
+import { TensionScale, type RGB } from "./tension";
+import { PALETTES, type Palette } from "./theme";
+import { EASE_MS, poseAt, type Ease, type Pose } from "./motion";
 import {
   CHORD_FRACTION,
   SEG_STORED,
@@ -53,8 +55,9 @@ import {
   type SectionSettings,
 } from "./section";
 
-// Serenity's choices (see the header).
-const BACKGROUND = 0x000000;
+// Serenity's choices (see the header).  The colours - its black
+// background, grid and edges, and the cords' - are the dark theme's
+// (theme.ts, PALETTES); the light theme has its own (rung N.7).
 const FIT_UNITS = 100;
 const CAMERA_FOV = 75;
 // Serenity's home view direction; the distance is fitted (home()) so the
@@ -64,9 +67,8 @@ const CAMERA_FOV = 75;
 const CAMERA_HOME = new THREE.Vector3(100, 100, 200);
 // The fraction of the view's height the model's bounding sphere fills at home.
 const HOME_FILL = 0.8;
-const EDGE_COLOUR = 0x666666;
 const EDGE_ANGLE_DEG = 30;
-const GRID = { size: 200, divisions: 20, centre: 0x444444, lines: 0x222222 };
+const GRID = { size: 200, divisions: 20 };
 
 // A cord is ~0.3 mm across in a scene ~0.3-1 m long.  It is drawn as a tube
 // at its TRUE diameter (times the width control, 1x by default), so close up
@@ -78,9 +80,6 @@ const GRID = { size: 200, divisions: 20, centre: 0x444444, lines: 0x222222 };
 // Slack segments are drawn thinner as well as in the slack colour: the
 // difference survives a colour-blind eye and a dim screen.
 const SLACK_RADIUS_FACTOR = 0.6;
-// The colour of a cable that has no tension to show (a scene alone: its
-// route as laid).
-const UNLOADED_ROUTE_COLOUR = "#bbbbbb";
 // A body with no mesh: a marker sphere this fraction of the scene's size,
 // when no glyph plan (glyphs.ts) sized it to its mechanism.
 const MARKER_RADIUS_FRACTION = 0.01;
@@ -197,6 +196,16 @@ export class Viewer {
   // order, to lay it as the model has it; null: drawn through its points
   private ropeNodes: (NodeInfo[] | null)[] = [];
   private scale = new TensionScale(0);
+  // rung N.7: the theme's colours (theme.ts), whether the grid is drawn,
+  // the world's direction drawn up the screen (null: against gravity),
+  // whether motion is reduced, and the camera's ease to a view under way
+  private palette: Palette = PALETTES.dark;
+  private showGrid = true;
+  private upAxis: [number, number, number] | null = null;
+  private gravityUp = new THREE.Vector3(0, 0, 1);
+  private peak = 0;
+  reducedMotion = false;
+  private ease: Ease | null = null;
   private size = 1; // the scene's largest extent, metres
   private radius = 0; // the model's bounding sphere, display units
   private touched = false; // the camera was moved by hand since home()
@@ -257,7 +266,7 @@ export class Viewer {
   constructor(private readonly container: HTMLElement) {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.scene.background = new THREE.Color(BACKGROUND);
+    this.scene.background = new THREE.Color(this.palette.background);
     this.camera = new THREE.PerspectiveCamera(CAMERA_FOV, w / h, NEAR, FAR);
     this.camera.position.copy(CAMERA_HOME);
     // preserveDrawingBuffer: the page's own screenshots (and the e2e test's)
@@ -284,7 +293,11 @@ export class Viewer {
       this.needsRender = true;
       this.cameraMoved();
     });
-    this.controls.addEventListener("start", () => (this.touched = true));
+    this.controls.addEventListener("start", () => {
+      // a drag or the wheel takes the camera from wherever an ease has got to
+      this.ease = null;
+      this.touched = true;
+    });
     new ResizeObserver(() => this.resize()).observe(container);
   }
 
@@ -350,6 +363,7 @@ export class Viewer {
    *  target, a pan, or a zoom (bounded as the wheel's, U-8; at the inner
    *  bound the target is carried forward, camera.ts's dolly). */
   moveCamera(m: CameraMove): void {
+    this.ease = null;
     const p = this.camera.position;
     const t = this.controls.target;
     const P: [number, number, number] = [p.x, p.y, p.z];
@@ -386,6 +400,14 @@ export class Viewer {
 
   /** Render if anything changed; returns whether it rendered. */
   render(): boolean {
+    if (this.ease) {
+      // the camera's ease to a view (motion.ts): one step a drawn frame
+      const { pose, done } = poseAt(this.ease, performance.now());
+      this.camera.position.fromArray(pose.position);
+      this.controls.target.fromArray(pose.target);
+      if (done) this.ease = null;
+      this.needsRender = true;
+    }
     const moved = this.controls.update();
     if (!this.needsRender && !moved) return false;
     this.needsRender = false;
@@ -442,10 +464,12 @@ export class Viewer {
     this.cableInfo = run.cables;
     this.cableVisible = run.cables.map(() => true);
     this.ropeNodes = ropeNodes;
-    this.scale = new TensionScale(run.tension.max);
+    this.peak = run.tension.max;
+    this.scale = new TensionScale(run.tension.max, this.palette.ramp, this.palette.slack);
     this.routeOnly = first === null;
     const g = new THREE.Vector3(...run.gravity);
-    this.up = g.lengthSq() > 0 ? g.clone().negate().normalize() : new THREE.Vector3(0, 0, 1);
+    this.gravityUp = g.lengthSq() > 0 ? g.clone().negate().normalize() : new THREE.Vector3(0, 0, 1);
+    this.up = this.upAxis ? new THREE.Vector3(...this.upAxis) : this.gravityUp.clone();
 
     for (const b of run.bodies) {
       const material = new THREE.MeshPhongMaterial({ color: b.colour, side: THREE.DoubleSide });
@@ -500,8 +524,9 @@ export class Viewer {
       lo = Math.min(lo, corner.sub(this.centre).dot(this.up) * s);
     }
     this.dropGrid();
-    this.grid = new THREE.GridHelper(GRID.size, GRID.divisions, GRID.centre, GRID.lines);
+    this.grid = new THREE.GridHelper(GRID.size, GRID.divisions, this.palette.gridCentre, this.palette.gridLines);
     this.grid.position.y = lo;
+    this.grid.visible = this.showGrid;
     this.scene.add(this.grid);
     this.updateClip();
     this.needsRender = true;
@@ -654,8 +679,8 @@ export class Viewer {
    *  fitted into the part of the window no panel covers (U-2: it was
    *  fitted into the whole window, the left 560 px of it behind the
    *  panels), and the zoom bounded from that distance (U-8). */
-  home(): void {
-    this.frameView(CAMERA_HOME);
+  home(animate = false): void {
+    this.frameView(CAMERA_HOME, animate);
   }
 
   /** A standard view (F-4, rung N.6): the camera looking along -X, -Y or
@@ -663,9 +688,9 @@ export class Viewer {
    *  fitted into the part of the window no panel covers, as home() fits
    *  it; perspective, as every view is.  camera.ts's standardOffset says
    *  where the camera sits for the view that looks along gravity. */
-  standardView(axis: 0 | 1 | 2): void {
+  standardView(axis: 0 | 1 | 2, animate = false): void {
     const o = standardOffset(axis, [this.up.x, this.up.y, this.up.z]);
-    this.frameView(new THREE.Vector3(...o).applyQuaternion(this.root.quaternion));
+    this.frameView(new THREE.Vector3(...o).applyQuaternion(this.root.quaternion), animate);
   }
 
   /** The direction the camera looks (world) and its distance from the
@@ -691,7 +716,13 @@ export class Viewer {
   /** The camera along `dir` (display units, from the target) at the
    *  distance that fits the model's sphere into the free part of the
    *  window; the zoom bounded from there (U-8). */
-  private frameView(dir: THREE.Vector3): void {
+  private frameView(dir: THREE.Vector3, animate = false): void {
+    // rung N.7: a view chosen by the user (Reset view, a standard view) is
+    // eased to (motion.ts) unless motion is reduced; the framing the app
+    // does on its own (a run opened, the meshes in, a panel opened) is not:
+    // the view is already where the eye is
+    const from: Pose = { position: this.camera.position.toArray(), target: this.controls.target.toArray() };
+    this.ease = null;
     this.homeDir = dir.clone();
     const r = this.radius || FIT_UNITS / 2;
     const H = this.container.clientHeight || window.innerHeight;
@@ -710,6 +741,75 @@ export class Viewer {
     this.controls.update();
     this.touched = false;
     this.needsRender = true;
+    if (animate && !this.reducedMotion) {
+      // the pose decided now (the view's state reads it at once); the
+      // camera starts from where it was and reaches it in EASE_MS
+      const to: Pose = { position: this.camera.position.toArray(), target: this.controls.target.toArray() };
+      this.ease = { from, to, start: performance.now(), ms: EASE_MS };
+      this.camera.position.fromArray(from.position);
+      this.controls.target.fromArray(from.target);
+    }
+  }
+
+  /** Whether the camera is easing to a view (motion.ts). */
+  get easing(): boolean {
+    return this.ease !== null;
+  }
+
+  /** The pose the camera is at or easing to (display units), for the
+   *  tests: a view's pose is decided when it is chosen. */
+  get viewPose(): Pose {
+    return this.ease ? this.ease.to : { position: this.camera.position.toArray(), target: this.controls.target.toArray() };
+  }
+
+  /** The theme's colours (theme.ts, rung N.7): the background, the grid,
+   *  every edge and glyph outline, and the cords laid again in the theme's
+   *  ramp, slack, stored and route colours.  Nothing else is rebuilt: a
+   *  colour is a uniform or a vertex attribute (P-3's lesson). */
+  setPalette(p: Palette): void {
+    if (p === this.palette) return;
+    this.palette = p;
+    (this.scene.background as THREE.Color).set(p.background);
+    if (this.grid) {
+      // GridHelper's colours are per vertex: made again, centred where it was
+      const y = this.grid.position.y;
+      this.dropGrid();
+      this.grid = new THREE.GridHelper(GRID.size, GRID.divisions, p.gridCentre, p.gridLines);
+      this.grid.position.y = y;
+      this.grid.visible = this.showGrid;
+      this.scene.add(this.grid);
+    }
+    const mix = new THREE.Color(p.outlineMix);
+    for (const b of this.bodies) {
+      if (b.edges) (b.edges.material as THREE.LineBasicMaterial).color.set(p.edges);
+      for (const m of b.glyphMaterials) {
+        if (m.userData.outline && (m instanceof THREE.LineBasicMaterial || m instanceof THREE.LineDashedMaterial)) {
+          m.color.set(b.info.colour).lerp(mix, GLYPH_LINE_LIGHTEN);
+        }
+      }
+    }
+    this.scale = new TensionScale(this.peak, p.ramp, p.slack);
+    this.layCables(this.current);
+    this.needsRender = true;
+  }
+
+  /** The grid drawn or not (the settings). */
+  setGrid(on: boolean): void {
+    this.showGrid = on;
+    if (this.grid) this.grid.visible = on;
+    this.needsRender = true;
+  }
+
+  /** The world's direction drawn up the screen (the settings): a world
+   *  axis, or null for against gravity.  A run open is framed again. */
+  setUp(axis: [number, number, number] | null): void {
+    const same = axis === null ? this.upAxis === null : this.upAxis !== null && axis.every((v, k) => v === this.upAxis![k]);
+    if (same) return;
+    this.upAxis = axis;
+    this.up = axis ? new THREE.Vector3(...axis) : this.gravityUp.clone();
+    if (!this.bodies.length && !this.cableInfo.length) return;
+    this.fit(this.fitBox.clone());
+    this.home();
   }
 
   /** home(), unless the camera has been moved by hand since (a refit when
@@ -736,7 +836,7 @@ export class Viewer {
     b.faces = faces;
     const edges = new THREE.LineSegments(
       new THREE.EdgesGeometry(geom, EDGE_ANGLE_DEG),
-      new THREE.LineBasicMaterial({ color: EDGE_COLOUR }),
+      new THREE.LineBasicMaterial({ color: this.palette.edges }),
     );
     edges.visible = this.showEdges && b.opacity >= 1;
     b.object.add(edges);
@@ -857,10 +957,11 @@ export class Viewer {
       const ang = a0 + (2 * Math.PI * k) / GLYPH_GENERATORS;
       (k === 0 && g.role === "drum" ? solid : dashed).push(at(ang, -half), at(ang, half));
     }
-    const lineColour = colour.clone().lerp(new THREE.Color(0xffffff), GLYPH_LINE_LIGHTEN);
+    const lineColour = colour.clone().lerp(new THREE.Color(this.palette.outlineMix), GLYPH_LINE_LIGHTEN);
     const dash = (2 * Math.PI * g.radius) / GLYPH_DASHES;
     const dashMat = new THREE.LineDashedMaterial({ color: lineColour, dashSize: dash, gapSize: dash, transparent: true });
     dashMat.userData.baseOpacity = 1;
+    dashMat.userData.outline = true; // its colour the theme's mix (setPalette)
     const outline = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(dashed), dashMat);
     outline.computeLineDistances();
     group.add(outline);
@@ -868,6 +969,7 @@ export class Viewer {
     if (solid.length) {
       const solidMat = new THREE.LineBasicMaterial({ color: lineColour, transparent: true });
       solidMat.userData.baseOpacity = 1;
+      solidMat.userData.outline = true;
       group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(solid), solidMat));
       b.glyphMaterials.push(solidMat);
     }
@@ -1165,9 +1267,9 @@ export class Viewer {
     const lp = lpos.array as Float32Array;
     const lc = lcol.array as Float32Array;
     const route: RGB = [0, 0, 0];
-    new THREE.Color(UNLOADED_ROUTE_COLOUR).toArray(route);
+    new THREE.Color(this.palette.route).toArray(route);
     const stored: RGB = [0, 0, 0];
-    new THREE.Color(STORED_COLOUR).toArray(stored);
+    new THREE.Color(this.palette.stored).toArray(stored);
     const routeOnly = f === null;
     // U-3: never thinner than MIN_CORD_PX pixels at the orbit target, so a
     // cord's colour reads at the home view; true size close up
@@ -1383,6 +1485,7 @@ export class Viewer {
     this.world.updateMatrixWorld(true);
     const t = new THREE.Vector3(x, y, z).applyMatrix4(this.world.matrixWorld);
     const d = (distance * FIT_UNITS) / this.size;
+    this.ease = null;
     this.offsetOn = false;
     this.applyOffset();
     this.controls.target.copy(t);
@@ -1397,6 +1500,7 @@ export class Viewer {
   lookFrom(from: [number, number, number], target: [number, number, number]): void {
     this.world.updateMatrixWorld(true);
     const t = new THREE.Vector3(...target).applyMatrix4(this.world.matrixWorld);
+    this.ease = null;
     this.offsetOn = false;
     this.applyOffset();
     this.controls.target.copy(t);

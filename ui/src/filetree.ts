@@ -171,7 +171,7 @@ export class FileTree {
     document.body.classList.toggle("files-collapsed", c);
     this.els.toggle.setAttribute("aria-expanded", String(!c));
     this.els.toggle.title = c ? "show the files" : "hide the files (to a strip)";
-    this.els.toggle.textContent = c ? "»" : "«";
+    // the chevron's way is the CSS's, by aria-expanded (rung N.7: an icon)
     if (remember) {
       this.collapsedRemembered = c;
       save(COLLAPSED_KEY, c ? "1" : "0");
@@ -254,7 +254,12 @@ export class FileTree {
     return this.filtering ? !this.filterShut.has(key) : this.folders.isOpen(key);
   }
 
+  /** The folder just opened, whose rows come in with a short transition
+   *  (rung N.7; style.css, .entering; none under reduced motion). */
+  private entering: string | null = null;
+
   private setOpen(key: string, open: boolean): void {
+    this.entering = open ? key : null;
     if (this.filtering) {
       if (open) this.filterShut.delete(key);
       else this.filterShut.add(key);
@@ -262,6 +267,11 @@ export class FileTree {
       this.folders.set(key, open);
       save(OPEN_KEY, this.folders.serialise());
     }
+  }
+
+  /** Drawn again as it is (the settings' units changed a duration). */
+  redraw(): void {
+    this.render();
   }
 
   private refilter(): void {
@@ -279,7 +289,15 @@ export class FileTree {
     const t = this.els.tree;
     this.byKey.clear();
     const frag = document.createDocumentFragment();
-    for (const r of this.rows) frag.appendChild(this.rowElement(r));
+    let inside = -1; // the depth of the folder just opened, while in its rows
+    for (const r of this.rows) {
+      const el = this.rowElement(r);
+      if (inside >= 0 && r.depth <= inside) inside = -1;
+      if (inside >= 0) el.classList.add("entering");
+      if (r.node.key === this.entering) inside = r.depth;
+      frag.appendChild(el);
+    }
+    this.entering = null;
     t.replaceChildren(frag);
     this.updateTabStops();
     const shownItems = countMatches(this.shown, this.els.filter.value);
@@ -317,7 +335,7 @@ export class FileTree {
     }
     const chev = document.createElement("span");
     chev.className = "tree-chev";
-    chev.textContent = folder ? (r.open ? "▾" : "▸") : "";
+    chev.textContent = folder ? "▸" : ""; // turned down when open (style.css)
     chev.setAttribute("aria-hidden", "true");
     const name = document.createElement("span");
     name.className = "tree-name";

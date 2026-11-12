@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NARROW_LAYOUT_PX, isNarrow, placeTip, relayout, startPanels, togglePanel } from "./layout";
+import { NARROW_LAYOUT_PX, isNarrow, placeCorner, placeTip, relayout, startPanels, togglePanel } from "./layout";
 
 // U-6: the tooltip stays in the window.
 describe("placeTip (U-6)", () => {
@@ -51,5 +51,36 @@ describe("the panels (U-1, U-14)", () => {
     expect(w).toEqual({ files: false, bodies: true, controls: true });
     w = togglePanel(w, "bodies", false);
     expect(w).toEqual({ files: false, bodies: false, controls: true });
+  });
+});
+
+// rung N.7: N.6's second pass found the triad over the info panel at 360
+// and 420 px (S-2) and a tap's tip over the read-out at 390 px
+describe("placeCorner and placeTip's avoid (N.7)", () => {
+  it("puts the corner mark in the free part's lower right, clear of the info panel", () => {
+    const free = { x: 54, y: 10, w: 252, h: 500 };
+    expect(placeCorner(free, 88, 6, null)).toEqual({ left: 212, top: 416 });
+    // the info panel at the lower left, reaching under the corner
+    const info = { x: 54, y: 430, w: 232, h: 100 };
+    const at = placeCorner(free, 88, 6, info);
+    expect(at).toEqual({ left: 212, top: 336 });
+    expect(at.top + 88).toBeLessThanOrEqual(info.y);
+    // clear of it already: unmoved
+    expect(placeCorner(free, 88, 6, { x: 54, y: 430, w: 100, h: 100 })).toEqual({ left: 212, top: 416 });
+    // no room above it inside the free part: left where it was
+    expect(placeCorner({ x: 0, y: 400, w: 300, h: 100 }, 88, 6, { x: 0, y: 420, w: 300, h: 80 })).toEqual({ left: 206, top: 406 });
+  });
+
+  it("moves a tip above the pointer when it would lie over the panel to avoid", () => {
+    const avoid = { x: 50, y: 400, w: 300, h: 150 };
+    expect(placeTip(100, 380, 200, 50, 400, 800)).toEqual({ left: 114, top: 394 });
+    expect(placeTip(100, 380, 200, 50, 400, 800, 14, avoid)).toEqual({ left: 114, top: 316 });
+    // not over it: as before
+    expect(placeTip(100, 100, 200, 50, 400, 800, 14, avoid)).toEqual({ left: 114, top: 114 });
+    // the pointer under the panel (a tap whose read-out opened over it):
+    // above the panel; with no room above, below it
+    expect(placeTip(100, 480, 200, 50, 400, 800, 14, avoid)).toEqual({ left: 114, top: 336 });
+    const high = { x: 50, y: 30, w: 300, h: 150 };
+    expect(placeTip(100, 60, 200, 50, 400, 800, 14, high)).toEqual({ left: 114, top: 194 });
   });
 });

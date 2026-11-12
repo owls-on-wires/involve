@@ -112,6 +112,11 @@ pub struct Config {
     pub http: tiny_http::Limits,
     /// [`SHUTDOWN_GRACE`].
     pub shutdown_grace: Duration,
+    /// The commit the program was built from, as `involve version` prints
+    /// it (the CLI's build script reads it; this crate has none): named in
+    /// `/api/status` beside the version, for the app's title (rung N.7).
+    /// "unknown" where nothing set it (a test's server).
+    pub commit: String,
 }
 
 impl Default for Config {
@@ -121,6 +126,7 @@ impl Default for Config {
             response: RESPONSE_TIME,
             http: http_limits(),
             shutdown_grace: SHUTDOWN_GRACE,
+            commit: "unknown".to_string(),
         }
     }
 }

@@ -8,7 +8,7 @@ import * as assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { findBinary, readyPort, runId, serve, viewerPath } from "../serve";
+import { findBinary, readyPort, runId, serve, themeOf, viewerPath } from "../serve";
 
 test("the ready line gives the port", () => {
   assert.equal(readyPort("Involve UI: http://127.0.0.1:43123/  (roots: /x/a.isim)\n"), 43123);
@@ -21,6 +21,11 @@ test("the ready line gives the port", () => {
 test("the run id is the file's name under its one root", () => {
   assert.equal(runId("/a/b/stop.isim"), "0/stop.isim");
   assert.equal(viewerPath("/a/b/my run&1.isim"), "?run=0%2Fmy%20run%261.isim");
+  assert.equal(viewerPath("/a/b/stop.isim", "light"), "?run=0%2Fstop.isim&theme=light");
+});
+
+test("the viewer's theme is the editor's: light for the light kinds, else dark", () => {
+  assert.deepEqual([1, 2, 3, 4, 9].map(themeOf), ["light", "dark", "dark", "light", "dark"]);
 });
 
 test("the binary is the setting, else on the PATH, else a checkout's build", () => {
@@ -58,7 +63,7 @@ test("involve serve starts on the file and lists it", { skip: !bin || !isim ? "I
     const j = (await r.json()) as { runs: { id: string; kind: string }[] };
     assert.deepEqual(j.runs.map((x) => x.id), [runId(isim!)]);
     const page = await (await fetch(`http://127.0.0.1:${port}/${viewerPath(isim!)}`)).text();
-    assert.match(page, /<title>Involve Viewer<\/title>/);
+    assert.match(page, /<title>Involve<\/title>/);
   } finally {
     s.proc.kill();
   }

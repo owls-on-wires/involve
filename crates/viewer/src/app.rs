@@ -628,6 +628,7 @@ impl App {
         };
         let out = obj(vec![
             ("involve", Json::Str(env!("CARGO_PKG_VERSION").into())),
+            ("commit", Json::Str(self.config.commit.clone())),
             ("protocol", Json::Int(frames::PROTOCOL)),
             (
                 "requests",

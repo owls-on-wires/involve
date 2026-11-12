@@ -1583,7 +1583,11 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut host = "127.0.0.1".to_string();
     let mut roots: Vec<std::path::PathBuf> = Vec::new();
     let mut cache: Option<std::path::PathBuf> = None;
-    let mut config = involve_viewer::config::Config::default();
+    // the commit for /api/status (the app's title names it, rung N.7)
+    let mut config = involve_viewer::config::Config {
+        commit: COMMIT.to_string(),
+        ..involve_viewer::config::Config::default()
+    };
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();

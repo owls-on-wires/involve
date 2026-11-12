@@ -1,197 +1,403 @@
-/* The Serenity STEP viewer's dark theme (charts/step_viewer.serenity.html):
-   the same tokens, panels in the same corners, the same type sizes. */
+/* The viewer's look (rung N.7).  It began as the Serenity STEP viewer's
+   dark theme (charts/step_viewer.serenity.html): panels in the same
+   corners at the same sizes.  N.7 gave it a light theme designed as its
+   own (not the dark one inverted), one spacing scale, one type scale, one
+   set of control styles, hover and press states on every control, focus
+   rings that show in both themes, and motion where it helps.
+
+   Tokens.  Every colour, size and duration is a custom property here;
+   nothing below names a colour.  The theme is <html data-theme="...">
+   (main.ts, from the settings: system, light or dark); the 3-D view's
+   colours are theme.ts's, which CSS cannot reach.  Contrast: text and
+   muted text are at least WCAG AA (4.5:1) on the panels in both themes,
+   the axe pass in the e2e suite holds it. */
 :root {
-  --bg-color: #000000;
-  --text-color: #ffffff;
-  --muted-color: #a8a8a8;
-  --error-color: #f44336;
-  --error-bg: #2d1b1b;
-  --control-bg: #000000;
-  --control-border: #333333;
-  --track-bg: #1a1a1a;
-  --loaded-color: #3a3a3a;
-  --playhead-color: #ffffff;
-  --event-color: #f0c040;
-  --selected-bg: #1d3557;
-  --focus-color: #6aa7ff;
-  --mark-run: #8fd18f;
-  --mark-scene: #8fb8e0;
-  --mark-container: #d0b0f0;
+  /* spacing: one scale, 4 px steps */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  /* type: one scale, times the text-size setting (main.ts sets
+     --text-scale); the interface's face and the numbers' face */
+  --text-scale: 1;
+  --fs-xs: calc(10px * var(--text-scale));
+  --fs-sm: calc(11px * var(--text-scale));
+  --fs-md: calc(12px * var(--text-scale));
+  --fs-lg: calc(13px * var(--text-scale));
+  --fs-xl: calc(15px * var(--text-scale));
+  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", sans-serif;
+  --font-num: var(--font-ui);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --control-h: 26px;
+  /* motion: short, and none under reduced motion (html.reduce-motion) */
+  --t-fast: 120ms;
+  --t-panel: 160ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
   /* the file panel's width, open and as a strip: the panels beside it
      (bodies, info) start after it */
   --files-w: 280px;
   --files-strip: 38px;
+  /* the left column starts under the title (rung N.7) */
+  --top-left: 50px;
   /* the room the timeline takes at the bottom, its top edge from the
      window's bottom plus the gap above it: main.ts measures it (the
      timeline wraps in a narrow window, rung N.6a); the panels end above it */
   --tl-space: 86px;
+}
+
+/* Dark: the viewer's original black, panels a step above it. */
+:root,
+:root[data-theme="dark"] {
+  --bg-color: #000000;
+  --panel-bg: rgba(16, 18, 22, 0.94);
+  --panel-solid: #101216;
+  --panel-border: #2b3038;
+  --panel-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  --text-color: #eceef1;
+  --muted-color: #a3a9b2;
+  --control-bg: #1a1d23;
+  --control-border: #3a404a;
+  --control-hover: #252a32;
+  --control-active: #2f3540;
+  --primary-bg: #2c5aa0;
+  --primary-hover: #346ab9;
+  --primary-text: #ffffff;
+  --row-hover: #20242b;
+  --accent: #78aeff;
+  --focus-color: #6aa7ff;
+  --selected-bg: #1d3557;
+  --track-bg: #1b1e24;
+  --loaded-color: #3e4550;
+  --playhead-color: #ffffff;
+  --event-color: #f0c040;
+  --error-color: #ff6b5e;
+  --error-bg: #2d1b1b;
+  --mark-run: #8fd18f;
+  --mark-scene: #8fb8e0;
+  --mark-container: #d0b0f0;
+  --plot-line: #f0c040;
   color-scheme: dark;
 }
+
+/* Light: a soft grey ground for the 3-D view (theme.ts), white panels,
+   dark text; the accents darkened to keep AA on white. */
+:root[data-theme="light"] {
+  --bg-color: #f4f5f7;
+  --panel-bg: rgba(255, 255, 255, 0.95);
+  --panel-solid: #ffffff;
+  --panel-border: #d3d8df;
+  --panel-shadow: 0 4px 16px rgba(30, 40, 60, 0.12);
+  --text-color: #1b1f24;
+  --muted-color: #555c66;
+  --control-bg: #ffffff;
+  --control-border: #b9c0ca;
+  --control-hover: #eef1f5;
+  --control-active: #e2e7ee;
+  --primary-bg: #1f5fc4;
+  --primary-hover: #1a52aa;
+  --primary-text: #ffffff;
+  --row-hover: #eef1f5;
+  --accent: #1f5fc4;
+  --focus-color: #1f5fc4;
+  --selected-bg: #dbe7fb;
+  --track-bg: #e3e7ec;
+  --loaded-color: #b3bcc8;
+  --playhead-color: #1b1f24;
+  --event-color: #8a5a00;
+  --error-color: #b3261e;
+  --error-bg: #fdecea;
+  --mark-run: #2e7d32;
+  --mark-scene: #1c5fa8;
+  --mark-container: #7b3fa0;
+  --plot-line: #b45309;
+  color-scheme: light;
+}
+
+/* the settings' typeface and numbers (main.ts sets the data attributes) */
+:root[data-font="neutral"] { --font-ui: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif; }
+:root[data-font="serif"] { --font-ui: Charter, "Bitstream Charter", Georgia, Cambria, "DejaVu Serif", "Liberation Serif", serif; }
+:root[data-numbers="mono"] { --font-num: var(--font-mono); }
+
+/* Reduced motion (the setting, or the system's): nothing animates. */
+:root.reduce-motion *, :root.reduce-motion *::before, :root.reduce-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg-color); }
 body {
-  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
   color: var(--text-color);
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 #view { position: absolute; inset: 0; }
 #view canvas { display: block; }
 
+/* numbers in tabular figures, never jittering as they change */
+.num, #clock, #readoutLines, #plotValue, .plot-label, .tree-meta, .val, #legend .ticks, .component-opacity-value, #clipOffsetMm {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
 .panel {
   position: absolute;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  box-shadow: var(--panel-shadow);
+  padding: var(--sp-3);
+  font-size: var(--fs-md);
+  z-index: 10;
+  box-sizing: border-box;
+}
+h3 { margin: 0 0 var(--sp-2) 0; font-size: var(--fs-lg); font-weight: 600; letter-spacing: 0.01em; }
+h3.sub { margin-top: var(--sp-3); font-size: var(--fs-md); color: var(--muted-color); text-transform: none; }
+.hint { color: var(--muted-color); font-size: var(--fs-xs); line-height: 1.4; }
+
+/* ---- controls: one set of styles ---------------------------------------- */
+button, select, input[type="text"], input[type="search"], input[type="number"] {
   background: var(--control-bg);
   border: 1px solid var(--control-border);
-  border-radius: 4px;
-  padding: 10px;
-  font-size: 12px;
-  z-index: 10;
-}
-h3 { margin: 0 0 10px 0; font-size: 13px; font-weight: 600; }
-h3.sub { margin-top: 12px; }
-button, select, input[type="text"], input[type="search"] {
-  background: var(--bg-color);
-  border: 1px solid var(--control-border);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   color: var(--text-color);
   font: inherit;
-  padding: 4px 8px;
+  font-size: var(--fs-md);
+  min-height: var(--control-h);
+  padding: 3px var(--sp-2);
+  box-sizing: border-box;
+  transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast);
 }
-button { cursor: pointer; }
-button:hover { opacity: 0.8; }
+button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+button:hover:not(:disabled), select:hover:not(:disabled) { background: var(--control-hover); border-color: var(--muted-color); }
+button:active:not(:disabled) { background: var(--control-active); transform: translateY(0.5px); }
+button:disabled, select:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-text); }
+button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+select { cursor: pointer; padding-right: 4px; }
+input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
+input[type="range"] { accent-color: var(--accent); cursor: pointer; }
+.icon { width: 14px; height: 14px; flex: none; display: block; }
+.icon-button { padding: 0; width: var(--control-h); min-width: var(--control-h); }
+.icon-button.small { width: 22px; min-width: 22px; min-height: 22px; }
 
-#components { top: 10px; left: calc(var(--files-w) + 20px); max-height: calc(100vh - var(--tl-space) - 104px); overflow-y: auto; min-width: 200px; max-width: 320px; }
-.component-item { display: flex; align-items: center; margin: 5px 0; padding: 3px; border-radius: 3px; gap: 6px; }
-.component-item:hover { background: var(--control-border); }
-.component-item input[type="checkbox"] { width: 16px; height: 16px; margin: 0; cursor: pointer; }
-.component-color { width: 20px; height: 20px; border-radius: 3px; border: 1px solid var(--control-border); flex: none; }
-.component-name { flex: 1; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.component-kind { color: var(--muted-color); font-size: 10px; margin-left: 4px; }
-.component-opacity { width: 60px; height: 4px; -webkit-appearance: none; appearance: none; background: var(--control-border); border-radius: 2px; cursor: pointer; }
+/* Focus rings on every control (U-4), visible in both themes: the
+   keyboard's place always seen. */
+button:focus-visible, select:focus-visible, input:focus-visible, .event-item:focus-visible, #view canvas:focus-visible, .tree-row:focus-visible {
+  outline: 2px solid var(--focus-color); outline-offset: 1px;
+}
+#view canvas:focus-visible { outline-offset: -2px; }
+#view canvas { outline: none; }
+.tree-row:focus-visible { outline-offset: -2px; }
+
+/* ---- the title (rung N.7) ----------------------------------------------- */
+#brand {
+  position: absolute; top: 10px; left: 10px; z-index: 13; height: 30px;
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: 0 4px 0 var(--sp-3); box-sizing: border-box;
+  background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: var(--radius); box-shadow: var(--panel-shadow);
+}
+.brand-name { font-weight: 700; font-size: var(--fs-xl); letter-spacing: 0.02em; }
+.brand-version { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); color: var(--muted-color); }
+#brand .icon-button { border-color: transparent; background: transparent; width: 24px; min-width: 24px; min-height: 24px; }
+#brand .icon-button:hover { background: var(--control-hover); border-color: var(--control-border); }
+#brand .icon-button[aria-expanded="true"] { background: var(--selected-bg); }
+
+/* ---- the settings (rung N.7) -------------------------------------------- */
+#settings {
+  top: var(--top-left); left: 10px; z-index: 16;
+  width: min(340px, calc(100vw - 20px)); max-height: calc(100vh - var(--top-left) - var(--tl-space) - 10px);
+  overflow-y: auto; padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  background: var(--panel-solid);
+}
+#settings .panel-head { margin-bottom: var(--sp-2); }
+#settings .panel-head h3 { flex: 1; }
+#settings h4 { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-sm); font-weight: 600; color: var(--muted-color); }
+#settings h4:first-child { margin-top: 0; }
+.setting { display: grid; grid-template-columns: 96px 1fr 22px; align-items: center; gap: var(--sp-2); margin: 0 0 6px 0; }
+.setting label { font-size: var(--fs-sm); }
+.setting select { width: 100%; min-width: 0; font-size: var(--fs-sm); }
+.setting .icon-button { width: 22px; min-width: 22px; min-height: 22px; border-color: transparent; background: transparent; color: var(--muted-color); }
+.setting .icon-button:hover:not(:disabled) { color: var(--text-color); }
+.setting .icon-button:disabled { visibility: hidden; }
+.setting .icon { width: 12px; height: 12px; }
+#settingsNote { margin: var(--sp-2) 0 0; }
+
+/* ---- the bodies and cables -------------------------------------------- */
+#components {
+  top: var(--top-left); left: calc(var(--files-w) + 20px);
+  max-height: calc(100vh - var(--tl-space) - var(--top-left) - 64px); overflow-y: auto; min-width: 200px; max-width: 320px;
+}
+.component-item { display: flex; align-items: center; margin: 2px 0; padding: 3px var(--sp-1); border-radius: var(--radius-sm); gap: 6px; transition: background-color var(--t-fast); }
+.component-item:hover { background: var(--row-hover); }
+.component-item input[type="checkbox"] { width: 15px; height: 15px; margin: 0; }
+.component-color { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--control-border); flex: none; }
+.component-name { flex: 1; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.component-kind { color: var(--muted-color); font-size: var(--fs-xs); margin-left: var(--sp-1); }
+.component-opacity { width: 60px; height: 4px; -webkit-appearance: none; appearance: none; background: var(--control-border); border-radius: 2px; }
 .component-opacity::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 12px; height: 12px; background: var(--text-color); border-radius: 50%; cursor: pointer; }
-.component-opacity-value { width: 32px; font-size: 10px; text-align: right; opacity: 0.7; }
+.component-opacity-value { width: 34px; font-size: var(--fs-xs); text-align: right; color: var(--muted-color); }
 
-#controls { top: 10px; right: 10px; width: 270px; max-height: calc(100vh - var(--tl-space) - 104px); overflow-y: auto; }
-#controlsBody > * { margin-bottom: 6px; }
+/* ---- the view controls ---------------------------------------------- */
+#controls { top: 10px; right: 10px; width: 272px; max-height: calc(100vh - var(--tl-space) - 30px); overflow-y: auto; }
+#controlsBody > * { margin-bottom: var(--sp-2); }
 #controls .row { display: flex; align-items: center; gap: 6px; }
 #controls .row input[type="text"] { flex: 1; min-width: 0; }
 #controls .row input[type="range"] { flex: 1; min-width: 0; }
-#controls .row label { min-width: 62px; }
-#controls .val { width: 44px; text-align: right; font-size: 10px; color: var(--muted-color); }
-#controlsBody button { width: 100%; }
+#controls .row label { min-width: 70px; font-size: var(--fs-sm); }
+#controls .check-row { gap: 6px; font-size: var(--fs-sm); }
+#controls .val { width: 44px; text-align: right; font-size: var(--fs-xs); color: var(--muted-color); }
+#controlsBody > button { width: 100%; }
 #clipMode, #clipRef, #detail { flex: 1; min-width: 0; }
-#controls .hint { font-size: 10px; color: var(--muted-color); line-height: 1.35; }
-#controls .checks { flex-wrap: wrap; gap: 4px 10px; }
-#controls .checks label { min-width: 0; display: flex; align-items: center; gap: 4px; }
-#controls .unit { font-size: 10px; color: var(--muted-color); }
-#clipOffsetMm { width: 64px; background: var(--bg-color); border: 1px solid var(--control-border); border-radius: 3px; color: var(--text-color); font: inherit; padding: 2px 4px; }
+#controls .checks { flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+#controls .checks label { min-width: 0; display: flex; align-items: center; gap: var(--sp-1); }
+#controls .unit { font-size: var(--fs-xs); color: var(--muted-color); }
+#clipOffsetMm { width: 68px; min-height: 22px; padding: 2px var(--sp-1); }
+#clipView { width: 100%; }
 
-#legend .bar { height: 12px; border-radius: 2px; margin: 4px 0 2px 0; }
-#legend .ticks { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted-color); }
-#legend .slack, #legend .stored { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11px; }
-#legend .slack i, #legend .stored i { display: inline-block; width: 24px; height: 6px; border-radius: 2px; flex: none; }
-#legend .title { font-weight: 600; margin-top: 8px; }
-#eventList { max-height: 160px; overflow-y: auto; font-size: 11px; }
+#legend .bar { height: 10px; border-radius: 3px; margin: 6px 0 3px 0; }
+#legend .ticks { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--muted-color); }
+#legend .slack, #legend .stored { display: flex; align-items: center; gap: var(--sp-2); margin-top: 6px; font-size: var(--fs-sm); line-height: 1.35; }
+#legend .slack i, #legend .stored i { display: inline-block; width: 22px; height: 6px; border-radius: 3px; flex: none; }
+#legend .title { font-weight: 600; margin-top: var(--sp-2); }
+#eventList { max-height: 160px; overflow-y: auto; font-size: var(--fs-sm); }
 .event-item {
-  display: block; width: 100%; text-align: left; background: none; border: none; color: inherit; font: inherit;
-  padding: 2px 3px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: block; width: 100%; text-align: left; background: none; border: none; color: inherit; font: inherit; min-height: 0;
+  padding: 3px var(--sp-1); border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.event-item:hover { background: var(--control-border); }
-.event-item b { color: var(--event-color); font-weight: 600; }
+.event-item:hover:not(:disabled) { background: var(--row-hover); border: none; }
+.event-item b { color: var(--event-color); font-weight: 600; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
+/* ---- the info panel (bottom left), the status line, the error page ----- */
 /* a bounded width, the words wrapped: a long read-out line (a refusal's
    message) stretched it across the whole window at 1400 px, over the
    lower model (the verifier of N.6 part 2); the narrow layout sets its own */
 #info {
-  left: calc(var(--files-w) + 20px); bottom: calc(var(--tl-space) + 10px); font-size: 11px; line-height: 1.5;
-  max-width: min(440px, calc(100vw - var(--files-w) - 60px)); box-sizing: border-box; overflow-wrap: anywhere;
+  left: calc(var(--files-w) + 20px); bottom: calc(var(--tl-space) + 10px); font-size: var(--fs-sm); line-height: 1.5;
+  max-width: min(440px, calc(100vw - var(--files-w) - 60px)); overflow-wrap: anywhere; padding: var(--sp-2) var(--sp-3);
 }
-/* B-10: never wider than the window less its margins, the words wrapped,
-   so a long message neither runs off the sides nor pushes off the top */
-#status { left: 50%; top: 10px; transform: translateX(-50%); z-index: 12; max-width: min(640px, calc(100vw - 40px)); box-sizing: border-box; overflow-wrap: anywhere; }
+#infoText strong { font-size: var(--fs-md); }
+/* B-10: never wider than the window less its margins (nor than the part
+   of the view no panel covers: main.ts sets --status-left and
+   --status-w), the words wrapped, so a long message neither runs off the
+   sides nor over the panels' titles */
+#status {
+  left: var(--status-left, 50%); top: 10px; transform: translateX(-50%); z-index: 12;
+  max-width: min(640px, var(--status-w, calc(100vw - 40px)), calc(100vw - 40px)); overflow-wrap: anywhere;
+  padding: 6px var(--sp-3); font-size: var(--fs-sm); line-height: 1.45;
+}
 #status.error { color: var(--error-color); background: var(--error-bg); border-color: var(--error-color); }
+/* a loading state with progress, not a blank (rung N.7) */
+#progress { height: 3px; margin-top: 5px; background: var(--track-bg); border-radius: 2px; overflow: hidden; }
+#progressBar { height: 100%; width: 0; background: var(--accent); border-radius: 2px; transition: width var(--t-panel) var(--ease-out); }
+#progress.indeterminate #progressBar { width: 30%; animation: indeterminate 1.1s ease-in-out infinite; }
+@keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+:root.reduce-motion #progress.indeterminate #progressBar { width: 100%; opacity: 0.5; }
 #runError {
   left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15;
-  width: min(560px, calc(100vw - 40px)); padding: 16px 18px;
+  width: min(560px, calc(100vw - 40px)); padding: var(--sp-4) 18px;
   border-color: var(--error-color); background: var(--error-bg);
 }
-#runError h2 { margin: 0 0 8px 0; font-size: 15px; color: var(--error-color); }
-#runError .file { margin: 0 0 8px 0; color: var(--muted-color); word-break: break-all; }
+#runError h2 { margin: 0 0 var(--sp-2) 0; font-size: var(--fs-xl); color: var(--error-color); }
+#runError .file { margin: 0 0 var(--sp-2) 0; color: var(--muted-color); word-break: break-all; }
 #runError pre {
-  margin: 0 0 10px 0; white-space: pre-wrap; word-break: break-word;
-  font-size: 12px; max-height: 40vh; overflow-y: auto;
+  margin: 0 0 10px 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono);
+  font-size: var(--fs-sm); max-height: 40vh; overflow-y: auto;
 }
-#runError .hint { margin: 0 0 10px 0; }
+#runError .hint { margin: 0 0 10px 0; font-size: var(--fs-sm); }
 #tooltip {
   position: fixed; pointer-events: none; z-index: 20;
-  background: var(--control-bg); border: 1px solid var(--control-border); border-radius: 4px;
-  padding: 6px 8px; font-size: 11px; max-width: min(420px, calc(100vw - 8px)); box-sizing: border-box;
+  background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: var(--radius-sm); box-shadow: var(--panel-shadow);
+  padding: 6px var(--sp-2); font-size: var(--fs-sm); line-height: 1.45; max-width: min(420px, calc(100vw - 8px)); box-sizing: border-box;
 }
 
-#timeline { left: 10px; right: 10px; bottom: 10px; }
+/* ---- the timeline -------------------------------------------------- */
+#timeline { left: 10px; right: 10px; bottom: 10px; padding: var(--sp-2) var(--sp-3) var(--sp-3); }
 /* the row wraps in a narrow window, the clock on a line of its own, so
    nothing runs off the side (U-1: at 360 px the row was 697 px wide) */
-#timeline .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
-#timeline .buttons button { min-width: 36px; font-variant-numeric: tabular-nums; }
-#clock { margin-left: 8px; font-variant-numeric: tabular-nums; white-space: pre-wrap; min-width: 0; }
-#track { position: relative; height: 26px; background: var(--track-bg); border-radius: 3px; cursor: pointer; touch-action: none; }
+#timeline .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: var(--sp-2); }
+.transport { display: flex; gap: 2px; }
+#timeline .transport button { min-width: 34px; padding: 0 var(--sp-2); }
+#timeline .transport button:first-child { border-radius: var(--radius-sm) 2px 2px var(--radius-sm); }
+#timeline .transport button:last-child { border-radius: 2px var(--radius-sm) var(--radius-sm) 2px; }
+#timeline .transport button:not(:first-child):not(:last-child) { border-radius: 2px; }
+#play { min-width: 42px !important; }
+#clock { margin-left: var(--sp-2); white-space: pre-wrap; min-width: 0; font-size: var(--fs-md); }
+#track { position: relative; height: 24px; background: var(--track-bg); border-radius: var(--radius-sm); cursor: pointer; touch-action: none; }
 #loaded { position: absolute; inset: 0; }
-#loaded div { position: absolute; top: 9px; height: 8px; background: var(--loaded-color); border-radius: 2px; }
+#loaded div { position: absolute; top: 9px; height: 6px; background: var(--loaded-color); border-radius: 3px; }
 #eventMarks { position: absolute; inset: 0; }
 #eventMarks button {
-  position: absolute; top: 0; width: 9px; height: 9px; min-width: 0; padding: 0;
+  position: absolute; top: 0; width: 9px; height: 9px; min-width: 0; min-height: 0; padding: 0;
   margin-left: -4px; border: none; border-radius: 0; background: var(--event-color);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
-#playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--playhead-color); pointer-events: none; }
+#eventMarks button:hover { background: var(--event-color); transform: scale(1.3); }
+#playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--playhead-color); pointer-events: none; border-radius: 1px; }
 /* U-17: where a scrub went while its frame loads, dashed */
 #wanthead { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -1px; border-left: 2px dashed var(--playhead-color); opacity: 0.6; pointer-events: none; }
 #controls label.disabled { opacity: 0.45; }
 
-/* The file panel (rung N.2, filetree.ts): the left edge, from the top to
-   the timeline; collapsed, a strip with its button and its name. */
+/* ---- the file panel (rung N.2, filetree.ts) ------------------------- */
+/* the left edge, from under the title to the timeline; collapsed, a strip
+   with its button and its name */
 body.files-collapsed { --files-w: var(--files-strip); }
 #files {
-  top: 10px; left: 10px; bottom: calc(var(--tl-space) + 10px); width: var(--files-w); box-sizing: border-box;
-  display: flex; flex-direction: column; padding: 8px;
+  top: var(--top-left); left: 10px; bottom: calc(var(--tl-space) + 10px); width: var(--files-w);
+  display: flex; flex-direction: column; padding: var(--sp-2);
 }
-.files-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.files-head { display: flex; align-items: center; gap: 6px; margin-bottom: var(--sp-2); }
 .files-head h3 { margin: 0; flex: 1; }
-.files-head button { padding: 2px 8px; }
-#filesToggle { min-width: 22px; padding: 2px 4px; }
+#filesRefresh { padding: 0 var(--sp-2); font-size: var(--fs-sm); }
+#filesRefresh .icon { width: 12px; height: 12px; }
 #filesBody { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 6px; }
-#treeFilter { width: 100%; box-sizing: border-box; }
+#treeFilter { width: 100%; }
 #tree { flex: 1; min-height: 0; overflow: auto; }
-#treeNote { font-size: 10px; color: var(--muted-color); }
+#treeNote { font-size: var(--fs-xs); color: var(--muted-color); }
 #files.collapsed { padding: 6px 4px; }
 #files.collapsed .files-head { flex-direction: column; gap: 10px; }
 #files.collapsed .files-head h3 { writing-mode: vertical-rl; flex: none; cursor: default; }
 #files.collapsed #filesBody, #files.collapsed #filesRefresh { display: none; }
 .tree-row {
-  display: flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 3px;
-  cursor: pointer; white-space: nowrap; font-size: 11px; line-height: 16px; outline: none;
+  display: flex; align-items: center; gap: var(--sp-1); padding: 2px var(--sp-1); border-radius: var(--radius-sm);
+  cursor: pointer; white-space: nowrap; font-size: var(--fs-sm); line-height: 18px; outline: none;
+  transition: background-color var(--t-fast);
 }
-.tree-row:hover { background: var(--control-border); }
-.tree-row:focus-visible { box-shadow: inset 0 0 0 1px var(--focus-color); }
+.tree-row:hover { background: var(--row-hover); }
 .tree-row.open-run { background: var(--selected-bg); }
 .tree-row.root .tree-name { font-weight: 600; }
-.tree-chev { flex: none; width: 10px; color: var(--muted-color); text-align: center; }
+.tree-chev { flex: none; width: 10px; color: var(--muted-color); text-align: center; display: inline-block; transition: transform var(--t-fast) var(--ease-out); }
+.tree-row[aria-expanded="true"] .tree-chev { transform: rotate(90deg); }
 .tree-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tree-mark {
-  flex: none; font-size: 9px; line-height: 12px; padding: 0 3px; border-radius: 2px;
-  border: 1px solid currentColor; opacity: 0.85;
+  flex: none; font-size: 9px; line-height: 12px; padding: 0 3px; border-radius: 3px;
+  border: 1px solid currentColor;
 }
 .tree-mark.run { color: var(--mark-run); }
 .tree-mark.scene { color: var(--mark-scene); }
 .tree-mark.container { color: var(--mark-container); }
-.tree-meta { flex: none; font-size: 10px; color: var(--muted-color); font-variant-numeric: tabular-nums; }
-.tree-row.unreadable { color: var(--muted-color); opacity: 0.55; }
+.tree-meta { flex: none; font-size: var(--fs-xs); color: var(--muted-color); }
+.tree-row.unreadable { color: var(--muted-color); }
+.tree-row.unreadable .tree-name { text-decoration: line-through; text-decoration-color: var(--muted-color); }
 .tree-row.unreadable .tree-mark { color: var(--muted-color); }
+/* a folder's rows coming in as it opens (rung N.7); closing is at once */
+.tree-row.entering { animation: row-in var(--t-panel) var(--ease-out); }
+@keyframes row-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 
-/* The bodies and controls panels fold to a strip as the files panel does
-   (rung N.6a: U-1, U-14): their button and their name down the strip. */
-.panel-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+/* ---- the panels' folds (rung N.6a: U-1, U-14) ----------------------- */
+/* each folds to a strip as the files panel does: its button and its name
+   down the strip.  The chevron points the way the panel folds. */
+.panel-head { display: flex; align-items: center; gap: 6px; margin-bottom: var(--sp-2); }
 .panel-head h3 { margin: 0; flex: 1; }
-button.fold { min-width: 22px; width: auto; padding: 2px 4px; flex: none; }
+button.fold { min-width: 24px; width: 24px; min-height: 24px; padding: 0; flex: none; }
+button.fold .icon { transition: transform var(--t-fast) var(--ease-out); }
+#filesToggle[aria-expanded="false"] .icon, #componentsToggle[aria-expanded="false"] .icon { transform: rotate(180deg); }
+#controlsToggle .icon { transform: rotate(180deg); }
+#controlsToggle[aria-expanded="false"] .icon { transform: none; }
 #controls .panel-head { flex-direction: row-reverse; }
 .panel.collapsed { min-width: 0; width: auto; max-width: none; padding: 6px 4px; overflow: hidden; }
 .panel.collapsed .panel-head { flex-direction: column; gap: 10px; margin: 0; }
@@ -200,45 +406,50 @@ button.fold { min-width: 22px; width: auto; padding: 2px 4px; flex: none; }
 #components.collapsed { min-width: 0; }
 #controls.collapsed { width: auto; }
 #controls.collapsed .panel-head { flex-direction: column; }
-
-/* Focus rings on every control (U-4): the keyboard's place always seen. */
-button:focus-visible, select:focus-visible, input:focus-visible, .event-item:focus-visible, #view canvas:focus-visible {
-  outline: 2px solid var(--focus-color); outline-offset: 1px;
-}
-#view canvas:focus-visible { outline-offset: -2px; }
-#view canvas { outline: none; }
+/* a panel's insides come in as it opens; folding is at once (an action
+   is never kept waiting by its animation) */
+.panel-body, #filesBody, #settingsBody { animation: panel-in var(--t-panel) var(--ease-out); }
+@keyframes panel-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 
 /* A coarse pointer (a touch screen, U-6): controls at least 32 px tall. */
 @media (pointer: coarse) {
+  :root { --control-h: 32px; }
   button, select, input[type="search"], input[type="text"], input[type="number"] { min-height: 32px; }
-  #timeline .buttons button { min-width: 44px; }
+  #timeline .transport button { min-width: 44px; }
   .component-item input[type="checkbox"] { width: 24px; height: 24px; }
   input[type="range"] { min-height: 32px; }
   .component-opacity { height: 32px; background: transparent; }
   .component-opacity::-webkit-slider-runnable-track { height: 4px; background: var(--control-border); border-radius: 2px; }
   .component-opacity::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -8px; }
   .tree-row { min-height: 32px; }
-  #eventMarks button { width: 18px; height: 18px; margin-left: -9px; }
+  #eventMarks button { width: 18px; height: 18px; margin-left: -9px; min-height: 18px; }
+  button.fold, #brand .icon-button, .setting .icon-button, #readoutClear { min-height: 32px; min-width: 32px; width: 32px; }
+  #brand { height: 40px; }
+  :root { --top-left: 60px; }
 }
 
 /* A narrow window (layout.ts, NARROW_LAYOUT_PX; a VS Code pane, a phone,
    a browser zoomed in): every panel a strip at the window's edge - the
-   files and the bodies down the left, the view controls at the right - and
-   one open at a time over the view, between the strips; the info panel
-   only while none is open. */
+   files and the bodies down the left, under the title, the view controls
+   at the right - and one open at a time over the view, between the
+   strips; the info panel only while none is open. */
 body.narrow { --files-w: var(--files-strip); }
 body.narrow .panel.collapsed { bottom: auto; height: auto; max-height: none; }
-body.narrow #files.collapsed { top: 10px; left: 10px; bottom: auto; }
-body.narrow #components.collapsed { top: 130px; left: 10px; width: var(--files-strip); box-sizing: border-box; }
-body.narrow #controls.collapsed { top: 10px; right: 10px; width: var(--files-strip); box-sizing: border-box; }
+body.narrow #files.collapsed { top: var(--top-left); left: 10px; bottom: auto; }
+body.narrow #components.collapsed { top: calc(var(--top-left) + 120px); left: 10px; width: var(--files-strip); }
+body.narrow #controls.collapsed { top: 10px; right: 10px; width: var(--files-strip); }
 body.narrow #files:not(.collapsed), body.narrow #components:not(.collapsed), body.narrow #controls:not(.collapsed) {
-  z-index: 14; top: 10px; bottom: calc(var(--tl-space) + 10px); max-height: none;
+  z-index: 14; top: var(--top-left); bottom: calc(var(--tl-space) + 10px); max-height: none; background: var(--panel-solid);
   left: calc(var(--files-strip) + 16px); right: auto; width: min(340px, calc(100vw - 2 * var(--files-strip) - 32px));
-  box-sizing: border-box; overflow-y: auto;
+  overflow-y: auto;
 }
-body.narrow #controls:not(.collapsed) { left: auto; right: calc(var(--files-strip) + 16px); }
+body.narrow #controls:not(.collapsed) { left: auto; right: calc(var(--files-strip) + 16px); top: 10px; }
 body.narrow #info { left: calc(var(--files-strip) + 16px); max-width: calc(100vw - 2 * var(--files-strip) - 52px); }
 body.narrow.panel-open #info { display: none; }
+/* narrow: the run's summary is its name and peak alone (the counts are
+   the bodies panel's), so the panel covers as little of the model as it
+   can (N.6: at 360 px it lay over the lower model) */
+body.narrow #infoText .count { display: none; }
 /* narrow, a body chosen: the read-out alone, without the run's summary
    above it, so the panel covers as little of the model as it can (seen at
    360 px in N.6b's screenshots: both together hid most of the view) */
@@ -249,36 +460,44 @@ body.narrow #info.reading #readout { margin-top: 0; padding-top: 0; border-top: 
 body.no-run #components, body.no-run #info { display: none; }
 /* A body whose mesh did not come at the detail asked for (B-8). */
 .component-item.mesh-failed .component-name { color: var(--error-color); }
-.component-item.mesh-failed .component-name::after { content: " (mesh not loaded)"; font-size: 10px; }
+.component-item.mesh-failed .component-name::after { content: " (mesh not loaded)"; font-size: var(--fs-xs); }
 
 /* Rung N.6 (the audit's features).  F-1: the read-out of the chosen body,
    in the info panel (on screen in every layout, as the clock is). */
-#readout { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--control-border); }
+#readout { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--panel-border); }
 .readout-head { display: flex; align-items: center; gap: 6px; }
 .readout-head strong { flex: 1; }
-#readoutClear { padding: 0 6px; line-height: 16px; }
-#readoutLines { font-variant-numeric: tabular-nums; }
-#info .hint { color: var(--muted-color); font-size: 10px; }
+#readoutClear { width: 22px; min-width: 22px; min-height: 22px; }
+#readoutClear .icon { width: 11px; height: 11px; }
+#info .hint { color: var(--muted-color); font-size: var(--fs-xs); }
 /* F-3: a body's row marked while it is hovered (here or in the view), and
    while it is the chosen one; its name is the button that chooses it. */
-.component-item.hovered { background: var(--control-border); }
+.component-item.hovered { background: var(--row-hover); }
 .component-item.selected { background: var(--selected-bg); }
 button.component-name {
-  background: none; border: none; padding: 0; text-align: left; color: inherit; cursor: pointer; min-width: 0;
+  background: none; border: none; padding: 0; text-align: left; color: inherit; cursor: pointer; min-width: 0; min-height: 0;
+  display: block;
 }
+button.component-name:hover:not(:disabled) { background: none; border: none; text-decoration: underline; text-decoration-color: var(--muted-color); }
 /* F-2: one quantity over the run, under the timeline, its frame 0 and
    last frame under the track's. */
 #plot { margin-top: 6px; }
-#plotStrip { position: relative; height: 56px; background: var(--track-bg); border-radius: 3px; cursor: crosshair; touch-action: none; }
-#plotSvg { position: absolute; inset: 0; width: 100%; height: 100%; }
-#plotLine { fill: none; stroke: var(--event-color); stroke-width: 1.5px; }
+#plotStrip { position: relative; height: 64px; background: var(--track-bg); border-radius: var(--radius-sm); cursor: crosshair; touch-action: none; }
+/* the line drawn inside the strip's middle, clear of the labels at its
+   top and bottom edges (N.6's second pass: the max and min labels lay
+   over the curve) */
+#plotSvg { position: absolute; left: 0; right: 0; top: 14px; width: 100%; height: calc(100% - 28px); overflow: visible; }
+#plotLine { fill: none; stroke: var(--plot-line); stroke-width: 1.5px; }
 #plotHead { stroke: var(--playhead-color); stroke-width: 2px; }
 #plotCursor { stroke: var(--muted-color); stroke-width: 1px; stroke-dasharray: 3 3; }
-.plot-label { position: absolute; left: 4px; font-size: 10px; color: var(--muted-color); pointer-events: none; font-variant-numeric: tabular-nums; }
-#plotHi { top: 2px; }
-#plotLo { bottom: 2px; }
-#plotValue { font-size: 11px; margin-top: 3px; font-variant-numeric: tabular-nums; min-height: 14px; }
-#plotQuantity { max-width: 280px; min-width: 0; }
+.plot-label { position: absolute; left: 6px; font-size: var(--fs-xs); color: var(--muted-color); pointer-events: none; line-height: 13px; }
+#plotHi { top: 1px; }
+#plotLo { bottom: 1px; }
+#plotValue { font-size: var(--fs-sm); margin-top: var(--sp-1); min-height: 14px; }
+/* the menu as wide as its longest quantity up to a bound (N.6's second
+   pass: "plot stop Frame.stop_right|Car.roof_right" cut off at 280 px); its
+   title says the chosen one in full */
+#plotQuantity { max-width: min(420px, calc(100vw - 40px)); min-width: 0; text-overflow: ellipsis; }
 /* F-4: the standard views, three to a row. */
 #controls .row.views button { flex: 1; width: auto; padding: 4px 2px; }
 /* F-5: the world's axes and gravity in the free part's lower right corner

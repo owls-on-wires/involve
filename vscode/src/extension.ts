@@ -15,7 +15,7 @@
 // the workspace's settings).
 
 import * as vscode from "vscode";
-import { Served, findBinary, serve, viewerPath } from "./serve";
+import { Served, findBinary, serve, themeOf, viewerPath } from "./serve";
 
 const VIEW_TYPE = "involve.viewer";
 
@@ -74,7 +74,9 @@ function escapeHtml(s: string): string {
 }
 
 /** The webview's page: the viewer in an iframe filling it.  The CSP lets
- *  the page do nothing but frame the server's origin and style itself. */
+ *  the page do nothing but frame the server's origin and style itself.
+ *  Its background is the editor's (VS Code's own variable), so the pane
+ *  shows no foreign colour while the viewer loads. */
 function viewerHtml(url: string, origin: string): string {
   const csp = `default-src 'none'; frame-src ${origin}; style-src 'unsafe-inline'`;
   return `<!DOCTYPE html>
@@ -83,7 +85,7 @@ function viewerHtml(url: string, origin: string): string {
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${escapeHtml(csp)}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #111; }
+<style>html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: var(--vscode-editor-background, #111); }
 iframe { width: 100%; height: 100%; border: none; display: block; }</style>
 </head>
 <body><iframe id="involve" src="${escapeHtml(url)}" title="Involve viewer" allow="fullscreen"></iframe></body>
@@ -94,7 +96,7 @@ function messageHtml(title: string, text: string): string {
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<style>body { font: 13px sans-serif; color: #ccc; background: #111; padding: 1.5em; }
+<style>body { font: 13px sans-serif; color: var(--vscode-editor-foreground, #ccc); background: var(--vscode-editor-background, #111); padding: 1.5em; }
 pre { white-space: pre-wrap; }</style></head>
 <body><h3>${escapeHtml(title)}</h3><pre>${escapeHtml(text)}</pre></body></html>`;
 }
@@ -126,7 +128,10 @@ class Provider implements vscode.CustomReadonlyEditorProvider {
       // path and query): the run is added to it here
       let base = root.toString(true);
       if (!base.endsWith("/")) base += "/";
-      const url = base + viewerPath(file);
+      // the viewer in the editor's theme (light or dark) unless its own
+      // settings choose one; a change of the editor's theme reaches a
+      // viewer opened after it (an open one keeps its page, frame and view)
+      const url = base + viewerPath(file, themeOf(vscode.window.activeColorTheme.kind));
       const origin = new URL(base).origin;
       log.appendLine(`${file}: ${url}`);
       panel.webview.html = viewerHtml(url, origin);

@@ -164,6 +164,14 @@ export async function getRunList(): Promise<RunList> {
   return { roots: Array.isArray(j.roots) ? j.roots : [], runs: Array.isArray(j.runs) ? j.runs : [] };
 }
 
+/** The server's version and commit (`/api/status`: the app's title, rung
+ *  N.7); null for a field an older server does not send. */
+export async function getStatus(): Promise<{ involve: string | null; commit: string | null }> {
+  const j = (await (await get("/api/status")).json()) as { involve?: unknown; commit?: unknown };
+  const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+  return { involve: str(j.involve), commit: str(j.commit) };
+}
+
 export async function getRuns(): Promise<RunListing[]> {
   return (await getRunList()).runs;
 }

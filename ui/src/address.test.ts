@@ -28,8 +28,21 @@ describe("frameParam and clampFrame (B-1)", () => {
   });
   it("round-trips an id that needs escaping", () => {
     const id = "0/odd & #1 %20 'q'/trajectory.npz";
-    expect(readAddress(runAddress(id, 7))).toEqual({ run: id, frame: 7 });
-    expect(readAddress("?run=0%2Fa.isim&frame=abc")).toEqual({ run: "0/a.isim", frame: 0 });
+    expect(readAddress(runAddress(id, 7))).toEqual({ run: id, frame: 7, theme: null });
+    expect(readAddress("?run=0%2Fa.isim&frame=abc")).toEqual({ run: "0/a.isim", frame: 0, theme: null });
+  });
+  // N.6's second pass, S-1: `?run=` opened nothing beside a full tree
+  it("reads an empty run as none named (the first run opens)", () => {
+    expect(readAddress("?run=").run).toBeNull();
+    expect(readAddress("?run=&frame=3")).toEqual({ run: null, frame: 3, theme: null });
+  });
+  // rung N.7: the VS Code pane names the editor's theme; a reload keeps it
+  it("reads and keeps a theme, light or dark only", () => {
+    expect(readAddress("?run=a&theme=light").theme).toBe("light");
+    expect(readAddress("?run=a&theme=dark").theme).toBe("dark");
+    expect(readAddress("?run=a&theme=blue").theme).toBeNull();
+    expect(readAddress(runAddress("a", 2, "light"))).toEqual({ run: "a", frame: 2, theme: "light" });
+    expect(runAddress("a", 2)).toBe("?run=a&frame=2");
   });
 });
 

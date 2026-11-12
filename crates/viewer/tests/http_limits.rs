@@ -358,6 +358,13 @@ fn the_status_reports_the_bounds_and_the_load() {
         Some(Json::Int(n)) => *n,
         other => panic!("{sect}.{key}: {other:?}"),
     };
+    // the version and the commit, for the app's title (rung N.7): a
+    // server whose config names no commit says "unknown"
+    assert_eq!(
+        j.get("involve"),
+        Some(&Json::Str(env!("CARGO_PKG_VERSION").into()))
+    );
+    assert_eq!(j.get("commit"), Some(&Json::Str("unknown".into())));
     // the status request itself is in flight
     assert_eq!(int("requests", "in_flight"), 1);
     assert_eq!(int("decimation", "jobs"), 3);

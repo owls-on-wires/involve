@@ -8,6 +8,39 @@ GOAL.md holds the plan and the record of every decision.
 
 ## Unreleased
 
+## 1.1.0 - the viewer batch (2026-11-12)
+
+The viewer batch (GOAL.md, rungs N.0-N.7): the viewer made general,
+audited, fixed and finished. Every run's numbers are as 1.0.0's: no
+output byte, golden digest or frozen viewer response moved; the
+trajectory's meta and a packed container's manifest now name 1.1.0 as
+their writer (the five `examples/` packed again for it, nothing else in
+them changed).
+
+- **Polish** (rung N.7). "Involve" and the server's version at the top
+  left (from `/api/status`, which now also gives the `commit`; the
+  commit on hover), the page's title the run's name. A light theme and a
+  dark one, each designed: the 3-D background, grid, edges, the tension
+  ramp, the slack and the stored colours chosen for each and their
+  colour differences measured in a test; the default follows the system
+  (in the VS Code editor, the editor's theme). A settings panel (the gear
+  by the title), each setting with its reset and all reset at once,
+  remembered in the browser and working without storage: theme;
+  typeface, text size and numbers in even-width or monospaced figures;
+  the units and digits of lengths (mm, m, in), forces (N, lbf) and times
+  (s, ms); the speed, cable width, mesh detail and edges a run opens
+  with; the up axis and the grid; motion. Icons on the transport and the
+  panels' buttons; one spacing and one type scale; focus rings and AA
+  contrast in both themes (an axe-core pass in the e2e suite). Panels
+  and folders come in briefly, the camera eases to a reset or standard
+  view (the view decided at the click, an action never kept waiting), a
+  mesh load shows its progress; none of it under reduced motion, and
+  never the simulation. The words read through once (one voice). Fixed
+  from the second audit pass: an empty `?run=` opens nothing (it named
+  a run ""), the axes triad no longer covers the info panel at 360-420
+  px, the status line, the plot's labels, the tooltip of a tap and the
+  plot's menu no longer cover what they sat over, and a scene alone's
+  read-out says why it has no travel or forces.
 - **The UI audit's features, part 2** (rung N.6 of the viewer batch:
   F-1 to F-5). Click, tap or Enter on a body (or its name in the list)
   and the info panel reads its travel or angle and speed at the frame

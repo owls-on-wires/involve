@@ -2,6 +2,8 @@
 // (rung N.6a: the audit's B-8, B-9, U-11 and U-12), pure; main.ts puts them
 // on the page.
 
+import { fmtCell, units } from "./units";
+
 /** The bodies' line: how many, how many are shown, the faces drawn of
  *  those shown.  B-9: with every body hidden it still said "Bodies: 5
  *  (7,922 faces drawn)"; hidden bodies draw nothing and are counted so. */
@@ -55,7 +57,7 @@ export function emptyRootText(roots: readonly string[]): string {
   return (
     `Nothing to open under ${roots.length === 1 ? "the server's root" : "the server's roots"}: ${where}. ` +
     "Put a run there (a folder holding trajectory.npz, or an .isim from involve run) or a scene (an .iscene, a scene .json), " +
-    "then press refresh; or start involve serve with --root naming where they are."
+    "then press Refresh in the files panel; or start involve serve with --root naming where they are."
   );
 }
 
@@ -71,7 +73,12 @@ export function bodyTip(name: string, kind: string, hasMesh: boolean): { name: s
  *  size, so it changes from run to run and must be said.  `cell` in m. */
 export function gridText(cell: number): string {
   if (!(cell > 0) || !Number.isFinite(cell)) return "";
-  const mm = cell * 1000;
-  const s = mm >= 100 ? mm.toFixed(0) : mm >= 10 ? mm.toFixed(1) : mm.toPrecision(3);
-  return `Grid: one square is ${s} mm across.`;
+  return `Grid: one square is ${fmtCell(cell)} ${units().length} across.`;
+}
+
+/** The title's version and its tooltip (rung N.7): the server's own, as
+ *  `involve version` prints them; never a number written into the app. */
+export function brandText(version: string | null, commit: string | null): { version: string; title: string } {
+  if (!version) return { version: "", title: "the server did not say its version" };
+  return { version, title: `Involve ${version}${commit ? `, commit ${commit}` : ""}` };
 }

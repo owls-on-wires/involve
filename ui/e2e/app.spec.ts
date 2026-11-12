@@ -36,6 +36,7 @@ import {
   searchsorted,
   startServer,
   type Server,
+  shoot,
 } from "./support";
 
 /** r4's meshes are decimated on first request (cold cache: minutes). */
@@ -155,7 +156,7 @@ for (const name of SAMPLE_NAMES) {
       ] as const) {
         await p.seek(i);
         shots[label] = await p.digest();
-        await p.page.screenshot({ path: path.join(OUT, `${name}_${label}_f${i}.png`) });
+        await shoot(p.page, path.join(OUT, `${name}_${label}_f${i}.png`));
       }
       const { start: a, middle: b, end: c } = shots;
       expect(a.segments).toBeGreaterThan(0);
@@ -180,7 +181,7 @@ test("a scene alone draws its bodies", async ({ browser }) => {
     const s = await p.state();
     expect(s.frames).toBe(0);
     expect(s.meshesPending).toBe(0);
-    await p.page.screenshot({ path: path.join(OUT, "scene-alone-fixture.png") });
+    await shoot(p.page, path.join(OUT, "scene-alone-fixture.png"));
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
@@ -205,7 +206,7 @@ test("an unreadable run shows the error page", async ({ browser }) => {
     expect(detail).toContain("unreadable-fixture/trajectory.npz");
     await expect(page.locator("#runErrorHint")).toContainText("refused it");
     await expect(p.page.locator("#status")).toBeHidden();
-    await p.page.screenshot({ path: path.join(OUT, "unreadable-fixture.png") });
+    await shoot(p.page, path.join(OUT, "unreadable-fixture.png"));
     // a retry asks again and shows the same page
     await page.locator("#runErrorRetry").click();
     await p.page.waitForFunction("(() => window.__involve.state().error !== null)()");
@@ -238,7 +239,7 @@ test("events on the timeline", async ({ browser }) => {
       const want = searchsorted(t, s - tol); // the first frame at or after
       await p.page.waitForFunction(`(() => window.__involve.state().frame === ${want})()`);
     }
-    await p.page.screenshot({ path: path.join(OUT, "events_fixture.png") });
+    await shoot(p.page, path.join(OUT, "events_fixture.png"));
     // the arrow keys step one frame
     const f0: number = (await p.state()).frame;
     await p.page.locator("#view canvas").click({ position: { x: 700, y: 300 } });
@@ -268,7 +269,7 @@ test("section, opacity and hover", async ({ browser }) => {
     const nb = await op.count();
     for (let i = 0; i < nb; i++) await op.nth(i).fill("0.35");
     await p.page.waitForTimeout(500);
-    await p.page.screenshot({ path: path.join(OUT, `${name}_section_f${Math.floor(n / 2)}.png`) });
+    await shoot(p.page, path.join(OUT, `${name}_section_f${Math.floor(n / 2)}.png`));
     // hover the middle point of the most loaded cable
     const summary: any = await (await fetch(`${server.url}api/run?run=${encodeURIComponent(sampleId(name))}`)).json();
     let j = 0;
@@ -283,7 +284,7 @@ test("section, opacity and hover", async ({ browser }) => {
     const text = await tip.innerText();
     expect(summary.cables.some((c: any) => text.includes(c.name)), text).toBe(true);
     expect(text.includes(" N") || text.includes("slack"), text).toBe(true);
-    await p.page.screenshot({ path: path.join(OUT, `${name}_hover.png`) });
+    await shoot(p.page, path.join(OUT, `${name}_hover.png`));
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
@@ -328,7 +329,7 @@ test("plays while streaming", async ({ browser }) => {
       requestAnimationFrame(tick); })`);
     expect(s.loaded, `all ${s.frames} frames were in before playback was seen`).toBeLessThan(s.frames);
     expect(await p.page.locator("#loaded div").count()).toBeGreaterThanOrEqual(1);
-    await p.page.screenshot({ path: path.join(OUT, `${name}_streaming.png`) });
+    await shoot(p.page, path.join(OUT, `${name}_streaming.png`));
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
@@ -391,6 +392,6 @@ async function measure(p: Page, level: number): Promise<any> {
   res.detail = await p.page.locator("#detail option").nth(level).innerText();
   res.cable_segments = (await p.digest()).segments;
   res.info = (await p.page.locator("#info").innerText()).split(/\s+/).join(" ");
-  await p.page.screenshot({ path: path.join(OUT, `playing_detail${level}.png`) });
+  await shoot(p.page, path.join(OUT, `playing_detail${level}.png`));
   return res;
 }

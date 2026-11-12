@@ -46,16 +46,21 @@ export function clampFrame(frame: number, n: number): number {
 }
 
 /** The address of a run at a frame (the query string, the page's own path
- *  kept by the caller). */
-export function runAddress(id: string, frame: number): string {
-  return `?run=${encodeURIComponent(id)}&frame=${frame}`;
+ *  kept by the caller), and the theme the page was opened with if one was
+ *  (rung N.7: the VS Code pane names the editor's; kept, so a reload in
+ *  the pane keeps it). */
+export function runAddress(id: string, frame: number, theme: "light" | "dark" | null = null): string {
+  return `?run=${encodeURIComponent(id)}&frame=${frame}${theme ? `&theme=${theme}` : ""}`;
 }
 
-/** What was asked for by an address: the run (null: none named) and the
- *  frame. */
-export function readAddress(search: string): { run: string | null; frame: number } {
+/** What was asked for by an address: the run (null: none named, or named
+ *  empty - `?run=` opened nothing and said the roots were empty beside a
+ *  tree of 36 items, N.6's second pass, S-1), the frame, and a theme
+ *  ("light" or "dark"; anything else is none). */
+export function readAddress(search: string): { run: string | null; frame: number; theme: "light" | "dark" | null } {
   const p = new URLSearchParams(search);
-  return { run: p.get("run"), frame: frameParam(p.get("frame")) };
+  const t = p.get("theme");
+  return { run: p.get("run") || null, frame: frameParam(p.get("frame")), theme: t === "light" || t === "dark" ? t : null };
 }
 
 /** Why a run is being opened, which decides what happens to the history:

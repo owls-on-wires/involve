@@ -29,9 +29,12 @@
 //   showing a zero.
 //
 // Units on screen: mm and mm/s for a slide, degrees and deg/s for a
-// hinge, N for a slide's drive and every stop, N m for a hinge's drive.
+// hinge, N for a slide's drive and every stop, N m for a hinge's drive -
+// as the settings' standard units; a length unit or a force unit chosen
+// in the settings is used instead (units.ts, rung N.7).
 
 import { formatNewtons } from "./tension";
+import { fmtForce, fmtNumber as fmtDigits, fmtTorque, toLengthUnit, units } from "./units";
 
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
@@ -160,30 +163,28 @@ export function bodyForces(
 
 // ---- the words -----------------------------------------------------------------
 
-/** A coordinate in the units shown: mm for a slide, degrees for a hinge. */
+/** A coordinate in the units shown: the length unit for a slide (mm by
+ *  default), degrees for a hinge. */
 export function shownCoordinate(kind: string, v: number): number {
-  return isLinear(kind) ? v * 1000 : (v * 180) / Math.PI;
+  return isLinear(kind) ? toLengthUnit(v) : (v * 180) / Math.PI;
+}
+
+/** The unit a body's coordinate is shown in. */
+export function coordinateUnit(kind: string): string {
+  return isLinear(kind) ? units().length : "deg";
 }
 
 /** About five significant figures, at least one decimal (a joint creeping
- *  by hundredths of a mm still reads; a stage at 1300 mm reads to 0.1). */
-export function fmtNumber(v: number): string {
-  if (!Number.isFinite(v)) return "-";
-  const a = Math.abs(v);
-  if (a === 0) return "0";
-  if (a >= 1e6 || a < 1e-3) return v.toExponential(3);
-  const digits = Math.floor(Math.log10(a)) + 1; // before the point
-  return v.toFixed(Math.max(1, 5 - digits));
+ *  by hundredths of a mm still reads; a stage at 1300 mm reads to 0.1);
+ *  a slide's with the settings' length digits (units.ts). */
+export function fmtNumber(v: number, kind = ""): string {
+  return fmtDigits(v, isLinear(kind) ? units().lengthDigits : 0);
 }
 
 /** A drive's force (a slide's, N) or torque (a hinge's, N m). */
 export function fmtDrive(kind: string, v: number): string {
   if (!Number.isFinite(v)) return "-";
-  if (isLinear(kind)) return formatNewtons(v);
-  const a = Math.abs(v);
-  if (a === 0) return "0 N m";
-  if (a < 1) return `${(v * 1000).toPrecision(3)} mN m`;
-  return `${v.toPrecision(3)} N m`;
+  return isLinear(kind) ? fmtForce(v) : fmtTorque(v);
 }
 
 /** What the read-out shows, line by line, and its numbers (for the
@@ -222,16 +223,23 @@ export function readout(
   speed: number | null,
   forces: ReturnType<typeof bodyForces> | null,
   why: string,
+  scene = false,
 ): Readout {
   const lines: string[] = [];
   const lin = isLinear(b.kind);
-  const unit = lin ? "mm" : "deg";
+  const unit = coordinateUnit(b.kind);
   const c = coord === null ? null : shownCoordinate(b.kind, coord);
   const s = speed === null ? null : shownCoordinate(b.kind, speed);
   if (!hasJoint(b.kind)) lines.push(`${b.kind}: no joint to measure`);
-  else {
-    lines.push(`${lin ? "travel from frame 0" : "angle"}: ${c === null ? "-" : `${fmtNumber(c)} ${unit}`}`);
-    lines.push(`speed: ${s === null ? "- (no neighbouring frame loaded)" : `${fmtNumber(s)} ${unit}/s`}`);
+  else if (scene) {
+    // a scene alone has no frames: nothing has moved and nothing is
+    // loading (N.6's second pass: "travel from frame 0: -" and "speed: -
+    // (no neighbouring frame loaded)" read as if something were coming)
+    lines.push(`${lin ? "travel" : "angle"}, speed and forces: none in a scene alone (open its run to see them)`);
+    return { title: `${b.name} (${b.kind})`, lines, coordinate: null, speed: null, drive: null, stops: [] };
+  } else {
+    lines.push(`${lin ? "travel from frame 0" : "angle"}: ${c === null ? "-" : `${fmtNumber(c, b.kind)} ${unit}`}`);
+    lines.push(`speed: ${s === null ? "- (no neighbouring frame loaded)" : `${fmtNumber(s, b.kind)} ${unit}/s`}`);
   }
   let drive: number | null = null;
   const stops = forces?.stops ?? [];

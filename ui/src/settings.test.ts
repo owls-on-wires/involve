@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_SETTINGS,
+  SETTINGS_KEY,
+  loadSettings,
+  parseSettings,
+  resolveReduced,
+  resolveTheme,
+  saveSettings,
+  serialiseSettings,
+  settingFields,
+  type Store,
+} from "./settings";
+
+const FIELDS = settingFields(["real time (1x)", "1/10 slow motion"], ["50,000 faces (full)", "20,000 faces", "5,000 faces"]);
+
+class Memory implements Store {
+  m = new Map<string, string>();
+  getItem(k: string): string | null {
+    return this.m.get(k) ?? null;
+  }
+  setItem(k: string, v: string): void {
+    this.m.set(k, v);
+  }
+}
+
+/** A browser that refuses storage: every call throws (a private window). */
+const refusing: Store = {
+  getItem: () => {
+    throw new Error("SecurityError");
+  },
+  setItem: () => {
+    throw new Error("QuotaExceededError");
+  },
+};
+
+describe("the settings' list", () => {
+  it("has one field for each setting, each default among its choices", () => {
+    expect(FIELDS.map((f) => f.id).sort()).toEqual(Object.keys(DEFAULT_SETTINGS).sort());
+    for (const f of FIELDS) {
+      expect(f.options.some((o) => o.value === DEFAULT_SETTINGS[f.id]), f.id).toBe(true);
+      expect(f.label.length).toBeGreaterThan(0);
+      expect(f.help.length).toBeGreaterThan(0);
+      expect(new Set(f.options.map((o) => o.value)).size).toBe(f.options.length);
+    }
+  });
+
+  it("the speeds and detail levels are the timeline's and the menu's", () => {
+    const speed = FIELDS.find((f) => f.id === "speed")!;
+    expect(speed.options.map((o) => o.value)).toEqual(["fit", "0", "1"]);
+    expect(FIELDS.find((f) => f.id === "detail")!.options.map((o) => o.label)).toEqual(["50,000 faces (full)", "20,000 faces", "5,000 faces"]);
+  });
+});
+
+describe("reading and writing", () => {
+  it("round-trips what was set; stores only what differs from the default", () => {
+    const s = { ...DEFAULT_SETTINGS, theme: "light" as const, lengthUnit: "in" as const, cordWidth: "3" };
+    expect(JSON.parse(serialiseSettings(s))).toEqual({ theme: "light", lengthUnit: "in", cordWidth: "3" });
+    expect(parseSettings(serialiseSettings(s), FIELDS)).toEqual(s);
+    expect(serialiseSettings(DEFAULT_SETTINGS)).toBe("{}");
+  });
+
+  it("anything garbled or unknown is the default, never an error", () => {
+    for (const raw of [null, "", "not json", "[]", "null", "42", '{"theme": 3}', '{"theme": "blue", "grid": "off", "zzz": "1"}']) {
+      const s = parseSettings(raw, FIELDS);
+      expect(s.theme).toBe("system");
+    }
+    expect(parseSettings('{"theme": "blue", "grid": "off"}', FIELDS).grid).toBe("off");
+  });
+
+  it("keeps them in storage, and works with storage refused or absent", () => {
+    const m = new Memory();
+    expect(saveSettings(m, { ...DEFAULT_SETTINGS, edges: "off" })).toBe(true);
+    expect(m.getItem(SETTINGS_KEY)).toBe('{"edges":"off"}');
+    expect(loadSettings(m, FIELDS).edges).toBe("off");
+    expect(saveSettings(refusing, { ...DEFAULT_SETTINGS, edges: "off" })).toBe(false);
+    expect(loadSettings(refusing, FIELDS)).toEqual(DEFAULT_SETTINGS);
+    expect(saveSettings(null, DEFAULT_SETTINGS)).toBe(false);
+    expect(loadSettings(null, FIELDS)).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe("what system means", () => {
+  it("the theme: the choice; else the address's (the VS Code editor's); else the system's", () => {
+    expect(resolveTheme("light", "dark", true)).toBe("light");
+    expect(resolveTheme("dark", "light", false)).toBe("dark");
+    expect(resolveTheme("system", "light", true)).toBe("light");
+    expect(resolveTheme("system", null, true)).toBe("dark");
+    expect(resolveTheme("system", null, false)).toBe("light");
+  });
+
+  it("motion: the choice, else the system's", () => {
+    expect(resolveReduced("reduce", false)).toBe(true);
+    expect(resolveReduced("full", true)).toBe(false);
+    expect(resolveReduced("system", true)).toBe(true);
+    expect(resolveReduced("system", false)).toBe(false);
+  });
+});

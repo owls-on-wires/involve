@@ -19,7 +19,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, SAMPLE_ROOT, startServer, type Server } from "./support";
+import { BINARY, OUT, REPO, SAMPLE_ROOT, startServer, type Server, shoot } from "./support";
 
 const SHOTS = path.join(OUT, "audit");
 const RELAY = "0/relay.isim";
@@ -95,7 +95,7 @@ class Page {
     return this.page.evaluate("window.__involve.layout()");
   }
   shot(name: string): Promise<Buffer> {
-    return this.page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+    return shoot(this.page, path.join(SHOTS, `${name}.png`));
   }
   rect(sel: string): Promise<{ x: number; y: number; w: number; h: number } | null> {
     return this.page.evaluate((s) => {
@@ -648,7 +648,7 @@ test("U-3: at the home view a cord is at least three pixels wide", async ({ brow
         ((window as any).__snaps ??= {})[n] = g.getImageData(0, 0, c.width, c.height);
       }, name);
     await snap("with");
-    await p.page.screenshot({ path: path.join(SHOTS, "U3_home_cords.png") });
+    await shoot(p.page, path.join(SHOTS, "U3_home_cords.png"));
     for (let j = 0; j < 3; j++) await p.page.evaluate((j) => (window as any).__involve.setCableVisible(j, false), j);
     await p.drawn();
     await snap("without");
@@ -916,7 +916,7 @@ test("U-12: an empty root says which root and what to put there", async ({ brows
     const text = await p.page.locator("#status").innerText();
     expect(text).toContain(fs.realpathSync(empty));
     expect(text).toContain(".isim");
-    expect(text).toContain("refresh");
+    expect(text).toContain("Refresh");
     await p.shot("U12_empty_root");
     expect(p.errors).toEqual([]);
   } finally {

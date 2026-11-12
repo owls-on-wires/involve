@@ -49,6 +49,7 @@
 // Plain numbers only (no three.js), so it is unit tested (section.test.ts);
 // viewer.ts applies the plane, main.ts wires the controls.
 
+import { STANDARD_UNITS, fmtLength, fmtLengthNumber } from "./units";
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number]; // x y z w
 
@@ -398,18 +399,18 @@ export function describe(s: SectionSettings, bodies: SectionBody[]): string {
   const ref = referenceName(s.reference, bodies);
   const parts = [s.mode === "contains" ? `containing ${ref}` : `normal to ${ref}`];
   if (s.mode === "contains" && s.turnDeg !== 0) parts.push(`turned ${fmtNumber(s.turnDeg)} deg`);
-  if (s.offset !== 0) parts.push(`moved ${s.offset > 0 ? "+" : ""}${fmtMm(s.offset)} mm`);
+  if (s.offset !== 0) parts.push(`moved ${s.offset > 0 ? "+" : ""}${fmtLength(s.offset)}`);
   if (s.flip) parts.push("the other half kept");
   if (s.carried && s.reference.kind === "body") parts.push(`carried by ${bodies[s.reference.body]?.name ?? "?"}`);
-  if (s.cutCords) parts.push("cords cut too");
+  if (s.cutCords) parts.push("cables cut too");
   return parts.join(", ");
 }
 
-/** Metres as millimetres with a precision that suits the size. */
+/** Metres as millimetres with a precision that suits the size (the
+ *  standard units; the settings' length unit and digits are units.ts's
+ *  fmtLengthNumber, which this equals with the standard choices). */
 export function fmtMm(m: number): string {
-  const mm = m * 1000;
-  const a = Math.abs(mm);
-  return a >= 100 ? mm.toFixed(1) : a >= 1 ? mm.toFixed(2) : mm.toFixed(3);
+  return fmtLengthNumber(m, STANDARD_UNITS);
 }
 
 function fmtNumber(v: number): string {

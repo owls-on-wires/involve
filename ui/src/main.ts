@@ -10,17 +10,20 @@ import "./style.css";
 import { addressDue, clampFrame, historyAction, readAddress, runAddress, type OpenCause } from "./address";
 import { largestFree, triad, triadMarks, type Rect } from "./camera";
 import { clockNote } from "./clock";
-import { bodiesLine, bodyTip, cablesLine, detailLabel, emptyRootText, gridText, meshFailure, meshProgress } from "./info";
+import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, emptyRootText, gridText, meshFailure, meshProgress } from "./info";
 import { keyOwner, cameraKey, timelineKey } from "./keys";
-import { PANELS, isNarrow, placeTip, relayout, startPanels, togglePanel, type OpenPanels, type PanelId } from "./layout";
+import { PANELS, isNarrow, placeCorner, placeTip, relayout, startPanels, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { failureStatus, retryDelay, retryable } from "./retry";
-import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
+import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
+import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, type SettingId, type Settings, type Store } from "./settings";
+import { fmtLengthNumber, fmtTime as unitsTime, lengthScale, setUnits, units } from "./units";
+import { PALETTES } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
 import { SPEEDS, TimeAxis, defaultSpeed, eventTolerance } from "./playback";
 import { planGlyphs } from "./glyphs";
-import { NO_LOAD_TEXT, SLACK_COLOUR, SLACK_FRACTION, STORED_COLOUR, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
-import { canCarry, clampOffset, defaultReference, describe, fmtMm, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
+import { NO_LOAD_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
+import { canCarry, clampOffset, defaultReference, describe, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { bodyForces, coordinate, forcesWhy, rate, readout, type JointBody, type Readout, type V3 } from "./readout";
 import { fmtValue, frameAtX, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, series, valueAt, xOfFrame, type Quantity } from "./plot";
@@ -80,13 +83,36 @@ const S: State = {
 
 // ---- status line ---------------------------------------------------------
 
+// The progress shown under the status line (rung N.7: a loading state
+// shows progress rather than a blank): a fraction done, "busy" while
+// waiting with nothing to count (a run's first frames), or none.
+let progress: number | "busy" | null = null;
+
 function status(msg: string | null, error = false): void {
   // nothing else to say: the meshes' progress or failure, if any
   if (msg === null && S.meshNote !== null) [msg, error] = [S.meshNote, S.meshNoteError];
   const el = $("status");
   el.hidden = !msg;
-  el.textContent = msg ?? "";
+  // the text in its own element, the progress bar kept (a test may have
+  // written the line's text over both: made again)
+  let text = document.getElementById("statusText");
+  if (!text || text.parentElement !== el) {
+    el.textContent = "";
+    text = document.createElement("span");
+    text.id = "statusText";
+    const bar = document.createElement("div");
+    bar.id = "progress";
+    bar.hidden = true;
+    bar.innerHTML = '<div id="progressBar"></div>';
+    el.append(text, bar);
+  }
+  text.textContent = msg ?? "";
   el.classList.toggle("error", error);
+  const bar = $("progress");
+  bar.hidden = error || progress === null;
+  bar.classList.toggle("indeterminate", progress === "busy");
+  if (typeof progress === "number") $("progressBar").style.width = `${Math.round(Math.min(Math.max(progress, 0), 1) * 100)}%`;
+  else $("progressBar").style.width = "";
   if (error && msg) console.warn(msg); // a warning, not an error: a refused run is data, not a bug
 }
 
@@ -214,7 +240,7 @@ function fillBodyList(run: RunSummary): void {
     op.max = "1";
     op.step = "0.05";
     op.value = "1";
-    op.title = "opacity (lower it to see the cords inside)";
+    op.title = "opacity (lower it to see the cables inside)";
     op.setAttribute("aria-label", `${b.name} opacity`);
     const ov = document.createElement("span");
     ov.className = "component-opacity-value";
@@ -244,14 +270,29 @@ function fillBodyList(run: RunSummary): void {
     });
     const name = document.createElement("div");
     name.className = "component-name";
-    const peak = c.tension_max !== null ? `peak ${formatNewtons(c.tension_max)}` : "";
-    name.innerHTML = `${esc(c.name)}<span class="component-kind">${peak}</span>`;
-    name.title = `${c.name}: ${c.points ?? "?"} points, diameter ${c.diameter !== null ? (c.diameter * 1000).toPrecision(3) + " mm" : "?"}` +
-      (c.break_load ? `, break load ${formatNewtons(c.break_load)}` : "");
+    cableWords(name, c);
     item.append(cb, name);
     cl.appendChild(item);
   });
   if (!run.cables.length) cl.textContent = "none";
+}
+
+/** A cord's row: its name, its peak, and in its title its points,
+ *  diameter and break load, in the settings' units. */
+function cableWords(el: HTMLElement, c: RunSummary["cables"][number]): void {
+  const peak = c.tension_max !== null ? `peak ${formatNewtons(c.tension_max)}` : "";
+  el.innerHTML = `${esc(c.name)}<span class="component-kind">${peak}</span>`;
+  el.title = `${c.name}: ${c.points ?? "?"} points, diameter ${c.diameter !== null ? `${fmtLengthNumber(c.diameter)} ${units().length}` : "?"}` +
+    (c.break_load ? `, break load ${formatNewtons(c.break_load)}` : "");
+}
+
+/** The cords' rows written again (a unit changed); the boxes kept. */
+function refreshCableWords(): void {
+  const rows = document.querySelectorAll<HTMLElement>("#cableList .component-name");
+  S.run?.cables.forEach((c, j) => {
+    const el = rows[j];
+    if (el) cableWords(el, c);
+  });
 }
 
 // ---- the chosen body and the marks (rung N.6: F-1, F-3) --------------------
@@ -312,7 +353,7 @@ function currentReadout(): Readout | null {
     jointsError: st?.jointsError ?? null,
   });
   const forces = meta ? bodyForces(b.name, meta, st?.frames[S.frame]?.joints) : null;
-  return readout(b, coord, speed, forces, why);
+  return readout(b, coord, speed, forces, why, run.kind !== "trajectory");
 }
 
 function renderReadout(): void {
@@ -350,7 +391,10 @@ function esc(s: string): string {
  *  the cord stored on a drum where a cord has one (rung N.3). */
 function fillLegend(run: RunSummary, drums: boolean): void {
   const el = $("legend");
-  const stored = drums ? `<div class="stored"><i style="background:${STORED_COLOUR}"></i>${esc(STORED_TEXT)}</div>` : "";
+  legendArgs = { run, drums };
+  // the theme's colours (theme.ts): the legend shows what the view draws
+  const pal = PALETTES[theme];
+  const stored = drums ? `<div class="stored"><i style="background:${pal.stored}"></i>${esc(STORED_TEXT)}</div>` : "";
   if (run.kind !== "trajectory" || !run.cables.length) {
     el.innerHTML = run.cables.length ? `<div class="title">Cables: routes as laid (no frames)</div>${stored}` : "";
     return;
@@ -359,7 +403,7 @@ function fillLegend(run: RunSummary, drums: boolean): void {
     // no cord carries load: words, no scale (its floor is not a measurement)
     el.innerHTML = `
     <div class="title">Cable tension</div>
-    <div class="slack"><i style="background:${SLACK_COLOUR}"></i>${esc(NO_LOAD_TEXT)}</div>${stored}`;
+    <div class="slack"><i style="background:${pal.slack}"></i>${esc(NO_LOAD_TEXT)}</div>${stored}`;
     return;
   }
   const sc = viewer.tensionScale;
@@ -368,8 +412,10 @@ function fillLegend(run: RunSummary, drums: boolean): void {
     <div class="title">Cable tension (scale: this run's peak)</div>
     <div class="bar" style="background:${sc.cssGradient()}"></div>
     <div class="ticks">${ticks.map((t) => `<span>${t.label}</span>`).join("")}</div>
-    <div class="slack"><i style="background:${SLACK_COLOUR}"></i>slack: at most ${formatNewtons(sc.slack)} (${SLACK_FRACTION * 100}% of peak), drawn thinner</div>${stored}`;
+    <div class="slack"><i style="background:${pal.slack}"></i>slack: at most ${formatNewtons(sc.slack)} (${SLACK_FRACTION * 100}% of the peak), drawn thinner</div>${stored}`;
 }
+/** What the legend was last filled for (a theme or a unit changed: filled again). */
+let legendArgs: { run: RunSummary; drums: boolean } | null = null;
 
 function fillEvents(): void {
   const list = $("eventList");
@@ -406,11 +452,11 @@ function fillEvents(): void {
 
 // ---- time formatting ---------------------------------------------------
 
-/** Seconds, or milliseconds for a run shorter than a second (most are). */
+/** Seconds, or milliseconds for a run shorter than a second (most are);
+ *  the settings' time unit and digits (units.ts). */
 function fmtTime(t: number): string {
   const ax = S.axis;
-  const ms = ax ? ax.t1 - ax.t0 < 1 : true;
-  return ms ? `${(t * 1000).toFixed(3)} ms` : `${t.toFixed(4)} s`;
+  return unitsTime(t, ax ? ax.t1 - ax.t0 : 0);
 }
 
 // ---- loading a run -------------------------------------------------------
@@ -422,7 +468,8 @@ let lastAddress = 0;
 function writeAddress(id: string, frame: number, how: "push" | "replace" | "none" = "replace"): void {
   lastAddress = performance.now();
   if (how === "none") return;
-  const url = runAddress(id, frame);
+  // the theme the page was opened with, kept (the VS Code pane's)
+  const url = runAddress(id, frame, readAddress(location.search).theme);
   if (how === "push") history.pushState(null, "", url);
   else history.replaceState(null, "", url);
 }
@@ -448,7 +495,8 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   updatePlayButton();
   runError(null);
   files.setOpenRun(id);
-  status(`loading ${id} ...`);
+  progress = "busy";
+  status(`Opening ${id} ...`);
   let run: RunSummary;
   try {
     run = await getRun(id);
@@ -457,6 +505,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     S.run = null;
     viewer.clear();
     clearPanels();
+    progress = null;
     status(null);
     runError(id, e);
     renderUi();
@@ -464,6 +513,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   }
   if (gen !== S.generation) return;
   S.run = run;
+  document.title = `${run.name} - Involve`;
   S.meshesPending = run.bodies.length; // counted down by loadMeshes
   // the cords' nodes (rung N.4: what a body with no mesh is drawn from;
   // rung N.3: what a cord is laid through, each via's bend radius with
@@ -481,7 +531,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.axis = n ? new TimeAxis(n, run.time.t, run.time.t0, run.time.t1) : null;
   // a whole frame of the run: not NaN, not a fraction (B-1)
   S.frame = S.want = clampFrame(frame, n);
-  S.speed = defaultSpeed(run.time.t1 - run.time.t0);
+  // the speed the settings open a run with (rung N.7): fitted to the run,
+  // or the one chosen
+  S.speed = settings.speed === "fit" ? defaultSpeed(run.time.t1 - run.time.t0) : Number(settings.speed);
   $<HTMLSelectElement>("speed").value = String(S.speed);
 
   let first = null;
@@ -518,6 +570,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
       // the run's frames cannot be read: the error page, not a blank view
       // (and the store stopped: it would ask again for as long as it lived)
       store.dispose();
+      progress = null;
       status(null);
       runError(id, new Error(store.error ?? "no frames"));
       viewer.clear();
@@ -539,6 +592,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   fillLegend(run, ropeNodes.some((x) => x?.some((k) => k.type === "drum") ?? false));
   fillDetail();
   renderUi();
+  progress = null;
   status(store_error(), !!store_error());
   writeAddress(run.id, S.frame);
   loadMeshes(run, gen);
@@ -674,6 +728,7 @@ function loadMeshes(run: RunSummary, gen: number): void {
       S.meshNote = meshProgress(arrived, withMesh, levelName);
       S.meshNoteError = false;
     } else S.meshNote = null;
+    progress = S.meshNote !== null && !S.meshNoteError ? arrived / withMesh : null;
     status(store_error(), !!store_error());
   };
   let revert = false;
@@ -819,7 +874,8 @@ function pause(): void {
 
 function updatePlayButton(): void {
   const b = $("play");
-  b.innerHTML = S.playing ? "&#10074;&#10074;" : "&#9654;";
+  $("playIcon").setAttribute("href", S.playing ? "#i-pause" : "#i-play");
+  b.setAttribute("aria-label", S.playing ? "Pause" : "Play");
   b.title = S.playing ? "pause (Space)" : "play (Space)";
 }
 
@@ -1054,7 +1110,8 @@ function renderTriad(): void {
   if (key !== triadKey) {
     triadKey = key;
     const marks = triadMarks(triad(rot, run.gravity), 28);
-    const colour: Record<string, string> = { X: "#ff5a5a", Y: "#5ad25a", Z: "#5a9bff", g: "#f0c040" };
+    // the theme's (theme.ts): each at least 3:1 against its background
+    const colour: Record<string, string> = { ...PALETTES[theme].axes };
     let out = "";
     for (const m of marks) {
       const c = colour[m.name]!;
@@ -1098,11 +1155,13 @@ function renderInfo(): void {
   const f = viewer.current;
   const cablesShown = run.cables.filter((_, j) => viewer.cableVisible[j] !== false).length;
   const particles = f ? f.cables.reduce((a, c, j) => a + (viewer.cableVisible[j] === false ? 0 : c.points.length / 3), 0) : 0;
-  el.innerHTML = `<strong>${esc(run.name)}</strong><br>
-    ${esc(bodiesLine(run.bodies.length, shown.length, faces, S.meshesPending))}<br>
-    ${esc(cablesLine(run.cables.length, cablesShown, particles))}<br>
-    Peak tension: ${run.kind === "trajectory" ? formatNewtons(run.tension.max) : "-"}<br>
-    ${S.playing && fps ? `Playing: ${fps.toFixed(1)} frames drawn a second, ${renderMs.toFixed(1)} ms of script each` : ""}`;
+  // the counts in spans of their own: a narrow window leaves them out (the
+  // bodies panel lists them), so the panel covers less of the model
+  el.innerHTML = `<strong>${esc(run.name)}</strong>
+    <div class="count">${esc(bodiesLine(run.bodies.length, shown.length, faces, S.meshesPending))}</div>
+    <div class="count">${esc(cablesLine(run.cables.length, cablesShown, particles))}</div>
+    <div>Peak tension: ${run.kind === "trajectory" ? formatNewtons(run.tension.max) : "none (a scene alone)"}</div>
+    ${S.playing && fps ? `<div class="count num">Playing: ${fps.toFixed(1)} frames drawn a second, ${renderMs.toFixed(1)} ms of script each</div>` : ""}`;
 }
 
 // ---- hover ---------------------------------------------------------------
@@ -1141,7 +1200,7 @@ function updateTooltip(): void {
     const t = bodyTip(b.name, b.kind, !!b.mesh && "url" in b.mesh);
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${esc(t.detail)}`;
     tip.hidden = false;
-    const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight);
+    const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
     tip.style.left = `${at.left}px`;
     tip.style.top = `${at.top}px`;
     return;
@@ -1159,14 +1218,29 @@ function updateTooltip(): void {
   // named nodes, on a wrap, round a via, wound on a drum turn by turn
   const name = `<strong>${esc(c?.name ?? "?")}</strong><br>${esc(hit.where)}`;
   tip.innerHTML = hit.stored
-    ? `${name}<br>stored: the model keeps no tension on the cord wound on a drum`
+    ? `${name}<br>stored: the model keeps no tension on the cable wound on a drum`
     : T === null
       ? `${name}<br>route as laid`
       : `${name}: ${viewer.tensionScale.isSlack(T) ? "slack" : formatNewtons(T)}<br>this cable's most now: ${formatNewtons(peakNow)}`;
   tip.hidden = false;
-  const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight);
+  const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
   tip.style.left = `${at.left}px`;
   tip.style.top = `${at.top}px`;
+}
+
+/** What a tap's tooltip keeps off (rung N.7): the info panel, whose
+ *  read-out a tip covered at 390 px (N.6's second pass).  A mouse's tip
+ *  follows the pointer and is not moved. */
+function tipAvoid(): Box | null {
+  if (!tapped) return null;
+  return boxOf($("info"));
+}
+
+/** An element's box on the page, or null when it is not shown. */
+function boxOf(el: HTMLElement): Box | null {
+  if (el.hidden || getComputedStyle(el).display === "none") return null;
+  const r = el.getBoundingClientRect();
+  return r.width && r.height ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
 }
 
 const canvas = viewer.renderer.domElement;
@@ -1240,7 +1314,12 @@ canvas.addEventListener("pointerup", (ev) => {
   updateTooltip();
   // a tap on a body also chooses it, as a click does (F-3, U-6)
   const { body } = pickAt(ev.clientX, ev.clientY);
-  if (body !== null) select(body);
+  if (body !== null) {
+    select(body);
+    // the read-out it opens grows the info panel: the tip placed again
+    // clear of it (rung N.7; at 360-390 px it lay over the read-out)
+    updateTooltip();
+  }
 });
 // the camera moved under a still pointer (B-5: the wheel, a drag's
 // damping, a key): picked again there, so the tooltip is never stale
@@ -1273,11 +1352,12 @@ function setupControls(): void {
   $("back").addEventListener("click", () => step(-1));
   $("fwd").addEventListener("click", () => step(1));
   $("play").addEventListener("click", () => (S.playing ? pause() : play()));
-  $("home").addEventListener("click", () => viewer.home());
+  // eased to (rung N.7, motion.ts) unless motion is reduced
+  $("home").addEventListener("click", () => viewer.home(true));
   // F-4: the standard views
-  $("viewX").addEventListener("click", () => viewer.standardView(0));
-  $("viewY").addEventListener("click", () => viewer.standardView(1));
-  $("viewZ").addEventListener("click", () => viewer.standardView(2));
+  $("viewX").addEventListener("click", () => viewer.standardView(0, true));
+  $("viewY").addEventListener("click", () => viewer.standardView(1, true));
+  $("viewZ").addEventListener("click", () => viewer.standardView(2, true));
   // F-1: the read-out let go
   $("readoutClear").addEventListener("click", () => select(null));
   setupPlot();
@@ -1383,8 +1463,11 @@ function syncSection(): void {
     slider.disabled = false;
   } else slider.disabled = true;
   slider.value = String(s.offset * 1000);
+  // the exact offset in the settings' length unit (mm by default)
   const box = $<HTMLInputElement>("clipOffsetMm");
-  if (document.activeElement !== box) box.value = fmtMm(s.offset);
+  if (document.activeElement !== box) box.value = fmtLengthNumber(s.offset);
+  $("clipOffsetUnit").textContent = units().length;
+  box.setAttribute("aria-label", `Offset in ${units().length}`);
   $("clipName").textContent = off ? "" : `The plane: ${describe(s, viewer.sectionBodies)}.`;
   const d = defaultReference(viewer.sectionBodies, upOf(S.run));
   $("clipDefault").textContent = off ? "" : `Default axis: ${d.reason}.`;
@@ -1418,10 +1501,11 @@ function setupSection(): void {
   $<HTMLInputElement>("clipOffset").addEventListener("input", (e) => changeSection({ offset: Number((e.target as HTMLInputElement).value) / 1000 }));
   $<HTMLInputElement>("clipOffsetMm").addEventListener("change", (e) => {
     const v = Number((e.target as HTMLInputElement).value);
-    // bounded to what there is to cut (B-6: 1e9 mm was taken as typed)
+    // bounded to what there is to cut (B-6: 1e9 mm was taken as typed);
+    // typed in the settings' length unit
     if (Number.isFinite(v)) {
-      changeSection({ offset: clampOffset(v / 1000, viewer.sectionRange()) });
-      (e.target as HTMLInputElement).value = fmtMm(viewer.section.offset);
+      changeSection({ offset: clampOffset(v * lengthScale(), viewer.sectionRange()) });
+      (e.target as HTMLInputElement).value = fmtLengthNumber(viewer.section.offset);
     } else syncSection();
   });
   $<HTMLInputElement>("clipCarried").addEventListener("change", (e) => changeSection({ carried: (e.target as HTMLInputElement).checked }));
@@ -1454,6 +1538,214 @@ function loop(now: number): void {
     renderInfo();
   }
   requestAnimationFrame(loop);
+}
+
+// ---- the settings (rung N.7: settings.ts holds the list and the rules) --------
+
+/** localStorage, or null where the browser refuses it (reading the
+ *  property itself throws in a sandboxed frame). */
+function browserStore(): Store | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const FIELDS = settingFields(
+  SPEEDS.map((x) => x.label),
+  DETAIL_FRACTIONS.map((f, i) => (i === 0 ? "Full (the server's level)" : `${Math.round(f * 100)} % of the faces`)),
+);
+let settings: Settings = loadSettings(browserStore(), FIELDS);
+/** Whether the settings could be kept (false: storage refused; they hold
+ *  for the page's life).  Written back at once to find out, so the panel
+ *  says so before anything is changed. */
+let settingsKept = saveSettings(browserStore(), settings);
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+const systemReduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+/** The theme drawn now (resolved), and a tests' override for a screenshot
+ *  of the other theme (not kept). */
+let theme: "light" | "dark" = "dark";
+let themeOverride: "light" | "dark" | null = null;
+
+/** The settings applied: the page's theme, typeface, sizes and motion;
+ *  the units every number is written in; the 3-D view's palette, grid and
+ *  up.  `controls`: also the controls the settings give the defaults of
+ *  (a change in the panel applies at once; at the start they are the
+ *  controls' first values). */
+function applySettings(controls: boolean): void {
+  const html = document.documentElement;
+  const addressTheme = readAddress(location.search).theme;
+  theme = themeOverride ?? resolveTheme(settings.theme, addressTheme, systemDark.matches);
+  html.dataset.theme = theme;
+  html.dataset.font = settings.font;
+  html.dataset.numbers = settings.numbers;
+  html.style.setProperty("--text-scale", String(Number(settings.textSize) / 100));
+  const reduced = resolveReduced(settings.motion, systemReduce.matches);
+  html.classList.toggle("reduce-motion", reduced);
+  viewer.reducedMotion = reduced;
+  viewer.setPalette(PALETTES[theme]);
+  viewer.setGrid(settings.grid === "on");
+  const up: Record<Settings["up"], [number, number, number] | null> = { gravity: null, z: [0, 0, 1], y: [0, 1, 0], x: [1, 0, 0] };
+  viewer.setUp(up[settings.up]);
+  setUnits({
+    length: settings.lengthUnit, force: settings.forceUnit, time: settings.timeUnit,
+    lengthDigits: Number(settings.lengthDigits), forceDigits: Number(settings.forceDigits), timeDigits: Number(settings.timeDigits),
+  });
+  if (controls) {
+    const thick = $<HTMLInputElement>("thickness");
+    thick.value = settings.cordWidth;
+    thick.dispatchEvent(new Event("input"));
+    const edges = $<HTMLInputElement>("edges");
+    edges.checked = settings.edges === "on";
+    viewer.setEdges(edges.checked);
+  }
+  // every number written again in the units now in force
+  if (legendArgs) fillLegend(legendArgs.run, legendArgs.drums);
+  refreshCableWords();
+  fillEvents();
+  fillPlotOptions();
+  renderPlot();
+  renderReadout();
+  renderTimeline();
+  renderInfo();
+  syncSection();
+  files.redraw();
+  triadKey = "";
+  queueFree();
+}
+
+/** The theme alone drawn again (a tests' screenshot of the other theme:
+ *  nothing else on the page is touched). */
+function applyTheme(): void {
+  theme = themeOverride ?? resolveTheme(settings.theme, readAddress(location.search).theme, systemDark.matches);
+  document.documentElement.dataset.theme = theme;
+  viewer.setPalette(PALETTES[theme]);
+  if (legendArgs) fillLegend(legendArgs.run, legendArgs.drums);
+  triadKey = "";
+  viewer.invalidate();
+}
+
+/** One setting changed (the panel, or a test as the panel does it): kept,
+ *  applied, and the controls it gives the default of set to it. */
+function setSetting(id: SettingId, value: string): void {
+  if (!FIELDS.some((f) => f.id === id && f.options.some((o) => o.value === value))) return;
+  settings = { ...settings, [id]: value };
+  settingsKept = saveSettings(browserStore(), settings);
+  applySettings(id === "cordWidth" || id === "edges");
+  // a default for the controls: the control set to it now as well
+  if (id === "speed" && S.run) {
+    S.speed = value === "fit" ? defaultSpeed(S.run.time.t1 - S.run.time.t0) : Number(value);
+    $<HTMLSelectElement>("speed").value = String(S.speed);
+    if (S.axis) S.simTime = S.axis.time(S.frame);
+  }
+  if (id === "detail" && Number(value) !== S.detail) {
+    S.detail = Number(value);
+    $<HTMLSelectElement>("detail").value = value;
+    if (S.run) loadMeshes(S.run, S.generation);
+  }
+  renderSettings();
+}
+
+/** The settings panel from the list: a menu and a reset each, by group. */
+function buildSettings(): void {
+  const body = $("settingsBody");
+  body.textContent = "";
+  let group = "";
+  for (const f of FIELDS) {
+    if (f.group !== group) {
+      group = f.group;
+      const h = document.createElement("h4");
+      h.textContent = group;
+      body.appendChild(h);
+    }
+    const row = document.createElement("div");
+    row.className = "setting";
+    const label = document.createElement("label");
+    label.htmlFor = `set-${f.id}`;
+    label.textContent = f.label;
+    label.title = f.help;
+    const sel = document.createElement("select");
+    sel.id = `set-${f.id}`;
+    sel.title = f.help;
+    for (const o of f.options) {
+      const el = document.createElement("option");
+      el.value = o.value;
+      el.textContent = o.label;
+      sel.appendChild(el);
+    }
+    sel.addEventListener("change", () => setSetting(f.id, sel.value));
+    const reset = document.createElement("button");
+    reset.className = "icon-button";
+    reset.dataset.reset = f.id;
+    reset.setAttribute("aria-label", `Reset ${f.label.toLowerCase()} to its default`);
+    reset.title = `back to the default: ${f.options.find((o) => o.value === DEFAULT_SETTINGS[f.id])?.label ?? ""}`;
+    reset.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>';
+    reset.addEventListener("click", () => {
+      setSetting(f.id, DEFAULT_SETTINGS[f.id]);
+      sel.focus();
+    });
+    row.append(label, sel, reset);
+    body.appendChild(row);
+  }
+}
+
+/** The panel's menus and resets as the settings are. */
+function renderSettings(): void {
+  for (const f of FIELDS) {
+    const sel = document.getElementById(`set-${f.id}`) as HTMLSelectElement | null;
+    if (sel) sel.value = settings[f.id];
+    const reset = document.querySelector<HTMLButtonElement>(`[data-reset="${f.id}"]`);
+    if (reset) reset.disabled = settings[f.id] === DEFAULT_SETTINGS[f.id];
+  }
+  $<HTMLButtonElement>("settingsReset").disabled = FIELDS.every((f) => settings[f.id] === DEFAULT_SETTINGS[f.id]);
+  $("settingsNote").hidden = settingsKept;
+  // "System" names what it follows: in the VS Code pane, the editor
+  const sys = document.querySelector<HTMLOptionElement>("#set-theme option[value=system]");
+  if (sys) sys.textContent = readAddress(location.search).theme ? "As the editor" : "System";
+}
+
+function openSettings(open: boolean): void {
+  const panel = $("settings");
+  const btn = $("settingsOpen");
+  panel.hidden = !open;
+  btn.setAttribute("aria-expanded", String(open));
+  if (open) {
+    renderSettings();
+    $<HTMLSelectElement>("set-theme").focus();
+  } else if (panel.contains(document.activeElement) || document.activeElement === document.body) btn.focus();
+}
+
+function setupSettings(): void {
+  buildSettings();
+  renderSettings();
+  $("settingsOpen").addEventListener("click", () => openSettings($("settings").hidden));
+  $("settingsClose").addEventListener("click", () => openSettings(false));
+  $("settingsReset").addEventListener("click", () => {
+    settings = { ...DEFAULT_SETTINGS };
+    settingsKept = saveSettings(browserStore(), settings);
+    applySettings(true);
+    if (S.run) {
+      S.speed = defaultSpeed(S.run.time.t1 - S.run.time.t0);
+      $<HTMLSelectElement>("speed").value = String(S.speed);
+    }
+    if (S.detail !== 0) {
+      S.detail = 0;
+      $<HTMLSelectElement>("detail").value = "0";
+      if (S.run) loadMeshes(S.run, S.generation);
+    }
+    renderSettings();
+  });
+  // Escape closes it, from anywhere in it
+  $("settings").addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      ev.stopPropagation();
+      openSettings(false);
+    }
+  });
+  // the system's theme or motion changed: "System" follows it at once
+  systemDark.addEventListener("change", () => applySettings(false));
+  systemReduce.addEventListener("change", () => applySettings(false));
 }
 
 // ---- for the end-to-end test (and the console) -----------------------------
@@ -1564,17 +1856,28 @@ window.__involve = {
   view: () => ({ ...viewer.viewState, box: viewer.framingBox, free: freeRect() }),
   triad: () => ({ rot: viewer.cameraRotation(), svg: $("triad").innerHTML, rect: $("triad").getBoundingClientRect().toJSON(), grid: viewer.gridCell, gridText: $("gridNote").textContent }),
   jointsMeta: () => S.store?.jointsMeta ?? null,
+  // rung N.7: the settings as kept and as applied; one set as the panel
+  // sets it; a theme drawn for a screenshot without being kept (null: the
+  // settings' again); the camera's pose decided and whether it is easing
+  settings: () => ({ settings: { ...settings }, theme, reduced: viewer.reducedMotion, kept: settingsKept, units: { ...units() } }),
+  setSetting: (id: SettingId, value: string) => setSetting(id, value),
+  showTheme: (t: "light" | "dark" | null) => {
+    themeOverride = t;
+    applyTheme();
+  },
+  camera: () => ({ pose: viewer.viewPose, easing: viewer.easing, position: viewer.camera.position.toArray(), target: viewer.controls.target.toArray() }),
   turnsErrors: () => ({ turns: S.store?.turnsError ?? null, joints: S.store?.jointsError ?? null }),
 };
 
 // ---- the panels' layout (layout.ts; rung N.6a: U-1, U-2, U-14) ---------------
 
 const PANEL_EL: Record<PanelId, string> = { files: "files", bodies: "components", controls: "controls" };
-const TOGGLE_WORDS: Record<PanelId, [string, string, string, string]> = {
-  // [open glyph, folded glyph, hide title, show title]
-  files: ["\u00ab", "\u00bb", "hide the files (to a strip)", "show the files"],
-  bodies: ["\u00ab", "\u00bb", "hide the bodies and cables (to a strip)", "show the bodies and cables"],
-  controls: ["\u00bb", "\u00ab", "hide the view controls (to a strip)", "show the view controls"],
+const TOGGLE_WORDS: Record<PanelId, [string, string]> = {
+  // [hide title, show title]; the chevron's way is the CSS's, by
+  // aria-expanded (rung N.7: an icon, not a glyph character)
+  files: ["hide the files (to a strip)", "show the files"],
+  bodies: ["hide the bodies and cables (to a strip)", "show the bodies and cables"],
+  controls: ["hide the view controls (to a strip)", "show the view controls"],
 };
 let panels: OpenPanels = { files: true, bodies: true, controls: true };
 let narrow = false;
@@ -1596,8 +1899,7 @@ function applyPanels(): void {
     document.body.classList.toggle(`${PANEL_EL[id]}-collapsed`, !on);
     const btn = $<HTMLButtonElement>(`${PANEL_EL[id]}Toggle`);
     const w = TOGGLE_WORDS[id];
-    btn.textContent = on ? w[0] : w[1];
-    btn.title = on ? w[2] : w[3];
+    btn.title = on ? w[0] : w[1];
     btn.setAttribute("aria-expanded", String(on));
   }
   document.body.classList.toggle("narrow", narrow);
@@ -1648,18 +1950,27 @@ function queueFree(): void {
     const free = freeRect();
     viewer.setFree(free);
     // the corner axes (F-5) in the free part's lower right corner (the
-    // info panel, left out of the free part, is at the lower left)
+    // info panel, left out of the free part, is at the lower left), moved
+    // up clear of the info panel where the two would meet (rung N.7: at
+    // 360 and 420 px they overlapped, N.6's second pass)
     const tr = $("triad");
     const view = $("view").getBoundingClientRect();
-    tr.style.left = `${Math.round(view.left + free.x + free.w - 94)}px`;
-    tr.style.top = `${Math.round(view.top + free.y + free.h - 94)}px`;
+    const at = placeCorner({ x: view.left + free.x, y: view.top + free.y, w: free.w, h: free.h }, 88, 6, boxOf($("info")));
+    tr.style.left = `${at.left}px`;
+    tr.style.top = `${at.top}px`;
+    // the status line over the free part's middle, no wider than it (rung
+    // N.7: a long message lay over the bodies panel's title)
+    const root = document.documentElement.style;
+    root.setProperty("--status-left", `${Math.round(view.left + free.x + free.w / 2)}px`);
+    root.setProperty("--status-w", `${Math.max(Math.round(free.w - 20), 200)}px`);
   });
 }
 
 function freeRect(): Rect {
   const view = $("view").getBoundingClientRect();
   const rects: Rect[] = [];
-  for (const id of ["files", "components", "controls", "timeline"]) {
+  // the title (rung N.7) too: the view is fitted below or beside it
+  for (const id of ["brand", "files", "components", "controls", "timeline"]) {
     const el = $(id);
     if (el.hidden || getComputedStyle(el).display === "none") continue;
     const r = el.getBoundingClientRect();
@@ -1670,13 +1981,27 @@ function freeRect(): Rect {
 
 window.addEventListener("resize", () => layoutPanels());
 const panelSizes = new ResizeObserver(() => queueFree());
-for (const id of ["files", "components", "controls", "timeline"]) panelSizes.observe($(id));
+for (const id of ["brand", "files", "components", "controls", "timeline", "info"]) panelSizes.observe($(id));
 
 // ---- start -----------------------------------------------------------------
 
 async function start(): Promise<void> {
   setupControls();
+  setupSettings();
+  // the settings' defaults for the controls, before the first run opens
+  S.detail = Number(settings.detail);
+  $<HTMLSelectElement>("detail").value = settings.detail;
+  applySettings(true);
   renderUi();
+  // the title's version and commit: the server's (rung N.7)
+  getStatus()
+    .then((st) => {
+      const b = brandText(st.involve, st.commit);
+      $("brandVersion").textContent = b.version;
+      $("brandVersion").title = b.title;
+      $("brand").title = b.title;
+    })
+    .catch((e: unknown) => console.warn(`status: ${errText(e)}`));
   requestAnimationFrame(loop);
   let roots: string[];
   try {

@@ -260,7 +260,7 @@ group("words and helpers", () => {
       "containing Crank's axis, turned 30 deg, moved +4.00 mm, carried by Crank",
     );
     expect(describe(settings({ mode: "normal", reference: { kind: "view", direction: [0, 0, 1] }, offset: -0.0005, flip: true, cutCords: true }), bodies)).toBe(
-      "normal to the view direction, moved -0.500 mm, the other half kept, cords cut too",
+      "normal to the view direction, moved -0.500 mm, the other half kept, cables cut too",
     );
   });
 

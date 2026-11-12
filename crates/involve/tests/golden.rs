@@ -57,7 +57,7 @@ fn binary() -> PathBuf {
 
 /// The version the golden digests' binary stamped into each
 /// trajectory.npz's meta (`"involve"`).  From rung V.9 the binary is 1.0.0
-/// and stamps that; the test sets the stamp back with the hidden hook
+/// (1.1.0 from rung N.7) and stamps its own; the test sets the stamp back with the hidden hook
 /// `INVOLVE_TEST_WRITER_VERSION` (`involve_cli::runctl::writer_version`), so
 /// the comparison still covers every byte of every file - the stamp is the
 /// one field that names the program, not the physics.

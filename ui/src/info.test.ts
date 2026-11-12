@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bodiesLine, cablesLine, detailLabel, emptyRootText, meshFailure, meshProgress } from "./info";
+import { bodiesLine, brandText, cablesLine, detailLabel, emptyRootText, meshFailure, meshProgress } from "./info";
 
 describe("the info panel's lines (B-9)", () => {
   it("counts what is shown, not what is hidden", () => {
@@ -33,7 +33,7 @@ describe("the empty root (U-12)", () => {
     const t = emptyRootText(["/data/runs"]);
     expect(t).toContain("/data/runs");
     expect(t).toContain(".isim");
-    expect(t).toContain("refresh");
+    expect(t).toContain("Refresh");
     expect(emptyRootText(["/a", "/b"])).toContain("roots: /a, /b");
   });
 });
@@ -50,5 +50,14 @@ describe("bodyTip and gridText (F-3, F-5)", () => {
     expect(gridText(0.25)).toBe("Grid: one square is 250 mm across.");
     expect(gridText(0.00123)).toBe("Grid: one square is 1.23 mm across.");
     expect(gridText(0)).toBe("");
+  });
+});
+
+// rung N.7: the title's version is the server's, never the app's own
+describe("brandText", () => {
+  it("names the version and the commit; says when the server did not", () => {
+    expect(brandText("1.1.0", "abc123def456")).toEqual({ version: "1.1.0", title: "Involve 1.1.0, commit abc123def456" });
+    expect(brandText("1.1.0", null)).toEqual({ version: "1.1.0", title: "Involve 1.1.0" });
+    expect(brandText(null, null).version).toBe("");
   });
 });

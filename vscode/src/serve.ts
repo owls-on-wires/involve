@@ -24,9 +24,18 @@ export function runId(file: string): string {
 }
 
 /** The viewer's URL for that run, relative to the server's root URL
- *  (which ends in a slash, whatever proxy it goes through). */
-export function viewerPath(file: string): string {
-  return `?run=${encodeURIComponent(runId(file))}`;
+ *  (which ends in a slash, whatever proxy it goes through).  `theme`: the
+ *  editor's, light or dark (rung N.7: the viewer's "System" theme in the
+ *  editor is the editor's, not the operating system's). */
+export function viewerPath(file: string, theme?: "light" | "dark"): string {
+  return `?run=${encodeURIComponent(runId(file))}${theme ? `&theme=${theme}` : ""}`;
+}
+
+/** Light or dark for VS Code's ColorThemeKind (1 light, 2 dark, 3 high
+ *  contrast, 4 high contrast light); the dark one for any kind a later
+ *  VS Code adds. */
+export function themeOf(kind: number): "light" | "dark" {
+  return kind === 1 || kind === 4 ? "light" : "dark";
 }
 
 function executable(p: string): boolean {

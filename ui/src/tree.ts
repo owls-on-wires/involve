@@ -33,6 +33,7 @@
 // they are put into a URL or onto the page, never parsed back from either.
 
 import type { RunListing } from "./api";
+import { fmtDuration as unitsDuration } from "./units";
 
 /** What a leaf is: a loose run's folder, a scene file, or a container. */
 export type LeafKind = "run" | "scene" | "container";
@@ -384,9 +385,10 @@ export function treeKey(rows: readonly Row[], focus: string | null, key: string)
 
 // ---- what a row says ------------------------------------------------------------
 
-/** A duration as the timeline shows one: ms under a second. */
+/** A duration as the timeline shows one: ms under a second (the
+ *  settings' time unit and digits, units.ts). */
 export function fmtDuration(s: number): string {
-  return s < 1 ? `${Number((s * 1000).toPrecision(3))} ms` : `${Number(s.toPrecision(3))} s`;
+  return unitsDuration(s);
 }
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
