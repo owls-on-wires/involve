@@ -2265,9 +2265,9 @@ these fixes); the tag is the owner's.
 A fresh agent with the binary at 96e61b5, `involve-examples` and the
 READMEs alone walked every example and every part of the viewer a fourth
 time (`out/next/walk-4/`, 115 screenshots). Its three must-fix items are
-held by `e2e/walk4.spec.ts` (5 tests, on the shipped capstan and faults,
+held by `e2e/walk4.spec.ts` (6 tests, on the shipped capstan and faults,
 run by the suite into its root as the README's first run does, and the
-tackle fixture) and `src/walk4.test.ts` (14 vitest tests); each failure
+tackle fixture) and `src/walk4.test.ts` (15 vitest tests); each failure
 was seen on the old binary in the walk-through's screenshots (07, 94,
 99), and the tests' own preconditions hold the case (a cord within the
 pick's reach of each marker's centre; the old list's 160 px cap):
@@ -2280,10 +2280,12 @@ pick's reach of each marker's centre; the old list's 160 px cap):
    (a click on a cord does nothing) chose nothing. Now (`src/pick.ts`,
    `pickWinner`) the body wins where the cord's segment ends on that
    body (a span's "end" node fixed to it) and the cord there lies behind
-   the body's surface under the pointer by more than the pick's reach
-   (the cord's drawn radius and 8 px at that depth: `viewer.ts` gives
-   the cord's depth, reach and ends with its hit, `pickBodyHit` the
-   body's depth); anywhere else the cord is named first, as before.
+   the body's surface under the pointer by more than the cord's drawn
+   radius (`viewer.ts` gives the cord's depth, radius and ends with its
+   hit, `pickBodyHit` the body's depth); anywhere else the cord is named
+   first, as before. (The first form used the pick's reach, the radius
+   and 8 px at that depth, and was rejected at verification: see the
+   second attempt below.)
    Measured: the walk-through's own steps (`involve view
    examples/capstan.isim`, 1400 x 860) put M1's middle at (689.8, 557.5)
    against its (689, 557); hovering there names M1 and a click reads
@@ -2300,12 +2302,51 @@ pick's reach of each marker's centre; the old list's 160 px cap):
    cords, seen through its parts at 35 % opacity, to the parts. A wrap, a
    via and a drum are on their body by design and a cord there is what
    the pointer is for; the rule is held to the cord's own buried end. A
-   marker drawn smaller than the reach (zoomed far out) stays the cord's
-   at its middle: zoom in, or click its name. A cord whose nearest
+   cord whose nearest
    segment has no end (a wrap, a via, a drum, a cord drawn through its
    points) wins without the ray being cast, so its hover costs what it
    did (the raycast is the pick's dear part on r4: `features.spec.ts`'s
    F-3 measure).
+
+   *Second attempt.* The verifier rejected the first form: with the
+   pick's reach (the cord's radius and HOVER_PIXELS at that depth) the
+   body won only where the marker was drawn more than about 8 px in
+   radius. It measured, at each marker's centre: the capstan alone at
+   1400 x 860, 13 px, cord depth 158.75 less reach 2.64 beyond the
+   body's 155.25 (the body); on a phone at 360 x 740, 8 px, 226.80 less
+   4.33 short of 223.24 (the rope: a tap on M1's middle named "rope span
+   between end 0 (M1) and wrap 1 (Post)" and read nothing, so the
+   README's first run failed there); in a folder at 1000 x 700, 9 px,
+   the rope. HOVER_PIXELS is a tolerance across the screen for finding
+   a thin cord and has no meaning in depth; the cord's end is fixed
+   inside its own body, so wherever the ray meets that body in front of
+   the cord by more than the cord's own thickness the pointer is on the
+   body. The test is now `cord.depth - cord.radius > body.depth`
+   (`pick.ts`; `viewer.ts` returns `radius`, the drawn radius alone, in
+   place of `reach`). `walk4.spec.ts` test 1c holds it as the verifier
+   met it: the capstan served alone at 360 x 740 with touch (radius
+   0.565, depths 226.80 against 223.24 and 223.08 against 219.53),
+   each marker's centre tapped: the tooltip names M1 or M2 and the
+   read-out opens; and the capstan in a served folder at 1200 x 700
+   (185.80 against 182.27, radius 0.544; first reach 3.80), hovered and
+   clicked. Its precondition `theCase()` asserts that each point is on
+   the canvas, that the cord's end is hidden in the marker by more than
+   its radius, and that the first form's reach would have given it to
+   the cord, so the case cannot pass vacuously. `walk4.test.ts` adds
+   the phone's numbers (the first reach: the cord; the radius: the
+   body). Unchanged: `rope.spec.ts`'s hover names (the relay's wrap),
+   `app.spec.ts`'s r4 hover, the tackle's 18 of 18. Two things seen
+   while measuring, left for the owner: in a served folder at
+   1000 x 700 (also 1024 x 768, 1100 x 700) the home view puts the
+   capstan's weights under the info panel (the home view frames the free
+   space beside the side panels, not above the info panel; the
+   verifier's 1000 x 700 point was under that panel, so 1200 x 700 is
+   the test's window); and in the reference faults run at its home view
+   (1400 x 860) the markers are about 2 px, smaller than the cords drawn
+   through them (marker radius about 0.3 display units, the cords'
+   0.38), so their middles name the cord: the cord there is what is
+   drawn on top, and zooming in or the body's name in the list reaches
+   the body.
 2. **The events list's last row cut.** The list was capped at 160 px
    whatever the View panel had free. It now takes the panel's free
    height (`layout.ts`, `eventListCap`: its height now plus the panel's
@@ -2392,3 +2433,13 @@ descriptor test's timing fail under the same load). The same load put
 16; 2.3 ms in the first run). Gate 2040 s (the third run, loaded). The
 version stays 1.1.0 (CHANGELOG's 1.1.0 section gains these fixes); the
 tag is the owner's.
+
+The second attempt's gate (`out/next/W.4/r2/gate.log`, one run, every
+step clean, the host's load 21-26 from outside): fmt rc 0; clippy rc 0
+(default and all features); the fast tier and the full tier rc 0, every
+"test result: ok", `every_v_response ... ok` and
+`the_golden_runs_are_the_golden_digests ... ok` (no Rust changed);
+app and release build rc 0; vitest "Tests 243 passed (243)", 24 files;
+e2e "123 passed (15.3m)" (`walk4.spec.ts` adds 1c); `involve-examples`
+`python3 build.py` exit 0, no warning, "88 passed, 1 skipped" (it did
+not change). Gate 1764 s.

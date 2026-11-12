@@ -21,8 +21,9 @@ them changed).
   body drawn as a marker is the body's, to hover and to click (a cord's
   end sits at the marker's centre and won the pick, so clicking the
   middle of the capstan's M1, as the README says to, chose nothing): a
-  cord's end buried in the body it is fixed to, deeper than the pick's
-  reach, gives the pointer to the body; anywhere else a cord in reach is
+  cord's end buried in the body it is fixed to, deeper than the cord's
+  drawn radius, gives the pointer to the body, at any size the marker is
+  drawn (a tap on a phone included); anywhere else a cord in reach is
   named first, as before. The events list
   takes the View panel's free height (it was capped at 160 px and cut
   the faults run's sixth event in half with the panel's space unused). A

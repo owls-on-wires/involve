@@ -11,16 +11,28 @@ import { gridText } from "./info";
 
 afterEach(() => setUnits(STANDARD_UNITS));
 
+// the rope's drawn radius at M1's middle on the verifier's phone, in
+// display units (walk4.spec 1c logs it: 0.5649)
+const RADIUS_360 = 0.565;
+
 describe("a cord and a body under the pointer (item 1)", () => {
   // body 1 is the capstan's M1, the rope's end 0 fixed at its centre
-  const end = (depth: number, reach = 0.1): CordDepth => ({ depth, reach, ends: [1] });
+  const end = (depth: number, radius = 0.1): CordDepth => ({ depth, radius, ends: [1] });
   it("the body where the cord's end is buried in it: the middle of a marker", () => {
-    // a marker of radius ~1.1 display units (about 15 px), the cord's end
-    // at its centre, a reach of 0.1 (its radius and 8 px); the ray meets
-    // the ball's front 1.1 in front of the centre
+    // a marker of radius ~1.1 display units, the cord's end at its
+    // centre, its drawn radius 0.1; the ray meets the ball's front 1.1 in
+    // front of the centre
     expect(pickWinner(end(100), { body: 1, depth: 98.9 })).toBe("body");
   });
-  it("the cord where its end lies within the reach of the body's surface, or in front of it", () => {
+  it("at any size the marker is drawn: the verifier's phone at 360 x 740, its 8 px marker", () => {
+    // M1's middle on a phone: the cord's end at depth 226.80, the ball's
+    // front at 223.24 (3.56 nearer, 8 px).  Round 4's first form took the
+    // cord's radius plus HOVER_PIXELS at that depth (4.33 in all) and gave
+    // the tap to the rope; the drawn radius alone gives it to M1
+    expect(pickWinner(end(226.8, 4.33), { body: 1, depth: 223.24 })).toBe("cord");
+    expect(pickWinner(end(226.8, RADIUS_360), { body: 1, depth: 223.24 })).toBe("body");
+  });
+  it("the cord where its end lies within its drawn radius of the body's surface, or in front of it", () => {
     expect(pickWinner(end(100), { body: 1, depth: 99.95 })).toBe("cord");
     expect(pickWinner(end(100.1), { body: 1, depth: 100 })).toBe("cord");
     expect(pickWinner(end(100.11), { body: 1, depth: 100 })).toBe("body");
@@ -29,7 +41,7 @@ describe("a cord and a body under the pointer (item 1)", () => {
   it("the cord over any other body, however deep: a wrap, a via, a drum, a part seen through, another cord's end", () => {
     // a wrap's or a drum's segment has no ends (the relay's "on wrap 1
     // (Frame)" close up, the tackle's falls in their sheaves' grooves)
-    expect(pickWinner({ depth: 100, reach: 0.1, ends: [] }, { body: 0, depth: 90 })).toBe("cord");
+    expect(pickWinner({ depth: 100, radius: 0.1, ends: [] }, { body: 0, depth: 90 })).toBe("cord");
     // a span ending on another body (M2's rope in front of or behind M1)
     expect(pickWinner(end(100), { body: 2, depth: 90 })).toBe("cord");
   });

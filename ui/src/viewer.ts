@@ -167,12 +167,11 @@ export interface HoverHit {
   /** The cord stored on a drum. */
   stored: boolean;
   /** The nearest point's depth along the camera's view direction, and
-   *  how far behind a body's surface the cord there is still within reach
-   *  (its drawn radius and HOVER_PIXELS at that depth), in display units
-   *  (pick.ts: a body in front of the cord by more takes the pointer
-   *  instead; round 4, item 1). */
+   *  the cord's drawn radius there, in display units (pick.ts: the body
+   *  the cord ends on, in front of it by more than that, takes the
+   *  pointer instead; round 4, item 1). */
   depth: number;
-  reach: number;
+  radius: number;
   /** The bodies (summary indices) the cord's ends on this segment are
    *  fixed to: a span's "end" nodes; none for a wrap, via or drum, or a
    *  cord drawn through its points (pick.ts). */
@@ -1455,10 +1454,11 @@ export class Viewer {
     const y = se[o + 1]! + at * (se[o + 4]! - se[o + 1]!);
     const z = se[o + 2]! + at * (se[o + 5]! - se[o + 2]!);
     const depth = e[3]! * x + e[7]! * y + e[11]! * z + e[15]!;
-    // a pixel's size at that depth: the projection maps a height 2 w /
-    // P[5] at depth w onto the view's H pixels
-    const pixel = (2 * depth) / (this.camera.projectionMatrix.elements[5]! * H);
-    const reach = (this.cordR0[cable] ?? 0) * this.root.scale.x + HOVER_PIXELS * pixel;
+    // the cord's drawn radius in display units, with no HOVER_PIXELS
+    // term: that is a tolerance across the screen, and in depth it made a
+    // marker drawn under about 8 px in radius (a phone, a small window)
+    // lose its middle to the cord's end buried in it (pick.ts)
+    const radius = (this.cordR0[cable] ?? 0) * this.root.scale.x;
     const nodes = this.ropeNodes[cable] ?? [];
     const ends: number[] = [];
     if (place.kind === "span")
@@ -1466,7 +1466,7 @@ export class Viewer {
         const n = nodes[k];
         if (n?.type === "end" && n.body_index !== null) ends.push(n.body_index);
       }
-    return { cable, segment, place, where: describePlace(place, nodes), tension: T, stored, depth, reach, ends };
+    return { cable, segment, place, where: describePlace(place, nodes), tension: T, stored, depth, radius, ends };
   }
 
   /** The body under the pointer (rung N.6, F-3): the nearest visible

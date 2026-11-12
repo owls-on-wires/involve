@@ -356,3 +356,106 @@ test("1b: the walk-through's own steps: the capstan served alone, M1's middle cl
     await alone.stop();
   }
 });
+
+/** Each marker's centre on the screen with its body's name, and what the
+ *  cord pick finds there (its depth and drawn radius, logged: the numbers
+ *  pick.ts weighs). */
+const MARKERS_JS = `(() => {
+  const I = window.__involve;
+  const names = [...document.querySelectorAll('#bodyList .component-name')].map((e) => e.firstChild.textContent.trim());
+  return I.glyphs().filter((g) => g.role === "marker").map((g) => {
+    const at = I.toClient(...g.world);
+    const c = I.hover(at.x, at.y);
+    const b = I.viewer.pickBodyHit(at.x, at.y);
+    // round 4's first form: the cord's radius and HOVER_PIXELS (8) at its
+    // depth, a pixel there 2 w / (P[5] H)
+    const H = I.viewer.renderer.domElement.getBoundingClientRect().height;
+    const firstReach = c && c.radius + (8 * 2 * c.depth) / (I.viewer.camera.projectionMatrix.elements[5] * H);
+    return {
+      name: names[g.body], at, body: b && b.depth, firstReach,
+      on: document.elementFromPoint(at.x, at.y)?.tagName,
+      cord: c && { depth: c.depth, radius: c.radius, ends: c.ends },
+    };
+  });
+})()`;
+
+interface Marker {
+  name: string;
+  at: { x: number; y: number };
+  body: number | null;
+  firstReach: number | null;
+  on: string | undefined;
+  cord: { depth: number; radius: number; ends: number[] } | null;
+}
+
+/** The case the verifier met, held to be the case: the marker's middle in
+ *  the open (the canvas there, not a panel), a cord's end within reach of
+ *  it, buried behind the marker's front by more than the cord's radius but
+ *  by less than round 4's first reach (which gave the pointer to the cord). */
+function theCase(m: Marker): void {
+  expect(m.on, `${m.name}'s middle is on the 3-D view, not under a panel`).toBe("CANVAS");
+  expect(m.cord, `${m.name}: a cord's end within reach of its marker's centre`).not.toBeNull();
+  expect(m.body, `${m.name}: the ray meets its marker`).not.toBeNull();
+  expect(m.cord!.depth - m.cord!.radius, `${m.name}: the cord's end hidden in the marker`).toBeGreaterThan(m.body!);
+  expect(m.cord!.depth - m.firstReach!, `${m.name}: a marker the first form gave to the cord`).toBeLessThan(m.body!);
+}
+
+test("1c: a marker drawn small is still its body's: a phone's tap, a smaller window's click", async ({ browser }) => {
+  // The verifier's cases for round 4's first form, which let the body win
+  // only where its marker was drawn more than about 8 px in radius: the
+  // capstan served alone on a phone (360 x 740, touch; markers 8 px) and
+  // the capstan from a served folder in a smaller window (the verifier's
+  // 1000 x 700 puts the weights under the info panel, so 1200 x 700, where
+  // the first form failed too).  theCase() holds that each is the case.
+  const alone = await startServer([path.join(tmp, "capstan", "capstan.isim")]);
+  const phone = await Page.make(browser, { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  const small = await Page.make(browser, { viewport: { width: 1200, height: 700 } });
+  try {
+    await phone.page.goto(alone.url);
+    await phone.settled();
+    const onPhone: Marker[] = await phone.ev(MARKERS_JS);
+    expect(onPhone.length, "the capstan's two weights are markers").toBe(2);
+    for (const m of onPhone) {
+      console.log(`item 1c: phone, ${m.name} at (${m.at.x.toFixed(1)}, ${m.at.y.toFixed(1)}): ${JSON.stringify(m)}`);
+      theCase(m);
+      await phone.page.touchscreen.tap(m.at.x, m.at.y);
+      await phone.page.waitForTimeout(400);
+      const tip = await phone.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+      const shown = (await phone.ev<any>("window.__involve.readout()")).shown as string | null;
+      console.log(`item 1c: phone, tap on ${m.name}: tooltip "${tip.text}", read-out ${JSON.stringify(shown)}`);
+      expect(tip.text.startsWith("rope"), `a tap on ${m.name}'s middle does not name the rope`).toBe(false);
+      expect(shown, `a tap on ${m.name}'s middle reads it`).not.toBeNull();
+      expect(shown).toContain(m.name);
+      await phone.shot(`item1c_phone_tap_${m.name}`);
+    }
+    expect(phone.errors).toEqual([]);
+
+    await small.open("capstan");
+    // the folder's home view at 1200 x 700 draws the weights in the open,
+    // under 8 px in radius.  (At 1000 x 700, 1024 x 768 and 1100 x 700 it
+    // puts them under the info panel: a layout note left for the owner in
+    // the record, not this item.)
+    const inWindow: Marker[] = await small.ev(MARKERS_JS);
+    expect(inWindow.length).toBe(2);
+    for (const m of inWindow) {
+      console.log(`item 1c: 1200 x 700, ${m.name} at (${m.at.x.toFixed(1)}, ${m.at.y.toFixed(1)}): ${JSON.stringify(m)}`);
+      theCase(m);
+      await small.page.mouse.move(m.at.x, m.at.y);
+      await small.page.waitForTimeout(150);
+      const tip = await small.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+      expect(tip.text.startsWith(m.name), `hovering ${m.name}'s middle names it`).toBe(true);
+      await small.page.mouse.click(m.at.x, m.at.y);
+      await small.page.waitForTimeout(200);
+      const shown = (await small.ev<any>("window.__involve.readout()")).shown as string | null;
+      expect(shown, `a click on ${m.name}'s middle reads it`).not.toBeNull();
+      expect(shown).toContain(m.name);
+      await small.shot(`item1c_1200_click_${m.name}`);
+      await small.ev("window.__involve.select(null)");
+    }
+    expect(small.errors).toEqual([]);
+  } finally {
+    await phone.close();
+    await small.close();
+    await alone.stop();
+  }
+});

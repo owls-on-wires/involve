@@ -138,9 +138,10 @@ the body list, and if none came the menu goes back to the level drawn.
   (a body with no mesh, drawn from the scene, says so) and its row in
   the list marked; a row hovered or focused lights its body; a cord
   under the pointer is named first, unless it is the cord's end buried
-  in the body it is fixed to, deeper than the pick's reach
+  in the body it is fixed to, deeper than the cord's drawn radius
   (`src/pick.ts`: the middle of a marker a cord's end sits in is the
-  body's, to hover and to click; the closing walk-through's round 4).
+  body's, to hover, to click and to tap, at any size it is drawn; the
+  closing walk-through's round 4).
 - F-4, standard views: the buttons "along -X", "along -Y", "along -Z"
   look along each world axis at the home distance, the model fitted in
   the part of the window no panel covers (the view along gravity is
@@ -379,7 +380,9 @@ leaving no detail, grid or plot of it. Screenshots in
 `../out/e2e/walk3/`. `e2e/walk4.spec.ts` holds round 4 on the shipped
 capstan and faults (run by the suite into its root) and the tackle
 fixture: the middle of each of the capstan's markers, where a cord's
-end is within the pick's reach, named and chosen as its body; the rope
+end is within the pick's reach, named and chosen as its body, also
+where the marker is drawn small (a phone at 360 x 740, tapped; a
+folder in a 1200 x 700 window); the rope
 away from them still the rope, a click on it choosing nothing; every
 point of the tackle's falls drawn over a part still its cord; the
 faults run's six events whole in the list at 1400 x 860 with neither
