@@ -43,6 +43,9 @@
       </div>
       <div id="settingsBody" class="panel-body"></div>
       <p id="settingsNote" class="hint" hidden>This browser keeps nothing for this page (storage is off): the settings hold until the page is closed.</p>
+      <!-- shown while there is more below (layout.ts, moreBelow; round 5),
+           here and in the Bodies and View panels -->
+      <div class="scroll-more" aria-hidden="true" hidden><svg class="icon"><use href="#i-chevron"/></svg>more below</div>
     </section>
 
     <nav id="files" class="panel" aria-label="Files">
@@ -68,6 +71,7 @@
         <h3 class="sub">Cables</h3>
         <div id="cableList"></div>
       </div>
+      <div class="scroll-more" aria-hidden="true" hidden><svg class="icon"><use href="#i-chevron"/></svg>more below</div>
     </div>
 
     <div id="controls" class="panel" role="region" aria-label="View controls">
@@ -108,6 +112,7 @@
       <div id="gridNote" class="hint"></div>
       <div id="eventsBox"><h3 class="sub">Events <span id="eventCount"></span></h3><div id="eventList"></div></div>
       </div>
+      <div class="scroll-more" aria-hidden="true" hidden><svg class="icon"><use href="#i-chevron"/></svg>more below</div>
     </div>
 
     <!-- The 3-D view, here in the page's order (its place on screen is
@@ -171,7 +176,13 @@
         </div>
         <div id="plotValue" aria-live="polite"></div>
       </div>
-      <div id="eventNote" aria-live="polite" hidden></div>
+      <!-- The events' line (the closing walk-through, round 5): held while
+           the run has events, so choosing one does not grow the bar and
+           move the panels above it; the hint until one is chosen. -->
+      <div id="eventLine" hidden>
+        <div id="eventHint"></div>
+        <div id="eventNote" aria-live="polite" hidden></div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

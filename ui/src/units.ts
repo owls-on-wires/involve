@@ -131,7 +131,27 @@ export function fmtNumber(v: number, digits = 0): string {
   if (a === 0) return "0";
   if (a >= 1e6 || a < 1e-3) return v.toExponential(clampDigits(3 + digits));
   const before = Math.floor(Math.log10(a)) + 1; // digits before the point
-  return v.toFixed(clampDigits(Math.max(1, 5 - before) + digits));
+  const s = v.toFixed(clampDigits(Math.max(1, 5 - before) + digits));
+  // a rounding that carries into another digit before the point keeps the
+  // figures the same (round 5 of the closing walk-through: 999.996 mm/s
+  // read "1000.00 mm/s" beside "1500.0 mm/s"): given the decimals of the
+  // number it rounded to
+  if (Math.abs(Number(s)) >= 10 ** before) return v.toFixed(clampDigits(Math.max(1, 5 - before - 1) + digits));
+  return s;
+}
+
+/** An angle in degrees as an event gives it (events.ts): to a thousandth
+ *  of a degree, trailing zeros dropped, so a fold's "in 0 deg, out 90 deg"
+ *  and an unwrap's "-0.194 deg" read in one manner (round 5 of the
+ *  closing walk-through: "in 0 deg, out 90.000 deg" beside each other).
+ *  The file gives six significant figures; a thousandth of a degree is
+ *  finer than any check on an angle the monitors make.  `digits` is more
+ *  or fewer decimals. */
+export function fmtAngle(v: number, digits = 0): string {
+  if (!Number.isFinite(v)) return "-";
+  const s = v.toFixed(clampDigits(3 + digits));
+  const t = s.includes(".") ? s.replace(/0+$/, "").replace(/\.$/, "") : s;
+  return t === "-0" ? "0" : t;
 }
 
 // ---- times ------------------------------------------------------------------
@@ -142,9 +162,57 @@ export function timeInMs(span: number, u: Units = current): boolean {
   return u.time === "ms" || (u.time === "auto" && !(span >= 1));
 }
 
-/** A time on the clock, an event, the plot: 3 decimals in ms, 4 in s. */
-export function fmtTime(t: number, span: number, u: Units = current): string {
-  return timeInMs(span, u) ? `${(t * 1000).toFixed(clampDigits(3 + u.timeDigits))} ms` : `${t.toFixed(clampDigits(4 + u.timeDigits))} s`;
+/** The decimals a time is given in its unit: as many as the run's frame
+ *  step needs (`step` in s), at most the standard 3 in ms or 4 in s; the
+ *  settings' more or fewer on top.
+ *
+ *  Why.  Every time was given 3 decimals in ms or 4 in s, whatever the
+ *  frames: "t = 250.000 ms / 250.000 ms" for a run whose frames are 5 ms
+ *  apart, "1300.000 ms" (the closing walk-through, round 5).  Every frame
+ *  time, and every event's (the monitors fire at frames), is a whole
+ *  number of steps from the start, so the step's own decimals tell every
+ *  frame apart and say no more than the run has: 5 ms -> "250 ms", 0.01 s
+ *  -> "0.54 s".  A step that needs more than the standard (1/30000 s)
+ *  keeps the standard, as before; a run of one frame or none has no step
+ *  (null) and keeps it too. */
+export function timeDecimals(span: number, step: number | null, u: Units = current): number {
+  const ms = timeInMs(span, u);
+  const standard = ms ? 3 : 4;
+  let d = standard;
+  if (step !== null && step > 0 && Number.isFinite(step)) {
+    const x = ms ? step * 1000 : step;
+    for (let k = 0; k <= standard; k++) {
+      const v = x * 10 ** k;
+      if (Math.abs(v - Math.round(v)) <= 1e-6 * Math.max(1, v)) {
+        d = k;
+        break;
+      }
+    }
+  }
+  return clampDigits(d + u.timeDigits);
+}
+
+/** A time on the clock, an event, the plot: in ms (`timeInMs`) or s, to
+ *  `timeDecimals`; with no step, 3 decimals in ms and 4 in s. */
+export function fmtTime(t: number, span: number, u: Units = current, step: number | null = null): string {
+  const d = timeDecimals(span, step, u);
+  return timeInMs(span, u) ? `${(t * 1000).toFixed(d)} ms` : `${t.toFixed(d)} s`;
+}
+
+/** A run's frame step (s) when every frame lies on it from t0 (to a part
+ *  in a million of a step), else null: the server's `t` if it sent it,
+ *  else the frames evenly spaced from t0 to t1. */
+export function frameStep(frames: number, t: ArrayLike<number> | null, t0: number, t1: number): number | null {
+  if (frames < 2) return null;
+  const step = (t1 - t0) / (frames - 1);
+  if (!(step > 0) || !Number.isFinite(step)) return null;
+  if (t) {
+    for (let i = 0; i < Math.min(frames, t.length); i++) {
+      const k = ((t[i] as number) - t0) / step;
+      if (Math.abs(k - Math.round(k)) > 1e-6) return null;
+    }
+  }
+  return step;
 }
 
 /** A duration in a list (the file tree): three significant figures,

@@ -12,13 +12,13 @@ import { largestFree, triad, triadMarks, type Rect } from "./camera";
 import { clockNote } from "./clock";
 import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, shownLevel } from "./info";
 import { keyOwner, cameraKey, pageStep, timelineKey, wrapFocus } from "./keys";
-import { PANELS, eventListCap, isNarrow, placeCorner, placeTip, relayout, startPanels, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
+import { PANELS, eventListCap, isNarrow, moreBelow, placeCorner, placeTip, relayout, startPanels, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { pickWinner } from "./pick";
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
 import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, type SettingId, type Settings, type Store } from "./settings";
-import { fmtLengthNumber, fmtTime as unitsTime, lengthScale, quiet, setUnits, units } from "./units";
-import { eventLine, eventValueWords, eventValues } from "./events";
+import { fmtLengthNumber, fmtTime as unitsTime, frameStep, lengthScale, quiet, setUnits, units } from "./units";
+import { eventHint, eventLine, eventValueWords, eventValues } from "./events";
 import { PALETTES } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
@@ -27,7 +27,7 @@ import { planGlyphs } from "./glyphs";
 import { NO_LOAD_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
 import { canCarry, clampOffset, defaultReference, describe, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
-import { bodyForces, coordinate, forcesWhy, rate, readout, type JointBody, type Readout, type V3 } from "./readout";
+import { axisSum, bodyForces, coordinate, forcesWhy, isLinear, rate, rateFloor, readout, type JointBody, type Readout, type V3 } from "./readout";
 import { fmtValue, frameAtX, menuKey, overloadLimit, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type Quantity, type RunScale } from "./plot";
 import { Viewer } from "./viewer";
 
@@ -55,6 +55,7 @@ interface State {
   events: RunEvent[];
   store: FrameStore | null;
   axis: TimeAxis | null;
+  timeStep: number | null; // the frames' step (s), when they lie on one (units.ts, frameStep)
   frame: number; // the frame being shown
   want: number; // the frame asked for (may not be loaded yet)
   playing: boolean;
@@ -78,7 +79,7 @@ interface State {
   eventShown: number | null; // the event chosen, written under the track
 }
 const S: State = {
-  runs: [], run: null, events: [], store: null, axis: null, frame: 0, want: 0,
+  runs: [], run: null, events: [], store: null, axis: null, timeStep: null, frame: 0, want: 0,
   playing: false, speed: 0, simTime: 0, generation: 0, meshesPending: 0, ready: false, detail: 0,
   error: null, asked: null, meshNote: null, meshNoteError: false,
   selected: null, viewHover: null, rowHover: null, plot: null, eventShown: null,
@@ -333,6 +334,14 @@ function currentReadout(): Readout | null {
   const ax = S.axis;
   const coord = ax ? at(S.frame) : null;
   const speed = ax ? rate(S.frame, ax.frames, at, (k) => ax.time(k)) : null;
+  // the largest magnitude a frame's coordinate is worked from (float32):
+  // what the speed can be told from rest by (readout.ts, rateFloor)
+  const mag = (k: number): number | null => {
+    const f = st?.frames[k];
+    if (!f) return null;
+    return isLinear(b.kind) ? Math.max(Math.abs(f.X[3 * i]!), Math.abs(f.X[3 * i + 1]!), Math.abs(f.X[3 * i + 2]!)) : Math.abs(f.angle[i]!);
+  };
+  const speedFloor = ax ? rateFloor(S.frame, ax.frames, mag, (k) => ax.time(k), axisSum(b)) : 0;
   const meta = st?.jointsMeta ?? null;
   const why = forcesWhy({
     scene: run.kind !== "trajectory",
@@ -350,6 +359,7 @@ function currentReadout(): Readout | null {
   const scales = {
     coordinate: quantityScale({ kind: "coordinate", body: i }, bodies, sc),
     speed: quantityScale({ kind: "speed", body: i }, bodies, sc),
+    speedFloor,
     drive: quantityScale({ kind: "drive", body: i, dof: Math.max(k, 0) }, bodies, sc),
     force: quantityScale({ kind: "stop", stop: 0 }, bodies, sc),
   };
@@ -395,6 +405,7 @@ function clearPanels(): void {
   $("eventList").textContent = "";
   $("eventMarks").textContent = "";
   $("eventNote").hidden = true;
+  $("eventLine").hidden = true;
   $("eventsBox").hidden = true;
   $("readout").hidden = true;
   $("readoutHint").hidden = true;
@@ -537,9 +548,20 @@ function renderEventNote(): void {
   const show = !!e && !!ax && S.want === at;
   if (!show) S.eventShown = null;
   const text = show ? `event: ${eventLine(fmtTime(e.t), e)}` : "";
-  if (el.hidden === !show && el.textContent === text) return;
+  // the line held while the run has events, its hint until one is chosen
+  // (events.ts, eventHint; round 5)
+  const hint = S.axis ? eventHint(S.events.length) : null;
+  const line = $("eventLine");
+  const hintEl = $("eventHint");
+  const lineShown = show || hint !== null;
+  if (el.hidden === !show && el.textContent === text && line.hidden === !lineShown && hintEl.textContent === (hint ?? "")) return;
   el.textContent = text;
+  el.title = text;
   el.hidden = !show;
+  hintEl.textContent = hint ?? "";
+  hintEl.title = hint ?? "";
+  hintEl.hidden = show || hint === null;
+  line.hidden = !lineShown;
   queueFree(); // the timeline grew or shrank: the panels above it follow
 }
 
@@ -549,7 +571,7 @@ function renderEventNote(): void {
  *  the settings' time unit and digits (units.ts). */
 function fmtTime(t: number): string {
   const ax = S.axis;
-  return unitsTime(t, ax ? ax.t1 - ax.t0 : 0);
+  return unitsTime(t, ax ? ax.t1 - ax.t0 : 0, units(), S.timeStep);
 }
 
 // ---- loading a run -------------------------------------------------------
@@ -580,6 +602,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.store?.dispose();
   S.store = null;
   S.axis = null;
+  S.timeStep = null;
   S.playing = false;
   S.events = [];
   // a new run: no body chosen, none marked, nothing plotted
@@ -623,6 +646,8 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   const ropeNodes = ropeNodesOf(run, nd);
   const n = run.kind === "trajectory" ? run.time.frames : 0;
   S.axis = n ? new TimeAxis(n, run.time.t, run.time.t0, run.time.t1) : null;
+  // the frames' step, which says how many decimals a time needs (units.ts)
+  S.timeStep = n ? frameStep(n, run.time.t, run.time.t0, run.time.t1) : null;
   // a whole frame of the run: not NaN, not a fraction (B-1)
   S.frame = S.want = clampFrame(frame, n);
   // the speed the settings open a run with (rung N.7): fitted to the run,
@@ -1083,10 +1108,11 @@ function renderTimeline(): void {
   for (const id of ["first", "back", "play", "fwd", "last", "speed"]) $<HTMLButtonElement>(id).disabled = !ax;
 }
 
+/** The frame under a press on the track: as the plot's strip finds it
+ *  (plot.ts, frameAtX), each end a few pixels wide (round 5). */
 function trackFrame(ev: PointerEvent): number {
   const r = $("track").getBoundingClientRect();
-  const f = Math.min(Math.max((ev.clientX - r.left) / r.width, 0), 1);
-  return Math.round(f * ((S.axis?.frames ?? 1) - 1));
+  return frameAtX(ev.clientX - r.left, S.axis?.frames ?? 1, r.width);
 }
 
 const track = $("track");
@@ -1907,9 +1933,27 @@ function openSettings(open: boolean): void {
   } else if (panel.contains(document.activeElement) || document.activeElement === document.body) btn.focus();
 }
 
+/** A panel's "more below" cue kept true as it scrolls, changes size or
+ *  its content does (layout.ts, moreBelow; round 5). */
+function watchMore(panel: HTMLElement, content: HTMLElement): void {
+  const cue = panel.querySelector<HTMLElement>(".scroll-more");
+  if (!cue) return;
+  const update = (): void => {
+    const more = !panel.hidden && moreBelow(panel.scrollTop, panel.clientHeight, panel.scrollHeight);
+    if (cue.hidden === more) cue.hidden = !more;
+  };
+  panel.addEventListener("scroll", update, { passive: true });
+  const ro = new ResizeObserver(update);
+  ro.observe(panel);
+  ro.observe(content);
+}
+
 function setupSettings(): void {
   buildSettings();
   renderSettings();
+  watchMore($("settings"), $("settingsBody"));
+  watchMore($("components"), $("componentsBody"));
+  watchMore($("controls"), $("controlsBody"));
   $("settingsOpen").addEventListener("click", () => openSettings($("settings").hidden));
   $("settingsClose").addEventListener("click", () => openSettings(false));
   $("settingsReset").addEventListener("click", () => {

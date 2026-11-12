@@ -17,6 +17,27 @@ trajectory's meta and a packed container's manifest now name 1.1.0 as
 their writer (the five `examples/` packed again for it, nothing else in
 them changed).
 
+- **The closing walk-through, round 5** (rung N.7). The shipped faults
+  run's unwrap no longer reads "inside False": a flag in events.csv
+  (written `True` or `False`, as the reference wrote it; the file is
+  unchanged) is put in words, "no neighbouring point inside the
+  circle", and an event's angles to a thousandth of a degree with
+  trailing zeros dropped ("in 0 deg, out 90 deg", not "in 0 deg, out
+  90.000 deg"). At 360 px a body's row in the Bodies panel puts its
+  name whole on one line and its opacity slider under it (every name
+  was cut). A body hovered or chosen draws its edges in the theme's
+  marked colour (on black, the lit frame of the relay came to its
+  edges' grey and its sheaves vanished). Of the smaller items: times in
+  as many decimals as the run's frame step needs ("250 ms", not
+  "250.000 ms"); a speed under one float32 step of the frames reads 0
+  (a carriage at rest read "-0.0014901 mm/s"), and a number whose
+  rounding carries keeps its figures ("1000.0", not "1000.00", beside
+  "1500.0"); a press near either end
+  of the track is that end's frame; the Settings, Bodies and View
+  panels say "more below" while they scroll on; at 360 px the open View
+  panel sits under the title; the line under the track is held while a
+  run has events (a hint until one is chosen), so choosing one no
+  longer grows the bar.
 - **The closing walk-through, round 4** (rung N.7). The middle of a
   body drawn as a marker is the body's, to hover and to click (a cord's
   end sits at the marker's centre and won the pick, so clicking the

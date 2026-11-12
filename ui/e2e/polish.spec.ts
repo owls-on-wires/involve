@@ -298,7 +298,10 @@ const SETTING_CHECKS: { id: string; value: string; read: string }[] = [
   { id: "forceUnit", value: "lbf", read: "document.querySelector('#cableList').textContent" },
   { id: "forceDigits", value: "2", read: "document.querySelector('#cableList').textContent" },
   { id: "timeUnit", value: "ms", read: "document.querySelector('#clock').textContent" },
-  { id: "timeDigits", value: "-1", read: "document.querySelector('#clock').textContent" },
+  // one more, not one fewer: since round 5 of the closing walk-through a
+  // time has the decimals its frame step needs, and this run's 5 ms
+  // frames in ms (timeUnit, set above) need none, so one fewer is the same
+  { id: "timeDigits", value: "1", read: "document.querySelector('#clock').textContent" },
   { id: "speed", value: "5", read: "document.querySelector('#speed').value" },
   { id: "cordWidth", value: "3", read: "document.querySelector('#thicknessVal').textContent + ' ' + window.__involve.viewer.thickness" },
   // the level asked for: the menu shows it as the offered level that draws

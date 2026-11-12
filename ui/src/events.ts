@@ -23,7 +23,7 @@
 // have.
 
 import { formatNewtons } from "./tension";
-import { fmtLength, fmtNumber } from "./units";
+import { fmtAngle, fmtLength, fmtNumber } from "./units";
 
 /** Keys whose value is a force (N). */
 const FORCES = new Set(["tension", "limit"]);
@@ -50,13 +50,44 @@ function infinite(v: number | string | boolean | null): boolean {
   return typeof v === "string" && /^\+?(inf|infinity)$/i.test(v.trim());
 }
 
+/** A yes-or-no value (the closing walk-through, round 5, item 1: the
+ *  shipped faults run's unwrap read "inside False").  events.csv is
+ *  written as the Python reference wrote it, a flag as `True` or `False`
+ *  (an output file: its bytes stay), and the server sends the file's word
+ *  as the string it is; a JSON boolean is taken as well.  Null: not a
+ *  flag. */
+export function flagOf(v: number | string | boolean | null): boolean | null {
+  if (typeof v === "boolean") return v;
+  if (typeof v === "string") {
+    const w = v.trim().toLowerCase();
+    if (w === "true") return true;
+    if (w === "false") return false;
+  }
+  return null;
+}
+
+/** The flags the monitors write, in words: `inside` is the route
+ *  monitor's "a neighbouring point on or inside the wrap's (or drum's)
+ *  circle" (crates/monitors, route.rs), one of the two ways a cord comes
+ *  off a wrap.  Another flag reads `key: yes` or `key: no`. */
+const FLAG_WORDS: Record<string, [string, string]> = {
+  inside: ["a neighbouring point inside the circle", "no neighbouring point inside the circle"],
+};
+
 /** One value in words: its key and its number in the viewer's units. */
 export function eventValueWords(key: string, v: number | string | boolean | null): string {
   if (DEPTHS.has(key) && infinite(v)) return `${key} ${DEEP_WORDS}`;
+  const flag = flagOf(v);
+  if (flag !== null) {
+    const w = FLAG_WORDS[key];
+    return w ? w[flag ? 0 : 1] : `${key}: ${flag ? "yes" : "no"}`;
+  }
   if (typeof v === "number" && Number.isFinite(v)) {
     if (FORCES.has(key)) return `${key} ${formatNewtons(v)}`;
     if (LENGTHS.has(key)) return `${key} ${fmtLength(v)}`;
-    if (key.endsWith("_deg")) return `${key.slice(0, -4)} ${fmtNumber(v)} deg`;
+    // an angle as fmtAngle gives it, so "in 0 deg" and "out 90 deg" read
+    // alike (round 5, item 1: "in 0 deg, out 90.000 deg")
+    if (key.endsWith("_deg")) return `${key.slice(0, -4)} ${fmtAngle(v)} deg`;
     if (Number.isInteger(v)) return `${key} ${v}`;
     return `${key} ${fmtNumber(v)}`;
   }
@@ -76,4 +107,13 @@ export function eventValues(values: Record<string, number | string | boolean | n
 export function eventLine(time: string, e: { kind: string; where: string; values: Record<string, number | string | boolean | null> }): string {
   const vals = eventValues(e.values);
   return `${time}  ${e.kind}  ${e.where}${vals ? `: ${vals}` : ""}`;
+}
+
+/** The events' line under the track before one is chosen (round 5 of the
+ *  closing walk-through): what the run has and how to go to one.  The line
+ *  is kept while a run has events so that choosing one changes its words,
+ *  not the bar's height.  Null: a run with none (no line). */
+export function eventHint(count: number): string | null {
+  if (!(count > 0)) return null;
+  return `${count} ${count === 1 ? "event" : "events"}: choose one in the Events list or on the track to go to its frame`;
 }

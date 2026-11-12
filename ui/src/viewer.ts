@@ -26,7 +26,7 @@ import type { BodyInfo, CableInfo, NodeInfo, RunSummary } from "./api";
 import type { Frame } from "./decode";
 import type { MeshData } from "./decode";
 import { TensionScale, type RGB } from "./tension";
-import { PALETTES, type Palette } from "./theme";
+import { MARK_EMISSIVE, PALETTES, type Palette } from "./theme";
 import { EASE_MS, poseAt, type Ease, type Pose } from "./motion";
 import {
   CHORD_FRACTION,
@@ -112,12 +112,15 @@ const PIXEL_RELAY = 0.15;
 const HOVER_PIXELS = 8;
 // A body marked (rung N.6, F-3): its material's emissive colour while the
 // pointer is on it or on its row in the list, and while it is the body
-// chosen for the read-out.  Emissive is a uniform, read at each draw: no
-// shader is rebuilt to mark or unmark (P-3's lesson).  The colour of a
-// body stays its kind's (the ruling on U-9); the mark only lightens it, a
-// selected body toward blue so the two are told apart.
-const HOVER_EMISSIVE = 0x404040;
-const SELECTED_EMISSIVE = 0x1c3c78;
+// chosen for the read-out (theme.ts, MARK_EMISSIVE).  Emissive is a
+// uniform, read at each draw: no shader is rebuilt to mark or unmark
+// (P-3's lesson).  The colour of a body stays its kind's (the ruling on
+// U-9); the mark only lightens it, a selected body toward blue so the two
+// are told apart, and its edges take the theme's marked colour so the
+// lighter surface does not swallow them (round 5 of the closing
+// walk-through: the relay's frame, hovered on black, lost its sheaves).
+const HOVER_EMISSIVE = new THREE.Color(MARK_EMISSIVE.hovered).getHex();
+const SELECTED_EMISSIVE = new THREE.Color(MARK_EMISSIVE.selected).getHex();
 // The section's range and centre (section.ts) are measured over the points
 // of what is drawn for each body; a mesh of more vertices than this is
 // sampled evenly down to it (the extent is then short of the true one by
@@ -820,8 +823,8 @@ export class Viewer {
       this.scene.add(this.grid);
     }
     const mix = new THREE.Color(p.outlineMix);
-    for (const b of this.bodies) {
-      if (b.edges) (b.edges.material as THREE.LineBasicMaterial).color.set(p.edges);
+    for (const [i, b] of this.bodies.entries()) {
+      this.paintMark(b, i); // the edges in the theme's colour, marked or not
       for (const m of b.glyphMaterials) {
         if (m.userData.outline && (m instanceof THREE.LineBasicMaterial || m instanceof THREE.LineDashedMaterial)) {
           m.color.set(b.info.colour).lerp(mix, GLYPH_LINE_LIGHTEN);
@@ -881,6 +884,7 @@ export class Viewer {
     edges.visible = this.showEdges && b.opacity >= 1;
     b.object.add(edges);
     b.edges = edges;
+    this.paintMark(b, index); // a mesh come in (a detail changed) keeps its body's mark
     this.applyClip(b);
     this.needsRender = true;
   }
@@ -946,8 +950,7 @@ export class Viewer {
     b.object.add(object);
     b.glyphs.push({ glyph: g, object });
     // a glyph made again (a drum widened) keeps its body's mark (F-3)
-    const e = g.body === this.selected ? SELECTED_EMISSIVE : g.body === this.hovered ? HOVER_EMISSIVE : 0x000000;
-    for (const m of b.glyphMaterials) if (m instanceof THREE.MeshPhongMaterial) m.emissive.setHex(e);
+    this.paintMark(b, g.body);
     this.applyClip(b);
     b.material.needsUpdate = true;
   }
@@ -1515,12 +1518,18 @@ export class Viewer {
     if (hovered === this.hovered && selected === this.selected) return;
     this.hovered = hovered;
     this.selected = selected;
-    this.bodies.forEach((b, i) => {
-      const e = i === selected ? SELECTED_EMISSIVE : i === hovered ? HOVER_EMISSIVE : 0x000000;
-      b.material.emissive.setHex(e);
-      for (const m of b.glyphMaterials) if (m instanceof THREE.MeshPhongMaterial) m.emissive.setHex(e);
-    });
+    this.bodies.forEach((b, i) => this.paintMark(b, i));
     this.needsRender = true;
+  }
+
+  /** One body's mark as `hovered` and `selected` say: its surfaces'
+   *  emissive colour and its edges' colour (theme.ts, markedEdges). */
+  private paintMark(b: BodyView, i: number): void {
+    const marked = i === this.selected || i === this.hovered;
+    const e = i === this.selected ? SELECTED_EMISSIVE : i === this.hovered ? HOVER_EMISSIVE : 0x000000;
+    b.material.emissive.setHex(e);
+    for (const m of b.glyphMaterials) if (m instanceof THREE.MeshPhongMaterial) m.emissive.setHex(e);
+    if (b.edges) (b.edges.material as THREE.LineBasicMaterial).color.set(marked ? this.palette.markedEdges : this.palette.edges);
   }
 
   /** The marks as set, for the tests. */

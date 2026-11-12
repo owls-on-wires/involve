@@ -2443,3 +2443,155 @@ app and release build rc 0; vitest "Tests 243 passed (243)", 24 files;
 e2e "123 passed (15.3m)" (`walk4.spec.ts` adds 1c); `involve-examples`
 `python3 build.py` exit 0, no warning, "88 passed, 1 skipped" (it did
 not change). Gate 1764 s.
+
+### 2026-11-12 - the closing walk-through, round 5: what it found and what was done
+
+A fresh agent with the binary at 54d73ba, `involve-examples` and the
+READMEs alone walked every example and every part of the viewer a fifth
+time (`out/next/walk-5/`, `out/next/walk5-result.json`). Its three
+must-fix items are held by `e2e/walk5.spec.ts` (6 tests, on the shipped
+faults run, run by the suite into its root as the README's first run
+does, and the winch, relay and counterweight fixtures) and
+`src/walk5.test.ts` (18 vitest tests); each was reproduced first in
+headless Chromium on the old binary against the shipped faults run and
+the fixtures run into a scratch root (`out/next/W.5/probe/`), and each
+test's precondition holds the case it fixes:
+
+1. **"inside False" and "in 0 deg, out 90.000 deg".** events.csv writes
+   a flag as the Python reference did (`inside=False`; an output file,
+   its bytes unchanged) and the server sends the word as the string it
+   is; the app showed it as given. The app's event wording now puts a
+   flag in words (`events.ts`, `flagOf`, `FLAG_WORDS`): the route
+   monitor's `inside` (a neighbouring point on or inside the wrap's
+   circle, `route.rs`) reads "no neighbouring point inside the circle"
+   or "a neighbouring point inside the circle", any other flag "key:
+   yes" or "key: no". An event's angle (a key ending `_deg`) is given to
+   a thousandth of a degree with trailing zeros dropped (`units.ts`,
+   `fmtAngle`): "in 0 deg, out 90 deg", "wrap -0.194 deg". Row, title,
+   mark and the line under the track all come through `eventValueWords`.
+   Held: `walk5.spec.ts` test 1 (no `True`/`False` and no ".000 deg" in
+   any row, title or mark; the unwrap's words in its row, title and the
+   line), `walk5.test.ts` "an event's flag and angles in words". One
+   vitest line moved, none loosened: `walk.test.ts` held `inside true`
+   as given for a key it did not know; that key is now worded, so the
+   line holds another unknown word (`side left`) as given.
+2. **Body names cut at 360 px.** In the narrow layout a body's row is a
+   grid of two lines: its box, colour and name on the first, the name
+   over the row's width; the opacity slider and percentage under the
+   name (`style.css`, `body.narrow #bodyList`). The winch at 360 x 740:
+   "Frame fixed", "Carriage slide", "Drum driven" whole (166 of 166
+   px each), the slider 60 px or more, under its name, inside the panel.
+   Held: `walk5.spec.ts` test 2 in both themes; its precondition puts the
+   rows back on one line and sees names cut.
+3. **The hovered frame swallowed its edges (dark).** The mark adds an
+   emissive colour to a body's lighting; three.js adds it in linear
+   light, so the relay's frame drawn at 79/255 grey came to 101/255 under
+   #404040 - the dark theme's edge colour #666666 (102). The sheaves
+   and slot the frame's edges draw vanished (the walk-through's "pale
+   cords" were the sheave's edge circle and the spans over it). A marked
+   body (hovered or chosen) now draws its edges in the theme's
+   `markedEdges` (#c4c4c4 on black, #1b1e22 on white; `theme.ts`,
+   `viewer.ts` `paintMark`, which also keeps the mark through a mesh or
+   glyph made again and a theme change). `markHoldsEdges` measures it:
+   the marked edges at least as far (CIEDE2000) from the marked surface
+   as the edges from the unmarked one, and at least 15. Held:
+   `walk5.spec.ts` test 3 (the relay at frame 130, the frame shown
+   alone, the pixels its edges add counted with the edges on less off:
+   dark 532 unhovered, 1122 hovered; light 158, 1070; with the old #666
+   on the hovered dark frame -266, gone) and `walk5.test.ts` "a marked
+   body's edges" (the emissive's arithmetic against the measured 101,
+   103, 107; the old palette failing; both themes and marks).
+
+Of the may-stand items, fixed as real and cheap, each held in
+`walk5.spec.ts` and `walk5.test.ts`:
+
+- **Times.** A time has as many decimals as the run's frame step needs
+  (`units.ts`, `timeDecimals`, `frameStep`), at most the standard 3 in
+  ms or 4 in s, the settings' digits on top: the shipped faults "t = 0
+  ms / 200 ms" and its events "0 ms" .. "140 ms", the winch "t = 1.55 s
+  / 3.09 s", the relay in ms "1300 ms". Every frame and every event (the
+  monitors fire at frames) is a whole number of steps from the start; a
+  run whose frames are not evenly spaced, or a step finer than the
+  standard, keeps the standard.
+- **Speed at rest.** The frames' positions and angles are float32
+  (`decode.ts`); the winch's carriage 0.48 m up steps by 2^-25 m, and
+  over its neighbours' 0.02 s that is the -0.0014901 mm/s it read. A
+  speed no larger than one float32 step of the frames' largest
+  magnitude (along a slide's axis, its components summed) over their
+  time apart reads 0 (`readout.ts`, `rateFloor`, `f32Ulp`, `axisSum`);
+  the read-out's number stays the files'. The relay settling
+  (-0.0119 mm/s at about 0.1 m, sixteen steps) still reads.
+- **A number whose rounding carries** keeps its figures: 999.996 reads
+  "1000.0" beside "1500.0", not "1000.00" (`units.ts`, `fmtNumber`).
+- **The track's right end.** Within 6 px of either end of the track (or
+  the plot's strip) a press is that end's frame (`plot.ts`,
+  `END_SNAP_PX`, `frameAtX`, now the track's too): the counterweight's
+  541 frames are 2.5 px apart, and 2 px from the right gave frame 539.
+  A run whose frames are wider than 12 px is as before.
+- **Settings gives no sign it scrolls.** The Settings, Bodies and View
+  panels show "more below" (a fade and a chevron, sticky at the panel's
+  edge, no height of its own) while there is more of them below
+  (`layout.ts`, `moreBelow`, watched on scroll and resize): the
+  walk-through's 656 of 684 px, and the full View panel and Settings at
+  360 px.
+- **At 360 px the View panel covered the title.** It opens under the
+  title (`top: var(--top-left)`), as the left panels do.
+- **The bar grew when an event was chosen.** The line under the track
+  is held while the run has events, with a hint until one is chosen ("6
+  events: choose one in the Events list or on the track to go to its
+  frame"; `events.ts`, `eventHint`), one line cut with its title whole
+  in the wide layout: the faults run's bar and the View panel do not
+  move as events are chosen. In the narrow layout the event still wraps
+  (it is the only place it reads whole there) and the bar grows with it.
+
+Left for the owner, each with its reason:
+
+- Grid squares are not round numbers: the grid is a tenth of the
+  model's size (F-5, ruled at N.6) and the legend gives its size; round
+  squares are a grid sized per run in other steps, not small.
+- The shipped faults scene is tiny at the home view and choosing an
+  event marks nothing in 3-D: N.4's item 12 (its run is a golden run),
+  and events marked in the 3-D view are outside this batch (Boundary).
+- The route_through_body row's first line is cut (its title has it
+  whole) and its values break after "segment 0,": each value is kept
+  whole on its line (round 2) and the depth's words are longer than
+  what is left of that line.
+- At 130 % text the mesh detail select is clipped: rounds 1, 3 and 4's
+  reason (a layout pass at the extreme settings is not small); the menu
+  opened shows its options whole.
+- Metres in exponent form under a thousandth ("-3.785e-4 m/s"): five
+  significant figures that small fit only so; mm is the standard unit.
+- The relay's hoist tension sawtooth: the run's data, as the solver
+  wrote it.
+- The served tree lists each example as iscene, isim and scene: the
+  tree shows what is there; it is that project's layout (round 4's
+  reason).
+- About 31 fps at "every frame": SwiftShader on this machine.
+
+Measured at the gate (`out/next/W.5/`, the script `gate.sh`, its tail
+`gate_tail.sh`, the VS Code part `vscode.sh`): golden and the 150
+`v_reference` responses unchanged (no Rust changed). The first run
+(`g1/gate.log`): fmt rc 0; clippy rc 0 (default and all features); the
+fast tier and the full tier rc 0, every "test result: ok",
+`every_v_response ... ok` and `the_golden_runs_are_the_golden_digests
+... ok`; app and release build rc 0 (679 s). Its later steps were given
+a relative folder they could not write to after a `cd` and wrote
+nothing, so they ran again from the same tree (`g1/gate_tail.log`):
+vitest "Tests 261 passed (261)", 25 files; e2e "1 failed, 128 passed
+(15.8m)": `polish.spec.ts`'s "each setting changes what it says" set
+Time digits one fewer on a run already in ms whose 5 ms frames now
+need no decimals, so one fewer read the same. The check now sets one
+more (`"1"`, its comment says why): the setting is still seen to change
+the clock, survive a reload and reset; nothing loosened. The second run
+of the tail (`g2/gate_tail.log`, nothing else changed): e2e "129 passed
+(15.2m)" (`walk5.spec.ts` adds 6); the VS Code extension's unit tests
+"pass 4, fail 0, skipped 2" and its e2e PASS on the relay's `.isim` and
+`.iscene`, the mast's `.isim` and the relay in a dark editor (run since
+`theme.ts`'s palette changed); `involve-examples` `python3 build.py`
+exit 0, no warning, "88 passed, 1 skipped" (it did not change); vitest
+there failed one timing, the 5,000-run tree in 50.3 ms against its 50
+with the host's load at 15-32 from outside this container (`tree.ts`
+not touched), and passed run again (`g2/vitest2.log`: 39.5 ms, "Tests
+261 passed (261)"). Gate 1655 s (679 s of the first run's steps and 976
+s of the tail's). The version stays 1.1.0 (CHANGELOG's 1.1.0 section
+gains these fixes); the tag is the owner's.

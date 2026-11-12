@@ -105,6 +105,55 @@ export function rate(i: number, n: number, at: (k: number) => number | null, tim
   return null;
 }
 
+/** The spacing of float32 numbers at magnitude `m` (one unit in the last
+ *  place): the frames' positions and angles come as float32 (decode.ts),
+ *  so a coordinate read from one is known to about this much. */
+export function f32Ulp(m: number): number {
+  const a = Math.abs(m);
+  if (!Number.isFinite(a)) return NaN;
+  if (a < 2 ** -126) return 2 ** -149; // subnormal: the smallest step
+  return 2 ** (Math.floor(Math.log2(a)) - 23);
+}
+
+/** The least rate `rate` can tell from rest at frame `i` (SI; the closing
+ *  walk-through, round 5: the winch's carriage at rest read "speed:
+ *  -0.0014901 mm/s").  A coordinate is worked out from a frame's float32
+ *  centre of mass (or angle), each component rounded to half a unit in
+ *  its last place; the difference of two frames is then uncertain by up
+ *  to one unit of the larger magnitude in each component, along the axis
+ *  by `axisSum` of them (the sum of the axis' components over its length,
+ *  1 to the square root of 3), and the rate by that over the frames'
+ *  time apart.  The carriage at 0.48 m from the origin steps by 2.98e-8 m;
+ *  over its neighbours' 0.02 s that is 1.49e-6 m/s, the very number it
+ *  read: a rate at or under this is the files' rounding, not a motion.
+ *  `mag(k)` is frame k's largest magnitude (a slide's centre of mass
+ *  component, a hinge's angle) or null if not loaded; the neighbours are
+ *  rate's own. */
+export function rateFloor(i: number, n: number, mag: (k: number) => number | null, time: (k: number) => number, axisSum = 1): number {
+  const pick = (a: number, b: number): number => {
+    const ma = mag(a);
+    const mb = mag(b);
+    const dt = time(b) - time(a);
+    if (ma === null || mb === null || !(dt > 0)) return 0;
+    return (f32Ulp(Math.max(ma, mb)) * axisSum) / dt;
+  };
+  const prev = i > 0 && mag(i - 1) !== null;
+  const next = i < n - 1 && mag(i + 1) !== null;
+  if (prev && next) return pick(i - 1, i + 1);
+  if (mag(i) === null) return 0;
+  if (next) return pick(i, i + 1);
+  if (prev) return pick(i - 1, i);
+  return 0;
+}
+
+/** A slide's axis' components summed over its length (rateFloor's
+ *  `axisSum`): 1 along a world axis, up to the square root of 3. */
+export function axisSum(b: JointBody): number {
+  if (!isLinear(b.kind) || !b.axis) return 1;
+  const n = Math.hypot(b.axis[0], b.axis[1], b.axis[2]);
+  return n > 0 ? (Math.abs(b.axis[0]) + Math.abs(b.axis[1]) + Math.abs(b.axis[2])) / n : 1;
+}
+
 // ---- the joints' forces (/api/turns?joints=1) ---------------------------------
 
 /** The run's joints as tendon.npz names them: each moving body (`driven`:
@@ -223,6 +272,9 @@ export function forcesWhy(o: { scene: boolean; tendon: boolean; turnsError: stri
 export interface ReadoutScales {
   coordinate?: number;
   speed?: number;
+  /** The least speed the frames can tell from rest (SI, `rateFloor`): a
+   *  speed at or under it reads 0. */
+  speedFloor?: number;
   drive?: number;
   force?: number;
 }
@@ -246,6 +298,7 @@ export function readout(
   const q = (v: number, scale: number | undefined): number => (scale === undefined ? v : quiet(v, scale));
   const c = coord === null ? null : shownCoordinate(b.kind, coord);
   const s = speed === null ? null : shownCoordinate(b.kind, speed);
+  const still = speed !== null && scales.speedFloor !== undefined && Math.abs(speed) <= scales.speedFloor;
   if (!hasJoint(b.kind)) lines.push(`${b.kind}: no joint to measure`);
   else if (scene) {
     // a scene alone has no frames: nothing has moved and nothing is
@@ -255,7 +308,7 @@ export function readout(
     return { title: `${b.name} (${b.kind})`, lines, coordinate: null, speed: null, drive: null, stops: [] };
   } else {
     lines.push(`${lin ? "travel from frame 0" : "angle"}: ${c === null ? "-" : `${fmtNumber(q(c, scales.coordinate), b.kind)} ${unit}`}`);
-    lines.push(`speed: ${s === null ? "- (no neighbouring frame loaded)" : `${fmtNumber(q(s, scales.speed), b.kind)} ${unit}/s`}`);
+    lines.push(`speed: ${s === null ? "- (no neighbouring frame loaded)" : `${fmtNumber(still ? 0 : q(s, scales.speed), b.kind)} ${unit}/s`}`);
   }
   let drive: number | null = null;
   const stops = forces?.stops ?? [];

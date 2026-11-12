@@ -231,6 +231,24 @@ button:focus-visible, select:focus-visible, input:focus-visible, .event-item:foc
 .setting .icon-button:disabled { visibility: hidden; }
 .setting .icon { width: 12px; height: 12px; }
 #settingsNote { margin: var(--sp-2) 0 0; }
+/* "more below" over a panel's last visible row while it scrolls on
+   (layout.ts, moreBelow; the closing walk-through, round 5: the panel was
+   cut mid-row with no sign that it scrolls).  Sticky at the scrolled
+   edge, its height taken back by its margin so the content is no taller;
+   it fades the row under it into the panel and says why. */
+.scroll-more {
+  --pad-x: var(--sp-3); --pad-b: var(--sp-3);
+  position: sticky; bottom: calc(-1 * var(--pad-b)); height: 30px; margin: -30px calc(-1 * var(--pad-x)) 0;
+  display: flex; align-items: flex-end; justify-content: center; gap: var(--sp-1); padding-bottom: 3px; box-sizing: border-box;
+  font-size: var(--fs-xs); color: var(--muted-color); pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--panel-solid) 60%);
+}
+.scroll-more[hidden] { display: none; }
+#settings .scroll-more { --pad-b: var(--sp-2); }
+/* the narrow layout's panels are opaque; the wide ones a little see-through */
+.panel:not(#settings) .scroll-more { background: linear-gradient(to bottom, transparent, var(--panel-bg) 60%); }
+body.narrow .panel .scroll-more { background: linear-gradient(to bottom, transparent, var(--panel-solid) 60%); }
+.scroll-more .icon { width: 10px; height: 10px; transform: rotate(-90deg); }
 
 /* ---- the bodies and cables -------------------------------------------- */
 #components {
@@ -284,7 +302,16 @@ button:focus-visible, select:focus-visible, input:focus-visible, .event-item:foc
 .event-value { white-space: nowrap; }
 .event-values { display: block; white-space: normal; color: var(--muted-color); font-size: var(--fs-xs); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 /* the event chosen, under the track (and the plot): it reads at any width */
-#eventNote { font-size: var(--fs-sm); margin-top: var(--sp-1); font-variant-numeric: tabular-nums; }
+/* its line kept while the run has events, the hint in it until one is
+   chosen (round 5: choosing one grew the bar by a line and the panels above
+   jumped up 17 px); one line, cut with its title whole, where the window is
+   wide; wrapped in the narrow layout, where it is the only place an event
+   reads whole (the list is in the folded View panel) */
+#eventLine { font-size: var(--fs-sm); margin-top: var(--sp-1); }
+#eventNote { font-variant-numeric: tabular-nums; }
+#eventHint { color: var(--muted-color); }
+#eventNote, #eventHint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.narrow #eventNote { white-space: normal; }
 
 /* ---- the info panel (bottom left), the status line, the error page ----- */
 /* a bounded width, the words wrapped: a long read-out line (a refusal's
@@ -468,7 +495,18 @@ body.narrow #files:not(.collapsed), body.narrow #components:not(.collapsed), bod
   left: calc(var(--files-strip) + 16px); right: auto; width: min(340px, calc(100vw - 2 * var(--files-strip) - 32px));
   overflow-y: auto;
 }
-body.narrow #controls:not(.collapsed) { left: auto; right: calc(var(--files-strip) + 16px); top: 10px; }
+/* under the title, as the left panels are (round 5: at 360 px, opened from
+   its strip at the top right, it lay over the title, which read "Invo") */
+body.narrow #controls:not(.collapsed) { left: auto; right: calc(var(--files-strip) + 16px); top: var(--top-left); }
+/* narrow: a body's name on its row's first line, its opacity slider and
+   percentage on a second under it (round 5: at 360 px every name was cut,
+   "Carriag...", "Frame fi...", while the slider and "100%" kept their
+   width); the row's box and colour on the first line, the second line
+   under the name */
+body.narrow #bodyList .component-item { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; column-gap: 6px; row-gap: 0; }
+body.narrow #bodyList .component-name { grid-column: 3 / 5; }
+body.narrow #bodyList .component-opacity { grid-column: 3; grid-row: 2; width: 100%; }
+body.narrow #bodyList .component-opacity-value { grid-column: 4; grid-row: 2; }
 body.narrow #info { left: calc(var(--files-strip) + 16px); max-width: calc(100vw - 2 * var(--files-strip) - 52px); }
 body.narrow.panel-open #info { display: none; }
 /* narrow: the run's summary is its name and peak alone (the counts are

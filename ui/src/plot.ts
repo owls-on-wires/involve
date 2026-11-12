@@ -209,8 +209,19 @@ export function xOfFrame(i: number, n: number, w: number): number {
   return n > 1 ? (i / (n - 1)) * w : 0;
 }
 
-export function frameAtX(x: number, n: number, w: number): number {
+/** Within this many pixels of either end of the track (or the plot's
+ *  strip), a press is at that end's frame (the closing walk-through,
+ *  round 5: a click at the very right of the counterweight's track gave
+ *  frame 539 of 540).  Frames 2.5 px apart leave the last one a target
+ *  1.25 px wide at the edge, which a click "at the end" misses; a frame
+ *  wider than this has its own half-width there already, so nothing
+ *  changes for a short run. */
+export const END_SNAP_PX = 6;
+
+export function frameAtX(x: number, n: number, w: number, snap = END_SNAP_PX): number {
   if (n < 2 || !(w > 0)) return 0;
+  if (x >= w - snap) return n - 1;
+  if (x <= snap) return 0;
   return Math.min(Math.max(Math.round((x / w) * (n - 1)), 0), n - 1);
 }
 

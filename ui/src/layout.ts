@@ -142,3 +142,15 @@ export function eventListCap(list: number, limit: number, need: number, floor = 
   if (!(Number.isFinite(list) && Number.isFinite(limit) && Number.isFinite(need))) return floor;
   return Math.max(floor, Math.floor(list + limit - need));
 }
+
+/** Whether a panel that scrolls has more of itself below what is shown
+ *  (the closing walk-through, round 5: the Settings panel was cut mid-row
+ *  at its edge, the browser's scroll bar an overlay that shows only while
+ *  scrolling, and nothing said that it scrolls).  `top`, `client` and
+ *  `height` are the panel's scrollTop, clientHeight and scrollHeight;
+ *  within `slack` px of the end counts as at it (a fractional height
+ *  rounds). */
+export function moreBelow(top: number, client: number, height: number, slack = 2): boolean {
+  if (!(Number.isFinite(top) && Number.isFinite(client) && Number.isFinite(height))) return false;
+  return height - (top + client) > slack;
+}

@@ -43,7 +43,8 @@ with their buttons as the files panel does. In a window under 1000 px
 wide (`NARROW_LAYOUT_PX`: a VS Code editor pane, a phone, a browser
 zoomed in) every panel starts as a strip - the files and the bodies
 down the left edge, the view controls at the right - and they open one
-at a time over the view; the timeline wraps, the clock on its own line,
+at a time over the view, under the title (a body's row there on two
+lines, its name whole above its opacity slider: round 5); the timeline wraps, the clock on its own line,
 so nothing scrolls sideways and the time is always on screen. A window
 made narrow folds every panel; made wide again, the bodies and controls
 open and the files panel is as it was when the window was last wide
@@ -128,13 +129,32 @@ the body list, and if none came the menu goes back to the level drawn.
   residue (a drum at rest, a stop let go) is not shown as "-1.14e-21
   mN". An event's values are named and in the settings' units in its
   row (`src/events.ts`), and a click on the event or its mark writes it
-  under the track (until the frame moves away); a depth the route
+  under the track (until the frame moves away), on a line held there
+  while the run has events (its hint, "6 events: choose one ...", until
+  one is chosen; round 5), so the bar does not grow; a depth the route
   monitor gives as `inf` reads "over 4 cord radii (deep inside the
-  part)" (round 4); the events list takes the View panel's free height
+  part)" (round 4); a flag (`inside=False`, as events.csv writes it)
+  reads in words ("no neighbouring point inside the circle"; another
+  flag "key: yes" or "no"), and an angle to a thousandth of a degree,
+  trailing zeros dropped ("in 0 deg, out 90 deg"; round 5); the events list takes the View panel's free height
   (at least the 160 px it had; `src/layout.ts`, `eventListCap`); a cord with a break
   load gives its overload limit (break load over safety factor) in its
   row, and its tension's plot draws that limit, dashed, across it.
-- F-3, a body under the pointer: lit, its name and kind in the tooltip
+- Round 5: a time is given as many decimals as the run's frame step
+  needs, at most the standard 3 in ms or 4 in s ("250 ms", "0.54 s";
+  `src/units.ts`, `timeDecimals`, `frameStep`), the settings' digits on
+  top; a speed no larger than one float32 step of the frames' positions
+  over their time apart reads 0 (`src/readout.ts`, `rateFloor`: the
+  frames are float32, and a carriage at rest read "-0.0014901 mm/s");
+  a press within 6 px of either end of the track or the plot's strip is
+  that end's frame (`src/plot.ts`, `END_SNAP_PX`); a number whose
+  rounding carries into another digit keeps its figures ("1000.0 mm/s",
+  not "1000.00", `fmtNumber`); the Settings, Bodies
+  and View panels say "more below" at their edge while they scroll on
+  (`src/layout.ts`, `moreBelow`).
+- F-3, a body under the pointer: lit (its edges in the theme's marked
+  colour, lighter on black and darker on white, so the lit face does
+  not swallow them: `markedEdges`, round 5), its name and kind in the tooltip
   (a body with no mesh, drawn from the scene, says so) and its row in
   the list marked; a row hovered or focused lights its body; a cord
   under the pointer is named first, unless it is the cord's end buried
@@ -389,4 +409,17 @@ faults run's six events whole in the list at 1400 x 860 with neither
 it nor the panel scrolling, the old 160 px and the panel scrolling at
 1400 x 560 with the section open, and at 360 px; the infinite depth in
 words in the row, its title, the mark and under the track. Screenshots
-in `../out/e2e/walk4/`.
+in `../out/e2e/walk4/`. `e2e/walk5.spec.ts` holds round 5 on the shipped
+faults (run by the suite) and the winch, relay and counterweight
+fixtures: no Python boolean and no "90.000 deg" in the faults run's rows,
+titles, marks or the line under the track; at 360 x 740 every body's
+name whole in the Bodies panel, its slider under it, both themes (the
+names cut when the rows are put back on one line); the relay's frame
+hovered at mid-run keeping the pixels its edges draw, both themes (with
+its edges in the unmarked #666 on black they go); "0 ms" to "140 ms"
+and "t = 1.55 s / 3.09 s"; the winch's carriage at rest reading "speed:
+0 mm/s"; 2 px from the counterweight track's right end its last frame;
+the faults run's bar and the View panel not moving as events are
+chosen; the Settings panel's "more below" while it scrolls on and gone
+at its end; at 360 px the open View panel clear of the title.
+Screenshots in `../out/e2e/walk5/`.

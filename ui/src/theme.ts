@@ -41,6 +41,16 @@ export interface Palette {
   gridLines: string;
   /** A mesh's feature edges. */
   edges: string;
+  /** A marked body's feature edges (hovered, or chosen for the read-out;
+   *  the closing walk-through, round 5, item 3).  The mark lightens a
+   *  body's surface (viewer.ts, an emissive colour added to its lighting);
+   *  on black the edges are lighter than the surfaces they outline, and a
+   *  lightened surface came up to their #666 - the relay's frame, hovered,
+   *  lost every sheave and slot its edges draw.  So a marked body's edges
+   *  move away from its surface as the surface moves toward them: lighter
+   *  still on black, darker still on white (`markHoldsEdges` measures
+   *  it). */
+  markedEdges: string;
   /** A cord with no tension to show (a scene alone: its route as laid). */
   route: string;
   /** The tension ramp, light load to the run's peak. */
@@ -61,6 +71,7 @@ export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
     gridCentre: "#444444",
     gridLines: "#222222",
     edges: "#666666",
+    markedEdges: "#c4c4c4",
     route: "#bbbbbb",
     ramp: LOAD_RAMP,
     slack: SLACK_COLOUR,
@@ -73,6 +84,7 @@ export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
     gridCentre: "#aab1bb",
     gridLines: "#d9dde3",
     edges: "#3d434b",
+    markedEdges: "#1b1e22",
     route: "#59606a",
     ramp: ["#f08c00", "#e8590c", "#c92a2a", "#8f1838", "#4a0a2c"],
     slack: "#0a8fa3",
@@ -195,4 +207,34 @@ export function closestPair(p: Palette): { a: string; b: string; dE: number } {
       if (d < best.dE) best = { a: cs[i]!.name, b: cs[j]!.name, dE: d };
     }
   return best;
+}
+
+// ---- a marked body ---------------------------------------------------------------
+
+/** The emissive colours that mark a body (viewer.ts): the pointer on it
+ *  or on its row, and the body chosen for the read-out (lightened toward
+ *  blue, so the two are told apart).  Emissive is a uniform read at each
+ *  draw: no shader is rebuilt to mark or unmark (P-3's lesson). */
+export const MARK_EMISSIVE = { hovered: "#404040", selected: "#1c3c78" } as const;
+
+const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const toSrgb = (v: number): number => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+
+/** A surface's colour as drawn (sRGB, 0..1) with an emissive colour added:
+ *  three.js adds it to the lit colour in linear light, before the output's
+ *  sRGB encoding, so a grey plate drawn at 79/255 comes to 101/255 under
+ *  #404040, not to 143. */
+export function withEmissive(surface: RGB, emissive: string): RGB {
+  const e = hexToRgb(emissive);
+  return [0, 1, 2].map((i) => Math.min(1, toSrgb(toLinear(surface[i]!) + toLinear(e[i]!)))) as unknown as RGB;
+}
+
+/** Whether a mark keeps a surface's edges seen: the marked edges at least
+ *  as far (CIEDE2000) from the marked surface as the edges are from the
+ *  surface unmarked, and at least `floor` (a difference seen at a glance
+ *  on a thin line). */
+export function markHoldsEdges(p: Palette, surface: RGB, emissive: string, floor = 15): { before: number; after: number; holds: boolean } {
+  const before = deltaE(p.edges, surface);
+  const after = deltaE(p.markedEdges, withEmissive(surface, emissive));
+  return { before, after, holds: after >= Math.max(before, floor) };
 }

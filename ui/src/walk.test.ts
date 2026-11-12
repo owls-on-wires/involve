@@ -131,7 +131,9 @@ describe("an event's values in words (item 3)", () => {
     // as the file gives them)
     expect(eventValueWords("gap", "inf")).toBe("gap inf");
     expect(eventValueWords("depth", "nan")).toBe("depth nan");
-    expect(eventValueWords("inside", true)).toBe("inside true");
+    // (a flag is worded since round 5, item 1: walk5.test.ts; a word
+    // that is not one stays as the file gives it)
+    expect(eventValueWords("side", "left")).toBe("side left");
   });
   it("in the settings' units", () => {
     setUnits({ ...STANDARD_UNITS, force: "lbf", length: "in" });
