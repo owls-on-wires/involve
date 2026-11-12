@@ -108,7 +108,7 @@ outside this folder for it.
 
 | **N.4** | The five shipped examples render properly, as scenes and as runs (details below) | Each criterion of *N.4* below; an e2e test opens all ten (five `.iscene`, five `.isim`) and holds each to what it should show **Passed 2026-11-11** (1e44e1f, this record): a tendon scene alone lists and draws its cords as laid (equal to a run's first frame to 1e-12 m); `/api/nodes` added; mesh-less bodies drawn from the scene (wraps, drums, knots, rings, markers sized to their mechanism); the no-load legend; `e2e/examples.spec.ts` 12 tests (the ten, the drum paying out, faults close up); vitest 27, e2e 36 passed; golden and the 150 `v_reference` responses unchanged (none moved); gate 707 s; faults still small at the home view (owner, item 12) |
 
-| **N.5** | The UI audit: everything in the viewer exercised on the new examples; a report of bugs, usability and performance faults, and the necessary features that are missing (details below) | The report exists with its coverage table complete, every finding reproducible from what it records; the owner has ruled on each proposed feature |
+| **N.5** | The UI audit: everything in the viewer exercised on the new examples; a report of bugs, usability and performance faults, and the necessary features that are missing (details below) | The report exists with its coverage table complete, every finding reproducible from what it records; the owner has ruled on each proposed feature **Passed 2026-11-12** (this record): 115 screenshots, ten scripts and their measurements in `out/next/audit/`; every row of the coverage table exercised but a real GPU, other browsers and desktop VS Code (none on this machine); 12 bugs (1 broken, 1 blocks a task), 20 usability findings (3 block a task), 7 performance findings (all on software WebGL, named), 5 features proposed, 1 struck by the checker and refiled; the checker reproduced 11 of 12 sampled claims, every broken and blocking finding among them, and added B-11, B-12, U-19; each proposal ruled in the record |
 | **N.6** | The audit acted on: every bug, usability and performance finding fixed or deferred by the owner; every approved feature built | Each finding closed with its test or its ruling; a second, independent pass over the coverage table finds nothing of severity "broken" or "blocks a task" |
 | **N.7** | Polish: aesthetics and motion, settings (light and dark, font, the common parameters), the "Involve" title with the version at the top left (details below) | Each criterion of *N.7* below; the closing walk-through (below) passes |
 
@@ -1239,3 +1239,71 @@ and the full tier, 289 tests in 62 binaries each, with the golden
 digests and `every_v_response` ok, the app, the release build, vitest
 85 in 8 files, e2e 62 passed in 8.5 min); r4's frame rate in the
 gate's e2e 5.89 / 7.27 / 7.49 frames a second (load 6.1).
+
+### 2026-11-12 - N.5 passed: the audit; every finding and proposal ruled
+
+The auditor (one agent, the release binary at b55485b, headless
+Chromium on SwiftShader) exercised the whole coverage table on the nine
+`involve-examples`, the shipped five, the reference runs, three
+unreadable files, an empty root and a root of 480 runs; the checker
+reproduced 11 of 12 claims sampled from every "broken" and "blocks a
+task" finding (the twelfth, a slider's focus ring, it could not judge
+from the computed style) and added three findings. The report is
+`out/next/audit/REPORT.md` (the agents' harness would not let them
+write it; the main session wrote it out from their final messages,
+unedited, the checker's section appended), with `shots/`, `meas/`,
+`scripts/` and `check/` beside it. Counts: bugs B-1 to B-12,
+usability U-1 to U-20, performance P-1 to P-7, features F-1 to F-5.
+
+**The rulings**, by the main session in the owner's place (the
+"started" entry above says why); the owner may overrule any of them.
+The bar for a feature is N.5's: a basic task fails without it, built
+in its smallest form.
+
+Features:
+
+| | Proposal | Ruling | Reason |
+|---|---|---|---|
+| F-1 | A chosen body's joint coordinate and speed at the current frame, its drive effort and its stop's force | **Build** | "How far did it move, what held it" is the first question of every example's claim, and nothing on screen answers it. Coordinate and speed from the frames already loaded; the forces through one bounded, fuzzed parameter on `tendon.npz`, as `/api/turns` is. If `tendon.npz` does not hold a stop's force, the read-out says what the file has and the record names what is absent: no solver output is added for it (ground rule 1) |
+| F-2 | One strip under the timeline plotting one chosen quantity over the run, the playhead shared, a value read at the pointer | **Build** | A simulator's viewer that cannot show a quantity against time is below the minimum list; the examples' claims are all about a quantity over time. One strip, one quantity (a cord's tension, or F-1's coordinate, speed or force); no multi-plot, no axes editor, no export |
+| F-3 | Hover a body in the picture: its name and kind, its list row marked; a click selects it for F-1 | **Build, as the fix for U-9 and U-20** | The checker struck it as a feature (the list's show/hide finds a part by trial) and refiled it as usability; N.6 fixes every usability finding, and this is the smallest fix. The reverse too: a list row hovered marks its body |
+| F-4 | Three buttons: look along -X, -Y, -Z at the home distance | **Build** | On the minimum list (standard views); three buttons. Perspective stays; orthographic is deferred |
+| F-5 | A corner axis triad with gravity's arrow; the grid's cell size in the legend | **Build** | The section menu and the events speak in world axes that nothing on screen shows |
+
+Minimum-list lines left absent, by ruling: a ruler (F-1's coordinate
+is what these mechanisms are judged on), a loop switch (Play at the
+end restarts), two times side by side (two tabs on `&frame=`), an
+image or a table out (the browser's screenshot; the run's own files),
+the place of an event marked in the picture (this document's "not in
+this batch"), orthographic. All deferred to the next goal, none
+refused for good.
+
+Findings: every one is fixed in N.6 with its test, except as ruled
+here.
+
+| Finding | Ruling |
+|---|---|
+| B-1 to B-12 | Fix, each with the test that would have caught it. B-12 (frames never asked for again after the server comes back) includes the mesh left "loading" |
+| U-1, U-14 | Fix: below a stated width the panels fold to strips that open one at a time over the view; no sideways scroll at 360 px; the clock always on screen; the same in the VS Code pane |
+| U-2 | Fix: the home view and the standard views fit the model into the part of the window no panel covers |
+| U-3 | Fix: a cord is never drawn thinner than a stated number of pixels on screen, so its colour reads at the home view; the cable width control scales from there |
+| U-4, U-5 | Fix: the canvas takes focus and its keys move the camera (documented in `ui/README.md`); event list items are buttons; focus rings on every control; every checkbox named by its body or cord |
+| U-6 | Fix: a tap on a cord (or a body) shows what hover shows; controls at least 32 px tall under a coarse pointer |
+| U-7, U-19 | Fix Back: opening a run adds a history entry, Back and Forward move between runs. Reload keeps the run and the frame as now; the section stays out of the address (owner, item 3); speed, cord width, detail and edges become N.7's remembered defaults; hidden bodies and the camera are not kept (deferred, an improvement) |
+| U-8 | Fix: zoom bounded both ways from the model's size; the far plane follows |
+| U-9, U-20 | Fixed by F-3. Bodies stay coloured by kind |
+| U-10 | The clipped menu and the error page's empty headings in N.6; the rest of the wording in N.7's "Words", which reads every string once |
+| U-11, P-4 | Fix the feedback: progress as "n of m meshes", the old meshes drawn until the new arrive. The decimation's own time (the server's, 13-56 s cold on the largest runs, within V.5's budget, cached by `--cache`) is deferred |
+| U-12 | Fix: the empty state names the roots and says what to put there |
+| U-13 | N.7 (light theme, reduced motion) |
+| U-15 | Stands as it is (owner, item 12); F-3's hover now names the five groups |
+| U-16 | Not a fault (recorded as working) |
+| U-17, P-6 | Fix: the playhead shows where the request went while its frame loads |
+| U-18 | The builder reads the server's policy on links: if deliberate (v1's root confinement), `ui/README.md` and the README say so and nothing else changes; if an accident, it is a bug and is fixed with its test |
+| P-1, P-2 | The renderer's on software WebGL. N.6 cuts the script's share where it is the larger part (the tube rebuilt each frame: reuse buffers, rebuild only cords that moved) and records the rates before and after; "the machine's best" is the threshold here, and the owner's look on a real GPU is the check |
+| P-3 | Fix opacity (three times a frame's cost: no material or program rebuilt on a slider move). The others are two software-rendered frames; recorded, with the small examples' 22-84 ms as the figure that counts |
+| P-5 | B-4 |
+| P-7 | Record: 127 ms over 480 runs under load on this machine; N.2's unit test holds the tree's own cost |
+
+N.7's settings list gains nothing from the audit beyond the defaults
+named under U-7.
