@@ -104,7 +104,7 @@ outside this folder for it.
 | **N.0** | `../involve-examples`: mechanisms in Python and CadQuery, each generated into an `.iscene` and run into an `.isim` (details below) | Each criterion of *N.0* below; one command builds every example; each passes its own asserted claim; each opens in the viewer **Passed 2026-11-11** (0e04ad4, 9d3c0e9 CLAUDE.md, this record): eight examples (tackle, winch, capstan, counterweight, arm, mast, carriage, faults), `python3 build.py` from a clean `out/` exit 0, no warning, 29 s (a second build 1.6 s: meshes and runs cached); pytest 76 passed, 1 skipped (the faults example's checks, held by `test_faults.py`); every example but faults 0 refuse / 0 warn under the enforced design check; runs 85-1761 frames, 0.2-1.0 s, `.isim` 0.07-0.90 MB; 24 screenshots, no console error, each run plays; the radius guard catches a 20 um groove; four findings for Involve (design record), the program unchanged |
 | **N.1** | The section tool, general (details below) | Each criterion of *N.1* below; e2e on the fixture and on r4; the blade grep clean; golden and `v_reference` unchanged **Passed 2026-11-11** (662a1e2, this record): `ui/src/section.ts` pure, 22 vitest tests (a 10:1 part's range across its axis is its width); fixture `e2e/fixtures/relay.iscene` (involve-examples 2ee41a4); `e2e/section.spec.ts` 7 tests: all 11 references on the fixture cut where they say, the crank-carried plane stays on the crank at frames 0/130/260, the hinge-only variant offers no slide; r4's default plane 0 m from today's and 0.0000 % of pixels differ, the slider's ends at +-14.17 mm still cut the part; blade grep clean; vitest 49, e2e 43 passed; golden and the 150 `v_reference` responses unchanged (no Rust touched); gate 787 s |
 | **N.2** | The file tree (details below) | Each criterion of *N.2* below; e2e over a root of nested folders, a container, a scene alone and an unreadable run; the VS Code extension's e2e still passes **Passed 2026-11-11** (5373912, this record): `ui/src/tree.ts` pure, 15 vitest tests (5,000 runs built in about 8 ms); `ui/src/filetree.ts` draws it; `e2e/tree.spec.ts` 6 tests over a root built from `examples/` (folders three deep, a loose run, a container run and scene, a scene alone, an unreadable run, an id needing escaping): each opens or shows its error, reload keeps the folders and the run, a run written in appears on refresh with the open run not reloaded, the whole tree by keys alone, Space plays outside it, one item or a 700 px window starts as a strip; vitest 64, e2e 49 passed; the VS Code extension's unit tests and e2e (`.isim` and `.iscene`) pass unchanged; no Rust touched, golden and the 150 `v_reference` responses unchanged; gate 789 s |
-| **N.3** | Cords as rope (details below) | Each criterion of *N.3* below; the frame rate on the largest run within 10 % of today's (`out/e2e/e2e.json`); the first-chunk budget holds; golden and `v_reference` unchanged |
+| **N.3** | Cords as rope (details below) | Each criterion of *N.3* below; the frame rate on the largest run within 10 % of today's (`out/e2e/e2e.json`); the first-chunk budget holds; golden and `v_reference` unchanged **Passed 2026-11-12** (a125e39, this record): the app lays each tendon cord (`ui/src/rope.ts`) from `/api/nodes?bends=1` and the new `/api/turns` (tendon.npz, bounded, refused by name, fuzzed); one tube a cord (`ui/src/tube.ts`), stored turns in their own colour, hover names the place; `e2e/rope.spec.ts` 13 tests: drawn length = solver's within 0.1 % every frame of the mk2 cycle (worst 0.0164 %), the relay fixture (0.0131 %) and six more runs; wrap and drum points on their circles; the drum's anchor and a turn on fixed in its frame to 2e-6 m; turns = wound / (2 pi xs) at 0 / half / full stroke; no turn over 4.03 deg on the fixture, a via's the trajectory's; corner, fillet and wrap close-ups against committed images; r4's frame rate not lower (old and new alternated), first chunk 0.043 s, load test 980 answers all 200, 450 MB; golden and the 150 `v_reference` responses unchanged; gate 990 s |
 
 | **N.4** | The five shipped examples render properly, as scenes and as runs (details below) | Each criterion of *N.4* below; an e2e test opens all ten (five `.iscene`, five `.isim`) and holds each to what it should show **Passed 2026-11-11** (1e44e1f, this record): a tendon scene alone lists and draws its cords as laid (equal to a run's first frame to 1e-12 m); `/api/nodes` added; mesh-less bodies drawn from the scene (wraps, drums, knots, rings, markers sized to their mechanism); the no-load legend; `e2e/examples.spec.ts` 12 tests (the ten, the drum paying out, faults close up); vitest 27, e2e 36 passed; golden and the 150 `v_reference` responses unchanged (none moved); gate 707 s; faults still small at the home view (owner, item 12) |
 
@@ -1071,3 +1071,171 @@ the full tier with the golden digests and `every_v_response` all ok,
 the app, the release build, vitest 64 in 6 files, e2e 49 passed in 5.8
 min); frame rate on r4 unchanged (5.9 / 7.4 / 7.5 frames a second at
 the three detail levels, SwiftShader).
+
+### 2026-11-12 - N.3 passed: cords as rope
+
+Built (a125e39): a tendon cord is drawn as the solver models it, as
+one continuous tube.
+
+- **Where the curves are laid: the app** (the record's choice the
+  rung allows). The server sends each cord's nodes once
+  (`/api/nodes?bends=1`: N.4's answer plus each via's `bend_radius`)
+  and, beside each chunk of frames, the run's turns (`/api/turns`: each
+  wrap's `theta` and each drum's `wound` a frame, the float64 columns
+  of `tendon.npz`); `ui/src/rope.ts` (pure) lays the line from them and
+  the frame's poses and points. Why the app: the tooltip's places (a
+  span between two named nodes, a wrap, a drum's turn) and the stored
+  turns' own colour need the route's structure where the line is
+  drawn; laid on the server they would need a second per-point record
+  of what each point is. `/api/frames` and IVF1 are unchanged, byte
+  for byte. `tendon.npz` is a new parser path (`crates/viewer/src/
+  turns.rs`): its version, its node and drum columns checked against
+  the scene's cords (else 422 naming the file), its arrays bounded by
+  the view budget, a container's member by the container budget, the
+  answer capped at 2^20 values, cached like the views; 404 for a scene
+  alone or a run without it (a particle run: drawn through its points).
+  Fuzzed: `npz` reads arbitrary bytes as a tendon.npz against the
+  faults smoke scene, `api` asks `/api/turns` and `bends`,
+  `scene_mutate` lays mutated scenes with bend radii (90 s each:
+  99,157 / 316,045 / 9,476 runs, no crash).
+- **The line** (`rope.ts`). A wrap: the helix of its radius from the
+  in-tangent to the out-tangent at the body's pose, its whole turns
+  picked by the run's theta (the capstan angle; a scene alone takes the
+  lay's). A drum: the helix of its radius and pitch from the anchor to
+  the take-off, its turn the one nearest `wound` / xs (xs = hypot(r,
+  pitch / 2 pi)), laid in whole fractions of a turn from the anchor so
+  that a material point is the same vertex in the drum's frame at every
+  frame; a take-off within the chord tolerance past a whole step takes
+  that step's vertex (a sliver chord between the helix and the
+  trajectory's float32 point pointed anywhere: a 16 deg kink on the
+  winch at one whole turn), and a drum wound less than the tolerance
+  draws nothing. A via with a bend radius (an edge or rim guide, the
+  design check's `via_radius`): an arc of it tangent to both spans,
+  shrunk to fit half the shorter span; without one, a corner. The
+  trajectory's own points are vertices of the line (the tangent points,
+  a via, an end, a take-off). Sampling: a chord sags under a tenth of
+  the cord's radius and is short of its arc by under 0.02 %
+  (`LENGTH_ERROR`: a step of at most sqrt(24 x 2e-4) = 0.069 rad, 91
+  chords a turn; the sag rule alone gave 0.28 % on the fixture's drum),
+  12 to 720 chords a turn, every step widened together if a frame
+  would pass 60,000 points. Tension: a span keeps its segment's; across
+  a wrap or fillet it runs from the incoming span's to the outgoing
+  one's; the turns on a drum are "stored", the owner's default 1: their
+  own colour (#9b8f7e) and a legend entry, shown only for a run with
+  drums. Point counts on mk2's cycle: 3,830 points at frame 0 (three
+  string drums of 12.9 turns at 1,192 points each), 31,202 tube
+  vertices.
+- **The tube** (`ui/src/tube.ts`, pure): a ring of 8 a vertex in the
+  plane bisecting its two segments, stretched by 1 / cos(bend / 2) (a
+  mitre: the walls meet with no gap or overlap, at most 4x, so a cord
+  folded back at a via ends blunt), rings shared between segments
+  (smooth shading along), oriented by parallel transport (no twist), a
+  second ring at a vertex where the colour or the radius changes,
+  hemispherical ends; one mesh for all cords, the 1-pixel line kept.
+  It replaces the instanced open cylinders, whose joints gapped and
+  crossed and whose ends were holes.
+- **Hover** names the place: "span between drum 0 (Drum) and wrap 1
+  (Frame)", "on wrap 1 (Frame)", "round via 1 (Plate)", "wound on Drum,
+  turn 3 of 4" (with "stored: the model keeps no tension on the cord
+  wound on a drum"); the tension under the pointer is interpolated
+  across a wrap.
+
+The e2e test (`ui/e2e/rope.spec.ts`, 13 tests) reads the drawn line back
+(`window.__involve.ropesAt`: any loaded frame laid as drawn) and holds it
+to the run's own files, read by the suite's npz reader:
+
+| run | frames | worst length error | largest turn |
+|---|---|---|---|
+| relay fixture (strict: whole turns) | 261 | 0.0131 % | 3.98 deg |
+| winch (involve-examples) | 310 | 0.0150 % | 3.96 deg |
+| capstan (involve-examples) | 85 | 0.0056 % | 3.94 deg |
+| tackle (involve-examples) | 251 | 0.0102 % | 3.96 deg |
+| examples/drum | 91 | 0.0099 % | 3.95 deg |
+| examples/capstan | 51 | 0.0014 % | 3.91 deg |
+| via corner variant | 41 | 0.0032 % | 3.96 deg |
+| mk2 cycle | 4,531 | 0.0164 % | 3.97 deg |
+
+- Length: drawn = `length` summed + `wound` within 0.1 % on every frame
+  of each; ends on the trajectory's points to 1e-6 m (at a drum the
+  cord's end is the anchor, and the trajectory's point there, the
+  take-off, is the vertex where the stored turns meet the free cord: the
+  reading of "the drawn line's end points are the trajectory's" taken
+  here); every wrap and drum vertex on its circle, and no chord sagging
+  inside it, within the chord tolerance, at the first, middle and last
+  frame.
+- The drum turns with its cord: the anchor and the vertex a turn on in
+  the drum's frame (pose from trajectory.npz) agree to 2e-6 m across
+  frames; turns drawn = wound / (2 pi xs) within 0.001 and the stored
+  chords count it. mk2's cycle at frames 0, 2265, 4530: the string
+  drums 12.896 / 1.488 / 12.895 turns, the ACE drums - / 11.407 /
+  0.001 (at frame 0 wound under the tolerance: none drawn, asserted);
+  screenshots `out/e2e/rope/mk2_cycle_drum_f*.png` show the winding
+  pay out and take up.
+- Corners: the bound is sqrt(24 x 2e-4) + 0.001 rad (4.03 deg), held to
+  every vertex on the fixture. Elsewhere at a tangent point (a span
+  meeting a wrap or drum) it is held in the node's plane: the model is
+  tangent there only in-plane, and mk2's string drums leave at a fleet
+  angle of 44.7 deg, a corner of the model itself. At a via with no
+  radius the drawn turn is the trajectory's own angle within 2e-3 rad
+  (162 vias on mk2, 3 on the variant). A cord come off its wrap (its
+  theta below zero: the faults set-up's route_unwrap) carries a
+  negative arc in the model's length, which no line draws; the app
+  draws that wrap straight and the checks pass over those cord-frames
+  (13 on the variant), printing the count.
+- A fillet: the faults example's fold cord with its far end moved so
+  it bends 63-146 deg at its via, and the same with an edge guide of 4
+  mm at the via (built and run by the suite, `--no-check`: the plate
+  has no mesh for the guide check). Its fillet: 30 chords on a circle
+  of 4.2500 mm (the bend radius, 4 mm + half the cord), no turn over
+  3.89 deg, and its length the model's corner less 2 R tan(beta / 2) -
+  R beta (5.107 mm at frame 20): tendon.npz's length is the corner's,
+  the guide notwithstanding, so the drawn cord is that much shorter
+  than the solver's wherever a via has a radius. No reference or
+  fixture scene has one.
+- Joints: close-ups of the relay's wrap, the variant's corner and its
+  fillet, the tube 4x, compared to committed images
+  (`e2e/rope.spec.ts-snapshots/`, 240 px) with 0.3 % of pixels allowed
+  over a tenth of the colour range: the same pixels run after run here;
+  a tube 12 % thinner differs in 4 % and fails. The tube's geometry
+  is also held by `tube.test.ts` (rings on the wall, the mitre on both
+  cylinders, no twist, round ends).
+- Hover on the relay's hoist: a span, the wrap, a stored turn, each in
+  the hook and in the tooltip's text.
+- r4 (particle): every cord drawn through its points as given.
+
+Fixtures: `e2e/fixtures/winch.iscene`, `capstan.iscene`,
+`tackle.iscene` copied from `involve-examples` (2ee41a4) with their
+sha256 in the fixtures README.
+
+Cost: the frame rate on r4, the old and the new binary alternated on
+the same host (SwiftShader, load 4-10): at the three detail levels
+before 5.65 / 5.71 / 5.33 / 4.98, 7.31 / 7.34 / 7.02 / 7.35, 7.47 /
+7.50 / 7.49 / 7.50 frames a second; after 6.78 / 6.98 / 5.50, 7.48 /
+5.67 / 7.49, 7.49 / 7.49 / 7.47: not slower. The script a frame grew
+from about 1.1 ms to about 5 ms (r4's 4,585 segments built into the
+tube each frame); the frame rate is the renderer's. The first-chunk
+budget: 0.0427 s (limit 0.2); the app also asks the first chunk's
+turns, in parallel, 0.016-0.026 s more (180,786 bytes), 0.065-0.074 s
+both in series. The load test (`tools/load.sh`, now also asking each
+chunk's `/api/turns`): 20 clients, 980 answers all 200, no 503, turns
+median 0.022 s and at most 0.047 s, the meshes' decimation at most
+42.1 s (within its 120 s wait), peak RSS 450 MB (V.5: 429.5 MB). The
+binary 6,009,792 bytes (+49 kB; the size budget's limit 6,268,346).
+
+Open: the drawn line where a wrap is unwrapped (theta < 0) is the
+model's degenerate state drawn straight, a fold back on itself; a via's
+fillet makes the drawn cord shorter than the solver's (above); the
+viewer's info panel still counts the trajectory's points ("Cables: 9
+(108 points)"), not the drawn ones; `tree.test.ts`'s 50 ms timing
+failed once at 52 ms under load (N.2's test, passed on rerun).
+
+Also fixed in the gate: the app asked `/api/nodes` beside `/api/run`,
+so an unreadable run logged two refused requests (the app and tree
+suites hold it to one); the nodes are asked once the summary has come,
+as in N.4.
+
+Numbers: the gate 990 s (fmt, clippy both feature sets, the fast tier
+and the full tier, 289 tests in 62 binaries each, with the golden
+digests and `every_v_response` ok, the app, the release build, vitest
+85 in 8 files, e2e 62 passed in 8.5 min); r4's frame rate in the
+gate's e2e 5.89 / 7.27 / 7.49 frames a second (load 6.1).
