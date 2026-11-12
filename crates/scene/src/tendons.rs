@@ -134,7 +134,8 @@ pub enum NodeKind {
         anchor: f64,
         /// The anchor's axial place (m, default 0).
         z: f64,
-        /// The length wound at t = 0 (m).
+        /// The angle wound at t = 0, from the anchor to the take-off (rad;
+        /// documented as a length until the viewer batch's N.6).
         wound: f64,
     },
 }

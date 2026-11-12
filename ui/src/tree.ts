@@ -101,10 +101,14 @@ export interface Row {
 
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
+/** A container's extension, in lower case only, as the server reads one
+ *  (`involve-container`'s `Format::of_path`): a `.ISIM` is not a
+ *  container there, so it is not one here (N.2 lowered the case; N.6
+ *  made the two agree). */
 function extOf(name: string): ContainerExt | null {
   const dot = name.lastIndexOf(".");
   if (dot < 0) return null;
-  const e = name.slice(dot + 1).toLowerCase();
+  const e = name.slice(dot + 1);
   return (CONTAINER_EXTS as readonly string[]).includes(e) ? (e as ContainerExt) : null;
 }
 
@@ -238,14 +242,40 @@ export function buildTree(roots: readonly string[], runs: readonly RunListing[])
  *  item's path or its id; a folder's name matching shows everything under
  *  it, since its name is in each of their paths.  An empty query is the
  *  tree as it is. */
-export function filterTree(nodes: readonly TreeNode[], query: string): TreeNode[] {
+/** The query's words (case ignored), and whether an item matches them:
+ *  every word in its path or its id.  A folder is never a match itself. */
+function matcher(query: string): ((n: TreeNode) => boolean) | null {
   const words = query.toLowerCase().split(/\s+/).filter((w) => w !== "");
-  if (!words.length) return [...nodes];
-  const matches = (n: TreeNode): boolean => {
+  if (!words.length) return null;
+  return (n: TreeNode): boolean => {
     if (!n.leaf) return false;
     const hay = `${n.path}\n${n.leaf.id}`.toLowerCase();
     return words.every((w) => hay.includes(w));
   };
+}
+
+/** How many items match the query (the filter's "n of m match"): the
+ *  items that match, not those kept only as a way to one (a folder that
+ *  is itself an item, a sweep that is a run, kept for a match under it).
+ *  Counted with countLeaves on the filtered tree, such a folder was a
+ *  match too (N.2's count; closed in N.6).  An empty query: every item. */
+export function countMatches(nodes: readonly TreeNode[], query: string): number {
+  const matches = matcher(query);
+  if (!matches) return countLeaves(nodes);
+  let n = 0;
+  const walk = (list: readonly TreeNode[]): void => {
+    for (const x of list) {
+      if (matches(x)) n++;
+      walk(x.children);
+    }
+  };
+  walk(nodes);
+  return n;
+}
+
+export function filterTree(nodes: readonly TreeNode[], query: string): TreeNode[] {
+  const matches = matcher(query);
+  if (!matches) return [...nodes];
   const keep = (list: readonly TreeNode[]): TreeNode[] => {
     const out: TreeNode[] = [];
     for (const n of list) {

@@ -1,0 +1,60 @@
+// The words of the info panel and the status line about what is drawn
+// (rung N.6a: the audit's B-8, B-9, U-11 and U-12), pure; main.ts puts them
+// on the page.
+
+/** The bodies' line: how many, how many are shown, the faces drawn of
+ *  those shown.  B-9: with every body hidden it still said "Bodies: 5
+ *  (7,922 faces drawn)"; hidden bodies draw nothing and are counted so. */
+export function bodiesLine(total: number, shown: number, faces: number, loading: number): string {
+  const vis = shown < total ? `${shown} of ${total} shown, ` : "";
+  const load = loading ? `, ${loading} ${loading === 1 ? "mesh" : "meshes"} loading` : "";
+  return `Bodies: ${total} (${vis}${faces.toLocaleString("en-US")} faces drawn${load})`;
+}
+
+/** The cables' line: how many, how many shown, the points of those shown. */
+export function cablesLine(total: number, shown: number, points: number): string {
+  const vis = shown < total ? `${shown} of ${total} shown` : "";
+  const pts = points ? `${points.toLocaleString("en-US")} points` : "";
+  const inner = [vis, pts].filter((s) => s).join(", ");
+  return `Cables: ${total}${inner ? ` (${inner})` : ""}`;
+}
+
+/** A mesh detail level as the menu names it: short enough not to be cut
+ *  off in the menu (U-10: "50,000 faces a body (serv"); the menu's title
+ *  says the rest. */
+export function detailLabel(faces: number | null, full: boolean): string {
+  if (faces === null) return "-";
+  return `${faces.toLocaleString("en-US")} faces${full ? " (full)" : ""}`;
+}
+
+/** The status line while meshes load (U-11, P-4: a detail change on a
+ *  large run took most of a minute with "N meshes loading" in the info
+ *  panel alone): how many are in, of how many, at what level; the meshes
+ *  already drawn stay until each new one arrives. */
+export function meshProgress(done: number, total: number, level: string): string {
+  return `meshes at ${level}: ${done} of ${total} in (the server decimates a level it has not made before; the meshes drawn stay until theirs arrive)`;
+}
+
+/** The status line when meshes could not be loaded (B-8: it said "5
+ *  mesh(es) not loaded: see the body list" while the old meshes were
+ *  still drawn, the menu showing the level asked for and the body list
+ *  saying nothing).  `kept`: how many of the failed are still drawn at the
+ *  level before; `reverted`: the menu went back to it (none came). */
+export function meshFailure(failed: number, kept: number, level: string, previous: string | null, reverted: boolean): string {
+  const what = `${failed} ${failed === 1 ? "mesh" : "meshes"} not loaded at ${level}`;
+  const still = kept ? `: ${kept === failed ? "drawn" : `${kept} drawn`} as before${previous ? ` (${previous})` : ""}` : ": drawn as markers";
+  const menu = reverted ? "; the menu is back at the level drawn" : "";
+  return `${what}${still}${menu} (the body list marks them; choose the level again to retry)`;
+}
+
+/** The status line for a server with nothing to open (U-12: "no runs
+ *  under the server's roots", naming neither the roots nor what goes
+ *  there). */
+export function emptyRootText(roots: readonly string[]): string {
+  const where = roots.length ? roots.join(", ") : "(no roots)";
+  return (
+    `Nothing to open under ${roots.length === 1 ? "the server's root" : "the server's roots"}: ${where}. ` +
+    "Put a run there (a folder holding trajectory.npz, or an .isim from involve run) or a scene (an .iscene, a scene .json), " +
+    "then press refresh; or start involve serve with --root naming where they are."
+  );
+}

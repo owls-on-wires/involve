@@ -38,6 +38,8 @@ import {
   type Rope,
 } from "./rope";
 import { TubeBuffer } from "./tube";
+import { cordRadius, dolly, farPlane, homeDistance, orbit, pan, pixelSize, viewOffset, zoomBounds, type Rect } from "./camera";
+import type { CameraMove } from "./keys";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
   defaultSettings,
@@ -95,6 +97,18 @@ const GLYPH_SEGMENTS = 48;
 const GLYPH_GENERATORS = 8;
 // Dashes: this many a circumference.
 const GLYPH_DASHES = 36;
+// The camera's near plane and its least far plane (display units: the
+// model is fitted into FIT_UNITS, so these never depend on the scene).
+// The far plane is pushed out past the zoom's outer bound when that is
+// further (camera.ts, farPlane); for a model fitted into 100 units the
+// bound is a few thousand, so it stays at 10,000, as it always was.
+const NEAR = 0.1;
+const FAR = 10000;
+// U-3: a cord's drawn radius depends on the size of a pixel at the orbit
+// target (camera.ts, cordRadius); the cords are laid again when that size
+// has changed by more than this fraction since they were last laid (a
+// zoom), not on every small move.
+const PIXEL_RELAY = 0.15;
 // Hovering a cable: the nearest segment within this many pixels.
 const HOVER_PIXELS = 8;
 // The section's range and centre (section.ts) are measured over the points
@@ -203,6 +217,21 @@ export class Viewer {
   current: Frame | null = null;
   private routeOnly = false;
   private needsRender = true;
+  // U-2: the part of the window no panel covers (main.ts measures it), and
+  // whether the camera's picture is centred there (home() and the views
+  // the app frames) or on the whole canvas (focus, lookFrom: the tests'
+  // close-ups, aimed at the canvas's centre)
+  private free: Rect | null = null;
+  private offsetOn = true;
+  // U-8: how close and how far the camera may be (display units)
+  private zoomMin = 0;
+  private zoomMax = Infinity;
+  // U-3: the size of a pixel at the orbit target (metres) the cords were
+  // last laid with
+  private pixelM = 0;
+  /** Told after the camera moved (main.ts: the hover's tooltip is
+   *  picked again where the pointer is, B-5). */
+  onCameraChange: () => void = () => {};
   // the glyph plan (glyphs.ts) and the cords' diameters, for a drum widened
   // to the take-offs a run's frames show
   private plan: GlyphPlan | null = null;
@@ -212,7 +241,7 @@ export class Viewer {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
     this.scene.background = new THREE.Color(BACKGROUND);
-    this.camera = new THREE.PerspectiveCamera(CAMERA_FOV, w / h, 0.1, 10000);
+    this.camera = new THREE.PerspectiveCamera(CAMERA_FOV, w / h, NEAR, FAR);
     this.camera.position.copy(CAMERA_HOME);
     // preserveDrawingBuffer: the page's own screenshots (and the e2e test's)
     // read the canvas after the frame was presented.
@@ -234,7 +263,10 @@ export class Viewer {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.05;
-    this.controls.addEventListener("change", () => (this.needsRender = true));
+    this.controls.addEventListener("change", () => {
+      this.needsRender = true;
+      this.cameraMoved();
+    });
     this.controls.addEventListener("start", () => (this.touched = true));
     new ResizeObserver(() => this.resize()).observe(container);
   }
@@ -244,9 +276,91 @@ export class Viewer {
     const h = this.container.clientHeight;
     if (!w || !h) return;
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.applyOffset();
     this.needsRender = true;
+  }
+
+  /** The part of the canvas no panel covers (CSS pixels, from the
+   *  canvas's top left; null: all of it), measured by main.ts whenever
+   *  the panels or the window change (U-2).  The picture's centre is moved
+   *  there; a camera not moved by hand since home() is homed again, so the
+   *  model is fitted into it. */
+  setFree(free: Rect | null): void {
+    this.free = free;
+    this.applyOffset();
+    if (!this.touched) this.home();
+    this.needsRender = true;
+  }
+
+  /** The free part, or the whole canvas. */
+  private freeRect(): Rect {
+    const W = this.container.clientWidth || window.innerWidth;
+    const H = this.container.clientHeight || window.innerHeight;
+    return this.free ?? { x: 0, y: 0, w: W, h: H };
+  }
+
+  /** three.js's view offset from the free part (or none), and the
+   *  projection made again. */
+  private applyOffset(): void {
+    const W = this.container.clientWidth || window.innerWidth;
+    const H = this.container.clientHeight || window.innerHeight;
+    const o = this.offsetOn && this.free ? viewOffset(W, H, this.free) : { x: 0, y: 0 };
+    if (o.x === 0 && o.y === 0) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(W, H, o.x, o.y, W, H);
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** The camera moved (a drag, the wheel, its damping, a key): the cords
+   *  laid again if a pixel's size at the target changed enough (U-3), and
+   *  main.ts told (B-5). */
+  private cameraMoved(): void {
+    const px = this.pixelMetres();
+    if (this.current !== null || this.routeOnly) {
+      if (this.pixelM > 0 && Math.abs(px / this.pixelM - 1) > PIXEL_RELAY) this.layCables(this.current);
+    }
+    this.onCameraChange();
+  }
+
+  /** The size of a screen pixel at the orbit target, in scene metres. */
+  private pixelMetres(): number {
+    const H = this.container.clientHeight || window.innerHeight;
+    const d = this.camera.position.distanceTo(this.controls.target);
+    return (pixelSize(d, this.camera.fov, H) * this.size) / FIT_UNITS;
+  }
+
+  /** A camera move from the keyboard (keys.ts, U-4): an orbit about the
+   *  target, a pan, or a zoom (bounded as the wheel's, U-8; at the inner
+   *  bound the target is carried forward, camera.ts's dolly). */
+  moveCamera(m: CameraMove): void {
+    const p = this.camera.position;
+    const t = this.controls.target;
+    const P: [number, number, number] = [p.x, p.y, p.z];
+    const T: [number, number, number] = [t.x, t.y, t.z];
+    if (m.kind === "orbit") {
+      p.fromArray(orbit(P, T, m.across, m.up));
+    } else if (m.kind === "pan") {
+      this.camera.updateMatrixWorld();
+      const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+      const upV = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+      const r = pan(P, T, [right.x, right.y, right.z], [upV.x, upV.y, upV.z], m.right, m.up);
+      p.fromArray(r.pos);
+      t.fromArray(r.target);
+    } else {
+      const r = dolly(P, T, m.factor, this.zoomMin, this.zoomMax);
+      p.fromArray(r.pos);
+      t.fromArray(r.target);
+    }
+    this.touched = true;
+    this.controls.update();
+    this.needsRender = true;
+  }
+
+  /** The zoom's bounds (U-8): for the model as fitted, from the home
+   *  distance; the wheel and a pinch (OrbitControls) and the keys keep to
+   *  them, and the far plane is past the outer one. */
+  get zoomLimits(): { min: number; max: number; distance: number; far: number } {
+    return { min: this.zoomMin, max: this.zoomMax, distance: this.camera.position.distanceTo(this.controls.target), far: this.camera.far };
   }
 
   invalidate(): void {
@@ -279,9 +393,26 @@ export class Viewer {
     this.ropeNodes = [];
     this.bodies = [];
     this.current = null;
-    if (this.grid) this.scene.remove(this.grid);
-    this.grid = null;
+    this.dropGrid();
     this.needsRender = true;
+  }
+
+  /** The grid taken out and its geometry and material freed (B-4: each
+   *  refit made a new grid and only removed the old one from the scene,
+   *  so one geometry leaked on the GPU every time a run was framed). */
+  private dropGrid(): void {
+    if (!this.grid) return;
+    this.scene.remove(this.grid);
+    this.grid.geometry.dispose();
+    const m = this.grid.material as THREE.Material | THREE.Material[];
+    for (const x of Array.isArray(m) ? m : [m]) x.dispose();
+    this.grid = null;
+  }
+
+  /** For the tests (B-4): what the renderer holds on the GPU. */
+  get gpuMemory(): { geometries: number; textures: number; programs: number } {
+    const i = this.renderer.info;
+    return { geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0 };
   }
 
   /** Set up a run: one object per body (meshes arrive later, setMesh),
@@ -348,7 +479,7 @@ export class Viewer {
       corner.set(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z);
       lo = Math.min(lo, corner.sub(this.centre).dot(this.up) * s);
     }
-    if (this.grid) this.scene.remove(this.grid);
+    this.dropGrid();
     this.grid = new THREE.GridHelper(GRID.size, GRID.divisions, GRID.centre, GRID.lines);
     this.grid.position.y = lo;
     this.scene.add(this.grid);
@@ -499,12 +630,25 @@ export class Viewer {
     return [d.x, d.y, d.z];
   }
 
+  /** The home view: Serenity's direction, the model's bounding sphere
+   *  fitted into the part of the window no panel covers (U-2: it was
+   *  fitted into the whole window, the left 560 px of it behind the
+   *  panels), and the zoom bounded from that distance (U-8). */
   home(): void {
     const r = this.radius || FIT_UNITS / 2;
-    const fov = THREE.MathUtils.degToRad(this.camera.fov) / 2;
-    const fit = Math.min(fov, Math.atan(Math.tan(fov) * this.camera.aspect));
-    this.camera.position.copy(CAMERA_HOME).setLength(r / Math.sin(fit) / HOME_FILL);
+    const H = this.container.clientHeight || window.innerHeight;
+    this.offsetOn = true;
+    this.applyOffset();
+    const d = homeDistance(r, this.camera.fov, H, this.freeRect(), HOME_FILL);
+    this.camera.position.copy(CAMERA_HOME).setLength(d);
     this.controls.target.set(0, 0, 0);
+    const z = zoomBounds(FIT_UNITS, d);
+    this.zoomMin = z.min;
+    this.zoomMax = z.max;
+    this.controls.minDistance = z.min;
+    this.controls.maxDistance = z.max;
+    this.camera.far = Math.max(FAR, farPlane(z.max, r, GRID.size / 2));
+    this.camera.updateProjectionMatrix();
     this.controls.update();
     this.touched = false;
     this.needsRender = true;
@@ -747,10 +891,16 @@ export class Viewer {
     b.opacity = opacity;
     for (const m of b.glyphMaterials) m.opacity = (m.userData.baseOpacity as number) * opacity;
     b.material.opacity = opacity;
-    b.material.transparent = opacity < 1;
     // a see-through body must not hide the cords behind it in the depth buffer
     b.material.depthWrite = opacity >= 1;
-    b.material.needsUpdate = true;
+    // the shader program changes only when the material turns transparent
+    // or opaque; opacity and depthWrite are read at each draw.  Rebuilt on
+    // every step of the slider, it cost about three frames a step on the
+    // large runs (P-3: 281 ms on mk2, 669 ms on r4)
+    if (b.material.transparent !== opacity < 1) {
+      b.material.transparent = opacity < 1;
+      b.material.needsUpdate = true;
+    }
     if (b.edges) b.edges.visible = this.showEdges && opacity >= 1;
     this.needsRender = true;
   }
@@ -958,12 +1108,15 @@ export class Viewer {
     const stored: RGB = [0, 0, 0];
     new THREE.Color(STORED_COLOUR).toArray(stored);
     const routeOnly = f === null;
+    // U-3: never thinner than MIN_CORD_PX pixels at the orbit target, so a
+    // cord's colour reads at the home view; true size close up
+    this.pixelM = this.pixelMetres();
     let k = 0;
     this.ropes.forEach((r, j) => {
       if (!r) return;
       const info = this.cableInfo[j];
       // a cord with no diameter in its scene gets the line only (r0 = 0)
-      const r0 = ((info?.diameter ?? 0) / 2) * this.thickness;
+      const r0 = cordRadius((info?.diameter ?? 0) / 2, this.pixelM, this.thickness);
       const S = r.kind.length;
       const cA: RGB[] = new Array(S);
       const cB: RGB[] = new Array(S);
@@ -1099,6 +1252,8 @@ export class Viewer {
     this.world.updateMatrixWorld(true);
     const t = new THREE.Vector3(x, y, z).applyMatrix4(this.world.matrixWorld);
     const d = (distance * FIT_UNITS) / this.size;
+    this.offsetOn = false;
+    this.applyOffset();
     this.controls.target.copy(t);
     this.camera.position.copy(t).add(CAMERA_HOME.clone().setLength(d));
     this.controls.update();
@@ -1111,6 +1266,8 @@ export class Viewer {
   lookFrom(from: [number, number, number], target: [number, number, number]): void {
     this.world.updateMatrixWorld(true);
     const t = new THREE.Vector3(...target).applyMatrix4(this.world.matrixWorld);
+    this.offsetOn = false;
+    this.applyOffset();
     this.controls.target.copy(t);
     this.camera.position.copy(new THREE.Vector3(...from).applyMatrix4(this.world.matrixWorld));
     this.controls.update();

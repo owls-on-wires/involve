@@ -49,6 +49,10 @@ const perp = (t: V3): V3 => {
   return unit(sub(o, scale(t, dot(o, t)))) ?? [0, 0, 1];
 };
 
+/** The ring's angles, cos and sin: RADIAL of them round a turn. */
+const RING_COS = Array.from({ length: RADIAL }, (_, j) => Math.cos((2 * Math.PI * j) / RADIAL));
+const RING_SIN = Array.from({ length: RADIAL }, (_, j) => Math.sin((2 * Math.PI * j) / RADIAL));
+
 /** The tubes of a frame, appended one cord after another into arrays that
  *  grow as needed and are reused from frame to frame. */
 export class TubeBuffer {
@@ -132,19 +136,41 @@ export class TubeBuffer {
     let prevRing = -1; // the ring the next segment starts from
     let firstRing = -1;
     let firstFrame: { t: V3; n: V3; b: V3; p: V3; c: RGB; r: number } | null = null;
+    // a ring's vertices written straight into the arrays, its angles from a
+    // table: no small arrays made a vertex (rung N.6a, P-1: the tube is
+    // rebuilt every frame while playing; this was most of its cost)
+    const pos = this.position;
+    const nor = this.normal;
+    const col = this.colour;
     const ring = (p: V3, nn: V3, bb: V3, r: number, c: RGB, miter: V3 | null, stretch: number): number => {
       const start = this.vertices;
+      const m = miter && stretch !== 1 ? miter : null;
+      const sk = stretch - 1;
       for (let j = 0; j < RADIAL; j++) {
-        const a = (2 * Math.PI * j) / RADIAL;
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        const rad: V3 = [ca * nn[0] + sa * bb[0], ca * nn[1] + sa * bb[1], ca * nn[2] + sa * bb[2]];
-        let o = scale(rad, r);
-        if (miter && stretch !== 1) {
-          const k = dot(o, miter) * (stretch - 1);
-          o = [o[0] + k * miter[0], o[1] + k * miter[1], o[2] + k * miter[2]];
+        const ca = RING_COS[j]!;
+        const sa = RING_SIN[j]!;
+        const rx = ca * nn[0] + sa * bb[0];
+        const ry = ca * nn[1] + sa * bb[1];
+        const rz = ca * nn[2] + sa * bb[2];
+        let ox = rx * r;
+        let oy = ry * r;
+        let oz = rz * r;
+        if (m) {
+          const k = (ox * m[0] + oy * m[1] + oz * m[2]) * sk;
+          ox += k * m[0];
+          oy += k * m[1];
+          oz += k * m[2];
         }
-        this.vertex([p[0] + o[0], p[1] + o[1], p[2] + o[2]], rad, c);
+        const v3 = 3 * this.vertices++;
+        pos[v3] = p[0] + ox;
+        pos[v3 + 1] = p[1] + oy;
+        pos[v3 + 2] = p[2] + oz;
+        nor[v3] = rx;
+        nor[v3 + 1] = ry;
+        nor[v3 + 2] = rz;
+        col[v3] = c[0];
+        col[v3 + 1] = c[1];
+        col[v3 + 2] = c[2];
       }
       return start;
     };

@@ -343,6 +343,15 @@ class Builder {
 /** The winding of a drum node, body frame, from its anchor: the vertices
  *  at the anchor, every whole fraction of a turn after it, and the
  *  take-off's own angle last (its point is replaced by the trajectory's). */
+/** The whole turns a winding's chords lie in (`phi` its vertices' angles
+ *  from the anchor, rising): the turn of the last chord's middle, at
+ *  least 1. */
+export function turnsDrawn(phi: readonly number[]): number {
+  const k = phi.length - 1;
+  if (k < 1) return 1;
+  return Math.max(1, Math.floor((phi[k - 1]! + phi[k]!) / 2 / TAU) + 1);
+}
+
 function winding(n: NodeInfo, ci: Circle, omega: number, tol: number, coarse: number): { pts: V3[]; phi: number[]; perTurn: number; step: number } {
   const anchor = n.anchor ?? 0;
   const z0 = n.z ?? 0;
@@ -421,7 +430,12 @@ export function layRope(inp: LayInput): Rope {
     // noise in the take-off): nothing drawn on the drum
     if (!(omega * xs > chord)) return null;
     const wd = winding(n, ci, omega, chord, coarse);
-    const nTurns = Math.max(1, Math.ceil(omega / TAU - 1e-9));
+    // the turns counted as they are drawn: the turn of the last chord's
+    // middle.  Counted from omega (ceil(omega / 2 pi)), a drum wound a
+    // whole turn and a hair said "turn 1 of 2" on every chord: winding()
+    // merges the hair into the last whole step, so no chord is in turn 2
+    // (N.3's open item, closed in N.6).
+    const nTurns = turnsDrawn(wd.phi);
     const placeIds: number[] = [];
     const ids = new Map<number, number>();
     for (let j = 1; j < wd.pts.length; j++) {

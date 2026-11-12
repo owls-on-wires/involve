@@ -298,6 +298,48 @@ fn exit_65_an_input_that_is_not_valid() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// The block `"key": [ ... ]` of a smoke scene's text (indented by three,
+/// as the scenes are written), from the key to its closing bracket.
+fn block(t: &str, key: &str) -> (usize, usize) {
+    let a = t.find(&format!("\"{key}\": [")).unwrap();
+    let b = a + t[a..].find("\n   ]").unwrap() + "\n   ]".len();
+    (a, b)
+}
+
+/// GOAL.md (the viewer batch), N.0's finding 2, ruled in N.6: `involve
+/// check` passed a driven drum with no `inertia` that `involve run` then
+/// refused before its first step ("moves on its joint with no mass"; the
+/// tendon mode takes a left-out inertia as zero).  Check now refuses it
+/// with run's words and status.  T1/drum's drum, its angle table made a
+/// motor (so nothing prescribes it) and its inertia left out.
+#[test]
+fn exit_65_check_refuses_what_run_refuses() {
+    let d = tmp("exit65check");
+    let sc = edited("T1/drum_p1.2mm", &d, |t| {
+        let (a, b) = block(&t, "inertia");
+        let t = format!("{}\"inertia\": null{}", &t[..a], &t[b..]);
+        let (a, b) = block(&t, "angle");
+        let t = format!("{}\"angle\": null{}", &t[..a], &t[b..]);
+        t.replacen("\"type\": \"angle\"", "\"type\": \"motor\"", 1)
+            .replacen("\"stall_torque\": null", "\"stall_torque\": 0.05", 1)
+            .replacen("\"noload_speed\": null", "\"noload_speed\": 50.0", 1)
+    });
+    let why = "moves on its joint with no mass";
+    let c = run(&[&"check", &sc]);
+    expect(&c, 65, &["involve check", "Drum", why]);
+    let r = run(&[&"run", &sc, &"--out", &d.join("out")]);
+    expect(&r, 65, &["involve run", "Drum", why]);
+    // the same reason, word for word, after the command's name
+    let tail = |o: &Output| {
+        stderr(o)
+            .lines()
+            .find(|l| l.contains(why))
+            .map(|l| l[l.find("Drum").unwrap()..].to_string())
+    };
+    assert_eq!(tail(&c), tail(&r));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 #[test]
 fn exit_74_a_file_that_cannot_be_read_or_written() {
     let d = tmp("exit74");

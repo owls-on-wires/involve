@@ -2,6 +2,7 @@ import { describe as group, expect, it } from "vitest";
 import {
   RANGE_INSET,
   basePlane,
+  clampOffset,
   defaultReference,
   defaultSettings,
   describe,
@@ -216,7 +217,7 @@ group("the references offered and the default", () => {
   it("slides sharing one axis: that axis, so a telescoping mechanism opens as it did", () => {
     const d = defaultReference(coaxial, [0, 0, 1]);
     expect(d.reference).toEqual({ kind: "body", body: 1 });
-    expect(d.reason).toContain("shared by all 2 sliding bodies");
+    expect(d.reason).toContain("shared by both sliding bodies"); // two: "both", not "all 2" (N.6)
   });
 
   it("parallel slides on different lines, or slides on different axes: world up, and says why", () => {
@@ -267,5 +268,18 @@ group("words and helpers", () => {
     close(turnAbout([1, 0, 0], [0, 0, 1], Math.PI / 2), [0, 1, 0]);
     close(rotate(quat([0, 0, 1], Math.PI / 2), [1, 0, 0]), [0, 1, 0]);
     close(unrotate(quat([0, 0, 1], Math.PI / 2), [0, 1, 0]), [1, 0, 0]);
+  });
+});
+
+// B-6: a typed offset was taken unbounded (1e9 mm).
+group("clampOffset (B-6)", () => {
+  it("bounds a typed offset to the visible extent, the slider's range with its inset given back", () => {
+    const range: [number, number] = [-0.096, 0.096]; // an extent of +-0.1 inset 2 %
+    expect(RANGE_INSET).toBe(0.02);
+    expect(clampOffset(1e6, range)).toBeCloseTo(0.1, 12);
+    expect(clampOffset(-1e6, range)).toBeCloseTo(-0.1, 12);
+    expect(clampOffset(0.05, range)).toBe(0.05);
+    expect(clampOffset(NaN, range)).toBe(0);
+    expect(clampOffset(7, null)).toBe(7);
   });
 });

@@ -22,14 +22,24 @@
       </div>
     </nav>
 
-    <div id="components" class="panel">
-      <h3>Bodies</h3>
-      <div id="bodyList"></div>
-      <h3 class="sub">Cables</h3>
-      <div id="cableList"></div>
+    <div id="components" class="panel" role="region" aria-label="Bodies and cables">
+      <div class="panel-head">
+        <button id="componentsToggle" class="fold" aria-controls="componentsBody" aria-expanded="true" title="hide the bodies and cables (to a strip)">&laquo;</button>
+        <h3>Bodies</h3>
+      </div>
+      <div id="componentsBody" class="panel-body">
+        <div id="bodyList"></div>
+        <h3 class="sub">Cables</h3>
+        <div id="cableList"></div>
+      </div>
     </div>
 
-    <div id="controls" class="panel">
+    <div id="controls" class="panel" role="region" aria-label="View controls">
+      <div class="panel-head">
+        <button id="controlsToggle" class="fold" aria-controls="controlsBody" aria-expanded="true" title="hide the view controls (to a strip)">&raquo;</button>
+        <h3>View</h3>
+      </div>
+      <div id="controlsBody" class="panel-body">
       <div class="row">
         <label for="clipMode">Section</label>
         <select id="clipMode" title="a plane that cuts the bodies away on one side">
@@ -49,12 +59,13 @@
         <label title="keep the other half"><input id="clipFlip" type="checkbox" /> flip</label>
         <label title="cut the cords as well as the bodies"><input id="clipCords" type="checkbox" /> cut cords</label>
       </div>
-      <div class="row"><label for="thickness">cable width</label><input id="thickness" type="range" min="1" max="8" step="0.5" value="1" /><span id="thicknessVal" class="val"></span></div>
+      <div class="row"><label for="thickness">cable width</label><input id="thickness" aria-describedby="thicknessVal" title="the cords drawn wider: from their true size, never under a few pixels on screen" type="range" min="1" max="8" step="0.5" value="1" /><span id="thicknessVal" class="val"></span></div>
       <div class="row"><label for="detail">mesh detail</label><select id="detail" title="faces a body is drawn with (the server decimates)"></select></div>
       <label class="row"><input id="edges" type="checkbox" checked /> edges</label>
       <button id="home">Reset view</button>
       <div id="legend"></div>
       <div id="eventsBox"><h3 class="sub">Events <span id="eventCount"></span></h3><div id="eventList"></div></div>
+      </div>
     </div>
 
     <div id="info" class="panel"></div>
@@ -81,6 +92,7 @@
       <div id="track" title="click or drag to scrub">
         <div id="loaded"></div>
         <div id="eventMarks"></div>
+        <div id="wanthead" hidden></div>
         <div id="playhead"></div>
       </div>
     </div>

@@ -33,4 +33,20 @@ describe("eventTolerance", () => {
     for (const printed of [0.0123457, 0.0123456]) expect(ax.frameAtOrAfter(printed, eventTolerance(printed))).toBe(1);
     expect(ax.frameAtOrAfter(0.0123458, eventTolerance(0.0123458))).toBe(2);
   });
+  it("lands an event below 0.1 s written with 6 decimals on its frame (N.1's finding 2)", () => {
+    // frames every 1/30000 s: frame 1 at 3.333...e-5 s, written "0.000033"
+    // by events.csv ({:.6}): 0.33e-6 s before the frame, 1 % of the time,
+    // far past six significant digits' 0.5e-10 s
+    const t = [0, 1 / 30000, 2 / 30000, 3 / 30000];
+    const ax = new TimeAxis(4, t, 0, t[3]!);
+    for (const [printed, frame] of [[0.000033, 1], [0.000067, 2], [0.0001, 3], [0, 0]] as const) {
+      expect(ax.frameAtOrAfter(printed, eventTolerance(printed))).toBe(frame);
+    }
+    // a reading exactly half a unit off is still on its frame; past it,
+    // the next frame
+    const ax2 = new TimeAxis(3, [0, 0.0499995, 0.06], 0, 0.06);
+    expect(ax2.frameAtOrAfter(0.05, eventTolerance(0.05))).toBe(1);
+    const ax3 = new TimeAxis(3, [0, 0.0499994, 0.06], 0, 0.06);
+    expect(ax3.frameAtOrAfter(0.05, eventTolerance(0.05))).toBe(2);
+  });
 });

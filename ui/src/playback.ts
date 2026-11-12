@@ -76,10 +76,27 @@ export class TimeAxis {
   }
 }
 
-// events.csv prints times at 6 significant digits (monitors.py): an event
-// at a frame's time reads back up to half a unit in the 6th digit away from
-// it, either side.  Its frame is the first at or after it within that.
+// An event's time as events.csv gives it back is rounded: the Rust writer
+// prints it with 6 decimals (`{:.6}`, crates/output/src/events.rs), the
+// Python one (involve-py's monitors.py, which wrote the reference runs) at 6
+// significant digits.  An event at a frame's time reads back up to half a
+// unit in the last place away from it, either side; its frame is the first
+// at or after it within that.  Both readings are allowed: the larger of
+// half a unit in the 6th decimal and half a unit in the 6th significant
+// digit.  Which one wrote a time is read from the time itself: one with
+// no more than 6 decimals may be the Rust writer's, and takes the larger
+// of the two; one with more was written to 6 significant digits, and
+// takes that alone (a Python time 0.0123458 is 1.2e-7 s after a frame at
+// 0.0123456789 and lands on the next).  The tolerance was the significant
+// digits' alone until N.6 (N.1's finding 2): an event below 0.1 s off a
+// frame time by more than a millionth of its time but less than half a
+// microsecond (as `{:.6}` writes it) landed a frame late.  A part in 1e9
+// over, so a reading exactly half a unit off is in.
 export const EVENT_TIME_DIGITS = 6;
+export const EVENT_TIME_DECIMALS = 6;
 export function eventTolerance(t: number): number {
-  return 0.5 * Math.pow(10, Math.floor(Math.log10(Math.abs(t) || 1)) - (EVENT_TIME_DIGITS - 1));
+  const sig = 0.5 * Math.pow(10, Math.floor(Math.log10(Math.abs(t) || 1)) - (EVENT_TIME_DIGITS - 1));
+  const unit = Math.pow(10, EVENT_TIME_DECIMALS);
+  const decimals = Math.abs(t * unit - Math.round(t * unit)) < 1e-6;
+  return (decimals ? Math.max(sig, 0.5 / unit) : sig) * (1 + 1e-9);
 }

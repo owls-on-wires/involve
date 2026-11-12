@@ -11,6 +11,7 @@ import {
   angleStep,
   describePlace,
   drumAngle,
+  turnsDrawn,
   layRope,
   layRopes,
   parseTurns,
@@ -241,6 +242,14 @@ describe("a drum", () => {
     // every stored chord at least most of a step: none a sliver
     for (let s = 0; s < r.kind.length; s++) if (r.kind[s] === SEG_STORED) expect(dist(vert(r, s), vert(r, s + 1))).toBeGreaterThan(0.5 * dd.step * R);
     expect(r.kind.filter((k) => k === SEG_STORED).length).toBe(dd.perTurn);
+    // and every chord of it is "turn 1 of 1": the hair is not a second turn
+    // (it said "of 2" until N.6)
+    const words = new Set<string>();
+    for (let s = 0; s < r.kind.length; s++) if (r.kind[s] === SEG_STORED) words.add(describePlace(r.places[r.place[s]!]!, nodes));
+    expect([...words]).toEqual(["wound on B, turn 1 of 1"]);
+    expect(turnsDrawn([0, 1, 2, 3])).toBe(1);
+    expect(turnsDrawn([0, 3, 6, 6.6])).toBe(2);
+    expect(turnsDrawn([0])).toBe(1);
     // wound less than the tolerance along the helix: nothing on the drum
     const hair = 0.5 * TOL / XS;
     const th: V3 = [R * Math.cos(hair), R * Math.sin(hair), CZ * hair];

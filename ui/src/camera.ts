@@ -1,0 +1,192 @@
+// The camera's arithmetic (rung N.6a: the audit's U-2, U-3, U-4 and U-8),
+// pure and on plain arrays; viewer.ts applies it to three.js's camera and
+// OrbitControls.  Everything here is in display units (viewer.ts: the
+// model fitted into FIT_UNITS, gravity's up turned to +y).
+//
+// - U-2: the home view centred the model in the whole window, behind the
+//   panels (at 1400 x 900 the left 560 px are panels).  The model is now
+//   fitted into the largest part of the window no panel covers
+//   (`largestFree`, layout.ts measures the panels), and the picture's
+//   centre is moved there (`viewOffset`, three.js's setViewOffset): the
+//   view's projection is the same, its window shifted, so nothing but
+//   where the model sits on the screen changes.  F-4's standard views
+//   (rung N.6b) fit with the same two functions.
+// - U-8: the wheel zoomed without bound: out past the far plane to a black
+//   screen with nothing to say why, in to a dead stop at the orbit target.
+//   The distance is now bounded both ways by the model's size
+//   (`zoomBounds`), the far plane follows the outer bound (`farPlane`),
+//   and zooming in at the inner bound moves the target forward instead of
+//   stopping (`dolly`), so a part beyond the target can be approached.
+// - U-4: the camera from the keyboard: `orbit`, `pan` and `dolly` are what
+//   the 3-D view's keys do (keys.ts says which key is which).
+// - U-3: a cord thinner than a pixel showed no colour at the home view
+//   (`cordRadius`: never thinner than MIN_CORD_PX on screen).
+
+export type V3 = [number, number, number];
+
+/** A rectangle of the window, CSS pixels. */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const scale = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
+const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
+
+// ---- the free part of the window (U-2) --------------------------------------
+
+/** The rectangle of the view `W` x `H` that no panel covers, chosen to hold
+ *  the largest circle (a model's bounding sphere projects to one): the
+ *  candidate whose shorter side is longest, then the larger area.  Every
+ *  rectangle with its edges on the view's or the panels' edges is a
+ *  candidate; a handful of panels make a few thousand, microseconds.  A
+ *  view that panels cover entirely gives the whole view. */
+export function largestFree(W: number, H: number, panels: readonly Rect[]): Rect {
+  const ps = panels.filter((p) => p.w > 0 && p.h > 0);
+  const xs = uniq([0, W, ...ps.flatMap((p) => [p.x, p.x + p.w])].map((x) => clamp(x, 0, W)));
+  const ys = uniq([0, H, ...ps.flatMap((p) => [p.y, p.y + p.h])].map((y) => clamp(y, 0, H)));
+  let best: Rect = { x: 0, y: 0, w: W, h: H };
+  let bestKey: [number, number] = [-1, -1];
+  for (let i = 0; i < xs.length; i++)
+    for (let j = i + 1; j < xs.length; j++)
+      for (let k = 0; k < ys.length; k++)
+        for (let l = k + 1; l < ys.length; l++) {
+          const r = { x: xs[i]!, y: ys[k]!, w: xs[j]! - xs[i]!, h: ys[l]! - ys[k]! };
+          const key: [number, number] = [Math.min(r.w, r.h), r.w * r.h];
+          if (key[0] < bestKey[0] || (key[0] === bestKey[0] && key[1] <= bestKey[1])) continue;
+          if (ps.some((p) => overlap(p, r) > 0)) continue;
+          best = r;
+          bestKey = key;
+        }
+  return bestKey[0] < 0 ? { x: 0, y: 0, w: W, h: H } : best;
+}
+
+/** The area two rectangles share (0 when they only touch). */
+export function overlap(a: Rect, b: Rect): number {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+function uniq(v: number[]): number[] {
+  return [...new Set(v)].sort((a, b) => a - b);
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.min(Math.max(v, lo), hi);
+}
+
+/** three.js's setViewOffset(W, H, x, y, W, H) that puts the picture's
+ *  centre (where the camera looks) at the centre of `free`, rounded to
+ *  whole pixels so that a picture shifted is the same pixels, not
+ *  resampled. */
+export function viewOffset(W: number, H: number, free: Rect): { x: number; y: number } {
+  const cx = Math.round(free.x + free.w / 2);
+  const cy = Math.round(free.y + free.h / 2);
+  return { x: Math.round(W / 2) - cx, y: Math.round(H / 2) - cy };
+}
+
+/** The distance at which a sphere of `radius` fills `fill` of the free
+ *  rectangle (its shorter way), the camera's vertical field of view
+ *  `fovDeg` spanning the whole view's height `H`.  The picture's centre is
+ *  the free part's (viewOffset), so the sphere is centred in it. */
+export function homeDistance(radius: number, fovDeg: number, H: number, free: Rect, fill: number): number {
+  const t = Math.tan((fovDeg * Math.PI) / 360);
+  // the half-angles the free part spans, up and across
+  const half = Math.min(Math.atan((t * free.h) / H), Math.atan((t * free.w) / H));
+  return radius / Math.sin(Math.max(half, 1e-6)) / fill;
+}
+
+// ---- zoom bounds (U-8) -----------------------------------------------------
+
+/** How close and how far the camera may be from its target, by the size
+ *  of the model (`size`: its largest extent, display units, FIT_UNITS
+ *  after a fit; `home`: the home distance).  In: to 1/200 of the model (a
+ *  1 m mechanism's 5 mm; five times the viewer's near plane, 0.1 of 100
+ *  units, so what is at the target is never cut by it); out: to twenty
+ *  times the home distance (the model a few pixels across, never gone). */
+export const ZOOM_IN_FRACTION = 5e-3;
+export const ZOOM_OUT_HOMES = 20;
+
+export function zoomBounds(size: number, home: number): { min: number; max: number } {
+  return { min: size * ZOOM_IN_FRACTION, max: Math.max(home, size) * ZOOM_OUT_HOMES };
+}
+
+/** The far plane for the outer bound: the whole model (radius `radius`)
+ *  still inside it from there, with the grid (`grid`, its half-size)
+ *  under it. */
+export function farPlane(max: number, radius: number, grid: number): number {
+  return (max + Math.max(radius, grid)) * 1.5;
+}
+
+/** The camera moved toward (factor < 1) or away from its target: the
+ *  distance multiplied by `factor` within [min, max]; at the inner bound
+ *  the target is carried forward instead, by what the zoom would have
+ *  taken, so zooming in never stops dead (U-8). */
+export function dolly(pos: V3, target: V3, factor: number, min: number, max: number): { pos: V3; target: V3 } {
+  const d = sub(pos, target);
+  const r = len(d);
+  if (!(r > 0)) return { pos, target };
+  const want = r * factor;
+  if (want >= min) {
+    const nr = Math.min(want, Math.max(max, min));
+    return { pos: add(target, scale(d, nr / r)), target };
+  }
+  // the camera comes to the inner bound and the target goes ahead by the
+  // rest: the camera moves forward by all the zoom asked (r - want)
+  const t2 = add(target, scale(d, -(min - want) / r));
+  return { pos: add(t2, scale(d, min / r)), target: t2 };
+}
+
+// ---- the camera from the keyboard (U-4) ------------------------------------
+
+/** The camera turned about its target: `across` radians about up (+y),
+ *  `up` radians toward the top (the polar angle kept off the poles, as
+ *  OrbitControls keeps it). */
+export function orbit(pos: V3, target: V3, across: number, up: number): V3 {
+  const d = sub(pos, target);
+  const r = len(d);
+  if (!(r > 0)) return pos;
+  let theta = Math.atan2(d[0], d[2]);
+  let phi = Math.acos(clamp(d[1] / r, -1, 1));
+  theta -= across;
+  phi = clamp(phi - up, 1e-3, Math.PI - 1e-3);
+  const s = Math.sin(phi);
+  return add(target, [r * s * Math.sin(theta), r * Math.cos(phi), r * s * Math.cos(theta)]);
+}
+
+/** Camera and target moved together across the view: `right` and `up`
+ *  fractions of the distance between them, along the camera's right and
+ *  up (unit vectors in the world). */
+export function pan(pos: V3, target: V3, right: V3, upV: V3, dx: number, dy: number): { pos: V3; target: V3 } {
+  const r = len(sub(pos, target));
+  const m = add(scale(right, dx * r), scale(upV, dy * r));
+  return { pos: add(pos, m), target: add(target, m) };
+}
+
+// ---- the cord's thickness on screen (U-3) ------------------------------------
+
+/** A cord is never drawn thinner than this many pixels across (at the
+ *  orbit target's distance), so its tension colour reads at the home view;
+ *  the cable width control multiplies from there. */
+export const MIN_CORD_PX = 3;
+
+/** The size of a pixel (display units) at `distance` from a camera whose
+ *  vertical field of view `fovDeg` spans `heightPx` pixels. */
+export function pixelSize(distance: number, fovDeg: number, heightPx: number): number {
+  return (2 * distance * Math.tan((fovDeg * Math.PI) / 360)) / Math.max(heightPx, 1);
+}
+
+/** The radius a cord is drawn with: its own (`radius`), or half of
+ *  MIN_CORD_PX pixels (`pixel`, a pixel's size in the same units) if that
+ *  is more, times the width control's `factor`.  Close up the cord is its
+ *  true size (the owner, 2026-11-08: a cord drawn fatter than it is reads
+ *  as unphysical); from afar it stays a few pixels wide. */
+export function cordRadius(radius: number, pixel: number, factor: number): number {
+  if (!(radius > 0)) return 0; // a cord with no diameter: the line only
+  return Math.max(radius, (MIN_CORD_PX / 2) * pixel) * factor;
+}

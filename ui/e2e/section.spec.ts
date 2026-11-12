@@ -298,7 +298,7 @@ async function cutsSomething(p: Page, distance: number, label: string): Promise<
   console.log(`${label}: ${Math.round(took)} pixels taken away, ${Math.round(left)} left`);
   expect(took, `${label}: the plane took something away`).toBeGreaterThan(SLIVER);
   expect(left, `${label}: the plane left something`).toBeGreaterThan(SLIVER);
-  await p.page.screenshot({ path: path.join(SHOTS, `${label.replace(/[^A-Za-z0-9]+/g, "_")}.png`) });
+  await p.page.screenshot({ path: path.join(SHOTS, `${label.replace(/-/g, "minus ").replace(/[^A-Za-z0-9]+/g, "_")}.png`) });
 }
 
 const bodyOf = (name: string): any => scene.bodies.find((b: any) => b.name === name);
@@ -368,7 +368,9 @@ test("each reference cuts where it says, on the fixture", async ({ browser }) =>
       cutsWhereItSays(label, e);
       await p.page.evaluate("window.__involve.viewer.home()");
       await p.drawn();
-      await p.page.screenshot({ path: path.join(SHOTS, `relay_${label.replace(/[^A-Za-z]+/g, "_")}.png`) });
+      // the sign kept in the name ("-" as "minus"): normal to +x and to -x
+      // were one file, the second over the first (N.6)
+      await p.page.screenshot({ path: path.join(SHOTS, `relay_${label.replace(/-/g, "minus ").replace(/[^A-Za-z]+/g, "_")}.png`) });
     }
     // the view direction: taken when chosen, the plane normal to it
     await p.page.evaluate("window.__involve.viewer.home()");

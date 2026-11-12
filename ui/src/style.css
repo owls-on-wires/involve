@@ -21,6 +21,10 @@
      (bodies, info) start after it */
   --files-w: 280px;
   --files-strip: 38px;
+  /* the room the timeline takes at the bottom, its top edge from the
+     window's bottom plus the gap above it: main.ts measures it (the
+     timeline wraps in a narrow window, rung N.6a); the panels end above it */
+  --tl-space: 86px;
   color-scheme: dark;
 }
 [hidden] { display: none !important; }
@@ -55,25 +59,25 @@ button, select, input[type="text"], input[type="search"] {
 button { cursor: pointer; }
 button:hover { opacity: 0.8; }
 
-#components { top: 10px; left: calc(var(--files-w) + 20px); max-height: calc(100vh - 190px); overflow-y: auto; min-width: 200px; max-width: 320px; }
+#components { top: 10px; left: calc(var(--files-w) + 20px); max-height: calc(100vh - var(--tl-space) - 104px); overflow-y: auto; min-width: 200px; max-width: 320px; }
 .component-item { display: flex; align-items: center; margin: 5px 0; padding: 3px; border-radius: 3px; gap: 6px; }
 .component-item:hover { background: var(--control-border); }
 .component-item input[type="checkbox"] { width: 16px; height: 16px; margin: 0; cursor: pointer; }
 .component-color { width: 20px; height: 20px; border-radius: 3px; border: 1px solid var(--control-border); flex: none; }
 .component-name { flex: 1; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .component-kind { color: var(--muted-color); font-size: 10px; margin-left: 4px; }
-.component-opacity { width: 60px; height: 4px; -webkit-appearance: none; appearance: none; background: var(--control-border); border-radius: 2px; outline: none; cursor: pointer; }
+.component-opacity { width: 60px; height: 4px; -webkit-appearance: none; appearance: none; background: var(--control-border); border-radius: 2px; cursor: pointer; }
 .component-opacity::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 12px; height: 12px; background: var(--text-color); border-radius: 50%; cursor: pointer; }
 .component-opacity-value { width: 32px; font-size: 10px; text-align: right; opacity: 0.7; }
 
-#controls { top: 10px; right: 10px; width: 270px; max-height: calc(100vh - 190px); overflow-y: auto; }
-#controls > * { margin-bottom: 6px; }
+#controls { top: 10px; right: 10px; width: 270px; max-height: calc(100vh - var(--tl-space) - 104px); overflow-y: auto; }
+#controlsBody > * { margin-bottom: 6px; }
 #controls .row { display: flex; align-items: center; gap: 6px; }
 #controls .row input[type="text"] { flex: 1; min-width: 0; }
 #controls .row input[type="range"] { flex: 1; min-width: 0; }
 #controls .row label { min-width: 62px; }
 #controls .val { width: 44px; text-align: right; font-size: 10px; color: var(--muted-color); }
-#controls button { width: 100%; }
+#controlsBody button { width: 100%; }
 #clipMode, #clipRef, #detail { flex: 1; min-width: 0; }
 #controls .hint { font-size: 10px; color: var(--muted-color); line-height: 1.35; }
 #controls .checks { flex-wrap: wrap; gap: 4px 10px; }
@@ -87,12 +91,17 @@ button:hover { opacity: 0.8; }
 #legend .slack i, #legend .stored i { display: inline-block; width: 24px; height: 6px; border-radius: 2px; flex: none; }
 #legend .title { font-weight: 600; margin-top: 8px; }
 #eventList { max-height: 160px; overflow-y: auto; font-size: 11px; }
-.event-item { padding: 2px 3px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.event-item {
+  display: block; width: 100%; text-align: left; background: none; border: none; color: inherit; font: inherit;
+  padding: 2px 3px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .event-item:hover { background: var(--control-border); }
 .event-item b { color: var(--event-color); font-weight: 600; }
 
-#info { left: calc(var(--files-w) + 20px); bottom: 96px; font-size: 11px; line-height: 1.5; }
-#status { left: 50%; top: 10px; transform: translateX(-50%); }
+#info { left: calc(var(--files-w) + 20px); bottom: calc(var(--tl-space) + 10px); font-size: 11px; line-height: 1.5; }
+/* B-10: never wider than the window less its margins, the words wrapped,
+   so a long message neither runs off the sides nor pushes off the top */
+#status { left: 50%; top: 10px; transform: translateX(-50%); z-index: 12; max-width: min(640px, calc(100vw - 40px)); box-sizing: border-box; overflow-wrap: anywhere; }
 #status.error { color: var(--error-color); background: var(--error-bg); border-color: var(--error-color); }
 #runError {
   left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15;
@@ -109,13 +118,15 @@ button:hover { opacity: 0.8; }
 #tooltip {
   position: fixed; pointer-events: none; z-index: 20;
   background: var(--control-bg); border: 1px solid var(--control-border); border-radius: 4px;
-  padding: 6px 8px; font-size: 11px; white-space: nowrap;
+  padding: 6px 8px; font-size: 11px; max-width: min(420px, calc(100vw - 8px)); box-sizing: border-box;
 }
 
 #timeline { left: 10px; right: 10px; bottom: 10px; }
-#timeline .buttons { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+/* the row wraps in a narrow window, the clock on a line of its own, so
+   nothing runs off the side (U-1: at 360 px the row was 697 px wide) */
+#timeline .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
 #timeline .buttons button { min-width: 36px; font-variant-numeric: tabular-nums; }
-#clock { margin-left: 8px; font-variant-numeric: tabular-nums; white-space: pre; }
+#clock { margin-left: 8px; font-variant-numeric: tabular-nums; white-space: pre-wrap; min-width: 0; }
 #track { position: relative; height: 26px; background: var(--track-bg); border-radius: 3px; cursor: pointer; touch-action: none; }
 #loaded { position: absolute; inset: 0; }
 #loaded div { position: absolute; top: 9px; height: 8px; background: var(--loaded-color); border-radius: 2px; }
@@ -126,13 +137,15 @@ button:hover { opacity: 0.8; }
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 #playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--playhead-color); pointer-events: none; }
+/* U-17: where a scrub went while its frame loads, dashed */
+#wanthead { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -1px; border-left: 2px dashed var(--playhead-color); opacity: 0.6; pointer-events: none; }
 #controls label.disabled { opacity: 0.45; }
 
 /* The file panel (rung N.2, filetree.ts): the left edge, from the top to
    the timeline; collapsed, a strip with its button and its name. */
 body.files-collapsed { --files-w: var(--files-strip); }
 #files {
-  top: 10px; left: 10px; bottom: 96px; width: var(--files-w); box-sizing: border-box;
+  top: 10px; left: 10px; bottom: calc(var(--tl-space) + 10px); width: var(--files-w); box-sizing: border-box;
   display: flex; flex-direction: column; padding: 8px;
 }
 .files-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
@@ -167,3 +180,62 @@ body.files-collapsed { --files-w: var(--files-strip); }
 .tree-meta { flex: none; font-size: 10px; color: var(--muted-color); font-variant-numeric: tabular-nums; }
 .tree-row.unreadable { color: var(--muted-color); opacity: 0.55; }
 .tree-row.unreadable .tree-mark { color: var(--muted-color); }
+
+/* The bodies and controls panels fold to a strip as the files panel does
+   (rung N.6a: U-1, U-14): their button and their name down the strip. */
+.panel-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.panel-head h3 { margin: 0; flex: 1; }
+button.fold { min-width: 22px; width: auto; padding: 2px 4px; flex: none; }
+#controls .panel-head { flex-direction: row-reverse; }
+.panel.collapsed { min-width: 0; width: auto; max-width: none; padding: 6px 4px; overflow: hidden; }
+.panel.collapsed .panel-head { flex-direction: column; gap: 10px; margin: 0; }
+.panel.collapsed .panel-head h3 { writing-mode: vertical-rl; flex: none; }
+.panel.collapsed .panel-body { display: none; }
+#components.collapsed { min-width: 0; }
+#controls.collapsed { width: auto; }
+#controls.collapsed .panel-head { flex-direction: column; }
+
+/* Focus rings on every control (U-4): the keyboard's place always seen. */
+button:focus-visible, select:focus-visible, input:focus-visible, .event-item:focus-visible, #view canvas:focus-visible {
+  outline: 2px solid var(--focus-color); outline-offset: 1px;
+}
+#view canvas:focus-visible { outline-offset: -2px; }
+#view canvas { outline: none; }
+
+/* A coarse pointer (a touch screen, U-6): controls at least 32 px tall. */
+@media (pointer: coarse) {
+  button, select, input[type="search"], input[type="text"], input[type="number"] { min-height: 32px; }
+  #timeline .buttons button { min-width: 44px; }
+  .component-item input[type="checkbox"] { width: 24px; height: 24px; }
+  input[type="range"] { min-height: 32px; }
+  .component-opacity { height: 32px; background: transparent; }
+  .component-opacity::-webkit-slider-runnable-track { height: 4px; background: var(--control-border); border-radius: 2px; }
+  .component-opacity::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -8px; }
+  .tree-row { min-height: 32px; }
+  #eventMarks button { width: 18px; height: 18px; margin-left: -9px; }
+}
+
+/* A narrow window (layout.ts, NARROW_LAYOUT_PX; a VS Code pane, a phone,
+   a browser zoomed in): every panel a strip at the window's edge - the
+   files and the bodies down the left, the view controls at the right - and
+   one open at a time over the view, between the strips; the info panel
+   only while none is open. */
+body.narrow { --files-w: var(--files-strip); }
+body.narrow .panel.collapsed { bottom: auto; height: auto; max-height: none; }
+body.narrow #files.collapsed { top: 10px; left: 10px; bottom: auto; }
+body.narrow #components.collapsed { top: 130px; left: 10px; width: var(--files-strip); box-sizing: border-box; }
+body.narrow #controls.collapsed { top: 10px; right: 10px; width: var(--files-strip); box-sizing: border-box; }
+body.narrow #files:not(.collapsed), body.narrow #components:not(.collapsed), body.narrow #controls:not(.collapsed) {
+  z-index: 14; top: 10px; bottom: calc(var(--tl-space) + 10px); max-height: none;
+  left: calc(var(--files-strip) + 16px); right: auto; width: min(340px, calc(100vw - 2 * var(--files-strip) - 32px));
+  box-sizing: border-box; overflow-y: auto;
+}
+body.narrow #controls:not(.collapsed) { left: auto; right: calc(var(--files-strip) + 16px); }
+body.narrow #info { left: calc(var(--files-strip) + 16px); max-width: calc(100vw - 2 * var(--files-strip) - 52px); }
+body.narrow.panel-open #info { display: none; }
+
+/* No run open (its error page): nothing to list (U-10). */
+body.no-run #components, body.no-run #info { display: none; }
+/* A body whose mesh did not come at the detail asked for (B-8). */
+.component-item.mesh-failed .component-name { color: var(--error-color); }
+.component-item.mesh-failed .component-name::after { content: " (mesh not loaded)"; font-size: 10px; }

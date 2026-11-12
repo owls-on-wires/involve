@@ -74,8 +74,8 @@ Each rigid part: its joint (`kind`), its pose, its mass and its mesh.  A `fixed`
 | `position` | [x, y, z] (m) | [0.0, 0.0, 0.0] | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | Its frame's origin in the world. |
 | `quaternion` | [x, y, z, w] | [0.0, 0.0, 0.0, 1.0] | QUATERNION: a quaternion's length >= 0.5 and <= 2 | Its frame's orientation in the world (normalised when read). |
 | `mass` | number (kg) or null | null | MASS: a mass >= 1e-6 and <= 10000 kg | Its mass.  Left out, `density` times the mesh's volume.  A moving body needs one or the other. |
-| `com` | [x, y, z] (m) or null | null | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | Its centre of mass in its own frame.  Left out, the mesh's (or its origin). |
-| `inertia` | 3x3 (or 9 numbers) (kg m^2) or null | null | INERTIA: an inertia's diagonal >= 1e-15 and <= 10000 kg m^2; INERTIA_OFF: an inertia's product >= -10000 and <= 10000 kg m^2 | Its inertia about the centre of mass, in its own frame.  Left out, from the mesh and the mass. |
+| `com` | [x, y, z] (m) or null | null | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | Its centre of mass in its own frame.  Left out, the mesh's (or its origin) in the particle mode; the tendon mode (`involve run`) takes its origin. |
+| `inertia` | 3x3 (or 9 numbers) (kg m^2) or null | null | INERTIA: an inertia's diagonal >= 1e-15 and <= 10000 kg m^2; INERTIA_OFF: an inertia's product >= -10000 and <= 10000 kg m^2 | Its inertia about the centre of mass, in its own frame.  Left out, from the mesh and the mass in the particle mode; the tendon mode (`involve run`) takes zero, so a body turning on a hinge or a driven axis has only its mass off the axis to move, and one left with none (its com on the axis) that no angle table holds is refused by `involve check` and `involve run` alike. |
 | `density` | number (kg/m^3) or null | null | DENSITY: a density >= 1 and <= 1e5 kg/m^3 | Its density, for the mass when `mass` is not given. |
 | `axis` | [x, y, z] or null | null | DIRECTION: a direction's length >= 1e-6 and <= 1e6 | A slide's direction or a hinge's (or driven body's) axis, world frame.  Required for those kinds. |
 | `samples` | number (m) or null | null | SPACING: a spacing >= 1e-7 and <= 1 m | (particle solver) The spacing of its surface samples. |
@@ -296,7 +296,7 @@ An `end` (a knot or ball fixed to its body) or a `drum` at each end of the route
 | `pitch` | number (m) | 0 | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | drum: the winding's axial advance a turn. |
 | `anchor` | number (rad) | 0 | ANGLE: an angle >= -10000 and <= 10000 rad | drum: the anchor's angle. |
 | `z` | number (m) | 0 | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | drum: the anchor's place along the axis. |
-| `wound` | number (m) | required | WOUND: a wound length >= 0 and <= 10000 m | drum: the length wound on at t = 0. |
+| `wound` | number (rad) | required | WOUND: a wound angle >= 0 and <= 10000 rad | drum: the angle wound on at t = 0, from the anchor to the take-off (the length on the drum is this times the winding's helix radius, `hypot(radius, pitch / 2 pi)`; `tendon.npz`'s `wound` is that length, in m). |
 
 ## tendons.joints[]: joint friction and limits
 
@@ -347,7 +347,7 @@ Each bound is a plausibility limit, not a property of the solver: wide enough fo
 | SAFETY_FACTOR | a safety factor > 0 and <= 1000 | the limit is the breaking load over it (the golden set: 1 to 3); zero divides by zero |
 | RADIUS | a radius >= 1e-6 and <= 1000 m | positive (a radius of zero has no wrap); 1 km as LENGTH (the golden set: 0.72 to 12.5 mm) |
 | TURNS | whole turns >= 0 and <= 10000 | a count; the golden set's most is 7, and the capstan's exp(mu theta) overflows near 1e4 turns at mu 0.01 |
-| WOUND | a wound length >= 0 and <= 10000 m | what is on the drum (the golden set's most is 81 m of turns); negative is not wound |
+| WOUND | a wound angle >= 0 and <= 10000 rad | what is on the drum, from its anchor to the take-off (the golden set's most is 81 rad, 12.9 turns; 1e4 rad is 1600 turns, as ANGLE); negative is not wound |
 | ANGLE | an angle >= -10000 and <= 10000 rad | 1600 turns either way; past that a double's angle has lost its millimetres at a drum's radius |
 | MU | a friction coefficient >= 0 and <= 100 | negative friction drives; the golden set's friction table holds 10 as 'does not slip', and 100 is past any exp(mu theta) a wrap can reach |
 | DRAG | a drag >= 0 and <= 1e6 N or N m | a Coulomb drag opposes motion (the golden set: 0.01 to 1) |

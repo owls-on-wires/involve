@@ -4,6 +4,7 @@ import {
   OpenFolders,
   buildTree,
   countLeaves,
+  countMatches,
   filterTree,
   fmtDuration,
   kindMark,
@@ -177,6 +178,22 @@ describe("filterTree", () => {
 
   it("matches an id too", () => {
     expect(show(filterTree(t, "x.isim"))).toEqual(["r/", "  other/", "    x [isim]"]);
+  });
+
+  it("takes a container's extension in lower case only, as the server does", () => {
+    const s = buildTree(["/r"], [entry(0, "a.isim"), entry(0, "B.ISIM", { kind: "trajectory" })]);
+    expect(show(s)).toEqual(["r/", "  a [isim]", "  B.ISIM [run]"]);
+  });
+
+  it("counts the items that match, not a folder that is an item kept as an ancestor", () => {
+    // sweep is itself a run (its own trajectory.npz) and holds b2
+    const s = buildTree(["/r"], [entry(0, "sweep/trajectory.npz"), entry(0, "sweep/b2/trajectory.npz"), entry(0, "c3.isim")]);
+    const shown = filterTree(s, "b2");
+    expect(countLeaves(shown)).toBe(2); // sweep and b2 are shown ...
+    expect(countMatches(shown, "b2")).toBe(1); // ... one of them matches
+    expect(countMatches(s, "sweep")).toBe(2);
+    expect(countMatches(s, "")).toBe(3);
+    expect(countMatches(s, "nothing")).toBe(0);
   });
 });
 

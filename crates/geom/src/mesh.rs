@@ -824,14 +824,26 @@ impl MeshQuery {
     /// monitor's `ROUTE_REACH`), else the parity of the distinct crossings
     /// (t rounded to 1e-15, as `np.unique(np.round(t, 15))` counts them) of
     /// the ray `RAY_DIR` cut where it leaves the box, tested in pieces.
+    ///
+    /// A point outside the mesh's box with no face within reach is outside,
+    /// without a ray (GOAL.md N.1 finding 1, fixed in N.6): the ray is the
+    /// box's diagonal plus 1 mm long, which reaches past the box only from
+    /// a point inside it.  From a point outside, it could end inside the
+    /// mesh and count one crossing, odd parity, "inside" - a
+    /// `route_through_body` on a span that was 20 mm clear (involve-examples'
+    /// relay, its drag cord past the drum).  Every face lies in the box, so
+    /// outside it nothing can be inside; a point in the box is tested as
+    /// before, bit for bit.
     pub fn inside(&self, pts: &[V3], reach: f64) -> Vec<bool> {
         let mut out = vec![false; pts.len()];
         let mut far = Vec::new();
+        let (lo, hi) = self.bbox;
         for (i, &p) in pts.iter().enumerate() {
             let sd = self.nearest(p, reach).sd;
             let near = sd.is_finite() && sd.abs() <= reach;
             out[i] = near && sd < 0.0;
-            if !near {
+            let in_box = (0..3).all(|k| p[k] >= lo[k] && p[k] <= hi[k]);
+            if !near && in_box {
                 far.push(i);
             }
         }

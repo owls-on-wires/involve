@@ -1307,3 +1307,157 @@ here.
 
 N.7's settings list gains nothing from the audit beyond the defaults
 named under U-7.
+
+### 2026-11-12 - N.6, part 1: every bug, usability and performance finding closed
+
+Built (this commit; the N.6 row stays open: the features F-1, F-2,
+F-4, F-5 and F-3's hover and select are part 2, the second coverage
+pass part 3). Three earlier builder runs of this part were stopped
+part-way, two of them in one tree at once; their uncommitted work was
+read file by file, kept where right (the Rust of a-c, the pure modules
+`address`, `camera`, `clock`, `info`, `layout`, `retry`), rewritten
+where out of step (`keys.ts` against its own test) and wired here.
+
+- **Pure modules, vitest** (125 tests in 15 files, from 85 in 8):
+  `address.ts` (a frame from the address, the history's push or
+  replace, the address's pace while playing), `keys.ts` (who takes a
+  key: the focused control, the camera on the canvas, else the
+  timeline), `layout.ts` (narrow under `NARROW_LAYOUT_PX` = 1000 px,
+  the panels' open state, the tooltip's place), `camera.ts` (the
+  largest free rectangle, the view offset, the home distance in it, the
+  zoom's bounds, orbit, pan, dolly, a cord's least radius on screen),
+  `clock.ts`, `info.ts` (the info panel's, status line's and menu's
+  words), `retry.ts` (which failures are asked again, and when).
+  `main.ts` only wires them; `viewer.ts` applies the camera's.
+- **The e2e test** `ui/e2e/audit.spec.ts`, 22 tests, each named by its
+  findings, the server's failures made by Playwright's request routing
+  (nothing stopped). Screenshots in `out/e2e/audit/`, looked at: the
+  narrow strips at 360, 420, 700 and 950 px, each panel open alone
+  between them; the home view in the column between the panels at
+  1400 px; the tooltip after a tap kept inside a phone's window (it ran
+  off the right edge in the first run: fixed, `placeTip`, with its
+  test); the dashed playhead of a scrub ahead; the focus ring on a
+  slider.
+- **Numbers.** U-3: cords at the relay's home view 5, 4 and 4 px
+  across (were about 1). U-8: home distance 195 units, bounds 0.5 to
+  3,907, far plane 10,000 (unchanged: the bound never passes it for a
+  model fitted into 100 units). B-4: GPU geometries 13 after each of
+  ten open cycles (were +2 a run). P-1: the tube's ring built without
+  per-vertex arrays (`tube.ts`, the same floats): an r4-sized frame
+  (83,600 vertices) 6.6-7.2 ms before, 2.2-3.0 ms after (node, load
+  18-21); mk2's cycle playing with its meshes held back, old and new
+  binary alternated: script 10.0 / 10.7 ms a frame before, 5.2 / 5.8
+  after; 17.0 / 14.2 frames a second before, 23.4 / 15.2 after
+  (SwiftShader, load 18). With meshes the frame is the renderer's (P-1's
+  20.3 and 4.9 frames a second are SwiftShader's): "the machine's best"
+  is the threshold here and the owner's look on a real GPU the check.
+  "Rebuild only cords that moved" was not built: while playing every
+  cord of these runs moves every frame, and a frame not changed is not
+  laid again already.
+- **Decisions.** The home view's offset (three.js `setViewOffset`,
+  whole pixels, so the picture is translated, not resampled) belongs to
+  the views the app frames; the tests' `focus` and `lookFrom` clear it,
+  so their close-ups and edge-on pictures (and the committed reference
+  images of N.3) are as before. The info panel is left out of the free
+  rectangle (its text changes while playing; the view would move). The
+  near plane stays 0.1 and the zoom's inner bound is 5x it (1/200 of the
+  model), not the drafted 1/1000. The wheel keeps OrbitControls' zoom
+  with its bounds; only the keys dolly the target forward at the inner
+  bound. A chunk failure ends the first frame's wait only when it is
+  that frame's chunk (it was any chunk's: a 503 on chunk 1 put up the
+  error page while chunk 0 was fine; seen building B-12's test). The
+  files panel's narrow start moved from 900 to 1000 px, one width for
+  every panel. Mesh progress shows in the status line only while meshes
+  are pending; an error (frames, a mesh failure) takes the line first.
+  The 3-D view takes the focus by Tab only: a mouse press on it takes
+  the focus off any control and gives it to none, so a click to orbit
+  leaves the arrows stepping the frame as before (the first gate failed
+  on app.spec's "events on the timeline", which clicks the view and
+  steps; the camera's keys had followed the click).
+
+Open items of earlier rungs, ruled by the main session in the owner's
+place:
+
+- (a) N.0's finding 1: `wound` documented as an angle in rad (the
+  format's table, the WOUND limit's unit and reason, the field's doc;
+  `docs/scene-format.md` regenerated); format and scenes unchanged; no
+  golden byte or frozen response moved (the full tier ran).
+- (b) N.0's finding 2: `involve check` builds the tendon model and
+  refuses, with `involve run`'s words and status 65, what run would
+  refuse before its first step (a scene with a `tendons` section only);
+  the docs say the tendon mode takes a left-out `com` as the origin and
+  `inertia` as zero. Test `exit_65_check_refuses_what_run_refuses`.
+- (c) N.1's finding: `MeshQuery::inside` treats a point outside the
+  mesh's box with no face in reach as outside (the ray was short of its
+  doc from such a point). Test `crates/geom/tests/inside.rs`, the
+  reduced case; it fails with the old code ([true, true, false]). No
+  golden byte or frozen response moved.
+- (d) N.1's event-time tolerance: `eventTolerance` takes the larger of
+  half a unit in the 6th decimal (the Rust writer) and in the 6th
+  significant digit (the reference runs' Python), the first only for a
+  time with no more than 6 decimals. Test `playback.test.ts`, "lands an
+  event below 0.1 s written with 6 decimals on its frame".
+- (e) The tree's match count counts matching items only (`countMatches`,
+  `tree.test.ts`); "turn 1 of 2" at a whole turn (`turnsDrawn`,
+  `rope.test.ts`); section screenshots keep the minus sign; PROTOCOL.md
+  names the decoder `server.spec.ts` uses; "both sliding bodies" for two
+  (`section.test.ts`); a container's extension in lower case only, as
+  the server reads one (`tree.test.ts`, `ui/README.md`).
+- (f) N.0's findings 3 (no serial joints in the tendon mode) and 4 (the
+  counterweight's step that does not converge), and the tendon event's
+  cable in `/api/events`' `where`: deferred to the next goal.
+
+| Finding | Closed by |
+|---|---|
+| B-1 | `address.test.ts` "frameParam and clampFrame"; e2e "B-1: a garbled or fractional frame in the address opens the run" |
+| B-2 | `keys.test.ts` "keyOwner"; e2e "B-2, U-5: keys go to the focused control" |
+| B-3 | `clock.test.ts`; e2e "B-3: after playback the clock says no frame is loading" |
+| B-4 | e2e "B-4, P-5: framing a run again frees the old grid" |
+| B-5 | e2e "B-5: the tooltip is picked again when the camera moves" |
+| B-6 | `section.test.ts` "clampOffset (B-6)"; e2e "B-6: an offset typed ... is bounded" |
+| B-7 | e2e "B-7: Try again opens a run at its own frame" |
+| B-8 | `info.test.ts` "the mesh words"; e2e "B-8, U-11: a detail level that does not come" |
+| B-9 | `info.test.ts` "the info panel's lines"; e2e "B-9: the info panel counts what is shown" |
+| B-10 | e2e "B-10: the status line stays inside the window" (the audit's screenshot shows no clipping at 1400 px; the line is now bounded to the window at any width) |
+| B-11 | `address.test.ts` "addressDue"; e2e "B-11: the address follows playback" |
+| B-12 | `retry.test.ts`; e2e "B-12: frames and a mesh that failed while the server was away are asked for again" |
+| U-1 | `layout.test.ts`; e2e "U-1, U-14: a narrow window folds the panels to strips" |
+| U-2 | `camera.test.ts` "largestFree and viewOffset"; e2e "U-2: the home view fits the model into the part ... no panel covers" |
+| U-3 | `camera.test.ts` "cordRadius"; e2e "U-3: at the home view a cord is at least three pixels wide" |
+| U-4 | `keys.test.ts`, `camera.test.ts` "orbit and pan"; e2e "U-4: the 3-D view takes the focus ..." |
+| U-5 | with B-2 |
+| U-6 | `layout.test.ts` "placeTip"; e2e "U-6: on a touch screen a tap on a cord ..." |
+| U-7 | `address.test.ts` "historyAction"; e2e "U-7, U-19: Back and Forward ..."; speed, cord width, detail and edges are N.7's remembered defaults; hidden bodies and the camera deferred (ruling) |
+| U-8 | `camera.test.ts` "zoomBounds and dolly"; e2e "U-8: the zoom is bounded both ways" |
+| U-9 | by F-3 (part 2), ruling |
+| U-10 | `info.test.ts` "detailLabel"; e2e "U-10: the detail menu's words fit; the error page leaves no empty lists"; the other words N.7's (ruling) |
+| U-11 | with B-8 (progress "n of m in", the meshes drawn kept) |
+| U-12 | `info.test.ts` "the empty root"; e2e "U-12: an empty root says which root and what to put there" |
+| U-13 | N.7 (ruling) |
+| U-14 | with U-1 (950 px, the VS Code pane's width, is narrow) |
+| U-15 | stands (owner, item 12); F-3's hover will name the groups |
+| U-16 | not a fault (ruling) |
+| U-17 | `clock.test.ts`; e2e "U-17: a scrub ahead of the loaded frames shows where it went" |
+| U-18 | deliberate: the server walks its roots without following links to folders (`crates/viewer/src/index.rs`, `walk`, as `os.walk`) and reads only files under a root once links are resolved (`paths.rs`); said in `ui/README.md` |
+| U-19 | with U-7 |
+| U-20 | by F-3 (part 2), ruling |
+| P-1 | the tube built about 2-3x faster (above); the rest the renderer's (ruling) |
+| P-2 | the renderer's (ruling); orbiting lays no cord unless a pixel's size changes by 15 % (U-3) |
+| P-3 | opacity rebuilds the shader only when a body turns see-through or opaque (`viewer.ts`, `setBodyOpacity`); covered by B-2's test moving a body's opacity by key; the others recorded (ruling) |
+| P-4 | with U-11; the decimation's own time deferred (ruling) |
+| P-5 | B-4 |
+| P-6 | with U-17 |
+| P-7 | recorded (ruling): 127 ms over 480 runs; `tree.test.ts`'s 50 ms test holds the tree's cost (it read 53.5 ms and, in the first gate, 150 ms with the host at load 18-21, as N.3 saw once; passed on rerun) |
+| a | `docs/scene-format.md` regenerated; full tier |
+| b | `exit_65_check_refuses_what_run_refuses` |
+| c | `crates/geom/tests/inside.rs` |
+| d | `playback.test.ts` "lands an event below 0.1 s ..." |
+| e | `tree.test.ts`, `rope.test.ts`, `section.test.ts`, `section.spec.ts` names, PROTOCOL.md, `ui/README.md` |
+| f | deferred to the next goal |
+
+Open: the status line, when it carries a long message at 1400 px, lies
+over the bodies panel's title (it did before; now wrapped and bounded);
+the 360 px window's info panel lies over the lower part of the model
+when every panel is folded; `resources.rs`'s descriptor test failed once
+in the fast tier under load 21 (a read after recovery, line 144) and
+passed in the full tier the same hour - not this rung's code, noted.

@@ -8,6 +8,33 @@ GOAL.md holds the plan and the record of every decision.
 
 ## Unreleased
 
+- **The UI audit's findings acted on, part 1** (rung N.6 of the viewer
+  batch). Keys go to the focused control (a slider its arrows, a box or a
+  button Space), the 3-D view takes the focus by Tab and its keys orbit,
+  pan and zoom; every control shows a focus ring and every show / hide box is
+  named; event list items are buttons. In a window under 1000 px the
+  panels fold to strips and open one at a time, the timeline wraps and
+  the clock stays on screen; the bodies and view panels fold in a wide
+  window too. The home view fits the model into the part of the window
+  no panel covers; the zoom is bounded both ways; a cord is never drawn
+  under 3 px across at the orbit's centre. A tap on a cord shows its
+  tooltip; controls are 32 px tall under a touch screen. The address
+  follows playback, a garbled `frame=` opens frame 0 (it hung the page),
+  and Back and Forward move between runs. Frames and meshes that failed
+  because the server was away are asked for again; a detail change shows
+  its progress, keeps what is drawn and says what did not come. Fixed
+  too: the clock's stale "loading", a GPU grid leaked at every framing,
+  a stale tooltip, an unbounded typed section offset, a retry at the
+  wrong frame, the info panel counting hidden bodies, the status line's
+  width; an opacity change no longer rebuilds a shader, and the cord's
+  tube is built about twice as fast. Outside the app: `involve check`
+  refuses a moving tendon body with no mass or inertia about its axis
+  with `involve run`'s words; `docs/scene-format.md` says a drum's
+  `wound` is an angle in rad and what the tendon mode takes for a left
+  out `com` and `inertia`; the route monitor's inside test no longer
+  calls a point outside a mesh's box inside (a false
+  `route_through_body`). No output byte and no frozen viewer response
+  moved.
 - **Examples of mechanisms**, outside Involve: `../involve-examples`
   (rung N.0 of the viewer batch) builds eight mechanisms (nine since N.1) in Python and
   CadQuery into scenes, runs them and asserts what each run shows. The

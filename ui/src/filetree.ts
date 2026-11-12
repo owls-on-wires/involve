@@ -17,13 +17,17 @@
 // panel was collapsed to its strip.  A page opened on one item (the VS
 // Code editor, `involve view FILE`) starts collapsed whatever was
 // remembered: a tree of one is in the way.  So does a page in a window
-// narrower than NARROW_PX.
+// narrower than NARROW_PX, where every panel starts as a strip and opens
+// one at a time (layout.ts; main.ts, told through `onToggle`, folds the
+// others when this one opens).
 
 import type { RunListing } from "./api";
+import { NARROW_LAYOUT_PX } from "./layout";
 import {
   OpenFolders,
   buildTree,
   countLeaves,
+  countMatches,
   filterTree,
   kindMark,
   leafMeta,
@@ -39,8 +43,10 @@ const OPEN_KEY = "involve.tree.open";
 /** Under this window width (px) the panel starts as a strip: open, it and
  *  the bodies list beside it take 600 px, and the 3-D view would be left
  *  a sliver between them and the controls on the right (a narrow editor
- *  pane, a phone).  The strip's button opens it. */
-export const NARROW_PX = 900;
+ *  pane, a phone).  The strip's button opens it.  The narrow layout's
+ *  width (layout.ts): 900 until N.6, when the other panels learned to fold
+ *  too and the two were made one. */
+export const NARROW_PX = NARROW_LAYOUT_PX;
 const COLLAPSED_KEY = "involve.tree.collapsed";
 
 function load(key: string): string | null {
@@ -102,6 +108,9 @@ export class FileTree {
   private readonly byKey = new Map<string, HTMLElement>();
   private collapsedRemembered: boolean;
   private items = 0;
+  /** Told when the strip's button opens or folds the panel (main.ts: in
+   *  a narrow window, opening one panel folds the others). */
+  onToggle: (collapsed: boolean) => void = () => {};
 
   constructor(els: FileTreeElements, onOpen: (id: string) => void) {
     this.els = els;
@@ -137,7 +146,11 @@ export class FileTree {
         e.preventDefault();
       }
     });
-    els.toggle.addEventListener("click", () => this.setCollapsed(!this.collapsed, true));
+    els.toggle.addEventListener("click", () => {
+      // a narrow window's strips are not remembered: a wide one's choice is
+      this.setCollapsed(!this.collapsed, window.innerWidth >= NARROW_PX);
+      this.onToggle(this.collapsed);
+    });
   }
 
   get collapsed(): boolean {
@@ -262,7 +275,7 @@ export class FileTree {
     for (const r of this.rows) frag.appendChild(this.rowElement(r));
     t.replaceChildren(frag);
     this.updateTabStops();
-    const shownItems = countLeaves(this.shown);
+    const shownItems = countMatches(this.shown, this.els.filter.value);
     this.els.note.textContent = !this.items
       ? "nothing to open under the server's roots"
       : this.filtering

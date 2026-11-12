@@ -10,7 +10,8 @@ draws it) is a tree of what the server serves, at the left edge: its
 roots at the top (each named by its folder, with as many parent folders
 as tell two of the same name apart), then the folders on disk, then the
 items - a run (a loose run is its folder, one item), a scene alone, a
-container (`.isim`, `.iscene`) - each with a kind mark (`run`, `scene`,
+container (`.isim`, `.iscene`, the extension in lower case only, as
+the server reads one) - each with a kind mark (`run`, `scene`,
 `isim`, `iscene`) and, for a run, its frames and duration. A folder that
 holds nothing openable is not shown (the tree is made from `/api/runs`,
 not from the disk). An unreadable item is greyed, the server's reason on
@@ -25,11 +26,55 @@ its roots for every `/api/runs`) and keeps the open run as it is. From
 the keyboard: Tab reaches the tree (one row takes the focus), Up and
 Down move, Right opens a folder or steps in, Left shuts it or steps
 out, Home and End, Enter or Space opens an item; those keys stay in the
-tree, so the timeline's arrows and Space work wherever else the focus
-is but a field. The panel collapses to a strip with its button; it
-starts as one when the server has a single item (the VS Code editor,
-`involve view FILE`) or the window is under 900 px wide. The bodies and
-cables list sits beside it, after the strip when it is shut.
+tree. The panel collapses to a strip with its button; it starts as one
+when the server has a single item (the VS Code editor, `involve view
+FILE`) or the window is narrow (below). The bodies and cables list sits
+beside it, after the strip when it is shut. A folder linked into a root
+(a symbolic link) is not listed: the server walks its roots without
+following links to folders (as Python's `os.walk` does, and v1's root
+confinement wants: every file it reads must lie under a root once links
+are resolved); link the runs' files, or name the folder with another
+`--root`.
+
+**Panels, keys and the camera** (rung N.6, the audit's findings;
+`src/layout.ts`, `src/keys.ts`, `src/camera.ts`, `src/address.ts`). The
+bodies and cables panel and the view controls panel fold to a strip
+with their buttons as the files panel does. In a window under 1000 px
+wide (`NARROW_LAYOUT_PX`: a VS Code editor pane, a phone, a browser
+zoomed in) every panel starts as a strip - the files and the bodies
+down the left edge, the view controls at the right - and they open one
+at a time over the view; the timeline wraps, the clock on its own line,
+so nothing scrolls sideways and the time is always on screen. The home
+view fits the model into the largest part of the window no panel covers
+(the camera's picture centred there), again when a panel opens or folds
+if the camera has not been moved by hand. Keys go to what has the
+focus: a slider takes its arrows, Home, End and the page keys; a
+checkbox or a button Space and Enter; a field or a menu every key;
+anything else (the page, the timeline) gives Space to play and pause,
+Left and Right to step a frame (Shift: 10), Home and End to the ends.
+The 3-D view takes the focus by Tab (a click on it takes the focus off
+any control, so the arrows step the frame after a mouse orbit): there
+the arrows orbit the camera, Shift and an arrow pans, + and - (or Page
+Up and Page Down) zoom; Space, Home and End stay the timeline's. Every control shows a
+focus ring; each show / hide box is named by its body or cord; the
+events in the list are buttons. The zoom is bounded both ways by the
+model's size (in to 1/200 of it, out to twenty home distances), the
+wheel, a pinch and the keys alike; at the inner bound the keys carry
+the orbit's centre forward. A cord is never drawn under 3 px across at
+the orbit's centre (`MIN_CORD_PX`), so its colour reads at the home
+view; close up it is its true size, and the cable width multiplies
+either. On a touch screen a tap on a cord shows its tooltip, and the
+controls are at least 32 px tall. The address (`?run=ID&frame=N`) is
+written while playing too (at most once a second); a frame that is not
+a whole number opens the nearest one, anything else frame 0; a run
+opened from the tree adds a history entry, so Back and Forward move
+between runs. A frame chunk or a mesh that failed because the server
+was away or busy is asked for again, at 0.5 s and doubling to 8 s;
+one the server refused is not. A scrub ahead of the frames loaded
+shows a dashed playhead where it went and the clock names the frame.
+A change of mesh detail counts the meshes in ("2 of 5 in") and keeps
+those drawn until theirs arrive; one that does not come is marked in
+the body list, and if none came the menu goes back to the level drawn.
 
 A body with no mesh is drawn from its scene (rung N.4, `src/glyphs.ts`):
 a wrap or drum on it as a see-through cylinder with a dashed outline at
@@ -104,7 +149,7 @@ forwards `/api` to a running `involve serve` (port 8790, or
 ## Test
 
 ```
-npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube
+npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube, the panels, keys, camera, address, clock, info words and retries
 npm run e2e                  # @playwright/test: e2e/, against the binary's server
 ```
 
@@ -167,3 +212,16 @@ capstan (run by the suite), the reference set's mk2 cycle (every one of
 its 4,531 frames) and r4 (a particle run, drawn through its points).
 Screenshots, the mk2 drum close up at no, half and full stroke, in
 `../out/e2e/rope/`.
+`e2e/audit.spec.ts` holds each finding of the UI audit (GOAL.md, rung
+N.6; `out/next/audit/REPORT.md`) that only the page can show to its fix,
+one test named by its findings: an address's frame, keys on each kind
+of control and on the 3-D view, the clock after playback, the grid
+freed, the tooltip after a zoom, a typed offset bounded, a retry's
+frame, a detail level that fails, the info panel's counts, the status
+line in the window, the address while playing, frames and meshes asked
+again after the server was away, the narrow layout at 360 to 950 px,
+the home view in the uncovered part, a cord's width on screen, the
+camera's keys and the focus rings, a tap on a touch screen, Back and
+Forward, the zoom's bounds, the menu's and the error page's words, an
+empty root, a scrub ahead of the stream. The server's failures are
+made by the browser's request routing. Screenshots in `../out/e2e/audit/`.

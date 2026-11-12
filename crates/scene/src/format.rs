@@ -367,7 +367,8 @@ pub const FIELDS: &[Field] = &[
         "[x, y, z] (m) or null",
         T,
         &["LENGTH"],
-        "Its centre of mass in its own frame.  Left out, the mesh's (or its origin).",
+        "Its centre of mass in its own frame.  Left out, the mesh's (or its origin) in the \
+         particle mode; the tendon mode (`involve run`) takes its origin.",
     ),
     f(
         "bodies[].inertia",
@@ -375,7 +376,10 @@ pub const FIELDS: &[Field] = &[
         T,
         &["INERTIA", "INERTIA_OFF"],
         "Its inertia about the centre of mass, in its own frame.  Left out, from the mesh and \
-         the mass.",
+         the mass in the particle mode; the tendon mode (`involve run`) takes zero, so a body \
+         turning on a hinge or a driven axis has only its mass off the axis to move, and one \
+         left with none (its com on the axis) that no angle table holds is refused by \
+         `involve check` and `involve run` alike.",
     ),
     f(
         "bodies[].density",
@@ -1325,10 +1329,12 @@ pub const FIELDS: &[Field] = &[
     ),
     f(
         "tendons.cables[].nodes[].wound",
-        "number (m)",
+        "number (rad)",
         R,
         &["WOUND"],
-        "drum: the length wound on at t = 0.",
+        "drum: the angle wound on at t = 0, from the anchor to the take-off (the length on \
+         the drum is this times the winding's helix radius, `hypot(radius, pitch / 2 pi)`; \
+         `tendon.npz`'s `wound` is that length, in m).",
     ),
     // tendons.joints[]
     f(

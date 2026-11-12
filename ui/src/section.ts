@@ -213,7 +213,12 @@ export function defaultReference(bodies: SectionBody[], up: V3): { reference: Re
   const n = slides.length;
   return {
     reference: { kind: "body", body: first.i },
-    reason: n > 1 ? `${first.b.name}'s axis, shared by all ${n} sliding bodies` : `${first.b.name}'s axis, the one sliding body's`,
+    reason:
+      n > 2
+        ? `${first.b.name}'s axis, shared by all ${n} sliding bodies`
+        : n === 2
+          ? `${first.b.name}'s axis, shared by both sliding bodies`
+          : `${first.b.name}'s axis, the one sliding body's`,
   };
 }
 
@@ -357,6 +362,23 @@ export function sectionRange(s: SectionSettings, bodies: SectionBody[], samples:
   if (!(lo <= hi)) return null;
   const inset = (hi - lo) * RANGE_INSET;
   return [lo + inset, hi - inset];
+}
+
+/** An offset typed into the mm box, bounded (rung N.6a, the audit's B-6:
+ *  1e9 mm was taken as typed, "moved +1000000000.0 mm", everything cut
+ *  away): to the visible bodies' whole extent along the normal - the
+ *  slider's range with its RANGE_INSET given back at each end - so a typed
+ *  offset may still reach just past the last point (nothing left on one
+ *  side), never past it.  Unbounded when there is no range (nothing
+ *  visible: there is nothing to bound it by); NaN is 0. */
+export function clampOffset(offset: number, range: [number, number] | null): number {
+  if (!Number.isFinite(offset)) return Number.isNaN(offset) ? 0 : offset;
+  if (!range) return offset;
+  const [lo, hi] = range;
+  // the range is the extent less RANGE_INSET of it at each end:
+  // extent = span / (1 - 2 RANGE_INSET)
+  const back = ((hi - lo) / (1 - 2 * RANGE_INSET)) * RANGE_INSET;
+  return Math.min(Math.max(offset, lo - back), hi + back);
 }
 
 // ---- words -------------------------------------------------------------------

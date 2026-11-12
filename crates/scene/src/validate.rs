@@ -273,14 +273,18 @@ pub const TURNS: Limit = lim(
     "a count; the golden set's most is 7, and the capstan's exp(mu theta) overflows near \
      1e4 turns at mu 0.01",
 );
-/// A drum's wound length at t = 0 (m).
+/// A drum's wound angle at the lay (rad): from the anchor to the take-off,
+/// as the solver takes it (`crates/geom/src/route.rs`, `winding`).  It was
+/// documented as a length in m until N.6 of the viewer batch (N.0's
+/// finding 1); the number and the bound are unchanged, the words are.
 pub const WOUND: Limit = lim(
-    "a wound length",
-    "m",
+    "a wound angle",
+    "rad",
     0.0,
     false,
     1e4,
-    "what is on the drum (the golden set's most is 81 m of turns); negative is not wound",
+    "what is on the drum, from its anchor to the take-off (the golden set's most is 81 rad, \
+     12.9 turns; 1e4 rad is 1600 turns, as ANGLE); negative is not wound",
 );
 /// An angle (rad): a drum's anchor, a guide's span.
 pub const ANGLE: Limit = lim(

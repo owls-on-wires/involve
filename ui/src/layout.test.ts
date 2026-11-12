@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { NARROW_LAYOUT_PX, isNarrow, placeTip, relayout, startPanels, togglePanel } from "./layout";
+
+// U-6: the tooltip stays in the window.
+describe("placeTip (U-6)", () => {
+  it("goes below and right of the pointer, or to its other side at an edge", () => {
+    expect(placeTip(100, 100, 200, 50, 800, 600)).toEqual({ left: 114, top: 114 });
+    expect(placeTip(700, 100, 200, 50, 800, 600)).toEqual({ left: 486, top: 114 });
+    expect(placeTip(100, 580, 200, 50, 800, 600)).toEqual({ left: 114, top: 516 });
+    // wider than the window: at its left edge
+    expect(placeTip(100, 100, 900, 50, 800, 600).left).toBe(0);
+  });
+});
+
+// U-1 and U-14: in a narrow window the panels covered each other and the
+// clock; they fold to strips and open one at a time.
+describe("the panels (U-1, U-14)", () => {
+  it("is narrow under the stated width, which holds the VS Code pane", () => {
+    expect(isNarrow(360)).toBe(true);
+    expect(isNarrow(950)).toBe(true);
+    expect(isNarrow(NARROW_LAYOUT_PX)).toBe(false);
+    expect(isNarrow(1400)).toBe(false);
+  });
+  it("starts folded when narrow, open when wide", () => {
+    expect(startPanels(true, true)).toEqual({ files: false, bodies: false, controls: false });
+    expect(startPanels(false, false)).toEqual({ files: false, bodies: true, controls: true });
+    expect(relayout(true, true)).toEqual({ files: false, bodies: false, controls: false });
+  });
+  it("opens one at a time when narrow, each alone when wide", () => {
+    let o = startPanels(true, false);
+    o = togglePanel(o, "bodies", true);
+    expect(o).toEqual({ files: false, bodies: true, controls: false });
+    o = togglePanel(o, "controls", true);
+    expect(o).toEqual({ files: false, bodies: false, controls: true });
+    o = togglePanel(o, "controls", true);
+    expect(o).toEqual({ files: false, bodies: false, controls: false });
+    let w = startPanels(false, true);
+    w = togglePanel(w, "files", false);
+    expect(w).toEqual({ files: false, bodies: true, controls: true });
+    w = togglePanel(w, "bodies", false);
+    expect(w).toEqual({ files: false, bodies: false, controls: true });
+  });
+});

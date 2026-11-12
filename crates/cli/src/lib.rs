@@ -1506,6 +1506,22 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             EXIT_REFUSED
         }
         Ok(None) => {
+            // What `involve run` would refuse before its first step, refused
+            // here with run's own words and status (GOAL.md, the viewer
+            // batch: N.0's finding 2, ruled in N.6).  The case seen: a driven
+            // drum with no `inertia`, which the tendon mode takes as zero
+            // (not the mesh's, as the particle mode does), so it "moves on
+            // its joint with no mass" - check passed it and run refused it
+            // (65).  Only a scene the tendon model cannot be built from (its
+            // Scene errors): a scene with no `tendons` section is the
+            // particle mode's, which check has always judged without one.
+            if sc.tendons.is_some()
+                && let Err(e @ involve_tendon::Error::Scene(_)) =
+                    involve_tendon::Model::new(&sc, None)
+            {
+                let _ = writeln!(err, "involve check: {scene}: {e}");
+                return EXIT_DATA;
+            }
             let pass = format!("{scene}: the start checks pass (path_invalid, guides_on_mesh)");
             if json {
                 let _ = writeln!(err, "{pass}");

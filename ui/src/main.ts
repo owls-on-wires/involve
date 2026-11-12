@@ -1,16 +1,26 @@
 // The Involve viewer: wires the server's data (api.ts, frames.ts) to the
 // 3-D view (viewer.ts), the file tree (filetree.ts) and the panels.  View only: nothing here changes a
 // run.  ?run=ID&frame=N in the address bar opens a run at a frame (and is
-// kept up to date, so a view can be shared or reloaded).
+// kept up to date, so a view can be shared or reloaded; address.ts says
+// when it is written and when a run adds a history entry).  What a key
+// does is keys.ts's, the panels' layout layout.ts's, the clock's and the
+// info panel's words clock.ts's and info.ts's: this file only wires them.
 
 import "./style.css";
+import { addressDue, clampFrame, historyAction, readAddress, runAddress, type OpenCause } from "./address";
+import { largestFree, type Rect } from "./camera";
+import { clockNote } from "./clock";
+import { bodiesLine, cablesLine, detailLabel, emptyRootText, meshFailure, meshProgress } from "./info";
+import { keyOwner, cameraKey, timelineKey } from "./keys";
+import { PANELS, isNarrow, placeTip, relayout, startPanels, togglePanel, type OpenPanels, type PanelId } from "./layout";
+import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
 import { SPEEDS, TimeAxis, defaultSpeed, eventTolerance } from "./playback";
 import { planGlyphs } from "./glyphs";
 import { NO_LOAD_TEXT, SLACK_COLOUR, SLACK_FRACTION, STORED_COLOUR, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
-import { canCarry, defaultReference, describe, fmtMm, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
+import { canCarry, clampOffset, defaultReference, describe, fmtMm, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { Viewer } from "./viewer";
 
@@ -21,8 +31,6 @@ const MESH_PARALLEL = 3;
 // (display_faces, 50 000 faces a body), for a slow GPU - or a software
 // renderer, where triangles are what a frame costs.
 const DETAIL_FRACTIONS = [1, 0.4, 0.1] as const;
-// Shift + arrow steps this many frames.
-const BIG_STEP = 10;
 // The section's "move" slider: this many steps over its range.
 const OFFSET_STEPS = 1000;
 
@@ -50,16 +58,21 @@ interface State {
   ready: boolean; // the run's first frame and every mesh are drawn
   detail: number; // index into DETAIL_FRACTIONS
   error: string | null; // the error page's detail, when a run could not be shown
+  asked: { id: string; frame: number } | null; // the run and frame last asked for (a retry asks again: B-7)
+  meshNote: string | null; // the meshes' progress, or why some did not load (U-11, B-8)
+  meshNoteError: boolean;
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, frame: 0, want: 0,
   playing: false, speed: 0, simTime: 0, generation: 0, meshesPending: 0, ready: false, detail: 0,
-  error: null,
+  error: null, asked: null, meshNote: null, meshNoteError: false,
 };
 
 // ---- status line ---------------------------------------------------------
 
 function status(msg: string | null, error = false): void {
+  // nothing else to say: the meshes' progress or failure, if any
+  if (msg === null && S.meshNote !== null) [msg, error] = [S.meshNote, S.meshNoteError];
   const el = $("status");
   el.hidden = !msg;
   el.textContent = msg ?? "";
@@ -104,7 +117,10 @@ function runError(id: string | null, e: unknown = null): void {
   $("runErrorRun").textContent = id;
   $("runErrorDetail").textContent = errText(e);
   $("runErrorHint").textContent = errorHint(code);
-  $("runErrorRetry").onclick = () => void openRun(id, S.want);
+  // the frame asked for with this run, not the frame of the run shown
+  // before it (B-7: "Try again" opened the new run at the old one's frame)
+  const frame = S.asked?.id === id ? S.asked.frame : 0;
+  $("runErrorRetry").onclick = () => void openRun(id, frame, "retry");
   console.warn(`${id}: ${errText(e)}`); // data, not a bug: a warning
 }
 
@@ -121,7 +137,7 @@ const files = new FileTree(
   // on its row); one on its error page is (a retry)
   (id) => {
     if (id === S.run?.id && S.error === null) return;
-    void openRun(id);
+    void openRun(id, 0, "user");
   },
 );
 
@@ -153,10 +169,13 @@ function fillBodyList(run: RunSummary): void {
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = true;
-    cb.title = "show / hide";
+    // named by its body (U-4: every box read "show / hide")
+    cb.title = `show / hide ${b.name}`;
+    cb.setAttribute("aria-label", `show ${b.name}`);
     cb.addEventListener("change", () => {
       viewer.setBodyVisible(i, cb.checked);
       syncSection(); // the section's range is over what is visible
+      renderInfo();
     });
     const sw = document.createElement("div");
     sw.className = "component-color";
@@ -175,6 +194,7 @@ function fillBodyList(run: RunSummary): void {
     op.step = "0.05";
     op.value = "1";
     op.title = "opacity (lower it to see the cords inside)";
+    op.setAttribute("aria-label", `${b.name} opacity`);
     const ov = document.createElement("span");
     ov.className = "component-opacity-value";
     ov.textContent = "100%";
@@ -195,7 +215,12 @@ function fillBodyList(run: RunSummary): void {
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = true;
-    cb.addEventListener("change", () => viewer.setCableVisible(j, cb.checked));
+    cb.title = `show / hide ${c.name}`;
+    cb.setAttribute("aria-label", `show ${c.name}`);
+    cb.addEventListener("change", () => {
+      viewer.setCableVisible(j, cb.checked);
+      renderInfo();
+    });
     const name = document.createElement("div");
     name.className = "component-name";
     const peak = c.tension_max !== null ? `peak ${formatNewtons(c.tension_max)}` : "";
@@ -263,7 +288,9 @@ function fillEvents(): void {
     const vals = Object.entries(e.values).map(([k, v]) => `${k}=${v}`).join(" ");
     const desc = `${fmtTime(e.t)}  ${e.kind}  ${e.where}${vals ? "  " + vals : ""}`;
     const jump = (): void => seek(ax.frameAtOrAfter(e.t, eventTolerance(e.t)));
-    const item = document.createElement("div");
+    // a button, so the keyboard reaches it (U-4: they were divs)
+    const item = document.createElement("button");
+    item.type = "button";
     item.className = "event-item";
     item.innerHTML = `<b>${esc(fmtTime(e.t))}</b> ${esc(e.kind)} <span class="component-kind">${esc(e.where)}</span>`;
     item.title = desc;
@@ -291,8 +318,27 @@ function fmtTime(t: number): string {
 
 // ---- loading a run -------------------------------------------------------
 
-async function openRun(id: string, frame = 0): Promise<void> {
+/** The address written for the run and frame shown: a new history entry
+ *  or the current one replaced (address.ts).  `lastAddress` paces the
+ *  writes while playing (B-11). */
+let lastAddress = 0;
+function writeAddress(id: string, frame: number, how: "push" | "replace" | "none" = "replace"): void {
+  lastAddress = performance.now();
+  if (how === "none") return;
+  const url = runAddress(id, frame);
+  if (how === "push") history.pushState(null, "", url);
+  else history.replaceState(null, "", url);
+}
+
+/** Opens a run at a frame.  `cause` decides the history (address.ts): a
+ *  run opened by the user adds an entry, so Back returns to the run
+ *  before (U-7, U-19); the page's first run, a retry and a Back or
+ *  Forward do not. */
+async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promise<void> {
   const gen = ++S.generation;
+  S.asked = { id, frame };
+  writeAddress(id, Math.max(0, Math.round(Number.isFinite(frame) ? frame : 0)), historyAction(cause, id === readAddress(location.search).run));
+  S.meshNote = null;
   S.ready = false;
   S.store?.dispose();
   S.store = null;
@@ -333,7 +379,8 @@ async function openRun(id: string, frame = 0): Promise<void> {
   const ropeNodes = ropeNodesOf(run, nd);
   const n = run.kind === "trajectory" ? run.time.frames : 0;
   S.axis = n ? new TimeAxis(n, run.time.t, run.time.t0, run.time.t1) : null;
-  S.frame = S.want = Math.min(Math.max(frame, 0), Math.max(n - 1, 0));
+  // a whole frame of the run: not NaN, not a fraction (B-1)
+  S.frame = S.want = clampFrame(frame, n);
   S.speed = defaultSpeed(run.time.t1 - run.time.t0);
   $<HTMLSelectElement>("speed").value = String(S.speed);
 
@@ -342,9 +389,14 @@ async function openRun(id: string, frame = 0): Promise<void> {
     const tendon = ropeNodes.some((x) => x !== null);
     const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon ? run.cables.map((c) => c.name) : null);
     S.store = store;
+    let shownError: string | null = null;
     store.onChange = () => {
       if (gen !== S.generation) return;
-      if (store.error) status(store.error, true);
+      // a chunk failing, or come in after all (B-12: it is asked again)
+      if (store.error !== shownError) {
+        shownError = store.error;
+        status(store.error, !!store.error);
+      }
       // the whole run is in: frame the whole stroke (unless the view was moved)
       if (store.complete && S.ready && !viewer.cameraTouched) {
         viewer.refit(extentFrames());
@@ -359,6 +411,8 @@ async function openRun(id: string, frame = 0): Promise<void> {
     if (gen !== S.generation) return;
     if (!first) {
       // the run's frames cannot be read: the error page, not a blank view
+      // (and the store stopped: it would ask again for as long as it lived)
+      store.dispose();
       status(null);
       runError(id, new Error(store.error ?? "no frames"));
       viewer.clear();
@@ -377,7 +431,7 @@ async function openRun(id: string, frame = 0): Promise<void> {
   fillDetail();
   renderUi();
   status(store_error(), !!store_error());
-  history.replaceState(null, "", `?run=${encodeURIComponent(run.id)}&frame=${S.frame}`);
+  writeAddress(run.id, S.frame);
   loadMeshes(run, gen);
   S.ready = S.meshesPending === 0;
   if (run.events.present) {
@@ -425,7 +479,9 @@ function waitFor(store: FrameStore, i: number, gen: number): Promise<Frame | nul
       if (gen !== S.generation) return resolve(null);
       const f = store.frames[i];
       if (f) return resolve(f);
-      if (store.error) return resolve(null);
+      // its own chunk failed (another's failing, being asked again, is
+      // not a reason to give up on this one)
+      if (store.failedAt(i)) return resolve(null);
       setTimeout(check, 20);
     };
     store.prioritise(i);
@@ -464,35 +520,119 @@ function fillDetail(): void {
   DETAIL_FRACTIONS.forEach((f, i) => {
     const o = document.createElement("option");
     o.value = String(i);
-    o.textContent = d === null ? "-" : `${Math.round(d * f).toLocaleString()} faces a body${f === 1 ? " (server)" : ""}`;
+    // short enough for the menu (U-10: "50,000 faces a body (serv"); the
+    // rest in its title
+    o.textContent = detailLabel(d === null ? null : Math.round(d * f), f === 1);
+    o.title = d === null ? "" : `${Math.round(d * f).toLocaleString("en-US")} faces a body${f === 1 ? ": the server's display level" : ""}`;
     sel.appendChild(o);
   });
   sel.value = String(S.detail);
   sel.disabled = d === null;
 }
 
+/** Each mesh at the chosen detail.  The meshes drawn stay until each new
+ *  one arrives, and the status line counts them in (U-11, P-4: a level not
+ *  made before takes the server most of a minute on the largest runs).
+ *  A mesh that does not come is a marker if nothing was drawn for it, else
+ *  stays as it was; the status says which, and its row in the body list
+ *  is marked (B-8).  When none came the menu goes back to the level
+ *  drawn.  One that failed because the server was away or busy is asked
+ *  again after a growing delay while the run and the level stand (B-12:
+ *  a mesh was left "loading" after the server came back). */
+let meshToken = 0;
+let drawnDetail = 0;
 function loadMeshes(run: RunSummary, gen: number): void {
+  const token = ++meshToken;
   const queue = run.bodies.map((b, i) => ({ b, i }));
+  const withMesh = run.bodies.filter((b) => b.mesh && "url" in b.mesh).length;
   S.meshesPending = queue.length;
   S.ready = false;
   const d = displayFaces(run);
-  const faces = d === null || S.detail === 0 ? undefined : Math.round(d * DETAIL_FRACTIONS[S.detail]!);
-  let failed = 0;
+  const level = S.detail;
+  const levelName = detailLabel(d === null ? null : Math.round(d * DETAIL_FRACTIONS[level]!), level === 0);
+  const previous = level === drawnDetail ? null : detailLabel(d === null ? null : Math.round(d * DETAIL_FRACTIONS[drawnDetail]!), drawnDetail === 0);
+  const faces = d === null || level === 0 ? undefined : Math.round(d * DETAIL_FRACTIONS[level]!);
+  const failed = new Set<number>();
+  let kept = 0;
+  let arrived = 0;
+  const live = (): boolean => gen === S.generation && token === meshToken;
+  const note = (): void => {
+    if (!live()) return;
+    if (failed.size) {
+      S.meshNote = meshFailure(failed.size, kept, levelName, previous, revert);
+      S.meshNoteError = true;
+    } else if (S.meshesPending > 0 && withMesh > 0) {
+      S.meshNote = meshProgress(arrived, withMesh, levelName);
+      S.meshNoteError = false;
+    } else S.meshNote = null;
+    status(store_error(), !!store_error());
+  };
+  let revert = false;
+  const markRow = (i: number, why: string | null): void => {
+    const row = document.querySelectorAll<HTMLElement>("#bodyList .component-item")[i];
+    if (!row) return;
+    row.classList.toggle("mesh-failed", why !== null);
+    row.title = why ?? "";
+  };
+  const fetchMesh = (i: number, name: string): Promise<void> =>
+    getBinary(meshUrl(run.id, name, faces)).then((buf) => {
+      if (!live()) return;
+      const data = decodeMesh(buf);
+      viewer.setMesh(i, data, data.faces.length / 3);
+      arrived++;
+    });
+  // asked again in the background after a failure the server may get over
+  const again = (i: number, name: string, attempt: number): void => {
+    setTimeout(() => {
+      if (!live()) return;
+      fetchMesh(i, name)
+        .then(() => {
+          if (!live()) return;
+          failed.delete(i);
+          markRow(i, null);
+          if (!failed.size && revert) {
+            // it came after all: the level asked for is the level drawn
+            revert = false;
+            S.detail = level;
+            $<HTMLSelectElement>("detail").value = String(level);
+          }
+          if (!failed.size) drawnDetail = level;
+          // framed again with it, as when the meshes all came at once
+          if (S.meshesPending === 0) {
+            viewer.refit(extentFrames());
+            viewer.homeIfUntouched();
+            syncSection();
+          }
+          note();
+          renderInfo();
+        })
+        .catch((e: unknown) => {
+          if (live() && retryable(failureStatus(e))) again(i, name, attempt + 1);
+        });
+    }, retryDelay(attempt));
+  };
   const next = (): void => {
     const job = queue.shift();
     if (!job) return;
     const { b, i } = job;
     const done = (): void => {
-      if (gen !== S.generation) return;
+      if (!live()) return;
       S.meshesPending--;
       if (S.meshesPending === 0) {
         S.ready = true;
+        // none of the level came, and the meshes drawn are the level before:
+        // the menu says what is drawn
+        if (failed.size && failed.size === withMesh && kept === failed.size && previous !== null) {
+          revert = true;
+          S.detail = drawnDetail;
+          $<HTMLSelectElement>("detail").value = String(drawnDetail);
+        } else if (!failed.size) drawnDetail = level;
         viewer.refit(extentFrames());
         viewer.homeIfUntouched();
         viewer.setFrame(S.store?.frames[S.frame] ?? null);
         syncSection(); // the range, over the meshes now in
-        if (failed) status(`${failed} mesh(es) not loaded: see the body list`, true);
       }
+      note();
       renderInfo();
       next();
     };
@@ -502,20 +642,20 @@ function loadMeshes(run: RunSummary, gen: number): void {
       done();
       return;
     }
-    getBinary(meshUrl(run.id, b.name, faces))
-      .then((buf) => {
-        if (gen !== S.generation) return;
-        const data = decodeMesh(buf);
-        viewer.setMesh(i, data, data.faces.length / 3);
-      })
+    fetchMesh(i, b.name)
       .catch((e: unknown) => {
-        if (gen !== S.generation) return;
-        failed++;
+        if (!live()) return;
+        failed.add(i);
+        const had = viewer.bodies[i]?.mesh !== null && viewer.bodies[i]?.faces !== 0;
+        if (had) kept++;
         console.warn(`mesh ${b.name}: ${errText(e)}`);
-        viewer.setMarker(i);
+        markRow(i, `not loaded at ${levelName}: ${errText(e)}${had ? " (drawn as before)" : " (a marker)"}`);
+        viewer.setMarker(i); // only where nothing is drawn
+        if (retryable(failureStatus(e))) again(i, b.name, 0);
       })
       .finally(done);
   };
+  note();
   for (let k = 0; k < MESH_PARALLEL; k++) next();
 }
 
@@ -542,7 +682,8 @@ function show(i: number): void {
   renderTimeline();
   renderInfo();
   updateTooltip();
-  if (!S.playing) history.replaceState(null, "", `?run=${encodeURIComponent(S.run!.id)}&frame=${i}`);
+  // while playing too, paced (B-11: a link copied during play was stale)
+  if (S.run && addressDue(S.playing, lastAddress, performance.now())) writeAddress(S.run.id, i);
 }
 
 function step(d: number): void {
@@ -562,7 +703,7 @@ function play(): void {
 function pause(): void {
   S.playing = false;
   updatePlayButton();
-  if (S.run) history.replaceState(null, "", `?run=${encodeURIComponent(S.run.id)}&frame=${S.frame}`);
+  if (S.run) writeAddress(S.run.id, S.frame);
 }
 
 function updatePlayButton(): void {
@@ -598,7 +739,12 @@ function advance(now: number): void {
     S.store.prioritise(ok + 1);
     S.simTime = S.axis.time(ok);
   }
-  if (ok !== S.frame) show(ok);
+  // the frame asked for moves with playback (B-3: it stayed where play
+  // began, and the clock said "loading this frame" for good)
+  if (ok !== S.frame) {
+    S.want = ok;
+    show(ok);
+  }
   if (S.frame >= last) pause();
 }
 
@@ -609,6 +755,11 @@ function renderTimeline(): void {
   const n = ax ? ax.frames : 0;
   const frac = (i: number): number => (n > 1 ? i / (n - 1) : 0);
   $("playhead").style.left = `${frac(S.frame) * 100}%`;
+  // U-17: a second, dashed playhead where a scrub went while its frame loads
+  const wh = $("wanthead");
+  const going = !!ax && S.want !== S.frame && !(S.store?.has(S.want) ?? false);
+  wh.hidden = !going;
+  if (going) wh.style.left = `${frac(S.want) * 100}%`;
   const loaded = $("loaded");
   const ranges = S.store?.ranges() ?? [];
   // rebuilt only when the ranges change (every chunk), not every frame
@@ -622,9 +773,11 @@ function renderTimeline(): void {
   const clock = $("clock");
   if (!ax) clock.textContent = S.run ? "a scene alone: no frames" : "";
   else {
-    const loadedTxt = S.store && !S.store.complete ? `  loaded ${S.store.loaded}/${n}` : "";
-    const waitTxt = S.want !== S.frame || buffering ? "  (loading this frame ...)" : "";
-    clock.textContent = `t = ${fmtTime(ax.time(S.frame))} / ${fmtTime(ax.t1)}    frame ${S.frame} / ${n - 1}${loadedTxt}${waitTxt}`;
+    const note = clockNote({
+      frame: S.frame, want: S.want, wantLoaded: S.store?.has(S.want) ?? true, buffering: S.playing && buffering,
+      loaded: S.store?.loaded ?? n, frames: n,
+    });
+    clock.textContent = `t = ${fmtTime(ax.time(S.frame))} / ${fmtTime(ax.t1)}    frame ${S.frame} / ${n - 1}${note}`;
   }
   for (const id of ["first", "back", "play", "fwd", "last", "speed"]) $<HTMLButtonElement>(id).disabled = !ax;
 }
@@ -658,12 +811,15 @@ function renderInfo(): void {
     el.innerHTML = "<strong>No run</strong>";
     return;
   }
-  const faces = viewer.bodies.reduce((a, b) => a + b.faces, 0);
+  // what is shown, not what is hidden (B-9)
+  const shown = viewer.bodies.filter((b) => b.visible);
+  const faces = shown.reduce((a, b) => a + b.faces, 0);
   const f = viewer.current;
-  const particles = f ? f.cables.reduce((a, c) => a + c.points.length / 3, 0) : 0;
+  const cablesShown = run.cables.filter((_, j) => viewer.cableVisible[j] !== false).length;
+  const particles = f ? f.cables.reduce((a, c, j) => a + (viewer.cableVisible[j] === false ? 0 : c.points.length / 3), 0) : 0;
   el.innerHTML = `<strong>${esc(run.name)}</strong><br>
-    Bodies: ${run.bodies.length} (${faces.toLocaleString()} faces drawn${S.meshesPending ? `, ${S.meshesPending} meshes loading` : ""})<br>
-    Cables: ${run.cables.length}${particles ? ` (${particles.toLocaleString()} points)` : ""}<br>
+    ${esc(bodiesLine(run.bodies.length, shown.length, faces, S.meshesPending))}<br>
+    ${esc(cablesLine(run.cables.length, cablesShown, particles))}<br>
     Peak tension: ${run.kind === "trajectory" ? formatNewtons(run.tension.max) : "-"}<br>
     ${S.playing && fps ? `Playing: ${fps.toFixed(1)} frames drawn a second, ${renderMs.toFixed(1)} ms of script each` : ""}`;
 }
@@ -671,6 +827,9 @@ function renderInfo(): void {
 // ---- hover ---------------------------------------------------------------
 
 let mouse: { x: number; y: number } | null = null;
+// a tap's place (U-6: on a touch screen there is no hover; a tap on a cord
+// shows what hover shows, until the next tap)
+let tapped = false;
 
 function updateTooltip(): void {
   const tip = $("tooltip");
@@ -697,30 +856,77 @@ function updateTooltip(): void {
       ? `${name}<br>route as laid`
       : `${name}: ${viewer.tensionScale.isSlack(T) ? "slack" : formatNewtons(T)}<br>this cable's most now: ${formatNewtons(peakNow)}`;
   tip.hidden = false;
-  tip.style.left = `${mouse.x + 14}px`;
-  tip.style.top = `${mouse.y + 14}px`;
+  const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight);
+  tip.style.left = `${at.left}px`;
+  tip.style.top = `${at.top}px`;
 }
 
 const canvas = viewer.renderer.domElement;
-let hoverQueued = false;
-canvas.addEventListener("pointermove", (ev) => {
-  mouse = { x: ev.clientX, y: ev.clientY };
-  if (!hoverQueued) {
-    hoverQueued = true;
-    requestAnimationFrame(() => {
-      hoverQueued = false;
-      updateTooltip();
-    });
-  }
+// A touch that moves no further than this is a tap, not an orbit.
+const TAP_PIXELS = 10;
+// The 3-D view takes the keyboard's focus (U-4): Tab reaches it, its keys
+// move the camera (keys.ts)
+canvas.tabIndex = 0;
+canvas.setAttribute("aria-label", "3-D view: arrows orbit, Shift and arrows pan, + and - zoom; Space plays");
+// ... but only Tab: a mouse press on the view does not focus it, and
+// takes the focus off any control, as before the canvas was focusable.
+// Otherwise a click to orbit with the mouse would turn the arrows from
+// stepping the frame (app.spec.ts, "events on the timeline", and the
+// habit of N.1's users) to orbiting, unseen.  The gate caught it.
+canvas.addEventListener("mousedown", (ev) => {
+  ev.preventDefault(); // the default action is the focus
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 });
-canvas.addEventListener("pointerleave", () => {
+let hoverQueued = false;
+function queueTooltip(): void {
+  if (hoverQueued) return;
+  hoverQueued = true;
+  requestAnimationFrame(() => {
+    hoverQueued = false;
+    updateTooltip();
+  });
+}
+canvas.addEventListener("pointermove", (ev) => {
+  if (ev.pointerType === "touch") return; // a drag on a touch screen orbits
+  mouse = { x: ev.clientX, y: ev.clientY };
+  tapped = false;
+  queueTooltip();
+});
+canvas.addEventListener("pointerleave", (ev) => {
+  if (ev.pointerType === "touch" || tapped) return;
   mouse = null;
   updateTooltip();
 });
+// a tap (a touch that did not move): the tooltip for the cord under it
+let touchStart: { x: number; y: number; t: number } | null = null;
+canvas.addEventListener("pointerdown", (ev) => {
+  touchStart = ev.pointerType === "touch" ? { x: ev.clientX, y: ev.clientY, t: performance.now() } : null;
+});
+canvas.addEventListener("pointerup", (ev) => {
+  if (ev.pointerType !== "touch" || !touchStart) return;
+  const moved = Math.hypot(ev.clientX - touchStart.x, ev.clientY - touchStart.y);
+  touchStart = null;
+  if (moved > TAP_PIXELS) {
+    // an orbit or a pinch: the tooltip of the last tap goes
+    mouse = null;
+    tapped = false;
+    updateTooltip();
+    return;
+  }
+  mouse = { x: ev.clientX, y: ev.clientY };
+  tapped = true;
+  updateTooltip();
+});
+// the camera moved under a still pointer (B-5: the wheel, a drag's
+// damping, a key): picked again there, so the tooltip is never stale
+viewer.onCameraChange = queueTooltip;
 
 // ---- controls ------------------------------------------------------------
 
 function renderUi(): void {
+  // with no run open (its error page) the panels that describe one are
+  // not shown (U-10: empty "Bodies" and "Cables" and a "No run" box)
+  document.body.classList.toggle("no-run", S.run === null);
   renderTimeline();
   renderInfo();
 }
@@ -761,20 +967,31 @@ function setupControls(): void {
 
   $("filesRefresh").addEventListener("click", () => void refreshList());
 
-  // the timeline's keys, wherever the focus is but in a field or the file
-  // tree (whose own keys stop there: filetree.ts)
+  // One handler for the page's keys; keys.ts says who takes each: the
+  // focused control its own (B-2, U-5), the 3-D view's canvas the camera's
+  // (U-4), anything else the timeline's.
   window.addEventListener("keydown", (ev) => {
-    const t = ev.target as HTMLElement;
-    if (t instanceof HTMLInputElement && (t.type === "text" || t.type === "number" || t.type === "search")) return;
-    if (t instanceof HTMLSelectElement) return;
-    if (t instanceof Element && t.closest("#tree")) return;
-    const big = ev.shiftKey ? BIG_STEP : 1;
-    if (ev.key === "ArrowLeft") step(-big);
-    else if (ev.key === "ArrowRight") step(big);
-    else if (ev.key === "Home") step(-Infinity);
-    else if (ev.key === "End") step(Infinity);
-    else if (ev.key === " ") S.playing ? pause() : play();
-    else return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const t = ev.target instanceof HTMLElement ? ev.target : document.body;
+    const owner = keyOwner(
+      {
+        tag: t.tagName, type: t instanceof HTMLInputElement ? t.type : "",
+        inTree: !!t.closest("#tree"), editable: t.isContentEditable,
+      },
+      ev.key,
+    );
+    if (owner === "control") return;
+    if (owner === "camera") {
+      const m = cameraKey(ev.key, ev.shiftKey);
+      if (!m) return;
+      viewer.moveCamera(m);
+      ev.preventDefault();
+      return;
+    }
+    const a = timelineKey(ev.key, ev.shiftKey);
+    if (!a) return;
+    if (a.kind === "toggle") S.playing ? pause() : play();
+    else step(a.frames);
     ev.preventDefault();
   });
 }
@@ -869,8 +1086,11 @@ function setupSection(): void {
   $<HTMLInputElement>("clipOffset").addEventListener("input", (e) => changeSection({ offset: Number((e.target as HTMLInputElement).value) / 1000 }));
   $<HTMLInputElement>("clipOffsetMm").addEventListener("change", (e) => {
     const v = Number((e.target as HTMLInputElement).value);
-    if (Number.isFinite(v)) changeSection({ offset: v / 1000 });
-    else syncSection();
+    // bounded to what there is to cut (B-6: 1e9 mm was taken as typed)
+    if (Number.isFinite(v)) {
+      changeSection({ offset: clampOffset(v / 1000, viewer.sectionRange()) });
+      (e.target as HTMLInputElement).value = fmtMm(viewer.section.offset);
+    } else syncSection();
   });
   $<HTMLInputElement>("clipCarried").addEventListener("change", (e) => changeSection({ carried: (e.target as HTMLInputElement).checked }));
   $<HTMLInputElement>("clipFlip").addEventListener("change", (e) => changeSection({ flip: (e.target as HTMLInputElement).checked }));
@@ -977,12 +1197,108 @@ window.__involve = {
     const p = viewer.current?.cables[j]?.points;
     return p && 3 * k + 2 < p.length ? viewer.toClient(p[3 * k]!, p[3 * k + 1]!, p[3 * k + 2]!) : null;
   },
+  // rung N.6a: the panels, the free part of the view, the zoom's bounds,
+  // what the GPU holds, the tooltip as shown
+  layout: () => ({ narrow, panels: { ...panels }, free: freeRect(), zoom: viewer.zoomLimits }),
+  togglePanel: (id: PanelId) => (id === "files" ? $("filesToggle").click() : onToggle(id)),
+  gpu: () => viewer.gpuMemory,
+  tooltip: () => ({ hidden: $("tooltip").hidden, text: $("tooltip").textContent ?? "" }),
   setDetail: (i: number) => {
     S.detail = i;
     $<HTMLSelectElement>("detail").value = String(i);
     if (S.run) loadMeshes(S.run, S.generation);
   },
 };
+
+// ---- the panels' layout (layout.ts; rung N.6a: U-1, U-2, U-14) ---------------
+
+const PANEL_EL: Record<PanelId, string> = { files: "files", bodies: "components", controls: "controls" };
+const TOGGLE_WORDS: Record<PanelId, [string, string, string, string]> = {
+  // [open glyph, folded glyph, hide title, show title]
+  files: ["\u00ab", "\u00bb", "hide the files (to a strip)", "show the files"],
+  bodies: ["\u00ab", "\u00bb", "hide the bodies and cables (to a strip)", "show the bodies and cables"],
+  controls: ["\u00bb", "\u00ab", "hide the view controls (to a strip)", "show the view controls"],
+};
+let panels: OpenPanels = { files: true, bodies: true, controls: true };
+let narrow = false;
+
+/** The panels open or folded as `panels` says; the files panel through its
+ *  own control (filetree.ts remembers it, wide). */
+function applyPanels(): void {
+  for (const id of PANELS) {
+    const on = panels[id];
+    if (id === "files") {
+      if (files.collapsed === on) files.setCollapsed(!on);
+      continue;
+    }
+    const el = $(PANEL_EL[id]);
+    el.classList.toggle("collapsed", !on);
+    document.body.classList.toggle(`${PANEL_EL[id]}-collapsed`, !on);
+    const btn = $<HTMLButtonElement>(`${PANEL_EL[id]}Toggle`);
+    const w = TOGGLE_WORDS[id];
+    btn.textContent = on ? w[0] : w[1];
+    btn.title = on ? w[2] : w[3];
+    btn.setAttribute("aria-expanded", String(on));
+  }
+  document.body.classList.toggle("narrow", narrow);
+  document.body.classList.toggle("panel-open", PANELS.some((id) => panels[id]));
+  queueFree();
+}
+
+/** The layout for the window's width: at the start, and when a resize
+ *  crosses the narrow width (a resize within one keeps what was opened). */
+function layoutPanels(first = false): void {
+  const n = isNarrow(window.innerWidth);
+  if (!first && n === narrow) return queueFree();
+  narrow = n;
+  panels = first ? startPanels(n, !files.collapsed) : relayout(n, !files.collapsed);
+  applyPanels();
+}
+
+function onToggle(id: PanelId): void {
+  panels = togglePanel(panels, id, narrow);
+  applyPanels();
+}
+$("componentsToggle").addEventListener("click", () => onToggle("bodies"));
+$("controlsToggle").addEventListener("click", () => onToggle("controls"));
+// the files panel's button is its own (filetree.ts); its new state is
+// taken back here, and in a narrow window the others fold
+files.onToggle = (collapsed) => {
+  panels = { ...panels, files: collapsed };
+  onToggle("files");
+};
+
+/** The room the timeline takes, for the panels above it (it wraps when
+ *  narrow), and the part of the view no panel covers, for the camera
+ *  (U-2).  The info panel is left out: it is small, and its text changes
+ *  while playing (the home view would move with it). */
+let freeQueued = false;
+function queueFree(): void {
+  if (freeQueued) return;
+  freeQueued = true;
+  requestAnimationFrame(() => {
+    freeQueued = false;
+    const tl = $("timeline").getBoundingClientRect();
+    document.documentElement.style.setProperty("--tl-space", `${Math.round(window.innerHeight - tl.top + 4)}px`);
+    viewer.setFree(freeRect());
+  });
+}
+
+function freeRect(): Rect {
+  const view = $("view").getBoundingClientRect();
+  const rects: Rect[] = [];
+  for (const id of ["files", "components", "controls", "timeline"]) {
+    const el = $(id);
+    if (el.hidden || getComputedStyle(el).display === "none") continue;
+    const r = el.getBoundingClientRect();
+    rects.push({ x: r.left - view.left, y: r.top - view.top, w: r.width, h: r.height });
+  }
+  return largestFree(view.width, view.height, rects);
+}
+
+window.addEventListener("resize", () => layoutPanels());
+const panelSizes = new ResizeObserver(() => queueFree());
+for (const id of ["files", "components", "controls", "timeline"]) panelSizes.observe($(id));
 
 // ---- start -----------------------------------------------------------------
 
@@ -998,11 +1314,23 @@ async function start(): Promise<void> {
     return;
   }
   files.setList(roots, S.runs, true);
-  const p = new URLSearchParams(location.search);
-  const want = p.get("run");
-  const id = want ?? S.runs.find((r) => r.kind === "trajectory" && !r.error && r.frames > 1)?.id ?? S.runs[0]?.id;
-  if (id) await openRun(id, Number(p.get("frame") ?? 0));
-  else status("no runs under the server's roots");
+  layoutPanels(true);
+  // the address's frame read as a whole frame, anything garbled as 0 (B-1)
+  const a = readAddress(location.search);
+  const id = a.run ?? S.runs.find((r) => r.kind === "trajectory" && !r.error && r.frames > 1)?.id ?? S.runs[0]?.id;
+  if (id) await openRun(id, a.frame, "start");
+  else status(emptyRootText(roots)); // U-12: which roots, and what to put there
 }
+
+// Back and Forward move between the runs opened (U-7, U-19): the address
+// the browser went to is opened, or its frame shown if it is the same run.
+window.addEventListener("popstate", () => {
+  const a = readAddress(location.search);
+  if (a.run === null) return;
+  if (a.run === S.run?.id && S.error === null) {
+    pause();
+    seek(a.frame);
+  } else void openRun(a.run, a.frame, "history");
+});
 
 void start();

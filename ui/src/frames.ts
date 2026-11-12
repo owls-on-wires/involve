@@ -17,10 +17,21 @@
 // beside its frames and the two arrive together, so a frame is never shown
 // without them.  A turns request that fails leaves its frames drawn through
 // their points (the message kept in `turnsError`), never unshown.
+//
+// A chunk that fails because the server could not be reached or was busy
+// (no answer, a 502, 503, 504 or 429: retry.ts) is asked for again after
+// a delay that doubles, for as long as the run is open; one the server
+// refused (a 4xx, a 500) is not - a broken file stays broken - and a scrub
+// there asks again.  Before rung N.6a no failed chunk was asked again, so
+// a server stopped and started under a streaming run left a gap in the
+// timeline and its red message for good (REPORT.md, the checker's B-12).
+// `error` holds the last failure while any chunk is still failing; it is
+// cleared when the last of them comes in.
 
 import { decodeChunk, type Frame } from "./decode";
 import { getBinary, framesUrl, getJson, turnsUrl } from "./api";
 import { parseTurns, type CordTurns } from "./rope";
+import { failureStatus, retryDelay, retryable } from "./retry";
 
 // Chunks in flight at once: two keep the connection busy while one decodes,
 // without letting a scrub's chunk queue behind many others.
@@ -35,6 +46,11 @@ export class FrameStore {
   private readonly abort = new AbortController();
   loaded = 0;
   error: string | null = null;
+  // the chunks whose last fetch failed and are asked again, and how many
+  // times each has; and every chunk whose last fetch failed
+  private readonly failing = new Map<number, number>();
+  private readonly failed = new Set<number>();
+  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   onChange: () => void = () => {};
 
   turnsError: string | null = null;
@@ -105,6 +121,21 @@ export class FrameStore {
   dispose(): void {
     this.abort.abort();
     this.order.length = 0;
+    for (const h of this.timers) clearTimeout(h);
+    this.timers.clear();
+  }
+
+  /** Whether the last fetch of the chunk holding frame i failed (the
+   *  first frame's wait gives up on its own chunk's failure, not on
+   *  another's). */
+  failedAt(i: number): boolean {
+    return this.failed.has(Math.floor(i / this.chunkFrames));
+  }
+
+  /** Chunks waiting to be asked again after a failure the server may get
+   *  over (for the tests and the clock). */
+  get retrying(): number {
+    return this.failing.size;
   }
 
   private pump(): void {
@@ -130,13 +161,27 @@ export class FrameStore {
         .then(([buf, tt]) => {
           this.add(buf, tt);
           this.chunkState[c] = 2;
+          this.failed.delete(c);
+          if (this.failing.delete(c) && this.failing.size === 0) this.error = null;
         })
         .catch((e: unknown) => {
           if (this.abort.signal.aborted) return;
           this.chunkState[c] = 0;
+          this.failed.add(c);
           this.error = `frames ${start}..${start + count - 1}: ${e instanceof Error ? e.message : String(e)}`;
-          // not retried in a loop: a broken file stays broken; the
-          // message is shown, and a scrub there asks again
+          // a refusal is not asked again in a loop: a broken file stays
+          // broken; the message is shown, and a scrub there asks again.  A
+          // server away or busy is (B-12)
+          if (!retryable(failureStatus(e))) return;
+          const n = this.failing.get(c) ?? 0;
+          this.failing.set(c, n + 1);
+          const h = setTimeout(() => {
+            this.timers.delete(h);
+            if (this.abort.signal.aborted || this.chunkState[c] !== 0) return;
+            if (!this.order.includes(c)) this.order.push(c);
+            this.pump();
+          }, retryDelay(n));
+          this.timers.add(h);
         })
         .finally(() => {
           this.inFlight--;

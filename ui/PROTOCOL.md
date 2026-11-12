@@ -209,8 +209,9 @@ random access.
 `crates/viewer/src/frames.rs` holds the encoder (`encode_chunk`) and
 `ui/src/decode.ts` the app's decoder; `decode.test.ts` builds chunks byte
 for byte as the encoder does, `ui/e2e/server.spec.ts` decodes the
-server's chunks with its own reader and compares them to the run's
-`trajectory.npz`, read directly, to float32, and
+server's chunks with the app's decoder (`decode.ts`) and compares them to
+the run's `trajectory.npz`, read by the suite's own npz reader, to
+float32, and
 `crates/viewer/tests/v_reference.rs` holds 150 responses byte for byte.
 
 Streaming a finished run: fetch `chunk_frames` at a time from 0 (or from the
