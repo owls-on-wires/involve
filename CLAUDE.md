@@ -93,10 +93,13 @@ never panics (`STABILITY.md`). A new reader gets a fuzz target and a line in
   `code` on the PATH), opened on this folder; not the `workspace-local`
   container, whose code-server also runs here. The extension is installed
   with `code --install-extension vscode/involve-viewer.vsix` after `npm run
-  package` in `vscode/` (then reload the window); `.vscode/settings.json`
-  opens `.isim` and `.iscene` in it, and the extension finds this
-  checkout's `target/release/involve` on its own (the nix-glibc binary runs
-  natively; only a container needs the static build).
+  package` in `vscode/` (then reload the window). The owner's user settings
+  (`~/.config/Code/User/settings.json`, `workbench.editorAssociations`)
+  open `.isim` and `.iscene` in it beside Serenity's types; not a
+  `.vscode/settings.json` here, since a workspace-level object replaces the
+  user's and would hide Serenity. The extension finds this checkout's
+  `target/release/involve` on its own (the nix-glibc binary runs natively;
+  only a container needs the static build).
 - `warp-lang` is pinned below 1.12 in `requirements.txt`: later wheels are
   built on CUDA 13 and refuse the 12.8 driver on this machine.
 
