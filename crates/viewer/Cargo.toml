@@ -45,5 +45,9 @@ tiny_http = "=0.12.0"
 include_dir = "=0.7.4"
 
 [dev-dependencies]
+# A chained run's trajectory.npz written by the run's own writer
+# (`tests/chain.rs`, rung M.4b): the test runs the scene, so no run's
+# files are committed beside it.
+involve-output.workspace = true
 # Where the reference set is (rung V.0: one helper for every test).
 involve-testkit.workspace = true

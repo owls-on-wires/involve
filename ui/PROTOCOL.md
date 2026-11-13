@@ -54,7 +54,7 @@ listed.
 | Request | Answer |
 |---|---|
 | `GET /api/runs` | `{roots, runs: [{id, name, kind: "trajectory" \| "scene", root, path, scene, frames, t0, t1, duration, output_rate, scenario_duration, bodies, cables, has_events, events}]}` - a broken file is listed with `error`; the roots are walked again for every request, so asking again is a refresh |
-| `GET /api/run?run=ID` | the scene summary (below) |
+| `GET /api/run?run=ID[&chain=1]` | the scene summary (below). `chain=1` (rung M.4b, an addition within protocol 1) adds a last field to each body, `parent`: the body its joint is on (the scene's `bodies[].parent`, a serial joint), or null for the world. `chain` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `chain=0`, the answer is byte for byte what it was. Bounded as the plain answer is (the scene's bodies, at most the scene format's) |
 | `GET /api/frames?run=ID&start=I&count=N` | a frame chunk (`IVF1`, below), frames I .. I+N-1, clamped to the run; N defaults to the summary's `chunk_frames` and is capped at 16 MB of records; 416 if I is past the end; 404 for a scene alone |
 | `GET /api/mesh?run=ID&body=NAME&faces=B` | the body's mesh (`IVM1`, below) at no more than B faces (default `display_faces`, 50 000; `0` = as written), header `X-Involve-Faces` |
 | `GET /api/events?run=ID[&cords=1]` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv. `cords=1` (rung M.4a, an addition within protocol 1) adds a last field to each event, `cord`: the tendon cord its `where` names (the first of `where`'s parts that is one of the scene's `tendons.cables`), or null. A tendon run's cords are not the scene's top-level `cables`, so its events' `cable` is null and the cord was left in `where` for the app to find; `cable` keeps that meaning. `cords` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `cords=0`, the answer is byte for byte what it was. Bounded as the plain answer is (events.csv at most 64 MiB) |
@@ -99,7 +99,8 @@ what a reload keeps lives in the browser's sessionStorage.
   bodies: [{index, name, kind, colour, material,
             position, quaternion,              # the scene's initial pose of the body frame (x y z w)
             com,                               # the com in the body frame (from frame 0; see below)
-            axis, mesh: {url, faces, display_faces} | {error} | null}],
+            axis, mesh: {url, faces, display_faces} | {error} | null,
+            parent?}],                         # chain=1 only: the parent's name, or null (rung M.4b)
   cables: [{index, name, diameter, route,      # route: the polyline as laid (a scene alone; below), else null
             start, end, points,                # particle range in the trajectory, its count
             break_load, safety_factor, tension_max}],
@@ -136,6 +137,27 @@ frame) is at `X + R(Q) (v - com)`. The summary's `com` is derived from frame 0
 (`X0 = position + R(q0) com`), so it is the solver's own com however the
 scene declared it. For a scene alone, place the mesh at `position`,
 `quaternion`.
+
+**Serial joints** (rung M.4b). A body may name a `parent`, the body its
+joint is on. A frame's `X` and `Q` are still each body's pose in the
+world (the solver composes a child's with its parents'), so the app
+places a chained body's mesh by the same rule and composes nothing; its
+`angle` is the joint's own, relative to its parent. One correction to
+the summary comes with it, as N.4's came with the cords: frame 0 is the
+pose at the coordinates a run starts from, so a body of a chain whose
+parent (or itself) starts moved, a drive's table not 0 at t = 0, is not
+at its scene `position` and `quaternion` there, and the com worked out
+from frame 0 as above would be wrong (154 mm on
+`tests/chain/moved_start.json`'s carriage), and the mesh misplaced with
+it. For a body of a chain (one that names a parent or is one) in a
+tendon run the summary's `com` is the tendon mode's own: the scene's
+`com`, or the origin when it gives none. No run of the 150 frozen
+responses has a parent, so none of them moves
+(`crates/viewer/tests/chain.rs` places each body of a moved chain on its
+parent to 1e-9 m with it). A body on the world that carries nothing
+keeps protocol 1's rule, and so its place is off in the same way when its
+own drive starts away from 0; changing that would move frozen responses,
+so it is left for the owner's ruling.
 
 ### The cords' nodes (`/api/nodes`, rung N.4)
 

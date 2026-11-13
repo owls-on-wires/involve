@@ -586,6 +586,7 @@ dependencies = [
  "involve-container",
  "involve-design",
  "involve-geom",
+ "involve-output",
  "involve-scene",
  "involve-tendon",
  "involve-testkit",

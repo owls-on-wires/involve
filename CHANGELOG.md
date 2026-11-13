@@ -187,6 +187,14 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   verifier's fault 4): the shortest decimal that reads back (`1e-12`,
   not `9.9999999999999998e-13`), in the text and `docs/limits.md`, and
   the key column as wide as the longest key.
+- **A body's parent in `/api/run`, and a chained body's com** (rung
+  M.4b). `/api/run?chain=1` adds each body's `parent` (a name, or null
+  for the world) as its last field; without it the answer is byte for
+  byte what it was. For a body of a chain in a tendon run the summary's
+  `com` is the scene's (the tendon mode's), no longer worked out from
+  frame 0 as if the body were at its scene pose there: a chain whose
+  drives start away from 0 had its meshes drawn off their joints (154 mm
+  on `tests/chain/moved_start.json`'s carriage).
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

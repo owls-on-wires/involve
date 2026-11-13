@@ -5,7 +5,8 @@
 //!
 //! ```text
 //! GET /api/runs                          every run under the roots
-//! GET /api/run?run=ID                    one run's scene summary and time axis
+//! GET /api/run?run=ID                    one run's scene summary and time axis; &chain=1
+//!                                        adds each body's parent (rung M.4b)
 //! GET /api/frames?run=ID&start=I&count=N a chunk of frames (binary, IVF1)
 //! GET /api/mesh?run=ID&body=NAME&faces=B a body's mesh (binary, IVM1)
 //! GET /api/events?run=ID                 events.csv as JSON; &cords=1 adds each event's
@@ -527,7 +528,10 @@ impl App {
         let r = match path {
             "/api/runs" => Ok(self.runs()),
             "/api/status" => Ok(self.status()),
-            "/api/run" => self.with_run(&q, &[], |s, run, _| s.run_summary(&run)),
+            "/api/run" => self.with_run(&q, &[("chain", Some(0))], |s, run, ints| {
+                let chain = ints[0].as_ref().is_some_and(|v| as_count(v) > 0);
+                s.run_summary(&run, chain)
+            }),
             "/api/frames" => self.with_run(
                 &q,
                 &[("start", Some(0)), ("count", None)],
@@ -949,7 +953,10 @@ impl App {
         )
     }
 
-    /// `/api/run`: the scene summary (PROTOCOL.md).
+    /// `/api/run`: the scene summary (PROTOCOL.md).  `chain` (rung M.4b,
+    /// `&chain=1`, read as `bends` is) adds each body's `parent` as its last
+    /// field, the body its joint is on (a name) or null for the world;
+    /// without it the answer is byte for byte what it was.
     #[expect(
         clippy::many_single_char_names,
         reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
@@ -970,7 +977,7 @@ impl App {
         clippy::cast_possible_truncation,
         reason = "counts and indices written into an event or a reply: far below i64::MAX"
     )]
-    fn run_summary(&self, r: &Run) -> R<Reply> {
+    fn run_summary(&self, r: &Run, chain: bool) -> R<Reply> {
         let Some(sc) = self.scene_of(r)? else {
             return Err(Stop(Reply::detail(
                 404,
@@ -1013,6 +1020,16 @@ impl App {
             Some(v) if !v.is_empty() => Some(v.field("X")?.f32()[..3 * v.nb].to_vec()),
             _ => None,
         };
+        // the bodies of a chain (rung M.4b): each that names a parent or
+        // carries one (below, the com)
+        let chained = |b: &involve_scene::Body| {
+            b.parent.is_some()
+                || sc
+                    .bodies
+                    .iter()
+                    .any(|o| o.parent.as_deref() == Some(b.name.as_str()))
+        };
+        let tendon = crate::lay::is_tendon(&sc);
         let mut bodies = Vec::new();
         for (i, b) in sc.bodies.iter().enumerate() {
             let bd = doc_bodies.get(i).cloned().unwrap_or(Json::Null);
@@ -1060,7 +1077,27 @@ impl App {
             // frame.  The com in that frame, from frame 0 (X0 = position +
             // R com, the solver's own start): the app places the mesh at
             // X - R(Q) com.
+            //
+            // Not for a body of a chain in the tendon mode (rung M.4b): frame
+            // 0 is the pose at the coordinates the run starts from, so a
+            // body whose parent starts moved (a drive's table not 0 at t =
+            // 0) is not at its scene `position` and `quaternion` there, and
+            // the com worked out as if it were is wrong (and with it the
+            // mesh's place and a chained slide's travel).  The tendon mode's
+            // com is the scene's, or the body frame's origin when left out
+            // (`involve_tendon::model`), so that is the answer.  A parent is
+            // included, since its pose is what its child's coordinate is
+            // read against.  No body in the 150 frozen responses has a
+            // parent or carries one, so none of them moves (PROTOCOL.md
+            // records the correction).
             let com = match &x0 {
+                Some(_) if tendon && chained(b) => Json::Array(
+                    b.com
+                        .unwrap_or([0.0; 3])
+                        .iter()
+                        .map(|&x| Json::Float(x))
+                        .collect(),
+                ),
                 Some(x0) => {
                     let pos = match field("position") {
                         Json::Array(a) => a
@@ -1090,7 +1127,7 @@ impl App {
                 .iter()
                 .find(|(k, _)| *k == kind)
                 .map_or("", |(_, c)| c);
-            bodies.push(Json::Object(vec![
+            let mut body = vec![
                 ("index".into(), Json::Int(i as i64)),
                 ("name".into(), field("name")),
                 ("kind".into(), field("kind")),
@@ -1101,7 +1138,16 @@ impl App {
                 ("com".into(), com),
                 ("axis".into(), field("axis")),
                 ("mesh".into(), mesh),
-            ]));
+            ];
+            if chain {
+                body.push((
+                    "parent".into(),
+                    b.parent
+                        .as_ref()
+                        .map_or(Json::Null, |p| Json::Str(p.clone())),
+                ));
+            }
+            bodies.push(Json::Object(body));
         }
         // the particle cables (by name, the last of a name winning, as a
         // dict does) and the tendon mode's cords (format v3: in
