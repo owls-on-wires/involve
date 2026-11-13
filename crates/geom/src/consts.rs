@@ -103,8 +103,9 @@ pub const SINGULAR_PIVOT: f64 = 1e-13;
 pub const NODE_DRAG: f64 = 1e-7;
 
 /// Rows: Newton's residual at the halving's floor is accepted when every
-/// row is within this many times the change one double of every unknown
-/// makes in it (`involve_tendon::linalg::at_float_floor`; rung M.4a, Involve's
+/// row is within this many times the change one double of every quantity
+/// it depends on makes in it, the unknowns and (rung M.4b) the body
+/// positions (`involve_tendon::linalg::at_float_floor`; rung M.4a, Involve's
 /// own, not the Python's).  Why: N.0's counterweight pushed at 0.7 s stood
 /// on the nearest double to a node's root for 30 iterations at h = 3.9e-7
 /// s, 1.54e-8 N against `NEWTON_TOL`'s 1e-8, and the run stopped; one

@@ -108,9 +108,14 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   a slack cord as the counterweight fell back onto it, Newton stood on
   the nearest double to the sheave node's root, 1.54e-8 N from it, and
   no smaller step could do better. At the smallest step the halving
-  allows, a residual within four doubles' reach of every unknown is now
-  accepted; summary.md and the run's line say how many steps were. No
-  run that finished before changes by a byte.
+  allows, a residual at float64's resolution (every row within four
+  times one double's reach of every quantity it depends on: the
+  unknowns, and from rung M.4b the body positions, so the same scene
+  900 m from the origin runs too) is now accepted; summary.md and the
+  run's line say how many steps were. This covers a residual float64
+  cannot resolve further, not every step that does not converge (the
+  push 40 ms earlier still stops a step later, its residual 1e10 times
+  its reach). No run that finished before changes by a byte.
 - **A cord come off its wrap drawn straight; what the line does not draw
   stated** (rung M.4a). A cord come off a wrap (the run's
   `route_unwrap`) is drawn as one straight line past the wrap instead of

@@ -346,3 +346,49 @@ fn the_counterweight_pushed_at_0_7_s_runs_to_its_end() {
         assert!((t - mw * g).abs() < 1e-6, "{t}");
     }
 }
+
+/// The same scene 900 m from the origin in x (M.4a's verifier's fault 1, its
+/// `probe_cw/runs/t0.700_EA6000_d0.005_o900`; within LENGTH's 1000 m).  Before rung M.4b it
+/// stopped at t = 0.751745 s with a residual of 4.9e-7 N: a cord's length is a difference of
+/// world points, which resolve to ulp(900 m) = 1.1e-13 m there, and that times the damped cord's
+/// stiffness is the row's floor, which the unknowns' reach alone (1.8e-12 N) refused.  With the
+/// positions' reach counted it runs to its end, at the analytic state of the scene at the origin.
+#[test]
+fn the_counterweight_900_m_out_runs_to_its_end() {
+    let text = COUNTERWEIGHT
+        .replace(
+            r#""position": [0.0, 0.0, 0.0]"#,
+            r#""position": [900.0, 0.0, 0.0]"#,
+        )
+        .replace(
+            r#""position": [-0.04, 0.0, 0.2]"#,
+            r#""position": [899.96, 0.0, 0.2]"#,
+        )
+        .replace(
+            r#""position": [0.04, 0.0, 0.22]"#,
+            r#""position": [900.04, 0.0, 0.22]"#,
+        );
+    assert_eq!(text.matches(r#""position": [9"#).count(), 2);
+    assert_eq!(text.matches(r#""position": [8"#).count(), 1);
+    let sc = Scene::parse(&text, None).unwrap();
+    let r = run(&sc, None, None).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
+    let c = r.solver.counters;
+    assert!(c.at_floor >= 1, "{c:?}");
+    let (mc, mw, g) = (0.628, 0.471, 9.81);
+    let push = 2.0 * (mc - mw) * g;
+    let each = (push - (mc - mw) * g) / 2.0;
+    let last = r.frames.last().unwrap();
+    assert!((last.t - 2.7).abs() < 1e-9, "{}", last.t);
+    assert!(
+        last.stop_force[0].abs() < 1e-9,
+        "the buffer {:?}",
+        last.stop_force
+    );
+    for f in &last.stop_force[1..] {
+        assert!((f - each).abs() < 1e-6, "a top stop {f}, expected {each}");
+    }
+    for t in &last.tension {
+        assert!((t - mw * g).abs() < 1e-6, "{t}");
+    }
+}

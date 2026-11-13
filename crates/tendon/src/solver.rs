@@ -44,7 +44,7 @@
 //! design record of INVOLVE-GOAL.md (rungs T.1, T.2, 5.2) and at its
 //! constant in `involve_geom::consts`.
 
-use involve_geom::consts::{GAP_HOLD, HALVINGS, NODE_DRAG};
+use involve_geom::consts::{FLOOR_ULPS, GAP_HOLD, HALVINGS, NODE_DRAG};
 use involve_geom::num::{V3, add, dot, matvec, norm, pairwise_sum, scale, sub};
 use involve_geom::pose::Pose;
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
@@ -188,9 +188,10 @@ pub struct Counters {
     /// Newton directions found by the least-norm solve (`SINGULAR_PIVOT`).
     pub least_norm: usize,
     /// Steps at the smallest step the halving allows accepted at float64's
-    /// floor ([`crate::linalg::at_float_floor`]; rung M.4a): Newton could
-    /// not bring the residual under `newton_tol`, but no row could be
-    /// brought nearer zero by moving any unknown one representable double.
+    /// floor ([`crate::linalg::at_float_floor`]; rung M.4a, the positions'
+    /// part M.4b): Newton could not bring the residual under `newton_tol`,
+    /// but every row was within `FLOOR_ULPS` times one double's reach of
+    /// every quantity it depends on (the unknowns and the body positions).
     /// Zero on every run that never reaches the halving's floor, which is
     /// every golden run.
     pub at_floor: usize,
@@ -1143,20 +1144,23 @@ impl Solver {
                 al *= 0.5;
             }
             let Some((rn, jn, evn)) = trial else {
-                return Ok(self.floor_accept(&r, &jm, &x).then_some((ev, ctx)));
+                let ok = self.floor_accept(&r, &jm, &x, &ev, &ctx);
+                return Ok(ok.then_some((ev, ctx)));
             };
             x = xn;
             r = rn;
             jm = jn;
             ev = evn;
         }
-        Ok(self.floor_accept(&r, &jm, &x).then_some((ev, ctx)))
+        let ok = self.floor_accept(&r, &jm, &x, &ev, &ctx);
+        Ok(ok.then_some((ev, ctx)))
     }
 
     /// Whether a Newton that did not reach `newton_tol` is accepted all
     /// the same (rung M.4a): only at the halving's floor (`floor_ok`), and
     /// only when its residual is at float64's floor
-    /// ([`crate::linalg::at_float_floor`]); counted when it is.
+    /// ([`crate::linalg::at_float_floor`], the body positions' reach from
+    /// [`Solver::fixed_reach`]); counted when it is.
     ///
     /// Why (N.0's finding 4, the counterweight pushed at 0.7 s): the car
     /// lands on its buffer on a slack cord while the counterweight, falling
@@ -1171,12 +1175,109 @@ impl Solver {
     /// the run stopped.  Accepted only where the run would otherwise stop,
     /// so no step any run commits today is decided differently: the golden
     /// digests hold.
-    fn floor_accept(&mut self, r: &[f64], jm: &[f64], x: &[f64]) -> bool {
-        let ok = self.floor_ok && crate::linalg::at_float_floor(jm, r, x);
+    fn floor_accept(&mut self, r: &[f64], jm: &[f64], x: &[f64], ev: &Eval, ctx: &Ctx) -> bool {
+        if !self.floor_ok {
+            return false;
+        }
+        let fixed = self.fixed_reach(ev, ctx, r.len());
+        let ok = crate::linalg::at_float_floor(jm, r, x, &fixed);
         if ok {
             self.counters.at_floor += 1;
         }
         ok
+    }
+
+    /// Each row's reach from the body positions (rung M.4b, M.4a's
+    /// verifier's fault 1): how far one double of the world coordinates a
+    /// row is computed from could move it, for
+    /// [`crate::linalg::at_float_floor`].  A segment's straight part is the
+    /// distance between two world points, so its length resolves to no
+    /// finer than `ulp` of each end's largest coordinate, `dl`; its tension
+    /// moves `kk dl` with it (`kk = EA (1 + beta / h) / L0` while taut), and
+    /// a row by that times its own weight on the tension: `|G_ji|` on a
+    /// coordinate's momentum row (Q holds `-P G`), `1 + e^(mu theta)` on
+    /// each of a node's two segments (its row holds `P[k-1] - e P[k]` and
+    /// `P[k] - e P[k-1]`).  A slack segment within `FLOOR_ULPS` doubles of
+    /// its length of going taut (its strain and its damped strain both over
+    /// minus that) is not resolved slack: it has the taut one's reach, and
+    /// a node with both segments slack, whose row (`ds / gam`: it holds)
+    /// jumps to the sliding law's (`cd ds` at a tension of 0, `cd =
+    /// NODE_DRAG / h`) where a segment goes taut, has that jump, `|ds| |1 /
+    /// gam - cd|`, as its reach.  That is M.4a's verifier's scene moved 900
+    /// m: Newton went round between the car's segment taut at 3.5e-6 N and
+    /// slack at `EA (eps + beta eps')` = -1.5e-9 N, 1.5e-14 m of `s` apart,
+    /// against a tension reach of 5.4e-5 N; the node row read `ds / gam` =
+    /// 4.9e-7 N on the slack side.  A stop's gap
+    /// row, `(g - g_ref) / gam`, moves one double of each face's world
+    /// point over `gam`.  The friction rows read velocities and forces, not
+    /// positions: 0.  Far from the origin is where this counts (ulp(900 m)
+    /// = 1.1e-13 m against ulp(0.3 m) = 5.6e-17 m).
+    fn fixed_reach(&self, ev: &Eval, ctx: &Ctx, n: usize) -> Vec<f64> {
+        let md = &self.model;
+        let (nq, ns) = (md.nq(), md.ns);
+        let nf = ctx.free.len();
+        let h = ctx.h;
+        let cd = NODE_DRAG / h;
+        let far = |p: V3| crate::linalg::ulp(p[0].abs().max(p[1].abs()).max(p[2].abs()));
+        let mut out = zeros(n);
+        for (ci, c) in md.cables.iter().enumerate() {
+            let (gc, sg) = (&ev.geo[ci], &ev.segs[ci]);
+            // each segment's length's resolution from its straight part's ends, and its tension's
+            let mut dl = zeros(c.k);
+            for sp in &gc.spans {
+                dl[sp.j] += far(sp.a) + far(sp.b);
+            }
+            let kk: Vec<f64> = (0..c.k)
+                .map(|j| c.ea * (1.0 + c.beta / h) / sg.l0[j])
+                .collect();
+            // a slack segment within FLOOR_ULPS doubles of its length of going taut
+            let near_taut = |j: usize| {
+                let e = sg.eps[j];
+                let raw = c.ea * (e + c.beta * (e - self.eps_prev[ci][j]) / h);
+                sg.p[j] <= 0.0
+                    && e > -FLOOR_ULPS * dl[j] / sg.l0[j]
+                    && raw > -FLOOR_ULPS * kk[j] * dl[j]
+            };
+            let dp: Vec<f64> = (0..c.k)
+                .map(|j| {
+                    if sg.p[j] > 0.0 || near_taut(j) {
+                        kk[j] * dl[j]
+                    } else {
+                        0.0
+                    }
+                })
+                .collect();
+            for (a, &i) in ctx.free.iter().enumerate() {
+                for (j, d) in dp.iter().enumerate() {
+                    out[a] += gc.g[j * nq + i].abs() * d;
+                }
+            }
+            for k in 1..c.k {
+                let i = c.sidx[k - 1];
+                if sg.p[k - 1] <= 0.0 && sg.p[k] <= 0.0 {
+                    if near_taut(k - 1) || near_taut(k) {
+                        let gam = sg.l0[k - 1].min(sg.l0[k]) / c.ea;
+                        out[nf + i] += (ev.s1[i] - self.s[i]).abs() * (1.0 / gam - cd).abs();
+                    }
+                    continue;
+                }
+                let e = (c.mu[k] * gc.theta[k]).exp();
+                out[nf + i] += (1.0 + e) * (dp[k - 1] + dp[k]);
+            }
+        }
+        let mmax =
+            md.m.iter()
+                .copied()
+                .fold(f64::NEG_INFINITY, f64::max)
+                .max(1e-12);
+        let gam = h * h / mmax;
+        for (i, st) in md.stops.iter().enumerate() {
+            if ev.g[i] - ctx.gref[i] < gam * ev.lam[i] {
+                let (pa, pb) = (&ev.poses[st.a], &ev.poses[st.b]);
+                out[nf + ns + i] = (far(pa.point(st.pa)) + far(pb.point(st.pb))) / gam;
+            }
+        }
+        out
     }
 
     /// One step of h, halved on a Newton failure (`step`).
