@@ -201,11 +201,23 @@ pub struct EventsError(pub String);
 
 /// `read_events`: the rows of events.csv as the `/api/events` list.
 ///
+/// `cords` (rung M.4a, `/api/events?cords=1`): the scene's tendon cords'
+/// names.  Given, each event gains a last field, `cord`: the first part of
+/// `where` that names one of them, or null.  A tendon run's cords are not
+/// the scene's top-level `cables`, so its events' `cable` is null (the
+/// Python server's answer, kept byte for byte without the parameter) and
+/// the cord's name was left in `where` for the app to find.
+///
 /// # Errors
 ///
 /// A row that does not read as events.csv (the row and the field named;
 /// rows are counted with the header as row 1).
-pub fn read_events(text: &str, cables: &[String], bodies: &[String]) -> Result<Json, EventsError> {
+pub fn read_events(
+    text: &str,
+    cables: &[String],
+    bodies: &[String],
+    cords: Option<&[String]>,
+) -> Result<Json, EventsError> {
     let rows = csv_rows(text);
     let mut it = rows.into_iter();
     let Some(header) = it.next() else {
@@ -261,14 +273,23 @@ pub fn read_events(text: &str, cables: &[String], bodies: &[String]) -> Result<J
                 body = Json::Str(part.into());
             }
         }
-        out.push(Json::Object(vec![
+        let cord = cords.map(|names| {
+            wh.split('/')
+                .find(|p| !p.is_empty() && names.iter().any(|c| c == p))
+                .map_or(Json::Null, |p| Json::Str(p.into()))
+        });
+        let mut ev = vec![
             ("t".into(), Json::Float(t)),
             ("kind".into(), Json::Str(kind.into())),
             ("cable".into(), cable),
             ("body".into(), body),
             ("where".into(), Json::Str(wh)),
             ("values".into(), Json::Object(values)),
-        ]));
+        ];
+        if let Some(cord) = cord {
+            ev.push(("cord".into(), cord));
+        }
+        out.push(Json::Object(ev));
     }
     Ok(Json::Array(out))
 }
@@ -294,7 +315,7 @@ mod tests {
     #[test]
     fn values_as_python() {
         let csv = "time,kind,where,value\n0.25,route_through_body,tether/A,depth=inf seg=3 f=1.5 n=1_0 x=a=b q=nan\n";
-        let ev = read_events(csv, &["tether".into()], &["A".into()]).unwrap();
+        let ev = read_events(csv, &["tether".into()], &["A".into()], None).unwrap();
         let s = involve_scene::json::dumps(&ev, &involve_scene::json::DumpOptions::compact());
         assert_eq!(
             s,
@@ -326,8 +347,58 @@ mod tests {
             ("time,kind,where,value\n0.1\n", "row 2: no `kind` field"),
         ];
         for (csv, says) in cases {
-            let e = read_events(csv, &[], &[]).expect_err(csv);
+            let e = read_events(csv, &[], &[], None).expect_err(csv);
             assert!(e.0.contains(says), "{:?} does not say {says:?}", e.0);
         }
+    }
+
+    /// Rung M.4a: `cords` adds each event's tendon cord as the last field,
+    /// found among `where`'s parts; the fields before it are the answer
+    /// without it, byte for byte.
+    #[test]
+    fn a_tendon_events_cord_is_named() {
+        let csv = "time,kind,where,value
+\
+                   0.5,route_through_body,fold/Plate,segment=0 depth=inf
+\
+                   0.6,joint_past_stop,/Car,gap=-1e-06
+\
+                   0.7,cable_overload,ghost/Plate,segment=1
+";
+        let bodies = ["Plate".to_string(), "Car".into()];
+        let cords = ["fold".to_string()];
+        let opts = involve_scene::json::DumpOptions::compact();
+        let plain =
+            involve_scene::json::dumps(&read_events(csv, &[], &bodies, None).unwrap(), &opts);
+        let with = read_events(csv, &[], &bodies, Some(&cords)).unwrap();
+        let Json::Array(evs) = &with else {
+            panic!("{with:?}")
+        };
+        let cord: Vec<Json> = evs
+            .iter()
+            .map(|e| match e {
+                Json::Object(kv) => {
+                    assert_eq!(kv.last().map(|(k, _)| k.as_str()), Some("cord"));
+                    assert_eq!(kv[2], ("cable".into(), Json::Null), "cable stays as it was");
+                    kv.last().unwrap().1.clone()
+                }
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            cord,
+            [Json::Str("fold".into()), Json::Null, Json::Null],
+            "a cord the scene has; none; a name that is not the scene's"
+        );
+        // without the cord fields, the answer with them is the answer without
+        let stripped = Json::Array(
+            evs.iter()
+                .map(|e| match e {
+                    Json::Object(kv) => Json::Object(kv[..kv.len() - 1].to_vec()),
+                    other => other.clone(),
+                })
+                .collect(),
+        );
+        assert_eq!(involve_scene::json::dumps(&stripped, &opts), plain);
     }
 }

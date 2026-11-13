@@ -30,6 +30,14 @@ describe("eventMark: what an event names (M.2)", () => {
     expect(eventMark(ev("route_unwrap", "unwrap/Post", { node: 1, wrap_deg: -0.19, inside: "False" }, null, "Post"), NAMES)).toEqual({ body: null, cable: 2, segment: null, node: 1, point: null });
     expect(eventMark(ev("route_fold", "fold/Plate", { node: 1, in_deg: 0, out_deg: 90 }, null, "Plate"), NAMES)).toEqual({ body: null, cable: 3, segment: null, node: 1, point: null });
   });
+  it("the server's cord (cords=1, M.4a) names the cord even where `where` reads otherwise", () => {
+    // a cord named in `cord` is taken before `where`'s parts: here `where` names another cord
+    // first, and only `cord` says which the event is on
+    const e: RunEvent = { ...ev("route_fold", "through/fold/Plate", { node: 1 }, null, "Plate"), cord: "fold" };
+    expect(eventMark(e, NAMES)).toEqual({ body: null, cable: 3, segment: null, node: 1, point: null });
+    // null (no cord named) falls back to `where`'s parts, as before
+    expect(eventMark({ ...ev("cable_overload", "strong", { segment: 0 }), cord: null }, NAMES)!.cable).toBe(0);
+  });
   it("a body alone (a stop, a guide off its mesh)", () => {
     expect(eventMark(ev("joint_past_stop", "B", { stop: "A.land|B.collar", gap: -0.001 }, null, "B"), NAMES)).toEqual({ body: 4, cable: null, segment: null, node: null, point: null });
   });

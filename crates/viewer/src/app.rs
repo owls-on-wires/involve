@@ -8,7 +8,8 @@
 //! GET /api/run?run=ID                    one run's scene summary and time axis
 //! GET /api/frames?run=ID&start=I&count=N a chunk of frames (binary, IVF1)
 //! GET /api/mesh?run=ID&body=NAME&faces=B a body's mesh (binary, IVM1)
-//! GET /api/events?run=ID                 events.csv as JSON
+//! GET /api/events?run=ID                 events.csv as JSON; &cords=1 adds each event's
+//!                                        tendon cord (rung M.4a)
 //! GET /api/summary?run=ID                summary.md as text
 //! GET /api/nodes?run=ID                  the tendon cords' nodes, body frames (rung N.4);
 //!                                        &bends=1 adds each via's bend radius (rung N.3)
@@ -539,7 +540,10 @@ impl App {
                 },
             ),
             "/api/mesh" => self.mesh(&q),
-            "/api/events" => self.with_run(&q, &[], |s, run, _| s.events(&run)),
+            "/api/events" => self.with_run(&q, &[("cords", Some(0))], |s, run, ints| {
+                let cords = ints[0].as_ref().is_some_and(|v| as_count(v) > 0);
+                s.events(&run, cords)
+            }),
             "/api/summary" => self.with_run(&q, &[], |s, run, _| s.summary(&run)),
             "/api/nodes" => self.with_run(&q, &[("bends", Some(0))], |s, run, ints| {
                 let bends = ints[0].as_ref().is_some_and(|v| as_count(v) > 0);
@@ -1423,8 +1427,11 @@ impl App {
         .header("cache-control", "max-age=3600"))
     }
 
-    /// `/api/events`.
-    fn events(&self, r: &Run) -> R<Reply> {
+    /// `/api/events`.  `cords` (rung M.4a, `&cords=1`, read as `bends` is)
+    /// adds each event's tendon cord, `cord` (see
+    /// [`crate::events::read_events`]); without it the answer is byte for
+    /// byte what it was.
+    fn events(&self, r: &Run, cords: bool) -> R<Reply> {
         if !self.has_file(r, "events.csv")? {
             return Ok(Reply::json(
                 200,
@@ -1447,7 +1454,14 @@ impl App {
         let at = self.file_label(r, "events.csv")?;
         let txt = String::from_utf8(txt)
             .map_err(|e| Stop(Reply::detail(422, format!("{at}: not UTF-8 ({e})"))))?;
-        let ev = crate::events::read_events(&txt, &cables, &bodies)
+        let tendon: Option<Vec<String>> = cords.then(|| {
+            sc.as_ref()
+                .and_then(|s| s.tendons.as_ref())
+                .map_or(Vec::new(), |t| {
+                    t.cables.iter().map(|c| c.name.clone()).collect()
+                })
+        });
+        let ev = crate::events::read_events(&txt, &cables, &bodies, tendon.as_deref())
             .map_err(|e| Stop(Reply::detail(422, format!("{at}: {}", e.0))))?;
         Ok(Reply::json(200, &Json::Object(vec![("events".into(), ev)])))
     }

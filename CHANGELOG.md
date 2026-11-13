@@ -111,6 +111,12 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   allows, a residual within four doubles' reach of every unknown is now
   accepted; summary.md and the run's line say how many steps were. No
   run that finished before changes by a byte.
+- **A tendon event's cord in `/api/events`** (rung M.4a). With
+  `cords=1` each event gains `cord`, the tendon cord its `where` names
+  (a tendon run's cords are not the scene's top-level cables, so its
+  events' `cable` is null); without the parameter the answer is what it
+  was, byte for byte. The app asks for it and marks the event's cord by
+  it.
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

@@ -8,9 +8,11 @@
 // `segment` (cable_overload, route_through_body), `node` (route_unwrap,
 // route_fold) or `particle` (a particle run's pin_ratio).  The server splits
 // `where` by the scene's names into `cable` and `body`; a tendon run's
-// cords are not the scene's top-level cables, so its `cable` is null today
-// (M.4 adds it): the cord is found here by the run's own cord names among
-// `where`'s parts, as the server finds the body.
+// cords are not the scene's top-level cables, so its `cable` is null, and
+// since rung M.4a the server names its cord in `cord` (`/api/events?
+// cords=1`).  Without it (an answer asked without the parameter) the cord
+// is found here by the run's own cord names among `where`'s parts, as the
+// server finds the body.
 //
 // Which is marked: the place on the cord when the event names one - the
 // segment's drawn span, the node's arc (a wrap, a via's fillet, a drum's
@@ -76,7 +78,7 @@ export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
     }
     return -1;
   };
-  const ci = find(names.cables, e.cable);
+  const ci = find(names.cables, e.cord ?? e.cable);
   const bi = find(names.bodies, e.body);
   const cable = ci >= 0 ? ci : null;
   let segment: number | null = null;

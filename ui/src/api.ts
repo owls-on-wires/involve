@@ -121,6 +121,9 @@ export interface RunEvent {
   body: string | null;
   where: string;
   values: Record<string, number | string>;
+  /** The tendon cord `where` names, or null (`cords=1`, rung M.4a; absent
+   *  from an answer asked without it). */
+  cord?: string | null;
 }
 
 export class ApiError extends Error {
@@ -197,7 +200,9 @@ export async function getJson(path: string, signal?: AbortSignal): Promise<unkno
 }
 
 export async function getEvents(id: string): Promise<RunEvent[]> {
-  return ((await (await get(`/api/events?run=${q(id)}`)).json()) as { events: RunEvent[] }).events;
+  // cords=1 (rung M.4a): each event's tendon cord named by the server, where `cable` is null for
+  // a tendon run (its cords are not the scene's top-level cables)
+  return ((await (await get(`/api/events?run=${q(id)}&cords=1`)).json()) as { events: RunEvent[] }).events;
 }
 
 export async function getBinary(path: string, signal?: AbortSignal): Promise<ArrayBuffer> {
