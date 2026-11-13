@@ -1337,3 +1337,167 @@ are what M.4b's format growth extends), then M.4b. The wheel fix
 (7f0f0c1c) and M.3's lesser fixes (46fe5c43) landed after M.3's
 verification; M.4a's gate and verification cover them.
 
+### 2026-11-13 - M.4a built: the data, and `involve limits`
+
+**Built.** Seven items, each with its unit test, an integration or e2e
+test that reads a number, and a line in `CHANGELOG.md`'s Unreleased.
+Items 2 and 6 were built by two Opus builders in worktrees of their own
+and cherry-picked; the rest by the main builder.
+
+- *The counterweight's step* (N.0 finding 4; 16e59e90). Found: the car
+  lands on its buffer on a slack cord while the counterweight falls back
+  onto it over the frictionless sheave; the sheave node's row is `-P`
+  with the car's segment taut and `ds / gam` with both slack, so its root
+  lies within one double of `s` from that boundary. At h = 3.9e-7 s one
+  double of `s` (5.55e-17 m at 0.3228 m) moves the damped cord's row by
+  1.32e-8 N (stiffness `EA (1 + beta / h) / L0`, 2.38e8 N/m), over
+  `NEWTON_TOL` (1e-8); Newton stood on the nearest double, 1.54e-8 N, for
+  its 30 iterations, and every halving made the reach larger. Fix
+  (`crates/tendon/src/solver.rs`, `floor_accept`; `linalg.rs`,
+  `at_float_floor`; `consts::FLOOR_ULPS` = 4): only at the halving's
+  floor (depth `HALVINGS`), a residual within four times
+  `sum_k |J_ik| ulp(x_k)` on every row is accepted, and counted
+  (`Counters::at_floor`). Accepted only where the run stopped before, so
+  no step any finishing run commits is decided differently: the golden
+  digests hold. summary.md gains a line, and the run's stdout a clause,
+  only when a run had such a step (never on a golden run). Tests:
+  `linalg::tests::a_residual_within_one_double_of_its_root_is_at_the_floor`;
+  `tendon/tests/calibrations.rs`, `the_counterweight_pushed_at_0_7_s_runs_to_its_end`
+  (the example's scene without meshes, the push at 0.7 s: reads at_floor
+  1 of 17 halvings, the run to 2.7 s, the two top stops 0.770085 N each
+  = (push - (Mc - Mw) g) / 2 within 1e-6, the cord at Mw g); with
+  `FLOOR_ULPS` 0 it fails with N.0's message, at t = 0.751745 s.
+- *An unwrapped wrap and a via's fillet* (6cfd1d8f, cherry-picked as
+  08274a64). route.rs gives a wrap come off (dth < 0) the length
+  `|A-in| + sf r dth + |out-B|`, always longer than the straight line
+  from A to B (6.0033 against 6.0 on a unit circle with the neighbours 3
+  away and 1.1 off centre), so no straight line has the model's length.
+  The app draws the straight line, no fold (`rope.ts`, place "off"), and
+  states the difference in the hover. A via is a sharp corner in the
+  solver, so the fillet is kept and its cut, `2t - R beta`, stated ("the
+  model's length here is the sharp corner's, 5.11 mm longer than
+  drawn"). `rope.spec.ts`'s length test now holds drawn + stated to
+  tendon.npz within 0.1 % on every cord-frame, the 13 it passed over on
+  each faults variant included (the most stated on the unwrap cord
+  0.2168 % of its length: a straight line alone would fail), checks
+  that the wraps drawn straight are exactly those with theta < 0, and
+  that nothing is stated elsewhere; the fillet variant joins the runs
+  (41 frames, worst 0.0032 %, the most stated 6.14 %); a hover test
+  reads the stated number against the trajectory (5.11 mm at frame 20,
+  0.248 mm on the unwrap cord at frame 34). `rope.test.ts` 4 tests
+  added.
+- *`/api/events?cords=1`* (a95855f9): each event gains a last field,
+  `cord`, the first part of `where` that is one of the scene's
+  `tendons.cables`, or null; `cable` keeps its meaning (null for a tendon
+  run). Read as `bends` is (422 naming it otherwise); without it, or with
+  `cords=0`, the answer is byte for byte what it was (the 150 frozen
+  responses hold). `ui/PROTOCOL.md` in the same commit; `STABILITY.md`'s
+  events.csv row; fuzzed (`events_csv` with and without the cords, the
+  same rows read or refused; `api` with the `cords` key: 438,181 and
+  354,610 runs in 2 minutes each, no crash). The app asks for it and
+  `eventmark.ts` takes `cord` before `where`'s parts. Tests:
+  `events.rs`'s `a_tendon_events_cord_is_named`;
+  `viewer/tests/events_cords.rs` (the faults smoke run: 5 of 6 events
+  name a cord, each against events.csv's own `where`; `cords=0` and
+  `cords=7` against the plain and the `cords=1` answers; -1, x, "" and 1.5
+  refused naming `cords`); `eventmark.test.ts` 1 test.
+- *F-1's absent quantities* (7b38de00): `ui/README.md`'s "Absent" item
+  names them: a particle run's slide drive and stop forces (`drive`,
+  `stop_force`: tendon.npz's, which a particle run does not write), and a
+  tendon run's `motor_current` (NaN in every frame); and, held but not
+  read, `motor_torque` and tendon.npz's `v`. None added to a file.
+  `viewer/tests/absent.rs` holds the list to the files: the README names
+  each; 5 smoke runs NaN in every frame; the V runs: capstan, cascade and
+  r4 (particle) have neither field, faults and mk2_cycle (tendon) NaN in
+  all 451 and 40,779 values.
+- *The flaky timings* (e38b52ce). `resources.rs`'s refusal was not
+  timing: the vendored tiny_http splits a connection into two halves,
+  the second a `try_clone` it unwrapped, so a connection accepted with
+  the process's last descriptor panicked the accept thread and the server
+  ended (the hook, exit 70), refusing every later connection. Under load
+  another descriptor held for a moment made the free count odd; at 23 or
+  25 spare it failed every time. The split is now fallible
+  (`vendor/tiny_http/src/util/refined_tcp_stream.rs`, `lib.rs`: the
+  connection closed, the loop waits 50 ms as for a failed accept);
+  `vendor/README.md` and `STABILITY.md` say so; the test runs at 24 and
+  25 spare, so both parities are met every run, no wall-clock bound
+  added; `http` fuzzed 2 minutes after the patch (141,274 runs, no
+  crash). `tree.test.ts`: the reference sort warmed and timed as the
+  least of three, as the build is, and the rows-and-filter check the
+  same way under its unchanged 50 ms.
+- *Decimation time* (f3464135, cherry-picked as 31620ffb). Callgrind on
+  mk2's drum to 50,000 faces (218,762 in; 598.5 G instructions, 41 s at
+  load 3-5) put about 79 % in `closest_on_triangle`, 3.73 G calls: 2.36 G
+  from `collapse_tracked` reassigning 20.5 M tracked points against every
+  face round the merged vertex (115 on average), 1.37 G from
+  `within_bound`. Two cuts that change no decision: the bound check asks
+  a point's own new face first (its answer is an "any"), and the
+  reassignment (`group_candidates`, `nearest_face`) skips a face only
+  when its guarded box (grown by 1e-12 of its largest coordinate, slack
+  1e-9) proves it can neither beat nor tie the point's distance, keeping
+  the old loop's least distance, first index rule. 196.9 G instructions
+  (-67 %), 0.66 G closest points; 16.4-19.3 s against 36.0-47.0 s
+  interleaved at load 9-19; the 33 V decimations from 502 s to 295 s,
+  each with its FNV digest unchanged. Tests:
+  `the_pruned_nearest_face_is_the_full_loops` (a 48-sliver fan with ties,
+  a zero-area and a far triangle, every start: the same face, under half
+  the closest points), `a_point_that_measures_nan_takes_the_first_face`;
+  `viewer/tests/decimate_work.rs` (full tier: the drum decimated to
+  `DISPLAY_FACES` by `decimate_counted`, its SHA-256 pinned, every
+  decision count equal to the pre-cut run's, closest points <=
+  659,174,748 against 3,730,481,768). No clock in either.
+- *`involve limits [--json]`* (8c94d0f8; work-list item 7).
+  `crates/cli/src/limits.rs`: one table (`TABLE`) of the code's own
+  constants, each with its key, unit, words and `source`, plus
+  `validate::LIMITS` itself (each bound with the fields
+  `format::FIELDS` gives it), `validate::RULES`, the version block of
+  `version --json` without its GPU probe, and the exit statuses. Text and
+  JSON from the same table; `docs/limits.md` generated by
+  `tools/gen_format_docs.sh` and held by `docs.rs`
+  (`the_limits_reference_is_what_the_code_writes`); `involve --help`,
+  `involve help limits` and the README list it. The design check's
+  private thresholds were made public so the table can name them.
+  `crates/involve/tests/limits.rs` (7): every `pub const ...: Limit` of
+  validate.rs is a key with its bounds to the bit (45); every bound of
+  config.rs a key of `server` with its value (20); every public numeric
+  constant of consts.rs, the design check, runctl.rs and stl.rs a key
+  (47, found by reading the sources, so a constant added without a key
+  fails); every exit status; docs/scene-format.md's Bounds table the same
+  numbers (45 rows); `involve run --help`'s numbers the table's; and
+  `tests/limits_keys.txt` (207 keys) never losing one. Unit tests: keys
+  unique, every source names a constant in its file, docs and text name
+  every key.
+
+**Found by the gate.** Nothing beyond what the items' own checks had found: every step rc 0 at the first run, no re-run needed. The full tier stopped nowhere; `resources.rs` passed at both parities in it.
+
+**Tests changed.** None loosened. `rope.spec.ts`'s length test: stricter
+(the 13 cord-frames a faults variant passed over are now held; new
+checks on which wraps are drawn straight and that nothing is stated
+elsewhere). `rope.test.ts`'s unwrap assertion expected the fold; it now
+expects one straight span plus the stated amount: stricter.
+`view.spec.ts` test 1 accepts an "off" place holding the marked segment
+or node: as strict. `resources.rs`'s descriptor test runs at 24 and 25
+spare instead of 24: stricter (the odd count failed every time before
+the fix). `tree.test.ts`: the reference timed as the least of three
+after a warm-up (the build's own bound, max(50 ms, 3 x reference),
+unchanged), so the bound rises less under load: stricter; the rows and
+filter check timed the same way under the same 50 ms: as strict, fewer
+false failures. `help.rs`'s flag test covers `limits`. New:
+`calibrations.rs` 1, `linalg.rs` 1, `events.rs` 1, `events_cords.rs` 2,
+`absent.rs` 2, `limits.rs` 7, `limits` unit 2, `docs.rs` 1,
+`decimate.rs` 2, `decimate_work.rs` 1, vitest 6 (356 in all).
+
+**Measured.** Gate on a4502c40 (`out/next/M.4a/gate.sh` and `gate_b.sh`, logs and `steps*.csv` beside them), load 1.8-13 through part A (a quieter host than M.3's): part A 1,732 s. fmt, both clippy runs and doc rc 0; `cargo test --all --features reference` rc 0 in 368 s, 317 tests passed and 0 failed, `the_golden_runs_are_the_golden_digests` and `every_v_response` ok (no golden byte, no frozen response moved; `decimate_work` pinned the drum's bytes in the same tier); the budgets rc 0 in 89 s (the instruction counts, the binary's size, the first frame: within their budgets, no baseline moved); vitest 356 passed (350 before); e2e 161 passed in 21.1 min (158 after M.3's lesser fixes; `rope.spec.ts` 15, 13 before). Part B 59 s: involve-examples built against the release binary (9 examples, 0 warnings) and 88 passed, 1 skipped; the VS Code extension's unit tests (6), its `.vsix`, and the webview e2e on relay.isim, relay.iscene, mast.isim and a dark editor theme all rc 0 (10-12 s each). Fuzzing (2 minutes each, `tools/fuzz.sh`): `events_csv` 438,181 runs, `api` 354,610, `http` 141,274, no crash. The numbers each test read are under Built. Gate time recorded as `M.4a,1732,a4502c40` in `tests/runtimes.csv`.
+
+**Open.** The unwrap cord's stated amount is under a millimetre, and
+`fmtLength` rounds to a thousandth of a millimetre there, so a smaller
+difference would read "0.000 mm longer than drawn" (wording). The corner
+check still passes over cord-frames with a wrap come off (the length
+check does not). Decimation: a sharper in-plane bound for fan slivers
+would cut the remaining 61 G of reassignment closest points but needs an
+error analysis under rounding; Vec growth in `neighbours`/`region` costs
+about 8 %; no instruction budget was added for it (`decimate_work`
+pins the work exactly; the builder's proposed baseline 196.9 G is
+recorded here for the owner). `involve limits` prints the decimation's
+slots and queue as this machine's (half its cores), the docs say "this
+machine's". M.5's kit reading it is M.5's.
