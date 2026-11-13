@@ -26,6 +26,7 @@ import { MEMORY_KEY, readMemory, restores, writeMemory, type ViewMemory } from "
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
 import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, upWarning, type SettingId, type Settings, type Store } from "./settings";
+import { undrawnNote } from "./rope";
 import { clockTime, fmtLength, fmtLengthNumber, fmtTime as unitsTime, frameStep, lengthScale, quiet, setUnits, units } from "./units";
 import { eventHint, eventLine, eventValues, rowValues } from "./events";
 import { PALETTES } from "./theme";
@@ -1693,6 +1694,10 @@ function updateTooltip(): void {
     : T === null
       ? `${name}<br>route as laid`
       : `${name}: ${viewer.tensionScale.isSlack(T) ? "slack" : formatNewtons(T)}<br>the largest along this cable now: ${formatNewtons(peakNow)}`;
+  // what the model has there that the line does not draw: a fillet's
+  // corner, a wrap come off (rope.ts undrawnNote, rung M.4a)
+  const note = undrawnNote(hit.place, (m) => fmtLength(m));
+  if (note) tip.innerHTML += `<br>${esc(note)}`;
   // coils over each other under the pointer (a capstan's wrap): which one
   // it read (pick.ts chooseSegment, rung M.3)
   if (hit.under > 1) tip.innerHTML += `<br>the front one of ${hit.under} under the pointer`;

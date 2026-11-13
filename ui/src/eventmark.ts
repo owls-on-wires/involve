@@ -136,8 +136,13 @@ export function markedSegments(mark: EventMark, place: readonly number[], places
       if (polySeg !== null && p.kind === "points" && p.segment === polySeg) out.push(s);
     } else if (mark.segment !== null) {
       if (p.kind === "span" && p.from === mark.segment) out.push(s);
+      // a wrap come off is drawn as one straight line over the segments
+      // either side of it (rope.ts, rung M.4a): the line holds the segment
+      else if (p.kind === "off" && mark.segment >= p.from && mark.segment < p.to) out.push(s);
     } else if (mark.node !== null) {
       if ((p.kind === "wrap" || p.kind === "via" || p.kind === "drum") && p.node === mark.node) out.push(s);
+      // and the wrap itself (a route_unwrap's node): the line past it
+      else if (p.kind === "off" && p.nodes.includes(mark.node)) out.push(s);
     }
   }
   return out;

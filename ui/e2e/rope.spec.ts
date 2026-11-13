@@ -11,7 +11,12 @@
 // - length: a cord's drawn line, spans, arcs and stored turns together, is
 //   the solver's length (tendon.npz `length` summed over the cord's
 //   segments, plus its drums' `wound`) within LENGTH_TOLERANCE, every
-//   frame of every run below;
+//   frame of every run below.  Where the line cannot be the model's (a
+//   fillet cuts the corner the solver keeps; a wrap come off has a
+//   negative arc, longer than the straight line drawn past it) the app
+//   states the difference (rope.ts `undrawn`, the hover's words; rung
+//   M.4a), and drawn plus stated is held to the solver's instead, on
+//   every cord-frame, none passed over;
 // - ends: the drawn line ends on the trajectory's end points; where a
 //   route starts or ends on a drum the cord's end is the drum's anchor
 //   (the turns are drawn) and the trajectory's point there, the take-off,
@@ -265,7 +270,7 @@ class Page {
    *  points and the vertex where its stored turns meet the free cord
    *  (measured in the page: the full lines of thousands of frames are
    *  too much to carry out). */
-  measure(from: number, to: number): Promise<{ len: number; stored: number; first: V3; last: V3; meet: V3 | null; exact: boolean }[][]> {
+  measure(from: number, to: number): Promise<{ len: number; stored: number; undrawn: number; off: number[]; arcs: number[]; fillets: number; first: V3; last: V3; meet: V3 | null; exact: boolean }[][]> {
     return this.page.evaluate(
       ([from, to, STORED]) => {
         const I = (window as any).__involve;
@@ -288,7 +293,17 @@ class Page {
                 if (s > 0 && (r.kind[s] === STORED) !== (r.kind[s - 1] === STORED)) meet = [P[3 * s], P[3 * s + 1], P[3 * s + 2]];
               }
               const n = P.length / 3;
-              return { len, stored, first: [P[0], P[1], P[2]], last: [P[3 * n - 3], P[3 * n - 2], P[3 * n - 1]], meet, exact: r.exact };
+              // the wraps drawn straight past (come off) and those drawn
+              // as arcs, and the fillets: what a stated length is for
+              const off = new Set<number>();
+              const arcs = new Set<number>();
+              let fillets = 0;
+              for (const pl of r.placeList) {
+                if (pl.kind === "off") pl.nodes.forEach((k: number) => off.add(k));
+                if (pl.kind === "wrap") arcs.add(pl.node);
+                if (pl.kind === "via" && pl.undrawn !== undefined) fillets++;
+              }
+              return { len, stored, undrawn: r.undrawn, off: [...off], arcs: [...arcs], fillets, first: [P[0], P[1], P[2]], last: [P[3 * n - 3], P[3 * n - 2], P[3 * n - 1]], meet, exact: r.exact };
             }),
           );
         }
@@ -321,26 +336,41 @@ test.afterEach(() => {
   expect(bad, `${bad.length} failed of ${checked} checks`).toEqual([]);
 });
 
-/** Whether a cord has come off one of its wraps at frame f: its theta in
- *  tendon.npz below zero (the run's route_unwrap event).  The model then
- *  carries a negative arc in the cord's length, which no line can draw;
- *  the app draws such a wrap straight between its tangent points, and
- *  the length and corner checks pass over the cord at that frame (each
- *  run's count of them is printed). */
-function unwrapped(run: Run, f: number, cord: string, nodes: any[]): boolean {
+/** The wraps a cord has come off at frame f: their theta in tendon.npz
+ *  below zero (the run's route_unwrap event).  The model then carries a
+ *  negative arc in the cord's length, and is longer than the straight
+ *  line past the wrap, the shortest there is: the app draws that line and
+ *  states the rest (rope.ts `undrawn`, rung M.4a), and the length check
+ *  holds the drawn length plus the stated to the solver's.  The corner
+ *  check still passes over such a cord-frame: where the straight line
+ *  meets a neighbouring wrap's tangent point (laid toward the wrap come
+ *  off, not along the line) the model itself has a corner. */
+function offWraps(run: Run, f: number, cord: string, nodes: any[]): number[] {
   const names: string[] = run.tendonMeta.nodes;
   const theta = run.tendon.num("theta");
-  return nodes.some((n: any, k: number) => {
-    if (n.type !== "wrap") return false;
+  const out: number[] = [];
+  nodes.forEach((n: any, k: number) => {
+    if (n.type !== "wrap") return;
     const i = names.indexOf(`${cord}:${k}:wrap:${n.body}`);
-    return i >= 0 && theta[f * names.length + i]! < 0;
+    if (i >= 0 && theta[f * names.length + i]! < 0) out.push(k);
   });
+  return out;
+}
+function unwrapped(run: Run, f: number, cord: string, nodes: any[]): boolean {
+  return offWraps(run, f, cord, nodes).length > 0;
 }
 
-/** Length and ends, every frame. */
-async function lengthsAndEnds(p: Page, run: Run): Promise<{ worst: number; frames: number; skipped: number }> {
+/** Length and ends, every frame: the drawn length plus the length the app
+ *  states it does not draw (a fillet's corner, a wrap come off) is the
+ *  solver's on every cord-frame; nothing is stated anywhere else; the
+ *  wraps drawn straight past are exactly those tendon.npz has come off. */
+async function lengthsAndEnds(p: Page, run: Run): Promise<{ worst: number; frames: number; off: number; fillet: number; stated: number }> {
   const names = await p.names();
-  let skipped = 0;
+  // the cord-frames held with a wrap come off, and with a fillet; the
+  // largest length stated, as a fraction of the solver's
+  let offHeld = 0;
+  let filletHeld = 0;
+  let stated = 0;
   const cables = new Map<string, any>(run.nodes.cables.map((c: any) => [c.name, c]));
   let worst = 0;
   const CHUNK = 250;
@@ -355,11 +385,18 @@ async function lengthsAndEnds(p: Page, run: Run): Promise<{ worst: number; frame
         if (!r || !c) return;
         check(r.exact === true, () => `${run.id} ${name} f${f} not laid from the model`);
         const want = solver.get(name)!;
-        const err = Math.abs(r.len - want) / want;
-        if (unwrapped(run, f, name, c.nodes)) skipped++;
+        const err = Math.abs(r.len + r.undrawn - want) / want;
+        worst = Math.max(worst, err);
+        check(err < LENGTH_TOLERANCE, () => `${run.id} ${name} f${f}: drawn ${r.len} m and stated ${r.undrawn} m, solver ${want} m: ${err} not < ${LENGTH_TOLERANCE}`);
+        const off = offWraps(run, f, name, c.nodes);
+        check(JSON.stringify([...r.off].sort()) === JSON.stringify(off), () => `${run.id} ${name} f${f}: drawn straight past wraps ${r.off}, come off in tendon.npz ${off}`);
+        check(!off.some((k) => r.arcs.includes(k)), () => `${run.id} ${name} f${f}: a wrap come off also drawn as an arc (${off})`);
+        if (off.length) offHeld++;
+        if (r.fillets) filletHeld++;
+        if (!off.length && !r.fillets) check(r.undrawn === 0, () => `${run.id} ${name} f${f}: ${r.undrawn} m stated with no fillet and no wrap come off`);
         else {
-          worst = Math.max(worst, err);
-          check(err < LENGTH_TOLERANCE, () => `${run.id} ${name} f${f}: drawn ${r.len} m, solver ${want} m: ${err} not < ${LENGTH_TOLERANCE}`);
+          check(r.undrawn > 0, () => `${run.id} ${name} f${f}: stated ${r.undrawn} m, not above zero`);
+          stated = Math.max(stated, r.undrawn / want);
         }
         const tp = trajPoints(run, f, name);
         const nodes = c.nodes;
@@ -373,7 +410,7 @@ async function lengthsAndEnds(p: Page, run: Run): Promise<{ worst: number; frame
       });
     }
   }
-  return { worst, frames: run.frames, skipped };
+  return { worst, frames: run.frames, off: offHeld, fillet: filletHeld, stated };
 }
 
 /** Wraps and drums on their circles; a drum's turns counted; corners. */
@@ -535,6 +572,7 @@ const RUNS: { label: string; id: string; file: () => string; member: boolean; st
   ...FIXTURES.map((n) => ({ label: `fixture ${n}`, id: `0/${n}.isim`, file: () => path.join(tmp, `${n}.isim`), member: true, strict: n === "relay" })),
   ...EXAMPLES.map((n) => ({ label: `example ${n}`, id: `0/example-${n}.isim`, file: () => path.join(tmp, `example-${n}.isim`), member: true })),
   { label: "via corner", id: "0/bend-corner.isim", file: () => path.join(tmp, "bend-corner.isim"), member: true },
+  { label: "via fillet", id: "0/bend-fillet.isim", file: () => path.join(tmp, "bend-fillet.isim"), member: true },
   { label: "mk2 cycle", id: "1/mk2_cycle/trajectory.npz", file: () => path.join(SAMPLE_ROOT, "mk2_cycle"), member: false, need: () => hasMk2 },
 ];
 
@@ -549,7 +587,7 @@ for (const R of RUNS) {
     try {
       const st = await p.open(R.id);
       expect(st.frames).toBe(run.frames);
-      const { worst, skipped } = await lengthsAndEnds(p, run);
+      const { worst, off, fillet, stated } = await lengthsAndEnds(p, run);
       const names = await p.names();
       const sample = [0, Math.floor((run.frames - 1) / 2), run.frames - 1];
       let maxCorner = 0;
@@ -574,7 +612,7 @@ for (const R of RUNS) {
           expect(dist(q[1]!, pts[1]!), `${R.label} ${key} a turn on, in the drum's frame`).toBeLessThan(MATERIAL_POINT);
         }
       }
-      console.log(`${R.label}: ${run.frames} frames, worst length error ${(worst * 100).toFixed(4)} %, largest turn ${((maxCorner * 180) / Math.PI).toFixed(2)} deg${fleet > 0 ? ` (the largest whole turn at a tangent point, the model's fleet angle, ${((fleet * 180) / Math.PI).toFixed(2)} deg)` : ""}, ${vias} via corners checked${skipped ? `, ${skipped} cord-frames come off a wrap passed over` : ""}`);
+      console.log(`${R.label}: ${run.frames} frames, worst length error ${(worst * 100).toFixed(4)} %, largest turn ${((maxCorner * 180) / Math.PI).toFixed(2)} deg${fleet > 0 ? ` (the largest whole turn at a tangent point, the model's fleet angle, ${((fleet * 180) / Math.PI).toFixed(2)} deg)` : ""}, ${vias} via corners checked${off ? `, ${off} cord-frames come off a wrap` : ""}${fillet ? `, ${fillet} cord-frames with a fillet` : ""}${stated > 0 ? ` (the most stated ${(stated * 100).toFixed(4)} % of the solver's length)` : ""}`);
       expect(p.errors).toEqual([]);
     } finally {
       await p.close();
@@ -861,5 +899,103 @@ test("hover names the place: a span, a wrap, a drum's turn", async ({ browser })
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
+  }
+});
+
+/** Hover a drawn segment's middle (the cords thickened, the view focused
+ *  on it): the pick's answer and the tooltip's text. */
+async function hoverSegment(p: Page, cord: string, f: number, s: number): Promise<{ hit: any; text: string }> {
+  const names = await p.names();
+  const r = (await p.ropesAt(f))[names.indexOf(cord)];
+  const a = at(r.points, s);
+  const b = at(r.points, s + 1);
+  const c: V3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  await p.page.evaluate("window.__involve.viewer.setThickness(4)");
+  await p.page.evaluate(`window.__involve.focus(${c.join(",")}, 0.05)`);
+  await p.page.waitForTimeout(400);
+  const xy: any = await p.page.evaluate(`window.__involve.toClient(${c.join(",")})`);
+  const hit: any = await p.page.evaluate(`window.__involve.hover(${xy.x}, ${xy.y})`);
+  expect(hit, `a cord under the middle of ${cord}'s segment ${s}`).not.toBeNull();
+  expect(names[hit.cable]).toBe(cord);
+  await p.page.mouse.move(xy.x, xy.y);
+  const tip = p.page.locator("#tooltip");
+  await tip.waitFor({ state: "visible", timeout: 5000 });
+  return { hit, text: await tip.innerText() };
+}
+
+/** The length a tooltip states in mm (the default unit), and the most its
+ *  rounding can be off by (half its last decimal), in metres. */
+function statedMm(text: string, re: RegExp): { m: number; half: number } {
+  const g = re.exec(text);
+  expect(g, `${re} in "${text}"`).not.toBeNull();
+  const decimals = g![1]!.split(".")[1]?.length ?? 0;
+  return { m: Number(g![1]) / 1000, half: (0.5 * 10 ** -decimals) / 1000 };
+}
+
+// GOAL.md M.4a: a fillet and a wrap come off are drawn as the cord lies,
+// and what the solver's length has beyond the line is stated in the
+// hover: the number the length test adds back
+test("hover states the length the line does not draw: a fillet's corner, a wrap come off", async ({ browser }) => {
+  // the fillet: the bend variant at frame 20, as in the via test above
+  const F = 20;
+  const id = "0/bend-fillet.isim";
+  const run = await readRun(id, path.join(tmp, "bend-fillet.isim"), true);
+  const p = await Page.make(browser);
+  try {
+    await p.open(id, F);
+    const names = await p.names();
+    const rope = (await p.ropesAt(F))[names.indexOf("fold")];
+    const fil: number[] = [];
+    rope.kind.forEach((k: number, s: number) => k === FILLET && fil.push(s));
+    const { hit, text } = await hoverSegment(p, "fold", F, fil[Math.floor(fil.length / 2)]!);
+    expect(hit.place.kind).toBe("via");
+    // what the fillet cuts off the corner, from the trajectory's points
+    const R0 = run.nodes.cables.find((c: any) => c.name === "fold").nodes[1].bend_radius;
+    const tp = trajPoints(run, F, "fold");
+    const beta = angle(sub(tp[1]!, tp[0]!), sub(tp[2]!, tp[1]!));
+    const cut = 2 * R0 * Math.tan(beta / 2) - R0 * beta;
+    expect(Math.abs(hit.place.undrawn - cut), `stated ${hit.place.undrawn} m, the corner less the fillet ${cut} m`).toBeLessThan(1e-9);
+    const s = statedMm(text, /the model's length here is the sharp corner's, ([\d.]+) mm longer than drawn/);
+    expect(Math.abs(s.m - cut)).toBeLessThanOrEqual(s.half + 1e-12);
+    await shoot(p.page, path.join(SHOTS, "via_fillet_hover.png"));
+    console.log(`fillet hover: "${text.replace(/\n/g, " / ")}"`);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+  // a wrap come off: the faults example's unwrap cord, at the middle frame
+  // of those where tendon.npz has it off its wrap
+  const uid = "0/bend-corner.isim";
+  const urun = await readRun(uid, path.join(tmp, "bend-corner.isim"), true);
+  const ucab = urun.nodes.cables.find((c: any) => c.name === "unwrap");
+  const offFrames: number[] = [];
+  for (let f = 0; f < urun.frames; f++) if (unwrapped(urun, f, "unwrap", ucab.nodes)) offFrames.push(f);
+  expect(offFrames.length, "frames with the unwrap cord off its wrap").toBeGreaterThan(0);
+  const G = offFrames[Math.floor(offFrames.length / 2)]!;
+  const q = await Page.make(browser);
+  try {
+    await q.open(uid, G);
+    const names = await q.names();
+    const rope = (await q.ropesAt(G))[names.indexOf("unwrap")];
+    const s0 = rope.place.findIndex((i: number) => rope.placeList[i].kind === "off");
+    expect(s0, "a segment drawn straight past the wrap").toBeGreaterThanOrEqual(0);
+    // no fold: nothing drawn round the wrap, and the line never turns back
+    expect(rope.placeList.some((pl: any) => pl.kind === "wrap")).toBe(false);
+    for (let s = 1; s < rope.kind.length; s++) expect(angle(sub(at(rope.points, s), at(rope.points, s - 1)), sub(at(rope.points, s + 1), at(rope.points, s)))).toBeLessThan(Math.PI / 2);
+    const { hit, text } = await hoverSegment(q, "unwrap", G, s0);
+    expect(hit.where).toMatch(/^off wrap 1 \(Post\), straight between end 0 \(Post\) and end 2 \(Swing\)$/);
+    expect(text).toContain(hit.where);
+    // drawn plus stated is the solver's, and the tooltip states it
+    let len = 0;
+    for (let s = 0; s < rope.kind.length; s++) len += dist(at(rope.points, s), at(rope.points, s + 1));
+    const want = solverLengths(urun, G).get("unwrap")!;
+    expect(Math.abs(len + hit.place.undrawn - want) / want).toBeLessThan(LENGTH_TOLERANCE);
+    const st = statedMm(text, /the model's length here, a negative arc on the wrap, is ([\d.]+) mm longer than drawn/);
+    expect(Math.abs(st.m - hit.place.undrawn)).toBeLessThanOrEqual(st.half + 1e-12);
+    await shoot(q.page, path.join(SHOTS, "unwrap_hover.png"));
+    console.log(`unwrap hover at frame ${G} (${offFrames.length} frames off, ${offFrames[0]}-${offFrames[offFrames.length - 1]}): drawn ${(len * 1000).toFixed(4)} mm, stated ${(hit.place.undrawn * 1000).toFixed(6)} mm, solver ${(want * 1000).toFixed(4)} mm; "${text.replace(/\n/g, " / ")}"`);
+    expect(q.errors).toEqual([]);
+  } finally {
+    await q.close();
   }
 });

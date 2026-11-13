@@ -171,12 +171,18 @@ test("1: every event of the shipped faults run is marked in 3-D where its row sa
         expect(m.drawn.eventSegments?.length, `${label}: the segment sleeved`).toBeGreaterThan(0);
         for (const s of m.drawn.eventSegments) {
           const pl = r.placeList[r.place[s]];
-          expect(pl.kind === "span" ? pl.from : pl.kind === "points" ? "points" : pl.kind, `${label}: sleeved segment ${s}`).toBe(pl.kind === "points" ? "points" : m.mark.segment);
+          // the straight line past a wrap come off holds both its segments
+          const seg = pl.kind === "off" && m.mark.segment >= pl.from && m.mark.segment < pl.to ? m.mark.segment : pl.kind;
+          expect(pl.kind === "span" ? pl.from : pl.kind === "points" ? "points" : seg, `${label}: sleeved segment ${s}`).toBe(pl.kind === "points" ? "points" : m.mark.segment);
         }
       } else if (m.mark.node !== null) {
         const r = ropes[m.mark.cable];
         const arc = m.drawn.eventSegments ?? [];
-        for (const s of arc) expect(r.placeList[r.place[s]].node, `${label}: the node's arc`).toBe(m.mark.node);
+        // a wrap come off is the straight line drawn past it (rope.ts, rung M.4a)
+        for (const s of arc) {
+          const pl = r.placeList[r.place[s]];
+          expect(pl.kind === "off" ? (pl.nodes.includes(m.mark.node) ? m.mark.node : pl.nodes) : pl.node, `${label}: the node's arc`).toBe(m.mark.node);
+        }
         expect(arc.length > 0 || m.drawn.eventDot !== null, `${label}: the node's arc or its point`).toBe(true);
       } else expect(m.drawn.eventSegments, `${label}: no sleeve`).toBeNull();
       // its title says so

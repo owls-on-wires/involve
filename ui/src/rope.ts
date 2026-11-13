@@ -44,9 +44,27 @@
 // - a via with a bend radius R: the corner replaced by the arc of radius R
 //   tangent to both spans (shorter than R tan(bend / 2) along each span:
 //   at most half of either, R reduced to fit); a via without one stays a
-//   corner, as the model has it.
+//   corner, as the model has it.  The solver's via is a point, so its
+//   length is the corner's: the fillet is 2 t - R beta shorter (t = R
+//   tan(beta / 2), beta the bend), and that is stated, not drawn (rung
+//   M.4a: the fillet is what the cord does over a rounded edge, and any
+//   arc tangent to both spans is shorter than the corner it cuts).
+// - a wrap come off (dth not above zero: the run's route_unwrap) is not
+//   drawn: the line runs straight from the node before it to the node
+//   after it.  The model's length there carries the wrap's arc as a
+//   negative number (route.rs `wrap`: sf r dth, dth < 0), and it is
+//   longer than that straight line (the two tangent spans less an arc:
+//   on a unit circle with both neighbours 3 from it and 1.1 off the line
+//   through its centre, 6.0033 against 6.0), so no straight line between
+//   those points has the model's length (M.4a).  From N.3 to M.4a it was
+//   drawn as a chord between its tangent points, the line folding back on
+//   itself.  The difference is stated (`undrawn`, the hover's words).
 // - a straight span stays straight, from a node's out point to the next
 //   node's in point.
+//
+// `undrawn` is what the model has that the line does not: the drawn
+// length plus it is the solver's (the e2e suite holds every frame of its
+// runs to that within 0.1 %).
 //
 // Tension (the run's, a segment of the trajectory's polyline a value): a
 // span keeps its segment's; across a wrap or a fillet the colour runs from
@@ -100,7 +118,12 @@ export const SEG_FILLET = 3;
 export type Place =
   | { kind: "span"; from: number; to: number }
   | { kind: "wrap"; node: number }
-  | { kind: "via"; node: number }
+  // a fillet: `undrawn` is the model's corner less the arc drawn (m)
+  | { kind: "via"; node: number; undrawn?: number }
+  // the straight line from node `from` to node `to` past the wraps
+  // `nodes`, come off: `undrawn` is the model's length there less the
+  // line's (m; the model's negative arcs)
+  | { kind: "off"; from: number; to: number; nodes: number[]; undrawn: number }
   | { kind: "drum"; node: number; turn: number; turns: number }
   | { kind: "points"; segment: number };
 
@@ -147,6 +170,9 @@ export interface Rope {
   /** Laid from the model (true) or through the points as given (false). */
   exact: boolean;
   drums: DrawnDrum[];
+  /** The model's length the line does not draw (m), every place's
+   *  `undrawn` summed: the drawn length plus this is the solver's. */
+  undrawn: number;
 }
 
 export interface LayInput {
@@ -217,6 +243,8 @@ export function describePlace(p: Place, nodes: NodeInfo[]): string {
       return `on wrap ${p.node} (${nodes[p.node]?.body ?? "?"})`;
     case "via":
       return `round via ${p.node} (${nodes[p.node]?.body ?? "?"})`;
+    case "off":
+      return `off ${p.nodes.length === 1 ? "wrap" : "wraps"} ${p.nodes.map((k) => `${k} (${nodes[k]?.body ?? "?"})`).join(", ")}, straight between ${nodeName(nodes, p.from)} and ${nodeName(nodes, p.to)}`;
     case "drum":
       return `wound on ${nodes[p.node]?.body ?? "?"}, turn ${p.turn} of ${p.turns}`;
     case "points":
@@ -224,11 +252,26 @@ export function describePlace(p: Place, nodes: NodeInfo[]): string {
   }
 }
 
+/** What the model has at a place that the line does not draw, in words,
+ *  or null where the line is the model's (`length` writes a length in the
+ *  unit shown: units.ts fmtLength).  A fillet cuts the corner the solver
+ *  keeps; a wrap come off has a negative arc in the solver's length, and
+ *  a straight line is the shortest there is between its two points. */
+export function undrawnNote(p: Place, length: (m: number) => string): string | null {
+  if (p.kind !== "via" && p.kind !== "off") return null;
+  const u = p.undrawn;
+  if (u === undefined || !isFinite(u)) return null;
+  const more = u >= 0 ? `${length(u)} longer than drawn` : `${length(-u)} shorter than drawn`;
+  return p.kind === "via"
+    ? `the model's length here is the sharp corner's, ${more}`
+    : `the model's length here, a negative arc on the ${p.nodes.length === 1 ? "wrap" : "wraps"}, is ${more}`;
+}
+
 /** A cord drawn through its points as given (a particle run, a sketch):
  *  one segment a pair of points, each with its own tension. */
 export function straightRope(points: ArrayLike<number>, tension: ArrayLike<number> | null): Rope {
   const m = Math.floor(points.length / 3);
-  const r: Rope = { points: Array.from(points).slice(0, 3 * m), tA: [], tB: [], kind: [], place: [], places: [], exact: false, drums: [] };
+  const r: Rope = { points: Array.from(points).slice(0, 3 * m), tA: [], tB: [], kind: [], place: [], places: [], exact: false, drums: [], undrawn: 0 };
   for (let s = 0; s < m - 1; s++) {
     const t = tension ? (tension[s] ?? NaN) : NaN;
     r.tA.push(t);
@@ -316,7 +359,7 @@ export function drumAngle(phiTakeoff: number, anchor: number, estimate: number):
 /** The rope as it is built: vertices and segments, a drawn point within
  *  SAME_POINT of the last one dropped (with its segment). */
 class Builder {
-  r: Rope = { points: [], tA: [], tB: [], kind: [], place: [], places: [], exact: true, drums: [] };
+  r: Rope = { points: [], tA: [], tB: [], kind: [], place: [], places: [], exact: true, drums: [], undrawn: 0 };
   private last: V3 | null = null;
   get vertices(): number {
     return this.r.points.length / 3;
@@ -467,53 +510,95 @@ export function layRope(inp: LayInput): Rope {
     } else b.start(cur);
   } else b.start(cur);
 
-  // a via's fillet waiting to be drawn: where the span before it ends
-  for (let k = 0; k < K; k++) {
-    const next = nodes[k + 1]!;
+  // Each wrap's arc as the run has it: its tangent points' angles and
+  // axial places in its body's frame and the arc's angle dth (the run's
+  // turn); null where it cannot be laid (no pose, no circle: drawn
+  // through its points).
+  const lays = nodes.map((n, k) => {
+    if (n.type !== "wrap") return null;
+    const ps = posed(k);
+    const ci = circleOf(n);
+    if (!ps || !ci) return null;
+    const a = angleOf(ci, toBodyFrame(ps, P(inIdx(k))));
+    const o = angleOf(ci, toBodyFrame(ps, P(outIdx(k))));
+    const dz = o.z - a.z;
+    const theta = turns ? (turns.theta.get(k) ?? null) : null;
+    return { ps, ci, a, dz, dth: wrapAngle(a.phi, o.phi, dz, ci.r, theta, n.turns ?? 0) };
+  });
+  // A wrap come off (dth not above zero: the run's route_unwrap) is not
+  // drawn: the cord runs straight past it (module header).
+  const off = (k: number): boolean => k > 0 && k < K && (lays[k]?.dth ?? 1) <= 0;
+  /** The next node after k the line is drawn to (a wrap come off passed). */
+  const nextDrawn = (k: number): number => {
+    let j = k + 1;
+    while (off(j)) j++;
+    return j;
+  };
+
+  for (let k = 0; k < K; ) {
+    const c = nextDrawn(k);
+    const next = nodes[c]!;
+    // the span's tension where it leaves k and where it reaches c (the
+    // same segment's unless a wrap comes off between)
     const tSpan = T(outIdx(k));
-    const span = b.place({ kind: "span", from: k, to: k + 1 });
-    const pin = P(inIdx(k + 1));
+    const tInto = T(outIdx(c - 1));
+    const X = P(outIdx(k));
+    const pin = P(inIdx(c));
+    let span: number;
+    if (c === k + 1) span = b.place({ kind: "span", from: k, to: c });
+    else {
+      // The model's length from X to pin: the spans to and from each
+      // wrap come off, and each one's arc, which is negative (route.rs
+      // `wrap`: sf r dth with dth < 0, and sf r |dth| = hypot(r dth, dz)).
+      // The line drawn is the straight one from X to pin; what the model
+      // has beyond it is stated (`undrawn`), not drawn.
+      let model = 0;
+      let last = X;
+      const nodesOff: number[] = [];
+      for (let j = k + 1; j < c; j++) {
+        const w = lays[j]!;
+        model += norm(sub(P(inIdx(j)), last)) - Math.hypot(w.ci.r * w.dth, w.dz);
+        last = P(outIdx(j));
+        nodesOff.push(j);
+      }
+      model += norm(sub(pin, last));
+      const undrawn = model - norm(sub(pin, X));
+      span = b.place({ kind: "off", from: k, to: c, nodes: nodesOff, undrawn });
+      b.r.undrawn += undrawn;
+    }
     if (next.type === "wrap") {
-      b.to(pin, tSpan, tSpan, SEG_SPAN, span);
-      const ps = posed(k + 1);
-      const ci = circleOf(next);
-      const pout = P(outIdx(k + 1));
-      const tOut = T(outIdx(k + 1));
-      const wp = b.place({ kind: "wrap", node: k + 1 });
-      if (!ps || !ci) {
-        b.to(P(inIdx(k + 1) + 1), tSpan, tOut, SEG_WRAP, wp);
+      b.to(pin, tSpan, tInto, SEG_SPAN, span);
+      const w = lays[c];
+      const pout = P(outIdx(c));
+      const tOut = T(outIdx(c));
+      const wp = b.place({ kind: "wrap", node: c });
+      if (!w) {
+        b.to(P(inIdx(c) + 1), tInto, tOut, SEG_WRAP, wp);
         b.to(pout, tOut, tOut, SEG_WRAP, wp);
       } else {
-        const a = angleOf(ci, toBodyFrame(ps, pin));
-        const o = angleOf(ci, toBodyFrame(ps, pout));
-        const dz = o.z - a.z;
-        const theta = turns ? (turns.theta.get(k + 1) ?? null) : null;
-        const dth = wrapAngle(a.phi, o.phi, dz, ci.r, theta, next.turns ?? 0);
-        if (dth > 0) {
-          const nSeg = Math.max(1, Math.ceil(dth / angleStep(ci.r, chord, coarse)));
-          let prev = tSpan;
-          for (let j = 1; j <= nSeg; j++) {
-            const f = j / nSeg;
-            const tt = tSpan + (tOut - tSpan) * f;
-            const p = j === nSeg ? pout : toWorld(ps, onCircle(ci, a.phi + dth * f, a.z + dz * f));
-            b.to(p, prev, tt, SEG_WRAP, wp);
-            prev = tt;
-          }
-        } else {
-          // come off the wrap (the run's route_unwrap): no arc to lay
-          b.to(pout, tSpan, tOut, SEG_WRAP, wp);
+        const { ps, ci, a, dz, dth } = w;
+        const nSeg = Math.max(1, Math.ceil(dth / angleStep(ci.r, chord, coarse)));
+        let prev = tInto;
+        for (let j = 1; j <= nSeg; j++) {
+          const f = j / nSeg;
+          const tt = tInto + (tOut - tInto) * f;
+          const p = j === nSeg ? pout : toWorld(ps, onCircle(ci, a.phi + dth * f, a.z + dz * f));
+          b.to(p, prev, tt, SEG_WRAP, wp);
+          prev = tt;
         }
       }
       cur = pout;
+      k = c;
       continue;
     }
-    if (next.type === "via" && k + 1 < K && (next.bend_radius ?? 0) > 0) {
-      // the fillet: tangent to the span in and the span out
+    if (next.type === "via" && c < K && (next.bend_radius ?? 0) > 0) {
+      // the fillet: tangent to the line in and the line out (each from
+      // or to the model's point the drawn line runs from or to)
       const v = pin;
-      const after = P(inIdx(k + 2));
-      const uIn = unit(sub(v, P(outIdx(k))));
+      const after = P(inIdx(nextDrawn(c)));
+      const uIn = unit(sub(v, X));
       const uOut = unit(sub(after, v));
-      const tOut = T(at[k + 1]!);
+      const tOut = T(at[c]!);
       if (uIn && uOut) {
         const beta = Math.acos(Math.max(-1, Math.min(1, dot(uIn, uOut))));
         if (beta > 1e-6 && beta < Math.PI - 1e-6) {
@@ -525,29 +610,36 @@ export function layRope(inp: LayInput): Rope {
           const nPerp = unit(sub(uOut, mul(uIn, dot(uOut, uIn))));
           const axis = unit(cross(uIn, uOut));
           if (nPerp && axis && R > 0) {
-            const c = add(s, mul(nPerp, R));
-            const r0 = sub(s, c);
-            b.to(s, tSpan, tSpan, SEG_SPAN, span);
-            const fp = b.place({ kind: "via", node: k + 1 });
+            const centre = add(s, mul(nPerp, R));
+            const r0 = sub(s, centre);
+            b.to(s, tSpan, tInto, SEG_SPAN, span);
+            // The model's length is the corner's (route.rs: a via is a
+            // point, its bend radius the design check's and not the
+            // solver's): the fillet is 2 t - R beta shorter, stated.
+            const undrawn = 2 * t - R * beta;
+            b.r.undrawn += undrawn;
+            const fp = b.place({ kind: "via", node: c, undrawn });
             const nSeg = Math.max(1, Math.ceil(beta / angleStep(R, chord, coarse)));
-            let prev = tSpan;
+            let prev = tInto;
             for (let j = 1; j <= nSeg; j++) {
               const f = j / nSeg;
               const ang = beta * f;
               // r0 turned about the axis (Rodrigues; r0 is square to it)
-              const p = add(c, add(mul(r0, Math.cos(ang)), mul(cross(axis, r0), Math.sin(ang))));
-              const tt = tSpan + (tOut - tSpan) * f;
+              const p = add(centre, add(mul(r0, Math.cos(ang)), mul(cross(axis, r0), Math.sin(ang))));
+              const tt = tInto + (tOut - tInto) * f;
               b.to(p, prev, tt, SEG_FILLET, fp);
               prev = tt;
             }
             cur = add(v, mul(uOut, t));
+            k = c;
             continue;
           }
         }
       }
     }
-    b.to(pin, tSpan, tSpan, SEG_SPAN, span);
+    b.to(pin, tSpan, tInto, SEG_SPAN, span);
     cur = pin;
+    k = c;
   }
 
   // the last node: a drum's winding from the take-off back to its anchor

@@ -387,10 +387,19 @@ continuous tube (rings shared from segment to segment, mitred joints,
 smooth shading, round ends) with the 1-pixel line still drawn through
 it so a thin cord stays visible from far away. The tooltip names the
 place: the span between two named nodes, "on wrap 1 (Frame)", "wound on
-Drum, turn 3 of 7". The server sends the nodes' geometry once
-(`/api/nodes?bends=1`) and the turns beside each chunk of frames
-(`/api/turns`); a particle run, or a run with no `tendon.npz`, is drawn
-through its points as given.
+Drum, turn 3 of 7". Two places cannot be drawn at the solver's length
+(rung M.4a), and there the tooltip states the difference: a fillet,
+since the solver's via is a sharp corner ("the model's length here is
+the sharp corner's, 5.11 mm longer than drawn"), and a wrap the cord
+has come off (the run's `route_unwrap`), drawn as one straight line from
+the node before it to the node after it, since the solver counts the
+wrap's arc as negative and its length there is longer than that line
+("off wrap 1 (Post), straight between end 0 (Post) and end 2 (Swing)",
+"... a negative arc on the wrap, is 0.248 mm longer than drawn"). The
+line's length plus what is stated is the solver's. The server sends the
+nodes' geometry once (`/api/nodes?bends=1`) and the turns beside each
+chunk of frames (`/api/turns`); a particle run, or a run with no
+`tendon.npz`, is drawn through its points as given.
 
 The section (rung N.1, `src/section.ts`) cuts the bodies by a plane
 placed by a reference the user picks in the panel: world X, Y or Z; any

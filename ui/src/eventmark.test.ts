@@ -69,6 +69,15 @@ describe("the drawn places a mark names", () => {
   it("a node is its arc's", () => {
     expect(markedSegments({ body: null, cable: 2, segment: null, node: 1, point: null }, place, places, nodes)).toEqual([2, 3, 4]);
   });
+  it("a wrap come off: the one straight line past it holds its node and both its segments", () => {
+    // rope.ts (rung M.4a): the unwrap cord's wrap 1 come off, one line
+    // from end 0 to end 2
+    const off: Place[] = [{ kind: "off", from: 0, to: 2, nodes: [1], undrawn: 1e-4 }];
+    for (const segment of [0, 1]) expect(markedSegments({ body: null, cable: 2, segment, node: null, point: null }, [0], off, nodes)).toEqual([0]);
+    expect(markedSegments({ body: null, cable: 2, segment: 2, node: null, point: null }, [0], off, nodes)).toEqual([]);
+    expect(markedSegments({ body: null, cable: 2, segment: null, node: 1, point: null }, [0], off, nodes)).toEqual([0]);
+    expect(markedSegments({ body: null, cable: 2, segment: null, node: 0, point: null }, [0], off, nodes)).toEqual([]);
+  });
   it("a cord drawn through its points: the polyline's segment from the node's last point", () => {
     // end (point 0), wrap (points 1, 2, 3), end (point 4): segment 1 runs 3-4
     expect(nodePoints(nodes)).toEqual([0, 1, 4, 5]);

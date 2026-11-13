@@ -1742,7 +1742,7 @@ export class Viewer {
     const radius = (this.cordR0[cable] ?? 0) * this.root.scale.x;
     const nodes = this.ropeNodes[cable] ?? [];
     const ends: number[] = [];
-    if (place.kind === "span")
+    if (place.kind === "span" || place.kind === "off")
       for (const k of [place.from, place.to]) {
         const n = nodes[k];
         if (n?.type === "end" && n.body_index !== null) ends.push(n.body_index);
@@ -2384,11 +2384,11 @@ export class Viewer {
     return n;
   }
 
-  ropesDrawn(words = true): ({ points: number[]; kind: number[]; tA: number[]; tB: number[]; place: number[]; placeList: Place[]; places: string[]; exact: boolean; drums: Rope["drums"] } | null)[] {
+  ropesDrawn(words = true): ({ points: number[]; kind: number[]; tA: number[]; tB: number[]; place: number[]; placeList: Place[]; places: string[]; exact: boolean; drums: Rope["drums"]; undrawn: number } | null)[] {
     return this.ropes.map((r, j) =>
       r
         ? {
-            points: r.points, kind: r.kind, tA: r.tA, tB: r.tB, exact: r.exact, drums: r.drums,
+            points: r.points, kind: r.kind, tA: r.tA, tB: r.tB, exact: r.exact, drums: r.drums, undrawn: r.undrawn,
             // each segment's place, as data and in words
             place: r.place, placeList: r.places,
             places: words ? r.place.map((q) => describePlace(r.places[q]!, this.ropeNodes[j] ?? [])) : [],

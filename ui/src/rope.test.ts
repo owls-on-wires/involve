@@ -12,6 +12,7 @@ import {
   describePlace,
   drumAngle,
   turnsDrawn,
+  undrawnNote,
   layRope,
   layRopes,
   parseTurns,
@@ -105,9 +106,13 @@ describe("a wrap", () => {
     const dth = 5 * Math.PI;
     const cap = dth / Math.sqrt(1 + (dz / (R * dth)) ** 2);
     expect(wrapAngle(0, Math.PI, dz, R, cap, 0)).toBeCloseTo(dth, 12);
-    // come off the wrap (theta negative): a straight chord, no arc
+    // come off the wrap (theta negative: here the same points with the
+    // arc's turn taken as -pi): no arc and no chord between the tangent
+    // points, one straight line from end to end, and the model's length
+    // there (the spans, 0.1 each, and the arc, -pi R) stated beside it
     const off = layRope({ nodes: wrapNodes, diameter: D, points: wrapPts, tension: wrapT, pose: () => fixed, turns: turnsOf([[1, -0.1]], []), chord: TOL });
-    expect(off.kind.filter((k) => k === SEG_WRAP).length).toBe(1);
+    expect(off.kind).toEqual([SEG_SPAN]);
+    expect(off.undrawn).toBeCloseTo(0.2 - Math.PI * R - 2 * R, 15);
   });
 
   it("lies on its circle at the body's pose", () => {
@@ -290,12 +295,102 @@ describe("a via", () => {
     expect(r.tA[f[0]!]).toBe(2);
     expect(r.tB[f[f.length - 1]!]).toBe(1);
     expect(describePlace(r.places[r.place[f[0]!]!]!, nodes(Rb))).toBe("round via 1 (B)");
+    // the model's length is the corner's (route.rs: a via is a point):
+    // what the fillet cuts off is stated, and the drawn line plus it is
+    // the corner's length
+    const cut = 2 * Rb - (Rb * Math.PI) / 2;
+    expect(r.undrawn).toBeCloseTo(cut, 15);
+    expect(r.places[r.place[f[0]!]!]).toEqual({ kind: "via", node: 1, undrawn: r.undrawn });
+    expect(Math.abs(ropeLength(r).total + r.undrawn - 2) / 2).toBeLessThan(LENGTH_ERROR);
+    const mm = (m: number): string => `${(m * 1000).toFixed(3)} mm`;
+    expect(undrawnNote(r.places[r.place[f[0]!]!]!, mm)).toBe(`the model's length here is the sharp corner's, ${mm(cut)} longer than drawn`);
+    // a corner and a span state nothing
+    expect(undrawnNote({ kind: "span", from: 0, to: 1 }, mm)).toBeNull();
+    const sharp = layRope({ nodes: nodes(null), diameter: D, points: pts, tension: [2, 2], pose: () => fixed, turns: null, chord: TOL });
+    expect(sharp.undrawn).toBe(0);
   });
 
   it("never reaches past half a span: the radius shrinks to fit", () => {
     const r = layRope({ nodes: nodes(10), diameter: D, points: pts, tension: [2, 1], pose: () => fixed, turns: null, chord: TOL });
     const f = r.kind.map((k, s) => (k === SEG_FILLET ? s : -1)).filter((s) => s >= 0);
     expect(dist(vert(r, f[0]!), [-0.5, 0, 0])).toBeLessThan(1e-12);
+  });
+});
+
+// A wrap come off (rung M.4a): a pulley of radius R on the z axis, the
+// cord's ends at (-d, -h) and (d, -h) with h > R, the line between them
+// clear of the pulley.  route.rs's `wrap` then finds its tangent points on
+// the far side (tin from A, tout to B, dth = tout - tin < 0), and the
+// model's length is the tangent spans plus a negative arc, ha + hb + R dth.
+describe("a wrap come off", () => {
+  const d = 0.03;
+  const lay = (h: number, dzOut = 0) => {
+    const A: V3 = [-d, -h, 0];
+    const B: V3 = [d, -h, 0];
+    const ra = Math.hypot(A[0], A[1]);
+    const tin = Math.atan2(A[1], A[0]) + Math.acos(R / ra);
+    const tout = Math.atan2(B[1], B[0]) - Math.acos(R / ra);
+    let dth = tout - tin;
+    dth -= 2 * Math.PI * Math.round(dth / (2 * Math.PI));
+    const at = (t: number, z: number): V3 => [R * Math.cos(t), R * Math.sin(t), z];
+    const pin = at(tin, 0);
+    const pout = at(tin + dth, dzOut);
+    const pts = [...A, ...pin, ...at(tin + dth / 2, dzOut / 2), ...pout, ...B];
+    const ns: NodeInfo[] = [
+      node({ type: "end", point: A }),
+      node({ type: "wrap", point: [0, 0, 0], axis: [0, 0, 1], e1: [1, 0, 0], radius: R, turns: 0 }),
+      node({ type: "end", point: B }),
+    ];
+    const cap = dth === 0 ? 0 : dth / Math.sqrt(1 + (dzOut / (R * dth)) ** 2);
+    const r = layRope({ nodes: ns, diameter: D, points: pts, tension: [3, 3, 1, 1], pose: () => fixed, turns: turnsOf([[1, cap]], []), chord: TOL });
+    const model = dist(A, pin) + Math.sign(dth) * Math.hypot(R * dth, dzOut) + dist(pout, B);
+    return { r, dth, model, A, B, ns };
+  };
+
+  it("is drawn straight from the node before it to the node after it, no fold", () => {
+    const { r, dth, A, B } = lay(1.1 * R);
+    expect(dth).toBeLessThan(0);
+    expect(r.exact).toBe(true);
+    expect(r.kind).toEqual([SEG_SPAN]);
+    expect(vert(r, 0)).toEqual(A);
+    expect(vert(r, 1)).toEqual(B);
+    expect(bends(r)).toEqual([]);
+    // its tension runs from the span in to the span out
+    expect([r.tA[0], r.tB[0]]).toEqual([3, 1]);
+  });
+
+  it("states what the model has beyond the line: drawn plus stated is the model's length", () => {
+    for (const h of [1.001, 1.1, 1.5, 3]) {
+      const { r, model, dth } = lay(h * R);
+      expect(dth).toBeLessThan(0);
+      expect(Math.abs(ropeLength(r).total + r.undrawn - model)).toBeLessThan(1e-15);
+      // the model's length is more than the straight line's, the
+      // shortest between the two points: no straight line draws it
+      expect(r.undrawn).toBeGreaterThan(0);
+      expect(r.undrawn).toBeCloseTo(model - 2 * d, 15);
+    }
+    // and on a helix: the arc's length is hypot(R dth, dz)
+    const { r, model } = lay(1.2 * R, 0.002);
+    expect(Math.abs(ropeLength(r).total + r.undrawn - model)).toBeLessThan(1e-15);
+  });
+
+  it("names the place and states the difference in the hover's words", () => {
+    const { r, ns } = lay(1.1 * R);
+    const p = r.places[r.place[0]!]!;
+    expect(p).toEqual({ kind: "off", from: 0, to: 2, nodes: [1], undrawn: r.undrawn });
+    expect(describePlace(p, ns)).toBe("off wrap 1 (B), straight between end 0 (B) and end 2 (B)");
+    const mm = (m: number): string => `${(m * 1000).toFixed(4)} mm`;
+    expect(undrawnNote(p, mm)).toBe(`the model's length here, a negative arc on the wrap, is ${mm(r.undrawn)} longer than drawn`);
+  });
+
+  it("is an arc again once the wrap's turn is above zero", () => {
+    // the line from A to B through the pulley: tangent points on the near
+    // side, dth > 0, an arc and nothing stated
+    const { r, dth, model } = lay(0.9 * R);
+    expect(dth).toBeGreaterThan(0);
+    expect(r.kind.includes(SEG_WRAP)).toBe(true);
+    expect(r.undrawn).toBe(0);
+    expect(Math.abs(ropeLength(r).total - model) / model).toBeLessThan(LENGTH_ERROR);
   });
 });
 
