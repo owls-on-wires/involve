@@ -222,3 +222,4 @@ start.*.unit
 start.*.what
 start.*.source
 server.npy_header_most
+scene_bounds.CHAIN

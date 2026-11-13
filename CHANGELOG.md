@@ -155,6 +155,13 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   value is the constant the code enforces; `docs/limits.md` (generated)
   says what each key is, and a key once printed is never renamed or
   dropped (`tests/limits_keys.txt`).
+- **A body's `parent`: serial joints in the scene format** (rung M.4b;
+  N.0's finding 3). A body may name the body its joint is on (an
+  elbow's upper arm); left out, the world, so every scene reads, runs
+  and is written as before, byte for byte (the field is written only
+  when set). The parent is another body of the scene, its chain ends
+  at the world within 16 parents (`CHAIN`, in `involve limits`), each
+  refused by name otherwise; `docs/scene-format.md` says what it means.
 - **`involve limits` names the constants it left out** (rung M.4b;
   M.4a's verifier's fault 3): `--max-wall`'s cap (1e9 s, now said by
   the flag's refusal and `involve run --help`), `--max-memory`'s range,

@@ -105,8 +105,14 @@ pub struct Body {
     pub inertia: Option<[[f64; 3]; 3]>,
     /// Its density (kg/m^3), used when `mass` is not given.
     pub density: Option<f64>,
-    /// A slide's, hinge's or driven body's axis, world frame.
+    /// A slide's, hinge's or driven body's axis, world frame (at the
+    /// scene's pose; with a `parent`, it moves with the parent).
     pub axis: Option<[f64; 3]>,
+    /// The body its joint is on (rung M.4b, serial joints): None is the
+    /// world, as every scene before M.4b means.  Its pose, axis and joint
+    /// are given at the scene's pose and move with the parent's; its
+    /// coordinate is relative to the parent.
+    pub parent: Option<String>,
     /// The particle solver's surface sample spacing (m).
     pub samples: Option<f64>,
     /// The `cable_off_groove` monitor's grooves (particle mode; kept as read).
@@ -448,6 +454,7 @@ fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
         inertia,
         density: o.f64_opt("density")?,
         axis: o.vec3_opt("axis")?,
+        parent: o.string_opt("parent")?,
         samples: o.f64_opt("samples")?,
         grooves: o.get("grooves").cloned().unwrap_or(Json::Null),
         sample_subset: o.get("sample_subset").cloned().unwrap_or(Json::Null),

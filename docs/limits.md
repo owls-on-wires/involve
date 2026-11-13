@@ -57,6 +57,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | BEARING | a bearing radius >= 0 and <= 1000 m | `tendons.joints[].radius` |
 | DUTY_CAP | a duty cap >= 0 and <= 1000 | `tendons.joints[].duty_cap` |
 | DAMPING_RATE | a damping rate >= 0 and <= 1e6 1/s | `solver.damping` |
+| CHAIN | a chain's depth (the parents above a body) >= 0 and <= 16 | `bodies[].parent` |
 
 ## scene_rules
 

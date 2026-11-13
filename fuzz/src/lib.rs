@@ -37,7 +37,11 @@ pub fn scratch(target: &str) -> PathBuf {
 }
 
 /// The seed scenes for [`Mutation`]s: (the scene file, its document), the
-/// tendon scenes of the smoke subset whose meshes are beside them.
+/// tendon scenes of the smoke subset whose meshes are beside them, and
+/// (rung M.4b) `tests/chain/two_link.json`, a two-link arm on serial
+/// joints: its `parent` replaced by a name, null, another type or removed,
+/// and its chain's numbers edited, reach the reader's chain rules and the
+/// solver's chain.
 #[must_use]
 pub fn seeds() -> &'static [(PathBuf, Json)] {
     static SEEDS: OnceLock<Vec<(PathBuf, Json)>> = OnceLock::new();
@@ -59,6 +63,10 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             if let Ok(doc) = json::loads(&text) {
                 out.push((f, doc));
             }
+        }
+        let f = smoke().join("../chain/two_link.json");
+        if let Ok(Ok(doc)) = std::fs::read_to_string(&f).map(|t| json::loads(&t)) {
+            out.push((f, doc));
         }
         out
     })

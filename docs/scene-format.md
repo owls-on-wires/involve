@@ -77,7 +77,8 @@ Each rigid part: its joint (`kind`), its pose, its mass and its mesh.  A `fixed`
 | `com` | [x, y, z] (m) or null | null | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | Its centre of mass in its own frame.  Left out, the mesh's (or its origin) in the particle mode; the tendon mode (`involve run`) takes its origin. |
 | `inertia` | 3x3 (or 9 numbers) (kg m^2) or null | null | INERTIA: an inertia's diagonal >= 1e-15 and <= 10000 kg m^2; INERTIA_OFF: an inertia's product >= -10000 and <= 10000 kg m^2 | Its inertia about the centre of mass, in its own frame.  Left out, from the mesh and the mass in the particle mode; the tendon mode (`involve run`) takes zero, so a body turning on a hinge or a driven axis has only its mass off the axis to move, and one left with none (its com on the axis) that no angle table holds is refused by `involve check` and `involve run` alike. |
 | `density` | number (kg/m^3) or null | null | DENSITY: a density >= 1 and <= 1e5 kg/m^3 | Its density, for the mass when `mass` is not given. |
-| `axis` | [x, y, z] or null | null | DIRECTION: a direction's length >= 1e-6 and <= 1e6 | A slide's direction or a hinge's (or driven body's) axis, world frame.  Required for those kinds. |
+| `axis` | [x, y, z] or null | null | DIRECTION: a direction's length >= 1e-6 and <= 1e6 | A slide's direction or a hinge's (or driven body's) axis, world frame (at the scene's pose: with a `parent` it moves with the parent).  Required for those kinds. |
+| `parent` | string | absent (and not written) | CHAIN: a chain's depth (the parents above a body) >= 0 and <= 16 | The body its joint is on (a serial joint): an elbow's parent is the upper arm.  Left out, the world, as in every scene before it.  The body's `position`, `quaternion` and `axis` are given at the scene's pose like any other's and move with its parent's; its coordinate (a slide's travel, a hinge's angle, a drive's table) is relative to the parent, and the trajectory's poses are in the world.  A fixed body with a parent is carried by it.  Another body of the scene, not itself, its chain of parents ending at the world.  Written only when given. |
 | `samples` | number (m) or null | null | SPACING: a spacing >= 1e-7 and <= 1 m | (particle solver) The spacing of its surface samples. |
 | `grooves` | list | [] |  | (particle solver) The `cable_off_groove` monitor's grooves; kept as read. |
 | `sample_subset` | any | null |  | (particle solver) Kept as read. |
@@ -376,6 +377,7 @@ Each bound is a plausibility limit, not a property of the solver: wide enough fo
 | BEARING | a bearing radius >= 0 and <= 1000 m | zero (no bearing, the default) or the bearing's radius |
 | DUTY_CAP | a duty cap >= 0 and <= 1000 | the reader requires >= 0; the golden set's caps go to 143 (a cap over 1 never binds) |
 | DAMPING_RATE | a damping rate >= 0 and <= 1e6 1/s | not negative (the golden set: 0 to 1000) |
+| CHAIN | a chain's depth (the parents above a body) >= 0 and <= 16 | a maker's arm or linkage is a few links deep (a robot arm has six joints); every link adds a column to the velocity of each point on the bodies below it and a composition to their poses, and 16 keeps both short; a chain that goes round is refused by its own rule |
 
 ## Rules
 
@@ -387,6 +389,7 @@ Besides each field's type and bounds, a scene is refused unless:
 - `bodies[]`, `cables[]`, `drives[]`, `scenario` and `solver` hold only the fields this page lists for them (any other is refused, naming the fields they have); elsewhere a field the format does not read is kept as written and not read;
 - there is at least one body, and the bodies' names are unique, as are the cables' (each list) and the tendon joints' bodies (one entry a body);
 - every body a node, a joint (`body` and `parent`), a drive, a load or a stop names is a body of the scene, and a stop's `face_a` and `face_b` are `face` guides of its bodies;
+- a body's `parent` is another body of the scene, and its chain of parents ends at the world (no body is its own parent, directly or round a cycle) within CHAIN;
 - a `slide`, `hinge` or `driven` body has an `axis`; the tendon mode has no `free` body;
 - a scene with a `tendons` section has at least one tendon cable and `solver.mode` "tendon", and a scene whose `solver.mode` is "tendon" has the section;
 - a tendon cable's route has at least two nodes, an `end` or a `drum` at each end and `via` or `wrap` nodes between; `EA`, `diameter` and a wrap's or drum's `radius` are > 0; it is laid at a `pretension` or with `slack`, not both, and a pretension given per segment has one tension for each segment;

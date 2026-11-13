@@ -393,8 +393,21 @@ pub const FIELDS: &[Field] = &[
         "[x, y, z] or null",
         T,
         &["DIRECTION"],
-        "A slide's direction or a hinge's (or driven body's) axis, world frame.  Required for \
-         those kinds.",
+        "A slide's direction or a hinge's (or driven body's) axis, world frame (at the scene's \
+         pose: with a `parent` it moves with the parent).  Required for those kinds.",
+    ),
+    f(
+        "bodies[].parent",
+        "string",
+        T,
+        &["CHAIN"],
+        "The body its joint is on (a serial joint): an elbow's parent is the upper arm.  Left \
+         out, the world, as in every scene before it.  The body's `position`, `quaternion` and \
+         `axis` are given at the scene's pose like any other's and move with its parent's; its \
+         coordinate (a slide's travel, a hinge's angle, a drive's table) is relative to the \
+         parent, and the trajectory's poses are in the world.  A fixed body with a parent is \
+         carried by it.  Another body of the scene, not itself, its chain of parents ending at \
+         the world.  Written only when given.",
     ),
     f(
         "bodies[].samples",
@@ -1470,6 +1483,9 @@ pub fn need_text(field: &Field) -> String {
             let section = section_of(field.path);
             let name = name_of(field.path);
             match table_of(section).and_then(|t| t.iter().find(|(n, _)| *n == name)) {
+                Some(_) if normalize::WRITTEN_WHEN_SET.contains(&name) => {
+                    "absent (and not written)".into()
+                }
                 Some((_, None)) => "required".into(),
                 Some((_, Some(d))) => dumps(&d(), &DumpOptions::compact()),
                 None => "?".into(),

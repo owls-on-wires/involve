@@ -23,7 +23,9 @@
 //!    list) and tendon joints' bodies unique; every name a drive, a load or a
 //!    joint gives is a body of the scene; a tendon joint's `parent` chain
 //!    ends (no body is its own parent, directly or round a cycle); a
-//!    particle cable has at least two points (one segment).
+//!    body's `parent` (rung M.4b, serial joints) is another body of the
+//!    scene and its chain ends at the world; a particle cable has at least
+//!    two points (one segment).
 //! 3. **Ranges**: each physical quantity within its bounds below.  A bound
 //!    is a plausibility limit, not a property of the solver: wide enough
 //!    for anything a maker builds (the golden set's values are quoted, and
@@ -517,6 +519,8 @@ pub const RULES: &[&str] = &[
      list) and the tendon joints' bodies (one entry a body);",
     "every body a node, a joint (`body` and `parent`), a drive, a load or a stop names is a \
      body of the scene, and a stop's `face_a` and `face_b` are `face` guides of its bodies;",
+    "a body's `parent` is another body of the scene, and its chain of parents ends at the \
+     world (no body is its own parent, directly or round a cycle) within CHAIN;",
     "a `slide`, `hinge` or `driven` body has an `axis`; the tendon mode has no `free` body;",
     "a scene with a `tendons` section has at least one tendon cable and `solver.mode` \
      \"tendon\", and a scene whose `solver.mode` is \"tendon\" has the section;",
@@ -582,6 +586,7 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("BEARING", BEARING),
     ("DUTY_CAP", DUTY_CAP),
     ("DAMPING_RATE", DAMPING_RATE),
+    ("CHAIN", CHAIN),
 ];
 
 type R = Result<(), SceneError>;
@@ -697,6 +702,69 @@ fn duplicate<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<(usize, &'a
         .into_iter()
         .enumerate()
         .find(|(_, n)| !seen.insert(*n))
+}
+
+/// A body's `parent` (rung M.4b, serial joints) is another body of the
+/// scene, and its chain of parents ends at the world: no body is its own
+/// parent, directly or round a cycle (rule 2).  The chain's depth is a
+/// range ([`CHAIN`], rule 3, [`Scene::ranges`]).
+fn body_chains(bp: &Path, bodies: &[crate::model::Body], known: &dyn Fn(Path, &str) -> R) -> R {
+    let index: HashMap<&str, usize> = bodies
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (b.name.as_str(), i))
+        .collect();
+    for (i, b) in bodies.iter().enumerate() {
+        let Some(p) = &b.parent else { continue };
+        let at = bp.item(i, Some(&b.name)).key("parent");
+        known(at.clone(), p)?;
+        if *p == b.name {
+            return Err(SceneError::new(
+                &at,
+                format!("{p:?}, the body itself"),
+                "the name of another body (a joint is on a body other than its own)",
+            ));
+        }
+    }
+    for (i, b) in bodies.iter().enumerate() {
+        // follow the chain: it must end within as many links as there are bodies, or it goes
+        // round (every name in it is known, from the loop above)
+        let mut chain = vec![b.name.as_str()];
+        let mut at = i;
+        while let Some(p) = bodies[at].parent.as_deref() {
+            chain.push(p);
+            if p == b.name {
+                return Err(SceneError::new(
+                    &bp.item(i, Some(&b.name)).key("parent"),
+                    format!("the chain {}", chain.join(" -> ")),
+                    "a chain of parents that ends at the world (a body cannot be carried by \
+                     itself, directly or round a cycle)",
+                ));
+            }
+            if chain.len() > bodies.len() + 1 {
+                break;
+            }
+            let Some(&n) = index.get(p) else { break };
+            at = n;
+        }
+    }
+    Ok(())
+}
+
+/// The parents above body `i` (0 for a body on the world), the chain known
+/// to end ([`body_chains`]); `None` past `bodies.len()` links, which a
+/// chain that ends never reaches.
+fn depth(bodies: &[crate::model::Body], i: usize) -> Option<usize> {
+    let mut n = 0;
+    let mut at = i;
+    while let Some(p) = bodies[at].parent.as_deref() {
+        n += 1;
+        if n > bodies.len() {
+            return None;
+        }
+        at = bodies.iter().position(|b| b.name == p)?;
+    }
+    Some(n)
 }
 
 /// A tendon joint's `parent` chain ends: no body slides on itself,
@@ -815,6 +883,7 @@ impl Scene {
                 &d.body,
             )?;
         }
+        body_chains(&bp, &self.bodies, &known)?;
         for (i, l) in self.scenario.loads.iter().enumerate() {
             known(
                 root.key("scenario")
@@ -890,6 +959,15 @@ impl Scene {
             check_opt(&p.key("density"), b.density, &DENSITY)?;
             if let Some(a) = b.axis {
                 check_dir(&p.key("axis"), a)?;
+            }
+            if b.parent.is_some()
+                && let Some(d) = depth(&self.bodies, i)
+            {
+                check_int(
+                    &p.key("parent"),
+                    i64::try_from(d).unwrap_or(i64::MAX),
+                    &CHAIN,
+                )?;
             }
             check_opt(&p.key("samples"), b.samples, &SPACING)?;
             check_opt(&p.key("sample_margin"), b.sample_margin, &SMALL_LENGTH)?;
@@ -1119,6 +1197,17 @@ pub const DUTY_CAP: Limit = lim(
     false,
     1e3,
     "the reader requires >= 0; the golden set's caps go to 143 (a cap over 1 never binds)",
+);
+/// A serial joint's chain (rung M.4b): the parents above a body.
+pub const CHAIN: Limit = lim(
+    "a chain's depth (the parents above a body)",
+    "",
+    0.0,
+    false,
+    16.0,
+    "a maker's arm or linkage is a few links deep (a robot arm has six joints); every link \
+     adds a column to the velocity of each point on the bodies below it and a composition to \
+     their poses, and 16 keeps both short; a chain that goes round is refused by its own rule",
 );
 /// The particle solver's velocity damping (1/s).
 pub const DAMPING_RATE: Limit = lim(

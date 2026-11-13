@@ -58,6 +58,7 @@
    "kind": "driven",
    "position": [0.0, 0.0, 0.2],
    "axis": [0.0, 0.0, 1.0],
+   "parent": "Frame",
    "mass": 0.02
   }
  ],

@@ -484,3 +484,94 @@ fn a_guide_number_past_its_bound_is_refused() {
         "a guide's number >= -1000 and <= 1000",
     );
 }
+
+/// A body's `parent` (rung M.4b, serial joints): another body of the scene, not itself, its
+/// chain ending at the world within CHAIN; refused by name otherwise.  Written only when given,
+/// so a scene without it writes the bytes it always did.
+#[test]
+fn a_bodys_parent_is_another_body_and_its_chain_ends() {
+    // B (a slide) carried by A (fixed): read, valid, the parent kept and written
+    let text = with(&["bodies", "1", "parent"], "\"A\"");
+    let s = Scene::parse(&text, None).unwrap();
+    s.validate().unwrap();
+    assert_eq!(s.bodies[1].parent.as_deref(), Some("A"));
+    assert_eq!(s.bodies[0].parent, None);
+    let written = s.to_json();
+    assert_eq!(written.matches("\"parent\": \"A\"").count(), 1, "{written}");
+    let again = Scene::parse(&written, None).unwrap();
+    assert_eq!(again.to_json(), written);
+    // without it, or null: nothing written, the bytes of before
+    let plain = Scene::parse(&base(), None).unwrap().to_json();
+    assert!(!plain.contains("\"parent\": \"A\""));
+    let nulled = Scene::parse(&with(&["bodies", "1", "parent"], "null"), None).unwrap();
+    assert_eq!(nulled.bodies[1].parent, None);
+    assert_eq!(nulled.to_json(), plain);
+    // the joint parent of tendons.joints is another field: B's joint entry still names A
+    assert_eq!(
+        plain.matches("\"parent\"").count(),
+        base().matches("\"parent\"").count()
+    );
+
+    refused(
+        &["bodies", "1", "parent"],
+        "\"Z\"",
+        "bodies[1](B).parent",
+        "the name of a body of the scene",
+    );
+    refused(
+        &["bodies", "1", "parent"],
+        "\"B\"",
+        "bodies[1](B).parent",
+        "the name of another body",
+    );
+    refused(
+        &["bodies", "1", "parent"],
+        "7",
+        "bodies[1](B).parent",
+        "a string",
+    );
+    // A -> B -> A
+    let mut d = json::loads(&with(&["bodies", "1", "parent"], "\"A\"")).unwrap();
+    *at(&mut d, &["bodies", "0", "parent"]) = Json::Str("B".into());
+    refused_text(
+        &json::dumps(&d, &DumpOptions::compact()),
+        "bodies[0](A).parent",
+        "A -> B -> A",
+    );
+    // a chain of CHAIN.hi parents is read; one more is refused by CHAIN, naming the deepest body
+    let most = involve_scene::validate::CHAIN.hi;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "CHAIN's bound, 16, a whole number"
+    )]
+    let most = most as usize;
+    let chain = |links: usize| {
+        let mut d = json::loads(&base()).unwrap();
+        let Json::Array(bodies) = at(&mut d, &["bodies"]) else {
+            unreachable!()
+        };
+        for k in 0..links {
+            bodies.push(Json::Object(vec![
+                ("name".into(), Json::Str(format!("L{k}"))),
+                (
+                    "parent".into(),
+                    Json::Str(if k == 0 {
+                        "A".into()
+                    } else {
+                        format!("L{}", k - 1)
+                    }),
+                ),
+            ]));
+        }
+        json::dumps(&d, &DumpOptions::compact())
+    };
+    let s = Scene::parse(&chain(most), None).unwrap();
+    s.validate().unwrap();
+    let last = format!("L{most}");
+    refused_text(
+        &chain(most + 1),
+        &format!("bodies[{}]({last}).parent", 3 + most),
+        "expected a chain's depth (the parents above a body) >= 0 and <= 16",
+    );
+}

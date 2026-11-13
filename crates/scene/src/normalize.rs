@@ -56,6 +56,8 @@ pub(crate) const BODY: &[Field] = &[
     ("inertia", Some(null)),
     ("density", Some(null)),
     ("axis", Some(null)),
+    // rung M.4b: written only when set (WRITTEN_WHEN_SET)
+    ("parent", Some(null)),
     ("samples", Some(null)),
     ("grooves", Some(empty)),
     ("sample_subset", Some(null)),
@@ -66,6 +68,13 @@ pub(crate) const BODY: &[Field] = &[
     ("wrap", Some(|| Json::Bool(true))),
     ("guides", Some(empty)),
 ];
+
+/// Fields written only when the scene sets them (not null): absent, they
+/// mean what every scene before them meant, and a scene without them
+/// writes the bytes it always did (rung M.4b: a body's `parent`, absent
+/// for the world).  The Python dataclasses have no such field; Involve's
+/// format grows by them alone (GOAL.md, ground rule 1's named exception).
+pub(crate) const WRITTEN_WHEN_SET: &[&str] = &["parent"];
 
 /// `scene.Cable`'s fields (the particle solver's cables).
 pub(crate) const CABLE: &[Field] = &[
@@ -174,7 +183,11 @@ fn dataclass(v: &Json, path: &Path, fields: &[Field], what: &str) -> Result<Json
     }
     let mut out = Vec::with_capacity(fields.len());
     for (name, default) in fields {
-        let x = match (kv.iter().find(|(k, _)| k == name), default) {
+        let given = kv.iter().find(|(k, _)| k == name);
+        if WRITTEN_WHEN_SET.contains(name) && given.is_none_or(|(_, x)| matches!(x, Json::Null)) {
+            continue;
+        }
+        let x = match (given, default) {
             (Some((_, x)), _) => x.clone(),
             (None, Some(d)) => d(),
             (None, None) => {
