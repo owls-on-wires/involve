@@ -69,6 +69,11 @@ vertical text; they go. In their place:
   panel's contents (section, display, mesh detail, edges, events);
   the settings. It opens over the 3-D view as an overlay (item 1): the
   canvas does not move when it opens, closes or changes view.
+- **The bar and column run the full height** below the header, down to
+  the window's bottom edge. The player (the transport: play, step,
+  speed, the track, the clock, the plot strip) sits to the right of
+  them along the bottom, under the 3-D view only - the way VS Code's
+  terminal panel sits right of the side bar.
 - **A header container** across the top holds "Involve" and the
   version (commit on hover, as now).
 - **The axis triad** moves to the top right of the 3-D view.
@@ -79,7 +84,7 @@ vertical text; they go. In their place:
   no gaps or floating rounded cards between them - a docked interface,
   not panels floating over the scene; tighter rows throughout.
 
-The fixed chrome (header, activity bar, the bottom transport) never
+The fixed chrome (header, activity bar, the player along the bottom) never
 changes size, so it may take its own space beside the canvas; only the
 side column and transient pieces (tooltips, the read-out, the status
 line) lie over it.
