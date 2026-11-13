@@ -117,6 +117,9 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   events' `cable` is null); without the parameter the answer is what it
   was, byte for byte. The app asks for it and marks the event's cord by
   it.
+- **What no output file holds, named** (rung M.4a; F-1). `ui/README.md`
+  lists them: a particle run's slide drive and stop forces, and a tendon
+  run's motor current (NaN in every frame). None was added to a file.
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

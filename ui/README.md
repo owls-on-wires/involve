@@ -292,6 +292,20 @@ or standard view.
   viewer reads; a run whose file the server refuses the joints of, a
   scene edited after its run, says they were not read, and its cords
   are still laid from their turns). The x button, or the name again, lets it go.
+- Absent: what the read-out cannot show because no file a run writes
+  holds it (rung M.4a; N.6 part 2's ruling that the record names them;
+  none is added to an output file, ground rule 1, so the golden runs
+  keep their bytes). A particle run's drive on a slide, `drive`, and its
+  stops' forces, `stop_force`: they are `tendon.npz`'s, which a particle
+  run does not write, and its `trajectory.npz` has neither (the read-out
+  says "in no file the viewer reads (a particle run)"). A tendon run's
+  motor current, `motor_current`: `trajectory.npz` has the field but
+  every value is NaN (the tendon mode has no current model; nothing on
+  screen shows a current). Held in a file but not read by the viewer, so
+  not absent: a particle run's hinge torque (`trajectory.npz`'s
+  `motor_torque`) and a tendon run's own speeds (`tendon.npz`'s `v`;
+  the read-out's speed is the frames' difference).
+  `crates/viewer/tests/absent.rs` holds this list to the files.
 - F-2, a plot: the menu beside the speed plots one quantity over the
   run in a strip under the timeline (a cord's tension, the most along
   it; a body's travel, angle or speed; a drive; a stop's force), its
