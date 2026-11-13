@@ -69,7 +69,7 @@ attempts; verifiers send the owner's ntfy. Scratch under
 |---|---|---|
 | **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below **Passed 2026-11-13** (this record; gate times in `tests/runtimes.csv`), built 4ea3f197, its first verification failed on one fault (a mesh detail change framed the view again) fixed in a1aee91c (the record's "M.1 verified" entry), its second on that fix's own fault (a detail change during the opening mesh load left the run never framed on its meshes) fixed in c80721cc (the record's "M.1 verified again" entry), its third on one more path of the same class (the stroke's framing paid by a detail reload's end under the user's camera) closed as a class in 372a320c (the record's "framing as one rule" entry: `ui/src/framing.ts`, every framing routed through it): `ui/src/layout.ts` pure (one view at a time, the start view, the narrow trip, the column's width, the bar's keys; 12 vitest tests) and `ui/src/framing.ts` pure (14), 278 vitest tests in all; `e2e/shell.spec.ts` 13 tests (no shift at 1400 x 860, 1000 x 700 and 360 x 740 in both themes, the mesh detail changed with the View open on r4, a level picked during the opening mesh load on r4 and cascade, a level picked after the user's orbit with its meshes in after the whole stroke on r4 and mk2_cycle by three ways, no vertical text, the served folder's home fit, the activity bar's keys); every e2e that drove a panel moved to the column, 142 tests green (129 before); axe clean in both themes; the VS Code webview in the editor's dark theme; gate 1,934 s at 372a320c (1,612 s at c80721cc, 1,549 s at a1aee91c, 2,075 s at 4ea3f197), goldens and the 150 frozen responses unchanged |
 | **M.2** | The view and camera (item 2 in part, item 4 in part): events placed in 3-D, orthographic, a ruler, the selected body marked in 3-D, picking and zoom faults | Each criterion of *M.2* below **Passed 2026-11-13** (the record's "M.2 built" entry; gate time in `tests/runtimes.csv`), built 9d3c5ccb: `ui/src/eventmark.ts` (12 vitest tests), `ruler.ts` (9), `grid.ts`, `viewmemory.ts`, and `keys.ts`, `pick.ts`, `camera.ts`, `settings.ts`, `framing.ts` grown (`view.test.ts`), 322 vitest tests in all; `e2e/view.spec.ts` 6 tests (every event of the shipped faults run marked where its `events.csv` row says; orthographic kept by Reset and the standard views; the ruler on the relay to under 1e-6 m and 1e-6 deg against `scene.json`; the chosen body boxed and Escape; the drum chosen from its turn; "+" 0.9 to 1e-9; the Up warning; markers at 4 px or more; round grid squares in mm, in and m; a reload keeping hidden bodies, the projection and the camera to 1e-9 m); the ruler joined the no-shift test; 148 e2e green (142 before); gate 1,964 s at 9d3c5ccb (its first, 2,861 s, failed two e2e on faults fixed before the commit), goldens and the 150 frozen responses unchanged |
-| **M.3** | Playback, comparison and export (item 2's rest, item 4's rest): loop, two times side by side, image out, table out; the wording and number faults | Each criterion of *M.3* below |
+| **M.3** | Playback, comparison and export (item 2's rest, item 4's rest): loop, two times side by side, image out, table out; the wording and number faults | Each criterion of *M.3* below **Passed 2026-11-13** (the record's "M.3 built", its gate, and "M.3 verified" entries; gate time in `tests/runtimes.csv`), built 3c275238 by a session interrupted before its gate; the gate run by the main session at 4cc463ea (three rulings on the way: every cited hash remapped after the history's rewrite, the instruction baselines moved with the toolchain, `tree.test.ts`'s bound made relative); verified at a76c99fb, pass with five lesser faults (three fixed in the next commit, two to M.4): `ui/src/compare.ts`, `export.ts`, `compose.ts` pure (`m3.test.ts` 20 tests), 345 vitest tests in all at the gate (350 with the wheel's five after it); `e2e/export.spec.ts` 9 tests (the loop, the ghost at the file's frame-0 poses, both values and the difference against the files, the PNG's size and pixels at 1x and 2x with and without the panels, the CSV read back number for number in N, mm, s and in lbf, in, ms, the capstan's front coil, the 404 page, the grouped tree); the no-shift test grown by the Export section, a picture, the loop and the pin; 157 e2e green (148 before); the VS Code webview in light and dark; involve-examples 88 passed; gate 3,589 s at 4cc463ea under load 11-40 (the verifier's 3,334 s at a76c99fb under 38-40), goldens and the 150 frozen responses unchanged. M.2, never verified before, verified in the same pass: every criterion holds, no new fault |
 | **M.4** | The model and the data (item 3): serial joints, the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, the flaky timings, decimation time; `involve limits --json` (item 7) | Each criterion of *M.4* below |
 | **M.5** | Examples and docs (item 5), and a fresh audit of the whole on the examples (N.5's coverage table repeated), its broken and blocking findings fixed | Each criterion of *M.5* below |
 | **M.6** | The closing walk-through (as v1.1's), version 1.2.0 | A stranger's walk with nothing the owner would not accept; then the tag |
@@ -1234,4 +1234,74 @@ test sends 100 x the ratio and checks the page saw 100 px). Landed after M.3's g
 so it is covered by the next gate (the verifier's fix round) and not by
 the one recorded above. Ground rule 7 holds (vendored with its licence);
 no output byte or frozen response moves.
+
+### 2026-11-13 - M.3 verified (and M.2, never verified before): pass, five lesser faults
+
+The independent verifier (Opus; its brief `out/next/M.3/verify-brief.md`,
+its report `out/next/M.3/verify1/report.md`, its gate logs and eight
+probes beside it) re-ran the whole gate on a76c99fb under load 38-40
+(part A 3,334 s: the full tier stopped once on `resources.rs`'s
+descriptor test, fault 3, and passed whole with `--no-fail-fast`, 297
+tests, goldens and the 150 responses ok; budgets, vitest 345, e2e 157
+in 43.8 min, the examples, the four webview runs all rc 0), read every
+M.3 criterion against its module, tests and e2e, and probed the app
+(the ghost pinned at frame 0 and at the end, rebuilt on a hidden body,
+a section and a detail change; the picture at 1x to the pixel and at 2x;
+the CSV in every unit and a body name with a comma and a quote; the 404
+page's escaping; the capstan's coils at 46 of 46 overlaps; the tree at a
+root and in a folder). Ground rules 1-7 hold; no changed test was
+loosened. It checked the budgets ruling by its own count (the V.6
+commit and the head 0.03 % apart under today's compiler) and judged the
+tree test's new bound acceptable under the owner's ruling. **Verdict:
+M.3 passes; M.2 passes too** (each of its criteria read the same way;
+its Open items stand). Five lesser faults, none blocking:
+
+1. Picture sizes offered that Chromium's drawing buffer does not give
+   (about 2^25 pixels, whatever the GPU's largest render size says: a
+   2560 x 1600 window offered 3x and Save refused it by name, cleanly).
+   Fixed in the next entry.
+2. A one-frame run: Loop enabled and Pin drawing a ghost over the bodies,
+   "1 rows" in the Export note, "1 frames" in the tree. Fixed in the
+   next entry.
+3. `resources.rs`'s descriptor test refused a connection once under load
+   38 (passed 8 of 8 alone): not a wall-clock limit, so outside the
+   timing ruling. To M.4's flaky-timings item, with the detail.
+4. `tree.test.ts`'s reference sort is timed once, cold, while the build
+   is the least of three: the bound rises more than it need under load
+   (67 ms build, 49 ms reference, bound 147 ms in its gate). To M.4's
+   item: the reference as the least of three after a warm-up.
+5. Three e2e checks proved less than their names: the "with panels"
+   picture never compared to the page, the item-4 tooltip check inside
+   an `if`, and the ghost-position check "comparing the frame's X with
+   itself". The first two fixed in the next entry. The third is kept as
+   it is: it reads the ghost objects' drawn positions
+   (`viewer.ghostDrawn`) against `trajectory.npz`'s frame-0 X read from
+   the file by the test, two sources, and the pixel check beside it
+   proves the place on screen.
+
+Not covered by the verifier, and not by this batch: real GPUs (the
+buffer cap may differ), high-DPI screens, Firefox, Safari, desktop VS
+Code; an unfinished load's CSV caught in the app; the orthographic
+zoom's drift. The wheel fix (7f0f0c1c) landed during the verification
+and is covered by M.4's gate.
+
+### 2026-11-13 - M.3's verifier's lesser items fixed
+
+- `IMAGE_MAX_PIXELS` is 32 M (`ui/src/export.ts`), under Chromium's
+  drawing-buffer budget of about 2^25 (the verifier's 8145 x 4072 for a
+  request of 8192 x 4096), so a size offered is a size made; the refusal
+  by name at Save stays as the guard for a GPU that gives less.
+  `m3.test.ts` holds the cap under that measure and reads [1, 2] for a
+  2560 x 1600 window.
+- Loop and Pin are disabled on a run of fewer than two frames
+  (`main.ts`); the Export note and the tree say "1 row" and "1 frame"
+  (`tree.test.ts` reads the tree's; `export.spec.ts`'s tenth test makes a
+  one-frame run from the relay's scene with a duration under one output
+  step, as the verifier did, and reads the two buttons disabled, Play not,
+  "1 row" and "1 frame"; 158 e2e tests with the wheel's).
+- `export.spec.ts`: the picture with panels is compared to the page's own
+  screenshot of the view's box, piece by piece (the card, the plot
+  strip, the triad, the events' line: three quarters or more of a
+  piece's pixels within 24 levels); the item-4 tooltip check asserts
+  the tooltip is shown and holds the words.
 

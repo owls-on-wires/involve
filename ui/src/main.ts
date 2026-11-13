@@ -1259,7 +1259,10 @@ function renderTimeline(): void {
   }
   tr.tabIndex = ax ? 0 : -1;
   tr.setAttribute("aria-disabled", String(!ax));
-  for (const id of ["first", "back", "play", "fwd", "last", "speed", "loop", "pin"]) $<HTMLButtonElement>(id).disabled = !ax;
+  for (const id of ["first", "back", "play", "fwd", "last", "speed"]) $<HTMLButtonElement>(id).disabled = !ax;
+  // a run of one frame has nowhere to loop to and nothing to pin against
+  // (M.3's verifier: both were enabled, the ghost drawn over the bodies)
+  for (const id of ["loop", "pin"]) $<HTMLButtonElement>(id).disabled = !ax || ax.frames < 2;
   speedTitle();
   pinButton();
 }
@@ -1947,7 +1950,7 @@ function fillExport(): void {
   const cols = tableColumnsNow(what.value as TableKind);
   const ax = S.axis;
   const st = S.store;
-  const note = !ax || !st ? "a scene alone: no frames" : !cols.length ? "no column: nothing moves on a joint" : st.complete ? `${ax.frames} rows, ${cols.length} ${cols.length === 1 ? "column" : "columns"}` : `${st.loaded} of ${ax.frames} frames loaded`;
+  const note = !ax || !st ? "a scene alone: no frames" : !cols.length ? "no column: nothing moves on a joint" : st.complete ? `${ax.frames} ${ax.frames === 1 ? "row" : "rows"}, ${cols.length} ${cols.length === 1 ? "column" : "columns"}` : `${st.loaded} of ${ax.frames} frames loaded`;
   $("tableNote").textContent = note;
   $("tableNote").title = st && ax && !st.complete ? "a frame not loaded yet is an empty cell" : "";
   $<HTMLButtonElement>("saveTable").disabled = !ax || !st || !cols.length;

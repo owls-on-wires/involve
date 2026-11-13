@@ -274,6 +274,7 @@ describe("what a row says", () => {
     expect(fmtDuration(4.399999999999068)).toBe("4.4 s");
     const t = buildTree(["/r"], [entry(0, "a/trajectory.npz", { frames: 1761, duration: 4.399999999999068 }), entry(0, "s.iscene")]);
     expect(leafMeta(t[0]!.children[0]!.leaf!)).toBe("1,761 frames, 4.4 s");
+    expect(leafMeta({ ...t[0]!.children[0]!.leaf!, frames: 1 })).toBe("1 frame, 4.4 s");
     expect(leafMeta(t[0]!.children[1]!.leaf!)).toBe("no frames");
     expect(kindMark(t[0]!.children[1]!.leaf!)).toBe("iscene");
     expect(leafTitle(t[0]!.children[1]!)).toContain("a container (.iscene) holding a scene");

@@ -428,7 +428,7 @@ export function kindMark(l: Leaf): string {
 export function leafMeta(l: Leaf): string {
   if (l.error !== null) return "unreadable";
   if (!l.hasFrames) return "no frames";
-  return `${l.frames.toLocaleString("en")} frames, ${l.duration !== null ? fmtDuration(l.duration) : "?"}`;
+  return `${l.frames.toLocaleString("en")} ${l.frames === 1 ? "frame" : "frames"}, ${l.duration !== null ? fmtDuration(l.duration) : "?"}`;
 }
 
 /** The hover text: the server's reason first for an unreadable item;
@@ -443,7 +443,7 @@ export function leafTitle(n: TreeNode): string {
       : l.kind === "run"
         ? "a run"
         : "a scene alone";
-  const frames = l.hasFrames ? `${l.frames} frames, ${l.duration !== null ? fmtDuration(l.duration) : "?"}; ` : "";
+  const frames = l.hasFrames ? `${count(l.frames, "frame", "frames")}, ${l.duration !== null ? fmtDuration(l.duration) : "?"}; ` : "";
   return `${n.path}: ${what}\n${frames}${count(l.bodies, "body", "bodies")}, ${count(l.cables, "cable", "cables")}\n${l.id}`;
 }
 

@@ -60,6 +60,19 @@ test.beforeAll(async () => {
     fs.mkdirSync(path.dirname(path.join(ex, "scene", name)), { recursive: true });
     fs.writeFileSync(path.join(ex, "scene", name), b);
   }
+  // a run of one frame (M.3's verifier: Loop and Pin had nothing to do
+  // there but were enabled): the relay's scene with a duration under one
+  // output step, as the verifier made its own
+  const one = path.join(tmp, "one");
+  fs.mkdirSync(one, { recursive: true });
+  for (const [name, b] of unzip(fs.readFileSync(path.join(ex, "relay.iscene")))) {
+    fs.mkdirSync(path.dirname(path.join(one, name)), { recursive: true });
+    fs.writeFileSync(path.join(one, name), b);
+  }
+  const sc = JSON.parse(fs.readFileSync(path.join(one, "scene.json"), "utf8"));
+  sc.scenario.duration = 0.001;
+  fs.writeFileSync(path.join(one, "scene.json"), JSON.stringify(sc));
+  execFileSync(BINARY, ["run", path.join(one, "scene.json"), "--out", path.join(one, "run")], { stdio: "ignore" });
   server = await startServer([tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -335,6 +348,41 @@ test("image out: the PNG is the view's size or the multiple chosen, its pixels t
     expect(c2.info).toBeGreaterThan(1000);
     expect(c2.infoDiffer / c2.info, "the card drawn in").toBeGreaterThan(0.5);
     fs.writeFileSync(path.join(SHOTS, "picture_with_panels.png"), Buffer.from(withPanels.png.split(",")[1], "base64"));
+    // and drawn as the page draws it: the picture against the page's own
+    // screenshot of the view's box, in each piece over the view (the card,
+    // the plot strip, the triad, the events' line): most of a piece's
+    // pixels within 24 levels (the composition's fonts and edges round
+    // differently from the browser's; M.3's verifier measured 86 % of the
+    // card, 98 % of the plot, 95 % of the triad in both themes)
+    const vbox = await p.ev<{ x: number; y: number; width: number; height: number }>("document.getElementById('view').getBoundingClientRect().toJSON()");
+    const shot = (await p.page.screenshot({ clip: vbox })).toString("base64");
+    const pieces = await p.ev<Record<string, { n: number; close: number }>>(`(async () => {
+      const load = async (u) => { const i = new Image(); i.src = u; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const g = c.getContext("2d"); g.drawImage(i, 0, 0); return { w: i.width, h: i.height, d: g.getImageData(0, 0, i.width, i.height).data }; };
+      const A = await load(${JSON.stringify(withPanels.png)}), B = await load("data:image/png;base64,${shot}");
+      const v = document.getElementById("view").getBoundingClientRect();
+      const res = {};
+      for (const id of ["info", "plot", "triad", "eventLine"]) {
+        const e = document.getElementById(id);
+        if (!e || e.hidden) continue;
+        const r = e.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) continue;
+        let n = 0, close = 0;
+        for (let y = Math.max(0, Math.floor(r.top - v.top)); y < Math.min(A.h, B.h, Math.ceil(r.bottom - v.top)); y++)
+          for (let x = Math.max(0, Math.floor(r.left - v.left)); x < Math.min(A.w, B.w, Math.ceil(r.right - v.left)); x++) {
+            const o = 4 * (y * A.w + x), q = 4 * (y * B.w + x);
+            const d = Math.abs(A.d[o] - B.d[q]) + Math.abs(A.d[o + 1] - B.d[q + 1]) + Math.abs(A.d[o + 2] - B.d[q + 2]);
+            n++; if (d <= 24) close++;
+          }
+        res[id] = { n, close };
+      }
+      return res;
+    })()`);
+    expect(Object.keys(pieces), "the card and the triad are over the view").toEqual(expect.arrayContaining(["info", "triad"]));
+    for (const [id, c] of Object.entries(pieces)) {
+      console.log(`with panels: ${id}: ${c.close} of ${c.n} pixels within 24 levels of the page's own`);
+      expect(c.n).toBeGreaterThan(100);
+      expect(c.close / c.n, `${id} drawn as the page draws it`).toBeGreaterThan(0.75);
+    }
     // twice the size: its header, and the body drawn where the view draws it
     await p.page.selectOption("#imageScale", "2");
     const two = await saved(p, "#saveImage");
@@ -469,7 +517,8 @@ test("the item-4 faults: the clock, the words, the points drawn, the faults run'
     await p.page.mouse.move(pt.x, pt.y);
     await p.page.waitForTimeout(200);
     const tip = await p.ev<any>("window.__involve.tooltip()");
-    if (!tip.hidden && !tip.text.includes("route as laid")) expect(tip.text).toContain("the largest along this cable now:");
+    expect(tip.hidden, "a tooltip over the cord's point").toBe(false);
+    expect(tip.text).toContain("the largest along this cable now:");
     expect(tip.text).not.toContain("this cable's most now");
     // the ruler's label kept in the view: a distance to a point taken to
     // the view's right edge
@@ -682,3 +731,39 @@ test("the tree: an example's run, packed scene and unpacked scene are one item w
     await p.close();
   }
 });
+
+
+test("a run of one frame: Loop and Pin disabled, the words singular", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const listed: any = await (await fetch(server.url + "api/runs")).json();
+    const ids: string[] = (listed.runs ?? listed).map((r: any) => r.id);
+    const one = ids.find((id) => /\/one\/run\//.test(id));
+    expect(one, ids.join(", ")).toBeTruthy();
+    const s = await p.open(one!);
+    expect(s.frames, "one frame").toBe(1);
+    expect(await p.page.locator("#loop").isDisabled(), "Loop disabled").toBe(true);
+    expect(await p.page.locator("#pin").isDisabled(), "Pin disabled").toBe(true);
+    expect(await p.page.locator("#play").isDisabled(), "Play still a button").toBe(false);
+    // the Export note: "1 row"
+    await showView(p.page, "controls");
+    await p.page.click("#exportToggle");
+    await p.page.waitForFunction("!document.getElementById('exportBox').hidden");
+    expect(await p.page.locator("#tableNote").textContent()).toMatch(/^1 row, /);
+    // the tree's line beside it: "1 frame"
+    await showView(p.page, "files");
+    await p.page.waitForFunction("window.__involve.layout().panels.files && window.__involve.tree().rows.length > 0");
+    const rows: any[] = (await p.ev<any>("window.__involve.tree()")).rows;
+    const folder = rows.find((r) => r.label === "one");
+    expect(folder, JSON.stringify(rows)).toBeTruthy();
+    const texts: string[] = await p.ev("[...document.querySelectorAll('.tree-row')].map((e) => e.textContent)");
+    const line = texts.find((t) => /1 frame,/.test(t));
+    console.log(`one frame: the tree's line ${JSON.stringify(line)}`);
+    expect(line, texts.join(" | ")).toBeTruthy();
+    expect(texts.some((t) => /(^|\D)1 frames/.test(t)), "no '1 frames'").toBe(false);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+

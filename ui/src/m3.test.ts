@@ -159,7 +159,12 @@ describe("the picture", () => {
     expect(imageScales(1400, 830, 4096)).toEqual([1, 2]);
     expect(imageScales(1400, 830, 16384, 1400 * 830 * 4)).toEqual([1, 2]);
     expect(imageScales(0, 830, 16384)).toEqual([]);
-    expect(IMAGE_MAX_PIXELS).toBe(8192 * 6144);
+    // under Chromium's drawing-buffer budget of about 2^25 pixels (the
+    // verifier's 8145 x 4072 for a request of 8192 x 4096)
+    expect(IMAGE_MAX_PIXELS).toBeLessThan(8145 * 4072);
+    expect(IMAGE_MAX_PIXELS).toBeGreaterThan(0.9 * 8145 * 4072);
+    // a 2560 x 1600 window: 3x (7680 x 4800, 36.9 M) is not offered, 2x is
+    expect(imageScales(2560, 1600, 16384)).toEqual([1, 2]);
     expect(scaleLabel(1, 1400, 830)).toBe("1400 x 830 px (window size)");
     expect(scaleLabel(2, 1400, 830.4)).toBe("2800 x 1661 px (2x)");
   });

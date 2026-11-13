@@ -98,6 +98,10 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   2: three r160's OrbitControls divided the delta by the ratio as an
   integer. The wheel's delta is now read as notches by its mode (100 px,
   3 lines or a page), 0.95 a notch, whatever the screen.
+- **After M.3's verification.** The picture sizes offered stay under
+  Chromium's drawing-buffer budget (about 2^25 pixels), so every size in
+  the menu is made; on a run of one frame Loop and Pin are disabled and
+  the words say "1 row", "1 frame".
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

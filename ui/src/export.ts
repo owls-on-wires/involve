@@ -180,10 +180,15 @@ export function imageName(run: string, frame: number, scale: number): string {
 /** The multiples of the window's size offered. */
 export const IMAGE_SCALES = [1, 2, 3, 4] as const;
 
-/** A picture has at most this many pixels: 8192 x 6144, some 200 MB of
- *  pixels in the browser's canvases while it is made (the WebGL buffer,
- *  the 2-D one it is copied to, the PNG's own). */
-export const IMAGE_MAX_PIXELS = 8192 * 6144;
+/** A picture has at most this many pixels.  Chromium gives a WebGL
+ *  drawing buffer of at most about 2^25 pixels whatever the GPU's largest
+ *  render size says (asked for 8192 x 4096, 33.6 M, it gave 8145 x 4072,
+ *  33.2 M: M.3's verifier, under SwiftShader), and a size it does not give
+ *  is refused by name at Save; this cap keeps the sizes offered under that
+ *  budget, with a little to spare, so a size offered is a size made.  Some
+ *  130 MB of pixels in the browser's canvases while it is made (the WebGL
+ *  buffer, the 2-D one it is copied to, the PNG's own). */
+export const IMAGE_MAX_PIXELS = 32_000_000;
 
 /** The multiples of a `w` x `h` view (CSS px) that can be drawn: each side
  *  at most `maxSide` (the GPU's largest render size), the picture at most
