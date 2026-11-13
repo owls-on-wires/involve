@@ -20,9 +20,10 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   closes the column. Nothing but the user's own view controls moves the
   3-D view: the column lies over it, and a view opened, switched,
   closed or resized by its sash, a section folded, the plot strip, the
-  events' line, the read-out, the status line or a tooltip changes
-  neither the canvas nor the camera (until now each panel opened or
-  folded fitted the model again). The fit to the part of the view the
+  events' line, the read-out, the status line, a tooltip or a change of
+  mesh detail (from the View or the Settings) changes neither the canvas
+  nor the camera (until now each panel opened or folded, and each mesh
+  detail level loaded, fitted the model again). The fit to the part of the view the
   panels leave is made when the user asks for one (Reset view, a
   standard view, a run opened) and kept. The panels' strips and their
   names written down the screen are gone; the axis triad is at the

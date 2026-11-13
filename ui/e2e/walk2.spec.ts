@@ -347,11 +347,12 @@ test("4: Tab through the settings reaches nothing hidden under them, and Escape 
     await p.page.keyboard.press("Shift+Tab");
     expect(await p.focused(), "Shift+Tab from the first setting").toBe("settingsOpen");
     const last = await p.ev<string>("(() => { const s = [...document.querySelectorAll('#settings select, #settings button')].filter((e) => !e.disabled && e.offsetParent !== null); return s[s.length - 1].id || ''; })()");
-    if (last) {
-      await p.page.focus(`#${last}`);
-      await p.page.keyboard.press("Tab");
-      expect(await p.ev<string>("document.activeElement.tagName"), "Tab from the last setting").toBe("CANVAS");
-    }
+    // every setting's control has an id (renderSettings' set-<id>): a last
+    // one without would skip this check, so its absence is a failure
+    expect(last, "the last setting's control has an id").not.toBe("");
+    await p.page.focus(`#${last}`);
+    await p.page.keyboard.press("Tab");
+    expect(await p.ev<string>("document.activeElement.tagName"), "Tab from the last setting").toBe("CANVAS");
     await p.page.focus("#set-theme");
     await p.shot("item4_settings_tab");
     // Escape in the view closes it and gives the focus back

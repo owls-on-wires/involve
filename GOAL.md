@@ -67,7 +67,7 @@ attempts; verifiers send the owner's ntfy. Scratch under
 
 | Rung | Delivers | Pass |
 |---|---|---|
-| **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below **Passed 2026-11-13** (this record; gate time in `tests/runtimes.csv`): `ui/src/layout.ts` pure (one view at a time, the start view, the narrow trip, the column's width, the bar's keys; 12 vitest tests, 264 in all); `e2e/shell.spec.ts` 9 tests (no shift at 1400 x 860, 1000 x 700 and 360 x 740 in both themes, no vertical text, the served folder's home fit, the activity bar's keys); every e2e that drove a panel moved to the column, 138 tests green (129 before); axe clean in both themes; the VS Code webview in the editor's dark theme; gate 2,075 s, goldens and the 150 frozen responses unchanged |
+| **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below **Passed 2026-11-13** (this record; gate times in `tests/runtimes.csv`), built c5001b5, its first verification failed on one fault (a mesh detail change framed the view again) fixed in the next commit (the record's "M.1 verified" entry): `ui/src/layout.ts` pure (one view at a time, the start view, the narrow trip, the column's width, the bar's keys; 12 vitest tests, 264 in all); `e2e/shell.spec.ts` 11 tests (no shift at 1400 x 860, 1000 x 700 and 360 x 740 in both themes, the mesh detail changed with the View open on r4, no vertical text, the served folder's home fit, the activity bar's keys); every e2e that drove a panel moved to the column, 140 tests green (129 before); axe clean in both themes; the VS Code webview in the editor's dark theme; gate 1,549 s (2,075 s at c5001b5), goldens and the 150 frozen responses unchanged |
 | **M.2** | The view and camera (item 2 in part, item 4 in part): events placed in 3-D, orthographic, a ruler, the selected body marked in 3-D, picking and zoom faults | Each criterion of *M.2* below |
 | **M.3** | Playback, comparison and export (item 2's rest, item 4's rest): loop, two times side by side, image out, table out; the wording and number faults | Each criterion of *M.3* below |
 | **M.4** | The model and the data (item 3): serial joints, the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, the flaky timings, decimation time | Each criterion of *M.4* below |
@@ -571,3 +571,48 @@ frozen byte, length or geometry bound is loosened, and a performance
 still measured and stated with the host's load beside it. The shipped
 server's own defaults do not change for this; a test that needs a
 longer wait sets it for itself.
+
+### 2026-11-13 - M.1 verified: a mesh detail change framed the view again
+
+**Found.** The verification of c5001b5 failed on one fault against
+item 1: changing the mesh detail - the View's menu, the Settings'
+default, or Settings' reset-all - framed the camera again into the
+free part as it was then. With the View column open, the model jumped
+sideways and changed size (reference r4 and mk2_cycle at 1400 x 860:
+the projection's x offset 0.2293 to 0.0074, about 150 px, and the
+distance +0.5% and +2.3%). Every mesh load ended in a refit and
+`homeIfUntouched`, which measures the free part again. The fixtures in
+`shell.spec.ts` offer one detail level, so the no-shift test never
+changed it.
+
+**Built.** `loadMeshes` takes `opening`. Only openRun's first load,
+which is the run opened, frames the view when its meshes are in (and
+the retry of a mesh from that load, as before). A reload for a detail
+level keeps the camera exactly: no measure of the free part, no refit,
+no home. One exception is the whole-stroke fit that a run's last chunk
+owes while a reload is out (`fitOwed`), because that framing is the
+run's and not the reload's. `shell.spec.ts` has a new test at
+1400 x 860 dark and 360 x 740 light, on reference r4 (three levels,
+under `samplesPresent()`). With the View column open and the camera as
+the run framed it, the test sets each level from the View's menu and
+back, sets the Settings' default, and runs reset-all. After each one,
+canvas and camera hold to the float. Pixels are not compared, because
+the meshes are new. The test failed on c5001b5's app with "1400 x 860
+dark: the View's detail set to 1: the camera" and the verifier's
+numbers (`out/next/M.1/detail_fail_before_fix.log`); it passes now
+(2.6 and 2.5 min, decimations included). walk2 item 4 no longer skips
+its last check when the last setting has no id; it fails on that.
+
+**Measured.** Gate `out/next/M.1/gate4.sh` (log `gate4.log`), 1,549 s
+gate, 1,558 s with involve-examples: fmt, both clippy runs, `cargo test
+--all` and `--features reference` rc 0, with `every_v_response` and
+`the_golden_runs_are_the_golden_digests` ok. vitest: 25 files, 264
+tests. e2e: 140 passed (18.0 min). VS Code: relay.isim, relay.iscene,
+mast.isim and dark-editor EXIT 0. involve-examples: build exit 0, 0
+warnings, 88 passed and 1 skipped. No OOM kill during the gate (the
+cgroup's count stayed at 22, from the verifier's run), and load was
+2-3.
+
+**Open.** Nothing for M.1. The retry path still frames again when a
+mesh of the opening load comes late, because that is still the run's
+first framing. It does so only while the camera is untouched.

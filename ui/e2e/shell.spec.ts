@@ -23,6 +23,13 @@
 // 4. The activity bar first in the Tab order, its icons operated by Enter
 //    and Space, the arrows between them; then the column, the 3-D view,
 //    the player.
+// 5. The mesh detail changed with the View column open (M.1's
+//    verification: a reload of the meshes framed the model again into the
+//    free part beside the column): by the View's menu, by the Settings'
+//    default and by Settings' reset-all, canvas and camera held to the
+//    float.  On the reference sample r4, whose meshes offer three levels
+//    (the fixtures here offer one); the picture differs by design, the
+//    meshes being new.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -33,7 +40,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, SAMPLE_ROOT, sampleId, samplesPresent, startServer, type Server, shoot } from "./support";
 
 const SHOTS = path.join(OUT, "shell");
 const EXAMPLES = path.join(REPO, "examples");
@@ -308,6 +315,68 @@ for (const scheme of ["dark", "light"] as const) {
       }
     });
   }
+}
+
+for (const [w, h, scheme] of [
+  [1400, 860, "dark"],
+  [360, 740, "light"],
+] as const) {
+  test(`a mesh detail change keeps the 3-D view, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+    test.skip(!samplesPresent().includes("r4"), "the reference sample r4 not present (reference/ not fetched)");
+    test.setTimeout(900_000);
+    // a server of its own over the reference samples (the suite's holds
+    // the fixtures)
+    const own = await startServer([SAMPLE_ROOT]);
+    const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+    const label = `${w} x ${h} ${scheme}`;
+    const settled = async (): Promise<void> => {
+      await p.page.waitForFunction("(() => { const s = window.__involve.state(); return s.ready && s.meshesPending === 0; })()", undefined, { timeout: 600_000 });
+    };
+    try {
+      await p.page.goto(`${own.url}?run=${encodeURIComponent(sampleId("r4"))}&frame=0`);
+      await p.page.waitForFunction(
+        "(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()",
+        undefined,
+        { timeout: 600_000 },
+      );
+      expect((await p.state()).error).toBeNull();
+      for (const id of VIEWS) {
+        const lay = await p.ev<any>("window.__involve.layout()");
+        if (lay.panels[id]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(id)})`);
+      }
+      // the run's own framing, untouched, with the column closed: the case
+      // the fault was in (Reset view's button is in the View column; its
+      // call, as the button makes it)
+      await p.ev("window.__involve.viewer.home()");
+      await p.ev(`window.__involve.togglePanel("controls")`);
+      const base = await still(p);
+      const levels = await p.ev<string[]>("[...document.querySelectorAll('#detail option')].map((o) => o.value)");
+      expect(levels.length, "r4 offers several detail levels").toBeGreaterThan(1);
+      expect(await p.ev<boolean>("window.__involve.viewer.cameraTouched"), "the camera as the run framed it").toBe(false);
+      // by the View's menu, to each level and back
+      for (const v of [...levels.slice(1), levels[0]!]) {
+        await p.page.selectOption("#detail", v);
+        await settled();
+        same(`${label}: the View's detail set to ${v}`, base, await still(p), false);
+      }
+      await p.shot(`detail_${w}_${scheme}_view`);
+      // by the Settings' default, and Settings' reset-all
+      await p.ev(`window.__involve.togglePanel("settings")`);
+      same(`${label}: the Settings opened`, base, await still(p), false);
+      await p.page.selectOption("#set-detail", levels[levels.length - 1]!);
+      await settled();
+      same(`${label}: the Settings' detail default changed`, base, await still(p), false);
+      await p.page.click("#settingsReset");
+      await settled();
+      expect((await p.state()).detail, "reset-all: the full detail").toBe(0);
+      same(`${label}: the Settings reset`, base, await still(p), false);
+      await p.shot(`detail_${w}_${scheme}_settings`);
+      expect(p.errors).toEqual([]);
+    } finally {
+      await p.close();
+      await own.stop();
+    }
+  });
 }
 
 test("no vertical text in any view at 360, 1000 and 1400 px, every section open", async ({ browser }) => {

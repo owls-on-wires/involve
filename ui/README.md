@@ -20,9 +20,9 @@ the active view's icon closes the column. **Nothing but the user's own
 view controls moves the 3-D view** (the owner's rule): the column lies
 over the view, the canvas is the grid's and never a panel's, so a view
 opened, switched, closed or resized by its sash, a section folded, the
-plot strip, the events' line, the read-out, the status line or the
-tooltip changes neither the canvas's size nor the camera
-(`e2e/shell.spec.ts` holds the canvas, the camera to the float and the
+plot strip, the events' line, the read-out, the status line, the
+tooltip or a change of mesh detail changes neither the canvas's size
+nor the camera (`e2e/shell.spec.ts` holds the canvas, the camera to the float and the
 picture to the pixel through all of them, at 1400, 1000 and 360 px in
 both themes). The camera moves only by orbit, pan and zoom (pointer,
 touch, keys), Reset view, the standard views and a run's first framing;
@@ -154,6 +154,8 @@ that one (`shownLevel`). A
 change of mesh detail counts the meshes in ("2 of 5 in") and keeps
 those drawn until theirs arrive; one that does not come is marked in
 the body list, and if none came the menu goes back to the level drawn.
+It leaves the camera exactly where it was (rung M.1): only the run's
+first meshes, the run opened, frame the view.
 
 **What the page tells you** (rung N.6, the audit's F-1 to F-5;
 `src/readout.ts`, `src/plot.ts`, `src/camera.ts`, `src/info.ts`):
@@ -488,7 +490,12 @@ strip, the status line, the events' line, the read-out and the tooltip
 shown and gone, and after each the canvas's size, the camera's pose and
 projection to the float and the picture to the pixel as they were (a
 body chosen or hovered is marked in the picture: there the canvas and
-the camera). No text written down the screen in any view at three
+the camera). The mesh detail changed with the View column open, from
+the View's menu (each level and back), the Settings' default and
+Settings' reset-all, on the reference sample r4 (three levels) at
+1400 x 860 dark and 360 x 740 light: canvas and camera to the float
+(the meshes are new, so not the pixels). No text written down the
+screen in any view at three
 widths (each element's writing-mode, and the rotation of its transform
 and its ancestors'; the check proved on a word turned each way). The
 home view in a served folder at 1000 x 700 clear of the open column and

@@ -680,7 +680,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
         status(store.error, !!store.error);
       }
       // the whole run is in: frame the whole stroke (unless the view was moved)
+      if (store.complete && !S.ready) fitOwed = true;
       if (store.complete && S.ready && !viewer.cameraTouched) {
+        fitOwed = false;
         viewer.refit(extentFrames());
         homeIfUntouched(); // along the view chosen (a standard view, F-4)
         syncSection(); // the range, over the whole stroke now in
@@ -725,7 +727,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   progress = null;
   status(store_error(), !!store_error());
   writeAddress(run.id, S.frame);
-  loadMeshes(run, gen);
+  loadMeshes(run, gen, true);
   S.ready = S.meshesPending === 0;
   if (run.events.present) {
     getEvents(run.id)
@@ -850,11 +852,23 @@ function selectDetail(level: number): void {
  *  is marked (B-8).  When none came the menu goes back to the level
  *  drawn.  One that failed because the server was away or busy is asked
  *  again after a growing delay while the run and the level stand (B-12:
- *  a mesh was left "loading" after the server came back). */
+ *  a mesh was left "loading" after the server came back).
+ *
+ *  `opening` is the run's first load, the one openRun makes: only it
+ *  frames the view when its meshes are in (the run opened).  A reload for
+ *  a detail level keeps the camera exactly, with no re-measure of the
+ *  free part and no refit (item 1: nothing but the user's view controls
+ *  moves the view; M.1's verification found the View column's detail menu
+ *  re-framing the model into the free part beside the column).  The one
+ *  exception is a fit the whole stroke owed while a reload was out
+ *  (`fitOwed`): that framing is the run's, not the reload's. */
 let meshToken = 0;
 let drawnDetail = 0;
-function loadMeshes(run: RunSummary, gen: number): void {
+let fitOwed = false;
+function loadMeshes(run: RunSummary, gen: number, opening = false): void {
   const token = ++meshToken;
+  if (opening) fitOwed = false;
+  const fits = (): boolean => opening || fitOwed;
   const queue = run.bodies.map((b, i) => ({ b, i }));
   const withMesh = run.bodies.filter((b) => b.mesh && "url" in b.mesh).length;
   S.meshesPending = queue.length;
@@ -922,8 +936,11 @@ function loadMeshes(run: RunSummary, gen: number): void {
           note();
           renderInfo();
           if (S.meshesPending === 0) {
-            viewer.refit(extentFrames());
-            homeIfUntouched();
+            if (fits()) {
+              fitOwed = false;
+              viewer.refit(extentFrames());
+              homeIfUntouched();
+            }
             syncSection();
           }
         })
@@ -949,8 +966,11 @@ function loadMeshes(run: RunSummary, gen: number): void {
           selectDetail(drawnDetail);
         } else if (!failed.size) drawnDetail = level;
         renderInfo();
-        viewer.refit(extentFrames());
-        homeIfUntouched();
+        if (fits()) {
+          fitOwed = false;
+          viewer.refit(extentFrames());
+          homeIfUntouched();
+        }
         viewer.setFrame(S.store?.frames[S.frame] ?? null);
         syncSection(); // the range, over the meshes now in
       }
