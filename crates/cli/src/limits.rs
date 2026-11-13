@@ -1170,7 +1170,9 @@ pub fn json_text() -> String {
 fn value_text(v: Value) -> String {
     match v {
         Value::Int(i) => i.to_string(),
-        Value::Float(x) => involve_scene::json::py_format_g(x, 17),
+        // the shortest decimal that reads back, as the JSON writes it (1e-12, not
+        // 9.9999999999999998e-13: M.4a's verifier's fault 4)
+        Value::Float(x) => involve_scene::json::py_float_repr(x),
         Value::Ints(xs) => xs
             .iter()
             .map(ToString::to_string)
@@ -1201,6 +1203,13 @@ pub fn text() -> String {
     for (name, l) in LIMITS {
         let _ = writeln!(t, "  {name:<14} {}", l.expected());
     }
+    // the key column as wide as the longest key (M.4a's verifier's fault 4: 26 was one short of
+    // `scene_written_without_tendons`)
+    let kw = TABLE
+        .iter()
+        .flat_map(|sec| sec.constants.iter().map(|k| k.key.len()))
+        .max()
+        .unwrap_or(0);
     for sec in TABLE {
         let _ = writeln!(t, "\n{}: {}", sec.key, sec.what);
         for k in sec.constants {
@@ -1210,7 +1219,7 @@ pub fn text() -> String {
             } else {
                 format!(" {}", k.unit)
             };
-            let _ = writeln!(t, "  {:<26} {:<24} {}", k.key, v + &unit, k.what);
+            let _ = writeln!(t, "  {:<kw$} {:<24} {}", k.key, v + &unit, k.what);
         }
     }
     let _ = writeln!(t, "\nexit_statuses:");
@@ -1379,5 +1388,45 @@ mod tests {
         }
         assert_eq!(value_text(Value::Ints(&[1, 2, 3])), "1, 2, 3");
         assert_eq!(value_text(Value::Float(1e-8)), "1e-08");
+        // every value as the JSON writes it: the shortest decimal that reads back (rung M.4b)
+        assert_eq!(value_text(Value::Float(1e-12)), "1e-12");
+        assert_eq!(value_text(Value::Float(1e-7)), "1e-07");
+        assert_eq!(value_text(Value::Float(0.75)), "0.75");
+        for sec in TABLE {
+            for k in sec.constants {
+                if let Value::Float(x) = k.value {
+                    let t = value_text(k.value);
+                    assert_eq!(t.parse::<f64>().ok(), Some(x), "{}.{}: {t}", sec.key, k.key);
+                    assert_eq!(
+                        t,
+                        dumps(&Json::Float(x), &DumpOptions::scene()),
+                        "{}.{}",
+                        sec.key,
+                        k.key
+                    );
+                    assert!(t.len() <= 22, "{}.{}: {t}", sec.key, k.key);
+                }
+            }
+        }
+        // the key column is wide enough for every key: the value starts in one column
+        let txt = text();
+        for sec in TABLE {
+            let starts: Vec<usize> = sec
+                .constants
+                .iter()
+                .filter_map(|k| {
+                    let line = txt
+                        .lines()
+                        .find(|l| l.starts_with(&format!("  {} ", k.key)))?;
+                    Some(line[2 + k.key.len()..].find(|c: char| c != ' ')? + 2 + k.key.len())
+                })
+                .collect();
+            assert_eq!(starts.len(), sec.constants.len(), "{}", sec.key);
+            assert!(
+                starts.windows(2).all(|w| w[0] == w[1]),
+                "{}: {starts:?}",
+                sec.key
+            );
+        }
     }
 }

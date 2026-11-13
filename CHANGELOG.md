@@ -162,6 +162,10 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   samples a sampling makes, a scene's JSON nesting depth and the
   viewer's longest `.npy` header. Its test reads their source files, so
   a constant added there without a key fails.
+- **`involve limits` prints a value as its JSON does** (rung M.4b; the
+  verifier's fault 4): the shortest decimal that reads back (`1e-12`,
+  not `9.9999999999999998e-13`), in the text and `docs/limits.md`, and
+  the key column as wide as the longest key.
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

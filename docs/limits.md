@@ -83,7 +83,7 @@ A scene's meshes (STL), as the reader holds them.  Each key is an object: `value
 | Key | Value | Unit | What |
 |---|---|---|---|
 | `faces_most` | 10000000 |  | the most facets an STL may have (refused past it, naming the file) |
-| `coordinate_most` | 1000000 | m | the largest coordinate a mesh may hold, either sign |
+| `coordinate_most` | 1000000.0 | m | the largest coordinate a mesh may hold, either sign |
 | `merge_digits` | 8 |  | the decimals a vertex is rounded to when an STL's corners are merged into vertices |
 
 ## run
@@ -95,10 +95,10 @@ Involve run's defaults and caps.  Each key is an object: `value`, `unit` (empty 
 | `max_frames_default` | 100000000 |  | `--max-frames`' default: a run of more output frames is refused before it is built (2) |
 | `max_frames_most` | 4294967295 |  | the largest `--max-frames` takes (the viewer numbers frames with 32 bits) |
 | `max_memory_default` | 4294967296 | bytes | `--max-memory`' default: a run whose frames would take more is refused before it starts (2) |
-| `max_memory_least` | 1 | bytes | the least `--max-memory` takes |
+| `max_memory_least` | 1.0 | bytes | the least `--max-memory` takes |
 | `max_memory_below` | 9.2e+18 | bytes | `--max-memory` takes a size below this (a whole number of bytes under 2^63) |
-| `max_wall_most` | 1000000000 | s | the longest `--max-wall` takes, above 0 (64 past it) |
-| `duration_most` | 3600 | s | the longest `--duration` (and `scenario.duration`, scene_bounds.DURATION), above 0 |
+| `max_wall_most` | 1000000000.0 | s | the longest `--max-wall` takes, above 0 (64 past it) |
+| `duration_most` | 3600.0 | s | the longest `--duration` (and `scenario.duration`, scene_bounds.DURATION), above 0 |
 | `thread_stack` | 16777216 | bytes | a run's thread's stack, whatever thread it runs on |
 
 ## solver
@@ -111,18 +111,18 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `newton_tol_default` | 1e-08 | N or N m | the residual a step is accepted at when `tendons.settings.newton_tol` is left out |
 | `newton_max_default` | 30 |  | Newton iterations before a step is halved, when `tendons.settings.newton_max` is left out |
 | `halvings` | 8 |  | how often a step may be halved before the run stops (the step does not converge; exit 1) |
-| `floor_ulps` | 4 |  | at the smallest step, a residual within this many times one double's reach of every quantity it depends on (the unknowns, the body positions) is accepted |
+| `floor_ulps` | 4.0 |  | at the smallest step, a residual within this many times one double's reach of every quantity it depends on (the unknowns, the body positions) is accepted |
 | `tangent_tol` | 1e-13 | m | the tangent points' iteration has converged when none moved by more than this |
 | `tangent_max` | 200 |  | the tangent iteration's most passes |
-| `inside_eps` | 9.9999999999999998e-13 |  | a neighbour within this fraction of a wrap's or drum's radius is taken on its circle |
-| `route_clearance_radii` | 1 | cord radii | a span's centre line deeper than this inside a body is `route_through_body` |
+| `inside_eps` | 1e-12 |  | a neighbour within this fraction of a wrap's or drum's radius is taken on its circle |
+| `route_clearance_radii` | 1.0 | cord radii | a span's centre line deeper than this inside a body is `route_through_body` |
 | `route_reach` | 0.002 | m | a span's start is classed inside or outside by its nearest face within this |
 | `fold_margin` | 0.017453292519943295 | rad | a via without a normal folds when its spans are within this of 180 deg (`route_fold`) |
-| `stop_past` | 9.9999999999999995e-07 | m | a stop's gap below minus this is `joint_past_stop` |
+| `stop_past` | 1e-06 | m | a stop's gap below minus this is `joint_past_stop` |
 | `thrust_lag` | 1 | steps | a hinge thrust bearing's normal force is the axial pull this many steps before |
-| `gap_hold` | 9.9999999999999998e-13 | m | a closed stop's gap within this of zero is held through the step |
+| `gap_hold` | 1e-12 | m | a closed stop's gap within this of zero is held through the step |
 | `singular_pivot` | 1e-13 |  | an LU pivot under this fraction of the largest marks the step's Jacobian singular |
-| `node_drag` | 9.9999999999999995e-08 | N s/m | the viscous drag on every node's slide rate |
+| `node_drag` | 1e-07 | N s/m | the viscous drag on every node's slide rate |
 
 ## start
 
@@ -140,36 +140,36 @@ The design check's thresholds (involve check).  Each key is an object: `value`, 
 
 | Key | Value | Unit | What |
 |---|---|---|---|
-| `mass_least` | 1.0000000000000001e-05 | kg | a body's mass under this is a finding (class 1) |
-| `mass_most` | 1000 | kg | a body's mass over this is a finding (class 1) |
-| `density_least` | 50 | kg/m^3 | a body's mass over its mesh's volume under this is a finding (a mesh in other units) |
-| `density_most` | 25000 | kg/m^3 | a body's mass over its mesh's volume over this is a finding |
-| `modulus_least` | 1000000 | Pa | a cord's EA over its section under this is a finding (rubber is about this) |
-| `modulus_most` | 400000000000 | Pa | a cord's EA over its section over this is a finding (past steel) |
-| `strength_least` | 1000000 | Pa | a cord's break_load over its section under this is a finding |
-| `strength_most` | 6000000000 | Pa | a cord's break_load over its section over this is a finding (past the strongest fibres) |
-| `mu_least` | 0 |  | a friction coefficient under this is a finding |
-| `mu_most` | 1 |  | a friction coefficient over this is a finding (more often a typed angle or percentage) |
-| `inertia_triangle_slack` | 1.0000000000000001e-09 |  | the relative slack of the inertia's triangle inequality |
+| `mass_least` | 1e-05 | kg | a body's mass under this is a finding (class 1) |
+| `mass_most` | 1000.0 | kg | a body's mass over this is a finding (class 1) |
+| `density_least` | 50.0 | kg/m^3 | a body's mass over its mesh's volume under this is a finding (a mesh in other units) |
+| `density_most` | 25000.0 | kg/m^3 | a body's mass over its mesh's volume over this is a finding |
+| `modulus_least` | 1000000.0 | Pa | a cord's EA over its section under this is a finding (rubber is about this) |
+| `modulus_most` | 400000000000.0 | Pa | a cord's EA over its section over this is a finding (past steel) |
+| `strength_least` | 1000000.0 | Pa | a cord's break_load over its section under this is a finding |
+| `strength_most` | 6000000000.0 | Pa | a cord's break_load over its section over this is a finding (past the strongest fibres) |
+| `mu_least` | 0.0 |  | a friction coefficient under this is a finding |
+| `mu_most` | 1.0 |  | a friction coefficient over this is a finding (more often a typed angle or percentage) |
+| `inertia_triangle_slack` | 1e-09 |  | the relative slack of the inertia's triangle inequality |
 | `mesh_size_least` | 0.0001 | m | a mesh smaller across than this is a finding (other units) |
-| `mesh_size_most` | 10 | m | a mesh larger across than this is a finding (millimetres read as metres) |
-| `span_most` | 10 | m | a span longer than this is a finding |
-| `diameter_least` | 1.0000000000000001e-05 | m | a cord's diameter under this is a finding |
-| `diameter_most` | 0.050000000000000003 | m | a cord's diameter over this is a finding |
-| `radius_most` | 1 | m | a wrap's or drum's radius over this is a finding |
-| `gravity_standard` | 9.8100000000000005 | m/s^2 | gravity is 0 or within gravity_tolerance of this, else a finding |
-| `gravity_tolerance` | 0.050000000000000003 |  | the share of gravity_standard gravity may be off by |
-| `angle_near` | 0.087266462599716474 | rad | a wrap's arc or a via's bend this near the end of its range is a finding (classes 3, 4) |
-| `capstan_ratio` | 10000 |  | a capstan holding ratio past this is a finding (class 5) |
-| `bend_diameters_default` | 2 | cord diameters | the least bend radius of a cable that declares no `min_bend_radius` (a warning, class 2) |
-| `coaxial` | 9.9999999999999995e-07 |  | two directions are parallel, or a point on a line, within this (unit vectors; m) |
+| `mesh_size_most` | 10.0 | m | a mesh larger across than this is a finding (millimetres read as metres) |
+| `span_most` | 10.0 | m | a span longer than this is a finding |
+| `diameter_least` | 1e-05 | m | a cord's diameter under this is a finding |
+| `diameter_most` | 0.05 | m | a cord's diameter over this is a finding |
+| `radius_most` | 1.0 | m | a wrap's or drum's radius over this is a finding |
+| `gravity_standard` | 9.81 | m/s^2 | gravity is 0 or within gravity_tolerance of this, else a finding |
+| `gravity_tolerance` | 0.05 |  | the share of gravity_standard gravity may be off by |
+| `angle_near` | 0.08726646259971647 | rad | a wrap's arc or a via's bend this near the end of its range is a finding (classes 3, 4) |
+| `capstan_ratio` | 10000.0 |  | a capstan holding ratio past this is a finding (class 5) |
+| `bend_diameters_default` | 2.0 | cord diameters | the least bend radius of a cable that declares no `min_bend_radius` (a warning, class 2) |
+| `coaxial` | 1e-06 |  | two directions are parallel, or a point on a line, within this (unit vectors; m) |
 | `cord_clearance` | 0.0001 | m | the clearance a cord needs beyond its radius from a part |
-| `touch_tol` | 9.9999999999999995e-07 | m | how far inside a cord's radius a centre line passes before it touches, without mesh_deflection |
+| `touch_tol` | 1e-06 | m | how far inside a cord's radius a centre line passes before it touches, without mesh_deflection |
 | `bisections` | 48 |  | bisection steps for an interval's end |
-| `join` | 9.9999999999999998e-13 |  | two intervals closer than this fraction of a span are one |
-| `stop_rate_none` | 9.9999999999999998e-13 | m per m or rad | a stop's gap changing slower than this with its coordinate does not close |
-| `stop_on_face` | 9.9999999999999995e-07 | m | a sample of face b counts as on face a within this of its edges |
-| `stop_unbounded_reach` | 1 | m | an unbounded face's samples reach this far from its inner edge |
+| `join` | 1e-12 |  | two intervals closer than this fraction of a span are one |
+| `stop_rate_none` | 1e-12 | m per m or rad | a stop's gap changing slower than this with its coordinate does not close |
+| `stop_on_face` | 1e-06 | m | a sample of face b counts as on face a within this of its edges |
+| `stop_unbounded_reach` | 1.0 | m | an unbounded face's samples reach this far from its inner edge |
 | `stroke_poses` | 16 |  | the poses a stroke is checked at, besides a drive table's turning points |
 | `hinge_substep` | 0.39269908169872414 | rad | the largest hinge rotation between two route evaluations |
 | `hinge_substeps_most` | 20000 |  | the most sub-steps between two poses (past it, a note says so) |
@@ -191,12 +191,12 @@ The viewer's server (involve serve, view): its bounds and defaults.  Each key is
 | `query_value` | 4096 | bytes | the longest query value, decoded (400 past it) |
 | `run_id` | 2048 | bytes | the longest run id (400 past it) |
 | `drain` | 1048576 | bytes | the largest unread request body drained so its connection goes on (larger: closed) |
-| `idle` | 30 | s | how long a connection may wait for its next request |
-| `head_time` | 10 | s | how long a request's line and headers may take from their first byte (408 past it) |
-| `response_time` | 30 | s | how long an answer may take, a decimation excepted (503 with Retry-After past it) |
-| `write_time` | 60 | s | how long an answer may take to write (the connection closed past it) |
-| `drain_time` | 5 | s | how long an unread body may take to drain |
-| `shutdown_grace` | 10 | s | how long a shutdown waits for the requests in flight |
+| `idle` | 30.0 | s | how long a connection may wait for its next request |
+| `head_time` | 10.0 | s | how long a request's line and headers may take from their first byte (408 past it) |
+| `response_time` | 30.0 | s | how long an answer may take, a decimation excepted (503 with Retry-After past it) |
+| `write_time` | 60.0 | s | how long an answer may take to write (the connection closed past it) |
+| `drain_time` | 5.0 | s | how long an unread body may take to drain |
+| `shutdown_grace` | 10.0 | s | how long a shutdown waits for the requests in flight |
 | `connections` | 256 |  | the most connections open at once (503 past it) |
 | `view_fields` | 536870912 | bytes | the most a run's display fields may take in memory (422 naming the numbers past it) |
 | `container_trajectory` | 1073741824 | bytes | the largest trajectory member of a container read into memory |
