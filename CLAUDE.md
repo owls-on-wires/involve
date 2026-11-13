@@ -89,21 +89,14 @@ never panics (`STABILITY.md`). A new reader gets a fuzz target and a line in
   .external/involve` if it is missing. The skateboard and lightsaber
   projects are separate repositories under `~/Projects/`; `shell.nix` and
   `requirements.txt` still carry their tools.
-- **The editor's binary.** The owner's VS Code is the `workspace-local`
-  docker container (code-server, `~/Projects` mounted at `/workspace`),
-  whose settings at `~/Projects/.vscode/settings.json` open `.isim` and
-  `.iscene` in the Involve viewer and point `involve.path` at
-  `/workspace/involve/out/release/involve`: a static build, because the
-  host's `target/release/involve` is linked against the nix glibc and
-  cannot start in the container. Rebuild it after a viewer change:
-  `GL=$(nix-build --no-out-link '<nixpkgs>' -A glibc.static)` then, under
-  `nix-shell -p rustup`, `CARGO_TARGET_DIR=out/static-target cargo build
-  --release --locked -p involve --no-default-features --target
-  x86_64-unknown-linux-gnu --config 'target.x86_64-unknown-linux-gnu.rustflags=["-C","target-feature=+crt-static","-C","target-cpu=x86-64-v3","-L","native='$GL'/lib"]'`,
-  copy the result to `out/release/involve`. The extension itself is
-  installed with `docker exec workspace-local code-server
-  --install-extension /workspace/involve/vscode/involve-viewer.vsix` after
-  `npm run package` in `vscode/`; the editor window must be reloaded.
+- **The owner's editor** is the native VS Code on this machine (nixpkgs',
+  `code` on the PATH), opened on `~/Projects`; not the `workspace-local`
+  container, whose code-server also runs here. The extension is installed
+  with `code --install-extension vscode/involve-viewer.vsix` after `npm run
+  package` in `vscode/` (then reload the window), and
+  `~/Projects/.vscode/settings.json` opens `.isim` and `.iscene` in it with
+  `involve.path` at this checkout's `target/release/involve` (the nix-glibc
+  binary runs natively; only a container needs the static build).
 - `warp-lang` is pinned below 1.12 in `requirements.txt`: later wheels are
   built on CUDA 13 and refuse the 12.8 driver on this machine.
 
