@@ -1501,3 +1501,14 @@ pins the work exactly; the builder's proposed baseline 196.9 G is
 recorded here for the owner). `involve limits` prints the decimation's
 slots and queue as this machine's (half its cores), the docs say "this
 machine's". M.5's kit reading it is M.5's.
+
+### 2026-11-13 - owner: M.4a's two rulings confirmed
+
+The owner confirmed the two rulings the main session made in the
+owner's place at M.4a's build ("those two rulings are fine, carry on"):
+the counterweight fix's summary.md line ("steps accepted at float64's
+floor"), written only for a run that hits the floor, is within ground
+rule 1 (no existing output's bytes move; not a new output file); and
+the decimation cut carries no instruction budget of its own, since
+`crates/viewer/tests/decimate_work.rs` pins its work exactly.
+
