@@ -197,7 +197,7 @@ struct Parser<'a> {
 
 /// Nesting deeper than this is refused (Python's limit is its recursion
 /// limit, about a thousand; a scene nests six deep).
-const MAX_DEPTH: usize = 512;
+pub const MAX_DEPTH: usize = 512;
 
 impl Parser<'_> {
     fn err(&self, message: &str) -> ParseError {

@@ -155,6 +155,13 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   value is the constant the code enforces; `docs/limits.md` (generated)
   says what each key is, and a key once printed is never renamed or
   dropped (`tests/limits_keys.txt`).
+- **`involve limits` names the constants it left out** (rung M.4b;
+  M.4a's verifier's fault 3): `--max-wall`'s cap (1e9 s, now said by
+  the flag's refusal and `involve run --help`), `--max-memory`'s range,
+  the start checks' guide coverage and dense-resampling cap, the most
+  samples a sampling makes, a scene's JSON nesting depth and the
+  viewer's longest `.npy` header. Its test reads their source files, so
+  a constant added there without a key fails.
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

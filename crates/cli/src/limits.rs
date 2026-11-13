@@ -83,7 +83,7 @@ pub struct Section {
 
 #[expect(
     clippy::cast_possible_wrap,
-    reason = "every constant passed is far below i64::MAX (the largest is 2^32 - 1 frames)"
+    reason = "every constant passed is far below i64::MAX (the largest is 2^32 samples)"
 )]
 const fn int(x: usize) -> Value {
     Value::Int(x as i64)
@@ -201,6 +201,13 @@ const FORMATS: &[Constant] = &[
         "the viewer's protocol version (ui/PROTOCOL.md): additions keep it, a change would not",
         "crates/viewer/src/frames.rs: PROTOCOL",
     ),
+    c(
+        "scene_json_depth_most",
+        int(involve_scene::json::MAX_DEPTH),
+        "",
+        "the deepest a scene's JSON may nest (arrays and objects); deeper is refused (65)",
+        "crates/scene/src/json.rs: MAX_DEPTH",
+    ),
 ];
 
 /// A scene's meshes.
@@ -252,6 +259,27 @@ const RUN: &[Constant] = &[
         "crates/cli/src/runctl.rs: DEFAULT_MAX_MEMORY",
     ),
     c(
+        "max_memory_least",
+        Value::Float(crate::runctl::MAX_MEMORY_LEAST),
+        "bytes",
+        "the least `--max-memory` takes",
+        "crates/cli/src/runctl.rs: MAX_MEMORY_LEAST",
+    ),
+    c(
+        "max_memory_below",
+        Value::Float(crate::runctl::MAX_MEMORY_BELOW),
+        "bytes",
+        "`--max-memory` takes a size below this (a whole number of bytes under 2^63)",
+        "crates/cli/src/runctl.rs: MAX_MEMORY_BELOW",
+    ),
+    c(
+        "max_wall_most",
+        Value::Float(crate::runctl::MAX_WALL_MOST),
+        "s",
+        "the longest `--max-wall` takes, above 0 (64 past it)",
+        "crates/cli/src/runctl.rs: MAX_WALL_MOST",
+    ),
+    c(
         "duration_most",
         Value::Float(involve_scene::validate::DURATION.hi),
         "s",
@@ -301,7 +329,7 @@ const SOLVER: &[Constant] = &[
         "floor_ulps",
         Value::Float(solver::FLOOR_ULPS),
         "",
-        "at the smallest step, a residual within this many doubles' reach of every unknown is accepted",
+        "at the smallest step, a residual within this many times one double's reach of every quantity it depends on (the unknowns, the body positions) is accepted",
         "crates/geom/src/consts.rs: FLOOR_ULPS",
     ),
     c(
@@ -618,6 +646,32 @@ const DESIGN: &[Constant] = &[
     ),
 ];
 
+/// The start checks (`involve check`, and `involve run` before its first
+/// step): each guide judged against its body's mesh.
+const START: &[Constant] = &[
+    c(
+        "guide_coverage_least",
+        Value::Float(involve_monitors::check::MIN_COVERAGE),
+        "",
+        "the share of a guide's samples that must lie on its mesh (refused under it, `guides_on_mesh`)",
+        "crates/monitors/src/check.rs: MIN_COVERAGE",
+    ),
+    c(
+        "guide_dense_most",
+        int(involve_monitors::check::DENSE_MAX),
+        "samples",
+        "the most samples a guide is resampled at densely; past it, judged at its first step with a `guide_not_resampled` warning",
+        "crates/monitors/src/check.rs: DENSE_MAX",
+    ),
+    c(
+        "samples_most",
+        int(involve_monitors::guides::MAX_COUNT),
+        "samples",
+        "the most samples along one direction of a guide, a route check's interval or a cable (a count past it is refused by name)",
+        "crates/monitors/src/guides.rs: MAX_COUNT",
+    ),
+];
+
 /// The viewer's server (`involve serve`, `involve view`).
 const SERVER: &[Constant] = &[
     c(
@@ -907,6 +961,13 @@ const SERVER: &[Constant] = &[
         "Retry-After when a wait for a decimation passed its bound",
         "crates/viewer/src/meshes.rs: RETRY_AFTER_WAITED",
     ),
+    c(
+        "npy_header_most",
+        int64(involve_viewer::npz::HEADER_MAX),
+        "bytes",
+        "the longest `.npy` header the viewer reads in a run's npz (422 past it)",
+        "crates/viewer/src/npz.rs: HEADER_MAX",
+    ),
 ];
 
 /// Every section but the scene's bounds and the exit statuses, in the
@@ -931,6 +992,11 @@ pub const TABLE: &[Section] = &[
         key: "solver",
         what: "the tendon mode's numerical constants",
         constants: SOLVER,
+    },
+    Section {
+        key: "start",
+        what: "the start checks (involve check, and involve run before its first step)",
+        constants: START,
     },
     Section {
         key: "design",

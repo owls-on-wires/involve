@@ -735,10 +735,18 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 _ => return usage(err, "--max-steps needs a number of steps, 1 or more"),
             },
             "--max-wall" => match it.next().map(|d| (d, d.parse::<f64>())) {
-                Some((raw, Ok(w))) if w.is_finite() && w > 0.0 && w <= 1e9 => {
+                Some((raw, Ok(w))) if w.is_finite() && w > 0.0 && w <= runctl::MAX_WALL_MOST => {
                     opts.max_wall = Some((raw.clone(), std::time::Duration::from_secs_f64(w)));
                 }
-                _ => return usage(err, "--max-wall needs a time in seconds, > 0"),
+                _ => {
+                    return usage(
+                        err,
+                        &format!(
+                            "--max-wall needs a time in seconds, > 0 and <= {}",
+                            involve_scene::json::py_format_g(runctl::MAX_WALL_MOST, 17)
+                        ),
+                    );
+                }
             },
             "--max-memory" => match it.next().map(|d| runctl::parse_size(d)) {
                 Some(Ok(b)) => opts.max_memory = b,

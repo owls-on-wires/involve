@@ -73,6 +73,22 @@ pub const MAX_FRAMES_LIMIT: usize = u32::MAX as usize;
 /// same scene and flags are refused or run alike everywhere.
 pub const DEFAULT_MAX_MEMORY: u64 = 4 << 30;
 
+/// The longest `--max-wall` takes: 1e9 s (31 years).  Past it a
+/// `Duration::from_secs_f64` of the flag still holds, but the cap could
+/// never be reached, so a number that large is a slip (a unit, a missing
+/// decimal point) and is refused (64) with this bound (rung M.4b, M.4a's
+/// verifier's fault 3: it was a literal in the flag's parser, not in
+/// `involve limits`).
+pub const MAX_WALL_MOST: f64 = 1e9;
+
+/// The least size `--max-memory` takes: one byte.
+pub const MAX_MEMORY_LEAST: f64 = 1.0;
+
+/// `--max-memory` takes a size below this (bytes): 9.2e18, under 2^63, so
+/// the size is a whole number of bytes a `u64` holds and an `f64` reaches
+/// exactly enough (the parser's range, [`MAX_MEMORY_LEAST`], this).
+pub const MAX_MEMORY_BELOW: f64 = 9.2e18;
+
 /// What a run that does not finish leaves: our final names, each with
 /// `.part` (and, for an `.isim`, the hidden folder it is run in).
 pub const OURS: [&str; 4] = involve_container::RUN_FILES;
@@ -221,7 +237,7 @@ pub fn parse_size(text: &str) -> Result<u64, String> {
     let size = number * f64::from(1u32 << (shift / 2)) * f64::from(1u32 << (shift - shift / 2));
     // a size of at least a byte and below 2^63 (a u64 that f64 holds); NaN
     // cannot come from the digits and dots above, and is outside the range
-    if !(1.0..9.2e18).contains(&size) {
+    if !(MAX_MEMORY_LEAST..MAX_MEMORY_BELOW).contains(&size) {
         return Err(bad());
     }
     #[expect(

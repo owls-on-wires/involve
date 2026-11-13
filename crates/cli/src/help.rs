@@ -114,8 +114,8 @@ the run:
 caps (a cap reached stops the run as an interrupt does: every file is
 written and summary.md says which cap; exit 1):
   --max-steps N     stop after N solver steps.  Default: no limit.
-  --max-wall S      stop after S seconds of wall-clock time.  Default: no
-                    limit.
+  --max-wall S      stop after S seconds of wall-clock time (0 < S <=
+                    1000000000).  Default: no limit.
   --max-memory SIZE the most the frames may take in memory, e.g. 512M, 16G
                     or a number of bytes.  Default: 4G.  A run keeps every
                     frame until it writes them; one whose frames would

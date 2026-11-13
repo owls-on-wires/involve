@@ -4,7 +4,7 @@
 
 `involve limits` prints the binary's constants: the scene format's bounds, the formats' versions, the run's defaults and caps, the solver's tolerances, the design check's thresholds, the viewer's server bounds and the exit statuses.  `involve limits --json` prints the same as one JSON document, for an agent or a scene builder to read instead of guessing.  Every value is the constant the code enforces (its `source` names it), never a number written twice.  A key, once printed, is never renamed or dropped: others read it (`tests/limits_keys.txt` holds every key printed so far).
 
-The document's top-level keys: `involve_limits` (this document's version, 1), `version` (the version block of `involve version --json`: `version`, `commit`, `target`, `features`; not its `gpu`, which probes this machine), `scene_bounds`, `scene_rules`, `formats`, `mesh`, `run`, `solver`, `design`, `server` and `exit_statuses`.
+The document's top-level keys: `involve_limits` (this document's version, 1), `version` (the version block of `involve version --json`: `version`, `commit`, `target`, `features`; not its `gpu`, which probes this machine), `scene_bounds`, `scene_rules`, `formats`, `mesh`, `run`, `solver`, `start`, `design`, `server` and `exit_statuses`.
 
 ## scene_bounds
 
@@ -74,6 +74,7 @@ The file formats' versions read and written.  Each key is an object: `value`, `u
 | `container` | 1 |  | the .iscene and .isim manifest's version (involve.json); a newer one is refused by name |
 | `trajectory` | 1 |  | trajectory.npz's `involve_trajectory` version |
 | `viewer_protocol` | 1 |  | the viewer's protocol version (ui/PROTOCOL.md): additions keep it, a change would not |
+| `scene_json_depth_most` | 512 |  | the deepest a scene's JSON may nest (arrays and objects); deeper is refused (65) |
 
 ## mesh
 
@@ -94,6 +95,9 @@ Involve run's defaults and caps.  Each key is an object: `value`, `unit` (empty 
 | `max_frames_default` | 100000000 |  | `--max-frames`' default: a run of more output frames is refused before it is built (2) |
 | `max_frames_most` | 4294967295 |  | the largest `--max-frames` takes (the viewer numbers frames with 32 bits) |
 | `max_memory_default` | 4294967296 | bytes | `--max-memory`' default: a run whose frames would take more is refused before it starts (2) |
+| `max_memory_least` | 1 | bytes | the least `--max-memory` takes |
+| `max_memory_below` | 9.2e+18 | bytes | `--max-memory` takes a size below this (a whole number of bytes under 2^63) |
+| `max_wall_most` | 1000000000 | s | the longest `--max-wall` takes, above 0 (64 past it) |
 | `duration_most` | 3600 | s | the longest `--duration` (and `scenario.duration`, scene_bounds.DURATION), above 0 |
 | `thread_stack` | 16777216 | bytes | a run's thread's stack, whatever thread it runs on |
 
@@ -107,7 +111,7 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `newton_tol_default` | 1e-08 | N or N m | the residual a step is accepted at when `tendons.settings.newton_tol` is left out |
 | `newton_max_default` | 30 |  | Newton iterations before a step is halved, when `tendons.settings.newton_max` is left out |
 | `halvings` | 8 |  | how often a step may be halved before the run stops (the step does not converge; exit 1) |
-| `floor_ulps` | 4 |  | at the smallest step, a residual within this many doubles' reach of every unknown is accepted |
+| `floor_ulps` | 4 |  | at the smallest step, a residual within this many times one double's reach of every quantity it depends on (the unknowns, the body positions) is accepted |
 | `tangent_tol` | 1e-13 | m | the tangent points' iteration has converged when none moved by more than this |
 | `tangent_max` | 200 |  | the tangent iteration's most passes |
 | `inside_eps` | 9.9999999999999998e-13 |  | a neighbour within this fraction of a wrap's or drum's radius is taken on its circle |
@@ -119,6 +123,16 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `gap_hold` | 9.9999999999999998e-13 | m | a closed stop's gap within this of zero is held through the step |
 | `singular_pivot` | 1e-13 |  | an LU pivot under this fraction of the largest marks the step's Jacobian singular |
 | `node_drag` | 9.9999999999999995e-08 | N s/m | the viscous drag on every node's slide rate |
+
+## start
+
+The start checks (involve check, and involve run before its first step).  Each key is an object: `value`, `unit` (empty for a count or a ratio), `what` and `source` (the constant in the code).
+
+| Key | Value | Unit | What |
+|---|---|---|---|
+| `guide_coverage_least` | 0.75 |  | the share of a guide's samples that must lie on its mesh (refused under it, `guides_on_mesh`) |
+| `guide_dense_most` | 4194304 | samples | the most samples a guide is resampled at densely; past it, judged at its first step with a `guide_not_resampled` warning |
+| `samples_most` | 4294967296 | samples | the most samples along one direction of a guide, a route check's interval or a cable (a count past it is refused by name) |
 
 ## design
 
@@ -207,6 +221,7 @@ The viewer's server (involve serve, view): its bounds and defaults.  Each key is
 | `free_load_faces` | 1000000 |  | a mesh this small asked for at full detail is read without a decimation slot |
 | `retry_after_full` | 5 | s | Retry-After when the decimation queue was full |
 | `retry_after_waited` | 30 | s | Retry-After when a wait for a decimation passed its bound |
+| `npy_header_most` | 1048576 | bytes | the longest `.npy` header the viewer reads in a run's npz (422 past it) |
 
 ## exit_statuses
 

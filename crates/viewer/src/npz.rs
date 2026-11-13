@@ -332,7 +332,7 @@ impl Npz {
 
 /// The longest `.npy` header [`Npz::header`] reads (NumPy's are a few
 /// hundred bytes; a header is the file's word on its own length).
-const HEADER_MAX: u64 = 1 << 20;
+pub const HEADER_MAX: u64 = 1 << 20;
 
 /// The most a member's read reserves before reading (the container
 /// reader's bound, rung V.1): an npz's arrays are read whole, but what a

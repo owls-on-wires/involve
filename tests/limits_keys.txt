@@ -209,3 +209,16 @@ exit_statuses.70
 exit_statuses.74
 exit_statuses.130
 run.duration_most
+formats.scene_json_depth_most
+run.max_memory_least
+run.max_memory_below
+run.max_wall_most
+start
+start.guide_coverage_least
+start.guide_dense_most
+start.samples_most
+start.*.value
+start.*.unit
+start.*.what
+start.*.source
+server.npy_header_most

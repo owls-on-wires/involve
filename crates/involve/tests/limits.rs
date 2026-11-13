@@ -6,7 +6,8 @@
 //! - Every `Limit` of `crates/scene/src/validate.rs` is a key of
 //!   `scene_bounds` with its bounds, every constant of
 //!   `crates/viewer/src/config.rs` a key of `server` with its value, and
-//!   every constant of the solver's `consts.rs`, the design check and
+//!   every constant of the solver's `consts.rs`, the design check, the start
+//!   checks, the scene JSON's nesting, the viewer's npy header and
 //!   `runctl.rs` a key somewhere (each found by reading the source, so a
 //!   constant added there without a key fails here).
 //! - `docs/scene-format.md`'s Bounds table holds the same numbers.
@@ -186,6 +187,13 @@ fn run_helps_numbers_are_the_tables() {
         flat.contains(&format!("(0 < S <= {})", v("duration_most"))),
         "{flat}"
     );
+    assert!(
+        flat.contains(&format!(
+            "wall-clock time (0 < S <= {})",
+            v("max_wall_most")
+        )),
+        "{flat}"
+    );
     let gib = v("max_memory_default") / f64::from(1u32 << 30);
     assert!(flat.contains(&format!("Default: {gib}G.")), "{flat}");
 }
@@ -286,14 +294,24 @@ fn every_constant_of_the_solver_the_design_check_and_the_run_is_a_key() {
         "crates/design/src/stops.rs",
         "crates/design/src/stroke.rs",
         "crates/cli/src/runctl.rs",
+        "crates/cli/src/lib.rs",
         "crates/scene/src/stl.rs",
+        // rung M.4b (M.4a's verifier's fault 3): the start checks' constants, the scene JSON's
+        // nesting, the viewer's npy header
+        "crates/monitors/src/check.rs",
+        "crates/monitors/src/guides.rs",
+        "crates/scene/src/json.rs",
+        "crates/viewer/src/npz.rs",
     ];
+    // public constants of those files that are arithmetic, not bounds: 2 pi and a full turn's
+    // test (`guides.rs`)
+    let not_bounds = ["TWO_PI", "FULL"];
     let mut n = 0;
     for f in files {
         // the exit statuses are their own section (below)
         for c in consts_of(f, &numeric)
             .into_iter()
-            .filter(|c| !c.starts_with("EXIT_"))
+            .filter(|c| !c.starts_with("EXIT_") && !not_bounds.contains(&c.as_str()))
         {
             let src = format!("{f}: {c}");
             assert!(
@@ -304,7 +322,7 @@ fn every_constant_of_the_solver_the_design_check_and_the_run_is_a_key() {
         }
     }
     println!("{n} constants of the solver, the design check, the run and the meshes, each a key");
-    assert!(n >= 40, "{n}");
+    assert!(n >= 47, "{n}");
     // every exit status the code defines is a key of exit_statuses
     let doc = document();
     let statuses = [
