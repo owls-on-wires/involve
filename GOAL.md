@@ -67,7 +67,7 @@ attempts; verifiers send the owner's ntfy. Scratch under
 
 | Rung | Delivers | Pass |
 |---|---|---|
-| **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below **Passed 2026-11-13** (this record; gate times in `tests/runtimes.csv`), built c5001b5, its first verification failed on one fault (a mesh detail change framed the view again) fixed in d3485f5 (the record's "M.1 verified" entry), its second on that fix's own fault (a detail change during the opening mesh load left the run never framed on its meshes) fixed in 60a07b2 (the record's "M.1 verified again" entry): `ui/src/layout.ts` pure (one view at a time, the start view, the narrow trip, the column's width, the bar's keys; 12 vitest tests, 264 in all); `e2e/shell.spec.ts` 12 tests (no shift at 1400 x 860, 1000 x 700 and 360 x 740 in both themes, the mesh detail changed with the View open on r4, a level picked during the opening mesh load on r4 and cascade, no vertical text, the served folder's home fit, the activity bar's keys); every e2e that drove a panel moved to the column, 141 tests green (129 before); axe clean in both themes; the VS Code webview in the editor's dark theme; gate 1,612 s at 60a07b2 (1,549 s at d3485f5, 2,075 s at c5001b5), goldens and the 150 frozen responses unchanged |
+| **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below **Passed 2026-11-13** (this record; gate times in `tests/runtimes.csv`), built c5001b5, its first verification failed on one fault (a mesh detail change framed the view again) fixed in d3485f5 (the record's "M.1 verified" entry), its second on that fix's own fault (a detail change during the opening mesh load left the run never framed on its meshes) fixed in 60a07b2 (the record's "M.1 verified again" entry), its third on one more path of the same class (the stroke's framing paid by a detail reload's end under the user's camera) closed as a class in the attempt-4 commit (the record's "framing as one rule" entry: `ui/src/framing.ts`, every framing routed through it): `ui/src/layout.ts` pure (one view at a time, the start view, the narrow trip, the column's width, the bar's keys; 12 vitest tests) and `ui/src/framing.ts` pure (14), 278 vitest tests in all; `e2e/shell.spec.ts` 13 tests (no shift at 1400 x 860, 1000 x 700 and 360 x 740 in both themes, the mesh detail changed with the View open on r4, a level picked during the opening mesh load on r4 and cascade, a level picked after the user's orbit with its meshes in after the whole stroke on r4 and mk2_cycle by three ways, no vertical text, the served folder's home fit, the activity bar's keys); every e2e that drove a panel moved to the column, 142 tests green (129 before); axe clean in both themes; the VS Code webview in the editor's dark theme; gate 1,934 s at attempt 4 (1,612 s at 60a07b2, 1,549 s at d3485f5, 2,075 s at c5001b5), goldens and the 150 frozen responses unchanged |
 | **M.2** | The view and camera (item 2 in part, item 4 in part): events placed in 3-D, orthographic, a ruler, the selected body marked in 3-D, picking and zoom faults | Each criterion of *M.2* below |
 | **M.3** | Playback, comparison and export (item 2's rest, item 4's rest): loop, two times side by side, image out, table out; the wording and number faults | Each criterion of *M.3* below |
 | **M.4** | The model and the data (item 3): serial joints, the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, the flaky timings, decimation time | Each criterion of *M.4* below |
@@ -683,3 +683,124 @@ world scale, centre and grid that Reset view frames) stays as it was
 made without that mesh until the run is opened again. Following item 1,
 the camera is not moved for the user. Whether Reset view should
 measure again is a question for M.2's camera work.
+(Not so: the third verification found the stroke's framing debt set
+under a camera the user had already moved, and paid by a detail
+reload's end; the next entry.)
+
+### 2026-11-13 - M.1 verified a third time: framing as one rule
+
+**Found.** The third verification (of 60a07b2 and f9afa8f) failed on a
+third path by which a mesh detail reload re-framed the view. The path
+went through the line in openRun's `store.onChange` that 60a07b2
+added: `if (store.complete && !S.ready) fitOwed = true`. It set the
+stroke's framing debt even after the user had moved the camera. A
+detail reload sets `S.ready` false. If the run's last frame chunk came
+in while the reload was out, the reload's end paid the debt, and
+`viewer.refit` re-scaled the root and re-centred the world under the
+user's own camera. The verifier's probe (`out/next/M.1/verify3/probe3`)
+held the later frame chunks, orbited by a drag, picked level 1 with its
+meshes held, then let the frames go and then the meshes. On mk2_cycle
+the root's scale went from 242.66 to 90.04 and the model shrank to 37 %
+on screen; on r4 it went from 1255.96 to 1255.60. By hand this is a
+coarser level picked after any orbit while a long run is still
+streaming.
+
+**Built.** The main session ruled that the class be closed, not the
+line patched. The framing rule is now one pure function,
+`ui/src/framing.ts` `decide(debts, cause, now)`, with 14 vitest tests.
+Its inputs are the two debts kept apart (the opening's, owed from the
+run opened until a load's meshes are all in; the stroke's, owed from
+the run's last chunk until the meshes are in), the cause (`opened`,
+`strokeIn`, `meshesIn`, `asked`, `window`), whether the meshes are in,
+and `viewer.cameraTouched`. It returns whether to refit, whether to
+frame the camera, and the debts after. The rule:
+- The user's framings (Reset view, a standard view, Settings' Up, a run
+  opened) frame the camera. They pay what is owed first, by a refit,
+  when the meshes are in.
+- The app's own framing pays a debt only while the camera is untouched.
+  Whether the camera was touched is asked when the debt is paid, not
+  when it is made, because the user may orbit in between. A debt left
+  owed under a touched camera waits for the user's next Reset view or
+  standard view.
+- A window resize frames an untouched camera and never refits.
+
+Every place that framed or kept a framing debt now goes through
+`main.ts`'s `framing(cause)`. These are the places found, each with what
+it is now:
+- `main.ts` openRun: the old `loadMeshes(run, gen, true)`, which set
+  `fitOwed`, is now `framing("opened")` at the open's start. viewer.load
+  then frames on the bodies (`frameBounds`, `fit`, `home`), the run
+  opened.
+- `main.ts` openRun's `store.onChange`: the old `fitOwed = true` when
+  complete and not ready, and the refit and `homeIfUntouched` when
+  complete, ready and untouched, are now `framing("strokeIn")`, once, at
+  the last chunk.
+- `main.ts` loadMeshes `done()`: the old `if (fits())` refit and
+  `homeIfUntouched` is now `framing("meshesIn")`.
+- `main.ts` loadMeshes `again()` (a late mesh's retry, B-12): the same
+  old code, now `framing("meshesIn")`.
+- `main.ts` the Reset view button, which called `viewer.home(true)`, and
+  the along -X/-Y/-Z buttons, which called `viewer.standardView`, now
+  call `framing("asked")` first.
+- `main.ts` applySettings: `viewer.setUp` (`fit` and `home` on a new
+  Up), with `framing("asked")` first when `viewer.upChanges`.
+- `main.ts` the window's resize: `viewer.windowResized(framing("window"))`.
+  The viewer's own `!touched` test there is replaced by the decision.
+- `viewer.ts`'s remaining internal framings are `load` (opened),
+  `setUp` (asked), `home`/`standardView` (asked) and `homeIfUntouched`.
+  The last is reached only from main's `homeIfUntouched` after a
+  decision to frame. The test hooks `focus` and `lookFrom` mark the
+  camera touched and frame nothing.
+
+`fitOwed` and loadMeshes' `opening` parameter are gone.
+
+`shell.spec.ts` has a new test beside the two detail tests: "the
+camera moved by the user, then a detail level whose meshes come after
+the whole stroke: nothing re-frames the view". It runs on r4 and
+mk2_cycle at 1400 x 860 dark, three ways: the View's menu, the Settings'
+default, and the View's menu on a run opened a second time (by
+`openRun(id, 0, "user")`, as the Files tree opens it, with its later
+chunks held that time). Each way runs the verifier's sequence. The later
+frame chunks (requests without `start=0`) are held. The test waits for
+the run framed on its meshes and asserts that the stroke is still out.
+It orbits by a real mouse drag, waits for the camera's damping to rest,
+and opens the level's column. It then picks the second level with its
+`faces=` meshes held and lets the frames go, then the meshes. The fit
+(`viewer.size`, the root's scale, the centre, the world's position),
+the canvas and the camera must hold to the float at the pick, with
+the stroke in, and with the meshes in. On 60a07b2's app it failed on all
+six cases (`out/next/M.1/a4/before.log`, then all six under soft
+assertions in `before_soft.log`): r4 1255.9605 to 1255.5989 by each
+way, and mk2_cycle 242.6573 to 90.0367 with size 0.4121 to 1.1107 by
+each way, the verifier's numbers. It passes on the fix in 5.4 min.
+
+**Decisions.** A framing still owed under a touched camera is made by
+the user's next Reset view or standard view. Before, a whole stroke
+that came in after an orbit was never measured, and Reset view framed
+the meshes at the opening's frames. Now Reset view refits over the
+stroke first. This is the user asking, which item 1 allows. Settings' Up
+counts as the user's framing, since the view is made again along the
+new Up, as before.
+
+**Measured.** The gate is `out/next/M.1/a4/gate.sh` (log `gate.log`):
+1,934 s, 1,940 s with involve-examples, at load 8-10. fmt, both clippy
+runs, `cargo test --all` and `--features reference` returned rc 0, with
+`every_v_response` and `the_golden_runs_are_the_golden_digests` ok.
+vitest: 26 files, 278 tests. e2e: 142 passed (24.4 min). VS Code:
+relay.isim, relay.iscene, mast.isim and dark-editor EXIT 0.
+involve-examples: build exit 0, 0 warnings, 88 passed and 1 skipped. I
+looked at the new test's shots (`out/e2e/shell/detail_touched_*`): the
+model at the size the run framed it, under the orbited camera, beside
+the open column. I also looked at the shell at 1400, 1000 and 360 px in
+both themes (`noshift_*`), which are unchanged in layout.
+
+**Open.** For M.1, one consequence is left from the second verification.
+If a mesh of the opening load fails and comes later on a retry, the
+run's fit box stays as it was made without that mesh. The retry pays no
+debt, since the opening's debt was paid when the load ended with its
+failures counted. Reset view does not measure again for that mesh.
+Whether it should is left to M.2's camera work. The rule's own coverage
+is `framing.test.ts` together with the three detail e2e tests; a fourth
+path, if one exists, would have to go around `framing()`, and the list
+above is every call site found by searching for `refit`, `fit`, `home`,
+`standardView`, `setUp`, `windowResized` and `homeIfUntouched`.

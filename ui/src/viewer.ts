@@ -371,10 +371,11 @@ export class Viewer {
 
   /** The window changed size (a resize, not a panel: the canvas is the
    *  grid's, item 1): the view framed again into the free part as it is
-   *  now if the camera has not been moved by hand, else its picture's
-   *  centre kept where the last fit put it, scaled with the canvas. */
-  windowResized(): void {
-    if (!this.touched) this.frameView(this.homeDir);
+   *  now if `frame` (framing.ts: the camera not moved by hand), else its
+   *  picture's centre kept where the last fit put it, scaled with the
+   *  canvas. */
+  windowResized(frame: boolean): void {
+    if (frame) this.frameView(this.homeDir);
     else {
       this.fitFree = this.free;
       this.applyOffset();
@@ -870,13 +871,19 @@ export class Viewer {
   /** The world's direction drawn up the screen (the settings): a world
    *  axis, or null for against gravity.  A run open is framed again. */
   setUp(axis: [number, number, number] | null): void {
-    const same = axis === null ? this.upAxis === null : this.upAxis !== null && axis.every((v, k) => v === this.upAxis![k]);
-    if (same) return;
+    if (!this.upChanges(axis)) return;
     this.upAxis = axis;
     this.up = axis ? new THREE.Vector3(...axis) : this.gravityUp.clone();
     if (!this.bodies.length && !this.cableInfo.length) return;
     this.fit(this.fitBox.clone());
     this.home();
+  }
+
+  /** Whether setUp(axis) would turn the view: a new Up with a run open
+   *  (main.ts asks framing.ts first, as for any framing the user asks). */
+  upChanges(axis: [number, number, number] | null): boolean {
+    const same = axis === null ? this.upAxis === null : this.upAxis !== null && axis.every((v, k) => v === this.upAxis![k]);
+    return !same;
   }
 
   /** home(), unless the camera has been moved by hand since (a refit when

@@ -158,6 +158,16 @@ It leaves the camera exactly where it was (rung M.1): the run's framing
 is made once, when the run's first meshes are all in - or, if a level
 was picked before they were, when that level's meshes are.
 
+When the view is framed is one rule (`src/framing.ts`, `decide`): the
+camera is framed when the user asks (Reset view, a standard view,
+Settings' Up, a run opened), and otherwise only for the run's own
+framing - on its meshes, then over its whole stroke once the last frame
+chunk is in - and only while the camera is as the app left it. Once
+you have orbited, panned or zoomed, nothing that loads, completes or
+reloads moves the model or the camera; a framing still owed then (the
+whole stroke came in after your orbit) is made by your next Reset view
+or standard view.
+
 **What the page tells you** (rung N.6, the audit's F-1 to F-5;
 `src/readout.ts`, `src/plot.ts`, `src/camera.ts`, `src/info.ts`):
 

@@ -27,7 +27,13 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   panels leave is made when the user asks for one (Reset view, a
   standard view, a run opened) and kept; a run whose first meshes are
   replaced by another detail level before they are in is still framed
-  on its meshes, as a clean open at that level frames it. The panels' strips and their
+  on its meshes, as a clean open at that level frames it. When the view
+  is framed is one rule (`ui/src/framing.ts`): the user's own framings,
+  and the run's own framing only until the user moves the camera - after
+  that no load, completion or reload re-frames it (a level picked after
+  an orbit, its meshes in after the run's last frames, shrank mk2_cycle
+  to a third under the user's camera); a framing still owed is made by
+  the next Reset view or standard view. The panels' strips and their
   names written down the screen are gone; the axis triad is at the
   view's top right, the run's card at its bottom right. VS Code's
   density, controls and colour roles in both themes: flat docked

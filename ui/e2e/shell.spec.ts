@@ -29,7 +29,15 @@
 //    default and by Settings' reset-all, canvas and camera held to the
 //    float.  On the reference sample r4, whose meshes offer three levels
 //    (the fixtures here offer one); the picture differs by design, the
-//    meshes being new.
+//    meshes being new.  And a level picked while the opening's meshes
+//    load (the second verification): the run framed on its meshes as a
+//    clean open at that level frames it.
+// 6. The camera moved by the user's drag, then a level picked whose
+//    meshes come after the run's last frame chunk (the third
+//    verification: the reload's end paid the stroke's framing under the
+//    user's camera): by the View's menu, by the Settings' default and on
+//    a run opened again, the root's scale, the centre and the camera held
+//    to the float on r4 and mk2_cycle (framing.ts holds the rule).
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -462,6 +470,132 @@ test("a mesh detail change while the run's first meshes load: the run framed as 
       const clean = await open(name, level, () => true, async () => {}, `detail_opening_${name}_clean`);
       expect(changed.fit, `${name}: the fit (size, scale, centre)`).toEqual(clean.fit);
       same(`${name}: the opening load superseded at level ${level}`, clean, changed, false);
+    }
+  } finally {
+    await own.stop();
+  }
+});
+
+test("the camera moved by the user, then a detail level whose meshes come after the whole stroke: nothing re-frames the view", async ({ browser }) => {
+  // M.1's third verification: the run framed on its meshes, its later
+  // frame chunks still out, the user orbits (a real drag), then picks a
+  // coarser level; the frames come in while that level's meshes are held,
+  // so the stroke's framing was owed when the reload ended - and the
+  // reload's end refitted the model (mk2_cycle: the root's scale 242.66 to
+  // 90.04, the model a third of its size under the user's own camera).
+  // Item 1: once the user has moved the camera, nothing that loads,
+  // completes or reloads frames the view.  Three ways in: the View's menu,
+  // the Settings' default, and the View's menu on a run opened a second
+  // time (its framing debts made afresh).  On r4 and mk2_cycle, whose
+  // frames come in several chunks and whose meshes offer several levels.
+  const names = fs.existsSync(path.join(SAMPLE_ROOT, "mk2_cycle", "trajectory.npz")) ? [...samplesPresent().filter((n) => n === "r4"), "mk2_cycle"] : samplesPresent().filter((n) => n === "r4");
+  test.skip(names.length === 0, "the reference samples r4 and mk2_cycle not present (reference/ not fetched)");
+  test.setTimeout(1_800_000);
+  const own = await startServer([SAMPLE_ROOT]);
+  const fitOf = (p: Page): Promise<number[]> => p.ev<number[]>("(() => { const v = window.__involve.viewer; return [v.size, ...v.root.scale.toArray(), ...v.centre.toArray(), ...v.world.position.toArray()]; })()");
+  // the camera at rest after a drag: its damping runs a frame at a time,
+  // and SwiftShader draws few of them
+  const rest = async (p: Page): Promise<void> => {
+    let last = "";
+    for (let k = 0; k < 600; k++) {
+      await p.frames();
+      await p.page.waitForTimeout(100);
+      const now = await p.ev<string>("JSON.stringify(window.__involve.viewer.camera.position.toArray())");
+      if (now === last) return;
+      last = now;
+    }
+    throw new Error("the camera never came to rest");
+  };
+  try {
+    for (const name of names) {
+      for (const way of ["view", "settings", "reopened"] as const) {
+        const label = `${name}, ${way}`;
+        const p = await Page.make(browser, { viewport: { width: 1400, height: 860 }, colorScheme: "dark" });
+        try {
+          // the frame chunks after the first, and a level's meshes (faces=),
+          // held while `holding`; each gate let go by its own call
+          let holding = way !== "reopened";
+          let releaseFrames!: () => void;
+          let releaseMeshes!: () => void;
+          const framesGate = new Promise<void>((r) => (releaseFrames = r));
+          const meshGate = new Promise<void>((r) => (releaseMeshes = r));
+          let heldFrames = 0;
+          let heldMeshes = 0;
+          await p.page.route(/\/api\/(frames|turns)\?/, async (r) => {
+            if (holding && !/[?&]start=0&/.test(r.request().url())) {
+              heldFrames++;
+              await framesGate;
+            }
+            await r.continue();
+          });
+          await p.page.route(/\/api\/mesh\?/, async (r) => {
+            if (holding && r.request().url().includes("faces=")) {
+              heldMeshes++;
+              await meshGate;
+            }
+            await r.continue();
+          });
+          const id = sampleId(name);
+          await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=0`);
+          const framed = "(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.meshesPending === 0)); })()";
+          await p.page.waitForFunction(framed, undefined, { timeout: 600_000 });
+          expect((await p.state()).error).toBeNull();
+          if (way === "reopened") {
+            // the first open let through whole; the run opened again (as the
+            // Files tree opens it), its later chunks held this time
+            await p.page.waitForFunction("window.__involve.state().complete", undefined, { timeout: 600_000 });
+            holding = true;
+            await p.ev(`window.__involve.openRun(${JSON.stringify(id)}, 0, "user")`);
+            await p.page.waitForFunction(`(() => { const s = window.__involve.state(); return s.run === ${JSON.stringify(id)} && s.ready && s.meshesPending === 0; })()`, undefined, { timeout: 600_000 });
+          }
+          expect((await p.state()).complete, `${label}: the stroke still out when the run is framed`).toBe(false);
+          expect(heldFrames, `${label}: a later chunk held`).toBeGreaterThan(0);
+          expect(await p.ev<boolean>("window.__involve.viewer.cameraTouched"), `${label}: the camera as the run framed it`).toBe(false);
+          // every column closed, so the drag lands on the canvas
+          for (const v of VIEWS) {
+            const lay = await p.ev<any>("window.__involve.layout()");
+            if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+          }
+          const box = (await p.page.locator("#view canvas").boundingBox())!;
+          const cx = box.x + box.width * 0.45;
+          const cy = box.y + box.height * 0.45;
+          await p.page.mouse.move(cx, cy);
+          await p.page.mouse.down();
+          await p.page.mouse.move(cx + 60, cy + 20, { steps: 8 });
+          await p.page.mouse.up();
+          await rest(p);
+          expect(await p.ev<boolean>("window.__involve.viewer.cameraTouched"), `${label}: the user's drag moved the camera`).toBe(true);
+          // the level picked with the column it lives in open
+          const column = way === "settings" ? "settings" : "controls";
+          await p.ev(`window.__involve.togglePanel(${JSON.stringify(column)})`);
+          const levels = await p.ev<string[]>("[...document.querySelectorAll('#detail option')].map((o) => o.value)");
+          expect(levels.length, `${name} offers several detail levels`).toBeGreaterThan(1);
+          const base = await still(p);
+          const baseFit = await fitOf(p);
+          await p.page.selectOption(way === "settings" ? "#set-detail" : "#detail", levels[1]!);
+          expect((await p.state()).detail, `${label}: the level picked`).toBe(Number(levels[1]));
+          for (let k = 0; heldMeshes === 0 && k < 6000; k++) await p.page.waitForTimeout(50);
+          expect(heldMeshes, `${label}: a mesh of the level held`).toBeGreaterThan(0);
+          same(`${label}: the level picked`, base, await still(p), false);
+          // the frames first: the whole stroke in while the reload is out
+          releaseFrames();
+          await p.page.waitForFunction("window.__involve.state().complete", undefined, { timeout: 600_000 });
+          expect((await p.state()).meshesPending, `${label}: the level's meshes still out when the stroke is in`).toBeGreaterThan(0);
+          same(`${label}: the stroke in`, base, await still(p), false);
+          expect(await fitOf(p), `${label}: the stroke in: the fit (size, scale, centre, world)`).toEqual(baseFit);
+          // then the meshes
+          releaseMeshes();
+          await p.page.waitForFunction("(() => { const s = window.__involve.state(); return s.ready && s.meshesPending === 0; })()", undefined, { timeout: 600_000 });
+          await p.frames();
+          expect(await fitOf(p), `${label}: the level's meshes in: the fit (size, scale, centre, world)`).toEqual(baseFit);
+          same(`${label}: the level's meshes in`, base, await still(p), false);
+          expect(await p.ev<boolean>("window.__involve.viewer.cameraTouched"), `${label}: the camera still the user's`).toBe(true);
+          await p.shot(`detail_touched_${name}_${way}`);
+          expect(p.errors).toEqual([]);
+        } finally {
+          await p.close();
+        }
+      }
     }
   } finally {
     await own.stop();

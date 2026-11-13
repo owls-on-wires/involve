@@ -4,8 +4,9 @@
 // run.  ?run=ID&frame=N in the address bar opens a run at a frame (and is
 // kept up to date, so a view can be shared or reloaded; address.ts says
 // when it is written and when a run adds a history entry).  What a key
-// does is keys.ts's, the shell's layout layout.ts's, the clock's and the
-// info panel's words clock.ts's and info.ts's: this file only wires them.
+// does is keys.ts's, the shell's layout layout.ts's, when the view is
+// framed framing.ts's, the clock's and the info panel's words clock.ts's
+// and info.ts's: this file only wires them.
 
 import "./style.css";
 import { addressDue, clampFrame, historyAction, readAddress, runAddress, type OpenCause } from "./address";
@@ -13,6 +14,7 @@ import { largestFree, triad, triadMarks, type Rect } from "./camera";
 import { clockNote } from "./clock";
 import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, shownLevel } from "./info";
 import { keyOwner, cameraKey, pageStep, timelineKey } from "./keys";
+import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { pickWinner } from "./pick";
 import { failureStatus, retryDelay, retryable } from "./retry";
@@ -610,6 +612,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   writeAddress(id, Math.max(0, Math.round(Number.isFinite(frame) ? frame : 0)), historyAction(cause, id === readAddress(location.search).run));
   S.meshNote = null;
   S.ready = false;
+  // the new run's framing owed (framing.ts); viewer.load frames it on its
+  // bodies, its meshes' framing comes when they are in
+  framing("opened");
   S.store?.dispose();
   S.store = null;
   S.axis = null;
@@ -672,6 +677,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon ? run.cables.map((c) => c.name) : null);
     S.store = store;
     let shownError: string | null = null;
+    // the stroke's debt made once, at its last chunk (onChange runs on
+    // every chunk and every error after)
+    let strokeSeen = false;
     store.onChange = () => {
       if (gen !== S.generation) return;
       // a chunk failing, or come in after all (B-12: it is asked again)
@@ -679,13 +687,14 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
         shownError = store.error;
         status(store.error, !!store.error);
       }
-      // the whole run is in: frame the whole stroke (unless the view was moved)
-      if (store.complete && !S.ready) fitOwed = true;
-      if (store.complete && S.ready && !viewer.cameraTouched) {
-        fitOwed = false;
-        viewer.refit(extentFrames());
-        homeIfUntouched(); // along the view chosen (a standard view, F-4)
-        syncSection(); // the range, over the whole stroke now in
+      // the whole run is in: the stroke's framing owed, made now if the
+      // meshes are in and the camera is as the app left it (framing.ts)
+      if (store.complete && !strokeSeen) {
+        strokeSeen = true;
+        if (framing("strokeIn")) {
+          homeIfUntouched(); // along the view chosen (a standard view, F-4)
+          syncSection(); // the range, over the whole stroke now in
+        }
       }
       if (S.want !== S.frame && store.has(S.want)) show(S.want);
       renderTimeline();
@@ -727,7 +736,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   progress = null;
   status(store_error(), !!store_error());
   writeAddress(run.id, S.frame);
-  loadMeshes(run, gen, true);
+  loadMeshes(run, gen);
   S.ready = S.meshesPending === 0;
   if (run.events.present) {
     getEvents(run.id)
@@ -844,6 +853,22 @@ function selectDetail(level: number): void {
   $<HTMLSelectElement>("detail").value = String(shownLevel(levelFaces(meshFaces(S.run), displayFaces(S.run), DETAIL_FRACTIONS), level));
 }
 
+/** The run's framing owed (framing.ts): the opening's and the stroke's. */
+let debts: Debts = NO_DEBTS;
+
+/** Every place the view could be framed asks here (framing.ts, the one
+ *  rule): the debts kept, the model refitted when the rule says (over the
+ *  stroke's frames in), and whether the camera is to be framed - which
+ *  the caller does, by its own act (home, a standard view, the run's
+ *  framing with homeIfUntouched).  The list of places is GOAL.md's M.1
+ *  record. */
+function framing(cause: Cause): boolean {
+  const d = decide(debts, cause, { meshesIn: S.ready, cameraTouched: viewer.cameraTouched });
+  debts = d.debts;
+  if (d.refit) viewer.refit(extentFrames());
+  return d.frame;
+}
+
 /** Each mesh at the chosen detail.  The meshes drawn stay until each new
  *  one arrives, and the status line counts them in (U-11, P-4: a level not
  *  made before takes the server most of a minute on the largest runs).
@@ -854,29 +879,22 @@ function selectDetail(level: number): void {
  *  again after a growing delay while the run and the level stand (B-12:
  *  a mesh was left "loading" after the server came back).
  *
- *  `opening` is the run's first load, the one openRun makes: only it
- *  frames the view when its meshes are in (the run opened).  A reload for
- *  a detail level keeps the camera exactly, with no re-measure of the
- *  free part and no refit (item 1: nothing but the user's view controls
- *  moves the view; M.1's verification found the View column's detail menu
- *  re-framing the model into the free part beside the column).
- *
- *  The run's framing is a debt (`fitOwed`), not the opening load's: owed
- *  from the moment the run opens until a load's meshes are all in and it
- *  is made, and owed again when the whole stroke comes in before the
- *  meshes.  So a reload that supersedes an unfinished opening load (a
- *  coarser level picked while the full meshes are slow to come, M.1's
- *  second verification: the run was then framed on its bodies' centres
- *  alone, and on cascade ran off the top of the view) makes the run's
- *  first framing; a reload after it keeps the camera exactly; and a late
- *  mesh's retry frames nothing once the framing is made. */
+ *  When the load's meshes are all in (failed ones counted), and when a
+ *  late one's retry completes them, framing.ts decides whether the view is
+ *  framed: only to pay the run's own framing (the opening's, the
+ *  stroke's) and only while the camera is as the app left it.  So a
+ *  reload that supersedes an unfinished opening load makes the run's first
+ *  framing (M.1's second verification: on cascade the model ran off the
+ *  top of the view), and a reload under a camera the user has moved keeps
+ *  it exactly, whatever came in meanwhile (the third: the stroke's debt
+ *  paid by the reload's end shrank mk2_cycle to a third under the user's
+ *  orbit).  No reload measures the free part again (item 1; the first
+ *  verification: the View column's detail menu framed the model again
+ *  beside the column). */
 let meshToken = 0;
 let drawnDetail = 0;
-let fitOwed = false;
-function loadMeshes(run: RunSummary, gen: number, opening = false): void {
+function loadMeshes(run: RunSummary, gen: number): void {
   const token = ++meshToken;
-  if (opening) fitOwed = true;
-  const fits = (): boolean => fitOwed;
   const queue = run.bodies.map((b, i) => ({ b, i }));
   const withMesh = run.bodies.filter((b) => b.mesh && "url" in b.mesh).length;
   S.meshesPending = queue.length;
@@ -940,17 +958,13 @@ function loadMeshes(run: RunSummary, gen: number, opening = false): void {
             selectDetail(level);
           }
           if (!failed.size) drawnDetail = level;
-          // framed with it only if the run's framing is still owed (it is
-          // made when the load's meshes are all in, failed ones counted):
-          // the camera the user has is not taken away by a late mesh
+          // framed with it only if the run's framing is still owed and the
+          // camera untouched (framing.ts): the camera the user has is not
+          // taken away by a late mesh
           note();
           renderInfo();
           if (S.meshesPending === 0) {
-            if (fits()) {
-              fitOwed = false;
-              viewer.refit(extentFrames());
-              homeIfUntouched();
-            }
+            if (framing("meshesIn")) homeIfUntouched();
             syncSection();
           }
         })
@@ -976,11 +990,7 @@ function loadMeshes(run: RunSummary, gen: number, opening = false): void {
           selectDetail(drawnDetail);
         } else if (!failed.size) drawnDetail = level;
         renderInfo();
-        if (fits()) {
-          fitOwed = false;
-          viewer.refit(extentFrames());
-          homeIfUntouched();
-        }
+        if (framing("meshesIn")) homeIfUntouched();
         viewer.setFrame(S.store?.frames[S.frame] ?? null);
         syncSection(); // the range, over the meshes now in
       }
@@ -1636,11 +1646,24 @@ function setupControls(): void {
   $("fwd").addEventListener("click", () => step(1));
   $("play").addEventListener("click", () => (S.playing ? pause() : play()));
   // eased to (rung N.7, motion.ts) unless motion is reduced
-  $("home").addEventListener("click", () => viewer.home(true));
+  // the user's framings: what is owed paid first (framing.ts)
+  $("home").addEventListener("click", () => {
+    framing("asked");
+    viewer.home(true);
+  });
   // F-4: the standard views
-  $("viewX").addEventListener("click", () => viewer.standardView(0, true));
-  $("viewY").addEventListener("click", () => viewer.standardView(1, true));
-  $("viewZ").addEventListener("click", () => viewer.standardView(2, true));
+  $("viewX").addEventListener("click", () => {
+    framing("asked");
+    viewer.standardView(0, true);
+  });
+  $("viewY").addEventListener("click", () => {
+    framing("asked");
+    viewer.standardView(1, true);
+  });
+  $("viewZ").addEventListener("click", () => {
+    framing("asked");
+    viewer.standardView(2, true);
+  });
   // F-1: the read-out let go
   $("readoutClear").addEventListener("click", () => select(null));
   setupPlot();
@@ -1874,6 +1897,8 @@ function applySettings(controls: boolean): void {
   viewer.setPalette(PALETTES[theme]);
   viewer.setGrid(settings.grid === "on");
   const up: Record<Settings["up"], [number, number, number] | null> = { gravity: null, z: [0, 0, 1], y: [0, 1, 0], x: [1, 0, 0] };
+  // a new Up is the user's framing (the view made again along it)
+  if (viewer.upChanges(up[settings.up])) framing("asked");
   viewer.setUp(up[settings.up]);
   setUnits({
     length: settings.lengthUnit, force: settings.forceUnit, time: settings.timeUnit,
@@ -2439,7 +2464,7 @@ window.addEventListener("resize", () => {
   // the free part measured now, then the view fitted to the new window if
   // the camera was not moved by hand (a window's size is not a panel)
   viewer.setFree(freeRect());
-  viewer.windowResized();
+  viewer.windowResized(framing("window"));
   queueFitEvents();
 });
 // the events list takes the View's free height (layout.ts, eventListCap;
