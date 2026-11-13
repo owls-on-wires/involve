@@ -182,7 +182,9 @@ impl Stroke {
             }
         ));
         let lay = |q: &[f64], refs: Option<&[Refs]>, warm: Option<&[Warm]>| {
-            let poses: Vec<Pose> = model.frames.iter().map(|f| f.pose(q)).collect();
+            // a chain's poses composed with its parents' (rung M.4b)
+            let joints = model.tree.at(q);
+            let kin = model.tree.kin(&joints);
             let geo: Vec<CableGeometry> = model
                 .cables
                 .iter()
@@ -190,15 +192,15 @@ impl Stroke {
                 .map(|(c, cab)| {
                     cable_geometry(
                         &cab.nodes,
-                        &model.frames,
-                        &poses,
+                        &kin,
+                        &joints.poses,
                         nq,
                         refs.map(|r| r[c].as_slice()),
                         warm.map(|w| w[c].as_slice()),
                     )
                 })
                 .collect();
-            (poses, geo)
+            (joints.poses, geo)
         };
         let mut out = Vec::with_capacity(ts.len());
         let q0 = q_at(&model, 0.0);
@@ -216,7 +218,7 @@ impl Stroke {
         for &t in ts.iter().skip(1) {
             let q = q_at(&model, t);
             let turn = (0..nq)
-                .filter(|&i| model.frames[model.dofs[i]].joint == Joint::Hinge)
+                .filter(|&i| model.tree.frames()[model.dofs[i]].joint == Joint::Hinge)
                 .map(|i| (q[i] - q_prev[i]).abs())
                 .fold(0.0, f64::max);
             let n = substeps(turn);

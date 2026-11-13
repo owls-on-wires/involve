@@ -13,6 +13,9 @@
 //! - [`pose`]: `_quat_mat`, `_rot`, `_quat_mul`, `_unit`, `_perp`, `_near`;
 //!   a body's [`pose::Frame`] (its joint and pose at q = 0), its pose at q
 //!   and its points' velocity per unit coordinate rate.
+//! - [`chain`]: serial joints (rung M.4b): a body's joint on another
+//!   moving body, the tree's poses and its points' velocity per unit rate
+//!   of every coordinate that moves them.
 //! - [`route`]: a cable's nodes and their frames, the wrap's and the drum's
 //!   constructions, `_geometry`'s tangent iteration, lengths, Jacobians,
 //!   capstan angles and polyline; the branch references and the warm start;
@@ -38,6 +41,7 @@
 //! take-off angle grows as it pays out.  A segment's tension is positive in
 //! tension; a mesh's signed distance positive outside.
 
+pub mod chain;
 pub mod consts;
 pub mod mesh;
 pub mod num;

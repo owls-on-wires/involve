@@ -13,6 +13,13 @@
 //!   f) = 0`, Q the cords' generalized force (their energy's gradient: `-P
 //!   G` on the lengths, the conjugate `N dL0` on a drum's rest length),
 //!   gravity, the loads, the stops' `Jg^T lam` and the friction's `Jf^T f`;
+//!   a coordinate whose body is in a chain (rung M.4b, serial joints:
+//!   [`involve_geom::chain`]) has Kane's inertial force in place of
+//!   `m (v1 - v0) / h`, the bodies' momenta differenced over the step and
+//!   projected on the coordinate's velocity columns at q1
+//!   (`Solver::chain_inertia`), and its Q (gravity, loads, cords, stops)
+//!   is every body's force through every coordinate that moves the point
+//!   it acts at;
 //! - a node's capstan law, one an inner node: the cord holds while the
 //!   tension ratio `P[k-1] / P[k]` is within `e^(+-mu theta)`, else it
 //!   slides with the ratio at the bound - `ds - max(0, ds + gam a) +
@@ -44,9 +51,9 @@
 //! design record of INVOLVE-GOAL.md (rungs T.1, T.2, 5.2) and at its
 //! constant in `involve_geom::consts`.
 
+use involve_geom::chain::Joints;
 use involve_geom::consts::{FLOOR_ULPS, GAP_HOLD, HALVINGS, NODE_DRAG};
-use involve_geom::num::{V3, add, dot, matvec, norm, pairwise_sum, scale, sub};
-use involve_geom::pose::Pose;
+use involve_geom::num::{V3, add, dot, matmul, matvec, norm, pairwise_sum, scale, sub, transpose};
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
 use involve_scene::tendons::TendonPretension;
 
@@ -87,8 +94,9 @@ pub struct Seg {
 pub struct Eval {
     /// Every cable's route.
     pub geo: Vec<CableGeometry>,
-    /// Every body's pose.
-    pub poses: Vec<Pose>,
+    /// Every body's pose (and, with serial joints, its carrying motion and
+    /// joint at q; rung M.4b).
+    pub joints: Joints,
     /// Every cable's segments.
     pub segs: Vec<Seg>,
     /// The cords' generalized force.
@@ -127,6 +135,10 @@ pub struct Eval {
     pub lam: Vec<f64>,
     /// The friction forces.
     pub ff: Vec<f64>,
+    /// Each coupled coordinate's inertial force (rung M.4b, the chain's
+    /// momentum rows: `Solver::chain_inertia`); empty without serial
+    /// joints.
+    pub inertial: Vec<f64>,
 }
 
 /// A step's context (`_solve_held`'s ctx).
@@ -138,6 +150,21 @@ struct Ctx {
     h: f64,
     t1: f64,
     gref: Vec<f64>,
+    /// Each body's momentum at the step's start (rung M.4b; empty without
+    /// serial joints).
+    mom0: Vec<Momentum>,
+}
+
+/// A body's momentum (rung M.4b, serial joints): its centre of mass's
+/// velocity and its angular velocity, its linear momentum `m v` and its
+/// angular momentum about its centre of mass `Iw w`, `Iw = R I R^T` its
+/// inertia in the world.  Zero for a body in no chain.
+#[derive(Clone, Copy, Debug, Default)]
+struct Momentum {
+    v: V3,
+    w: V3,
+    p: V3,
+    l: V3,
 }
 
 /// The tendon arrays of one instant (`TendonSolver.tstate`), flat in
@@ -305,7 +332,7 @@ impl Solver {
             q,
             model,
         };
-        let (geo, poses) = sol.geometry(&sol.q.clone(), true);
+        let (geo, joints) = sol.geometry(&sol.q.clone(), true);
         sol.refs = geo.iter().map(|g| g.refs.clone()).collect();
         sol.lay(&geo)?;
         let (q, v, s, lam, ff) = (
@@ -316,9 +343,9 @@ impl Solver {
             sol.ff.clone(),
         );
         let h = sol.model.h;
-        let ev = sol.evaluate(&q, &v, &s, &lam, &ff, h, 0.0, Some((geo, poses)), true)?;
+        let ev = sol.evaluate(&q, &v, &s, &lam, &ff, h, 0.0, Some((geo, joints)), true)?;
         sol.set_thrust(&ev);
-        sol.e0 = sol.kinetic() + ev.u;
+        sol.e0 = sol.kinetic_at(&ev.joints) + ev.u;
         sol.last = ev;
         Ok(sol)
     }
@@ -326,9 +353,10 @@ impl Solver {
     /// Every cable's route at q (`_geometry`): from the committed branch
     /// (or chosen afresh at `init`) and the last evaluation's tangent
     /// points, which it replaces.
-    fn geometry(&mut self, q: &[f64], init: bool) -> (Vec<CableGeometry>, Vec<Pose>) {
-        let frames = &self.model.frames;
-        let poses: Vec<Pose> = frames.iter().map(|f| f.pose(q)).collect();
+    fn geometry(&mut self, q: &[f64], init: bool) -> (Vec<CableGeometry>, Joints) {
+        let tree = &self.model.tree;
+        let joints = tree.at(q);
+        let kin = tree.kin(&joints);
         let nq = self.model.nq();
         let mut out = Vec::with_capacity(self.model.cables.len());
         for (ci, c) in self.model.cables.iter().enumerate() {
@@ -337,11 +365,11 @@ impl Solver {
             } else {
                 (Some(&self.refs[ci][..]), Some(&self.warm[ci][..]))
             };
-            let cg = route::cable_geometry(&c.nodes, frames, &poses, nq, refs, warm);
+            let cg = route::cable_geometry(&c.nodes, &kin, &joints.poses, nq, refs, warm);
             self.warm[ci].clone_from(&cg.warm);
             out.push(cg);
         }
-        (out, poses)
+        (out, joints)
     }
 
     /// The rest lengths from the route at t = 0 (`_lay`): each segment's
@@ -435,13 +463,19 @@ impl Solver {
         q: &[f64],
         v: &[f64],
         t: f64,
-        poses: &[Pose],
+        joints: &Joints,
     ) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
         let md = &self.model;
         let nq = md.nq();
+        let poses = &joints.poses;
+        let tree = &md.tree;
+        let kin = tree.kin(joints);
         let mut qe = zeros(nq);
         for &bi in &md.dofs {
             let b = &md.bodies[bi];
+            if tree.in_chain(bi) {
+                continue;
+            }
             let i = b.dof().unwrap_or(0);
             if b.is_slide() {
                 qe[i] += b.mass * dot(md.g, b.frame.axis);
@@ -453,7 +487,23 @@ impl Solver {
                 );
             }
         }
+        // gravity on a chain (rung M.4b): each body's weight at its centre of mass through every
+        // coordinate that moves it (Jc^T m g), its own and its parents'; a fixed body carried
+        // by a parent weighs on the parent's
+        if tree.has_chains() {
+            for b in md.bodies.iter().filter(|b| tree.in_chain(b.i)) {
+                let w = scale(b.mass, md.g);
+                let c = poses[b.i].point(b.com);
+                kin.each_col(b.i, c, |i, col| qe[i] += dot(col, w));
+            }
+        }
         for ld in &md.loads {
+            if tree.in_chain(ld.body) {
+                let f = ld.at(t);
+                let x = poses[ld.body].point(ld.point);
+                kin.each_col(ld.body, x, |i, col| qe[i] += dot(col, f));
+                continue;
+            }
             let b = &md.bodies[ld.body];
             let Some(i) = b.dof() else { continue };
             let f = ld.at(t);
@@ -514,21 +564,28 @@ impl Solver {
     }
 
     /// A stop's gap, its Jacobian, and face b's point (`_stop_gap`).
-    fn stop_gap(&self, k: usize, poses: &[Pose]) -> (f64, Vec<f64>) {
+    fn stop_gap(&self, k: usize, joints: &Joints) -> (f64, Vec<f64>) {
         let md = &self.model;
         let st = &md.stops[k];
-        let (pa, pb) = (&poses[st.a], &poses[st.b]);
+        let (pa, pb) = (&joints.poses[st.a], &joints.poses[st.b]);
         let xa = pa.point(st.pa);
         let na = pa.dir(st.na);
         let xb = pb.point(st.pb);
         let g = dot(na, sub(xb, xa));
         let nq = md.nq();
         let mut jg = zeros(nq);
-        // na @ (jac(b, xb) - jac(a, xb)): both bodies' velocity at face b's point
-        if let Some(i) = md.bodies[st.b].dof() {
+        // na @ (jac(b, xb) - jac(a, xb)): both bodies' velocity at face b's point (in a chain,
+        // through every coordinate that moves it: a parent's cancels between the two; M.4b)
+        let tree = &md.tree;
+        let kin = tree.kin(joints);
+        if tree.in_chain(st.b) {
+            kin.each_col(st.b, xb, |i, c| jg[i] += dot(na, c));
+        } else if let Some(i) = md.bodies[st.b].dof() {
             jg[i] += dot(na, md.bodies[st.b].frame.jac_col(xb));
         }
-        if let Some(i) = md.bodies[st.a].dof() {
+        if tree.in_chain(st.a) {
+            kin.each_col(st.a, xb, |i, c| jg[i] -= dot(na, c));
+        } else if let Some(i) = md.bodies[st.a].dof() {
             jg[i] -= dot(na, md.bodies[st.a].frame.jac_col(xb));
         }
         (g, jg)
@@ -562,10 +619,10 @@ impl Solver {
         ff: &[f64],
         h: f64,
         t1: f64,
-        geo: Option<(Vec<CableGeometry>, Vec<Pose>)>,
+        geo: Option<(Vec<CableGeometry>, Joints)>,
         first: bool,
     ) -> Result<Eval, Error> {
-        let (geo, poses) = match geo {
+        let (geo, joints) = match geo {
             Some(g) => g,
             None => self.geometry(q1, false),
         };
@@ -732,7 +789,7 @@ impl Solver {
                 ell: ell.clone(),
             });
         }
-        let (qe, dqv, qm, dqq) = self.q_ext(q1, v1, t1, &poses);
+        let (qe, dqv, qm, dqq) = self.q_ext(q1, v1, t1, &joints);
         for i in 0..nq {
             kqq[i * nq + i] += dqq[i];
         }
@@ -741,7 +798,7 @@ impl Solver {
         let mut g = zeros(nst);
         let mut jg = zeros(nst * nq);
         for i in 0..nst {
-            let (gi, ji) = self.stop_gap(i, &poses);
+            let (gi, ji) = self.stop_gap(i, &joints);
             g[i] = gi;
             jg[i * nq..(i + 1) * nq].copy_from_slice(&ji);
         }
@@ -794,7 +851,7 @@ impl Solver {
         }
         Ok(Eval {
             geo,
-            poses,
+            joints,
             segs,
             qc,
             kqq,
@@ -814,6 +871,7 @@ impl Solver {
             s1: s1.to_vec(),
             lam: lam.to_vec(),
             ff: ff.to_vec(),
+            inertial: Vec::new(),
         })
     }
 
@@ -856,13 +914,43 @@ impl Solver {
         let s1 = &x[nf..nf + ns];
         let lam = &x[nf + ns..nf + ns + nst];
         let ff = &x[nf + ns + nst..];
-        let ev = self.evaluate(&q1, &v1, s1, lam, ff, h, ctx.t1, None, false)?;
+        let mut ev = self.evaluate(&q1, &v1, s1, lam, ff, h, ctx.t1, None, false)?;
         let n = nf + ns + nst + nfr;
         let mut r = zeros(n);
         let mut jm = zeros(n * n);
+        // the chain's inertia (rung M.4b): its inertial forces and its mass matrix at q1
+        let mass = if self.model.tree.has_chains() {
+            let (inertial, mass) = self.chain_inertia(&ev.joints, &v1, ctx);
+            ev.inertial = inertial;
+            mass
+        } else {
+            Vec::new()
+        };
         let m = &self.model.m;
+        let coupled = &self.model.coupled;
         // momentum rows
         for (a, &i) in free.iter().enumerate() {
+            if coupled[i] {
+                // a coordinate in a chain: its inertial force less Q; d/dv the mass matrix over h
+                // (the derivative of the Jacobians and of Iw with q left out, as the cords'
+                // geometric stiffness is: they change the direction, never the root)
+                r[a] = ev.inertial[i] - ev.qtot[i];
+                for (b, &k) in free.iter().enumerate() {
+                    let kv = -h * ev.kqq[i * nq + k];
+                    jm[a * n + b] =
+                        mass[i * nq + k] / h + kv - if a == b { ev.dqv[i] } else { 0.0 };
+                }
+                for c in 0..ns {
+                    jm[a * n + nf + c] = -ev.kqs[i * ns + c];
+                }
+                for c in 0..nst {
+                    jm[a * n + nf + ns + c] = -ev.jg[c * nq + i];
+                }
+                for c in 0..nfr {
+                    jm[a * n + nf + ns + nst + c] = -ev.jf[c * nq + i];
+                }
+                continue;
+            }
             r[a] = m[i] * (v1[i] - self.v[i]) / h - ev.qtot[i];
             for (b, &k) in free.iter().enumerate() {
                 // d(-Q)/dv = -h dQ/dq
@@ -1077,6 +1165,11 @@ impl Solver {
             .iter()
             .map(|&g0| if g0.abs() <= GAP_HOLD { g0 } else { 0.0 })
             .collect();
+        let mom0 = if self.model.tree.has_chains() {
+            self.momenta(&self.last.joints, &self.v)
+        } else {
+            Vec::new()
+        };
         let ctx = Ctx {
             free,
             presi,
@@ -1085,6 +1178,7 @@ impl Solver {
             h,
             t1,
             gref,
+            mom0,
         };
         // The predictor: the last step's rates carried on (velocity at its acceleration, every node
         // sliding at its rate, the stop and friction forces as they were).  A node sliding steadily
@@ -1273,7 +1367,7 @@ impl Solver {
         let gam = h * h / mmax;
         for (i, st) in md.stops.iter().enumerate() {
             if ev.g[i] - ctx.gref[i] < gam * ev.lam[i] {
-                let (pa, pb) = (&ev.poses[st.a], &ev.poses[st.b]);
+                let (pa, pb) = (&ev.joints.poses[st.a], &ev.joints.poses[st.b]);
                 out[nf + ns + i] = (far(pa.point(st.pa)) + far(pb.point(st.pb))) / gam;
             }
         }
@@ -1317,9 +1411,16 @@ impl Solver {
     fn commit(&mut self, ev: Eval, ctx: &Ctx, h: f64) {
         let nq = self.model.nq();
         let dq: Vec<f64> = (0..nq).map(|i| ev.q1[i] - self.q[i]).collect();
-        // the prescribed coordinates' drive force
+        // the prescribed coordinates' drive force (a coordinate in a chain: its inertial force
+        // less Q, as its momentum row; rung M.4b)
         let drive: Vec<f64> = (0..nq)
-            .map(|i| self.model.m[i] * (ev.v1[i] - self.v[i]) / h - ev.qtot[i])
+            .map(|i| {
+                if self.model.coupled[i] {
+                    ev.inertial[i] - ev.qtot[i]
+                } else {
+                    self.model.m[i] * (ev.v1[i] - self.v[i]) / h - ev.qtot[i]
+                }
+            })
             .collect();
         // float(drive[presi] @ dq[presi]) + float((Qe + Qm) @ dq): NumPy's 1-D dot, `0. + ddot`
         // (openblas::ddot; rung R.6)
@@ -1431,17 +1532,103 @@ impl Solver {
         Ok(None)
     }
 
-    /// The kinetic energy (J), `0.5 sum(m v v)`.
+    /// The kinetic energy (J), `0.5 sum(m v v)`; with serial joints (rung
+    /// M.4b) a chain's bodies' own, `0.5 sum(m |v_c|^2 + w . Iw w)`, in
+    /// place of its coordinates' terms.
     #[must_use]
     pub fn kinetic(&self) -> f64 {
-        let t: Vec<f64> = self
+        self.kinetic_at(&self.last.joints)
+    }
+
+    /// [`Solver::kinetic`] with the bodies at `joints` (the lay's, before
+    /// there is a last evaluation).
+    fn kinetic_at(&self, joints: &Joints) -> f64 {
+        let coupled = &self.model.coupled;
+        let mut t: Vec<f64> = self
             .model
             .m
             .iter()
             .zip(&self.v)
-            .map(|(m, v)| m * v * v)
+            .enumerate()
+            .map(|(i, (m, v))| if coupled[i] { 0.0 } else { m * v * v })
             .collect();
+        if self.model.tree.has_chains() {
+            for mo in self.momenta(joints, &self.v) {
+                t.push(dot(mo.p, mo.v) + dot(mo.l, mo.w));
+            }
+        }
         0.5 * pairwise_sum(&t)
+    }
+
+    /// Each body's [`Momentum`] at `joints` and the rates v (rung M.4b):
+    /// zero for a body in no chain.
+    fn momenta(&self, joints: &Joints, v: &[f64]) -> Vec<Momentum> {
+        let md = &self.model;
+        let kin = md.tree.kin(joints);
+        md.bodies
+            .iter()
+            .map(|b| {
+                if !md.tree.in_chain(b.i) {
+                    return Momentum::default();
+                }
+                let pose = &joints.poses[b.i];
+                let c = pose.point(b.com);
+                let vc = kin.velocity(b.i, c, v);
+                let w = kin.omega(b.i, v);
+                let iw = matmul(&matmul(&pose.r, &b.inertia), &transpose(&pose.r));
+                Momentum {
+                    v: vc,
+                    w,
+                    p: scale(b.mass, vc),
+                    l: matvec(&iw, w),
+                }
+            })
+            .collect()
+    }
+
+    /// A chain's inertial forces at the step's end and its mass matrix
+    /// (rung M.4b, serial joints): for each coordinate i, Kane's sum over
+    /// the bodies it moves of `Jc_i . (p1 - p0) / h + Jw_i . (L1 - L0) / h`,
+    /// `Jc_i` the velocity of the body's centre of mass and `Jw_i` its
+    /// angular velocity per unit rate of i at q1, `p` and `L` its linear
+    /// and angular momenta at the step's end (q1, v1) and start (q0, v0).
+    /// Backward Euler on the momenta: as h goes to 0 it is `Jc^T m a + Jw^T
+    /// (Iw w' + w x Iw w)`, the generalized inertial force with its
+    /// centripetal and gyroscopic parts, and for a body alone on a slide it
+    /// is `m (v1 - v0) / h`.  The mass matrix `M_ik = sum m Jc_i . Jc_k + Jw_i
+    /// . Iw Jw_k` at q1 is the rows' derivative in v1 over h, the
+    /// Jacobians' own change with q left out.  Coordinates in no chain are
+    /// left at zero (their rows are `m dv / h`).
+    fn chain_inertia(&self, joints: &Joints, v1: &[f64], ctx: &Ctx) -> (Vec<f64>, Vec<f64>) {
+        let md = &self.model;
+        let nq = md.nq();
+        let h = ctx.h;
+        let kin = md.tree.kin(joints);
+        let mom1 = self.momenta(joints, v1);
+        let mut inertial = zeros(nq);
+        let mut mass = zeros(nq * nq);
+        let mut cols: Vec<(usize, V3, V3)> = Vec::new();
+        for b in md.bodies.iter().filter(|b| md.tree.in_chain(b.i)) {
+            let pose = &joints.poses[b.i];
+            let c = pose.point(b.com);
+            let (m1, m0) = (&mom1[b.i], &ctx.mom0[b.i]);
+            let dp = scale(1.0 / h, sub(m1.p, m0.p));
+            let dl = scale(1.0 / h, sub(m1.l, m0.l));
+            let iw = matmul(&matmul(&pose.r, &b.inertia), &transpose(&pose.r));
+            cols.clear();
+            for &a in md.tree.chain(b.i) {
+                if let Some(i) = md.bodies[a].dof() {
+                    cols.push((i, kin.col(a, c), kin.spin(a)));
+                }
+            }
+            for &(i, ci, si) in &cols {
+                inertial[i] += dot(ci, dp) + dot(si, dl);
+                for &(k, ck, sk) in &cols {
+                    mass[i * nq + k] += b.mass * dot(ci, ck) + dot(si, matvec(&iw, sk));
+                }
+            }
+        }
+        (inertial, mass)
     }
 
     /// The energy accounts so far, `ENERGY_KEYS`' order: in (drives,
@@ -1525,7 +1712,12 @@ impl Solver {
 fn empty_eval() -> Eval {
     Eval {
         geo: Vec::new(),
-        poses: Vec::new(),
+        joints: Joints {
+            poses: Vec::new(),
+            carry: Vec::new(),
+            axis: Vec::new(),
+            pivot: Vec::new(),
+        },
         segs: Vec::new(),
         qc: Vec::new(),
         kqq: Vec::new(),
@@ -1545,5 +1737,6 @@ fn empty_eval() -> Eval {
         s1: Vec::new(),
         lam: Vec::new(),
         ff: Vec::new(),
+        inertial: Vec::new(),
     }
 }

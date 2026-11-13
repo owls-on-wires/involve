@@ -3,7 +3,9 @@
 //!
 //! Bodies on tier-1 joints, one coordinate each (a slide's travel along its
 //! axis in m, a hinge's angle about its axis through its position in rad,
-//! right-handed; q = 0 is the scene's pose).  A moving body's generalized
+//! right-handed; q = 0 is the scene's pose), each on the world or (rung
+//! M.4b, serial joints) on a parent body that carries it, its coordinate
+//! then relative to the parent ([`Model::tree`]).  A moving body's generalized
 //! mass is its mass on a slide and its inertia about the axis through its
 //! position on a hinge (the parallel-axis term from its centre of mass).
 //! Drives prescribe a coordinate (`angle`: a table, `velocity`: a rate);
@@ -32,6 +34,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use involve_geom::chain::Tree;
 use involve_geom::consts::STEP;
 use involve_geom::num::{M3, V3, dot, matmul, matvec, transpose};
 use involve_geom::pose::{Frame, Joint, unit};
@@ -60,6 +63,9 @@ pub struct Body {
     pub mass: f64,
     /// Centre of mass, body frame.
     pub com: V3,
+    /// Inertia about the centre of mass, body frame (zero when the scene
+    /// gives none): a chained body's angular momentum (rung M.4b).
+    pub inertia: M3,
     /// Generalized mass: the mass (slide), the inertia about the axis
     /// (hinge), 0 (fixed).
     pub gmass: f64,
@@ -243,12 +249,19 @@ impl Cable {
 pub struct Model {
     /// Every body of the scene, in its order.
     pub bodies: Vec<Body>,
-    /// Their frames (the geometry's input), in the same order.
-    pub frames: Vec<Frame>,
+    /// Their frames and parents (the geometry's input; rung M.4b's serial
+    /// joints), in the same order.
+    pub tree: Tree,
     /// The moving bodies' indices, in coordinate order.
     pub dofs: Vec<usize>,
-    /// The generalized masses, one a coordinate.
+    /// The generalized masses, one a coordinate: a body's own, about its
+    /// own joint (a chained coordinate's is its own body's alone, the scale
+    /// a stop's or a friction row's compliance is set by; its momentum
+    /// row reads the chain's, [`Model::coupled`]).
     pub m: Vec<f64>,
+    /// Whether each coordinate's body is in a chain (rung M.4b): its
+    /// momentum row is the chain's (`Solver`'s Kane rows), not `m dv / h`.
+    pub coupled: Vec<bool>,
     /// Gravity (m/s^2, world).
     pub g: V3,
     /// Each coordinate's prescription, if any.
@@ -416,6 +429,7 @@ impl Model {
                 q0: b.quaternion,
                 mass,
                 com,
+                inertia,
                 gmass,
                 material: b.material.clone(),
                 mesh: sc.mesh_path(b),
@@ -427,6 +441,14 @@ impl Model {
                 .copied()
                 .ok_or_else(|| Error::Scene(format!("unknown body {name:?}")))
         };
+        // serial joints (rung M.4b): each body's parent, the world when it names none
+        let parent: Vec<Option<usize>> = sc
+            .bodies
+            .iter()
+            .map(|b| b.parent.as_deref().map(&body).transpose())
+            .collect::<Result<_, _>>()?;
+        let tree = Tree::new(bodies.iter().map(|b| b.frame.clone()).collect(), parent)
+            .map_err(|e| Error::Scene(format!("bodies' parents: {e}")))?;
         let nq = dofs.len();
         let m: Vec<f64> = dofs.iter().map(|&i| bodies[i].gmass).collect();
         // drives
@@ -519,6 +541,33 @@ impl Model {
         for j in &td.joints {
             let b = &bodies[body(&j.body)?];
             let has_motor = b.dof().is_some_and(|i| motor[i].is_some());
+            // A joint in a chain (rung M.4b): its coordinate is already its motion over its
+            // parent, so its friction row is its own rate, and the joint's other body is its
+            // parent; a friction proportional to its reaction (a slide's mu, a thrust bearing)
+            // is refused, since the reaction of a joint in a chain carries the bodies beyond it
+            // and their inertia, which `Fric`'s normal force (the forces on the body alone) does
+            // not hold.  A constant drag is the same in a chain.
+            let in_chain = tree.in_chain(b.i);
+            if let Some(p) = tree.parent(b.i) {
+                let named = j.parent.as_deref().map(&body).transpose()?;
+                if named.is_some_and(|n| n != p) {
+                    return Err(Error::Scene(format!(
+                        "joint on {}: its parent is its body's, {} (bodies[].parent)",
+                        b.name, bodies[p].name
+                    )));
+                }
+            }
+            let chain_mu = |mu: f64| {
+                if in_chain && mu > 0.0 {
+                    Err(Error::Scene(format!(
+                        "joint friction on {}: a mu on a joint in a chain (a serial joint, or \
+                         one carrying one) is not in this engine; its drag is",
+                        b.name
+                    )))
+                } else {
+                    Ok(())
+                }
+            };
             if let Some(nb) = j.noback {
                 if !has_motor {
                     return Err(Error::Scene(format!(
@@ -556,15 +605,20 @@ impl Model {
                 if j.parent.is_none() && drag == 0.0 {
                     continue;
                 }
+                // in a chain the coordinate is relative already: no parent column (rung M.4b)
                 let p = match &j.parent {
+                    Some(_) if tree.parent(b.i).is_some() => None,
                     Some(n) => Some(body(n)?),
                     None => None,
                 };
-                let mu = match (j.mu, p) {
-                    (Some(mu), _) => mu,
-                    (None, Some(p)) => sc.mu(&b.material, &bodies[p].material),
-                    (None, None) => 0.0,
+                let mu = match (j.mu, p, &j.parent) {
+                    (Some(mu), _, _) => mu,
+                    (None, Some(p), _) => sc.mu(&b.material, &bodies[p].material),
+                    // a joint in a chain naming its parent: the table's mu, refused below
+                    (None, None, Some(n)) => sc.mu(&b.material, &bodies[body(n)?].material),
+                    (None, None, None) => 0.0,
                 };
+                chain_mu(mu)?;
                 if mu > 0.0 || drag > 0.0 {
                     fric.push(Fric {
                         body: b.i,
@@ -578,6 +632,7 @@ impl Model {
                 // a hinge: its drag (a constant torque, N m) and a thrust bearing's friction - mu x
                 // `radius` x the reaction along its axis (rung 5.2: mk2's drum on its PTFE washer)
                 let mu = j.mu.unwrap_or(0.0);
+                chain_mu(mu)?;
                 let rad = j.radius;
                 if mu > 0.0 && !(rad > 0.0) {
                     return Err(Error::Scene(format!(
@@ -585,7 +640,7 @@ impl Model {
                         b.name
                     )));
                 }
-                if j.parent.is_some() {
+                if j.parent.is_some() && tree.parent(b.i).is_none() {
                     return Err(Error::Scene(format!(
                         "hinge friction on {}: against the world (no parent)",
                         b.name
@@ -728,7 +783,8 @@ impl Model {
             ns += k - 1;
         }
         Ok(Model {
-            frames: bodies.iter().map(|b| b.frame.clone()).collect(),
+            coupled: dofs.iter().map(|&b| tree.in_chain(b)).collect(),
+            tree,
             bodies,
             dofs,
             m,

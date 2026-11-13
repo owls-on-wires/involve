@@ -36,6 +36,16 @@
 //! module, `involve_geom::consts` (rung R.2), with the Python's names,
 //! values and reasons; this crate uses them from there.
 //!
+//! **Serial joints** (rung M.4b, Involve's own: the Python engine had
+//! none): a body may be jointed to another moving body (`bodies[].parent`).
+//! Its coordinate is relative to its parent; its pose is its parent's
+//! carrying motion of its own joint's pose ([`involve_geom::chain`]); a
+//! point's velocity per unit rate sums every coordinate up its chain, and
+//! a chained coordinate's momentum row is Kane's
+//! ([`solver::Solver`]'s `chain_inertia`).  A scene without a parent
+//! computes what it always did, by the same arithmetic: the golden digests
+//! hold.
+//!
 //! **Frames and signs** follow the Python: the world frame is right-handed
 //! in metres; a slide's coordinate is its travel along its unit world axis
 //! from the scene's pose (m), a hinge's its angle about its axis through

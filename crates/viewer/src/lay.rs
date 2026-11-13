@@ -80,12 +80,14 @@ pub fn laid(sc: &Scene) -> Option<Laid> {
     let td = sc.tendons.as_ref()?;
     if let Ok(md) = involve_tendon::Model::new(sc, None) {
         let q = q0(&md);
-        let poses: Vec<Pose> = md.frames.iter().map(|f| f.pose(&q)).collect();
+        // every body's pose at the lay, a chain's composed with its parents' (rung M.4b)
+        let joints = md.tree.at(&q);
+        let kin = md.tree.kin(&joints);
         let nq = md.nq();
         let mut routes = Vec::with_capacity(md.cables.len());
         let mut psi = Vec::with_capacity(md.cables.len());
         for c in &md.cables {
-            let g = route::cable_geometry(&c.nodes, &md.frames, &poses, nq, None, None);
+            let g = route::cable_geometry(&c.nodes, &kin, &joints.poses, nq, None, None);
             psi.push(
                 c.nodes
                     .iter()

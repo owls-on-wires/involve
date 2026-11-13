@@ -162,6 +162,20 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   when set). The parent is another body of the scene, its chain ends
   at the world within 16 parents (`CHAIN`, in `involve limits`), each
   refused by name otherwise; `docs/scene-format.md` says what it means.
+- **Serial joints in the tendon mode** (rung M.4b; the first solver
+  change since 1.0). A body jointed to a moving body runs: its joint's
+  axis and position move with its parent, its coordinate is relative to
+  it, and every point's velocity sums the coordinates up its chain (the
+  cords' Jacobians, gravity, loads, stops). A chained coordinate's
+  momentum row is Kane's (the bodies' momenta differenced over the step
+  and projected on its columns), so the arm's inertia couples its
+  joints. trajectory.npz's poses are the world's; tendon.npz's `q`,
+  `v`, `drive` each joint's own. Calibrated on a two-link arm: its
+  static angles under two cords against the closed form (8.5e-9 rad),
+  its drives' torques against the weights' moments (1e-16 N m), its two
+  swinging modes' periods against the linearised mass matrix (1e-6).
+  A joint in a chain may have a drag, not a mu (refused by name). No
+  scene without a parent changes by a byte (the golden digests).
 - **`involve limits` names the constants it left out** (rung M.4b;
   M.4a's verifier's fault 3): `--max-wall`'s cap (1e9 s, now said by
   the flag's refusal and `involve run --help`), `--max-memory`'s range,

@@ -361,7 +361,7 @@ impl RouteMonitor {
         let mut fires = Vec::new();
         for (bi, mq) in &self.meshes {
             let (bi, body) = (*bi, md.bodies[*bi].name.as_str());
-            let pose = &geo.poses[bi];
+            let pose = &geo.joints.poses[bi];
             let a: Vec<V3> = rows
                 .iter()
                 .map(|r| rowmat(sub(r.a, pose.p), &pose.r))

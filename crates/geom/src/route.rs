@@ -522,6 +522,50 @@ pub fn drum(
     w.inside = py_hypot(x, y) <= rin;
 }
 
+/// The velocity of bodies' points per unit coordinate rate, as a route's
+/// Jacobians read it: a scene's frames, every joint on the world (`[Frame]`,
+/// the bits of before rung M.4b), or a tree of serial joints at its
+/// coordinates ([`crate::chain::Kin`]).
+pub trait PointRates {
+    /// For each coordinate that moves body b's point at world x, `f(its
+    /// index, u . its velocity per unit rate)`.
+    fn each_vel(&self, b: usize, x: V3, u: V3, f: impl FnMut(usize, f64));
+    /// `jac(b, x)`: the 3 x nq Jacobian of body b's point at world x.
+    fn jac(&self, b: usize, x: V3, nq: usize) -> [Vec<f64>; 3];
+}
+
+impl PointRates for [Frame] {
+    fn each_vel(&self, b: usize, x: V3, u: V3, mut f: impl FnMut(usize, f64)) {
+        if let Some(i) = self[b].dof {
+            f(i, self[b].vel(x, u));
+        }
+    }
+
+    fn jac(&self, b: usize, x: V3, nq: usize) -> [Vec<f64>; 3] {
+        self[b].jac(x, nq)
+    }
+}
+
+impl PointRates for Vec<Frame> {
+    fn each_vel(&self, b: usize, x: V3, u: V3, f: impl FnMut(usize, f64)) {
+        self.as_slice().each_vel(b, x, u, f);
+    }
+
+    fn jac(&self, b: usize, x: V3, nq: usize) -> [Vec<f64>; 3] {
+        self.as_slice().jac(b, x, nq)
+    }
+}
+
+impl PointRates for crate::chain::Kin<'_> {
+    fn each_vel(&self, b: usize, x: V3, u: V3, f: impl FnMut(usize, f64)) {
+        crate::chain::Kin::each_vel(self, b, x, u, f);
+    }
+
+    fn jac(&self, b: usize, x: V3, nq: usize) -> [Vec<f64>; 3] {
+        crate::chain::Kin::jac(self, b, x, nq)
+    }
+}
+
 /// `_geometry` for one cable: the route at coordinates q, given every
 /// body's frame and pose at q (`poses[i] = frames[i].pose(q)`).
 ///
@@ -543,9 +587,9 @@ pub fn drum(
     clippy::cast_precision_loss,
     reason = "counts, indices and whole turns far below 2^53: exact in f64"
 )]
-pub fn cable_geometry(
+pub fn cable_geometry<J: PointRates + ?Sized>(
     nodes: &[RouteNode],
-    frames: &[Frame],
+    frames: &J,
     poses: &[Pose],
     nq: usize,
     refs: Option<&[Option<Branch>]>,
@@ -656,12 +700,8 @@ pub fn cable_geometry(
         let len = dot(d, d).sqrt();
         let u = if len > 0.0 { div(d, len) } else { [0.0; 3] };
         ell[j] += len;
-        if let Some(i) = frames[bb].dof {
-            g[j * nq + i] += frames[bb].vel(b_pt, u);
-        }
-        if let Some(i) = frames[ba].dof {
-            g[j * nq + i] -= frames[ba].vel(a_pt, u);
-        }
+        frames.each_vel(bb, b_pt, u, |i, v| g[j * nq + i] += v);
+        frames.each_vel(ba, a_pt, u, |i, v| g[j * nq + i] -= v);
         spans.push(Span {
             j,
             body_a: ba,
@@ -703,8 +743,8 @@ pub fn cable_geometry(
                 let wv = sub(xt, p_pt);
                 let wv = div(wv, py_max(norm(wv), 1e-300));
                 // dpsi = gpsi @ (jac(Pb, P) - jac(drum body, P))
-                let jp = frames[pb].jac(p_pt, nq);
-                let jd = frames[nodes[k].body].jac(p_pt, nq);
+                let jp = frames.jac(pb, p_pt, nq);
+                let jd = frames.jac(nodes[k].body, p_pt, nq);
                 let m: [Vec<f64>; 3] = std::array::from_fn(|r| {
                     jp[r]
                         .iter()

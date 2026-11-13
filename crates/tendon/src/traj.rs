@@ -13,7 +13,11 @@
 //!   cos(th/2)], q0)`); `V` the centre of mass's velocity (a slide's rate
 //!   along its axis; a hinge's `W x (X - p0)`); `W` a hinge's rate about its
 //!   axis (0 for slides and fixed bodies); `angle` a hinge's coordinate (0
-//!   for the others).
+//!   for the others).  A body in a chain (rung M.4b, serial joints) is in
+//!   the world all the same: `X` its pose's, `Q` the scene's quaternion
+//!   turned by its own hinge and then by its parents' (`C_b`'s rotation),
+//!   `V` and `W` through every coordinate that moves it; `angle` stays its
+//!   own coordinate, relative to its parent.
 //! - **particles** (`x`, `tension`): each route's polyline as the
 //!   particles - an end's or a via's point, a wrap's in-tangent point,
 //!   marker and out-tangent point, a drum's take-off - cable after cable;
@@ -66,6 +70,14 @@ pub struct TrajFrame {
     pub motor_torque: Vec<f64>,
 }
 
+/// A turn by `th` about the unit `axis` as a quaternion (x, y, z, w):
+/// `[axis sin(th / 2), cos(th / 2)]`, as a hinge's orientation is turned.
+fn turn(axis: V3, th: f64) -> [f64; 4] {
+    let half = th / 2.0;
+    let (s, c) = (half.sin(), half.cos());
+    [axis[0] * s, axis[1] * s, axis[2] * s, c]
+}
+
 impl Solver {
     /// This instant's trajectory frame (`state()`).
     #[must_use]
@@ -80,11 +92,42 @@ impl Solver {
         let mut angle = vec![0.0; nb];
         let mt = self.motor_torque();
         let mut motor_torque = vec![0.0; nb];
+        let tree = &md.tree;
+        // serial joints (rung M.4b): each body's carrying rotation as a quaternion, parents
+        // first (a hinge's own turn about its scene axis on its parent's; a slide's none)
+        let mut carry = vec![[0.0, 0.0, 0.0, 1.0]; if tree.has_chains() { nb } else { 0 }];
+        if tree.has_chains() {
+            for &bi in tree.order() {
+                let b = &md.bodies[bi];
+                let up = tree.parent(bi).map_or([0.0, 0.0, 0.0, 1.0], |p| carry[p]);
+                carry[bi] = match b.dof() {
+                    Some(i) if !b.is_slide() => quat_mul(up, turn(b.frame.axis, self.q[i])),
+                    _ => up,
+                };
+            }
+        }
+        let kin = tree.kin(&ev.joints);
         for b in &md.bodies {
-            let pose = &ev.poses[b.i];
+            let pose = &ev.joints.poses[b.i];
             let xb = pose.point(b.com);
             x_body[b.i] = xb;
             q_body[b.i] = b.q0;
+            if tree.in_chain(b.i) {
+                // in a chain: the scene's quaternion carried by the body's own turn and its
+                // parents' (`C_b`'s rotation, the frames' order: the parent's last), the centre
+                // of mass's velocity and the angular velocity through every coordinate that
+                // moves it; `angle` its own coordinate, relative to its parent
+                q_body[b.i] = quat_mul(carry[b.i], b.q0);
+                v_body[b.i] = kin.velocity(b.i, xb, &self.v);
+                w_body[b.i] = kin.omega(b.i, &self.v);
+                if let Some(dof) = b.dof()
+                    && !b.is_slide()
+                {
+                    angle[b.i] = self.q[dof];
+                    motor_torque[b.i] = mt[b.i];
+                }
+                continue;
+            }
             let Some(dof) = b.dof() else { continue };
             let axis = b.frame.axis;
             if b.is_slide() {

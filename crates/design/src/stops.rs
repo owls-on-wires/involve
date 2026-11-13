@@ -58,13 +58,13 @@ pub fn check(scene: &Scene, s: &Stroke, found: &mut Findings) {
         // the gap's rate per coordinate at rest, as the solver's Jacobian
         let xb = rest.poses[sm.b].point(sm.pb);
         let na = rest.poses[sm.a].dir(sm.na);
+        // (through every coordinate that moves each face, its parents' with serial joints, rung
+        // M.4b: a stop between a body and its parent closes by the child's coordinate alone)
         let mut rate = vec![0.0; md.nq()];
-        if let Some(i) = md.bodies[sm.b].dof() {
-            rate[i] += dot(na, md.bodies[sm.b].frame.jac_col(xb));
-        }
-        if let Some(i) = md.bodies[sm.a].dof() {
-            rate[i] -= dot(na, md.bodies[sm.a].frame.jac_col(xb));
-        }
+        let joints = md.tree.at(&rest.q);
+        let kin = md.tree.kin(&joints);
+        kin.each_col(sm.b, xb, |i, c| rate[i] += dot(na, c));
+        kin.each_col(sm.a, xb, |i, c| rate[i] -= dot(na, c));
         let mk = |level, reason: String| {
             Finding::new(level, Class::Stop, region.clone(), reason).body(body_b)
         };
@@ -72,7 +72,7 @@ pub fn check(scene: &Scene, s: &Stroke, found: &mut Findings) {
         let closer = (0..md.nq())
             .filter(|&i| rate[i].abs() > RATE_NONE)
             .max_by(|&i, &j| {
-                let slide = |q: usize| md.frames[md.dofs[q]].joint == Joint::Slide;
+                let slide = |q: usize| md.tree.frames()[md.dofs[q]].joint == Joint::Slide;
                 (slide(i), rate[i].abs())
                     .partial_cmp(&(slide(j), rate[j].abs()))
                     .unwrap_or(std::cmp::Ordering::Equal)
@@ -161,7 +161,7 @@ pub fn check(scene: &Scene, s: &Stroke, found: &mut Findings) {
         }
         // do the faces meet where the gap closes?
         let q_close = match closer {
-            Some(i) if md.frames[md.dofs[i]].joint == Joint::Slide => {
+            Some(i) if md.tree.frames()[md.dofs[i]].joint == Joint::Slide => {
                 let mut q = rest.q.clone();
                 q[i] += -g0 / rate[i];
                 Some(q)
@@ -170,7 +170,7 @@ pub fn check(scene: &Scene, s: &Stroke, found: &mut Findings) {
             _ => None,
         };
         if let Some(q) = q_close {
-            let poses: Vec<Pose> = md.frames.iter().map(|f| f.pose(&q)).collect();
+            let poses: Vec<Pose> = md.tree.at(&q).poses;
             let faces = |bi: usize, name: &str| -> Vec<Compiled> {
                 scene.bodies[bi]
                     .guides

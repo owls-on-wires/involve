@@ -17,6 +17,8 @@
     reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 
+use std::fmt::Write as _;
+
 use involve_geom::consts::NEWTON_TOL;
 use involve_scene::Scene;
 use involve_tendon::{Error, run};
@@ -391,4 +393,446 @@ fn the_counterweight_900_m_out_runs_to_its_end() {
     for t in &last.tension {
         assert!((t - mw * g).abs() < 1e-6, "{t}");
     }
+}
+
+// -- serial joints (rung M.4b): a two-link arm ---------------------------------------------
+
+/// The arm of the serial-joint calibrations (rung M.4b): two rods in the x-z plane on hinges
+/// about -y, so a positive angle swings a link from hanging straight down toward +x.  The upper
+/// arm (`Upper`, `M1` kg, `L1` m, its centre of mass `L1C` from the shoulder) on the world at
+/// the origin, the forearm (`Fore`, `M2`, `L2`, `L2C`) on the upper arm at its end (`parent`).
+/// Each is posed at its world angle from the downward vertical (`th`, `ph`); a rod's inertia
+/// about its centre is `m l^2 / 12` across it.
+const M1: f64 = 0.4;
+const L1: f64 = 0.3;
+const L1C: f64 = 0.15;
+const M2: f64 = 0.25;
+const L2: f64 = 0.25;
+const L2C: f64 = 0.125;
+const G: f64 = 9.81;
+
+/// A turn by `a` about -y as a quaternion (x, y, z, w).
+fn about_minus_y(a: f64) -> [f64; 4] {
+    [0.0, -(a / 2.0).sin(), 0.0, (a / 2.0).cos()]
+}
+
+/// The arm's elbow and tip in the world (x, z) with the links at world angles th, ph.
+fn elbow_tip(th: f64, ph: f64) -> ([f64; 2], [f64; 2]) {
+    let e = [L1 * th.sin(), -L1 * th.cos()];
+    (e, [e[0] + L2 * ph.sin(), e[1] - L2 * ph.cos()])
+}
+
+/// The arm's scene: the links posed at th and ph, kinds `kinds` (hinge or driven), `drives`,
+/// `cables` and `loads` as JSON lists, its anchors (fixed bodies) at `anchors` (name, x, z).
+#[expect(clippy::too_many_arguments, reason = "a scene's parts, each a test's")]
+fn arm(
+    th: f64,
+    ph: f64,
+    kinds: [&str; 2],
+    anchors: &[(&str, f64, f64)],
+    drives: &str,
+    cables: &str,
+    loads: &str,
+    duration: f64,
+    rate: f64,
+) -> String {
+    let (e, _) = elbow_tip(th, ph);
+    let rod = |m: f64, l: f64| {
+        let i = m * l * l / 12.0;
+        format!("[[{i:?}, 0, 0], [0, {i:?}, 0], [0, 0, 1e-6]]")
+    };
+    let q = |a: f64| {
+        let q = about_minus_y(a);
+        format!("[{:?}, {:?}, {:?}, {:?}]", q[0], q[1], q[2], q[3])
+    };
+    let anchors: String = anchors.iter().fold(String::new(), |mut out, (n, x, z)| {
+        let _ = write!(
+            out,
+            r#", {{"name": "{n}", "kind": "fixed", "position": [{x:?}, 0.0, {z:?}]}}"#
+        );
+        out
+    });
+    format!(
+        r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Upper", "kind": "{k1}", "axis": [0, -1, 0], "quaternion": {q1},
+              "mass": {M1:?}, "com": [0, 0, {c1:?}], "inertia": {i1}}},
+            {{"name": "Fore", "kind": "{k2}", "parent": "Upper", "axis": [0, -1, 0],
+              "position": [{ex:?}, 0.0, {ez:?}], "quaternion": {q2},
+              "mass": {M2:?}, "com": [0, 0, {c2:?}], "inertia": {i2}}}{anchors}],
+ "drives": {drives},
+ "scenario": {{"gravity": [0.0, 0.0, {mg:?}], "duration": {duration:?}, "output_rate": {rate:?}, "loads": {loads}}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": {cables}, "settings": {{"step": 0.0001}}}}}}"#,
+        k1 = kinds[0],
+        k2 = kinds[1],
+        q1 = q(th),
+        q2 = q(ph),
+        c1 = -L1C,
+        c2 = -L2C,
+        i1 = rod(M1, L1),
+        i2 = rod(M2, L2),
+        ex = e[0],
+        ez = e[1],
+        mg = -G,
+    )
+}
+
+/// A cord from an anchor's origin to the forearm's tip.
+fn tip_cord(name: &str, anchor: &str, ea: f64, damping: f64, lay: &str) -> String {
+    format!(
+        r#"{{"name": "{name}", "EA": {ea:?}, "diameter": 0.0005, "damping": {damping:?}, {lay},
+            "nodes": [{{"type": "end", "body": "{anchor}", "point": [0, 0, 0]}},
+                      {{"type": "end", "body": "Fore", "point": [0, 0, {t:?}]}}]}}"#,
+        t = -L2
+    )
+}
+
+/// The arm's static angles held by a force F = (fx, fz) at the forearm's tip (x, z; z up),
+/// from the moments about the elbow (the forearm alone) and about the shoulder (both links,
+/// less the elbow's): `tan ph = L2 fx / (M2 L2C g - L2 fz)` and `tan th = L1 fx / ((M1 L1C +
+/// M2 L1) g - L1 fz)`.
+fn arm_statics(fx: f64, fz: f64) -> (f64, f64) {
+    let ph = (L2 * fx).atan2(M2 * L2C * G - L2 * fz);
+    let th = (L1 * fx).atan2((M1 * L1C + M2 * L1) * G - L1 * fz);
+    (th, ph)
+}
+
+/// Rung M.4b's calibration of the chain's statics: the arm held by two cords at the forearm's
+/// tip, one level toward +x (`pull`, laid at FX) and one straight up (`lift`, at FZ), posed at
+/// the closed form's static angles ([`arm_statics`]), so the cords are laid at the tension the
+/// closed form holds it with.  A push on the tip for 20 ms swings it off (a centimetre); the
+/// cords' damping brings it back, and after 3 s it stands at the closed form's angles, the
+/// cords at FX and FZ.  A chain that put the forearm's weight or the cords' pull through the
+/// wrong coordinate, or its joint in the world's frame, would hold it elsewhere.
+///
+/// The tolerance is the solver's: a residual of 10 `NEWTON_TOL` (N m) against the softest
+/// restoring moment in the arm, the forearm's own weight (`M2 g L2C` per rad; the cords are
+/// stiffer), 3.3e-7 rad; and the cords' tension within the same residual over the shortest
+/// lever (`L2`), 4e-7 N.
+#[test]
+fn a_two_link_arm_stands_at_its_static_angles() {
+    let (fx, fz) = (1.0, 0.5);
+    let (th, ph) = arm_statics(fx, fz);
+    let (_, tip) = elbow_tip(th, ph);
+    let cords = format!(
+        "[{}, {}]",
+        tip_cord(
+            "pull",
+            "Ax",
+            200.0,
+            0.02,
+            &format!(r#""pretension": {fx:?}"#)
+        ),
+        tip_cord(
+            "lift",
+            "Az",
+            200.0,
+            0.02,
+            &format!(r#""pretension": {fz:?}"#)
+        )
+    );
+    let push = r#"[{"body": "Fore", "point": [0, 0, -0.25], "force": [[0.0, 0, 0, 0], [0.01, 0.6, 0, 0], [0.02, 0, 0, 0], [3.0, 0, 0, 0]]}]"#;
+    let anchors = [("Ax", tip[0] + 0.8, tip[1]), ("Az", tip[0], tip[1] + 0.5)];
+    let text = arm(
+        th,
+        ph,
+        ["hinge", "hinge"],
+        &anchors,
+        "[]",
+        &cords,
+        push,
+        3.0,
+        100.0,
+    );
+    let sc = Scene::parse(&text, None).unwrap();
+    sc.validate().unwrap();
+    let r = run(&sc, None, None).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
+    // it moved: the push swung it a few milliradians
+    let swing = r
+        .frames
+        .iter()
+        .map(|f| f.q[0].abs().max(f.q[1].abs()))
+        .fold(0.0, f64::max);
+    assert!(swing > 1e-3, "the push moved it {swing} rad");
+    let last = r.frames.last().unwrap();
+    // world angles: the upper arm's own, the forearm's its own on its parent's
+    let (th1, ph1) = (th + last.q[0], ph + last.q[0] + last.q[1]);
+    let tol = 10.0 * NEWTON_TOL / (M2 * G * L2C);
+    println!(
+        "two-link statics: swung {swing:.3e} rad; upper arm off by {:.2e} rad, forearm by {:.2e} \
+         (tol {tol:.1e}); pull {:.3e} N, lift {:.3e} N off",
+        th1 - th,
+        ph1 - ph,
+        last.tension[0] - fx,
+        last.tension[1] - fz
+    );
+    assert!(
+        (th1 - th).abs() <= tol,
+        "upper arm {th1} against {th} (tol {tol:e})"
+    );
+    assert!(
+        (ph1 - ph).abs() <= tol,
+        "forearm {ph1} against {ph} (tol {tol:e})"
+    );
+    let tension_tol = 10.0 * NEWTON_TOL / L2;
+    assert!(
+        (last.tension[0] - fx).abs() <= tension_tol,
+        "pull {}",
+        last.tension[0]
+    );
+    assert!(
+        (last.tension[1] - fz).abs() <= tension_tol,
+        "lift {}",
+        last.tension[1]
+    );
+    assert!(last.v.iter().all(|v| v.abs() < 1e-6), "{:?}", last.v);
+    // and the test can fail: posed 0.05 rad off its angle the forearm does not stand
+    let off = arm(
+        th,
+        ph + 0.05,
+        ["hinge", "hinge"],
+        &anchors,
+        "[]",
+        &cords,
+        "[]",
+        0.05,
+        100.0,
+    );
+    let r = run(&Scene::parse(&off, None).unwrap(), None, None).unwrap();
+    let moved = r.frames.last().unwrap().q[1].abs();
+    assert!(moved > 1e-3, "posed off its statics it moved {moved} rad");
+}
+
+/// Rung M.4b's calibration of a drive's torque on a chain: both joints driven, the upper arm
+/// held at 0.4 rad and the forearm at 0.5 rad on it (a coordinate relative to its parent, so
+/// the forearm hangs at 0.9 rad in the world), its cord slack.  The drives' forces are the
+/// links' weights' moments, closed form: the elbow `M2 g L2C sin(th + a)`, the shoulder `g (M1
+/// L1C sin th + M2 (L1 sin th + L2C sin(th + a)))` (the forearm's weight at the shoulder through
+/// the chain).  At rest from the first step, so the drive force is the weights' moment to the
+/// arithmetic's rounding: within 1e-12 N m (the moments are 0.1 to 1 N m).
+#[test]
+fn a_drive_holds_a_two_link_arm_with_its_weights_moments() {
+    let (th, a) = (0.4, 0.5);
+    let (_, tip) = elbow_tip(0.0, 0.0);
+    let drives = format!(
+        r#"[{{"body": "Upper", "type": "angle", "angle": [[0.0, {th:?}], [1.0, {th:?}]]}},
+           {{"body": "Fore", "type": "angle", "angle": [[0.0, {a:?}], [1.0, {a:?}]]}}]"#
+    );
+    let cords = format!(
+        "[{}]",
+        tip_cord("tether", "Ax", 200.0, 0.0, r#""slack": 0.5"#)
+    );
+    let text = arm(
+        0.0,
+        0.0,
+        ["driven", "driven"],
+        &[("Ax", tip[0] + 0.3, tip[1])],
+        &drives,
+        &cords,
+        "[]",
+        0.05,
+        100.0,
+    );
+    let r = run(&Scene::parse(&text, None).unwrap(), None, None).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
+    let last = r.frames.last().unwrap();
+    assert_eq!(last.q, vec![th, a]);
+    assert!(last.tension[0] <= 0.0, "the tether is slack");
+    let elbow = M2 * G * L2C * (th + a).sin();
+    let shoulder = G * (M1 * L1C * th.sin() + M2 * (L1 * th.sin() + L2C * (th + a).sin()));
+    println!(
+        "two-link drives: elbow {} N m ({:.1e} off), shoulder {} N m ({:.1e} off)",
+        last.drive[1],
+        last.drive[1] - elbow,
+        last.drive[0],
+        last.drive[0] - shoulder
+    );
+    assert!(
+        (last.drive[1] - elbow).abs() < 1e-12,
+        "elbow {} against {elbow}",
+        last.drive[1]
+    );
+    assert!(
+        (last.drive[0] - shoulder).abs() < 1e-12,
+        "shoulder {} against {shoulder}",
+        last.drive[0]
+    );
+    // the trajectory's motor torque is the drives' force, a hinge each (the anchor has none)
+    assert_eq!(
+        r.solver.motor_torque(),
+        vec![last.drive[0], last.drive[1], 0.0]
+    );
+    // the forearm's world centre of mass where the two angles put it through the chain
+    let tf = r.traj.last().unwrap();
+    let com = [
+        L1 * th.sin() + L2C * (th + a).sin(),
+        -L1 * th.cos() - L2C * (th + a).cos(),
+    ];
+    assert!(
+        (tf.x_body[1][0] - com[0]).abs() < 1e-15,
+        "{:?}",
+        tf.x_body[1]
+    );
+    assert!(
+        (tf.x_body[1][2] - com[1]).abs() < 1e-15,
+        "{:?}",
+        tf.x_body[1]
+    );
+    assert!(
+        tf.angle[1].to_bits() == a.to_bits(),
+        "the trajectory's angle is the joint's own"
+    );
+}
+
+/// Rung M.4b's calibration of the chain's dynamics: the free arm (its cord slack) released in
+/// one of its two small-oscillation modes swings at that mode's frequency.  Linearised about
+/// hanging straight down, with q = (th, a) the upper arm's angle and the forearm's on it, the
+/// mass matrix and the stiffness are
+///
+/// - `M11 = I1 + M1 L1C^2 + I2 + M2 (L1 + L2C)^2`, `M12 = I2 + M2 L2C (L1 + L2C)`,
+///   `M22 = I2 + M2 L2C^2` (I the rods' inertias about their centres);
+/// - `K11 = g (M1 L1C + M2 L1 + M2 L2C)`, `K12 = K22 = g M2 L2C`,
+///
+/// and `det(K - w^2 M) = 0` gives the two w; a mode's shape is `(K12 - w^2 M12, -(K11 - w^2
+/// M11))`.  Released at 1e-3 rad in a mode's shape, from rest, the upper arm crosses hanging
+/// at (k + 1/2) pi / w; the period from the first crossing to the last is held to 2 pi / w
+/// within 1e-5 relative: backward Euler's frequency error is (w h)^2 / 3 (5e-7 for the fast
+/// mode, 12.8 rad/s, at h = 1e-4 s), the amplitude's own shift (1e-3 rad)^2 / 16, the crossings' linear
+/// interpolation between 1 ms frames far smaller.  The mass matrix's coupling term (M12, the
+/// forearm's inertia at the shoulder through the chain) moves the fast mode from 8.17 to 12.78
+/// rad/s: a chain without it fails by 4e4 times the tolerance.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+fn a_two_link_arm_swings_at_its_modes_frequencies() {
+    let (i1, i2) = (M1 * L1 * L1 / 12.0, M2 * L2 * L2 / 12.0);
+    let m = [
+        [
+            i1 + M1 * L1C * L1C + i2 + M2 * (L1 + L2C).powi(2),
+            i2 + M2 * L2C * (L1 + L2C),
+        ],
+        [i2 + M2 * L2C * (L1 + L2C), i2 + M2 * L2C * L2C],
+    ];
+    let k = [
+        [G * (M1 * L1C + M2 * L1 + M2 * L2C), G * M2 * L2C],
+        [G * M2 * L2C, G * M2 * L2C],
+    ];
+    let a = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+    let b = -(k[0][0] * m[1][1] + k[1][1] * m[0][0] - 2.0 * k[0][1] * m[0][1]);
+    let c = k[0][0] * k[1][1] - k[0][1] * k[1][0];
+    let disc = (b * b - 4.0 * a * c).sqrt();
+    for lam in [(-b - disc) / (2.0 * a), (-b + disc) / (2.0 * a)] {
+        let w = lam.sqrt();
+        let shape = [k[0][1] - lam * m[0][1], -(k[0][0] - lam * m[0][0])];
+        let s = 1e-3 / shape[0].abs().max(shape[1].abs());
+        let (th0, a0) = (s * shape[0], s * shape[1]);
+        let period = 2.0 * std::f64::consts::PI / w;
+        let duration = (4.0 * period * 100.0).ceil() / 100.0;
+        let (_, tip) = elbow_tip(0.0, 0.0);
+        let cords = format!(
+            "[{}]",
+            tip_cord("tether", "Ax", 200.0, 0.0, r#""slack": 0.5"#)
+        );
+        let text = arm(
+            th0,
+            th0 + a0,
+            ["hinge", "hinge"],
+            &[("Ax", tip[0] + 0.3, tip[1])],
+            "[]",
+            &cords,
+            "[]",
+            duration,
+            1000.0,
+        );
+        let r = run(&Scene::parse(&text, None).unwrap(), None, None).unwrap();
+        assert!(r.error.is_none(), "{:?}", r.error);
+        // the upper arm's world angle crossing hanging, linearly between frames
+        let th = |f: &involve_tendon::TState| th0 + f.q[0];
+        let mut cross = Vec::new();
+        for p in r.frames.windows(2) {
+            let (y0, y1) = (th(&p[0]), th(&p[1]));
+            if y0 != 0.0 && (y0 > 0.0) != (y1 > 0.0) {
+                cross.push(p[0].t + (p[1].t - p[0].t) * y0 / (y0 - y1));
+            }
+        }
+        assert!(cross.len() >= 6, "w {w}: {} crossings", cross.len());
+        let n = cross.len() - 1;
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a count of crossings, under ten"
+        )]
+        let got = 2.0 * (cross[n] - cross[0]) / n as f64;
+        println!(
+            "mode w = {w:.6} rad/s: period {got:.9} s against {period:.9} s ({:.2e} relative)",
+            (got - period) / period
+        );
+        assert!(
+            ((got - period) / period).abs() < 1e-5,
+            "mode w = {w} rad/s: period {got} s against {period} s"
+        );
+        // and the forearm went with it in the mode's shape: its angle on the upper arm a0 / th0
+        // of the upper arm's at the first crossing's half period
+        let f = &r.frames[r.frames.len() / 2];
+        let ratio = (a0 + f.q[1]) / (th0 + f.q[0]);
+        assert!(
+            (ratio - a0 / th0).abs() < 1e-3 * (a0 / th0).abs().max(1.0),
+            "w {w}: shape {ratio} against {}",
+            a0 / th0
+        );
+    }
+}
+
+/// What a chain may not ask for (rung M.4b): a friction proportional to a joint's reaction (a
+/// slide's mu, a thrust bearing) on a joint in a chain, whose reaction carries the bodies beyond
+/// it; and a joint entry naming a parent other than its body's.  A drag is taken.
+#[test]
+fn what_a_chain_may_not_ask_for_is_refused() {
+    let (_, tip) = elbow_tip(0.0, 0.0);
+    let cords = format!(
+        "[{}]",
+        tip_cord("tether", "Ax", 200.0, 0.0, r#""slack": 0.5"#)
+    );
+    let with = |joints: &str| {
+        arm(
+            0.0,
+            0.0,
+            ["hinge", "hinge"],
+            &[("Ax", tip[0] + 0.3, tip[1])],
+            "[]",
+            &cords,
+            "[]",
+            0.01,
+            100.0,
+        )
+        .replace(
+            r#""settings": {"step": 0.0001}"#,
+            &format!(r#""settings": {{"step": 0.0001}}, "joints": {joints}"#),
+        )
+    };
+    for (joints, want) in [
+        (
+            r#"[{"body": "Fore", "mu": 0.2, "radius": 0.004}]"#,
+            "joint friction on Fore: a mu on a joint in a chain",
+        ),
+        (
+            r#"[{"body": "Upper", "mu": 0.2, "radius": 0.004}]"#,
+            "joint friction on Upper: a mu on a joint in a chain",
+        ),
+        (
+            r#"[{"body": "Fore", "parent": "Ax", "drag": 0.01}]"#,
+            "joint on Fore: its parent is its body's, Upper",
+        ),
+    ] {
+        let sc = Scene::parse(&with(joints), None).unwrap();
+        match run(&sc, None, None) {
+            Err(Error::Scene(m)) => assert!(m.contains(want), "{m}"),
+            other => panic!("{joints}: {:?}", other.err()),
+        }
+    }
+    let ok = with(r#"[{"body": "Fore", "parent": "Upper", "drag": 0.01}]"#);
+    let r = run(&Scene::parse(&ok, None).unwrap(), None, None).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
 }
