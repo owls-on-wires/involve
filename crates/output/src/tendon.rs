@@ -163,8 +163,8 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
         notes.insert(
             3,
             format!(
-                "{} step{} at the smallest step accepted at float64's floor (no double nearer \
-                 the root; the residual within {} doubles' reach)",
+                "{} step{} at the smallest step size accepted with the residual at float64's \
+                 resolution (within {} times one double's reach of every quantity it depends on)",
                 c.at_floor,
                 if c.at_floor == 1 { "" } else { "s" },
                 py_format_g(involve_tendon::linalg::FLOOR_ULPS, 6)
@@ -191,4 +191,48 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
         ));
     }
     notes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A slide hanging on a cord, the fields the tendon mode reads.
+    const HANG: &str = r#"{"involve_scene": 3,
+     "bodies": [{"name": "Top", "kind": "fixed"},
+                {"name": "Load", "kind": "slide", "position": [0, 0, -0.4], "mass": 0.2, "axis": [0, 0, -1]}],
+     "scenario": {"duration": 0.01, "output_rate": 200.0},
+     "solver": {"mode": "tendon"},
+     "tendons": {"cables": [{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                             "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
+                                       {"type": "end", "body": "Load", "point": [0, 0, 0]}]}]}}"#;
+
+    /// The floor's line (rung M.4a, its words narrowed in M.4b to what the check proves): said
+    /// only when a step was accepted there, after the step line, never claiming that no double
+    /// is nearer the root.
+    #[test]
+    fn the_floor_line_says_what_the_check_proves() {
+        let sc = involve_scene::Scene::parse(HANG, None).unwrap();
+        let mut run = involve_tendon::run(&sc, None, None).unwrap();
+        let worst = std::collections::BTreeMap::new();
+        let route = RouteNotes {
+            checks: 0,
+            cpu: 0.0,
+            worst: &worst,
+        };
+        let plain = run_notes(&run, &route, 0.0);
+        assert!(!plain.iter().any(|n| n.contains("float64")), "{plain:?}");
+        run.solver.counters.at_floor = 2;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 1);
+        assert!(notes[2].starts_with("mode tendon:"), "{notes:?}");
+        assert_eq!(
+            notes[3],
+            "2 steps at the smallest step size accepted with the residual at float64's \
+             resolution (within 4 times one double's reach of every quantity it depends on)"
+        );
+        assert!(!notes[3].contains("nearer"));
+        run.solver.counters.at_floor = 1;
+        assert!(run_notes(&run, &route, 0.0)[3].starts_with("1 step at the smallest"));
+    }
 }

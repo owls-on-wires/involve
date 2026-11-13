@@ -103,9 +103,12 @@ time,kind,where,value
 
 The run in words: a title naming the scene file, then notes - the scene's
 path, the route checks made, the steps (and how many were halved), the
-Newton iterations and frames, the steps accepted at float64's floor
-(only when there were any: at the smallest step the halving allows, a
-residual no double could bring nearer zero), the wall time, the energy balance, the
+Newton iterations and frames, the steps accepted with the residual at
+float64's resolution (only when there were any: at the smallest step
+the halving allows, every row within 4 times one double's reach of
+every quantity it depends on, the unknowns and the body positions; this
+says the residual is as small as float64 resolves it there, not that no
+double is nearer the root), the wall time, the energy balance, the
 deepest a route went through a part (`inf mm`: more than 4 cord radii
 inside it, past what the check measures; see `events.csv`) - then the
 events grouped by monitor.
