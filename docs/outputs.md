@@ -27,10 +27,10 @@ cords, one after another).
 | `meta` | (), unicode | JSON (below) |
 | `t` | F, float64 | each frame's time (s) |
 | `X` | F x nb x 3 | each body's centre of mass in the world (m) |
-| `Q` | F x nb x 4 | each body's orientation, a quaternion x, y, z, w |
+| `Q` | F x nb x 4 | each body's orientation in the world, a quaternion x, y, z, w (a body on a parent: turned by its parents too) |
 | `V` | F x nb x 3 | each body's centre-of-mass velocity (m/s) |
-| `W` | F x nb x 3 | each body's angular velocity (rad/s; a hinge's about its axis, 0 for slides and fixed bodies) |
-| `angle` | F x nb | a hinge's angle (rad); 0 for other bodies |
+| `W` | F x nb x 3 | each body's angular velocity (rad/s; a hinge's about its axis, 0 for slides and fixed bodies; a body on a parent: its parents' added) |
+| `angle` | F x nb | a hinge's angle (rad), its joint's own (on a parent, relative to it); 0 for other bodies |
 | `x` | F x n x 3 | each cord's points as drawn: an end's or a via's point, a wrap's tangent points and the point between, a drum's take-off |
 | `tension` | F x n | the tension of the segment that starts at each point (N); a cord's last point carries 0 |
 | `motor_torque` | F x nb | a hinge's drive torque (N m: a motor's, or what holds a prescribed or held joint); 0 elsewhere |
@@ -54,7 +54,7 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 | Array | Shape | What it is |
 |---|---|---|
 | `t` | F | time (s) |
-| `q`, `v` | F x nq | each moving joint's coordinate (m on a slide, rad on a hinge) and its rate; `meta.dofs` names the bodies |
+| `q`, `v` | F x nq | each moving joint's coordinate (m on a slide, rad on a hinge) and its rate, relative to its parent for a body with one (`bodies[].parent`); `meta.dofs` names the bodies |
 | `drive` | F x nq | each prescribed joint's drive force or torque (N, N m) |
 | `tension`, `length`, `rest` | F x segments | each cord segment's tension (N), length and rest length (m); `meta.segments` names them (`cord:k`) |
 | `theta` | F x nodes | each node's turn: the angle the cord wraps or bends through there (rad); `meta.nodes` (`cord:k:type:body`) |
