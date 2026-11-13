@@ -56,6 +56,34 @@ outside the panel's own rectangle.
 
 ### 1a. The layout, redone like VS Code (owner, 2026-11-13)
 
+**The model is VS Code's interface: emulate it generally, and
+specifically where this list names a piece** (owner, 2026-11-13). When
+a layout, spacing, control or behaviour question is not answered here,
+the answer is what VS Code does. Concretely:
+
+- its regions: activity bar, side bar, the editor area (here the 3-D
+  view), the bottom panel (here the player), a title bar (here the
+  header);
+- its density: flat docked rectangles divided by 1-px borders, no gaps,
+  no floating rounded cards; compact rows (about 22 px), small type
+  (13 px), one icon size;
+- its side bar: a view title in small capitals at the top, collapsible
+  section headers inside a view (e.g. Bodies and Cables as two sections),
+  tree rows with chevrons and indent guides, hover and selected row
+  colours, actions on the title row (refresh, collapse all);
+- its activity bar: outline icons, the active one marked by a bar on
+  its left edge, tooltips with the name, badges where a count matters;
+- its controls: flat inputs, dropdowns and checkboxes, a visible focus
+  border, settings laid out as VS Code's settings editor lays a setting
+  (title, description, control, reset);
+- its themes: Dark and Light as VS Code's defaults read, the colour
+  roles (background, side bar, border, focus, selection) defined once.
+
+Emulate, do not copy: the binary stays self-contained and offline, so
+icons are drawn inline (or a permissively licensed set vendored with its
+licence noted); no VS Code name, logo or branding in the app. Inside the
+VS Code webview the same layout follows the editor's theme colours.
+
 The owner: "no vertical text, like 'files' and 'view', that's bad
 practice." Today's collapsed panels are edge strips labelled with
 vertical text; they go. In their place:
