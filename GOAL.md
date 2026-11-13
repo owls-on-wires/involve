@@ -2,9 +2,9 @@
 
 **Status: started 2026-11-13 by the owner** (`/goal NEXT-GOAL.md`: the
 list collected after v1.1 is now the goal). This document is the
-authority for Involve. v1.1 is done (tag `involve-v1.1.0` = 23d08f7; its
-GOAL.md, with every ruling and record, is in history at f3267c7); v1
-is tag `involve-v1.0.0` = 14d86dd (its GOAL.md at 844b5b3). This batch
+authority for Involve. v1.1 is done (tag `involve-v1.1.0` = cb3b8bb1; its
+GOAL.md, with every ruling and record, is in history at b17982bb); v1
+is tag `involve-v1.0.0` = 1d634a59 (its GOAL.md at cb166a17). This batch
 ends as tag `involve-v1.2.0` (version 1.2.0; the main session's
 default, the owner may overrule).
 
@@ -34,7 +34,7 @@ design check's findings drawn in 3-D; the particle solver.
 
 ## Ground rules
 
-v1's ten ground rules (GOAL.md at 844b5b3) and v1.1's five hold. In
+v1's ten ground rules (GOAL.md at cb166a17) and v1.1's five hold. In
 particular:
 
 1. **No output byte moves.** The golden digests are unchanged by every
@@ -67,8 +67,8 @@ attempts; verifiers send the owner's ntfy. Scratch under
 
 | Rung | Delivers | Pass |
 |---|---|---|
-| **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below **Passed 2026-11-13** (this record; gate times in `tests/runtimes.csv`), built c5001b5, its first verification failed on one fault (a mesh detail change framed the view again) fixed in d3485f5 (the record's "M.1 verified" entry), its second on that fix's own fault (a detail change during the opening mesh load left the run never framed on its meshes) fixed in 60a07b2 (the record's "M.1 verified again" entry), its third on one more path of the same class (the stroke's framing paid by a detail reload's end under the user's camera) closed as a class in 2e7fd58 (the record's "framing as one rule" entry: `ui/src/framing.ts`, every framing routed through it): `ui/src/layout.ts` pure (one view at a time, the start view, the narrow trip, the column's width, the bar's keys; 12 vitest tests) and `ui/src/framing.ts` pure (14), 278 vitest tests in all; `e2e/shell.spec.ts` 13 tests (no shift at 1400 x 860, 1000 x 700 and 360 x 740 in both themes, the mesh detail changed with the View open on r4, a level picked during the opening mesh load on r4 and cascade, a level picked after the user's orbit with its meshes in after the whole stroke on r4 and mk2_cycle by three ways, no vertical text, the served folder's home fit, the activity bar's keys); every e2e that drove a panel moved to the column, 142 tests green (129 before); axe clean in both themes; the VS Code webview in the editor's dark theme; gate 1,934 s at 2e7fd58 (1,612 s at 60a07b2, 1,549 s at d3485f5, 2,075 s at c5001b5), goldens and the 150 frozen responses unchanged |
-| **M.2** | The view and camera (item 2 in part, item 4 in part): events placed in 3-D, orthographic, a ruler, the selected body marked in 3-D, picking and zoom faults | Each criterion of *M.2* below **Passed 2026-11-13** (the record's "M.2 built" entry; gate time in `tests/runtimes.csv`), built d7f818f: `ui/src/eventmark.ts` (12 vitest tests), `ruler.ts` (9), `grid.ts`, `viewmemory.ts`, and `keys.ts`, `pick.ts`, `camera.ts`, `settings.ts`, `framing.ts` grown (`view.test.ts`), 322 vitest tests in all; `e2e/view.spec.ts` 6 tests (every event of the shipped faults run marked where its `events.csv` row says; orthographic kept by Reset and the standard views; the ruler on the relay to under 1e-6 m and 1e-6 deg against `scene.json`; the chosen body boxed and Escape; the drum chosen from its turn; "+" 0.9 to 1e-9; the Up warning; markers at 4 px or more; round grid squares in mm, in and m; a reload keeping hidden bodies, the projection and the camera to 1e-9 m); the ruler joined the no-shift test; 148 e2e green (142 before); gate 1,964 s at d7f818f (its first, 2,861 s, failed two e2e on faults fixed before the commit), goldens and the 150 frozen responses unchanged |
+| **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below **Passed 2026-11-13** (this record; gate times in `tests/runtimes.csv`), built 4ea3f197, its first verification failed on one fault (a mesh detail change framed the view again) fixed in a1aee91c (the record's "M.1 verified" entry), its second on that fix's own fault (a detail change during the opening mesh load left the run never framed on its meshes) fixed in c80721cc (the record's "M.1 verified again" entry), its third on one more path of the same class (the stroke's framing paid by a detail reload's end under the user's camera) closed as a class in 372a320c (the record's "framing as one rule" entry: `ui/src/framing.ts`, every framing routed through it): `ui/src/layout.ts` pure (one view at a time, the start view, the narrow trip, the column's width, the bar's keys; 12 vitest tests) and `ui/src/framing.ts` pure (14), 278 vitest tests in all; `e2e/shell.spec.ts` 13 tests (no shift at 1400 x 860, 1000 x 700 and 360 x 740 in both themes, the mesh detail changed with the View open on r4, a level picked during the opening mesh load on r4 and cascade, a level picked after the user's orbit with its meshes in after the whole stroke on r4 and mk2_cycle by three ways, no vertical text, the served folder's home fit, the activity bar's keys); every e2e that drove a panel moved to the column, 142 tests green (129 before); axe clean in both themes; the VS Code webview in the editor's dark theme; gate 1,934 s at 372a320c (1,612 s at c80721cc, 1,549 s at a1aee91c, 2,075 s at 4ea3f197), goldens and the 150 frozen responses unchanged |
+| **M.2** | The view and camera (item 2 in part, item 4 in part): events placed in 3-D, orthographic, a ruler, the selected body marked in 3-D, picking and zoom faults | Each criterion of *M.2* below **Passed 2026-11-13** (the record's "M.2 built" entry; gate time in `tests/runtimes.csv`), built 9d3c5ccb: `ui/src/eventmark.ts` (12 vitest tests), `ruler.ts` (9), `grid.ts`, `viewmemory.ts`, and `keys.ts`, `pick.ts`, `camera.ts`, `settings.ts`, `framing.ts` grown (`view.test.ts`), 322 vitest tests in all; `e2e/view.spec.ts` 6 tests (every event of the shipped faults run marked where its `events.csv` row says; orthographic kept by Reset and the standard views; the ruler on the relay to under 1e-6 m and 1e-6 deg against `scene.json`; the chosen body boxed and Escape; the drum chosen from its turn; "+" 0.9 to 1e-9; the Up warning; markers at 4 px or more; round grid squares in mm, in and m; a reload keeping hidden bodies, the projection and the camera to 1e-9 m); the ruler joined the no-shift test; 148 e2e green (142 before); gate 1,964 s at 9d3c5ccb (its first, 2,861 s, failed two e2e on faults fixed before the commit), goldens and the 150 frozen responses unchanged |
 | **M.3** | Playback, comparison and export (item 2's rest, item 4's rest): loop, two times side by side, image out, table out; the wording and number faults | Each criterion of *M.3* below |
 | **M.4** | The model and the data (item 3): serial joints, the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, the flaky timings, decimation time | Each criterion of *M.4* below |
 | **M.5** | Examples and docs (item 5), and a fresh audit of the whole on the examples (N.5's coverage table repeated), its broken and blocking findings fixed | Each criterion of *M.5* below |
@@ -187,7 +187,7 @@ inf mm" stays (golden) and the viewer's words for it stand. The READMEs
 and the involve-examples gallery regenerated for the new shell.
 
 Then a fresh audit: one agent repeats N.5's coverage table (v1.1's
-GOAL.md at f3267c7, section N.5) on the result, a second checks it;
+GOAL.md at b17982bb, section N.5) on the result, a second checks it;
 every finding of severity broken or blocks a task is fixed in this rung
 with its test; lesser findings go to M.6's walk-through list.
 
@@ -574,7 +574,7 @@ longer wait sets it for itself.
 
 ### 2026-11-13 - M.1 verified: a mesh detail change framed the view again
 
-**Found.** The verification of c5001b5 failed on one fault against
+**Found.** The verification of 4ea3f197 failed on one fault against
 item 1: changing the mesh detail - the View's menu, the Settings'
 default, or Settings' reset-all - framed the camera again into the
 free part as it was then. With the View column open, the model jumped
@@ -597,7 +597,7 @@ under `samplesPresent()`). With the View column open and the camera as
 the run framed it, the test sets each level from the View's menu and
 back, sets the Settings' default, and runs reset-all. After each one,
 canvas and camera hold to the float. Pixels are not compared, because
-the meshes are new. The test failed on c5001b5's app with "1400 x 860
+the meshes are new. The test failed on 4ea3f197's app with "1400 x 860
 dark: the View's detail set to 1: the camera" and the verifier's
 numbers (`out/next/M.1/detail_fail_before_fix.log`); it passes now
 (2.6 and 2.5 min, decimations included). walk2 item 4 no longer skips
@@ -622,8 +622,8 @@ retry's re-framing went with the fix; the next entry.)
 
 ### 2026-11-13 - M.1 verified again: a detail change during the opening mesh load lost the run's framing
 
-**Found.** The second verification (of d3485f5 and 08f81b3) failed on a
-fault that d3485f5 brought in. openRun's load set `fitOwed = false` and
+**Found.** The second verification (of a1aee91c and a9e80346) failed on a
+fault that a1aee91c brought in. openRun's load set `fitOwed = false` and
 framed only through `opening`. If a mesh detail level was picked (the
 View's menu or the Settings' default) before the opening load's meshes
 were in, the reload made that load dead (`live()` false), and the
@@ -645,7 +645,7 @@ the fit is made, which is when a load's meshes are all in, failed ones
 counted. A reload that supersedes an unfinished opening load therefore
 makes the run's first framing, and a reload after that keeps the camera
 exactly. A late mesh's retry (B-12) no longer re-frames once the
-framing is made; d3485f5's "Open" note said it did, and that line is now
+framing is made; a1aee91c's "Open" note said it did, and that line is now
 marked as not so. `shell.spec.ts` has a new test, "a mesh detail change
 while the run's first meshes load", at 1400 x 860 dark on r4 and
 cascade. It routes `/api/mesh` and holds the opening load's requests
@@ -655,7 +655,7 @@ then lets them go and waits for every mesh. The framing (`viewer.size`,
 the root's scale and the centre), the canvas and the camera must equal,
 to the float, a clean open at that level, which is the Settings'
 default stored before the page loads, with that open's meshes held the
-same way and the same column open. The test failed on 08f81b3's app
+same way and the same column open. The test failed on a9e80346's app
 with "cascade: the fit (size, scale, centre)", 0.0450 against 0.1066,
 the verifier's numbers (`out/next/M.1/opening_before.log`, and again
 with the test's final wait in `opening_before2.log`). It passes on the
@@ -689,9 +689,9 @@ reload's end; the next entry.)
 
 ### 2026-11-13 - M.1 verified a third time: framing as one rule
 
-**Found.** The third verification (of 60a07b2 and f9afa8f) failed on a
+**Found.** The third verification (of c80721cc and 2adee914) failed on a
 third path by which a mesh detail reload re-framed the view. The path
-went through the line in openRun's `store.onChange` that 60a07b2
+went through the line in openRun's `store.onChange` that c80721cc
 added: `if (store.complete && !S.ready) fitOwed = true`. It set the
 stroke's framing debt even after the user had moved the camera. A
 detail reload sets `S.ready` false. If the run's last frame chunk came
@@ -768,7 +768,7 @@ and opens the level's column. It then picks the second level with its
 `faces=` meshes held and lets the frames go, then the meshes. The fit
 (`viewer.size`, the root's scale, the centre, the world's position),
 the canvas and the camera must hold to the float at the pick, with
-the stroke in, and with the meshes in. On 60a07b2's app it failed on all
+the stroke in, and with the meshes in. On c80721cc's app it failed on all
 six cases (`out/next/M.1/a4/before.log`, then all six under soft
 assertions in `before_soft.log`): r4 1255.9605 to 1255.5989 by each
 way, and mk2_cycle 242.6573 to 90.0367 with size 0.4121 to 1.1107 by
@@ -1078,3 +1078,21 @@ reach) and draws no rounded corners. A table of an unfinished load has
 empty cells for the frames not in (the section says how many). The
 example's three files grouped only when they sit in a folder of their
 own: at a root, as the e2e's own runs do, they are listed as before.
+
+### 2026-11-13 - the history rewritten: every cited commit remapped
+
+When this folder became a repository of its own (commit 339c3e95, the
+workspace root files added), its history was rewritten: the same
+commits, messages and dates, new hashes. Every hash this document, the
+ladder and `tests/runtimes.csv` cited was dead (`git cat-file` found
+none of them; the old workspace repository holds none either). The main
+session remapped them by message: a gate-time row's hash is the commit
+of the rung's build it ran on (the first ancestor of the row's recording
+commit whose subject names the rung, read by hand for N.0 and the
+walk-through rounds); the tags resolve themselves (`involve-v1.0.0` =
+1d634a59, `involve-v1.1.0` = cb3b8bb1); v1's final GOAL.md is at
+cb166a17 and v1.1's at b17982bb (each the parent of the commit that
+replaced it). M.1's and M.2's rows were checked against the commits
+that follow each other in the log (`4ea3f197` then its gate time, and
+so on). The seconds are untouched.
+
