@@ -2663,3 +2663,22 @@ checksums for no change in the program, so it stays.
 
 **The release** (`tools/release.sh involve-v1.1.0`, run twice into
 separate folders after tagging) is recorded in the entry that follows.
+
+### 2026-11-13 - the v1.1.0 release, built from the tag
+
+`tools/release.sh involve-v1.1.0` run twice, into `out/v1.1/r1` and
+`out/v1.1/r2` (scratch): the two `SHA256SUMS` are identical -
+
+- x86-64 `29abaf168882ee81c12fafa1b1581017ce86e932ce1650de45d998592031a571`
+  (5,303,592 bytes; 1.0.0's was 5,082,408),
+- arm64 `3e97e2418d78b43d0e9969ae559834174999643dbdcce0dabc6a344ae3e04710`
+  (4,335,976),
+- examples `229dc2e05df8406e9b62445b3bed10012589d26950f5485287c5ced5931cd1e9`
+  (54,102).
+
+`involve version` on the x86-64 asset: `involve 1.1.0`, commit
+`23d08f771943` (the tag), `gpu: none (static build, no probe)`. The
+asset through the golden test (`INVOLVE_GOLDEN_BIN`, `--features
+reference`): `the_golden_runs_are_the_golden_digests ... ok` - every
+run's numbers are 1.0.0's. macOS and Windows remain CI's, unrun (no
+remote), as at 1.0.0. The tag is local and not pushed.
