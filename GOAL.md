@@ -70,7 +70,7 @@ attempts; verifiers send the owner's ntfy. Scratch under
 | **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below **Passed 2026-11-13** (this record; gate times in `tests/runtimes.csv`), built 4ea3f197, its first verification failed on one fault (a mesh detail change framed the view again) fixed in a1aee91c (the record's "M.1 verified" entry), its second on that fix's own fault (a detail change during the opening mesh load left the run never framed on its meshes) fixed in c80721cc (the record's "M.1 verified again" entry), its third on one more path of the same class (the stroke's framing paid by a detail reload's end under the user's camera) closed as a class in 372a320c (the record's "framing as one rule" entry: `ui/src/framing.ts`, every framing routed through it): `ui/src/layout.ts` pure (one view at a time, the start view, the narrow trip, the column's width, the bar's keys; 12 vitest tests) and `ui/src/framing.ts` pure (14), 278 vitest tests in all; `e2e/shell.spec.ts` 13 tests (no shift at 1400 x 860, 1000 x 700 and 360 x 740 in both themes, the mesh detail changed with the View open on r4, a level picked during the opening mesh load on r4 and cascade, a level picked after the user's orbit with its meshes in after the whole stroke on r4 and mk2_cycle by three ways, no vertical text, the served folder's home fit, the activity bar's keys); every e2e that drove a panel moved to the column, 142 tests green (129 before); axe clean in both themes; the VS Code webview in the editor's dark theme; gate 1,934 s at 372a320c (1,612 s at c80721cc, 1,549 s at a1aee91c, 2,075 s at 4ea3f197), goldens and the 150 frozen responses unchanged |
 | **M.2** | The view and camera (item 2 in part, item 4 in part): events placed in 3-D, orthographic, a ruler, the selected body marked in 3-D, picking and zoom faults | Each criterion of *M.2* below **Passed 2026-11-13** (the record's "M.2 built" entry; gate time in `tests/runtimes.csv`), built 9d3c5ccb: `ui/src/eventmark.ts` (12 vitest tests), `ruler.ts` (9), `grid.ts`, `viewmemory.ts`, and `keys.ts`, `pick.ts`, `camera.ts`, `settings.ts`, `framing.ts` grown (`view.test.ts`), 322 vitest tests in all; `e2e/view.spec.ts` 6 tests (every event of the shipped faults run marked where its `events.csv` row says; orthographic kept by Reset and the standard views; the ruler on the relay to under 1e-6 m and 1e-6 deg against `scene.json`; the chosen body boxed and Escape; the drum chosen from its turn; "+" 0.9 to 1e-9; the Up warning; markers at 4 px or more; round grid squares in mm, in and m; a reload keeping hidden bodies, the projection and the camera to 1e-9 m); the ruler joined the no-shift test; 148 e2e green (142 before); gate 1,964 s at 9d3c5ccb (its first, 2,861 s, failed two e2e on faults fixed before the commit), goldens and the 150 frozen responses unchanged |
 | **M.3** | Playback, comparison and export (item 2's rest, item 4's rest): loop, two times side by side, image out, table out; the wording and number faults | Each criterion of *M.3* below |
-| **M.4** | The model and the data (item 3): serial joints, the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, the flaky timings, decimation time | Each criterion of *M.4* below |
+| **M.4** | The model and the data (item 3): serial joints, the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, the flaky timings, decimation time; `involve limits --json` (item 7) | Each criterion of *M.4* below |
 | **M.5** | Examples and docs (item 5), and a fresh audit of the whole on the examples (N.5's coverage table repeated), its broken and blocking findings fixed | Each criterion of *M.5* below |
 | **M.6** | The closing walk-through (as v1.1's), version 1.2.0 | A stranger's walk with nothing the owner would not accept; then the tag |
 
@@ -177,6 +177,29 @@ From item 3, each with a regression test; ground rule 1 holds:
 - **Decimation time** (13-56 s cold on the largest runs): profiled; cut
   where it can be without changing a decimated mesh's bytes (the frozen
   responses).
+- **`involve limits`** (item 7, owner 2026-11-13): a command that prints
+  the binary's constants, as text and with `--json` as one document, so
+  an agent or a scene builder reads them instead of guessing: the scene
+  format's bounds (every `Limit` of `crates/scene/src/validate.rs`:
+  field, unit, low, high, inclusive or not, the rule's words), the
+  format versions read and written (scene 1-3, the container's), the
+  design check's thresholds (`crates/design`), the run's defaults and
+  caps (`--max-frames` and the rest of `involve run --help`'s numbers,
+  the solver's tolerances), the server's bounds (`crates/viewer/src/
+  config.rs`: request and body sizes, frames a chunk, decimation
+  budgets, timeouts, connection counts), the exit statuses, and the
+  version block of `version --json`. Derived, never transcribed: each
+  value is the constant the code enforces, through one table the code
+  and the command share; a test holds every `Limit` of `validate.rs` and
+  every bound of `config.rs` to a key in the JSON, and
+  `docs/scene-format.md`'s bounds to the same numbers. The keys and
+  units are documented in `docs/limits.md`, written as
+  `docs/scene-format.md` is (a fast-tier test fails when it is stale);
+  `involve --help` and the README list the command; a key, once
+  printed, is never renamed or dropped (it is read by others). No
+  output byte and no frozen response moves. M.5's examples: the kit
+  reads it once (`kit/involve.py`) and refuses a scene whose numbers
+  lie outside the bounds before `involve check` would.
 
 ### M.5 - examples, docs, and a fresh audit
 
@@ -433,6 +456,13 @@ From the walk-throughs' "left for the owner" lists (rounds 1-5, walk 6):
   readers were not seen (N.5's "not covered").
 - Flaky timings under host load: `tree.test.ts`'s 50 ms (twice),
   `resources.rs`'s descriptor read (once).
+
+### 7. The owner's item (2026-11-13): the binary says its limits
+
+The owner, 2026-11-13: add `involve limits --json`, "a small addition to
+the Involve binary that prints its constants, so that agents and
+scene-builders can read it." Placed in M.4 (the data), the examples'
+use of it in M.5.
 
 ## Stop conditions
 
@@ -1169,4 +1199,14 @@ worker counts its compiler and collector threads, and read 62-123 ms of
 CPU for 21-35 ms of wall time. This is M.4's "flaky timings" item for
 `tree.test.ts`, done early; `resources.rs`'s descriptor read stays for
 M.4.
+
+### 2026-11-13 - owner: `involve limits --json` added to the goal
+
+The owner asked for a command that prints the binary's constants so
+agents and scene builders can read them. It is work-list item 7 and a
+criterion of M.4 (the command, its JSON and text, its doc and tests;
+derived from the constants the code enforces) with the examples' kit
+reading it in M.5. Not a new output file (it prints to stdout), so no
+stop condition; the golden digests and the frozen responses are
+untouched by it.
 
