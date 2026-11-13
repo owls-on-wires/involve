@@ -100,6 +100,11 @@ never panics (`STABILITY.md`). A new reader gets a fuzz target and a line in
   user's and would hide Serenity. The extension finds this checkout's
   `target/release/involve` on its own (the nix-glibc binary runs natively;
   only a container needs the static build).
+- `cargo deny` and `cargo audit` from nixpkgs (25.05) cannot parse the
+  advisory database's CVSS 4.0 entries and exit 1 before checking
+  anything; use current builds: `cargo install cargo-deny cargo-audit
+  --locked` under `nix-shell -p rustup` (M.4a's verifier kept copies in
+  `out/next/M.4a/verify1/tools/`).
 - `warp-lang` is pinned below 1.12 in `requirements.txt`: later wheels are
   built on CUDA 13 and refuse the 12.8 driver on this machine.
 

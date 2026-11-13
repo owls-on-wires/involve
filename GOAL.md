@@ -70,7 +70,7 @@ attempts; verifiers send the owner's ntfy. Scratch under
 | **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below **Passed 2026-11-13** (this record; gate times in `tests/runtimes.csv`), built 4ea3f197, its first verification failed on one fault (a mesh detail change framed the view again) fixed in a1aee91c (the record's "M.1 verified" entry), its second on that fix's own fault (a detail change during the opening mesh load left the run never framed on its meshes) fixed in c80721cc (the record's "M.1 verified again" entry), its third on one more path of the same class (the stroke's framing paid by a detail reload's end under the user's camera) closed as a class in 372a320c (the record's "framing as one rule" entry: `ui/src/framing.ts`, every framing routed through it): `ui/src/layout.ts` pure (one view at a time, the start view, the narrow trip, the column's width, the bar's keys; 12 vitest tests) and `ui/src/framing.ts` pure (14), 278 vitest tests in all; `e2e/shell.spec.ts` 13 tests (no shift at 1400 x 860, 1000 x 700 and 360 x 740 in both themes, the mesh detail changed with the View open on r4, a level picked during the opening mesh load on r4 and cascade, a level picked after the user's orbit with its meshes in after the whole stroke on r4 and mk2_cycle by three ways, no vertical text, the served folder's home fit, the activity bar's keys); every e2e that drove a panel moved to the column, 142 tests green (129 before); axe clean in both themes; the VS Code webview in the editor's dark theme; gate 1,934 s at 372a320c (1,612 s at c80721cc, 1,549 s at a1aee91c, 2,075 s at 4ea3f197), goldens and the 150 frozen responses unchanged |
 | **M.2** | The view and camera (item 2 in part, item 4 in part): events placed in 3-D, orthographic, a ruler, the selected body marked in 3-D, picking and zoom faults | Each criterion of *M.2* below **Passed 2026-11-13** (the record's "M.2 built" entry; gate time in `tests/runtimes.csv`), built 9d3c5ccb: `ui/src/eventmark.ts` (12 vitest tests), `ruler.ts` (9), `grid.ts`, `viewmemory.ts`, and `keys.ts`, `pick.ts`, `camera.ts`, `settings.ts`, `framing.ts` grown (`view.test.ts`), 322 vitest tests in all; `e2e/view.spec.ts` 6 tests (every event of the shipped faults run marked where its `events.csv` row says; orthographic kept by Reset and the standard views; the ruler on the relay to under 1e-6 m and 1e-6 deg against `scene.json`; the chosen body boxed and Escape; the drum chosen from its turn; "+" 0.9 to 1e-9; the Up warning; markers at 4 px or more; round grid squares in mm, in and m; a reload keeping hidden bodies, the projection and the camera to 1e-9 m); the ruler joined the no-shift test; 148 e2e green (142 before); gate 1,964 s at 9d3c5ccb (its first, 2,861 s, failed two e2e on faults fixed before the commit), goldens and the 150 frozen responses unchanged |
 | **M.3** | Playback, comparison and export (item 2's rest, item 4's rest): loop, two times side by side, image out, table out; the wording and number faults | Each criterion of *M.3* below **Passed 2026-11-13** (the record's "M.3 built", its gate, and "M.3 verified" entries; gate time in `tests/runtimes.csv`), built 3c275238 by a session interrupted before its gate; the gate run by the main session at 4cc463ea (three rulings on the way: every cited hash remapped after the history's rewrite, the instruction baselines moved with the toolchain, `tree.test.ts`'s bound made relative); verified at a76c99fb, pass with five lesser faults (three fixed in the next commit, two to M.4): `ui/src/compare.ts`, `export.ts`, `compose.ts` pure (`m3.test.ts` 20 tests), 345 vitest tests in all at the gate (350 with the wheel's five after it); `e2e/export.spec.ts` 9 tests (the loop, the ghost at the file's frame-0 poses, both values and the difference against the files, the PNG's size and pixels at 1x and 2x with and without the panels, the CSV read back number for number in N, mm, s and in lbf, in, ms, the capstan's front coil, the 404 page, the grouped tree); the no-shift test grown by the Export section, a picture, the loop and the pin; 157 e2e green (148 before); the VS Code webview in light and dark; involve-examples 88 passed; gate 3,589 s at 4cc463ea under load 11-40 (the verifier's 3,334 s at a76c99fb under 38-40), goldens and the 150 frozen responses unchanged. M.2, never verified before, verified in the same pass: every criterion holds, no new fault |
-| **M.4a** | The data (item 3's rest, item 7): the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, F-1's absent quantities listed, the flaky timings, decimation time; `involve limits --json` | Each criterion of *M.4a* below |
+| **M.4a** | The data (item 3's rest, item 7): the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, F-1's absent quantities listed, the flaky timings, decimation time; `involve limits --json` | Each criterion of *M.4a* below **Passed 2026-11-13** (the record's "M.4a built" and "M.4a verified" entries; gate time in `tests/runtimes.csv`), built a4502c40 (seven commits, two by sub-builders), verified at b7aa97d2: pass with four lesser faults, each placed in M.4b (the floor's reach counting the positions' precision, the floor line's words, seven enforced constants missing from `limits`, 17-digit values in its text); `crates/tendon`'s floor acceptance with its calibration, `rope.ts`'s straight unwrapped wrap and stated lengths (`rope.spec.ts` 15 tests, every cord-frame within 0.1 %), `/api/events?cords=1`, the Absent list held by `absent.rs`, the vendored tiny_http's last-descriptor patch and `resources.rs` at 24 and 25 spare, the decimation's two cuts (-67 % of the drum's instructions, 138 responses byte-identical by the verifier's own digests), `crates/cli/src/limits.rs` with `docs/limits.md`, 207 keys, 7 tests; 356 vitest, 161 e2e; gate 1,732 s at a4502c40 under load 2-13 (the verifier's 2,318 s under 7-32), goldens and the 150 frozen responses unchanged |
 | **M.4b** | The model (item 3): serial joints, the first solver change since v1, with its calibration and example | Each criterion of *M.4b* below |
 | **M.5** | Examples and docs (item 5), and a fresh audit of the whole on the examples (N.5's coverage table repeated), its broken and blocking findings fixed | Each criterion of *M.5* below |
 | **M.6** | The closing walk-through (as v1.1's), version 1.2.0 | A stranger's walk with nothing the owner would not accept; then the tag |
@@ -218,6 +218,28 @@ solver change since v1, so it has its own gate and verification.
   (a child's pose composed with its parent's) and the design check
   reads it. The golden runs byte-identical; if they cannot be, stop and
   ask.
+- **M.4a's verifier's lesser items** (its report, 2026-11-13; done here
+  first, since the solver and the limits table are this rung's files):
+  the floor acceptance's reach counts the precision of every quantity the
+  residual depends on, the body positions included (the calibration scene
+  moved 900 m in x stops at a residual of 4.9e-7 N, ulp(900 m) x 2.4e8
+  N/m, which the reach of the unknowns alone, 1.8e-12 N, refuses; a test
+  on that scene), still only at the halving's floor so no golden byte
+  moves; the summary.md line and `docs/outputs.md` say what the check
+  proves ("accepted with the residual at float64's resolution, within 4
+  times one double's reach of every quantity it depends on", not "no
+  double nearer the root") and the CHANGELOG's claim is narrowed to it;
+  `involve limits` gains the enforced constants it left out (`--max-wall`'s
+  cap, `--max-memory`'s range, the start check's `MIN_COVERAGE` and
+  `DENSE_MAX`, the scene JSON's `MAX_DEPTH`, the viewer's npy `HEADER_MAX`,
+  the guides' `MAX_COUNT`; the source sweep in `limits.rs`'s test grown to
+  their files, the keys file and `docs/limits.md` regenerated) and its
+  text and `docs/limits.md` print a value as the JSON does (the shortest
+  decimal that reads back, "1e-12", never 17 digits), the key column wide
+  enough for every key. The record's Open: a stiff damped cord at the
+  floor runs on slowly (8 halvings and 30 iterations a step) with nothing
+  said until summary.md; whether to say so during the run is a choice for
+  the owner.
 
 ### M.5 - examples, docs, and a fresh audit
 
@@ -1511,4 +1533,54 @@ floor"), written only for a run that hits the floor, is within ground
 rule 1 (no existing output's bytes move; not a new output file); and
 the decimation cut carries no instruction budget of its own, since
 `crates/viewer/tests/decimate_work.rs` pins its work exactly.
+
+### 2026-11-13 - M.4a verified: pass, four lesser faults
+
+The independent verifier (Opus; brief `out/next/M.4a/verify-brief.md`,
+report `out/next/M.4a/verify1/report.md` with its probes beside it)
+re-ran the whole gate on b7aa97d2 (part A 2,318 s under load 7-32:
+every step rc 0, the full tier 679 s with goldens and the 150 responses
+ok, budgets, vitest 356, e2e 161 in 25.2 min; part B on 778bf510, the
+owner's rulings only), the three fuzz targets (no crash), cargo deny
+and audit (clean, with current versions: nixpkgs' cannot parse the
+advisory database's CVSS 4.0 entries, CLAUDE.md), and read every M.4a
+criterion against its code and tests. It confirmed the counterweight's
+cause with an instrumented solver, swept 362 runs of the calibration
+scene (push times, a 900 m offset, stiffer cords: every run that
+finished ended at the analytic state within 1e-6, no accepted step
+wrong), decimated the 23 V bodies at six budgets before and after the
+cut (138 responses, every SHA-256 the same) and compared the pruning
+with the full loop on 16.6 M random sliver cases (0 different), checked
+five bounds against the binary's refusals one double past each, and
+diffed every changed assertion (none loosened). **Verdict: M.4a
+passes.** Four lesser faults, all placed in M.4b's first item (the
+solver and the limits table are M.4b's files):
+
+1. The floor acceptance covers the floor set by the unknowns' precision,
+   not the positions': the calibration scene 900 m from the origin
+   still stops (a residual at ulp(900 m) x the stiffness), and a push
+   40 ms earlier stops a step after one floor acceptance; the CHANGELOG
+   claimed more than that.
+2. The floor line's words ("no double nearer the root") claim more than
+   the check proves.
+3. Seven enforced constants missing from `involve limits` (two flag caps,
+   two start-check constants, the scene JSON's nesting depth, the npy
+   header's size, the guides' sample count).
+4. The text and `docs/limits.md` print some values with 17 digits; a key
+   overflows the column.
+
+Its answers to the two judgment calls: the summary line is within
+ground rule 1 and placed as `docs/outputs.md` says; `decimate_work.rs`
+guards the cut but not a constant-factor regression elsewhere in the
+decimation (a callgrind budget on the decimate example at +5 % of
+196.9 G would), which the owner's ruling leaves as it is. Its
+observation, for the record's Open: a stiff damped cord within bounds
+(EA 6e5 N, damping 0.05 s) now runs on at the floor about a thousand
+times slower than the calibration scene, physically sound (energy
+balance 9.5e-6 J), with nothing said until summary.md's count.
+
+Not covered: real GPUs, Firefox, Safari, desktop VS Code; the
+descriptor test near load 40; the tiny_http panic before the patch not
+reproduced; no proof that no scene can fool the floor check (the
+argument stands in its report, 2.1).
 
