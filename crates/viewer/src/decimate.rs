@@ -59,11 +59,19 @@
 //!   round.  This is what makes the result's Hausdorff distance no worse
 //!   than VTK's on the V reference (the numbers: RUST-GOAL.md, R.7); its
 //!   cost is time, the error measurements dominating (47 s for the largest
-//!   reference mesh, 0.3 M faces, the server caching the result).
+//!   reference mesh, 0.3 M faces, the server caching the result).  Rung
+//!   M.4a profiled it: the tracked points' reassignment after each
+//!   collapse was most of it (every moved point measured against every
+//!   face around the merged vertex), and it now skips the faces a box
+//!   shows cannot be the nearest, for the same answer (`nearest_face`);
+//!   mk2's drum to 50,000 faces went from 41 s to 18-20 s.
+//!   [`decimate_counted`] gives the work done ([`Work`]), which a test
+//!   reads where a clock would be load-dependent.
 //!
 //! The arithmetic is f64 on the float32 input; the output is rounded to
 //! float32, the wire's precision, as VTK's output is by `astype(float32)`.
 
+use std::cell::Cell;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -270,6 +278,175 @@ fn eigen_sym(m: [[f64; 3]; 3]) -> ([f64; 3], [V; 3]) {
     ([a[0][0], a[1][1], a[2][2]], vecs)
 }
 
+/// How far a triangle's box is grown, as a fraction of its largest
+/// coordinate, so that the closest point `closest_on_triangle` computes
+/// (whose rounding can put it a few float64 steps outside the triangle's
+/// corners' box: a corner plus a fraction of an edge, each to the nearest
+/// float64) is inside it.  1e-12 is thousands of those steps (a float64
+/// step is 2.2e-16 of the coordinate); the box only prunes, so the
+/// generosity costs a few more triangles asked, never a different answer.
+const GUARD: f64 = 1e-12;
+/// How much a box's distance is taken down before it prunes, against its
+/// own rounding and the rounding of the distance it stands for (each a few
+/// float64 steps of relative error, 1e-16 each; 1e-9 is ample).
+const PRUNE_SLACK: f64 = 1e-9;
+
+/// A triangle's box, grown by [`GUARD`]: every closest point
+/// `closest_on_triangle` gives on it is inside (rung M.4a).
+fn guard_box(t: &[V; 3]) -> (V, V) {
+    let mut lo = t[0];
+    let mut hi = t[0];
+    let mut m = 0.0f64;
+    for p in t {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+            m = m.max(p[k].abs());
+        }
+    }
+    let g = GUARD * m;
+    (
+        [lo[0] - g, lo[1] - g, lo[2] - g],
+        [hi[0] + g, hi[1] + g, hi[2] + g],
+    )
+}
+
+/// The squared distance from `p` to the box `lo`-`hi` (0 inside it): a
+/// lower bound on the squared distance to anything in the box.
+fn box_dist2(p: V, lo: V, hi: V) -> f64 {
+    let mut d = 0.0;
+    for k in 0..3 {
+        let e = if p[k] < lo[k] {
+            lo[k] - p[k]
+        } else if p[k] > hi[k] {
+            p[k] - hi[k]
+        } else {
+            0.0
+        };
+        d += e * e;
+    }
+    d
+}
+
+/// The squared distance from `p` to `closest_on_triangle`'s point on `t`:
+/// the measure the tracked points' reassignment has always used.
+fn tri_dist2(p: V, t: &[V; 3]) -> f64 {
+    let (c, _) = closest_on_triangle(p, t[0], t[1], t[2]);
+    dot(sub(c, p), sub(c, p))
+}
+
+/// The triangles of `tris` that may be the nearest to some point of
+/// `points` (a group: the points of one face before a collapse), with each
+/// point's squared distance to `start` (the triangle that face became, if
+/// it survived; asked first).  A triangle is left out when its box
+/// ([`guard_box`]) is farther from the group's box than the farthest any
+/// point is from `start`: for every point of the group its computed
+/// distance would then be larger than the start's, so it could neither win
+/// nor tie ([`nearest_face`]).  Without a start, or with a distance that
+/// does not measure (NaN), every triangle stays.
+fn group_candidates(
+    points: &[V],
+    tris: &[[V; 3]],
+    boxes: &[(V, V)],
+    start: Option<usize>,
+) -> (Vec<usize>, Vec<f64>) {
+    let Some(s) = start else {
+        return ((0..tris.len()).collect(), Vec::new());
+    };
+    let d_start: Vec<f64> = points.iter().map(|&p| tri_dist2(p, &tris[s])).collect();
+    // the farthest any point is from the start; NaN keeps every triangle
+    let mut far = 0.0f64;
+    for &d in &d_start {
+        far = if d.is_nan() || far.is_nan() {
+            f64::NAN
+        } else {
+            far.max(d)
+        };
+    }
+    if far.is_nan() || points.is_empty() {
+        return ((0..tris.len()).collect(), d_start);
+    }
+    let mut glo = points[0];
+    let mut ghi = points[0];
+    for p in points {
+        for k in 0..3 {
+            glo[k] = glo[k].min(p[k]);
+            ghi[k] = ghi[k].max(p[k]);
+        }
+    }
+    let cands = boxes
+        .iter()
+        .enumerate()
+        .filter(|&(_, &(lo, hi))| {
+            // the gap between the two boxes: no point of the group is nearer
+            let mut d = 0.0;
+            for k in 0..3 {
+                let e = (lo[k] - ghi[k]).max(glo[k] - hi[k]).max(0.0);
+                d += e * e;
+            }
+            // a box that does not measure (NaN) is kept
+            d.is_nan() || d * (1.0 - PRUNE_SLACK) <= far
+        })
+        .map(|(j, _)| j)
+        .collect();
+    (cands, d_start)
+}
+
+/// The index of the triangle of `tris` nearest `p` (the squared distance to
+/// `closest_on_triangle`'s point, the least; of equals, the first; 0 when
+/// none measures finite), and how many closest points it computed.  Only
+/// the triangles `cands` are asked ([`group_candidates`]: the others cannot
+/// be nearest); `start` is a triangle already asked and its distance.
+/// `boxes` are the triangles' [`guard_box`]es.
+///
+/// Rung M.4a, "Decimation time": this is the tracked points' reassignment
+/// after each collapse, which was the decimation's cost (2.36 G of its
+/// 3.73 G closest points on mk2's drum to 50,000 faces: 20.5 M points
+/// moved, each measured against every face around the merged vertex, 115
+/// on average, a thousand at a cap's centre).  It gives the face the loop
+/// it replaces gave, `for` each triangle in order, `if dd < best`, from
+/// `(inf, first)`: the least distance and, of equal distances, the first
+/// index.  Asked first, the point's own face makes the best distance small
+/// at once, and a triangle whose box is farther than it is skipped: its
+/// computed distance would be larger (the box holds its computed closest
+/// point, [`GUARD`], and the comparison allows for rounding,
+/// [`PRUNE_SLACK`]), so it could neither win nor tie.  The order the
+/// triangles are asked in decides nothing: of equal distances the lower
+/// index wins whichever came first.
+#[expect(
+    clippy::float_cmp,
+    reason = "a tie is two equal distances, exactly: the loop it replaces kept the first of them"
+)]
+fn nearest_face(
+    p: V,
+    tris: &[[V; 3]],
+    boxes: &[(V, V)],
+    cands: &[usize],
+    start: Option<(usize, f64)>,
+) -> (usize, u64) {
+    let mut best = (f64::INFINITY, 0usize);
+    let mut skip = usize::MAX;
+    if let Some((s, dd)) = start {
+        skip = s;
+        if dd < best.0 {
+            best = (dd, s);
+        }
+    }
+    let mut asked = 0u64;
+    for &j in cands {
+        let (lo, hi) = boxes[j];
+        if j == skip || box_dist2(p, lo, hi) * (1.0 - PRUNE_SLACK) > best.0 {
+            continue;
+        }
+        asked += 1;
+        let dd = tri_dist2(p, &tris[j]);
+        if dd < best.0 || (dd == best.0 && j < best.1) {
+            best = (dd, j);
+        }
+    }
+    (best.1, asked)
+}
+
 /// A heap entry: an edge's collapse cost and the stamps of its two
 /// vertices when it was computed.  Ordered so the `BinaryHeap` (a max-heap)
 /// pops the least cost first, ties to the lower vertex pair.
@@ -301,6 +478,77 @@ impl Ord for Entry {
     }
 }
 
+/// What a decimation did, counted (rung M.4a, "Decimation time"): a
+/// measure of its work that does not depend on the host's load, so a test
+/// can pin a speed-up where a wall-clock bound would be flaky (the host is
+/// shared at load 15-40).  Counting changes no step: the counters are
+/// written beside the work, never read by it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Work {
+    /// Entries popped from the heap.
+    pub pops: u64,
+    /// Collapses made.
+    pub collapses: u64,
+    /// Merged-vertex placements computed (`place`: an eigen-decomposition
+    /// and up to eight quadric evaluations each).
+    pub placements: u64,
+    /// Collapses measured against the error bound.
+    pub bound_checks: u64,
+    /// Closest points on a triangle computed by the bound's checks and the
+    /// tracked points' reassignment (the box tree's own not counted).
+    pub closest: u64,
+    /// Points asked of the mesh as written's box tree.
+    pub surface_queries: u64,
+    /// Bound checks refused by a tracked point (no new face near it).
+    pub point_refusals: u64,
+    /// Of `closest`, those spent reassigning the tracked points after a
+    /// collapse.
+    pub closest_tracked: u64,
+    /// Tracked points reassigned after a collapse.
+    pub moved: u64,
+    /// Boxes measured in those reassignments: each face around the merged
+    /// vertex against each group of points (the points of one face before
+    /// the collapse), and each point against the faces its group kept.
+    pub boxes: u64,
+}
+
+/// [`Work`]'s counters, written through a shared reference (the
+/// placements and checks borrow the mesh).
+#[derive(Default)]
+struct Counters {
+    pops: Cell<u64>,
+    collapses: Cell<u64>,
+    placements: Cell<u64>,
+    bound_checks: Cell<u64>,
+    closest: Cell<u64>,
+    surface_queries: Cell<u64>,
+    point_refusals: Cell<u64>,
+    closest_tracked: Cell<u64>,
+    moved: Cell<u64>,
+    boxes: Cell<u64>,
+}
+
+impl Counters {
+    fn bump(c: &Cell<u64>, n: u64) {
+        c.set(c.get() + n);
+    }
+
+    fn work(&self) -> Work {
+        Work {
+            pops: self.pops.get(),
+            collapses: self.collapses.get(),
+            placements: self.placements.get(),
+            bound_checks: self.bound_checks.get(),
+            closest: self.closest.get(),
+            surface_queries: self.surface_queries.get(),
+            point_refusals: self.point_refusals.get(),
+            closest_tracked: self.closest_tracked.get(),
+            moved: self.moved.get(),
+            boxes: self.boxes.get(),
+        }
+    }
+}
+
 struct Mesh {
     pos: Vec<V>,
     q: Vec<Quadric>,
@@ -321,6 +569,8 @@ struct Mesh {
     orig: Option<crate::hausdorff::Surface>,
     /// A float32 step at the largest coordinate: the output's resolution.
     f32_step: f64,
+    /// The work done so far.
+    count: Counters,
 }
 
 impl Mesh {
@@ -348,6 +598,7 @@ impl Mesh {
         reason = "IVM1 stores f32: the position rounded to nearest, as NumPy's astype(float32)"
     )]
     fn place(&self, a: u32, b: u32) -> (f64, V) {
+        Counters::bump(&self.count.placements, 1);
         let q = Quadric::sum(&self.q[a as usize], &self.q[b as usize]);
         let pa = self.pos[a as usize];
         let pb = self.pos[b as usize];
@@ -558,11 +809,16 @@ impl Mesh {
         reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
     )]
     fn within_bound(&self, a: u32, b: u32, x: V, limit: f64) -> bool {
+        Counters::bump(&self.count.bound_checks, 1);
         let region = self.region(a, b);
         let mut new: Vec<[V; 3]> = Vec::with_capacity(region.len());
+        // each region face's new triangle (its index in `new`), or none
+        // for the two faces on the edge, which the collapse removes
+        let mut own: Vec<Option<usize>> = Vec::with_capacity(region.len());
         for &f in &region {
             let t = self.tri[f as usize];
             if t.contains(&a) && t.contains(&b) {
+                own.push(None);
                 continue;
             }
             let mut p = [
@@ -575,20 +831,40 @@ impl Mesh {
                     p[k] = x;
                 }
             }
+            own.push(Some(new.len()));
             new.push(p);
         }
         if new.is_empty() {
             return false;
         }
         let l2 = limit * limit;
-        for &f in &region {
+        let near_tri = |p: V, t: &[V; 3]| {
+            Counters::bump(&self.count.closest, 1);
+            let (c, _) = closest_on_triangle(p, t[0], t[1], t[2]);
+            dot(sub(c, p), sub(c, p)) <= l2
+        };
+        for (&f, &mine) in region.iter().zip(&own) {
             for &pi in &self.face_pts[f as usize] {
                 let p = self.pts[pi as usize];
-                let near = new.iter().any(|t| {
-                    let (c, _) = closest_on_triangle(p, t[0], t[1], t[2]);
-                    dot(sub(c, p), sub(c, p)) <= l2
-                });
+                // A point is asked first of the new triangle its own face
+                // becomes, where it most often is (rung M.4a, "Decimation
+                // time"): the answer is an "any" over the new triangles, so
+                // the order they are asked in changes no decision and no
+                // byte, only how many are asked before the one that says
+                // yes.  On mk2's drum to 50,000 faces the checks took
+                // 1.37 G closest points before and 0.12 G with this.
+                let near = match mine {
+                    Some(k) => {
+                        near_tri(p, &new[k])
+                            || new
+                                .iter()
+                                .enumerate()
+                                .any(|(j, t)| j != k && near_tri(p, t))
+                    }
+                    None => new.iter().any(|t| near_tri(p, t)),
+                };
                 if !near {
+                    Counters::bump(&self.count.point_refusals, 1);
                     return false;
                 }
             }
@@ -602,46 +878,70 @@ impl Mesh {
 
     /// Whether `q` is within `limit` of the mesh as written.
     fn near_original(&self, q: V, limit: f64) -> bool {
+        Counters::bump(&self.count.surface_queries, 1);
         self.orig.as_ref().is_some_and(|s| s.within(q, limit))
     }
 
     /// Collapses b into a at x, the tracked points of the faces around the
     /// edge reassigned to the nearest face around the merged vertex.
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
-    )]
     fn collapse_tracked(&mut self, a: u32, b: u32, x: V) {
-        let mut moved: Vec<u32> = Vec::new();
+        // the points, each with the face it was on (asked first below)
+        let mut moved: Vec<(u32, u32)> = Vec::new();
         for f in self.region(a, b) {
-            moved.append(&mut self.face_pts[f as usize]);
+            moved.extend(
+                std::mem::take(&mut self.face_pts[f as usize])
+                    .into_iter()
+                    .map(|pi| (pi, f)),
+            );
         }
         self.collapse(a, b, x);
         let around = self.vf[a as usize].clone();
-        for pi in moved {
-            let p = self.pts[pi as usize];
-            let mut best = (f64::INFINITY, around.first().copied().unwrap_or(0));
-            for &f in &around {
+        if around.is_empty() {
+            return;
+        }
+        let tris: Vec<[V; 3]> = around
+            .iter()
+            .map(|&f| {
                 let t = self.tri[f as usize];
-                let (c, _) = closest_on_triangle(
-                    p,
+                [
                     self.pos[t[0] as usize],
                     self.pos[t[1] as usize],
                     self.pos[t[2] as usize],
-                );
-                let dd = dot(sub(c, p), sub(c, p));
-                if dd < best.0 {
-                    best = (dd, f);
-                }
-            }
-            if !around.is_empty() {
-                self.face_pts[best.1 as usize].push(pi);
+                ]
+            })
+            .collect();
+        let boxes: Vec<(V, V)> = tris.iter().map(guard_box).collect();
+        // Each point goes to the face nearest it, as it always has; rung
+        // M.4a ("Decimation time") only stops measuring the faces that
+        // cannot be that face (`group_candidates`, `nearest_face`).  On
+        // mk2's drum to 50,000 faces this loop measured 2.36 G closest
+        // points (20.5 M points moved against 115 faces each, on average)
+        // and now 0.54 G; the result's bytes are the same (the test
+        // `decimate_work`).  The moved points come grouped by the face they
+        // were on, and a group shares one pruning.
+        for group in moved.chunk_by(|x, y| x.1 == y.1) {
+            let start = around.iter().position(|&g| g == group[0].1);
+            let points: Vec<V> = group.iter().map(|&(pi, _)| self.pts[pi as usize]).collect();
+            let (cands, d_start) = group_candidates(&points, &tris, &boxes, start);
+            let asked_start = d_start.len() as u64;
+            Counters::bump(&self.count.closest, asked_start);
+            Counters::bump(&self.count.closest_tracked, asked_start);
+            Counters::bump(&self.count.boxes, tris.len() as u64);
+            for (i, (&(pi, _), &p)) in group.iter().zip(&points).enumerate() {
+                let asked_first = start.map(|j| (j, d_start[i]));
+                let (k, asked) = nearest_face(p, &tris, &boxes, &cands, asked_first);
+                Counters::bump(&self.count.closest, asked);
+                Counters::bump(&self.count.closest_tracked, asked);
+                Counters::bump(&self.count.moved, 1);
+                Counters::bump(&self.count.boxes, cands.len() as u64);
+                self.face_pts[around[k] as usize].push(pi);
             }
         }
     }
 
     /// Collapses b into a at x.
     fn collapse(&mut self, a: u32, b: u32, x: V) {
+        Counters::bump(&self.count.collapses, 1);
         let (au, bu) = (a as usize, b as usize);
         self.pos[au] = x;
         let qb = self.q[bu];
@@ -735,6 +1035,30 @@ pub type Decimated = (Vec<[f32; 3]>, Vec<[u32; 3]>);
 /// [`decimate_with`]'s, so a decimation that finishes gives the same mesh,
 /// stopped or not before.
 #[must_use]
+pub fn decimate_until(
+    verts: &[[f32; 3]],
+    faces: &[[u32; 3]],
+    budget: usize,
+    opt: &Options,
+    stop: &dyn Fn() -> bool,
+) -> Option<Decimated> {
+    decimate_work(verts, faces, budget, opt, stop).map(|(d, _)| d)
+}
+
+/// [`decimate_with`] and the work it did ([`Work`]): what a test reads to
+/// pin the decimation's cost without a clock (rung M.4a).
+#[must_use]
+pub fn decimate_counted(
+    verts: &[[f32; 3]],
+    faces: &[[u32; 3]],
+    budget: usize,
+    opt: &Options,
+) -> (Decimated, Work) {
+    decimate_work(verts, faces, budget, opt, &|| false)
+        .unwrap_or_else(|| ((verts.to_vec(), faces.to_vec()), Work::default()))
+}
+
+/// [`decimate_until`] with its [`Work`].
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
@@ -747,13 +1071,13 @@ pub type Decimated = (Vec<[f32; 3]>, Vec<[u32; 3]>);
     clippy::cast_possible_truncation,
     reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
 )]
-pub fn decimate_until(
+fn decimate_work(
     verts: &[[f32; 3]],
     faces: &[[u32; 3]],
     budget: usize,
     opt: &Options,
     stop: &dyn Fn() -> bool,
-) -> Option<Decimated> {
+) -> Option<(Decimated, Work)> {
     if stop() {
         return None;
     }
@@ -783,6 +1107,7 @@ pub fn decimate_until(
             .flat_map(|v| v.iter())
             .fold(0.0f64, |m, c| m.max(f64::from(*c).abs()))
             * f64::from(f32::EPSILON),
+        count: Counters::default(),
     };
     m.faces_left = m.face_alive.iter().filter(|&&a| a).count();
     // planes, area-weighted; edges and their face counts for the boundary
@@ -880,7 +1205,11 @@ pub fn decimate_until(
         if steps.is_multiple_of(STOP_EVERY) && stop() {
             return None;
         }
-        let Some(e) = heap.pop() else {
+        let popped = heap.pop();
+        if popped.is_some() {
+            Counters::bump(&m.count.pops, 1);
+        }
+        let Some(e) = popped else {
             // The heap is dry with the mesh still over budget.  First the
             // bound grows to the least error waiting (and by its factor at
             // least), and what it now admits comes back with what the
@@ -1002,7 +1331,7 @@ pub fn decimate_until(
             ]
         })
         .collect();
-    Some((out_v, out_f))
+    Some(((out_v, out_f), m.count.work()))
 }
 
 #[cfg(test)]
@@ -1122,5 +1451,124 @@ mod tests {
         let (v, f) = cylinder(16, 1.0, 1.0);
         let (dv, df) = crate::meshes::at_budget(v.clone(), f.clone(), 1000);
         assert_eq!((dv, df), (v, f));
+    }
+
+    /// The loop `nearest_face` replaced (rung M.4a): every triangle in
+    /// order, the first of the least distances, from `(inf, 0)`.
+    fn nearest_by_every_face(p: V, tris: &[[V; 3]]) -> usize {
+        let mut best = (f64::INFINITY, 0);
+        for (j, t) in tris.iter().enumerate() {
+            let (c, _) = closest_on_triangle(p, t[0], t[1], t[2]);
+            let dd = dot(sub(c, p), sub(c, p));
+            if dd < best.0 {
+                best = (dd, j);
+            }
+        }
+        best.1
+    }
+
+    /// What `collapse_tracked` does for one face's points: the candidates,
+    /// then each point's nearest face and the closest points it asked.
+    fn search(
+        points: &[V],
+        tris: &[[V; 3]],
+        boxes: &[(V, V)],
+        start: Option<usize>,
+    ) -> Vec<(usize, u64)> {
+        let (cands, d_start) = group_candidates(points, tris, boxes, start);
+        points
+            .iter()
+            .enumerate()
+            .map(|(i, &p)| {
+                let (k, a) = nearest_face(p, tris, boxes, &cands, start.map(|s| (s, d_start[i])));
+                (k, a + u64::from(start.is_some()))
+            })
+            .collect()
+    }
+
+    /// Rung M.4a: the pruned search gives the face the full loop gave,
+    /// from every start, on a fan of slivers around a hub (a cap's centre:
+    /// the case it was written for), with repeated triangles (ties, the
+    /// first must win), a triangle of no area, one far off at a large
+    /// coordinate (the guard's scale) and points on, near, between and far
+    /// from the faces; and it prunes (asks fewer than all, on the whole).
+    #[test]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a test fan of a few dozen sections"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
+    fn the_pruned_nearest_face_is_the_full_loops() {
+        let n = 48;
+        let hub = [0.1, -0.2, 0.3];
+        let rim = |k: usize| {
+            let a = std::f64::consts::TAU * k as f64 / n as f64;
+            [hub[0] + 0.05 * a.cos(), hub[1] + 0.05 * a.sin(), hub[2]]
+        };
+        let mut tris: Vec<[V; 3]> = (0..n).map(|k| [hub, rim(k), rim(k + 1)]).collect();
+        tris.push(tris[5]);
+        tris.insert(2, tris[7]);
+        tris.push([hub, hub, rim(3)]);
+        tris.push([
+            [1e6, 1e6, 1e6],
+            [1e6 + 1.0, 1e6, 1e6],
+            [1e6, 1e6 + 1.0, 1e6],
+        ]);
+        let boxes: Vec<(V, V)> = tris.iter().map(guard_box).collect();
+        // a fixed LCG: the same points every run
+        let mut s: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut unit = || {
+            s = s
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (s >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        let mut points: Vec<V> = vec![hub, rim(7), rim(0), tris[n + 3][1]];
+        for _ in 0..400 {
+            let r = if points.len().is_multiple_of(3) {
+                0.2
+            } else {
+                1e-3
+            };
+            let k = points.len() % n;
+            let c = scale(add(add(tris[k][0], tris[k][1]), tris[k][2]), 1.0 / 3.0);
+            points.push(add(c, [r * unit(), r * unit(), r * unit() * 0.01]));
+        }
+        let (mut asked, mut all) = (0, 0);
+        // groups of eight points, as a face's points come, from every start
+        for group in points.chunks(8) {
+            for start in std::iter::once(None).chain((0..tris.len()).map(Some)) {
+                for (p, (got, a)) in group.iter().zip(search(group, &tris, &boxes, start)) {
+                    assert_eq!(
+                        got,
+                        nearest_by_every_face(*p, &tris),
+                        "{p:?} from {start:?}"
+                    );
+                    asked += a;
+                    all += tris.len() as u64;
+                }
+            }
+        }
+        assert!(asked < all / 2, "asked {asked} of {all}");
+    }
+
+    /// Rung M.4a: a point the closest-point arithmetic cannot measure
+    /// (NaN) is never pruned to a different answer: the full loop's first
+    /// face.
+    #[test]
+    fn a_point_that_measures_nan_takes_the_first_face() {
+        let tris = [
+            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [0.0, 1.0, 1.0]],
+        ];
+        let boxes: Vec<(V, V)> = tris.iter().map(guard_box).collect();
+        let p = [f64::NAN, 0.0, 0.0];
+        for start in [None, Some(0), Some(1)] {
+            assert_eq!(search(&[p, [0.2, 0.2, 0.0]], &tris, &boxes, start)[0].0, 0);
+        }
+        assert_eq!(nearest_by_every_face(p, &tris), 0);
     }
 }
