@@ -73,7 +73,10 @@ vertical text; they go. In their place:
   the window's bottom edge. The player (the transport: play, step,
   speed, the track, the clock, the plot strip) sits to the right of
   them along the bottom, under the 3-D view only - the way VS Code's
-  terminal panel sits right of the side bar.
+  terminal panel sits right of the side bar. When the column opens or
+  closes, the player narrows or widens with it (it is a control strip,
+  not the view); the 3-D view above it still does not move (item 1).
+  This reading is the main session's; the owner may rule otherwise.
 - **A header container** across the top holds "Involve" and the
   version (commit on hover, as now).
 - **The axis triad** moves to the top right of the 3-D view.
