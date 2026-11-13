@@ -8,7 +8,7 @@ GOAL.md holds the plan and the record of every decision.
 
 ## Unreleased
 
-## 1.1.0 - the viewer batch (2026-11-12)
+## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 
 The viewer batch (GOAL.md, rungs N.0-N.7): the viewer made general,
 audited, fixed and finished. Every run's numbers are as 1.0.0's: no

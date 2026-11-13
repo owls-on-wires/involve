@@ -1,6 +1,6 @@
 # Involve - GOAL: the viewer batch, v1.1
 
-**Status: started 2026-11-11 by the owner** ("GOAL.md. Use dynamic
+**Status: done 2026-11-13, tag `involve-v1.1.0`** (design record, "done"). Started 2026-11-11 by the owner ("GOAL.md. Use dynamic
 workflows with Opus where appropriate. This can be tagged as involve
 v1.1"). This document is the authority for Involve. v1 is done (tag
 `involve-v1.0.0`; its GOAL.md, with every ruling and record, is in
@@ -110,7 +110,7 @@ outside this folder for it.
 
 | **N.5** | The UI audit: everything in the viewer exercised on the new examples; a report of bugs, usability and performance faults, and the necessary features that are missing (details below) | The report exists with its coverage table complete, every finding reproducible from what it records; the owner has ruled on each proposed feature **Passed 2026-11-12** (this record): 115 screenshots, ten scripts and their measurements in `out/next/audit/`; every row of the coverage table exercised but a real GPU, other browsers and desktop VS Code (none on this machine); 12 bugs (1 broken, 1 blocks a task), 20 usability findings (3 block a task), 7 performance findings (all on software WebGL, named), 5 features proposed, 1 struck by the checker and refiled; the checker reproduced 11 of 12 sampled claims, every broken and blocking finding among them, and added B-11, B-12, U-19; each proposal ruled in the record |
 | **N.6** | The audit acted on: every bug, usability and performance finding fixed or deferred by the owner; every approved feature built | Each finding closed with its test or its ruling; a second, independent pass over the coverage table finds nothing of severity "broken" or "blocks a task" **Passed 2026-11-12** (part 1 c242e0a, part 2 753ca78, a9f8bdf; the second pass, this record): every B, U, P and F row closed by its test or ruling (the tables of parts 1 and 2); a fresh agent repeated the coverage table on the binary at 9f7392d (nine examples as runs and scenes, the shipped five, the reference runs, three unreadable files, an empty root, 480 runs; keyboard, pointer, emulated touch, 360-2560 px, zoom 50-200 %, the VS Code webview, address, reload, Back, cold links, 2 Mbit/s, the server stopped mid-stream): B-1, B-2, U-1, U-4, U-6 and 14 others retried by their own steps, all closed; 0 broken, 0 blocks a task, 4 lesser findings for N.7; every minimum-list line there or ruled; on SwiftShader mk2 plays at 22.3 fps (20.3 before) and orbits at 22.9, r4 orbits at 8.3 (5.0), the examples at 60; ten open cycles: GPU geometries 13 throughout, JS heap 4.4 to 5.0 MB |
-| **N.7** | Polish: aesthetics and motion, settings (light and dark, font, the common parameters), the "Involve" title with the version at the top left (details below) | Each criterion of *N.7* below; the closing walk-through (below) passes **Passed 2026-11-12 but for the closing walk-through** (72dafc1, this record; the walk-through's round 1: its six must-fix items fixed, the rest fixed or left for the owner with reasons, record "the closing walk-through, round 1"): the title's version equal to `involve version`'s in a test; light and dark designed (`ui/src/theme.ts`), every e2e screenshot taken in both; loaded, slack and stored cords and the background measured at least 19.2 apart (CIEDE2000) as drawn in either theme, the legend's swatches at least 23.8; seventeen settings each seen to change, kept through a reload, reset one by one and all at once, and the app working with storage refused; axe-core: no serious or critical finding, both themes, 1400 and 360 px, settings open; Tab reaches every control; the camera's ease lands exactly on the view and delays no action, nothing animates under reduced motion; the VS Code webview in the editor's theme, light and dark; version 1.1.0; golden and the 150 `v_reference` responses unchanged; gate 1109 s |
+| **N.7** | Polish: aesthetics and motion, settings (light and dark, font, the common parameters), the "Involve" title with the version at the top left (details below) | Each criterion of *N.7* below; the closing walk-through (below) passes **Passed 2026-11-13**: the closing walk-through accepted, its sixth walk empty after five fix rounds (record, "done"); before that, **passed 2026-11-12 but for the closing walk-through** (72dafc1, this record; the walk-through's round 1: its six must-fix items fixed, the rest fixed or left for the owner with reasons, record "the closing walk-through, round 1"): the title's version equal to `involve version`'s in a test; light and dark designed (`ui/src/theme.ts`), every e2e screenshot taken in both; loaded, slack and stored cords and the background measured at least 19.2 apart (CIEDE2000) as drawn in either theme, the legend's swatches at least 23.8; seventeen settings each seen to change, kept through a reload, reset one by one and all at once, and the app working with storage refused; axe-core: no serious or critical finding, both themes, 1400 and 360 px, settings open; Tab reaches every control; the camera's ease lands exactly on the view and delays no action, nothing animates under reduced motion; the VS Code webview in the editor's theme, light and dark; version 1.1.0; golden and the 150 `v_reference` responses unchanged; gate 1109 s |
 
 Order: N.5-N.7 come last and in that order, after N.0-N.4: the audit
 looks at the viewer as those rungs leave it, on the examples N.0 made.
@@ -2595,3 +2595,71 @@ not touched), and passed run again (`g2/vitest2.log`: 39.5 ms, "Tests
 261 passed (261)"). Gate 1655 s (679 s of the first run's steps and 976
 s of the tail's). The version stays 1.1.0 (CHANGELOG's 1.1.0 section
 gains these fixes); the tag is the owner's.
+
+### 2026-11-13 - done: the closing walk-through accepted; tag `involve-v1.1.0`
+
+**Who.** The session that ran rounds 1-4 stopped after walk 5 (not
+empty) with its workflow's rounds spent. The owner handed the rest to
+the main session ("take over, fix them and tag it"), which ran round 5
+(above) and walk 6 in one workflow, an Opus builder, an independent
+Opus verifier and a fresh stranger.
+
+**Walk 6: empty.** The stranger, with the READMEs only, read every
+example's claim in the viewer (tackle 100.01 against 50.006 mm; capstan
+A 0, B -12.8, C -251 mm and its tension ratios; the counterweight's
+buffer 1.54 N and top stops 770 mN; the arm's 60.49 / -29.83 deg; the
+carriage's 119.98 mm; the winch's 243 mm and its turns; the faults'
+events; the shipped five), saw round 5's fixes in place, and used
+every part of the viewer, all 17 settings, both themes, 360 and 1920
+px, emulated touch, reduced motion, the keyboard alone, Back, reload
+and bad addresses. Nothing must be fixed. Its full result is
+`out/next/walk6-result.json` (scratch), screenshots `out/next/walk-6/`.
+
+**Accepted, by the main session in the owner's place, as the owner
+asked; left for the next goal** (walk 6's nits, none broken or
+blocking):
+
+1. A mistyped page path (`/nosuchpage`) shows the server's raw JSON 404,
+   not a page with a link back to the viewer.
+2. At 360 px the open Files panel scrolls with no "more below" cue (the
+   other panels have one).
+3. The section's default-axis note on the mast says its slides "do not
+   share one axis" though its stages slide in parallel; on the mast the
+   default cut faces away from the home view (Flip shows it).
+4. The tackle's mesh-detail menu offers a level 0.8 % smaller than full.
+5. The clock's decimals follow the frame step, so "t = 0.0000 s /
+   4.4000 s" on the arm: correct, odd-looking trailing zeros.
+6. The capstan example's README says the extra turn on the post is not
+   drawn; the viewer draws whole turns. The README is wrong
+   (involve-examples' wording).
+7. Settings > Up "+Y" on a Z-up scene gives a useless picture (as
+   asked).
+8. A "+" press zooms a long way with the 3-D view focused.
+9. Recorded in earlier rounds and still so: the shipped faults scene
+   is small with no event marked in 3-D; an event row breaks after
+   "segment 0,"; the mesh-detail select clipped at 130 % text; the
+   tackle's and hoist's tension sawtooth (the run's data).
+
+With the deferred lines of the minimum list (the "N.5 passed" entry:
+a ruler, a loop switch, two times side by side, image and table out,
+an event's place marked in 3-D, orthographic) and N.3's open items
+(an unwrapped wrap drawn straight; a via's fillet shorter than the
+solver's length), these are the next goal's candidates.
+
+**The stop condition, clause by clause.** N.0-N.7 passed, each with
+its record entry (the ladder above); the closing walk-through's report
+accepted (here); the version that carries them, 1.1.0, tagged:
+`involve-v1.1.0` on the commit that adds this entry (local, not
+pushed, lightweight as `involve-v0.2.0` and `involve-v1.0.0` are).
+
+**`involve-v1.0.0` stays at 14d86dd** (owner asked that it be checked).
+That is where V.9 put it: the commit the v1 release was built from,
+twice to the byte, whose binary names `14d86ddcf6ab` in `involve
+version`. Between it and this batch's start (caa10c4) `involve/`
+changed only in words: 76ebf62 (README and examples/README nits after
+the tag), the GOAL.md rename and a runtimes.csv line; no source. Moving
+the tag would change the release's commit stamp and void its recorded
+checksums for no change in the program, so it stays.
+
+**The release** (`tools/release.sh involve-v1.1.0`, run twice into
+separate folders after tagging) is recorded in the entry that follows.
