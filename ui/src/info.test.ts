@@ -6,7 +6,7 @@ describe("the info panel's lines (B-9)", () => {
     expect(bodiesLine(5, 5, 7922, 0)).toBe("Bodies: 5 (7,922 faces drawn)");
     expect(bodiesLine(5, 0, 0, 0)).toBe("Bodies: 5 (0 of 5 shown, 0 faces drawn)");
     expect(bodiesLine(5, 2, 100, 1)).toBe("Bodies: 5 (2 of 5 shown, 100 faces drawn, 1 mesh loading)");
-    expect(cablesLine(3, 3, 15)).toBe("Cables: 3 (15 points)");
+    expect(cablesLine(3, 3, 15)).toBe("Cables: 3 (15 points drawn)");
     expect(cablesLine(3, 0, 0)).toBe("Cables: 3 (0 of 3 shown)");
   });
 });

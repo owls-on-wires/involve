@@ -83,7 +83,7 @@ export function quantityOptions(bodies: JointBody[], cables: { name: string }[],
   };
   const F = forceUnitName();
   const torque = F === "lbf" ? "lbf in" : "N m";
-  cables.forEach((c, j) => add({ kind: "tension", cable: j }, `${c.name}: tension (most along it), ${F}`));
+  cables.forEach((c, j) => add({ kind: "tension", cable: j }, `${c.name}: tension, the largest along it, ${F}`));
   bodies.forEach((b, i) => {
     if (!hasJoint(b.kind)) return;
     const lin = isLinear(b.kind);
@@ -341,4 +341,62 @@ export function overloadLimit(c: { break_load: number | null; safety_factor: num
   if (c.break_load === null || !(c.break_load > 0)) return null;
   const f = c.safety_factor !== null && c.safety_factor > 0 ? c.safety_factor : 1;
   return c.break_load / f;
+}
+
+// ---- the limit's label (rung M.3, item 4) ------------------------------------
+
+/** Where the limit's label sits on its line: at the strip's right or left
+ *  end, above the line or below it. */
+export interface LabelPlace {
+  side: "right" | "left";
+  above: boolean;
+  /** How many of the trace's segments cross the label's box there (0:
+   *  clear). */
+  crossings: number;
+}
+
+/** Where the limit's label reads clear of the trace (walk 6: on the faults
+ *  run the tension spiked through "limit 11.1 N" at the strip's right,
+ *  where the label always sat).  `shown` the values drawn, `range` the
+ *  strip's, `limit` the line's value; `w` and `h` the label's width and
+ *  height as fractions of the strip's drawing (0 to 1).  The places are
+ *  tried in order - right above, right below, left above, left below - and
+ *  the first the trace does not cross is taken, else the one it crosses
+ *  least (the first of those).  A segment crosses the box when it spans
+ *  the box's frames and its values' heights overlap the box's: a spike
+ *  between two frames is a segment, so a trace that jumps over the label
+ *  between two of its points still counts. */
+export function limitLabelPlace(shown: ArrayLike<number>, range: [number, number], limit: number, w: number, h: number): LabelPlace {
+  const n = shown.length;
+  const ly = yOfValue(limit, range, 1);
+  const order: { side: "right" | "left"; above: boolean }[] = [
+    { side: "right", above: true },
+    { side: "right", above: false },
+    { side: "left", above: true },
+    { side: "left", above: false },
+  ];
+  const width = Math.min(Math.max(w, 0), 1);
+  let best: LabelPlace | null = null;
+  for (const o of order) {
+    const x0 = o.side === "right" ? 1 - width : 0;
+    const x1 = o.side === "right" ? 1 : width;
+    const y0 = o.above ? ly - h : ly;
+    const y1 = o.above ? ly : ly + h;
+    let crossings = 0;
+    for (let i = 0; i + 1 < n; i++) {
+      const a = shown[i] as number;
+      const b = shown[i + 1] as number;
+      if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+      const xa = xOfFrame(i, n, 1);
+      const xb = xOfFrame(i + 1, n, 1);
+      if (xb < x0 || xa > x1) continue;
+      const ya = yOfValue(a, range, 1);
+      const yb = yOfValue(b, range, 1);
+      if (Math.max(ya, yb) < y0 || Math.min(ya, yb) > y1) continue;
+      crossings++;
+    }
+    if (crossings === 0) return { ...o, crossings };
+    if (best === null || crossings < best.crossings) best = { ...o, crossings };
+  }
+  return best ?? { side: "right", above: true, crossings: 0 };
 }

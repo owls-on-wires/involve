@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { STANDARD_UNITS, fmtCell, fmtDuration, fmtForce, fmtLength, fmtLengthNumber, fmtNumber, fmtTime, fmtTorque, setUnits, units, type Units } from "./units";
+import { STANDARD_UNITS, SMALL_FIXED, clockTime, fmtCell, fmtDuration, fmtForce, fmtLength, fmtLengthNumber, fmtNumber, fmtTime, fmtTorque, setUnits, units, type Units } from "./units";
 import { formatNewtons } from "./tension";
 import { fmtMm } from "./section";
 import { gridText } from "./info";
@@ -74,3 +74,33 @@ describe("a unit or digits chosen", () => {
     expect(fmtForce(1, U({ forceDigits: -9 }))).toBe("1 N");
   });
 });
+
+describe("rung M.3: small numbers and the clock", () => {
+  it("writes a number under a thousandth as a plain decimal of four figures", () => {
+    expect(fmtNumber(-3.785e-4)).toBe("-0.0003785");
+    expect(fmtNumber(9.99996e-4)).toBe("0.001000");
+    expect(fmtNumber(1.234567e-6)).toBe("0.000001235");
+    expect(fmtNumber(1e-6)).toBe("0.000001000");
+    expect(fmtNumber(9.9e-7)).toBe("9.900e-7");
+    expect(fmtNumber(0.00012, 1)).toBe("0.00012000");
+    expect(SMALL_FIXED).toBe(1e-6);
+    for (const v of [3.785e-4, 1.5e-5, 2.2e-6, -7.77e-4]) expect(fmtNumber(v)).not.toMatch(/e/);
+  });
+  it("drops a time's trailing zeros on the clock and keeps its width", () => {
+    const u = U({});
+    // the arm: 1761 frames over 4.4 s, 2.5 ms apart (walk 6)
+    const step = 0.0025;
+    expect(clockTime(0, 4.4, u, step)).toBe("0 s\u2007\u2007\u2007\u2007\u2008");
+    expect(clockTime(4.4, 4.4, u, step, true)).toBe("4.4 s");
+    expect(clockTime(1.2375, 4.4, u, step)).toBe("1.2375 s");
+    expect(clockTime(1.25, 4.4, u, step)).toBe("1.25 s\u2007\u2007");
+    // every time takes the same room in tabular figures: the padding is
+    // what was dropped
+    const width = (s: string): number => s.replace(/\u2008/g, ".").replace(/\u2007/g, "0").length;
+    for (const t of [0, 0.0025, 0.1, 1.25, 4.4]) expect(width(clockTime(t, 4.4, u, step))).toBe(width(fmtTime(t, 4.4, u, step)));
+    // a step that needs no decimals: the time as fmtTime gives it
+    expect(clockTime(0.25, 0.2, u, 0.005)).toBe("250 ms");
+    expect(clockTime(1.55, 3.09, u, 0.01, true)).toBe("1.55 s");
+  });
+});
+

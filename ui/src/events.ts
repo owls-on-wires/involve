@@ -117,3 +117,22 @@ export function eventHint(count: number): string | null {
   if (!(count > 0)) return null;
   return `${count} ${count === 1 ? "event" : "events"}: choose one in the Events list or on the track to go to its frame`;
 }
+
+/** A value's words longer than this many characters are put last in an
+ *  event's row (`rowValues`). */
+export const ROW_LONG_CHARS = 24;
+
+/** An event's values in words in the order its row lays them (rung M.3;
+ *  rounds 3 and 5 and walk 6: the faults run's route_through_body row
+ *  read "segment 0," alone on its line, then "depth over 4 cord radii
+ *  (deep inside the part)," on the next and "clearance 0.250 mm" on a
+ *  third).  Each value is kept whole on its line (round 2), so a value
+ *  longer than what is left of a line goes to the next and leaves a short
+ *  one stranded before it.  The short values come first, in the file's
+ *  order, and the long ones after them, so the short ones share the first
+ *  line and a long one starts a line of its own.  The title and the line
+ *  under the track keep the file's order (`eventValues`). */
+export function rowValues(values: Record<string, number | string | boolean | null>): string[] {
+  const words = Object.entries(values).map(([k, v]) => eventValueWords(k, v));
+  return [...words.filter((w) => w.length <= ROW_LONG_CHARS), ...words.filter((w) => w.length > ROW_LONG_CHARS)];
+}

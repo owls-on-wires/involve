@@ -369,7 +369,20 @@ test("B-8, U-11: a detail level that does not come keeps what is drawn, says so,
   const p = await Page.make(browser);
   try {
     // on tackle, whose levels the menu offers are the full one and the
-    // coarsest ("2"); relay's are alike, so its menu offers one (round 3)
+    // coarsest ("2"); relay's are alike, so its menu offers one (round 3).
+    // Since rung M.3 a level within a tenth of the faces of a finer one is
+    // not offered (walk 6: the tackle's coarsest is 0.8 % under full), so
+    // the summary is answered with a display level of 10,000 faces a body
+    // (the server's is 50,000): then the coarsest (1,000 a body, 5,000 in
+    // all against 12,536) is a level, the middle one (11,432) is not, and
+    // the menu is again "0" and "2".  Only the summary's number is changed;
+    // the meshes are the server's, decimated to the caps asked for.
+    await p.page.route("**/api/run?*", async (r) => {
+      const res = await r.fetch();
+      const doc = await res.json();
+      for (const b of doc.bodies) if (b.mesh && b.mesh.url) b.mesh.display_faces = 10000;
+      await r.fulfill({ response: res, json: doc });
+    });
     await p.open(TACKLE, 0);
     expect(await p.page.evaluate("[...document.querySelector('#detail').options].map((o) => o.value)")).toEqual(["0", "2"]);
     const faces0: number = (await p.page.evaluate("window.__involve.viewer.bodies.reduce((a, b) => a + b.faces, 0)"));

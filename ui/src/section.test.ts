@@ -223,6 +223,19 @@ group("the references offered and the default", () => {
   it("parallel slides on different lines, or slides on different axes: world up, and says why", () => {
     const parallel = [...coaxial.slice(0, 2), { ...coaxial[2]!, position: [0.1, 0, 0.2] as V3 }];
     expect(defaultReference(parallel, [0, 0, 1]).reference).toEqual({ kind: "world", axis: 2 });
+    // rung M.3 (walk 6, the mast): parallel side by side is said so, not
+    // "do not share one axis"
+    expect(defaultReference(parallel, [0, 0, 1]).reason).toBe("world Z (up), the direction both sliding bodies share (side by side, not on one line)");
+    // along a world axis that is not up: that axis
+    const level = parallel.map((b) => (b.kind === "slide" ? { ...b, axis: [1, 0, 0] as V3 } : b));
+    const lv = defaultReference(level, [0, 0, 1]);
+    expect(lv.reference).toEqual({ kind: "world", axis: 0 });
+    expect(lv.reason).toBe("world X, the direction both sliding bodies share (side by side, not on one line)");
+    // along no world axis: the first slide's own axis, said so
+    const skew = parallel.map((b) => (b.kind === "slide" ? { ...b, axis: [1, 1, 0] as V3 } : b));
+    const sk = defaultReference(skew, [0, 0, 1]);
+    expect(sk.reference).toEqual({ kind: "body", body: 1 });
+    expect(sk.reason).toBe("B's axis, parallel to both sliding bodies' (side by side, not on one line)");
     const crossed = [...coaxial.slice(0, 2), { ...coaxial[2]!, axis: [1, 0, 0] as V3 }];
     const d = defaultReference(crossed, [0, 0, 1]);
     expect(d.reference).toEqual({ kind: "world", axis: 2 });

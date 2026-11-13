@@ -94,3 +94,50 @@ export function clickChooses(winner: "cord" | "body" | null, cord: CordDepth | n
   if (winner === "cord" && cord?.drum !== undefined && cord.drum !== null) return cord.drum;
   return null;
 }
+
+// ---- overlapping turns (rung M.3) ---------------------------------------------
+//
+// The shipped capstan's 1.5-turn wraps (rounds 1 and 6 of the closing
+// walk-through, item 3 of the work list): a wrap's coils lie side by side
+// on the post, a cord's width apart, and seen from most angles they cover
+// each other on screen.  The pick took the segment whose centre line was
+// nearest the pointer on screen, so moving the pointer a pixel across the
+// coils read one coil's tension, then the coil behind it, then the first
+// again: the tooltip jumped between values with nothing drawn changing.
+// What the pointer is on is what is drawn there, and where tubes overlap
+// that is the one in front.  So among the segments the pointer is on as
+// drawn (within a segment's drawn radius on screen of its centre line),
+// the pick takes the one nearest the eye; only where the pointer is on
+// none of them (a cord thinner than the pick's reach, HOVER_PIXELS, is
+// found from beside it) does the nearest on screen win, as before.  The
+// tooltip says when it chose among several ("the front one of 2 under the
+// pointer").
+
+/** A drawn segment within the pick's reach: the pointer's distance from
+ *  its centre line and its drawn radius there, in screen pixels, and the
+ *  depth of its nearest point along the view direction. */
+export interface SegmentReach {
+  offPx: number;
+  radiusPx: number;
+  depth: number;
+}
+
+/** Half a pixel: a pointer on a tube's edge pixel is on the tube. */
+export const ON_TUBE_SLACK_PX = 0.5;
+
+/** The segment the pointer takes among those within reach (an index into
+ *  `c`, -1 for none) and how many it is on as drawn: the nearest the eye
+ *  of those it is on, else the nearest on screen. */
+export function chooseSegment(c: readonly SegmentReach[]): { index: number; under: number } {
+  let front = -1;
+  let under = 0;
+  let near = -1;
+  c.forEach((s, i) => {
+    if (near < 0 || s.offPx < c[near]!.offPx) near = i;
+    if (s.offPx <= s.radiusPx + ON_TUBE_SLACK_PX) {
+      under++;
+      if (front < 0 || s.depth < c[front]!.depth) front = i;
+    }
+  });
+  return { index: front >= 0 ? front : near, under };
+}

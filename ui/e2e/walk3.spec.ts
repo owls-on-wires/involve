@@ -192,7 +192,9 @@ test("2: the detail menu offers only levels that draw differently, each named by
   const p = await Page.make(browser);
   try {
     const seen: string[] = [];
-    for (const [name, count] of [["relay", 1], ["tackle", 2]] as const) {
+    // the tackle offered two until rung M.3, the second 0.8 % under full
+    // (walk 6): near-alike levels are not offered now (info.ts, ALIKE_FRACTION)
+    for (const [name, count] of [["relay", 1], ["tackle", 1]] as const) {
       await p.open(name);
       const labels: string[] = await p.ev("[...document.querySelector('#detail').options].map((o) => o.textContent)");
       seen.push(`${name}: ${labels.join(" / ")}`);

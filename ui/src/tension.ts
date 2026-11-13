@@ -89,20 +89,29 @@ export class TensionScale {
     return out;
   }
 
-  /** The legend's labelled ticks: n evenly spaced values from the slack
-   *  threshold to the peak, each with its label in newtons. */
+  /** The legend's labelled ticks: n evenly spaced values from 0 to the
+   *  peak, each with its label in newtons.  From 0, not from the slack
+   *  threshold (rung M.3; rounds 3 and 4 of the closing walk-through: the
+   *  scale's low end read "17.8 mN" on a run whose peak is 17.8 N, a
+   *  number nobody could place).  The ramp starts at the threshold, a
+   *  thousandth of the bar's width from its end, so the colours are where
+   *  they were; below it the bar is the slack colour (`cssGradient`), and
+   *  the legend's slack line says the threshold in words. */
   ticks(n = 5): { value: number; label: string }[] {
     const out: { value: number; label: string }[] = [];
     for (let k = 0; k < n; k++) {
-      const v = this.slack + ((this.max - this.slack) * k) / (n - 1);
+      const v = (this.max * k) / (n - 1);
       out.push({ value: v, label: formatNewtons(v) });
     }
     return out;
   }
 
-  /** A CSS gradient of the loaded ramp, for the legend bar. */
+  /** A CSS gradient of the legend bar from 0 to the peak: the slack
+   *  colour up to the threshold, then the loaded ramp. */
   cssGradient(): string {
-    return `linear-gradient(to right, ${this.ramp.join(", ")})`;
+    const at = (100 * this.slack) / this.max;
+    const ramp = this.ramp.map((c, k) => `${c} ${(at + ((100 - at) * k) / Math.max(this.ramp.length - 1, 1)).toFixed(3)}%`);
+    return `linear-gradient(to right, ${this.slackColour} 0%, ${this.slackColour} ${at.toFixed(3)}%, ${ramp.join(", ")})`;
   }
 }
 

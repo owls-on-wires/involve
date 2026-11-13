@@ -13,10 +13,14 @@ export function bodiesLine(total: number, shown: number, faces: number, loading:
   return `Bodies: ${total} (${vis}${faces.toLocaleString("en-US")} faces drawn${load})`;
 }
 
-/** The cables' line: how many, how many shown, the points of those shown. */
+/** The cables' line: how many, how many shown, the points drawn of those
+ *  shown.  The points are the drawn line's (rope.ts: a wrap's arc, a
+ *  drum's turns, a fillet), not the trajectory's (N.3's open item, rung
+ *  M.3: "Cables: 9 (108 points)" counted the polyline the frames carry,
+ *  which on a tendon run is not what is drawn). */
 export function cablesLine(total: number, shown: number, points: number): string {
   const vis = shown < total ? `${shown} of ${total} shown` : "";
-  const pts = points ? `${points.toLocaleString("en-US")} points` : "";
+  const pts = points ? `${points.toLocaleString("en-US")} points drawn` : "";
   const inner = [vis, pts].filter((s) => s).join(", ");
   return `Cables: ${total}${inner ? ` (${inner})` : ""}`;
 }
@@ -40,30 +44,43 @@ export function levelFaces(meshFaces: readonly number[], display: number | null,
   return fractions.map((f) => (display === null ? null : facesAt(meshFaces, Math.round(display * f))));
 }
 
+/** A level is offered only when it draws at most this fraction of the
+ *  faces of the finer level offered before it (rung M.3; walk 6: the
+ *  tackle's menu offered a level 0.8 % smaller than full, a choice that
+ *  changes nothing anyone could see or wait less for).  A tenth fewer
+ *  faces is the least saving worth a line in the menu; the levels a run
+ *  has (a cap of 100 %, 40 % and 10 % of the server's level a body) differ
+ *  by far more wherever the caps bite. */
+export const ALIKE_FRACTION = 0.9;
+
 /** The levels the menu offers: each that draws fewer faces than the
- *  finer ones before it (the closing walk-through, round 3, item 2: on a
- *  run whose meshes are all under the caps the menu said "5,764 faces
- *  (full) / 5,764 faces / 5,764 faces", and choosing a coarser one
- *  changed nothing).  Level 0, the full one, is always offered.  The faces
- *  never grow as the cap falls (`facesAt`), so one level alike with the
- *  level before it is alike with every finer one. */
+ *  finer ones before it by more than a tenth (`ALIKE_FRACTION`; the
+ *  closing walk-through, round 3, item 2: on a run whose meshes are all
+ *  under the caps the menu said "5,764 faces (full) / 5,764 faces / 5,764
+ *  faces", and choosing a coarser one changed nothing).  Level 0, the full
+ *  one, is always offered.  The faces never grow as the cap falls
+ *  (`facesAt`). */
 export function offeredLevels(faces: readonly (number | null)[]): number[] {
   const out: number[] = [];
   faces.forEach((n, i) => {
-    if (i === 0 || (n !== null && n !== faces[out[out.length - 1]!])) out.push(i);
+    const finer = faces[out[out.length - 1]!];
+    if (i === 0 || (n !== null && finer !== null && finer !== undefined && n <= finer * ALIKE_FRACTION)) out.push(i);
   });
   return out;
 }
 
-/** The offered level the menu shows for `level`: the finest that draws
- *  what it draws (itself when it is offered).  A level asked for (by the
- *  settings' default) that draws what a finer one does is shown as that
- *  one, so the menu never stands on a choice it does not list. */
+/** The offered level the menu shows for `level`, and the level drawn for
+ *  it: the coarsest offered level no coarser than it (itself when it is
+ *  offered).  A level asked for (by the settings' default) that draws
+ *  what a finer one does, or nearly (`offeredLevels`), is shown and drawn
+ *  as that one, so the menu never stands on a choice it does not list and
+ *  the faces it names are the faces drawn. */
 export function shownLevel(faces: readonly (number | null)[], level: number): number {
   const i = Math.min(Math.max(Math.round(level), 0), Math.max(faces.length - 1, 0));
-  const want = faces[i];
-  if (want === null || want === undefined) return 0;
-  return faces.findIndex((n) => n === want);
+  if (faces[i] === null || faces[i] === undefined) return 0;
+  let shown = 0;
+  for (const k of offeredLevels(faces)) if (k <= i) shown = k;
+  return shown;
 }
 
 /** A mesh detail level as the menu names it: short enough not to be cut

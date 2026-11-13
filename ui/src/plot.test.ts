@@ -26,7 +26,7 @@ describe("quantityOptions (F-2)", () => {
     const o = quantityOptions(bodies, [{ name: "rope" }], null);
     expect(o.map((x) => x.key)).toEqual(["tension:0", "coordinate:1", "speed:1", "coordinate:2", "speed:2"]);
     expect(o.map((x) => x.label)).toEqual([
-      "rope: tension (most along it), N", "Car: travel, mm", "Car: speed, mm/s", "Arm: angle, deg", "Arm: speed, deg/s",
+      "rope: tension, the largest along it, N", "Car: travel, mm", "Car: speed, mm/s", "Arm: angle, deg", "Arm: speed, deg/s",
     ]);
   });
   it("adds the driven bodies' drives and the stops when the run's joints are known", () => {

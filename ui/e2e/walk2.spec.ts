@@ -232,11 +232,13 @@ test("2: at the largest text with monospaced figures every name in the file tree
     await p.open("faults");
     await p.ev("window.__involve.setSetting('textSize', '130')");
     await p.ev("window.__involve.setSetting('numbers', 'mono')");
-    // every folder opened, as the walk-through had them
+    // every folder opened, as the walk-through had them, by its chevron:
+    // since M.3 an example's folder is itself an item (its run, the
+    // scenes its parts: tree.ts group), which a click on its name opens
     for (let k = 0; k < 20; k++) {
       const shut = p.page.locator('#tree .tree-row[aria-expanded="false"]').first();
       if ((await shut.count()) === 0) break;
-      await shut.click();
+      await shut.locator(".tree-chev").click();
     }
     await p.page.waitForTimeout(300);
     const rows = await p.ev<{ name: string; whole: boolean; meta: string }[]>(`[...document.querySelectorAll("#tree .tree-row")].map((r) => {

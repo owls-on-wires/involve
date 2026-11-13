@@ -64,6 +64,7 @@ listed.
 | `GET /api/status` | the server's bounds and load (rung V.5; not cached): `{involve, commit, protocol, requests: {in_flight, answer_s}, mesh_cache: {entries, bytes, limit, disk, corrupt_removed}, decimation: {jobs, running, faces, faces_limit, waiting, queue, wait_s, timeout_s, refused}, limits: {...}}` - an addition within protocol 1; `involve` is the binary's version and `commit` the commit it was built from (rung N.7; `unknown` when the build had none), as `involve version` prints them: the app's title shows both |
 | `GET /api/docs` | the generated OpenAPI page |
 | `GET /` | the web app (`ui/dist`, compiled into the binary), or a placeholder if it is not built |
+| any other path | 404. Under `/api` (`/api`, `/api/...`) the API's answer, `{"detail":"Not Found"}` as JSON, as always; anywhere else (rung M.3) a page for a person, `text/html; charset=utf-8`, `cache-control: no-cache`, naming the path asked for (escaped) with a link back to the viewer at `/` (`<a id="home" href="/">`) - until then a mistyped address showed the API's raw JSON |
 
 ### The run list and the file tree (`/api/runs`, rung N.2)
 

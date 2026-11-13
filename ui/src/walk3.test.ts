@@ -55,13 +55,13 @@ describe("the plot in the units now in force (item 1)", () => {
     const meta = { dofs: [{ body: "Car", driven: true }], stops: [{ name: "Frame.buffer|Car.floor" }] } as never;
     const before = quantityOptions(bodies, [{ name: "rope" }], meta);
     expect(before.map((o) => o.label)).toContain("Car: travel, mm");
-    expect(before.map((o) => o.label)).toContain("rope: tension (most along it), N");
+    expect(before.map((o) => o.label)).toContain("rope: tension, the largest along it, N");
     setUnits({ ...STANDARD_UNITS, length: "in", force: "lbf" });
     const after = quantityOptions(bodies, [{ name: "rope" }], meta);
     // the same choices (the plot stays on its quantity), other words
     expect(after.map((o) => o.key)).toEqual(before.map((o) => o.key));
     expect(after.map((o) => o.label)).toContain("Car: travel, in");
-    expect(after.map((o) => o.label)).toContain("rope: tension (most along it), lbf");
+    expect(after.map((o) => o.label)).toContain("rope: tension, the largest along it, lbf");
     expect(after.map((o) => o.label)).toContain("stop Frame.buffer|Car.floor: force, lbf");
     expect(menuKey(after)).not.toBe(menuKey(before));
     expect(menuKey(quantityOptions(bodies, [{ name: "rope" }], meta))).toBe(menuKey(after));
@@ -81,7 +81,11 @@ describe("the detail menu offers only levels that differ (item 2)", () => {
     expect(offeredLevels(r)).toEqual([0]);
     const t = levelFaces(tackle, 50000, F);
     expect(t).toEqual([12536, 12536, 12432]);
-    expect(offeredLevels(t)).toEqual([0, 2]);
+    // rung M.3 (walk 6): 12,432 is 0.8 % under full, near-alike, not offered
+    // (it was [0, 2] until then)
+    expect(offeredLevels(t)).toEqual([0]);
+    expect(offeredLevels([10000, 9001, 9000])).toEqual([0, 2]);
+    expect(offeredLevels([10000, 9000, 8200])).toEqual([0, 1]);
     const b = levelFaces(big, 50000, F);
     expect(b).toEqual([80000, 40000, 10000]);
     expect(offeredLevels(b)).toEqual([0, 1, 2]);
@@ -95,11 +99,14 @@ describe("the detail menu offers only levels that differ (item 2)", () => {
     const r = levelFaces(relay, 50000, F);
     expect([0, 1, 2].map((l) => shownLevel(r, l))).toEqual([0, 0, 0]);
     const t = levelFaces(tackle, 50000, F);
-    expect([0, 1, 2].map((l) => shownLevel(t, l))).toEqual([0, 0, 2]);
+    // near-alike (rung M.3): drawn and shown as full ([0, 0, 2] until then)
+    expect([0, 1, 2].map((l) => shownLevel(t, l))).toEqual([0, 0, 0]);
+    expect([0, 1, 2].map((l) => shownLevel([10000, 9001, 9000], l))).toEqual([0, 0, 2]);
     const b = levelFaces(big, 50000, F);
     expect([0, 1, 2].map((l) => shownLevel(b, l))).toEqual([0, 1, 2]);
     // out of range or a run with no decimated mesh: the full level
-    expect(shownLevel(t, 7)).toBe(2);
+    expect(shownLevel(t, 7)).toBe(0);
+    expect(shownLevel(b, 7)).toBe(2);
     expect(shownLevel(t, -1)).toBe(0);
     const none = levelFaces([], null, F);
     expect(none).toEqual([null, null, null]);

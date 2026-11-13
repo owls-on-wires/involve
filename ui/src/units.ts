@@ -121,6 +121,12 @@ export function fmtCell(m: number, u: Units = current): string {
   return x.toPrecision(sig(3 + u.lengthDigits));
 }
 
+/** The least magnitude `fmtNumber` writes as a plain decimal: a
+ *  millionth (0.000001234 reads so; a length in metres that small is a
+ *  thousandth of a millimetre, and the solver's residue under it is read
+ *  as 0 by `quiet` before it gets here). */
+export const SMALL_FIXED = 1e-6;
+
 /** A number of the read-out and the plot (a travel, an angle, a speed):
  *  about five significant figures, at least one decimal, so a joint
  *  creeping by hundredths of a mm still reads and a stage at 1300 mm reads
@@ -129,7 +135,19 @@ export function fmtNumber(v: number, digits = 0): string {
   if (!Number.isFinite(v)) return "-";
   const a = Math.abs(v);
   if (a === 0) return "0";
-  if (a >= 1e6 || a < 1e-3) return v.toExponential(clampDigits(3 + digits));
+  if (a >= 1e6 || a < SMALL_FIXED) return v.toExponential(clampDigits(3 + digits));
+  // under a thousandth, as many decimals as give four significant figures
+  // (rung M.3; the closing walk-through, round 5: "-3.785e-4 m/s", a
+  // speed in metres read in exponent form where every other number of the
+  // read-out is a plain decimal).  Down to SMALL_FIXED; smaller than that
+  // a plain decimal is a row of zeros to count, and exponent form stays
+  if (a < 1e-3) {
+    const lead = -Math.floor(Math.log10(a)); // the first figure's decimal place
+    const t = v.toFixed(clampDigits(lead + 3 + digits));
+    // a rounding up to the next power of ten (0.00099996 to 0.0010000)
+    // keeps four figures, not five
+    return Math.abs(Number(t)) >= 10 ** (1 - lead) ? v.toFixed(clampDigits(lead + 2 + digits)) : t;
+  }
   const before = Math.floor(Math.log10(a)) + 1; // digits before the point
   const s = v.toFixed(clampDigits(Math.max(1, 5 - before) + digits));
   // a rounding that carries into another digit before the point keeps the
@@ -197,6 +215,28 @@ export function timeDecimals(span: number, step: number | null, u: Units = curre
 export function fmtTime(t: number, span: number, u: Units = current, step: number | null = null): string {
   const d = timeDecimals(span, step, u);
   return timeInMs(span, u) ? `${(t * 1000).toFixed(d)} ms` : `${t.toFixed(d)} s`;
+}
+
+/** The clock's time (rung M.3; walk 6: "t = 0.0000 s / 4.4000 s" on the
+ *  arm, whose frames are 2.5 ms apart).  The decimals are the frame
+ *  step's (`timeDecimals`), so neighbouring frames still read apart, but
+ *  the zeros a time ends in say nothing: they are dropped, and the clock
+ *  is padded back to its width with spaces as wide as what was dropped (a
+ *  figure space for a digit, a punctuation space for the point), so the
+ *  words after it do not move as the time plays ("t = 0 s" and
+ *  "t = 1.2375 s" take the same room).  `end`: the run's end, which
+ *  nothing follows, is not padded. */
+export function clockTime(t: number, span: number, u: Units = current, step: number | null = null, end = false): string {
+  const s = fmtTime(t, span, u, step);
+  const m = /^(-?\d+)(\.\d*?)(0*) (\S+)$/.exec(s);
+  if (!m) return s;
+  const [, whole, kept, zeros, unit] = m;
+  const point = kept === "." ? "." : "";
+  const shown = `${whole}${kept === "." ? "" : kept} ${unit}`;
+  if (end) return shown;
+  // U+2007 FIGURE SPACE is a digit's width in tabular figures, U+2008
+  // PUNCTUATION SPACE a point's
+  return `${shown}${"\u2007".repeat(zeros!.length)}${point ? "\u2008" : ""}`;
 }
 
 /** A run's frame step (s) when every frame lies on it from t0 (to a part

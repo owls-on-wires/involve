@@ -30,6 +30,9 @@
         <symbol id="i-bodies" viewBox="0 0 24 24"><path d="M12 2.8 20 7.3v9.4l-8 4.5-8-4.5V7.3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/><path d="M4 7.3 12 11.8l8-4.5M12 11.8v9.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/></symbol>
         <symbol id="i-view" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.5" fill="none"/></symbol>
         <symbol id="i-settings" viewBox="0 0 16 16"><path d="M6.9 1.5h2.2l.35 1.75 1.3.54 1.49-.99 1.56 1.56-.99 1.49.54 1.3 1.75.35v2.2l-1.75.35-.54 1.3.99 1.49-1.56 1.56-1.49-.99-1.3.54-.35 1.75H6.9l-.35-1.75-1.3-.54-1.49.99-1.56-1.56.99-1.49-.54-1.3L1.5 9.1V6.9l1.75-.35.54-1.3-.99-1.49 1.56-1.56 1.49.99 1.3-.54Z" stroke="currentColor" stroke-width="1" stroke-linejoin="round" fill="none"/><circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1" fill="none"/></symbol>
+        <symbol id="i-loop" viewBox="0 0 16 16"><path d="M3 7.2V6.5A2.5 2.5 0 0 1 5.5 4h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/><path d="m10.6 1.9 2.1 2.1-2.1 2.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M13 8.8v.7a2.5 2.5 0 0 1-2.5 2.5h-7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/><path d="m5.4 14.1-2.1-2.1 2.1-2.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+        <symbol id="i-pin" viewBox="0 0 16 16"><path d="M5.5 2h5l-.8 4.2 2.3 2.3v1H4v-1l2.3-2.3Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" fill="none"/><path d="M8 9.5V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></symbol>
+        <symbol id="i-export" viewBox="0 0 16 16"><path d="M8 2v8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/><path d="m4.8 7 3.2 3.2L11.2 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M2.8 11v1.7a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1V11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></symbol>
         <symbol id="i-collapse" viewBox="0 0 16 16"><rect x="4.5" y="4.5" width="9" height="9" rx="1" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M2.5 11V3.5a1 1 0 0 1 1-1H11M6.8 9h4.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" fill="none"/></symbol>
       </defs>
     </svg>
@@ -104,9 +107,31 @@
       </section>
 
       <section id="paneView" class="pane" aria-labelledby="controlsTitle" hidden>
-        <div class="pane-title"><h2 id="controlsTitle">View</h2></div>
+        <div class="pane-title">
+          <h2 id="controlsTitle">View</h2>
+          <div class="pane-actions">
+            <button id="exportToggle" class="action" aria-label="Export" aria-pressed="false" aria-controls="exportBox" title="Export: save the view as a picture (PNG) or the run's values as a table (CSV)"><svg class="icon" aria-hidden="true"><use href="#i-export"/></svg></button>
+          </div>
+        </div>
         <div id="controls" class="pane-scroll" role="region" aria-label="View controls">
           <div id="controlsBody">
+            <!-- Export (rung M.3): the 3-D view as a picture, the plotted
+                 quantity or every body's read-out as a table.  Shown from
+                 the title's action, so the View's other sections keep their
+                 height until it is asked for. -->
+            <div class="section" id="exportBox" hidden>
+              <h3 class="section-title"><button id="secExport" class="section-head" aria-expanded="true" aria-controls="exportBody"><svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Export</span></button></h3>
+              <div id="exportBody" class="section-body">
+                <div class="row"><label for="imageScale">picture</label><select id="imageScale" title="the picture's size: the 3-D view's own, or a multiple of it"></select></div>
+                <div class="row export-row">
+                  <label class="check-row" title="the panels over the view drawn into the picture too: the axes, the info card and read-out, the plot, the event's line"><input id="imagePanels" type="checkbox" /> with panels</label>
+                  <button id="saveImage" title="save the 3-D view as a PNG picture">Save PNG</button>
+                </div>
+                <div class="row"><label for="tableWhat">table</label><select id="tableWhat" title="what the table holds, a row a frame"><option value="plot">the plotted quantity</option><option value="readout">every body's read-out</option></select></div>
+                <div class="row export-row"><span id="tableNote" class="hint"></span><button id="saveTable" title="save the table as CSV, in the settings' units">Save CSV</button></div>
+                <div id="exportNote" class="hint" aria-live="polite"></div>
+              </div>
+            </div>
             <div class="section">
               <h3 class="section-title"><button id="secCamera" class="section-head" aria-expanded="true" aria-controls="cameraBody"><svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Camera</span></button></h3>
               <div id="cameraBody" class="section-body">
@@ -232,11 +257,13 @@
               <line id="plotLimit" x1="0" x2="1000" vector-effect="non-scaling-stroke" visibility="hidden"></line>
               <path id="plotLine" vector-effect="non-scaling-stroke"></path>
               <line id="plotCursor" y1="0" y2="100" vector-effect="non-scaling-stroke" visibility="hidden"></line>
+              <line id="plotPin" y1="0" y2="100" vector-effect="non-scaling-stroke" visibility="hidden"></line>
               <line id="plotHead" y1="0" y2="100" vector-effect="non-scaling-stroke"></line>
             </svg>
             <span id="plotHi" class="plot-label"></span><span id="plotLo" class="plot-label"></span><span id="plotLimitLabel" class="plot-label" hidden></span>
           </div>
           <div id="plotValue" aria-live="polite"></div>
+          <div id="plotCompare" hidden></div>
         </div>
         <!-- The events' line (the closing walk-through, round 5): held while
              the run has events, the hint until one is chosen. -->
@@ -259,6 +286,8 @@
           <button id="play" class="primary" aria-label="Play" title="play (Space)"><svg class="icon" aria-hidden="true"><use id="playIcon" href="#i-play"/></svg></button>
           <button id="fwd" aria-label="One frame forward" title="one frame forward (Right arrow; Shift: 10)"><svg class="icon" aria-hidden="true"><use href="#i-fwd"/></svg></button>
           <button id="last" aria-label="Last frame" title="last frame (End)"><svg class="icon" aria-hidden="true"><use href="#i-last"/></svg></button>
+          <button id="loop" class="toggle" aria-label="Loop" aria-pressed="false" title="loop: play from the start again at the end (L)"><svg class="icon" aria-hidden="true"><use href="#i-loop"/></svg></button>
+          <button id="pin" class="toggle" aria-label="Pin this frame" aria-pressed="false" title="pin this frame: its bodies stay drawn as a ghost, and the read-out and the plot give its values beside the frame shown (P)"><svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg></button>
         </div>
         <select id="speed" title="playback speed" aria-label="Playback speed"></select>
         <select id="plotQuantity" title="plot one quantity over the run, over the timeline" aria-label="Plot a quantity over the run"></select>
@@ -271,6 +300,7 @@
         <div id="loaded"></div>
         <div id="eventMarks"></div>
         <div id="wanthead" hidden></div>
+        <div id="pinhead" hidden></div>
         <div id="playhead"></div>
       </div>
     </div>

@@ -78,4 +78,17 @@ describe("the measures", () => {
     expect(rulerText(a, [[1, 0, 0], [0, 0, 0], [0, 1, 0]], mm, deg).reading).toBe("angle 90.0 deg");
     expect(rulerText(RULER_OFF, [], mm, deg)).toEqual({ reading: "", title: "", prompt: "" });
   });
+  it("an angle whose corner is on an end says it is undefined, not 'click a point' (M.3)", () => {
+    const mm = (m: number): string => `${(m * 1000).toFixed(2)} mm`;
+    const deg = (d: number): string => d.toFixed(1);
+    // three clicks on one frame (M.2's verifier): no line, no angle
+    const a = addPoint(addPoint(addPoint(setMode(RULER_OFF, "angle"), at(1, 0, 0)), at(1, 0, 0)), at(1, 0, 0));
+    const t = rulerText(a, [[1, 0, 0], [1, 0, 0], [1, 0, 0]], mm, deg);
+    expect(t.reading).toBe("angle undefined");
+    expect(t.prompt).toContain("its corner is on one of its ends");
+    expect(t.prompt).not.toContain("Click a point");
+    // one end on the corner alone
+    const b = addPoint(addPoint(addPoint(setMode(RULER_OFF, "angle"), at(0, 0, 0)), at(0, 0, 0)), at(0, 1, 0));
+    expect(rulerText(b, [[0, 0, 0], [0, 0, 0], [0, 1, 0]], mm, deg).reading).toBe("angle undefined");
+  });
 });

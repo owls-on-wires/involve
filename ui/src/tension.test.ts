@@ -45,12 +45,18 @@ describe("TensionScale", () => {
     }
   });
 
-  it("labels its ticks from the slack threshold to the peak", () => {
+  it("labels its ticks from 0 to the peak (rung M.3: the low end read the slack threshold)", () => {
     const t = s.ticks(5);
     expect(t.length).toBe(5);
-    expect(t[0]!.value).toBeCloseTo(s.slack);
+    expect(t[0]!.value).toBe(0);
+    expect(t[0]!.label).toBe("0 N");
+    expect(t[2]!.value).toBe(1.0);
     expect(t[4]!.value).toBe(2.0);
     expect(t[4]!.label).toBe("2.00 N");
+    // the bar: slack's colour to the threshold, then the ramp to its end
+    const g = s.cssGradient();
+    expect(g.startsWith(`linear-gradient(to right, ${SLACK_COLOUR} 0%, ${SLACK_COLOUR} 0.100%, ${LOAD_RAMP[0]} 0.100%`)).toBe(true);
+    expect(g.endsWith(`${LOAD_RAMP[LOAD_RAMP.length - 1]} 100.000%)`)).toBe(true);
   });
 
   it("stays finite for a run with no load at all", () => {

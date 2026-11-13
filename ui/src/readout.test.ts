@@ -118,7 +118,11 @@ describe("readout's words (F-1)", () => {
     expect(fmtNumber(1300.27)).toBe("1300.3");
     expect(fmtNumber(0)).toBe("0");
     expect(fmtNumber(NaN)).toBe("-");
-    expect(fmtNumber(2e-5)).toBe("2.000e-5");
+    // a plain decimal under a thousandth since M.3 (round 5: "-3.785e-4
+    // m/s"), four figures; exponent form only under a millionth
+    expect(fmtNumber(2e-5)).toBe("0.00002000");
+    expect(fmtNumber(-3.785e-4)).toBe("-0.0003785");
+    expect(fmtNumber(2e-7)).toBe("2.000e-7");
     expect(fmtDrive("slide", 2)).toBe("2.00 N");
     expect(fmtDrive("hinge", 0.0123)).toBe("12.3 mN m");
     expect(shownCoordinate("hinge", Math.PI)).toBeCloseTo(180, 12);

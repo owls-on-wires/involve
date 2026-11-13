@@ -68,6 +68,29 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   camera the user moved. A mesh that came on a retry after its load was
   framed is measured at the next Reset view. No output byte, golden
   digest or frozen viewer response moved.
+- **Playback, comparison and export** (rung M.3). A loop toggle in the
+  player (L): playback goes from the end to the start again. A pin (P):
+  the frame shown pinned, its bodies drawn as a ghost with the frame
+  shown, its place marked on the track and the plot, and the chosen
+  body's read-out and the plot giving both frames' values and the
+  difference. An Export action on the View's title: the 3-D view saved
+  as a PNG at the window's size or 2-4 times it, with or without the
+  panels over it; the plotted quantity or every body's read-out saved
+  as CSV over the run, the settings' units in its header, every value
+  the files' own in full. Item 4's smaller faults: the clock without
+  trailing zeros ("t = 0.5 s / 4.4 s"); no exponent form for lengths
+  under a thousandth; the legend's scale from 0 to "peak", its title one
+  line; the plot's limit label off the trace; an event's row no longer
+  cut, its short values first; "tension, the largest along it" and "the
+  largest along this cable now"; near-alike mesh levels not offered;
+  the card's count of points drawn; the section's default axis for
+  parallel slides; a wrap's front coil read under the pointer (and
+  said); an example's run and scenes one item in the tree; the ruler's
+  reading kept on screen; the standard views' buttons on one line and
+  the mesh detail menu's title naming the level. An address the server
+  does not have is now a page with a link back to the viewer (it was
+  the API's raw JSON; under `/api` the JSON 404 stands). No output byte,
+  golden digest or frozen viewer response moved.
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

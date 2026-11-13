@@ -155,6 +155,16 @@ export function rulerText(r: Ruler, at: readonly V3[], length: (m: number) => st
       prompt: "Click again to measure anew.",
     };
   }
+  // an angle whose corner lies on one of its ends (three clicks on one
+  // frame): no angle to read, and said so (M.2's verifier: the prompt
+  // indexed past its list and asked for "a point" again)
+  if (r.mode === "angle" && r.points.length === n) {
+    return {
+      reading: "angle undefined",
+      title: `at ${r.points[1]!.label}: a line with no length (the corner is on an end), so no angle`,
+      prompt: "The angle is undefined: its corner is on one of its ends. Click again to measure anew.",
+    };
+  }
   const k = r.points.length;
   const which = r.mode === "angle" ? ["the first line's end", "the angle's corner", "the second line's end"][k] : ["the first point", "the second point"][k];
   return { reading: "", title: "", prompt: `Click ${which ?? "a point"} in the view (it snaps to a body's frame or a cable's point within ${SNAP_PX} px, else to a body's surface).` };

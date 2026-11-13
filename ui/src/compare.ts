@@ -1,0 +1,74 @@
+// Two times side by side (GOAL.md, rung M.3): a frame pinned, its bodies
+// drawn as a ghost with the frame shown (viewer.ts), and the read-out and
+// the plot giving both values and their difference.  Pure: the words;
+// main.ts keeps the pinned frame and reads both frames' values.
+//
+// The difference is the frame shown minus the pinned one, signed ("+" on
+// a rise), in the unit of the values, so "travel: 412.0 mm now, 0.0 mm
+// pinned, +412.0 mm" reads as how far the body went from the pinned
+// moment to now.  A value not known at either frame (not loaded yet, or
+// not in the run's files) makes the difference "-".
+
+import { fmtDrive, fmtNumber, coordinateUnit, isLinear, type Readout, type ReadoutScales } from "./readout";
+import { fmtValue, type Quantity } from "./plot";
+import type { JointBody } from "./readout";
+import { formatNewtons } from "./tension";
+import { quiet } from "./units";
+
+/** A difference's words with its sign: "+" before a rise, the "-" a fall
+ *  has already, none for 0. */
+export function signed(words: string, v: number): string {
+  return v > 0 && !words.startsWith("+") ? `+${words}` : words;
+}
+
+/** Both values and the difference, worded by `fmt` (null: not known);
+ *  each value, and the difference, with the solver's residue read as 0
+ *  against `scale` as the read-out's own lines read it (units.ts `quiet`;
+ *  undefined: as it is). */
+function both(now: number | null, then: number | null, fmt: (v: number) => string, scale?: number): string {
+  const q = (v: number): number => (scale === undefined ? v : quiet(v, scale));
+  const w = (v: number | null): string => (v === null || !Number.isFinite(v) ? "-" : fmt(q(v)));
+  const d = now !== null && then !== null && Number.isFinite(now) && Number.isFinite(then) ? q(q(now) - q(then)) : null;
+  return `${w(now)} now, ${w(then)} pinned, difference ${d === null ? "-" : signed(fmt(d), d)}`;
+}
+
+/** The read-out's lines for the pinned frame against the frame shown:
+ *  a heading naming the pinned frame (`at`: "frame 120, t = 0.3 s"), then
+ *  the body's travel or angle, speed, drive and each stop's force, each
+ *  with both values and the difference, the residue read as 0 against
+ *  `scales` (the read-out's).  Empty for a body with nothing to compare
+ *  (no joint, no forces). */
+export function compareLines(b: JointBody, now: Readout, pinned: Readout, at: string, scales: ReadoutScales = {}): string[] {
+  const lines: string[] = [];
+  const unit = coordinateUnit(b.kind);
+  const num = (v: number): string => `${fmtNumber(v, b.kind)} ${unit}`;
+  if (now.coordinate !== null || pinned.coordinate !== null) lines.push(`${isLinear(b.kind) ? "travel" : "angle"}: ${both(now.coordinate, pinned.coordinate, num, scales.coordinate)}`);
+  if (now.speed !== null || pinned.speed !== null) lines.push(`speed: ${both(now.speed, pinned.speed, (v) => `${num(v)}/s`, scales.speed)}`);
+  if (now.drive !== null || pinned.drive !== null) lines.push(`drive: ${both(now.drive, pinned.drive, (v) => fmtDrive(b.kind, v), scales.drive)}`);
+  for (const s of now.stops) {
+    const p = pinned.stops.find((x) => x.name === s.name);
+    lines.push(`stop ${s.name}: ${both(s.force, p?.force ?? null, formatNewtons, scales.force)}`);
+  }
+  return lines.length ? [`pinned ${at}:`, ...lines] : [];
+}
+
+/** The plot's line under its strip with a frame pinned: the value at the
+ *  playhead (or the pointer), the pinned frame's and the difference. */
+export function plotCompare(q: Quantity, now: number | null, pinned: number | null, pinnedFrame: number, bodies: JointBody[]): string {
+  const d = now !== null && pinned !== null && Number.isFinite(now) && Number.isFinite(pinned) ? now - pinned : null;
+  return `pinned frame ${pinnedFrame}: ${fmtValue(q, pinned, bodies)}, difference ${d === null ? "-" : signed(fmtValue(q, d, bodies), d)}`;
+}
+
+/** The pin button's words: what pressing it does now. */
+export function pinTitle(pinned: number | null, frame: number): string {
+  if (pinned === null) return `pin frame ${frame}: its bodies stay drawn as a ghost, and the read-out and the plot give its values beside the frame shown (P)`;
+  if (pinned === frame) return `unpin frame ${pinned} (P)`;
+  return `frame ${pinned} pinned: press to pin frame ${frame} instead; press again on frame ${pinned} to unpin (P)`;
+}
+
+/** The pinned frame after the pin button: pinned when none is or another
+ *  is (the frame shown taking its place), let go when it is the frame
+ *  shown. */
+export function togglePin(pinned: number | null, frame: number): number | null {
+  return pinned === frame ? null : frame;
+}

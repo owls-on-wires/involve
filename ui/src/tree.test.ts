@@ -63,9 +63,8 @@ describe("buildTree", () => {
     );
     expect(show(t)).toEqual([
       "runs/",
-      "  arm/",
+      "  arm/ [isim]",
       "    arm [iscene]",
-      "    arm [isim]",
       "    scene [scene]",
       "  loose/",
       "    drum [scene]",

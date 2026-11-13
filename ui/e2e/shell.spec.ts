@@ -7,7 +7,8 @@
 //    closed, every section of every view folded and unfolded, the column's
 //    sash dragged, the plot strip shown and gone, an event chosen (its
 //    line), a body chosen (the read-out) and let go, the status line and the
-//    tooltip shown: after each, the canvas's size, the camera's pose and
+//    tooltip shown, the export section shown, a picture made, the loop and
+//    the pin (rung M.3) set and let go: after each, the canvas's size, the camera's pose and
 //    projection to the float, and the picture itself to the pixel, are as
 //    they were.  The picture is the canvas's own pixels, under every panel:
 //    a panel that lies over the view changes none of them.  (A body chosen
@@ -333,6 +334,44 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: the ruler put away`, held, await still(p));
         await p.ev(`window.__involve.togglePanel("controls")`);
         same(`${label}: the View closed again`, held, await still(p));
+        // rung M.3: the export section shown from the View's title and put
+        // away; a picture made (the canvas drawn at another size for it and
+        // put back: its pixels too are as they were); the loop on and off;
+        // a frame pinned (its ghost is drawn in the picture by design:
+        // canvas and camera held), its line under the plot, and let go
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        await p.page.click("#exportToggle");
+        await p.page.waitForFunction("!document.getElementById('exportBox').hidden");
+        same(`${label}: the export section shown`, held, await still(p));
+        vertical.push(...(await verticalText(p)).map((x) => `export: ${x}`));
+        await p.shot(`noshift_${w}_${scheme}_export`);
+        const pic = await p.ev<{ width: number; height: number } | null>("window.__involve.image(2, true).then((r) => r && { width: r.width, height: r.height })");
+        expect(pic, `${label}: a picture made`).not.toBeNull();
+        same(`${label}: a picture made`, held, await still(p));
+        await p.page.click("#exportToggle");
+        same(`${label}: the export section put away`, held, await still(p));
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: the View closed once more`, held, await still(p));
+        await p.page.click("#loop");
+        expect(await p.ev<boolean>("window.__involve.loop()")).toBe(true);
+        same(`${label}: the loop on`, held, await still(p));
+        await p.page.click("#loop");
+        same(`${label}: the loop off`, held, await still(p));
+        await p.page.selectOption("#plotQuantity", q);
+        const plotted = await still(p);
+        await p.page.click("#pin");
+        await p.page.waitForFunction("window.__involve.pin().ghost !== null");
+        same(`${label}: a frame pinned`, plotted, await still(p), false);
+        await p.ev("window.__involve.seek(20)");
+        await p.page.waitForFunction("window.__involve.state().frame === 20 && window.__involve.pin().plotText !== null");
+        const pinnedAway = await still(p);
+        await p.shot(`noshift_${w}_${scheme}_pinned`);
+        await p.page.click("#pin");
+        expect((await p.ev<any>("window.__involve.pin()")).frame, `${label}: the pin moved to the frame shown`).toBe(20);
+        same(`${label}: the pin moved to the frame shown`, pinnedAway, await still(p), false);
+        await p.page.click("#pin");
+        await p.page.waitForFunction("window.__involve.pin().ghost === null");
+        same(`${label}: the pin let go`, pinnedAway, await still(p), false);
         expect(vertical, "text written down the screen").toEqual([]);
         // the refresh refused above, by the test's own routing
         expect(p.errors.filter((e) => !e.includes("ERR_CONNECTION_REFUSED"))).toEqual([]);

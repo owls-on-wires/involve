@@ -69,9 +69,9 @@ export function keyOwner(t: KeyTarget, key: string): KeyOwner {
 export const BIG_STEP = 10;
 
 /** What a key does to the timeline: a step of some frames (Home and End
- *  an infinite one, clamped to the run's ends), play or pause, or
- *  nothing. */
-export type TimelineAction = { kind: "step"; frames: number } | { kind: "toggle" };
+ *  an infinite one, clamped to the run's ends), play or pause, the loop
+ *  on or off (L), the frame shown pinned or let go (P), or nothing. */
+export type TimelineAction = { kind: "step"; frames: number } | { kind: "toggle" } | { kind: "loop" } | { kind: "pin" };
 
 export function timelineKey(key: string, shift: boolean, slider?: { page: number }): TimelineAction | null {
   const big = shift ? BIG_STEP : 1;
@@ -102,6 +102,13 @@ export function timelineKey(key: string, shift: boolean, slider?: { page: number
       return { kind: "step", frames: Infinity };
     case " ":
       return { kind: "toggle" };
+    // the player's two toggles of rung M.3, as their titles name them
+    case "l":
+    case "L":
+      return { kind: "loop" };
+    case "p":
+    case "P":
+      return { kind: "pin" };
     default:
       return null;
   }

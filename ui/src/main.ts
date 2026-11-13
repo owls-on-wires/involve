@@ -12,6 +12,9 @@ import "./style.css";
 import { addressDue, clampFrame, historyAction, readAddress, runAddress, type OpenCause } from "./address";
 import { largestFree, triad, triadMarks, type Rect } from "./camera";
 import { clockNote } from "./clock";
+import { compareLines, pinTitle, plotCompare, togglePin } from "./compare";
+import { paintPanels } from "./compose";
+import { imageName, imageScales, scaleLabel, tableColumns, tableCsv, tableName, type TableKind } from "./export";
 import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, shownLevel } from "./info";
 import { keyOwner, cameraKey, escapeAction, pageStep, timelineKey } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
@@ -23,18 +26,18 @@ import { MEMORY_KEY, readMemory, restores, writeMemory, type ViewMemory } from "
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
 import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, upWarning, type SettingId, type Settings, type Store } from "./settings";
-import { fmtLength, fmtLengthNumber, fmtTime as unitsTime, frameStep, lengthScale, quiet, setUnits, units } from "./units";
-import { eventHint, eventLine, eventValueWords, eventValues } from "./events";
+import { clockTime, fmtLength, fmtLengthNumber, fmtTime as unitsTime, frameStep, lengthScale, quiet, setUnits, units } from "./units";
+import { eventHint, eventLine, eventValues, rowValues } from "./events";
 import { PALETTES } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
-import { SPEEDS, TimeAxis, defaultSpeed, eventTolerance } from "./playback";
+import { SPEEDS, TimeAxis, defaultSpeed, endAction, eventTolerance } from "./playback";
 import { planGlyphs } from "./glyphs";
 import { NO_LOAD_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
 import { canCarry, clampOffset, defaultReference, describe, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
-import { axisSum, bodyForces, coordinate, forcesWhy, isLinear, rate, rateFloor, readout, type JointBody, type Readout, type V3 } from "./readout";
-import { fmtValue, frameAtX, menuKey, overloadLimit, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type Quantity, type RunScale } from "./plot";
+import { axisSum, bodyForces, coordinate, forcesWhy, isLinear, rate, rateFloor, readout, type JointBody, type Readout, type ReadoutScales, type V3 } from "./readout";
+import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type Quantity, type RunScale } from "./plot";
 import { Viewer } from "./viewer";
 
 // Meshes fetched at once: the server decimates a big STL on first request
@@ -87,13 +90,17 @@ interface State {
   markNames: MarkNames | null;
   // the ruler (ruler.ts): its mode and points
   ruler: Ruler;
+  // rung M.3: playback goes round from the end; the frame pinned beside
+  // the one shown (compare.ts), or none
+  loop: boolean;
+  pin: number | null;
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, timeStep: null, frame: 0, want: 0,
   playing: false, speed: 0, simTime: 0, generation: 0, meshesPending: 0, ready: false, detail: 0,
   error: null, asked: null, meshNote: null, meshNoteError: false,
   selected: null, viewHover: null, rowHover: null, plot: null, eventShown: null,
-  markNames: null, ruler: RULER_OFF,
+  markNames: null, ruler: RULER_OFF, loop: false, pin: null,
 };
 
 // ---- status line ---------------------------------------------------------
@@ -330,7 +337,7 @@ function jointBodies(): JointBody[] {
 }
 
 /** The read-out of the chosen body at the frame shown (readout.ts). */
-function currentReadout(): Readout | null {
+function currentReadout(frame = S.frame): Readout | null {
   const run = S.run;
   const i = S.selected;
   if (!run || i === null) return null;
@@ -344,8 +351,8 @@ function currentReadout(): Readout | null {
     return coordinate(b, X, f.angle[i]!);
   };
   const ax = S.axis;
-  const coord = ax ? at(S.frame) : null;
-  const speed = ax ? rate(S.frame, ax.frames, at, (k) => ax.time(k)) : null;
+  const coord = ax ? at(frame) : null;
+  const speed = ax ? rate(frame, ax.frames, at, (k) => ax.time(k)) : null;
   // the largest magnitude a frame's coordinate is worked from (float32):
   // what the speed can be told from rest by (readout.ts, rateFloor)
   const mag = (k: number): number | null => {
@@ -353,7 +360,7 @@ function currentReadout(): Readout | null {
     if (!f) return null;
     return isLinear(b.kind) ? Math.max(Math.abs(f.X[3 * i]!), Math.abs(f.X[3 * i + 1]!), Math.abs(f.X[3 * i + 2]!)) : Math.abs(f.angle[i]!);
   };
-  const speedFloor = ax ? rateFloor(S.frame, ax.frames, mag, (k) => ax.time(k), axisSum(b)) : 0;
+  const speedFloor = ax ? rateFloor(frame, ax.frames, mag, (k) => ax.time(k), axisSum(b)) : 0;
   const meta = st?.jointsMeta ?? null;
   const why = forcesWhy({
     scene: run.kind !== "trajectory",
@@ -361,21 +368,24 @@ function currentReadout(): Readout | null {
     turnsError: st?.turnsError ?? null,
     jointsError: st?.jointsError ?? null,
   });
-  const forces = meta ? bodyForces(b.name, meta, st?.frames[S.frame]?.joints) : null;
-  // the sizes that tell the solver's residue from a value (item 1 of the
-  // closing walk-through): the run's, not this body's series, so a read-out
-  // costs no pass over the frames
+  const forces = meta ? bodyForces(b.name, meta, st?.frames[frame]?.joints) : null;
+  return readout(b, coord, speed, forces, why, run.kind !== "trajectory", { ...readoutScales(i, b.name), speedFloor });
+}
+
+/** The sizes that tell the solver's residue from a value in body `i`'s
+ *  read-out (item 1 of the closing walk-through): the run's, not this
+ *  body's series, so a read-out costs no pass over the frames. */
+function readoutScales(i: number, name: string): ReadoutScales {
+  const meta = S.store?.jointsMeta ?? null;
   const sc = runScale();
   const bodies = jointBodies();
-  const k = meta ? meta.dofs.findIndex((d) => d.body === b.name) : -1;
-  const scales = {
+  const k = meta ? meta.dofs.findIndex((d) => d.body === name) : -1;
+  return {
     coordinate: quantityScale({ kind: "coordinate", body: i }, bodies, sc),
     speed: quantityScale({ kind: "speed", body: i }, bodies, sc),
-    speedFloor,
     drive: quantityScale({ kind: "drive", body: i, dof: Math.max(k, 0) }, bodies, sc),
     force: quantityScale({ kind: "stop", stop: 0 }, bodies, sc),
   };
-  return readout(b, coord, speed, forces, why, run.kind !== "trajectory", scales);
 }
 
 /** The run's sizes (plot.ts, RunScale): the model's largest side, the
@@ -404,7 +414,23 @@ function renderReadout(): void {
   $("readoutHint").hidden = r !== null || !S.run;
   if (!r) return;
   $("readoutTitle").textContent = r.title;
-  $("readoutLines").innerHTML = r.lines.map((l) => `<div>${esc(l)}</div>`).join("");
+  // a frame pinned (rung M.3): its values beside the frame shown's, and
+  // the difference, under the read-out's own lines
+  const cmp = pinnedLines();
+  $("readoutLines").innerHTML = r.lines.map((l) => `<div>${esc(l)}</div>`).join("") + cmp.map((l, k) => `<div class="compare${k === 0 ? " compare-head" : ""}">${esc(l)}</div>`).join("");
+}
+
+/** The read-out's lines for the pinned frame (compare.ts), or none: no
+ *  frame pinned, no body chosen, the pin on the frame shown, or the
+ *  pinned frame not loaded yet. */
+function pinnedLines(): string[] {
+  const ax = S.axis;
+  if (S.pin === null || !ax || S.pin === S.frame || !S.store?.has(S.pin) || S.selected === null) return [];
+  const b = jointBodies()[S.selected];
+  const now = currentReadout();
+  const then = currentReadout(S.pin);
+  if (!b || !now || !then) return [];
+  return compareLines(b, now, then, `frame ${S.pin}, t = ${fmtTime(ax.time(S.pin))}`, readoutScales(S.selected, b.name));
 }
 
 /** The panels that describe a run emptied: under an error page they
@@ -464,9 +490,9 @@ function fillLegend(run: RunSummary, drums: boolean): void {
   const sc = viewer.tensionScale;
   const ticks = sc.ticks(3);
   el.innerHTML = `
-    <div class="title">Cable tension (scale: this run's peak)</div>
+    <div class="title" title="the colour scale runs from 0 to this run's peak tension">Cable tension</div>
     <div class="bar" style="background:${sc.cssGradient()}"></div>
-    <div class="ticks">${ticks.map((t) => `<span>${t.label}</span>`).join("")}</div>
+    <div class="ticks">${ticks.map((t, k) => `<span>${k === ticks.length - 1 ? `peak ${t.label}` : t.label}</span>`).join("")}</div>
     <div class="slack"><i style="background:${pal.slack}"></i>slack: at most ${formatNewtons(sc.slack)} (${SLACK_FRACTION * 100}% of the peak), drawn thinner</div>${stored}`;
 }
 /** What the legend was last filled for (a theme or a unit changed: filled again). */
@@ -542,8 +568,11 @@ function fillEvents(): void {
     item.className = "event-item";
     // each value kept whole on its line, the row wrapping between them
     // (the closing walk-through, round 2: "clearance 0.500" and its "mm"
-    // fell on two lines); the text is eventValues' to the character
-    const parts = Object.entries(e.values).map(([key, v]) => `<span class="event-value">${esc(eventValueWords(key, v))}</span>`).join(", ");
+    // fell on two lines); the short values first and the long after them
+    // (events.ts rowValues, rung M.3: "segment 0," was stranded on a line
+    // of its own); the title and the line under the track keep the file's
+    // order
+    const parts = rowValues(e.values).map((w) => `<span class="event-value">${esc(w)}</span>`).join(", ");
     item.innerHTML = `<b>${esc(fmtTime(e.t))}</b> ${esc(e.kind)} <span class="component-kind">${esc(e.where)}</span>${vals ? `<span class="event-values">${parts}</span>` : ""}`;
     item.title = desc;
     item.addEventListener("click", jump);
@@ -648,6 +677,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.plot = null;
   S.eventShown = null;
   S.markNames = null;
+  // a pin is a frame of the last run
+  S.pin = null;
+  syncPin();
   // the ruler's points were on the last run's parts; its mode stays
   setRuler({ mode: S.ruler.mode, points: [] });
   updatePlayButton();
@@ -729,6 +761,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
       fillPlotOptions();
       renderPlot();
       renderReadout();
+      // the pinned frame come in: its ghost; the export's counts
+      syncPin();
+      fillExport();
     };
     // wait for the first chunk (the one holding the frame asked for)
     first = await waitFor(store, S.frame, gen);
@@ -761,6 +796,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   renderPlot();
   fillLegend(run, ropeNodes.some((x) => x?.some((k) => k.type === "drum") ?? false));
   fillDetail();
+  fillExport();
   renderUi();
   progress = null;
   status(store_error(), !!store_error());
@@ -880,7 +916,12 @@ function fillDetail(): void {
 /** The detail menu set to show `level`: the offered level that draws what
  *  it draws for the open run (info.ts `shownLevel`). */
 function selectDetail(level: number): void {
-  $<HTMLSelectElement>("detail").value = String(shownLevel(levelFaces(meshFaces(S.run), displayFaces(S.run), DETAIL_FRACTIONS), level));
+  const sel = $<HTMLSelectElement>("detail");
+  sel.value = String(shownLevel(levelFaces(meshFaces(S.run), displayFaces(S.run), DETAIL_FRACTIONS), level));
+  // the title names the level chosen (rung M.3; M.2's verifier: at 130 %
+  // text the menu cuts "36 faces (full)" to "36 face...")
+  const t = `mesh detail: ${sel.selectedOptions[0]?.textContent ?? "-"} (how many faces each body is drawn with; the server simplifies the meshes)`;
+  if (sel.title !== t) sel.title = t;
 }
 
 /** The run's framing owed (framing.ts): the opening's and the stroke's. */
@@ -942,7 +983,11 @@ function loadMeshes(run: RunSummary, gen: number): void {
   };
   const levelName = named(level);
   const previous = level === drawnDetail ? null : named(drawnDetail);
-  const faces = d === null || level === 0 ? undefined : Math.round(d * DETAIL_FRACTIONS[level]!);
+  // the level drawn is the offered level that draws what the one asked for
+  // would (info.ts shownLevel, rung M.3): a level alike with a finer one is
+  // not offered, and asked for (the settings' default) it draws that one
+  const drawn = shownLevel(each, level);
+  const faces = d === null || drawn === 0 ? undefined : Math.round(d * DETAIL_FRACTIONS[drawn]!);
   const failed = new Set<number>();
   let kept = 0;
   let arrived = 0;
@@ -1148,7 +1193,16 @@ function advance(now: number): void {
     S.want = ok;
     show(ok);
   }
-  if (S.frame >= last) pause();
+  // the end: paused there, or with the loop on round to the first frame
+  // (rung M.3), played on from there
+  const end = endAction(S.frame, last, S.loop);
+  if (end === "pause") pause();
+  else if (end === "wrap") {
+    S.want = 0;
+    S.simTime = S.axis.time(0);
+    if (S.store.has(0)) show(0);
+    else S.store.prioritise(0);
+  }
 }
 
 // ---- the timeline --------------------------------------------------------
@@ -1180,7 +1234,14 @@ function renderTimeline(): void {
       frame: S.frame, want: S.want, wantLoaded: S.store?.has(S.want) ?? true, buffering: S.playing && buffering,
       loaded: S.store?.loaded ?? n, frames: n,
     });
-    clock.textContent = `t = ${fmtTime(ax.time(S.frame))} / ${fmtTime(ax.t1)}    frame ${S.frame} / ${n - 1}${note}`;
+    // the time without the zeros it ends in, held at its width (units.ts
+    // clockTime, rung M.3)
+    // the room the dropped zeros took goes after the run's end, so the
+    // times read "t = 2.7 s / 2.7 s" and "frame" stays where it was
+    const span = ax.t1 - ax.t0;
+    const now = clockTime(ax.time(S.frame), span, units(), S.timeStep);
+    const shown = now.replace(/[\u2007\u2008]+$/, "");
+    clock.textContent = `t = ${shown} / ${clockTime(ax.t1, span, units(), S.timeStep, true)}${now.slice(shown.length)}    frame ${S.frame} / ${n - 1}${note}`;
   }
   // the clock whole in its title: a narrow player at a large text size
   // cuts it with an ellipsis (style.css)
@@ -1198,8 +1259,55 @@ function renderTimeline(): void {
   }
   tr.tabIndex = ax ? 0 : -1;
   tr.setAttribute("aria-disabled", String(!ax));
-  for (const id of ["first", "back", "play", "fwd", "last", "speed"]) $<HTMLButtonElement>(id).disabled = !ax;
+  for (const id of ["first", "back", "play", "fwd", "last", "speed", "loop", "pin"]) $<HTMLButtonElement>(id).disabled = !ax;
   speedTitle();
+  pinButton();
+}
+
+// ---- the loop and the pin (rung M.3) -----------------------------------------------
+
+function setLoop(on: boolean): void {
+  S.loop = on;
+  const b = $("loop");
+  b.setAttribute("aria-pressed", String(on));
+  b.title = on ? "loop on: playback goes from the end to the start again; press to stop at the end (L)" : "loop: play from the start again at the end (L)";
+}
+
+/** The pin's button and its mark on the track, as the pin and the frame
+ *  shown now are. */
+function pinButton(): void {
+  const b = $("pin");
+  const on = S.pin !== null;
+  if (b.getAttribute("aria-pressed") !== String(on)) b.setAttribute("aria-pressed", String(on));
+  const t = pinTitle(S.pin, S.frame);
+  if (b.title !== t) b.title = t;
+  const label = on ? `Pinned frame ${S.pin}` : "Pin this frame";
+  if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label);
+  const head = $("pinhead");
+  const n = S.axis?.frames ?? 0;
+  head.hidden = !on || n < 1;
+  if (on) head.style.left = `${(n > 1 ? S.pin! / (n - 1) : 0) * 100}%`;
+}
+
+/** The pinned frame's ghost in the view (once its frame is in), the
+ *  button and the mark, the read-out's and the plot's comparison. */
+let ghostShown: Frame | null = null;
+function syncPin(): void {
+  const n = S.axis?.frames ?? 0;
+  if (S.pin !== null && (S.pin < 0 || S.pin >= n)) S.pin = null;
+  const f = S.pin !== null ? (S.store?.frames[S.pin] ?? null) : null;
+  if (f !== ghostShown) {
+    ghostShown = f;
+    viewer.setGhost(f);
+  }
+  pinButton();
+}
+
+function setPin(frame: number | null): void {
+  S.pin = frame;
+  syncPin();
+  renderReadout();
+  renderPlot();
 }
 
 /** The speed menu's title names the speed chosen: the menu is bounded
@@ -1314,13 +1422,30 @@ function renderPlot(): void {
     lim.setAttribute("visibility", "visible");
     limLabel.textContent = `limit ${formatNewtons(v.limit)}`;
     // the line's height in the strip (the drawing is inset 14 px top and
-    // bottom, style.css), the label sitting on it at the right
+    // bottom, style.css), the label sitting on it at the end and on the
+    // side the trace leaves clear (plot.ts limitLabelPlace, rung M.3)
     limLabel.style.top = `calc(14px + (100% - 28px) * ${(Number(y) / 100).toFixed(4)})`;
     limLabel.hidden = false;
+    const strip = $("plotSvg").getBoundingClientRect();
+    if (strip.width > 0 && strip.height > 0) {
+      const at = limitLabelPlace(v.shown, v.range, v.limit, (limLabel.offsetWidth + 12) / strip.width, limLabel.offsetHeight / strip.height);
+      limLabel.classList.toggle("left", at.side === "left");
+      limLabel.classList.toggle("below", !at.above);
+      limLabel.dataset.crossings = String(at.crossings);
+    }
   } else {
     lim.setAttribute("visibility", "hidden");
     limLabel.hidden = true;
   }
+  // the pinned frame across the strip (rung M.3)
+  const pin = $("plotPin");
+  const ax = S.axis;
+  if (S.pin !== null && ax) {
+    const px = xOfFrame(S.pin, ax.frames, 1000).toFixed(2);
+    pin.setAttribute("x1", px);
+    pin.setAttribute("x2", px);
+    pin.setAttribute("visibility", "visible");
+  } else pin.setAttribute("visibility", "hidden");
   // the values' own ends, not the drawing's padded range
   $("plotHi").textContent = v.range ? `max ${fmtValue(S.plot!, v.extent![1], jointBodies())}` : "";
   $("plotLo").textContent = v.range ? `min ${fmtValue(S.plot!, v.extent![0], jointBodies())}` : "";
@@ -1355,6 +1480,23 @@ function renderPlotHead(): void {
   const val = raw === null ? null : quiet(raw, plotValues()?.scale ?? 0);
   const where = plotPointer === null ? "at the playhead" : "at the pointer";
   $("plotValue").textContent = `${where}: t = ${fmtTime(ax.time(f))}, frame ${f}: ${fmtValue(q, val, jointBodies())}`;
+  // a frame pinned (rung M.3): its value and the difference, on a line of
+  // their own under it
+  const cmp = $("plotCompare");
+  const p = S.pin;
+  if (p !== null && st && p !== f) {
+    const pr = valueAt(q, p, n, (k) => st.frames[k], (k) => ax.time(k), jointBodies());
+    const pv = pr === null ? null : quiet(pr, plotValues()?.scale ?? 0);
+    const t = plotCompare(q, val, pv, p, jointBodies());
+    if (cmp.textContent !== t) cmp.textContent = t;
+    if (cmp.hidden) {
+      cmp.hidden = false;
+      queueFree(); // the dock over the view grew: the next fit avoids it
+    }
+  } else if (!cmp.hidden) {
+    cmp.hidden = true;
+    queueFree();
+  }
 }
 
 function setupPlot(): void {
@@ -1366,6 +1508,7 @@ function setupPlot(): void {
     plotPointer = null;
     plotTitle();
     renderPlot();
+    fillExport();
   });
   const strip = $("plotStrip");
   const frameOf = (ev: PointerEvent): number => {
@@ -1461,7 +1604,9 @@ function renderInfo(): void {
   const faces = shown.reduce((a, b) => a + b.faces, 0);
   const f = viewer.current;
   const cablesShown = run.cables.filter((_, j) => viewer.cableVisible[j] !== false).length;
-  const particles = f ? f.cables.reduce((a, c, j) => a + (viewer.cableVisible[j] === false ? 0 : c.points.length / 3), 0) : 0;
+  // the points the cords are drawn through, as the line says (rung M.3:
+  // it counted the frame's points, and a laid wrap draws more)
+  const particles = f || run.kind !== "trajectory" ? viewer.pointsDrawn : 0;
   // the counts in spans of their own: a narrow window leaves them out (the
   // bodies panel lists them), so the panel covers less of the model
   el.innerHTML = `<strong>${esc(run.name)}</strong>
@@ -1544,7 +1689,10 @@ function updateTooltip(): void {
     ? `${name}<br>stored: the model keeps no tension on the cable wound on a drum`
     : T === null
       ? `${name}<br>route as laid`
-      : `${name}: ${viewer.tensionScale.isSlack(T) ? "slack" : formatNewtons(T)}<br>this cable's most now: ${formatNewtons(peakNow)}`;
+      : `${name}: ${viewer.tensionScale.isSlack(T) ? "slack" : formatNewtons(T)}<br>the largest along this cable now: ${formatNewtons(peakNow)}`;
+  // coils over each other under the pointer (a capstan's wrap): which one
+  // it read (pick.ts chooseSegment, rung M.3)
+  if (hit.under > 1) tip.innerHTML += `<br>the front one of ${hit.under} under the pointer`;
   // a turn on a drum: a click chooses the drum (pick.ts, clickChooses)
   if (hit.drum !== null) tip.innerHTML += `<br>click: chooses ${esc(S.run.bodies[hit.drum]?.name ?? "the drum")}`;
   tip.hidden = false;
@@ -1750,12 +1898,158 @@ function placeRulerLabel(reading: string, title: string): void {
   if (label.textContent !== reading) label.textContent = reading;
   label.title = title;
   label.hidden = false;
-  label.style.left = `${Math.round(c.x - hud.left + 10)}px`;
-  label.style.top = `${Math.round(c.y - hud.top + 10)}px`;
+  // beside the point and kept in the view, off the tooltip (layout.ts
+  // placeTip, in the view's own pixels; rung M.3, M.2's verifier: a point
+  // near the edge put its reading off the screen)
+  const tip = boxOf($("tooltip"));
+  const avoid = tip ? { x: tip.x - hud.left, y: tip.y - hud.top, w: tip.w, h: tip.h } : null;
+  const place = placeTip(c.x - hud.left, c.y - hud.top, label.offsetWidth, label.offsetHeight, hud.width, hud.height, 10, avoid);
+  label.style.left = `${Math.round(place.left)}px`;
+  label.style.top = `${Math.round(place.top)}px`;
 }
 
 function rulerMode(m: Exclude<RulerMode, "off">): void {
   setRuler(setMode(S.ruler, m));
+}
+
+// ---- export (rung M.3, export.ts) ---------------------------------------------------
+
+/** The export section's menus and words for the run and the window as
+ *  they are: the picture's sizes the GPU can draw, the tables there are
+ *  (the plotted quantity's only while one is plotted), how many frames
+ *  the table would hold.  Only while the section is shown. */
+function fillExport(): void {
+  if ($("exportBox").hidden) return;
+  const scaleSel = $<HTMLSelectElement>("imageScale");
+  const { w, h } = viewer.viewSize;
+  const ks = imageScales(w, h, viewer.maxImageSide);
+  const key = ks.map((k) => scaleLabel(k, w, h)).join("|");
+  if (scaleSel.dataset.key !== key) {
+    const was = scaleSel.value;
+    scaleSel.dataset.key = key;
+    scaleSel.innerHTML = "";
+    for (const k of ks) {
+      const o = document.createElement("option");
+      o.value = String(k);
+      o.textContent = scaleLabel(k, w, h);
+      scaleSel.appendChild(o);
+    }
+    if (ks.map(String).includes(was)) scaleSel.value = was;
+  }
+  scaleSel.title = `the picture's size: ${scaleSel.selectedOptions[0]?.textContent ?? "-"}`;
+  scaleSel.disabled = !ks.length || !S.run;
+  $<HTMLButtonElement>("saveImage").disabled = !ks.length || !S.run;
+  const what = $<HTMLSelectElement>("tableWhat");
+  const plotOpt = what.options[0]!;
+  plotOpt.disabled = S.plot === null;
+  plotOpt.textContent = S.plot === null ? "the plotted quantity (none plotted)" : "the plotted quantity";
+  if (S.plot === null && what.value === "plot") what.value = "readout";
+  const cols = tableColumnsNow(what.value as TableKind);
+  const ax = S.axis;
+  const st = S.store;
+  const note = !ax || !st ? "a scene alone: no frames" : !cols.length ? "no column: nothing moves on a joint" : st.complete ? `${ax.frames} rows, ${cols.length} ${cols.length === 1 ? "column" : "columns"}` : `${st.loaded} of ${ax.frames} frames loaded`;
+  $("tableNote").textContent = note;
+  $("tableNote").title = st && ax && !st.complete ? "a frame not loaded yet is an empty cell" : "";
+  $<HTMLButtonElement>("saveTable").disabled = !ax || !st || !cols.length;
+}
+
+/** The table's columns for the run open (export.ts tableColumns). */
+function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
+  const run = S.run;
+  if (!run || run.kind !== "trajectory") return [];
+  const bodies = jointBodies();
+  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null), S.plot ? quantityKey(S.plot) : null, bodies, units());
+}
+
+/** The table as text and its file's name, or null when it has no
+ *  column. */
+function tableNow(kind: TableKind): { name: string; text: string } | null {
+  const run = S.run;
+  const ax = S.axis;
+  const st = S.store;
+  const cols = tableColumnsNow(kind);
+  if (!run || !ax || !st || !cols.length) return null;
+  const bodies = jointBodies();
+  const text = tableCsv(cols, ax.frames, (k) => ax.time(k), ax.t1 - ax.t0, units(), (c, k) => valueAt(c.quantity, k, ax.frames, (j) => st.frames[j], (j) => ax.time(j), bodies));
+  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null);
+  const plotted = S.plot ? (opts.find((o) => o.key === quantityKey(S.plot!)) ?? null) : null;
+  return { name: tableName(run.name, kind, plotted), text };
+}
+
+/** The picture of the view (with the panels over it, if asked) and its
+ *  file's name, or null when the GPU could not draw it at that size. */
+async function imageNow(scale: number, panels: boolean): Promise<{ name: string; canvas: HTMLCanvasElement } | null> {
+  const run = S.run;
+  if (!run) return null;
+  const pic = viewer.snapshot(scale);
+  if (!pic) return null;
+  const ctx = pic.getContext("2d");
+  if (panels && ctx) {
+    // what lies over the view: the corner axes, the ruler's reading, the
+    // dock (the info card and read-out, the plot, the event's line)
+    const roots = ["triad", "rulerLabel", "dock"].map((id) => $(id));
+    await paintPanels(ctx, $("view").getBoundingClientRect(), scale, roots);
+  }
+  return { name: imageName(run.name, S.frame, scale), canvas: pic };
+}
+
+/** A file given to the browser to save. */
+function download(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+function exportNote(text: string, error = false): void {
+  const el = $("exportNote");
+  el.textContent = text;
+  el.classList.toggle("error-text", error);
+}
+
+async function saveImage(): Promise<void> {
+  const k = Number($<HTMLSelectElement>("imageScale").value) || 1;
+  const pic = await imageNow(k, $<HTMLInputElement>("imagePanels").checked);
+  if (!pic) {
+    exportNote("The picture could not be made at this size (the GPU gave no buffer that large): choose a smaller one.", true);
+    return;
+  }
+  const blob = await new Promise<Blob | null>((res) => pic.canvas.toBlob(res, "image/png"));
+  if (!blob) {
+    exportNote("The browser could not encode the picture.", true);
+    return;
+  }
+  download(blob, pic.name);
+  exportNote(`Saved ${pic.name}, ${pic.canvas.width} x ${pic.canvas.height} px.`);
+}
+
+function saveTable(): void {
+  const t = tableNow($<HTMLSelectElement>("tableWhat").value as TableKind);
+  if (!t) return;
+  download(new Blob([t.text], { type: "text/csv" }), t.name);
+  exportNote(`Saved ${t.name}.`);
+}
+
+function setupExport(): void {
+  const toggle = $("exportToggle");
+  toggle.addEventListener("click", () => {
+    const box = $("exportBox");
+    box.hidden = !box.hidden;
+    toggle.setAttribute("aria-pressed", String(!box.hidden));
+    fillExport();
+    queueFitEvents(); // the events list has less room with the section shown
+  });
+  $("imageScale").addEventListener("change", fillExport);
+  $("tableWhat").addEventListener("change", fillExport);
+  $("saveImage").addEventListener("click", () => void saveImage());
+  $("saveTable").addEventListener("click", saveTable);
+  $("loop").addEventListener("click", () => setLoop(!S.loop));
+  $("pin").addEventListener("click", () => setPin(togglePin(S.pin, S.frame)));
+  new ResizeObserver(fillExport).observe($("view"));
 }
 
 // ---- controls ------------------------------------------------------------
@@ -1769,6 +2063,7 @@ function renderUi(): void {
 }
 
 function setupControls(): void {
+  setupExport();
   const speed = $<HTMLSelectElement>("speed");
   SPEEDS.forEach((s, i) => {
     const o = document.createElement("option");
@@ -1861,7 +2156,13 @@ function setupControls(): void {
     const a = timelineKey(ev.key, ev.shiftKey, t.id === "track" ? { page: pageStep(S.axis?.frames ?? 0) } : undefined);
     if (!a) return;
     if (a.kind === "toggle") S.playing ? pause() : play();
-    else step(a.frames);
+    else if (a.kind === "loop") {
+      if (!S.axis) return;
+      setLoop(!S.loop);
+    } else if (a.kind === "pin") {
+      if (!S.axis) return;
+      setPin(togglePin(S.pin, S.frame));
+    } else step(a.frames);
     ev.preventDefault();
   });
 }
@@ -2381,6 +2682,19 @@ window.__involve = {
     detail: S.detail,
   }),
   digest: () => viewer.digest(),
+  // rung M.3: the loop and the pin as their buttons set them, the ghost as
+  // drawn, the picture (its size and its pixels as a PNG data URL) and the
+  // table as the Save buttons would make them
+  setLoop: (on: boolean) => setLoop(on),
+  loop: () => S.loop,
+  setPin: (f: number | null) => setPin(f),
+  pin: () => ({ frame: S.pin, ghost: viewer.ghostDrawn(), track: $("pinhead").hidden ? null : $("pinhead").style.left, plot: $("plotPin").getAttribute("visibility") === "visible" ? Number($("plotPin").getAttribute("x1")) : null, plotText: $("plotCompare").hidden ? null : $("plotCompare").textContent }),
+  image: async (scale: number, panels: boolean) => {
+    const pic = await imageNow(scale, panels);
+    return pic ? { name: pic.name, width: pic.canvas.width, height: pic.canvas.height, png: pic.canvas.toDataURL("image/png") } : null;
+  },
+  imageScales: () => imageScales(viewer.viewSize.w, viewer.viewSize.h, viewer.maxImageSide),
+  table: (kind: TableKind) => tableNow(kind),
   // each cord as drawn (rope.ts): its centre line, what each segment is
   // and where, its drums' windings (rung N.3)
   ropes: () => viewer.ropesDrawn(),

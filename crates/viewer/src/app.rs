@@ -1614,7 +1614,7 @@ impl App {
                     crate::assets::PLACEHOLDER.as_bytes().to_vec(),
                 );
             }
-            return Reply::detail(404, "Not Found");
+            return not_found(path);
         }
         match crate::assets::get(path) {
             Some((bytes, ct, cache)) => {
@@ -1625,7 +1625,62 @@ impl App {
                 }
                 r
             }
-            None => Reply::detail(404, "Not Found"),
+            None => not_found(path),
         }
     }
+}
+
+/// What an address the server does not have is answered with (rung M.3;
+/// walk 6: `/nosuchpage` gave a browser the API's raw `{"detail":"Not
+/// Found"}`).  Under `/api` it is the API's answer as it always was, a
+/// program's to read; anywhere else a person typed or followed it, and
+/// gets a page saying so with a link back to the viewer at `/`.  The path
+/// is written into the page escaped (it is the asker's text); it is
+/// already bounded by `within_limits`.  Kept out of every cache: the page
+/// it stands for may yet be built.
+fn not_found(path: &str) -> Reply {
+    if path == "/api" || path.starts_with("/api/") {
+        return Reply::detail(404, "Not Found");
+    }
+    Reply::new(
+        404,
+        "text/html; charset=utf-8",
+        not_found_page(path).into_bytes(),
+    )
+    .header("cache-control", "no-cache")
+}
+
+/// The page itself: the viewer's colours (dark, or light where the
+/// browser prefers it), the address asked for, and the way back.
+fn not_found_page(path: &str) -> String {
+    let mut shown = String::with_capacity(path.len());
+    for c in path.chars() {
+        match c {
+            '&' => shown.push_str("&amp;"),
+            '<' => shown.push_str("&lt;"),
+            '>' => shown.push_str("&gt;"),
+            '"' => shown.push_str("&quot;"),
+            '\'' => shown.push_str("&#39;"),
+            c if c.is_control() => shown.push('\u{fffd}'),
+            c => shown.push(c),
+        }
+    }
+    format!(
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
+<title>Not found - Involve</title>\n\
+<style>\n\
+:root {{ color-scheme: dark light; --bg: #1f1f1f; --fg: #cccccc; --muted: #9d9d9d; --link: #4daafc; }}\n\
+@media (prefers-color-scheme: light) {{ :root {{ --bg: #ffffff; --fg: #1b1f24; --muted: #5f6368; --link: #005fb8; }} }}\n\
+body {{ margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, sans-serif; }}\n\
+main {{ max-width: 36rem; margin: 15vh auto 0; padding: 0 16px; }}\n\
+h1 {{ font-size: 18px; font-weight: 600; margin: 0 0 8px; }}\n\
+code {{ color: var(--muted); overflow-wrap: anywhere; }}\n\
+a {{ color: var(--link); }}\n\
+</style>\n</head>\n<body>\n<main>\n\
+<h1>Nothing here</h1>\n\
+<p>This Involve server has no page at <code>{shown}</code>.</p>\n\
+<p><a id=\"home\" href=\"/\">Open the viewer</a>, where the Files view lists every run and scene the server serves.</p>\n\
+</main>\n</body>\n</html>\n"
+    )
 }

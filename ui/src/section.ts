@@ -204,14 +204,29 @@ export function defaultReference(bodies: SectionBody[], up: V3): { reference: Re
   if (!slides.length) return world("the scene has no sliding body");
   const first = slides[0]!;
   const a = unit(first.b.axis!)!;
+  let oneLine = true;
   for (const { b } of slides.slice(1)) {
     const c = unit(b.axis!)!;
     if (norm(cross(a, c)) > SHARED_AXIS_TOL) return world("its slides do not share one axis");
     const off = sub(b.position, first.b.position);
     const across = norm(sub(off, scale(a, dot(off, a))));
-    if (across > SHARED_AXIS_TOL * (1 + norm(first.b.position))) return world("its slides do not share one axis");
+    if (across > SHARED_AXIS_TOL * (1 + norm(first.b.position))) oneLine = false;
   }
   const n = slides.length;
+  if (!oneLine) {
+    // parallel, side by side (rung M.3; walk 6: the mast's stages slide
+    // in parallel and the note said they "do not share one axis"): the
+    // direction they share, as the world axis it lies along when it lies
+    // along one (the plane through the visible bodies' centre, cutting
+    // every stage lengthwise), else the first slide's own axis
+    const k = [0, 1, 2].find((i) => Math.abs(Math.abs(a[i]!) - 1) <= SHARED_AXIS_TOL) as 0 | 1 | 2 | undefined;
+    const side = `side by side, not on one line`;
+    if (k !== undefined) {
+      const isUp = k === upAxis(up);
+      return { reference: { kind: "world", axis: k }, reason: `world ${WORLD_NAMES[k]}${isUp ? " (up)" : ""}, the direction ${n === 2 ? "both" : `all ${n}`} sliding bodies share (${side})` };
+    }
+    return { reference: { kind: "body", body: first.i }, reason: `${first.b.name}'s axis, parallel to ${n === 2 ? "both" : `all ${n}`} sliding bodies' (${side})` };
+  }
   return {
     reference: { kind: "body", body: first.i },
     reason:

@@ -423,14 +423,17 @@ body.narrow #bodyList .component-opacity-value, body.slim #bodyList .component-o
 #controls .row > label:first-child { min-width: calc(76px * var(--text-scale)); font-size: var(--fs-md); }
 #controls .check-row { gap: 6px; font-size: var(--fs-md); }
 #controls .val { min-width: 44px; text-align: right; font-size: var(--fs-xs); color: var(--muted-color); white-space: nowrap; }
-#clipMode, #clipRef, #detail { flex: 1; min-width: 0; }
+#clipMode, #clipRef, #detail, #imageScale, #tableWhat { flex: 1; min-width: 0; }
 #controls .checks { flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
 #controls .checks label { min-width: 0; display: flex; align-items: center; gap: var(--sp-1); }
 #controls .unit { font-size: var(--fs-xs); color: var(--muted-color); }
 #clipOffsetMm { width: 68px; padding: 1px var(--sp-1); }
 #controls label.disabled { opacity: 0.45; }
 /* F-4: the standard views, three to a row. */
-#controls .row.views button { flex: 1; width: auto; padding: 2px; }
+/* M.3: each on one line ("along -X" broke after "along" at 130 % text,
+   M.2's verifier), cut with an ellipsis rather than wrapped; the title
+   says it whole */
+#controls .row.views button { flex: 1; width: auto; padding: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* M.2: Reset view and the orthographic box on one row (the View's
    height is the events list's: walk 4's item 2) */
 #controls .row.home-row #home { flex: 1; width: auto; }
@@ -455,13 +458,22 @@ body.narrow #bodyList .component-opacity-value, body.slim #bodyList .component-o
 #legend .slack, #legend .stored { display: flex; align-items: center; gap: var(--sp-2); margin-top: 6px; font-size: var(--fs-sm); line-height: 1.35; }
 #legend .slack i, #legend .stored i { display: inline-block; width: 22px; height: 6px; border-radius: 3px; flex: none; }
 #legend .title { font-weight: 600; margin-top: var(--sp-1); }
+/* the export section's rows: a check or a note, its button at the end */
+.export-row { justify-content: space-between; }
+.export-row button { flex: none; }
+#exportNote.error-text { color: var(--error-color); }
+#tableNote { flex: 1 1 auto; min-width: 0; }
 /* the events: 160 px until the page has measured the View: main.ts then
    gives the list the view's free height (layout.ts, eventListCap; round 4) */
 #eventList { font-size: var(--fs-md); max-height: 160px; overflow-y: auto; }
 .event-item {
   display: block; width: 100%; text-align: left; background: none; border: none; border-radius: 0; color: inherit; font: inherit; min-height: var(--row-h);
-  padding: 3px var(--sp-2) 3px 20px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35;
+  padding: 3px var(--sp-2) 3px 20px; cursor: pointer; white-space: normal; overflow-wrap: anywhere; line-height: 1.35;
 }
+/* the first line wraps rather than being cut (rung M.3; walk 6: at 130 %
+   text the faults run's "route_through_body through/Wall" lost its place
+   to an ellipsis); the time and the kind each kept whole */
+.event-item b, .event-item .component-kind { white-space: nowrap; }
 .event-item:hover:not(:disabled) { background: var(--row-hover); border: none; }
 .event-item b { color: var(--event-color); font-weight: 600; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 /* an event's values, named and in units, under its row's first line (the
@@ -568,11 +580,23 @@ body.no-run #components, body.no-run #info { display: none; }
 /* a cord's overload limit across its tension (the closing walk-through,
    item 3): dashed in the error colour, its label on it at the right */
 #plotLimit { stroke: var(--error-color); stroke-width: 1.5px; stroke-dasharray: 6 4; }
+/* its label on the line at the end the trace leaves clear, above it or
+   below (plot.ts limitLabelPlace, rung M.3: the faults run's spike ran
+   through it at the right); main.ts sets the side and the class */
 #plotLimitLabel { left: auto; right: 6px; transform: translateY(-100%); color: var(--error-color); }
+#plotLimitLabel.left { left: 6px; right: auto; }
+#plotLimitLabel.below { transform: none; }
+/* the pinned frame (rung M.3): dashed in the accent, as on the track */
+#plotPin { stroke: var(--accent); stroke-width: 1.5px; stroke-dasharray: 4 3; }
 .plot-label { position: absolute; left: 6px; font-size: var(--fs-xs); color: var(--muted-color); pointer-events: none; line-height: 13px; }
 #plotHi { top: 1px; }
 #plotLo { bottom: 1px; }
 #plotValue { font-size: var(--fs-sm); margin-top: 2px; min-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the pinned frame's value and the difference (rung M.3), in the accent
+   as its mark is */
+#plotCompare { font-size: var(--fs-sm); color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+#readoutLines .compare { color: var(--accent); }
+#readoutLines .compare-head { margin-top: 3px; font-weight: 600; }
 /* the event chosen, over the track: one line, cut with its title whole,
    where the window is wide; wrapped in a narrow one, where it is the only
    place an event reads whole.  Held while the run has events, the hint in
@@ -617,6 +641,10 @@ body.narrow #eventNote { white-space: normal; }
 }
 #eventMarks button:hover { background: var(--event-color); transform: scale(1.3); }
 #playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--playhead-color); pointer-events: none; }
+/* the pinned frame (rung M.3): a bar in the accent, under the playhead */
+#pinhead { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -1px; border-left: 2px dashed var(--accent); pointer-events: none; }
+/* the player's toggles (loop, pin) pressed: marked as the ruler's are */
+#timeline .transport button.toggle[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
 /* U-17: where a scrub went while its frame loads, dashed */
 #wanthead { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -1px; border-left: 2px dashed var(--playhead-color); opacity: 0.6; pointer-events: none; }
 

@@ -144,6 +144,56 @@ move nothing the camera sees (a drum widened to the run's take-offs,
 the section's range over the stroke) are made at once under a camera
 the user has moved.
 
+**Playback, comparison and export** (rung M.3; `src/compare.ts`,
+`src/export.ts`, and `playback.ts`, `plot.ts`, `events.ts`, `tree.ts`,
+`pick.ts`, `info.ts`, `section.ts`, `units.ts`, `tension.ts`, each pure;
+`src/compose.ts` draws the panels into a picture, `viewer.ts` the ghost
+and the picture, `main.ts` wires). The player has two toggles after the
+transport: **loop** (L), which takes playback from the last frame back to
+the first and on, and **pin** (P), which pins the frame shown. A pinned
+frame's bodies stay drawn as a ghost (each body's mesh, marker and
+glyphs at the pinned frame's pose, in its own colour, see-through and
+writing no depth, cut by the section) with the frame shown; its place is
+a dashed mark on the track and across the plot's strip; the chosen
+body's read-out adds the pinned frame's travel or angle, speed, drive
+and stop forces beside the frame shown's, with the difference (now minus
+pinned, signed), and the plot a line under its value: "pinned frame 0:
+4.62 N, difference +2.10 N". The pin pressed on another frame moves the
+pin there; pressed on its own frame it lets go. The View's title has an
+**Export** action (the download icon) that shows the Export section:
+**the picture** - the 3-D view as a PNG at the window's size or 2, 3 or 4
+times it (a multiple offered only where the GPU can draw it and under
+8192 x 6144 pixels), from the camera as it is, the frame shown, with or
+without the panels over the view (the axes, the run's card and read-out,
+the plot, the event's line, drawn from the page's layout), the canvas put
+back as it was; and **the table** - the plotted quantity, or every
+body's read-out (each moving body's travel or angle and speed, each
+drive and each stop's force), over the run as CSV, a row a frame: the
+time in the clock's unit, the frame, a column a quantity named with the
+settings' unit ("Car: travel (mm)", "stop end: force (lbf)"), each value
+the files' own converted to it and written in full (the shortest decimal
+that reads back to the same double), a frame not loaded yet an empty
+cell; RFC 4180's quoting and CRLF lines. Item 4's smaller faults: the
+clock drops the zeros a time ends in ("t = 0.5 s / 4.4 s", held at its
+width so "frame" does not move); lengths under a thousandth of the unit
+are plain decimals, not exponent form; the legend's scale runs from 0
+(slack up to its threshold) to "peak", its title one line; the plot's
+limit label sits at the end and on the side of its line the trace leaves
+clear (`limitLabelPlace`); an event's row wraps its first line rather
+than cutting it and puts its short values before its long ones
+(`rowValues`); the plot reads "tension, the largest along it" and the
+tooltip "the largest along this cable now"; a mesh level drawing within
+a tenth of a finer one is not offered and, asked for, draws that one
+(`ALIKE_FRACTION`); the run's card counts the points drawn; the
+section's default axis for parallel slides side by side is the world
+axis they share; where a wrap's coils overlap on screen the pointer
+reads the coil in front, and says "the front one of 3 under the
+pointer" (`chooseSegment`); a folder holding one run and the scenes it
+was made from (an example's `.isim`, `.iscene` and unpacked `scene/`) is
+one item that opens the run, the scenes its parts; a ruler's reading is
+kept inside the view; an address the server does not have is a page
+with a link back to the viewer (`PROTOCOL.md`).
+
 **Keys and the camera** (rung N.6, the audit's findings, and M.1;
 `src/layout.ts`, `src/keys.ts`, `src/camera.ts`, `src/address.ts`). In
 a narrow column (a narrow window, or the sash at under 260 px) a body's
@@ -574,7 +624,10 @@ larger part by Reset view. The activity bar first in the Tab order, its
 icons by Enter, Space and the arrows (round the ends, Home and End), one
 view at a time, then the column, the 3-D view and the player, Escape
 closing the column; since M.2 the ruler put out, a distance measured,
-cleared and put away in the same no-shift test. Screenshots in
+cleared and put away in the same no-shift test; since M.3 the Export
+section shown and put away, a picture made (the canvas, drawn at twice
+its size for it, back to the pixel), the loop on and off, and a frame
+pinned, moved and let go. Screenshots in
 `../out/e2e/shell/`.
 `e2e/view.spec.ts` (rung M.2) reads each of the rung's tasks as a
 number: every event of the shipped faults run chosen in turn, its mark
@@ -593,3 +646,23 @@ and none on the faults run (no gravity); the faults run's markers at 4
 px or more out to the far zoom bound; the grid's square round in mm, in
 and m; a reload keeping a hidden body, the orthographic box and the
 camera to 1e-9 m, a new visit not. Screenshots in `../out/e2e/view/`.
+`e2e/export.spec.ts` (rung M.3) holds the loop (round from the last
+frame and on; off, stopped at the last); a pinned frame's ghost at
+`trajectory.npz`'s frame-0 poses to float32, the picture changed where
+the body was, the read-out's travel now, pinned and their difference
+against the files within the words' last place, the plot's pinned
+tension and difference against the files; the PNG saved at the window's
+size and at 2x (its header's width and height), its pixels the canvas's
+own to the pixel without panels, the card drawn in with them, 2x
+sampled against the view; the CSV saved and read back, the plotted
+tension `trajectory.npz`'s float32 number for number, each stop's force
+`tendon.npz`'s number for number, each slide's travel to the float32
+frames' bound, the header's units N, mm and s, then lbf and in; the
+clock's zeros, the legend's one-line title and its 0 and "peak" ends,
+the card's points drawn equal to the ropes', the tooltip's words, the
+ruler's label inside the view with its point at the edge, the shipped
+faults run's route_through_body row at 100 and 130 % text; the limit
+label crossed by no segment of the trace; the capstan's front coil
+read and said; the 404 page and its link back, the API's JSON 404
+unchanged; the example folder grouped in the tree. Screenshots in
+`../out/e2e/export/`.

@@ -26,6 +26,9 @@
 // A folder can be a leaf and hold more (a sweep's folder that is itself a
 // run, with its cases below it): such a node has both, opens on a click of
 // its name and expands on its arrow, as any tree in a file manager does.
+// So does a folder holding one run and the scenes it was made from (an
+// example's `.isim`, `.iscene` and unpacked `scene/`): the folder opens the
+// run, the scenes are its parts (`group`, rung M.3).
 //
 // Everything here is pure: the DOM is `filetree.ts`'s, the wiring
 // `main.ts`'s.  Ids are kept exactly as the server gives them (they may
@@ -234,8 +237,30 @@ export function buildTree(roots: readonly string[], runs: readonly RunListing[])
     at.children.push({ key, label, path: `${at.path}/${label}`, root: false, rootPath: null, leaf, children: [] });
   }
   const out = [...tops.entries()].sort((a, b) => (a[0] < 0 ? 1 : b[0] < 0 ? -1 : a[0] - b[0])).map(([, t]) => t);
+  for (const t of out) group(t.children);
   for (const t of out) sortTree(t.children);
   return out;
+}
+
+/** A folder that is one run and its scenes made one item (rung M.3; walk
+ *  6: each of the examples showed three rows, `arm.iscene`, `arm.isim` and
+ *  the unpacked `scene/`, with nothing to say they are one mechanism).  A
+ *  folder below a root, not itself an item, whose children are all items
+ *  with nothing under them, one of them with frames (the run) and the rest
+ *  scenes alone (the scene it was made from, unpacked or packed), opens
+ *  that run on a click of its name and holds the scenes as its parts.  A
+ *  folder of several runs (a sweep), of scenes alone, or of a run alone is
+ *  as it was. */
+function group(nodes: TreeNode[]): void {
+  for (const n of nodes) {
+    group(n.children);
+    if (n.root || n.leaf || n.children.length < 2) continue;
+    if (n.children.some((c) => !c.leaf || c.children.length > 0 || c.leaf.error !== null)) continue;
+    const runs = n.children.filter((c) => c.leaf!.hasFrames);
+    if (runs.length !== 1) continue;
+    n.leaf = runs[0]!.leaf;
+    n.children = n.children.filter((c) => c !== runs[0]);
+  }
 }
 
 /** The tree narrowed to the items that match `query` and the folders on

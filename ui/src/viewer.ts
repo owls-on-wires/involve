@@ -44,6 +44,7 @@ import { cordRadius, dolly, farPlane, homeDistance, markerScale, MIN_MARKER_PX, 
 import { boxEdges, markedPoint, markedSegments, type EventMark } from "./eventmark";
 import { gridPlan } from "./grid";
 import type { CameraMove } from "./keys";
+import { chooseSegment } from "./pick";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
   defaultSettings,
@@ -139,6 +140,10 @@ const MARK_SLEEVE_OPACITY = 0.55;
 const MARK_DOT_PX = 5;
 const RULER_DOT_PX = 4;
 const MARK_ORDER = 10;
+/** The pinned frame's ghost (rung M.3): this see-through, drawn after the
+ *  bodies and before the marks, so the frame shown reads through it. */
+const GHOST_OPACITY = 0.3;
+const GHOST_ORDER = 5;
 // The section's range and centre (section.ts) are measured over the points
 // of what is drawn for each body; a mesh of more vertices than this is
 // sampled evenly down to it (the extent is then short of the true one by
@@ -203,6 +208,10 @@ export interface HoverHit {
   drum: number | null;
   offPx: number;
   radiusPx: number;
+  /** How many drawn segments the pointer is on as drawn (rung M.3): more
+   *  than one where tubes overlap on screen, and then this is the one in
+   *  front (pick.ts, chooseSegment). */
+  under: number;
 }
 
 export class Viewer {
@@ -329,6 +338,13 @@ export class Viewer {
   private rulerPoints: { world: [number, number, number]; body: number | null; local: [number, number, number] | null }[] = [];
   private rulerDrawn: THREE.Object3D[] = [];
   private rulerHoverAt: [number, number, number] | null = null;
+  /** The pinned frame whose bodies are drawn as a ghost (rung M.3), its
+   *  drawing, and whether that drawing is owed a rebuild (a mesh, a
+   *  glyph or a body's visibility changed since). */
+  private ghostFrame: Frame | null = null;
+  private ghost: THREE.Group | null = null;
+  private ghostMaterials: THREE.Material[] = [];
+  private ghostDirty = false;
 
   constructor(private readonly container: HTMLElement) {
     const w = container.clientWidth || window.innerWidth;
@@ -614,6 +630,7 @@ export class Viewer {
       this.needsRender = true;
     }
     const moved = this.controls.update();
+    if (this.ghostDirty) this.buildGhost();
     if (!this.needsRender && !moved) return false;
     this.needsRender = false;
     this.updateSized();
@@ -648,6 +665,8 @@ export class Viewer {
     this.eventMark = null;
     this.rulerPoints = [];
     this.rulerHoverAt = null;
+    this.dropGhost();
+    this.ghostFrame = null;
     this.sized.clear();
     this.dropGrid();
     this.needsRender = true;
@@ -1098,6 +1117,7 @@ export class Viewer {
     this.paintMark(b, index); // a mesh come in (a detail changed) keeps its body's mark
     this.applyClip(b);
     this.boxesFor(index); // a box round it measured on what is drawn now
+    this.ghostDirty = this.ghostFrame !== null;
     this.needsRender = true;
   }
 
@@ -1127,6 +1147,7 @@ export class Viewer {
     b.mesh = mesh;
     this.dropExtent();
     this.boxesFor(index);
+    this.ghostDirty = this.ghostFrame !== null;
     this.needsRender = true;
   }
 
@@ -1153,6 +1174,7 @@ export class Viewer {
     for (const g of plan.glyphs) this.addGlyph(g);
     this.dropExtent();
     this.updateClip();
+    this.ghostDirty = this.ghostFrame !== null;
   }
 
   private dropGlyphs(b: BodyView): void {
@@ -1317,6 +1339,7 @@ export class Viewer {
     if (!b) return;
     b.visible = on;
     b.object.visible = on;
+    this.ghostDirty = this.ghostFrame !== null;
     // what is visible moved: a world or view reference's centre with it,
     // and the range
     this.centreCache = null;
@@ -1390,6 +1413,7 @@ export class Viewer {
     }
     for (const b of this.bodies) this.applyClip(b);
     this.applyCordClip();
+    this.clipGhost();
     this.needsRender = true;
   }
 
@@ -1665,9 +1689,10 @@ export class Viewer {
     };
     const A = [0, 0];
     const B = [0, 0];
-    let best = HOVER_PIXELS * HOVER_PIXELS;
-    let hit = -1;
-    let at = 0;
+    const reach = HOVER_PIXELS * HOVER_PIXELS;
+    // every drawn segment within the pick's reach (rung M.3: of those the
+    // pointer is on as drawn, the one in front; pick.ts, chooseSegment)
+    const near: { k: number; t: number; d2: number }[] = [];
     for (let k = 0; k < this.segCount; k++) {
       const o = 6 * k;
       if (!proj(se[o]!, se[o + 1]!, se[o + 2]!, A) || !proj(se[o + 3]!, se[o + 4]!, se[o + 5]!, B)) continue;
@@ -1676,13 +1701,29 @@ export class Viewer {
       const t = L > 0 ? Math.min(1, Math.max(0, ((px - A[0]!) * dx + (py - A[1]!) * dy) / L)) : 0;
       const qx = A[0]! + t * dx - px, qy = A[1]! + t * dy - py;
       const d2 = qx * qx + qy * qy;
-      if (d2 < best) {
-        best = d2;
-        hit = k;
-        at = t;
-      }
+      if (d2 < reach) near.push({ k, t, d2 });
     }
-    if (hit < 0) return null;
+    if (!near.length) return null;
+    // each one's nearest point's depth along the view direction (display
+    // units; for the perspective camera its clip w, as it always was) and
+    // the cord's drawn radius there, on screen
+    const depthAt = (k: number, t: number): number => {
+      const o = 6 * k;
+      const x = se[o]! + t * (se[o + 3]! - se[o]!);
+      const y = se[o + 1]! + t * (se[o + 4]! - se[o + 1]!);
+      const z = se[o + 2]! + t * (se[o + 5]! - se[o + 2]!);
+      return -(dv[2]! * x + dv[6]! * y + dv[10]! * z + dv[14]!);
+    };
+    const rootScale = this.root.scale.x;
+    const reaches = near.map((c) => {
+      const depth = depthAt(c.k, c.t);
+      const r = (this.cordR0[this.segCable[c.k]!] ?? 0) * rootScale;
+      return { offPx: Math.sqrt(c.d2), radiusPx: r / Math.max(this.pixelAtDepth(depth), 1e-12), depth };
+    });
+    const chosen = chooseSegment(reaches);
+    const hit = near[chosen.index]!.k;
+    const at = near[chosen.index]!.t;
+    const best = near[chosen.index]!.d2;
     const cable = this.segCable[hit]!;
     const segment = this.segIndex[hit]!;
     const r = this.ropes[cable]!;
@@ -1691,13 +1732,7 @@ export class Viewer {
     const ta = r.tA[segment]!;
     const tb = r.tB[segment]!;
     const T = this.routeOnly || !this.current || stored || !isFinite(ta) ? null : ta + (tb - ta) * at;
-    // the nearest point's depth along the view direction (display units;
-    // for the perspective camera its clip w, as it always was)
-    const o = 6 * hit;
-    const x = se[o]! + at * (se[o + 3]! - se[o]!);
-    const y = se[o + 1]! + at * (se[o + 4]! - se[o + 1]!);
-    const z = se[o + 2]! + at * (se[o + 5]! - se[o + 2]!);
-    const depth = -(dv[2]! * x + dv[6]! * y + dv[10]! * z + dv[14]!);
+    const depth = reaches[chosen.index]!.depth;
     // the cord's drawn radius in display units, with no HOVER_PIXELS
     // term: that is a tolerance across the screen, and in depth it made a
     // marker drawn under about 8 px in radius (a phone, a small window)
@@ -1715,7 +1750,7 @@ export class Viewer {
     const drumNode = place.kind === "drum" ? nodes[place.node] : undefined;
     const drum = drumNode?.body_index ?? null;
     const radiusPx = radius / Math.max(this.pixelAtDepth(depth), 1e-12);
-    return { cable, segment, place, where: describePlace(place, nodes), tension: T, stored, depth, radius, ends, drum, offPx: Math.sqrt(best), radiusPx };
+    return { cable, segment, place, where: describePlace(place, nodes), tension: T, stored, depth, radius, ends, drum, offPx: Math.sqrt(best), radiusPx, under: chosen.under };
   }
 
   /** The body under the pointer (rung N.6, F-3): the nearest visible
@@ -2067,6 +2102,146 @@ export class Viewer {
     return out;
   }
 
+  // ---- two times side by side (rung M.3, compare.ts) ----------------------------
+
+  /** The pinned frame's bodies drawn as a ghost with the frame shown (null:
+   *  none).  Each visible body's mesh, marker and glyphs, at the pinned
+   *  frame's pose, in its own colour, see-through (GHOST_OPACITY) and
+   *  writing no depth, so the frame shown is seen through it and in front
+   *  of it alike; cut by the section as the bodies are.  The ghost shares
+   *  the bodies' geometry (nothing is copied to the GPU) and is made again
+   *  at the next render when what a body draws changes (a mesh at another
+   *  detail, a glyph, a body hidden). */
+  setGhost(f: Frame | null): void {
+    this.ghostFrame = f;
+    if (f === null) this.dropGhost();
+    else this.buildGhost();
+    this.needsRender = true;
+  }
+
+  private dropGhost(): void {
+    this.ghost?.parent?.remove(this.ghost);
+    this.ghost?.traverse((o) => {
+      if (o instanceof THREE.Mesh) this.sized.delete(o);
+    });
+    for (const m of this.ghostMaterials) m.dispose();
+    this.ghost = null;
+    this.ghostMaterials = [];
+    this.ghostDirty = false;
+  }
+
+  private buildGhost(): void {
+    this.dropGhost();
+    const f = this.ghostFrame;
+    if (!f) return;
+    const group = new THREE.Group();
+    group.name = "ghost";
+    this.bodies.forEach((b, i) => {
+      if (!b.visible || 3 * i + 2 >= f.X.length) return;
+      const mat = new THREE.MeshBasicMaterial({ color: b.material.color, transparent: true, opacity: GHOST_OPACITY, depthWrite: false, side: THREE.DoubleSide });
+      const line = new THREE.LineBasicMaterial({ color: b.material.color, transparent: true, opacity: GHOST_OPACITY, depthWrite: false });
+      this.ghostMaterials.push(mat, line);
+      const o = new THREE.Object3D();
+      o.name = b.info.name;
+      o.position.fromArray(f.X, 3 * i);
+      o.quaternion.fromArray(f.Q, 4 * i);
+      const parts: THREE.Object3D[] = [];
+      if (b.mesh) parts.push(b.mesh.clone(false));
+      for (const g of b.glyphs) parts.push(g.object.clone(true));
+      for (const p of parts) {
+        p.traverse((x) => {
+          if (x instanceof THREE.Mesh) {
+            x.material = mat;
+            // a marker drawn at a size on screen keeps that size (updateSized)
+            if (x.userData.screenSized) this.sized.add(x);
+          } else if (x instanceof THREE.LineSegments || x instanceof THREE.Line) x.material = line;
+          x.renderOrder = GHOST_ORDER;
+        });
+        o.add(p);
+      }
+      if (parts.length) group.add(o);
+    });
+    this.world.add(group);
+    this.ghost = group;
+    this.clipGhost();
+    this.needsRender = true;
+  }
+
+  /** The ghost cut by the section as the bodies are. */
+  private clipGhost(): void {
+    const planes = this.cutting ? [this.clipPlane] : [];
+    for (const m of this.ghostMaterials) {
+      if ((m.clippingPlanes?.length ?? 0) === planes.length && m.clippingPlanes?.[0] === planes[0]) continue;
+      m.clippingPlanes = planes;
+      m.needsUpdate = true;
+    }
+  }
+
+  /** For the tests: the ghost's bodies and their positions (world
+   *  metres), or null when no frame is pinned. */
+  ghostDrawn(): { body: string; position: [number, number, number] }[] | null {
+    if (!this.ghost) return null;
+    return this.ghost.children.map((o) => ({ body: o.name, position: [o.position.x, o.position.y, o.position.z] }));
+  }
+
+  // ---- the picture (rung M.3, export.ts) -------------------------------------------
+
+  /** The largest side a picture can have here: the GPU's largest render
+   *  buffer and viewport, the smaller. */
+  get maxImageSide(): number {
+    const gl = this.renderer.getContext();
+    const rb = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number;
+    const vp = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | number[];
+    return Math.min(rb, vp[0] ?? rb, vp[1] ?? rb);
+  }
+
+  /** The view's size now (CSS px). */
+  get viewSize(): { w: number; h: number } {
+    return { w: this.container.clientWidth, h: this.container.clientHeight };
+  }
+
+  /** The 3-D view drawn into a canvas of its own, `scale` times the view's
+   *  size in CSS pixels (1: the window's size, whatever the screen's pixel
+   *  ratio): the frame shown, from the camera as it is, the view's offset
+   *  kept (the picture is what the window shows).  The drawing buffer is
+   *  set to the size for one render and put back; a buffer the GPU did not
+   *  give at that size (its limits: export.ts imageScales offers none
+   *  over them) is null, never a smaller picture passed off as asked. */
+  snapshot(scale: number): HTMLCanvasElement | null {
+    const { w, h } = this.viewSize;
+    const tw = Math.round(w * scale);
+    const th = Math.round(h * scale);
+    if (!(tw > 0) || !(th > 0)) return null;
+    const ratio = this.renderer.getPixelRatio();
+    const out = document.createElement("canvas");
+    out.width = tw;
+    out.height = th;
+    let ok = false;
+    try {
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(tw, th, false);
+      const gl = this.renderer.getContext();
+      if (gl.drawingBufferWidth === tw && gl.drawingBufferHeight === th) {
+        // a marker's least size is in the view's CSS pixels (pixelAtDepth),
+        // so at any multiple it is the same share of the picture
+        this.updateSized();
+        this.renderer.render(this.scene, this.drawCamera);
+        const ctx = out.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(this.renderer.domElement, 0, 0);
+          ok = true;
+        }
+      }
+    } finally {
+      this.renderer.setPixelRatio(ratio);
+      this.renderer.setSize(w, h, false);
+      this.updateSized();
+      this.renderer.render(this.scene, this.drawCamera);
+      this.needsRender = true;
+    }
+    return ok ? out : null;
+  }
+
   // ---- the camera kept across a reload (rung M.2, viewmemory.ts) ---------------
 
   /** The camera in the world (metres): where it is and what it looks at. */
@@ -2196,6 +2371,15 @@ export class Viewer {
     const out = this.ropesDrawn(words);
     this.ropes = keep;
     return out;
+  }
+
+  /** The points the cords are drawn through at the frame shown (the
+   *  laid ropes' vertices: a wrap laid round its pulley has more than the
+   *  frame gives), the info card's count. */
+  get pointsDrawn(): number {
+    let n = 0;
+    for (const r of this.ropes) if (r) n += r.points.length / 3;
+    return n;
   }
 
   ropesDrawn(words = true): ({ points: number[]; kind: number[]; tA: number[]; tB: number[]; place: number[]; placeList: Place[]; places: string[]; exact: boolean; drums: Rope["drums"] } | null)[] {

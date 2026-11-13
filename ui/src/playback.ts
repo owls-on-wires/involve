@@ -100,3 +100,11 @@ export function eventTolerance(t: number): number {
   const decimals = Math.abs(t * unit - Math.round(t * unit)) < 1e-6;
   return (decimals ? Math.max(sig, 0.5 / unit) : sig) * (1 + 1e-9);
 }
+
+/** What playback does on reaching the run's last frame (rung M.3, the
+ *  loop): pause there, or with the loop on go back to the first frame and
+ *  play on.  Null while short of the end. */
+export function endAction(frame: number, last: number, loop: boolean): "pause" | "wrap" | null {
+  if (frame < last) return null;
+  return loop && last > 0 ? "wrap" : "pause";
+}

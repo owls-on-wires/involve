@@ -942,3 +942,139 @@ the point under the pointer drifts by under 1% of the view per wheel
 notch at the view's edge. A tendon run's events still name their cord
 only through `where`'s parts (M.4 adds `cable`). M.1's two items left
 for the owner (130% text in the column) are untouched.
+
+### 2026-11-13 - M.3 built: playback, comparison and export
+
+**Built.** Each item a pure module with vitest tests (`ui/src/m3.test.ts`
+holds the rung's), drawn by `viewer.ts` and wired by `main.ts`:
+
+- *Loop* (`playback.ts`, `endAction`): a toggle after the transport (L);
+  at the last frame playback goes to frame 0 and plays on, off it pauses
+  there as before. A run of one frame has nowhere to loop to.
+- *Two times side by side* (`ui/src/compare.ts`): a pin toggle (P) pins
+  the frame shown; pressed on another frame it moves the pin there, on
+  its own frame it lets go. The pinned frame's bodies are drawn as a
+  ghost (`viewer.ts`, `setGhost`): each visible body's mesh, marker and
+  glyphs cloned onto the pinned frame's pose, sharing the GPU geometry,
+  in the body's colour at 0.3 opacity writing no depth, cut by the
+  section, made again at the next render when a mesh, a glyph or a
+  body's visibility changes. Its place is a dashed accent mark on the
+  track and across the plot's strip. The chosen body's read-out adds a
+  block, "pinned frame 0, t = 0 s:", then travel or angle, speed, drive
+  and each stop: "60.000 mm now, 0 mm pinned, difference +60.000 mm",
+  the difference now minus pinned, signed, each value and the difference
+  quieted against the read-out's own scales (the first screenshot read
+  "-1.14e-21 mN now": the residue the read-out's lines already read 0).
+  The plot gives a line under its value: "pinned frame 0: 4.62 N,
+  difference 0 N".
+- *Image out* (`ui/src/export.ts`, `viewer.ts` `snapshot`,
+  `ui/src/compose.ts`): an Export action on the View's title shows an
+  Export section (hidden by default, so the View's other sections keep
+  their height: walk 4's item 2 holds the faults run's six events
+  unscrolled at 1400 x 860). The picture is the view at its CSS size
+  times 1, 2, 3 or 4, offered only where both sides fit the GPU's
+  largest render buffer and viewport and the picture is under 8192 x
+  6144 pixels (`imageScales`): the drawing buffer is set to that size at
+  pixel ratio 1 for one render from the camera as it is (its view offset
+  kept), copied to a 2-D canvas, and put back, a buffer the GPU did not
+  give at that size refused by name rather than passed off. With
+  panels, `compose.ts` draws what lies over the view (the triad, the
+  ruler's reading, the dock: card, read-out, plot, event line) from the
+  page's own layout - boxes, borders, the legend-style gradient
+  (`gradientStops`), each text line where the browser laid it (word by
+  word through a Range), each SVG as an image of itself with its
+  computed styles written in. Not a general renderer; it is checked
+  against the page's pixels by the e2e.
+- *Table out* (`export.ts`): the plotted quantity or every body's
+  read-out (the plot menu's quantities but the tensions) as CSV, a row a
+  frame, from the frames loaded (a frame not yet loaded an empty cell,
+  the section's note says how many are in). Header: `t (s)` or `t (ms)`
+  (the clock's unit), `frame`, each column "name (unit)" in the settings'
+  unit (forces N or lbf, a hinge's drive N m or lbf in, lengths mm, m or
+  in, angles deg); values the files' converted and written in full
+  (`String(x)`, the shortest decimal that reads back to the same double),
+  not quieted; RFC 4180 quoting, CRLF lines.
+- *Item 4*: the clock without the zeros a time ends in (`units.ts`
+  `clockTime`: the arm's "t = 0.0000 s / 4.4000 s" reads "t = 0 s / 4.4
+  s"), the dropped zeros' room put after the run's end in figure and
+  punctuation spaces so "frame" does not move; a length between 1e-6 and
+  1e-3 of its unit a plain decimal ("0.0003785 m/s", not "-3.785e-4");
+  the legend's scale from 0 (`tension.ts`: ticks from 0, the slack colour
+  to its threshold in the bar) to "peak 42.8 N", its title "Cable
+  tension" on one line (the scale in its title attribute); the plot's
+  limit label at the end and on the side of its line the trace leaves
+  clear (`plot.ts`, `limitLabelPlace`: right above, right below, left
+  above, left below, the first no segment of the trace crosses, a spike
+  between two points counted); an event's row wrapping its first line
+  rather than cutting it and its values short ones first
+  (`events.ts`, `rowValues`, 24 characters: "segment 0, clearance 0.250
+  mm," then "depth over 4 cord radii (deep inside the part)"); "tension,
+  the largest along it" in the plot's menu and "the largest along this
+  cable now" in the tooltip; mesh levels within a tenth of a finer one
+  not offered and, asked for (the settings' default), drawing that one
+  (`info.ts`, `ALIKE_FRACTION` 0.9); the card's "points drawn" counting
+  the laid ropes' vertices (`viewer.pointsDrawn`); the section's default
+  axis for parallel slides side by side the world axis they share
+  (`section.ts`; crossed slides keep "do not share one axis"); a wrap's
+  coils over each other picked front first (`pick.ts`, `chooseSegment`:
+  among the segments the pointer is on as drawn, within the drawn radius
+  and half a pixel, the nearest the eye; off them the nearest on screen
+  as before) and the tooltip's "the front one of 3 under the pointer";
+  a folder below a root holding one run and only scenes (an example's
+  `.isim`, `.iscene`, `scene/`) one item opening the run with the scenes
+  as its parts (`tree.ts`, `group`); an address the server does not have
+  a page (`crates/viewer/src/app.rs`, `not_found`: HTML, the path
+  escaped, `<a id="home" href="/">`, no-cache), `/api` and `/api/...`
+  keeping the JSON 404. The dark ramp's top against the stored swatch
+  measured (CIEDE2000, `theme.ts` `deltaE`): #ffffd4 29.21, and the
+  other steps 23.14 to 34.64 (light: 23.83 the least), all past
+  `MIN_DELTA_E` 20, so the palette stands and a test now holds every
+  step of both ramps to it, not only the ends and the middle.
+- M.2's verifier's lesser items: the ruler's reading kept in the view
+  and off the tooltip (`placeTip` in the view's pixels); an angle whose
+  corner is on an end says "angle undefined"; the mesh detail menu's
+  title names the level chosen; the standard views' buttons on one line
+  (cut with an ellipsis, not wrapped, at 130 % text).
+
+**Tests changed.** `tree.test.ts`'s first tree reads "arm/ [isim]" with
+"arm [iscene]" and "scene [scene]" under it (it read three items in a
+plain folder; the count of items, 8, holds). `walk2.spec.ts` item 2
+opens every folder by its chevron, since a grouped example's name opens
+its run (its count, 12 rows with a meta, holds). `walk3.spec.ts`/
+`walk3.test.ts` and `info.test.ts`: the tackle's levels offered are [0]
+(its 0.8 % level is now "near-alike"); `audit.spec.ts` B-8 serves the
+tackle with a display level of 10,000 faces so its detail menu still
+offers two levels to fail a mesh at. `readout.test.ts`: fmtNumber(2e-5)
+is "0.00002000". `tension.test.ts`: the ticks and the gradient from 0.
+`plot.test.ts`, `walk3.test.ts`: the menu's words. `section.test.ts`:
+parallel slides. `shell.spec.ts`'s no-shift test now shows and puts
+away the Export section, makes a picture (the canvas at twice its size
+and back, its pixels as they were), turns the loop on and off, and pins,
+moves and lets go a frame (canvas and camera held). New:
+`ui/src/m3.test.ts` (20 tests), `crates/viewer/tests/not_found.rs` (2),
+`ui/e2e/export.spec.ts` (9).
+
+**Measured.** On the counterweight fixture (541 frames): frame 0
+pinned at the last frame, every ghost body at `trajectory.npz`'s frame-0
+position to float32, 82,364 pixels changed, 169 of them within 6 px of
+the car's frame-0 place; the read-out's travel now, pinned and the
+difference against the files within the words' last place; the plot's
+pinned tension within 0.5 %. The PNG at window size (1352 x 808) differs
+from the canvas in 0 of 1,092,416 pixels; with panels 59,965 of the
+card's 60,155 pixels differ (the card drawn in); at 2x, 4,159 of 4,200
+sampled pixels match the view's (the rest on edges). The plot's CSV:
+every one of the 541 tensions `trajectory.npz`'s float32 number for
+number, each time the file's `t`; the read-out's CSV: each stop's force
+`tendon.npz`'s number for number, each slide's travel within the float32
+frames' bound, in N, mm and s, then lbf and in. The shipped capstan at
+frame 25: 6 segments under the pointer at one place, the front one read,
+the same coil a pixel either way. The shipped faults run's row at 100 %
+and 130 %: its first line whole, "segment 0" sharing its line.
+GATE_RECORD
+
+**Open.** The picture with panels leaves out the read-out's close
+button (an icon drawn by `<use>`, which an SVG image of itself cannot
+reach) and draws no rounded corners. A table of an unfinished load has
+empty cells for the frames not in (the section says how many). The
+example's three files grouped only when they sit in a folder of their
+own: at a root, as the e2e's own runs do, they are listed as before.
