@@ -14,19 +14,27 @@ the release history.
 cargo build --release                      # target/release/involve
 cargo test --all                           # the fast tier (every push in CI)
 cargo test --all --features reference      # the full tier, needs reference/
-cargo fmt --all --check                    # nightly rustfmt: nix-shell nix/dev.nix
+cargo +nightly-2025-12-04 fmt --all --check  # CI's nightly rustfmt, via rustup
 cargo clippy --all-targets -- -D warnings  # pedantic, with the guide's lints denied
 tools/build-app.sh                         # ui/dist, before a binary that serves it
 cd ui && npm test && npm run e2e           # vitest, then the Playwright e2e suite
 ```
 
-- `cargo` comes from `nix-shell -p cargo rustc clippy rustfmt`; the
-  toolchain is pinned to 1.93 in `rust-toolchain.toml`. Needs an x86-64-v3
-  CPU (AVX2, FMA); the binary says so and exits 69 on an older one.
+- The toolchain is pinned to 1.93 in `rust-toolchain.toml`, and this
+  machine's nixpkgs channel (25.05) ships 1.86, so `nix-shell -p cargo`
+  cannot build it. Use rustup: `nix-shell -p rustup --run 'cargo ...'`
+  resolves the pin from `~/.rustup`. The format check is CI's nightly:
+  `cargo +nightly-2025-12-04 fmt --all --check` (installed with `--profile
+  minimal --component rustfmt`). Needs an x86-64-v3 CPU (AVX2, FMA); the
+  binary says so and exits 69 on an older one.
 - Lints deny `unwrap`, `expect`, `panic`, `todo`, missing docs and all
   unsafe code, with clippy's `pedantic` group on. Code that compiles can
   still fail the gate; run fmt and clippy before calling a change done.
-- Full-tier tests and the e2e suite take minutes. Background them.
+- Full-tier tests and the e2e suite take minutes. Background them. The e2e
+  suite serves `reference/V/runs` from `target/release/involve`, so build
+  the release binary (after `tools/build-app.sh`) before `npm run e2e`.
+- The disk is nearly full (16 GB free of 916 on 2026-11-13). Check `df`
+  before a cold build or a download.
 
 ## Ground rules from GOAL.md
 
