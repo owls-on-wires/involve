@@ -8,78 +8,6 @@ viewer. This repository is the Rust program. `README.md` is the user's manual,
 crash-class register, `CONTRIBUTING.md` the review checklist, `CHANGELOG.md`
 the release history.
 
-## Where things are
-
-- `GOAL.md` - the live goal: v1.2, "the viewer as a workbench" (rungs
-  M.1-M.6, started 2026-11-13, formerly `NEXT-GOAL.md`): a VS Code-like
-  docked shell in which only the user's own view controls move the 3-D view,
-  the deferred minimum-list features, serial joints, every deferred fault;
-  ends as tag `involve-v1.2.0`. Its design record logs every build and
-  verification with a date. v1.1 (the viewer batch N.0-N.7) is tag
-  `involve-v1.1.0` = 23d08f7, 2026-11-13, its GOAL.md in history at
-  f3267c7. v1 (solid, tested, crash-proof; ladder V.F, V.0-V.9) is tag
-  `involve-v1.0.0` = 14d86dd, 2026-11-11, its GOAL.md with every ruling at
-  844b5b3. Phase R (rungs R.0-R.8, `.external/involve-py/RUST-GOAL.md`)
-  passed 2026-11-10: one binary, tendon mode, checks, the four output files,
-  the viewer; bit-identical to Python on x86-64 glibc, 10-40x faster.
-- `crates/` - one library crate per architectural part and one binary
-  (`Cargo.toml` says why the split). `scene` reads and writes the scene
-  format (v1-v3); `geom` is vectors, poses, tendon constructions and exact
-  mesh queries; `tendon` the implicit solver, a pure numerical crate (its
-  `openblas.rs` reproduces OpenBLAS's arithmetic to the bit, which is why
-  `.cargo/config.toml` forces x86-64-v3); `monitors` the start checks and
-  route and load monitors; `design` the pre-run design check; `output` the
-  four run files (`trajectory.npz`, `tendon.npz`, `events.csv`,
-  `summary.md`); `container` the one-file `.iscene` and `.isim` formats;
-  `atomic` files written whole or not at all, and the SHA-256; `viewer` the
-  HTTP server with the web app compiled in by its `build.rs`; `cli` the
-  `run`, `check`, `serve`, `version` commands and the GPU probe; `involve`
-  the binary; `testkit` test-only, where the reference set is.
-- `ui/` - the web app, TypeScript on Vite. Logic lives in pure modules with
-  vitest tests beside them; `main.ts` only wires (GOAL.md ground rule 4).
-  `ui/PROTOCOL.md` is the frozen server API, which only grows. `ui/e2e/` is
-  the Playwright suite, one spec per rung area, with screenshots the
-  verifier looks at in both themes and at 360 px.
-- `vscode/` - the VS Code extension, a read-only custom editor for `.isim`
-  and `.iscene` that starts `involve serve` and shows the app in a webview.
-- `tests/` - fixtures shared by the crates' tests: `golden_digests.json`
-  (the byte-exact outputs no rung may move), `reference_manifest.json`,
-  `budgets.toml` (performance budgets), `runtimes.csv`, the design-check and
-  npz-variant fixtures, the `smoke/` subset.
-- `reference/` - the reference set, 2.9 GB, git-ignored, fetched or copied
-  in (`tools/check_reference.sh` verifies it against the manifest).
-- `fuzz/` - eleven libFuzzer targets, one per reader of foreign bytes
-  (`fuzz/README.md`); `tools/fuzz.sh` runs them. `vendor/tiny_http` is the
-  HTTP server with the patches those fuzzers forced (`vendor/README.md`).
-- `examples/` - the five small scenes the release ships. `docs/` - the
-  scene format reference (written by `tools/gen_format_docs.sh`; a fast-tier
-  test fails when it is stale) and the outputs.
-- `tools/` - `release.sh TAG OUT` builds the static Linux binaries from a
-  tag, reproducibly; `build-app.sh` builds the web app into `ui/dist`;
-  `bench.py`, `pack_examples.sh`, `pack_reference.sh`, `platform-check.sh`,
-  `load.sh`; `browse.py` is the headless-Chromium page fetcher from the
-  workspace (below).
-- `.github/workflows/ci.yml` - linted (actionlint) but never run: the repo
-  is not yet tied to a remote.
-- `.external/` - git-ignored, separate codebases kept alongside for reference.
-  `involve-py/` is Involve in Python, the reference implementation
-  (`INVOLVE-GOAL.md` its authority, Level 5 passed 2026-11-09; outmoded,
-  nothing in this repo refers to it except that verifiers use
-  `.external/involve-py/tools/notify.py`, the owner's ntfy tool).
-  `involve-examples/` is nine mechanisms in Python + CadQuery (relay is also
-  a copied e2e fixture in `ui/e2e/fixtures/`), each generated into a scene,
-  checked, run and pictured in the viewer, its claim asserted in `tests/`;
-  it uses Involve as a stranger would, through the documented format only,
-  and Involve does not refer to it. `python3 build.py` (~30 s clean, ~2 s
-  warm) writes everything under `out/`, then `python3 -m pytest tests`. Its
-  default binary path `../involve/target/release/involve` does not resolve
-  from `.external/`, so set `INVOLVE_BIN=../../target/release/involve`.
-- `charts/` - Serenity viewers (`*.serenity.html`) for STEP/GLB files.
-- The skateboard (`shuffle-mk2`) and lightsaber (`radiant-strike-mk2`)
-  projects this workspace once held are separate repositories under
-  `~/Projects/`, not in this tree. `shell.nix` still carries their tools
-  (ffmpeg, xvfb-run, Mesa) and `requirements.txt` their Python packages.
-
 ## Building and testing
 
 ```
@@ -143,6 +71,14 @@ never panics (`STABILITY.md`). A new reader gets a fuzz target and a line in
   device `nvidia.com/gpu=all`; no `runtime: nvidia` or `--gpus`. The
   release binaries are static and have no GPU probe; nothing in the test
   gate needs the card.
+- `.external/` is git-ignored and holds two separate codebases kept for
+  reference: `involve-py`, the outmoded Python implementation (verifiers use
+  its `tools/notify.py`, the owner's ntfy tool), and `involve-examples`,
+  nine mechanisms that use Involve through the documented format only. Its
+  default binary path does not resolve from there, so set
+  `INVOLVE_BIN=../../target/release/involve`. The skateboard and lightsaber
+  projects are separate repositories under `~/Projects/`; `shell.nix` and
+  `requirements.txt` still carry their tools.
 - `warp-lang` is pinned below 1.12 in `requirements.txt`: later wheels are
   built on CUDA 13 and refuse the 12.8 driver on this machine.
 
