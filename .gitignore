@@ -16,3 +16,14 @@ out/
 fuzz/target/
 fuzz/artifacts/
 fuzz/coverage/
+
+# From the One Zero workspace root: the Python environment shell.nix creates,
+# and the caches its tools leave behind.
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+# involve-py (the outmoded Python reference) and involve-examples, kept
+# alongside for reference; separate codebases, not part of this repo.
+/.external/

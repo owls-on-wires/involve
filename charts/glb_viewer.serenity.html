@@ -1,0 +1,473 @@
+<!--
+{
+  "name": "GLB / glTF Viewer (shuffle2)",
+  "version": "1.0.0",
+  "description": "Interactive 3D viewer for glTF 2.0 / GLB files using Three.js. Built for the shuffle2 top plate: max anisotropic filtering so the etched artwork stays legible at glancing angles, ACES tone mapping and a room environment so a near-black anodised board is not a silhouette, and a TOP button for reading the etch straight on.",
+  "supported_extensions": ["glb", "gltf"],
+  "data_types": ["binary", "url"],
+  "config_schema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "backgroundColor": {
+        "type": "string",
+        "title": "Background Color",
+        "description": "Background color for the 3D scene",
+        "default": "#101014"
+      },
+      "exposure": {
+        "type": "number",
+        "title": "Exposure",
+        "description": "Tone mapping exposure. Raise it for dark models.",
+        "default": 1.4,
+        "minimum": 0.1,
+        "maximum": 4.0
+      },
+      "environment": {
+        "type": "boolean",
+        "title": "Environment Lighting",
+        "description": "Image-based lighting. Off gives flat directional light only.",
+        "default": true
+      },
+      "showGrid": {
+        "type": "boolean",
+        "title": "Show Grid",
+        "description": "Display ground grid",
+        "default": false
+      },
+      "showWireframe": {
+        "type": "boolean",
+        "title": "Show Wireframe",
+        "description": "Display model as wireframe",
+        "default": false
+      },
+      "autoRotate": {
+        "type": "boolean",
+        "title": "Auto Rotate",
+        "description": "Automatically rotate the model",
+        "default": false
+      },
+      "rotationSpeed": {
+        "type": "number",
+        "title": "Rotation Speed",
+        "description": "Speed of auto rotation",
+        "default": 1.0,
+        "minimum": 0.1,
+        "maximum": 5.0
+      }
+    }
+  },
+  "max_file_size": 209715200
+}
+-->
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <title>GLB Viewer</title>
+  <style>
+    :root {
+      --bg-color: #ffffff;
+      --text-color: #000000;
+      --error-color: #d32f2f;
+      --control-bg: #f5f5f5;
+      --control-border: #cccccc;
+    }
+
+    [data-theme="dark"] {
+      --bg-color: #000000;
+      --text-color: #ffffff;
+      --error-color: #f44336;
+      --control-bg: #000000;
+      --control-border: #333333;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-color);
+      overflow: hidden;
+    }
+
+    #container { width: 100%; height: 100%; position: relative; }
+    #chart { width: 100%; height: 100%; }
+
+    #controls {
+      position: absolute; top: 10px; right: 10px;
+      background: var(--control-bg); border: 1px solid var(--control-border);
+      border-radius: 4px; padding: 10px; font-size: 12px; z-index: 10;
+    }
+
+    #controls button {
+      display: block; width: 100%; margin: 5px 0; padding: 5px 10px;
+      background: var(--bg-color); border: 1px solid var(--control-border);
+      border-radius: 3px; color: var(--text-color); cursor: pointer;
+    }
+
+    #controls button:hover { opacity: 0.8; }
+
+    #info {
+      position: absolute; bottom: 10px; left: 10px;
+      background: var(--control-bg); border: 1px solid var(--control-border);
+      border-radius: 4px; padding: 8px 10px; font-size: 11px;
+      line-height: 1.5; z-index: 10; max-width: 42ch;
+    }
+
+    #status {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      font-size: 13px; z-index: 20; text-align: center;
+    }
+
+    #status.error { color: var(--error-color); max-width: 60ch; }
+  </style>
+  <script async src="https://unpkg.com/es-module-shims@1.6.3/dist/es-module-shims.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+
+<body>
+  <div id="container">
+    <div id="chart"></div>
+    <div id="controls">
+      <button id="resetView">Reset View</button>
+      <button id="topView">Top (read etch)</button>
+      <button id="toggleWireframe">Wireframe</button>
+      <button id="toggleRotation">Toggle Rotation</button>
+    </div>
+    <div id="info"><div id="modelInfo"></div></div>
+    <div id="status">Waiting for data…</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    class GLBViewer {
+      constructor() {
+        this.container = document.getElementById('chart');
+        this.statusEl = document.getElementById('status');
+        this.data = null;
+        this.chartId = 'unknown';
+        this.model = null;
+        this.isRotating = false;
+        this.config = {
+          backgroundColor: '#101014',
+          exposure: 1.4,
+          environment: true,
+          showGrid: false,
+          showWireframe: false,
+          autoRotate: false,
+          rotationSpeed: 1.0
+        };
+      }
+
+      setChartId(id) { this.chartId = id; }
+      getChartId() { return this.chartId; }
+
+      postMessage(message) {
+        if (window.parent !== window) window.parent.postMessage(message, '*');
+      }
+
+      applyTheme(theme) {
+        document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
+      }
+
+      setStatus(text, isError) {
+        this.statusEl.textContent = text || '';
+        this.statusEl.style.display = text ? 'block' : 'none';
+        this.statusEl.className = isError ? 'error' : '';
+      }
+
+      // Accepts what the host actually sends: base64, ArrayBuffer, Uint8Array,
+      // or a URL to fetch.
+      async toArrayBuffer(data) {
+        if (data instanceof ArrayBuffer) return data;
+        if (data instanceof Uint8Array) {
+          return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+        }
+        if (typeof data === 'string') {
+          if (/^(https?:|blob:|data:|\/)/.test(data)) {
+            const res = await fetch(data);
+            if (!res.ok) throw new Error(`fetch failed: ${res.status}`);
+            return await res.arrayBuffer();
+          }
+          const bin = atob(data.replace(/\s/g, ''));
+          const out = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+          return out.buffer;
+        }
+        throw new Error('Unsupported data type for a GLB');
+      }
+
+      initScene() {
+        const width = this.container.clientWidth || window.innerWidth;
+        const height = this.container.clientHeight || window.innerHeight;
+
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(this.config.backgroundColor);
+
+        this.camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 100000);
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true });
+        this.renderer.setSize(width, height);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        // A black anodised board lit by raw lights reads as a silhouette. Tone
+        // mapping plus an environment is what makes the surface legible.
+        this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = this.config.exposure;
+        this.container.innerHTML = '';
+        this.container.appendChild(this.renderer.domElement);
+
+        this.scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+        const key = new THREE.DirectionalLight(0xffffff, 2.0);
+        key.position.set(1, 2, 1.2);
+        this.scene.add(key);
+        const fill = new THREE.DirectionalLight(0xffffff, 0.7);
+        fill.position.set(-1.2, 0.6, -1);
+        this.scene.add(fill);
+
+        this.applyEnvironment();
+
+        this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+        this.controls.enableDamping = true;
+        this.controls.dampingFactor = 0.05;
+        this.controls.addEventListener('end', () => this.sendCameraStateToParent());
+
+        this.isRotating = this.config.autoRotate;
+      }
+
+      applyEnvironment() {
+        if (this.config.environment) {
+          if (!this.pmrem) this.pmrem = new THREE.PMREMGenerator(this.renderer);
+          if (!this.envMap) {
+            this.envMap = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+          }
+          this.scene.environment = this.envMap;
+        } else {
+          this.scene.environment = null;
+        }
+      }
+
+      async loadGLB() {
+        const buf = await this.toArrayBuffer(this.data);
+        const loader = new GLTFLoader();
+        const gltf = await new Promise((resolve, reject) =>
+          loader.parse(buf, '', resolve, reject)
+        );
+
+        if (this.model) this.disposeModel();
+        this.model = gltf.scene;
+        this.scene.add(this.model);
+
+        // THE detail that matters for this model: the etch is 0.15-0.6mm strokes
+        // in a 3290px texture on a 1097mm plate. Without max anisotropy and
+        // mipmapping it turns to noise the moment the plate is not face-on.
+        const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+        let tris = 0, meshes = 0, textured = 0;
+        this.model.traverse((o) => {
+          if (!o.isMesh) return;
+          meshes++;
+          const g = o.geometry;
+          if (g.index) tris += g.index.count / 3;
+          else if (g.attributes.position) tris += g.attributes.position.count / 3;
+          for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+            if (!m) continue;
+            if (m.map) {
+              textured++;
+              m.map.anisotropy = maxAniso;
+              m.map.minFilter = THREE.LinearMipmapLinearFilter;
+              m.map.magFilter = THREE.LinearFilter;
+              m.map.generateMipmaps = true;
+              m.map.needsUpdate = true;
+            }
+            m.side = THREE.DoubleSide;
+            m.wireframe = this.config.showWireframe;
+          }
+        });
+
+        this.box = new THREE.Box3().setFromObject(this.model);
+        const size = this.box.getSize(new THREE.Vector3());
+
+        if (this.config.showGrid) {
+          const grid = new THREE.GridHelper(Math.max(size.x, size.z) * 1.5, 20, 0x444444, 0x222222);
+          grid.position.y = this.box.min.y;
+          this.grid = grid;
+          this.scene.add(grid);
+        }
+
+        document.getElementById('modelInfo').innerHTML =
+          `${meshes} mesh${meshes === 1 ? '' : 'es'} &middot; ${Math.round(tris).toLocaleString()} triangles &middot; ` +
+          `${textured} textured<br>` +
+          `bounds ${size.x.toFixed(0)} &times; ${size.y.toFixed(0)} &times; ${size.z.toFixed(0)}<br>` +
+          `<em>anisotropy ${maxAniso}&times;</em>`;
+
+        this.resetView();
+        this.setStatus('');
+      }
+
+      frame(dir) {
+        const center = this.box.getCenter(new THREE.Vector3());
+        const size = this.box.getSize(new THREE.Vector3());
+        const radius = Math.max(size.x, size.y, size.z) * 0.5;
+        const dist = radius / Math.sin(THREE.MathUtils.degToRad(this.camera.fov) / 2) * 1.15;
+        this.camera.position.copy(center).addScaledVector(dir.clone().normalize(), dist);
+        // Straight down needs a different up or the look-at is degenerate.
+        this.camera.up.set(0, 1, 0);
+        if (Math.abs(dir.clone().normalize().y) > 0.999) this.camera.up.set(1, 0, 0);
+        this.controls.target.copy(center);
+        this.camera.lookAt(center);
+        this.controls.update();
+      }
+
+      resetView() { this.frame(new THREE.Vector3(0.55, 0.45, -0.7)); }
+      topView() { this.frame(new THREE.Vector3(0, 1, 0)); }
+
+      toggleWireframe() {
+        this.config.showWireframe = !this.config.showWireframe;
+        this.model && this.model.traverse((o) => {
+          if (!o.isMesh) return;
+          for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+            if (m) m.wireframe = this.config.showWireframe;
+          }
+        });
+      }
+
+      animate() {
+        this._raf = requestAnimationFrame(() => this.animate());
+        if (this.isRotating && this.model) {
+          this.model.rotation.y += 0.005 * this.config.rotationSpeed;
+        }
+        this.controls && this.controls.update();
+        this.renderer && this.renderer.render(this.scene, this.camera);
+      }
+
+      sendCameraStateToParent() {
+        if (!this.camera || !this.controls) return;
+        this.postMessage({
+          type: 'CAMERA_STATE',
+          chartId: this.chartId,
+          cameraState: {
+            position: { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z },
+            rotation: { x: this.camera.rotation.x, y: this.camera.rotation.y, z: this.camera.rotation.z },
+            target: { x: this.controls.target.x, y: this.controls.target.y, z: this.controls.target.z }
+          }
+        });
+      }
+
+      applyCameraState(s) {
+        if (!s || !this.camera || !this.controls) return;
+        if (s.position) this.camera.position.set(s.position.x, s.position.y, s.position.z);
+        if (s.target) this.controls.target.set(s.target.x, s.target.y, s.target.z);
+        this.controls.update();
+      }
+
+      async render(data, config, cameraState) {
+        if (config) Object.assign(this.config, config);
+        this.data = data;
+        try {
+          this.setStatus('Loading model…');
+          if (!this.renderer) {
+            this.initScene();
+            this.animate();
+            document.getElementById('resetView').onclick = () => this.resetView();
+            document.getElementById('topView').onclick = () => this.topView();
+            document.getElementById('toggleWireframe').onclick = () => this.toggleWireframe();
+            document.getElementById('toggleRotation').onclick = () => { this.isRotating = !this.isRotating; };
+          }
+          await this.loadGLB();
+          if (cameraState) this.applyCameraState(cameraState);
+        } catch (e) {
+          this.setStatus(`Could not load the model: ${e && e.message ? e.message : e}`, true);
+          console.error(e);
+        }
+      }
+
+      async updateData(data) { await this.render(data, null, null); }
+
+      updateConfig(config) {
+        if (!config) return;
+        Object.assign(this.config, config);
+        if (this.scene) this.scene.background = new THREE.Color(this.config.backgroundColor);
+        if (this.renderer) this.renderer.toneMappingExposure = this.config.exposure;
+        this.applyEnvironment();
+        this.isRotating = this.config.autoRotate;
+        if (this.model) {
+          this.model.traverse((o) => {
+            if (!o.isMesh) return;
+            for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+              if (m) m.wireframe = this.config.showWireframe;
+            }
+          });
+        }
+      }
+
+      disposeModel() {
+        this.scene.remove(this.model);
+        this.model.traverse((c) => {
+          if (!c.isMesh) return;
+          c.geometry.dispose();
+          for (const m of (Array.isArray(c.material) ? c.material : [c.material])) {
+            if (!m) continue;
+            if (m.map) m.map.dispose();
+            m.dispose();
+          }
+        });
+        this.model = null;
+      }
+    }
+
+    const chart = new GLBViewer();
+
+    let resizeTimeout;
+    const handleResize = () => {
+      clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(() => {
+        if (chart.renderer && chart.camera) {
+          const width = chart.container.clientWidth;
+          const height = chart.container.clientHeight || window.innerHeight;
+          chart.camera.aspect = width / height;
+          chart.camera.updateProjectionMatrix();
+          chart.renderer.setSize(width, height);
+        }
+      }, 250);
+    };
+    window.addEventListener('resize', handleResize);
+
+    window.addEventListener('message', (event) => {
+      const { type, data, config, theme, chartId, cameraState } = event.data || {};
+      if (type === 'SET_CHART_ID') {
+        if (chartId) {
+          chart.setChartId(chartId);
+          setTimeout(() => chart.postMessage({ type: 'READY', chartId: chart.getChartId() }), 50);
+        }
+      } else if (type === 'INIT') {
+        if (theme) chart.applyTheme(theme);
+        chart.render(data, config, cameraState);
+      } else if (type === 'DATA_UPDATE') {
+        chart.updateData(data);
+      } else if (type === 'CONFIG_UPDATE') {
+        chart.updateConfig(config);
+      } else if (type === 'RESIZE') {
+        handleResize();
+      } else if (type === 'THEME_CHANGE') {
+        if (theme) chart.applyTheme(theme);
+      } else if (type === 'GET_CAMERA_STATE') {
+        chart.sendCameraStateToParent();
+      }
+    });
+
+    chart.postMessage({ type: 'READY', chartId: chart.getChartId() });
+  </script>
+</body>
+
+</html>

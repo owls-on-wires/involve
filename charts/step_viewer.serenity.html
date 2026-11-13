@@ -1,0 +1,1473 @@
+<!--
+{
+  "name": "STEP Viewer (shuffle2)",
+  "version": "1.1.0",
+  "description": "Interactive 3D viewer for STEP/STP CAD files using Three.js and OpenCASCADE. Local fork: correct STEP colour scaling, and a colour picker overlay per component.",
+  "supported_extensions": ["step", "stp"],
+  "data_types": ["binary", "url"],
+  "config_schema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "backgroundColor": {
+        "type": "string",
+        "title": "Background Color",
+        "description": "Background color for the 3D scene",
+        "default": "#000000"
+      },
+      "modelColor": {
+        "type": "string",
+        "title": "Model Color",
+        "description": "Color of the 3D model",
+        "default": "#ffffff"
+      },
+      "showWireframe": {
+        "type": "boolean",
+        "title": "Show Wireframe",
+        "description": "Display model as wireframe",
+        "default": false
+      },
+      "showEdges": {
+        "type": "boolean",
+        "title": "Show Edges",
+        "description": "Display model edges",
+        "default": true
+      },
+      "showGrid": {
+        "type": "boolean",
+        "title": "Show Grid",
+        "description": "Display grid and axis lines",
+        "default": true
+      },
+      "autoRotate": {
+        "type": "boolean",
+        "title": "Auto Rotate",
+        "description": "Automatically rotate the model",
+        "default": false
+      },
+      "rotationSpeed": {
+        "type": "number",
+        "title": "Rotation Speed",
+        "description": "Speed of auto rotation",
+        "default": 1.0,
+        "minimum": 0.1,
+        "maximum": 5.0
+      }
+    }
+  },
+  "max_file_size": 104857600
+}
+-->
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <title>STEP Viewer</title>
+  <style>
+    :root {
+      --bg-color: #ffffff;
+      --text-color: #000000;
+      --error-color: #d32f2f;
+      --error-bg: #ffebee;
+      --error-border: #d32f2f;
+      --control-bg: #f5f5f5;
+      --control-border: #cccccc;
+    }
+
+    [data-theme="dark"] {
+      --bg-color: #000000;
+      --text-color: #ffffff;
+      --error-color: #f44336;
+      --error-bg: #2d1b1b;
+      --error-border: #f44336;
+      --control-bg: #000000;
+      --control-border: #333333;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-color);
+      overflow: hidden;
+    }
+
+    #container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    #chart {
+      width: 100%;
+      height: 100%;
+    }
+
+    #controls {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: var(--control-bg);
+      border: 1px solid var(--control-border);
+      border-radius: 4px;
+      padding: 10px;
+      font-size: 12px;
+      z-index: 10;
+    }
+
+    #controls button {
+      display: block;
+      width: 100%;
+      margin: 5px 0;
+      padding: 5px 10px;
+      background: var(--bg-color);
+      border: 1px solid var(--control-border);
+      border-radius: 3px;
+      color: var(--text-color);
+      cursor: pointer;
+    }
+
+    #controls button:hover {
+      opacity: 0.8;
+    }
+
+    #info {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      background: var(--control-bg);
+      border: 1px solid var(--control-border);
+      border-radius: 4px;
+      padding: 10px;
+      font-size: 11px;
+      z-index: 10;
+    }
+
+    #components {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: var(--control-bg);
+      border: 1px solid var(--control-border);
+      border-radius: 4px;
+      padding: 10px;
+      font-size: 12px;
+      z-index: 10;
+      max-height: 80vh;
+      overflow-y: auto;
+      min-width: 200px;
+    }
+
+    #components h3 {
+      margin: 0 0 10px 0;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .component-item {
+      display: flex;
+      align-items: center;
+      margin: 5px 0;
+      padding: 3px;
+      cursor: pointer;
+      border-radius: 3px;
+    }
+
+    .component-item:hover {
+      background: var(--control-border);
+    }
+
+    .component-checkbox {
+      width: 16px;
+      height: 16px;
+      margin-right: 8px;
+      cursor: pointer;
+    }
+
+    .component-color {
+      width: 20px;
+      height: 20px;
+      border-radius: 3px;
+      margin-right: 8px;
+      border: 1px solid var(--control-border);
+      cursor: pointer;
+    }
+
+    .component-name {
+      flex: 1;
+      font-size: 11px;
+    }
+
+    .component-opacity {
+      width: 60px;
+      height: 4px;
+      margin-left: 8px;
+      cursor: pointer;
+      -webkit-appearance: none;
+      appearance: none;
+      background: var(--control-border);
+      border-radius: 2px;
+      outline: none;
+    }
+
+    .component-opacity::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      background: var(--text-color);
+      border-radius: 50%;
+      cursor: pointer;
+    }
+
+    .component-opacity::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      background: var(--text-color);
+      border-radius: 50%;
+      cursor: pointer;
+      border: none;
+    }
+
+    .component-opacity-value {
+      width: 32px;
+      font-size: 10px;
+      text-align: right;
+      opacity: 0.7;
+    }
+
+    /* Colour picker overlay. Lives on document.body, not inside #components:
+       that panel scrolls and clips, and already owns a stacking context. */
+    .color-popover {
+      position: fixed;
+      z-index: 100;
+      background: var(--control-bg);
+      border: 1px solid var(--control-border);
+      border-radius: 6px;
+      padding: 10px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      font-size: 11px;
+      width: 188px;
+    }
+
+    .color-popover-title {
+      font-weight: 600;
+      margin-bottom: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .color-popover-swatches {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+      margin-bottom: 9px;
+    }
+
+    .color-swatch {
+      width: 100%;
+      aspect-ratio: 1;
+      min-height: 24px;
+      padding: 0;
+      border: 1px solid var(--control-border);
+      border-radius: 3px;
+      cursor: pointer;
+    }
+
+    .color-swatch:hover {
+      transform: scale(1.12);
+    }
+
+    .color-swatch.selected {
+      outline: 2px solid var(--text-color);
+      outline-offset: 1px;
+    }
+
+    .color-popover-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .color-hex-input {
+      flex: 1;
+      min-width: 0;
+      padding: 4px 6px;
+      font-family: 'Courier New', monospace;
+      font-size: 11px;
+      color: var(--text-color);
+      background: var(--bg-color);
+      border: 1px solid var(--control-border);
+      border-radius: 3px;
+    }
+
+    .color-hex-input.invalid {
+      border-color: var(--error-color);
+    }
+
+    .color-native-input {
+      width: 28px;
+      height: 26px;
+      padding: 0;
+      background: none;
+      border: 1px solid var(--control-border);
+      border-radius: 3px;
+      cursor: pointer;
+    }
+
+    .color-popover-reset {
+      width: 100%;
+      padding: 5px;
+      font-size: 11px;
+      color: var(--text-color);
+      background: var(--bg-color);
+      border: 1px solid var(--control-border);
+      border-radius: 3px;
+      cursor: pointer;
+    }
+
+    .color-popover-reset:hover {
+      opacity: 0.8;
+    }
+
+    .color-popover-hint {
+      margin-top: 7px;
+      font-size: 10px;
+      opacity: 0.6;
+      text-align: center;
+    }
+
+    .error {
+      color: var(--error-color);
+      padding: 20px;
+      border: 1px solid var(--error-border);
+      border-radius: 4px;
+      background: var(--error-bg);
+      margin: 20px;
+    }
+
+    .loading {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 16px;
+      color: var(--text-color);
+      text-align: center;
+    }
+
+    .loading-spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid var(--control-border);
+      border-top-color: var(--text-color);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 10px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+  <script async src="https://unpkg.com/es-module-shims@1.6.3/dist/es-module-shims.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+
+<body>
+  <div id="container">
+    <div id="chart"></div>
+    <div id="components">
+      <h3>Components</h3>
+      <div id="componentList"></div>
+    </div>
+    <div id="controls">
+      <button id="resetView">Reset View</button>
+      <button id="toggleWireframe">Wireframe</button>
+      <button id="toggleEdges">Toggle Edges</button>
+      <button id="toggleRotation">Toggle Rotation</button>
+    </div>
+    <div id="info">
+      <div id="modelInfo"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    class STEPViewer {
+      constructor() {
+        this.container = document.getElementById('chart');
+        this.data = null;
+        this.chartId = 'unknown';
+        this.config = {
+          backgroundColor: '#000000',
+          modelColor: '#ffffff',
+          showWireframe: false,
+          showEdges: true,
+          showGrid: true,
+          autoRotate: false,
+          rotationSpeed: 1.0
+        };
+
+        this.scene = null;
+        this.camera = null;
+        this.renderer = null;
+        this.controls = null;
+        this.meshGroup = null;
+        this.edgesGroup = null;
+        this.animationId = null;
+        this.isRotating = false;
+        this.gridHelper = null;
+        this.axesHelper = null;
+        this.occt = null;
+        this.components = [];
+        this.componentColors = [
+          '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8',
+          '#F7DC6F', '#BB8FCE', '#85C1E2', '#F8B739', '#52B788',
+          '#FF8FA3', '#6C5CE7', '#FD79A8', '#A29BFE', '#74B9FF',
+          '#00B894', '#FDCB6E', '#E17055', '#D63031', '#0984E3'
+        ];
+        this.savedCameraState = null;
+        this.savedComponentSettings = null;
+        this.nameColorCache = {};
+        // Open colour-picker overlay, or null. See openColorPicker().
+        this.picker = null;
+        this._pickerPointerDown = null;
+        this._pickerKeyDown = null;
+        this._pickerReposition = null;
+      }
+
+      // Generate a deterministic color based on component name
+      getColorForName(name) {
+        // Return cached color if we've seen this name before
+        if (this.nameColorCache[name]) {
+          return this.nameColorCache[name];
+        }
+
+        // Simple string hash function
+        let hash = 0;
+        for (let i = 0; i < name.length; i++) {
+          const char = name.charCodeAt(i);
+          hash = ((hash << 5) - hash) + char;
+          hash = hash & hash; // Convert to 32-bit integer
+        }
+
+        // Use the hash to generate HSL color with good saturation and lightness
+        // This gives visually distinct, pleasant colors
+        const hue = Math.abs(hash % 360);
+        const saturation = 60 + Math.abs((hash >> 8) % 30); // 60-90%
+        const lightness = 50 + Math.abs((hash >> 16) % 20);  // 50-70%
+
+        const color = `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+
+        // Cache the color for this name
+        this.nameColorCache[name] = color;
+
+        return color;
+      }
+
+      getChartId() {
+        return this.chartId;
+      }
+
+      setChartId(chartId) {
+        this.chartId = chartId;
+      }
+
+      postMessage(message) {
+        if (window.parent !== window) {
+          window.parent.postMessage(message, '*');
+        }
+      }
+
+      async render(data, config, initialCameraState = null, initialComponentSettings = null) {
+        try {
+          this.data = data;
+          this.config = { ...this.config, ...config };
+
+          if (!this.validateData()) {
+            return;
+          }
+
+          // A reload rebuilds the component list, which would leave the colour
+          // popover anchored to a detached row. Close it, keeping the choice.
+          this.closeColorPicker(false);
+
+          // Save current camera state if scene exists
+          this.saveCameraState();
+          // Save current component settings if components exist
+          this.saveComponentSettings();
+
+          // Use provided camera state from parent if we don't have our own saved state
+          if (initialCameraState && !this.savedCameraState) {
+            this.savedCameraState = {
+              position: new THREE.Vector3(initialCameraState.position.x, initialCameraState.position.y, initialCameraState.position.z),
+              rotation: new THREE.Euler(initialCameraState.rotation.x, initialCameraState.rotation.y, initialCameraState.rotation.z),
+              target: new THREE.Vector3(initialCameraState.target.x, initialCameraState.target.y, initialCameraState.target.z),
+              zoom: initialCameraState.zoom
+            };
+          }
+
+          // Use provided component settings from parent if we don't have our own saved settings
+          if (initialComponentSettings && !this.savedComponentSettings) {
+            this.savedComponentSettings = initialComponentSettings;
+          }
+
+          this.container.innerHTML = `
+            <div class="loading">
+              <div class="loading-spinner"></div>
+              <div>Loading STEP file...</div>
+              <div style="font-size: 11px; margin-top: 5px; opacity: 0.7;">This may take a moment for large files</div>
+            </div>
+          `;
+
+          await this.loadOCCT();
+          await this.initScene();
+          await this.loadSTEP();
+          this.setupControls();
+
+          // Restore camera state after loading
+          this.restoreCameraState();
+          // Restore component settings after loading
+          this.restoreComponentSettings();
+
+          this.animate();
+
+          this.postMessage({
+            type: 'RESIZE_REQUEST',
+            dimensions: { height: '100%' }
+          });
+
+        } catch (error) {
+          this.showError(error.message);
+          this.postMessage({
+            type: 'ERROR',
+            error: error.message,
+            details: { stack: error.stack }
+          });
+        }
+      }
+
+      async loadOCCT() {
+        if (this.occt) return;
+
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/occt-import-js@0.0.23/dist/occt-import-js.js';
+        document.head.appendChild(script);
+
+        await new Promise((resolve, reject) => {
+          script.onload = resolve;
+          script.onerror = () => reject(new Error('Failed to load OpenCASCADE library'));
+        });
+
+        this.occt = await occtimportjs({
+          locateFile: (path) => {
+            return `https://cdn.jsdelivr.net/npm/occt-import-js@0.0.23/dist/${path}`;
+          }
+        });
+      }
+
+      initScene() {
+        this.container.innerHTML = '';
+
+        const width = this.container.clientWidth;
+        const height = this.container.clientHeight || window.innerHeight;
+
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(this.config.backgroundColor);
+
+        this.camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 10000);
+        this.camera.position.set(100, 100, 200);
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true });
+        this.renderer.setSize(width, height);
+        this.container.appendChild(this.renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+        this.scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        directionalLight.position.set(1, 1, 1);
+        this.scene.add(directionalLight);
+
+        const directionalLight2 = new THREE.DirectionalLight(0xffffff, 0.4);
+        directionalLight2.position.set(-1, -1, -1);
+        this.scene.add(directionalLight2);
+
+        const directionalLight3 = new THREE.DirectionalLight(0xffffff, 0.3);
+        directionalLight3.position.set(0, 1, 0);
+        this.scene.add(directionalLight3);
+
+        if (this.config.showGrid) {
+          this.gridHelper = new THREE.GridHelper(200, 20, 0x444444, 0x222222);
+          this.scene.add(this.gridHelper);
+
+          this.axesHelper = new THREE.AxesHelper(120);
+          this.scene.add(this.axesHelper);
+        }
+
+        this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+        this.controls.enableDamping = true;
+        this.controls.dampingFactor = 0.05;
+
+        this.controls.addEventListener('end', () => {
+          this.sendCameraStateToParent();
+        });
+
+        this.isRotating = this.config.autoRotate;
+      }
+
+      async loadSTEP() {
+        return new Promise((resolve, reject) => {
+          try {
+            let stepData;
+            if (typeof this.data === 'string') {
+              // Check if it's base64 encoded or plain text
+              // STEP files start with "ISO-10303" when in plain text
+              if (this.data.startsWith('ISO-10303') || this.data.startsWith('ISO-')) {
+                // Plain text STEP file
+                const encoder = new TextEncoder();
+                stepData = encoder.encode(this.data);
+              } else {
+                // Try base64 decoding
+                try {
+                  const binaryString = atob(this.data);
+                  stepData = new Uint8Array(binaryString.length);
+                  for (let i = 0; i < binaryString.length; i++) {
+                    stepData[i] = binaryString.charCodeAt(i);
+                  }
+                } catch (e) {
+                  // If base64 fails, treat as plain text
+                  const encoder = new TextEncoder();
+                  stepData = encoder.encode(this.data);
+                }
+              }
+            } else if (this.data instanceof ArrayBuffer) {
+              stepData = new Uint8Array(this.data);
+            } else if (this.data instanceof Uint8Array) {
+              stepData = this.data;
+            } else {
+              reject(new Error('Invalid STEP data format'));
+              return;
+            }
+
+            const result = this.occt.ReadStepFile(stepData, null);
+
+            if (!result.success) {
+              reject(new Error('Failed to parse STEP file'));
+              return;
+            }
+
+            if (this.meshGroup) {
+              this.scene.remove(this.meshGroup);
+            }
+            if (this.edgesGroup) {
+              this.scene.remove(this.edgesGroup);
+            }
+
+            this.meshGroup = new THREE.Group();
+            this.edgesGroup = new THREE.Group();
+            this.components = [];
+
+            let totalVertices = 0;
+            let totalFaces = 0;
+
+            for (let meshIndex = 0; meshIndex < result.meshes.length; meshIndex++) {
+              const mesh = result.meshes[meshIndex];
+
+              const geometry = new THREE.BufferGeometry();
+
+              // Ensure position is a Float32Array
+              const posArray = mesh.attributes.position.array instanceof Float32Array
+                ? mesh.attributes.position.array
+                : new Float32Array(mesh.attributes.position.array);
+              geometry.setAttribute('position', new THREE.Float32BufferAttribute(posArray, 3));
+
+              if (mesh.attributes.normal) {
+                const normArray = mesh.attributes.normal.array instanceof Float32Array
+                  ? mesh.attributes.normal.array
+                  : new Float32Array(mesh.attributes.normal.array);
+                geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normArray, 3));
+              } else {
+                geometry.computeVertexNormals();
+              }
+
+              if (mesh.index) {
+                const idxArray = mesh.index.array instanceof Uint32Array
+                  ? mesh.index.array
+                  : new Uint32Array(mesh.index.array);
+                geometry.setIndex(new THREE.BufferAttribute(idxArray, 1));
+              }
+
+              totalVertices += posArray.length / 3;
+              totalFaces += mesh.index ? mesh.index.array.length / 3 : posArray.length / 9;
+
+              // Get component name for deterministic coloring
+              const componentName = mesh.name || `Component ${meshIndex + 1}`;
+
+              // Assign a deterministic color based on component name
+              // This ensures the same component always gets the same color even when the model changes
+              let color;
+              if (mesh.color && mesh.color.length >= 3) {
+                // Use the mesh's original color if available. occt-import-js copies
+                // OCCT's Quantity_Color straight through, so these are already
+                // normalised 0.0-1.0 floats (STEP COLOUR_RGB is defined that way) -
+                // do NOT rescale by 255, or every coloured part renders near-black.
+                color = new THREE.Color(mesh.color[0], mesh.color[1], mesh.color[2]);
+              } else {
+                // Generate deterministic color based on component name
+                color = this.getColorForName(componentName);
+              }
+
+              const material = new THREE.MeshPhongMaterial({
+                color: color,
+                wireframe: this.config.showWireframe,
+                flatShading: false,
+                side: THREE.DoubleSide
+              });
+
+              const threeMesh = new THREE.Mesh(geometry, material);
+              this.meshGroup.add(threeMesh);
+
+              // Create edges for this component
+              let edges = null;
+              if (this.config.showEdges) {
+                const edgesGeometry = new THREE.EdgesGeometry(geometry, 30);
+                const edgesMaterial = new THREE.LineBasicMaterial({ color: 0x666666 });
+                edges = new THREE.LineSegments(edgesGeometry, edgesMaterial);
+                this.edgesGroup.add(edges);
+              }
+
+              // Store component information
+              this.components.push({
+                id: meshIndex,
+                name: componentName,
+                mesh: threeMesh,
+                edges: edges,
+                visible: true,
+                color: color,
+                // What the STEP file itself asked for, kept so the colour picker
+                // can offer a way back after the user overrides it.
+                fileColor: typeof color === 'string' ? color : `#${color.getHexString()}`,
+                opacity: 1.0,
+                faces: mesh.index ? mesh.index.array.length / 3 : posArray.length / 9
+              });
+            }
+
+            const boundingBox = new THREE.Box3().setFromObject(this.meshGroup);
+            const center = boundingBox.getCenter(new THREE.Vector3());
+            const size = boundingBox.getSize(new THREE.Vector3());
+
+            // Fit the model into 100 units and put its centre on the origin.
+            // Three.js composes a group's matrix as translate * rotate * scale,
+            // so the geometry is scaled first and the position added after, in
+            // world units: the centring offset has to be scaled too. The stock
+            // viewer subtracted the raw centre, which only looked right for
+            // models already near the origin; a 1.2 m saber modelled from
+            // x = 0 landed 550 units off screen.
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const scale = 100 / maxDim;
+            this.meshGroup.scale.set(scale, scale, scale);
+            this.edgesGroup.scale.set(scale, scale, scale);
+            this.meshGroup.position.copy(center).multiplyScalar(-scale);
+            this.edgesGroup.position.copy(center).multiplyScalar(-scale);
+
+            this.scene.add(this.meshGroup);
+            if (this.config.showEdges) {
+              this.scene.add(this.edgesGroup);
+            }
+
+            this.camera.position.set(100, 100, 200);
+            this.controls.target.set(0, 0, 0);
+            this.controls.update();
+
+            this.updateModelInfo(totalVertices, totalFaces, size, result.meshes.length);
+            this.updateComponentList();
+
+            resolve();
+          } catch (error) {
+            reject(error);
+          }
+        });
+      }
+
+      updateModelInfo(vertices, faces, size, parts) {
+        document.getElementById('modelInfo').innerHTML = `
+          <strong>Model Info:</strong><br>
+          Parts: ${parts.toLocaleString()}<br>
+          Vertices: ${vertices.toLocaleString()}<br>
+          Faces: ${Math.round(faces).toLocaleString()}<br>
+          Size: ${size.x.toFixed(2)} x ${size.y.toFixed(2)} x ${size.z.toFixed(2)}
+        `;
+      }
+
+      updateComponentList() {
+        const listElement = document.getElementById('componentList');
+        listElement.innerHTML = '';
+
+        this.components.forEach((component, index) => {
+          const item = document.createElement('div');
+          item.className = 'component-item';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.className = 'component-checkbox';
+          checkbox.checked = component.visible;
+          checkbox.addEventListener('change', () => {
+            this.toggleComponent(index);
+          });
+
+          const colorBox = document.createElement('div');
+          colorBox.className = 'component-color';
+          const colorValue = typeof component.color === 'string'
+            ? component.color
+            : `#${component.color.getHexString()}`;
+          colorBox.style.backgroundColor = colorValue;
+          colorBox.title = 'Click to change color';
+          colorBox.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.openColorPicker(index, colorBox);
+          });
+
+          const name = document.createElement('span');
+          name.className = 'component-name';
+          name.textContent = `${component.name} (${Math.round(component.faces)} faces)`;
+
+          const opacitySlider = document.createElement('input');
+          opacitySlider.type = 'range';
+          opacitySlider.className = 'component-opacity';
+          opacitySlider.min = '0';
+          opacitySlider.max = '100';
+          opacitySlider.value = Math.round(component.opacity * 100);
+          opacitySlider.title = 'Adjust opacity';
+          opacitySlider.addEventListener('input', (e) => {
+            e.stopPropagation();
+            this.setComponentOpacity(index, parseInt(e.target.value) / 100);
+          });
+          opacitySlider.addEventListener('click', (e) => {
+            e.stopPropagation();
+          });
+
+          const opacityValue = document.createElement('span');
+          opacityValue.className = 'component-opacity-value';
+          opacityValue.textContent = `${Math.round(component.opacity * 100)}%`;
+
+          item.appendChild(checkbox);
+          item.appendChild(colorBox);
+          item.appendChild(name);
+          item.appendChild(opacitySlider);
+          item.appendChild(opacityValue);
+
+          item.addEventListener('click', (e) => {
+            if (e.target !== checkbox && e.target !== colorBox && e.target !== opacitySlider) {
+              checkbox.checked = !checkbox.checked;
+              this.toggleComponent(index);
+            }
+          });
+
+          listElement.appendChild(item);
+        });
+      }
+
+      toggleComponent(index) {
+        const component = this.components[index];
+        component.visible = !component.visible;
+        component.mesh.visible = component.visible;
+        if (component.edges) {
+          component.edges.visible = component.visible && this.config.showEdges;
+        }
+        this.sendComponentSettingsToParent();
+      }
+
+      setComponentOpacity(index, opacity) {
+        const component = this.components[index];
+        component.opacity = opacity;
+        component.mesh.material.opacity = opacity;
+        component.mesh.material.transparent = opacity < 1.0;
+        component.mesh.material.needsUpdate = true;
+
+        if (component.edges) {
+          component.edges.material.opacity = opacity;
+          component.edges.material.transparent = opacity < 1.0;
+          component.edges.material.needsUpdate = true;
+        }
+
+        const listElement = document.getElementById('componentList');
+        const items = listElement.querySelectorAll('.component-item');
+        if (items[index]) {
+          const opacityValue = items[index].querySelector('.component-opacity-value');
+          if (opacityValue) {
+            opacityValue.textContent = `${Math.round(opacity * 100)}%`;
+          }
+        }
+        this.sendComponentSettingsToParent();
+      }
+
+      // ---------------------------------------------------------------------
+      // Colour picker overlay.
+      //
+      // Replaces the old click-to-cycle, which could only reach the 20 palette
+      // entries and always jumped to the first one when the current colour came
+      // from the STEP file (findIndex returned -1, and -1 + 1 is 0).
+      //
+      // Three levels of commitment, so hovering a swatch can preview freely
+      // without that preview becoming the answer:
+      //   paintColor   - material + list swatch only, nothing remembered
+      //   selectColor  - the above, plus "this is the pending choice"
+      //   close(false) - pending becomes component.color; close(true) reverts
+      // ---------------------------------------------------------------------
+
+      hexOf(color) {
+        return typeof color === 'string' ? color : `#${color.getHexString()}`;
+      }
+
+      // Accepts "#abc", "abc", "#AABBCC", "AABBCC". Returns null if it is not a
+      // hex colour, which is what drives the input's invalid state.
+      normalizeHex(text) {
+        if (typeof text !== 'string') return null;
+        let hex = text.trim().replace(/^#/, '');
+        if (/^[0-9a-fA-F]{3}$/.test(hex)) {
+          hex = hex.split('').map(c => c + c).join('');
+        }
+        return /^[0-9a-fA-F]{6}$/.test(hex) ? `#${hex.toLowerCase()}` : null;
+      }
+
+      // Paint without recording. Deliberately does NOT call updateComponentList:
+      // that rebuilds every row, which would destroy the swatch the popover is
+      // anchored to and leave it positioned against a detached element.
+      paintColor(index, hex) {
+        const component = this.components[index];
+        if (!component) return;
+        component.mesh.material.color = new THREE.Color(hex);
+        component.mesh.material.needsUpdate = true;
+        if (this.picker && this.picker.index === index && this.picker.anchor) {
+          this.picker.anchor.style.backgroundColor = hex;
+        }
+      }
+
+      selectColor(index, hex, source) {
+        if (!this.picker || this.picker.index !== index) return;
+        this.picker.pending = hex;
+        this.paintColor(index, hex);
+
+        // Do not fight the control the user is currently operating.
+        if (source !== 'hex' && this.picker.hexInput) {
+          this.picker.hexInput.value = hex;
+          this.picker.hexInput.classList.remove('invalid');
+        }
+        if (source !== 'native' && this.picker.nativeInput) {
+          this.picker.nativeInput.value = hex;
+        }
+        this.picker.el.querySelectorAll('.color-swatch').forEach((swatch) => {
+          swatch.classList.toggle('selected', swatch.dataset.hex === hex);
+        });
+      }
+
+      openColorPicker(index, anchor) {
+        // Clicking the open swatch again closes it, keeping the choice.
+        if (this.picker && this.picker.index === index) {
+          this.closeColorPicker(false);
+          return;
+        }
+        this.closeColorPicker(false);
+
+        const component = this.components[index];
+        if (!component) return;
+
+        const startHex = this.hexOf(component.color).toLowerCase();
+        const el = this.buildColorPopover(index, component, startHex);
+        document.body.appendChild(el);
+
+        this.picker = {
+          index,
+          anchor,
+          el,
+          original: startHex,
+          pending: startHex,
+          hexInput: el.querySelector('.color-hex-input'),
+          nativeInput: el.querySelector('.color-native-input')
+        };
+
+        this.positionColorPopover();
+        this.selectColor(index, startHex);
+        this.picker.hexInput.focus();
+        this.picker.hexInput.select();
+
+        this._pickerPointerDown = (e) => {
+          if (!this.picker) return;
+          // The anchor is handled by its own click handler (the toggle above).
+          if (this.picker.el.contains(e.target) || e.target === this.picker.anchor) return;
+          this.closeColorPicker(false);
+        };
+        this._pickerKeyDown = (e) => {
+          if (!this.picker) return;
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            this.closeColorPicker(true);
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            this.closeColorPicker(false);
+          }
+        };
+        // The panel scrolls, so a pinned popover would drift away from its row.
+        this._pickerReposition = () => this.positionColorPopover();
+
+        document.addEventListener('pointerdown', this._pickerPointerDown, true);
+        document.addEventListener('keydown', this._pickerKeyDown, true);
+        window.addEventListener('resize', this._pickerReposition);
+        const panel = document.getElementById('components');
+        if (panel) panel.addEventListener('scroll', this._pickerReposition);
+      }
+
+      buildColorPopover(index, component, startHex) {
+        const el = document.createElement('div');
+        el.className = 'color-popover';
+
+        const title = document.createElement('div');
+        title.className = 'color-popover-title';
+        title.textContent = component.name;
+        title.title = component.name;
+        el.appendChild(title);
+
+        const grid = document.createElement('div');
+        grid.className = 'color-popover-swatches';
+        this.componentColors.forEach((paletteHex) => {
+          const hex = paletteHex.toLowerCase();
+          const swatch = document.createElement('button');
+          swatch.type = 'button';
+          swatch.className = 'color-swatch';
+          swatch.dataset.hex = hex;
+          swatch.style.backgroundColor = hex;
+          swatch.title = hex;
+          swatch.addEventListener('mouseenter', () => this.paintColor(index, hex));
+          swatch.addEventListener('click', () => {
+            this.selectColor(index, hex);
+            this.closeColorPicker(false);
+          });
+          grid.appendChild(swatch);
+        });
+        // Leaving the grid undoes the hover preview, back to the pending choice.
+        grid.addEventListener('mouseleave', () => {
+          if (this.picker && this.picker.index === index) {
+            this.paintColor(index, this.picker.pending);
+          }
+        });
+        el.appendChild(grid);
+
+        const row = document.createElement('div');
+        row.className = 'color-popover-row';
+
+        const hexInput = document.createElement('input');
+        hexInput.type = 'text';
+        hexInput.className = 'color-hex-input';
+        hexInput.value = startHex;
+        hexInput.spellcheck = false;
+        hexInput.setAttribute('aria-label', 'Hex colour');
+        hexInput.addEventListener('input', () => {
+          const hex = this.normalizeHex(hexInput.value);
+          hexInput.classList.toggle('invalid', hex === null && hexInput.value.trim() !== '');
+          if (hex) this.selectColor(index, hex, 'hex');
+        });
+        hexInput.addEventListener('blur', () => {
+          // Never leave junk sitting in the field.
+          if (this.picker && this.picker.index === index) {
+            hexInput.value = this.picker.pending;
+            hexInput.classList.remove('invalid');
+          }
+        });
+        row.appendChild(hexInput);
+
+        const nativeInput = document.createElement('input');
+        nativeInput.type = 'color';
+        nativeInput.className = 'color-native-input';
+        nativeInput.value = startHex;
+        nativeInput.title = 'Full colour picker';
+        nativeInput.addEventListener('input', () => {
+          this.selectColor(index, nativeInput.value.toLowerCase(), 'native');
+        });
+        row.appendChild(nativeInput);
+        el.appendChild(row);
+
+        const reset = document.createElement('button');
+        reset.type = 'button';
+        reset.className = 'color-popover-reset';
+        const fileColor = (component.fileColor || this.picker?.original || startHex).toLowerCase();
+        reset.textContent = 'Reset to file colour';
+        reset.title = `Back to ${fileColor}, the colour the STEP file declares`;
+        reset.addEventListener('click', () => {
+          this.selectColor(index, fileColor);
+          this.closeColorPicker(false);
+        });
+        el.appendChild(reset);
+
+        const hint = document.createElement('div');
+        hint.className = 'color-popover-hint';
+        hint.textContent = 'Enter to keep - Esc to cancel';
+        el.appendChild(hint);
+
+        return el;
+      }
+
+      positionColorPopover() {
+        if (!this.picker) return;
+        const { anchor, el } = this.picker;
+        const a = anchor.getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        const margin = 8;
+
+        // The components panel is top-left, so open to the right by default and
+        // flip only when that would run off the edge.
+        let left = a.right + margin;
+        if (left + box.width > window.innerWidth - margin) {
+          left = Math.max(margin, a.left - box.width - margin);
+        }
+        let top = a.top - 4;
+        if (top + box.height > window.innerHeight - margin) {
+          top = window.innerHeight - box.height - margin;
+        }
+        el.style.left = `${Math.round(left)}px`;
+        el.style.top = `${Math.round(Math.max(margin, top))}px`;
+      }
+
+      closeColorPicker(revert) {
+        if (!this.picker) return;
+        const { index, el, original, pending } = this.picker;
+        const component = this.components[index];
+        const finalHex = revert ? original : pending;
+
+        if (component) {
+          component.color = finalHex;
+          // Hover previews can leave the material on something other than the
+          // colour we are committing, so repaint before letting go.
+          component.mesh.material.color = new THREE.Color(finalHex);
+          component.mesh.material.needsUpdate = true;
+        }
+
+        el.remove();
+        this.picker = null;
+
+        document.removeEventListener('pointerdown', this._pickerPointerDown, true);
+        document.removeEventListener('keydown', this._pickerKeyDown, true);
+        window.removeEventListener('resize', this._pickerReposition);
+        const panel = document.getElementById('components');
+        if (panel) panel.removeEventListener('scroll', this._pickerReposition);
+
+        this.updateComponentList();
+        if (finalHex !== original) {
+          this.sendComponentSettingsToParent();
+        }
+      }
+
+      saveCameraState() {
+        if (this.camera && this.controls) {
+          this.savedCameraState = {
+            position: this.camera.position.clone(),
+            rotation: this.camera.rotation.clone(),
+            target: this.controls.target.clone(),
+            zoom: this.camera.zoom
+          };
+        }
+      }
+
+      restoreCameraState() {
+        if (this.savedCameraState && this.camera && this.controls) {
+          this.camera.position.copy(this.savedCameraState.position);
+          this.camera.rotation.copy(this.savedCameraState.rotation);
+          this.controls.target.copy(this.savedCameraState.target);
+          this.camera.zoom = this.savedCameraState.zoom;
+          this.camera.updateProjectionMatrix();
+          this.controls.update();
+        }
+      }
+
+      sendCameraStateToParent() {
+        if (this.camera && this.controls) {
+          this.postMessage({
+            type: 'CAMERA_STATE',
+            chartId: this.getChartId(),
+            cameraState: {
+              position: {
+                x: this.camera.position.x,
+                y: this.camera.position.y,
+                z: this.camera.position.z
+              },
+              rotation: {
+                x: this.camera.rotation.x,
+                y: this.camera.rotation.y,
+                z: this.camera.rotation.z
+              },
+              target: {
+                x: this.controls.target.x,
+                y: this.controls.target.y,
+                z: this.controls.target.z
+              },
+              zoom: this.camera.zoom
+            }
+          });
+        }
+      }
+
+      saveComponentSettings() {
+        if (this.components && this.components.length > 0) {
+          this.savedComponentSettings = this.components.map(component => ({
+            name: component.name,
+            visible: component.visible,
+            color: typeof component.color === 'string' ? component.color : `#${component.color.getHexString()}`,
+            opacity: component.opacity
+          }));
+        }
+      }
+
+      restoreComponentSettings() {
+        if (this.savedComponentSettings && this.components && this.components.length > 0) {
+          this.savedComponentSettings.forEach(savedSetting => {
+            const component = this.components.find(c => c.name === savedSetting.name);
+            if (component) {
+              if (component.visible !== savedSetting.visible) {
+                component.visible = savedSetting.visible;
+                component.mesh.visible = savedSetting.visible;
+                if (component.edges) {
+                  component.edges.visible = savedSetting.visible && this.config.showEdges;
+                }
+              }
+              component.color = savedSetting.color;
+              component.mesh.material.color = new THREE.Color(savedSetting.color);
+              component.opacity = savedSetting.opacity;
+              component.mesh.material.opacity = savedSetting.opacity;
+              component.mesh.material.transparent = savedSetting.opacity < 1.0;
+              component.mesh.material.needsUpdate = true;
+              if (component.edges) {
+                component.edges.material.opacity = savedSetting.opacity;
+                component.edges.material.transparent = savedSetting.opacity < 1.0;
+                component.edges.material.needsUpdate = true;
+              }
+            }
+          });
+          this.updateComponentList();
+        }
+      }
+
+      sendComponentSettingsToParent() {
+        if (this.components && this.components.length > 0) {
+          const settings = this.components.map(component => ({
+            name: component.name,
+            visible: component.visible,
+            color: typeof component.color === 'string' ? component.color : `#${component.color.getHexString()}`,
+            opacity: component.opacity
+          }));
+          this.postMessage({
+            type: 'COMPONENT_SETTINGS',
+            chartId: this.getChartId(),
+            componentSettings: settings
+          });
+        }
+      }
+
+      setupControls() {
+        document.getElementById('resetView').onclick = () => {
+          this.camera.position.set(100, 100, 200);
+          this.controls.target.set(0, 0, 0);
+          this.controls.reset();
+          this.savedCameraState = null;
+        };
+
+        document.getElementById('toggleWireframe').onclick = () => {
+          if (this.meshGroup) {
+            this.meshGroup.traverse((child) => {
+              if (child.isMesh) {
+                child.material.wireframe = !child.material.wireframe;
+              }
+            });
+          }
+        };
+
+        document.getElementById('toggleEdges').onclick = () => {
+          if (this.edgesGroup) {
+            this.edgesGroup.visible = !this.edgesGroup.visible;
+          }
+        };
+
+        document.getElementById('toggleRotation').onclick = () => {
+          this.isRotating = !this.isRotating;
+        };
+      }
+
+      animate() {
+        this.animationId = requestAnimationFrame(() => this.animate());
+
+        if (this.isRotating && this.meshGroup) {
+          this.meshGroup.rotation.y += 0.01 * this.config.rotationSpeed;
+          if (this.edgesGroup) {
+            this.edgesGroup.rotation.y += 0.01 * this.config.rotationSpeed;
+          }
+        }
+
+        this.controls.update();
+        this.renderer.render(this.scene, this.camera);
+      }
+
+      validateData() {
+        if (!this.data) {
+          this.showError('No data provided');
+          return false;
+        }
+        return true;
+      }
+
+      showError(message) {
+        this.container.innerHTML = `<div class="error">Error: ${message}</div>`;
+      }
+
+      updateData(data) {
+        this.render(data, this.config);
+      }
+
+      updateConfig(config) {
+        this.config = { ...this.config, ...config };
+
+        if (this.scene) {
+          this.scene.background = new THREE.Color(this.config.backgroundColor);
+        }
+
+        if (this.meshGroup) {
+          this.meshGroup.traverse((child) => {
+            if (child.isMesh) {
+              child.material.color = new THREE.Color(this.config.modelColor);
+              child.material.wireframe = this.config.showWireframe;
+            }
+          });
+        }
+
+        if (this.edgesGroup) {
+          this.edgesGroup.visible = this.config.showEdges;
+        }
+
+        if (this.scene) {
+          if (this.config.showGrid && !this.gridHelper) {
+            this.gridHelper = new THREE.GridHelper(200, 20, 0x444444, 0x222222);
+            this.scene.add(this.gridHelper);
+            this.axesHelper = new THREE.AxesHelper(120);
+            this.scene.add(this.axesHelper);
+          } else if (!this.config.showGrid && this.gridHelper) {
+            this.scene.remove(this.gridHelper);
+            this.scene.remove(this.axesHelper);
+            this.gridHelper = null;
+            this.axesHelper = null;
+          }
+        }
+
+        this.isRotating = this.config.autoRotate;
+      }
+
+      applyTheme(theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+      }
+
+      cleanup() {
+        this.closeColorPicker(false);
+
+        if (this.animationId) {
+          cancelAnimationFrame(this.animationId);
+        }
+
+        if (this.renderer) {
+          this.renderer.dispose();
+        }
+
+        if (this.meshGroup) {
+          this.meshGroup.traverse((child) => {
+            if (child.isMesh) {
+              child.geometry.dispose();
+              child.material.dispose();
+            }
+          });
+        }
+      }
+    }
+
+    const chart = new STEPViewer();
+
+    let resizeTimeout;
+    const handleResize = () => {
+      clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(() => {
+        if (chart.renderer && chart.camera) {
+          const width = chart.container.clientWidth;
+          const height = chart.container.clientHeight || window.innerHeight;
+          chart.camera.aspect = width / height;
+          chart.camera.updateProjectionMatrix();
+          chart.renderer.setSize(width, height);
+        }
+      }, 250);
+    };
+
+    window.addEventListener('resize', handleResize);
+
+    window.addEventListener('message', (event) => {
+      const { type, data, config, theme, chartId, cameraState, componentSettings } = event.data;
+
+      if (type === 'SET_CHART_ID') {
+        if (chartId) {
+          chart.setChartId(chartId);
+          setTimeout(() => {
+            chart.postMessage({ type: 'READY', chartId: chart.getChartId() });
+          }, 50);
+        }
+      } else if (type === 'INIT') {
+        if (theme) chart.applyTheme(theme);
+        chart.render(data, config, cameraState, componentSettings);
+      } else if (type === 'DATA_UPDATE') {
+        chart.updateData(data);
+      } else if (type === 'CONFIG_UPDATE') {
+        chart.updateConfig(config);
+      } else if (type === 'RESIZE') {
+        handleResize();
+      } else if (type === 'THEME_CHANGE') {
+        if (theme) chart.applyTheme(theme);
+      } else if (type === 'GET_CAMERA_STATE') {
+        if (chart.camera && chart.controls) {
+          chart.postMessage({
+            type: 'CAMERA_STATE',
+            chartId: chart.getChartId(),
+            cameraState: {
+              position: {
+                x: chart.camera.position.x,
+                y: chart.camera.position.y,
+                z: chart.camera.position.z
+              },
+              rotation: {
+                x: chart.camera.rotation.x,
+                y: chart.camera.rotation.y,
+                z: chart.camera.rotation.z
+              },
+              target: {
+                x: chart.controls.target.x,
+                y: chart.controls.target.y,
+                z: chart.controls.target.z
+              },
+              zoom: chart.camera.zoom
+            }
+          });
+        }
+      }
+    });
+
+    window.addEventListener('beforeunload', () => {
+      chart.cleanup();
+    });
+  </script>
+</body>
+
+</html>
