@@ -111,6 +111,14 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   allows, a residual within four doubles' reach of every unknown is now
   accepted; summary.md and the run's line say how many steps were. No
   run that finished before changes by a byte.
+- **A cord come off its wrap drawn straight; what the line does not draw
+  stated** (rung M.4a). A cord come off a wrap (the run's
+  `route_unwrap`) is drawn as one straight line past the wrap instead of
+  folding back on itself; a via's fillet stays as drawn. Where the
+  solver's length differs from the line (its negative arc on the wrap;
+  the sharp corner it keeps at a via), the hover states the difference,
+  and N.3's length test holds drawn plus stated to `tendon.npz` within
+  0.1 % on every cord-frame, the 13 it passed over included.
 - **A tendon event's cord in `/api/events`** (rung M.4a). With
   `cords=1` each event gains `cord`, the tendon cord its `where` names
   (a tendon run's cords are not the scene's top-level cables, so its
