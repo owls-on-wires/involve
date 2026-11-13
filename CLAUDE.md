@@ -90,13 +90,13 @@ never panics (`STABILITY.md`). A new reader gets a fuzz target and a line in
   projects are separate repositories under `~/Projects/`; `shell.nix` and
   `requirements.txt` still carry their tools.
 - **The owner's editor** is the native VS Code on this machine (nixpkgs',
-  `code` on the PATH), opened on `~/Projects`; not the `workspace-local`
+  `code` on the PATH), opened on this folder; not the `workspace-local`
   container, whose code-server also runs here. The extension is installed
   with `code --install-extension vscode/involve-viewer.vsix` after `npm run
-  package` in `vscode/` (then reload the window), and
-  `~/Projects/.vscode/settings.json` opens `.isim` and `.iscene` in it with
-  `involve.path` at this checkout's `target/release/involve` (the nix-glibc
-  binary runs natively; only a container needs the static build).
+  package` in `vscode/` (then reload the window); `.vscode/settings.json`
+  opens `.isim` and `.iscene` in it, and the extension finds this
+  checkout's `target/release/involve` on its own (the nix-glibc binary runs
+  natively; only a container needs the static build).
 - `warp-lang` is pinned below 1.12 in `requirements.txt`: later wheels are
   built on CUDA 13 and refuse the 12.8 driver on this machine.
 
