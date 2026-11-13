@@ -91,6 +91,13 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   does not have is now a page with a link back to the viewer (it was
   the API's raw JSON; under `/api` the JSON 404 stands). No output byte,
   golden digest or frozen viewer response moved.
+- **The wheel's step is a notch on every screen** (during M.3). The
+  camera jumped to its zoom bound at one click of the wheel in a window
+  whose device pixel ratio was under 1 (an editor's webview at zoom level
+  -0.5, a browser at 90 %), and moved half a step a notch at a ratio of
+  2: three r160's OrbitControls divided the delta by the ratio as an
+  integer. The wheel's delta is now read as notches by its mode (100 px,
+  3 lines or a page), 0.95 a notch, whatever the screen.
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

@@ -21,7 +21,9 @@
 // trajectory's com), quaternion = Q - nothing is recomputed per vertex.
 
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+// three r160's OrbitControls with the wheel's zoom step read as notches
+// (src/vendor/OrbitControls.js, its header; src/wheel.ts)
+import { OrbitControls } from "./vendor/OrbitControls";
 import type { BodyInfo, CableInfo, NodeInfo, RunSummary } from "./api";
 import type { Frame } from "./decode";
 import type { MeshData } from "./decode";

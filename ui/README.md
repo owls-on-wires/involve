@@ -226,7 +226,13 @@ A drag turns the view, a right-drag moves it sideways, and the wheel
 or a pinch zooms toward the place under the pointer (OrbitControls'
 `zoomToCursor`: point at a part and scroll to close in on it; a
 middle-button drag zooms toward the orbit's centre, as three r160 reads
-that drag's pointer wrongly). The 3-D view takes the focus by Tab (a
+that drag's pointer wrongly). One click of the wheel is one step, 0.95
+of the distance, on every screen: the wheel's delta is read as notches
+by its mode (`src/wheel.ts`: 100 px, 3 lines or a page) in Involve's
+copy of OrbitControls (`src/vendor/`), since three r160 divided it by
+the device pixel ratio as an integer and a window at a ratio under 1 (an
+editor's webview zoomed out, a browser at 90 %) jumped to the zoom's
+bound at one click. The 3-D view takes the focus by Tab (a
 click on it takes the focus off any control, so the arrows step the
 frame after a mouse orbit): there
 the arrows orbit the camera, Shift and an arrow pans, + and - (or Page

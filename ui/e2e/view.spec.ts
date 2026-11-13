@@ -21,6 +21,10 @@
 //    camera is; the grid's squares round in mm and in inches.
 // 6. A reload keeps the bodies hidden, the projection and the camera; a
 //    new visit to the same address does not.
+// 7. One click of the wheel is one step (0.95 of the distance) at device
+//    pixel ratios 0.9, 1 and 2 alike: three r160's OrbitControls divided
+//    the delta by the ratio as an integer, so under 1 the step was
+//    infinite (the camera at its bound at one click) and at 2 a half.
 //
 // The root holds the shipped faults run and the relay (its run and the
 // scene alone).  Screenshots go to out/e2e/view/ and are looked at.
@@ -515,3 +519,55 @@ test("6: a reload keeps the bodies hidden, the projection and the camera; a new 
     await p.close();
   }
 });
+
+test("7: one wheel click is one step at device pixel ratios 0.9, 1 and 2", async ({ browser }) => {
+  // GOAL.md, the record of 2026-11-13 ("the wheel zoomed to the bound at a
+  // fractional pixel ratio"): the owner's editor webview at a ratio of 0.91
+  // jumped to the far bound at one click.  The wheel's step is read as
+  // notches (ui/src/wheel.ts), and the ratio plays no part.
+  const steps: Record<string, number> = {};
+  for (const dpr of [1, 0.9, 2]) {
+    const p = await Page.make(browser, { deviceScaleFactor: dpr });
+    try {
+      await p.open(FAULTS, 0);
+      expect(await p.ev<number>("window.devicePixelRatio")).toBeCloseTo(dpr, 2);
+      const dist = (): Promise<number> =>
+        p.ev("(() => { const c = window.__involve.camera(); return Math.hypot(...c.position.map((x, k) => x - c.target[k])); })()");
+      const d0 = await dist();
+      const vb = (await p.page.locator("#view").boundingBox())!;
+      await p.page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2);
+      // Chromium divides a dispatched wheel delta by the device scale factor
+      // before the page sees it (111 px at 0.9, 50 px at 2 from a 100), so
+      // the click is sent as 100 x the ratio and the page's own reading of
+      // it is checked: one notch, 100 px, whatever the ratio
+      await p.ev("window.__wheelSeen = []; document.addEventListener('wheel', (e) => window.__wheelSeen.push([e.deltaY, e.deltaMode]), { capture: true, passive: true })");
+      await p.page.mouse.wheel(0, 100 * dpr);
+      await p.page.waitForTimeout(100);
+      const seen = await p.ev<[number, number][]>("window.__wheelSeen");
+      expect(seen.length, `one wheel event at ${dpr}`).toBe(1);
+      expect(seen[0]![1], "deltaMode 0, pixels").toBe(0);
+      expect(Math.abs(seen[0]![0] - 100), `the page saw ${seen[0]![0]} px at ${dpr}`).toBeLessThan(1);
+      // the damping eases the camera to its new distance: read it when it
+      // has settled (its change over 200 ms under a millionth)
+      let d1 = await dist();
+      for (let k = 0; k < 40; k++) {
+        await p.page.waitForTimeout(200);
+        const d = await dist();
+        if (Math.abs(d / d1 - 1) < 1e-6) break;
+        d1 = d;
+      }
+      steps[String(dpr)] = d1 / d0;
+      console.log(`item 7: at a device pixel ratio of ${dpr}, one wheel click took the distance x${(d1 / d0).toFixed(4)}`);
+      // one notch out: 1 / 0.95 = 1.0526, within the damping's last part
+      expect(d1 / d0, `at ${dpr}: one step out`).toBeGreaterThan(1.03);
+      expect(d1 / d0, `at ${dpr}: not more than one step out`).toBeLessThan(1.08);
+      expect(p.errors).toEqual([]);
+    } finally {
+      await p.close();
+    }
+  }
+  // and the same step at every ratio
+  expect(Math.abs(steps["0.9"]! - steps["1"]!), "0.9 against 1").toBeLessThan(0.01);
+  expect(Math.abs(steps["2"]! - steps["1"]!), "2 against 1").toBeLessThan(0.01);
+});
+

@@ -1210,3 +1210,28 @@ reading it in M.5. Not a new output file (it prints to stdout), so no
 stop condition; the golden digests and the frozen responses are
 untouched by it.
 
+### 2026-11-13 - owner, during M.3's verification: the wheel zoomed to the bound at a fractional pixel ratio
+
+The owner: "the scroll seems extremely sensitive running in the involve
+window" (the native VS Code's webview). Found: three r160's OrbitControls
+reads a wheel event's delta against `100 * (window.devicePixelRatio | 0)`,
+an integer; the owner's editor is at zoom level -0.5, whose webview has a
+ratio of 0.91, so the divisor was 0, every event an infinite zoom, and
+the camera jumped to its bound (U-8's) at one click. Measured in headless
+Chromium (`out/next/M.3/wheel-probe.mjs`): one notch of 100 px at a ratio
+of 1 took the distance x1.053 (0.95's inverse), at 0.9 x20 (the far
+bound), and at 2 only x1.013: a notch was half a step on a high-density
+screen too. Fix: OrbitControls r160 is vendored (`ui/src/vendor/
+OrbitControls.js`, MIT, three's licence beside it, the original byte for
+byte but one patch marked at its site) and the wheel's step comes from
+`ui/src/wheel.ts`: a notch is 100 px (deltaMode 0), 3 lines (Firefox) or
+one page, 0.95 a notch, the pixel ratio no part of it (5 vitest tests);
+`e2e/view.spec.ts` test 7 turns a notch at ratios 0.9, 1 and 2 and reads
+the same step from each (Chromium divides a dispatched wheel delta by the
+ratio before the page sees it, 111 px at 0.9 and 50 at 2 from a 100, so
+the probe's x20 and x1.013 were those deltas through the old divisor; the
+test sends 100 x the ratio and checks the page saw 100 px). Landed after M.3's gate and verification began,
+so it is covered by the next gate (the verifier's fix round) and not by
+the one recorded above. Ground rule 7 holds (vendored with its licence);
+no output byte or frozen response moves.
+
