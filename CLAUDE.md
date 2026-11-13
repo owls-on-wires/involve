@@ -82,9 +82,11 @@ never panics (`STABILITY.md`). A new reader gets a fuzz target and a line in
 - `.external/` is git-ignored and holds two separate codebases kept for
   reference: `involve-py`, the outmoded Python implementation (verifiers use
   its `tools/notify.py`, the owner's ntfy tool), and `involve-examples`,
-  nine mechanisms that use Involve through the documented format only. Its
-  default binary path does not resolve from there, so set
-  `INVOLVE_BIN=../../target/release/involve`. The skateboard and lightsaber
+  nine mechanisms that use Involve through the documented format only. Both
+  expect the old sibling layout (`../involve/target/release/involve`,
+  `../involve/ui/node_modules` for the screenshots), so `.external/involve`
+  is a symlink to the repository root; recreate it with `ln -sfn ..
+  .external/involve` if it is missing. The skateboard and lightsaber
   projects are separate repositories under `~/Projects/`; `shell.nix` and
   `requirements.txt` still carry their tools.
 - `warp-lang` is pinned below 1.12 in `requirements.txt`: later wheels are
