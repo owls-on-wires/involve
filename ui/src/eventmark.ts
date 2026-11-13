@@ -1,0 +1,180 @@
+// An event placed in 3-D (GOAL.md, rung M.2; the minimum list's "an
+// event's place marked in the 3-D view", walks 3, 5 and 6: the shipped
+// faults run's events marked nothing in 3-D).  Pure: main.ts asks what an
+// event names, viewer.ts draws the mark while the event is chosen.
+//
+// What an event names.  events.csv's `where` is `cable/body`, either part
+// absent (crates/monitors), and its values may name a place on the cord:
+// `segment` (cable_overload, route_through_body), `node` (route_unwrap,
+// route_fold) or `particle` (a particle run's pin_ratio).  The server splits
+// `where` by the scene's names into `cable` and `body`; a tendon run's
+// cords are not the scene's top-level cables, so its `cable` is null today
+// (M.4 adds it): the cord is found here by the run's own cord names among
+// `where`'s parts, as the server finds the body.
+//
+// Which is marked: the place on the cord when the event names one - the
+// segment's drawn span, the node's arc (a wrap, a via's fillet, a drum's
+// turns) or its point where nothing is drawn round it (a via's corner, a
+// cord drawn through its points), the particle's point - and the body when
+// the event names one, unless it is the node's own body (a cord through a
+// wall: the span and the wall; a stop: its body; a wrap come off its
+// post: the arc alone, the post being where it is).
+//
+// A segment's index.  The tendon mode numbers a cord's segments by its
+// route's nodes: segment j runs from node j to node j + 1 (crates/tendon,
+// a span's `j`).  The frames' polyline holds a point for an end, a via and
+// a drum's take-off and three for a wrap (its tangent points and its
+// marker: PROTOCOL.md), so where the cord is drawn through its points
+// segment j is the polyline's segment from node j's last point.  A
+// particle cord's segment is its polyline's.
+
+import type { NodeInfo, RunEvent } from "./api";
+import type { Place } from "./rope";
+
+/** What an event names, by index into the run's bodies and cords. */
+export interface EventMark {
+  /** A body to mark (a box round it), or null. */
+  body: number | null;
+  /** The cord the event is on, or null. */
+  cable: number | null;
+  /** The cord's segment (by the route's nodes for a tendon cord, else the
+   *  polyline's), or null. */
+  segment: number | null;
+  /** A node of the cord's route, or null. */
+  node: number | null;
+  /** A point of the cord's polyline (a particle), or null. */
+  point: number | null;
+}
+
+/** The run's names an event is matched against: its bodies' and cords'
+ *  names, each cord's first particle in the trajectory (null: none) and
+ *  each cord's nodes (null: a particle cord). */
+export interface MarkNames {
+  bodies: readonly string[];
+  cables: readonly string[];
+  starts: readonly (number | null)[];
+  nodes: readonly (readonly NodeInfo[] | null)[];
+}
+
+/** A whole number from an event's value, or null. */
+function whole(v: number | string | undefined): number | null {
+  const x = typeof v === "number" ? v : typeof v === "string" && /^\s*\d+\s*$/.test(v) ? Number(v) : Number.NaN;
+  return Number.isInteger(x) && x >= 0 ? x : null;
+}
+
+/** What `e` names in the run, or null when it names nothing the run has. */
+export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
+  const parts = e.where.split("/").filter((p) => p !== "");
+  const find = (list: readonly string[], named: string | null): number => {
+    if (named !== null) {
+      const i = list.indexOf(named);
+      if (i >= 0) return i;
+    }
+    for (const p of parts) {
+      const i = list.indexOf(p);
+      if (i >= 0) return i;
+    }
+    return -1;
+  };
+  const ci = find(names.cables, e.cable);
+  const bi = find(names.bodies, e.body);
+  const cable = ci >= 0 ? ci : null;
+  let segment: number | null = null;
+  let node: number | null = null;
+  let point: number | null = null;
+  if (cable !== null) {
+    const nodes = names.nodes[cable] ?? null;
+    const seg = whole(e.values.segment);
+    const nd = whole(e.values.node);
+    const particle = whole(e.values.particle);
+    if (seg !== null && (nodes === null || seg + 1 < nodes.length)) segment = seg;
+    else if (nd !== null && nodes !== null && nd < nodes.length) node = nd;
+    else if (particle !== null && names.starts[cable] !== null && names.starts[cable] !== undefined && particle >= names.starts[cable]!) point = particle - names.starts[cable]!;
+  }
+  // the body, unless it is the node's own (a wrap on its post: the arc
+  // says where); a segment's body is kept, a span may run through the
+  // body it ends on past its end's own run (crates/monitors, route.rs)
+  let body = bi >= 0 ? bi : null;
+  if (body !== null && cable !== null && node !== null && names.nodes[cable]?.[node]?.body_index === body) body = null;
+  if (body === null && cable === null) return null;
+  return { body, cable, segment, node, point };
+}
+
+/** Each node's first point in the frames' polyline (PROTOCOL.md: a wrap
+ *  has three, its tangent points and its marker; every other node one),
+ *  and the polyline's point count after the last. */
+export function nodePoints(nodes: readonly NodeInfo[]): number[] {
+  const out: number[] = [];
+  let k = 0;
+  for (const n of nodes) {
+    out.push(k);
+    k += n.type === "wrap" ? 3 : 1;
+  }
+  out.push(k);
+  return out;
+}
+
+/** The drawn segments of a cord's rope (rope.ts: each segment's place)
+ *  that the mark names: a tendon segment's span, a node's arc; the
+ *  polyline's segment where the cord is drawn through its points.  Empty
+ *  when the mark names a point, or a node nothing is drawn round. */
+export function markedSegments(mark: EventMark, place: readonly number[], places: readonly Place[], nodes: readonly NodeInfo[] | null): number[] {
+  const out: number[] = [];
+  if (mark.cable === null) return out;
+  const straight = places.length > 0 && places.every((p) => p.kind === "points");
+  // the polyline's segment the mark names, for a cord drawn through its points
+  let polySeg: number | null = null;
+  if (mark.segment !== null) {
+    polySeg = nodes === null ? mark.segment : (nodePoints(nodes)[mark.segment + 1] ?? 0) - 1;
+  }
+  for (let s = 0; s < place.length; s++) {
+    const p = places[place[s]!];
+    if (!p) continue;
+    if (straight) {
+      if (polySeg !== null && p.kind === "points" && p.segment === polySeg) out.push(s);
+    } else if (mark.segment !== null) {
+      if (p.kind === "span" && p.from === mark.segment) out.push(s);
+    } else if (mark.node !== null) {
+      if ((p.kind === "wrap" || p.kind === "via" || p.kind === "drum") && p.node === mark.node) out.push(s);
+    }
+  }
+  return out;
+}
+
+/** The point of the frames' polyline the mark is drawn at when no segment
+ *  is (a particle, or a node with nothing drawn round it: a via's corner,
+ *  a cord drawn through its points; a wrap's marker point), or null. */
+export function markedPoint(mark: EventMark, nodes: readonly NodeInfo[] | null, count: number): number | null {
+  let k: number | null = null;
+  if (mark.point !== null) k = mark.point;
+  else if (mark.node !== null && nodes !== null) {
+    const first = nodePoints(nodes)[mark.node];
+    if (first !== undefined) k = nodes[mark.node]?.type === "wrap" ? first + 1 : first;
+  }
+  return k !== null && k >= 0 && k < count ? k : null;
+}
+
+/** The mark in words for its title (the event's own line says the rest). */
+export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[]): string {
+  const c = mark.cable !== null ? cables[mark.cable] ?? "" : "";
+  const parts: string[] = [];
+  if (mark.segment !== null) parts.push(`${c}, segment ${mark.segment}`);
+  else if (mark.node !== null) parts.push(`${c}, node ${mark.node}`);
+  else if (mark.point !== null) parts.push(`${c}, point ${mark.point}`);
+  else if (mark.cable !== null) parts.push(c);
+  if (mark.body !== null) parts.push(bodies[mark.body] ?? "");
+  return `marked in the view: ${parts.join("; ")}`;
+}
+
+/** The twelve edges of a box (`min`, `max`), two points an edge, 3
+ *  numbers a point: the box drawn round a body chosen or an event's body
+ *  (viewer.ts), in the body's own frame. */
+export function boxEdges(min: readonly [number, number, number], max: readonly [number, number, number]): number[] {
+  const c = (k: number): [number, number, number] => [k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]];
+  const out: number[] = [];
+  // two corners are an edge when they differ in one coordinate
+  for (let a = 0; a < 8; a++)
+    for (const bit of [1, 2, 4])
+      if (!(a & bit)) out.push(...c(a), ...c(a | bit));
+  return out;
+}

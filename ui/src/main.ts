@@ -13,14 +13,17 @@ import { addressDue, clampFrame, historyAction, readAddress, runAddress, type Op
 import { largestFree, triad, triadMarks, type Rect } from "./camera";
 import { clockNote } from "./clock";
 import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, shownLevel } from "./info";
-import { keyOwner, cameraKey, pageStep, timelineKey } from "./keys";
+import { keyOwner, cameraKey, escapeAction, pageStep, timelineKey } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
-import { pickWinner } from "./pick";
+import { clickChooses, pickWinner } from "./pick";
+import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
+import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
+import { MEMORY_KEY, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
-import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, type SettingId, type Settings, type Store } from "./settings";
-import { fmtLengthNumber, fmtTime as unitsTime, frameStep, lengthScale, quiet, setUnits, units } from "./units";
+import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, upWarning, type SettingId, type Settings, type Store } from "./settings";
+import { fmtLength, fmtLengthNumber, fmtTime as unitsTime, frameStep, lengthScale, quiet, setUnits, units } from "./units";
 import { eventHint, eventLine, eventValueWords, eventValues } from "./events";
 import { PALETTES } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
@@ -80,12 +83,17 @@ interface State {
   rowHover: number | null;
   plot: Quantity | null; // F-2: what the strip plots, or nothing
   eventShown: number | null; // the event chosen, written under the track
+  // rung M.2: what the run's events are matched against (eventmark.ts)
+  markNames: MarkNames | null;
+  // the ruler (ruler.ts): its mode and points
+  ruler: Ruler;
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, timeStep: null, frame: 0, want: 0,
   playing: false, speed: 0, simTime: 0, generation: 0, meshesPending: 0, ready: false, detail: 0,
   error: null, asked: null, meshNote: null, meshNoteError: false,
   selected: null, viewHover: null, rowHover: null, plot: null, eventShown: null,
+  markNames: null, ruler: RULER_OFF,
 };
 
 // ---- status line ---------------------------------------------------------
@@ -197,6 +205,7 @@ function fillBodyList(run: RunSummary): void {
       viewer.setBodyVisible(i, cb.checked);
       syncSection(); // the section's range is over what is visible
       renderInfo();
+      saveMemory();
     });
     const sw = document.createElement("div");
     sw.className = "component-color";
@@ -253,6 +262,7 @@ function fillBodyList(run: RunSummary): void {
     cb.addEventListener("change", () => {
       viewer.setCableVisible(j, cb.checked);
       renderInfo();
+      saveMemory();
     });
     const name = document.createElement("div");
     name.className = "component-name";
@@ -560,6 +570,9 @@ function renderEventNote(): void {
   const at = e && ax ? ax.frameAtOrAfter(e.t, eventTolerance(e.t)) : -1;
   const show = !!e && !!ax && S.want === at;
   if (!show) S.eventShown = null;
+  // its place marked in the 3-D view while it is chosen (rung M.2)
+  const mark = show && S.markNames ? eventMark(e, S.markNames) : null;
+  syncEventMark(mark);
   const text = show ? `event: ${eventLine(fmtTime(e.t), e)}` : "";
   // the line held while the run has events, its hint until one is chosen
   // (events.ts, eventHint; round 5)
@@ -569,13 +582,22 @@ function renderEventNote(): void {
   const lineShown = show || hint !== null;
   if (el.hidden === !show && el.textContent === text && line.hidden === !lineShown && hintEl.textContent === (hint ?? "")) return;
   el.textContent = text;
-  el.title = text;
+  el.title = mark && S.run ? `${text}\n${markWords(mark, S.run.bodies.map((b) => b.name), S.run.cables.map((c) => c.name))}` : text;
   el.hidden = !show;
   hintEl.textContent = hint ?? "";
   hintEl.title = hint ?? "";
   hintEl.hidden = show || hint === null;
   line.hidden = !lineShown;
   queueFree(); // the dock over the view grew or shrank: the next fit avoids it
+}
+
+/** The event's mark as drawn: set in the view only when it changes. */
+let markShown: EventMark | null = null;
+function syncEventMark(m: EventMark | null): void {
+  const same = m === null ? markShown === null : markShown !== null && (Object.keys(m) as (keyof EventMark)[]).every((k) => m[k] === markShown![k]);
+  if (same) return;
+  markShown = m;
+  viewer.setEventMark(m);
 }
 
 // ---- time formatting ---------------------------------------------------
@@ -625,6 +647,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.selected = S.viewHover = S.rowHover = null;
   S.plot = null;
   S.eventShown = null;
+  S.markNames = null;
+  // the ruler's points were on the last run's parts; its mode stays
+  setRuler({ mode: S.ruler.mode, points: [] });
   updatePlayButton();
   runError(null);
   files.setOpenRun(id);
@@ -660,6 +685,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   });
   if (gen !== S.generation) return;
   const ropeNodes = ropeNodesOf(run, nd);
+  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes };
   const n = run.kind === "trajectory" ? run.time.frames : 0;
   S.axis = n ? new TimeAxis(n, run.time.t, run.time.t0, run.time.t1) : null;
   // the frames' step, which says how many decimals a time needs (units.ts)
@@ -726,6 +752,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   syncSection();
   S.simTime = S.axis ? S.axis.time(S.frame) : 0;
   fillBodyList(run);
+  // a reload of this run: the bodies and cords hidden, the projection,
+  // as they were (rung M.2, viewmemory.ts); the camera once it is framed
+  recallView(run);
   markBodies();
   renderReadout();
   fillPlotOptions();
@@ -736,6 +765,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   progress = null;
   status(store_error(), !!store_error());
   writeAddress(run.id, S.frame);
+  renderUpWarning();
   loadMeshes(run, gen);
   S.ready = S.meshesPending === 0;
   if (run.events.present) {
@@ -866,6 +896,7 @@ function framing(cause: Cause): boolean {
   const d = decide(debts, cause, { meshesIn: S.ready, cameraTouched: viewer.cameraTouched });
   debts = d.debts;
   if (d.refit) viewer.refit(extentFrames());
+  else if (d.measure) viewer.measureLoad(extentFrames());
   return d.frame;
 }
 
@@ -964,7 +995,10 @@ function loadMeshes(run: RunSummary, gen: number): void {
           note();
           renderInfo();
           if (S.meshesPending === 0) {
-            if (framing("meshesIn")) homeIfUntouched();
+            // a mesh of a load whose framing was made (framing.ts,
+            // meshLate): measured, its framing owed to the user's next
+            if (S.ready) framing("meshLate");
+            else if (framing("meshesIn")) homeIfUntouched();
             syncSection();
           }
         })
@@ -993,6 +1027,9 @@ function loadMeshes(run: RunSummary, gen: number): void {
         if (framing("meshesIn")) homeIfUntouched();
         viewer.setFrame(S.store?.frames[S.frame] ?? null);
         syncSection(); // the range, over the meshes now in
+        // a reload's camera, put back once the run's own framing is made
+        // (that framing would move it; the user's own is kept)
+        recallCamera();
       }
       note();
       renderInfo();
@@ -1446,15 +1483,19 @@ let tapped = false;
  *  F-3): the cord, unless it is the cord's end buried in its own body
  *  (pick.ts: the middle of a marker a cord's end sits in is the body's;
  *  round 4, item 1); else nothing. */
-function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; body: number | null } {
+function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; body: number | null; chooses: number | null } {
   const cord = viewer.pick(x, y);
   // a cord with no end on the segment nearest the pointer (a wrap, a via,
-  // a drum, a cord drawn through its points) wins whatever is behind it:
-  // no ray is cast, so a cord's hover costs what it did before (the
-  // raycast is the pick's dear part on a large run: features.spec.ts)
-  if (cord && cord.ends.length === 0) return { cord, body: null };
+  // a cord drawn through its points) wins whatever is behind it: no ray
+  // is cast, so a cord's hover costs what it did before (the raycast is
+  // the pick's dear part on a large run: features.spec.ts).  A turn wound
+  // on a drum asks: the drum's own surface off the turn is the drum's
+  // (rung M.2, pick.ts)
+  if (cord && cord.ends.length === 0 && cord.drum === null) return { cord, body: null, chooses: null };
   const body = viewer.pickBodyHit(x, y);
-  return pickWinner(cord, body) === "cord" ? { cord, body: null } : { cord: null, body: body?.body ?? null };
+  const w = pickWinner(cord, body);
+  const chooses = clickChooses(w, cord, body);
+  return w === "cord" ? { cord, body: null, chooses } : { cord: null, body: body?.body ?? null, chooses };
 }
 
 function setViewHover(i: number | null): void {
@@ -1468,6 +1509,10 @@ function updateTooltip(): void {
   if (!mouse || !S.run) {
     tip.hidden = true;
     setViewHover(null);
+    return;
+  }
+  if (S.ruler.mode !== "off") {
+    rulerHover();
     return;
   }
   const { cord: hit, body } = pickAt(mouse.x, mouse.y);
@@ -1500,6 +1545,8 @@ function updateTooltip(): void {
     : T === null
       ? `${name}<br>route as laid`
       : `${name}: ${viewer.tensionScale.isSlack(T) ? "slack" : formatNewtons(T)}<br>this cable's most now: ${formatNewtons(peakNow)}`;
+  // a turn on a drum: a click chooses the drum (pick.ts, clickChooses)
+  if (hit.drum !== null) tip.innerHTML += `<br>click: chooses ${esc(S.run.bodies[hit.drum]?.name ?? "the drum")}`;
   tip.hidden = false;
   const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
   tip.style.left = `${at.left}px`;
@@ -1571,10 +1618,16 @@ canvas.addEventListener("pointerup", (ev) => {
     const p = pressStart;
     pressStart = null;
     if (!p || Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > TAP_PIXELS) return;
-    // a click on a body chooses it; on a cord or on nothing it changes
-    // nothing (the read-out is let go by its own button, or the name)
-    const { body } = pickAt(ev.clientX, ev.clientY);
-    if (body !== null) select(body);
+    // the ruler on: a click picks its point, and chooses nothing
+    if (S.ruler.mode !== "off") {
+      rulerClick(ev.clientX, ev.clientY);
+      return;
+    }
+    // a click on a body (or a turn wound on a drum: the drum) chooses it;
+    // on another cord or on nothing it changes nothing (the read-out is
+    // let go by its own button, the name, or Escape)
+    const { chooses } = pickAt(ev.clientX, ev.clientY);
+    if (chooses !== null) select(chooses);
     return;
   }
   if (!touchStart) return;
@@ -1587,13 +1640,17 @@ canvas.addEventListener("pointerup", (ev) => {
     updateTooltip();
     return;
   }
+  if (S.ruler.mode !== "off") {
+    rulerClick(ev.clientX, ev.clientY);
+    return;
+  }
   mouse = { x: ev.clientX, y: ev.clientY };
   tapped = true;
   updateTooltip();
   // a tap on a body also chooses it, as a click does (F-3, U-6)
-  const { body } = pickAt(ev.clientX, ev.clientY);
-  if (body !== null) {
-    select(body);
+  const { chooses } = pickAt(ev.clientX, ev.clientY);
+  if (chooses !== null) {
+    select(chooses);
     // the read-out it opens grows the info panel: the tip placed again
     // clear of it (rung N.7; at 360-390 px it lay over the read-out)
     updateTooltip();
@@ -1614,8 +1671,92 @@ document.addEventListener(
   true,
 );
 // the camera moved under a still pointer (B-5: the wheel, a drag's
-// damping, a key): picked again there, so the tooltip is never stale
-viewer.onCameraChange = queueTooltip;
+// damping, a key): picked again there, so the tooltip is never stale; and
+// the view kept for a reload (rung M.2)
+viewer.onCameraChange = () => {
+  queueTooltip();
+  saveMemory();
+};
+
+// ---- the ruler (rung M.2, ruler.ts) -------------------------------------------
+
+/** What the pointer at (x, y) would pick: the nearest body frame or cord
+ *  point within SNAP_PX on screen, else the body surface under it. */
+function rulerSnap(x: number, y: number): Snap | null {
+  const cands: Candidate[] = viewer.rulerCandidates().map((c) => ({ ...c, ...viewer.toClient(...c.world) }));
+  const hit = viewer.pickBodyHit(x, y);
+  const surface: Snap | null = hit ? { kind: "surface", world: hit.world, body: hit.body, label: `the surface of ${S.run?.bodies[hit.body]?.name ?? "a body"}` } : null;
+  return snap(x, y, cands, surface);
+}
+
+function rulerClick(x: number, y: number): void {
+  const p = rulerSnap(x, y);
+  if (!p) return;
+  setRuler(addPoint(S.ruler, p));
+}
+
+/** The point a click would pick shown, and named in the tooltip. */
+function rulerHover(): void {
+  const tip = $("tooltip");
+  const p = mouse ? rulerSnap(mouse.x, mouse.y) : null;
+  viewer.setRulerHover(p ? p.world : null);
+  setViewHover(null);
+  if (!p || !mouse) {
+    tip.hidden = true;
+    return;
+  }
+  tip.innerHTML = `<strong>${esc(p.label)}</strong><br>${esc(p.world.map((v) => fmtLength(v)).join(", "))}`;
+  tip.hidden = false;
+  const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
+  tip.style.left = `${at.left}px`;
+  tip.style.top = `${at.top}px`;
+}
+
+/** The ruler as `r` says: its points drawn, its buttons and words. */
+function setRuler(r: Ruler): void {
+  S.ruler = r;
+  viewer.setRuler(r.points.map((p) => ({ world: p.world, body: p.body })));
+  if (r.mode === "off") viewer.setRulerHover(null);
+  $("rulerDistance").setAttribute("aria-pressed", String(r.mode === "distance"));
+  $("rulerAngle").setAttribute("aria-pressed", String(r.mode === "angle"));
+  $<HTMLButtonElement>("rulerClear").disabled = r.points.length === 0;
+  canvas.classList.toggle("measuring", r.mode !== "off");
+  renderRuler();
+  updateTooltip();
+}
+
+/** The ruler's words, in the settings' units, where its points are now. */
+function renderRuler(): void {
+  const t = rulerText(S.ruler, viewer.rulerWorld(), (m) => fmtLength(m), (d) => d.toFixed(Math.max(1, Number(settings.lengthDigits))));
+  const reading = $("rulerReading");
+  if (reading.textContent !== t.reading) reading.textContent = t.reading;
+  reading.title = t.title;
+  const prompt = $("rulerPrompt");
+  if (prompt.textContent !== t.prompt) prompt.textContent = t.prompt;
+  placeRulerLabel(t.reading, t.title);
+}
+
+/** The reading beside the measure's last point in the view. */
+function placeRulerLabel(reading: string, title: string): void {
+  const label = $("rulerLabel");
+  const at = viewer.rulerWorld();
+  const last = at[at.length - 1];
+  if (!reading || !last) {
+    label.hidden = true;
+    return;
+  }
+  const c = viewer.toClient(...last);
+  const hud = $("hud").getBoundingClientRect();
+  if (label.textContent !== reading) label.textContent = reading;
+  label.title = title;
+  label.hidden = false;
+  label.style.left = `${Math.round(c.x - hud.left + 10)}px`;
+  label.style.top = `${Math.round(c.y - hud.top + 10)}px`;
+}
+
+function rulerMode(m: Exclude<RulerMode, "off">): void {
+  setRuler(setMode(S.ruler, m));
+}
 
 // ---- controls ------------------------------------------------------------
 
@@ -1664,6 +1805,16 @@ function setupControls(): void {
     framing("asked");
     viewer.standardView(2, true);
   });
+  // rung M.2: the orthographic picture (Reset view and the standard views
+  // keep it: they move the camera, not the projection)
+  $<HTMLInputElement>("ortho").addEventListener("change", (e) => {
+    viewer.setOrthographic((e.target as HTMLInputElement).checked);
+    saveMemory();
+  });
+  // the ruler: a mode pressed again puts it away
+  $("rulerDistance").addEventListener("click", () => rulerMode("distance"));
+  $("rulerAngle").addEventListener("click", () => rulerMode("angle"));
+  $("rulerClear").addEventListener("click", () => setRuler({ mode: S.ruler.mode, points: [] }));
   // F-1: the read-out let go
   $("readoutClear").addEventListener("click", () => select(null));
   setupPlot();
@@ -1832,6 +1983,8 @@ function loop(now: number): void {
   advance(now);
   const drew = viewer.render();
   if (drew) renderTriad();
+  // the ruler's reading follows its point on screen (and its body)
+  if (drew && S.ruler.points.length) renderRuler();
   if (drew) {
     frames++;
     msSum += performance.now() - t0;
@@ -1904,6 +2057,10 @@ function applySettings(controls: boolean): void {
     length: settings.lengthUnit, force: settings.forceUnit, time: settings.timeUnit,
     lengthDigits: Number(settings.lengthDigits), forceDigits: Number(settings.forceDigits), timeDigits: Number(settings.timeDigits),
   });
+  // the grid's squares round in the length unit (rung M.2, grid.ts)
+  viewer.setGridUnit(lengthScale());
+  renderUpWarning();
+  renderRuler();
   if (controls) {
     const thick = $<HTMLInputElement>("thickness");
     thick.value = settings.cordWidth;
@@ -2009,8 +2166,28 @@ function buildSettings(): void {
     });
     head.append(label, reset);
     row.append(head, desc, sel);
+    // Up's warning when the axis chosen is not gravity's (rung M.2)
+    if (f.id === "up") {
+      const w = document.createElement("div");
+      w.id = "upWarning";
+      w.className = "setting-desc";
+      w.setAttribute("role", "note");
+      w.hidden = true;
+      row.append(w);
+    }
     body.appendChild(row);
   }
+}
+
+/** Settings' Up warned beside its menu when the axis chosen is not the
+ *  open run's gravity's (settings.ts, upWarning; walk 6: +Y up on a Z-up
+ *  scene drew the mechanism on its side, with no word why). */
+function renderUpWarning(): void {
+  const el = document.getElementById("upWarning");
+  if (!el) return;
+  const w = upWarning(settings.up, S.run?.gravity ?? null);
+  el.hidden = w === null;
+  if (el.textContent !== (w ?? "")) el.textContent = w ?? "";
 }
 
 /** The panel's menus and resets as the settings are. */
@@ -2074,6 +2251,115 @@ function setupSettings(): void {
   systemDark.addEventListener("change", () => applySettings(false));
   systemReduce.addEventListener("change", () => applySettings(false));
 }
+
+// ---- the view kept across a reload (rung M.2, viewmemory.ts) --------------------
+
+/** The page's sessionStorage, or null where the browser refuses it. */
+function sessionStore(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this page was a reload (the navigation's type). */
+function navigationType(): string {
+  const n = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  return n?.type ?? "navigate";
+}
+
+/** What the reload keeps for the run it opens first, read once: a run
+ *  opened after it starts as any run does. */
+let recalled: ViewMemory | null = null;
+let recallTaken = false;
+/** The camera still to be put back (after the run's own framing). */
+let cameraOwed: ViewMemory["camera"] = null;
+/** Nothing written until the run's view is restored (a write before
+ *  would put the reload's own opening over what it is to restore). */
+let memoryLive = false;
+
+function recallView(run: RunSummary): void {
+  memoryLive = true;
+  if (recallTaken) return;
+  recallTaken = true;
+  let raw: string | null = null;
+  try {
+    raw = sessionStore()?.getItem(MEMORY_KEY) ?? null;
+  } catch {
+    raw = null;
+  }
+  const peek = (() => {
+    try {
+      return raw ? (JSON.parse(raw) as { run?: unknown }).run : null;
+    } catch {
+      return null;
+    }
+  })();
+  if (!restores(navigationType(), typeof peek === "string" ? peek : null, run.id)) return;
+  recalled = readMemory(raw, run.id);
+  if (!recalled) return;
+  const hideBodies = new Set(recalled.hiddenBodies);
+  run.bodies.forEach((b, i) => {
+    if (!hideBodies.has(b.name)) return;
+    const cb = document.querySelectorAll<HTMLInputElement>("#bodyList .component-item input[type=checkbox]")[i];
+    if (cb) cb.checked = false;
+    viewer.setBodyVisible(i, false);
+  });
+  const hideCables = new Set(recalled.hiddenCables);
+  run.cables.forEach((c, j) => {
+    if (!hideCables.has(c.name)) return;
+    const cb = document.querySelectorAll<HTMLInputElement>("#cableList .component-item input[type=checkbox]")[j];
+    if (cb) cb.checked = false;
+    viewer.setCableVisible(j, false);
+  });
+  $<HTMLInputElement>("ortho").checked = recalled.orthographic;
+  viewer.setOrthographic(recalled.orthographic);
+  syncSection();
+  renderInfo();
+  cameraOwed = recalled.camera;
+  // a run with nothing to load has had its framing
+  if (S.ready) recallCamera();
+}
+
+/** The reload's camera put back, once, after the run's own framing; not
+ *  if the user moved the camera meanwhile (theirs is newer). */
+function recallCamera(): void {
+  const c = cameraOwed;
+  cameraOwed = null;
+  if (!c || viewer.cameraTouched) return;
+  viewer.setCameraWorld(c.position, c.target);
+}
+
+/** The view written for a reload, at most once a frame. */
+let memoryQueued = false;
+function saveMemory(): void {
+  if (memoryQueued || !memoryLive) return;
+  memoryQueued = true;
+  requestAnimationFrame(() => {
+    memoryQueued = false;
+    writeMemoryNow();
+  });
+}
+function writeMemoryNow(): void {
+  const run = S.run;
+  if (!run || !memoryLive) return;
+  const m: ViewMemory = {
+    run: run.id,
+    hiddenBodies: run.bodies.filter((_, i) => viewer.bodies[i]?.visible === false).map((b) => b.name),
+    hiddenCables: run.cables.filter((_, j) => viewer.cableVisible[j] === false).map((c) => c.name),
+    // only a camera the user moved: the app's own framing is made again
+    // (one still to be put back is kept as it was)
+    camera: cameraOwed ?? (viewer.cameraTouched ? viewer.cameraWorld() : null),
+    orthographic: viewer.isOrthographic,
+  };
+  try {
+    sessionStore()?.setItem(MEMORY_KEY, writeMemory(m));
+  } catch {
+    /* storage refused or full: a reload starts afresh */
+  }
+}
+window.addEventListener("pagehide", writeMemoryNow);
 
 // ---- for the end-to-end test (and the console) -----------------------------
 
@@ -2206,6 +2492,35 @@ window.__involve = {
     applyTheme();
   },
   camera: () => ({ pose: viewer.viewPose, easing: viewer.easing, position: viewer.camera.position.toArray(), target: viewer.controls.target.toArray() }),
+  // rung M.2: the ruler (its points where they are now and its reading),
+  // a mode set as its buttons set it, a point picked as a click picks it;
+  // the event's mark and the boxes as drawn; the markers' sizes on
+  // screen; the projection; the camera in the world; the view kept
+  ruler: () => ({
+    mode: S.ruler.mode, points: S.ruler.points.map((p) => ({ kind: p.kind, body: p.body, label: p.label })), world: viewer.rulerWorld(),
+    value: measure(S.ruler.mode === "off" ? "distance" : S.ruler.mode, viewer.rulerWorld())?.value ?? null, needed: S.ruler.mode === "off" ? 0 : needed(S.ruler.mode),
+    reading: $("rulerReading").textContent ?? "", title: $("rulerReading").title, prompt: $("rulerPrompt").textContent ?? "",
+    label: $("rulerLabel").hidden ? null : ($("rulerLabel").textContent ?? ""),
+  }),
+  // what the pointer at (x, y) is on, as hover and a click take it
+  pickAt: (x: number, y: number) => {
+    const r = pickAt(x, y);
+    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, body: r.body, chooses: r.chooses };
+  },
+  rulerClick: (x: number, y: number) => rulerClick(x, y),
+  rulerSnap: (x: number, y: number) => rulerSnap(x, y),
+  eventMark: () => ({ mark: markShown, drawn: viewer.marksDrawn(), title: $("eventNote").title }),
+  markers: () => viewer.markersDrawn(),
+  orthographic: () => viewer.isOrthographic,
+  cameraWorld: () => viewer.cameraWorld(),
+  memory: () => {
+    try {
+      return sessionStore()?.getItem(MEMORY_KEY) ?? null;
+    } catch {
+      return null;
+    }
+  },
+  snapPx: SNAP_PX,
   turnsErrors: () => ({ turns: S.store?.turnsError ?? null, joints: S.store?.jointsError ?? null }),
 };
 
@@ -2364,11 +2679,21 @@ function setupShell(): void {
   // so since the closing walk-through's round 2, item 4), unless a control
   // takes it: the filter clears its words first, an open menu closes.  In
   // the bubbling phase, after the filter's own handler.
+  // Since rung M.2 Escape outside the column first lets go what the 3-D
+  // view holds: a measure's points, the ruler, the chosen body (keys.ts,
+  // escapeAction).
   window.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape" || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (activeOf(panels) === null) return;
+    const act = escapeAction({
+      inColumn: $("column").contains(document.activeElement), columnOpen: activeOf(panels) !== null,
+      rulerOn: S.ruler.mode !== "off", rulerPoints: S.ruler.points.length, selected: S.selected !== null,
+    });
+    if (act === null) return;
     ev.preventDefault();
-    closeColumn();
+    if (act === "column") closeColumn();
+    else if (act === "rulerPoints") setRuler({ mode: S.ruler.mode, points: [] });
+    else if (act === "rulerOff") setRuler(RULER_OFF);
+    else select(null);
   });
   setupSash();
 }

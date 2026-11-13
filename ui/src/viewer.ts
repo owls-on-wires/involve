@@ -40,7 +40,9 @@ import {
   type Rope,
 } from "./rope";
 import { TubeBuffer } from "./tube";
-import { cordRadius, dolly, farPlane, homeDistance, orbit, pan, pixelSize, standardOffset, viewOffset, zoomBounds, type Rect } from "./camera";
+import { cordRadius, dolly, farPlane, homeDistance, markerScale, MIN_MARKER_PX, orbit, orthoHalfHeight, pan, pixelAt, pixelSize, standardOffset, viewOffset, zoomBounds, type Rect } from "./camera";
+import { boxEdges, markedPoint, markedSegments, type EventMark } from "./eventmark";
+import { gridPlan } from "./grid";
 import type { CameraMove } from "./keys";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
@@ -68,7 +70,9 @@ const CAMERA_HOME = new THREE.Vector3(100, 100, 200);
 // The fraction of the view's height the model's bounding sphere fills at home.
 const HOME_FILL = 0.8;
 const EDGE_ANGLE_DEG = 30;
-const GRID = { size: 200, divisions: 20 };
+// The grid (rung M.2, grid.ts): squares of a round length in the
+// settings' unit, about a tenth of the model, spanning about twice it.
+// Until M.2 it was 200 display units in 20, a tenth of the model.
 
 // A cord is ~0.3 mm across in a scene ~0.3-1 m long.  It is drawn as a tube
 // at its TRUE diameter (times the width control, 1x by default), so close up
@@ -121,6 +125,20 @@ const HOVER_PIXELS = 8;
 // walk-through: the relay's frame, hovered on black, lost its sheaves).
 const HOVER_EMISSIVE = new THREE.Color(MARK_EMISSIVE.hovered).getHex();
 const SELECTED_EMISSIVE = new THREE.Color(MARK_EMISSIVE.selected).getHex();
+// Rung M.2's marks, drawn over everything (no depth test, after the
+// scene), so a mark inside or behind a part is still seen: the box round
+// the body chosen and the event's body (a twentieth of the box's size out
+// from it, so its lines do not lie on the part's edges), a sleeve over an
+// event's segment of cord (this many times the cord's drawn radius, at
+// least MARK_SLEEVE_PX pixels across), a dot at an event's point and at
+// each of the ruler's points (MARK_DOT_PX pixels in radius at any zoom).
+const MARK_BOX_MARGIN = 0.05;
+const MARK_SLEEVE_RADII = 2.5;
+const MARK_SLEEVE_PX = 8;
+const MARK_SLEEVE_OPACITY = 0.55;
+const MARK_DOT_PX = 5;
+const RULER_DOT_PX = 4;
+const MARK_ORDER = 10;
 // The section's range and centre (section.ts) are measured over the points
 // of what is drawn for each body; a mesh of more vertices than this is
 // sampled evenly down to it (the extent is then short of the true one by
@@ -179,6 +197,12 @@ export interface HoverHit {
    *  fixed to: a span's "end" nodes; none for a wrap, via or drum, or a
    *  cord drawn through its points (pick.ts). */
   ends: number[];
+  /** A turn wound on a drum: the drum's body (pick.ts, rung M.2), else
+   *  null; the pointer's distance from the segment's centre line and the
+   *  cord's drawn radius there, in screen pixels. */
+  drum: number | null;
+  offPx: number;
+  radiusPx: number;
 }
 
 export class Viewer {
@@ -189,6 +213,11 @@ export class Viewer {
   private readonly root = new THREE.Group();
   readonly world = new THREE.Group();
   private grid: THREE.GridHelper | null = null;
+  // the grid's plan (grid.ts) for the model as fitted, in the length unit
+  // the settings show (`gridUnit`, metres a unit)
+  private gridUnit = 1e-3;
+  private gridCellM = 0;
+  private gridHalf = FIT_UNITS;
   bodies: BodyView[] = [];
   private cableInfo: CableInfo[] = [];
   cableVisible: boolean[] = [];
@@ -283,6 +312,23 @@ export class Viewer {
   private hovered: number | null = null;
   private selected: number | null = null;
   private readonly ray = new THREE.Raycaster();
+  // rung M.2: the orthographic camera, laid over the perspective one at
+  // each draw (camera.ts, orthoHalfHeight) while `orthographic` is on
+  private readonly ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, NEAR, FAR);
+  private orthographic = false;
+  // drawn at a size on screen (camera.ts, markerScale): the markers, never
+  // under MIN_MARKER_PX in radius; the marks' dots, always their size
+  private readonly sized = new Set<THREE.Mesh>();
+  // the marks (rung M.2): the box round the body chosen, the event's (its
+  // body's box, its sleeve and its dot), the ruler's dots and lines and
+  // the point a click would pick
+  private selectBox: THREE.LineSegments | null = null;
+  private eventMark: EventMark | null = null;
+  private eventBox: THREE.LineSegments | null = null;
+  private eventDrawn: THREE.Object3D[] = [];
+  private rulerPoints: { world: [number, number, number]; body: number | null; local: [number, number, number] | null }[] = [];
+  private rulerDrawn: THREE.Object3D[] = [];
+  private rulerHoverAt: [number, number, number] | null = null;
 
   constructor(private readonly container: HTMLElement) {
     const w = container.clientWidth || window.innerWidth;
@@ -402,9 +448,102 @@ export class Viewer {
     const W = this.container.clientWidth || window.innerWidth;
     const H = this.container.clientHeight || window.innerHeight;
     const o = this.offsetOn && this.fitFree ? viewOffset(W, H, this.fitFree) : { x: 0, y: 0 };
-    if (o.x === 0 && o.y === 0) this.camera.clearViewOffset();
-    else this.camera.setViewOffset(W, H, o.x, o.y, W, H);
-    this.camera.updateProjectionMatrix();
+    // both cameras: the orthographic one's picture is centred where the
+    // perspective one's is (rung M.2)
+    for (const c of [this.camera, this.ortho]) {
+      if (o.x === 0 && o.y === 0) c.clearViewOffset();
+      else c.setViewOffset(W, H, o.x, o.y, W, H);
+      c.updateProjectionMatrix();
+    }
+  }
+
+  /** The orthographic view on or off (rung M.2; the View's Camera
+   *  section).  The camera's pose, target and distance stay as they are:
+   *  the picture at the target is the same size in either (camera.ts,
+   *  orthoHalfHeight), so the toggle changes only the perspective. */
+  setOrthographic(on: boolean): void {
+    if (on === this.orthographic) return;
+    this.orthographic = on;
+    this.applyOffset();
+    this.needsRender = true;
+    this.onCameraChange();
+  }
+
+  get isOrthographic(): boolean {
+    return this.orthographic;
+  }
+
+  /** The camera the picture is drawn, picked and projected with: the
+   *  perspective one, or the orthographic one laid over it now. */
+  get drawCamera(): THREE.PerspectiveCamera | THREE.OrthographicCamera {
+    if (!this.orthographic) return this.camera;
+    this.syncOrtho();
+    return this.ortho;
+  }
+
+  /** The orthographic camera laid over the perspective one: its direction
+   *  and up, the picture's height at the target the perspective one's
+   *  there, and placed back along the view far enough that the model and
+   *  the grid lie between its near and far planes wherever the target is. */
+  private syncOrtho(): void {
+    const c = this.camera;
+    const t = this.controls.target;
+    c.updateMatrixWorld();
+    const d = c.position.distanceTo(t);
+    const half = orthoHalfHeight(d, c.fov);
+    const o = this.ortho;
+    o.left = -half * c.aspect;
+    o.right = half * c.aspect;
+    o.top = half;
+    o.bottom = -half;
+    o.zoom = 1;
+    // the model within its radius of the origin, the grid within its half
+    // side; the target may have been panned off the origin
+    const reach = (this.radius || FIT_UNITS / 2) + this.gridHalf + t.length();
+    const back = Math.max(d, 2 * reach);
+    const dir = new THREE.Vector3().subVectors(c.position, t);
+    if (dir.lengthSq() === 0) dir.set(0, 0, 1);
+    o.position.copy(t).addScaledVector(dir.normalize(), back);
+    o.quaternion.copy(c.quaternion);
+    o.up.copy(c.up);
+    o.near = NEAR;
+    o.far = back + 2 * reach;
+    o.updateProjectionMatrix();
+    o.updateMatrixWorld();
+  }
+
+  /** The size of a screen pixel (display units) at a depth along the view
+   *  (camera.ts, pixelAt): grows with the depth in perspective, the same
+   *  everywhere orthographic. */
+  private pixelAtDepth(depth: number): number {
+    const H = this.container.clientHeight || window.innerHeight;
+    const half = this.orthographic ? orthoHalfHeight(this.camera.position.distanceTo(this.controls.target), this.camera.fov) : 0;
+    return pixelAt(depth, this.camera.fov, H, this.orthographic ? { half } : null);
+  }
+
+  /** The objects drawn at a size on screen scaled for the camera now: a
+   *  marker never under MIN_MARKER_PX in radius (its true size when that
+   *  is larger), a mark's dot always its pixels. */
+  private updateSized(): void {
+    if (!this.sized.size) return;
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
+    this.root.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    const s = this.root.scale.x;
+    for (const m of this.sized) {
+      if (!m.parent) continue;
+      m.getWorldPosition(v);
+      const depth = -v.applyMatrix4(cam.matrixWorldInverse).z;
+      const px = this.pixelAtDepth(depth);
+      const r = (m.userData.r as number) * s;
+      const want = m.userData.px as number;
+      const k = m.userData.fixed ? (r > 0 ? (want * px) / r : 1) : markerScale(r, px, want);
+      if (m.scale.x !== k) {
+        m.scale.setScalar(k);
+        m.updateMatrixWorld(true);
+      }
+    }
   }
 
   /** The camera moved (a drag, the wheel, its damping, a key): the cords
@@ -477,7 +616,8 @@ export class Viewer {
     const moved = this.controls.update();
     if (!this.needsRender && !moved) return false;
     this.needsRender = false;
-    this.renderer.render(this.scene, this.camera);
+    this.updateSized();
+    this.renderer.render(this.scene, this.drawCamera);
     return true;
   }
 
@@ -500,6 +640,15 @@ export class Viewer {
     this.current = null;
     this.hovered = null;
     this.selected = null;
+    // the marks were children of what was cleared, or of the world
+    this.dropEventDrawn();
+    this.dropRulerDrawn();
+    this.selectBox = null;
+    this.eventBox = null;
+    this.eventMark = null;
+    this.rulerPoints = [];
+    this.rulerHoverAt = null;
+    this.sized.clear();
     this.dropGrid();
     this.needsRender = true;
   }
@@ -589,13 +738,34 @@ export class Viewer {
       corner.set(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z);
       lo = Math.min(lo, corner.sub(this.centre).dot(this.up) * s);
     }
-    this.dropGrid();
-    this.grid = new THREE.GridHelper(GRID.size, GRID.divisions, this.palette.gridCentre, this.palette.gridLines);
-    this.grid.position.y = lo;
-    this.grid.visible = this.showGrid;
-    this.scene.add(this.grid);
+    this.makeGrid(lo);
     this.updateClip();
     this.needsRender = true;
+  }
+
+  /** The grid made (again) at height `y` (display units) for the model as
+   *  fitted, its squares the round length grid.ts plans in the settings'
+   *  unit, in the theme's colours. */
+  private makeGrid(y: number): void {
+    this.dropGrid();
+    const g = gridPlan(this.size, this.gridUnit);
+    const s = FIT_UNITS / this.size;
+    this.gridCellM = g.cell;
+    this.gridHalf = (g.extent * s) / 2;
+    this.grid = new THREE.GridHelper(g.extent * s, g.divisions, this.palette.gridCentre, this.palette.gridLines);
+    this.grid.position.y = y;
+    this.grid.visible = this.showGrid;
+    this.scene.add(this.grid);
+    this.needsRender = true;
+  }
+
+  /** The length unit the grid's squares are round in (metres a unit: the
+   *  settings' length unit, units.ts lengthScale); the grid made again in
+   *  it. */
+  setGridUnit(unitM: number): void {
+    if (!(unitM > 0) || unitM === this.gridUnit) return;
+    this.gridUnit = unitM;
+    if (this.grid) this.makeGrid(this.grid.position.y);
   }
 
   /** Refit to the meshes once they are in: the bodies' true extent, over
@@ -606,7 +776,7 @@ export class Viewer {
   refit(frames: Frame[]): void {
     // a drum drawn from the scene first widened to the run's take-offs, so
     // the box holds it
-    this.widenDrums(frames);
+    this.measureLoad(frames, false);
     const box = new THREE.Box3();
     const poses = frames.length ? frames : [null];
     const pose = new THREE.Matrix4();
@@ -629,9 +799,23 @@ export class Viewer {
     // a cord's end on a body that has no mesh)
     if (!frames.length) for (const c of this.cableInfo) for (const p of c.route ?? []) box.expandByPoint(v.set(...p));
     if (!box.isEmpty()) this.fit(box);
+    this.measureLoad(frames, true);
+  }
+
+  /** A load's measures without its framing (framing.ts, `measure`): a
+   *  drum drawn from the scene widened to the run's take-offs, the
+   *  section's stroke (its range and centre) over the given frames.
+   *  Nothing the camera sees moves but what is drawn: the model's scale,
+   *  centre and grid stay (M.1's first verification's suggestion: under a
+   *  camera the user had moved, refit's measures waited with its
+   *  re-scale).  `stroke` false: the drums alone (refit's first step). */
+  measureLoad(frames: Frame[], stroke = true): void {
+    this.widenDrums(frames);
+    if (!stroke) return;
     this.samples = frames.map((f) => this.posesOf(f));
     this.dropExtent();
     this.updateClip();
+    this.needsRender = true;
   }
 
   /** The framing's centre (world, metres): the middle of the box the home
@@ -681,8 +865,8 @@ export class Viewer {
         const com = b.info.com ?? [0, 0, 0];
         const walk = (o: THREE.Object3D, m: THREE.Matrix4): void => {
           for (const c of o.children) {
-            c.updateMatrix();
-            const cm = new THREE.Matrix4().multiplyMatrices(m, c.matrix);
+            if (c.userData.mark) continue; // a mark is not the body
+            const cm = new THREE.Matrix4().multiplyMatrices(m, ownMatrix(c));
             if (c instanceof THREE.Mesh || c instanceof THREE.LineSegments) {
               const pos = (c.geometry as THREE.BufferGeometry).getAttribute("position");
               if (pos) {
@@ -804,7 +988,7 @@ export class Viewer {
     this.zoomMax = z.max;
     this.controls.minDistance = z.min;
     this.controls.maxDistance = z.max;
-    this.camera.far = Math.max(FAR, farPlane(z.max, r, GRID.size / 2));
+    this.camera.far = Math.max(FAR, farPlane(z.max, r, this.gridHalf));
     this.camera.updateProjectionMatrix();
     this.controls.update();
     this.touched = false;
@@ -838,15 +1022,8 @@ export class Viewer {
     if (p === this.palette) return;
     this.palette = p;
     (this.scene.background as THREE.Color).set(p.background);
-    if (this.grid) {
-      // GridHelper's colours are per vertex: made again, centred where it was
-      const y = this.grid.position.y;
-      this.dropGrid();
-      this.grid = new THREE.GridHelper(GRID.size, GRID.divisions, p.gridCentre, p.gridLines);
-      this.grid.position.y = y;
-      this.grid.visible = this.showGrid;
-      this.scene.add(this.grid);
-    }
+    // GridHelper's colours are per vertex: made again, where it was
+    if (this.grid) this.makeGrid(this.grid.position.y);
     const mix = new THREE.Color(p.outlineMix);
     for (const [i, b] of this.bodies.entries()) {
       this.paintMark(b, i); // the edges in the theme's colour, marked or not
@@ -858,6 +1035,9 @@ export class Viewer {
     }
     this.scale = new TensionScale(this.peak, p.ramp, p.slack);
     this.layCables(this.current);
+    // the marks in the theme's colours
+    this.paintBoxes();
+    this.drawRuler();
     this.needsRender = true;
   }
 
@@ -917,6 +1097,7 @@ export class Viewer {
     b.edges = edges;
     this.paintMark(b, index); // a mesh come in (a detail changed) keeps its body's mark
     this.applyClip(b);
+    this.boxesFor(index); // a box round it measured on what is drawn now
     this.needsRender = true;
   }
 
@@ -925,6 +1106,7 @@ export class Viewer {
       if (!o) continue;
       b.object.remove(o);
       o.geometry.dispose();
+      if (o instanceof THREE.Mesh) this.sized.delete(o);
     }
     if (b.edges) (b.edges.material as THREE.Material).dispose();
     b.mesh = null;
@@ -940,10 +1122,24 @@ export class Viewer {
     if (!b || b.mesh) return;
     const r = this.plan?.markerRadius[index] ?? this.size * MARKER_RADIUS_FRACTION;
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), b.material);
+    this.sizeOnScreen(mesh, r, MIN_MARKER_PX, false);
     b.object.add(mesh);
     b.mesh = mesh;
     this.dropExtent();
+    this.boxesFor(index);
     this.needsRender = true;
+  }
+
+  /** `m` (a sphere of radius `r` metres at scale 1) drawn at a size on
+   *  screen: at least `px` pixels in radius, or (`fixed`) exactly that
+   *  (updateSized).  Its scale is the screen's, not the model's: the
+   *  extent and the framing measure it unscaled (localBox, extent). */
+  private sizeOnScreen(m: THREE.Mesh, r: number, px: number, fixed: boolean): void {
+    m.userData.r = r;
+    m.userData.px = px;
+    m.userData.fixed = fixed;
+    m.userData.screenSized = true;
+    this.sized.add(m);
   }
 
   /** Draw a glyph plan (glyphs.ts): for each body with no mesh, its
@@ -964,6 +1160,7 @@ export class Viewer {
       b.object.remove(object);
       object.traverse((o) => {
         if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
+        if (o instanceof THREE.Mesh) this.sized.delete(o);
       });
     }
     for (const m of b.glyphMaterials) m.dispose();
@@ -984,6 +1181,7 @@ export class Viewer {
     this.paintMark(b, g.body);
     this.applyClip(b);
     b.material.needsUpdate = true;
+    this.boxesFor(g.body);
   }
 
   /** One glyph as three.js objects, in the body's frame. */
@@ -994,6 +1192,10 @@ export class Viewer {
       const m = new THREE.Mesh(new THREE.SphereGeometry(g.radius, 16, 12), b.material);
       m.position.copy(centre);
       m.name = `${b.info.name}:${g.role}`;
+      // a body's marker never under MIN_MARKER_PX in radius (rung M.2;
+      // round 4: about 2 px in the reference faults run, under the cords
+      // through it); a cord's knot stays its cord's size
+      if (g.role === "marker") this.sizeOnScreen(m, g.radius, MIN_MARKER_PX, false);
       return m;
     }
     if (g.role === "via") {
@@ -1248,6 +1450,8 @@ export class Viewer {
     this.layCables(f);
     // a plane carried by its body follows the body's pose
     if (this.section.mode !== "off" && this.section.carried) this.updateClip();
+    // a ruler's point on a body follows it
+    if (this.rulerPoints.some((p) => p.body !== null)) this.drawRuler();
     this.needsRender = true;
   }
 
@@ -1392,6 +1596,8 @@ export class Viewer {
     this.routeOnly = routeOnly;
     // a cable mesh made anew has no planes yet
     this.applyCordClip();
+    // the event's place on its cord, laid with it (rung M.2)
+    if (this.eventMark?.cable !== null && this.eventMark?.cable !== undefined) this.layEventMark();
   }
 
   /** The tubes' arrays to the GPU: the same buffers updated in place, or
@@ -1441,10 +1647,14 @@ export class Viewer {
     const py = clientY - rect.top;
     const W = rect.width;
     const H = rect.height;
-    this.camera.updateMatrixWorld();
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
     this.world.updateMatrixWorld(true);
-    const m = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse).multiply(this.world.matrixWorld);
+    const m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(this.world.matrixWorld);
     const e = m.elements;
+    // the view's depth row (display units along the view direction): the
+    // clip w of a perspective camera, and what an orthographic one's lacks
+    const dv = new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, this.world.matrixWorld).elements;
     const se = this.segEnds;
     const proj = (x: number, y: number, z: number, out: number[]): boolean => {
       const cw = e[3]! * x + e[7]! * y + e[11]! * z + e[15]!;
@@ -1481,13 +1691,13 @@ export class Viewer {
     const ta = r.tA[segment]!;
     const tb = r.tB[segment]!;
     const T = this.routeOnly || !this.current || stored || !isFinite(ta) ? null : ta + (tb - ta) * at;
-    // the nearest point's depth: its clip w, which for this perspective
-    // camera is its distance along the view direction (display units)
+    // the nearest point's depth along the view direction (display units;
+    // for the perspective camera its clip w, as it always was)
     const o = 6 * hit;
     const x = se[o]! + at * (se[o + 3]! - se[o]!);
     const y = se[o + 1]! + at * (se[o + 4]! - se[o + 1]!);
     const z = se[o + 2]! + at * (se[o + 5]! - se[o + 2]!);
-    const depth = e[3]! * x + e[7]! * y + e[11]! * z + e[15]!;
+    const depth = -(dv[2]! * x + dv[6]! * y + dv[10]! * z + dv[14]!);
     // the cord's drawn radius in display units, with no HOVER_PIXELS
     // term: that is a tolerance across the screen, and in depth it made a
     // marker drawn under about 8 px in radius (a phone, a small window)
@@ -1500,7 +1710,12 @@ export class Viewer {
         const n = nodes[k];
         if (n?.type === "end" && n.body_index !== null) ends.push(n.body_index);
       }
-    return { cable, segment, place, where: describePlace(place, nodes), tension: T, stored, depth, radius, ends };
+    // a turn wound on a drum: the drum's body, and how far off the turn as
+    // drawn the pointer is (pick.ts: the drum's own surface is the drum's)
+    const drumNode = place.kind === "drum" ? nodes[place.node] : undefined;
+    const drum = drumNode?.body_index ?? null;
+    const radiusPx = radius / Math.max(this.pixelAtDepth(depth), 1e-12);
+    return { cable, segment, place, where: describePlace(place, nodes), tension: T, stored, depth, radius, ends, drum, offPx: Math.sqrt(best), radiusPx };
   }
 
   /** The body under the pointer (rung N.6, F-3): the nearest visible
@@ -1514,31 +1729,37 @@ export class Viewer {
   /** pickBody's body and the depth of the point the ray meets it at,
    *  along the view direction in display units (pick.ts compares it with
    *  a cord's). */
-  pickBodyHit(clientX: number, clientY: number): { body: number; depth: number } | null {
+  pickBodyHit(clientX: number, clientY: number): { body: number; depth: number; world: [number, number, number] } | null {
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (!(rect.width > 0 && rect.height > 0)) return null;
     // the pixel in the canvas's normalised coordinates; the projection
     // (with its view offset, U-2) maps them as it maps the picture
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -(((clientY - rect.top) / rect.height) * 2 - 1));
-    this.camera.updateMatrixWorld();
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
     this.world.updateMatrixWorld(true);
-    this.ray.setFromCamera(ndc, this.camera);
+    // a marker as drawn now (its least size on screen)
+    this.updateSized();
+    this.ray.setFromCamera(ndc, cam);
     const owner = new Map<THREE.Object3D, number>();
     const targets: THREE.Object3D[] = [];
     this.bodies.forEach((b, i) => {
       if (!b.visible) return;
       b.object.traverse((o) => {
-        if (o instanceof THREE.Mesh && o.visible) {
+        if (o instanceof THREE.Mesh && o.visible && !o.userData.mark) {
           owner.set(o, i);
           targets.push(o);
         }
       });
     });
     const cut = this.cutting;
+    const inv = new THREE.Matrix4().copy(this.world.matrixWorld).invert();
     for (const h of this.ray.intersectObjects(targets, false)) {
       if (cut && this.clipPlane.distanceToPoint(h.point) < 0) continue;
       const i = owner.get(h.object);
-      if (i !== undefined) return { body: i, depth: -h.point.clone().applyMatrix4(this.camera.matrixWorldInverse).z };
+      if (i === undefined) continue;
+      const w = h.point.clone().applyMatrix4(inv);
+      return { body: i, depth: -h.point.clone().applyMatrix4(cam.matrixWorldInverse).z, world: [w.x, w.y, w.z] };
     }
     return null;
   }
@@ -1547,9 +1768,331 @@ export class Viewer {
    *  the list, `selected` the one chosen for the read-out (null: none). */
   setMarks(hovered: number | null, selected: number | null): void {
     if (hovered === this.hovered && selected === this.selected) return;
+    const was = this.selected;
     this.hovered = hovered;
     this.selected = selected;
     this.bodies.forEach((b, i) => this.paintMark(b, i));
+    // the body chosen boxed (rung M.2; rounds 1 and 3: only its row was
+    // marked, the lightened surface lost on a small or hidden part)
+    if (was !== selected) {
+      this.dropBox("select");
+      if (selected !== null) this.selectBox = this.markBox(selected, this.palette.selection);
+    }
+    this.needsRender = true;
+  }
+
+  // ---- the marks (rung M.2) ------------------------------------------------
+
+  /** A box round body `i` as drawn (its mesh, glyphs and marker, in its own
+   *  frame, a margin out), a child of its object so it follows its pose;
+   *  its lines over everything. */
+  private markBox(i: number, colour: string): THREE.LineSegments | null {
+    const b = this.bodies[i];
+    if (!b) return null;
+    const box = localBox(b.object);
+    if (box.isEmpty()) return null;
+    const size = box.getSize(new THREE.Vector3());
+    // a margin of the box's size, at least a fraction of the model's (a
+    // flat plate's box is not flat)
+    const m = Math.max(MARK_BOX_MARGIN * Math.max(size.x, size.y, size.z), 1e-3 * this.size);
+    box.expandByScalar(m);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(boxEdges(box.min.toArray(), box.max.toArray()), 3));
+    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: colour, depthTest: false, depthWrite: false, transparent: true }));
+    lines.renderOrder = MARK_ORDER;
+    lines.userData.mark = true;
+    lines.name = `${b.info.name}:mark`;
+    b.object.add(lines);
+    this.needsRender = true;
+    return lines;
+  }
+
+  private dropBox(which: "select" | "event"): void {
+    const l = which === "select" ? this.selectBox : this.eventBox;
+    if (!l) return;
+    l.parent?.remove(l);
+    l.geometry.dispose();
+    (l.material as THREE.Material).dispose();
+    if (which === "select") this.selectBox = null;
+    else this.eventBox = null;
+    this.needsRender = true;
+  }
+
+  /** Body `i`'s boxes made again, if it has any (what is drawn of it
+   *  changed: a mesh in, a glyph widened). */
+  private boxesFor(i: number): void {
+    if (i === this.selected) {
+      this.dropBox("select");
+      this.selectBox = this.markBox(i, this.palette.selection);
+    }
+    if (this.eventMark?.body === i) {
+      this.dropBox("event");
+      this.eventBox = this.markBox(i, this.palette.eventMark);
+    }
+  }
+
+  /** The boxes in the theme's colours. */
+  private paintBoxes(): void {
+    if (this.selectBox) (this.selectBox.material as THREE.LineBasicMaterial).color.set(this.palette.selection);
+    if (this.eventBox) (this.eventBox.material as THREE.LineBasicMaterial).color.set(this.palette.eventMark);
+    for (const o of this.eventDrawn) {
+      if (o instanceof THREE.Mesh) (o.material as THREE.MeshBasicMaterial).color.set(this.palette.eventMark);
+    }
+  }
+
+  /** The event chosen marked (eventmark.ts: its body boxed, its segment
+   *  or node's arc sleeved, its point dotted), or none (null).  The cord's
+   *  part follows the frame shown (layCables). */
+  setEventMark(m: EventMark | null): void {
+    this.eventMark = m;
+    this.dropBox("event");
+    if (m?.body !== null && m?.body !== undefined) this.eventBox = this.markBox(m.body, this.palette.eventMark);
+    this.layEventMark();
+    this.needsRender = true;
+  }
+
+  private dropEventDrawn(): void {
+    for (const o of this.eventDrawn) {
+      o.parent?.remove(o);
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+        this.sized.delete(o);
+      }
+    }
+    this.eventDrawn = [];
+  }
+
+  /** The event's place on its cord at the frame shown: a sleeve over the
+   *  drawn segments it names (wider than the cord, see-through, over
+   *  everything), or a dot at its point where nothing is drawn round it. */
+  private layEventMark(): void {
+    this.dropEventDrawn();
+    const m = this.eventMark;
+    if (!m || m.cable === null) return;
+    const rope = this.ropes[m.cable];
+    if (!rope) return;
+    const nodes = this.ropeNodes[m.cable] ?? null;
+    const segs = markedSegments(m, rope.place, rope.places, nodes);
+    const colour: RGB = [0, 0, 0];
+    new THREE.Color(this.palette.eventMark).toArray(colour);
+    if (segs.length) {
+      const t = new TubeBuffer();
+      const r = Math.max(MARK_SLEEVE_RADII * (this.cordR0[m.cable] ?? 0), (MARK_SLEEVE_PX / 2) * this.pixelM);
+      // each run of consecutive segments one tube
+      let k = 0;
+      while (k < segs.length) {
+        let e = k;
+        while (e + 1 < segs.length && segs[e + 1] === segs[e]! + 1) e++;
+        const pts = rope.points.slice(3 * segs[k]!, 3 * (segs[e]! + 2));
+        const n = e - k + 1;
+        t.add(pts, new Array<RGB>(n).fill(colour), new Array<RGB>(n).fill(colour), new Array<number>(n).fill(r), new Array<number>(n).fill(r));
+        k = e + 1;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(t.position.slice(0, 3 * t.vertices), 3));
+      g.setIndex(new THREE.BufferAttribute(t.index.slice(0, t.indices), 1));
+      const sleeve = new THREE.Mesh(
+        g,
+        new THREE.MeshBasicMaterial({ color: this.palette.eventMark, transparent: true, opacity: MARK_SLEEVE_OPACITY, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      sleeve.renderOrder = MARK_ORDER;
+      sleeve.frustumCulled = false;
+      sleeve.userData.mark = true;
+      sleeve.userData.segments = segs;
+      this.world.add(sleeve);
+      this.eventDrawn.push(sleeve);
+      return;
+    }
+    // no segment drawn: the point (the frames' polyline, or a scene
+    // alone's route as laid)
+    const pts: ArrayLike<number> = this.current ? (this.current.cables[m.cable]?.points ?? []) : (this.cableInfo[m.cable]?.route ?? []).flat();
+    const k = markedPoint(m, nodes, Math.floor(pts.length / 3));
+    if (k === null) return;
+    this.eventDrawn.push(this.dot([pts[3 * k]!, pts[3 * k + 1]!, pts[3 * k + 2]!], this.palette.eventMark, MARK_DOT_PX));
+  }
+
+  /** A dot at a world point (metres), `px` pixels in radius at any zoom,
+   *  over everything. */
+  private dot(p: [number, number, number], colour: string, px: number): THREE.Mesh {
+    const r = this.size * 1e-3;
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), new THREE.MeshBasicMaterial({ color: colour, depthTest: false, depthWrite: false, transparent: true }));
+    m.position.set(...p);
+    m.renderOrder = MARK_ORDER + 1;
+    m.userData.mark = true;
+    this.sizeOnScreen(m, r, px, true);
+    this.world.add(m);
+    this.needsRender = true;
+    return m;
+  }
+
+  /** For the tests: the marks as drawn - the body boxed as chosen and as
+   *  the event's, each box's corners in the world (metres) at the frame
+   *  shown; the event's sleeved segments and dot (world). */
+  marksDrawn(): { selection: { body: number | null; min: number[]; max: number[] } | null; eventBox: { body: number | null; min: number[]; max: number[] } | null; eventSegments: number[] | null; eventDot: number[] | null } {
+    this.world.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(this.world.matrixWorld).invert();
+    const boxOf = (l: THREE.LineSegments | null, body: number | null) => {
+      if (!l) return null;
+      l.updateMatrixWorld(true);
+      const pos = l.geometry.getAttribute("position") as THREE.BufferAttribute;
+      const bx = new THREE.Box3();
+      const v = new THREE.Vector3();
+      for (let k = 0; k < pos.count; k++) bx.expandByPoint(v.fromBufferAttribute(pos, k).applyMatrix4(l.matrixWorld).applyMatrix4(inv));
+      return { body, min: bx.min.toArray(), max: bx.max.toArray() };
+    };
+    const sleeve = this.eventDrawn.find((o) => o.userData.segments);
+    const dotM = this.eventDrawn.find((o) => !o.userData.segments);
+    return {
+      selection: boxOf(this.selectBox, this.selected),
+      eventBox: boxOf(this.eventBox, this.eventMark?.body ?? null),
+      eventSegments: sleeve ? [...(sleeve.userData.segments as number[])] : null,
+      eventDot: dotM ? dotM.position.toArray() : null,
+    };
+  }
+
+  /** For the tests: each marker's radius on screen now (pixels), by body. */
+  markersDrawn(): { body: number; px: number; scale: number }[] {
+    this.updateSized();
+    const cam = this.drawCamera;
+    const out: { body: number; px: number; scale: number }[] = [];
+    const v = new THREE.Vector3();
+    this.bodies.forEach((b, i) => {
+      b.object.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || !this.sized.has(o) || o.userData.mark) return;
+        o.getWorldPosition(v);
+        const depth = -v.applyMatrix4(cam.matrixWorldInverse).z;
+        const r = (o.userData.r as number) * this.root.scale.x * o.scale.x;
+        out.push({ body: i, px: r / this.pixelAtDepth(depth), scale: o.scale.x });
+      });
+    });
+    return out;
+  }
+
+  // ---- the ruler (rung M.2, ruler.ts) ----------------------------------------
+
+  /** A world point (metres) in body `i`'s own frame at the frame shown,
+   *  and back: a ruler's point on a body follows it. */
+  private bodyFrame(i: number): { origin: THREE.Vector3; q: THREE.Quaternion } | null {
+    const p = this.posesOf(this.current)[i];
+    if (!p) return null;
+    return { origin: new THREE.Vector3(...p.origin), q: new THREE.Quaternion(...p.q) };
+  }
+
+  /** The ruler's points (ruler.ts: snapped, world metres at the frame they
+   *  were picked); a point on a body is kept in the body's frame and
+   *  follows it. */
+  setRuler(points: { world: [number, number, number]; body: number | null }[]): void {
+    this.rulerPoints = points.map((p) => {
+      const f = p.body !== null ? this.bodyFrame(p.body) : null;
+      if (!f) return { world: p.world, body: null, local: null };
+      const l = new THREE.Vector3(...p.world).sub(f.origin).applyQuaternion(f.q.clone().invert());
+      return { world: p.world, body: p.body, local: [l.x, l.y, l.z] };
+    });
+    this.drawRuler();
+  }
+
+  /** The point a click would pick (ruler.ts, snap), shown as a dot; null:
+   *  none. */
+  setRulerHover(p: [number, number, number] | null): void {
+    const same = p === null ? this.rulerHoverAt === null : this.rulerHoverAt !== null && p.every((v, k) => v === this.rulerHoverAt![k]);
+    if (same) return;
+    this.rulerHoverAt = p;
+    this.drawRuler();
+  }
+
+  /** The ruler's points where they are at the frame shown (world metres). */
+  rulerWorld(): [number, number, number][] {
+    return this.rulerPoints.map((p) => {
+      if (p.body === null || !p.local) return p.world;
+      const f = this.bodyFrame(p.body);
+      if (!f) return p.world;
+      const w = new THREE.Vector3(...p.local).applyQuaternion(f.q).add(f.origin);
+      return [w.x, w.y, w.z];
+    });
+  }
+
+  private dropRulerDrawn(): void {
+    for (const o of this.rulerDrawn) {
+      o.parent?.remove(o);
+      if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+        if (o instanceof THREE.Mesh) this.sized.delete(o);
+      }
+    }
+    this.rulerDrawn = [];
+  }
+
+  /** The ruler drawn at the frame shown: a dot at each point, a line
+   *  between each two in order (an angle's two lines meet at its corner),
+   *  the point a click would pick a fainter dot; over everything. */
+  private drawRuler(): void {
+    this.dropRulerDrawn();
+    const at = this.rulerWorld();
+    for (const p of at) this.rulerDrawn.push(this.dot(p, this.palette.ruler, RULER_DOT_PX));
+    if (at.length >= 2) {
+      const flat: number[] = [];
+      for (let k = 0; k + 1 < at.length; k++) flat.push(...at[k]!, ...at[k + 1]!);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(flat, 3));
+      const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: this.palette.ruler, depthTest: false, depthWrite: false, transparent: true }));
+      l.renderOrder = MARK_ORDER;
+      l.frustumCulled = false;
+      l.userData.mark = true;
+      this.world.add(l);
+      this.rulerDrawn.push(l);
+    }
+    if (this.rulerHoverAt) {
+      const h = this.dot(this.rulerHoverAt, this.palette.ruler, RULER_DOT_PX);
+      (h.material as THREE.MeshBasicMaterial).opacity = 0.5;
+      this.rulerDrawn.push(h);
+    }
+    this.needsRender = true;
+  }
+
+  /** What the ruler snaps to (ruler.ts): each visible body's frame and each
+   *  visible cord's points at the frame shown (world metres), named. */
+  rulerCandidates(): { kind: "frame" | "cord"; world: [number, number, number]; body: number | null; label: string }[] {
+    const out: { kind: "frame" | "cord"; world: [number, number, number]; body: number | null; label: string }[] = [];
+    this.posesOf(this.current).forEach((p, i) => {
+      const b = this.bodies[i];
+      if (b?.visible) out.push({ kind: "frame", world: p.origin, body: i, label: `the frame of ${b.info.name}` });
+    });
+    this.cableInfo.forEach((c, j) => {
+      if (this.cableVisible[j] === false) return;
+      const pts: ArrayLike<number> = this.current ? (this.current.cables[j]?.points ?? []) : (c.route ?? []).flat();
+      for (let k = 0; k + 2 < pts.length; k += 3) out.push({ kind: "cord", world: [pts[k]!, pts[k + 1]!, pts[k + 2]!], body: null, label: `point ${k / 3} of ${c.name}` });
+    });
+    return out;
+  }
+
+  // ---- the camera kept across a reload (rung M.2, viewmemory.ts) ---------------
+
+  /** The camera in the world (metres): where it is and what it looks at. */
+  cameraWorld(): { position: [number, number, number]; target: [number, number, number] } {
+    this.world.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(this.world.matrixWorld).invert();
+    const p = this.camera.position.clone().applyMatrix4(inv);
+    const t = this.controls.target.clone().applyMatrix4(inv);
+    return { position: [p.x, p.y, p.z], target: [t.x, t.y, t.z] };
+  }
+
+  /** The camera put back where it was in the world (a reload): the
+   *  user's own view, so marked as moved by hand (framing.ts: nothing the
+   *  app does re-frames it), its distance within the zoom's bounds. */
+  setCameraWorld(position: [number, number, number], target: [number, number, number]): void {
+    this.world.updateMatrixWorld(true);
+    const p = new THREE.Vector3(...position).applyMatrix4(this.world.matrixWorld);
+    const t = new THREE.Vector3(...target).applyMatrix4(this.world.matrixWorld);
+    const d = p.distanceTo(t);
+    if (!(d > 0) || !Number.isFinite(d)) return;
+    this.ease = null;
+    this.controls.target.copy(t);
+    this.camera.position.copy(p);
+    if (d < this.zoomMin || d > this.zoomMax) this.camera.position.sub(t).setLength(Math.min(Math.max(d, this.zoomMin), this.zoomMax)).add(t);
+    this.controls.update();
+    this.touched = true;
     this.needsRender = true;
   }
 
@@ -1568,12 +2111,11 @@ export class Viewer {
     return { hovered: this.hovered, selected: this.selected };
   }
 
-  /** The grid's cell (F-5): the side of one square, metres.  The grid is
-   *  GRID.size display units cut in GRID.divisions, and a display unit
-   *  is the model's largest extent over FIT_UNITS, so a cell is a tenth
-   *  of the model's size and changes from run to run: the legend says it. */
+  /** The grid's cell (F-5): the side of one square, metres: since rung
+   *  M.2 a round length in the settings' unit about a tenth of the model
+   *  (grid.ts); it changes from run to run, and the legend says it. */
   get gridCell(): number {
-    return ((GRID.size / GRID.divisions) * this.size) / FIT_UNITS;
+    return this.gridCellM;
   }
 
   /** The rotation from the world (scene metres' frame) to the camera's
@@ -1620,7 +2162,7 @@ export class Viewer {
   /** A point of the world (metres) in client pixels: the tests hover a cord. */
   toClient(x: number, y: number, z: number): { x: number; y: number } {
     this.world.updateMatrixWorld(true);
-    const v = new THREE.Vector3(x, y, z).applyMatrix4(this.world.matrixWorld).project(this.camera);
+    const v = new THREE.Vector3(x, y, z).applyMatrix4(this.world.matrixWorld).project(this.drawCamera);
     const r = this.renderer.domElement.getBoundingClientRect();
     return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
   }
@@ -1670,6 +2212,15 @@ export class Viewer {
   }
 }
 
+/** An object's place in its parent, its scale left out when the scale is
+ *  the screen's (a marker drawn at its least size, rung M.2): what the
+ *  model's extent and framing are measured with, whatever the zoom. */
+function ownMatrix(c: THREE.Object3D): THREE.Matrix4 {
+  c.updateMatrix();
+  if (!c.userData.screenSized) return c.matrix;
+  return new THREE.Matrix4().compose(c.position, c.quaternion, new THREE.Vector3(1, 1, 1));
+}
+
 /** An object's extent in its own frame: the bounding boxes of the meshes
  *  and lines under it, each through its place in the object (refit: a
  *  body's mesh and its glyphs together). */
@@ -1677,8 +2228,8 @@ function localBox(root: THREE.Object3D): THREE.Box3 {
   const box = new THREE.Box3();
   const walk = (o: THREE.Object3D, m: THREE.Matrix4): void => {
     for (const c of o.children) {
-      c.updateMatrix();
-      const cm = new THREE.Matrix4().multiplyMatrices(m, c.matrix);
+      if (c.userData.mark) continue; // a mark is not the body
+      const cm = new THREE.Matrix4().multiplyMatrices(m, ownMatrix(c));
       if (c instanceof THREE.Mesh || c instanceof THREE.LineSegments) {
         const g = c.geometry as THREE.BufferGeometry;
         if (!g.boundingBox) g.computeBoundingBox();

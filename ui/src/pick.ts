@@ -43,13 +43,36 @@
 // at 35 % opacity, to the parts.  A wrap, a via and a drum are on their
 // body by design, and a cord there is what the pointer is meant for.
 
+//
+// A drum with cord on it (rung M.2; rounds 1 and 3: "a drum with cord on
+// it cannot be clicked, the cord takes the pick").  The turns wound on a
+// drum lie on its surface, and with the pick's reach (HOVER_PIXELS) round
+// each turn the whole drum and a band beside it were the cord's: no point
+// of the drum chose it.  Two rules, each the drum's own:
+// - the body wins at its own surface: where the ray meets the drum the
+//   turn is wound on and the pointer is off the turn as drawn (further
+//   from its centre line than its drawn radius on screen), the pointer is
+//   on the drum, as it is on a marker round a cord's buried end;
+// - a click on a turn wound on a drum chooses the drum.  A click on a
+//   cord chooses nothing (there is no read-out of a cord), and the turns
+//   stored on a drum carry no tension in the model: they are the drum's
+//   load, and the hover still names the turn ("wound on Drum, turn 3 of
+//   4"), with what a click does.
+// Wraps and vias keep the rule above: a cord there is what the pointer is
+// for (the tackle's falls in their sheaves' grooves).
+
 /** The cord nearest the pointer as viewer.ts finds it: the depth of its
  *  nearest point, its drawn radius there (the same units), and the bodies
- *  its segment ends on. */
+ *  its segment ends on; for a turn wound on a drum, the drum's body, the
+ *  pointer's distance from the turn's centre line and the turn's drawn
+ *  radius, both in screen pixels. */
 export interface CordDepth {
   depth: number;
   radius: number;
   ends: readonly number[];
+  drum?: number | null;
+  offPx?: number;
+  radiusPx?: number;
 }
 
 /** Which of a cord and a body under the pointer the pointer is on, or
@@ -57,5 +80,17 @@ export interface CordDepth {
 export function pickWinner(cord: CordDepth | null, body: { body: number; depth: number } | null): "cord" | "body" | null {
   if (!cord) return body ? "body" : null;
   if (!body) return "cord";
+  if (cord.drum !== undefined && cord.drum !== null && body.body === cord.drum) {
+    // the drum's own surface, off the turn as drawn
+    return (cord.offPx ?? 0) > (cord.radiusPx ?? Infinity) ? "body" : "cord";
+  }
   return cord.ends.includes(body.body) && cord.depth - cord.radius > body.depth ? "body" : "cord";
+}
+
+/** The body a click chooses: the body the pointer is on, or for a turn
+ *  wound on a drum the drum; null for any other cord or nothing. */
+export function clickChooses(winner: "cord" | "body" | null, cord: CordDepth | null, body: { body: number } | null): number | null {
+  if (winner === "body") return body?.body ?? null;
+  if (winner === "cord" && cord?.drum !== undefined && cord.drum !== null) return cord.drum;
+  return null;
 }

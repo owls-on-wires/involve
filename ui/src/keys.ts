@@ -142,8 +142,11 @@ export type CameraMove =
 export const ORBIT_STEP = Math.PI / 36;
 /** One key press's pan: a twentieth of the distance to the target. */
 export const PAN_STEP = 0.05;
-/** One key press's zoom: the distance times this (in) or over it (out). */
-export const ZOOM_STEP = 0.8;
+/** One key press's zoom: the distance times this (in) or over it (out).
+ *  A tenth a press (rung M.2; walk 6: at 0.8 "four presses go from the
+ *  whole winch to the carriage filling the window", 0.8^4 = 0.41 of the
+ *  distance); ten presses still close in to about a third. */
+export const ZOOM_STEP = 0.9;
 
 export function cameraKey(key: string, shift: boolean): CameraMove | null {
   const dir: Record<string, [number, number]> = {
@@ -159,4 +162,20 @@ export function cameraKey(key: string, shift: boolean): CameraMove | null {
   if (key === "+" || key === "=" || key === "PageUp") return { kind: "zoom", factor: ZOOM_STEP };
   if (key === "-" || key === "_" || key === "PageDown") return { kind: "zoom", factor: 1 / ZOOM_STEP };
   return null;
+}
+
+/** What Escape does (rung M.2; rounds 1 and 3: Escape did not clear a
+ *  body's read-out), the innermost thing first: inside the side column it
+ *  closes the column (M.1's, the focus given back to its icon); elsewhere
+ *  a measure under way loses its points, then the ruler is put away, then
+ *  the chosen body is let go, then the column closes.  Null: nothing to
+ *  do (the key is the page's). */
+export type EscapeAction = "rulerPoints" | "rulerOff" | "selection" | "column" | null;
+
+export function escapeAction(s: { inColumn: boolean; columnOpen: boolean; rulerOn: boolean; rulerPoints: number; selected: boolean }): EscapeAction {
+  if (s.inColumn && s.columnOpen) return "column";
+  if (s.rulerOn && s.rulerPoints > 0) return "rulerPoints";
+  if (s.rulerOn) return "rulerOff";
+  if (s.selected) return "selection";
+  return s.columnOpen ? "column" : null;
 }

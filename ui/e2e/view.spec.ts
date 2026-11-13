@@ -1,0 +1,517 @@
+// The view and the camera (GOAL.md, rung M.2): the walks' view items, each
+// read on a named example as a number.
+//
+// 1. An event placed in 3-D: every event of the shipped faults run chosen
+//    in turn, its mark names what its events.csv row names - the cord by
+//    the `where`'s part, the segment or node by its value, the body - and
+//    the view draws it (a sleeve over the segment's span, a box round the
+//    body, a dot at a node's point), gone with the event.
+// 2. The orthographic toggle in the View's Camera section: Reset view and
+//    the standard views keep it; a cord is picked under it as before; the
+//    view's bottom, under the dock's empty width, still the canvas's.
+// 3. The ruler on the relay as a scene alone: the distance between two
+//    bodies' frames reads the scene's own positions to 1e-6 m, in mm and
+//    in inches; an angle among three frames to 1e-6 deg; a point off any
+//    frame or cord snaps to the surface under it.
+// 4. The body chosen boxed in 3-D, and Escape lets it go (then closes the
+//    column); a turn wound on the relay's drum names its place and a click
+//    on it chooses the drum.
+// 5. "+" a fixed fraction a press; Settings' Up warns when the axis is not
+//    gravity's (the relay's); the faults run's markers never under 4 px however far the
+//    camera is; the grid's squares round in mm and in inches.
+// 6. A reload keeps the bodies hidden, the projection and the camera; a
+//    new visit to the same address does not.
+//
+// The root holds the shipped faults run and the relay (its run and the
+// scene alone).  Screenshots go to out/e2e/view/ and are looked at.
+import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView, unzip } from "./support";
+
+const SHOTS = path.join(OUT, "view");
+const EXAMPLES = path.join(REPO, "examples");
+const FIX = path.join(REPO, "ui", "e2e", "fixtures");
+const FAULTS = "0/faults/faults.isim";
+const RELAY = "0/relay/relay.isim";
+const RELAY_SCENE = "0/relay/relay.iscene";
+
+let server: Server;
+let tmp: string;
+
+test.describe.configure({ mode: "serial" });
+
+test.beforeAll(async () => {
+  test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}`);
+  test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-view-"));
+  for (const [n, from] of [["faults", EXAMPLES], ["relay", FIX]] as const) {
+    const dir = path.join(tmp, n);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(path.join(from, `${n}.iscene`), path.join(dir, `${n}.iscene`));
+    try {
+      execFileSync(BINARY, ["run", path.join(dir, `${n}.iscene`)], { stdio: "ignore" });
+    } catch {
+      // a run whose monitors fired exits non-zero and still writes its .isim
+    }
+    expect(fs.existsSync(path.join(dir, `${n}.isim`)), `${n}.isim written`).toBe(true);
+  }
+  server = await startServer([tmp]);
+  fs.mkdirSync(SHOTS, { recursive: true });
+});
+
+test.afterAll(async () => {
+  await server?.stop();
+  if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+class Page {
+  ctx!: BrowserContext;
+  page!: PwPage;
+  errors: string[] = [];
+  static async make(browser: Browser, opts: BrowserContextOptions = {}): Promise<Page> {
+    const p = new Page();
+    p.ctx = await browser.newContext({ viewport: { width: 1400, height: 860 }, ...opts });
+    p.page = await p.ctx.newPage();
+    p.page.on("console", (m) => {
+      if (m.type() === "error") p.errors.push(m.text());
+    });
+    p.page.on("pageerror", (e) => p.errors.push(String(e)));
+    return p;
+  }
+  async ready(): Promise<any> {
+    await this.page.waitForFunction(
+      "(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()",
+      undefined,
+      { timeout: 300_000 },
+    );
+    await this.page.waitForTimeout(300);
+    const s = await this.state();
+    expect(s.error).toBeNull();
+    return s;
+  }
+  async open(id: string, frame = 0): Promise<any> {
+    await this.page.goto(`${server.url}?run=${encodeURIComponent(id)}&frame=${frame}`);
+    return this.ready();
+  }
+  state(): Promise<any> {
+    return this.page.evaluate("window.__involve.state()");
+  }
+  ev<T = any>(js: string): Promise<T> {
+    return this.page.evaluate(js) as Promise<T>;
+  }
+  frames(): Promise<void> {
+    return this.page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+  }
+  shot(name: string): Promise<Buffer> {
+    return shoot(this.page, path.join(SHOTS, `${name}.png`));
+  }
+  close(): Promise<void> {
+    return this.ctx.close();
+  }
+}
+
+/** A run's or scene's scene.json, from the file the suite wrote. */
+function sceneOf(file: string): any {
+  const z = unzip(fs.readFileSync(file));
+  return JSON.parse(z.get("scene.json")!.toString("utf8"));
+}
+
+/** The body names as the page has them (the summary's order). */
+function bodyNames(p: Page): Promise<string[]> {
+  return p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+}
+
+test("1: every event of the shipped faults run is marked in 3-D where its row says", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(FAULTS, 0);
+    await showView(p.page, "controls");
+    await p.page.waitForFunction("document.querySelectorAll('#eventList .event-item').length > 0", undefined, { timeout: 60_000 });
+    const names = await bodyNames(p);
+    const cableNames = await p.ev<string[]>("[...document.querySelectorAll('#cableList .component-name')].map((e) => e.firstChild.textContent)");
+    const events = await p.ev<any[]>(`fetch("/api/events?run=" + encodeURIComponent(${JSON.stringify(FAULTS)})).then((r) => r.json()).then((j) => j.events ?? j)`);
+    expect(events.length, "the faults run's events").toBe(6);
+    const kinds = new Set<string>();
+    for (let k = 0; k < events.length; k++) {
+      const e = events[k];
+      kinds.add(e.kind);
+      await p.page.locator("#eventList .event-item").nth(k).click();
+      await p.page.waitForFunction("!document.getElementById('eventNote').hidden");
+      await p.frames();
+      const m = await p.ev<any>("window.__involve.eventMark()");
+      const parts = String(e.where).split("/");
+      const label = `${e.kind} at ${e.where}`;
+      expect(m.mark, `${label}: marked`).not.toBeNull();
+      // the cord: the row's cord part, by name
+      const cablePart = parts.find((x) => cableNames.includes(x)) ?? null;
+      expect(m.mark.cable === null ? null : cableNames[m.mark.cable], `${label}: its cord`).toBe(cablePart);
+      // its segment or node, the row's own value
+      expect(m.mark.segment, `${label}: its segment`).toBe(e.values.segment !== undefined ? Number(e.values.segment) : null);
+      expect(m.mark.node, `${label}: its node`).toBe(e.values.node !== undefined ? Number(e.values.node) : null);
+      // its body: the row's body part, but not a node's own (the arc says where)
+      const bodyPart = parts.find((x) => names.includes(x)) ?? null;
+      const wantBody = e.values.node !== undefined ? null : bodyPart;
+      expect(m.mark.body === null ? null : names[m.mark.body], `${label}: its body`).toBe(wantBody);
+      // drawn: a box round the body, a sleeve over the segment (the drawn
+      // segments' places are the span from that node), a node's arc or dot
+      if (wantBody !== null) {
+        expect(m.drawn.eventBox?.body, `${label}: the body boxed`).toBe(names.indexOf(wantBody));
+        for (let a = 0; a < 3; a++) expect(m.drawn.eventBox.max[a]).toBeGreaterThan(m.drawn.eventBox.min[a]);
+      } else expect(m.drawn.eventBox, `${label}: no box`).toBeNull();
+      const ropes = await p.ev<any[]>("window.__involve.ropes()");
+      if (m.mark.segment !== null) {
+        const r = ropes[m.mark.cable];
+        expect(m.drawn.eventSegments?.length, `${label}: the segment sleeved`).toBeGreaterThan(0);
+        for (const s of m.drawn.eventSegments) {
+          const pl = r.placeList[r.place[s]];
+          expect(pl.kind === "span" ? pl.from : pl.kind === "points" ? "points" : pl.kind, `${label}: sleeved segment ${s}`).toBe(pl.kind === "points" ? "points" : m.mark.segment);
+        }
+      } else if (m.mark.node !== null) {
+        const r = ropes[m.mark.cable];
+        const arc = m.drawn.eventSegments ?? [];
+        for (const s of arc) expect(r.placeList[r.place[s]].node, `${label}: the node's arc`).toBe(m.mark.node);
+        expect(arc.length > 0 || m.drawn.eventDot !== null, `${label}: the node's arc or its point`).toBe(true);
+      } else expect(m.drawn.eventSegments, `${label}: no sleeve`).toBeNull();
+      // its title says so
+      expect(m.title, `${label}: the line's title`).toContain("marked in the view:");
+      await p.shot(`event_${k}_${e.kind}`);
+    }
+    expect([...kinds].sort()).toEqual(["cable_overload", "joint_past_stop", "route_fold", "route_through_body", "route_unwrap"]);
+    // a step away: the event is no longer chosen, its mark gone
+    await p.ev("window.__involve.seek(window.__involve.state().frame + 1)");
+    await p.frames();
+    const gone = await p.ev<any>("window.__involve.eventMark()");
+    expect(gone.mark).toBeNull();
+    expect(gone.drawn.eventBox).toBeNull();
+    expect(gone.drawn.eventSegments).toBeNull();
+    expect(gone.drawn.eventDot).toBeNull();
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("2: the orthographic picture, kept by Reset view and the standard views; a cord picked under it", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(RELAY, 0);
+    await showView(p.page, "controls");
+    const before = await p.ev<any>("window.__involve.camera()");
+    await p.page.click("#ortho");
+    expect(await p.ev("window.__involve.orthographic()")).toBe(true);
+    // the toggle moves no camera: its pose and target as they were
+    const after = await p.ev<any>("window.__involve.camera()");
+    expect(after.position).toEqual(before.position);
+    expect(after.target).toEqual(before.target);
+    expect(await p.ev("window.__involve.viewer.drawCamera.isOrthographicCamera === true")).toBe(true);
+    await p.shot("ortho_relay");
+    for (const id of ["#home", "#viewX", "#viewY", "#viewZ", "#home"]) {
+      await p.page.click(id);
+      await p.frames();
+      expect(await p.ev("window.__involve.orthographic()"), `${id} keeps it`).toBe(true);
+      expect(await p.page.locator("#ortho").isChecked(), `${id}: the box still ticked`).toBe(true);
+    }
+    // a cord's point picked as the picture shows it
+    const pt = await p.ev<{ x: number; y: number }>("window.__involve.cablePoint(0, 1)");
+    const hit = await p.ev<any>(`window.__involve.hover(${pt.x}, ${pt.y})`);
+    expect(hit?.cable, "the cord under its own point").toBe(0);
+    // a length on screen the same at any depth: two equal world steps, one
+    // near and one far, project to equal pixels
+    const near = await p.ev<any>("(() => { const v = window.__involve.viewer; const c = v.cameraWorld(); const d = c.target.map((t, k) => t - c.position[k]); const n = Math.hypot(...d); const u = d.map((x) => x / n); return { c, u }; })()");
+    const across = await p.ev<number[]>(`(() => {
+      const { c, u } = ${JSON.stringify(near)};
+      // a direction across the view: up projected off the view direction
+      const up = [0, 0, 1];
+      const dot = up[0] * u[0] + up[1] * u[1] + up[2] * u[2];
+      const a = up.map((x, k) => x - dot * u[k]);
+      const an = Math.hypot(...a);
+      const step = 0.01;
+      return [-0.05, 0.05].map((s) => {
+        const p0 = c.target.map((t, k) => t + s * u[k]);
+        const p1 = p0.map((x, k) => x + (step * a[k]) / an);
+        const q0 = window.__involve.toClient(...p0), q1 = window.__involve.toClient(...p1);
+        return Math.hypot(q1.x - q0.x, q1.y - q0.y);
+      });
+    })()`);
+    expect(Math.abs(across[0]! - across[1]!), `near ${across[0]} px, far ${across[1]} px`).toBeLessThan(1e-3);
+    await p.page.click("#ortho");
+    expect(await p.ev("window.__involve.orthographic()")).toBe(false);
+    // the dock's empty width over the view's bottom lets the pointer
+    // through to the canvas (the ruler's label is out of the pointer's
+    // way by a rule that, written first as a selector, outweighed the
+    // dock's own and took the view's bottom from hover and orbit)
+    const through = await p.ev<boolean>(`(() => {
+      const v = document.querySelector("#view").getBoundingClientRect();
+      const t = document.querySelector("#timeline").getBoundingClientRect();
+      const c = document.querySelector("#column").getBoundingClientRect();
+      return document.elementFromPoint(Math.max(v.left, c.right) + 40, t.top - 20) === document.querySelector("#view canvas");
+    })()`);
+    expect(through, "the view's bottom left reaches the canvas").toBe(true);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("3: the ruler reads the distance between two bodies' frames to 1e-6 m, an angle, a surface", async ({ browser }) => {
+  const scene = sceneOf(path.join(tmp, "relay", "relay.iscene"));
+  const pos = new Map<string, number[]>(scene.bodies.map((b: any) => [b.name, b.position]));
+  const p = await Page.make(browser);
+  try {
+    await p.open(RELAY_SCENE, 0);
+    await showView(p.page, "controls");
+    const names = await bodyNames(p);
+    // each body's frame where the page draws it (the ruler's own snap
+    // points), on screen
+    const at = async (name: string): Promise<{ x: number; y: number }> =>
+      p.ev(`(() => { const c = window.__involve.viewer.rulerCandidates().find((c) => c.kind === "frame" && c.body === ${names.indexOf(name)}); return window.__involve.toClient(...c.world); })()`);
+    const pick = async (name: string): Promise<void> => {
+      const q = await at(name);
+      await p.ev(`window.__involve.rulerClick(${q.x}, ${q.y})`);
+    };
+    await p.page.click("#rulerDistance");
+    expect((await p.ev<any>("window.__involve.ruler()")).prompt).toContain("the first point");
+    const dist = (a: number[], b: number[]): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+    for (const [a, b] of [["Frame", "Drum"], ["Lift", "Crank"], ["Shuttle", "Drum"]] as const) {
+      await pick(a);
+      await pick(b);
+      const r = await p.ev<any>("window.__involve.ruler()");
+      const want = dist(pos.get(a)!, pos.get(b)!);
+      expect(r.points.map((x: any) => x.label), `${a} to ${b}: snapped to the frames`).toEqual([`the frame of ${a}`, `the frame of ${b}`]);
+      expect(Math.abs(r.value - want), `${a} to ${b}: ${r.value} m, the scene's ${want} m`).toBeLessThan(1e-6);
+      // the reading in the settings' unit (mm), beside the last point too
+      expect(r.reading).toMatch(/^distance [0-9.,]+ mm$/);
+      const mm = Number(/distance ([0-9.,]+) mm/.exec(r.reading)![1]!.replace(/,/g, ""));
+      const decimals = /\.(\d+)/.exec(r.reading)?.[1]?.length ?? 0;
+      expect(Math.abs(mm - want * 1000), `${a} to ${b} as read: ${r.reading}`).toBeLessThanOrEqual(0.5 * 10 ** -decimals + 1e-9);
+      expect(r.label).toBe(r.reading);
+      await p.shot(`ruler_${a}_${b}`);
+    }
+    // in inches: the same distance, read in the unit
+    await p.ev(`window.__involve.setSetting("lengthUnit", "in")`);
+    await p.frames();
+    const rin = await p.ev<any>("window.__involve.ruler()");
+    expect(rin.reading).toMatch(/^distance [0-9.]+ in$/);
+    const inches = Number(/distance ([0-9.]+) in/.exec(rin.reading)![1]);
+    const want = dist(pos.get("Shuttle")!, pos.get("Drum")!) / 0.0254;
+    expect(Math.abs(inches - want), `${inches} in, the scene's ${want} in`).toBeLessThan(0.5 * 10 ** -(String(inches).split(".")[1]?.length ?? 0) + 1e-9);
+    await p.ev(`window.__involve.setSetting("lengthUnit", "mm")`);
+    // an angle at the second point among three frames
+    await p.page.click("#rulerAngle");
+    for (const n of ["Lift", "Frame", "Crank"]) await pick(n);
+    const ra = await p.ev<any>("window.__involve.ruler()");
+    const [A, O, C] = ["Lift", "Frame", "Crank"].map((n) => pos.get(n)!);
+    const u = A!.map((x, k) => x - O![k]!);
+    const v = C!.map((x, k) => x - O![k]!);
+    const cross = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+    const wantDeg = (Math.atan2(Math.hypot(...cross), u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!) * 180) / Math.PI;
+    expect(Math.abs(ra.value - wantDeg), `${ra.value} deg, the scene's ${wantDeg} deg`).toBeLessThan(1e-6);
+    expect(ra.reading).toMatch(/^angle [0-9.]+ deg$/);
+    await p.shot("ruler_angle");
+    // Escape: the points first, then the ruler
+    await p.page.locator("body").click({ position: { x: 1, y: 1 } }).catch(() => {});
+    await p.ev("document.activeElement && document.activeElement.blur()");
+    await p.page.keyboard.press("Escape");
+    expect((await p.ev<any>("window.__involve.ruler()")).points).toEqual([]);
+    expect((await p.ev<any>("window.__involve.ruler()")).mode).toBe("angle");
+    await p.page.keyboard.press("Escape");
+    expect((await p.ev<any>("window.__involve.ruler()")).mode).toBe("off");
+    // a point on a body's surface, away from every frame and cord point:
+    // the surface under the pointer
+    await p.page.click("#rulerDistance");
+    const surf = await p.ev<any>(`(() => {
+      const r = document.querySelector("#view canvas").getBoundingClientRect();
+      const v = window.__involve;
+      const snaps = v.viewer.rulerCandidates().map((c) => v.toClient(...c.world));
+      for (let y = r.top + 20; y < r.bottom - 20; y += 7)
+        for (let x = r.left + 20; x < r.right - 20; x += 7) {
+          if (snaps.some((s) => Math.hypot(s.x - x, s.y - y) < ${await p.ev("window.__involve.snapPx")} + 2)) continue;
+          const s = v.rulerSnap(x, y);
+          if (s && s.kind === "surface") return { x, y, s };
+        }
+      return null;
+    })()`);
+    expect(surf, "a point on a surface off every frame and cord").not.toBeNull();
+    expect(surf.s.label).toMatch(/^the surface of /);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("4: the body chosen boxed, Escape lets it go; a turn on the relay's drum chooses the drum", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(RELAY, 0);
+    const names = await bodyNames(p);
+    const lift = names.indexOf("Lift");
+    // a click on the lift (its com on screen, a body there)
+    const c = await p.ev<{ x: number; y: number }>(`(() => { const b = window.__involve.viewer.bodies[${lift}].object; const v = b.position; return window.__involve.toClient(v.x, v.y, v.z); })()`);
+    const under = await p.ev<number | null>(`window.__involve.pickBody(${c.x}, ${c.y})`);
+    expect(under, "the lift under its own centre").toBe(lift);
+    await p.page.mouse.click(c.x, c.y);
+    await p.frames();
+    let m = await p.ev<any>("window.__involve.eventMark()");
+    expect(m.drawn.selection?.body, "the lift boxed").toBe(lift);
+    for (let a = 0; a < 3; a++) expect(m.drawn.selection.max[a]).toBeGreaterThan(m.drawn.selection.min[a]);
+    await p.shot("selection_box");
+    // the column open, the focus on the page: Escape lets the body go
+    // first and leaves the column, then closes it
+    await showView(p.page, "bodies");
+    await p.ev("document.activeElement && document.activeElement.blur()");
+    await p.page.keyboard.press("Escape");
+    expect((await p.ev<any>("window.__involve.marks()")).selected).toBeNull();
+    m = await p.ev<any>("window.__involve.eventMark()");
+    expect(m.drawn.selection, "no box").toBeNull();
+    expect(await p.page.locator("#readout").isHidden()).toBe(true);
+    expect((await p.ev<any>("window.__involve.layout()")).panels.bodies).toBe(true);
+    await p.page.keyboard.press("Escape");
+    expect((await p.ev<any>("window.__involve.layout()")).panels.bodies).toBe(false);
+    // a turn wound on the drum: its middle on screen, hovered and clicked
+    const drum = names.indexOf("Drum");
+    const turn = await p.ev<any>(`(() => {
+      const ropes = window.__involve.ropes();
+      for (let j = 0; j < ropes.length; j++) {
+        const r = ropes[j];
+        if (!r) continue;
+        for (let s = 0; s < r.place.length; s++) {
+          if (r.placeList[r.place[s]].kind !== "drum") continue;
+          const p = r.points;
+          const mid = [0, 1, 2].map((k) => (p[3 * s + k] + p[3 * s + 3 + k]) / 2);
+          const at = window.__involve.toClient(...mid);
+          const h = window.__involve.hover(at.x, at.y);
+          if (h && h.drum === ${drum} && h.offPx < h.radiusPx) return { at, j, s };
+        }
+      }
+      return null;
+    })()`);
+    expect(turn, "a turn on the drum under the pointer").not.toBeNull();
+    await p.page.mouse.move(turn.at.x, turn.at.y);
+    await p.page.waitForFunction("!document.getElementById('tooltip').hidden");
+    const tip = await p.ev<any>("window.__involve.tooltip()");
+    expect(tip.text, "its place named").toMatch(/drum|Drum/);
+    expect(tip.text).toContain("click: chooses Drum");
+    await p.page.mouse.click(turn.at.x, turn.at.y);
+    expect((await p.ev<any>("window.__involve.marks()")).selected, "the drum chosen").toBe(drum);
+    await p.shot("drum_chosen");
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("5: + zooms a tenth a press, Up warns, markers keep 4 px, the grid is round", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(FAULTS, 0);
+    // + on the focused view: the distance to the target times 0.9
+    const dist = (): Promise<number> => p.ev("(() => { const c = window.__involve.camera(); return Math.hypot(...c.position.map((x, k) => x - c.target[k])); })()");
+    await p.ev("document.querySelector('#view canvas').focus()");
+    const d0 = await dist();
+    await p.page.keyboard.press("+");
+    await p.frames();
+    const d1 = await dist();
+    expect(Math.abs(d1 / d0 - 0.9), `one press: ${d1 / d0}`).toBeLessThan(1e-9);
+    await p.page.keyboard.press("-");
+    await p.frames();
+    expect(Math.abs((await dist()) / d0 - 1)).toBeLessThan(1e-9);
+    // Settings' Up: a warning beside it when the axis is not gravity's
+    // (the relay's -Z; the faults run has no gravity, nothing to warn of)
+    await showView(p.page, "settings");
+    await p.ev(`window.__involve.setSetting("up", "y")`);
+    expect(await p.page.locator("#upWarning").isHidden(), "no gravity: no warning").toBe(true);
+    await p.ev(`window.__involve.setSetting("up", "gravity")`);
+    await p.ev(`window.__involve.openRun(${JSON.stringify(RELAY)}, 0, "user")`);
+    await p.ready();
+    expect(await p.page.locator("#upWarning").isHidden(), "Up follows gravity: no warning").toBe(true);
+    await p.ev(`window.__involve.setSetting("up", "y")`);
+    await expect(p.page.locator("#upWarning")).toBeVisible();
+    expect(await p.page.locator("#upWarning").textContent()).toContain("along -Z, not along Y");
+    await p.page.locator("#upWarning").scrollIntoViewIfNeeded();
+    await p.shot("up_warning");
+    await p.ev(`window.__involve.setSetting("up", "z")`);
+    expect(await p.page.locator("#upWarning").isHidden(), "+Z up on a -Z gravity: no warning").toBe(true);
+    await p.ev(`window.__involve.setSetting("up", "gravity")`);
+    await p.ev(`window.__involve.openRun(${JSON.stringify(FAULTS)}, 0, "user")`);
+    await p.ready();
+    // the markers (the faults run's Post and Plate have no mesh): never
+    // under 4 px in radius, out to the zoom's far bound
+    const markers = await p.ev<any[]>("window.__involve.markers()");
+    expect(markers.length, "the faults run's markers").toBeGreaterThan(0);
+    await p.ev("document.querySelector('#view canvas').focus()");
+    for (let k = 0; k < 40; k++) await p.page.keyboard.press("-");
+    await p.frames();
+    const far = await p.ev<any[]>("window.__involve.markers()");
+    for (const m of far) expect(m.px, `body ${m.body}'s marker far out`).toBeGreaterThanOrEqual(4 - 1e-9);
+    expect(far.some((m) => m.scale > 1), "one held at 4 px").toBe(true);
+    await p.shot("markers_far");
+    for (let k = 0; k < 40; k++) await p.page.keyboard.press("+");
+    // the grid's square: round in mm, round in inches
+    const round = (x: number): boolean => {
+      const e = Math.floor(Math.log10(x) + 1e-12);
+      const m = x / 10 ** e;
+      return [1, 2, 5].some((s) => Math.abs(m / s - 1) < 1e-9);
+    };
+    for (const [unit, per] of [["mm", 0.001], ["in", 0.0254], ["m", 1]] as const) {
+      await p.ev(`window.__involve.setSetting("lengthUnit", "${unit}")`);
+      await p.frames();
+      const t = await p.ev<any>("window.__involve.triad()");
+      expect(round(t.grid / per), `${unit}: one square ${t.grid / per} ${unit}`).toBe(true);
+      expect(t.gridText).toContain(` ${unit} across.`);
+    }
+    await p.ev(`window.__involve.setSetting("lengthUnit", "mm")`);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("6: a reload keeps the bodies hidden, the projection and the camera; a new visit does not", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(RELAY, 3);
+    const names = await bodyNames(p);
+    await showView(p.page, "bodies");
+    const lift = names.indexOf("Lift");
+    await p.page.locator("#bodyList .component-item input[type=checkbox]").nth(lift).click();
+    await showView(p.page, "controls");
+    await p.page.click("#ortho");
+    // the camera moved by the user: a drag on the view
+    const box = (await p.page.locator("#view canvas").boundingBox())!;
+    const cx = box.x + box.width * 0.6;
+    const cy = box.y + box.height * 0.5;
+    await p.page.mouse.move(cx, cy);
+    await p.page.mouse.down();
+    await p.page.mouse.move(cx + 80, cy + 30, { steps: 6 });
+    await p.page.mouse.up();
+    await p.page.waitForTimeout(800); // the damping at rest
+    await p.frames();
+    const cam = await p.ev<any>("window.__involve.cameraWorld()");
+    expect(await p.ev("window.__involve.memory()")).not.toBeNull();
+    await p.page.reload();
+    await p.ready();
+    await p.frames();
+    expect(await p.ev(`window.__involve.viewer.bodies[${lift}].visible`), "the lift still hidden").toBe(false);
+    await showView(p.page, "bodies");
+    expect(await p.page.locator("#bodyList .component-item input[type=checkbox]").nth(lift).isChecked()).toBe(false);
+    expect(await p.ev("window.__involve.orthographic()"), "still orthographic").toBe(true);
+    const back = await p.ev<any>("window.__involve.cameraWorld()");
+    for (let k = 0; k < 3; k++) {
+      expect(Math.abs(back.position[k] - cam.position[k]), `position ${k}`).toBeLessThan(1e-9);
+      expect(Math.abs(back.target[k] - cam.target[k]), `target ${k}`).toBeLessThan(1e-9);
+    }
+    expect((await p.state()).frame, "the frame, from the address").toBe(3);
+    await p.shot("reload_kept");
+    // a new visit to the same address (a link, a new tab): the run as it opens
+    await p.page.goto(`${server.url}?run=${encodeURIComponent(RELAY)}&frame=3`);
+    await p.ready();
+    expect(await p.ev(`window.__involve.viewer.bodies[${lift}].visible`)).toBe(true);
+    expect(await p.ev("window.__involve.orthographic()")).toBe(false);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});

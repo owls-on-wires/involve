@@ -185,3 +185,25 @@ export function saveSettings(store: Store | null, s: Settings): boolean {
     return false;
   }
 }
+
+/** What Settings' Up says beside the choice when the scene's gravity is
+ *  not along the axis chosen (rung M.2; walk 6: "+Y" on a Z-up scene laid
+ *  the relay's back plate flat over the mechanism, a grey slab, with
+ *  nothing to say why).  Null when Up follows gravity, when the axis is
+ *  gravity's (either way along it), and when there is no run or no
+ *  gravity to compare with.  `gravity` is the scene's vector. */
+export function upWarning(up: Settings["up"], gravity: readonly [number, number, number] | null): string | null {
+  if (up === "gravity" || !gravity) return null;
+  const g = Math.hypot(gravity[0], gravity[1], gravity[2]);
+  if (!(g > 0) || !Number.isFinite(g)) return null;
+  const k = up === "x" ? 0 : up === "y" ? 1 : 2;
+  // along the axis to a part in a million: gravity's own up, or its down
+  if (Math.abs(Math.abs(gravity[k]!) / g - 1) < 1e-6) return null;
+  // gravity named by its largest component, or as a vector when it lies
+  // between axes
+  const names = ["X", "Y", "Z"];
+  const big = [0, 1, 2].reduce((a, b) => (Math.abs(gravity[b]!) > Math.abs(gravity[a]!) ? b : a), 0);
+  const along = Math.abs(Math.abs(gravity[big]!) / g - 1) < 1e-6;
+  const gWords = along ? `along ${gravity[big]! < 0 ? "-" : "+"}${names[big]}` : `(${gravity.map((v) => +(v / g).toFixed(3)).join(", ")})`;
+  return `This scene's gravity is ${gWords}, not along ${names[k]}: with +${names[k]} up the mechanism is drawn on its side, the floor grid not under it.`;
+}

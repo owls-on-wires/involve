@@ -431,6 +431,24 @@ body.narrow #bodyList .component-opacity-value, body.slim #bodyList .component-o
 #controls label.disabled { opacity: 0.45; }
 /* F-4: the standard views, three to a row. */
 #controls .row.views button { flex: 1; width: auto; padding: 2px; }
+/* M.2: Reset view and the orthographic box on one row (the View's
+   height is the events list's: walk 4's item 2) */
+#controls .row.home-row #home { flex: 1; width: auto; }
+#controls .row.home-row label { flex: none; display: flex; align-items: center; gap: var(--sp-1); min-width: 0; font-size: var(--fs-md); }
+/* M.2: the ruler's modes, pressed while on; its reading in figures */
+#controls .row.views button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+#rulerReading { font-size: var(--fs-md); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#rulerReading:empty, #rulerPrompt:empty { display: none; }
+#upWarning { color: var(--error-color); }
+/* the ruler's reading beside its last point in the view: read, not seen
+   through, and never in the way of the pointer (!important over the
+   hud's children's `auto`, as the triad: a selector naming it out of
+   that rule outweighed #dock's own `none`, and the dock's empty width
+   took the pointer from the view's bottom) */
+#rulerLabel {
+  position: absolute; pointer-events: none !important; z-index: 5; white-space: nowrap;
+  background: var(--panel-solid); border: 1px solid var(--panel-border); padding: 1px var(--sp-1); font-size: var(--fs-sm);
+}
 
 #legend .bar { height: 10px; border-radius: 2px; margin: 6px 0 3px 0; }
 #legend .ticks { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--muted-color); }
@@ -644,3 +662,4 @@ body.narrow #eventNote { white-space: normal; }
   :root { --player-h: 150px; }
   #timeline .buttons { grid-template-rows: 32px 32px 20px; }
 }
+#view canvas.measuring { cursor: crosshair; }

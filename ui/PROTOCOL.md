@@ -84,6 +84,13 @@ column's Files view and gave the view a "collapse all" and a refresh in
 its title (the refresh is this same request); it asks for nothing new,
 and no endpoint or answer changed.
 
+Rung M.2 (the view and the camera, 2026-11-13) changed no endpoint or
+answer either: an event's place in 3-D is read from what `/api/events`,
+`/api/nodes` and the frames already carry (the event's `where` and its
+`segment`, `node` or `particle` value; the cords' nodes; the polyline's
+points), the ruler from the bodies' poses and the cords' points, and
+what a reload keeps lives in the browser's sessionStorage.
+
 ### The scene summary (`/api/run`)
 
 ```

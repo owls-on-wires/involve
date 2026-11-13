@@ -283,3 +283,39 @@ export function triadMarks(t: ReturnType<typeof triad>, L: number): TriadMark[] 
   if (t.gravity) out.push(mark(t.gravity, L * 0.8, [12, 12]));
   return out;
 }
+
+// ---- orthographic, and sizes on screen (rung M.2) ------------------------------
+
+/** The orthographic view (rung M.2; the minimum list's "an orthographic
+ *  camera").  The perspective camera stays the one the controls, the keys
+ *  and the framing move (its pose, its distance to the target, the zoom's
+ *  bounds); the orthographic one is laid over it at each draw: the same
+ *  direction and view offset, and the picture's height at the target the
+ *  perspective one's there (`orthoHalfHeight`), so the model at the
+ *  target is the same size in either and a zoom is a change of distance
+ *  in both.  So Reset, the standard views, the keys and the wheel keep
+ *  working as they do, and the toggle keeps the view where it is. */
+export function orthoHalfHeight(distance: number, fovDeg: number): number {
+  return distance * Math.tan((fovDeg * Math.PI) / 360);
+}
+
+/** The size of a screen pixel (display units) at `depth` along the view:
+ *  a perspective camera's grows with the depth, an orthographic one's is
+ *  the same everywhere (its picture's height `2 * half` over `heightPx`). */
+export function pixelAt(depth: number, fovDeg: number, heightPx: number, ortho: { half: number } | null): number {
+  if (ortho) return (2 * ortho.half) / Math.max(heightPx, 1);
+  return pixelSize(Math.max(depth, 0), fovDeg, heightPx);
+}
+
+/** Markers are never drawn smaller than this many pixels in radius (rung
+ *  M.2; round 4: the reference faults run's markers were about 2 px at
+ *  home, smaller than the cords through them, 3 px across). */
+export const MIN_MARKER_PX = 4;
+
+/** The scale a marker of `radius` (display units) is drawn at so that it
+ *  is at least `minPx` pixels in radius where a pixel is `pixel` display
+ *  units: 1 when it is that large already (its true size), more when not. */
+export function markerScale(radius: number, pixel: number, minPx = MIN_MARKER_PX): number {
+  if (!(radius > 0) || !(pixel > 0) || !Number.isFinite(pixel)) return 1;
+  return Math.max(1, (minPx * pixel) / radius);
+}

@@ -766,7 +766,9 @@ test("U-4: the 3-D view takes the focus and its keys move the camera; event item
     expect((await p.state()).frame, "an arrow on the view orbits, it does not step").toBe(0);
     const d0 = (await cam()).distance;
     await p.page.keyboard.press("+");
-    expect((await cam()).distance).toBeLessThan(d0 * 0.9);
+    // a tenth closer a press since rung M.2 (keys.ts, ZOOM_STEP; it was a
+    // fifth, and this read "under 0.9"): the step itself, to 1e-9
+    expect((await cam()).distance / d0).toBeCloseTo(0.9, 9);
     await p.page.keyboard.press("-");
     await p.page.keyboard.press("-");
     expect((await cam()).distance).toBeGreaterThan(d0 * 1.1);

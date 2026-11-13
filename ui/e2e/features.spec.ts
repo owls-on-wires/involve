@@ -710,11 +710,17 @@ test("F-5: the corner axes follow the camera, gravity's arrow from the scene, th
       expect(clear, `${btn}: the triad clear of every panel, inside the canvas`).toEqual([]);
     }
     await p.shot("F5_relay_viewY_triad");
-    // the grid's square: a tenth of the model's largest extent, in the legend
+    // the grid's square: since rung M.2 the round length in millimetres (1,
+    // 2 or 5 times a power of ten) nearest a tenth of the model's largest
+    // extent on a log scale (F-5's tenth, made readable), in the legend
     const t = await p.ev<any>("window.__involve.triad()");
     const box = (await p.ev<any>("window.__involve.view()")).box;
     const size = Math.max(...[0, 1, 2].map((k) => box.max[k] - box.min[k]));
-    expect(Math.abs(t.grid - size / 10)).toBeLessThan(1e-12);
+    const tenthMm = (size / 10) * 1000;
+    const rounds = [-2, -1, 0, 1, 2, 3, 4].flatMap((e) => [1, 2, 5].map((m) => Number(`${m}e${e}`)));
+    const want = rounds.reduce((a, c) => (Math.abs(Math.log(c / tenthMm)) < Math.abs(Math.log(a / tenthMm)) ? c : a));
+    expect(Math.abs(t.grid * 1000 - want), `the square ${t.grid * 1000} mm, the round length nearest ${tenthMm} mm`).toBeLessThan(1e-9);
+    expect(Math.abs(Math.log(want / tenthMm))).toBeLessThan(Math.log(2.5));
     const mm = t.grid * 1000;
     expect(t.gridText).toBe(`Grid: one square is ${mm >= 100 ? mm.toFixed(0) : mm >= 10 ? mm.toFixed(1) : mm.toPrecision(3)} mm across.`);
     expect(await p.page.locator("#gridNote").isVisible()).toBe(true);

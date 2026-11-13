@@ -63,6 +63,14 @@ export interface Palette {
   outlineMix: string;
   /** The corner axes (F-5): X, Y, Z and gravity. */
   axes: { X: string; Y: string; Z: string; g: string };
+  /** Rung M.2's marks, drawn over everything (no depth test): the box
+   *  round the body chosen (the selection blue of the chrome, VS Code's
+   *  focus colour), the event chosen (the timeline's event marks' amber,
+   *  or on white a violet the light ramp's oranges and reds are not), and
+   *  the ruler's points and lines (green, a hue no cord is drawn in). */
+  selection: string;
+  eventMark: string;
+  ruler: string;
 }
 
 export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
@@ -78,6 +86,9 @@ export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
     stored: STORED_COLOUR,
     outlineMix: "#ffffff",
     axes: { X: "#ff5a5a", Y: "#5ad25a", Z: "#5a9bff", g: "#f0c040" },
+    selection: "#4daafc",
+    eventMark: "#ffd23f",
+    ruler: "#7cf29a",
   },
   light: {
     background: "#f4f5f7",
@@ -91,6 +102,9 @@ export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
     stored: "#9a8d7a",
     outlineMix: "#000000",
     axes: { X: "#d42a2a", Y: "#1f8a32", Z: "#1f5fd6", g: "#a86e00" },
+    selection: "#005fb8",
+    eventMark: "#7a3ad6",
+    ruler: "#1a7f37",
   },
 };
 

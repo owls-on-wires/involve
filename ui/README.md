@@ -89,6 +89,61 @@ confinement wants: every file it reads must lie under a root once links
 are resolved); link the runs' files, or name the folder with another
 `--root`.
 
+**The view and the camera** (rung M.2; `src/eventmark.ts`,
+`src/ruler.ts`, `src/grid.ts`, `src/viewmemory.ts`, and `keys.ts`,
+`pick.ts`, `camera.ts`, `settings.ts`, `framing.ts`, each pure, with
+`viewer.ts` drawing and `main.ts` wiring). An event chosen (its row, its
+mark on the track) is placed in 3-D while it stays chosen: the cord's
+segment it names sleeved (a see-through tube over the span from that
+route node, wider than the cord, drawn over everything), a node's arc
+(a wrap, a via's fillet, a drum's turns) sleeved or, where nothing is
+drawn round it, its point dotted, a particle's point dotted, and the
+body it names boxed - not a node's own body, the arc saying where. The
+cord is found by the run's own cord names in `events.csv`'s `where`
+(a tendon run's events carry no `cable` until M.4), its segment or node
+by the row's value; the line under the track says in its title what is
+marked. The body chosen is boxed in the theme's selection colour, over
+everything (a small part was lost under the lightened surface alone).
+The View's Camera section has an **orthographic** box: the picture
+without perspective, the same size at the target as the perspective
+one, so the toggle moves nothing; Reset view and the standard views keep
+it, and every pick, tooltip and the triad use the camera drawn. The
+**Measure** section is a ruler: "distance" takes two clicks in the
+view, "angle" three (the corner second); each point snaps to the
+nearest body frame or cord point within 10 px on screen (a frame before
+a cord's point), else to the body surface under the pointer, and is
+named in the tooltip before the click; a point on a body follows the
+body as the frames play. The reading is in the settings' length unit
+(degrees for an angle), beside the last point in the view and under the
+buttons, its parts along X, Y and Z in its title; "clear" lets the
+points go, a mode pressed again puts the ruler away; while it is out a
+click picks a point and chooses no body. Escape lets go, innermost
+first: inside the column it closes the column, as before; elsewhere a
+measure's points, then the ruler, then the chosen body, then the
+column (`escapeAction`). A turn wound on a drum is picked as the turn
+(its hover names it, "click: chooses Drum") while the pointer is on
+the turn as drawn, and as the drum's surface off it; a click on either
+chooses the drum (`pickWinner`, `clickChooses`). "+" and "-" zoom by a
+tenth of the distance a press (`ZOOM_STEP` 0.9; 0.8 went from the whole
+winch to its carriage in four presses). A marker (a body with no mesh)
+is never drawn under 4 px in radius (`MIN_MARKER_PX`; the reference
+faults run's were about 2 px at home): its size on screen is held as
+the camera moves away, while the model's extent and framing use its
+true size. The grid's square is the round length (1, 2 or 5 x 10^n in
+the settings' length unit: mm, m or in) nearest a tenth of the model,
+said in the legend. Settings' Up warns beside its menu when the axis
+chosen is not the open run's gravity's ("This scene's gravity is along
+-Z, not along Y: ..."). A reload of the page (and only a reload, not a
+new tab or a link: the navigation's type) keeps the bodies and cords
+hidden, the orthographic box and a camera the user moved, in the tab's
+sessionStorage (`involve.view`, bounded and validated as it is read);
+the frame comes from the address as before. A mesh that came on a
+retry after its load was framed is measured with the next Reset view or
+standard view (`framing.ts`, `meshLate`), and a load's measures that
+move nothing the camera sees (a drum widened to the run's take-offs,
+the section's range over the stroke) are made at once under a camera
+the user has moved.
+
 **Keys and the camera** (rung N.6, the audit's findings, and M.1;
 `src/layout.ts`, `src/keys.ts`, `src/camera.ts`, `src/address.ts`). In
 a narrow column (a narrow window, or the sash at under 260 px) a body's
@@ -110,7 +165,8 @@ transport and the timeline's track, then the browser's own stop (its
 address bar) before the first again. Escape closes the column from
 anywhere on the page (the focus, if it was in the column, back to the
 view's icon), unless a control takes it first (the filter clears its
-words). The tree scrolls to the open run by hand
+words); since M.2, outside the column it first lets go a measure, the
+ruler and the chosen body (above). The tree scrolls to the open run by hand
 (`nearestScroll`), not by `scrollIntoView`, which in Chromium would
 move the Tab starting point there. The timeline's track is a slider in
 the Tab order (after the plot's menu): focused, it takes those keys and Up and Down as well, and Page
@@ -517,4 +573,23 @@ the run's card, kept when the column closes, fitted again into the
 larger part by Reset view. The activity bar first in the Tab order, its
 icons by Enter, Space and the arrows (round the ends, Home and End), one
 view at a time, then the column, the 3-D view and the player, Escape
-closing the column. Screenshots in `../out/e2e/shell/`.
+closing the column; since M.2 the ruler put out, a distance measured,
+cleared and put away in the same no-shift test. Screenshots in
+`../out/e2e/shell/`.
+`e2e/view.spec.ts` (rung M.2) reads each of the rung's tasks as a
+number: every event of the shipped faults run chosen in turn, its mark
+naming the cord, segment, node and body its `events.csv` row names and
+drawn there (each sleeved segment's place the span from that node), gone
+with a step; the orthographic box kept by Reset view and the three
+standard views, a cord picked under it, an equal step near and far
+equal on screen; the ruler on the relay as a scene alone reading the
+distance between three pairs of body frames against `scene.json`'s
+positions to 1e-6 m, in mm and in inches, an angle among three frames to
+1e-6 deg, a surface point off every frame and cord, and Escape's order;
+the lift chosen by a click and boxed, Escape letting it go before the
+column; a turn on the relay's drum named in its tooltip and choosing the
+drum; one "+" press 0.9 of the distance; the Up warning on the relay
+and none on the faults run (no gravity); the faults run's markers at 4
+px or more out to the far zoom bound; the grid's square round in mm, in
+and m; a reload keeping a hidden body, the orthographic box and the
+camera to 1e-9 m, a new visit not. Screenshots in `../out/e2e/view/`.

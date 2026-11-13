@@ -804,3 +804,141 @@ is `framing.test.ts` together with the three detail e2e tests; a fourth
 path, if one exists, would have to go around `framing()`, and the list
 above is every call site found by searching for `refit`, `fit`, `home`,
 `standardView`, `setUp`, `windowResized` and `homeIfUntouched`.
+
+### 2026-11-13 - M.2 built: the view and the camera
+
+**Built.** Each of the rung's items is a pure module with vitest tests,
+drawn by `viewer.ts` and wired by `main.ts`:
+
+- *An event placed in 3-D* (`ui/src/eventmark.ts`). What an event names
+  is read from its `events.csv` row as the server sends it: the cord by
+  the run's own cord names among `where`'s parts (a tendon run's events
+  carry `cable: null` today; M.4 adds it), its `segment`, `node` or
+  `particle` value, and the body. The body is boxed unless it is the
+  node's own (a wrap come off its post: the arc says where). The tendon
+  mode numbers a segment by its route's nodes, so the sleeve covers the
+  drawn span whose `from` is that node (`markedSegments`); where a cord
+  is drawn through its points, the polyline's segment from the node's
+  last point (`nodePoints`: a wrap holds three points, every other node
+  one). A node's arc (a wrap, a via's fillet, a drum's turns) is
+  sleeved, and a node with nothing drawn round it, or a particle, is
+  dotted at its point. The sleeve is a second tube over the segments
+  (2.5 cord radii, at least 8 px across, see-through, over everything)
+  laid again with the cords each frame; the box is a child of the body's
+  object, so it follows the body. The mark stays while the event is
+  chosen (`renderEventNote`'s rule: a step away lets it go), and the
+  line under the track says in its title what is marked.
+- *Orthographic* (`camera.ts`, `orthoHalfHeight`, `pixelAt`). An
+  orthographic camera laid over the perspective one each frame, its half
+  height the perspective picture's at the target, so the toggle moves
+  nothing at the target and the controls, framing, standard views and
+  Reset view work on the one camera as before (they keep the box ticked).
+  The pick, the body ray, `toClient`, the markers' least size and the
+  ruler use the camera drawn.
+- *A ruler* (`ui/src/ruler.ts`): distance (two points) and angle (three,
+  the corner second, by atan2 so it is exact near 0 and 180 deg). A
+  point snaps to the nearest body frame or cord point within `SNAP_PX`
+  (10) on screen, a frame first at equal distance, else to the body
+  surface the ray hits; the tooltip names it before the click. A point
+  on a body is kept in the body's frame and follows it as the frames
+  play. The reading is in the settings' length unit beside the last
+  point and in a new Measure section of the View column (distance,
+  angle, clear).
+- *The selected body marked in 3-D*: a box of the theme's selection
+  colour round what is drawn of it, over everything. *Escape*
+  (`keys.ts`, `escapeAction`): inside the column it closes the column as
+  M.1's did; elsewhere a measure's points go first, then the ruler, then
+  the chosen body, then the column.
+- *A drum with cord on it* (`pick.ts`): the pick returns, for a turn
+  wound on a drum, the drum's body, the pointer's distance from the turn
+  as drawn and the turn's drawn radius in pixels. The drum's own surface
+  off the turn is the drum's; on the turn the turn is the pick, its
+  hover names its place and says "click: chooses Drum", and a click on
+  either chooses the drum (`clickChooses`).
+- *"+"*: `ZOOM_STEP` 0.8 to 0.9, a tenth of the distance a press.
+- *Settings' Up* (`settings.ts`, `upWarning`): beside the menu, when
+  the axis chosen is not gravity's either way ("This scene's gravity is
+  along -Z, not along Y: ..."); nothing for a scene without gravity.
+- *Markers never under 4 px* (`camera.ts`, `MIN_MARKER_PX`,
+  `markerScale`): a marker's scale on screen is set each frame; the
+  model's extent and framing take its true size (`ownMatrix`), so the
+  framing does not change with the zoom.
+- *Round grid squares* (`ui/src/grid.ts`): 1, 2 or 5 x 10^n of the
+  settings' length unit (mm, m or in) nearest a tenth of the model on a
+  log scale, an even count of squares so the centre lines cross under
+  the model, about twice the model across, as before. A change of unit
+  plans it again.
+- *A reload keeps the view* (`ui/src/viewmemory.ts`, U-7's deferral):
+  the bodies and cords hidden (by name), the orthographic box and a
+  camera the user moved (in world metres), in the tab's sessionStorage,
+  read back bounded and validated, and only when the navigation's type
+  is `reload` for the same run. The camera is put back after the run's
+  own framing, unless the user moved it meanwhile.
+
+M.1's open item is closed here: a mesh that fails and comes later on a
+retry, after its load was framed, is now a debt of its own
+(`framing.ts`, `meshLate`). It is never paid by the app (a retry can
+come minutes later, and item 1 lets nothing but the user re-frame); the
+next Reset view or standard view refits with it. And a load's measures
+that move nothing the camera sees (a drum widened to the run's
+take-offs, the section's range over the stroke) are made at once under
+a camera the user has moved (`Decision.measure`); before, they waited
+with the re-scale (M.1's first verification suggested parting them).
+
+**Found by the gate.** The first gate (`out/next/M.2/gate.log`) failed
+two e2e tests. (1) walk4 item 2: the View column's new rows (the
+orthographic box, the Measure section with its two-line prompt) took
+37 px from the events list, so the faults run's six events no longer
+fitted at 1400 x 860. The orthographic box now shares Reset view's row
+and the ruler's prompt shows only while the ruler is out. (2) walk2
+item 1 timed out: the rule written to keep the ruler's label out of
+the pointer's way, `#hud > *:not(#rulerLabel)`, has an id's weight in
+its `:not()`, so it outweighed `#dock { pointer-events: none }`, and
+the dock's empty width took the pointer from the bottom 100 px of the
+3-D view (no hover, no orbit there). The label is now kept out of the
+way as the triad is (`!important`), and `view.spec.ts` test 2 checks
+that the view's bottom reaches the canvas. walk2's search for a cord
+whose tooltip lands on the player now asks the page's own pick (and
+that the pointer reaches the canvas there): near a drum's turns the
+drum's surface is the drum's by this rung's rule, and its tooltip is a
+body's.
+
+**Tests changed.** `features.spec.ts` F-5's grid square, which read "a
+tenth of the model's largest extent" to 1e-12, now reads the round
+length nearest that tenth, to 1e-9 mm (the rung's own requirement, and
+stricter). `audit.spec.ts` U-4's "+" read "under 0.9 of the distance"
+and now reads 0.9 to 1e-9. `shell.spec.ts`'s no-shift test puts the
+ruler out, measures a distance, clears it and puts it away with canvas
+and camera held (the picture's pixels held where nothing is drawn).
+New: `e2e/view.spec.ts` (6 tests, see `ui/README.md`) and the vitest
+files `eventmark`, `ruler`, `grid` and `view` (`view.test.ts`: Escape's
+order, the zoom step, the Up warning, the drum pick, the markers' least
+size, the orthographic picture, the view kept).
+
+**Measured.** The gate is `out/next/M.2/gate.sh` (log `gate2.log`,
+results under `g2/`): 1,964 s, 1,975 s with involve-examples, at load
+4-5. fmt, both clippy runs, `cargo test --all` and `--features
+reference` returned rc 0, with `every_v_response` and
+`the_golden_runs_are_the_golden_digests` ok (no Rust changed). vitest:
+30 files, 322 tests (278 before). e2e: 148 passed (24.9 min; 142
+before, `view.spec.ts` the six new). VS Code: relay.isim, relay.iscene,
+mast.isim and dark-editor EXIT 0. involve-examples: build exit 0, 0
+warnings, 88 passed and 1 skipped. The ruler reads the relay's
+Frame-Drum, Lift-Crank and Shuttle-Drum frames against `scene.json` to
+under 1e-6 m and its Lift-Frame-Crank angle to under 1e-6 deg; one "+"
+is 0.9 of the distance to 1e-9; the faults run's markers are 4 px or
+more out to the far zoom bound; a reload puts the camera back to 1e-9
+m. I looked at the shots in `out/e2e/view/` (each event's mark, the
+ruler's three distances and the angle, the box round the lift, the drum
+chosen from its turn, the Up warning, the markers far out, a reload) in
+both themes, and at the View column at 1400 and 360 px
+(`out/e2e/shell/noshift_*_controls`).
+
+**Open.** An event's box round a small body is as small as the body:
+the faults run's B at home is a box a few pixels across, in the mark's
+colour (`out/e2e/view/event_0_joint_past_stop.png`). Zoom to cursor
+under the orthographic camera uses OrbitControls' perspective step, so
+the point under the pointer drifts by under 1% of the view per wheel
+notch at the view's edge. A tendon run's events still name their cord
+only through `where`'s parts (M.4 adds `cable`). M.1's two items left
+for the owner (130% text in the column) are untouched.

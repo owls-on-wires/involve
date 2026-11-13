@@ -142,9 +142,13 @@ test("1: a tooltip over a panel is opaque: the panel's words never show through 
         const v = document.getElementById("view").getBoundingClientRect();
         const t = document.getElementById("timeline").getBoundingClientRect();
         const out = [];
+        const canvas = document.querySelector("#view canvas");
+        // a place the pointer reaches the canvas at (not under the open
+        // column) where the page's pick gives the cord: since rung M.2 a
+        // drum's own surface off a turn wound on it is the drum's
         for (let y = Math.floor(t.top) - 2; y > t.top - 140; y -= 2)
           for (let x = Math.ceil(v.left) + 4; x < v.right - 4; x += 3)
-            if (I.hover(x, y)) out.push({ x, y });
+            if (I.hover(x, y) && document.elementFromPoint(x, y) === canvas && I.pickAt(x, y).cord) out.push({ x, y });
         return out;
       })()`);
       // where the tip of each lands (its size from the first), kept

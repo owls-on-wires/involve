@@ -48,6 +48,26 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   tree scrolls on; on a phone's width the player's lists take a row of
   their own. Muted words on a selected row are lighter (AA contrast).
   No output byte, golden digest or frozen viewer response moved.
+- **The view and the camera** (rung M.2). Choosing an event places it
+  in 3-D while it stays chosen: the cord's segment it names sleeved, a
+  node's arc sleeved or its point dotted, the body it names boxed (the
+  shipped faults run's events marked nothing in the view). The chosen
+  body is boxed in the view too, and Escape lets it go (outside the side
+  column; inside, Escape still closes the column). An orthographic box
+  in the View's Camera section, kept by Reset view and the standard
+  views. A ruler in a new Measure section: a distance between two
+  clicked points or an angle among three, each snapped to a body's
+  frame or a cord's point within 10 px, else to the surface under the
+  pointer, read in the settings' length unit beside the last point. A
+  turn wound on a drum can be clicked to choose the drum (the cord took
+  every pick); "+" zooms a tenth a press (it was a fifth); a marker is
+  never drawn under 4 px; the grid's square is a round length (1, 2 or 5
+  x 10^n mm, m or in) about a tenth of the model; Settings' Up says so
+  beside the menu when the axis chosen is not the scene's gravity's. A
+  reload keeps the bodies and cords hidden, the projection and the
+  camera the user moved. A mesh that came on a retry after its load was
+  framed is measured at the next Reset view. No output byte, golden
+  digest or frozen viewer response moved.
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

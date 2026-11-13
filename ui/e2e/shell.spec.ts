@@ -315,6 +315,24 @@ for (const scheme of ["dark", "light"] as const) {
           same(`${label}: the pointer on a cord`, atEvent, await still(p), false);
           await p.page.mouse.move(2, h - 2);
         }
+        // rung M.2: the ruler put out, a distance measured (its points and
+        // line drawn: canvas and camera held), cleared and put away; the
+        // View's Measure section's own buttons
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        const held = await still(p);
+        await p.page.locator("#rulerDistance").scrollIntoViewIfNeeded();
+        await p.page.click("#rulerDistance");
+        same(`${label}: the ruler on`, held, await still(p));
+        const ends = await p.ev<{ x: number; y: number }[]>("[0, 1].map((k) => window.__involve.cablePoint(0, k))");
+        for (const e of ends) await p.ev(`window.__involve.rulerClick(${e.x}, ${e.y})`);
+        expect((await p.ev<any>("window.__involve.ruler()")).value, `${label}: a distance measured`).toBeGreaterThan(0);
+        same(`${label}: a distance measured`, held, await still(p), false);
+        await p.page.click("#rulerClear");
+        same(`${label}: the measure cleared`, held, await still(p));
+        await p.page.click("#rulerDistance");
+        same(`${label}: the ruler put away`, held, await still(p));
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: the View closed again`, held, await still(p));
         expect(vertical, "text written down the screen").toEqual([]);
         // the refresh refused above, by the test's own routing
         expect(p.errors.filter((e) => !e.includes("ERR_CONNECTION_REFUSED"))).toEqual([]);

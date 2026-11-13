@@ -110,12 +110,30 @@
             <div class="section">
               <h3 class="section-title"><button id="secCamera" class="section-head" aria-expanded="true" aria-controls="cameraBody"><svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Camera</span></button></h3>
               <div id="cameraBody" class="section-body">
-                <button id="home" class="wide" title="the model fitted into the view, from the front corner">Reset view</button>
+                <div class="row home-row">
+                  <button id="home" title="the model fitted into the view, from the front corner">Reset view</button>
+                  <label class="check-row" title="a picture without perspective: parallel lines stay parallel, a length reads the same at any depth (Reset view and the standard views keep it)"><input id="ortho" type="checkbox" /> orthographic</label>
+                </div>
                 <div class="row views" role="group" aria-label="Standard views">
                   <button id="viewX" title="look along -X of the world (the camera on the +X side), the model fitted into the view">along -X</button>
                   <button id="viewY" title="look along -Y of the world (the camera on the +Y side), the model fitted into the view">along -Y</button>
                   <button id="viewZ" title="look along -Z of the world (the camera on the +Z side), the model fitted into the view">along -Z</button>
                 </div>
+              </div>
+            </div>
+            <!-- The ruler (rung M.2): a distance between two points, an
+                 angle among three, each point snapped to a body's frame, a
+                 cord's point or a body's surface. -->
+            <div class="section">
+              <h3 class="section-title"><button id="secMeasure" class="section-head" aria-expanded="true" aria-controls="measureBody"><svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Measure</span></button></h3>
+              <div id="measureBody" class="section-body">
+                <div class="row views" role="group" aria-label="Ruler">
+                  <button id="rulerDistance" aria-pressed="false" title="a distance: click two points in the view (each snaps to a body's frame, a cable's point or a body's surface); press again to put the ruler away">distance</button>
+                  <button id="rulerAngle" aria-pressed="false" title="an angle: click three points in the view, the corner second; press again to put the ruler away">angle</button>
+                  <button id="rulerClear" title="the points let go (Escape)" disabled>clear</button>
+                </div>
+                <div id="rulerReading" class="num" aria-live="polite"></div>
+                <div id="rulerPrompt" class="hint"></div>
               </div>
             </div>
             <div class="section">
@@ -189,6 +207,8 @@
          events' line.  None of them sizes the view. -->
     <div id="hud">
       <svg id="triad" aria-hidden="true" width="88" height="88" viewBox="-44 -44 88 88"></svg>
+      <!-- the ruler's reading beside its last point (rung M.2) -->
+      <div id="rulerLabel" class="num" aria-hidden="true" hidden></div>
       <div id="status" role="status" hidden><span id="statusText"></span><div id="progress" hidden><div id="progressBar"></div></div></div>
       <div id="runError" role="alert" hidden>
         <h2>This run cannot be shown</h2>
