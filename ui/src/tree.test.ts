@@ -143,19 +143,35 @@ describe("buildTree", () => {
     expect(s.children.map((c) => c.label)).toEqual(["c1"]);
   });
 
-  it("builds 5,000 runs in under 50 ms", () => {
+  it("builds 5,000 runs in under 50 ms, or a few times a reference sort on a loaded host", () => {
+    const REF_FACTOR = 3;
     const runs: RunListing[] = [];
     for (let i = 0; i < 5000; i++) {
       const p = i % 3 === 0 ? `sweep${i % 7}/batch${i % 50}/case${i}/trajectory.npz` : i % 3 === 1 ? `c/${i % 40}/r${i}.isim` : `s/${i % 9}/s${i}.json`;
       runs.push(entry(i % 2, p));
     }
     buildTree(["/a", "/b"], runs); // warm the JIT
-    const t0 = performance.now();
-    const t = buildTree(["/a", "/b"], runs);
-    const ms = performance.now() - t0;
-    console.log(`5,000 runs built into a tree in ${ms.toFixed(1)} ms`);
+    // The bound is wall time on a shared host (GOAL.md, the owner's ruling
+    // of 2026-11-13 on timing limits): the build is timed as the least of
+    // three, against the greater of 50 ms and a few times a reference
+    // measured in the same run - the same paths split and sorted, O(n log n)
+    // work of the same order as the build - so a loaded host scales the
+    // bound with itself and a quadratic build still fails by a wide margin.
+    const paths = runs.map((r) => r.path);
+    const r0 = performance.now();
+    paths.map((p) => p.split("/")).sort((a, b) => (a.join("/") < b.join("/") ? -1 : 1));
+    const refMs = performance.now() - r0;
+    let ms = Infinity;
+    let t = buildTree(["/a", "/b"], runs);
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      t = buildTree(["/a", "/b"], runs);
+      ms = Math.min(ms, performance.now() - t0);
+    }
+    const bound = Math.max(50, REF_FACTOR * refMs);
+    console.log(`5,000 runs built into a tree in ${ms.toFixed(1)} ms (the reference sort ${refMs.toFixed(1)} ms, bound ${bound.toFixed(1)} ms)`);
     expect(countLeaves(t)).toBe(5000);
-    expect(ms).toBeLessThan(50);
+    expect(ms).toBeLessThan(bound);
     // the rows of a fully open tree, and a filter over it, are as quick
     const t1 = performance.now();
     visibleRows(t, () => true);

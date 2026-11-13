@@ -1119,3 +1119,24 @@ baselines are set to this gate's counts on 7a90a9ae, dated today;
 overrule; a return to a nixpkgs 1.93 would show as a count about 7 %
 under the new baselines, inside the margin.
 
+### 2026-11-13 - during M.3's gate: the tree test's bound made relative (the owner's ruling)
+
+`tree.test.ts`'s "5,000 runs in under 50 ms" failed in M.3's gate at
+107 ms (load 12.6 at the step's start, 40 by the e2e's end: another
+session's `cargo test` and a browser beside this gate) and in three
+re-runs at 113-131 ms under load 26-32; alone at a quieter moment it
+read 21-35 ms. Under the owner's ruling (above: a wall-clock bound "may
+be raised, or made relative to a baseline measured in the same run"),
+the test now times the build as the least of three and holds it under
+the greater of 50 ms and three times a reference measured in the same
+run: the same 5,000 paths split and sorted, O(n log n) work of the
+build's order, so a loaded host scales the bound with itself and a
+quadratic build still fails by a wide margin. Old: one build under
+50 ms. New: the least of three under max(50 ms, 3 x the reference).
+Seen at load 19-29: the build 7.7-14.2 ms, the reference 20-42 ms, the
+bound 65-96 ms. Process CPU time was tried first and rejected: vitest's
+worker counts its compiler and collector threads, and read 62-123 ms of
+CPU for 21-35 ms of wall time. This is M.4's "flaky timings" item for
+`tree.test.ts`, done early; `resources.rs`'s descriptor read stays for
+M.4.
+
