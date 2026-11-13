@@ -1070,7 +1070,37 @@ frames' bound, in N, mm and s, then lbf and in. The shipped capstan at
 frame 25: 6 segments under the pointer at one place, the front one read,
 the same coil a pixel either way. The shipped faults run's row at 100 %
 and 130 %: its first line whole, "segment 0" sharing its line.
-GATE_RECORD
+**Gate** (the main session, 2026-11-13, after the session that built
+the rung was interrupted before running it; `out/next/M.3/gate.sh` and
+`gate_b.sh`, logs beside them): part A 3,589 s at 4cc463ea under a load
+of 11-40 from other sessions (another `cargo test` and a browser). fmt,
+both clippy runs and doc rc 0; `cargo test --all --features reference`
+rc 0 in 557 s, 299 Rust tests, `the_golden_runs_are_the_golden_digests`
+and `every_v_response` ok (no golden byte, no frozen response moved);
+the budgets failed twice on the instruction counts and pass after the
+ruling below (251 s); vitest 345 tests, the tree timing test failed
+under load and is made relative below; e2e 157 passed in 48.6 min (148
+before: `export.spec.ts`'s nine new). Part B: involve-examples built
+against the release binary in 28 s with 0 warnings and 27 screenshots,
+88 tests passed and 1 skipped; the VS Code extension's unit tests on a
+real server, its `.vsix`, and its webview e2e on relay.isim,
+relay.iscene, mast.isim and a dark editor theme all EXIT 0 (12.5-13.5 s
+from the double click to a drawn run; the viewer dark in the dark
+editor). The webview runs failed first for two reasons the gate found
+in the harness, not the extension: the editor's PATH held no `involve`
+(the workspace is involve-examples' `out/`, not a built checkout; the
+gate script now puts `target/release` on it), and, on nixpkgs'
+code-server 4.91 (Code 1.91), a file double-clicked within seconds of
+the start opened as a text document (the binary notice) because the
+remote extension host had not yet registered the custom editor: every
+dark-theme run and the first run of each batch. `code-server.ts` now
+opens the file again when it sees that notice and says how often (three
+of the four runs, once each), and its failure path takes the screenshot
+and the editor area's words before stopping the editor (it stopped the
+editor first and then crashed on a re-entrant `fail`, so M.3's first
+failures left no picture). `vscode/README.md` records the race. Gate
+time recorded as `M.3,3589,4cc463ea` in `tests/runtimes.csv`, part A's;
+part B 82 s for the webview runs and 30 s for the examples.
 
 **Open.** The picture with panels leaves out the read-out's close
 button (an icon drawn by `<use>`, which an SVG image of itself cannot

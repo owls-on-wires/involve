@@ -75,6 +75,15 @@ the extension installed from the `.vsix`:
   e2e harness checking the viewer's theme against the workbench's;
 - works: the server is shared by the editors open on one file and stops
   with the last;
+- seen (2026-11-13, rung M.3's gate, code-server 4.91 / Code 1.91 from
+  nixpkgs): a file double-clicked within seconds of the editor's start can
+  open as a text document ("binary or uses an unsupported text encoding")
+  instead of the viewer. The remote extension host scans its extensions
+  after the workbench is interactive, so the custom editor is not yet
+  registered; opening the file again, as a person would, opens the viewer.
+  `npm run e2e` does that itself and says how often it had to ("opened
+  again 1 time(s)"); it needed to in three of four runs of M.3's gate.
+  Not seen on the 1.109 editor above;
 - not tried: desktop VS Code (there the webview reaches `127.0.0.1`
   through `asExternalUri`'s port mapping, the documented path), Windows and
   macOS, VS Code's remote modes other than code-server;

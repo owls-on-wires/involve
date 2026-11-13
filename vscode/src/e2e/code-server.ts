@@ -37,6 +37,8 @@ const SHOT = process.env.SHOT ?? path.join(WORKSPACE, ISIM.replace(/\.isim$/, ""
 const TIMEOUT = 180_000;
 
 let current: Page | undefined;
+/** A failure under way: its diagnostics and screenshot are still being written. */
+let failing = false;
 
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -106,12 +108,38 @@ function stopEditor(): void {
 
 function fail(msg: string): never {
   console.error(`FAIL: ${msg}`);
-  stopEditor();
+  if (failing) throw new Error(msg);
+  failing = true;
   if (current) {
     console.error(`frames: ${current.frames().map((f) => f.url()).join("\n  ")}`);
-    void current.screenshot({ path: SHOT.replace(/\.png$/, "-failed.png") }).finally(() => process.exit(1));
-    setTimeout(() => process.exit(1), 10_000);
+    // what the editor shows instead (the open tabs, the editor area's words,
+    // any notification), then the picture - both before the editor is
+    // stopped: stopped first, the page was gone by the time the screenshot
+    // was asked for, and M.3's gate had no picture of its failures
+    const page = current;
+    void (async () => {
+      const text = (sel: string) =>
+        page
+          .locator(sel)
+          .allInnerTexts()
+          .then((t) => t.map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).join(" | "))
+          .catch((e: unknown) => `(${String(e)})`);
+      console.error(`tabs: ${await text(".tabs-container .tab")}`);
+      console.error(`editor area: ${(await text(".part.editor .editor-group-container")).slice(0, 600)}`);
+      console.error(`notifications: ${await text(".notifications-toasts, .notifications-center")}`);
+    })()
+      .then(() => page.screenshot({ path: SHOT.replace(/\.png$/, "-failed.png"), timeout: 8_000 }))
+      .catch((e: unknown) => console.error(`failure screenshot: ${String(e)}`))
+      .finally(() => {
+        stopEditor();
+        process.exit(1);
+      });
+    setTimeout(() => {
+      stopEditor();
+      process.exit(1);
+    }, 10_000);
   } else {
+    stopEditor();
     process.exit(1);
   }
   throw new Error(msg);
@@ -127,18 +155,30 @@ async function row(page: Page, name: string, depth: number) {
   return r.first();
 }
 
-async function viewerFrame(page: Page): Promise<Frame> {
+/** The viewer's frame, waited for.  `again`, when given, is asked every
+ *  two seconds without a frame: it may open the file once more (true) when
+ *  the editor opened it some other way. */
+async function viewerFrame(page: Page, again?: () => Promise<boolean>): Promise<Frame> {
   const t0 = Date.now();
+  let last = t0;
+  let reopened = 0;
   while (Date.now() - t0 < TIMEOUT) {
     for (const f of page.frames()) {
       // the server's page: through the editor's proxy, or (a desktop
       // editor) the loopback address itself - never the editor's own page
       const u = f.url();
-      if (/\/proxy\/\d+\//.test(u) || (/^http:\/\/127\.0\.0\.1:\d+\//.test(u) && !u.startsWith(URL_))) return f;
+      if (/\/proxy\/\d+\//.test(u) || (/^http:\/\/127\.0\.0\.1:\d+\//.test(u) && !u.startsWith(URL_))) {
+        if (reopened) console.log(`opened again ${reopened} time(s): the first open was as text`);
+        return f;
+      }
+    }
+    if (again && Date.now() - last > 2000) {
+      last = Date.now();
+      if (await again()) reopened++;
     }
     await page.waitForTimeout(250);
   }
-  fail(`no viewer frame in ${TIMEOUT / 1000} s; frames: ${page.frames().map((f) => f.url()).join(", ")}`);
+  fail(`no viewer frame in ${TIMEOUT / 1000} s (opened again ${reopened} time(s)); frames: ${page.frames().map((f) => f.url()).join(", ")}`);
 }
 
 async function main(): Promise<void> {
@@ -181,7 +221,22 @@ async function main(): Promise<void> {
   await file.dblclick();
   const tab = page.locator(".tabs-container .tab", { hasText: parts[parts.length - 1]! });
   await tab.first().waitFor({ timeout: 60_000 });
-  const frame = await viewerFrame(page);
+  const frame = await viewerFrame(page, async () => {
+    // Opened as text: the editor's notice that the file is binary.  The
+    // custom editor was not yet registered when the file was opened - the
+    // remote extension host scans its extensions after the workbench is
+    // interactive, and this walk clicks within seconds of the start (M.3's
+    // gate: every dark-theme run, and the first run of a batch, on
+    // code-server 4.91).  A person closes that tab and opens the file
+    // again; so does this, and says how often it had to.
+    const notice = page.locator(".part.editor", { hasText: "because it is either binary" });
+    if (!(await notice.isVisible().catch(() => false))) return false;
+    await page.keyboard.press("Control+W");
+    await page.waitForTimeout(1000);
+    await file.dblclick();
+    await tab.first().waitFor({ timeout: 60_000 });
+    return true;
+  });
   console.log(`viewer frame: ${frame.url()}`);
   // the app's own state (window.__involve, as ui/e2e reads it): the run
   // open, its frames all in (a scene alone has none), no mesh still loading
@@ -222,4 +277,9 @@ async function main(): Promise<void> {
   console.log("PASS");
 }
 
-main().catch(async (e) => fail(String((e as Error).stack ?? e)));
+// a failure's own throw lands here too: a second fail() would throw out of
+// this handler, an unhandled rejection that ends the process before the
+// first one's diagnostics and screenshot are written (M.3's gate saw it)
+main().catch((e) => {
+  if (!failing) fail(String((e as Error).stack ?? e));
+});
