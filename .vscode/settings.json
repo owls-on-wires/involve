@@ -1,0 +1,11 @@
+{
+  // An .isim (a run) or an .iscene (a scene) opens in the Involve viewer
+  // (vscode/README.md): the extension's custom editor is the default for
+  // both already; this says so for an editor whose other extensions or
+  // settings would claim them.  The binary: `involve` on the PATH, else
+  // target/release/involve in this folder (a built checkout).
+  "workbench.editorAssociations": {
+    "*.isim": "involve.viewer",
+    "*.iscene": "involve.viewer"
+  }
+}
