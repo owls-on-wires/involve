@@ -144,6 +144,18 @@
   "why": "the collar 0.1 mm over the land's edge"
  },
  {
+  "scene": "stop/carried_past/scene.json",
+  "class": "stop",
+  "want": "REFUSE",
+  "why": "the collar carried 2 um down by its parent: 1.5 um past the land at rest"
+ },
+ {
+  "scene": "stop/carried_seated/scene.json",
+  "class": "stop",
+  "want": "none",
+  "why": "the collar carried 1 um down by its parent: 0.5 um into the land"
+ },
+ {
   "scene": "plausible/dense/scene.json",
   "class": "plausible",
   "want": "WARN",

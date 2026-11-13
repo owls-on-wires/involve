@@ -345,6 +345,32 @@ def stop():
           "the collar 0.1 mm over the land's edge", m)
 
 
+def stop_carried(carrier):
+    """The stop of `stop_scene` with the collar on a carrier (rung M.4b,
+    serial joints): B slides on C, a slide held by an angle table at
+    `carrier` m along z at t = 0, so B rests `carrier` lower than its
+    scene pose.  Its scene pose is 0.5 um clear of the land; carried, it is
+    0.5 um clear plus the carrier's travel.  A check that read B's pose
+    without its parent's would see 0.5 um clear in both."""
+    sc, m = stop_scene(0.5e-6)
+    b = sc["bodies"][1]
+    b["parent"] = "C"
+    sc["bodies"].append(body("C", "slide", axis=[0, 0, 1], mass=0.001))
+    sc["drives"] = [{"body": "C", "type": "angle",
+                     "angle": [[0.0, carrier], [1.0, carrier]]}]
+    return sc, m
+
+
+def stop_chain():
+    # the land fixed, the collar carried: STOP_PAST = 1 um, 0.5 um either side, as stop()
+    sc, m = stop_carried(-2.0e-6)
+    write("stop/carried_past", sc, "stop", "REFUSE",
+          "the collar carried 2 um down by its parent: 1.5 um past the land at rest", m)
+    sc, m = stop_carried(-1.0e-6)
+    write("stop/carried_seated", sc, "stop", "none",
+          "the collar carried 1 um down by its parent: 0.5 um into the land", m)
+
+
 def density_scene(mass):
     bodies = [body("Base"),
               body("Puck", "slide", mesh="Puck.stl", axis=[0, 0, 1],
@@ -384,6 +410,7 @@ def main():
     capstan()
     drum_capacity()
     stop()
+    stop_chain()
     plausible()
     units()
     with open(os.path.join(HERE, "fixtures.json"), "w") as f:
