@@ -81,6 +81,21 @@ upstream's behaviour as near as a bound allows: hours, megabytes):
   Tested by `crates/viewer/tests/http_limits.rs` (and the shutdown by
   `crates/involve/tests/serve_bounds.rs`).
 
+Rung M.4a:
+
+- **A connection accepted with the last descriptor panicked the server**
+  (`src/util/refined_tcp_stream.rs`, `src/lib.rs`).  Each connection is
+  split into a read and a write half, the second a `try_clone` of the
+  socket, which upstream unwrapped: when the accept took the process's
+  last free descriptor the clone failed (EMFILE), the accept thread
+  panicked, the server ended through Involve's panic hook and its
+  listening socket with it (every later connection refused).
+  `crates/involve/tests/resources.rs` met it once under load 38 (another
+  descriptor held for a moment made the free count odd) and every time at
+  23 or 25 spare.  The split is now fallible: the connection is closed,
+  the loop waits 50 ms as for a failed accept and goes on.  Tested by
+  `resources.rs` at 24 and 25 spare descriptors.
+
 Upstream: <https://github.com/tiny-http/tiny-http> (MIT OR Apache-2.0, the
 licence files kept beside the source).  To drop the copy, a release with
 the fix replaces it and the `[patch.crates-io]` entries go.

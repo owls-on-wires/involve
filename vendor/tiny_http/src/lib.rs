@@ -403,7 +403,7 @@ impl Server {
                     }
                     Ok((sock, _)) => {
                         use util::RefinedTcpStream;
-                        let (read_closable, write_closable) = match ssl {
+                        let halves = match ssl {
                             None => RefinedTcpStream::new(sock),
                             #[cfg(any(feature = "ssl-openssl", feature = "ssl-rustls"))]
                             Some(ref ssl) => {
@@ -418,6 +418,19 @@ impl Server {
                             }
                             #[cfg(not(any(feature = "ssl-openssl", feature = "ssl-rustls")))]
                             Some(ref _ssl) => unreachable!(),
+                        };
+                        // Involve's patch (rung M.4a): a connection whose
+                        // second handle cannot be made (the process out of
+                        // descriptors) is closed - the socket dropped with
+                        // the error - and the loop waits as for a failed
+                        // accept; upstream panicked here
+                        let (read_closable, write_closable) = match halves {
+                            Ok(h) => h,
+                            Err(e) => {
+                                log::error!("Error splitting a new client: {}", e);
+                                thread::sleep(Duration::from_millis(50));
+                                continue;
+                            }
                         };
 
                         Ok(ClientConnection::new(

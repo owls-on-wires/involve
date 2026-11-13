@@ -78,12 +78,32 @@ impl Drop for Served {
 
 #[test]
 fn a_server_out_of_descriptors_waits_and_answers_when_they_are_free() {
+    // Both parities of the spare count (rung M.4a).  A connection takes two
+    // descriptors (the accepted socket and its clone for the other half),
+    // so with an odd count free one accept takes the last descriptor and
+    // its clone has none.  The vendored tiny_http panicked there (its
+    // `try_clone().unwrap()`), the server ended and the next connection
+    // was refused: M.3's verifier saw it once under load 38 at 24 spare,
+    // when another descriptor (the root's walk, a moment's file) was held
+    // as the connections came and made the count odd.  Run at 23 and 25 it
+    // failed every time; the patch (vendor/README.md) closes that
+    // connection instead, and this runs both counts so the odd one is met
+    // on every run, not by the host's timing.
+    for spare in [24, 25] {
+        server_out_of_descriptors(spare);
+    }
+}
+
+fn server_out_of_descriptors(spare: u32) {
     let root = involve_testkit::smoke_dir().join("T1");
-    let mut child = limited(24, &format!("serve --port 0 --root '{}'", root.display()))
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child = limited(
+        spare,
+        &format!("serve --port 0 --root '{}'", root.display()),
+    )
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
+    .spawn()
+    .unwrap();
     let mut out = BufReader::new(child.stdout.take().unwrap());
     let mut err = child.stderr.take().unwrap();
     let mut served = Served(child);
@@ -136,7 +156,7 @@ fn a_server_out_of_descriptors_waits_and_answers_when_they_are_free() {
         ),
     }
     println!(
-        "the waiting connection: {} bytes after {:.3} s",
+        "{spare} spare: the waiting connection: {} bytes after {:.3} s",
         answer.len(),
         t0.elapsed().as_secs_f64()
     );

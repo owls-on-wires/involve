@@ -120,6 +120,14 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
 - **What no output file holds, named** (rung M.4a; F-1). `ui/README.md`
   lists them: a particle run's slide drive and stop forces, and a tendon
   run's motor current (NaN in every frame). None was added to a file.
+- **A server out of descriptors no longer ends** (rung M.4a). A
+  connection accepted with the process's last free descriptor panicked
+  the HTTP layer (its second handle could not be made) and `involve
+  serve` stopped, refusing every later connection; it is now closed and
+  the server goes on. Found as a test that failed once under load.
+- **Steadier timing tests** (rung M.4a). `tree.test.ts` times its
+  reference sort as it times the build, warmed and the least of three,
+  and its rows-and-filter check the same way under the same 50 ms.
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

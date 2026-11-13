@@ -157,10 +157,19 @@ describe("buildTree", () => {
     // measured in the same run - the same paths split and sorted, O(n log n)
     // work of the same order as the build - so a loaded host scales the
     // bound with itself and a quadratic build still fails by a wide margin.
+    // The reference is timed as the build is (rung M.4a; M.3's verifier,
+    // fault 4): warmed once, then the least of three.  Timed once and cold
+    // it read high under load (49 ms against the build's 67 ms, a bound of
+    // 147 ms), so the bound rose further than the host's load explained.
     const paths = runs.map((r) => r.path);
-    const r0 = performance.now();
-    paths.map((p) => p.split("/")).sort((a, b) => (a.join("/") < b.join("/") ? -1 : 1));
-    const refMs = performance.now() - r0;
+    const reference = () => paths.map((p) => p.split("/")).sort((a, b) => (a.join("/") < b.join("/") ? -1 : 1));
+    reference(); // warm the JIT, as the build is
+    let refMs = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const r0 = performance.now();
+      reference();
+      refMs = Math.min(refMs, performance.now() - r0);
+    }
     let ms = Infinity;
     let t = buildTree(["/a", "/b"], runs);
     for (let i = 0; i < 3; i++) {
@@ -172,11 +181,20 @@ describe("buildTree", () => {
     console.log(`5,000 runs built into a tree in ${ms.toFixed(1)} ms (the reference sort ${refMs.toFixed(1)} ms, bound ${bound.toFixed(1)} ms)`);
     expect(countLeaves(t)).toBe(5000);
     expect(ms).toBeLessThan(bound);
-    // the rows of a fully open tree, and a filter over it, are as quick
-    const t1 = performance.now();
+    // the rows of a fully open tree, and a filter over it, are as quick:
+    // under the same 50 ms, timed as the least of three after a warm-up
+    // (rung M.4a: one cold measure was the other wall-clock read here)
     visibleRows(t, () => true);
     filterTree(t, "case4");
-    expect(performance.now() - t1).toBeLessThan(50);
+    let rowsMs = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const t1 = performance.now();
+      visibleRows(t, () => true);
+      filterTree(t, "case4");
+      rowsMs = Math.min(rowsMs, performance.now() - t1);
+    }
+    console.log(`the open tree's rows and a filter over it in ${rowsMs.toFixed(1)} ms`);
+    expect(rowsMs).toBeLessThan(50);
   });
 });
 
