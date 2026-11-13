@@ -72,10 +72,9 @@ vertical text; they go. In their place:
 - **A header container** across the top holds "Involve" and the
   version (commit on hover, as now).
 - **The axis triad** moves to the top right of the 3-D view.
-- **The title card** goes to the bottom right. (Read here as the run's
-  card - its name, time and counts, today's info box at the bottom
-  left; the owner to confirm, since "Involve" and the version are in
-  the header.)
+- **The title card** goes to the bottom right: the run's card - its
+  name, time and counts, today's info box at the bottom left (owner
+  confirmed, 2026-11-13).
 - **Density**: rectangular sections that butt against each other with
   no gaps or floating rounded cards between them - a docked interface,
   not panels floating over the scene; tighter rows throughout.
@@ -190,8 +189,9 @@ From the walk-throughs' "left for the owner" lists (rounds 1-5, walk 6):
 
 ## 6. Release and machines
 
-- macOS and Windows binaries: CI's `release` job, never run (no remote),
-  as at 1.0.0.
+- macOS and Windows binaries: not wanted yet (owner, 2026-11-13: "don't
+  worry about the builds for other operating systems yet"). CI's
+  `release` job stays as written, unrun; no batch spends effort on it.
 - Everything measured on SwiftShader: real-GPU frame rates, high-DPI
   crispness, real touch, Firefox and Safari, desktop VS Code and screen
   readers were not seen (N.5's "not covered").
