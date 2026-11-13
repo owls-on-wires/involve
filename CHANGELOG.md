@@ -136,6 +136,11 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
 - **Steadier timing tests** (rung M.4a). `tree.test.ts` times its
   reference sort as it times the build, warmed and the least of three,
   and its rows-and-filter check the same way under the same 50 ms.
+- **Mesh decimation about twice as fast, the same meshes** (rung M.4a).
+  After each collapse the tracked points' reassignment skips the faces a
+  bounding box shows cannot be nearest, and the error check asks a
+  point's own face first. mk2's drum to 50,000 faces: 598 G instructions
+  to 197 G, 41 s to about 18 s; every decimated mesh keeps its bytes.
 - **`involve limits`** (rung M.4a; the owner's item). Prints the binary's
   constants, as text or with `--json` as one document, for an agent or a
   scene builder to read instead of guessing: every bound of the scene
