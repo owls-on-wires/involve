@@ -43,6 +43,7 @@ pub mod cpu;
 pub mod files;
 pub mod gpu;
 pub mod help;
+pub mod limits;
 pub mod runctl;
 
 /// The version of this binary (the workspace's `version`).
@@ -209,6 +210,7 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
     }
     match cmd.as_str() {
         "version" | "--version" | "-V" => version_cmd(&args[1..], out, err),
+        "limits" => limits_cmd(&args[1..], out, err),
         "help" | "--help" | "-h" => match args.get(1..).unwrap_or_default() {
             [] => {
                 let _ = write!(out, "{}", help::OVERVIEW);
@@ -246,6 +248,31 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
             EXIT_USAGE
         }
     }
+}
+
+/// `involve limits [--json]` (rung M.4a): the binary's constants as text,
+/// or as one JSON document ([`limits`]).
+fn limits_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let mut json = false;
+    for a in args {
+        match a.as_str() {
+            "--json" => json = true,
+            other => {
+                let _ = writeln!(
+                    err,
+                    "involve limits: unknown argument {other:?}\nusage: involve limits [--json]"
+                );
+                return EXIT_USAGE;
+            }
+        }
+    }
+    let text = if json {
+        limits::json_text()
+    } else {
+        limits::text()
+    };
+    let _ = write!(out, "{text}");
+    0
 }
 
 /// `involve version [--json]`: the version, the commit, the target and

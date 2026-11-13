@@ -34,7 +34,7 @@ pub const STRENGTH: (f64, f64) = (1e6, 6e9);
 pub const MU: (f64, f64) = (0.0, 1.0);
 /// The relative slack of the inertia's triangle inequality (a tensor
 /// rounded to its printed digits).
-const TRIANGLE_SLACK: f64 = 1e-9;
+pub const TRIANGLE_SLACK: f64 = 1e-9;
 
 /// A mesh's size across (m): 0.1 mm to 10 m.  Outside, the mesh is most
 /// likely in other units (millimetres read as metres is 1000 times too

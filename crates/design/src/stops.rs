@@ -25,14 +25,14 @@ use crate::{Class, Finding, Findings, Level, mm};
 
 /// A rate of the gap below this (m per m, or m per rad) is none: the
 /// coordinate moves the faces along their plane, not toward each other.
-const RATE_NONE: f64 = 1e-12;
+pub const RATE_NONE: f64 = 1e-12;
 
 /// A sample of face b counts as on face a within this of its edges (m).
-const ON_FACE: f64 = 1e-6;
+pub const ON_FACE: f64 = 1e-6;
 
 /// An unbounded face's samples reach this far from its inner edge (m):
 /// far enough to meet any bounded face across from it in a maker's part.
-const UNBOUNDED_REACH: f64 = 1.0;
+pub const UNBOUNDED_REACH: f64 = 1.0;
 
 /// The stop's gap at a pose.
 fn gap(st: &involve_tendon::model::Stop, poses: &[Pose]) -> f64 {

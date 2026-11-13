@@ -29,6 +29,7 @@ commands:
   pack     pack a scene and its meshes into one .iscene (or a run into .isim)
   unpack   unpack an .iscene or .isim into a folder
   version  the version, commit, target and GPU (--json for a document)
+  limits   the binary's constants: bounds, defaults, caps (--json)
   help     this text, or one command's (involve help run)
 
 A scene is a scene.json with the meshes (STL) it names beside it, a folder
@@ -287,6 +288,25 @@ so).
                     lines of text.
 ";
 
+/// `involve help limits` (rung M.4a).
+pub const LIMITS: &str = "\
+involve limits: the binary's constants, for a person, an agent or a scene
+builder to read instead of guessing.
+
+usage: involve limits [--json]
+
+Prints every bound a scene is held to (the field, the unit, the least and
+the largest value, whether the least is allowed, the reason), the formats'
+versions read and written, involve run's defaults and caps, the solver's
+tolerances, the design check's thresholds, the viewer's server bounds and
+the exit statuses.  Each value is the constant the code enforces.
+docs/limits.md says what each key is; a key, once printed, is never
+renamed or dropped.
+
+  --json            the same as one JSON document.  Default: text, a
+                    section a block and a constant a line.
+";
+
 /// `involve help help`.
 pub const HELP: &str = "\
 involve help: the command line's documentation.
@@ -305,7 +325,7 @@ and why.
 pub const HIDDEN: [&str; 1] = ["--panic-for-test"];
 
 /// The commands, each with its text, in the overview's order.
-pub const COMMANDS: [(&str, &str); 8] = [
+pub const COMMANDS: [(&str, &str); 9] = [
     ("run", RUN),
     ("check", CHECK),
     ("view", VIEW),
@@ -313,6 +333,7 @@ pub const COMMANDS: [(&str, &str); 8] = [
     ("pack", PACK),
     ("unpack", UNPACK),
     ("version", VERSION),
+    ("limits", LIMITS),
     ("help", HELP),
 ];
 
@@ -405,6 +426,7 @@ mod tests {
             ("pack", files, "pack_cmd"),
             ("unpack", files, "unpack_cmd"),
             ("version", lib, "version_cmd"),
+            ("limits", lib, "limits_cmd"),
         ];
         for (cmd, source, func) in cases {
             let text = of(cmd).unwrap();

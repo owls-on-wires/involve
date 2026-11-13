@@ -1,0 +1,1317 @@
+//! `involve limits [--json]` (GOAL.md, rung M.4a; work-list item 7, the
+//! owner's of 2026-11-13): the binary's constants, so that an agent or a
+//! scene builder reads them instead of guessing.  As text, a section a
+//! line each; with `--json`, one document (`docs/limits.md` names every
+//! key and its unit).
+//!
+//! Derived, never transcribed: every value below is the constant the code
+//! enforces, named where it is defined (`involve_viewer::config::URL_MAX`,
+//! `involve_scene::validate::LIMITS`, ...), never a number written again
+//! here.  [`TABLE`] is the one table the command and its tests read; the
+//! scene's bounds come from `validate::LIMITS` itself, with the fields
+//! each bounds from `format::FIELDS`.  The tests
+//! (`crates/involve/tests/limits.rs`) hold every `Limit` of `validate.rs`,
+//! every constant of `config.rs`, `consts.rs` and the design check, and
+//! `docs/scene-format.md`'s bounds to the document, and the keys to
+//! `tests/limits_keys.txt`: a key, once printed, is never renamed or
+//! dropped, since others read it.
+//!
+//! Left out on purpose: the GPU probe's block of `version --json` (it
+//! reads this machine, not the binary, and can take a second); the
+//! decimation's slots and queue are this machine's (half its cores) and
+//! say so.
+
+use std::fmt::Write as _;
+use std::time::Duration;
+
+use involve_geom::consts as solver;
+use involve_scene::json::{DumpOptions, Json, dumps};
+use involve_scene::validate::{LIMITS, Limit};
+use involve_viewer::config;
+
+/// The document's own version: a reader checks it before the keys.  It
+/// changes only if a key's meaning changes, which the rule above forbids,
+/// so it is expected to stay 1.
+pub const DOCUMENT_VERSION: i64 = 1;
+
+/// One constant's value, as the document writes it.
+#[derive(Clone, Copy, Debug)]
+pub enum Value {
+    /// A whole number.
+    Int(i64),
+    /// A real number.
+    Float(f64),
+    /// A list of whole numbers.
+    Ints(&'static [i64]),
+    /// A value this machine decides (the cores): "this machine's" in the
+    /// generated docs, the number on this machine in the command's output.
+    Machine(fn() -> i64),
+    /// A whole number the code computes in a function rather than holds
+    /// in a constant (the decimation's defaults, `Decimation::default`):
+    /// read from that function, so it is the code's own.
+    Code(fn() -> i64),
+}
+
+/// One constant: its key (its section's member in the document), value,
+/// unit, what it is, and where the code defines it.
+#[derive(Clone, Copy, Debug)]
+pub struct Constant {
+    /// The key, unique in its section; never renamed or dropped once
+    /// printed.
+    pub key: &'static str,
+    /// The value, the code's own constant.
+    pub value: Value,
+    /// The unit ("" for a count or a ratio).
+    pub unit: &'static str,
+    /// What it is and what happens past it.
+    pub what: &'static str,
+    /// The constant it is, as `crate path: NAME` (`crates/viewer/src/config.rs:
+    /// URL_MAX`); the tests find every constant of a file among these.
+    pub source: &'static str,
+}
+
+/// One section of the document: its key and its constants.
+#[derive(Clone, Copy, Debug)]
+pub struct Section {
+    /// The section's key.
+    pub key: &'static str,
+    /// What the section holds.
+    pub what: &'static str,
+    /// Its constants.
+    pub constants: &'static [Constant],
+}
+
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "every constant passed is far below i64::MAX (the largest is 2^32 - 1 frames)"
+)]
+const fn int(x: usize) -> Value {
+    Value::Int(x as i64)
+}
+
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "every constant passed is far below i64::MAX (the largest is 1 GiB)"
+)]
+const fn int64(x: u64) -> Value {
+    Value::Int(x as i64)
+}
+
+const fn secs(d: Duration) -> Value {
+    Value::Float(d.as_secs_f64())
+}
+
+const fn c(
+    key: &'static str,
+    value: Value,
+    unit: &'static str,
+    what: &'static str,
+    source: &'static str,
+) -> Constant {
+    Constant {
+        key,
+        value,
+        unit,
+        what,
+        source,
+    }
+}
+
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "a count of cores, decimation slots or queue places: far below i64::MAX"
+)]
+fn decimation_jobs() -> i64 {
+    involve_viewer::meshes::Decimation::default().jobs as i64
+}
+
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "a count of cores, decimation slots or queue places: far below i64::MAX"
+)]
+fn decimation_queue() -> i64 {
+    involve_viewer::meshes::Decimation::default().queue as i64
+}
+
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "the decimations' face budget, 2 M: far below i64::MAX"
+)]
+fn decimation_faces() -> i64 {
+    involve_viewer::meshes::Decimation::default().faces as i64
+}
+
+/// The decimation's wait bound in whole seconds (it is one: 120 s).
+fn decimation_wait() -> i64 {
+    involve_viewer::meshes::Decimation::default()
+        .wait
+        .as_secs()
+        .cast_signed()
+}
+
+/// One decimation's time bound in whole seconds (it is one: 300 s).
+fn decimation_timeout() -> i64 {
+    involve_viewer::meshes::Decimation::default()
+        .timeout
+        .as_secs()
+        .cast_signed()
+}
+
+/// The formats read and written.
+const FORMATS: &[Constant] = &[
+    c(
+        "scene_read",
+        Value::Ints(&involve_scene::READ_VERSIONS),
+        "",
+        "the scene format's versions read (`involve_scene`); a newer one is refused by its number",
+        "crates/scene/src/normalize.rs: READ_VERSIONS",
+    ),
+    c(
+        "scene_written",
+        Value::Int(involve_scene::TENDON_SCENE_VERSION),
+        "",
+        "the version a scene with `tendons` is written as (`involve pack`)",
+        "crates/scene/src/normalize.rs: TENDON_SCENE_VERSION",
+    ),
+    c(
+        "scene_written_without_tendons",
+        Value::Int(involve_scene::SCENE_VERSION),
+        "",
+        "the version a scene without `tendons` is written as",
+        "crates/scene/src/normalize.rs: SCENE_VERSION",
+    ),
+    c(
+        "container",
+        Value::Int(involve_container::FORMAT_VERSION),
+        "",
+        "the .iscene and .isim manifest's version (involve.json); a newer one is refused by name",
+        "crates/container/src/lib.rs: FORMAT_VERSION",
+    ),
+    c(
+        "trajectory",
+        Value::Int(involve_output::trajectory::TRAJECTORY_VERSION),
+        "",
+        "trajectory.npz's `involve_trajectory` version",
+        "crates/output/src/trajectory.rs: TRAJECTORY_VERSION",
+    ),
+    c(
+        "viewer_protocol",
+        Value::Int(involve_viewer::frames::PROTOCOL),
+        "",
+        "the viewer's protocol version (ui/PROTOCOL.md): additions keep it, a change would not",
+        "crates/viewer/src/frames.rs: PROTOCOL",
+    ),
+];
+
+/// A scene's meshes.
+const MESH: &[Constant] = &[
+    c(
+        "faces_most",
+        int(involve_scene::stl::MAX_FACES),
+        "",
+        "the most facets an STL may have (refused past it, naming the file)",
+        "crates/scene/src/stl.rs: MAX_FACES",
+    ),
+    c(
+        "coordinate_most",
+        Value::Float(involve_scene::stl::MAX_COORDINATE),
+        "m",
+        "the largest coordinate a mesh may hold, either sign",
+        "crates/scene/src/stl.rs: MAX_COORDINATE",
+    ),
+    c(
+        "merge_digits",
+        Value::Int(involve_scene::stl::MERGE_DIGITS as i64),
+        "",
+        "the decimals a vertex is rounded to when an STL's corners are merged into vertices",
+        "crates/scene/src/stl.rs: MERGE_DIGITS",
+    ),
+];
+
+/// `involve run`'s defaults and caps.
+const RUN: &[Constant] = &[
+    c(
+        "max_frames_default",
+        int(crate::runctl::DEFAULT_MAX_FRAMES),
+        "",
+        "`--max-frames`' default: a run of more output frames is refused before it is built (2)",
+        "crates/cli/src/runctl.rs: DEFAULT_MAX_FRAMES",
+    ),
+    c(
+        "max_frames_most",
+        int(crate::runctl::MAX_FRAMES_LIMIT),
+        "",
+        "the largest `--max-frames` takes (the viewer numbers frames with 32 bits)",
+        "crates/cli/src/runctl.rs: MAX_FRAMES_LIMIT",
+    ),
+    c(
+        "max_memory_default",
+        int64(crate::runctl::DEFAULT_MAX_MEMORY),
+        "bytes",
+        "`--max-memory`' default: a run whose frames would take more is refused before it starts (2)",
+        "crates/cli/src/runctl.rs: DEFAULT_MAX_MEMORY",
+    ),
+    c(
+        "duration_most",
+        Value::Float(involve_scene::validate::DURATION.hi),
+        "s",
+        "the longest `--duration` (and `scenario.duration`, scene_bounds.DURATION), above 0",
+        "crates/scene/src/validate.rs: DURATION",
+    ),
+    c(
+        "thread_stack",
+        int(crate::RUN_STACK),
+        "bytes",
+        "a run's thread's stack, whatever thread it runs on",
+        "crates/cli/src/lib.rs: RUN_STACK",
+    ),
+];
+
+/// The tendon mode's numerical constants (`involve_geom::consts`).
+const SOLVER: &[Constant] = &[
+    c(
+        "step_default",
+        Value::Float(solver::STEP),
+        "s",
+        "the step when `tendons.settings.step` is left out",
+        "crates/geom/src/consts.rs: STEP",
+    ),
+    c(
+        "newton_tol_default",
+        Value::Float(solver::NEWTON_TOL),
+        "N or N m",
+        "the residual a step is accepted at when `tendons.settings.newton_tol` is left out",
+        "crates/geom/src/consts.rs: NEWTON_TOL",
+    ),
+    c(
+        "newton_max_default",
+        int(solver::NEWTON_MAX),
+        "",
+        "Newton iterations before a step is halved, when `tendons.settings.newton_max` is left out",
+        "crates/geom/src/consts.rs: NEWTON_MAX",
+    ),
+    c(
+        "halvings",
+        int(solver::HALVINGS),
+        "",
+        "how often a step may be halved before the run stops (the step does not converge; exit 1)",
+        "crates/geom/src/consts.rs: HALVINGS",
+    ),
+    c(
+        "floor_ulps",
+        Value::Float(solver::FLOOR_ULPS),
+        "",
+        "at the smallest step, a residual within this many doubles' reach of every unknown is accepted",
+        "crates/geom/src/consts.rs: FLOOR_ULPS",
+    ),
+    c(
+        "tangent_tol",
+        Value::Float(solver::TANGENT_TOL),
+        "m",
+        "the tangent points' iteration has converged when none moved by more than this",
+        "crates/geom/src/consts.rs: TANGENT_TOL",
+    ),
+    c(
+        "tangent_max",
+        int(solver::TANGENT_MAX),
+        "",
+        "the tangent iteration's most passes",
+        "crates/geom/src/consts.rs: TANGENT_MAX",
+    ),
+    c(
+        "inside_eps",
+        Value::Float(solver::INSIDE_EPS),
+        "",
+        "a neighbour within this fraction of a wrap's or drum's radius is taken on its circle",
+        "crates/geom/src/consts.rs: INSIDE_EPS",
+    ),
+    c(
+        "route_clearance_radii",
+        Value::Float(solver::ROUTE_CLEARANCE_RADII),
+        "cord radii",
+        "a span's centre line deeper than this inside a body is `route_through_body`",
+        "crates/geom/src/consts.rs: ROUTE_CLEARANCE_RADII",
+    ),
+    c(
+        "route_reach",
+        Value::Float(solver::ROUTE_REACH),
+        "m",
+        "a span's start is classed inside or outside by its nearest face within this",
+        "crates/geom/src/consts.rs: ROUTE_REACH",
+    ),
+    c(
+        "fold_margin",
+        Value::Float(solver::FOLD_MARGIN),
+        "rad",
+        "a via without a normal folds when its spans are within this of 180 deg (`route_fold`)",
+        "crates/geom/src/consts.rs: FOLD_MARGIN",
+    ),
+    c(
+        "stop_past",
+        Value::Float(solver::STOP_PAST),
+        "m",
+        "a stop's gap below minus this is `joint_past_stop`",
+        "crates/geom/src/consts.rs: STOP_PAST",
+    ),
+    c(
+        "thrust_lag",
+        int(solver::THRUST_LAG),
+        "steps",
+        "a hinge thrust bearing's normal force is the axial pull this many steps before",
+        "crates/geom/src/consts.rs: THRUST_LAG",
+    ),
+    c(
+        "gap_hold",
+        Value::Float(solver::GAP_HOLD),
+        "m",
+        "a closed stop's gap within this of zero is held through the step",
+        "crates/geom/src/consts.rs: GAP_HOLD",
+    ),
+    c(
+        "singular_pivot",
+        Value::Float(solver::SINGULAR_PIVOT),
+        "",
+        "an LU pivot under this fraction of the largest marks the step's Jacobian singular",
+        "crates/geom/src/consts.rs: SINGULAR_PIVOT",
+    ),
+    c(
+        "node_drag",
+        Value::Float(solver::NODE_DRAG),
+        "N s/m",
+        "the viscous drag on every node's slide rate",
+        "crates/geom/src/consts.rs: NODE_DRAG",
+    ),
+];
+
+/// The design check's thresholds (`involve check`, `crates/design`).
+const DESIGN: &[Constant] = &[
+    c(
+        "mass_least",
+        Value::Float(involve_design::bodies::MASS.0),
+        "kg",
+        "a body's mass under this is a finding (class 1)",
+        "crates/design/src/bodies.rs: MASS",
+    ),
+    c(
+        "mass_most",
+        Value::Float(involve_design::bodies::MASS.1),
+        "kg",
+        "a body's mass over this is a finding (class 1)",
+        "crates/design/src/bodies.rs: MASS",
+    ),
+    c(
+        "density_least",
+        Value::Float(involve_design::bodies::DENSITY.0),
+        "kg/m^3",
+        "a body's mass over its mesh's volume under this is a finding (a mesh in other units)",
+        "crates/design/src/bodies.rs: DENSITY",
+    ),
+    c(
+        "density_most",
+        Value::Float(involve_design::bodies::DENSITY.1),
+        "kg/m^3",
+        "a body's mass over its mesh's volume over this is a finding",
+        "crates/design/src/bodies.rs: DENSITY",
+    ),
+    c(
+        "modulus_least",
+        Value::Float(involve_design::bodies::MODULUS.0),
+        "Pa",
+        "a cord's EA over its section under this is a finding (rubber is about this)",
+        "crates/design/src/bodies.rs: MODULUS",
+    ),
+    c(
+        "modulus_most",
+        Value::Float(involve_design::bodies::MODULUS.1),
+        "Pa",
+        "a cord's EA over its section over this is a finding (past steel)",
+        "crates/design/src/bodies.rs: MODULUS",
+    ),
+    c(
+        "strength_least",
+        Value::Float(involve_design::bodies::STRENGTH.0),
+        "Pa",
+        "a cord's break_load over its section under this is a finding",
+        "crates/design/src/bodies.rs: STRENGTH",
+    ),
+    c(
+        "strength_most",
+        Value::Float(involve_design::bodies::STRENGTH.1),
+        "Pa",
+        "a cord's break_load over its section over this is a finding (past the strongest fibres)",
+        "crates/design/src/bodies.rs: STRENGTH",
+    ),
+    c(
+        "mu_least",
+        Value::Float(involve_design::bodies::MU.0),
+        "",
+        "a friction coefficient under this is a finding",
+        "crates/design/src/bodies.rs: MU",
+    ),
+    c(
+        "mu_most",
+        Value::Float(involve_design::bodies::MU.1),
+        "",
+        "a friction coefficient over this is a finding (more often a typed angle or percentage)",
+        "crates/design/src/bodies.rs: MU",
+    ),
+    c(
+        "inertia_triangle_slack",
+        Value::Float(involve_design::bodies::TRIANGLE_SLACK),
+        "",
+        "the relative slack of the inertia's triangle inequality",
+        "crates/design/src/bodies.rs: TRIANGLE_SLACK",
+    ),
+    c(
+        "mesh_size_least",
+        Value::Float(involve_design::bodies::MESH_SIZE.0),
+        "m",
+        "a mesh smaller across than this is a finding (other units)",
+        "crates/design/src/bodies.rs: MESH_SIZE",
+    ),
+    c(
+        "mesh_size_most",
+        Value::Float(involve_design::bodies::MESH_SIZE.1),
+        "m",
+        "a mesh larger across than this is a finding (millimetres read as metres)",
+        "crates/design/src/bodies.rs: MESH_SIZE",
+    ),
+    c(
+        "span_most",
+        Value::Float(involve_design::bodies::SPAN_MAX),
+        "m",
+        "a span longer than this is a finding",
+        "crates/design/src/bodies.rs: SPAN_MAX",
+    ),
+    c(
+        "diameter_least",
+        Value::Float(involve_design::bodies::DIAMETER.0),
+        "m",
+        "a cord's diameter under this is a finding",
+        "crates/design/src/bodies.rs: DIAMETER",
+    ),
+    c(
+        "diameter_most",
+        Value::Float(involve_design::bodies::DIAMETER.1),
+        "m",
+        "a cord's diameter over this is a finding",
+        "crates/design/src/bodies.rs: DIAMETER",
+    ),
+    c(
+        "radius_most",
+        Value::Float(involve_design::bodies::RADIUS_MAX),
+        "m",
+        "a wrap's or drum's radius over this is a finding",
+        "crates/design/src/bodies.rs: RADIUS_MAX",
+    ),
+    c(
+        "gravity_standard",
+        Value::Float(involve_design::bodies::GRAVITY.0),
+        "m/s^2",
+        "gravity is 0 or within gravity_tolerance of this, else a finding",
+        "crates/design/src/bodies.rs: GRAVITY",
+    ),
+    c(
+        "gravity_tolerance",
+        Value::Float(involve_design::bodies::GRAVITY.1),
+        "",
+        "the share of gravity_standard gravity may be off by",
+        "crates/design/src/bodies.rs: GRAVITY",
+    ),
+    c(
+        "angle_near",
+        Value::Float(involve_design::routes::ANGLE_NEAR),
+        "rad",
+        "a wrap's arc or a via's bend this near the end of its range is a finding (classes 3, 4)",
+        "crates/design/src/routes.rs: ANGLE_NEAR",
+    ),
+    c(
+        "capstan_ratio",
+        Value::Float(involve_design::routes::CAPSTAN_RATIO),
+        "",
+        "a capstan holding ratio past this is a finding (class 5)",
+        "crates/design/src/routes.rs: CAPSTAN_RATIO",
+    ),
+    c(
+        "bend_diameters_default",
+        Value::Float(involve_design::routes::DEFAULT_BEND_DIAMETERS),
+        "cord diameters",
+        "the least bend radius of a cable that declares no `min_bend_radius` (a warning, class 2)",
+        "crates/design/src/routes.rs: DEFAULT_BEND_DIAMETERS",
+    ),
+    c(
+        "coaxial",
+        Value::Float(involve_design::routes::COAXIAL),
+        "",
+        "two directions are parallel, or a point on a line, within this (unit vectors; m)",
+        "crates/design/src/routes.rs: COAXIAL",
+    ),
+    c(
+        "cord_clearance",
+        Value::Float(involve_design::clearance::CORD_CLEARANCE),
+        "m",
+        "the clearance a cord needs beyond its radius from a part",
+        "crates/design/src/clearance.rs: CORD_CLEARANCE",
+    ),
+    c(
+        "touch_tol",
+        Value::Float(involve_design::clearance::TOUCH_TOL),
+        "m",
+        "how far inside a cord's radius a centre line passes before it touches, without mesh_deflection",
+        "crates/design/src/clearance.rs: TOUCH_TOL",
+    ),
+    c(
+        "bisections",
+        int(involve_design::clearance::BISECT),
+        "",
+        "bisection steps for an interval's end",
+        "crates/design/src/clearance.rs: BISECT",
+    ),
+    c(
+        "join",
+        Value::Float(involve_design::clearance::JOIN),
+        "",
+        "two intervals closer than this fraction of a span are one",
+        "crates/design/src/clearance.rs: JOIN",
+    ),
+    c(
+        "stop_rate_none",
+        Value::Float(involve_design::stops::RATE_NONE),
+        "m per m or rad",
+        "a stop's gap changing slower than this with its coordinate does not close",
+        "crates/design/src/stops.rs: RATE_NONE",
+    ),
+    c(
+        "stop_on_face",
+        Value::Float(involve_design::stops::ON_FACE),
+        "m",
+        "a sample of face b counts as on face a within this of its edges",
+        "crates/design/src/stops.rs: ON_FACE",
+    ),
+    c(
+        "stop_unbounded_reach",
+        Value::Float(involve_design::stops::UNBOUNDED_REACH),
+        "m",
+        "an unbounded face's samples reach this far from its inner edge",
+        "crates/design/src/stops.rs: UNBOUNDED_REACH",
+    ),
+    c(
+        "stroke_poses",
+        int(involve_design::stroke::STROKE_POSES),
+        "",
+        "the poses a stroke is checked at, besides a drive table's turning points",
+        "crates/design/src/stroke.rs: STROKE_POSES",
+    ),
+    c(
+        "hinge_substep",
+        Value::Float(involve_design::stroke::HINGE_SUBSTEP),
+        "rad",
+        "the largest hinge rotation between two route evaluations",
+        "crates/design/src/stroke.rs: HINGE_SUBSTEP",
+    ),
+    c(
+        "hinge_substeps_most",
+        int(involve_design::stroke::MAX_SUBSTEPS),
+        "",
+        "the most sub-steps between two poses (past it, a note says so)",
+        "crates/design/src/stroke.rs: MAX_SUBSTEPS",
+    ),
+];
+
+/// The viewer's server (`involve serve`, `involve view`).
+const SERVER: &[Constant] = &[
+    c(
+        "port_default",
+        Value::Int(involve_viewer::server::DEFAULT_PORT as i64),
+        "",
+        "`involve serve`'s port when neither --port nor INVOLVE_UI_PORT gives one",
+        "crates/viewer/src/server.rs: DEFAULT_PORT",
+    ),
+    c(
+        "workers",
+        int(involve_viewer::server::WORKERS),
+        "threads",
+        "worker threads for the answers that are not decimations",
+        "crates/viewer/src/server.rs: WORKERS",
+    ),
+    c(
+        "request_line",
+        int(config::REQUEST_LINE_MAX),
+        "bytes",
+        "the longest request line (414 past it)",
+        "crates/viewer/src/config.rs: REQUEST_LINE_MAX",
+    ),
+    c(
+        "header_line",
+        int(config::HEADER_LINE_MAX),
+        "bytes",
+        "the longest header line (431 past it)",
+        "crates/viewer/src/config.rs: HEADER_LINE_MAX",
+    ),
+    c(
+        "headers",
+        int(config::HEADERS_MAX),
+        "",
+        "the most header lines (431 past it)",
+        "crates/viewer/src/config.rs: HEADERS_MAX",
+    ),
+    c(
+        "head",
+        int(config::HEAD_MAX),
+        "bytes",
+        "the most bytes of a request's line and headers together (431 past it)",
+        "crates/viewer/src/config.rs: HEAD_MAX",
+    ),
+    c(
+        "url",
+        int(config::URL_MAX),
+        "bytes",
+        "the longest URL (414 past it)",
+        "crates/viewer/src/config.rs: URL_MAX",
+    ),
+    c(
+        "query_params",
+        int(config::QUERY_PARAMS_MAX),
+        "",
+        "the most query parameters (400 past it)",
+        "crates/viewer/src/config.rs: QUERY_PARAMS_MAX",
+    ),
+    c(
+        "query_value",
+        int(config::QUERY_VALUE_MAX),
+        "bytes",
+        "the longest query value, decoded (400 past it)",
+        "crates/viewer/src/config.rs: QUERY_VALUE_MAX",
+    ),
+    c(
+        "run_id",
+        int(config::RUN_ID_MAX),
+        "bytes",
+        "the longest run id (400 past it)",
+        "crates/viewer/src/config.rs: RUN_ID_MAX",
+    ),
+    c(
+        "drain",
+        int(config::DRAIN_MAX),
+        "bytes",
+        "the largest unread request body drained so its connection goes on (larger: closed)",
+        "crates/viewer/src/config.rs: DRAIN_MAX",
+    ),
+    c(
+        "idle",
+        secs(config::IDLE),
+        "s",
+        "how long a connection may wait for its next request",
+        "crates/viewer/src/config.rs: IDLE",
+    ),
+    c(
+        "head_time",
+        secs(config::HEAD_TIME),
+        "s",
+        "how long a request's line and headers may take from their first byte (408 past it)",
+        "crates/viewer/src/config.rs: HEAD_TIME",
+    ),
+    c(
+        "response_time",
+        secs(config::RESPONSE_TIME),
+        "s",
+        "how long an answer may take, a decimation excepted (503 with Retry-After past it)",
+        "crates/viewer/src/config.rs: RESPONSE_TIME",
+    ),
+    c(
+        "write_time",
+        secs(config::WRITE_TIME),
+        "s",
+        "how long an answer may take to write (the connection closed past it)",
+        "crates/viewer/src/config.rs: WRITE_TIME",
+    ),
+    c(
+        "drain_time",
+        secs(config::DRAIN_TIME),
+        "s",
+        "how long an unread body may take to drain",
+        "crates/viewer/src/config.rs: DRAIN_TIME",
+    ),
+    c(
+        "shutdown_grace",
+        secs(config::SHUTDOWN_GRACE),
+        "s",
+        "how long a shutdown waits for the requests in flight",
+        "crates/viewer/src/config.rs: SHUTDOWN_GRACE",
+    ),
+    c(
+        "connections",
+        int(config::CONNECTIONS_MAX),
+        "",
+        "the most connections open at once (503 past it)",
+        "crates/viewer/src/config.rs: CONNECTIONS_MAX",
+    ),
+    c(
+        "view_fields",
+        int64(config::VIEW_FIELDS_MAX),
+        "bytes",
+        "the most a run's display fields may take in memory (422 naming the numbers past it)",
+        "crates/viewer/src/config.rs: VIEW_FIELDS_MAX",
+    ),
+    c(
+        "container_trajectory",
+        int64(config::CONTAINER_TRAJECTORY_MAX),
+        "bytes",
+        "the largest trajectory member of a container read into memory",
+        "crates/viewer/src/config.rs: CONTAINER_TRAJECTORY_MAX",
+    ),
+    c(
+        "text_file",
+        int64(config::TEXT_FILE_MAX),
+        "bytes",
+        "the largest summary.md or events.csv the viewer reads",
+        "crates/viewer/src/config.rs: TEXT_FILE_MAX",
+    ),
+    c(
+        "stl_file",
+        int64(config::STL_BYTES_MAX),
+        "bytes",
+        "the largest STL (a file or a container's member) the viewer reads",
+        "crates/viewer/src/config.rs: STL_BYTES_MAX",
+    ),
+    c(
+        "chunk",
+        int(involve_viewer::app::CHUNK_BYTES),
+        "bytes",
+        "a frame chunk's size when a request does not ask for another",
+        "crates/viewer/src/app.rs: CHUNK_BYTES",
+    ),
+    c(
+        "chunk_most",
+        int(involve_viewer::app::MAX_CHUNK_BYTES),
+        "bytes",
+        "the largest frame chunk a request may ask for",
+        "crates/viewer/src/app.rs: MAX_CHUNK_BYTES",
+    ),
+    c(
+        "time_axis_most",
+        int(involve_viewer::app::T_AXIS_MAX),
+        "frames",
+        "a run's time axis is sent whole in /api/run up to this many frames",
+        "crates/viewer/src/app.rs: T_AXIS_MAX",
+    ),
+    c(
+        "turns_values_most",
+        int(involve_viewer::app::TURNS_VALUES_MAX),
+        "",
+        "the most numbers one /api/turns answer carries",
+        "crates/viewer/src/app.rs: TURNS_VALUES_MAX",
+    ),
+    c(
+        "runs_kept",
+        int(involve_viewer::app::VIEWS_KEPT),
+        "",
+        "runs held loaded at once (least recently used out first)",
+        "crates/viewer/src/app.rs: VIEWS_KEPT",
+    ),
+    c(
+        "scenes_kept",
+        int(involve_viewer::app::SCENES_KEPT),
+        "",
+        "scenes held read at once",
+        "crates/viewer/src/app.rs: SCENES_KEPT",
+    ),
+    c(
+        "containers_kept",
+        int(involve_viewer::app::CONTAINERS_KEPT),
+        "",
+        "containers held open at once",
+        "crates/viewer/src/app.rs: CONTAINERS_KEPT",
+    ),
+    c(
+        "display_faces",
+        int(involve_viewer::meshes::DISPLAY_FACES),
+        "",
+        "a body's mesh is decimated to this many faces by default",
+        "crates/viewer/src/meshes.rs: DISPLAY_FACES",
+    ),
+    c(
+        "mesh_cache",
+        int64(involve_viewer::meshes::MEMORY_CACHE_BYTES),
+        "bytes",
+        "the meshes held in memory",
+        "crates/viewer/src/meshes.rs: MEMORY_CACHE_BYTES",
+    ),
+    c(
+        "decimate_jobs_most",
+        int(crate::MAX_DECIMATE_JOBS),
+        "",
+        "the most decimations `--decimate-jobs` may run at once",
+        "crates/cli/src/lib.rs: MAX_DECIMATE_JOBS",
+    ),
+    c(
+        "decimate_jobs_default",
+        Value::Machine(decimation_jobs),
+        "",
+        "decimations at once without --decimate-jobs: half this machine's cores, at least 1",
+        "crates/viewer/src/meshes.rs: Decimation::default",
+    ),
+    c(
+        "decimate_queue_default",
+        Value::Machine(decimation_queue),
+        "",
+        "requests that may wait for a decimation: twice the slots, at least 8 (503 past it)",
+        "crates/viewer/src/meshes.rs: Decimation::default",
+    ),
+    c(
+        "decimate_faces",
+        Value::Code(decimation_faces),
+        "",
+        "the faces the running decimations may hold together (a larger mesh runs alone)",
+        "crates/viewer/src/meshes.rs: Decimation::default",
+    ),
+    c(
+        "decimate_wait",
+        Value::Code(decimation_wait),
+        "s",
+        "how long a request may wait for a decimation (503 past it)",
+        "crates/viewer/src/meshes.rs: Decimation::default",
+    ),
+    c(
+        "decimate_timeout",
+        Value::Code(decimation_timeout),
+        "s",
+        "how long one decimation may run (503, nothing cached, past it)",
+        "crates/viewer/src/meshes.rs: Decimation::default",
+    ),
+    c(
+        "decimate_bytes_per_face",
+        int(involve_viewer::meshes::BYTES_PER_FACE),
+        "bytes",
+        "a decimation's state per face of its mesh, measured",
+        "crates/viewer/src/meshes.rs: BYTES_PER_FACE",
+    ),
+    c(
+        "free_load_faces",
+        int(involve_viewer::meshes::FREE_LOAD_FACES),
+        "",
+        "a mesh this small asked for at full detail is read without a decimation slot",
+        "crates/viewer/src/meshes.rs: FREE_LOAD_FACES",
+    ),
+    c(
+        "retry_after_full",
+        int64(involve_viewer::meshes::RETRY_AFTER_FULL),
+        "s",
+        "Retry-After when the decimation queue was full",
+        "crates/viewer/src/meshes.rs: RETRY_AFTER_FULL",
+    ),
+    c(
+        "retry_after_waited",
+        int64(involve_viewer::meshes::RETRY_AFTER_WAITED),
+        "s",
+        "Retry-After when a wait for a decimation passed its bound",
+        "crates/viewer/src/meshes.rs: RETRY_AFTER_WAITED",
+    ),
+];
+
+/// Every section but the scene's bounds and the exit statuses, in the
+/// document's order: the one table the command and its tests read.
+pub const TABLE: &[Section] = &[
+    Section {
+        key: "formats",
+        what: "the file formats' versions read and written",
+        constants: FORMATS,
+    },
+    Section {
+        key: "mesh",
+        what: "a scene's meshes (STL), as the reader holds them",
+        constants: MESH,
+    },
+    Section {
+        key: "run",
+        what: "involve run's defaults and caps",
+        constants: RUN,
+    },
+    Section {
+        key: "solver",
+        what: "the tendon mode's numerical constants",
+        constants: SOLVER,
+    },
+    Section {
+        key: "design",
+        what: "the design check's thresholds (involve check)",
+        constants: DESIGN,
+    },
+    Section {
+        key: "server",
+        what: "the viewer's server (involve serve, view): its bounds and defaults",
+        constants: SERVER,
+    },
+];
+
+/// The exit statuses, in words (`involve --help` lists them; the
+/// constants are `lib.rs`'s `EXIT_` and `runctl::EXIT_KILLED`).
+pub const EXIT_STATUSES: &[(i32, &str)] = &[
+    (0, "done"),
+    (
+        crate::EXIT_STOPPED,
+        "the run stopped (the step failed, an interrupt, --max-steps or --max-wall); its frames up to then are written",
+    ),
+    (
+        crate::EXIT_REFUSED,
+        "refused to start: the start checks, an enforced design check, or more frames than --max-frames or --max-memory allow",
+    ),
+    (crate::EXIT_USAGE, "the command line is wrong"),
+    (
+        crate::EXIT_DATA,
+        "an input was read and is not valid (a scene, a container, a mesh)",
+    ),
+    (crate::EXIT_UNAVAILABLE, "this CPU cannot run this build"),
+    (crate::EXIT_BUG, "a bug in Involve"),
+    (
+        crate::EXIT_IO,
+        "a file could not be read or written, a port not bound, or an output folder not empty",
+    ),
+    (
+        crate::runctl::EXIT_KILLED,
+        "a second interrupt stopped the run at once",
+    ),
+];
+
+/// The fields of the scene format a bound holds (`format::FIELDS`' paths
+/// that name it).
+fn fields_of(name: &str) -> Vec<&'static str> {
+    involve_scene::format::FIELDS
+        .iter()
+        .filter(|f| f.limits.contains(&name))
+        .map(|f| f.path)
+        .collect()
+}
+
+fn s(x: &str) -> Json {
+    Json::Str(x.to_string())
+}
+
+fn obj(v: Vec<(&str, Json)>) -> Json {
+    Json::Object(v.into_iter().map(|(k, x)| (k.to_string(), x)).collect())
+}
+
+/// A value as JSON: `Machine` as this machine's number.
+fn value_json(v: Value) -> Json {
+    match v {
+        Value::Int(i) => Json::Int(i),
+        Value::Float(x) => Json::Float(x),
+        Value::Ints(xs) => Json::Array(xs.iter().map(|&i| Json::Int(i)).collect()),
+        Value::Machine(f) | Value::Code(f) => Json::Int(f()),
+    }
+}
+
+/// One scene bound as JSON.
+fn bound_json(name: &str, l: &Limit) -> Json {
+    obj(vec![
+        ("what", s(l.what)),
+        ("unit", s(l.unit)),
+        ("low", Json::Float(l.lo)),
+        ("low_inclusive", Json::Bool(!l.open_lo)),
+        ("high", Json::Float(l.hi)),
+        ("high_inclusive", Json::Bool(true)),
+        ("expected", s(&l.expected())),
+        ("why", s(l.reason)),
+        (
+            "fields",
+            Json::Array(fields_of(name).into_iter().map(s).collect()),
+        ),
+    ])
+}
+
+/// The version block: `version --json`'s without the GPU probe.
+fn version_json() -> Json {
+    let cpu: Vec<Json> = crate::cpu::FEATURES
+        .iter()
+        .filter(|f| f.compiled)
+        .map(|f| s(f.name))
+        .collect();
+    obj(vec![
+        ("version", s(crate::VERSION)),
+        ("commit", s(crate::COMMIT)),
+        ("target", s(crate::TARGET)),
+        (
+            "features",
+            obj(vec![
+                ("gpu_probe", Json::Bool(cfg!(feature = "gpu"))),
+                ("cpu", Json::Array(cpu)),
+            ]),
+        ),
+    ])
+}
+
+/// The whole document (`involve limits --json`).
+#[must_use]
+pub fn document() -> Json {
+    let mut out = vec![
+        ("involve_limits", Json::Int(DOCUMENT_VERSION)),
+        ("version", version_json()),
+        (
+            "scene_bounds",
+            obj(LIMITS.iter().map(|(n, l)| (*n, bound_json(n, l))).collect()),
+        ),
+        (
+            "scene_rules",
+            Json::Array(
+                involve_scene::validate::RULES
+                    .iter()
+                    .map(|r| s(r))
+                    .collect(),
+            ),
+        ),
+    ];
+    for sec in TABLE {
+        out.push((
+            sec.key,
+            obj(sec
+                .constants
+                .iter()
+                .map(|k| {
+                    (
+                        k.key,
+                        obj(vec![
+                            ("value", value_json(k.value)),
+                            ("unit", s(k.unit)),
+                            ("what", s(k.what)),
+                            ("source", s(k.source)),
+                        ]),
+                    )
+                })
+                .collect()),
+        ));
+    }
+    out.push((
+        "exit_statuses",
+        Json::Object(
+            EXIT_STATUSES
+                .iter()
+                .map(|(code, what)| (code.to_string(), s(what)))
+                .collect(),
+        ),
+    ));
+    obj(out)
+}
+
+/// `involve limits --json`'s text.
+#[must_use]
+pub fn json_text() -> String {
+    let mut opts = DumpOptions::scene();
+    opts.indent = Some(2);
+    dumps(&document(), &opts) + "\n"
+}
+
+/// A value as the text and the docs write it.
+fn value_text(v: Value) -> String {
+    match v {
+        Value::Int(i) => i.to_string(),
+        Value::Float(x) => involve_scene::json::py_format_g(x, 17),
+        Value::Ints(xs) => xs
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", "),
+        Value::Machine(f) | Value::Code(f) => f().to_string(),
+    }
+}
+
+/// `involve limits`' text: a section a block, a constant a line (`key =
+/// value unit  what`).
+#[must_use]
+pub fn text() -> String {
+    let mut t = String::new();
+    let _ = writeln!(
+        t,
+        "Involve {} ({}, {}): the binary's limits.\n\
+         `involve limits --json` gives them as one document; docs/limits.md says\n\
+         what each key is.",
+        crate::VERSION,
+        crate::COMMIT,
+        crate::TARGET
+    );
+    let _ = writeln!(
+        t,
+        "\nscene_bounds: a scene is refused (65, naming the field) outside these"
+    );
+    for (name, l) in LIMITS {
+        let _ = writeln!(t, "  {name:<14} {}", l.expected());
+    }
+    for sec in TABLE {
+        let _ = writeln!(t, "\n{}: {}", sec.key, sec.what);
+        for k in sec.constants {
+            let v = value_text(k.value);
+            let unit = if k.unit.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", k.unit)
+            };
+            let _ = writeln!(t, "  {:<26} {:<24} {}", k.key, v + &unit, k.what);
+        }
+    }
+    let _ = writeln!(t, "\nexit_statuses:");
+    for (code, what) in EXIT_STATUSES {
+        let _ = writeln!(t, "  {code:<4} {what}");
+    }
+    t
+}
+
+/// `docs/limits.md`, written from the same table (`tools/gen_format_docs.sh`;
+/// `crates/involve/tests/docs.rs` fails when the committed page is not
+/// this): every key with its unit and meaning, the values that do not
+/// depend on the machine or the build.
+#[must_use]
+pub fn reference() -> String {
+    let mut t = String::new();
+    t.push_str(
+        "# Involve's limits\n\n\
+         <!-- Generated by tools/gen_format_docs.sh from crates/cli/src/limits.rs; do not edit. -->\n\n\
+         `involve limits` prints the binary's constants: the scene format's bounds, the formats' \
+         versions, the run's defaults and caps, the solver's tolerances, the design check's \
+         thresholds, the viewer's server bounds and the exit statuses.  `involve limits --json` \
+         prints the same as one JSON document, for an agent or a scene builder to read instead of \
+         guessing.  Every value is the constant the code enforces (its `source` names it), never \
+         a number written twice.  A key, once printed, is never renamed or dropped: others read \
+         it (`tests/limits_keys.txt` holds every key printed so far).\n\n\
+         The document's top-level keys: `involve_limits` (this document's version, ",
+    );
+    let _ = write!(t, "{DOCUMENT_VERSION}");
+    t.push_str(
+        "), `version` (the version block of `involve version --json`: `version`, `commit`, \
+         `target`, `features`; not its `gpu`, which probes this machine), `scene_bounds`, \
+         `scene_rules`, ",
+    );
+    let keys: Vec<String> = TABLE.iter().map(|s| format!("`{}`", s.key)).collect();
+    t.push_str(&keys.join(", "));
+    t.push_str(" and `exit_statuses`.\n\n");
+    t.push_str(
+        "## scene_bounds\n\n\
+         Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; \
+         docs/scene-format.md's Bounds table is the same).  Each is an object: `what`, `unit`, \
+         `low`, `low_inclusive`, `high`, `high_inclusive` (always true), `expected` (the bound \
+         in a refusal's words), `why` (the reason for it) and `fields` (the scene format's fields \
+         it holds, as docs/scene-format.md names them).\n\n\
+         | Name | Bounds | Fields |\n|---|---|---|\n",
+    );
+    for (name, l) in LIMITS {
+        let f = fields_of(name);
+        let fields = if f.is_empty() {
+            "(see docs/scene-format.md)".to_string()
+        } else {
+            f.iter()
+                .map(|p| format!("`{p}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let _ = writeln!(t, "| {name} | {} | {fields} |", l.expected());
+    }
+    t.push_str(
+        "\n## scene_rules\n\nThe rules a scene is read under beyond each field's bounds, in \
+         words, a string each (docs/scene-format.md's Rules).\n",
+    );
+    for sec in TABLE {
+        let _ = write!(
+            t,
+            "\n## {}\n\n{}.  Each key is an object: `value`, `unit` (empty for a count or a \
+             ratio), `what` and `source` (the constant in the code).\n\n\
+             | Key | Value | Unit | What |\n|---|---|---|---|\n",
+            sec.key,
+            capitalise(sec.what)
+        );
+        for k in sec.constants {
+            let v = match k.value {
+                Value::Machine(_) => "this machine's".to_string(),
+                v => value_text(v),
+            };
+            let _ = writeln!(t, "| `{}` | {v} | {} | {} |", k.key, k.unit, k.what);
+        }
+    }
+    t.push_str(
+        "\n## exit_statuses\n\nEach status as a string key, its meaning the value \
+         (`involve --help` lists the same).\n\n| Status | Meaning |\n|---|---|\n",
+    );
+    for (code, what) in EXIT_STATUSES {
+        let _ = writeln!(t, "| {code} | {what} |");
+    }
+    t
+}
+
+fn capitalise(x: &str) -> String {
+    let mut c = x.chars();
+    c.next().map_or_else(String::new, |f| {
+        f.to_uppercase().collect::<String>() + c.as_str()
+    })
+}
+
+/// Every key the document prints, in its order: each section, each of
+/// its keys (`server.url`, `scene_bounds.MASS`, `exit_statuses.130`,
+/// `version.commit`), and the members its entries have, once a section
+/// (`server.*.value`, `scene_bounds.*.low_inclusive`): what
+/// `tests/limits_keys.txt` holds.
+#[must_use]
+pub fn keys() -> Vec<String> {
+    let mut out = Vec::new();
+    let Json::Object(top) = document() else {
+        return out;
+    };
+    for (sec, v) in top {
+        out.push(sec.clone());
+        let Json::Object(kv) = v else { continue };
+        let mut members: Vec<String> = Vec::new();
+        for (k, e) in kv {
+            out.push(format!("{sec}.{k}"));
+            if let Json::Object(m) = e {
+                for (f, _) in m {
+                    let key = format!("{sec}.*.{f}");
+                    if !members.contains(&key) {
+                        members.push(key);
+                    }
+                }
+            }
+        }
+        out.extend(members);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_are_unique_and_every_source_is_a_file_of_the_workspace() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for sec in TABLE {
+            for (i, k) in sec.constants.iter().enumerate() {
+                assert!(
+                    sec.constants[..i].iter().all(|o| o.key != k.key),
+                    "{}.{} twice",
+                    sec.key,
+                    k.key
+                );
+                let (file, name) = k.source.split_once(": ").unwrap();
+                let text = std::fs::read_to_string(root.join(file)).unwrap();
+                let name = name.split("::").next().unwrap();
+                assert!(text.contains(name), "{}: {name} is not in {file}", k.key);
+            }
+        }
+        let keys = keys();
+        for (i, k) in keys.iter().enumerate() {
+            assert!(!keys[..i].contains(k), "{k} twice");
+        }
+    }
+
+    #[test]
+    fn the_reference_and_the_text_name_every_key() {
+        let (doc, txt) = (reference(), text());
+        for sec in TABLE {
+            for k in sec.constants {
+                assert!(doc.contains(&format!("| `{}` |", k.key)), "{}", k.key);
+                assert!(txt.contains(&format!("\n  {} ", k.key)), "{}", k.key);
+            }
+        }
+        for (name, _) in LIMITS {
+            assert!(doc.contains(&format!("| {name} |")), "{name}");
+        }
+        assert_eq!(value_text(Value::Ints(&[1, 2, 3])), "1, 2, 3");
+        assert_eq!(value_text(Value::Float(1e-8)), "1e-08");
+    }
+}

@@ -54,6 +54,26 @@ fn the_scene_format_reference_is_what_the_code_writes() {
     );
 }
 
+/// `docs/limits.md` (rung M.4a) is what `involve_cli::limits::reference`
+/// writes from the command's table, byte for byte, as the scene format's
+/// page is (`INVOLVE_WRITE_DOCS=1`, `tools/gen_format_docs.sh`).
+#[test]
+fn the_limits_reference_is_what_the_code_writes() {
+    let p = root().join("docs/limits.md");
+    let want = involve_cli::limits::reference();
+    if std::env::var_os("INVOLVE_WRITE_DOCS").is_some() {
+        std::fs::write(&p, &want).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+        println!("wrote {}", p.display());
+        return;
+    }
+    let have = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    assert!(
+        have == want,
+        "{} is not what crates/cli/src/limits.rs writes: run tools/gen_format_docs.sh",
+        p.display()
+    );
+}
+
 /// The defaults the reference states for `tendons.settings` are the
 /// solver's own (the scene crate cannot name them: the solver depends on
 /// it, not the other way round).

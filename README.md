@@ -130,6 +130,9 @@ quantity over the run. Press Ctrl-C in the terminal to stop the server.
   (body B's density) is meant: the example carries it to show the table.
 - `./involve help` lists the commands; `./involve help run` (or `./involve
   run --help`) says what every flag does, its default and why.
+- `./involve limits` (or `--json`) prints every bound a scene is held to
+  and the binary's other constants, before you write a scene
+  ([`docs/limits.md`](docs/limits.md) says what each is).
 - `./involve unpack examples/hang.iscene -o hang/` gives the scene as a
   `scene.json` (and `involve.json`, the container's own small manifest,
   which `involve pack` writes again: leave it or delete it): the start of
@@ -441,6 +444,23 @@ whether the probe is built in; `cpu`: the CPU features the binary
 requires, which it checks before anything else) and `gpu` (`probe`:
 `adapter`, `none` or `not built`, with the adapter's `name`, `backend`,
 `device_type` and `driver`, or the `reason`, and the text's `line`).
+
+## `involve limits`
+
+```
+$ involve limits            # text: a section a block, a constant a line
+$ involve limits --json     # the same as one JSON document
+```
+
+Every number the binary holds a scene or a run to, for a person, an agent
+or a scene builder to read instead of guessing: each bound of the scene
+format (`scene_bounds`: the field it holds, its unit, its least and largest
+value, whether the least is allowed, why), the formats' versions read and
+written, `involve run`'s defaults and caps, the solver's tolerances, the
+design check's thresholds, the viewer's server bounds and the exit
+statuses. Each value is the constant the code enforces, named in its
+`source`. `docs/limits.md` says what every key is; a key, once printed, is
+never renamed or dropped.
 
 ## The design check
 

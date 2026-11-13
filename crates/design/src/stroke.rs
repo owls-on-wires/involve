@@ -39,7 +39,7 @@ pub const HINGE_SUBSTEP: f64 = std::f64::consts::PI / 8.0;
 /// The most sub-steps between two poses: past it the joint turns more
 /// than 2,500 times between poses, which no maker's mechanism does in a
 /// sixteenth of its run (a validated scene cannot ask for more).
-const MAX_SUBSTEPS: usize = 20_000;
+pub const MAX_SUBSTEPS: usize = 20_000;
 
 /// One judged pose: its time, coordinates, body poses and routes.
 #[derive(Clone, Debug)]

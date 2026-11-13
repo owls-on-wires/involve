@@ -128,6 +128,15 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
 - **Steadier timing tests** (rung M.4a). `tree.test.ts` times its
   reference sort as it times the build, warmed and the least of three,
   and its rows-and-filter check the same way under the same 50 ms.
+- **`involve limits`** (rung M.4a; the owner's item). Prints the binary's
+  constants, as text or with `--json` as one document, for an agent or a
+  scene builder to read instead of guessing: every bound of the scene
+  format with the fields it holds, the formats' versions, `involve run`'s
+  defaults and caps, the solver's tolerances, the design check's
+  thresholds, the viewer's server bounds and the exit statuses. Each
+  value is the constant the code enforces; `docs/limits.md` (generated)
+  says what each key is, and a key once printed is never renamed or
+  dropped (`tests/limits_keys.txt`).
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

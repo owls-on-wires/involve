@@ -43,7 +43,7 @@ pub const DEFAULT_BEND_DIAMETERS: f64 = 2.0;
 
 /// Two directions are parallel, or a point is on a line, within this
 /// (unit vectors; metres): the same axis written twice in a scene.
-const COAXIAL: f64 = 1e-6;
+pub const COAXIAL: f64 = 1e-6;
 
 /// The route classes over the stroke.
 #[expect(

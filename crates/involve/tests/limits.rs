@@ -1,0 +1,424 @@
+//! `involve limits` (GOAL.md, rung M.4a; work-list item 7): the binary's
+//! constants as text and as one JSON document, held to the code.
+//!
+//! - The document parses, holds every section, and `--json`'s text and the
+//!   plain text come from the same table; an unknown argument is 64.
+//! - Every `Limit` of `crates/scene/src/validate.rs` is a key of
+//!   `scene_bounds` with its bounds, every constant of
+//!   `crates/viewer/src/config.rs` a key of `server` with its value, and
+//!   every constant of the solver's `consts.rs`, the design check and
+//!   `runctl.rs` a key somewhere (each found by reading the source, so a
+//!   constant added there without a key fails here).
+//! - `docs/scene-format.md`'s Bounds table holds the same numbers.
+//! - `tests/limits_keys.txt` holds every key printed so far: each is still
+//!   printed (never renamed or dropped), and a new one is added to it
+//!   (`INVOLVE_WRITE_DOCS=1` appends, `tools/gen_format_docs.sh`).
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::float_cmp,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers); a value printed by the binary is the constant to the bit"
+)]
+
+use std::process::Command;
+
+use involve_scene::json::{Json, loads};
+use involve_viewer::config;
+
+const BIN: &str = env!("CARGO_BIN_EXE_involve");
+
+fn root() -> std::path::PathBuf {
+    involve_testkit::repo_root()
+}
+
+fn document() -> Json {
+    let out = Command::new(BIN)
+        .args(["limits", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    loads(&String::from_utf8(out.stdout).unwrap()).unwrap()
+}
+
+fn num(j: Option<&Json>) -> f64 {
+    j.and_then(Json::as_f64)
+        .unwrap_or_else(|| panic!("not a number: {j:?}"))
+}
+
+/// The names of the public constants a source file defines with one of
+/// `types` (`pub const NAME: TYPE`), in order.  A private one is the
+/// file's own arithmetic (an STL record's size), not a bound; the design
+/// check's thresholds were made public for this (rung M.4a).
+fn consts_of(file: &str, types: &[&str]) -> Vec<String> {
+    let text = std::fs::read_to_string(root().join(file)).unwrap();
+    text.lines()
+        .filter_map(|l| {
+            let rest = l.strip_prefix("pub const ")?;
+            let (name, ty) = rest.split_once(':')?;
+            let ty = ty.trim().split(" =").next()?.trim();
+            types.contains(&ty).then(|| name.trim().to_string())
+        })
+        .collect()
+}
+
+/// Every `source` the document names.
+fn sources(doc: &Json) -> Vec<String> {
+    let Json::Object(top) = doc else { panic!() };
+    let mut out = Vec::new();
+    for (_, sec) in top {
+        if let Json::Object(kv) = sec {
+            for (_, e) in kv {
+                if let Some(s) = e.get("source").and_then(Json::as_str) {
+                    out.push(s.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn the_document_holds_every_section_and_the_text_the_same_table() {
+    let doc = document();
+    assert_eq!(doc.get("involve_limits").and_then(Json::as_f64), Some(1.0));
+    for sec in ["version", "scene_bounds", "scene_rules", "exit_statuses"]
+        .into_iter()
+        .chain(involve_cli::limits::TABLE.iter().map(|s| s.key))
+    {
+        assert!(doc.get(sec).is_some(), "no section {sec}");
+    }
+    // the version block is version --json's, its GPU probe aside
+    let v = Command::new(BIN)
+        .args(["version", "--json"])
+        .output()
+        .unwrap();
+    let v = loads(&String::from_utf8(v.stdout).unwrap()).unwrap();
+    for k in ["version", "commit", "target", "features"] {
+        assert_eq!(doc.get("version").unwrap().get(k), v.get(k), "{k}");
+    }
+    // every constant of the table is a line of the text, its value beside its key
+    let text = Command::new(BIN).arg("limits").output().unwrap();
+    assert_eq!(text.status.code(), Some(0));
+    let text = String::from_utf8(text.stdout).unwrap();
+    let mut lines = 0;
+    for sec in involve_cli::limits::TABLE {
+        for k in sec.constants {
+            let v = doc
+                .get(sec.key)
+                .unwrap()
+                .get(k.key)
+                .unwrap()
+                .get("value")
+                .unwrap();
+            let line = text
+                .lines()
+                .find(|l| l.split_whitespace().next() == Some(k.key))
+                .unwrap_or_else(|| panic!("no line for {}.{}", sec.key, k.key));
+            let after: Vec<&str> = line.split_whitespace().skip(1).collect();
+            match v {
+                // a list: "1, 2, 3"
+                Json::Array(xs) => {
+                    let want: Vec<String> =
+                        xs.iter().map(|x| format!("{}", num(Some(x)))).collect();
+                    assert!(
+                        line.contains(&want.join(", ")),
+                        "{}.{}: {line}",
+                        sec.key,
+                        k.key
+                    );
+                }
+                x => {
+                    let got: f64 = after[0].parse().unwrap();
+                    assert_eq!(got, num(Some(x)), "{}.{}: {line}", sec.key, k.key);
+                }
+            }
+            lines += 1;
+        }
+    }
+    let codes: Vec<&String> = match doc.get("exit_statuses") {
+        Some(Json::Object(kv)) => kv.iter().map(|(k, _)| k).collect(),
+        other => panic!("{other:?}"),
+    };
+    println!(
+        "{lines} constants, {} scene bounds, {} exit statuses",
+        involve_scene::validate::LIMITS.len(),
+        codes.len()
+    );
+    // the exit statuses are the overview's, each listed there
+    let help = Command::new(BIN).arg("--help").output().unwrap();
+    let help = String::from_utf8(help.stdout).unwrap();
+    for c in codes {
+        assert!(
+            help.contains(&format!("\n  {c} ")),
+            "involve --help does not list exit status {c}"
+        );
+    }
+    // a wrong argument is a usage error
+    let bad = Command::new(BIN)
+        .args(["limits", "--frob"])
+        .output()
+        .unwrap();
+    assert_eq!(bad.status.code(), Some(64));
+}
+
+/// `involve run --help` writes its numbers out (a help text is a
+/// constant string); they are the table's.
+#[test]
+fn run_helps_numbers_are_the_tables() {
+    let doc = document();
+    let run = doc.get("run").unwrap();
+    let v = |k: &str| num(run.get(k).unwrap().get("value"));
+    let help = Command::new(BIN).args(["run", "--help"]).output().unwrap();
+    let help = String::from_utf8(help.stdout).unwrap();
+    let flat = help.split_whitespace().collect::<Vec<_>>().join(" ");
+    let frames = v("max_frames_default");
+    assert!(
+        flat.contains(&format!("Default: {frames} (10^{})", frames.log10())),
+        "{flat}"
+    );
+    assert!(
+        flat.contains(&format!("at most {}", v("max_frames_most"))),
+        "{flat}"
+    );
+    assert!(
+        flat.contains(&format!("(0 < S <= {})", v("duration_most"))),
+        "{flat}"
+    );
+    let gib = v("max_memory_default") / f64::from(1u32 << 30);
+    assert!(flat.contains(&format!("Default: {gib}G.")), "{flat}");
+}
+
+#[test]
+fn every_limit_of_validate_rs_is_a_key_with_its_bounds() {
+    let doc = document();
+    let names = consts_of("crates/scene/src/validate.rs", &["Limit"]);
+    assert!(names.len() >= 45, "{names:?}");
+    let bounds = doc.get("scene_bounds").unwrap();
+    for n in &names {
+        let b = bounds
+            .get(n)
+            .unwrap_or_else(|| panic!("validate.rs's {n} is not in scene_bounds"));
+        let (_, l) = involve_scene::validate::LIMITS
+            .iter()
+            .find(|(k, _)| k == n)
+            .unwrap_or_else(|| panic!("validate.rs's {n} is not in LIMITS"));
+        assert_eq!(num(b.get("low")).to_bits(), l.lo.to_bits(), "{n}.low");
+        assert_eq!(num(b.get("high")).to_bits(), l.hi.to_bits(), "{n}.high");
+        assert_eq!(b.get("low_inclusive"), Some(&Json::Bool(!l.open_lo)), "{n}");
+        assert_eq!(b.get("unit").and_then(Json::as_str), Some(l.unit), "{n}");
+    }
+    let Json::Object(kv) = bounds else { panic!() };
+    assert_eq!(
+        kv.len(),
+        names.len(),
+        "scene_bounds holds a bound validate.rs does not define"
+    );
+    println!("{} bounds of validate.rs, each a key", names.len());
+}
+
+#[test]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "byte counts and counts under 2^31: exact in a double"
+)]
+fn every_bound_of_config_rs_is_a_key_with_its_value() {
+    let doc = document();
+    let srcs = sources(&doc);
+    let names = consts_of("crates/viewer/src/config.rs", &["usize", "u64", "Duration"]);
+    assert!(names.len() >= 20, "{names:?}");
+    // each value, read from the constant itself
+    let value = |n: &str| -> f64 {
+        match n {
+            "REQUEST_LINE_MAX" => config::REQUEST_LINE_MAX as f64,
+            "HEADER_LINE_MAX" => config::HEADER_LINE_MAX as f64,
+            "HEADERS_MAX" => config::HEADERS_MAX as f64,
+            "HEAD_MAX" => config::HEAD_MAX as f64,
+            "URL_MAX" => config::URL_MAX as f64,
+            "QUERY_PARAMS_MAX" => config::QUERY_PARAMS_MAX as f64,
+            "QUERY_VALUE_MAX" => config::QUERY_VALUE_MAX as f64,
+            "RUN_ID_MAX" => config::RUN_ID_MAX as f64,
+            "DRAIN_MAX" => config::DRAIN_MAX as f64,
+            "IDLE" => config::IDLE.as_secs_f64(),
+            "HEAD_TIME" => config::HEAD_TIME.as_secs_f64(),
+            "RESPONSE_TIME" => config::RESPONSE_TIME.as_secs_f64(),
+            "WRITE_TIME" => config::WRITE_TIME.as_secs_f64(),
+            "DRAIN_TIME" => config::DRAIN_TIME.as_secs_f64(),
+            "SHUTDOWN_GRACE" => config::SHUTDOWN_GRACE.as_secs_f64(),
+            "CONNECTIONS_MAX" => config::CONNECTIONS_MAX as f64,
+            "VIEW_FIELDS_MAX" => config::VIEW_FIELDS_MAX as f64,
+            "CONTAINER_TRAJECTORY_MAX" => config::CONTAINER_TRAJECTORY_MAX as f64,
+            "TEXT_FILE_MAX" => config::TEXT_FILE_MAX as f64,
+            "STL_BYTES_MAX" => config::STL_BYTES_MAX as f64,
+            other => panic!(
+                "config.rs's {other}: add it to this test's values and to the server section"
+            ),
+        }
+    };
+    let Some(Json::Object(server)) = doc.get("server") else {
+        panic!()
+    };
+    for n in &names {
+        let src = format!("crates/viewer/src/config.rs: {n}");
+        let (k, e) = server
+            .iter()
+            .find(|(_, e)| e.get("source").and_then(Json::as_str) == Some(&src))
+            .unwrap_or_else(|| panic!("config.rs's {n} is not a key of server"));
+        assert_eq!(num(e.get("value")), value(n), "server.{k} ({n})");
+        assert!(srcs.contains(&src));
+    }
+    println!(
+        "{} bounds of config.rs, each a key with its value",
+        names.len()
+    );
+}
+
+#[test]
+fn every_constant_of_the_solver_the_design_check_and_the_run_is_a_key() {
+    let srcs = sources(&document());
+    let numeric = ["f64", "usize", "u64", "i64", "i32", "(f64, f64)"];
+    let files = [
+        "crates/geom/src/consts.rs",
+        "crates/design/src/bodies.rs",
+        "crates/design/src/routes.rs",
+        "crates/design/src/clearance.rs",
+        "crates/design/src/stops.rs",
+        "crates/design/src/stroke.rs",
+        "crates/cli/src/runctl.rs",
+        "crates/scene/src/stl.rs",
+    ];
+    let mut n = 0;
+    for f in files {
+        // the exit statuses are their own section (below)
+        for c in consts_of(f, &numeric)
+            .into_iter()
+            .filter(|c| !c.starts_with("EXIT_"))
+        {
+            let src = format!("{f}: {c}");
+            assert!(
+                srcs.contains(&src),
+                "{src} is not a key of `involve limits`"
+            );
+            n += 1;
+        }
+    }
+    println!("{n} constants of the solver, the design check, the run and the meshes, each a key");
+    assert!(n >= 40, "{n}");
+    // every exit status the code defines is a key of exit_statuses
+    let doc = document();
+    let statuses = [
+        involve_cli::EXIT_STOPPED,
+        involve_cli::EXIT_REFUSED,
+        involve_cli::EXIT_USAGE,
+        involve_cli::EXIT_DATA,
+        involve_cli::EXIT_UNAVAILABLE,
+        involve_cli::EXIT_BUG,
+        involve_cli::EXIT_IO,
+        involve_cli::runctl::EXIT_KILLED,
+    ];
+    let defined = consts_of("crates/cli/src/lib.rs", &["i32"]).len()
+        + consts_of("crates/cli/src/runctl.rs", &["i32"]).len();
+    assert_eq!(
+        defined,
+        statuses.len(),
+        "an exit status this test does not know"
+    );
+    for s in statuses.iter().chain(&[0]) {
+        assert!(
+            doc.get("exit_statuses")
+                .unwrap()
+                .get(&s.to_string())
+                .is_some(),
+            "exit status {s} is not a key"
+        );
+    }
+}
+
+#[test]
+fn scene_formats_bounds_are_the_same_numbers() {
+    let doc = document();
+    let bounds = doc.get("scene_bounds").unwrap();
+    let page = std::fs::read_to_string(root().join("docs/scene-format.md")).unwrap();
+    let table = &page[page.find("## Bounds").unwrap()..];
+    let mut n = 0;
+    for row in table
+        .lines()
+        .filter(|l| l.starts_with("| ") && !l.starts_with("| Name"))
+    {
+        let cells: Vec<&str> = row.split(" | ").collect();
+        let name = cells[0].trim_start_matches("| ").trim();
+        let Some(b) = bounds.get(name) else {
+            panic!("docs/scene-format.md's {name} is not in scene_bounds")
+        };
+        // the numbers after `>=` / `>` and `<=` in the bounds' words
+        let words = cells[1];
+        let after = |op: &str| -> f64 {
+            let i = words
+                .find(op)
+                .unwrap_or_else(|| panic!("{name}: no {op} in {words:?}"));
+            words[i + op.len()..]
+                .split_whitespace()
+                .next()
+                .unwrap()
+                .parse()
+                .unwrap()
+        };
+        let inclusive = b.get("low_inclusive") == Some(&Json::Bool(true));
+        let low = if inclusive { after(">= ") } else { after("> ") };
+        assert_eq!(low, num(b.get("low")), "{name}: low");
+        assert_eq!(after("<= "), num(b.get("high")), "{name}: high");
+        n += 1;
+    }
+    let Json::Object(kv) = bounds else { panic!() };
+    assert_eq!(
+        n,
+        kv.len(),
+        "docs/scene-format.md's Bounds table has {n} rows"
+    );
+    println!("docs/scene-format.md: {n} bounds, the same numbers");
+}
+
+#[test]
+fn a_key_once_printed_is_never_renamed_or_dropped() {
+    let p = root().join("tests/limits_keys.txt");
+    let now = involve_cli::limits::keys();
+    let text = std::fs::read_to_string(&p).unwrap_or_default();
+    let have: Vec<&str> = text
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .collect();
+    if std::env::var_os("INVOLVE_WRITE_DOCS").is_some() {
+        // append the new keys, never remove one
+        let mut out = text.clone();
+        if out.is_empty() {
+            out.push_str(
+                "# Every key `involve limits --json` has printed (GOAL.md, rung M.4a): a key, once\n\
+                 # printed, is never renamed or dropped, since others read it.  New keys are\n\
+                 # appended by tools/gen_format_docs.sh; none is ever removed.\n",
+            );
+        }
+        for k in &now {
+            if !have.contains(&k.as_str()) {
+                out.push_str(k);
+                out.push('\n');
+            }
+        }
+        std::fs::write(&p, out).unwrap();
+        return;
+    }
+    for k in &have {
+        assert!(
+            now.iter().any(|n| n == k),
+            "{k} was printed before and is gone (renamed or dropped)"
+        );
+    }
+    for k in &now {
+        assert!(
+            have.contains(&k.as_str()),
+            "{k} is new: run tools/gen_format_docs.sh to add it to {}",
+            p.display()
+        );
+    }
+    println!("{} keys, none renamed or dropped", have.len());
+}

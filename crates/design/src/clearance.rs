@@ -51,10 +51,10 @@ pub const TOUCH_TOL: f64 = 1e-6;
 
 /// Bisection steps for an interval's end: 2^-48 of a span, far below a
 /// micrometre on any span a validated scene can hold.
-const BISECT: usize = 48;
+pub const BISECT: usize = 48;
 
 /// Two intervals closer than this fraction of the span are one run.
-const JOIN: f64 = 1e-12;
+pub const JOIN: f64 = 1e-12;
 
 /// One face's stretch within the threshold: [t0, t1] along the span, its
 /// least distance and where.
