@@ -63,8 +63,8 @@ pub fn check(scene: &Scene, s: &Stroke, found: &mut Findings) {
         let mut rate = vec![0.0; md.nq()];
         let joints = md.tree.at(&rest.q);
         let kin = md.tree.kin(&joints);
-        kin.each_col(sm.b, xb, |i, c| rate[i] += dot(na, c));
-        kin.each_col(sm.a, xb, |i, c| rate[i] -= dot(na, c));
+        kin.each_col(sm.b, xb, &mut |i, c| rate[i] += dot(na, c));
+        kin.each_col(sm.a, xb, &mut |i, c| rate[i] -= dot(na, c));
         let mk = |level, reason: String| {
             Finding::new(level, Class::Stop, region.clone(), reason).body(body_b)
         };

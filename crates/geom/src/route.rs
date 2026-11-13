@@ -557,8 +557,8 @@ impl PointRates for Vec<Frame> {
 }
 
 impl PointRates for crate::chain::Kin<'_> {
-    fn each_vel(&self, b: usize, x: V3, u: V3, f: impl FnMut(usize, f64)) {
-        crate::chain::Kin::each_vel(self, b, x, u, f);
+    fn each_vel(&self, b: usize, x: V3, u: V3, mut f: impl FnMut(usize, f64)) {
+        crate::chain::Kin::each_vel(self, b, x, u, &mut f);
     }
 
     fn jac(&self, b: usize, x: V3, nq: usize) -> [Vec<f64>; 3] {
@@ -587,6 +587,9 @@ impl PointRates for crate::chain::Kin<'_> {
     clippy::cast_precision_loss,
     reason = "counts, indices and whole turns far below 2^53: exact in f64"
 )]
+// one copy, called from the solver, the viewer's lay and the design check's stroke: inlined
+// into each it was three, 26 KB of the binary's size budget (rung M.4b)
+#[inline(never)]
 pub fn cable_geometry<J: PointRates + ?Sized>(
     nodes: &[RouteNode],
     frames: &J,

@@ -494,14 +494,14 @@ impl Solver {
             for b in md.bodies.iter().filter(|b| tree.in_chain(b.i)) {
                 let w = scale(b.mass, md.g);
                 let c = poses[b.i].point(b.com);
-                kin.each_col(b.i, c, |i, col| qe[i] += dot(col, w));
+                kin.each_col(b.i, c, &mut |i, col| qe[i] += dot(col, w));
             }
         }
         for ld in &md.loads {
             if tree.in_chain(ld.body) {
                 let f = ld.at(t);
                 let x = poses[ld.body].point(ld.point);
-                kin.each_col(ld.body, x, |i, col| qe[i] += dot(col, f));
+                kin.each_col(ld.body, x, &mut |i, col| qe[i] += dot(col, f));
                 continue;
             }
             let b = &md.bodies[ld.body];
@@ -579,12 +579,12 @@ impl Solver {
         let tree = &md.tree;
         let kin = tree.kin(joints);
         if tree.in_chain(st.b) {
-            kin.each_col(st.b, xb, |i, c| jg[i] += dot(na, c));
+            kin.each_col(st.b, xb, &mut |i, c| jg[i] += dot(na, c));
         } else if let Some(i) = md.bodies[st.b].dof() {
             jg[i] += dot(na, md.bodies[st.b].frame.jac_col(xb));
         }
         if tree.in_chain(st.a) {
-            kin.each_col(st.a, xb, |i, c| jg[i] -= dot(na, c));
+            kin.each_col(st.a, xb, &mut |i, c| jg[i] -= dot(na, c));
         } else if let Some(i) = md.bodies[st.a].dof() {
             jg[i] -= dot(na, md.bodies[st.a].frame.jac_col(xb));
         }

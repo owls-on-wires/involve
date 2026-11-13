@@ -171,9 +171,13 @@ impl Tree {
             }
             chain.push(c);
         }
-        // parents first: by depth, then by index (a stable order)
-        let mut order: Vec<usize> = (0..n).collect();
-        order.sort_by_key(|&b| (chain[b].len(), b));
+        // parents first: by depth, then by index (a stable order; a loop over the depths, not a
+        // sort, whose code the binary's size budget pays for)
+        let deepest = chain.iter().map(Vec::len).max().unwrap_or(0);
+        let mut order = Vec::with_capacity(n);
+        for d in 1..=deepest {
+            order.extend((0..n).filter(|&b| chain[b].len() == d));
+        }
         let chained = parent.iter().any(Option::is_some);
         Ok(Tree {
             frames,
@@ -342,7 +346,7 @@ impl Kin<'_> {
 
     /// For each coordinate that moves body b's point at world x, `f(its
     /// index, its column)`, from the body itself up its chain.
-    pub fn each_col(&self, b: usize, x: V3, mut f: impl FnMut(usize, V3)) {
+    pub fn each_col(&self, b: usize, x: V3, f: &mut dyn FnMut(usize, V3)) {
         for &a in &self.tree.chain[b] {
             if let Some(i) = self.tree.frames[a].dof {
                 f(i, self.col(a, x));
@@ -357,7 +361,7 @@ impl Kin<'_> {
         clippy::many_single_char_names,
         reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
     )]
-    pub fn each_vel(&self, b: usize, x: V3, u: V3, mut f: impl FnMut(usize, f64)) {
+    pub fn each_vel(&self, b: usize, x: V3, u: V3, f: &mut dyn FnMut(usize, f64)) {
         if !self.tree.chained {
             let fr = &self.tree.frames[b];
             if let Some(i) = fr.dof {
@@ -384,7 +388,7 @@ impl Kin<'_> {
             return self.tree.frames[b].jac(x, nq);
         }
         let mut j = [vec![0.0; nq], vec![0.0; nq], vec![0.0; nq]];
-        self.each_col(b, x, |i, c| {
+        self.each_col(b, x, &mut |i, c| {
             for r in 0..3 {
                 j[r][i] += c[r];
             }
@@ -396,7 +400,7 @@ impl Kin<'_> {
     #[must_use]
     pub fn velocity(&self, b: usize, x: V3, v: &[f64]) -> V3 {
         let mut out = [0.0; 3];
-        self.each_col(b, x, |i, c| out = add(out, scale(v[i], c)));
+        self.each_col(b, x, &mut |i, c| out = add(out, scale(v[i], c)));
         out
     }
 
@@ -538,7 +542,7 @@ mod tests {
             // the shoulder's rate turns every body about y
             assert!((w0[1] - 1.0).abs() < 1e-15 && w0[0] == 0.0 && w0[2] == 0.0);
             let mut u = [0.0; 3];
-            k.each_vel(b, x, [0.0, 0.0, 1.0], |i, v| u[i] += v);
+            k.each_vel(b, x, [0.0, 0.0, 1.0], &mut |i, v| u[i] += v);
             for i in 0..3 {
                 assert!((u[i] - j[2][i]).abs() < 1e-15);
             }
