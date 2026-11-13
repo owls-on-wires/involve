@@ -54,6 +54,46 @@ Test: an e2e that opens and closes every panel, strip and drawer at
 unchanged to the pixel and the float, and the rendered frame unchanged
 outside the panel's own rectangle.
 
+### 1a. The layout, redone like VS Code (owner, 2026-11-13)
+
+The owner: "no vertical text, like 'files' and 'view', that's bad
+practice." Today's collapsed panels are edge strips labelled with
+vertical text; they go. In their place:
+
+- **An activity bar**: a narrow column at the far left with one icon per
+  view - **Files, Bodies, View, Settings** - each with its name as a
+  tooltip and an accessible name. One is active at a time; clicking the
+  active icon closes its column.
+- **A side column** beside the bar, showing the active view: the file
+  tree; the bodies and cables lists (with the read-out); the View
+  panel's contents (section, display, mesh detail, edges, events);
+  the settings. It opens over the 3-D view as an overlay (item 1): the
+  canvas does not move when it opens, closes or changes view.
+- **A header container** across the top holds "Involve" and the
+  version (commit on hover, as now).
+- **The axis triad** moves to the top right of the 3-D view.
+- **The title card** goes to the bottom right. (Read here as the run's
+  card - its name, time and counts, today's info box at the bottom
+  left; the owner to confirm, since "Involve" and the version are in
+  the header.)
+- **Density**: rectangular sections that butt against each other with
+  no gaps or floating rounded cards between them - a docked interface,
+  not panels floating over the scene; tighter rows throughout.
+
+The fixed chrome (header, activity bar, the bottom transport) never
+changes size, so it may take its own space beside the canvas; only the
+side column and transient pieces (tooltips, the read-out, the status
+line) lie over it.
+
+The narrow layout follows the same plan: the activity bar stays (or
+becomes a bottom tab bar at phone width - to be designed), the column
+opens over the view, no vertical text anywhere.
+
+Tests to keep: keyboard reach (the activity bar in the Tab order first,
+its icons operable by Enter and Space, arrows between them), the axe
+pass in both themes, both themes captured, every e2e that drives the
+panels today rewritten to the new places.
+
 ## 2. The physics viewer's minimum list: lines deferred
 
 From N.5's rulings ("N.5 passed"), each judged not needed for v1.1:
