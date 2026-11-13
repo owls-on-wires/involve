@@ -8,6 +8,38 @@ GOAL.md holds the plan and the record of every decision.
 
 ## Unreleased
 
+The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
+
+- **The workbench shell** (rung M.1). The viewer is laid out as VS
+  Code is: a header with "Involve" and the version, an activity bar at
+  the far left (Files, Bodies, View, Settings: outline icons, the active
+  one marked, the View's badged with the run's event count), one side
+  column the window's height showing the active view, the 3-D view, and
+  the player (transport, speed, plot menu, clock, track) along the
+  bottom right of the column. One view at a time; the active icon
+  closes the column. Nothing but the user's own view controls moves the
+  3-D view: the column lies over it, and a view opened, switched,
+  closed or resized by its sash, a section folded, the plot strip, the
+  events' line, the read-out, the status line or a tooltip changes
+  neither the canvas nor the camera (until now each panel opened or
+  folded fitted the model again). The fit to the part of the view the
+  panels leave is made when the user asks for one (Reset view, a
+  standard view, a run opened) and kept. The panels' strips and their
+  names written down the screen are gone; the axis triad is at the
+  view's top right, the run's card at its bottom right. VS Code's
+  density, controls and colour roles in both themes: flat docked
+  rectangles, 1-px borders, ~22 px rows, 13 px type; views in
+  foldable sections (Bodies and Cables; Camera, Section, Display,
+  Events), the file tree with chevrons and indent guides and a
+  "Collapse all", the settings laid out as VS Code's settings editor.
+  The activity bar is the first Tab stop (the arrows between its icons),
+  then the column, the 3-D view, the player; Escape closes the column.
+  In a window under 1000 px the column starts closed and opens over the
+  view above the player; the Files view says "more below" while its
+  tree scrolls on; on a phone's width the player's lists take a row of
+  their own. Muted words on a selected row are lighter (AA contrast).
+  No output byte, golden digest or frozen viewer response moved.
+
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 
 The viewer batch (GOAL.md, rungs N.0-N.7): the viewer made general,

@@ -79,6 +79,11 @@ server walks its roots afresh on each `/api/runs` (`index.rs`,
 cache while its files are unchanged), so the tree's refresh is the same
 request again: no parameter was added, and no answer changed.
 
+Rung M.1 (the workbench shell, 2026-11-13) moved the tree into the side
+column's Files view and gave the view a "collapse all" and a refresh in
+its title (the refresh is this same request); it asks for nothing new,
+and no endpoint or answer changed.
+
 ### The scene summary (`/api/run`)
 
 ```

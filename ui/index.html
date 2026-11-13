@@ -9,7 +9,9 @@
   <body>
     <!-- The icons (rung N.7: the transport's glyph characters drew at a
          different size and weight on every system), drawn with
-         currentColor so each theme's text colour is theirs. -->
+         currentColor so each theme's text colour is theirs; the activity
+         bar's (rung M.1) in outline on a 24-unit grid, drawn here, nothing
+         fetched. -->
     <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
       <defs>
         <symbol id="i-first" viewBox="0 0 16 16"><path d="M3.5 3v10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/><path d="M13 3.6v8.8a.6.6 0 0 1-.92.5L5.6 8.5a.6.6 0 0 1 0-1l6.48-4.4A.6.6 0 0 1 13 3.6Z" fill="currentColor"/></symbol>
@@ -23,126 +25,213 @@
         <symbol id="i-gear" viewBox="0 0 16 16"><path d="M6.9 1.5h2.2l.35 1.75 1.3.54 1.49-.99 1.56 1.56-.99 1.49.54 1.3 1.75.35v2.2l-1.75.35-.54 1.3.99 1.49-1.56 1.56-1.49-.99-1.3.54-.35 1.75H6.9l-.35-1.75-1.3-.54-1.49.99-1.56-1.56.99-1.49-.54-1.3L1.5 9.1V6.9l1.75-.35.54-1.3-.99-1.49 1.56-1.56 1.49.99 1.3-.54Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" fill="none"/><circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.3" fill="none"/></symbol>
         <symbol id="i-close" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/></symbol>
         <symbol id="i-reset" viewBox="0 0 16 16"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/><path d="M3 2.4v3h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+        <symbol id="i-chev-right" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+        <symbol id="i-files" viewBox="0 0 24 24"><path d="M8.5 3.5h7l4 4v11.5a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/><path d="M15.5 3.5v4h4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/><path d="M4.5 7v13.5a1 1 0 0 0 1 1h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></symbol>
+        <symbol id="i-bodies" viewBox="0 0 24 24"><path d="M12 2.8 20 7.3v9.4l-8 4.5-8-4.5V7.3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/><path d="M4 7.3 12 11.8l8-4.5M12 11.8v9.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/></symbol>
+        <symbol id="i-view" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.5" fill="none"/></symbol>
+        <symbol id="i-settings" viewBox="0 0 16 16"><path d="M6.9 1.5h2.2l.35 1.75 1.3.54 1.49-.99 1.56 1.56-.99 1.49.54 1.3 1.75.35v2.2l-1.75.35-.54 1.3.99 1.49-1.56 1.56-1.49-.99-1.3.54-.35 1.75H6.9l-.35-1.75-1.3-.54-1.49.99-1.56-1.56.99-1.49-.54-1.3L1.5 9.1V6.9l1.75-.35.54-1.3-.99-1.49 1.56-1.56 1.49.99 1.3-.54Z" stroke="currentColor" stroke-width="1" stroke-linejoin="round" fill="none"/><circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1" fill="none"/></symbol>
+        <symbol id="i-collapse" viewBox="0 0 16 16"><rect x="4.5" y="4.5" width="9" height="9" rx="1" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M2.5 11V3.5a1 1 0 0 1 1-1H11M6.8 9h4.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" fill="none"/></symbol>
       </defs>
     </svg>
 
-    <!-- The app's name and the server's version (rung N.7: from
-         /api/status, never typed here), the commit in its title; and the
-         settings.  Plain text: clicking the name does nothing. -->
+    <!-- The workbench shell (rung M.1; GOAL.md, items 1 and 1a), laid out
+         as VS Code lays its window: a header across the top, the activity
+         bar down the left, the side column beside it showing one view, the
+         3-D view filling the rest, and the player along the bottom to the
+         right of the column.  style.css places each in the body's grid.
+         The page's order is the Tab order: the activity bar first, then the
+         column, the 3-D view (and what lies over it), the player.
+
+         The header: the app's name and the server's version (rung N.7:
+         from /api/status, never typed here), the commit in its title. -->
     <header id="brand">
       <span class="brand-name">Involve</span>
       <span id="brandVersion" class="brand-version" title="the server's version"></span>
-      <button id="settingsOpen" class="icon-button" aria-label="Settings" title="Settings: theme, typeface, units, the controls' defaults" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg></button>
     </header>
 
-    <section id="settings" class="panel" role="dialog" aria-labelledby="settingsTitle" hidden>
-      <div class="panel-head">
-        <h3 id="settingsTitle">Settings</h3>
-        <button id="settingsReset" title="every setting back to its default">Reset all</button>
-        <button id="settingsClose" class="icon-button" aria-label="Close the settings" title="close (Escape)"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
-      </div>
-      <div id="settingsBody" class="panel-body"></div>
-      <p id="settingsNote" class="hint" hidden>This browser keeps nothing for this page (storage is off): the settings hold until the page is closed.</p>
-      <!-- shown while there is more below (layout.ts, moreBelow; round 5),
-           here and in the Bodies and View panels -->
-      <div class="scroll-more" aria-hidden="true" hidden><svg class="icon"><use href="#i-chevron"/></svg>more below</div>
-    </section>
-
-    <nav id="files" class="panel" aria-label="Files">
-      <div class="files-head">
-        <button id="filesToggle" class="fold" aria-controls="filesBody" aria-expanded="true" aria-label="Files" title="hide the files (to a strip)"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-        <h3>Files</h3>
-        <button id="filesRefresh" title="read the server's list again (the open run stays open)"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span>Refresh</span></button>
-      </div>
-      <div id="filesBody">
-        <input id="treeFilter" type="search" placeholder="Filter" spellcheck="false" aria-label="Filter the files" title="show only the items whose path holds every word typed (Escape clears)" />
-        <div id="tree" aria-label="Runs and scenes"></div>
-        <div id="treeNote" class="hint"></div>
-      </div>
+    <!-- The activity bar: one icon per view, the active one marked by a bar
+         on its left edge; one Tab stop, the arrows between the icons (a
+         toolbar, as VS Code's).  The ids are the panels' buttons' before
+         M.1, so the views keep their names in the tests and the record. -->
+    <nav id="activity" role="toolbar" aria-orientation="vertical" aria-label="Views">
+      <button id="filesToggle" class="act" data-view="files" aria-label="Files" title="Files" aria-pressed="false" aria-controls="column"><svg class="act-icon" aria-hidden="true"><use href="#i-files"/></svg></button>
+      <button id="componentsToggle" class="act" data-view="bodies" aria-label="Bodies" title="Bodies and cables" aria-pressed="false" aria-controls="column"><svg class="act-icon" aria-hidden="true"><use href="#i-bodies"/></svg></button>
+      <button id="controlsToggle" class="act" data-view="controls" aria-label="View" title="View: camera, section, display, events" aria-pressed="false" aria-controls="column"><svg class="act-icon" aria-hidden="true"><use href="#i-view"/></svg><span id="eventBadge" class="badge" aria-hidden="true" hidden></span></button>
+      <span class="act-spacer"></span>
+      <button id="settingsOpen" class="act" data-view="settings" aria-label="Settings" title="Settings: theme, typeface, units, the controls' defaults" aria-pressed="false" aria-controls="column"><svg class="act-icon" aria-hidden="true"><use href="#i-settings"/></svg></button>
     </nav>
 
-    <div id="components" class="panel" role="region" aria-label="Bodies and cables">
-      <div class="panel-head">
-        <button id="componentsToggle" class="fold" aria-controls="componentsBody" aria-expanded="true" aria-label="Bodies and cables" title="hide the bodies and cables (to a strip)"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-        <h3>Bodies</h3>
-      </div>
-      <div id="componentsBody" class="panel-body">
-        <div id="bodyList"></div>
-        <h3 class="sub">Cables</h3>
-        <div id="cableList"></div>
-      </div>
-      <div class="scroll-more" aria-hidden="true" hidden><svg class="icon"><use href="#i-chevron"/></svg>more below</div>
-    </div>
+    <!-- The side column: the active view, over the 3-D view (item 1: it
+         moves nothing under it).  Each view a pane: its title in small
+         capitals with its actions, then its contents, which scroll.  The
+         sash on its right edge sets its width (as VS Code's). -->
+    <aside id="column" aria-label="Side column" hidden>
+      <section id="paneFiles" class="pane" aria-labelledby="filesTitle" hidden>
+        <div class="pane-title">
+          <h2 id="filesTitle">Files</h2>
+          <div class="pane-actions">
+            <button id="filesCollapse" class="action" aria-label="Collapse all folders" title="Collapse all folders"><svg class="icon" aria-hidden="true"><use href="#i-collapse"/></svg></button>
+            <button id="filesRefresh" class="action" aria-label="Refresh" title="Refresh: read the server's list again (the open run stays open)"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+          </div>
+        </div>
+        <nav id="files" aria-label="Files">
+          <div id="filesBody">
+            <div class="pane-tools"><input id="treeFilter" type="search" placeholder="Filter" spellcheck="false" aria-label="Filter the files" title="show only the items whose path holds every word typed (Escape clears)" /></div>
+            <div id="tree" aria-label="Runs and scenes"></div>
+            <div id="treeNote" class="hint"></div>
+          </div>
+          <!-- shown while there is more below (layout.ts, moreBelow; round 5,
+               and for the files since M.1: walk 6 found none at 360 px) -->
+          <div class="scroll-more" aria-hidden="true" hidden><svg class="icon"><use href="#i-chevron"/></svg>more below</div>
+        </nav>
+      </section>
 
-    <div id="controls" class="panel" role="region" aria-label="View controls">
-      <div class="panel-head">
-        <button id="controlsToggle" class="fold" aria-controls="controlsBody" aria-expanded="true" aria-label="View controls" title="hide the view controls (to a strip)"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-        <h3>View</h3>
-      </div>
-      <div id="controlsBody" class="panel-body">
-      <div class="row">
-        <label for="clipMode">Section</label>
-        <select id="clipMode" title="a plane that cuts the bodies away on one side">
-          <option value="off">off</option>
-          <option value="contains" title="a plane containing the axis: the cut runs along it">along an axis</option>
-          <option value="normal" title="a plane normal to the axis: the cut runs across it">across an axis</option>
-        </select>
-      </div>
-      <div class="row clipOnly"><label for="clipRef">axis</label><select id="clipRef" title="what places the plane: a world axis, a body's joint axis (the plane through the body's own axis line), or the view direction when chosen"></select></div>
-      <div class="clipOnly hint" id="clipName"></div>
-      <div class="clipOnly hint" id="clipDefault"></div>
-      <div class="row clipOnly" id="clipViewRow"><button id="clipView" title="take the camera's direction now as the axis">Take the view direction again</button></div>
-      <div class="row clipOnly" id="clipAngleRow"><label for="clipAngle">turn</label><input id="clipAngle" type="range" min="0" max="180" step="1" value="0" title="the plane turned about the axis; 0 holds the body's own x (world x for a world axis)" /><span id="clipAngleVal" class="val"></span></div>
-      <div class="row clipOnly"><label for="clipOffset">move</label><input id="clipOffset" type="range" min="-1" max="1" step="any" value="0" title="along the plane's normal, over what is visible through the run" /><input id="clipOffsetMm" type="number" step="any" value="0" aria-label="Offset" title="the offset: type an exact one" /><span id="clipOffsetUnit" class="unit">mm</span></div>
-      <div class="row clipOnly checks">
-        <label id="clipCarriedLabel" title="the plane follows the reference body each frame (otherwise it stays where the run's start put it)"><input id="clipCarried" type="checkbox" /> carried by the body</label>
-        <label title="keep the other half"><input id="clipFlip" type="checkbox" /> flip</label>
-        <label title="cut the cables as well as the bodies"><input id="clipCords" type="checkbox" /> cut cables</label>
-      </div>
-      <div class="row"><label for="thickness">cable width</label><input id="thickness" aria-describedby="thicknessVal" title="the cables drawn wider: from their true size, never under a few pixels on screen" type="range" min="1" max="8" step="0.5" value="1" /><span id="thicknessVal" class="val"></span></div>
-      <div class="row"><label for="detail">mesh detail</label><select id="detail" title="how many faces each body is drawn with (the server simplifies the meshes)"></select></div>
-      <label class="row check-row"><input id="edges" type="checkbox" checked /> edges</label>
-      <button id="home" title="the model fitted into the view, from the front corner">Reset view</button>
-      <div class="row views" role="group" aria-label="Standard views">
-        <button id="viewX" title="look along -X of the world (the camera on the +X side), the model fitted into the view">along -X</button>
-        <button id="viewY" title="look along -Y of the world (the camera on the +Y side), the model fitted into the view">along -Y</button>
-        <button id="viewZ" title="look along -Z of the world (the camera on the +Z side), the model fitted into the view">along -Z</button>
-      </div>
-      <div id="legend"></div>
-      <div id="gridNote" class="hint"></div>
-      <div id="eventsBox"><h3 class="sub">Events <span id="eventCount"></span></h3><div id="eventList"></div></div>
-      </div>
-      <div class="scroll-more" aria-hidden="true" hidden><svg class="icon"><use href="#i-chevron"/></svg>more below</div>
-    </div>
+      <section id="paneBodies" class="pane" aria-labelledby="componentsTitle" hidden>
+        <div class="pane-title"><h2 id="componentsTitle">Bodies and cables</h2></div>
+        <div id="components" class="pane-scroll" role="region" aria-label="Bodies and cables">
+          <div id="componentsBody">
+            <div class="section">
+              <h3 class="section-title"><button id="secBodies" class="section-head" aria-expanded="true" aria-controls="bodyList"><svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Bodies</span><span id="bodyCount" class="section-count"></span></button></h3>
+              <div id="bodyList" class="section-body"></div>
+            </div>
+            <div class="section">
+              <h3 class="section-title"><button id="secCables" class="section-head" aria-expanded="true" aria-controls="cableList"><svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Cables</span><span id="cableCount" class="section-count"></span></button></h3>
+              <div id="cableList" class="section-body"></div>
+            </div>
+          </div>
+          <div class="scroll-more" aria-hidden="true" hidden><svg class="icon"><use href="#i-chevron"/></svg>more below</div>
+        </div>
+      </section>
 
-    <!-- The 3-D view, here in the page's order (its place on screen is
-         style.css's): the Tab order is the page's, and runs as the eye
-         does, the settings and the files at the top left, the Bodies and
-         View panels, then the view, its read-out and the timeline (the
-         closing walk-through, round 3, item 3: with the view first in the
-         page the settings and the files came after the timeline). -->
+      <section id="paneView" class="pane" aria-labelledby="controlsTitle" hidden>
+        <div class="pane-title"><h2 id="controlsTitle">View</h2></div>
+        <div id="controls" class="pane-scroll" role="region" aria-label="View controls">
+          <div id="controlsBody">
+            <div class="section">
+              <h3 class="section-title"><button id="secCamera" class="section-head" aria-expanded="true" aria-controls="cameraBody"><svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Camera</span></button></h3>
+              <div id="cameraBody" class="section-body">
+                <button id="home" class="wide" title="the model fitted into the view, from the front corner">Reset view</button>
+                <div class="row views" role="group" aria-label="Standard views">
+                  <button id="viewX" title="look along -X of the world (the camera on the +X side), the model fitted into the view">along -X</button>
+                  <button id="viewY" title="look along -Y of the world (the camera on the +Y side), the model fitted into the view">along -Y</button>
+                  <button id="viewZ" title="look along -Z of the world (the camera on the +Z side), the model fitted into the view">along -Z</button>
+                </div>
+              </div>
+            </div>
+            <div class="section">
+              <h3 class="section-title"><button id="secSection" class="section-head" aria-expanded="true" aria-controls="sectionBody"><svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Section</span></button></h3>
+              <div id="sectionBody" class="section-body">
+                <div class="row">
+                  <label for="clipMode">Section</label>
+                  <select id="clipMode" title="a plane that cuts the bodies away on one side">
+                    <option value="off">off</option>
+                    <option value="contains" title="a plane containing the axis: the cut runs along it">along an axis</option>
+                    <option value="normal" title="a plane normal to the axis: the cut runs across it">across an axis</option>
+                  </select>
+                </div>
+                <div class="row clipOnly"><label for="clipRef">axis</label><select id="clipRef" title="what places the plane: a world axis, a body's joint axis (the plane through the body's own axis line), or the view direction when chosen"></select></div>
+                <div class="clipOnly hint" id="clipName"></div>
+                <div class="clipOnly hint" id="clipDefault"></div>
+                <div class="row clipOnly" id="clipViewRow"><button id="clipView" class="wide" title="take the camera's direction now as the axis">Take the view direction again</button></div>
+                <div class="row clipOnly" id="clipAngleRow"><label for="clipAngle">turn</label><input id="clipAngle" type="range" min="0" max="180" step="1" value="0" title="the plane turned about the axis; 0 holds the body's own x (world x for a world axis)" /><span id="clipAngleVal" class="val"></span></div>
+                <div class="row clipOnly"><label for="clipOffset">move</label><input id="clipOffset" type="range" min="-1" max="1" step="any" value="0" title="along the plane's normal, over what is visible through the run" /><input id="clipOffsetMm" type="number" step="any" value="0" aria-label="Offset" title="the offset: type an exact one" /><span id="clipOffsetUnit" class="unit">mm</span></div>
+                <div class="row clipOnly checks">
+                  <label id="clipCarriedLabel" title="the plane follows the reference body each frame (otherwise it stays where the run's start put it)"><input id="clipCarried" type="checkbox" /> carried by the body</label>
+                  <label title="keep the other half"><input id="clipFlip" type="checkbox" /> flip</label>
+                  <label title="cut the cables as well as the bodies"><input id="clipCords" type="checkbox" /> cut cables</label>
+                </div>
+              </div>
+            </div>
+            <div class="section">
+              <h3 class="section-title"><button id="secDisplay" class="section-head" aria-expanded="true" aria-controls="displayBody"><svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Display</span></button></h3>
+              <div id="displayBody" class="section-body">
+                <div class="row"><label for="thickness">cable width</label><input id="thickness" aria-describedby="thicknessVal" title="the cables drawn wider: from their true size, never under a few pixels on screen" type="range" min="1" max="8" step="0.5" value="1" /><span id="thicknessVal" class="val"></span></div>
+                <div class="row"><label for="detail">mesh detail</label><select id="detail" title="how many faces each body is drawn with (the server simplifies the meshes)"></select></div>
+                <label class="row check-row"><input id="edges" type="checkbox" checked /> edges</label>
+                <div id="legend"></div>
+                <div id="gridNote" class="hint"></div>
+              </div>
+            </div>
+            <div class="section" id="eventsBox">
+              <h3 class="section-title"><button id="secEvents" class="section-head" aria-expanded="true" aria-controls="eventList"><svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Events</span> <span id="eventCount" class="section-count"></span></button></h3>
+              <div id="eventList" class="section-body"></div>
+            </div>
+          </div>
+          <div class="scroll-more" aria-hidden="true" hidden><svg class="icon"><use href="#i-chevron"/></svg>more below</div>
+        </div>
+      </section>
+
+      <!-- The settings as VS Code's settings editor lays a setting: its
+           title, what it does, its control, and a reset beside the title. -->
+      <section id="paneSettings" class="pane" aria-labelledby="settingsTitle" hidden>
+        <div class="pane-title">
+          <h2 id="settingsTitle">Settings</h2>
+          <div class="pane-actions">
+            <button id="settingsReset" class="action" aria-label="Reset all settings" title="Reset all: every setting back to its default"><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg></button>
+          </div>
+        </div>
+        <div id="settings" class="pane-scroll" role="region" aria-label="Settings">
+          <div id="settingsBody"></div>
+          <p id="settingsNote" class="hint" hidden>This browser keeps nothing for this page (storage is off): the settings hold until the page is closed.</p>
+          <div class="scroll-more" aria-hidden="true" hidden><svg class="icon"><use href="#i-chevron"/></svg>more below</div>
+        </div>
+      </section>
+      <div id="sash" aria-hidden="true" title="drag to set the column's width (double-click: the default)"></div>
+    </aside>
+
+    <!-- The 3-D view: its box is the grid's, never a panel's (item 1). -->
     <div id="view"></div>
 
-    <div id="info" class="panel">
-      <div id="infoText"></div>
-      <div id="readout" hidden>
-        <div class="readout-head"><strong id="readoutTitle"></strong><button id="readoutClear" class="icon-button" title="clear the selection" aria-label="clear the selected body"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
-        <div id="readoutLines"></div>
+    <!-- What lies over the view, right of the column: the axis triad at the
+         top right, the status line at the top, the error page in the
+         middle, and docked at the bottom the run's card (its name, time
+         and counts; the chosen body's read-out), the plot strip and the
+         events' line.  None of them sizes the view. -->
+    <div id="hud">
+      <svg id="triad" aria-hidden="true" width="88" height="88" viewBox="-44 -44 88 88"></svg>
+      <div id="status" role="status" hidden><span id="statusText"></span><div id="progress" hidden><div id="progressBar"></div></div></div>
+      <div id="runError" role="alert" hidden>
+        <h2>This run cannot be shown</h2>
+        <p class="file" id="runErrorRun"></p>
+        <pre id="runErrorDetail"></pre>
+        <p class="hint" id="runErrorHint"></p>
+        <button id="runErrorRetry">Try again</button>
       </div>
-      <div id="readoutHint" class="hint">Click a body, or its name in the list, to read its joint.</div>
-    </div>
-    <svg id="triad" aria-hidden="true" width="88" height="88" viewBox="-44 -44 88 88"></svg>
-    <div id="status" class="panel" role="status" hidden><span id="statusText"></span><div id="progress" hidden><div id="progressBar"></div></div></div>
-    <div id="runError" class="panel" role="alert" hidden>
-      <h2>This run cannot be shown</h2>
-      <p class="file" id="runErrorRun"></p>
-      <pre id="runErrorDetail"></pre>
-      <p class="hint" id="runErrorHint"></p>
-      <button id="runErrorRetry">Try again</button>
+      <div id="dock">
+        <div id="info">
+          <div id="infoText"></div>
+          <div id="readout" hidden>
+            <div class="readout-head"><strong id="readoutTitle"></strong><button id="readoutClear" class="icon-button" title="clear the selection" aria-label="clear the selected body"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+            <div id="readoutLines"></div>
+          </div>
+          <div id="readoutHint" class="hint">Click a body, or its name in the list, to read its joint.</div>
+        </div>
+        <div id="plot" hidden>
+          <div id="plotStrip" title="the quantity over the run: point to read a value, click or drag to go to that frame">
+            <svg id="plotSvg" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+              <line id="plotLimit" x1="0" x2="1000" vector-effect="non-scaling-stroke" visibility="hidden"></line>
+              <path id="plotLine" vector-effect="non-scaling-stroke"></path>
+              <line id="plotCursor" y1="0" y2="100" vector-effect="non-scaling-stroke" visibility="hidden"></line>
+              <line id="plotHead" y1="0" y2="100" vector-effect="non-scaling-stroke"></line>
+            </svg>
+            <span id="plotHi" class="plot-label"></span><span id="plotLo" class="plot-label"></span><span id="plotLimitLabel" class="plot-label" hidden></span>
+          </div>
+          <div id="plotValue" aria-live="polite"></div>
+        </div>
+        <!-- The events' line (the closing walk-through, round 5): held while
+             the run has events, the hint until one is chosen. -->
+        <div id="eventLine" hidden>
+          <div id="eventHint"></div>
+          <div id="eventNote" aria-live="polite" hidden></div>
+        </div>
+      </div>
     </div>
     <div id="tooltip" hidden></div>
 
-    <div id="timeline" class="panel">
+    <!-- The player: the transport, the speed, the plot's menu, the clock and
+         the track, at a height of its own that nothing changes (item 1a:
+         the fixed chrome never changes size). -->
+    <div id="timeline">
       <div class="buttons">
         <div class="transport" role="group" aria-label="Playback">
           <button id="first" aria-label="First frame" title="first frame (Home)"><svg class="icon" aria-hidden="true"><use href="#i-first"/></svg></button>
@@ -152,7 +241,7 @@
           <button id="last" aria-label="Last frame" title="last frame (End)"><svg class="icon" aria-hidden="true"><use href="#i-last"/></svg></button>
         </div>
         <select id="speed" title="playback speed" aria-label="Playback speed"></select>
-        <select id="plotQuantity" title="plot one quantity over the run, under the timeline" aria-label="Plot a quantity over the run"></select>
+        <select id="plotQuantity" title="plot one quantity over the run, over the timeline" aria-label="Plot a quantity over the run"></select>
         <span id="clock" class="num"></span>
       </div>
       <!-- A slider the keyboard reaches (the closing walk-through, round 2,
@@ -163,25 +252,6 @@
         <div id="eventMarks"></div>
         <div id="wanthead" hidden></div>
         <div id="playhead"></div>
-      </div>
-      <div id="plot" hidden>
-        <div id="plotStrip" title="the quantity over the run: point to read a value, click or drag to go to that frame">
-          <svg id="plotSvg" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-            <line id="plotLimit" x1="0" x2="1000" vector-effect="non-scaling-stroke" visibility="hidden"></line>
-            <path id="plotLine" vector-effect="non-scaling-stroke"></path>
-            <line id="plotCursor" y1="0" y2="100" vector-effect="non-scaling-stroke" visibility="hidden"></line>
-            <line id="plotHead" y1="0" y2="100" vector-effect="non-scaling-stroke"></line>
-          </svg>
-          <span id="plotHi" class="plot-label"></span><span id="plotLo" class="plot-label"></span><span id="plotLimitLabel" class="plot-label" hidden></span>
-        </div>
-        <div id="plotValue" aria-live="polite"></div>
-      </div>
-      <!-- The events' line (the closing walk-through, round 5): held while
-           the run has events, so choosing one does not grow the bar and
-           move the panels above it; the hint until one is chosen. -->
-      <div id="eventLine" hidden>
-        <div id="eventHint"></div>
-        <div id="eventNote" aria-live="polite" hidden></div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

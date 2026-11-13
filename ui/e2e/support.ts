@@ -280,3 +280,18 @@ export async function shoot(page: import("@playwright/test").Page, file: string)
   await frames();
   return first;
 }
+
+/** The workbench shell's views (rung M.1), by the test hook's names, and
+ *  each one's icon on the activity bar. */
+export const VIEW_ICON = { files: "#filesToggle", bodies: "#componentsToggle", controls: "#controlsToggle", settings: "#settingsOpen" } as const;
+
+/** A view shown in the side column, as a person shows it: its icon on the
+ *  activity bar clicked (tapped, with `tap`), unless it is shown already
+ *  (a page opens on the view its browser left: pressing its icon then
+ *  would close it). */
+export async function showView(page: import("@playwright/test").Page, id: keyof typeof VIEW_ICON, tap = false): Promise<void> {
+  const shown = await page.evaluate((v) => (window as any).__involve.layout().panels[v] === true, id);
+  if (shown) return;
+  if (tap) await page.tap(VIEW_ICON[id]);
+  else await page.click(VIEW_ICON[id]);
+}

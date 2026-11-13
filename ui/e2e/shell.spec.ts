@@ -1,0 +1,485 @@
+// The workbench shell (GOAL.md, rung M.1; the work list's items 1 and 1a):
+// the owner's rule that nothing but the user's own view controls moves the
+// 3-D view, and that no text is written down the screen.
+//
+// 1. The no-shift test (item 1's): at 1400 x 860, 1000 x 700 and 360 x 740,
+//    in both themes, every view of the activity bar opened, switched and
+//    closed, every section of every view folded and unfolded, the column's
+//    sash dragged, the plot strip shown and gone, an event chosen (its
+//    line), a body chosen (the read-out) and let go, the status line and the
+//    tooltip shown: after each, the canvas's size, the camera's pose and
+//    projection to the float, and the picture itself to the pixel, are as
+//    they were.  The picture is the canvas's own pixels, under every panel:
+//    a panel that lies over the view changes none of them.  (A body chosen
+//    or hovered is marked in the picture by design: there the canvas and
+//    the camera are held, not the pixels.)
+// 2. No vertical text: in every view, every element holding text reads
+//    horizontal - its writing-mode, and no rotation in its transform or any
+//    of its ancestors'.
+//
+// 3. The home view in a served folder at 1000 x 700 (round 4: the capstan's
+//    weights lay under the info panel): fitted into what the open column
+//    and the run's card leave, and left there when the column closes.
+// 4. The activity bar first in the Tab order, its icons operated by Enter
+//    and Space, the arrows between them; then the column, the 3-D view,
+//    the player.
+//
+// The root holds the shipped faults example (its events), the relay and
+// the capstan fixtures, each run by the suite into a folder of its own, so
+// the Files view has a tree.  Screenshots go to out/e2e/shell/ and are
+// looked at.
+import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
+
+const SHOTS = path.join(OUT, "shell");
+const EXAMPLES = path.join(REPO, "examples");
+const FIX = path.join(REPO, "ui", "e2e", "fixtures");
+const FAULTS = "0/faults/faults.isim";
+const RELAY = "0/relay/relay.isim";
+const CAPSTAN = "0/capstan/capstan.isim";
+
+let server: Server;
+let tmp: string;
+
+test.describe.configure({ mode: "serial" });
+
+test.beforeAll(async () => {
+  test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}`);
+  test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-"));
+  for (const [n, from] of [["faults", EXAMPLES], ["relay", FIX], ["capstan", FIX]] as const) {
+    const dir = path.join(tmp, n);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(path.join(from, `${n}.iscene`), path.join(dir, `${n}.iscene`));
+    try {
+      execFileSync(BINARY, ["run", path.join(dir, `${n}.iscene`)], { stdio: "ignore" });
+    } catch {
+      // a run whose monitors fired exits non-zero and still writes its .isim
+    }
+    expect(fs.existsSync(path.join(dir, `${n}.isim`)), `${n}.isim written`).toBe(true);
+  }
+  server = await startServer([tmp]);
+  fs.mkdirSync(SHOTS, { recursive: true });
+});
+
+test.afterAll(async () => {
+  await server?.stop();
+  if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+class Page {
+  ctx!: BrowserContext;
+  page!: PwPage;
+  errors: string[] = [];
+  static async make(browser: Browser, opts: BrowserContextOptions = {}): Promise<Page> {
+    const p = new Page();
+    p.ctx = await browser.newContext({ viewport: { width: 1400, height: 860 }, ...opts });
+    p.page = await p.ctx.newPage();
+    p.page.on("console", (m) => {
+      if (m.type() === "error") p.errors.push(m.text());
+    });
+    p.page.on("pageerror", (e) => p.errors.push(String(e)));
+    return p;
+  }
+  async open(id: string, frame = 0): Promise<any> {
+    await this.page.goto(`${server.url}?run=${encodeURIComponent(id)}&frame=${frame}`);
+    await this.page.waitForFunction(
+      "(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()",
+      undefined,
+      { timeout: 300_000 },
+    );
+    await this.page.waitForTimeout(350);
+    const s = await this.state();
+    expect(s.error).toBeNull();
+    return s;
+  }
+  state(): Promise<any> {
+    return this.page.evaluate("window.__involve.state()");
+  }
+  ev<T = any>(js: string): Promise<T> {
+    return this.page.evaluate(js) as Promise<T>;
+  }
+  frames(): Promise<void> {
+    return this.page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+  }
+  shot(name: string): Promise<Buffer> {
+    return shoot(this.page, path.join(SHOTS, `${name}.png`));
+  }
+  close(): Promise<void> {
+    return this.ctx.close();
+  }
+}
+
+/** What must not move: the canvas (its drawing buffer and its box on the
+ *  page), the camera (pose and projection, the view offset in it), and the
+ *  picture's pixels (FNV-1a over the canvas's RGBA, read through a 2-D
+ *  canvas: the WebGL buffer is preserved, viewer.ts). */
+interface Still {
+  canvas: number[];
+  camera: number[];
+  pixels: string;
+}
+
+async function still(p: Page): Promise<Still> {
+  // a layout change lands in the next frames: two of them, and the
+  // camera's damping given time to rest (nothing moved it, so nothing to
+  // damp; the wait is so a fault that does move it is seen)
+  await p.frames();
+  await p.page.waitForTimeout(120);
+  await p.frames();
+  return p.ev<Still>(`(() => {
+    const c = document.querySelector("#view canvas");
+    const r = c.getBoundingClientRect();
+    const v = window.__involve.viewer;
+    const cam = v.camera;
+    cam.updateMatrixWorld();
+    const o = document.createElement("canvas");
+    o.width = c.width; o.height = c.height;
+    const g = o.getContext("2d");
+    g.drawImage(c, 0, 0);
+    const d = g.getImageData(0, 0, o.width, o.height).data;
+    let h = 0x811c9dc5;
+    for (let i = 0; i < d.length; i++) { h ^= d[i]; h = Math.imul(h, 0x01000193) >>> 0; }
+    return {
+      canvas: [c.width, c.height, r.left, r.top, r.width, r.height],
+      camera: [...cam.position.toArray(), ...v.controls.target.toArray(), ...cam.quaternion.toArray(), ...cam.projectionMatrix.elements, cam.zoom, cam.fov],
+      pixels: h.toString(16) + ":" + d.length,
+    };
+  })()`);
+}
+
+function same(label: string, a: Still, b: Still, pixels = true): void {
+  expect(b.canvas, `${label}: the canvas`).toEqual(a.canvas);
+  expect(b.camera, `${label}: the camera`).toEqual(a.camera);
+  if (pixels) expect(b.pixels, `${label}: the picture`).toBe(a.pixels);
+}
+
+/** The activity bar's views, as the test hook names them. */
+const VIEWS = ["files", "bodies", "controls", "settings"] as const;
+
+/** Every foldable section header in the open column (the shell's), by a
+ *  selector the page can click; none in an app without them. */
+async function sectionHeads(p: Page): Promise<string[]> {
+  return p.ev<string[]>(`[...document.querySelectorAll("#column .pane:not([hidden]) .section-head")].filter((e) => e.offsetParent !== null).map((e) => "#" + e.id)`);
+}
+
+/** Every element showing text (a text node of its own that is not blank),
+ *  with its writing-mode not horizontal or a rotation in its transform or
+ *  an ancestor's: a description of each, empty when all read across. */
+async function verticalText(p: Page): Promise<string[]> {
+  return p.ev<string[]>(`(() => {
+    const out = [];
+    const rot = (m) => {
+      if (!m || m === "none") return 0;
+      const v = /matrix\\(([^)]+)\\)/.exec(m) || /matrix3d\\(([^)]+)\\)/.exec(m);
+      if (!v) return 0;
+      const n = v[1].split(",").map(Number);
+      return Math.atan2(n[1], n[0]);
+    };
+    for (const e of document.querySelectorAll("body *")) {
+      if (!(e instanceof HTMLElement) && !(e instanceof SVGTextElement)) continue;
+      const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== "");
+      if (!own) continue;
+      const r = e.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const cs = getComputedStyle(e);
+      if (cs.visibility === "hidden") continue;
+      if (cs.writingMode !== "horizontal-tb") { out.push((e.id || String(e.className) || e.tagName) + ": writing-mode " + cs.writingMode); continue; }
+      let a = 0;
+      for (let x = e; x && x !== document.documentElement; x = x.parentElement) a += rot(getComputedStyle(x).transform);
+      if (Math.abs(a) > 1e-3) out.push((e.id || String(e.className) || e.tagName) + ": turned " + (a * 180 / Math.PI).toFixed(1) + " deg");
+    }
+    return out;
+  })()`);
+}
+
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still while the panels change, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      test.setTimeout(600_000);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        await p.open(FAULTS, 0);
+        await p.page.waitForFunction("document.querySelectorAll('#eventList .event-item').length > 0", undefined, { timeout: 60_000 });
+        // every view closed to start from (whatever the page opened with)
+        for (const id of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[id]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(id)})`);
+        }
+        const base = await still(p);
+        const label = `${w} x ${h} ${scheme}`;
+        await p.shot(`noshift_${w}_${scheme}_closed`);
+        const vertical: string[] = [];
+        // each view opened, its sections folded and unfolded, switched to
+        // the next, and closed
+        for (const id of VIEWS) {
+          await p.ev(`window.__involve.togglePanel(${JSON.stringify(id)})`);
+          same(`${label}: ${id} opened`, base, await still(p));
+          vertical.push(...(await verticalText(p)).map((x) => `${id}: ${x}`));
+          await p.shot(`noshift_${w}_${scheme}_${id}`);
+          for (const head of await sectionHeads(p)) {
+            await p.page.click(head);
+            same(`${label}: ${id} ${head} folded`, base, await still(p));
+            await p.page.click(head);
+            same(`${label}: ${id} ${head} unfolded`, base, await still(p));
+          }
+        }
+        for (const id of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[id]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(id)})`);
+          same(`${label}: ${id} closed`, base, await still(p));
+        }
+        // the column's sash dragged wider and back (the shell's only)
+        await p.ev(`window.__involve.togglePanel("files")`);
+        const sash = await p.page.locator("#sash").boundingBox().catch(() => null);
+        if (sash && sash.width > 0) {
+          await p.page.mouse.move(sash.x + sash.width / 2, sash.y + sash.height / 2);
+          await p.page.mouse.down();
+          await p.page.mouse.move(sash.x + 80, sash.y + sash.height / 2, { steps: 4 });
+          await p.page.mouse.up();
+          same(`${label}: the sash dragged`, base, await still(p));
+          await p.page.dblclick("#sash");
+          same(`${label}: the sash reset`, base, await still(p));
+        }
+        await p.ev(`window.__involve.togglePanel("files")`);
+        same(`${label}: files closed again`, base, await still(p));
+        // the plot strip shown and gone
+        const q = await p.ev<string>("[...document.querySelector('#plotQuantity').options].find((o) => o.value)?.value ?? ''");
+        expect(q, "a quantity to plot").not.toBe("");
+        await p.page.selectOption("#plotQuantity", q);
+        same(`${label}: the plot shown`, base, await still(p));
+        await p.shot(`noshift_${w}_${scheme}_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot gone`, base, await still(p));
+        // the status line shown and gone (the files' refresh failing)
+        await p.page.route("**/api/runs*", (r) => r.abort("connectionrefused"));
+        await p.ev("window.__involve.refreshTree()");
+        await p.page.waitForFunction("!document.getElementById('status').hidden");
+        same(`${label}: the status line shown`, base, await still(p));
+        await p.page.unroute("**/api/runs*");
+        await p.ev("window.__involve.status(null)");
+        same(`${label}: the status line gone`, base, await still(p));
+        // an event chosen: the frame changes (the user asked), so the
+        // picture is taken again after it; then its line, kept while the
+        // run has events, and the note in it, change nothing more
+        await p.ev("window.__involve.seek(5)");
+        await p.page.waitForFunction("window.__involve.state().frame === 5");
+        const at5 = await still(p);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        const ev = p.page.locator("#eventList .event-item").first();
+        await ev.scrollIntoViewIfNeeded();
+        await ev.click();
+        await p.page.waitForFunction("!document.getElementById('eventNote').hidden");
+        const atEvent = await still(p);
+        same(`${label}: an event chosen (the canvas)`, at5, atEvent, false);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: the View closed with an event chosen`, atEvent, await still(p));
+        await p.shot(`noshift_${w}_${scheme}_event`);
+        // a body chosen and let go: the read-out over the view (the body
+        // is marked in the picture by design: canvas and camera held)
+        await p.ev("window.__involve.select(1)");
+        await p.page.waitForFunction("!document.getElementById('readout').hidden");
+        same(`${label}: a body chosen`, atEvent, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_readout`);
+        await p.ev("window.__involve.select(null)");
+        same(`${label}: the body let go`, atEvent, await still(p));
+        // the tooltip: over a cord's point (canvas and camera held; a body
+        // under the pointer is marked)
+        const pt = await p.ev<{ x: number; y: number } | null>("window.__involve.cablePoint(0, 1)");
+        if (pt) {
+          await p.page.mouse.move(pt.x, pt.y);
+          await p.page.waitForTimeout(150);
+          same(`${label}: the pointer on a cord`, atEvent, await still(p), false);
+          await p.page.mouse.move(2, h - 2);
+        }
+        expect(vertical, "text written down the screen").toEqual([]);
+        // the refresh refused above, by the test's own routing
+        expect(p.errors.filter((e) => !e.includes("ERR_CONNECTION_REFUSED"))).toEqual([]);
+      } finally {
+        await p.close();
+      }
+    });
+  }
+}
+
+test("no vertical text in any view at 360, 1000 and 1400 px, every section open", async ({ browser }) => {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    try {
+      await p.open(RELAY, 100);
+      // the check finds what it looks for: a word written down the screen
+      // (the strips' writing-mode before M.1) and one turned a quarter
+      if (w === 1400) {
+        await p.ev(`(() => {
+          const a = document.createElement("span"); a.id = "probeMode"; a.textContent = "Files"; a.style.cssText = "position:fixed;left:200px;top:200px;writing-mode:vertical-rl";
+          const b = document.createElement("div"); b.id = "probeTurn"; b.style.cssText = "position:fixed;left:300px;top:200px;transform:rotate(90deg)";
+          const c = document.createElement("span"); c.textContent = "View"; b.append(c);
+          document.body.append(a, b);
+        })()`);
+        const probe = await verticalText(p);
+        expect(probe.some((x) => x.startsWith("probeMode: writing-mode vertical-rl")), probe.join("; ")).toBe(true);
+        expect(probe.some((x) => x.includes("turned 90.0 deg")), probe.join("; ")).toBe(true);
+        await p.ev(`document.getElementById("probeMode").remove(); document.getElementById("probeTurn").remove()`);
+      }
+      const found: string[] = (await verticalText(p)).map((x) => `closed: ${x}`);
+      for (const id of VIEWS) {
+        const lay = await p.ev<any>("window.__involve.layout()");
+        if (!lay.panels[id]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(id)})`);
+        await p.frames();
+        found.push(...(await verticalText(p)).map((x) => `${w} px ${id}: ${x}`));
+      }
+      expect(found).toEqual([]);
+      expect(p.errors).toEqual([]);
+    } finally {
+      await p.close();
+    }
+  }
+});
+
+/** Every body's mesh box at its pose, in page pixels (the corners). */
+async function meshCorners(p: Page): Promise<{ x: number; y: number }[]> {
+  return p.page.evaluate(() => {
+    const inv = (window as any).__involve;
+    const out: { x: number; y: number }[] = [];
+    for (const b of inv.viewer.bodies) {
+      if (!b.mesh || !b.object.visible) continue;
+      b.mesh.geometry.computeBoundingBox();
+      const bb = b.mesh.geometry.boundingBox;
+      b.object.updateMatrixWorld(true);
+      const wm = inv.viewer.world.matrixWorld.clone().invert();
+      for (let k = 0; k < 8; k++) {
+        const v = bb.min.clone();
+        if (k & 1) v.x = bb.max.x;
+        if (k & 2) v.y = bb.max.y;
+        if (k & 4) v.z = bb.max.z;
+        v.applyMatrix4(b.mesh.matrixWorld).applyMatrix4(wm);
+        out.push(inv.toClient(v.x, v.y, v.z));
+      }
+    }
+    return out;
+  });
+}
+
+test("the home view in a served folder at 1000 x 700: the model clear of the column and the card, and left there", async ({ browser }) => {
+  const p = await Page.make(browser, { viewport: { width: 1000, height: 700 } });
+  try {
+    await p.open(CAPSTAN, 0);
+    const lay = await p.ev<any>("window.__involve.layout()");
+    // a served folder of several items: the Files view open as the page starts
+    expect(lay.panels.files, JSON.stringify(lay.panels)).toBe(true);
+    const view = (await p.page.locator("#view").boundingBox())!;
+    const col = (await p.page.locator("#column").boundingBox())!;
+    const card = (await p.page.locator("#info").boundingBox())!;
+    const fr = lay.framed;
+    // the part the model was fitted into starts right of the column and ends
+    // above the card or left of it
+    expect(view.x + fr.x, "the fit's left edge against the column's right").toBeGreaterThanOrEqual(col.x + col.width - 1);
+    const clearOfCard = view.y + fr.y + fr.h <= card.y + 1 || view.x + fr.x + fr.w <= card.x + 1;
+    expect(clearOfCard, `${JSON.stringify(fr)} and the card ${JSON.stringify(card)}`).toBe(true);
+    const corners = await meshCorners(p);
+    expect(corners.length).toBeGreaterThan(0);
+    for (const q of corners) {
+      expect(q.x, "a body's corner right of the column").toBeGreaterThanOrEqual(view.x + fr.x - 1);
+      expect(q.x).toBeLessThanOrEqual(view.x + fr.x + fr.w + 1);
+      expect(q.y).toBeGreaterThanOrEqual(view.y + fr.y - 1);
+      expect(q.y, "a body's corner above the card's line").toBeLessThanOrEqual(view.y + fr.y + fr.h + 1);
+    }
+    await p.shot("home_1000_served_folder");
+    // the column closed: nothing moves (the user did not ask for a fit)
+    const before = await still(p);
+    await p.ev(`window.__involve.togglePanel("files")`);
+    same("the column closed", before, await still(p));
+    // Reset view: fitted again, now into the larger part the closed column leaves
+    await p.page.evaluate("window.__involve.viewer.home()");
+    await p.frames();
+    const after = await p.ev<any>("window.__involve.layout()");
+    // larger by the measure the fit uses (largestFree: the shorter side
+    // first; at 1000 x 700 the part beside the card, a little narrower
+    // than the one above it, is the taller)
+    expect(Math.min(after.framed.w, after.framed.h), `${JSON.stringify(after.framed)} after ${JSON.stringify(fr)}`).toBeGreaterThan(Math.min(fr.w, fr.h));
+    for (const q of await meshCorners(p)) {
+      expect(q.x).toBeGreaterThanOrEqual(view.x + after.framed.x - 1);
+      expect(q.x).toBeLessThanOrEqual(view.x + after.framed.x + after.framed.w + 1);
+    }
+    await p.shot("home_1000_reset_closed");
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("the activity bar: the first Tab stop, its icons by Enter, Space and the arrows; then the column, the view, the player", async ({ browser }) => {
+  for (const [w, h] of [
+    [1400, 860],
+    [360, 740],
+  ] as const) {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    try {
+      await p.open(RELAY, 10);
+      const focused = (): Promise<string> => p.ev<string>("(() => { const e = document.activeElement; return e ? (e.id || e.getAttribute('aria-label') || e.tagName) : ''; })()");
+      // closed to start from: every view's icon by the keyboard alone
+      const open0 = await p.ev<any>("window.__involve.layout()");
+      expect(await p.ev("document.activeElement === document.body")).toBe(true);
+      await p.page.keyboard.press("Tab");
+      const first = await focused();
+      expect(["filesToggle", "componentsToggle", "controlsToggle", "settingsOpen"], `the first Tab, ${w} px`).toContain(first);
+      expect(await p.ev("document.activeElement.closest('#activity') !== null")).toBe(true);
+      // to the top with Home; a view's icon with Enter shows it, again closes it
+      await p.page.keyboard.press("Home");
+      expect(await focused()).toBe("filesToggle");
+      if (open0.panels.files) await p.page.keyboard.press("Enter");
+      expect((await p.ev<any>("window.__involve.layout()")).panels.files).toBe(false);
+      await p.page.keyboard.press("ArrowDown");
+      expect(await focused()).toBe("componentsToggle");
+      await p.page.keyboard.press("Enter");
+      expect((await p.ev<any>("window.__involve.layout()")).panels).toEqual({ files: false, bodies: true, controls: false, settings: false });
+      expect(await p.ev("document.getElementById('componentsToggle').getAttribute('aria-pressed')")).toBe("true");
+      // Space on the next icon: that view instead, one at a time
+      await p.page.keyboard.press("ArrowDown");
+      await p.page.keyboard.press(" ");
+      expect((await p.ev<any>("window.__involve.layout()")).panels).toEqual({ files: false, bodies: false, controls: true, settings: false });
+      // round the ends: Down from the last is the first; End is the last
+      await p.page.keyboard.press("End");
+      expect(await focused()).toBe("settingsOpen");
+      await p.page.keyboard.press("ArrowDown");
+      expect(await focused()).toBe("filesToggle");
+      await p.page.keyboard.press("ArrowUp");
+      expect(await focused()).toBe("settingsOpen");
+      // the arrows on the bar move the focus, not the frame
+      expect((await p.state()).frame).toBe(10);
+      // the View shown: Tab goes on from the bar into the column, then the
+      // 3-D view, then the player - each region once, in that order
+      await p.page.keyboard.press("ArrowLeft");
+      expect(await focused()).toBe("controlsToggle");
+      const regions: string[] = [];
+      for (let k = 0; k < 80; k++) {
+        await p.page.keyboard.press("Tab");
+        const r = await p.ev<string>("(() => { const e = document.activeElement; const r = e && e.closest('#activity, #column, #view, #hud, #timeline'); return r ? r.id : (e ? e.tagName : ''); })()");
+        if (r === "BODY" || r === "") break;
+        if (regions[regions.length - 1] !== r) regions.push(r);
+        if (r === "timeline" && (await focused()) === "track") break;
+      }
+      const order = regions.filter((r) => r !== "hud");
+      expect(order, `${w} px: ${regions.join(" > ")}`).toEqual(["column", "view", "timeline"]);
+      // Escape closes the column, the focus on the page kept
+      await p.page.keyboard.press("Escape");
+      expect((await p.ev<any>("window.__involve.layout()")).panels.controls).toBe(false);
+      await p.shot(`keys_${w}`);
+      expect(p.errors).toEqual([]);
+    } finally {
+      await p.close();
+    }
+  }
+});

@@ -33,7 +33,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, SAMPLE_ROOT, sampleId, samplesPresent, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, SAMPLE_ROOT, sampleId, samplesPresent, showView, startServer, type Server, shoot } from "./support";
 
 type V3 = [number, number, number];
 const SHOTS = path.join(OUT, "section");
@@ -475,6 +475,7 @@ test("the move slider's whole travel cuts something, and reads in mm", async ({ 
     }
     // an exact offset typed in the box
     await p.set({ mode: "normal", ref: `body:${BODY.Lift}`, offset: 0 });
+    await showView(p.page, "controls");
     await p.page.locator("#clipOffsetMm").fill("-4.25");
     await p.page.locator("#clipOffsetMm").press("Enter");
     await p.drawn();

@@ -23,7 +23,7 @@ import { createRequire } from "node:module";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
 import { deltaE, type Lab } from "../src/theme";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { EASE_MS } from "../src/motion";
@@ -234,7 +234,9 @@ test("both themes: a loaded, a slack and a stored cable and the legend told apar
       await p.set("cordWidth", "8");
       expect(await p.ev("document.documentElement.dataset.theme")).toBe(theme);
       // the legend's flat colours, from the picture: the ramp's two ends,
-      // the slack and the stored swatches
+      // the slack and the stored swatches (the View shown: rung M.1)
+      await showView(p.page, "controls");
+      await p.frames();
       const lg = await p.ev<any>(`(() => {
         const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; };
         return { bar: r("#legend .bar"), slack: r("#legend .slack i"), stored: r("#legend .stored i") };
@@ -320,7 +322,7 @@ test("each setting changes what it says, survives a reload, and resets", async (
   const p = await Page.make(browser);
   try {
     await p.open(CW, 60);
-    await p.page.click("#settingsOpen");
+    await showView(p.page, "settings");
     await expect(p.page.locator("#settings")).toBeVisible();
     await p.shot("settings_open");
     for (const c of SETTING_CHECKS) {
@@ -344,8 +346,9 @@ test("each setting changes what it says, survives a reload, and resets", async (
     expect((await p.ev<any>("window.__involve.settings()")).settings).toEqual({ ...DEFAULT_SETTINGS, ...Object.fromEntries(SETTING_CHECKS.map((c) => [c.id, c.value])) });
     for (const c of ["theme", "font", "textSize", "numbers", "motion", "lengthUnit", "forceUnit", "timeUnit", "speed", "cordWidth", "detail", "edges", "grid"])
       expect(await p.ev<string>(SETTING_CHECKS.find((x) => x.id === c)!.read), `${c} after a reload`).toBe(seen[c]);
-    // each reset by its own button, back to its default
-    await p.page.click("#settingsOpen");
+    // each reset by its own button, back to its default (the Settings view
+    // shown: since M.1 a page opens on the view its browser left)
+    await showView(p.page, "settings");
     for (const c of SETTING_CHECKS) {
       await p.page.click(`[data-reset="${c.id}"]`);
       await p.frames();
@@ -377,7 +380,7 @@ test("the settings with the browser's storage refused: the app works, the panel 
   try {
     await p.open(RELAY, 30);
     expect((await p.ev<any>("window.__involve.state()")).frame).toBe(30);
-    await p.page.click("#settingsOpen");
+    await showView(p.page, "settings");
     await p.page.selectOption("#set-theme", "light");
     await p.frames();
     expect(await p.ev("document.documentElement.dataset.theme")).toBe("light");
@@ -415,7 +418,7 @@ test("an accessibility pass (axe-core): nothing serious, both themes, wide and n
         expect(await p.ev("document.documentElement.dataset.theme")).toBe(theme);
         await p.ev("window.__involve.select(1)");
         for (const v of await axe(p)) found.push(`${theme} ${width} run: ${v}`);
-        await p.page.click("#settingsOpen");
+        await showView(p.page, "settings");
         await p.frames();
         for (const v of await axe(p)) found.push(`${theme} ${width} settings: ${v}`);
       } finally {
@@ -432,8 +435,8 @@ test("the keyboard reaches every control: each one Tab stops at, in both widths"
     try {
       await p.open(RELAY);
       if (width === 360) {
-        // narrow: the panels are strips; open each in turn as a person would
-        await p.page.click("#controlsToggle");
+        // narrow: the column starts closed; the View shown as a person would
+        await showView(p.page, "controls");
       }
       // every control a Tab should stop at: shown, enabled, in the order
       const want = await p.ev<string[]>(`[...document.querySelectorAll("button, select, input, [tabindex]")]
@@ -449,8 +452,15 @@ test("the keyboard reaches every control: each one Tab stops at, in both widths"
       // the tree is one stop (roving tab index, N.2); every other control its own
       const missed = want.filter((w) => !reached.has(w));
       expect(missed, `${width} px: not reached by Tab`).toEqual([]);
-      // the new controls are among them
-      for (const id of ["settingsOpen", "play", "first", "last", "speed", "plotQuantity"]) expect(reached.has(id), id).toBe(true);
+      // the new controls are among them; the activity bar is one Tab stop
+      // (a toolbar, rung M.1), and the Settings icon is reached from it by
+      // the keys alone (End from the stop)
+      for (const id of ["play", "first", "last", "speed", "plotQuantity"]) expect(reached.has(id), id).toBe(true);
+      const bar = await p.ev<string>("[...document.querySelectorAll('#activity .act')].find((b) => b.tabIndex === 0).id");
+      expect(reached.has(bar), `the activity bar's stop ${bar}`).toBe(true);
+      await p.page.focus(`#${bar}`);
+      await p.page.keyboard.press("End");
+      expect(await p.ev<string>("document.activeElement.id"), "the Settings icon by the keys").toBe("settingsOpen");
     } finally {
       await p.close();
     }
@@ -463,6 +473,7 @@ test("motion: the camera eases to a view, lands on it exactly, delays nothing; r
   try {
     await p.open(RELAY, 10);
     expect((await p.ev<any>("window.__involve.settings()")).reduced).toBe(false);
+    await showView(p.page, "controls");
     await p.page.click("#viewX");
     const now = await p.ev<any>("window.__involve.camera()");
     // the view is decided at the click: its pose is final at once
@@ -492,16 +503,18 @@ test("motion: the camera eases to a view, lands on it exactly, delays nothing; r
       expect(end.position[k]).toBeCloseTo(end.pose.position[k], 9);
       expect(end.target[k]).toBeCloseTo(end.pose.target[k], 9);
     }
-    // panels and folders animate in when motion is full ...
-    await p.page.click("#componentsToggle");
+    // views and folders animate in when motion is full (the Bodies view
+    // shown, from closed: rung M.1's column shows one view at a time) ...
+    if ((await p.ev<any>("window.__involve.layout()")).panels.bodies) await p.page.click("#componentsToggle");
     await p.page.click("#componentsToggle");
     expect(await p.ev<number>("document.getAnimations().length")).toBeGreaterThan(0);
     await p.page.waitForTimeout(400);
-    // ... and a fold answers in the click itself: the class is there at once
-    const fold = await p.ev<number>(`(() => { const t = performance.now(); document.querySelector("#componentsToggle").click(); const ok = document.querySelector("#components").classList.contains("collapsed"); return ok ? performance.now() - t : -1; })()`);
+    // ... and a close answers in the click itself: the view is gone at once
+    const fold = await p.ev<number>(`(() => { const t = performance.now(); document.querySelector("#componentsToggle").click(); const ok = document.querySelector("#paneBodies").hidden && document.querySelector("#components").offsetParent === null; return ok ? performance.now() - t : -1; })()`);
     expect(fold).toBeGreaterThanOrEqual(0);
     expect(fold).toBeLessThan(100);
     // the simulation is never eased: a frame shown is the frame's own poses
+    await showView(p.page, "controls");
     await p.page.click("#viewY");
     const drawn = await p.ev<any>("window.__involve.digest().X");
     await p.page.click("#fwd");
@@ -514,6 +527,7 @@ test("motion: the camera eases to a view, lands on it exactly, delays nothing; r
   const q = await Page.make(browser);
   try {
     await q.open(RELAY, 10);
+    await showView(q.page, "controls");
     await q.page.click("#viewX");
     const c = await q.ev<any>("window.__involve.camera()");
     expect(c.easing).toBe(false);

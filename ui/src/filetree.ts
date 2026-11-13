@@ -13,16 +13,12 @@
 // Space are the window's, and only when the focus is not in the tree.
 //
 // What is remembered per browser (localStorage, which may be absent or
-// refuse: then nothing is): the folders opened or shut, and whether the
-// panel was collapsed to its strip.  A page opened on one item (the VS
-// Code editor, `involve view FILE`) starts collapsed whatever was
-// remembered: a tree of one is in the way.  So does a page in a window
-// narrower than NARROW_PX, where every panel starts as a strip and opens
-// one at a time (layout.ts; main.ts, told through `onToggle`, folds the
-// others when this one opens).
+// refuse: then nothing is): the folders opened or shut.  Whether the tree
+// is shown is the workbench shell's (rung M.1: the Files view in the side
+// column, chosen on the activity bar; layout.ts and main.ts), not this
+// file's: until M.1 the panel folded itself to a strip and remembered it.
 
 import type { RunListing } from "./api";
-import { NARROW_LAYOUT_PX } from "./layout";
 import {
   OpenFolders,
   buildTree,
@@ -41,14 +37,6 @@ import {
 } from "./tree";
 
 const OPEN_KEY = "involve.tree.open";
-/** Under this window width (px) the panel starts as a strip: open, it and
- *  the bodies list beside it take 600 px, and the 3-D view would be left
- *  a sliver between them and the controls on the right (a narrow editor
- *  pane, a phone).  The strip's button opens it.  The narrow layout's
- *  width (layout.ts): 900 until N.6, when the other panels learned to fold
- *  too and the two were made one. */
-export const NARROW_PX = NARROW_LAYOUT_PX;
-const COLLAPSED_KEY = "involve.tree.collapsed";
 
 function load(key: string): string | null {
   try {
@@ -67,13 +55,10 @@ function save(key: string, value: string): void {
 }
 
 export interface FileTreeElements {
-  /** The panel (its `collapsed` class makes it a strip). */
-  panel: HTMLElement;
   /** The rows' container (role tree). */
   tree: HTMLElement;
   filter: HTMLInputElement;
   refresh: HTMLButtonElement;
-  toggle: HTMLButtonElement;
   /** A line under the tree: how many items, or why none. */
   note: HTMLElement;
 }
@@ -107,17 +92,15 @@ export class FileTree {
   private readonly els: FileTreeElements;
   private readonly onOpen: (id: string) => void;
   private readonly byKey = new Map<string, HTMLElement>();
-  private collapsedRemembered: boolean;
   private items = 0;
-  /** Told when the strip's button opens or folds the panel (main.ts: in
-   *  a narrow window, opening one panel folds the others). */
-  onToggle: (collapsed: boolean) => void = () => {};
+  /** Whether the Files view is the one shown in the side column (main.ts
+   *  sets it; the tests read it as the snapshot's `collapsed`). */
+  visible = false;
 
   constructor(els: FileTreeElements, onOpen: (id: string) => void) {
     this.els = els;
     this.onOpen = onOpen;
     this.folders = OpenFolders.parse(load(OPEN_KEY));
-    this.collapsedRemembered = load(COLLAPSED_KEY) === "1";
     els.tree.setAttribute("role", "tree");
     els.tree.addEventListener("click", (e) => this.click(e));
     els.tree.addEventListener("keydown", (e) => this.key(e));
@@ -147,48 +130,38 @@ export class FileTree {
         e.preventDefault();
       }
     });
-    els.toggle.addEventListener("click", () => {
-      // a narrow window's strips are not remembered: a wide one's choice is
-      this.setCollapsed(!this.collapsed, window.innerWidth >= NARROW_PX);
-      this.onToggle(this.collapsed);
-    });
   }
 
-  /** Whether the panel would start open in a wide window (more than one
-   *  item, and not folded by a wide window's choice): what a page opened
-   *  narrow gives it on going wide (layout.ts, relayout). */
-  get openWhenWide(): boolean {
-    return this.items > 1 && !this.collapsedRemembered;
-  }
-
-  get collapsed(): boolean {
-    return this.els.panel.classList.contains("collapsed");
-  }
-
-  /** Collapses the panel to its strip, or opens it; `remember` keeps the
-   *  choice for the next page in this browser. */
-  setCollapsed(c: boolean, remember = false): void {
-    this.els.panel.classList.toggle("collapsed", c);
-    document.body.classList.toggle("files-collapsed", c);
-    this.els.toggle.setAttribute("aria-expanded", String(!c));
-    this.els.toggle.title = c ? "show the files" : "hide the files (to a strip)";
-    // the chevron's way is the CSS's, by aria-expanded (rung N.7: an icon)
-    if (remember) {
-      this.collapsedRemembered = c;
-      save(COLLAPSED_KEY, c ? "1" : "0");
-    }
+  /** How many items the server lists (the shell's start view: a tree of
+   *  one is not worth showing; layout.ts, startView). */
+  get itemCount(): number {
+    return this.items;
   }
 
   /** A new list from the server (the first, or a refresh): the tree made
-   *  again, the folders open as they were, the open run still marked.
-   *  `first` sets the panel's start: collapsed for a single item or a
-   *  narrow window, else as this browser left it. */
-  setList(roots: readonly string[], runs: readonly RunListing[], first = false): void {
+   *  again, the folders open as they were, the open run still marked. */
+  setList(roots: readonly string[], runs: readonly RunListing[]): void {
     this.nodes = buildTree(roots, runs);
     this.items = countLeaves(this.nodes);
-    if (first) this.setCollapsed(this.items <= 1 || this.collapsedRemembered || window.innerWidth < NARROW_PX);
     if (this.openId !== null) this.reveal(this.openId);
     this.refilter();
+  }
+
+  /** Every folder shut (the Files view's "Collapse all", as VS Code's
+   *  explorer's), remembered; a filter's open folders too.  The roots
+   *  stay listed, shut. */
+  collapseAll(): void {
+    const walk = (ns: readonly TreeNode[]): void => {
+      for (const n of ns) {
+        if (!n.children.length) continue;
+        this.folders.set(n.key, false);
+        if (this.filtering) this.filterShut.add(n.key);
+        walk(n.children);
+      }
+    };
+    walk(this.nodes);
+    save(OPEN_KEY, this.folders.serialise());
+    this.render();
   }
 
   /** The run now open (null: none): its row marked, the folders above it
@@ -213,7 +186,7 @@ export class FileTree {
   /** The rows as a test reads them. */
   snapshot(): { collapsed: boolean; filter: string; note: string; items: number; rows: RowInfo[] } {
     return {
-      collapsed: this.collapsed,
+      collapsed: !this.visible,
       filter: this.els.filter.value,
       note: this.els.note.textContent ?? "",
       items: this.items,
@@ -328,7 +301,6 @@ export class FileTree {
     el.setAttribute("aria-level", String(r.depth));
     el.dataset.key = n.key;
     if (l) el.dataset.id = l.id; // the run it opens (tests find a row by it)
-    el.style.paddingLeft = `${4 + (r.depth - 1) * 12}px`;
     el.title = leafTitle(n);
     const folder = n.children.length > 0;
     if (folder) el.setAttribute("aria-expanded", String(r.open));
@@ -341,10 +313,26 @@ export class FileTree {
       el.classList.add("unreadable");
       el.setAttribute("aria-disabled", "false"); // it still opens: onto its error page
     }
-    const chev = document.createElement("span");
-    chev.className = "tree-chev";
-    chev.textContent = folder ? "▸" : ""; // turned down when open (style.css)
+    // the indent: a guide per level above this one (VS Code's indent
+    // guides, a line down each), then the chevron's room
+    const pad = document.createElement("span");
+    pad.className = "tree-pad";
+    el.append(pad);
+    for (let d = 1; d < r.depth; d++) {
+      const g = document.createElement("span");
+      g.className = "tree-guide";
+      el.append(g);
+    }
+    // the chevron an icon, turned down when open (style.css; rung M.1: it
+    // was a text glyph turned, text written down the screen)
+    const chev = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    chev.setAttribute("class", "tree-chev");
     chev.setAttribute("aria-hidden", "true");
+    if (folder) {
+      const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      use.setAttribute("href", "#i-chev-right");
+      chev.append(use);
+    }
     const name = document.createElement("span");
     name.className = "tree-name";
     name.textContent = n.label; // text, never markup: a file name may hold anything
@@ -377,7 +365,7 @@ export class FileTree {
     const row = this.rowOf(key);
     if (!row) return;
     this.focusKey = key;
-    const onChevron = (e.target as HTMLElement).classList.contains("tree-chev");
+    const onChevron = (e.target as Element).closest(".tree-chev") !== null;
     if (row.node.children.length && (onChevron || !row.node.leaf)) {
       this.setOpen(key, !row.open);
       this.render();

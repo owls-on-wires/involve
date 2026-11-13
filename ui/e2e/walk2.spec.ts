@@ -34,7 +34,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
 
 const SHOTS = path.join(OUT, "walk2");
 const FIX = path.join(REPO, "ui", "e2e", "fixtures");
@@ -126,25 +126,79 @@ test("1: a tooltip over a panel is opaque: the panel's words never show through 
   const p = await Page.make(browser);
   try {
     await p.open("tackle");
-    // a place on a cord whose tip lands over the View panel: the
-    // walk-through's was the rightmost fall, left of the panel
-    const at = await p.ev<{ x: number; y: number } | null>(`(() => {
-      const I = window.__involve;
-      const c = document.getElementById("controls").getBoundingClientRect();
-      for (let x = Math.floor(c.left) - 40; x > c.left - 260; x -= 2)
-        for (let y = Math.ceil(c.top) + 20; y < c.bottom - 120; y += 3)
-          if (I.hover(x, y)) return { x, y };
+    // a place on a cord whose tip lands over a panel's words.  The
+    // walk-through's was the rightmost fall, its tip over the View panel
+    // on the right; since M.1 the panels sit in the left column, which a
+    // tip (placed right of the pointer) never reaches, so the panel here
+    // is the player: a cord just above it, whose tip turns up over it
+    // only where it would leave the window, lands on its words.  First
+    // any cord, to learn the tip's size; then one whose tip covers the
+    // clock or a transport button.  The home view leaves a margin under
+    // the model, so the model is panned down a key press at a time (the
+    // keyboard's Shift+arrow, U-4) until such a place is found
+    const findAt = async (): Promise<{ x: number; y: number } | null> => {
+      const band = await p.ev<{ x: number; y: number }[]>(`(() => {
+        const I = window.__involve;
+        const v = document.getElementById("view").getBoundingClientRect();
+        const t = document.getElementById("timeline").getBoundingClientRect();
+        const out = [];
+        for (let y = Math.floor(t.top) - 2; y > t.top - 140; y -= 2)
+          for (let x = Math.ceil(v.left) + 4; x < v.right - 4; x += 3)
+            if (I.hover(x, y)) out.push({ x, y });
+        return out;
+      })()`);
+      // where the tip of each lands (its size from the first), kept
+      // where it would cover a word's middle (its letters, not only its
+      // box's edge); then each tried for real
+      if (band.length === 0) return null;
+      await p.page.mouse.move(band[0]!.x, band[0]!.y);
+      await p.page.waitForFunction("!window.__involve.tooltip().hidden");
+      const size = (await p.page.locator("#tooltip").boundingBox())!;
+      const words = "[...document.querySelectorAll('#timeline #clock, #timeline button, #timeline select')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0)";
+      const cands = await p.ev<{ x: number; y: number }[]>(`(() => {
+        const band = ${JSON.stringify(band)}, w = ${size.width}, h = ${size.height}, H = window.innerHeight, W = window.innerWidth;
+        const words = ${words};
+        return band.filter(({ x, y }) => {
+          let left = x + 14, top = y + 14;
+          if (left + w > W) left = x - 14 - w;
+          if (top + h > H) top = y - 14 - h;
+          return words.some((r) => left + 3 < r.right - 4 && left + w - 3 > r.left + 4 && top + 3 < r.top + r.height * 0.4 && top + h - 3 > r.top + r.height * 0.6);
+        }).filter((_, k) => k % 7 === 0).slice(0, 12);
+      })()`);
+      for (const c of cands) {
+        await p.page.mouse.move(c.x, c.y);
+        await p.page.waitForTimeout(60);
+        const on = await p.ev<boolean>(`(() => {
+          const tip = document.getElementById("tooltip");
+          if (tip.hidden) return false;
+          const t = tip.getBoundingClientRect();
+          return ${words}.some((r) => t.left + 3 < r.right - 4 && t.right - 3 > r.left + 4 && t.top + 3 < r.top + r.height * 0.4 && t.bottom - 3 > r.top + r.height * 0.6);
+        })()`);
+        if (on) return c;
+      }
       return null;
-    })()`);
-    expect(at, "a cord left of the View panel").not.toBeNull();
+    };
+    let at: { x: number; y: number } | null = null;
+    for (let k = 0; k < 12 && !at; k++) {
+      at = await findAt();
+      if (at) break;
+      await p.page.mouse.move(0, 0);
+      await p.ev("document.querySelector('#view canvas').focus()");
+      await p.page.keyboard.press("Shift+ArrowUp");
+      await p.page.waitForTimeout(150);
+    }
+    await p.page.screenshot({ path: path.join(SHOTS, "item1_zoomed.png") });
+    expect(at, "a cord whose tip lands on the player's words").not.toBeNull();
+    await p.page.mouse.move(0, 0);
+    await p.page.waitForTimeout(100);
     await p.page.mouse.move(at!.x, at!.y);
     await p.page.waitForFunction("!window.__involve.tooltip().hidden");
     await p.page.waitForTimeout(200);
     const tip = (await p.page.locator("#tooltip").boundingBox())!;
-    const panel = (await p.page.locator("#controls").boundingBox())!;
-    const overlap = Math.max(0, Math.min(tip.x + tip.width, panel.x + panel.width) - Math.max(tip.x, panel.x));
-    console.log(`item 1: the tip at ${at!.x},${at!.y}, ${overlap.toFixed(0)} px of it over the View panel`);
-    expect(overlap, "the tip lies over the View panel").toBeGreaterThan(40);
+    const panel = (await p.page.locator("#timeline").boundingBox())!;
+    const overlap = Math.max(0, Math.min(tip.y + tip.height, panel.y + panel.height) - Math.max(tip.y, panel.y));
+    console.log(`item 1: the tip at ${at!.x},${at!.y}, ${overlap.toFixed(0)} px of it over the player`);
+    expect(overlap, "the tip lies over the player").toBeGreaterThan(20);
     for (const theme of ["dark", "light"] as const) {
       await p.ev(`window.__involve.showTheme("${theme}")`);
       await p.page.waitForTimeout(150);
@@ -152,10 +206,10 @@ test("1: a tooltip over a panel is opaque: the panel's words never show through 
       // alike pixel for pixel (inset off the border and the shadow)
       const clip = { x: tip.x + 3, y: tip.y + 3, width: tip.width - 6, height: tip.height - 6 };
       const withWords = await p.page.screenshot({ clip });
-      await p.ev("document.getElementById('controlsBody').style.visibility = 'hidden'");
+      await p.ev("for (const e of document.getElementById('timeline').children) e.style.visibility = 'hidden'");
       await p.page.waitForTimeout(100);
       const without = await p.page.screenshot({ clip });
-      await p.ev("document.getElementById('controlsBody').style.visibility = ''");
+      await p.ev("for (const e of document.getElementById('timeline').children) e.style.visibility = ''");
       expect(withWords.equals(without), `${theme}: the tip's pixels change with the panel's words under it`).toBe(true);
       const bg = await p.ev<string>("getComputedStyle(document.getElementById('tooltip')).backgroundColor");
       expect(bg, `${theme}: the tip's ground is opaque`).toMatch(/^rgb\(/);
@@ -192,7 +246,9 @@ test("2: at the largest text with monospaced figures every name in the file tree
     const shown = await p.ev<number>(`[...document.querySelectorAll("#tree .tree-meta")].filter((m) => m.clientWidth > 20).length`);
     expect(shown).toBe(rows.filter((r) => r.meta).length);
     // and, of the may-stand items done: at this size each event value is
-    // whole on its line ("clearance 0.500" and its "mm" fell on two)
+    // whole on its line ("clearance 0.500" and its "mm" fell on two); the
+    // View panel shown for it (M.1: the column shows one view at a time)
+    await showView(p.page, "controls");
     const values = await p.ev<{ text: string; lines: number }[]>(`[...document.querySelectorAll("#eventList .event-value")].map((v) => ({ text: v.textContent, lines: new Set([...v.getClientRects()].map((r) => Math.round(r.top))).size }))`);
     expect(values.length, "the faults run's event values").toBeGreaterThan(0);
     expect(values.filter((v) => v.lines !== 1).map((v) => v.text), "event values split over lines").toEqual([]);
@@ -252,35 +308,53 @@ test("3: the timeline's track is a slider the keyboard reaches and moves", async
   }
 });
 
-test("4: the settings keep Tab inside and Escape closes them from anywhere", async ({ browser }) => {
+test("4: Tab through the settings reaches nothing hidden under them, and Escape closes them from anywhere", async ({ browser }) => {
+  // The walk-through found Tab going on from the Settings panel to the
+  // Bodies panel's checkboxes hidden under it, and Escape doing nothing
+  // unless the focus was in the panel.  Rung M.1 made the settings a view
+  // of the side column, beside the 3-D view, not a dialog over the
+  // panels: Tab runs from the activity bar into it and on to the view and
+  // the player (the shell's order), so nothing traps it - and every stop it
+  // makes, either way, is a control on top where it is drawn, never one
+  // under another.
   const p = await Page.make(browser);
   try {
     await p.open("relay");
+    // the settings shown from the keyboard: their icon, Enter
+    if ((await p.ev<any>("window.__involve.layout()")).panels.settings) await p.page.click("#settingsOpen");
     await p.page.focus("#settingsOpen");
     await p.page.keyboard.press("Enter");
     await expect(p.page.locator("#settings")).toBeVisible();
-    // the walk-through's 45 presses, and more: the focus never leaves the panel
-    const outside: string[] = [];
+    // the walk-through's 45 presses, and more, each way: every stop shown
+    // and on top at its middle
+    const hidden: string[] = [];
+    const onTop = "(() => { const e = document.activeElement; if (!e || e === document.body) return true; const r = e.getBoundingClientRect(); if (!r.width || !r.height) return false; const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && (t === e || e.contains(t) || t.contains(e) || t.tagName === 'CANVAS' && e.tagName === 'CANVAS'); })()";
+    let leftSettings = false;
     for (let k = 0; k < 60; k++) {
       await p.page.keyboard.press("Tab");
-      if (!(await p.ev<boolean>("document.getElementById('settings').contains(document.activeElement)"))) outside.push(await p.focused());
+      if (!(await p.ev<boolean>(onTop))) hidden.push(await p.focused());
+      if (!(await p.ev<boolean>("document.getElementById('settings').contains(document.activeElement)"))) leftSettings = true;
     }
-    expect(outside, "Tab left the settings for").toEqual([]);
     for (let k = 0; k < 60; k++) {
       await p.page.keyboard.press("Shift+Tab");
-      if (!(await p.ev<boolean>("document.getElementById('settings').contains(document.activeElement)"))) outside.push(await p.focused());
+      if (!(await p.ev<boolean>(onTop))) hidden.push(await p.focused());
     }
-    expect(outside, "Shift+Tab left the settings for").toEqual([]);
-    // from the first control back to the last, from the last on to the first
+    expect(hidden, "Tab stopped on a control hidden under another").toEqual([]);
+    expect(leftSettings, "Tab goes on from the settings to the view and the player").toBe(true);
+    // from the first control back to the Settings icon, from the last on to
+    // the 3-D view (the shell's Tab order: bar, column, view, player)
     await p.page.focus("#set-theme");
-    const first = await p.focused();
     await p.page.keyboard.press("Shift+Tab");
-    const last = await p.focused();
-    expect(last).not.toBe(first);
-    await p.page.keyboard.press("Tab");
-    expect(await p.focused()).toBe(first);
+    expect(await p.focused(), "Shift+Tab from the first setting").toBe("settingsOpen");
+    const last = await p.ev<string>("(() => { const s = [...document.querySelectorAll('#settings select, #settings button')].filter((e) => !e.disabled && e.offsetParent !== null); return s[s.length - 1].id || ''; })()");
+    if (last) {
+      await p.page.focus(`#${last}`);
+      await p.page.keyboard.press("Tab");
+      expect(await p.ev<string>("document.activeElement.tagName"), "Tab from the last setting").toBe("CANVAS");
+    }
+    await p.page.focus("#set-theme");
     await p.shot("item4_settings_tab");
-    // Escape in the panel closes it and gives the focus back
+    // Escape in the view closes it and gives the focus back
     await p.page.keyboard.press("Escape");
     await expect(p.page.locator("#settings")).toBeHidden();
     expect(await p.focused()).toBe("settingsOpen");

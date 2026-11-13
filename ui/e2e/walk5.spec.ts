@@ -24,7 +24,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
 
 const SHOTS = path.join(OUT, "walk5");
 const EXAMPLES = path.join(REPO, "examples");
@@ -170,6 +170,7 @@ test("1: the faults run's events in words: no Python boolean, angles in one mann
     expect(unwrap!.title).toContain("no neighbouring point inside the circle");
     expect(fold!.text).toContain("in 0 deg, out 90 deg");
     // chosen: the line under the track says it in the same words
+    await showView(p.page, "controls");
     await p.page.locator("#eventList .event-item", { hasText: "route_unwrap" }).click();
     await p.page.waitForFunction("!document.getElementById('eventNote').hidden");
     const note = await p.ev<string>("document.getElementById('eventNote').textContent");

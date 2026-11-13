@@ -19,7 +19,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, SAMPLE_ROOT, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, SAMPLE_ROOT, startServer, type Server, shoot, showView } from "./support";
 
 const SHOTS = path.join(OUT, "audit");
 const RELAY = "0/relay.isim";
@@ -150,12 +150,14 @@ test("B-2, U-5: keys go to the focused control, the timeline's elsewhere", async
   try {
     await p.open(RELAY, 100);
     const frame = async (): Promise<number> => (await p.state()).frame;
-    // a slider takes its arrows
+    // a slider takes its arrows (the View shown: rung M.1)
+    await showView(p.page, "controls");
     await p.page.focus("#thickness");
     await p.page.keyboard.press("ArrowRight");
     expect(await p.page.inputValue("#thickness")).toBe("1.5");
     expect(await frame()).toBe(100);
-    // a body's opacity slider
+    // a body's opacity slider (the Bodies view shown)
+    await showView(p.page, "bodies");
     const op = p.page.locator("#bodyList .component-opacity").first();
     // P-3: each needsUpdate on a material bumps its version and makes
     // three re-pick (on a cache miss, compile) its shader program at the
@@ -203,11 +205,13 @@ test("B-2, U-5: keys go to the focused control, the timeline's elsewhere", async
     expect(await frame()).toBe(100);
     // the section's turn (no number box: the keyboard is its only way)
     await p.page.evaluate("window.__involve.setSection({ mode: 'contains' })");
+    await showView(p.page, "controls");
     await p.page.focus("#clipAngle");
     await p.page.keyboard.press("ArrowRight");
     expect(await p.page.inputValue("#clipAngle")).toBe("1");
     expect(await frame()).toBe(100);
     // a checkbox takes Space: a body hidden, nothing played
+    await showView(p.page, "bodies");
     const box = p.page.locator("#bodyList input[type=checkbox]").nth(1);
     await box.focus();
     await p.page.keyboard.press(" ");
@@ -216,6 +220,7 @@ test("B-2, U-5: keys go to the focused control, the timeline's elsewhere", async
     expect(await p.page.evaluate("window.__involve.viewer.bodies[1].visible")).toBe(false);
     // a button takes Space: Reset view pressed, nothing played
     await p.page.evaluate("window.__involve.lookFrom([1, -1, 1], [0, 0, 0])");
+    await showView(p.page, "controls");
     await p.page.focus("#home");
     await p.page.keyboard.press(" ");
     expect((await p.state()).playing).toBe(false);
@@ -322,6 +327,7 @@ test("B-6: an offset typed into the section's box is bounded to what there is to
     await p.open(RELAY, 0);
     await p.page.evaluate("window.__involve.setSection({ mode: 'normal', ref: 'world:2' })");
     const range: [number, number] = (await p.page.evaluate("window.__involve.section()")).range;
+    await showView(p.page, "controls");
     for (const typed of ["1e9", "-1e9"]) {
       await p.page.fill("#clipOffsetMm", typed);
       await p.page.press("#clipOffsetMm", "Enter");
@@ -372,6 +378,7 @@ test("B-8, U-11: a detail level that does not come keeps what is drawn, says so,
       await new Promise((res) => setTimeout(res, 700));
       await r.continue();
     });
+    await showView(p.page, "controls");
     await p.page.selectOption("#detail", "2");
     await p.page.waitForFunction("/meshes at .*: \\d+ of \\d+ in/.test(document.querySelector('#status').textContent)");
     const during = await p.page.locator("#status").innerText();
@@ -412,6 +419,7 @@ test("B-9: the info panel counts what is shown", async ({ browser }) => {
     await p.open(RELAY, 0);
     const nb: number = await p.page.evaluate("window.__involve.viewer.bodies.length");
     for (let i = 0; i < nb; i++) await p.page.evaluate((i) => (window as any).__involve.setBodyVisible(i, false), i);
+    await showView(p.page, "bodies");
     for (const b of await p.page.locator("#cableList input[type=checkbox]").all()) await b.uncheck();
     await p.page.evaluate("window.__involve.seek(1)");
     await p.drawn();
@@ -523,7 +531,7 @@ test("U-1, U-14: a narrow window folds the panels to strips; one opens at a time
       await p.open(RELAY, 100);
       const lay = await p.layout();
       expect(lay.narrow, `${w} px is narrow`).toBe(true);
-      expect(lay.panels).toEqual({ files: false, bodies: false, controls: false });
+      expect(lay.panels).toEqual({ files: false, bodies: false, controls: false, settings: false });
       // no sideways scroll; the clock whole on screen
       expect(await p.page.evaluate("document.documentElement.scrollWidth")).toBeLessThanOrEqual(w);
       const clock = (await p.rect("#clock"))!;
@@ -532,13 +540,16 @@ test("U-1, U-14: a narrow window folds the panels to strips; one opens at a time
       expect(clock.y + clock.h).toBeLessThanOrEqual(h);
       expect(await p.page.locator("#clock").innerText()).toContain("frame 100");
       await p.shot(`U1_${w}_folded`);
-      // each panel opens alone, over the view, covering no other panel
+      // each panel opens alone, in the one side column over the view,
+      // covering neither the activity bar nor the player (M.1: the
+      // column is the only place a panel opens)
       for (const id of ["bodies", "controls", "files"] as const) {
         await p.page.evaluate((i) => (window as any).__involve.togglePanel(i), id);
         await p.drawn();
         const l = await p.layout();
         expect(Object.values(l.panels).filter((x) => x).length, `${id} open alone`).toBe(1);
-        const rs = (await Promise.all(["#files", "#components", "#controls", "#timeline"].map((s) => p.rect(s)))).filter((r) => r);
+        const rs = (await Promise.all(["#activity", "#column", "#timeline"].map((s) => p.rect(s)))).filter((r) => r);
+        expect(rs.length, `${id} open: bar, column and player all shown`).toBe(3);
         for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) expect(overlap(rs[i], rs[j]), `${w} px, ${id} open: panels ${i} and ${j}`).toBe(0);
         expect(await p.page.evaluate("document.documentElement.scrollWidth")).toBeLessThanOrEqual(w);
         await p.shot(`U1_${w}_${id}_open`);
@@ -560,29 +571,36 @@ test("U-1, U-14: a narrow window folds the panels to strips; one opens at a time
   }
 });
 
-test("U-1: a trip through a narrow window gives the wide panels back, the files panel as it was", async ({ browser }) => {
+test("U-1: a trip through a narrow window gives the wide panel back, as it was", async ({ browser }) => {
   // seen by N.6a's verifier: the files panel open at 1400 px came back
-  // folded after 600 px (the fold had overwritten its state)
+  // folded after 600 px (the fold had overwritten its state).  M.1: one
+  // panel at a time, so "as it was" is the one the column showed, or none
+  const none = { files: false, bodies: false, controls: false, settings: false };
   const p = await Page.make(browser, { viewport: { width: 1400, height: 900 } });
   try {
     await p.open(RELAY, 0);
-    expect((await p.layout()).panels).toEqual({ files: true, bodies: true, controls: true });
+    const wide = (await p.layout()).panels;
+    expect(Object.values(wide).filter((x) => x).length, "one panel open wide").toBe(1);
     await p.page.setViewportSize({ width: 600, height: 900 });
     await p.page.waitForFunction("window.__involve.layout().narrow === true");
-    expect((await p.layout()).panels).toEqual({ files: false, bodies: false, controls: false });
+    expect((await p.layout()).panels).toEqual(none);
     // a panel opened while narrow is not what comes back
     await p.page.evaluate("window.__involve.togglePanel('controls')");
+    expect((await p.layout()).panels.controls).toBe(true);
     await p.page.setViewportSize({ width: 1400, height: 900 });
     await p.page.waitForFunction("window.__involve.layout().narrow === false");
-    expect((await p.layout()).panels).toEqual({ files: true, bodies: true, controls: true });
-    expect(await p.page.locator("#files").evaluate((e) => e.classList.contains("collapsed"))).toBe(false);
-    // folded wide by its button: folded again after the trip
-    await p.page.click("#filesToggle");
+    expect((await p.layout()).panels).toEqual(wide);
+    expect(await p.page.locator("#column").isVisible()).toBe(true);
+    // closed wide by its icon: closed again after the trip
+    const open = (Object.keys(wide) as (keyof typeof wide)[]).find((k) => wide[k])!;
+    await p.page.evaluate((i) => (window as any).__involve.togglePanel(i), open);
+    expect((await p.layout()).panels).toEqual(none);
     await p.page.setViewportSize({ width: 600, height: 900 });
     await p.page.waitForFunction("window.__involve.layout().narrow === true");
     await p.page.setViewportSize({ width: 1400, height: 900 });
     await p.page.waitForFunction("window.__involve.layout().narrow === false");
-    expect((await p.layout()).panels).toEqual({ files: false, bodies: true, controls: true });
+    expect((await p.layout()).panels).toEqual(none);
+    expect(await p.page.locator("#column").isVisible()).toBe(false);
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
@@ -600,7 +618,12 @@ test("U-2: the home view fits the model into the part of the window no panel cov
       await p.open(RELAY, 0);
       await p.page.evaluate("window.__involve.viewer.home()");
       await p.drawn();
-      const free = (await p.layout()).free;
+      // the free part is in the canvas's own pixels, the points in the
+      // page's: since M.1 the canvas starts right of the activity bar and
+      // under the title, so the free part is moved onto the page
+      const local = (await p.layout()).free;
+      const view = (await p.page.locator("#view").boundingBox())!;
+      const free = { x: view.x + local.x, y: view.y + local.y, w: local.w, h: local.h };
       const c = await p.page.evaluate("(() => { const c = window.__involve.viewer.framingCentre; return window.__involve.toClient(c[0], c[1], c[2]); })()");
       // the picture's centre is the free part's (whole pixels)
       expect(Math.abs(c.x - (free.x + free.w / 2)), `${w} px: centre x`).toBeLessThanOrEqual(1);
@@ -676,6 +699,12 @@ test("U-3: at the home view a cord is at least three pixels wide", async ({ brow
           const s = (window as any).__snaps;
           const A = s.with as ImageData;
           const B = s.without as ImageData;
+          // the points are the page's, the snaps the canvas's own pixels
+          // (since M.1 the canvas starts right of the activity bar, under
+          // the title): moved onto the canvas
+          const cv = document.querySelector("#view canvas")!.getBoundingClientRect();
+          a = { x: a.x - cv.left, y: a.y - cv.top };
+          b = { x: b.x - cv.left, y: b.y - cv.top };
           const L = Math.hypot(b.x - a.x, b.y - a.y);
           const nx = -(b.y - a.y) / L;
           const ny = (b.x - a.x) / L;
@@ -746,7 +775,8 @@ test("U-4: the 3-D view takes the focus and its keys move the camera; event item
     await p.page.keyboard.press(" ");
     expect((await p.state()).playing).toBe(true);
     await p.page.keyboard.press(" ");
-    // the event list: buttons in the Tab order; Enter jumps
+    // the event list: buttons in the Tab order; Enter jumps (the View shown)
+    await showView(p.page, "controls");
     await p.page.waitForFunction("document.querySelectorAll('#eventList .event-item').length > 0");
     const ev = p.page.locator("#eventList .event-item").last();
     expect(await ev.evaluate((e) => e.tagName)).toBe("BUTTON");
@@ -762,7 +792,9 @@ test("U-4: the 3-D view takes the focus and its keys move the camera; event item
     const labels: string[] = await p.page.evaluate(() => [...document.querySelectorAll("#bodyList input[type=checkbox]")].map((b) => b.getAttribute("aria-label")!));
     expect(new Set(labels).size).toBe(labels.length);
     // the focus ring on an opacity slider reached by Tab (past the body's
-    // name, a button since N.6's F-3, ringed the same)
+    // name, a button since N.6's F-3, ringed the same; the Bodies view
+    // shown for it, M.1's column showing one view at a time)
+    await showView(p.page, "bodies");
     await p.page.locator("#bodyList input[type=checkbox]").first().focus();
     await p.page.keyboard.press("Tab");
     const nameRing = await p.page.evaluate(() => {
@@ -832,7 +864,8 @@ test("U-7, U-19: Back and Forward move between the runs opened; reload keeps the
   try {
     await p.page.goto("about:blank");
     await p.open(RELAY, 40);
-    // the tree's item opens the run: a new history entry
+    // the tree's item opens the run: a new history entry (the Files shown)
+    await showView(p.page, "files");
     await p.page.locator("#tree [role=treeitem]", { hasText: /faults\s*isim/ }).first().click();
     let s = await p.settle();
     expect(s.run).toBe(FAULTS);
@@ -896,6 +929,8 @@ test("U-10: the detail menu's words fit; the error page leaves no empty lists", 
   const p = await Page.make(browser);
   try {
     await p.open(RELAY, 0);
+    // the menu is in the View (M.1: shown for it, one view at a time)
+    await showView(p.page, "controls");
     const fit = await p.page.evaluate(() => {
       const s = document.querySelector("#detail") as HTMLSelectElement;
       const g = document.createElement("canvas").getContext("2d")!;

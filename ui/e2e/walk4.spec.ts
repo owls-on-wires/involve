@@ -26,7 +26,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
 
 const SHOTS = path.join(OUT, "walk4");
 const EXAMPLES = path.join(REPO, "examples");
@@ -227,6 +227,8 @@ test("2: the events list takes the View panel's free height; every event of the 
   try {
     // the walk-through's view: 1400 x 860, the event at 50 ms chosen
     await p.open("faults", 10);
+    await showView(p.page, "controls");
+    await p.page.waitForTimeout(300);
     const e = await p.ev<any>(EVENTS_JS);
     console.log(`item 2, 1400 x 860: ${e.rows.length} rows, list ${e.height} px of ${e.scroll} (cap ${e.max}), panel ${e.panelClient} of ${e.panelScroll}`);
     expect(e.rows.length).toBe(6);
@@ -239,6 +241,7 @@ test("2: the events list takes the View panel's free height; every event of the 
     // a short window with the section's rows open: the panel full, the
     // list keeps the old 160 px and the panel scrolls, as before
     await p.page.setViewportSize({ width: 1400, height: 560 });
+    await showView(p.page, "controls");
     await p.page.selectOption("#clipMode", "contains");
     await p.page.waitForTimeout(400);
     const s = await p.ev<any>(EVENTS_JS);
@@ -290,6 +293,7 @@ test("3: an infinite depth is worded, in the list, the mark's title and the line
     const marks: string[] = await p.ev("[...document.querySelectorAll('#eventMarks > button')].map((e) => e.title)");
     expect(marks.some((m) => m.includes("deep inside the part"))).toBe(true);
     // chosen: the line under the track
+    await showView(p.page, "controls");
     await p.page.locator("#eventList .event-item", { hasText: "route_through_body" }).click();
     await p.page.waitForTimeout(300);
     const line = await p.ev<string>("document.querySelector('#eventNote').textContent");
@@ -339,12 +343,16 @@ test("1b: the walk-through's own steps: the capstan served alone, M1's middle cl
       const g = I.glyphs().find((g) => g.role === "marker" && names[g.body] === "M1");
       return I.toClient(...g.world);
     })()`);
-    console.log(`item 1b: M1's middle at (${m1.x.toFixed(1)}, ${m1.y.toFixed(1)}); the walk-through clicked (689, 557)`);
-    expect(Math.hypot(m1.x - 689, m1.y - 557), "the walk-through's point is M1's middle").toBeLessThan(4);
-    await p.page.mouse.move(689, 557);
+    // the walk-through's point was (689, 557), M1's middle in N.7's
+    // layout; M.1's shell (the side column, the player beside it) frames
+    // the model elsewhere, so the point is M1's middle as drawn now, held
+    // to be in the open (on the canvas, no panel over it)
+    console.log(`item 1b: M1's middle at (${m1.x.toFixed(1)}, ${m1.y.toFixed(1)}); the walk-through clicked (689, 557) in N.7's layout`);
+    expect(await p.ev<string>(`document.elementFromPoint(${m1.x}, ${m1.y})?.tagName ?? ""`), "M1's middle is on the 3-D view").toBe("CANVAS");
+    await p.page.mouse.move(m1.x, m1.y);
     await p.page.waitForTimeout(150);
     expect((await p.ev<{ text: string }>("window.__involve.tooltip()")).text.startsWith("M1")).toBe(true);
-    await p.page.mouse.click(689, 557);
+    await p.page.mouse.click(m1.x, m1.y);
     await p.page.waitForTimeout(200);
     const shown = (await p.ev<any>("window.__involve.readout()")).shown as string | null;
     console.log(`item 1b: read-out "${shown}"`);
@@ -400,6 +408,12 @@ function theCase(m: Marker): void {
   expect(m.cord!.depth - m.firstReach!, `${m.name}: a marker the first form gave to the cord`).toBeLessThan(m.body!);
 }
 
+/** theCase() as a question, to choose a window where it holds. */
+function isCase(m: Marker): boolean {
+  return m.on === "CANVAS" && m.cord !== null && m.body !== null && m.firstReach !== null
+    && m.cord.depth - m.cord.radius > m.body && m.cord.depth - m.firstReach < m.body;
+}
+
 test("1c: a marker drawn small is still its body's: a phone's tap, a smaller window's click", async ({ browser }) => {
   // The verifier's cases for round 4's first form, which let the body win
   // only where its marker was drawn more than about 8 px in radius: the
@@ -430,15 +444,26 @@ test("1c: a marker drawn small is still its body's: a phone's tap, a smaller win
     }
     expect(phone.errors).toEqual([]);
 
-    await small.open("capstan");
-    // the folder's home view at 1200 x 700 draws the weights in the open,
-    // under 8 px in radius.  (At 1000 x 700, 1024 x 768 and 1100 x 700 it
-    // puts them under the info panel: a layout note left for the owner in
-    // the record, not this item.)
-    const inWindow: Marker[] = await small.ev(MARKERS_JS);
+    // the folder's home view at 1200 x 700 drew the weights in the open,
+    // under 8 px in radius, in N.7's layout.  (At 1000 x 700, 1024 x 768
+    // and 1100 x 700 it put them under the info panel: a layout note left
+    // for the owner in the record, not this item.)  M.1's shell frames the
+    // model in another place, so the smaller window is the first of a few
+    // desktop sizes where the case holds (theCase, unchanged, asserts it;
+    // 1200 x 580 at M.1, the player's 62 px now off the canvas)
+    let inWindow: Marker[] = [];
+    let size = "";
+    for (const [w, h] of [[1200, 700], [1200, 580], [1100, 700], [1280, 720], [1000, 700], [1200, 640], [1100, 600], [1024, 600], [1280, 560], [960, 540]] as const) {
+      await small.page.setViewportSize({ width: w, height: h });
+      await small.open("capstan");
+      inWindow = await small.ev(MARKERS_JS);
+      size = `${w} x ${h}`;
+      if (inWindow.length === 2 && inWindow.every(isCase)) break;
+      console.log(`item 1c: ${size}: not the case here`);
+    }
     expect(inWindow.length).toBe(2);
     for (const m of inWindow) {
-      console.log(`item 1c: 1200 x 700, ${m.name} at (${m.at.x.toFixed(1)}, ${m.at.y.toFixed(1)}): ${JSON.stringify(m)}`);
+      console.log(`item 1c: ${size}, ${m.name} at (${m.at.x.toFixed(1)}, ${m.at.y.toFixed(1)}): ${JSON.stringify(m)}`);
       theCase(m);
       await small.page.mouse.move(m.at.x, m.at.y);
       await small.page.waitForTimeout(150);

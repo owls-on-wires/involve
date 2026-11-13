@@ -32,7 +32,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, showView, startServer, type Server, shoot } from "./support";
 
 const NAMES = ["capstan", "hang", "drum", "stop", "faults"] as const;
 const SHOTS = path.join(OUT, "examples");
@@ -143,7 +143,9 @@ async function holdTo(p: Page, name: string, kind: "scene" | "run"): Promise<voi
   const cords = cordsOf(sc);
   const st = await p.page.evaluate("window.__involve.state()");
   expect(st.error, `${name} ${kind}: error`).toBeNull();
-  // the cords listed are the scene's, by name and number
+  // the cords listed are the scene's, by name and number (the Bodies view
+  // shown, rung M.1)
+  await showView(p.page, "bodies");
   const listed = await p.page.locator("#cableList .component-item .component-name").allInnerTexts();
   expect(listed.length, `${name} ${kind}: cords listed`).toBe(cords.length);
   cords.forEach((c: any, j: number) => expect(listed[j]!.startsWith(c.name), `${name}: ${listed[j]}`).toBe(true));

@@ -67,7 +67,7 @@ attempts; verifiers send the owner's ntfy. Scratch under
 
 | Rung | Delivers | Pass |
 |---|---|---|
-| **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below |
+| **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below **Passed 2026-11-13** (this record; gate time in `tests/runtimes.csv`): `ui/src/layout.ts` pure (one view at a time, the start view, the narrow trip, the column's width, the bar's keys; 12 vitest tests, 264 in all); `e2e/shell.spec.ts` 9 tests (no shift at 1400 x 860, 1000 x 700 and 360 x 740 in both themes, no vertical text, the served folder's home fit, the activity bar's keys); every e2e that drove a panel moved to the column, 138 tests green (129 before); axe clean in both themes; the VS Code webview in the editor's dark theme; gate 2,075 s, goldens and the 150 frozen responses unchanged |
 | **M.2** | The view and camera (item 2 in part, item 4 in part): events placed in 3-D, orthographic, a ruler, the selected body marked in 3-D, picking and zoom faults | Each criterion of *M.2* below |
 | **M.3** | Playback, comparison and export (item 2's rest, item 4's rest): loop, two times side by side, image out, table out; the wording and number faults | Each criterion of *M.3* below |
 | **M.4** | The model and the data (item 3): serial joints, the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, the flaky timings, decimation time | Each criterion of *M.4* below |
@@ -475,3 +475,77 @@ leaves the 3-D view still (1a); the smallest forms of the minimum-list
 features as written under M.2 and M.3; the main session rules on the
 walk-throughs' findings in the owner's place, as in v1.1. macOS and
 Windows builds out (owner).
+
+### 2026-11-13 - M.1 built: the workbench shell
+
+**Built.** The page is a CSS grid in VS Code's regions (`style.css`):
+the header (the name and version; the settings gear moved to the bar),
+the activity bar the window's height (Files, Bodies, View, Settings;
+outline icons inline in `index.html`, the active one marked by a 2-px
+bar at its left, the View badged with the run's event count), one side
+column the window's height showing the active view's pane, the 3-D
+view, and the player in its own row right of the bar and the column.
+The view spans the column's track and the rest, so nothing but the
+window changes its canvas; the column lies over it (wide, the player
+narrows beside it; under 1000 px it opens over the view above the
+player). Panel logic is pure in `layout.ts` (`only`, `activeOf`,
+`togglePanel`, `startView`, `startPanels`, `relayout`, `columnWidth`,
+`activityKey`; 12 vitest tests, 264 in all); `main.ts` wires it (the
+sash, the roving tabindex, the section heads' folding, Escape). The
+viewer no longer refits when a panel changes: `setFree` only stores the
+free part, a fit (Reset view, a standard view, a run opened, a window
+resized while the camera is untouched) takes it (`viewer.ts`,
+`fitFree`). The file tree lost its own fold and strip (`filetree.ts`:
+chevrons, indent guides, "Collapse all" and refresh in the Files
+title). Settings are laid out as VS Code's settings editor (a group's
+heading, each setting's name, description and control, a bar at the
+left of a changed one, the reset in the view's title).
+
+**Measured.** `e2e/shell.spec.ts`, new, 9 tests: the no-shift test
+(canvas rectangle, the camera's position, target and up to the float,
+and the canvas's pixels to the pixel) over every view, each section
+folded and opened, the sash, the read-out, the plot strip, the events'
+line, the status line and a tooltip, at 1400 x 860, 1000 x 700 and
+360 x 740 in both themes; no vertical text (every element's
+writing-mode and transform, with a probe proving the reader finds a
+turned one); the home view in a served folder at 1000 x 700 clear of
+the column and the card and left there when the column closes; the
+activity bar first in the Tab order with Enter, Space, the arrows and
+Home/End. It failed on the app before the change ("1400 x 860 dark:
+files opened: the camera", `out/next/M.1/first_fail.log`). The e2e
+suite is 138 tests (129 before); the gate's figures are in the ladder
+row.
+
+**Decisions.** One view at a time (VS Code's side bar), so the old
+tests' "three panels open at once" became "the one shown"; the wide
+start shows the files when the server lists more than one item, else
+the bodies, and the view last shown wide is remembered
+(`involve.shell.view`), as is the sash's width (`involve.shell.width`).
+The tooltip test (walk2 item 1) now proves a tip opaque over the
+player's words: a tip, placed right of the pointer, cannot reach the
+left column. Tests that compared page points with the free part or the
+canvas's pixels now move between the canvas's frame and the page's,
+since the canvas no longer starts at the page's corner (U-2, U-3, walk
+item 4). The rope's close-up grows the window by the shell's bar,
+title and player so its reference image is drawn on the same
+1400 x 900 canvas, unchanged. Two tests pinned N.7's layout rather than
+a behaviour: walk4 1b clicked (689, 557), M1's middle then, and now
+clicks M1's middle as drawn (held to be on the canvas); walk4 1c's
+"smaller window" is the first of a list of desktop sizes where its
+geometric case holds (1200 x 580 now), `theCase` unchanged. F-5's
+"triad inside the free part" became "inside the canvas and clear of
+every panel": the free part is now where the model was framed, beside
+which the corner triad sits. Under 480 px the player's lists take a
+row of their own (at 360 px they were a letter wide). Muted words on a
+selected row are lighter (axe: 4.4:1 on the selection blue).
+
+**Open.** The vitest timing test "5,000 runs in under 50 ms"
+(`tree.test.ts`, unchanged) and the reference tier's mesh decimations
+(503 past their time bound) failed once each under a machine load of
+36-58 on 20 cores from other sessions (the first gate, 4,392 s); both
+passed in the next gates at a load near 10. The gates also found two
+audit tests a serial file's earlier failure had kept from running (U-4,
+U-10: each now shows the view it reads), and a race of the run's first
+fit with its card (the card shown, the free part measured a frame
+later, the model framed under it): `main.ts` now measures the free part
+in the same task as that fit.

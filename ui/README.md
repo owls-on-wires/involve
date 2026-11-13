@@ -5,8 +5,61 @@ coloured by tension, a play / scrub timeline over the frames with the
 run's events on it, section cuts and per-body opacity, a tooltip with a
 cord's tension under the pointer. View only: runs are made by `involve run`.
 
-The file panel (rung N.2, `src/tree.ts` builds the tree, `src/filetree.ts`
-draws it) is a tree of what the server serves, at the left edge: its
+**The workbench shell** (rung M.1; `src/layout.ts`, `index.html`,
+`src/style.css`). The window is laid out as VS Code lays its own: a
+header across the top ("Involve" and the server's version); an activity
+bar at the far left with one outline icon per view - Files, Bodies,
+View, Settings - each named in its tooltip and to a screen reader, the
+active one marked by a bar on its left edge, the View's badged with the
+run's event count; one side column beside the bar, the window's full
+height, showing the active view; the 3-D view filling the rest; and the
+player (the transport, the speed, the plot's menu, the clock and the
+track) along the bottom, right of the column, as VS Code's terminal
+panel sits right of its side bar. One view is shown at a time; pressing
+the active view's icon closes the column. **Nothing but the user's own
+view controls moves the 3-D view** (the owner's rule): the column lies
+over the view, the canvas is the grid's and never a panel's, so a view
+opened, switched, closed or resized by its sash, a section folded, the
+plot strip, the events' line, the read-out, the status line or the
+tooltip changes neither the canvas's size nor the camera
+(`e2e/shell.spec.ts` holds the canvas, the camera to the float and the
+picture to the pixel through all of them, at 1400, 1000 and 360 px in
+both themes). The camera moves only by orbit, pan and zoom (pointer,
+touch, keys), Reset view, the standard views and a run's first framing;
+those fit the model into the part of the view the column and the dock
+leave as they are at that moment (U-2's fit), and that fit is kept when
+a panel later opens or closes. The header, the activity bar and the
+player are fixed chrome: their sizes depend on the window's width and
+the text size alone. Over the view: the axis triad at its top right, the
+status line docked to its top edge right of the column, and docked to
+its bottom the run's card (bottom right: the run's name, time, counts
+and peak, and the chosen body's read-out), the plot strip and the
+events' line. Each view is a pane: its title in small capitals with its
+actions (Files: collapse all, refresh; Settings: reset all), then
+sections that fold by their header rows (Bodies and Cables; Camera,
+Section, Display and Events), rows of about 22 px in 13 px type, flat
+controls, 1-px borders, no gaps. The column's width is set by the sash
+on its right edge (double-click: the default; `columnWidth` keeps a
+floor and leaves the player its room) and kept in the browser
+(`involve.shell.width`), as is the view a wide window last showed
+(`involve.shell.view`; a page's first view is otherwise the files when
+the server lists more than one item, else the bodies: `startView`). In a
+window under 1000 px wide (`NARROW_LAYOUT_PX`: a VS Code editor pane, a
+phone, a browser zoomed in) the column starts closed and opens over the
+view down to the player, which then runs the width right of the bar
+(at 360 px the column takes the whole width beside the bar, and under
+480 px the player's speed and plot lists take a row of their own); made wide
+again, the view last shown wide comes back (`relayout`). No text is
+written down the screen anywhere (an e2e reads every element's
+writing-mode and transform). The colour roles (background, side bar,
+border, focus, selection, the activity bar's, the badge's) are VS
+Code's default Dark and Light themes', defined once in `style.css`;
+inside the VS Code editor the theme is the editor's (light or dark,
+passed in the address). Icons are drawn inline in `index.html`: nothing
+is fetched.
+
+The file view (rung N.2, `src/tree.ts` builds the tree, `src/filetree.ts`
+draws it) is a tree of what the server serves: its
 roots at the top (each named by its folder, with as many parent folders
 as tell two of the same name apart), then the folders on disk, then the
 items - a run (a loose run is its folder, one item), a scene alone, a
@@ -26,40 +79,38 @@ its roots for every `/api/runs`) and keeps the open run as it is. From
 the keyboard: Tab reaches the tree (one row takes the focus), Up and
 Down move, Right opens a folder or steps in, Left shuts it or steps
 out, Home and End, Enter or Space opens an item; those keys stay in the
-tree. The panel collapses to a strip with its button; it starts as one
-when the server has a single item (the VS Code editor, `involve view
-FILE`) or the window is narrow (below). The bodies and cables list sits
-beside it, after the strip when it is shut. A folder linked into a root
+tree. Its rows are VS Code's: a chevron icon, an indent guide per level
+(shown while the pointer or the focus is in the tree), the open item
+highlighted; "Collapse all" shuts every folder (remembered). While the
+tree scrolls on below its edge it says "more below". A folder linked into a root
 (a symbolic link) is not listed: the server walks its roots without
 following links to folders (as Python's `os.walk` does, and v1's root
 confinement wants: every file it reads must lie under a root once links
 are resolved); link the runs' files, or name the folder with another
 `--root`.
 
-**Panels, keys and the camera** (rung N.6, the audit's findings;
-`src/layout.ts`, `src/keys.ts`, `src/camera.ts`, `src/address.ts`). The
-bodies and cables panel and the view controls panel fold to a strip
-with their buttons as the files panel does. In a window under 1000 px
-wide (`NARROW_LAYOUT_PX`: a VS Code editor pane, a phone, a browser
-zoomed in) every panel starts as a strip - the files and the bodies
-down the left edge, the view controls at the right - and they open one
-at a time over the view, under the title (a body's row there on two
-lines, its name whole above its opacity slider: round 5); the timeline wraps, the clock on its own line,
-so nothing scrolls sideways and the time is always on screen. A window
-made narrow folds every panel; made wide again, the bodies and controls
-open and the files panel is as it was when the window was last wide
-(`relayout`). The home
-view fits the model into the largest part of the window no panel covers
-(the camera's picture centred there), again when a panel opens or folds
-if the camera has not been moved by hand. Keys go to what has the
+**Keys and the camera** (rung N.6, the audit's findings, and M.1;
+`src/layout.ts`, `src/keys.ts`, `src/camera.ts`, `src/address.ts`). In
+a narrow column (a narrow window, or the sash at under 260 px) a body's
+row is on two lines, its name whole above its opacity slider (round 5);
+under 640 px the player puts the clock on a line of its own, at a height
+that is still its own, so nothing scrolls sideways and the time is
+always on screen. The home view fits the model into the largest part of
+the view no panel covers (the camera's picture centred there), when the
+user asks for it (above). Keys go to what has the
 focus: a slider takes its arrows, Home, End and the page keys; a
 checkbox or a button Space and Enter; a field or a menu every key;
 anything else (the page, the timeline) gives Space to play and pause,
 Left and Right to step a frame (Shift: 10), Home and End to the ends.
-Tab runs as the page reads: the settings, the files, the Bodies and
-View panels, the 3-D view, the read-out's button, the transport and the
-timeline's track, then the browser's own stop (its address bar) before
-the first again. The tree scrolls to the open run by hand
+Tab runs as the page reads: the activity bar first (one stop, a
+toolbar: the arrows move between its icons, Home and End to the ends,
+Enter or Space shows a view or closes the column; `activityKey`), the
+view shown in the column, the 3-D view, the read-out's button, the
+transport and the timeline's track, then the browser's own stop (its
+address bar) before the first again. Escape closes the column from
+anywhere on the page (the focus, if it was in the column, back to the
+view's icon), unless a control takes it first (the filter clears its
+words). The tree scrolls to the open run by hand
 (`nearestScroll`), not by `scrollIntoView`, which in Chromium would
 move the Tab starting point there. The timeline's track is a slider in
 the Tab order (after the plot's menu): focused, it takes those keys and Up and Down as well, and Page
@@ -234,7 +285,10 @@ darker toward the peak. `theme.test.ts` holds every pair of the
 palette's cord colours at least 20 apart in CIEDE2000, and
 `e2e/polish.spec.ts` measures the pixels drawn: a loaded, a slack and a
 stored cord and the background at least 10 apart, the legend's swatches
-20. The gear by the title opens the settings: theme (System follows the
+20. The gear at the foot of the activity bar shows the settings, laid out
+as VS Code's settings editor lays a setting (its title and a reset, what
+it does, its menu; a bar at its left while it differs from its
+default): theme (System follows the
 system's choice; in the VS Code editor it is the editor's, passed in the
 address as `&theme=light|dark`), typeface, text size, numbers in
 even-width or monospaced figures, motion; the unit and digits of
@@ -246,10 +300,12 @@ its reset, and "Reset all" resets them together; they are kept in the
 browser (`localStorage`, key `involve.settings`, only what differs
 from the default) and read back on the next visit. Where the browser
 refuses storage (a private window, a sandboxed frame) they hold for the
-page's life and the panel says so. While it is open, Escape closes it
-from anywhere on the page and Tab and Shift-Tab go round inside it
-(`wrapFocus`), never on to the panels under it. Motion: the
-panels and tree folders come in over a short transition, the camera
+page's life and the view says so. Until M.1 the settings were a dialog
+over the panels and Tab went round inside it (`wrapFocus`, kept in
+`keys.ts` with its test); as a view of the column beside the 3-D view
+they hold no focus: Tab goes on to the view and the player, and stops
+on nothing hidden under another control. Motion: the
+views and tree folders come in over a short transition, the camera
 eases to a reset or a standard view (`EASE_MS`, 320 ms; the view is
 decided at the click, so a step, a seek or a second click is never kept
 waiting, and a drag or a key takes the camera at once), a mesh load
@@ -279,7 +335,7 @@ forwards `/api` to a running `involve serve` (port 8790, or
 ## Test
 
 ```
-npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube, the panels, keys, camera, address, clock, info words and retries, the read-out, the plot, the views and the triad, the walk-through's residue, detail counts and levels, event words, the plot's keys and the error hints, the pick between a cord and a body, the events list's height
+npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube, the shell's views, the column's width and the activity bar's keys, keys, camera, address, clock, info words and retries, the read-out, the plot, the views and the triad, the walk-through's residue, detail counts and levels, event words, the plot's keys and the error hints, the pick between a cord and a body, the events list's height
 npm run e2e                  # @playwright/test: e2e/, against the binary's server
 ```
 
@@ -402,7 +458,8 @@ capstan and faults (run by the suite into its root) and the tackle
 fixture: the middle of each of the capstan's markers, where a cord's
 end is within the pick's reach, named and chosen as its body, also
 where the marker is drawn small (a phone at 360 x 740, tapped; a
-folder in a 1200 x 700 window); the rope
+folder in a smaller window, the first of a few desktop sizes where
+the case holds: 1200 x 580 since M.1); the rope
 away from them still the rope, a click on it choosing nothing; every
 point of the tackle's falls drawn over a part still its cord; the
 faults run's six events whole in the list at 1400 x 860 with neither
@@ -423,3 +480,20 @@ the faults run's bar and the View panel not moving as events are
 chosen; the Settings panel's "more below" while it scrolls on and gone
 at its end; at 360 px the open View panel clear of the title.
 Screenshots in `../out/e2e/walk5/`.
+`e2e/shell.spec.ts` (rung M.1) holds the owner's rule that nothing but
+the user's view controls moves the 3-D view: at 1400 x 860, 1000 x 700
+and 360 x 740, in both themes, every view opened, switched and closed,
+every section folded and unfolded, the sash dragged and reset, the plot
+strip, the status line, the events' line, the read-out and the tooltip
+shown and gone, and after each the canvas's size, the camera's pose and
+projection to the float and the picture to the pixel as they were (a
+body chosen or hovered is marked in the picture: there the canvas and
+the camera). No text written down the screen in any view at three
+widths (each element's writing-mode, and the rotation of its transform
+and its ancestors'; the check proved on a word turned each way). The
+home view in a served folder at 1000 x 700 clear of the open column and
+the run's card, kept when the column closes, fitted again into the
+larger part by Reset view. The activity bar first in the Tab order, its
+icons by Enter, Space and the arrows (round the ends, Home and End), one
+view at a time, then the column, the 3-D view and the player, Escape
+closing the column. Screenshots in `../out/e2e/shell/`.

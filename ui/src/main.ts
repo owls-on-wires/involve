@@ -1,9 +1,10 @@
 // The Involve viewer: wires the server's data (api.ts, frames.ts) to the
-// 3-D view (viewer.ts), the file tree (filetree.ts) and the panels.  View only: nothing here changes a
+// 3-D view (viewer.ts), the file tree (filetree.ts) and the workbench shell
+// (rung M.1: the activity bar, the side column, the player).  View only: nothing here changes a
 // run.  ?run=ID&frame=N in the address bar opens a run at a frame (and is
 // kept up to date, so a view can be shared or reloaded; address.ts says
 // when it is written and when a run adds a history entry).  What a key
-// does is keys.ts's, the panels' layout layout.ts's, the clock's and the
+// does is keys.ts's, the shell's layout layout.ts's, the clock's and the
 // info panel's words clock.ts's and info.ts's: this file only wires them.
 
 import "./style.css";
@@ -11,8 +12,8 @@ import { addressDue, clampFrame, historyAction, readAddress, runAddress, type Op
 import { largestFree, triad, triadMarks, type Rect } from "./camera";
 import { clockNote } from "./clock";
 import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, shownLevel } from "./info";
-import { keyOwner, cameraKey, pageStep, timelineKey, wrapFocus } from "./keys";
-import { PANELS, eventListCap, isNarrow, moreBelow, placeCorner, placeTip, relayout, startPanels, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
+import { keyOwner, cameraKey, pageStep, timelineKey } from "./keys";
+import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { pickWinner } from "./pick";
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
@@ -150,10 +151,7 @@ function runError(id: string | null, e: unknown = null): void {
 // A click or Enter on an item opens it; an unreadable one too, onto its
 // error page (the server's own words, as a run that fails while loading).
 const files = new FileTree(
-  {
-    panel: $("files"), tree: $("tree"), filter: $<HTMLInputElement>("treeFilter"),
-    refresh: $<HTMLButtonElement>("filesRefresh"), toggle: $<HTMLButtonElement>("filesToggle"), note: $("treeNote"),
-  },
+  { tree: $("tree"), filter: $<HTMLInputElement>("treeFilter"), refresh: $<HTMLButtonElement>("filesRefresh"), note: $("treeNote") },
   // the run already open and shown is not loaded again (Enter or Space
   // on its row); one on its error page is (a retry)
   (id) => {
@@ -237,7 +235,8 @@ function fillBodyList(run: RunSummary): void {
     item.append(cb, sw, name, op, ov);
     list.appendChild(item);
   });
-  if (!run.bodies.length) list.textContent = "none";
+  if (!run.bodies.length) list.innerHTML = '<div class="list-note">none</div>';
+  $("bodyCount").textContent = String(run.bodies.length);
 
   const cl = $("cableList");
   cl.innerHTML = "";
@@ -259,7 +258,8 @@ function fillBodyList(run: RunSummary): void {
     item.append(cb, name);
     cl.appendChild(item);
   });
-  if (!run.cables.length) cl.textContent = "none";
+  if (!run.cables.length) cl.innerHTML = '<div class="list-note">none</div>';
+  $("cableCount").textContent = String(run.cables.length);
 }
 
 /** A cord's row: its name, its peak and its overload limit (the closing
@@ -401,6 +401,9 @@ function renderReadout(): void {
 function clearPanels(): void {
   $("bodyList").textContent = "";
   $("cableList").textContent = "";
+  $("bodyCount").textContent = "";
+  $("cableCount").textContent = "";
+  $("eventBadge").hidden = true;
   $("legend").textContent = "";
   $("eventList").textContent = "";
   $("eventMarks").textContent = "";
@@ -474,7 +477,8 @@ function fitEvents(): void {
   const panel = $("controls");
   const box = $("eventsBox");
   const list = $("eventList");
-  if (panel.classList.contains("collapsed") || box.hidden) return;
+  // measured while the View is shown and its events section open
+  if (!panels.controls || box.hidden || list.hidden) return;
   const cs = getComputedStyle(panel);
   const pr = panel.getBoundingClientRect();
   // the panel's border box at most: its max-height (border-box, wide), or
@@ -493,8 +497,15 @@ function fillEvents(): void {
   const marks = $("eventMarks");
   list.innerHTML = "";
   marks.innerHTML = "";
-  $("eventCount").textContent = S.run?.kind === "trajectory" ? `(${S.events.length})` : "";
+  $("eventCount").textContent = S.run?.kind === "trajectory" ? String(S.events.length) : "";
   $("eventsBox").hidden = !S.run || S.run.kind !== "trajectory";
+  // the View's icon badged with the run's events (1a: a badge where a
+  // count matters), as VS Code's badges its views
+  const badge = $("eventBadge");
+  badge.textContent = String(S.events.length);
+  badge.hidden = S.events.length === 0;
+  const viewIcon = $("controlsToggle");
+  viewIcon.setAttribute("aria-label", S.events.length ? `View (${S.events.length} ${S.events.length === 1 ? "event" : "events"})` : "View");
   const ax = S.axis;
   if (!ax) return;
   const span = ax.t1 - ax.t0 || 1;
@@ -533,7 +544,7 @@ function fillEvents(): void {
     m.addEventListener("click", jump);
     marks.appendChild(m);
   });
-  if (!S.events.length) list.textContent = "none recorded";
+  if (!S.events.length) list.innerHTML = '<div class="list-note">none recorded</div>';
   renderEventNote();
 }
 
@@ -562,7 +573,7 @@ function renderEventNote(): void {
   hintEl.title = hint ?? "";
   hintEl.hidden = show || hint === null;
   line.hidden = !lineShown;
-  queueFree(); // the timeline grew or shrank: the panels above it follow
+  queueFree(); // the dock over the view grew or shrank: the next fit avoids it
 }
 
 // ---- time formatting ---------------------------------------------------
@@ -671,7 +682,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
       // the whole run is in: frame the whole stroke (unless the view was moved)
       if (store.complete && S.ready && !viewer.cameraTouched) {
         viewer.refit(extentFrames());
-        viewer.homeIfUntouched(); // along the view chosen (a standard view, F-4)
+        homeIfUntouched(); // along the view chosen (a standard view, F-4)
         syncSection(); // the range, over the whole stroke now in
       }
       if (S.want !== S.frame && store.has(S.want)) show(S.want);
@@ -908,13 +919,13 @@ function loadMeshes(run: RunSummary, gen: number): void {
           }
           if (!failed.size) drawnDetail = level;
           // framed again with it, as when the meshes all came at once
-          if (S.meshesPending === 0) {
-            viewer.refit(extentFrames());
-            viewer.homeIfUntouched();
-            syncSection();
-          }
           note();
           renderInfo();
+          if (S.meshesPending === 0) {
+            viewer.refit(extentFrames());
+            homeIfUntouched();
+            syncSection();
+          }
         })
         .catch((e: unknown) => {
           if (live() && retryable(failureStatus(e))) again(i, name, attempt + 1);
@@ -937,8 +948,9 @@ function loadMeshes(run: RunSummary, gen: number): void {
           S.detail = drawnDetail;
           selectDetail(drawnDetail);
         } else if (!failed.size) drawnDetail = level;
+        renderInfo();
         viewer.refit(extentFrames());
-        viewer.homeIfUntouched();
+        homeIfUntouched();
         viewer.setFrame(S.store?.frames[S.frame] ?? null);
         syncSection(); // the range, over the meshes now in
       }
@@ -1093,6 +1105,10 @@ function renderTimeline(): void {
     });
     clock.textContent = `t = ${fmtTime(ax.time(S.frame))} / ${fmtTime(ax.t1)}    frame ${S.frame} / ${n - 1}${note}`;
   }
+  // the clock whole in its title: a narrow player at a large text size
+  // cuts it with an ellipsis (style.css)
+  const ct = clock.textContent ?? "";
+  if (clock.title !== ct) clock.title = ct;
   // the track as a slider (the closing walk-through, round 2, item 3): its
   // value the frame, read out as the clock reads it; out of the Tab order
   // with no frames (a scene alone)
@@ -1106,6 +1122,15 @@ function renderTimeline(): void {
   tr.tabIndex = ax ? 0 : -1;
   tr.setAttribute("aria-disabled", String(!ax));
   for (const id of ["first", "back", "play", "fwd", "last", "speed"]) $<HTMLButtonElement>(id).disabled = !ax;
+  speedTitle();
+}
+
+/** The speed menu's title names the speed chosen: the menu is bounded
+ *  (style.css) and a long choice can be cut at a large text size. */
+function speedTitle(): void {
+  const sel = $<HTMLSelectElement>("speed");
+  const t = `playback speed: ${sel.selectedOptions[0]?.textContent ?? ""}`;
+  if (sel.title !== t) sel.title = t;
 }
 
 /** The frame under a press on the track: as the plot's strip finds it
@@ -1155,6 +1180,16 @@ function fillPlotOptions(): void {
   const want = S.plot ? quantityKey(S.plot) : "";
   if (!opts.some((o) => o.key === want)) S.plot = null;
   sel.value = S.plot ? want : "";
+  plotTitle();
+}
+
+/** The plot menu's title names the quantity chosen in full: the menu is
+ *  bounded (style.css) and cuts a long one ("plot stop
+ *  Frame.stop_right|Car.roof_right"). */
+function plotTitle(): void {
+  const sel = $<HTMLSelectElement>("plotQuantity");
+  const t = sel.value ? `plotted over the run: ${sel.selectedOptions[0]?.textContent?.replace(/^plot /, "") ?? ""}` : "plot one quantity over the run, over the timeline";
+  if (sel.title !== t) sel.title = t;
 }
 
 /** The quantity's values over the run, cached for the frames loaded (a
@@ -1213,7 +1248,7 @@ function renderPlot(): void {
   $("plotHi").textContent = v.range ? `max ${fmtValue(S.plot!, v.extent![1], jointBodies())}` : "";
   $("plotLo").textContent = v.range ? `min ${fmtValue(S.plot!, v.extent![0], jointBodies())}` : "";
   renderPlotHead();
-  queueFree(); // the timeline grew or shrank: the panels above it follow
+  queueFree(); // the dock over the view grew or shrank: the next fit avoids it
 }
 
 /** The value at the pointer over the strip (null: off it). */
@@ -1252,6 +1287,7 @@ function setupPlot(): void {
     const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null).find((x) => x.key === sel.value) : undefined;
     S.plot = o?.quantity ?? null;
     plotPointer = null;
+    plotTitle();
     renderPlot();
   });
   const strip = $("plotStrip");
@@ -1561,6 +1597,7 @@ function setupControls(): void {
   });
   speed.addEventListener("change", () => {
     S.speed = Number(speed.value);
+    speedTitle();
     if (S.axis) S.simTime = S.axis.time(S.frame);
   });
   $("first").addEventListener("click", () => step(-Infinity));
@@ -1798,6 +1835,9 @@ function applySettings(controls: boolean): void {
   html.dataset.font = settings.font;
   html.dataset.numbers = settings.numbers;
   html.style.setProperty("--text-scale", String(Number(settings.textSize) / 100));
+  // the column's default and floor grow with the text (layout.ts,
+  // columnWidth): a text size changed sizes it again, as the rows grew
+  applyColumnWidth();
   const reduced = resolveReduced(settings.motion, systemReduce.matches);
   html.classList.toggle("reduce-motion", reduced);
   viewer.reducedMotion = reduced;
@@ -1864,7 +1904,9 @@ function setSetting(id: SettingId, value: string): void {
   renderSettings();
 }
 
-/** The settings panel from the list: a menu and a reset each, by group. */
+/** The Settings view from the list, as VS Code's settings editor lays a
+ *  setting (1a): by group, each its title and a reset beside it, what it
+ *  does under them, then its menu. */
 function buildSettings(): void {
   const body = $("settingsBody");
   body.textContent = "";
@@ -1872,19 +1914,27 @@ function buildSettings(): void {
   for (const f of FIELDS) {
     if (f.group !== group) {
       group = f.group;
-      const h = document.createElement("h4");
+      const h = document.createElement("h3");
+      h.className = "group";
       h.textContent = group;
       body.appendChild(h);
     }
     const row = document.createElement("div");
     row.className = "setting";
+    row.dataset.setting = f.id;
+    const head = document.createElement("div");
+    head.className = "setting-head";
     const label = document.createElement("label");
     label.htmlFor = `set-${f.id}`;
     label.textContent = f.label;
-    label.title = f.help;
+    const desc = document.createElement("div");
+    desc.className = "setting-desc";
+    desc.id = `set-${f.id}-desc`;
+    desc.textContent = f.help;
     const sel = document.createElement("select");
     sel.id = `set-${f.id}`;
     sel.title = f.help;
+    sel.setAttribute("aria-describedby", desc.id);
     for (const o of f.options) {
       const el = document.createElement("option");
       el.value = o.value;
@@ -1902,7 +1952,8 @@ function buildSettings(): void {
       setSetting(f.id, DEFAULT_SETTINGS[f.id]);
       sel.focus();
     });
-    row.append(label, sel, reset);
+    head.append(label, reset);
+    row.append(head, desc, sel);
     body.appendChild(row);
   }
 }
@@ -1914,6 +1965,8 @@ function renderSettings(): void {
     if (sel) sel.value = settings[f.id];
     const reset = document.querySelector<HTMLButtonElement>(`[data-reset="${f.id}"]`);
     if (reset) reset.disabled = settings[f.id] === DEFAULT_SETTINGS[f.id];
+    // VS Code's mark of a setting changed from its default
+    document.querySelector(`.setting[data-setting="${f.id}"]`)?.classList.toggle("modified", settings[f.id] !== DEFAULT_SETTINGS[f.id]);
   }
   $<HTMLButtonElement>("settingsReset").disabled = FIELDS.every((f) => settings[f.id] === DEFAULT_SETTINGS[f.id]);
   $("settingsNote").hidden = settingsKept;
@@ -1922,29 +1975,19 @@ function renderSettings(): void {
   if (sys) sys.textContent = readAddress(location.search).theme ? "As the editor" : "System";
 }
 
-function openSettings(open: boolean): void {
-  const panel = $("settings");
-  const btn = $("settingsOpen");
-  panel.hidden = !open;
-  btn.setAttribute("aria-expanded", String(open));
-  if (open) {
-    renderSettings();
-    $<HTMLSelectElement>("set-theme").focus();
-  } else if (panel.contains(document.activeElement) || document.activeElement === document.body) btn.focus();
-}
-
-/** A panel's "more below" cue kept true as it scrolls, changes size or
- *  its content does (layout.ts, moreBelow; round 5). */
-function watchMore(panel: HTMLElement, content: HTMLElement): void {
-  const cue = panel.querySelector<HTMLElement>(".scroll-more");
+/** A view's "more below" cue kept true as it scrolls, changes size or its
+ *  content does (layout.ts, moreBelow; round 5).  `scroller` is the box
+ *  that scrolls, `cue` the cue's host (the view's scrolling part). */
+function watchMore(scroller: HTMLElement, content: HTMLElement, host: HTMLElement = scroller): void {
+  const cue = host.querySelector<HTMLElement>(":scope > .scroll-more");
   if (!cue) return;
   const update = (): void => {
-    const more = !panel.hidden && moreBelow(panel.scrollTop, panel.clientHeight, panel.scrollHeight);
+    const more = scroller.offsetParent !== null && moreBelow(scroller.scrollTop, scroller.clientHeight, scroller.scrollHeight);
     if (cue.hidden === more) cue.hidden = !more;
   };
-  panel.addEventListener("scroll", update, { passive: true });
+  scroller.addEventListener("scroll", update, { passive: true });
   const ro = new ResizeObserver(update);
-  ro.observe(panel);
+  ro.observe(scroller);
   ro.observe(content);
 }
 
@@ -1954,8 +1997,9 @@ function setupSettings(): void {
   watchMore($("settings"), $("settingsBody"));
   watchMore($("components"), $("componentsBody"));
   watchMore($("controls"), $("controlsBody"));
-  $("settingsOpen").addEventListener("click", () => openSettings($("settings").hidden));
-  $("settingsClose").addEventListener("click", () => openSettings(false));
+  // the files: the tree scrolls under its filter (walk 6: at 360 px it
+  // scrolled with no cue)
+  watchMore($("tree"), $("tree"), $("files"));
   $("settingsReset").addEventListener("click", () => {
     settings = { ...DEFAULT_SETTINGS };
     settingsKept = saveSettings(browserStore(), settings);
@@ -1971,35 +2015,6 @@ function setupSettings(): void {
     }
     renderSettings();
   });
-  // Escape closes it from anywhere on the page while it is open, and Tab
-  // stays inside it, past its last control round to its first (the
-  // closing walk-through, round 2, item 4: Escape did nothing unless the
-  // focus was in the panel, and Tab went on to the Bodies panel's
-  // checkboxes hidden under it).  On the window, in the capture phase, so
-  // it comes before the page's other keys; a click elsewhere still works.
-  window.addEventListener(
-    "keydown",
-    (ev) => {
-      const panel = $("settings");
-      if (panel.hidden) return;
-      if (ev.key === "Escape") {
-        ev.stopPropagation();
-        ev.preventDefault();
-        openSettings(false);
-        return;
-      }
-      if (ev.key !== "Tab" || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      const stops = [...panel.querySelectorAll<HTMLElement>("button, select, input")].filter((e) => !(e as HTMLButtonElement).disabled && e.tabIndex >= 0 && e.offsetParent !== null);
-      const at = stops.indexOf(document.activeElement as HTMLElement);
-      // the focus outside the panel (a click on the page behind it) is let be
-      if (at < 0 && !panel.contains(document.activeElement)) return;
-      const go = wrapFocus(at, stops.length, ev.shiftKey);
-      if (go === null) return;
-      ev.preventDefault();
-      stops[go]!.focus();
-    },
-    true,
-  );
   // the system's theme or motion changed: "System" follows it at once
   systemDark.addEventListener("change", () => applySettings(false));
   systemReduce.addEventListener("change", () => applySettings(false));
@@ -2084,8 +2099,16 @@ window.__involve = {
   },
   // rung N.6a: the panels, the free part of the view, the zoom's bounds,
   // what the GPU holds, the tooltip as shown
-  layout: () => ({ narrow, panels: { ...panels }, free: freeRect(), zoom: viewer.zoomLimits }),
-  togglePanel: (id: PanelId) => (id === "files" ? $("filesToggle").click() : onToggle(id)),
+  // rung M.1: `panels` is which view the column shows (at most one);
+  // `free` the part of the view no panel covers now, `framed` the one the
+  // camera was last framed into; `column` the column's box (null: closed)
+  layout: () => ({
+    narrow, panels: { ...panels }, free: freeRect(), framed: viewer.framedFree, zoom: viewer.zoomLimits,
+    column: $("column").hidden ? null : $("column").getBoundingClientRect().toJSON(),
+  }),
+  togglePanel: (id: PanelId) => $(VIEW_EL[id].icon).click(),
+  // the status line as the app writes it (null: the meshes' note or none)
+  status: (msg: string | null, error = false) => status(msg, error),
   gpu: () => viewer.gpuMemory,
   tooltip: () => ({ hidden: $("tooltip").hidden, text: $("tooltip").textContent ?? "" }),
   setDetail: (i: number) => {
@@ -2113,7 +2136,9 @@ window.__involve = {
       hidden: $("plot").hidden,
     };
   },
-  view: () => ({ ...viewer.viewState, box: viewer.framingBox, free: freeRect() }),
+  // `free`: the part of the view the camera was last framed into (M.1: a
+  // panel opened since moves nothing, so the model is fitted to that)
+  view: () => ({ ...viewer.viewState, box: viewer.framingBox, free: viewer.framedFree, freeNow: freeRect() }),
   triad: () => ({ rot: viewer.cameraRotation(), svg: $("triad").innerHTML, rect: $("triad").getBoundingClientRect().toJSON(), grid: viewer.gridCell, gridText: $("gridNote").textContent }),
   jointsMeta: () => S.store?.jointsMeta ?? null,
   // rung N.7: the settings as kept and as applied; one set as the panel
@@ -2129,111 +2154,251 @@ window.__involve = {
   turnsErrors: () => ({ turns: S.store?.turnsError ?? null, joints: S.store?.jointsError ?? null }),
 };
 
-// ---- the panels' layout (layout.ts; rung N.6a: U-1, U-2, U-14) ---------------
+// ---- the workbench shell (layout.ts; rung M.1, before it N.6a's panels) -------
 
-const PANEL_EL: Record<PanelId, string> = { files: "files", bodies: "components", controls: "controls" };
-const TOGGLE_WORDS: Record<PanelId, [string, string]> = {
-  // [hide title, show title]; the chevron's way is the CSS's, by
-  // aria-expanded (rung N.7: an icon, not a glyph character)
-  files: ["hide the files (to a strip)", "show the files"],
-  bodies: ["hide the bodies and cables (to a strip)", "show the bodies and cables"],
-  controls: ["hide the view controls (to a strip)", "show the view controls"],
+/** Each view's pane, its icon on the activity bar, and the words its
+ *  icon's title gives while it is shown and while it is not. */
+const VIEW_EL: Record<PanelId, { pane: string; icon: string; name: string }> = {
+  files: { pane: "paneFiles", icon: "filesToggle", name: "Files" },
+  bodies: { pane: "paneBodies", icon: "componentsToggle", name: "Bodies and cables" },
+  controls: { pane: "paneView", icon: "controlsToggle", name: "View: camera, section, display, events" },
+  settings: { pane: "paneSettings", icon: "settingsOpen", name: "Settings: theme, typeface, units, the controls' defaults" },
 };
-let panels: OpenPanels = { files: true, bodies: true, controls: true };
+/** Where the shell keeps, per browser, the view a wide window showed
+ *  ("none": the column closed) and the column's width from the sash. */
+const VIEW_KEY = "involve.shell.view";
+const WIDTH_KEY = "involve.shell.width";
+let panels: OpenPanels = only(null);
 let narrow = false;
-/** The files panel's state when the window was last wide, kept through a
- *  narrow spell (layout.ts, relayout). */
-let filesWide = true;
+/** The view shown when the window was last wide, kept through a narrow
+ *  spell (layout.ts, relayout). */
+let wideView: PanelId | null = null;
+/** The column's width as the sash left it (null: the default). */
+let wantWidth: number | null = (() => {
+  const v = Number(recall(WIDTH_KEY) || Number.NaN);
+  return Number.isFinite(v) && v > 0 ? v : null;
+})();
 
-/** The panels open or folded as `panels` says; the files panel through its
- *  own control (filetree.ts remembers it, wide). */
+/** What this browser kept under `key` (null: nothing, or storage refused). */
+function recall(key: string): string | null {
+  try {
+    return browserStore()?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Kept for the next page (an empty value: forgotten). */
+function remember(key: string, value: string | null): void {
+  try {
+    browserStore()?.setItem(key, value ?? "");
+  } catch {
+    /* storage refused or full: kept for this page only */
+  }
+}
+
+/** The column's width for the window and the text size now (layout.ts,
+ *  columnWidth), on the page's grid: the column's track is that width
+ *  while a wide window shows a view, else 0 (narrow, the column lies over
+ *  the player as well as the view).  Only the column and the player move:
+ *  the 3-D view spans the track and the rest (style.css). */
+function applyColumnWidth(): void {
+  const scale = Number(settings.textSize) / 100 || 1;
+  const w = columnWidth(wantWidth, window.innerWidth, $("activity").offsetWidth || 48, scale, narrow);
+  const root = document.documentElement.style;
+  root.setProperty("--col-w", `${w}px`);
+  root.setProperty("--col-track", !narrow && activeOf(panels) !== null ? `${w}px` : "0px");
+  // a slim column: a body's row on two lines (style.css)
+  document.body.classList.toggle("slim", w < 260);
+}
+
+/** The column as `panels` says: the active view's pane shown, its icon
+ *  pressed and marked, the others not; the column itself hidden when no
+ *  view is shown. */
 function applyPanels(): void {
+  const active = activeOf(panels);
   for (const id of PANELS) {
     const on = panels[id];
-    if (id === "files") {
-      if (files.collapsed === on) files.setCollapsed(!on);
-      continue;
-    }
-    const el = $(PANEL_EL[id]);
-    el.classList.toggle("collapsed", !on);
-    document.body.classList.toggle(`${PANEL_EL[id]}-collapsed`, !on);
-    const btn = $<HTMLButtonElement>(`${PANEL_EL[id]}Toggle`);
-    const w = TOGGLE_WORDS[id];
-    btn.title = on ? w[0] : w[1];
-    btn.setAttribute("aria-expanded", String(on));
+    const v = VIEW_EL[id];
+    $(v.pane).hidden = !on;
+    const icon = $<HTMLButtonElement>(v.icon);
+    icon.setAttribute("aria-pressed", String(on));
+    icon.title = on ? `${v.name} (press to close the side column)` : v.name;
   }
+  files.visible = panels.files;
+  $("column").hidden = active === null;
   document.body.classList.toggle("narrow", narrow);
-  document.body.classList.toggle("panel-open", PANELS.some((id) => panels[id]));
+  document.body.classList.toggle("panel-open", active !== null);
+  applyColumnWidth();
   queueFree();
+  queueFitEvents();
 }
 
 /** The layout for the window's width: at the start, and when a resize
- *  crosses the narrow width (a resize within one keeps what was opened). */
+ *  crosses the narrow width (a resize within one keeps what was shown). */
 function layoutPanels(first = false): void {
   const n = isNarrow(window.innerWidth);
-  if (!first && n === narrow) return queueFree();
+  if (!first && n === narrow) {
+    applyColumnWidth();
+    return queueFree();
+  }
   narrow = n;
   if (first) {
-    panels = startPanels(n, !files.collapsed);
-    filesWide = files.openWhenWide;
+    const v = startView(recall(VIEW_KEY), files.itemCount);
+    panels = startPanels(n, v);
+    wideView = v;
   } else {
-    ({ panels, filesWide } = relayout(n, panels, filesWide));
+    ({ panels, wide: wideView } = relayout(n, panels, wideView));
   }
   applyPanels();
 }
 
+/** A view's icon pressed: its view shown alone, or the column closed if it
+ *  was the one shown.  A wide window's choice is remembered for the next
+ *  page; a narrow window's is not. */
 function onToggle(id: PanelId): void {
-  panels = togglePanel(panels, id, narrow);
+  panels = togglePanel(panels, id);
+  if (!narrow) {
+    wideView = activeOf(panels);
+    remember(VIEW_KEY, wideView ?? "none");
+  }
   applyPanels();
 }
-$("componentsToggle").addEventListener("click", () => onToggle("bodies"));
-$("controlsToggle").addEventListener("click", () => onToggle("controls"));
-// the files panel's button is its own (filetree.ts); its new state is
-// taken back here, and in a narrow window the others fold
-files.onToggle = (collapsed) => {
-  panels = { ...panels, files: collapsed };
-  onToggle("files");
-};
 
-/** The room the timeline takes, for the panels above it (it wraps when
- *  narrow), and the part of the view no panel covers, for the camera
- *  (U-2).  The info panel is left out: it is small, and its text changes
- *  while playing (the home view would move with it). */
+/** The column closed (Escape), the focus given back to the view's icon if
+ *  it was in the column (as a closing panel gave it to its button). */
+function closeColumn(): void {
+  const active = activeOf(panels);
+  if (active === null) return;
+  const inside = $("column").contains(document.activeElement);
+  onToggle(active);
+  if (inside) $(VIEW_EL[active].icon).focus();
+}
+
+function setupShell(): void {
+  const icons = PANELS.map((id) => $<HTMLButtonElement>(VIEW_EL[id].icon));
+  // the bar is one Tab stop (a toolbar, as VS Code's): the icon last
+  // focused holds it, the arrows move between them (layout.ts, activityKey)
+  const rove = (k: number): void => icons.forEach((b, i) => (b.tabIndex = i === k ? 0 : -1));
+  rove(0);
+  icons.forEach((b, i) => {
+    b.addEventListener("click", () => onToggle(PANELS[i]!));
+    b.addEventListener("focus", () => rove(i));
+    b.addEventListener("keydown", (ev) => {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const k = activityKey(ev.key, i, icons.length);
+      if (k === null) return;
+      ev.preventDefault();
+      ev.stopPropagation(); // the bar's arrows are not the timeline's
+      rove(k);
+      icons[k]!.focus();
+    });
+  });
+  // the sections of the views fold and unfold (1a), each by its header
+  for (const head of document.querySelectorAll<HTMLButtonElement>(".section-head")) {
+    head.addEventListener("click", () => {
+      const open = head.getAttribute("aria-expanded") !== "true";
+      head.setAttribute("aria-expanded", String(open));
+      const body = document.getElementById(head.getAttribute("aria-controls") ?? "");
+      if (body) body.hidden = !open;
+      queueFitEvents();
+    });
+  }
+  $("filesCollapse").addEventListener("click", () => files.collapseAll());
+  // Escape closes the column from anywhere on the page (the settings did
+  // so since the closing walk-through's round 2, item 4), unless a control
+  // takes it: the filter clears its words first, an open menu closes.  In
+  // the bubbling phase, after the filter's own handler.
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape" || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (activeOf(panels) === null) return;
+    ev.preventDefault();
+    closeColumn();
+  });
+  setupSash();
+}
+
+/** The sash on the column's right edge: dragged, it sets the column's
+ *  width (held by layout.ts, columnWidth, and remembered); a double-click
+ *  gives the default back.  The 3-D view does not move: the column lies
+ *  over it (item 1). */
+function setupSash(): void {
+  const sash = $("sash");
+  let start: { x: number; w: number } | null = null;
+  sash.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    sash.setPointerCapture(ev.pointerId);
+    start = { x: ev.clientX, w: $("column").getBoundingClientRect().width };
+    sash.classList.add("dragging");
+    document.body.classList.add("sizing");
+  });
+  sash.addEventListener("pointermove", (ev) => {
+    if (!start || !sash.hasPointerCapture(ev.pointerId)) return;
+    wantWidth = Math.round(start.w + ev.clientX - start.x);
+    applyColumnWidth();
+  });
+  const end = (ev: PointerEvent): void => {
+    if (!start) return;
+    start = null;
+    if (sash.hasPointerCapture(ev.pointerId)) sash.releasePointerCapture(ev.pointerId);
+    sash.classList.remove("dragging");
+    document.body.classList.remove("sizing");
+    // the width as held, so a drag past an end does not keep pulling
+    wantWidth = Math.round($("column").getBoundingClientRect().width);
+    remember(WIDTH_KEY, String(wantWidth));
+    queueFree();
+    queueFitEvents();
+  };
+  sash.addEventListener("pointerup", end);
+  sash.addEventListener("pointercancel", end);
+  sash.addEventListener("dblclick", () => {
+    wantWidth = null;
+    remember(WIDTH_KEY, null);
+    applyColumnWidth();
+    queueFree();
+  });
+}
+
+/** The part of the view no panel covers, measured when the panels or the
+ *  window change and kept for the next fit the user asks for (U-2; item 1:
+ *  never a refit by itself). */
 let freeQueued = false;
+
+/** The run's own framing (its meshes in, its whole stroke in), unless the
+ *  user has moved the camera: the free part measured now, not at the next
+ *  animation frame, so the run's card shown in the same task is in it.
+ *  Seen under load in M.1's gate: a card shown a frame before the fit was
+ *  not yet in the measure, and the model was framed under it. */
+function homeIfUntouched(): void {
+  viewer.setFree(freeRect());
+  viewer.homeIfUntouched();
+}
+
 function queueFree(): void {
   if (freeQueued) return;
   freeQueued = true;
   requestAnimationFrame(() => {
     freeQueued = false;
-    const tl = $("timeline").getBoundingClientRect();
-    document.documentElement.style.setProperty("--tl-space", `${Math.round(window.innerHeight - tl.top + 4)}px`);
-    const free = freeRect();
-    viewer.setFree(free);
-    // the corner axes (F-5) in the free part's lower right corner (the
-    // info panel, left out of the free part, is at the lower left), moved
-    // up clear of the info panel where the two would meet (rung N.7: at
-    // 360 and 420 px they overlapped, N.6's second pass)
-    const tr = $("triad");
-    const view = $("view").getBoundingClientRect();
-    const at = placeCorner({ x: view.left + free.x, y: view.top + free.y, w: free.w, h: free.h }, 88, 6, boxOf($("info")));
-    tr.style.left = `${at.left}px`;
-    tr.style.top = `${at.top}px`;
-    // the status line over the free part's middle, no wider than it (rung
-    // N.7: a long message lay over the bodies panel's title)
-    const root = document.documentElement.style;
-    root.setProperty("--status-left", `${Math.round(view.left + free.x + free.w / 2)}px`);
-    root.setProperty("--status-w", `${Math.max(Math.round(free.w - 20), 200)}px`);
+    viewer.setFree(freeRect());
   });
 }
 
+/** The free part of the view: the canvas less the open column (wide) and
+ *  what is docked over the view's bottom (the run's card, the plot strip,
+ *  the events' line), the largest rectangle left (camera.ts, largestFree).
+ *  The header, the activity bar and the player are beside the canvas, not
+ *  over it. */
 function freeRect(): Rect {
   const view = $("view").getBoundingClientRect();
   const rects: Rect[] = [];
-  // the title (rung N.7) too: the view is fitted below or beside it
-  for (const id of ["brand", "files", "components", "controls", "timeline"]) {
+  // narrow, an open column covers the view (or all but a strip): a fit
+  // asked for under it is a fit for when it closes, not into the strip
+  for (const id of narrow ? ["info", "plot", "eventLine"] : ["column", "info", "plot", "eventLine"]) {
     const el = $(id);
     if (el.hidden || getComputedStyle(el).display === "none") continue;
     const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
     rects.push({ x: r.left - view.left, y: r.top - view.top, w: r.width, h: r.height });
   }
   return largestFree(view.width, view.height, rects);
@@ -2241,22 +2406,27 @@ function freeRect(): Rect {
 
 window.addEventListener("resize", () => {
   layoutPanels();
+  // the free part measured now, then the view fitted to the new window if
+  // the camera was not moved by hand (a window's size is not a panel)
+  viewer.setFree(freeRect());
+  viewer.windowResized();
   queueFitEvents();
 });
-// the events list takes the View panel's free height (layout.ts,
-// eventListCap; round 4, item 2): measured again whenever the panel's
-// content changes size (a run's events, the section's rows, the text
-// size) and on a resize
+// the events list takes the View's free height (layout.ts, eventListCap;
+// round 4, item 2): measured again whenever the view's content changes
+// size (a run's events, the section's rows, the text size) and on a resize
 const controlsSizes = new ResizeObserver(() => queueFitEvents());
 controlsSizes.observe($("controlsBody"));
+controlsSizes.observe($("controls"));
 const panelSizes = new ResizeObserver(() => queueFree());
-for (const id of ["brand", "files", "components", "controls", "timeline", "info"]) panelSizes.observe($(id));
+for (const id of ["column", "info", "plot", "eventLine", "view"]) panelSizes.observe($(id));
 
 // ---- start -----------------------------------------------------------------
 
 async function start(): Promise<void> {
   setupControls();
   setupSettings();
+  setupShell();
   // the settings' defaults for the controls, before the first run opens
   S.detail = Number(settings.detail);
   $<HTMLSelectElement>("detail").value = settings.detail;
@@ -2279,8 +2449,11 @@ async function start(): Promise<void> {
     status(`run list: ${errText(e)}`, true);
     return;
   }
-  files.setList(roots, S.runs, true);
+  files.setList(roots, S.runs);
   layoutPanels(true);
+  // the free part measured before the first run's framing (its fit uses
+  // the column's place as the page opens: item 1, U-2)
+  viewer.setFree(freeRect());
   // the address's frame read as a whole frame, anything garbled as 0 (B-1)
   const a = readAddress(location.search);
   const id = a.run ?? S.runs.find((r) => r.kind === "trajectory" && !r.error && r.frames > 1)?.id ?? S.runs[0]?.id;

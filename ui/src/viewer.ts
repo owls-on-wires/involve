@@ -254,8 +254,13 @@ export class Viewer {
   // U-2: the part of the window no panel covers (main.ts measures it), and
   // whether the camera's picture is centred there (home() and the views
   // the app frames) or on the whole canvas (focus, lookFrom: the tests'
-  // close-ups, aimed at the canvas's centre)
+  // close-ups, aimed at the canvas's centre).  Rung M.1 (item 1: nothing
+  // but the user's view controls moves the view): `free` is the latest
+  // measure, `fitFree` the one the camera was last framed into - taken
+  // only when a fit is asked for (Reset view, a standard view, a run's
+  // first framing), and kept while the panels open and close.
   private free: Rect | null = null;
+  private fitFree: Rect | null = null;
   private offsetOn = true;
   // U-8: how close and how far the camera may be (display units)
   private zoomMin = 0;
@@ -356,29 +361,46 @@ export class Viewer {
 
   /** The part of the canvas no panel covers (CSS pixels, from the
    *  canvas's top left; null: all of it), measured by main.ts whenever
-   *  the panels or the window change (U-2).  The picture's centre is moved
-   *  there; a camera not moved by hand since home() is homed again, so the
-   *  model is fitted into it. */
+   *  the panels or the window change (U-2).  Only kept: the next fit the
+   *  user asks for frames the model into it.  Until M.1 the view was
+   *  framed again here, so a panel opened or closed moved the model (the
+   *  owner's item 1). */
   setFree(free: Rect | null): void {
     this.free = free;
-    this.applyOffset();
+  }
+
+  /** The window changed size (a resize, not a panel: the canvas is the
+   *  grid's, item 1): the view framed again into the free part as it is
+   *  now if the camera has not been moved by hand, else its picture's
+   *  centre kept where the last fit put it, scaled with the canvas. */
+  windowResized(): void {
     if (!this.touched) this.frameView(this.homeDir);
+    else {
+      this.fitFree = this.free;
+      this.applyOffset();
+    }
     this.needsRender = true;
   }
 
-  /** The free part, or the whole canvas. */
+  /** The free part the camera was framed into, or the whole canvas. */
   private freeRect(): Rect {
     const W = this.container.clientWidth || window.innerWidth;
     const H = this.container.clientHeight || window.innerHeight;
-    return this.free ?? { x: 0, y: 0, w: W, h: H };
+    return this.fitFree ?? { x: 0, y: 0, w: W, h: H };
   }
 
-  /** three.js's view offset from the free part (or none), and the
-   *  projection made again. */
+  /** The free part the camera was last framed into (CSS px from the
+   *  canvas's top left), for the tests: the model's box lies in it. */
+  get framedFree(): Rect {
+    return this.freeRect();
+  }
+
+  /** three.js's view offset from the free part the camera was framed into
+   *  (or none), and the projection made again. */
   private applyOffset(): void {
     const W = this.container.clientWidth || window.innerWidth;
     const H = this.container.clientHeight || window.innerHeight;
-    const o = this.offsetOn && this.free ? viewOffset(W, H, this.free) : { x: 0, y: 0 };
+    const o = this.offsetOn && this.fitFree ? viewOffset(W, H, this.fitFree) : { x: 0, y: 0 };
     if (o.x === 0 && o.y === 0) this.camera.clearViewOffset();
     else this.camera.setViewOffset(W, H, o.x, o.y, W, H);
     this.camera.updateProjectionMatrix();
@@ -770,6 +792,8 @@ export class Viewer {
     const r = this.radius || FIT_UNITS / 2;
     const H = this.container.clientHeight || window.innerHeight;
     this.offsetOn = true;
+    // the panels' places as they are now, kept for this framing (item 1)
+    this.fitFree = this.free;
     this.applyOffset();
     const d = homeDistance(r, this.camera.fov, H, this.freeRect(), HOME_FILL);
     this.camera.position.copy(dir).setLength(d);

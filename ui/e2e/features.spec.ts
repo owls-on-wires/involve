@@ -37,7 +37,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, startServer, unzip, type Server, shoot } from "./support";
+import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, startServer, unzip, type Server, shoot, showView } from "./support";
 
 const SHOTS = path.join(OUT, "features");
 const RELAY = "0/relay.isim";
@@ -516,7 +516,8 @@ test("F-3: a body hovered is named and its row marked; a row hovered marks its b
     // the pointer off every body: no mark, no tooltip
     await p.page.mouse.move(700, 120);
     await p.page.waitForFunction("window.__involve.marks().hovered === null");
-    // a row hovered marks its body in the view
+    // a row hovered marks its body in the view (the Bodies view shown)
+    await showView(p.page, "bodies");
     const row = p.page.locator("#bodyList .component-item").nth(3);
     await row.hover();
     expect((await p.ev<any>("window.__involve.marks()")).hovered).toBe(3);
@@ -533,9 +534,11 @@ test("F-3: a body hovered is named and its row marked; a row hovered marks its b
     await p.page.mouse.move(shuttle.x + 60, shuttle.y + 30, { steps: 5 });
     await p.page.mouse.up();
     expect((await p.ev<any>("window.__involve.marks()")).selected, "a drag orbits, it chooses nothing").toBe(1);
+    await showView(p.page, "controls");
     await p.page.click("#home");
     await p.page.waitForTimeout(300);
     await p.shot("F3_relay_selected_lift");
+    await showView(p.page, "bodies");
     // the read-out let go by its button
     await p.page.click("#readoutClear");
     expect((await p.ev<any>("window.__involve.readout()")).value).toBeNull();
@@ -611,6 +614,7 @@ test("F-4: along -X, -Y, -Z: the home distance, the model in the uncovered view,
   try {
     for (const id of [RELAY, CW]) {
       await p.open(id);
+      await showView(p.page, "controls");
       for (const [axis, btn] of [[0, "#viewX"], [1, "#viewY"], [2, "#viewZ"]] as const) {
         await p.page.click(btn);
         await p.page.waitForTimeout(250);
@@ -624,10 +628,20 @@ test("F-4: along -X, -Y, -Z: the home distance, the model in the uncovered view,
     await p.page.keyboard.press("Enter");
     await p.page.waitForTimeout(250);
     await checkView(p, 1, "Enter on along -Y");
-    // a panel folded: the view fitted again into the larger free part, along -Y still
+    // a view of the column shown and closed again: until M.1 the view was
+    // fitted again into the free part each time (U-2); now nothing but the
+    // user's view controls moves it (the owner's item 1) - the camera is
+    // where it was to the float, along -Y still, the model in the part it
+    // was fitted into
+    const cam0 = await p.ev<any>("window.__involve.camera()");
     await p.page.click("#controlsToggle");
     await p.page.waitForTimeout(400);
-    await checkView(p, 1, "after the controls folded");
+    await checkView(p, 1, "after the View shown");
+    await p.page.click("#controlsToggle");
+    await p.page.waitForTimeout(400);
+    await checkView(p, 1, "after the View closed");
+    const cam1 = await p.ev<any>("window.__involve.camera()");
+    expect([cam1.position, cam1.target], "the camera kept through the column's changes").toEqual([cam0.position, cam0.target]);
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
@@ -649,6 +663,7 @@ test("F-5: the corner axes follow the camera, gravity's arrow from the scene, th
     await p.open(RELAY);
     const gravity: number[] = ((await (await fetch(`${server.url}api/run?run=${encodeURIComponent(RELAY)}`)).json()) as any).gravity;
     const ang = (a: number[], b: number[]): number => Math.acos(Math.max(-1, Math.min(1, (a[0]! * b[0]! + a[1]! * b[1]!) / (Math.hypot(a[0]!, a[1]!) * Math.hypot(b[0]!, b[1]!)))));
+    await showView(p.page, "controls");
     for (const btn of ["#home", "#viewX", "#viewY"]) {
       await p.page.click(btn);
       await p.page.waitForTimeout(400);
@@ -674,9 +689,25 @@ test("F-5: the corner axes follow the camera, gravity's arrow from the scene, th
       const gs = [s2.x - s0.x, s2.y - s0.y];
       const gd = arrowOf(t.svg, "#f0c040");
       expect(ang(gs, gd), `${btn} g`).toBeLessThan((4 * Math.PI) / 180);
-      // the triad lies in the view, not under a panel
-      const free = (await p.ev<any>("window.__involve.view()")).free;
-      expect(t.rect.left >= free.x && t.rect.right <= free.x + free.w + 1 && t.rect.bottom <= free.y + free.h + 1, JSON.stringify([t.rect, free])).toBe(true);
+      // the triad lies in the view, not under a panel.  M.1: the view's
+      // free rectangle is now the part the camera framed (the model's
+      // place), which a corner triad is meant to sit beside, not in; so
+      // the triad is held inside the canvas and clear of every panel
+      const clear = await p.ev<string[]>(`(() => {
+        const t = ${JSON.stringify(t.rect)};
+        const c = document.querySelector("#view").getBoundingClientRect();
+        const bad = [];
+        if (t.left < c.left - 1 || t.right > c.right + 1 || t.top < c.top - 1 || t.bottom > c.bottom + 1) bad.push("outside the canvas");
+        for (const sel of ["#activity", "#column", "#info", "#plot", "#eventLine", "#timeline"]) {
+          const e = document.querySelector(sel);
+          if (!e || e.hidden || e.getClientRects().length === 0) continue;
+          const r = e.getBoundingClientRect();
+          const w = Math.min(t.right, r.right) - Math.max(t.left, r.left), h = Math.min(t.bottom, r.bottom) - Math.max(t.top, r.top);
+          if (w > 0 && h > 0) bad.push(sel);
+        }
+        return bad;
+      })()`);
+      expect(clear, `${btn}: the triad clear of every panel, inside the canvas`).toEqual([]);
     }
     await p.shot("F5_relay_viewY_triad");
     // the grid's square: a tenth of the model's largest extent, in the legend
@@ -743,17 +774,18 @@ test("the features at 360 px by touch: a tap selects, the read-out shows, the pl
     // second pass found it over the read-out at 390 px)
     expect(await tipOverInfo(p), "the tooltip's area over the info panel, px^2").toBe(0);
     await p.shot("narrow_360_selected_plot");
-    // the views: the controls panel opened over the view, a view taken, the
-    // model fitted into what the open panel leaves
+    // the views: the View shown over the 3-D view, a view taken, the model
+    // fitted into what the dock over the view leaves (narrow, the column
+    // covers the whole view: the fit is for when it closes, M.1)
     await p.page.locator("#controlsToggle").tap();
     await p.page.waitForTimeout(300);
     await p.page.locator("#viewZ").tap();
     await p.page.waitForTimeout(300);
-    await checkView(p, 2, "360 px, controls open, along -Z");
+    await checkView(p, 2, "360 px, View shown, along -Z");
     await p.shot("narrow_360_viewZ_controls_open");
     await p.page.locator("#controlsToggle").tap();
     await p.page.waitForTimeout(400);
-    await checkView(p, 2, "360 px, panel folded, along -Z");
+    await checkView(p, 2, "360 px, View closed, along -Z");
     await p.shot("narrow_360_viewZ");
     expect(p.errors).toEqual([]);
   } finally {

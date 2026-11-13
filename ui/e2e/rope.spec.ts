@@ -45,7 +45,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, quatRotate, startServer, type Server, shoot } from "./support";
+import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, quatRotate, startServer, type Server, shoot, showView } from "./support";
 
 /** The drawn length's largest error as a fraction of the solver's (GOAL.md N.3: 0.1 %). */
 const LENGTH_TOLERANCE = 1e-3;
@@ -689,12 +689,21 @@ async function closeUp(p: Page, c: V3, d: number, name: string): Promise<void> {
   await p.page.evaluate("window.__involve.viewer.setThickness(4)");
   const nb: number = await p.page.evaluate("window.__involve.viewer.bodies.length");
   for (let i = 0; i < nb; i++) await p.page.evaluate(`window.__involve.setOpacity(${i}, 0.25)`);
+  // the reference images were drawn on a 1400 x 900 canvas, the whole
+  // window then; M.1's shell keeps the activity bar, title and player off
+  // the canvas, so the window grows by them to draw the same canvas again
+  const win = p.page.viewportSize()!;
+  const was = (await p.page.locator("#view").boundingBox())!;
+  await p.page.setViewportSize({ width: Math.round(win.width + 1400 - was.width), height: Math.round(win.height + 900 - was.height) });
+  await p.page.waitForTimeout(300);
+  const cv = (await p.page.locator("#view").boundingBox())!;
+  expect([cv.width, cv.height], "the canvas the reference images were drawn on").toEqual([1400, 900]);
   await p.page.evaluate(`window.__involve.focus(${c.join(",")}, ${d})`);
   await p.page.waitForTimeout(800);
   await shoot(p.page, path.join(SHOTS, `${name}_full.png`));
-  // the focus is the canvas's centre, (700, 450) in the 1400 x 900 window;
+  // the focus is the canvas's centre, (700, 450) on the 1400 x 900 canvas;
   // a 240 px square round it is clear of the panels
-  const shot = await p.page.screenshot({ clip: { x: 580, y: 330, width: 240, height: 240 } });
+  const shot = await p.page.screenshot({ clip: { x: cv.x + 580, y: cv.y + 330, width: 240, height: 240 } });
   expect(shot).toMatchSnapshot(`${name}.png`, SNAPSHOT);
 }
 

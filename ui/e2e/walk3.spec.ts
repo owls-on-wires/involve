@@ -30,7 +30,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
 
 const SHOTS = path.join(OUT, "walk3");
 const FIX = path.join(REPO, "ui", "e2e", "fixtures");
@@ -240,7 +240,10 @@ test("2: the detail menu offers only levels that draw differently, each named by
   }
 });
 
-test("3: Tab runs as the page reads: settings, files, Bodies, View, the 3-D view, the timeline", async ({ browser }) => {
+test("3: Tab runs as the page reads: the activity bar, the column, the 3-D view, the player", async ({ browser }) => {
+  // Round 3 found Settings and Files, first on screen, last in the Tab
+  // order.  Rung M.1's shell: the activity bar first (one stop, a toolbar),
+  // then the view shown in the column, the 3-D view, the player.
   for (const width of [1400, 360]) {
     const p = await Page.make(browser, { viewport: { width, height: 900 } });
     try {
@@ -266,23 +269,27 @@ test("3: Tab runs as the page reads: settings, files, Bodies, View, the 3-D view
         order.push(f);
       }
       console.log(`item 3, ${width} px: ${order.join(" > ")}`);
-      expect(order[0], "the first Tab").toBe("settingsOpen");
+      const bar = ["filesToggle", "componentsToggle", "controlsToggle", "settingsOpen"];
+      expect(bar, `the first Tab: ${order[0]}`).toContain(order[0]);
       expect(left, "the focus left the page after the last control").toBeGreaterThan(0);
       expect(order[left - 1], "the last stop before the page's edge").toBe("track");
-      expect(order[order.length - 1], "and came back to the first").toBe("settingsOpen");
+      expect(order[order.length - 1], "and came back to the first").toBe(order[0]);
       // the regions in the order they read, each once, no stop outside them
       const region = await p.ev<Record<string, string>>(`(() => {
         const out = {};
         for (const e of document.querySelectorAll("button, select, input, [tabindex]")) {
           const k = e.id || e.getAttribute("aria-label") || (e.getAttribute("role") === "treeitem" ? "treeitem" : e.tagName);
-          const r = e.closest("#brand, #files, #components, #controls, #view, #info, #timeline");
+          const r = e.closest("#brand, #activity, #column, #view, #hud, #timeline");
           out[k] = r ? r.id : "none";
         }
         return out;
       })()`);
       const regions = order.slice(0, left).map((k) => region[k] ?? `? ${k}`);
       const runs = regions.filter((r, i) => i === 0 || r !== regions[i - 1]);
-      expect(runs, regions.join(",")).toEqual(["brand", "files", "components", "controls", "view", "timeline"]);
+      // the column only where a view is shown (wide: the files of this
+      // served folder; narrow: closed as the page starts)
+      const col = (await p.ev<any>("window.__involve.layout()")).column !== null;
+      expect(runs, regions.join(",")).toEqual(col ? ["activity", "column", "view", "timeline"] : ["activity", "view", "timeline"]);
       await p.shot(`item3_first_tab_${width}`);
       expect(p.errors).toEqual([]);
     } finally {

@@ -34,6 +34,7 @@ import {
   sampleId,
   samplesPresent,
   searchsorted,
+  showView,
   startServer,
   type Server,
   shoot,
@@ -264,7 +265,11 @@ test("section, opacity and hover", async ({ browser }) => {
     await p.open(sampleId(name));
     const n: number = (await p.state()).frames;
     await p.seek(Math.floor(n / 2));
+    // the View shown for its section, then the Bodies for the opacities
+    // (rung M.1: one view in the column at a time)
+    await showView(p.page, "controls");
     await p.page.selectOption("#clipMode", "contains");
+    await showView(p.page, "bodies");
     const op = p.page.locator("#bodyList .component-opacity");
     const nb = await op.count();
     for (let i = 0; i < nb; i++) await op.nth(i).fill("0.35");

@@ -31,7 +31,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
 
 const SHOTS = path.join(OUT, "walk");
 const FIX = path.join(REPO, "ui", "e2e", "fixtures");
@@ -287,7 +287,10 @@ test("4: the wheel zooms toward the place under the pointer; a middle drag to th
     const d0 = (await p.ev("window.__involve.layout()")).zoom.distance;
     const centre = await p.ev("window.__involve.view()");
     // the drum is off the view's centre, so a zoom to the centre moves it
-    const fr = centre.free;
+    // the free part in the canvas's pixels, moved onto the page (M.1: the
+    // canvas starts right of the activity bar, under the title)
+    const vb = (await p.page.locator("#view").boundingBox())!;
+    const fr = { x: vb.x + centre.free.x, y: vb.y + centre.free.y, w: centre.free.w, h: centre.free.h };
     const off = Math.hypot(a.x - (fr.x + fr.w / 2), a.y - (fr.y + fr.h / 2));
     console.log(`item 4: the drum at (${a.x.toFixed(0)}, ${a.y.toFixed(0)}), ${off.toFixed(0)} px off the view's centre, distance ${d0.toFixed(3)}`);
     expect(off).toBeGreaterThan(50);
@@ -339,6 +342,7 @@ test("5: the section's mode menu and the detail menu show their words whole", as
   const p = await Page.make(browser);
   try {
     await p.open("relay");
+    await showView(p.page, "controls");
     await p.page.selectOption("#clipMode", "contains");
     await p.page.waitForTimeout(200);
     for (const id of ["clipMode", "detail"]) {

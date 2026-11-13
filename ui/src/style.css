@@ -1,15 +1,19 @@
-/* The viewer's look (rung N.7).  It began as the Serenity STEP viewer's
-   dark theme (charts/step_viewer.serenity.html): panels in the same
-   corners at the same sizes.  N.7 gave it a light theme designed as its
-   own (not the dark one inverted), one spacing scale, one type scale, one
-   set of control styles, hover and press states on every control, focus
-   rings that show in both themes, and motion where it helps.
+/* The viewer's look.  Rung N.7 gave it one spacing scale, one type scale,
+   one set of control styles, hover and press states on every control,
+   focus rings that show in both themes, and a light theme designed as its
+   own.  Rung M.1 made it a workbench modelled on VS Code (GOAL.md, items 1
+   and 1a): a header, an activity bar, one side column, the 3-D view and
+   the player, docked in the body's grid - flat rectangles divided by 1-px
+   borders, no gaps, no floating rounded cards, rows of about 22 px, 13 px
+   type, one icon size.
 
    Tokens.  Every colour, size and duration is a custom property here;
    nothing below names a colour.  The theme is <html data-theme="...">
-   (main.ts, from the settings: system, light or dark); the 3-D view's
+   (main.ts, from the settings: system, light or dark); the chrome's
+   colour roles are VS Code's default Dark and Light themes' (background,
+   side bar, border, focus, selection), each defined once; the 3-D view's
    colours are theme.ts's, which CSS cannot reach.  Contrast: text and
-   muted text are at least WCAG AA (4.5:1) on the panels in both themes,
+   muted text are at least WCAG AA (4.5:1) on every ground in both themes;
    the axe pass in the e2e suite holds it. */
 :root {
   /* spacing: one scale, 4 px steps */
@@ -18,93 +22,121 @@
   --sp-3: 12px;
   --sp-4: 16px;
   /* type: one scale, times the text-size setting (main.ts sets
-     --text-scale); the interface's face and the numbers' face */
+     --text-scale); the interface's face and the numbers' face.  13 px is
+     the body's size, as VS Code's; 11 px the small capitals of a title */
   --text-scale: 1;
-  --fs-xs: calc(10px * var(--text-scale));
-  --fs-sm: calc(11px * var(--text-scale));
-  --fs-md: calc(12px * var(--text-scale));
+  --fs-xs: calc(11px * var(--text-scale));
+  --fs-sm: calc(12px * var(--text-scale));
+  --fs-md: calc(13px * var(--text-scale));
   --fs-lg: calc(13px * var(--text-scale));
   --fs-xl: calc(15px * var(--text-scale));
   --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", sans-serif;
   --font-num: var(--font-ui);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
-  --radius: 6px;
-  --radius-sm: 4px;
-  --control-h: 26px;
+  --radius: 2px;
+  --radius-sm: 2px;
+  /* one row: a tree row, a section header, a control (VS Code's 22 px) */
+  --row-h: calc(22px * var(--text-scale));
+  --control-h: calc(24px * var(--text-scale));
+  /* the fixed chrome: the header, the activity bar, the player.  Their
+     sizes depend on the window's width and the text size alone, never on
+     a panel (item 1a), so the 3-D view between them never moves */
+  --header-h: calc(30px * var(--text-scale));
+  --bar-w: 48px;
+  --player-h: calc(62px * var(--text-scale));
+  /* the side column's width: main.ts sets it from the sash (layout.ts,
+     columnWidth); --col-track is the grid's track for it, the width while
+     a wide window shows a view and 0 otherwise */
+  --col-w: 300px;
+  --col-track: 0px;
   /* motion: short, and none under reduced motion (html.reduce-motion) */
   --t-fast: 120ms;
   --t-panel: 160ms;
   --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
-  /* the file panel's width, open and as a strip: the panels beside it
-     (bodies, info) start after it.  The open width grows with the text
-     size (the closing walk-through, round 2, item 2: at 130 % the names
-     were cut to "a..", "caps..." in a panel sized for 100 %). */
-  --files-w: calc(280px * var(--text-scale));
-  --files-strip: 38px;
-  /* the left column starts under the title (rung N.7) */
-  --top-left: 50px;
-  /* the room the timeline takes at the bottom, its top edge from the
-     window's bottom plus the gap above it: main.ts measures it (the
-     timeline wraps in a narrow window, rung N.6a); the panels end above it */
-  --tl-space: 86px;
 }
 
-/* Dark: the viewer's original black, panels a step above it. */
+/* Dark: VS Code's default dark's roles; the 3-D view's black is
+   theme.ts's. */
 :root,
 :root[data-theme="dark"] {
   --bg-color: #000000;
-  --panel-bg: rgba(16, 18, 22, 0.94);
-  --panel-solid: #101216;
-  --panel-border: #2b3038;
-  --panel-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
-  --text-color: #eceef1;
-  --muted-color: #a3a9b2;
-  --control-bg: #1a1d23;
-  --control-border: #3a404a;
-  --control-hover: #252a32;
-  --control-active: #2f3540;
-  --primary-bg: #2c5aa0;
-  --primary-hover: #346ab9;
+  --chrome-bg: #181818;
+  --panel-bg: #181818;
+  --panel-solid: #181818;
+  --panel-border: #2b2b2b;
+  --overlay-bg: rgba(24, 24, 24, 0.92);
+  --text-color: #cccccc;
+  --strong-color: #e7e7e7;
+  --muted-color: #9d9d9d;
+  --control-bg: #313131;
+  --control-border: #3c3c3c;
+  --control-hover: #3a3a3a;
+  --control-active: #454545;
+  --action-hover: rgba(90, 93, 94, 0.31);
+  --primary-bg: #0078d4;
+  --primary-hover: #026ec1;
   --primary-text: #ffffff;
-  --row-hover: #20242b;
-  --accent: #78aeff;
+  --row-hover: #2a2d2e;
+  --accent: #4daafc;
   --focus-color: #6aa7ff;
-  --selected-bg: #1d3557;
-  --track-bg: #1b1e24;
-  --loaded-color: #3e4550;
+  --selected-bg: #04395e;
+  /* muted words on a selected row: #9d9d9d on the selection blue is
+     4.4:1, under AA's 4.5, so they lighten there (axe found it) */
+  --selected-muted: #c4c4c4;
+  --act-fg: #868686;
+  --act-active: #d7d7d7;
+  --act-border: #0078d4;
+  --badge-bg: #0078d4;
+  --badge-fg: #ffffff;
+  --guide: #585858;
+  --sash: #0078d4;
+  --track-bg: #2b2b2b;
+  --loaded-color: #4a4f57;
   --playhead-color: #ffffff;
   --event-color: #f0c040;
-  --error-color: #ff6b5e;
-  --error-bg: #2d1b1b;
+  --error-color: #f48771;
+  --error-bg: #3a1d1d;
   --mark-run: #8fd18f;
   --mark-scene: #8fb8e0;
   --mark-container: #d0b0f0;
   --plot-line: #f0c040;
+  --modified: #0c7d9d;
   color-scheme: dark;
 }
 
-/* Light: a soft grey ground for the 3-D view (theme.ts), white panels,
-   dark text; the accents darkened to keep AA on white. */
+/* Light: VS Code's default light's roles; the 3-D view's soft grey is
+   theme.ts's.  The accents darkened to keep AA on the light grounds. */
 :root[data-theme="light"] {
   --bg-color: #f4f5f7;
-  --panel-bg: rgba(255, 255, 255, 0.95);
-  --panel-solid: #ffffff;
-  --panel-border: #d3d8df;
-  --panel-shadow: 0 4px 16px rgba(30, 40, 60, 0.12);
-  --text-color: #1b1f24;
-  --muted-color: #555c66;
+  --chrome-bg: #f8f8f8;
+  --panel-bg: #f8f8f8;
+  --panel-solid: #f8f8f8;
+  --panel-border: #e5e5e5;
+  --overlay-bg: rgba(248, 248, 248, 0.94);
+  --text-color: #3b3b3b;
+  --strong-color: #1f1f1f;
+  --muted-color: #616161;
   --control-bg: #ffffff;
-  --control-border: #b9c0ca;
-  --control-hover: #eef1f5;
-  --control-active: #e2e7ee;
-  --primary-bg: #1f5fc4;
-  --primary-hover: #1a52aa;
+  --control-border: #cecece;
+  --control-hover: #f2f2f2;
+  --control-active: #e8e8e8;
+  --action-hover: rgba(184, 184, 184, 0.31);
+  --primary-bg: #005fb8;
+  --primary-hover: #0258a8;
   --primary-text: #ffffff;
-  --row-hover: #eef1f5;
-  --accent: #1f5fc4;
-  --focus-color: #1f5fc4;
-  --selected-bg: #dbe7fb;
-  --track-bg: #e3e7ec;
+  --row-hover: #f2f2f2;
+  --accent: #005fb8;
+  --focus-color: #005fb8;
+  --selected-bg: #e4e6f1;
+  --selected-muted: #505050;
+  --act-fg: #616161;
+  --act-active: #1f1f1f;
+  --act-border: #005fb8;
+  --badge-bg: #005fb8;
+  --badge-fg: #ffffff;
+  --guide: #a9a9a9;
+  --sash: #005fb8;
+  --track-bg: #e5e5e5;
   --loaded-color: #b3bcc8;
   --playhead-color: #1b1f24;
   --event-color: #8a5a00;
@@ -114,6 +146,7 @@
   --mark-scene: #1c5fa8;
   --mark-container: #7b3fa0;
   --plot-line: #b45309;
+  --modified: #66afe0;
   color-scheme: light;
 }
 
@@ -129,39 +162,57 @@
 }
 
 [hidden] { display: none !important; }
-html, body { margin: 0; height: 100%; background: var(--bg-color); }
+/* nothing scrolls the page itself: an edge a pixel past the window (the
+   sash at the window's right edge, at 360 px) scrolled it by 2 px under a
+   double-click, and the canvas with it */
+html, body { margin: 0; height: 100%; background: var(--chrome-bg); overflow: hidden; }
+
+/* ---- the shell: the body's grid ------------------------------------------
+   Three columns - the activity bar, the column's track, the rest - and
+   three rows - the header, the main area, the player.  The 3-D view spans
+   the column's track and the rest, so its size is the same whether the
+   track is the column's width or 0: the column lies over it (item 1).  The
+   player sits in the rest's column alone, right of the column, and so
+   narrows when a view opens (1a); its height is its own. */
 body {
   font-family: var(--font-ui);
   font-size: var(--fs-md);
   color: var(--text-color);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+  display: grid;
+  grid-template-columns: var(--bar-w) var(--col-track) minmax(0, 1fr);
+  grid-template-rows: var(--header-h) minmax(0, 1fr) var(--player-h);
+  width: 100vw;
+  height: 100vh;
 }
-#view { position: absolute; inset: 0; }
-#view canvas { display: block; }
+#brand { grid-row: 1; grid-column: 1 / 4; }
+#activity { grid-row: 2 / 4; grid-column: 1; }
+#column { grid-row: 2 / 4; grid-column: 2; }
+#view { grid-row: 2; grid-column: 2 / 4; }
+#hud { grid-row: 2; grid-column: 3; }
+#timeline { grid-row: 3; grid-column: 3; }
+/* narrow (layout.ts, NARROW_LAYOUT_PX): the track is 0 at all times, the
+   column lies over the view down to the player, and the player runs from
+   the bar under it, whole - a phone's column covers the view, never the
+   transport */
+body.narrow #hud { grid-column: 2 / 4; }
+body.narrow #timeline { grid-column: 2 / 4; }
+body.narrow #column { grid-row: 2; }
+
+#view { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-color); }
+#view canvas { display: block; position: absolute; left: 0; top: 0; }
 
 /* numbers in tabular figures, never jittering as they change */
-.num, #clock, #readoutLines, #plotValue, .plot-label, .tree-meta, .val, #legend .ticks, .component-opacity-value, #clipOffsetMm {
+.num, #clock, #readoutLines, #plotValue, .plot-label, .tree-meta, .val, #legend .ticks, .component-opacity-value, #clipOffsetMm, .section-count, .badge {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
 }
 
-.panel {
-  position: absolute;
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  border-radius: var(--radius);
-  box-shadow: var(--panel-shadow);
-  padding: var(--sp-3);
-  font-size: var(--fs-md);
-  z-index: 10;
-  box-sizing: border-box;
-}
-h3 { margin: 0 0 var(--sp-2) 0; font-size: var(--fs-lg); font-weight: 600; letter-spacing: 0.01em; }
-h3.sub { margin-top: var(--sp-3); font-size: var(--fs-md); color: var(--muted-color); text-transform: none; }
+h2, h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
 .hint { color: var(--muted-color); font-size: var(--fs-xs); line-height: 1.4; }
 
-/* ---- controls: one set of styles ---------------------------------------- */
+/* ---- controls: one set of styles (flat, as VS Code's) ---------------------- */
 button, select, input[type="text"], input[type="search"], input[type="number"] {
   background: var(--control-bg);
   border: 1px solid var(--control-border);
@@ -170,253 +221,146 @@ button, select, input[type="text"], input[type="search"], input[type="number"] {
   font: inherit;
   font-size: var(--fs-md);
   min-height: var(--control-h);
-  padding: 3px var(--sp-2);
+  padding: 2px 6px;
   box-sizing: border-box;
   transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast);
 }
 button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-button:hover:not(:disabled), select:hover:not(:disabled) { background: var(--control-hover); border-color: var(--muted-color); }
-button:active:not(:disabled) { background: var(--control-active); transform: translateY(0.5px); }
+button:hover:not(:disabled), select:hover:not(:disabled) { background: var(--control-hover); }
+button:active:not(:disabled) { background: var(--control-active); }
 button:disabled, select:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-text); }
 button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
-select { cursor: pointer; padding-right: 4px; }
-input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
+button.wide { width: 100%; }
+select { cursor: pointer; padding-right: 2px; }
+input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; width: 14px; height: 14px; margin: 0; }
 input[type="range"] { accent-color: var(--accent); cursor: pointer; }
-.icon { width: 14px; height: 14px; flex: none; display: block; }
+.icon { width: 16px; height: 16px; flex: none; display: block; }
 .icon-button { padding: 0; width: var(--control-h); min-width: var(--control-h); }
-.icon-button.small { width: 22px; min-width: 22px; min-height: 22px; }
 
 /* Focus rings on every control (U-4), visible in both themes: the
-   keyboard's place always seen. */
+   keyboard's place always seen (VS Code's focus border, 1 px inset there;
+   2 px here, as the suite has held since N.6). */
 button:focus-visible, select:focus-visible, input:focus-visible, .event-item:focus-visible, #view canvas:focus-visible, .tree-row:focus-visible, #track:focus-visible {
   outline: 2px solid var(--focus-color); outline-offset: 1px;
 }
 #view canvas:focus-visible { outline-offset: -2px; }
 #view canvas { outline: none; }
-.tree-row:focus-visible { outline-offset: -2px; }
+.tree-row:focus-visible, .section-head:focus-visible, .act:focus-visible, .action:focus-visible { outline-offset: -2px; }
 
-/* ---- the title (rung N.7) ----------------------------------------------- */
+/* ---- the header (VS Code's title bar) --------------------------------------- */
 #brand {
-  position: absolute; top: 10px; left: 10px; z-index: 13; height: 30px;
-  display: flex; align-items: center; gap: var(--sp-2);
-  padding: 0 4px 0 var(--sp-3); box-sizing: border-box;
-  background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: var(--radius); box-shadow: var(--panel-shadow);
+  display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); box-sizing: border-box; min-width: 0;
+  background: var(--chrome-bg); border-bottom: 1px solid var(--panel-border); white-space: nowrap; overflow: hidden;
 }
-.brand-name { font-weight: 700; font-size: var(--fs-xl); letter-spacing: 0.02em; }
+.brand-name { font-weight: 600; font-size: var(--fs-md); color: var(--strong-color); letter-spacing: 0.02em; }
 .brand-version { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); color: var(--muted-color); }
-#brand .icon-button { border-color: transparent; background: transparent; width: 24px; min-width: 24px; min-height: 24px; }
-#brand .icon-button:hover { background: var(--control-hover); border-color: var(--control-border); }
-#brand .icon-button[aria-expanded="true"] { background: var(--selected-bg); }
 
-/* ---- the settings (rung N.7) -------------------------------------------- */
-#settings {
-  top: var(--top-left); left: 10px; z-index: 16;
-  /* as wide as its words: at a larger text size it grows with them, and
-     covers the files panel (364 px at 130 %), which peeked out beside a
-     340 px one (the closing walk-through, round 3) */
-  width: min(calc(340px * var(--text-scale)), calc(100vw - 20px)); max-height: calc(100vh - var(--top-left) - var(--tl-space) - 10px);
-  overflow-y: auto; padding: var(--sp-3) var(--sp-3) var(--sp-2);
-  background: var(--panel-solid);
+/* ---- the activity bar ------------------------------------------------------- */
+#activity {
+  display: flex; flex-direction: column; align-items: stretch; z-index: 21;
+  background: var(--chrome-bg); border-right: 1px solid var(--panel-border); box-sizing: border-box;
 }
-#settings .panel-head { margin-bottom: var(--sp-2); }
-#settings .panel-head h3 { flex: 1; }
-#settings h4 { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-sm); font-weight: 600; color: var(--muted-color); }
-#settings h4:first-child { margin-top: 0; }
-.setting { display: grid; grid-template-columns: calc(96px * var(--text-scale)) 1fr 22px; align-items: center; gap: var(--sp-2); margin: 0 0 6px 0; }
-.setting label { font-size: var(--fs-sm); }
-.setting select { width: 100%; min-width: 0; font-size: var(--fs-sm); }
-.setting .icon-button { width: 22px; min-width: 22px; min-height: 22px; border-color: transparent; background: transparent; color: var(--muted-color); }
-.setting .icon-button:hover:not(:disabled) { color: var(--text-color); }
-.setting .icon-button:disabled { visibility: hidden; }
-.setting .icon { width: 12px; height: 12px; }
-#settingsNote { margin: var(--sp-2) 0 0; }
-/* "more below" over a panel's last visible row while it scrolls on
-   (layout.ts, moreBelow; the closing walk-through, round 5: the panel was
+.act-spacer { flex: 1; }
+button.act {
+  position: relative; width: 100%; height: 48px; min-height: 48px; padding: 0; border: none; border-radius: 0;
+  background: transparent; color: var(--act-fg);
+}
+button.act:hover:not(:disabled), button.act:active:not(:disabled) { background: transparent; color: var(--act-active); }
+button.act[aria-pressed="true"] { color: var(--act-active); }
+/* the active view: a bar on the icon's left edge */
+button.act[aria-pressed="true"]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--act-border); }
+.act-icon { width: 24px; height: 24px; display: block; }
+.badge {
+  position: absolute; right: 6px; bottom: 6px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 8px; font-size: 9px; line-height: 16px; font-weight: 600; text-align: center;
+  background: var(--badge-bg); color: var(--badge-fg);
+}
+
+/* ---- the side column -------------------------------------------------------- */
+/* its width the sash's (main.ts); over the 3-D view, beside the player
+   (wide) or above it (narrow).  In the column's own track when wide, so
+   the player starts at its right edge; narrow the track is 0 and the
+   column overflows it, over the view right of the bar. */
+#column {
+  position: relative; z-index: 20; width: var(--col-w); min-width: 0; box-sizing: border-box;
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--panel-bg); border-right: 1px solid var(--panel-border);
+}
+.pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+/* a view's contents come in as it is shown (rung N.7's panels did); a
+   close is at once (an action is never kept waiting by its animation) */
+.pane:not([hidden]) > :not(.pane-title) { animation: pane-in var(--t-panel) var(--ease-out); }
+@keyframes pane-in { from { opacity: 0; } to { opacity: 1; } }
+/* the view's title in small capitals, its actions on the same row */
+.pane-title {
+  display: flex; align-items: center; height: calc(35px * var(--text-scale)); padding: 0 var(--sp-2) 0 20px; flex: none; box-sizing: border-box;
+}
+.pane-title h2 { flex: 1; min-width: 0; font-size: var(--fs-xs); font-weight: 400; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane-actions { display: flex; gap: 2px; }
+button.action {
+  width: calc(22px * var(--text-scale)); min-width: calc(22px * var(--text-scale)); min-height: calc(22px * var(--text-scale)); padding: 0;
+  border: none; background: transparent; border-radius: 4px; color: var(--text-color);
+}
+button.action:hover:not(:disabled) { background: var(--action-hover); }
+.pane-scroll, #files { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+#files { display: flex; flex-direction: column; overflow: hidden; }
+#filesBody { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.pane-tools { padding: 0 var(--sp-2) var(--sp-1) 20px; flex: none; }
+#treeFilter { width: 100%; }
+#tree { flex: 1; min-height: 0; overflow: auto; }
+#treeNote { padding: var(--sp-1) var(--sp-2) var(--sp-1) 20px; flex: none; }
+/* the sash: VS Code's, a 4 px handle on the column's edge that shows on hover */
+#sash { position: absolute; top: 0; bottom: 0; right: -3px; width: 5px; cursor: ew-resize; z-index: 2; touch-action: none; }
+/* narrow, where the column can reach the window's right edge: inside it */
+body.narrow #sash { right: 0; }
+#sash:hover, #sash.dragging { background: var(--sash); transition: background-color 0s 0.15s; }
+body.sizing, body.sizing * { cursor: ew-resize !important; user-select: none; }
+
+/* a section of a view: a header row with its chevron, folding its body */
+.section-title { margin: 0; }
+.section-head {
+  display: flex; align-items: center; justify-content: flex-start; gap: 2px; width: 100%; height: var(--row-h); min-height: var(--row-h);
+  padding: 0 var(--sp-2) 0 2px; border: none; border-top: 1px solid var(--panel-border); border-radius: 0; background: transparent;
+  font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; color: var(--text-color);
+}
+.section:first-child > .section-title > .section-head { border-top-color: transparent; }
+.section-head:hover:not(:disabled) { background: transparent; }
+.section-head .chev { width: 16px; height: 16px; flex: none; transition: transform var(--t-fast) var(--ease-out); }
+.section-head[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.section-count { margin-left: var(--sp-1); font-weight: 400; color: var(--muted-color); text-transform: none; }
+.section-body { padding: 2px var(--sp-2) var(--sp-2) 20px; }
+#bodyList.section-body, #cableList.section-body, #eventList.section-body { padding: 0 0 var(--sp-1) 0; }
+
+/* "more below" over a view's last visible row while it scrolls on
+   (layout.ts, moreBelow; the closing walk-through, round 5: a panel was
    cut mid-row with no sign that it scrolls).  Sticky at the scrolled
    edge, its height taken back by its margin so the content is no taller;
-   it fades the row under it into the panel and says why. */
+   it fades the row under it into the column and says why. */
 .scroll-more {
-  --pad-x: var(--sp-3); --pad-b: var(--sp-3);
-  position: sticky; bottom: calc(-1 * var(--pad-b)); height: 30px; margin: -30px calc(-1 * var(--pad-x)) 0;
+  position: sticky; bottom: 0; height: 30px; margin: -30px 0 0;
   display: flex; align-items: flex-end; justify-content: center; gap: var(--sp-1); padding-bottom: 3px; box-sizing: border-box;
   font-size: var(--fs-xs); color: var(--muted-color); pointer-events: none;
   background: linear-gradient(to bottom, transparent, var(--panel-solid) 60%);
 }
+#files > .scroll-more { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; }
 .scroll-more[hidden] { display: none; }
-#settings .scroll-more { --pad-b: var(--sp-2); }
-/* the narrow layout's panels are opaque; the wide ones a little see-through */
-.panel:not(#settings) .scroll-more { background: linear-gradient(to bottom, transparent, var(--panel-bg) 60%); }
-body.narrow .panel .scroll-more { background: linear-gradient(to bottom, transparent, var(--panel-solid) 60%); }
 .scroll-more .icon { width: 10px; height: 10px; transform: rotate(-90deg); }
 
-/* ---- the bodies and cables -------------------------------------------- */
-#components {
-  top: var(--top-left); left: calc(var(--files-w) + 20px);
-  max-height: calc(100vh - var(--tl-space) - var(--top-left) - 64px); overflow-y: auto; min-width: 200px; max-width: 320px;
-}
-.component-item { display: flex; align-items: center; margin: 2px 0; padding: 3px var(--sp-1); border-radius: var(--radius-sm); gap: 6px; transition: background-color var(--t-fast); }
-.component-item:hover { background: var(--row-hover); }
-.component-item input[type="checkbox"] { width: 15px; height: 15px; margin: 0; }
-.component-color { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--control-border); flex: none; }
-.component-name { flex: 1; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.component-kind { color: var(--muted-color); font-size: var(--fs-xs); margin-left: var(--sp-1); }
-.component-opacity { width: 60px; height: 4px; -webkit-appearance: none; appearance: none; background: var(--control-border); border-radius: 2px; }
-.component-opacity::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 12px; height: 12px; background: var(--text-color); border-radius: 50%; cursor: pointer; }
-.component-opacity-value { width: 34px; font-size: var(--fs-xs); text-align: right; color: var(--muted-color); }
-
-/* ---- the view controls ---------------------------------------------- */
-#controls { top: 10px; right: 10px; width: 272px; max-height: calc(100vh - var(--tl-space) - 30px); overflow-y: auto; }
-#controlsBody > * { margin-bottom: var(--sp-2); }
-#controls .row { display: flex; align-items: center; gap: 6px; }
-#controls .row input[type="text"] { flex: 1; min-width: 0; }
-#controls .row input[type="range"] { flex: 1; min-width: 0; }
-#controls .row label { min-width: 70px; font-size: var(--fs-sm); }
-#controls .check-row { gap: 6px; font-size: var(--fs-sm); }
-#controls .val { width: 44px; text-align: right; font-size: var(--fs-xs); color: var(--muted-color); }
-#controlsBody > button { width: 100%; }
-#clipMode, #clipRef, #detail { flex: 1; min-width: 0; }
-#controls .checks { flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
-#controls .checks label { min-width: 0; display: flex; align-items: center; gap: var(--sp-1); }
-#controls .unit { font-size: var(--fs-xs); color: var(--muted-color); }
-#clipOffsetMm { width: 68px; min-height: 22px; padding: 2px var(--sp-1); }
-#clipView { width: 100%; }
-
-#legend .bar { height: 10px; border-radius: 3px; margin: 6px 0 3px 0; }
-#legend .ticks { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--muted-color); }
-#legend .slack, #legend .stored { display: flex; align-items: center; gap: var(--sp-2); margin-top: 6px; font-size: var(--fs-sm); line-height: 1.35; }
-#legend .slack i, #legend .stored i { display: inline-block; width: 22px; height: 6px; border-radius: 3px; flex: none; }
-#legend .title { font-weight: 600; margin-top: var(--sp-2); }
-/* 160 px until the page has measured the View panel: main.ts then gives
-   the list the panel's free height (layout.ts, eventListCap; round 4) */
-#eventList { max-height: 160px; overflow-y: auto; font-size: var(--fs-sm); }
-.event-item {
-  display: block; width: 100%; text-align: left; background: none; border: none; color: inherit; font: inherit; min-height: 0;
-  padding: 3px var(--sp-1); border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.event-item:hover:not(:disabled) { background: var(--row-hover); border: none; }
-.event-item b { color: var(--event-color); font-weight: 600; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
-/* an event's values, named and in units, under its row's first line (the
-   closing walk-through, item 3: they were in the browser's tooltip alone),
-   wrapped rather than cut */
-.event-value { white-space: nowrap; }
-.event-values { display: block; white-space: normal; color: var(--muted-color); font-size: var(--fs-xs); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
-/* the event chosen, under the track (and the plot): it reads at any width */
-/* its line kept while the run has events, the hint in it until one is
-   chosen (round 5: choosing one grew the bar by a line and the panels above
-   jumped up 17 px); one line, cut with its title whole, where the window is
-   wide; wrapped in the narrow layout, where it is the only place an event
-   reads whole (the list is in the folded View panel) */
-#eventLine { font-size: var(--fs-sm); margin-top: var(--sp-1); }
-#eventNote { font-variant-numeric: tabular-nums; }
-#eventHint { color: var(--muted-color); }
-#eventNote, #eventHint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-body.narrow #eventNote { white-space: normal; }
-
-/* ---- the info panel (bottom left), the status line, the error page ----- */
-/* a bounded width, the words wrapped: a long read-out line (a refusal's
-   message) stretched it across the whole window at 1400 px, over the
-   lower model (the verifier of N.6 part 2); the narrow layout sets its own */
-#info {
-  left: calc(var(--files-w) + 20px); bottom: calc(var(--tl-space) + 10px); font-size: var(--fs-sm); line-height: 1.5;
-  max-width: min(440px, calc(100vw - var(--files-w) - 60px)); overflow-wrap: anywhere; padding: var(--sp-2) var(--sp-3);
-}
-#infoText strong { font-size: var(--fs-md); }
-/* B-10: never wider than the window less its margins (nor than the part
-   of the view no panel covers: main.ts sets --status-left and
-   --status-w), the words wrapped, so a long message neither runs off the
-   sides nor over the panels' titles */
-#status {
-  left: var(--status-left, 50%); top: 10px; transform: translateX(-50%); z-index: 12;
-  max-width: min(640px, var(--status-w, calc(100vw - 40px)), calc(100vw - 40px)); overflow-wrap: anywhere;
-  padding: 6px var(--sp-3); font-size: var(--fs-sm); line-height: 1.45;
-}
-#status.error { color: var(--error-color); background: var(--error-bg); border-color: var(--error-color); }
-/* a loading state with progress, not a blank (rung N.7) */
-#progress { height: 3px; margin-top: 5px; background: var(--track-bg); border-radius: 2px; overflow: hidden; }
-#progressBar { height: 100%; width: 0; background: var(--accent); border-radius: 2px; transition: width var(--t-panel) var(--ease-out); }
-#progress.indeterminate #progressBar { width: 30%; animation: indeterminate 1.1s ease-in-out infinite; }
-@keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-:root.reduce-motion #progress.indeterminate #progressBar { width: 100%; opacity: 0.5; }
-#runError {
-  left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15;
-  width: min(560px, calc(100vw - 40px)); padding: var(--sp-4) 18px;
-  border-color: var(--error-color); background: var(--error-bg);
-}
-#runError h2 { margin: 0 0 var(--sp-2) 0; font-size: var(--fs-xl); color: var(--error-color); }
-#runError .file { margin: 0 0 var(--sp-2) 0; color: var(--muted-color); word-break: break-all; }
-#runError pre {
-  margin: 0 0 10px 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono);
-  font-size: var(--fs-sm); max-height: 40vh; overflow-y: auto;
-}
-#runError .hint { margin: 0 0 10px 0; font-size: var(--fs-sm); }
-/* Opaque (the closing walk-through, round 2, item 1): on the panels'
-   see-through ground a tip over the View panel showed the panel's words
-   through its own ("1.46 N  rid: one square is 28.0 mm across").  The
-   panels stay see-through over the 3-D view; the tip is read, not seen
-   through. */
-#tooltip {
-  position: fixed; pointer-events: none; z-index: 20;
-  background: var(--panel-solid); border: 1px solid var(--panel-border); border-radius: var(--radius-sm); box-shadow: var(--panel-shadow);
-  padding: 6px var(--sp-2); font-size: var(--fs-sm); line-height: 1.45; max-width: min(420px, calc(100vw - 8px)); box-sizing: border-box;
-}
-
-/* ---- the timeline -------------------------------------------------- */
-#timeline { left: 10px; right: 10px; bottom: 10px; padding: var(--sp-2) var(--sp-3) var(--sp-3); }
-/* the row wraps in a narrow window, the clock on a line of its own, so
-   nothing runs off the side (U-1: at 360 px the row was 697 px wide) */
-#timeline .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: var(--sp-2); }
-.transport { display: flex; gap: 2px; }
-#timeline .transport button { min-width: 34px; padding: 0 var(--sp-2); }
-#timeline .transport button:first-child { border-radius: var(--radius-sm) 2px 2px var(--radius-sm); }
-#timeline .transport button:last-child { border-radius: 2px var(--radius-sm) var(--radius-sm) 2px; }
-#timeline .transport button:not(:first-child):not(:last-child) { border-radius: 2px; }
-#play { min-width: 42px !important; }
-#clock { margin-left: var(--sp-2); white-space: pre-wrap; min-width: 0; font-size: var(--fs-md); }
-#track { position: relative; height: 24px; background: var(--track-bg); border-radius: var(--radius-sm); cursor: pointer; touch-action: none; }
-#loaded { position: absolute; inset: 0; }
-#loaded div { position: absolute; top: 9px; height: 6px; background: var(--loaded-color); border-radius: 3px; }
-#eventMarks { position: absolute; inset: 0; }
-#eventMarks button {
-  position: absolute; top: 0; width: 9px; height: 9px; min-width: 0; min-height: 0; padding: 0;
-  margin-left: -4px; border: none; border-radius: 0; background: var(--event-color);
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-}
-#eventMarks button:hover { background: var(--event-color); transform: scale(1.3); }
-#playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--playhead-color); pointer-events: none; border-radius: 1px; }
-/* U-17: where a scrub went while its frame loads, dashed */
-#wanthead { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -1px; border-left: 2px dashed var(--playhead-color); opacity: 0.6; pointer-events: none; }
-#controls label.disabled { opacity: 0.45; }
-
-/* ---- the file panel (rung N.2, filetree.ts) ------------------------- */
-/* the left edge, from under the title to the timeline; collapsed, a strip
-   with its button and its name */
-body.files-collapsed { --files-w: var(--files-strip); }
-#files {
-  top: var(--top-left); left: 10px; bottom: calc(var(--tl-space) + 10px); width: var(--files-w);
-  display: flex; flex-direction: column; padding: var(--sp-2);
-}
-.files-head { display: flex; align-items: center; gap: 6px; margin-bottom: var(--sp-2); }
-.files-head h3 { margin: 0; flex: 1; }
-#filesRefresh { padding: 0 var(--sp-2); font-size: var(--fs-sm); }
-#filesRefresh .icon { width: 12px; height: 12px; }
-#filesBody { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 6px; }
-#treeFilter { width: 100%; }
-#tree { flex: 1; min-height: 0; overflow: auto; }
-#treeNote { font-size: var(--fs-xs); color: var(--muted-color); }
-#files.collapsed { padding: 6px 4px; }
-#files.collapsed .files-head { flex-direction: column; gap: 10px; }
-#files.collapsed .files-head h3 { writing-mode: vertical-rl; flex: none; cursor: default; }
-#files.collapsed #filesBody, #files.collapsed #filesRefresh { display: none; }
+/* ---- the files (rung N.2, filetree.ts): VS Code's tree ---------------------- */
 .tree-row {
-  display: flex; align-items: center; gap: var(--sp-1); padding: 2px var(--sp-1); border-radius: var(--radius-sm);
-  cursor: pointer; white-space: nowrap; font-size: var(--fs-sm); line-height: 18px; outline: none;
-  transition: background-color var(--t-fast);
+  display: flex; align-items: center; gap: var(--sp-1); height: var(--row-h); padding: 0 var(--sp-2) 0 0; box-sizing: border-box;
+  cursor: pointer; white-space: nowrap; font-size: var(--fs-md); outline: none;
 }
 .tree-row:hover { background: var(--row-hover); }
 .tree-row.open-run { background: var(--selected-bg); }
 .tree-row.root .tree-name { font-weight: 600; }
-.tree-chev { flex: none; width: 10px; color: var(--muted-color); text-align: center; display: inline-block; transition: transform var(--t-fast) var(--ease-out); }
+/* the indent guides: one per level, a 1-px line down the row's height so
+   a folder's rows read as one block */
+.tree-guide { flex: none; align-self: stretch; width: 11px; margin-left: 8px; border-left: 1px solid transparent; box-sizing: border-box; }
+#tree:hover .tree-guide, #tree:focus-within .tree-guide { border-left-color: var(--guide); }
+.tree-pad { flex: none; width: 8px; }
+.tree-chev { flex: none; width: 16px; height: 16px; color: var(--text-color); display: block; transition: transform var(--t-fast) var(--ease-out); }
 .tree-row[aria-expanded="true"] .tree-chev { transform: rotate(90deg); }
 .tree-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tree-mark {
@@ -434,105 +378,22 @@ body.files-collapsed { --files-w: var(--files-strip); }
    gone; only then is the name cut.  The row's title gives both in full. */
 .tree-meta { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); color: var(--muted-color); }
 .tree-row.unreadable { color: var(--muted-color); }
+.tree-row.open-run .tree-meta, .component-item.selected .component-kind, .component-item.selected .component-opacity-value { color: var(--selected-muted); }
 .tree-row.unreadable .tree-name { text-decoration: line-through; text-decoration-color: var(--muted-color); }
 .tree-row.unreadable .tree-mark { color: var(--muted-color); }
 /* a folder's rows coming in as it opens (rung N.7); closing is at once */
 .tree-row.entering { animation: row-in var(--t-panel) var(--ease-out); }
-@keyframes row-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@keyframes row-in { from { opacity: 0; } to { opacity: 1; } }
 
-/* ---- the panels' folds (rung N.6a: U-1, U-14) ----------------------- */
-/* each folds to a strip as the files panel does: its button and its name
-   down the strip.  The chevron points the way the panel folds. */
-.panel-head { display: flex; align-items: center; gap: 6px; margin-bottom: var(--sp-2); }
-.panel-head h3 { margin: 0; flex: 1; }
-button.fold { min-width: 24px; width: 24px; min-height: 24px; padding: 0; flex: none; }
-button.fold .icon { transition: transform var(--t-fast) var(--ease-out); }
-#filesToggle[aria-expanded="false"] .icon, #componentsToggle[aria-expanded="false"] .icon { transform: rotate(180deg); }
-#controlsToggle .icon { transform: rotate(180deg); }
-#controlsToggle[aria-expanded="false"] .icon { transform: none; }
-#controls .panel-head { flex-direction: row-reverse; }
-.panel.collapsed { min-width: 0; width: auto; max-width: none; padding: 6px 4px; overflow: hidden; }
-.panel.collapsed .panel-head { flex-direction: column; gap: 10px; margin: 0; }
-.panel.collapsed .panel-head h3 { writing-mode: vertical-rl; flex: none; }
-.panel.collapsed .panel-body { display: none; }
-#components.collapsed { min-width: 0; }
-#controls.collapsed { width: auto; }
-#controls.collapsed .panel-head { flex-direction: column; }
-/* a panel's insides come in as it opens; folding is at once (an action
-   is never kept waiting by its animation) */
-.panel-body, #filesBody, #settingsBody { animation: panel-in var(--t-panel) var(--ease-out); }
-@keyframes panel-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-
-/* A coarse pointer (a touch screen, U-6): controls at least 32 px tall. */
-@media (pointer: coarse) {
-  :root { --control-h: 32px; }
-  button, select, input[type="search"], input[type="text"], input[type="number"] { min-height: 32px; }
-  #timeline .transport button { min-width: 44px; }
-  .component-item input[type="checkbox"] { width: 24px; height: 24px; }
-  input[type="range"] { min-height: 32px; }
-  .component-opacity { height: 32px; background: transparent; }
-  .component-opacity::-webkit-slider-runnable-track { height: 4px; background: var(--control-border); border-radius: 2px; }
-  .component-opacity::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -8px; }
-  .tree-row { min-height: 32px; }
-  #eventMarks button { width: 18px; height: 18px; margin-left: -9px; min-height: 18px; }
-  button.fold, #brand .icon-button, .setting .icon-button, #readoutClear { min-height: 32px; min-width: 32px; width: 32px; }
-  #brand { height: 40px; }
-  :root { --top-left: 60px; }
-}
-
-/* A narrow window (layout.ts, NARROW_LAYOUT_PX; a VS Code pane, a phone,
-   a browser zoomed in): every panel a strip at the window's edge - the
-   files and the bodies down the left, under the title, the view controls
-   at the right - and one open at a time over the view, between the
-   strips; the info panel only while none is open. */
-body.narrow { --files-w: var(--files-strip); }
-body.narrow .panel.collapsed { bottom: auto; height: auto; max-height: none; }
-body.narrow #files.collapsed { top: var(--top-left); left: 10px; bottom: auto; }
-body.narrow #components.collapsed { top: calc(var(--top-left) + 120px); left: 10px; width: var(--files-strip); }
-body.narrow #controls.collapsed { top: 10px; right: 10px; width: var(--files-strip); }
-body.narrow #files:not(.collapsed), body.narrow #components:not(.collapsed), body.narrow #controls:not(.collapsed) {
-  z-index: 14; top: var(--top-left); bottom: calc(var(--tl-space) + 10px); max-height: none; background: var(--panel-solid);
-  left: calc(var(--files-strip) + 16px); right: auto; width: min(340px, calc(100vw - 2 * var(--files-strip) - 32px));
-  overflow-y: auto;
-}
-/* under the title, as the left panels are (round 5: at 360 px, opened from
-   its strip at the top right, it lay over the title, which read "Invo") */
-body.narrow #controls:not(.collapsed) { left: auto; right: calc(var(--files-strip) + 16px); top: var(--top-left); }
-/* narrow: a body's name on its row's first line, its opacity slider and
-   percentage on a second under it (round 5: at 360 px every name was cut,
-   "Carriag...", "Frame fi...", while the slider and "100%" kept their
-   width); the row's box and colour on the first line, the second line
-   under the name */
-body.narrow #bodyList .component-item { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; column-gap: 6px; row-gap: 0; }
-body.narrow #bodyList .component-name { grid-column: 3 / 5; }
-body.narrow #bodyList .component-opacity { grid-column: 3; grid-row: 2; width: 100%; }
-body.narrow #bodyList .component-opacity-value { grid-column: 4; grid-row: 2; }
-body.narrow #info { left: calc(var(--files-strip) + 16px); max-width: calc(100vw - 2 * var(--files-strip) - 52px); }
-body.narrow.panel-open #info { display: none; }
-/* narrow: the run's summary is its name and peak alone (the counts are
-   the bodies panel's), so the panel covers as little of the model as it
-   can (N.6: at 360 px it lay over the lower model) */
-body.narrow #infoText .count { display: none; }
-/* narrow, a body chosen: the read-out alone, without the run's summary
-   above it, so the panel covers as little of the model as it can (seen at
-   360 px in N.6b's screenshots: both together hid most of the view) */
-body.narrow #info.reading #infoText { display: none; }
-body.narrow #info.reading #readout { margin-top: 0; padding-top: 0; border-top: 0; }
-
-/* No run open (its error page): nothing to list (U-10). */
-body.no-run #components, body.no-run #info { display: none; }
-/* A body whose mesh did not come at the detail asked for (B-8). */
-.component-item.mesh-failed .component-name { color: var(--error-color); }
-.component-item.mesh-failed .component-name::after { content: " (mesh not loaded)"; font-size: var(--fs-xs); }
-
-/* Rung N.6 (the audit's features).  F-1: the read-out of the chosen body,
-   in the info panel (on screen in every layout, as the clock is). */
-#readout { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--panel-border); }
-.readout-head { display: flex; align-items: center; gap: 6px; }
-.readout-head strong { flex: 1; }
-#readoutClear { width: 22px; min-width: 22px; min-height: 22px; }
-#readoutClear .icon { width: 11px; height: 11px; }
-#info .hint { color: var(--muted-color); font-size: var(--fs-xs); }
+/* ---- the bodies and cables ---------------------------------------------- */
+.component-item { display: flex; align-items: center; min-height: var(--row-h); padding: 0 var(--sp-2) 0 20px; gap: 6px; box-sizing: border-box; }
+.component-item:hover { background: var(--row-hover); }
+.component-color { width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--control-border); flex: none; }
+.component-name { flex: 1; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.component-kind { color: var(--muted-color); font-size: var(--fs-xs); margin-left: var(--sp-1); }
+.component-opacity { width: 56px; height: 4px; -webkit-appearance: none; appearance: none; background: var(--control-border); border-radius: 2px; }
+.component-opacity::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 12px; height: 12px; background: var(--text-color); border-radius: 50%; cursor: pointer; }
+.component-opacity-value { width: 34px; font-size: var(--fs-xs); text-align: right; color: var(--muted-color); }
 /* F-3: a body's row marked while it is hovered (here or in the view), and
    while it is the chosen one; its name is the button that chooses it. */
 .component-item.hovered { background: var(--row-hover); }
@@ -542,10 +403,143 @@ button.component-name {
   display: block;
 }
 button.component-name:hover:not(:disabled) { background: none; border: none; text-decoration: underline; text-decoration-color: var(--muted-color); }
-/* F-2: one quantity over the run, under the timeline, its frame 0 and
-   last frame under the track's. */
-#plot { margin-top: 6px; }
-#plotStrip { position: relative; height: 64px; background: var(--track-bg); border-radius: var(--radius-sm); cursor: crosshair; touch-action: none; }
+/* A body whose mesh did not come at the detail asked for (B-8). */
+.component-item.mesh-failed .component-name { color: var(--error-color); }
+.component-item.mesh-failed .component-name::after { content: " (mesh not loaded)"; font-size: var(--fs-xs); }
+/* A view at most 300 px wide (a narrow window, the column at its floor): a
+   body's name on its row's first line, its opacity slider and percentage
+   on a second under it (round 5: at 360 px every name was cut,
+   "Carriag...", while the slider and "100%" kept their width) */
+body.narrow #bodyList .component-item, body.slim #bodyList .component-item { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; column-gap: 6px; row-gap: 0; padding-top: 2px; padding-bottom: 2px; }
+body.narrow #bodyList .component-name, body.slim #bodyList .component-name { grid-column: 3 / 5; }
+body.narrow #bodyList .component-opacity, body.slim #bodyList .component-opacity { grid-column: 3; grid-row: 2; width: 100%; }
+body.narrow #bodyList .component-opacity-value, body.slim #bodyList .component-opacity-value { grid-column: 4; grid-row: 2; }
+.list-note { padding: 2px var(--sp-2) 2px 20px; color: var(--muted-color); }
+
+/* ---- the View's controls -------------------------------------------------- */
+#controlsBody .section-body > * + * { margin-top: 6px; }
+#controls .row { display: flex; align-items: center; gap: 6px; min-height: var(--row-h); }
+#controls .row input[type="range"] { flex: 1; min-width: 0; }
+#controls .row > label:first-child { min-width: calc(76px * var(--text-scale)); font-size: var(--fs-md); }
+#controls .check-row { gap: 6px; font-size: var(--fs-md); }
+#controls .val { min-width: 44px; text-align: right; font-size: var(--fs-xs); color: var(--muted-color); white-space: nowrap; }
+#clipMode, #clipRef, #detail { flex: 1; min-width: 0; }
+#controls .checks { flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+#controls .checks label { min-width: 0; display: flex; align-items: center; gap: var(--sp-1); }
+#controls .unit { font-size: var(--fs-xs); color: var(--muted-color); }
+#clipOffsetMm { width: 68px; padding: 1px var(--sp-1); }
+#controls label.disabled { opacity: 0.45; }
+/* F-4: the standard views, three to a row. */
+#controls .row.views button { flex: 1; width: auto; padding: 2px; }
+
+#legend .bar { height: 10px; border-radius: 2px; margin: 6px 0 3px 0; }
+#legend .ticks { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--muted-color); }
+#legend .slack, #legend .stored { display: flex; align-items: center; gap: var(--sp-2); margin-top: 6px; font-size: var(--fs-sm); line-height: 1.35; }
+#legend .slack i, #legend .stored i { display: inline-block; width: 22px; height: 6px; border-radius: 3px; flex: none; }
+#legend .title { font-weight: 600; margin-top: var(--sp-1); }
+/* the events: 160 px until the page has measured the View: main.ts then
+   gives the list the view's free height (layout.ts, eventListCap; round 4) */
+#eventList { font-size: var(--fs-md); max-height: 160px; overflow-y: auto; }
+.event-item {
+  display: block; width: 100%; text-align: left; background: none; border: none; border-radius: 0; color: inherit; font: inherit; min-height: var(--row-h);
+  padding: 3px var(--sp-2) 3px 20px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35;
+}
+.event-item:hover:not(:disabled) { background: var(--row-hover); border: none; }
+.event-item b { color: var(--event-color); font-weight: 600; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+/* an event's values, named and in units, under its row's first line (the
+   closing walk-through, item 3: they were in the browser's tooltip alone),
+   wrapped rather than cut */
+.event-value { white-space: nowrap; }
+.event-values { display: block; white-space: normal; color: var(--muted-color); font-size: var(--fs-xs); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+
+/* ---- the settings: as VS Code's settings editor lays a setting ------------- */
+#settingsBody { padding: 0 0 var(--sp-2); }
+#settings h3.group { font-size: var(--fs-md); font-weight: 600; color: var(--strong-color); padding: 10px var(--sp-3) 2px 20px; }
+.setting { position: relative; padding: 6px var(--sp-3) 8px 20px; }
+.setting:hover { background: var(--row-hover); }
+/* a setting changed from its default: VS Code's bar at its left */
+.setting.modified::before { content: ""; position: absolute; left: 12px; top: 8px; bottom: 8px; width: 2px; background: var(--modified); }
+.setting-head { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--row-h); }
+.setting-head label { font-weight: 600; font-size: var(--fs-md); flex: 1; min-width: 0; }
+.setting-desc { color: var(--muted-color); font-size: var(--fs-sm); line-height: 1.4; margin: 0 0 6px; }
+.setting select { width: 100%; max-width: 100%; min-width: 0; }
+.setting .icon-button { width: 22px; min-width: 22px; min-height: 22px; border-color: transparent; background: transparent; color: var(--muted-color); }
+.setting .icon-button:hover:not(:disabled) { color: var(--text-color); background: var(--action-hover); }
+.setting .icon-button:disabled { visibility: hidden; }
+.setting .icon { width: 14px; height: 14px; }
+#settingsNote { margin: var(--sp-2) var(--sp-3) 0 20px; }
+
+/* ---- over the view: the triad, the status line, the error page, the dock --- */
+/* the part of the main area right of the column (wide; all of it narrow):
+   a box for what lies over the view, which lets the pointer through to the
+   canvas except where something is */
+#hud { position: relative; z-index: 10; pointer-events: none; min-width: 0; min-height: 0; overflow: hidden; }
+#hud > *, #dock > * { pointer-events: auto; }
+/* F-5: the world's axes and gravity, at the view's top right (1a) */
+#triad { position: absolute; top: 4px; right: 4px; pointer-events: none !important; }
+#triad line { stroke-width: 2.5px; stroke-linecap: round; }
+#triad text { font-size: 11px; font-weight: 600; dominant-baseline: middle; text-anchor: middle; }
+/* the status line: docked to the top edge of the view right of the
+   column, so it lies over no panel's title (N.6 part 1), as wide as its
+   words up to the room there, wrapped */
+#status {
+  position: absolute; top: 0; left: 50%; transform: translateX(-50%); max-width: min(640px, calc(100% - 200px)); min-width: 0;
+  box-sizing: border-box; padding: 4px var(--sp-3); overflow-wrap: anywhere;
+  font-size: var(--fs-sm); line-height: 1.45; background: var(--panel-solid); border: 1px solid var(--panel-border); border-top: none;
+}
+body.narrow #status { max-width: calc(100% - 100px); }
+#status.error { color: var(--error-color); background: var(--error-bg); border-color: var(--error-color); }
+/* a loading state with progress, not a blank (rung N.7) */
+#progress { height: 2px; margin-top: 4px; background: var(--track-bg); overflow: hidden; }
+#progressBar { height: 100%; width: 0; background: var(--accent); transition: width var(--t-panel) var(--ease-out); }
+#progress.indeterminate #progressBar { width: 30%; animation: indeterminate 1.1s ease-in-out infinite; }
+@keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+:root.reduce-motion #progress.indeterminate #progressBar { width: 100%; opacity: 0.5; }
+#runError {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box;
+  width: min(560px, calc(100% - 24px)); padding: var(--sp-4) 18px; font-size: var(--fs-md);
+  border: 1px solid var(--error-color); background: var(--error-bg);
+}
+#runError h2 { margin: 0 0 var(--sp-2) 0; font-size: var(--fs-xl); color: var(--error-color); }
+#runError .file { margin: 0 0 var(--sp-2) 0; color: var(--muted-color); word-break: break-all; }
+#runError pre {
+  margin: 0 0 10px 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono);
+  font-size: var(--fs-sm); max-height: 40vh; overflow-y: auto;
+}
+#runError .hint { margin: 0 0 10px 0; font-size: var(--fs-sm); }
+
+/* the dock: docked to the view's bottom edge, over the player's top; the
+   run's card at the right, the plot strip and the events' line across */
+#dock { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: stretch; pointer-events: none; }
+/* the run's card (1a: today's info box, at the bottom right): its name,
+   time and counts; the chosen body's read-out.  A bounded width, the
+   words wrapped (a long read-out line ran across the window: N.6 part 2) */
+#info {
+  align-self: flex-end; box-sizing: border-box; max-width: min(420px, 100%); padding: 6px var(--sp-3) 8px;
+  font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere;
+  background: var(--overlay-bg); border: 1px solid var(--panel-border); border-right: none; border-bottom: none;
+}
+#infoText strong { font-size: var(--fs-md); color: var(--strong-color); }
+#info .hint { color: var(--muted-color); font-size: var(--fs-xs); }
+/* narrow: the run's summary is its name and peak alone (the counts are
+   the bodies view's), so the card covers as little of the model as it
+   can (N.6: at 360 px it lay over the lower model); a body chosen, the
+   read-out alone */
+body.narrow #infoText .count { display: none; }
+body.narrow #info.reading #infoText { display: none; }
+body.narrow #info.reading #readout { margin-top: 0; padding-top: 0; border-top: 0; }
+/* No run open (its error page): nothing to describe (U-10). */
+body.no-run #components, body.no-run #info { display: none; }
+#readout { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--panel-border); }
+.readout-head { display: flex; align-items: center; gap: 6px; }
+.readout-head strong { flex: 1; color: var(--strong-color); }
+#readoutClear { width: 22px; min-width: 22px; min-height: 22px; border-color: transparent; background: transparent; }
+#readoutClear:hover:not(:disabled) { background: var(--action-hover); }
+#readoutClear .icon { width: 12px; height: 12px; }
+/* F-2: one quantity over the run, docked over the player, its frame 0 and
+   last frame over the track's */
+#plot { background: var(--overlay-bg); border-top: 1px solid var(--panel-border); padding: 4px var(--sp-3) 2px; }
+#plotStrip { position: relative; height: calc(64px * var(--text-scale)); background: var(--track-bg); cursor: crosshair; touch-action: none; }
 /* the line drawn inside the strip's middle, clear of the labels at its
    top and bottom edges (N.6's second pass: the max and min labels lay
    over the curve) */
@@ -554,23 +548,99 @@ button.component-name:hover:not(:disabled) { background: none; border: none; tex
 #plotHead { stroke: var(--playhead-color); stroke-width: 2px; }
 #plotCursor { stroke: var(--muted-color); stroke-width: 1px; stroke-dasharray: 3 3; }
 /* a cord's overload limit across its tension (the closing walk-through,
-   item 3): dashed in the error colour (past it the run reports an
-   overload; the line itself is in the events' colour in dark), its label
-   on it at the right */
+   item 3): dashed in the error colour, its label on it at the right */
 #plotLimit { stroke: var(--error-color); stroke-width: 1.5px; stroke-dasharray: 6 4; }
 #plotLimitLabel { left: auto; right: 6px; transform: translateY(-100%); color: var(--error-color); }
 .plot-label { position: absolute; left: 6px; font-size: var(--fs-xs); color: var(--muted-color); pointer-events: none; line-height: 13px; }
 #plotHi { top: 1px; }
 #plotLo { bottom: 1px; }
-#plotValue { font-size: var(--fs-sm); margin-top: var(--sp-1); min-height: 14px; }
-/* the menu as wide as its longest quantity up to a bound (N.6's second
-   pass: "plot stop Frame.stop_right|Car.roof_right" cut off at 280 px); its
-   title says the chosen one in full */
-#plotQuantity { max-width: min(420px, calc(100vw - 40px)); min-width: 0; text-overflow: ellipsis; }
-/* F-4: the standard views, three to a row. */
-#controls .row.views button { flex: 1; width: auto; padding: 4px 2px; }
-/* F-5: the world's axes and gravity in the free part's lower right corner
-   (main.ts places it), under the panels. */
-#triad { position: absolute; z-index: 9; pointer-events: none; }
-#triad line { stroke-width: 2.5px; stroke-linecap: round; }
-#triad text { font-size: 11px; font-weight: 600; dominant-baseline: middle; text-anchor: middle; }
+#plotValue { font-size: var(--fs-sm); margin-top: 2px; min-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the event chosen, over the track: one line, cut with its title whole,
+   where the window is wide; wrapped in a narrow one, where it is the only
+   place an event reads whole.  Held while the run has events, the hint in
+   it until one is chosen (round 5) */
+#eventLine { font-size: var(--fs-sm); padding: 3px var(--sp-3); background: var(--overlay-bg); border-top: 1px solid var(--panel-border); }
+#eventNote { font-variant-numeric: tabular-nums; }
+#eventHint { color: var(--muted-color); }
+#eventNote, #eventHint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.narrow #eventNote { white-space: normal; }
+/* Opaque (the closing walk-through, round 2, item 1): a tip is read, not
+   seen through. */
+#tooltip {
+  position: fixed; pointer-events: none; z-index: 40;
+  background: var(--panel-solid); border: 1px solid var(--panel-border); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.36);
+  padding: 4px var(--sp-2); font-size: var(--fs-sm); line-height: 1.45; max-width: min(420px, calc(100vw - 8px)); box-sizing: border-box;
+}
+
+/* ---- the player (VS Code's bottom panel) ---------------------------------- */
+/* A height of its own (--player-h): one row of controls and the track,
+   wide; two rows and the track in a window under 640 px, three under
+   480 px, set by the window's width alone, so nothing a panel does can grow it. */
+#timeline {
+  display: flex; flex-direction: column; justify-content: center; gap: 5px; min-width: 0; box-sizing: border-box; overflow: hidden;
+  padding: 5px var(--sp-3) 7px; background: var(--chrome-bg); border-top: 1px solid var(--panel-border);
+}
+#timeline .buttons { display: flex; align-items: center; gap: 6px; min-width: 0; height: var(--control-h); }
+.transport { display: flex; gap: 2px; flex: none; }
+#timeline .transport button { min-width: calc(30px * var(--text-scale)); padding: 0 6px; }
+/* the speed as wide as "1/100 slow motion" and no wider (its longest
+   choice made the menu 220 px); its title names the speed chosen */
+#speed { flex: none; width: calc(140px * var(--text-scale)); text-overflow: ellipsis; }
+#plotQuantity { flex: 0 1 auto; max-width: min(420px, 40vw); min-width: 60px; text-overflow: ellipsis; }
+#clock { margin-left: auto; padding-left: var(--sp-2); white-space: pre; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-md); flex: 0 1 auto; }
+#track { position: relative; height: calc(16px * var(--text-scale)); flex: none; background: var(--track-bg); cursor: pointer; touch-action: none; }
+#loaded { position: absolute; inset: 0; }
+#loaded div { position: absolute; top: calc(50% - 2px); height: 4px; background: var(--loaded-color); }
+#eventMarks { position: absolute; inset: 0; }
+#eventMarks button {
+  position: absolute; top: 0; width: 9px; height: 9px; min-width: 0; min-height: 0; padding: 0;
+  margin-left: -4px; border: none; border-radius: 0; background: var(--event-color);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+#eventMarks button:hover { background: var(--event-color); transform: scale(1.3); }
+#playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--playhead-color); pointer-events: none; }
+/* U-17: where a scrub went while its frame loads, dashed */
+#wanthead { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -1px; border-left: 2px dashed var(--playhead-color); opacity: 0.6; pointer-events: none; }
+
+@media (max-width: 639.98px) {
+  :root { --player-h: calc(92px * var(--text-scale)); }
+  #timeline .buttons { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: var(--control-h) calc(20px * var(--text-scale)); height: auto; row-gap: 3px; column-gap: 4px; }
+  #speed, #plotQuantity { width: 100%; max-width: none; min-width: 0; }
+  #clock { grid-column: 1 / 4; grid-row: 2; margin: 0; padding: 0; align-self: center; }
+}
+
+/* A coarse pointer (a touch screen, U-6): controls at least 32 px tall,
+   the player taller to hold them (a height still its own). */
+@media (pointer: coarse) {
+  :root { --control-h: 32px; --row-h: 32px; --player-h: 76px; }
+  button, select, input[type="search"], input[type="text"], input[type="number"] { min-height: 32px; }
+  #timeline .transport button { min-width: 40px; }
+  .component-item input[type="checkbox"] { width: 24px; height: 24px; }
+  input[type="range"] { min-height: 32px; }
+  .component-opacity { height: 32px; background: transparent; }
+  .component-opacity::-webkit-slider-runnable-track { height: 4px; background: var(--control-border); border-radius: 2px; }
+  .component-opacity::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -8px; }
+  #eventMarks button { width: 18px; height: 18px; margin-left: -9px; min-height: 18px; }
+  button.action, .setting .icon-button, #readoutClear { min-height: 32px; min-width: 32px; width: 32px; }
+  #track { height: 22px; }
+}
+@media (pointer: coarse) and (max-width: 639.98px) {
+  :root { --player-h: 112px; }
+  #timeline .buttons { grid-template-rows: 32px 20px; }
+}
+/* A phone's width: beside the activity bar the player has some 310 px,
+   which five transport buttons nearly fill (the two lists were squeezed
+   to a letter each, M.1's first screenshots at 360 px), so the lists
+   take a row of their own under the transport, the clock a third. */
+@media (max-width: 479.98px) {
+  :root { --player-h: calc(122px * var(--text-scale)); }
+  #timeline .buttons { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: var(--control-h) var(--control-h) calc(20px * var(--text-scale)); }
+  #timeline .transport { grid-column: 1 / 3; grid-row: 1; }
+  #speed { grid-column: 1; grid-row: 2; }
+  #plotQuantity { grid-column: 2; grid-row: 2; }
+  #clock { grid-column: 1 / 3; grid-row: 3; }
+}
+@media (pointer: coarse) and (max-width: 479.98px) {
+  :root { --player-h: 150px; }
+  #timeline .buttons { grid-template-rows: 32px 32px 20px; }
+}
