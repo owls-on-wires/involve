@@ -1096,3 +1096,26 @@ replaced it). M.1's and M.2's rows were checked against the commits
 that follow each other in the log (`4ea3f197` then its gate time, and
 so on). The seconds are untouched.
 
+### 2026-11-13 - ruling during M.3: the instruction baselines moved with the toolchain
+
+M.3's gate was the first since V.6 to run the budgets (M.1's and M.2's
+ran fmt, clippy, the two test tiers, vitest and the e2e; the budgets
+are the scheduled full tier's in CI, which has never run). Two
+instruction budgets failed: r4's stroke 7.716 G (+7.9 % on 7.150 G),
+with the checks 7.881 G (+6.7 %); mk2's cycle 27.76 G (+4.5 %, under
+the 5 %). The counts do not depend on load, so the main session built
+the V.6 commit (262b91bb, the `r4_stroke_checked` baseline's) with the
+toolchain in use today and counted it the same way
+(`out/next/M.3/count.sh`): 7.7159 G, against the head's 7.7136 G. The
+compiler is the cause: the baselines were measured with nixpkgs' rustc
+1.93, and this machine's channel (25.05) now ships 1.86, so the pinned
+1.93 comes through rustup (CLAUDE.md), whose build of the same release
+emits about 7 % more instructions on this code. No Involve change moved
+a count by more than 0.03 %, and the golden digests passed in the same
+gate. Ruling (the main session in the owner's place, as the budgets file
+requires a record for any baseline move): the three instruction
+baselines are set to this gate's counts on 7a90a9ae, dated today;
+`measured_v6` is kept beside them; the 5 % margin stands. The owner may
+overrule; a return to a nixpkgs 1.93 would show as a count about 7 %
+under the new baselines, inside the margin.
+

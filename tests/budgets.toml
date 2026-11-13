@@ -35,6 +35,15 @@
 # by a few thousand instructions).  The budgets keep R.8's
 # definition so R.8's numbers stay the baseline, and a third budget holds
 # the start checks (V.F's rule) on r4's stroke, its baseline V.6's own.
+#
+# 2026-11-13 (GOAL.md, the record "the instruction baselines moved with
+# the toolchain"): the three baselines are the counts of that day's
+# binary, built by rustup's rustc 1.93.1 (the machine's nixpkgs channel
+# had fallen behind the pinned 1.93; CLAUDE.md).  The V.6 commit built
+# with that compiler counts 7.716 G on r4's stroke, within 0.03 % of the
+# head's 7.714 G, so the +6.8 % on V.6's 7.222 G is the compiler's code,
+# not Involve's; the golden digests are unchanged (the arithmetic is the
+# same to the bit).  `measured_v6` keeps V.6's numbers for the comparison.
 # ---------------------------------------------------------------------
 
 [instructions.r4_stroke]
@@ -42,9 +51,9 @@ scene = "T2/r4_stroke/scene.json"
 flags = "--no-check"
 # 0: the scene's own duration
 duration = 0
-baseline = 7150000000
-baseline_date = "2026-11-10"
-baseline_commit = "b45e5f4"
+baseline = 7716026728
+baseline_date = "2026-11-13"
+baseline_commit = "7a90a9ae"
 measured_v6 = 7221998688
 fail_over = 0.05
 
@@ -54,9 +63,9 @@ flags = "--no-check"
 # R.8 counted the cycle to t = 2.6 s; the test writes a copy of the scene
 # with this duration beside a link to its meshes
 duration = 2.6
-baseline = 26570000000
-baseline_date = "2026-11-10"
-baseline_commit = "b45e5f4"
+baseline = 27758067116
+baseline_date = "2026-11-13"
+baseline_commit = "7a90a9ae"
 measured_v6 = 26632171345
 fail_over = 0.05
 
@@ -66,9 +75,9 @@ scene = "T2/r4_stroke/scene.json"
 # their meshes, the route checks): their cost has a budget of its own
 flags = ""
 duration = 0
-baseline = 7386510825
-baseline_date = "2026-11-11"
-baseline_commit = "0d27566"
+baseline = 7880686474
+baseline_date = "2026-11-13"
+baseline_commit = "7a90a9ae"
 measured_v6 = 7384852284
 fail_over = 0.05
 
