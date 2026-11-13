@@ -70,13 +70,14 @@ attempts; verifiers send the owner's ntfy. Scratch under
 | **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below **Passed 2026-11-13** (this record; gate times in `tests/runtimes.csv`), built 4ea3f197, its first verification failed on one fault (a mesh detail change framed the view again) fixed in a1aee91c (the record's "M.1 verified" entry), its second on that fix's own fault (a detail change during the opening mesh load left the run never framed on its meshes) fixed in c80721cc (the record's "M.1 verified again" entry), its third on one more path of the same class (the stroke's framing paid by a detail reload's end under the user's camera) closed as a class in 372a320c (the record's "framing as one rule" entry: `ui/src/framing.ts`, every framing routed through it): `ui/src/layout.ts` pure (one view at a time, the start view, the narrow trip, the column's width, the bar's keys; 12 vitest tests) and `ui/src/framing.ts` pure (14), 278 vitest tests in all; `e2e/shell.spec.ts` 13 tests (no shift at 1400 x 860, 1000 x 700 and 360 x 740 in both themes, the mesh detail changed with the View open on r4, a level picked during the opening mesh load on r4 and cascade, a level picked after the user's orbit with its meshes in after the whole stroke on r4 and mk2_cycle by three ways, no vertical text, the served folder's home fit, the activity bar's keys); every e2e that drove a panel moved to the column, 142 tests green (129 before); axe clean in both themes; the VS Code webview in the editor's dark theme; gate 1,934 s at 372a320c (1,612 s at c80721cc, 1,549 s at a1aee91c, 2,075 s at 4ea3f197), goldens and the 150 frozen responses unchanged |
 | **M.2** | The view and camera (item 2 in part, item 4 in part): events placed in 3-D, orthographic, a ruler, the selected body marked in 3-D, picking and zoom faults | Each criterion of *M.2* below **Passed 2026-11-13** (the record's "M.2 built" entry; gate time in `tests/runtimes.csv`), built 9d3c5ccb: `ui/src/eventmark.ts` (12 vitest tests), `ruler.ts` (9), `grid.ts`, `viewmemory.ts`, and `keys.ts`, `pick.ts`, `camera.ts`, `settings.ts`, `framing.ts` grown (`view.test.ts`), 322 vitest tests in all; `e2e/view.spec.ts` 6 tests (every event of the shipped faults run marked where its `events.csv` row says; orthographic kept by Reset and the standard views; the ruler on the relay to under 1e-6 m and 1e-6 deg against `scene.json`; the chosen body boxed and Escape; the drum chosen from its turn; "+" 0.9 to 1e-9; the Up warning; markers at 4 px or more; round grid squares in mm, in and m; a reload keeping hidden bodies, the projection and the camera to 1e-9 m); the ruler joined the no-shift test; 148 e2e green (142 before); gate 1,964 s at 9d3c5ccb (its first, 2,861 s, failed two e2e on faults fixed before the commit), goldens and the 150 frozen responses unchanged |
 | **M.3** | Playback, comparison and export (item 2's rest, item 4's rest): loop, two times side by side, image out, table out; the wording and number faults | Each criterion of *M.3* below **Passed 2026-11-13** (the record's "M.3 built", its gate, and "M.3 verified" entries; gate time in `tests/runtimes.csv`), built 3c275238 by a session interrupted before its gate; the gate run by the main session at 4cc463ea (three rulings on the way: every cited hash remapped after the history's rewrite, the instruction baselines moved with the toolchain, `tree.test.ts`'s bound made relative); verified at a76c99fb, pass with five lesser faults (three fixed in the next commit, two to M.4): `ui/src/compare.ts`, `export.ts`, `compose.ts` pure (`m3.test.ts` 20 tests), 345 vitest tests in all at the gate (350 with the wheel's five after it); `e2e/export.spec.ts` 9 tests (the loop, the ghost at the file's frame-0 poses, both values and the difference against the files, the PNG's size and pixels at 1x and 2x with and without the panels, the CSV read back number for number in N, mm, s and in lbf, in, ms, the capstan's front coil, the 404 page, the grouped tree); the no-shift test grown by the Export section, a picture, the loop and the pin; 157 e2e green (148 before); the VS Code webview in light and dark; involve-examples 88 passed; gate 3,589 s at 4cc463ea under load 11-40 (the verifier's 3,334 s at a76c99fb under 38-40), goldens and the 150 frozen responses unchanged. M.2, never verified before, verified in the same pass: every criterion holds, no new fault |
-| **M.4** | The model and the data (item 3): serial joints, the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, the flaky timings, decimation time; `involve limits --json` (item 7) | Each criterion of *M.4* below |
+| **M.4a** | The data (item 3's rest, item 7): the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, F-1's absent quantities listed, the flaky timings, decimation time; `involve limits --json` | Each criterion of *M.4a* below |
+| **M.4b** | The model (item 3): serial joints, the first solver change since v1, with its calibration and example | Each criterion of *M.4b* below |
 | **M.5** | Examples and docs (item 5), and a fresh audit of the whole on the examples (N.5's coverage table repeated), its broken and blocking findings fixed | Each criterion of *M.5* below |
 | **M.6** | The closing walk-through (as v1.1's), version 1.2.0 | A stranger's walk with nothing the owner would not accept; then the tag |
 
 Order: M.1 first (every later rung puts its controls in the new shell),
-then M.2, M.3, M.4, M.5, M.6. M.4's model work does not depend on M.1
-and may be done first if M.1 stalls.
+then M.2, M.3, M.4a, M.4b, M.5, M.6. M.4's model work does not depend on
+M.1 and may be done first if M.1 stalls.
 
 ### M.1 - the workbench shell
 
@@ -151,16 +152,10 @@ Pass: each with its test; the CSV read back and compared with the run's
 own files to their precision; the PNG's size and a pixel check of the
 view inside it.
 
-### M.4 - the model and the data
+### M.4a - the data
 
-From item 3, each with a regression test; ground rule 1 holds:
-- **Serial joints** (N.0 finding 3): a body jointed to a moving body.
-  The scene format grows a parent field (absent = the world, so every
-  existing scene means what it did); the tendon mode solves the chain;
-  `docs/scene-format.md` regenerated; an analytic calibration (a
-  two-link chain under gravity, its static angles and a drive's torque)
-  and an `involve-examples` example built on it. The golden runs
-  byte-identical; if they cannot be, stop and ask.
+Split from M.4 on 2026-11-13 (the record: "M.4 split"): item 3's rest
+and item 7, each with a regression test; ground rule 1 holds.
 - **The counterweight's step that does not converge** (N.0 finding 4):
   find the cause; fix it if no golden byte moves, else record and ask.
 - **An unwrapped wrap** (theta < 0) drawn as the model means it (the
@@ -174,6 +169,14 @@ From item 3, each with a regression test; ground rule 1 holds:
 - **The flaky timings** (`tree.test.ts`'s 50 ms, `resources.rs`'s
   descriptor read): made robust without loosening the bound (the least
   of several runs, or a measure that does not depend on host load).
+  `tree.test.ts` was made relative during M.3's gate (the owner's
+  ruling; its record) and M.3's verifier asks that its reference sort be
+  timed as the least of three after a warm-up, as the build is;
+  `resources.rs`'s descriptor test refused a connection once under load
+  38 in that verification (`a_server_out_of_descriptors_waits_and_
+  answers_when_they_are_free`, `resources.rs:144`, ConnectionRefused;
+  8 of 8 alone): find why a loaded host refuses it and make the test
+  hold without a wall-clock bound.
 - **Decimation time** (13-56 s cold on the largest runs): profiled; cut
   where it can be without changing a decimated mesh's bytes (the frozen
   responses).
@@ -200,6 +203,21 @@ From item 3, each with a regression test; ground rule 1 holds:
   output byte and no frozen response moves. M.5's examples: the kit
   reads it once (`kit/involve.py`) and refuses a scene whose numbers
   lie outside the bounds before `involve check` would.
+
+### M.4b - the model: serial joints
+
+Split from M.4 on 2026-11-13 (the record: "M.4 split"); the first
+solver change since v1, so it has its own gate and verification.
+- **Serial joints** (N.0 finding 3): a body jointed to a moving body.
+  The scene format grows a parent field (absent = the world, so every
+  existing scene means what it did); the tendon mode solves the chain;
+  `docs/scene-format.md` regenerated (and `docs/limits.md`, M.4a's, if a
+  bound is added); an analytic calibration (a two-link chain under
+  gravity, its static angles and a drive's torque) and an
+  `involve-examples` example built on it; the viewer draws the chain
+  (a child's pose composed with its parent's) and the design check
+  reads it. The golden runs byte-identical; if they cannot be, stop and
+  ask.
 
 ### M.5 - examples, docs, and a fresh audit
 
@@ -1304,4 +1322,18 @@ and is covered by M.4's gate.
   strip, the triad, the events' line: three quarters or more of a
   piece's pixels within 24 levels); the item-4 tooltip check asserts
   the tooltip is shown and holds the words.
+
+### 2026-11-13 - M.4 split into M.4a (the data) and M.4b (the model)
+
+The main session, under "Risks" ("if a rung's work is more than one
+builder can carry, it is split"): M.4 held the first solver change
+since v1 (serial joints: the scene format, the tendon model, a
+calibration, an example, the viewer's drawing of a chain) beside seven
+smaller items of data, drawing, timing and the owner's `involve limits`.
+Each half gets a builder, a gate and a verification of its own, so a
+golden byte moved by the solver's change is found by its own gate and
+not among seven other diffs. M.4a first (its `limits` command and docs
+are what M.4b's format growth extends), then M.4b. The wheel fix
+(7f0f0c1c) and M.3's lesser fixes (46fe5c43) landed after M.3's
+verification; M.4a's gate and verification cover them.
 
