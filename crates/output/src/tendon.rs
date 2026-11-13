@@ -157,6 +157,20 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
                 .join(", ")
         ),
     ];
+    // steps accepted at float64's floor (rung M.4a): said only when there were any, so a run
+    // that never reached the halving's floor (every golden run) writes the lines it always did
+    if c.at_floor > 0 {
+        notes.insert(
+            3,
+            format!(
+                "{} step{} at the smallest step accepted at float64's floor (no double nearer \
+                 the root; the residual within {} doubles' reach)",
+                c.at_floor,
+                if c.at_floor == 1 { "" } else { "s" },
+                py_format_g(involve_tendon::linalg::FLOOR_ULPS, 6)
+            ),
+        );
+    }
     for ((cable, j, body), d) in route.worst {
         notes.push(format!(
             "route {cable} segment {j} in {body}: deepest {} mm",

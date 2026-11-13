@@ -102,6 +102,15 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   Chromium's drawing-buffer budget (about 2^25 pixels), so every size in
   the menu is made; on a run of one frame Loop and Pin are disabled and
   the words say "1 row", "1 frame".
+- **A step at float64's floor no longer stops a run** (rung M.4a; N.0's
+  finding 4). The counterweight pushed at 0.7 s stopped with "the step
+  does not converge at h = 3.91e-07 s": the car landing on its buffer on
+  a slack cord as the counterweight fell back onto it, Newton stood on
+  the nearest double to the sheave node's root, 1.54e-8 N from it, and
+  no smaller step could do better. At the smallest step the halving
+  allows, a residual within four doubles' reach of every unknown is now
+  accepted; summary.md and the run's line say how many steps were. No
+  run that finished before changes by a byte.
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

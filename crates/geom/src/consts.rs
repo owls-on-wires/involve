@@ -102,6 +102,18 @@ pub const SINGULAR_PIVOT: f64 = 1e-13;
 /// tolerance (1e-6) and every other criterion.
 pub const NODE_DRAG: f64 = 1e-7;
 
+/// Rows: Newton's residual at the halving's floor is accepted when every
+/// row is within this many times the change one double of every unknown
+/// makes in it (`involve_tendon::linalg::at_float_floor`; rung M.4a, Involve's
+/// own, not the Python's).  Why: N.0's counterweight pushed at 0.7 s stood
+/// on the nearest double to a node's root for 30 iterations at h = 3.9e-7
+/// s, 1.54e-8 N against `NEWTON_TOL`'s 1e-8, and the run stopped; one
+/// double's reach there is 1.32e-8 N, and the row's own arithmetic (a
+/// strain `l / L0 - 1` at ulp(1)) adds about as much again.  4 leaves room
+/// for both and is still 1e-7 N there, under every tolerance the ladder
+/// asks of a cord's tension.
+pub const FLOOR_ULPS: f64 = 4.0;
+
 #[cfg(test)]
 mod tests {
     #[test]

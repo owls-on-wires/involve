@@ -1434,9 +1434,15 @@ fn run_into(
         );
         return EXIT_STOPPED;
     }
+    // steps accepted at float64's floor (rung M.4a), named only when there were any
+    let floor = if c.at_floor > 0 {
+        format!(", {} at float64's floor", c.at_floor)
+    } else {
+        String::new()
+    };
     let _ = writeln!(
         out,
-        "{} frames, {} events, {} steps ({} halved, {} Newton iterations, {} least-norm directions), {wall:.2} s -> {}",
+        "{} frames, {} events, {} steps ({} halved, {} Newton iterations, {} least-norm directions{floor}), {wall:.2} s -> {}",
         run.traj.len(),
         mon.events.len(),
         c.steps,

@@ -187,6 +187,13 @@ pub struct Counters {
     pub newton_iters: usize,
     /// Newton directions found by the least-norm solve (`SINGULAR_PIVOT`).
     pub least_norm: usize,
+    /// Steps at the smallest step the halving allows accepted at float64's
+    /// floor ([`crate::linalg::at_float_floor`]; rung M.4a): Newton could
+    /// not bring the residual under `newton_tol`, but no row could be
+    /// brought nearer zero by moving any unknown one representable double.
+    /// Zero on every run that never reaches the halving's floor, which is
+    /// every golden run.
+    pub at_floor: usize,
 }
 
 /// The tendon mode's solver for one scene (`TendonSolver`).
@@ -238,6 +245,11 @@ pub struct Solver {
     pub last: Eval,
     /// The counters.
     pub counters: Counters,
+    /// Whether the step being solved is at the halving's floor (depth
+    /// `HALVINGS`), where a Newton that stalls at float64's floor is
+    /// accepted rather than stopping the run (rung M.4a, the
+    /// counterweight's step; [`crate::linalg::at_float_floor`]).
+    floor_ok: bool,
 }
 
 fn zeros(n: usize) -> Vec<f64> {
@@ -288,6 +300,7 @@ impl Solver {
             thrust: vec![0.0; model.bodies.len()],
             last: empty_eval(),
             counters: Counters::default(),
+            floor_ok: false,
             q,
             model,
         };
@@ -1130,14 +1143,40 @@ impl Solver {
                 al *= 0.5;
             }
             let Some((rn, jn, evn)) = trial else {
-                return Ok(None);
+                return Ok(self.floor_accept(&r, &jm, &x).then_some((ev, ctx)));
             };
             x = xn;
             r = rn;
             jm = jn;
             ev = evn;
         }
-        Ok(None)
+        Ok(self.floor_accept(&r, &jm, &x).then_some((ev, ctx)))
+    }
+
+    /// Whether a Newton that did not reach `newton_tol` is accepted all
+    /// the same (rung M.4a): only at the halving's floor (`floor_ok`), and
+    /// only when its residual is at float64's floor
+    /// ([`crate::linalg::at_float_floor`]); counted when it is.
+    ///
+    /// Why (N.0's finding 4, the counterweight pushed at 0.7 s): the car
+    /// lands on its buffer on a slack cord while the counterweight, falling
+    /// back, takes the cord taut over the frictionless sheave.  The node's
+    /// row is `-P` with the car's segment taut and `ds / gam` with both
+    /// slack (a node whose segments are both slack holds), so its root, at
+    /// a tension of `NODE_DRAG ds / h`, lies within one double of `s` from
+    /// the boundary; there a double of `s` moves the damped cord's tension
+    /// by `EA (1 + beta / h) / L0` x ulp(s), 1.5e-8 N at h = 3.9e-7 s,
+    /// over `NEWTON_TOL` (1e-8), and halving h makes it larger.  Newton
+    /// stood on the nearest double (1.54e-8 N) for its 30 iterations and
+    /// the run stopped.  Accepted only where the run would otherwise stop,
+    /// so no step any run commits today is decided differently: the golden
+    /// digests hold.
+    fn floor_accept(&mut self, r: &[f64], jm: &[f64], x: &[f64]) -> bool {
+        let ok = self.floor_ok && crate::linalg::at_float_floor(jm, r, x);
+        if ok {
+            self.counters.at_floor += 1;
+        }
+        ok
     }
 
     /// One step of h, halved on a Newton failure (`step`).
@@ -1146,7 +1185,10 @@ impl Solver {
     ///
     /// Newton fails at the smallest step the halving allows.
     pub fn step(&mut self, h: f64, depth: usize) -> Result<(), Error> {
-        let res = match self.solve(h) {
+        self.floor_ok = depth >= HALVINGS;
+        let res = self.solve(h);
+        self.floor_ok = false;
+        let res = match res {
             Ok(r) => r,
             Err(Error::Tendon(_)) => None,
             Err(e) => return Err(e),

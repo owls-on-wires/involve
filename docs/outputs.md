@@ -103,7 +103,9 @@ time,kind,where,value
 
 The run in words: a title naming the scene file, then notes - the scene's
 path, the route checks made, the steps (and how many were halved), the
-Newton iterations and frames, the wall time, the energy balance, the
+Newton iterations and frames, the steps accepted at float64's floor
+(only when there were any: at the smallest step the halving allows, a
+residual no double could bring nearer zero), the wall time, the energy balance, the
 deepest a route went through a part (`inf mm`: more than 4 cord radii
 inside it, past what the check measures; see `events.csv`) - then the
 events grouped by monitor.

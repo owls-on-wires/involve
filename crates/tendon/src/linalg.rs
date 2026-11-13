@@ -24,6 +24,8 @@
 //! R.6).
 
 use crate::openblas;
+/// The floor's factor, re-exported for the run's notes (summary.md names it).
+pub use involve_geom::consts::FLOOR_ULPS;
 use involve_geom::consts::SINGULAR_PIVOT;
 use nalgebra::{DMatrix, DVector};
 
@@ -70,6 +72,41 @@ pub fn newton_dir(j: &[f64], r: &[f64]) -> Result<(Vec<f64>, How), NoDirection> 
         return Ok((x, How::Lu));
     }
     least_norm(DMatrix::from_row_slice(n, n, j), &DVector::from_vec(b)).map(|x| (x, How::LeastNorm))
+}
+
+/// Whether Newton's residual `r` is at float64's floor at `x` for the
+/// row-major Jacobian `j` (rung M.4a): every row's residual no larger than
+/// `FLOOR_ULPS x sum_k |J_ik| ulp(x_k)`, a few times the most that moving
+/// each unknown by one representable double could change it.  A residual
+/// under one such reach cannot be made smaller by any x float64 holds; the
+/// factor is the rounding of the row's own arithmetic on top (a cord's
+/// strain `l / L0 - 1` resolves to ulp(1), which times `EA (1 + beta / h)`
+/// is itself about one reach: the counterweight's node read 1.54e-8 N on
+/// the nearest double against a reach of 1.32e-8).  False when anything is
+/// not finite.
+#[must_use]
+pub fn at_float_floor(j: &[f64], r: &[f64], x: &[f64]) -> bool {
+    let n = r.len();
+    if j.len() != n * n || x.len() != n || !x.iter().chain(r).chain(j).all(|v| v.is_finite()) {
+        return false;
+    }
+    let ulp: Vec<f64> = x.iter().map(|&v| ulp(v)).collect();
+    j.chunks_exact(n).zip(r).all(|(row, &ri)| {
+        let reach: f64 = row.iter().zip(&ulp).map(|(a, u)| a.abs() * u).sum();
+        ri.abs() <= FLOOR_ULPS * reach
+    })
+}
+
+/// The distance from `v` to the next double away from zero (its unit in
+/// the last place; the smallest subnormal at 0), finite for every finite
+/// `v` (at `f64::MAX` the next double is infinite, so `|v| x EPSILON`
+/// bounds it).
+#[must_use]
+pub fn ulp(v: f64) -> f64 {
+    let a = v.abs();
+    (f64::from_bits(a.to_bits() + 1) - a)
+        .min(a * f64::EPSILON)
+        .max(f64::from_bits(1))
 }
 
 /// The LU solve, or None when the factor marks the matrix singular
@@ -163,5 +200,28 @@ mod tests {
         let (_, how) = newton_dir(&[1.0, 0.0, 0.0, 1e-12], &[1.0, 1.0]).unwrap();
         assert_eq!(how, How::Lu);
         assert!(newton_dir(&[f64::NAN, 0.0, 0.0, 1.0], &[1.0, 1.0]).is_err());
+    }
+
+    #[test]
+    fn a_residual_within_one_double_of_its_root_is_at_the_floor() {
+        // the counterweight's node (rung M.4a): a stiffness of 2.38e8 N/m on s = 0.3228 m,
+        // whose ulp is 5.55e-17 m: one double moves the row 1.32e-8 N; it stood at 1.54e-8
+        let (k, s) = (2.379_136_098_867_694e8, 0.322_831_660_842_085_87);
+        assert!((ulp(s) - 2f64.powi(-54)).abs() == 0.0, "{}", ulp(s));
+        let reach = k * ulp(s);
+        assert!(at_float_floor(&[k], &[1.54e-8], &[s]));
+        assert!(at_float_floor(&[k], &[FLOOR_ULPS * reach], &[s]));
+        assert!(!at_float_floor(&[k], &[FLOOR_ULPS * reach * 1.001], &[s]));
+        // every row must be at its floor; a row of a far smaller stiffness is not
+        let j = [k, 0.0, 0.0, 1.0];
+        assert!(at_float_floor(&j, &[1e-8, 1e-17], &[s, 1.0]));
+        assert!(!at_float_floor(&j, &[1e-8, 1e-12], &[s, 1.0]));
+        // not finite, or shapes that do not fit: never at the floor
+        assert!(!at_float_floor(&[f64::NAN], &[0.0], &[s]));
+        assert!(!at_float_floor(&[k], &[f64::INFINITY], &[s]));
+        assert!(!at_float_floor(&[k, 0.0], &[0.0], &[s]));
+        // ulp at its ends: the smallest subnormal at 0, finite at f64::MAX
+        assert!(ulp(0.0) > 0.0 && ulp(f64::MAX).is_finite());
+        assert!((ulp(1.0) - f64::EPSILON).abs() == 0.0);
     }
 }

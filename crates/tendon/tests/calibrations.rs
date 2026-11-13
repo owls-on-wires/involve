@@ -307,3 +307,42 @@ fn what_a_scene_may_not_ask_for_is_refused() {
         other => panic!("a thrust bearing without a radius: {:?}", other.err()),
     }
 }
+
+/// involve-examples' counterweight (N.0) without its meshes, its push from
+/// below ramped on at 0.7 s instead of the example's 1.3 s: the car, a
+/// 0.628 kg steel block on a slide, lands a second time on its buffer on a
+/// slack cord while the 0.471 kg counterweight falls back onto the cord
+/// over a frictionless sheave.  Involve 1.0 to 1.1 stopped here, "the step
+/// does not converge at h = 3.91e-07 s" at t = 0.751745 s (N.0's finding
+/// 4); rung M.4a found Newton standing on the nearest double to the node's
+/// root (`FLOOR_ULPS`'s reason).
+const COUNTERWEIGHT: &str = r#"{"involve_scene": 3, "bodies": [{"name": "Frame", "kind": "fixed", "material": "sheave", "position": [0.0, 0.0, 0.0], "guides": [{"kind": "cylinder", "name": "groove", "point": [0.0, 0.0, 0.42], "axis": [0.0, 1.0, 0.0], "radius": 0.03925, "z0": -0.002, "z1": 0.002}, {"kind": "face", "name": "buffer", "point": [-0.04, 0.0, 0.12], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": 0.025, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "stop_left", "point": [-0.04, 0.0, 0.3], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": -0.015, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "stop_right", "point": [-0.04, 0.0, 0.3], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": 0.015, "u1": 0.025, "v0": -0.02, "v1": 0.02}]}, {"name": "Car", "kind": "slide", "material": "default", "position": [-0.04, 0.0, 0.2], "mass": 0.6279999999999999, "axis": [0.0, 0.0, 1.0], "guides": [{"kind": "face", "name": "floor", "point": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": 0.025, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "roof_left", "point": [0.0, 0.0, 0.04], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": -0.015, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "roof_right", "point": [0.0, 0.0, 0.04], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": 0.015, "u1": 0.025, "v0": -0.02, "v1": 0.02}]}, {"name": "Counterweight", "kind": "slide", "material": "default", "position": [0.04, 0.0, 0.22], "mass": 0.47100000000000003, "axis": [0.0, 0.0, 1.0]}], "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 2.7, "output_rate": 200.0, "loads": [{"body": "Car", "force": [[0.0, 0, 0, 0], [0.7, 0, 0, 0], [0.75, 0, 0, 3.0803399999999974], [2.7, 0, 0, 3.0803399999999974]]}], "stops": [{"body_a": "Frame", "face_a": "buffer", "body_b": "Car", "face_b": "floor"}, {"body_a": "Frame", "face_a": "stop_left", "body_b": "Car", "face_b": "roof_left"}, {"body_a": "Frame", "face_a": "stop_right", "body_b": "Car", "face_b": "roof_right"}]}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "rope", "EA": 6000.0, "diameter": 0.0015, "material": "cord", "damping": 0.005, "pretension": 4.62051, "nodes": [{"type": "end", "body": "Car", "point": [0.0, 0.0, 0.04]}, {"type": "wrap", "body": "Frame", "point": [0.0, 0.0, 0.42], "axis": [0.0, 1.0, 0.0], "radius": 0.04}, {"type": "end", "body": "Counterweight", "point": [0.0, 0.0, 0.0]}]}], "joints": [], "settings": {"step": 0.0001}}, "design_check": false, "friction": [["cord", "sheave", 0.0]], "mesh_deflection": 1e-05}"#;
+
+#[test]
+fn the_counterweight_pushed_at_0_7_s_runs_to_its_end() {
+    let sc = Scene::parse(COUNTERWEIGHT, None).unwrap();
+    let r = run(&sc, None, None).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
+    let c = r.solver.counters;
+    // it reached the halving's floor and was accepted there, once or more, and no more steps
+    // than the halvings below it could make (a step at the floor is 2^-HALVINGS of one)
+    assert!(c.at_floor >= 1, "{c:?}");
+    assert!(c.at_floor <= c.halvings + 1, "{c:?}");
+    // the run's claim (the example's): pushed by twice the weights' difference, the car rises
+    // to the two top stops, which carry the push less that difference, half each
+    let (mc, mw, g) = (0.628, 0.471, 9.81);
+    let push = 2.0 * (mc - mw) * g;
+    let last = r.frames.last().unwrap();
+    assert!((last.t - 2.7).abs() < 1e-9, "{}", last.t);
+    let tension = &last.tension;
+    let stops = &last.stop_force;
+    let each = (push - (mc - mw) * g) / 2.0;
+    assert!(stops[0].abs() < 1e-9, "the buffer {stops:?}");
+    for f in &stops[1..] {
+        assert!((f - each).abs() < 1e-6, "a top stop {f}, expected {each}");
+    }
+    // the cord at rest holds the counterweight
+    for t in tension {
+        assert!((t - mw * g).abs() < 1e-6, "{t}");
+    }
+}
