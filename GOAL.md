@@ -549,3 +549,25 @@ U-10: each now shows the view it reads), and a race of the run's first
 fit with its card (the card shown, the free part measured a frame
 later, the model framed under it): `main.ts` now measures the free part
 in the same task as that fit.
+
+### 2026-11-13 - owner: timing limits may be adjusted for the contended host
+
+The owner, 2026-11-13: the machine is shared ("another process
+potentially using 6 cores full-blast") and "you can make whatever
+changes you need to for test-timing criteria, adjusting test timing
+limits, since we are on a contended machine."
+
+So, from now on: a **wall-clock** limit in a test - a unit test's time
+bound (`tree.test.ts`'s 5,000 runs in 50 ms), an e2e timeout, a test's
+wait on the server's mesh decimation (the 503s `every_v_response` saw
+under load 30-55 in M.1's gates: 15, then 3, of the 150, every one a
+decimation that timed out, none a byte that moved), the load test's
+budgets - may be raised, or made relative to a baseline measured in the
+same run, so a contended host does not fail it. Each change is written
+in the rung's record with its old and new value and the load it was
+seen under. This covers time only: no correctness tolerance, digest,
+frozen byte, length or geometry bound is loosened, and a performance
+**measurement** the record reports (frame rates, first-chunk time) is
+still measured and stated with the host's load beside it. The shipped
+server's own defaults do not change for this; a test that needs a
+longer wait sets it for itself.
