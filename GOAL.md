@@ -67,7 +67,7 @@ attempts; verifiers send the owner's ntfy. Scratch under
 
 | Rung | Delivers | Pass |
 |---|---|---|
-| **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below **Passed 2026-11-13** (this record; gate times in `tests/runtimes.csv`), built c5001b5, its first verification failed on one fault (a mesh detail change framed the view again) fixed in d3485f5 (the record's "M.1 verified" entry): `ui/src/layout.ts` pure (one view at a time, the start view, the narrow trip, the column's width, the bar's keys; 12 vitest tests, 264 in all); `e2e/shell.spec.ts` 11 tests (no shift at 1400 x 860, 1000 x 700 and 360 x 740 in both themes, the mesh detail changed with the View open on r4, no vertical text, the served folder's home fit, the activity bar's keys); every e2e that drove a panel moved to the column, 140 tests green (129 before); axe clean in both themes; the VS Code webview in the editor's dark theme; gate 1,549 s (2,075 s at c5001b5), goldens and the 150 frozen responses unchanged |
+| **M.1** | The workbench shell (items 1, 1a): header, activity bar and full-height side column (Files, Bodies, View, Settings), the player right of them, the 3-D view never moved by the UI, triad top right, the run's card bottom right, VS Code's density, no vertical text; with it the layout faults of item 4 | Each criterion of *M.1* below **Passed 2026-11-13** (this record; gate times in `tests/runtimes.csv`), built c5001b5, its first verification failed on one fault (a mesh detail change framed the view again) fixed in d3485f5 (the record's "M.1 verified" entry), its second on that fix's own fault (a detail change during the opening mesh load left the run never framed on its meshes) fixed in the commit after 08f81b3 (the record's "M.1 verified again" entry): `ui/src/layout.ts` pure (one view at a time, the start view, the narrow trip, the column's width, the bar's keys; 12 vitest tests, 264 in all); `e2e/shell.spec.ts` 12 tests (no shift at 1400 x 860, 1000 x 700 and 360 x 740 in both themes, the mesh detail changed with the View open on r4, a level picked during the opening mesh load on r4 and cascade, no vertical text, the served folder's home fit, the activity bar's keys); every e2e that drove a panel moved to the column, 141 tests green (129 before); axe clean in both themes; the VS Code webview in the editor's dark theme; gate 1,612 s (1,549 s at d3485f5, 2,075 s at c5001b5), goldens and the 150 frozen responses unchanged |
 | **M.2** | The view and camera (item 2 in part, item 4 in part): events placed in 3-D, orthographic, a ruler, the selected body marked in 3-D, picking and zoom faults | Each criterion of *M.2* below |
 | **M.3** | Playback, comparison and export (item 2's rest, item 4's rest): loop, two times side by side, image out, table out; the wording and number faults | Each criterion of *M.3* below |
 | **M.4** | The model and the data (item 3): serial joints, the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, the flaky timings, decimation time | Each criterion of *M.4* below |
@@ -616,3 +616,70 @@ cgroup's count stayed at 22, from the verifier's run), and load was
 **Open.** Nothing for M.1. The retry path still frames again when a
 mesh of the opening load comes late, because that is still the run's
 first framing. It does so only while the camera is untouched.
+(Not so: the second verification found the run never framed on its
+meshes when a detail reload superseded the opening load, and the late
+retry's re-framing went with the fix; the next entry.)
+
+### 2026-11-13 - M.1 verified again: a detail change during the opening mesh load lost the run's framing
+
+**Found.** The second verification (of d3485f5 and 08f81b3) failed on a
+fault that d3485f5 brought in. openRun's load set `fitOwed = false` and
+framed only through `opening`. If a mesh detail level was picked (the
+View's menu or the Settings' default) before the opening load's meshes
+were in, the reload made that load dead (`live()` false), and the
+reload's `fits()` (`opening || fitOwed`) was false. `viewer.refit` was
+then never called, so the run stayed framed as `frameBounds` left it:
+on bodies' centres and the first frame's cords only, with no meshes,
+no whole stroke and no section samples. The verifier's probe held back
+the opening's mesh requests by 8 s: on cascade the size was 0.0450
+against 0.1066 on a clean open, and the model ran off the top of the
+view; on r4, 0.0758 against 0.0796. mk2_cycle escaped only because its
+stroke completed later and set `fitOwed`. It is easy to hit by hand:
+picking a coarser level while full-detail meshes are slow to come is
+exactly that gesture.
+
+**Built.** The run's framing is now a debt rather than the opening
+load's privilege, as the verifier proposed. `loadMeshes(..., opening)`
+sets `fitOwed = true`, `fits()` is `fitOwed`, and it is cleared where
+the fit is made, which is when a load's meshes are all in, failed ones
+counted. A reload that supersedes an unfinished opening load therefore
+makes the run's first framing, and a reload after that keeps the camera
+exactly. A late mesh's retry (B-12) no longer re-frames once the
+framing is made; d3485f5's "Open" note said it did, and that line is now
+marked as not so. `shell.spec.ts` has a new test, "a mesh detail change
+while the run's first meshes load", at 1400 x 860 dark on r4 and
+cascade. It routes `/api/mesh` and holds the opening load's requests
+(those without `faces=`) until the View column is open, the frames are
+all in, and the second offered level has been picked from the menu. It
+then lets them go and waits for every mesh. The framing (`viewer.size`,
+the root's scale and the centre), the canvas and the camera must equal,
+to the float, a clean open at that level, which is the Settings'
+default stored before the page loads, with that open's meshes held the
+same way and the same column open. The test failed on 08f81b3's app
+with "cascade: the fit (size, scale, centre)", 0.0450 against 0.1066,
+the verifier's numbers (`out/next/M.1/opening_before.log`, and again
+with the test's final wait in `opening_before2.log`). It passes on the
+fix in 1.0 min. The test's first form waited on `meshesPending > 0`
+alone. openRun sets that before it fills the detail menu, while the
+first chunk is awaited, so in the full suite it raced on cascade (one
+chunk), found no menu and failed in 0.4 s; serial mode then skipped the
+three shell tests after it (`out/next/M.1/g5/e2e.log`, the gate run
+before this one). It now waits for the menu to be filled and for a mesh
+of the opening load to be held, as its route counts them.
+
+**Measured.** Gate `out/next/M.1/gate6.sh` (log `gate6.log`): 1,612 s
+gate, 1,614 s with involve-examples. fmt, both clippy runs, `cargo test
+--all` and `--features reference` returned rc 0, with `every_v_response`
+and `the_golden_runs_are_the_golden_digests` ok. vitest: 25 files, 264
+tests. e2e: 141 passed (19.0 min). VS Code: relay.isim, relay.iscene,
+mast.isim and dark-editor EXIT 0. involve-examples: build exit 0, 0
+warnings, 88 passed and 1 skipped. Looked at the new test's shots
+(`out/e2e/shell/detail_opening_{r4,cascade}_{changed,clean}.png`):
+the model whole in the free part beside the View column, alike in both.
+
+**Open.** Nothing for M.1. One consequence is left: if a mesh of the
+opening load fails and comes later on a retry, the run's fit box (the
+world scale, centre and grid that Reset view frames) stays as it was
+made without that mesh until the run is opened again. Following item 1,
+the camera is not moved for the user. Whether Reset view should
+measure again is a question for M.2's camera work.

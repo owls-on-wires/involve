@@ -25,7 +25,9 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   nor the camera (until now each panel opened or folded, and each mesh
   detail level loaded, fitted the model again). The fit to the part of the view the
   panels leave is made when the user asks for one (Reset view, a
-  standard view, a run opened) and kept. The panels' strips and their
+  standard view, a run opened) and kept; a run whose first meshes are
+  replaced by another detail level before they are in is still framed
+  on its meshes, as a clean open at that level frames it. The panels' strips and their
   names written down the screen are gone; the axis triad is at the
   view's top right, the run's card at its bottom right. VS Code's
   density, controls and colour roles in both themes: flat docked

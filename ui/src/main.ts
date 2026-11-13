@@ -859,16 +859,24 @@ function selectDetail(level: number): void {
  *  a detail level keeps the camera exactly, with no re-measure of the
  *  free part and no refit (item 1: nothing but the user's view controls
  *  moves the view; M.1's verification found the View column's detail menu
- *  re-framing the model into the free part beside the column).  The one
- *  exception is a fit the whole stroke owed while a reload was out
- *  (`fitOwed`): that framing is the run's, not the reload's. */
+ *  re-framing the model into the free part beside the column).
+ *
+ *  The run's framing is a debt (`fitOwed`), not the opening load's: owed
+ *  from the moment the run opens until a load's meshes are all in and it
+ *  is made, and owed again when the whole stroke comes in before the
+ *  meshes.  So a reload that supersedes an unfinished opening load (a
+ *  coarser level picked while the full meshes are slow to come, M.1's
+ *  second verification: the run was then framed on its bodies' centres
+ *  alone, and on cascade ran off the top of the view) makes the run's
+ *  first framing; a reload after it keeps the camera exactly; and a late
+ *  mesh's retry frames nothing once the framing is made. */
 let meshToken = 0;
 let drawnDetail = 0;
 let fitOwed = false;
 function loadMeshes(run: RunSummary, gen: number, opening = false): void {
   const token = ++meshToken;
-  if (opening) fitOwed = false;
-  const fits = (): boolean => opening || fitOwed;
+  if (opening) fitOwed = true;
+  const fits = (): boolean => fitOwed;
   const queue = run.bodies.map((b, i) => ({ b, i }));
   const withMesh = run.bodies.filter((b) => b.mesh && "url" in b.mesh).length;
   S.meshesPending = queue.length;
@@ -932,7 +940,9 @@ function loadMeshes(run: RunSummary, gen: number, opening = false): void {
             selectDetail(level);
           }
           if (!failed.size) drawnDetail = level;
-          // framed again with it, as when the meshes all came at once
+          // framed with it only if the run's framing is still owed (it is
+          // made when the load's meshes are all in, failed ones counted):
+          // the camera the user has is not taken away by a late mesh
           note();
           renderInfo();
           if (S.meshesPending === 0) {

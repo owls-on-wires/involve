@@ -154,8 +154,9 @@ that one (`shownLevel`). A
 change of mesh detail counts the meshes in ("2 of 5 in") and keeps
 those drawn until theirs arrive; one that does not come is marked in
 the body list, and if none came the menu goes back to the level drawn.
-It leaves the camera exactly where it was (rung M.1): only the run's
-first meshes, the run opened, frame the view.
+It leaves the camera exactly where it was (rung M.1): the run's framing
+is made once, when the run's first meshes are all in - or, if a level
+was picked before they were, when that level's meshes are.
 
 **What the page tells you** (rung N.6, the audit's F-1 to F-5;
 `src/readout.ts`, `src/plot.ts`, `src/camera.ts`, `src/info.ts`):
@@ -494,7 +495,10 @@ the camera). The mesh detail changed with the View column open, from
 the View's menu (each level and back), the Settings' default and
 Settings' reset-all, on the reference sample r4 (three levels) at
 1400 x 860 dark and 360 x 740 light: canvas and camera to the float
-(the meshes are new, so not the pixels). No text written down the
+(the meshes are new, so not the pixels). A level picked while the
+run's first meshes are held back (r4 and cascade at 1400 x 860): the
+run framed - fit, canvas and camera to the float - as a clean open at
+that level frames it. No text written down the
 screen in any view at three
 widths (each element's writing-mode, and the rotation of its transform
 and its ancestors'; the check proved on a word turned each way). The

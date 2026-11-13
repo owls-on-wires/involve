@@ -379,6 +379,95 @@ for (const [w, h, scheme] of [
   });
 }
 
+/** How a run is framed: the canvas and the camera (still's), and the fit
+ *  itself - the viewer's size, the root's scale and the centre. */
+interface Framing extends Still {
+  fit: number[];
+}
+
+test("a mesh detail change while the run's first meshes load: the run framed as a clean open at that level frames it", async ({ browser }) => {
+  // M.1's second verification: the opening load superseded by a detail
+  // reload before its meshes were in left the run framed on its bodies'
+  // centres and the first frame's cords alone - never on its meshes (on
+  // cascade the model ran off the top of the view).  The opening's
+  // meshes are held back here (the requests without faces=, the full
+  // level) until a coarser level is chosen; the framing that results must
+  // be, to the float, a clean open's at that level (the Settings' default
+  // set to it).  On r4 and cascade, whose meshes offer several levels.
+  const names = samplesPresent().filter((n) => n === "r4" || n === "cascade");
+  test.skip(names.length === 0, "the reference samples r4 and cascade not present (reference/ not fetched)");
+  test.setTimeout(1_200_000);
+  const own = await startServer([SAMPLE_ROOT]);
+  // one open of `name`: the opening's meshes held (those `held` says)
+  // until `during` has run with the View column open and the frames all
+  // in, then let go; the framing once every mesh is in
+  const open = async (name: string, stored: string | null, held: (url: string) => boolean, during: (p: Page) => Promise<void>, shot: string): Promise<Framing> => {
+    const p = await Page.make(browser, { viewport: { width: 1400, height: 860 }, colorScheme: "dark" });
+    try {
+      if (stored !== null) await p.ctx.addInitScript((v) => window.localStorage.setItem("involve.settings", v), JSON.stringify({ detail: stored }));
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let holding = 0;
+      await p.page.route(/\/api\/mesh\?/, async (r) => {
+        if (held(r.request().url())) {
+          holding++;
+          await gate;
+        }
+        await r.continue();
+      });
+      await p.page.goto(`${own.url}?run=${encodeURIComponent(sampleId(name))}&frame=0`);
+      // the opening load out and a mesh of it held: openRun has filled the
+      // detail menu and called loadMeshes (meshesPending alone is set
+      // before either, while the first chunk is awaited)
+      await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.complete && s.meshesPending > 0 && document.querySelectorAll('#detail option').length > 0)); })()", undefined, { timeout: 600_000 });
+      expect((await p.state()).error).toBeNull();
+      for (let k = 0; holding === 0 && k < 6000; k++) await p.page.waitForTimeout(50);
+      expect(holding, `${shot}: a mesh of the opening load held`).toBeGreaterThan(0);
+      // the same column for both opens, at the fit: the View's
+      for (const id of VIEWS) {
+        const lay = await p.ev<any>("window.__involve.layout()");
+        if (lay.panels[id] !== (id === "controls")) await p.ev(`window.__involve.togglePanel(${JSON.stringify(id)})`);
+      }
+      await during(p);
+      release();
+      await p.page.waitForFunction("(() => { const s = window.__involve.state(); return s.ready && s.complete && s.meshesPending === 0; })()", undefined, { timeout: 600_000 });
+      const s = await still(p);
+      const fit = await p.ev<number[]>("(() => { const v = window.__involve.viewer; return [v.size, ...v.root.scale.toArray(), ...v.centre.toArray()]; })()");
+      expect(await p.ev<boolean>("window.__involve.viewer.cameraTouched"), `${shot}: the camera as the run framed it`).toBe(false);
+      await p.shot(shot);
+      expect(p.errors).toEqual([]);
+      return { ...s, fit };
+    } finally {
+      await p.close();
+    }
+  };
+  try {
+    for (const name of names) {
+      let level = "";
+      const changed = await open(
+        name,
+        null,
+        (u) => !u.includes("faces="),
+        async (p) => {
+          const levels = await p.ev<string[]>("[...document.querySelectorAll('#detail option')].map((o) => o.value)");
+          expect(levels.length, `${name} offers several detail levels`).toBeGreaterThan(1);
+          level = levels[1]!;
+          // the opening load is out, its meshes not in
+          expect((await p.state()).meshesPending, `${name}: the opening's meshes pending`).toBeGreaterThan(0);
+          await p.page.selectOption("#detail", level);
+          expect((await p.state()).detail).toBe(Number(level));
+        },
+        `detail_opening_${name}_changed`,
+      );
+      const clean = await open(name, level, () => true, async () => {}, `detail_opening_${name}_clean`);
+      expect(changed.fit, `${name}: the fit (size, scale, centre)`).toEqual(clean.fit);
+      same(`${name}: the opening load superseded at level ${level}`, clean, changed, false);
+    }
+  } finally {
+    await own.stop();
+  }
+});
+
 test("no vertical text in any view at 360, 1000 and 1400 px, every section open", async ({ browser }) => {
   for (const [w, h] of [
     [1400, 860],
