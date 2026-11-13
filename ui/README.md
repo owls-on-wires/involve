@@ -292,6 +292,17 @@ or standard view.
   viewer reads; a run whose file the server refuses the joints of, a
   scene edited after its run, says they were not read, and its cords
   are still laid from their turns). The x button, or the name again, lets it go.
+- Serial joints (rung M.4b): a body whose joint is on another body (the
+  scene's `parent`) is drawn from the frames as any body is, since the
+  frames carry every body's pose in the world (PROTOCOL.md): the view
+  composes nothing. The app asks `/api/run?chain=1` for each body's
+  parent; the Bodies view and the read-out's title say "hinge on Upper",
+  and the read-out's coordinate is the joint's own on its parent: a
+  hinge's the frame's `angle`, as before, and a slide's its travel along
+  its axis in its parent's frame from the scene pose ("travel on Arm",
+  tendon.npz's `q`; `src/readout.ts`, `bodyCoordinate`), where a slide on
+  the world reads its travel from frame 0 along its world axis. The plot,
+  the pinned frame's lines and the table take the same number.
 - Absent: what the read-out cannot show because no file a run writes
   holds it (rung M.4a; N.6 part 2's ruling that the record names them;
   none is added to an output file, ground rule 1, so the golden runs
@@ -695,3 +706,17 @@ label crossed by no segment of the trace; the capstan's front coil
 read and said; the 404 page and its link back, the API's JSON 404
 unchanged; the example folder grouped in the tree. Screenshots in
 `../out/e2e/export/`.
+`e2e/chain.spec.ts` (rung M.4b) holds serial joints on the elbow
+fixture and `tests/chain/moved_start.json`: the forearm drawn at its
+frames' X and Q exactly, its frame (the ruler's snap point) within
+1e-6 m of where the upper arm's pose carries the elbow and the scene's
+220 mm from the upper arm's at every frame looked at; the Bodies view's
+"hinge on Upper" and the read-out's "angle on Upper" against
+`tendon.npz`'s `q` to float32; the moved chain's carriage, a slide on a
+turning arm, its "travel on Arm" and its plot against `q` at every frame
+(measured along its world axis from frame 0 it would read 12.0 mm at
+frame 7, where `q` has moved 35 mm); a plane
+carried by the forearm fixed in its frame and through the elbow's pivot;
+the pinned frame's ghost at frame 0's X; the moved chain's overload mark
+ending at Tip's tie as Tip's pose puts it. Screenshots in
+`../out/e2e/chain/`, at 1400 and 360 px.

@@ -23,7 +23,7 @@
 // Frames not loaded yet are gaps in the line, never zeros: the strip fills
 // in as the chunks arrive.
 
-import { coordinate, coordinateUnit, fmtDrive, fmtNumber, hasJoint, isLinear, rate, shownCoordinate, type JointBody, type JointsMeta, type V3 } from "./readout";
+import { bodyCoordinate, coordinateUnit, fmtDrive, fmtNumber, hasJoint, isLinear, rate, shownCoordinate, type JointBody, type JointsMeta, type V3 } from "./readout";
 import { formatNewtons } from "./tension";
 import { forceUnitName, type Units } from "./units";
 
@@ -107,6 +107,9 @@ export function quantityOptions(bodies: JointBody[], cables: { name: string }[],
  *  Frame, the fields used) and its joints' forces if the run has them. */
 export interface PlotFrame {
   X: ArrayLike<number>;
+  /** Each body's rotation (x y z w): a chained slide's travel is read in
+   *  its parent's frame (readout.ts, bodyCoordinate; rung M.4b). */
+  Q?: ArrayLike<number>;
   angle: ArrayLike<number>;
   cables: { tension: ArrayLike<number> }[];
   joints?: { drive: number[]; force: number[] };
@@ -139,8 +142,7 @@ export function valueAt(
       const at = (k: number): number | null => {
         const g = frame(k);
         if (!g) return null;
-        const X: V3 = [g.X[3 * q.body] as number, g.X[3 * q.body + 1] as number, g.X[3 * q.body + 2] as number];
-        return coordinate(b, X, g.angle[q.body] as number);
+        return bodyCoordinate(bodies, q.body, g);
       };
       const v = q.kind === "coordinate" ? at(i) : rate(i, n, at, time);
       return v === null ? null : shownCoordinate(b.kind, v);

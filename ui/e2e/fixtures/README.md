@@ -59,3 +59,14 @@ Involve 1.1.0), sha256:
 - `faults.iscene` `e9f1ed1799c56efec47ad2105d8d15b01475f8db0e5806bfc348cfb41ea6afd3` (25 kB)
 
 Copies, run by the suite itself as the others are.
+
+`elbow.iscene` - a two-link arm on serial joints, for rung M.4b's
+viewer item (`e2e/chain.spec.ts`): Upper, a hinge on the world at the
+shoulder, and Fore, a hinge whose `parent` is Upper (the elbow, 220 mm
+out along it), each lifted by a cord from a driven drum. The forearm is
+drawn at its frames' world poses, its frame carried by the upper arm,
+and its read-out names Upper. Copied from `involve-examples` (commit
+3b7a31c) `out/elbow/elbow.iscene` as its `python3 build.py` wrote it
+(2026-11-13), sha256
+`b6fda127393f6ff450c4ac981577ebfaf9aa47fe24fc141d31db8ee95d57c972`
+(124 kB). A copy, run by the suite itself as the others are.

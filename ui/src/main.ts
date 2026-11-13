@@ -37,7 +37,7 @@ import { planGlyphs } from "./glyphs";
 import { NO_LOAD_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
 import { canCarry, clampOffset, defaultReference, describe, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
-import { axisSum, bodyForces, coordinate, forcesWhy, isLinear, rate, rateFloor, readout, type JointBody, type Readout, type ReadoutScales, type V3 } from "./readout";
+import { axisSum, bodyCoordinate, bodyForces, coordinateMagnitude, forcesWhy, kindWords, rate, rateFloor, readout, type JointBody, type Readout, type ReadoutScales } from "./readout";
 import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type Quantity, type RunScale } from "./plot";
 import { Viewer } from "./viewer";
 
@@ -224,10 +224,11 @@ function fillBodyList(run: RunSummary): void {
     const name = document.createElement("button");
     name.type = "button";
     name.className = "component-name";
-    name.innerHTML = `${esc(b.name)}<span class="component-kind">${esc(b.kind)}</span>`;
+    // a chained body says what it is on (rung M.4b): "hinge on Upper"
+    name.innerHTML = `${esc(b.name)}<span class="component-kind">${esc(kindWords(b))}</span>`;
     name.setAttribute("aria-pressed", "false");
     const mesh = b.mesh && "url" in b.mesh ? `${b.mesh.faces.toLocaleString()} faces in the STL` : b.mesh ? b.mesh.error : "no mesh";
-    name.title = `${b.name}: ${b.kind}${b.material ? `, ${b.material}` : ""}; ${mesh}. Click to read its joint`;
+    name.title = `${b.name}: ${kindWords(b)}${b.material ? `, ${b.material}` : ""}; ${mesh}. Click to read its joint`;
     name.addEventListener("click", () => select(S.selected === i ? null : i));
     // a row pointed at, or its name focused from the keyboard, marks its
     // body in the view (F-3's reverse)
@@ -334,7 +335,7 @@ function markBodies(): void {
 
 /** A body as the read-out and the plot take it (the summary's fields). */
 function jointBodies(): JointBody[] {
-  return (S.run?.bodies ?? []).map((b) => ({ name: b.name, kind: b.kind, axis: b.axis, position: b.position, quaternion: b.quaternion, com: b.com }));
+  return (S.run?.bodies ?? []).map((b) => ({ name: b.name, kind: b.kind, axis: b.axis, position: b.position, quaternion: b.quaternion, com: b.com, parent: b.parent ?? null }));
 }
 
 /** The read-out of the chosen body at the frame shown (readout.ts). */
@@ -342,14 +343,13 @@ function currentReadout(frame = S.frame): Readout | null {
   const run = S.run;
   const i = S.selected;
   if (!run || i === null) return null;
-  const b = jointBodies()[i];
+  const bodies = jointBodies();
+  const b = bodies[i];
   if (!b) return null;
   const st = S.store;
   const at = (k: number): number | null => {
     const f = st?.frames[k];
-    if (!f) return null;
-    const X: V3 = [f.X[3 * i]!, f.X[3 * i + 1]!, f.X[3 * i + 2]!];
-    return coordinate(b, X, f.angle[i]!);
+    return f ? bodyCoordinate(bodies, i, f) : null;
   };
   const ax = S.axis;
   const coord = ax ? at(frame) : null;
@@ -358,8 +358,7 @@ function currentReadout(frame = S.frame): Readout | null {
   // what the speed can be told from rest by (readout.ts, rateFloor)
   const mag = (k: number): number | null => {
     const f = st?.frames[k];
-    if (!f) return null;
-    return isLinear(b.kind) ? Math.max(Math.abs(f.X[3 * i]!), Math.abs(f.X[3 * i + 1]!), Math.abs(f.X[3 * i + 2]!)) : Math.abs(f.angle[i]!);
+    return f ? coordinateMagnitude(bodies, i, f) : null;
   };
   const speedFloor = ax ? rateFloor(frame, ax.frames, mag, (k) => ax.time(k), axisSum(b)) : 0;
   const meta = st?.jointsMeta ?? null;

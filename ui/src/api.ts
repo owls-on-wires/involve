@@ -37,6 +37,9 @@ export interface BodyInfo {
   com: [number, number, number] | null;
   axis: [number, number, number] | null;
   mesh: { url: string; faces: number; display_faces: number } | { error: string } | null;
+  /** The body its joint is on (rung M.4b, serial joints), null for the
+   *  world; asked for with `chain=1`, absent from an answer without it. */
+  parent?: string | null;
 }
 
 export interface CableInfo {
@@ -180,7 +183,9 @@ export async function getRuns(): Promise<RunListing[]> {
 }
 
 export async function getRun(id: string): Promise<RunSummary> {
-  return (await (await get(`/api/run?run=${q(id)}`)).json()) as RunSummary;
+  // chain=1 (rung M.4b): each body's parent, so the read-out can name it and measure a chained
+  // slide on it
+  return (await (await get(`/api/run?run=${q(id)}&chain=1`)).json()) as RunSummary;
 }
 
 export async function getNodes(id: string, bends = false): Promise<NodesAnswer> {

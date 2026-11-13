@@ -47,6 +47,9 @@ export interface JointBody {
   position: V3;
   quaternion: Q4;
   com: V3 | null;
+  /** The body its joint is on (rung M.4b, serial joints; the summary's
+   *  `parent` through `/api/run?chain=1`), null or absent for the world. */
+  parent?: string | null;
 }
 
 /** A body moves on a joint the read-out can measure. */
@@ -83,6 +86,93 @@ export function coordinate(b: JointBody, X: V3, angle: number): number | null {
   const c = rotate(b.quaternion, b.com ?? [0, 0, 0]);
   const d: V3 = [X[0] - b.position[0] - c[0], X[1] - b.position[1] - c[1], X[2] - b.position[2] - c[2]];
   return (d[0] * b.axis[0] + d[1] * b.axis[1] + d[2] * b.axis[2]) / n;
+}
+
+/** One frame's poses as the frames carry them (decode.ts): each body's
+ *  centre of mass `X` (nb x 3) and rotation `Q` (nb x 4, x y z w), in the
+ *  world, and its joint's own `angle`. */
+export interface Poses {
+  X: ArrayLike<number>;
+  Q?: ArrayLike<number>;
+  angle: ArrayLike<number>;
+}
+
+function mulQ(a: Q4, b: Q4): Q4 {
+  const [ax, ay, az, aw] = a;
+  const [bx, by, bz, bw] = b;
+  return [
+    aw * bx + ax * bw + ay * bz - az * by,
+    aw * by - ax * bz + ay * bw + az * bx,
+    aw * bz + ax * by - ay * bx + az * bw,
+    aw * bw - ax * bx - ay * by - az * bz,
+  ];
+}
+
+function conjQ(q: Q4): Q4 {
+  return [-q[0], -q[1], -q[2], q[3]];
+}
+
+/** The index of body `i`'s parent among `bodies`, or -1 (on the world, or
+ *  a name the list does not have). */
+export function parentIndex(bodies: readonly JointBody[], i: number): number {
+  const p = bodies[i]?.parent;
+  return p ? bodies.findIndex((b) => b.name === p) : -1;
+}
+
+/** Body `i`'s joint coordinate at a frame (SI), for any body of a run
+ *  (rung M.4b).  A body on the world is `coordinate`'s.  A chained body's
+ *  is its own, relative to its parent: a hinge's the frame's `angle` (the
+ *  joint's own already); a slide's the travel along its axis in its
+ *  parent's frame from the scene pose, which is tendon.npz's `q` - the
+ *  frames are world poses, so the parent's motion since the scene pose
+ *  is taken off first: its rotation r = Q_p q_p^-1 and its frame's origin
+ *  O_p = X_p - R(Q_p) com_p, and the child's centre of mass is brought
+ *  back to the scene pose as position_p + r^-1 (X - O_p), whose offset
+ *  from the scene's centre of mass (position + R(q) com) along the axis
+ *  is the travel.  Measuring along the world axis from X, as a body on
+ *  the world is measured, would count the parent's motion as the
+ *  slide's. */
+export function bodyCoordinate(bodies: readonly JointBody[], i: number, f: Poses): number | null {
+  const b = bodies[i];
+  if (!b) return null;
+  const X: V3 = [f.X[3 * i] as number, f.X[3 * i + 1] as number, f.X[3 * i + 2] as number];
+  const k = parentIndex(bodies, i);
+  if (k < 0 || b.kind !== "slide") return coordinate(b, X, f.angle[i] as number);
+  if (!b.axis || !f.Q) return null;
+  const n = Math.hypot(b.axis[0], b.axis[1], b.axis[2]);
+  if (!(n > 0)) return null;
+  const p = bodies[k]!;
+  const Qp: Q4 = [f.Q[4 * k] as number, f.Q[4 * k + 1] as number, f.Q[4 * k + 2] as number, f.Q[4 * k + 3] as number];
+  const Xp: V3 = [f.X[3 * k] as number, f.X[3 * k + 1] as number, f.X[3 * k + 2] as number];
+  const cp = rotate(Qp, p.com ?? [0, 0, 0]);
+  const back = conjQ(mulQ(Qp, conjQ(p.quaternion)));
+  const r = rotate(back, [X[0] - Xp[0] + cp[0], X[1] - Xp[1] + cp[1], X[2] - Xp[2] + cp[2]]);
+  const c = rotate(b.quaternion, b.com ?? [0, 0, 0]);
+  const d: V3 = [
+    p.position[0] + r[0] - b.position[0] - c[0],
+    p.position[1] + r[1] - b.position[1] - c[1],
+    p.position[2] + r[2] - b.position[2] - c[2],
+  ];
+  return (d[0] * b.axis[0] + d[1] * b.axis[1] + d[2] * b.axis[2]) / n;
+}
+
+/** The largest magnitude body `i`'s coordinate is worked from at a frame
+ *  (rateFloor's `mag`): a hinge's angle; a slide's centre of mass
+ *  component, and a chained slide's parent's too (its travel is the
+ *  difference of the two). */
+export function coordinateMagnitude(bodies: readonly JointBody[], i: number, f: Poses): number {
+  const b = bodies[i];
+  if (!b || !isLinear(b.kind)) return Math.abs(f.angle[i] as number);
+  const m = (j: number): number => Math.max(Math.abs(f.X[3 * j] as number), Math.abs(f.X[3 * j + 1] as number), Math.abs(f.X[3 * j + 2] as number));
+  const k = parentIndex(bodies, i);
+  return k < 0 ? m(i) : Math.max(m(i), m(k));
+}
+
+/** The words for a body's kind in a list or a title: "hinge", or "hinge
+ *  on Upper" for a chained body (rung M.4b: the read-out names the
+ *  parent). */
+export function kindWords(b: { kind: string; parent?: string | null }): string {
+  return b.parent ? `${b.kind} on ${b.parent}` : b.kind;
 }
 
 /** The rate of a coordinate at frame `i` of `n`, by the difference of its
@@ -299,15 +389,19 @@ export function readout(
   const c = coord === null ? null : shownCoordinate(b.kind, coord);
   const s = speed === null ? null : shownCoordinate(b.kind, speed);
   const still = speed !== null && scales.speedFloor !== undefined && Math.abs(speed) <= scales.speedFloor;
+  const title = `${b.name} (${kindWords(b)})`;
   if (!hasJoint(b.kind)) lines.push(`${b.kind}: no joint to measure`);
   else if (scene) {
     // a scene alone has no frames: nothing has moved and nothing is
     // loading (N.6's second pass: "travel from frame 0: -" and "speed: -
     // (no neighbouring frame loaded)" read as if something were coming)
     lines.push(`${lin ? "travel" : "angle"}, speed and forces: none in a scene alone (open its run to see them)`);
-    return { title: `${b.name} (${b.kind})`, lines, coordinate: null, speed: null, drive: null, stops: [] };
+    return { title, lines, coordinate: null, speed: null, drive: null, stops: [] };
   } else {
-    lines.push(`${lin ? "travel from frame 0" : "angle"}: ${c === null ? "-" : `${fmtNumber(q(c, scales.coordinate), b.kind)} ${unit}`}`);
+    // a chained body's coordinate is its own on its parent (rung M.4b): a slide's from the scene
+    // pose, as tendon.npz's `q` (bodyCoordinate), a hinge's the joint's angle
+    const label = b.parent ? `${lin ? "travel" : "angle"} on ${b.parent}` : lin ? "travel from frame 0" : "angle";
+    lines.push(`${label}: ${c === null ? "-" : `${fmtNumber(q(c, scales.coordinate), b.kind)} ${unit}`}`);
     lines.push(`speed: ${s === null ? "- (no neighbouring frame loaded)" : `${fmtNumber(still ? 0 : q(s, scales.speed), b.kind)} ${unit}/s`}`);
   }
   let drive: number | null = null;
@@ -322,5 +416,5 @@ export function readout(
     }
     for (const st of stops) lines.push(`stop ${st.name}: ${formatNewtons(q(st.force, scales.force))}`);
   }
-  return { title: `${b.name} (${b.kind})`, lines, coordinate: c, speed: s, drive, stops };
+  return { title, lines, coordinate: c, speed: s, drive, stops };
 }

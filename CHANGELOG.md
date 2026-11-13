@@ -195,6 +195,14 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   frame 0 as if the body were at its scene pose there: a chain whose
   drives start away from 0 had its meshes drawn off their joints (154 mm
   on `tests/chain/moved_start.json`'s carriage).
+- **The viewer draws and reads a chain** (rung M.4b). A body on another
+  body's joint is drawn from its frames' world poses as any body is; the
+  Bodies view and the read-out say what it is on ("Fore (hinge on
+  Upper)"), and its coordinate is its own on its parent: a hinge's angle
+  ("angle on Upper"), a slide's travel in its parent's frame ("travel on
+  Arm", tendon.npz's `q`), where measured along its world axis the
+  parent's motion would have counted as travel. The plot, the pinned
+  frame's lines and the table take the same number.
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 
