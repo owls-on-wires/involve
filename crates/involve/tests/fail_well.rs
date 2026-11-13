@@ -715,11 +715,16 @@ fn caps_stop_a_run_as_an_interrupt_does() {
         ),
         (
             vec!["--max-wall", "-1"],
-            "--max-wall needs a time in seconds, > 0",
+            "--max-wall needs a time in seconds, > 0 and <= 1000000000",
         ),
         (
             vec!["--max-wall", "inf"],
-            "--max-wall needs a time in seconds, > 0",
+            "--max-wall needs a time in seconds, > 0 and <= 1000000000",
+        ),
+        (
+            // past its cap (rung M.4b: the refusal names it, as `involve limits` does)
+            vec!["--max-wall", "2e9"],
+            "--max-wall needs a time in seconds, > 0 and <= 1000000000",
         ),
         (
             vec!["--max-memory", "lots"],
