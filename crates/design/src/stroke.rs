@@ -12,7 +12,8 @@
 //! held, and a note says so.
 //!
 //! Between two poses the routes are re-laid in sub-steps of at most
-//! [`HINGE_SUBSTEP`] on any hinge, each committing its branches
+//! [`HINGE_SUBSTEP`] of any body's turn (a chained body's summed up its
+//! chain, [`chain_turn`]), each committing its branches
 //! (`CableGeometry::commit_refs`) as the solver commits them after a step:
 //! a wrap's or a drum's angle is found nearest its last, so a jump of more
 //! than half a turn between two evaluations would land on the wrong turn.
@@ -217,11 +218,7 @@ impl Stroke {
         let mut jumped = false;
         for &t in ts.iter().skip(1) {
             let q = q_at(&model, t);
-            let turn = (0..nq)
-                .filter(|&i| model.tree.frames()[model.dofs[i]].joint == Joint::Hinge)
-                .map(|i| (q[i] - q_prev[i]).abs())
-                .fold(0.0, f64::max);
-            let n = substeps(turn);
+            let n = substeps(chain_turn(&model, &q_prev, &q));
             if n == MAX_SUBSTEPS {
                 jumped = true;
             }
@@ -262,6 +259,41 @@ impl Stroke {
     }
 }
 
+/// The most any body turns in the world between coordinates `q0` and `q1`, bounded by the
+/// hinges' turns summed up its chain (rad): a body on a hinge carried by hinges turns by its own
+/// joint's turn composed with every parent's, and a rotation composed of several turns no
+/// further than their sum (rung M.5, M.4b's verifier's fault 3: the largest single hinge's turn,
+/// as before, let five links turning the same way an eighth each carry the last by five
+/// eighths, over [`HINGE_SUBSTEP`]).  A body on the world takes its own hinge's turn alone, so a
+/// scene without a chain is sub-stepped as it was.
+#[must_use]
+pub fn chain_turn(model: &Model, q0: &[f64], q1: &[f64]) -> f64 {
+    let frames = model.tree.frames();
+    let own: Vec<f64> = (0..model.nq())
+        .map(|i| {
+            if frames[model.dofs[i]].joint == Joint::Hinge {
+                (q1[i] - q0[i]).abs()
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    (0..model.bodies.len())
+        .map(|b| {
+            // a chain's depth is bounded (`CHAIN`) and its cycles refused at load
+            let mut sum = 0.0;
+            let mut at = Some(b);
+            while let Some(k) = at {
+                if let Some(i) = model.bodies[k].dof() {
+                    sum += own[i];
+                }
+                at = model.tree.parent(k);
+            }
+            sum
+        })
+        .fold(0.0, f64::max)
+}
+
 /// The sub-steps for a hinge turn of `turn` rad: at most
 /// [`HINGE_SUBSTEP`] each, at least one, at most [`MAX_SUBSTEPS`].
 #[expect(
@@ -296,7 +328,58 @@ fn lerp(a: f64, b: f64, s: usize, n: usize) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{HINGE_SUBSTEP, MAX_SUBSTEPS, lerp, substeps};
+    use super::{HINGE_SUBSTEP, MAX_SUBSTEPS, chain_turn, lerp, substeps};
+    use involve_scene::Scene;
+    use involve_tendon::Model;
+
+    /// Five hinges in a chain about one axis, each on the last, and a cord to the tip.
+    fn five_links() -> Model {
+        let mut bodies = vec![r#"{"name": "Frame", "kind": "fixed"}"#.to_string()];
+        for k in 0..5 {
+            let parent = if k == 0 {
+                String::new()
+            } else {
+                format!(r#", "parent": "L{}""#, k - 1)
+            };
+            bodies.push(format!(
+                r#"{{"name": "L{k}", "kind": "hinge", "axis": [0, -1, 0]{parent},
+                  "position": [0, 0, {z}], "mass": 0.1, "com": [0, 0, -0.05],
+                  "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 1e-6]]}}"#,
+                z = -0.1 * f64::from(k)
+            ));
+        }
+        bodies.push(r#"{"name": "Anchor", "kind": "fixed", "position": [1, 0, -0.5]}"#.into());
+        let text = format!(
+            r#"{{"involve_scene": 3, "bodies": [{}],
+              "scenario": {{"duration": 0.05, "output_rate": 200.0}}, "solver": {{"mode": "tendon"}},
+              "tendons": {{"cables": [{{"name": "pull", "EA": 500.0, "diameter": 0.0005,
+                "nodes": [{{"type": "end", "body": "Anchor", "point": [0, 0, 0]}},
+                          {{"type": "end", "body": "L4", "point": [0, 0, -0.1]}}]}}],
+                "settings": {{"step": 0.0001}}}}}}"#,
+            bodies.join(",")
+        );
+        Model::new(&Scene::parse(&text, None).unwrap(), None).unwrap()
+    }
+
+    /// M.4b's verifier's fault 3: at depth 5, every link turning the same way 0.9 of an eighth
+    /// of a turn turns the last link 4.5 eighths in the world, so the routes are laid in five
+    /// sub-steps, not the one the largest single hinge's turn asked for.
+    #[test]
+    fn a_chains_turn_is_summed_up_its_chain() {
+        let model = five_links();
+        assert_eq!(model.nq(), 5);
+        let d = 0.9 * HINGE_SUBSTEP;
+        let q0 = vec![0.0; 5];
+        let q1 = vec![d; 5];
+        let turn = chain_turn(&model, &q0, &q1);
+        assert!((turn - 5.0 * d).abs() < 1e-15, "{turn}");
+        assert_eq!(substeps(turn), 5);
+        assert_eq!(substeps(d), 1, "the largest single hinge's turn alone");
+        // one link turning: its own turn and the links it carries, no more
+        let mut q2 = q0.clone();
+        q2[2] = -d;
+        assert!((chain_turn(&model, &q0, &q2) - d).abs() < 1e-15);
+    }
 
     #[test]
     fn sub_steps_keep_each_hinge_turn_within_an_eighth() {

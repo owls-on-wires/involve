@@ -208,6 +208,12 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   body in a chain as the body it slides on (`tendons.joints[].parent`)
   is refused by name, a mu or a drag: the friction's slip was read from
   that body's own coordinate, which leaves out its parent's motion.
+- **The design check's stroke sub-steps a chain's summed turn** (rung
+  M.5; M.4b's verifier's fault 3). Between two poses the routes are laid
+  again in steps of at most an eighth of a turn of any body in the
+  world, a chained body's turn the sum of its chain's hinges' (five links
+  turning the same way were laid in one step where they needed five). A
+  scene without a chain is laid as it was.
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 
