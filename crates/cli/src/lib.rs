@@ -1077,6 +1077,39 @@ pub fn load_scene(
     Ok((sc, None, file))
 }
 
+/// The notes `check` and `run` print for a scene's top-level keys that the
+/// format does not have and that are within two edits of a field it has
+/// (`involve_scene::format::near_misses`; M.6, the stranger's walk 2: a
+/// misspelled `desgin_check` was kept unread and the run went on with no
+/// design check and no word of why).  A note only: the scene is read and
+/// run as written, and no output file changes.  `scene` is the path
+/// [`load_scene`] gave, `container` the container it came from.
+#[must_use]
+pub fn near_miss_notes(
+    scene: &str,
+    container: Option<&involve_container::Container>,
+) -> Vec<String> {
+    let text = match container {
+        Some(c) => c
+            .read(involve_container::SCENE)
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok()),
+        None => std::fs::read_to_string(scene).ok(),
+    };
+    text.map(|t| {
+        involve_scene::format::near_misses(&t)
+            .into_iter()
+            .map(|(k, f)| {
+                format!(
+                    "note: {scene}: unknown field {k}: did you mean {f}? (a field the format does \
+                     not have is kept and not read)"
+                )
+            })
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
 /// The exit status of a run that could not start: the model could not be
 /// built from the scene ([`EXIT_DATA`]), or the first step failed before a
 /// frame (the run stopped, [`EXIT_STOPPED`]).
@@ -1117,6 +1150,9 @@ fn run_one(
             return f.status;
         }
     };
+    for n in near_miss_notes(&scene, container.as_deref()) {
+        let _ = writeln!(out, "{n}");
+    }
     // the frame count from the scene alone, before anything is built
     if let Err(msg) = frames_within_cap(&sc, opts.duration, opts.max_frames) {
         let _ = writeln!(err, "involve run: {scene}: {msg}");
@@ -1550,13 +1586,21 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let Some(scene) = scene else {
         return usage(err, "a scene");
     };
-    let (sc, _, scene) = match load_scene(&scene) {
+    let (sc, container, scene) = match load_scene(&scene) {
         Ok(x) => x,
         Err(f) => {
             let _ = writeln!(err, "involve check: {}", f.message);
             return f.status;
         }
     };
+    // on stdout, or on stderr beside the start checks' line under --json
+    for n in near_miss_notes(&scene, container.as_deref()) {
+        if json {
+            let _ = writeln!(err, "{n}");
+        } else {
+            let _ = writeln!(out, "{n}");
+        }
+    }
     match checks(&sc, &scene, dir.as_deref(), "check", err) {
         Err(code) => code,
         Ok(Some(events)) => {

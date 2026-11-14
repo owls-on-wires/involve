@@ -35,7 +35,7 @@ involve check: s.json: bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 k
 
 ## The document
 
-A scene is one JSON object.  Units are SI throughout - metres, kilograms, seconds, newtons, radians - and every number must be finite.  Frames: the world frame is the scene's; every body has a pose in it (`position`, `quaternion`), and a body's mesh, `com`, `inertia`, guides and every tendon node's point and axis are in that body's own frame.  A joint's `axis`, `gravity` and a load's force are world vectors.  A field the format does not have is refused in the dataclass sections and in `tendons`, and kept (unread) elsewhere.
+A scene is one JSON object.  Units are SI throughout - metres, kilograms, seconds, newtons, radians - and every number must be finite.  Frames: the world frame is the scene's; every body has a pose in it (`position`, `quaternion`), and a body's mesh, `com`, `inertia`, guides and every tendon node's point and axis are in that body's own frame.  A joint's `axis`, `gravity` and a load's force are world vectors.  A field the format does not have is refused in the dataclass sections and in `tendons`, and kept (unread) elsewhere; `involve check` and `involve run` print a note for a top-level one within two edits of a field the document has (`desgin_check`: did you mean `design_check`?), and run the scene as written.
 
 | Field | Type | Left out | Bounds | What it is |
 |---|---|---|---|---|

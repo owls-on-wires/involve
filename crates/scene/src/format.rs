@@ -93,7 +93,9 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          `com`, `inertia`, guides and every tendon node's point and axis are in that body's own \
          frame.  A joint's `axis`, `gravity` and a load's force are world vectors.  A field the \
          format does not have is refused in the dataclass sections and in `tendons`, and kept \
-         (unread) elsewhere.",
+         (unread) elsewhere; `involve check` and `involve run` print a note for a top-level \
+         one within two edits of a field the document has (`desgin_check`: did you mean \
+         `design_check`?), and run the scene as written.",
     ),
     (
         "acknowledged[]",
@@ -1627,6 +1629,74 @@ pub fn reference() -> String {
     o
 }
 
+/// The edits at most between an unknown top-level key and a field of the
+/// document for [`near_misses`] to name it: a letter added, dropped,
+/// changed, or two side by side swapped is one.
+pub const NEAR_EDITS: usize = 2;
+
+/// The edits from `a` to `b` (letters added, dropped, changed, and two
+/// neighbours swapped: the optimal string alignment distance).
+fn edits(from: &str, to: &str) -> usize {
+    let from: Vec<char> = from.chars().collect();
+    let to: Vec<char> = to.chars().collect();
+    // the table's rows are `from`'s prefixes, its columns `to`'s
+    let width = to.len() + 1;
+    let mut table = vec![0usize; (from.len() + 1) * width];
+    for row in 0..=from.len() {
+        table[row * width] = row;
+    }
+    for (col, cell) in table.iter_mut().enumerate().take(width) {
+        *cell = col;
+    }
+    for row in 1..=from.len() {
+        for col in 1..=to.len() {
+            let changed = usize::from(from[row - 1] != to[col - 1]);
+            let mut best = (table[(row - 1) * width + col] + 1)
+                .min(table[row * width + col - 1] + 1)
+                .min(table[(row - 1) * width + col - 1] + changed);
+            if row > 1 && col > 1 && from[row - 1] == to[col - 2] && from[row - 2] == to[col - 1] {
+                best = best.min(table[(row - 2) * width + col - 2] + 1);
+            }
+            table[row * width + col] = best;
+        }
+    }
+    table[from.len() * width + to.len()]
+}
+
+/// The top-level keys of a scene's text that the format does not have and
+/// that are within [`NEAR_EDITS`] of a field the document has (and closer
+/// than half its length), each with that field: `("desgin_check",
+/// "design_check")`.  Such a key is kept and not read (the document's
+/// rule), so a misspelled `design_check` is no check at all; `involve
+/// check` and `involve run` print a note for each and change nothing
+/// (M.6, the stranger's walk 2).  Empty for text that is not a JSON object.
+#[must_use]
+pub fn near_misses(text: &str) -> Vec<(String, &'static str)> {
+    let Ok(crate::json::Json::Object(kv)) = crate::json::loads(text) else {
+        return Vec::new();
+    };
+    let known: Vec<&'static str> = FIELDS
+        .iter()
+        .map(|f| f.path)
+        .filter(|p| !p.contains('.') && !p.contains('['))
+        .collect();
+    let mut out = Vec::new();
+    for (k, _) in &kv {
+        if known.contains(&k.as_str()) {
+            continue;
+        }
+        let best = known
+            .iter()
+            .map(|n| (edits(k, n), *n))
+            .filter(|(e, n)| *e <= NEAR_EDITS && 2 * *e < n.chars().count())
+            .min_by_key(|(e, _)| *e);
+        if let Some((_, n)) = best {
+            out.push((k.clone(), n));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -1926,6 +1996,36 @@ mod tests {
         // and a dataclass field's need is the table's, by construction
         for fld in FIELDS.iter().filter(|x| x.need == Need::Table) {
             assert_ne!(need_text(fld), "?", "{}", fld.path);
+        }
+    }
+
+    #[test]
+    fn a_near_miss_at_the_top_is_named_with_its_field() {
+        let text = r#"{"involve_scene": 3, "desgin_check": true, "acknowleged": [],
+            "mesh_deflecton": 1e-5, "design_check": false, "notes": "mine", "x": 1,
+            "tendon": null, "_comment": "kept"}"#;
+        assert_eq!(
+            near_misses(text),
+            vec![
+                ("desgin_check".to_string(), "design_check"),
+                ("acknowleged".to_string(), "acknowledged"),
+                ("mesh_deflecton".to_string(), "mesh_deflection"),
+                ("tendon".to_string(), "tendons"),
+            ]
+        );
+        assert_eq!(edits("desgin_check", "design_check"), 1);
+        assert_eq!(edits("abc", ""), 3);
+        assert!(near_misses("[1, 2]").is_empty());
+        assert!(near_misses("not json").is_empty());
+        // every committed scene: no near miss (a note would be printed for it)
+        for p in committed_scenes() {
+            let t = std::fs::read_to_string(&p).unwrap();
+            assert!(
+                near_misses(&t).is_empty(),
+                "{}: {:?}",
+                p.display(),
+                near_misses(&t)
+            );
         }
     }
 }

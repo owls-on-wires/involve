@@ -325,3 +325,102 @@ fn copy_with(sc: &Path, d: &Path, edit: impl Fn(String) -> String) -> PathBuf {
     std::fs::write(d.join("scene.json"), out).unwrap();
     d.join("scene.json")
 }
+
+#[test]
+fn a_near_miss_at_the_top_is_noted_and_changes_nothing() {
+    // M.6, the stranger's walk 2: `desgin_check` and `acknowleged` were
+    // kept unread with no word; check and run now note each with the
+    // field meant, on stdout, and run the scene as written: the same
+    // status and the same files to the byte as the scene without them
+    let d = tmp("design_near_miss");
+    let sc = fixture("cord_clearance/touch");
+    let typo = copy_with(&sc, &d.join("typo"), |t| {
+        t.replacen(
+            "{\n",
+            "{\n \"desgin_check\": true,\n \"acknowleged\": [{\"region\": \"x\", \"reason\": \"y\"}],\n",
+            1,
+        )
+    });
+    let clean = copy_with(&sc, &d.join("clean"), |t| t.replacen("{\n", "{\n ", 1));
+    let notes = [
+        "unknown field desgin_check: did you mean design_check?",
+        "unknown field acknowleged: did you mean acknowledged?",
+    ];
+    // check: the notes first, its status and its findings as before
+    let with = run(&[&"check", &typo]);
+    let without = run(&[&"check", &clean]);
+    assert_eq!(
+        with.status.code(),
+        without.status.code(),
+        "{}",
+        text(&with.stderr)
+    );
+    let out = text(&with.stdout);
+    let lines: Vec<&str> = out.lines().collect();
+    for (k, n) in notes.iter().enumerate() {
+        assert!(
+            lines[k].starts_with("note: ") && lines[k].contains(n),
+            "{lines:?}"
+        );
+    }
+    assert!(
+        !text(&without.stdout).contains("unknown field"),
+        "{}",
+        text(&without.stdout)
+    );
+    assert_eq!(
+        lines[notes.len()..]
+            .join("\n")
+            .replace(&*typo.to_string_lossy(), "SCENE"),
+        text(&without.stdout)
+            .lines()
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replace(&*clean.to_string_lossy(), "SCENE"),
+        "check's output past the notes"
+    );
+    // --json: the notes on stderr, stdout the document alone
+    let json = run(&[&"check", &typo, &"--json"]);
+    assert!(
+        text(&json.stderr).contains(notes[0]),
+        "{}",
+        text(&json.stderr)
+    );
+    assert!(!text(&json.stdout).contains("unknown field"));
+    loads(&text(&json.stdout)).expect("check --json's stdout is JSON");
+    // run: the notes first, then the design line (the check is still not
+    // enforced: the misspelled key is not read), then the run's own line.
+    // Each run from the same path (tendon.npz's meta names the scene's
+    // file), the clean text written over the misspelled one between them
+    let ra = run(&[&"run", &typo, &"--out", &d.join("ra")]);
+    let typo_text = std::fs::read_to_string(&typo).unwrap();
+    std::fs::write(&typo, std::fs::read_to_string(&clean).unwrap()).unwrap();
+    let rb = run(&[&"run", &typo, &"--out", &d.join("rb")]);
+    std::fs::write(&typo, typo_text).unwrap();
+    assert_eq!(ra.status.code(), Some(0), "{}", text(&ra.stderr));
+    assert_eq!(rb.status.code(), Some(0), "{}", text(&rb.stderr));
+    let out = text(&ra.stdout);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert!(
+        lines[0].contains(notes[0]) && lines[1].contains(notes[1]),
+        "{lines:?}"
+    );
+    assert!(
+        lines[2].starts_with("design check not enforced"),
+        "{lines:?}"
+    );
+    assert!(lines[3].contains(" -> "), "{lines:?}");
+    assert_eq!(text(&rb.stdout).lines().count(), 2, "{}", text(&rb.stdout));
+    for f in ["events.csv", "tendon.npz", "trajectory.npz"] {
+        let (x, y) = (
+            std::fs::read(d.join("ra").join(f)).unwrap(),
+            std::fs::read(d.join("rb").join(f)).unwrap(),
+        );
+        assert!(
+            x == y,
+            "{f}: the run with the near misses wrote other bytes"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
