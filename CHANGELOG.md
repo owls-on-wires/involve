@@ -48,12 +48,24 @@ GOAL.md holds the plan and the record of every decision.
   says `involve` alone exits 64 and starts from the docs' own capstan
   example. `docs/cli.md` gains each flag's bounds and the hidden
   `--panic-for-test` hook.
-- **A damped cord that comes taut one segment first** (the docs' fix
-  round). `docs/model.md` and `docs/building-scenes.md` say that a cord
-  with `damping`, slack over a via or a wrap, stops the run ("the step
-  does not converge") when one segment comes taut before another, at any
-  step, and what to do: no `damping` on such a cord. The solver is
-  unchanged; an example's variants show the stop and the run.
+- **A damped cord caught over a via or a wrap** (the docs' fix rounds).
+  `docs/model.md` and `docs/building-scenes.md` say when a cord with
+  `damping` stops the run at a catch ("the step does not converge"): a
+  cord laid with `slack` catching a falling load nearly always, a
+  counterweight laid at its working tension and landing on its buffer
+  mostly not (52 of 60 ran); and what to do: lay the cord at its working
+  tension and keep `damping`, take it out if a catch stops and give the
+  ringing time or a larger step. The new example
+  `docs/examples/9-counterweight` (a buffer and a top stop beside the
+  cord) shows it settled, ringing undamped, and a long undamped run
+  stopping on a remainder step. The solver is unchanged.
+- **After the first trial** (the docs' fix round 2). The pages say how to
+  place a stop's two faces, lay a cord at one tension a segment (step 3's
+  capstan now is), that the capstan formula is the inextensible limit,
+  that the first frame is the laid state with its forces 0, and that a
+  segment shrinking to zero length stops a run with no event. The
+  refusals of a scene without a cord say a mechanism with none may carry
+  one between two fixed bodies.
 
 ## 1.2.0 - the viewer as a workbench (tag `involve-v1.2.0`, 2026-11-14)
 
