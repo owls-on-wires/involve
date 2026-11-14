@@ -268,10 +268,11 @@ fn query_escape(s: &str) -> String {
 /// loopback port unless one is given, and the browser opened on it
 /// (`xdg-open`, `open` or `start`; `--no-browser` or `INVOLVE_NO_BROWSER`
 /// set skips it).  The URL is printed first, as `involve serve` prints its
-/// own (`Involve UI: http://127.0.0.1:P/...`), then "asked xdg-open to
-/// open <address>" (the opener is not waited for: [`open_browser`]), or
-/// the address again with a note when no opener could be started.  Serves until SIGINT or SIGTERM, then
-/// shuts down as `involve serve` does ([`crate::serve_until_signalled`]).
+/// own (`Involve UI: http://127.0.0.1:P/...`), then `asked xdg-open to
+/// open ADDRESS` (the opener is not waited for: `open_browser`), or the
+/// address again with a note when no opener could be started.  Serves
+/// until SIGINT or SIGTERM, then shuts down as `involve serve` does
+/// ([`crate::serve_until_signalled`]).
 pub fn view_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
