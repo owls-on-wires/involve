@@ -1163,3 +1163,33 @@ is green on the bump, the ladder's six rows are passed and the status
 line says done. The tag is set on the commit that carries this entry;
 the release built from it is the next entry.
 
+### 2026-11-14 - the v1.2.1 release, built from the tag
+
+`tools/release.sh involve-v1.2.1` run twice, into `out/v1.2.1/r1` and
+`r2` (scratch): the two `SHA256SUMS` are identical -
+
+- x86-64 `10e332d128b4c1458233cb10cdfe87678159fcded65a6eff0965c7714a5f88c8`
+  (5,592,280 bytes; 1.2.0's was 5,586,712),
+- arm64 `353e4374f9789e437ff3714b46cada35c33413530f4c9fa0866b2d684efc0406`
+  (4,532,600),
+- docs `63e7d4af596f10f18d41396345de3c6786e3f3b5d6cdf63fa7083269ed42cf4b`
+  (102,480; unpacked, `docs/` byte for byte),
+- examples `b630140c0c65e121377f5d73d6329fdc62ae314a1ced3da978461f86d83a7afd`
+  (54,022).
+
+49 and 48 s. `involve version` on the x86-64 asset: `involve 1.2.1`,
+commit `ab28c6954270` (the tag), `gpu: none (static build, no probe)`.
+The asset through the golden test (`INVOLVE_GOLDEN_BIN`, `--features
+reference`): `the_golden_runs_are_the_golden_digests ... ok`. The tag
+is local and not pushed; v1.3's Done condition holds: D.1-D.6 passed
+with their record entries, the trial's last round clean,
+`involve-v1.2.1` on the commit that carries them.
+
+For the owner, left standing by this batch (behaviours, not words):
+the damped cord's catch that stops a run (F1); the remainder step at a
+frame boundary after many frames (the frame time summed, not counted);
+a segment shrinking to zero length stopping a run with no event;
+`check` passing a mass from density that `run` refuses; D.3's
+oddities 5-7 (a world slide's friction on a non-chain hinge, the unused
+`drives[].current` fields, the solver's `ds` comment).
+
