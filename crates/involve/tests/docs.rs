@@ -11,7 +11,10 @@
 //! - (GOAL.md v1.3, rung D.1) `docs/viewer.md` and `docs/protocol.md` are
 //!   `ui/README.md`'s "Using the viewer" and `ui/PROTOCOL.md` copied in,
 //!   `docs/README.md` names every page of the folder, and
-//!   `tools/pack_docs.sh`'s tarball is the folder, file for file.
+//!   `tools/pack_docs.sh`'s tarball is the folder, file for file;
+//! - (rung D.2) `docs/cli.md` is what the binary writes: its help, the
+//!   flags' numbers from `involve limits --json`, the exit statuses, the
+//!   environment variables the crates read, and a session on the capstan.
 
 #![allow(
     clippy::unwrap_used,
@@ -434,4 +437,693 @@ fn the_docs_tarball_holds_the_folder() {
     assert_eq!(listing, want, "the tarball's files are not the folder's");
     println!("{} files in the docs tarball", listing.len());
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+// ---------------------------------------------------------------------------
+// Rung D.2: `docs/cli.md`, written from what the binary prints: its help,
+// `involve limits --json`, and a session run on the shipped capstan.
+
+/// The flags whose numbers `involve limits --json` holds: (command, flag,
+/// the `section.key`s).  The page shows each key with its value beside the
+/// help's own words; `crates/involve/tests/limits.rs` holds each number the
+/// help names to the same key.
+const FLAG_LIMITS: [(&str, &str, &[&str]); 6] = [
+    ("run", "--duration", &["run.duration_most"]),
+    ("run", "--max-wall", &["run.max_wall_most"]),
+    (
+        "run",
+        "--max-memory",
+        &[
+            "run.max_memory_default",
+            "run.max_memory_least",
+            "run.max_memory_below",
+        ],
+    ),
+    (
+        "run",
+        "--max-frames",
+        &["run.max_frames_default", "run.max_frames_most"],
+    ),
+    ("serve", "--port", &["server.port_default"]),
+    ("serve", "--decimate-jobs", &["server.decimate_jobs_most"]),
+];
+
+/// The environment variables Involve reads: (name, when, what it does).
+/// `every_environment_variable_read_is_on_the_cli_page` finds every one the
+/// crates read and fails on one missing here.
+const ENVIRONMENT: [(&str, &str, &str); 15] = [
+    (
+        "INVOLVE_UI_PORT",
+        "`involve serve`",
+        "the port when `--port` is not given (default: `server.port_default` below); a value that \
+         is not a port number is a command-line error (64)",
+    ),
+    (
+        "INVOLVE_NO_BROWSER",
+        "`involve view`",
+        "set (to anything): print the address and open no browser, as `--no-browser` does",
+    ),
+    (
+        "INVOLVE_GIT_COMMIT",
+        "building (crates/cli/build.rs)",
+        "the commit `involve version` names; default: git's `HEAD` of the source, else `unknown` \
+         (tools/release.sh sets it: a release is built from `git archive`, which has no .git)",
+    ),
+    (
+        "INVOLVE_APP_DIST",
+        "building (crates/viewer/build.rs)",
+        "the web app's built folder the binary carries; default: `ui/dist` (tools/build-app.sh \
+         makes it; a release build refuses to go on without one)",
+    ),
+    (
+        "INVOLVE_TEST_PAUSE_AT_STEP",
+        "`involve run`, a test hook",
+        "`N`: hold the run after its step N until an interrupt arrives (two minutes at most)",
+    ),
+    (
+        "INVOLVE_TEST_PAUSE_IN_WRITE",
+        "`involve run`, a test hook",
+        "`1`: hold the writing after its first file until the process is signalled (two minutes \
+         at most)",
+    ),
+    (
+        "INVOLVE_TEST_DISK_BYTES",
+        "`involve run`, a test hook",
+        "`N`: let the outputs write N bytes, then fail them as a full disk does",
+    ),
+    (
+        "INVOLVE_TEST_REPORT_PEAK",
+        "`involve run`, a test hook",
+        "`1`: print the process's peak resident memory after the run (Linux)",
+    ),
+    (
+        "INVOLVE_TEST_WRITER_VERSION",
+        "`involve run`, a test hook",
+        "`V` (at most 32 printable characters): stamp V into trajectory.npz's meta as the \
+         writer's version (the golden digests were made by 0.2.0); no number of a run changes",
+    ),
+    (
+        "INVOLVE_TEST_CPU_LACKS",
+        "every command, a test hook",
+        "set: answer as a CPU without AVX2 and FMA would (exit 69), on a CPU that has them",
+    ),
+    (
+        "INVOLVE_TEST_GPU_PANIC",
+        "`involve version`, a test hook",
+        "set: the GPU probe panics on purpose (the probe's wall answers \"none\")",
+    ),
+    (
+        "INVOLVE_TEST_SHUTDOWN_GRACE_MS",
+        "`involve serve` and `view`, a test hook",
+        "`N`: the shutdown's grace for requests in flight is N ms",
+    ),
+    (
+        "INVOLVE_TEST_PANIC",
+        "`involve serve` and `view`, a test hook",
+        "set: a request to `/api/__panic_for_test` panics (answered 500; the server goes on)",
+    ),
+    (
+        "INVOLVE_TEST_SLEEP",
+        "`involve serve` and `view`, a test hook",
+        "set: a request to `/api/__sleep_for_test` sleeps (the response-time bound's test)",
+    ),
+    (
+        "INVOLVE_TEST_PAUSE_IN_CACHE_WRITE",
+        "`involve serve --cache`, a test hook",
+        "set: a cache entry's write holds after its first half until the process is killed (two \
+         minutes at most)",
+    ),
+];
+
+/// The arguments the crates pass to `env::var` / `env::var_os` that are
+/// not an `"INVOLVE_..."` literal: cargo's own variables in the build
+/// scripts, and the names behind a constant or a parameter (each an
+/// `INVOLVE_` literal found elsewhere in the same file).
+const ENV_OTHER: [&str; 6] = [
+    "\"CARGO_MANIFEST_DIR\"",
+    "\"OUT_DIR\"",
+    "\"TARGET\"",
+    "\"PROFILE\"",
+    "TEST_LACKS_VAR",
+    "name",
+];
+
+/// `involve limits --json`, read.
+fn limits_doc() -> involve_scene::json::Json {
+    let o = run(&[&"limits", &"--json"]);
+    ok(&o, "involve limits --json");
+    involve_scene::json::loads(&String::from_utf8(o.stdout).unwrap()).unwrap()
+}
+
+/// A number as the page writes it: whole numbers in full below 10^15,
+/// past that in exponent form (`9.2e18`), others as Rust prints them.
+fn number(x: f64) -> String {
+    if x.abs() >= 1e15 {
+        format!("{x:e}")
+    } else {
+        format!("{x}")
+    }
+}
+
+/// A key of `involve limits --json`, `section.key`, with its value and unit.
+fn limit(doc: &involve_scene::json::Json, path: &str) -> String {
+    let (sec, key) = path.split_once('.').unwrap();
+    let e = doc
+        .get(sec)
+        .and_then(|s| s.get(key))
+        .unwrap_or_else(|| panic!("involve limits --json has no {path}"));
+    let v = e
+        .get("value")
+        .and_then(involve_scene::json::Json::as_f64)
+        .unwrap();
+    let unit = e
+        .get("unit")
+        .and_then(involve_scene::json::Json::as_str)
+        .unwrap_or("");
+    let sep = if unit.is_empty() { "" } else { " " };
+    format!("`{path}` = {}{sep}{unit}", number(v))
+}
+
+/// One flag of a help text: its names (`-o, --out`), what it takes
+/// (`FILE`, several when the help lists the flag twice), its description.
+struct Flag {
+    names: String,
+    long: String,
+    takes: Vec<String>,
+    text: String,
+}
+
+/// The column a help text's flag descriptions start at (two spaces, the
+/// flag and its argument padded to 18).
+const DESC_COL: usize = 20;
+
+/// The flags of a help text: each line starting `  -` begins one, the
+/// lines indented to [`DESC_COL`] continue it.
+fn flags(cmd: &str, help: &str) -> Vec<Flag> {
+    let mut v: Vec<Flag> = Vec::new();
+    let mut open = false;
+    for line in help.lines() {
+        if line.starts_with("  -") {
+            let (spec, desc) = if line.len() > DESC_COL {
+                assert!(
+                    line.as_bytes()[DESC_COL - 1] == b' ' && line.as_bytes()[DESC_COL] != b' ',
+                    "involve {cmd} --help: a flag's description does not start at column \
+                     {DESC_COL}: {line:?}"
+                );
+                (line[2..DESC_COL].trim(), line[DESC_COL..].trim())
+            } else {
+                (line[2..].trim(), "")
+            };
+            let (names, takes) = if let Some((short, long)) = spec.rsplit_once(", ") {
+                let (l, t) = long.split_once(' ').unwrap_or((long, ""));
+                (format!("{short}, {l}"), t.to_string())
+            } else {
+                let (l, t) = spec.split_once(' ').unwrap_or((spec, ""));
+                (l.to_string(), t.to_string())
+            };
+            let long = names.rsplit(", ").next().unwrap().to_string();
+            if let Some(last) = v.last_mut().filter(|f| f.long == long) {
+                // the same flag listed again with another argument (run's --out)
+                last.takes.push(takes);
+                last.text.push(' ');
+                last.text.push_str(desc);
+            } else {
+                v.push(Flag {
+                    names,
+                    long,
+                    takes: if takes.is_empty() {
+                        vec![]
+                    } else {
+                        vec![takes]
+                    },
+                    text: desc.to_string(),
+                });
+            }
+            open = true;
+        } else if open && line.starts_with(&" ".repeat(DESC_COL)) {
+            let last = v.last_mut().unwrap();
+            last.text.push(' ');
+            last.text.push_str(line.trim());
+        } else {
+            open = false;
+        }
+    }
+    for f in &mut v {
+        f.text = f.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    }
+    v
+}
+
+/// A flag's default in its help's own words: the sentence after
+/// "Default:", to the first full stop that ends a sentence; "required" or
+/// "off" where the help states none.
+fn default_of(f: &Flag) -> String {
+    if let Some(i) = f.text.find("Default:") {
+        let rest = &f.text[i + "Default:".len()..];
+        let b = rest.as_bytes();
+        let mut end = rest.len();
+        for (j, w) in rest.char_indices() {
+            if w == '.'
+                && (j + 1 == rest.len()
+                    || (b[j + 1] == b' ' && b.get(j + 2).is_some_and(u8::is_ascii_uppercase)))
+            {
+                end = j;
+                break;
+            }
+        }
+        return rest[..end].trim().to_string();
+    }
+    if f.text.contains("(required)") {
+        "required".to_string()
+    } else if f.takes.is_empty() {
+        "off (a switch: given, it is on)".to_string()
+    } else {
+        "(the help states none)".to_string()
+    }
+}
+
+/// A table cell: `|` escaped.
+fn cell(s: &str) -> String {
+    s.replace('|', "\\|")
+}
+
+/// The binary run in `dir` with stdout and stderr into one pipe, as a
+/// terminal shows them: (what it printed, its exit status).
+fn merged(dir: &Path, args: &[&str]) -> (String, i32) {
+    use std::io::Read;
+    let (mut r, w) = std::io::pipe().unwrap();
+    let mut child = {
+        let mut c = Command::new(BIN);
+        c.current_dir(dir)
+            .args(args)
+            .env_remove("INVOLVE_NO_BROWSER")
+            .env_remove("INVOLVE_UI_PORT")
+            .stdout(w.try_clone().unwrap())
+            .stderr(w);
+        c.spawn().unwrap()
+    };
+    let mut s = String::new();
+    r.read_to_string(&mut s).unwrap();
+    let st = child.wait().unwrap();
+    (s, st.code().unwrap())
+}
+
+/// Each `before` + a decimal number + `after` in `text` with the number
+/// replaced by `token`.
+fn stable(text: &str, before: &str, after: &str, token: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find(before) {
+        let s = i + before.len();
+        let n = rest[s..]
+            .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .unwrap_or(rest.len() - s);
+        if n > 0 && rest[s + n..].starts_with(after) {
+            out.push_str(&rest[..s]);
+            out.push_str(token);
+            rest = &rest[s + n..];
+        } else {
+            out.push_str(&rest[..s]);
+            rest = &rest[s..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A step of the session: the command as typed, what it printed and its
+/// exit status, as a block.
+fn shown(cmd: &str, printed: &str, code: i32) -> String {
+    format!("```\n$ {cmd}\n{printed}```\n\nExit status {code}.\n")
+}
+
+/// The worked session on the shipped `examples/capstan.iscene`, run by
+/// this test in a scratch folder: check, run, unpack, the summary, view's
+/// address line, pack, limits.  Wall times, the port and the build's
+/// commit and target are replaced by tokens (the page says so).
+#[expect(
+    clippy::too_many_lines,
+    reason = "the session's steps, in the page's order"
+)]
+fn session(doc: &involve_scene::json::Json) -> String {
+    use std::fmt::Write as _;
+    use std::io::BufRead;
+    let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "cli-session");
+    std::fs::copy(
+        root().join("examples/capstan.iscene"),
+        tmp.join("capstan.iscene"),
+    )
+    .unwrap();
+    let mut s = String::new();
+    let step = |s: &mut String, title: &str, words: &str, cmd: &str, args: &[&str]| {
+        let (printed, code) = merged(&tmp, args);
+        let printed = stable(&printed, ", ", " s -> ", "<seconds>");
+        let printed = stable(&printed, "wall time ", " s", "<seconds>");
+        let printed = stable(&printed, "(", " s CPU)", "<seconds>");
+        write!(
+            s,
+            "### {title}\n\n{words}\n\n{}\n",
+            shown(cmd, &printed, code)
+        )
+        .unwrap();
+    };
+    step(
+        &mut s,
+        "check",
+        "Judge the scene without running it: the start checks, then the design check (not \
+         enforced here: the scene does not set `design_check`).",
+        "involve check capstan.iscene",
+        &["check", "capstan.iscene"],
+    );
+    step(
+        &mut s,
+        "run",
+        "Run it. An `.iscene` runs into the `.isim` of its name beside it; the last line counts \
+         the frames, events, steps and the wall time.",
+        "involve run capstan.iscene",
+        &["run", "capstan.iscene"],
+    );
+    step(
+        &mut s,
+        "unpack",
+        "Unpack the run into a folder to read its files (docs/outputs.md says what each holds).",
+        "involve unpack capstan.isim -o capstan",
+        &["unpack", "capstan.isim", "-o", "capstan"],
+    );
+    let names: Vec<String> = files(&tmp.join("capstan"))
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+    write!(
+        s,
+        "The folder holds:\n\n```\n$ ls capstan\n{}\n```\n\n",
+        names.join("\n")
+    )
+    .unwrap();
+    let summary = std::fs::read_to_string(tmp.join("capstan/summary.md")).unwrap();
+    let summary = stable(&summary, "wall time ", " s", "<seconds>");
+    let summary = stable(&summary, "(", " s CPU)", "<seconds>");
+    write!(
+        s,
+        "### the summary\n\n`summary.md` is the run in words: the steps, the energy balance, \
+         the events (none here).\n\n```\n$ cat capstan/summary.md\n{summary}```\n\n"
+    )
+    .unwrap();
+    // view: the first line, the address; then the server is stopped
+    {
+        let (r, w) = std::io::pipe().unwrap();
+        let mut child = {
+            let mut c = Command::new(BIN);
+            c.current_dir(&tmp)
+                .args(["view", "capstan.isim", "--no-browser"])
+                .stdout(w.try_clone().unwrap())
+                .stderr(w);
+            c.spawn().unwrap()
+        };
+        let mut line = String::new();
+        std::io::BufReader::new(r).read_line(&mut line).unwrap();
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(
+            line.starts_with("Involve UI: http://127.0.0.1:"),
+            "{line:?}"
+        );
+        let line = stable(&line, "127.0.0.1:", "/", "<port>");
+        write!(
+            s,
+            "### view\n\nServe the run on the loopback address and print it (`--no-browser`: \
+             open no browser). The page is at the address; Ctrl-C stops the server.\n\n\
+             ```\n$ involve view capstan.isim --no-browser\n{line}```\n\n"
+        )
+        .unwrap();
+    }
+    step(
+        &mut s,
+        "pack",
+        "Pack the unpacked scene into one file again. The generator checks that it is the \
+         shipped `capstan.iscene`, byte for byte.",
+        "involve pack capstan/scene.json -o capstan-again.iscene --name capstan",
+        &[
+            "pack",
+            "capstan/scene.json",
+            "-o",
+            "capstan-again.iscene",
+            "--name",
+            "capstan",
+        ],
+    );
+    assert!(
+        std::fs::read(tmp.join("capstan-again.iscene")).unwrap()
+            == std::fs::read(tmp.join("capstan.iscene")).unwrap(),
+        "the capstan unpacked and packed again is not the shipped file"
+    );
+    // limits: its first block and the run's section (the rest is
+    // docs/limits.md)
+    let (printed, code) = merged(&tmp, &["limits"]);
+    assert_eq!(code, 0);
+    let v = doc.get("version").unwrap();
+    let commit = v
+        .get("commit")
+        .and_then(involve_scene::json::Json::as_str)
+        .unwrap();
+    let target = v
+        .get("target")
+        .and_then(involve_scene::json::Json::as_str)
+        .unwrap();
+    let printed = printed
+        .replacen(commit, "<commit>", 1)
+        .replacen(target, "<target>", 1);
+    let blocks: Vec<&str> = printed.trim_end().split("\n\n").collect();
+    let at = blocks
+        .iter()
+        .position(|b| b.starts_with("run:"))
+        .expect("involve limits prints a run: block");
+    // the sections left out, by name (each block starts `name: ...`)
+    let names = |bs: &[&str]| -> String {
+        bs.iter()
+            .map(|b| b.split(':').next().unwrap())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    write!(
+        s,
+        "### limits\n\nEvery bound and default the binary holds, as text (`--json`: one \
+         document). Its first lines and the section on `involve run` are shown here, the \
+         other sections left out by name; [limits.md](limits.md) says what every key is.\n\n\
+         ```\n$ involve limits\n{}\n\n[... {} ...]\n\n{}\n\n[... {} ...]\n```\n\n\
+         Exit status {code}.\n",
+        blocks[0],
+        names(&blocks[1..at]),
+        blocks[at],
+        names(&blocks[at + 1..]),
+    )
+    .unwrap();
+    let _ = std::fs::remove_dir_all(&tmp);
+    s
+}
+
+/// `docs/cli.md`, as the binary writes it (rung D.2).
+#[expect(clippy::too_many_lines, reason = "the page's sections, in its order")]
+fn cli_page() -> String {
+    use std::fmt::Write as _;
+    let doc = limits_doc();
+    let mut p = String::new();
+    p.push_str(
+        "# The command line\n\n<!-- Generated by tools/gen_format_docs.sh \
+         (crates/involve/tests/docs.rs) from the binary itself: its help \
+         (crates/cli/src/help.rs), `involve limits --json` and a session it runs on \
+         examples/capstan.iscene. Do not edit: a test compares this file with what the binary \
+         writes. -->\n\n",
+    );
+    p.push_str(
+        "Involve is one program, `involve`, with a command for each thing it does. This page \
+         is its help, every command's in full, then a table of every flag with its default \
+         and the numbers `involve limits --json` holds for it, the exit statuses, the \
+         environment variables it reads, and a worked session with the real output. The \
+         help is the source: the page is written from what the binary prints, so the two \
+         cannot differ.\n\n",
+    );
+    p.push_str(
+        "Contents: [involve](#involve), then each command ([run](#involve-run), \
+         [check](#involve-check), [view](#involve-view), [serve](#involve-serve), \
+         [pack](#involve-pack), [unpack](#involve-unpack), [version](#involve-version), \
+         [limits](#involve-limits), [help](#involve-help)), [Flags](#flags), [Exit \
+         statuses](#exit-statuses), [Environment](#environment), [A worked \
+         session](#a-worked-session).\n\n",
+    );
+    let top = run(&[&"help"]);
+    ok(&top, "involve help");
+    write!(
+        p,
+        "## involve\n\n`involve`, `involve --help` and `involve help` print this.\n\n```\n{}```\n\n",
+        String::from_utf8(top.stdout).unwrap()
+    )
+    .unwrap();
+    let mut all: Vec<(&str, Flag)> = Vec::new();
+    for (cmd, _) in involve_cli::help::COMMANDS {
+        let o = run(&[&"help", &cmd]);
+        ok(&o, &format!("involve help {cmd}"));
+        let text = String::from_utf8(o.stdout).unwrap();
+        let again = run(&[&cmd, &"--help"]);
+        assert_eq!(
+            String::from_utf8(again.stdout).unwrap(),
+            text,
+            "involve {cmd} --help is not involve help {cmd}"
+        );
+        write!(
+            p,
+            "## involve {cmd}\n\n`involve help {cmd}` (or `involve {cmd} --help`):\n\n```\n{text}```\n\n"
+        )
+        .unwrap();
+        all.extend(flags(cmd, &text).into_iter().map(|f| (cmd, f)));
+    }
+    for (cmd, flag, _) in FLAG_LIMITS {
+        assert!(
+            all.iter().any(|(c, f)| *c == cmd && f.long == flag),
+            "FLAG_LIMITS names involve {cmd} {flag}, which its help does not list"
+        );
+    }
+    p.push_str(
+        "## Flags\n\nEvery flag of every command: what it takes, its default in its help's own \
+         words, and the keys of `involve limits --json` that hold its default and its bounds, \
+         with their values. Every command also takes `--help` (or `-h`).\n\n\
+         | Command | Flag | Takes | Default | In `involve limits --json` |\n|---|---|---|---|---|\n",
+    );
+    for (cmd, f) in &all {
+        let keys = FLAG_LIMITS
+            .iter()
+            .find(|(c, l, _)| c == cmd && *l == f.long)
+            .map_or_else(String::new, |(_, _, ks)| {
+                ks.iter()
+                    .map(|k| limit(&doc, k))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            });
+        let takes = f
+            .takes
+            .iter()
+            .map(|t| format!("`{t}`"))
+            .collect::<Vec<_>>()
+            .join(" or ");
+        writeln!(
+            p,
+            "| {cmd} | `{}` | {} | {} | {} |",
+            cell(&f.names),
+            cell(&takes),
+            cell(&default_of(f)),
+            cell(&keys)
+        )
+        .unwrap();
+    }
+    p.push_str(
+        "\n## Exit statuses\n\nThe statuses every command exits with, each with when, as \
+         `involve limits --json` lists them (`exit_statuses`); each command's help says which \
+         of them it gives.\n\n| Status | When |\n|---|---|\n",
+    );
+    let Some(involve_scene::json::Json::Object(codes)) = doc.get("exit_statuses") else {
+        panic!("involve limits --json has no exit_statuses")
+    };
+    for (code, when) in codes {
+        writeln!(p, "| {code} | {} |", cell(when.as_str().unwrap())).unwrap();
+    }
+    p.push_str(
+        "\n## Environment\n\nThe environment variables Involve reads. The first two are for \
+         use; the next two are read when the binary is built from source; the rest are \
+         hidden hooks for Involve's own tests, which only make the binary pause, fail or \
+         refuse on purpose: never set them in use.\n\n| Variable | Read by | What it does |\n\
+         |---|---|---|\n",
+    );
+    for (name, when, what) in ENVIRONMENT {
+        let what = what.replace(
+            "`server.port_default` below",
+            &limit(&doc, "server.port_default"),
+        );
+        writeln!(p, "| `{name}` | {when} | {} |", cell(&what)).unwrap();
+    }
+    p.push_str(
+        "\n## A worked session\n\nThe shipped example `capstan.iscene` (a cord over a fixed \
+         round post between two weights, the heavier just too heavy for the post's friction) \
+         checked, run, read, viewed, packed again, and the limits printed, in an empty folder \
+         holding only that file. Every line below is what the binary printed when this page \
+         was generated, except four kinds of value that change from one run or one build to \
+         the next, each replaced by a token: a wall-clock time by `<seconds>`, the port the \
+         system picked by `<port>`, the commit and the target the binary was built from by \
+         `<commit>` and `<target>`.\n\n",
+    );
+    p.push_str(&session(&doc));
+    p
+}
+
+#[test]
+fn the_cli_page_is_what_the_binary_writes() {
+    generated(
+        "docs/cli.md",
+        &cli_page(),
+        "the binary's help, involve limits --json and the session (crates/involve/tests/docs.rs)",
+    );
+}
+
+/// Every environment variable the crates read is a row of the page's
+/// table, and every row is one they read (rung D.2): each `"INVOLVE_..."`
+/// literal in the crates' sources and build scripts (the test kit aside: the
+/// tests' own), and every `env::var` / `env::var_os` call's argument either
+/// such a literal or one of [`ENV_OTHER`].
+#[test]
+fn every_environment_variable_read_is_on_the_cli_page() {
+    let crates = root().join("crates");
+    let mut sources = Vec::new();
+    for e in std::fs::read_dir(&crates).unwrap() {
+        let c = e.unwrap().path();
+        if c.file_name().is_some_and(|n| n == "testkit") {
+            continue;
+        }
+        if c.join("build.rs").is_file() {
+            sources.push(c.join("build.rs"));
+        }
+        if c.join("src").is_dir() {
+            sources.extend(
+                tree(&c.join("src"), &c.join("src"))
+                    .into_iter()
+                    .filter(|f| Path::new(f).extension().is_some_and(|x| x == "rs"))
+                    .map(|f| c.join("src").join(f)),
+            );
+        }
+    }
+    let mut found: Vec<String> = Vec::new();
+    for f in &sources {
+        let text = std::fs::read_to_string(f).unwrap();
+        let mut rest = text.as_str();
+        while let Some(i) = rest.find("\"INVOLVE_") {
+            let tail = &rest[i + 1..];
+            let end = tail
+                .find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+                .unwrap_or(tail.len());
+            let compile_time = rest[..i].ends_with("env!(");
+            if tail[end..].starts_with('"') && !compile_time {
+                found.push(tail[..end].to_string());
+            }
+            rest = &tail[end..];
+        }
+        for call in ["env::var(", "env::var_os("] {
+            let mut rest = text.as_str();
+            while let Some(i) = rest.find(call) {
+                let arg = &rest[i + call.len()..];
+                let arg = &arg[..arg.find(')').unwrap()];
+                assert!(
+                    arg.starts_with("\"INVOLVE_") || ENV_OTHER.contains(&arg),
+                    "{}: {call}{arg}): an environment variable docs/cli.md does not know",
+                    f.display()
+                );
+                rest = &rest[i + call.len()..];
+            }
+        }
+    }
+    found.sort();
+    found.dedup();
+    let mut table: Vec<String> = ENVIRONMENT.iter().map(|(n, _, _)| n.to_string()).collect();
+    table.sort();
+    assert_eq!(
+        found, table,
+        "the INVOLVE_ variables the crates read are not the page's table (docs.rs, ENVIRONMENT)"
+    );
 }

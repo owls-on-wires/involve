@@ -10,10 +10,17 @@ GOAL.md holds the plan and the record of every decision.
 
 - **The documentation ships with the binary** (GOAL.md v1.3, rung D.1).
   The folder `docs/` (its index `docs/README.md`, the scene format, the
-  outputs, the limits, the viewer and its protocol) is
+  outputs, the limits, the viewer and its protocol, the command line) is
   a release asset of its own, `involve-<version>-docs.tar.gz`, packed by
   `tools/pack_docs.sh` and covered by `SHA256SUMS`; `involve help` ends
   naming the folder and the tarball.
+- **The command line's page** (rung D.2). `docs/cli.md` is written from
+  the binary: every command's help in full, every flag with its default
+  and the `involve limits --json` keys that hold its numbers, the exit
+  statuses, the environment variables Involve reads, and a worked session
+  on the shipped capstan with its real output. `involve help run` gives
+  `--max-memory`'s range (at least 1 byte, under 9.2e18 bytes), and a
+  test holds every number in every help text to the limits table.
 
 ## 1.2.0 - the viewer as a workbench (tag `involve-v1.2.0`, 2026-11-14)
 

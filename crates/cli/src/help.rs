@@ -127,12 +127,12 @@ written and summary.md says which cap; exit 1):
   --max-wall S      stop after S seconds of wall-clock time (0 < S <=
                     1000000000).  Default: no limit.
   --max-memory SIZE the most the frames may take in memory, e.g. 512M, 16G
-                    or a number of bytes.  Default: 4G.  A run keeps every
-                    frame until it writes them; one whose frames would
-                    take more is refused before it starts (2), with the
-                    estimate.  A fixed default, not a share of this
-                    machine's memory, so the same scene runs or is refused
-                    alike everywhere.
+                    or a number of bytes (at least 1 byte, under 9.2e18
+                    bytes).  Default: 4G.  A run keeps every frame until
+                    it writes them; one whose frames would take more is
+                    refused before it starts (2), with the estimate.  A
+                    fixed default, not a share of this machine's memory,
+                    so the same scene runs or is refused alike everywhere.
   --max-frames N    the most output frames a run may make (duration x
                     scenario.output_rate + 1).  Default: 100000000 (10^8);
                     at most 4294967295.  Refused before anything is built

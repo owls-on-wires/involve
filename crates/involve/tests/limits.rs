@@ -164,38 +164,191 @@ fn the_document_holds_every_section_and_the_text_the_same_table() {
     assert_eq!(bad.status.code(), Some(64));
 }
 
-/// `involve run --help` writes its numbers out (a help text is a
-/// constant string); they are the table's.
+/// A help text's number as it writes it: whole below 10^15, in exponent
+/// form past (`9.2e18`).
+fn written(x: f64) -> String {
+    if x.abs() >= 1e15 {
+        format!("{x:e}")
+    } else {
+        format!("{x}")
+    }
+}
+
+/// Numbers in a help that are not a bound of the limits table: (command,
+/// "" the overview; the words), each with why.
+const NOT_BOUNDS: [(&str, &str); 10] = [
+    ("run", "512M, 16G"),                // the size syntax's examples
+    ("view", "3-D"),                     // the view's name
+    ("run", "scenario.output_rate + 1"), // the frame count's formula
+    ("view", "127.0.0.1:P"),             // the loopback address
+    ("serve", "127.0.0.1"),              // the loopback address
+    ("serve", "::1"),                    // the loopback address
+    ("serve", "503"),                    // an HTTP status
+    ("serve", "SHA-256"),                // a digest's name
+    ("", "x86-64: AVX2"),                // a CPU's name and feature
+    ("", "UTF-8"),                       // an encoding's name
+];
+
+/// Every help text writes its numbers out (a help text is a constant
+/// string): each number the limits table holds is the table's (rung M.4a
+/// for `involve run`; every command's from rung D.2 of GOAL.md v1.3, the
+/// help being `docs/cli.md`'s source), and every other number in a help
+/// is an exit status or one of the few that are not a bound (`NOT_BOUNDS`):
+/// a number added to a help without its key here fails.
 #[test]
-fn run_helps_numbers_are_the_tables() {
+#[expect(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "one walk over every help text: the phrases held, the words allowed, the numbers left"
+)]
+fn every_helps_numbers_are_the_tables() {
     let doc = document();
-    let run = doc.get("run").unwrap();
-    let v = |k: &str| num(run.get(k).unwrap().get("value"));
-    let help = Command::new(BIN).args(["run", "--help"]).output().unwrap();
-    let help = String::from_utf8(help.stdout).unwrap();
-    let flat = help.split_whitespace().collect::<Vec<_>>().join(" ");
-    let frames = v("max_frames_default");
-    assert!(
-        flat.contains(&format!("Default: {frames} (10^{})", frames.log10())),
-        "{flat}"
+    let v = |sec: &str, k: &str| {
+        num(doc
+            .get(sec)
+            .unwrap_or_else(|| panic!("no section {sec}"))
+            .get(k)
+            .unwrap_or_else(|| panic!("no {sec}.{k}"))
+            .get("value"))
+    };
+    let frames = v("run", "max_frames_default");
+    let version = doc
+        .get("version")
+        .and_then(|x| x.get("version"))
+        .and_then(Json::as_str)
+        .unwrap()
+        .to_string();
+    // (command, "" the overview; the words its help holds, from the table)
+    let held: Vec<(&str, String)> = vec![
+        (
+            "",
+            format!("(default {})", written(v("server", "port_default"))),
+        ),
+        ("", format!("involve-{version}-docs.tar.gz")),
+        (
+            "run",
+            format!("Default: {} (10^{})", written(frames), frames.log10()),
+        ),
+        ("run", format!("a count past 10^{}", frames.log10())),
+        (
+            "run",
+            format!("at most {}", written(v("run", "max_frames_most"))),
+        ),
+        (
+            "run",
+            format!("with {} bits", (v("run", "max_frames_most") + 1.0).log2()),
+        ),
+        (
+            "run",
+            format!("(0 < S <= {})", written(v("run", "duration_most"))),
+        ),
+        (
+            "run",
+            format!(
+                "wall-clock time (0 < S <= {})",
+                written(v("run", "max_wall_most"))
+            ),
+        ),
+        (
+            "run",
+            format!(
+                "(at least {} byte, under {} bytes)",
+                written(v("run", "max_memory_least")),
+                written(v("run", "max_memory_below"))
+            ),
+        ),
+        (
+            "run",
+            format!(
+                "Default: {}G.",
+                v("run", "max_memory_default") / f64::from(1u32 << 30)
+            ),
+        ),
+        (
+            "serve",
+            format!(
+                "Default: INVOLVE_UI_PORT, else {}.",
+                written(v("server", "port_default"))
+            ),
+        ),
+        (
+            "serve",
+            format!("(1 to {})", written(v("server", "decimate_jobs_most"))),
+        ),
+        (
+            "serve",
+            format!("({} s at most)", written(v("server", "shutdown_grace"))),
+        ),
+    ];
+    let statuses: Vec<String> = match doc.get("exit_statuses") {
+        Some(Json::Object(kv)) => kv.iter().map(|(k, _)| k.clone()).collect(),
+        other => panic!("{other:?}"),
+    };
+    let mut cmds = vec![("", None)];
+    cmds.extend(
+        involve_cli::help::COMMANDS
+            .iter()
+            .map(|(c, _)| (*c, Some(*c))),
     );
-    assert!(
-        flat.contains(&format!("at most {}", v("max_frames_most"))),
-        "{flat}"
-    );
-    assert!(
-        flat.contains(&format!("(0 < S <= {})", v("duration_most"))),
-        "{flat}"
-    );
-    assert!(
-        flat.contains(&format!(
-            "wall-clock time (0 < S <= {})",
-            v("max_wall_most")
-        )),
-        "{flat}"
-    );
-    let gib = v("max_memory_default") / f64::from(1u32 << 30);
-    assert!(flat.contains(&format!("Default: {gib}G.")), "{flat}");
+    let mut n_held = 0;
+    for (cmd, sub) in cmds {
+        let mut c = Command::new(BIN);
+        c.arg("help");
+        if let Some(s) = sub {
+            c.arg(s);
+        }
+        let out = c.output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "involve help {cmd}");
+        let flat = String::from_utf8(out.stdout)
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut rest = flat.clone();
+        for (_, words) in held.iter().filter(|(c, _)| *c == cmd) {
+            assert!(
+                rest.contains(words.as_str()),
+                "involve help {cmd} does not say {words:?} (the limits table's number): {flat}"
+            );
+            rest = rest.replace(words.as_str(), " ");
+            n_held += 1;
+        }
+        for (_, words) in NOT_BOUNDS.iter().filter(|(c, _)| *c == cmd) {
+            assert!(
+                rest.contains(words),
+                "involve help {cmd} no longer says {words:?}: drop it from NOT_BOUNDS"
+            );
+            rest = rest.replace(words, " ");
+        }
+        // what is left: each number an exit status, written as one is
+        // (the exit status paragraph, "(2)", "exit 1")
+        let tail = rest.find("exit status").map_or(rest.len(), |i| i);
+        let b = rest.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            if b[i].is_ascii_digit() {
+                let j = i + rest[i..]
+                    .find(|ch: char| !ch.is_ascii_digit())
+                    .unwrap_or(rest.len() - i);
+                let n = &rest[i..j];
+                let before = &rest[..i];
+                let status_like = i >= tail
+                    || (before.ends_with('(') && rest[j..].starts_with(')'))
+                    || before.ends_with("exit ")
+                    || before.ends_with("exits ");
+                assert!(
+                    status_like && statuses.iter().any(|s| s == n),
+                    "involve help {cmd}: the number {n} in {:?} is neither the limits table's \
+                     (held above) nor an exit status",
+                    &rest[i.saturating_sub(40)..(j + 20).min(rest.len())]
+                );
+                i = j;
+            } else {
+                i += 1;
+            }
+        }
+    }
+    println!("{n_held} numbers of the help texts held to the limits table");
 }
 
 #[test]
