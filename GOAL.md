@@ -2672,3 +2672,17 @@ built at 6ddb072f; 167bcd71 changes a comment.
 rounds' open items (the step's WARN, the clock at 1000 px with the
 column open, the 360 px plot line, walk 2's exact contact point and
 code-server's race); finding 10 at the tag. Then walk 4.
+
+### 2026-11-14 - ruling after fix round 3: walk 3's finding 1 narrowed to what the solver drops
+
+The ruling said "a joint with `mu` (or `drag`) and no `parent`". The
+builder's guard found 125 such joints in the reference scenes (mk2's
+driven drum, 124 of them, and a hinge), each of which takes effect: a
+hinge's `mu` is its thrust bearing, and `drag` acts against the world
+whatever the parent. The tendon model drops only a slide joint with
+`mu > 0`, no `parent` and no `drag` with friction on, and that is what
+is refused by name (3a102c9b); no committed scene has one. The main
+session accepts the narrowing as the ruling: the refusal covers exactly
+the silent case, and the golden run keeps its bytes. A slide's `mu`
+with a `drag` and no parent acts (the drag) and is not warned about.
+
