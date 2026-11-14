@@ -561,3 +561,142 @@ recorded as `D.3,2288,400cd5bf` in `tests/runtimes.csv`.
 **Open.** For D.4: `building-scenes.md` applies the page; the
 small-scene test is where a statement a recipe leans on can be held. For
 the owner: the seven items above.
+
+### 2026-11-14 - D.4 built: building scenes
+
+**Built.** Brief `out/next/D.4/build-brief.md`; commits 9d6fd51d,
+e64f82e7, ad6d2b64, 69e96a7c (the four wordings), cc54acd3 (the page,
+the examples, their test, the index), a631c99e (CHANGELOG, the pack
+script's comment).
+
+- *D.3's four oddities, words only, each with a test of the words.*
+  (1) `involve help run` and `check` say the start checks judge a
+  particle cable (`cables[]`) laid through a part, and a tendon cord
+  through a part is not judged there but is the run's
+  `route_through_body` event and the design check's `cord_clearance`
+  finding; `docs/cli.md` regenerated, `outputs.md`'s `path_invalid` line
+  the same (help.rs `the_start_checks_are_said_to_judge_particle_cables_only`).
+  (2) A mass from density and mesh: "body B: a mass from its mesh and
+  density is not in the tendon mode; give the body its mass (kg), and its
+  com and inertia if it turns", no rung named (exit_codes.rs
+  `a_mass_from_density_is_refused_saying_to_give_the_mass`, which also
+  holds that `check` still passes it: making check refuse it is a change
+  of behaviour, left). (3) "body B: driven without a drive (an angle
+  table, a velocity or a motor)". (4) "hinge friction on B: its entry
+  names the parent P, but the hinge is on the world (no
+  bodies[].parent); a hinge's entry may name only its own
+  bodies[].parent" ((3) and (4) in calibrations.rs
+  `what_a_scene_may_not_ask_for_is_refused`). `docs/model.md` quotes the
+  new words for (2), (3) and (4).
+- *`docs/building-scenes.md`*, written: what every scene needs; checking
+  and running a step and the notation the numbers are stated in
+  (`tension[cord:0]@last`: an array of the outputs, its column by the
+  name `meta` gives, a frame); eight steps in GOAL.md's order, each the
+  sketch, the fields and why, the scene quoted whole from its file, the
+  commands, and its numbers derived by hand with their tolerances:
+  1. `1-hang`: 0.5 kg on a cord EA 2000 N, 0.4 m. Tension at rest m g =
+     4.905 N (0.001); stretch m g L / EA = 0.000981 m (0.000001); the
+     drop's overshoot from the damping ratio 0.2, 1.5266 x 0.000981 =
+     0.001498 m (0.00005; the run 0.001478, the implicit step's own
+     damping, said on the page).
+  2. `2-incline`: 0.5 kg on a 30 degree slope, joint mu 0.2 against the
+     world, a cord up the slope over a pulley placed tangent to it, 0.4
+     kg hanging. a = g (m2 - m1 sin 30 - mu m1 cos 30) / (m1 + m2) =
+     0.6910 m/s^2 (0.001, read between 0.4 and 0.8 s); T = 3.6476 N
+     (0.001); friction -0.8496 N (0.0001).
+  3. `3-capstan`: two posts, 0.2 kg over 0.1 kg. Rough (mu 0.3,
+     e^(0.3 pi) = 2.566) holds: slide 0 (1e-9), tensions 1.962 and 0.981 N
+     (0.0001). Smooth (mu 0.1) slips: ratio e^(0.1 pi) = 1.36911 (1e-5),
+     theta pi, a = g (M - m e) / (M + m e) = 1.8370 m/s^2 (0.001).
+  4. `4-lever`: a 0.5 kg lever on a hinge lifted by a motor (stall 1.5
+     N m, duty -1) into a pad at 30 degrees, a 0.2 kg weight on a cord
+     from its tip. Angle -0.523599 rad (1e-5); drive -1.5 N m (1e-6);
+     tension 1.962 N; stop force (1.5 - 0.424785 - 0.339828) / 0.168205 =
+     4.3720 N (0.001).
+  5. `5-drum`: a drum r 0.01 m, pitch 0.002, two turns wound, turned -4
+     pi by an angle table, 0.3 kg at a pretension of m g. Wound
+     4 pi hypot(r, p / 2 pi) = 0.125727 m (1e-6); the weight's q -0.125727
+     m (0.00005, the cord's lean); the take-off walks 0.004 m along the
+     axis (1e-6); tension 2.943 N (0.001); the cord goes slack for a
+     moment, least tension 0 (1e-6).
+  6. `6-arm`: a two-link arm, the forearm's `parent` the upper arm, both
+     `driven` by angle tables to -30 and +60 degrees, 0.2 kg hung from
+     the tip. Forearm angle 1.047198 (relative, 1e-6); its centre of mass
+     (0.36806, 0.0875) m in the world (1e-5); the drives -0.69028 and
+     -2.34694 N m, the moments about elbow and shoulder (1e-4).
+  7. `7-design-check`: a hand pulling a cord at 0.1 m/s over a sheave of
+     radius 4 mm, the cord's `min_bend_radius` 6 mm, `design_check`
+     true: REFUSE `bend_radius:lift/node 1`; with the `acknowledged`
+     entry, NOTED, and the run: the weight rises 0.1 m (1e-4), tension
+     4.905 N, the hand's drive (0.5 - 0.1) g = 3.924 N (0.001).
+  8. `8-mesh`: step 3's slipping pair round a 30 mm steel bar with a
+     mesh (`make_post.py`, 128 sides, 25,684 bytes) and a `cylinder`
+     guide, `mesh_deflection` 5e-6, one more turn: theta 3 pi = 9.42478
+     (1e-5), it holds (slide 0, 1.962 and 0.981 N), and `check --design`
+     passes with no finding; the guide's radius made 0.016 is a
+     `guide_off_mesh` refusal.
+  Then the recipes (a pulley block, a counterweight, a winch, a capstan,
+  an arm), each naming the steps and the `involve-examples` example that
+  builds it in full (tackle, counterweight, winch, capstan, arm and
+  elbow), as a separate project the reader is not given; reading a scene
+  back (`unpack`, the outputs by file, the viewer); and the questions from
+  a sketch to the fields.
+- *A choice:* GOAL.md says no meshes unless the step is about meshes, and
+  step 4 has two (680-byte boxes from `make_meshes.py`): a stop's faces
+  are `face` guides, and a guide must lie on its body's mesh, so a stop
+  cannot be built without them. The page says so.
+- *`docs/examples/<n>-<name>/`*: `scene.json`, the meshes and the script
+  that makes them (Python, standard library only; each run once to
+  confirm it writes the committed bytes), and `claims.json`: the check's
+  WARN and NOTED findings, the run's events, each claim (`says`, the
+  page's words; `of`, the quantity; `expect` and `tol` as the page writes
+  them) and the variants (a text replacement of the scene, the commands,
+  the exit status, the output, and lines the page shows as a block).
+- *`crates/involve/tests/docs_examples.rs`* (fast tier, 2 tests, about
+  1 s): for each example, `check --json` with no REFUSE and its WARN and
+  NOTED lists as claimed, `run` writes the four files with the claimed
+  events, every claim holds within its tolerance, every variant gives its
+  status and output; the page holds every claim's and variant's words
+  (with the claim's expect and tol in them) and step 7's printed check
+  output as one block; every `json` block on the page under a line
+  naming its file is that file, and every example's scene is shown.
+  Mutated by hand (a mass changed in a quoted scene; a tolerance
+  tightened to 1e-5), it fails naming the file and the claim.
+- *The index*: `building-scenes.md`'s and `examples/`'s rows say what
+  makes them; `tools/pack_docs.sh` already packed the whole folder (the
+  tarball test passes with the examples in it), its comment updated.
+
+**`model.md`.** Every step's numbers were predicted from it as written;
+nothing was wrong. Its changes are the quoted refusal words of oddities
+2-4 and one more "Proved by" name.
+
+**Found by the gate.** Nothing: every step rc 0 at the first run, no
+re-run. Found on the way: clippy's `too_many_lines` and
+`case_sensitive_file_extension_comparisons` on the new test, and an
+acknowledged finding's `level` (it keeps REFUSE in `check --json`; its
+`noted` field is what marks it), fixed before the commits.
+
+**Tests changed.** None loosened. New: `docs_examples.rs` (2 tests),
+help.rs `the_start_checks_are_said_to_judge_particle_cables_only`,
+exit_codes.rs `a_mass_from_density_is_refused_saying_to_give_the_mass`;
+`what_a_scene_may_not_ask_for_is_refused` gains the cases of oddities 3
+and 4.
+
+**Measured.** Gate (`out/next/D.4/gate.sh`, `gate_b.sh`, copied from
+D.3's; logs and `steps*.csv` beside them) at a631c99e after the app and
+the release binary were rebuilt, load 10-16. Part A 2,074 s: fmt, both
+clippy runs and doc rc 0; `cargo test --all --features reference` rc 0
+in 487 s, 361 passed, `the_golden_runs_are_the_golden_digests` and
+`every_v_response` ok (no golden byte and no frozen response moved);
+budgets rc 0 in 105 s; vitest 403; e2e 177 passed in 24.6 min. Part B
+93 s: involve-examples built, its tests passed; the VS Code unit tests,
+`.vsix`, install and the four webview e2e rc 0. The eight examples run
+in about 1 s in the fast tier (debug build). Gate time recorded as
+`D.4,2074,a631c99e` in `tests/runtimes.csv`.
+
+**Open.** For the owner: `involve check` passes a body whose mass would
+come from its density and mesh while `run` refuses it (a behaviour,
+left); the refusal still begins with the error kind's name
+"NotPorted:" (the words after it are the maker's); D.3's oddities 5-7
+stand. For the verifier (the docs rungs' one pass): build a recipe from
+the page alone. The ladder row is the verifier's.
