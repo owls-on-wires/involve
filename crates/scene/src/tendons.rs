@@ -519,7 +519,7 @@ pub fn parse_tendons(v: &Json, path: &Path, bodies: &[&str]) -> Result<Tendons, 
         return Err(SceneError::new(
             &o.at("cables"),
             o.get("cables").map_or("nothing".into(), Json::brief),
-            "a tendons section with at least one cable",
+            "a tendons section with at least one cable (a mechanism with no cord may carry one between two fixed bodies)",
         ));
     }
     let cables = o

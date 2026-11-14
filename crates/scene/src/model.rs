@@ -772,7 +772,7 @@ impl Scene {
             let Some(t) = &tendons_raw else {
                 return Err(SceneError::missing(
                     &p,
-                    "a tendons section with at least one cable (solver.mode is 'tendon')",
+                    "a tendons section with at least one cable (solver.mode is 'tendon'; a mechanism with no cord may carry one between two fixed bodies)",
                 ));
             };
             // tendon.validate's order: a section with cables, then the mode, then the routes
@@ -780,7 +780,7 @@ impl Scene {
                 return Err(SceneError::new(
                     &p.key("cables"),
                     t.get("cables").map_or("nothing".into(), Json::brief),
-                    "a tendons section with at least one cable",
+                    "a tendons section with at least one cable (a mechanism with no cord may carry one between two fixed bodies)",
                 ));
             }
             if s.solver.mode != Mode::Tendon {

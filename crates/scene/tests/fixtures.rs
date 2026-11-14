@@ -561,12 +561,12 @@ fn malformed_tendons() {
     refused(
         |d| *at(d, &["tendons", "cables"]) = j("[]"),
         "tendons.cables",
-        "at least one cable",
+        "at least one cable (a mechanism with no cord may carry one between two fixed bodies)",
     );
     refused(
         |d| remove(d, &["tendons"]),
         "tendons",
-        "solver.mode is 'tendon'",
+        "solver.mode is 'tendon'; a mechanism with no cord may carry one between two fixed bodies",
     );
     refused(
         set(&["nodes", "0", "type"], "\"loop\""),

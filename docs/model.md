@@ -159,6 +159,11 @@ Proved by: `a_two_link_arm_stands_at_its_static_angles`,
 
 ## Cords
 
+The tendon mode needs at least one cord: a scene without one is refused
+(65). A mechanism with no cord (an arm its drives hold) carries one
+between two fixed bodies, an `end` on each: nothing it touches moves,
+so it changes nothing.
+
 A cord (`tendons.cables[]`) is a route of nodes, first to last. A route
 of n nodes has n - 1 segments; segment k runs from node k to node k + 1.
 A cord has no mass: its tension is the same along a segment and changes

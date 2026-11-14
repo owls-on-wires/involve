@@ -27,7 +27,9 @@ A scene that `involve run` can run has:
 - `tendons.cables`, at least one cord, each with `name`, `EA` (N),
   `diameter` (m) and `nodes`: an `end` or a `drum` first and last, `via`
   or `wrap` nodes between. Every node names its `body`, and its `point`
-  is in that body's frame.
+  is in that body's frame. A mechanism with no cord (an arm its drives
+  hold) carries one between two fixed bodies, an `end` on each, which
+  changes nothing (`model.md`, "Cords").
 
 Everything else has a default (`scene-format.md` gives each). Units are
 SI (m, kg, s, N, rad); gravity points down, along -z, unless
@@ -1050,7 +1052,10 @@ default, which `scene-format.md` gives.
 - **The scene itself.** `"involve_scene": 3`, `bodies` (at least one),
   `"solver": {"mode": "tendon"}` (the `solver`'s `mode` is not the
   tendon mode by default) and `tendons` with its `cables` (at least
-  one). `mesh_deflection` too as soon as any body has guides.
+  one: the tendon mode needs a cord, and a mechanism with none, such as
+  an arm held by its drives, carries one between two fixed bodies, which
+  changes nothing). `mesh_deflection` too as soon as any body has
+  guides.
 - **What moves, and how?** Each part is a body with a unique `name`. A
   part that never moves is `fixed` (the default `kind`); one that
   translates is a `slide` with its `axis`; one that turns is a `hinge`
