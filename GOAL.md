@@ -2193,3 +2193,142 @@ each the owner's to overrule:
 
 Then walk 2.
 
+
+### 2026-11-14 - M.6, fix round 1
+
+The builder (Opus; brief `out/next/M.6/fix1-brief.md`) did every item
+walk 1's rulings mark Fix, each its own commit with its test, then the
+gate (`out/next/M.6/gate.sh`, `gate_b.sh`, copied from M.5's). Each
+finding:
+
+1. **Fixed** (26ea9dab). The golden guard first: every scene under
+   `reference/`, `tests/`, `examples/`, the crates' fixtures, `ui/e2e`,
+   `vscode` and the examples' `out/` (350 tendon scenes, 33 containers
+   opened) holds no key in `tendons` the format does not list; the one
+   found was the Python oracle's `z_extra` in
+   `crates/scene/tests/fixtures/scene_v2_tendons.json`, a fixture
+   written to show the key kept. The section, its cables, their nodes,
+   its joints and its settings now refuse such a key by name with the
+   body's words (`read::unlisted`, shared with `normalize`), the lists
+   derived from `format.rs`'s table, which `docs/scene-format.md` is
+   written from (regenerated). Test: `fixtures.rs`
+   `misspelled_tendon_fields_are_refused_by_name` (`slak`,
+   `brake_load`, `tpye` beside `type`, `tpye` for `type`, a joint's,
+   the settings', the section's). `scene_json` and `scene_mutate`
+   fuzzed 120 s each, clean.
+2. **Docs** (699de9ef): `docs/outputs.md`, *Reading the balance*, and
+   the README: the implicit step damps, the loss shows as `balance`,
+   read it against `in`, halve the step to check (walk 1's scene: 0.0137
+   J of 0.0877 at 1e-4 s, 0.00706 J at 5e-5 s). **The WARN: open, not
+   added.** The balance over the largest of `in`, `start`, kinetic plus
+   elastic and the dissipated sum, from the reference set's 60 summary
+   files with an energy line: T1/stop and its two step variants 1.000
+   (a weight caught by a stop: balance = in, the stop's loss is in no
+   column), L5/push_mu0 0.747, T1/faults 0.423, T1/step_drum_x2 0.210,
+   T1/drum_p1.2mm and drum_p0mm 0.105, then L5's sweeps 0.05-0.07; walk
+   1's bounce was 0.156. Every threshold under 1.0 trips a golden run's
+   summary.md, so none can be added without moving golden bytes.
+3. **As designed** (the ruling).
+4. **Fixed.** `involve run` prints, before its own line, `design check
+   not enforced: the scene does not set design_check (involve run
+   --design, or check --design, runs it)`, or with `--no-check` `checks
+   skipped (--no-check): ...` (6ecf6a19). The guard: no test or digest
+   holds run's stdout whole (`outputs.rs` and `smoke.rs` look for the
+   `-> path` part; the golden test prints stdout only on failure; the
+   examples' `run.txt` and `run_line` are unchecked). Test: `design.rs`
+   (both lines, and none when enforced). The README's quick start shows
+   the two lines. In involve-examples (d388653) the faults example runs
+   with no flag (its `RUN_FLAGS = ["--no-check"]` removed) and its
+   README and the top README say why it runs.
+5. **Open.** `events.csv`'s `route_through_body` row holds `segment`,
+   `depth` and `clearance`, not the contact point (the design check's
+   text has it; the run's monitor does not write it), so the mark cannot
+   be put at the point from the run's files, and writing it would move
+   the golden runs' `events.csv`.
+6. **Fixed** (48cff657). `vscode/README.md` names `WORKSPACE`, `ISIM`,
+   `EXTENSIONS_DIR` and the rest, with an example; the harness honours
+   `XDG_DATA_HOME` and says what is missing instead of an ENOENT or a 30
+   s timeout; with no binary the page gives one instruction
+   (`noBinaryText`) and the places searched go to the output channel
+   (`searchedText`). Test: `serve.test.ts` (120 places: a page under 300
+   characters with no path in it, a channel of 121 lines).
+7. **Fixed, the speed menu and the clock** (e0448e37). The speed's
+   choices are short (`1x`, `1/10x` ... `every frame`), each one's full
+   words its option's title, the menu's title and the Settings' choice;
+   the clock does not shrink, capped at what the row leaves with the
+   plot's menu at its 60 px floor. Test: `e2e/m6.spec.ts` test 7 (every
+   choice measured in the menu's font: 86 px of room at Standard; the
+   clock whole at 1400 px at 100, 115 and 130 % and at 1200 px to 115 %;
+   the Export size's numbers whole in 159 px, its title "the picture's
+   size: 1352 x 768 px (window size)"), `m6.test.ts`. At 1000 px with
+   the column open the clock is still cut (its title whole), and
+   "Counterweight" in the Bodies list and the 360 px plot line stay on
+   the lesser list, as ruled.
+8. **Fixed** (663f7c49). `runLabel` (`info.ts`): the folder said once
+   when the file's name is its folder's, the whole path the card's
+   tooltip, the tab "relay - Involve". Tests: `m6.test.ts`, `m6.spec.ts`
+   test 8 (a served folder's run and scene).
+9. **As designed** (the ruling).
+10. **Fixed** (f819e70f). The guard: `tendon.npz` holds `v`, frames x
+    `meta.dofs`, each joint's rate relative to its parent as `q` is
+    (`docs/outputs.md`). `/api/turns?joints=1&rates=1` adds each dof's
+    `rate` (`turns.rs` `Rates`, matched to the scene, bounded, refused
+    by name; `ui/PROTOCOL.md`; `STABILITY.md`); without it the answer is
+    byte for byte what it was and the 150 frozen responses hold. The
+    app's `speedAt` takes the solver's rate at the first and last
+    frames, the central difference inside, in the read-out, the plot and
+    the CSV. Tests: `viewer/tests/turns.rs` `rates_are_the_files_v`,
+    `m6.test.ts`, `m6.spec.ts` test 10 (the counterweight's car at frame
+    0 reads 0 in the read-out and the CSV, -9.14 mm/s at frame 1);
+    `npz` and `api` fuzzed 120 s each, clean.
+11. **Fixed** (579bea55). A 404 says `There is no run named
+    "relai/relay.isim" here: the address may be mistyped, or the file
+    moved or deleted. Pick a run from the files.`, and an address that
+    names no run (a 404, or a 400 bad run id) opens Files in a wide
+    window; a narrow one keeps its column closed. Tests: `m6.test.ts`,
+    `m6.spec.ts` test 11 (1400 and 360 px).
+12. **Fixed** (01e400b9). The bounds' reasons say "the test scenes'"
+    and what was found where they said "the golden set's" and "V.2
+    found" (`docs/scene-format.md` regenerated); `limits.rs`
+    `the_document_speaks_the_makers_words` holds every string of
+    `involve limits --json` but its `source`s free of "golden", "GOAL"
+    and a rung's name. The README's "rung V.8", "GOAL.md, V.8", "R.8's
+    counts", "RUST-GOAL.md's tolerances" and "GOAL.md's design record"
+    are plain words, and its budgets no longer name the size budget the
+    owner removed. `ui/README.md` moved, not rewritten, under "Using the
+    viewer" (seven subheadings) and "For the developer" (Build, Test):
+    478 sentences before and after, compared by script; two sentences
+    moved to the developer's part, the rest of the mixed paragraphs kept
+    whole on the user's side where their words could not be parted.
+13. **Expected** (the ruling: the tag's step).
+14. **Fixed** in involve-examples (4e8f298): the elbow's README says
+    "flexes to 51.0 on the upper arm at 1.15 s, swinging past, and
+    settles at 49.9", both from the run.
+
+**Found by the gate:** nothing. Every step rc 0 on the first run; no wall-clock failure to re-run.
+
+**Tests changed:** `fixtures.rs` `small_scenes_written_as_python_writes_them`:
+v2_tendons is now refused naming its `z_extra` and, with the key taken
+out of the text, written as Python wrote the rest (the committed
+fixture files unchanged); `features.spec.ts` F-1 holds the speed at the
+run's first and last frames to tendon.npz's `v` to 1e-12 where it held
+it to the one-sided difference (the inner frames unchanged). Added:
+`fixtures.rs` 1 test, `design.rs` assertions, `limits.rs` 1,
+`viewer/tests/turns.rs` 1, `serve.test.ts` 1, vitest `m6.test.ts` 9,
+`e2e/m6.spec.ts` 4.
+
+**Measured:** the gate at 699de9ef under load 11-18:
+part A 2,086 s (fmt, both clippy runs and doc clean; the full tier 489 s,
+336 tests, the golden digests and the 150 frozen responses unchanged;
+the budgets 112 s; vitest 377 tests; the e2e suite 171 passed in 1,477
+s, 167 before), part B 90 s (involve-examples built in 35 s, 111 passed
+and 1 skipped; the extension's unit tests 7 pass, the .vsix, its e2e on
+relay.isim, relay.iscene, mast.isim and a dark editor). Outside the
+gate: `v_reference` alone 245 s after the rates change; the four fuzz
+targets 120 s each, clean.
+
+**Open:** finding 5 (the contact point is in no run file); finding 2's
+WARN (every threshold trips a golden run; the balance cannot tell a
+step's damping from a stop's catch); finding 7's rest (the clock at
+1000 px with the column open, "Counterweight" wrapping, the 360 px
+plot line); finding 13 at the tag. Then walk 2.
