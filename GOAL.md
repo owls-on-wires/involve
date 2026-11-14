@@ -2734,3 +2734,100 @@ Twelve findings, one above blemish; the rulings in the owner's place:
 
 Then walk 5, expected to be the last.
 
+
+### 2026-11-14 - M.6, fix round 4
+
+The builder (Opus; brief `out/next/M.6/fix4-brief.md`) did every item
+walk 4's rulings mark Fix, each its own commit with its test, then the
+gate (`out/next/M.6/gate.sh`, `gate_b.sh`; round 3's logs moved to
+`out/next/M.6/fix3-gate/`). Each finding:
+
+1. **Fixed, the guard holding** (41f968a4). The tendon model no longer
+   skips a slide's joint with no `parent` and no `drag`: it is included
+   as it was with a drag, its `mu` (the joint's own; with no parent
+   there is no second material for the table) acting against the world,
+   the reaction going there. Fix round 3's refusal
+   (`validate.rs` `slide_mu_parents`, its rule's words) is removed; the
+   format's `parent` says "with none, the world is both" and `mu`
+   "against its `parent`, or against the world with none";
+   `docs/scene-format.md` regenerated. On the stranger's scene
+   (`out/next/M.6/walk4/mine/noparent`, committed as
+   `crates/scene/tests/fixtures/walk4_slide_mu.json` in place of walk 3's)
+   every array of `tendon.npz` equals the run with `parent: "Anchor"`
+   bit for bit, peak 2.348043 N; with `drag` 1e-9 2.348043 N; friction
+   off 4.888 N. The guard: `the_golden_runs_are_the_golden_digests` and
+   `every_v_response` pass unchanged (run alone before the commit, then
+   in the full tier). `scene_json` and `scene_mutate` fuzzed 120 s each:
+   328,874 and 14,109 runs, clean. Tests: `calibrations.rs`
+   `a_slides_mu_with_no_parent_acts_against_the_world` (the same tension
+   frames with and without the parent, the 2.348 N peak, the drag, the
+   frictionless peak); fix round 3's `validate.rs` and `design.rs`
+   refusal tests turned into the new behaviour's
+   (`a_slides_mu_without_its_parent_is_taken`, `..._by_check_and_run`:
+   exit 0, the summary's energy line the parented run's, slide
+   0.00299224 J). The next goal's "friction against the world" is done.
+2. **Fixed** (abe1c205; doc fix 741aad5a). `involve view` prints "asked
+   xdg-open to open <address>" as soon as an opener starts and does not
+   wait for it (it waited 5 s, then said "opened in the browser"). A
+   thread reaps the child, so none is left a zombie; an opener that ends
+   in failure says "involve view: xdg-open ended with exit status: 3;
+   open <address>" on stderr. With no opener that starts, the address
+   again with a note, as before. `involve help view` says it. A side
+   effect: an opener that fails is no longer followed by `gio`, as only
+   one that cannot start is. A hung opener still outlives `view`: it is
+   not killed, since `xdg-open` may have become the user's browser. Test:
+   `files.rs` `view_asks_the_opener_and_does_not_wait_for_it` (a
+   stand-in `xdg-open` first on the PATH: one hangs, one exits 3).
+3. **Fixed** (9145af26). The chosen event's row carries
+   `aria-current="true"` and the selected rows' background while its
+   line is under the track; a step away clears both
+   (`events.ts` `currentRow`, `main.ts` `syncCurrentRow`). Tests: vitest
+   `m6walk4.test.ts` (3), e2e `m6.spec.ts` "walk 4, 3" (a row chosen in
+   the list; each of the 0 ms mark's two events from the track; none
+   after End): the marked row rgb(4, 57, 94) against transparent.
+4. **Accepted.**
+5. **Fixed**, the three. The move slider's `aria-valuetext` is the
+   offset's box's words with the unit (638a9379, `section.ts`
+   `offsetValueText`): the e2e read value 2e-15 spoken "0.000 mm", Home
+   "-16.56 mm", End "16.53 mm". Export's note counts the CSV's header
+   (2abc6e3c, `export.ts` `tableHeader`, `tableSize`): relay's read-out
+   "261 rows, 11 columns", the file 11 fields and 261 rows. The viewer
+   README gives a checkbox Space, Enter leaving it as it is (e023fe8c).
+   Tests: vitest `m6walk4.test.ts` (4), `readme.test.ts` (1); e2e "walk
+   4, 5" (the downloaded CSV's header against the note; the slider at
+   Home, End, a step and 0). The lopsided range is accepted.
+6. **As ruled.**
+7. **As designed.**
+8. **Accepted.**
+9. **As designed.**
+10. **As designed.**
+11. **The tag's step.**
+12. **Accepted.**
+
+**Found by the gate:** `cargo doc -D warnings` refused `view_cmd`'s doc
+(a link to the private `open_browser`, and `<address>` read as an HTML
+tag; rc 101); fixed in 741aad5a and the doc step re-run alone there,
+rc 0. No other step failed; no wall-clock failure.
+
+**Tests changed:** fix round 3's `a_slides_mu_without_its_parent_is_refused`
+(`validate.rs`) and `..._refused_by_check_and_run` (`design.rs`) now
+assert the joint is taken, as the ruling reverses the behaviour they
+held; their fixture `walk3_slide_mu.json` is replaced by walk 4's
+scene. None loosened. Added: `calibrations.rs` 1, `files.rs` 1, vitest
+`m6walk4.test.ts` 7 and `readme.test.ts` 1, e2e `m6.spec.ts` 2.
+
+**Measured:** the gate under load 12-25: part A 2,092 s (fmt, both
+clippy runs clean; doc as above; the full tier 491 s, 347 tests, the
+golden digests and the 150 frozen responses unchanged; the budgets
+110 s; vitest 403 tests; the e2e suite 177 passed in 1,485 s), part B
+91 s (involve-examples built in 34 s, 111 passed and 1 skipped; the
+extension's unit tests, the .vsix, its e2e on relay.isim, relay.iscene,
+mast.isim and a dark editor). The binary and app were built at
+e023fe8c; 741aad5a changes a doc comment.
+
+**Open:** finding 4 (the opposite three views, the next goal's list),
+finding 5's lopsided range, finding 6's cut words and 7's raw CSV
+values (as ruled); the earlier rounds' open items (the step's WARN, the
+clock at 1000 px with the column open, the 360 px plot line, walk 2's
+exact contact point and code-server's race); finding 11 at the tag.
+Then walk 5.
