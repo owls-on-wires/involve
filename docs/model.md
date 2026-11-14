@@ -1,0 +1,837 @@
+# The model
+
+What each part of a scene does when the scene runs. `scene-format.md`
+says which fields a scene may hold, their types and their defaults; this
+page says what those fields mean once `involve run` steps them, so that
+you can predict a run before you make it. It covers the tendon mode, the
+one solver `involve run` has: a scene with a `tendons` section and
+`solver.mode` "tendon".
+
+Every number on this page is one of the binary's constants. Each is
+written as its key in `involve limits --json` with its value beside it,
+`solver.halvings` (8) for example, and the table "Numbers" at the end
+lists them all; a test reads that table and holds each value to the
+binary's. Each section ends with the tests and examples that prove what
+it says, by name.
+
+## Units and frames
+
+Every quantity is SI: metres, kilograms, seconds, newtons, radians.
+Angles are right-handed: a positive angle about an axis turns the way
+the fingers of the right hand curl when the thumb points along the axis.
+
+There are three frames:
+
+- The world frame is the scene's own. Gravity (`scenario.gravity`), a
+  load's force, a joint's `axis` and every body's `position` and
+  `quaternion` are in it. Gravity points where things fall.
+- A body's frame is fixed to the body. Its origin is the body's
+  `position` and its orientation the body's `quaternion` (x, y, z, w,
+  normalised when read), both at the scene's pose. The body's mesh,
+  `com`, `inertia`, guides, a load's `point` and every point, axis and
+  `ref` of a cord's node on that body are written in it, and move with
+  the body.
+- A parent's frame: a body with a `parent` is carried by it (below). Its
+  own fields are still written in the world at the scene's pose and in
+  its own frame, as any body's are.
+
+The scene's pose is where every body sits as written. Every joint's
+coordinate is zero there, so a scene file is a picture of the mechanism
+at its zero. The outputs give positions in the world, except a joint's
+coordinate, which is its own (relative to its parent, for a body that
+has one).
+
+Proved by: `hang_static_stretch`, `t_1_hang_down`, `t_1_hang_sideways`,
+`t_1_hang_oblique`, `a_body_on_the_world_keeps_its_poses_bits`.
+
+## Bodies and their joints
+
+Each body has one joint, its `kind`, and at most one coordinate q:
+
+- `fixed`: no coordinate. It never moves, unless its parent carries it.
+- `slide`: q is the travel along the unit `axis`, in metres, positive
+  along the axis. The body translates; it never turns.
+- `hinge`: q is the angle about the unit `axis` through the body's
+  `position` (its frame's origin), in radians, positive by the
+  right-hand rule: a hinge about +y turns a point on its +x side toward
+  -z as q grows. To hinge a part about a pin, put the body's `position`
+  on the pin's axis.
+- `driven`: a hinge whose motion a drive gives. It must have a drive (an
+  `angle` table, a `velocity` or a `motor`); without one the scene is
+  refused (65) with "body B: driven without an angle drive". A `hinge`
+  may have a drive too; `driven` only insists on it.
+- `free`: the particle solver's. The tendon mode refuses it when the
+  scene is read (65): "expected a tier-1 joint in the tendon mode:
+  slide, hinge, driven or fixed".
+
+q is zero at the scene's pose. A run starts at rest: every coordinate
+that no drive gives starts at q zero with zero rate, and a coordinate a
+drive gives starts at the drive's value at t zero. The cords are laid
+from that pose (see "Cords").
+
+What resists a joint's motion, its generalised mass:
+
+- a slide's is its `mass`;
+- a hinge's is its moment of inertia about the hinge's axis: the
+  `inertia` (about the centre of mass, in the body's frame) turned into
+  the world, plus `mass` times the square of the centre of mass's
+  distance from the axis;
+- a fixed body has none.
+
+Left out, `com` is the body's origin and `inertia` is zero (the tendon
+mode does not compute them from the mesh). So a hinge whose `com` is on
+its axis and which has no `inertia` has nothing to move; a moving body
+with no mass about its joint is refused (65) with "body B: moves on its
+joint with no mass (or inertia about the axis)", unless an `angle` table
+or a `velocity` gives its motion (a motor does not). A body whose `mass`
+would come from its `density` and mesh is refused by `involve run` (65,
+"a mass from its mesh and density: not in this engine"), though `involve
+check` passes it: the tendon mode needs `mass`.
+
+Gravity acts on each body's mass at its centre of mass: along a slide's
+axis as `mass` times gravity's component along it, and about a hinge's
+axis as the weight's moment. A body's `material` names it in the
+friction table. Its mesh is drawn, checked against its guides and
+against every cord's spans, but the solver never touches it: parts do
+not collide, except where a stop says two faces meet.
+
+Proved by: `hang_static_stretch`,
+`what_a_scene_may_not_ask_for_is_refused`,
+`exit_65_check_refuses_what_run_refuses`, `t_1_work`.
+
+## Parents and chains
+
+A body's `parent` puts its joint on another body (an elbow on its upper
+arm); without one the joint is on the world. Its `position`,
+`quaternion` and `axis` are still given in the world at the scene's
+pose. When the parent moves, it carries the child: the rigid motion that
+takes the parent from its scene pose to where it is takes the child's
+pose, its joint's axis and its joint's pivot with it. So the child's
+coordinate is relative to the parent: a forearm's angle is its angle at
+the elbow, not its angle in the world. A fixed body with a parent has no
+coordinate and is carried rigidly (a tool on an arm's tip).
+
+A chain is at most `scene_bounds.CHAIN.high` (16) parents deep; a parent
+that is the body itself, or a loop of parents, is refused (65).
+
+In a chain the inertia counts. The momentum of every body the chain
+carries enters each coordinate that moves it: the masses at their
+centres of mass and each body's `inertia` about its centre of mass, so a
+chained body without `inertia` is a point mass at its `com`. Gravity, a
+load, a cord or a stop on a carried body acts through every coordinate
+that moves the point it acts at.
+
+In the outputs, `trajectory.npz`'s positions, orientations and
+velocities (`X`, `Q`, `V`, `W`) are in the world, the parents' motion
+included, and its `angle` is a hinge's own coordinate, relative to its
+parent; `tendon.npz`'s `q` and `v` are each joint's own coordinate and
+rate.
+
+What a chain may not have: a friction coefficient on a joint in a chain
+(the joint's reaction carries the bodies beyond it, which the model's
+normal force does not hold), refused with "a mu on a joint in a chain
+... is not in this engine; its drag is"; a joint entry naming a parent
+other than the body's own, refused with "its parent is its body's"; and
+a body on the world sliding on a body in a chain, refused with "friction
+against a chained body is not in this engine". A `drag` is taken.
+
+Proved by: `a_two_link_arm_stands_at_its_static_angles`,
+`a_drive_holds_a_two_link_arm_with_its_weights_moments`,
+`a_two_link_arm_swings_at_its_modes_frequencies`,
+`what_a_chain_may_not_ask_for_is_refused`,
+`a_world_slides_friction_on_a_chained_body_is_refused`,
+`a_child_is_carried_by_its_parent`, `a_bad_tree_is_refused`.
+
+## Cords
+
+A cord (`tendons.cables[]`) is a route of nodes, first to last. A route
+of n nodes has n - 1 segments; segment k runs from node k to node k + 1.
+A cord has no mass: its tension is the same along a segment and changes
+only across an inner node (a `via` or a `wrap`), by that node's
+friction.
+
+Each segment has its own rest length, set once at the start ("the lay"):
+the route is laid at the starting pose and each segment's rest length is
+made from its length there.
+
+- Left as it is (no `pretension`, no `slack`), the cord is laid at rest:
+  each rest length is its segment's length, so the cord is just taut and
+  carries nothing until something pulls it longer. A weight hung on such
+  a cord falls until the cord has stretched by its weight.
+- `pretension` T: each segment's rest length is its length over 1 + T /
+  `EA`, so the cord starts at tension T. One number sets every segment;
+  a list gives one tension for each segment, in order.
+- `slack` s: the rest lengths are the segments' lengths, the whole made
+  s longer, shared among the segments in proportion to their lengths.
+  The cord carries nothing until its ends have moved s farther apart.
+- `pretension` and `slack` together are refused (65).
+
+The tension law, for each segment of length L and rest length L0, strain
+e = L / L0 - 1, e' its rate:
+
+- taut: when e is above zero and e + `damping` e' is above zero, the
+  tension is `EA` (e + `damping` e');
+- slack: otherwise the tension is zero. A cord never pushes.
+
+The threshold is the rest length: a segment carries tension exactly when
+it is longer than its rest length. `damping` is a time in seconds; a
+damped cord relaxing faster than its damping allows carries nothing. A
+cord with no `damping` rings: a weight dropped on it bounces, and only
+the step's own damping (see "The energy balance") takes the energy out.
+
+`diameter` gives the cord's radius (half of it), which the route checks
+and the design check use as its clearance; the solver uses only the
+centre line. `material` names the cord in the friction table.
+`min_bend_radius` is read by the design check alone.
+
+The overload: with a `break_load`, each segment is judged at every
+output frame; a segment whose tension is over `break_load` /
+`safety_factor` raises `cable_overload` (see "The events"). The run goes
+on: the model does not break the cord.
+
+Proved by: `hang_static_stretch`, `t_1_hang_down`,
+`t_1_capstan_180_0_3`, `t_1_stop`,
+`faults_events_and_summary_equal_the_reference`,
+`the_examples_are_the_smoke_scenes_packed_and_run`.
+
+## Nodes
+
+A route has an `end` or a `drum` at each of its ends and `via` or `wrap`
+nodes between. Every node is fixed to its `body` and moves with it; its
+`point`, `axis` and `ref` are in that body's frame. The cord's path is
+straight between nodes (a span), and each kind of node decides where a
+span meets it, what length it adds and how the tension changes across
+it.
+
+Each inner node (a via or a wrap) has a place on the cord, which the
+step solves: `s`, the rest length of cord from the route's first node (a
+first drum's anchor) to the node. Cord slides through an inner node as
+its friction allows (see "Friction at a node"); `slide` is how far it
+has slid since the lay, positive when cord has run through the node
+toward the route's first node. An `end` holds its cord: nothing slides
+there.
+
+### end
+
+The cord is tied at `point`. Its span starts or ends there; the end adds
+no length and has no friction. Its `normal` is kept for the viewer and
+judged by nothing.
+
+### via
+
+A hole or fairlead: the cord passes through `point`, its two spans
+meeting there. The via adds no length. The cord's turn there, `theta`,
+is the angle between the incoming and outgoing spans' directions (zero
+for a cord running straight through, pi for one folded back), plus a
+whole turn for each of `turns`: wrapping a cord round a post n times at
+one place adds n turns to its friction and nothing to its length. Its
+`normal`, given, is the hole's axis: a span reaching the via from the
+wrong side of it is a fold (`route_fold`). Without a normal, a via folds
+when its bend comes within `solver.fold_margin` (0.017453292519943295)
+rad of pi.
+
+### wrap
+
+A cylinder or rounded edge the cord goes round: its centre line is a
+circle of `radius` about `axis` through `point`. Each span meets the
+circle on a tangent, and the cord follows the circle between the two
+tangent points, **turning positively about `axis` from the route's first
+node toward its last**. The axis's sign picks the side: reversed, the
+cord goes round the other way. When the two neighbours sit at different
+heights along the axis, the cord runs a helix between the tangent
+points.
+
+The wrap's length is its arc (plus its rise, on a helix) and a whole
+circumference for each of `turns`. Its arc is split at a marker fixed on
+the body (at the middle of the arc as laid): the first part belongs to
+the segment before the wrap, the second to the segment after, and the
+wrap's place `s` is at the marker. Its `theta` is the arc's angle,
+`turns` included, divided by the square root of one plus the helix's
+slope squared (on a flat wrap, the angle itself).
+
+What comes off: when the arc's angle goes below zero (the cord would
+leave the circle on the far side) or a neighbour comes onto or inside
+the circle (within `solver.inside_eps` (1e-12) of its radius), the wrap
+raises `route_unwrap`. The model keeps the wrap as it was: its angle
+goes negative and the run goes on, so the numbers after the event are
+not the mechanism's.
+
+### drum
+
+A winding at the route's first or last node. The cord is wound on a
+helix of `radius` about `axis` through `point`, advancing `pitch` along
+the axis each turn (its sign the direction). Its anchor is at angle
+`anchor` about the axis, measured from `ref` (projected off the axis)
+toward `axis` x `ref`, and at `z` along the axis from `point`. From the
+anchor the cord runs **positively about the axis** to the take-off,
+where the free span leaves the drum on a tangent toward its neighbour.
+
+`wound` is the angle from the anchor to the take-off at the start. It
+picks which turn the take-off is on: the take-off sits at the tangent
+point toward the neighbour, on the turn nearest `anchor` + `wound`, so
+the angle wound at the start can differ from `wound` by up to half a
+turn. The length on the drum is that angle times the helix's radius, the
+hypotenuse of `radius` and `pitch` over a whole turn's angle;
+`tendon.npz`'s `wound` is that length, in metres.
+
+Turning the drum positively about its axis pays cord out: the wound
+length falls by the helix's radius for each radian. Turning it
+negatively winds cord in. The take-off moves along the axis with it, a
+`pitch` a turn: paying out, back toward the anchor's place `z`; winding
+in, away from it. The wound cord keeps the strain its segment was laid
+at; cord leaving the drum carries its share of the drum segment's rest
+length. The drum's span is one segment, its `theta` zero; a drum has no
+friction of its own (what holds it is its joint's).
+
+What comes off: wound past the anchor (the wound length below minus
+`solver.tangent_tol` (1e-13) m) or a neighbour on or inside the circle
+raises `route_unwrap`. The model winds one layer at `radius`, whatever
+the pitch: turns that would lie on one another are the design check's
+finding (`drum_capacity`), not the solver's.
+
+### a hole
+
+A hole is a `via`, its `normal` the hole's axis. The surface the cord
+bears on is described by the body's guides (an `aperture` or a `rim`; an
+`edge` for a rounded lip), which the start checks hold to the mesh and
+the design check measures the cord's bend against. The solver reads no
+guide for a cord: a via is a point.
+
+### Friction at a node
+
+A via's or a wrap's coefficient mu is the friction table's (`friction`)
+for the cord's `material` and the node's `material` (the node's body's,
+when the node gives none), in either order; a pair not in the table has
+none. At each inner node the step holds the capstan law between the
+tensions of the segments on either side:
+
+- the node holds (no slide) while each side's tension is at most e^(mu
+  theta) times the other's;
+- otherwise cord slides toward the higher tension, and the higher is
+  e^(mu theta) times the lower, plus a small viscous drag on the slide
+  rate, `solver.node_drag` (1e-7) N s/m;
+- with both segments slack, the node holds.
+
+With mu zero the two tensions are equal (an ideal pulley). The
+dissipated work is booked as the energy record's `node`.
+
+Proved by: `t_1_capstan_120_0_1`, `t_1_capstan_540_0_3`,
+`t_1_tackle_mu0`, `t_1_tackle_mu0_2`, `t_1_drum_p0`, `t_1_drum_p1_2mm`,
+`t_2_windings`, `t_2_pin`, `t_1_route_events`,
+`the_model_pages_statements_hold_on_small_scenes`.
+
+## Friction at a joint
+
+A joint has friction only through its entry in `tendons.joints[]`; the
+friction table alone gives a slide none. One entry for each body.
+
+A slide's friction is Coulomb: the force along its axis is at most mu
+times the normal force, plus `drag` (N). The normal force is the part
+across the slide's axis of the force on the body itself: its cords'
+pull, its weight and its loads (not a stop's force). While the force
+needed to hold the slide is under that bound it sticks; past it, it
+slides and the friction is the bound, against the motion.
+
+- mu is the entry's own `mu`; without one, the friction table's for the
+  body's material and its `parent`'s; with neither, zero.
+- `parent` is the body it slides on: the table's other material, and
+  where the reaction goes. With a slide as parent, the friction reads
+  the two bodies' relative motion along the axis and pushes the parent
+  back. With no parent, the world is both: the `mu` acts against the
+  world and the reaction goes to it. A hinge named as `parent` (when it
+  is not the body's `bodies[].parent`) gives its material and nothing
+  else: the friction reads the slide's own motion and no reaction
+  reaches the hinge.
+- `friction` false switches the entry's friction off.
+
+A hinge has `drag` (a constant friction torque, N m) and a thrust
+bearing: with a `radius`, the bearing's torque is at most `mu` x
+`radius` x the pull along the hinge's axis (its cords', weight and
+loads), that pull read from the step before (`solver.thrust_lag` (1)
+step). A hinge's `mu` without a `radius` is refused, and a hinge's entry
+may name a `parent` only when it is the hinge's own `bodies[].parent`.
+
+When nothing free moves a joint (a drive gives its motion, and its
+parent's), its friction force is zero: the motion is given, so the
+friction does no work. `tendon.npz`'s `friction` holds each row's force
+along its coordinate (N or N m), negative against positive motion;
+`meta.friction` names the rows `body|parent` (empty after the bar for
+the world). The dissipated work is the energy record's `slide`.
+
+Proved by: `the_model_pages_statements_hold_on_small_scenes`,
+`a_slides_mu_with_no_parent_acts_against_the_world`,
+`a_slides_mu_without_its_parent_is_taken_by_check_and_run`,
+`seated_stop_with_stuck_friction`,
+`motor_noback_duty_cap_drag_thrust_as_python`.
+
+## Drives
+
+A drive (`drives[]`) acts on one body's joint; a drive on a fixed body
+is refused (65) with "the body has no joint".
+
+- `angle`: the table gives q at each time, linear between rows and held
+  at its first and last values outside them (rad on a hinge, m on a
+  slide). The body starts at the table's value at t zero, wherever that
+  is from the scene's pose.
+- `velocity`: q is the rate times t, from zero.
+- `motor` (a hinge only; on a slide refused with "motor on B: a hinge"):
+  a DC motor's torque line, torque = `stall_torque` x u -
+  (`stall_torque` / `noload_speed`) x the joint's rate, u the duty. The
+  duty is the `duty` table's value at t (linear, held at its ends), or a
+  full positive duty with no table; its sign is the way the motor turns
+  the joint. Past `torque_limit` the torque is held at the limit. A
+  motor does not give the motion: the mechanism and the motor's line
+  decide it.
+
+A joint with both an `angle` table and a `motor` follows the table to
+its last time, then the motor drives it from there.
+
+On a motor-driven hinge, `tendons.joints[]` adds two more:
+
+- `duty_cap`: rows of (angle, cap out, cap in), angles increasing. The
+  duty's size is capped by the joint's own angle, linear between rows
+  and held at the ends: by the second column while the duty is positive,
+  the third while negative.
+- `noback`: a brake that acts only while the duty table reads exactly
+  zero. `true` holds the joint still both ways; `1` lets it turn only
+  the positive way, `-1` only the negative way. A `noback` or a
+  `duty_cap` on a joint with no motor is refused (65).
+
+`current`, `stall_window` and `stall_fraction` are read and bounded but
+the tendon mode uses none of them: it has no current model, and
+`trajectory.npz`'s `motor_current` is NaN.
+
+What `drive` is in the outputs (`tendon.npz`'s `drive`, one column per
+coordinate, and `trajectory.npz`'s `motor_torque` for a hinge): while a
+table or a rate gives the motion, the force or torque (N or N m) the
+drive adds to make the joint follow it, positive along q; with a motor
+on the same joint, what it adds beyond the motor's own torque. For a
+motor alone, the motor's torque. Zero for a joint with no drive. A drive
+holding a weight up reads the weight's moment with the opposite sign.
+
+Proved by: `motor_noback_duty_cap_drag_thrust_as_python`,
+`a_drive_holds_a_two_link_arm_with_its_weights_moments`, `t_1_work`,
+`what_a_scene_may_not_ask_for_is_refused`.
+
+## Loads
+
+A load (`scenario.loads[]`) is a force on a body: the table gives the
+force in the world (N) at each time, linear between rows and held at its
+ends, applied at `point` in the body's frame (its centre of mass when
+left out). It moves the body only through its joint: on a slide, its
+component along the axis; on a hinge, its moment about the axis. A load
+on a fixed body does nothing, unless the body is carried, when it acts
+on the joints that carry it.
+
+Proved by: `t_1_stop`, `seated_stop_with_stuck_friction`,
+`a_two_link_arm_stands_at_its_static_angles`.
+
+## Stops
+
+A stop (`scenario.stops[]`) keeps two faces from passing through each
+other: `face_a` and `face_b` name `face` guides of `body_a` and `body_b`
+(the first face guide of each name). Its gap is face a's unit normal (in
+the world, moving with body a) dotted with face b's point less face a's
+point:
+
+- positive while open, zero touching, negative past;
+- the stop's force (N) is never negative and pushes the faces apart
+  along face a's normal; it is zero while the gap is open.
+
+The solver treats face a as the whole plane through its point and face b
+as its `point` alone: the faces' extents (`u0` to `u1`, `radius_out`) do
+not limit where the stop acts. Whether the faces really overlap where
+the gap closes is the design check's `stop` finding. The two normals
+must face each other at the scene's pose: their dot product at most
+`solver.stop_opposed` (-0.999), else the stop is refused (65) with "the
+faces do not face each other (normals not opposed)".
+
+The stop takes no energy back: a body falling onto it stops dead, and
+what it had shows in the energy record's `balance`. A stop already past
+at the start is pushed open in the first step, which flings the body. A
+closed stop whose gap is within `solver.gap_hold` (1e-12) m of zero
+holds that gap. A gap below minus `solver.stop_past` (1e-6) m raises
+`joint_past_stop`.
+
+Face guides need a mesh on their body and the scene's `mesh_deflection`
+(the start checks hold every guide to its mesh); `tendon.npz` has each
+stop's `stop_gap` (m) and `stop_force` (N), named `A.face_a|B.face_b` in
+`meta.stops`.
+
+Proved by: `t_1_stop`, `t_1_step_stop`,
+`seated_stop_with_stuck_friction`,
+`faults_events_and_summary_equal_the_reference`,
+`tests/design/stop/past`.
+
+## The step
+
+The run steps the whole mechanism by backward Euler: each step finds the
+state at its end (every free coordinate's rate, every inner node's place
+on its cord, every stop's force and every friction force) such that
+every equation balances there, by Newton's method.
+
+- The step is `tendons.settings.step`, `solver.step_default` (0.0001) s
+  when left out. It is shortened where needed to land on each output
+  frame (`scenario.output_rate`), so a step longer than the frames'
+  spacing is cut to it.
+- A step is accepted when every equation's residual is under
+  `tendons.settings.newton_tol`, `solver.newton_tol_default` (1e-8) N
+  (or N m) when left out. Newton has `tendons.settings.newton_max`
+  iterations, `solver.newton_max_default` (30) when left out.
+- A step that does not converge in those iterations is halved: it is
+  taken again as two half steps, each of which may be halved again, at
+  most `solver.halvings` (8) deep (the step over two to that power). A
+  trial that would make a segment's rest length zero or less counts as
+  not converging.
+- At that smallest step, a Newton that cannot reach `newton_tol` is
+  accepted all the same when every residual is within
+  `solver.floor_ulps` (4) times the most one double of each quantity it
+  depends on (the unknowns and the bodies' positions) could change it:
+  the residual is as small as float64 resolves it there. Such steps are
+  counted: summary.md says "N steps at the smallest step size accepted
+  with the residual at float64's resolution (within 4 times one double's
+  reach of every quantity it depends on)", and the run's line on stdout
+  adds "N at float64's floor".
+- When the Jacobian is singular (a pivot under `solver.singular_pivot`
+  (1e-13) times the largest), the step takes the least-norm direction: a
+  seated stop and a stuck friction on one joint share their load where
+  the last step left it. These are counted as "least-norm directions".
+
+A step that fails even at the floor stops the run: every file is written
+with the frames up to the last whole one, `involve run` exits 1 with
+"stopped at t = T s: TendonError: t = T s: the step does not converge at
+h = H s", and summary.md has an "ABORTED at t = ..." note. A run also
+stops, exit 1, on an interrupt, `--max-steps` or `--max-wall`, its
+summary.md saying "stopped: ... at t = ...".
+
+A run that finishes prints one line: "F frames, E events, S steps (H
+halved, N Newton iterations, L least-norm directions), W s -> path";
+summary.md has "mode tendon: S steps of h s (H halved), N Newton
+iterations, F frames".
+
+The step is implicit and damps: a bounce or a swing loses a share of its
+energy each step, more as the step grows against the motion's period. To
+know whether a number is the mechanism's or the step's, halve
+`tendons.settings.step` and run again; what does not move is the
+mechanism's.
+
+Proved by: `the_step_defaults_are_the_solvers`, `t_1_step_hang`,
+`t_1_step_capstan`, `t_1_step_drum`,
+`the_counterweight_pushed_at_0_7_s_runs_to_its_end`,
+`the_counterweight_900_m_out_runs_to_its_end`,
+`a_residual_within_one_double_of_its_root_is_at_the_floor`,
+`indeterminate_pair_takes_the_least_norm_step`,
+`the_floor_line_says_what_the_check_proves`,
+`exit_1_a_run_that_stopped`,
+`an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped`,
+`caps_stop_a_run_as_an_interrupt_does`, `runs_are_deterministic`.
+
+## The start checks
+
+`involve check` and `involve run` (before its first step) make two
+checks, in order; the first that finds anything refuses the start (exit
+2). Each event is printed on stderr, then a line beginning "refused to
+start"; `run` writes only events.csv and summary.md, whose note reads
+"REFUSED TO START: guide_off_mesh at t = 0 (check.py / design.py)" (the
+kinds that refused) before the events.
+
+- `path_invalid`: a particle cable (`cables[]`, the particle solver's)
+  laid through a body's mesh. The tendon mode's cords are never judged
+  here: a tendon cord laid through a part starts, and the run reports it
+  as `route_through_body` from its first frame (and the design check as
+  `cord_clearance`).
+- `guides_on_mesh`: every guide of every body against the body's own
+  mesh, in the body's frame. A guide passes when its nearest sample lies
+  within `start.guide_tolerance_deflections` (2) declared
+  `mesh_deflection`s of the mesh, at least `start.guide_coverage_least`
+  (0.75) of its samples lie on the mesh (within
+  `start.guide_tolerance_deflections` (2) times the deflection the
+  mesh's own facets show there, never less than `mesh_deflection`), no
+  sample is inside the part by more than that, and it faces out of the
+  part. A guide that fails is a `guide_off_mesh` event. A guide that
+  passes with samples off the mesh (a face across a notch) is a
+  `guide_uncovered` warning, and one too fine to resample past
+  `start.guide_dense_most` (4194304) samples a `guide_not_resampled`
+  warning: both printed, neither written to the run's files, neither
+  refusing.
+
+A scene with guides and no `mesh_deflection`, or a body with guides and
+no mesh, is not valid (65). A scene the tendon model cannot be built
+from (a body with nothing to move, a stop whose faces are not opposed, a
+motor on a slide) is refused by `check` with `run`'s words and status
+(65).
+
+`--no-check` skips the start checks and the design check; the run's
+monitors still report what happens, and a finished run's stdout says
+"checks skipped (--no-check)".
+
+Proved by: `exit_2_a_scene_the_start_checks_refuse`,
+`a_guide_moved_off_its_mesh_is_refused`,
+`start_checks_pass_where_the_manifest_says`,
+`refusals_equal_the_reference`,
+`a_guide_far_off_a_coarse_mesh_is_not_resampled_past_the_cap`,
+`exit_65_check_refuses_what_run_refuses`.
+
+## The design check
+
+`involve check` always runs the design check once the start checks pass,
+and prints its findings as a table (or JSON with `--json`). It judges
+the scene as a design without stepping it: the routes laid at rest (the
+run's own start) and at the stroke's poses, `design.stroke_poses` (16)
+more evenly to `scenario.duration` plus the times each angle table
+reaches its least and its greatest value. At each, a joint a table or a
+rate gives is where its drive puts it then, without solving; every other
+joint is held at its scene pose (a joint only a motor moves too, and a
+note says so). Between two poses the routes are re-laid in sub-steps of
+at most `design.hinge_substep` (0.39269908169872414) rad of any body's
+turn.
+
+Each finding has a level:
+
+- REFUSE: the design cannot work as the model says. Enforced, a REFUSE
+  stops `involve run` before the solve (exit 2): stderr has a line
+  "design REFUSE class:region at t = ... s: reason -> adjustment" for
+  each, then "refused to start (the design check)", and summary.md's
+  note reads "REFUSED TO START: stop at t = 0 (the design check)" (the
+  classes that refused) before the findings.
+- WARN: worth a look; never stops a run. Enforced, WARNs become notes in
+  summary.md.
+
+The check is enforced by the scene's `design_check: true` or by
+`--design` on `run` or `check`. Not enforced (the default), `involve
+run` does not run it and says "design check not enforced" on stdout, and
+`involve check`'s status ignores it. `acknowledged` patterns (a shell
+pattern on a finding's `class:region`) make the findings they match
+NOTED: shown with the pattern's reason, never refusing, never warning.
+
+The classes, each with its rule:
+
+- `cord_clearance`: every straight span against every body's mesh.
+  REFUSE where the cord touches a part (its centre line nearer than its
+  radius) or runs inside it; WARN where it passes within its radius plus
+  `design.cord_clearance` (0.0001) m. The stretch at a span's own end on
+  the body it starts or ends on is the node's contact and is excepted.
+- `bend_radius`: a wrap's or drum's `radius`, or a via's radius from an
+  `edge` or `rim` guide at it, against the cord's `min_bend_radius`
+  (REFUSE under it) or, when the cord declares none,
+  `design.bend_diameters_default` (2) diameters (WARN under it).
+- `wrap_angle`: REFUSE when the cord is off the wrap (its arc below
+  zero, or a neighbour on or inside the circle); WARN when the arc,
+  `turns` aside, is within `design.angle_near` (0.08726646259971647) rad
+  of zero or of a whole turn.
+- `via_angle`: REFUSE when the via folds the cord (a span from the wrong
+  side of its `normal`, or a bend within `solver.fold_margin`
+  (0.017453292519943295) rad of pi); WARN for a bend within
+  `design.angle_near` (0.08726646259971647) rad of pi, or under it on a
+  via with no `turns` (the cord may not bear on it).
+- `capstan`: WARN when mu theta at a via or wrap is past the natural log
+  of `design.capstan_ratio` (10000): friction is not known well enough
+  to hold so many times the tension.
+- `drum_capacity`: REFUSE when the winding runs past the drum's grooved
+  length (its coaxial `helix` guide, else its mesh's barrel), when the
+  stroke pays out past the anchor, when turns lie on one another (a
+  pitch under the cord's diameter with more than a turn wound), or when
+  two windings on one drum overlap.
+- `stop`: REFUSE when past at rest (the gap below minus
+  `solver.stop_past` (1e-6) m), when the drives alone move it past, or
+  when the faces do not meet where the gap closes; WARN when no joint
+  can close it (its gap changing slower than `design.stop_rate_none`
+  (1e-12) per unit of every coordinate) or the drives never close it.
+- `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
+  `design.mass_most` (1000) kg; mass over the mesh's volume outside
+  `design.density_least` (50) to `design.density_most` (25000) kg/m^3;
+  an inertia no body has; a cord's `EA` over its section outside
+  `design.modulus_least` (1000000) to `design.modulus_most`
+  (400000000000) Pa, or its `break_load` over its section outside
+  `design.strength_least` (1000000) to `design.strength_most`
+  (6000000000) Pa; a friction coefficient outside `design.mu_least` (0)
+  to `design.mu_most` (1).
+- `units` (WARN): a mesh across less than `design.mesh_size_least`
+  (0.0001) m or more than `design.mesh_size_most` (10) m; a cord's
+  diameter outside `design.diameter_least` (1e-05) to
+  `design.diameter_most` (0.05) m; a wrap's or drum's radius over
+  `design.radius_most` (1) m; gravity neither zero nor within
+  `design.gravity_tolerance` (0.05) of `design.gravity_standard` (9.81)
+  m/s^2; a span longer than `design.span_most` (10) m.
+
+A finding's region names where it is (`cable/segment k/body`,
+`cable/node k`, `stop A.f|B.g`, `body B/mass`); its reason gives the
+rule and the numbers in millimetres and degrees; its adjustment, when
+the rule can name one, the change that clears it.
+
+Proved by: `each_class_triggers_and_just_does_not`,
+`the_table_names_each_finding`, `check_refuses_when_enforced`,
+`an_acknowledged_finding_is_noted_and_never_refuses`,
+`run_enforced_refuses_before_the_solve`,
+`run_not_enforced_is_untouched`, `a_region_keeps_its_worst_finding`,
+`sub_steps_keep_each_hinge_turn_within_an_eighth`, `tests/design/`.
+
+## The events
+
+The run's monitors look at every output frame. An event is written when
+its condition starts to hold; while it holds there is no second one, and
+a fault that clears and comes back is two events. Each is a row of
+events.csv: `time` (s), `kind`, `where` (the cord and the body as
+`cable/body`, or one of them) and `value` (key=value pairs).
+
+- `route_through_body` (`cable/body`): a span's centre line more than
+  `solver.route_clearance_radii` (1) cord radius inside a body's mesh,
+  the stretch at the span's own end on its own body excepted. Values:
+  `segment`, `depth` (m, how deep; `inf` when no face is within
+  `solver.route_depth_radii` (4) cord radii of the deepest point),
+  `clearance` (m, the threshold). Checked at the first frame, the last,
+  and every `tendons.settings.route_interval` s between (every frame
+  when zero); `route_check` false switches it off. A body without a mesh
+  is never judged.
+- `route_unwrap` (`cable/body`, the node's body): a wrap or drum the
+  cord has come off (see "Nodes"). Values: `node`, then `wrap_deg` (the
+  wrap's angle, degrees) or `wound` (the drum's wound length, m), and
+  `inside` (True when a neighbour is on or inside the circle).
+- `route_fold` (`cable/body`): a via that folds the cord. Values:
+  `node`, then `in_deg` and `out_deg` (each span's angle from the via's
+  normal) or, with no normal, `bend_deg`.
+- `cable_overload` (`cable`): a segment's tension over `break_load` /
+  `safety_factor`. Values: `segment`, `tension` (N), `limit` (N).
+- `joint_past_stop` (`body`, the stop's `body_b`): a stop's gap below
+  minus `solver.stop_past` (1e-6) m. Values: `stop`
+  (`A.face_a|B.face_b`), `gap` (m).
+
+A refusal's events.csv holds the start checks' events (`path_invalid`,
+`guide_off_mesh`, at time zero) or the design check's REFUSE and WARN
+findings, each as its class with `level`, `region`, `reason` and
+`adjustment`. `guide_off_mesh` (`body`) has `guide`, `name`, `kind`,
+`distance`, `at` (the sample it points at, body frame), `least`,
+`samples`, `samples_on`, `samples_inside`, `facing_wrong`, `deflection`
+and `tolerance`.
+
+Floats are written to six significant digits and times to six decimals.
+summary.md lists the events grouped by kind after its notes.
+
+Proved by: `t_1_route_events`,
+`faults_events_and_summary_equal_the_reference`,
+`refusals_equal_the_reference`, `values_print_as_python`,
+`tests/smoke/T1/faults`.
+
+## The energy balance
+
+`tendon.npz`'s `energy` holds, at each frame, in joules: `in` (work done
+on the mechanism by the drives, gravity and the loads), `node` (lost to
+friction at vias and wraps), `damp` (lost in the cords' damping),
+`slide` (lost to joint friction), `kinetic` (the bodies'; cords have no
+mass), `elastic` (in the stretched cords, the cord wound on drums
+included), `start` (kinetic plus elastic at the start) and `balance`,
+which is `in` less the change in kinetic plus elastic less what was
+lost. summary.md prints the last frame's.
+
+What it tells: a balance that is a small share of `in` (or of `start`)
+means the step kept the motion's energy; a large one means something
+took energy the record does not book. Two things do that and are not
+faults: the step's own damping (halve the step: if the balance halves,
+it is the step's), and a stop catching a moving body (all the body had
+shows as balance, since a stop books nothing). What it cannot tell:
+where the energy went, or whether a number is right. Involve does not
+warn about the balance.
+
+Proved by: `t_1_work`, `hang_static_stretch`.
+
+## The output quantities
+
+`outputs.md` says which file holds what and in which shape; this is what
+each quantity means.
+
+`tendon.npz`, one row a frame:
+
+- `t` (s): the frame's time; frames are at `scenario.output_rate` a
+  second from zero to `scenario.duration` (or `--duration`).
+- `q`, `v`: each moving joint's coordinate (m on a slide, rad on a
+  hinge, relative to its parent) and its rate (m/s, rad/s), in
+  `meta.dofs`' order (the moving bodies in the scene's order).
+- `drive` (N or N m): see "Drives".
+- `tension` (N), `length` (m), `rest` (m): each segment's tension, its
+  length (spans and arcs) and its rest length, named `cable:k`.
+- `theta` (rad): each node's turn (see "Nodes"), named
+  `cable:k:type:body`; zero at ends and drums.
+- `s`, `slide` (m): each via's and wrap's place on its cord and its
+  slide since the lay (see "Nodes"), named `cable:k`.
+- `wound` (m): each drum's wound length, named `cable:k`.
+- `stop_gap` (m), `stop_force` (N): see "Stops".
+- `friction` (N or N m): see "Friction at a joint".
+- `energy` (J): see "The energy balance".
+
+`trajectory.npz`, one row a frame, every body in the scene's order:
+
+- `X` (m): the centre of mass in the world; `Q`: the orientation (x, y,
+  z, w) in the world; `V` (m/s): the centre of mass's velocity; `W`
+  (rad/s): the angular velocity (zero for a slide or a fixed body on the
+  world).
+- `angle` (rad): a hinge's own coordinate, zero for other bodies.
+- `motor_torque` (N m): a hinge's `drive` (see "Drives"); zero
+  elsewhere.
+- `x` (m): each cord's points in the world, as drawn: an end's or via's
+  point, a wrap's in-tangent point, marker and out-tangent point, a
+  drum's take-off. `tension` (N): the tension of the cord from each
+  point to the next, zero at a cord's last point.
+- `motor_current` is NaN, and `ctype`, `cbody`, `reaction`,
+  `bb_depth_end` are the particle solver's, at their neutral values.
+
+Proved by: `the_smoke_runs_are_the_references_bits`,
+`checked_runs_are_the_unchecked_bytes`, `a_run_repeats_to_the_byte`,
+`the_model_pages_statements_hold_on_small_scenes`.
+
+## Numbers
+
+Every number on this page, by its key in `involve limits --json` (the
+exit statuses by theirs in `exit_statuses`). A test reads this table and
+fails when a value is not the binary's.
+
+| Key | Value | Unit | What |
+|---|---|---|---|
+| `exit_statuses.0` | 0 |  | done |
+| `exit_statuses.1` | 1 |  | the run stopped |
+| `exit_statuses.2` | 2 |  | refused to start |
+| `exit_statuses.65` | 65 |  | an input is not valid |
+| `scene_bounds.CHAIN.high` | 16 |  | the deepest chain of parents |
+| `solver.step_default` | 0.0001 | s | the step left out |
+| `solver.newton_tol_default` | 1e-8 | N or N m | the residual a step is accepted at, left out |
+| `solver.newton_max_default` | 30 |  | Newton's iterations before a halving, left out |
+| `solver.halvings` | 8 |  | the most a step is halved |
+| `solver.floor_ulps` | 4 |  | the floor's reach, in doubles |
+| `solver.singular_pivot` | 1e-13 |  | a pivot under this share of the largest: singular |
+| `solver.node_drag` | 1e-7 | N s/m | the drag on a node's slide rate |
+| `solver.thrust_lag` | 1 | steps | a thrust bearing's pull read this many steps before |
+| `solver.inside_eps` | 1e-12 |  | a neighbour this near a circle is on it |
+| `solver.tangent_tol` | 1e-13 | m | a drum wound past its anchor by more than this is off |
+| `solver.fold_margin` | 0.017453292519943295 | rad | a via folds within this of pi |
+| `solver.stop_opposed` | -0.999 |  | the most a stop's normals' dot product may be |
+| `solver.gap_hold` | 1e-12 | m | a closed stop's gap held |
+| `solver.stop_past` | 1e-6 | m | a gap past this is `joint_past_stop` |
+| `solver.route_clearance_radii` | 1 | cord radii | `route_through_body`'s depth |
+| `solver.route_depth_radii` | 4 | cord radii | the depth measured, past it `inf` |
+| `start.guide_tolerance_deflections` | 2 | deflections | a guide's samples' reach of its mesh |
+| `start.guide_coverage_least` | 0.75 |  | the share of a guide's samples on its mesh |
+| `start.guide_dense_most` | 4194304 | samples | the most a guide is resampled at |
+| `design.stroke_poses` | 16 |  | the stroke's poses |
+| `design.hinge_substep` | 0.39269908169872414 | rad | the largest turn between route evaluations |
+| `design.cord_clearance` | 0.0001 | m | a cord's clearance beyond its radius |
+| `design.bend_diameters_default` | 2 | cord diameters | the least bend radius by default |
+| `design.angle_near` | 0.08726646259971647 | rad | an angle near its range's end |
+| `design.capstan_ratio` | 10000 |  | the most a capstan holds |
+| `design.stop_rate_none` | 1e-12 | m per m or rad | a gap that does not close |
+| `design.mass_least` | 1e-05 | kg | a plausible mass, least |
+| `design.mass_most` | 1000 | kg | a plausible mass, most |
+| `design.density_least` | 50 | kg/m^3 | a plausible density, least |
+| `design.density_most` | 25000 | kg/m^3 | a plausible density, most |
+| `design.modulus_least` | 1000000 | Pa | a plausible cord modulus, least |
+| `design.modulus_most` | 400000000000 | Pa | a plausible cord modulus, most |
+| `design.strength_least` | 1000000 | Pa | a plausible cord strength, least |
+| `design.strength_most` | 6000000000 | Pa | a plausible cord strength, most |
+| `design.mu_least` | 0 |  | a plausible friction coefficient, least |
+| `design.mu_most` | 1 |  | a plausible friction coefficient, most |
+| `design.mesh_size_least` | 0.0001 | m | a mesh's size, least |
+| `design.mesh_size_most` | 10 | m | a mesh's size, most |
+| `design.diameter_least` | 1e-05 | m | a cord's diameter, least |
+| `design.diameter_most` | 0.05 | m | a cord's diameter, most |
+| `design.radius_most` | 1 | m | a wrap's or drum's radius, most |
+| `design.gravity_standard` | 9.81 | m/s^2 | standard gravity |
+| `design.gravity_tolerance` | 0.05 |  | gravity's share off standard |
+| `design.span_most` | 10 | m | a span's length, most |

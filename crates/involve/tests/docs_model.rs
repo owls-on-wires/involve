@@ -1,0 +1,602 @@
+//! `docs/model.md`, the model's behaviours (GOAL.md v1.3, rung D.3), held
+//! to the code in the fast tier.  The page is written by hand; what can go
+//! stale on it is held here:
+//!
+//! - its numbers: the table under "## Numbers" names each by its key in
+//!   `involve limits --json` (`solver.halvings`, `scene_bounds.CHAIN.high`,
+//!   `exit_statuses.2`) and each value and unit must be the binary's; every
+//!   key of the document the prose names is a row of the table and is
+//!   written with its value beside it (`solver.halvings` (8)), the same
+//!   value; and every number in the prose that equals a value of the
+//!   document is a value of the table (a number typed in without its key
+//!   fails here, as the page's rule asks);
+//! - its proofs: each section ends with a "Proved by:" paragraph, and
+//!   every name in one is a test function of the workspace (`fn name(`
+//!   under `crates/`) or a path of the repository (a fixture, an example),
+//!   so a renamed test or a moved fixture fails here.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::float_cmp,
+    reason = "a test crate: a failed test is a panic, and a value read back from the binary must equal the page's to the bit"
+)]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use involve_scene::json::{Json, loads};
+
+const BIN: &str = env!("CARGO_BIN_EXE_involve");
+
+/// The page's heading for its table of numbers.
+const NUMBERS: &str = "## Numbers";
+
+fn root() -> PathBuf {
+    involve_testkit::repo_root()
+}
+
+fn page() -> String {
+    std::fs::read_to_string(root().join("docs/model.md")).unwrap()
+}
+
+/// `involve limits --json`, read.
+fn limits_doc() -> Json {
+    let o = Command::new(BIN)
+        .args(["limits", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0), "involve limits --json");
+    loads(&String::from_utf8(o.stdout).unwrap()).unwrap()
+}
+
+/// The value and unit a key of the page's table names in the document:
+/// `section.key` a constant's `value` and `unit`, `scene_bounds.NAME.low`
+/// or `.high` a bound's end (its `unit`), `exit_statuses.N` the status N
+/// itself (when the document has it).  None when the document has no
+/// such key.
+fn resolve(doc: &Json, key: &str) -> Option<(f64, String)> {
+    let parts: Vec<&str> = key.split('.').collect();
+    let unit = |e: &Json| {
+        e.get("unit")
+            .and_then(Json::as_str)
+            .unwrap_or("")
+            .to_string()
+    };
+    match parts.as_slice() {
+        ["exit_statuses", n] => {
+            doc.get("exit_statuses")?.get(n)?;
+            Some((n.parse().ok()?, String::new()))
+        }
+        ["scene_bounds", name, end @ ("low" | "high")] => {
+            let b = doc.get("scene_bounds")?.get(name)?;
+            Some((b.get(end)?.as_f64()?, unit(b)))
+        }
+        [sec, k] => {
+            let e = doc.get(sec)?.get(k)?;
+            Some((e.get("value")?.as_f64()?, unit(e)))
+        }
+        _ => None,
+    }
+}
+
+/// Every number the document holds: each constant's value, each bound's
+/// ends, each exit status.
+fn document_values(doc: &Json) -> Vec<f64> {
+    fn walk(v: &Json, out: &mut Vec<f64>) {
+        match v {
+            Json::Object(kv) => {
+                for (k, x) in kv {
+                    if !["what", "why", "expected", "unit", "source", "fields"]
+                        .contains(&k.as_str())
+                    {
+                        walk(x, out);
+                    }
+                }
+            }
+            Json::Array(xs) => xs.iter().for_each(|x| walk(x, out)),
+            Json::Int(_) | Json::Float(_) => out.extend(v.as_f64()),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(doc, &mut out);
+    if let Some(Json::Object(kv)) = doc.get("exit_statuses") {
+        out.extend(kv.iter().filter_map(|(k, _)| k.parse::<f64>().ok()));
+    }
+    out
+}
+
+/// One row of the page's table: the key, the value as written, the unit.
+struct Row {
+    key: String,
+    written: String,
+    unit: String,
+}
+
+/// The rows of the table under [`NUMBERS`].
+fn rows(page: &str) -> Vec<Row> {
+    let table = &page[page.find(NUMBERS).expect("the page's table of numbers")..];
+    table
+        .lines()
+        .filter_map(|l| {
+            let rest = l.strip_prefix("| `")?;
+            let (key, rest) = rest.split_once('`')?;
+            let cells: Vec<&str> = rest.split('|').map(str::trim).collect();
+            // ["", value, unit, what, ""]
+            Some(Row {
+                key: key.to_string(),
+                written: cells[1].to_string(),
+                unit: cells[2].to_string(),
+            })
+        })
+        .collect()
+}
+
+/// The page above its table.
+fn prose(page: &str) -> &str {
+    &page[..page.find(NUMBERS).unwrap()]
+}
+
+/// `text` with every code span (`` `...` ``) blanked: what is in one is a
+/// name or a field's literal value (`noback` `-1`), not a number the page
+/// states.
+fn outside_code(text: &str) -> String {
+    text.split('`')
+        .enumerate()
+        .map(|(i, part)| {
+            if i % 2 == 1 {
+                " ".repeat(part.len() + 2)
+            } else {
+                part.to_string()
+            }
+        })
+        .collect()
+}
+
+/// The numbers written in `text`, as written and as read: a run of digits
+/// (with a fraction and an exponent, and a minus sign written against it)
+/// that is not part of a word, a name or a unit (`T1`, `t_1_stop`,
+/// `exit_statuses.65`, `1.2.0` and the 2 of `m/s^2` are not numbers here).
+fn numbers_in(text: &str) -> Vec<(String, f64)> {
+    let b = text.as_bytes();
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        // a unit's power (`kg/m^3`) is not a number the page states
+        if !b[i].is_ascii_digit() || (i > 0 && (word(b[i - 1]) || b"._^".contains(&b[i - 1]))) {
+            i += 1;
+            continue;
+        }
+        let start = if i > 0 && b[i - 1] == b'-' && (i < 2 || !word(b[i - 2])) {
+            i - 1
+        } else {
+            i
+        };
+        let mut j = i;
+        while j < b.len() && b[j].is_ascii_digit() {
+            j += 1;
+        }
+        if j + 1 < b.len() && b[j] == b'.' && b[j + 1].is_ascii_digit() {
+            j += 1;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+        }
+        if j < b.len() && (b[j] == b'e' || b[j] == b'E') {
+            let mut k = j + 1;
+            if k < b.len() && (b[k] == b'-' || b[k] == b'+') {
+                k += 1;
+            }
+            if k < b.len() && b[k].is_ascii_digit() {
+                while k < b.len() && b[k].is_ascii_digit() {
+                    k += 1;
+                }
+                j = k;
+            }
+        }
+        // a number running into a word or another dot-separated part is a name
+        let ends_a_name = j < b.len()
+            && (word(b[j]) || (b[j] == b'.' && j + 1 < b.len() && b[j + 1].is_ascii_digit()));
+        if !ends_a_name {
+            let s = &text[start..j];
+            out.push((s.to_string(), s.parse().unwrap()));
+        }
+        i = j;
+    }
+    out
+}
+
+#[test]
+fn the_number_scanner_reads_numbers_and_skips_names() {
+    let got: Vec<String> = numbers_in(
+        "`solver.halvings` (8), -0.999 and 1e-13 m, n - 1, T1, t_1_stop, cable:0, \
+         `exit_statuses.65`, 1.2.0, 4194304 samples, 9.81 m/s^2",
+    )
+    .into_iter()
+    .map(|(s, _)| s)
+    .collect();
+    assert_eq!(
+        got,
+        ["8", "-0.999", "1e-13", "1", "0", "4194304", "9.81"],
+        "{got:?}"
+    );
+}
+
+/// Every value and unit in the page's table is the binary's: a page that
+/// quotes a constant cannot go stale on it.
+#[test]
+fn the_model_pages_numbers_are_the_binarys() {
+    let doc = limits_doc();
+    let page = page();
+    let rows = rows(&page);
+    assert!(rows.len() >= 20, "{} rows", rows.len());
+    for r in &rows {
+        let Some((value, unit)) = resolve(&doc, &r.key) else {
+            panic!(
+                "docs/model.md's table names {}, which involve limits --json does not have",
+                r.key
+            )
+        };
+        let written: f64 = r
+            .written
+            .parse()
+            .unwrap_or_else(|e| panic!("{}: {:?} is not a number ({e})", r.key, r.written));
+        assert_eq!(
+            written, value,
+            "docs/model.md: {} is {value}, not {}",
+            r.key, r.written
+        );
+        assert_eq!(r.unit, unit, "docs/model.md: {}'s unit", r.key);
+    }
+    let mut keys: Vec<&str> = rows.iter().map(|r| r.key.as_str()).collect();
+    keys.sort_unstable();
+    let n = keys.len();
+    keys.dedup();
+    assert_eq!(keys.len(), n, "docs/model.md's table names a key twice");
+    println!("docs/model.md: {n} numbers, each the binary's");
+}
+
+/// The prose names each key of `involve limits --json` it quotes with its
+/// value beside it, the table's value; every row is quoted; and no number
+/// equal to a value of the document is written without its key.
+#[test]
+fn the_model_pages_prose_quotes_only_the_tables_numbers() {
+    let doc = limits_doc();
+    let page = page();
+    let rows = rows(&page);
+    let text = prose(&page);
+    let value_of = |key: &str| {
+        rows.iter()
+            .find(|r| r.key == key)
+            .map(|r| r.written.clone())
+    };
+    // every `a.b` or `a.b.c` the document has: a row, with its value beside it
+    let mut quoted = Vec::new();
+    for (i, _) in text.match_indices('`') {
+        let rest = &text[i + 1..];
+        let Some(end) = rest.find('`') else { break };
+        let name = &rest[..end];
+        if !name.contains('.') || name.contains(' ') || resolve(&doc, name).is_none() {
+            continue;
+        }
+        if name.starts_with("exit_statuses.") {
+            continue;
+        }
+        let Some(want) = value_of(name) else {
+            panic!("docs/model.md names `{name}` of involve limits --json; it is not in the table")
+        };
+        let after = &rest[end + 1..];
+        // its value in brackets after a space (or a line's end and indent)
+        let spaced = after.trim_start();
+        let got = (spaced.len() < after.len())
+            .then_some(spaced)
+            .and_then(|a| a.strip_prefix('('))
+            .and_then(|a| a.split_once(')'))
+            .map(|(v, _)| v.to_string());
+        assert_eq!(
+            got.as_deref(),
+            Some(want.as_str()),
+            "docs/model.md: `{name}` must be written with its value beside it, `{name}` ({want})"
+        );
+        quoted.push(name.to_string());
+    }
+    let plain = outside_code(text);
+    for r in &rows {
+        if let Some(n) = r.key.strip_prefix("exit_statuses.") {
+            assert!(
+                numbers_in(&plain).iter().any(|(s, _)| s == n),
+                "docs/model.md's table lists exit status {n}, which the page never names"
+            );
+        } else {
+            assert!(
+                quoted.contains(&r.key),
+                "docs/model.md's table lists {}, which the page never quotes",
+                r.key
+            );
+        }
+    }
+    // a number typed in without its key
+    let values = document_values(&doc);
+    let table: Vec<f64> = rows.iter().map(|r| r.written.parse().unwrap()).collect();
+    for (s, x) in numbers_in(&plain) {
+        if values.contains(&x) {
+            assert!(
+                table.contains(&x),
+                "docs/model.md writes {s}, a value of involve limits --json, which its table of \
+                 numbers does not hold: write it with its key"
+            );
+        }
+    }
+}
+
+/// The source files of the workspace's crates, read once.
+fn sources() -> Vec<String> {
+    fn walk(d: &Path, out: &mut Vec<String>) {
+        for e in std::fs::read_dir(d).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(std::fs::read_to_string(&p).unwrap());
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&root().join("crates"), &mut out);
+    out
+}
+
+/// Each section ends with what proves it, and every name there is a test
+/// of the workspace or a path of the repository.
+#[test]
+fn every_section_names_the_tests_that_prove_it() {
+    let page = page();
+    let text = prose(&page);
+    let srcs = sources();
+    let mut sections = 0;
+    let mut names = 0;
+    for sec in text.split("\n## ").skip(1) {
+        let title = sec.lines().next().unwrap();
+        let Some(at) = sec.find("\nProved by:") else {
+            panic!("docs/model.md's section {title:?} names nothing that proves it")
+        };
+        let para = sec[at..].split("\n\n").next().unwrap();
+        let mut here = 0;
+        for name in para.split('`').skip(1).step_by(2) {
+            if name.contains('/') {
+                assert!(
+                    root().join(name).exists(),
+                    "docs/model.md ({title}): {name} is not in the repository"
+                );
+            } else {
+                let f = format!("fn {name}(");
+                assert!(
+                    srcs.iter().any(|s| s.contains(&f)),
+                    "docs/model.md ({title}): no test is named {name}"
+                );
+            }
+            here += 1;
+        }
+        assert!(here > 0, "docs/model.md ({title}): Proved by names nothing");
+        sections += 1;
+        names += here;
+    }
+    assert!(sections >= 14, "{sections} sections");
+    println!("docs/model.md: {sections} sections, {names} proofs named, each found");
+}
+
+/// A run of `scene` (its JSON) in a scratch folder named `name`: tendon.npz's
+/// arrays by name (as f64, row-major) with their shapes, its meta, and
+/// events.csv.
+struct Ran {
+    arrays: Vec<(String, Vec<usize>, Vec<f64>)>,
+    meta: Json,
+    events: String,
+}
+
+impl Ran {
+    /// Array `name`'s last row.
+    fn last(&self, name: &str) -> Vec<f64> {
+        self.row(name, usize::MAX)
+    }
+
+    /// Array `name`'s row `f` (the last for `usize::MAX`).
+    fn row(&self, name: &str, f: usize) -> Vec<f64> {
+        let (_, shape, data) = self.arrays.iter().find(|(n, _, _)| n == name).unwrap();
+        let w = shape.get(1).copied().unwrap_or(1);
+        let f = f.min(shape[0] - 1);
+        data[f * w..(f + 1) * w].to_vec()
+    }
+
+    /// The meta list `key`'s entries.
+    fn names(&self, key: &str) -> Vec<String> {
+        match self.meta.get(key) {
+            Some(Json::Array(xs)) => xs.iter().map(|x| x.as_str().unwrap().to_string()).collect(),
+            _ => panic!("tendon.npz's meta has no {key}"),
+        }
+    }
+}
+
+fn run_scene(name: &str, scene: &str) -> Ran {
+    let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
+    std::fs::create_dir_all(&d).unwrap();
+    let sc = d.join("scene.json");
+    std::fs::write(&sc, scene).unwrap();
+    let out = d.join("out");
+    let o = Command::new(BIN)
+        .arg("run")
+        .arg(&sc)
+        .arg("--out")
+        .arg(&out)
+        .arg("-q")
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{name}: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+    let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let arrays = z
+        .files()
+        .into_iter()
+        .filter(|n| n != "meta")
+        .map(|n| {
+            let a = z.array(&n).unwrap();
+            let data = a.to_f64().unwrap();
+            (n, a.shape, data)
+        })
+        .collect();
+    Ran {
+        arrays,
+        meta,
+        events: std::fs::read_to_string(out.join("events.csv")).unwrap(),
+    }
+}
+
+/// Two masses on a cord over one node on a fixed post (`node` the node's
+/// JSON), the cord against the post at `mu`: M1 (0.2 kg, the route's first
+/// node) to the left, M2 (0.1 kg) to the right, both on vertical slides.
+fn over_a_post(node: &str, mu: f64) -> String {
+    format!(
+        r#"{{"involve_scene": 3, "friction": [["cord", "post", {mu}]],
+ "bodies": [{{"name": "Post", "kind": "fixed", "material": "post"}},
+  {{"name": "M1", "kind": "slide", "position": [-0.01, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]}},
+  {{"name": "M2", "kind": "slide", "position": [0.01, 0, -0.2], "mass": 0.1, "axis": [0, 0, -1]}}],
+ "scenario": {{"duration": 0.05, "output_rate": 100}}, "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": [{{"name": "rope", "EA": 2000.0, "diameter": 0.0005, "material": "cord",
+  "damping": 0.005, "nodes": [{{"type": "end", "body": "M1", "point": [0, 0, 0]}}, {node},
+  {{"type": "end", "body": "M2", "point": [0, 0, 0]}}]}}]}}}}"#
+    )
+}
+
+/// A drum (radius 10 mm, pitch 2 mm, its axis +y) turned at `rate` rad/s
+/// paying a cord down to a hanging 0.1 kg, `wound` rad on it at the start.
+fn drum(rate: f64, wound: f64) -> String {
+    format!(
+        r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Drum", "kind": "driven", "axis": [0, 1, 0], "mass": 0.05}},
+  {{"name": "M", "kind": "slide", "position": [0.01, 0, -0.2], "mass": 0.1, "axis": [0, 0, -1]}}],
+ "drives": [{{"body": "Drum", "type": "velocity", "velocity": {rate}}}],
+ "scenario": {{"duration": 0.1, "output_rate": 10}}, "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005, "damping": 0.005,
+  "nodes": [{{"type": "drum", "body": "Drum", "point": [0, 0, 0], "axis": [0, 1, 0],
+              "radius": 0.01, "pitch": 0.002, "wound": {wound}}},
+            {{"type": "end", "body": "M", "point": [0, 0, 0]}}]}}]}}}}"#
+    )
+}
+
+/// A 0.2 kg block on a level slide along x pushed by 1 N, with the joint
+/// entries `joints` and the friction table `friction`; a slack cord, since
+/// a tendon scene has one.
+fn block(joints: &str, friction: &str) -> String {
+    format!(
+        r#"{{"involve_scene": 3, "friction": {friction},
+ "bodies": [{{"name": "Top", "kind": "fixed"}}, {{"name": "Rail", "kind": "fixed", "material": "steel"}},
+  {{"name": "Block", "kind": "slide", "material": "steel", "mass": 0.2, "axis": [1, 0, 0]}}],
+ "scenario": {{"duration": 0.1, "output_rate": 10,
+  "loads": [{{"body": "Block", "force": [[0, 1, 0, 0], [1, 1, 0, 0]]}}]}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": [{{"name": "loose", "EA": 2000.0, "diameter": 0.0005, "slack": 0.5,
+  "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0.1]}},
+            {{"type": "end", "body": "Block", "point": [0, 0, 0]}}]}}],
+  "joints": {joints}}}}}"#
+    )
+}
+
+/// What docs/model.md states and no other test holds, each on a small
+/// scene run by the binary (the page's statements checked by a run, rung
+/// D.3): a node's capstan law and its slide's sign; a wrap's whole turns in
+/// its length and its theta, a via's in its theta alone; a drum paying out
+/// as it turns positively, by the helix's radius a radian, and its take-off
+/// on the tangent turn nearest `anchor + wound`; a slide's friction only
+/// through its joint entry, against the world without a parent.
+#[test]
+fn the_model_pages_statements_hold_on_small_scenes() {
+    let tau = std::f64::consts::TAU;
+    let wrap = |turns: i64| {
+        format!(
+            r#"{{"type": "wrap", "body": "Post", "point": [0, 0, 0], "axis": [0, 1, 0],
+                "radius": 0.01, "turns": {turns}}}"#
+        )
+    };
+    // the capstan law: M1 (twice M2) slides at mu 0.1 (e^(mu pi) < 2), the ratio at its bound,
+    // and cord runs toward the first node: slide > 0
+    let r = run_scene("model_wrap_slip", &over_a_post(&wrap(0), 0.1));
+    let (t, th) = (r.last("tension"), r.last("theta"));
+    let bound = (0.1 * th[1]).exp();
+    assert!((t[0] / t[1] / bound - 1.0).abs() < 1e-6, "{t:?} {bound}");
+    assert!((th[1] - std::f64::consts::PI).abs() < 1e-9, "{th:?}");
+    assert!(r.last("slide")[0] > 0.0 && r.last("q")[0] > 0.0);
+    // ... and holds at mu 0.3 (e^(mu pi) > 2): no slide
+    let r = run_scene("model_wrap_hold", &over_a_post(&wrap(0), 0.3));
+    assert!(r.last("slide")[0].abs() < 1e-12, "{:?}", r.last("slide"));
+    // a wrap's whole turn: a circumference of length and a turn of theta
+    let length = |r: &Ran| r.row("length", 0).iter().sum::<f64>();
+    let (r0, r1) = (
+        run_scene("model_wrap_turns0", &over_a_post(&wrap(0), 0.3)),
+        run_scene("model_wrap_turns1", &over_a_post(&wrap(1), 0.3)),
+    );
+    assert!((length(&r1) - length(&r0) - tau * 0.01).abs() < 1e-12);
+    assert!((r1.row("theta", 0)[1] - r0.row("theta", 0)[1] - tau).abs() < 1e-9);
+    // a via's whole turn: a turn of theta and no length
+    let via = |turns: i64| {
+        format!(r#"{{"type": "via", "body": "Post", "point": [0, 0, 0.01], "turns": {turns}}}"#)
+    };
+    let (v0, v1) = (
+        run_scene("model_via_turns0", &over_a_post(&via(0), 0.3)),
+        run_scene("model_via_turns1", &over_a_post(&via(1), 0.3)),
+    );
+    assert!((length(&v1) - length(&v0)).abs() < 1e-15);
+    assert!((v1.row("theta", 0)[1] - v0.row("theta", 0)[1] - tau).abs() < 1e-9);
+    // a drum: positive turning pays out by the helix's radius a radian, negative winds in
+    let xs = 0.01f64.hypot(0.002 / tau);
+    for rate in [1.0, -1.0] {
+        let r = run_scene("model_drum", &drum(rate, 2.0 * tau));
+        let paid = r.row("wound", 0)[0] - r.last("wound")[0];
+        assert!((paid - rate * 0.1 * xs).abs() < 1e-9, "{rate}: {paid}");
+        assert_eq!(r.names("drums"), ["c:0"]);
+    }
+    // ... its take-off on the tangent turn nearest anchor + wound: the hanging cord leaves at
+    // angle 0, so a wound of two turns and a radian, or less a radian, winds two turns
+    for w in [2.0 * tau + 1.0, 2.0 * tau - 1.0] {
+        let r = run_scene("model_drum_turn", &drum(0.0, w));
+        assert!((r.row("wound", 0)[0] - xs * 2.0 * tau).abs() < 1e-9, "{w}");
+    }
+    // slide friction: the table alone gives none; the joint's mu acts against the world
+    let r = run_scene(
+        "model_block_table",
+        &block("[]", r#"[["steel", "steel", 0.3]]"#),
+    );
+    assert!(r.names("friction").is_empty());
+    let free = r.last("v")[0];
+    let r = run_scene(
+        "model_block_world",
+        &block(r#"[{"body": "Block", "mu": 0.3}]"#, "[]"),
+    );
+    assert_eq!(r.names("friction"), ["Block|"]);
+    let mu_mg = 0.3 * 0.2 * 9.81;
+    assert!(
+        (r.last("friction")[0] + mu_mg).abs() < 1e-9,
+        "{:?}",
+        r.last("friction")
+    );
+    assert!((r.last("v")[0] - (1.0 - mu_mg) / 0.2 * 0.1).abs() < 1e-6);
+    assert!((free - 1.0 / 0.2 * 0.1).abs() < 1e-6, "{free}");
+    // ... and the table's, with the parent named
+    let r = run_scene(
+        "model_block_parent",
+        &block(
+            r#"[{"body": "Block", "parent": "Rail"}]"#,
+            r#"[["steel", "steel", 0.3]]"#,
+        ),
+    );
+    assert_eq!(r.names("friction"), ["Block|Rail"]);
+    assert!((r.last("friction")[0] + mu_mg).abs() < 1e-9);
+    assert!(r.events.lines().count() == 1, "{}", r.events);
+}
