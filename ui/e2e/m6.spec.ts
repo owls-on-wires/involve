@@ -23,6 +23,14 @@
 //    the span that runs into the brace was never shown.  It is framed on
 //    the sleeved segment; the body's box stays drawn.
 //
+// Its third fix round, after the stranger's walk 3 (the record's "M.6,
+// walk 3" and "M.6, fix round 3"):
+//
+// walk 3's 2. A scene that `check` refuses (typo3.json, a joint's "muu")
+//    was listed as a scene and refused only once opened, under "This run
+//    cannot be shown".  The listing reads it as opening does: greyed with
+//    the reason; the page says "scene".
+//
 // Screenshots go to out/e2e/m6/ and are looked at.
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -33,6 +41,11 @@ import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./
 
 const SHOTS = path.join(OUT, "m6");
 const FIX = path.join(REPO, "ui", "e2e", "fixtures");
+
+/** The stranger's typo3.json (out/next/M.6/walk3/mine/), as written:
+ *  `involve check` refuses its joint's "muu" (exit 65). */
+const TYPO3 =
+  '{"involve_scene": 3, "bodies": [{"name": "Anchor", "kind": "fixed"}, {"name": "Block", "kind": "slide", "position": [0.173205, 0.0, -0.1], "axis": [0.866025, 0.0, -0.5], "mass": 0.5}], "scenario": {"duration": 0.5, "output_rate": 400}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "tether", "EA": 100.0, "diameter": 0.001, "slack": 0.005, "break_load": 3.0, "nodes": [{"type": "end", "body": "Anchor", "point": [0, 0, 0]}, {"type": "end", "body": "Block", "point": [0, 0, 0]}]}], "joints": [{"body": "Block", "parent": "Anchor", "mu": 0.3, "muu": 0.3}]}}';
 
 let server: Server;
 let tmp: string;
@@ -56,6 +69,8 @@ test.beforeAll(async () => {
     }
     expect(fs.existsSync(path.join(dir, `${n}.isim`)), `${n}.isim written`).toBe(true);
   }
+  // walk 3's 2: the stranger's typo3.json, at the root's top
+  fs.writeFileSync(path.join(tmp, "typo3.json"), TYPO3);
   server = await startServer([tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -367,3 +382,37 @@ test("walk 2, 1: the examples' faults run's route_through_body event framed on i
     await p.close();
   }
 });
+
+test("walk 3, 2: a scene the server refuses is greyed in the tree with its reason, and its page says scene", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.page.goto(server.url);
+    await p.page.waitForFunction("(() => window.__involve && window.__involve.tree().rows.some((r) => r.id === '0/typo3.json'))()", undefined, { timeout: 120_000 });
+    const row = (await p.ev<any>("window.__involve.tree()")).rows.find((r: any) => r.id === "0/typo3.json");
+    console.log(`walk 3, 2: the row ${row.label} ${row.mark} ${row.meta}: ${row.title}`);
+    expect(row.meta).toBe("unreadable");
+    expect(row.error).toMatch(/^SceneError: tendons\.joints\[0\]\(Block\)/);
+    expect(row.error).toContain("muu");
+    expect(row.title).not.toContain("a scene alone");
+    expect(await p.ev<boolean>("document.querySelector('[data-id=\"0/typo3.json\"]').classList.contains('unreadable')")).toBe(true);
+    // the good runs beside it are listed as before
+    const rel = (await p.ev<any>("window.__involve.tree()")).rows.find((r: any) => r.id === "0/relay/relay.isim");
+    if (rel) expect(rel.error).toBeNull();
+    await p.shot("walk3_2_tree");
+    // opened: the scene's page
+    await p.page.click('[data-id="0/typo3.json"]');
+    await p.page.waitForFunction("!document.getElementById('runError').hidden");
+    expect(await p.text("#runErrorTitle")).toBe("This scene cannot be shown");
+    expect(await p.text("#runErrorDetail")).toContain("muu");
+    expect(await p.text("#runErrorHint")).toMatch(/Correct the scene file/);
+    await p.shot("walk3_2_page");
+    // a run's refusal is still a run's (a mistyped address)
+    await p.page.goto(`${server.url}?run=${encodeURIComponent("0/relai/relay.isim")}`);
+    await p.settled();
+    expect(await p.text("#runErrorTitle")).toBe("This run cannot be shown");
+    expect(p.errors.filter((e) => !/\b(404|422)\b/.test(e))).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+

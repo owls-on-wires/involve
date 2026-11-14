@@ -169,6 +169,21 @@ export function runLabel(name: string): { text: string; title: string } {
   return { text, title: name };
 }
 
+/** What an item of the listing is, in the error page's words: a scene
+ *  alone (`kind` "scene") or a run (rung M.6, the stranger's walk 3: an
+ *  unreadable scene was "This run cannot be shown").  An id the listing
+ *  does not hold (a mistyped address) is a run. */
+export type Shown = "run" | "scene";
+
+export function shownAs(kind: string | null | undefined): Shown {
+  return kind === "scene" ? "scene" : "run";
+}
+
+/** The error page's heading. */
+export function errorTitle(what: Shown): string {
+  return `This ${what} cannot be shown`;
+}
+
 /** Whether the server's refusal says the address names no run it has (a
  *  404, or a 400 "bad run id"): the error page then opens the files, where
  *  the runs it has are listed (rung M.6, the stranger's walk 1: a mistyped
@@ -184,9 +199,13 @@ export function runNotFound(code: number | null, detail = ""): boolean {
  *  request past its bounds ("... at most N", ui/PROTOCOL.md); the closing
  *  walk-through, round 3, item 4: `?run=nope%2Fx.isim` was told "larger
  *  than its limits", which it was not. */
-export function errorHint(code: number | null, detail = "", id = ""): string {
+export function errorHint(code: number | null, detail = "", id = "", what: Shown = "run"): string {
   switch (code) {
     case 422:
+      // a scene alone is the maker's own file, mended by hand (rung M.6,
+      // the stranger's walk 3: "a scene is not a run")
+      if (what === "scene")
+        return "The server read the scene and refused it (the detail above names the field and what it expects). Correct the scene file, then Try again; `involve check` says the same.";
       return "The server read the file and refused it: it is not a run this viewer can read (the detail above says what). Pick another run, or write the file again with Involve.";
     case 404:
       // the address may be mistyped as well as the file moved (rung M.6:

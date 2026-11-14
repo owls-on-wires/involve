@@ -44,7 +44,10 @@ const SKIP_DIRS: [&str; 3] = ["ui-cache", "__pycache__", "node_modules"];
 /// JSON files beside a scene that are not scenes (the exporter's answers).
 const SKIP_JSON: [&str; 1] = ["expected.json"];
 const INDEX_FILE: &str = "index-rs.json";
-const INDEX_VERSION: i64 = 1;
+/// The details cache's version: 2 since a scene alone is read as opening
+/// it reads it (rung M.6, walk 3's finding 2), so a version 1 cache, whose
+/// entries for a refused scene hold no `error`, is read afresh.
+const INDEX_VERSION: i64 = 2;
 
 /// Whether `path` is a scene file (`is_scene_file`).
 #[must_use]
@@ -337,7 +340,7 @@ impl Index {
         }
         let mut d = match run.kind {
             Kind::Trajectory => self.trajectory_details(run)?,
-            Kind::Scene => scene_details(&run.path)?,
+            Kind::Scene => scene_details(&run.path, Opened::Checked)?,
         };
         d.push(("has_events".into(), Json::Bool(has_events)));
         d.push((
@@ -376,7 +379,14 @@ impl Index {
             .map_err(|e| format!("ContainerError: {e}"))?;
         let read = |n: &str| c.read(n).map_err(|e| format!("ContainerError: {e}"));
         let scene = run.unpacked_scene();
-        let sd = scene_details_of(&read(involve_container::SCENE)?, &scene)?;
+        // a scene alone is checked as opening it checks it; a run's scene
+        // is read for its duration only, as before
+        let opened = if run.kind == Kind::Scene {
+            Opened::Checked
+        } else {
+            Opened::Light
+        };
+        let sd = scene_details_of(&read(involve_container::SCENE)?, &scene, opened)?;
         let mut d = if run.kind == Kind::Trajectory {
             let label = PathBuf::from(c.label(TRAJECTORY));
             let (meta, t) =
@@ -458,7 +468,7 @@ impl Index {
             ),
         ];
         if let Some(sc) = scene {
-            let sd = scene_details(&sc)?;
+            let sd = scene_details(&sc, Opened::Light)?;
             let dur = sd
                 .into_iter()
                 .find(|(k, _)| k == "scenario_duration")
@@ -601,11 +611,27 @@ fn container_run(i: usize, root: &Path, base: &Path, path: PathBuf) -> Run {
     }
 }
 
-/// A scene's light details from its JSON alone (`_scene_details`): its
-/// path, counts and the scenario's duration as written.
-fn scene_details(path: &Path) -> Result<Vec<(String, Json)>, String> {
+/// How a scene's details are read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Opened {
+    /// The JSON alone: a trajectory run's scene, for its duration.
+    Light,
+    /// The JSON, then the scene reader and the input rules, as opening it
+    /// reads it (`Scene::load_valid`, a container's `scene()`): a scene
+    /// alone that opening would refuse is listed with the refusal as its
+    /// `error`, and the tree greys it with the reason (rung M.6, walk 3's
+    /// finding 2: the stranger's `typo3.json`, refused by `check`, was
+    /// listed as "a scene alone, 2 bodies, 1 cable" and failed only once
+    /// opened).  Every scene of the reference set's V runs reads, so no
+    /// frozen listing moves.
+    Checked,
+}
+
+/// A scene's details from its JSON (`_scene_details`): its path, counts
+/// and the scenario's duration as written.
+fn scene_details(path: &Path, opened: Opened) -> Result<Vec<(String, Json)>, String> {
     let raw = std::fs::read(path).map_err(|e| format!("OSError: {e}"))?;
-    scene_details_of(&raw, path)
+    scene_details_of(&raw, path, opened)
 }
 
 /// [`scene_details`] of a scene's bytes, `path` the scene's (for a
@@ -614,9 +640,20 @@ fn scene_details(path: &Path) -> Result<Vec<(String, Json)>, String> {
     clippy::cast_possible_wrap,
     reason = "counts and indices written into an event or a reply: far below i64::MAX"
 )]
-fn scene_details_of(raw: &[u8], path: &Path) -> Result<Vec<(String, Json)>, String> {
+fn scene_details_of(
+    raw: &[u8],
+    path: &Path,
+    opened: Opened,
+) -> Result<Vec<(String, Json)>, String> {
     let txt = String::from_utf8(raw.to_vec()).map_err(|e| format!("JSONDecodeError: {e}"))?;
     let d = loads(&txt).map_err(|e| format!("JSONDecodeError: {e}"))?;
+    if opened == Opened::Checked {
+        // the field and what it holds, not the file: the tree's item is the
+        // file, and its tooltip names it
+        involve_scene::Scene::from_json(&d, Some(path.to_path_buf()))
+            .and_then(|s| s.validate())
+            .map_err(|e| format!("SceneError: {e}"))?;
+    }
     let dur = match d.get("scenario") {
         Some(sc) => sc.get("duration").cloned().unwrap_or(Json::Null),
         None => Json::Null,

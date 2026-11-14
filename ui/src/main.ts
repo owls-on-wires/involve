@@ -15,7 +15,7 @@ import { clockNote } from "./clock";
 import { compareLines, pinTitle, plotCompare, togglePin } from "./compare";
 import { paintPanels } from "./compose";
 import { imageName, imageScales, scaleLabel, tableColumns, tableCsv, tableName, type TableKind } from "./export";
-import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownLevel } from "./info";
+import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
 import { keyOwner, cameraKey, escapeAction, pageStep, timelineKey } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
@@ -155,9 +155,11 @@ function runError(id: string | null, e: unknown = null): void {
   // 422 ..."): read it back from there
   const named = /\b([45]\d\d)\b/.exec(errText(e));
   const code = e instanceof ApiError ? e.status : e instanceof TypeError ? null : named ? Number(named[1]) : -1;
+  const what = shownAs(S.runs.find((r) => r.id === id)?.kind);
+  $("runErrorTitle").textContent = errorTitle(what);
   $("runErrorRun").textContent = id;
   $("runErrorDetail").textContent = errText(e);
-  $("runErrorHint").textContent = errorHint(code, errText(e), id);
+  $("runErrorHint").textContent = errorHint(code, errText(e), id, what);
   // an address that names no run opens the files, where the runs are (rung
   // M.6); a wide window only, as a narrow one's column covers the page
   if (runNotFound(code, errText(e)) && !narrow && activeOf(panels) !== "files") {
