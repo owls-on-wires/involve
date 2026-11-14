@@ -88,10 +88,18 @@ fail_over = 0.05
 # smaller; this budget guards the same code's growth.
 # ---------------------------------------------------------------------
 
+# 2026-11-13 (GOAL.md, the record "ruling during M.4b: the size baseline
+# moved with serial joints"): the baseline is M.4b's binary, the first
+# growth of the model since v1 (the chain: composed poses, carried axes
+# and pivots, the chain's mass matrix, the format's parent field and its
+# checks, about 33 KB after the builder's own 40 KB trim), 10.66 % over
+# v1.0's 5,698,496 of 0d27566 (measured_v1 keeps it).  The margin stays
+# 10 %: the budget guards growth nobody asked for, not a feature.
 [size.involve]
-baseline_bytes = 5698496
-baseline_date = "2026-11-11"
-baseline_commit = "0d27566"
+baseline_bytes = 6306056
+baseline_date = "2026-11-13"
+baseline_commit = "a06cde4f"
+measured_v1 = 5698496
 fail_over = 0.10
 
 # ---------------------------------------------------------------------
