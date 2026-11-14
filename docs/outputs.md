@@ -67,6 +67,24 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
 `scene`.
 
+**Reading the balance.** The step is implicit (backward Euler), and an
+implicit step damps: a bounce or a swing loses a share of its energy
+every step, more the larger the step is against the motion's period.
+That loss is in none of the dissipated columns, so it shows as
+`balance`. Read it against `in` (or `start`, for a run that starts
+moving): a balance that is a sizeable share of them means the step took
+that much out of the motion. To check, halve `tendons.settings.step` and
+run again: if the balance halves with it, the loss is the integrator's,
+and the smaller step is nearer the motion without it. For example, a
+0.5 kg weight dropped 20 mm onto a cord (EA 2000 N, no damping) at the
+default 1e-4 s step ends with `in 0.0877 J ... balance 0.0137 J`, 16 % of
+what went in, its bounces' peaks falling 46.3, 45.6, 42.8 N; at 1e-5 s
+the balance is 0.00145 J. Energy a stop takes when it catches a moving
+body is in no column either: a weight dropped onto a stop shows all it
+fell as balance. Involve does not warn of a large balance (a stop that
+engages makes one in a run with nothing wrong); summary.md prints it for
+you to read.
+
 ## events.csv
 
 What the monitors saw, one row an event, in time order: a CSV file with

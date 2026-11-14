@@ -176,6 +176,15 @@ or into `--out DIR` (or `--out y.isim`):
   body, a cord unwrapping or folding, a cord over its strength, a joint
   past its stop), with times and values.
 
+The step (`tendons.settings.step`, 1e-4 s unless the scene sets it) is
+implicit, and it damps: a bounce or a swing loses some energy every step,
+more the larger the step. `summary.md`'s energy line shows how much as
+its `balance`, against `in`, what went in. A balance that is a sizeable
+share of `in` is the step's damping (or a stop that caught a moving
+body); halve the step and run again, and if the balance halves with it,
+the smaller step is the truer run (`docs/outputs.md`, *Reading the
+balance*).
+
 `docs/outputs.md` describes each file. Each is written as `NAME.part`,
 flushed to the disk and renamed when whole, so a crash, a kill or a full
 disk never leaves half a file under its name. The output folder must be
