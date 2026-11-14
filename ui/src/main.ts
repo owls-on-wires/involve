@@ -15,7 +15,7 @@ import { clockNote } from "./clock";
 import { compareLines, pinTitle, plotCompare, togglePin } from "./compare";
 import { paintPanels } from "./compose";
 import { imageName, imageScales, scaleLabel, tableColumns, tableCsv, tableName, type TableKind } from "./export";
-import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, shownLevel } from "./info";
+import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, shownLevel } from "./info";
 import { keyOwner, cameraKey, escapeAction, pageStep, timelineKey } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
@@ -726,7 +726,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   }
   if (gen !== S.generation) return;
   S.run = run;
-  document.title = `${run.name} - Involve`;
+  document.title = `${runLabel(run.name).text} - Involve`;
   S.meshesPending = run.bodies.length; // counted down by loadMeshes
   // the cords' nodes (rung N.4: what a body with no mesh is drawn from;
   // rung N.3: what a cord is laid through, each via's bend radius with
@@ -1635,7 +1635,8 @@ function renderInfo(): void {
   const particles = f || run.kind !== "trajectory" ? viewer.pointsDrawn : 0;
   // the counts in spans of their own: a narrow window leaves them out (the
   // bodies panel lists them), so the panel covers less of the model
-  el.innerHTML = `<strong>${esc(run.name)}</strong>
+  const label = runLabel(run.name);
+  el.innerHTML = `<strong title="${esc(label.title)}">${esc(label.text)}</strong>
     <div class="count">${esc(bodiesLine(run.bodies.length, shown.length, faces, S.meshesPending))}</div>
     <div class="count">${esc(cablesLine(run.cables.length, cablesShown, particles))}</div>
     <div>Peak tension: ${run.kind === "trajectory" ? formatNewtons(run.tension.max) : "none (a scene alone)"}</div>

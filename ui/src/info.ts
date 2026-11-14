@@ -156,6 +156,19 @@ export function brandText(version: string | null, commit: string | null): { vers
   return { version, title: `Involve ${version}${commit ? `, commit ${commit}` : ""}` };
 }
 
+/** The run's name as its card and the browser's tab show it (rung M.6, the
+ *  stranger's walk 1: served a folder, every run read "relay/relay",
+ *  "tackle/tackle", the run's name being its path under the root less the
+ *  extension).  When the file's name is its folder's, the folder is said
+ *  once ("relay"; "out/relay/relay" is "out/relay"); any other name is
+ *  shown whole.  The whole path is the card's tooltip (`title`). */
+export function runLabel(name: string): { text: string; title: string } {
+  const parts = name.split("/");
+  const n = parts.length;
+  const text = n >= 2 && parts[n - 1] !== "" && parts[n - 1] === parts[n - 2] ? parts.slice(0, n - 1).join("/") : name;
+  return { text, title: name };
+}
+
 /** What the server's refusal of a run means to someone looking at it, by
  *  its status and its words (`detail`, the error page's line above the
  *  hint).  A 400 is either a run id the server will not look up (a root
