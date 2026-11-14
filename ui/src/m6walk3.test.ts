@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { RunListing } from "./api";
 import { markGroups, markTitle, nextOfMark } from "./events";
 import { errorHint, errorTitle, shownAs } from "./info";
+import { settingFields, settingName } from "./settings";
 import { buildTree, leafMeta, leafTitle, locate } from "./tree";
 import { STANDARD_UNITS, clockTime, playheadTime } from "./units";
 
@@ -82,5 +83,23 @@ describe("every time is written as the clock writes it (finding 5)", () => {
     expect(playheadTime(0, 5.4, u, 0.01)).toBe("0 s");
     expect(playheadTime(1, 5.4, u, 0.01)).toBe("1 s");
     expect(playheadTime(1.55, 3.09, u, 0.01)).toBe("1.55 s");
+  });
+});
+
+describe("no two comboboxes share a name (finding 12)", () => {
+  const fields = settingFields(["real time (1x)"], ["50,000 faces (full)"]);
+  it("a control a run opens with says so", () => {
+    const speed = fields.find((f) => f.id === "speed")!;
+    expect(settingName(speed)).toBe("Playback speed a run opens with");
+    expect(settingName(fields.find((f) => f.id === "detail")!)).toBe("Mesh detail a run opens with");
+    // the visible label starts the name (label in name)
+    for (const f of fields) expect(settingName(f).startsWith(f.label)).toBe(true);
+  });
+  it("none is the name of a player or View control", () => {
+    // index.html's: the player's speed, the View's cable width, mesh detail and edges
+    const others = ["playback speed", "cable width", "mesh detail", "edges"];
+    const names = fields.map((f) => settingName(f).toLowerCase());
+    for (const o of others) expect(names, o).not.toContain(o);
+    expect(new Set(names).size).toBe(names.length);
   });
 });

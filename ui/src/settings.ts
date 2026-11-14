@@ -96,6 +96,15 @@ export function settingFields(speedLabels: readonly string[], detailLabels: read
   ];
 }
 
+/** A setting's name for a screen reader (rung M.6, the stranger's walk 3,
+ *  finding 12: Settings' "Playback speed" and the player's were two
+ *  comboboxes of one name; so were the View's cable width, mesh detail and
+ *  edges).  A control a run opens with says so; its visible label is the
+ *  start of the name, as WCAG's label-in-name asks. */
+export function settingName(f: Pick<SettingField, "group" | "label">): string {
+  return f.group === "Controls open with" ? `${f.label} a run opens with` : f.label;
+}
+
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   theme: "system",
   font: "system",

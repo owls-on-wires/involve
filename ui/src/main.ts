@@ -26,7 +26,7 @@ import { eventFrame, eventFramePoints, eventState } from "./eventframe";
 import { MEMORY_KEY, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
-import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, upWarning, type SettingId, type Settings, type Store } from "./settings";
+import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, type SettingId, type Settings, type Store } from "./settings";
 import { undrawnNote } from "./rope";
 import { clockTime, fmtLength, fmtLengthNumber, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
 import { eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowValues } from "./events";
@@ -2510,6 +2510,7 @@ function buildSettings(): void {
     sel.id = `set-${f.id}`;
     sel.title = f.help;
     sel.setAttribute("aria-describedby", desc.id);
+    sel.setAttribute("aria-label", settingName(f));
     for (const o of f.options) {
       const el = document.createElement("option");
       el.value = o.value;
