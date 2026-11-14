@@ -1,6 +1,6 @@
 # Involve - GOAL: the documentation, v1.3
 
-**Status: started 2026-11-14 by the owner** (`/goal`: "Write a
+**Status: done 2026-11-14** (the record's last entries: D.5's trial clean, version 1.2.1, tag `involve-v1.2.1`, the release). Started 2026-11-14 by the owner (`/goal`: "Write a
 comprehensive documentation folder that will be shipped along with the
 binary. It should include a description for the cli interface, the
 schemas, params, and default values and behaviors for everything. An
@@ -82,7 +82,7 @@ gate is v1.2's (`out/next/M.6/gate.sh` and `gate_b.sh`, copied).
 | **D.3** | The model's behaviours `docs/model.md`: what each element of a scene does when it runs, in the tendon mode: bodies and their joints, parents and chains, cords and each kind of node, friction, drives, loads, stops, the step and the floor, the start checks, the design check's classes, the events, the output quantities and their units; every number from the code | Each criterion of *D.3* below **Passed 2026-11-14** (the record's "D.3 built" and the verification entry), built 400cd5bf: `docs/model.md`, 49 numbers keyed to `limits` and held by `docs_model.rs`, thirteen small-scene statements held, three literals named for `limits`; verified at b3d03daa (every number, every "Proved by" name, fifteen scenes of the verifier's own against the page); F1, a damped cord snapping taut stopping a run, undocumented, in the fix round before the trial |
 | **D.4** | Building scenes `docs/building-scenes.md` with `docs/examples/`: from the smallest scene to a chain with a drum and a design check, each a complete file that runs and a test that holds its claim; recipes for what a maker asks (a pulley, a capstan, a counterweight, a winch, a two-link arm) | Each criterion of *D.4* below **Passed 2026-11-14** (the record's "D.4 built" and the verification entry), built a631c99e: `docs/building-scenes.md`, eight examples under `docs/examples/` with 31 claims held by `docs_examples.rs`, the recipes, four wordings fixed; verified at b3d03daa (every claim re-evaluated by the verifier's own script, six hand calculations redone, a lever on a drum built from the folder alone to eight digits, a pulley block and a winch from the recipes); lesser faults in the fix round |
 | **D.5** | The trial: a stranger agent with the folder and the binary builds three mechanisms from a brief and checks their numbers; fix rounds on the docs until it is right the first time | **Passed 2026-11-14** (the record's "D.5, trial 1", "fix round 2" and "trial 2" entries): trial 1 built all three right with ten places left to guess, fixed in round 2 (the damping guidance re-scoped by 336 runs, a counterweight example, the stop faces, per-segment pretension, the capstan's inextensible limit, the no-cord refusal's words, the laid first frame, the remainder step, the zero-length segment); trial 2, a fresh stranger on the corrected brief, built all three right the first time with nothing left to guess but four sentences (a stop's touch, the laid frame in a peak, where a driven body's cords are laid, a stop mesh's plausibility), added after; both strangers' transcripts read nothing but their folder |
-| **D.6** | Shipped: version 1.2.1, CHANGELOG dated, the tag, the release built twice from the tag with the docs tarball, compared to the byte | As v1.2's M.6 end |
+| **D.6** | Shipped: version 1.2.1, CHANGELOG dated, the tag, the release built twice from the tag with the docs tarball, compared to the byte | **Passed 2026-11-14**: version 1.2.1 (6fbf5a1b: `Cargo.toml`, the README's asset names, the CHANGELOG dated, the shipped examples packed by 1.2.1, `docs/cli.md` regenerated), its gate 2,035 s and 89 s with every step rc 0 (367 Rust tests, 403 vitest, 177 e2e, the examples, the webview runs; goldens and the 150 responses unchanged), the tag `involve-v1.2.1`, the release built from the tag twice byte-identical with the docs tarball among the assets, the golden test green on the x86-64 asset (the record's last entry) |
 
 Order: D.1, D.2, D.3, D.4 (D.2 and D.3 may run as two builders on
 disjoint files), D.5, D.6.
@@ -1146,4 +1146,20 @@ density WARN. **Ruling**: D.5 passes; the four sentences are added by
 the main session before D.6's gate, no further trial, since none
 changed an outcome and each is a statement the pages' tests still
 guard.
+
+### 2026-11-14 - v1.3 done: version 1.2.1, tag `involve-v1.2.1`
+
+The folder `docs/` is ten pages and nine runnable examples: the index,
+the scene format and the limits (generated), the model's behaviours
+(written, every number keyed to `involve limits --json`), building
+scenes (written, every example run and its claims held in the fast
+tier), the CLI (generated from the binary's help with a worked
+session), the outputs, the viewer and the protocol (copied by
+generators). It ships as `involve-<version>-docs.tar.gz` beside the
+binaries, listed in `SHA256SUMS`, and `involve help` names it. Two
+strangers built three mechanisms from it alone; the second was right
+the first time with nothing to guess. The version is 1.2.1, the gate
+is green on the bump, the ladder's six rows are passed and the status
+line says done. The tag is set on the commit that carries this entry;
+the release built from it is the next entry.
 
