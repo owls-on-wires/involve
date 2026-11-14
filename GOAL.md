@@ -1584,3 +1584,169 @@ descriptor test near load 40; the tiny_http panic before the patch not
 reproduced; no proof that no scene can fool the floor check (the
 argument stands in its report, 2.1).
 
+
+### 2026-11-13 - M.4b built: serial joints, and M.4a's four lesser items
+
+**Built.** M.4a's verifier's four items first, then the chain. The
+viewer item and the involve-examples example were built by two Opus
+sub-builders on disjoint files (briefs `out/next/M.4b/viewer-brief.md`,
+`example-brief.md`); the rest by the main builder.
+
+- *The floor's reach counts the body positions* (8ffa407c; fault 1).
+  `at_float_floor` takes each row's reach from what the step holds
+  fixed (`Solver::fixed_reach`): a segment's straight part resolves to
+  one double of its ends' world coordinates, its tension to `kk` times
+  that, weighted into the momentum rows (`|G|`) and the node rows
+  (`1 + e`); a slack segment within `FLOOR_ULPS` doubles of going taut
+  has the taut one's reach, and a node with both segments slack the jump
+  to the sliding law, `|ds| |1/gam - cd|`; a stop's gap row one double
+  of each face's point over `gam`. Still only at the halving's floor. On
+  the verifier's scene 900 m out Newton went round between the car's
+  segment taut at 3.5e-6 N and slack at -1.5e-9 N (1.5e-14 m of `s`
+  apart) against a tension reach of 5.4e-5 N. Test:
+  `the_counterweight_900_m_out_runs_to_its_end` (the analytic state
+  within 1e-6, as the scene at the origin). The verifier's sweep re-run
+  on the new binary (`out/next/M.4b/floor/`): 160 of 161 pushes finish
+  900 m out (159 before), as at the origin; the one that stops is the
+  0.66 s push at both offsets (a residual 1e10 times its reach, a real
+  failure); one stiff cord (EA 6e4, damping 0.05) that stopped now
+  finishes after 218 floor steps at the analytic state within 4.4e-10.
+- *The floor line's words* (2fa29220; fault 2): summary.md says "N
+  steps at the smallest step size accepted with the residual at
+  float64's resolution (within 4 times one double's reach of every
+  quantity it depends on)"; `docs/outputs.md` and the CHANGELOG the
+  same, the CHANGELOG naming the push that still stops; a unit test
+  holds the line.
+- *Seven constants in `involve limits`* (f5663bac; fault 3):
+  `run.max_wall_most` (`runctl::MAX_WALL_MOST`, a literal before; its
+  refusal and `run --help` now say it), `run.max_memory_least` and
+  `max_memory_below`, a section `start` (`MIN_COVERAGE`, `DENSE_MAX`,
+  `guides::MAX_COUNT`), `formats.scene_json_depth_most`,
+  `server.npy_header_most`; the source sweep grown to their files (two
+  arithmetic constants of `guides.rs` excepted by name), the keys file
+  and `docs/limits.md` regenerated.
+- *Values as the JSON prints them* (c34b045d; fault 4): the shortest
+  decimal that reads back, the key column the longest key's width; a
+  unit test holds every float of the table to its JSON form and each
+  section's values to one column.
+- *The scene format's `parent`* (e710f280). `bodies[].parent`: absent
+  or null the world, written only when set (`normalize`'s
+  `WRITTEN_WHEN_SET`), so a scene without it reads and writes the bytes
+  it did; another body, not itself, its chain ending at the world,
+  refused by name; its depth within `CHAIN` (16, a new bound in
+  `validate::LIMITS`, `involve limits` and the docs). Every body's pose
+  and axis stay given at the scene's pose in the world; the parent
+  carries them. `tests/chain/two_link.json` seeds `scene_mutate` and the
+  `scene_json` corpus.
+- *The tendon mode solves the chain* (d72dba74, a06cde4f).
+  `involve_geom::chain`: a body's pose is its parent's carrying motion
+  of its own joint's pose, its joint's axis and pivot carried with it;
+  a point's velocity per unit rate sums every coordinate up its chain; a
+  body on the world goes through `Frame`'s own arithmetic. The route's
+  Jacobians read it through a trait (`PointRates`). In the solver,
+  gravity, loads and stops act through every coordinate that moves the
+  point; a chained coordinate's momentum row is Kane's, the bodies'
+  linear and angular momenta differenced over the step and projected on
+  its columns at q1, its Jacobian the chain's mass matrix over h (the
+  Jacobians' own change with q left out, as the cords' geometric
+  stiffness is); its drive force, the kinetic energy and
+  trajectory.npz's world poses (`Q` carried, `V`, `W` through the
+  chain; `angle` and tendon.npz's `q` the joint's own) the chain's. A
+  joint in a chain takes a drag but not a mu (refused by name: its
+  reaction carries the bodies beyond it, which the normal force of the
+  forces on the body alone does not hold). Where the maths is written
+  down (the tendon and geom crates' docs) it is extended; RUST-GOAL.md
+  is involve-py's, outside this repository, and was not edited.
+- *The calibration* (`crates/tendon/tests/calibrations.rs`, beside the
+  counterweight's; the brief's `crates/involve/tests/` has no
+  calibrations file): a two-link arm on hinges. Its static angles under
+  two cords at the tip against the closed form (`tan th = L1 fx / ((M1
+  L1C + M2 L1) g - L1 fz)`, `tan ph = L2 fx / (M2 L2C g - L2 fz)`) after
+  a push: 8.5e-9 and 5.7e-9 rad against 10 `NEWTON_TOL` over the
+  forearm's weight's stiffness, 3.3e-7; the cords at their pretension
+  within 1.5e-7 N; posed 0.05 rad off it moves. Both joints driven: the
+  drives' torques the weights' moments through the chain within 1.1e-16
+  N m. Its two swinging modes' periods against the linearised mass
+  matrix: 1.7e-7 and 9.7e-7 relative against 1e-5 (the coupling term
+  moves the fast mode from 8.17 to 12.78 rad/s). A refusal test for
+  what a chain may not ask for.
+- *The design check* (d72dba74, 5ecd61fa): the stroke poses the chain;
+  a stop's gap rate runs through every coordinate that moves each face.
+  `tests/design/stop/carried_past` (REFUSE) and `carried_seated` (none):
+  a collar carried 2 um and 1 um down by its parent slide; a check that
+  read it without its parent saw both clear.
+- *The viewer* (3acd44f0, 0538be8b, the sub-builder). The frames carry
+  world poses, so the 3-D view composes nothing. `/api/run?chain=1`
+  adds each body's `parent` (protocol 1 grown as `cords=1` was;
+  without it byte for byte; 422 naming it; fuzzed `api`, 382,823 runs);
+  the summary's `com` for a body of a chain in a tendon run is the
+  scene's, not frame 0's (a chain whose drives start moved drew a mesh
+  154 mm off on `tests/chain/moved_start.json`); the Bodies row and the
+  read-out say "hinge on Upper", a chained slide's travel is measured in
+  its parent's frame. vitest 363 (356 before); `ui/e2e/chain.spec.ts` 3
+  tests on the elbow fixture and `moved_start.json`: the forearm drawn
+  at the file's X and Q, its frame within 1.6e-8 m of where the upper
+  arm carries the elbow, the read-out's angle against `q` to float32,
+  the section, the ghost and an event mark on chained bodies.
+- *The example* (involve-examples 3b7a31c, the sub-builder):
+  `examples/elbow.py`, a two-link tendon arm, each link lifted by a cord
+  from a driven drum, the elbow's cord over the shoulder's pulley and
+  the elbow's. Claims: the forearm's centre of mass where the chain puts
+  it (1.7e-16 m), each cord's length change `-(r_s dq_s + r_e dq_e)`,
+  the wraps, and at rest each joint's moments (thinnest margin 1.7x).
+  `.external/involve-examples` had no repository; the sub-builder made
+  one (a first commit of the tree as found, then its work).
+
+**Found by the gate.** The size budget: the release binary is 6,306,056
+bytes, +10.66 % on the baseline (5,698,496, 2026-11-11) against the 10 %
+limit, 6,268,346: 37,710 bytes over. M.4a's lesser items left the binary
+at 6,259,776 (8,570 under), the format change at 6,266,976. The
+solver's first build was 6,345,872: `cable_geometry`, generic since this
+rung, was inlined into its three callers (3 x 13 KB) and the tree's
+order pulled in a sort; both cut (a06cde4f, -39.9 KB). What is left is
+the chain's own code (`Tree::at`, `Tree::new`, Kane's rows, the
+trajectory's composition, the larger `evaluate`, `system` and
+`Model::new`: about 33 KB) and the viewer's `chain=1` and app (about 3
+KB). Stopped there: the budget is the owner's (a baseline moves only
+with a record), see Open. Also found on the way, before the gate: the
+full tier's `fail_well` caps test expected `--max-wall`'s old refusal
+words (20aa5217).
+
+**Tests changed.** `fail_well.rs`: `--max-wall`'s refusal now names its
+cap, and 2e9 is refused: stricter. `linalg.rs`'s floor test takes the
+new argument: as strict, plus the positions' cases. No assertion
+loosened. New: `calibrations.rs` 5 (900 m, three arm calibrations, the
+chain refusals), `chain.rs` (geom) 4, `scene/tests/validate.rs` 1,
+`output` 1, `limits` unit 1 grown, `viewer/tests/chain.rs` 3, design
+fixtures 2, vitest 7, e2e 3, involve-examples 10.
+
+**Measured.** Gate on a06cde4f (`out/next/M.4b/gate.sh`, `gate_b.sh`,
+logs and `steps*.csv` beside them), load 2-6: part A 1,788 s. fmt, both
+clippy runs and doc rc 0; `cargo test --all --features reference` rc 0
+in 381 s, `the_golden_runs_are_the_golden_digests` and `every_v_response`
+ok (no golden byte, no frozen response moved; the full tier also ran
+green after the lesser items, 319 passed, after the format change, 320,
+and after the solver change, 328); budgets rc 101: the instruction
+counts and the first frame within their budgets, the size over (above);
+vitest 363; e2e 164 passed in 21.8 min (161 before). Part B 70 s:
+involve-examples (10 examples) built and 98 passed, 1 skipped; the VS
+Code extension's unit tests, `.vsix` and the four webview e2e rc 0.
+Fuzzing 2 minutes each (`tools/fuzz.sh`): `scene_json` 692,668 runs,
+`scene_mutate` 15,720, `container` 196,571, no crash (the unminimised
+corpus entries dropped). Gate time recorded as `M.4b,1788,a06cde4f` in
+`tests/runtimes.csv`.
+
+**Open.** For the owner: the binary's size budget (37.7 KB over 10 %):
+move the size baseline, raise the margin, or ask for the chain's code
+to be cut further (each KB now costs a feature). A joint in a chain has
+no mu (slide friction or a thrust bearing on a chained joint, or one
+carrying a child): its reaction would need the chain's inertia; refused
+by name. A chained coordinate's Newton Jacobian leaves out the change of
+the Jacobians and of the world inertia with q (the residual is exact, so
+a step converges to the same root, a few iterations slower on a fast
+swing). The summary's `com` from frame 0 is still wrong for a body on
+the world whose own drive starts away from 0 (an older fault; fixing it
+moves frozen responses; PROTOCOL.md says so). A chained slide's read-out
+is its travel from the scene pose (`q`) while a slide on the world reads
+from frame 0. `involve-examples` now has a git repository the owner did
+not ask for.
