@@ -511,7 +511,9 @@ is refused (65) with "the body has no joint".
 - `angle`: the table gives q at each time, linear between rows and held
   at its first and last values outside them (rad on a hinge, m on a
   slide). The body starts at the table's value at t zero, wherever that
-  is from the scene's pose.
+  is from the scene's pose, and its cords are laid at that pose, not the
+  drawn one: a cord from a driven body's tip to a post has, at the first
+  frame, the length the table's first value gives it.
 - `velocity`: q is the rate times t, from zero.
 - `motor` (a hinge only; on a slide refused with "motor on B: a hinge"):
   a DC motor's torque line, torque = `stall_torque` x u -
@@ -550,7 +552,10 @@ holding a weight up reads the weight's moment with the opposite sign.
 At the first frame (t zero) `drive` is zero, as are `stop_force`,
 `friction` and the energy's flows: the first frame is the laid state,
 before any step is solved (see "The output quantities"). The second
-frame is the first solved one; read a held drive there or later.
+frame is the first solved one; read a held drive there or later. A cord
+laid at a `pretension` carries that number at the first frame, so a peak
+or a least over all frames includes the laid value: take the peak from
+the second frame on when the lay is not the question.
 
 Proved by: `motor_noback_duty_cap_drag_thrust_as_python`,
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
@@ -612,7 +617,13 @@ holds that gap. A gap below minus `solver.stop_past` (1e-6) m raises
 Face guides need a mesh on their body and the scene's `mesh_deflection`
 (the start checks hold every guide to its mesh); `tendon.npz` has each
 stop's `stop_gap` (m) and `stop_force` (N), named `A.face_a|B.face_b` in
-`meta.stops`.
+`meta.stops`. A stop's touch is not an event (`joint_past_stop` fires only
+past the gap's bound): the moment a stop engages is read from `stop_gap`
+reaching zero or `stop_force` leaving it, to the output frame, so a run
+that needs that moment finely takes a higher `scenario.output_rate`. The
+design check's `plausible` class holds a body's mass to its mesh's volume:
+a small box standing in for a heavy part draws a density WARN, which a
+larger box or the real mass clears.
 
 Proved by: `seated_stop_with_stuck_friction`,
 `docs/examples/4-lever/claims.json` (a stop's gap and force),

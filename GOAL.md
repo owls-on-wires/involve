@@ -81,7 +81,7 @@ gate is v1.2's (`out/next/M.6/gate.sh` and `gate_b.sh`, copied).
 | **D.2** | The CLI reference `docs/cli.md`: every command, argument, flag, default, cap, exit status and example, generated from the help texts and held to them by a test; the help texts completed where the page shows a gap | Each criterion of *D.2* below **Passed 2026-11-14** (the same entries), built db20eecc: `docs/cli.md` from the binary's help, the flag table's numbers from `limits`, the environment variables, the worked session; verified at b3d03daa (every help block equal to the binary's, every flag run, the session re-run, 15 variables against a grep, eight exit statuses triggered); lesser faults (bounds the help left out, two wrong exit words, the session's file) in the fix round |
 | **D.3** | The model's behaviours `docs/model.md`: what each element of a scene does when it runs, in the tendon mode: bodies and their joints, parents and chains, cords and each kind of node, friction, drives, loads, stops, the step and the floor, the start checks, the design check's classes, the events, the output quantities and their units; every number from the code | Each criterion of *D.3* below **Passed 2026-11-14** (the record's "D.3 built" and the verification entry), built 400cd5bf: `docs/model.md`, 49 numbers keyed to `limits` and held by `docs_model.rs`, thirteen small-scene statements held, three literals named for `limits`; verified at b3d03daa (every number, every "Proved by" name, fifteen scenes of the verifier's own against the page); F1, a damped cord snapping taut stopping a run, undocumented, in the fix round before the trial |
 | **D.4** | Building scenes `docs/building-scenes.md` with `docs/examples/`: from the smallest scene to a chain with a drum and a design check, each a complete file that runs and a test that holds its claim; recipes for what a maker asks (a pulley, a capstan, a counterweight, a winch, a two-link arm) | Each criterion of *D.4* below **Passed 2026-11-14** (the record's "D.4 built" and the verification entry), built a631c99e: `docs/building-scenes.md`, eight examples under `docs/examples/` with 31 claims held by `docs_examples.rs`, the recipes, four wordings fixed; verified at b3d03daa (every claim re-evaluated by the verifier's own script, six hand calculations redone, a lever on a drum built from the folder alone to eight digits, a pulley block and a winch from the recipes); lesser faults in the fix round |
-| **D.5** | The trial: a stranger agent with the folder and the binary builds three mechanisms from a brief and checks their numbers; fix rounds on the docs until it is right the first time | Each criterion of *D.5* below |
+| **D.5** | The trial: a stranger agent with the folder and the binary builds three mechanisms from a brief and checks their numbers; fix rounds on the docs until it is right the first time | **Passed 2026-11-14** (the record's "D.5, trial 1", "fix round 2" and "trial 2" entries): trial 1 built all three right with ten places left to guess, fixed in round 2 (the damping guidance re-scoped by 336 runs, a counterweight example, the stop faces, per-segment pretension, the capstan's inextensible limit, the no-cord refusal's words, the laid first frame, the remainder step, the zero-length segment); trial 2, a fresh stranger on the corrected brief, built all three right the first time with nothing left to guess but four sentences (a stop's touch, the laid frame in a peak, where a driven body's cords are laid, a stop mesh's plausibility), added after; both strangers' transcripts read nothing but their folder |
 | **D.6** | Shipped: version 1.2.1, CHANGELOG dated, the tag, the release built twice from the tag with the docs tarball, compared to the byte | As v1.2's M.6 end |
 
 Order: D.1, D.2, D.3, D.4 (D.2 and D.3 may run as two builders on
@@ -1121,3 +1121,29 @@ trial 2: the brief's counterweight is the docs' example's mechanism with
 other numbers (2.0/1.5 kg, 80 mm); a stranger that copies the example
 and keeps damping should expect it to run, but a stop at a catch is
 possible and the docs now say what to do.
+
+### 2026-11-14 - D.5, trial 2: clean; the trial passed
+
+A second stranger (Opus; the corrected brief, the folder from fix
+round 2's docs tarball and its static binary, report
+`out/next/D.5/trial2/report.md`, its scenes under `work/`; its
+transcript read nothing outside the trial folder) built all three
+mechanisms right the first time: the counterweight's tension and buffer
+force to 1e-6 N, its landing time to 5e-5 s, the top stop's least gap
+to 3e-5 m of its hand figure; the capstan's ratio to six digits, the
+hold at `slide` 0, the slip's accelerations matching the docs'
+corrected figures to 1e-6 (and 0.39 % off the brief's inextensible
+formula, as the docs now say); the arm's angles to 1e-8 rad and its
+torques to 1e-8 N m. The only refusal was its own probe of a scene with
+no cord, and the words told it what to do. "Nothing else left me
+guessing" but four notes, each a sentence: how to read the moment a
+stop engages (not an event: `stop_gap` at a finer output rate), that a
+peak over all frames includes the laid first frame, where a driven
+body's cords are laid when its table starts away from the drawn pose
+(the main session probed it: at the table's t-zero pose), and that a
+small stop mesh standing in for a heavy part draws the design check's
+density WARN. **Ruling**: D.5 passes; the four sentences are added by
+the main session before D.6's gate, no further trial, since none
+changed an outcome and each is a statement the pages' tests still
+guard.
+
