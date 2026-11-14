@@ -182,6 +182,46 @@ damped cord relaxing faster than its damping allows carries nothing. A
 cord with no `damping` rings: a weight dropped on it bounces, and only
 the step's own damping (see "The energy balance") takes the energy out.
 
+**A damped cord that comes taut one segment first stops the run.** When
+a cord with `damping` is slack over a `via` or a `wrap` and one of its
+segments comes taut while another is still shorter than its rest
+length, the run stops at that moment, exit 1, with "the step does not
+converge at h = H s" (H is the step over 2 to the `solver.halvings`
+(8), the smallest step; see "The step"). The node has to balance a taut
+segment against a slack one, which carries nothing. Without `damping`
+the cord runs over the node until the taut segment is at its rest
+length, where it carries nothing either. With `damping` a segment that
+has just come taut carries `EA` x `damping` x its strain's rate even at
+its rest length, so no place on the cord balances, at any step. What
+runs of it showed:
+
+- It stops: two weights dropped on a cord laid with `slack` over a via
+  or a wrap (of 80 such scenes made at random, 79 stopped where the
+  first segment came taut); a weight dropped on a slack cord that runs
+  over a via to a fixed end; a drum winding in a slack cord over a via;
+  two weights on a cord laid taut, the far one thrown up by a load and
+  falling back onto the cord. It stopped at every `damping` tried, from
+  `1e-6` to `0.004` s, at every mu from `0` to `1`, with
+  `tendons.settings.step` at `1e-5` and `1e-6`, `newton_max` at `200`
+  and `newton_tol` at `1e-4`: none of these helps, and the floor
+  acceptance does not take the step.
+- It runs: the same scenes without `damping`; a damped cord with no via
+  or wrap (an `end` to an `end`, a `drum` to an `end`), caught however
+  hard; segments that come taut at the same moment (two weights at the
+  same height on a cord over a post, sharing its `slack` equally: with
+  `slack` `0.01`, a tenth of a millimetre apart in height ran, a
+  millimetre apart stopped); a cord over a via to a fixed end, laid
+  taut, its weight thrown up and caught again (the fixed side never
+  goes shorter than its rest length); and a damped cord that never goes
+  slack, laid at rest or at a `pretension` (every example of
+  `building-scenes.md`).
+- What to do: leave `damping` out of a cord that goes slack over a via
+  or a wrap and is caught again (a counterweight landing on its buffer
+  or bouncing off it, a load dropped on a slack cord, a winch taking up
+  slack over a pulley). The step's own damping still takes energy out
+  of each bounce, so the mechanism settles, more slowly. Or keep the
+  cord from going slack: a `pretension`, or loads that keep it taut.
+
 `diameter` gives the cord's radius (half of it), which the route checks
 and the design check use as its clearance; the solver uses only the
 centre line. `material` names the cord in the friction table.
@@ -195,7 +235,9 @@ on: the model does not break the cord.
 Proved by: `hang_static_stretch`, `t_1_hang_down`,
 `t_1_capstan_180_0_3`, `t_1_stop`,
 `faults_events_and_summary_equal_the_reference`,
-`the_examples_are_the_smoke_scenes_packed_and_run`.
+`the_examples_are_the_smoke_scenes_packed_and_run`,
+`a_damped_cord_coming_taut_one_segment_first_stops_the_run`,
+`docs/examples/2-incline/claims.json` (its two variants).
 
 ## Nodes
 
@@ -506,8 +548,12 @@ every equation balances there, by Newton's method.
 A step that fails even at the floor stops the run: every file is written
 with the frames up to the last whole one, `involve run` exits 1 with
 "stopped at t = T s: TendonError: t = T s: the step does not converge at
-h = H s", and summary.md has an "ABORTED at t = ..." note. A run also
-stops, exit 1, on an interrupt, `--max-steps` or `--max-wall`, its
+h = H s", and summary.md has an "ABORTED at t = ..." note. The case a
+maker meets is a cord with `damping` that comes taut over a via or a
+wrap one segment first ("Cords" says when, and what to do): a shorter
+`tendons.settings.step` does not help there, since the step it fails
+at is the step over 2 to the `solver.halvings` (8) whatever the step
+is. A run also stops, exit 1, on an interrupt, `--max-steps` or `--max-wall`, its
 summary.md saying "stopped: ... at t = ...".
 
 A run that finishes prints one line: "F frames, E events, S steps (H
@@ -529,6 +575,7 @@ Proved by: `the_step_defaults_are_the_solvers`, `t_1_step_hang`,
 `indeterminate_pair_takes_the_least_norm_step`,
 `the_floor_line_says_what_the_check_proves`,
 `exit_1_a_run_that_stopped`,
+`a_damped_cord_coming_taut_one_segment_first_stops_the_run`,
 `an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped`,
 `caps_stop_a_run_as_an_interrupt_does`, `runs_are_deterministic`.
 

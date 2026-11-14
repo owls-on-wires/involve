@@ -23,5 +23,48 @@
       "expect": "-0.8496",
       "tol": "0.0001"
     }
+  ],
+  "variants": [
+    {
+      "says": "With `\"slack\": 0.02` added to the cord, the weight falls free and the block slides back down the slope until the cord comes taut on one side of the pulley first, and with its `damping` the run stops there: `involve run` exits 1 with \"the step does not converge at h = 3.91e-07 s\"",
+      "replace": [
+        "\"damping\": 0.004,",
+        "\"damping\": 0.004, \"slack\": 0.02,"
+      ],
+      "commands": [
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "stopped at t = 0.04",
+            "the step does not converge at h = 3.91e-07 s"
+          ]
+        }
+      ],
+      "exit": 1
+    },
+    {
+      "says": "With the same `slack` and no `damping`, the cord catches the pair and the run goes to its end, exit 0",
+      "replace": [
+        "\"damping\": 0.004,",
+        "\"slack\": 0.02,"
+      ],
+      "commands": [
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "81 frames, 0 events"
+          ]
+        }
+      ],
+      "exit": 0
+    }
   ]
 }

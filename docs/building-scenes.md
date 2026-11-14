@@ -85,6 +85,8 @@ cannot swing, which is what a weight on a plumb cord does); its `mass`.
 One cord from an `end` on the hook to an `end` on the weight, each
 `point` at its body's origin. `EA` is the cord's stiffness (N: the
 tension it would carry at a strain of 1); `damping` (s) lets it settle.
+Leave `damping` out of a cord that will go slack over a pulley and be
+caught again: step 2 shows what it does there.
 
 `examples/1-hang/scene.json`:
 
@@ -214,6 +216,19 @@ stretching it; after that the motion is steady, so the run is read late:
 - the slide's friction is -mu m1 g cos 30 = -0.8496 N, within 0.0001 N
   (`friction[Block|]@last`: the row `Block|` is the block against the
   world, negative against a positive motion).
+
+A slack cord over the pulley. With `"slack": 0.02` added to the cord,
+the weight falls free and the block slides back down the slope until
+the cord comes taut on one side of the pulley first, and with its
+`damping` the run stops there: `involve run` exits 1 with "the step
+does not converge at h = 3.91e-07 s". With the same `slack` and no
+`damping`, the cord catches the pair and the run goes to its end, exit
+0. A damped cord over a `via` or a `wrap` that comes taut one segment
+first stops the run, at any step (`model.md`, "Cords", says when and
+what was tried). So a cord that goes slack over a pulley and is caught
+again (a counterweight on its buffer, a dropped load, a winch taking up
+slack) has no `damping`; the step's own damping settles it, more
+slowly. A cord that stays taut, as in every step here, may have it.
 
 ## Step 3: a cord over a post (the capstan law)
 
@@ -776,8 +791,12 @@ not because you need them.
   fixed sheave (step 2's pulley, step 3's two weights), with stops
   (step 4) for the end of travel. The pair accelerates at g (Mc - Mw) /
   (Mc + Mw), and at rest on a stop the stop carries the weights'
-  difference. `involve-examples`' counterweight adds a buffer, two top
-  stops and a push from below.
+  difference. When the car lands on its buffer the counterweight runs
+  on and the cord goes slack, and it is caught again as the
+  counterweight falls back: give that cord no `damping` (step 2's slack
+  cord shows why; `model.md`, "Cords"), or the run can stop there with
+  "the step does not converge". `involve-examples`' counterweight adds a
+  buffer, two top stops and a push from below.
 - **A winch.** Step 5's drum, turned by step 4's `motor` instead of a
   table: the drum is then a `hinge` with an `inertia` (a motor does not
   give the motion, so the drum needs something to move), and a

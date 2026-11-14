@@ -420,7 +420,9 @@ impl Ran {
     }
 }
 
-fn run_scene(name: &str, scene: &str) -> Ran {
+/// `involve run -q` on `scene` (its JSON) in a scratch folder named
+/// `name`: the exit status, stderr, and the output folder.
+fn launch(name: &str, scene: &str) -> (Option<i32>, String, PathBuf) {
     let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
     std::fs::create_dir_all(&d).unwrap();
     let sc = d.join("scene.json");
@@ -434,12 +436,16 @@ fn run_scene(name: &str, scene: &str) -> Ran {
         .arg("-q")
         .output()
         .unwrap();
-    assert_eq!(
+    (
         o.status.code(),
-        Some(0),
-        "{name}: {}",
-        String::from_utf8_lossy(&o.stderr)
-    );
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+        out,
+    )
+}
+
+fn run_scene(name: &str, scene: &str) -> Ran {
+    let (code, err, out) = launch(name, scene);
+    assert_eq!(code, Some(0), "{name}: {err}");
     let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
     let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
     let arrays = z
@@ -507,6 +513,106 @@ fn block(joints: &str, friction: &str) -> String {
             {{"type": "end", "body": "Block", "point": [0, 0, 0]}}]}}],
   "joints": {joints}}}}}"#
     )
+}
+
+/// M2 (0.2 kg) on a vertical slide hung from M1 (`m1`, its body's JSON)
+/// on a cord over `node` (a node's JSON and a comma, or nothing) on a
+/// fixed post; `cord` the cord's fields after its diameter, `loads` the
+/// scenario's.
+fn caught(m1: &str, node: &str, cord: &str, loads: &str) -> String {
+    format!(
+        r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Post", "kind": "fixed"}}, {m1},
+  {{"name": "M2", "kind": "slide", "position": [0.01, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]}}],
+ "scenario": {{"duration": 0.3, "output_rate": 100, "loads": {loads}}}, "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": [{{"name": "rope", "EA": 2000.0, "diameter": 0.0005, {cord}
+  "nodes": [{{"type": "end", "body": "M1", "point": [0, 0, 0]}}, {node}
+            {{"type": "end", "body": "M2", "point": [0, 0, 0]}}]}}]}}}}"#
+    )
+}
+
+/// docs/model.md's "Cords" (the fix round's F1): a damped cord that comes
+/// taut one segment first over a via stops the run at the smallest step,
+/// whatever the step, and runs without its damping; a damped cord with no
+/// inner node, two segments coming taut together, and a cord whose fixed
+/// side stays at its rest length are caught and run.
+#[test]
+fn a_damped_cord_coming_taut_one_segment_first_stops_the_run() {
+    let doc = limits_doc();
+    let num = |k: &str| {
+        doc.get("solver")
+            .unwrap()
+            .get(k)
+            .unwrap()
+            .get("value")
+            .unwrap()
+            .as_f64()
+            .unwrap()
+    };
+    let floor = |step: f64| {
+        let h = step / 2f64.powf(num("halvings"));
+        format!(
+            "the step does not converge at h = {} s",
+            involve_scene::json::py_format_g(h, 3)
+        )
+    };
+    let via = r#"{"type": "via", "body": "Post", "point": [0, 0, 0.1]},"#;
+    let fixed = r#"{"name": "M1", "kind": "fixed", "position": [-0.01, 0, -0.1]}"#;
+    let free = r#"{"name": "M1", "kind": "slide", "position": [-0.01, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]}"#;
+    let damped = r#""damping": 0.004, "slack": 0.03,"#;
+    // the weight dropped on a slack cord over a via to a fixed end: the segment to the weight
+    // comes taut first, and the run stops at the step over 2^halvings, at the default step and
+    // at a tenth of it
+    let one_first = caught(fixed, via, damped, "[]");
+    for (name, scene, step) in [
+        ("model_catch_damped", one_first.clone(), num("step_default")),
+        (
+            "model_catch_damped_fine",
+            one_first.replace(
+                r#""tendons": {"#,
+                r#""tendons": {"settings": {"step": 1e-5}, "#,
+            ),
+            1e-5,
+        ),
+    ] {
+        let (code, err, _) = launch(name, &scene);
+        assert_eq!(code, Some(1), "{name}: {err}");
+        assert!(err.contains(&floor(step)), "{name}: {err}");
+    }
+    // ... and without the damping it runs
+    let r = run_scene(
+        "model_catch_undamped",
+        &caught(fixed, via, r#""slack": 0.03,"#, "[]"),
+    );
+    let most = |r: &Ran| {
+        let (_, _, t) = r.arrays.iter().find(|(n, _, _)| n == "tension").unwrap();
+        t.iter().copied().fold(0.0, f64::max)
+    };
+    assert!(most(&r) > 1.0, "caught: {}", most(&r));
+    // a damped cord with no inner node, caught: runs
+    let r = run_scene("model_catch_no_node", &caught(fixed, "", damped, "[]"));
+    assert!(most(&r) > 1.0);
+    // two equal segments sharing the slack equally come taut together: runs
+    let r = run_scene("model_catch_together", &caught(free, via, damped, "[]"));
+    assert!(most(&r) > 1.0);
+    // laid at rest to a fixed end, the weight thrown up by a load and caught again: runs (the
+    // fixed side never goes shorter than its rest length)
+    let thrown = r#"[{"body": "M2", "force": [[0, 0, 0, 0], [0.05, 0, 0, 0], [0.051, 0, 0, 10],
+                    [0.08, 0, 0, 10], [0.081, 0, 0, 0]]}]"#;
+    let r = run_scene(
+        "model_catch_thrown",
+        &caught(fixed, via, r#""damping": 0.004,"#, thrown)
+            .replace(r#""duration": 0.3"#, r#""duration": 0.6"#),
+    );
+    let (_, shape, t) = r.arrays.iter().find(|(n, _, _)| n == "tension").unwrap();
+    let w = shape[1];
+    let slack_at = (0..shape[0])
+        .position(|f| t[f * w..(f + 1) * w].iter().all(|&x| x == 0.0) && f > 0)
+        .unwrap();
+    assert!(
+        (slack_at..shape[0]).any(|f| t[f * w..(f + 1) * w].iter().all(|&x| x > 1.0)),
+        "the thrown weight is caught again"
+    );
 }
 
 /// What docs/model.md states and no other test holds, each on a small
