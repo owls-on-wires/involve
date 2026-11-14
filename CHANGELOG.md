@@ -203,6 +203,11 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   Arm", tendon.npz's `q`), where measured along its world axis the
   parent's motion would have counted as travel. The plot, the pinned
   frame's lines and the table take the same number.
+- **Friction against a chained body refused** (rung M.5; M.4b's
+  verifier's fault 2). A slide on the world whose joint entry names a
+  body in a chain as the body it slides on (`tendons.joints[].parent`)
+  is refused by name, a mu or a drag: the friction's slip was read from
+  that body's own coordinate, which leaves out its parent's motion.
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

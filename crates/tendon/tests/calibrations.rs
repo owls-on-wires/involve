@@ -836,3 +836,44 @@ fn what_a_chain_may_not_ask_for_is_refused() {
     let r = run(&Scene::parse(&ok, None).unwrap(), None, None).unwrap();
     assert!(r.error.is_none(), "{:?}", r.error);
 }
+
+/// M.4b's verifier's probe 8 (`out/next/M.4b/verify1/probe/p8_fric_parent.py`): a world slide S
+/// whose friction names Car as the body it slides on, Car a slide carried by a driven arm.  The
+/// friction row reads the relative rate from Car's own coordinate, its motion on the arm, while
+/// the arm's turn moves it too, so the slip it would read is wrong; refused by name (rung M.5),
+/// a mu or a drag.  Named against a body on the world, the same entry runs.
+const FRIC_ON_A_CHAIN: &str = r#"{"involve_scene": 3,
+ "bodies": [{"name": "Top", "kind": "fixed", "position": [0, 0.0, 0.5]},
+            {"name": "Arm", "kind": "driven", "axis": [0, 0, 1], "position": [0, 0, 0], "mass": 0.2, "com": [0.05, 0, 0],
+             "inertia": [[0.0001, 0, 0], [0, 0.0001, 0], [0, 0, 0.0001]]},
+            {"name": "Car", "kind": "slide", "parent": "Arm", "axis": [1, 0, 0], "position": [0.1, 0, 0], "mass": 0.05},
+            {"name": "S", "kind": "slide", "axis": [1, 0, 0], "position": [0.1, 0, 0.05], "mass": 0.05},
+            {"name": "Rail", "kind": "fixed", "position": [0.1, 0, 0.1]}],
+ "drives": [{"body": "Arm", "type": "velocity", "velocity": 2.0}],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.2, "output_rate": 50}, "solver": {"mode": "tendon"},
+ "tendons": {"cables": [{"name": "a", "EA": 100.0, "diameter": 0.0005, "damping": 0.0, "slack": 0.2,
+                         "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]}, {"type": "end", "body": "S", "point": [0, 0, 0]}]},
+                        {"name": "b", "EA": 100.0, "diameter": 0.0005, "damping": 0.0, "slack": 0.2,
+                         "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]}, {"type": "end", "body": "Car", "point": [0, 0, 0]}]}],
+             "joints": [{"body": "S", "parent": "Car", "mu": 0.3}], "settings": {"step": 0.0001}}}"#;
+
+#[test]
+fn a_world_slides_friction_on_a_chained_body_is_refused() {
+    let want = "slide friction on S: it slides on Car, a body in a chain";
+    for joints in [
+        r#"[{"body": "S", "parent": "Car", "mu": 0.3}]"#,
+        r#"[{"body": "S", "parent": "Car", "drag": 0.01}]"#,
+    ] {
+        let text =
+            FRIC_ON_A_CHAIN.replace(r#"[{"body": "S", "parent": "Car", "mu": 0.3}]"#, joints);
+        let sc = Scene::parse(&text, None).unwrap();
+        match run(&sc, None, None) {
+            Err(Error::Scene(m)) => assert!(m.contains(want), "{m}"),
+            other => panic!("{joints}: {:?}", other.err()),
+        }
+    }
+    // the same friction against a body on the world runs
+    let ok = FRIC_ON_A_CHAIN.replace(r#""parent": "Car", "mu""#, r#""parent": "Rail", "mu""#);
+    let r = run(&Scene::parse(&ok, None).unwrap(), None, None).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
+}

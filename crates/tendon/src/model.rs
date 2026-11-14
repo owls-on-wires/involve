@@ -611,6 +611,21 @@ impl Model {
                     Some(n) => Some(body(n)?),
                     None => None,
                 };
+                // A body on the world sliding on a body in a chain (rung M.5, M.4b's verifier's
+                // fault 2): the friction row's relative rate is the two bodies' own coordinates
+                // along the axis, and a chained body's own coordinate is its motion over its
+                // parent, not its motion in the world (its parent's turn moves it too), so the
+                // row would read a wrong slip; and its reaction carries the chain's inertia, as
+                // `chain_mu`'s reason says.  Refused by name, a drag as well as a mu: both read
+                // that rate.
+                if let Some(pi) = p.filter(|&pi| tree.parent(pi).is_some()) {
+                    return Err(Error::Scene(format!(
+                        "slide friction on {}: it slides on {}, a body in a chain \
+                         (bodies[].parent); friction against a chained body is not in this \
+                         engine",
+                        b.name, bodies[pi].name
+                    )));
+                }
                 let mu = match (j.mu, p, &j.parent) {
                     (Some(mu), _, _) => mu,
                     (None, Some(p), _) => sc.mu(&b.material, &bodies[p].material),
