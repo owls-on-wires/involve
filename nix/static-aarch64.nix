@@ -16,9 +16,12 @@
 with import <nixpkgs> {};
 let cross = pkgsCross.aarch64-multiplatform; in
 mkShell {
+  # rustup's pinned toolchain with its aarch64 std (`rustup target add
+  # aarch64-unknown-linux-gnu`, once) in place of nixpkgs' cross rustc, for
+  # the reason nix/static-x86_64.nix gives; the cross gcc, its static glibc
+  # and qemu stay nixpkgs'
   nativeBuildInputs = [
-    cross.buildPackages.rustc
-    cross.buildPackages.cargo
+    rustup
     cross.stdenv.cc
     qemu-user
     file

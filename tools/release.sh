@@ -30,10 +30,11 @@
 # /cargo), the release profile has one codegen unit, nothing reads the clock,
 # and the app's bundle and the binary's embedded copy of it are made in a
 # fixed order; so two runs of this script on one REF, in two folders, give
-# the same bytes (rung R.8 ran it twice and compared). The toolchain is
-# nixpkgs' (rustc 1.93.0, gcc, glibc 2.42) as this machine's channel pins
-# it; another channel can give other bytes, never other numbers than its
-# libm's.
+# the same bytes (rung R.8 ran it twice and compared). The compiler is
+# rustup's pinned 1.93 (rust-toolchain.toml; nix/static-x86_64.nix says why
+# nixpkgs' is not used since v1.2), the linker, gcc and the static glibc
+# nixpkgs'; another toolchain can give other bytes, never other numbers
+# than its libm's.
 #
 # What it cannot build here, and CI does (.github/workflows/ci.yml):
 # macOS arm64 (Apple's linker and SDK) and Windows x86-64 (MSVC's linker

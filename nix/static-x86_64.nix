@@ -16,7 +16,13 @@
 # Vulkan loader (crates/cli/src/gpu.rs).
 with import <nixpkgs> {};
 mkShell {
-  nativeBuildInputs = [ rustc cargo file ];
+  # rustup, not nixpkgs' rustc and cargo: this machine's channel (25.05)
+  # fell behind the pinned 1.93 (rust-toolchain.toml; CLAUDE.md), and
+  # rustup's build of that release links against nixpkgs' static glibc as
+  # the nixpkgs compiler did (M.6's record, 2026-11-13: two builds from one
+  # ref give the same bytes).  The compiler is then rustup's, not the
+  # channel's: other bytes than v1.1's release, never other numbers.
+  nativeBuildInputs = [ rustup file ];
   # libc.a, libm.a, libpthread.a for the static-pie link, given to the
   # target's link only (-L native=$GLIBC_STATIC): in buildInputs the cc
   # wrapper would hand them to the build scripts' dynamic links too
