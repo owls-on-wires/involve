@@ -71,7 +71,7 @@ attempts; verifiers send the owner's ntfy. Scratch under
 | **M.2** | The view and camera (item 2 in part, item 4 in part): events placed in 3-D, orthographic, a ruler, the selected body marked in 3-D, picking and zoom faults | Each criterion of *M.2* below **Passed 2026-11-13** (the record's "M.2 built" entry; gate time in `tests/runtimes.csv`), built 9d3c5ccb: `ui/src/eventmark.ts` (12 vitest tests), `ruler.ts` (9), `grid.ts`, `viewmemory.ts`, and `keys.ts`, `pick.ts`, `camera.ts`, `settings.ts`, `framing.ts` grown (`view.test.ts`), 322 vitest tests in all; `e2e/view.spec.ts` 6 tests (every event of the shipped faults run marked where its `events.csv` row says; orthographic kept by Reset and the standard views; the ruler on the relay to under 1e-6 m and 1e-6 deg against `scene.json`; the chosen body boxed and Escape; the drum chosen from its turn; "+" 0.9 to 1e-9; the Up warning; markers at 4 px or more; round grid squares in mm, in and m; a reload keeping hidden bodies, the projection and the camera to 1e-9 m); the ruler joined the no-shift test; 148 e2e green (142 before); gate 1,964 s at 9d3c5ccb (its first, 2,861 s, failed two e2e on faults fixed before the commit), goldens and the 150 frozen responses unchanged |
 | **M.3** | Playback, comparison and export (item 2's rest, item 4's rest): loop, two times side by side, image out, table out; the wording and number faults | Each criterion of *M.3* below **Passed 2026-11-13** (the record's "M.3 built", its gate, and "M.3 verified" entries; gate time in `tests/runtimes.csv`), built 3c275238 by a session interrupted before its gate; the gate run by the main session at 4cc463ea (three rulings on the way: every cited hash remapped after the history's rewrite, the instruction baselines moved with the toolchain, `tree.test.ts`'s bound made relative); verified at a76c99fb, pass with five lesser faults (three fixed in the next commit, two to M.4): `ui/src/compare.ts`, `export.ts`, `compose.ts` pure (`m3.test.ts` 20 tests), 345 vitest tests in all at the gate (350 with the wheel's five after it); `e2e/export.spec.ts` 9 tests (the loop, the ghost at the file's frame-0 poses, both values and the difference against the files, the PNG's size and pixels at 1x and 2x with and without the panels, the CSV read back number for number in N, mm, s and in lbf, in, ms, the capstan's front coil, the 404 page, the grouped tree); the no-shift test grown by the Export section, a picture, the loop and the pin; 157 e2e green (148 before); the VS Code webview in light and dark; involve-examples 88 passed; gate 3,589 s at 4cc463ea under load 11-40 (the verifier's 3,334 s at a76c99fb under 38-40), goldens and the 150 frozen responses unchanged. M.2, never verified before, verified in the same pass: every criterion holds, no new fault |
 | **M.4a** | The data (item 3's rest, item 7): the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, F-1's absent quantities listed, the flaky timings, decimation time; `involve limits --json` | Each criterion of *M.4a* below **Passed 2026-11-13** (the record's "M.4a built" and "M.4a verified" entries; gate time in `tests/runtimes.csv`), built a4502c40 (seven commits, two by sub-builders), verified at b7aa97d2: pass with four lesser faults, each placed in M.4b (the floor's reach counting the positions' precision, the floor line's words, seven enforced constants missing from `limits`, 17-digit values in its text); `crates/tendon`'s floor acceptance with its calibration, `rope.ts`'s straight unwrapped wrap and stated lengths (`rope.spec.ts` 15 tests, every cord-frame within 0.1 %), `/api/events?cords=1`, the Absent list held by `absent.rs`, the vendored tiny_http's last-descriptor patch and `resources.rs` at 24 and 25 spare, the decimation's two cuts (-67 % of the drum's instructions, 138 responses byte-identical by the verifier's own digests), `crates/cli/src/limits.rs` with `docs/limits.md`, 207 keys, 7 tests; 356 vitest, 161 e2e; gate 1,732 s at a4502c40 under load 2-13 (the verifier's 2,318 s under 7-32), goldens and the 150 frozen responses unchanged |
-| **M.4b** | The model (item 3): serial joints, the first solver change since v1, with its calibration and example | Each criterion of *M.4b* below |
+| **M.4b** | The model (item 3): serial joints, the first solver change since v1, with its calibration and example | Each criterion of *M.4b* below **Passed 2026-11-13** (the record's "M.4b built" and "M.4b verified" entries; gate time in `tests/runtimes.csv`), built a06cde4f (twelve commits: M.4a's four lesser items first, then the format's `parent` with the CHAIN bound of 16, `involve_geom::chain` and the tendon mode's chain rows, the two-link calibration in `crates/tendon/tests/calibrations.rs`, the elbow example, `/api/run?chain=1` and the viewer's parent, the design check on a carried stop), verified at a4509f9f: pass with four lesser faults (to M.5's first item); the verifier's own Lagrangian integrations of two- and three-link pendulums, a bead on a carried slide and a spinning arm agree with the solver to first order in h, 816 of 816 existing scenes written byte for byte by the old and new writers, 297 reference scenes packed identically; 363 vitest, 164 e2e; gate 1,788 s at a06cde4f (the verifier's 2,041 s), goldens and the 150 frozen responses unchanged; the size baseline moved (the ruling, amended to a 2 % margin) |
 | **M.5** | Examples and docs (item 5), and a fresh audit of the whole on the examples (N.5's coverage table repeated), its broken and blocking findings fixed | Each criterion of *M.5* below |
 | **M.6** | The closing walk-through (as v1.1's), version 1.2.0 | A stranger's walk with nothing the owner would not accept; then the tag |
 
@@ -253,6 +253,26 @@ Then a fresh audit: one agent repeats N.5's coverage table (v1.1's
 GOAL.md at b17982bb, section N.5) on the result, a second checks it;
 every finding of severity broken or blocks a task is fixed in this rung
 with its test; lesser findings go to M.6's walk-through list.
+
+First, M.4b's verifier's lesser items (its report, 2026-11-13; the
+viewer, the model's refusals and the design check are small here):
+the Bodies row's parent name cut off at 1400 px (`main.ts`'s
+`component-kind` row width; an e2e reads it whole); a world body's
+friction naming a chained body as the body it slides on is refused by
+name (`model.rs`'s `chain_mu` checks the named body's chain too, as
+the record's own reasoning requires; a test with the verifier's
+`p8_fric_parent` scene); the design stroke's sub-steps take a chained
+body's summed turn up its chain, not the largest single hinge's
+(`design/src/stroke.rs:219-224`; a test at depth 5 with every link
+turning the same way); the record's "a little slower" given its number
+(42-46 % more Newton iterations on a fast large swing, within 1.3 % on
+the calibrations and the example). The verifier's observations go to
+the record's Open: a fixed parent takes Kane's rows rather than the
+world's (consistent, first order, 30 % more numerical dissipation over
+1 s); the elbow example driven to its singular poses stops on
+slack-cord node rows (a class older than M.4b; the elbow cord's "down"
+case not excluded as the chain's); an integer bound's refusal prints
+"17.0"; the mu refusal's last words are clipped.
 
 ### M.6 - the closing walk-through
 
@@ -1767,4 +1787,50 @@ owner's place): the size baseline moves to this binary, dated today,
 with v1.0's kept beside it as `measured_v1`; the margin stays 10 %,
 since the budget guards growth nobody asked for, not a feature the goal
 names. The owner may overrule (a smaller chain, or a wider margin).
+
+### 2026-11-13 - M.4b verified: pass, four lesser faults; the size ruling amended
+
+The independent verifier (Opus; brief `out/next/M.4b/verify-brief.md`,
+report `out/next/M.4b/verify1/report.md`, probes beside it) re-ran the
+whole gate on a4509f9f (part A 2,041 s under load 11-23, every step rc
+0: the full tier 458 s with 331 tests, goldens and the 150 responses
+ok, budgets, vitest 363, e2e 164 in 24 min; part B 82 s; four fuzz
+targets, no crash; deny and audit clean) and checked the chain
+independently: Lagrangian integrations (scipy DOP853) of two- and
+three-link pendulums, a bead on a slide carried by a free hinge, a
+bead and a pendulum on a driven spinning arm, a stop on a last link, a
+tip mass carried by a pendulum, each agreeing with the solver to first
+order in h (4.3e-3 rad at h = 1e-4, 4.3e-4 at 1e-5) or to the hand
+equilibrium (a ledge force 1.22625 N to 3e-10); the calibration's
+closed forms re-derived by virtual work and in world-angle coordinates
+(the same modes); the old and new scene writers run on 826 scenes (816
+byte-identical, the rest the new fixtures the old reader refuses) and
+both binaries packing all 297 reference scenes identically; the
+refusals (cycles of two and three, an absent parent, itself, depth 17,
+a mu on a chained body) and the acceptances (depth 16, null, a drag);
+`chain=1` against a live server; the design check's fixtures with and
+without their parent. Each step a quasi-Newton step on the exact
+residual: iterations within 1.3 % of an exact-Jacobian build on the
+calibrations and the example, 42-46 % more on a fast large swing.
+**Verdict: M.4b passes.** Four lesser faults, placed in M.5's first
+item (above): the Bodies row's parent name cut off at 1400 px; a world
+body's friction may name a chained body (accepted, should be refused);
+the design stroke's sub-steps ignore a chain's summed turn; the
+record's "a little slower" without its number. Observations to Open: a
+fixed parent takes Kane's rows (first order, consistent); the elbow
+driven to its singular poses stops on slack-cord node rows (older
+class); "found 17.0"; a clipped refusal.
+
+**The size ruling, amended.** The verifier measured the chain's cost
+against the commit before it: 45,400 B (0.8 % of v1.0), with the other
+562 KB over v1.0 the viewer's growth from v1.1 through M.4a; and judged
+a 10 % margin on the moved baseline (630 KB of room, 14 times the
+chain) looser than the guard is for. The main session agrees: the
+baseline stays moved to M.4b's binary (each rung's growth was its own
+feature, recorded; v1.0's size is kept beside it), and the margin is
+2 % (126 KB) so the room above the baseline stays small; the budgets
+file's comment now says where the 607 KB came from. The verifier asks
+that the ruling be put to the owner rather than left standing by
+default, and it is: the owner may keep v1.0's baseline with an 11.5 %
+margin instead, or set the margin otherwise.
 
