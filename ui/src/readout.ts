@@ -370,6 +370,10 @@ export interface Readout {
   coordinate: number | null;
   speed: number | null;
   drive: number | null;
+  /** Whether its drive line reads a drive: false for "drive: none
+   *  (nothing drives it)", whose pinned comparison is left out (M.6, walk
+   *  2's finding 7: "drive: 0 N now, 0 N pinned" under "drive: none"). */
+  driven: boolean;
   stops: { name: string; force: number }[];
 }
 
@@ -432,7 +436,7 @@ export function readout(
     // loading (N.6's second pass: "travel from frame 0: -" and "speed: -
     // (no neighbouring frame loaded)" read as if something were coming)
     lines.push(`${lin ? "travel" : "angle"}, speed and forces: none in a scene alone (open its run to see them)`);
-    return { title, lines, coordinate: null, speed: null, drive: null, stops: [] };
+    return { title, lines, coordinate: null, speed: null, drive: null, driven: false, stops: [] };
   } else {
     // a chained body's coordinate is its own on its parent (rung M.4b): a slide's from the scene
     // pose, as tendon.npz's `q` (bodyCoordinate), a hinge's the joint's angle
@@ -441,6 +445,7 @@ export function readout(
     lines.push(`speed: ${s === null ? "- (no neighbouring frame loaded)" : `${fmtNumber(still ? 0 : q(s, scales.speed), b.kind)} ${unit}/s`}`);
   }
   let drive: number | null = null;
+  let driven = false;
   const stops = forces?.stops ?? [];
   if (forces === null) {
     if (hasJoint(b.kind)) lines.push(`drive and stop forces: ${why}`);
@@ -448,9 +453,10 @@ export function readout(
     if (forces.drive !== null) {
       drive = forces.drive;
       const shown = q(drive, scales.drive);
-      lines.push(forces.driven || shown !== 0 ? `drive: ${fmtDrive(b.kind, shown)}` : "drive: none (nothing drives it)");
+      driven = forces.driven || shown !== 0;
+      lines.push(driven ? `drive: ${fmtDrive(b.kind, shown)}` : "drive: none (nothing drives it)");
     }
     for (const st of stops) lines.push(`stop ${st.name}: ${formatNewtons(q(st.force, scales.force))}`);
   }
-  return { title, lines, coordinate: c, speed: s, drive, stops };
+  return { title, lines, coordinate: c, speed: s, drive, driven, stops };
 }

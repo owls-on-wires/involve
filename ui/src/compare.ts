@@ -44,7 +44,9 @@ export function compareLines(b: JointBody, now: Readout, pinned: Readout, at: st
   const num = (v: number): string => `${fmtNumber(v, b.kind)} ${unit}`;
   if (now.coordinate !== null || pinned.coordinate !== null) lines.push(`${isLinear(b.kind) ? "travel" : "angle"}: ${both(now.coordinate, pinned.coordinate, num, scales.coordinate)}`);
   if (now.speed !== null || pinned.speed !== null) lines.push(`speed: ${both(now.speed, pinned.speed, (v) => `${num(v)}/s`, scales.speed)}`);
-  if (now.drive !== null || pinned.drive !== null) lines.push(`drive: ${both(now.drive, pinned.drive, (v) => fmtDrive(b.kind, v), scales.drive)}`);
+  // no drive compared for a body nothing drives at either frame: its own
+  // line says "none" (M.6, walk 2's finding 7)
+  if ((now.drive !== null || pinned.drive !== null) && (now.driven || pinned.driven)) lines.push(`drive: ${both(now.drive, pinned.drive, (v) => fmtDrive(b.kind, v), scales.drive)}`);
   for (const s of now.stops) {
     const p = pinned.stops.find((x) => x.name === s.name);
     lines.push(`stop ${s.name}: ${both(s.force, p?.force ?? null, formatNewtons, scales.force)}`);
