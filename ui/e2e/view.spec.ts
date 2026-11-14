@@ -829,6 +829,29 @@ test("10: a body at opacity 0 is not picked; the body behind it is", async ({ br
     const chosen = await p.ev<number | null>("window.__involve.marks().selected");
     expect(chosen, "a click there chooses the body behind").toBe(at0[k]);
     expect(chosen).not.toBe(plate);
+    // the ruler snaps to what is drawn too (the audit's check, C-1: with the
+    // plate at 0 it measured the plate's unseen surface, "37.08 mm" between
+    // two points in empty space): every point where the plate was in front
+    // of nothing gives the ruler no surface of the plate
+    await showView(p.page, "controls");
+    await p.page.click("#rulerDistance");
+    const empty = at0.map((b, j) => (at1[j] === plate && b === null ? j : -1)).filter((j) => j >= 0);
+    expect(empty.length, "points where only the plate was").toBeGreaterThan(10);
+    let onPlate = 0;
+    for (const j of empty.filter((_, n) => n % Math.ceil(empty.length / 40) === 0)) {
+      const q = await p.ev<{ x: number; y: number }>(`(() => {
+        const r = document.querySelector("#view canvas").getBoundingClientRect();
+        const cols = Math.ceil((r.right - r.left - 6) / 12);
+        return { x: r.left + 6 + 12 * (${j} % cols), y: r.top + 6 + 12 * Math.floor(${j} / cols) };
+      })()`);
+      await p.page.mouse.click(q.x, q.y);
+      const pts = (await p.ev<any>("window.__involve.ruler()")).points;
+      if (pts.some((x: any) => x.kind === "surface" && x.body === plate)) onPlate++;
+      if (pts.length) await p.page.click("#rulerClear");
+    }
+    expect(onPlate, "the ruler on the unseen plate's surface").toBe(0);
+    await p.page.click("#rulerDistance");
+    await showView(p.page, "bodies");
     // at any opacity above 0 it is drawn, and picked
     await slider.fill("0.05");
     await p.frames();

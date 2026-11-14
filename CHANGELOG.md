@@ -235,7 +235,9 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   drawn when another run is opened is freed (A-3: one geometry leaked
   a run). The track's event marks lie beside its slider, not inside it
   (A-5: buttons nested in a slider, a serious accessibility finding the
-  axe pass now meets on a run with events).
+  axe pass now meets on a run with events). The ruler snaps only to
+  what is drawn (C-1, the audit's check: with a body at opacity 0 it
+  measured that body's unseen surface).
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 
