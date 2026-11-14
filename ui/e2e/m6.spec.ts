@@ -33,6 +33,9 @@
 // walk 3's 3. The shipped faults run's six events drew four marks; the
 //    two at 0 ms (and at 50 ms) shared one place and only the top one took
 //    the click.  One mark names both and chooses each in turn.
+// walk 3's 5. The events' list and line, the pinned frame's heading and
+//    the track's value wrote times their own way ("70.0 ms", "t = 0.000
+//    s"): as the clock writes them.
 //
 // Screenshots go to out/e2e/m6/ and are looked at.
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
@@ -425,6 +428,55 @@ test("walk 3, 2: a scene the server refuses is greyed in the tree with its reaso
     await p.settled();
     expect(await p.text("#runErrorTitle")).toBe("This run cannot be shown");
     expect(p.errors.filter((e) => !/\b(404|422)\b/.test(e))).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("walk 3, 3 and 5: events at one time share a mark that chooses each in turn; times as the clock writes them", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open("shipfaults");
+    await p.page.waitForFunction("window.__involve.state().events === 6");
+    const marks = await p.ev<any[]>("[...document.querySelectorAll('#eventMarks > button')].map((m) => ({ title: m.title, events: m.dataset.events, left: m.style.left, label: m.getAttribute('aria-label') }))");
+    console.log(`walk 3, 3: ${marks.map((m) => `[${m.events}] at ${m.left}`).join(", ")}`);
+    expect(marks.map((m) => m.events)).toEqual(["0 1", "2", "3 4", "5"]);
+    expect(new Set(marks.map((m) => m.left)).size, "one mark a place").toBe(4);
+    const first = marks[0];
+    expect(first.title).toMatch(/^2 events at this time/);
+    expect(first.title).toContain("joint_past_stop");
+    expect(first.title).toContain("route_through_body");
+    expect(first.label).not.toContain("\n");
+    // a click chooses each of the shared mark's events in turn
+    const note = (): Promise<string> => p.text("#eventNote");
+    const mark = p.page.locator('#eventMarks > button[data-events="0 1"]');
+    for (const want of ["joint_past_stop", "route_through_body", "joint_past_stop"]) {
+      await mark.click();
+      await p.page.waitForFunction(`(document.getElementById('eventNote').textContent || '').includes(${JSON.stringify(want)})`);
+      expect(await note()).toMatch(new RegExp(`^event: 0 ms  ${want}`));
+    }
+    await p.shot("walk3_3_shared_mark");
+    // finding 5: the events' rows, the line and the track's value as the clock
+    const rows = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item b')].map((e) => e.textContent)");
+    expect(rows).toEqual(["0 ms", "0 ms", "10 ms", "50 ms", "50 ms", "140 ms"]);
+    await p.page.locator('#eventMarks > button[data-events="2"]').click();
+    await p.page.waitForFunction("(document.getElementById('eventNote').textContent || '').startsWith('event: 10 ms  cable_overload')");
+    const clock = await p.text("#clock");
+    expect(clock.replace(/[\u2007\u2008]/g, "")).toMatch(/^t = 10 ms \//);
+    expect(await p.ev<string>("document.getElementById('track').getAttribute('aria-valuetext')")).toMatch(/, t = 10 ms$/);
+    // the pinned frame's heading: pinned at 10 ms, read at the end
+    await p.page.click("#pin");
+    const n = (await p.state()).frames ?? 0;
+    await p.page.focus("#track");
+    await p.page.keyboard.press("End");
+    await p.page.waitForFunction("(() => { const s = window.__involve.state(); return s.frame > 2 && s.frame === s.want; })()");
+    const names = await p.ev<string[]>("[...document.querySelectorAll('#bodyList .component-name')].map((e) => e.firstChild.textContent.trim())");
+    await p.ev(`window.__involve.select(${names.indexOf("B")})`);
+    const shown: string = (await p.ev<any>("window.__involve.readout()")).shown;
+    console.log(`walk 3, 5: ${shown} (${n} frames)`);
+    expect(shown).toContain("pinned frame 2, t = 10 ms");
+    expect(shown).not.toMatch(/\d\.\d*0 m?s\b/);
+    expect(p.errors).toEqual([]);
   } finally {
     await p.close();
   }

@@ -6,6 +6,7 @@ import type { RunListing } from "./api";
 import { markGroups, markTitle, nextOfMark } from "./events";
 import { errorHint, errorTitle, shownAs } from "./info";
 import { buildTree, leafMeta, leafTitle, locate } from "./tree";
+import { STANDARD_UNITS, clockTime, playheadTime } from "./units";
 
 describe("a scene the server refuses is greyed and called a scene (finding 2)", () => {
   // the server's listing of the stranger's typo3.json (crates/viewer/tests/listing.rs)
@@ -66,5 +67,20 @@ describe("events at one time share one mark that chooses each in turn (finding 3
     expect(markTitle(["0 ms  joint_past_stop  B"])).toBe("0 ms  joint_past_stop  B");
     const t = markTitle(["0 ms  joint_past_stop  B", "0 ms  route_through_body  through/Wall"]);
     expect(t.split("\n")).toEqual(["2 events at this time (a click chooses the next):", "0 ms  joint_past_stop  B", "0 ms  route_through_body  through/Wall"]);
+  });
+});
+
+describe("every time is written as the clock writes it (finding 5)", () => {
+  const u = { ...STANDARD_UNITS };
+  it("the walk's own scene: 70 ms, as the clock, not 70.0 ms", () => {
+    // mine/scene.json: 0.5 s at 400 frames a second
+    expect(playheadTime(0.07, 0.5, u, 0.0025)).toBe("70 ms");
+    expect(clockTime(0.07, 0.5, u, 0.0025).replace(/[  ]+$/, "")).toBe("70 ms");
+  });
+  it("the pinned frame's heading and the track's value at frame 0: 0 s", () => {
+    // the counterweight: 5.4 s at 100 frames a second
+    expect(playheadTime(0, 5.4, u, 0.01)).toBe("0 s");
+    expect(playheadTime(1, 5.4, u, 0.01)).toBe("1 s");
+    expect(playheadTime(1.55, 3.09, u, 0.01)).toBe("1.55 s");
   });
 });

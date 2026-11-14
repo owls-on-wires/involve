@@ -28,7 +28,7 @@ import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
 import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, upWarning, type SettingId, type Settings, type Store } from "./settings";
 import { undrawnNote } from "./rope";
-import { clockTime, fmtLength, fmtLengthNumber, fmtTime as unitsTime, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
+import { clockTime, fmtLength, fmtLengthNumber, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
 import { eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowValues } from "./events";
 import { PALETTES } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
@@ -676,10 +676,14 @@ function syncEventMark(m: EventMark | null): void {
 // ---- time formatting ---------------------------------------------------
 
 /** Seconds, or milliseconds for a run shorter than a second (most are);
- *  the settings' time unit and digits (units.ts). */
+ *  the settings' time unit and digits (units.ts).  Written as the clock
+ *  writes it, unpadded (units.ts, playheadTime): the
+ *  events' list and line, the pinned frame's heading and the track's aria
+ *  value (rung M.6, the stranger's walk 3, finding 5: they read "70.0 ms"
+ *  and "t = 0.000 s" beside the clock's "70 ms" and "t = 0 s"). */
 function fmtTime(t: number): string {
   const ax = S.axis;
-  return unitsTime(t, ax ? ax.t1 - ax.t0 : 0, units(), S.timeStep);
+  return playheadTime(t, ax ? ax.t1 - ax.t0 : 0, units(), S.timeStep);
 }
 
 // ---- loading a run -------------------------------------------------------
