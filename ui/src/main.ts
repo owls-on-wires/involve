@@ -36,7 +36,7 @@ import { FrameStore } from "./frames";
 import { SPEEDS, TimeAxis, defaultSpeed, endAction, eventTolerance } from "./playback";
 import { planGlyphs } from "./glyphs";
 import { NO_LOAD_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
-import { canCarry, clampOffset, defaultReference, describe, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
+import { canCarry, clampOffset, defaultReference, describe, offsetValueText, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { axisSum, bodyCoordinate, bodyForces, coordinateMagnitude, forcesWhy, kindWords, rateFloor, readout, solverRate, speedAt, type JointBody, type Readout, type ReadoutScales } from "./readout";
 import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type Quantity, type RunScale } from "./plot";
@@ -2300,6 +2300,9 @@ function syncSection(): void {
     slider.disabled = false;
   } else slider.disabled = true;
   slider.value = String(s.offset * 1000);
+  // spoken as the box writes it (section.ts offsetValueText; walk 4's
+  // finding 5: the raw step "2e-15" was the slider's value)
+  slider.setAttribute("aria-valuetext", offsetValueText(s.offset, units()));
   // the exact offset in the settings' length unit (mm by default)
   const box = $<HTMLInputElement>("clipOffsetMm");
   if (document.activeElement !== box) box.value = fmtLengthNumber(s.offset);

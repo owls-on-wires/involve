@@ -49,7 +49,7 @@
 // Plain numbers only (no three.js), so it is unit tested (section.test.ts);
 // viewer.ts applies the plane, main.ts wires the controls.
 
-import { STANDARD_UNITS, fmtLength, fmtLengthNumber } from "./units";
+import { STANDARD_UNITS, fmtLength, fmtLengthNumber, type Units } from "./units";
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number]; // x y z w
 
@@ -430,4 +430,16 @@ export function fmtMm(m: number): string {
 
 function fmtNumber(v: number): string {
   return Number.isInteger(v) ? String(v) : v.toFixed(1);
+}
+
+/** The "move" slider's value in words, for its `aria-valuetext` (rung M.6,
+ *  the stranger's walk 4, finding 5: the slider said "2e-15").  The slider
+ *  moves in steps of its range over OFFSET_STEPS, from the range's low end,
+ *  so an offset of 0 is a step's rounding off zero when the range is not
+ *  even about it, and the browser spoke that raw value.  Written as the
+ *  offset's box writes it, in the settings' length unit, with the unit; a
+ *  value that rounds to zero is written without a sign. */
+export function offsetValueText(m: number, u: Units): string {
+  const n = fmtLengthNumber(m, u);
+  return `${/^-0(\.0*)?$/.test(n) ? n.slice(1) : n} ${u.length}`;
 }
