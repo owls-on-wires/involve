@@ -1,0 +1,53 @@
+{
+  "involve_scene": 3,
+  "mesh_deflection": 1e-6,
+  "bodies": [
+    {"name": "Sheave", "kind": "fixed"},
+    {"name": "Car", "kind": "slide", "mesh": "car.stl", "position": [-0.02, 0, -0.3],
+     "axis": [0, 0, -1], "mass": 1.5,
+     "guides": [
+       {"kind": "face", "name": "bottom", "point": [0, 0, -0.04],
+        "normal": [0, 0, -1], "u": [1, 0, 0],
+        "u0": -0.015, "u1": 0.015, "v0": -0.015, "v1": 0.015}
+     ]},
+    {"name": "Counterweight", "kind": "slide", "mesh": "counterweight.stl",
+     "position": [0.02, 0, -0.3], "axis": [0, 0, 1], "mass": 1.2,
+     "guides": [
+       {"kind": "face", "name": "top", "point": [0, 0.01, 0.04],
+        "normal": [0, 0, 1], "u": [1, 0, 0],
+        "u0": -0.015, "u1": 0.015, "v0": -0.005, "v1": 0.005}
+     ]},
+    {"name": "Buffer", "kind": "fixed", "mesh": "buffer.stl", "position": [-0.02, 0, -0.39],
+     "guides": [
+       {"kind": "face", "name": "top", "point": [0, 0, 0],
+        "normal": [0, 0, 1], "u": [1, 0, 0],
+        "u0": -0.015, "u1": 0.015, "v0": -0.015, "v1": 0.015}
+     ]},
+    {"name": "Bracket", "kind": "fixed", "mesh": "bracket.stl", "position": [0.02, 0.01, -0.17],
+     "guides": [
+       {"kind": "face", "name": "under", "point": [0, 0, 0],
+        "normal": [0, 0, -1], "u": [1, 0, 0],
+        "u0": -0.015, "u1": 0.015, "v0": -0.005, "v1": 0.005}
+     ]}
+  ],
+  "scenario": {
+    "duration": 3.0, "output_rate": 100,
+    "stops": [
+      {"body_a": "Buffer", "face_a": "top", "body_b": "Car", "face_b": "bottom"},
+      {"body_a": "Bracket", "face_a": "under", "body_b": "Counterweight", "face_b": "top"}
+    ]
+  },
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "cord", "EA": 4000, "diameter": 0.002, "damping": 0.004,
+       "pretension": 13.08,
+       "nodes": [
+         {"type": "end", "body": "Car", "point": [0, 0, 0.04]},
+         {"type": "wrap", "body": "Sheave", "point": [0, 0, 0],
+          "axis": [0, 1, 0], "radius": 0.02},
+         {"type": "end", "body": "Counterweight", "point": [0, 0, 0.04]}
+       ]}
+    ]
+  }
+}

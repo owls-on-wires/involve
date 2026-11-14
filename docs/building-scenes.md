@@ -5,8 +5,9 @@ mesh, a guide and the design check. Each step is a complete scene in
 `examples/` (this folder's `examples/<n>-<name>/scene.json`) that you
 can check, run and look at, with the numbers its run gives and how to
 predict them by hand. Then recipes for the mechanisms makers ask for,
-how to read a scene and its run back, and the questions that take a
-sketch to a scene's fields.
+one of them (a counterweight) a whole example of its own, how to read a
+scene and its run back, and the questions that take a sketch to a
+scene's fields.
 
 `scene-format.md` lists every field; `model.md` says what each does when
 the scene runs. This page applies them: where it says why a number comes
@@ -85,8 +86,10 @@ cannot swing, which is what a weight on a plumb cord does); its `mass`.
 One cord from an `end` on the hook to an `end` on the weight, each
 `point` at its body's origin. `EA` is the cord's stiffness (N: the
 tension it would carry at a strain of 1); `damping` (s) lets it settle.
-Leave `damping` out of a cord that will go slack over a pulley and be
-caught again: step 2 shows what it does there.
+Leave `damping` out of a cord laid with `slack` that will catch a load
+over a pulley: step 2 shows what it does there. A cord laid at its
+working tension keeps it, even where it goes slack for a moment (the
+counterweight recipe).
 
 `examples/1-hang/scene.json`:
 
@@ -234,12 +237,15 @@ the cord comes taut on one side of the pulley first, and with its
 `damping` the run stops there: `involve run` exits 1 with "the step
 does not converge at h = 3.91e-07 s". With the same `slack` and no
 `damping`, the cord catches the pair and the run goes to its end, exit
-0. A damped cord over a `via` or a `wrap` that comes taut one segment
-first stops the run, at any step (`model.md`, "Cords", says when and
-what was tried). So a cord that goes slack over a pulley and is caught
-again (a counterweight on its buffer, a dropped load, a winch taking up
-slack) has no `damping`; the step's own damping settles it, more
-slowly. A cord that stays taut, as in every step here, may have it.
+0. A cord laid with `slack` that catches a falling load over a `via` or
+a `wrap` with `damping` stops the run nearly always, at any step
+(`model.md`, "Cords", says when and what was tried), so a cord laid
+slack takes no `damping`; the step's own damping settles it, more
+slowly. A cord laid at its working tension that goes slack for a moment
+while one end is held (a counterweight landing on its buffer) mostly
+runs with its `damping` and settles in a second; without it, it rings
+for seconds (the counterweight recipe shows both). A cord that stays
+taut, as in every other step here, may have it.
 
 ## Step 3: a cord over a post (the capstan law)
 
@@ -814,12 +820,9 @@ not because you need them.
   fixed sheave (step 2's pulley, step 3's two weights), with stops
   (step 4) for the end of travel. The pair accelerates at g (Mc - Mw) /
   (Mc + Mw), and at rest on a stop the stop carries the weights'
-  difference. When the car lands on its buffer the counterweight runs
-  on and the cord goes slack, and it is caught again as the
-  counterweight falls back: give that cord no `damping` (step 2's slack
-  cord shows why; `model.md`, "Cords"), or the run can stop there with
-  "the step does not converge". `involve-examples`' counterweight adds a
-  buffer, two top stops and a push from below.
+  difference. "A counterweight, whole" below builds one with a buffer
+  and a top stop (`examples/9-counterweight/`). `involve-examples`'
+  counterweight adds two top stops and a push from below.
 - **A winch.** Step 5's drum, turned by step 4's `motor` instead of a
   table: the drum is then a `hinge` with an `inertia` (a motor does not
   give the motion, so the drum needs something to move), and a
@@ -840,6 +843,132 @@ not because you need them.
   by r times the joint's turn. `involve-examples`' arm is one hinge swung
   by two cords pulling against each other from two drums, and its elbow
   is a two-link arm whose elbow cord runs over both joints' pulleys.
+
+### A counterweight, whole
+
+The sketch: a 1.5 kg car and a 1.2 kg counterweight on parallel
+vertical slides, one cord from the car's top up over a sheave 20 mm in
+radius (to the cord's centre) and down to the counterweight's top. The
+car starts 50 mm above a buffer; a bracket 90 mm above the
+counterweight's top is its top stop. Where does it come to rest, and
+what do the cord and the stops carry?
+
+The fields: the sheave is a `fixed` body with a `wrap` about (0, 1, 0),
+the car's slide 0.02 m to its -x side and the counterweight's 0.02 m to
+its +x side, so the cord hangs straight on both sides and turns about
++y from the car over the top to the counterweight. The car's `axis` is
+down (its `q` is how far it has dropped), the counterweight's up. Each
+stop is two `face` guides (step 4): face a, the plane, on the fixed part
+(the buffer's top, the bracket's underside), and face b, a point, on the
+moving one (the middle of the car's underside, a point on the
+counterweight's top) (`model.md`, "Stops"). The bracket sits beside the
+cord's line, at y = 0.01, not on it: over the counterweight at y = 0
+the cord would run up through it and the run would report
+`route_through_body`, so face b's point is on that side of the
+counterweight's top, (0, 0.01, 0.04). The four meshes are boxes, made by
+`examples/9-counterweight/make_meshes.py`.
+
+The cord is laid at the tension it carries while the pair moves, 2 Mc
+Mw g / (Mc + Mw) = 2 x 1.5 x 1.2 x 9.81 / 2.7 = 13.08 N, so the motion
+starts at once, and it keeps its `damping`. When the car lands, the
+counterweight runs on and its side of the cord goes slack; the cord
+catches it again as it falls back. A damped cord caught over a wrap can
+stop the run (`model.md`, "Cords"); laid at its working tension, with
+the car seated on its buffer holding its side, it mostly runs, and this
+one does.
+
+`examples/9-counterweight/scene.json`:
+
+```json
+{
+  "involve_scene": 3,
+  "mesh_deflection": 1e-6,
+  "bodies": [
+    {"name": "Sheave", "kind": "fixed"},
+    {"name": "Car", "kind": "slide", "mesh": "car.stl", "position": [-0.02, 0, -0.3],
+     "axis": [0, 0, -1], "mass": 1.5,
+     "guides": [
+       {"kind": "face", "name": "bottom", "point": [0, 0, -0.04],
+        "normal": [0, 0, -1], "u": [1, 0, 0],
+        "u0": -0.015, "u1": 0.015, "v0": -0.015, "v1": 0.015}
+     ]},
+    {"name": "Counterweight", "kind": "slide", "mesh": "counterweight.stl",
+     "position": [0.02, 0, -0.3], "axis": [0, 0, 1], "mass": 1.2,
+     "guides": [
+       {"kind": "face", "name": "top", "point": [0, 0.01, 0.04],
+        "normal": [0, 0, 1], "u": [1, 0, 0],
+        "u0": -0.015, "u1": 0.015, "v0": -0.005, "v1": 0.005}
+     ]},
+    {"name": "Buffer", "kind": "fixed", "mesh": "buffer.stl", "position": [-0.02, 0, -0.39],
+     "guides": [
+       {"kind": "face", "name": "top", "point": [0, 0, 0],
+        "normal": [0, 0, 1], "u": [1, 0, 0],
+        "u0": -0.015, "u1": 0.015, "v0": -0.015, "v1": 0.015}
+     ]},
+    {"name": "Bracket", "kind": "fixed", "mesh": "bracket.stl", "position": [0.02, 0.01, -0.17],
+     "guides": [
+       {"kind": "face", "name": "under", "point": [0, 0, 0],
+        "normal": [0, 0, -1], "u": [1, 0, 0],
+        "u0": -0.015, "u1": 0.015, "v0": -0.005, "v1": 0.005}
+     ]}
+  ],
+  "scenario": {
+    "duration": 3.0, "output_rate": 100,
+    "stops": [
+      {"body_a": "Buffer", "face_a": "top", "body_b": "Car", "face_b": "bottom"},
+      {"body_a": "Bracket", "face_a": "under", "body_b": "Counterweight", "face_b": "top"}
+    ]
+  },
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "cord", "EA": 4000, "diameter": 0.002, "damping": 0.004,
+       "pretension": 13.08,
+       "nodes": [
+         {"type": "end", "body": "Car", "point": [0, 0, 0.04]},
+         {"type": "wrap", "body": "Sheave", "point": [0, 0, 0],
+          "axis": [0, 1, 0], "radius": 0.02},
+         {"type": "end", "body": "Counterweight", "point": [0, 0, 0.04]}
+       ]}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/9-counterweight/scene.json
+involve run docs/examples/9-counterweight/scene.json --out counterweight-run
+```
+
+The pair accelerates at a = g (Mc - Mw) / (Mc + Mw) = 9.81 x 0.3 / 2.7
+= 1.09 m/s^2, so the car lands after sqrt(2 x 0.05 / a) = 0.3029 s,
+moving at a t = 0.3302 m/s.
+
+- At 0.3 s, just before it lands, the car has dropped a t^2 / 2 =
+  0.04905 m, within 0.00005 m (`q[Car]@t=0.3`);
+- by 0.31 s it is on its buffer, 0.05 m down within 0.000001 m
+  (`q[Car]@t=0.31`).
+- The counterweight runs on past its 50 mm by v^2 / 2 g = 0.0056 m, so
+  the bracket's least gap is 0.09 - 0.05 - 0.0056 = 0.0344 m, within
+  0.0001 m, and the top stop is never reached
+  (`min(stop_gap[Bracket.under|Counterweight.top])`).
+- At rest the cord carries the counterweight, 1.2 x 9.81 = 11.772 N
+  within 0.0001 N (`tension[cord:0]@last`),
+- the buffer carries the difference, (1.5 - 1.2) x 9.81 = 2.943 N
+  within 0.0001 N (`stop_force[Buffer.top|Car.bottom]@last`),
+- and it has settled: over its last half second the tension moves by 0
+  within 0.00001 N (`max(tension[cord:0] from 2.5) - min(tension[cord:0]
+  from 2.5)`).
+
+Take the cord's `damping` out and the run still finishes, but the cord
+rings: over its last half second its tension still swings through 0.256
+N, within 0.001 N, so the numbers at rest can be read only as averages.
+Only the step's own damping settles it, and a larger step damps more: at
+a step of 0.001 s (`"settings": {"step": 0.001}` in `tendons`) and a
+`duration` of 20 s, from 19.5 s its tension moves by 0 within 0.00001
+N, and it carries 11.772 N within 0.0001 N.
 
 ## Reading a scene back
 
@@ -905,10 +1034,16 @@ default, which `scene-format.md` gives.
   distance along it, default 0), the angle measured from `ref` (default:
   the body frame's x made perpendicular to the axis; `model.md`, "drum").
 - **What is the cord?** Its `name`, `EA` (a cord's modulus times its
-  area, N), `diameter` and `nodes`; `material` for friction, `damping`
-  if it should settle (not on a cord that goes slack over a pulley and is
-  caught again: step 2), and how it is laid: at rest, at a `pretension`
-  or with `slack`. A `break_load` makes the run report overloads.
+  area, N), `diameter` and `nodes`; `material` for friction; how it is
+  laid: at rest, at a `pretension` (one number, or one for each segment
+  where the tensions differ, step 3) or with `slack`; and `damping` if it
+  should settle. Keep `damping` on a cord laid at its working tension,
+  even one that goes slack for a moment while an end is held (the
+  counterweight recipe); leave it off a cord laid with `slack` that
+  catches a load over a pulley (step 2). If a damped run stops at a
+  catch with "the step does not converge", take the `damping` out and
+  give the run longer to settle (`model.md`, "Cords"). A `break_load`
+  makes the run report overloads.
 - **Where is there friction?** At a via or a wrap, the friction table:
   the top-level `friction`, a list of `[material, material, mu]`
   matching the cord's `material` against the node's body's (step 3).

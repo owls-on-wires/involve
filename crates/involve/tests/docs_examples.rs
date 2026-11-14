@@ -10,8 +10,10 @@
 //! - each claim holds from the outputs: `of` is read from `tendon.npz` and
 //!   `trajectory.npz` (below) and is `expect` within `tol`, both written in
 //!   `claims.json` as the page writes them;
-//! - each variant (the scene edited by a text replacement) gives the exit
-//!   status and the words `claims.json` says;
+//! - each variant (the scene edited by text replacements, each a pair of
+//!   the text and its replacement, or none) gives the exit status and the
+//!   words `claims.json` says, and its own events and claims, if any, are
+//!   read from the outputs of its first command that writes them (`OUT`);
 //! - the page holds each claim's and variant's `says` word for word, with
 //!   the claim's `expect` and `tol` in it, and every scene it quotes in a
 //!   ```` ```json ```` block under a line naming its file is that file, byte
@@ -23,7 +25,8 @@
 //! `trajectory.npz`'s `angle[BODY]` and `motor_torque[BODY]`, `X`, `V`,
 //! `W`, `Q` as `X[BODY.x]`, and the cords' points `x[CORD:K.y]` (the K-th
 //! point of that cord).  FRAME is `first`, `last` or `t=SECONDS` (a frame's
-//! time); `max(ARRAY[NAME])` and `min(...)` are over every frame.  These
+//! time); `max(ARRAY[NAME])` and `min(...)` are over every frame, and
+//! `max(ARRAY[NAME] from SECONDS)` over the frames from that time on.  These
 //! combine with numbers, `+ - * /` and brackets.
 
 #![allow(
@@ -362,8 +365,24 @@ impl Expr<'_> {
         if (w == "max" || w == "min") && self.peek() == Some(b'(') {
             self.i += 1;
             let (array, name) = self.column();
+            // `from SECONDS`: only the frames from that time on (a settling read late)
+            let save = self.i;
+            let from = if self.word() == "from" {
+                self.space();
+                Some(self.number())
+            } else {
+                self.i = save;
+                None
+            };
             self.eat(b')');
-            let xs = self.out.series(&array, &name);
+            let xs: Vec<f64> = self
+                .out
+                .series(&array, &name)
+                .into_iter()
+                .zip(&self.out.t)
+                .filter(|(_, t)| from.is_none_or(|f| **t >= f - 1e-9))
+                .map(|(x, _)| x)
+                .collect();
             let fold = if w == "max" { f64::max } else { f64::min };
             return xs.into_iter().reduce(fold).unwrap();
         }
@@ -471,7 +490,16 @@ fn run_into(name: &str, scene: &Path, claims: &Json, design: bool, to: &Path) {
     for f in ["trajectory.npz", "tendon.npz", "events.csv", "summary.md"] {
         assert!(to.join(f).is_file(), "{name}: involve run wrote no {f}");
     }
-    let events: Vec<String> = std::fs::read_to_string(to.join("events.csv"))
+    assert_eq!(
+        events_of(to),
+        strings(claims.get("events")),
+        "{name}: the run's events"
+    );
+}
+
+/// A run's events, `kind where` each, from its events.csv in `to`.
+fn events_of(to: &Path) -> Vec<String> {
+    std::fs::read_to_string(to.join("events.csv"))
         .unwrap()
         .lines()
         .skip(1)
@@ -479,15 +507,10 @@ fn run_into(name: &str, scene: &Path, claims: &Json, design: bool, to: &Path) {
             let f: Vec<&str> = l.splitn(4, ',').collect();
             format!("{} {}", f[1], f[2])
         })
-        .collect();
-    assert_eq!(
-        events,
-        strings(claims.get("events")),
-        "{name}: the run's events"
-    );
+        .collect()
 }
 
-/// Each claim held from the run's outputs in `to`.
+/// Each claim of `claims`' list held from the run's outputs in `to`.
 fn claims_hold(name: &str, claims: &Json, to: &Path, said: &mut Said) {
     let outputs = Outputs::read(to);
     let Some(Json::Array(cs)) = claims.get("claims") else {
@@ -526,19 +549,28 @@ fn variants_hold(name: &str, dir: &Path, claims: &Json, scratch: &Path, said: &m
     };
     for (k, v) in vs.iter().enumerate() {
         let rep = strings(v.get("replace"));
+        assert!(
+            rep.len().is_multiple_of(2),
+            "{name}: variant {k}'s replace is pairs"
+        );
         let d = scratch.join(format!("variant{k}"));
         std::fs::create_dir_all(&d).unwrap();
         for e in std::fs::read_dir(dir).unwrap() {
             let p = e.unwrap().path();
             std::fs::copy(&p, d.join(p.file_name().unwrap())).unwrap();
         }
-        let was = std::fs::read_to_string(dir.join("scene.json")).unwrap();
-        assert_eq!(
-            was.matches(&rep[0]).count(),
-            1,
-            "{name}: variant {k}'s text"
-        );
-        std::fs::write(d.join("scene.json"), was.replace(&rep[0], &rep[1])).unwrap();
+        let mut scene = std::fs::read_to_string(dir.join("scene.json")).unwrap();
+        for pair in rep.chunks(2) {
+            assert_eq!(
+                scene.matches(&pair[0]).count(),
+                1,
+                "{name}: variant {k}'s text {:?}",
+                pair[0]
+            );
+            scene = scene.replace(&pair[0], &pair[1]);
+        }
+        std::fs::write(d.join("scene.json"), scene).unwrap();
+        let mut wrote = None;
         let want = v.get("exit").and_then(Json::as_f64).unwrap();
         let Some(Json::Array(commands)) = v.get("commands") else {
             panic!("{name}: variant {k} has no commands")
@@ -552,6 +584,7 @@ fn variants_hold(name: &str, dir: &Path, claims: &Json, scratch: &Path, said: &m
             for w in &words[1..] {
                 if w == "OUT" {
                     c.arg(d.join(format!("out{j}")));
+                    wrote.get_or_insert(d.join(format!("out{j}")));
                 } else {
                     c.arg(w);
                 }
@@ -579,6 +612,21 @@ fn variants_hold(name: &str, dir: &Path, claims: &Json, scratch: &Path, said: &m
             }
             if !printed.is_empty() {
                 said.printed.push(printed.join("\n"));
+            }
+        }
+        // the variant's own events and claims, read from its first command's outputs (a
+        // stopped run writes its files too)
+        if v.get("claims").is_some() || v.get("events").is_some() {
+            let to = wrote.unwrap_or_else(|| panic!("{name}: variant {k} has claims and no OUT"));
+            if v.get("events").is_some() {
+                assert_eq!(
+                    events_of(&to),
+                    strings(v.get("events")),
+                    "{name}: variant {k}'s events"
+                );
+            }
+            if v.get("claims").is_some() {
+                claims_hold(&format!("{name} variant {k}"), v, &to, said);
             }
         }
         said.words
@@ -712,6 +760,8 @@ fn a_claims_quantity_is_read_as_written() {
     assert_eq!(e("-q[A]@t=0.5 * 2 + 1"), -3.0);
     assert_eq!(e("max(q[B|]) - min(q[A])"), 5.0);
     assert_eq!(e("1e-3 * 1000"), 1.0);
+    assert_eq!(e("max(q[A] from 0.5) - min(q[A] from 0.5)"), 2.0);
+    assert_eq!(e("min(q[B|] from 1)"), 5.0);
 }
 
 /// The sections of `docs/scene-format.md` whose required fields a maker

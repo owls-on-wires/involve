@@ -822,11 +822,13 @@ fn a_chained_joints_drag_is_taken_and_a_slide_on_it_refused() {
     );
 }
 
-/// docs/model.md's "Cords" (the fix round's F1): a damped cord that comes
-/// taut one segment first over a via stops the run at the smallest step,
-/// whatever the step, and runs without its damping; a damped cord with no
-/// inner node, two segments coming taut together, and a cord whose fixed
-/// side stays at its rest length are caught and run.
+/// docs/model.md's "Cords" (the fix round's F1, narrowed after trial 1): a
+/// damped cord that comes taut one segment first over a via stops the run
+/// at the smallest step, whatever the step, and runs without its damping;
+/// a damped cord with no inner node, two segments coming taut together,
+/// and a cord whose fixed side stays at its rest length are caught and
+/// run; two free weights thrown apart stop it, laid at rest or at their
+/// tension.
 #[test]
 fn a_damped_cord_coming_taut_one_segment_first_stops_the_run() {
     let doc = limits_doc();
@@ -904,6 +906,21 @@ fn a_damped_cord_coming_taut_one_segment_first_stops_the_run() {
         (slack_at..shape[0]).any(|f| t[f * w..(f + 1) * w].iter().all(|&x| x > 1.0)),
         "the thrown weight is caught again"
     );
+    // ... but with both ends on free weights both go slack, and the catch stops the run, laid
+    // at rest or at the weights' tension (the fix round after trial 1, finding B)
+    for (name, cord) in [
+        ("model_catch_thrown_free", r#""damping": 0.004,"#),
+        (
+            "model_catch_thrown_free_laid",
+            r#""damping": 0.004, "pretension": 1.962,"#,
+        ),
+    ] {
+        let scene =
+            caught(free, via, cord, thrown).replace(r#""duration": 0.3"#, r#""duration": 0.6"#);
+        let (code, err, _) = launch(name, &scene);
+        assert_eq!(code, Some(1), "{name}: {err}");
+        assert!(err.contains(&floor(num("step_default"))), "{name}: {err}");
+    }
 }
 
 /// What docs/model.md states and no other test holds, each on a small

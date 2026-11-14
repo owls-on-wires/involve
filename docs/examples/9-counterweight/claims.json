@@ -1,0 +1,113 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "At 0.3 s, just before it lands, the car has dropped a t^2 / 2 = 0.04905 m, within 0.00005 m",
+      "of": "q[Car]@t=0.3",
+      "expect": "0.04905",
+      "tol": "0.00005"
+    },
+    {
+      "says": "by 0.31 s it is on its buffer, 0.05 m down within 0.000001 m",
+      "of": "q[Car]@t=0.31",
+      "expect": "0.05",
+      "tol": "0.000001"
+    },
+    {
+      "says": "the bracket's least gap is 0.09 - 0.05 - 0.0056 = 0.0344 m, within 0.0001 m, and the top stop is never reached",
+      "of": "min(stop_gap[Bracket.under|Counterweight.top])",
+      "expect": "0.0344",
+      "tol": "0.0001"
+    },
+    {
+      "says": "At rest the cord carries the counterweight, 1.2 x 9.81 = 11.772 N within 0.0001 N",
+      "of": "tension[cord:0]@last",
+      "expect": "11.772",
+      "tol": "0.0001"
+    },
+    {
+      "says": "the buffer carries the difference, (1.5 - 1.2) x 9.81 = 2.943 N within 0.0001 N",
+      "of": "stop_force[Buffer.top|Car.bottom]@last",
+      "expect": "2.943",
+      "tol": "0.0001"
+    },
+    {
+      "says": "and it has settled: over its last half second the tension moves by 0 within 0.00001 N",
+      "of": "max(tension[cord:0] from 2.5) - min(tension[cord:0] from 2.5)",
+      "expect": "0",
+      "tol": "0.00001"
+    }
+  ],
+  "variants": [
+    {
+      "says": "Take the cord's `damping` out and the run still finishes, but the cord rings",
+      "replace": [
+        "\"EA\": 4000, \"diameter\": 0.002, \"damping\": 0.004,",
+        "\"EA\": 4000, \"diameter\": 0.002,"
+      ],
+      "commands": [
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "301 frames, 0 events"
+          ]
+        }
+      ],
+      "exit": 0,
+      "claims": [
+        {
+          "says": "over its last half second its tension still swings through 0.256 N, within 0.001 N",
+          "of": "max(tension[cord:0] from 2.5) - min(tension[cord:0] from 2.5)",
+          "expect": "0.256",
+          "tol": "0.001"
+        }
+      ]
+    },
+    {
+      "says": "at a step of 0.001 s (`\"settings\": {\"step\": 0.001}` in `tendons`) and a `duration` of 20 s",
+      "replace": [
+        "\"EA\": 4000, \"diameter\": 0.002, \"damping\": 0.004,",
+        "\"EA\": 4000, \"diameter\": 0.002,",
+        "\"duration\": 3.0",
+        "\"duration\": 20.0",
+        "\"tendons\": {\n    \"cables\"",
+        "\"tendons\": {\n    \"settings\": {\"step\": 0.001},\n    \"cables\""
+      ],
+      "commands": [
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "2001 frames, 0 events"
+          ]
+        }
+      ],
+      "exit": 0,
+      "claims": [
+        {
+          "says": "from 19.5 s its tension moves by 0 within 0.00001 N",
+          "of": "max(tension[cord:0] from 19.5) - min(tension[cord:0] from 19.5)",
+          "expect": "0",
+          "tol": "0.00001"
+        },
+        {
+          "says": "and it carries 11.772 N within 0.0001 N",
+          "of": "tension[cord:0]@last",
+          "expect": "11.772",
+          "tol": "0.0001"
+        }
+      ]
+    }
+  ]
+}
