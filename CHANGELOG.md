@@ -10,6 +10,8 @@ GOAL.md holds the plan and the record of every decision.
 
 The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
 
+- **The release binary's size budget is gone** (owner, 2026-11-13): the
+  instruction budgets and the first-frame budget stay.
 - **The workbench shell** (rung M.1). The viewer is laid out as VS
   Code is: a header with "Involve" and the version, an activity bar at
   the far left (Files, Bodies, View, Settings: outline icons, the active

@@ -82,31 +82,6 @@ measured_v6 = 7384852284
 fail_over = 0.05
 
 # ---------------------------------------------------------------------
-# The release binary's size: the file Cargo built for the test (the
-# release profile, default features: the GPU probe in).  The static
-# Linux release binaries (tools/release.sh, --no-default-features) are
-# smaller; this budget guards the same code's growth.
-# ---------------------------------------------------------------------
-
-# 2026-11-13 (GOAL.md, the record "ruling during M.4b: the size baseline
-# moved with serial joints", amended after M.4b's verification): the
-# baseline is M.4b's binary, 10.66 % over v1.0's 5,698,496 of 0d27566
-# (measured_v1 keeps it).  Of the 607,560 B over v1.0, the chain (the
-# format's parent field and its checks, involve_geom::chain, the chain's
-# rows and mass matrix, the viewer's parent) is 45,400 B, 0.8 %, measured
-# by the verifier against the commit before it; the rest is the viewer's
-# growth from v1.1 through M.4a, each rung's own feature, which crossed
-# no line until the chain did.  The margin is 2 % on the new baseline
-# (126 KB): the budget guards growth nobody asked for, and a feature
-# moves the baseline with its record, so the room above it stays small.
-[size.involve]
-baseline_bytes = 6306056
-baseline_date = "2026-11-13"
-baseline_commit = "a06cde4f"
-measured_v1 = 5698496
-fail_over = 0.02
-
-# ---------------------------------------------------------------------
 # Startup to the first frame: `involve serve` started cold on a root
 # holding the L5 cycle's frozen run (4,531 frames) and a link to its
 # meshes; the time from the process's spawn to the last byte of the

@@ -54,8 +54,8 @@ particular:
    M.1 on): every rung keeps M.1's no-shift test green and adds its own
    new panels and strips to it.
 7. **Self-contained and offline**: no network fetch from the app; icons
-   inline or vendored with their licence; the binary's size budget test
-   holds.
+   inline or vendored with their licence. (The binary's size budget test
+   stood here until the owner removed it, 2026-11-13: the record.)
 
 Process (unchanged from v1.1): each rung built by an Opus builder and
 checked by an independent Opus verifier that re-runs the whole gate,
@@ -1837,4 +1837,15 @@ file's comment now says where the 607 KB came from. The verifier asks
 that the ruling be put to the owner rather than left standing by
 default, and it is: the owner may keep v1.0's baseline with an 11.5 %
 margin instead, or set the margin otherwise.
+
+### 2026-11-13 - owner: the release binary's size budget removed
+
+The owner, asked to confirm or overrule the size ruling: "There is a
+release binary size budget? If there is, you can remove that." So the
+budget is gone: `[size.involve]` from `tests/budgets.toml`, the test
+`the_binary_within_its_size_budget` from `crates/involve/tests/budgets.rs`,
+the clause from ground rule 7 and from CONTRIBUTING.md's budgets
+paragraph. The two rulings that moved its baseline during M.4b stand in
+the record as history; nothing else depended on them. The instruction
+budgets and the first-frame budget stay as they were.
 

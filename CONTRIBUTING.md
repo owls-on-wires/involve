@@ -87,5 +87,5 @@ print SKIPPED). `--features reference` is the full tier, the golden
 digests included (`crates/involve/tests/golden.rs`): no output byte may
 move unless the change is a design decision with its record in GOAL.md.
 The budgets (`tests/budgets.toml`) fail a change that makes a run 5 %
-more instructions, the binary 10 % larger, or the viewer's first frame
+more instructions or the viewer's first frame
 slower than 0.2 s; a baseline moves only with a record in GOAL.md.

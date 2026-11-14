@@ -265,31 +265,6 @@ fn instruction_counts_within_their_budgets() {
     assert!(over.is_empty(), "over budget:\n{}", over.join("\n"));
 }
 
-#[test]
-fn the_binary_within_its_size_budget() {
-    let all = budgets();
-    let b = &all["size.involve"];
-    release_profile();
-    let n = std::fs::metadata(BIN).unwrap().len();
-    let base = num(b, "baseline_bytes");
-    let limit = base * (1.0 + num(b, "fail_over"));
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a file size below 2^53 is exact in f64"
-    )]
-    let nf = n as f64;
-    println!(
-        "budget: size {BIN}: {n} bytes, {:+.2} % on the baseline {base} ({} {}), limit {limit:.0}",
-        (nf / base - 1.0) * 100.0,
-        st(b, "baseline_date"),
-        st(b, "baseline_commit"),
-    );
-    assert!(
-        nf <= limit,
-        "the binary is {n} bytes, over its budget of {limit:.0}"
-    );
-}
-
 /// A running `involve serve`, killed when dropped (a failed test leaves no
 /// server behind).
 struct Server(Child);
