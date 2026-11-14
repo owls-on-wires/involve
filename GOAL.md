@@ -2503,3 +2503,58 @@ finding 2's code-server race (the editor's; documented); finding 5's
 cut words (lesser, as ruled); round 1's open items (the step's WARN,
 the clock at 1000 px with the column open, the 360 px plot line);
 finding 11 at the tag. Then walk 3.
+
+### 2026-11-14 - M.6, walk 3: the third stranger's report and the rulings
+
+A third stranger (Opus; `out/next/M.6/walk3-brief.md`, report
+`out/next/M.6/walk3/report.md`, 103 shots) walked the whole program
+after fix round 2 and tried walk 2's twelve: three gone (the drive line
+under "none", the examples' "What the examples found", the plural),
+four changed (Frame closes in on the sleeved span, the near-miss note,
+the plot line's time, the READMEs but the viewer's user part), the
+rest as ruled or the tag's. Verdict: "Yes, I would use it." It also
+tried `--jobs`, `--max-steps`, SIGINT mid-run, `--dry-run`, a typo in
+`tendons.joints` (refused by name). Twelve findings, the rulings in the
+owner's place:
+
+1. A slide's `mu` without a `parent` is silently ignored: the stranger's
+   scene ran frictionless (6.67 N against its hand figure of 3.88 N with
+   mu 0.3), `tendon.npz`'s `friction` empty, and the format page never
+   says `parent` is needed. **Fix, with the golden guard**: a joint with
+   `mu` (or `drag`) and no `parent` is refused by name ("a slide's mu
+   takes effect against the body it slides on: give the joint its
+   parent") by `check` and `run`, if no reference, golden, shipped or
+   example scene carries such a joint; else a note on stdout and a WARN
+   in `check`. `docs/scene-format.md` says it either way. Friction
+   against the world as a model extension goes to the next goal's list.
+2. An invalid scene is listed in the tree as a normal scene, and opening
+   it says "This run cannot be shown" with the absolute path, where the
+   README says an unreadable item is greyed with the reason. **Fix**:
+   the listing reads a scene as opening it would, the item greyed with
+   the server's reason, "scene" not "run" in the words; the 150 frozen
+   responses hold (every V item reads).
+3. Two events at one time share one mark on the track and only the top
+   one takes the click. **Fix**: a shared mark's title names each, and a
+   click on it chooses the next of them in turn.
+4. code-server's first open as text, mentioned only in the status list.
+   **Fix the README**: the note moved into the install steps.
+5. Times written three ways still: the pinned header "t = 0.000 s", the
+   events "70.0 ms" against the clock's "70 ms", the track's aria value.
+   **Fix**: all through the clock's formatter.
+6. Cut words in the Export menu (by design), the plot menu at 130 % and
+   360 px (lesser), and the "with panels" box a few pixels above its
+   label. **Fix the box's alignment**; the rest as ruled.
+7. The CSV's raw values. **As designed**.
+8. The near-miss note, the run going on; `check_design` unnoted (two
+   words swapped, not two edits). **As designed**: a note, not a stop;
+   a swapped-words near miss added to the note's search if it is cheap.
+9. `run` without `--out`. **As designed**.
+10. The version. **The tag's step**.
+11. The viewer README's user part dense and naming API paths and
+    browser storage. **Accepted**: those are the viewer's documented
+    features; the record's citations are gone.
+12. `involve help run`'s progress-line words lack the Newton iterations
+    it shows; two comboboxes both named "Playback speed". **Fix** both.
+
+Then walk 4, the last if it holds nothing the owner would not accept.
+
