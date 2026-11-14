@@ -4,7 +4,7 @@ Involve is a mechanism simulator for makers: rigid bodies on slides and
 hinges, cords over pulleys and onto drums, friction, motors, stops, described
 in a scene file; one static binary runs it, checks it, and carries its own web
 viewer. This repository is the Rust program. `README.md` is the user's manual,
-`GOAL.md` is the authority for the work in progress, `STABILITY.md` the
+`GOAL.md` is the authority for the work in progress (v1.3, the documentation; v1.2's, done, is `GOAL-v1.2.md`), `STABILITY.md` the
 crash-class register, `CONTRIBUTING.md` the review checklist, `CHANGELOG.md`
 the release history.
 
@@ -38,7 +38,7 @@ cd ui && npm test && npm run e2e           # vitest, then the Playwright e2e sui
 
 ## Ground rules from GOAL.md
 
-Every rung keeps these; a change that would break one stops and asks.
+v1.2's seven, kept by every batch (GOAL.md's own rules add to them); a change that would break one stops and asks.
 
 1. **No output byte moves.** The golden digests are unchanged by every rung.
    The one named exception is M.4's serial joints: a scene format that grows
