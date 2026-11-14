@@ -980,3 +980,144 @@ J. A slipping tail reaching the post (a segment's length going to
 Then fix round 2 (B-E, H, I, A's and J's docs), the brief corrected, and
 trial 2 with a fresh stranger.
 
+### 2026-11-14 - D.5, fix round 2: the trial's findings fixed in the docs
+
+**Built.** Brief `out/next/D.5/fix2-brief.md`; commits 654ff154 (B),
+d948357a (A), ba5980c5 (C), 0f1a195b (D), 81b63cd8 (E), f9ee6e4a (H),
+f4063ce4 (I), 0fdd5580 (J), e21f2292 (CHANGELOG). No solver, format or
+protocol code changed; two refusals' words did (H). Scratch
+`out/next/D.5/fix2/` (`b/` the sweeps, `ex9/` the counterweight's,
+`cap/` and `i/` the capstan's and the first frame's).
+
+- **B, the damping guidance, re-scoped by runs.** The fix round's sweep
+  re-run (`b/a1.py`-`a10.py`, the same scripts): the same counts, 79 of
+  80 slack-laid pairs stopped damped (at `0.004` and `1e-5` s), 80 of
+  80 ran undamped; 32 of 32 weights dropped on a slack cord over a via
+  to a fixed end stopped; two free weights on one cord, the far one
+  thrown up by 10 N, stopped damped at every lay (at rest, `pretension`
+  1, 1.962, 4: 16 of 16), and ran when thrown by 6 N (barely slack) or
+  with the other end fixed (32 of 32). The stranger's counterweights
+  re-run: damped, both ran (the buffer case 27 halved steps) and settled
+  to 1e-6 N in 3 s; undamped, still ringing 2.2 N (std) at 3 s. Why the
+  buffer case runs: the seated car holds its side of the cord, which
+  relaxes to its rest length and no shorter, so the catch is the
+  fixed-end case. Two sweeps of counterweights landing on a buffer
+  (`b/cw/b1.py`, the stranger's geometry, 216 runs; `ex9/s2.py`, sixty
+  made at random, masses 0.5-3 kg, drop 20-120 mm, EA 1000-20000, seven
+  lay and damping classes): laid at a `pretension`, 52 of 60 ran at
+  damping 0.004 s, 46 at 0.01, 21 at 0.001; laid at rest 53, laid with
+  slack 0.01 52 (both 0.004); undamped 60 of 60 at both lays. The
+  stops were mostly where the catch's tug lifted the car off its buffer
+  (both ends free), but not all: the first candidate for the example
+  (drop 60 mm) stopped with the car seated and its side at its rest
+  length, and its neighbours (drop 50 or 70 mm, EA, step, masses) ran.
+  So the docs say a catch's outcome cannot be told from the scene, and
+  give the counts by mechanism. Written in `model.md` "Cords" (the rule,
+  three lists: stops nearly always, mostly runs, always runs; what to
+  do: lay at the working tension and keep damping, take it out if a
+  catch stops and give the ringing time or a larger step, a slack-laid
+  cord catching a load takes none) and "The step"; `building-scenes.md`
+  step 1, step 2's slack paragraph, the sketch's cord question and the
+  counterweight recipe, which now has its own example,
+  `docs/examples/9-counterweight` (1.5 kg car, 1.2 kg counterweight,
+  50 mm drop, a buffer and a top stop beside the cord, the cord laid at
+  13.08 N with damping 0.004 s): six claims (the drop at 0.3 s, landed
+  at 0.31 s, the top stop's least gap 0.0344 m, 11.772 N and 2.943 N at
+  rest, steady to 1e-5 N over the last half second) and variants
+  (undamped: rings 0.256 N over its last half second; undamped at a
+  1 ms step for 20 s: steady, 11.772 N). Held by `docs_examples.rs`,
+  which grew for it: a variant may carry several replacements (or none),
+  its own claims and events, read from its run's outputs, and a claim may
+  read `max(A[N] from T)` over the frames from T on.
+  `a_damped_cord_coming_taut_one_segment_first_stops_the_run` adds the
+  thrown free pair, at rest and laid at 1.962 N: both stop.
+- **A, an h far below the smallest step.** Reproduced: the stranger's
+  undamped scene stops at t = 7.01 s, h = 2.74e-14 s (0.4 s wall), and
+  so does the docs' counterweight with its bracket lowered to 40 mm
+  (the counterweight against its top stop, the car hanging, undamped):
+  70,100 steps at 1e-4 s, 70,200 at 5e-5 s (t = 3.51 s), t = 7.007 s at
+  1000 frames a second; it ran 20 s at 1 ms, 30 s at 0.5 ms, 20 s at
+  0.2 ms, 15 s at 50 frames a second, and damped (the same remainders
+  converged; 150,002 steps). The run loop (`advance_until`) sums the
+  steps; when the sum falls short of a frame's time by more than 1e-12
+  of it, a step of that remainder (7.01e-12 s here) is taken and, failing,
+  halved 8 times to 2.74e-14 s. Written in "The step"; the counterweight's
+  variants hold the stop (exit 1, the words) and the 1 ms twin (20 s,
+  14.715 N). The fault itself stays the owner's.
+- **C.** "Stops", step 4 and the sketch: face a, the plane, on the fixed
+  or larger part; face b, the point, on the moving one; a stop's part
+  beside a cord's line, with face b's point on that side; the
+  counterweight example builds it.
+- **D.** Step 3's two cords are laid at their tensions with a list
+  `pretension` ([1.962, 0.981] and [1.5946, 1.1647], the latter from the
+  formula's a); variants with the rough post's load at 0.24 kg (0.94 of
+  the limit): laid at its tensions, slide 0; laid at rest, 0.000116 m
+  slid in the drop (0.24 kg: 1.16e-4 m, 0.25 kg: 4.07e-4 m measured).
+  The CLI page's session (on this scene) regenerated: 769 bytes packed,
+  6000 Newton iterations, its energy line.
+- **E.** The formula is the inextensible limit; the load moves (1 + e1) /
+  (1 + e2) times as fast as the tail. Solved with that factor, the load
+  1.8371609 and the tail 1.8367663 m/s^2 against the run's 1.8371608 and
+  1.8367662. Step 3's claim tightened from 0.001 to 0.00001 m/s^2 on the
+  load (1.83716) with a new one on the tail (1.83677); "Friction at a
+  node" says it.
+- **H.** The refusals of a missing `tendons` section and of an empty
+  `cables` list end "a mechanism with no cord may carry one between two
+  fixed bodies" (`crates/scene/src/model.rs`, `tendons.rs`; the brief
+  named `validate.rs`, where the words are not); the fixtures test holds
+  the new words. No reference refusal or frozen response holds them
+  (grep of `reference/`). "Cords", what every scene needs, the sketch.
+- **I.** The first frame is the laid state: `drive`, `stop_force`,
+  `friction`, `motor_torque` and the energy's flows 0, tensions the
+  lay's (checked on examples 2, 4, 5, 6: a motor alone reads 0 there
+  too). `outputs.md`, "Drives", "The output quantities", step 6 with a
+  claim (`drive[Upper]@first` 0).
+- **J.** The wrap section and step 3: a segment shrinking to zero
+  length stops the run between frames, exit 1, no event. The capstan's
+  variant with `--duration 8` stops at t = 0.551189 s with no event, its
+  tail's segment 0.0117 m at the last frame. For the owner as before.
+
+**Found by the gate.** Nothing: every step of both parts rc 0 at the first run, no re-run.
+Found on the way: the model page's number tests caught counts equal to
+limits values (60, 1000, the "over 2 to the" of a new phrase), written
+in words or code spans; clippy's `manual_is_multiple_of` on the grown
+test; fixed before the commits. Each ruling's commit was made from a
+state whose docs tests passed (docs, docs_examples, docs_model; the
+fixtures test at H).
+
+**Tests changed.** None loosened; one tightened (step 3's load
+acceleration, 0.001 to 0.00001 m/s^2). New claims: 3-capstan 1 and three
+variants with claims, 6-arm 1, 9-counterweight 6 and four variants.
+`docs_examples.rs`' variants and claim grammar grown (above);
+`docs_model.rs`' damped-cord test grown by two cases; the fixtures
+test's two refusal phrases to the new words.
+
+**Measured.** Gate (`out/next/D.5/fix2/gate.sh`, `gate_b.sh`,
+copied from the fix round's; logs and `steps*.csv` beside them) at
+e21f2292 after the release binary was rebuilt, both parts at once, load
+8-18. Part A 2,171 s: fmt, both clippy runs and doc rc 0; `cargo test
+--all --features reference` rc 0 in 478 s, 367 passed,
+`the_golden_runs_are_the_golden_digests` and `every_v_response` ok (no
+golden byte and no frozen response moved); budgets rc 0 in 105 s; vitest
+403; e2e 177 passed in 26.3 min. Part B 110 s: involve-examples built,
+111 passed and 1 skipped; the VS Code unit tests, `.vsix`, install and
+the four webview e2e rc 0. `tools/release.sh HEAD
+out/next/D.5/fix2/release` rc 0: the two static Linux binaries (commit
+e21f22920f27), `involve-1.2.0-examples.tar.gz` and
+`involve-1.2.0-docs.tar.gz` (102,193 bytes, 48 entries, unpacking to a
+folder the same as `docs/`), `sha256sum -c SHA256SUMS` OK; the
+counterweight example and the capstan's 8 s run repeated on the static
+binary from the unpacked tarball, and the no-cord refusal's words shown
+by it. Gate time recorded as `D.5,2171,e21f2292` in
+`tests/runtimes.csv`.
+
+**Open.** For the owner: A's remainder step (the frame time should be
+a count of steps, not a sum), J (a segment reaching zero length between
+frames, no event), the damped catch itself (F1), and the earlier items
+(`check` passing a mass from density; D.3's oddities 5-7). The damped
+catch's outcome is documented as counts, not a rule: no scene property
+found separates the counterweights that stop from those that run. For
+trial 2: the brief's counterweight is the docs' example's mechanism with
+other numbers (2.0/1.5 kg, 80 mm); a stranger that copies the example
+and keeps damping should expect it to run, but a stop at a catch is
+possible and the docs now say what to do.
