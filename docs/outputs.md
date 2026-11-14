@@ -8,7 +8,13 @@ and `summary.md`, naming what refused it. This page says what each file
 holds; `docs/scene-format.md` is the scene.
 
 Units are SI (m, kg, s, N, rad) and positions are in the world frame
-unless a field says otherwise. Each file is written as `NAME.part`, flushed
+unless a field says otherwise. The first frame (t = 0) is the scene as
+laid, before any step is solved: the bodies at their start, each cord's
+tension its lay's (0 for a cord laid at rest, its `pretension` for one
+laid at one), and the forces a step solves for 0: `drive`, `stop_force`
+and `friction` in `tendon.npz`, `motor_torque` in `trajectory.npz`, the
+energy record's flows. The second frame is the first solved one: read a
+held drive's torque or a stop's force there or later. Each file is written as `NAME.part`, flushed
 to the disk and renamed when whole: a file under its own name is always
 complete.
 

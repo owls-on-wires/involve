@@ -663,6 +663,13 @@ load, 1.962 x 0.47631 = 0.93453 N m.
   (`drive[Fore]@last`),
 - the shoulder's -2.34694 N m, within 0.0001 N m (`drive[Upper]@last`).
 
+Read a drive at the last frame, or any frame after the first. The first
+frame is the scene as laid, before any step is solved, and every
+force the step solves for reads 0 there (`outputs.md`): the shoulder's
+drive at the first frame is 0 within 0.000000001 N m
+(`drive[Upper]@first`), though the arm's weight is on it from the start.
+The second frame, at 0.01 s, is the first solved one.
+
 ## Step 7: a scene the design check refuses, and `acknowledged`
 
 The sketch: a hand pulls a cord down at 0.1 m/s over a small sheave,

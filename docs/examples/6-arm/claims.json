@@ -34,6 +34,12 @@
       "of": "drive[Upper]@last",
       "expect": "-2.34694",
       "tol": "0.0001"
+    },
+    {
+      "says": "the shoulder's drive at the first frame is 0 within 0.000000001 N m",
+      "of": "drive[Upper]@first",
+      "expect": "0",
+      "tol": "0.000000001"
     }
   ]
 }

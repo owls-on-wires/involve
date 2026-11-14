@@ -541,6 +541,10 @@ drive adds to make the joint follow it, positive along q; with a motor
 on the same joint, what it adds beyond the motor's own torque. For a
 motor alone, the motor's torque. Zero for a joint with no drive. A drive
 holding a weight up reads the weight's moment with the opposite sign.
+At the first frame (t zero) `drive` is zero, as are `stop_force`,
+`friction` and the energy's flows: the first frame is the laid state,
+before any step is solved (see "The output quantities"). The second
+frame is the first solved one; read a held drive there or later.
 
 Proved by: `motor_noback_duty_cap_drag_thrust_as_python`,
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
@@ -920,7 +924,12 @@ each quantity means.
 `tendon.npz`, one row a frame:
 
 - `t` (s): the frame's time; frames are at `scenario.output_rate` a
-  second from zero to `scenario.duration` (or `--duration`).
+  second from zero to `scenario.duration` (or `--duration`). The first
+  frame, at zero, is the laid state, before any step is solved: every
+  body at its start, each cord's `tension` its lay's (zero laid at rest,
+  its `pretension` laid so), and the forces the step solves for,
+  `drive`, `stop_force` and `friction`, zero, as is `trajectory.npz`'s
+  `motor_torque`. The second frame is the first solved one.
 - `q`, `v`: each moving joint's coordinate (m on a slide, rad on a
   hinge, relative to its parent) and its rate (m/s, rad/s), in
   `meta.dofs`' order (the moving bodies in the scene's order).
