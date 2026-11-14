@@ -85,8 +85,9 @@ with no mass about its joint is refused (65) with "body B: moves on its
 joint with no mass (or inertia about the axis)", unless an `angle` table
 or a `velocity` gives its motion (a motor does not). A body whose `mass`
 would come from its `density` and mesh is refused by `involve run` (65,
-"a mass from its mesh and density: not in this engine"), though `involve
-check` passes it: the tendon mode needs `mass`.
+"body B: a mass from its mesh and density is not in the tendon mode;
+give the body its mass (kg), and its com and inertia if it turns"),
+though `involve check` passes it: the tendon mode needs `mass`.
 
 Gravity acts on each body's mass at its centre of mass: along a slide's
 axis as `mass` times gravity's component along it, and about a hinge's
@@ -97,7 +98,8 @@ not collide, except where a stop says two faces meet.
 
 Proved by: `hang_static_stretch`,
 `what_a_scene_may_not_ask_for_is_refused`,
-`exit_65_check_refuses_what_run_refuses`, `t_1_work`.
+`exit_65_check_refuses_what_run_refuses`,
+`a_mass_from_density_is_refused_saying_to_give_the_mass`, `t_1_work`.
 
 ## Parents and chains
 

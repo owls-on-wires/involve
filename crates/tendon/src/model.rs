@@ -322,12 +322,6 @@ impl LoadTable {
     }
 }
 
-fn not_ported(what: &str) -> Error {
-    Error::NotPorted(format!(
-        "{what}: not in this engine (no scene of the reference set uses it; phase R's rung R.4, CHANGELOG.md)"
-    ))
-}
-
 fn unit_or(v: V3) -> Result<V3, Error> {
     unit(v).ok_or_else(|| Error::Scene("a zero direction".into()))
 }
@@ -397,8 +391,11 @@ impl Model {
             let frame = Frame::new(joint, b.position, b.quaternion, b.axis, dof)
                 .map_err(|e| Error::Scene(format!("body {}: {e}", b.name)))?;
             if b.mass.is_none() && b.density.is_some() && b.mesh.is_some() {
-                return Err(not_ported(&format!(
-                    "body {}: a mass from its mesh and density",
+                // the words say what a maker can do, not where the engine came from (GOAL.md v1.3,
+                // D.3's oddity 2, reworded in D.4); `involve check` still passes such a body
+                return Err(Error::NotPorted(format!(
+                    "body {}: a mass from its mesh and density is not in the tendon mode; give \
+                     the body its mass (kg), and its com and inertia if it turns",
                     b.name
                 )));
             }

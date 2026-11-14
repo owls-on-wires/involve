@@ -340,6 +340,39 @@ fn exit_65_check_refuses_what_run_refuses() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// A body whose mass would come from its `density` and mesh: `involve run`
+/// refuses it (65) with words that say what to give it, and no history of
+/// the engine (GOAL.md v1.3, D.3's oddity 2, reworded in D.4).  `involve
+/// check` passes it (exit 0): making check refuse it too would be a change
+/// of behaviour, which the docs batch leaves to the owner.  T1/stop's slide
+/// B, its mass replaced by a density.
+#[test]
+fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
+    let d = tmp("density_mass");
+    let sc = edited("T1/stop", &d, |t| {
+        t.replacen(
+            "\"mass\": 0.05,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": null",
+            "\"mass\": null,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": 1000.0",
+            1,
+        )
+    });
+    let c = run(&[&"check", &sc]);
+    assert_eq!(c.status.code(), Some(0), "{}", stderr(&c));
+    let r = run(&[&"run", &sc, &"--out", &d.join("out")]);
+    expect(
+        &r,
+        65,
+        &[
+            "body B: a mass from its mesh and density is not in the tendon mode",
+            "give the body its mass (kg), and its com and inertia if it turns",
+        ],
+    );
+    for stale in ["rung", "CHANGELOG", "reference set"] {
+        assert!(!stderr(&r).contains(stale), "{}", stderr(&r));
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 #[test]
 fn exit_74_a_file_that_cannot_be_read_or_written() {
     let d = tmp("exit74");
