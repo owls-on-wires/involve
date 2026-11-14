@@ -2686,3 +2686,51 @@ session accepts the narrowing as the ruling: the refusal covers exactly
 the silent case, and the golden run keeps its bytes. A slide's `mu`
 with a `drag` and no parent acts (the drag) and is not warned about.
 
+### 2026-11-14 - M.6, walk 4: the fourth stranger's report and the rulings
+
+A fourth stranger (Opus; `out/next/M.6/walk4-brief.md`, report
+`out/next/M.6/walk4/report.md`) walked the whole program after fix
+round 3 and tried walk 3's twelve: five gone, three changed, the rest
+as ruled or the tag's. Verdict: "Yes, I would use it." Its own scene's
+peaks with and without friction within 0.4 % of its hand figures.
+Twelve findings, one above blemish; the rulings in the owner's place:
+
+1. The slide-friction refusal is inconsistent: a slide's `mu` with no
+   `parent` is refused, but with any `drag` (1e-9) the same joint is
+   accepted and the `mu` applied in full against the world
+   (`friction: ["Block|"]`), so the solver can do what the refusal says
+   it cannot, and a maker whose rail is the world is told to invent a
+   body. **Fix**: a slide's `mu` with no `parent` acts against the world
+   whether or not the joint has a drag (the joint included in the model
+   as it is with a drag), the refusal of fix round 3 removed, the docs
+   saying the parent is the other material and where the reaction goes
+   and that without one the world is both; the golden guard holds
+   (no committed scene has the case; fix round 3's grep); a test on the
+   stranger's scene reading the same peak with `parent: Anchor` and
+   without (2.348 N). The next goal's "friction against the world" item
+   is thereby done.
+2. `involve view` says "opened in the browser (xdg-open)" when xdg-open
+   hangs in a container. **Fix the words**: "asked xdg-open to open
+   <address>", and the child not waited for.
+3. The chosen event is not marked in the Events list (no highlight, no
+   aria state). **Fix**: the row marked, `aria-current`.
+4. The standard views look only along -X, -Y, -Z. **Accepted** (M.2's
+   three; the opposite three to the next goal's list).
+5. Small leaks: the section slider's aria value "2e-15" (**fix**: the
+   clock-style formatting of the read-out), the section range lopsided
+   by the model's extent (**accepted**), Export's "7 columns" against a
+   CSV of 9 (**fix**: count every column), the README saying Enter
+   toggles a checkbox (**fix**: Space).
+6. Cut words in the menus. **As ruled** (Export by design, the plot menu
+   lesser on the list).
+7. The CSV's raw values. **As designed**.
+8. code-server's first open as text, now in the install steps.
+   **Accepted** (documented; the editor's race).
+9. The near-miss note, the run going on. **As designed**.
+10. `run` without `--out`. **As designed**.
+11. The version. **The tag's step**.
+12. The viewer README's user part naming the API and the files.
+    **Accepted** (the viewer's documented features).
+
+Then walk 5, expected to be the last.
+
