@@ -13,21 +13,15 @@ Run one with `involve run examples/NAME.iscene` (it writes
 | `stop.iscene` | 1.6 KB | a slide falling onto a stop (two face guides, two small meshes) | the slide comes to rest on the stop: 41 frames, no events; `involve check` passes its start checks, and the design check warns of one implausible density |
 | `faults.iscene` | 2.2 KB | a scene built to make every monitor fire | 41 frames and 6 events (a joint past its stop, a cord through a wall, a cord over its strength twice, a fold, an unwrap), listed in `summary.md` and in the viewer, on its track and in the View's Events; "Frame" under the view (or F) brings the chosen one into view, since each is a speck at the home view |
 
-They are the smoke runs of Involve's own tests (`tests/smoke/T1/`), packed
-by `involve pack` - a test (`crates/involve/tests/docs.rs`) holds each to
-its smoke scene and to the events its run gives. After a change to the
-container format, pack them again:
-
-```
-involve pack tests/smoke/T1/capstan_180_mu0.3_x1.01/scene.json -o examples/capstan.iscene --name capstan
-involve pack tests/smoke/T1/hang_down/scene.json -o examples/hang.iscene --name hang
-involve pack tests/smoke/T1/drum_p1.2mm/scene.json -o examples/drum.iscene --name drum
-involve pack tests/smoke/T1/stop/scene.json -o examples/stop.iscene --name stop
-involve pack tests/smoke/T1/faults/scene.json -o examples/faults.iscene --name faults
-```
-
 `involve unpack examples/NAME.iscene -o DIR` gives the scene as a
 `scene.json` (with `involve.json`, the container's own manifest) and, for
 a scene that has them (`stop`, `faults`), its meshes under `meshes/`: the
 starting point for a scene of your own;
-`docs/scene-format.md` is the format.
+`docs/scene-format.md` is the format. `involve pack DIR -o NAME.iscene
+--name NAME` makes the one file again; an example unpacked and packed
+unchanged is the same bytes as the one shipped:
+
+```
+involve unpack examples/faults.iscene -o faults
+involve pack faults -o faults.iscene --name faults
+```

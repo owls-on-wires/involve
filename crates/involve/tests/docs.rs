@@ -177,7 +177,7 @@ fn the_examples_are_the_smoke_scenes_packed_and_run() {
         assert!(
             std::fs::read(&packed).unwrap() == std::fs::read(&file).unwrap(),
             "examples/{name}.iscene is not `involve pack {smoke}/scene.json --name {name}` of this \
-             binary: pack it again (examples/README.md)"
+             binary: pack it again (CONTRIBUTING.md, \"The shipped examples\")"
         );
         // runs from the folder it is in, its .isim beside it, and gives
         // the smoke run's events

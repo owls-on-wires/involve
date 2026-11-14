@@ -89,3 +89,19 @@ move unless the change is a design decision with its record in GOAL.md.
 The budgets (`tests/budgets.toml`) fail a change that makes a run 5 %
 more instructions or the viewer's first frame
 slower than 0.2 s; a baseline moves only with a record in GOAL.md.
+
+## The shipped examples
+
+`examples/` holds the smoke runs of the tests (`tests/smoke/T1/`), packed
+by `involve pack`; `crates/involve/tests/docs.rs` holds each to its smoke
+scene and to the events its run gives. After a change to the container
+format, pack them again (the release tarball ships `examples/README.md`,
+which speaks of the tarball's own files, so these commands live here):
+
+```
+involve pack tests/smoke/T1/capstan_180_mu0.3_x1.01/scene.json -o examples/capstan.iscene --name capstan
+involve pack tests/smoke/T1/hang_down/scene.json -o examples/hang.iscene --name hang
+involve pack tests/smoke/T1/drum_p1.2mm/scene.json -o examples/drum.iscene --name drum
+involve pack tests/smoke/T1/stop/scene.json -o examples/stop.iscene --name stop
+involve pack tests/smoke/T1/faults/scene.json -o examples/faults.iscene --name faults
+```

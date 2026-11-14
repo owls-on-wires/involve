@@ -9,8 +9,7 @@ cord's tension under the pointer. View only: runs are made by `involve run`.
 
 ### The window
 
-**The workbench shell** (rung M.1; `src/layout.ts`, `index.html`,
-`src/style.css`). The window is laid out as VS Code lays its own: a
+**The workbench shell.** The window is laid out as VS Code lays its own: a
 header across the top ("Involve" and the server's version); an activity
 bar at the far left with one outline icon per view - Files, Bodies,
 View, Settings - each named in its tooltip and to a screen reader, the
@@ -21,17 +20,17 @@ player (the transport, the speed, the plot's menu, the clock and the
 track) along the bottom, right of the column, as VS Code's terminal
 panel sits right of its side bar. One view is shown at a time; pressing
 the active view's icon closes the column. **Nothing but the user's own
-view controls moves the 3-D view** (the owner's rule): the column lies
+view controls moves the 3-D view**: the column lies
 over the view, the canvas is the grid's and never a panel's, so a view
 opened, switched, closed or resized by its sash, a section folded, the
 plot strip, the events' line, the read-out, the status line, the
 tooltip or a change of mesh detail changes neither the canvas's size
-nor the camera (`e2e/shell.spec.ts` holds the canvas, the camera to the float and the
-picture to the pixel through all of them, at 1400, 1000 and 360 px in
-both themes). The camera moves only by orbit, pan and zoom (pointer,
+nor the camera (the canvas, the camera and the picture are held to
+that through all of them, at 1400, 1000 and 360 px in both themes).
+The camera moves only by orbit, pan and zoom (pointer,
 touch, keys), Reset view, the standard views and a run's first framing;
 those fit the model into the part of the view the column and the dock
-leave as they are at that moment (U-2's fit), and that fit is kept when
+leave as they are at that moment, and that fit is kept when
 a panel later opens or closes. The header, the activity bar and the
 player are fixed chrome: their sizes depend on the window's width and
 the text size alone. Over the view: the axis triad at its top right, the
@@ -43,29 +42,27 @@ actions (Files: collapse all, refresh; Settings: reset all), then
 sections that fold by their header rows (Bodies and Cables; Camera,
 Section, Display and Events), rows of about 22 px in 13 px type, flat
 controls, 1-px borders, no gaps. The column's width is set by the sash
-on its right edge (double-click: the default; `columnWidth` keeps a
-floor and leaves the player its room) and kept in the browser
+on its right edge (double-click: the default; it keeps a floor and
+leaves the player its room) and kept in the browser
 (`involve.shell.width`), as is the view a wide window last showed
 (`involve.shell.view`; a page's first view is otherwise the files when
-the server lists more than one item, else the bodies: `startView`). In a
-window under 1000 px wide (`NARROW_LAYOUT_PX`: a VS Code editor pane, a
+the server lists more than one item, else the bodies). In a
+window under 1000 px wide (a VS Code editor pane, a
 phone, a browser zoomed in) the column starts closed and opens over the
 view down to the player, which then runs the width right of the bar
 (at 360 px the column takes the whole width beside the bar, and under
 480 px the player's speed and plot lists take a row of their own); made wide
-again, the view last shown wide comes back (`relayout`). No text is
-written down the screen anywhere (an e2e reads every element's
-writing-mode and transform). The colour roles (background, side bar,
+again, the view last shown wide comes back. No text is
+written down the screen anywhere. The colour roles (background, side bar,
 border, focus, selection, the activity bar's, the badge's) are VS
-Code's default Dark and Light themes', defined once in `style.css`;
+Code's default Dark and Light themes';
 inside the VS Code editor the theme is the editor's (light or dark,
-passed in the address). Icons are drawn inline in `index.html`: nothing
+passed in the address). Icons are drawn inline: nothing
 is fetched.
 
 ### Files
 
-The file view (rung N.2, `src/tree.ts` builds the tree, `src/filetree.ts`
-draws it) is a tree of what the server serves: its
+The file view is a tree of what the server serves: its
 roots at the top (each named by its folder, with as many parent folders
 as tell two of the same name apart), then the folders on disk, then the
 items - a run (a loose run is its folder, one item), a scene alone, a
@@ -97,10 +94,7 @@ are resolved); link the runs' files, or name the folder with another
 
 ### The 3-D view
 
-**The view and the camera** (rung M.2; `src/eventmark.ts`,
-`src/ruler.ts`, `src/grid.ts`, `src/viewmemory.ts`, and `keys.ts`,
-`pick.ts`, `camera.ts`, `settings.ts`, `framing.ts`, each pure, with
-`viewer.ts` drawing and `main.ts` wiring). An event chosen (its row, its
+**The view and the camera.** An event chosen (its row, its
 mark on the track) is placed in 3-D while it stays chosen: the cord's
 segment it names sleeved (a see-through tube over the span from that
 route node, wider than the cord, drawn over everything), a node's arc
@@ -108,15 +102,18 @@ route node, wider than the cord, drawn over everything), a node's arc
 drawn round it, its point dotted, a particle's point dotted, and the
 body it names boxed - not a node's own body, the arc saying where. The
 cord is found by the run's own cord names in `events.csv`'s `where`
-(a tendon run's events carry no `cable` until M.4), its segment or node
+(a tendon run's events name their cord in `where`), its segment or node
 by the row's value; the line under the view says in its title what is
-marked. "Frame" at that line's end (or F) frames the chosen event (rung
-M.5, `src/eventframe.ts`): the camera keeps the direction it looks from
-and centres the mark in the part of the view no panel covers, its
-sphere (the mark's box, never under 3 % of the model) filling it as the
-home view fills it with the model; the shipped faults run's events,
-specks at home, are each framed by it. Choosing an event moves nothing
-(item 1); framing is a view control, as Reset view is. The body chosen is boxed in the theme's selection colour, over
+marked. "Frame" at that line's end (or F) frames the chosen event: the
+camera keeps the direction it looks from and centres the mark in the
+part of the view no panel covers, its sphere filling it as the home view
+fills it with the model. The sphere is the box of the place on the cord
+when the event names one (the sleeved segment or arc: a cord run into a
+body is framed on its span, not on the whole body, whose box stays
+drawn), else of the body's box and the dot, never under 3 % of the
+model; the shipped faults run's events, specks at home, are each framed
+by it. Choosing an event moves nothing; framing is a view control, as
+Reset view is. The body chosen is boxed in the theme's selection colour, over
 everything (a small part was lost under the lightened surface alone).
 The View's Camera section has an **orthographic** box: the picture
 without perspective, the same size at the target as the perspective
@@ -134,14 +131,12 @@ points go, a mode pressed again puts the ruler away; while it is out a
 click picks a point and chooses no body. Escape lets go, innermost
 first: inside the column it closes the column, as before; elsewhere a
 measure's points, then the ruler, then the chosen body, then the
-column (`escapeAction`). A turn wound on a drum is picked as the turn
+column. A turn wound on a drum is picked as the turn
 (its hover names it, "click: chooses Drum") while the pointer is on
 the turn as drawn, and as the drum's surface off it; a click on either
-chooses the drum (`pickWinner`, `clickChooses`). "+" and "-" zoom by a
-tenth of the distance a press (`ZOOM_STEP` 0.9; 0.8 went from the whole
-winch to its carriage in four presses). A marker (a body with no mesh)
-is never drawn under 4 px in radius (`MIN_MARKER_PX`; the reference
-faults run's were about 2 px at home): its size on screen is held as
+chooses the drum. "+" and "-" zoom by a
+tenth of the distance a press. A marker (a body with no mesh)
+is never drawn under 4 px in radius: its size on screen is held as
 the camera moves away, while the model's extent and framing use its
 true size. The grid's square is the round length (1, 2 or 5 x 10^n in
 the settings' length unit: mm, m or in) nearest a tenth of the model,
@@ -150,21 +145,17 @@ chosen is not the open run's gravity's ("This scene's gravity is along
 -Z, not along Y: ..."). A reload of the page (and only a reload, not a
 new tab or a link: the navigation's type) keeps the bodies and cords
 hidden, the orthographic box and a camera the user moved, in the tab's
-sessionStorage (`involve.view`, bounded and validated as it is read);
+sessionStorage (`involve.view`);
 the frame comes from the address as before. A mesh that came on a
 retry after its load was framed is measured with the next Reset view or
-standard view (`framing.ts`, `meshLate`), and a load's measures that
+standard view, and a load's measures that
 move nothing the camera sees (a drum widened to the run's take-offs,
 the section's range over the stroke) are made at once under a camera
 the user has moved.
 
 ### Playback and export
 
-**Playback, comparison and export** (rung M.3; `src/compare.ts`,
-`src/export.ts`, and `playback.ts`, `plot.ts`, `events.ts`, `tree.ts`,
-`pick.ts`, `info.ts`, `section.ts`, `units.ts`, `tension.ts`, each pure;
-`src/compose.ts` draws the panels into a picture, `viewer.ts` the ghost
-and the picture, `main.ts` wires). The player has two toggles after the
+**Playback, comparison and export.** The player has two toggles after the
 transport: **loop** (L), which takes playback from the last frame back to
 the first and on, and **pin** (P), which pins the frame shown. A pinned
 frame's bodies stay drawn as a ghost (each body's mesh, marker and
@@ -189,33 +180,29 @@ time in the clock's unit, the frame, a column a quantity named with the
 settings' unit ("Car: travel (mm)", "stop end: force (lbf)"), each value
 the files' own converted to it and written in full (the shortest decimal
 that reads back to the same double), a frame not loaded yet an empty
-cell; RFC 4180's quoting and CRLF lines. Item 4's smaller faults: the
-clock drops the zeros a time ends in ("t = 0.5 s / 4.4 s", held at its
+cell; RFC 4180's quoting and CRLF lines. The clock drops the zeros a time ends in ("t = 0.5 s / 4.4 s", held at its
 width so "frame" does not move); lengths under a thousandth of the unit
 are plain decimals, not exponent form; the legend's scale runs from 0
 (slack up to its threshold) to "peak", its title one line; the plot's
 limit label sits at the end and on the side of its line the trace leaves
-clear (`limitLabelPlace`); an event's row wraps its first line rather
-than cutting it and puts its short values before its long ones
-(`rowValues`); the plot reads "tension, the largest along it" and the
+clear; an event's row wraps its first line rather
+than cutting it and puts its short values before its long ones; the plot reads "tension, the largest along it" and the
 tooltip "the largest along this cable now"; a mesh level drawing within
-a tenth of a finer one is not offered and, asked for, draws that one
-(`ALIKE_FRACTION`); the run's card counts the points drawn; the
+a tenth of a finer one is not offered and, asked for, draws that one; the run's card counts the points drawn; the
 section's default axis for parallel slides side by side is the world
 axis they share; where a wrap's coils overlap on screen the pointer
 reads the coil in front, and says "the front one of 3 under the
-pointer" (`chooseSegment`); a folder holding one run and the scenes it
+pointer"; a folder holding one run and the scenes it
 was made from (an example's `.isim`, `.iscene` and unpacked `scene/`) is
 one item that opens the run, the scenes its parts; a ruler's reading is
 kept inside the view; an address the server does not have is a page
-with a link back to the viewer (`PROTOCOL.md`).
+with a link back to the viewer.
 
 ### Keys, pointer and touch
 
-**Keys and the camera** (rung N.6, the audit's findings, and M.1;
-`src/layout.ts`, `src/keys.ts`, `src/camera.ts`, `src/address.ts`). In
+**Keys and the camera.** In
 a narrow column (a narrow window, or the sash at under 260 px) a body's
-row is on two lines, its name whole above its opacity slider (round 5);
+row is on two lines, its name whole above its opacity slider;
 under 640 px the player puts the clock on a line of its own, at a height
 that is still its own, so nothing scrolls sideways and the time is
 always on screen. The home view fits the model into the largest part of
@@ -227,16 +214,16 @@ anything else (the page, the timeline) gives Space to play and pause,
 Left and Right to step a frame (Shift: 10), Home and End to the ends.
 Tab runs as the page reads: the activity bar first (one stop, a
 toolbar: the arrows move between its icons, Home and End to the ends,
-Enter or Space shows a view or closes the column; `activityKey`), the
+Enter or Space shows a view or closes the column), the
 view shown in the column, the 3-D view, the read-out's button, the
 transport and the timeline's track, then the browser's own stop (its
 address bar) before the first again. Escape closes the column from
 anywhere on the page (the focus, if it was in the column, back to the
 view's icon), unless a control takes it first (the filter clears its
-words); since M.2, outside the column it first lets go a measure, the
+words); outside the column it first lets go a measure, the
 ruler and the chosen body (above). The timeline's track is a slider in
 the Tab order (after the plot's menu): focused, it takes those keys and Up and Down as well, and Page
-Up and Page Down go a tenth of the run (`pageStep`); its aria value is
+Up and Page Down go a tenth of the run; its aria value is
 the frame.
 A drag turns the view, a right-drag moves it sideways, and the wheel
 or a pinch zooms toward the place under the pointer (OrbitControls'
@@ -244,8 +231,8 @@ or a pinch zooms toward the place under the pointer (OrbitControls'
 middle-button drag zooms toward the orbit's centre, as three r160 reads
 that drag's pointer wrongly). One click of the wheel is one step, 0.95
 of the distance, on every screen: the wheel's delta is read as notches
-by its mode (`src/wheel.ts`: 100 px, 3 lines or a page) in Involve's
-copy of OrbitControls (`src/vendor/`), since three r160 divided it by
+by its mode (100 px, 3 lines or a page) in Involve's
+copy of OrbitControls, since three r160 divided it by
 the device pixel ratio as an integer and a window at a ratio under 1 (an
 editor's webview zoomed out, a browser at 90 %) jumped to the zoom's
 bound at one click. The 3-D view takes the focus by Tab (a
@@ -258,11 +245,11 @@ events in the list are buttons. The zoom is bounded both ways by the
 model's size (in to 1/200 of it, out to twenty home distances), the
 wheel, a pinch and the keys alike; at the inner bound the keys carry
 the orbit's centre forward. A cord is never drawn under 3 px across at
-the orbit's centre (`MIN_CORD_PX`), so its colour reads at the home
+the orbit's centre, so its colour reads at the home
 view; close up it is its true size, and the cable width multiplies
 either. On a touch screen a tap on a cord or a body shows its tooltip
 until the next tap in the view, and a press anywhere else (the
-timeline, a panel) lets it go (`tapTipStays`); the controls are at
+timeline, a panel) lets it go; the controls are at
 least 32 px tall. The tooltip is opaque: a panel's words never show
 through it. The address (`?run=ID&frame=N`) is
 written while playing too (at most once a second); a frame that is not
@@ -274,19 +261,19 @@ one the server refused is not. A scrub ahead of the frames loaded
 shows a dashed playhead where it went and the clock names the frame.
 The mesh detail menu names each level by the faces it draws for the
 run, all bodies together (each body's mesh at no more than the level's
-cap, `facesAt`), which is what the run's card then counts drawn; it
-offers only the levels that draw differently (`offeredLevels`: on a
+cap), which is what the run's card then counts drawn; it
+offers only the levels that draw differently (on a
 run whose meshes are all under the caps, the full level alone), and a
 level the settings ask for that draws what a finer one does is shown as
-that one (`shownLevel`). A
+that one. A
 change of mesh detail counts the meshes in ("2 of 5 in") and keeps
 those drawn until theirs arrive; one that does not come is marked in
 the body list, and if none came the menu goes back to the level drawn.
-It leaves the camera exactly where it was (rung M.1): the run's framing
+It leaves the camera exactly where it was: the run's framing
 is made once, when the run's first meshes are all in - or, if a level
 was picked before they were, when that level's meshes are.
 
-When the view is framed is one rule (`src/framing.ts`, `decide`): the
+When the view is framed is one rule: the
 camera is framed when the user asks (Reset view, a standard view,
 Settings' Up, a run opened), and otherwise only for the run's own
 framing - on its meshes, then over its whole stroke once the last frame
@@ -298,20 +285,20 @@ or standard view.
 
 ### What is shown
 
-**What the page tells you** (rung N.6, the audit's F-1 to F-5;
-`src/readout.ts`, `src/plot.ts`, `src/camera.ts`, `src/info.ts`):
+**What the page tells you:**
 
-- F-1, a body's read-out: click a body (or tap it, or its name in the
+- A body's read-out: click a body (or tap it, or its name in the
   list, by mouse or Enter) and the read-out under the run's card reads,
   at the frame shown,
   its travel from frame 0 (a slide, mm) or angle (a hinge, deg), its
-  speed (the neighbouring frames' difference), its drive's force or
+  speed (the neighbouring frames' difference; at the run's first and
+  last frames the solver's own rate, `tendon.npz`'s `v`), its drive's force or
   torque and the force at each of its stops (from `tendon.npz`, through
   `/api/turns?joints=1`; a particle run says they are in no file the
   viewer reads; a run whose file the server refuses the joints of, a
   scene edited after its run, says they were not read, and its cords
   are still laid from their turns). The x button, or the name again, lets it go.
-- Serial joints (rung M.4b): a body whose joint is on another body (the
+- Serial joints: a body whose joint is on another body (the
   scene's `parent`) is drawn from the frames as any body is, since the
   frames carry every body's pose in the world (PROTOCOL.md): the view
   composes nothing. The app asks `/api/run?chain=1` for each body's
@@ -319,13 +306,12 @@ or standard view.
   and the read-out's coordinate is the joint's own on its parent: a
   hinge's the frame's `angle`, as before, and a slide's its travel along
   its axis in its parent's frame from the scene pose ("travel on Arm",
-  tendon.npz's `q`; `src/readout.ts`, `bodyCoordinate`), where a slide on
+  tendon.npz's `q`), where a slide on
   the world reads its travel from frame 0 along its world axis. The plot,
   the pinned frame's lines and the table take the same number.
 - Absent: what the read-out cannot show because no file a run writes
-  holds it (rung M.4a; N.6 part 2's ruling that the record names them;
-  none is added to an output file, ground rule 1, so the golden runs
-  keep their bytes). A particle run's drive on a slide, `drive`, and its
+  holds it (none is added to an output file: a run's files keep their
+  bytes from version to version). A particle run's drive on a slide, `drive`, and its
   stops' forces, `stop_force`: they are `tendon.npz`'s, which a particle
   run does not write, and its `trajectory.npz` has neither (the read-out
   says "in no file the viewer reads (a particle run)"). A tendon run's
@@ -333,65 +319,63 @@ or standard view.
   every value is NaN (the tendon mode has no current model; nothing on
   screen shows a current). Held in a file but not read by the viewer, so
   not absent: a particle run's hinge torque (`trajectory.npz`'s
-  `motor_torque`) and a tendon run's own speeds (`tendon.npz`'s `v`;
-  the read-out's speed is the frames' difference).
-  `crates/viewer/tests/absent.rs` holds this list to the files.
-- F-2, a plot: the menu beside the speed plots one quantity over the
+  `motor_torque`) and a tendon run's own speeds between its first and
+  last frames (`tendon.npz`'s `v`; the read-out's speed there is the
+  frames' difference).
+- A plot: the menu beside the speed plots one quantity over the
   run in a strip under the timeline (a cord's tension, the most along
   it; a body's travel, angle or speed; a drive; a stop's force), its
   least and most at the side; the playhead is the timeline's, the
   pointer on the strip reads the value at its frame, and a press or a
   tap goes there.
-- The closing walk-through's round 1 (rung N.7): a value under a
+- A value under a
   millionth of its quantity's size in the run reads 0 in the read-out
-  and the plot (`quiet`, `quantityScale`: the size never less than the
+  and the plot (the size never less than the
   model's, the run's span or its largest force), so the solver's
   residue (a drum at rest, a stop let go) is not shown as "-1.14e-21
   mN". An event's values are named and in the settings' units in its
-  row (`src/events.ts`), and a click on the event or its mark writes it
+  row, and a click on the event or its mark writes it
   under the view (until the frame moves away), on a line held there
   while the run has events (its hint, "6 events: choose one ...", until
-  one is chosen; round 5), so the bar does not grow; a depth the route
+  one is chosen), so the bar does not grow; a depth the route
   monitor gives as `inf` reads "over 4 cord radii (deep inside the
-  part)" (round 4); a flag (`inside=False`, as events.csv writes it)
+  part)"; a flag (`inside=False`, as events.csv writes it)
   reads in words ("no neighbouring point inside the circle"; another
   flag "key: yes" or "no"), and an angle to a thousandth of a degree,
-  trailing zeros dropped ("in 0 deg, out 90 deg"; round 5); the events list takes the View panel's free height
-  (at least the 160 px it had; `src/layout.ts`, `eventListCap`); a cord with a break
+  trailing zeros dropped ("in 0 deg, out 90 deg"); the events list takes the View panel's free height
+  (at least 160 px); a cord with a break
   load gives its overload limit (break load over safety factor) in its
   row, and its tension's plot draws that limit, dashed, across it.
-- Round 5: a time is given as many decimals as the run's frame step
-  needs, at most the standard 3 in ms or 4 in s ("250 ms", "0.54 s";
-  `src/units.ts`, `timeDecimals`, `frameStep`), the settings' digits on
+- A time is given as many decimals as the run's frame step
+  needs, at most the standard 3 in ms or 4 in s ("250 ms", "0.54 s"),
+  the settings' digits on
   top; a speed no larger than one float32 step of the frames' positions
-  over their time apart reads 0 (`src/readout.ts`, `rateFloor`: the
+  over their time apart reads 0 (the
   frames are float32, and a carriage at rest read "-0.0014901 mm/s");
   a press within 6 px of either end of the track or the plot's strip is
-  that end's frame (`src/plot.ts`, `END_SNAP_PX`); a number whose
+  that end's frame; a number whose
   rounding carries into another digit keeps its figures ("1000.0 mm/s",
-  not "1000.00", `fmtNumber`); the Files, Settings, Bodies
-  and View views say "more below" at the column's edge while they scroll on
-  (`src/layout.ts`, `moreBelow`).
-- F-3, a body under the pointer: lit (its edges in the theme's marked
+  not "1000.00"); the Files, Settings, Bodies
+  and View views say "more below" at the column's edge while they scroll on.
+- A body under the pointer: lit (its edges in the theme's marked
   colour, lighter on black and darker on white, so the lit face does
-  not swallow them: `markedEdges`, round 5), its name and kind in the tooltip
+  not swallow them), its name and kind in the tooltip
   (a body with no mesh, drawn from the scene, says so) and its row in
   the list marked; a row hovered or focused lights its body; a cord
   under the pointer is named first, unless it is the cord's end buried
   in the body it is fixed to, deeper than the cord's drawn radius
-  (`src/pick.ts`: the middle of a marker a cord's end sits in is the
-  body's, to hover, to click and to tap, at any size it is drawn; the
-  closing walk-through's round 4).
-- F-4, standard views: the buttons "along -X", "along -Y", "along -Z"
+  (the middle of a marker a cord's end sits in is the
+  body's, to hover, to click and to tap, at any size it is drawn).
+- Standard views: the buttons "along -X", "along -Y", "along -Z"
   look along each world axis at the home distance, the model fitted in
   the part of the window no panel covers (the view along gravity is
   tilted a milliradian off it, so the screen's up stays defined).
-- F-5, orientation: the world's X, Y and Z and gravity's direction (g)
+- Orientation: the world's X, Y and Z and gravity's direction (g)
   drawn at the view's lower right corner as the camera turns (an axis
   toward or away from the eye a dot or a ring), and the legend says the
   size of one grid square.
 
-A body with no mesh is drawn from its scene (rung N.4, `src/glyphs.ts`):
+A body with no mesh is drawn from its scene:
 a wrap or drum on it as a see-through cylinder with a dashed outline at
 the node's radius (a drum spans the cord wound on it, and its anchor's
 line is solid, so it is seen to turn), a cord's end as a knot, a hole
@@ -400,8 +384,7 @@ to its mechanism (the bodies its cords join), not to the whole scene.
 A scene alone draws its cords as laid; a run whose cords never carry
 load says so in the legend instead of showing a scale.
 
-A tendon cord is drawn as the solver models it (rung N.3, `src/rope.ts`
-lays the line, `src/tube.ts` makes its mesh): an arc round each wrap
+A tendon cord is drawn as the solver models it: an arc round each wrap
 (through its whole turns: the run's `theta`), every turn wound on each
 drum (a helix of the drum's radius and pitch from its anchor, laid in
 whole fractions of a turn so that it turns with the drum, its length the
@@ -417,8 +400,8 @@ continuous tube (rings shared from segment to segment, mitred joints,
 smooth shading, round ends) with the 1-pixel line still drawn through
 it so a thin cord stays visible from far away. The tooltip names the
 place: the span between two named nodes, "on wrap 1 (Frame)", "wound on
-Drum, turn 3 of 7". Two places cannot be drawn at the solver's length
-(rung M.4a), and there the tooltip states the difference: a fillet,
+Drum, turn 3 of 7". Two places cannot be drawn at the solver's length,
+and there the tooltip states the difference: a fillet,
 since the solver's via is a sharp corner ("the model's length here is
 the sharp corner's, 5.11 mm longer than drawn"), and a wrap the cord
 has come off (the run's `route_unwrap`), drawn as one straight line from
@@ -431,7 +414,7 @@ nodes' geometry once (`/api/nodes?bends=1`) and the turns beside each
 chunk of frames (`/api/turns`); a particle run, or a run with no
 `tendon.npz`, is drawn through its points as given.
 
-The section (rung N.1, `src/section.ts`) cuts the bodies by a plane
+The section cuts the bodies by a plane
 placed by a reference the user picks in the View's Section: world X, Y or Z; any
 body with a joint axis (a slide's direction, a hinge's or driven body's
 axis), the plane then through that body's own axis line; or the view
@@ -453,13 +436,12 @@ run takes its own default axis.
 
 ### Settings and themes
 
-**The title, themes, settings and motion** (rung N.7; `src/settings.ts`,
-`src/theme.ts`, `src/units.ts`, `src/motion.ts`). "Involve" at the top
+**The title, themes, settings and motion.** "Involve" at the top
 left with the server's version beside it (`/api/status`'s `involve`,
 never a number in the app) and its commit on hover; the page's title is
 the open run's name. Two themes, each with its own palette for the page
 and the 3-D view (background, grid, edges, the tension ramp, the slack
-and the stored colours; `PALETTES`): the dark one is the viewer's
+and the stored colours): the dark one is the viewer's
 colours as they were; the light one is chosen for white, its ramp
 darker toward the peak. The gear at the foot of the activity bar
 shows the settings, laid out as VS Code's settings editor lays a
@@ -477,13 +459,11 @@ its reset, and "Reset all" resets them together; they are kept in the
 browser (`localStorage`, key `involve.settings`, only what differs
 from the default) and read back on the next visit. Where the browser
 refuses storage (a private window, a sandboxed frame) they hold for the
-page's life and the view says so. Until M.1 the settings were a dialog
-over the panels and Tab went round inside it (`wrapFocus`, kept in
-`keys.ts` with its test); as a view of the column beside the 3-D view
-they hold no focus: Tab goes on to the view and the player, and stops
+page's life and the view says so. As a view of the column beside the
+3-D view the settings hold no focus: Tab goes on to the view and the player, and stops
 on nothing hidden under another control. Motion: the
 views and tree folders come in over a short transition, the camera
-eases to a reset or a standard view (`EASE_MS`, 320 ms; the view is
+eases to a reset or a standard view (320 ms; the view is
 decided at the click, so a step, a seek or a second click is never kept
 waiting, and a drag or a key takes the camera at once), a mesh load
 shows a progress bar under the status line. Under reduced motion (the

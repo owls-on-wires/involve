@@ -18,8 +18,8 @@ The viewer opens in the editor's theme: light for a light or high
 contrast light theme, dark for the others (the address carries
 `&theme=light` or `&theme=dark`; the viewer's settings, the gear at the
 foot of its activity bar, can choose another, and its "System" choice
-reads "As the editor"). The viewer is laid out as the editor is (since
-rung M.1): its own activity bar of Files, Bodies, View and Settings at
+reads "As the editor"). The viewer is laid out as the editor is: its
+own activity bar of Files, Bodies, View and Settings at
 the webview's left, the column of the view chosen beside it, the 3-D
 view, and the player along the bottom. An editor opened before the editor's theme changed keeps its
 page as it is (its frame and view); one opened after takes the new
@@ -99,18 +99,18 @@ the extension installed from the `.vsix`:
   (a scene alone) open from the explorer by double click and draw in the
   webview, through code-server's `/proxy/PORT/` (`npm run e2e`, 19 s from
   the double click to a drawn run, most of it the editor starting);
-- works (2026-11-12, rung N.7): the viewer in the editor's theme, the
+- works (2026-11-12): the viewer in the editor's theme, the
   e2e harness checking the viewer's theme against the workbench's;
 - works: the server is shared by the editors open on one file and stops
   with the last;
-- seen (2026-11-13, rung M.3's gate, code-server 4.91 / Code 1.91 from
-  nixpkgs): a file double-clicked within seconds of the editor's start can
+- seen (2026-11-13, in the test runs on code-server 4.91 / Code 1.91
+  from nixpkgs): a file double-clicked within seconds of the editor's start can
   open as a text document ("binary or uses an unsupported text encoding")
   instead of the viewer. The remote extension host scans its extensions
   after the workbench is interactive, so the custom editor is not yet
   registered; opening the file again, as a person would, opens the viewer.
   `npm run e2e` does that itself and says how often it had to ("opened
-  again 1 time(s)"); it needed to in three of four runs of M.3's gate.
+  again 1 time(s)"); it needed to in three of four test runs that day.
   Not seen on the 1.109 editor above;
 - not tried: desktop VS Code (there the webview reaches `127.0.0.1`
   through `asExternalUri`'s port mapping, the documented path), Windows and

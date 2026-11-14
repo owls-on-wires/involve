@@ -446,7 +446,9 @@ fn a_key_once_printed_is_never_renamed_or_dropped() {
 /// golden set's largest ..." and "V.2 found a position of 1e308 ...";
 /// they now say "the test scenes'" and what was found, and no string of
 /// the document names the golden set, GOAL.md or a rung (a capital letter,
-/// a dot and a digit: V.2, M.4b).
+/// a dot and a digit: V.2, M.4b).  Walk 2: nor a design class by its
+/// number ("class 1"), as the README and the check's report name each by
+/// its word.
 #[test]
 fn the_document_speaks_the_makers_words() {
     fn rung(s: &str) -> bool {
@@ -468,15 +470,26 @@ fn the_document_speaks_the_makers_words() {
                 .enumerate()
                 .for_each(|(i, x)| walk(x, &format!("{at}[{i}]"), out)),
             Json::Str(s) if !at.ends_with(".source") => {
-                if s.contains("golden") || s.contains("GOAL") || rung(s) {
+                if s.contains("golden") || s.contains("GOAL") || rung(s) || class_number(s) {
                     out.push(format!("{at}: {s}"));
                 }
             }
             _ => {}
         }
     }
+    // a design finding's class by its number (M.6, the stranger's walk 2:
+    // "a finding (class 1)", "classes 3, 4"), where the README's table and
+    // the check's report name it by its word
+    fn class_number(s: &str) -> bool {
+        ["class ", "classes "].iter().any(|w| {
+            s.match_indices(w)
+                .any(|(i, _)| s[i + w.len()..].starts_with(|c: char| c.is_ascii_digit()))
+        })
+    }
     let mut found = Vec::new();
     walk(&document(), "", &mut found);
     assert!(found.is_empty(), "{}", found.join("\n"));
     assert!(rung("V.2 found") && rung("(M.4b)") && !rung("1.2.0") && !rung("ABC.2"));
+    assert!(class_number("a finding (class 1)") && class_number("(classes 3, 4)"));
+    assert!(!class_number("a `plausible` finding") && !class_number("the class names"));
 }

@@ -1,0 +1,52 @@
+// The user-facing words of the READMEs a maker reads (M.6, the stranger's
+// walk 2, finding 8): the viewer's README up to "For the developer", the
+// VS Code extension's README and the shipped examples' README cite no
+// rung, round, audit finding or ground rule of the record, and the
+// examples' README names no file the release tarball does not hold.
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const REPO = path.resolve(__dirname, "..", "..");
+
+/** The citations of the record a user-facing text must not hold: a rung
+ *  ("rung M.1", "M.4a", "N.6"), a round of a walk ("round 5"), an audit's
+ *  finding ("F-1", "U-2"), a ground rule. */
+const CITATIONS: [string, RegExp][] = [
+  ["rung", /\brungs?\b/i],
+  ["a rung's name", /(^|[^\w.])[MNVR]\.\d/],
+  ["round N", /\bround \d/i],
+  ["F-N", /\b[FUA]-\d/],
+  ["ground rule", /ground rule/i],
+  ["the record", /\bGOAL\.md\b|the owner's rule|'s ruling/i],
+];
+
+function citations(text: string): string[] {
+  const out: string[] = [];
+  text.split("\n").forEach((line, k) => {
+    for (const [what, re] of CITATIONS) if (re.test(line)) out.push(`line ${k + 1} (${what}): ${line.trim()}`);
+  });
+  return out;
+}
+
+describe("the READMEs' user-facing words", () => {
+  it("ui/README.md's use of the viewer cites nothing of the record", () => {
+    const text = fs.readFileSync(path.join(REPO, "ui", "README.md"), "utf8");
+    const cut = text.indexOf("\n## For the developer");
+    expect(cut, "the developer's part has its heading").toBeGreaterThan(0);
+    expect(citations(text.slice(0, cut))).toEqual([]);
+  });
+  it("vscode/README.md cites nothing of the record", () => {
+    expect(citations(fs.readFileSync(path.join(REPO, "vscode", "README.md"), "utf8"))).toEqual([]);
+  });
+  it("examples/README.md, shipped in the tarball, names only the tarball's files", () => {
+    const text = fs.readFileSync(path.join(REPO, "examples", "README.md"), "utf8");
+    expect(citations(text)).toEqual([]);
+    expect(text).not.toMatch(/tests\/smoke|crates\//);
+  });
+  it("finds what it looks for", () => {
+    expect(citations("rung M.1; the audit's F-1 (round 5), ground rule 1, U-2's fit")).toHaveLength(5);
+    expect(citations("since M.2, outside the column")).toHaveLength(1);
+    expect(citations("a 1.2 KB scene, 0.5 s, v1.2.0, a round post")).toEqual([]);
+  });
+});

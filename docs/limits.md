@@ -141,8 +141,8 @@ The design check's thresholds (involve check).  Each key is an object: `value`, 
 
 | Key | Value | Unit | What |
 |---|---|---|---|
-| `mass_least` | 1e-05 | kg | a body's mass under this is a finding (class 1) |
-| `mass_most` | 1000.0 | kg | a body's mass over this is a finding (class 1) |
+| `mass_least` | 1e-05 | kg | a body's mass under this is a finding (`plausible`) |
+| `mass_most` | 1000.0 | kg | a body's mass over this is a finding (`plausible`) |
 | `density_least` | 50.0 | kg/m^3 | a body's mass over its mesh's volume under this is a finding (a mesh in other units) |
 | `density_most` | 25000.0 | kg/m^3 | a body's mass over its mesh's volume over this is a finding |
 | `modulus_least` | 1000000.0 | Pa | a cord's EA over its section under this is a finding (rubber is about this) |
@@ -160,9 +160,9 @@ The design check's thresholds (involve check).  Each key is an object: `value`, 
 | `radius_most` | 1.0 | m | a wrap's or drum's radius over this is a finding |
 | `gravity_standard` | 9.81 | m/s^2 | gravity is 0 or within gravity_tolerance of this, else a finding |
 | `gravity_tolerance` | 0.05 |  | the share of gravity_standard gravity may be off by |
-| `angle_near` | 0.08726646259971647 | rad | a wrap's arc or a via's bend this near the end of its range is a finding (classes 3, 4) |
-| `capstan_ratio` | 10000.0 |  | a capstan holding ratio past this is a finding (class 5) |
-| `bend_diameters_default` | 2.0 | cord diameters | the least bend radius of a cable that declares no `min_bend_radius` (a warning, class 2) |
+| `angle_near` | 0.08726646259971647 | rad | a wrap's arc or a via's bend this near the end of its range is a finding (`wrap_angle`, `via_angle`) |
+| `capstan_ratio` | 10000.0 |  | a capstan holding ratio past this is a finding (`capstan`) |
+| `bend_diameters_default` | 2.0 | cord diameters | the least bend radius of a cable that declares no `min_bend_radius` (a `bend_radius` warning) |
 | `coaxial` | 1e-06 |  | two directions are parallel, or a point on a line, within this (unit vectors; m) |
 | `cord_clearance` | 0.0001 | m | the clearance a cord needs beyond its radius from a part |
 | `touch_tol` | 1e-06 | m | how far inside a cord's radius a centre line passes before it touches, without mesh_deflection |
