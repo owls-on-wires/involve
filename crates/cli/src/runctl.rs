@@ -297,10 +297,7 @@ impl Progress {
         } else {
             "?".into()
         };
-        let line = format!(
-            "t {:.3} / {:.3} s | {} steps | {} Newton iterations | {rate:.0} steps/s | ETA {eta}",
-            sol.t, self.t_end, c.steps, c.newton_iters
-        );
+        let line = progress_line(sol.t, self.t_end, c.steps, c.newton_iters, rate, &eta);
         let pad = self.width.saturating_sub(line.len());
         self.width = line.len();
         let _ = write!(err, "\r{line}{}", " ".repeat(pad));
@@ -494,6 +491,16 @@ pub fn writer_version() -> String {
     }
 }
 
+/// The progress line's words: the simulated time, steps, Newton
+/// iterations, steps a second and the time left (`involve help run`
+/// names each, in this order; rung M.6, the stranger's walk 3, finding
+/// 12: the help left out the Newton iterations).
+fn progress_line(t: f64, t_end: f64, steps: usize, newton: usize, rate: f64, eta: &str) -> String {
+    format!(
+        "t {t:.3} / {t_end:.3} s | {steps} steps | {newton} Newton iterations | {rate:.0} steps/s | ETA {eta}"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -509,5 +516,27 @@ mod tests {
             let e = parse_size(bad).unwrap_err();
             assert!(e.contains("a size such as 4G"), "{bad}: {e}");
         }
+    }
+
+    /// `involve help run` names each part of the progress line, in its
+    /// order (rung M.6, the stranger's walk 3, finding 12).
+    #[test]
+    fn the_help_names_each_part_of_the_progress_line() {
+        let line = progress_line(0.25, 1.0, 120, 360, 480.0, "2 s");
+        let parts: Vec<&str> = line.split(" | ").collect();
+        let named = [
+            ("t 0.250 / 1.000 s", "simulated time"),
+            ("120 steps", "steps"),
+            ("360 Newton iterations", "Newton iterations"),
+            ("480 steps/s", "steps a second"),
+            ("ETA 2 s", "time left"),
+        ];
+        assert_eq!(parts, named.map(|(p, _)| p), "{line}");
+        let help = crate::help::RUN
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let words = named.map(|(_, w)| w).join(", ");
+        assert!(help.contains(&format!("one line ({words})")), "{help}");
     }
 }

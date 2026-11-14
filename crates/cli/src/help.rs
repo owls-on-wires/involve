@@ -136,8 +136,9 @@ written and summary.md says which cap; exit 1):
 progress:
   -q, --quiet       no progress line.
   --progress        the progress line even when stderr is not a terminal.
-                    Default: one line (simulated time, steps, steps a
-                    second, time left) when stderr is a terminal.
+                    Default: one line (simulated time, steps, Newton
+                    iterations, steps a second, time left) when stderr is
+                    a terminal.
 
 Every file is written as NAME.part, flushed and renamed when whole, so a
 crash or a full disk never leaves half a file under its name.  Ctrl-C (or
