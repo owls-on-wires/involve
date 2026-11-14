@@ -700,3 +700,55 @@ left); the refusal still begins with the error kind's name
 "NotPorted:" (the words after it are the maker's); D.3's oddities 5-7
 stand. For the verifier (the docs rungs' one pass): build a recipe from
 the page alone. The ladder row is the verifier's.
+
+### 2026-11-14 - D.1-D.4 verified in one pass: pass; one fault blocks the trial, fifteen lesser
+
+The independent verifier (Opus; brief `out/next/D.4/verify-brief.md`,
+report `out/next/D.4/verify1/report.md`, its scenes and evaluator
+beside it) regenerated every generated page in a clean archive (the
+same bytes), ran every command and flag of the CLI page against the
+binary, checked all 49 numbers of the model page and every "Proved by"
+name, ran fifteen small scenes of its own against the model page's
+statements (the slide sign, the drum's snap, a via's turns, the damping
+law, a stop flung open, the thrust bearing, the angle-to-motor
+hand-off), re-evaluated all 31 claims of the eight examples with an
+evaluator of its own and redid six hand calculations, and built from
+the folder alone a lever lifted by a drum (eight digits against its
+hand figure), a 2:1 pulley block and a winch from the recipes. The
+release from HEAD carried the docs tarball (40 entries, the folder
+byte for byte). **Verdict: D.1, D.2, D.3 and D.4 pass.** One fault
+blocks the trial, fifteen are lesser; all placed in a fix round before
+D.5:
+
+- **F1 (blocks the trial):** a slack cord with `damping` that snaps
+  taut over a via or wrap, catching falling weights, stops the run at
+  the halving's floor ("the step does not converge at h = 3.91e-07 s"),
+  at every mu and at a step of 1e-5; without `damping` the same scene
+  runs. No page says so. **Ruling**: the docs say it, where cords and
+  the step are described and in the tutorial's counterweight recipe,
+  with the workaround (no `damping` on a cord that goes slack and
+  catches a load; or a cord laid taut), and an example variant that
+  shows the stop and the run; the solver's behaviour itself is recorded
+  for the owner (a solver change is outside this batch).
+- Lesser, each fixed: help texts naming bounds the code enforces
+  (`--jobs`, `--max-steps`, `--max-frames` at least 1; `-q` with
+  `--progress`; `--port` 0-65535; `--decimate-jobs`' row; `run` without
+  `--out`), `unpack`'s and `view`'s wrong exit words (F2, F3), the
+  worked session on a file the folder ships (F4: the session packs a
+  docs example, or `docs/examples` gains the capstan), the exit-70 hook
+  and bare `involve` on the CLI page (F6), the model page's sentences
+  (F7 a drag on a world body sliding on a chained body is refused; F8
+  the chained joint's `meta.friction` name; F9 the wrap's come-off
+  judged with its `turns`; F10 the list values' precision), the number
+  test holding unkeyed numbers too (F11), how to check a wrap's side
+  (F12: `theta` at the first frame, the viewer), step 7's excerpt said
+  to be one (F13), the sketch-to-fields list completed (F14: `wound`,
+  `pitch`, `anchor`, `ref`, `quaternion`, the `friction` table,
+  `design_check`, the pitch-under-diameter refusal), a node's `ref`
+  default for an axis along x (F15), weak "Proved by" names replaced
+  (F16).
+
+The verifier handed back before its gate's budgets, vitest, e2e and
+part B had reported (the full tier was green: 361 tests, goldens and
+the 150 responses ok); the fix round's gate covers the folder whole.
+
