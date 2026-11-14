@@ -2386,3 +2386,120 @@ the rulings in the owner's place:
 
 Then walk 3.
 
+
+### 2026-11-14 - M.6, fix round 2
+
+The builder (Opus; brief `out/next/M.6/fix2-brief.md`) did every item
+walk 2's rulings mark Fix, each its own commit with its test, then the
+gate (`out/next/M.6/gate.sh`, `gate_b.sh`; round 1's logs moved to
+`out/next/M.6/fix1-gate/`). Each finding:
+
+1. **Fixed** (85f0afb0). A framing fits the sleeve alone when the mark
+   draws one (the segment or the node's arc the event names), else the
+   body's box and the dot as before (`eventframe.ts`,
+   `eventFramePoints`; the viewer gives the mark's parts,
+   `eventParts`); the box stays drawn. On the examples' faults run the
+   route_through_body event's sphere is 141.7 mm in radius round lift's
+   segment 0, against the Frame box's 314.7 mm half diagonal that was
+   fitted before. Tests: `eventframe.test.ts` (1), e2e `m6.spec.ts`
+   "walk 2, 1" on the examples' faults fixture (the points framed are
+   the sleeve's; Frame zooms in; the sphere centred in the free part to
+   2 px and filling it as the home view does to 1 %; the span 450.6 px
+   across in a 741 px free part; the box still drawn). The exact contact
+   point stays open: `events.csv` holds none.
+2. **Accepted** (the ruling: the editor's race, documented in
+   `vscode/README.md`'s status list; the harness reopens).
+3. **Fixed** (886a5470). `involve check` and `involve run` print first,
+   for each top-level key the format does not have within two edits of
+   a field the document has (and closer than half its length), `note:
+   <scene>: unknown field desgin_check: did you mean design_check? (a
+   field the format does not have is kept and not read)`; on stdout,
+   on stderr under `check --json`. No refusal; the scene runs as
+   written (`involve_scene::format::near_misses`, the optimal string
+   alignment distance, `NEAR_EDITS` 2). The guard: 1,052 scenes under
+   `reference/`, `tests/`, `examples/`, the crates, `ui/e2e`, `vscode`
+   and the examples' repository (33 containers opened) hold no such key
+   (the one unknown top-level key is a fixture's `extra_top_level`), so
+   no test or golden scene prints a note. The format's page and the
+   README say it. Tests: `format.rs`
+   `a_near_miss_at_the_top_is_named_with_its_field` (every committed
+   scene clean), `design.rs`
+   `a_near_miss_at_the_top_is_noted_and_changes_nothing` (`desgin_check`
+   and `acknowleged`: check's status and its output past the notes the
+   same, `--json`'s stdout still JSON, run's `events.csv`, `tendon.npz`
+   and `trajectory.npz` the same bytes as the scene without them); the
+   `scene_json` fuzz target runs `near_misses` on every input
+   (d68504d9; 120 s, 390,843 runs, clean).
+4. **As designed** (walk 1's ruling 9).
+5. **Accepted** (the Export menu cut after its numbers by design; the
+   plot menu at 130 % and 360 px lesser, A-9 on the list).
+6. **Fixed** (14806b53). The plot's line writes its time, at the
+   playhead and at the pointer, through the clock's own formatter
+   (`units.ts`, `playheadTime`: `clockTime` unpadded). Test:
+   `m6walk2.test.ts` (the tackle's 2.5 s, the arm's and the
+   counterweight's 0 s, the walk's scene's 0 and 87 ms, each the clock's
+   text).
+7. **Fixed** (342c5c61). A read-out says whether its drive line reads a
+   drive (`Readout.driven`), and `compareLines` leaves the drive out
+   when neither frame's does; the drive's value and the CSV's columns
+   are unchanged. Test: `m6walk2.test.ts` (2: the counterweight's car;
+   a driven body and one whose drive reads other than 0 keep it).
+8. **Fixed** (a081e031), the four places. `ui/README.md`'s "Using the
+   viewer": the record's citations stripped (rungs, "round N", F-1 to
+   F-5, "N.6 part 2's ruling", "ground rule 1", "the owner's rule",
+   "U-2's fit", "item 1", "until M.4") with the source files and code
+   names cited beside them, the sentences kept; two stale sentences put
+   right on the way (the speed at a run's ends is `tendon.npz`'s `v`;
+   Frame fits the place on the cord). `vscode/README.md`: "rung M.1",
+   "rung N.7", "rung M.3's gate" in plain words. `involve limits`: the
+   design findings named by their class's word (`plausible`,
+   `wrap_angle`, `via_angle`, `capstan`, `bend_radius`); the mass
+   bounds' "class 1" was wrong besides (a mass outside them is a
+   `plausible` warning); `docs/limits.md` regenerated. The shipped
+   `examples/README.md`: the re-pack commands on `tests/smoke/` moved to
+   `CONTRIBUTING.md` ("The shipped examples", `docs.rs`'s message
+   pointing there), and the README shows unpack and pack on the
+   tarball's own files (the round trip byte-identical for capstan, stop
+   and faults). Tests: `limits.rs` `the_document_speaks_the_makers_words`
+   also refuses a class by its number; vitest `readme.test.ts` (4: the
+   three READMEs' user-facing text holds no rung, rung name, "round N",
+   F-N/U-N/A-N, ground rule or record citation; the examples' README no
+   `tests/smoke` or `crates/` path).
+9. **Fixed** in involve-examples (239d1f1). "What the examples found"
+   says each bullet was found in 1.0.0 and the version that fixed it:
+   `wound` an angle and the com/inertia rule on the format page and in
+   `check` (1.1.0), the span's parity ray (1.1.0), serial joints (1.2.0),
+   the counterweight pushed at 0.7 s running to its end (1.2.0, M.4a's
+   floor acceptance); the examples keep what they were built with.
+10. **As designed** (walk 1's ruling 3).
+11. **The tag's step.**
+12. **Fixed** (671a99a5). `involve run`'s last line counts in words:
+    "1 event", "1 frame", "1 step" (`counted`); stdout only, no test or
+    digest holds it, and summary.md's "event(s)" is an output file and
+    not touched. Test: `design.rs` `the_run_line_counts_in_words`.
+
+**Found by the gate:** nothing. Every step rc 0 on the first run; no
+wall-clock failure to re-run.
+
+**Tests changed:** none loosened. `view.spec.ts` test 8 unchanged in its
+text: its `eventFrame().points`, which it holds inside the free part,
+are now the points framed (on the shipped faults run's through/Wall
+event the span, no longer the Wall's box with it); it passed before the
+gate alone and in it. Added: `format.rs` 1, `design.rs` 2, `limits.rs`
+assertions, vitest `eventframe.test.ts` 1, `m6walk2.test.ts` 3,
+`readme.test.ts` 4, e2e `m6.spec.ts` 1.
+
+**Measured:** the gate at a081e031 under load 11-25: part A 2,067 s
+(fmt, both clippy runs and doc clean; the full tier 474 s, 339 tests,
+the golden digests and the 150 frozen responses unchanged; the budgets
+99 s; vitest 385 tests; the e2e suite 172 passed in 1,488 s, 171
+before), part B 96 s (involve-examples built in 36 s, 111 passed and 1
+skipped; the extension's unit tests 7 pass, the .vsix, its e2e on
+relay.isim, relay.iscene, mast.isim and a dark editor). Outside the
+gate: `scene_json` fuzzed 120 s, clean.
+
+**Open:** finding 1's exact contact point (no run file holds it);
+finding 2's code-server race (the editor's; documented); finding 5's
+cut words (lesser, as ruled); round 1's open items (the step's WARN,
+the clock at 1000 px with the column open, the 360 px plot line);
+finding 11 at the tag. Then walk 3.
