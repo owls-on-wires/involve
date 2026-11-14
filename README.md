@@ -24,6 +24,7 @@ release page (`involve-v1.2.0`):
 | `involve-1.2.0-aarch64-apple-darwin` | macOS, Apple silicon |
 | `involve-1.2.0-x86_64-pc-windows-msvc.exe` | Windows, x86-64 |
 | `involve-1.2.0-examples.tar.gz` | five small example scenes |
+| `involve-1.2.0-docs.tar.gz` | the documentation, the folder `docs/` |
 | `SHA256SUMS` | the checksums of all of the above |
 
 The steps below are for Linux x86-64; on another platform use its file's
@@ -57,6 +58,9 @@ This makes a folder `examples/` with five scenes (`capstan.iscene`,
 `hang.iscene`, `drum.iscene`, `stop.iscene`, `faults.iscene`) and a
 README saying what each is. An `.iscene` is one file holding a scene and
 its meshes.
+
+`tar -xzf involve-1.2.0-docs.tar.gz` makes the folder `docs/`, the
+documentation: start with `docs/README.md`.
 
 **3. Run one.**
 
@@ -414,10 +418,10 @@ tests/smoke/        the fast tier's runs
 tests/design/       the design check's fixtures, a pair for each class
 tests/format/       a scene holding every field of the format (the format reference's test)
 examples/           five small scenes, one .iscene each (examples/README.md)
-docs/               scene-format.md (generated: tools/gen_format_docs.sh), outputs.md
+docs/               the documentation, shipped as its own asset; docs/README.md is its index
 STABILITY.md        each crash class, what covers it, what does not
 tests/budgets.toml  the performance budgets and their baselines
-tools/              build-app.sh, release.sh, pack_examples.sh, gen_format_docs.sh,
+tools/              build-app.sh, release.sh, pack_examples.sh, pack_docs.sh, gen_format_docs.sh,
                     pack_reference.sh, check_reference.sh, platform-check.sh, bench.py
 nix/                the static Linux release toolchains
 GOAL.md             the plan: the ladder of rungs, the rules, the record of every decision
@@ -429,8 +433,9 @@ CHANGELOG.md        what each version changed
 `tools/release.sh [TAG]` builds the static Linux binaries (x86-64, arm64)
 from a tag in a clean tree, reproducibly (two runs on one tag give the same
 bytes), packs the examples (`tools/pack_examples.sh`:
-`involve-<version>-examples.tar.gz`, unpacking to `examples/`) and writes
-`SHA256SUMS` over them all. CI (`.github/workflows/ci.yml`) builds all four
+`involve-<version>-examples.tar.gz`, unpacking to `examples/`) and the
+documentation (`tools/pack_docs.sh`: `involve-<version>-docs.tar.gz`,
+unpacking to `docs/`) and writes `SHA256SUMS` over them all. CI (`.github/workflows/ci.yml`) builds all four
 targets - Linux x86-64 and arm64, macOS arm64, Windows x86-64 - on an
 `involve-v*` tag and publishes them with the examples, their checksums and
 the packed reference set.

@@ -1,0 +1,313 @@
+# Involve UI server: protocol v1
+
+<!-- Copied by tools/gen_format_docs.sh (crates/involve/tests/docs.rs) from ui/PROTOCOL.md, word for word. Do not edit: edit ui/PROTOCOL.md and run the script; a test compares this file with its source. -->
+
+HTTP on loopback (default `127.0.0.1:8790`), JSON for descriptions, two small
+binary formats for the bulk data (frames, meshes). All binary is
+little-endian and 4-byte aligned; floats are IEEE float32 (display precision:
+the trajectory itself is float64, and stays the reference).
+
+A **run id** is `<root number>/<path under that root>` of the run's
+`trajectory.npz`, or of its scene JSON when the run is a scene alone
+(e.g. `0/ui-samples/capstan/trajectory.npz`). Ids are keys into the server's
+index, never paths it opens: an id with `..`, `.`, an empty component, a
+leading `/`, a backslash or a NUL is refused with 400; an unknown id is 404;
+a file a scene names outside every root (a mesh at `../../x.stl`) is 403;
+a run whose scene or trajectory this server's reader refuses (a newer format
+version, a corrupt file) is 422 with the reader's message as `detail`.
+
+**Bounds** (rung V.5; `/api/status` reports each, the binary's
+`involve_viewer::config` defines them).  A request line past 16 KiB is
+414; a header line past 16 KiB, more than 100 header lines or more than 64
+KiB of head 431 (these three without a body: the server has not read the
+request).  A URL (path and query) past 8 KiB is 414, more than 16 query
+parameters, a value past 4 KiB or a run id past 2 KiB 400, each with a
+`detail`.  A connection waiting 30 s for its next request is closed; a
+head not in within 10 s of its first byte is 408; an answer not produced
+within 30 s is 503 with `Retry-After: 1` (what was loaded stays loaded:
+asking again goes on), except a mesh's decimation, bounded on its own: at
+most `jobs` at once (`involve serve --decimate-jobs N`, default half the
+cores), a queue of `queue` requests waiting at most 120 s, one
+decimation at most 300 s; a full queue is 503 with `Retry-After: 5`, a
+wait past its bound 503 with `Retry-After: 30`, a decimation past its
+time 503 (nothing cached: ask for fewer faces, or 0).  An answer must be
+written within 60 s; a body is never read: one of at most 1 MiB is
+drained within 5 s, a larger one closes the connection.  At most 256
+connections (503, `Retry-After: 1`, past it).  A run whose display
+frames (float32) would take more than 512 MiB is 422 naming its numbers,
+as is a `summary.md` or `events.csv` past 64 MiB or a container's
+trajectory past 1 GiB.  While the server shuts down (SIGTERM, SIGINT) a
+new connection is refused and a request on an open one is 503 with
+`Retry-After: 1`.
+
+A root is a folder or one container file (`.isim`, `.iscene`; the
+`involve-container` crate specifies them). A container is listed as the
+folder it unpacks to: its `name` is its path under the root without the
+extension, its `scene` that name with `/scene.json`; its id is
+`<root number>/<path of the container file>` (for a root that is a
+container, the file's name: `0/arm.isim`). Every endpoint answers for a
+container's members as for the loose files: a mesh is read from
+`meshes/` inside the file, and cached keyed on the container's real path,
+size, mtime, the member's name and the budget. Hidden files are not
+listed.
+
+## Endpoints
+
+| Request | Answer |
+|---|---|
+| `GET /api/runs` | `{roots, runs: [{id, name, kind: "trajectory" \| "scene", root, path, scene, frames, t0, t1, duration, output_rate, scenario_duration, bodies, cables, has_events, events}]}` - a broken file is listed with `error`, and so is a scene alone (a folder's or an `.iscene`'s) that `/api/run` would refuse, its `error` the refusal (`SceneError: <field>: expected ...; found ...`, rung M.6); the roots are walked again for every request, so asking again is a refresh |
+| `GET /api/run?run=ID[&chain=1]` | the scene summary (below). `chain=1` (rung M.4b, an addition within protocol 1) adds a last field to each body, `parent`: the body its joint is on (the scene's `bodies[].parent`, a serial joint), or null for the world. `chain` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `chain=0`, the answer is byte for byte what it was. Bounded as the plain answer is (the scene's bodies, at most the scene format's) |
+| `GET /api/frames?run=ID&start=I&count=N` | a frame chunk (`IVF1`, below), frames I .. I+N-1, clamped to the run; N defaults to the summary's `chunk_frames` and is capped at 16 MB of records; 416 if I is past the end; 404 for a scene alone |
+| `GET /api/mesh?run=ID&body=NAME&faces=B` | the body's mesh (`IVM1`, below) at no more than B faces (default `display_faces`, 50 000; `0` = as written), header `X-Involve-Faces` |
+| `GET /api/events?run=ID[&cords=1]` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv. `cords=1` (rung M.4a, an addition within protocol 1) adds a last field to each event, `cord`: the tendon cord its `where` names (the first of `where`'s parts that is one of the scene's `tendons.cables`), or null. A tendon run's cords are not the scene's top-level `cables`, so its events' `cable` is null and the cord was left in `where` for the app to find; `cable` keeps that meaning. `cords` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `cords=0`, the answer is byte for byte what it was. Bounded as the plain answer is (events.csv at most 64 MiB) |
+| `GET /api/summary?run=ID` | summary.md, text |
+| `GET /api/nodes?run=ID&bends=1` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1 (rung N.4); `bends=1` adds each via's `bend_radius` (rung N.3; without it, or with `bends=0`, the answer is N.4's byte for byte) |
+| `GET /api/turns?run=ID&start=I&count=N[&joints=1]` | each tendon cord's wrap angles and drums' wound lengths for frames I .. I+N-1, read from the run's `tendon.npz` (below) - an addition within protocol 1 (rung N.3); `count` defaults to, and is capped at, as many frames as fit in 1,048,576 values (clamped to the run; with `joints=1` the joints' values count too); 416 if I is past the end; 404 for a scene alone or a run with no `tendon.npz`; 422 naming the file if it is not a tendon.npz of this scene's cords. `joints=1` (rung N.6) adds each moving body's drive and each stop's force over the same frames (below); `joints` is read as `bends` is, a whole number with any value above 0 meaning 1 (422 naming it if it is not a whole number 0 or more: `-1`, `x`, empty); 422 naming the file if the file's `dofs` and `stops` are not the scene's joints. Without it the answer is byte for byte what it was. `rates=1` with `joints=1` (rung M.6) adds each moving body's `rate` (below), read as `joints` is and refused by name as it is; its values count toward the cap too; without it, or without `joints`, the answer is byte for byte what it was |
+| `GET /api/status` | the server's bounds and load (rung V.5; not cached): `{involve, commit, protocol, requests: {in_flight, answer_s}, mesh_cache: {entries, bytes, limit, disk, corrupt_removed}, decimation: {jobs, running, faces, faces_limit, waiting, queue, wait_s, timeout_s, refused}, limits: {...}}` - an addition within protocol 1; `involve` is the binary's version and `commit` the commit it was built from (rung N.7; `unknown` when the build had none), as `involve version` prints them: the app's title shows both |
+| `GET /api/docs` | the generated OpenAPI page |
+| `GET /` | the web app (`ui/dist`, compiled into the binary), or a placeholder if it is not built |
+| any other path | 404. Under `/api` (`/api`, `/api/...`) the API's answer, `{"detail":"Not Found"}` as JSON, as always; anywhere else (rung M.3) a page for a person, `text/html; charset=utf-8`, `cache-control: no-cache`, naming the path asked for (escaped) with a link back to the viewer at `/` (`<a id="home" href="/">`) - until then a mistyped address showed the API's raw JSON |
+
+### The run list and the file tree (`/api/runs`, rung N.2)
+
+The app's file tree is built from this answer alone, in the app
+(`ui/src/tree.ts`): `roots` gives each root's path in the order the ids
+number them; an entry's id says its root (`<root number>/...`) and its
+`path` where it is under that root (for a root that is one container,
+the container's file name). A path ending in `trajectory.npz` is a loose
+run, shown as its folder; `scene.json` is shown as its folder too; any
+other scene file, and every container, as an item in its folder. The
+server walks its roots afresh on each `/api/runs` (`index.rs`,
+`listing`: the walk lists directories; a run's details come from its
+cache while its files are unchanged), so the tree's refresh is the same
+request again: no parameter was added, and no answer changed.
+
+Rung M.1 (the workbench shell, 2026-11-13) moved the tree into the side
+column's Files view and gave the view a "collapse all" and a refresh in
+its title (the refresh is this same request); it asks for nothing new,
+and no endpoint or answer changed.
+
+Rung M.2 (the view and the camera, 2026-11-13) changed no endpoint or
+answer either: an event's place in 3-D is read from what `/api/events`,
+`/api/nodes` and the frames already carry (the event's `where` and its
+`segment`, `node` or `particle` value; the cords' nodes; the polyline's
+points), the ruler from the bodies' poses and the cords' points, and
+what a reload keeps lives in the browser's sessionStorage.
+
+### The scene summary (`/api/run`)
+
+```
+{ id, name, kind, scene,                       # scene: its path under the root
+  bodies: [{index, name, kind, colour, material,
+            position, quaternion,              # the scene's initial pose of the body frame (x y z w)
+            com,                               # the com in the body frame (from frame 0; see below)
+            axis, mesh: {url, faces, display_faces} | {error} | null,
+            parent?}],                         # chain=1 only: the parent's name, or null (rung M.4b)
+  cables: [{index, name, diameter, route,      # route: the polyline as laid (a scene alone; below), else null
+            start, end, points,                # particle range in the trajectory, its count
+            break_load, safety_factor, tension_max}],
+  states: {"0": "free", "1": "fixed", ...},     # per-point contact state codes (solver.C_*)
+  kind_colours: {fixed: "#...", ...},
+  gravity,
+  time: {frames, t0, t1, output_rate, scenario_duration, t: [...] | null},
+  tension: {max, unit: "N"},                    # over the whole run, every cable
+  frames: {url, record_bytes, chunk_frames, protocol},
+  events: {url, present}, summary_md }
+```
+
+**A scene alone's cords** (rung N.4). For a scene alone the cords are
+the scene's: a particle scene's top-level `cables`, each `route` its
+`points`; a tendon scene's (`solver.mode` "tendon") `tendons.cables`,
+in their order, each `route` the polyline a run of it would hold at its
+first frame - an end's or via's point, a wrap's in-tangent point,
+marker and out-tangent point, a drum's take-off - from the tendon
+mode's own route geometry at the coordinates a run starts from (0, or a
+prescribed joint's value at t = 0). A scene the tendon mode's model
+refuses (a moving body with no mass, say) gets the polyline through its
+nodes' points at the scene's poses instead (`/api/nodes` says which:
+`exact`). Before N.4 a tendon scene alone was summarised with the
+top-level list, which it leaves empty: no cords, and `/api/runs` counted
+0 for it. This is the one correction to protocol 1's answers the viewer
+batch makes (GOAL.md, ground rule 2): only a tendon scene alone's
+`/api/run` and its `/api/runs` entry changed; a run's cords are its
+trajectory's, and no answer for a run moved (the 150 frozen responses
+of `v_reference`, all runs, hold).
+
+Placing a mesh. A frame's body position `X` is the body's **centre of mass**
+(the solver's state), not the mesh frame's origin. A mesh vertex `v` (body
+frame) is at `X + R(Q) (v - com)`. The summary's `com` is derived from frame 0
+(`X0 = position + R(q0) com`), so it is the solver's own com however the
+scene declared it. For a scene alone, place the mesh at `position`,
+`quaternion`.
+
+**Serial joints** (rung M.4b). A body may name a `parent`, the body its
+joint is on. A frame's `X` and `Q` are still each body's pose in the
+world (the solver composes a child's with its parents'), so the app
+places a chained body's mesh by the same rule and composes nothing; its
+`angle` is the joint's own, relative to its parent. One correction to
+the summary comes with it, as N.4's came with the cords: frame 0 is the
+pose at the coordinates a run starts from, so a body of a chain whose
+parent (or itself) starts moved, a drive's table not 0 at t = 0, is not
+at its scene `position` and `quaternion` there, and the com worked out
+from frame 0 as above would be wrong (154 mm on
+`tests/chain/moved_start.json`'s carriage), and the mesh misplaced with
+it. For a body of a chain (one that names a parent or is one) in a
+tendon run the summary's `com` is the tendon mode's own: the scene's
+`com`, or the origin when it gives none. No run of the 150 frozen
+responses has a parent, so none of them moves
+(`crates/viewer/tests/chain.rs` places each body of a moved chain on its
+parent to 1e-9 m with it). A body on the world that carries nothing
+keeps protocol 1's rule, and so its place is off in the same way when its
+own drive starts away from 0; changing that would move frozen responses,
+so it is left for the owner's ruling.
+
+### The cords' nodes (`/api/nodes`, rung N.4)
+
+```
+{ cables: [{name, diameter,                     # tendons.cables, in order (none: a particle scene)
+            nodes: [{type, body, body_index,    # "end" | "via" | "wrap" | "drum"; the body by name and index
+                     point,                     # body frame, m
+                     normal?,                   # end, via: the hole's axis, if the scene gives one
+                     turns?,                    # via, wrap
+                     axis?, e1?, radius?,       # wrap, drum: the unit axis and in-plane basis
+                                                #   (the scene's ref projected off the axis, or the
+                                                #   solver's perpendicular), the cord's centre radius
+                     pitch?, anchor?, z?,       # drum: as the scene writes them
+                     wound?,                    # drum: as written (an angle in rad, GOAL.md's N.0 finding 1)
+                     psi?}]}],                  # drum: the take-off's angle from the anchor at the lay (rad)
+  exact }                                       # false: the model refused the scene; psi is null
+```
+
+With `bends=1` every via also has `bend_radius`: the radius of the
+cord's centre line round the edge or rim guide the scene puts at it
+(the guide's own radius plus half the cord, as the design check's
+`via_radius` finds it), or null where the scene gives none: there the
+model has a corner, and the app draws one.
+
+Everything is the scene's, or worked out from it as the solver works it
+out; nothing comes from a run's files, so a run and its scene alone give
+the same answer. The app draws from it what a body with no mesh would
+otherwise leave out: a wrap or drum as a see-through cylinder at its
+radius less half the cord (a drum over the cord wound on it at the lay,
+widened to the take-offs a run's frames show), a cord's end as a knot, a
+hole as a ring (`ui/src/glyphs.ts`). A node is fixed to its body, so it
+is placed as the body's mesh is (below).
+
+### The cords' turns (`/api/turns`, rung N.3)
+
+```
+{ first, count, frames,                  # the frames answered, and the run's
+  cables: [{name,                        # tendons.cables, in order
+            wraps: [k...],               # the cord's wrap nodes' indices
+            theta: [[rad...]...],        # a row a frame, a value a wrap: tendon.npz `theta`
+            drums: [k...],               # the cord's drum nodes' indices
+            wound: [[m...]...]}]}        # a row a frame, a value a drum: tendon.npz `wound`
+```
+
+The two things a trajectory's points cannot say: a point's angle on a
+circle is known only modulo a turn, so a wrap's whole turns come from
+its `theta` (the capstan angle) and a drum's from its `wound` length.
+The values are the file's float64 columns, number for number; a value
+that is not finite (the solver writes none) is null. The app asks for
+each chunk's turns beside its frames (`ui/src/frames.ts`) and lays each
+tendon cord as the solver models it: arcs round its wraps, every turn
+wound on its drums, fillets at the vias with a `bend_radius`, straight
+spans between (`ui/src/rope.ts`). The app, not the server, lays the
+curves because the tooltip's places (a span between two named nodes, a
+wrap, a drum's turn) and the stored turns' own colour need the route's
+structure where the line is drawn; `/api/frames` and `IVF1` are
+unchanged. A run with no `tendon.npz` (a particle run) is drawn through
+its points as given.
+
+### The joints' forces (`/api/turns?joints=1`, rung N.6)
+
+```
+{ ...the answer above...,
+  joints: { dofs:  [{body,                 # tendon.npz meta.dofs: the scene's moving bodies, in order
+                     driven,               # the scene drives it (a `drives` entry, or kind "driven")
+                     drive: [N or N m...],     # a value a frame: tendon.npz `drive`
+                     rate: [m/s or rad/s...]}], # with &rates=1 only: a value a frame, tendon.npz `v`
+            stops: [{name,                 # tendon.npz meta.stops: "A.feature|B.feature"
+                     body_a, body_b,       # the stop's two bodies
+                     force: [N...]}] } }   # a value a frame: tendon.npz `stop_force`
+```
+
+What the frames cannot say about a joint: the force or torque its drive
+applies (a prescribed joint's, or a motor's own where its joint runs
+free) and the force each stop carries. The values are the file's
+float64 columns, number for number; one that is not finite is null.
+The file's `meta.dofs` must be the scene's non-fixed bodies in order and
+its `meta.stops` the scene's stops, each named `A.fa|B.fb`, or the
+answer is 422 naming the file; the arrays read are bounded as every
+viewer read is (`VIEW_FIELDS_MAX` values a field) and the reader is
+fuzzed (`fuzz/`, the `npz` and `api` targets). The app asks for the
+joints with each chunk's turns (after a 422 to such a request it asks
+for the turns again without them, and asks for no more joints that run:
+a refusal of the joints costs the forces, never the cords' turns) and
+shows them in a chosen body's
+read-out and the plot (`ui/src/readout.ts`, `ui/src/plot.ts`); a joint's
+coordinate and speed it takes from the frames, for any run, but for the
+speed at the run's first and last frames, where the frames give only a
+one-sided difference that lags half a frame: there it takes the joint's
+`rate` (`&rates=1`, rung M.6; the stranger's walk 1 read -5.3 mm/s at
+frame 0 for a car released from rest). `rate` is tendon.npz's `v`
+(relative to the parent for a body with one, as the coordinate is),
+matched by `meta.dofs` as `drive` is, bounded and fuzzed as it is. A particle
+run has no `tendon.npz`: its drives' and stops' forces are in no file
+the viewer reads, and the read-out says so.
+
+## Frames: `IVF1`
+
+```
+chunk   := "IVF1"  u32 H  header[H]  u32 offsets[count + 1]  record*count
+header  := UTF-8 JSON, space-padded to a multiple of 4:
+           {"protocol": 1, "first": I, "count": N, "bodies": nb, "cables": nc}
+offsets := byte offset of each record from the first record's start; the
+           last entry is the total (record k is offsets[k] .. offsets[k+1])
+record  := u32 frame  f32 t
+           f32 X[nb][3]  f32 Q[nb][4] (x y z w)  f32 angle[nb]
+           cable*nc                                   # in the summary's cable order
+cable   := u32 m  f32 P[m][3]  f32 T[m-1]  u8 state[m]  pad to 4
+```
+
+A cable is a **polyline of m points with its m - 1 segment tensions**
+(segment i joins points i and i+1, newtons) and a contact-state byte per
+point (`states` names them; 0 where a source has none). The particle solver
+writes the same m every frame (the cable's particle count); a source whose
+polylines change length from frame to frame (the tendon mode's routes,
+`crates/tendon`: a route's points follow its wraps and drums) encodes the
+same way - each record says its own m, which is why records are walked,
+not indexed by a fixed stride, and why the offsets table is there for
+random access.
+
+`crates/viewer/src/frames.rs` holds the encoder (`encode_chunk`) and
+`ui/src/decode.ts` the app's decoder; `decode.test.ts` builds chunks byte
+for byte as the encoder does, `ui/e2e/server.spec.ts` decodes the
+server's chunks with the app's decoder (`decode.ts`) and compares them to
+the run's `trajectory.npz`, read by the suite's own npz reader, to
+float32, and
+`crates/viewer/tests/v_reference.rs` holds 150 responses byte for byte.
+
+Streaming a finished run: fetch `chunk_frames` at a time from 0 (or from the
+frame being looked at), and start playing when the first chunk is in.
+
+### Live runs (phase 2, not built)
+
+A live run will be pushed over `WS /api/live?run=ID`: every message is one
+`IVF1` chunk (normally `count` 1, the next frame), byte for byte what
+`/api/frames` returns for that frame, so the client feeds both to the same
+decoder. The seam is `encode_chunk` (`crates/viewer/src/frames.rs`), which
+today takes a finished run's trajectory; a live run would hand it the
+frames as they come. No route is reserved for it yet in
+`crates/viewer/src/app.rs`.
+
+## Meshes: `IVM1`
+
+```
+mesh := "IVM1"  u32 nv  u32 nf  f32 vertices[nv][3]  u32 faces[nf][3]
+```
+
+Body frame, metres. Vertices welded from the STL; decimated (VTK quadric,
+volume preserving) when the request's budget is under the STL's face count,
+cached in the server's cache folder keyed on the STL's real path, size,
+mtime and the budget.

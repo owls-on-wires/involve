@@ -9,8 +9,12 @@
 //! one its parser takes (`tests` below), so a flag cannot be added without
 //! its documentation, nor documentation outlive its flag.
 
-/// The overview: `involve`, `involve --help`, `involve help`.
-pub const OVERVIEW: &str = "\
+/// The overview: `involve`, `involve --help`, `involve help`.  Its last
+/// two lines name the documentation folder and the release's tarball of it
+/// (rung D.1 of GOAL.md v1.3), the tarball's name built from the crate's
+/// version so it cannot go stale (`tools/pack_docs.sh` names it so).
+pub const OVERVIEW: &str = concat!(
+    "\
 Involve: a mechanism simulator for makers.
 
 A scene describes a mechanism - rigid bodies on slides and hinges, cords
@@ -62,7 +66,13 @@ exit status:
 environment:
   INVOLVE_UI_PORT     serve's port when --port is not given (default 8790)
   INVOLVE_NO_BROWSER  set: view prints the address and opens no browser
-";
+
+The documentation is the folder docs/ (start with docs/README.md); the
+release ships it as involve-",
+    env!("CARGO_PKG_VERSION"),
+    "-docs.tar.gz.
+"
+);
 
 /// `involve help run`.
 pub const RUN: &str = "\
@@ -449,6 +459,25 @@ mod tests {
                     "involve {cmd}: {f} is documented but {func} does not parse it: {parsed:?}"
                 );
             }
+        }
+    }
+
+    /// The overview ends naming the documentation folder, its first page
+    /// and the release's tarball of it, as `tools/pack_docs.sh` names the
+    /// tarball (rung D.1 of GOAL.md v1.3).
+    #[test]
+    fn the_overview_ends_naming_the_docs_folder_and_its_tarball() {
+        let tail: Vec<&str> = OVERVIEW.lines().rev().take(2).collect();
+        let tail = format!("{} {}", tail[1], tail[0]);
+        for want in [
+            "docs/".to_string(),
+            "docs/README.md".to_string(),
+            format!("involve-{}-docs.tar.gz", env!("CARGO_PKG_VERSION")),
+        ] {
+            assert!(
+                tail.contains(&want),
+                "the overview's last lines {tail:?} do not name {want}"
+            );
         }
     }
 

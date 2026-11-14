@@ -6,6 +6,15 @@ particles on a GPU solver, then the tendon mode); phase R ported the tendon
 mode to this one Rust binary, and v1 makes the binary a program of its own.
 GOAL.md holds the plan and the record of every decision.
 
+## Unreleased
+
+- **The documentation ships with the binary** (GOAL.md v1.3, rung D.1).
+  The folder `docs/` (its index `docs/README.md`, the scene format, the
+  outputs, the limits, the viewer and its protocol) is
+  a release asset of its own, `involve-<version>-docs.tar.gz`, packed by
+  `tools/pack_docs.sh` and covered by `SHA256SUMS`; `involve help` ends
+  naming the folder and the tarball.
+
 ## 1.2.0 - the viewer as a workbench (tag `involve-v1.2.0`, 2026-11-14)
 
 The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).

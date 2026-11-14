@@ -264,6 +264,9 @@ jobs:
       # the examples the README's quick start runs (rung V.9), one asset
       - name: examples
         run: tools/pack_examples.sh bins
+      # the documentation folder, one asset (rung D.1 of v1.3)
+      - name: docs
+        run: tools/pack_docs.sh bins
       - name: checksums
         run: cd bins && sha256sum involve-* > SHA256SUMS && cat SHA256SUMS
       # The reference set travels with each release (tools/pack_reference.sh
