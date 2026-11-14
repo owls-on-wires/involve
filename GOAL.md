@@ -1763,8 +1763,12 @@ no mu (slide friction or a thrust bearing on a chained joint, or one
 carrying a child): its reaction would need the chain's inertia; refused
 by name. A chained coordinate's Newton Jacobian leaves out the change of
 the Jacobians and of the world inertia with q (the residual is exact, so
-a step converges to the same root, a few iterations slower on a fast
-swing). The summary's `com` from frame 0 is still wrong for a body on
+a step converges to the same root; measured by M.4b's verifier against
+an exact-Jacobian build, within 1.3 % of its Newton iterations on the
+calibrations, the three-link statics and the elbow example, and 42-46 %
+more on a fast large swing: 2.83 against 2.00 a step on a 1.6 rad
+two-link swing, 2.92 on a three-link swing, 2.29 on `two_link.json`;
+the number given at M.5). The summary's `com` from frame 0 is still wrong for a body on
 the world whose own drive starts away from 0 (an older fault; fixing it
 moves frozen responses; PROTOCOL.md says so). A chained slide's read-out
 is its travel from the scene pose (`q`) while a slide on the world reads

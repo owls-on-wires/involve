@@ -1597,8 +1597,13 @@ impl Solver {
     /// centripetal and gyroscopic parts, and for a body alone on a slide it
     /// is `m (v1 - v0) / h`.  The mass matrix `M_ik = sum m Jc_i . Jc_k + Jw_i
     /// . Iw Jw_k` at q1 is the rows' derivative in v1 over h, the
-    /// Jacobians' own change with q left out.  Coordinates in no chain are
-    /// left at zero (their rows are `m dv / h`).
+    /// Jacobians' own change with q left out: a quasi-Newton step on the
+    /// exact residual, so a step reaches the same root, in as many Newton
+    /// iterations as an exact Jacobian's to 1.3 % on the calibrations and
+    /// the elbow example, and 42-46 % more on a fast large swing (2.83
+    /// against 2.00 a step on a 1.6 rad two-link swing; M.4b's verifier,
+    /// its report's 2.2).  Coordinates in no chain are left at zero (their
+    /// rows are `m dv / h`).
     fn chain_inertia(&self, joints: &Joints, v1: &[f64], ctx: &Ctx) -> (Vec<f64>, Vec<f64>) {
         let md = &self.model;
         let nq = md.nq();
