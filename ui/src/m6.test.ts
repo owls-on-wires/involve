@@ -2,7 +2,7 @@
 // record's "M.6, walk 1" and "M.6, fix round 1"): the pure parts of its
 // viewer fixes, with the numbers and names the walk saw.
 import { describe, expect, it } from "vitest";
-import { runLabel } from "./info";
+import { errorHint, runLabel, runNotFound } from "./info";
 
 describe("the run's name when a folder is served (finding 8)", () => {
   it("says the folder once when the file's name is the folder's", () => {
@@ -15,5 +15,20 @@ describe("the run's name when a folder is served (finding 8)", () => {
     expect(runLabel("runs/a/b")).toEqual({ text: "runs/a/b", title: "runs/a/b" });
     expect(runLabel("relay/relays").text).toBe("relay/relays");
     expect(runLabel("x//").text).toBe("x//");
+  });
+});
+
+describe("a mistyped run address (finding 11)", () => {
+  it("names the run the address asked for, not as moved or deleted only", () => {
+    const h = errorHint(404, "404 no run 0/relai/relay.isim", "0/relai/relay.isim");
+    expect(h).toMatch(/^There is no run named "relai\/relay.isim" here/);
+    expect(h).toMatch(/mistyped/);
+    expect(h).toMatch(/Pick a run from the files/);
+  });
+  it("opens the files for a run the server has not, and only then", () => {
+    expect(runNotFound(404)).toBe(true);
+    expect(runNotFound(400, "400 bad run id 'nope/x.isim'")).toBe(true);
+    expect(runNotFound(400, "400 17 query parameters: at most 16")).toBe(false);
+    for (const c of [422, 503, 500, null]) expect(runNotFound(c)).toBe(false);
   });
 });

@@ -169,6 +169,14 @@ export function runLabel(name: string): { text: string; title: string } {
   return { text, title: name };
 }
 
+/** Whether the server's refusal says the address names no run it has (a
+ *  404, or a 400 "bad run id"): the error page then opens the files, where
+ *  the runs it has are listed (rung M.6, the stranger's walk 1: a mistyped
+ *  address opened on the View). */
+export function runNotFound(code: number | null, detail = ""): boolean {
+  return code === 404 || (code === 400 && /\bbad run id\b/.test(detail));
+}
+
 /** What the server's refusal of a run means to someone looking at it, by
  *  its status and its words (`detail`, the error page's line above the
  *  hint).  A 400 is either a run id the server will not look up (a root
@@ -176,12 +184,14 @@ export function runLabel(name: string): { text: string; title: string } {
  *  request past its bounds ("... at most N", ui/PROTOCOL.md); the closing
  *  walk-through, round 3, item 4: `?run=nope%2Fx.isim` was told "larger
  *  than its limits", which it was not. */
-export function errorHint(code: number | null, detail = ""): string {
+export function errorHint(code: number | null, detail = "", id = ""): string {
   switch (code) {
     case 422:
       return "The server read the file and refused it: it is not a run this viewer can read (the detail above says what). Pick another run, or write the file again with Involve.";
     case 404:
-      return "There is no such run under the server's roots: it was moved or deleted. Pick another run.";
+      // the address may be mistyped as well as the file moved (rung M.6:
+      // a mistyped run was told it "was moved or deleted")
+      return `There is ${id ? `no run named "${id.replace(/^\d+\//, "")}"` : "no such run"} here: the address may be mistyped, or the file moved or deleted. Pick a run from the files.`;
     case 503:
       return "The server is busy or shutting down: try again in a moment.";
     case 400:

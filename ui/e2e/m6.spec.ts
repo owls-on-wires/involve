@@ -1,9 +1,11 @@
 // Rung M.6's first fix round (GOAL.md, the record's "M.6, walk 1" and "M.6,
-// fix round 1"): the stranger's walk 1 found, among fourteen things, this
-// in the viewer, held here on the runs it saw it on:
+// fix round 1"): the stranger's walk 1 found, among fourteen things, these
+// in the viewer, each held here on the runs it saw them on:
 //
 // 8. Served a folder, the card read "relay/relay": the folder is said once,
 //    the whole path its tooltip.
+// 11. A mistyped run address said the run "was moved or deleted" and the
+//    column stayed on View: it says "no run named ..." and opens Files.
 //
 // Screenshots go to out/e2e/m6/ and are looked at.
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
@@ -11,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
 
 const SHOTS = path.join(OUT, "m6");
 const FIX = path.join(REPO, "ui", "e2e", "fixtures");
@@ -109,6 +111,43 @@ test("8: a served folder's run is named once on its card, its path the tooltip",
     expect((await p.state()).error).toBeNull();
     expect(await p.text("#infoText strong")).toBe("relay");
     expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("11: a mistyped run address names the run and opens Files", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    // the column left on View, as the walk had it
+    await p.open("relay");
+    await showView(p.page, "controls");
+    expect((await p.ev<any>("window.__involve.layout()")).panels.controls).toBe(true);
+    await p.page.goto(`${server.url}?run=${encodeURIComponent("0/relai/relay.isim")}`);
+    await p.settled();
+    const s = await p.state();
+    expect(s.error).toMatch(/404/);
+    const hint = await p.text("#runErrorHint");
+    console.log(`11: ${await p.text("#runErrorDetail")} / ${hint}`);
+    expect(hint).toMatch(/^There is no run named "relai\/relay.isim" here/);
+    expect(hint).not.toMatch(/^.*: it was moved or deleted\./);
+    const layout = await p.ev<any>("window.__involve.layout()");
+    expect(layout.panels.files, "Files open").toBe(true);
+    // the tree lists the runs the server has
+    await expect(p.page.locator("#tree")).toContainText("relay");
+    await p.shot("item11_mistyped");
+    // narrow, the column stays closed: open it would cover the page
+    const q = await Page.make(browser, { viewport: { width: 360, height: 740 } });
+    try {
+      await q.page.goto(`${server.url}?run=${encodeURIComponent("0/relai/relay.isim")}`);
+      await q.settled();
+      expect((await q.ev<any>("window.__involve.layout()")).column).toBeNull();
+      expect(await q.text("#runErrorHint")).toMatch(/^There is no run named/);
+      await q.shot("item11_mistyped_360");
+    } finally {
+      await q.close();
+    }
+    expect(p.errors.filter((e) => !e.includes("404"))).toEqual([]);
   } finally {
     await p.close();
   }
