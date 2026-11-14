@@ -2103,3 +2103,26 @@ inert F, and shows it again; `ui/README.md`'s words; `CLAUDE.md`'s
 ground rule 7 and its example decision rule. The binary rebuilt for
 M.6's walk.
 
+### 2026-11-13 - the release path on this machine, proved before the tag
+
+M.6 ends with the release built from the tag twice and compared to the
+byte. `tools/release.sh` built with nixpkgs' rustc and cargo through
+`nix/static-x86_64.nix` and `nix/static-aarch64.nix`; this machine's
+channel (25.05) ships 1.86, under the pinned 1.93 (CLAUDE.md), so both
+shells now take rustup's pinned toolchain (the arm64 std added to it
+once), with nixpkgs' linker, cross gcc, static glibc and qemu as before
+(6bb63815). Two more faults of the script on NixOS: it called
+`/usr/bin/ldd`, which does not exist here (glibc's ldd is on the PATH;
+b007dcb7), and in the cross shell the ldd on the PATH is the target
+glibc's, which cannot run on the host, so ldd is a witness for a binary
+of the host's architecture only; for the cross binary `file`'s
+"statically linked" and qemu's run of `involve version` are the check
+(26c237c2). Then the release of HEAD (26c237c2) built twice into two
+folders: `involve-1.1.0-x86_64-unknown-linux-gnu`,
+`involve-1.1.0-aarch64-unknown-linux-gnu` and the examples' tarball
+byte-identical between the runs (sha256 f66f69e2..., 4445efc3...,
+16a28d63...; 50 and 54 s). The compiler is rustup's 1.93.1, so these
+bytes differ from v1.1's release (nixpkgs' 1.93.0); the numbers do not
+(the goldens hold on the same binary's arithmetic, and the x86-64-v3
+FMA ruling stands).
+
