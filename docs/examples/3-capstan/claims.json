@@ -36,10 +36,16 @@
       "tol": "0.00001"
     },
     {
-      "says": "the load falls at a = g (M - m e) / (M + m e) = 1.8370 m/s^2, read from its speed between 0.15 s and 0.3 s, within 0.001 m/s^2",
+      "says": "the load falls at k a2 = 1.83716 m/s^2, read from its speed between 0.15 s and 0.3 s, within 0.00001 m/s^2",
       "of": "(v[LoadB]@last - v[LoadB]@t=0.15) / 0.15",
-      "expect": "1.8370",
-      "tol": "0.001"
+      "expect": "1.83716",
+      "tol": "0.00001"
+    },
+    {
+      "says": "and the tail rises at a2 = 1.83677 m/s^2, within 0.00001 m/s^2",
+      "of": "(v[TailB]@t=0.15 - v[TailB]@last) / 0.15",
+      "expect": "1.83677",
+      "tol": "0.00001"
     }
   ],
   "variants": [

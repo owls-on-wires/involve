@@ -337,11 +337,25 @@ the smooth post e^(0.1 pi) = 1.36911, less than 2: it slips.
   0.00001 rad (`theta[slips:1:wrap:Smooth]@last`).
 
 With M the load and m the tail, M g - T1 = M a, T2 - m g = m a and T1 =
-e T2 (e = e^(mu theta)), so the load falls at a = g (M - m e) / (M + m
-e) = 1.8370 m/s^2, read from its speed between 0.15 s and 0.3 s, within
-0.001 m/s^2 (`(v[LoadB]@last - v[LoadB]@t=0.15) / 0.15`), and the cord
-carries T2 = m (g + a) = 1.1647 N on the tail's side and T1 = e T2 =
-1.5946 N on the load's: the slipping cord's `pretension`.
+e T2 (e = e^(mu theta)). For a cord that does not stretch the load falls
+at a = g (M - m e) / (M + m e) = 1.8370 m/s^2, and the cord carries T2 =
+m (g + a) = 1.1647 N on the tail's side and T1 = e T2 = 1.5946 N on the
+load's: the slipping cord's `pretension`.
+
+That formula is the limit of a cord that does not stretch. The model's
+cord stretches by e1 = T1 / `EA` = 0.000797 on the load's side and e2 =
+T2 / `EA` = 0.000582 on the tail's, and cord sliding over the post
+keeps its strain, so the load moves k = (1 + e1) / (1 + e2) = 1.000215
+times as fast as the tail (`model.md`, "Friction at a node"). With k
+the tail rises at a2 = g (M - m e) / (M k + m e) and the load falls at
+k a2, and the formula's 1.8370 lies between the two:
+
+- the load falls at k a2 = 1.83716 m/s^2, read from its speed between
+  0.15 s and 0.3 s, within 0.00001 m/s^2 (`(v[LoadB]@last -
+  v[LoadB]@t=0.15) / 0.15`),
+- and the tail rises at a2 = 1.83677 m/s^2, within 0.00001 m/s^2
+  (`(v[TailB]@t=0.15 - v[TailB]@last) / 0.15`: its axis is down, so
+  rising is negative).
 
 On the smooth post the cord runs toward the load, the route's first
 node, so its `slide` grows positive (`model.md`, "Nodes"). The wrap's

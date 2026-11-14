@@ -417,6 +417,18 @@ tensions of the segments on either side:
 With mu zero the two tensions are equal (an ideal pulley). The
 dissipated work is booked as the energy record's `node`.
 
+The capstan formula a maker writes for a slipping cord, a load M
+falling against a tail m at a = g (M - m e) / (M + m e) with e = e^(mu
+theta), takes the cord inextensible. In the model each side keeps its
+own strain, e1 = T1 / `EA` on the load's side and e2 = T2 / `EA` on the
+tail's, and rest length runs through the node from one to the other, so
+the load moves `(1 + e1) / (1 + e2)` times as fast as the tail. With the
+tensions steady the load's acceleration is that factor times the
+tail's, and the formula's lies between the two; solved with the factor
+k (the tail's T2 = m (g + a2), the load's M g - e T2 = M k a2), both
+are the run's to a few parts in a million (`building-scenes.md`, its
+third step).
+
 Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 `a_wraps_side_and_a_nodes_ref_are_as_the_page_says`,
 `a_wrap_comes_off_with_its_turns_unwound`,
