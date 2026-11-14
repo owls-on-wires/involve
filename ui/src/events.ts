@@ -136,3 +136,38 @@ export function rowValues(values: Record<string, number | string | boolean | nul
   const words = Object.entries(values).map(([k, v]) => eventValueWords(k, v));
   return [...words.filter((w) => w.length <= ROW_LONG_CHARS), ...words.filter((w) => w.length > ROW_LONG_CHARS)];
 }
+
+/** The track's marks (rung M.6, the stranger's walk 3, finding 3): the
+ *  events at one time share one mark, as they are drawn at one place (the
+ *  shipped faults run's six events made four marks, and only the top one
+ *  of each pair took the click).  The events' indices grouped by their
+ *  time, each group in the file's order, the groups in the order of their
+ *  first event. */
+export function markGroups(times: readonly number[]): number[][] {
+  const at = new Map<number, number[]>();
+  const out: number[][] = [];
+  times.forEach((t, k) => {
+    const g = at.get(t);
+    if (g) g.push(k);
+    else {
+      const fresh = [k];
+      at.set(t, fresh);
+      out.push(fresh);
+    }
+  });
+  return out;
+}
+
+/** The event a click on a shared mark chooses: the next of its events
+ *  after the one shown, in turn, else its first. */
+export function nextOfMark(group: readonly number[], shown: number | null): number {
+  const i = shown === null ? -1 : group.indexOf(shown);
+  return group[(i + 1) % group.length] ?? group[0] ?? 0;
+}
+
+/** A mark's title: its event's line, or for a shared mark how many events
+ *  it holds and each one's line. */
+export function markTitle(lines: readonly string[]): string {
+  if (lines.length <= 1) return lines[0] ?? "";
+  return `${lines.length} events at this time (a click chooses the next):\n${lines.join("\n")}`;
+}

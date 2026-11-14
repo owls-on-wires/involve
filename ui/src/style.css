@@ -673,6 +673,8 @@ body.narrow #eventNote { white-space: normal; }
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 #eventMarks button:hover { background: var(--event-color); transform: scale(1.3); }
+/* a mark that holds several events at one time (rung M.6): wider, its title naming each */
+#eventMarks button.shared { width: 13px; margin-left: -6px; }
 #playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--playhead-color); pointer-events: none; }
 /* the pinned frame (rung M.3): a bar in the accent, under the playhead */
 #pinhead { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -1px; border-left: 2px dashed var(--accent); pointer-events: none; }

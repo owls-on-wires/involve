@@ -29,7 +29,7 @@ import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus
 import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, upWarning, type SettingId, type Settings, type Store } from "./settings";
 import { undrawnNote } from "./rope";
 import { clockTime, fmtLength, fmtLengthNumber, fmtTime as unitsTime, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
-import { eventHint, eventLine, eventValues, rowValues } from "./events";
+import { eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowValues } from "./events";
 import { PALETTES } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
@@ -559,21 +559,23 @@ function fillEvents(): void {
   const ax = S.axis;
   if (!ax) return;
   const span = ax.t1 - ax.t0 || 1;
+  // a choice (a click, a tap, Enter) goes to its frame and writes the
+  // event under the track, where it reads at any width (at 360 px the
+  // list is in the folded View panel); a hover gives the same in the
+  // title
+  const jump = (k: number): void => {
+    const e = S.events[k];
+    if (!e) return;
+    S.eventShown = k;
+    seek(ax.frameAtOrAfter(e.t, eventTolerance(e.t)));
+    renderEventNote();
+  };
+  const lines = S.events.map((e) => eventLine(fmtTime(e.t), e));
   S.events.forEach((e, k) => {
     // its values named and in the viewer's units (events.ts; the closing
     // walk-through, item 3: they were "tension=13.2092 limit=11.1333" in
     // the browser's tooltip alone)
     const vals = eventValues(e.values);
-    const desc = eventLine(fmtTime(e.t), e);
-    // a choice (a click, a tap, Enter) goes to its frame and writes the
-    // event under the track, where it reads at any width (at 360 px the
-    // list is in the folded View panel); a hover gives the same in the
-    // title
-    const jump = (): void => {
-      S.eventShown = k;
-      seek(ax.frameAtOrAfter(e.t, eventTolerance(e.t)));
-      renderEventNote();
-    };
     // a button, so the keyboard reaches it (U-4: they were divs)
     const item = document.createElement("button");
     item.type = "button";
@@ -586,17 +588,26 @@ function fillEvents(): void {
     // order
     const parts = rowValues(e.values).map((w) => `<span class="event-value">${esc(w)}</span>`).join(", ");
     item.innerHTML = `<b>${esc(fmtTime(e.t))}</b> ${esc(e.kind)} <span class="component-kind">${esc(e.where)}</span>${vals ? `<span class="event-values">${parts}</span>` : ""}`;
-    item.title = desc;
-    item.addEventListener("click", jump);
+    item.title = lines[k] ?? "";
+    item.addEventListener("click", () => jump(k));
     list.appendChild(item);
-    const m = document.createElement("button");
-    m.style.left = `${((e.t - ax.t0) / span) * 100}%`;
-    m.title = desc;
-    m.setAttribute("aria-label", desc);
-    m.addEventListener("pointerdown", (ev) => ev.stopPropagation()); // not a scrub
-    m.addEventListener("click", jump);
-    marks.appendChild(m);
   });
+  // one mark for the events at one time, its title naming each, a click
+  // choosing the next of them in turn (events.ts, markGroups; rung M.6,
+  // the stranger's walk 3: two at one time drew two marks in one place)
+  for (const group of markGroups(S.events.map((e) => e.t))) {
+    const t = S.events[group[0] ?? 0]?.t ?? ax.t0;
+    const m = document.createElement("button");
+    m.style.left = `${((t - ax.t0) / span) * 100}%`;
+    const title = markTitle(group.map((k) => lines[k] ?? ""));
+    m.title = title;
+    m.setAttribute("aria-label", title.replace(/\n/g, "; "));
+    m.dataset.events = group.join(" "); // the events it holds, by index (the e2e suite finds a mark by its event)
+    if (group.length > 1) m.classList.add("shared");
+    m.addEventListener("pointerdown", (ev) => ev.stopPropagation()); // not a scrub
+    m.addEventListener("click", () => jump(nextOfMark(group, S.eventShown)));
+    marks.appendChild(m);
+  }
   if (!S.events.length) list.innerHTML = '<div class="list-note">none recorded</div>';
   renderEventNote();
 }

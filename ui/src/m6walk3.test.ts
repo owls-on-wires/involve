@@ -3,6 +3,7 @@
 // viewer fixes, with the runs and the words the walk saw.
 import { describe, expect, it } from "vitest";
 import type { RunListing } from "./api";
+import { markGroups, markTitle, nextOfMark } from "./events";
 import { errorHint, errorTitle, shownAs } from "./info";
 import { buildTree, leafMeta, leafTitle, locate } from "./tree";
 
@@ -41,5 +42,29 @@ describe("a scene the server refuses is greyed and called a scene (finding 2)", 
     expect(scene).not.toMatch(/\brun\b/);
     // a run's refusal says what it said
     expect(errorHint(422, "x", "0/a/trajectory.npz")).toMatch(/not a run this viewer can read/);
+  });
+});
+
+describe("events at one time share one mark that chooses each in turn (finding 3)", () => {
+  // the shipped faults run's events.csv: two at 0 ms, two at 50 ms
+  const faults = [0, 0, 0.01, 0.05, 0.05, 0.14];
+  it("groups them by their time, in the file's order", () => {
+    expect(markGroups(faults)).toEqual([[0, 1], [2], [3, 4], [5]]);
+    expect(markGroups([])).toEqual([]);
+    expect(markGroups([0.25, 0.5, 0.75])).toEqual([[0], [1], [2]]);
+  });
+  it("a click chooses the next of a shared mark's events, round", () => {
+    const g = [0, 1];
+    expect(nextOfMark(g, null)).toBe(0);
+    expect(nextOfMark(g, 0)).toBe(1);
+    expect(nextOfMark(g, 1)).toBe(0);
+    // an event of another mark shown: the first
+    expect(nextOfMark(g, 3)).toBe(0);
+    expect(nextOfMark([5], 5)).toBe(5);
+  });
+  it("its title names each", () => {
+    expect(markTitle(["0 ms  joint_past_stop  B"])).toBe("0 ms  joint_past_stop  B");
+    const t = markTitle(["0 ms  joint_past_stop  B", "0 ms  route_through_body  through/Wall"]);
+    expect(t.split("\n")).toEqual(["2 events at this time (a click chooses the next):", "0 ms  joint_past_stop  B", "0 ms  route_through_body  through/Wall"]);
   });
 });

@@ -223,7 +223,7 @@ test("3: an event's values in units in its row and under the track; the cord's l
     console.log(`item 3, the rows: ${rows.join(" | ")}`);
     // a mark clicked (a tap is a click) goes to its frame and writes the
     // event under the track
-    await p.page.locator("#eventMarks button").nth(over).click();
+    await p.page.locator(`#eventMarks button[data-events~="${over}"]`).click();
     await p.page.waitForFunction("!document.getElementById('eventNote').hidden");
     const note: string = await p.ev("document.getElementById('eventNote').textContent");
     console.log(`item 3, the note: ${note}`);
@@ -260,7 +260,7 @@ test("3: an event's values in units in its row and under the track; the cord's l
     const q = await Page.make(browser, 360, 740);
     try {
       await q.open("faults");
-      await q.page.locator("#eventMarks button").nth(over).click();
+      await q.page.locator(`#eventMarks button[data-events~="${over}"]`).click();
       await q.page.waitForFunction("!document.getElementById('eventNote').hidden");
       const box = await q.ev("document.getElementById('eventNote').getBoundingClientRect().toJSON()");
       expect(box.right).toBeLessThanOrEqual(360);

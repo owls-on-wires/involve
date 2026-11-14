@@ -30,6 +30,9 @@
 //    was listed as a scene and refused only once opened, under "This run
 //    cannot be shown".  The listing reads it as opening does: greyed with
 //    the reason; the page says "scene".
+// walk 3's 3. The shipped faults run's six events drew four marks; the
+//    two at 0 ms (and at 50 ms) shared one place and only the top one took
+//    the click.  One mark names both and chooses each in turn.
 //
 // Screenshots go to out/e2e/m6/ and are looked at.
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
@@ -69,6 +72,17 @@ test.beforeAll(async () => {
     }
     expect(fs.existsSync(path.join(dir, `${n}.isim`)), `${n}.isim written`).toBe(true);
   }
+  // the shipped faults run (walk 3's 3: two events at 0 ms, two at 50 ms),
+  // run as the stranger ran it
+  const ship = path.join(tmp, "shipfaults");
+  fs.mkdirSync(ship, { recursive: true });
+  fs.copyFileSync(path.join(REPO, "examples", "faults.iscene"), path.join(ship, "shipfaults.iscene"));
+  try {
+    execFileSync(BINARY, ["run", path.join(ship, "shipfaults.iscene")], { stdio: "ignore" });
+  } catch {
+    // its monitors fire: non-zero, the .isim written
+  }
+  expect(fs.existsSync(path.join(ship, "shipfaults.isim")), "shipfaults.isim written").toBe(true);
   // walk 3's 2: the stranger's typo3.json, at the root's top
   fs.writeFileSync(path.join(tmp, "typo3.json"), TYPO3);
   server = await startServer([tmp]);

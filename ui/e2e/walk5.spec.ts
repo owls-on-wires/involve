@@ -353,7 +353,7 @@ test("5: the track's ends; choosing an event does not grow the bar", async ({ br
     const view = await p.rect("#controls");
     await p.shot("item5_events_line_hint");
     for (const k of [1, 5]) {
-      await p.page.locator("#eventMarks > button").nth(k).click();
+      await p.page.locator(`#eventMarks > button[data-events~="${k}"]`).click();
       await p.page.waitForFunction("!document.getElementById('eventNote').hidden");
       await p.frames();
       const now = await p.rect("#timeline");
