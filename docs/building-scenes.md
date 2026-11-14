@@ -200,6 +200,17 @@ route's first node to its last (`model.md`, "wrap"): about +y that takes
 it from the block over the top of the pulley and down to the weight. Its
 turn there, `theta`, is 90 + 30 = 120 degrees.
 
+Check the side before trusting the numbers: a wrap on the wrong side is
+not an error the run can see. Written about (0, -1, 0), the wrap takes
+the cord round the pulley's far side, crossing itself, and nothing says
+so: `involve run` finishes with no event, and `involve check --design`
+finds nothing. Its `theta` gives it away. On the side drawn, the wrap's
+`theta` at the first frame is the turn drawn, 120 degrees = 2.0944 rad
+within 0.0001 rad
+(`theta[cord:1:wrap:Pulley]@first`); round the far side it comes out
+larger (`model.md`, "wrap"). `involve view` shows it too: the cord is
+drawn as the run lays it, crossed over the pulley.
+
 The hand calculation: the weight pulls m2 g = 3.924 N; the slope takes
 m1 g sin 30 = 2.4525 N; the friction is at most mu times the normal
 force m1 g cos 30 = 4.2479 N, 0.8496 N, against the motion (the cord,
@@ -319,7 +330,8 @@ the smooth post e^(0.1 pi) = 1.36911, less than 2: it slips.
 On the smooth post the cord runs toward the load, the route's first
 node, so its `slide` grows positive (`model.md`, "Nodes"). The wrap's
 `axis` decides which way round the post the cord goes: written (0, -1,
-0), the cords would pass under the posts.
+0), the cords would pass under the posts, crossed, with nothing to say
+so but `theta` (step 2 says how to check).
 
 ## Step 4: a hinge with a drive and a stop
 

@@ -22,6 +22,12 @@
       "of": "friction[Block|]@last",
       "expect": "-0.8496",
       "tol": "0.0001"
+    },
+    {
+      "says": "the wrap's `theta` at the first frame is the turn drawn, 120 degrees = 2.0944 rad within 0.0001 rad",
+      "of": "theta[cord:1:wrap:Pulley]@first",
+      "expect": "2.0944",
+      "tol": "0.0001"
     }
   ],
   "variants": [
@@ -61,6 +67,35 @@
           ],
           "output": [
             "81 frames, 0 events"
+          ]
+        }
+      ],
+      "exit": 0
+    },
+    {
+      "says": "Written about (0, -1, 0), the wrap takes the cord round the pulley's far side, crossing itself, and nothing says so: `involve run` finishes with no event, and `involve check --design` finds nothing",
+      "replace": [
+        "\"axis\": [0, 1, 0], \"radius\": 0.02",
+        "\"axis\": [0, -1, 0], \"radius\": 0.02"
+      ],
+      "commands": [
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "81 frames, 0 events"
+          ]
+        },
+        {
+          "args": [
+            "check",
+            "--design"
+          ],
+          "output": [
+            "design check: 0 refuse, 0 warn, 0 noted"
           ]
         }
       ],
