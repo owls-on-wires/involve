@@ -14,7 +14,7 @@ import { largestFree, triad, triadMarks, type Rect } from "./camera";
 import { clockNote } from "./clock";
 import { compareLines, pinTitle, plotCompare, togglePin } from "./compare";
 import { paintPanels } from "./compose";
-import { imageName, imageScales, scaleLabel, tableColumns, tableCsv, tableName, type TableKind } from "./export";
+import { imageName, imageScales, scaleLabel, tableColumns, tableCsv, tableHeader, tableName, tableSize, type TableKind } from "./export";
 import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
 import { keyOwner, cameraKey, escapeAction, pageStep, timelineKey } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
@@ -2021,7 +2021,7 @@ function fillExport(): void {
   const cols = tableColumnsNow(what.value as TableKind);
   const ax = S.axis;
   const st = S.store;
-  const note = !ax || !st ? "a scene alone: no frames" : !cols.length ? "no column: nothing moves on a joint" : st.complete ? `${ax.frames} ${ax.frames === 1 ? "row" : "rows"}, ${cols.length} ${cols.length === 1 ? "column" : "columns"}` : `${st.loaded} of ${ax.frames} frames loaded`;
+  const note = !ax || !st ? "a scene alone: no frames" : !cols.length ? "no column: nothing moves on a joint" : st.complete ? tableSize(ax.frames, tableHeader(cols, ax.t1 - ax.t0, units())) : `${st.loaded} of ${ax.frames} frames loaded`;
   $("tableNote").textContent = note;
   $("tableNote").title = st && ax && !st.complete ? "a frame not loaded yet is an empty cell" : "";
   $<HTMLButtonElement>("saveTable").disabled = !ax || !st || !cols.length;

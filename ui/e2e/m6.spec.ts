@@ -55,6 +55,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
+import { parseCsv } from "../src/export";
 
 const SHOTS = path.join(OUT, "m6");
 const FIX = path.join(REPO, "ui", "e2e", "fixtures");
@@ -557,6 +558,50 @@ test("walk 4, 3: the chosen event's row carries aria-current and the selected ba
     await p.page.keyboard.press("End");
     await p.page.waitForFunction("document.querySelectorAll('#eventList .event-item[aria-current]').length === 0");
     expect(await p.ev<boolean>("document.getElementById('eventNote').hidden")).toBe(true);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("walk 4, 5: the section slider spoken as its box writes it; Export's note counts the CSV's columns", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open("relay");
+    await showView(p.page, "controls");
+    await p.page.selectOption("#clipMode", "contains");
+    await p.frames();
+    const slider = async (): Promise<{ text: string | null; value: string; box: string }> =>
+      p.ev("(() => { const s = document.getElementById('clipOffset'); return { text: s.getAttribute('aria-valuetext'), value: s.value, box: document.getElementById('clipOffsetMm').value }; })()");
+    for (const key of ["Home", "End", "ArrowLeft"]) {
+      await p.page.focus("#clipOffset");
+      await p.page.keyboard.press(key);
+      await p.frames();
+      const s = await slider();
+      console.log(`walk 4, 5 (${key}): the slider's value ${s.value}, spoken "${s.text}", the box ${s.box}`);
+      expect(s.text).toBe(`${s.box} mm`);
+      expect(s.text).not.toMatch(/e[-+]?\d/);
+    }
+    // the offset at 0 again (the reference chosen afresh), the slider on its nearest step
+    await p.page.locator("#clipOffsetMm").fill("0");
+    await p.page.locator("#clipOffsetMm").press("Enter");
+    await p.frames();
+    const zero = await slider();
+    console.log(`walk 4, 5 (0): the slider's value ${zero.value}, spoken "${zero.text}"`);
+    expect(zero.text).toMatch(/^0\.0+ mm$/);
+    // Export: the note's columns are the CSV's
+    await p.page.click("#exportToggle");
+    await p.page.waitForFunction("!document.getElementById('exportBox').hidden");
+    await p.page.selectOption("#tableWhat", "readout");
+    await p.frames();
+    const note = await p.text("#tableNote");
+    const [dl] = await Promise.all([p.page.waitForEvent("download"), p.page.click("#saveTable")]);
+    const rows = parseCsv(fs.readFileSync((await dl.path())!, "utf8"));
+    const header = rows[0]!;
+    console.log(`walk 4, 5: the note "${note}", the CSV's header ${header.length} fields, ${rows.length - 1} rows`);
+    expect(note).toBe(`${rows.length - 1} rows, ${header.length} columns`);
+    expect(header[0]).toMatch(/^t \((s|ms)\)$/);
+    expect(header[1]).toBe("frame");
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();

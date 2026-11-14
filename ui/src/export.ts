@@ -96,13 +96,28 @@ export function timeUnit(span: number, u: Units): "s" | "ms" {
   return timeInMs(span, u) ? "ms" : "s";
 }
 
+/** The table's header line's fields, as `tableCsv` writes them: the
+ *  time (in the clock's unit), the frame, then each column with its unit. */
+export function tableHeader(columns: readonly Column[], span: number, u: Units): string[] {
+  return [`t (${timeUnit(span, u)})`, "frame", ...columns.map((c) => c.header)];
+}
+
+/** The Export panel's note on a whole table: its rows and every column
+ *  of the file (rung M.6, the stranger's walk 4, finding 5: the note said
+ *  "7 columns" of a CSV of 9, counting the quantities and not the time
+ *  and the frame).  `header` is `tableHeader`'s. */
+export function tableSize(rows: number, header: readonly string[]): string {
+  const n = header.length;
+  return `${rows} ${rows === 1 ? "row" : "rows"}, ${n} ${n === 1 ? "column" : "columns"}`;
+}
+
 /** The table as text: a header line (time, frame, each column with its
  *  unit), then a line a frame.  `time(k)` the frame's time (s), `value(c,
  *  k)` a column's value at frame k as `valueAt` gives it (null: not
  *  known).  The time in the clock's unit. */
 export function tableCsv(columns: readonly Column[], frames: number, time: (k: number) => number, span: number, u: Units, value: (c: Column, k: number) => number | null): string {
   const tu = timeUnit(span, u);
-  const lines = [[`t (${tu})`, "frame", ...columns.map((c) => c.header)].map(csvField).join(",")];
+  const lines = [tableHeader(columns, span, u).map(csvField).join(",")];
   for (let k = 0; k < frames; k++) {
     const t = time(k);
     const cells = [csvNumber(tu === "ms" ? t * 1000 : t), String(k)];
