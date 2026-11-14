@@ -919,3 +919,64 @@ this batch); `involve check` passing a mass from density that `run`
 refuses, and D.3's oddities 5-7, as before. For D.5: the trial's
 counterweight with a buffer is the F1 case; the docs now say to leave
 `damping` out of its cord.
+
+### 2026-11-14 - D.5, trial 1: all three right; ten findings, the rulings
+
+A stranger (Opus; `out/next/D.5/trial1/brief.md`, the folder from the
+fix round's docs tarball and the static binary, report
+`out/next/D.5/trial1/report.md`, its scenes under `work/`; its transcript
+read nothing but the trial folder) built the three mechanisms. Every
+number agreed with its hand calculation: the counterweight's tension
+and stop forces to 1e-5 N and its landing time to 5e-5 s; the capstan's
+holding ratio e^(0.9 pi) = 16.90202 to six digits, the hold case at
+`slide` 0, the slip case's acceleration within 0.16 %; the arm's angles
+to 1e-8 rad and both drives' torques to 1e-8 N m. It found the trial's
+brief contradicting itself (a top stop 60 mm up is reached before an
+80 mm drop; the brief is corrected to 100 mm for trial 2) and built
+both readings. Its findings, each ruled in the owner's place:
+
+A. The undamped counterweight stopped at t = 7.01 s with "h =
+   2.74e-14 s", far under the smallest step: a remainder step at a
+   frame boundary after 70,100 steps (the frame time drifted to
+   6.99499999999302), with a stop seated. **A solver fault, for the
+   owner** (the frame time should be an integer count of steps, not a
+   sum); **the docs say** what such an h means and how to avoid it
+   (a step that divides the frame interval by a small count, or a
+   longer run at a larger step).
+B. The docs' damping guidance is wrongly scoped: the stranger's damped
+   counterweight ran and settled in 3 s, its undamped one rang for
+   seconds; the fix round's 80-scene sweep was of cords laid slack
+   catching free-falling weights. **Fix**: the statement narrowed to
+   that case (a cord laid with `slack` or dropped on, catching a
+   falling load, damped: stops), the advice reversed for a mechanism
+   whose cord is laid at its working tension (`pretension`: keep
+   damping), both as example variants.
+C. Stops need meshes and face guides even where only a gap matters
+   (documented); which face is `face_a` (the plane) is not ruled; a
+   bracket over a cord must sit off the cord's line. **Fix**: the rule
+   (face a on the fixed or larger part, face b the point on the moving
+   one) and the placement note.
+D. Per-segment `pretension` has no example; a cord laid at rest under a
+   near-limit capstan slips in the drop transient. **Fix**: both said,
+   with the capstan example's variant.
+E. The capstan formula is the inextensible limit: the load's and the
+   tail's accelerations differ by the strain factor (1 + e1)/(1 + e2),
+   the formula between them. **Fix**: said in step 3 and the model
+   page's wrap section.
+F, G. "The post's radius" and "30 degrees" ambiguous. **The brief's**:
+   corrected (the radius to the cord's centre; raised 30 degrees above
+   level, the elbow folded 60 degrees down).
+H. A mechanism with no cord cannot be written: the refusal names the
+   field, not what to do. **Fix**: the model page and the tutorial say
+   the tendon mode needs a cord and that a cord between two fixed bodies
+   is harmless; the refusal's words say so too (a wording).
+I. `drive` and the forces read 0 at the first frame. **Fix**: said in
+   the outputs and model pages (the first frame is the laid state,
+   unsolved).
+J. A slipping tail reaching the post (a segment's length going to
+   zero) stops the run with no event. **For the owner** as a behaviour;
+   **the docs say** what it looks like.
+
+Then fix round 2 (B-E, H, I, A's and J's docs), the brief corrected, and
+trial 2 with a fresh stranger.
+
