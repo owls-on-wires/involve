@@ -239,6 +239,14 @@ export function clockTime(t: number, span: number, u: Units = current, step: num
   return `${shown}${"\u2007".repeat(zeros!.length)}${point ? "\u2008" : ""}`;
 }
 
+/** A time written as the clock writes it, unpadded (`clockTime`'s end):
+ *  the plot's line under its strip (M.6, walk 2's finding 6: the clock
+ *  read "t = 2.5 s" and the line under it "t = 2.50 s"; "0 s" beside
+ *  "t = 0.0000 s"). */
+export function playheadTime(t: number, span: number, u: Units = current, step: number | null = null): string {
+  return clockTime(t, span, u, step, true);
+}
+
 /** A run's frame step (s) when every frame lies on it from t0 (to a part
  *  in a million of a step), else null: the server's `t` if it sent it,
  *  else the frames evenly spaced from t0 to t1. */

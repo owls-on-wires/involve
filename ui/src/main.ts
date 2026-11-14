@@ -28,7 +28,7 @@ import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
 import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, upWarning, type SettingId, type Settings, type Store } from "./settings";
 import { undrawnNote } from "./rope";
-import { clockTime, fmtLength, fmtLengthNumber, fmtTime as unitsTime, frameStep, lengthScale, quiet, setUnits, units } from "./units";
+import { clockTime, fmtLength, fmtLengthNumber, fmtTime as unitsTime, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
 import { eventHint, eventLine, eventValues, rowValues } from "./events";
 import { PALETTES } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
@@ -1513,7 +1513,9 @@ function renderPlotHead(): void {
   const raw = st ? valueAt(q, f, n, (k) => st.frames[k], (k) => ax.time(k), jointBodies(), st.jointsMeta) : null;
   const val = raw === null ? null : quiet(raw, plotValues()?.scale ?? 0);
   const where = plotPointer === null ? "at the playhead" : "at the pointer";
-  $("plotValue").textContent = `${where}: t = ${fmtTime(ax.time(f))}, frame ${f}: ${fmtValue(q, val, jointBodies())}`;
+  // the time as the clock writes it (units.ts, playheadTime; walk 2's finding 6)
+  const when = playheadTime(ax.time(f), ax.t1 - ax.t0, units(), S.timeStep);
+  $("plotValue").textContent = `${where}: t = ${when}, frame ${f}: ${fmtValue(q, val, jointBodies())}`;
   // a frame pinned (rung M.3): its value and the difference, on a line of
   // their own under it
   const cmp = $("plotCompare");

@@ -5,9 +5,34 @@
 import { describe, expect, it } from "vitest";
 import { compareLines } from "./compare";
 import { readout, type JointBody } from "./readout";
-import { STANDARD_UNITS, setUnits } from "./units";
+import { STANDARD_UNITS, clockTime, frameStep, playheadTime, setUnits } from "./units";
 
 const car: JointBody = { name: "Car", kind: "slide", axis: [1, 0, 0], X0: [0, 0, 0], Q0: [1, 0, 0, 0] } as unknown as JointBody;
+
+describe("the plot's line writes the time as the clock does (finding 6)", () => {
+  it("drops the zeros the clock drops, at the walk's runs' steps", () => {
+    const u = { ...STANDARD_UNITS };
+    // [t, the run's span, its frame step, what the clock read]: the
+    // tackle at its end (the plot's line said 2.50 s), the arm and the
+    // counterweight at frame 0 (0.0000 s, 0.000 s), the walk's own scene
+    // (0.0 ms)
+    const cases: [number, number, number, string][] = [
+      [2.5, 2.5, 0.01, "2.5 s"],
+      [0, 4.4, 0.0025, "0 s"],
+      [0, 5.4, 0.01, "0 s"],
+      [0, 0.2, 0.001, "0 ms"],
+      [0.087, 0.2, 0.001, "87 ms"],
+    ];
+    for (const [t, span, step, want] of cases) {
+      expect(playheadTime(t, span, u, step), `${t} of ${span} s`).toBe(want);
+      // the clock's own time, its padding taken off
+      expect(clockTime(t, span, u, step).replace(/[  ]+$/, "")).toBe(want);
+    }
+    // a run with no even step: the clock's 4 decimals in s, less its zeros
+    expect(playheadTime(1.25, 3, u, null)).toBe("1.25 s");
+    expect(frameStep(3, null, 0, 1)).toBe(0.5);
+  });
+});
 
 describe("no drive compared for a body nothing drives (finding 7)", () => {
   it("leaves the pinned block's drive line out when neither frame's body is driven", () => {
