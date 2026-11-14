@@ -22,7 +22,7 @@ import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, mor
 import { clickChooses, pickWinner } from "./pick";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
-import { eventFrame, eventState } from "./eventframe";
+import { eventFrame, eventFramePoints, eventState } from "./eventframe";
 import { MEMORY_KEY, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
@@ -618,7 +618,7 @@ function renderEventNote(): void {
   // Frame offered only when the mark has something drawn to frame: with
   // the event's cord hidden the mark draws nothing and the button did
   // nothing (M.5's verifier, L-2)
-  const canFrame = show && eventFrame(viewer.eventPoints(), viewer.modelSize) !== null;
+  const canFrame = show && eventFrame(eventFramePoints(viewer.eventParts()), viewer.modelSize) !== null;
   const text = show ? `event: ${eventLine(fmtTime(e.t), e)}` : "";
   // the line held while the run has events, its hint until one is chosen
   // (events.ts, eventHint; round 5)
@@ -645,7 +645,7 @@ function renderEventNote(): void {
  *  drawn to frame. */
 function frameEvent(): boolean {
   if (S.eventShown === null || !markShown) return false;
-  const f = eventFrame(viewer.eventPoints(), viewer.modelSize);
+  const f = eventFrame(eventFramePoints(viewer.eventParts()), viewer.modelSize);
   if (!f) return false;
   viewer.frameSphere(f.centre, f.radius, true);
   return true;
@@ -2869,9 +2869,14 @@ window.__involve = {
   rulerClick: (x: number, y: number) => rulerClick(x, y),
   rulerSnap: (x: number, y: number) => rulerSnap(x, y),
   eventMark: () => ({ mark: markShown, drawn: viewer.marksDrawn(), title: $("eventNote").title }),
-  /** The chosen event's mark as points of the world and the sphere a
-   *  framing of it fits (rung M.5). */
-  eventFrame: () => ({ points: viewer.eventPoints(), frame: eventFrame(viewer.eventPoints(), viewer.modelSize) }),
+  /** The chosen event's mark as points of the world by part, the points a
+   *  framing of it fits and the sphere it fits (rung M.5; M.6's walk 2,
+   *  finding 1: the sleeve alone when one is drawn). */
+  eventFrame: () => {
+    const parts = viewer.eventParts();
+    const points = eventFramePoints(parts);
+    return { parts, points, frame: eventFrame(points, viewer.modelSize) };
+  },
   markers: () => viewer.markersDrawn(),
   orthographic: () => viewer.isOrthographic,
   cameraWorld: () => viewer.cameraWorld(),

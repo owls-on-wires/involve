@@ -14,6 +14,15 @@
 // 11. A mistyped run address said the run "was moved or deleted" and the
 //    column stayed on View: it says "no run named ..." and opens Files.
 //
+// Its second fix round, after the stranger's walk 2 (the record's "M.6,
+// walk 2" and "M.6, fix round 2"):
+//
+// walk 2's 1. On the examples' faults run, framing the route_through_body
+//    event (lift's segment 0 and the Frame body: mast, arm, brace and
+//    base) fitted the whole Frame body and zoomed out to the machine, so
+//    the span that runs into the brace was never shown.  It is framed on
+//    the sleeved segment; the body's box stays drawn.
+//
 // Screenshots go to out/e2e/m6/ and are looked at.
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -34,7 +43,9 @@ test.beforeAll(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-m6-"));
   // each run in a folder of its own name, as involve-examples' out/ is
   // (the walk served that folder and read "relay/relay")
-  for (const n of ["relay", "counterweight"]) {
+  // (and the examples' faults run, walk 2's finding 1: it fires its
+  // monitors and exits non-zero, writing its .isim)
+  for (const n of ["relay", "counterweight", "faults"]) {
     const dir = path.join(tmp, n);
     fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(path.join(FIX, `${n}.iscene`), path.join(dir, `${n}.iscene`));
@@ -264,6 +275,93 @@ test("10: a body released from rest reads speed 0 at frame 0, in the read-out, t
     expect(Math.abs(Number(csv[1]!.split(",")[2]))).toBe(0);
     expect(Math.abs(Number(csv[2]!.split(",")[2]))).toBeGreaterThan(1);
     await p.shot("item10_car_frame0");
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("walk 2, 1: the examples' faults run's route_through_body event framed on its sleeved segment, not the Frame body", async ({ browser }) => {
+  const p = await Page.make(browser);
+  const cam = (): Promise<any> => p.ev("window.__involve.camera()");
+  const settle = async (): Promise<void> => {
+    await p.page.waitForFunction("!window.__involve.camera().easing");
+    await p.frames();
+  };
+  try {
+    await p.open("faults", 0);
+    await showView(p.page, "controls");
+    await p.page.waitForFunction("document.querySelectorAll('#eventList .event-item').length > 0", undefined, { timeout: 60_000 });
+    const items = p.page.locator("#eventList .event-item");
+    const texts = await items.allTextContents();
+    const k = texts.findIndex((t) => t.includes("route_through_body"));
+    expect(k, `the route_through_body event among ${JSON.stringify(texts)}`).toBeGreaterThanOrEqual(0);
+    await p.page.click("#home");
+    await settle();
+    const home = await cam();
+    await items.nth(k).scrollIntoViewIfNeeded();
+    await items.nth(k).click();
+    await p.page.waitForFunction("!document.getElementById('eventNote').hidden");
+    await p.frames();
+    const mark = await p.ev<any>("window.__involve.eventMark()");
+    const names = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+    expect(mark.mark.body, "the event names the Frame body").toBe(names.indexOf("Frame"));
+    expect(mark.mark.segment, "and the lift cord's segment 0").toBe(0);
+    const ef = await p.ev<any>("window.__involve.eventFrame()");
+    expect(ef.parts.box.length, "the body's box drawn").toBe(2);
+    expect(ef.parts.sleeve.length, "the segment sleeved").toBeGreaterThan(0);
+    // the points framed are the sleeve's alone
+    expect(ef.points).toEqual(ef.parts.sleeve);
+    const boxHalf = Math.hypot(...[0, 1, 2].map((a) => ef.parts.box[1][a] - ef.parts.box[0][a])) / 2;
+    console.log(`walk 2, 1: the sphere ${(ef.frame.radius * 1000).toFixed(1)} mm round the span against the Frame box's half diagonal ${(boxHalf * 1000).toFixed(1)} mm`);
+    // the old framing fitted the box: the new sphere is the span's, well inside it
+    expect(ef.frame.radius).toBeLessThan(boxHalf / 2);
+    await p.page.click("#eventFrame");
+    await settle();
+    const framed = await cam();
+    const dist = (c: any): number => Math.hypot(...c.position.map((x: number, i: number) => x - c.target[i]));
+    expect(dist(framed), "Frame zooms in, not out to the machine").toBeLessThan(dist(home));
+    // the sphere centred in the part of the view no panel covers, filling
+    // it as the home view fills it with the model (as view.spec.ts holds
+    // for the shipped faults run's events), and the span's ends on screen
+    const view = await p.ev<any>("window.__involve.view()");
+    const free = view.free;
+    const vb = (await p.page.locator("#view").boundingBox())!;
+    const s = await p.ev<any>(`(() => {
+      const f = window.__involve.eventFrame();
+      const v = window.__involve.viewer;
+      const d = v.viewDirection();
+      const a = Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+      const x = [d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0]];
+      const xn = Math.hypot(...x);
+      const c = f.frame.centre, r = f.frame.radius;
+      const c2 = window.__involve.toClient(...c);
+      const e2 = window.__involve.toClient(...c.map((q, i) => q + (r * x[i]) / xn));
+      return { centre: c2, radius: Math.hypot(e2.x - c2.x, e2.y - c2.y), pts: f.parts.sleeve.map((q) => window.__involve.toClient(...q)) };
+    })()`);
+    const fc = { x: vb.x + free.x + free.w / 2, y: vb.y + free.y + free.h / 2 };
+    const fov = await p.ev<number>("window.__involve.viewer.camera.fov");
+    const t = Math.tan((fov * Math.PI) / 360);
+    const half = Math.min(Math.atan((t * free.h) / vb.height), Math.atan((t * free.w) / vb.height));
+    const want = ((vb.height / 2) * Math.sin(half) * 0.8) / t;
+    expect(Math.hypot(s.centre.x - fc.x, s.centre.y - fc.y), "centred in the free part").toBeLessThan(2);
+    expect(Math.abs(s.radius / want - 1), "the sphere fills the view as the home view fills it with the model").toBeLessThan(0.01);
+    for (const q of s.pts) {
+      expect(q.x, "the span inside the free part").toBeGreaterThanOrEqual(vb.x + free.x - 0.5);
+      expect(q.x).toBeLessThanOrEqual(vb.x + free.x + free.w + 0.5);
+      expect(q.y).toBeGreaterThanOrEqual(vb.y + free.y - 0.5);
+      expect(q.y).toBeLessThanOrEqual(vb.y + free.y + free.h + 0.5);
+    }
+    // the span fills the view: its drawn extent on screen against the free part
+    const xs = s.pts.map((q: any) => q.x);
+    const ys = s.pts.map((q: any) => q.y);
+    const extent = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    console.log(`walk 2, 1: framed, the span ${extent.toFixed(1)} px across on screen in a free part of ${free.w} x ${free.h} px (the sphere ${(2 * s.radius).toFixed(1)} px)`);
+    expect(extent / Math.min(free.w, free.h), "the contact span fills the view").toBeGreaterThan(0.5);
+    // the box still drawn, the event still chosen
+    expect((await p.ev<any>("window.__involve.eventMark()")).drawn.eventBox).not.toBeNull();
+    expect(await p.ev("window.__involve.viewer.cameraTouched")).toBe(true);
+    await p.shot("walk2_1_framed");
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();

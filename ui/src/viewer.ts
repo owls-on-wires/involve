@@ -44,6 +44,7 @@ import {
 import { TubeBuffer } from "./tube";
 import { cordRadius, dolly, farPlane, homeDistance, markerScale, MIN_MARKER_PX, orbit, orthoHalfHeight, pan, pixelAt, pixelSize, standardOffset, viewOffset, zoomBounds, type Rect } from "./camera";
 import { boxEdges, markedPoint, markedSegments, type EventMark } from "./eventmark";
+import type { MarkParts } from "./eventframe";
 import { gridPlan } from "./grid";
 import type { CameraMove } from "./keys";
 import { chooseSegment } from "./pick";
@@ -1943,7 +1944,7 @@ export class Viewer {
       sleeve.userData.mark = true;
       sleeve.userData.segments = segs;
       // the drawn points it covers (the world, metres), for a framing of
-      // the event (rung M.5, eventPoints)
+      // the event (rung M.5, eventParts)
       sleeve.userData.points = segs.flatMap((j) => [0, 1].map((e) => [rope.points[3 * (j + e)]!, rope.points[3 * (j + e) + 1]!, rope.points[3 * (j + e) + 2]!]));
       this.world.add(sleeve);
       this.eventDrawn.push(sleeve);
@@ -1997,16 +1998,17 @@ export class Viewer {
   }
 
   /** The chosen event's mark as drawn now, as points of the world
-   *  (metres): its body box's corners, its sleeve's points, its dot (rung
-   *  M.5: what a framing of the event fits; eventframe.ts). */
-  eventPoints(): number[][] {
+   *  (metres), by part: its body box's corners, its sleeve's points, its
+   *  dot (rung M.5: what a framing of the event fits; eventframe.ts,
+   *  eventFramePoints). */
+  eventParts(): MarkParts {
     const d = this.marksDrawn();
-    const out: number[][] = [];
-    if (d.eventBox) out.push(d.eventBox.min, d.eventBox.max);
     const sleeve = this.eventDrawn.find((o) => o.userData.points);
-    if (sleeve) out.push(...(sleeve.userData.points as number[][]));
-    if (d.eventDot) out.push(d.eventDot);
-    return out;
+    return {
+      box: d.eventBox ? [d.eventBox.min, d.eventBox.max] : [],
+      sleeve: sleeve ? (sleeve.userData.points as number[][]) : [],
+      dot: d.eventDot ? [d.eventDot] : [],
+    };
   }
 
   /** The model's largest extent as fitted (metres): what an event's

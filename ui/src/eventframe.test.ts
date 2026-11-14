@@ -46,3 +46,20 @@ describe("eventState (the audit's A-1)", () => {
     expect(eventState(0, 0, -1)).toEqual({ kept: false, marked: false });
   });
 });
+
+describe("eventFramePoints (M.6, walk 2's finding 1)", () => {
+  it("frames the sleeved segment alone when one is drawn, the body's box only when none is", async () => {
+    const { eventFramePoints } = await import("./eventframe");
+    const box = [[-0.3, -0.2, 0], [0.3, 0.2, 1.1]];
+    const sleeve = [[0.05, 0, 0.6], [0.05, 0, 0.9]];
+    // the examples' faults run: lift's segment 0 and the Frame body - the span, not the machine
+    expect(eventFramePoints({ box, sleeve, dot: [] })).toEqual(sleeve);
+    const f = eventFrame(eventFramePoints({ box, sleeve, dot: [] }), 1.1)!;
+    expect(f.centre).toEqual([0.05, 0, 0.75]);
+    expect(f.radius).toBeCloseTo(0.15, 15);
+    // a body alone, or a dot with its body: as before
+    expect(eventFramePoints({ box, sleeve: [], dot: [] })).toEqual(box);
+    expect(eventFramePoints({ box, sleeve: [], dot: [[0, 0, 0.5]] })).toEqual([...box, [0, 0, 0.5]]);
+    expect(eventFramePoints({ box: [], sleeve: [], dot: [] })).toEqual([]);
+  });
+});

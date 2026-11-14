@@ -58,7 +58,10 @@ Involve 1.1.0), sha256:
 - `carriage.iscene` `7f78997702f75d906c36d87c0c520a9546e42255c3af094127e05eb4edf31ec2` (53 kB)
 - `faults.iscene` `e9f1ed1799c56efec47ad2105d8d15b01475f8db0e5806bfc348cfb41ea6afd3` (25 kB)
 
-Copies, run by the suite itself as the others are.
+Copies, run by the suite itself as the others are. `faults.iscene` is
+also run with no flag by `e2e/m6.spec.ts` (M.6, the stranger's walk 2):
+its route_through_body event names the lift cord's segment 0 and the
+Frame body, and Frame frames the span.
 
 `elbow.iscene` - a two-link arm on serial joints, for rung M.4b's
 viewer item (`e2e/chain.spec.ts`): Upper, a hinge on the world at the

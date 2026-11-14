@@ -18,6 +18,15 @@
 // box's half diagonal - never under a share of the model's size, so a
 // mark with no extent (a dot, a segment of a cord a micrometre long) is
 // shown with its surroundings, not zoomed to the camera's inner bound.
+//
+// What is fitted (M.6, walk 2's finding 1): the place on the cord when the
+// mark draws one - the sleeve over the segment or the node's arc the event
+// names - and the body's box only when it does not.  The examples' faults
+// run's route_through_body event names the lift cord's segment 0 and the
+// Frame body (mast, arm, brace and base, the whole machine): fitting both
+// zoomed out to the machine, so the span that runs into the brace was never
+// shown.  The box stays drawn; it is not framed.  A dot (a node's point, a
+// particle) is a place without extent, framed with the body's box as before.
 
 /** The least radius framed, as a share of the model's largest extent
  *  (`size`): a 1 m mechanism framed no closer than a 30 mm ball. */
@@ -51,6 +60,22 @@ export function eventFrame(points: readonly (readonly number[])[], size: number)
   const least = Number.isFinite(size) && size > 0 ? size * EVENT_FRAME_LEAST : 0;
   const radius = Math.max(half, least);
   return radius > 0 ? { centre, radius } : null;
+}
+
+/** The parts of a chosen event's mark as drawn (the world, metres): its
+ *  body's box corners, the sleeve's points over its segment or arc, its
+ *  dot.  Empty where the mark draws none. */
+export interface MarkParts {
+  box: readonly (readonly number[])[];
+  sleeve: readonly (readonly number[])[];
+  dot: readonly (readonly number[])[];
+}
+
+/** The points a framing of the mark fits: the sleeve alone when it is
+ *  drawn (the place on the cord the event names), else the box and the
+ *  dot. */
+export function eventFramePoints(parts: MarkParts): (readonly number[])[] {
+  return parts.sleeve.length ? [...parts.sleeve] : [...parts.box, ...parts.dot];
 }
 
 /** A chosen event's state at the frame asked for (`want`) and the frame
