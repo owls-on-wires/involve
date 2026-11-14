@@ -21,6 +21,23 @@ GOAL.md holds the plan and the record of every decision.
   on the shipped capstan with its real output. `involve help run` gives
   `--max-memory`'s range (at least 1 byte, under 9.2e18 bytes), and a
   test holds every number in every help text to the limits table.
+- **The model's page and the tutorial** (rungs D.3, D.4). `docs/model.md`
+  says what each part of a scene does when it runs, its numbers read back
+  from `involve limits --json` by a test. `docs/building-scenes.md` builds
+  eight scenes step by step (a weight on a cord, a slide on an incline, a
+  capstan, a hinge with a motor and a stop, a drum, a two-link arm, the
+  design check and `acknowledged`, a mesh and a guide), each a file of
+  `docs/examples/` with its numbers derived by hand, and a fast-tier test
+  checks and runs every one and holds each number to its outputs; then
+  recipes, reading a run back, and a sketch's questions mapped to fields.
+- **Clearer words** (rung D.4). `involve help run` and `check` say the
+  start checks judge particle cables (`cables[]`) laid through a part,
+  while a tendon cord through a part is the run's `route_through_body`
+  event and the design check's `cord_clearance` finding. Three refusals
+  say what to do: a mass from a mesh's density ("give the body its
+  mass"), a `driven` body without a drive (naming an angle table, a
+  velocity or a motor), a hinge's joint entry naming a parent the hinge
+  does not have.
 
 ## 1.2.0 - the viewer as a workbench (tag `involve-v1.2.0`, 2026-11-14)
 

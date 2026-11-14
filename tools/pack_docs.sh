@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The documentation as one release asset (rung D.1 of GOAL.md v1.3): the
-# folder docs/ (its pages, and its runnable examples under docs/examples/
-# once rung D.4 adds them) as OUT/involve-<version>-docs.tar.gz, which
+# folder docs/ (its pages, and its runnable examples under docs/examples/,
+# rung D.4: each step's scene, meshes and claims) as
+# OUT/involve-<version>-docs.tar.gz, which
 # unpacks to a folder `docs/` whose first page is docs/README.md.
 #
 #   tools/pack_docs.sh OUT [VERSION]     VERSION: default Cargo.toml's
