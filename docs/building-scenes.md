@@ -970,6 +970,15 @@ a step of 0.001 s (`"settings": {"step": 0.001}` in `tendons`) and a
 `duration` of 20 s, from 19.5 s its tension moves by 0 within 0.00001
 N, and it carries 11.772 N within 0.0001 N.
 
+A long run without `damping` can also stop on a remainder step
+(`model.md`, "The step"). With the bracket lowered 50 mm, to 40 mm above
+the counterweight's top (its `position` z -0.22), the counterweight
+reaches it first and the car hangs; without `damping` and with
+`--duration 8`, the run stops at t = 7.01 s, exit 1, with "the step does
+not converge at h = 2.74e-14 s", far under the smallest step. At a step
+of 0.001 s the same runs its 20 s, the car hanging on the cord, 1.5 x
+9.81 = 14.715 N within 0.0001 N.
+
 ## Reading a scene back
 
 - A packed scene (`.iscene`) or run (`.isim`) is a zip archive:

@@ -623,11 +623,30 @@ A step that fails even at the floor stops the run: every file is written
 with the frames up to the last whole one, `involve run` exits 1 with
 "stopped at t = T s: TendonError: t = T s: the step does not converge at
 h = H s", and summary.md has an "ABORTED at t = ..." note. The case a
-maker meets is a cord with `damping` that comes taut over a via or a
-wrap one segment first ("Cords" says when, and what to do): a shorter
+maker meets is a cord with `damping` caught over a via or a wrap one
+segment first ("Cords" says when, and what to do): a shorter
 `tendons.settings.step` does not help there, since the step it fails
 at is the step over 2 to the `solver.halvings` (8) whatever the step
-is. A run also stops, exit 1, on an interrupt, `--max-steps` or `--max-wall`, its
+is.
+
+An H far below that, many times shorter than the smallest step, is a
+remainder. The run's clock is the sum of its steps, and a step that
+would pass an output frame is shortened to land on it; after tens of
+thousands of steps the sum can fall short of a frame's time by a few
+parts in a million million, and one more step, that short, makes up
+the difference. Where a stop is seated and the cord is ringing, such a
+step can fail to converge; it is halved as any other, and the run stops
+with H that remainder halved `solver.halvings` (8) times.
+`building-scenes.md`'s counterweight, without `damping` and with its
+counterweight against its top stop, stops so at t = 7.01 s with H =
+2.74e-14 s, after `70100` steps of `0.0001` s; at a step of `0.00005` s
+it stopped after `70200` (t = 3.51 s), and at an output rate of
+`1000` at t = 7.007 s. What avoids it: a larger step (the same scene
+ran `20` s at `0.001` s, `30` s at `0.0005` s and `20` s at `0.0002` s)
+or `damping` in the cord (with it the same remainders converged). The frames written
+before the stop are the run's.
+
+A run also stops, exit 1, on an interrupt, `--max-steps` or `--max-wall`, its
 summary.md saying "stopped: ... at t = ...".
 
 A run that finishes prints one line: "F frames, E events, S steps (H
@@ -649,6 +668,7 @@ Proved by: `the_step_defaults_are_the_solvers`,
 `the_floor_line_says_what_the_check_proves`,
 `exit_1_a_run_that_stopped`,
 `a_damped_cord_coming_taut_one_segment_first_stops_the_run`,
+`docs/examples/9-counterweight/claims.json` (the remainder),
 `an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped`,
 `caps_stop_a_run_as_an_interrupt_does`, `runs_are_deterministic`,
 `t_1_step_hang` (full tier), `t_1_step_capstan` (full tier),

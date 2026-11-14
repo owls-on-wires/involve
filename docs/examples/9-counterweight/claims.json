@@ -108,6 +108,65 @@
           "tol": "0.0001"
         }
       ]
+    },
+    {
+      "says": "without `damping` and with `--duration 8`, the run stops at t = 7.01 s, exit 1, with \"the step does not converge at h = 2.74e-14 s\", far under the smallest step",
+      "replace": [
+        "\"EA\": 4000, \"diameter\": 0.002, \"damping\": 0.004,",
+        "\"EA\": 4000, \"diameter\": 0.002,",
+        "\"position\": [0.02, 0.01, -0.17]",
+        "\"position\": [0.02, 0.01, -0.22]"
+      ],
+      "commands": [
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT",
+            "--duration",
+            "8"
+          ],
+          "output": [
+            "stopped at t = 7.01",
+            "the step does not converge at h = 2.74e-14 s"
+          ]
+        }
+      ],
+      "exit": 1
+    },
+    {
+      "says": "At a step of 0.001 s the same runs its 20 s",
+      "replace": [
+        "\"EA\": 4000, \"diameter\": 0.002, \"damping\": 0.004,",
+        "\"EA\": 4000, \"diameter\": 0.002,",
+        "\"position\": [0.02, 0.01, -0.17]",
+        "\"position\": [0.02, 0.01, -0.22]",
+        "\"duration\": 3.0",
+        "\"duration\": 20.0",
+        "\"tendons\": {\n    \"cables\"",
+        "\"tendons\": {\n    \"settings\": {\"step\": 0.001},\n    \"cables\""
+      ],
+      "commands": [
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "2001 frames, 0 events"
+          ]
+        }
+      ],
+      "exit": 0,
+      "claims": [
+        {
+          "says": "the car hanging on the cord, 1.5 x 9.81 = 14.715 N within 0.0001 N",
+          "of": "tension[cord:0]@last",
+          "expect": "14.715",
+          "tol": "0.0001"
+        }
+      ]
     }
   ]
 }
