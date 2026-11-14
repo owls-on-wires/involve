@@ -1849,3 +1849,210 @@ paragraph. The two rulings that moved its baseline during M.4b stand in
 the record as history; nothing else depended on them. The instruction
 budgets and the first-frame budget stay as they were.
 
+
+### 2026-11-13 - M.5 built: examples, docs, and a fresh audit
+
+**Built.** M.4b's verifier's four lesser items first, each with its
+test; then work-list item 5 and the examples' kit reading `involve
+limits`; then the audit by two Opus agents and every broken finding
+fixed. Brief `out/next/M.5/build-brief.md`.
+
+- *The Bodies row's parent* (7f5f49e7; M.4b fault 1). The kind words
+  ("slide on Arm") go whole to a second line under the name when they
+  do not fit beside it (`#bodyList` styles); `chain.spec.ts` reads every
+  row's name and kind words whole (no overflow, no ellipsis, inside the
+  button) at 1400 and 360 px.
+- *Friction against a chained body* (f95ce287; fault 2). `model.rs`
+  refuses by name a world slide's joint entry whose `parent` is a body in
+  a chain, a mu or a drag: the friction row read that body's own
+  coordinate, its motion on its parent. Test
+  `a_world_slides_friction_on_a_chained_body_is_refused` on the
+  verifier's `p8_fric_parent` scene, both forms refused, the same entry
+  against a world body run.
+- *The stroke's sub-steps* (983d73a4; fault 3). `stroke::chain_turn`:
+  the largest turn of any body in the world, a chained body's the sum of
+  its chain's hinges' turns; a body on the world its own, so a scene
+  without a chain is laid as before. Test at depth 5, every link turning
+  0.9 of HINGE_SUBSTEP the same way: 5 sub-steps where the old rule gave
+  1.
+- *The chain's quasi-Newton cost given its number* (0b788ac7; fault 4):
+  M.4b's record and `chain_inertia`'s comment now say "within 1.3 % of an
+  exact Jacobian's iterations on the calibrations and the elbow example,
+  42-46 % more on a fast large swing (2.83 against 2.00 a step)".
+- *A chosen event framed* (1e2d3047; item 5's faults scene). "Frame" at
+  the end of the events' line under the view, or F: the camera keeps the
+  direction it looks from and is centred on the chosen event's mark (its
+  box, sleeve or dot), the mark's sphere (never under 3 % of the model,
+  `EVENT_FRAME_LEAST`) filling the part of the view no panel covers as
+  the home view fills it with the model. Choosing an event still moves
+  nothing; framing is a view control (ground rule 6). `eventframe.ts`
+  pure (vitest 5), `viewer.frameSphere`; `view.spec.ts` test 8: each of
+  the shipped faults run's six events chosen at home (camera unchanged
+  to the float), framed by the button (the last by F): centred within
+  0.55 px of the free part's centre, its radius on screen within 1 % of
+  the home view's fill (476 px across against 25-48 px at home), every
+  point of the mark inside, the direction kept to 1e-9; at 360 px the
+  line no taller than its note needs. The scene and its golden run are
+  untouched.
+- *"deepest inf mm" stands* (no change): summary.md keeps the golden
+  words; the viewer's are "depth over 4 cord radii (deep inside the
+  part)" in the event's row, its title, the line under the view and the
+  mark's title (`events.ts` `DEEP_WORDS`, held by `walk4.test.ts` and
+  `walk4.spec.ts`, `export.spec.ts`), checked on the faults run here;
+  README's "Next" names both.
+- *The capstan's README* (involve-examples 24f3280). Seen in the viewer
+  first (close-ups with the rack at opacity 0.25): A's and B's cords go
+  over the top and once more round the post in the groove; C's over the
+  top alone. The README says so and how to see it.
+- *The READMEs and the gallery* (a5cd1770; involve-examples 605ccdc).
+  `README.md`'s "Look at it" walks the shell as it is (header, activity
+  bar, the column's views, the triad, the run's card, the player) where
+  it described a "Files" strip and left and right panels; the faults
+  bullet names Events and Frame. `ui/README.md`'s "info panel" (five
+  places) is the run's card or the read-out, the Section's "panel" the
+  View's Section; `vscode/README.md` and `examples/README.md` likewise.
+  The gallery: `tools/shots.mjs` kept pictures keyed on the `.isim`
+  alone, so a run unchanged since M.0 kept a shot of an older shell
+  (counterweight and relay were two rungs old); it now keys on the
+  binary too and serves every run in each picture, so the Files view
+  lists all ten; `test_build.py` holds the key. 30 shots retaken and
+  looked at (the workbench shell, light, the run's card bottom right).
+- *The kit reads `involve limits --json`* (involve-examples b3993cd).
+  `kit/involve.py`: `limits()` once a process; `outside_limits(doc)`
+  holds every number of a scene to every `scene_bounds` entry by its
+  `fields` (a direction or quaternion by its length, an inertia's
+  diagonal and products, a table's columns, the friction row's mu, a
+  chain's depth, a guide's every number; any other bound read as its
+  numbers, so a new plain bound needs nothing there), naming the path as
+  Involve's refusals do and the bound's own `expected` words; `pack`
+  refuses before `involve pack` runs. `tests/test_limits.py` (13): ten
+  bounds each one double past (MASS both ends, LENGTH, DIRECTION,
+  INERTIA_OFF, TABLE_TIME, DRIVE_VALUE, MU, EA, DURATION's exclusive
+  end) refused by the kit with the same path and words `involve check`
+  refuses with (exit 65), and the bound itself passing both; a chain of
+  17 against 16; the limits read once; every shaped bound a bound and
+  field the binary prints.
+
+**The audit.** Two Opus agents (brief `out/next/M.5/audit/brief.md`,
+`check-brief.md`). The auditor (on a frozen copy of the binary at
+a5cd1770, 53 min, load 5-25) repeated N.5's coverage table and added a
+row for everything since (the shell, M.2's view and ruler, M.3's loop,
+pin, ghost and export, the chain, Frame): every involve-examples run and
+scene, the shipped five, the reference runs, unreadable files, an empty
+root, a root of many runs; pointer alone, keyboard alone, touch; 360 x
+740 to 2800 px, browser zoom to 200 %, both themes; the VS Code webview
+(gate B's harness on its own extensions folder); reload and Back,
+throttled 2 Mbit/s, a cold mesh cache, the server stopped and
+restarted; a new user's first minutes. Report `out/next/M.5/audit/
+report.md` (96 table rows, 339 screenshots, scripts and measurements
+beside it). The checker re-ran 12 findings from the report alone (all
+reproduced), changed no severity, found no row unexercised without a
+reason (two thin: the pin's both values and difference, pictures at 2x
+to 4x, which it then checked clean), and added one finding
+(`check.md`). Every line of N.5's minimum list is there now; no feature
+proposed.
+
+Findings by severity: broken 3, blocks a task 0, lesser 13.
+- A-1, broken: an event chosen before its frame is in was named, marked
+  and offered to Frame at once, the mark laid on the frame still shown;
+  Frame then framed a place 42.7 mm from the event's (57 px off centre
+  once the frame came). Fixed (b4139d87): `eventframe.eventState`, the
+  event kept while its frame is asked for, marked only once it is shown.
+  Test: vitest 1, `view.spec.ts` test 9 (the faults scene at 50,000
+  frames a second, its last event's chunk held: no line, no mark, no
+  Frame and F inert until it comes; then framed 0.55 px off centre and
+  staying); without the fix it fails.
+- A-2, broken: a body at opacity 0 still took the pointer (hover and
+  click chose the relay's unseen Frame plate over the lift). Fixed:
+  `pickBodyHit` skips a body at opacity 0. C-1, broken (the checker's):
+  the ruler snapped to that unseen surface (two clicks in empty space
+  read 37.08 mm); the same fix (dfa9437d holds it). Test: `view.spec.ts`
+  test 10 (the plate picked at 832 of 7,232 points at 1, at none at 0, 26
+  of them the body behind, a click there choosing it; 40 ruler clicks
+  where only the plate was: none on it; at 0.05 picked again).
+- A-3, lesser but fixed (a leak, N.5's B-4 class): a body's or event's
+  box drawn when a run was cleared kept its geometry, one a run opened.
+  `clear()` frees them. `audit.spec.ts`'s B-4 test grown: ten cycles of
+  two runs with a body and an event boxed, 14 geometries throughout (16
+  to 43 without the fix).
+- A-5, lesser but fixed (it broke M.1's "no serious axe finding"): the
+  event marks were buttons inside the track's slider. They lie beside it
+  now (`#trackBox`, the marks a group over the track, drawn as before);
+  `polish.spec.ts`'s axe pass adds the faults run with an event chosen
+  in both themes and widths (it opened only the relay, which has no
+  marks), and fails without the move.
+- The rest lesser, to M.6's walk-through list below.
+
+**Found by the gate.** Nothing: every step rc 0 at the first run, no
+re-run. Also found on the way: the gallery's stale shots (above).
+
+**Tests changed.** None loosened. `chain.spec.ts` grown (rows whole);
+`view.spec.ts` 3 tests added (8, 9, 10) and its root a fine-rate faults
+run; `audit.spec.ts`'s B-4 grown; `polish.spec.ts`'s axe pass grown to a
+run with events. New: `calibrations.rs` 1, `stroke.rs` 1, vitest 5
+(`eventframe.test.ts`), involve-examples `test_limits.py` 13 and
+`test_build.py`'s viewer key.
+
+**Measured.** Gate (`out/next/M.5/gate.sh`, `gate_b.sh`, logs and
+`steps*.csv` beside them) begun at b4139d87, the C-1 test's commit
+(dfa9437d, an e2e file only) landing before its e2e step, so the gate
+covers dfa9437d; load 4-21. Part A 2,026 s: fmt, both clippy runs and
+doc rc 0; `cargo test --all --features reference` rc 0 in 442 s, 333
+passed, `the_golden_runs_are_the_golden_digests` and `every_v_response`
+ok (no golden byte and no frozen response moved); budgets rc 0 in 98 s
+(instructions and first frame; the size budget is gone, the owner's
+ruling above); vitest 368 (363 before); e2e 167 passed in 24.7 min (164
+before). Part B 93 s: involve-examples (10) built and 111 passed, 1
+skipped (98 before); the VS Code unit tests (6), `.vsix`, install and
+the four webview e2e rc 0. Gate time recorded as `M.5,2026,dfa9437d` in
+`tests/runtimes.csv`.
+
+**Open.** The verifier's observations from M.4b: a fixed parent takes
+Kane's rows rather than the world's (consistent, first order, about 30 %
+more numerical dissipation over 1 s); the elbow driven to its singular
+poses stops on slack-cord node rows (an older class; the elbow cord's
+"down" case not excluded as the chain's); an integer bound's refusal
+prints "found 17.0"; the chain mu refusal's last words read "is not in
+this engine; its drag is" (clipped). A stiff damped cord at the floor
+runs on slowly with nothing said until summary.md (M.4a's; the owner's
+choice). The summary's `com` from frame 0 for a world body whose drive
+starts away from 0 (fixing it moves frozen responses: left, pending the
+owner). For the owner: A-7 below (the ruler by keys) is filed lesser
+against N.5's keyboard bar; whether a keyboard way to place points is
+wanted is a ruling.
+
+**M.6's walk-through list** (the auditor's words shortened; each
+reproduction is in `out/next/M.5/audit/report.md` under its number):
+- A-4: between about 640 and 1040 px with the column shut (to 1320 px
+  with one open) the clock is cut; the frame number only in its tooltip
+  (`scripts/p_clock_sweep.mjs`).
+- A-6: at 360 px with a column open, Tab stops on the 3-D view hidden
+  under the column, its ring unseen, the arrows orbiting a view the user
+  cannot see (`scripts/p_reload_more.mjs`).
+- A-7: the ruler's points are placed only by pointer or touch; no key
+  places one (s2). For the owner's ruling.
+- A-8: an empty root opens on an empty Bodies view and says "press
+  Refresh in the files panel", which is not shown (`:8932/`, s9).
+- A-9: at 130 % text with the settings' extremes, at 360 px the plot's
+  value line and the pinned line are cut with no tooltip; the clock, the
+  plot and speed menus, a cable's peak words and tree rows' counts cut
+  with tooltips; at 1400 px with a column open the clock, the plot and
+  picture-size menus and the events' line (`s11_settings.mjs`).
+- A-10: at 360 px a chosen body's read-out with a pinned frame and a
+  plot leaves 121 px of the view's 588 (mk2), 234 px (faults).
+- A-11: times written two ways on one screen: the clock drops trailing
+  zeros ("t = 0.375 s"), the plot's line and the pinned header keep them
+  ("t = 0.3750 s").
+- A-12: performance on SwiftShader under load 16-20: on r4 every control
+  but choosing a plot over 100 ms (a step 479 ms, opacity 1,058 ms),
+  on mk2 18 of 29; on the elbow a body chosen 123 ms, the pin 117 ms,
+  opacity 103 ms; a cold mesh cache 22-44 s for the large runs' meshes
+  (`meas/s8_perf.json`).
+- A-13: the chosen event's row is not marked in the Events list, and
+  Escape does not let the event go (its mark stays until a step).
+- A-14: words: the Section's axis menu says "Fore (hinge)" where the
+  rest says "hinge on Upper"; while playing the run's card shows
+  "Playing: 35.0 frames drawn a second, 1.4 ms of script each"; a PNG
+  "with panels" carries the card's hint "Click a body ...".
+- A-15: the speed menu reads "1/100 slow mo..." at every width; the plot
+  menu is cut whenever the player is narrow.
