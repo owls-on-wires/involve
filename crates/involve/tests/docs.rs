@@ -465,8 +465,43 @@ const FLAG_LIMITS: [(&str, &str, &[&str]); 6] = [
         &["run.max_frames_default", "run.max_frames_most"],
     ),
     ("serve", "--port", &["server.port_default"]),
-    ("serve", "--decimate-jobs", &["server.decimate_jobs_most"]),
+    (
+        "serve",
+        "--decimate-jobs",
+        &["server.decimate_jobs_default", "server.decimate_jobs_most"],
+    ),
 ];
+
+/// Keys of `involve limits --json` whose value is this machine's (half its
+/// cores): the page shows what the key is, not the value where it was
+/// generated, so it is the same page on every machine.
+const MACHINE_KEYS: [&str; 1] = ["server.decimate_jobs_default"];
+
+/// The bounds each flag's help states in its own words, beyond the limits
+/// table's keys: (command, flag, the help's words).  Each is held to its
+/// flag's description, so the page's column is the help's.
+const FLAG_BOUNDS: [(&str, &str, &str); 10] = [
+    ("run", "--duration", "0 < S <= 3600"),
+    ("run", "--jobs", "N one or more"),
+    ("run", "--max-steps", "N one or more"),
+    ("run", "--max-wall", "0 < S <= 1000000000"),
+    ("run", "--max-memory", "at least 1 byte, under 9.2e18 bytes"),
+    ("run", "--max-frames", "one or more"),
+    ("run", "--quiet", "Not with --progress"),
+    ("view", "--port", "0 to 65535"),
+    ("serve", "--port", "0 to 65535"),
+    ("serve", "--decimate-jobs", "1 to 64"),
+];
+
+/// The hidden flags (`involve_cli::help::HIDDEN`): (the command line, what
+/// it does, its exit status).  The page lists each, and the generator runs
+/// it.
+const HIDDEN_FLAGS: [(&str, &str, i32); 1] = [(
+    "involve version --panic-for-test",
+    "panics on purpose: the test of the hook that turns a bug into exit 70 with where to \
+     report it",
+    70,
+)];
 
 /// The environment variables Involve reads: (name, when, what it does).
 /// `every_environment_variable_read_is_on_the_cli_page` finds every one the
@@ -601,6 +636,16 @@ fn limit(doc: &involve_scene::json::Json, path: &str) -> String {
         .and_then(involve_scene::json::Json::as_str)
         .unwrap_or("");
     let sep = if unit.is_empty() { "" } else { " " };
+    if MACHINE_KEYS.contains(&path) {
+        let what = e
+            .get("what")
+            .and_then(involve_scene::json::Json::as_str)
+            .unwrap();
+        let (_, rule) = what
+            .split_once(": ")
+            .unwrap_or_else(|| panic!("{path}'s what has no rule after a colon: {what:?}"));
+        return format!("`{path}`: {rule} (this machine's)");
+    }
     format!("`{path}` = {}{sep}{unit}", number(v))
 }
 
@@ -953,9 +998,14 @@ fn cli_page() -> String {
     );
     let top = run(&[&"help"]);
     ok(&top, "involve help");
+    // `involve` alone: the same text on stderr, exit 64 (the fix round's F6)
+    let bare = run(&[]);
+    assert_eq!(bare.status.code(), Some(64), "involve alone");
+    assert_eq!(bare.stderr, top.stdout, "involve alone prints the overview");
     write!(
         p,
-        "## involve\n\n`involve`, `involve --help` and `involve help` print this.\n\n```\n{}```\n\n",
+        "## involve\n\n`involve --help` and `involve help` print this and exit 0; `involve` \
+         alone prints it on stderr and exits 64 (no command given).\n\n```\n{}```\n\n",
         String::from_utf8(top.stdout).unwrap()
     )
     .unwrap();
@@ -983,11 +1033,21 @@ fn cli_page() -> String {
             "FLAG_LIMITS names involve {cmd} {flag}, which its help does not list"
         );
     }
+    for (cmd, flag, words) in FLAG_BOUNDS {
+        assert!(
+            all.iter()
+                .any(|(c, f)| *c == cmd && f.long == flag && f.text.contains(words)),
+            "FLAG_BOUNDS: involve {cmd} {flag}'s help does not say {words:?}"
+        );
+    }
     p.push_str(
         "## Flags\n\nEvery flag of every command: what it takes, its default in its help's own \
-         words, and the keys of `involve limits --json` that hold its default and its bounds, \
-         with their values. Every command also takes `--help` (or `-h`).\n\n\
-         | Command | Flag | Takes | Default | In `involve limits --json` |\n|---|---|---|---|---|\n",
+         words, the bounds its help states, and the keys of `involve limits --json` that hold \
+         its default and its bounds, with their values (a key whose value is the machine's, \
+         its rule). A value out of a flag's bounds is a command-line error (64). Every \
+         command also takes `--help` (or `-h`).\n\n\
+         | Command | Flag | Takes | Default | Bounds | In `involve limits --json` |\n\
+         |---|---|---|---|---|---|\n",
     );
     for (cmd, f) in &all {
         let keys = FLAG_LIMITS
@@ -1005,12 +1065,17 @@ fn cli_page() -> String {
             .map(|t| format!("`{t}`"))
             .collect::<Vec<_>>()
             .join(" or ");
+        let bounds = FLAG_BOUNDS
+            .iter()
+            .find(|(c, l, _)| c == cmd && *l == f.long)
+            .map_or("", |(_, _, w)| *w);
         writeln!(
             p,
-            "| {cmd} | `{}` | {} | {} | {} |",
+            "| {cmd} | `{}` | {} | {} | {} | {} |",
             cell(&f.names),
             cell(&takes),
             cell(&default_of(f)),
+            cell(bounds),
             cell(&keys)
         )
         .unwrap();
@@ -1039,6 +1104,28 @@ fn cli_page() -> String {
             &limit(&doc, "server.port_default"),
         );
         writeln!(p, "| `{name}` | {when} | {} |", cell(&what)).unwrap();
+    }
+    p.push_str(
+        "\nThe hidden flags, test hooks as those variables are, which no help lists: never \
+         use them.\n\n| Command line | What it does | Exit status |\n|---|---|---|\n",
+    );
+    assert_eq!(
+        HIDDEN_FLAGS.len(),
+        involve_cli::help::HIDDEN.len(),
+        "a hidden flag is not on the page"
+    );
+    for (line, what, code) in HIDDEN_FLAGS {
+        assert!(
+            involve_cli::help::HIDDEN.iter().any(|h| line.ends_with(h)),
+            "{line} is not a hidden flag"
+        );
+        let words: Vec<&str> = line.split(' ').skip(1).collect();
+        let args: Vec<&dyn AsRef<std::ffi::OsStr>> = words
+            .iter()
+            .map(|w| w as &dyn AsRef<std::ffi::OsStr>)
+            .collect();
+        assert_eq!(run(&args).status.code(), Some(code), "{line}");
+        writeln!(p, "| `{line}` | {what} | {code} |").unwrap();
     }
     p.push_str(
         "\n## A worked session\n\nThe shipped example `capstan.iscene` (a cord over a fixed \

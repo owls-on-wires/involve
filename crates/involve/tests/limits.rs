@@ -176,8 +176,12 @@ fn written(x: f64) -> String {
 
 /// Numbers in a help that are not a bound of the limits table: (command,
 /// "" the overview; the words), each with why.
-const NOT_BOUNDS: [(&str, &str); 10] = [
+const NOT_BOUNDS: [(&str, &str); 14] = [
     ("run", "512M, 16G"),                // the size syntax's examples
+    ("view", "0 to 65535"),              // a port number's range (TCP's 16 bits), not Involve's
+    ("view", "Default: 0, a free one"),  // port 0 asks the system for a free one
+    ("serve", "0 to 65535"),             // a port number's range (TCP's 16 bits), not Involve's
+    ("serve", "(0: a free one"),         // port 0 asks the system for a free one
     ("view", "3-D"),                     // the view's name
     ("run", "scenario.output_rate + 1"), // the frame count's formula
     ("view", "127.0.0.1:P"),             // the loopback address

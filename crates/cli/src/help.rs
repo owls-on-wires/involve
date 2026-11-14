@@ -44,7 +44,8 @@ docs/outputs.md the files a run writes.
 Try:   involve run capstan.iscene        (writes capstan.isim beside it)
        involve view capstan.isim         (opens the viewer in the browser)
 
-Every command takes --help (or -h) for its own flags.
+Every command takes --help (or -h) for its own flags.  involve alone
+prints this text on stderr and exits 64 (no command given).
 
 exit status:
   0   done
@@ -98,7 +99,9 @@ where the outputs go:
   --out y.isim      one file holding the scene, its meshes and the four
                     files.
                     Default: x.iscene runs into x.isim beside it; a loose
-                    scene.json needs --out.  With several scenes, --out DIR
+                    scene.json, a folder or an x.isim needs --out, refused
+                    (64) without it (a run is not written over its own
+                    .isim).  With several scenes, --out DIR
                     gets one folder per scene (named after the scene file,
                     or its folder when the files share a name); without
                     --out each .iscene gets its .isim beside it.
@@ -121,12 +124,14 @@ the run:
                     summary.md.  Default: not enforced (and not run);
                     involve check always reports it.
   --jobs N          with several scenes, run N side by side (one per
-                    thread).  Default: one per core.  One run is always
-                    serial, so its outputs never depend on N.
+                    thread), N one or more.  Default: one per core.  One
+                    run is always serial, so its outputs never depend on
+                    N, and --jobs with one scene is refused (64).
 
 caps (a cap reached stops the run as an interrupt does: every file is
 written and summary.md says which cap; exit 1):
-  --max-steps N     stop after N solver steps.  Default: no limit.
+  --max-steps N     stop after N solver steps, N one or more.  Default: no
+                    limit.
   --max-wall S      stop after S seconds of wall-clock time (0 < S <=
                     1000000000).  Default: no limit.
   --max-memory SIZE the most the frames may take in memory, e.g. 512M, 16G
@@ -137,8 +142,9 @@ written and summary.md says which cap; exit 1):
                     fixed default, not a share of this machine's memory,
                     so the same scene runs or is refused alike everywhere.
   --max-frames N    the most output frames a run may make (duration x
-                    scenario.output_rate + 1).  Default: 100000000 (10^8);
-                    at most 4294967295.  Refused before anything is built
+                    scenario.output_rate + 1), one or more.  Default:
+                    100000000 (10^8); at most 4294967295.  Refused before
+                    anything is built
                     (2).  It bounds the frame count, not memory (that is
                     --max-memory): the viewer numbers frames with 32 bits,
                     and a count past 10^8 is nearly always a slip in the
@@ -147,7 +153,8 @@ written and summary.md says which cap; exit 1):
                     run and write nothing (no --out needed).
 
 progress:
-  -q, --quiet       no progress line.
+  -q, --quiet       no progress line.  Not with --progress: the two ask
+                    for opposite things, refused (64).
   --progress        the progress line even when stderr is not a terminal.
                     Default: one line (simulated time, steps, Newton
                     iterations, steps a second, time left) when stderr is
@@ -199,12 +206,15 @@ involve view: open a run or a scene in the browser.
 usage: involve view FILE [--port P] [--no-browser]
 
 FILE is an .isim (a run), an .iscene, a scene.json or trajectory.npz, or
-a folder.  It is served alone, as involve serve would serve it, on the
-loopback address, and the browser is opened on it: the bodies in 3-D, the
-cords coloured by tension, a timeline with the events on it.  The address
-is printed first (Involve UI: http://127.0.0.1:P/...).  Ctrl-C stops it.
+a folder.  An .isim or .iscene is served alone; any other file is served
+with the folder it is in (as involve serve would serve that folder, the
+viewer opened on the file's name).  It is served on the loopback address
+and the browser is opened on it: the bodies in 3-D, the cords coloured by
+tension, a timeline with the events on it.  The address is printed first
+(Involve UI: http://127.0.0.1:P/...).  Ctrl-C stops it.
 
-  --port P          the port.  Default: a free one the system picks.
+  --port P          the port, 0 to 65535.  Default: 0, a free one the
+                    system picks.
   --no-browser      print the address and open no browser (as the
                     environment's INVOLVE_NO_BROWSER does).  Default: the
                     desktop's opener (xdg-open or gio, open, start) is
@@ -213,8 +223,9 @@ is printed first (Involve UI: http://127.0.0.1:P/...).  Ctrl-C stops it.
                     is printed again with a note, and an opener that ends
                     in failure says so with the address.
 
-exit status: 0 stopped by a signal, 64 usage, 65 the file is not a run or
-a scene, 74 not readable or the port not bound.
+exit status: 0 stopped by a signal, 64 usage, 65 an .isim or .iscene that
+is not a valid container, 74 the file missing or not readable, or the port
+not bound.
 ";
 
 /// `involve help serve`.
@@ -234,7 +245,8 @@ signal stops it at once (130).
 
   --root DIR|FILE   a folder to list, or one .isim / .iscene to serve;
                     repeat it for several.  Default: the current folder.
-  --port P          the port.  Default: INVOLVE_UI_PORT, else 8790.
+  --port P          the port, 0 to 65535 (0: a free one the system
+                    picks).  Default: INVOLVE_UI_PORT, else 8790.
   --cache DIR       keep the run index and the decimated meshes on disk,
                     so a restart does not decimate again.  Default: in
                     memory only.  Each entry is checked by its SHA-256 on
@@ -286,8 +298,8 @@ and, for an .isim, the run's outputs.
   -o, --out DIR     the folder to write (required), new or empty: nothing
                     is overwritten.
 
-exit status: 0 written, 64 usage, 65 not a container (or DIR not empty),
-74 a file not read or written.
+exit status: 0 written, 64 usage, 65 not a container, 74 a file not read
+or written, or DIR not empty.
 ";
 
 /// `involve help version`.

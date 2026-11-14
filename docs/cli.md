@@ -8,7 +8,7 @@ Contents: [involve](#involve), then each command ([run](#involve-run), [check](#
 
 ## involve
 
-`involve`, `involve --help` and `involve help` print this.
+`involve --help` and `involve help` print this and exit 0; `involve` alone prints it on stderr and exits 64 (no command given).
 
 ```
 Involve: a mechanism simulator for makers.
@@ -40,7 +40,8 @@ docs/outputs.md the files a run writes.
 Try:   involve run capstan.iscene        (writes capstan.isim beside it)
        involve view capstan.isim         (opens the viewer in the browser)
 
-Every command takes --help (or -h) for its own flags.
+Every command takes --help (or -h) for its own flags.  involve alone
+prints this text on stderr and exits 64 (no command given).
 
 exit status:
   0   done
@@ -94,7 +95,9 @@ where the outputs go:
   --out y.isim      one file holding the scene, its meshes and the four
                     files.
                     Default: x.iscene runs into x.isim beside it; a loose
-                    scene.json needs --out.  With several scenes, --out DIR
+                    scene.json, a folder or an x.isim needs --out, refused
+                    (64) without it (a run is not written over its own
+                    .isim).  With several scenes, --out DIR
                     gets one folder per scene (named after the scene file,
                     or its folder when the files share a name); without
                     --out each .iscene gets its .isim beside it.
@@ -117,12 +120,14 @@ the run:
                     summary.md.  Default: not enforced (and not run);
                     involve check always reports it.
   --jobs N          with several scenes, run N side by side (one per
-                    thread).  Default: one per core.  One run is always
-                    serial, so its outputs never depend on N.
+                    thread), N one or more.  Default: one per core.  One
+                    run is always serial, so its outputs never depend on
+                    N, and --jobs with one scene is refused (64).
 
 caps (a cap reached stops the run as an interrupt does: every file is
 written and summary.md says which cap; exit 1):
-  --max-steps N     stop after N solver steps.  Default: no limit.
+  --max-steps N     stop after N solver steps, N one or more.  Default: no
+                    limit.
   --max-wall S      stop after S seconds of wall-clock time (0 < S <=
                     1000000000).  Default: no limit.
   --max-memory SIZE the most the frames may take in memory, e.g. 512M, 16G
@@ -133,8 +138,9 @@ written and summary.md says which cap; exit 1):
                     fixed default, not a share of this machine's memory,
                     so the same scene runs or is refused alike everywhere.
   --max-frames N    the most output frames a run may make (duration x
-                    scenario.output_rate + 1).  Default: 100000000 (10^8);
-                    at most 4294967295.  Refused before anything is built
+                    scenario.output_rate + 1), one or more.  Default:
+                    100000000 (10^8); at most 4294967295.  Refused before
+                    anything is built
                     (2).  It bounds the frame count, not memory (that is
                     --max-memory): the viewer numbers frames with 32 bits,
                     and a count past 10^8 is nearly always a slip in the
@@ -143,7 +149,8 @@ written and summary.md says which cap; exit 1):
                     run and write nothing (no --out needed).
 
 progress:
-  -q, --quiet       no progress line.
+  -q, --quiet       no progress line.  Not with --progress: the two ask
+                    for opposite things, refused (64).
   --progress        the progress line even when stderr is not a terminal.
                     Default: one line (simulated time, steps, Newton
                     iterations, steps a second, time left) when stderr is
@@ -201,12 +208,15 @@ involve view: open a run or a scene in the browser.
 usage: involve view FILE [--port P] [--no-browser]
 
 FILE is an .isim (a run), an .iscene, a scene.json or trajectory.npz, or
-a folder.  It is served alone, as involve serve would serve it, on the
-loopback address, and the browser is opened on it: the bodies in 3-D, the
-cords coloured by tension, a timeline with the events on it.  The address
-is printed first (Involve UI: http://127.0.0.1:P/...).  Ctrl-C stops it.
+a folder.  An .isim or .iscene is served alone; any other file is served
+with the folder it is in (as involve serve would serve that folder, the
+viewer opened on the file's name).  It is served on the loopback address
+and the browser is opened on it: the bodies in 3-D, the cords coloured by
+tension, a timeline with the events on it.  The address is printed first
+(Involve UI: http://127.0.0.1:P/...).  Ctrl-C stops it.
 
-  --port P          the port.  Default: a free one the system picks.
+  --port P          the port, 0 to 65535.  Default: 0, a free one the
+                    system picks.
   --no-browser      print the address and open no browser (as the
                     environment's INVOLVE_NO_BROWSER does).  Default: the
                     desktop's opener (xdg-open or gio, open, start) is
@@ -215,8 +225,9 @@ is printed first (Involve UI: http://127.0.0.1:P/...).  Ctrl-C stops it.
                     is printed again with a note, and an opener that ends
                     in failure says so with the address.
 
-exit status: 0 stopped by a signal, 64 usage, 65 the file is not a run or
-a scene, 74 not readable or the port not bound.
+exit status: 0 stopped by a signal, 64 usage, 65 an .isim or .iscene that
+is not a valid container, 74 the file missing or not readable, or the port
+not bound.
 ```
 
 ## involve serve
@@ -239,7 +250,8 @@ signal stops it at once (130).
 
   --root DIR|FILE   a folder to list, or one .isim / .iscene to serve;
                     repeat it for several.  Default: the current folder.
-  --port P          the port.  Default: INVOLVE_UI_PORT, else 8790.
+  --port P          the port, 0 to 65535 (0: a free one the system
+                    picks).  Default: INVOLVE_UI_PORT, else 8790.
   --cache DIR       keep the run index and the decimated meshes on disk,
                     so a restart does not decimate again.  Default: in
                     memory only.  Each entry is checked by its SHA-256 on
@@ -297,8 +309,8 @@ and, for an .isim, the run's outputs.
   -o, --out DIR     the folder to write (required), new or empty: nothing
                     is overwritten.
 
-exit status: 0 written, 64 usage, 65 not a container (or DIR not empty),
-74 a file not read or written.
+exit status: 0 written, 64 usage, 65 not a container, 74 a file not read
+or written, or DIR not empty.
 ```
 
 ## involve version
@@ -360,38 +372,38 @@ and why.
 
 ## Flags
 
-Every flag of every command: what it takes, its default in its help's own words, and the keys of `involve limits --json` that hold its default and its bounds, with their values. Every command also takes `--help` (or `-h`).
+Every flag of every command: what it takes, its default in its help's own words, the bounds its help states, and the keys of `involve limits --json` that hold its default and its bounds, with their values (a key whose value is the machine's, its rule). A value out of a flag's bounds is a command-line error (64). Every command also takes `--help` (or `-h`).
 
-| Command | Flag | Takes | Default | In `involve limits --json` |
-|---|---|---|---|---|
-| run | `--out` | `DIR` or `y.isim` | x.iscene runs into x.isim beside it; a loose scene.json needs --out |  |
-| run | `--force` |  | refused (74), so a run never overwrites what it did not write |  |
-| run | `--duration` | `S` | the scene's | `run.duration_most` = 3600 s |
-| run | `--no-check` |  | they run; a scene they refuse does not start |  |
-| run | `--design` |  | not enforced (and not run); involve check always reports it |  |
-| run | `--jobs` | `N` | one per core |  |
-| run | `--max-steps` | `N` | no limit |  |
-| run | `--max-wall` | `S` | no limit | `run.max_wall_most` = 1000000000 s |
-| run | `--max-memory` | `SIZE` | 4G | `run.max_memory_default` = 4294967296 bytes; `run.max_memory_least` = 1 bytes; `run.max_memory_below` = 9.2e18 bytes |
-| run | `--max-frames` | `N` | 100000000 (10^8); at most 4294967295 | `run.max_frames_default` = 100000000; `run.max_frames_most` = 4294967295 |
-| run | `--dry-run` |  | off (a switch: given, it is on) |  |
-| run | `-q, --quiet` |  | off (a switch: given, it is on) |  |
-| run | `--progress` |  | one line (simulated time, steps, Newton iterations, steps a second, time left) when stderr is a terminal |  |
-| check | `--out` | `DIR` | nothing is written |  |
-| check | `--design` |  | the scene's "design_check" decides; a finding that is not enforced never changes the status |  |
-| check | `--json` |  | a table |  |
-| view | `--port` | `P` | a free one the system picks |  |
-| view | `--no-browser` |  | the desktop's opener (xdg-open or gio, open, start) is asked to open the address and not waited for ("asked xdg-open to open ..."); when none starts, the address is printed again with a note, and an opener that ends in failure says so with the address |  |
-| serve | `--root` | `DIR\|FILE` | the current folder |  |
-| serve | `--port` | `P` | INVOLVE_UI_PORT, else 8790 | `server.port_default` = 8790 |
-| serve | `--cache` | `DIR` | in memory only |  |
-| serve | `--host` | `H` | 127.0.0.1 |  |
-| serve | `--decimate-jobs` | `N` | half the cores | `server.decimate_jobs_most` = 64 |
-| pack | `-o, --out` | `FILE` | required |  |
-| pack | `--name` | `NAME` | the scene file's name without .json, or its folder's name for a file named scene.json |  |
-| unpack | `-o, --out` | `DIR` | required |  |
-| version | `--json` |  | four lines of text |  |
-| limits | `--json` |  | text, a section a block and a constant a line |  |
+| Command | Flag | Takes | Default | Bounds | In `involve limits --json` |
+|---|---|---|---|---|---|
+| run | `--out` | `DIR` or `y.isim` | x.iscene runs into x.isim beside it; a loose scene.json, a folder or an x.isim needs --out, refused (64) without it (a run is not written over its own .isim) |  |  |
+| run | `--force` |  | refused (74), so a run never overwrites what it did not write |  |  |
+| run | `--duration` | `S` | the scene's | 0 < S <= 3600 | `run.duration_most` = 3600 s |
+| run | `--no-check` |  | they run; a scene they refuse does not start |  |  |
+| run | `--design` |  | not enforced (and not run); involve check always reports it |  |  |
+| run | `--jobs` | `N` | one per core | N one or more |  |
+| run | `--max-steps` | `N` | no limit | N one or more |  |
+| run | `--max-wall` | `S` | no limit | 0 < S <= 1000000000 | `run.max_wall_most` = 1000000000 s |
+| run | `--max-memory` | `SIZE` | 4G | at least 1 byte, under 9.2e18 bytes | `run.max_memory_default` = 4294967296 bytes; `run.max_memory_least` = 1 bytes; `run.max_memory_below` = 9.2e18 bytes |
+| run | `--max-frames` | `N` | 100000000 (10^8); at most 4294967295 | one or more | `run.max_frames_default` = 100000000; `run.max_frames_most` = 4294967295 |
+| run | `--dry-run` |  | off (a switch: given, it is on) |  |  |
+| run | `-q, --quiet` |  | off (a switch: given, it is on) | Not with --progress |  |
+| run | `--progress` |  | one line (simulated time, steps, Newton iterations, steps a second, time left) when stderr is a terminal |  |  |
+| check | `--out` | `DIR` | nothing is written |  |  |
+| check | `--design` |  | the scene's "design_check" decides; a finding that is not enforced never changes the status |  |  |
+| check | `--json` |  | a table |  |  |
+| view | `--port` | `P` | 0, a free one the system picks | 0 to 65535 |  |
+| view | `--no-browser` |  | the desktop's opener (xdg-open or gio, open, start) is asked to open the address and not waited for ("asked xdg-open to open ..."); when none starts, the address is printed again with a note, and an opener that ends in failure says so with the address |  |  |
+| serve | `--root` | `DIR\|FILE` | the current folder |  |  |
+| serve | `--port` | `P` | INVOLVE_UI_PORT, else 8790 | 0 to 65535 | `server.port_default` = 8790 |
+| serve | `--cache` | `DIR` | in memory only |  |  |
+| serve | `--host` | `H` | 127.0.0.1 |  |  |
+| serve | `--decimate-jobs` | `N` | half the cores | 1 to 64 | `server.decimate_jobs_default`: half this machine's cores, at least 1 (this machine's); `server.decimate_jobs_most` = 64 |
+| pack | `-o, --out` | `FILE` | required |  |  |
+| pack | `--name` | `NAME` | the scene file's name without .json, or its folder's name for a file named scene.json |  |  |
+| unpack | `-o, --out` | `DIR` | required |  |  |
+| version | `--json` |  | four lines of text |  |  |
+| limits | `--json` |  | text, a section a block and a constant a line |  |  |
 
 ## Exit statuses
 
@@ -430,6 +442,12 @@ The environment variables Involve reads. The first two are for use; the next two
 | `INVOLVE_TEST_PANIC` | `involve serve` and `view`, a test hook | set: a request to `/api/__panic_for_test` panics (answered 500; the server goes on) |
 | `INVOLVE_TEST_SLEEP` | `involve serve` and `view`, a test hook | set: a request to `/api/__sleep_for_test` sleeps (the response-time bound's test) |
 | `INVOLVE_TEST_PAUSE_IN_CACHE_WRITE` | `involve serve --cache`, a test hook | set: a cache entry's write holds after its first half until the process is killed (two minutes at most) |
+
+The hidden flags, test hooks as those variables are, which no help lists: never use them.
+
+| Command line | What it does | Exit status |
+|---|---|---|
+| `involve version --panic-for-test` | panics on purpose: the test of the hook that turns a bug into exit 70 with where to report it | 70 |
 
 ## A worked session
 
