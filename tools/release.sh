@@ -90,8 +90,10 @@ for target in $targets; do
         file \$b
         file \$b | grep -Eq 'static-pie linked|statically linked'
         # (ldd exits 1 on a static binary of another architecture: its
-        # words are the check, not its status)
-        { /usr/bin/ldd \$b 2>&1 || true; } | grep -Eq 'statically linked|not a dynamic executable'
+        # words are the check, not its status; glibc's ldd from the PATH,
+        # /usr/bin/ldd where a machine has one: NixOS has not)
+        ldd=\$(command -v ldd || echo /usr/bin/ldd)
+        { \$ldd \$b 2>&1 || true; } | grep -Eq 'statically linked|not a dynamic executable'
         $run \$b version | tee '$work/version.$tv'
         grep -q '^commit $commit\$' '$work/version.$tv'
         grep -q '^target $target\$' '$work/version.$tv'
