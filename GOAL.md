@@ -2126,3 +2126,70 @@ bytes differ from v1.1's release (nixpkgs' 1.93.0); the numbers do not
 (the goldens hold on the same binary's arithmetic, and the x86-64-v3
 FMA ruling stands).
 
+### 2026-11-13 - M.6, walk 1: the stranger's report and the rulings
+
+The stranger (Opus; brief `out/next/M.6/walk-brief.md`, report
+`out/next/M.6/walk1/report.md`, shots, exports and its own scene beside
+it) followed the quick start to the letter, opened all ten examples and
+their scenes, read every README number in the viewer, used every part
+of the viewer once (52 key presses for one whole task), wrote a scene
+of its own against `involve limits --json`, and tried the extension.
+Verdict: "Yes, I would use it." Nothing crashed, hung or errored.
+Fourteen findings; the main session's rulings in the owner's place,
+each the owner's to overrule:
+
+1. A misspelled field in `tendons.cables[]` or a node (`slak`,
+   `brake_load`, `tpye`) is accepted and changes the physics; a body's
+   is refused. **Fix**: refused by name as a body's is, the docs saying
+   so; the golden guard first (if a reference scene carries such a key,
+   stop and ask).
+2. The default step loses 16 % of a bounce's energy with no warning.
+   **Docs now** (`docs/outputs.md` and the README: the step sets the
+   integrator's damping, how to read the balance, halve the step to
+   check); a WARN in summary.md **only if no golden run trips it** at
+   the threshold chosen (a summary line moves golden bytes), else
+   recorded as open.
+3. `run scene.json` refused without `--out` for a loose scene, with the
+   message saying what to do. **As designed** (a loose scene's outputs
+   need a place; an `.iscene` has one beside it).
+4. A design the check refuses runs by default, and the faults README
+   says `--no-check` let it. **Fix the README** (both the examples' and
+   the faults example's); a stdout line "design check not enforced"
+   **only if no test or digest holds stdout**.
+5. Framing the examples' route_through_body event boxes the whole Frame
+   body; the contact point is not marked. **Fix if `events.csv` carries
+   the point** (the mark a dot at it, Frame on it); else open, with the
+   reason.
+6. The extension's e2e takes `WORKSPACE` and `EXTENSIONS_DIR`, which
+   its README does not name; the "no binary" page is a PATH dump.
+   **Fix**: the README names them; the page gives the short instruction
+   and the places searched go to the Output channel.
+7. Words cut: the speed menu at every width ("1/100 slow mo...", A-15),
+   the Export menu's words at 1400 px, "Counterweight" wrapping, 115 %
+   text's "fra...", 360 px's plot line. **Fix the speed menu's words**
+   and the frame counter; the Export menu cuts its words after the
+   numbers by design (its title holds them whole: check); the rest stay
+   lesser on the list.
+8. "relay/relay" on the card when a folder is served. **Fix**: the file's
+   name when the folder's is the same, the path in the title.
+9. The CSV's times as raw doubles. **As designed** (a table for programs;
+   the README says so).
+10. Speed at frame 0 is the forward difference, -5.3 mm/s for a body at
+    rest. **Fix if the file holds the velocity** (tendon.npz's `v`,
+    listed as held and not read); else open.
+11. A mistyped run address says "moved or deleted" and opens on View.
+    **Fix**: "no run named ... here", opening on Files.
+12. The developer's words in user-facing text: `involve limits`' `why`
+    fields citing rungs, the top README citing GOAL.md, `ui/README.md`
+    mixing use with rung and test vocabulary. **Fix the first two** in
+    plain words; `ui/README.md` split under two headings, the use of
+    the viewer first and "For the developer" after, moved not
+    rewritten.
+13. The version says 1.1.0; the dev build's GPU line is a sentence.
+    **Expected**: the tag's step sets 1.2.0; the static release says the
+    short line.
+14. The elbow README's "flexes 49.9" against the plot's 51.0 (settles
+    at 49.9). **Fix the README**: both numbers.
+
+Then walk 2.
+
