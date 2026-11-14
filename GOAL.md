@@ -404,3 +404,16 @@ come"; when a page lands, its row's last column changes to "written" or
 it. The `view` step of the session shows the address line only: the
 server's shutdown lines need a SIGINT, which the test (std only) cannot
 send.
+
+### 2026-11-14 - D.1 and D.2 built; the docs rungs verified as one pass after D.4
+
+D.1 and D.2 are built (e0c38117, db20eecc; the record's entries above
+this one, the gate 2,075 s at db20eecc with every step rc 0, the
+release from HEAD carrying `involve-1.2.0-docs.tar.gz`). The main
+session's decision on the process: the four docs rungs D.1-D.4 are
+verified in one pass by one independent verifier after D.4, reading
+the whole folder against the code and re-running the gate once, since
+each rung is a page or two and the trial (D.5) is the proof that
+matters; a fault the verifier finds in D.1 or D.2 is fixed before the
+trial. The ladder rows are marked at that pass.
+
