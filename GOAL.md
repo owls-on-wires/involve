@@ -417,3 +417,147 @@ each rung is a page or two and the trial (D.5) is the proof that
 matters; a fault the verifier finds in D.1 or D.2 is fixed before the
 trial. The ladder rows are marked at that pass.
 
+
+### 2026-11-14 - D.3 built: the model's behaviours
+
+**Built.** Brief `out/next/D.3/build-brief.md`; commits e587d91b (three
+constants) and 400cd5bf (the page, its test, the index's row).
+
+- `docs/model.md`, written, in GOAL.md's order, each section ending with
+  "Proved by:" and the tests or fixtures by name:
+  - *Units and frames* (SI, the world, a body's frame, a parent's; q zero
+    at the scene's pose): `hang_static_stretch`, `t_1_hang_*`,
+    `a_body_on_the_world_keeps_its_poses_bits`.
+  - *Bodies and their joints* (each kind's coordinate, sign and zero, a
+    hinge about +y turning +x toward -z; the generalised mass; `com` and
+    `inertia` left out are the origin and zero; the refusals and their
+    words): `what_a_scene_may_not_ask_for_is_refused`,
+    `exit_65_check_refuses_what_run_refuses`.
+  - *Parents and chains* (the child carried, its coordinate relative, the
+    chain's inertia, the world poses in trajectory.npz, `angle` and `q`
+    the joint's own, what a chain refuses): the three two-link arm
+    calibrations, `what_a_chain_may_not_ask_for_is_refused`,
+    `a_child_is_carried_by_its_parent`.
+  - *Cords* (segments, the lay at rest, at a pretension or with slack,
+    the tension law and its threshold, damping, the overload):
+    `hang_static_stretch`, `t_1_stop`, the faults run.
+  - *Nodes* (end, via, wrap, drum, a hole; each one's path, length,
+    `theta`; `s` and `slide` and their sign; what comes off; the capstan
+    law at a node): the T.1 capstan, tackle and drum runs, `t_2_windings`,
+    `t_1_route_events` and the new small-scene test.
+  - *Friction at a joint* (only through a joint entry; a slide's Coulomb
+    law and its normal force; `parent`, the table, the world; a hinge's
+    drag and thrust bearing; zero on a given motion).
+  - *Drives* (angle, velocity, motor and its line, the angle-to-motor
+    hand-off, `duty_cap`, `noback`, the current fields unused, what
+    `drive` and `motor_torque` hold).
+  - *Loads*, *Stops* (the gap's sign, the force, the faces as a plane and
+    a point, opposed normals, a stop past at the start flung open,
+    `joint_past_stop`).
+  - *The step* (the step and its shortening to the frames, Newton, the
+    halving, the floor and its words, the least-norm direction, what stops
+    a run and its words, the lines a run prints).
+  - *The start checks* (`path_invalid` for particle cables only,
+    `guides_on_mesh`'s four conditions, the two warnings, the refusal's
+    words, `--no-check`), *the design check* (the stroke's poses, REFUSE
+    against WARN, enforcement, `acknowledged`, each class's rule with its
+    thresholds), *the events* (each kind, its `where` and its values),
+    *the energy balance* (each account; what it tells and cannot),
+    *the output quantities* (each array by name, unit and sign).
+  - *Numbers*: 49 rows, each a key of `involve limits --json`
+    (`solver.halvings`, `scene_bounds.CHAIN.high`, `exit_statuses.2`)
+    with its value and unit; the prose writes each as `` `key` (value) ``.
+- `crates/involve/tests/docs_model.rs` (fast tier, 5 tests): every row's
+  value and unit is the binary's; every key of the document the prose
+  names is a row and is written with the row's value beside it; every
+  number in the prose (code spans and a unit's power aside) that equals
+  a value of the document is a value of the table; each section has a
+  "Proved by:" paragraph whose every name is a `fn` under `crates/` or a
+  path of the repository; and `the_model_pages_statements_hold_on_small_scenes`
+  runs thirteen small scenes for what no other test held (below). Mutated by
+  hand (a row's value changed, a stray 3600 added) both number tests fail.
+- *Three literals named for `involve limits`* (ground rule 2, as M.4a
+  did), the same values, so no byte moves: `solver.route_depth_radii`
+  (4, the route check's depth reach: a deeper point is `inf`;
+  `ROUTE_DEPTH_RADII` in `consts.rs`, the route monitor's `4.0 * r`),
+  `solver.stop_opposed` (-0.999, the model's refusal of a stop whose
+  normals are not opposed; `STOP_OPPOSED`), `start.guide_tolerance_deflections`
+  (2, `guides_on_mesh`'s tolerance in deflections; `TOLERANCE_DEFLECTIONS`
+  in `check.rs`, its four `2.0 *`). `docs/limits.md` and
+  `tests/limits_keys.txt` regenerated; the limits sweep holds them.
+- `docs/README.md`'s row for `model.md`: "written; its numbers are read
+  back from `involve limits --json` by a test".
+
+**Checked by a run** (scratch `out/next/D.3/runs/`, `lab.py` and the
+`c*.py` scripts): the hang's static stretch and tension (m g L / EA to
+the digit); the capstan holding at mu 0.3 and sliding at 0.1 with the
+ratio at e^(mu theta), the heavier side's cord running toward the first
+node with `slide` > 0; a wrap's whole turn adding a circumference to its
+length and a turn to `theta`, a via's adding the turn alone; a wrap's
+axis reversed taking the cord round the other side, no event; a drum
+paying out by hypot(r, pitch / 2 pi) a radian when turned positively,
+either end of the route, winding in when turned negatively, its take-off
+moving toward the anchor's `z`, and `wound` snapping to the tangent turn
+nearest `anchor + wound`; the drive's sign holding a weight; a stop's
+gap, its force (m g + load to the digit), a stop past at t = 0 flung
+open in the first step with `joint_past_stop`, opposed normals refused;
+slide friction against the world, through a parent and the table, stuck
+under its bound, a drag, `friction: false`, and none from the table
+without a joint entry; the motor's line, its torque limit, `duty_cap`,
+`noback` both ways and one way, an angle table handed to the motor; a
+two-link chain's relative `angle`, world `X` and the drives' moments;
+each refusal's words (a hinge with nothing to move, `driven` without a
+drive, `free`, a motor on a slide, `noback` without a motor, a hinge's
+mu without a radius, slack and pretension together, a misspelled cord
+field, a drive on a fixed body), the near-miss note; a step forced to
+fail (`newton_max` 1): exit 1, eight halvings to h = 3.91e-7 s, the
+ABORTED note; the step shortened to the frames; the refusal words of the
+start checks and the design check.
+
+**Found on the way** (the page states what the program does; nothing
+changed, each for the owner):
+1. `involve run --help` and `check --help` say the start checks refuse "a
+   cord laid through a part"; that is `path_invalid`, which judges only
+   particle cables. A tendon cord through a part starts and is reported
+   as `route_through_body` (and by the design check, not enforced by
+   default). A help text, so D.2's to reword if the owner wants.
+2. A body whose mass would come from `density` and its mesh: `check`
+   passes it (exit 0), `run` refuses it (65) with "NotPorted: ... not in
+   this engine (no scene of the reference set uses it; phase R's rung
+   R.4, CHANGELOG.md)", a refusal naming a rung.
+3. "body B: driven without an angle drive": a velocity or motor drive
+   also satisfies it; the words name only the angle.
+4. A hinge's joint entry naming a `parent` when the hinge has no
+   `bodies[].parent` is refused with "hinge friction on B: against the
+   world (no parent)", the words the inverse of the case.
+5. A slide's joint entry naming a hinge (not its chain parent) as
+   `parent`: the friction reads the slide's own rate and its reaction
+   reaches nothing; the table's material is all the hinge gives.
+6. `drives[].current`, `stall_window` and `stall_fraction` are read and
+   bounded, and `scene-format.md` speaks of the `motor_current` and
+   `motor_stall` monitors, which the tendon mode does not have.
+7. The solver's comment "ds > 0 is cord passing a node toward the end of
+   the route" (`solver.rs`): a run shows `s` growing when cord runs
+   toward the route's first node; the page says what the run shows.
+
+**Found by the gate.** Nothing: every step rc 0 at the first run, no
+re-run. Found on the way: clippy's `only_used_in_recursion` on the new
+test and rustfmt's line breaks, fixed before the commits.
+
+**Tests changed.** None loosened. New: `docs_model.rs`, 5 tests. The
+limits sweep, unchanged, now finds the three new constants.
+
+**Measured.** Gate (`out/next/D.3/gate.sh`, `gate_b.sh`, copied from
+M.6's; logs and `steps*.csv` beside them) at 400cd5bf after the app and
+the release binary were rebuilt, load 13-16. Part A 2,288 s: fmt, both
+clippy runs and doc rc 0; `cargo test --all --features reference` rc 0
+in 551 s, 357 passed, `the_golden_runs_are_the_golden_digests` and
+`every_v_response` ok (no golden byte and no frozen response moved);
+budgets rc 0 in 115 s; vitest 403; e2e 177 passed in 26.9 min. Part B
+119 s: involve-examples built, 111 passed and 1 skipped; the VS Code unit
+tests, `.vsix`, install and the four webview e2e rc 0. Gate time
+recorded as `D.3,2288,400cd5bf` in `tests/runtimes.csv`.
+
+**Open.** For D.4: `building-scenes.md` applies the page; the
+small-scene test is where a statement a recipe leans on can be held. For
+the owner: the seven items above.
