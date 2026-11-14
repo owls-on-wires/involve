@@ -576,31 +576,21 @@ fn a_bodys_parent_is_another_body_and_its_chain_ends() {
     );
 }
 
-/// A slide's `mu` with no `parent` and no `drag` (rung M.6, walk 3's finding 1): the tendon
-/// mode adds no friction row for it, so the stranger's block on a 30 deg incline ran
-/// frictionless (6.67 N peak against 3.88 N with mu 0.3) and nothing said so.  Refused by
-/// name; each way of giving the mu a meaning, or of asking for no friction, still passes.
+/// A slide's `mu` with no `parent` (rung M.6, walk 4's finding 1): the joint slides on the
+/// world, its `mu` acting against it, with a `drag` or without.  Fix round 3 refused the
+/// stranger's block on a 30 deg incline with no parent, but took the same joint with a drag
+/// of 1e-9 and applied its mu in full; the refusal is gone, and every form of the joint is
+/// taken (the tendon crate's calibrations read the same run with the parent and without).
 #[test]
-fn a_slides_mu_without_its_parent_is_refused() {
+fn a_slides_mu_without_its_parent_is_taken() {
     let fixture =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/walk3_slide_mu.json");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/walk4_slide_mu.json");
     let text = std::fs::read_to_string(&fixture).unwrap();
-    let s = Scene::parse(&text, Some(fixture.clone())).unwrap();
-    let e = s
+    Scene::parse(&text, Some(fixture.clone()))
+        .unwrap()
         .validate()
-        .expect_err("the stranger's scene was not refused");
-    assert_eq!(e.field, "tendons.joints[0](Block).mu");
-    let msg = e.to_string();
-    for says in [
-        "a slide's mu takes effect against the body it slides on",
-        "give the joint its parent",
-        "mu 0.3 on the slide \"Block\", with no parent",
-    ] {
-        assert!(msg.contains(says), "{msg:?} does not say {says:?}");
-    }
-    // load_valid, every entry point's reader, names the file too
-    let e = Scene::load_valid(&fixture).expect_err("load_valid took it");
-    assert!(e.to_string().contains("walk3_slide_mu.json"), "{e}");
+        .unwrap();
+    Scene::load_valid(&fixture).unwrap();
 
     let edited = |path: &[&str], value: Json| {
         let mut d = json::loads(&text).unwrap();
@@ -610,11 +600,9 @@ fn a_slides_mu_without_its_parent_is_refused() {
     };
     let joint = ["tendons", "joints", "0"];
     let key = |k: &'static str| [joint[0], joint[1], joint[2], k];
-    // the parent named: the friction table's other body, the run the stranger's 3.84 N
+    // the parent named, a drag beside the mu, no friction asked for: each taken as before
     edited(&key("parent"), Json::Str("Anchor".into())).unwrap();
-    // a drag: the mu is read against the world beside it
-    edited(&key("drag"), Json::Float(0.1)).unwrap();
-    // no friction asked for: mu 0, or friction false
+    edited(&key("drag"), Json::Float(1e-9)).unwrap();
     edited(&key("mu"), Json::Float(0.0)).unwrap();
     edited(&key("friction"), Json::Bool(false)).unwrap();
     // a hinge's mu is its thrust bearing's and needs no parent

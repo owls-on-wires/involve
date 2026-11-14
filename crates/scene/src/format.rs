@@ -1367,8 +1367,8 @@ pub const FIELDS: &[Field] = &[
         D("null"),
         &[],
         "The body it slides on: the friction table's other material, and where the reaction \
-         goes.  A slide's `mu` takes effect against it: a slide's joint with a `mu` and no \
-         parent (and no `drag`) is refused.  The chain of parents must end.",
+         goes.  With none, the world is both: a slide's `mu` (its own, given here) acts \
+         against the world and the reaction goes to it.  The chain of parents must end.",
     ),
     f(
         "tendons.joints[].friction",
@@ -1382,9 +1382,8 @@ pub const FIELDS: &[Field] = &[
         "number or null",
         D("the friction table's"),
         &["MU"],
-        "A slide's coefficient against its `parent` (needed: without a parent or a `drag` \
-         the mu would not be used, and is refused); a hinge's thrust bearing's (with \
-         `radius`, no parent needed).",
+        "A slide's coefficient against its `parent`, or against the world with none; a \
+         hinge's thrust bearing's (with `radius`, no parent needed).",
     ),
     f(
         "tendons.joints[].drag",

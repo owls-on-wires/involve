@@ -458,25 +458,38 @@ fn the_run_line_counts_in_words() {
 }
 
 #[test]
-fn a_slides_mu_without_its_parent_is_refused_by_check_and_run() {
-    // M.6, the stranger's walk 3, finding 1: `"joints": [{"body": "Block", "mu": 0.3}]` on a
-    // slide ran frictionless with nothing said; check and run refuse it (exit 65, the scene's
-    // status), naming the joint's mu and what to give it, and write nothing
-    let sc = involve_testkit::repo_root().join("crates/scene/tests/fixtures/walk3_slide_mu.json");
+fn a_slides_mu_without_its_parent_is_taken_by_check_and_run() {
+    // M.6, the stranger's walk 4, finding 1: `"joints": [{"body": "Block", "mu": 0.3}]` on a
+    // slide was refused by fix round 3 while the same joint with a drag of 1e-9 ran with its
+    // mu in full; it acts against the world now.  check and run take it (exit 0), and the run
+    // spends the same energy in the slide's friction as the run with the parent named
+    let sc = involve_testkit::repo_root().join("crates/scene/tests/fixtures/walk4_slide_mu.json");
     let d = tmp("design_slide_mu");
-    for args in [
-        vec![&"check" as &dyn AsRef<std::ffi::OsStr>, &sc],
-        vec![&"run", &sc, &"--out", &d.join("r")],
-    ] {
-        let o = run(&args);
-        let err = text(&o.stderr);
-        assert_eq!(o.status.code(), Some(65), "{err}");
-        assert!(
-            err.contains("tendons.joints[0](Block).mu")
-                && err.contains("give the joint its parent"),
-            "{err}"
-        );
-    }
-    assert!(!d.join("r").exists(), "run wrote its folder");
+    std::fs::create_dir_all(&d).unwrap();
+    let text_of = std::fs::read_to_string(&sc).unwrap();
+    let joint = r#"{"body": "Block", "mu": 0.3}"#;
+    assert!(text_of.contains(joint), "the fixture as written");
+    let parented = d.join("parented.json");
+    std::fs::write(
+        &parented,
+        text_of.replace(joint, r#"{"body": "Block", "parent": "Anchor", "mu": 0.3}"#),
+    )
+    .unwrap();
+    let o = run(&[&"check", &sc]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    let energy = |scene: &Path, out: &Path| {
+        let o = run(&[&"run", &scene, &"--out", &out]);
+        assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+        let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+        summary
+            .lines()
+            .find(|l| l.starts_with("- energy (J):"))
+            .unwrap_or_else(|| panic!("{summary}"))
+            .to_string()
+    };
+    let none = energy(&sc, &d.join("none"));
+    let named = energy(&parented, &d.join("named"));
+    assert_eq!(none, named);
+    assert!(none.contains("slide 0.00299224"), "{none}");
     let _ = std::fs::remove_dir_all(&d);
 }

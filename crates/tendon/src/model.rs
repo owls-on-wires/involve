@@ -10,8 +10,10 @@
 //! position on a hinge (the parallel-axis term from its centre of mass).
 //! Drives prescribe a coordinate (`angle`: a table, `velocity`: a rate);
 //! stops are two face guides whose gap is their geometry; slide friction
-//! is Coulomb against the joint's reaction across its axis, mu from the
-//! friction table of the body's material and its parent's.  Cables are
+//! is Coulomb against the joint's reaction across its axis, mu the joint's
+//! own or the friction table's of the body's material and its parent's
+//! (with no parent the joint slides on the world, its own mu against it;
+//! rung M.6).  Cables are
 //! routes of nodes ([`involve_geom::route`]); each segment has its own rest
 //! length, laid at t = 0 from the route's own length at its pretension
 //! (`_lay`).
@@ -602,10 +604,13 @@ impl Model {
                 continue;
             }
             if b.is_slide() {
-                if j.parent.is_none() && drag == 0.0 {
-                    continue;
-                }
-                // in a chain the coordinate is relative already: no parent column (rung M.4b)
+                // A slide's joint with no `parent` slides on the world (rung M.6, walk 4's
+                // finding 1): its `mu` (given; the friction table has no other material to read)
+                // acts against the world, the reaction going there, with a `drag` or without.
+                // Before, such a joint with no drag was skipped and its `mu` dropped, while one
+                // with any drag (1e-9) had the same `mu` in full.
+                //
+                // In a chain the coordinate is relative already: no parent column (rung M.4b)
                 let p = match &j.parent {
                     Some(_) if tree.parent(b.i).is_some() => None,
                     Some(n) => Some(body(n)?),

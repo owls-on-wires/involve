@@ -877,3 +877,43 @@ fn a_world_slides_friction_on_a_chained_body_is_refused() {
     let r = run(&Scene::parse(&ok, None).unwrap(), None, None).unwrap();
     assert!(r.error.is_none(), "{:?}", r.error);
 }
+
+/// The stranger's block of walk 4 (`crates/scene/tests/fixtures/walk4_slide_mu.json`): 0.5 kg on
+/// a slide 30 deg down from level, held by a cord of EA 100 N from the fixed `Anchor`, its joint
+/// `{"body": "Block", "mu": 0.3}` with no parent.
+const WALK4_SLIDE_MU: &str = include_str!("../../scene/tests/fixtures/walk4_slide_mu.json");
+
+/// A slide's `mu` with no `parent` acts against the world (rung M.6, walk 4's finding 1): the
+/// joint is in the model as it is with a parent that does not move or with a drag.  Before,
+/// with no parent and no drag, it was dropped (the stranger's peak 4.89 N, frictionless), and
+/// with a drag of 1e-9 taken in full.  The run with no parent is the run with `parent:
+/// "Anchor"` (a fixed body: no column of its own), step for step, and its peak the stranger's
+/// 2.348 N; friction off, the frictionless peak.
+#[test]
+fn a_slides_mu_with_no_parent_acts_against_the_world() {
+    let peak = |text: &str| {
+        let r = run(&Scene::parse(text, None).unwrap(), None, None).unwrap();
+        assert!(r.error.is_none(), "{:?}", r.error);
+        let tensions: Vec<Vec<f64>> = r.frames.iter().map(|f| f.tension.clone()).collect();
+        let p = tensions.iter().flatten().fold(0.0_f64, |a, &b| a.max(b));
+        (p, tensions)
+    };
+    let joint = r#""joints": [{"body": "Block", "mu": 0.3}]"#;
+    assert!(WALK4_SLIDE_MU.contains(joint), "the fixture as written");
+    let with = |j: &str| WALK4_SLIDE_MU.replace(joint, &format!(r#""joints": [{j}]"#));
+    let (none, t_none) = peak(WALK4_SLIDE_MU);
+    let (parent, t_parent) = peak(&with(r#"{"body": "Block", "parent": "Anchor", "mu": 0.3}"#));
+    let (drag, _) = peak(&with(r#"{"body": "Block", "mu": 0.3, "drag": 1e-9}"#));
+    let (off, _) = peak(&with(r#"{"body": "Block", "mu": 0.3, "friction": false}"#));
+    assert_eq!(
+        t_none, t_parent,
+        "the run with no parent is the run on the fixed Anchor"
+    );
+    assert!(close(none, 2.348, 5e-4), "peak {none} N with no parent");
+    assert!(
+        close(drag, none, 1e-6),
+        "a drag of 1e-9: {drag} N against {none} N"
+    );
+    assert_eq!(parent.to_bits(), none.to_bits());
+    assert!(close(off, 4.888, 5e-3), "friction off: {off} N");
+}

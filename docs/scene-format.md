@@ -306,9 +306,9 @@ One entry for each body whose joint has friction, drag, a thrust bearing, a no-b
 | Field | Type | Left out | Bounds | What it is |
 |---|---|---|---|---|
 | `body` | string | required |  | The body on the joint (one entry each). |
-| `parent` | string or null | null |  | The body it slides on: the friction table's other material, and where the reaction goes.  A slide's `mu` takes effect against it: a slide's joint with a `mu` and no parent (and no `drag`) is refused.  The chain of parents must end. |
+| `parent` | string or null | null |  | The body it slides on: the friction table's other material, and where the reaction goes.  With none, the world is both: a slide's `mu` (its own, given here) acts against the world and the reaction goes to it.  The chain of parents must end. |
 | `friction` | boolean | true |  | false switches the joint's friction off. |
-| `mu` | number or null | the friction table's | MU: a friction coefficient >= 0 and <= 100 | A slide's coefficient against its `parent` (needed: without a parent or a `drag` the mu would not be used, and is refused); a hinge's thrust bearing's (with `radius`, no parent needed). |
+| `mu` | number or null | the friction table's | MU: a friction coefficient >= 0 and <= 100 | A slide's coefficient against its `parent`, or against the world with none; a hinge's thrust bearing's (with `radius`, no parent needed). |
 | `drag` | number | 0 | DRAG: a drag >= 0 and <= 1e6 N or N m | A constant Coulomb drag (N on a slide, N m on a hinge). |
 | `radius` | number (m) | 0 (no bearing) | BEARING: a bearing radius >= 0 and <= 1000 m | A hinge's thrust bearing radius. |
 | `noback` | true, 1, -1 or null | null |  | A no-back on a motor-driven hinge: true holds it both ways while the duty is 0; +1 or -1 holds it except turning that way. |
@@ -393,7 +393,7 @@ Besides each field's type and bounds, a scene is refused unless:
 - a `slide`, `hinge` or `driven` body has an `axis`; the tendon mode has no `free` body;
 - a scene with a `tendons` section has at least one tendon cable and `solver.mode` "tendon", and a scene whose `solver.mode` is "tendon" has the section;
 - a tendon cable's route has at least two nodes, an `end` or a `drum` at each end and `via` or `wrap` nodes between; `EA`, `diameter` and a wrap's or drum's `radius` are > 0; it is laid at a `pretension` or with `slack`, not both, and a pretension given per segment has one tension for each segment;
-- a joint's `noback` is true, 1 or -1; its `duty_cap` rows have increasing angles and caps >= 0; its `drag` is >= 0; its `parent` chain ends (no body slides on itself, directly or round a cycle); a slide's joint with a `mu` > 0 names its `parent`, the body it slides on, unless it has a `drag` (with neither, the mu would not be used);
+- a joint's `noback` is true, 1 or -1; its `duty_cap` rows have increasing angles and caps >= 0; its `drag` is >= 0; its `parent` chain ends (no body slides on itself, directly or round a cycle);
 - a scene with guides gives `mesh_deflection` > 0; a guide's `kind` is one of the seven, its axis or normal is not zero, and its own geometry holds (a helix's `groove_radius` between 0 and `radius`, `pitch` > 0, `extent` in (0, pi]; a rim's surface wider than its hole and not along it);
 - a particle cable's route has at least two points.
 

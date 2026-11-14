@@ -22,9 +22,8 @@
 //! 2. **The structure**: at least one body; body names, cable names (each
 //!    list) and tendon joints' bodies unique; every name a drive, a load or a
 //!    joint gives is a body of the scene; a tendon joint's `parent` chain
-//!    ends (no body is its own parent, directly or round a cycle), and a
-//!    slide's joint with a `mu` names its `parent` unless it has a `drag`
-//!    (rung M.6: with neither, the mu was never used); a body's `parent` (rung M.4b, serial joints) is another body of the
+//!    ends (no body is its own parent, directly or round a cycle); a
+//!    body's `parent` (rung M.4b, serial joints) is another body of the
 //!    scene and its chain ends at the world; a particle cable has at least
 //!    two points (one segment).
 //! 3. **Ranges**: each physical quantity within its bounds below.  A bound
@@ -532,8 +531,7 @@ pub const RULES: &[&str] = &[
      segment has one tension for each segment;",
     "a joint's `noback` is true, 1 or -1; its `duty_cap` rows have increasing angles and caps \
      >= 0; its `drag` is >= 0; its `parent` chain ends (no body slides on itself, directly or \
-     round a cycle); a slide's joint with a `mu` > 0 names its `parent`, the body it slides \
-     on, unless it has a `drag` (with neither, the mu would not be used);",
+     round a cycle);",
     "a scene with guides gives `mesh_deflection` > 0; a guide's `kind` is one of the seven, \
      its axis or normal is not zero, and its own geometry holds (a helix's `groove_radius` \
      between 0 and `radius`, `pitch` > 0, `extent` in (0, pi]; a rim's surface wider than its \
@@ -802,41 +800,6 @@ fn joint_chains(jp: &Path, t: &crate::tendons::Tendons) -> R {
     Ok(())
 }
 
-/// A slide's `mu` with no `parent` and no `drag` is refused (rule 2; rung
-/// M.6, walk 3's finding 1).  The tendon mode reads a slide's friction
-/// against the body it slides on: with no `parent` and no `drag` it adds
-/// no friction row at all (`involve_tendon`'s model: the joint is skipped),
-/// so the `mu` was read and never used, and the stranger's 0.5 kg block
-/// ran frictionless, 6.67 N against the 3.88 N its maker worked out with
-/// mu 0.3, with nothing said.  Refused by name, rather than given a
-/// meaning: friction against the world is a model change (the next goal's
-/// list).  Narrow on purpose: a hinge's `mu` is its thrust bearing's and
-/// takes effect with no parent (mk2's drum); a `drag` takes effect with no
-/// parent, and with one a slide's `mu` is read against the world too; a
-/// `mu` of 0 or `friction: false` asks for none.  Before the rule, no
-/// scene under `reference/`, `tests/`, `examples/`, the crates, `ui/e2e`,
-/// `vscode` or the examples' repository held such a joint (GOAL.md's
-/// record, M.6 fix round 3), so no golden run is refused.
-fn slide_mu_parents(jp: &Path, t: &crate::tendons::Tendons, bodies: &[crate::model::Body]) -> R {
-    use crate::model::Kind;
-    for (i, j) in t.joints.iter().enumerate() {
-        let Some(mu) = j.mu else { continue };
-        let Some(b) = bodies.iter().find(|b| b.name == j.body) else {
-            continue;
-        };
-        if b.kind != Kind::Slide || j.parent.is_some() || !j.friction || mu <= 0.0 || j.drag > 0.0 {
-            continue;
-        }
-        return Err(SceneError::new(
-            &jp.item(i, Some(&j.body)).key("mu"),
-            format!("mu {mu} on the slide {:?}, with no parent", j.body),
-            "a parent beside it: a slide's mu takes effect against the body it slides on, so \
-             give the joint its parent (with none, the mu is not used)",
-        ));
-    }
-    Ok(())
-}
-
 impl Scene {
     /// [`Scene::load`] and then [`Scene::validate`]: what every entry
     /// point of the program reads a scene file with (rung V.3).
@@ -950,8 +913,7 @@ impl Scene {
                 "one joint entry for each body",
             ));
         }
-        joint_chains(&jp, t)?;
-        slide_mu_parents(&jp, t, &self.bodies)
+        joint_chains(&jp, t)
     }
 
     /// Rule 3 (module docs): [`LIMITS`] field by field.
