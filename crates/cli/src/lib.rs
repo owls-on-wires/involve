@@ -1528,19 +1528,32 @@ fn run_into(
     } else {
         String::new()
     };
+    // each count's noun as many as it counts (M.6, the stranger's walk 2:
+    // "1 events"); summary.md's own line is an output file and keeps its
+    // "event(s)"
     let _ = writeln!(
         out,
-        "{} frames, {} events, {} steps ({} halved, {} Newton iterations, {} least-norm directions{floor}), {wall:.2} s -> {}",
-        run.traj.len(),
-        mon.events.len(),
-        c.steps,
+        "{}, {}, {} ({} halved, {}, {}{floor}), {wall:.2} s -> {}",
+        counted(run.traj.len(), "frame"),
+        counted(mon.events.len(), "event"),
+        counted(c.steps, "step"),
         c.halvings,
-        c.newton_iters,
-        c.least_norm,
+        counted(c.newton_iters, "Newton iteration"),
+        counted(c.least_norm, "least-norm direction"),
         sim.map_or_else(|| dir.join("trajectory.npz"), std::path::Path::to_path_buf)
             .display()
     );
     0
+}
+
+/// `n` and its noun, plural but for one: "1 event", "0 events", "6 events".
+#[must_use]
+pub fn counted(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
+    }
 }
 
 /// `involve check scene.json [--out DIR] [--design] [--json]`: the start

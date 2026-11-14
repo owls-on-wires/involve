@@ -424,3 +424,35 @@ fn a_near_miss_at_the_top_is_noted_and_changes_nothing() {
     }
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn the_run_line_counts_in_words() {
+    // M.6, the stranger's walk 2: "201 frames, 1 events, 5000 steps"
+    assert_eq!(involve_cli::counted(1, "event"), "1 event");
+    assert_eq!(involve_cli::counted(0, "event"), "0 events");
+    assert_eq!(
+        involve_cli::counted(6, "Newton iteration"),
+        "6 Newton iterations"
+    );
+    let d = tmp("design_counted");
+    let o = run(&[
+        &"run",
+        &fixture("cord_clearance/touch"),
+        &"--out",
+        &d.join("t"),
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    let out = text(&o.stdout);
+    let line = out.lines().last().unwrap();
+    let events = std::fs::read_to_string(d.join("t/events.csv"))
+        .unwrap()
+        .lines()
+        .count()
+        - 1;
+    let want = involve_cli::counted(events, "event");
+    assert!(
+        line.contains(&format!(", {want}, ")),
+        "{line} ({events} events)"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
