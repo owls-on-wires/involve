@@ -54,7 +54,7 @@ Every rung keeps these; a change that would break one stops and asks.
 6. **The view does not move unless the user moves it**: every rung keeps
    M.1's no-shift test green and adds its own panels and strips to it.
 7. **Self-contained and offline**: no network fetch from the app; icons
-   inline or vendored with their licence; the binary's size budget holds.
+   inline or vendored with their licence.
 
 Every reader of a file or request that someone else made refuses by name,
 never panics (`STABILITY.md`). A new reader gets a fuzz target and a line in
@@ -187,7 +187,7 @@ unless the owner orders it.
   scene, same flags, FMA on" (the x86-64-v3 ruling in `.cargo/config.toml`).
 - **Decision rule before an experiment.** Write down what result keeps the
   change and what reverts it before launching: "keep if the e2e suite stays
-  green and the binary stays within its size budget; revert otherwise". Then run,
+  green and the first frame stays under its budget; revert otherwise". Then run,
   compare, and do what the rule says.
 - **Report the bottleneck with the headline.** A benchmark records the
   resources it used alongside its number, so the result says which resource

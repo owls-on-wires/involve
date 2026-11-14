@@ -272,6 +272,7 @@ function fillBodyList(run: RunSummary): void {
     cb.addEventListener("change", () => {
       viewer.setCableVisible(j, cb.checked);
       renderInfo();
+      renderEventNote(); // the chosen event's cord hidden: Frame has nothing to frame (L-2)
       saveMemory();
     });
     const name = document.createElement("div");
@@ -606,6 +607,10 @@ function renderEventNote(): void {
   // its place marked in the 3-D view while it is chosen (rung M.2)
   const mark = show && S.markNames ? eventMark(e, S.markNames) : null;
   syncEventMark(mark);
+  // Frame offered only when the mark has something drawn to frame: with
+  // the event's cord hidden the mark draws nothing and the button did
+  // nothing (M.5's verifier, L-2)
+  const canFrame = show && eventFrame(viewer.eventPoints(), viewer.modelSize) !== null;
   const text = show ? `event: ${eventLine(fmtTime(e.t), e)}` : "";
   // the line held while the run has events, its hint until one is chosen
   // (events.ts, eventHint; round 5)
@@ -613,11 +618,11 @@ function renderEventNote(): void {
   const line = $("eventLine");
   const hintEl = $("eventHint");
   const lineShown = show || hint !== null;
-  if (el.hidden === !show && el.textContent === text && line.hidden === !lineShown && hintEl.textContent === (hint ?? "")) return;
+  if (el.hidden === !show && el.textContent === text && line.hidden === !lineShown && hintEl.textContent === (hint ?? "") && $("eventFrame").hidden === !canFrame) return;
   el.textContent = text;
   el.title = mark && S.run ? `${text}\n${markWords(mark, S.run.bodies.map((b) => b.name), S.run.cables.map((c) => c.name))}` : text;
   el.hidden = !show;
-  $("eventFrame").hidden = !show;
+  $("eventFrame").hidden = !canFrame;
   hintEl.textContent = hint ?? "";
   hintEl.title = hint ?? "";
   hintEl.hidden = show || hint === null;

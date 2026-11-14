@@ -72,7 +72,7 @@ attempts; verifiers send the owner's ntfy. Scratch under
 | **M.3** | Playback, comparison and export (item 2's rest, item 4's rest): loop, two times side by side, image out, table out; the wording and number faults | Each criterion of *M.3* below **Passed 2026-11-13** (the record's "M.3 built", its gate, and "M.3 verified" entries; gate time in `tests/runtimes.csv`), built 3c275238 by a session interrupted before its gate; the gate run by the main session at 4cc463ea (three rulings on the way: every cited hash remapped after the history's rewrite, the instruction baselines moved with the toolchain, `tree.test.ts`'s bound made relative); verified at a76c99fb, pass with five lesser faults (three fixed in the next commit, two to M.4): `ui/src/compare.ts`, `export.ts`, `compose.ts` pure (`m3.test.ts` 20 tests), 345 vitest tests in all at the gate (350 with the wheel's five after it); `e2e/export.spec.ts` 9 tests (the loop, the ghost at the file's frame-0 poses, both values and the difference against the files, the PNG's size and pixels at 1x and 2x with and without the panels, the CSV read back number for number in N, mm, s and in lbf, in, ms, the capstan's front coil, the 404 page, the grouped tree); the no-shift test grown by the Export section, a picture, the loop and the pin; 157 e2e green (148 before); the VS Code webview in light and dark; involve-examples 88 passed; gate 3,589 s at 4cc463ea under load 11-40 (the verifier's 3,334 s at a76c99fb under 38-40), goldens and the 150 frozen responses unchanged. M.2, never verified before, verified in the same pass: every criterion holds, no new fault |
 | **M.4a** | The data (item 3's rest, item 7): the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, F-1's absent quantities listed, the flaky timings, decimation time; `involve limits --json` | Each criterion of *M.4a* below **Passed 2026-11-13** (the record's "M.4a built" and "M.4a verified" entries; gate time in `tests/runtimes.csv`), built a4502c40 (seven commits, two by sub-builders), verified at b7aa97d2: pass with four lesser faults, each placed in M.4b (the floor's reach counting the positions' precision, the floor line's words, seven enforced constants missing from `limits`, 17-digit values in its text); `crates/tendon`'s floor acceptance with its calibration, `rope.ts`'s straight unwrapped wrap and stated lengths (`rope.spec.ts` 15 tests, every cord-frame within 0.1 %), `/api/events?cords=1`, the Absent list held by `absent.rs`, the vendored tiny_http's last-descriptor patch and `resources.rs` at 24 and 25 spare, the decimation's two cuts (-67 % of the drum's instructions, 138 responses byte-identical by the verifier's own digests), `crates/cli/src/limits.rs` with `docs/limits.md`, 207 keys, 7 tests; 356 vitest, 161 e2e; gate 1,732 s at a4502c40 under load 2-13 (the verifier's 2,318 s under 7-32), goldens and the 150 frozen responses unchanged |
 | **M.4b** | The model (item 3): serial joints, the first solver change since v1, with its calibration and example | Each criterion of *M.4b* below **Passed 2026-11-13** (the record's "M.4b built" and "M.4b verified" entries; gate time in `tests/runtimes.csv`), built a06cde4f (twelve commits: M.4a's four lesser items first, then the format's `parent` with the CHAIN bound of 16, `involve_geom::chain` and the tendon mode's chain rows, the two-link calibration in `crates/tendon/tests/calibrations.rs`, the elbow example, `/api/run?chain=1` and the viewer's parent, the design check on a carried stop), verified at a4509f9f: pass with four lesser faults (to M.5's first item); the verifier's own Lagrangian integrations of two- and three-link pendulums, a bead on a carried slide and a spinning arm agree with the solver to first order in h, 816 of 816 existing scenes written byte for byte by the old and new writers, 297 reference scenes packed identically; 363 vitest, 164 e2e; gate 1,788 s at a06cde4f (the verifier's 2,041 s), goldens and the 150 frozen responses unchanged; the size baseline moved (the ruling, amended to a 2 % margin) |
-| **M.5** | Examples and docs (item 5), and a fresh audit of the whole on the examples (N.5's coverage table repeated), its broken and blocking findings fixed | Each criterion of *M.5* below |
+| **M.5** | Examples and docs (item 5), and a fresh audit of the whole on the examples (N.5's coverage table repeated), its broken and blocking findings fixed | Each criterion of *M.5* below **Passed 2026-11-13** (the record's "M.5 built" and "M.5 verified" entries; gate time in `tests/runtimes.csv`), built dfa9437d (M.4b's four lesser items first; the capstan README against the viewer; Frame on the events' line and F, `eventframe.ts` pure; the four READMEs for the shell; the gallery keyed on the binary, 30 shots retaken; the kit reading `involve limits --json`, 13 tests; the audit by two Opus agents: N.5's table and every feature since, 3 broken and 13 lesser findings, the 3 broken and 2 lesser fixed with tests), verified at 5d966698: pass with five lesser faults (four fixed in the next commit, the opening framing's race with `/api/events` to M.6's list); 368 vitest, 167 e2e, the examples 111 tests; gate 2,026 s at dfa9437d (the verifier's 2,031 s), goldens and the 150 frozen responses unchanged |
 | **M.6** | The closing walk-through (as v1.1's), version 1.2.0 | A stranger's walk with nothing the owner would not accept; then the tag |
 
 Order: M.1 first (every later rung puts its controls in the new shell),
@@ -2056,3 +2056,50 @@ reproduction is in `out/next/M.5/audit/report.md` under its number):
   "with panels" carries the card's hint "Click a body ...".
 - A-15: the speed menu reads "1/100 slow mo..." at every width; the plot
   menu is cut whenever the player is narrow.
+
+### 2026-11-13 - M.5 verified: pass, five lesser faults; four fixed
+
+The independent verifier (Opus; brief `out/next/M.5/verify-brief.md`,
+report `out/next/M.5/verify1/report.md`, probes beside it) re-ran the
+whole gate on 5d966698 (part A 2,031 s under load 11-21, every step rc
+0, the full tier 480 s with 333 tests, goldens and the 150 responses
+ok; part B 95 s; deny and audit clean), ran the design check with the
+binaries before and after the stroke change on 320 scenes (every
+output byte-identical), counted the capstan's wraps from what the
+viewer draws (A and B 3.000 pi, C 1.000 pi, as the README now says),
+probed Frame in every state (the column open and closed, 360 px,
+orthographic, a pin, after an orbit: 0.45-0.55 px from the centre,
+the direction kept; Reset after it equal to Reset before, to 0.0),
+re-ran the audit's three broken findings on the binary before and
+after their fixes, and checked thirteen bounds of its own against the
+kit and `involve check` (the same words every time). **Verdict: M.5
+passes.** Five lesser faults:
+
+1. At opacity 0 the ruler still snapped to the body's frame point
+   (C-1's fix covered the surface only). Fixed below.
+2. Frame was offered for an event whose cord was hidden, and did
+   nothing. Fixed below.
+3. `ui/README.md` kept "info panel" (split over a line) and "under the
+   track" for the events' line. Fixed below; the older e2e descriptions'
+   panel names stand as the tests' names.
+4. The repository's `CLAUDE.md` still named the removed size budget.
+   Fixed below.
+5. The gallery is not byte-reproducible for the faults run: the
+   opening framing fits the free part as the dock is at that moment,
+   and the events' line joins the dock when `/api/events` answers, so
+   the same run opens on two views by network timing (framed height
+   741 against 768 px; 3 of 30 shots differ). No rule broken; to M.6's
+   walk-through list (reserve the line's height from the first
+   framing, or wait for the events before the first fit).
+
+### 2026-11-13 - M.5's verifier's lesser items fixed (1-4)
+
+`rulerCandidates` offers a body's frame only at opacity above 0, as the
+pick does, and `view.spec.ts` test 10 counts any snap to the unseen
+plate; the Frame control is shown only when the mark has something
+drawn to frame (`renderEventNote`, re-run when a cord's checkbox
+changes) and test 8 hides the cord event's cord, reads no Frame and an
+inert F, and shows it again; `ui/README.md`'s words; `CLAUDE.md`'s
+ground rule 7 and its example decision rule. The binary rebuilt for
+M.6's walk.
+

@@ -10,6 +10,9 @@ GOAL.md holds the plan and the record of every decision.
 
 The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
 
+- **After M.5's verification.** Nothing of a body at opacity 0 snaps the
+  ruler, its frame point included; Frame is offered only when the chosen
+  event's mark has something drawn to frame.
 - **The release binary's size budget is gone** (owner, 2026-11-13): the
   instruction budgets and the first-frame budget stay.
 - **The workbench shell** (rung M.1). The viewer is laid out as VS

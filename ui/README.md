@@ -101,7 +101,7 @@ drawn round it, its point dotted, a particle's point dotted, and the
 body it names boxed - not a node's own body, the arc saying where. The
 cord is found by the run's own cord names in `events.csv`'s `where`
 (a tendon run's events carry no `cable` until M.4), its segment or node
-by the row's value; the line under the track says in its title what is
+by the row's value; the line under the view says in its title what is
 marked. "Frame" at that line's end (or F) frames the chosen event (rung
 M.5, `src/eventframe.ts`): the camera keeps the direction it looks from
 and centres the mark in the part of the view no panel covers, its
@@ -337,7 +337,7 @@ or standard view.
   residue (a drum at rest, a stop let go) is not shown as "-1.14e-21
   mN". An event's values are named and in the settings' units in its
   row (`src/events.ts`), and a click on the event or its mark writes it
-  under the track (until the frame moves away), on a line held there
+  under the view (until the frame moves away), on a line held there
   while the run has events (its hint, "6 events: choose one ...", until
   one is chosen; round 5), so the bar does not grow; a depth the route
   monitor gives as `inf` reads "over 4 cord radii (deep inside the
@@ -592,8 +592,8 @@ it at 360 px by touch. Screenshots in `../out/e2e/features/`.
 it was seen on (the carriage, counterweight, tackle, winch, relay and
 faults fixtures, the shipped stop and faults): no read-out line or plot
 label in e-notation at the start and the end, every body and every
-quantity; each mesh detail level's label equal to the faces the info
-panel counts drawn; an event's values in units in its row and under the
+quantity; each mesh detail level's label equal to the faces the run's
+card counts drawn; an event's values in units in its row and under the
 track (at 360 px too), the cord's limit in its row and across its plot
 at its height; the drum pointed at staying under the pointer as the
 wheel closes in (a middle drag leaving the orbit's centre); the
@@ -631,11 +631,11 @@ point of the tackle's falls drawn over a part still its cord; the
 faults run's six events whole in the list at 1400 x 860 with neither
 it nor the panel scrolling, the old 160 px and the panel scrolling at
 1400 x 560 with the section open, and at 360 px; the infinite depth in
-words in the row, its title, the mark and under the track. Screenshots
+words in the row, its title, the mark and under the view. Screenshots
 in `../out/e2e/walk4/`. `e2e/walk5.spec.ts` holds round 5 on the shipped
 faults (run by the suite) and the winch, relay and counterweight
 fixtures: no Python boolean and no "90.000 deg" in the faults run's rows,
-titles, marks or the line under the track; at 360 x 740 every body's
+titles, marks or the line under the view; at 360 x 740 every body's
 name whole in the Bodies panel, its slider under it, both themes (the
 names cut when the rows are put back on one line); the relay's frame
 hovered at mid-run keeping the pixels its edges draw, both themes (with

@@ -689,6 +689,26 @@ test("8: a chosen event framed in the view fills it, from where the user looks; 
       expect(await p.ev("window.__involve.viewer.cameraTouched")).toBe(true);
       await p.shot(`framed_${k}`);
     }
+    // the chosen event's cord hidden by its checkbox: its mark draws
+    // nothing, so Frame is not offered (M.5's verifier, L-2); shown again,
+    // it is
+    await p.page.click("#home");
+    await settle();
+    await p.page.locator("#eventList .event-item").nth(2).click();
+    await p.page.waitForFunction("!document.getElementById('eventNote').hidden");
+    expect(await p.page.locator("#eventFrame").isHidden(), "Frame offered for the cord event").toBe(false);
+    await showView(p.page, "bodies");
+    const strong = p.page.locator('#cableList input[aria-label="show strong"]');
+    await strong.uncheck();
+    await p.frames();
+    expect(await p.page.locator("#eventFrame").isHidden(), "no Frame with the event's cord hidden").toBe(true);
+    const held = await cam();
+    await p.page.keyboard.press("F");
+    await p.frames();
+    expect((await cam()).position, "F moves nothing then").toEqual(held.position);
+    await strong.check();
+    await p.frames();
+    expect(await p.page.locator("#eventFrame").isHidden(), "Frame back with the cord shown").toBe(false);
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
@@ -846,10 +866,11 @@ test("10: a body at opacity 0 is not picked; the body behind it is", async ({ br
       })()`);
       await p.page.mouse.click(q.x, q.y);
       const pts = (await p.ev<any>("window.__involve.ruler()")).points;
-      if (pts.some((x: any) => x.kind === "surface" && x.body === plate)) onPlate++;
+      // its surface or its frame point: nothing of an unseen body snaps
+      if (pts.some((x: any) => x.body === plate)) onPlate++;
       if (pts.length) await p.page.click("#rulerClear");
     }
-    expect(onPlate, "the ruler on the unseen plate's surface").toBe(0);
+    expect(onPlate, "the ruler on the unseen plate's surface or frame").toBe(0);
     await p.page.click("#rulerDistance");
     await showView(p.page, "bodies");
     // at any opacity above 0 it is drawn, and picked

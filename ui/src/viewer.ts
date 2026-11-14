@@ -2153,7 +2153,10 @@ export class Viewer {
     const out: { kind: "frame" | "cord"; world: [number, number, number]; body: number | null; label: string }[] = [];
     this.posesOf(this.current).forEach((p, i) => {
       const b = this.bodies[i];
-      if (b?.visible) out.push({ kind: "frame", world: p.origin, body: i, label: `the frame of ${b.info.name}` });
+      // a body at opacity 0 is not drawn, so nothing of it snaps (the pick's
+      // rule, pickBodyHit; M.5's verifier, L-1: the surface stopped at C-1,
+      // the frame point did not)
+      if (b?.visible && b.opacity > 0) out.push({ kind: "frame", world: p.origin, body: i, label: `the frame of ${b.info.name}` });
     });
     this.cableInfo.forEach((c, j) => {
       if (this.cableVisible[j] === false) return;
