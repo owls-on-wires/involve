@@ -429,6 +429,10 @@ body.narrow #bodyList .component-opacity-value, body.slim #bodyList .component-o
 #controls .row input[type="range"] { flex: 1; min-width: 0; }
 #controls .row > label:first-child { min-width: calc(76px * var(--text-scale)); font-size: var(--fs-md); }
 #controls .check-row { gap: 6px; font-size: var(--fs-md); }
+/* a box and its words inside a row (Export's "with panels"): centred on one
+   line, as a row's own check-row is (rung M.6, the stranger's walk 3: the
+   box sat on the text's baseline, a few pixels above its words' middle) */
+#controls .row > label.check-row { display: flex; align-items: center; }
 #controls .val { min-width: 44px; text-align: right; font-size: var(--fs-xs); color: var(--muted-color); white-space: nowrap; }
 #clipMode, #clipRef, #detail, #imageScale, #tableWhat { flex: 1; min-width: 0; }
 #controls .checks { flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }

@@ -36,6 +36,7 @@
 // walk 3's 5. The events' list and line, the pinned frame's heading and
 //    the track's value wrote times their own way ("70.0 ms", "t = 0.000
 //    s"): as the clock writes them.
+// walk 3's 6. Export's "with panels" box sat above its words' middle.
 //
 // Screenshots go to out/e2e/m6/ and are looked at.
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
@@ -482,3 +483,34 @@ test("walk 3, 3 and 5: events at one time share a mark that chooses each in turn
   }
 });
 
+test("walk 3, 6: Export's with-panels box centred on its words", async ({ browser }) => {
+  for (const scale of ["100", "130"]) {
+    const p = await Page.make(browser);
+    try {
+      await p.open("relay");
+      if (scale !== "100") {
+        await showView(p.page, "settings");
+        await p.page.selectOption("#set-textSize", scale);
+      }
+      await showView(p.page, "controls");
+      await p.page.click("#exportToggle");
+      await p.page.waitForFunction("!document.getElementById('exportBox').hidden");
+      await p.frames();
+      const m = await p.ev<any>(`(() => {
+        const box = document.getElementById('imagePanels').getBoundingClientRect();
+        const label = document.getElementById('imagePanels').parentElement;
+        const r = document.createRange();
+        const text = [...label.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+        r.selectNodeContents(text);
+        const t = r.getBoundingClientRect();
+        return { box: (box.top + box.bottom) / 2, text: (t.top + t.bottom) / 2, boxH: box.height, textH: t.height };
+      })()`);
+      console.log(`walk 3, 6 at ${scale} %: the box's middle ${m.box.toFixed(2)}, the words' ${m.text.toFixed(2)}`);
+      expect(Math.abs(m.box - m.text), "the box centred on its words").toBeLessThanOrEqual(1);
+      await p.shot(`walk3_6_export_${scale}`);
+      expect(p.errors).toEqual([]);
+    } finally {
+      await p.close();
+    }
+  }
+});
