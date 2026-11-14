@@ -752,3 +752,170 @@ The verifier handed back before its gate's budgets, vitest, e2e and
 part B had reported (the full tier was green: 361 tests, goldens and
 the 150 responses ok); the fix round's gate covers the folder whole.
 
+### 2026-11-14 - D.1-D.4, fix round 1: the sixteen faults fixed
+
+**Built.** Brief `out/next/D.4/fix1-brief.md`; commits 8920d449 (F1),
+10bf459d (F2, F3, F5, F6), 79b29871 (F4), dafdbc09 (F7, F8, F10, F11,
+F15, F16 and F12's model paragraph), 0ae88b6f (F9's test), d3c828c8
+(F13), bb9f52f2 (F12), a2810a10 (F14), c18100da (CHANGELOG). No solver,
+format or protocol code changed; the help texts and one description
+string of the scene format's table (a node's `ref` default) did.
+
+- **F1, a damped cord that snaps taut.** Characterised by runs (scratch
+  `out/next/D.4/fix1/f1/`, `lab.py` and `a1.py`-`a10.py`). The rule the
+  runs gave: a cord with `damping`, slack over a `via` or a `wrap`, stops
+  the run ("the step does not converge at h = 3.91e-07 s", exit 1) at
+  the moment one segment comes taut while another is still shorter than
+  its rest length. What showed it: two weights dropped on a cord laid
+  with `slack` over a via or wrap, 80 scenes at random (masses, heights,
+  slack, mu, node kind): 79 stopped at the first catch with damping
+  0.004 s, 79 with 1e-5 s, all 80 ran without damping; a weight dropped
+  over a via to a fixed end, at every EA (2000, 6000), wrap radius (10,
+  40 mm), mass, slack and height tried: all stopped at the first catch;
+  a drum winding in a slack cord over a via onto a level block: stopped,
+  fast or slow. Damping from 1e-6 to 0.004 s, mu 0 to 1, `step` 1e-5 and
+  1e-6, `newton_max` 200 and `newton_tol` 1e-6 and 1e-4 change nothing;
+  no run's summary had a step taken at the floor. What runs: the same
+  without damping; a damped cord with no inner node, end to end (60
+  random hangs, EA 200-20000, slack to 0.1 m) or drum to end (20): all
+  caught and ran; two equal segments taking equal shares of the slack
+  (weights at the same height: a height difference of 0.1 mm ran with
+  0.01 m of slack, 1 mm stopped); a cord laid taut to a fixed end whose
+  weight is thrown up by a load and caught again (32 of 32: the fixed
+  segment stays at its rest length, so both come taut together); a cord
+  laid taut that never goes slack. Why, as far as the code shows
+  (`solver.rs`, the tension law): the node must balance a taut segment
+  against a slack one; undamped, the cord runs over the node until the
+  taut segment is at its rest length and carries nothing, but a damped
+  segment that has just come taut carries `EA` x `damping` x its strain
+  rate there, so no place of the node balances at any step. The
+  calibration `the_counterweight_pushed_at_0_7_s_runs_to_its_end`, a
+  damped cord over a wrap caught several times, runs (17 halvings, one
+  step at the floor): there the car's segment sits at its rest length
+  on the buffer, the case that runs. Written in `model.md` ("Cords": the
+  rule, what stops, what runs, what to do; "The step": the case a maker
+  meets, a shorter step no help), `building-scenes.md` (step 1 where
+  `damping` is introduced, step 2's slack cord, the counterweight
+  recipe, the sketch's cord question). Held by `2-incline`'s two
+  variants (`"slack": 0.02` added: exit 1 with the words; damping taken
+  out: runs to its end) and `docs_model.rs`'
+  `a_damped_cord_coming_taut_one_segment_first_stops_the_run` (the stop
+  at the default step and a tenth of it, its words from
+  `solver.halvings`; the undamped, no-node, together and thrown cases
+  run). The solver is left: for the owner.
+- **F2, F3, F5, F6 (help).** `unpack`: 74 for a folder not empty;
+  `view`: 65 only for an `.isim`/`.iscene` that is not a valid
+  container, 74 a missing file, any other file served with its folder;
+  `run`: `--jobs`, `--max-steps`, `--max-frames` one or more, `--jobs`
+  with one scene refused (64), `-q` not with `--progress` (64), a
+  scene.json, a folder or an `.isim` needs `--out` (64); `--port` 0 to
+  65535 (0 a free port) in `view` and `serve`; the overview says
+  `involve` alone prints it on stderr and exits 64. Each reproduced on
+  the binary first. `cli.md`: a Bounds column held to each flag's help
+  words (`FLAG_BOUNDS`), `--decimate-jobs`' default key shown by its rule
+  (`MACHINE_KEYS`: half this machine's cores, so the page is the same
+  everywhere), the hidden `involve version --panic-for-test` listed and
+  run (exit 70), bare `involve` run (64, the overview on stderr).
+  `limits.rs`' `NOT_BOUNDS` names the port range and port 0; no new
+  limits key (the lower bounds are written as words, "one or more").
+- **F4.** The session packs `docs/examples/3-capstan/scene.json` (in a
+  scratch `docs/examples/3-capstan/`, as the folder that holds `docs/`)
+  into `capstan.iscene`, then check, run, unpack, summary, view, pack
+  again (held to the first pack byte for byte), limits; the overview's
+  Try names the same three commands. Nothing is copied into `docs/`.
+- **F7, F8.** A drag on a chained joint is taken along the joint's own
+  coordinate and its `meta.friction` row is `body|` whether or not the
+  entry names its parent (the run shows `Car|` for both); a world body
+  sliding on a chained body is refused even with a drag alone. Test
+  `a_chained_joints_drag_is_taken_and_a_slide_on_it_refused`.
+- **F9.** A wrap comes off when its arc plus its whole turns goes below
+  zero (`route.rs`: `dth` includes `turns`); `wrap_deg` includes them.
+  Test `a_wrap_comes_off_with_its_turns_unwound` (a cord straightened
+  past a post: `route_unwrap` with no turns, none with one).
+- **F10.** A list value is written in full, each element the shortest
+  decimal that reads back (`values_print_as_python`).
+- **F11.** `docs_model.rs`' `every_number_equal_to_a_limit_is_keyed_or_named`:
+  every number of the prose equal to a value of `involve limits --json`
+  is beside its key, an exit status written as one, or in a phrase of
+  `UNKEYED` (8 phrases); a phrase naming a key is held to the key's value
+  ("within 4 times one double's" to `solver.floor_ulps`). Mutated by
+  hand: a stray "8 halvings" and the floor's 4 made 5 each fail.
+- **F12.** `model.md`'s wrap and step 2: nothing reports a wrong side;
+  `theta` at the first frame is the drawn turn (step 2: 2.0944 rad,
+  a claim), the far side larger (3.3414 against pi on a post, held by
+  `a_wraps_side_and_a_nodes_ref_are_as_the_page_says`); step 2's variant
+  with the axis reversed runs with no event and `check --design` finds
+  nothing; the viewer draws it crossed.
+- **F13.** Step 7 shows `involve check scene.json`'s whole output (7
+  lines, the last on stderr) and says what each part is; a variant's
+  commands now run in the copy's folder on `scene.json`, and a command
+  marked `whole` is held to its output exactly.
+- **F14.** "From a sketch to the fields" rewritten by part (the scene, a
+  body, a node, a drum, the cord, friction, drives and loads, stops,
+  guides by kind, the design check); test
+  `the_sketch_to_fields_names_every_field_a_maker_must_set` walks
+  `scene-format.md`'s required fields of the twelve sections a maker
+  writes (47 fields) and 16 more that have no default or that F14 named,
+  and the pitch-under-diameter `drum_capacity` refusal.
+- **F15.** A node's `ref` left out is its body frame's x made
+  perpendicular to the axis, its y for an axis within 25.8 degrees of x;
+  a `ref` along the axis is refused (65, "a zero direction"). In
+  `model.md`'s drum paragraph and `scene-format.md`'s row (its default
+  "from the body's x", generated from `format.rs`). Held by the same
+  test as F12.
+- **F16.** Every "Proved by" re-read: `t_1_work` out of Bodies and
+  Drives (examples 4, 5, 6, 7 instead), `t_1_stop` and
+  `the_examples_are_the_smoke_scenes_packed_and_run` out of Cords
+  (example 1, 2 and 5 and the F1 test instead); the examples' `claims.json`
+  named where they prove a section. A test that skips without the
+  reference set is written "(full tier)", and the page's intro says so;
+  `every_section_names_the_tests_that_prove_it` holds the mark both ways
+  (a let-else return first, or a file whose module docs say it is skipped
+  in the fast tier) and that every section has a fast-tier proof. It
+  found two more full-tier tests the verifier had not named
+  (`a_guide_moved_off_its_mesh_is_refused`,
+  `a_guide_far_off_a_coarse_mesh_is_not_resampled_past_the_cap`).
+
+**Found by the gate.** Nothing: every step of both parts rc 0 at the first run, no re-run.
+Found on the way: clippy's `too_many_lines` (the number test split in
+two), `manual_contains` and `similar_names` on the new tests; a
+module-doc phrase of `docs_model.rs` itself first matched as "skipped
+in the fast tier" (the rule now reads `//!` lines only); fixed before
+the commits.
+
+**Tests changed.** None loosened. New: `docs_model.rs` 5
+(`a_damped_cord_coming_taut_one_segment_first_stops_the_run`,
+`every_number_equal_to_a_limit_is_keyed_or_named`,
+`a_wraps_side_and_a_nodes_ref_are_as_the_page_says`,
+`a_wrap_comes_off_with_its_turns_unwound`,
+`a_chained_joints_drag_is_taken_and_a_slide_on_it_refused`),
+`docs_examples.rs` 1
+(`the_sketch_to_fields_names_every_field_a_maker_must_set`). Grown:
+`every_section_names_the_tests_that_prove_it` (the full-tier mark, a
+fast proof a section), `docs.rs`' CLI page generator (bounds, the hidden
+hook, bare `involve`, the session), `limits.rs`' `NOT_BOUNDS` (10 to
+15), the examples' claims (2-incline: a claim and three variants; 7: the
+whole output), and a variant's commands run in their folder.
+
+**Measured.** Gate (`out/next/D.4/fix1/gate.sh`, `gate_b.sh`, copied
+from D.4's; logs and `steps*.csv` beside them) at c18100da after the app
+and the release binary were rebuilt, both parts at once, load 8-21.
+Part A 2,018 s: fmt, both clippy runs and doc rc 0; `cargo test --all
+--features reference` rc 0 in 461 s, 367 passed,
+`the_golden_runs_are_the_golden_digests` and `every_v_response` ok (no
+golden byte and no frozen response moved); budgets rc 0 in 98 s; vitest
+403; e2e 177 passed in 24.2 min. Part B 105 s: involve-examples built,
+111 passed and 1 skipped; the VS Code unit tests, `.vsix`, install and
+the four webview e2e rc 0. `tools/release.sh HEAD
+out/next/D.4/fix1/release` rc 0 in 55 s: the two static Linux binaries
+(commit c18100daf834), `involve-1.2.0-examples.tar.gz` and
+`involve-1.2.0-docs.tar.gz` (94,340 bytes, 40 entries, unpacking to a
+folder the same as `docs/`), `sha256sum -c SHA256SUMS` OK; the session's
+pack and run repeated on the static binary from the unpacked tarball.
+Gate time recorded as `D.4,2018,c18100da` in `tests/runtimes.csv`.
+
+**Open.** For the owner: F1's behaviour itself (a solver change, outside
+this batch); `involve check` passing a mass from density that `run`
+refuses, and D.3's oddities 5-7, as before. For D.5: the trial's
+counterweight with a buffer is the F1 case; the docs now say to leave
+`damping` out of its cord.
