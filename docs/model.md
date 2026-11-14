@@ -562,7 +562,14 @@ point:
 
 The solver treats face a as the whole plane through its point and face b
 as its `point` alone: the faces' extents (`u0` to `u1`, `radius_out`) do
-not limit where the stop acts. Whether the faces really overlap where
+not limit where the stop acts. So put face a on the fixed part, or the
+larger of the two (a buffer, a frame's pad), and face b on the moving
+one, its `point` where it touches (the middle of a car's underside, a
+lever's corner). A stop above a cord (a top stop over a counterweight
+whose cord rises from it) would put its part on the cord's line, and the
+cord would run through that part's mesh (`route_through_body` from the
+first frame): set the part beside the cord's line, and face b's point
+on that side of the moving part. Whether the faces really overlap where
 the gap closes is the design check's `stop` finding. The two normals
 must face each other at the scene's pose: their dot product at most
 `solver.stop_opposed` (-0.999), else the stop is refused (65) with "the
@@ -582,6 +589,8 @@ stop's `stop_gap` (m) and `stop_force` (N), named `A.face_a|B.face_b` in
 
 Proved by: `seated_stop_with_stuck_friction`,
 `docs/examples/4-lever/claims.json` (a stop's gap and force),
+`docs/examples/9-counterweight/claims.json` (a buffer and a top stop
+beside the cord),
 `tests/design/stop/past`, `t_1_stop` (full tier), `t_1_step_stop` (full
 tier), `faults_events_and_summary_equal_the_reference` (full tier).
 

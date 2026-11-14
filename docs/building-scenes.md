@@ -357,12 +357,18 @@ grows (`model.md`, "Bodies and their joints"), so lifting the lever is
 negative `q`, and the duty is -1.
 
 A stop is two `face` guides, one on each body, named in
-`scenario.stops`. Guides lie on their body's mesh (the start checks hold
-them to it), so this step has two small meshes, `frame.stl` and
-`lever.stl`, beside the scene, made by `examples/4-lever/make_meshes.py`
-(Python, standard library only), and the scene gives `mesh_deflection`,
-the deflection the meshes were made at (the boxes are exact, so any
-small value; step 8 says more about meshes and guides).
+`scenario.stops`. The solver takes face a as a whole plane and face b as
+its `point` alone (`model.md`, "Stops"), so face a goes on the fixed
+part, or the larger of the two (here the frame's pad), and face b on the
+moving one, its point where it touches (the lever's top far corner). A
+stop above a cord must sit beside the cord's line, not on it, or the
+cord runs through its mesh (the counterweight recipe shows one). Guides
+lie on their body's mesh (the start checks hold them to it), so this
+step has two small meshes, `frame.stl` and `lever.stl`, beside the
+scene, made by `examples/4-lever/make_meshes.py` (Python, standard
+library only), and the scene gives `mesh_deflection`, the deflection the
+meshes were made at (the boxes are exact, so any small value; step 8
+says more about meshes and guides).
 
 `examples/4-lever/scene.json`:
 
@@ -1067,8 +1073,10 @@ default, which `scene-format.md` gives.
   its `body` and its `force` table.
 - **What limits it?** A `scenario.stops` entry for two faces that meet,
   `body_a`, `face_a`, `body_b` and `face_b`, each face a `face` guide
-  (step 4); a `tendons.joints` entry for a joint's friction, a no-back
-  or a duty cap.
+  (step 4): face a, a plane, on the fixed or larger part, face b, a
+  point, on the moving one; a stop's part beside a cord's line, not on
+  it. A `tendons.joints` entry for a joint's friction, a no-back or a
+  duty cap.
 - **What must not touch?** Meshes for the parts (each in its body's
   frame, metres), guides where cords and stops meet them, and
   `mesh_deflection`. A guide's `kind` decides what else it needs: a
