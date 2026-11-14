@@ -2558,3 +2558,117 @@ owner's place:
 
 Then walk 4, the last if it holds nothing the owner would not accept.
 
+
+### 2026-11-14 - M.6, fix round 3
+
+The builder (Opus; brief `out/next/M.6/fix3-brief.md`) did every item
+walk 3's rulings mark Fix, each its own commit with its test, then the
+gate (`out/next/M.6/gate.sh`, `gate_b.sh`; round 2's logs moved to
+`out/next/M.6/fix2-gate/`). Each finding:
+
+1. **Fixed, the guard holding: refused by name** (3a102c9b). The guard
+   was run first: 1,053 scenes under `reference/`, `tests/`,
+   `examples/`, the crates, `ui/e2e`, `vscode` and the examples'
+   repository (33 containers opened) hold 125 `tendons.joints[]` entries
+   with a `mu` or `drag` key and no `parent`: 124 are mk2's driven drum
+   (`mu` 0.08 with `radius`, a thrust bearing, and `drag`) and one a
+   hinge, and each of those takes effect (a hinge's `mu` is its thrust
+   bearing's; a hinge with a parent off a chain is refused already). The
+   ruling's words ("mu (or drag) and no parent") read literally would
+   have noted mk2's golden run for a friction that works, so the rule
+   was cut to what the solver ignores, read from `involve_tendon`'s
+   model: a **slide's** joint with `mu` > 0, no `parent`, no `drag` and
+   friction on adds no friction row at all (with a `drag` the row is
+   made and the `mu` read against the world; a `drag` alone always
+   acts). No scene of the 1,053 holds such a joint, so it is refused:
+   `tendons.joints[i](body).mu: expected a parent beside it: a slide's
+   mu takes effect against the body it slides on, so give the joint its
+   parent (with none, the mu is not used); found mu 0.3 on the slide
+   "Block", with no parent`, by the scene's validation (`check`, `run`,
+   `pack`, the viewer; exit 65, nothing written). `validate::RULES`, the
+   format's `parent` and `mu` say it; `docs/scene-format.md` regenerated.
+   Tests: `crates/scene/tests/validate.rs`
+   `a_slides_mu_without_its_parent_is_refused` on the stranger's
+   `mine/scene.json` (committed as `crates/scene/tests/fixtures/
+   walk3_slide_mu.json`; its parent, a drag, mu 0, friction false and a
+   hinge all pass), `design.rs`
+   `a_slides_mu_without_its_parent_is_refused_by_check_and_run`.
+   `scene_json` and `scene_mutate` fuzzed 120 s each: 370,233 and
+   14,573 runs, clean. Friction against the world stays on the next
+   goal's list.
+2. **Fixed** (2e0cd4fb). The listing reads a scene alone (a folder's
+   file or an `.iscene`'s) as opening it reads it, the reader and the
+   input rules, and lists one it refuses with `error` "SceneError:
+   <field>: expected ...; found ..." (no absolute path); the tree greys
+   it with the reason on hover. A trajectory run's scene is read for its
+   duration only, as before. The details cache (`index-rs.json`) is
+   version 2, so an old cache is read afresh. The error page says "This
+   scene cannot be shown" with a hint to correct the file for a scene of
+   the listing (`info.ts`: `shownAs`, `errorTitle`, `errorHint`'s
+   `what`); a mistyped address is still a run's. `ui/PROTOCOL.md` says
+   it; every V item reads, so `every_v_response` holds the frozen
+   listing. Tests: `crates/viewer/tests/listing.rs` (a folder's and an
+   `.iscene`'s refused scene; opening answers 422 with the same words),
+   vitest `m6walk3.test.ts` (2), e2e `m6.spec.ts` "walk 3, 2".
+3. **Fixed** (10ab00bb). One track mark a time (`events.ts`,
+   `markGroups`): its title names each of its events, its aria label the
+   same on one line, a click choosing the next after the one shown
+   (`nextOfMark`); a shared mark drawn wider. On the shipped faults run
+   the marks hold [0 1] [2] [3 4] [5]. Tests: vitest (3), e2e "walk 3,
+   3 and 5" (each of the 0 ms mark's two events in turn).
+4. **Fixed** (6ddb072f). `vscode/README.md`'s "Build and install" says
+   a file can first open as text in code-server and to open it again;
+   the status list points there. Test: `readme.test.ts` (1).
+5. **Fixed** (58b5f176). `main.ts`'s `fmtTime` writes through
+   `playheadTime` (the clock's formatter, unpadded): the events' rows and
+   line, the pinned heading and the track's aria value. Tests: vitest
+   (5: 70 ms, 0 s, 1 s), e2e "walk 3, 3 and 5" (the rows 0, 0, 10, 50,
+   50, 140 ms; clock and aria "10 ms"; "pinned frame 2, t = 10 ms").
+6. **Fixed, the box** (01a00b9c): a check-row label inside a row is a
+   centred flex box. e2e "walk 3, 6": the box's middle and its words'
+   131.00 and 131.00 px at standard text, 167.88 and 167.88 px at 130 %.
+   The cut words as ruled.
+7. **As designed.**
+8. **Added** (3e327025): `near_misses` also names a field whose words a
+   key holds in another order (`check_design`, `Deflection-Mesh`), about
+   fifteen lines. No top-level key of the scenes above is such a
+   permutation. Test: `format.rs`'s near-miss test; `scene_json` fuzzed
+   120 s after it, 313,894 runs, clean.
+9. **As designed.**
+10. **The tag's step.**
+11. **Accepted.**
+12. **Fixed** both. `involve help run` names the Newton iterations
+    (a0b2d6d4; the line is `runctl::progress_line`, and
+    `the_help_names_each_part_of_the_progress_line` holds the help's list
+    to its parts). Settings' controls under "Controls open with" are
+    named "<label> a run opens with" (90d74f3f, `settings.ts`
+    `settingName`): the speed, and the cable width, mesh detail and
+    edges, which collided with the View's too. Test: vitest (12).
+
+**Found by the gate:** `cargo doc -D warnings` refused `near_misses`'
+link to the private `same_words` (rc 101); the comment fixed in
+167bcd71 and the doc step re-run alone there, rc 0. No other step
+failed; no wall-clock failure.
+
+**Tests changed:** `walk.spec.ts` (item 3, twice) and `walk5.spec.ts`
+(item 5) found a track mark by an event's index (`nth(k)`), true while
+marks and events were one to one; they find the mark holding event k
+(`[data-events~=k]`), the assertions unchanged. None loosened. Added:
+`validate.rs` 1, `design.rs` 1, `runctl.rs` 1, `listing.rs` 1, the
+near-miss test's cases, vitest `m6walk3.test.ts` 9 and `readme.test.ts`
+1, e2e `m6.spec.ts` 3.
+
+**Measured:** the gate under load 12-22: part A 2,127 s (fmt, both
+clippy runs clean; doc as above; the full tier 493 s, 343 tests, the
+golden digests and the 150 frozen responses unchanged; the budgets
+110 s; vitest 395 tests; the e2e suite 175 passed in 1,517 s, 172
+before), part B 90 s (involve-examples built in 35 s, 111 passed and 1
+skipped; the extension's unit tests, the .vsix, its e2e on relay.isim,
+relay.iscene, mast.isim and a dark editor). The binary and app were
+built at 6ddb072f; 167bcd71 changes a comment.
+
+**Open:** friction against the world (the next goal's list); finding
+6's cut words and finding 7's raw CSV values (as ruled); the earlier
+rounds' open items (the step's WARN, the clock at 1000 px with the
+column open, the 360 px plot line, walk 2's exact contact point and
+code-server's race); finding 10 at the tag. Then walk 4.
