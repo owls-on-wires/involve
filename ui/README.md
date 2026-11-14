@@ -209,7 +209,8 @@ always on screen. The home view fits the model into the largest part of
 the view no panel covers (the camera's picture centred there), when the
 user asks for it (above). Keys go to what has the
 focus: a slider takes its arrows, Home, End and the page keys; a
-checkbox or a button Space and Enter; a field or a menu every key;
+checkbox Space (Enter leaves it as it is); a button Space and Enter; a
+field or a menu every key;
 anything else (the page, the timeline) gives Space to play and pause,
 Left and Right to step a frame (Shift: 10), Home and End to the ends.
 Tab runs as the page reads: the activity bar first (one stop, a

@@ -47,6 +47,13 @@ describe("the READMEs' user-facing words", () => {
     expect(install).toMatch(/can\s+open as text/);
     expect(install).toMatch(/open the file again/);
   });
+  it("ui/README.md gives a checkbox Space, not Enter", () => {
+    // walk 4's finding 5: it said a checkbox takes Space and Enter; a
+    // checkbox toggles on Space alone (the browser's own control)
+    const text = fs.readFileSync(path.join(REPO, "ui", "README.md"), "utf8").replace(/\s+/g, " ");
+    expect(text).toContain("a checkbox Space (Enter leaves it as it is)");
+    expect(text).not.toMatch(/checkbox or a button Space and Enter/);
+  });
   it("examples/README.md, shipped in the tarball, names only the tarball's files", () => {
     const text = fs.readFileSync(path.join(REPO, "examples", "README.md"), "utf8");
     expect(citations(text)).toEqual([]);
