@@ -2332,3 +2332,57 @@ WARN (every threshold trips a golden run; the balance cannot tell a
 step's damping from a stop's catch); finding 7's rest (the clock at
 1000 px with the column open, "Counterweight" wrapping, the 360 px
 plot line); finding 13 at the tag. Then walk 2.
+
+### 2026-11-14 - M.6, walk 2: the second stranger's report and the rulings
+
+A second stranger (Opus; `out/next/M.6/walk2-brief.md`, report
+`out/next/M.6/walk2/report.md`) walked the whole program again after
+fix round 1 and tried walk 1's fourteen findings: nine gone (the
+misspelled cord field refused by name, the design check's line and the
+READMEs, the extension's variables and page, the doubled name, the
+speed at frame 0, the mistyped address, the elbow README), three
+changed (the step's loss documented, the cut words mostly fixed, the
+developer's words gone from the help and `limits`), the rest as ruled
+or the tag's. Verdict: "Yes, I would use it." Its own scene (a cord
+with slack on an inclined slide with friction) gave the overload it
+had estimated by hand (14.06 N against about 14.5 N). Twelve findings,
+the rulings in the owner's place:
+
+1. Framing the examples' route_through_body event fits the whole Frame
+   body and the whole span, so the contact with the brace is never
+   shown. **Fix in the viewer**: an event that names a segment is
+   framed on the sleeved segment, not the body's box (the box stays
+   drawn); the exact contact point stays open (the file has none).
+2. In code-server 4.91 the first double-click opens the file as text;
+   the README's status list says so. **Accepted**: the editor's race,
+   documented, the harness reopens; not seen in the owner's VS Code.
+3. A misspelled top-level key (`desgin_check`) is kept silently, by the
+   documented rule. **Fix**: `check` and `run` print a note for an
+   unknown top-level key within two edits of a known one ("unknown
+   field desgin_check: did you mean design_check?"), no refusal, no
+   output file changed.
+4. The CSV's raw doubles and float32 residues. **As designed** (walk 1's
+   ruling 9).
+5. Words cut in the Export picture menu (by design: the numbers whole,
+   the words in its title) and the plot menu at 130 % and 360 px
+   (lesser, A-9 on the list). **Accepted**.
+6. The plot's playhead and the clock write one time two ways. **Fix**:
+   the playhead's time through the clock's own formatter.
+7. "drive: 0 N now, 0 N pinned" under "drive: none". **Fix**: no drive
+   comparison for a body nothing drives.
+8. Developer vocabulary left: record citations in `ui/README.md`'s
+   user section and `vscode/README.md`, `limits`' finding classes by
+   number, the shipped `examples/README.md`'s re-pack commands citing
+   `tests/smoke/` paths the tarball lacks. **Fix**: the citations
+   stripped from the user-facing sections (the sentences kept), the
+   classes named by their words, the re-pack commands on the tarball's
+   own files.
+9. The examples' "What the examples found" out of date against
+   `docs/scene-format.md` (wound's unit, the inertia-less body). **Fix**
+   (the examples' repository).
+10. `run` without `--out`. **As designed** (walk 1's ruling 3).
+11. The version. **The tag's step**.
+12. "1 events". **Fix**: the plural.
+
+Then walk 3.
+
