@@ -127,9 +127,9 @@ pub const LENGTH: Limit = lim(
     -1e3,
     false,
     1e3,
-    "a maker's mechanism is under a few metres (the golden set's largest coordinate is 2 m); \
+    "a maker's mechanism is under a few metres (the test scenes' largest coordinate is 2 m); \
      1 km keeps every squared distance and every count of samples along a length far from \
-     overflow (V.2 found a position of 1e308 running for ever)",
+     overflow (a position of 1e308 once ran for ever)",
 );
 /// A body's mass (kg).
 pub const MASS: Limit = lim(
@@ -138,7 +138,7 @@ pub const MASS: Limit = lim(
     1e-6,
     false,
     1e4,
-    "1 mg to 10 t (the golden set: 1.7 g to 1.7 kg); zero or negative has no inertia to step, \
+    "1 mg to 10 t (the test scenes: 1.7 g to 1.7 kg); zero or negative has no inertia to step, \
      and past these the joint's equations against a cord's stiffness are a units slip that \
      halves the step without end",
 );
@@ -149,7 +149,7 @@ pub const DENSITY: Limit = lim(
     1.0,
     false,
     1e5,
-    "air is 1.2 and osmium 22,590 (the golden set: 1000 to 7850); outside, the mass the mesh \
+    "air is 1.2 and osmium 22,590 (the test scenes: 1000 to 7850); outside, the mass the mesh \
      gives is the slip rule MASS refuses",
 );
 /// An inertia's diagonal (kg m^2).
@@ -159,7 +159,7 @@ pub const INERTIA: Limit = lim(
     1e-15,
     false,
     1e4,
-    "a 1 mg body 30 micrometres across to a 10 t body 2 m across (the golden set's least is \
+    "a 1 mg body 30 micrometres across to a 10 t body 2 m across (the test scenes' least is \
      3.4e-8); zero or negative is not a body's",
 );
 /// An inertia's off-diagonal term (kg m^2).
@@ -198,7 +198,7 @@ pub const DIAMETER: Limit = lim(
     1e-6,
     false,
     0.1,
-    "a micrometre fibre to a 10 cm rope (the golden set: 0.36 to 1 mm)",
+    "a micrometre fibre to a 10 cm rope (the test scenes: 0.36 to 1 mm)",
 );
 /// A cord's axial stiffness EA (N).
 pub const EA: Limit = lim(
@@ -207,7 +207,7 @@ pub const EA: Limit = lim(
     1e-3,
     false,
     1e9,
-    "a thread of rubber to a 70 mm steel bar (the golden set: 2000 to 10000 N); zero or \
+    "a thread of rubber to a 70 mm steel bar (the test scenes: 2000 to 10000 N); zero or \
      negative is a cord that does not pull",
 );
 /// A cord's material density (kg/m^3).
@@ -217,7 +217,7 @@ pub const CORD_DENSITY: Limit = lim(
     1.0,
     false,
     1e5,
-    "as DENSITY (the golden set: 485 to 970)",
+    "as DENSITY (the test scenes: 485 to 970)",
 );
 /// A cord's material damping (s).
 pub const DAMPING: Limit = lim(
@@ -226,7 +226,7 @@ pub const DAMPING: Limit = lim(
     0.0,
     false,
     10.0,
-    "a time constant: the golden set's is 3 to 13 ms; negative damping adds energy",
+    "a time constant: the test scenes' is 3 to 13 ms; negative damping adds energy",
 );
 /// A tension (N): pretension, a breaking load, a running tension.
 pub const TENSION: Limit = lim(
@@ -235,7 +235,7 @@ pub const TENSION: Limit = lim(
     0.0,
     false,
     1e7,
-    "a cord pulls, never pushes (the golden set's largest is 222 N); 10 MN is a crane's",
+    "a cord pulls, never pushes (the test scenes' largest is 222 N); 10 MN is a crane's",
 );
 /// A breaking load (N), when given.
 pub const BREAK_LOAD: Limit = lim(
@@ -253,7 +253,7 @@ pub const SAFETY_FACTOR: Limit = lim(
     0.0,
     true,
     1e3,
-    "the limit is the breaking load over it (the golden set: 1 to 3); zero divides by zero",
+    "the limit is the breaking load over it (the test scenes: 1 to 3); zero divides by zero",
 );
 /// A wrap's, drum's or bearing's radius (m); a cord's `min_bend_radius`
 /// (rung V.7).
@@ -263,7 +263,7 @@ pub const RADIUS: Limit = lim(
     1e-6,
     false,
     1e3,
-    "positive (a radius of zero has no wrap); 1 km as LENGTH (the golden set: 0.72 to 12.5 mm)",
+    "positive (a radius of zero has no wrap); 1 km as LENGTH (the test scenes: 0.72 to 12.5 mm)",
 );
 /// Whole turns on a via or wrap.
 pub const TURNS: Limit = lim(
@@ -272,7 +272,7 @@ pub const TURNS: Limit = lim(
     0.0,
     false,
     1e4,
-    "a count; the golden set's most is 7, and the capstan's exp(mu theta) overflows near \
+    "a count; the test scenes' most is 7, and the capstan's exp(mu theta) overflows near \
      1e4 turns at mu 0.01",
 );
 /// A drum's wound angle at the lay (rad): from the anchor to the take-off,
@@ -285,7 +285,7 @@ pub const WOUND: Limit = lim(
     0.0,
     false,
     1e4,
-    "what is on the drum, from its anchor to the take-off (the golden set's most is 81 rad, \
+    "what is on the drum, from its anchor to the take-off (the test scenes' most is 81 rad, \
      12.9 turns; 1e4 rad is 1600 turns, as ANGLE); negative is not wound",
 );
 /// An angle (rad): a drum's anchor, a guide's span.
@@ -305,7 +305,7 @@ pub const MU: Limit = lim(
     0.0,
     false,
     100.0,
-    "negative friction drives; the golden set's friction table holds 10 as 'does not slip', \
+    "negative friction drives; the test scenes' friction table holds 10 as 'does not slip', \
      and 100 is past any exp(mu theta) a wrap can reach",
 );
 /// A drag (N or N m).
@@ -315,7 +315,7 @@ pub const DRAG: Limit = lim(
     0.0,
     false,
     1e6,
-    "a Coulomb drag opposes motion (the golden set: 0.01 to 1)",
+    "a Coulomb drag opposes motion (the test scenes: 0.01 to 1)",
 );
 /// The tendon step, or the particle solver's (s).
 pub const STEP: Limit = lim(
@@ -324,8 +324,8 @@ pub const STEP: Limit = lim(
     1e-7,
     false,
     1.0,
-    "the golden set's are 50 us to 1 ms, and a step is halved where it fails; below 0.1 us a \
-     one-second run is ten million steps before any halving (V.2 found 1e-300 running for \
+    "the test scenes' are 50 us to 1 ms, and a step is halved where it fails; below 0.1 us a \
+     one-second run is ten million steps before any halving (a step of 1e-300 once ran for \
      ever), and over 1 s no motion of a mechanism is resolved",
 );
 /// A run's duration (s).
@@ -335,7 +335,7 @@ pub const DURATION: Limit = lim(
     0.0,
     true,
     3600.0,
-    "a stroke is seconds (the golden set's longest is 16.25 s); an hour at the default 1 ms \
+    "a stroke is seconds (the test scenes' longest is 16.25 s); an hour at the default 1 ms \
      step is 3.6 million steps, and every frame is kept in memory until the files are written",
 );
 /// Frames a second.
@@ -345,7 +345,7 @@ pub const OUTPUT_RATE: Limit = lim(
     0.0,
     true,
     1e6,
-    "frames a second (the golden set: 100 to 200,000); zero has no frames",
+    "frames a second (the test scenes: 100 to 200,000); zero has no frames",
 );
 /// A Newton tolerance (N or N m).
 pub const NEWTON_TOL: Limit = lim(
@@ -354,7 +354,7 @@ pub const NEWTON_TOL: Limit = lim(
     0.0,
     true,
     1e3,
-    "a residual force (the golden set: 2.8e-7 to 6.7e-6); zero is never reached",
+    "a residual force (the test scenes: 2.8e-7 to 6.7e-6); zero is never reached",
 );
 /// Newton iterations, or the particle solver's iteration counts.
 pub const ITERATIONS: Limit = lim(
@@ -363,7 +363,7 @@ pub const ITERATIONS: Limit = lim(
     1.0,
     false,
     1e6,
-    "at least one (the golden set: 2 to 40)",
+    "at least one (the test scenes: 2 to 40)",
 );
 /// A count that may be zero (friction iterations, settling steps).
 pub const COUNT: Limit = lim(
@@ -372,7 +372,7 @@ pub const COUNT: Limit = lim(
     0.0,
     false,
     1e9,
-    "not negative (the golden set's most is 400)",
+    "not negative (the test scenes' most is 400)",
 );
 /// A time a setting gives (s): a route interval, a stall window, a
 /// damping cut-off.
@@ -391,8 +391,8 @@ pub const SPACING: Limit = lim(
     1e-7,
     false,
     1.0,
-    "the golden set's are 90 um to 61 mm; the cord is resampled at it (V.2 bounds the count \
-     at 2^32, this keeps it near what memory holds)",
+    "the test scenes' are 90 um to 61 mm; the cord is resampled at it (the count is bounded \
+     at 2^32; this keeps it near what memory holds)",
 );
 /// A distance the particle solver keeps (m): play, margins, targets.
 pub const SMALL_LENGTH: Limit = lim(
@@ -401,7 +401,7 @@ pub const SMALL_LENGTH: Limit = lim(
     0.0,
     false,
     1.0,
-    "not negative; the golden set's are 1 um to 37 mm",
+    "not negative; the test scenes' are 1 um to 37 mm",
 );
 /// The deflection the meshes were made at (m).
 pub const DEFLECTION: Limit = lim(
@@ -412,7 +412,7 @@ pub const DEFLECTION: Limit = lim(
     1e-2,
     "an STL holds float32: at 0.1 m from its origin a coordinate's last digit is 7e-9 m, so \
      a deflection under 1 nm cannot be what the mesh was made at; the guides' samples are \
-     spaced by it (the golden set: 0.5 to 1 um)",
+     spaced by it (the test scenes: 0.5 to 1 um)",
 );
 /// The least wall the design allows (m).
 pub const MIN_WALL: Limit = lim(
@@ -421,7 +421,7 @@ pub const MIN_WALL: Limit = lim(
     0.0,
     true,
     1.0,
-    "positive (the golden set: 0.5 mm)",
+    "positive (the test scenes: 0.5 mm)",
 );
 /// Gravity, each component (m/s^2).
 pub const GRAVITY: Limit = lim(
@@ -430,7 +430,7 @@ pub const GRAVITY: Limit = lim(
     -1e3,
     false,
     1e3,
-    "100 g either way (the golden set: 9.81)",
+    "100 g either way (the test scenes: 9.81)",
 );
 /// A force a load applies, each component (N).
 pub const FORCE: Limit = lim(
@@ -439,7 +439,7 @@ pub const FORCE: Limit = lim(
     -1e7,
     false,
     1e7,
-    "as TENSION (the golden set's largest is 30 N)",
+    "as TENSION (the test scenes' largest is 30 N)",
 );
 /// A time in a table (s).
 pub const TABLE_TIME: Limit = lim("a table's time", "s", -3600.0, false, 3600.0, "as DURATION");
@@ -450,7 +450,7 @@ pub const DRIVE_VALUE: Limit = lim(
     -1e4,
     false,
     1e4,
-    "as ANGLE (the golden set's largest is 72 rad)",
+    "as ANGLE (the test scenes' largest is 72 rad)",
 );
 /// A motor's duty.
 pub const DUTY: Limit = lim(
@@ -468,7 +468,7 @@ pub const TORQUE: Limit = lim(
     0.0,
     true,
     1e6,
-    "positive (the golden set: 0.13 to 0.29 N m)",
+    "positive (the test scenes: 0.13 to 0.29 N m)",
 );
 /// A motor's no-load speed (rad/s).
 pub const SPEED: Limit = lim(
@@ -477,7 +477,7 @@ pub const SPEED: Limit = lim(
     0.0,
     true,
     1e5,
-    "positive; 1e5 rad/s is a million rpm (the golden set: 65 rad/s)",
+    "positive; 1e5 rad/s is a million rpm (the test scenes: 65 rad/s)",
 );
 /// A motor's current (A).
 pub const CURRENT: Limit = lim("a current", "A", 0.0, false, 1e4, "not negative");
@@ -488,7 +488,7 @@ pub const FRACTION: Limit = lim(
     0.0,
     true,
     1.0,
-    "a share of the no-load speed (the golden set: 0.05)",
+    "a share of the no-load speed (the test scenes: 0.05)",
 );
 /// A guide's numbers: lengths (m), angles (rad), direction components.
 pub const GUIDE: Limit = lim(
@@ -498,7 +498,7 @@ pub const GUIDE: Limit = lim(
     false,
     1e3,
     "as LENGTH; an angle span past 1000 rad is 160 turns, and every guide is sampled along \
-     its extent (the golden set's largest is 8.3 rad)",
+     its extent (the test scenes' largest is 8.3 rad)",
 );
 
 /// The rules a scene is read under beyond each field's type and bounds,
@@ -1197,7 +1197,7 @@ pub const DUTY_CAP: Limit = lim(
     0.0,
     false,
     1e3,
-    "the reader requires >= 0; the golden set's caps go to 143 (a cap over 1 never binds)",
+    "the reader requires >= 0; the test scenes' caps go to 143 (a cap over 1 never binds)",
 );
 /// A serial joint's chain (rung M.4b): the parents above a body.
 pub const CHAIN: Limit = lim(
@@ -1217,5 +1217,5 @@ pub const DAMPING_RATE: Limit = lim(
     0.0,
     false,
     1e6,
-    "not negative (the golden set: 0 to 1000)",
+    "not negative (the test scenes: 0 to 1000)",
 );

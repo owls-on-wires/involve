@@ -332,51 +332,51 @@ Each bound is a plausibility limit, not a property of the solver: wide enough fo
 
 | Name | Bounds | Why |
 |---|---|---|
-| LENGTH | a coordinate >= -1000 and <= 1000 m (each component) | a maker's mechanism is under a few metres (the golden set's largest coordinate is 2 m); 1 km keeps every squared distance and every count of samples along a length far from overflow (V.2 found a position of 1e308 running for ever) |
-| MASS | a mass >= 1e-6 and <= 10000 kg | 1 mg to 10 t (the golden set: 1.7 g to 1.7 kg); zero or negative has no inertia to step, and past these the joint's equations against a cord's stiffness are a units slip that halves the step without end |
-| DENSITY | a density >= 1 and <= 1e5 kg/m^3 | air is 1.2 and osmium 22,590 (the golden set: 1000 to 7850); outside, the mass the mesh gives is the slip rule MASS refuses |
-| INERTIA | an inertia's diagonal >= 1e-15 and <= 10000 kg m^2 | a 1 mg body 30 micrometres across to a 10 t body 2 m across (the golden set's least is 3.4e-8); zero or negative is not a body's |
+| LENGTH | a coordinate >= -1000 and <= 1000 m (each component) | a maker's mechanism is under a few metres (the test scenes' largest coordinate is 2 m); 1 km keeps every squared distance and every count of samples along a length far from overflow (a position of 1e308 once ran for ever) |
+| MASS | a mass >= 1e-6 and <= 10000 kg | 1 mg to 10 t (the test scenes: 1.7 g to 1.7 kg); zero or negative has no inertia to step, and past these the joint's equations against a cord's stiffness are a units slip that halves the step without end |
+| DENSITY | a density >= 1 and <= 1e5 kg/m^3 | air is 1.2 and osmium 22,590 (the test scenes: 1000 to 7850); outside, the mass the mesh gives is the slip rule MASS refuses |
+| INERTIA | an inertia's diagonal >= 1e-15 and <= 10000 kg m^2 | a 1 mg body 30 micrometres across to a 10 t body 2 m across (the test scenes' least is 3.4e-8); zero or negative is not a body's |
 | INERTIA_OFF | an inertia's product >= -10000 and <= 10000 kg m^2 | no larger than the largest diagonal INERTIA allows |
 | DIRECTION | a direction's length >= 1e-6 and <= 1e6 | it is made unit; zero has no direction, and a length past these loses its digits when squared |
 | QUATERNION | a quaternion's length >= 0.5 and <= 2 | it is normalised, so it need not be exactly unit (four rounded digits are not), but zero is no rotation and a length far from 1 is a component dropped or doubled |
-| DIAMETER | a cord's diameter >= 1e-6 and <= 0.1 m | a micrometre fibre to a 10 cm rope (the golden set: 0.36 to 1 mm) |
-| EA | an axial stiffness EA >= 1e-3 and <= 1e9 N | a thread of rubber to a 70 mm steel bar (the golden set: 2000 to 10000 N); zero or negative is a cord that does not pull |
-| CORD_DENSITY | a cord's density >= 1 and <= 1e5 kg/m^3 | as DENSITY (the golden set: 485 to 970) |
-| DAMPING | a cord's damping >= 0 and <= 10 s | a time constant: the golden set's is 3 to 13 ms; negative damping adds energy |
-| TENSION | a tension >= 0 and <= 1e7 N | a cord pulls, never pushes (the golden set's largest is 222 N); 10 MN is a crane's |
+| DIAMETER | a cord's diameter >= 1e-6 and <= 0.1 m | a micrometre fibre to a 10 cm rope (the test scenes: 0.36 to 1 mm) |
+| EA | an axial stiffness EA >= 1e-3 and <= 1e9 N | a thread of rubber to a 70 mm steel bar (the test scenes: 2000 to 10000 N); zero or negative is a cord that does not pull |
+| CORD_DENSITY | a cord's density >= 1 and <= 1e5 kg/m^3 | as DENSITY (the test scenes: 485 to 970) |
+| DAMPING | a cord's damping >= 0 and <= 10 s | a time constant: the test scenes' is 3 to 13 ms; negative damping adds energy |
+| TENSION | a tension >= 0 and <= 1e7 N | a cord pulls, never pushes (the test scenes' largest is 222 N); 10 MN is a crane's |
 | BREAK_LOAD | a breaking load > 0 and <= 1e7 N | as TENSION, and zero would judge every tension an overload |
-| SAFETY_FACTOR | a safety factor > 0 and <= 1000 | the limit is the breaking load over it (the golden set: 1 to 3); zero divides by zero |
-| RADIUS | a radius >= 1e-6 and <= 1000 m | positive (a radius of zero has no wrap); 1 km as LENGTH (the golden set: 0.72 to 12.5 mm) |
-| TURNS | whole turns >= 0 and <= 10000 | a count; the golden set's most is 7, and the capstan's exp(mu theta) overflows near 1e4 turns at mu 0.01 |
-| WOUND | a wound angle >= 0 and <= 10000 rad | what is on the drum, from its anchor to the take-off (the golden set's most is 81 rad, 12.9 turns; 1e4 rad is 1600 turns, as ANGLE); negative is not wound |
+| SAFETY_FACTOR | a safety factor > 0 and <= 1000 | the limit is the breaking load over it (the test scenes: 1 to 3); zero divides by zero |
+| RADIUS | a radius >= 1e-6 and <= 1000 m | positive (a radius of zero has no wrap); 1 km as LENGTH (the test scenes: 0.72 to 12.5 mm) |
+| TURNS | whole turns >= 0 and <= 10000 | a count; the test scenes' most is 7, and the capstan's exp(mu theta) overflows near 1e4 turns at mu 0.01 |
+| WOUND | a wound angle >= 0 and <= 10000 rad | what is on the drum, from its anchor to the take-off (the test scenes' most is 81 rad, 12.9 turns; 1e4 rad is 1600 turns, as ANGLE); negative is not wound |
 | ANGLE | an angle >= -10000 and <= 10000 rad | 1600 turns either way; past that a double's angle has lost its millimetres at a drum's radius |
-| MU | a friction coefficient >= 0 and <= 100 | negative friction drives; the golden set's friction table holds 10 as 'does not slip', and 100 is past any exp(mu theta) a wrap can reach |
-| DRAG | a drag >= 0 and <= 1e6 N or N m | a Coulomb drag opposes motion (the golden set: 0.01 to 1) |
-| STEP | a step >= 1e-7 and <= 1 s | the golden set's are 50 us to 1 ms, and a step is halved where it fails; below 0.1 us a one-second run is ten million steps before any halving (V.2 found 1e-300 running for ever), and over 1 s no motion of a mechanism is resolved |
-| DURATION | a duration > 0 and <= 3600 s | a stroke is seconds (the golden set's longest is 16.25 s); an hour at the default 1 ms step is 3.6 million steps, and every frame is kept in memory until the files are written |
-| OUTPUT_RATE | an output rate > 0 and <= 1e6 frames/s | frames a second (the golden set: 100 to 200,000); zero has no frames |
-| NEWTON_TOL | a Newton tolerance > 0 and <= 1000 N or N m | a residual force (the golden set: 2.8e-7 to 6.7e-6); zero is never reached |
-| ITERATIONS | an iteration count >= 1 and <= 1e6 | at least one (the golden set: 2 to 40) |
-| COUNT | a count >= 0 and <= 1e9 | not negative (the golden set's most is 400) |
+| MU | a friction coefficient >= 0 and <= 100 | negative friction drives; the test scenes' friction table holds 10 as 'does not slip', and 100 is past any exp(mu theta) a wrap can reach |
+| DRAG | a drag >= 0 and <= 1e6 N or N m | a Coulomb drag opposes motion (the test scenes: 0.01 to 1) |
+| STEP | a step >= 1e-7 and <= 1 s | the test scenes' are 50 us to 1 ms, and a step is halved where it fails; below 0.1 us a one-second run is ten million steps before any halving (a step of 1e-300 once ran for ever), and over 1 s no motion of a mechanism is resolved |
+| DURATION | a duration > 0 and <= 3600 s | a stroke is seconds (the test scenes' longest is 16.25 s); an hour at the default 1 ms step is 3.6 million steps, and every frame is kept in memory until the files are written |
+| OUTPUT_RATE | an output rate > 0 and <= 1e6 frames/s | frames a second (the test scenes: 100 to 200,000); zero has no frames |
+| NEWTON_TOL | a Newton tolerance > 0 and <= 1000 N or N m | a residual force (the test scenes: 2.8e-7 to 6.7e-6); zero is never reached |
+| ITERATIONS | an iteration count >= 1 and <= 1e6 | at least one (the test scenes: 2 to 40) |
+| COUNT | a count >= 0 and <= 1e9 | not negative (the test scenes' most is 400) |
 | TIME | a time >= 0 and <= 3600 s | as DURATION; not negative |
-| SPACING | a spacing >= 1e-7 and <= 1 m | the golden set's are 90 um to 61 mm; the cord is resampled at it (V.2 bounds the count at 2^32, this keeps it near what memory holds) |
-| SMALL_LENGTH | a distance >= 0 and <= 1 m | not negative; the golden set's are 1 um to 37 mm |
-| DEFLECTION | a mesh deflection >= 1e-9 and <= 0.01 m | an STL holds float32: at 0.1 m from its origin a coordinate's last digit is 7e-9 m, so a deflection under 1 nm cannot be what the mesh was made at; the guides' samples are spaced by it (the golden set: 0.5 to 1 um) |
-| MIN_WALL | a wall thickness > 0 and <= 1 m | positive (the golden set: 0.5 mm) |
-| GRAVITY | gravity >= -1000 and <= 1000 m/s^2 (each component) | 100 g either way (the golden set: 9.81) |
-| FORCE | a force >= -1e7 and <= 1e7 N (each component) | as TENSION (the golden set's largest is 30 N) |
+| SPACING | a spacing >= 1e-7 and <= 1 m | the test scenes' are 90 um to 61 mm; the cord is resampled at it (the count is bounded at 2^32; this keeps it near what memory holds) |
+| SMALL_LENGTH | a distance >= 0 and <= 1 m | not negative; the test scenes' are 1 um to 37 mm |
+| DEFLECTION | a mesh deflection >= 1e-9 and <= 0.01 m | an STL holds float32: at 0.1 m from its origin a coordinate's last digit is 7e-9 m, so a deflection under 1 nm cannot be what the mesh was made at; the guides' samples are spaced by it (the test scenes: 0.5 to 1 um) |
+| MIN_WALL | a wall thickness > 0 and <= 1 m | positive (the test scenes: 0.5 mm) |
+| GRAVITY | gravity >= -1000 and <= 1000 m/s^2 (each component) | 100 g either way (the test scenes: 9.81) |
+| FORCE | a force >= -1e7 and <= 1e7 N (each component) | as TENSION (the test scenes' largest is 30 N) |
 | TABLE_TIME | a table's time >= -3600 and <= 3600 s | as DURATION |
-| DRIVE_VALUE | a drive's angle, position or speed >= -10000 and <= 10000 rad, m, rad/s or m/s | as ANGLE (the golden set's largest is 72 rad) |
+| DRIVE_VALUE | a drive's angle, position or speed >= -10000 and <= 10000 rad, m, rad/s or m/s | as ANGLE (the test scenes' largest is 72 rad) |
 | DUTY | a duty >= -1 and <= 1 | the share of the supply the motor is given, signed: -1 to 1 by definition |
-| TORQUE | a torque > 0 and <= 1e6 N m | positive (the golden set: 0.13 to 0.29 N m) |
-| SPEED | a no-load speed > 0 and <= 1e5 rad/s | positive; 1e5 rad/s is a million rpm (the golden set: 65 rad/s) |
+| TORQUE | a torque > 0 and <= 1e6 N m | positive (the test scenes: 0.13 to 0.29 N m) |
+| SPEED | a no-load speed > 0 and <= 1e5 rad/s | positive; 1e5 rad/s is a million rpm (the test scenes: 65 rad/s) |
 | CURRENT | a current >= 0 and <= 10000 A | not negative |
-| FRACTION | a fraction > 0 and <= 1 | a share of the no-load speed (the golden set: 0.05) |
-| GUIDE | a guide's number >= -1000 and <= 1000 m, rad or a direction's component | as LENGTH; an angle span past 1000 rad is 160 turns, and every guide is sampled along its extent (the golden set's largest is 8.3 rad) |
+| FRACTION | a fraction > 0 and <= 1 | a share of the no-load speed (the test scenes: 0.05) |
+| GUIDE | a guide's number >= -1000 and <= 1000 m, rad or a direction's component | as LENGTH; an angle span past 1000 rad is 160 turns, and every guide is sampled along its extent (the test scenes' largest is 8.3 rad) |
 | SLACK | a slack >= 0 and <= 1000 m | a length of cord laid loose; negative is a pretension, which has its own field |
 | BEARING | a bearing radius >= 0 and <= 1000 m | zero (no bearing, the default) or the bearing's radius |
-| DUTY_CAP | a duty cap >= 0 and <= 1000 | the reader requires >= 0; the golden set's caps go to 143 (a cap over 1 never binds) |
-| DAMPING_RATE | a damping rate >= 0 and <= 1e6 1/s | not negative (the golden set: 0 to 1000) |
+| DUTY_CAP | a duty cap >= 0 and <= 1000 | the reader requires >= 0; the test scenes' caps go to 143 (a cap over 1 never binds) |
+| DAMPING_RATE | a damping rate >= 0 and <= 1e6 1/s | not negative (the test scenes: 0 to 1000) |
 | CHAIN | a chain's depth (the parents above a body) >= 0 and <= 16 | a maker's arm or linkage is a few links deep (a robot arm has six joints); every link adds a column to the velocity of each point on the bodies below it and a composition to their poses, and 16 keeps both short; a chain that goes round is refused by its own rule |
 
 ## Rules

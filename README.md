@@ -266,7 +266,7 @@ RUSTFLAGS="-C target-cpu=x86-64-v2" cargo build --release
 ```
 
 It computes the same equations: on a CPU with AVX2 and FMA its outputs
-are the v3 binary's to the bit (all 58 golden runs, rung V.8), each fused
+are the v3 binary's to the bit (all 58 reference runs), each fused
 multiply-add of the LU a call into the C library's `fma`, correctly
 rounded as the instruction is. It is slower - measured on the development
 machine (CPU time, least of three): r4's stroke 0.48 s (v3) against
@@ -275,8 +275,7 @@ that really lacks AVX2 and FMA, glibc's maths functions (`sin`, `exp`,
 ...) take their non-FMA variants, which round some last bits differently:
 two of the seven smoke runs then differ from the reference in their last
 bits, within the tolerances every other platform is held to (shown under
-qemu's Westmere model and with glibc's FMA variants switched off; GOAL.md,
-V.8).
+qemu's Westmere model and with glibc's FMA variants switched off).
 
 A debug build without `ui/dist` builds anyway (with a cargo warning) and
 serves a placeholder page; a release build refuses, naming
@@ -374,8 +373,8 @@ is missing.
 
 **Budgets** (`tests/budgets.toml`, `crates/involve/tests/budgets.rs`):
 valgrind's instruction count of `involve run` on r4's stroke and mk2's
-cycle (R.8's counts, more than 5 % over fails), the release binary's size
-(10 %), and the time from starting `involve serve` to the mk2 cycle's
+cycle (the counts in `tests/budgets.toml`, more than 5 % over fails),
+and the time from starting `involve serve` to the mk2 cycle's
 first frame chunk (0.2 s, the least of three). They need the release
 profile, the reference set and valgrind; CI runs them with the full tier.
 
@@ -427,12 +426,12 @@ targets - Linux x86-64 and arm64, macOS arm64, Windows x86-64 - on an
 `involve-v*` tag and publishes them with the examples, their checksums and
 the packed reference set.
 
-**Platforms** (rung V.8): `tools/platform-check.sh BINARY [RUNNER]` checks
+**Platforms**: `tools/platform-check.sh BINARY [RUNNER]` checks
 one platform's binary where it runs - `involve version`, a clean run (the
 binary alone with a smoke scene in an empty folder and an empty
 environment, then `--force` over its own files), and the smoke subset
-judged by RUST-GOAL.md's tolerances (`crates/involve/tests/platform.rs`;
-to the bit on x86-64 Linux). CI runs it on each of the four targets' own
+judged by the tolerances in `crates/involve/tests/platform.rs` (to the
+bit on x86-64 Linux). CI runs it on each of the four targets' own
 machines; here the arm64 binary runs under qemu
 (`tools/platform-check.sh involve-aarch64 qemu-aarch64`).
 `PLATFORM_CHECK_FULL=1` adds the 38 reference runs.
@@ -509,7 +508,8 @@ unless the check is enforced. A scene's
 `acknowledged` entries (`{"region": pattern, "reason": ...}`) are shell
 patterns on `class:region` (`cord_clearance:S_*/segment 0/Drum`): a
 finding one matches is NOTED, shown with the reason, and never refuses.
-GOAL.md's design record has each rule's threshold and its reason.
+`involve limits` prints each rule's thresholds (its `design` section),
+with what each is.
 
 ## Exit statuses and bugs
 

@@ -5,6 +5,10 @@ coloured by tension, a play / scrub timeline over the frames with the
 run's events on it, section cuts and per-body opacity, a tooltip with a
 cord's tension under the pointer. View only: runs are made by `involve run`.
 
+## Using the viewer
+
+### The window
+
 **The workbench shell** (rung M.1; `src/layout.ts`, `index.html`,
 `src/style.css`). The window is laid out as VS Code lays its own: a
 header across the top ("Involve" and the server's version); an activity
@@ -58,6 +62,8 @@ inside the VS Code editor the theme is the editor's (light or dark,
 passed in the address). Icons are drawn inline in `index.html`: nothing
 is fetched.
 
+### Files
+
 The file view (rung N.2, `src/tree.ts` builds the tree, `src/filetree.ts`
 draws it) is a tree of what the server serves: its
 roots at the top (each named by its folder, with as many parent folders
@@ -88,6 +94,8 @@ following links to folders (as Python's `os.walk` does, and v1's root
 confinement wants: every file it reads must lie under a root once links
 are resolved); link the runs' files, or name the folder with another
 `--root`.
+
+### The 3-D view
 
 **The view and the camera** (rung M.2; `src/eventmark.ts`,
 `src/ruler.ts`, `src/grid.ts`, `src/viewmemory.ts`, and `keys.ts`,
@@ -150,6 +158,8 @@ move nothing the camera sees (a drum widened to the run's take-offs,
 the section's range over the stroke) are made at once under a camera
 the user has moved.
 
+### Playback and export
+
 **Playback, comparison and export** (rung M.3; `src/compare.ts`,
 `src/export.ts`, and `playback.ts`, `plot.ts`, `events.ts`, `tree.ts`,
 `pick.ts`, `info.ts`, `section.ts`, `units.ts`, `tension.ts`, each pure;
@@ -200,6 +210,8 @@ one item that opens the run, the scenes its parts; a ruler's reading is
 kept inside the view; an address the server does not have is a page
 with a link back to the viewer (`PROTOCOL.md`).
 
+### Keys, pointer and touch
+
 **Keys and the camera** (rung N.6, the audit's findings, and M.1;
 `src/layout.ts`, `src/keys.ts`, `src/camera.ts`, `src/address.ts`). In
 a narrow column (a narrow window, or the sash at under 260 px) a body's
@@ -222,9 +234,7 @@ address bar) before the first again. Escape closes the column from
 anywhere on the page (the focus, if it was in the column, back to the
 view's icon), unless a control takes it first (the filter clears its
 words); since M.2, outside the column it first lets go a measure, the
-ruler and the chosen body (above). The tree scrolls to the open run by hand
-(`nearestScroll`), not by `scrollIntoView`, which in Chromium would
-move the Tab starting point there. The timeline's track is a slider in
+ruler and the chosen body (above). The timeline's track is a slider in
 the Tab order (after the plot's menu): focused, it takes those keys and Up and Down as well, and Page
 Up and Page Down go a tenth of the run (`pageStep`); its aria value is
 the frame.
@@ -285,6 +295,8 @@ you have orbited, panned or zoomed, nothing that loads, completes or
 reloads moves the model or the camera; a framing still owed then (the
 whole stroke came in after your orbit) is made by your next Reset view
 or standard view.
+
+### What is shown
 
 **What the page tells you** (rung N.6, the audit's F-1 to F-5;
 `src/readout.ts`, `src/plot.ts`, `src/camera.ts`, `src/info.ts`):
@@ -439,6 +451,8 @@ the default's reason: the slides' axis when every sliding body shares one
 settings stay through a change of frame or mesh detail; opening another
 run takes its own default axis.
 
+### Settings and themes
+
 **The title, themes, settings and motion** (rung N.7; `src/settings.ts`,
 `src/theme.ts`, `src/units.ts`, `src/motion.ts`). "Involve" at the top
 left with the server's version beside it (`/api/status`'s `involve`,
@@ -447,12 +461,9 @@ the open run's name. Two themes, each with its own palette for the page
 and the 3-D view (background, grid, edges, the tension ramp, the slack
 and the stored colours; `PALETTES`): the dark one is the viewer's
 colours as they were; the light one is chosen for white, its ramp
-darker toward the peak. `theme.test.ts` holds every pair of the
-palette's cord colours at least 20 apart in CIEDE2000, and
-`e2e/polish.spec.ts` measures the pixels drawn: a loaded, a slack and a
-stored cord and the background at least 10 apart, the legend's swatches
-20. The gear at the foot of the activity bar shows the settings, laid out
-as VS Code's settings editor lays a setting (its title and a reset, what
+darker toward the peak. The gear at the foot of the activity bar
+shows the settings, laid out as VS Code's settings editor lays a
+setting (its title and a reset, what
 it does, its menu; a bar at its left while it differs from its
 default): theme (System follows the
 system's choice; in the VS Code editor it is the editor's, passed in the
@@ -479,11 +490,17 @@ shows a progress bar under the status line. Under reduced motion (the
 system's choice or the setting) none of it moves; the simulation is
 never smoothed in either: a frame is shown as computed.
 
+## For the developer
+
 TypeScript, Vite and three.js (0.160.0), no framework. The server's API
 and the binary frame and mesh formats (`IVF1`, `IVM1`) are in
 `PROTOCOL.md`.
 
-## Build
+The tree scrolls to the open run by hand (`nearestScroll`), not by
+`scrollIntoView`, which in Chromium would move the Tab starting point
+there.
+
+### Build
 
 ```
 ../tools/build-app.sh        # npm ci && npm run build -> dist/
@@ -498,7 +515,7 @@ While working on the app, `npm run dev` serves it with hot reload and
 forwards `/api` to a running `involve serve` (port 8790, or
 `INVOLVE_UI_PORT`).
 
-## Test
+### Test
 
 ```
 npm test                     # vitest: the decoders, playback, the tension colours, the glyphs, the section, the file tree, the rope and its tube, the shell's views, the column's width and the activity bar's keys, keys, camera, address, clock, info words and retries, the read-out, the plot, the views and the triad, the walk-through's residue, detail counts and levels, event words, the plot's keys and the error hints, the pick between a cord and a body, the events list's height
@@ -727,3 +744,8 @@ carried by the forearm fixed in its frame and through the elbow's pivot;
 the pinned frame's ghost at frame 0's X; the moved chain's overload mark
 ending at Tip's tie as Tip's pose puts it. Screenshots in
 `../out/e2e/chain/`, at 1400 and 360 px.
+
+`theme.test.ts` holds every pair of the palette's cord colours at least
+20 apart in CIEDE2000, and `e2e/polish.spec.ts` measures the pixels
+drawn: a loaded, a slack and a stored cord and the background at least
+10 apart, the legend's swatches 20.

@@ -440,3 +440,43 @@ fn a_key_once_printed_is_never_renamed_or_dropped() {
     }
     println!("{} keys, none renamed or dropped", have.len());
 }
+
+/// Rung M.6 (the stranger's walk 1): the words `involve limits` prints for
+/// a maker are a maker's, not the developer's.  Its `why` fields said "the
+/// golden set's largest ..." and "V.2 found a position of 1e308 ...";
+/// they now say "the test scenes'" and what was found, and no string of
+/// the document names the golden set, GOAL.md or a rung (a capital letter,
+/// a dot and a digit: V.2, M.4b).
+#[test]
+fn the_document_speaks_the_makers_words() {
+    fn rung(s: &str) -> bool {
+        let b = s.as_bytes();
+        b.windows(3).enumerate().any(|(i, w)| {
+            w[0].is_ascii_uppercase()
+                && w[1] == b'.'
+                && w[2].is_ascii_digit()
+                && (i == 0 || !b[i - 1].is_ascii_alphanumeric())
+        })
+    }
+    fn walk(v: &Json, at: &str, out: &mut Vec<String>) {
+        match v {
+            Json::Object(kv) => kv
+                .iter()
+                .for_each(|(k, x)| walk(x, &format!("{at}.{k}"), out)),
+            Json::Array(xs) => xs
+                .iter()
+                .enumerate()
+                .for_each(|(i, x)| walk(x, &format!("{at}[{i}]"), out)),
+            Json::Str(s) if !at.ends_with(".source") => {
+                if s.contains("golden") || s.contains("GOAL") || rung(s) {
+                    out.push(format!("{at}: {s}"));
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    walk(&document(), "", &mut found);
+    assert!(found.is_empty(), "{}", found.join("\n"));
+    assert!(rung("V.2 found") && rung("(M.4b)") && !rung("1.2.0") && !rung("ABC.2"));
+}
