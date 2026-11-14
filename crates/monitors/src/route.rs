@@ -33,7 +33,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use involve_geom::consts::{
-    FOLD_MARGIN, ROUTE_CLEARANCE_RADII, ROUTE_REACH, STOP_PAST, TANGENT_TOL,
+    FOLD_MARGIN, ROUTE_CLEARANCE_RADII, ROUTE_DEPTH_RADII, ROUTE_REACH, STOP_PAST, TANGENT_TOL,
 };
 use involve_geom::mesh::MeshQuery;
 use involve_geom::num::{V3, add, dot, norm, np_round15, py_max, py_min, rowmat, scale, sub};
@@ -308,7 +308,7 @@ impl RouteMonitor {
     /// span leaving a hole starts in its own body's resin only as far as
     /// its node), and each interval left inside is sampled at half a cord
     /// radius for its depth: the distance to the nearest face, or "more
-    /// than 4 cord radii" (inf) where none is that near.
+    /// than `ROUTE_DEPTH_RADII` (4) cord radii" (inf) where none is that near.
     #[expect(
         clippy::float_cmp,
         reason = "the interval ends are the clamped 0 and 1 themselves, set and not computed"
@@ -425,8 +425,8 @@ impl RouteMonitor {
                     // max(2, int(math.ceil((f1 - f0) * L / (0.5 * r))) + 1); an
                     // interval longer than 2^31 cord radii (an infinite span
                     // after a step gone wrong, a cord of 1e-300 m) has no
-                    // count to sample at: it is reckoned inside by more than 4
-                    // radii, as a point with no face in reach is below
+                    // count to sample at: it is reckoned inside by more than
+                    // ROUTE_DEPTH_RADII radii, as a point with no face in reach is below
                     let Some(ns) = crate::guides::count((f1 - f0) * len / (0.5 * r), 2) else {
                         depth = py_max(depth, f64::INFINITY);
                         continue;
@@ -442,10 +442,10 @@ impl RouteMonitor {
                     let mut deepest = f64::NEG_INFINITY;
                     for &fk in &f {
                         let x = add(a[i], scale(fk, d));
-                        let sd = mq.nearest(x, 4.0 * r).sd;
+                        let sd = mq.nearest(x, ROUTE_DEPTH_RADII * r).sd;
                         // no face within the reach (or only a "big" one past it): deeper than
-                        // 4 cord radii, the threshold far exceeded
-                        let ok = sd.is_finite() && sd.abs() <= 4.0 * r;
+                        // ROUTE_DEPTH_RADII cord radii, the threshold far exceeded
+                        let ok = sd.is_finite() && sd.abs() <= ROUTE_DEPTH_RADII * r;
                         let v = if ok { -sd } else { f64::INFINITY };
                         deepest = np_max(deepest, v);
                     }

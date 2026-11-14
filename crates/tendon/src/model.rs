@@ -699,7 +699,7 @@ impl Model {
             if dot(
                 matvec(&bodies[ba].frame.r0, na),
                 matvec(&bodies[bb].frame.r0, nb),
-            ) > -0.999
+            ) > involve_geom::consts::STOP_OPPOSED
             {
                 return Err(Error::Scene(format!(
                     "stop {}.{}|{}.{}: the faces do not face each other (normals not opposed)",

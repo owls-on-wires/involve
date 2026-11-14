@@ -361,6 +361,13 @@ const SOLVER: &[Constant] = &[
         "crates/geom/src/consts.rs: ROUTE_CLEARANCE_RADII",
     ),
     c(
+        "route_depth_radii",
+        Value::Float(solver::ROUTE_DEPTH_RADII),
+        "cord radii",
+        "`route_through_body` measures a point's depth inside a body from the nearest face within this; with none that near the depth is written inf",
+        "crates/geom/src/consts.rs: ROUTE_DEPTH_RADII",
+    ),
+    c(
         "route_reach",
         Value::Float(solver::ROUTE_REACH),
         "m",
@@ -380,6 +387,13 @@ const SOLVER: &[Constant] = &[
         "m",
         "a stop's gap below minus this is `joint_past_stop`",
         "crates/geom/src/consts.rs: STOP_PAST",
+    ),
+    c(
+        "stop_opposed",
+        Value::Float(solver::STOP_OPPOSED),
+        "",
+        "the most the dot product of a stop's two face normals (in the world, at the scene's pose) may be; a stop whose faces are not that opposed is refused (65)",
+        "crates/geom/src/consts.rs: STOP_OPPOSED",
     ),
     c(
         "thrust_lag",
@@ -655,6 +669,13 @@ const START: &[Constant] = &[
         "",
         "the share of a guide's samples that must lie on its mesh (refused under it, `guides_on_mesh`)",
         "crates/monitors/src/check.rs: MIN_COVERAGE",
+    ),
+    c(
+        "guide_tolerance_deflections",
+        Value::Float(involve_monitors::check::TOLERANCE_DEFLECTIONS),
+        "deflections",
+        "a guide's sample is on its mesh within this many times the deflection derived from the mesh's facets (at least mesh_deflection); a guide whose nearest sample is farther than this many times mesh_deflection is refused (`guides_on_mesh`)",
+        "crates/monitors/src/check.rs: TOLERANCE_DEFLECTIONS",
     ),
     c(
         "guide_dense_most",

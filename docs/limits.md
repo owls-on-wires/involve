@@ -117,9 +117,11 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `tangent_max` | 200 |  | the tangent iteration's most passes |
 | `inside_eps` | 1e-12 |  | a neighbour within this fraction of a wrap's or drum's radius is taken on its circle |
 | `route_clearance_radii` | 1.0 | cord radii | a span's centre line deeper than this inside a body is `route_through_body` |
+| `route_depth_radii` | 4.0 | cord radii | `route_through_body` measures a point's depth inside a body from the nearest face within this; with none that near the depth is written inf |
 | `route_reach` | 0.002 | m | a span's start is classed inside or outside by its nearest face within this |
 | `fold_margin` | 0.017453292519943295 | rad | a via without a normal folds when its spans are within this of 180 deg (`route_fold`) |
 | `stop_past` | 1e-06 | m | a stop's gap below minus this is `joint_past_stop` |
+| `stop_opposed` | -0.999 |  | the most the dot product of a stop's two face normals (in the world, at the scene's pose) may be; a stop whose faces are not that opposed is refused (65) |
 | `thrust_lag` | 1 | steps | a hinge thrust bearing's normal force is the axial pull this many steps before |
 | `gap_hold` | 1e-12 | m | a closed stop's gap within this of zero is held through the step |
 | `singular_pivot` | 1e-13 |  | an LU pivot under this fraction of the largest marks the step's Jacobian singular |
@@ -132,6 +134,7 @@ The start checks (involve check, and involve run before its first step).  Each k
 | Key | Value | Unit | What |
 |---|---|---|---|
 | `guide_coverage_least` | 0.75 |  | the share of a guide's samples that must lie on its mesh (refused under it, `guides_on_mesh`) |
+| `guide_tolerance_deflections` | 2.0 | deflections | a guide's sample is on its mesh within this many times the deflection derived from the mesh's facets (at least mesh_deflection); a guide whose nearest sample is farther than this many times mesh_deflection is refused (`guides_on_mesh`) |
 | `guide_dense_most` | 4194304 | samples | the most samples a guide is resampled at densely; past it, judged at its first step with a `guide_not_resampled` warning |
 | `samples_most` | 4294967296 | samples | the most samples along one direction of a guide, a route check's interval or a cable (a count past it is refused by name) |
 

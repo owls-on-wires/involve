@@ -43,6 +43,14 @@ pub const INSIDE_EPS: f64 = 1e-12;
 /// its surface.
 pub const ROUTE_CLEARANCE_RADII: f64 = 1.0;
 
+/// Cord radii: `route_through_body` measures a sampled point's depth from
+/// the nearest face of the mesh within this many cord radii of it; a point
+/// with no face that near is deeper than the check measures, and its depth
+/// is written `inf`.  The literal the route monitor had since rung R.5,
+/// named for `involve limits` (GOAL.md v1.3, rung D.3: `docs/model.md`
+/// quotes it); the same value, so no run's bytes move.
+pub const ROUTE_DEPTH_RADII: f64 = 4.0;
+
 /// m: a span's start is classed inside / outside by its nearest face
 /// within this (a ray through the whole mesh only past it: 1 s a point on a
 /// 0.3 M face mesh).
@@ -55,6 +63,14 @@ pub const FOLD_MARGIN: f64 = 1.0 * std::f64::consts::PI / 180.0;
 /// m: a stop's gap below -this is `joint_past_stop` (the step's resolution
 /// is ~1e-9).
 pub const STOP_PAST: f64 = 1e-6;
+
+/// The most the dot product of a stop's two face normals may be, each in
+/// the world at the scene's pose: the faces must face each other, their
+/// normals opposed to within about 2.6 deg (acos(0.999)), or the stop is
+/// refused when the model is built.  The literal the model had since rung
+/// R.3, named for `involve limits` (GOAL.md v1.3, rung D.3); the same
+/// value, so no run's bytes move.
+pub const STOP_OPPOSED: f64 = -0.999;
 
 /// Steps: a hinge thrust bearing's normal force (rung 5.2) is the axial
 /// pull of the last committed step, not the step's own.  Why: it depends on

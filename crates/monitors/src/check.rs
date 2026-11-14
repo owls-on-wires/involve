@@ -683,6 +683,16 @@ fn facet_deflection(
 /// recorded there; a scene cannot lower it.
 pub const MIN_COVERAGE: f64 = 0.75;
 
+/// How near a guide's sample must lie to the mesh to be on it, in
+/// deflections: within this many times the deflection derived from the
+/// mesh's facets around the guide (at least the scene's declared
+/// `mesh_deflection`), and the guide touches its mesh when its nearest
+/// sample is within this many declared deflections ([`guide_verdicts`]
+/// states the rule and its reason).  The literal of rung V.F, named for
+/// `involve limits` (GOAL.md v1.3, rung D.3: `docs/model.md` quotes it);
+/// the same value, so no verdict moves.
+pub const TOLERANCE_DEFLECTIONS: f64 = 2.0;
+
 /// One guide judged against its body's mesh at one sampling.
 #[derive(Clone, Debug)]
 struct Judgement {
@@ -759,7 +769,7 @@ fn judge(
     hit.dedup();
     let facets = facet_deflection(mq, vf, &hit, &guide_circles(g), g.ax);
     let deflection = py_max(facets, declared);
-    let tol = 2.0 * deflection;
+    let tol = TOLERANCE_DEFLECTIONS * deflection;
     let wrong = n
         .iter()
         .enumerate()
@@ -1113,7 +1123,7 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
             };
             let mut j = judge(&mq, &vf, &cg, sp, declared, declared).map_err(err)?;
             let mut not_resampled = None;
-            if j.least() > 2.0 * declared
+            if j.least() > TOLERANCE_DEFLECTIONS * declared
                 && j.deflection > declared
                 && curvature_radius(&cg).is_finite()
             {
@@ -1133,7 +1143,7 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
                 }
             }
             let n = j.x.len();
-            let tol = 2.0 * j.deflection;
+            let tol = TOLERANCE_DEFLECTIONS * j.deflection;
             let least = j.least();
             let on: Vec<bool> = j.off.iter().map(|&o| o <= tol).collect();
             let inside: Vec<bool> = j.sd.iter().map(|&d| d < -tol).collect();
@@ -1149,7 +1159,7 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
                 }
             }
             let worst = j.off.get(k).copied().unwrap_or(0.0);
-            let touches = least <= 2.0 * declared;
+            let touches = least <= TOLERANCE_DEFLECTIONS * declared;
             let covered = samples_on as f64 >= MIN_COVERAGE * n as f64;
             let any_wrong = j.wrong.iter().any(|&w| w);
             let on_mesh = n == 0 || (touches && covered && samples_inside == 0 && !any_wrong);
