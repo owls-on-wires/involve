@@ -195,6 +195,37 @@ export function rate(i: number, n: number, at: (k: number) => number | null, tim
   return null;
 }
 
+/** A joint's speed at frame `i` of `n` (rung M.6): `rate`'s difference of
+ *  the frames, but at the run's first and last frames, where only one
+ *  neighbour exists and the one-sided difference lags half a frame (the
+ *  stranger's walk 1: the counterweight's car, released from rest, read
+ *  -5.3018 mm/s at frame 0), the solver's own rate when the run's
+ *  tendon.npz gave it (`solver(k)`: tendon.npz `v`, SI, or null).  Inside
+ *  the run the central difference stands: it is the frames' own, and
+ *  agrees with the solver's to the frames' precision (features.spec F-1). */
+export function speedAt(
+  i: number,
+  n: number,
+  at: (k: number) => number | null,
+  time: (k: number) => number,
+  solver: (k: number) => number | null,
+): number | null {
+  if (i === 0 || i === n - 1) {
+    const v = solver(i);
+    if (v !== null && Number.isFinite(v)) return v;
+  }
+  return rate(i, n, at, time);
+}
+
+/** The solver's rate of the joint of body `name` at a frame, from its
+ *  joints (`FrameJoints.rate`), or null. */
+export function solverRate(name: string, meta: JointsMeta | null, fj: FrameJoints | undefined): number | null {
+  if (!meta || !fj?.rate) return null;
+  const k = meta.dofs.findIndex((d) => d.body === name);
+  const v = k < 0 ? undefined : fj.rate[k];
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
 /** The spacing of float32 numbers at magnitude `m` (one unit in the last
  *  place): the frames' positions and angles come as float32 (decode.ts),
  *  so a coordinate read from one is known to about this much. */
@@ -258,6 +289,9 @@ export interface JointsMeta {
 export interface FrameJoints {
   drive: number[];
   force: number[];
+  /** Each moving body's rate (SI: m/s, rad/s; `&rates=1`, rung M.6), when
+   *  the server sent it. */
+  rate?: number[];
 }
 
 /** The `joints` of an `/api/turns?joints=1` answer: the meta, and each
@@ -270,7 +304,7 @@ export function parseJoints(j: unknown): { meta: JointsMeta; frames: FrameJoints
   const count = o.count;
   const str = (v: unknown): string => (typeof v === "string" ? v : "");
   const num = (v: unknown): number => (typeof v === "number" ? v : NaN);
-  const dofs = jo.dofs as { body?: unknown; driven?: unknown; drive?: unknown }[];
+  const dofs = jo.dofs as { body?: unknown; driven?: unknown; drive?: unknown; rate?: unknown }[];
   const stops = jo.stops as { name?: unknown; body_a?: unknown; body_b?: unknown; force?: unknown }[];
   const meta: JointsMeta = {
     dofs: dofs.map((d) => ({ body: str(d.body), driven: d.driven === true })),
@@ -279,7 +313,9 @@ export function parseJoints(j: unknown): { meta: JointsMeta; frames: FrameJoints
   const col = (v: unknown, f: number): number => (Array.isArray(v) ? num(v[f]) : NaN);
   const frames: FrameJoints[] = [];
   for (let f = 0; f < count; f++) {
-    frames.push({ drive: dofs.map((d) => col(d.drive, f)), force: stops.map((s) => col(s.force, f)) });
+    const fj: FrameJoints = { drive: dofs.map((d) => col(d.drive, f)), force: stops.map((s) => col(s.force, f)) };
+    if (dofs.length > 0 && dofs.every((d) => Array.isArray(d.rate))) fj.rate = dofs.map((d) => col(d.rate, f));
+    frames.push(fj);
   }
   return { meta, frames };
 }

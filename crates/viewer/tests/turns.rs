@@ -546,6 +546,68 @@ fn joints_are_the_files_columns() {
     );
 }
 
+/// `&rates=1` (rung M.6, the stranger's walk 1: frame 0's speed was the
+/// one-sided difference) adds to each of `joints.dofs` its `rate`, the
+/// file's `v` column number for number; the rest of the answer is the
+/// joints answer value for value, `rates=0` (and `rates=1` without
+/// `joints`) the answer without it byte for byte, and a `rates` that is not
+/// a whole number is refused by name.
+#[test]
+fn rates_are_the_files_v() {
+    let app = App::new(&[smoke_t1()], None);
+    let mut seen = 0;
+    for id in run_ids(&app) {
+        let folder = smoke_t1().join(id.split('/').nth(1).unwrap());
+        let q = format!("run={}&start=1&count=7&joints=1", enc(&id));
+        let joints = app.handle("GET", "/api/turns", &q);
+        assert_eq!(joints.status, 200, "{id}");
+        let zero = app.handle("GET", "/api/turns", &format!("{q}&rates=0"));
+        assert_eq!(zero.body, joints.body, "{id}: rates=0 is the joints answer");
+        let plain_q = format!("run={}&start=1&count=7", enc(&id));
+        let plain = app.handle("GET", "/api/turns", &plain_q);
+        let alone = app.handle("GET", "/api/turns", &format!("{plain_q}&rates=1"));
+        assert_eq!(
+            alone.body, plain.body,
+            "{id}: rates without joints adds nothing"
+        );
+        let with = get(&app, "/api/turns", &format!("{q}&rates=1"));
+        // without the rates, the joints answer
+        let mut strip = with.clone();
+        if let Json::Object(items) = &mut strip
+            && let Some((_, Json::Object(j))) = items.iter_mut().find(|(k, _)| k == "joints")
+            && let Some((_, Json::Array(dofs))) = j.iter_mut().find(|(k, _)| k == "dofs")
+        {
+            for d in dofs {
+                if let Json::Object(kv) = d {
+                    kv.retain(|(k, _)| k != "rate");
+                }
+            }
+        }
+        assert_eq!(
+            strip,
+            loads(std::str::from_utf8(&joints.body).unwrap()).unwrap(),
+            "{id}"
+        );
+        let got = with.get("count").and_then(Json::as_f64).unwrap() as usize;
+        let (v, vsh) = npz_f64(&folder.join("tendon.npz"), "v");
+        for (k, d) in arr(with.get("joints").unwrap().get("dofs").unwrap())
+            .iter()
+            .enumerate()
+        {
+            let r = arr(d.get("rate").unwrap());
+            assert_eq!(r.len(), got, "{id}");
+            for (i, x) in r.iter().enumerate() {
+                assert_eq!(x.as_f64().unwrap(), v[(1 + i) * vsh[1] + k], "{id} {k} {i}");
+            }
+            seen += 1;
+        }
+        let (st, body) = answer(&app, "/api/turns", &format!("{q}&rates=x"));
+        assert_eq!(st, 422, "{id}: {body}");
+        assert!(body.contains("rates"), "{id}: {body}");
+    }
+    assert!(seen >= 8, "{seen}");
+}
+
 #[test]
 fn joints_above_zero_is_one() {
     // `joints` is read as `bends` is (PROTOCOL.md): a whole number, any

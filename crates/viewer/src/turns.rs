@@ -463,8 +463,11 @@ impl Joints {
     /// `/api/turns?joints=1`'s `joints` for frames `start .. start + count`
     /// (clamped to the run): `{dofs: [{body, driven, drive}], stops: [{name,
     /// body_a, body_b, force}]}`, `drive` and `force` a value a frame.
+    /// With `rates` (`&rates=1`, rung M.6) each of `dofs` also has `rate`,
+    /// its joint's rate a frame ([`Rates`]); without, the answer is N.6's,
+    /// byte for byte.
     #[must_use]
-    pub fn json(&self, start: usize, count: usize) -> Json {
+    pub fn json(&self, start: usize, count: usize, rates: Option<&Rates>) -> Json {
         let end = start.saturating_add(count).min(self.frames);
         let start = start.min(end);
         let num = |x: f64| {
@@ -474,9 +477,15 @@ impl Joints {
                 Json::Null
             }
         };
-        // column `k` of a frames x `w` array over the frames answered
+        // column `k` of a frames x `w` array over the frames answered (a
+        // value past the array, which a rates array read from a file other
+        // than the joints' could be, is null rather than a panic)
         let column = |v: &[f64], w: usize, k: usize| {
-            Json::Array((start..end).map(|f| num(v[f * w + k])).collect())
+            Json::Array(
+                (start..end)
+                    .map(|f| num(v.get(f * w + k).copied().unwrap_or(f64::NAN)))
+                    .collect(),
+            )
         };
         let (nq, ns) = (self.dofs.len(), self.stops.len());
         let dofs = self
@@ -484,11 +493,15 @@ impl Joints {
             .iter()
             .enumerate()
             .map(|(k, (name, driven))| {
-                Json::Object(vec![
+                let mut o = vec![
                     ("body".into(), Json::Str(name.clone())),
                     ("driven".into(), Json::Bool(*driven)),
                     ("drive".into(), column(&self.drive, nq, k)),
-                ])
+                ];
+                if let Some(r) = rates {
+                    o.push(("rate".into(), column(&r.v, nq, k)));
+                }
+                Json::Object(o)
             })
             .collect();
         let stops = self
@@ -508,5 +521,87 @@ impl Joints {
             ("dofs".into(), Json::Array(dofs)),
             ("stops".into(), Json::Array(stops)),
         ])
+    }
+}
+
+/// Each moving joint's rate, frame by frame, from a run's `tendon.npz`
+/// (`v`, frames x `meta.dofs`: m/s on a slide, rad/s on a hinge, relative
+/// to its parent for a body with one, as `q` is; `docs/outputs.md`) - what
+/// `/api/turns?joints=1&rates=1` adds to each of `joints.dofs` (rung M.6).
+///
+/// **Why.**  The app works a joint's speed out from the frames, by the
+/// difference of a frame's neighbours; at the run's first and last frames
+/// there is one neighbour only, and the one-sided difference lags half a
+/// frame: the stranger's walk 1 read `speed: -5.3018 mm/s` at frame 0 for
+/// the counterweight's car, released from rest.  The solver writes the
+/// rate itself, and the app takes it there.  Nothing is added to any file.
+///
+/// **What is checked.**  As [`Joints::read`]: `meta.dofs` must be the
+/// scene's moving bodies in order, `v`'s shape frames x dofs from its
+/// header before its data is read, and the array within
+/// [`crate::config::VIEW_FIELDS_MAX`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rates {
+    /// The number of frames.
+    pub frames: usize,
+    /// The bodies with a joint (`meta.dofs`).
+    pub dofs: Vec<String>,
+    /// Each one's rate (m/s or rad/s), frames x dofs.
+    pub v: Vec<f64>,
+}
+
+impl Rates {
+    /// Reads the joints' rates of a run of `scene` from its `tendon.npz`,
+    /// which must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.dofs` is not the scene's moving bodies.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<Rates, TurnsError> {
+        let (mut z, meta) = open(src, label)?;
+        let path = label;
+        let dofs = names(&meta, path, "dofs")?;
+        let want: Vec<&str> = scene
+            .bodies
+            .iter()
+            .filter(|b| b.kind.name() != "fixed")
+            .map(|b| b.name.as_str())
+            .collect();
+        if dofs != want {
+            return Err(refuse(
+                path,
+                format!(
+                    "meta.dofs is not the scene's moving bodies ({} bodies against the scene's {})",
+                    dofs.len(),
+                    want.len()
+                ),
+            ));
+        }
+        let nq = dofs.len();
+        let bytes = (frames as u64).saturating_mul(nq as u64).saturating_mul(8);
+        if bytes > crate::config::VIEW_FIELDS_MAX {
+            return Err(refuse(
+                path,
+                format!(
+                    "{frames} frames of {nq} joints' rates take {bytes} bytes, more than the \
+                     viewer's {}",
+                    crate::config::VIEW_FIELDS_MAX
+                ),
+            ));
+        }
+        array_f64(&mut z, path, "t", &[frames])?;
+        let v = array_f64(&mut z, path, "v", &[frames, nq])?;
+        Ok(Rates { frames, dofs, v })
+    }
+
+    /// The numbers one frame takes in an answer.
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        self.dofs.len()
     }
 }

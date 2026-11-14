@@ -64,7 +64,7 @@ use crate::meshes::{
 use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
-use crate::turns::{Joints, TENDON, Turns, TurnsError};
+use crate::turns::{Joints, Rates, TENDON, Turns, TurnsError};
 
 /// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
 /// (the app reads them from the summary).  Fixed parts recede (grey), the
@@ -220,6 +220,16 @@ impl<K: PartialEq, V: Clone> Lru<K, V> {
 
 type FileKey = (PathBuf, u64, i128);
 
+/// What `/api/turns` joins to the turns (rung N.6's `joints`, rung M.6's
+/// `rates`), named so a call site says which is which.
+#[derive(Clone, Copy, Debug)]
+struct Joined {
+    /// `&joints=1`: each moving body's drive and each stop's force.
+    joints: bool,
+    /// `&rates=1` (with `joints`): each moving body's rate.
+    rates: bool,
+}
+
 /// The server's state: the roots, the run index, the loaded trajectories,
 /// scenes and containers, the mesh cache, and the bounds it answers within.
 pub struct App {
@@ -229,6 +239,7 @@ pub struct App {
     views: Mutex<Lru<FileKey, Arc<TrajectoryView>>>,
     turns: Mutex<Lru<FileKey, Arc<Turns>>>,
     joints: Mutex<Lru<FileKey, Arc<Joints>>>,
+    rates: Mutex<Lru<FileKey, Arc<Rates>>>,
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
     containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
@@ -478,6 +489,10 @@ impl App {
                 items: Vec::new(),
                 cap: VIEWS_KEPT,
             }),
+            rates: Mutex::new(Lru {
+                items: Vec::new(),
+                cap: VIEWS_KEPT,
+            }),
             scenes: Mutex::new(Lru {
                 items: Vec::new(),
                 cap: SCENES_KEPT,
@@ -555,13 +570,22 @@ impl App {
             }),
             "/api/turns" => self.with_run(
                 &q,
-                &[("start", Some(0)), ("count", None), ("joints", Some(0))],
+                &[
+                    ("start", Some(0)),
+                    ("count", None),
+                    ("joints", Some(0)),
+                    ("rates", Some(0)),
+                ],
                 |s, run, ints| {
+                    let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
                     s.turns(
                         &run,
                         ints[0].as_ref().map_or(0, as_count),
                         ints[1].as_ref().map(as_count),
-                        ints[2].as_ref().is_some_and(|v| as_count(v) > 0),
+                        Joined {
+                            joints: on(2),
+                            rates: on(3),
+                        },
                     )
                 },
             ),
@@ -1552,7 +1576,13 @@ impl App {
     /// frames an answer may carry are then counted with those values too,
     /// so it stays within [`TURNS_VALUES_MAX`]; without it the answer is
     /// N.3's, byte for byte.
-    fn turns(&self, r: &Run, start: usize, count: Option<usize>, joints: bool) -> R<Reply> {
+    ///
+    /// `rates` (rung M.6, `&rates=1`, read only with `joints`) adds to each
+    /// of `joints.dofs` its `rate` over the same frames ([`Rates`]), counted
+    /// in the frames' values as well; without it the answer is N.6's, byte
+    /// for byte.
+    fn turns(&self, r: &Run, start: usize, count: Option<usize>, with: Joined) -> R<Reply> {
+        let Joined { joints, rates } = with;
         let v = self.view_of(r)?;
         let frames = v.len();
         if start >= frames {
@@ -1581,13 +1611,22 @@ impl App {
         } else {
             None
         };
+        let v = if joints && rates {
+            Some(self.tendon_cached(r, &self.rates, |src, label| {
+                Rates::read(src, label, &sc, frames)
+            })?)
+        } else {
+            None
+        };
         on_time(&r.id)?;
-        let per = t.per_frame() + j.as_ref().map_or(0, |j| j.per_frame());
+        let per = t.per_frame()
+            + j.as_ref().map_or(0, |j| j.per_frame())
+            + v.as_ref().map_or(0, |v| v.per_frame());
         let cap = (TURNS_VALUES_MAX / per.max(1)).max(1);
         let count = count.unwrap_or(cap).min(cap);
         let mut body = t.json(start, count);
         if let (Some(j), Json::Object(items)) = (&j, &mut body) {
-            items.push(("joints".into(), j.json(start, count)));
+            items.push(("joints".into(), j.json(start, count, v.as_deref())));
         }
         Ok(Reply::json(200, &body))
     }

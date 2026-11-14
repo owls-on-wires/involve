@@ -23,7 +23,7 @@
 // Frames not loaded yet are gaps in the line, never zeros: the strip fills
 // in as the chunks arrive.
 
-import { bodyCoordinate, coordinateUnit, fmtDrive, fmtNumber, hasJoint, isLinear, rate, shownCoordinate, type JointBody, type JointsMeta, type V3 } from "./readout";
+import { bodyCoordinate, coordinateUnit, fmtDrive, fmtNumber, hasJoint, isLinear, shownCoordinate, solverRate, speedAt, type JointBody, type JointsMeta, type V3 } from "./readout";
 import { formatNewtons } from "./tension";
 import { forceUnitName, type Units } from "./units";
 
@@ -112,7 +112,7 @@ export interface PlotFrame {
   Q?: ArrayLike<number>;
   angle: ArrayLike<number>;
   cables: { tension: ArrayLike<number> }[];
-  joints?: { drive: number[]; force: number[] };
+  joints?: { drive: number[]; force: number[]; rate?: number[] };
 }
 
 /** The value of `q` at frame `i` (in the units shown), or null when the
@@ -125,6 +125,7 @@ export function valueAt(
   frame: (k: number) => PlotFrame | undefined,
   time: (k: number) => number,
   bodies: JointBody[],
+  meta: JointsMeta | null = null,
 ): number | null {
   const f = frame(i);
   switch (q.kind) {
@@ -144,7 +145,9 @@ export function valueAt(
         if (!g) return null;
         return bodyCoordinate(bodies, q.body, g);
       };
-      const v = q.kind === "coordinate" ? at(i) : rate(i, n, at, time);
+      // a speed at the run's ends is the solver's rate where the run gave
+      // it (readout.ts, speedAt; rung M.6), as the read-out's is
+      const v = q.kind === "coordinate" ? at(i) : speedAt(i, n, at, time, (k) => solverRate(b.name, meta, frame(k)?.joints));
       return v === null ? null : shownCoordinate(b.kind, v);
     }
     case "drive": {
@@ -165,9 +168,10 @@ export function series(
   frame: (k: number) => PlotFrame | undefined,
   time: (k: number) => number,
   bodies: JointBody[],
+  meta: JointsMeta | null = null,
 ): Float64Array {
   const out = new Float64Array(n);
-  for (let i = 0; i < n; i++) out[i] = valueAt(q, i, n, frame, time, bodies) ?? NaN;
+  for (let i = 0; i < n; i++) out[i] = valueAt(q, i, n, frame, time, bodies, meta) ?? NaN;
   return out;
 }
 

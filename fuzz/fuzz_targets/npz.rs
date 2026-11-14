@@ -14,7 +14,7 @@ use involve_scene::Scene;
 
 use involve_viewer::npz::{Npz, Shared};
 use involve_viewer::traj::TrajectoryView;
-use involve_viewer::turns::{Joints, Src, Turns};
+use involve_viewer::turns::{Joints, Rates, Src, Turns};
 
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     let bytes = Arc::new(data.to_vec());
@@ -40,9 +40,15 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
             let _ = t.json(0, 8);
             let _ = t.json(frames.saturating_sub(1), usize::MAX);
         }
+        // the joints' rates (rung M.6), joined to the joints as the server joins them
+        let rates = Rates::read(Src::Bytes(bytes.clone()), Path::new("fuzz.npz"), sc, frames).ok();
+        if let Some(r) = &rates {
+            let _ = r.per_frame();
+        }
         if let Ok(j) = Joints::read(Src::Bytes(bytes.clone()), Path::new("fuzz.npz"), sc, frames) {
-            let _ = j.json(0, 8);
-            let _ = j.json(frames.saturating_sub(1), usize::MAX);
+            let _ = j.json(0, 8, None);
+            let _ = j.json(frames.saturating_sub(1), usize::MAX, None);
+            let _ = j.json(0, usize::MAX, rates.as_ref());
             let _ = j.per_frame();
         }
     }

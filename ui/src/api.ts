@@ -197,7 +197,8 @@ export async function getNodes(id: string, bends = false): Promise<NodesAnswer> 
  *  `joints` (rung N.6) adds each moving body's drive and each stop's
  *  force over the same frames. */
 export function turnsUrl(id: string, start: number, count: number, joints = false): string {
-  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1" : ""}`;
+  // the joints with their rates (rung M.6: the speed at the run's ends)
+  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}`;
 }
 
 export async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {

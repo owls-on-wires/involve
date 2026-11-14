@@ -242,15 +242,22 @@ test("F-1: a chosen body's travel or angle, speed, drive and stop forces are the
           } else {
             const e = expected(traj, body, i, f);
             expect(Math.abs(r.coordinate - e.coord), `${id} ${body.name} f${f} coordinate ${r.coordinate} vs ${e.coord}`).toBeLessThanOrEqual(e.coordTol);
-            expect(Math.abs(r.speed - e.speed), `${id} ${body.name} f${f} speed ${r.speed} vs ${e.speed}`).toBeLessThanOrEqual(e.speedTol);
+            // the run's first and last frames read the solver's own rate
+            // (tendon.npz v; rung M.6, the stranger's walk 1: frame 0's
+            // one-sided difference read -5.3 mm/s for a car at rest), to
+            // the float; inside, the frames' central difference as before
+            const vEnd = column(tendon!, "v", "dofs", body.name)[f]! * (body.kind === "slide" ? 1000 : 180 / Math.PI);
+            if (f === 0 || f === n - 1) expect(Math.abs(r.speed - vEnd), `${id} ${body.name} f${f} speed ${r.speed} vs v ${vEnd}`).toBeLessThanOrEqual(1e-12 * Math.max(Math.abs(vEnd), 1));
+            else expect(Math.abs(r.speed - e.speed), `${id} ${body.name} f${f} speed ${r.speed} vs ${e.speed}`).toBeLessThanOrEqual(e.speedTol);
             // and the solver's own coordinate (tendon.npz q, from frame 0 for a slide)
             const q = column(tendon!, "q", "dofs", body.name);
             const want = body.kind === "slide" ? (q[f]! - q[0]!) * 1000 : (q[f]! * 180) / Math.PI;
             expect(Math.abs(r.coordinate - want), `${id} ${body.name} q`).toBeLessThanOrEqual(e.coordTol + 1e-9);
             // the speed by difference against the solver's rate (reported)
             const v = column(tendon!, "v", "dofs", body.name)[f]! * (body.kind === "slide" ? 1000 : 180 / Math.PI);
-            // frames 0 and n - 1 take a one-sided difference: half a step's
-            // lag, large where the run starts from rest; reported apart
+            // frames 0 and n - 1 took a one-sided difference until rung M.6
+            // (half a step's lag, large where the run starts from rest); they
+            // read v now, and are still reported apart
             const dv = Math.abs(r.speed - v) / Math.max(Math.abs(v), 1);
             const inner = f > 0 && f < n - 1;
             if (inner && dv > worstV) worst = `${id} ${body.name} frame ${f}: ${r.speed} vs ${v}`;

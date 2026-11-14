@@ -8,6 +8,9 @@
 //    holds the whole words (cut after the numbers by design).
 // 8. Served a folder, the card read "relay/relay": the folder is said once,
 //    the whole path its tooltip.
+// 10. The counterweight's car, released from rest, read "speed: -5.3018
+//    mm/s" at frame 0, in the read-out and the CSV: the one-sided
+//    difference.  The run's first and last frames read tendon.npz's v.
 // 11. A mistyped run address said the run "was moved or deleted" and the
 //    column stayed on View: it says "no run named ..." and opens Files.
 //
@@ -218,6 +221,50 @@ test("11: a mistyped run address names the run and opens Files", async ({ browse
       await q.close();
     }
     expect(p.errors.filter((e) => !e.includes("404"))).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("10: a body released from rest reads speed 0 at frame 0, in the read-out, the plot and the CSV", async ({ browser }) => {
+  const p = await Page.make(browser, { acceptDownloads: true });
+  try {
+    await p.open("counterweight", 0);
+    const names = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+    const car = names.indexOf("Car");
+    expect(car).toBeGreaterThanOrEqual(0);
+    await p.ev(`window.__involve.select(${car})`);
+    await p.page.waitForFunction("window.__involve.jointsMeta() !== null");
+    const r = (await p.ev<any>("window.__involve.readout()")).value;
+    console.log(`10: frame 0: ${r.lines.join(" | ")}`);
+    expect(Math.abs(r.speed)).toBe(0);
+    expect(r.lines).toContain("speed: 0 mm/s");
+    // the next frame still the frames' own difference, moving
+    await p.ev("window.__involve.seek(1)");
+    await p.page.waitForFunction("window.__involve.state().frame === 1");
+    await p.frames();
+    const r1 = (await p.ev<any>("window.__involve.readout()")).value;
+    expect(Math.abs(r1.speed)).toBeGreaterThan(1);
+    await p.ev("window.__involve.seek(0)");
+    await p.page.waitForFunction("window.__involve.state().frame === 0");
+    await p.frames();
+    // the plot of the car's speed and the CSV of it start at 0
+    const key = await p.ev<string>(`[...document.querySelector('#plotQuantity').options].map((o) => o.value).find((v) => v === "speed:${car}")`);
+    expect(key).toBe(`speed:${car}`);
+    await p.page.selectOption("#plotQuantity", key);
+    await p.page.waitForTimeout(300);
+    await showView(p.page, "controls");
+    await p.page.click("#exportToggle");
+    await p.page.waitForFunction("!document.getElementById('exportBox').hidden");
+    await p.page.selectOption("#tableWhat", { index: 0 });
+    const [dl] = await Promise.all([p.page.waitForEvent("download"), p.page.click("#saveTable")]);
+    const csv = fs.readFileSync((await dl.path())!, "utf8").trim().split(/\r?\n/);
+    console.log(`10: CSV ${csv[0]} / ${csv[1]} / ${csv[2]}`);
+    expect(csv[0]).toMatch(/^t \(s\),frame,Car: speed \(mm\/s\)/);
+    expect(Math.abs(Number(csv[1]!.split(",")[2]))).toBe(0);
+    expect(Math.abs(Number(csv[2]!.split(",")[2]))).toBeGreaterThan(1);
+    await p.shot("item10_car_frame0");
+    expect(p.errors).toEqual([]);
   } finally {
     await p.close();
   }

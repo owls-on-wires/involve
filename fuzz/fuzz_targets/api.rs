@@ -46,7 +46,7 @@ const PATHS: &[&str] = &[
     "/index.html",
 ];
 const KEYS: &[&str] = &[
-    "run", "start", "count", "body", "faces", "bends", "joints", "cords", "chain", "x",
+    "run", "start", "count", "body", "faces", "bends", "joints", "rates", "cords", "chain", "x",
 ];
 const ODD: &[&str] = &[
     "99999999999999999999",

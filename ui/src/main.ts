@@ -38,7 +38,7 @@ import { planGlyphs } from "./glyphs";
 import { NO_LOAD_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
 import { canCarry, clampOffset, defaultReference, describe, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
-import { axisSum, bodyCoordinate, bodyForces, coordinateMagnitude, forcesWhy, kindWords, rate, rateFloor, readout, type JointBody, type Readout, type ReadoutScales } from "./readout";
+import { axisSum, bodyCoordinate, bodyForces, coordinateMagnitude, forcesWhy, kindWords, rateFloor, readout, solverRate, speedAt, type JointBody, type Readout, type ReadoutScales } from "./readout";
 import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type Quantity, type RunScale } from "./plot";
 import { Viewer } from "./viewer";
 
@@ -361,7 +361,9 @@ function currentReadout(frame = S.frame): Readout | null {
   };
   const ax = S.axis;
   const coord = ax ? at(frame) : null;
-  const speed = ax ? rate(frame, ax.frames, at, (k) => ax.time(k)) : null;
+  // the solver's rate at the run's two ends (readout.ts, speedAt; rung M.6)
+  const solver = (k: number): number | null => solverRate(b.name, st?.jointsMeta ?? null, st?.frames[k]?.joints);
+  const speed = ax ? speedAt(frame, ax.frames, at, (k) => ax.time(k), solver) : null;
   // the largest magnitude a frame's coordinate is worked from (float32):
   // what the speed can be told from rest by (readout.ts, rateFloor)
   const mag = (k: number): number | null => {
@@ -1423,7 +1425,7 @@ function plotValues(): { values: Float64Array; shown: Float64Array; range: [numb
   if (!q || !ax || !st) return null;
   const key = seriesKey(S.generation, q, st.loaded, units());
   if (plotCache?.key !== key) {
-    const values = series(q, ax.frames, (k) => st.frames[k], (k) => ax.time(k), jointBodies());
+    const values = series(q, ax.frames, (k) => st.frames[k], (k) => ax.time(k), jointBodies(), st.jointsMeta);
     // the solver's residue reads 0 (item 1 of the closing walk-through): a
     // drum come to rest, a stop let go; a quantity that is residue all
     // through is drawn flat at 0, not blown up to fill the strip
@@ -1508,7 +1510,7 @@ function renderPlotHead(): void {
     cur.setAttribute("x2", px);
   }
   const st = S.store;
-  const raw = st ? valueAt(q, f, n, (k) => st.frames[k], (k) => ax.time(k), jointBodies()) : null;
+  const raw = st ? valueAt(q, f, n, (k) => st.frames[k], (k) => ax.time(k), jointBodies(), st.jointsMeta) : null;
   const val = raw === null ? null : quiet(raw, plotValues()?.scale ?? 0);
   const where = plotPointer === null ? "at the playhead" : "at the pointer";
   $("plotValue").textContent = `${where}: t = ${fmtTime(ax.time(f))}, frame ${f}: ${fmtValue(q, val, jointBodies())}`;
@@ -1517,7 +1519,7 @@ function renderPlotHead(): void {
   const cmp = $("plotCompare");
   const p = S.pin;
   if (p !== null && st && p !== f) {
-    const pr = valueAt(q, p, n, (k) => st.frames[k], (k) => ax.time(k), jointBodies());
+    const pr = valueAt(q, p, n, (k) => st.frames[k], (k) => ax.time(k), jointBodies(), st.jointsMeta);
     const pv = pr === null ? null : quiet(pr, plotValues()?.scale ?? 0);
     const t = plotCompare(q, val, pv, p, jointBodies());
     if (cmp.textContent !== t) cmp.textContent = t;
@@ -2007,7 +2009,7 @@ function tableNow(kind: TableKind): { name: string; text: string } | null {
   const cols = tableColumnsNow(kind);
   if (!run || !ax || !st || !cols.length) return null;
   const bodies = jointBodies();
-  const text = tableCsv(cols, ax.frames, (k) => ax.time(k), ax.t1 - ax.t0, units(), (c, k) => valueAt(c.quantity, k, ax.frames, (j) => st.frames[j], (j) => ax.time(j), bodies));
+  const text = tableCsv(cols, ax.frames, (k) => ax.time(k), ax.t1 - ax.t0, units(), (c, k) => valueAt(c.quantity, k, ax.frames, (j) => st.frames[j], (j) => ax.time(j), bodies, st.jointsMeta));
   const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null);
   const plotted = S.plot ? (opts.find((o) => o.key === quantityKey(S.plot!)) ?? null) : null;
   return { name: tableName(run.name, kind, plotted), text };
