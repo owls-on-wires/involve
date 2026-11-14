@@ -262,6 +262,13 @@ straight down, the wrap's radius (0.01 m) either side of the post's
 axis, so the cords hang straight and wrap exactly half a turn, theta =
 pi.
 
+Each cord is laid at the tensions it will carry, a `pretension` list
+with one tension for each segment in route order, the load's side first
+(`model.md`, "Cords"): the holding cord at its two weights, [1.962,
+0.981] N, and the slipping cord at the tensions it slips at, [1.5946,
+1.1647] N (worked out below). So the run starts in the state the hand
+calculation describes, with no drop onto the cords first.
+
 `examples/3-capstan/scene.json`:
 
 ```json
@@ -285,7 +292,7 @@ pi.
   "tendons": {
     "cables": [
       {"name": "holds", "EA": 2000, "diameter": 0.001, "material": "cord",
-       "damping": 0.004,
+       "damping": 0.004, "pretension": [1.962, 0.981],
        "nodes": [
          {"type": "end", "body": "LoadA", "point": [0, 0, 0]},
          {"type": "wrap", "body": "Rough", "point": [0, 0, 0],
@@ -293,7 +300,7 @@ pi.
          {"type": "end", "body": "TailA", "point": [0, 0, 0]}
        ]},
       {"name": "slips", "EA": 2000, "diameter": 0.001, "material": "cord",
-       "damping": 0.004,
+       "damping": 0.004, "pretension": [1.5946, 1.1647],
        "nodes": [
          {"type": "end", "body": "LoadB", "point": [0, 0, 0]},
          {"type": "wrap", "body": "Smooth", "point": [0, 0, 0],
@@ -328,16 +335,29 @@ the smooth post e^(0.1 pi) = 1.36911, less than 2: it slips.
   the tail side, within 0.00001 (`tension[slips:0]@last /
   tension[slips:1]@last`); the wrap's `theta` is pi, 3.14159 within
   0.00001 rad (`theta[slips:1:wrap:Smooth]@last`).
-- With M the load and m the tail, M g - T1 = M a, T2 - m g = m a and T1
-  = e T2 (e = e^(mu theta)), so the load falls at a = g (M - m e) / (M +
-  m e) = 1.8370 m/s^2, read from its speed between 0.15 s and 0.3 s,
-  within 0.001 m/s^2 (`(v[LoadB]@last - v[LoadB]@t=0.15) / 0.15`).
+
+With M the load and m the tail, M g - T1 = M a, T2 - m g = m a and T1 =
+e T2 (e = e^(mu theta)), so the load falls at a = g (M - m e) / (M + m
+e) = 1.8370 m/s^2, read from its speed between 0.15 s and 0.3 s, within
+0.001 m/s^2 (`(v[LoadB]@last - v[LoadB]@t=0.15) / 0.15`), and the cord
+carries T2 = m (g + a) = 1.1647 N on the tail's side and T1 = e T2 =
+1.5946 N on the load's: the slipping cord's `pretension`.
 
 On the smooth post the cord runs toward the load, the route's first
 node, so its `slide` grows positive (`model.md`, "Nodes"). The wrap's
 `axis` decides which way round the post the cord goes: written (0, -1,
 0), the cords would pass under the posts, crossed, with nothing to say
 so but `theta` (step 2 says how to check).
+
+Laid at rest instead, without a `pretension`, each weight drops onto its
+cord at the start and the cord rings until its `damping` settles it. A
+capstan with room to spare does not notice; one held near its limit
+slips while the cord takes up the drop. With the load on the rough post
+made 0.24 kg (2.4 times the tail, 0.94 of e^(0.3 pi)) and its cord laid
+at its two tensions, [2.3544, 0.981] N, nothing slides: `slide` stays 0
+within 0.000000001 m. The same load with its cord laid at rest slides
+0.000116 m, within 0.000005 m, before it holds. So lay a capstan near its
+limit at its tensions, or allow for that slip.
 
 ## Step 4: a hinge with a drive and a stop
 

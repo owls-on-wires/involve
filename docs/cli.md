@@ -461,7 +461,7 @@ Pack the scene (and the meshes it names; this one has none) into one file, named
 
 ```
 $ involve pack docs/examples/3-capstan/scene.json -o capstan.iscene --name capstan
-capstan.iscene: .iscene of "capstan", 2 members (0 meshes), 733 bytes
+capstan.iscene: .iscene of "capstan", 2 members (0 meshes), 769 bytes
 ```
 
 Exit status 0.
@@ -486,7 +486,7 @@ Run it. An `.iscene` runs into the `.isim` of its name beside it; the last line 
 ```
 $ involve run capstan.iscene
 design check not enforced: the scene does not set design_check (involve run --design, or check --design, runs it)
-31 frames, 0 events, 3000 steps (0 halved, 6001 Newton iterations, 0 least-norm directions), <seconds> s -> capstan.isim
+31 frames, 0 events, 3000 steps (0 halved, 6000 Newton iterations, 0 least-norm directions), <seconds> s -> capstan.isim
 ```
 
 Exit status 0.
@@ -524,9 +524,9 @@ $ cat capstan/summary.md
 
 - scene: capstan.iscene
 - route checks: 0 (<seconds> s CPU)
-- mode tendon: 3000 steps of 0.0001 s (0 halved), 6001 Newton iterations, 31 frames
+- mode tendon: 3000 steps of 0.0001 s (0 halved), 6000 Newton iterations, 31 frames
 - wall time <seconds> s
-- energy (J): in 0.0822762, node 0.035626, damp 0.000457896, slide 0, kinetic 0.0456715, elastic 0.000494304, start 0, balance 2.64666e-05
+- energy (J): in 0.0811459, node 0.0355481, damp 8.31311e-14, slide 0, kinetic 0.0455581, elastic 0.000493878, start 0.000469382, balance 1.51861e-05
 
 No events.
 ```
@@ -546,7 +546,7 @@ Pack the unpacked scene into one file again. The generator checks that it is the
 
 ```
 $ involve pack capstan/scene.json -o capstan-again.iscene --name capstan
-capstan-again.iscene: .iscene of "capstan", 2 members (0 meshes), 733 bytes
+capstan-again.iscene: .iscene of "capstan", 2 members (0 meshes), 769 bytes
 ```
 
 Exit status 0.
