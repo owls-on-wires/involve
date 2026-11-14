@@ -1,0 +1,39 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "The drum winds on 4 pi x 0.0100051 = 0.125727 m of cord, within 0.000001 m",
+      "of": "wound[cord:0]@last - wound[cord:0]@first",
+      "expect": "0.125727",
+      "tol": "0.000001"
+    },
+    {
+      "says": "the weight rises as much: its `q` ends at -0.125727 m, within 0.00005 m",
+      "of": "q[Weight]@last",
+      "expect": "-0.125727",
+      "tol": "0.00005"
+    },
+    {
+      "says": "the take-off walks two pitches along the drum's axis, 2 x 0.002 = 0.004 m within 0.000001 m",
+      "of": "x[cord:0.y]@last - x[cord:0.y]@first",
+      "expect": "0.004",
+      "tol": "0.000001"
+    },
+    {
+      "says": "and at rest the cord carries the weight, 0.3 x 9.81 = 2.943 N within 0.001 N",
+      "of": "tension[cord:0]@last",
+      "expect": "2.943",
+      "tol": "0.001"
+    },
+    {
+      "says": "the cord goes slack for a moment: its least tension is 0 N, within 0.000001 N",
+      "of": "min(tension[cord:0])",
+      "expect": "0",
+      "tol": "0.000001"
+    }
+  ]
+}

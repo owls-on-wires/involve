@@ -1,0 +1,705 @@
+//! `docs/building-scenes.md` and its examples (GOAL.md v1.3, rung D.4), in
+//! the fast tier.  Every folder `docs/examples/<n>-<name>/` holds a
+//! `scene.json` (and the meshes it names) and a `claims.json`; for each:
+//!
+//! - `involve check --json` passes it with no REFUSE finding, and its WARN
+//!   and NOTED findings (`class:region`) are exactly the ones `claims.json`
+//!   lists (the page says each);
+//! - `involve run` writes its four files, and its events are the ones
+//!   `claims.json` lists;
+//! - each claim holds from the outputs: `of` is read from `tendon.npz` and
+//!   `trajectory.npz` (below) and is `expect` within `tol`, both written in
+//!   `claims.json` as the page writes them;
+//! - each variant (the scene edited by a text replacement) gives the exit
+//!   status and the words `claims.json` says;
+//! - the page holds each claim's and variant's `says` word for word, with
+//!   the claim's `expect` and `tol` in it, and every scene it quotes in a
+//!   ```` ```json ```` block under a line naming its file is that file, byte
+//!   for byte, and every example's scene is quoted whole.
+//!
+//! The quantities a claim reads, `ARRAY[NAME]@FRAME`: `tendon.npz`'s arrays
+//! by the names its `meta` gives their columns (`tension[cord:0]`,
+//! `q[Weight]`, `stop_force[Frame.pad|Lever.tip]`, `friction[Block|]`);
+//! `trajectory.npz`'s `angle[BODY]` and `motor_torque[BODY]`, `X`, `V`,
+//! `W`, `Q` as `X[BODY.x]`, and the cords' points `x[CORD:K.y]` (the K-th
+//! point of that cord).  FRAME is `first`, `last` or `t=SECONDS` (a frame's
+//! time); `max(ARRAY[NAME])` and `min(...)` are over every frame.  These
+//! combine with numbers, `+ - * /` and brackets.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::float_cmp,
+    reason = "a test crate: a failed test is a panic, and the guard's numbers are exact"
+)]
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use involve_scene::json::{Json, loads};
+use involve_viewer::npz::Npz;
+
+const BIN: &str = env!("CARGO_BIN_EXE_involve");
+
+fn root() -> PathBuf {
+    involve_testkit::repo_root()
+}
+
+fn examples_dir() -> PathBuf {
+    root().join("docs/examples")
+}
+
+fn page() -> String {
+    std::fs::read_to_string(root().join("docs/building-scenes.md")).unwrap()
+}
+
+/// The examples' folders, in their order (`1-hang`, `2-incline`, ...).
+fn examples() -> Vec<String> {
+    let mut out: Vec<(u32, String)> = std::fs::read_dir(examples_dir())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .map(|n| {
+            let k = n
+                .split_once('-')
+                .and_then(|(k, _)| k.parse().ok())
+                .unwrap_or_else(|| panic!("docs/examples/{n}: a folder is named <n>-<name>"));
+            (k, n)
+        })
+        .collect();
+    out.sort();
+    let ks: Vec<u32> = out.iter().map(|(k, _)| *k).collect();
+    let want: Vec<u32> = (1..=u32::try_from(ks.len()).unwrap()).collect();
+    assert_eq!(
+        ks, want,
+        "docs/examples/: the steps are numbered 1, 2, ... once each"
+    );
+    out.into_iter().map(|(_, n)| n).collect()
+}
+
+fn run(args: &[&dyn AsRef<std::ffi::OsStr>]) -> Output {
+    let mut c = Command::new(BIN);
+    c.env("INVOLVE_NO_BROWSER", "1");
+    for a in args {
+        c.arg(a);
+    }
+    c.output().expect("the binary runs")
+}
+
+fn text(o: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    )
+}
+
+fn strings(v: Option<&Json>) -> Vec<String> {
+    match v {
+        Some(Json::Array(xs)) => xs.iter().map(|x| x.as_str().unwrap().to_string()).collect(),
+        None => Vec::new(),
+        Some(other) => panic!("expected a list of strings, found {}", other.brief()),
+    }
+}
+
+/// A number as `claims.json` writes it (a string, as the page does).
+fn number(c: &Json, key: &str) -> (String, f64) {
+    let s = c
+        .get(key)
+        .and_then(Json::as_str)
+        .unwrap_or_else(|| panic!("a claim's {key} is a string: {}", c.brief()))
+        .to_string();
+    let x = s.parse().unwrap_or_else(|e| panic!("{key} {s:?}: {e}"));
+    (s, x)
+}
+
+/// A run's outputs: every array of both files by name (as f64, its shape),
+/// and the column names their metas give.
+struct Outputs {
+    arrays: BTreeMap<String, (Vec<usize>, Vec<f64>)>,
+    columns: BTreeMap<String, Vec<String>>,
+    t: Vec<f64>,
+}
+
+/// `tendon.npz`'s arrays and the meta list that names their columns.
+const TENDON_COLUMNS: [(&str, &str); 14] = [
+    ("q", "dofs"),
+    ("v", "dofs"),
+    ("drive", "dofs"),
+    ("tension", "segments"),
+    ("length", "segments"),
+    ("rest", "segments"),
+    ("theta", "nodes"),
+    ("s", "inner_nodes"),
+    ("slide", "inner_nodes"),
+    ("wound", "drums"),
+    ("stop_gap", "stops"),
+    ("stop_force", "stops"),
+    ("friction", "friction"),
+    ("energy", "energy"),
+];
+
+/// `trajectory.npz`'s arrays a claim may read, besides `x`.
+const TRAJECTORY: [&str; 6] = ["X", "V", "W", "Q", "angle", "motor_torque"];
+
+fn names(meta: &Json, key: &str) -> Vec<String> {
+    strings(meta.get(key))
+}
+
+impl Outputs {
+    fn read(out: &Path) -> Outputs {
+        let mut arrays = BTreeMap::new();
+        let mut columns = BTreeMap::new();
+        let mut z = Npz::open(&out.join("tendon.npz")).unwrap();
+        let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+        for (a, key) in TENDON_COLUMNS {
+            let arr = z.array(a).unwrap();
+            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
+            columns.insert(a.to_string(), names(&meta, key));
+        }
+        let t = z.array("t").unwrap().to_f64().unwrap();
+        let mut z = Npz::open(&out.join("trajectory.npz")).unwrap();
+        let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+        let bodies = names(&meta, "bodies");
+        for a in TRAJECTORY {
+            let arr = z.array(a).unwrap();
+            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
+            let per = arr.shape.get(2).copied().unwrap_or(1);
+            let cols = if per == 1 {
+                bodies.clone()
+            } else {
+                bodies
+                    .iter()
+                    .flat_map(|b| "xyzw"[..per].chars().map(move |c| format!("{b}.{c}")))
+                    .collect()
+            };
+            columns.insert(a.to_string(), cols);
+        }
+        // the cords' points: `CORD:K.c`, K counted from the cord's own first point
+        let arr = z.array("x").unwrap();
+        let mut cols = vec![String::new(); arr.shape[1] * 3];
+        if let Some(Json::Array(cables)) = meta.get("cables") {
+            for c in cables {
+                let name = c.get("name").and_then(Json::as_str).unwrap();
+                let start = c.get("start").and_then(Json::as_f64).unwrap();
+                let end = c.get("end").and_then(Json::as_f64).unwrap();
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "a point's index in the file, a small count"
+                )]
+                let (start, end) = (start as usize, end as usize);
+                for p in start..end {
+                    for (k, axis) in ["x", "y", "z"].iter().enumerate() {
+                        cols[p * 3 + k] = format!("{name}:{}.{axis}", p - start);
+                    }
+                }
+            }
+        }
+        arrays.insert("x".into(), (arr.shape.clone(), arr.to_f64().unwrap()));
+        columns.insert("x".into(), cols);
+        Outputs { arrays, columns, t }
+    }
+
+    /// The array's column `name`, every frame.
+    fn series(&self, array: &str, name: &str) -> Vec<f64> {
+        let (shape, data) = self
+            .arrays
+            .get(array)
+            .unwrap_or_else(|| panic!("no array {array} a claim can read"));
+        let cols = &self.columns[array];
+        let i = cols
+            .iter()
+            .position(|c| c == name)
+            .unwrap_or_else(|| panic!("{array} has no column {name:?}: {cols:?}"));
+        let width: usize = shape[1..].iter().product();
+        (0..shape[0]).map(|f| data[f * width + i]).collect()
+    }
+
+    /// The frame `spec` names: `first`, `last` or `t=SECONDS`.
+    fn frame(&self, spec: &str) -> usize {
+        match spec {
+            "first" => 0,
+            "last" => self.t.len() - 1,
+            _ => {
+                let s: f64 = spec
+                    .strip_prefix("t=")
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or_else(|| panic!("a frame is first, last or t=SECONDS: {spec:?}"));
+                self.t
+                    .iter()
+                    .position(|t| (t - s).abs() < 1e-9)
+                    .unwrap_or_else(|| panic!("no frame at t = {s}"))
+            }
+        }
+    }
+}
+
+/// A claim's `of`, evaluated: a small recursive descent over the grammar
+/// in this file's header.
+struct Expr<'a> {
+    s: &'a [u8],
+    i: usize,
+    out: &'a Outputs,
+}
+
+impl Expr<'_> {
+    fn eval(text: &str, out: &Outputs) -> f64 {
+        let mut e = Expr {
+            s: text.as_bytes(),
+            i: 0,
+            out,
+        };
+        let x = e.sum();
+        e.space();
+        assert_eq!(e.i, e.s.len(), "{text:?}: stray text at {}", e.i);
+        x
+    }
+
+    fn space(&mut self) {
+        while self.i < self.s.len() && self.s[self.i] == b' ' {
+            self.i += 1;
+        }
+    }
+
+    fn peek(&mut self) -> Option<u8> {
+        self.space();
+        self.s.get(self.i).copied()
+    }
+
+    fn eat(&mut self, c: u8) {
+        assert_eq!(
+            self.peek(),
+            Some(c),
+            "expected {:?} at {}",
+            c as char,
+            self.i
+        );
+        self.i += 1;
+    }
+
+    fn sum(&mut self) -> f64 {
+        let mut x = self.product();
+        while let Some(c @ (b'+' | b'-')) = self.peek() {
+            self.i += 1;
+            let y = self.product();
+            x = if c == b'+' { x + y } else { x - y };
+        }
+        x
+    }
+
+    fn product(&mut self) -> f64 {
+        let mut x = self.unary();
+        while let Some(c @ (b'*' | b'/')) = self.peek() {
+            self.i += 1;
+            let y = self.unary();
+            x = if c == b'*' { x * y } else { x / y };
+        }
+        x
+    }
+
+    fn unary(&mut self) -> f64 {
+        match self.peek() {
+            Some(b'-') => {
+                self.i += 1;
+                -self.unary()
+            }
+            Some(b'(') => {
+                self.i += 1;
+                let x = self.sum();
+                self.eat(b')');
+                x
+            }
+            Some(c) if c.is_ascii_digit() => self.number(),
+            _ => self.quantity(),
+        }
+    }
+
+    fn number(&mut self) -> f64 {
+        let start = self.i;
+        while self.i < self.s.len() {
+            let c = self.s[self.i];
+            let signed = b"+-".contains(&c) && self.s[self.i - 1] == b'e';
+            if !(c.is_ascii_digit() || b".e".contains(&c) || signed) {
+                break;
+            }
+            self.i += 1;
+        }
+        std::str::from_utf8(&self.s[start..self.i])
+            .unwrap()
+            .parse()
+            .unwrap()
+    }
+
+    fn word(&mut self) -> String {
+        self.space();
+        let start = self.i;
+        while self.i < self.s.len()
+            && (self.s[self.i].is_ascii_alphanumeric() || self.s[self.i] == b'_')
+        {
+            self.i += 1;
+        }
+        String::from_utf8(self.s[start..self.i].to_vec()).unwrap()
+    }
+
+    /// `ARRAY[NAME]`: the array and the column's name.
+    fn column(&mut self) -> (String, String) {
+        let array = self.word();
+        self.eat(b'[');
+        let start = self.i;
+        while self.s[self.i] != b']' {
+            self.i += 1;
+        }
+        let name = String::from_utf8(self.s[start..self.i].to_vec()).unwrap();
+        self.i += 1;
+        (array, name)
+    }
+
+    fn quantity(&mut self) -> f64 {
+        let save = self.i;
+        let w = self.word();
+        if (w == "max" || w == "min") && self.peek() == Some(b'(') {
+            self.i += 1;
+            let (array, name) = self.column();
+            self.eat(b')');
+            let xs = self.out.series(&array, &name);
+            let fold = if w == "max" { f64::max } else { f64::min };
+            return xs.into_iter().reduce(fold).unwrap();
+        }
+        self.i = save;
+        let (array, name) = self.column();
+        self.eat(b'@');
+        let start = self.i;
+        while self.i < self.s.len()
+            && (self.s[self.i].is_ascii_alphanumeric() || b"=.".contains(&self.s[self.i]))
+        {
+            self.i += 1;
+        }
+        let spec = std::str::from_utf8(&self.s[start..self.i]).unwrap();
+        self.out.series(&array, &name)[self.out.frame(spec)]
+    }
+}
+
+/// `text` with every run of white space one space: the page wraps its
+/// lines where `claims.json` does not.
+fn flat(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// `involve check --json`'s findings at `level`, as `class:region`: a
+/// finding an `acknowledged` pattern matches is NOTED (its `noted` names the
+/// pattern) whatever its level, and is neither a REFUSE nor a WARN.
+fn findings(report: &Json, level: &str) -> Vec<String> {
+    let Some(Json::Array(fs)) = report.get("findings") else {
+        panic!("check --json has no findings list")
+    };
+    fs.iter()
+        .filter(|f| {
+            let noted = f.get("noted").is_some_and(|n| !matches!(n, Json::Null));
+            if level == "NOTED" {
+                noted
+            } else {
+                !noted && f.get("level").and_then(Json::as_str) == Some(level)
+            }
+        })
+        .map(|f| {
+            format!(
+                "{}:{}",
+                f.get("class").and_then(Json::as_str).unwrap(),
+                f.get("region").and_then(Json::as_str).unwrap()
+            )
+        })
+        .collect()
+}
+
+/// What the page must say about an example: each claim's and variant's
+/// words, and the lines of output it shows.
+#[derive(Default)]
+struct Said {
+    words: Vec<String>,
+    printed: Vec<String>,
+}
+
+/// `involve check --json` on the example: no REFUSE, and its WARN and
+/// NOTED findings the ones `claims.json` lists.
+fn check(name: &str, scene: &Path, claims: &Json, design: bool) {
+    let mut args: Vec<&dyn AsRef<std::ffi::OsStr>> = vec![&"check", &scene, &"--json"];
+    if design {
+        args.push(&"--design");
+    }
+    let o = run(&args);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{name}: involve check: {}",
+        text(&o)
+    );
+    let report = loads(&String::from_utf8(o.stdout).unwrap()).unwrap();
+    assert!(
+        findings(&report, "REFUSE").is_empty(),
+        "{name}: a REFUSE finding"
+    );
+    assert_eq!(
+        report.get("refuse").and_then(Json::as_f64),
+        Some(0.0),
+        "{name}: check --json counts a REFUSE"
+    );
+    let want = claims.get("check").unwrap();
+    for level in ["WARN", "NOTED"] {
+        assert_eq!(
+            findings(&report, level),
+            strings(want.get(&level.to_lowercase())),
+            "{name}: involve check's {level} findings are not the ones claims.json (and the page) say"
+        );
+    }
+}
+
+/// `involve run` on the example into `to`: its four files, its events.
+fn run_into(name: &str, scene: &Path, claims: &Json, design: bool, to: &Path) {
+    let mut args: Vec<&dyn AsRef<std::ffi::OsStr>> = vec![&"run", &scene, &"--out", &to, &"-q"];
+    if design {
+        args.push(&"--design");
+    }
+    let o = run(&args);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{name}: involve run: {}",
+        text(&o)
+    );
+    for f in ["trajectory.npz", "tendon.npz", "events.csv", "summary.md"] {
+        assert!(to.join(f).is_file(), "{name}: involve run wrote no {f}");
+    }
+    let events: Vec<String> = std::fs::read_to_string(to.join("events.csv"))
+        .unwrap()
+        .lines()
+        .skip(1)
+        .map(|l| {
+            let f: Vec<&str> = l.splitn(4, ',').collect();
+            format!("{} {}", f[1], f[2])
+        })
+        .collect();
+    assert_eq!(
+        events,
+        strings(claims.get("events")),
+        "{name}: the run's events"
+    );
+}
+
+/// Each claim held from the run's outputs in `to`.
+fn claims_hold(name: &str, claims: &Json, to: &Path, said: &mut Said) {
+    let outputs = Outputs::read(to);
+    let Some(Json::Array(cs)) = claims.get("claims") else {
+        panic!("{name}: claims.json has no claims")
+    };
+    assert!(!cs.is_empty(), "{name}: no claim");
+    for c in cs {
+        let of = c.get("of").and_then(Json::as_str).unwrap();
+        let says = c.get("says").and_then(Json::as_str).unwrap();
+        let (expect_s, expect) = number(c, "expect");
+        let (tol_s, tol) = number(c, "tol");
+        assert!(tol > 0.0, "{name}: {of}: a tolerance is > 0");
+        for (what, s) in [("expect", &expect_s), ("tol", &tol_s)] {
+            assert!(
+                says.contains(s.as_str()),
+                "{name}: the words {says:?} do not state the claim's {what} {s}"
+            );
+        }
+        let got = Expr::eval(of, &outputs);
+        assert!(
+            (got - expect).abs() <= tol,
+            "docs/examples/{name}: {of} is {got}, not {expect} within {tol} ({says})"
+        );
+        said.words.push(says.to_string());
+    }
+}
+
+/// Each variant: the example's folder copied into `scratch`, its scene
+/// edited by the text replacement, and each command's exit status and
+/// output.  A command's `printed` lines are in its output word for word,
+/// and the page shows them as one block.
+fn variants_hold(name: &str, dir: &Path, claims: &Json, scratch: &Path, said: &mut Said) {
+    let Some(Json::Array(vs)) = claims.get("variants") else {
+        return;
+    };
+    for (k, v) in vs.iter().enumerate() {
+        let rep = strings(v.get("replace"));
+        let d = scratch.join(format!("variant{k}"));
+        std::fs::create_dir_all(&d).unwrap();
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            std::fs::copy(&p, d.join(p.file_name().unwrap())).unwrap();
+        }
+        let was = std::fs::read_to_string(dir.join("scene.json")).unwrap();
+        assert_eq!(
+            was.matches(&rep[0]).count(),
+            1,
+            "{name}: variant {k}'s text"
+        );
+        std::fs::write(d.join("scene.json"), was.replace(&rep[0], &rep[1])).unwrap();
+        let want = v.get("exit").and_then(Json::as_f64).unwrap();
+        let Some(Json::Array(commands)) = v.get("commands") else {
+            panic!("{name}: variant {k} has no commands")
+        };
+        for (j, cmd) in commands.iter().enumerate() {
+            let words = strings(cmd.get("args"));
+            let mut c = Command::new(BIN);
+            c.arg(&words[0]).arg(d.join("scene.json"));
+            for w in &words[1..] {
+                if w == "OUT" {
+                    c.arg(d.join(format!("out{j}")));
+                } else {
+                    c.arg(w);
+                }
+            }
+            let o = c.output().unwrap();
+            let all = text(&o);
+            assert_eq!(
+                o.status.code().map(f64::from),
+                Some(want),
+                "{name}: variant {k}, involve {words:?}: {all}"
+            );
+            let printed = strings(cmd.get("printed"));
+            for w in strings(cmd.get("output")).iter().chain(&printed) {
+                assert!(
+                    all.contains(w.as_str()),
+                    "{name}: variant {k}, involve {words:?} lacks {w:?}: {all}"
+                );
+            }
+            if !printed.is_empty() {
+                said.printed.push(printed.join("\n"));
+            }
+        }
+        said.words
+            .push(v.get("says").and_then(Json::as_str).unwrap().to_string());
+    }
+}
+
+/// One example checked, run and its claims and variants held; what the
+/// page must say about it is returned.
+fn hold(name: &str) -> Said {
+    let dir = examples_dir().join(name);
+    let scene = dir.join("scene.json");
+    let claims = loads(&std::fs::read_to_string(dir.join("claims.json")).unwrap())
+        .unwrap_or_else(|e| panic!("docs/examples/{name}/claims.json: {e}"));
+    let design = claims.get("design").is_some_and(Json::truthy);
+    check(name, &scene, &claims, design);
+    let scratch = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("docs-ex-{name}"));
+    let to = scratch.join("out");
+    run_into(name, &scene, &claims, design, &to);
+    let mut said = Said::default();
+    claims_hold(name, &claims, &to, &mut said);
+    variants_hold(name, &dir, &claims, &scratch, &mut said);
+    let _ = std::fs::remove_dir_all(&scratch);
+    said
+}
+
+/// The ```` ```json ```` blocks of the page, each with the file the line
+/// above it names (`examples/<n>-<name>/scene.json`).
+fn quoted(page: &str) -> Vec<(String, String)> {
+    let lines: Vec<&str> = page.lines().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        if lines[i].trim_end() == "```json" {
+            let above = lines[..i]
+                .iter()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or_else(|| panic!("a json block with nothing above it"));
+            let file = above
+                .split('`')
+                .skip(1)
+                .step_by(2)
+                .find(|w| {
+                    w.starts_with("examples/")
+                        && Path::new(w).extension().is_some_and(|x| x == "json")
+                })
+                .unwrap_or_else(|| {
+                    panic!("building-scenes.md: the json block at line {} names no file of examples/ on the line above it: {above:?}", i + 1)
+                });
+            let end = i
+                + 1
+                + lines[i + 1..]
+                    .iter()
+                    .position(|l| l.trim_end() == "```")
+                    .unwrap();
+            out.push((file.to_string(), lines[i + 1..end].join("\n")));
+            i = end;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Every example checks, runs and holds its claims; the page says each
+/// claim in its words and quotes each scene as its file is.
+#[test]
+fn every_example_runs_and_holds_what_the_page_claims() {
+    let page = page();
+    let flat_page = flat(&page);
+    let names = examples();
+    assert!(names.len() >= 8, "{} examples", names.len());
+    for name in &names {
+        let said = hold(name);
+        for says in &said.words {
+            assert!(
+                flat_page.contains(&flat(says)),
+                "docs/building-scenes.md does not say, word for word, {says:?} (docs/examples/{name}/claims.json)"
+            );
+        }
+        for block in &said.printed {
+            assert!(
+                page.contains(&format!("```\n{block}\n```")),
+                "docs/building-scenes.md does not show the output {block:?} as one block (docs/examples/{name}/claims.json)"
+            );
+        }
+    }
+    let blocks = quoted(&page);
+    for (file, block) in &blocks {
+        let have = std::fs::read_to_string(root().join("docs").join(file))
+            .unwrap_or_else(|e| panic!("building-scenes.md quotes {file}: {e}"));
+        assert_eq!(
+            block.trim_end(),
+            have.trim_end(),
+            "building-scenes.md's quotation of {file} is not the file"
+        );
+    }
+    for name in &names {
+        let f = format!("examples/{name}/scene.json");
+        assert!(
+            blocks.iter().any(|(q, _)| *q == f),
+            "building-scenes.md does not show {f}"
+        );
+    }
+    println!(
+        "docs/examples: {} examples checked, run and held; {} files quoted",
+        names.len(),
+        blocks.len()
+    );
+}
+
+/// The claims' little language reads what it says (a guard on this file).
+#[test]
+fn a_claims_quantity_is_read_as_written() {
+    let mut arrays = BTreeMap::new();
+    let mut columns = BTreeMap::new();
+    arrays.insert(
+        "q".to_string(),
+        (vec![3, 2], vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0]),
+    );
+    columns.insert("q".to_string(), vec!["A".to_string(), "B|".to_string()]);
+    let out = Outputs {
+        arrays,
+        columns,
+        t: vec![0.0, 0.5, 1.0],
+    };
+    let e = |s: &str| Expr::eval(s, &out);
+    assert_eq!(e("q[A]@last"), 4.0);
+    assert_eq!(e("q[B|]@t=0.5"), 3.0);
+    assert_eq!(e("(q[B|]@last - q[B|]@first) / 2"), 2.0);
+    assert_eq!(e("-q[A]@t=0.5 * 2 + 1"), -3.0);
+    assert_eq!(e("max(q[B|]) - min(q[A])"), 5.0);
+    assert_eq!(e("1e-3 * 1000"), 1.0);
+}

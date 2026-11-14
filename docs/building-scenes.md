@@ -1,0 +1,861 @@
+# Building scenes
+
+A tutorial in eight steps, from a weight on a cord to a scene with a
+mesh, a guide and the design check. Each step is a complete scene in
+`examples/` (this folder's `examples/<n>-<name>/scene.json`) that you
+can check, run and look at, with the numbers its run gives and how to
+predict them by hand. Then recipes for the mechanisms makers ask for,
+how to read a scene and its run back, and the questions that take a
+sketch to a scene's fields.
+
+`scene-format.md` lists every field; `model.md` says what each does when
+the scene runs. This page applies them: where it says why a number comes
+out as it does, the rule is `model.md`'s. Every scene below is the file
+it names, and a test in Involve's fast tier checks it, runs it and holds
+each number this page states to the run's outputs, within the tolerance
+the page gives (each example's `claims.json` holds the same numbers and
+the words they are stated in).
+
+## What every scene needs
+
+A scene that `involve run` can run has:
+
+- `"involve_scene": 3`;
+- `bodies`, at least one. A body without a `kind` is `fixed`;
+- `"solver": {"mode": "tendon"}`;
+- `tendons.cables`, at least one cord, each with `name`, `EA` (N),
+  `diameter` (m) and `nodes`: an `end` or a `drum` first and last, `via`
+  or `wrap` nodes between. Every node names its `body`, and its `point`
+  is in that body's frame.
+
+Everything else has a default (`scene-format.md` gives each). Units are
+SI (m, kg, s, N, rad); gravity points down, along -z, unless
+`scenario.gravity` says otherwise; the run lasts `scenario.duration` and
+writes `scenario.output_rate` frames a second. Each step below leaves out
+what it does not need.
+
+Every joint's coordinate `q` is zero where the scene draws the body.
+That is the rule to keep in mind when you place bodies: write each body
+where it is at the start, and its `q` counts from there.
+
+## Checking and running a step
+
+From the folder that holds `docs/` (any folder works; the paths are
+then yours):
+
+```
+involve check docs/examples/1-hang/scene.json
+involve run docs/examples/1-hang/scene.json --out hang-run
+involve view hang-run
+```
+
+`involve check` makes the start checks and prints the design check's
+findings; it changes nothing. `involve run --out DIR` writes the four
+files `outputs.md` describes into a new folder: `trajectory.npz`,
+`tendon.npz`, `events.csv`, `summary.md`. `involve view` opens a run (or
+a scene) in the browser. `involve pack docs/examples/1-hang/scene.json
+-o hang.iscene` makes one file of a scene and its meshes, and `involve
+run hang.iscene` then writes `hang.isim` beside it.
+
+Each step states its numbers as quantities of the run's outputs, in a
+short notation that the examples' `claims.json` files use too:
+
+- `tension[cord:0]@last` is `tendon.npz`'s array `tension`, its column
+  named `cord:0` (the names are in `tendon.npz`'s `meta`: `segments` for
+  `tension`, `dofs` for `q`, `v` and `drive`, `inner_nodes` for `s` and
+  `slide`, `nodes` for `theta`, `drums` for `wound`, `stops` for
+  `stop_gap` and `stop_force`, `friction` for `friction`), at the last
+  frame. `@first` is the first frame, `@t=0.4` the frame at 0.4 s.
+- `angle[Lever]`, `X[Fore.x]` and `x[cord:0.y]` are `trajectory.npz`'s:
+  a body's hinge angle, the x of a body's centre of mass in the world,
+  the y of a cord's first point as drawn (`x[cord:K.y]` is its point K).
+- `max(q[Weight])` is the largest value over every frame.
+
+Any program that reads NumPy's `.npz` files reads them; `outputs.md`
+gives every array's shape and unit.
+
+## Step 1: a weight on a cord
+
+The sketch: a 0.5 kg weight hangs from a hook on a cord 0.4 m long. How
+far does the cord stretch, and what does it carry?
+
+The fields: a `fixed` body for the hook; a `slide` body for the weight,
+its `axis` straight down so that `q` is how far it has dropped (a slide
+cannot swing, which is what a weight on a plumb cord does); its `mass`.
+One cord from an `end` on the hook to an `end` on the weight, each
+`point` at its body's origin. `EA` is the cord's stiffness (N: the
+tension it would carry at a strain of 1); `damping` (s) lets it settle.
+
+`examples/1-hang/scene.json`:
+
+```json
+{
+  "involve_scene": 3,
+  "bodies": [
+    {"name": "Hook", "kind": "fixed"},
+    {"name": "Weight", "kind": "slide", "position": [0, 0, -0.4],
+     "axis": [0, 0, -1], "mass": 0.5}
+  ],
+  "scenario": {"duration": 0.5, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "cord", "EA": 2000, "diameter": 0.001, "damping": 0.004,
+       "nodes": [
+         {"type": "end", "body": "Hook", "point": [0, 0, 0]},
+         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
+       ]}
+    ]
+  }
+}
+```
+
+The cord is laid at rest: its rest length is its length as drawn, 0.4 m,
+so at the start it is just taut and carries nothing (`model.md`,
+"Cords"). The weight falls until the cord's stretch carries it. At rest
+the tension is the weight, and the stretch is the tension over the
+stiffness, tension = `EA` x strain:
+
+- At rest the cord carries the weight, m g = 0.5 x 9.81 = 4.905 N,
+  within 0.001 N (`tension[cord:0]@last`),
+- and the weight hangs m g L / EA = 4.905 x 0.4 / 2000 = 0.000981 m
+  below where it was drawn, within 0.000001 m (`q[Weight]@last`).
+
+The weight is dropped onto a cord that carries nothing yet, so it
+overshoots and rings. The cord is a spring of k = EA / L = 5000 N/m
+under 0.5 kg, ringing at w = sqrt(k / m) = 100 rad/s; its `damping` c
+gives a damping ratio z = c w / 2 = 0.004 x 100 / 2 = 0.2, and a damped
+spring released from rest overshoots its rest point by e^(-pi z /
+sqrt(1 - z^2)) = 0.5266 of the way. On the way it drops past that to
+1.5266 x 0.000981 = 0.001498 m, within 0.00005 m (`max(q[Weight])`).
+The run gives a little less: the step is implicit and takes a little of
+every swing's energy (`model.md`, "The step"); halve
+`tendons.settings.step` and the run comes nearer the hand's number.
+
+## Step 2: a slide on an incline, with friction
+
+The sketch: a 0.5 kg block on a 30 degree slope, mu 0.2 between the
+block and the slope, pulled up the slope by a cord over a pulley at the
+top to a 0.4 kg weight hanging free. Does the block go up, and how fast?
+
+The fields: the block is a `slide` whose `axis` is up the slope, (cos
+30, 0, sin 30) = (0.866025, 0, 0.5); the hanging weight a `slide`
+straight down. The slope's friction is the block's joint's, given in
+`tendons.joints` as `{"body": "Block", "mu": 0.2}`: with no `parent`
+the coefficient acts against the world (`model.md`, "Friction at a
+joint"). The friction table plays no part here; the pulley has no
+friction because no pair in the table names the cord's material and the
+pulley's (both "default"). The pulley is a `wrap` on a fixed body: a
+circle of `radius` 0.02 m (the cord's centre line) about `axis` (0, 1,
+0).
+
+`examples/2-incline/scene.json`:
+
+```json
+{
+  "involve_scene": 3,
+  "bodies": [
+    {"name": "Pulley", "kind": "fixed", "position": [0.35641, 0, 0.182679]},
+    {"name": "Block", "kind": "slide", "position": [0, 0, 0],
+     "axis": [0.866025, 0, 0.5], "mass": 0.5},
+    {"name": "Weight", "kind": "slide", "position": [0.37641, 0, -0.117321],
+     "axis": [0, 0, -1], "mass": 0.4}
+  ],
+  "scenario": {"duration": 0.8, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "cord", "EA": 5000, "diameter": 0.001, "damping": 0.004,
+       "nodes": [
+         {"type": "end", "body": "Block", "point": [0, 0, 0]},
+         {"type": "wrap", "body": "Pulley", "point": [0, 0, 0],
+          "axis": [0, 1, 0], "radius": 0.02},
+         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
+       ]}
+    ],
+    "joints": [{"body": "Block", "mu": 0.2}]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/2-incline/scene.json
+involve run docs/examples/2-incline/scene.json --out incline-run
+```
+
+Where the pulley sits: the cord must leave the block along the slope,
+or its pull would press the block into the slope or lift it off, and
+change the friction. A wrap's spans meet its circle on tangents, so the
+circle must touch the line up the slope through the block's `end`. With
+u = (0.866025, 0, 0.5) up the slope and n = (-0.5, 0, 0.866025) out of
+it, the pulley's centre is 0.4 m up the line and one radius below it:
+0.4 u - 0.02 n = (0.35641, 0, 0.182679). The weight hangs from the
+pulley's far side, x = 0.35641 + 0.02 = 0.37641, 0.3 m below its
+centre. The cord turns positively about the wrap's `axis` from the
+route's first node to its last (`model.md`, "wrap"): about +y that takes
+it from the block over the top of the pulley and down to the weight. Its
+turn there, `theta`, is 90 + 30 = 120 degrees.
+
+The hand calculation: the weight pulls m2 g = 3.924 N; the slope takes
+m1 g sin 30 = 2.4525 N; the friction is at most mu times the normal
+force m1 g cos 30 = 4.2479 N, 0.8496 N, against the motion (the cord,
+along the slope, adds nothing across it). So the pair moves, the block
+up, at a = g (m2 - m1 sin 30 - mu m1 cos 30) / (m1 + m2) = 0.6910 m/s^2.
+The cord is laid at rest, so the first moments of the run go into
+stretching it; after that the motion is steady, so the run is read late:
+
+- the block's acceleration up the slope, read from its speed between
+  0.4 s and 0.8 s, is 0.6910 m/s^2, within 0.001 m/s^2 (`(v[Block]@last
+  - v[Block]@t=0.4) / 0.4`).
+- The cord carries m2 (g - a) = 0.4 x (9.81 - 0.6910) = 3.6476 N,
+  within 0.001 N (`tension[cord:0]@last`), and
+- the slide's friction is -mu m1 g cos 30 = -0.8496 N, within 0.0001 N
+  (`friction[Block|]@last`: the row `Block|` is the block against the
+  world, negative against a positive motion).
+
+## Step 3: a cord over a post (the capstan law)
+
+The sketch: two posts, each with a cord over it and a weight on each
+side, 0.2 kg on the left (the load) and 0.1 kg on the right (the tail).
+One post is rough (mu 0.3 with the cord), the other smooth (mu 0.1).
+Which holds?
+
+The fields: each post is a `fixed` body with a `material`; the friction
+table `friction` gives each pair of materials its coefficient. A `wrap`
+node's friction is the table's for the cord's `material` and the node's
+(its body's when the node gives none). The weights are `slide` bodies
+straight down, the wrap's radius (0.01 m) either side of the post's
+axis, so the cords hang straight and wrap exactly half a turn, theta =
+pi.
+
+`examples/3-capstan/scene.json`:
+
+```json
+{
+  "involve_scene": 3,
+  "friction": [["cord", "rough", 0.3], ["cord", "smooth", 0.1]],
+  "bodies": [
+    {"name": "Rough", "kind": "fixed", "material": "rough"},
+    {"name": "Smooth", "kind": "fixed", "material": "smooth", "position": [0.2, 0, 0]},
+    {"name": "LoadA", "kind": "slide", "position": [-0.01, 0, -0.2],
+     "axis": [0, 0, -1], "mass": 0.2},
+    {"name": "TailA", "kind": "slide", "position": [0.01, 0, -0.2],
+     "axis": [0, 0, -1], "mass": 0.1},
+    {"name": "LoadB", "kind": "slide", "position": [0.19, 0, -0.2],
+     "axis": [0, 0, -1], "mass": 0.2},
+    {"name": "TailB", "kind": "slide", "position": [0.21, 0, -0.2],
+     "axis": [0, 0, -1], "mass": 0.1}
+  ],
+  "scenario": {"duration": 0.3, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "holds", "EA": 2000, "diameter": 0.001, "material": "cord",
+       "damping": 0.004,
+       "nodes": [
+         {"type": "end", "body": "LoadA", "point": [0, 0, 0]},
+         {"type": "wrap", "body": "Rough", "point": [0, 0, 0],
+          "axis": [0, 1, 0], "radius": 0.01},
+         {"type": "end", "body": "TailA", "point": [0, 0, 0]}
+       ]},
+      {"name": "slips", "EA": 2000, "diameter": 0.001, "material": "cord",
+       "damping": 0.004,
+       "nodes": [
+         {"type": "end", "body": "LoadB", "point": [0, 0, 0]},
+         {"type": "wrap", "body": "Smooth", "point": [0, 0, 0],
+          "axis": [0, 1, 0], "radius": 0.01},
+         {"type": "end", "body": "TailB", "point": [0, 0, 0]}
+       ]}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/3-capstan/scene.json
+involve run docs/examples/3-capstan/scene.json --out capstan-run
+```
+
+The capstan law (`model.md`, "Friction at a node"): a wrap holds while
+each side's tension is at most e^(mu theta) times the other's; past
+that the cord slides toward the higher tension, and the higher is
+e^(mu theta) times the lower. Here the load side needs twice the tail
+side. On the rough post e^(0.3 pi) = 2.566, more than 2: it holds. On
+the smooth post e^(0.1 pi) = 1.36911, less than 2: it slips.
+
+- On the rough post nothing slides: the cord's `slide` there stays 0,
+  within 0.000000001 m (`slide[holds:1]@last`),
+- and each side carries its own weight, the load's 0.2 x 9.81 = 1.962 N
+  within 0.0001 N (`tension[holds:0]@last`) and the tail's 0.981 N
+  within 0.0001 N (`tension[holds:1]@last`).
+- On the smooth post the load side carries e^(mu theta) = 1.36911 times
+  the tail side, within 0.00001 (`tension[slips:0]@last /
+  tension[slips:1]@last`); the wrap's `theta` is pi, 3.14159 within
+  0.00001 rad (`theta[slips:1:wrap:Smooth]@last`).
+- With M the load and m the tail, M g - T1 = M a, T2 - m g = m a and T1
+  = e T2 (e = e^(mu theta)), so the load falls at a = g (M - m e) / (M +
+  m e) = 1.8370 m/s^2, read from its speed between 0.15 s and 0.3 s,
+  within 0.001 m/s^2 (`(v[LoadB]@last - v[LoadB]@t=0.15) / 0.15`).
+
+On the smooth post the cord runs toward the load, the route's first
+node, so its `slide` grows positive (`model.md`, "Nodes"). The wrap's
+`axis` decides which way round the post the cord goes: written (0, -1,
+0), the cords would pass under the posts.
+
+## Step 4: a hinge with a drive and a stop
+
+The sketch: a lever 200 mm long and 20 mm square, 0.5 kg, on a pin at
+its near end, lifted by a motor until its far corner meets a pad above
+it, 30 degrees up. A 0.2 kg weight hangs from its tip on a cord. What
+does the pad carry?
+
+The fields: the lever is a `hinge` about (0, 1, 0) through its
+`position` (here the origin, on the pin). A hinge needs something to
+move: its `mass` at a `com` off the axis, and an `inertia` (about the
+centre of mass, in the body's frame; for a bar m (a^2 + b^2) / 12 about
+each axis across it). The drive is a `motor`: `stall_torque` (N m) at
+standstill and full duty, `noload_speed` (rad/s), a `duty` table whose
+sign is the way it turns. A hinge about +y turns +x toward -z as `q`
+grows (`model.md`, "Bodies and their joints"), so lifting the lever is
+negative `q`, and the duty is -1.
+
+A stop is two `face` guides, one on each body, named in
+`scenario.stops`. Guides lie on their body's mesh (the start checks hold
+them to it), so this step has two small meshes, `frame.stl` and
+`lever.stl`, beside the scene, made by `examples/4-lever/make_meshes.py`
+(Python, standard library only), and the scene gives `mesh_deflection`,
+the deflection the meshes were made at (the boxes are exact, so any
+small value; step 8 says more about meshes and guides).
+
+`examples/4-lever/scene.json`:
+
+```json
+{
+  "involve_scene": 3,
+  "mesh_deflection": 1e-6,
+  "bodies": [
+    {"name": "Frame", "kind": "fixed", "mesh": "frame.stl",
+     "guides": [
+       {"kind": "face", "name": "pad", "point": [0.175, 0, 0.1086603],
+        "normal": [0, 0, -1], "u": [1, 0, 0],
+        "u0": -0.025, "u1": 0.025, "v0": -0.015, "v1": 0.015}
+     ]},
+    {"name": "Lever", "kind": "hinge", "mesh": "lever.stl",
+     "axis": [0, 1, 0], "mass": 0.5, "com": [0.1, 0, 0],
+     "inertia": [[3.3e-5, 0, 0], [0, 0.00168, 0], [0, 0, 0.00168]],
+     "guides": [
+       {"kind": "face", "name": "tip", "point": [0.2, 0, 0.01],
+        "normal": [0, 0, 1], "u": [1, 0, 0],
+        "u0": -0.02, "u1": 0, "v0": -0.01, "v1": 0.01}
+     ]},
+    {"name": "Weight", "kind": "slide", "position": [0.173205, 0, -0.1],
+     "axis": [0, 0, -1], "mass": 0.2}
+  ],
+  "drives": [
+    {"body": "Lever", "type": "motor", "stall_torque": 1.5,
+     "noload_speed": 6, "duty": [[0, -1], [1, -1]]}
+  ],
+  "scenario": {
+    "duration": 1.0, "output_rate": 100,
+    "stops": [{"body_a": "Frame", "face_a": "pad",
+               "body_b": "Lever", "face_b": "tip"}]
+  },
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "cord", "EA": 2000, "diameter": 0.001, "damping": 0.004,
+       "nodes": [
+         {"type": "end", "body": "Lever", "point": [0.2, 0, 0]},
+         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
+       ]}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/4-lever/scene.json
+involve run docs/examples/4-lever/scene.json --out lever-run
+```
+
+The stop (`model.md`, "Stops"): its gap is face a's normal dotted with
+face b's point less face a's. Face a is the pad's underside at height
+0.2 sin 30 + 0.01 cos 30 = 0.1086603 m, its normal down; face b's point
+is the lever's top far corner, (0.2, 0, 0.01) in the lever's frame. The
+gap is 0.1086603 - 0.01 = 0.0986603 m at the start and closes when the
+corner reaches the pad, at 30 degrees up. The two normals must face each
+other at the scene's pose (down and up: they do).
+
+At rest against the pad, every moment about the pin balances. Measured
+along `q` (down positive), with the lever at 30 degrees:
+
+- the lever's weight, 0.5 x 9.81 at 0.1 cos 30 = 0.0866025 m from the
+  pin: 0.424785 N m;
+- the cord, 0.2 x 9.81 = 1.962 N at the tip, 0.2 cos 30 = 0.173205 m
+  out: 0.339828 N m (the weight's slide is at that x, so at rest the
+  cord hangs straight);
+- the pad's force F, down on the corner, 0.2 cos 30 - 0.01 sin 30 =
+  0.168205 m out: 0.168205 F;
+- the motor, stalled (its speed zero), gives `stall_torque` times the
+  duty: -1.5 N m.
+
+So F = (1.5 - 0.424785 - 0.339828) / 0.168205.
+
+- The lever stops at -30 degrees, -0.523599 rad within 0.00001 rad
+  (`angle[Lever]@last`);
+- the motor, stalled, gives its stall torque, `drive` -1.5 N m within
+  0.000001 N m (`drive[Lever]@last`; for a motor alone `drive` is the
+  motor's torque);
+- the cord carries the weight, 0.2 x 9.81 = 1.962 N within 0.001 N
+  (`tension[cord:0]@last`);
+- and the stop carries F = 0.735386 / 0.168205 = 4.3720 N, within 0.001
+  N (`stop_force[Frame.pad|Lever.tip]@last`).
+
+The stop takes no energy back: the lever stops dead on the pad, and what
+it had shows in summary.md's energy `balance` (`model.md`, "The energy
+balance"). `involve check` notes that a motor alone gives no angle the
+design check can follow, so it judges this scene with the lever at
+rest.
+
+## Step 5: a drum winding a cord
+
+The sketch: a drum 20 mm across (to the cord's centre), its groove
+advancing 2 mm a turn, turned two turns to wind up a 0.3 kg weight on a
+cord, then held.
+
+The fields: the drum is a `driven` body (a hinge whose motion a drive
+gives), about (0, 1, 0); its drive an `angle` table, `q` against time,
+linear between rows and held after the last. An `angle` table gives the
+motion, so the drum needs no `inertia`. The cord's first node is a
+`drum`: `radius` 0.01 m, `pitch` 0.002 m, and `wound`, the angle wound
+on at the start, 4 pi (two turns). Its `ref` is left out, so angles about
+the drum's axis are measured from world x. `pretension` 2.943 N, the
+weight's m g, lays the cord already carrying the weight, so the run
+starts at rest.
+
+`examples/5-drum/scene.json`:
+
+```json
+{
+  "involve_scene": 3,
+  "bodies": [
+    {"name": "Drum", "kind": "driven", "axis": [0, 1, 0], "mass": 0.05},
+    {"name": "Weight", "kind": "slide", "position": [0.01, 0.006, -0.25],
+     "axis": [0, 0, -1], "mass": 0.3}
+  ],
+  "drives": [
+    {"body": "Drum", "type": "angle",
+     "angle": [[0, 0], [1.0, -12.566371], [1.5, -12.566371]]}
+  ],
+  "scenario": {"duration": 1.5, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "cord", "EA": 2000, "diameter": 0.001, "damping": 0.004,
+       "pretension": 2.943,
+       "nodes": [
+         {"type": "drum", "body": "Drum", "point": [0, 0, 0],
+          "axis": [0, 1, 0], "radius": 0.01, "pitch": 0.002,
+          "wound": 12.566371},
+         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
+       ]}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/5-drum/scene.json
+involve run docs/examples/5-drum/scene.json --out drum-run
+```
+
+Where the cord leaves the drum (`model.md`, "drum"): it runs positively
+about the axis from the anchor to the take-off, and the take-off is the
+tangent point toward the next node, on the turn nearest `anchor` +
+`wound`. A cord hanging down from a drum turning about +y leaves on its
++x side, so the weight hangs at x = 0.01, under the take-off. The
+take-off walks a `pitch` along the axis each turn: two turns wound puts
+it at y = 0.004, and two more at 0.008. The weight hangs at y = 0.006,
+under the middle of that walk.
+
+Turning the drum negatively winds cord in. The table turns it -4 pi
+(two turns) in the first second. The length on the drum is the angle
+times the winding's helix radius, hypot(`radius`, `pitch` / 2 pi) =
+hypot(0.01, 0.000318) = 0.0100051 m.
+
+- The drum winds on 4 pi x 0.0100051 = 0.125727 m of cord, within
+  0.000001 m (`wound[cord:0]@last - wound[cord:0]@first`);
+- the weight rises as much: its `q` ends at -0.125727 m, within 0.00005
+  m (`q[Weight]@last`; its axis is down, so rising is negative);
+- the take-off walks two pitches along the drum's axis, 2 x 0.002 =
+  0.004 m within 0.000001 m (`x[cord:0.y]@last - x[cord:0.y]@first`);
+- and at rest the cord carries the weight, 0.3 x 9.81 = 2.943 N within
+  0.001 N (`tension[cord:0]@last`).
+
+The tolerances are the cord's lean: it hangs 0.002 m off plumb along the
+axis at the start and the end, which changes its length by under
+0.00002 m and its tension by 0.0004 N. The drum's table starts and stops
+at full speed, so the weight is jerked: the cord goes slack for a moment:
+its least tension is 0 N, within 0.000001 N (`min(tension[cord:0])`),
+and it rings until its `damping` settles it.
+
+## Step 6: a two-link chain
+
+The sketch: an arm, an upper arm 0.3 m long (0.4 kg) on a shoulder at
+the origin and a forearm 0.25 m long (0.25 kg) on an elbow at its end,
+both drawn level along +x. Drives raise the upper arm 30 degrees and
+fold the forearm down 60 degrees on it, then hold. A 0.2 kg load hangs
+from the forearm's tip on a cord. What do the drives hold?
+
+The fields: the forearm's `parent` is the upper arm, so its joint is on
+the upper arm and moves with it (`model.md`, "Parents and chains"). Its
+`position` and `axis` are still written in the world at the scene's
+pose: the elbow at (0.3, 0, 0). Both are `driven` by `angle` tables, and
+the forearm's table is its angle on the upper arm, not in the world. A
+point mass at each link's middle (`com`) is enough for the moments; with
+both joints given by tables neither needs an `inertia`.
+
+`examples/6-arm/scene.json`:
+
+```json
+{
+  "involve_scene": 3,
+  "bodies": [
+    {"name": "Upper", "kind": "driven", "axis": [0, 1, 0],
+     "mass": 0.4, "com": [0.15, 0, 0]},
+    {"name": "Fore", "kind": "driven", "parent": "Upper",
+     "position": [0.3, 0, 0], "axis": [0, 1, 0],
+     "mass": 0.25, "com": [0.125, 0, 0]},
+    {"name": "Load", "kind": "slide", "position": [0.476314, 0, -0.2],
+     "axis": [0, 0, -1], "mass": 0.2}
+  ],
+  "drives": [
+    {"body": "Upper", "type": "angle",
+     "angle": [[0, 0], [0.5, -0.523599], [1.5, -0.523599]]},
+    {"body": "Fore", "type": "angle",
+     "angle": [[0, 0], [0.5, 1.047198], [1.5, 1.047198]]}
+  ],
+  "scenario": {"duration": 1.5, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "cord", "EA": 2000, "diameter": 0.001, "damping": 0.004,
+       "nodes": [
+         {"type": "end", "body": "Fore", "point": [0.25, 0, 0]},
+         {"type": "end", "body": "Load", "point": [0, 0, 0]}
+       ]}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/6-arm/scene.json
+involve run docs/examples/6-arm/scene.json --out arm-run
+```
+
+Where everything ends: the upper arm at -30 degrees (up), the elbow at
+(0.3 cos 30, 0, 0.3 sin 30) = (0.25981, 0, 0.15). The forearm at +60
+degrees on it, -30 + 60 = 30 degrees below level in the world, so its
+centre of mass is 0.125 cos 30 = 0.10825 m further out and 0.125 sin 30
+= 0.0625 m lower, and its tip at (0.47631, 0, 0.025). The load's slide
+is at x = 0.476314, under the tip, so the cord ends plumb.
+
+- The forearm's `angle` is its own, 1.047198 rad (60 degrees on the
+  upper arm) within 0.000001 rad (`angle[Fore]@last`);
+- its centre of mass is at x = 0.25981 + 0.10825 = 0.36806 m within
+  0.00001 m (`X[Fore.x]@last`; trajectory positions are in the world)
+- and z = 0.15 - 0.0625 = 0.0875 m within 0.00001 m (`X[Fore.z]@last`).
+
+The drives hold the weights' moments, with the opposite sign (`model.md`,
+"Drives"). About the elbow: the forearm, 0.25 x 9.81 x 0.10825 = 0.26549
+N m, and the load, 1.962 x 0.21651 = 0.42479 N m. About the shoulder,
+everything the shoulder carries: the upper arm, 0.4 x 9.81 x 0.15 cos 30
+= 0.50974 N m, the forearm, 0.25 x 9.81 x 0.36806 = 0.90267 N m, and the
+load, 1.962 x 0.47631 = 0.93453 N m.
+
+- The elbow's drive holds -0.69028 N m, within 0.0001 N m
+  (`drive[Fore]@last`),
+- the shoulder's -2.34694 N m, within 0.0001 N m (`drive[Upper]@last`).
+
+## Step 7: a scene the design check refuses, and `acknowledged`
+
+The sketch: a hand pulls a cord down at 0.1 m/s over a small sheave,
+4 mm to the cord's centre, lifting a 0.5 kg weight on the other side.
+The cord's maker says not to bend it tighter than 6 mm.
+
+The fields: the hand is a `slide` with a `velocity` drive (its `q`
+grows at 0.1 m/s from zero); the cord gives `min_bend_radius` 0.006 m;
+the scene sets `"design_check": true`, so `involve run` enforces the
+design check (`model.md`, "The design check"). Without the entry in
+`acknowledged`, `involve check` prints:
+
+```
+design check: 1 refuse, 0 warn, 0 noted (17 poses)
+  level   class        region          t (s)  reason
+  REFUSE  bend_radius  lift/node 1    0.0000  the wrap bends the cord's centre line at radius 4.000 mm, under 6.000 mm (its min_bend_radius)
+          -> raise the wrap's radius to 6.000 mm
+```
+
+Without the `acknowledged` entry, `involve check` exits 2 with the
+finding as a REFUSE, and `involve run` refuses to start: it writes only
+`events.csv` and `summary.md`, the finding in each. The fix the check
+names is a bigger sheave. If the design is meant (a test rig whose cord
+is thrown away after each run), accept the finding instead: an entry in
+`acknowledged` whose `region` is a shell pattern on the finding's
+`class:region` turns it into a note that never refuses, shown with its
+`reason`.
+
+`examples/7-design-check/scene.json`:
+
+```json
+{
+  "involve_scene": 3,
+  "design_check": true,
+  "acknowledged": [
+    {"region": "bend_radius:lift/node 1",
+     "reason": "a test rig: the cord is replaced after each run"}
+  ],
+  "bodies": [
+    {"name": "Sheave", "kind": "fixed", "position": [0, 0, 0.3]},
+    {"name": "Hand", "kind": "slide", "position": [-0.004, 0, 0],
+     "axis": [0, 0, -1], "mass": 0.1},
+    {"name": "Weight", "kind": "slide", "position": [0.004, 0, 0],
+     "axis": [0, 0, -1], "mass": 0.5}
+  ],
+  "drives": [{"body": "Hand", "type": "velocity", "velocity": 0.1}],
+  "scenario": {"duration": 1.0, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "lift", "EA": 2000, "diameter": 0.001, "damping": 0.004,
+       "pretension": 4.905, "min_bend_radius": 0.006,
+       "nodes": [
+         {"type": "end", "body": "Hand", "point": [0, 0, 0]},
+         {"type": "wrap", "body": "Sheave", "point": [0, 0, 0],
+          "axis": [0, 1, 0], "radius": 0.004},
+         {"type": "end", "body": "Weight", "point": [0, 0, 0]}
+       ]}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/7-design-check/scene.json
+involve run docs/examples/7-design-check/scene.json --out design-run
+```
+
+With it, `involve check` reports `0 refuse, 0 warn, 1 noted` and exits
+0, and `involve run` runs. The `pretension` (the weight, 4.905 N) lays
+the cord carrying the weight, and the sheave has no friction, so:
+
+- the weight rises at the hand's speed, 0.1 m/s for 1 s: its `q` ends at
+  -0.1 m within 0.0001 m (`q[Weight]@last`);
+- the cord carries the weight, 0.5 x 9.81 = 4.905 N within 0.001 N
+  (`tension[lift:1]@last`);
+- the hand's drive pulls (0.5 - 0.1) x 9.81 = 3.924 N, within 0.001 N
+  (`drive[Hand]@last`: the force the drive adds along `q` to keep the
+  rate, which is the cord's pull up less the hand's own weight down).
+
+## Step 8: a scene with a mesh and a guide
+
+The sketch: step 3's smooth post, made a real part: a steel bar 30 mm
+across, and the cord taken once more round it. Step 3's 0.2 kg load
+slipped over a 0.1 kg tail at mu 0.1; with a whole turn more, does it
+hold?
+
+The fields: the post's `mesh`, `post.stl`, is in its body's frame and
+in metres; `examples/8-mesh/make_post.py` (Python, standard library
+only) writes it as a prism of 128 flat sides. A guide
+describes the surface exactly where a cord or a stop meets it: here a
+`cylinder` of `radius` 0.015 about the bar's axis, a band from `z0` to
+`z1` along it. The start checks hold every guide to its body's mesh,
+within a tolerance scaled by `mesh_deflection`, the chordal deflection
+the mesh was made at (`model.md`, "The start checks", gives the rule);
+the script prints its own, 0.015 (1 - cos(pi / 128)) = 4.518e-06 m,
+and the scene says 5e-6. The wrap's `radius` is the cord's centre line,
+the bar's radius and half the cord's diameter, 0.0155 m, and its `turns`
+1 adds a whole turn to the friction (and a circumference to the cord's
+length).
+
+`examples/8-mesh/scene.json`:
+
+```json
+{
+  "involve_scene": 3,
+  "mesh_deflection": 5e-6,
+  "friction": [["cord", "steel", 0.1]],
+  "bodies": [
+    {"name": "Post", "kind": "fixed", "material": "steel", "mesh": "post.stl",
+     "guides": [
+       {"kind": "cylinder", "name": "bar", "point": [0, 0, 0],
+        "axis": [0, 1, 0], "radius": 0.015, "z0": -0.005, "z1": 0.005}
+     ]},
+    {"name": "Load", "kind": "slide", "position": [-0.0155, 0, -0.2],
+     "axis": [0, 0, -1], "mass": 0.2},
+    {"name": "Tail", "kind": "slide", "position": [0.0155, 0, -0.2],
+     "axis": [0, 0, -1], "mass": 0.1}
+  ],
+  "scenario": {"duration": 0.3, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "rope", "EA": 2000, "diameter": 0.001, "material": "cord",
+       "damping": 0.004,
+       "nodes": [
+         {"type": "end", "body": "Load", "point": [0, 0, 0]},
+         {"type": "wrap", "body": "Post", "point": [0, 0, 0],
+          "axis": [0, 1, 0], "radius": 0.0155, "turns": 1},
+         {"type": "end", "body": "Tail", "point": [0, 0, 0]}
+       ]}
+    ]
+  }
+}
+```
+
+Check it with the design check enforced, then run it so:
+
+```
+involve check docs/examples/8-mesh/scene.json --design
+involve run docs/examples/8-mesh/scene.json --design --out mesh-run
+```
+
+The check passes with no finding: the guide lies on the mesh, and the
+cord's spans touch the bar only where they meet the wrap, which is the
+node's own contact. Change the guide's `radius` to 0.016 (a millimetre
+off the bar) and `involve check` exits 2 with a `guide_off_mesh` event,
+which names the guide and how far off it is.
+
+With theta = pi + 2 pi = 3 pi, e^(mu theta) = e^(0.1 x 3 pi) = 2.566,
+more than the 2 the load needs:
+
+- The wrap's `theta` is a half turn and a whole one, 3 pi = 9.42478 rad
+  within 0.00001 rad (`theta[rope:1:wrap:Post]@last`);
+- nothing slides: `slide` stays 0 within 0.000000001 m
+  (`slide[rope:1]@last`);
+- each side carries its own weight, 1.962 N within 0.0001 N
+  (`tension[rope:0]@last`) and 0.981 N within 0.0001 N
+  (`tension[rope:1]@last`).
+
+`involve view mesh-run` draws the bar from its mesh; a body without a
+mesh is not drawn, which is why the earlier steps show only their cords.
+
+## Recipes
+
+Each recipe names the steps that build its parts and the example of
+`involve-examples` that builds it in full. `involve-examples` is a
+separate project (not in this folder) of ten mechanisms drawn in Python
+and CadQuery, each generated into a scene, checked, run and its claim
+asserted; its examples are named here so you know what can be built,
+not because you need them.
+
+- **A pulley block.** A load on a `slide`, hung on a cord that runs from
+  an `end` on a head beam down round a `wrap` on the moving block, up
+  round a `wrap` on the head, and so on to a `drum` or an `end` where it
+  is hauled (steps 2, 3 and 5). Each wrap's `axis` is chosen so the cord
+  turns positively from the route's first node to its last at each
+  sheave; the moving sheaves are `wrap` nodes on the load's body. With
+  no friction every fall carries the load's weight over the number of
+  falls, and the load rises the hauled length over the number of falls.
+  `involve-examples`' tackle builds a 2:1 and a 4:1 under one beam, both
+  hauled by drums.
+- **A counterweight.** Two `slide` bodies on one cord over a `wrap` on a
+  fixed sheave (step 2's pulley, step 3's two weights), with stops
+  (step 4) for the end of travel. The pair accelerates at g (Mc - Mw) /
+  (Mc + Mw), and at rest on a stop the stop carries the weights'
+  difference. `involve-examples`' counterweight adds a buffer, two top
+  stops and a push from below.
+- **A winch.** Step 5's drum, turned by step 4's `motor` instead of a
+  table: the drum is then a `hinge` with an `inertia` (a motor does not
+  give the motion, so the drum needs something to move), and a
+  `tendons.joints` entry can add a `noback` (a brake while the duty is
+  0) and a `duty_cap`. The load rises the cord wound on, and while it
+  climbs steadily the motor runs where its torque-speed line meets the
+  load's torque, the load's weight times the drum's radius.
+  `involve-examples`' winch lifts a carriage up a mast, holds it on the
+  no-back and lowers it.
+- **A capstan.** Steps 3 and 8: a `wrap` with friction from the
+  friction table, its `turns` for whole turns. It holds while the load
+  is under e^(mu theta) times the tail and slips at that ratio past it.
+  `involve-examples`' capstan has three posts: one holding, one
+  slipping slowly, one with its turn taken off.
+- **An arm.** Step 6's chain of `hinge` or `driven` bodies on `parent`s,
+  lifted by cords from drums (step 5) over `wrap` pulleys coaxial with
+  the joints: a cord over a pulley of radius r at a joint changes length
+  by r times the joint's turn. `involve-examples`' arm is one hinge swung
+  by two cords pulling against each other from two drums, and its elbow
+  is a two-link arm whose elbow cord runs over both joints' pulleys.
+
+## Reading a scene back
+
+- A packed scene (`.iscene`) or run (`.isim`) is a zip archive:
+  `involve unpack x.isim -o DIR` writes its members into a new folder,
+  byte for byte: `scene.json`, its meshes under `meshes/`, and for a run
+  the four output files. `involve pack scene.json -o x.iscene` packs a
+  scene again.
+- The outputs, by file (`outputs.md`): `summary.md` first, the run in
+  words (its steps, the energy, the events by kind); `events.csv`, one
+  row an event (`time,kind,where,value`); `tendon.npz`, the solver's own
+  state by quantity, its columns named in `meta`; `trajectory.npz`,
+  every body's pose and every cord's points in the world at each frame,
+  what the viewer draws. `model.md`'s "The output quantities" gives each
+  quantity's meaning and sign.
+- The viewer: `involve view x.isim` (or a run's folder, or a scene) opens
+  it in the browser; `involve serve DIR` serves every run and scene
+  under a folder. `viewer.md` describes the window: point at a cord to
+  read its tension, plot a quantity against time, step frame by frame.
+- `involve check x.iscene --json` gives the design check's findings as
+  JSON, and `involve limits` every bound and default the binary holds.
+
+## From a sketch to the fields
+
+A maker's sketch answers a few questions; each answer fills fields.
+
+- **What moves, and how?** Each part is a body. A part that never moves
+  is `fixed`; one that translates is a `slide` with its `axis`; one that
+  turns is a `hinge` with its `axis` through its `position` (put the
+  position on the pin), or `driven` when a drive gives its motion. A
+  moving body needs a `mass`; a hinge also its `com` off the axis or an
+  `inertia` (step 4). Write each body where it is at the start: that is
+  its `q` zero.
+- **What carries what?** A joint on another moving part names it as its
+  `parent` (step 6); otherwise the joint is on the world. A cord's ends
+  are `end` nodes on the bodies it is tied to.
+- **Where does the cord go?** List what it touches from one end to the
+  other: each is a node, in order. A hole or a fairlead is a `via`
+  (`point`, and `normal` for the hole's axis); a pulley, a post or a
+  rounded edge a `wrap` (`point` on the axis, `axis`, `radius` to the
+  cord's centre, `turns` for whole turns round it); a drum a `drum` at
+  an end of the route (step 5). Choose each wrap's `axis` sign so the
+  cord turns positively about it going from the first node to the last.
+  Every `point` is in its body's frame.
+- **What is the cord?** Its `EA` (a cord's modulus times its area),
+  `diameter`, `material` for friction, `damping` if it should settle,
+  and how it is laid: at rest, at a `pretension` or with `slack`. A
+  `break_load` makes the run report overloads.
+- **What drives it?** A `drives` entry on the joint: an `angle` table, a
+  `velocity`, or a `motor` (a hinge only). Gravity and `scenario.loads`
+  push too.
+- **What limits it?** A `scenario.stops` entry for two faces that meet
+  (with `face` guides and meshes, step 4); a `tendons.joints` entry for
+  a joint's friction (`mu`, `drag`), a no-back or a duty cap.
+- **What must not touch?** Meshes for the parts (each in its body's
+  frame, metres), guides where cords and stops meet them, and
+  `mesh_deflection`; the design check then measures clearances and
+  bends, and `acknowledged` accepts a finding that is meant (step 7).
+- **How long, and how fine?** `scenario.duration` and
+  `scenario.output_rate`; `tendons.settings.step` if a number must not
+  depend on the step (halve it and run again, `model.md`, "The step").

@@ -1,0 +1,38 @@
+{
+  "involve_scene": 3,
+  "friction": [["cord", "rough", 0.3], ["cord", "smooth", 0.1]],
+  "bodies": [
+    {"name": "Rough", "kind": "fixed", "material": "rough"},
+    {"name": "Smooth", "kind": "fixed", "material": "smooth", "position": [0.2, 0, 0]},
+    {"name": "LoadA", "kind": "slide", "position": [-0.01, 0, -0.2],
+     "axis": [0, 0, -1], "mass": 0.2},
+    {"name": "TailA", "kind": "slide", "position": [0.01, 0, -0.2],
+     "axis": [0, 0, -1], "mass": 0.1},
+    {"name": "LoadB", "kind": "slide", "position": [0.19, 0, -0.2],
+     "axis": [0, 0, -1], "mass": 0.2},
+    {"name": "TailB", "kind": "slide", "position": [0.21, 0, -0.2],
+     "axis": [0, 0, -1], "mass": 0.1}
+  ],
+  "scenario": {"duration": 0.3, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "holds", "EA": 2000, "diameter": 0.001, "material": "cord",
+       "damping": 0.004,
+       "nodes": [
+         {"type": "end", "body": "LoadA", "point": [0, 0, 0]},
+         {"type": "wrap", "body": "Rough", "point": [0, 0, 0],
+          "axis": [0, 1, 0], "radius": 0.01},
+         {"type": "end", "body": "TailA", "point": [0, 0, 0]}
+       ]},
+      {"name": "slips", "EA": 2000, "diameter": 0.001, "material": "cord",
+       "damping": 0.004,
+       "nodes": [
+         {"type": "end", "body": "LoadB", "point": [0, 0, 0]},
+         {"type": "wrap", "body": "Smooth", "point": [0, 0, 0],
+          "axis": [0, 1, 0], "radius": 0.01},
+         {"type": "end", "body": "TailB", "point": [0, 0, 0]}
+       ]}
+    ]
+  }
+}

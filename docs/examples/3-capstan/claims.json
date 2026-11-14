@@ -1,0 +1,45 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "On the rough post nothing slides: the cord's `slide` there stays 0, within 0.000000001 m",
+      "of": "slide[holds:1]@last",
+      "expect": "0",
+      "tol": "0.000000001"
+    },
+    {
+      "says": "and each side carries its own weight, the load's 0.2 x 9.81 = 1.962 N within 0.0001 N",
+      "of": "tension[holds:0]@last",
+      "expect": "1.962",
+      "tol": "0.0001"
+    },
+    {
+      "says": "the tail's 0.981 N within 0.0001 N",
+      "of": "tension[holds:1]@last",
+      "expect": "0.981",
+      "tol": "0.0001"
+    },
+    {
+      "says": "On the smooth post the load side carries e^(mu theta) = 1.36911 times the tail side, within 0.00001",
+      "of": "tension[slips:0]@last / tension[slips:1]@last",
+      "expect": "1.36911",
+      "tol": "0.00001"
+    },
+    {
+      "says": "the wrap's `theta` is pi, 3.14159 within 0.00001 rad",
+      "of": "theta[slips:1:wrap:Smooth]@last",
+      "expect": "3.14159",
+      "tol": "0.00001"
+    },
+    {
+      "says": "the load falls at a = g (M - m e) / (M + m e) = 1.8370 m/s^2, read from its speed between 0.15 s and 0.3 s, within 0.001 m/s^2",
+      "of": "(v[LoadB]@last - v[LoadB]@t=0.15) / 0.15",
+      "expect": "1.8370",
+      "tol": "0.001"
+    }
+  ]
+}

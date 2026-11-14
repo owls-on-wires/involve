@@ -1,0 +1,27 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "the block's acceleration up the slope, read from its speed between 0.4 s and 0.8 s, is 0.6910 m/s^2, within 0.001 m/s^2",
+      "of": "(v[Block]@last - v[Block]@t=0.4) / 0.4",
+      "expect": "0.6910",
+      "tol": "0.001"
+    },
+    {
+      "says": "The cord carries m2 (g - a) = 0.4 x (9.81 - 0.6910) = 3.6476 N, within 0.001 N",
+      "of": "tension[cord:0]@last",
+      "expect": "3.6476",
+      "tol": "0.001"
+    },
+    {
+      "says": "the slide's friction is -mu m1 g cos 30 = -0.8496 N, within 0.0001 N",
+      "of": "friction[Block|]@last",
+      "expect": "-0.8496",
+      "tol": "0.0001"
+    }
+  ]
+}

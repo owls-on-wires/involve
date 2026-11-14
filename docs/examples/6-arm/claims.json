@@ -1,0 +1,39 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "forearm's `angle` is its own, 1.047198 rad (60 degrees on the upper arm) within 0.000001 rad",
+      "of": "angle[Fore]@last",
+      "expect": "1.047198",
+      "tol": "0.000001"
+    },
+    {
+      "says": "its centre of mass is at x = 0.25981 + 0.10825 = 0.36806 m within 0.00001 m",
+      "of": "X[Fore.x]@last",
+      "expect": "0.36806",
+      "tol": "0.00001"
+    },
+    {
+      "says": "and z = 0.15 - 0.0625 = 0.0875 m within 0.00001 m",
+      "of": "X[Fore.z]@last",
+      "expect": "0.0875",
+      "tol": "0.00001"
+    },
+    {
+      "says": "The elbow's drive holds -0.69028 N m, within 0.0001 N m",
+      "of": "drive[Fore]@last",
+      "expect": "-0.69028",
+      "tol": "0.0001"
+    },
+    {
+      "says": "the shoulder's -2.34694 N m, within 0.0001 N m",
+      "of": "drive[Upper]@last",
+      "expect": "-2.34694",
+      "tol": "0.0001"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "design": true,
+  "events": [],
+  "claims": [
+    {
+      "says": "The wrap's `theta` is a half turn and a whole one, 3 pi = 9.42478 rad within 0.00001 rad",
+      "of": "theta[rope:1:wrap:Post]@last",
+      "expect": "9.42478",
+      "tol": "0.00001"
+    },
+    {
+      "says": "nothing slides: `slide` stays 0 within 0.000000001 m",
+      "of": "slide[rope:1]@last",
+      "expect": "0",
+      "tol": "0.000000001"
+    },
+    {
+      "says": "each side carries its own weight, 1.962 N within 0.0001 N",
+      "of": "tension[rope:0]@last",
+      "expect": "1.962",
+      "tol": "0.0001"
+    },
+    {
+      "says": "and 0.981 N within 0.0001 N",
+      "of": "tension[rope:1]@last",
+      "expect": "0.981",
+      "tol": "0.0001"
+    }
+  ],
+  "variants": [
+    {
+      "says": "Change the guide's `radius` to 0.016 (a millimetre off the bar) and `involve check` exits 2 with a `guide_off_mesh` event",
+      "replace": [
+        "\"radius\": 0.015,",
+        "\"radius\": 0.016,"
+      ],
+      "commands": [
+        {
+          "args": [
+            "check"
+          ],
+          "output": [
+            "guide_off_mesh",
+            "Post",
+            "refused to start"
+          ]
+        }
+      ],
+      "exit": 2
+    }
+  ]
+}

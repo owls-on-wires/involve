@@ -1,0 +1,27 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "At rest the cord carries the weight, m g = 0.5 x 9.81 = 4.905 N, within 0.001 N",
+      "of": "tension[cord:0]@last",
+      "expect": "4.905",
+      "tol": "0.001"
+    },
+    {
+      "says": "and the weight hangs m g L / EA = 4.905 x 0.4 / 2000 = 0.000981 m below where it was drawn, within 0.000001 m",
+      "of": "q[Weight]@last",
+      "expect": "0.000981",
+      "tol": "0.000001"
+    },
+    {
+      "says": "On the way it drops past that to 1.5266 x 0.000981 = 0.001498 m, within 0.00005 m",
+      "of": "max(q[Weight])",
+      "expect": "0.001498",
+      "tol": "0.00005"
+    }
+  ]
+}

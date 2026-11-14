@@ -1,0 +1,69 @@
+{
+  "check": {
+    "warn": [],
+    "noted": [
+      "bend_radius:lift/node 1"
+    ]
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "the weight rises at the hand's speed, 0.1 m/s for 1 s: its `q` ends at -0.1 m within 0.0001 m",
+      "of": "q[Weight]@last",
+      "expect": "-0.1",
+      "tol": "0.0001"
+    },
+    {
+      "says": "the cord carries the weight, 0.5 x 9.81 = 4.905 N within 0.001 N",
+      "of": "tension[lift:1]@last",
+      "expect": "4.905",
+      "tol": "0.001"
+    },
+    {
+      "says": "the hand's drive pulls (0.5 - 0.1) x 9.81 = 3.924 N, within 0.001 N",
+      "of": "drive[Hand]@last",
+      "expect": "3.924",
+      "tol": "0.001"
+    }
+  ],
+  "variants": [
+    {
+      "says": "Without the `acknowledged` entry, `involve check` exits 2 with the finding as a REFUSE, and `involve run` refuses to start",
+      "replace": [
+        "  \"acknowledged\": [\n    {\"region\": \"bend_radius:lift/node 1\",\n     \"reason\": \"a test rig: the cord is replaced after each run\"}\n  ],\n",
+        ""
+      ],
+      "commands": [
+        {
+          "args": [
+            "check"
+          ],
+          "output": [
+            "refused to start"
+          ],
+          "printed": [
+            "design check: 1 refuse, 0 warn, 0 noted (17 poses)",
+            "  level   class        region          t (s)  reason",
+            "  REFUSE  bend_radius  lift/node 1    0.0000  the wrap bends the cord's centre line at radius 4.000 mm, under 6.000 mm (its min_bend_radius)",
+            "          -> raise the wrap's radius to 6.000 mm"
+          ]
+        },
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "REFUSE",
+            "bend_radius:lift/node 1",
+            "refused to start",
+            "the wrap bends the cord's centre line at radius 4.000 mm, under 6.000 mm (its min_bend_radius)",
+            "raise the wrap's radius to 6.000 mm"
+          ]
+        }
+      ],
+      "exit": 2
+    }
+  ]
+}

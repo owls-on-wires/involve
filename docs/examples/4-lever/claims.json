@@ -1,0 +1,33 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "The lever stops at -30 degrees, -0.523599 rad within 0.00001 rad",
+      "of": "angle[Lever]@last",
+      "expect": "-0.523599",
+      "tol": "0.00001"
+    },
+    {
+      "says": "the motor, stalled, gives its stall torque, `drive` -1.5 N m within 0.000001 N m",
+      "of": "drive[Lever]@last",
+      "expect": "-1.5",
+      "tol": "0.000001"
+    },
+    {
+      "says": "the cord carries the weight, 0.2 x 9.81 = 1.962 N within 0.001 N",
+      "of": "tension[cord:0]@last",
+      "expect": "1.962",
+      "tol": "0.001"
+    },
+    {
+      "says": "the stop carries F = 0.735386 / 0.168205 = 4.3720 N, within 0.001 N",
+      "of": "stop_force[Frame.pad|Lever.tip]@last",
+      "expect": "4.3720",
+      "tol": "0.001"
+    }
+  ]
+}
