@@ -18,7 +18,7 @@ INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_limits_reference_i
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test limits a_key_once_printed_is_never_renamed_or_dropped
 # GOAL.md v1.3, rungs D.1 and D.2: the viewer's guide and its protocol copied
 # in from ui/, and the command line's page written from the binary's help,
-# `involve limits --json` and a session it runs on examples/capstan.iscene
+# `involve limits --json` and a session it runs on docs/examples/3-capstan
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_viewer_page_is_ui_readmes_using_the_viewer
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_protocol_page_is_ui_protocol_md
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_cli_page_is_what_the_binary_writes

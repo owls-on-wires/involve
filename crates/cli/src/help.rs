@@ -41,7 +41,9 @@ holding one, or one file: x.iscene (the scene and its meshes) or x.isim
 (that and a run's outputs).  docs/scene-format.md is the scene format,
 docs/outputs.md the files a run writes.
 
-Try:   involve run capstan.iscene        (writes capstan.isim beside it)
+Try, from the folder that holds docs/:
+       involve pack docs/examples/3-capstan/scene.json -o capstan.iscene
+       involve run capstan.iscene        (writes capstan.isim beside it)
        involve view capstan.isim         (opens the viewer in the browser)
 
 Every command takes --help (or -h) for its own flags.  involve alone
