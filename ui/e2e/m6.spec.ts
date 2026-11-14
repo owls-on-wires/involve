@@ -38,6 +38,16 @@
 //    s"): as the clock writes them.
 // walk 3's 6. Export's "with panels" box sat above its words' middle.
 //
+// Its fourth fix round, after the stranger's walk 4 (the record's "M.6,
+// walk 4" and "M.6, fix round 4"):
+//
+// walk 4's 3. The chosen event was not marked in the Events list (no
+//    highlight, no aria state): its row carries aria-current and the
+//    selected rows' background while it is chosen.
+// walk 4's 5. The section's "move" slider said "2e-15": it is spoken as
+//    the offset's box writes it.  Export's note said "7 columns" of a CSV
+//    of 9: it counts every column the file holds.
+//
 // Screenshots go to out/e2e/m6/ and are looked at.
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -512,5 +522,43 @@ test("walk 3, 6: Export's with-panels box centred on its words", async ({ browse
     } finally {
       await p.close();
     }
+  }
+});
+
+test("walk 4, 3: the chosen event's row carries aria-current and the selected background", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open("shipfaults");
+    await p.page.waitForFunction("window.__involve.state().events === 6");
+    await showView(p.page, "controls");
+    const current = (): Promise<{ k: string | undefined; bg: string }[]> =>
+      p.ev("[...document.querySelectorAll('#eventList .event-item')].filter((r) => r.getAttribute('aria-current') !== null).map((r) => ({ k: r.dataset.event, v: r.getAttribute('aria-current'), bg: getComputedStyle(r).backgroundColor }))");
+    expect(await current(), "none before one is chosen").toEqual([]);
+    const plainBg = await p.ev<string>("getComputedStyle(document.querySelector('#eventList .event-item')).backgroundColor");
+    // a row chosen in the list
+    await p.page.locator('#eventList .event-item[data-event="3"]').click();
+    await p.page.waitForFunction("document.querySelector('#eventList .event-item[data-event=\"3\"]').getAttribute('aria-current') === 'true'");
+    let cur = await current();
+    console.log(`walk 4, 3: rows marked ${JSON.stringify(cur)}, an unmarked row's background ${plainBg}`);
+    expect(cur.map((c) => c.k)).toEqual(["3"]);
+    expect(cur[0]!.bg).not.toBe(plainBg);
+    expect(await p.text("#eventNote")).toMatch(/^event: 50 ms/);
+    // the row of a mark's event chosen on the track: the 0 ms mark's first, then its second
+    const mark = p.page.locator('#eventMarks > button[data-events="0 1"]');
+    for (const want of ["0", "1"]) {
+      await mark.click();
+      await p.page.waitForFunction(`(() => { const r = [...document.querySelectorAll('#eventList .event-item[aria-current]')]; return r.length === 1 && r[0].dataset.event === ${JSON.stringify(want)}; })()`);
+    }
+    cur = await current();
+    expect(cur.map((c) => c.k)).toEqual(["1"]);
+    await p.shot("walk4_3_current_row");
+    // a step away: the event no longer says what is shown, and no row is marked
+    await p.page.focus("#track");
+    await p.page.keyboard.press("End");
+    await p.page.waitForFunction("document.querySelectorAll('#eventList .event-item[aria-current]').length === 0");
+    expect(await p.ev<boolean>("document.getElementById('eventNote').hidden")).toBe(true);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
   }
 });

@@ -171,3 +171,15 @@ export function markTitle(lines: readonly string[]): string {
   if (lines.length <= 1) return lines[0] ?? "";
   return `${lines.length} events at this time (a click chooses the next):\n${lines.join("\n")}`;
 }
+
+/** The Events list's row marked as the chosen one (rung M.6, the
+ *  stranger's walk 4, finding 3: choosing an event wrote it under the
+ *  track and marked it in the view, but its row in the list looked like
+ *  every other and said nothing to a screen reader).  The chosen event's
+ *  row while its line is written under the track (`marked`: its frame
+ *  shown, main.ts renderEventNote), else none; the row then carries
+ *  `aria-current` and the selected rows' background. */
+export function currentRow(count: number, shown: number | null, marked: boolean): number | null {
+  if (!marked || shown === null || !Number.isInteger(shown)) return null;
+  return shown >= 0 && shown < count ? shown : null;
+}

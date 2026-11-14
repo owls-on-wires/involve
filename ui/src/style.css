@@ -486,6 +486,10 @@ body.narrow #bodyList .component-opacity-value, body.slim #bodyList .component-o
    to an ellipsis); the time and the kind each kept whole */
 .event-item b, .event-item .component-kind { white-space: nowrap; }
 .event-item:hover:not(:disabled) { background: var(--row-hover); border: none; }
+/* the chosen event's row (rung M.6, walk 4's finding 3: aria-current and
+   the selected rows' background, as a chosen body's row has it) */
+.event-item.current, .event-item.current:hover:not(:disabled) { background: var(--selected-bg); }
+.event-item.current .component-kind, .event-item.current .event-values { color: var(--selected-muted); }
 .event-item b { color: var(--event-color); font-weight: 600; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 /* an event's values, named and in units, under its row's first line (the
    closing walk-through, item 3: they were in the browser's tooltip alone),

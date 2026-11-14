@@ -29,7 +29,7 @@ import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus
 import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, type SettingId, type Settings, type Store } from "./settings";
 import { undrawnNote } from "./rope";
 import { clockTime, fmtLength, fmtLengthNumber, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
-import { eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowValues } from "./events";
+import { currentRow, eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowValues } from "./events";
 import { PALETTES } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
@@ -589,6 +589,7 @@ function fillEvents(): void {
     const parts = rowValues(e.values).map((w) => `<span class="event-value">${esc(w)}</span>`).join(", ");
     item.innerHTML = `<b>${esc(fmtTime(e.t))}</b> ${esc(e.kind)} <span class="component-kind">${esc(e.where)}</span>${vals ? `<span class="event-values">${parts}</span>` : ""}`;
     item.title = lines[k] ?? "";
+    item.dataset.event = String(k); // its event, by index (syncCurrentRow, the e2e suite)
     item.addEventListener("click", () => jump(k));
     list.appendChild(item);
   });
@@ -625,6 +626,9 @@ function renderEventNote(): void {
   const st = eventState(S.want, S.frame, e && ax ? at : -1);
   if (!st.kept) S.eventShown = null;
   const show = !!e && st.marked;
+  // its row in the list marked while it is chosen (events.ts, currentRow;
+  // rung M.6, walk 4's finding 3)
+  syncCurrentRow(currentRow(S.events.length, S.eventShown, show));
   // its place marked in the 3-D view while it is chosen (rung M.2)
   const mark = show && S.markNames ? eventMark(e, S.markNames) : null;
   syncEventMark(mark);
@@ -649,6 +653,18 @@ function renderEventNote(): void {
   hintEl.hidden = show || hint === null;
   line.hidden = !lineShown;
   queueFree(); // the dock over the view grew or shrank: the next fit avoids it
+}
+
+/** The Events list's rows: the one at `cur` marked as the chosen one
+ *  (`aria-current`, the class `current`), every other not. */
+function syncCurrentRow(cur: number | null): void {
+  for (const row of $("eventList").querySelectorAll<HTMLElement>(".event-item")) {
+    const on = cur !== null && row.dataset.event === String(cur);
+    if (row.classList.contains("current") === on) continue;
+    row.classList.toggle("current", on);
+    if (on) row.setAttribute("aria-current", "true");
+    else row.removeAttribute("aria-current");
+  }
 }
 
 /** The chosen event framed in the view (rung M.5, eventframe.ts): the
