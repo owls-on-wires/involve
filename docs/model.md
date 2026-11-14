@@ -390,6 +390,7 @@ dissipated work is booked as the energy record's `node`.
 
 Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 `a_wraps_side_and_a_nodes_ref_are_as_the_page_says`,
+`a_wrap_comes_off_with_its_turns_unwound`,
 `docs/examples/3-capstan/claims.json`, `docs/examples/5-drum/claims.json`,
 `docs/examples/8-mesh/claims.json`, `t_1_capstan_120_0_1` (full tier),
 `t_1_capstan_540_0_3` (full tier), `t_1_tackle_mu0` (full tier),

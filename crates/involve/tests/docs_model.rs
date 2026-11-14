@@ -749,6 +749,40 @@ fn a_wraps_side_and_a_nodes_ref_are_as_the_page_says() {
     );
 }
 
+/// docs/model.md's "wrap" (the fix round's F9): a wrap comes off when its
+/// angle, its arc and its whole turns together, goes below zero: a cord
+/// straightened past a post raises `route_unwrap` with no `turns`, and
+/// none with one.
+#[test]
+fn a_wrap_comes_off_with_its_turns_unwound() {
+    let scene = |turns: i64| {
+        format!(
+            r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Post", "kind": "fixed"}},
+  {{"name": "B", "kind": "slide", "position": [0.2, 0, 0], "axis": [0, 0, 1], "mass": 0.1}}],
+ "drives": [{{"body": "B", "type": "velocity", "velocity": 0.1}}],
+ "scenario": {{"duration": 0.5, "output_rate": 100, "gravity": [0, 0, 0]}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": [{{"name": "c", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+  "nodes": [{{"type": "end", "body": "Post", "point": [-0.2, 0, 0]}},
+            {{"type": "wrap", "body": "Post", "point": [0, 0, 0], "axis": [0, 1, 0],
+              "radius": 0.01, "turns": {turns}}},
+            {{"type": "end", "body": "B", "point": [0, 0, 0]}}]}}]}}}}"#
+        )
+    };
+    let bare = run_scene("model_unwrap_bare", &scene(0));
+    assert!(bare.last("theta")[1] < 0.0);
+    assert!(
+        bare.events.contains("route_unwrap,c/Post,node=1"),
+        "{}",
+        bare.events
+    );
+    let turned = run_scene("model_unwrap_turned", &scene(1));
+    let tau = std::f64::consts::TAU;
+    assert!(turned.last("theta")[1] < tau && turned.last("theta")[1] > 0.0);
+    assert_eq!(turned.events.lines().count(), 1, "{}", turned.events);
+}
+
 /// docs/model.md's "Parents and chains" and "Friction at a joint" (the fix
 /// round's F7 and F8): a drag on a chained joint is taken, its row `body|`
 /// whether or not the entry names the joint's parent; a body on the world
