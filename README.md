@@ -516,9 +516,10 @@ on its first line (`design check not enforced: ...`; with `--no-check`,
 unless the check is enforced. A top-level field the format does not have
 is kept and not read, so a misspelled `"desgin_check": true` enforces
 nothing; `check` and `run` print a note before anything else for such a
-field within two edits of one the format has (`note: scene.json: unknown
-field desgin_check: did you mean design_check? ...`) and go on as the
-scene is written. A scene's
+field within two edits of one the format has, or with its words in
+another order (`check_design`), (`note: scene.json: unknown field
+desgin_check: did you mean design_check? ...`) and go on as the scene is
+written. A scene's
 `acknowledged` entries (`{"region": pattern, "reason": ...}`) are shell
 patterns on `class:region` (`cord_clearance:S_*/segment 0/Drum`): a
 finding one matches is NOTED, shown with the reason, and never refuses.

@@ -95,7 +95,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          format does not have is refused in the dataclass sections and in `tendons`, and kept \
          (unread) elsewhere; `involve check` and `involve run` print a note for a top-level \
          one within two edits of a field the document has (`desgin_check`: did you mean \
-         `design_check`?), and run the scene as written.",
+         `design_check`?) or of its words in another order (`check_design`), and run the \
+         scene as written.",
     ),
     (
         "acknowledged[]",
@@ -1666,8 +1667,27 @@ fn edits(from: &str, to: &str) -> usize {
     table[from.len() * width + to.len()]
 }
 
+/// Whether `key` is `field`'s words in another order, written with any of
+/// `_`, `-`, a space or a change of case between them (`check_design`,
+/// `Check-Design` for `design_check`): two words swapped are many edits
+/// apart, and the stranger's walk 3 (rung M.6, finding 8) wrote one.
+fn same_words(key: &str, field: &str) -> bool {
+    let words = |s: &str| {
+        let mut w: Vec<String> = s
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|p| !p.is_empty())
+            .map(str::to_lowercase)
+            .collect();
+        w.sort();
+        w
+    };
+    let f = words(field);
+    f.len() > 1 && words(key) == f
+}
+
 /// The top-level keys of a scene's text that the format does not have and
-/// that are within [`NEAR_EDITS`] of a field the document has (and closer
+/// that are within [`NEAR_EDITS`] of a field the document has, or are its
+/// words in another order ([`same_words`]), (and closer
 /// than half its length), each with that field: `("desgin_check",
 /// "design_check")`.  Such a key is kept and not read (the document's
 /// rule), so a misspelled `design_check` is no check at all; `involve
@@ -1692,8 +1712,10 @@ pub fn near_misses(text: &str) -> Vec<(String, &'static str)> {
             .iter()
             .map(|n| (edits(k, n), *n))
             .filter(|(e, n)| *e <= NEAR_EDITS && 2 * *e < n.chars().count())
-            .min_by_key(|(e, _)| *e);
-        if let Some((_, n)) = best {
+            .min_by_key(|(e, _)| *e)
+            .map(|(_, n)| n)
+            .or_else(|| known.iter().copied().find(|n| same_words(k, n)));
+        if let Some(n) = best {
             out.push((k.clone(), n));
         }
     }
@@ -2006,7 +2028,8 @@ mod tests {
     fn a_near_miss_at_the_top_is_named_with_its_field() {
         let text = r#"{"involve_scene": 3, "desgin_check": true, "acknowleged": [],
             "mesh_deflecton": 1e-5, "design_check": false, "notes": "mine", "x": 1,
-            "tendon": null, "_comment": "kept"}"#;
+            "tendon": null, "_comment": "kept", "check_design": true, "Deflection-Mesh": 1,
+            "joints_tendons": []}"#;
         assert_eq!(
             near_misses(text),
             vec![
@@ -2014,8 +2037,14 @@ mod tests {
                 ("acknowleged".to_string(), "acknowledged"),
                 ("mesh_deflecton".to_string(), "mesh_deflection"),
                 ("tendon".to_string(), "tendons"),
+                ("check_design".to_string(), "design_check"),
+                ("Deflection-Mesh".to_string(), "mesh_deflection"),
             ]
         );
+        // a field of one word, or words that are not the field's, are not
+        assert!(same_words("check_design", "design_check"));
+        assert!(!same_words("design", "design"));
+        assert!(!same_words("check_design_x", "design_check"));
         assert_eq!(edits("desgin_check", "design_check"), 1);
         assert_eq!(edits("abc", ""), 3);
         assert!(near_misses("[1, 2]").is_empty());
