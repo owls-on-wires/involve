@@ -105,7 +105,6 @@ fn small_scenes_written_as_python_writes_them() {
         "v1_float_version",
         "v_true",
         "v2_body",
-        "v2_tendons",
         "v3_tendons_null",
         "unicode",
     ] {
@@ -117,7 +116,27 @@ fn small_scenes_written_as_python_writes_them() {
             "{name}"
         );
     }
-    let s = Scene::load(common::fixtures().join("scene_v2_tendons.json")).unwrap();
+    // The Python oracle's v2_tendons fixture carries an unlisted node key
+    // (`z_extra`) that Python kept and wrote back.  Since rung M.6 the
+    // tendons section refuses such a key by name (the stranger's walk 1:
+    // a misspelled `slak` was read as no slack), so the fixture is refused
+    // naming it, and without it the scene is written as Python wrote the
+    // rest.  The committed fixture files stay as the oracle made them.
+    let input = fixture("scene_v2_tendons.json");
+    let e = Scene::parse(&input, None).unwrap_err();
+    assert_eq!(e.field, "tendons.cables[0](c).nodes[0](w).z_extra", "{e}");
+    assert!(e.to_string().contains("one of node's fields"), "{e}");
+    let strip = |text: &str, indent: &str| {
+        let with = format!("],\n{indent}\"z_extra\": \"kept\"\n");
+        assert!(text.contains(&with), "the fixture's z_extra moved");
+        text.replace(&with, "]\n")
+    };
+    let s = Scene::parse(&strip(&input, "            "), None).unwrap();
+    assert_eq!(
+        s.to_json(),
+        strip(&fixture("scene_v2_tendons.written.json"), "      "),
+        "v2_tendons"
+    );
     assert_eq!(
         (s.read_version, s.version()),
         (2, 3),
@@ -685,6 +704,60 @@ fn malformed_tendons() {
         ),
         "nodes[1](A).turns",
         null,
+    );
+}
+
+/// Rung M.6 (the stranger's walk 1): a field the format does not list in
+/// the tendons section is refused by name, as a body's is, at every level:
+/// the section, a cable, a node, a joint, the settings.  Before, `slak`
+/// and `brake_load` were kept unread and the cord was laid taut and never
+/// judged, and a node's `tpye` passed beside its `type`.
+#[test]
+fn misspelled_tendon_fields_are_refused_by_name() {
+    let rename = |path: &'static [&'static str], from: &'static str, to: &'static str| {
+        move |d: &mut Json| {
+            let Json::Object(kv) = at(d, path) else {
+                panic!("{path:?} is not an object")
+            };
+            let (_, v) = kv.iter().find(|(k, _)| k == from).unwrap().clone();
+            kv.retain(|(k, _)| k != from);
+            kv.push((to.to_string(), v));
+        }
+    };
+    refused(
+        rename(&["tendons", "cables", "0"], "slack", "slak"),
+        "tendons.cables[0](tether).slak",
+        "one of tendon cable's fields: name, EA, diameter",
+    );
+    refused(
+        |d| *at(d, &["tendons", "cables", "0", "brake_load"]) = j("50"),
+        "tendons.cables[0](tether).brake_load",
+        "a field the format's tendon cable does not have",
+    );
+    refused(
+        |d| *at(d, &["tendons", "cables", "0", "nodes", "1", "tpye"]) = j("\"end\""),
+        "tendons.cables[0](tether).nodes[1](B).tpye",
+        "one of node's fields: type, body, point",
+    );
+    refused(
+        rename(&["tendons", "cables", "0", "nodes", "0"], "type", "tpye"),
+        "tendons.cables[0](tether).nodes[0](Top).tpye",
+        "one of node's fields",
+    );
+    refused(
+        |d| *at(d, &["tendons", "joints"]) = j(r#"[{"body": "B", "mu": 0.2, "dragg": 1}]"#),
+        "tendons.joints[0](B).dragg",
+        "one of tendon joint's fields: body, parent",
+    );
+    refused(
+        rename(&["tendons", "settings"], "step", "stepp"),
+        "tendons.settings.stepp",
+        "one of tendon settings' fields: step, newton_tol",
+    );
+    refused(
+        |d| *at(d, &["tendons", "cable"]) = j("[]"),
+        "tendons.cable",
+        "one of tendons section's fields: cables, joints, settings",
     );
 }
 

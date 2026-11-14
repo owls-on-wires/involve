@@ -512,9 +512,10 @@ pub const RULES: &[&str] = &[
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
      (or a float with no fraction), a vector three numbers, a quaternion four;",
-    "`bodies[]`, `cables[]`, `drives[]`, `scenario` and `solver` hold only the fields this \
-     page lists for them (any other is refused, naming the fields they have); elsewhere a \
-     field the format does not read is kept as written and not read;",
+    "`bodies[]`, `cables[]`, `drives[]`, `scenario`, `solver` and `tendons` (the section, \
+     its cables, their nodes, its joints and its settings) hold only the fields this page \
+     lists for them (any other is refused, naming the fields they have); elsewhere a field \
+     the format does not read is kept as written and not read;",
     "there is at least one body, and the bodies' names are unique, as are the cables' (each \
      list) and the tendon joints' bodies (one entry a body);",
     "every body a node, a joint (`body` and `parent`), a drive, a load or a stop names is a \

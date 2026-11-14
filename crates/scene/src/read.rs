@@ -174,6 +174,36 @@ impl<'a> Obj<'a> {
     }
 }
 
+/// Refuses the first key of `kv` that is not one of `names`, naming it
+/// and the fields `what` has: `bodies[1](Weight).axs: expected one of
+/// body's fields: name, kind, ...; found "axs": [0, 0, 1], a field the
+/// format's body does not have`.  The dataclass sections refuse with it
+/// as Python's `Body(**b)` does; the `tendons` section with it since rung
+/// M.6 (the stranger's walk 1: a misspelled `slak` was read as no slack).
+pub(crate) fn unlisted(
+    kv: &[(String, Json)],
+    path: &Path,
+    names: &[&str],
+    what: &str,
+) -> Result<(), SceneError> {
+    let Some((k, v)) = kv.iter().find(|(k, _)| !names.contains(&k.as_str())) else {
+        return Ok(());
+    };
+    let whose = if what.ends_with('s') {
+        format!("{what}'")
+    } else {
+        format!("{what}'s")
+    };
+    Err(SceneError::new(
+        &path.key(k),
+        format!(
+            "{k:?}: {}, a field the format's {what} does not have",
+            v.brief()
+        ),
+        format!("one of {whose} fields: {}", names.join(", ")),
+    ))
+}
+
 /// The label an array item carries in a path: its `name`, else its `body`.
 pub(crate) fn label(v: &Json) -> Option<&str> {
     v.get("name")

@@ -14,7 +14,7 @@
 
 use crate::error::{Path, SceneError};
 use crate::json::Json;
-use crate::read::label;
+use crate::read::{label, unlisted};
 
 /// A dataclass field: its name, and its default (`None`: required).
 pub(crate) type Field = (&'static str, Option<fn() -> Json>);
@@ -161,26 +161,8 @@ fn dataclass(v: &Json, path: &Path, fields: &[Field], what: &str) -> Result<Json
     let Json::Object(kv) = v else {
         return Err(SceneError::value(path, v, format!("an object ({what})")));
     };
-    for (k, _) in kv {
-        if !fields.iter().any(|(n, _)| n == k) {
-            let names: Vec<&str> = fields.iter().map(|(n, _)| *n).collect();
-            let v = kv
-                .iter()
-                .find(|(q, _)| q == k)
-                .map(|(_, v)| v.brief())
-                .unwrap_or_default();
-            let whose = if what.ends_with('s') {
-                format!("{what}'")
-            } else {
-                format!("{what}'s")
-            };
-            return Err(SceneError::new(
-                &path.key(k),
-                format!("{k:?}: {v}, a field the format's {what} does not have"),
-                format!("one of {whose} fields: {}", names.join(", ")),
-            ));
-        }
-    }
+    let names: Vec<&str> = fields.iter().map(|(n, _)| *n).collect();
+    unlisted(kv, path, &names, what)?;
     let mut out = Vec::with_capacity(fields.len());
     for (name, default) in fields {
         let given = kv.iter().find(|(k, _)| k == name);

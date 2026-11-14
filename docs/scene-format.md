@@ -35,7 +35,7 @@ involve check: s.json: bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 k
 
 ## The document
 
-A scene is one JSON object.  Units are SI throughout - metres, kilograms, seconds, newtons, radians - and every number must be finite.  Frames: the world frame is the scene's; every body has a pose in it (`position`, `quaternion`), and a body's mesh, `com`, `inertia`, guides and every tendon node's point and axis are in that body's own frame.  A joint's `axis`, `gravity` and a load's force are world vectors.  A field the format does not have is refused in the dataclass sections and kept (unread) elsewhere.
+A scene is one JSON object.  Units are SI throughout - metres, kilograms, seconds, newtons, radians - and every number must be finite.  Frames: the world frame is the scene's; every body has a pose in it (`position`, `quaternion`), and a body's mesh, `com`, `inertia`, guides and every tendon node's point and axis are in that body's own frame.  A joint's `axis`, `gravity` and a load's force are world vectors.  A field the format does not have is refused in the dataclass sections and in `tendons`, and kept (unread) elsewhere.
 
 | Field | Type | Left out | Bounds | What it is |
 |---|---|---|---|---|
@@ -386,7 +386,7 @@ Besides each field's type and bounds, a scene is refused unless:
 - the file is one JSON object whose `involve_scene` is 1, 2 or 3;
 - every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused where they stand, anywhere in the document;
 - a number field holds a number (not a string or a boolean), an integer field an integer (or a float with no fraction), a vector three numbers, a quaternion four;
-- `bodies[]`, `cables[]`, `drives[]`, `scenario` and `solver` hold only the fields this page lists for them (any other is refused, naming the fields they have); elsewhere a field the format does not read is kept as written and not read;
+- `bodies[]`, `cables[]`, `drives[]`, `scenario`, `solver` and `tendons` (the section, its cables, their nodes, its joints and its settings) hold only the fields this page lists for them (any other is refused, naming the fields they have); elsewhere a field the format does not read is kept as written and not read;
 - there is at least one body, and the bodies' names are unique, as are the cables' (each list) and the tendon joints' bodies (one entry a body);
 - every body a node, a joint (`body` and `parent`), a drive, a load or a stop names is a body of the scene, and a stop's `face_a` and `face_b` are `face` guides of its bodies;
 - a body's `parent` is another body of the scene, and its chain of parents ends at the world (no body is its own parent, directly or round a cycle) within CHAIN;

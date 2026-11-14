@@ -92,7 +92,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          scene's; every body has a pose in it (`position`, `quaternion`), and a body's mesh, \
          `com`, `inertia`, guides and every tendon node's point and axis are in that body's own \
          frame.  A joint's `axis`, `gravity` and a load's force are world vectors.  A field the \
-         format does not have is refused in the dataclass sections and kept (unread) elsewhere.",
+         format does not have is refused in the dataclass sections and in `tendons`, and kept \
+         (unread) elsewhere.",
     ),
     (
         "acknowledged[]",

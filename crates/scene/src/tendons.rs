@@ -6,9 +6,14 @@
 //! and `ref` in its body's own frame: an `end` or a `drum` at each end of
 //! the route, `via` and `wrap` nodes between.  A route is geometry: no node
 //! says how far anything moves.  The defaults are the ones tendon.py
-//! applies when it reads a field (`c.get("damping", 0.0)` ...); a field the
-//! Python does not read is kept in the document and written back, as
-//! Python keeps it, and not read here.
+//! applies when it reads a field (`c.get("damping", 0.0)` ...).  A field
+//! the format does not list (`crate::format`'s table for the section) is
+//! refused by name, as a body's is (rung M.6: the stranger's walk 1 wrote
+//! `slak` for `slack` and `brake_load` for `break_load`, and the cord was
+//! laid taut and never judged; Python kept such a key and did not read
+//! it, and so did this reader until then).  No scene of the reference
+//! set, the tests, the examples or involve-examples carried one when the
+//! refusal was added, so no run's bytes moved.
 //!
 //! What is checked here is what `Scene.load` checks (`tendon.validate`),
 //! plus the types and shapes of every field tendon.py reads, so a scene
@@ -18,8 +23,9 @@
 //! the solver, as in Python (`TendonSolver.__init__`; rungs R.3, R.4).
 
 use crate::error::{Path, SceneError};
+use crate::format::{FIELDS, name_of, section_of};
 use crate::json::Json;
-use crate::read::{Obj, num, nums, table};
+use crate::read::{Obj, num, nums, table, unlisted};
 
 /// The node types (`tendon.NODE_TYPES`).
 pub const NODE_TYPES: [&str; 4] = ["end", "via", "wrap", "drum"];
@@ -201,6 +207,19 @@ pub struct TendonSettings {
     pub route_interval: f64,
 }
 
+/// Refuses a field of `o` that the format's table does not list for
+/// `section` (`tendons.cables[]` ...), naming it and the section's
+/// fields: the table is the one `docs/scene-format.md` is written from,
+/// so what is refused is what the page does not list.
+fn listed(o: &Obj, section: &str, what: &str) -> Result<(), SceneError> {
+    let names: Vec<&str> = FIELDS
+        .iter()
+        .filter(|f| section_of(f.path) == section)
+        .map(|f| name_of(f.path))
+        .collect();
+    unlisted(o.kv, &o.path, &names, what)
+}
+
 /// Python's `float(x) > 0` on a field read with a default of 0.
 fn positive(o: &Obj, key: &str) -> Result<f64, SceneError> {
     Ok(o.f64_opt(key)?.unwrap_or(0.0))
@@ -236,6 +255,7 @@ fn node(
     cable: &str,
 ) -> Result<Node, SceneError> {
     let o = Obj::of(v, path, "a node {type, body, point, ...}")?;
+    listed(&o, "tendons.cables[].nodes[]", "node")?;
     let t = match o.get("type") {
         Some(Json::Str(t)) if NODE_TYPES.contains(&t.as_str()) => t.as_str(),
         Some(x) => {
@@ -332,6 +352,7 @@ fn node(
 )]
 fn cable(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonCable, SceneError> {
     let o = Obj::of(v, path, "a tendon cable {name, EA, diameter, nodes, ...}")?;
+    listed(&o, "tendons.cables[]", "tendon cable")?;
     let name = o.string("name")?;
     let raw_nodes = o.list("nodes", "nodes")?;
     if raw_nodes.len() < 2 {
@@ -413,6 +434,7 @@ fn cable(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonCable, SceneErro
 )]
 fn joint(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonJoint, SceneError> {
     let o = Obj::of(v, path, "a joint {body, parent, mu, ...}")?;
+    listed(&o, "tendons.joints[]", "tendon joint")?;
     let known = |key: &str, x: Option<&Json>| match x {
         Some(Json::Str(b)) if bodies.contains(&b.as_str()) => Ok(b.clone()),
         Some(x) => Err(SceneError::value(
@@ -492,6 +514,7 @@ pub fn parse_tendons(v: &Json, path: &Path, bodies: &[&str]) -> Result<Tendons, 
         path.clone(),
         "the tendons section {cables, joints, settings}",
     )?;
+    listed(&o, "tendons", "tendons section")?;
     if !o.get("cables").is_some_and(Json::truthy) {
         return Err(SceneError::new(
             &o.at("cables"),
@@ -523,6 +546,7 @@ pub fn parse_tendons(v: &Json, path: &Path, bodies: &[&str]) -> Result<Tendons, 
                 o.at("settings"),
                 "the tendon settings {step, newton_tol, ...}",
             )?;
+            listed(&s, "tendons.settings", "tendon settings")?;
             TendonSettings {
                 // float(st.get("step", STEP)) ...: absent the named default, null refused
                 step: s.f64_strict("step")?,
