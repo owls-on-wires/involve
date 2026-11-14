@@ -18,7 +18,7 @@ GOAL.md holds the plan and the record of every decision.
   the binary: every command's help in full, every flag with its default
   and the `involve limits --json` keys that hold its numbers, the exit
   statuses, the environment variables Involve reads, and a worked session
-  on the shipped capstan with its real output. `involve help run` gives
+  on the docs' capstan example with its real output. `involve help run` gives
   `--max-memory`'s range (at least 1 byte, under 9.2e18 bytes), and a
   test holds every number in every help text to the limits table.
 - **The model's page and the tutorial** (rungs D.3, D.4). `docs/model.md`
@@ -38,6 +38,22 @@ GOAL.md holds the plan and the record of every decision.
   mass"), a `driven` body without a drive (naming an angle table, a
   velocity or a motor), a hinge's joint entry naming a parent the hinge
   does not have.
+- **The help says every bound** (the docs' fix round). `involve help run`
+  says `--jobs`, `--max-steps` and `--max-frames` take one or more,
+  `--jobs` with one scene and `-q` with `--progress` are refused, and a
+  scene.json, a folder or an `.isim` needs `--out`; `view` and `serve`
+  give `--port`'s range (0 to 65535, 0 a free port); `unpack` says a
+  folder that is not empty exits 74, and `view` that 65 is a damaged
+  container (any other file is served with its folder); the overview
+  says `involve` alone exits 64 and starts from the docs' own capstan
+  example. `docs/cli.md` gains each flag's bounds and the hidden
+  `--panic-for-test` hook.
+- **A damped cord that comes taut one segment first** (the docs' fix
+  round). `docs/model.md` and `docs/building-scenes.md` say that a cord
+  with `damping`, slack over a via or a wrap, stops the run ("the step
+  does not converge") when one segment comes taut before another, at any
+  step, and what to do: no `damping` on such a cord. The solver is
+  unchanged; an example's variants show the stop and the run.
 
 ## 1.2.0 - the viewer as a workbench (tag `involve-v1.2.0`, 2026-11-14)
 
