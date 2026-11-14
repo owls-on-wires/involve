@@ -94,18 +94,25 @@ pick another). With no browser at all, `curl
 http://127.0.0.1:41537/api/runs` (the port it printed) shows what is
 being served: the run's name, bodies, cables, frames and events.
 
-In the browser you see the run in 3-D on a grid: the post at the top and
-the cord running over it down to the two weights (the bodies M1 and M2,
-drawn as small markers: this example has no meshes), the cord coloured by
-its tension (scale on the right: about 2.5 N on the heavy side, 1 N on the
-light). At the left edge, a strip marked "Files": the file panel, shut
-because there is one file to show; open it and it shows `capstan`, marked
-`isim`, with its 51 frames and 250 ms (served a folder, `involve view
-DIR`, it starts open, with every run, scene and container in it as a
-tree). Beside it a panel lists the bodies (Post fixed, M1 and M2 slides)
-and the cord (`rope`, peak 2.54 N); the right panel holds the tension
-scale and the events (none here). At the bottom, a timeline: press play (the speed menu starts at
-1/100 slow motion) or drag the slider through the 0.25 s, and the heavy
+In the browser the page is laid out as a code editor is. A header
+along the top names Involve and its version; down the left edge an
+activity bar holds four icons (Files, Bodies, View, Settings), each
+showing its view in a column beside the bar, one at a time (press the
+shown one again to close the column). The 3-D view fills the rest: the
+post at the top and the cord running over it down to the two weights
+(the bodies M1 and M2, drawn as small markers: this example has no
+meshes), the cord coloured by its tension (about 2.5 N on the heavy
+side, 1 N on the light), the axes at the view's top right and the run's
+card (its name, bodies, cables and peak tension) at its bottom right.
+With one file served the column opens on Bodies: the bodies (Post
+fixed, M1 and M2 slides) and the cord (`rope`, peak 2.54 N). Files
+shows `capstan`, marked `isim`, with its 51 frames and 250 ms (served a
+folder, `involve view DIR`, the page opens on Files, with every run,
+scene and container in it as a tree). View holds the camera, a ruler,
+the section, the display (with the tension scale) and the events (none
+here). Along the bottom, right of the column, the player: press play
+(the speed menu starts at 1/100 slow motion) or drag the track through
+the 0.25 s, and the heavy
 side sinks as the cord slips round the post: by 1.5 mm, too little to
 see at this size, so click M1 to read it (its travel is along its
 slide's axis, which points down: sinking reads as positive). Drag to
@@ -118,9 +125,12 @@ quantity over the run. Press Ctrl-C in the terminal to stop the server.
 **5. Next.**
 
 - `./involve run examples/faults.iscene`, then view `examples/faults.isim`:
-  a scene made to set off every monitor, so the events panel and the
-  timeline have six events (a joint past its stop, a cord through a
-  wall, a cord over its strength twice, a fold, an unwrap). The cord
+  a scene made to set off every monitor, so the View's Events section
+  and the track have six events (a joint past its stop, a cord through a
+  wall, a cord over its strength twice, a fold, an unwrap). Choosing one
+  goes to its frame and marks its place in 3-D; at the home view those
+  places are specks, so press "Frame" on the line under the view (or F)
+  to bring the chosen one into view. The cord
   through the wall runs deep inside it: `summary.md` gives its depth
   as `deepest inf mm` and the viewer as "over 4 cord radii (deep inside
   the part)", more than the check measures

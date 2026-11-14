@@ -16,9 +16,12 @@ the editor's port proxy (`vscode.env.asExternalUri`).
 
 The viewer opens in the editor's theme: light for a light or high
 contrast light theme, dark for the others (the address carries
-`&theme=light` or `&theme=dark`; the viewer's settings, the gear by its
-title, can choose another, and its "System" choice reads "As the
-editor"). An editor opened before the editor's theme changed keeps its
+`&theme=light` or `&theme=dark`; the viewer's settings, the gear at the
+foot of its activity bar, can choose another, and its "System" choice
+reads "As the editor"). The viewer is laid out as the editor is (since
+rung M.1): its own activity bar of Files, Bodies, View and Settings at
+the webview's left, the column of the view chosen beside it, the 3-D
+view, and the player along the bottom. An editor opened before the editor's theme changed keeps its
 page as it is (its frame and view); one opened after takes the new
 theme. The webview's own background is the editor's while the viewer
 loads.

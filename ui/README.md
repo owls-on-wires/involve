@@ -264,7 +264,7 @@ one the server refused is not. A scrub ahead of the frames loaded
 shows a dashed playhead where it went and the clock names the frame.
 The mesh detail menu names each level by the faces it draws for the
 run, all bodies together (each body's mesh at no more than the level's
-cap, `facesAt`), which is what the info panel then counts drawn; it
+cap, `facesAt`), which is what the run's card then counts drawn; it
 offers only the levels that draw differently (`offeredLevels`: on a
 run whose meshes are all under the caps, the full level alone), and a
 level the settings ask for that draws what a finer one does is shown as
@@ -290,7 +290,8 @@ or standard view.
 `src/readout.ts`, `src/plot.ts`, `src/camera.ts`, `src/info.ts`):
 
 - F-1, a body's read-out: click a body (or tap it, or its name in the
-  list, by mouse or Enter) and the info panel reads, at the frame shown,
+  list, by mouse or Enter) and the read-out under the run's card reads,
+  at the frame shown,
   its travel from frame 0 (a slide, mm) or angle (a hinge, deg), its
   speed (the neighbouring frames' difference), its drive's force or
   torque and the force at each of its stops (from `tendon.npz`, through
@@ -356,8 +357,8 @@ or standard view.
   a press within 6 px of either end of the track or the plot's strip is
   that end's frame (`src/plot.ts`, `END_SNAP_PX`); a number whose
   rounding carries into another digit keeps its figures ("1000.0 mm/s",
-  not "1000.00", `fmtNumber`); the Settings, Bodies
-  and View panels say "more below" at their edge while they scroll on
+  not "1000.00", `fmtNumber`); the Files, Settings, Bodies
+  and View views say "more below" at the column's edge while they scroll on
   (`src/layout.ts`, `moreBelow`).
 - F-3, a body under the pointer: lit (its edges in the theme's marked
   colour, lighter on black and darker on white, so the lit face does
@@ -419,7 +420,7 @@ chunk of frames (`/api/turns`); a particle run, or a run with no
 `tendon.npz`, is drawn through its points as given.
 
 The section (rung N.1, `src/section.ts`) cuts the bodies by a plane
-placed by a reference the user picks in the panel: world X, Y or Z; any
+placed by a reference the user picks in the View's Section: world X, Y or Z; any
 body with a joint axis (a slide's direction, a hinge's or driven body's
 axis), the plane then through that body's own axis line; or the view
 direction, taken when it is chosen. The plane **contains** the axis
@@ -432,7 +433,7 @@ bodies' extent along the plane's normal over the run, less 2 % at each
 end so that its whole travel cuts something, in mm, with a box for an
 exact offset; "flip" keeps the other half; "cut cables" cuts the cords as
 well (by default only the bodies are cut: the cords inside them are what
-a cut is for). The panel names the plane by what defines it and gives
+a cut is for). The section names the plane by what defines it and gives
 the default's reason: the slides' axis when every sliding body shares one
 (a telescoping part opens cut lengthwise, as before), else world up. The
 settings stay through a change of frame or mesh detail; opening another
@@ -568,7 +569,7 @@ N.6; `out/next/audit/REPORT.md`) that only the page can show to its fix,
 one test named by its findings: an address's frame, keys on each kind
 of control and on the 3-D view, the clock after playback, the grid
 freed, the tooltip after a zoom, a typed offset bounded, a retry's
-frame, a detail level that fails, the info panel's counts, the status
+frame, a detail level that fails, the run card's counts, the status
 line in the window, the address while playing, frames and meshes asked
 again after the server was away, the narrow layout at 360 to 950 px,
 the home view in the uncovered part, a cord's width on screen, the
@@ -612,7 +613,7 @@ timeline or a button. Screenshots in `../out/e2e/walk2/`.
 out the same way): the plot's labels, value and menu in inches and
 then lbf, each number the millimetres' or newtons' converted; the
 detail menu's levels all different (relay one, tackle two), each level
-asked for shown as the one the info panel counts, the settings' level
+asked for shown as the one the run's card counts, the settings' level
 words whole at 100 and 130 %; the Tab order at 1400 and 360 px from a
 run opened by its address (the settings first, then the files, Bodies,
 View, the 3-D view, the timeline, the page's edge after the track);
