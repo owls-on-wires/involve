@@ -456,3 +456,27 @@ fn the_run_line_counts_in_words() {
     );
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn a_slides_mu_without_its_parent_is_refused_by_check_and_run() {
+    // M.6, the stranger's walk 3, finding 1: `"joints": [{"body": "Block", "mu": 0.3}]` on a
+    // slide ran frictionless with nothing said; check and run refuse it (exit 65, the scene's
+    // status), naming the joint's mu and what to give it, and write nothing
+    let sc = involve_testkit::repo_root().join("crates/scene/tests/fixtures/walk3_slide_mu.json");
+    let d = tmp("design_slide_mu");
+    for args in [
+        vec![&"check" as &dyn AsRef<std::ffi::OsStr>, &sc],
+        vec![&"run", &sc, &"--out", &d.join("r")],
+    ] {
+        let o = run(&args);
+        let err = text(&o.stderr);
+        assert_eq!(o.status.code(), Some(65), "{err}");
+        assert!(
+            err.contains("tendons.joints[0](Block).mu")
+                && err.contains("give the joint its parent"),
+            "{err}"
+        );
+    }
+    assert!(!d.join("r").exists(), "run wrote its folder");
+    let _ = std::fs::remove_dir_all(&d);
+}
