@@ -246,6 +246,13 @@ fn run_enforced_refuses_before_the_solve() {
     ]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
     assert!(out.join("trajectory.npz").exists());
+    // and says so on stdout, before the run's own line (rung M.6)
+    let lines: Vec<String> = text(&o.stdout).lines().map(str::to_string).collect();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(
+        lines[0].starts_with("checks skipped (--no-check): ") && lines[1].contains(" frames, "),
+        "{lines:?}"
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -261,6 +268,15 @@ fn run_not_enforced_is_untouched() {
     ]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
     assert!(!text(&o.stderr).contains("design"), "{}", text(&o.stderr));
+    // rung M.6 (the stranger's walk 1): the run says on stdout that the
+    // check was not run, first, the run's own line still the last
+    let lines: Vec<String> = text(&o.stdout).lines().map(str::to_string).collect();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(
+        lines[0].starts_with("design check not enforced: the scene does not set design_check")
+            && lines[1].contains(" frames, "),
+        "{lines:?}"
+    );
     // enforced with only a WARN: the same files to the byte, the WARN on
     // stderr and in summary.md
     let sc = fixture("cord_clearance/near");
@@ -268,6 +284,11 @@ fn run_not_enforced_is_untouched() {
     let b = run(&[&"run", &sc, &"--design", &"--out", &d.join("b")]);
     assert_eq!(a.status.code(), Some(0), "{}", text(&a.stderr));
     assert_eq!(b.status.code(), Some(0), "{}", text(&b.stderr));
+    assert!(
+        !text(&b.stdout).contains("not enforced") && text(&a.stdout).contains("not enforced"),
+        "{}",
+        text(&b.stdout)
+    );
     assert!(
         text(&b.stderr).contains("design WARN cord_clearance"),
         "{}",

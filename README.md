@@ -66,9 +66,11 @@ its meshes.
 
 The capstan is a cord over a fixed round post between two weights, the
 heavier just too heavy for the post's friction to hold. The run takes a
-fraction of a second and prints one line:
+fraction of a second and prints two lines, the first saying the design
+check (below, *The design check*) was not asked for:
 
 ```
+design check not enforced: the scene does not set design_check (involve run --design, or check --design, runs it)
 51 frames, 0 events, 2500 steps (0 halved, 5000 Newton iterations, 0 least-norm directions), 0.03 s -> examples/capstan.isim
 ```
 
@@ -500,7 +502,10 @@ says `--design`: then a REFUSE refuses the start - `involve run` exits 2
 before the solve, writing the findings into the output folder as the
 start checks write theirs, and `involve check` exits 2 as well. A WARN
 never refuses; an enforced run prints it and notes it in `summary.md`.
-Not enforced, `involve run` does not run the check at all. A scene's
+Not enforced, `involve run` does not run the check at all, and says so
+on its first line (`design check not enforced: ...`; with `--no-check`,
+`checks skipped (--no-check): ...`): a scene the check would refuse runs
+unless the check is enforced. A scene's
 `acknowledged` entries (`{"region": pattern, "reason": ...}`) are shell
 patterns on `class:region` (`cord_clearance:S_*/segment 0/Drum`): a
 finding one matches is NOTED, shown with the reason, and never refuses.

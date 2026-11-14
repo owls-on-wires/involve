@@ -1469,6 +1469,23 @@ fn run_into(
         );
         return EXIT_STOPPED;
     }
+    // Rung M.6 (the stranger's walk 1): a run whose design check did not
+    // run says so, since a scene the check would refuse runs by default and
+    // nothing else on the terminal tells you.  On stdout, before the run's
+    // own line, so that line stays the last; no test or digest holds run's
+    // stdout whole (outputs.rs and smoke.rs look for the "-> path" part).
+    if no_check {
+        let _ = writeln!(
+            out,
+            "checks skipped (--no-check): neither the start checks nor the design check ran"
+        );
+    } else if !design_enforced(sc, opts.design) {
+        let _ = writeln!(
+            out,
+            "design check not enforced: the scene does not set design_check (involve run \
+             --design, or check --design, runs it)"
+        );
+    }
     // steps accepted at float64's floor (rung M.4a), named only when there were any
     let floor = if c.at_floor > 0 {
         format!(", {} at float64's floor", c.at_floor)
