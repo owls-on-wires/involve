@@ -657,9 +657,13 @@ impl Model {
                         b.name
                     )));
                 }
-                if j.parent.is_some() && tree.parent(b.i).is_none() {
+                if let (Some(named), None) = (&j.parent, tree.parent(b.i)) {
+                    // the words say what is wrong: the entry names a parent the hinge does not
+                    // have (GOAL.md v1.3, D.3's oddity 4, reworded in D.4)
                     return Err(Error::Scene(format!(
-                        "hinge friction on {}: against the world (no parent)",
+                        "hinge friction on {}: its entry names the parent {named}, but the hinge \
+                         is on the world (no bodies[].parent); a hinge's entry may name only its \
+                         own bodies[].parent",
                         b.name
                     )));
                 }

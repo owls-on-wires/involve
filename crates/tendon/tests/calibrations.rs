@@ -314,6 +314,25 @@ fn what_a_scene_may_not_ask_for_is_refused() {
         ),
         other => panic!("a driven body without a drive: {:?}", other.err()),
     }
+    // a hinge's entry naming a parent the hinge does not have: the words say so (D.3's
+    // oddity 4, reworded in D.4)
+    let text = MOTOR.replace(
+        r#"{"body": "Drum", "noback""#,
+        r#"{"body": "Drum", "parent": "Mass", "noback""#,
+    );
+    match run(&Scene::parse(&text, None).unwrap(), None, None) {
+        Err(Error::Scene(m)) => assert!(
+            m.contains(
+                "hinge friction on Drum: its entry names the parent Mass, but the hinge is on \
+                 the world (no bodies[].parent)"
+            ),
+            "{m}"
+        ),
+        other => panic!(
+            "a hinge's entry naming a parent it has not: {:?}",
+            other.err()
+        ),
+    }
     // a hinge's mu is its thrust bearing's: it needs the bearing's radius
     let text = MOTOR.replace(r#""mu": 0.2, "radius": 0.004,"#, r#""mu": 0.2,"#);
     match run(&Scene::parse(&text, None).unwrap(), None, None) {

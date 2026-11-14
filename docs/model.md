@@ -352,7 +352,10 @@ bearing: with a `radius`, the bearing's torque is at most `mu` x
 `radius` x the pull along the hinge's axis (its cords', weight and
 loads), that pull read from the step before (`solver.thrust_lag` (1)
 step). A hinge's `mu` without a `radius` is refused, and a hinge's entry
-may name a `parent` only when it is the hinge's own `bodies[].parent`.
+may name a `parent` only when it is the hinge's own `bodies[].parent`:
+on a hinge on the world it is refused (65) with "hinge friction on B:
+its entry names the parent P, but the hinge is on the world (no
+bodies[].parent)".
 
 When nothing free moves a joint (a drive gives its motion, and its
 parent's), its friction force is zero: the motion is given, so the
