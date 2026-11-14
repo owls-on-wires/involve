@@ -8,7 +8,7 @@ import * as assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { findBinary, readyPort, runId, serve, themeOf, viewerPath } from "../serve";
+import { findBinary, noBinaryText, readyPort, runId, searchedText, serve, themeOf, viewerPath } from "../serve";
 
 test("the ready line gives the port", () => {
   assert.equal(readyPort("Involve UI: http://127.0.0.1:43123/  (roots: /x/a.isim)\n"), 43123);
@@ -26,6 +26,21 @@ test("the run id is the file's name under its one root", () => {
 
 test("the viewer's theme is the editor's: light for the light kinds, else dark", () => {
   assert.deepEqual([1, 2, 3, 4, 9].map(themeOf), ["light", "dark", "dark", "light", "dark"]);
+});
+
+test("no binary: the page gives the instruction, the channel the places searched", () => {
+  const tried = Array.from({ length: 120 }, (_, i) => `/dir${i}/involve`);
+  const page = noBinaryText(tried.length);
+  // one short paragraph, no path in it, naming the three ways and the channel
+  assert.ok(page.length < 300, page);
+  assert.ok(!page.includes("/dir"), page);
+  for (const want of ['"involve.path"', "PATH", "cargo build --release", '"Involve" output channel', "120 places"]) {
+    assert.ok(page.includes(want), `${want}: ${page}`);
+  }
+  assert.ok(noBinaryText(1).includes("1 place searched"), noBinaryText(1));
+  const channel = searchedText(tried).split("\n");
+  assert.equal(channel.length, 121);
+  assert.equal(channel[1], "  /dir0/involve");
 });
 
 test("the binary is the setting, else on the PATH, else a checkout's build", () => {

@@ -82,6 +82,23 @@ export function findBinary(setting: string, folders: string[], env: NodeJS.Proce
   return undefined;
 }
 
+/** What the editor shows when no binary was found (rung M.6, the
+ *  stranger's walk 1: the page listed every directory on the PATH, about
+ *  120 lines).  The short instruction only; the places searched go to the
+ *  output channel (`searchedText`). */
+export function noBinaryText(searched: number): string {
+  return (
+    'No involve binary was found. Set "involve.path" in the settings, put involve on the PATH, ' +
+    "or build it in a workspace folder (cargo build --release). " +
+    `The ${searched} place${searched === 1 ? "" : "s"} searched are listed in the "Involve" output channel.`
+  );
+}
+
+/** The output channel's list of the places searched, one a line. */
+export function searchedText(tried: string[]): string {
+  return ["no involve binary; searched:", ...tried.map((p) => `  ${p}`)].join("\n");
+}
+
 /** A running `involve serve` on one file. */
 export interface Served {
   /** The process. */

@@ -15,7 +15,7 @@
 // the workspace's settings).
 
 import * as vscode from "vscode";
-import { Served, findBinary, serve, themeOf, viewerPath } from "./serve";
+import { Served, findBinary, noBinaryText, searchedText, serve, themeOf, viewerPath } from "./serve";
 
 const VIEW_TYPE = "involve.viewer";
 
@@ -35,9 +35,9 @@ function binary(): string {
   const tried: string[] = [];
   const bin = findBinary(setting, folders, process.env, tried);
   if (!bin) {
-    throw new Error(
-      `no involve binary: set "involve.path", put involve on the PATH, or build it (cargo build --release). Looked at: ${tried.join(", ")}`,
-    );
+    // the places searched to the output channel, the page the instruction
+    log.appendLine(searchedText(tried));
+    throw new Error(noBinaryText(tried.length));
   }
   return bin;
 }

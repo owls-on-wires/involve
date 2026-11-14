@@ -11,8 +11,9 @@
 //                    free loopback port with a user-data folder of its own
 //                    (so its windows touch no one's terminals or layout) and
 //                    the extensions folder EXTENSIONS_DIR (default
-//                    ~/.local/share/code-server/extensions: where
-//                    `code-server --install-extension` installs);
+//                    $XDG_DATA_HOME/code-server/extensions, XDG_DATA_HOME
+//                    defaulting to ~/.local/share: where `code-server
+//                    --install-extension` installs);
 //                    CODE_SERVER_ARGS adds arguments (space-separated)
 //   WORKSPACE        the folder it opens (default /workspace)
 //   ISIM             the file, relative to WORKSPACE
@@ -68,7 +69,17 @@ async function startEditor(): Promise<string> {
   // only this extension, linked from where it is installed: the editor's
   // other extensions are not under test, and some act on the machine (a
   // terminal extension opened tmux clients on the owner's server)
-  const installed = process.env.EXTENSIONS_DIR ?? path.join(os.homedir(), ".local/share/code-server/extensions");
+  // (rung M.6, the stranger's walk 1: the default ignored XDG_DATA_HOME,
+  // where code-server --install-extension puts it, and a missing folder
+  // was a raw ENOENT)
+  const dataHome = process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local/share");
+  const installed = process.env.EXTENSIONS_DIR ?? path.join(dataHome, "code-server/extensions");
+  if (!fs.existsSync(installed)) {
+    fail(
+      `no extensions folder ${installed}: install the .vsix (code-server --install-extension ` +
+        `involve-viewer.vsix, or with --extensions-dir DIR and EXTENSIONS_DIR=DIR here)`,
+    );
+  }
   const mine = fs.readdirSync(installed).filter((d) => d.startsWith("involve.involve-viewer-"));
   if (mine.length !== 1) fail(`want one involve.involve-viewer-* in ${installed}, found ${mine.length}`);
   const ext = path.join(data, "extensions");
@@ -183,6 +194,10 @@ async function viewerFrame(page: Page, again?: () => Promise<boolean>): Promise<
 
 async function main(): Promise<void> {
   if (!ISIM) fail("ISIM (the .isim, relative to WORKSPACE) is unset");
+  // a missing folder made a 30 s timeout with nothing said (rung M.6)
+  if (!URL_ && !fs.existsSync(path.join(WORKSPACE, ISIM))) {
+    fail(`no ${ISIM} under WORKSPACE=${WORKSPACE}: set WORKSPACE to the folder holding it`);
+  }
   if (!URL_) URL_ = await startEditor();
   console.log(`editor: ${URL_}`);
   const parts = ISIM.split("/");

@@ -63,7 +63,32 @@ extension, linked from where it is installed) on a free port, drives it in
 headless Chromium (`CHROMIUM_PATH`): it walks the explorer to `ISIM` (a
 path under the workspace), opens it with a double click, waits for the
 viewer to draw it - every frame and mesh in - and saves a screenshot
-(`SHOT`).
+(`SHOT`). It reads these variables:
+
+- `WORKSPACE`: the folder the editor opens, `ISIM` being relative to it
+  (default `/workspace`, which only the workspace container has; set it);
+- `ISIM`: the `.isim` or `.iscene` to open, relative to `WORKSPACE`;
+- `EXTENSIONS_DIR`: where the extension is installed (default
+  `$XDG_DATA_HOME/code-server/extensions`, with `XDG_DATA_HOME` defaulting
+  to `~/.local/share`: where `code-server --install-extension` puts it;
+  set it to the folder given to `--extensions-dir` when you install there);
+- `CODE_SERVER_BIN`: the code-server to start (default `code-server`), and
+  `CODE_SERVER_ARGS`, more arguments for it; `CODE_SERVER_URL` drives an
+  editor already running instead;
+- `CHROMIUM_PATH`: the browser; `SHOT`: the screenshot's path (default
+  beside the file); `EDITOR_THEME`: the editor's colour theme by name.
+
+The extension finds `involve` as *Settings* says; the harness's editor
+inherits its `PATH`. For example, from this repository's root:
+
+```
+code-server --extensions-dir /tmp/ext --install-extension vscode/involve-viewer.vsix
+cd vscode && PATH=$PWD/../target/release:$PATH WORKSPACE=$PWD/../examples \
+  ISIM=capstan.iscene EXTENSIONS_DIR=/tmp/ext SHOT=/tmp/capstan.png npm run e2e
+```
+
+When no binary is found the editor shows the short instruction, and the
+places searched are listed in the "Involve" output channel.
 
 ## What works and what does not
 
