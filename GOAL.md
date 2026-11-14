@@ -2887,3 +2887,28 @@ rows are passed and the status line says done. The tag
 `involve-v1.2.0` is set on the commit that carries this entry; the
 release built from it is the next entry.
 
+### 2026-11-14 - the v1.2.0 release, built from the tag
+
+`tools/release.sh involve-v1.2.0` run twice, into `out/v1.2/r1` and
+`out/v1.2/r2` (scratch): the two `SHA256SUMS` are identical -
+
+- x86-64 `7fbef2ecaf9b46c2a26f360cc6b930537984198063720bae3223d47c0832b306`
+  (5,586,712 bytes; 1.1.0's was 5,303,592),
+- arm64 `27438cd9bbd654cbb74fc6979d5609b1d9b1f427635537eeca8396db3e149dfb`
+  (4,532,600),
+- examples `eacfe7ed26c238df5ec2da87b6f5d1609fe398d526be06c0a57f370edd368b11`
+  (54,028).
+
+Built with rustup's pinned 1.93.1 through the static shells of
+6bb63815 (the record "the release path on this machine"), 54 and 50 s.
+`involve version` on the x86-64 asset: `involve 1.2.0`, commit
+`23057d8df598` (the tag), `gpu: none (static build, no probe)`. The
+asset through the golden test (`INVOLVE_GOLDEN_BIN`, `--features
+reference`): `the_golden_runs_are_the_golden_digests ... ok` - every
+run's numbers are 1.0.0's, through serial joints and the floor
+acceptance. macOS and Windows remain CI's, unrun (no CI run yet), as
+the owner ruled at the start. The tag is local and not pushed; the
+goal's Done condition holds: M.1-M.6 passed with their record entries,
+the closing walk-through accepted, `involve-v1.2.0` on the commit that
+carries them.
+
