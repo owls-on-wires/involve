@@ -300,12 +300,18 @@
       <!-- A slider the keyboard reaches (the closing walk-through, round 2,
            item 3): arrows a frame (Shift ten), Page Up and Down a tenth of
            the run, Home and End the ends; main.ts keeps its aria values. -->
-      <div id="track" tabindex="0" role="slider" aria-label="Frame" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" title="click or drag to go to a frame; focused, the arrows step (Shift: 10), Page Up and Page Down a tenth of the run, Home and End the ends">
-        <div id="loaded"></div>
-        <div id="eventMarks"></div>
-        <div id="wanthead" hidden></div>
-        <div id="pinhead" hidden></div>
-        <div id="playhead"></div>
+      <!-- The event marks lie over the track as its sibling, not inside it
+           (rung M.5, the audit's A-5: buttons inside a slider are nested
+           controls, which axe-core rates serious and a screen reader cannot
+           reach); the box is the track's size, the marks drawn as before. -->
+      <div id="trackBox">
+        <div id="track" tabindex="0" role="slider" aria-label="Frame" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" title="click or drag to go to a frame; focused, the arrows step (Shift: 10), Page Up and Page Down a tenth of the run, Home and End the ends">
+          <div id="loaded"></div>
+          <div id="wanthead" hidden></div>
+          <div id="pinhead" hidden></div>
+          <div id="playhead"></div>
+        </div>
+        <div id="eventMarks" role="group" aria-label="Events on the track"></div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

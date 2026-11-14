@@ -662,8 +662,10 @@ export class Viewer {
     // the marks were children of what was cleared, or of the world
     this.dropEventDrawn();
     this.dropRulerDrawn();
-    this.selectBox = null;
-    this.eventBox = null;
+    // freed, not only let go (rung M.5, the audit's A-3: a box drawn when
+    // a run was cleared kept its geometry, one a run opened)
+    this.dropBox("select");
+    this.dropBox("event");
     this.eventMark = null;
     this.rulerPoints = [];
     this.rulerHoverAt = null;
@@ -1781,7 +1783,10 @@ export class Viewer {
     const owner = new Map<THREE.Object3D, number>();
     const targets: THREE.Object3D[] = [];
     this.bodies.forEach((b, i) => {
-      if (!b.visible) return;
+      // what is not drawn is not picked: a body hidden by its box, or at
+      // opacity 0 (rung M.5, the audit's A-2: the relay's Frame plate at 0
+      // took the pointer from the lift seen through it)
+      if (!b.visible || !(b.opacity > 0)) return;
       b.object.traverse((o) => {
         if (o instanceof THREE.Mesh && o.visible && !o.userData.mark) {
           owner.set(o, i);

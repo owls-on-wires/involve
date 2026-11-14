@@ -652,7 +652,9 @@ body.narrow #eventNote { white-space: normal; }
 #track { position: relative; height: calc(16px * var(--text-scale)); flex: none; background: var(--track-bg); cursor: pointer; touch-action: none; }
 #loaded { position: absolute; inset: 0; }
 #loaded div { position: absolute; top: calc(50% - 2px); height: 4px; background: var(--loaded-color); }
-#eventMarks { position: absolute; inset: 0; }
+#trackBox { position: relative; flex: none; }
+#eventMarks { position: absolute; inset: 0; pointer-events: none; }
+#eventMarks button { pointer-events: auto; }
 #eventMarks button {
   position: absolute; top: 0; width: 9px; height: 9px; min-width: 0; min-height: 0; padding: 0;
   margin-left: -4px; border: none; border-radius: 0; background: var(--event-color);

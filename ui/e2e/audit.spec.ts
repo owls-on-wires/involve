@@ -286,6 +286,23 @@ test("B-4, P-5: framing a run again frees the old grid; ten opens leave the GPU 
     }
     console.log(`B-4: GPU geometries after each of ten open cycles: ${counts.join(" ")}`);
     expect(Math.max(...counts) - Math.min(...counts), "no growth over ten cycles").toBe(0);
+    // rung M.5, the audit's A-3: the same ten cycles with a body chosen and
+    // an event chosen in each run before the next is opened (a box round
+    // each), so a box a cleared run kept is counted
+    const boxed: number[] = [];
+    for (let k = 0; k < 10; k++) {
+      for (const id of [FAULTS, RELAY]) {
+        await p.page.evaluate((i) => (window as any).__involve.openRun(i, 0, "user"), id);
+        await p.settle();
+        await p.page.evaluate("window.__involve.select(1)");
+        if (id === FAULTS) await p.page.evaluate("document.querySelector('#eventMarks button').click()");
+        await p.settle();
+        expect(await p.page.evaluate("window.__involve.viewer.marksDrawn().selection !== null"), "a body boxed").toBe(true);
+      }
+      boxed.push((await p.page.evaluate("window.__involve.gpu()")).geometries);
+    }
+    console.log(`A-3: GPU geometries after each of ten cycles with a body and an event boxed: ${boxed.join(" ")}`);
+    expect(Math.max(...boxed) - Math.min(...boxed), "no growth over ten cycles with boxes drawn").toBe(0);
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();

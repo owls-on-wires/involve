@@ -32,3 +32,17 @@ describe("the frame key", () => {
     expect(keyOwner({ tag: "input", type: "search" }, "f")).toBe("control");
   });
 });
+
+describe("eventState (the audit's A-1)", () => {
+  it("keeps a chosen event while its frame is asked for, and marks it only once that frame is shown", async () => {
+    const { eventState } = await import("./eventframe");
+    // chosen, its frame (7615) still loading: kept, not marked
+    expect(eventState(7615, 0, 7615)).toEqual({ kept: true, marked: false });
+    // the frame arrived
+    expect(eventState(7615, 7615, 7615)).toEqual({ kept: true, marked: true });
+    // a step away: let go
+    expect(eventState(7616, 7615, 7615)).toEqual({ kept: false, marked: false });
+    // no frame for it
+    expect(eventState(0, 0, -1)).toEqual({ kept: false, marked: false });
+  });
+});

@@ -41,6 +41,7 @@ const FIX = path.join(REPO, "ui", "e2e", "fixtures");
 const FAULTS = "0/faults/faults.isim";
 const RELAY = "0/relay/relay.isim";
 const RELAY_SCENE = "0/relay/relay.iscene";
+const FINE = "0/fine/fine.isim";
 
 let server: Server;
 let tmp: string;
@@ -62,6 +63,22 @@ test.beforeAll(async () => {
     }
     expect(fs.existsSync(path.join(dir, `${n}.isim`)), `${n}.isim written`).toBe(true);
   }
+  // the shipped faults scene at 50,000 frames a second (rung M.5, the
+  // audit's A-1): 10,001 frames, so its last events lie past the first
+  // frame chunk and a choice can come before its frame is in
+  const fine = path.join(tmp, "fine");
+  execFileSync(BINARY, ["unpack", path.join(EXAMPLES, "faults.iscene"), "-o", fine], { stdio: "ignore" });
+  const sc = JSON.parse(fs.readFileSync(path.join(fine, "scene.json"), "utf8"));
+  sc.scenario.output_rate = 50_000;
+  fs.writeFileSync(path.join(fine, "scene.json"), JSON.stringify(sc));
+  try {
+    execFileSync(BINARY, ["run", path.join(fine, "scene.json"), "--out", path.join(fine, "fine.isim"), "-q"], { stdio: "ignore" });
+  } catch {
+    // its monitors fire, as the shipped run's do
+  }
+  fs.rmSync(path.join(fine, "scene.json"));
+  fs.rmSync(path.join(fine, "involve.json"), { force: true });
+  fs.rmSync(path.join(fine, "meshes"), { recursive: true, force: true });
   server = await startServer([tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -698,5 +715,126 @@ test("8: a chosen event framed in the view fills it, from where the user looks; 
     expect(m.errors).toEqual([]);
   } finally {
     await m.close();
+  }
+});
+
+test("9: an event chosen before its frame is in is marked, and framed, only once that frame is shown", async ({ browser }) => {
+  // The audit's A-1 (out/next/M.5/audit/report.md): chosen while its frame's
+  // chunk was on its way, the event's line, its mark and Frame came at once,
+  // the mark laid on the frame still shown, so Frame framed a place 42.7 mm
+  // from where the event happened.  Here the chunks after the first are held
+  // until released.
+  const p = await Page.make(browser);
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  try {
+    await p.ctx.route(/\/api\/frames/, async (r) => {
+      if (!/[?&]start=0(&|$)/.test(r.request().url())) await held;
+      await r.continue().catch(() => {});
+    });
+    await p.page.goto(`${server.url}?run=${encodeURIComponent(FINE)}&frame=0`);
+    await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.run && s.frame === 0; })()", undefined, { timeout: 120_000 });
+    await showView(p.page, "controls");
+    await p.page.waitForFunction("document.querySelectorAll('#eventList .event-item').length > 0", undefined, { timeout: 60_000 });
+    const events = await p.ev<any[]>(`fetch("/api/events?run=" + encodeURIComponent(${JSON.stringify(FINE)})).then((r) => r.json()).then((j) => j.events ?? j)`);
+    const k = events.length - 1;
+    const before = await p.ev<any>("window.__involve.camera()");
+    const item = p.page.locator("#eventList .event-item").nth(k);
+    await item.scrollIntoViewIfNeeded();
+    await item.click();
+    await p.frames();
+    const s0 = await p.state();
+    expect(s0.want, "the event's frame asked for").toBeGreaterThan(0);
+    expect(s0.frame, "and not yet shown (its chunk held)").toBe(0);
+    expect(await p.page.locator("#eventNote").isHidden(), "no event line over another frame's picture").toBe(true);
+    expect(await p.page.locator("#eventFrame").isHidden(), "no Frame before the frame").toBe(true);
+    expect((await p.ev<any>("window.__involve.eventMark()")).mark, "no mark on another frame").toBeNull();
+    await p.page.keyboard.press("f");
+    await p.frames();
+    const still = await p.ev<any>("window.__involve.camera()");
+    expect(still.position, "F before the frame moves nothing").toEqual(before.position);
+    release();
+    await p.page.waitForFunction(`window.__involve.state().frame === ${s0.want}`, undefined, { timeout: 120_000 });
+    await p.frames();
+    expect(await p.page.locator("#eventNote").isVisible(), "the line once the frame is shown").toBe(true);
+    const m = await p.ev<any>("window.__involve.eventMark()");
+    expect(m.mark, "marked once the frame is shown").not.toBeNull();
+    // the mark is on the event's frame's cord: Frame centres it, and it stays
+    await p.page.click("#eventFrame");
+    await p.page.waitForFunction("!window.__involve.camera().easing");
+    await p.frames();
+    const centre = async (): Promise<number> =>
+      p.ev(`(() => {
+        const f = window.__involve.eventFrame().frame;
+        const c = window.__involve.toClient(...f.centre);
+        const v = document.querySelector("#view").getBoundingClientRect();
+        const fr = window.__involve.view().free;
+        return Math.hypot(c.x - (v.x + fr.x + fr.w / 2), c.y - (v.y + fr.y + fr.h / 2));
+      })()`);
+    const off = await centre();
+    console.log(`A-1: event ${k} at frame ${s0.want}, framed after its frame came: its mark ${off.toFixed(2)} px off the free part's centre`);
+    expect(off).toBeLessThan(2);
+    await p.page.waitForTimeout(300);
+    await p.frames();
+    expect(await centre(), "the mark does not move after the framing").toBeLessThan(2);
+    expect(p.errors).toEqual([]);
+  } finally {
+    release();
+    await p.close();
+  }
+});
+
+test("10: a body at opacity 0 is not picked; the body behind it is", async ({ browser }) => {
+  // The audit's A-2: the relay seen along -Y, the Frame plate in front of the
+  // lift; at opacity 0 the plate was not drawn and still took the pointer.
+  const p = await Page.make(browser);
+  try {
+    await p.open(RELAY, 0);
+    await showView(p.page, "controls");
+    await p.page.click("#viewY");
+    await p.frames();
+    const names = await bodyNames(p);
+    const plate = names.indexOf("Frame");
+    expect(plate, "the relay's Frame").toBeGreaterThanOrEqual(0);
+    // the view's pixels, every 12 px: which body each picks
+    const grid = (): Promise<(number | null)[]> =>
+      p.ev(`(() => {
+        const r = document.querySelector("#view canvas").getBoundingClientRect();
+        const out = [];
+        for (let y = r.top + 6; y < r.bottom; y += 12) for (let x = r.left + 6; x < r.right; x += 12) out.push(window.__involve.viewer.pickBody(x, y));
+        return out;
+      })()`);
+    const at1 = await grid();
+    const on = at1.filter((b) => b === plate).length;
+    expect(on, "the plate picked where it is drawn").toBeGreaterThan(50);
+    await showView(p.page, "bodies");
+    const slider = p.page.locator("#bodyList .component-item").nth(plate).locator("input[type=range]");
+    await slider.fill("0");
+    await p.frames();
+    const at0 = await grid();
+    expect(at0.filter((b) => b === plate).length, "at opacity 0 the plate is picked nowhere").toBe(0);
+    // where the plate was in front of another body, that body is picked now
+    const behind = at0.filter((b, k) => at1[k] === plate && b !== null).length;
+    console.log(`A-2: the plate picked at ${on} of ${at1.length} points at opacity 1, 0 at opacity 0; ${behind} of them pick the body behind it`);
+    expect(behind, "the bodies behind the plate picked through it").toBeGreaterThan(0);
+    // a pointer over one of them: the hover names it, a click chooses it
+    const k = at0.findIndex((b, j) => at1[j] === plate && b !== null);
+    const xy = await p.ev<{ x: number; y: number }>(`(() => {
+      const r = document.querySelector("#view canvas").getBoundingClientRect();
+      const cols = Math.ceil((r.right - r.left - 6) / 12);
+      return { x: r.left + 6 + 12 * (${k} % cols), y: r.top + 6 + 12 * Math.floor(${k} / cols) };
+    })()`);
+    await p.page.mouse.click(xy.x, xy.y);
+    await p.frames();
+    const chosen = await p.ev<number | null>("window.__involve.marks().selected");
+    expect(chosen, "a click there chooses the body behind").toBe(at0[k]);
+    expect(chosen).not.toBe(plate);
+    // at any opacity above 0 it is drawn, and picked
+    await slider.fill("0.05");
+    await p.frames();
+    expect((await grid()).filter((b) => b === plate).length, "seen through at 0.05, picked").toBe(on);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
   }
 });

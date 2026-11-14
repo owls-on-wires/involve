@@ -52,3 +52,15 @@ export function eventFrame(points: readonly (readonly number[])[], size: number)
   const radius = Math.max(half, least);
   return radius > 0 ? { centre, radius } : null;
 }
+
+/** A chosen event's state at the frame asked for (`want`) and the frame
+ *  shown (`shown`), its own frame `at` (rung M.5, the audit's A-1): kept
+ *  while the frame asked for is its frame (a step or a play away lets it
+ *  go), and marked - its line, its mark in 3-D, Frame offered - only once
+ *  its frame is the one shown.  While that frame loads the picture is
+ *  another frame's, so a mark laid then was on the wrong frame's cord and
+ *  Frame framed a place the event did not happen at. */
+export function eventState(want: number, shown: number, at: number): { kept: boolean; marked: boolean } {
+  const kept = at >= 0 && want === at;
+  return { kept, marked: kept && shown === at };
+}

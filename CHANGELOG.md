@@ -226,6 +226,16 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   mark, centred in the part of the view no panel covers and filling it
   as the home view fills it with the model. Choosing an event still
   moves nothing.
+- **After M.5's audit** (`out/next/M.5/audit/report.md`). An event
+  chosen while its frame is still loading is marked, named under the
+  view and offered to Frame only once that frame is shown (A-1: its
+  mark was laid on the frame still shown, and Frame framed a place 43
+  mm from the event's). A body at opacity 0 is no longer picked: the
+  pointer reaches the body behind it (A-2). A body's or an event's box
+  drawn when another run is opened is freed (A-3: one geometry leaked
+  a run). The track's event marks lie beside its slider, not inside it
+  (A-5: buttons nested in a slider, a serious accessibility finding the
+  axe pass now meets on a run with events).
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

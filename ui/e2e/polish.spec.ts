@@ -31,6 +31,7 @@ import { EASE_MS } from "../src/motion";
 const SHOTS = path.join(OUT, "polish");
 const RELAY = "0/relay.isim";
 const CW = "0/counterweight.isim";
+const FAULTS = "0/faults.isim";
 /** A frame of the counterweight's run with its rope slack (every span: the
  *  car resting on its buffer between bounces; found by the test below,
  *  checked there, not assumed). */
@@ -59,6 +60,15 @@ test.beforeAll(async () => {
   for (const n of ["relay", "counterweight"]) {
     fs.copyFileSync(path.join(REPO, "ui", "e2e", "fixtures", `${n}.iscene`), path.join(tmp, `${n}.iscene`));
     execFileSync(BINARY, ["run", path.join(tmp, `${n}.iscene`)], { stdio: "ignore" });
+  }
+  // a run with events, so the axe pass sees the track's event marks (rung
+  // M.5, the audit's A-5: the relay has none, and the marks nested in the
+  // track's slider were a serious finding the pass never met)
+  fs.copyFileSync(path.join(REPO, "ui", "e2e", "fixtures", "faults.iscene"), path.join(tmp, "faults.iscene"));
+  try {
+    execFileSync(BINARY, ["run", path.join(tmp, "faults.iscene")], { stdio: "ignore" });
+  } catch {
+    // its monitors fire: the run is written and exits non-zero
   }
   server = await startServer([tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -407,7 +417,7 @@ async function axe(p: Page): Promise<string[]> {
   return r.filter((v) => BLOCKING.includes(v.impact)).map((v) => `${v.id} (${v.impact}): ${v.nodes.join(", ")}`);
 }
 
-test("an accessibility pass (axe-core): nothing serious, both themes, wide and narrow, settings open", async ({ browser }) => {
+test("an accessibility pass (axe-core): nothing serious, both themes, wide and narrow, settings open, a run with events", async ({ browser }) => {
   const found: string[] = [];
   for (const theme of ["dark", "light"] as const)
     for (const width of [1400, 360]) {
@@ -421,6 +431,13 @@ test("an accessibility pass (axe-core): nothing serious, both themes, wide and n
         await showView(p.page, "settings");
         await p.frames();
         for (const v of await axe(p)) found.push(`${theme} ${width} settings: ${v}`);
+        // a run with events on its track, one chosen, the View open
+        await p.open(FAULTS, 0);
+        expect(await p.ev<number>("document.querySelectorAll('#eventMarks button').length"), "the faults run's marks on the track").toBeGreaterThan(0);
+        await p.ev("document.querySelector('#eventMarks button').click()");
+        await showView(p.page, "controls");
+        await p.frames();
+        for (const v of await axe(p)) found.push(`${theme} ${width} events: ${v}`);
       } finally {
         await p.close();
       }

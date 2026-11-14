@@ -22,7 +22,7 @@ import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, mor
 import { clickChooses, pickWinner } from "./pick";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
-import { eventFrame } from "./eventframe";
+import { eventFrame, eventState } from "./eventframe";
 import { MEMORY_KEY, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
@@ -598,8 +598,11 @@ function renderEventNote(): void {
   const ax = S.axis;
   const e = S.eventShown !== null ? S.events[S.eventShown] : undefined;
   const at = e && ax ? ax.frameAtOrAfter(e.t, eventTolerance(e.t)) : -1;
-  const show = !!e && !!ax && S.want === at;
-  if (!show) S.eventShown = null;
+  // kept while its frame is asked for, marked once that frame is shown
+  // (eventframe.ts, eventState; the audit's A-1)
+  const st = eventState(S.want, S.frame, e && ax ? at : -1);
+  if (!st.kept) S.eventShown = null;
+  const show = !!e && st.marked;
   // its place marked in the 3-D view while it is chosen (rung M.2)
   const mark = show && S.markNames ? eventMark(e, S.markNames) : null;
   syncEventMark(mark);
