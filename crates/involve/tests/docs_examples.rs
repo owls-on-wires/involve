@@ -517,8 +517,9 @@ fn claims_hold(name: &str, claims: &Json, to: &Path, said: &mut Said) {
 
 /// Each variant: the example's folder copied into `scratch`, its scene
 /// edited by the text replacement, and each command's exit status and
-/// output.  A command's `printed` lines are in its output word for word,
-/// and the page shows them as one block.
+/// output, run in the copy's folder on `scene.json`.  A command's `printed`
+/// lines are in its output word for word, and the page shows them as one
+/// block (the whole of what it printed, where the page says so).
 fn variants_hold(name: &str, dir: &Path, claims: &Json, scratch: &Path, said: &mut Said) {
     let Some(Json::Array(vs)) = claims.get("variants") else {
         return;
@@ -544,8 +545,10 @@ fn variants_hold(name: &str, dir: &Path, claims: &Json, scratch: &Path, said: &m
         };
         for (j, cmd) in commands.iter().enumerate() {
             let words = strings(cmd.get("args"));
+            // run in the variant's folder on `scene.json`, as a reader in a copy of the
+            // example's folder would, so what it prints names the file as the page does
             let mut c = Command::new(BIN);
-            c.arg(&words[0]).arg(d.join("scene.json"));
+            c.current_dir(&d).arg(&words[0]).arg("scene.json");
             for w in &words[1..] {
                 if w == "OUT" {
                     c.arg(d.join(format!("out{j}")));
@@ -565,6 +568,13 @@ fn variants_hold(name: &str, dir: &Path, claims: &Json, scratch: &Path, said: &m
                 assert!(
                     all.contains(w.as_str()),
                     "{name}: variant {k}, involve {words:?} lacks {w:?}: {all}"
+                );
+            }
+            if cmd.get("whole").is_some_and(Json::truthy) {
+                assert_eq!(
+                    all.trim_end(),
+                    printed.join("\n"),
+                    "{name}: variant {k}, involve {words:?} printed more or less than the page shows"
                 );
             }
             if !printed.is_empty() {

@@ -613,14 +613,25 @@ The fields: the hand is a `slide` with a `velocity` drive (its `q`
 grows at 0.1 m/s from zero); the cord gives `min_bend_radius` 0.006 m;
 the scene sets `"design_check": true`, so `involve run` enforces the
 design check (`model.md`, "The design check"). Without the entry in
-`acknowledged`, `involve check` prints:
+`acknowledged`, `involve check scene.json`, run in a copy of the
+example's folder with the entry taken out, prints this, the whole of it
+(the last line on stderr, the rest on stdout):
 
 ```
+scene.json: the start checks pass (path_invalid, guides_on_mesh)
 design check: 1 refuse, 0 warn, 0 noted (17 poses)
   level   class        region          t (s)  reason
   REFUSE  bend_radius  lift/node 1    0.0000  the wrap bends the cord's centre line at radius 4.000 mm, under 6.000 mm (its min_bend_radius)
           -> raise the wrap's radius to 6.000 mm
+  note: stroke: rest and 16 poses over 0 - 1 s; drives: Hand (velocity)
+refused to start: the design check found 1 REFUSE finding(s)
 ```
+
+The table has a row for each finding: its level, its class, the region
+(here the cord `lift` at its node 1, the sheave), the time in the stroke
+where it is worst, the reason, and on the next line the adjustment that
+would clear it. The note says which poses were judged: the scene at rest
+and 16 more along the drives' stroke over the run.
 
 Without the `acknowledged` entry, `involve check` exits 2 with the
 finding as a REFUSE, and `involve run` refuses to start: it writes only

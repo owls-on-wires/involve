@@ -38,15 +38,16 @@
           "args": [
             "check"
           ],
-          "output": [
-            "refused to start"
-          ],
           "printed": [
+            "scene.json: the start checks pass (path_invalid, guides_on_mesh)",
             "design check: 1 refuse, 0 warn, 0 noted (17 poses)",
             "  level   class        region          t (s)  reason",
             "  REFUSE  bend_radius  lift/node 1    0.0000  the wrap bends the cord's centre line at radius 4.000 mm, under 6.000 mm (its min_bend_radius)",
-            "          -> raise the wrap's radius to 6.000 mm"
-          ]
+            "          -> raise the wrap's radius to 6.000 mm",
+            "  note: stroke: rest and 16 poses over 0 - 1 s; drives: Hand (velocity)",
+            "refused to start: the design check found 1 REFUSE finding(s)"
+          ],
+          "whole": true
         },
         {
           "args": [
