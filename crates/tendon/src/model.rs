@@ -521,7 +521,7 @@ impl Model {
             let i = b.dof().unwrap_or(0);
             if b.kind == Kind::Driven && pres[i].is_none() && motor[i].is_none() {
                 return Err(Error::Scene(format!(
-                    "body {}: driven without an angle drive",
+                    "body {}: driven without a drive (an angle table, a velocity or a motor)",
                     b.name
                 )));
             }

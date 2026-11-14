@@ -299,6 +299,21 @@ fn what_a_scene_may_not_ask_for_is_refused() {
             other => panic!("{j}: {:?}", other.err()),
         }
     }
+    // a driven body needs a drive, and the words name the three kinds that give one (GOAL.md
+    // v1.3, D.3's oddity 3, reworded in D.4)
+    let text = HANG.replace(
+        r#"{"name": "Top", "kind": "fixed"},"#,
+        r#"{"name": "Top", "kind": "fixed"}, {"name": "Crank", "kind": "driven", "axis": [0, 1, 0], "mass": 0.1},"#,
+    );
+    match run(&Scene::parse(&text, None).unwrap(), None, None) {
+        Err(Error::Scene(m)) => assert!(
+            m.contains(
+                "body Crank: driven without a drive (an angle table, a velocity or a motor)"
+            ),
+            "{m}"
+        ),
+        other => panic!("a driven body without a drive: {:?}", other.err()),
+    }
     // a hinge's mu is its thrust bearing's: it needs the bearing's radius
     let text = MOTOR.replace(r#""mu": 0.2, "radius": 0.004,"#, r#""mu": 0.2,"#);
     match run(&Scene::parse(&text, None).unwrap(), None, None) {

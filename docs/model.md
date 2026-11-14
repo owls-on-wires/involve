@@ -58,8 +58,9 @@ Each body has one joint, its `kind`, and at most one coordinate q:
   on the pin's axis.
 - `driven`: a hinge whose motion a drive gives. It must have a drive (an
   `angle` table, a `velocity` or a `motor`); without one the scene is
-  refused (65) with "body B: driven without an angle drive". A `hinge`
-  may have a drive too; `driven` only insists on it.
+  refused (65) with "body B: driven without a drive (an angle table, a
+  velocity or a motor)". A `hinge` may have a drive too; `driven` only
+  insists on it.
 - `free`: the particle solver's. The tendon mode refuses it when the
   scene is read (65): "expected a tier-1 joint in the tendon mode:
   slide, hinge, driven or fixed".
