@@ -89,11 +89,16 @@ for target in $targets; do
         test -x \$b
         file \$b
         file \$b | grep -Eq 'static-pie linked|statically linked'
-        # (ldd exits 1 on a static binary of another architecture: its
-        # words are the check, not its status; glibc's ldd from the PATH,
-        # /usr/bin/ldd where a machine has one: NixOS has not)
-        ldd=\$(command -v ldd || echo /usr/bin/ldd)
-        { \$ldd \$b 2>&1 || true; } | grep -Eq 'statically linked|not a dynamic executable'
+        # glibc's ldd as a second witness, for a binary of this machine's
+        # own architecture only: in the cross shell the ldd on the PATH is
+        # the target glibc's, which cannot run here (NixOS; v1.2's record),
+        # and for the cross binary \`file\`'s words above and qemu's run
+        # below are the check (ldd exits 1 on a static binary: its words
+        # are the check, not its status)
+        host=\$(uname -m | sed s/x86_64/x86-64/)
+        if file \$b | grep -q \$host; then
+            { ldd \$b 2>&1 || true; } | grep -Eq 'statically linked|not a dynamic executable'
+        fi
         $run \$b version | tee '$work/version.$tv'
         grep -q '^commit $commit\$' '$work/version.$tv'
         grep -q '^target $target\$' '$work/version.$tv'
