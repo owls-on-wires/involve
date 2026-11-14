@@ -422,3 +422,91 @@ fn serve_and_view_on_a_file_print_the_url_they_serve() {
     );
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// `involve view` asks the desktop's opener to open the address and does not wait for it (rung
+/// M.6, walk 4's finding 2: in a container `xdg-open` hung, and the command waited five seconds
+/// and then said "opened in the browser (xdg-open)").  A stand-in `xdg-open` first on the PATH:
+/// one that hangs is not waited for and the line says what was asked; one that fails says so on
+/// stderr with the address.
+#[cfg(target_os = "linux")]
+#[test]
+fn view_asks_the_opener_and_does_not_wait_for_it() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+    let d = tmp("view_opener");
+    let iscene = d.join("stop.iscene");
+    assert!(run(&[&"pack", &stop(), &"-o", &iscene]).status.success());
+    let lines = |r: Box<dyn Read + Send>| {
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            for l in std::io::BufReader::new(r).lines().map_while(Result::ok) {
+                if tx.send((Instant::now(), l)).is_err() {
+                    break;
+                }
+            }
+        });
+        rx
+    };
+    for (case, body) in [("hangs", "sleep 30"), ("fails", "exit 3")] {
+        let bin_dir = d.join(case);
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        let asked = d.join(format!("{case}.asked"));
+        let opener = bin_dir.join("xdg-open");
+        std::fs::write(
+            &opener,
+            format!("#!/bin/sh\necho \"$1\" > '{}'\n{body}\n", asked.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&opener, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!(
+            "{}:{}",
+            bin_dir.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let mut c = Command::new(env!("CARGO_BIN_EXE_involve"));
+        c.env_remove("INVOLVE_NO_BROWSER")
+            .env("PATH", path)
+            .args([&"view" as &dyn AsRef<std::ffi::OsStr>, &iscene].map(AsRef::as_ref))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = Served(c.spawn().expect("the binary starts"), String::new());
+        let out = lines(Box::new(child.0.stdout.take().unwrap()));
+        let err = lines(Box::new(child.0.stderr.take().unwrap()));
+        let wait = Duration::from_secs(60);
+        let (t0, first) = out.recv_timeout(wait).expect("the address line");
+        let url = first
+            .strip_prefix("Involve UI: ")
+            .and_then(|r| r.split_whitespace().next())
+            .unwrap_or_else(|| panic!("{first:?}"))
+            .to_string();
+        let (t1, second) = out.recv_timeout(wait).expect("the opener's line");
+        assert_eq!(second, format!("asked xdg-open to open {url}"), "{case}");
+        // not waited for: the hanging opener used to hold the line five seconds
+        assert!(
+            t1 - t0 < Duration::from_secs(3),
+            "{case}: the line came {:?} after the address",
+            t1 - t0
+        );
+        if case == "fails" {
+            let (_, e) = err.recv_timeout(wait).expect("the failure's line");
+            assert_eq!(
+                e,
+                format!("involve view: xdg-open ended with exit status: 3; open {url}")
+            );
+        }
+        // the opener was given the address
+        let t = Instant::now();
+        while !asked.exists() && t.elapsed() < wait {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        let got = std::fs::read_to_string(&asked).unwrap_or_default();
+        assert_eq!(got.trim(), url, "{case}");
+        // the server still answers while the opener hangs
+        let (status, _) = get(&addr_of(&first), "/api/runs");
+        assert!(status.contains("200"), "{case}: {status}");
+        drop(child);
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}

@@ -192,8 +192,11 @@ is printed first (Involve UI: http://127.0.0.1:P/...).  Ctrl-C stops it.
   --port P          the port.  Default: a free one the system picks.
   --no-browser      print the address and open no browser (as the
                     environment's INVOLVE_NO_BROWSER does).  Default: the
-                    desktop's opener (xdg-open or gio, open, start); when
-                    none works the address is printed again with a note.
+                    desktop's opener (xdg-open or gio, open, start) is
+                    asked to open the address and not waited for (\"asked
+                    xdg-open to open ...\"); when none starts, the address
+                    is printed again with a note, and an opener that ends
+                    in failure says so with the address.
 
 exit status: 0 stopped by a signal, 64 usage, 65 the file is not a run or
 a scene, 74 not readable or the port not bound.

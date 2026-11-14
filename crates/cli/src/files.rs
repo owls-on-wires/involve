@@ -209,9 +209,12 @@ fn openers() -> Vec<(&'static str, Vec<&'static str>)> {
     }
 }
 
-/// Opens `url` in the desktop's browser: Ok(the opener) when one started
-/// and did not fail within a few seconds (one still running then is taken
-/// as having opened it), else Err(what each said).
+/// Asks the desktop's opener to open `url` and does not wait for it (rung
+/// M.6, walk 4's finding 2: in a container `xdg-open` can hang, and the
+/// command used to wait five seconds and then say the browser had opened):
+/// Ok(the opener) when one started, else Err(what each said).  Whether a
+/// browser shows the page is the opener's to do; a thread of its own reaps
+/// it, and one that ends in failure says so on stderr, with the address.
 fn open_browser(url: &str) -> Result<String, String> {
     let mut why = Vec::new();
     for (cmd, pre) in openers() {
@@ -222,30 +225,25 @@ fn open_browser(url: &str) -> Result<String, String> {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn();
-        let mut child = match child {
-            Ok(c) => c,
-            Err(e) => {
-                why.push(format!("{cmd}: {e}"));
-                continue;
+        match child {
+            Ok(mut child) => {
+                let (said, at) = (cmd.to_string(), url.to_string());
+                // reaped (no zombie), never joined: the server does not wait on it
+                let _ = std::thread::Builder::new()
+                    .name("opener".into())
+                    .spawn(move || {
+                        if let Ok(st) = child.wait()
+                            && !st.success()
+                        {
+                            let _ = writeln!(
+                                std::io::stderr(),
+                                "involve view: {said} ended with {st}; open {at}"
+                            );
+                        }
+                    });
+                return Ok(cmd.to_string());
             }
-        };
-        let t0 = std::time::Instant::now();
-        loop {
-            match child.try_wait() {
-                Ok(Some(st)) if st.success() => return Ok(cmd.to_string()),
-                Ok(Some(st)) => {
-                    why.push(format!("{cmd}: {st}"));
-                    break;
-                }
-                Ok(None) if t0.elapsed() < std::time::Duration::from_secs(5) => {
-                    std::thread::sleep(std::time::Duration::from_millis(50));
-                }
-                Ok(None) => return Ok(cmd.to_string()),
-                Err(e) => {
-                    why.push(format!("{cmd}: {e}"));
-                    break;
-                }
-            }
+            Err(e) => why.push(format!("{cmd}: {e}")),
         }
     }
     Err(why.join("; "))
@@ -270,8 +268,9 @@ fn query_escape(s: &str) -> String {
 /// loopback port unless one is given, and the browser opened on it
 /// (`xdg-open`, `open` or `start`; `--no-browser` or `INVOLVE_NO_BROWSER`
 /// set skips it).  The URL is printed first, as `involve serve` prints its
-/// own (`Involve UI: http://127.0.0.1:P/...`), and again with a note when
-/// no browser could be opened.  Serves until SIGINT or SIGTERM, then
+/// own (`Involve UI: http://127.0.0.1:P/...`), then "asked xdg-open to
+/// open <address>" (the opener is not waited for: [`open_browser`]), or
+/// the address again with a note when no opener could be started.  Serves until SIGINT or SIGTERM, then
 /// shuts down as `involve serve` does ([`crate::serve_until_signalled`]).
 pub fn view_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
@@ -353,7 +352,7 @@ pub fn view_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
     if browser {
         match open_browser(&url) {
             Ok(cmd) => {
-                let _ = writeln!(out, "opened in the browser ({cmd})");
+                let _ = writeln!(out, "asked {cmd} to open {url}");
             }
             Err(why) => {
                 let _ = writeln!(out, "no browser could be opened ({why}); open {url}");
