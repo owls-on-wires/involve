@@ -357,7 +357,13 @@ unwound too) or a neighbour comes onto or inside the circle (within
 `solver.inside_eps` (1e-12) of its radius), the wrap raises
 `route_unwrap`. The model keeps the wrap as it was: its angle
 goes negative and the run goes on, so the numbers after the event are
-not the mechanism's.
+not the mechanism's. The monitors look only at output frames, so a
+neighbour that reaches the circle between two frames can stop the run
+first: a segment shrinking to zero length (a slipping tail drawn up to
+its post) stops it with "the step does not converge", exit 1, and no
+event. The capstan of `building-scenes.md`'s third step, run for `8` s,
+stops so at t = 0.551189 s, its tail's segment 12 mm long at the last
+frame written.
 
 ### drum
 

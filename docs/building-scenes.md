@@ -375,6 +375,13 @@ within 0.000000001 m. The same load with its cord laid at rest slides
 0.000116 m, within 0.000005 m, before it holds. So lay a capstan near its
 limit at its tensions, or allow for that slip.
 
+Run for longer, the slipping tail is drawn up to its post. With
+`--duration 8` the run stops at t = 0.55 s, exit 1, with "the step does
+not converge at h = 3.91e-07 s" and no event: at the last frame written
+the tail's segment is 0.0117 m long, within 0.0002 m. A segment
+shrinking to zero length stops a run so, between two frames, before the
+monitors see the tail reach the circle (`model.md`, "wrap").
+
 ## Step 4: a hinge with a drive and a stop
 
 The sketch: a lever 200 mm long and 20 mm square, 0.5 kg, on a pin at

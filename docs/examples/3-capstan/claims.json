@@ -108,6 +108,35 @@
           "tol": "0.000005"
         }
       ]
+    },
+    {
+      "says": "With `--duration 8` the run stops at t = 0.55 s, exit 1, with \"the step does not converge at h = 3.91e-07 s\" and no event",
+      "replace": [],
+      "commands": [
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT",
+            "--duration",
+            "8"
+          ],
+          "output": [
+            "stopped at t = 0.55",
+            "the step does not converge at h = 3.91e-07 s"
+          ]
+        }
+      ],
+      "exit": 1,
+      "events": [],
+      "claims": [
+        {
+          "says": "at the last frame written the tail's segment is 0.0117 m long, within 0.0002 m",
+          "of": "length[slips:1]@last",
+          "expect": "0.0117",
+          "tol": "0.0002"
+        }
+      ]
     }
   ]
 }
