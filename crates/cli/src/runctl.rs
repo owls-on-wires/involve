@@ -479,7 +479,7 @@ pub fn remove_stale(dir: &Path, written: &[&str]) {
 /// binary's ([`involve_output::trajectory::WRITER_VERSION`]), or the
 /// hidden test hook `INVOLVE_TEST_WRITER_VERSION`'s (rung V.9).  The hook
 /// exists for the golden digests, which a 0.2.0 binary made: the golden
-/// test runs this binary (1.2.0 from rung M.6) with the hook at 0.2.0, so the meta's one
+/// test runs this binary (1.2.1 from rung D.6) with the hook at 0.2.0, so the meta's one
 /// program-naming field is the old one and every byte of every file is
 /// still compared.  It takes at most 32 printable ASCII characters, else
 /// it is ignored; it changes no number of a run.

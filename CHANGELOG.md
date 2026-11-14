@@ -6,7 +6,7 @@ particles on a GPU solver, then the tendon mode); phase R ported the tendon
 mode to this one Rust binary, and v1 makes the binary a program of its own.
 GOAL.md holds the plan and the record of every decision.
 
-## Unreleased
+## 1.2.1 - the documentation (tag `involve-v1.2.1`, 2026-11-14)
 
 - **The documentation ships with the binary** (GOAL.md v1.3, rung D.1).
   The folder `docs/` (its index `docs/README.md`, the scene format, the

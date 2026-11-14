@@ -30,15 +30,15 @@ members = [
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.2.0 (rung M.6, the workbench batch's end; 1.1.0 was rung N.7's, the
-# viewer batch's; 1.0.0 rung V.9's, the v1 ladder's end; 0.2.0 phase R's).
-# The version
+# 1.2.1 (rung D.6, the documentation's release; 1.2.0 was rung M.6's, the
+# workbench batch's end; 1.1.0 rung N.7's, the viewer batch's; 1.0.0 rung
+# V.9's, the v1 ladder's end; 0.2.0 phase R's).  The version
 # is stamped into every trajectory.npz's meta ("involve"; the Python engine
 # wrote 0.1.0), so a file says which program wrote it; the comparisons with
 # the reference skip that field, and the golden digests (made by 0.2.0) are
 # compared with the stamp set back by a hidden hook (crates/cli/src/runctl.rs,
 # `writer_version`).
-version = "1.2.0"
+version = "1.2.1"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
 edition = "2024"
