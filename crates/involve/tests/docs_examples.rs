@@ -713,3 +713,109 @@ fn a_claims_quantity_is_read_as_written() {
     assert_eq!(e("max(q[B|]) - min(q[A])"), 5.0);
     assert_eq!(e("1e-3 * 1000"), 1.0);
 }
+
+/// The sections of `docs/scene-format.md` whose required fields a maker
+/// writes in a tendon scene; the particle solver's `cables[]` and a
+/// motor's `current` line (read for monitors the tendon mode has not) are
+/// left out.
+const MAKERS_SECTIONS: [&str; 12] = [
+    "The document",
+    "acknowledged[]",
+    "bodies[]",
+    "bodies[].guides[]",
+    "bodies[].guides[].surface",
+    "drives[]",
+    "scenario.loads[]",
+    "scenario.stops[]",
+    "tendons",
+    "tendons.cables[]",
+    "tendons.cables[].nodes[]",
+    "tendons.joints[]",
+];
+
+/// Fields with no default a scene needs all the same (a moving body's
+/// `mass`, a slide's `axis`, a drive's table), and the ones the fix round
+/// after D.4's verification (F14) found missing: each named in "From a
+/// sketch to the fields".
+const MAKERS_FIELDS: [&str; 16] = [
+    "mass",
+    "axis",
+    "angle",
+    "velocity",
+    "stall_torque",
+    "noload_speed",
+    "duty",
+    "mode",
+    "wound",
+    "pitch",
+    "anchor",
+    "z",
+    "ref",
+    "quaternion",
+    "friction",
+    "design_check",
+];
+
+/// "From a sketch to the fields" names every field the scene format
+/// requires in the sections a maker writes, the fields a scene needs with
+/// no default, and the design check's refusal of a pitch under the cord's
+/// diameter (F14).
+#[test]
+fn the_sketch_to_fields_names_every_field_a_maker_must_set() {
+    let page = page();
+    let at = page
+        .find("## From a sketch to the fields")
+        .expect("building-scenes.md has its sketch-to-fields section");
+    let rest = &page[at + 3..];
+    let section = &rest[..rest.find("\n## ").unwrap_or(rest.len())];
+    let named: Vec<&str> = section.split('`').skip(1).step_by(2).collect();
+    let format = std::fs::read_to_string(root().join("docs/scene-format.md")).unwrap();
+    let mut required = Vec::new();
+    for sec in format.split("\n## ").skip(1) {
+        let title = sec.lines().next().unwrap();
+        let head = title.split(':').next().unwrap().trim();
+        if !MAKERS_SECTIONS.contains(&head) {
+            continue;
+        }
+        for line in sec.lines().filter(|l| l.starts_with("| `")) {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            // ["", `field`, type, left out, bounds, what, ""]
+            if cells[3].starts_with("required") {
+                required.push((head, cells[1].trim_matches('`').to_string()));
+            }
+        }
+    }
+    assert!(required.len() >= 40, "{} required fields", required.len());
+    // a field named in a code span, alone or as a JSON key (`"design_check": true`)
+    let says = |field: &str| {
+        named.iter().any(|n| {
+            let n = n.trim_start_matches('"');
+            n.starts_with(field)
+                && n[field.len()..]
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !c.is_ascii_alphanumeric() && c != '_')
+        })
+    };
+    for (head, field) in &required {
+        assert!(
+            says(field),
+            "building-scenes.md's \"From a sketch to the fields\" does not name {head}'s required `{field}`"
+        );
+    }
+    for field in MAKERS_FIELDS {
+        assert!(
+            says(field),
+            "building-scenes.md's \"From a sketch to the fields\" does not name `{field}`"
+        );
+    }
+    assert!(
+        section.contains("drum_capacity") && section.contains("`diameter`"),
+        "the sketch-to-fields section does not say a pitch under the diameter is refused"
+    );
+    println!(
+        "From a sketch to the fields: {} required fields and {} more named",
+        required.len(),
+        MAKERS_FIELDS.len()
+    );
+}

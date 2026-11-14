@@ -864,40 +864,82 @@ not because you need them.
 
 ## From a sketch to the fields
 
-A maker's sketch answers a few questions; each answer fills fields.
+A maker's sketch answers a few questions; each answer fills fields. The
+fields named in each answer are the ones you must write for that part
+(the scene format has no default for them); everything else has a
+default, which `scene-format.md` gives.
 
-- **What moves, and how?** Each part is a body. A part that never moves
-  is `fixed`; one that translates is a `slide` with its `axis`; one that
-  turns is a `hinge` with its `axis` through its `position` (put the
-  position on the pin), or `driven` when a drive gives its motion. A
-  moving body needs a `mass`; a hinge also its `com` off the axis or an
-  `inertia` (step 4). Write each body where it is at the start: that is
-  its `q` zero.
+- **The scene itself.** `"involve_scene": 3`, `bodies` (at least one),
+  `"solver": {"mode": "tendon"}` (the `solver`'s `mode` is not the
+  tendon mode by default) and `tendons` with its `cables` (at least
+  one). `mesh_deflection` too as soon as any body has guides.
+- **What moves, and how?** Each part is a body with a unique `name`. A
+  part that never moves is `fixed` (the default `kind`); one that
+  translates is a `slide` with its `axis`; one that turns is a `hinge`
+  with its `axis` through its `position` (put the position on the pin),
+  or `driven` when a drive gives its motion. A moving body needs a
+  `mass`; a hinge also its `com` off the axis or an `inertia` (step 4),
+  unless an `angle` table or a `velocity` gives its motion. Write each
+  body where it is at the start, `position` and, for a part drawn turned,
+  `quaternion` (x, y, z, w; a body's mesh, `com`, guides and node points
+  are in its turned frame): that pose is its `q` zero.
 - **What carries what?** A joint on another moving part names it as its
   `parent` (step 6); otherwise the joint is on the world. A cord's ends
   are `end` nodes on the bodies it is tied to.
 - **Where does the cord go?** List what it touches from one end to the
-  other: each is a node, in order. A hole or a fairlead is a `via`
-  (`point`, and `normal` for the hole's axis); a pulley, a post or a
-  rounded edge a `wrap` (`point` on the axis, `axis`, `radius` to the
-  cord's centre, `turns` for whole turns round it); a drum a `drum` at
-  an end of the route (step 5). Choose each wrap's `axis` sign so the
-  cord turns positively about it going from the first node to the last.
-  Every `point` is in its body's frame.
-- **What is the cord?** Its `EA` (a cord's modulus times its area),
-  `diameter`, `material` for friction, `damping` if it should settle,
-  and how it is laid: at rest, at a `pretension` or with `slack`. A
-  `break_load` makes the run report overloads.
-- **What drives it?** A `drives` entry on the joint: an `angle` table, a
-  `velocity`, or a `motor` (a hinge only). Gravity and `scenario.loads`
-  push too.
-- **What limits it?** A `scenario.stops` entry for two faces that meet
-  (with `face` guides and meshes, step 4); a `tendons.joints` entry for
-  a joint's friction (`mu`, `drag`), a no-back or a duty cap.
+  other: each is a node, in order, each with its `type`, its `body` and
+  its `point` (in that body's frame). A hole or a fairlead is a `via`
+  (`normal` for the hole's axis); a pulley, a post or a rounded edge a
+  `wrap` (`point` on the axis, `axis`, `radius` to the cord's centre,
+  `turns` for whole turns round it). Choose each wrap's `axis` sign so
+  the cord turns positively about it going from the first node to the
+  last, and check the side by `theta` (step 2).
+- **Is there a drum?** A `drum` node is the first or last of the route,
+  with its `axis`, its `radius` to the cord's centre and `wound`, the
+  angle wound on at the start (required: a drum with nothing wound is
+  `wound` 0). `pitch` (default 0) is how far the winding advances along
+  the axis a turn: give it whenever more than a turn is wound, at least
+  the cord's `diameter`, or the design check refuses the drum
+  (`drum_capacity`: turns lying on one another). `anchor` and `z` place
+  the cord's fixed end on the drum (an angle about the axis and a
+  distance along it, default 0), the angle measured from `ref` (default:
+  the body frame's x made perpendicular to the axis; `model.md`, "drum").
+- **What is the cord?** Its `name`, `EA` (a cord's modulus times its
+  area, N), `diameter` and `nodes`; `material` for friction, `damping`
+  if it should settle (not on a cord that goes slack over a pulley and is
+  caught again: step 2), and how it is laid: at rest, at a `pretension`
+  or with `slack`. A `break_load` makes the run report overloads.
+- **Where is there friction?** At a via or a wrap, the friction table:
+  the top-level `friction`, a list of `[material, material, mu]`
+  matching the cord's `material` against the node's body's (step 3).
+  At a joint, a `tendons.joints` entry naming its `body`, with its own
+  `mu` or the table's for the body and its `parent`, and a `drag` (step
+  2).
+- **What drives it?** A `drives` entry with the `body` and its `type`:
+  `angle` with its `angle` table, `velocity` with its `velocity`, or
+  `motor` (a hinge only) with `stall_torque` and `noload_speed`, and a
+  `duty` table for its sign and size (without one it runs at full
+  positive duty). Gravity and `scenario.loads` push too: each load names
+  its `body` and its `force` table.
+- **What limits it?** A `scenario.stops` entry for two faces that meet,
+  `body_a`, `face_a`, `body_b` and `face_b`, each face a `face` guide
+  (step 4); a `tendons.joints` entry for a joint's friction, a no-back
+  or a duty cap.
 - **What must not touch?** Meshes for the parts (each in its body's
   frame, metres), guides where cords and stops meet them, and
-  `mesh_deflection`; the design check then measures clearances and
-  bends, and `acknowledged` accepts a finding that is meant (step 7).
+  `mesh_deflection`. A guide's `kind` decides what else it needs: a
+  `cylinder` or `bore` its `axis`, `radius`, `z0` and `z1`; an `edge`
+  its `axis`, `radius_major` and `radius_minor` (a straight edge
+  `z0` and `z1` too); a `helix` its `axis`, `radius`, `groove_radius`,
+  `pitch`, `extent`, `z0` and `z1`; a `face` its `normal`, and with a
+  `u` its rectangle `u0`, `u1`, `v0`, `v1`; an `aperture` its `normal`
+  and `radius`; a `rim` its `axis`, `radius` and the `surface` its hole
+  exits through, a `type` with a `point` and a `normal` (a plane) or an
+  `axis` and a `radius` (a cylinder). The design check then measures
+  clearances and bends; `"design_check": true` makes `involve run`
+  enforce it (`--design` does the same for one run), and an
+  `acknowledged` entry's `region` accepts a finding that is meant (step
+  7).
 - **How long, and how fine?** `scenario.duration` and
   `scenario.output_rate`; `tendons.settings.step` if a number must not
   depend on the step (halve it and run again, `model.md`, "The step").
