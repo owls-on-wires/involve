@@ -1686,10 +1686,9 @@ fn same_words(key: &str, field: &str) -> bool {
 }
 
 /// The top-level keys of a scene's text that the format does not have and
-/// that are within [`NEAR_EDITS`] of a field the document has, or are its
-/// words in another order ([`same_words`]), (and closer
-/// than half its length), each with that field: `("desgin_check",
-/// "design_check")`.  Such a key is kept and not read (the document's
+/// that are within [`NEAR_EDITS`] of a field the document has (and closer
+/// than half its length), or are its words in another order (`check_design`;
+/// M.6, walk 3), each with that field: `("desgin_check", "design_check")`.  Such a key is kept and not read (the document's
 /// rule), so a misspelled `design_check` is no check at all; `involve
 /// check` and `involve run` print a note for each and change nothing
 /// (M.6, the stranger's walk 2).  Empty for text that is not a JSON object.
