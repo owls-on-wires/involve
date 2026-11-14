@@ -80,11 +80,14 @@ usage:
 
 SCENE is x.iscene, x.isim (the scene inside it), a scene.json with its
 meshes beside it, or a folder holding one.  The start checks run first
-(a cord laid through a part, a guide face off its part's mesh): a refusal
-writes events.csv and summary.md naming each event and exits 2.  Then the
-run, and four files: trajectory.npz (every body and cord at each frame),
-tendon.npz (the solver's own state), events.csv and summary.md (what the
-monitors saw).  docs/outputs.md describes them.
+(a particle cable, cables[], laid through a part; a guide face off its
+part's mesh): a refusal writes events.csv and summary.md naming each
+event and exits 2.  A tendon cord through a part is not judged there: the
+run reports it as a route_through_body event, and the design check as a
+cord_clearance finding.  Then the run, and four files: trajectory.npz
+(every body and cord at each frame), tendon.npz (the solver's own state),
+events.csv and summary.md (what the monitors saw).  docs/outputs.md
+describes them.
 
 where the outputs go:
   --out DIR         the four files, loose, in DIR (new or empty).
@@ -164,12 +167,14 @@ involve check: judge a scene without running it.
 
 usage: involve check SCENE [--out DIR] [--design] [--json]
 
-The start checks first, as involve run makes them (a cord laid through a
-part, a guide face off its part's mesh), each event on stderr.  Then the
-design check: the routes laid at rest and along the drives' stroke, and
-each finding (REFUSE or WARN, its class, the region, the reason and, when
-it can be named, the adjustment) printed as a table.  SCENE as for
-involve run.
+The start checks first, as involve run makes them (a particle cable,
+cables[], laid through a part; a guide face off its part's mesh), each
+event on stderr; a tendon cord through a part is not judged there, but is
+the design check's cord_clearance finding and the run's
+route_through_body event.  Then the design check: the routes laid at rest
+and along the drives' stroke, and each finding (REFUSE or WARN, its class,
+the region, the reason and, when it can be named, the adjustment) printed
+as a table.  SCENE as for involve run.
 
   --out DIR         when the scene is refused, write the refusal's
                     events.csv and summary.md into DIR, as involve run

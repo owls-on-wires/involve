@@ -96,7 +96,9 @@ when it holds a comma or a quote).
   part's mesh), `route_unwrap` (a cord come off a wrap), `route_fold` (a
   cord folded back at a via), `cable_overload` (tension past `break_load /
   safety_factor`), `joint_past_stop` (a joint past its stop's faces); in a
-  refusal, the start checks' `path_invalid` (a route laid through a part)
+  refusal, the start checks' `path_invalid` (a particle cable, `cables[]`,
+  laid through a part; a tendon cord through a part is a
+  `route_through_body` event of the run instead)
   and `guide_off_mesh` (a guide face not on its part's mesh); in a
   refusal by the design check (`--design`), the finding's class
   (`cord_clearance`, `bend_radius`, `wrap_angle`, `via_angle`, `capstan`,
