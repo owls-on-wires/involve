@@ -70,8 +70,10 @@ export const BIG_STEP = 10;
 
 /** What a key does to the timeline: a step of some frames (Home and End
  *  an infinite one, clamped to the run's ends), play or pause, the loop
- *  on or off (L), the frame shown pinned or let go (P), or nothing. */
-export type TimelineAction = { kind: "step"; frames: number } | { kind: "toggle" } | { kind: "loop" } | { kind: "pin" };
+ *  on or off (L), the frame shown pinned or let go (P), the chosen event
+ *  framed in the view (F, the events' line's control: rung M.5), or
+ *  nothing. */
+export type TimelineAction = { kind: "step"; frames: number } | { kind: "toggle" } | { kind: "loop" } | { kind: "pin" } | { kind: "frameEvent" };
 
 export function timelineKey(key: string, shift: boolean, slider?: { page: number }): TimelineAction | null {
   const big = shift ? BIG_STEP : 1;
@@ -109,6 +111,10 @@ export function timelineKey(key: string, shift: boolean, slider?: { page: number
     case "p":
     case "P":
       return { kind: "pin" };
+    // the "Frame" control on the events' line, as its title names it
+    case "f":
+    case "F":
+      return { kind: "frameEvent" };
     default:
       return null;
   }

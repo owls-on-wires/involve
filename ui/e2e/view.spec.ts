@@ -577,3 +577,126 @@ test("7: one wheel click is one step at device pixel ratios 0.9, 1 and 2", async
   expect(Math.abs(steps["2"]! - steps["1"]!), "2 against 1").toBeLessThan(0.01);
 });
 
+
+test("8: a chosen event framed in the view fills it, from where the user looks; choosing alone moves nothing", async ({ browser }) => {
+  // GOAL.md, rung M.5 (work-list item 5: the shipped faults run is specks at
+  // its home view).  Each event of the shipped faults run chosen from the
+  // View's list at the home view (the camera held: ground rule 6), then
+  // framed by the "Frame" control on the events' line (one by F): the
+  // sphere eventframe.ts fits round its mark centred in the part of the
+  // view no panel covers and filling it as the home view fills it with
+  // the model (HOME_FILL 0.8 of the free part's half-angle), the mark's
+  // points all inside it, the direction the user looked from kept.
+  const p = await Page.make(browser);
+  const cam = (): Promise<any> => p.ev("window.__involve.camera()");
+  const settle = async (): Promise<void> => {
+    await p.page.waitForFunction("!window.__involve.camera().easing");
+    await p.frames();
+  };
+  const unit = (v: number[]): number[] => {
+    const n = Math.hypot(...v);
+    return v.map((x) => x / n);
+  };
+  try {
+    await p.open(FAULTS, 0);
+    await showView(p.page, "controls");
+    await p.page.waitForFunction("document.querySelectorAll('#eventList .event-item').length > 0", undefined, { timeout: 60_000 });
+    const n = await p.page.locator("#eventList .event-item").count();
+    expect(n, "the faults run's events").toBe(6);
+    expect(await p.page.locator("#eventFrame").isHidden(), "no Frame without a chosen event").toBe(true);
+    for (let k = 0; k < n; k++) {
+      await p.page.click("#home");
+      await settle();
+      const home = await cam();
+      const item = p.page.locator("#eventList .event-item").nth(k);
+      await item.scrollIntoViewIfNeeded();
+      await item.click();
+      await p.page.waitForFunction("!document.getElementById('eventNote').hidden");
+      await p.frames();
+      const chosen = await cam();
+      expect(chosen.position, `event ${k}: choosing it moved no camera`).toEqual(home.position);
+      expect(chosen.target, `event ${k}: choosing it moved no target`).toEqual(home.target);
+      const before = await p.ev<any>("window.__involve.eventFrame()");
+      expect(before.frame, `event ${k}: something to frame`).not.toBeNull();
+      // its sphere's size on screen at home, for the record
+      const screen = async (): Promise<{ centre: { x: number; y: number }; radius: number; pts: { x: number; y: number }[] }> =>
+        p.ev(`(() => {
+          const f = window.__involve.eventFrame();
+          const v = window.__involve.viewer;
+          const d = v.viewDirection();
+          const a = Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+          const x = [d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0]];
+          const xn = Math.hypot(...x);
+          const c = f.frame.centre, r = f.frame.radius;
+          const c2 = window.__involve.toClient(...c);
+          const e2 = window.__involve.toClient(...c.map((q, i) => q + (r * x[i]) / xn));
+          return { centre: c2, radius: Math.hypot(e2.x - c2.x, e2.y - c2.y), pts: f.points.map((q) => window.__involve.toClient(...q)) };
+        })()`);
+      const atHome = await screen();
+      const dirHome = unit(home.position.map((x: number, i: number) => x - home.target[i]));
+      if (k === n - 1) {
+        // the last by the key, the row still focused
+        await item.focus();
+        await p.page.keyboard.press("f");
+      } else await p.page.click("#eventFrame");
+      await settle();
+      const framed = await cam();
+      const dir = unit(framed.position.map((x: number, i: number) => x - framed.target[i]));
+      for (let i = 0; i < 3; i++) expect(Math.abs(dir[i]! - dirHome[i]!), `event ${k}: looked at from where the user looked`).toBeLessThan(1e-9);
+      const view = await p.ev<any>("window.__involve.view()");
+      const free = view.free;
+      const vb = (await p.page.locator("#view").boundingBox())!;
+      const fc = { x: vb.x + free.x + free.w / 2, y: vb.y + free.y + free.h / 2 };
+      const s = await screen();
+      const fill = (2 * s.radius) / Math.min(free.w, free.h);
+      // as the home view fills the free part with the model (camera.ts,
+      // homeDistance): the sphere seen under HOME_FILL (0.8) of the free
+      // part's half-angle, so at the target its radius on screen is
+      // (H / 2) sin(half) 0.8 / tan(fov / 2)
+      const fov = await p.ev<number>("window.__involve.viewer.camera.fov");
+      const t = Math.tan((fov * Math.PI) / 360);
+      const half = Math.min(Math.atan((t * free.h) / vb.height), Math.atan((t * free.w) / vb.height));
+      const want = ((vb.height / 2) * Math.sin(half) * 0.8) / t;
+      console.log(`item 5: event ${k}'s sphere ${(2 * atHome.radius).toFixed(1)} px across at home, ${(2 * s.radius).toFixed(1)} px framed (${(fill * 100).toFixed(1)} % of the free part, ${free.w} x ${free.h}; ${(2 * want).toFixed(1)} px the home view's fill), its centre ${Math.hypot(s.centre.x - fc.x, s.centre.y - fc.y).toFixed(2)} px off the free part's`);
+      expect(Math.hypot(s.centre.x - fc.x, s.centre.y - fc.y), `event ${k}: centred in the free part`).toBeLessThan(2);
+      expect(Math.abs(s.radius / want - 1), `event ${k}: fills the view as the home view fills it with the model`).toBeLessThan(0.01);
+      expect(2 * s.radius, `event ${k}: and stays inside it`).toBeLessThan(Math.min(free.w, free.h));
+      expect(s.radius / atHome.radius, `event ${k}: larger than at home`).toBeGreaterThan(3);
+      for (const q of s.pts) {
+        expect(q.x, `event ${k}: its mark inside the free part`).toBeGreaterThanOrEqual(vb.x + free.x - 0.5);
+        expect(q.x).toBeLessThanOrEqual(vb.x + free.x + free.w + 0.5);
+        expect(q.y).toBeGreaterThanOrEqual(vb.y + free.y - 0.5);
+        expect(q.y).toBeLessThanOrEqual(vb.y + free.y + free.h + 0.5);
+      }
+      // a framing the user asked for: the app's own framings leave it
+      expect(await p.ev("window.__involve.viewer.cameraTouched")).toBe(true);
+      await p.shot(`framed_${k}`);
+    }
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+  // a phone: an event chosen from its mark on the track, framed, the column put away
+  const m = await Page.make(browser, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  try {
+    await m.open(FAULTS, 0);
+    // the line with its hint, before an event is chosen
+    const hint = (await m.page.locator("#eventLine").boundingBox())!;
+    const mark = m.page.locator("#eventMarks button").nth(2);
+    await mark.click();
+    await m.page.waitForFunction("!document.getElementById('eventNote').hidden");
+    await m.page.click("#eventFrame");
+    await m.page.waitForFunction("!window.__involve.camera().easing");
+    await m.frames();
+    // the note may wrap at 360 px (it is the only place an event reads
+    // whole there); the control adds no height of its own
+    const chosen = (await m.page.locator("#eventLine").boundingBox())!;
+    const note = (await m.page.locator("#eventNote").boundingBox())!;
+    expect(chosen.height, "the line no taller than its note or its hint needs").toBeLessThanOrEqual(Math.max(hint.height, note.height + 7) + 0.5);
+    expect(await m.ev<number>("document.documentElement.scrollWidth"), "no sideways scroll").toBeLessThanOrEqual(360);
+    await m.shot("framed_360");
+    expect(m.errors).toEqual([]);
+  } finally {
+    await m.close();
+  }
+});

@@ -613,6 +613,18 @@ body.no-run #components, body.no-run #info { display: none; }
 #eventHint { color: var(--muted-color); }
 #eventNote, #eventHint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.narrow #eventNote { white-space: normal; }
+/* the chosen event's "Frame" control at the line's end (rung M.5): the
+   line holds its height whether or not an event is chosen, the control
+   taking no more than the line's own (item 1: nothing over the view
+   changes size when an event is chosen) */
+#eventLine:not([hidden]) { display: flex; align-items: center; gap: var(--sp-2); min-height: 20px; }
+#eventHint, #eventNote { flex: 1; min-width: 0; }
+#eventFrame { flex: none; height: 20px; min-height: 20px; padding: 0 6px; gap: 4px; font-size: var(--fs-sm); }
+#eventFrame .icon { width: 14px; height: 14px; }
+@media (pointer: coarse) {
+  #eventLine:not([hidden]) { min-height: 32px; }
+  #eventFrame { height: 32px; min-height: 32px; }
+}
 /* Opaque (the closing walk-through, round 2, item 1): a tip is read, not
    seen through. */
 #tooltip {

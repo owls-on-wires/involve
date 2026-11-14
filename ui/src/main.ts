@@ -22,6 +22,7 @@ import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, mor
 import { clickChooses, pickWinner } from "./pick";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
+import { eventFrame } from "./eventframe";
 import { MEMORY_KEY, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
@@ -613,11 +614,25 @@ function renderEventNote(): void {
   el.textContent = text;
   el.title = mark && S.run ? `${text}\n${markWords(mark, S.run.bodies.map((b) => b.name), S.run.cables.map((c) => c.name))}` : text;
   el.hidden = !show;
+  $("eventFrame").hidden = !show;
   hintEl.textContent = hint ?? "";
   hintEl.title = hint ?? "";
   hintEl.hidden = show || hint === null;
   line.hidden = !lineShown;
   queueFree(); // the dock over the view grew or shrank: the next fit avoids it
+}
+
+/** The chosen event framed in the view (rung M.5, eventframe.ts): the
+ *  "Frame" control on the events' line, or F.  The user's own view
+ *  control, as Reset view is: choosing an event alone moves nothing
+ *  (ground rule 6).  False when no event is chosen or its mark has nothing
+ *  drawn to frame. */
+function frameEvent(): boolean {
+  if (S.eventShown === null || !markShown) return false;
+  const f = eventFrame(viewer.eventPoints(), viewer.modelSize);
+  if (!f) return false;
+  viewer.frameSphere(f.centre, f.radius, true);
+  return true;
 }
 
 /** The event's mark as drawn: set in the view only when it changes. */
@@ -2056,6 +2071,7 @@ function setupExport(): void {
   $("saveTable").addEventListener("click", saveTable);
   $("loop").addEventListener("click", () => setLoop(!S.loop));
   $("pin").addEventListener("click", () => setPin(togglePin(S.pin, S.frame)));
+  $("eventFrame").addEventListener("click", () => frameEvent());
   new ResizeObserver(fillExport).observe($("view"));
 }
 
@@ -2169,6 +2185,8 @@ function setupControls(): void {
     } else if (a.kind === "pin") {
       if (!S.axis) return;
       setPin(togglePin(S.pin, S.frame));
+    } else if (a.kind === "frameEvent") {
+      if (!frameEvent()) return;
     } else step(a.frames);
     ev.preventDefault();
   });
@@ -2831,6 +2849,9 @@ window.__involve = {
   rulerClick: (x: number, y: number) => rulerClick(x, y),
   rulerSnap: (x: number, y: number) => rulerSnap(x, y),
   eventMark: () => ({ mark: markShown, drawn: viewer.marksDrawn(), title: $("eventNote").title }),
+  /** The chosen event's mark as points of the world and the sphere a
+   *  framing of it fits (rung M.5). */
+  eventFrame: () => ({ points: viewer.eventPoints(), frame: eventFrame(viewer.eventPoints(), viewer.modelSize) }),
   markers: () => viewer.markersDrawn(),
   orthographic: () => viewer.isOrthographic,
   cameraWorld: () => viewer.cameraWorld(),

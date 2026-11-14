@@ -102,7 +102,13 @@ body it names boxed - not a node's own body, the arc saying where. The
 cord is found by the run's own cord names in `events.csv`'s `where`
 (a tendon run's events carry no `cable` until M.4), its segment or node
 by the row's value; the line under the track says in its title what is
-marked. The body chosen is boxed in the theme's selection colour, over
+marked. "Frame" at that line's end (or F) frames the chosen event (rung
+M.5, `src/eventframe.ts`): the camera keeps the direction it looks from
+and centres the mark in the part of the view no panel covers, its
+sphere (the mark's box, never under 3 % of the model) filling it as the
+home view fills it with the model; the shipped faults run's events,
+specks at home, are each framed by it. Choosing an event moves nothing
+(item 1); framing is a view control, as Reset view is. The body chosen is boxed in the theme's selection colour, over
 everything (a small part was lost under the lightened surface alone).
 The View's Camera section has an **orthographic** box: the picture
 without perspective, the same size at the target as the perspective

@@ -218,6 +218,12 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   verifier's fault 1). In the Bodies view the kind words ("slide on
   Arm") go whole to a second line under the name when they do not fit
   beside it; at 1400 px they were cut ("Carriage slide on ...").
+- **A chosen event framed in the view** (rung M.5; the shipped faults
+  run was specks at its home view). "Frame" on the events' line under
+  the view, or F, turns no camera but moves it to the chosen event's
+  mark, centred in the part of the view no panel covers and filling it
+  as the home view fills it with the model. Choosing an event still
+  moves nothing.
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

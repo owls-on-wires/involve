@@ -1,0 +1,54 @@
+// A chosen event framed in the view (GOAL.md, rung M.5; work-list item 5:
+// the shipped faults run is specks at its home view, N.4's item 12).  Pure:
+// main.ts asks for a framing when the user does, viewer.ts gives the mark's
+// points as drawn and moves the camera.
+//
+// Since rung M.2 a chosen event is marked in 3-D - a box round the body it
+// names, a sleeve over its cord's segment, a dot at a node's point - but on
+// a run whose model is large beside the place (the faults run: eleven
+// bodies spread over a metre, a fold a few millimetres long) the mark is a
+// speck at the home view.  The user frames it: the "Frame" control on the
+// events' line under the view, or F.  The view moves only then (ground rule
+// 6: a chosen event alone moves nothing; framing is a view control, as
+// Reset view is), keeping the direction the user looks from, with the mark
+// at the centre of the part of the view no panel covers and its sphere
+// filling it as the home view fills it with the model.
+//
+// The sphere: centred on the box of the mark's points, its radius the
+// box's half diagonal - never under a share of the model's size, so a
+// mark with no extent (a dot, a segment of a cord a micrometre long) is
+// shown with its surroundings, not zoomed to the camera's inner bound.
+
+/** The least radius framed, as a share of the model's largest extent
+ *  (`size`): a 1 m mechanism framed no closer than a 30 mm ball. */
+export const EVENT_FRAME_LEAST = 0.03;
+
+export interface EventFrame {
+  /** The sphere's centre (the world, metres). */
+  centre: [number, number, number];
+  /** Its radius (metres). */
+  radius: number;
+}
+
+/** The sphere to frame for a mark drawn through `points` (the world,
+ *  metres), on a model whose largest extent is `size` (metres); null when
+ *  there is nothing finite to frame. */
+export function eventFrame(points: readonly (readonly number[])[], size: number): EventFrame | null {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  let n = 0;
+  for (const p of points) {
+    if (p.length < 3 || !p.slice(0, 3).every(Number.isFinite)) continue;
+    for (let a = 0; a < 3; a++) {
+      lo[a] = Math.min(lo[a]!, p[a]!);
+      hi[a] = Math.max(hi[a]!, p[a]!);
+    }
+    n++;
+  }
+  if (!n) return null;
+  const centre: [number, number, number] = [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2];
+  const half = Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) / 2;
+  const least = Number.isFinite(size) && size > 0 ? size * EVENT_FRAME_LEAST : 0;
+  const radius = Math.max(half, least);
+  return radius > 0 ? { centre, radius } : null;
+}

@@ -1937,6 +1937,9 @@ export class Viewer {
       sleeve.frustumCulled = false;
       sleeve.userData.mark = true;
       sleeve.userData.segments = segs;
+      // the drawn points it covers (the world, metres), for a framing of
+      // the event (rung M.5, eventPoints)
+      sleeve.userData.points = segs.flatMap((j) => [0, 1].map((e) => [rope.points[3 * (j + e)]!, rope.points[3 * (j + e) + 1]!, rope.points[3 * (j + e) + 2]!]));
       this.world.add(sleeve);
       this.eventDrawn.push(sleeve);
       return;
@@ -1986,6 +1989,57 @@ export class Viewer {
       eventSegments: sleeve ? [...(sleeve.userData.segments as number[])] : null,
       eventDot: dotM ? dotM.position.toArray() : null,
     };
+  }
+
+  /** The chosen event's mark as drawn now, as points of the world
+   *  (metres): its body box's corners, its sleeve's points, its dot (rung
+   *  M.5: what a framing of the event fits; eventframe.ts). */
+  eventPoints(): number[][] {
+    const d = this.marksDrawn();
+    const out: number[][] = [];
+    if (d.eventBox) out.push(d.eventBox.min, d.eventBox.max);
+    const sleeve = this.eventDrawn.find((o) => o.userData.points);
+    if (sleeve) out.push(...(sleeve.userData.points as number[][]));
+    if (d.eventDot) out.push(d.eventDot);
+    return out;
+  }
+
+  /** The model's largest extent as fitted (metres): what an event's
+   *  framing takes its least radius from. */
+  get modelSize(): number {
+    return this.size;
+  }
+
+  /** The camera framed on a sphere of the world (metres; rung M.5, a
+   *  chosen event framed by the user): looking from where it looks now,
+   *  the sphere's centre at the centre of the part of the view no panel
+   *  covers and the sphere filling it as the home view fills it with the
+   *  model, within the zoom's bounds.  A move the user asked for, so the
+   *  app's own framings do not undo it (framing.ts: the camera touched). */
+  frameSphere(centre: [number, number, number], radius: number, animate = false): void {
+    const from: Pose = { position: this.camera.position.toArray(), target: this.controls.target.toArray() };
+    this.ease = null;
+    this.world.updateMatrixWorld(true);
+    const t = new THREE.Vector3(...centre).applyMatrix4(this.world.matrixWorld);
+    const dir = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
+    if (dir.lengthSq() === 0) dir.copy(this.homeDir);
+    this.offsetOn = true;
+    this.fitFree = this.free;
+    this.applyOffset();
+    const H = this.container.clientHeight || window.innerHeight;
+    const r = (radius * FIT_UNITS) / this.size;
+    const d = Math.min(Math.max(homeDistance(r, this.camera.fov, H, this.freeRect(), HOME_FILL), this.zoomMin), this.zoomMax);
+    this.controls.target.copy(t);
+    this.camera.position.copy(t).add(dir.setLength(d));
+    this.controls.update();
+    this.touched = true;
+    this.needsRender = true;
+    if (animate && !this.reducedMotion) {
+      const to: Pose = { position: this.camera.position.toArray(), target: this.controls.target.toArray() };
+      this.ease = { from, to, start: performance.now(), ms: EASE_MS };
+      this.camera.position.fromArray(from.position);
+      this.controls.target.fromArray(from.target);
+    }
   }
 
   /** For the tests: each marker's radius on screen now (pixels), by body. */
