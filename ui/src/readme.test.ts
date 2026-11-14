@@ -39,6 +39,14 @@ describe("the READMEs' user-facing words", () => {
   it("vscode/README.md cites nothing of the record", () => {
     expect(citations(fs.readFileSync(path.join(REPO, "vscode", "README.md"), "utf8"))).toEqual([]);
   });
+  it("vscode/README.md's install steps say what to do when the first open is as text", () => {
+    // walk 3's finding 4: the note was only in the status list at the end
+    const text = fs.readFileSync(path.join(REPO, "vscode", "README.md"), "utf8");
+    const install = text.slice(text.indexOf("\n## Build and install"), text.indexOf("\n## What works"));
+    expect(install.length).toBeGreaterThan(0);
+    expect(install).toMatch(/can\s+open as text/);
+    expect(install).toMatch(/open the file again/);
+  });
   it("examples/README.md, shipped in the tarball, names only the tarball's files", () => {
     const text = fs.readFileSync(path.join(REPO, "examples", "README.md"), "utf8");
     expect(citations(text)).toEqual([]);

@@ -48,6 +48,14 @@ code --install-extension involve-viewer.vsix         # VS Code
 code-server --install-extension involve-viewer.vsix  # code-server
 ```
 
+In code-server, a file opened in the first seconds after the editor starts
+can open as text ("binary or uses an unsupported text encoding") instead of
+in the viewer: the editor has not yet loaded its extensions, so it does not
+know the viewer yet. Close that tab and open the file again; from then on
+it opens in the viewer. (Seen on code-server 4.91 in three of four test
+runs on 2026-11-13; not on 1.109. `npm run e2e` reopens it itself and says
+how often it had to: "opened again 1 time(s)".)
+
 The custom editor's `priority` is `default`, so an `.isim` or `.iscene`
 opens in the viewer without any setting; to make it explicit (as the
 workspace this was built in does for Serenity's `*.glb`), add to
@@ -103,15 +111,9 @@ the extension installed from the `.vsix`:
   e2e harness checking the viewer's theme against the workbench's;
 - works: the server is shared by the editors open on one file and stops
   with the last;
-- seen (2026-11-13, in the test runs on code-server 4.91 / Code 1.91
-  from nixpkgs): a file double-clicked within seconds of the editor's start can
-  open as a text document ("binary or uses an unsupported text encoding")
-  instead of the viewer. The remote extension host scans its extensions
-  after the workbench is interactive, so the custom editor is not yet
-  registered; opening the file again, as a person would, opens the viewer.
-  `npm run e2e` does that itself and says how often it had to ("opened
-  again 1 time(s)"); it needed to in three of four test runs that day.
-  Not seen on the 1.109 editor above;
+- seen (2026-11-13, code-server 4.91 / Code 1.91 from nixpkgs): a file
+  double-clicked within seconds of the editor's start can open as text
+  first; what to do is under *Build and install*. Not seen on 1.109;
 - not tried: desktop VS Code (there the webview reaches `127.0.0.1`
   through `asExternalUri`'s port mapping, the documented path), Windows and
   macOS, VS Code's remote modes other than code-server;
