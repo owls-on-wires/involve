@@ -15,15 +15,15 @@ program that grew out of it.
 ## Quick start
 
 You need the binary for your platform and the examples, both from the
-release page (`involve-v1.1.0`):
+release page (`involve-v1.2.0`):
 
 | File | What |
 |---|---|
-| `involve-1.1.0-x86_64-unknown-linux-gnu` | Linux, x86-64 (static: any distribution) |
-| `involve-1.1.0-aarch64-unknown-linux-gnu` | Linux, arm64 (static) |
-| `involve-1.1.0-aarch64-apple-darwin` | macOS, Apple silicon |
-| `involve-1.1.0-x86_64-pc-windows-msvc.exe` | Windows, x86-64 |
-| `involve-1.1.0-examples.tar.gz` | five small example scenes |
+| `involve-1.2.0-x86_64-unknown-linux-gnu` | Linux, x86-64 (static: any distribution) |
+| `involve-1.2.0-aarch64-unknown-linux-gnu` | Linux, arm64 (static) |
+| `involve-1.2.0-aarch64-apple-darwin` | macOS, Apple silicon |
+| `involve-1.2.0-x86_64-pc-windows-msvc.exe` | Windows, x86-64 |
+| `involve-1.2.0-examples.tar.gz` | five small example scenes |
 | `SHA256SUMS` | the checksums of all of the above |
 
 The steps below are for Linux x86-64; on another platform use its file's
@@ -35,14 +35,14 @@ downloaded the files into:
 
 ```
 sha256sum --check --ignore-missing SHA256SUMS
-chmod +x involve-1.1.0-x86_64-unknown-linux-gnu
-mv involve-1.1.0-x86_64-unknown-linux-gnu involve
+chmod +x involve-1.2.0-x86_64-unknown-linux-gnu
+mv involve-1.2.0-x86_64-unknown-linux-gnu involve
 ./involve version
 ```
 
 `sha256sum` prints `OK` for each file you have (on macOS: `shasum -a 256
 --check --ignore-missing SHA256SUMS`). `involve version` prints
-four lines: `involve 1.1.0`, the commit it was built from, the target, and
+four lines: `involve 1.2.0`, the commit it was built from, the target, and
 `gpu: none (static build, no probe)` (the solver runs on the CPU). On an
 x86-64 CPU older than about 2013 (no AVX2 and FMA) it says so instead and
 exits 69: see *Build from source*.
@@ -50,7 +50,7 @@ exits 69: see *Build from source*.
 **2. Unpack the examples.**
 
 ```
-tar -xzf involve-1.1.0-examples.tar.gz
+tar -xzf involve-1.2.0-examples.tar.gz
 ```
 
 This makes a folder `examples/` with five scenes (`capstan.iscene`,
@@ -449,7 +449,7 @@ machines; here the arm64 binary runs under qemu
 
 ```
 $ involve version
-involve 1.1.0
+involve 1.2.0
 commit 0123456789ab
 target x86_64-unknown-linux-gnu
 gpu: none (static build, no probe)

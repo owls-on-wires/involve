@@ -1,6 +1,6 @@
 # Involve - GOAL: the viewer as a workbench, v1.2
 
-**Status: started 2026-11-13 by the owner** (`/goal NEXT-GOAL.md`: the
+**Status: done 2026-11-14** (the record's last entries: walk 5 accepted, version 1.2.0, tag `involve-v1.2.0`). Started 2026-11-13 by the owner (`/goal NEXT-GOAL.md`: the
 list collected after v1.1 is now the goal). This document is the
 authority for Involve. v1.1 is done (tag `involve-v1.1.0` = cb3b8bb1; its
 GOAL.md, with every ruling and record, is in history at b17982bb); v1
@@ -73,7 +73,7 @@ attempts; verifiers send the owner's ntfy. Scratch under
 | **M.4a** | The data (item 3's rest, item 7): the counterweight's step, the unwrapped wrap and the via fillet drawn true, the event's cable in `/api/events`, F-1's absent quantities listed, the flaky timings, decimation time; `involve limits --json` | Each criterion of *M.4a* below **Passed 2026-11-13** (the record's "M.4a built" and "M.4a verified" entries; gate time in `tests/runtimes.csv`), built a4502c40 (seven commits, two by sub-builders), verified at b7aa97d2: pass with four lesser faults, each placed in M.4b (the floor's reach counting the positions' precision, the floor line's words, seven enforced constants missing from `limits`, 17-digit values in its text); `crates/tendon`'s floor acceptance with its calibration, `rope.ts`'s straight unwrapped wrap and stated lengths (`rope.spec.ts` 15 tests, every cord-frame within 0.1 %), `/api/events?cords=1`, the Absent list held by `absent.rs`, the vendored tiny_http's last-descriptor patch and `resources.rs` at 24 and 25 spare, the decimation's two cuts (-67 % of the drum's instructions, 138 responses byte-identical by the verifier's own digests), `crates/cli/src/limits.rs` with `docs/limits.md`, 207 keys, 7 tests; 356 vitest, 161 e2e; gate 1,732 s at a4502c40 under load 2-13 (the verifier's 2,318 s under 7-32), goldens and the 150 frozen responses unchanged |
 | **M.4b** | The model (item 3): serial joints, the first solver change since v1, with its calibration and example | Each criterion of *M.4b* below **Passed 2026-11-13** (the record's "M.4b built" and "M.4b verified" entries; gate time in `tests/runtimes.csv`), built a06cde4f (twelve commits: M.4a's four lesser items first, then the format's `parent` with the CHAIN bound of 16, `involve_geom::chain` and the tendon mode's chain rows, the two-link calibration in `crates/tendon/tests/calibrations.rs`, the elbow example, `/api/run?chain=1` and the viewer's parent, the design check on a carried stop), verified at a4509f9f: pass with four lesser faults (to M.5's first item); the verifier's own Lagrangian integrations of two- and three-link pendulums, a bead on a carried slide and a spinning arm agree with the solver to first order in h, 816 of 816 existing scenes written byte for byte by the old and new writers, 297 reference scenes packed identically; 363 vitest, 164 e2e; gate 1,788 s at a06cde4f (the verifier's 2,041 s), goldens and the 150 frozen responses unchanged; the size baseline moved (the ruling, amended to a 2 % margin) |
 | **M.5** | Examples and docs (item 5), and a fresh audit of the whole on the examples (N.5's coverage table repeated), its broken and blocking findings fixed | Each criterion of *M.5* below **Passed 2026-11-13** (the record's "M.5 built" and "M.5 verified" entries; gate time in `tests/runtimes.csv`), built dfa9437d (M.4b's four lesser items first; the capstan README against the viewer; Frame on the events' line and F, `eventframe.ts` pure; the four READMEs for the shell; the gallery keyed on the binary, 30 shots retaken; the kit reading `involve limits --json`, 13 tests; the audit by two Opus agents: N.5's table and every feature since, 3 broken and 13 lesser findings, the 3 broken and 2 lesser fixed with tests), verified at 5d966698: pass with five lesser faults (four fixed in the next commit, the opening framing's race with `/api/events` to M.6's list); 368 vitest, 167 e2e, the examples 111 tests; gate 2,026 s at dfa9437d (the verifier's 2,031 s), goldens and the 150 frozen responses unchanged |
-| **M.6** | The closing walk-through (as v1.1's), version 1.2.0 | A stranger's walk with nothing the owner would not accept; then the tag |
+| **M.6** | The closing walk-through (as v1.1's), version 1.2.0 | **Passed 2026-11-14**: five strangers' walks (the record's "M.6, walk 1" to "walk 5" entries), four fix rounds between them (every finding ruled on in the owner's place, 39 fixed with their tests, the rest accepted as designed or listed for the next goal), walk 5's report holding nothing the owner would not accept (one confusing sentence in the capstan README, fixed; the rest blemishes already ruled); version 1.2.0; tag `involve-v1.2.0`; the release built from the tag twice (Linux x86-64 and arm64, the examples) byte-identical and the golden test green on the asset (the record's last entry); fix round 4's gate 2,092 s at 741aad5a, 177 e2e, 403 vitest, 347 Rust tests, goldens and the 150 frozen responses unchanged |
 
 Order: M.1 first (every later rung puts its controls in the new shell),
 then M.2, M.3, M.4a, M.4b, M.5, M.6. M.4's model work does not depend on
@@ -2831,3 +2831,59 @@ values (as ruled); the earlier rounds' open items (the step's WARN, the
 clock at 1000 px with the column open, the 360 px plot line, walk 2's
 exact contact point and code-server's race); finding 11 at the tag.
 Then walk 5.
+
+### 2026-11-14 - M.6, walk 5: accepted; the batch's list for the next goal
+
+A fifth stranger (Opus; `out/next/M.6/walk5-brief.md`, report
+`out/next/M.6/walk5/report.md`) walked the whole program after fix
+round 4 and tried walk 4's twelve: three gone (friction against the
+world, the same run with or without a drag or a parent; the chosen
+event's row; the label leaks), two changed, the rest as ruled or the
+tag's. Verdict: "Yes, I would use it." Its own scene's friction force
+exactly mu m g, its motion within 3 % of its hand figure. Nine findings,
+one confusing (the capstan README's "B, only 6 % heavier": B's tail is
+6 % lighter; reworded in the example's text, `involve-examples`
+f8c7515, the README regenerated), eight blemishes. **The main session,
+in the owner's place, accepts the report**: it holds nothing the owner
+would not accept, and M.6's walk is done.
+
+For the next goal, the blemishes left standing, each with its walk:
+- the Export menu's words cut after its numbers (by design), the plot
+  menu at 130 % text and 360 px (walks 1-5);
+- the CSV's raw doubles and float32 residues (by design; walks 1-5);
+- the standard views along -X, -Y, -Z only, no opposite three (walks
+  4, 5);
+- code-server 4.91 opening the file as text on the first double-click
+  (documented; walks 2-5);
+- the near-miss note for a misspelled top-level key, the run going on
+  (walks 2-5);
+- `run scene.json` needing `--out` for a loose scene, its message a
+  fragment (walks 1-5);
+- the viewer README's user part naming the API and the files (walks
+  3-5);
+- the plot menu's label without the parent ("Fore: angle", not "on
+  Upper"; walk 5);
+- the run's card at 130 % text over the triad; the Files count under
+  the "more below" fade; a group's rows in two orders; `--dry-run`'s
+  GB against the help's G; `view`'s shutdown line; a cord with no
+  damping ringing from its start with no word of it (walk 5);
+- the route_through_body event's contact point, which no run file
+  holds (walks 1-5); the exact point needs a column;
+- the energy balance's WARN, which needs the stops' dissipation
+  recorded (fix round 1); the section range lopsided by the model's
+  extent; the clock at 1000 px with the column open; the 360 px plot
+  line; a fixed parent taking Kane's rows; the elbow at its singular
+  poses; "found 17.0"; a world body's `com` from frame 0 (frozen
+  responses); the ruler's points by keyboard (A-7).
+
+### 2026-11-14 - v1.2 done: version 1.2.0, tag `involve-v1.2.0`
+
+The version is 1.2.0 (`Cargo.toml`; the README's asset names and tag;
+the CHANGELOG's heading dated today; the stamp comments). The fast
+tier, vitest and the server's e2e run on the bump; the full gate ran
+on fix round 4's code (741aad5a, 2,092 s), which the bump does not
+change but by the version string the tests derive. The ladder's six
+rows are passed and the status line says done. The tag
+`involve-v1.2.0` is set on the commit that carries this entry; the
+release built from it is the next entry.
+

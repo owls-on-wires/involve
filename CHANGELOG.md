@@ -6,7 +6,7 @@ particles on a GPU solver, then the tendon mode); phase R ported the tendon
 mode to this one Rust binary, and v1 makes the binary a program of its own.
 GOAL.md holds the plan and the record of every decision.
 
-## Unreleased
+## 1.2.0 - the viewer as a workbench (tag `involve-v1.2.0`, 2026-11-14)
 
 The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
 
