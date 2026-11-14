@@ -1312,9 +1312,11 @@ pub const FIELDS: &[Field] = &[
     f(
         "tendons.cables[].nodes[].ref",
         "[x, y, z] or null",
-        D("from world x"),
+        D("from the body's x"),
         &["DIRECTION"],
-        "wrap, drum: where angles (a drum's `anchor`) are measured from.",
+        "wrap, drum: where angles (a drum's `anchor`) are measured from, its part across the \
+         axis.  Left out, the x of the node's body frame made perpendicular to the axis (the \
+         frame's y for an axis within 26 deg of x); a `ref` along the axis is refused.",
     ),
     f(
         "tendons.cables[].nodes[].radius",

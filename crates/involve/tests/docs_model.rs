@@ -9,11 +9,17 @@
 //!   written with its value beside it (`solver.halvings` (8)), the same
 //!   value; and every number in the prose that equals a value of the
 //!   document is a value of the table (a number typed in without its key
-//!   fails here, as the page's rule asks);
+//!   fails here, as the page's rule asks), and is written beside its key,
+//!   as an exit status, or in a phrase `UNKEYED` names (a quoted constant
+//!   held to its key);
 //! - its proofs: each section ends with a "Proved by:" paragraph, and
 //!   every name in one is a test function of the workspace (`fn name(`
 //!   under `crates/`) or a path of the repository (a fixture, an example),
-//!   so a renamed test or a moved fixture fails here.
+//!   so a renamed test or a moved fixture fails here; a test that needs
+//!   the reference set is marked "(full tier)", and each section has a
+//!   proof in the fast tier;
+//! - its statements that no other test holds, each on a small scene run
+//!   by the binary.
 
 #![allow(
     clippy::unwrap_used,
@@ -160,6 +166,14 @@ fn outside_code(text: &str) -> String {
 /// that is not part of a word, a name or a unit (`T1`, `t_1_stop`,
 /// `exit_statuses.65`, `1.2.0` and the 2 of `m/s^2` are not numbers here).
 fn numbers_in(text: &str) -> Vec<(String, f64)> {
+    numbers_at(text)
+        .into_iter()
+        .map(|(_, s, x)| (s, x))
+        .collect()
+}
+
+/// [`numbers_in`] with each number's byte offset in `text`.
+fn numbers_at(text: &str) -> Vec<(usize, String, f64)> {
     let b = text.as_bytes();
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
     let mut out = Vec::new();
@@ -202,7 +216,7 @@ fn numbers_in(text: &str) -> Vec<(String, f64)> {
             && (word(b[j]) || (b[j] == b'.' && j + 1 < b.len() && b[j + 1].is_ascii_digit()));
         if !ends_a_name {
             let s = &text[start..j];
-            out.push((s.to_string(), s.parse().unwrap()));
+            out.push((start, s.to_string(), s.parse().unwrap()));
         }
         i = j;
     }
@@ -332,6 +346,90 @@ fn the_model_pages_prose_quotes_only_the_tables_numbers() {
     }
 }
 
+/// Every number of the prose that equals a value of `involve limits
+/// --json` is written beside its key, is an exit status written as one,
+/// or is in a phrase of [`UNKEYED`]; a phrase naming a key holds its
+/// number to the key's value (the fix round's F11: the floor sentence's 4
+/// is `solver.floor_ulps`, which a value-only test would not see go
+/// stale).
+#[test]
+fn every_number_equal_to_a_limit_is_keyed_or_named() {
+    let doc = limits_doc();
+    let page = page();
+    let text = prose(&page);
+    let plain = outside_code(text);
+    let values = document_values(&doc);
+    for (phrase, key) in UNKEYED {
+        assert!(
+            text.contains(phrase),
+            "UNKEYED's {phrase:?} is no longer on docs/model.md: drop it"
+        );
+        if let Some(k) = key {
+            let (want, _) = resolve(&doc, k).unwrap();
+            let got: Vec<f64> = numbers_in(phrase).into_iter().map(|(_, x)| x).collect();
+            assert_eq!(
+                got,
+                [want],
+                "docs/model.md's {phrase:?} quotes {k}, which is {want}"
+            );
+        }
+    }
+    let statuses: Vec<f64> = match doc.get("exit_statuses") {
+        Some(Json::Object(kv)) => kv.iter().filter_map(|(k, _)| k.parse().ok()).collect(),
+        _ => panic!("no exit_statuses"),
+    };
+    let covered = |at: usize| {
+        UNKEYED.iter().any(|(phrase, _)| {
+            text.match_indices(phrase)
+                .any(|(i, _)| i <= at && at < i + phrase.len())
+        })
+    };
+    for (at, s, x) in numbers_at(&plain) {
+        if !values.contains(&x) {
+            continue;
+        }
+        let before = text[..at].trim_end();
+        let end = at + s.len();
+        let keyed = before.strip_suffix('(').is_some_and(|b| {
+            let b = b.trim_end();
+            b.strip_suffix('`').is_some_and(|b| {
+                b.rfind('`')
+                    .is_some_and(|o| resolve(&doc, &b[o + 1..]).is_some())
+            })
+        });
+        let status = statuses.contains(&x)
+            && ((before.ends_with('(') && text[end..].starts_with([')', ',']))
+                || before.ends_with("exit")
+                || before.ends_with("exits"));
+        assert!(
+            keyed || status || covered(at),
+            "docs/model.md writes {s} (a value of involve limits --json) without its key at \
+             {:?}: write it as `key` ({s}), or add the phrase to UNKEYED saying what it is",
+            &text[at.saturating_sub(40)..(end + 20).min(text.len())]
+        );
+    }
+}
+
+/// Phrases of `docs/model.md` holding a number that equals a value of
+/// `involve limits --json` but is not that key's: (the phrase, the key it
+/// quotes when it does).  A phrase that quotes a key has its number held to
+/// the key's value; the others say what their number is.
+const UNKEYED: [(&str, Option<&str>); 8] = [
+    // a quoted summary line: FLOOR_ULPS
+    ("within 4 times one double's", Some("solver.floor_ulps")),
+    // a word of a quoted refusal
+    ("a tier-1 joint", None),
+    // counting: a route's segments and nodes, the stretch ratio, strain
+    ("n - 1 segments", None),
+    ("node k + 1", None),
+    ("over 1 + T", None),
+    ("L / L0 - 1", None),
+    // the halving's base: the step over a power of two
+    ("the step over 2 to the", None),
+    // time zero in a quoted event and a refusal's words
+    ("at t = 0 (", None),
+];
+
 /// The source files of the workspace's crates, read once.
 fn sources() -> Vec<String> {
     fn walk(d: &Path, out: &mut Vec<String>) {
@@ -349,8 +447,24 @@ fn sources() -> Vec<String> {
     out
 }
 
-/// Each section ends with what proves it, and every name there is a test
-/// of the workspace or a path of the repository.
+/// A test's body (after its opening brace) skips when the reference set
+/// is absent: its first statement is a `let Some(...) = ... else { return }`
+/// (the reference comparisons); a file whose module docs say it is
+/// skipped in the fast tier is the full tier's whole (`level_t.rs`'s `t_1_*`, whose helpers
+/// skip).
+fn full_tier(body: &str) -> bool {
+    let b = body.trim_start();
+    b.starts_with("let Some(")
+        && b.find("return").is_some_and(|r| {
+            let head = &b[..r];
+            head.contains(" else") && !head.contains(';')
+        })
+}
+
+/// Each section ends with what proves it, every name there is a test of
+/// the workspace or a path of the repository, a test that needs the
+/// reference set is marked "(full tier)" and no other is, and each section
+/// has a proof in the fast tier (the fix round's F16).
 #[test]
 fn every_section_names_the_tests_that_prove_it() {
     let page = page();
@@ -364,23 +478,53 @@ fn every_section_names_the_tests_that_prove_it() {
             panic!("docs/model.md's section {title:?} names nothing that proves it")
         };
         let para = sec[at..].split("\n\n").next().unwrap();
-        let mut here = 0;
-        for name in para.split('`').skip(1).step_by(2) {
+        let flat = para.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (mut here, mut fast) = (0, 0);
+        for (k, name) in flat.split('`').enumerate().skip(1).step_by(2) {
+            let after = flat.split('`').nth(k + 1).unwrap_or("");
+            let marked = after.starts_with(" (full tier");
             if name.contains('/') {
                 assert!(
                     root().join(name).exists(),
                     "docs/model.md ({title}): {name} is not in the repository"
                 );
+                assert!(
+                    !marked,
+                    "docs/model.md ({title}): {name} is a file, not a test"
+                );
+                fast += 1;
             } else {
                 let f = format!("fn {name}(");
-                assert!(
-                    srcs.iter().any(|s| s.contains(&f)),
-                    "docs/model.md ({title}): no test is named {name}"
+                let src = srcs
+                    .iter()
+                    .find(|s| s.contains(&f))
+                    .unwrap_or_else(|| panic!("docs/model.md ({title}): no test is named {name}"));
+                let body = &src[src.find(&f).unwrap()..];
+                let full = src
+                    .lines()
+                    .any(|l| l.starts_with("//!") && l.contains("Skipped in the fast tier"))
+                    || full_tier(&body[body.find('{').unwrap() + 1..]);
+                assert_eq!(
+                    marked,
+                    full,
+                    "docs/model.md ({title}): {name} {} the reference set, so it is {} \
+                     \"(full tier)\"",
+                    if full {
+                        "skips without"
+                    } else {
+                        "does not need"
+                    },
+                    if full { "marked" } else { "not marked" }
                 );
+                fast += usize::from(!full);
             }
             here += 1;
         }
         assert!(here > 0, "docs/model.md ({title}): Proved by names nothing");
+        assert!(
+            fast > 0,
+            "docs/model.md ({title}): nothing that proves it runs in the fast tier"
+        );
         sections += 1;
         names += here;
     }
@@ -529,6 +673,119 @@ fn caught(m1: &str, node: &str, cord: &str, loads: &str) -> String {
   "nodes": [{{"type": "end", "body": "M1", "point": [0, 0, 0]}}, {node}
             {{"type": "end", "body": "M2", "point": [0, 0, 0]}}]}}]}}}}"#
     )
+}
+
+/// A fixed drum body and a 0.1 kg weight on a vertical slide at `pos`,
+/// hung from a drum node with the `axis` and `ref` given (JSON, `ref`
+/// left out when empty), 3 rad wound: the run's first `wound`, or the exit
+/// status and stderr of a refusal.
+fn drum_ref(name: &str, axis: &str, reference: &str, pos: &str) -> Result<f64, String> {
+    let r = if reference.is_empty() {
+        String::new()
+    } else {
+        format!(r#", "ref": {reference}"#)
+    };
+    let scene = format!(
+        r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Drum", "kind": "fixed"}},
+  {{"name": "W", "kind": "slide", "position": {pos}, "axis": [0, 0, -1], "mass": 0.1}}],
+ "scenario": {{"duration": 0.01, "output_rate": 100}}, "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.001,
+  "nodes": [{{"type": "drum", "body": "Drum", "point": [0, 0, 0], "axis": {axis},
+              "radius": 0.01, "wound": 3.0{r}}},
+            {{"type": "end", "body": "W", "point": [0, 0, 0]}}]}}]}}}}"#
+    );
+    let (code, err, _) = launch(name, &scene);
+    if code != Some(0) {
+        return Err(format!("{code:?} {err}"));
+    }
+    Ok(run_scene(name, &scene).row("wound", 0)[0])
+}
+
+/// docs/model.md's "wrap" and "drum" (the fix round's F12 and F15): a wrap
+/// whose axis is reversed takes the cord round the far side, crossing,
+/// with a larger `theta` and nothing to say so; a node's `ref` left out is
+/// its body frame's x made perpendicular to the axis, or its y for an axis
+/// along x; a `ref` along the axis is refused.
+#[test]
+fn a_wraps_side_and_a_nodes_ref_are_as_the_page_says() {
+    let wrap = |y: i64| {
+        format!(
+            r#"{{"type": "wrap", "body": "Post", "point": [0, 0, 0], "axis": [0, {y}, 0], "radius": 0.01}}"#
+        )
+    };
+    let right = run_scene("model_side_right", &over_a_post(&wrap(1), 0.3));
+    let wrong = run_scene("model_side_wrong", &over_a_post(&wrap(-1), 0.3));
+    let (tr, tw) = (right.row("theta", 0)[1], wrong.row("theta", 0)[1]);
+    assert!((tr - std::f64::consts::PI).abs() < 1e-9, "{tr}");
+    // the page's 3.3414 rad: the far side and the crossing
+    assert!((tw - 3.3414).abs() < 5e-5, "{tw}");
+    assert_eq!(wrong.events.lines().count(), 1, "{}", wrong.events);
+    // a drum about x: its ref left out is y; about y, x
+    let below_x = "[0, -0.01, -0.2]";
+    let x = drum_ref("model_ref_x", "[1, 0, 0]", "", below_x).unwrap();
+    assert_eq!(
+        x,
+        drum_ref("model_ref_x_y", "[1, 0, 0]", "[0, 1, 0]", below_x).unwrap()
+    );
+    assert_ne!(
+        x,
+        drum_ref("model_ref_x_z", "[1, 0, 0]", "[0, 0, 1]", below_x).unwrap()
+    );
+    let below_y = "[0.01, 0, -0.2]";
+    let y = drum_ref("model_ref_y", "[0, 1, 0]", "", below_y).unwrap();
+    assert_eq!(
+        y,
+        drum_ref("model_ref_y_x", "[0, 1, 0]", "[1, 0, 0]", below_y).unwrap()
+    );
+    assert_ne!(
+        y,
+        drum_ref("model_ref_y_z", "[0, 1, 0]", "[0, 0, 1]", below_y).unwrap()
+    );
+    let along = drum_ref("model_ref_along", "[1, 0, 0]", "[1, 0, 0]", below_x).unwrap_err();
+    assert!(
+        along.starts_with("Some(65)") && along.contains("tendon c: a zero direction"),
+        "{along}"
+    );
+}
+
+/// docs/model.md's "Parents and chains" and "Friction at a joint" (the fix
+/// round's F7 and F8): a drag on a chained joint is taken, its row `body|`
+/// whether or not the entry names the joint's parent; a body on the world
+/// sliding on a chained body is refused even with a drag alone.
+#[test]
+fn a_chained_joints_drag_is_taken_and_a_slide_on_it_refused() {
+    let scene = |joints: &str| {
+        format!(
+            r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Hook", "kind": "fixed"}},
+  {{"name": "Arm", "kind": "driven", "axis": [0, 1, 0], "mass": 1, "com": [0.1, 0, 0]}},
+  {{"name": "Car", "kind": "slide", "parent": "Arm", "axis": [1, 0, 0], "mass": 0.2}},
+  {{"name": "S", "kind": "slide", "axis": [1, 0, 0], "mass": 0.2, "position": [0, 0.1, 0]}}],
+ "drives": [{{"body": "Arm", "type": "velocity", "velocity": 0.0}}],
+ "scenario": {{"duration": 0.05, "output_rate": 100}}, "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": [{{"name": "c", "EA": 2000, "diameter": 0.001, "slack": 0.1,
+  "nodes": [{{"type": "end", "body": "Hook", "point": [0, 0, 0.2]}},
+            {{"type": "end", "body": "S", "point": [0, 0, 0]}}]}}],
+  "joints": {joints}}}}}"#
+        )
+    };
+    for j in [
+        r#"[{"body": "Car", "drag": 0.1}]"#,
+        r#"[{"body": "Car", "parent": "Arm", "drag": 0.1}]"#,
+    ] {
+        let r = run_scene("model_chain_drag", &scene(j));
+        assert_eq!(r.names("friction"), ["Car|"], "{j}");
+    }
+    let (code, err, _) = launch(
+        "model_chain_slide",
+        &scene(r#"[{"body": "S", "parent": "Car", "drag": 0.1}]"#),
+    );
+    assert_eq!(code, Some(65), "{err}");
+    assert!(
+        err.contains("friction against a chained body is not in this engine"),
+        "{err}"
+    );
 }
 
 /// docs/model.md's "Cords" (the fix round's F1): a damped cord that comes

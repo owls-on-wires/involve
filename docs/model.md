@@ -12,7 +12,9 @@ written as its key in `involve limits --json` with its value beside it,
 `solver.halvings` (8) for example, and the table "Numbers" at the end
 lists them all; a test reads that table and holds each value to the
 binary's. Each section ends with the tests and examples that prove what
-it says, by name.
+it says, by name; a test marked "(full tier)" needs Involve's reference
+set and runs only with `cargo test --features reference`, the others in
+every build's tests.
 
 ## Units and frames
 
@@ -41,8 +43,11 @@ at its zero. The outputs give positions in the world, except a joint's
 coordinate, which is its own (relative to its parent, for a body that
 has one).
 
-Proved by: `hang_static_stretch`, `t_1_hang_down`, `t_1_hang_sideways`,
-`t_1_hang_oblique`, `a_body_on_the_world_keeps_its_poses_bits`.
+Proved by: `hang_static_stretch`,
+`a_body_on_the_world_keeps_its_poses_bits`,
+`docs/examples/6-arm/claims.json` (world positions, a joint's own
+angle), `t_1_hang_down` (full tier), `t_1_hang_sideways` (full tier),
+`t_1_hang_oblique` (full tier).
 
 ## Bodies and their joints
 
@@ -100,7 +105,9 @@ not collide, except where a stop says two faces meet.
 Proved by: `hang_static_stretch`,
 `what_a_scene_may_not_ask_for_is_refused`,
 `exit_65_check_refuses_what_run_refuses`,
-`a_mass_from_density_is_refused_saying_to_give_the_mass`, `t_1_work`.
+`a_mass_from_density_is_refused_saying_to_give_the_mass`,
+`docs/examples/4-lever/claims.json` (a hinge about +y lifted by a
+negative angle, its weight's moment at its centre of mass).
 
 ## Parents and chains
 
@@ -136,14 +143,19 @@ normal force does not hold), refused with "a mu on a joint in a chain
 ... is not in this engine; its drag is"; a joint entry naming a parent
 other than the body's own, refused with "its parent is its body's"; and
 a body on the world sliding on a body in a chain, refused with "friction
-against a chained body is not in this engine". A `drag` is taken.
+against a chained body is not in this engine", even when its entry
+carries only a `drag`. A `drag` on a joint in a chain is taken: it acts
+along the joint's own coordinate, against its motion on its parent, and
+its row in `meta.friction` is `body|` (see "Friction at a joint").
 
 Proved by: `a_two_link_arm_stands_at_its_static_angles`,
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_two_link_arm_swings_at_its_modes_frequencies`,
 `what_a_chain_may_not_ask_for_is_refused`,
 `a_world_slides_friction_on_a_chained_body_is_refused`,
-`a_child_is_carried_by_its_parent`, `a_bad_tree_is_refused`.
+`a_chained_joints_drag_is_taken_and_a_slide_on_it_refused`,
+`a_child_is_carried_by_its_parent`, `a_bad_tree_is_refused`,
+`docs/examples/6-arm/claims.json`.
 
 ## Cords
 
@@ -232,12 +244,14 @@ output frame; a segment whose tension is over `break_load` /
 `safety_factor` raises `cable_overload` (see "The events"). The run goes
 on: the model does not break the cord.
 
-Proved by: `hang_static_stretch`, `t_1_hang_down`,
-`t_1_capstan_180_0_3`, `t_1_stop`,
-`faults_events_and_summary_equal_the_reference`,
-`the_examples_are_the_smoke_scenes_packed_and_run`,
+Proved by: `hang_static_stretch`, `docs/examples/1-hang/claims.json`
+(the stretch at rest, the damping's overshoot),
 `a_damped_cord_coming_taut_one_segment_first_stops_the_run`,
-`docs/examples/2-incline/claims.json` (its two variants).
+`docs/examples/2-incline/claims.json` (its slack variants),
+`docs/examples/5-drum/claims.json` (a cord laid at a pretension, slack
+for a moment), `t_1_hang_down` (full tier), `t_1_capstan_180_0_3` (full
+tier), `faults_events_and_summary_equal_the_reference` (full tier: the
+overload).
 
 ## Nodes
 
@@ -282,7 +296,15 @@ circle of `radius` about `axis` through `point`. Each span meets the
 circle on a tangent, and the cord follows the circle between the two
 tangent points, **turning positively about `axis` from the route's first
 node toward its last**. The axis's sign picks the side: reversed, the
-cord goes round the other way. When the two neighbours sit at different
+cord goes round the other way. Nothing reports a wrong side, no event
+and no design-check finding, so check it: read the wrap's `theta` at the
+first frame (`tendon.npz`'s `theta`, the column `meta.nodes` names for
+the wrap). On the side you drew it is the turn the drawing shows (pi for
+a cord hanging either side of a post); on the wrong side the cord goes
+round the far side and crosses itself between its tangent points, and
+`theta` comes out larger (`3.3414` rad against pi for weights hanging
+`0.2` m below a post of `radius` `0.01`). The viewer draws the cord's
+points as the run lays them, round the far side and crossed. When the two neighbours sit at different
 heights along the axis, the cord runs a helix between the tangent
 points.
 
@@ -294,10 +316,12 @@ wrap's place `s` is at the marker. Its `theta` is the arc's angle,
 `turns` included, divided by the square root of one plus the helix's
 slope squared (on a flat wrap, the angle itself).
 
-What comes off: when the arc's angle goes below zero (the cord would
-leave the circle on the far side) or a neighbour comes onto or inside
-the circle (within `solver.inside_eps` (1e-12) of its radius), the wrap
-raises `route_unwrap`. The model keeps the wrap as it was: its angle
+What comes off: when the wrap's angle, its arc plus a whole turn for
+each of `turns`, goes below zero (the cord would leave the circle on the
+far side; a wrap with `turns` comes off only once those turns have
+unwound too) or a neighbour comes onto or inside the circle (within
+`solver.inside_eps` (1e-12) of its radius), the wrap raises
+`route_unwrap`. The model keeps the wrap as it was: its angle
 goes negative and the run goes on, so the numbers after the event are
 not the mechanism's.
 
@@ -307,7 +331,11 @@ A winding at the route's first or last node. The cord is wound on a
 helix of `radius` about `axis` through `point`, advancing `pitch` along
 the axis each turn (its sign the direction). Its anchor is at angle
 `anchor` about the axis, measured from `ref` (projected off the axis)
-toward `axis` x `ref`, and at `z` along the axis from `point`. From the
+toward `axis` x `ref`, and at `z` along the axis from `point`. Left out,
+a drum's or a wrap's `ref` is the x of its body's frame made
+perpendicular to the axis, or the frame's y when the axis is within
+25.8 degrees of x (its x part 0.9 of its length or more). A `ref` along
+the axis is refused (65) with "tendon C: a zero direction". From the
 anchor the cord runs **positively about the axis** to the take-off,
 where the free span leaves the drum on a tangent toward its neighbour.
 
@@ -360,10 +388,14 @@ tensions of the segments on either side:
 With mu zero the two tensions are equal (an ideal pulley). The
 dissipated work is booked as the energy record's `node`.
 
-Proved by: `t_1_capstan_120_0_1`, `t_1_capstan_540_0_3`,
-`t_1_tackle_mu0`, `t_1_tackle_mu0_2`, `t_1_drum_p0`, `t_1_drum_p1_2mm`,
-`t_2_windings`, `t_2_pin`, `t_1_route_events`,
-`the_model_pages_statements_hold_on_small_scenes`.
+Proved by: `the_model_pages_statements_hold_on_small_scenes`,
+`a_wraps_side_and_a_nodes_ref_are_as_the_page_says`,
+`docs/examples/3-capstan/claims.json`, `docs/examples/5-drum/claims.json`,
+`docs/examples/8-mesh/claims.json`, `t_1_capstan_120_0_1` (full tier),
+`t_1_capstan_540_0_3` (full tier), `t_1_tackle_mu0` (full tier),
+`t_1_tackle_mu0_2` (full tier), `t_1_drum_p0` (full tier),
+`t_1_drum_p1_2mm` (full tier), `t_2_windings` (full tier), `t_2_pin`
+(full tier), `t_1_route_events` (full tier).
 
 ## Friction at a joint
 
@@ -403,14 +435,20 @@ When nothing free moves a joint (a drive gives its motion, and its
 parent's), its friction force is zero: the motion is given, so the
 friction does no work. `tendon.npz`'s `friction` holds each row's force
 along its coordinate (N or N m), negative against positive motion;
-`meta.friction` names the rows `body|parent` (empty after the bar for
-the world). The dissipated work is the energy record's `slide`.
+`meta.friction` names the rows `body|parent`: the `parent` the entry
+names for a body on the world, empty after the bar when it names none
+(the world). A chained body's row is `body|` whether or not its entry
+names its `bodies[].parent`: its drag acts on its joint, against its
+parent, all the same. The dissipated work is the energy record's
+`slide`.
 
 Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 `a_slides_mu_with_no_parent_acts_against_the_world`,
 `a_slides_mu_without_its_parent_is_taken_by_check_and_run`,
+`a_chained_joints_drag_is_taken_and_a_slide_on_it_refused`,
 `seated_stop_with_stuck_friction`,
-`motor_noback_duty_cap_drag_thrust_as_python`.
+`motor_noback_duty_cap_drag_thrust_as_python`,
+`docs/examples/2-incline/claims.json`.
 
 ## Drives
 
@@ -458,8 +496,12 @@ motor alone, the motor's torque. Zero for a joint with no drive. A drive
 holding a weight up reads the weight's moment with the opposite sign.
 
 Proved by: `motor_noback_duty_cap_drag_thrust_as_python`,
-`a_drive_holds_a_two_link_arm_with_its_weights_moments`, `t_1_work`,
-`what_a_scene_may_not_ask_for_is_refused`.
+`a_drive_holds_a_two_link_arm_with_its_weights_moments`,
+`what_a_scene_may_not_ask_for_is_refused`,
+`docs/examples/4-lever/claims.json` (a motor stalled at its torque),
+`docs/examples/5-drum/claims.json` and `docs/examples/6-arm/claims.json`
+(angle tables, the drives' moments),
+`docs/examples/7-design-check/claims.json` (a velocity drive's force).
 
 ## Loads
 
@@ -471,8 +513,10 @@ component along the axis; on a hinge, its moment about the axis. A load
 on a fixed body does nothing, unless the body is carried, when it acts
 on the joints that carry it.
 
-Proved by: `t_1_stop`, `seated_stop_with_stuck_friction`,
-`a_two_link_arm_stands_at_its_static_angles`.
+Proved by: `seated_stop_with_stuck_friction`,
+`a_two_link_arm_stands_at_its_static_angles`,
+`a_damped_cord_coming_taut_one_segment_first_stops_the_run` (a load
+table throwing a weight), `t_1_stop` (full tier).
 
 ## Stops
 
@@ -506,10 +550,10 @@ Face guides need a mesh on their body and the scene's `mesh_deflection`
 stop's `stop_gap` (m) and `stop_force` (N), named `A.face_a|B.face_b` in
 `meta.stops`.
 
-Proved by: `t_1_stop`, `t_1_step_stop`,
-`seated_stop_with_stuck_friction`,
-`faults_events_and_summary_equal_the_reference`,
-`tests/design/stop/past`.
+Proved by: `seated_stop_with_stuck_friction`,
+`docs/examples/4-lever/claims.json` (a stop's gap and force),
+`tests/design/stop/past`, `t_1_stop` (full tier), `t_1_step_stop` (full
+tier), `faults_events_and_summary_equal_the_reference` (full tier).
 
 ## The step
 
@@ -567,8 +611,7 @@ know whether a number is the mechanism's or the step's, halve
 `tendons.settings.step` and run again; what does not move is the
 mechanism's.
 
-Proved by: `the_step_defaults_are_the_solvers`, `t_1_step_hang`,
-`t_1_step_capstan`, `t_1_step_drum`,
+Proved by: `the_step_defaults_are_the_solvers`,
 `the_counterweight_pushed_at_0_7_s_runs_to_its_end`,
 `the_counterweight_900_m_out_runs_to_its_end`,
 `a_residual_within_one_double_of_its_root_is_at_the_floor`,
@@ -577,7 +620,9 @@ Proved by: `the_step_defaults_are_the_solvers`, `t_1_step_hang`,
 `exit_1_a_run_that_stopped`,
 `a_damped_cord_coming_taut_one_segment_first_stops_the_run`,
 `an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped`,
-`caps_stop_a_run_as_an_interrupt_does`, `runs_are_deterministic`.
+`caps_stop_a_run_as_an_interrupt_does`, `runs_are_deterministic`,
+`t_1_step_hang` (full tier), `t_1_step_capstan` (full tier),
+`t_1_step_drum` (full tier).
 
 ## The start checks
 
@@ -619,11 +664,12 @@ monitors still report what happens, and a finished run's stdout says
 "checks skipped (--no-check)".
 
 Proved by: `exit_2_a_scene_the_start_checks_refuse`,
-`a_guide_moved_off_its_mesh_is_refused`,
-`start_checks_pass_where_the_manifest_says`,
-`refusals_equal_the_reference`,
-`a_guide_far_off_a_coarse_mesh_is_not_resampled_past_the_cap`,
-`exit_65_check_refuses_what_run_refuses`.
+`exit_65_check_refuses_what_run_refuses`,
+`docs/examples/8-mesh/claims.json` (a guide on its mesh, and off it),
+`a_guide_moved_off_its_mesh_is_refused` (full tier),
+`a_guide_far_off_a_coarse_mesh_is_not_resampled_past_the_cap` (full
+tier), `start_checks_pass_where_the_manifest_says` (full tier),
+`refusals_equal_the_reference` (full tier).
 
 ## The design check
 
@@ -717,7 +763,8 @@ Proved by: `each_class_triggers_and_just_does_not`,
 `an_acknowledged_finding_is_noted_and_never_refuses`,
 `run_enforced_refuses_before_the_solve`,
 `run_not_enforced_is_untouched`, `a_region_keeps_its_worst_finding`,
-`sub_steps_keep_each_hinge_turn_within_an_eighth`, `tests/design/`.
+`sub_steps_keep_each_hinge_turn_within_an_eighth`, `tests/design/`,
+`docs/examples/7-design-check/claims.json`.
 
 ## The events
 
@@ -738,7 +785,7 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   is never judged.
 - `route_unwrap` (`cable/body`, the node's body): a wrap or drum the
   cord has come off (see "Nodes"). Values: `node`, then `wrap_deg` (the
-  wrap's angle, degrees) or `wound` (the drum's wound length, m), and
+  wrap's angle, its `turns` included, degrees) or `wound` (the drum's wound length, m), and
   `inside` (True when a neighbour is on or inside the circle).
 - `route_fold` (`cable/body`): a via that folds the cord. Values:
   `node`, then `in_deg` and `out_deg` (each span's angle from the via's
@@ -757,13 +804,15 @@ findings, each as its class with `level`, `region`, `reason` and
 `samples`, `samples_on`, `samples_inside`, `facing_wrong`, `deflection`
 and `tolerance`.
 
-Floats are written to six significant digits and times to six decimals.
+Floats are written to six significant digits and times to six decimals;
+a list's elements (`guide_off_mesh`'s `at`) are written in full, each as
+the shortest decimal that reads back to the same double.
 summary.md lists the events grouped by kind after its notes.
 
-Proved by: `t_1_route_events`,
-`faults_events_and_summary_equal_the_reference`,
-`refusals_equal_the_reference`, `values_print_as_python`,
-`tests/smoke/T1/faults`.
+Proved by: `values_print_as_python`, `tests/smoke/T1/faults`,
+`the_smoke_runs_are_the_references_bits`, `t_1_route_events` (full
+tier), `faults_events_and_summary_equal_the_reference` (full tier),
+`refusals_equal_the_reference` (full tier).
 
 ## The energy balance
 
@@ -785,7 +834,7 @@ shows as balance, since a stop books nothing). What it cannot tell:
 where the energy went, or whether a number is right. Involve does not
 warn about the balance.
 
-Proved by: `t_1_work`, `hang_static_stretch`.
+Proved by: `hang_static_stretch`, `t_1_work` (full tier).
 
 ## The output quantities
 
@@ -828,8 +877,9 @@ each quantity means.
   `bb_depth_end` are the particle solver's, at their neutral values.
 
 Proved by: `the_smoke_runs_are_the_references_bits`,
-`checked_runs_are_the_unchecked_bytes`, `a_run_repeats_to_the_byte`,
-`the_model_pages_statements_hold_on_small_scenes`.
+`the_model_pages_statements_hold_on_small_scenes`,
+`checked_runs_are_the_unchecked_bytes` (full tier),
+`a_run_repeats_to_the_byte` (full tier).
 
 ## Numbers
 
