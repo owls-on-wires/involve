@@ -214,6 +214,10 @@ The batch "the viewer as a workbench" (GOAL.md, rungs M.1-M.6).
   world, a chained body's turn the sum of its chain's hinges' (five links
   turning the same way were laid in one step where they needed five). A
   scene without a chain is laid as it was.
+- **A body's row says whole what it is on** (rung M.5; M.4b's
+  verifier's fault 1). In the Bodies view the kind words ("slide on
+  Arm") go whole to a second line under the name when they do not fit
+  beside it; at 1400 px they were cut ("Carriage slide on ...").
 
 ## 1.1.0 - the viewer batch (tag `involve-v1.1.0`, 2026-11-13)
 

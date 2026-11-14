@@ -62,6 +62,23 @@ test.afterAll(async () => {
   if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+/** Every Bodies row's name and kind words read whole: nothing past its
+ * button's edge, nothing cut by an ellipsis (rung M.5, M.4b's verifier's
+ * fault 1: "Carriage slide on ..." at 1400 px). */
+async function rowsWhole(p: Page): Promise<void> {
+  const cut = await p.ev<string[]>(`[...document.querySelectorAll("#bodyList .component-item")].flatMap((row) => {
+    const name = row.querySelector(".component-name"), kind = row.querySelector(".component-kind");
+    if (!name || !kind) return [];
+    const n = name.getBoundingClientRect(), k = kind.getBoundingClientRect();
+    const out = [];
+    if (name.scrollWidth > name.clientWidth + 0.5) out.push(name.textContent + ": the name overflows its button");
+    if (kind.scrollWidth > kind.clientWidth + 0.5) out.push(name.textContent + ": the kind words cut (" + kind.scrollWidth + " > " + kind.clientWidth + ")");
+    if (k.right > n.right + 0.5 || k.left < n.left - 0.5 || k.bottom > n.bottom + 0.5) out.push(name.textContent + ": the kind words outside the button");
+    return out;
+  })`);
+  expect(cut).toEqual([]);
+}
+
 class Page {
   ctx!: BrowserContext;
   page!: PwPage;
@@ -269,6 +286,8 @@ test("the read-out names the parent and reads the chained coordinate on it", asy
     expect(pl.key).toBe(`coordinate:${car}`);
     for (let f = 0; f < st.frames; f++) expect(Math.abs(pl.values[f] - q[f]! * 1000), `plot f${f}`).toBeLessThanOrEqual(4 * 0.6 * F32 * 1000);
     await showView(p.page, "bodies");
+    expect(await p.ev<string[]>("[...document.querySelectorAll('#bodyList .component-kind')].map((e) => e.textContent)")).toContain("slide on Arm");
+    await rowsWhole(p);
     await p.shot("moved_readout");
     // a phone: the rows and the read-out at 360 px
     const n = await Page.make(browser, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
@@ -279,6 +298,7 @@ test("the read-out names the parent and reads the chained coordinate on it", asy
       await n.frames();
       const w = await n.ev<number>("document.documentElement.scrollWidth");
       expect(w, "no sideways scroll at 360 px").toBeLessThanOrEqual(360);
+      await rowsWhole(n);
       await n.shot("elbow_readout_360");
       // the column put away: the read-out over the view
       await n.ev(`window.__involve.togglePanel("bodies")`);
