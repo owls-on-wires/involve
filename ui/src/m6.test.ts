@@ -3,6 +3,7 @@
 // viewer fixes, with the numbers and names the walk saw.
 import { describe, expect, it } from "vitest";
 import { errorHint, runLabel, runNotFound } from "./info";
+import { SPEEDS } from "./playback";
 
 describe("the run's name when a folder is served (finding 8)", () => {
   it("says the folder once when the file's name is the folder's", () => {
@@ -30,5 +31,22 @@ describe("a mistyped run address (finding 11)", () => {
     expect(runNotFound(400, "400 bad run id 'nope/x.isim'")).toBe(true);
     expect(runNotFound(400, "400 17 query parameters: at most 16")).toBe(false);
     for (const c of [422, 503, 500, null]) expect(runNotFound(c)).toBe(false);
+  });
+});
+
+describe("the speed menu's words (finding 7)", () => {
+  it("are short in the menu and whole in its title and the Settings", () => {
+    // "1/100 slow motion" was cut to "1/100 slow mo..." on every run at
+    // 1400 px; e2e/m6.spec.ts measures each choice in the menu's own font
+    expect(SPEEDS.map((s) => s.label)).toEqual(["1x", "1/10x", "1/100x", "1/1000x", "1/10000x", "every frame"]);
+    for (const s of SPEEDS) {
+      expect(s.label.length).toBeLessThanOrEqual(11);
+      expect(s.words.length).toBeGreaterThan(s.label.length);
+    }
+    // the menu's short words and the full ones name the same factor
+    for (const s of SPEEDS.filter((x) => x.factor !== null && x.factor < 1)) {
+      expect(s.label).toBe(`1/${Math.round(1 / s.factor!)}x`);
+      expect(s.words).toBe(`1/${Math.round(1 / s.factor!)} slow motion`);
+    }
   });
 });

@@ -2,6 +2,10 @@
 // fix round 1"): the stranger's walk 1 found, among fourteen things, these
 // in the viewer, each held here on the runs it saw them on:
 //
+// 7. Words cut: the speed menu read "1/100 slow mo..." on every run at
+//    1400 px, and at Large (115 %) text the clock's frame counter was cut
+//    to "fra...".  The Export menu's size keeps its numbers and its title
+//    holds the whole words (cut after the numbers by design).
 // 8. Served a folder, the card read "relay/relay": the folder is said once,
 //    the whole path its tooltip.
 // 11. A mistyped run address said the run "was moved or deleted" and the
@@ -95,6 +99,72 @@ class Page {
     await this.ctx.close();
   }
 }
+
+/** Each of a select's choices against the room its box gives the words
+ *  (its width less its padding and the arrow, 20 px as Chromium draws it),
+ *  in its own font: the widths in px. */
+const FITS = `((sel) => {
+  const el = document.querySelector(sel);
+  const cs = getComputedStyle(el);
+  const g = document.createElement("canvas").getContext("2d");
+  g.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+  const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 20;
+  return { room, words: [...el.options].map((o) => ({ text: o.textContent, width: g.measureText(o.textContent).width })) };
+})`;
+
+test("7: the speed menu's words and the clock's frame counter read whole", async ({ browser }) => {
+  // whole at 1400 px at every text size, and at 1200 px up to Large; at
+  // 1000 px with the column open the row has not the room (logged: the
+  // clock is cut there, its title holding it whole, as before)
+  for (const [width, height] of [[1400, 860], [1200, 800], [1000, 700]] as const) {
+    const p = await Page.make(browser, { viewport: { width, height } });
+    try {
+      await p.open("counterweight");
+      for (const size of ["100", "115", "130"]) {
+        await p.ev(`window.__involve.setSetting('textSize', '${size}')`);
+        await p.frames();
+        await p.page.waitForTimeout(200);
+        const speed = await p.ev<any>(`${FITS}('#speed')`);
+        for (const w of speed.words) {
+          expect(w.width, `${width} px, ${size} %: "${w.text}" in ${speed.room.toFixed(1)} px`).toBeLessThanOrEqual(speed.room);
+        }
+        // the clock (time and frame counter) not cut, with the column open
+        // on the served folder's Files and the plot's menu beside it
+        const clock = await p.ev<any>("(() => { const c = document.querySelector('#clock'); return { text: c.textContent, sw: c.scrollWidth, cw: c.clientWidth }; })()");
+        console.log(`7: ${width} px ${size} %: speed room ${speed.room.toFixed(1)} px for "${speed.words.map((w: any) => w.text).join('", "')}"; clock ${clock.sw}/${clock.cw} px "${clock.text}"`);
+        if (width === 1400 || (width === 1200 && size !== "130")) {
+          expect(clock.sw, `${width} px, ${size} %: the clock "${clock.text}" cut`).toBeLessThanOrEqual(clock.cw + 1);
+          expect(clock.text).toMatch(/frame 0 \/ \d+/);
+        }
+        expect(await p.ev("document.querySelector('#clock').title")).toBe(clock.text);
+        // the speed in full in the menu's title
+        expect(await p.ev("document.querySelector('#speed').title")).toMatch(/^playback speed: (real time \(1x\)|1\/\d+ slow motion|every frame \(one per refresh\))$/);
+        if (size === "115") await p.shot(`item7_${width}_large`);
+      }
+      await p.ev("window.__involve.setSetting('textSize', '100')");
+      // the Export menu: its numbers read whole, its words whole in its title
+      if (width === 1400) {
+        await showView(p.page, "controls");
+        await p.page.click("#exportToggle");
+        await p.page.waitForFunction("!document.getElementById('exportBox').hidden && document.getElementById('imageScale').options.length > 0");
+        await p.page.evaluate(() => (document.querySelector("#exportBox") as HTMLElement).scrollIntoView());
+        await p.page.waitForTimeout(300);
+        const ex = await p.ev<any>(`${FITS}('#imageScale')`);
+        const title: string = await p.ev("document.querySelector('#imageScale').title");
+        const first = ex.words[0];
+        expect(title, "the size's title").toBe(`the picture's size: ${first.text}`);
+        const numbers = /^\d+ x \d+ px/.exec(first.text)![0];
+        const g = await p.ev<number>(`((t) => { const el = document.querySelector('#imageScale'); const cs = getComputedStyle(el); const g = document.createElement('canvas').getContext('2d'); g.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; return g.measureText(t).width; })(${JSON.stringify(numbers)})`);
+        console.log(`7: Export's size "${first.text}" (${first.width.toFixed(1)} px, the numbers ${g.toFixed(1)} px) in ${ex.room.toFixed(1)} px; title "${title}"`);
+        expect(g, "the size's numbers").toBeLessThanOrEqual(ex.room);
+        await p.shot("item7_export");
+      }
+      expect(p.errors).toEqual([]);
+    } finally {
+      await p.close();
+    }
+  }
+});
 
 test("8: a served folder's run is named once on its card, its path the tooltip", async ({ browser }) => {
   const p = await Page.make(browser);

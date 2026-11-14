@@ -113,7 +113,7 @@ folder, `involve view DIR`, the page opens on Files, with every run,
 scene and container in it as a tree). View holds the camera, a ruler,
 the section, the display (with the tension scale) and the events (none
 here). Along the bottom, right of the column, the player: press play
-(the speed menu starts at 1/100 slow motion) or drag the track through
+(the speed menu starts at 1/100x, a hundredth of real time) or drag the track through
 the 0.25 s, and the heavy
 side sinks as the cord slips round the post: by 1.5 mm, too little to
 see at this size, so click M1 to read it (its travel is along its

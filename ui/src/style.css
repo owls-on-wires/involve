@@ -644,11 +644,23 @@ body.narrow #eventNote { white-space: normal; }
 #timeline .buttons { display: flex; align-items: center; gap: 6px; min-width: 0; height: var(--control-h); }
 .transport { display: flex; gap: 2px; flex: none; }
 #timeline .transport button { min-width: calc(30px * var(--text-scale)); padding: 0 6px; }
-/* the speed as wide as "1/100 slow motion" and no wider (its longest
-   choice made the menu 220 px); its title names the speed chosen */
-#speed { flex: none; width: calc(140px * var(--text-scale)); text-overflow: ellipsis; }
+/* the speed as wide as its longest choice, "every frame" (rung M.6: the
+   choices made short, "1/100x", since "1/100 slow motion" was cut at
+   every width); its title names the speed chosen in full */
+#speed { flex: none; width: calc(116px * var(--text-scale)); text-overflow: ellipsis; }
 #plotQuantity { flex: 0 1 auto; max-width: min(420px, 40vw); min-width: 60px; text-overflow: ellipsis; }
 #clock { margin-left: auto; padding-left: var(--sp-2); white-space: pre; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-md); flex: 0 1 auto; }
+/* The plot's menu gives way before the clock (rung M.6, the stranger's
+   walk 1: at Large (115 %) text at 1400 px the frame counter was cut to
+   "fra..." while the menu kept its width).  The clock does not shrink;
+   it is capped at what the row leaves once the transport, the speed and
+   the menu at its 60 px floor have theirs (the transport's 230 px a
+   little over its 222 measured at Standard, so the cap errs early), and
+   only then cut, its title holding it whole.  On one row only: below
+   640 px the clock has a grid row of its own. */
+@media (min-width: 640px) {
+  #clock { flex: none; max-width: calc(100% - (230px + 116px) * var(--text-scale) - 60px - 3 * 6px); }
+}
 #track { position: relative; height: calc(16px * var(--text-scale)); flex: none; background: var(--track-bg); cursor: pointer; touch-action: none; }
 #loaded { position: absolute; inset: 0; }
 #loaded div { position: absolute; top: calc(50% - 2px); height: 4px; background: var(--loaded-color); }

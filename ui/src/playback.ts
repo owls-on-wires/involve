@@ -6,18 +6,23 @@
  *  screen refresh ("every frame": nothing skipped, however fast or slow the
  *  run's output rate). */
 export interface Speed {
+  /** The menu's words, short enough to read whole in the player's menu
+   *  at every width and text size (rung M.6, the stranger's walk 1: "1/100
+   *  slow mo..." on every run at 1400 px, A-15 before it). */
   label: string;
+  /** The same speed in full: the menu's title and the Settings' choice. */
+  words: string;
   factor: number | null; // null: every frame
 }
 
 // Real time down to 1/10000: a 30 ms run of r4 at 1/1000 lasts 30 s.
 export const SPEEDS: readonly Speed[] = [
-  { label: "real time (1x)", factor: 1 },
-  { label: "1/10 slow motion", factor: 0.1 },
-  { label: "1/100 slow motion", factor: 0.01 },
-  { label: "1/1000 slow motion", factor: 0.001 },
-  { label: "1/10000 slow motion", factor: 0.0001 },
-  { label: "every frame (one per refresh)", factor: null },
+  { label: "1x", words: "real time (1x)", factor: 1 },
+  { label: "1/10x", words: "1/10 slow motion", factor: 0.1 },
+  { label: "1/100x", words: "1/100 slow motion", factor: 0.01 },
+  { label: "1/1000x", words: "1/1000 slow motion", factor: 0.001 },
+  { label: "1/10000x", words: "1/10000 slow motion", factor: 0.0001 },
+  { label: "every frame", words: "every frame (one per refresh)", factor: null },
 ];
 // The default speed is the one that makes a run's playback last closest
 // (in ratio) to this long: long enough to follow, short enough to wait for.

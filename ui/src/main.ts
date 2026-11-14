@@ -1346,7 +1346,7 @@ function setPin(frame: number | null): void {
  *  (style.css) and a long choice can be cut at a large text size. */
 function speedTitle(): void {
   const sel = $<HTMLSelectElement>("speed");
-  const t = `playback speed: ${sel.selectedOptions[0]?.textContent ?? ""}`;
+  const t = `playback speed: ${SPEEDS[Number(sel.value)]?.words ?? ""}`;
   if (sel.title !== t) sel.title = t;
 }
 
@@ -2107,6 +2107,7 @@ function setupControls(): void {
     const o = document.createElement("option");
     o.value = String(i);
     o.textContent = s.label;
+    o.title = s.words;
     speed.appendChild(o);
   });
   speed.addEventListener("change", () => {
@@ -2354,7 +2355,7 @@ function browserStore(): Store | null {
 }
 
 const FIELDS = settingFields(
-  SPEEDS.map((x) => x.label),
+  SPEEDS.map((x) => x.words),
   DETAIL_FRACTIONS.map(detailSettingLabel),
 );
 let settings: Settings = loadSettings(browserStore(), FIELDS);
