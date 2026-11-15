@@ -22,16 +22,35 @@ use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_involve");
 
-/// `involve ARGS` started under `ulimit -n`: `spare` descriptors above
-/// the highest one the shell already holds (a test harness's child
-/// inherits a few, Cargo's jobserver pipes among them, so an absolute
-/// number would measure the harness).  Linux's `/proc` names them.
-fn limited(spare: u32, args: &str) -> Command {
+/// The descriptors every child here starts with: stdin, stdout, stderr.
+const STANDARD: u32 = 3;
+/// The descriptors `involve serve` holds before its first connection: its
+/// listening socket (`ls /proc/<pid>/fd` of an idle server: 0, 1, 2 and
+/// one socket).
+const LISTENER: u32 = 1;
+
+/// `involve ARGS` started under `ulimit -n` with `free` descriptors free
+/// above the three standard ones.  The shell first closes every other
+/// descriptor it inherited, so the limit is `STANDARD + free` whatever the
+/// test harness left open.  Rung C.1: the limit was counted from the
+/// highest descriptor the shell held, which assumed they were numbered
+/// without a gap.  GitHub's runner hands its children a pipe pair numbered
+/// 142 and 145 (CI run 43767628483's diagnostic), so the limit came out at
+/// 170 for 24 spare: the server took all 64 connections and answered the
+/// 64th within milliseconds in 26 of 30 tries (the other 4 missed the
+/// 500 ms read by a slow first answer, which is why a push passed now and
+/// then).  That was the failure on every push since v1.0.0; here it is
+/// reproduced by starting the test after `exec 200</dev/null`.  A
+/// descriptor numbered above the limit does not count against it, so
+/// closing them is what makes the count exact.
+fn limited(free: u32, args: &str) -> Command {
+    let limit = STANDARD + free;
     let mut c = Command::new("bash");
     c.arg("-c")
         .arg(format!(
-            "top=$(ls /proc/$$/fd | sort -n | tail -1); ulimit -n $((top + 1 + {spare})) && \
-             exec \"$0\" {args}"
+            "for f in /proc/$$/fd/*; do n=${{f##*/}}; \
+               if [ \"$n\" -ge {STANDARD} ] && [ -e \"$f\" ]; then exec {{n}}>&-; fi; \
+             done; ulimit -n {limit} && exec \"$0\" {args}"
         ))
         .arg(BIN);
     c
@@ -41,11 +60,14 @@ fn limited(spare: u32, args: &str) -> Command {
 fn a_run_with_few_descriptors_runs_or_names_what_it_could_not_open() {
     // T1/faults reads a mesh (Wall.stl) and writes four files: each open
     // is one descriptor at a time (each closed before the next), so it
-    // runs with none spare; the test asks that it never panics as the
-    // count rises
+    // runs with one free; the test asks that it never panics as the count
+    // rises.  One is also the least it can start with: the dynamic loader
+    // opens the test build's libraries one at a time, and with none the
+    // shell's `exec` fails (127) before Involve runs.  (Until rung C.1 the
+    // count was one above what `limited` was asked, so 0..=4 was these.)
     let scene = involve_testkit::smoke_dir().join("T1/faults/scene.json");
     let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "few-descriptors");
-    for n in 0..=4 {
+    for n in 1..=5 {
         let out = tmp.join(format!("o{n}"));
         let r = limited(
             n,
@@ -57,7 +79,7 @@ fn a_run_with_few_descriptors_runs_or_names_what_it_could_not_open() {
         let code = r.status.code();
         assert!(
             code == Some(0) || (code == Some(74) && err.contains("os error 24")),
-            "{n} spare descriptors: {code:?}\n{err}"
+            "{n} free descriptors: {code:?}\n{err}"
         );
         assert!(
             !err.contains("panicked") && !err.contains("a bug in Involve"),
@@ -89,30 +111,15 @@ fn a_server_out_of_descriptors_waits_and_answers_when_they_are_free() {
     // failed every time; the patch (vendor/README.md) closes that
     // connection instead, and this runs both counts so the odd one is met
     // on every run, not by the host's timing.
-    // C.1 diagnostic (temporary): the shell's descriptors as the harness
-    // hands them over, then many rounds, printed past the capture
-    let d = Command::new("bash")
-        .arg("-c")
-        .arg("ls -l /proc/$$/fd; echo top=$(ls /proc/$$/fd | sort -n | tail -1)")
-        .output()
-        .unwrap();
-    let _ = writeln!(
-        std::io::stderr(),
-        "C.1 diag shell: {}",
-        String::from_utf8_lossy(&d.stdout)
-    );
-    for _ in 0..15 {
-        for spare in [24, 25] {
-            server_out_of_descriptors(spare);
-        }
+    for spare in [24, 25] {
+        server_out_of_descriptors(spare);
     }
 }
 
-#[allow(clippy::too_many_lines, reason = "C.1 diagnostic, temporary")]
 fn server_out_of_descriptors(spare: u32) {
     let root = involve_testkit::smoke_dir().join("T1");
     let mut child = limited(
-        spare,
+        LISTENER + spare,
         &format!("serve --port 0 --root '{}'", root.display()),
     )
     .stdout(Stdio::piped())
@@ -143,41 +150,13 @@ fn server_out_of_descriptors(spare: u32) {
         .unwrap();
     let mut b = [0u8; 1];
     let early = last.read(&mut b);
-    {
-        // C.1 diagnostic (temporary), written past the harness's capture
-        let pid = served.0.id();
-        let fds: Vec<String> = std::fs::read_dir(format!("/proc/{pid}/fd"))
-            .map(|d| {
-                d.filter_map(|e| {
-                    let e = e.ok()?;
-                    let t = std::fs::read_link(e.path()).ok()?;
-                    Some(format!(
-                        "{}->{}",
-                        e.file_name().to_string_lossy(),
-                        t.display()
-                    ))
-                })
-                .collect()
-            })
-            .unwrap_or_default();
-        let lim = std::fs::read_to_string(format!("/proc/{pid}/limits"))
-            .unwrap_or_default()
-            .lines()
-            .find(|l| l.starts_with("Max open files"))
-            .unwrap_or("")
-            .to_string();
-        let mut se = std::io::stderr();
-        let _ = writeln!(
-            se,
-            "C.1 diag spare {spare}: early {early:?}; server {} fds [{}]; {lim}",
-            fds.len(),
-            fds.join(" ")
-        );
-    }
-    if early.is_ok() {
-        let _ = writeln!(std::io::stderr(), "C.1 diag: ANSWERED at {spare}: {b:?}");
-        return;
-    }
+    // the 64th waits in the queue (an even count) or behind the accepts
+    // the server closes 50 ms apart (an odd one: some 50 connections ahead
+    // of it, seconds of closes), so the read times out unanswered
+    assert!(
+        early.is_err(),
+        "the 64th connection was answered ({early:?}): the test no longer exhausts the descriptors"
+    );
     // free them.  The waiting connection is then answered, or, when the
     // server took it while out of descriptors (accepted, but its second
     // handle could not be made), reset: either within the 10 s, never a
