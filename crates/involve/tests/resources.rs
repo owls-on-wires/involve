@@ -95,6 +95,13 @@ fn a_server_out_of_descriptors_waits_and_answers_when_they_are_free() {
 }
 
 fn server_out_of_descriptors(spare: u32) {
+    // C.1 diagnostic (temporary): the descriptors the limited shell holds
+    let d = Command::new("bash")
+        .arg("-c")
+        .arg("ls -l /proc/$$/fd; top=$(ls /proc/$$/fd | sort -n | tail -1); echo top=$top count=$(ls /proc/$$/fd | wc -l)")
+        .output()
+        .unwrap();
+    println!("C.1 diag {spare}: {}", String::from_utf8_lossy(&d.stdout));
     let root = involve_testkit::smoke_dir().join("T1");
     let mut child = limited(
         spare,
@@ -128,6 +135,7 @@ fn server_out_of_descriptors(spare: u32) {
         .unwrap();
     let mut b = [0u8; 1];
     let early = last.read(&mut b);
+    println!("C.1 diag {spare}: early read {early:?}");
     assert!(
         early.is_err(),
         "the 64th connection was answered: the test no longer exhausts the descriptors"
