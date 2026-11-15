@@ -372,8 +372,15 @@ far side; a wrap with `turns` comes off only once those turns have
 unwound too) or a neighbour comes onto or inside the circle (within
 `solver.inside_eps` (1e-12) of its radius), the wrap raises
 `route_unwrap`. The model keeps the wrap as it was: its angle
-goes negative and the run goes on, so the numbers after the event are
-not the mechanism's. The monitors look only at output frames, so a
+goes negative (the `theta` output shows it) and the run goes on, so the
+numbers after the event are not the mechanism's. The capstan law reads
+the angle as zero while it is negative: the node carries the tension
+through unchanged, the slide's drag aside, with no friction and nothing
+lost, as a cord off its post does. Before 1.3.1 the law ran with the
+negative angle, e^(mu theta) under one, so a sliding node held the
+smaller tension on the side the cord came from and friction fed energy
+in (21 of a sweep of random two-node cords run at a tenth of the
+default step, up to 1.3e-2 J). The monitors look only at output frames, so a
 neighbour that reaches the circle between two frames does not raise
 `route_unwrap`: its segment runs out first (below, "A segment that runs
 out"), read by its straight span (the segment's length and rest length
@@ -523,10 +530,15 @@ given as taken. Before 1.3.1 `node` booked it, and read negative: -2.7e-6
 J on a counterweight caught over a frictionless sheave, where the drag's
 own work was 2.9e-9 J. A term negative within the step's resolution
 (`newton_tol` times the slide: its sign is the solve's roundoff) is left
-to the balance. A loss negative past it is booked as it is: the cord
-slid against its tension difference, which a wrap does once it has come
-off (its angle negative, e^(mu theta) under one; `route_unwrap`,
-"Nodes").
+to the balance. A loss negative past it is booked as it is, the cord
+sliding against its tension difference (telemetry's
+`solver.node_terms` names it `against`); before 1.3.1 a wrap that had
+come off did that (its angle negative, e^(mu theta) under one;
+`route_unwrap`, "Nodes"), and since the law reads that angle as zero none
+does. A few runs still book a little of it with no wrap come off,
+where a slide's term lies just past the step's resolution: 13 cords of
+that sweep, at most 6.4e-11 J, and mk2's golden
+runs of the reference set, at most 1.8e-12 J.
 
 The capstan formula a maker writes for a slipping cord, a load M
 falling against a tail m at a = g (M - m e) / (M + m e) with e = e^(mu
@@ -544,6 +556,7 @@ Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 `a_stiff_damped_cord_at_a_fine_step_runs`,
 `a_wraps_side_and_a_nodes_ref_are_as_the_page_says`,
 `a_wrap_comes_off_with_its_turns_unwound`,
+`a_wrap_come_off_carries_the_tension_through`,
 `docs/examples/3-capstan/claims.json`, `docs/examples/5-drum/claims.json`,
 `docs/examples/8-mesh/claims.json`, `t_1_capstan_120_0_1` (full tier),
 `t_1_capstan_540_0_3` (full tier), `t_1_tackle_mu0` (full tier),

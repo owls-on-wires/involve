@@ -566,6 +566,24 @@ impl Bracket {
     }
 }
 
+/// A node's capstan factor, `e^(mu theta)`, with a wrap's angle held at zero
+/// once the wrap has come off its circle (rung P.3, P.2's verifier's fault
+/// 1).  A wrap's angle is the arc the cord lies on (`involve_geom::route`'s
+/// `cap`), negative once the cord has left the circle (the `route_unwrap`
+/// event's `wrap_deg < 0`), and the law ran with that: `e^(mu theta)` under
+/// one (0.87 on the verifier's stress cord 9 at 0.2 s), so a sliding node
+/// held the smaller tension on the side the cord came from and friction fed
+/// energy in (`against` -2.1e-5 to -1.3e-2 J on 19 of the 300 stress cords).
+/// A cord off its post does not touch it: the node carries the tension
+/// through unchanged (`e` = 1: no friction, the drag's `NODE_DRAG ds / h`
+/// alone), and the run goes on with its event as before.  A via's angle is
+/// a bend, never negative.  A NaN angle stays NaN (a comparison, not
+/// `f64::max`, which would turn it into a held zero).
+fn capstan(mu: f64, theta: f64) -> f64 {
+    let theta = if theta < 0.0 { 0.0 } else { theta };
+    (mu * theta).exp()
+}
+
 /// One node's slide's share of the energy accounts (rung P.2, GOAL.md v1.5
 /// item 2; [`Solver::commit`]): what it adds to `e_node` and to `e_damp`,
 /// and its [`NodeTerms`], for node `k` of cable `c` sliding `ds` in a step
@@ -591,9 +609,10 @@ impl Bracket {
 ///
 /// A term negative within the node row's resolution (its residual `tol`
 /// times the slide) has the sign of the solve's roundoff and is left to the
-/// balance.  A loss negative past it is booked as it is: the cord slid
-/// against its tension difference, as a wrap does once it has come off (its
-/// angle negative, the law's `e^(mu theta)` under one).
+/// balance.  A loss negative past it is booked as it is, under
+/// `NodeTerms::against`: the cord slid against its tension difference.
+/// Before rung P.3 a wrap come off did that (its angle negative, the law's
+/// `e^(mu theta)` under one); [`capstan`] now holds its angle at zero.
 fn node_slide(c: &Cable, sg: &Seg, k: usize, ds: f64, h: f64, tol: f64) -> (f64, f64, NodeTerms) {
     let mut terms = NodeTerms {
         drag: NODE_DRAG / h * ds * ds,
@@ -1365,7 +1384,7 @@ impl Solver {
                 let i = c.sidx[k - 1];
                 let row = nf + i;
                 let gam = sg.l0[k - 1].min(sg.l0[k]) / c.ea;
-                let e = (c.mu[k] * th[k]).exp();
+                let e = capstan(c.mu[k], th[k]);
                 let ds = s1[i] - self.s[i];
                 // the node's drag (NODE_DRAG) on its slide rate: a sliding node holds P[k-1] - e P[k]
                 // = drag (ds > 0) or P[k] - e P[k-1] = -drag (ds < 0)
@@ -1817,7 +1836,7 @@ impl Solver {
                     }
                     continue;
                 }
-                let e = (c.mu[k] * gc.theta[k]).exp();
+                let e = capstan(c.mu[k], gc.theta[k]);
                 out[nf + i] += (1.0 + e) * (dp[k - 1] + dp[k]);
             }
         }

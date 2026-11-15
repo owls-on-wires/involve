@@ -1392,3 +1392,69 @@ fn the_splits_floor_is_judged_on_the_located_instant() {
         }
     }
 }
+
+/// Rung P.3 (P.2's verifier's fault 1, its `p7/sc_9.json`): once a wrap has come off its circle,
+/// the node carries the tension through unchanged.  The verifier's stress cord 9: a damped cord
+/// (EA 20000 N, damping 0.02 s) from M1 over a via on P1 and a wrap on P2 (radius 10 mm) to M3,
+/// M3 flung up by a 14 N load from 0.1 s, the step 1e-5 s, read at 10 kHz.  At 0.1368 s the wrap
+/// comes off (`route_unwrap`, its angle negative); the verifier's via shares the wrap's friction
+/// (mu 0.1), so its losses would hide the wrap's, and here P1 is of a material with no pair (mu 0)
+/// so `node` after the event is the wrap's and the via's drag alone.  Before P.3 the law ran with
+/// the negative angle (`e^(mu theta)` 0.87 there): the tensions either side of the wrap 2.1 N apart,
+/// `against` -2.5e-3 J and `node` down from 1.57e-3 to -9.7e-4 J.  Now, every frame the wrap is
+/// off: the tensions either side equal within the drag's tension at the frame's slide
+/// (`NODE_DRAG ds / h`, ds the whole frame's slide: generous), nothing booked `against`, and
+/// `node` grown by no more than the drag's work over the run.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+fn a_wrap_come_off_carries_the_tension_through() {
+    use involve_geom::consts::NODE_DRAG;
+    const SC9: &str = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.1]],
+     "bodies": [{"name": "P1", "kind": "fixed", "material": "pin", "position": [-0.1, 0, 0]},
+                {"name": "P2", "kind": "fixed", "material": "post", "position": [0.1, 0, 0]},
+                {"name": "M1", "kind": "slide", "position": [-0.13, 0, -0.18914590636434278], "axis": [0, 0, -1], "mass": 0.11234273563150485},
+                {"name": "M3", "kind": "slide", "position": [0.13, 0, -0.1766699914632763], "axis": [0, 0, -1], "mass": 0.0528957743365055}],
+     "scenario": {"duration": 0.5, "output_rate": 10000,
+                  "loads": [{"body": "M3", "force": [[0, 0, 0, 0], [0.1, 0, 0, 0], [0.101, 0, 0, 14.070482337565867],
+                                                     [0.13, 0, 0, 14.070482337565867], [0.131, 0, 0, 0]]}]},
+     "solver": {"mode": "tendon"},
+     "tendons": {"cables": [{"name": "c", "EA": 20000, "diameter": 0.001, "material": "cord",
+       "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]},
+                 {"type": "via", "body": "P1", "point": [0, 0, 0]},
+                 {"type": "wrap", "body": "P2", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01},
+                 {"type": "end", "body": "M3", "point": [0, 0, 0]}],
+       "damping": 0.02}], "settings": {"step": 1e-05}}}"#;
+    let sc = Scene::parse(SC9, None).unwrap();
+    let r = run(&sc, None, None).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
+    // the wrap is node 2: its angle theta[2], the tensions either side segments 1 and 2, its
+    // material coordinate s[1]; `node` is energy[1]
+    let off: Vec<usize> = (1..r.frames.len())
+        .filter(|&i| r.frames[i].theta[2] < 0.0)
+        .collect();
+    let first = *off.first().expect("the wrap comes off");
+    assert!(off.len() > 1000, "{} frames off", off.len());
+    let h = r.solver.model.h;
+    for &i in &off {
+        let (a, b) = (&r.frames[i - 1], &r.frames[i]);
+        let drag = NODE_DRAG / h * (b.s[1] - a.s[1]).abs();
+        let d = (b.tension[1] - b.tension[2]).abs();
+        assert!(
+            d <= drag,
+            "t {}: tensions {:?}, drag {drag} N",
+            b.t,
+            b.tension
+        );
+    }
+    let nt = r.solver.node_terms;
+    assert!(nt.against == 0.0, "{nt:?}");
+    let grown = r.frames[*off.last().unwrap()].energy[1] - r.frames[first - 1].energy[1];
+    assert!(
+        grown <= nt.drag,
+        "node grew {grown} J, the drag's work {} J",
+        nt.drag
+    );
+}
