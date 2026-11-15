@@ -27,7 +27,11 @@
 //!   `motor_current`) equal, NaN for NaN.
 //! - every array the reference has, with its dtype and shape (the same
 //!   frames, coordinates, segments, nodes, drums, stops), and no other; the
-//!   metadata key for key, the scene's path and the writer's version aside.
+//!   metadata key for key, the scene's path and the writer's version aside,
+//!   its text and integers equal and its numbers (the cables' rest arc
+//!   lengths `s`, the duration) at the coordinate tolerance: they are
+//!   computed from the geometry by the platform's libm like `x` is (rung
+//!   C.1: Windows's CRT put another last bit into r4's `s`).
 //! - the steps: the same frames and steps; a reference with no halving
 //!   needs none, else the halvings within 1 % of the reference's over the
 //!   run (the reference records totals only, so the per-step rule "within
@@ -206,6 +210,82 @@ fn meta(a: &involve_viewer::npz::Array, except: &[&str]) -> Vec<(String, Json)> 
     kv
 }
 
+/// What [`meta_close`] found: whether the two are the same JSON to the
+/// bit, what fails, and the worst number's difference in units of the
+/// coordinate tolerance with where it is.
+#[derive(Default)]
+struct MetaDiff {
+    same: bool,
+    fails: Vec<String>,
+    worst: Option<(f64, String)>,
+}
+
+/// The reference's meta `want` against this run's `got` at `at` (a path such as
+/// `meta.cables[2].s[4]`): objects key for key in order, arrays item for
+/// item, numbers within the coordinate tolerance (the meta's numbers are
+/// lengths and times, `s` and `duration`), everything else equal.
+fn meta_close(at: &str, want: &Json, got: &Json, diff: &mut MetaDiff) {
+    if at == "meta" {
+        diff.same = true;
+    }
+    match (want, got) {
+        (Json::Object(wo), Json::Object(go)) => {
+            let (ka, kb): (Vec<&String>, Vec<&String>) = (
+                wo.iter().map(|e| &e.0).collect(),
+                go.iter().map(|e| &e.0).collect(),
+            );
+            if ka != kb {
+                diff.same = false;
+                diff.fails
+                    .push(format!("{at}: keys {kb:?}, the reference's {ka:?}"));
+                return;
+            }
+            for ((k, wv), (_, gv)) in wo.iter().zip(go) {
+                meta_close(&format!("{at}.{k}"), wv, gv, diff);
+            }
+        }
+        (Json::Array(wa), Json::Array(ga)) => {
+            if wa.len() != ga.len() {
+                diff.same = false;
+                diff.fails.push(format!(
+                    "{at}: {} items, the reference's {}",
+                    ga.len(),
+                    wa.len()
+                ));
+                return;
+            }
+            for (i, (wv, gv)) in wa.iter().zip(ga).enumerate() {
+                meta_close(&format!("{at}[{i}]"), wv, gv, diff);
+            }
+        }
+        (Json::Float(wf), Json::Float(gf)) => {
+            if wf.to_bits() == gf.to_bits() {
+                return;
+            }
+            diff.same = false;
+            let w = worst(&[*wf], &[*gf], ABS_TOL).0;
+            if diff.worst.as_ref().is_none_or(|(v, _)| w > *v) {
+                diff.worst = Some((w, at.to_string()));
+            }
+            if w > 1.0 {
+                diff.fails.push(format!(
+                    "{at}: {gf:e}, the reference's {wf:e} ({w:.3e} x the tolerance)"
+                ));
+            }
+        }
+        _ => {
+            if want != got {
+                diff.same = false;
+                diff.fails.push(format!(
+                    "{at}: {}, the reference's {}",
+                    got.brief(),
+                    want.brief()
+                ));
+            }
+        }
+    }
+}
+
 /// One npz file against the reference's: `held` at their tolerances,
 /// `exact` equal, the rest reported; returns whether the held arrays are
 /// the reference's bits.
@@ -230,11 +310,22 @@ fn compare_npz(
     for ((name, a), (_, b)) in rm.iter().zip(&gm) {
         if name == "meta" {
             let except = ["scene", "involve"];
-            if meta(a, &except) != meta(b, &except) {
-                verdict
-                    .fails
-                    .push(format!("{file}: meta differs (scene and version aside)"));
+            let (r, g) = (
+                Json::Object(meta(a, &except)),
+                Json::Object(meta(b, &except)),
+            );
+            let mut m = MetaDiff::default();
+            meta_close("meta", &r, &g, &mut m);
+            bits &= m.same;
+            for f in m.fails {
+                verdict.fails.push(format!(
+                    "{file}: meta differs (scene and version aside): {f}"
+                ));
             }
+            verdict.info.push(match m.worst {
+                Some((w, at)) => format!("held {file} meta {w:.3e} at {at}"),
+                None => format!("held {file} meta equal"),
+            });
             continue;
         }
         if a.dtype != b.dtype || a.shape != b.shape {
@@ -650,6 +741,26 @@ fn the_tolerances_judge_what_they_should() {
             .0
             .is_infinite()
     );
+    // the meta: numbers at the coordinate tolerance, the rest equal, a
+    // number's last bit making it not the reference's bits (rung C.1)
+    let meta_of = |s: &str| loads(s).unwrap();
+    let judge = |r: &str, g: &str| {
+        let mut m = MetaDiff::default();
+        meta_close("meta", &meta_of(r), &meta_of(g), &mut m);
+        (m.same, m.fails.len())
+    };
+    let r = r#"{"cables": [{"name": "c", "s": [8.112056042130692e-19, 0.0046955595149217565]}], "samples": 0}"#;
+    assert_eq!(judge(r, r), (true, 0));
+    let last_bit = r#"{"cables": [{"name": "c", "s": [9.73446725055683e-18, 0.00469555951492176]}], "samples": 0}"#;
+    assert_eq!(judge(r, last_bit), (false, 0));
+    let far = r#"{"cables": [{"name": "c", "s": [8.112056042130692e-19, 0.0047]}], "samples": 0}"#;
+    assert_eq!(judge(r, far), (false, 1));
+    let renamed = r#"{"cables": [{"name": "d", "s": [8.112056042130692e-19, 0.0046955595149217565]}], "samples": 0}"#;
+    assert_eq!(judge(r, renamed), (false, 1));
+    let shorter = r#"{"cables": [{"name": "c", "s": [8.112056042130692e-19]}], "samples": 0}"#;
+    assert_eq!(judge(r, shorter), (false, 1));
+    let rekeyed = r#"{"cables": [{"name": "c", "s": [8.112056042130692e-19, 0.0046955595149217565]}], "samples": 1}"#;
+    assert_eq!(judge(r, rekeyed), (false, 1));
     // event values: numbers within the tolerance, everything else as text
     assert!(value_close(
         "segment=1 depth=0.000349977",
