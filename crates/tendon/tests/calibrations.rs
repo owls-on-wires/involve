@@ -196,9 +196,15 @@ const PY_MOTOR: [PyAnswer; 3] = [
     // ported to it (out/next/P.1/cal/motor/py_p1/: the instant located to the same double in the
     // same 4 solves) gives q 0.7831012816741751 and Newton 5470 (13920 for -1): these to 4.2e-10,
     // the knot's difference as before.
+    //
+    // Newton 5469 since rung C.2 (v1.5's deferred locate fix): the locate's third solve, after a
+    // taut one, aims by the taut side's secant, and its four solves land the instant 8.2e-12 s
+    // earlier (2.2037396673690452e-5 s), within `SPLIT_TOL` of the step as before, one Newton
+    // iteration fewer over the run (q at the end 7.5e-11 rad from P.1's; the Python port's locate
+    // is P.3's, so 5470 there).
     PyAnswer {
         noback: "true",
-        newton: 5470,
+        newton: 5469,
         q: [0.7831012812496794, 0.004700311353185132],
         tension: 2.9650580218092415,
         friction: [0.0, 0.02205802180488709],
@@ -222,10 +228,11 @@ const PY_MOTOR: [PyAnswer; 3] = [
     },
     // one-way -1: solved free, turned the other way, solved again held - the two-way's answer
     // (corrected at rung S.1 as the two-way's above; Python's Newton count was 13899, 13907 with
-    // rung S.2's law, 13920 with rung P.1's split)
+    // rung S.2's law, 13920 with rung P.1's split; Involve's 13919 since rung C.2's locate, as the
+    // two-way's 5469)
     PyAnswer {
         noback: "-1",
-        newton: 13920,
+        newton: 13919,
         q: [0.7831012812496794, 0.004700311353185132],
         tension: 2.9650580218092415,
         friction: [0.0, 0.02205802180488709],

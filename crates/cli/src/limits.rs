@@ -476,7 +476,7 @@ const SOLVER: &[Constant] = &[
         "split_iters",
         int(solver::SPLIT_ITERS),
         "",
-        "the most solves of a split step's first part spent locating the instant its segment comes taut; at the cap the latest slack-side point found is taken",
+        "the most solves of a split step's first part spent locating the instant its segment comes taut: twice the halvings that bring the step to split_tol, and two (the bracket halves at least every second solve)",
         "crates/geom/src/consts.rs: SPLIT_ITERS",
     ),
     c(

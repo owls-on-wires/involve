@@ -888,19 +888,21 @@ every equation balances there, by Newton's method.
   as past the contact, and a strain within the solve's resolution as
   short of it: a segment that reaches its rest length and is held there
   while the cord's other side is still slack does not pull until that
-  side comes taut), at most `solver.split_iters` (8) solves, until
-  the bracket is within `solver.split_tol` (1e-6) of the step. The first
-  part ends at the bracket's slack end, at most that share of the step
-  before the contact and never past it, where the segment is a hair
-  short of its rest length; a locate that reaches its cap ends it at the
-  latest slack point it found, which can be well short of the contact:
-  on 596 of the 3459 splits over the v1.5 sweeps (lightly damped cords; a
-  node holding a segment at its rest length puts a kink in the strain
-  the quadratic cannot aim at, or two predictions land just past the
-  contact) the bracket at the cap was up to 0.032 of the step wide and
-  the first part ended that early; the catch's peak then differs from
-  the converged locate's by under 0.02 N where a quarter step moves it
-  by 0.898 N (`s2/28_pret_0.001`; GOAL.md v1.5's record, P.3 verified).
+  side comes taut), until the bracket is within `solver.split_tol`
+  (1e-6) of the step: each solve aimed at the instant a model of the
+  strain predicts (the slack side's free motion, or the taut side's line
+  after a taut solve and where the slack side is flat), and wherever the
+  last two solves did not together halve the bracket, at its middle, so
+  the bracket halves at least every second solve and
+  `solver.split_iters` (42) solves locate any instant. The first part
+  ends at the bracket's slack end, at most that share of the step before
+  the contact and never past it, where the segment is a hair short of
+  its rest length. Most splits take four solves; where a node holds the
+  segment at its rest length its strain stands still until a kink, which
+  no model aims at from the slack side, and the bisection finds it (up to
+  37 solves over the v1.5 sweeps; until 1.4.0 the cap was eight solves, and
+  596 of 3459 splits there ended at it with the first part up to 0.032 of
+  the step short of the contact).
   No part is shorter than `solver.split_least`
   (0.00390625) of the step, the halving's floor: a crossing located
   nearer either end is taken as at that end, the step taken whole. A step is split at most
@@ -1319,7 +1321,7 @@ fails when a value is not the binary's.
 | `solver.split_least` | 0.00390625 |  | a split's shortest part, a share of the step |
 | `solver.split_strain` | 1 | newton_tol / EA | a crossing's least strain at the unsplit end, for a split |
 | `solver.splits_per_segment` | 1 |  | a step's splits for one segment, most |
-| `solver.split_iters` | 8 |  | the solves spent locating a split's instant, most |
+| `solver.split_iters` | 42 |  | the solves spent locating a split's instant, most |
 | `solver.split_tol` | 1e-6 |  | a split's instant located within this share of the step |
 | `solver.thrust_lag` | 1 | steps | a thrust bearing's pull read this many steps before |
 | `solver.inside_eps` | 1e-12 |  | a neighbour this near a circle is on it |

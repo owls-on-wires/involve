@@ -265,18 +265,35 @@ pub const SPLIT_STRAIN: f64 = 1.0;
 pub const SPLITS_PER_SEGMENT: usize = 1;
 
 /// Solves: the most solves of a split step's first part spent locating the
-/// instant a segment comes taut (rung P.1; Involve's own).  The first is
-/// where the segment's strain, at its rate at the step's start, reaches zero
-/// (else the linear root between the step's ends); each one after is aimed
-/// at the root a quadratic through the slack side's points predicts (with
-/// none yet, a little short of the latest taut one), a quarter of
-/// `SPLIT_TOL` past it after a slack point and short of it after a taut one.
-/// Why a bound: each is a Newton solve of the step's first part; on the
-/// sixty hangs of S.2's verifier the instant is located in 4 (rung P.2's
-/// record: the bracket closed from both sides), and a locate that stops at
-/// this bound returns the latest slack-side point it found (rung P.2, P.1's
-/// verifier's fault 1), never a taut one.
-pub const SPLIT_ITERS: usize = 8;
+/// instant a segment comes taut (rung P.1; Involve's own; derived since rung
+/// C.2).  The first is where the segment's strain, at its rate at the step's
+/// start, reaches zero (else the linear root between the step's ends); each
+/// one after is aimed at the root a model of the strain predicts (the slack
+/// side's quadratic, or the taut side's secant), a little past it after a
+/// slack point and short of it after a taut one; and wherever the last two
+/// solves did not together halve the bracket, at its middle.  Why this many:
+/// with that rule the bracket halves at least every second solve, so
+/// `2 ceil(log2(1 / SPLIT_TOL))` solves after the first two (42) bring the
+/// whole step to `SPLIT_TOL` whatever the strain's shape; a locate that
+/// reaches the bound has located its instant.  Most take 4 (rung P.2's
+/// record, the sixty hangs: the bracket closed from both sides).  Until C.2
+/// the bound was 8 and a locate there returned the latest slack-side point
+/// with its bracket wider than `SPLIT_TOL`: 596 of the 3,459 splits of
+/// v1.5's sweeps, up to 0.032 of the step, where a segment held at its rest
+/// length (its strain standing still until a kink) gave the quadratic
+/// nothing to aim at, or predictions landed just past the contact.
+pub const SPLIT_ITERS: usize = 2 * bisections_to(SPLIT_TOL) + 2;
+
+/// The halvings that bring 1 to `share` or under, in a const context.
+const fn bisections_to(share: f64) -> usize {
+    let mut w = 1.0;
+    let mut n = 0;
+    while w > share {
+        w *= 0.5;
+        n += 1;
+    }
+    n
+}
 
 /// Relative (a share of the step): a split's instant is located when the
 /// bracket the locate's solves leave on it, a slack-side point (the
@@ -303,6 +320,13 @@ mod tests {
     fn fold_margin_is_pythons_radians() {
         // math.radians(1.0) is degrees * (pi / 180): the same double
         assert_eq!(super::FOLD_MARGIN, 0.017453292519943295);
+    }
+
+    #[test]
+    fn split_iters_is_twice_the_bisections_to_split_tol() {
+        assert_eq!(super::bisections_to(super::SPLIT_TOL), 20);
+        assert!(0.5f64.powi(20) <= super::SPLIT_TOL && 0.5f64.powi(19) > super::SPLIT_TOL);
+        assert_eq!(super::SPLIT_ITERS, 42);
     }
 
     #[test]

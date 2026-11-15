@@ -479,8 +479,10 @@ struct Bracket {
     older: (f64, f64),
     hi: (f64, f64),
     taut: (f64, f64),
+    taut_older: (f64, f64),
     side: i8,
     past: i32,
+    short: i32,
     resolved: f64,
     tol: f64,
 }
@@ -492,8 +494,10 @@ impl Bracket {
             older: (0.0, cross.e0),
             hi: (h, cross.e1),
             taut: (h, cross.e1),
+            taut_older: (f64::NAN, f64::NAN),
             side: 0,
             past: 0,
+            short: 0,
             resolved: cross.resolved,
             tol: SPLIT_TOL * h,
         }
@@ -522,13 +526,16 @@ impl Bracket {
             self.lo = (x, g);
             self.side = -1;
             self.past = 0;
+            self.short += 1;
         } else {
             self.hi = (x, g);
             if g.is_finite() {
+                self.taut_older = self.taut;
                 self.taut = (x, g);
             }
             self.side = 1;
             self.past += 1;
+            self.short = 0;
         }
     }
 
@@ -538,8 +545,18 @@ impl Bracket {
     /// fits it: through the step's start and the two latest slack points, or
     /// through the start, its rate there (the last step's, which ends at the
     /// velocity this one starts from) and the latest slack point.  Its root
-    /// is the estimate.  The taut side bends (the ramped damper pulling) and
-    /// only bounds it: with no slack point past the start yet, the estimate
+    /// is the estimate, after a slack solve.  After a taut one, the taut
+    /// side's own secant through its two latest points (rung C.2): the
+    /// quadratic's points have not moved, so it would aim where the solve
+    /// just landed past the contact (the P.3 verifier's second mechanism,
+    /// predictions landing 5 to 50 resolutions past it twice over).  Where
+    /// the slack side is flat (a segment a node holds at its rest length,
+    /// its strain standing still until a kink: the verifier's first
+    /// mechanism) the quadratic has no root and the secant is the estimate
+    /// after a slack solve too.  A model whose root lies at or behind the
+    /// point just found on its side returns that point, from which
+    /// [`Bracket::offset`] steps off.  The taut side bends (the ramped
+    /// damper pulling) and only bounds it: with no slack point past the start yet, the estimate
     /// is short of the bracket's taut end by four times the distance the
     /// latest taut point's strain would be at the slack side's mean slope
     /// (at least one tolerance, rung P.3), eight times farther at each taut
@@ -576,17 +593,37 @@ impl Bracket {
                 root(cross.rate, c)
             } else {
                 None
+            }
+            .filter(|&r| inside(r));
+            // the taut side's own secant through its two latest points, where it reaches the
+            // strain the solve resolves (rung C.2): first after a taut solve, whose point the
+            // slack side's quadratic does not move; and where that quadratic has no root inside
+            // (the slack side flat: a segment held at its rest length, its strain standing still
+            // until the kink where it starts to pull)
+            let secant = self.taut_secant();
+            let (a, b) = if self.side > 0 {
+                (secant, quad)
+            } else {
+                (quad, secant)
             };
-            if let Some(r) = quad.filter(|&r| inside(r)) {
+            if let Some(r) = a.filter(|&r| inside(r)).or(b.filter(|&r| inside(r))) {
                 return r;
+            }
+            // the preferred model's root at or behind the latest point on that point's side:
+            // that point, from which the aim steps off by a share growing each solve on the same
+            // side (`Bracket::offset`), so the bracket's other end is soon found
+            match a.or(b) {
+                Some(r) if self.side < 0 && r <= lo.0 => return lo.0,
+                Some(r) if self.side > 0 && r >= hi.0 => return hi.0,
+                _ => {}
             }
         } else if self.past > 0 {
             // the back-off's floor, one tolerance (rung P.3, P.2's verifier's fault 2): a taut
             // point's strain may be as small as the threshold, and the distance it gives then a
             // tiny share of the tolerance, so eight times farther each solve still lands taut; from
             // the floor the n-th solve backs off at least `tol 8^(n - 2)`, 0.26 of the step at the
-            // eighth (`SPLIT_ITERS`), against the first estimate's largest error measured, 2.3 %
-            // of the step (rung P.1's sixty hangs)
+            // eighth (P.3's `SPLIT_ITERS`; since C.2 the bracket's halving bounds it), against the first
+            // estimate's largest error measured, 2.3 % of the step (rung P.1's sixty hangs)
             let away = (4.0 * self.taut.1 * self.taut.0 / -cross.e0).max(self.tol)
                 * 8f64.powi(self.past - 1);
             let r = hi.0 - away;
@@ -595,6 +632,34 @@ impl Bracket {
             }
         }
         0.5 * (lo.0 + hi.0)
+    }
+
+    /// How far past the predicted root the next solve aims (rung C.2): a
+    /// quarter of the tolerance toward the side the last solve did not land
+    /// on, eight times farther for each solve after the first that landed on
+    /// the same side, once there is a slack point past the start (with none
+    /// the back-off in [`Bracket::predict`] grows instead).  A good prediction
+    /// then closes the bracket in two solves (P.2's quarter tolerance), and a
+    /// poor one on either side of a kink (the slack side flat, the taut side's
+    /// secant from points far off) brackets the root within a few solves
+    /// rather than creeping a quarter tolerance a solve.
+    fn offset(&self) -> f64 {
+        let n = if self.side > 0 { self.past } else { self.short };
+        let grow = if self.lo.0 > 0.0 { (n - 1).max(0) } else { 0 };
+        -0.25 * self.tol * f64::from(self.side) * 8f64.powi(grow)
+    }
+
+    /// Where the line through the two latest taut points reaches the strain
+    /// the solve resolves (rung C.2), or None without two finite taut points
+    /// or where the line does not rise toward them.
+    fn taut_secant(&self) -> Option<f64> {
+        let (a, b) = (self.taut_older, self.taut);
+        if !(a.0.is_finite() && a.1.is_finite()) {
+            return None;
+        }
+        // two points at one instant give no slope (not finite), refused with a falling one
+        let slope = (b.1 - a.1) / (b.0 - a.0);
+        (slope > 0.0 && slope.is_finite()).then(|| b.0 + (self.resolved - b.1) / slope)
     }
 }
 
@@ -2223,16 +2288,23 @@ impl Solver {
     /// the bracket from above), and one whose strain is within the solve's
     /// resolution as short of it (rung P.3).  The first at
     /// [`Solver::crossing`]'s estimate (`cross.at`); each after it at the
-    /// root of the quadratic through the slack side's points
-    /// ([`Bracket::predict`]: the step's start and the two latest slack
-    /// points, or the start, its rate and the latest one) where that falls
-    /// inside the bracket; with no slack point yet, short of the latest taut
-    /// one by a back-off that grows eight times a solve; else the bracket's
-    /// middle; the prediction aimed a quarter of the tolerance past the root
-    /// after a slack point and short of it after a taut one, so a good
-    /// prediction closes the bracket in two solves (rung P.2; P.1 aimed the
-    /// secant through the two latest slack points, then regula falsi with
-    /// Illinois' halving).
+    /// root [`Bracket::predict`] gives (the quadratic through the slack
+    /// side's points, the step's start and the two latest slack points or
+    /// the start, its rate and the latest one; the taut side's secant after
+    /// a taut solve or where the slack side is flat, rung C.2) where that
+    /// falls inside the bracket; with no slack point yet, short of the
+    /// latest taut one by a back-off that grows eight times a solve; else
+    /// the bracket's middle; the prediction aimed a quarter of the tolerance
+    /// past the root after a slack point and short of it after a taut one
+    /// (eight times farther for each further solve on the same side since
+    /// C.2: [`Bracket::offset`]), so a good prediction closes the bracket in
+    /// two solves (rung P.2; P.1 aimed the secant through the two latest
+    /// slack points, then regula falsi with Illinois' halving).
+    /// Where the last two solves did not together halve the bracket, the
+    /// next is at its middle (rung C.2), so the bracket halves at least every
+    /// second solve and `SPLIT_ITERS` solves locate any instant to
+    /// `SPLIT_TOL`; before C.2 the cap was 8 and 596 of the 3,459 splits of
+    /// v1.5's sweeps ended at it with the bracket up to 0.032 of the step.
     /// `iters` solves at most (`SPLIT_ITERS`; a test asks fewer); at the cap
     /// the latest slack-side point is returned all the same.  Returns the
     /// instant (None where it lies within `SPLIT_LEAST` of the scene's step
@@ -2270,6 +2342,10 @@ impl Solver {
         let mut br = Bracket::new(h, cross);
         let mut x = cross.at.clamp(least, h - least);
         let mut solves = 0;
+        // the bracket's width before the last two solves (rung C.2): where those two did not
+        // together halve it, the next solve is at its middle (`SPLIT_ITERS`'s bound); after the
+        // first solve there is no second, and the step's whole width before it
+        let mut before = [f64::INFINITY, h];
         while solves < iters {
             solves += 1;
             self.floor_ok = depth >= HALVINGS;
@@ -2298,11 +2374,15 @@ impl Solver {
             if br.hi.0 - br.lo.0 <= tol || br.hi.0 <= least || br.lo.0 >= h - least {
                 break;
             }
-            // the next solve: a quarter tolerance past the predicted root after a slack point, short
-            // of it after a taut or failed one, inside the bracket
+            // the next solve: past the predicted root after a slack point, short of it after a taut
+            // or failed one (`Bracket::offset`), inside the bracket; at its middle where the last
+            // two solves did not halve it (rung C.2)
+            let width = br.hi.0 - br.lo.0;
+            let stalled = 2.0 * width >= before[0];
+            before = [before[1], width];
             let root = br.predict(cross);
-            let aim = root - 0.25 * tol * f64::from(br.side);
-            let next = if aim > br.lo.0 && aim < br.hi.0 {
+            let aim = root + br.offset();
+            let next = if !stalled && aim > br.lo.0 && aim < br.hi.0 {
                 aim
             } else {
                 0.5 * (br.lo.0 + br.hi.0)
@@ -3111,6 +3191,54 @@ mod tests {
             assert!(found, "damping {damping}: no crossing");
         }
     }
+    /// Rung C.2 (v1.5's deferred fix, the P.3 verifier's first mechanism):
+    /// a crossing whose strain stands still on the slack side and rises past
+    /// a kink.  The S.2 verifier's stress cord 31 (two posts, mu 0.1, a 0.11
+    /// kg and a 0.48 kg weight, EA 20000 N, damping 0.004 s, 5 mm slack, at
+    /// 1e-5 s): at 0.42479 s its third segment, held at its rest length by
+    /// the via while the cord slides, comes taut in the step's last half.
+    /// Under P.3's locate the quadratic had nothing to aim at and the
+    /// bisection stopped at its eight solves with the bracket 0.013 of the
+    /// step wide; now it is located within `SPLIT_TOL` of the step in under
+    /// `SPLIT_ITERS` solves, at a slack point a tolerance short of a taut
+    /// one.
+    #[test]
+    fn a_crossing_past_a_kink_is_located_within_its_tolerance() {
+        let text = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.1]], "bodies": [{"name": "P1", "kind": "fixed", "material": "post", "position": [-0.1, 0, 0]}, {"name": "P2", "kind": "fixed", "material": "post", "position": [0.1, 0, 0]}, {"name": "M1", "kind": "slide", "position": [-0.13, 0, -0.2720816729256493], "axis": [0, 0, -1], "mass": 0.11338485596879512}, {"name": "M3", "kind": "slide", "position": [0.13, 0, -0.10365708956024766], "axis": [0, 0, -1], "mass": 0.47762036920040546}], "scenario": {"duration": 0.6, "output_rate": 100, "loads": []}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "c", "EA": 20000, "diameter": 0.001, "material": "cord", "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]}, {"type": "via", "body": "P1", "point": [0, 0, 0]}, {"type": "via", "body": "P2", "point": [0, 0, 0]}, {"type": "end", "body": "M3", "point": [0, 0, 0]}], "damping": 0.004, "slack": 0.005}], "settings": {"step": 1e-05}}}"#;
+        let sc = involve_scene::Scene::parse(text, None).unwrap();
+        let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        let h = sol.model.h;
+        for f in 1..=42 {
+            sol.advance(f64::from(f) / 100.0).unwrap();
+        }
+        let (t0, mut seen) = (sol.t, None);
+        for i in 1..=1000 {
+            let t1 = t0 + f64::from(i) * h;
+            let (warm0, floor0) = (sol.warm.clone(), sol.counters.at_floor);
+            let (ev, _) = sol.solve(h, t1).unwrap().unwrap();
+            sol.warm = warm0;
+            sol.counters.at_floor = floor0;
+            if sol.t > 0.4247
+                && let Some(cross) = sol.crossing(&ev, h, &[])
+            {
+                seen = Some(cross);
+                break;
+            }
+            sol.step(h, t1, 0).unwrap();
+        }
+        let cross = seen.expect("the crossing at 0.42479 s");
+        let (ci, j) = (cross.ci, cross.j);
+        assert_eq!(j, 2);
+        let tol = SPLIT_TOL * h;
+        let (at, g, solves, width) = sol.locate(h, 0, &cross, SPLIT_ITERS);
+        let x = at.unwrap();
+        assert!(width <= tol, "{x} {g} {width} after {solves} solves");
+        assert!(solves < SPLIT_ITERS, "{solves}");
+        assert!(g <= cross.resolved);
+        assert!(strain_at(&mut sol, x, ci, j).unwrap() <= cross.resolved);
+        assert!(strain_at(&mut sol, x + tol, ci, j).is_none_or(|e| e > cross.resolved));
+    }
+
     /// Rung P.3 (P.2's verifier's fault 2, its `two_mu0.3_1e-05`): two 0.2
     /// kg weights on one damped cord (EA 2000 N, damping 0.02 s, 5 mm slack)
     /// over a via with mu 0.3, the second weight 10 micrometres lower, so
