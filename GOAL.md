@@ -1,7 +1,6 @@
 # Involve - GOAL: the solver's standing faults, v1.4
 
-**Status: drafted 2026-11-14; not started** (the owner starts it with
-`/goal`). This document is the authority for Involve once started. v1.3
+**Status: started 2026-11-14 by the owner** (`/goal GOAL.md`). This document is the authority for Involve. v1.3
 is done (tag `involve-v1.2.1` = ab28c695; its GOAL.md, with every ruling
 and record, is `GOAL-v1.3.md`); v1.2 is tag `involve-v1.2.0` = 23057d8d
 (`GOAL-v1.2.md`); v1.1 tag `involve-v1.1.0`, v1 tag `involve-v1.0.0`.
@@ -159,4 +158,9 @@ The owner: "you can also change the scene format, and fix calibration
 / comparison stuff, since nothing has been published yet, we don't
 need to worry about breaking changes or backwards compat yet." Ground
 rules 4 and 5 say so, and the batch has no stop-and-ask of its own.
+
+### 2026-11-14 - started
+
+The owner set the goal (`/goal GOAL.md`) with the three rulings above
+in place. S.1 first.
 
