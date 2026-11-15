@@ -38,8 +38,8 @@
 //! contact, which Python has no notion of); a node between two stretched
 //! segments carrying nothing (Involve runs cord over it at the drag's pull
 //! and, from 1.3.1, books its slide's energy as the friction loss with the
-//! stored energy carried over it under `damp`, where Python held it and
-//! booked it all as `node`); and a wrap that has come off (from 1.3.1 its
+//! stored energy carried over it under `damp`, where Python holds it and
+//! books nothing; 1.3.0 slid it and booked the whole flux as `node`); and a wrap that has come off (from 1.3.1 its
 //! angle reads as zero in the capstan law, where Python used the negative
 //! angle).  mk2's cords are undamped, so no segment's catch is split and
 //! no node between two damped segments relaxes, and no mk2 wrap comes off.

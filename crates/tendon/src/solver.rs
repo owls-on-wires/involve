@@ -2120,7 +2120,8 @@ impl Solver {
     /// The instant within a step of h (from its start) at which `cross`'s
     /// segment comes taut, its strain's root (rung P.1; rung P.2, P.1's
     /// verifier's fault 1): the latest point found on the slack side (the
-    /// segment's strain at the first part's end `<= 0`) of a bracket on the
+    /// segment's strain at the first part's end within the solve's
+    /// resolution of zero or under it, rung P.3) of a bracket on the
     /// root, which is located when the bracket is `SPLIT_TOL` of the step
     /// wide.  Each solve is of the first part from the step's start (the warm
     /// start and the float floor's count put back after it: nothing is

@@ -110,8 +110,8 @@ changed: a scene written for 1.3.0 runs under 1.3.1 and means the same.
   splits the step at the contact, which Python has no notion of. A node
   between two stretched segments carrying nothing: cord runs over it at
   the drag's pull where Python held it, the slide kept at the drag's
-  resolution, and its energy booked as above where Python booked it all
-  as `node`. A wrap come off: its angle reads as zero where Python used
+  resolution, and its energy booked as above (Python holds that node and
+  books nothing; 1.3.0 slid it and booked the whole flux as `node`). A wrap come off: its angle reads as zero where Python used
   the negative angle. Level 5 (mk2, undamped, no wrap coming off) meets
   none of them; the motor calibration meets the first, and its numbers
   now come from a copy of the Python engine patched with Involve's own
@@ -157,8 +157,12 @@ changed: a scene written for 1.3.0 runs under 1.3.1 and means the same.
   L5 outputs were made again with them (and every `trajectory.npz`'s
   meta stamp, 1.2.1 to 1.3.0), each with a bookkeeping line in the
   manifest. Of the 150 frozen viewer responses, 3 of the faults run's
-  19 moved, as above. The five shipped examples are packed by 1.3.1. The
-  old golden digests (sha256 prefix):
+  19 moved, as above. Outside the golden set, P.3's locate fix (the slack
+  side within the solve's resolution) moved 1,019 of the 1,571 sweep,
+  stress and example runs it was measured on: the four splitting docs
+  examples by at most 8.2e-8 N, sweep tensions by up to 0.22 N and one
+  b1 stop force by 3.0 N at single frames. The five shipped examples are
+  packed by 1.3.1. The old golden digests (sha256 prefix):
 
   ```
   L5/cycle/tendon.npz c06483d0e7133c80

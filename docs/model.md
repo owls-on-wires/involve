@@ -282,8 +282,9 @@ pull, as above (7e-9 N on `T1/work`), where Python held it; 1.3.1 keeps
 that slide at the drag's resolution rather than resolving it tighter (a
 hundred times tighter stopped 22 golden runs and multiplied the sweeps'
 halvings 3400-fold), and books its energy as "Friction at a node"
-says, the stored energy carried over it under `damp`, where Python
-booked it all as `node`, which went negative. A wrap that has come off:
+says, the stored energy carried over it under `damp` (Python holds
+that node and books nothing there; 1.3.0 slid it and booked the whole
+flux as `node`, which went negative). A wrap that has come off:
 since 1.3.1 its angle is read as zero in the capstan law ("Nodes"),
 where Python ran the law with the negative angle. The tests that hold
 mk2 to its design (its cords undamped, no wrap of it coming off) meet
@@ -885,7 +886,15 @@ every equation balances there, by Newton's method.
   part ends at the bracket's slack end, at most that share of the step
   before the contact and never past it, where the segment is a hair
   short of its rest length; a locate that reaches its cap ends it at the
-  latest slack point it found. No part is shorter than `solver.split_least`
+  latest slack point it found, which can be well short of the contact:
+  on 596 of the 3459 splits over the v1.5 sweeps (lightly damped cords; a
+  node holding a segment at its rest length puts a kink in the strain
+  the quadratic cannot aim at, or two predictions land just past the
+  contact) the bracket at the cap was up to 0.032 of the step wide and
+  the first part ended that early; the catch's peak then differs from
+  the converged locate's by under 0.02 N where a quarter step moves it
+  by 0.9 N (`s2/28_pret_0.001`; GOAL.md v1.5's record, P.3 verified).
+  No part is shorter than `solver.split_least`
   (0.00390625) of the step, the halving's floor: a crossing located
   nearer either end is taken as at that end, the step taken whole. A step is split at most
   `solver.splits_per_segment` (1) times for each segment; where several
