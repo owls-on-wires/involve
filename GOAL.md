@@ -1250,3 +1250,27 @@ term; the chaotic sensitivity of the stick-slip sweeps to a 1e-13 s
 shift (a property of the mechanism, recorded so a future golden move
 there is read rightly).
 
+
+### 2026-11-15 - the v1.3.0 release, built from the tag
+
+`tools/release.sh involve-v1.3.0` run twice, into `out/v1.3.0/r1` and
+`r2` (scratch): the two `SHA256SUMS` are identical -
+
+- x86-64 `a113ff863ab5fc3099254278276b5b0223dec4fb8cf03221c3675c4aeaf0bda7`
+  (5,616,536 bytes; 1.2.1's was 5,592,280),
+- arm64 `ffa7e9dc842e971993c1439a6f4dd076e88590e5b47967c2b708198161cfc3a6`
+  (4,598,136),
+- docs `0bc63e86203c9f2f7bd9c9658e92f917a08d4ec15af755f1529f354fd380997d`
+  (107,462; unpacked, `docs/` byte for byte),
+- examples `da8ea8bca76e351178e8e0ed5758952dad42bca0915a5d1655b88ca432fcfc7e`
+  (54,026; the same bytes as the release S.4's trial ran on, which was
+  built from 75323f87: the examples did not change after it).
+
+About 41 s each. `involve version` on the x86-64 asset: `involve
+1.3.0`, commit `d96139598113` (the tag), `gpu: none (static build, no
+probe)`. The asset through the golden test (`INVOLVE_GOLDEN_BIN`,
+`--features reference`): `the_golden_runs_are_the_golden_digests ...
+ok`, 20.5 s. The tag is local and not pushed; v1.4's Done condition
+holds: S.1-S.4 passed with their record entries, the trial clean,
+`involve-v1.3.0` on the commit that carries them (this entry comes one
+commit after the tag, as v1.3's did).
