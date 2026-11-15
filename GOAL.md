@@ -1,6 +1,6 @@
 # Involve - GOAL: the solver's standing faults, v1.4
 
-**Status: started 2026-11-14 by the owner** (`/goal GOAL.md`). This document is the authority for Involve. v1.3
+**Status: done 2026-11-15** (the record's last entries: S.4, version 1.3.0, tag `involve-v1.3.0`, the release). Started 2026-11-14 by the owner (`/goal GOAL.md`). This document is the authority for Involve. v1.3
 is done (tag `involve-v1.2.1` = ab28c695; its GOAL.md, with every ruling
 and record, is `GOAL-v1.3.md`); v1.2 is tag `involve-v1.2.0` = 23057d8d
 (`GOAL-v1.2.md`); v1.1 tag `involve-v1.1.0`, v1 tag `involve-v1.0.0`.
@@ -122,7 +122,7 @@ rung, three attempts, ntfy to the owner, the gate v1.3's
 | **S.1** | Item 2, the clock as a count of steps; item 3, the zero-length event | **Passed 2026-11-15** (the record's "S.1 built", the ruling after it, and "S.1 verified"), built 6bc58e3e: `steps_to` counts a frame's steps, every frame time `f / output_rate` to the bit (the verifier's 1e6-step probes at ten rates against an independent re-implementation, every step time identical); the three long runs whole, 0 halved; `route_run_out` on a true run-out with its viewer words and mark; 156 golden files regenerated under rule 1 (t by at most 4.4e-12 s; stick-slip's 0.0136 rad mid-run shown to be that case's sensitivity to a 1e-13 s shift), the physics proofs green; three checks corrected under rule 5, each accepted by the verifier (Python itself confirming the motor one); verified at fa96e4e5: pass with one moderate fault (a run-out at a failed step attributed by a length that includes a wrap's arc, so a damped tail at a wrap is missed) and four small, all to S.2's first item; gate 1,981 s at 6bc58e3e (the verifier's 1,870 s), 370 Rust tests, 408 vitest, 179 e2e |
 | **S.2** | Item 1, the damped catch | **Passed 2026-11-15** (the record's "S.2 built" and "S.2 verified"), built 1c5b53bd: the cause the damping rate's jump at zero strain where a node balances a taut segment against a slack one (no root; halving widens it), the fix the rate from the cord's own stretch `(e - max(e_prev, 0))/h` and a node held only where both tensions are zero with a segment geometrically slack; every sweep runs whole (64 + 16 run-outs of 80, 32 of 32 drops, 420 of 420 counterweights, 216, 32, 16 + 16; none at the floor), a catch calibration against Kelvin-Voigt (peak within 0.1 %, the ringing's ratio 0.2009 against 0.2), 11 golden files moved by at most 7e-9 N, `T1/faults`' scene changed under rule 4 (its events byte-identical), the two floor calibrations changed under rule 5; S.1's five faults closed first; verified at 05431e38 by the verifier's own two-unknown model of the catch and four node scenes, every sweep re-run to the count: pass with one moderate fault (a damped catch with node friction on a stiff cord at a 1e-5 step, 39 of 203 stress cords; to S.3 first) and three small; gate 1,829 s (the verifier's 1,792 s), 376 Rust tests, 408 vitest, 179 e2e |
 | **S.3** | Items 4, 5, 6 | **Passed 2026-11-15** (the record's "S.3 built" and "S.3 verified"), built 86eaddc3: S.2's fine-step stop traced to the floor acceptance consulted only at the last halving (each halving coarsening a damped cord's resolution), a stalled step now accepted at the float floor at any depth where a taut cord has `beta >= h`, judged at its least-residual iterate, the hold rule's last trap closed (`fixed_span`); all 300 stress cords run at 1e-5; `check` refuses a mesh-derived mass with `run`'s words; a slide's friction naming a hinge refused by name; the motor current and stall monitors built to the Python reference's definitions with `motor_current` in the trajectory; the `ds` comment true; no golden byte moved; verified at 3f3aea12 (the acceptance forced on every step of every example at a 1e-13 tolerance, 25,759 accepted steps on the counterweight, every run within 1e-8 N of its converged twin; the monitors fed Rust's frames through the Python reference's own code, zero difference): pass with one moderate fault (`motor_current` from a no-back's hold, to S.4 first) and five small; gate 1,792 s (the verifier's 1,800 s), 380 Rust tests, 411 vitest, 179 e2e |
-| **S.4** | The closing check: the gate, the trial's three mechanisms rebuilt from the docs by a stranger, version 1.3.0, the tag, the release twice | As v1.3's D.5 and D.6 |
+| **S.4** | The closing check: the gate, the trial's three mechanisms rebuilt from the docs by a stranger, version 1.3.0, the tag, the release twice | **Passed 2026-11-15** (the record's "S.3 verified" and "S.4" entries): S.3's verifier's six faults closed first (the motor current from the motor's own torque, never a no-back's hold; the positions' reach pinned by an integration test; the wordings), the v1.4 CHANGELOG, the docs swept, version 1.3.0 (75323f87, the shipped examples packed by it, the pages regenerated); its gate 1,798 s and 83 s with every step rc 0 (382 Rust tests, 411 vitest, 179 e2e, the examples, the webview runs; goldens and the 150 responses unchanged); a stranger on the 1.3.0 release built the trial's three mechanisms right the first time (the counterweight through its catch with damping on, every number to the digit, no refusal), two small docs faults (a bound's reason text, fixed; the node energy term reading slightly negative, noted); the tag `involve-v1.3.0`, the release built twice from it byte-identical, the golden test green on the asset (the last entry) |
 
 ## Stop conditions
 
@@ -1199,4 +1199,54 @@ the test (with the acceptance off both scenes stop at t = 0). Faults:
    turning. Wordings.
 6. Editorial: "halving doubles the resolution" is a factor of
    (1 + 2 beta/h)/(1 + beta/h), 1.5 at `beta = h`.
+
+### 2026-11-15 - S.4: the closing check; v1.4 done, version 1.3.0, tag `involve-v1.3.0`
+
+S.4's first half (Opus builder, commits b0ca8eac to 75323f87): S.3's
+verifier's six faults closed, each with its test: the motor's current
+from its own applied torque, kept by the solver each step, never from a
+no-back's hold (the L5 cycle with a current line: no event, 0 A over
+its 318 held frames; a test with a no-back holding an arm); the
+positions' reach pinned by an integration test on a stress cord that
+stops without it (a hidden hook `INVOLVE_TEST_NO_POSITIONS_REACH`, on
+the CLI page's table as every hook is); the node page's relaxation at
+the tolerance's pace; the current-chatter statement scoped to a torque
+limit; the `NotPorted` error kind removed (the refusal a scene error
+worded by what the mass is for; a fixed body on the world with a
+density now accepted, its density ignored, a behaviour change no
+golden run meets, recorded here); the halving factor. Then the
+CHANGELOG's 1.3.0 section (six corrected checks listed, S.2's two
+floor calibrations among them), the docs swept against S.1-S.3's
+record, and version 1.3.0 with the examples packed by it and the pages
+regenerated; the full tier once on the bump, the goldens held.
+
+The main session's half: the gate on 75323f87, every step rc 0 (part A
+1,798 s: the full tier 382 tests, budgets, vitest 411, e2e 179 in 22
+min; part B 83 s); a release from HEAD; a stranger (Opus;
+`out/next/S.4/trial3/brief.md`, report `trial3/report.md`, its
+transcript reading nothing but the trial folder) on that release's
+docs tarball and static binary built the three mechanisms right the
+first time: the counterweight landing and settling through its
+slack-and-catch with damping on (14.715 N and 4.905 N to 1e-6, the
+bracket's least gap 8.53 mm against 8.57 by hand, the landing to the
+frame), the capstan held at `slide` 0 and slipping at the docs'
+corrected accelerations to 1e-5, the arm's angles and torques to 1e-8;
+no refusal. Its findings: a bound's reason text in the scene crate
+naming "the default 1 ms step" where the default is 0.1 ms (fixed,
+the pages regenerated, the fast tier green); the energy balance's
+`node` term reading -2.7e-6 J on a catch with mu 0 (the node's slide
+resolved at the tolerance over the drag; negligible, noted here for
+the next goal, with the two rounding differences it saw: 26 against
+25.8 degrees). The status line says done; the ladder's four rows are
+passed. The tag is set on the commit that carries this entry; the
+release built from it is the next entry.
+
+For the next goal, left standing: the heavily damped catch's
+under-resolution at the default step (a contact-time event step would
+recover most of it: the owner's option); the node's slide resolution
+at zero tension; `run_out_pass` as a share of the span; the
+`reference/V` faults scene's old fold end; the negative node energy
+term; the chaotic sensitivity of the stick-slip sweeps to a 1e-13 s
+shift (a property of the mechanism, recorded so a future golden move
+there is read rightly).
 
