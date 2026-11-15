@@ -205,9 +205,11 @@ e' is the rate of the cord's own stretch: of e over the step where the
 segment was taut at the step's start, and from zero where it was slack
 (a slack segment's e is below zero, its route shorter than its cord,
 which is not a stretch of the cord). So a segment coming taut starts
-from zero tension and its damping takes hold over the step it comes
-taut in, where the law in continuous time jumps at once to `EA` x
-`damping` x e'.
+from zero tension, and where the law in continuous time jumps at once
+to `EA` x `damping` x e', the step is split at that instant: a step in
+which a damped segment comes taut from slack ends where its length
+reaches its rest length, and the rest of the step is taken from there,
+the damper pulling from the first step after the contact ("The step").
 
 The threshold is the rest length: a segment carries tension exactly when
 it is longer than its rest length. `damping` is a time in seconds; a
@@ -225,27 +227,31 @@ damped cord over a frictionless via is the Kelvin-Voigt cord's catch, one
 cord of the whole rest length: `m x'' = m g - k x - c x'` (k = `EA` /
 L0, c = `EA` `damping` / L0), its ringing decaying at its damping ratio,
 c / (2 sqrt(k m)). How near the run's peak tension is to that law's, at
-the default step, on sixty weights hung end to end (GOAL.md v1.4's
-record, rung S.2 and its verifier's model of the step): within about a percent up to a
-ratio of 0.8 (a stiff, lightly damped cord up to two percent high, the
-step's own error; the calibration's catch at a ratio of 0.2, 1.1 % low);
-two to five percent low from 0.8 to 1.5; and lower where the damping is heavy against
-the load, by how many steps m / c is (the time the damper takes to stop
-the load): 9 to 29 % low where m / c is three to fourteen steps, under half the
-law's where it is a step or less. The step ramps the damper's pull in
-over the step the cord comes taut in, where the law jumps to c times
-the speed it came taut at; a shorter `tendons.settings.step`, m / c
-some fifteen steps or more, resolves it. Whether the damped peak is above
-or below the undamped one, which the energy argument gives (m g +
-sqrt((m g)^2 + 2 m g k s) for a fall of s), is not the ratio's alone:
-on those hangs it was below up to a ratio of about 0.6 and above from
-0.8, the damper's own pull as the cord comes taut being the larger. A
-step taken at the very instant the cord comes taut (an event step, not
-in this engine; the owner's option) would recover most of the heavy
-damping's loss: 0.68 of the law's peak at a ratio of ten against 0.28,
-0.99 at 0.84 against 0.95. A damped catch that stops the run now stops
-for a reason of its own, named: an end drawn up to its node runs out
-("A segment that runs out").
+the default step, on sixty weights hung end to end (GOAL.md v1.5's
+record, rung P.1, against S.2's verifier's model of the step): within
+about two percent up to a ratio of 0.8 (a stiff, lightly damped cord up
+to two percent high, the step's own error; the calibration's catch at a
+ratio of 0.2, 1.1 % low); one to two and a half percent low from 0.8 to
+1.5; and lower where the damping is heavy against the load, by how many
+steps m / c is (the time the damper takes to stop the load): three to thirteen percent
+low where m / c is four to fourteen steps, 21 % at three and a half,
+and a third or so low where it is a step or less (0.66 to 0.81 of the
+law's peak; 0.68 at a ratio of ten). The step splits at the instant the
+cord comes taut, so the damper's jump to c times the speed it came taut
+at is where the law puts it; what is left is backward Euler's own, a
+damper over a step that is long against m / c, and a shorter
+`tendons.settings.step`, m / c some fifteen steps or more, resolves it.
+Before 1.3.1 the step ramped the damper's pull in over the step the cord
+came taut in, and the heavy catches came out lower: 9 to 29 % low where
+m / c was three to fourteen steps, under half the law's where it was a
+step or less (0.28 at a ratio of ten), 0.95 at 0.84 where the split
+gives 0.99. Whether the damped peak is above or below the undamped one,
+which the energy argument gives (m g + sqrt((m g)^2 + 2 m g k s) for a
+fall of s), is not the ratio's alone: on those hangs it was below up to
+a ratio of about 0.6 and above from 0.8, the damper's own pull as the
+cord comes taut being the larger. A damped catch that stops the run now
+stops for a reason of its own, named: an end drawn up to its node runs
+out ("A segment that runs out").
 
 Before 1.3.0 the damping's rate was read from the slack
 segment's e as well, so a segment just taut carried `EA` x `damping` x
@@ -277,6 +283,7 @@ on: the model does not break the cord.
 Proved by: `hang_static_stretch`, `docs/examples/1-hang/claims.json`
 (the stretch at rest, the damping's overshoot),
 `a_weight_dropped_on_a_damped_cord_over_a_via_is_caught`,
+`a_heavily_damped_catch_is_split_at_its_contact`,
 `a_damped_cord_coming_taut_one_segment_first_runs`,
 `docs/examples/2-incline/claims.json` (its slack variants),
 `docs/examples/5-drum/claims.json` (a cord laid at a pretension, slack
@@ -777,6 +784,30 @@ every equation balances there, by Newton's method.
   float64's resolution (within 4 times one double's reach of every
   quantity it depends on)", and the run's line on stdout adds "N at
   float64's floor".
+- A step in which a segment of a damped cord comes taut from slack (its
+  length below its rest length at the step's start and above it at the
+  end) is split at that instant: its first part ends where the
+  segment's length reaches its rest length, and the rest of the step is
+  taken from there, so the damper pulls `EA` x `damping` x e' from the
+  first step after the contact, where the law jumps (see "Cords"). The
+  instant is located by solving the first part again: first at the
+  instant the segment's strain, at its rate at the step's start, reaches
+  zero, then on the bracket the solves leave, at most
+  `solver.split_iters` (8) solves, until the strain there over its rate
+  is within `solver.split_tol` (1e-6) of the step (on sixty hangs, two
+  to five solves). No part is shorter than `solver.split_least`
+  (0.00390625) of the step, the halving's floor: a crossing nearer
+  either end is taken as at that end. A step is split at most
+  `solver.splits_per_segment` (1) times for each segment; where several
+  come taut in one step it splits at the earliest and the rest of the
+  step may split again for another. Each part is a step of its own as
+  far as converging goes (a part that fails is halved as any step is),
+  but the clock does not count it: the two parts are one step of the
+  count, the frame's time unchanged. An undamped cord's tension is zero
+  where it comes taut and grows with its stretch, so its step is not
+  split. summary.md says "N steps split at the instant a damped segment
+  came taut (each counted once above)", and the run's line on stdout
+  adds "N split".
 - When the Jacobian is singular (a pivot under `solver.singular_pivot`
   (1e-13) times the largest), the step takes the least-norm direction: a
   seated stop and a stuck friction on one joint share their load where
@@ -829,6 +860,8 @@ Proved by: `the_step_defaults_are_the_solvers`,
 `the_floor_line_says_what_the_check_proves`,
 `exit_1_a_run_that_stopped`,
 `a_damped_cord_coming_taut_one_segment_first_runs`,
+`a_heavily_damped_catch_is_split_at_its_contact`,
+`the_split_line_is_said_only_when_a_step_was_split`,
 `a_stiff_damped_cord_at_a_fine_step_runs`,
 `fixed_reach_is_one_double_of_the_cords_ends`,
 `a_cords_run_depends_on_the_positions_reach`,
@@ -1159,6 +1192,10 @@ fails when a value is not the binary's.
 | `solver.run_out_steps` | 10 | steps | a failed step this near a span's or rest length's zero is a run-out |
 | `solver.run_out_pass` | 0.05 |  | a span turned round under this share of its longest: run out |
 | `solver.step_absorb` | 0.01 |  | a leftover under this share of the step joins the last step |
+| `solver.split_least` | 0.00390625 |  | a split's shortest part, a share of the step |
+| `solver.splits_per_segment` | 1 |  | a step's splits for one segment, most |
+| `solver.split_iters` | 8 |  | the solves spent locating a split's instant, most |
+| `solver.split_tol` | 1e-6 |  | a split's instant located within this share of the step |
 | `solver.thrust_lag` | 1 | steps | a thrust bearing's pull read this many steps before |
 | `solver.inside_eps` | 1e-12 |  | a neighbour this near a circle is on it |
 | `solver.tangent_tol` | 1e-13 | m | a drum wound past its anchor by more than this is off |

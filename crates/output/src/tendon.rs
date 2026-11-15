@@ -173,6 +173,21 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
             ),
         );
     }
+    // steps split at the instant a damped segment came taut (rung P.1, GOAL.md v1.5 item 1):
+    // said only when there were any, after the floor's line, so a run with none writes the lines
+    // it always did
+    if c.splits > 0 {
+        let at = if c.at_floor > 0 { 4 } else { 3 };
+        notes.insert(
+            at,
+            format!(
+                "{} step{} split at the instant a damped segment came taut (each counted once \
+                 above)",
+                c.splits,
+                if c.splits == 1 { "" } else { "s" }
+            ),
+        );
+    }
     for ((cable, j, body), d) in route.worst {
         notes.push(format!(
             "route {cable} segment {j} in {body}: deepest {} mm",
@@ -237,5 +252,32 @@ mod tests {
         assert!(!notes[3].contains("nearer"));
         run.solver.counters.at_floor = 1;
         assert!(run_notes(&run, &route, 0.0)[3].starts_with("1 step accepted"));
+    }
+
+    /// The split's line (rung P.1): said only when a step was split, after the floor's line.
+    #[test]
+    fn the_split_line_is_said_only_when_a_step_was_split() {
+        let sc = involve_scene::Scene::parse(HANG, None).unwrap();
+        let mut run = involve_tendon::run(&sc, None, None).unwrap();
+        let worst = std::collections::BTreeMap::new();
+        let route = RouteNotes {
+            checks: 0,
+            cpu: 0.0,
+            worst: &worst,
+        };
+        let plain = run_notes(&run, &route, 0.0);
+        assert!(!plain.iter().any(|n| n.contains("split")), "{plain:?}");
+        run.solver.counters.splits = 3;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 1);
+        assert!(
+            notes[3].starts_with("3 steps split at the instant"),
+            "{notes:?}"
+        );
+        run.solver.counters.at_floor = 1;
+        run.solver.counters.splits = 1;
+        let notes = run_notes(&run, &route, 0.0);
+        assert!(notes[3].starts_with("1 step accepted"), "{notes:?}");
+        assert!(notes[4].starts_with("1 step split at"), "{notes:?}");
     }
 }

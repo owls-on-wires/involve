@@ -60,7 +60,8 @@
 
 use involve_geom::chain::Joints;
 use involve_geom::consts::{
-    FLOOR_ULPS, GAP_HOLD, HALVINGS, NODE_DRAG, RUN_OUT_PASS, RUN_OUT_STEPS, STEP_ABSORB,
+    FLOOR_ULPS, GAP_HOLD, HALVINGS, NODE_DRAG, RUN_OUT_PASS, RUN_OUT_STEPS, SPLIT_ITERS,
+    SPLIT_LEAST, SPLIT_TOL, SPLITS_PER_SEGMENT, STEP_ABSORB,
 };
 use involve_geom::num::{V3, add, dot, matmul, matvec, norm, pairwise_sum, scale, sub, transpose};
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
@@ -176,6 +177,19 @@ struct Momentum {
     l: V3,
 }
 
+/// A damped segment coming taut within a step (rung P.1,
+/// [`Solver::crossing`]): its cable and segment, the first estimate of the
+/// instant (s from the step's start), and its strain at the step's start
+/// and at the unsplit step's end.
+#[derive(Clone, Copy, Debug)]
+struct Crossing {
+    ci: usize,
+    j: usize,
+    at: f64,
+    e0: f64,
+    e1: f64,
+}
+
 /// The tendon arrays of one instant (`TendonSolver.tstate`), flat in
 /// tendon.npz's order.
 #[derive(Clone, Debug)]
@@ -232,6 +246,10 @@ pub struct Counters {
     /// sets (a taut cord's damping at least the step).  Zero on every
     /// golden run.
     pub at_floor: usize,
+    /// Steps split at the instant a damped segment came taut (rung P.1,
+    /// GOAL.md v1.5 item 1: [`Solver::step`]).  A split step's two parts are
+    /// counted once in `steps`, the clock's step they make up.
+    pub splits: usize,
 }
 
 /// The tendon mode's solver for one scene (`TendonSolver`).
@@ -1621,10 +1639,32 @@ impl Solver {
     /// at `t + h / 2` from the step's own start and the second at `t1`: no
     /// time is a running sum (rung S.1).
     ///
+    /// A step in which a damped segment comes taut from slack is split at
+    /// that instant (rung P.1, GOAL.md v1.5 item 1: `Solver::split_at`):
+    /// its first part ends where the segment's route length reaches its
+    /// cord's, at `t + x` from the step's own start, and the remainder at
+    /// `t1`, so the clock's count and the frame's time are as unsplit.
+    ///
     /// # Errors
     ///
     /// Newton fails at the smallest step the halving allows.
     pub fn step(&mut self, h: f64, t1: f64, depth: usize) -> Result<(), Error> {
+        self.step_in(h, t1, depth, &[])
+    }
+
+    /// [`Solver::step`] with the segments (cable, segment) this step has
+    /// already been split for (`done`), each split at most
+    /// `SPLITS_PER_SEGMENT` times in one step; a halved or split step's parts
+    /// carry its list.
+    fn step_in(
+        &mut self,
+        h: f64,
+        t1: f64,
+        depth: usize,
+        done: &[(usize, usize)],
+    ) -> Result<(), Error> {
+        let warm0 = self.warm.clone();
+        let floor0 = self.counters.at_floor;
         self.floor_ok = depth >= HALVINGS;
         let res = self.solve(h, t1);
         self.floor_ok = false;
@@ -1634,6 +1674,13 @@ impl Solver {
             Err(e) => return Err(e),
         };
         if let Some((ev, ctx)) = res {
+            if let Some(cross) = self.crossing(&ev, h, done) {
+                // the unsplit step is not taken: its tangent points' warm start and its count at
+                // the float floor are put back, as before it was solved
+                self.warm = warm0;
+                self.counters.at_floor = floor0;
+                return self.split_at(h, t1, depth, done, cross);
+            }
             self.commit(ev, &ctx, h);
             // a span that went through zero length in this step (rung S.1)
             if let Some(r) = self.passed_through() {
@@ -1655,9 +1702,219 @@ impl Solver {
             }
             self.counters.halvings += 1;
             let mid = self.t + h / 2.0;
-            self.step(h / 2.0, mid, depth + 1)?;
-            self.step(h / 2.0, t1, depth + 1)
+            self.step_in(h / 2.0, mid, depth + 1, done)?;
+            self.step_in(h / 2.0, t1, depth + 1, done)
         }
+    }
+
+    /// The earliest crossing in a solved step of h (rung P.1): a segment of a
+    /// damped cord (`damping > 0`) slack at the step's start (its strain
+    /// `eps_prev <= 0`) and taut at its end (`eps > 0`), not yet split for
+    /// `SPLITS_PER_SEGMENT` times in this step (`done`), whose instant lies
+    /// at least `SPLIT_LEAST` of the scene's step from both ends of the step.
+    /// The instant, first estimated: linear in the gap along its rate at the
+    /// step's start, `-eps_prev / rate`, the rate the strain's change over the
+    /// last committed step (backward Euler's step ends at the velocity the
+    /// next starts from, so that is the rate the step starts at); where there
+    /// is none (the first step) or it does not reach zero within the step,
+    /// the linear root between the step's two ends, `h eps_prev / (eps_prev -
+    /// eps)`, which falls late (the unsplit end is the ramped damper's,
+    /// already pulling).  None when there is none: the step is committed as
+    /// solved.
+    ///
+    /// Why damped cords only: an undamped cord's pull `EA eps` is continuous
+    /// where it comes taut, zero at the contact, and a step that ramps it in
+    /// over the step has the law's own pull at its end.  The Kelvin-Voigt
+    /// law's damper jumps there by `c v`, and the step ramped it in over the
+    /// part of the step after the contact (`(eps - max(eps_prev, 0)) / h`,
+    /// rung S.2): under-resolved where `m / c` is a few steps (S.2's
+    /// verifier's fault 2: 9 to 29 % low, under half where a step or less).
+    /// mk2's cords are undamped: its level 5 runs meet no split.
+    fn crossing(&self, ev: &Eval, h: f64, done: &[(usize, usize)]) -> Option<Crossing> {
+        let least = SPLIT_LEAST * self.model.h;
+        if h < 2.0 * least {
+            return None;
+        }
+        let mut best: Option<Crossing> = None;
+        for (ci, c) in self.model.cables.iter().enumerate() {
+            if c.beta <= 0.0 {
+                continue;
+            }
+            for (j, (&e0, &e1)) in self.eps_prev[ci].iter().zip(&ev.segs[ci].eps).enumerate() {
+                if !(e0 <= 0.0 && e1 > 0.0) {
+                    continue;
+                }
+                if done.iter().filter(|&&d| d == (ci, j)).count() >= SPLITS_PER_SEGMENT {
+                    continue;
+                }
+                // along the strain's rate at the step's start where the last step gives it (its
+                // strain's change over that step: backward Euler's step ends at the velocity this
+                // step starts from), else between the step's two ends
+                let rate = match self.seg_prev.get(ci) {
+                    Some((ell, l0)) if j < ell.len() && j < l0.len() && self.h_last > 0.0 => {
+                        (e0 - (ell[j] / l0[j] - 1.0)) / self.h_last
+                    }
+                    _ => 0.0,
+                };
+                let along = -e0 / rate;
+                let at = if rate > 0.0 && along < h {
+                    along
+                } else {
+                    h * e0 / (e0 - e1)
+                };
+                if at < least || h - at < least {
+                    continue;
+                }
+                if best.as_ref().is_none_or(|b| at < b.at) {
+                    best = Some(Crossing { ci, j, at, e0, e1 });
+                }
+            }
+        }
+        best
+    }
+
+    /// A step of h split at the instant `cross`'s segment comes taut (rung
+    /// P.1, GOAL.md v1.5 item 1): the instant located by [`Solver::locate`],
+    /// then the step's first part to it and the remainder to `t1`, each a
+    /// step of its own ([`Solver::step_in`]: halved if it fails, as any step
+    /// is, and the remainder split again where another segment comes taut),
+    /// with the segment in `done`.
+    ///
+    /// Why: in the remainder the segment starts at its rest length, so the
+    /// damping's rate `(eps - max(eps_prev, 0)) / h` (rung S.2) is the
+    /// contact's own, and backward Euler's damper pulls `c v1` from the first
+    /// step after the contact: the Kelvin-Voigt law's jump where it happens.
+    /// The unsplit step ramped the damper in over the part of the step after
+    /// the contact, its first-step pull about `c v` times that part's share
+    /// (S.2's verifier, `out/next/S.2/verify1/kv/be.py`).
+    fn split_at(
+        &mut self,
+        h: f64,
+        t1: f64,
+        depth: usize,
+        done: &[(usize, usize)],
+        cross: Crossing,
+    ) -> Result<(), Error> {
+        let t0 = self.t;
+        let (x, residual, solves) = self.locate(h, depth, &cross);
+        self.counters.splits += 1;
+        if crate::telemetry::on() {
+            use crate::telemetry::{Val, event};
+            let c = &self.model.cables[cross.ci];
+            event(
+                "solver.split",
+                "event",
+                &[
+                    ("t", Val::Num(t0)),
+                    ("h", Val::Num(h)),
+                    ("depth", Val::Int(depth)),
+                    ("cable", Val::Str(&c.name)),
+                    ("segment", Val::Int(cross.j)),
+                    ("first", Val::Num(cross.at)),
+                    ("at", Val::Num(x)),
+                    ("eps_start", Val::Num(cross.e0)),
+                    ("eps_unsplit", Val::Num(cross.e1)),
+                    ("residual", Val::Num(residual)),
+                    ("solves", Val::Int(solves)),
+                ],
+            );
+        }
+        let mut done = done.to_vec();
+        done.push((cross.ci, cross.j));
+        self.step_in(x, t0 + x, depth, &done)?;
+        self.step_in(h - x, t1, depth, &done)?;
+        // the two parts are one step of the clock's count (the brief's "a split adds no step"):
+        // counted once in `steps`, and in `splits`; a part halved adds its halving's step as any
+        // halved step does
+        self.counters.steps = self.counters.steps.saturating_sub(1);
+        Ok(())
+    }
+
+    /// The instant within a step of h (from its start) at which `cross`'s
+    /// segment comes taut, its strain's root (rung P.1): first at
+    /// [`Solver::crossing`]'s estimate (`cross.at`), then, while the strain at
+    /// the first part's end over its rate across the bracket is more than
+    /// `SPLIT_TOL` of the step, the secant through the two latest points on
+    /// the slack side where it falls within the bracket, else regula falsi
+    /// with Illinois' halving on the bracket, `SPLIT_ITERS` solves at most.  Each is a solve of the first
+    /// part from the step's start (the warm start and the float floor's
+    /// count put back after it: nothing is committed).  Returns the instant,
+    /// the strain there (NaN where the last solve failed: the first part is
+    /// then halved as any step is) and the solves spent.  The instant stays
+    /// `SPLIT_LEAST` of the scene's step from both ends.
+    ///
+    /// The strain at a first part's end is a smooth function of its length
+    /// while the segment stays slack (the bodies' own motion: backward
+    /// Euler's free step is quadratic in its length), and bends past the root
+    /// where the ramped damper pulls, so the slack side's points extrapolate
+    /// well and the taut side's do not.  On S.2's sixty hangs the instant was
+    /// located in two to five solves (P.1's record).
+    fn locate(&mut self, h: f64, depth: usize, cross: &Crossing) -> (f64, f64, usize) {
+        let least = SPLIT_LEAST * self.model.h;
+        let (ci, j) = (cross.ci, cross.j);
+        let warm0 = self.warm.clone();
+        let floor0 = self.counters.at_floor;
+        let (mut lo, mut glo, mut hi, mut ghi) = (0.0, cross.e0, h, cross.e1);
+        let mut side = 0i8;
+        // the two latest points on the slack side, (instant, strain)
+        let mut slack = ((0.0, cross.e0), (0.0, cross.e0));
+        let mut x = cross.at;
+        let mut g = f64::NAN;
+        let mut solves = 0;
+        while solves < SPLIT_ITERS {
+            solves += 1;
+            self.floor_ok = depth >= HALVINGS;
+            let res = self.solve(x, self.t + x);
+            self.floor_ok = false;
+            self.warm.clone_from(&warm0);
+            self.counters.at_floor = floor0;
+            let Ok(Some((ev, _))) = res else {
+                g = f64::NAN;
+                break;
+            };
+            g = ev.segs[ci].eps[j];
+            let rate = (ghi - glo) / (hi - lo);
+            if g.abs() <= rate * SPLIT_TOL * h || solves == SPLIT_ITERS {
+                break;
+            }
+            // the bracket, the new point replacing the end of its sign; an end kept twice running
+            // has its value halved (Illinois), so the root is approached from both sides
+            if g <= 0.0 {
+                lo = x;
+                glo = g;
+                if side < 0 {
+                    ghi /= 2.0;
+                }
+                side = -1;
+            } else {
+                hi = x;
+                ghi = g;
+                if side > 0 {
+                    glo /= 2.0;
+                }
+                side = 1;
+            }
+            // two points on the slack side (the step's start among them) extrapolate along the
+            // bodies' own motion, a smooth curve; the ramped law past the root bends the other
+            // side, and regula falsi only takes over where the extrapolation leaves the bracket
+            let falsi = lo - glo * (hi - lo) / (ghi - glo);
+            if g <= 0.0 {
+                slack = (slack.1, (x, g));
+            }
+            let (older, newer) = slack;
+            let secant = older.0 - older.1 * (newer.0 - older.0) / (newer.1 - older.1);
+            let next = if newer.0 > 0.0 && secant > lo && secant < hi {
+                secant
+            } else {
+                falsi
+            }
+            .clamp(least, h - least);
+            if hi - lo <= SPLIT_TOL * h || next.to_bits() == x.to_bits() {
+                break;
+            }
+            x = next;
+        }
+        (x, g, solves)
     }
 
     /// The step's results made the state (`_commit`): the energy accounts

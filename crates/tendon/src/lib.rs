@@ -60,6 +60,7 @@ pub mod model;
 pub mod openblas;
 pub mod run;
 pub mod solver;
+pub mod telemetry;
 pub mod traj;
 
 pub use model::Model;

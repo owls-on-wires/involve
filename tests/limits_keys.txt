@@ -229,3 +229,7 @@ start.guide_tolerance_deflections
 solver.run_out_steps
 solver.run_out_pass
 solver.step_absorb
+solver.split_least
+solver.splits_per_segment
+solver.split_iters
+solver.split_tol

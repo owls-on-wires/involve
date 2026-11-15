@@ -129,6 +129,10 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `run_out_steps` | 10.0 | steps | a step failing at the smallest step is a segment's run-out (`route_run_out`) when a span or a rest length, shrinking at its last rate, would reach zero within this many steps |
 | `run_out_pass` | 0.05 |  | a span pointing against its direction at its longest while shorter than this share of that length is a segment's run-out (`route_run_out`): its end passed its node beside it |
 | `step_absorb` | 0.01 |  | a frame interval's leftover under this share of the step is its last step's, not a step of its own |
+| `split_least` | 0.00390625 |  | a step is split where a damped segment comes taut within it, its parts no shorter than this share of the step (the halving's floor, 1 / 2^halvings): a crossing nearer either end is taken as at that end |
+| `splits_per_segment` | 1 |  | the most times one step is split for one segment coming taut (a step where several come taut splits at the earliest, and its remainder may split again for another) |
+| `split_iters` | 8 |  | the most solves of a split step's first part spent locating the instant its segment comes taut |
+| `split_tol` | 1e-06 |  | a split's instant is located when the segment's strain there, over its rate, is within this share of the step |
 
 ## start
 

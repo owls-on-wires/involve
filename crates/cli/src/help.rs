@@ -69,6 +69,8 @@ exit status:
 environment:
   INVOLVE_UI_PORT     serve's port when --port is not given (default 8790)
   INVOLVE_NO_BROWSER  set: view prints the address and opens no browser
+  INVOLVE_TELEMETRY   a file: run appends the solver's telemetry to it, one
+                      JSON object a line (docs/cli.md, its Environment)
 
 The documentation is the folder docs/ (start with docs/README.md); the
 release ships it as involve-",

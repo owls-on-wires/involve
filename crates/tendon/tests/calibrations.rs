@@ -184,38 +184,50 @@ const PY_MOTOR: [PyAnswer; 3] = [
     // node holds where both tensions are zero and a segment is slack; out/next/S.2/cal/motor/),
     // with the knot at 0.2099999999 s as S.1 held it, gives q 0.7831003894525314 and Newton 5457
     // (13907 for -1): these to 4.2e-10.
+    //
+    // Moved at rung P.1 (GOAL.md v1.5, item 1): the cord comes taut again at 0.0305 s within a
+    // step, and the step is now split at that instant (2.2037417806611847e-5 s into it), so the
+    // damper pulls c v from the contact (S.2's values, q 0.7831003890280099, tension
+    // 2.9650580359676937, drive -0.017790348944569212, q at 0.1 s 1.4752616885650371, Newton 5457,
+    // were the ramped catch's).  The Python engine with S.2's two changes and the same split
+    // ported to it (out/next/P.1/cal/motor/py_p1/: the instant located to the same double in the
+    // same 4 solves) gives q 0.7831012816741751 and Newton 5470 (13920 for -1): these to 4.2e-10,
+    // the knot's difference as before.
     PyAnswer {
         noback: "true",
-        newton: 5457,
-        q: [0.7831003890280099, 0.004700306000889724],
-        tension: 2.9650580359676937,
-        friction: [0.0, 0.022058035966613244],
-        drive: -0.017790348944569212,
-        q_hold: 1.4752616885650371,
+        newton: 5470,
+        q: [0.7831012812496794, 0.004700311353185132],
+        tension: 2.9650580218092415,
+        friction: [0.0, 0.02205802180488709],
+        drive: -0.017790348859617562,
+        q_hold: 1.4752626291446174,
     },
     // one-way +1: the mass's weight turns the drum on, the way it lets it (moved at rung S.2 as
     // the two-way's above, from q 2.489951886933206; the patched Python engine's q
-    // 2.4899607518738986, Newton 6094: these to 9e-13)
+    // 2.4899607518738986, Newton 6094: these to 9.1e-10, written 9e-13 until rung S.3 corrected
+    // the record; and moved at rung P.1 as the two-way's,
+    // from q 2.489960750959804, Newton 6094; the Python engine with the split ported gives q
+    // 2.4899613413759614, Newton 6107: these to 9.2e-10)
     PyAnswer {
         noback: "1",
-        newton: 6094,
-        q: [2.489960750959804, 0.014935901966680577],
-        tension: 2.8960740967146608,
+        newton: 6107,
+        q: [2.4899613404618846, 0.014935905503608852],
+        tension: 2.896074096719295,
         friction: [-0.002899466666666667, -0.05],
-        drive: -0.014480473350905762,
-        q_hold: 2.1390104535446883,
+        drive: -0.014480473350825793,
+        q_hold: 2.1390110412964605,
     },
     // one-way -1: solved free, turned the other way, solved again held - the two-way's answer
     // (corrected at rung S.1 as the two-way's above; Python's Newton count was 13899, 13907 with
-    // rung S.2's law)
+    // rung S.2's law, 13920 with rung P.1's split)
     PyAnswer {
         noback: "-1",
-        newton: 13907,
-        q: [0.7831003890280099, 0.004700306000889724],
-        tension: 2.9650580359676937,
-        friction: [0.0, 0.022058035966613244],
-        drive: -0.017790348944569212,
-        q_hold: 1.4752616885650371,
+        newton: 13920,
+        q: [0.7831012812496794, 0.004700311353185132],
+        tension: 2.9650580218092415,
+        friction: [0.0, 0.02205802180488709],
+        drive: -0.017790348859617562,
+        q_hold: 1.4752626291446174,
     },
 ];
 
@@ -1158,5 +1170,133 @@ fn a_weight_dropped_on_a_damped_cord_over_a_via_is_caught() {
         "undamped peak {undamped} N (energy {energy}); damped {peak} N (Kelvin-Voigt {kv}); \
          ringing's damping ratio {measured} (Kelvin-Voigt's {kv_zeta}); settled {} N",
         last.tension[1]
+    );
+}
+
+/// A weight `m` hanging `l` under a fixed hook on a cord laid `slack` longer than that (EA, its
+/// `damping`), at the default step: it falls the slack and the cord catches it end to end.
+fn hang_drop(m: f64, l: f64, ea: f64, damping: f64, slack: f64) -> String {
+    format!(
+        r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Hook", "kind": "fixed"}},
+  {{"name": "Weight", "kind": "slide", "position": [0, 0, -{l}], "axis": [0, 0, -1], "mass": {m}}}],
+ "scenario": {{"duration": 0.1, "output_rate": 10000}}, "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": [{{"name": "cord", "EA": {ea}, "diameter": 0.001, "damping": {damping}, "slack": {slack},
+  "nodes": [{{"type": "end", "body": "Hook", "point": [0, 0, 0]}},
+            {{"type": "end", "body": "Weight", "point": [0, 0, 0]}}]}}]}}}}"#
+    )
+}
+
+/// S.2's verifier's one-degree-of-freedom model of the split catch (`out/next/S.2/verify1/kv/
+/// be.py`, its law 'split'), the oracle rung P.1 was built to: a mass `m` falling its slack `s`
+/// onto a cord of stiffness `k` and damping `c` (N s/m) of rest length `l0`, backward Euler at
+/// `h`, the step in which it reaches the cord split at the contact (free fall to `x = 0` by the
+/// step's own quadratic, then the rest of the step with the damper's rate from zero): the first
+/// catch's peak tension.  Each step's implicit equation is solved by bisection on the end
+/// velocity, which the tension's monotone law allows.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the quantities of the model it ports, named as it writes them"
+)]
+fn split_catch_peak(m: f64, k: f64, c: f64, l0: f64, s: f64, h: f64) -> f64 {
+    let g = 9.81;
+    let beta = c / k;
+    let (mut x, mut v, mut peak, mut caught) = (-s, 0.0f64, 0.0f64, false);
+    let mut t = 0.0;
+    while t < 0.3 {
+        let (mut xp, mut vp, mut hh, mut from_contact) = (x, v, h, false);
+        if xp < 0.0 && xp + h * (vp + h * g) > 0.0 {
+            // backward Euler's free fall to x = 0: g hh^2 + vp hh + xp = 0
+            let h1 = (-vp + (vp * vp - 4.0 * g * xp).sqrt()) / (2.0 * g);
+            vp += h1 * g;
+            xp = 0.0;
+            hh = h - h1;
+            from_contact = true;
+        }
+        let pull = |x1: f64| {
+            let e = x1 / l0;
+            let ep = if from_contact { 0.0 } else { xp / l0 };
+            let raw = e + beta * (e - ep.max(0.0)) / hh;
+            if e > 0.0 && raw > 0.0 {
+                l0 * k * raw
+            } else {
+                0.0
+            }
+        };
+        let (mut lo, mut hi) = (vp - 1e3, vp + 1e3);
+        for _ in 0..200 {
+            let v1 = 0.5 * (lo + hi);
+            if m * (v1 - vp) / hh - m * g + pull(xp + hh * v1) > 0.0 {
+                hi = v1;
+            } else {
+                lo = v1;
+            }
+        }
+        v = 0.5 * (lo + hi);
+        x = xp + hh * v;
+        let tension = pull(x);
+        t += h;
+        if tension > 0.0 {
+            caught = true;
+            peak = peak.max(tension);
+        }
+        if caught && (tension <= 0.0 || (v < 0.0 && tension < 0.5 * peak)) {
+            break;
+        }
+    }
+    peak
+}
+
+/// Rung P.1 (GOAL.md v1.5, item 1): a heavily damped catch at the default step, the case S.2's
+/// ramp under-resolved.  0.2 kg falls 5 mm onto 0.105 m of cord (EA 20000 N, damping 0.02 s):
+/// its damping ratio is 9.76 (`c / (2 sqrt(k m))`, k = EA / L0, c = EA damping / L0) and `m / c`,
+/// 5.25e-5 s, about half the step.  The Kelvin-Voigt law's pull jumps to `c v0` at contact, and
+/// the ODE's peak is 1193 N; the step that ramped the damper in over the part of the step after
+/// the contact reached 352 N, 0.29 of it (the 1.3.0 binary; `hr_36` of S.2's sixty hangs, ratio
+/// 10.2: 0.28).  Split at the contact, the run's peak, 836.38 N, 0.70 of the ODE's, is S.2's
+/// verifier's backward-Euler model of the split (`split_catch_peak`, which reproduced the unsplit
+/// binary's peaks on the sixty hangs to four digits) to 2e-7; held to 0.5 % of it, above 0.6 of
+/// the ODE's, the step split once and none halved.  What is left (0.30 of the ODE's peak) is
+/// backward Euler's: a damper whose `m / c` is under the step is resolved only by a shorter step.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+fn a_heavily_damped_catch_is_split_at_its_contact() {
+    let (m, g, l, ea, damping, slack): (f64, f64, f64, f64, f64, f64) =
+        (0.2, 9.81, 0.1, 20000.0, 0.02, 0.005);
+    let l0 = l + slack;
+    let (k, c) = (ea / l0, ea * damping / l0);
+    let zeta = c / (2.0 * (k * m).sqrt());
+    let h = involve_geom::consts::STEP;
+    assert!(
+        (zeta - 10.0).abs() < 0.3 && m / c < h,
+        "zeta {zeta}, m / c {}",
+        m / c
+    );
+    let sc = Scene::parse(&hang_drop(m, l, ea, damping, slack), None).unwrap();
+    let r = run(&sc, None, None).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
+    let cnt = r.solver.counters;
+    assert_eq!((cnt.splits, cnt.halvings), (1, 0), "{cnt:?}");
+    // the first catch: from the first frame with tension to the first without
+    let t: Vec<f64> = r.frames.iter().map(|f| f.tension[0]).collect();
+    let i1 = t.iter().position(|&x| x > 0.0).unwrap();
+    let i2 = t[i1..]
+        .iter()
+        .position(|&x| x <= 0.0)
+        .map_or(t.len(), |d| i1 + d);
+    let peak = t[i1..i2].iter().copied().fold(0.0, f64::max);
+    let v0 = (2.0 * g * slack).sqrt();
+    let (kv, _) = kelvin_voigt(m, g, k, c, v0);
+    let model = split_catch_peak(m, k, c, l0, slack, h);
+    assert!(
+        (peak / model - 1.0).abs() < 0.005 && peak / kv > 0.6,
+        "peak {peak} N, the split model's {model} N, Kelvin-Voigt's {kv} N"
+    );
+    println!(
+        "zeta {zeta}; peak {peak} N ({} of Kelvin-Voigt's {kv} N); the split model's {model} N",
+        peak / kv
     );
 }

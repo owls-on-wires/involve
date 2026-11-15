@@ -173,6 +173,59 @@ pub const RUN_OUT_PASS: f64 = 0.05;
 /// and twice the step).
 pub const STEP_ABSORB: f64 = 0.01;
 
+/// Relative (a share of the scene's step): the shortest part a step is split
+/// into at a damped segment coming taut (rung P.1, GOAL.md v1.5 item 1;
+/// Involve's own, not the Python's): the halving's floor, `1 / 2^HALVINGS`
+/// (1/256), derived from `HALVINGS`.  A segment whose crossing lies nearer
+/// the step's start than this is taken as taut from the start, and one
+/// nearer its end as taut at the end: the step is not split for it.  Why:
+/// a part shorter than the floor is a step the halving itself would not
+/// take, its damping stiffness `EA (1 + damping / h) / L0` hundreds of
+/// times the step's, and the jump it would place lies within that floor of
+/// where the unsplit step puts it.
+pub const SPLIT_LEAST: f64 = halving_floor();
+
+/// `1 / 2^HALVINGS`, in a const context (`powi` is not const).
+const fn halving_floor() -> f64 {
+    let mut f = 1.0;
+    let mut i = 0;
+    while i < HALVINGS {
+        f *= 0.5;
+        i += 1;
+    }
+    f
+}
+
+/// Splits: the most times one step is split for one segment coming taut
+/// (rung P.1, GOAL.md v1.5 item 1; Involve's own).  A step in which several
+/// damped segments come taut is split at the earliest, and its remainder
+/// may be split again for another, each segment at most this often, so a
+/// step has at most this many splits for each damped segment of the scene.
+/// Why: the split is there to put the damper's jump (`c v` at contact) at
+/// its instant; once a segment has been placed at its contact it is taut
+/// (or within the located instant's tolerance of it) for the rest of the
+/// step, and a second split for it would place nothing.
+pub const SPLITS_PER_SEGMENT: usize = 1;
+
+/// Solves: the most solves of a split step's first part spent locating the
+/// instant a segment comes taut (rung P.1; Involve's own).  The first is
+/// where the segment's strain, at its rate at the step's start, reaches zero
+/// (else the linear root between the step's ends); each one after is the
+/// secant through the slack side's latest two points, or regula falsi
+/// (Illinois) on the bracket the solves so far leave.  Why a bound: each is
+/// a Newton solve of the step's first part; on the sixty hangs of S.2's
+/// verifier the instant is located in 2 to 5 (`SPLIT_TOL`), and the solve
+/// that stops at this bound is taken as located.
+pub const SPLIT_ITERS: usize = 8;
+
+/// Relative (a share of the step): a split's instant is located when the
+/// segment's strain at the first part's end, over the strain's rate across
+/// the bracket, is within this of the step (rung P.1; Involve's own).  Why:
+/// the damper's pull a located instant early or late by `dt` misplaces is
+/// `c v dt / h` of its jump, a millionth of it at this value, under every
+/// tolerance the calibrations ask.
+pub const SPLIT_TOL: f64 = 1e-6;
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -183,5 +236,18 @@ mod tests {
     fn fold_margin_is_pythons_radians() {
         // math.radians(1.0) is degrees * (pi / 180): the same double
         assert_eq!(super::FOLD_MARGIN, 0.017453292519943295);
+    }
+
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "a power of two computed by halving is exact: it must equal its expectation to the bit"
+    )]
+    fn split_least_is_the_halvings_floor() {
+        assert_eq!(super::SPLIT_LEAST, 1.0 / 256.0);
+        assert_eq!(
+            super::SPLIT_LEAST,
+            0.5f64.powi(i32::try_from(super::HALVINGS).unwrap())
+        );
     }
 }

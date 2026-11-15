@@ -444,6 +444,34 @@ const SOLVER: &[Constant] = &[
         "a frame interval's leftover under this share of the step is its last step's, not a step of its own",
         "crates/geom/src/consts.rs: STEP_ABSORB",
     ),
+    c(
+        "split_least",
+        Value::Float(solver::SPLIT_LEAST),
+        "",
+        "a step is split where a damped segment comes taut within it, its parts no shorter than this share of the step (the halving's floor, 1 / 2^halvings): a crossing nearer either end is taken as at that end",
+        "crates/geom/src/consts.rs: SPLIT_LEAST",
+    ),
+    c(
+        "splits_per_segment",
+        int(solver::SPLITS_PER_SEGMENT),
+        "",
+        "the most times one step is split for one segment coming taut (a step where several come taut splits at the earliest, and its remainder may split again for another)",
+        "crates/geom/src/consts.rs: SPLITS_PER_SEGMENT",
+    ),
+    c(
+        "split_iters",
+        int(solver::SPLIT_ITERS),
+        "",
+        "the most solves of a split step's first part spent locating the instant its segment comes taut",
+        "crates/geom/src/consts.rs: SPLIT_ITERS",
+    ),
+    c(
+        "split_tol",
+        Value::Float(solver::SPLIT_TOL),
+        "",
+        "a split's instant is located when the segment's strain there, over its rate, is within this share of the step",
+        "crates/geom/src/consts.rs: SPLIT_TOL",
+    ),
 ];
 
 /// The design check's thresholds (`involve check`, `crates/design`).

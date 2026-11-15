@@ -508,7 +508,7 @@ const HIDDEN_FLAGS: [(&str, &str, i32); 1] = [(
 /// The environment variables Involve reads: (name, when, what it does).
 /// `every_environment_variable_read_is_on_the_cli_page` finds every one the
 /// crates read and fails on one missing here.
-const ENVIRONMENT: [(&str, &str, &str); 16] = [
+const ENVIRONMENT: [(&str, &str, &str); 17] = [
     (
         "INVOLVE_UI_PORT",
         "`involve serve`",
@@ -519,6 +519,15 @@ const ENVIRONMENT: [(&str, &str, &str); 16] = [
         "INVOLVE_NO_BROWSER",
         "`involve view`",
         "set (to anything): print the address and open no browser, as `--no-browser` does",
+    ),
+    (
+        "INVOLVE_TELEMETRY",
+        "`involve run` (the solver)",
+        "a file path: append the solver's telemetry to it, one JSON object a line (`t`, `name`, \
+         `kind`, `value`): each step split at the instant a damped segment came taut \
+         (`solver.split`: the step's start and length, the cable and segment, the instant \
+         located, the strain's residual there, the solves spent); unset, nothing is written and \
+         no run's numbers change either way",
     ),
     (
         "INVOLVE_GIT_COMMIT",
@@ -1121,8 +1130,8 @@ fn cli_page() -> String {
         writeln!(p, "| {code} | {} |", cell(when.as_str().unwrap())).unwrap();
     }
     p.push_str(
-        "\n## Environment\n\nThe environment variables Involve reads. The first two are for \
-         use; the next two are read when the binary is built from source; the rest are \
+        "\n## Environment\n\nThe environment variables Involve reads. The first three are \
+         for use; the next two are read when the binary is built from source; the rest are \
          hidden hooks for Involve's own tests, which only make the binary pause, fail or \
          refuse on purpose: never set them in use.\n\n| Variable | Read by | What it does |\n\
          |---|---|---|\n",

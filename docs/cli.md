@@ -65,6 +65,8 @@ exit status:
 environment:
   INVOLVE_UI_PORT     serve's port when --port is not given (default 8790)
   INVOLVE_NO_BROWSER  set: view prints the address and opens no browser
+  INVOLVE_TELEMETRY   a file: run appends the solver's telemetry to it, one
+                      JSON object a line (docs/cli.md, its Environment)
 
 The documentation is the folder docs/ (start with docs/README.md); the
 release ships it as involve-1.3.0-docs.tar.gz.
@@ -425,12 +427,13 @@ The statuses every command exits with, each with when, as `involve limits --json
 
 ## Environment
 
-The environment variables Involve reads. The first two are for use; the next two are read when the binary is built from source; the rest are hidden hooks for Involve's own tests, which only make the binary pause, fail or refuse on purpose: never set them in use.
+The environment variables Involve reads. The first three are for use; the next two are read when the binary is built from source; the rest are hidden hooks for Involve's own tests, which only make the binary pause, fail or refuse on purpose: never set them in use.
 
 | Variable | Read by | What it does |
 |---|---|---|
 | `INVOLVE_UI_PORT` | `involve serve` | the port when `--port` is not given (default: `server.port_default` = 8790); a value that is not a port number is a command-line error (64) |
 | `INVOLVE_NO_BROWSER` | `involve view` | set (to anything): print the address and open no browser, as `--no-browser` does |
+| `INVOLVE_TELEMETRY` | `involve run` (the solver) | a file path: append the solver's telemetry to it, one JSON object a line (`t`, `name`, `kind`, `value`): each step split at the instant a damped segment came taut (`solver.split`: the step's start and length, the cable and segment, the instant located, the strain's residual there, the solves spent); unset, nothing is written and no run's numbers change either way |
 | `INVOLVE_GIT_COMMIT` | building (crates/cli/build.rs) | the commit `involve version` names; default: git's `HEAD` of the source, `-dirty` after it when a tracked file of the binary's sources differs from it, else `unknown` (tools/release.sh sets it: a release is built from `git archive`, which has no .git) |
 | `INVOLVE_APP_DIST` | building (crates/viewer/build.rs) | the web app's built folder the binary carries; default: `ui/dist` (tools/build-app.sh makes it; a release build refuses to go on without one) |
 | `INVOLVE_TEST_PAUSE_AT_STEP` | `involve run`, a test hook | `N`: hold the run after its step N until an interrupt arrives (two minutes at most) |

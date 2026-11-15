@@ -1536,12 +1536,18 @@ fn run_into(
     } else {
         String::new()
     };
+    // steps split at a damped segment coming taut (rung P.1), named only when there were any
+    let split = if c.splits > 0 {
+        format!(", {} split", c.splits)
+    } else {
+        String::new()
+    };
     // each count's noun as many as it counts (M.6, the stranger's walk 2:
     // "1 events"); summary.md's own line is an output file and keeps its
     // "event(s)"
     let _ = writeln!(
         out,
-        "{}, {}, {} ({} halved, {}, {}{floor}), {wall:.2} s -> {}",
+        "{}, {}, {} ({} halved, {}, {}{floor}{split}), {wall:.2} s -> {}",
         counted(run.traj.len(), "frame"),
         counted(mon.events.len(), "event"),
         counted(c.steps, "step"),
