@@ -370,16 +370,20 @@ fn what_a_scene_may_not_ask_for_is_refused() {
 /// root (`FLOOR_ULPS`'s reason).
 const COUNTERWEIGHT: &str = r#"{"involve_scene": 3, "bodies": [{"name": "Frame", "kind": "fixed", "material": "sheave", "position": [0.0, 0.0, 0.0], "guides": [{"kind": "cylinder", "name": "groove", "point": [0.0, 0.0, 0.42], "axis": [0.0, 1.0, 0.0], "radius": 0.03925, "z0": -0.002, "z1": 0.002}, {"kind": "face", "name": "buffer", "point": [-0.04, 0.0, 0.12], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": 0.025, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "stop_left", "point": [-0.04, 0.0, 0.3], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": -0.015, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "stop_right", "point": [-0.04, 0.0, 0.3], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": 0.015, "u1": 0.025, "v0": -0.02, "v1": 0.02}]}, {"name": "Car", "kind": "slide", "material": "default", "position": [-0.04, 0.0, 0.2], "mass": 0.6279999999999999, "axis": [0.0, 0.0, 1.0], "guides": [{"kind": "face", "name": "floor", "point": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": 0.025, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "roof_left", "point": [0.0, 0.0, 0.04], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": -0.015, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "roof_right", "point": [0.0, 0.0, 0.04], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": 0.015, "u1": 0.025, "v0": -0.02, "v1": 0.02}]}, {"name": "Counterweight", "kind": "slide", "material": "default", "position": [0.04, 0.0, 0.22], "mass": 0.47100000000000003, "axis": [0.0, 0.0, 1.0]}], "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 2.7, "output_rate": 200.0, "loads": [{"body": "Car", "force": [[0.0, 0, 0, 0], [0.7, 0, 0, 0], [0.75, 0, 0, 3.0803399999999974], [2.7, 0, 0, 3.0803399999999974]]}], "stops": [{"body_a": "Frame", "face_a": "buffer", "body_b": "Car", "face_b": "floor"}, {"body_a": "Frame", "face_a": "stop_left", "body_b": "Car", "face_b": "roof_left"}, {"body_a": "Frame", "face_a": "stop_right", "body_b": "Car", "face_b": "roof_right"}]}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "rope", "EA": 6000.0, "diameter": 0.0015, "material": "cord", "damping": 0.005, "pretension": 4.62051, "nodes": [{"type": "end", "body": "Car", "point": [0.0, 0.0, 0.04]}, {"type": "wrap", "body": "Frame", "point": [0.0, 0.0, 0.42], "axis": [0.0, 1.0, 0.0], "radius": 0.04}, {"type": "end", "body": "Counterweight", "point": [0.0, 0.0, 0.0]}]}], "joints": [], "settings": {"step": 0.0001}}, "design_check": false, "friction": [["cord", "sheave", 0.0]], "mesh_deflection": 1e-05}"#;
 
+///
+/// Since rung S.2 (GOAL.md v1.4, item 1; rule 5) it takes no step at the halving's floor, nor
+/// halves one: the floor it met was the damped catch's (the car's segment coming taut from
+/// slack carried the damping's pull at its rest length, and the node's row jumped there), which
+/// S.2 removed.  It held `at_floor >= 1`; it holds the run's end and its claims now, and
+/// `a_residual_at_float64s_floor_is_accepted_at_the_halvings_floor` the floor's acceptance.
 #[test]
 fn the_counterweight_pushed_at_0_7_s_runs_to_its_end() {
     let sc = Scene::parse(COUNTERWEIGHT, None).unwrap();
     let r = run(&sc, None, None).unwrap();
     assert!(r.error.is_none(), "{:?}", r.error);
     let c = r.solver.counters;
-    // it reached the halving's floor and was accepted there, once or more, and no more steps
-    // than the halvings below it could make (a step at the floor is 2^-HALVINGS of one)
-    assert!(c.at_floor >= 1, "{c:?}");
-    assert!(c.at_floor <= c.halvings + 1, "{c:?}");
+    // every step converged at the step (it took 17 halvings and one step at the floor before S.2)
+    assert_eq!((c.steps, c.halvings, c.at_floor), (27000, 0, 0), "{c:?}");
     // the run's claim (the example's): pushed by twice the weights' difference, the car rises
     // to the two top stops, which carry the push less that difference, half each
     let (mc, mw, g) = (0.628, 0.471, 9.81);
@@ -412,6 +416,11 @@ fn the_counterweight_pushed_at_0_7_s_runs_to_its_end() {
 /// floor), so it proved nothing of the positions' reach.  At 0.7075 s it meets the floor twice
 /// and runs to its end; without the positions' reach (a probe binary, out/next/S.1/cal/) it
 /// stops at t = 0.752397 s as M.4a's verifier's scene did.
+///
+/// Since rung S.2 (rule 5) it meets the floor nowhere either, the damped catch being what took
+/// it there (no push time from 0.69 to 0.76 s, at 0 m or 900 m, meets it: out/next/S.2/cal/
+/// floorprobe), so it holds the run's end at the scene's analytic state, with no step halved,
+/// and no longer proves the positions' reach (`GOAL.md`'s record, S.2, Open).
 #[test]
 fn the_counterweight_900_m_out_runs_to_its_end() {
     let text = COUNTERWEIGHT
@@ -437,7 +446,7 @@ fn the_counterweight_900_m_out_runs_to_its_end() {
     let r = run(&sc, None, None).unwrap();
     assert!(r.error.is_none(), "{:?}", r.error);
     let c = r.solver.counters;
-    assert!(c.at_floor >= 1, "{c:?}");
+    assert_eq!((c.steps, c.halvings, c.at_floor), (27000, 0, 0), "{c:?}");
     let (mc, mw, g) = (0.628, 0.471, 9.81);
     let push = 2.0 * (mc - mw) * g;
     let each = (push - (mc - mw) * g) / 2.0;
@@ -454,6 +463,31 @@ fn the_counterweight_900_m_out_runs_to_its_end() {
     for t in &last.tension {
         assert!((t - mw * g).abs() < 1e-6, "{t}");
     }
+}
+
+/// The halving's floor accepts a residual at float64's resolution (rung M.4a's acceptance;
+/// since rung S.2 no scene of the calibrations meets the floor of itself): the counterweight's
+/// first frame at a step of 1 ms with `newton_tol` 1e-14 N, under what the residual resolves to.
+/// No step converges at its own size, each is halved to the floor, 256 parts of 3.9e-6 s, and
+/// each part is accepted there, its residual within `FLOOR_ULPS` of one double's reach; the
+/// run ends at the frame.  With the acceptance taken out the first part stops the run.
+#[test]
+fn a_residual_at_float64s_floor_is_accepted_at_the_halvings_floor() {
+    let text = COUNTERWEIGHT
+        .replace(
+            r#""settings": {"step": 0.0001}"#,
+            r#""settings": {"step": 0.001, "newton_tol": 1e-14}"#,
+        )
+        .replace(r#""duration": 2.7"#, r#""duration": 0.005"#);
+    let sc = Scene::parse(&text, None).unwrap();
+    let r = run(&sc, None, None).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
+    let c = r.solver.counters;
+    let parts = 5 * (1 << involve_geom::consts::HALVINGS);
+    assert_eq!(c.steps, parts, "{c:?}");
+    assert_eq!(c.halvings, parts - 5, "{c:?}");
+    assert!(c.at_floor >= parts - 10 && c.at_floor <= parts, "{c:?}");
+    assert!((r.frames.last().unwrap().t - 0.005).abs() < 1e-15);
 }
 
 // -- serial joints (rung M.4b): a two-link arm ---------------------------------------------
