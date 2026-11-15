@@ -1086,9 +1086,8 @@ fn a_segment_run_out_stops_the_run_with_its_event() {
 /// attributed by the segment's straight span and its rest length, within
 /// `solver.run_out_steps` steps.  A damped tail drawn onto a wrap's post
 /// (its segment's length and rest length hold half the arc, 26 mm, and
-/// never near zero) and `docs/examples/5-drum`'s weight wound in by a
-/// damped drum past its take-off each end with `route_run_out`; before,
-/// both stopped with "the step does not converge" and no event.
+/// never near zero) ends with `route_run_out`, `step_failed` True; before,
+/// it stopped with "the step does not converge" and no event.
 #[test]
 fn a_damped_tail_drawn_onto_its_wrap_runs_out_by_its_span() {
     let onto_post = r#"{"involve_scene": 3, "friction": [["cord", "m", 0.1]],
@@ -1101,38 +1100,118 @@ fn a_damped_tail_drawn_onto_its_wrap_runs_out_by_its_span() {
   "nodes": [{"type": "end", "body": "Load", "point": [0, 0, 0]},
             {"type": "wrap", "body": "Post", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01},
             {"type": "end", "body": "Tail", "point": [0, 0, 0]}]}]}}"#;
-    let wound_in = r#"{"involve_scene": 3,
- "bodies": [{"name": "Drum", "kind": "driven", "axis": [0, 1, 0], "mass": 0.05},
-  {"name": "Weight", "kind": "slide", "position": [0.01, 0.006, -0.25], "axis": [0, 0, -1], "mass": 0.3}],
- "drives": [{"body": "Drum", "type": "angle", "angle": [[0, 0], [1.0, -30.0]]}],
- "scenario": {"duration": 1.0, "output_rate": 100}, "solver": {"mode": "tendon"},
- "tendons": {"settings": {"step": 0.0001}, "cables": [{"name": "cord", "EA": 2000, "diameter": 0.001,
-  "damping": 0.004, "pretension": 2.943,
-  "nodes": [{"type": "drum", "body": "Drum", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01,
-             "pitch": 0.002, "wound": 12.566371},
-            {"type": "end", "body": "Weight", "point": [0, 0, 0]}]}]}}"#;
-    for (name, scene, words, row) in [
+    let (code, err, out) = launch("model_runout_onto_post", onto_post);
+    assert_eq!(code, Some(1), "{err}");
+    assert!(
+        err.contains("cord c's segment 1 ran out at node 1 (the wrap on Post)"),
+        "{err}"
+    );
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    let rows: Vec<&str> = events.lines().skip(1).collect();
+    assert_eq!(rows.len(), 1, "{events}");
+    assert!(
+        rows[0].contains("route_run_out,c/Post,segment=1 node=1 span=")
+            && rows[0].ends_with("step_failed=True"),
+        "{events}"
+    );
+    // the span, under a millimetre, is what ran out; the segment's length holds the arc
+    let f = |k: &str| -> f64 {
+        let v = rows[0].split(&format!(" {k}=")).nth(1).unwrap();
+        v.split(' ').next().unwrap().parse().unwrap()
+    };
+    assert!(f("span") < 1e-3 && f("length") > 0.02, "{events}");
+}
+
+/// docs/model.md's "A segment that runs out" (rung S.2 of GOAL.md v1.4,
+/// S.1's verifier's fault 2): an end that passes its node beside it, its
+/// span turned against its direction at its longest while shorter than
+/// `solver.run_out_pass` of that length, runs out there.  A tail driven up
+/// 2 mm beside its via, and `docs/examples/5-drum`'s weight wound in past
+/// its take-off (its slide 5.8 mm off the drum's tangent), each end with
+/// `route_run_out`, its `span` the few millimetres it passed at; before,
+/// the first ran to its end and the second ran on 0.12 s to 1.3e8 N, no
+/// event.  A tail passing 20 mm beside the via swings round it and runs.
+#[test]
+fn an_end_passing_its_node_beside_it_runs_out() {
+    let beside = |off: f64| {
+        format!(
+            r#"{{"involve_scene": 3, "friction": [["cord", "smooth", 0.1]],
+ "bodies": [{{"name": "Post", "kind": "fixed", "material": "smooth"}},
+  {{"name": "Load", "kind": "slide", "position": [-0.05, 0, -0.2], "axis": [0, 0, -1], "mass": 0.2}},
+  {{"name": "Tail", "kind": "slide", "position": [{off}, 0, -0.2], "axis": [0, 0, -1], "mass": 0.1}}],
+ "drives": [{{"body": "Tail", "type": "angle", "angle": [[0, 0], [0.1, 0], [0.5, -0.4]]}}],
+ "scenario": {{"duration": 1.0, "output_rate": 100}}, "solver": {{"mode": "tendon"}},
+ "tendons": {{"settings": {{"step": 0.001}}, "cables": [{{"name": "c", "EA": 2000, "diameter": 0.001,
+  "material": "cord",
+  "nodes": [{{"type": "end", "body": "Load", "point": [0, 0, 0]}},
+            {{"type": "via", "body": "Post", "point": [0, 0, 0]}},
+            {{"type": "end", "body": "Tail", "point": [0, 0, 0]}}]}}]}}}}"#
+        )
+    };
+    let wound_in = |damping: &str| {
+        format!(
+            r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Drum", "kind": "driven", "axis": [0, 1, 0], "mass": 0.05}},
+  {{"name": "Weight", "kind": "slide", "position": [0.01, 0.006, -0.25], "axis": [0, 0, -1], "mass": 0.3}}],
+ "drives": [{{"body": "Drum", "type": "angle", "angle": [[0, 0], [1.0, -30.0]]}}],
+ "scenario": {{"duration": 1.0, "output_rate": 100}}, "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": [{{"name": "cord", "EA": 2000, "diameter": 0.001, {damping}
+  "pretension": 2.943,
+  "nodes": [{{"type": "drum", "body": "Drum", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01,
+             "pitch": 0.002, "wound": 12.566371}},
+            {{"type": "end", "body": "Weight", "point": [0, 0, 0]}}]}}]}}}}"#
+        )
+    };
+    for (name, scene, row, most) in [
         (
-            "model_runout_onto_post",
-            onto_post,
-            "cord c's segment 1 ran out at node 1 (the wrap on Post)",
+            "model_runout_beside",
+            beside(0.002),
             "route_run_out,c/Post,segment=1 node=1 span=",
+            0.003,
         ),
         (
             "model_runout_wound_in",
-            wound_in,
-            "cord cord's segment 0 ran out at node 0 (the drum on Drum)",
+            wound_in(r#""damping": 0.004,"#),
             "route_run_out,cord/Drum,segment=0 node=0 span=",
+            0.007,
+        ),
+        (
+            "model_runout_wound_in_undamped",
+            wound_in(""),
+            "route_run_out,cord/Drum,segment=0 node=0 span=",
+            0.007,
         ),
     ] {
-        let (code, err, out) = launch(name, scene);
+        let (code, err, out) = launch(name, &scene);
         assert_eq!(code, Some(1), "{name}: {err}");
-        assert!(err.contains(words), "{name}: {err}");
+        assert!(err.contains("ran out at node"), "{name}: {err}");
         let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
         let rows: Vec<&str> = events.lines().skip(1).collect();
         assert_eq!(rows.len(), 1, "{name}: {events}");
-        assert!(rows[0].contains(row), "{name}: {events}");
+        assert!(
+            rows[0].contains(row) && rows[0].ends_with("step_failed=False"),
+            "{name}: {events}"
+        );
+        let span: f64 = rows[0]
+            .split(" span=")
+            .nth(1)
+            .unwrap()
+            .split(' ')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(span < most, "{name}: {events}");
     }
+    let r = run_scene("model_runout_beside_far", &beside(0.02));
+    assert!(
+        r.events
+            .lines()
+            .skip(1)
+            .all(|l| !l.contains("route_run_out")),
+        "{}",
+        r.events
+    );
 }
 
 /// docs/model.md's "The step" (rung S.1 of GOAL.md v1.4, item 2): the

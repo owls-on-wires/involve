@@ -430,6 +430,13 @@ const SOLVER: &[Constant] = &[
         "a step failing at the smallest step is a segment's run-out (`route_run_out`) when a span or a rest length, shrinking at its last rate, would reach zero within this many steps",
         "crates/geom/src/consts.rs: RUN_OUT_STEPS",
     ),
+    c(
+        "run_out_pass",
+        Value::Float(solver::RUN_OUT_PASS),
+        "",
+        "a span pointing against its direction at its longest while shorter than this share of that length is a segment's run-out (`route_run_out`): its end passed its node beside it",
+        "crates/geom/src/consts.rs: RUN_OUT_PASS",
+    ),
 ];
 
 /// The design check's thresholds (`involve check`, `crates/design`).

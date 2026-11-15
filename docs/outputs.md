@@ -130,7 +130,9 @@ time,kind,where,value
 A `route_run_out` row's values are `segment`, `node` (where it ran
 out), `span` (the straight span's length, m), `length` and `rest` (the
 segment's, m) and `step_failed` (`True` when the step after it did not
-converge); the frames of `tendon.npz` and `trajectory.npz` end at the
+converge; `False` when the span came out reversed, of zero length, or
+turned round short beside its node), the one that ran out the one near
+zero; the frames of `tendon.npz` and `trajectory.npz` end at the
 last output frame before it (`model.md`, "Nodes"):
 
 ```

@@ -145,6 +145,21 @@ pub const FLOOR_ULPS: f64 = 4.0;
 /// metre a second and the default step that is a millimetre.
 pub const RUN_OUT_STEPS: f64 = 10.0;
 
+/// Relative: a span shorter than this share of its longest length, and
+/// pointing against its direction then, is a segment run out: its end has
+/// passed its node beside it (rung S.2, S.1's verifier's fault 2; Involve's
+/// own, not the Python's).  Why: the per-step test (a span reversed over one
+/// step) sees an end go through its node, not one that passes a few
+/// millimetres beside it, whose span turns over several steps: the
+/// verifier's tail driven up 2 mm beside its via ran to its end, and
+/// `docs/examples/5-drum`'s weight, wound in past its take-off 5.8 mm off,
+/// ran 0.12 s on with its tension climbing from 1.4e4 N to 1.3e8 N, no
+/// event either way.  The model has no contact between an end and its node,
+/// so which pass is a knot meeting its post is a choice: 0.05 takes an end
+/// that passes within a twentieth of the length it came from, and lets one
+/// swing round its node farther off, the cord pivoting there.
+pub const RUN_OUT_PASS: f64 = 0.05;
+
 #[cfg(test)]
 mod tests {
     #[test]

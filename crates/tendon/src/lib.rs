@@ -117,7 +117,10 @@ pub struct RunOut {
     pub node_type: &'static str,
     /// The node's body.
     pub body: String,
-    /// The segment's straight span's length then (m): what went to zero.
+    /// The segment's straight span's length then (m): what went to zero
+    /// where the span ran out (passed through its node, of zero length, or
+    /// turned round short beside it); at a failed step the span or the rest
+    /// length, whichever was near zero.
     pub span: f64,
     /// The segment's length then (m): the span and, beside a wrap, the
     /// half of the wrap's arc the segment holds.
@@ -125,7 +128,7 @@ pub struct RunOut {
     /// Its rest length then (m).
     pub rest: f64,
     /// Whether the step after it failed (true) or the span was found
-    /// passed through zero (false).
+    /// passed through zero or turned round beside its node (false).
     pub step_failed: bool,
 }
 

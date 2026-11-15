@@ -418,7 +418,8 @@ guide for a cord: a via is a point.
 
 A segment runs out when its span between two nodes goes to zero length:
 a tail end drawn up to its via, a tail run into its wrap's post, or an
-end driven through its via while the cord is slack. The model has no
+end driven through its via while the cord is slack; or when its end
+passes its node close beside it, its span turned round while short. The model has no
 contact between a cord's end and a node, so it has no reading of what
 comes after; the run stops there, exit 1, with a `route_run_out` event
 naming the cord, the segment and the node ("The events"), and `involve
@@ -431,7 +432,17 @@ shrinking at its rate over the last step, would reach zero within
 `solver.run_out_steps` (10) steps of `tendons.settings.step`. The span,
 not the segment's length: beside a wrap the length holds half the
 wrap's arc, so a tail drawn onto its post fails with its span under a
-millimetre and its segment's length still the arc's 26 mm. The frames written are the output frames
+millimetre and its segment's length still the arc's 26 mm. And a step
+whose span points against its direction at its longest while it is
+shorter than `solver.run_out_pass` (0.05) of that length: its end went
+past its node beside it, over several steps (a tail driven up 2 mm
+beside its via; `docs/examples/5-drum`'s weight wound in past its
+take-off, its slide 5.8 mm off the drum's tangent, which before ran on
+with its tension climbing to 1.3e8 N and no event). That share is a
+choice, not a contact: the model has no body where an end meets its
+node, so an end passing farther off runs on, its cord swinging round
+the node (20 mm beside that via, it does), and the numbers are the
+model's whether or not the real end would have caught on the node. The frames written are the output frames
 before it. The capstan of `building-scenes.md`'s third step with its
 slipping tail's slide moved under the post (x 0.205, inside its radius)
 runs its tail into the post and ends so at t = 0.4579 s, `step_failed`
@@ -919,7 +930,9 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   the straight span's length), `length` and `rest` (m, the segment's,
   which beside a wrap holds half the wrap's arc), `step_failed` (True
   when the step after it did not converge, False when its span came out
-  reversed or of zero length).
+  reversed, of zero length, or turned round short beside its node). The
+  one that ran out is the one near zero: the span, or at a failed step
+  the rest length (a drum winding a cord's rest length away).
 - `route_fold` (`cable/body`): a via that folds the cord. Values:
   `node`, then `in_deg` and `out_deg` (each span's angle from the via's
   normal) or, with no normal, `bend_deg`.
@@ -1041,6 +1054,7 @@ fails when a value is not the binary's.
 | `solver.singular_pivot` | 1e-13 |  | a pivot under this share of the largest: singular |
 | `solver.node_drag` | 1e-7 | N s/m | the drag on a node's slide rate |
 | `solver.run_out_steps` | 10 | steps | a failed step this near a span's or rest length's zero is a run-out |
+| `solver.run_out_pass` | 0.05 |  | a span turned round under this share of its longest: run out |
 | `solver.thrust_lag` | 1 | steps | a thrust bearing's pull read this many steps before |
 | `solver.inside_eps` | 1e-12 |  | a neighbour this near a circle is on it |
 | `solver.tangent_tol` | 1e-13 | m | a drum wound past its anchor by more than this is off |

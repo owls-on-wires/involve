@@ -52,7 +52,9 @@
 //! constant in `involve_geom::consts`.
 
 use involve_geom::chain::Joints;
-use involve_geom::consts::{FLOOR_ULPS, GAP_HOLD, HALVINGS, NODE_DRAG, RUN_OUT_STEPS};
+use involve_geom::consts::{
+    FLOOR_ULPS, GAP_HOLD, HALVINGS, NODE_DRAG, RUN_OUT_PASS, RUN_OUT_STEPS,
+};
 use involve_geom::num::{V3, add, dot, matmul, matvec, norm, pairwise_sum, scale, sub, transpose};
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
 use involve_scene::tendons::TendonPretension;
@@ -286,6 +288,11 @@ pub struct Solver {
     /// S.1: a span passed through zero over the last step); empty before
     /// the first step.
     prev_spans: Vec<Vec<route::Span>>,
+    /// Each cable's spans' references (rung S.2, S.1's verifier's fault 2):
+    /// a span's direction and length at its longest so far, the length
+    /// reset each time the span is longer than it; an end passing its node
+    /// turns its span against it while the span is short.
+    span_ref: Vec<Vec<(V3, f64)>>,
 }
 
 /// The steps from `t0` to `t_end` at the step `h` (rung S.1, the clock as
@@ -374,6 +381,7 @@ impl Solver {
             floor_ok: false,
             seg_prev: Vec::new(),
             prev_spans: Vec::new(),
+            span_ref: Vec::new(),
             q,
             model,
         };
@@ -392,6 +400,7 @@ impl Solver {
         sol.set_thrust(&ev);
         sol.e0 = sol.kinetic_at(&ev.joints) + ev.u;
         sol.last = ev;
+        sol.track_spans();
         Ok(sol)
     }
 
@@ -1447,6 +1456,7 @@ impl Solver {
             if let Some(r) = self.passed_through() {
                 return Err(Error::RanOut(Box::new(r)));
             }
+            self.track_spans();
             Ok(())
         } else {
             if depth >= HALVINGS {
@@ -1577,6 +1587,15 @@ impl Solver {
     /// through its node; the grazing tail of `docs/examples/3-capstan`,
     /// whose end passes the post's tangent point, keeps its direction
     /// (its tangent point moves round the post ahead of it) and is not one.
+    ///
+    /// And (rung S.2, S.1's verifier's fault 2) a span pointing against its
+    /// direction at its longest (`span_ref`) while it is shorter than
+    /// `RUN_OUT_PASS` of that length: its end went past its node, beside
+    /// it, over several steps (an end a few millimetres beside its via, the
+    /// weight of `docs/examples/5-drum` wound in past its take-off, which ran
+    /// on 0.12 s to 1.3e8 N with no event).  The model has no contact between
+    /// an end and its node, so an end passing farther off than that runs on,
+    /// its cord swinging round the node.
     fn passed_through(&self) -> Option<RunOut> {
         let md = &self.model;
         for (ci, c) in md.cables.iter().enumerate() {
@@ -1592,8 +1611,35 @@ impl Solver {
                     return Some(self.run_out(ci, c, b.j, false));
                 }
             }
+            let Some(refs) = self.span_ref.get(ci) else {
+                continue;
+            };
+            for (&(u, most), b) in refs.iter().zip(&new.spans) {
+                if b.len < RUN_OUT_PASS * most && dot(u, b.u) < 0.0 {
+                    return Some(self.run_out(ci, c, b.j, false));
+                }
+            }
         }
         None
+    }
+
+    /// Each span's reference for [`Solver::passed_through`] (rung S.2):
+    /// its direction and length now where it is longer than its reference
+    /// (or has none), else the reference kept.
+    fn track_spans(&mut self) {
+        let geo = &self.last.geo;
+        self.span_ref.resize(geo.len(), Vec::new());
+        for (refs, g) in self.span_ref.iter_mut().zip(geo) {
+            if refs.len() != g.spans.len() {
+                *refs = g.spans.iter().map(|sp| (sp.u, sp.len)).collect();
+                continue;
+            }
+            for (r, sp) in refs.iter_mut().zip(&g.spans) {
+                if sp.len >= r.1 {
+                    *r = (sp.u, sp.len);
+                }
+            }
+        }
     }
 
     /// The segment about to run out when a step has failed at the
