@@ -116,6 +116,7 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `tangent_tol` | 1e-13 | m | the tangent points' iteration has converged when none moved by more than this |
 | `tangent_max` | 200 |  | the tangent iteration's most passes |
 | `inside_eps` | 1e-12 |  | a neighbour within this fraction of a wrap's or drum's radius is taken on its circle |
+| `ref_fallback_x` | 0.9 |  | a wrap's or drum's default ref, and a guide's angles' origin without one, is x made perpendicular to the axis, or y where the axis's x part is this share of its length or more (within the arccosine of this of x) |
 | `route_clearance_radii` | 1.0 | cord radii | a span's centre line deeper than this inside a body is `route_through_body` |
 | `route_depth_radii` | 4.0 | cord radii | `route_through_body` measures a point's depth inside a body from the nearest face within this; with none that near the depth is written inf |
 | `route_reach` | 0.002 | m | a span's start is classed inside or outside by its nearest face within this |

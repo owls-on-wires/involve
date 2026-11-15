@@ -81,8 +81,9 @@ fn the_refs_fallback_angle_is_acos_of_its_share() {
     assert!(!format.contains(involve_scene::format::REF_FALLBACK_DEG));
     let model = std::fs::read_to_string(root().join("docs/model.md")).unwrap();
     let model = model.split_whitespace().collect::<Vec<_>>().join(" ");
-    let said =
-        format!("within {deg} degrees of x (its x part {REF_FALLBACK_X} of its length or more)");
+    let said = format!(
+        "within {deg} degrees of x (its x part `solver.ref_fallback_x` ({REF_FALLBACK_X}) of its length or more)"
+    );
     assert!(model.contains(&said), "docs/model.md does not say {said:?}");
 }
 

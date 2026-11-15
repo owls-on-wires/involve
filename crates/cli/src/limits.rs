@@ -354,6 +354,13 @@ const SOLVER: &[Constant] = &[
         "crates/geom/src/consts.rs: INSIDE_EPS",
     ),
     c(
+        "ref_fallback_x",
+        Value::Float(solver::REF_FALLBACK_X),
+        "",
+        "a wrap's or drum's default ref, and a guide's angles' origin without one, is x made perpendicular to the axis, or y where the axis's x part is this share of its length or more (within the arccosine of this of x)",
+        "crates/geom/src/consts.rs: REF_FALLBACK_X",
+    ),
+    c(
         "route_clearance_radii",
         Value::Float(solver::ROUTE_CLEARANCE_RADII),
         "cord radii",

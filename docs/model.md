@@ -427,7 +427,8 @@ the axis each turn (its sign the direction). Its anchor is at angle
 toward `axis` x `ref`, and at `z` along the axis from `point`. Left out,
 a drum's or a wrap's `ref` is the x of its body's frame made
 perpendicular to the axis, or the frame's y when the axis is within
-25.8 degrees of x (its x part 0.9 of its length or more). A `ref` along
+25.8 degrees of x (its x part `solver.ref_fallback_x` (0.9) of its
+length or more). A `ref` along
 the axis is refused (65) with "tendon C: a zero direction". From the
 anchor the cord runs **positively about the axis** to the take-off,
 where the free span leaves the drum on a tangent toward its neighbour.
@@ -1304,6 +1305,7 @@ fails when a value is not the binary's.
 | `solver.split_tol` | 1e-6 |  | a split's instant located within this share of the step |
 | `solver.thrust_lag` | 1 | steps | a thrust bearing's pull read this many steps before |
 | `solver.inside_eps` | 1e-12 |  | a neighbour this near a circle is on it |
+| `solver.ref_fallback_x` | 0.9 |  | an axis's x part from which its default `ref` is y |
 | `solver.tangent_tol` | 1e-13 | m | a drum wound past its anchor by more than this is off |
 | `solver.fold_margin` | 0.017453292519943295 | rad | a via folds within this of pi |
 | `solver.stop_opposed` | -0.999 |  | the most a stop's normals' dot product may be |
