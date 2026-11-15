@@ -160,6 +160,19 @@ pub const RUN_OUT_STEPS: f64 = 10.0;
 /// swing round its node farther off, the cord pivoting there.
 pub const RUN_OUT_PASS: f64 = 0.05;
 
+/// Relative: a frame interval's leftover after its whole steps, under this
+/// share of the step, is taken into the interval's last step rather than
+/// made a step of its own (rung S.2, S.1's verifier's fault 3; Involve's
+/// own, not the Python's).  Why: where the step nearly divides the frame
+/// interval (`step` 3.333333e-5 s at 100 frames a second, or the rate
+/// 99.99999 at the default step) the count of S.1 left a last step of 1e-9
+/// s at every frame, which failed beside a seated stop and was
+/// halved to 3.9e-12 s, and the counterweight stopped at 0.12 or 0.17 s.
+/// A last step at most 1 % longer than the step changes nothing the step's
+/// accuracy is judged by (the calibrations move under 0.1 % between half
+/// and twice the step).
+pub const STEP_ABSORB: f64 = 0.01;
+
 #[cfg(test)]
 mod tests {
     #[test]

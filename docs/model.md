@@ -435,14 +435,15 @@ wrap's arc, so a tail drawn onto its post fails with its span under a
 millimetre and its segment's length still the arc's 26 mm. And a step
 whose span points against its direction at its longest while it is
 shorter than `solver.run_out_pass` (0.05) of that length: its end went
-past its node beside it, over several steps (a tail driven up 2 mm
-beside its via; `docs/examples/5-drum`'s weight wound in past its
-take-off, its slide 5.8 mm off the drum's tangent, which before ran on
-with its tension climbing to 1.3e8 N and no event). That share is a
-choice, not a contact: the model has no body where an end meets its
-node, so an end passing farther off runs on, its cord swinging round
-the node (20 mm beside that via, it does), and the numbers are the
-model's whether or not the real end would have caught on the node. The frames written are the output frames
+past its node beside it, over several steps (a tail driven up two
+millimetres beside its via; `docs/examples/5-drum`'s weight wound in
+past its take-off, its slide 5.8 mm off the drum's tangent, which before
+ran on with its tension climbing to 1.3e8 N and no event; a weight
+drawn up past its via a centimetre beside it). That share is a choice,
+not a contact: the model has no body where an end meets its node, so an
+end passing farther off runs on, its cord swinging round the node (two
+centimetres beside that via, it does), and the numbers are the model's
+whether or not the real end would have caught on the node. The frames written are the output frames
 before it. The capstan of `building-scenes.md`'s third step with its
 slipping tail's slide moved under the post (x 0.205, inside its radius)
 runs its tail into the post and ends so at t = 0.4579 s, `step_failed`
@@ -689,7 +690,11 @@ every equation balances there, by Newton's method.
   frames' spacing (the default step into a hundredth of a second, a
   hundred steps a frame) every step is the step exactly, however long
   the run; where it does not, the last step before each frame is the
-  part of a step left over.
+  part of a step left over, unless that part is under
+  `solver.step_absorb` (0.01) of the step: then it is the last whole
+  step's, which is that much longer (a `step` of 3.333333e-5 s at a
+  hundred frames a second takes three hundred steps a frame, the last a
+  nanosecond longer, not one more of a nanosecond).
 - A step is accepted when every equation's residual is under
   `tendons.settings.newton_tol`, `solver.newton_tol_default` (1e-8) N
   (or N m) when left out. Newton has `tendons.settings.newton_max`
@@ -1055,6 +1060,7 @@ fails when a value is not the binary's.
 | `solver.node_drag` | 1e-7 | N s/m | the drag on a node's slide rate |
 | `solver.run_out_steps` | 10 | steps | a failed step this near a span's or rest length's zero is a run-out |
 | `solver.run_out_pass` | 0.05 |  | a span turned round under this share of its longest: run out |
+| `solver.step_absorb` | 0.01 |  | a leftover under this share of the step joins the last step |
 | `solver.thrust_lag` | 1 | steps | a thrust bearing's pull read this many steps before |
 | `solver.inside_eps` | 1e-12 |  | a neighbour this near a circle is on it |
 | `solver.tangent_tol` | 1e-13 | m | a drum wound past its anchor by more than this is off |

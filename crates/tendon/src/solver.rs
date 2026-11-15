@@ -53,7 +53,7 @@
 
 use involve_geom::chain::Joints;
 use involve_geom::consts::{
-    FLOOR_ULPS, GAP_HOLD, HALVINGS, NODE_DRAG, RUN_OUT_PASS, RUN_OUT_STEPS,
+    FLOOR_ULPS, GAP_HOLD, HALVINGS, NODE_DRAG, RUN_OUT_PASS, RUN_OUT_STEPS, STEP_ABSORB,
 };
 use involve_geom::num::{V3, add, dot, matmul, matvec, norm, pairwise_sum, scale, sub, transpose};
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
@@ -304,7 +304,10 @@ pub struct Solver {
 /// rounded once); otherwise `n = ceil(span / h)` with the last step the
 /// span less `(n - 1) h`.  So an output interval that the step divides,
 /// as every scene's default does (1e-4 s into 1 / 100 s), has no
-/// remainder step at all, however long the run.
+/// remainder step at all, however long the run.  A leftover under
+/// `STEP_ABSORB` of h past `floor(span / h)` whole steps is the last of
+/// those steps' own (rung S.2, S.1's verifier's fault 3): `floor(span /
+/// h)` steps, the last up to 1 % longer than h, not a step of 1e-9 s.
 #[must_use]
 #[expect(
     clippy::cast_possible_truncation,
@@ -324,6 +327,11 @@ pub fn steps_to(t0: f64, t_end: f64, h: f64) -> Option<(usize, f64)> {
     let whole = r.round();
     if whole >= 1.0 && (span - whole * h).abs() <= tol {
         return Some((whole as usize, h));
+    }
+    let below = r.floor();
+    if below >= 1.0 && span - below * h < STEP_ABSORB * h {
+        let last = t_end - (t0 + (below - 1.0) * h);
+        return Some((below as usize, last));
     }
     let n = r.ceil().max(1.0);
     let last = t_end - (t0 + (n - 1.0) * h);
@@ -2008,6 +2016,22 @@ mod tests {
         assert!((last - 0.5e-4).abs() < 1e-18, "{last}");
         // a step longer than the interval: one step of the interval
         assert_eq!(steps_to(0.0, 0.01, 0.02), Some((1, 0.01)));
+        // a step that nearly divides the interval (S.1's verifier's fault 3): the leftover, 1e-9
+        // s of 3.3e-5 s, is the last step's, not a step of its own
+        let (n, last) = steps_to(0.0, 0.01, 3.333333e-5).unwrap();
+        assert_eq!(n, 300);
+        assert!(
+            (last - (0.01 - 299.0 * 3.333333e-5)).abs() < 1e-18,
+            "{last}"
+        );
+        assert!(last > 3.333333e-5 && last < 1.01 * 3.333333e-5, "{last}");
+        let (n, last) = steps_to(0.0, 1.0 / 99.99999, 1e-4).unwrap();
+        assert_eq!(n, 100);
+        assert!(last > 1e-4 && last < 1.0001e-4, "{last}");
+        // ... but a leftover of 2 % of the step is a step
+        let (n, last) = steps_to(0.0, 0.01, 0.01 / 100.02).unwrap();
+        assert_eq!(n, 101);
+        assert!(last < 0.03 * 0.01 / 100.02, "{last}");
         assert_eq!(steps_to(1.0, 1.0, 1e-4), None);
         assert_eq!(steps_to(1.0, 0.5, 1e-4), None);
     }

@@ -906,8 +906,10 @@ fn a_damped_cord_coming_taut_one_segment_first_stops_the_run() {
         (slack_at..shape[0]).any(|f| t[f * w..(f + 1) * w].iter().all(|&x| x > 1.0)),
         "the thrown weight is caught again"
     );
-    // ... but with both ends on free weights both go slack, and the catch stops the run, laid
-    // at rest or at the weights' tension (the fix round after trial 1, finding B)
+    // ... with both ends on free weights the thrown one is drawn back up past its via, 10 mm
+    // beside it, laid at rest or at the weights' tension: a run-out (rung S.2, S.1's
+    // verifier's fault 2; before, the step failed there, at 0.576 s, and the fix round after
+    // trial 1 took it for the catch)
     for (name, cord) in [
         ("model_catch_thrown_free", r#""damping": 0.004,"#),
         (
@@ -919,7 +921,10 @@ fn a_damped_cord_coming_taut_one_segment_first_stops_the_run() {
             caught(free, via, cord, thrown).replace(r#""duration": 0.3"#, r#""duration": 0.6"#);
         let (code, err, _) = launch(name, &scene);
         assert_eq!(code, Some(1), "{name}: {err}");
-        assert!(err.contains(&floor(num("step_default"))), "{name}: {err}");
+        assert!(
+            err.contains("cord rope's segment 1 ran out at node 1 (the via on Post)"),
+            "{name}: {err}"
+        );
     }
 }
 
@@ -1212,6 +1217,68 @@ fn an_end_passing_its_node_beside_it_runs_out() {
         "{}",
         r.events
     );
+}
+
+/// docs/model.md's "The step" (rung S.2 of GOAL.md v1.4, S.1's verifier's
+/// fault 3): a frame interval's leftover under `solver.step_absorb` of the
+/// step is its last step's.  `docs/examples/9-counterweight` undamped with
+/// its bracket lowered, at a `step` of 3.333333e-5 s (300 steps a frame and
+/// 1e-9 s over) and at the default step with 99.99999 frames a second
+/// (100 steps and 1e-9 s over), runs a second with no step halved; before, a step of the
+/// leftover failed beside the seated stop and the run stopped at 0.12 or
+/// 0.17 s ("the step does not converge at h = 3.91e-12 s").
+#[test]
+fn a_leftover_under_a_share_of_the_step_is_the_last_steps() {
+    let ex = root().join("docs/examples/9-counterweight");
+    let base = std::fs::read_to_string(ex.join("scene.json"))
+        .unwrap()
+        .replace(
+            r#""EA": 4000, "diameter": 0.002, "damping": 0.004,"#,
+            r#""EA": 4000, "diameter": 0.002,"#,
+        )
+        .replace(
+            r#""position": [0.02, 0.01, -0.17]"#,
+            r#""position": [0.02, 0.01, -0.22]"#,
+        )
+        .replace(r#""duration": 3.0"#, r#""duration": 1.0"#);
+    for (name, scene, line) in [
+        (
+            "model_absorb_step",
+            base.replace(
+                "\"tendons\": {\n    \"cables\"",
+                "\"tendons\": {\n    \"settings\": {\"step\": 3.333333e-5},\n    \"cables\"",
+            ),
+            "mode tendon: 30000 steps of 3.33333e-05 s (0 halved)",
+        ),
+        (
+            "model_absorb_rate",
+            base.replace(r#""output_rate": 100"#, r#""output_rate": 99.99999"#),
+            "steps of 0.0001 s (0 halved)",
+        ),
+    ] {
+        assert_ne!(scene, base, "{name}: the replacement found its text");
+        let d = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
+        std::fs::create_dir_all(&d).unwrap();
+        for e in std::fs::read_dir(&ex).unwrap() {
+            let p = e.unwrap().path();
+            if p.extension().is_some_and(|x| x == "stl") {
+                std::fs::copy(&p, d.join(p.file_name().unwrap())).unwrap();
+            }
+        }
+        std::fs::write(d.join("scene.json"), &scene).unwrap();
+        let o = Command::new(BIN)
+            .arg("run")
+            .arg(d.join("scene.json"))
+            .args(["--out"])
+            .arg(d.join("out"))
+            .arg("-q")
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert_eq!(o.status.code(), Some(0), "{name}: {err}");
+        let summary = std::fs::read_to_string(d.join("out/summary.md")).unwrap();
+        assert!(summary.contains(line), "{name}: {summary}");
+    }
 }
 
 /// docs/model.md's "The step" (rung S.1 of GOAL.md v1.4, item 2): the

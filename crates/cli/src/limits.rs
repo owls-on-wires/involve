@@ -437,6 +437,13 @@ const SOLVER: &[Constant] = &[
         "a span pointing against its direction at its longest while shorter than this share of that length is a segment's run-out (`route_run_out`): its end passed its node beside it",
         "crates/geom/src/consts.rs: RUN_OUT_PASS",
     ),
+    c(
+        "step_absorb",
+        Value::Float(solver::STEP_ABSORB),
+        "",
+        "a frame interval's leftover under this share of the step is its last step's, not a step of its own",
+        "crates/geom/src/consts.rs: STEP_ABSORB",
+    ),
 ];
 
 /// The design check's thresholds (`involve check`, `crates/design`).

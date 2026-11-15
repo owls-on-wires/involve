@@ -128,6 +128,7 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `node_drag` | 1e-07 | N s/m | the viscous drag on every node's slide rate |
 | `run_out_steps` | 10.0 | steps | a step failing at the smallest step is a segment's run-out (`route_run_out`) when a span or a rest length, shrinking at its last rate, would reach zero within this many steps |
 | `run_out_pass` | 0.05 |  | a span pointing against its direction at its longest while shorter than this share of that length is a segment's run-out (`route_run_out`): its end passed its node beside it |
+| `step_absorb` | 0.01 |  | a frame interval's leftover under this share of the step is its last step's, not a step of its own |
 
 ## start
 
