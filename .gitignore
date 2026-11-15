@@ -40,3 +40,6 @@ docker-compose.yaml
 # are in history (last all together at 2a13c2fe).
 GOAL.md
 NEXT-GOAL.md
+# The agentic pipeline's working folder (agents/PIPELINE.md and what grows
+# beside it), the owner's, never committed (owner, 2026-11-15).
+agents/
