@@ -86,6 +86,11 @@ Plain `cargo test --all` is the fast tier (seconds; the reference tests
 print SKIPPED). `--features reference` is the full tier, the golden
 digests included (`crates/involve/tests/golden.rs`): no output byte may
 move unless the change is a design decision with its record in GOAL.md.
+When one does, read a move on the stick-slip sweeps (`L5/sweep_mu*`) as
+the mechanism's: v1.4's rung S.1 shifted their step ends by 1e-13 s and
+they moved 0.0136 rad mid-run against the 4.6e-3 rad a linear response
+gives, back within 1.4e-4 rad by the last frame, so the motion there is
+chaotic and a large mid-run move is not by itself a solver change.
 The budgets (`tests/budgets.toml`) fail a change that makes a run 5 %
 more instructions or the viewer's first frame
 slower than 0.2 s; a baseline moves only with a record in GOAL.md.

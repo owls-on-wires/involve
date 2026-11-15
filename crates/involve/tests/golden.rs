@@ -25,6 +25,13 @@
 //! the release binary: `INVOLVE_GOLDEN_BIN=target/release/involve`); a
 //! change to the file is a design decision with its record (GOAL.md, "The
 //! golden set"), never a side effect.
+//!
+//! Reading a move (rung P.3, GOAL.md v1.5 item 6): level 5's stick-slip
+//! sweeps (`L5/sweep_mu*`) are chaotic to their step's rounding: v1.4's
+//! rung S.1 shifted their step ends by 1e-13 s and they moved 0.0136 rad
+//! mid-run against a linear response of 4.6e-3 rad, back within 1.4e-4 rad
+//! by the last frame, so a large mid-run move of those runs alone is the
+//! mechanism's sensitivity, not by itself a solver change.
 
 #![allow(
     clippy::unwrap_used,

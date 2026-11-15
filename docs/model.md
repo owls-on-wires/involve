@@ -942,7 +942,15 @@ The step is implicit and damps: a bounce or a swing loses a share of its
 energy each step, more as the step grows against the motion's period. To
 know whether a number is the mechanism's or the step's, halve
 `tendons.settings.step` and run again; what does not move is the
-mechanism's.
+mechanism's. A few mechanisms answer the step's rounding with a change
+of their own: mk2's stick-slip friction sweeps (the reference set's
+`L5/sweep_mu*`, steps of a millisecond) moved 0.0136 rad mid-run, of 71
+rad turned, when 1.3.0's counted clock shifted their step ends by a
+tenth of a picosecond, three times the 4.6e-3 rad a linear response to
+that shift gives, and came back to within 1.4e-4 rad by the last frame
+(v1.4's rung S.1): the stick-slip is chaotic there, so a change that
+moves such a run mid-run is the mechanism's sensitivity, not a change of
+the solver's.
 
 Proved by: `the_step_defaults_are_the_solvers`,
 `the_counterweight_pushed_at_0_7_s_runs_to_its_end`,
