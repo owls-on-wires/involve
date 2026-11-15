@@ -893,7 +893,7 @@ every equation balances there, by Newton's method.
   contact) the bracket at the cap was up to 0.032 of the step wide and
   the first part ended that early; the catch's peak then differs from
   the converged locate's by under 0.02 N where a quarter step moves it
-  by 0.9 N (`s2/28_pret_0.001`; GOAL.md v1.5's record, P.3 verified).
+  by 0.898 N (`s2/28_pret_0.001`; GOAL.md v1.5's record, P.3 verified).
   No part is shorter than `solver.split_least`
   (0.00390625) of the step, the halving's floor: a crossing located
   nearer either end is taken as at that end, the step taken whole. A step is split at most
