@@ -4,7 +4,7 @@ Involve is a mechanism simulator for makers: rigid bodies on slides and
 hinges, cords over pulleys and onto drums, friction, motors, stops, described
 in a scene file; one static binary runs it, checks it, and carries its own web
 viewer. This repository is the Rust program. `README.md` is the user's manual,
-`GOAL.md` is the authority for the work in progress (v1.5, the patch after the solver batch, done 2026-11-15 as tag `involve-v1.3.1`; `NEXT-GOAL.md` the batch drafted after it, v1.6, the clean-up before the ladders, which becomes GOAL.md when the owner starts it; both are the owner's working files, git-ignored since 2026-11-15, and the GOAL files of v1.2 to v1.4 are in history at 2a13c2fe), `STABILITY.md` the
+the goal file under `agents/` is the authority for the work in progress (`agents/goal-v<release>.md`, named by the release it ends as; `goal-v1.4.0.md` is the batch drafted next, the clean-up before the ladders; `goal-v1.3.1.md` is v1.5's, done 2026-11-15 as tag `involve-v1.3.1`, with its whole record; `agents/` is the owner's git-ignored pipeline folder, and the GOAL files of v1.2 to v1.4 are in history at 2a13c2fe), `STABILITY.md` the
 crash-class register, `CONTRIBUTING.md` the review checklist, `CHANGELOG.md`
 the release history.
 
@@ -36,9 +36,9 @@ cd ui && npm test && npm run e2e           # vitest, then the Playwright e2e sui
 - The disk is nearly full (16 GB free of 916 on 2026-11-13). Check `df`
   before a cold build or a download.
 
-## Ground rules from GOAL.md
+## Ground rules from the goal files
 
-v1.2's seven, kept by every batch (GOAL.md's own rules add to them); a change that would break one stops and asks.
+v1.2's seven, kept by every batch (the current goal file's own rules add to them); a change that would break one stops and asks.
 
 1. **No output byte moves.** The golden digests are unchanged by every rung.
    The one named exception is M.4's serial joints: a scene format that grows
@@ -155,7 +155,7 @@ never panics (`STABILITY.md`). A new reader gets a fuzz target and a line in
 - **Read prior art first.** Before designing a mechanism, read how existing
   systems solved the same problem and say what is borrowed and what is
   different.
-- **Leave a handoff.** At the end of a session, GOAL.md's design record says
+- **Leave a handoff.** At the end of a session, the goal file's design record says
   what was built, what was learned and what comes next, so the next session
   needs nothing from the chat.
 
@@ -173,7 +173,7 @@ unless the owner orders it.
 - **Reuse results.** Compare against recorded runs instead of re-measuring
   unchanged cases; name what a result compares against.
 - **Time-box.** A case unsolved after three generic attempts gets its
-  ceiling recorded in GOAL.md and the work moves on.
+  ceiling recorded in the goal file and the work moves on.
 - **Targeted tests only.** Run the tests of the crate or module you changed.
   A commit needs the targeted tests green and fmt and clippy clean; the
   full gate runs at a rung's end.
@@ -197,7 +197,7 @@ unless the owner orders it.
   fails or records it. A benchmark that quietly ran in the wrong
   configuration is worse than no benchmark.
 - **The host is contended** (owner, 2026-11-13): timing limits in tests may
-  be adjusted for it, with the ruling recorded in GOAL.md.
+  be adjusted for it, with the ruling recorded in the goal file.
 
 ## Telemetry
 
@@ -234,7 +234,7 @@ unless the owner orders it.
 
 ## Writing
 
-Applies to this file, GOAL.md, the README, docs, commit messages and
+Applies to this file, the goal files, the README, docs, commit messages and
 messages to the owner.
 
 - Don't over-structure. Short bulleted lists or paragraphs; no nested
