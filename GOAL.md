@@ -440,8 +440,9 @@ clock showed the check, not the solver, wrong:
   frame at t0 is the strings at their lay, run_hub_tension x 0.01 by the
   exporter's design (59.005 mN against a bound of 59.005 mN, 4e-10 N
   over), before the stroke moves. The summed clock put that frame at
-  0.019999999999999997 s, outside the window by roundoff; counted, it is
-  at 0.02 s. Now `t > t0`, as the lock's window beside it already was;
+  0.019999999999999976 s (written 0.019999999999999997 here at first;
+  corrected in S.2, the S.1 verifier's fault 5), outside the window by
+  roundoff; counted, it is at 0.02 s. Now `t > t0`, as the lock's window beside it already was;
   the extension's own largest is 38.66 mN, as before.
 - `motor_noback_duty_cap_drag_thrust_as_python` (noback true and -1):
   the duty table reaches 0 at 0.21 s and a two-way no-back holds while
