@@ -434,7 +434,7 @@ const SOLVER: &[Constant] = &[
         "run_out_pass",
         Value::Float(solver::RUN_OUT_PASS),
         "",
-        "a span pointing against its direction at its longest while shorter than this share of that length is a segment's run-out (`route_run_out`): its end passed its node beside it",
+        "a span pointing against its direction at its longest while shorter than this share of that length is a segment's run-out (`route_run_out`): its end passed its node beside it; a share of the span's own longest length (the same share of the rest length, or of the span at the step's start, missed 76 and 79 of 192 run-outs measured for 1.3.1)",
         "crates/geom/src/consts.rs: RUN_OUT_PASS",
     ),
     c(

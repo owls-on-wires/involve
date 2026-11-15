@@ -456,7 +456,12 @@ past its node beside it, over several steps (a tail driven up two
 millimetres beside its via; `docs/examples/5-drum`'s weight wound in
 past its take-off, its slide 5.8 mm off the drum's tangent, which before
 ran on with its tension climbing to 1.3e8 N and no event; a weight
-drawn up past its via a centimetre beside it). That share is a choice,
+drawn up past its via a centimetre beside it). The share is of the
+span's own longest length: the same share of the segment's rest length
+missed 76 of 192 run-outs measured at 1.3.1 (beside a node the rest
+length holds the cord the segment had, far longer than its span), and of
+the span's length at the step's start 79, every one an end going by its
+node over several steps. That share is a choice,
 not a contact: the model has no body where an end meets its node, so an
 end passing farther off runs on, its cord swinging round the node (two
 centimetres beside that via, it does), and the numbers are the model's

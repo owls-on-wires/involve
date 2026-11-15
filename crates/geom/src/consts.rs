@@ -158,6 +158,22 @@ pub const RUN_OUT_STEPS: f64 = 10.0;
 /// so which pass is a knot meeting its post is a choice: 0.05 takes an end
 /// that passes within a twentieth of the length it came from, and lets one
 /// swing round its node farther off, the cord pivoting there.
+///
+/// Why a share of the span's own longest length, a constant (rung P.2,
+/// GOAL.md v1.5 item 3, its rule written before the measurement: keep the
+/// definition that fires on no run that ran whole under 0.05 and stops no
+/// run-out later than 0.05 does, the simplest among ties).  Measured on the
+/// 192 run-outs of S.1's and S.2's sweeps and probes, S.3's verifier's
+/// 96-scene sweep, `T1/faults`' old fold and the docs examples (1,295 runs):
+/// the same share of the segment's rest length missed 76 of them and stopped
+/// 6 later (5-drum's wind-in 0.8152 to 0.9376 s: beside a node the rest
+/// length holds the cord the segment had, far longer than its span), of the
+/// span's length at the step's start or an absolute length at the
+/// solve's resolution (`newton_tol L0 / EA`) 79 and 7: the per-step reversal
+/// test alone, blind to an end going by beside its node over several
+/// steps.  None fired on a run that ran whole.  At 0.02 the drum wind-in
+/// returned to S.1's symptom and at 0.1 three more of S.2's 80 pairs ran
+/// out (S.2's verifier).
 pub const RUN_OUT_PASS: f64 = 0.05;
 
 /// Relative: a frame interval's leftover after its whole steps, under this

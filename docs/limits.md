@@ -127,7 +127,7 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `singular_pivot` | 1e-13 |  | an LU pivot under this fraction of the largest marks the step's Jacobian singular |
 | `node_drag` | 1e-07 | N s/m | the viscous drag on every node's slide rate |
 | `run_out_steps` | 10.0 | steps | a step failing at the smallest step is a segment's run-out (`route_run_out`) when a span or a rest length, shrinking at its last rate, would reach zero within this many steps |
-| `run_out_pass` | 0.05 |  | a span pointing against its direction at its longest while shorter than this share of that length is a segment's run-out (`route_run_out`): its end passed its node beside it |
+| `run_out_pass` | 0.05 |  | a span pointing against its direction at its longest while shorter than this share of that length is a segment's run-out (`route_run_out`): its end passed its node beside it; a share of the span's own longest length (the same share of the rest length, or of the span at the step's start, missed 76 and 79 of 192 run-outs measured for 1.3.1) |
 | `step_absorb` | 0.01 |  | a frame interval's leftover under this share of the step is its last step's, not a step of its own |
 | `split_least` | 0.00390625 |  | a step is split where a damped segment comes taut within it, its parts no shorter than this share of the step (the halving's floor, 1 / 2^halvings): a crossing located nearer either end is taken as at that end, the step whole |
 | `split_strain` | 1.0 | newton_tol / EA | a step is split for a damped segment coming taut only where its strain at the unsplit step's end is over this many times newton_tol / EA, the strain a solve resolves (a crossing at that resolution places nothing) |
