@@ -110,7 +110,7 @@
       ]
     },
     {
-      "says": "With `--duration 8` the run stops at t = 0.55 s, exit 1, with \"the step does not converge at h = 3.91e-07 s\" and no event",
+      "says": "With `--duration 8` the run takes its 8 s, exit 0, with no event: the tail, drawn up past the post's level, falls back, the damped cord catches it, and by 1 s it rests in the crook of the post",
       "replace": [],
       "commands": [
         {
@@ -122,19 +122,24 @@
             "8"
           ],
           "output": [
-            "stopped at t = 0.55",
-            "the step does not converge at h = 3.91e-07 s"
+            "801 frames, 0 events"
           ]
         }
       ],
-      "exit": 1,
+      "exit": 0,
       "events": [],
       "claims": [
         {
-          "says": "at the last frame written the tail's segment is 0.0117 m long, within 0.0002 m",
+          "says": "at the last frame the tail's segment is 0.0111 m long, within 0.0002 m",
           "of": "length[slips:1]@last",
-          "expect": "0.0117",
+          "expect": "0.0111",
           "tol": "0.0002"
+        },
+        {
+          "says": "and the load hangs at rest on its cord, 0.2 x 9.81 = 1.962 N within 0.0001 N",
+          "of": "tension[slips:0]@last",
+          "expect": "1.962",
+          "tol": "0.0001"
         }
       ]
     },

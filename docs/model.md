@@ -187,11 +187,19 @@ made from its length there.
 - `pretension` and `slack` together are refused (65).
 
 The tension law, for each segment of length L and rest length L0, strain
-e = L / L0 - 1, e' its rate:
+e = L / L0 - 1:
 
 - taut: when e is above zero and e + `damping` e' is above zero, the
   tension is `EA` (e + `damping` e');
 - slack: otherwise the tension is zero. A cord never pushes.
+
+e' is the rate of the cord's own stretch: of e over the step where the
+segment was taut at the step's start, and from zero where it was slack
+(a slack segment's e is below zero, its route shorter than its cord,
+which is not a stretch of the cord). So a segment coming taut starts
+from zero tension and its damping takes hold over the step it comes
+taut in, where the law in continuous time jumps at once to `EA` x
+`damping` x e'.
 
 The threshold is the rest length: a segment carries tension exactly when
 it is longer than its rest length. `damping` is a time in seconds; a
@@ -199,72 +207,44 @@ damped cord relaxing faster than its damping allows carries nothing. A
 cord with no `damping` rings: a weight dropped on it bounces, and only
 the step's own damping (see "The energy balance") takes the energy out.
 
-**A damped cord caught over a via or a wrap can stop the run.** When a
-cord with `damping` is slack over a `via` or a `wrap` and one of its
-segments comes taut while another is still shorter than its rest length,
-the step may find no balance: the run stops at that moment, exit 1, with
-"the step does not converge at h = H s" (H is the step over 2 to the
-`solver.halvings` (8), the smallest step; see "The step"). The node has
-to balance a taut segment against a slack one, which carries nothing.
-Without `damping` the cord runs over the node until the taut segment is
-at its rest length, where it carries nothing either. With `damping` a
-segment that has just come taut carries `EA` x `damping` x its strain's
-rate even at its rest length, so there may be no place on the cord that
-balances, at any step. Whether a given catch stops cannot be told from
-the scene before it runs. What runs of it showed, by the mechanism:
+**A damped cord's catch.** A cord with `damping` that is slack and comes
+taut catches what pulls it, over a `via` or a `wrap` as well as end to
+end, one segment first or all together, laid with `slack`, at rest or at
+a `pretension`: the run goes on, and the cord settles at the damping its
+`damping` gives it. Over a node, the segment that comes taut first pulls
+cord from the slack one until both carry the load. A weight caught on a
+damped cord over a frictionless via is the Kelvin-Voigt cord's catch, one
+cord of the whole rest length: its peak tension that of `m x'' = m g - k
+x - c x'` (k = `EA` / L0, c = `EA` `damping` / L0) to a percent at the
+default step, and its ringing decays at its damping ratio, c / (2 sqrt(k
+m)). While that ratio is under a half the peak is under the undamped
+one, which the energy argument gives (m g + sqrt((m g)^2 + 2 m g k s)
+for a fall of s); over it, the damper's own pull as the cord comes taut,
+c times the speed it came taut at, is the larger, as the law says. Where that damping
+is heavy against the load (m / c, the time the damper takes to stop the
+load, under the step), the catch's first step cannot resolve the
+damper's pull: the peak comes out below the law's, by more the shorter
+m / c is against the step, and a shorter `tendons.settings.step`
+resolves it. A damped catch that stops the run now stops for a reason of
+its own, named: an end drawn up to its node runs out ("A segment that
+runs out").
 
-- It stops, nearly always, where the cord was laid with `slack` and
-  catches a falling load: two weights dropped on such a cord over a via
-  or a wrap (of 80 scenes made at random, 79 stopped where the first
-  segment came taut), one weight dropped on it over a via to a fixed end
-  (every one of 32), a drum winding in a slack cord over a via. It also
-  stops where both ends of the cord are on free bodies and both go slack
-  together: two weights on one cord, the far one thrown up hard and
-  falling back, stopped every time, laid at rest or at a `pretension`.
-  None of these helped: `damping` from `1e-6` to `0.004` s, mu from `0`
-  to `1`, `tendons.settings.step` at `1e-5` and `1e-6`, `newton_max` at
-  `200`, `newton_tol` at `1e-6` and `1e-4`; the floor acceptance does
-  not take the step.
-- It mostly runs where one end is held while the cord is slack: a
-  counterweight landing on its buffer, its cord going slack as the
-  counterweight runs on and caught again as it falls back. The seated
-  car holds its side of the cord, which relaxes to its rest length and
-  no shorter. Of sixty such counterweights made at random (masses, drop,
-  `EA`), with the cord laid at its working tension (a `pretension`), 52
-  ran with `damping` `0.004` s, 46 with `0.01` s and 21 with `0.001` s;
-  laid at rest, 53 ran, and laid with `slack` `0.01`, 52, both with
-  `0.004` s. The others stopped at a catch, most where the catch had
-  lifted the car off its buffer, so that both ends were free. A weight
-  thrown up off a cord whose other end is fixed, and caught again, ran
-  every time (32 of 32).
-- It always runs: the same scenes without `damping` (all 80, the
-  counterweights, the thrown weights); a damped cord with no via or
-  wrap (an `end` to an `end`, a `drum` to an `end`), caught however hard;
-  segments that come taut at the same moment (two weights at the same
-  height on a cord over a post, sharing its `slack` equally: with
-  `slack` `0.01`, a tenth of a millimetre apart in height ran, a
-  millimetre apart stopped); and a damped cord that never goes slack,
-  laid at rest or at a `pretension` (every example of
-  `building-scenes.md` whose cords run over a post).
+Before rung S.2 of v1.4 the damping's rate was read from the slack
+segment's e as well, so a segment just taut carried `EA` x `damping` x
+the rate at which its slack closed, even at its rest length, and a node
+balancing it against a slack segment had no place to stand: such a catch
+stopped the run with "the step does not converge" (79 of 80 slack-laid
+pairs over a post, every weight dropped over a via to a fixed end).
 
-What to do:
-
-- Lay a cord at its working tension (`pretension`, one value for each
-  segment where they differ) and keep its `damping`: the mechanism
-  settles in about a second, and the numbers at rest can be read as soon
-  as it has. `building-scenes.md`'s counterweight recipe is such a
-  mechanism.
-- If such a run stops at a catch, with H the step over 2 to the
-  `solver.halvings` (8), take `damping` out of that cord. It then runs,
-  but rings: a load caught on it bounces for seconds, and only the
-  step's own damping settles it (see "The energy balance"). Give the run
-  more time, or a larger `tendons.settings.step`, which damps more, and
-  read the numbers once the ringing has died. The recipe's counterweight
-  without `damping` still swings through a quarter of a newton at the end
-  of its `3` s at the default step; at a step of `0.001` s it is steady
-  after `5` s.
-- A cord laid with `slack` that catches a falling load over a via or a
-  wrap takes no `damping`.
+What to do: lay a cord at its working tension (`pretension`, one value
+for each segment where they differ) or with the `slack` the mechanism
+has, and keep its `damping` where it should settle; the mechanism
+settles in about a second, and the numbers at rest can be read as soon
+as it has. Without `damping` a load caught on a cord bounces for
+seconds, and only the step's own damping settles it (see "The energy
+balance"): give such a run more time, or a larger
+`tendons.settings.step`, which damps more. `building-scenes.md`'s
+counterweight recipe has both.
 
 `diameter` gives the cord's radius (half of it), which the route checks
 and the design check use as its clearance; the solver uses only the
@@ -278,7 +258,8 @@ on: the model does not break the cord.
 
 Proved by: `hang_static_stretch`, `docs/examples/1-hang/claims.json`
 (the stretch at rest, the damping's overshoot),
-`a_damped_cord_coming_taut_one_segment_first_stops_the_run`,
+`a_weight_dropped_on_a_damped_cord_over_a_via_is_caught`,
+`a_damped_cord_coming_taut_one_segment_first_runs`,
 `docs/examples/2-incline/claims.json` (its slack variants),
 `docs/examples/5-drum/claims.json` (a cord laid at a pretension, slack
 for a moment), `docs/examples/9-counterweight/claims.json` (a damped
@@ -364,10 +345,11 @@ out"), read by its straight span (the segment's length and rest length
 hold half the wrap's arc and do not near zero), damped or not. A neighbour whose path only grazes the circle, as the slipping
 tail's slide does in the capstan of `building-scenes.md`'s third step,
 passes it: run for `8` s, that tail is drawn up past the post's level,
-the cord's pull rises as the tail climbs on, it falls back with both
-the cord's segments slack, and the damped cord's catch stops the run at
-t = 0.551189 s with "the step does not converge" and no event (the
-damped catch of "Cords"); without `damping` the same runs its `8` s.
+the cord's pull rises as the tail climbs on, it falls back with both the
+cord's segments slack, the damped cord catches it, and within a second it
+rests in the crook of the post, the cord over the post's top; no event.
+Before S.2 the damped cord's catch stopped that run at t = 0.551189 s
+("Cords").
 
 ### drum
 
@@ -462,7 +444,11 @@ tensions of the segments on either side:
 - otherwise cord slides toward the higher tension, and the higher is
   e^(mu theta) times the lower, plus a small viscous drag on the slide
   rate, `solver.node_drag` (1e-7) N s/m;
-- with both segments slack, the node holds.
+- with both segments carrying nothing and one of them slack (its route
+  shorter than its cord), the node holds; with both stretched and
+  carrying nothing (a damped cord relaxing faster than its damping lets
+  it pull), cord runs over it at the drag's pull alone, so each segment
+  relaxes as the tension law says.
 
 With mu zero the two tensions are equal (an ideal pulley). The
 dissipated work is booked as the energy record's `node`.
@@ -488,7 +474,10 @@ Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 `t_1_tackle_mu0_2` (full tier), `t_1_drum_p0` (full tier),
 `t_1_drum_p1_2mm` (full tier), `t_2_windings` (full tier), `t_2_pin`
 (full tier), `t_1_route_events` (full tier),
-`a_segment_run_out_stops_the_run_with_its_event`.
+`a_segment_run_out_stops_the_run_with_its_event`,
+`a_damped_tail_drawn_onto_its_wrap_runs_out_by_its_span`,
+`an_end_passing_its_node_beside_it_runs_out`,
+`a_damped_cord_relaxing_over_a_node_runs`.
 
 ## Friction at a joint
 
@@ -617,7 +606,7 @@ on the joints that carry it.
 
 Proved by: `seated_stop_with_stuck_friction`,
 `a_two_link_arm_stands_at_its_static_angles`,
-`a_damped_cord_coming_taut_one_segment_first_stops_the_run` (a load
+`a_damped_cord_coming_taut_one_segment_first_runs` (a load
 table throwing a weight), `t_1_stop` (full tier).
 
 ## Stops
@@ -721,12 +710,14 @@ every equation balances there, by Newton's method.
 A step that fails even at the floor stops the run: every file is written
 with the frames up to the last whole one, `involve run` exits 1 with
 "stopped at t = T s: TendonError: t = T s: the step does not converge at
-h = H s", and summary.md has an "ABORTED at t = ..." note. The case a
-maker meets is a cord with `damping` caught over a via or a wrap one
-segment first ("Cords" says when, and what to do): a shorter
-`tendons.settings.step` does not help there, since the step it fails
-at is the step over 2 to the `solver.halvings` (8) whatever the step
-is.
+h = H s", and summary.md has an "ABORTED at t = ..." note. The step it
+fails at is the step over 2 to the `solver.halvings` (8), whatever the
+step is, so a shorter `tendons.settings.step` does not help a step that
+fails for its model's sake. Before rung S.2 of v1.4 the case a maker
+met was a damped cord's catch over a via or a wrap ("Cords"); that
+catch runs now, and so does a damped cord's relaxing over a node with
+both its segments stretched and carrying nothing ("Friction at a
+node").
 
 A run without `damping` rings for as long as it runs, and takes its
 steps all the same: `building-scenes.md`'s counterweight, without
@@ -752,10 +743,11 @@ Proved by: `the_step_defaults_are_the_solvers`,
 `the_counterweight_pushed_at_0_7_s_runs_to_its_end`,
 `the_counterweight_900_m_out_runs_to_its_end`,
 `a_residual_within_one_double_of_its_root_is_at_the_floor`,
+`a_residual_at_float64s_floor_is_accepted_at_the_halvings_floor`,
 `indeterminate_pair_takes_the_least_norm_step`,
 `the_floor_line_says_what_the_check_proves`,
 `exit_1_a_run_that_stopped`,
-`a_damped_cord_coming_taut_one_segment_first_stops_the_run`,
+`a_damped_cord_coming_taut_one_segment_first_runs`,
 `docs/examples/9-counterweight/claims.json` (the long undamped run),
 `a_long_runs_frames_are_counted_steps`, `steps_to_counts_a_frames_steps`,
 `an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped`,

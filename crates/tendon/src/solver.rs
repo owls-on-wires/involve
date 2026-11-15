@@ -338,6 +338,31 @@ pub fn steps_to(t0: f64, t_end: f64, h: f64) -> Option<(usize, f64)> {
     Some((n as usize, last))
 }
 
+/// Whether the node between segments `k - 1` and `k` holds (its row
+/// `ds / gam`: it does not slide): both segments carry nothing and one at
+/// least is slack, its route no longer than its cord (`eps <= 0`; rung
+/// S.2, GOAL.md v1.4 item 1).  Elsewhere the capstan law, which with both
+/// tensions zero is the node's drag alone (`NODE_DRAG ds / h`).  Before
+/// S.2 a node held wherever both tensions were zero, which a damped cord's
+/// segments also are while stretched but shortening faster than their
+/// damping lets them pull (`eps > 0`, `eps + damping eps' <= 0`).  With
+/// both so, the cord has to run over the node for each to relax as its law
+/// says (a segment whose span a seated body fixes relaxes only by cord fed
+/// to it), at a tension of the drag's size, `NODE_DRAG ds / h` (2e-8 N at
+/// 0.2 m/s).  That root lies at the tension law's corner, and Newton's full
+/// step reached it with both tensions exactly zero, where the held row read
+/// `ds / gam` (0.63 N) for the drag's 2e-8 N: every step back from it
+/// halved the residual, 30 iterations did not converge, and the halving went
+/// to its floor (9 runs of the rung's sweeps once the damping's rate was
+/// fixed, the counterweight on its buffer unloading at 1.12 s among them).
+/// With one segment slack the node holds as before: holding there is what
+/// a slack side's cord, free to give, settles to, and taking it away (the
+/// node then held only between two slack segments) stopped a counterweight
+/// that ran before, its seated car's gap row a double off at h = 1e-4 s.
+fn hold_row(sg: &Seg, k: usize) -> bool {
+    sg.p[k - 1] <= 0.0 && sg.p[k] <= 0.0 && (sg.eps[k - 1] <= 0.0 || sg.eps[k] <= 0.0)
+}
+
 fn zeros(n: usize) -> Vec<f64> {
     vec![0.0; n]
 }
@@ -713,12 +738,23 @@ impl Solver {
             }
             let ell = &gc.ell;
             let eps: Vec<f64> = ell.iter().zip(&l0).map(|(l, l0)| l / l0 - 1.0).collect();
+            // The damping's strain rate is the cord's own: the rate of its stretch past its rest
+            // length, max(eps, 0) (rung S.2, GOAL.md v1.4 item 1).  A slack segment's eps < 0 is
+            // its route shorter than its cord, not a strain, so a segment coming taut in the step
+            // has its rate from zero, (eps - max(eps_prev, 0)) / h, and its tension EA eps (1 +
+            // beta / h) is zero at eps = 0 as it comes taut.  Before S.2 the rate was read from
+            // the slack eps_prev too, so a segment just taut carried EA beta (0 - eps_prev) / h at
+            // eps = 0+ and nothing at eps = 0-: a jump in P across the step's own unknowns.  A
+            // node between that segment and a slack one then had no root (its sliding row's P
+            // jumped from 0 to 5.3 N while its held row, both slack, read ds / gam = -0.36 N), and
+            // the step failed at the halving's floor: the damped catch.  Taut at both ends of the
+            // step (eps_prev > 0) the rate is the same as before.
             let epsd: Vec<f64> = if first {
                 zeros(k)
             } else {
                 eps.iter()
                     .zip(&self.eps_prev[ci])
-                    .map(|(e, ep)| (e - ep) / h)
+                    .map(|(e, ep)| (e - ep.max(0.0)) / h)
                     .collect()
             };
             let mut p = zeros(k);
@@ -1053,7 +1089,9 @@ impl Solver {
                 let (pa, pb) = (sg.p[k - 1], sg.p[k]);
                 let a = pa - e * pb - cd * ds;
                 let b = pb - e * pa + cd * ds;
-                if pa <= 0.0 && pb <= 0.0 {
+                // a node holds where both its segments carry nothing and one is slack (rung S.2,
+                // `hold_row`)
+                if hold_row(sg, k) {
                     r[row] = ds / gam;
                     jm[row * n + nf + i] = 1.0 / gam;
                     continue;
@@ -1394,7 +1432,7 @@ impl Solver {
             // a slack segment within FLOOR_ULPS doubles of its length of going taut
             let near_taut = |j: usize| {
                 let e = sg.eps[j];
-                let raw = c.ea * (e + c.beta * (e - self.eps_prev[ci][j]) / h);
+                let raw = c.ea * (e + c.beta * (e - self.eps_prev[ci][j].max(0.0)) / h);
                 sg.p[j] <= 0.0
                     && e > -FLOOR_ULPS * dl[j] / sg.l0[j]
                     && raw > -FLOOR_ULPS * kk[j] * dl[j]
@@ -1415,7 +1453,7 @@ impl Solver {
             }
             for k in 1..c.k {
                 let i = c.sidx[k - 1];
-                if sg.p[k - 1] <= 0.0 && sg.p[k] <= 0.0 {
+                if hold_row(sg, k) {
                     if near_taut(k - 1) || near_taut(k) {
                         let gam = sg.l0[k - 1].min(sg.l0[k]) / c.ea;
                         out[nf + i] += (ev.s1[i] - self.s[i]).abs() * (1.0 / gam - cd).abs();

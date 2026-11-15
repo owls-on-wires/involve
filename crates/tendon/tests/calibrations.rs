@@ -175,38 +175,47 @@ const PY_MOTOR: [PyAnswer; 3] = [
     // (GOAL.md v1.4, rule 5): the step ending at 0.21 s is now held, its duty there 0 exactly; on
     // the summed clock (Python's and Involve's before S.1) that step ended at 0.20999999999999996
     // s, where the table's ramp from -0.6 still gave -2.4e-15, and the drum turned one more step.
-    // The Python engine's answer (q 0.7830459396649646, 0.004699978965576422; tension
-    // 2.965053691628139; friction 0.022053691620865373; drive -0.017790322878244853) is the S.1
-    // binary's to 4e-10 with that knot moved to 0.2100000001 s (out/next/S.1/cal/).
+    //
+    // Moved at rung S.2 (GOAL.md v1.4, item 1): the cord goes slack while the no-back holds and
+    // comes taut again, and the damping's rate is now the cord's own stretch's, counted from zero
+    // where the segment was slack (S.1's values, q 0.7830418242328825, tension 2.965058965338496,
+    // drive -0.01779035452085544, q at 0.1 s 1.4751999482425755, were the old law's).  The Python
+    // engine with the same two changes made to a copy of it (the rate from max(eps_prev, 0); a
+    // node holds where both tensions are zero and a segment is slack; out/next/S.2/cal/motor/),
+    // with the knot at 0.2099999999 s as S.1 held it, gives q 0.7831003894525314 and Newton 5457
+    // (13907 for -1): these to 4.2e-10.
     PyAnswer {
         noback: "true",
         newton: 5457,
-        q: [0.7830418242328825, 0.004699954680029563],
-        tension: 2.965058965338496,
-        friction: [0.0, 0.022058965336361765],
-        drive: -0.01779035452085544,
-        q_hold: 1.4751999482425755,
+        q: [0.7831003890280099, 0.004700306000889724],
+        tension: 2.9650580359676937,
+        friction: [0.0, 0.022058035966613244],
+        drive: -0.017790348944569212,
+        q_hold: 1.4752616885650371,
     },
-    // one-way +1: the mass's weight turns the drum on, the way it lets it
+    // one-way +1: the mass's weight turns the drum on, the way it lets it (moved at rung S.2 as
+    // the two-way's above, from q 2.489951886933206; the patched Python engine's q
+    // 2.4899607518738986, Newton 6094: these to 9e-13)
     PyAnswer {
         noback: "1",
         newton: 6094,
-        q: [2.489951886933206, 0.01493584878378768],
-        tension: 2.8960740969305467,
-        friction: [-0.002899466666666616, -0.05],
-        drive: -0.014480473352226771,
-        q_hold: 2.1390018751309796,
+        q: [2.489960750959804, 0.014935901966680577],
+        tension: 2.8960740967146608,
+        friction: [-0.002899466666666667, -0.05],
+        drive: -0.014480473350905762,
+        q_hold: 2.1390104535446883,
     },
     // one-way -1: solved free, turned the other way, solved again held - the two-way's answer
-    // (corrected at rung S.1 as the two-way's above; Python's Newton count was 13899)
+    // (corrected at rung S.1 as the two-way's above; Python's Newton count was 13899, 13907 with
+    // rung S.2's law)
     PyAnswer {
         noback: "-1",
-        newton: 13903,
-        q: [0.7830418242328825, 0.004699954680029563],
-        tension: 2.965058965338496,
-        friction: [0.0, 0.022058965336361765],
-        drive: -0.01779035452085544,
-        q_hold: 1.4751999482425755,
+        newton: 13907,
+        q: [0.7831003890280099, 0.004700306000889724],
+        tension: 2.9650580359676937,
+        friction: [0.0, 0.022058035966613244],
+        drive: -0.017790348944569212,
+        q_hold: 1.4752616885650371,
     },
 ];
 
@@ -968,4 +977,141 @@ fn a_slides_mu_with_no_parent_acts_against_the_world() {
     );
     assert_eq!(parent.to_bits(), none.to_bits());
     assert!(close(off, 4.888, 5e-3), "friction off: {off} N");
+}
+
+/// A 0.2 kg weight on a vertical slide 0.2 m under a frictionless via, its
+/// cord (EA 2000 N) running 0.1 m on to a fixed end, laid with `slack`
+/// metres more than the route: the weight falls `slack` and the cord
+/// catches it.  `damping` in the cord's field when given.  At a step of 1e-5 s, so that backward
+/// Euler's own damping (`omega h / 2`, 0.0009 here) is under the comparisons' tolerances.
+fn via_drop(slack: f64, damping: Option<f64>) -> String {
+    let damp = damping.map_or(String::new(), |d| format!(r#""damping": {d}, "#));
+    format!(
+        r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Post", "kind": "fixed"}}, {{"name": "Anchor", "kind": "fixed"}},
+  {{"name": "Weight", "kind": "slide", "position": [0, 0, -0.2], "axis": [0, 0, -1], "mass": 0.2}}],
+ "scenario": {{"duration": 0.3, "output_rate": 10000}}, "solver": {{"mode": "tendon"}},
+ "tendons": {{"settings": {{"step": 1e-5}}, "cables": [{{"name": "c", "EA": 2000, "diameter": 0.001, {damp}"slack": {slack},
+  "nodes": [{{"type": "end", "body": "Anchor", "point": [-0.1, 0, 0]}},
+            {{"type": "via", "body": "Post", "point": [0, 0, 0]}},
+            {{"type": "end", "body": "Weight", "point": [0, 0, 0]}}]}}]}}}}"#
+    )
+}
+
+/// The Kelvin-Voigt catch's own answer: a mass `m` arriving at `v0` on a
+/// cord of stiffness `k` and damping `c` (N s/m), `m x'' = m g - k x - c x'`
+/// while the tension `k x + c x'` is positive, integrated (RK4, 1e-7 s):
+/// the peak tension, and the tension's first two peaks above `m g` after
+/// it (its ringing).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the quantities of the equation it integrates, named as it writes them"
+)]
+fn kelvin_voigt(m: f64, g: f64, k: f64, c: f64, v0: f64) -> (f64, Vec<f64>) {
+    let f = |x: f64, v: f64| (v, g - (k * x + c * v).max(0.0) / m);
+    let (mut x, mut v, dt) = (0.0, v0, 1e-7);
+    let mut peak = c * v0;
+    let mut tens = vec![c * v0];
+    for _ in 0..3_000_000 {
+        let k1 = f(x, v);
+        let k2 = f(x + dt / 2.0 * k1.0, v + dt / 2.0 * k1.1);
+        let k3 = f(x + dt / 2.0 * k2.0, v + dt / 2.0 * k2.1);
+        let k4 = f(x + dt * k3.0, v + dt * k3.1);
+        x += dt / 6.0 * (k1.0 + 2.0 * k2.0 + 2.0 * k3.0 + k4.0);
+        v += dt / 6.0 * (k1.1 + 2.0 * k2.1 + 2.0 * k3.1 + k4.1);
+        let t = (k * x + c * v).max(0.0);
+        peak = peak.max(t);
+        tens.push(t);
+    }
+    (peak, local_maxima(&tens, m * g))
+}
+
+/// The local maxima of `y` above `floor`, in order.
+fn local_maxima(y: &[f64], floor: f64) -> Vec<f64> {
+    y.windows(3)
+        .filter(|w| w[1] > w[0] && w[1] >= w[2] && w[1] > floor)
+        .map(|w| w[1])
+        .collect()
+}
+
+/// Rung S.2 (GOAL.md v1.4, item 1): a weight dropped on a slack damped cord
+/// over a via, the catch that stopped every run before S.2 (the segment to
+/// the weight comes taut while the segment to the anchor is still short of
+/// its rest length).  The cord slides over the frictionless via, so the
+/// catch is one Kelvin-Voigt cord of the whole rest length `L0`: k = EA /
+/// L0, c = EA damping / L0, damping chosen for a damping ratio of 0.2.  The
+/// undamped catch's peak is the energy argument's, `m g + sqrt((m g)^2 + 2 m
+/// g k slack)`, to 0.5 %; the damped one's is the Kelvin-Voigt solution's to
+/// 1 % (the step ramps the damper in over the step the cord comes taut,
+/// where the continuous law jumps by c v0), and under the undamped one;
+/// its ringing decays at the damping ratio, 0.2 within 0.01, and settles on
+/// m g.  (At the default step, 1e-4 s, backward Euler's own damping, 0.009,
+/// takes 1.5 % off the undamped peak.)
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+fn a_weight_dropped_on_a_damped_cord_over_a_via_is_caught() {
+    let (m, g, ea, slack): (f64, f64, f64, f64) = (0.2, 9.81, 2000.0, 0.0002);
+    let l0 = 0.1 + 0.2 + slack;
+    let k = ea / l0;
+    let zeta = 0.2;
+    let beta = 2.0 * zeta / (k / m).sqrt();
+    let c = ea * beta / l0;
+    let v0 = (2.0 * g * slack).sqrt();
+    let tension =
+        |r: &involve_tendon::Run| -> Vec<f64> { r.frames.iter().map(|f| f.tension[1]).collect() };
+    // undamped: the energy argument
+    let sc = Scene::parse(&via_drop(slack, None), None).unwrap();
+    let r = run(&sc, None, None).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
+    let t = tension(&r);
+    let w = m * g;
+    let energy = w + (w * w + 2.0 * w * k * slack).sqrt();
+    let undamped = t.iter().copied().fold(0.0, f64::max);
+    assert!(
+        (undamped / energy - 1.0).abs() < 0.005,
+        "undamped peak {undamped} N, the energy argument's {energy} N"
+    );
+    // damped: the Kelvin-Voigt catch
+    let sc = Scene::parse(&via_drop(slack, Some(beta)), None).unwrap();
+    let r = run(&sc, None, None).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
+    assert_eq!(r.solver.counters.halvings, 0);
+    let t = tension(&r);
+    let (kv, kv_rings) = kelvin_voigt(m, g, k, c, v0);
+    let peak = t.iter().copied().fold(0.0, f64::max);
+    assert!(
+        (peak / kv - 1.0).abs() < 0.01 && peak < undamped,
+        "damped peak {peak} N, Kelvin-Voigt's {kv} N, undamped {undamped} N"
+    );
+    // both segments carry the same tension (the via is frictionless)
+    let last = r.frames.last().unwrap();
+    assert!(
+        (last.tension[0] - last.tension[1]).abs() < 1e-6,
+        "{:?}",
+        last.tension
+    );
+    // the ringing: successive peaks above m g decay by exp(-2 pi zeta / sqrt(1 - zeta^2))
+    let rings = local_maxima(&t, w);
+    assert!(rings.len() >= 3, "{rings:?}");
+    let decrement = ((rings[0] - w) / (rings[1] - w)).ln();
+    let measured = decrement / (4.0 * std::f64::consts::PI.powi(2) + decrement.powi(2)).sqrt();
+    let kv_dec = ((kv_rings[0] - w) / (kv_rings[1] - w)).ln();
+    let kv_zeta = kv_dec / (4.0 * std::f64::consts::PI.powi(2) + kv_dec.powi(2)).sqrt();
+    assert!(
+        (measured - zeta).abs() < 0.01 && (kv_zeta - zeta).abs() < 0.002,
+        "the ringing's damping ratio {measured} (Kelvin-Voigt's own {kv_zeta}), the cord's {zeta}"
+    );
+    assert!(
+        (last.tension[1] - w).abs() < 1e-4,
+        "settled at {} N",
+        last.tension[1]
+    );
+    println!(
+        "undamped peak {undamped} N (energy {energy}); damped {peak} N (Kelvin-Voigt {kv}); \
+         ringing's damping ratio {measured} (Kelvin-Voigt's {kv_zeta}); settled {} N",
+        last.tension[1]
+    );
 }

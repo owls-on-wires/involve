@@ -414,7 +414,7 @@ fn every_number_equal_to_a_limit_is_keyed_or_named() {
 /// `involve limits --json` but is not that key's: (the phrase, the key it
 /// quotes when it does).  A phrase that quotes a key has its number held to
 /// the key's value; the others say what their number is.
-const UNKEYED: [(&str, Option<&str>); 8] = [
+const UNKEYED: [(&str, Option<&str>); 10] = [
     // a quoted summary line: FLOOR_ULPS
     ("within 4 times one double's", Some("solver.floor_ulps")),
     // a word of a quoted refusal
@@ -428,6 +428,9 @@ const UNKEYED: [(&str, Option<&str>); 8] = [
     ("the step over 2 to the", None),
     // time zero in a quoted event and a refusal's words
     ("at t = 0 (", None),
+    // the damped catch's formulas (rung S.2): the damping ratio, the energy argument's peak
+    ("c / (2 sqrt(k", None),
+    ("^2 + 2 m g k s", None),
 ];
 
 /// The source files of the workspace's crates, read once.
@@ -822,65 +825,57 @@ fn a_chained_joints_drag_is_taken_and_a_slide_on_it_refused() {
     );
 }
 
-/// docs/model.md's "Cords" (the fix round's F1, narrowed after trial 1): a
-/// damped cord that comes taut one segment first over a via stops the run
-/// at the smallest step, whatever the step, and runs without its damping;
-/// a damped cord with no inner node, two segments coming taut together,
-/// and a cord whose fixed side stays at its rest length are caught and
-/// run; two free weights thrown apart stop it, laid at rest or at their
-/// tension.
+/// docs/model.md's "Cords" (rung S.2 of GOAL.md v1.4, item 1; the opposite
+/// of the F1 test it replaces, on the same scenes): a damped cord that
+/// comes taut one segment first over a via catches the weight and runs,
+/// at the default step and at a tenth of it, no step halved, its tension
+/// settling on the weight; so do the undamped cord, the damped cord with no
+/// inner node, two segments coming taut together and a cord whose fixed
+/// side stays at its rest length; two free weights thrown apart over a via
+/// are caught too, and the run ends where the thrown one is drawn back up
+/// past its via a centimetre beside it: a run-out (S.1's verifier's fault
+/// 2), not the catch.  Before S.2 the first stopped at the halving's floor
+/// with "the step does not converge", at either step.
 #[test]
-fn a_damped_cord_coming_taut_one_segment_first_stops_the_run() {
-    let doc = limits_doc();
-    let num = |k: &str| {
-        doc.get("solver")
-            .unwrap()
-            .get(k)
-            .unwrap()
-            .get("value")
-            .unwrap()
-            .as_f64()
-            .unwrap()
-    };
-    let floor = |step: f64| {
-        let h = step / 2f64.powf(num("halvings"));
-        format!(
-            "the step does not converge at h = {} s",
-            involve_scene::json::py_format_g(h, 3)
-        )
-    };
+fn a_damped_cord_coming_taut_one_segment_first_runs() {
     let via = r#"{"type": "via", "body": "Post", "point": [0, 0, 0.1]},"#;
     let fixed = r#"{"name": "M1", "kind": "fixed", "position": [-0.01, 0, -0.1]}"#;
     let free = r#"{"name": "M1", "kind": "slide", "position": [-0.01, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]}"#;
     let damped = r#""damping": 0.004, "slack": 0.03,"#;
+    let most = |r: &Ran| {
+        let (_, _, t) = r.arrays.iter().find(|(n, _, _)| n == "tension").unwrap();
+        t.iter().copied().fold(0.0, f64::max)
+    };
     // the weight dropped on a slack cord over a via to a fixed end: the segment to the weight
-    // comes taut first, and the run stops at the step over 2^halvings, at the default step and
-    // at a tenth of it
-    let one_first = caught(fixed, via, damped, "[]");
-    for (name, scene, step) in [
-        ("model_catch_damped", one_first.clone(), num("step_default")),
+    // comes taut first; the cord catches it and the run goes to its end with no step halved, at
+    // the default step and at a tenth of it, the weight at rest on the cord (0.2 x 9.81 N)
+    let one_first =
+        caught(fixed, via, damped, "[]").replace(r#""duration": 0.3"#, r#""duration": 1.0"#);
+    for (name, scene) in [
+        ("model_catch_damped", one_first.clone()),
         (
             "model_catch_damped_fine",
             one_first.replace(
                 r#""tendons": {"#,
                 r#""tendons": {"settings": {"step": 1e-5}, "#,
             ),
-            1e-5,
         ),
     ] {
-        let (code, err, _) = launch(name, &scene);
-        assert_eq!(code, Some(1), "{name}: {err}");
-        assert!(err.contains(&floor(step)), "{name}: {err}");
+        let (code, err, out) = launch(name, &scene);
+        assert_eq!(code, Some(0), "{name}: {err}");
+        let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+        assert!(summary.contains(" (0 halved)"), "{name}: {summary}");
+        let r = run_scene(name, &scene);
+        assert!(most(&r) > 1.0, "{name}: caught at {}", most(&r));
+        for t in r.last("tension") {
+            assert!((t - 0.2 * 9.81).abs() < 1e-3, "{name}: settled at {t} N");
+        }
     }
     // ... and without the damping it runs
     let r = run_scene(
         "model_catch_undamped",
         &caught(fixed, via, r#""slack": 0.03,"#, "[]"),
     );
-    let most = |r: &Ran| {
-        let (_, _, t) = r.arrays.iter().find(|(n, _, _)| n == "tension").unwrap();
-        t.iter().copied().fold(0.0, f64::max)
-    };
     assert!(most(&r) > 1.0, "caught: {}", most(&r));
     // a damped cord with no inner node, caught: runs
     let r = run_scene("model_catch_no_node", &caught(fixed, "", damped, "[]"));
@@ -906,10 +901,10 @@ fn a_damped_cord_coming_taut_one_segment_first_stops_the_run() {
         (slack_at..shape[0]).any(|f| t[f * w..(f + 1) * w].iter().all(|&x| x > 1.0)),
         "the thrown weight is caught again"
     );
-    // ... with both ends on free weights the thrown one is drawn back up past its via, 10 mm
-    // beside it, laid at rest or at the weights' tension: a run-out (rung S.2, S.1's
-    // verifier's fault 2; before, the step failed there, at 0.576 s, and the fix round after
-    // trial 1 took it for the catch)
+    // ... with both ends on free weights both go slack and the cord catches them; the thrown
+    // one is drawn back up past its via, a centimetre beside it, and runs out there, laid at
+    // rest or at the weights' tension (before S.2 the step failed there, at 0.576 s, and the
+    // fix round after trial 1 took it for the catch)
     for (name, cord) in [
         ("model_catch_thrown_free", r#""damping": 0.004,"#),
         (
@@ -919,13 +914,62 @@ fn a_damped_cord_coming_taut_one_segment_first_stops_the_run() {
     ] {
         let scene =
             caught(free, via, cord, thrown).replace(r#""duration": 0.3"#, r#""duration": 0.6"#);
-        let (code, err, _) = launch(name, &scene);
+        let (code, err, out) = launch(name, &scene);
         assert_eq!(code, Some(1), "{name}: {err}");
         assert!(
             err.contains("cord rope's segment 1 ran out at node 1 (the via on Post)"),
             "{name}: {err}"
         );
+        let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+        let tension = z.array("tension").unwrap().to_f64().unwrap();
+        assert!(
+            tension.iter().copied().fold(0.0, f64::max) > 1.0,
+            "{name}: caught before it ran out"
+        );
     }
+}
+
+/// docs/model.md's "Friction at a node" (rung S.2 of GOAL.md v1.4, item 1):
+/// a node between two segments both stretched and carrying nothing (a
+/// damped cord relaxing faster than its damping lets it pull) does not
+/// hold; cord runs over it at the node's drag.  A 2 kg car seated on its
+/// buffer, its cord over a sheave to a 1.5 kg counterweight thrown up by
+/// the landing: as the counterweight runs on, both segments unload faster
+/// than their damping lets them pull, and the run goes to its end with no
+/// step halved, the seated car carried by the cord and the buffer
+/// together.  With the damping's rate fixed but the node held there, as it
+/// was before S.2, the run stopped at t = 1.12304 s ("the step does not
+/// converge at h = 3.91e-07 s").  Run with `--no-check`: the faces are the
+/// stop's, with no meshes.
+#[test]
+fn a_damped_cord_relaxing_over_a_node_runs() {
+    let scene = r#"{"involve_scene": 3, "bodies": [{"name": "Sheave", "kind": "fixed"}, {"name": "Car", "kind": "slide", "position": [-0.025, 0, -0.35], "axis": [0, 0, -1], "mass": 2, "guides": [{"kind": "face", "name": "bottom", "point": [0, 0, -0.05], "normal": [0, 0, -1], "u": [1, 0, 0], "u0": -0.02, "u1": 0.02, "v0": -0.02, "v1": 0.02}]}, {"name": "Counterweight", "kind": "slide", "position": [0.025, 0, -0.35], "axis": [0, 0, 1], "mass": 1.5, "guides": [{"kind": "face", "name": "crown", "point": [0, 0.015, 0.05], "normal": [0, 0, 1], "u": [1, 0, 0], "u0": -0.02, "u1": 0.02, "v0": -0.005, "v1": 0.005}]}, {"name": "Buffer", "kind": "fixed", "position": [-0.025, 0, -0.6000000000000001], "guides": [{"kind": "face", "name": "top", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0], "u0": -0.02, "u1": 0.02, "v0": -0.02, "v1": 0.02}]}], "scenario": {"duration": 1.5, "output_rate": 200, "stops": [{"body_a": "Buffer", "face_a": "top", "body_b": "Car", "face_b": "bottom"}]}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "cord", "EA": 5000, "diameter": 0.002, "nodes": [{"type": "end", "body": "Car", "point": [0, 0, 0.05]}, {"type": "wrap", "body": "Sheave", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}, {"type": "end", "body": "Counterweight", "point": [0, 0, 0.05]}], "damping": 0.004, "pretension": 16.817143}]}, "mesh_deflection": 1e-06}"#;
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "model_relax");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("scene.json"), scene).unwrap();
+    let out = Command::new(BIN)
+        .arg("run")
+        .arg(dir.join("scene.json"))
+        .arg("--out")
+        .arg(dir.join("out"))
+        .args(["-q", "--no-check"])
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{err}");
+    let summary = std::fs::read_to_string(dir.join("out/summary.md")).unwrap();
+    assert!(
+        summary.contains("mode tendon: 15000 steps of 0.0001 s (0 halved)"),
+        "{summary}"
+    );
+    let mut z = involve_viewer::npz::Npz::open(&dir.join("out/tendon.npz")).unwrap();
+    let tension = z.array("tension").unwrap().to_f64().unwrap();
+    let force = z.array("stop_force").unwrap().to_f64().unwrap();
+    let (cord, buffer) = (tension[tension.len() - 1], force[force.len() - 1]);
+    assert!(
+        (cord + buffer - 2.0 * 9.81).abs() < 1e-6 && buffer > 0.0,
+        "cord {cord} N, buffer {buffer} N"
+    );
 }
 
 /// What docs/model.md states and no other test holds, each on a small

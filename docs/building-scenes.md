@@ -87,11 +87,10 @@ its `axis` straight down so that `q` is how far it has dropped (a slide
 cannot swing, which is what a weight on a plumb cord does); its `mass`.
 One cord from an `end` on the hook to an `end` on the weight, each
 `point` at its body's origin. `EA` is the cord's stiffness (N: the
-tension it would carry at a strain of 1); `damping` (s) lets it settle.
-Leave `damping` out of a cord laid with `slack` that will catch a load
-over a pulley: step 2 shows what it does there. A cord laid at its
-working tension keeps it, even where it goes slack for a moment (the
-counterweight recipe).
+tension it would carry at a strain of 1); `damping` (s) lets it settle,
+whether the cord stays taut, goes slack for a moment, or is laid with
+`slack` and catches a load (steps 2 and 3, the counterweight recipe);
+without it a cord rings.
 
 `examples/1-hang/scene.json`:
 
@@ -235,19 +234,16 @@ stretching it; after that the motion is steady, so the run is read late:
 
 A slack cord over the pulley. With `"slack": 0.02` added to the cord,
 the weight falls free and the block slides back down the slope until
-the cord comes taut on one side of the pulley first, and with its
-`damping` the run stops there: `involve run` exits 1 with "the step
-does not converge at h = 3.91e-07 s". With the same `slack` and no
-`damping`, the cord catches the pair and the run goes to its end, exit
-0. A cord laid with `slack` that catches a falling load over a `via` or
-a `wrap` with `damping` stops the run nearly always, at any step
-(`model.md`, "Cords", says when and what was tried), so a cord laid
-slack takes no `damping`; the step's own damping settles it, more
-slowly. A cord laid at its working tension that goes slack for a moment
-while one end is held (a counterweight landing on its buffer) mostly
-runs with its `damping` and settles in a second; without it, it rings
-for seconds (the counterweight recipe shows both). A cord that stays
-taut, as in every other step here, may have it.
+the cord comes taut on one side of the pulley first; with its `damping`
+the cord catches the pair, and the motion settles to the one the cord
+laid at rest gives: the block's acceleration up the slope from 0.4 s,
+0.6910 m/s^2 within 0.001 m/s^2, and the cord's m2 (g - a) = 3.6476 N,
+within 0.001 N. With the same `slack` and no `damping`, the cord catches
+the pair and the run goes to its end, exit 0, but the pair bounces on
+the cord to the end of the run. A damped cord caught one segment first
+over a `via` or a `wrap` pulls cord over the node from the slack side
+until both sides carry the load (`model.md`, "Cords"); a cord laid
+taut, as in every other step here, keeps its `damping` the same way.
 
 ## Step 3: a cord over a post (the capstan law)
 
@@ -377,13 +373,14 @@ limit at its tensions, or allow for that slip.
 
 Run for longer, the slipping tail is drawn up to its post. Its slide
 passes beside the post, grazing it, so the tail goes on up past the
-post's level, the cord pulls it back, and it falls with both segments
-slack; the damped cord's catch then stops the run (`model.md`, "Cords").
-With `--duration 8` the run stops at t = 0.55 s, exit 1, with "the step
-does not converge at h = 3.91e-07 s" and no event: at the last frame
-written the tail's segment is 0.0117 m long, within 0.0002 m. Without
-the slipping cord's `damping`, with `--duration 8` the run takes its 8
-s, the tail rising and falling past its post. With the tail's slide
+post's level and the cord pulls it back. With `--duration 8` the run
+takes its 8 s, exit 0, with no event: the tail, drawn up past the post's
+level, falls back, the damped cord catches it, and by 1 s it rests in
+the crook of the post: at the last frame the tail's segment is 0.0111 m
+long, within 0.0002 m, and the load hangs at rest on its cord, 0.2 x
+9.81 = 1.962 N within 0.0001 N. Without the slipping cord's `damping`,
+with `--duration 8` the run takes its 8 s, the tail rising and falling
+past its post. With the tail's slide
 moved under the post (its `position` x 0.205, inside the post's radius)
 and `--duration 8`, the tail runs into the post and the run stops at t =
 0.4579 s, exit 1, with "cord slips's segment 1 ran out at node 1 (the
@@ -936,10 +933,8 @@ The cord is laid at the tension it carries while the pair moves, 2 Mc
 Mw g / (Mc + Mw) = 2 x 1.5 x 1.2 x 9.81 / 2.7 = 13.08 N, so the motion
 starts at once, and it keeps its `damping`. When the car lands, the
 counterweight runs on and its side of the cord goes slack; the cord
-catches it again as it falls back. A damped cord caught over a wrap can
-stop the run (`model.md`, "Cords"); laid at its working tension, with
-the car seated on its buffer holding its side, it mostly runs, and this
-one does.
+catches it again as it falls back, and the pair settles (`model.md`,
+"Cords").
 
 `examples/9-counterweight/scene.json`:
 
@@ -1114,13 +1109,11 @@ default, which `scene-format.md` gives.
   area, N), `diameter` and `nodes`; `material` for friction; how it is
   laid: at rest, at a `pretension` (one number, or one for each segment
   where the tensions differ, step 3) or with `slack`; and `damping` if it
-  should settle. Keep `damping` on a cord laid at its working tension,
-  even one that goes slack for a moment while an end is held (the
-  counterweight recipe); leave it off a cord laid with `slack` that
-  catches a load over a pulley (step 2). If a damped run stops at a
-  catch with "the step does not converge", take the `damping` out and
-  give the run longer to settle (`model.md`, "Cords"). A `break_load`
-  makes the run report overloads.
+  should settle, on a cord laid taut, at a `pretension` or with `slack`
+  alike: a damped cord that goes slack and catches a load settles
+  (step 2, the counterweight recipe); without it the cord rings, and the
+  run needs longer, or a larger step, to settle (`model.md`, "Cords"). A
+  `break_load` makes the run report overloads.
 - **Where is there friction?** At a via or a wrap, the friction table:
   the top-level `friction`, a list of `[material, material, mu]`
   matching the cord's `material` against the node's body's (step 3).
