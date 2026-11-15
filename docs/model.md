@@ -768,8 +768,10 @@ every equation balances there, by Newton's method.
   coordinate moves its tension by that much (1.1e-8 N for an `EA` of
   twenty thousand newtons, damping 0.02 s, a step of ten microseconds
   and 0.2 m of cord, over the default `newton_tol`), and halving the
-  step doubles it, so halving could never bring such a
-  step under `newton_tol`. The iterate judged is the one with the least
+  step multiplies it by one plus twice `damping` / h over one plus
+  `damping` / h, at least one and a half where `damping` is at least h
+  and nearly two where it is many times h, so halving could never bring
+  such a step under `newton_tol`. The iterate judged is the one with the least
   residual, where Newton's last has wandered off it. Such steps are
   counted: summary.md says "N steps accepted with the residual at
   float64's resolution (within 4 times one double's reach of every

@@ -1466,8 +1466,11 @@ impl Solver {
     /// in the step, `EA (1 + beta / h) / L0`, is mostly its damping's, and
     /// the tension resolves no finer than that times one double of `s` or
     /// of a body's coordinate: 1.1e-8 N for EA 20000 N, damping 0.02 s, h
-    /// 1e-5 s and L0 0.2 m, over `NEWTON_TOL`.  Halving the step doubles
-    /// it, so a step stalled there could never converge by halving: it went
+    /// 1e-5 s and L0 0.2 m, over `NEWTON_TOL`.  Halving the step multiplies
+    /// it by `(1 + 2 beta / h) / (1 + beta / h)`, at least 1.5 where
+    /// `beta >= h` and near 2 where `beta` is many times h (rung S.4:
+    /// written "doubles" before, S.3's verifier's fault 6), so a step
+    /// stalled there could never converge by halving: it went
     /// down to the halving's floor, where each of its 2^HALVINGS parts had
     /// to be accepted, and the run stopped at the first part whose last
     /// iterate had wandered out of reach (the verifier's 78 and 103 g over
