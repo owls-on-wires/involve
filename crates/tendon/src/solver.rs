@@ -193,7 +193,7 @@ struct Crossing {
 }
 
 /// The nodes' slides' energy terms besides `e_node` (rung P.2, GOAL.md v1.5
-/// item 2; [`Solver::commit`]), each a running sum in joules: the stored
+/// item 2; `Solver::commit`), each a running sum in joules: the stored
 /// energy damped cords carried over their nodes (booked as damping), the
 /// drag's work (inside `e_node`), a slide against its tension difference
 /// past the solve's resolution (inside `e_node`), and the terms negative
