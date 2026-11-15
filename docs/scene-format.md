@@ -306,7 +306,7 @@ One entry for each body whose joint has friction, drag, a thrust bearing, a no-b
 | Field | Type | Left out | Bounds | What it is |
 |---|---|---|---|---|
 | `body` | string | required |  | The body on the joint (one entry each). |
-| `parent` | string or null | null |  | The body it slides on: the friction table's other material, and where the reaction goes.  With none, the world is both: a slide's `mu` (its own, given here) acts against the world and the reaction goes to it.  The chain of parents must end. |
+| `parent` | string or null | null |  | The body it slides on: the friction table's other material, and where the reaction goes.  With none, the world is both: a slide's `mu` (its own, given here) acts against the world and the reaction goes to it.  A fixed body, a slide on the world, or the body's own `bodies[].parent`; a hinge on the world that does not carry the body is refused (65).  The chain of parents must end. |
 | `friction` | boolean | true |  | false switches the joint's friction off. |
 | `mu` | number or null | the friction table's | MU: a friction coefficient >= 0 and <= 100 | A slide's coefficient against its `parent`, or against the world with none; a hinge's thrust bearing's (with `radius`, no parent needed). |
 | `drag` | number | 0 | DRAG: a drag >= 0 and <= 1e6 N or N m | A constant Coulomb drag (N on a slide, N m on a hinge). |

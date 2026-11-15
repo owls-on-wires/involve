@@ -1372,7 +1372,9 @@ pub const FIELDS: &[Field] = &[
         &[],
         "The body it slides on: the friction table's other material, and where the reaction \
          goes.  With none, the world is both: a slide's `mu` (its own, given here) acts \
-         against the world and the reaction goes to it.  The chain of parents must end.",
+         against the world and the reaction goes to it.  A fixed body, a slide on the world, \
+         or the body's own `bodies[].parent`; a hinge on the world that does not carry the \
+         body is refused (65).  The chain of parents must end.",
     ),
     f(
         "tendons.joints[].friction",

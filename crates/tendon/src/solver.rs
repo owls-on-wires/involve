@@ -945,6 +945,9 @@ impl Solver {
             let b = &md.bodies[fr.body];
             let bdof = b.dof().unwrap_or(0);
             jf[i * nq + bdof] = 1.0;
+            // a parent with a coordinate is a slide on the world: a hinge on the world named as
+            // one is refused by the model (rung S.3, GOAL.md v1.4 item 5), so the 0 below is not
+            // met
             if let Some(pi) = fr.parent {
                 let p = &md.bodies[pi];
                 if let Some(pd) = p.dof() {

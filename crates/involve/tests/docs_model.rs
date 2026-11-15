@@ -862,6 +862,46 @@ fn a_stiff_damped_cord_at_a_fine_step_runs() {
     assert!(!summary.contains("float64"), "{summary}");
 }
 
+/// docs/model.md's "Friction at a joint" (rung S.3, GOAL.md v1.4 item 5):
+/// a slide on the world whose entry names a hinge on the world as the body
+/// it slides on is refused by `involve check` and `involve run` alike (65),
+/// by name: before S.3 the joint took the hinge's material and nothing
+/// else, its friction reading the slide's own rate and no reaction reaching
+/// the hinge.  The same entry naming a slide on the world runs, its row
+/// `S|Rail`, and so does one naming a fixed body.
+#[test]
+fn a_slide_naming_a_hinge_on_the_world_as_its_parent_is_refused() {
+    let scene = |parent: &str| {
+        format!(
+            r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Hook", "kind": "fixed"}},
+  {{"name": "Plate", "kind": "hinge", "axis": [0, 1, 0], "mass": 1, "com": [0.1, 0, 0]}},
+  {{"name": "Rail", "kind": "slide", "axis": [0, 0, 1], "mass": 1, "position": [0, 0.2, 0]}},
+  {{"name": "S", "kind": "slide", "axis": [1, 0, 0], "mass": 0.2, "position": [0, 0.1, 0]}}],
+ "scenario": {{"duration": 0.05, "output_rate": 100}}, "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": [{{"name": "c", "EA": 2000, "diameter": 0.001, "slack": 0.1,
+  "nodes": [{{"type": "end", "body": "Hook", "point": [0, 0, 0.2]}},
+            {{"type": "end", "body": "S", "point": [0, 0, 0]}}]}}],
+  "joints": [{{"body": "S", "parent": "{parent}", "mu": 0.3}}]}}}}"#
+        )
+    };
+    let words = "slide friction on S: its entry names the parent Plate, a hinge on the world \
+                 that does not carry S; a slide's parent for friction is the body it slides on";
+    let (code, err, out) = launch("model_slide_on_hinge", &scene("Plate"));
+    assert_eq!(code, Some(65), "{err}");
+    assert!(err.contains(words), "{err}");
+    assert!(!out.join("tendon.npz").exists(), "refused before the run");
+    let sc = out.parent().unwrap().join("scene.json");
+    let o = Command::new(BIN).arg("check").arg(&sc).output().unwrap();
+    let cerr = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(65), "{cerr}");
+    assert!(cerr.contains(words), "{cerr}");
+    let r = run_scene("model_slide_on_rail", &scene("Rail"));
+    assert_eq!(r.names("friction"), ["S|Rail"]);
+    let r = run_scene("model_slide_on_hook", &scene("Hook"));
+    assert_eq!(r.names("friction"), ["S|Hook"]);
+}
+
 /// docs/model.md's "Cords" (rung S.2 of GOAL.md v1.4, item 1; the opposite
 /// of the F1 test it replaces, on the same scenes): a damped cord that
 /// comes taut one segment first over a via catches the weight and runs,

@@ -641,6 +641,26 @@ impl Model {
                         b.name, bodies[pi].name
                     )));
                 }
+                // A body on the world naming a hinge on the world (or a driven one) as the body it
+                // slides on (rung S.3, GOAL.md v1.4 item 5; D.3's oddity 5): the joint took the
+                // hinge's material and nothing else, its friction reading the slide's own rate and
+                // no reaction reaching the hinge.  Refused by name rather than given the hinge's
+                // part: a slide whose axis is fixed in the world cannot ride on a turning body (the
+                // contact would leave the hinge's surface as it turns), so the relative rate and
+                // the reaction's moment about the hinge describe no mechanism the scene can hold;
+                // a slide carried by the hinge is a body with that hinge as its bodies[].parent
+                // (rung M.4b), whose joint takes a drag.
+                if let Some(pi) =
+                    p.filter(|&pi| bodies[pi].dof().is_some() && !bodies[pi].is_slide())
+                {
+                    return Err(Error::Scene(format!(
+                        "slide friction on {}: its entry names the parent {}, a hinge on the world \
+                         that does not carry {}; a slide's parent for friction is the body it \
+                         slides on (a fixed body, a slide on the world, or its own \
+                         bodies[].parent)",
+                        b.name, bodies[pi].name, b.name
+                    )));
+                }
                 let mu = match (j.mu, p, &j.parent) {
                     (Some(mu), _, _) => mu,
                     (None, Some(p), _) => sc.mu(&b.material, &bodies[p].material),

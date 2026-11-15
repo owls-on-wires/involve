@@ -526,10 +526,17 @@ slides and the friction is the bound, against the motion.
   where the reaction goes. With a slide as parent, the friction reads
   the two bodies' relative motion along the axis and pushes the parent
   back. With no parent, the world is both: the `mu` acts against the
-  world and the reaction goes to it. A hinge named as `parent` (when it
-  is not the body's `bodies[].parent`) gives its material and nothing
-  else: the friction reads the slide's own motion and no reaction
-  reaches the hinge.
+  world and the reaction goes to it. A hinge on the world (or a driven
+  body) named as `parent` is refused by `involve check` and `involve
+  run` (65): "slide friction on S: its entry names the parent P, a hinge
+  on the world that does not carry S; a slide's parent for friction is
+  the body it slides on (a fixed body, a slide on the world, or its own
+  bodies[].parent)". A slide whose axis is fixed in the world cannot
+  ride on a turning body, so the relative motion and the reaction's
+  moment about the hinge would describe no mechanism; a slide the hinge
+  carries is a body with the hinge as its `bodies[].parent`, whose joint
+  takes a `drag`. Before v1.4 such an entry took the hinge's material
+  and nothing else.
 - `friction` false switches the entry's friction off.
 
 A hinge has `drag` (a constant friction torque, N m) and a thrust
@@ -557,6 +564,7 @@ Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 `a_slides_mu_with_no_parent_acts_against_the_world`,
 `a_slides_mu_without_its_parent_is_taken_by_check_and_run`,
 `a_chained_joints_drag_is_taken_and_a_slide_on_it_refused`,
+`a_slide_naming_a_hinge_on_the_world_as_its_parent_is_refused`,
 `seated_stop_with_stuck_friction`,
 `motor_noback_duty_cap_drag_thrust_as_python`,
 `docs/examples/2-incline/claims.json`.
