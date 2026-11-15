@@ -468,9 +468,14 @@ fn the_counterweight_900_m_out_runs_to_its_end() {
 /// The halving's floor accepts a residual at float64's resolution (rung M.4a's acceptance;
 /// since rung S.2 no scene of the calibrations meets the floor of itself): the counterweight's
 /// first frame at a step of 1 ms with `newton_tol` 1e-14 N, under what the residual resolves to.
-/// No step converges at its own size, each is halved to the floor, 256 parts of 3.9e-6 s, and
-/// each part is accepted there, its residual within `FLOOR_ULPS` of one double's reach; the
-/// run ends at the frame.  With the acceptance taken out the first part stops the run.
+/// Its cord undamped (rung S.3: a damped cord's step is accepted at its own size, below), no
+/// step converges at its own size: they are halved, nearly all to the floor (the 5 steps' 1280
+/// parts of 3.9e-6 s but for a few that converge one halving short), each accepted there, its
+/// residual within `FLOOR_ULPS` of one double's reach, and the run ends at the frame.  With its
+/// cord damped as written (0.005 s, over the step), each of the 5 steps is accepted at its own
+/// size, none halved (rung S.3, `Solver::floor_may`: halving a damped cord's step only coarsens
+/// its tension's resolution).  S.2's probe build without the acceptance stopped the damped run
+/// at its first part.
 #[test]
 fn a_residual_at_float64s_floor_is_accepted_at_the_halvings_floor() {
     let text = COUNTERWEIGHT
@@ -479,14 +484,20 @@ fn a_residual_at_float64s_floor_is_accepted_at_the_halvings_floor() {
             r#""settings": {"step": 0.001, "newton_tol": 1e-14}"#,
         )
         .replace(r#""duration": 2.7"#, r#""duration": 0.005"#);
-    let sc = Scene::parse(&text, None).unwrap();
-    let r = run(&sc, None, None).unwrap();
+    let undamped = text.replace(r#""damping": 0.005, "#, "");
+    assert_ne!(undamped, text);
+    let parts = 5 * (1 << involve_geom::consts::HALVINGS);
+    let r = run(&Scene::parse(&undamped, None).unwrap(), None, None).unwrap();
     assert!(r.error.is_none(), "{:?}", r.error);
     let c = r.solver.counters;
-    let parts = 5 * (1 << involve_geom::consts::HALVINGS);
-    assert_eq!(c.steps, parts, "{c:?}");
-    assert_eq!(c.halvings, parts - 5, "{c:?}");
-    assert!(c.at_floor >= parts - 10 && c.at_floor <= parts, "{c:?}");
+    assert!(c.steps > parts - 30 && c.steps <= parts, "{c:?}");
+    assert_eq!(c.halvings, c.steps - 5, "{c:?}");
+    assert!(c.at_floor >= c.steps - 10 && c.at_floor <= c.steps, "{c:?}");
+    assert!((r.frames.last().unwrap().t - 0.005).abs() < 1e-15);
+    let r = run(&Scene::parse(&text, None).unwrap(), None, None).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
+    let c = r.solver.counters;
+    assert_eq!((c.steps, c.halvings, c.at_floor), (5, 0, 5), "{c:?}");
     assert!((r.frames.last().unwrap().t - 0.005).abs() < 1e-15);
 }
 
