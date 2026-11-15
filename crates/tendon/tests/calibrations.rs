@@ -1199,6 +1199,18 @@ fn hang_drop(m: f64, l: f64, ea: f64, damping: f64, slack: f64) -> String {
     reason = "the quantities of the model it ports, named as it writes them"
 )]
 fn split_catch_peak(m: f64, k: f64, c: f64, l0: f64, s: f64, h: f64) -> f64 {
+    split_catch_peak_early(m, k, c, l0, s, h, 0.0)
+}
+
+/// [`split_catch_peak`] with the first part ending `early` (s) before the contact, as a locate on
+/// the slack side may (rung P.3, P.2's verifier's fault 3): free fall to there by the step's own
+/// quadratic, then the remainder, `early` longer, with the damper's rate from the strain's zero (the
+/// solver's `max(eps_prev, 0)`, the first part's end slack).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the quantities of the model it ports, named as it writes them"
+)]
+fn split_catch_peak_early(m: f64, k: f64, c: f64, l0: f64, s: f64, h: f64, early: f64) -> f64 {
     let g = 9.81;
     let beta = c / k;
     let (mut x, mut v, mut peak, mut caught) = (-s, 0.0f64, 0.0f64, false);
@@ -1207,9 +1219,9 @@ fn split_catch_peak(m: f64, k: f64, c: f64, l0: f64, s: f64, h: f64) -> f64 {
         let (mut xp, mut vp, mut hh, mut from_contact) = (x, v, h, false);
         if xp < 0.0 && xp + h * (vp + h * g) > 0.0 {
             // backward Euler's free fall to x = 0: g hh^2 + vp hh + xp = 0
-            let h1 = (-vp + (vp * vp - 4.0 * g * xp).sqrt()) / (2.0 * g);
+            let h1 = (-vp + (vp * vp - 4.0 * g * xp).sqrt()) / (2.0 * g) - early;
             vp += h1 * g;
-            xp = 0.0;
+            xp = if early > 0.0 { xp + h1 * vp } else { 0.0 };
             hh = h - h1;
             from_contact = true;
         }
@@ -1251,11 +1263,26 @@ fn split_catch_peak(m: f64, k: f64, c: f64, l0: f64, s: f64, h: f64) -> f64 {
 /// P.2, P.1's verifier's fault 5), derived from the locate's tolerance and the step: the first part
 /// ends up to `SPLIT_TOL` of the step `h` before the contact (on the slack side), so the remainder,
 /// `rest` long, starts that much early and its damper, reading the strain's change over the
-/// remainder from the contact's zero, pulls short by that share of it.  The peak follows the first
-/// pull after the contact, so `SPLIT_TOL h / rest`; the model's own bisection (2^-200 of its
-/// bracket) and Newton's `newton_tol` (1e-8 N on hundreds) are far under it.
-fn locate_bound(h: f64, rest: f64) -> f64 {
-    involve_geom::consts::SPLIT_TOL * h / rest
+/// remainder from the contact's zero, pulls short.  P.2 took the share as `SPLIT_TOL h / rest`, the
+/// remainder's first pull short by the share it started early; the peak's response is larger,
+/// about 1.30 times that (P.2's verifier's fault 3: the remainder's first step both starts behind
+/// the contact and reads its damper's rate over a longer step, and the catch's later steps carry
+/// the shortfall), so P.2's bound failed a binary at about 0.77 of the drift the locate's contract
+/// allows.  Rung P.3 takes the response from the model itself: the split model's peak with its
+/// first part ending a whole `SPLIT_TOL h` early against its peak at the contact, so a binary
+/// whose instant drifts the contract's whole tolerance stands exactly at the bound and one past it
+/// fails.  The model's own bisection (2^-200 of its bracket) and Newton's `newton_tol` (1e-8 N on
+/// hundreds) are far under it.  Returns the bound and its factor over `SPLIT_TOL h / rest`.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the quantities of the model it ports, named as it writes them"
+)]
+fn locate_bound(m: f64, k: f64, c: f64, l0: f64, s: f64, h: f64, rest: f64) -> (f64, f64) {
+    let tol = involve_geom::consts::SPLIT_TOL * h;
+    let at = split_catch_peak(m, k, c, l0, s, h);
+    let early = split_catch_peak_early(m, k, c, l0, s, h, tol);
+    let bound = (early / at - 1.0).abs();
+    (bound, bound / (tol / rest))
 }
 
 /// Rung P.1 (GOAL.md v1.5, item 1): a heavily damped catch at the default step, the case S.2's
@@ -1268,8 +1295,10 @@ fn locate_bound(h: f64, rest: f64) -> f64 {
 /// verifier's backward-Euler model of the split (`split_catch_peak`, which reproduced the unsplit
 /// binary's peaks on the sixty hangs to four digits) to 1.5e-6 since rung P.2 lands the first part
 /// on the slack side (2e-7 at P.1); held to the bound the locate's tolerance leaves
-/// (`locate_bound`: 4.5e-6 here, the contact at 0.776 of its step; P.1 allowed 0.5 %, P.1's
-/// verifier's fault 5), above 0.6 of the ODE's, the step split once and none halved.  What is left (0.30 of the ODE's peak) is
+/// (`locate_bound`: the model's own response to a first part ending the whole `SPLIT_TOL` of the
+/// step early, 5.8e-6 here, 1.30 times `SPLIT_TOL h / rest` with the contact at 0.776 of its step;
+/// P.2 took 4.5e-6, the factor 1, P.2's verifier's fault 3; P.1 allowed 0.5 %, P.1's verifier's
+/// fault 5), above 0.6 of the ODE's, the step split once and none halved.  What is left (0.30 of the ODE's peak) is
 /// backward Euler's: a damper whose `m / c` is under the step is resolved only by a shorter step.
 #[test]
 #[expect(
@@ -1313,14 +1342,16 @@ fn a_heavily_damped_catch_is_split_at_its_contact() {
     }
     let vk = whole * h * g;
     let h1 = (-vk + (vk * vk + 4.0 * g * (slack - fall(whole))).sqrt()) / (2.0 * g);
-    let bound = locate_bound(h, h - h1);
+    let (bound, factor) = locate_bound(m, k, c, l0, slack, h, h - h1);
     assert!(
         (peak / model - 1.0).abs() < bound && peak / kv > 0.6,
         "peak {peak} N, the split model's {model} N (bound {bound}), Kelvin-Voigt's {kv} N"
     );
     println!(
-        "zeta {zeta}; peak {peak} N ({} of Kelvin-Voigt's {kv} N); the split model's {model} N",
-        peak / kv
+        "zeta {zeta}; peak {peak} N ({} of Kelvin-Voigt's {kv} N); the split model's {model} N; \
+         off it {}, the bound {bound} ({factor} x SPLIT_TOL h / rest)",
+        peak / kv,
+        (peak / model - 1.0).abs()
     );
 }
 
@@ -1357,8 +1388,9 @@ fn a_crossing_at_the_solves_resolution_is_not_split() {
 /// 0.995 the crossing is 0.005 of a step from the end, past the floor, and the step is split (P.1's
 /// first estimate fell past 1 - 1/256 there and left it unsplit: 387 N where the split gives 1184
 /// N), its peak the split model's (`split_catch_peak`) within the bound the locate's tolerance
-/// leaves (`locate_bound`, at most `SPLIT_TOL / SPLIT_LEAST` over the shortest remainder a split
-/// leaves); at f 0.001 and 0.003, inside the floor, it is taken as at the step's start: no split.
+/// leaves (`locate_bound`, the model's response to that drift: at most its factor times
+/// `SPLIT_TOL / SPLIT_LEAST` over the shortest remainder a split leaves, 2.0e-4 here, the factor
+/// 1.01); at f 0.001 and 0.003, inside the floor, it is taken as at the step's start: no split.
 #[test]
 #[expect(
     clippy::many_single_char_names,
@@ -1382,9 +1414,11 @@ fn the_splits_floor_is_judged_on_the_located_instant() {
             let t: Vec<f64> = r.frames.iter().map(|fr| fr.tension[0]).collect();
             let peak = t.iter().copied().fold(0.0, f64::max);
             let l0 = l + slack;
-            let model = split_catch_peak(m, ea / l0, ea * damping / l0, l0, slack, h);
-            let bound = locate_bound(h, h - h1);
-            assert!(bound <= SPLIT_TOL / SPLIT_LEAST);
+            let (k, c) = (ea / l0, ea * damping / l0);
+            let model = split_catch_peak(m, k, c, l0, slack, h);
+            let (bound, factor) = locate_bound(m, k, c, l0, slack, h, h - h1);
+            assert!(bound <= factor * SPLIT_TOL / SPLIT_LEAST);
+            println!("f {f}: the bound {bound} ({factor} x SPLIT_TOL h / rest)");
             assert!(
                 (peak / model - 1.0).abs() < bound,
                 "f {f}: peak {peak} N, the split model's {model} N"
