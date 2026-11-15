@@ -448,7 +448,7 @@ const SOLVER: &[Constant] = &[
         "split_least",
         Value::Float(solver::SPLIT_LEAST),
         "",
-        "a step is split where a damped segment comes taut within it, its parts no shorter than this share of the step (the halving's floor, 1 / 2^halvings): a crossing nearer either end is taken as at that end",
+        "a step is split where a damped segment comes taut within it, its parts no shorter than this share of the step (the halving's floor, 1 / 2^halvings): a crossing located nearer either end is taken as at that end, the step whole",
         "crates/geom/src/consts.rs: SPLIT_LEAST",
     ),
     c(

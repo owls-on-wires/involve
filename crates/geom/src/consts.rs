@@ -176,9 +176,10 @@ pub const STEP_ABSORB: f64 = 0.01;
 /// Relative (a share of the scene's step): the shortest part a step is split
 /// into at a damped segment coming taut (rung P.1, GOAL.md v1.5 item 1;
 /// Involve's own, not the Python's): the halving's floor, `1 / 2^HALVINGS`
-/// (1/256), derived from `HALVINGS`.  A segment whose crossing lies nearer
-/// the step's start than this is taken as taut from the start, and one
-/// nearer its end as taut at the end: the step is not split for it.  Why:
+/// (1/256), derived from `HALVINGS`.  A segment whose crossing, as located,
+/// lies nearer the step's start than this is taken as taut from the start,
+/// and one nearer its end as taut at the end: the step is taken whole (rung
+/// P.2, P.1's verifier's fault 3: P.1 judged it on the first estimate).  Why:
 /// a part shorter than the floor is a step the halving itself would not
 /// take, its damping stiffness `EA (1 + damping / h) / L0` hundreds of
 /// times the step's, and the jump it would place lies within that floor of

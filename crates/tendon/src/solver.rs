@@ -1782,12 +1782,22 @@ impl Solver {
             Err(e) => return Err(e),
         };
         if let Some((ev, ctx)) = res {
-            if let Some(cross) = self.crossing(&ev, h, done) {
-                // the unsplit step is not taken: its tangent points' warm start and its count at
-                // the float floor are put back, as before it was solved
-                self.warm = warm0;
-                self.counters.at_floor = floor0;
-                return self.split_at(h, t1, depth, done, cross);
+            // a segment whose crossing is located within `SPLIT_LEAST` of an end is taken as taut
+            // from that end (rung P.2): the next crossing is looked for without it, and the parts
+            // of a split for another carry it as one already placed
+            let mut done = done.to_vec();
+            while let Some(cross) = self.crossing(&ev, h, &done) {
+                // the unsplit step is set aside: its tangent points' warm start and its count at
+                // the float floor are put back, as before it was solved, and kept for the step
+                // taken whole
+                let warm1 = std::mem::replace(&mut self.warm, warm0.clone());
+                let floor1 = std::mem::replace(&mut self.counters.at_floor, floor0);
+                if let Some(split) = self.split_at(h, t1, depth, &done, cross) {
+                    return split;
+                }
+                self.warm = warm1;
+                self.counters.at_floor = floor1;
+                done.push((cross.ci, cross.j));
             }
             self.commit(ev, &ctx, h);
             // a span that went through zero length in this step (rung S.1)
@@ -1819,8 +1829,12 @@ impl Solver {
     /// damped cord (`damping > 0`) slack at the step's start (its strain
     /// `eps_prev < 0`) and taut at its end by more than the solve resolves
     /// (`eps > SPLIT_STRAIN newton_tol / EA`, rung P.2), not yet split for
-    /// `SPLITS_PER_SEGMENT` times in this step (`done`), whose instant lies
-    /// at least `SPLIT_LEAST` of the scene's step from both ends of the step.
+    /// `SPLITS_PER_SEGMENT` times in this step (`done`); the step is long
+    /// enough for two parts of `SPLIT_LEAST` of the scene's step.  Whether
+    /// its instant lies that far from both ends is judged on the instant
+    /// located, not on this estimate (rung P.2, P.1's verifier's fault 3: a
+    /// crossing at 0.995 of a step whose estimate fell past the floor was
+    /// left unsplit, its first catch 387 N where the split gives 1184 N).
     /// The instant, first estimated: linear in the gap along its rate at the
     /// step's start, `-eps_prev / rate`, the rate the strain's change over the
     /// last committed step (backward Euler's step ends at the velocity the
@@ -1875,9 +1889,6 @@ impl Solver {
                 } else {
                     h * e0 / (e0 - e1)
                 };
-                if at < least || h - at < least {
-                    continue;
-                }
                 if best.as_ref().is_none_or(|b| at < b.at) {
                     best = Some(Crossing {
                         ci,
@@ -1898,7 +1909,10 @@ impl Solver {
     /// then the step's first part to it and the remainder to `t1`, each a
     /// step of its own ([`Solver::step_in`]: halved if it fails, as any step
     /// is, and the remainder split again where another segment comes taut),
-    /// with the segment in `done`.
+    /// with the segment in `done`.  None where the instant lies within
+    /// `SPLIT_LEAST` of the scene's step of either end of the step (rung P.2,
+    /// P.1's verifier's fault 3: judged on the located instant, whatever the
+    /// first estimate): the caller takes the step whole, as solved.
     ///
     /// Why: in the remainder the segment starts at its rest length, so the
     /// damping's rate `(eps - max(eps_prev, 0)) / h` (rung S.2) is the
@@ -1914,15 +1928,18 @@ impl Solver {
         depth: usize,
         done: &[(usize, usize)],
         cross: Crossing,
-    ) -> Result<(), Error> {
+    ) -> Option<Result<(), Error>> {
         let t0 = self.t;
-        let (x, residual, solves, width) = self.locate(h, depth, &cross, SPLIT_ITERS);
-        self.counters.splits += 1;
+        let (at, residual, solves, width) = self.locate(h, depth, &cross, SPLIT_ITERS);
         if crate::telemetry::on() {
             use crate::telemetry::{Val, event};
             let c = &self.model.cables[cross.ci];
             event(
-                "solver.split",
+                if at.is_some() {
+                    "solver.split"
+                } else {
+                    "solver.unsplit"
+                },
                 "event",
                 &[
                     ("t", Val::Num(t0)),
@@ -1931,7 +1948,7 @@ impl Solver {
                     ("cable", Val::Str(&c.name)),
                     ("segment", Val::Int(cross.j)),
                     ("first", Val::Num(cross.at)),
-                    ("at", Val::Num(x)),
+                    ("at", Val::Num(at.unwrap_or(f64::NAN))),
                     ("eps_start", Val::Num(cross.e0)),
                     ("eps_unsplit", Val::Num(cross.e1)),
                     ("residual", Val::Num(residual)),
@@ -1940,15 +1957,18 @@ impl Solver {
                 ],
             );
         }
+        let x = at?;
+        self.counters.splits += 1;
         let mut done = done.to_vec();
         done.push((cross.ci, cross.j));
-        self.step_in(x, t0 + x, depth, &done)?;
-        self.step_in(h - x, t1, depth, &done)?;
+        let parts = self
+            .step_in(x, t0 + x, depth, &done)
+            .and_then(|()| self.step_in(h - x, t1, depth, &done));
         // the two parts are one step of the clock's count (the brief's "a split adds no step"):
         // counted once in `steps`, and in `splits`; a part halved adds its halving's step as any
         // halved step does
         self.counters.steps = self.counters.steps.saturating_sub(1);
-        Ok(())
+        Some(parts)
     }
 
     /// The instant within a step of h (from its start) at which `cross`'s
@@ -1967,10 +1987,11 @@ impl Solver {
     /// the root after a slack point and short of it after a taut one (a
     /// quarter of the tolerance each way), so a good prediction closes the
     /// bracket in two solves.
-    /// `iters` solves at most (`SPLIT_ITERS`; a test asks fewer); at the cap the latest slack-side point
-    /// is returned all the same.  Returns the instant, the strain there, the
-    /// solves spent and the bracket's width (telemetry's).  The instant stays `SPLIT_LEAST` of the scene's step
-    /// from both ends.
+    /// `iters` solves at most (`SPLIT_ITERS`; a test asks fewer); at the cap
+    /// the latest slack-side point is returned all the same.  Returns the
+    /// instant (None where it lies within `SPLIT_LEAST` of the scene's step
+    /// of either end: the step is then taken whole), the strain there, the
+    /// solves spent and the bracket's width (telemetry's).
     ///
     /// Why the slack side and the bracket's width: the strain at a first
     /// part's end is a smooth function of its length while the segment
@@ -1994,7 +2015,7 @@ impl Solver {
         depth: usize,
         cross: &Crossing,
         iters: usize,
-    ) -> (f64, f64, usize, f64) {
+    ) -> (Option<f64>, f64, usize, f64) {
         let least = SPLIT_LEAST * self.model.h;
         let tol = SPLIT_TOL * h;
         let (ci, j) = (cross.ci, cross.j);
@@ -2046,14 +2067,13 @@ impl Solver {
             }
             x = next;
         }
-        // the latest slack-side point; where none lies past the floor, the floor (a crossing that
-        // near the start)
+        // the latest slack-side point, where it leaves both parts `SPLIT_LEAST` at least (rung
+        // P.2, P.1's verifier's fault 3: the floor judged on the located instant, not on the
+        // first estimate); none where it is nearer either end (no slack point past the floor
+        // from the start, or one within it of the end)
         let width = br.hi.0 - br.lo.0;
-        if br.lo.0 >= least {
-            (br.lo.0, br.lo.1, solves, width)
-        } else {
-            (least, f64::NAN, solves, width)
-        }
+        let at = (br.lo.0 >= least && br.lo.0 < h - least).then_some(br.lo.0);
+        (at, br.lo.1, solves, width)
     }
 
     /// The step's results made the state (`_commit`): the energy accounts
@@ -2774,7 +2794,8 @@ mod tests {
                 sol.counters.at_floor = floor0;
                 let (ci, j) = (cross.ci, cross.j);
                 let tol = SPLIT_TOL * h;
-                let (x, g, solves, width) = sol.locate(h, 0, &cross, SPLIT_ITERS);
+                let (at, g, solves, width) = sol.locate(h, 0, &cross, SPLIT_ITERS);
+                let x = at.unwrap();
                 assert!(
                     g <= 0.0 && width <= tol,
                     "damping {damping}: {x} {g} {width}"
@@ -2784,12 +2805,10 @@ mod tests {
                 assert!(strain_at(&mut sol, x + tol, ci, j).is_none_or(|e| e > 0.0));
                 // the cap: whatever it stops at, the point returned is slack
                 for iters in 1..SPLIT_ITERS {
-                    let (xi, gi, _, _) = sol.locate(h, 0, &cross, iters);
-                    assert!(xi <= x, "damping {damping}, {iters} solves: {xi} past {x}");
-                    if gi.is_nan() {
-                        assert!(xi.to_bits() == (SPLIT_LEAST * sol.model.h).to_bits());
-                    } else {
-                        assert!(gi <= 0.0);
+                    // none where no slack point past the floor was found (the step then whole)
+                    if let (Some(xi), gi, _, _) = sol.locate(h, 0, &cross, iters) {
+                        assert!(xi <= x, "damping {damping}, {iters} solves: {xi} past {x}");
+                        assert!(gi <= 0.0 && xi >= SPLIT_LEAST * sol.model.h);
                         assert!(strain_at(&mut sol, xi, ci, j).unwrap() <= 0.0);
                     }
                 }

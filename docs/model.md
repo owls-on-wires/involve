@@ -800,8 +800,8 @@ every equation balances there, by Newton's method.
   before the contact and never past it, where the segment is a hair
   short of its rest length; a locate that reaches its cap ends it at the
   latest slack point it found. No part is shorter than `solver.split_least`
-  (0.00390625) of the step, the halving's floor: a crossing nearer
-  either end is taken as at that end. A step is split at most
+  (0.00390625) of the step, the halving's floor: a crossing located
+  nearer either end is taken as at that end, the step taken whole. A step is split at most
   `solver.splits_per_segment` (1) times for each segment; where several
   come taut in one step it splits at the earliest and the rest of the
   step may split again for another. Each part is a step of its own as

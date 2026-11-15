@@ -1326,3 +1326,46 @@ fn a_crossing_at_the_solves_resolution_is_not_split() {
     let c = r.solver.counters;
     assert_eq!((c.splits, c.halvings), (1, 0), "{c:?}");
 }
+
+/// Rung P.2 (P.1's verifier's fault 3, its `probe/least.py`): the halving's floor (`SPLIT_LEAST`,
+/// 1/256 of the step) is judged on the located instant, whatever the first estimate.  The heavy
+/// catch's cord (0.2 kg, 0.1 m of EA 20000 N cord damped 0.02 s) with its slack set so backward
+/// Euler's free fall from rest reaches it at a share `f` of the step after 300 whole steps: at f
+/// 0.995 the crossing is 0.005 of a step from the end, past the floor, and the step is split (P.1's
+/// first estimate fell past 1 - 1/256 there and left it unsplit: 387 N where the split gives 1184
+/// N), its peak the split model's (`split_catch_peak`) within the bound the locate's tolerance
+/// leaves (`SPLIT_TOL / SPLIT_LEAST`: the damper's pull misplaced by an instant `SPLIT_TOL` of the
+/// step early, over the shortest remainder a split leaves); at f 0.001 and 0.003, inside the
+/// floor, it is taken as at the step's start: no split.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in its derivation"
+)]
+fn the_splits_floor_is_judged_on_the_located_instant() {
+    use involve_geom::consts::{SPLIT_LEAST, SPLIT_TOL};
+    let (m, g, l, ea, damping): (f64, f64, f64, f64, f64) = (0.2, 9.81, 0.1, 20000.0, 0.02);
+    let h = involve_geom::consts::STEP;
+    let n = 300.0;
+    for (f, split) in [(0.995, true), (0.001, false), (0.003, false)] {
+        let h1 = f * h;
+        let vn = n * h * g;
+        let slack = g * h * h * n * (n + 1.0) / 2.0 + g * h1 * h1 + vn * h1;
+        let sc = Scene::parse(&hang_drop(m, l, ea, damping, slack), None).unwrap();
+        let r = run(&sc, None, None).unwrap();
+        assert!(r.error.is_none(), "{:?}", r.error);
+        let cnt = r.solver.counters;
+        assert_eq!(cnt.splits, usize::from(split), "f {f}: {cnt:?}");
+        if split {
+            let t: Vec<f64> = r.frames.iter().map(|fr| fr.tension[0]).collect();
+            let peak = t.iter().copied().fold(0.0, f64::max);
+            let l0 = l + slack;
+            let model = split_catch_peak(m, ea / l0, ea * damping / l0, l0, slack, h);
+            let bound = SPLIT_TOL / SPLIT_LEAST;
+            assert!(
+                (peak / model - 1.0).abs() < bound,
+                "f {f}: peak {peak} N, the split model's {model} N"
+            );
+        }
+    }
+}
