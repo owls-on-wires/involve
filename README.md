@@ -424,7 +424,6 @@ tests/budgets.toml  the performance budgets and their baselines
 tools/              build-app.sh, release.sh, pack_examples.sh, pack_docs.sh, gen_format_docs.sh,
                     pack_reference.sh, check_reference.sh, platform-check.sh, bench.py
 nix/                the static Linux release toolchains
-GOAL.md             the plan: the ladder of rungs, the rules, the record of every decision
 CHANGELOG.md        what each version changed
 ```
 

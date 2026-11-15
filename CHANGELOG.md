@@ -4,7 +4,9 @@ Involve's versions, newest first. Involve began as a Python research engine
 in the `involve-py` folder of its author's workspace (rigid bodies, cords as
 particles on a GPU solver, then the tendon mode); phase R ported the tendon
 mode to this one Rust binary, and v1 makes the binary a program of its own.
-GOAL.md holds the plan and the record of every decision.
+Each batch's plan and the record of its decisions were kept in a GOAL.md,
+in the repository until 2026-11-15 (in history, last at 2a13c2fe) and the
+owner's working file outside it since.
 
 ## 1.3.0 - the solver's standing faults (tag `involve-v1.3.0`, 2026-11-15)
 

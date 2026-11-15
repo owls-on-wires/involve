@@ -33,3 +33,10 @@ compose.yaml
 compose.yml
 docker-compose.yml
 docker-compose.yaml
+
+# The owner's working plan and the list collected for the next batch: kept
+# in the working tree, never committed (owner, 2026-11-15); each batch's
+# record goes to CHANGELOG.md, and the GOAL files of batches up to v1.5
+# are in history (last all together at 2a13c2fe).
+GOAL.md
+NEXT-GOAL.md

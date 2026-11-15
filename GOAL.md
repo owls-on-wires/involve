@@ -3,7 +3,11 @@
 **Status: started 2026-11-15 by the owner** (`/goal`: "this next goal is a
 patch version. go ahead and work those items now."). This document is
 the authority for Involve. v1.4 is done (tag `involve-v1.3.0` =
-d9613959; its GOAL.md, with every ruling and record, is `GOAL-v1.4.md`);
+d9613959; its GOAL.md, with every ruling and record, is `GOAL-v1.4.md`,
+in history: `git show 2a13c2fe:GOAL-v1.4.md`, as are `GOAL-v1.3.md` and
+`GOAL-v1.2.md` named below; the owner deleted the three from the tree and
+untracked this file on 2026-11-15, and `.gitignore` keeps GOAL.md and
+NEXT-GOAL.md out from then on);
 v1.3 is tag `involve-v1.2.1` (`GOAL-v1.3.md`), v1.2 tag `involve-v1.2.0`
 (`GOAL-v1.2.md`), v1.1 tag `involve-v1.1.0`, v1 tag `involve-v1.0.0`.
 This batch ends as tag `involve-v1.3.1`.
