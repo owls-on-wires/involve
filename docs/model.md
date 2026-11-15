@@ -472,11 +472,14 @@ Where both tensions are zero the drag alone sets the slide, and the
 step resolves it no finer than `newton_tol` over the drag per step
 (`solver.newton_tol_default` (1e-8) N against `solver.node_drag` (1e-7)
 N s/m over `solver.step_default` (0.0001) s, ten micrometres a step):
-cord may run over such a node a little faster than the stretched side's
-damping relaxes it, with no force to show for it (a cord anchored to a
-post over a via, its anchor segment relaxing while the weight's side is
-slack: the node 78 micrometres ahead mid-relaxation and at the same
-place once it is done, the tensions at the drag's size either way).
+cord may run over such a node by up to that much a step whatever the
+stretched side's damping would allow, with no force to show for it, so
+the stretched segment relaxes at that pace and not at its damping's (a
+cord anchored to a post over a via, its anchor segment relaxing while
+the weight's side is slack: six milliseconds in, its strain 9.9e-7
+where the Kelvin-Voigt law has 3.4e-4; the node 78 micrometres ahead
+mid-relaxation and at the same place once it is done, the tensions at
+the drag's size either way).
 
 With mu zero the two tensions are equal (an ideal pulley). The
 dissipated work is booked as the energy record's `node`.
