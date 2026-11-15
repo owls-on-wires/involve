@@ -225,8 +225,8 @@ damped cord over a frictionless via is the Kelvin-Voigt cord's catch, one
 cord of the whole rest length: `m x'' = m g - k x - c x'` (k = `EA` /
 L0, c = `EA` `damping` / L0), its ringing decaying at its damping ratio,
 c / (2 sqrt(k m)). How near the run's peak tension is to that law's, at
-the default step, on sixty weights hung end to end (v1.4's record, S.2
-and its verifier's model of the step): within about a percent up to a
+the default step, on sixty weights hung end to end (GOAL.md v1.4's
+record, rung S.2 and its verifier's model of the step): within about a percent up to a
 ratio of 0.8 (a stiff, lightly damped cord up to two percent high, the
 step's own error; the calibration's catch at a ratio of 0.2, 1.1 % low);
 two to five percent low from 0.8 to 1.5; and lower where the damping is heavy against
@@ -247,7 +247,7 @@ damping's loss: 0.68 of the law's peak at a ratio of ten against 0.28,
 for a reason of its own, named: an end drawn up to its node runs out
 ("A segment that runs out").
 
-Before rung S.2 of v1.4 the damping's rate was read from the slack
+Before 1.3.0 the damping's rate was read from the slack
 segment's e as well, so a segment just taut carried `EA` x `damping` x
 the rate at which its slack closed, even at its rest length, and a node
 balancing it against a slack segment had no place to stand: such a catch
@@ -366,7 +366,7 @@ passes it: run for `8` s, that tail is drawn up past the post's level,
 the cord's pull rises as the tail climbs on, it falls back with both the
 cord's segments slack, the damped cord catches it, and within a second it
 rests in the crook of the post, the cord over the post's top; no event.
-Before S.2 the damped cord's catch stopped that run at t = 0.551189 s
+Before 1.3.0 the damped cord's catch stopped that run at t = 0.551189 s
 ("Cords").
 
 ### drum
@@ -541,7 +541,7 @@ slides and the friction is the bound, against the motion.
   ride on a turning body, so the relative motion and the reaction's
   moment about the hinge would describe no mechanism; a slide the hinge
   carries is a body with the hinge as its `bodies[].parent`, whose joint
-  takes a `drag`. Before v1.4 such an entry took the hinge's material
+  takes a `drag`. Before 1.3.0 such an entry took the hinge's material
   and nothing else.
 - `friction` false switches the entry's friction off.
 
@@ -628,7 +628,7 @@ for `stall_window` seconds: the firmware's own stall, no encoder
 progress while driven. A motor without a `limit` is not judged for its
 current, one without a `stall_window` not for a stall. A stall shorter
 than a frame's interval is caught only if a frame falls in it, so a run
-that must time one finely writes more frames. Before v1.4 the tendon
+that must time one finely writes more frames. Before 1.3.0 the tendon
 mode read these three fields and used none of them.
 
 What `drive` is in the outputs (`tendon.npz`'s `drive`, one column per
@@ -788,16 +788,15 @@ with the frames up to the last whole one, `involve run` exits 1 with
 h = H s", and summary.md has an "ABORTED at t = ..." note. The step it
 fails at is the step over 2 to the `solver.halvings` (8), whatever the
 step is, so a shorter `tendons.settings.step` does not help a step that
-fails for its model's sake. Before rung S.2 of v1.4 the case a maker
-met was a damped cord's catch over a via or a wrap ("Cords"); that
-catch runs now, and so does a damped cord's relaxing over a node with
-both its segments stretched and carrying nothing ("Friction at a
-node"). Before rung S.3 a stiff, heavily damped cord at a short step
-stopped there too (a catch with friction at its node, an `EA` of twenty
-thousand newtons, damping 0.02 s, a step of ten microseconds: its
-tension's resolution over `newton_tol`, the halving only making it
-coarser); it runs now. Where a
-run still stops so and its cord is stiff and damped, a larger
+fails for its model's sake. Before 1.3.0 the case a maker met was a
+damped cord's catch over a via or a wrap ("Cords"); that catch runs now,
+and so does a damped cord's relaxing over a node with both its segments
+stretched and carrying nothing ("Friction at a node"); so does a stiff,
+heavily damped cord at a short step, which stopped there too (a catch
+with friction at its node, an `EA` of twenty thousand newtons, damping
+0.02 s, a step of ten microseconds: its tension's resolution over
+`newton_tol`, the halving only making it coarser). Where a run still
+stops so and its cord is stiff and damped, a larger
 `tendons.settings.newton_tol` (3e-8 N for that cord) is the way round
 it, at that tolerance's cost in every step.
 

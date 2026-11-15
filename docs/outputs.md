@@ -43,7 +43,7 @@ cords, one after another).
 | `ctype`, `cbody` | F x n, int32 | the particle solver's contact fields, at their neutral values here (0, -1) |
 | `reaction` | F x n x 3 | the particle solver's contact reactions: zero here |
 | `bb_depth_end` | F x 0 | the particle solver's samples: none here |
-| `motor_current` | F x nb | a motor's current on its `current` line (A); NaN for every body whose motor declares none and every body with no motor |
+| `motor_current` | F x nb | a motor's current on its `current` line (A), from the motor's own torque (0 while a `noback` holds the joint, whatever `motor_torque` reads then); NaN for every body whose motor declares none and every body with no motor |
 
 `meta` holds `bodies` (their names, in the arrays' order), `cables` (for
 each cord its `name`, its points' range `start`-`end` in `x` and `tension`,
@@ -101,9 +101,10 @@ when it holds a comma or a quote).
 - `kind`: the monitor - `route_through_body` (a span of cord through a
   part's mesh), `route_unwrap` (a cord come off a wrap), `route_fold` (a
   cord folded back at a via), `route_run_out` (a segment run out, its
-  span to zero length: a tail end drawn up to its via or into its post;
-  the run stops there, exit 1, and the event is its last), `cable_overload` (tension past `break_load /
-  safety_factor`), `joint_past_stop` (a joint past its stop's faces),
+  span to zero length: a tail end drawn up to its via or into its post,
+  or an end gone past its node close beside it; the run stops there,
+  exit 1, and the event is its last), `cable_overload` (tension past
+  `break_load / safety_factor`), `joint_past_stop` (a joint past its stop's faces),
   `motor_stall` (a motor turning slower than its stall threshold for its
   `stall_window`) and `motor_current` (a motor's current over its
   `current.limit`; `model.md`, "Drives" and "The events"); in a

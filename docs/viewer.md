@@ -310,20 +310,20 @@ or standard view.
   the world reads its travel from frame 0 along its world axis. The plot,
   the pinned frame's lines and the table take the same number.
 - Absent: what the read-out cannot show because no file a run writes
-  holds it (none is added to an output file: a run's files keep their
-  bytes from version to version). A particle run's drive on a slide, `drive`, and its
-  stops' forces, `stop_force`: they are `tendon.npz`'s, which a particle
-  run does not write, and its `trajectory.npz` has neither (the read-out
-  says "in no file the viewer reads (a particle run)"). A tendon run's
-  motor current, `motor_current`, for a motor with no `current` line:
-  `trajectory.npz` has the field but every value is NaN (nothing on
-  screen shows a current; a motor that declares its line has its
-  current there, and its `motor_current` and `motor_stall` events in the
-  Events list, but the read-out does not read it). Held in a file but not read by the viewer, so
-  not absent: a particle run's hinge torque (`trajectory.npz`'s
-  `motor_torque`) and a tendon run's own speeds between its first and
-  last frames (`tendon.npz`'s `v`; the read-out's speed there is the
-  frames' difference).
+  holds it (the viewer adds no field to an output file for itself). A
+  particle run's drive on a slide, `drive`, and its stops' forces,
+  `stop_force`: they are `tendon.npz`'s, which a particle run does not
+  write, and its `trajectory.npz` has neither (the read-out says "in no
+  file the viewer reads (a particle run)"). A tendon run's motor
+  current, `motor_current`, for a motor with no `current` line:
+  `trajectory.npz` has the field but every value is NaN. Held in a file
+  but not read by the viewer, so not absent: a motor's current where it
+  declares its line (`trajectory.npz`'s `motor_current`; its
+  `motor_current` and `motor_stall` events are in the Events list), a
+  particle run's hinge torque (`trajectory.npz`'s `motor_torque`) and a
+  tendon run's own speeds between its first and last frames
+  (`tendon.npz`'s `v`; the read-out's speed there is the frames'
+  difference).
 - A plot: the menu beside the speed plots one quantity over the
   run in a strip under the timeline (a cord's tension, the most along
   it; a body's travel, angle or speed; a drive; a stop's force), its

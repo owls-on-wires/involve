@@ -1124,8 +1124,10 @@ default, which `scene-format.md` gives.
   `angle` with its `angle` table, `velocity` with its `velocity`, or
   `motor` (a hinge only) with `stall_torque` and `noload_speed`, and a
   `duty` table for its sign and size (without one it runs at full
-  positive duty). Gravity and `scenario.loads` push too: each load names
-  its `body` and its `force` table.
+  positive duty); a `current` line and a `stall_window` if its current
+  and its stalls should be judged, as events (`model.md`, "Drives").
+  Gravity and `scenario.loads` push too: each load names its `body` and
+  its `force` table.
 - **What limits it?** A `scenario.stops` entry for two faces that meet,
   `body_a`, `face_a`, `body_b` and `face_b`, each face a `face` guide
   (step 4): face a, a plane, on the fixed or larger part, face b, a

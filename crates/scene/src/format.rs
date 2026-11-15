@@ -147,7 +147,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
     (
         "drives[].current",
         "drives[].current: a motor's current line",
-        "The current from the torque, for the `motor_current` monitor.",
+        "The current from the motor's own torque (none while a `noback` holds the joint), for \
+         trajectory.npz's `motor_current` and the `motor_current` monitor.",
     ),
     (
         "scenario",
