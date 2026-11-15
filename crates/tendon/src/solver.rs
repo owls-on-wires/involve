@@ -180,8 +180,10 @@ struct Momentum {
 /// A damped segment coming taut within a step (rung P.1,
 /// [`Solver::crossing`]): its cable and segment, the first estimate of the
 /// instant (s from the step's start), its strain at the step's start and at
-/// the unsplit step's end, and the strain's rate at the step's start (1/s;
-/// 0 where the last step does not give it).
+/// the unsplit step's end, the strain's rate at the step's start (1/s;
+/// 0 where the last step does not give it), and the strain the solve
+/// resolves on its cord (`SPLIT_STRAIN newton_tol / EA`: a strain at or
+/// under it is slack, rung P.3).
 #[derive(Clone, Copy, Debug)]
 struct Crossing {
     ci: usize,
@@ -190,6 +192,7 @@ struct Crossing {
     e0: f64,
     e1: f64,
     rate: f64,
+    resolved: f64,
 }
 
 /// The nodes' slides' energy terms besides `e_node` (rung P.2, GOAL.md v1.5
@@ -462,12 +465,15 @@ fn hold_row(c: &Cable, sg: &Seg, k: usize) -> bool {
 
 /// What the locate's solves found about the instant a segment comes taut
 /// (rung P.2, P.1's verifier's fault 1; [`Solver::locate`]): `lo` the
-/// latest slack-side point (instant, strain `<= 0`; the step's start until
-/// there is one) and `older` the one before it, `hi` the earliest taut or
-/// failed one (its strain NaN where the solve failed; the unsplit step's end
-/// until there is one), `taut` the latest taut point's (instant, strain),
-/// `side` the last solve's (-1 slack, +1 taut or failed) and `past` the
-/// solves past the root since the last slack one.
+/// latest slack-side point (instant, strain at most `resolved`; the step's
+/// start until there is one) and `older` the one before it, `hi` the
+/// earliest taut or failed one (its strain NaN where the solve failed; the
+/// unsplit step's end until there is one), `taut` the latest taut point's
+/// (instant, strain), `side` the last solve's (-1 slack, +1 taut or
+/// failed), `past` the solves past the root since the last slack one,
+/// `resolved` the crossing's (the strain a solve resolves, rung P.3) and
+/// `tol` the bracket's width at which the instant is located (`SPLIT_TOL`
+/// of the step).
 struct Bracket {
     lo: (f64, f64),
     older: (f64, f64),
@@ -475,6 +481,8 @@ struct Bracket {
     taut: (f64, f64),
     side: i8,
     past: i32,
+    resolved: f64,
+    tol: f64,
 }
 
 impl Bracket {
@@ -486,6 +494,8 @@ impl Bracket {
             taut: (h, cross.e1),
             side: 0,
             past: 0,
+            resolved: cross.resolved,
+            tol: SPLIT_TOL * h,
         }
     }
 
@@ -495,8 +505,19 @@ impl Bracket {
     /// rest length, the tension law's corner, and a stress cord's locate
     /// (`sc_216` at 0.198 s) failed on parts ending within 3e-7 of a step
     /// past the instant while every part before it solved.
+    ///
+    /// A strain at or under the one the solve resolves (`resolved`,
+    /// `SPLIT_STRAIN newton_tol / EA`, the threshold [`Solver::crossing`]
+    /// splits by) is slack (rung P.3, P.2's verifier's fault 2): a segment
+    /// that reaches its rest length and is held there (P.2's verifier's two
+    /// weights over a via with mu 0.3, `two_mu0.3_1e-05`) ends a first part
+    /// at a strain of roundoff's size, +1.1e-15, and P.2's sign test took
+    /// that as taut: eight back-off solves found no slack point, the
+    /// crossing was left unsplit (`solver.unsplit`), and the other
+    /// segment's locate in the same step ended at the cap with a bracket of
+    /// 3.3e-4 of the step.
     fn add(&mut self, x: f64, g: f64) {
-        if g <= 0.0 {
+        if g <= self.resolved {
             self.older = self.lo;
             self.lo = (x, g);
             self.side = -1;
@@ -520,8 +541,9 @@ impl Bracket {
     /// is the estimate.  The taut side bends (the ramped damper pulling) and
     /// only bounds it: with no slack point past the start yet, the estimate
     /// is short of the bracket's taut end by four times the distance the
-    /// latest taut point's strain would be at the slack side's mean slope,
-    /// eight times farther at each taut or failed solve after (P.1's
+    /// latest taut point's strain would be at the slack side's mean slope
+    /// (at least one tolerance, rung P.3), eight times farther at each taut
+    /// or failed solve after (P.1's
     /// verifier's flat taut side: a taut point's strain 4e-9 lay 1.9e-3 of
     /// the step past the instant; S.2's counterweight `s2/10_pret_0.01`, its
     /// cord pretensioned and damped 0.01 s, failed every first part shorter
@@ -532,11 +554,14 @@ impl Bracket {
     fn predict(&self, cross: &Crossing) -> f64 {
         let (lo, hi) = (self.lo, self.hi);
         let inside = |r: f64| r.is_finite() && r > lo.0 && r < hi.0;
-        // the root past zero of e0 + b x + c x^2 (e0 < 0), in the form that keeps its digits where
-        // c is small: -2 e0 / (b + sqrt(b^2 - 4 c e0))
+        // where e0 + b x + c x^2 reaches the strain the solve resolves (rung P.3: the slack side
+        // ends there, `Bracket::add`), the root past zero of d + b x + c x^2 with d = e0 -
+        // resolved < 0, in the form that keeps its digits where c is small: -2 d / (b + sqrt(b^2
+        // - 4 c d))
+        let d = cross.e0 - self.resolved;
         let root = |b: f64, c: f64| {
-            let disc = b * b - 4.0 * c * cross.e0;
-            (disc >= 0.0).then(|| -2.0 * cross.e0 / (b + disc.sqrt()))
+            let disc = b * b - 4.0 * c * d;
+            (disc >= 0.0).then(|| -2.0 * d / (b + disc.sqrt()))
         };
         if lo.0 > 0.0 {
             let older = self.older;
@@ -556,7 +581,14 @@ impl Bracket {
                 return r;
             }
         } else if self.past > 0 {
-            let away = 4.0 * self.taut.1 * self.taut.0 / -cross.e0 * 8f64.powi(self.past - 1);
+            // the back-off's floor, one tolerance (rung P.3, P.2's verifier's fault 2): a taut
+            // point's strain may be as small as the threshold, and the distance it gives then a
+            // tiny share of the tolerance, so eight times farther each solve still lands taut; from
+            // the floor the n-th solve backs off at least `tol 8^(n - 2)`, 0.26 of the step at the
+            // eighth (`SPLIT_ITERS`), against the first estimate's largest error measured, 2.3 %
+            // of the step (rung P.1's sixty hangs)
+            let away = (4.0 * self.taut.1 * self.taut.0 / -cross.e0).max(self.tol)
+                * 8f64.powi(self.past - 1);
             let r = hi.0 - away;
             if inside(r) {
                 return r;
@@ -2010,6 +2042,7 @@ impl Solver {
                         e0,
                         e1,
                         rate,
+                        resolved,
                     });
                 }
             }
@@ -2888,7 +2921,8 @@ mod tests {
     /// late there); and a locate stopped at its cap returns the latest
     /// slack-side point it found, never a taut one.  The contact is checked
     /// by the solver itself: the strain at the returned instant is at most
-    /// zero and, a tolerance later, above it.
+    /// the one the solve resolves (`SPLIT_STRAIN newton_tol / EA`, slack by
+    /// the locate's test from rung P.3) and, a tolerance later, above it.
     #[test]
     fn the_locate_lands_on_the_slack_side_within_its_tolerance() {
         for (damping, h) in [(2.0, 1e-4), (0.02, 1e-5), (0.004, 1e-4)] {
@@ -2912,20 +2946,21 @@ mod tests {
                 let tol = SPLIT_TOL * h;
                 let (at, g, solves, width) = sol.locate(h, 0, &cross, SPLIT_ITERS);
                 let x = at.unwrap();
+                let slack = cross.resolved;
                 assert!(
-                    g <= 0.0 && width <= tol,
+                    g <= slack && width <= tol,
                     "damping {damping}: {x} {g} {width}"
                 );
                 assert!(solves < SPLIT_ITERS, "damping {damping}: {solves} solves");
-                assert!(strain_at(&mut sol, x, ci, j).unwrap() <= 0.0);
-                assert!(strain_at(&mut sol, x + tol, ci, j).is_none_or(|e| e > 0.0));
+                assert!(strain_at(&mut sol, x, ci, j).unwrap() <= slack);
+                assert!(strain_at(&mut sol, x + tol, ci, j).is_none_or(|e| e > slack));
                 // the cap: whatever it stops at, the point returned is slack
                 for iters in 1..SPLIT_ITERS {
                     // none where no slack point past the floor was found (the step then whole)
                     if let (Some(xi), gi, _, _) = sol.locate(h, 0, &cross, iters) {
                         assert!(xi <= x, "damping {damping}, {iters} solves: {xi} past {x}");
-                        assert!(gi <= 0.0 && xi >= SPLIT_LEAST * sol.model.h);
-                        assert!(strain_at(&mut sol, xi, ci, j).unwrap() <= 0.0);
+                        assert!(gi <= slack && xi >= SPLIT_LEAST * sol.model.h);
+                        assert!(strain_at(&mut sol, xi, ci, j).unwrap() <= slack);
                     }
                 }
                 found = true;
@@ -2933,5 +2968,78 @@ mod tests {
             }
             assert!(found, "damping {damping}: no crossing");
         }
+    }
+    /// Rung P.3 (P.2's verifier's fault 2, its `two_mu0.3_1e-05`): two 0.2
+    /// kg weights on one damped cord (EA 2000 N, damping 0.02 s, 5 mm slack)
+    /// over a via with mu 0.3, the second weight 10 micrometres lower, so
+    /// both segments come taut in the step from 22.5 ms.  The first reaches
+    /// its rest length at about 0.3232 of the step and is held there, cord
+    /// running over the via from the slack second, its strain of roundoff's
+    /// size (+1.1e-15 at 0.3236, the first estimate) until the second comes
+    /// taut at about 0.3250, from where both pull.  P.2's locate took that
+    /// strain as taut, backed off eight solves by the tiny distance it gives
+    /// without finding a slack point, and left the crossing unsplit
+    /// (`solver.unsplit`); the second segment's locate, its first parts
+    /// across the first's corner, ended at the cap with a bracket of 3.3e-4
+    /// of the step.  Now the first estimate is slack by the threshold and
+    /// the step is split there (a point where nothing yet pulls); in the
+    /// remainder the second segment's crossing lies 0.0014 of the step from
+    /// the start, under `SPLIT_LEAST` (0.0039 of the scene's step), and is
+    /// taken as at it, the remainder whole (P.2's ruling on the floor): the
+    /// two contacts are closer than the floor lets a split resolve.
+    #[test]
+    fn a_crossing_held_at_its_rest_length_is_located() {
+        let text = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.3]],
+         "bodies": [{"name": "Post", "kind": "fixed", "material": "post"},
+                    {"name": "M1", "kind": "slide", "position": [-0.01, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]},
+                    {"name": "M2", "kind": "slide", "position": [0.01, 0, -0.20001], "mass": 0.2, "axis": [0, 0, -1]}],
+         "solver": {"mode": "tendon"},
+         "tendons": {"cables": [{"name": "rope", "EA": 2000, "diameter": 0.0005, "material": "cord",
+                                 "damping": 0.02, "slack": 0.005,
+                                 "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]},
+                                           {"type": "via", "body": "Post", "point": [0, 0, 0.1]},
+                                           {"type": "end", "body": "M2", "point": [0, 0, 0]}]}]}}"#;
+        let sc = involve_scene::Scene::parse(text, None).unwrap();
+        let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        let h = sol.model.h;
+        // 5 mm of free fall is 32 ms at most; the crossings are in the step from 22.5 ms
+        for _ in 0..400 {
+            let (warm0, floor0) = (sol.warm.clone(), sol.counters.at_floor);
+            let (ev, _) = sol.solve(h, sol.t + h).unwrap().unwrap();
+            sol.warm = warm0;
+            sol.counters.at_floor = floor0;
+            let Some(first) = sol.crossing(&ev, h, &[]) else {
+                let t1 = sol.t + h;
+                sol.step(h, t1, 0).unwrap();
+                continue;
+            };
+            let (t0, t1) = (sol.t, sol.t + h);
+            let (at, g, solves, _) = sol.locate(h, 0, &first, SPLIT_ITERS);
+            let x = at.expect("the first segment's crossing finds its slack point");
+            assert!(
+                g <= first.resolved && g > 0.0,
+                "{x} {g}: held at its rest length"
+            );
+            assert!(solves <= SPLIT_ITERS);
+            // the first part to it, then the remainder, in which the other segment comes taut
+            // within the floor of its start
+            let done = [(first.ci, first.j)];
+            sol.step_in(x, t0 + x, 0, &done).unwrap();
+            let rest = t1 - sol.t;
+            let (warm0, floor0) = (sol.warm.clone(), sol.counters.at_floor);
+            let (ev, _) = sol.solve(rest, t1).unwrap().unwrap();
+            sol.warm = warm0;
+            sol.counters.at_floor = floor0;
+            let second = sol
+                .crossing(&ev, rest, &done)
+                .expect("the second segment comes taut");
+            assert_ne!(second.j, first.j);
+            let least = SPLIT_LEAST * h;
+            assert!(second.at < least, "{} of {least}", second.at);
+            let (at, _, _, _) = sol.locate(rest, 0, &second, SPLIT_ITERS);
+            assert_eq!(at, None, "within the floor: the remainder is taken whole");
+            return;
+        }
+        panic!("no crossing");
     }
 }

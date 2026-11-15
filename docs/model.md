@@ -841,7 +841,10 @@ every equation balances there, by Newton's method.
   instant is located by solving the first part again: first at the
   instant the segment's strain, at its rate at the step's start, reaches
   zero, then on the bracket the solves leave (a solve that fails counts
-  as past the contact), at most `solver.split_iters` (8) solves, until
+  as past the contact, and a strain within the solve's resolution as
+  short of it: a segment that reaches its rest length and is held there
+  while the cord's other side is still slack does not pull until that
+  side comes taut), at most `solver.split_iters` (8) solves, until
   the bracket is within `solver.split_tol` (1e-6) of the step. The first
   part ends at the bracket's slack end, at most that share of the step
   before the contact and never past it, where the segment is a hair
@@ -917,6 +920,8 @@ Proved by: `the_step_defaults_are_the_solvers`,
 `a_damped_cord_coming_taut_one_segment_first_runs`,
 `a_heavily_damped_catch_is_split_at_its_contact`,
 `the_split_line_is_said_only_when_a_step_was_split`,
+`the_locate_lands_on_the_slack_side_within_its_tolerance`,
+`a_crossing_held_at_its_rest_length_is_located`,
 `a_stiff_damped_cord_at_a_fine_step_runs`,
 `fixed_reach_is_one_double_of_the_cords_ends`,
 `a_cords_run_depends_on_the_positions_reach`,
