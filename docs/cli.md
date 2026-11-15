@@ -431,7 +431,7 @@ The environment variables Involve reads. The first two are for use; the next two
 |---|---|---|
 | `INVOLVE_UI_PORT` | `involve serve` | the port when `--port` is not given (default: `server.port_default` = 8790); a value that is not a port number is a command-line error (64) |
 | `INVOLVE_NO_BROWSER` | `involve view` | set (to anything): print the address and open no browser, as `--no-browser` does |
-| `INVOLVE_GIT_COMMIT` | building (crates/cli/build.rs) | the commit `involve version` names; default: git's `HEAD` of the source, else `unknown` (tools/release.sh sets it: a release is built from `git archive`, which has no .git) |
+| `INVOLVE_GIT_COMMIT` | building (crates/cli/build.rs) | the commit `involve version` names; default: git's `HEAD` of the source, `-dirty` after it when a tracked file of the binary's sources differs from it, else `unknown` (tools/release.sh sets it: a release is built from `git archive`, which has no .git) |
 | `INVOLVE_APP_DIST` | building (crates/viewer/build.rs) | the web app's built folder the binary carries; default: `ui/dist` (tools/build-app.sh makes it; a release build refuses to go on without one) |
 | `INVOLVE_TEST_PAUSE_AT_STEP` | `involve run`, a test hook | `N`: hold the run after its step N until an interrupt arrives (two minutes at most) |
 | `INVOLVE_TEST_PAUSE_IN_WRITE` | `involve run`, a test hook | `1`: hold the writing after its first file until the process is signalled (two minutes at most) |

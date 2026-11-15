@@ -48,7 +48,9 @@ pub mod runctl;
 
 /// The version of this binary (the workspace's `version`).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-/// The git commit the binary was built from (12 hex digits), or "unknown".
+/// The git commit the binary was built from (12 hex digits; `-dirty` after
+/// them when its sources differed from that commit, rung S.2), or
+/// "unknown".
 pub const COMMIT: &str = env!("INVOLVE_GIT_COMMIT");
 /// The target triple the binary was built for.
 pub const TARGET: &str = env!("INVOLVE_TARGET");
@@ -1906,8 +1908,11 @@ mod tests {
         assert_eq!(lines[1], format!("commit {COMMIT}"));
         assert_eq!(lines[2], format!("target {TARGET}"));
         assert_eq!(lines[3], "gpu: none, CPU (test)");
+        // a commit's 12 hex digits, `-dirty` after them when the sources differed from it
+        // (rung S.2), or unknown
+        let hex = COMMIT.strip_suffix("-dirty").unwrap_or(COMMIT);
         assert!(
-            COMMIT == "unknown" || COMMIT.chars().all(|c| c.is_ascii_hexdigit()),
+            COMMIT == "unknown" || hex.chars().all(|c| c.is_ascii_hexdigit()),
             "{COMMIT}"
         );
     }

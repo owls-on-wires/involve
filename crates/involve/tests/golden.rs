@@ -175,7 +175,11 @@ fn run_all(root: &Path, runs: &[&str], extra: &[&str], out: &Path) {
     );
 }
 
-/// The binary's commit, from `involve version`'s second line.
+/// The binary's commit, from `involve version`'s second line: the commit
+/// the digests are written at, `-dirty` after it when the binary's sources
+/// differed from it (rung S.2, S.1's verifier's fault 4: written with the
+/// change they record, before its commit, they named the commit before as
+/// if it held it).
 fn binary_commit() -> String {
     let o = command().arg("version").output().expect("the binary runs");
     let text = String::from_utf8_lossy(&o.stdout).into_owned();

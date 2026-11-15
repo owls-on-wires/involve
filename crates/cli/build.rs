@@ -1,11 +1,17 @@
 //! Build script: the git commit and target triple `involve version` prints.
 //!
 //! The commit is read from git at build time (`git rev-parse --short=12
-//! HEAD`).  A build from a source tarball, or a CI job that wants to name the
-//! commit itself, sets `INVOLVE_GIT_COMMIT`, which wins; with neither the
-//! binary says "unknown".  Cargo re-runs this script when HEAD moves (the
-//! HEAD file, the branch's ref and packed-refs), so a rebuild after a commit
-//! never reports the previous one.
+//! HEAD`), with `-dirty` after it when a tracked file of the sources the
+//! binary is built from (`crates/`, the workspace's `Cargo.toml` and
+//! `Cargo.lock`, the web app's `ui/src/`) differs from that commit (rung
+//! S.2, S.1's verifier's fault 4: S.1's golden digests named the commit
+//! before the change they were written with, as clean).  A build from a
+//! source tarball, or a CI job that wants to name the commit itself, sets
+//! `INVOLVE_GIT_COMMIT`, which wins; with neither the binary says "unknown".
+//! Cargo re-runs this script when HEAD moves (the HEAD file, the branch's
+//! ref and packed-refs), when the index changes, and when a file under
+//! those sources changes, so a rebuild after a commit or an edit never
+//! reports the previous state.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -37,14 +43,28 @@ fn main() {
 
     let dir =
         PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
+    // the workspace's root: crates/cli's grandparent
+    let root = dir.join("../..");
+    let sources = ["crates", "Cargo.toml", "Cargo.lock", "ui/src"];
     let commit = match std::env::var("INVOLVE_GIT_COMMIT") {
         Ok(c) if !c.trim().is_empty() => c.trim().to_string(),
-        _ => {
-            git(&dir, &["rev-parse", "--short=12", "HEAD"]).unwrap_or_else(|| "unknown".to_string())
-        }
+        _ => match git(&dir, &["rev-parse", "--short=12", "HEAD"]) {
+            Some(c) => {
+                // `git status` names a changed tracked file: the sources differ from the commit
+                let mut args = vec!["status", "--porcelain", "--untracked-files=no", "--"];
+                args.extend(sources);
+                let dirty = git(&root, &args).is_some();
+                if dirty { format!("{c}-dirty") } else { c }
+            }
+            None => "unknown".to_string(),
+        },
     };
+    for s in sources {
+        println!("cargo:rerun-if-changed={}", root.join(s).display());
+    }
     if let Some(gd) = git(&dir, &["rev-parse", "--absolute-git-dir"]) {
         let gd = PathBuf::from(gd);
+        println!("cargo:rerun-if-changed={}", gd.join("index").display());
         println!("cargo:rerun-if-changed={}", gd.join("HEAD").display());
         println!(
             "cargo:rerun-if-changed={}",

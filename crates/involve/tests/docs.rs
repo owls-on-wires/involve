@@ -523,7 +523,8 @@ const ENVIRONMENT: [(&str, &str, &str); 15] = [
     (
         "INVOLVE_GIT_COMMIT",
         "building (crates/cli/build.rs)",
-        "the commit `involve version` names; default: git's `HEAD` of the source, else `unknown` \
+        "the commit `involve version` names; default: git's `HEAD` of the source, `-dirty` after \
+         it when a tracked file of the binary's sources differs from it, else `unknown` \
          (tools/release.sh sets it: a release is built from `git archive`, which has no .git)",
     ),
     (
