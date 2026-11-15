@@ -4,8 +4,11 @@
 //! path).  Writing the files is the `involve-output` crate's.
 //!
 //! The frames are at `f / output_rate` for f = 0 .. round(duration x
-//! `output_rate`) (Python's `round`, half to even), the solver advancing to
-//! each with the step shortened to land on it.  A run that stops (no
+//! `output_rate`) (Python's `round`, half to even), each frame's time that
+//! quotient computed from its index, and the solver advancing to each by
+//! a count of steps that lands on it (rung S.1: `Solver::advance_until`;
+//! before it the frame time was `f x (1 / output_rate)` and the solver's
+//! clock a running sum of its steps).  A run that stops (no
 //! convergence at the last halving) keeps the frames it has; the caller
 //! writes them and reports the error, as `run_tendon` writes and then
 //! re-raises.
@@ -114,7 +117,7 @@ pub fn run_with(
 pub struct Prepared {
     solver: Solver,
     nfr: usize,
-    dt_out: f64,
+    rate: f64,
     traj_meta: Vec<(String, Json)>,
 }
 
@@ -128,7 +131,6 @@ pub fn prepare(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<P
     let model = Model::new(sc, step)?;
     let solver = Solver::new(model)?;
     let t_end = duration.unwrap_or(sc.scenario.duration);
-    let dt_out = 1.0 / sc.scenario.output_rate;
     let nfr = frame_count(sc, duration).unwrap_or(0);
     // dict(sol.traj_meta(), output_rate=sc.scenario.output_rate, duration=T): the rate as
     // the scene holds it (an int stays an int, as Python's Scenario keeps the JSON's
@@ -145,7 +147,7 @@ pub fn prepare(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<P
     Ok(Prepared {
         solver,
         nfr,
-        dt_out,
+        rate: sc.scenario.output_rate,
         traj_meta,
     })
 }
@@ -184,7 +186,7 @@ impl Prepared {
         let Prepared {
             mut solver,
             nfr,
-            dt_out,
+            rate,
             traj_meta,
         } = self;
         on_frame(&solver, false);
@@ -196,7 +198,8 @@ impl Prepared {
         let mut error = None;
         let mut stopped = None;
         for f in 1..=nfr {
-            let t_frame = f as f64 * dt_out;
+            // the frame's time from its index (rung S.1), which the solver's clock lands on
+            let t_frame = f as f64 / rate;
             let stop = match solver.advance_until(t_frame, on_step) {
                 Err(e) => {
                     error = Some(e);
@@ -208,7 +211,7 @@ impl Prepared {
             // loop in `advance_until` would have ended there), the frame is
             // whole and is recorded; at the run's last frame the run is
             // whole and was not stopped
-            let reached = solver.t >= t_frame - 1e-12 * t_frame.max(1.0);
+            let reached = solver.t >= t_frame;
             if let Some(reason) = &stop
                 && !reached
             {

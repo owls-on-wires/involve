@@ -280,6 +280,41 @@ pub struct Solver {
     floor_ok: bool,
 }
 
+/// The steps from `t0` to `t_end` at the step `h` (rung S.1, the clock as
+/// a count): `Some((n, last))`, `n` steps whose last is `last` long (the
+/// others `h`), or `None` when `t_end` is not after `t0`.  The interval
+/// is `n = round(span / h)` steps of exactly h when `n h` is the span to
+/// within the clock's roundoff (a billionth of the span, and four doubles
+/// of the larger time: the span is a difference of two times, each
+/// rounded once); otherwise `n = ceil(span / h)` with the last step the
+/// span less `(n - 1) h`.  So an output interval that the step divides,
+/// as every scene's default does (1e-4 s into 1 / 100 s), has no
+/// remainder step at all, however long the run.
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a step count from round or ceil of a finite positive ratio, checked: `as` saturates; a frame interval's steps are capped by --max-steps"
+)]
+pub fn steps_to(t0: f64, t_end: f64, h: f64) -> Option<(usize, f64)> {
+    let span = t_end - t0;
+    if !(span > 0.0 && h > 0.0) {
+        return None;
+    }
+    let r = span / h;
+    if !r.is_finite() {
+        return None;
+    }
+    let tol = 1e-9 * span + 4.0 * crate::linalg::ulp(t0.abs().max(t_end.abs()));
+    let whole = r.round();
+    if whole >= 1.0 && (span - whole * h).abs() <= tol {
+        return Some((whole as usize, h));
+    }
+    let n = r.ceil().max(1.0);
+    let last = t_end - (t0 + (n - 1.0) * h);
+    Some((n as usize, last))
+}
+
 fn zeros(n: usize) -> Vec<f64> {
     vec![0.0; n]
 }
@@ -1107,8 +1142,7 @@ impl Solver {
     /// solved with the joint free, and again held if the joint then turned
     /// the other way (a ratchet: the hold is decided each step, as a
     /// stop's contact is).
-    fn solve(&mut self, h: f64) -> Result<Option<(Eval, Ctx)>, Error> {
-        let t1 = self.t + h;
+    fn solve(&mut self, h: f64, t1: f64) -> Result<Option<(Eval, Ctx)>, Error> {
         let md = &self.model;
         // (coordinate, its no-back's way) for each no-back whose motor's duty table is 0 at t1
         let off: Vec<(usize, i8)> = (0..md.nq())
@@ -1122,7 +1156,7 @@ impl Solver {
             .filter(|(_, w)| *w == 0)
             .map(|(i, _)| *i)
             .collect();
-        let res = self.solve_held(h, &hold)?;
+        let res = self.solve_held(h, t1, &hold)?;
         if let Some((ev, _)) = &res {
             let back: Vec<usize> = off
                 .iter()
@@ -1131,7 +1165,7 @@ impl Solver {
                 .collect();
             if !back.is_empty() {
                 let both: Vec<usize> = hold.iter().chain(&back).copied().collect();
-                return self.solve_held(h, &both);
+                return self.solve_held(h, t1, &both);
             }
         }
         Ok(res)
@@ -1139,9 +1173,15 @@ impl Solver {
 
     /// One step of h with the coordinates `hold` held where they are
     /// besides the prescribed ones (`_solve_held`): the predictor, Newton
-    /// with its backtracking line search.
-    fn solve_held(&mut self, h: f64, hold: &[usize]) -> Result<Option<(Eval, Ctx)>, Error> {
-        let t1 = self.t + h;
+    /// with its backtracking line search.  `t1` is the step's end on the
+    /// run's clock (rung S.1: computed from a count of steps by the caller,
+    /// not `t + h`).
+    fn solve_held(
+        &mut self,
+        h: f64,
+        t1: f64,
+        hold: &[usize],
+    ) -> Result<Option<(Eval, Ctx)>, Error> {
         let nq = self.model.nq();
         // sorted({prescribed and not yet released} | hold)
         let presi: Vec<usize> = (0..nq)
@@ -1374,14 +1414,17 @@ impl Solver {
         out
     }
 
-    /// One step of h, halved on a Newton failure (`step`).
+    /// One step of h ending at `t1` on the run's clock, halved on a Newton
+    /// failure (`step`).  A halved step is two of h / 2, the first ending
+    /// at `t + h / 2` from the step's own start and the second at `t1`: no
+    /// time is a running sum (rung S.1).
     ///
     /// # Errors
     ///
     /// Newton fails at the smallest step the halving allows.
-    pub fn step(&mut self, h: f64, depth: usize) -> Result<(), Error> {
+    pub fn step(&mut self, h: f64, t1: f64, depth: usize) -> Result<(), Error> {
         self.floor_ok = depth >= HALVINGS;
-        let res = self.solve(h);
+        let res = self.solve(h, t1);
         self.floor_ok = false;
         let res = match res {
             Ok(r) => r,
@@ -1400,8 +1443,9 @@ impl Solver {
                 )));
             }
             self.counters.halvings += 1;
-            self.step(h / 2.0, depth + 1)?;
-            self.step(h / 2.0, depth + 1)
+            let mid = self.t + h / 2.0;
+            self.step(h / 2.0, mid, depth + 1)?;
+            self.step(h / 2.0, t1, depth + 1)
         }
     }
 
@@ -1483,7 +1527,7 @@ impl Solver {
         self.lam = ev.lam.clone();
         self.ff = ev.ff.clone();
         // before the time moves on: the loads in the bearing's pull are read at the step's start,
-        // as _commit calls _set_thrust before self.t += h
+        // as _commit calls _set_thrust before the time moves
         self.set_thrust(&ev);
         self.eps_prev = ev.segs.iter().map(|s| s.eps.clone()).collect();
         self.refs = self
@@ -1493,13 +1537,14 @@ impl Solver {
             .zip(&ev.geo)
             .map(|(c, g)| g.commit_refs(&c.nodes))
             .collect();
-        self.t += h;
+        // the step's end as its caller reckoned it on the run's clock (rung S.1), not t + h
+        self.t = ctx.t1;
         self.counters.steps += 1;
         self.last = ev;
     }
 
-    /// Steps of h to `t_end`, the last one shortened to land on it
-    /// (`advance`).
+    /// Steps of h to `t_end`, landing on it (`advance`; rung S.1, the
+    /// clock as a count of steps: [`Solver::advance_until`]).
     ///
     /// # Errors
     ///
@@ -1514,17 +1559,43 @@ impl Solver {
     /// (rung V.4: an interruption or a cap between two steps).  The steps
     /// are [`Solver::advance`]'s: the hook only reads.
     ///
+    /// The clock is a count (rung S.1, GOAL.md item 2): from the time `t0`
+    /// it starts at, the interval to `t_end` is [`steps_to`]'s `n` steps,
+    /// step `i`'s end at `t0 + i h` computed from the count and the last
+    /// one's at `t_end` itself.  Before S.1 the time was a running sum of
+    /// the steps and each step `min(h, t_end - t)`: after 70,100 steps of
+    /// 1e-4 s the sum fell 7.01e-12 s short of the frame at 7.01 s, more
+    /// than the loop's 1e-12 of it, and a remainder step of that length
+    /// was taken, failed beside a seated stop and was halved to 2.74e-14 s
+    /// (`docs/examples/9-counterweight`'s variant).  Now an interval that
+    /// is a whole number of steps (to the clock's roundoff) is that many
+    /// steps of h exactly; one that is not ends with the one shorter step
+    /// its fraction gives.
+    ///
     /// # Errors
     ///
     /// As [`Solver::advance`].
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a step index within one frame interval (at most --max-steps, far below 2^53): exact in f64"
+    )]
     pub fn advance_until(
         &mut self,
         t_end: f64,
         on_step: &mut dyn FnMut(&Solver) -> Option<String>,
     ) -> Result<Option<String>, Error> {
-        while self.t < t_end - 1e-12 * t_end.max(1.0) {
-            let h = self.model.h.min(t_end - self.t);
-            self.step(h, 0)?;
+        let t0 = self.t;
+        let h = self.model.h;
+        let Some((n, last)) = steps_to(t0, t_end, h) else {
+            return Ok(None);
+        };
+        for i in 1..=n {
+            let (hi, t1) = if i == n {
+                (last, t_end)
+            } else {
+                (h, t0 + i as f64 * h)
+            };
+            self.step(hi, t1, 0)?;
             if let Some(reason) = on_step(self) {
                 return Ok(Some(reason));
             }
@@ -1743,5 +1814,34 @@ fn empty_eval() -> Eval {
         lam: Vec::new(),
         ff: Vec::new(),
         inertial: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::steps_to;
+
+    /// Rung S.1's clock: an interval the step divides is that many steps
+    /// of the step exactly, wherever on the clock it lies; one it does not
+    /// ends with the step's leftover part; none for an empty interval.
+    #[test]
+    fn steps_to_counts_a_frames_steps() {
+        // 1 / 100 s at 1e-4 s, from every frame of a 20 s run: 100 steps of 1e-4 s, never a
+        // remainder (the old sum's 7.01 s frame had one of 7.01e-12 s)
+        for f in 1..=2000 {
+            let (t0, t1) = (f64::from(f - 1) / 100.0, f64::from(f) / 100.0);
+            assert_eq!(steps_to(t0, t1, 1e-4), Some((100, 1e-4)), "frame {f}");
+        }
+        // a shortfall of the old sum's size (7e-12 s before the 7.01 s frame) is the clock's
+        // roundoff, under a billionth of the interval: no remainder step
+        assert_eq!(steps_to(6.99499999999302, 7.01, 1e-4), Some((150, 1e-4)));
+        // a step that does not divide the interval: 3 steps, the last 0.5 of one
+        let (n, last) = steps_to(0.0, 2.5e-4, 1e-4).unwrap();
+        assert_eq!(n, 3);
+        assert!((last - 0.5e-4).abs() < 1e-18, "{last}");
+        // a step longer than the interval: one step of the interval
+        assert_eq!(steps_to(0.0, 0.01, 0.02), Some((1, 0.01)));
+        assert_eq!(steps_to(1.0, 1.0, 1e-4), None);
+        assert_eq!(steps_to(1.0, 0.5, 1e-4), None);
     }
 }

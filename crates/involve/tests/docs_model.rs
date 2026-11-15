@@ -1014,3 +1014,36 @@ fn the_model_pages_statements_hold_on_small_scenes() {
     assert!((r.last("friction")[0] + mu_mg).abs() < 1e-9);
     assert!(r.events.lines().count() == 1, "{}", r.events);
 }
+
+/// docs/model.md's "The step" (rung S.1 of GOAL.md v1.4, item 2): the
+/// run's clock is a count of steps.  A weight hung on a cord for 20 s at
+/// the default step and 100 frames a second takes 200000 steps of the step
+/// exactly, none halved, and every frame's time is f / 100 to the bit.
+/// Before S.1 the clock was the steps' sum, 4.4e-12 s off by 20 s.
+#[test]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "frame indices up to 2000: exact in f64"
+)]
+fn a_long_runs_frames_are_counted_steps() {
+    let scene = r#"{"involve_scene": 3,
+ "bodies": [{"name": "Top", "kind": "fixed"},
+  {"name": "W", "kind": "slide", "position": [0, 0, -0.2], "mass": 0.5, "axis": [0, 0, -1]}],
+ "scenario": {"duration": 20.0, "output_rate": 100}, "solver": {"mode": "tendon"},
+ "tendons": {"cables": [{"name": "c", "EA": 2000.0, "diameter": 0.001,
+  "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
+            {"type": "end", "body": "W", "point": [0, 0, 0]}]}]}}"#;
+    let (code, err, out) = launch("model_clock", scene);
+    assert_eq!(code, Some(0), "{err}");
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains("mode tendon: 200000 steps of 0.0001 s (0 halved)"),
+        "{summary}"
+    );
+    let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+    let ts = z.array("t").unwrap().to_f64().unwrap();
+    assert_eq!(ts.len(), 2001);
+    for (f, t) in ts.iter().enumerate() {
+        assert_eq!(*t, f as f64 / 100.0, "frame {f}");
+    }
+}

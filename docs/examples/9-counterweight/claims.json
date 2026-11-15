@@ -110,32 +110,45 @@
       ]
     },
     {
-      "says": "without `damping` and with `--duration 8`, the run stops at t = 7.01 s, exit 1, with \"the step does not converge at h = 2.74e-14 s\", far under the smallest step",
+      "says": "without `damping` and with a `duration` of 20 s the run takes its 20 s at the default step, 200000 steps",
       "replace": [
         "\"EA\": 4000, \"diameter\": 0.002, \"damping\": 0.004,",
         "\"EA\": 4000, \"diameter\": 0.002,",
         "\"position\": [0.02, 0.01, -0.17]",
-        "\"position\": [0.02, 0.01, -0.22]"
+        "\"position\": [0.02, 0.01, -0.22]",
+        "\"duration\": 3.0",
+        "\"duration\": 20.0"
       ],
       "commands": [
         {
           "args": [
             "run",
             "--out",
-            "OUT",
-            "--duration",
-            "8"
+            "OUT"
           ],
           "output": [
-            "stopped at t = 7.01",
-            "the step does not converge at h = 2.74e-14 s"
+            "2001 frames, 0 events, 200000 steps (0 halved"
           ]
         }
       ],
-      "exit": 1
+      "exit": 0,
+      "claims": [
+        {
+          "says": "at the last frame the car hangs on the cord, 1.5 x 9.81 = 14.715 N within 0.03 N",
+          "of": "tension[cord:0]@last",
+          "expect": "14.715",
+          "tol": "0.03"
+        },
+        {
+          "says": "from 19.5 s its tension still swings through 0.0429 N, within 0.001 N",
+          "of": "max(tension[cord:0] from 19.5) - min(tension[cord:0] from 19.5)",
+          "expect": "0.0429",
+          "tol": "0.001"
+        }
+      ]
     },
     {
-      "says": "At a step of 0.001 s the same runs its 20 s",
+      "says": "At a step of 0.001 s, which damps more, it settles",
       "replace": [
         "\"EA\": 4000, \"diameter\": 0.002, \"damping\": 0.004,",
         "\"EA\": 4000, \"diameter\": 0.002,",

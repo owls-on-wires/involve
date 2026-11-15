@@ -643,6 +643,14 @@ every equation balances there, by Newton's method.
   when left out. It is shortened where needed to land on each output
   frame (`scenario.output_rate`), so a step longer than the frames'
   spacing is cut to it.
+- The run's clock is a count of steps, not a sum: frame f is at f /
+  `scenario.output_rate`, computed from f, and the steps from one frame
+  to the next end at the first frame's time plus a whole number of
+  steps, the last on the next frame itself. Where the step divides the
+  frames' spacing (the default step into a hundredth of a second, a
+  hundred steps a frame) every step is the step exactly, however long
+  the run; where it does not, the last step before each frame is the
+  part of a step left over.
 - A step is accepted when every equation's residual is under
   `tendons.settings.newton_tol`, `solver.newton_tol_default` (1e-8) N
   (or N m) when left out. Newton has `tendons.settings.newton_max`
@@ -676,22 +684,11 @@ segment first ("Cords" says when, and what to do): a shorter
 at is the step over 2 to the `solver.halvings` (8) whatever the step
 is.
 
-An H far below that, many times shorter than the smallest step, is a
-remainder. The run's clock is the sum of its steps, and a step that
-would pass an output frame is shortened to land on it; after tens of
-thousands of steps the sum can fall short of a frame's time by a few
-parts in a million million, and one more step, that short, makes up
-the difference. Where a stop is seated and the cord is ringing, such a
-step can fail to converge; it is halved as any other, and the run stops
-with H that remainder halved `solver.halvings` (8) times.
-`building-scenes.md`'s counterweight, without `damping` and with its
-counterweight against its top stop, stops so at t = 7.01 s with H =
-2.74e-14 s, after `70100` steps of `0.0001` s; at a step of `0.00005` s
-it stopped after `70200` (t = 3.51 s), and at an output rate of
-`1000` at t = 7.007 s. What avoids it: a larger step (the same scene
-ran `20` s at `0.001` s, `30` s at `0.0005` s and `20` s at `0.0002` s)
-or `damping` in the cord (with it the same remainders converged). The frames written
-before the stop are the run's.
+A run without `damping` rings for as long as it runs, and takes its
+steps all the same: `building-scenes.md`'s counterweight, without
+`damping` and with its counterweight against its top stop, runs `20` s
+at the default step, `200000` steps, the car hanging on the ringing
+cord.
 
 A run also stops, exit 1, on an interrupt, `--max-steps` or `--max-wall`, its
 summary.md saying "stopped: ... at t = ...".
@@ -715,7 +712,8 @@ Proved by: `the_step_defaults_are_the_solvers`,
 `the_floor_line_says_what_the_check_proves`,
 `exit_1_a_run_that_stopped`,
 `a_damped_cord_coming_taut_one_segment_first_stops_the_run`,
-`docs/examples/9-counterweight/claims.json` (the remainder),
+`docs/examples/9-counterweight/claims.json` (the long undamped run),
+`a_long_runs_frames_are_counted_steps`, `steps_to_counts_a_frames_steps`,
 `an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped`,
 `caps_stop_a_run_as_an_interrupt_does`, `runs_are_deterministic`,
 `t_1_step_hang` (full tier), `t_1_step_capstan` (full tier),

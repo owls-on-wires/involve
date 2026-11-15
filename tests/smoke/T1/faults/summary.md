@@ -3,7 +3,7 @@
 - scene: reference/T1/faults/scene.json
 - route checks: 41 (0.0 s CPU)
 - mode tendon: 200 steps of 0.001 s (0 halved), 401 Newton iterations, 41 frames
-- wall time 0.4 s
+- wall time 0.1 s
 - energy (J): in 0.336359, node 0, damp 0, slide 0, kinetic 0.187503, elastic 0.00645124, start 0, balance 0.142405
 - route through segment 0 in Wall: deepest inf mm
 
