@@ -26,7 +26,11 @@
 //! - **the particle solver's own fields**, which the tendon mode does not
 //!   have, at their neutral values: `ctype` 0 (free) and `cbody` -1 (no
 //!   body), both int32; `reaction` zero; `bb_depth_end` no samples (shape
-//!   F x 0); `motor_current` NaN (the tendon mode has no current model).
+//!   F x 0).
+//! - `motor_current`: a motor's current on its current line (rung S.3,
+//!   GOAL.md v1.4 item 6: [`Solver::motor_current`]), NaN for every body
+//!   whose motor declares none and for every body with no motor (as every
+//!   run before S.3 wrote it).
 //! - `motor_torque`: a hinge's drive force (a motor's torque, or the
 //!   torque holding a prescribed or held joint), 0 elsewhere
 //!   ([`Solver::motor_torque`]).
@@ -68,6 +72,8 @@ pub struct TrajFrame {
     pub tension: Vec<f64>,
     /// Each body's motor torque (N m): nb.
     pub motor_torque: Vec<f64>,
+    /// Each body's motor current (A), NaN where it has none: nb.
+    pub motor_current: Vec<f64>,
 }
 
 /// A turn by `th` about the unit `axis` as a quaternion (x, y, z, w):
@@ -167,6 +173,7 @@ impl Solver {
             x,
             tension,
             motor_torque,
+            motor_current: self.motor_current(),
         }
     }
 

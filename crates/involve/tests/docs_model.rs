@@ -825,43 +825,6 @@ fn a_chained_joints_drag_is_taken_and_a_slide_on_it_refused() {
     );
 }
 
-/// docs/model.md's "The step" and "Friction at a node" (rung S.3, S.2's
-/// verifier's fault 1): a stiff, heavily damped cord at a fine step.  78
-/// and 103 g over a via with mu 0.1, EA 20000 N, damping 0.02 s, laid 1 mm
-/// slack, at a step of 1e-5 s: the catch's tension resolves to 1.1e-8 N a
-/// double, over `newton_tol`, and before S.3 the step was halved to the
-/// floor and the run stopped at t = 0.010271 s; it runs to its end with no
-/// step halved, a few accepted at float64's floor.  And two vias on fixed
-/// posts, the cord laid at rest, a weight thrown up at 0.1 s (the
-/// verifier's stress cord 101): the middle segment, stretched between the
-/// posts and carrying nothing, with each neighbour slack, held both nodes
-/// before S.3 and stopped at t = 0.143 s; its nodes slide now, no step
-/// halved and none at the floor.
-#[test]
-fn a_stiff_damped_cord_at_a_fine_step_runs() {
-    let catch = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.1]], "bodies": [{"name": "Post", "kind": "fixed", "material": "post"}, {"name": "M1", "kind": "slide", "position": [-0.01, 0, -0.15769903129444693], "mass": 0.0783980698494692, "axis": [0, 0, -1]}, {"name": "M2", "kind": "slide", "position": [0.01, 0, -0.09943373470795411], "mass": 0.10306341665197748, "axis": [0, 0, -1]}], "scenario": {"duration": 0.4, "output_rate": 100}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "rope", "EA": 20000, "diameter": 0.0005, "material": "cord", "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]}, {"type": "via", "body": "Post", "point": [0, 0, 0.1]}, {"type": "end", "body": "M2", "point": [0, 0, 0]}], "damping": 0.02, "slack": 0.001}], "settings": {"step": 1e-05}}}"#;
-    let (code, err, out) = launch("model_stiff_catch", catch);
-    assert_eq!(code, Some(0), "{err}");
-    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
-    assert!(
-        summary.contains("40000 steps of 1e-05 s (0 halved)"),
-        "{summary}"
-    );
-    assert!(
-        summary.contains("accepted with the residual at float64's resolution"),
-        "{summary}"
-    );
-    let two_posts = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.1]], "bodies": [{"name": "P1", "kind": "fixed", "material": "post", "position": [-0.1, 0, 0]}, {"name": "P2", "kind": "fixed", "material": "post", "position": [0.1, 0, 0]}, {"name": "M1", "kind": "slide", "position": [-0.13, 0, -0.10577880972924528], "axis": [0, 0, -1], "mass": 0.07183444424392126}, {"name": "M3", "kind": "slide", "position": [0.13, 0, -0.28592890313976715], "axis": [0, 0, -1], "mass": 0.32091927490952094}], "scenario": {"duration": 0.6, "output_rate": 100, "loads": [{"body": "M3", "force": [[0, 0, 0, 0], [0.1, 0, 0, 0], [0.101, 0, 0, 16.74518934030571], [0.13, 0, 0, 16.74518934030571], [0.131, 0, 0, 0]]}]}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "c", "EA": 2000, "diameter": 0.001, "material": "cord", "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]}, {"type": "via", "body": "P1", "point": [0, 0, 0]}, {"type": "via", "body": "P2", "point": [0, 0, 0]}, {"type": "end", "body": "M3", "point": [0, 0, 0]}], "damping": 0.02}], "settings": {"step": 1e-05}}}"#;
-    let (code, err, out) = launch("model_two_posts", two_posts);
-    assert_eq!(code, Some(0), "{err}");
-    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
-    assert!(
-        summary.contains("60000 steps of 1e-05 s (0 halved)"),
-        "{summary}"
-    );
-    assert!(!summary.contains("float64"), "{summary}");
-}
-
 /// docs/model.md's "Friction at a joint" (rung S.3, GOAL.md v1.4 item 5):
 /// a slide on the world whose entry names a hinge on the world as the body
 /// it slides on is refused by `involve check` and `involve run` alike (65),
@@ -900,6 +863,147 @@ fn a_slide_naming_a_hinge_on_the_world_as_its_parent_is_refused() {
     assert_eq!(r.names("friction"), ["S|Rail"]);
     let r = run_scene("model_slide_on_hook", &scene("Hook"));
     assert_eq!(r.names("friction"), ["S|Hook"]);
+}
+
+/// docs/model.md's "Drives" and "The events" (rung S.3, GOAL.md v1.4 item
+/// 6): a motor's current line and its two monitors.  A motor on a hinge
+/// whose arm a cord holds to a hook, its duty 0 to 0.1 s and 1 from 0.11
+/// s: it winds the cord taut and stalls against it.  `trajectory.npz`'s
+/// `motor_current` is the line's at every frame (`i0` only while the duty
+/// is not 0, `i_stall` at the stall, where the torque is the stall torque),
+/// NaN for the hook; `motor_current` fires once as the current passes its
+/// limit and `motor_stall` once, at the first frame a `stall_window` after
+/// the spell's first stalled frame.  Without the line and the window, no
+/// event and every `motor_current` NaN, as before S.3 for every run.
+#[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a frame index from a frame's time times the rate, rounded: small and positive"
+)]
+fn a_motors_current_and_stall_are_its_monitors() {
+    let scene = |extra: &str| {
+        format!(
+            r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Hook", "kind": "fixed"}},
+  {{"name": "Arm", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.1, "com": [0.1, 0, 0],
+    "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}}],
+ "drives": [{{"body": "Arm", "type": "motor", "stall_torque": 0.5, "noload_speed": 10,
+   "duty": [[0, 0], [0.1, 0], [0.11, 1]]{extra}}}],
+ "scenario": {{"duration": 0.5, "output_rate": 100, "gravity": [0, 0, 0]}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"cables": [{{"name": "c", "EA": 2000, "diameter": 0.001, "slack": 0.002,
+  "nodes": [{{"type": "end", "body": "Arm", "point": [0.1, 0, 0]}},
+            {{"type": "end", "body": "Hook", "point": [0.1, 0, 0.1]}}]}}]}}}}"#
+        )
+    };
+    let (i0, i_stall, limit, stall, window, rate) = (0.1, 2.0, 1.5, 0.5, 0.05, 100.0);
+    let judged = format!(
+        r#", "current": {{"i0": {i0}, "i_stall": {i_stall}, "limit": {limit}}}, "stall_window": {window}"#
+    );
+    let (code, err, out) = launch("model_motor_monitors", &scene(&judged));
+    assert_eq!(code, Some(0), "{err}");
+    let mut z = involve_viewer::npz::Npz::open(&out.join("trajectory.npz")).unwrap();
+    let cur = z.array("motor_current").unwrap().to_f64().unwrap();
+    let tau = z.array("motor_torque").unwrap().to_f64().unwrap();
+    let t = z.array("t").unwrap().to_f64().unwrap();
+    let w = z.array("W").unwrap().to_f64().unwrap();
+    let nf = t.len();
+    for f in 0..nf {
+        assert!(cur[2 * f].is_nan(), "the hook has no motor: {}", cur[2 * f]);
+        let duty = if t[f] <= 0.1 {
+            0.0
+        } else {
+            (t[f] - 0.1).min(0.01) / 0.01
+        };
+        let idle = if duty == 0.0 { 0.0 } else { i0 };
+        let want = idle + (i_stall - i0) * tau[2 * f + 1].abs() / stall;
+        assert!(
+            (cur[2 * f + 1] - want).abs() < 1e-12,
+            "frame {f}: {} against {want}",
+            cur[2 * f + 1]
+        );
+    }
+    assert!(
+        (cur[2 * nf - 1] - i_stall).abs() < 1e-3,
+        "stalled: {}",
+        cur[2 * nf - 1]
+    );
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    let rows: Vec<&str> = events.lines().skip(1).collect();
+    assert_eq!(rows.len(), 2, "{events}");
+    assert!(rows[0].contains(",motor_current,Arm,current="), "{events}");
+    assert!(rows[0].contains(&format!(" limit={limit} ")), "{events}");
+    let field = |row: &str, key: &str| -> f64 {
+        let v = row.split(&format!("{key}=")).nth(1).unwrap();
+        v.split(' ').next().unwrap().parse().unwrap()
+    };
+    let t_over: f64 = rows[0].split(',').next().unwrap().parse().unwrap();
+    let f_over = (t_over * rate).round() as usize;
+    assert!(
+        cur[2 * f_over + 1] > limit && cur[2 * f_over - 1] <= limit,
+        "{events}"
+    );
+    assert!(rows[1].contains(",motor_stall,Arm,speed="), "{events}");
+    let t_stall: f64 = rows[1].split(',').next().unwrap().parse().unwrap();
+    let since = field(rows[1], "since");
+    assert!(
+        t_stall >= since + window - 1e-9 && t_stall < since + window + 1.0 / rate,
+        "{events}"
+    );
+    // the spell began at the first frame driven and under the threshold, its speed the hinge's
+    let f_since = (since * rate).round() as usize;
+    let speed = |f: usize| w[(f * 2 + 1) * 3 + 1].abs();
+    let thresh = 0.05 * 10.0;
+    assert!(
+        speed(f_since) < thresh && speed(f_since - 1) >= thresh,
+        "{events}"
+    );
+    // the same motor without its line and window: no event, no current
+    let (code, err, out) = launch("model_motor_unjudged", &scene(""));
+    assert_eq!(code, Some(0), "{err}");
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    assert_eq!(events.lines().count(), 1, "{events}");
+    let mut z = involve_viewer::npz::Npz::open(&out.join("trajectory.npz")).unwrap();
+    let cur = z.array("motor_current").unwrap().to_f64().unwrap();
+    assert!(cur.iter().all(|c| c.is_nan()));
+}
+
+/// docs/model.md's "The step" and "Friction at a node" (rung S.3, S.2's
+/// verifier's fault 1): a stiff, heavily damped cord at a fine step.  78
+/// and 103 g over a via with mu 0.1, EA 20000 N, damping 0.02 s, laid 1 mm
+/// slack, at a step of 1e-5 s: the catch's tension resolves to 1.1e-8 N a
+/// double, over `newton_tol`, and before S.3 the step was halved to the
+/// floor and the run stopped at t = 0.010271 s; it runs to its end with no
+/// step halved, a few accepted at float64's floor.  And two vias on fixed
+/// posts, the cord laid at rest, a weight thrown up at 0.1 s (the
+/// verifier's stress cord 101): the middle segment, stretched between the
+/// posts and carrying nothing, with each neighbour slack, held both nodes
+/// before S.3 and stopped at t = 0.143 s; its nodes slide now, no step
+/// halved and none at the floor.
+#[test]
+fn a_stiff_damped_cord_at_a_fine_step_runs() {
+    let catch = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.1]], "bodies": [{"name": "Post", "kind": "fixed", "material": "post"}, {"name": "M1", "kind": "slide", "position": [-0.01, 0, -0.15769903129444693], "mass": 0.0783980698494692, "axis": [0, 0, -1]}, {"name": "M2", "kind": "slide", "position": [0.01, 0, -0.09943373470795411], "mass": 0.10306341665197748, "axis": [0, 0, -1]}], "scenario": {"duration": 0.4, "output_rate": 100}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "rope", "EA": 20000, "diameter": 0.0005, "material": "cord", "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]}, {"type": "via", "body": "Post", "point": [0, 0, 0.1]}, {"type": "end", "body": "M2", "point": [0, 0, 0]}], "damping": 0.02, "slack": 0.001}], "settings": {"step": 1e-05}}}"#;
+    let (code, err, out) = launch("model_stiff_catch", catch);
+    assert_eq!(code, Some(0), "{err}");
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains("40000 steps of 1e-05 s (0 halved)"),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("accepted with the residual at float64's resolution"),
+        "{summary}"
+    );
+    let two_posts = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.1]], "bodies": [{"name": "P1", "kind": "fixed", "material": "post", "position": [-0.1, 0, 0]}, {"name": "P2", "kind": "fixed", "material": "post", "position": [0.1, 0, 0]}, {"name": "M1", "kind": "slide", "position": [-0.13, 0, -0.10577880972924528], "axis": [0, 0, -1], "mass": 0.07183444424392126}, {"name": "M3", "kind": "slide", "position": [0.13, 0, -0.28592890313976715], "axis": [0, 0, -1], "mass": 0.32091927490952094}], "scenario": {"duration": 0.6, "output_rate": 100, "loads": [{"body": "M3", "force": [[0, 0, 0, 0], [0.1, 0, 0, 0], [0.101, 0, 0, 16.74518934030571], [0.13, 0, 0, 16.74518934030571], [0.131, 0, 0, 0]]}]}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "c", "EA": 2000, "diameter": 0.001, "material": "cord", "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]}, {"type": "via", "body": "P1", "point": [0, 0, 0]}, {"type": "via", "body": "P2", "point": [0, 0, 0]}, {"type": "end", "body": "M3", "point": [0, 0, 0]}], "damping": 0.02}], "settings": {"step": 1e-05}}}"#;
+    let (code, err, out) = launch("model_two_posts", two_posts);
+    assert_eq!(code, Some(0), "{err}");
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains("60000 steps of 1e-05 s (0 halved)"),
+        "{summary}"
+    );
+    assert!(!summary.contains("float64"), "{summary}");
 }
 
 /// docs/model.md's "Cords" (rung S.2 of GOAL.md v1.4, item 1; the opposite

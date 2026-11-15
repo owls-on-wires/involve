@@ -17,6 +17,9 @@
 //!   step of zero ([`involve_tendon::RunOut`]).  Found by the solver at the
 //!   step it happens, not at a frame: the run stops there, and the event
 //!   is the run's last ([`RouteMonitor::ran_out`]).
+//! - `motor_stall` and `motor_current` (rung S.3, GOAL.md v1.4 item 6): a
+//!   motor stalled for its `stall_window`, its current over its limit
+//!   ([`crate::motor`]), checked at every frame with the rest.
 //! - `route_through_body`: a span's centre line more than
 //!   `ROUTE_CLEARANCE_RADII` cord radii inside a body's mesh, the run at a
 //!   span's own ends in the body it starts or ends on excepted.  Checked
@@ -45,6 +48,7 @@ use involve_geom::num::{V3, add, dot, norm, np_round15, py_max, py_min, rowmat, 
 use involve_tendon::Solver;
 
 use crate::event::{Event, Value};
+use crate::motor::MotorMonitor;
 
 /// An event's identity while it holds (`RouteMonitor.active`'s keys).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -78,6 +82,9 @@ pub struct RouteMonitor {
     /// Seconds spent in the span checks (summary.md's "s CPU": one thread,
     /// so its wall time is its CPU time).
     pub cpu: f64,
+    /// The motor monitors (`motor_stall`, `motor_current`; rung S.3),
+    /// checked with the route's events at every frame.
+    motors: MotorMonitor,
 }
 
 /// Why the monitor could not be built: a body's mesh file that exists but
@@ -123,6 +130,7 @@ impl RouteMonitor {
             t_route: None,
             route_checks: 0,
             cpu: 0.0,
+            motors: MotorMonitor::default(),
         })
     }
 
@@ -328,6 +336,8 @@ impl RouteMonitor {
             self.t_route = Some(t);
             self.route_checks += 1;
         }
+        // the motors' stall and current (rung S.3, GOAL.md v1.4 item 6)
+        self.motors.check(sol, &mut self.events);
         self.events.len() - new0
     }
 

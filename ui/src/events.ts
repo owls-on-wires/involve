@@ -14,7 +14,9 @@
 //
 // What each key is.  The monitors write a small, known set
 // (crates/monitors: `route_through_body`, `cable_overload`,
-// `joint_past_stop`, `route_unwrap`, `route_fold`, `route_run_out`, and the design check's
+// `joint_past_stop`, `route_unwrap`, `route_fold`, `route_run_out`,
+// `motor_stall` and `motor_current` (rung S.3: their values in their own
+// units, `MOTOR_UNITS`), and the design check's
 // findings in a refusal): forces (`tension`, `limit`), lengths (`depth`,
 // `clearance`, `gap`, `wound`, arc positions), angles in degrees (a key
 // ending `_deg`), indices (`segment`, `node`), names (`stop`).  A key
@@ -100,12 +102,32 @@ function valueWords(values: Record<string, number | string | boolean | null>, e?
   const skip = lead !== null && e ? (SAID[e.kind] ?? []) : [];
   const words = Object.entries(values)
     .filter(([k]) => !skip.includes(k))
-    .map(([k, v]) => eventValueWords(k, v));
+    .map(([k, v]) => eventValueWords(k, v, e?.kind));
   return lead !== null ? [lead, ...words] : words;
 }
 
-/** One value in words: its key and its number in the viewer's units. */
-export function eventValueWords(key: string, v: number | string | boolean | null): string {
+/** The motor monitors' values and their units (rung S.3, GOAL.md v1.4
+ *  item 6: `motor_stall`, `motor_current`, crates/monitors' motor.rs).
+ *  Their `limit` is a current, not the overload's force, so the units
+ *  are the event kind's: amperes, newton metres, radians a second and
+ *  seconds, as the file gives them (SI; the settings' units are lengths
+ *  and forces).  `duty` is a share and has none. */
+const MOTOR_UNITS: Record<string, string> = {
+  current: "A",
+  limit: "A",
+  torque: "N m",
+  speed: "rad/s",
+  threshold: "rad/s",
+  noload: "rad/s",
+  since: "s",
+  window: "s",
+};
+
+/** One value in words: its key and its number in the viewer's units; a
+ *  motor event's (`kind` starting `motor_`) in its own (`MOTOR_UNITS`). */
+export function eventValueWords(key: string, v: number | string | boolean | null, kind?: string): string {
+  const motor = kind !== undefined && kind.startsWith("motor_") ? MOTOR_UNITS[key] : undefined;
+  if (motor !== undefined && typeof v === "number" && Number.isFinite(v)) return `${key} ${fmtNumber(v)} ${motor}`;
   if (DEPTHS.has(key) && infinite(v)) return `${key} ${DEEP_WORDS}`;
   const flag = flagOf(v);
   if (flag !== null) {

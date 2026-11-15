@@ -318,9 +318,11 @@ or standard view.
   stops' forces, `stop_force`: they are `tendon.npz`'s, which a particle
   run does not write, and its `trajectory.npz` has neither (the read-out
   says "in no file the viewer reads (a particle run)"). A tendon run's
-  motor current, `motor_current`: `trajectory.npz` has the field but
-  every value is NaN (the tendon mode has no current model; nothing on
-  screen shows a current). Held in a file but not read by the viewer, so
+  motor current, `motor_current`, for a motor with no `current` line:
+  `trajectory.npz` has the field but every value is NaN (nothing on
+  screen shows a current; a motor that declares its line has its
+  current there, and its `motor_current` and `motor_stall` events in the
+  Events list, but the read-out does not read it). Held in a file but not read by the viewer, so
   not absent: a particle run's hinge torque (`trajectory.npz`'s
   `motor_torque`) and a tendon run's own speeds between its first and
   last frames (`tendon.npz`'s `v`; the read-out's speed there is the

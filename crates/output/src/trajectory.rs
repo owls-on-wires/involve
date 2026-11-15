@@ -172,7 +172,7 @@ pub fn write_trajectory_stamped<W: Write + Seek>(
             "reaction" => f64s(vec![nf, n, 3], &vec![0.0; nf * n * 3]),
             "bb_depth_end" => f64s(vec![nf, 0], &[]),
             "motor_torque" => f64s(vec![nf, nb], &flat1(&|f| &f.motor_torque)),
-            "motor_current" => f64s(vec![nf, nb], &vec![f64::NAN; nf * nb]),
+            "motor_current" => f64s(vec![nf, nb], &flat1(&|f| &f.motor_current)),
             #[expect(
                 clippy::unreachable,
                 reason = "name is one of MEMBERS, the list this loop walks"

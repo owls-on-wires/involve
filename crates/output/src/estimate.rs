@@ -80,6 +80,7 @@ fn traj_bytes(f: &TrajFrame) -> usize {
         + block(f.x.capacity() * 24)
         + block(f.tension.capacity() * 8)
         + block(f.motor_torque.capacity() * 8)
+        + block(f.motor_current.capacity() * 8)
 }
 
 /// The lengths and capacities of one frame's tendon arrays (tendon.npz's

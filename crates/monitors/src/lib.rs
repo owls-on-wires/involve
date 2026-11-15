@@ -1,6 +1,7 @@
 //! The checks a tendon scene must pass before it starts (`path_invalid`,
 //! `guides_on_mesh`) and the monitors that watch a run (`route_through_body`,
-//! `route_unwrap`, `route_fold`, `cable_overload`, `joint_past_stop`), as
+//! `route_unwrap`, `route_fold`, `cable_overload`, `joint_past_stop`, and
+//! since rung S.3 `motor_stall` and `motor_current`), as
 //! the Python engine's `involve/check.py` and the tendon mode's `RouteMonitor`
 //! define them; each finding an event with a time, a kind, where and its
 //! values.
@@ -12,7 +13,9 @@
 //!   own tessellation, with a coverage rule whose uncovered extents are
 //!   warnings);
 //! - [`guides`]: a guide's patch sampled as points (the check's input);
-//! - [`route`]: the route monitor, checked at every output frame.
+//! - [`route`]: the route monitor, checked at every output frame;
+//! - [`motor`]: the motor monitors (`motor_stall`, `motor_current`; rung
+//!   S.3), checked with it.
 //!
 //! Frames and signs: world frame, metres and radians, right-handed; a mesh
 //! is queried in whatever frame its vertices are given in (a body's own
@@ -25,6 +28,7 @@
 pub mod check;
 pub mod event;
 pub mod guides;
+pub mod motor;
 pub mod route;
 
 pub use check::{CheckError, Checked, Refusal, start_checks};

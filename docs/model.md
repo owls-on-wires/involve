@@ -604,9 +604,23 @@ On a motor-driven hinge, `tendons.joints[]` adds two more:
   the positive way, `-1` only the negative way. A `noback` or a
   `duty_cap` on a joint with no motor is refused (65).
 
-`current`, `stall_window` and `stall_fraction` are read and bounded but
-the tendon mode uses none of them: it has no current model, and
-`trajectory.npz`'s `motor_current` is NaN.
+A motor's `current` line ({`i0`, `i_stall`, `limit`}, amperes) gives
+its current from its torque: i = `i0` + (`i_stall` - `i0`) x |torque| /
+`stall_torque`, `i0` only while the duty is not zero (the motor's own
+losses are drawn only while it is driven). `trajectory.npz`'s
+`motor_current` holds it at every frame for a motor that declares one,
+and NaN for every other body; at the first frame the torque reads zero,
+so the current is `i0`. Two monitors judge a motor at every frame (see
+"The events"): `motor_current` when the current goes over `limit`, and
+`motor_stall` when, with the duty not zero, the joint has turned slower
+than `stall_fraction` (a share; `scene-format.md` gives its default)
+of `noload_speed` x |duty|
+for `stall_window` seconds: the firmware's own stall, no encoder
+progress while driven. A motor without a `limit` is not judged for its
+current, one without a `stall_window` not for a stall. A stall shorter
+than a frame's interval is caught only if a frame falls in it, so a run
+that must time one finely writes more frames. Before v1.4 the tendon
+mode read these three fields and used none of them.
 
 What `drive` is in the outputs (`tendon.npz`'s `drive`, one column per
 coordinate, and `trajectory.npz`'s `motor_torque` for a hinge): while a
@@ -625,6 +639,7 @@ the second frame on when the lay is not the question.
 
 Proved by: `motor_noback_duty_cap_drag_thrust_as_python`,
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
+`a_motors_current_and_stall_are_its_monitors`,
 `what_a_scene_may_not_ask_for_is_refused`,
 `docs/examples/4-lever/claims.json` (a motor stalled at its torque),
 `docs/examples/5-drum/claims.json` and `docs/examples/6-arm/claims.json`
@@ -993,6 +1008,17 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
 - `joint_past_stop` (`body`, the stop's `body_b`): a stop's gap below
   minus `solver.stop_past` (1e-6) m. Values: `stop`
   (`A.face_a|B.face_b`), `gap` (m).
+- `motor_stall` (`body`, the motor's): a motor stalled for its
+  `stall_window` (see "Drives"), once a spell: a frame not stalled ends
+  the spell. Values: `speed` (rad/s, the joint's), `threshold` (rad/s,
+  `stall_fraction` x `noload_speed` x |duty|), `noload` (rad/s), `duty`,
+  `since` (s, the spell's first frame), `window` (s), `torque` (N m),
+  `current` (A; nan without a current line).
+- `motor_current` (`body`): a motor's current over its `current.limit`,
+  strictly (a driver holding its current at its limit never crosses a
+  limit declared at that value: declare the rating to judge it against),
+  again after it has fallen back to the limit or under it. Values:
+  `current`, `limit` (A), `torque` (N m), `duty`, `speed` (rad/s).
 
 A refusal's events.csv holds the start checks' events (`path_invalid`,
 `guide_off_mesh`, at time zero) or the design check's REFUSE and WARN
@@ -1009,6 +1035,7 @@ summary.md lists the events grouped by kind after its notes.
 
 Proved by: `values_print_as_python`, `tests/smoke/T1/faults`,
 `a_segment_run_out_stops_the_run_with_its_event`,
+`a_motors_current_and_stall_are_its_monitors`,
 `the_smoke_runs_are_the_references_bits`, `t_1_route_events` (full
 tier), `faults_events_and_summary_equal_the_reference` (full tier),
 `refusals_equal_the_reference` (full tier).
@@ -1077,8 +1104,11 @@ each quantity means.
   point, a wrap's in-tangent point, marker and out-tangent point, a
   drum's take-off. `tension` (N): the tension of the cord from each
   point to the next, zero at a cord's last point.
-- `motor_current` is NaN, and `ctype`, `cbody`, `reaction`,
-  `bb_depth_end` are the particle solver's, at their neutral values.
+- `motor_current` (A): a motor's current on its `current` line (see
+  "Drives"); NaN for every body whose motor declares none and every body
+  with no motor.
+- `ctype`, `cbody`, `reaction` and `bb_depth_end` are the particle
+  solver's, at their neutral values.
 
 Proved by: `the_smoke_runs_are_the_references_bits`,
 `the_model_pages_statements_hold_on_small_scenes`,

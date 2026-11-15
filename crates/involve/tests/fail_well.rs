@@ -845,8 +845,8 @@ fn frames_past_the_caps_are_refused_before_the_run() {
         stderr(&o),
         format!(
             "involve run: {}: refused: the frames would take more than the limit: frame buffers \
-             63.6 kB (41 frames x (776 B trajectory + 776 B tendon arrays)), writing 7.9 kB \
-             (the largest array, 3.9 kB, gathered and encoded): 71.5 kB against --max-memory 1.0 \
+             65.9 kB (41 frames x (832 B trajectory + 776 B tendon arrays)), writing 7.9 kB \
+             (the largest array, 3.9 kB, gathered and encoded): 73.8 kB against --max-memory 1.0 \
              kB; raise it with --max-memory SIZE, or lower the duration or the output rate\n",
             sc.display()
         )
@@ -860,8 +860,8 @@ fn frames_past_the_caps_are_refused_before_the_run() {
     assert_eq!(
         lines[0],
         format!(
-            "{}: frame buffers 63.6 kB (41 frames x (776 B trajectory + 776 B tendon arrays)), \
-             writing 7.9 kB (the largest array, 3.9 kB, gathered and encoded): 71.5 kB against \
+            "{}: frame buffers 65.9 kB (41 frames x (832 B trajectory + 776 B tendon arrays)), \
+             writing 7.9 kB (the largest array, 3.9 kB, gathered and encoded): 73.8 kB against \
              --max-memory 4.3 GB",
             sc.display()
         )

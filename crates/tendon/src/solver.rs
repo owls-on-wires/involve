@@ -36,8 +36,15 @@
 //! negative (a cord never pushes).  A stop's gap g is face a's normal
 //! dotted with face b's point less face a's: positive open; its force,
 //! lam, is never negative and pushes them apart along that normal.  A node's material coordinate
-//! s grows from the cable's first node toward its last; ds > 0 is cord
-//! passing a node toward the end of the route.
+//! s is the rest length of cord from the cable's first node to it, so it
+//! grows from the first node toward the last; ds > 0 is cord passing the
+//! node toward the route's first node (the segment before it gains rest
+//! length and the one after loses it, as when the first segment's tension
+//! is the larger: `a > 0` below), and `slide`, s less its lay, is positive
+//! when cord has run through the node that way (`docs/model.md`, "Nodes").
+//! Before rung S.3 this said ds > 0 was cord passing toward the end of the
+//! route, which no run showed (GOAL.md v1.4 item 6; D.3's oddity 7); the
+//! code was always as here.
 //!
 //! **Newton.**  Semi-smooth Newton on these rows with the analytic
 //! Jacobian (Gauss-Newton on the cords: the geometric stiffness T d2l/dq2
@@ -2048,9 +2055,8 @@ impl Solver {
 
     /// Each body's motor torque for the trajectory (`state()`'s
     /// `motor_torque`): a hinge's drive force (a motor's torque, or the
-    /// torque prescribing it), 0 on slides and fixed bodies.  Its
-    /// `motor_current` is NaN throughout (the tendon mode has no current
-    /// model).  trajectory.npz itself is written from rung R.5 on.
+    /// torque prescribing it), 0 on slides and fixed bodies.
+    /// trajectory.npz itself is written from rung R.5 on.
     #[must_use]
     pub fn motor_torque(&self) -> Vec<f64> {
         let md = &self.model;
@@ -2059,6 +2065,29 @@ impl Solver {
             .map(|b| match b.dof() {
                 Some(i) if !b.is_slide() => self.drive_force.as_ref().map_or(0.0, |d| d[i]),
                 _ => 0.0,
+            })
+            .collect()
+    }
+
+    /// Each body's motor current (A) for the trajectory and the
+    /// `motor_current` monitor (rung S.3, GOAL.md v1.4 item 6): a motor's
+    /// with a current line ([`crate::model::Motor::current`]) at its
+    /// applied torque ([`Solver::motor_torque`]) and its duty table's value
+    /// now; NaN for every other body (no motor, or a motor that declares no
+    /// current line), as every run before S.3 wrote it.  At the first frame
+    /// the torque reads 0 (the laid state is unsolved), so the current is the
+    /// no-load current while the duty is not 0.
+    #[must_use]
+    pub fn motor_current(&self) -> Vec<f64> {
+        let md = &self.model;
+        let tau = self.motor_torque();
+        md.bodies
+            .iter()
+            .map(|b| {
+                b.dof()
+                    .and_then(|i| md.motor[i].as_ref())
+                    .and_then(|m| m.current(tau[b.i], m.duty(self.t)))
+                    .unwrap_or(f64::NAN)
             })
             .collect()
     }

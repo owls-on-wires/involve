@@ -152,9 +152,33 @@ pub struct Motor {
     pub duty: Option<(Vec<f64>, Vec<f64>)>,
     /// |torque| <= this (N m), if given.
     pub torque_limit: Option<f64>,
+    /// Its current line, if it declares one (`drives[].current`; rung S.3,
+    /// GOAL.md v1.4 item 6): the no-load and stall currents (A), for
+    /// [`Motor::current`], and the limit the `motor_current` monitor judges.
+    pub current: Option<involve_scene::MotorCurrent>,
+    /// How long it stays stalled before the `motor_stall` monitor fires
+    /// (s), if it is judged (`drives[].stall_window`; rung S.3).
+    pub stall_window: Option<f64>,
+    /// Stalled: slower than this share of the no-load speed times |duty|
+    /// (`drives[].stall_fraction`; rung S.3).
+    pub stall_fraction: f64,
 }
 
 impl Motor {
+    /// Its current (A) at the applied torque `tau` (N m) and the duty
+    /// table's `duty`, on its current line (the particle solver's
+    /// `motor_current`, rung P.5; the tendon mode's since rung S.3): `i0 +
+    /// (i_stall - i0) |tau| / stall`, the no-load current `i0` only while
+    /// the duty is not 0 (the motor's own losses are drawn only while it is
+    /// driven; at duty 0 its line's slope is the shorted winding braking,
+    /// whose current is `|tau| / k_t`).  None without a current line.
+    #[must_use]
+    pub fn current(&self, tau: f64, duty: f64) -> Option<f64> {
+        let c = self.current.as_ref()?;
+        let idle = if duty == 0.0 { 0.0 } else { c.i0 };
+        Some(idle + (c.i_stall - c.i0) * tau.abs() / self.stall)
+    }
+
     /// The duty table's value at t (`_duty`): its sign the way it drives,
     /// 0 off - the no-back's hold.
     #[must_use]
@@ -525,6 +549,9 @@ impl Model {
                             )
                         }),
                         torque_limit: d.torque_limit,
+                        current: d.current.clone(),
+                        stall_window: d.stall_window,
+                        stall_fraction: d.stall_fraction,
                     });
                 }
             }
