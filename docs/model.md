@@ -520,7 +520,13 @@ less the strain energy carried through, `T (1 + e / 2)` across the node
 times the cord slid (T the tension, e the strain); never less than the
 tension difference times the cord slid, the drag's work
 `solver.node_drag` (1e-7) x the slide squared over the step included.
-So `node` is never negative where the law holds. Everything else a
+So `node` is never negative where the law holds. On a damped cord it
+can exceed the drag's work even at a frictionless node: two segments at
+one tension but different strains (one relaxing) make the flux form the
+larger by about the tension times half the strain difference times the
+slide, which a frictionless sheave books though it dissipates nothing.
+On a counterweight caught over a frictionless sheave that is 1.2e-8 J of
+`node` against the drag's 2.9e-9 J. Everything else a
 slide moves out of the cords' accounts is a damped cord's: the stored
 energy its dampers hold, carried over the node between two segments of
 different strain, booked under `damp`. Where a segment carries less than
