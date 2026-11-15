@@ -2125,14 +2125,19 @@ impl Solver {
     /// wide.  Each solve is of the first part from the step's start (the warm
     /// start and the float floor's count put back after it: nothing is
     /// committed); a solve that fails is taken as past the root (it bounds
-    /// the bracket from above).  The first at [`Solver::crossing`]'s estimate
-    /// (`cross.at`); each after it at the root predicted by the secant
-    /// through the two latest slack-side points where that falls inside the
-    /// bracket, else by regula falsi with Illinois' halving on the bracket,
-    /// else the bracket's middle; the prediction aimed half a tolerance past
-    /// the root after a slack point and short of it after a taut one (a
-    /// quarter of the tolerance each way), so a good prediction closes the
-    /// bracket in two solves.
+    /// the bracket from above), and one whose strain is within the solve's
+    /// resolution as short of it (rung P.3).  The first at
+    /// [`Solver::crossing`]'s estimate (`cross.at`); each after it at the
+    /// root of the quadratic through the slack side's points
+    /// ([`Bracket::predict`]: the step's start and the two latest slack
+    /// points, or the start, its rate and the latest one) where that falls
+    /// inside the bracket; with no slack point yet, short of the latest taut
+    /// one by a back-off that grows eight times a solve; else the bracket's
+    /// middle; the prediction aimed a quarter of the tolerance past the root
+    /// after a slack point and short of it after a taut one, so a good
+    /// prediction closes the bracket in two solves (rung P.2; P.1 aimed the
+    /// secant through the two latest slack points, then regula falsi with
+    /// Illinois' halving).
     /// `iters` solves at most (`SPLIT_ITERS`; a test asks fewer); at the cap
     /// the latest slack-side point is returned all the same.  Returns the
     /// instant (None where it lies within `SPLIT_LEAST` of the scene's step
