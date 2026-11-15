@@ -1,0 +1,21 @@
+{
+ "involve_scene": 3,
+ "friction": [["cord", "rough", 0.25]],
+ "bodies": [
+  {"name": "Post", "kind": "fixed", "material": "rough"},
+  {"name": "Load", "kind": "slide", "position": [-0.04, 0, -0.15], "axis": [-0.3, 0, -1], "mass": 0.25},
+  {"name": "Tail", "kind": "slide", "position": [0.012, 0, -0.2], "axis": [0, 0, -1], "mass": 0.1}
+ ],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.2, "output_rate": 200},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [
+   {"name": "over", "EA": 2000, "diameter": 0.001, "material": "cord", "damping": 0.003,
+    "nodes": [
+     {"type": "end", "body": "Load", "point": [0, 0, 0]},
+     {"type": "wrap", "body": "Post", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.012},
+     {"type": "end", "body": "Tail", "point": [0, 0, 0]}
+    ]}
+  ]
+ }
+}
