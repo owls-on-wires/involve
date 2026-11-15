@@ -816,8 +816,10 @@ the trial's numbers unchanged.
   Newton 13907 for -1, was 13903). The Python engine with the same two
   changes (`cal/motor/py_new/`, a scratch copy; the knot at 0.2099999999
   s as S.1 held it) gives 0.7831003894525314, Newton 5457 and 13907 (+1:
-  2.4899607518738986, 6094): these to 4.2e-10 and 9e-13. Not rule 5: the
-  physics moved, on purpose, and the reference engine moved with it.
+  2.4899607518738986, 6094): these to 4.2e-10 and 9.1e-10 (written
+  9e-13 at first; corrected in S.3, the S.2 verifier's fault 4). Not
+  rule 5: the physics moved, on purpose, and the reference engine moved
+  with it.
 - Rule 5 (b656ce81): `the_counterweight_pushed_at_0_7_s_runs_to_its_end`
   and `the_counterweight_900_m_out_runs_to_its_end` held `at_floor >= 1`;
   the floor they met was the damped catch's, and now neither halves a
