@@ -1525,7 +1525,7 @@ fn cell(text: &str) -> String {
 /// The token a text of [`SECTIONS`] or [`FIELDS`] writes where it states the
 /// angle from x within which an axis takes y as its default `ref`: the rule
 /// is a share of the axis (`involve_geom::consts::REF_FALLBACK_X`, 0.9), a
-/// crate this one does not depend on, so [`reference`] is given the angle
+/// crate this one does not depend on, so [`reference()`] is given the angle
 /// it makes (`ref_fallback_deg()`, `acos(0.9)` in degrees) and prints it to
 /// one decimal in its place (rung P.3, GOAL.md v1.5 item 7: these texts
 /// said 26, the model page 25.8).
