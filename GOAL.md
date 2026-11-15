@@ -96,6 +96,21 @@ v1's ten, v1.1's five, v1.2's seven and v1.3's six hold
 3. **The protocol only grows**; the 150 frozen viewer responses hold
    unless a fixed run's frozen file is one of the regenerated ones (then
    as rule 1).
+4. **The scene format may change** (the owner, 2026-11-14: "nothing has
+   been published yet, we don't need to worry about breaking changes or
+   backwards compat"). A fix that needs a field added, renamed, retyped
+   or removed makes the change, bumps `involve_scene` where the reading
+   differs, and migrates every committed scene (under `reference/`,
+   `tests/`, `examples/`, `docs/examples/`, the e2e fixtures, and
+   `.external/involve-examples` through its kit) by a script in the same
+   commit, with `docs/scene-format.md` regenerated and the record saying
+   what changed and why. Reading the old form is not kept unless it
+   costs nothing.
+5. **The calibrations and the Python comparison may be corrected** when
+   a fix shows one of them, not the solver, to be wrong: the correction
+   is its own commit, its derivation in the record, and the owner is
+   told in the rung's report. A calibration that fails because the
+   physics is wrong is still a fault of the fix.
 
 Process as v1.3's: an Opus builder and an independent Opus verifier a
 rung, three attempts, ntfy to the owner, the gate v1.3's
@@ -114,8 +129,9 @@ rung, three attempts, ntfy to the owner, the gate v1.3's
 
 - **Done** when S.1-S.4 have passed with their record entries and the
   tag is set.
-- **Stop and ask** if a fix needs a scene-format change, or if a
-  calibration or the level-5 comparison fails after a fix.
+- **Stop and ask**: nothing in this batch stops of itself (rules 1, 4
+  and 5); a rung that cannot meet its pass line after three attempts
+  reports to the owner as always.
 
 ## Design record
 
@@ -136,4 +152,11 @@ Asked what a golden byte is, the owner ruled: "you can move golden
 bytes by your discretion." Ground rule 1 and the stop conditions say
 so: a move is recorded, regenerated and re-proved, and decided by the
 main session.
+
+### 2026-11-14 - owner: the format may change; the calibrations and the comparison may be corrected
+
+The owner: "you can also change the scene format, and fix calibration
+/ comparison stuff, since nothing has been published yet, we don't
+need to worry about breaking changes or backwards compat yet." Ground
+rules 4 and 5 say so, and the batch has no stop-and-ask of its own.
 
