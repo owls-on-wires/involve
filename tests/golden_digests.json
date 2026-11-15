@@ -1,6 +1,6 @@
 {
  "what": "Involve's golden digests (GOAL.md, ground rule 1; the owner's ruling after V.0): the binary's sha256 of every output file of the 58 golden runs, each scene run from the reference set's root by its relative path (so the scene path in the npz meta and summary.md is a constant), summary.md with its wall time and route-check CPU masked. crates/involve/tests/golden.rs runs them and compares.",
- "binary_commit": "757e0bf6efb2",
+ "binary_commit": "b656ce81f1dc",
  "runs": {
   "L5/cycle": {
    "command": "involve run L5/cycle/scene.json --out DIR",
@@ -331,8 +331,8 @@
    "files": {
     "events.csv": "f26250a9dbb8a12fb9e36fbdc648e991717981647d468b881e3f44e4cb1c69ba",
     "summary.md": "162a77e938554c293a289acb274acabb6398a98e1b9b42e059ca194bcc10ab30",
-    "tendon.npz": "f655398e90c9c3aa9a09234480189f4ab21c1563fa2bbe9e59f70d06c62e2225",
-    "trajectory.npz": "9d6b1ee78ccfca738f8bb801c715c1cb8ea02d7fa0d3bf4c932e7b4c38b2c110"
+    "tendon.npz": "cc693ac3a7c27e72fc3425c062043c1dc6daa7048514e3659fb3d5b55a59558a",
+    "trajectory.npz": "0f7249f8e1badf57fb86ab856864d0383798728b1403fbfc130a27d0f25f99ab"
    }
   },
   "T1/hang_down": {
@@ -456,18 +456,18 @@
    "command": "involve run T1/step_work_x0.5/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "6acf130b03c97f406ab96f18f131c3abca79ca800fe795abf0e2cf8a41101143",
-    "tendon.npz": "ef645cdb7b9d5f170fb30a014afc592a7c296c7c5483fc054d20b10c2a553fc7",
-    "trajectory.npz": "7839e52428fd50cd7d071c419bc5f0639bf2d4d1ff3cd056921d66f67662bd92"
+    "summary.md": "74fa3066e1b3ce1730bbd5c325a3136714e1fefa35630a5ced7af047bf4cb030",
+    "tendon.npz": "0a102809fb3b1f3072e7bc8392e14705f9e40bb90e596f86ae57213d90b54299",
+    "trajectory.npz": "3784a7641fa3a6f1d9c5fe1369c60cb1478029a5a998b1606baac78f2bd2f898"
    }
   },
   "T1/step_work_x2": {
    "command": "involve run T1/step_work_x2/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "2010f87bebcbd386a76d027da67076c65b9af3e4812e86cae3aa1a15a53c7b70",
-    "tendon.npz": "f81de662799bc259ba3fdcf0a38e5bae8d53b4e6e0f58b9dfdc8afca2b82ea6e",
-    "trajectory.npz": "d7589d423432d5e4fa62e2faf65eb9a516b827e637b3e70c7ba04aeccb1d003c"
+    "summary.md": "789e75d75b21dea23eeabad34f4f14d4ba47a564f50029414fd675384554a28c",
+    "tendon.npz": "34d6311c6d50ff26cfb2370cb81ba37fd62b21e2f33ab02950f76c3946bb92dc",
+    "trajectory.npz": "d94ceb70bf163f3e94cb8f6bf97042f1cfccafab341137876862f25d5be5789b"
    }
   },
   "T1/stop": {
@@ -501,9 +501,9 @@
    "command": "involve run T1/work/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "38034b2c2dc8f36a5ec9dcd3f95f6401512667de5be7592f33c92d6d6fb423c6",
-    "tendon.npz": "85eb425cccff54aa5c8f58368c2b52f3a2262c82161daac10a1666b273fbf0ac",
-    "trajectory.npz": "0e9774e0a58fd6c30ca1dd5d019b4840d5f9bd8a6fbf5d6e0e326b810949c27a"
+    "summary.md": "de5bd65f2bac0b76ad7086dd4b07176d9102b7677e96b4cb245339ff231d02d5",
+    "tendon.npz": "6490104aefe6bbb87e4ebdd7fef119e8901944d3397dd18bcf7815afc62fd356",
+    "trajectory.npz": "ed9039877a82169d390461ac5d167dfbd570391ffcaa2cd38ccdb0c2377f7c8f"
    }
   },
   "T2/r4_broken": {
