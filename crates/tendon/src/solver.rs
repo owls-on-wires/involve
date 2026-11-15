@@ -216,13 +216,14 @@ pub struct Counters {
     pub newton_iters: usize,
     /// Newton directions found by the least-norm solve (`SINGULAR_PIVOT`).
     pub least_norm: usize,
-    /// Steps at the smallest step the halving allows accepted at float64's
-    /// floor ([`crate::linalg::at_float_floor`]; rung M.4a, the positions'
-    /// part M.4b): Newton could not bring the residual under `newton_tol`,
-    /// but every row was within `FLOOR_ULPS` times one double's reach of
-    /// every quantity it depends on (the unknowns and the body positions).
-    /// Zero on every run that never reaches the halving's floor, which is
-    /// every golden run.
+    /// Steps accepted at float64's floor ([`crate::linalg::at_float_floor`];
+    /// rung M.4a, the positions' part M.4b): Newton could not bring the
+    /// residual under `newton_tol`, but every row was within `FLOOR_ULPS`
+    /// times one double's reach of every quantity it depends on (the
+    /// unknowns and the body positions).  At the smallest step the halving
+    /// allows, and since rung S.3 at any step a damped cord's stiffness
+    /// sets (a taut cord's damping at least the step).  Zero on every
+    /// golden run.
     pub at_floor: usize,
 }
 
@@ -338,29 +339,64 @@ pub fn steps_to(t0: f64, t_end: f64, h: f64) -> Option<(usize, f64)> {
     Some((n as usize, last))
 }
 
-/// Whether the node between segments `k - 1` and `k` holds (its row
-/// `ds / gam`: it does not slide): both segments carry nothing and one at
-/// least is slack, its route no longer than its cord (`eps <= 0`; rung
-/// S.2, GOAL.md v1.4 item 1).  Elsewhere the capstan law, which with both
-/// tensions zero is the node's drag alone (`NODE_DRAG ds / h`).  Before
-/// S.2 a node held wherever both tensions were zero, which a damped cord's
-/// segments also are while stretched but shortening faster than their
-/// damping lets them pull (`eps > 0`, `eps + damping eps' <= 0`).  With
-/// both so, the cord has to run over the node for each to relax as its law
-/// says (a segment whose span a seated body fixes relaxes only by cord fed
-/// to it), at a tension of the drag's size, `NODE_DRAG ds / h` (2e-8 N at
-/// 0.2 m/s).  That root lies at the tension law's corner, and Newton's full
-/// step reached it with both tensions exactly zero, where the held row read
-/// `ds / gam` (0.63 N) for the drag's 2e-8 N: every step back from it
-/// halved the residual, 30 iterations did not converge, and the halving went
-/// to its floor (9 runs of the rung's sweeps once the damping's rate was
+/// Whether the node between segments `k - 1` and `k` of cable `c` holds
+/// (its row `ds / gam`: it does not slide): both segments carry nothing and
+/// one at least is slack, its route no longer than its cord (`eps <= 0`;
+/// rung S.2, GOAL.md v1.4 item 1), unless the other is stretched along a
+/// length the scene fixes (rung S.3, S.2's verifier's fault 1: its "hold
+/// rule's remaining trap").  Elsewhere the capstan law, which with both
+/// tensions zero is the node's drag alone (`NODE_DRAG ds / h`).
+///
+/// Before S.2 a node held wherever both tensions were zero, which a damped
+/// cord's segments also are while stretched but shortening faster than
+/// their damping lets them pull (`eps > 0`, `eps + damping eps' <= 0`).
+/// With both so, the cord has to run over the node for each to relax as its
+/// law says (a segment whose span a seated body fixes relaxes only by cord
+/// fed to it), at a tension of the drag's size, `NODE_DRAG ds / h` (2e-8 N
+/// at 0.2 m/s).  That root lies at the tension law's corner, and Newton's
+/// full step reached it with both tensions exactly zero, where the held row
+/// read `ds / gam` (0.63 N) for the drag's 2e-8 N: every step back from it
+/// halved the residual, 30 iterations did not converge, and the halving
+/// went to its floor (9 runs of the S.2 sweeps once the damping's rate was
 /// fixed, the counterweight on its buffer unloading at 1.12 s among them).
-/// With one segment slack the node holds as before: holding there is what
-/// a slack side's cord, free to give, settles to, and taking it away (the
-/// node then held only between two slack segments) stopped a counterweight
-/// that ran before, its seated car's gap row a double off at h = 1e-4 s.
-fn hold_row(sg: &Seg, k: usize) -> bool {
-    sg.p[k - 1] <= 0.0 && sg.p[k] <= 0.0 && (sg.eps[k - 1] <= 0.0 || sg.eps[k] <= 0.0)
+///
+/// With one segment slack the node holds: holding there is what a slack
+/// side's cord, free to give, settles to, while the stretched side
+/// shortens of itself (its body moving).  The exception (S.3): a stretched
+/// segment between two nodes on bodies fixed in the world
+/// ([`Cable::fixed_span`]) cannot shorten of itself (a wrap's arc aside),
+/// so with its nodes held its strain all but stands still, its rate is
+/// about zero and its tension `EA eps`, over zero: the held state has no
+/// root, and the step's root is the cord running over the node at the
+/// drag's tension, as above.  The S.2 verifier's two-via cords laid at rest
+/// (a stretched middle segment between two fixed posts, each neighbour
+/// slack, damping 0.02 s, step 1e-5 s) went round between the two for
+/// every step's 30 iterations, and a via and a wrap the same (its stress
+/// cord 11, thrown up at 0.1 s, its tension at the wrap 0 and 1.4 mN in
+/// turn, at 0.1058 s).
+/// Holding only between two slack segments everywhere (tried in S.2 and
+/// again in S.3) closes that too, but halves steps of the counterweight
+/// unloading over its sheave (`a_damped_cord_relaxing_over_a_node_runs`:
+/// three; S.2's first try stopped it) and moves golden runs.
+fn hold_row(c: &Cable, sg: &Seg, k: usize) -> bool {
+    let (a, b) = (k - 1, k);
+    if sg.p[a] > 0.0 || sg.p[b] > 0.0 {
+        return false;
+    }
+    let slack = |j: usize| sg.eps[j] <= 0.0;
+    let stuck = |j: usize| sg.eps[j] > 0.0 && c.fixed_span[j];
+    (slack(a) && !stuck(b)) || (slack(b) && !stuck(a))
+}
+
+/// The largest |r| (NaN where any is NaN): Newton's convergence measure.
+fn max_abs(r: &[f64]) -> f64 {
+    r.iter().fold(0.0f64, |m, v| {
+        if v.abs() > m || v.is_nan() {
+            v.abs()
+        } else {
+            m
+        }
+    })
 }
 
 fn zeros(n: usize) -> Vec<f64> {
@@ -1091,7 +1127,7 @@ impl Solver {
                 let b = pb - e * pa + cd * ds;
                 // a node holds where both its segments carry nothing and one is slack (rung S.2,
                 // `hold_row`)
-                if hold_row(sg, k) {
+                if hold_row(c, sg, k) {
                     r[row] = ds / gam;
                     jm[row * n + nf + i] = 1.0 / gam;
                     continue;
@@ -1303,17 +1339,20 @@ impl Solver {
         x.extend_from_slice(&self.lam);
         x.extend_from_slice(&self.ff);
         let (mut r, mut jm, mut ev) = self.system(&x, &ctx)?;
+        // the iterate of the least residual so far (rung S.3): a Newton that stalls at float64's
+        // floor wanders about it, the line search taking a worse trial at its shortest, and its
+        // last iterate can be out of the floor's reach where an earlier one was in it
+        // (`accept_stalled`)
+        let mut best = (f64::INFINITY, Vec::new());
         for _ in 0..self.model.newton_max {
             self.counters.newton_iters += 1;
-            let rmax = r.iter().fold(0.0f64, |m, v| {
-                if v.abs() > m || v.is_nan() {
-                    v.abs()
-                } else {
-                    m
-                }
-            });
+            let rmax = max_abs(&r);
             if rmax < self.model.newton_tol {
                 return Ok(Some((ev, ctx)));
+            }
+            if rmax < best.0 {
+                best.0 = rmax;
+                best.1.clone_from(&x);
             }
             let (dx, how) = newton_dir(&jm, &r).map_err(|e| Error::Numerical(e.0))?;
             if how == How::LeastNorm {
@@ -1343,21 +1382,87 @@ impl Solver {
                 al *= 0.5;
             }
             let Some((rn, jn, evn)) = trial else {
-                let ok = self.floor_accept(&r, &jm, &x, &ev, &ctx);
-                return Ok(ok.then_some((ev, ctx)));
+                return Ok(self
+                    .accept_stalled(&r, &jm, &x, ev, &best.1, &ctx)
+                    .map(|e| (e, ctx)));
             };
             x = xn;
             r = rn;
             jm = jn;
             ev = evn;
         }
-        let ok = self.floor_accept(&r, &jm, &x, &ev, &ctx);
-        Ok(ok.then_some((ev, ctx)))
+        Ok(self
+            .accept_stalled(&r, &jm, &x, ev, &best.1, &ctx)
+            .map(|e| (e, ctx)))
+    }
+
+    /// The step a Newton that did not reach `newton_tol` ends with, if any
+    /// ([`Solver::floor_accept`]): its last iterate's evaluation `ev` when
+    /// that is at float64's floor, else the evaluation at `best` (the
+    /// iterate of the least residual, rung S.3) when that is, else None (the
+    /// step is halved, or the run stops).  Evaluating `best` again moves the
+    /// tangent points' warm start; where it is not taken they are put back,
+    /// so the halved step starts as it did before.
+    fn accept_stalled(
+        &mut self,
+        r: &[f64],
+        jm: &[f64],
+        x: &[f64],
+        ev: Eval,
+        best: &[f64],
+        ctx: &Ctx,
+    ) -> Option<Eval> {
+        if !self.floor_may(&ev, ctx) {
+            return None;
+        }
+        if self.floor_accept(r, jm, x, &ev, ctx) {
+            return Some(ev);
+        }
+        if best.is_empty() || best == x {
+            return None;
+        }
+        let warm = self.warm.clone();
+        if let Ok((rb, jb, evb)) = self.system(best, ctx)
+            && self.floor_accept(&rb, &jb, best, &evb, ctx)
+        {
+            return Some(evb);
+        }
+        self.warm = warm;
+        None
+    }
+
+    /// Whether a step that Newton could not bring under `newton_tol` may be
+    /// accepted at float64's floor ([`Solver::floor_accept`]): at the
+    /// halving's floor (`floor_ok`, rung M.4a), or (rung S.3, S.2's
+    /// verifier's fault 1) at any depth where a taut segment's cord has a
+    /// damping at least the step (`beta >= h`).  There the cord's stiffness
+    /// in the step, `EA (1 + beta / h) / L0`, is mostly its damping's, and
+    /// the tension resolves no finer than that times one double of `s` or
+    /// of a body's coordinate: 1.1e-8 N for EA 20000 N, damping 0.02 s, h
+    /// 1e-5 s and L0 0.2 m, over `NEWTON_TOL`.  Halving the step doubles
+    /// it, so a step stalled there could never converge by halving: it went
+    /// down to the halving's floor, where each of its 2^HALVINGS parts had
+    /// to be accepted, and the run stopped at the first part whose last
+    /// iterate had wandered out of reach (the verifier's 78 and 103 g over
+    /// a via, mu 0.1, EA 20000, damping 0.02, step 1e-5, at 0.0103 s; 39 of
+    /// its 203 stress cords).  Elsewhere a step is halved first, as before:
+    /// an undamped cord's resolution does not grow as the step shrinks, and
+    /// mk2's steps at the floor (level 5, its cords undamped) converge when
+    /// halved.
+    fn floor_may(&self, ev: &Eval, ctx: &Ctx) -> bool {
+        self.floor_ok
+            || self
+                .model
+                .cables
+                .iter()
+                .zip(&ev.segs)
+                .any(|(c, sg)| c.beta >= ctx.h && sg.p.iter().any(|&p| p > 0.0))
     }
 
     /// Whether a Newton that did not reach `newton_tol` is accepted all
-    /// the same (rung M.4a): only at the halving's floor (`floor_ok`), and
-    /// only when its residual is at float64's floor
+    /// the same (rung M.4a): where [`Solver::floor_may`] allows it (at the
+    /// halving's floor, and since rung S.3 on a step a damped cord's
+    /// stiffness sets), and only when its residual is at float64's floor
     /// ([`crate::linalg::at_float_floor`], the body positions' reach from
     /// [`Solver::fixed_reach`]); counted when it is.
     ///
@@ -1372,12 +1477,10 @@ impl Solver {
     /// over `NEWTON_TOL` (1e-8), and halving h makes it larger.  Newton
     /// stood on the nearest double (1.54e-8 N) for its 30 iterations and
     /// the run stopped.  Accepted only where the run would otherwise stop,
-    /// so no step any run commits today is decided differently: the golden
-    /// digests hold.
+    /// so no step any run committed then was decided differently: the
+    /// golden digests held (and hold since rung S.3: no golden run stalls
+    /// on a step with a damped cord taut).
     fn floor_accept(&mut self, r: &[f64], jm: &[f64], x: &[f64], ev: &Eval, ctx: &Ctx) -> bool {
-        if !self.floor_ok {
-            return false;
-        }
         let fixed = self.fixed_reach(ev, ctx, r.len());
         let ok = crate::linalg::at_float_floor(jm, r, x, &fixed);
         if ok {
@@ -1453,7 +1556,7 @@ impl Solver {
             }
             for k in 1..c.k {
                 let i = c.sidx[k - 1];
-                if hold_row(sg, k) {
+                if hold_row(c, sg, k) {
                     if near_taut(k - 1) || near_taut(k) {
                         let gam = sg.l0[k - 1].min(sg.l0[k]) / c.ea;
                         out[nf + i] += (ev.s1[i] - self.s[i]).abs() * (1.0 / gam - cd).abs();
@@ -2032,7 +2135,72 @@ fn empty_eval() -> Eval {
 
 #[cfg(test)]
 mod tests {
-    use super::steps_to;
+    use super::{Ctx, Solver, steps_to};
+    use crate::linalg::ulp;
+    use crate::model::Model;
+
+    /// A 0.2 kg slide hung on 0.4 m of cord (EA 2000 N) from a post at
+    /// `x` along the world's x, laid at rest, `damping` as given (or none).
+    fn hang(x: f64, damping: Option<f64>) -> Solver {
+        let d = damping.map_or(String::new(), |b| format!(r#", "damping": {b}"#));
+        let text = format!(
+            r#"{{"involve_scene": 3,
+             "bodies": [{{"name": "Top", "kind": "fixed", "position": [{x}, 0, 0]}},
+                        {{"name": "Load", "kind": "slide", "position": [{x}, 0, -0.4], "mass": 0.2, "axis": [0, 0, -1]}}],
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005{d},
+                                     "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                               {{"type": "end", "body": "Load", "point": [0, 0, 0]}}]}}]}}}}"#
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+    }
+
+    /// Rung M.4b's positions' reach, held by a unit test (S.2's verifier: no
+    /// integration test meets it since S.2, a probe build without it running
+    /// every scene the same): a cord's length is the distance between two
+    /// world points, each resolved to one double of its largest coordinate,
+    /// so the slide's momentum row moves by `|G| kk (ulp(a) + ulp(b))`, kk
+    /// the cord's stiffness in the step, `EA (1 + damping / h) / L0`: the
+    /// damping's amplification counted.  The cord just taut at its lay (no
+    /// tension, within the floor's doubles of going taut) has the taut
+    /// cord's reach.  900 m out it is ulp(900 m) = 1.1e-13 m a point, at
+    /// the origin ulp(0.4 m) = 5.6e-17 m at the slide's end alone.
+    #[test]
+    fn fixed_reach_is_one_double_of_the_cords_ends() {
+        let reach = |sol: &Solver| {
+            let h = sol.model.h;
+            let ctx = Ctx {
+                free: vec![0],
+                presi: Vec::new(),
+                qp: Vec::new(),
+                vp: vec![0.0],
+                h,
+                t1: h,
+                gref: Vec::new(),
+                mom0: Vec::new(),
+            };
+            (sol.fixed_reach(&sol.last, &ctx, 1)[0], h)
+        };
+        let (ea, l0) = (2000.0, 0.4);
+        let (far, h) = reach(&hang(900.0, None));
+        let want = ea / l0 * (ulp(900.0) + ulp(900.0));
+        assert!((far - want).abs() <= 1e-12 * want, "{far} against {want}");
+        let (near, _) = reach(&hang(0.0, None));
+        let want_near = ea / l0 * (ulp(0.0) + ulp(0.4));
+        assert!(
+            (near - want_near).abs() <= 1e-12 * want_near,
+            "{near} against {want_near}"
+        );
+        assert!(far > 1e3 * near);
+        // damped: the stiffness in the step is EA (1 + damping / h) / L0
+        let (damped, _) = reach(&hang(900.0, Some(0.01)));
+        let want_damped = ea * (1.0 + 0.01 / h) / l0 * (ulp(900.0) + ulp(900.0));
+        assert!(
+            (damped - want_damped).abs() <= 1e-12 * want_damped,
+            "{damped} against {want_damped}"
+        );
+    }
 
     /// Rung S.1's clock: an interval the step divides is that many steps
     /// of the step exactly, wherever on the clock it lies; one it does not

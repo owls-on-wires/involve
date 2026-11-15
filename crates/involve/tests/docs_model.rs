@@ -825,6 +825,43 @@ fn a_chained_joints_drag_is_taken_and_a_slide_on_it_refused() {
     );
 }
 
+/// docs/model.md's "The step" and "Friction at a node" (rung S.3, S.2's
+/// verifier's fault 1): a stiff, heavily damped cord at a fine step.  78
+/// and 103 g over a via with mu 0.1, EA 20000 N, damping 0.02 s, laid 1 mm
+/// slack, at a step of 1e-5 s: the catch's tension resolves to 1.1e-8 N a
+/// double, over `newton_tol`, and before S.3 the step was halved to the
+/// floor and the run stopped at t = 0.010271 s; it runs to its end with no
+/// step halved, a few accepted at float64's floor.  And two vias on fixed
+/// posts, the cord laid at rest, a weight thrown up at 0.1 s (the
+/// verifier's stress cord 101): the middle segment, stretched between the
+/// posts and carrying nothing, with each neighbour slack, held both nodes
+/// before S.3 and stopped at t = 0.143 s; its nodes slide now, no step
+/// halved and none at the floor.
+#[test]
+fn a_stiff_damped_cord_at_a_fine_step_runs() {
+    let catch = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.1]], "bodies": [{"name": "Post", "kind": "fixed", "material": "post"}, {"name": "M1", "kind": "slide", "position": [-0.01, 0, -0.15769903129444693], "mass": 0.0783980698494692, "axis": [0, 0, -1]}, {"name": "M2", "kind": "slide", "position": [0.01, 0, -0.09943373470795411], "mass": 0.10306341665197748, "axis": [0, 0, -1]}], "scenario": {"duration": 0.4, "output_rate": 100}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "rope", "EA": 20000, "diameter": 0.0005, "material": "cord", "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]}, {"type": "via", "body": "Post", "point": [0, 0, 0.1]}, {"type": "end", "body": "M2", "point": [0, 0, 0]}], "damping": 0.02, "slack": 0.001}], "settings": {"step": 1e-05}}}"#;
+    let (code, err, out) = launch("model_stiff_catch", catch);
+    assert_eq!(code, Some(0), "{err}");
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains("40000 steps of 1e-05 s (0 halved)"),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("accepted with the residual at float64's resolution"),
+        "{summary}"
+    );
+    let two_posts = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.1]], "bodies": [{"name": "P1", "kind": "fixed", "material": "post", "position": [-0.1, 0, 0]}, {"name": "P2", "kind": "fixed", "material": "post", "position": [0.1, 0, 0]}, {"name": "M1", "kind": "slide", "position": [-0.13, 0, -0.10577880972924528], "axis": [0, 0, -1], "mass": 0.07183444424392126}, {"name": "M3", "kind": "slide", "position": [0.13, 0, -0.28592890313976715], "axis": [0, 0, -1], "mass": 0.32091927490952094}], "scenario": {"duration": 0.6, "output_rate": 100, "loads": [{"body": "M3", "force": [[0, 0, 0, 0], [0.1, 0, 0, 0], [0.101, 0, 0, 16.74518934030571], [0.13, 0, 0, 16.74518934030571], [0.131, 0, 0, 0]]}]}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "c", "EA": 2000, "diameter": 0.001, "material": "cord", "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]}, {"type": "via", "body": "P1", "point": [0, 0, 0]}, {"type": "via", "body": "P2", "point": [0, 0, 0]}, {"type": "end", "body": "M3", "point": [0, 0, 0]}], "damping": 0.02}], "settings": {"step": 1e-05}}}"#;
+    let (code, err, out) = launch("model_two_posts", two_posts);
+    assert_eq!(code, Some(0), "{err}");
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains("60000 steps of 1e-05 s (0 halved)"),
+        "{summary}"
+    );
+    assert!(!summary.contains("float64"), "{summary}");
+}
+
 /// docs/model.md's "Cords" (rung S.2 of GOAL.md v1.4, item 1; the opposite
 /// of the F1 test it replaces, on the same scenes): a damped cord that
 /// comes taut one segment first over a via catches the weight and runs,

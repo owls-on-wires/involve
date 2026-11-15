@@ -448,7 +448,20 @@ tensions of the segments on either side:
   shorter than its cord), the node holds; with both stretched and
   carrying nothing (a damped cord relaxing faster than its damping lets
   it pull), cord runs over it at the drag's pull alone, so each segment
-  relaxes as the tension law says.
+  relaxes as the tension law says. So it does where the stretched one
+  runs between two nodes on bodies fixed in the world (a segment between
+  two posts): it can shorten only by cord running over its nodes, so the
+  node next to it does not hold, even with its other side slack.
+
+Where both tensions are zero the drag alone sets the slide, and the
+step resolves it no finer than `newton_tol` over the drag per step
+(`solver.newton_tol_default` (1e-8) N against `solver.node_drag` (1e-7)
+N s/m over `solver.step_default` (0.0001) s, ten micrometres a step):
+cord may run over such a node a little faster than the stretched side's
+damping relaxes it, with no force to show for it (a cord anchored to a
+post over a via, its anchor segment relaxing while the weight's side is
+slack: the node 78 micrometres ahead mid-relaxation and at the same
+place once it is done, the tensions at the drag's size either way).
 
 With mu zero the two tensions are equal (an ideal pulley). The
 dissipated work is booked as the energy record's `node`.
@@ -466,6 +479,7 @@ are the run's to a few parts in a million (`building-scenes.md`, its
 third step).
 
 Proved by: `the_model_pages_statements_hold_on_small_scenes`,
+`a_stiff_damped_cord_at_a_fine_step_runs`,
 `a_wraps_side_and_a_nodes_ref_are_as_the_page_says`,
 `a_wrap_comes_off_with_its_turns_unwound`,
 `docs/examples/3-capstan/claims.json`, `docs/examples/5-drum/claims.json`,
@@ -697,11 +711,20 @@ every equation balances there, by Newton's method.
   accepted all the same when every residual is within
   `solver.floor_ulps` (4) times the most one double of each quantity it
   depends on (the unknowns and the bodies' positions) could change it:
-  the residual is as small as float64 resolves it there. Such steps are
-  counted: summary.md says "N steps at the smallest step size accepted
-  with the residual at float64's resolution (within 4 times one double's
-  reach of every quantity it depends on)", and the run's line on stdout
-  adds "N at float64's floor".
+  the residual is as small as float64 resolves it there. So is a step
+  at any depth where a taut cord has a `damping` at least the step: its
+  stiffness in the step, `EA` / L0 times one plus `damping` / h, is
+  then mostly its damping's, a double of a node's place or a body's
+  coordinate moves its tension by that much (1.1e-8 N for an `EA` of
+  twenty thousand newtons, damping 0.02 s, a step of ten microseconds
+  and 0.2 m of cord, over the default `newton_tol`), and halving the
+  step doubles it, so halving could never bring such a
+  step under `newton_tol`. The iterate judged is the one with the least
+  residual, where Newton's last has wandered off it. Such steps are
+  counted: summary.md says "N steps accepted with the residual at
+  float64's resolution (within 4 times one double's reach of every
+  quantity it depends on)", and the run's line on stdout adds "N at
+  float64's floor".
 - When the Jacobian is singular (a pivot under `solver.singular_pivot`
   (1e-13) times the largest), the step takes the least-norm direction: a
   seated stop and a stuck friction on one joint share their load where
@@ -717,7 +740,14 @@ fails for its model's sake. Before rung S.2 of v1.4 the case a maker
 met was a damped cord's catch over a via or a wrap ("Cords"); that
 catch runs now, and so does a damped cord's relaxing over a node with
 both its segments stretched and carrying nothing ("Friction at a
-node").
+node"). Before rung S.3 a stiff, heavily damped cord at a short step
+stopped there too (a catch with friction at its node, an `EA` of twenty
+thousand newtons, damping 0.02 s, a step of ten microseconds: its
+tension's resolution over `newton_tol`, the halving only making it
+coarser); it runs now. Where a
+run still stops so and its cord is stiff and damped, a larger
+`tendons.settings.newton_tol` (3e-8 N for that cord) is the way round
+it, at that tolerance's cost in every step.
 
 A run without `damping` rings for as long as it runs, and takes its
 steps all the same: `building-scenes.md`'s counterweight, without
@@ -748,6 +778,8 @@ Proved by: `the_step_defaults_are_the_solvers`,
 `the_floor_line_says_what_the_check_proves`,
 `exit_1_a_run_that_stopped`,
 `a_damped_cord_coming_taut_one_segment_first_runs`,
+`a_stiff_damped_cord_at_a_fine_step_runs`,
+`fixed_reach_is_one_double_of_the_cords_ends`,
 `docs/examples/9-counterweight/claims.json` (the long undamped run),
 `a_long_runs_frames_are_counted_steps`, `steps_to_counts_a_frames_steps`,
 `an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped`,

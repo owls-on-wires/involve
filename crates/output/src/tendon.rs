@@ -157,14 +157,16 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
                 .join(", ")
         ),
     ];
-    // steps accepted at float64's floor (rung M.4a): said only when there were any, so a run
-    // that never reached the halving's floor (every golden run) writes the lines it always did
+    // steps accepted at float64's floor (rung M.4a; since rung S.3 at the halving's floor or on a
+    // step a damped cord's stiffness sets, so the line no longer says "at the smallest step
+    // size"): said only when there were any, so a run with none (every golden run) writes the
+    // lines it always did
     if c.at_floor > 0 {
         notes.insert(
             3,
             format!(
-                "{} step{} at the smallest step size accepted with the residual at float64's \
-                 resolution (within {} times one double's reach of every quantity it depends on)",
+                "{} step{} accepted with the residual at float64's resolution (within {} times \
+                 one double's reach of every quantity it depends on)",
                 c.at_floor,
                 if c.at_floor == 1 { "" } else { "s" },
                 py_format_g(involve_tendon::linalg::FLOOR_ULPS, 6)
@@ -207,7 +209,8 @@ mod tests {
                              "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
                                        {"type": "end", "body": "Load", "point": [0, 0, 0]}]}]}}"#;
 
-    /// The floor's line (rung M.4a, its words narrowed in M.4b to what the check proves): said
+    /// The floor's line (rung M.4a, its words narrowed in M.4b to what the check proves, and in
+    /// S.3 to no step size, the acceptance now also on a damped cord's step at any depth): said
     /// only when a step was accepted there, after the step line, never claiming that no double
     /// is nearer the root.
     #[test]
@@ -228,11 +231,11 @@ mod tests {
         assert!(notes[2].starts_with("mode tendon:"), "{notes:?}");
         assert_eq!(
             notes[3],
-            "2 steps at the smallest step size accepted with the residual at float64's \
-             resolution (within 4 times one double's reach of every quantity it depends on)"
+            "2 steps accepted with the residual at float64's resolution (within 4 times one \
+             double's reach of every quantity it depends on)"
         );
         assert!(!notes[3].contains("nearer"));
         run.solver.counters.at_floor = 1;
-        assert!(run_notes(&run, &route, 0.0)[3].starts_with("1 step at the smallest"));
+        assert!(run_notes(&run, &route, 0.0)[3].starts_with("1 step accepted"));
     }
 }

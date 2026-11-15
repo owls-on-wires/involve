@@ -233,6 +233,11 @@ pub struct Cable {
     pub s_lay: Vec<f64>,
     /// The strains at the lay.
     pub eps0: Vec<f64>,
+    /// Each segment's nodes both on bodies fixed in the world (rung S.3),
+    /// so it shortens only by cord running through its nodes (but for a
+    /// wrap's share of its arc, which turns with the cord beyond it).  The
+    /// node rule's input (`solver::hold_row`).
+    pub fixed_span: Vec<bool>,
 }
 
 impl Cable {
@@ -782,6 +787,10 @@ impl Model {
                 nodes.push(RouteNode { body: b, geom });
             }
             let k = nodes.len() - 1;
+            let still = |n: &RouteNode| bodies[n.body].dof().is_none() && !tree.in_chain(n.body);
+            let fixed_span = (0..k)
+                .map(|j| still(&nodes[j]) && still(&nodes[j + 1]))
+                .collect();
             cables.push(Cable {
                 name: c.name.clone(),
                 nodes,
@@ -800,6 +809,7 @@ impl Model {
                 stot: None,
                 s_lay: Vec::new(),
                 eps0: Vec::new(),
+                fixed_span,
             });
             ns += k - 1;
         }

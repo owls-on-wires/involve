@@ -146,7 +146,8 @@ The run in words: a title naming the scene file, then notes - the scene's
 path, the route checks made, the steps (and how many were halved), the
 Newton iterations and frames, the steps accepted with the residual at
 float64's resolution (only when there were any: at the smallest step
-the halving allows, every row within 4 times one double's reach of
+the halving allows, or at any step where a taut cord's `damping` is at
+least the step, every row within 4 times one double's reach of
 every quantity it depends on, the unknowns and the body positions; this
 says the residual is as small as float64 resolves it there, not that no
 double is nearer the root), the wall time, the energy balance, the
