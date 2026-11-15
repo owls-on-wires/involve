@@ -6,6 +6,117 @@ particles on a GPU solver, then the tendon mode); phase R ported the tendon
 mode to this one Rust binary, and v1 makes the binary a program of its own.
 GOAL.md holds the plan and the record of every decision.
 
+## 1.3.0 - the solver's standing faults (tag `involve-v1.3.0`, 2026-11-15)
+
+The batch "the solver's standing faults" (GOAL.md v1.4, rungs S.1-S.4):
+the six behaviours 1.2.1's pages wrote down as they stood, fixed.
+
+- **The run's clock counts steps** (rung S.1). A frame's time is its
+  number over `output_rate`, to the bit, and the steps between two
+  frames are counted, each ending at its start plus h, the last at the
+  frame itself; a part of a step left over under `solver.step_absorb`
+  (0.01) of it joins the last whole step. The clock was a sum of steps,
+  and after some 70,000 of them a remainder step of 7e-12 s failed beside
+  a seated stop: the docs' undamped counterweight stopped at 7.01 s and
+  now runs 20 s, 200000 steps, none halved; a `step` of 3.333333e-5 s or
+  a rate of 99.99999 frames a second, each of which left a nanosecond's
+  step at every frame, runs whole.
+- **A segment that runs out ends the run with an event** (rung S.1). A
+  tail drawn up to its via or into its wrap's post, or an end driven
+  through its via on a slack cord, stops the run at the step it happens,
+  exit 1, "cord C's segment N ran out at node K (the via on B)", and the
+  last event is `route_run_out` (`segment`, `node`, `span`, `length`,
+  `rest`, `step_failed`). It is found by a span come out reversed or of
+  zero length, or by a step failing at the smallest step while a straight
+  span or a rest length would reach zero within `solver.run_out_steps`
+  (10) steps. Before, the run stopped with "the step does not converge"
+  and no event, or ran on with the end through the hole. The viewer's
+  row and line say it as a sentence first, and its mark sleeves the
+  segment. Of 96 tails run into a via or a post, 96 end so.
+  `docs/examples/3-capstan` has a variant whose tail runs into its post.
+- **An end that passes its node close beside it runs out too** (rung
+  S.2). A span turned round while shorter than `solver.run_out_pass`
+  (0.05) of its longest is a run-out: `docs/examples/5-drum`'s weight
+  wound in past its take-off, 5.8 mm off the drum's tangent, ends at
+  0.8152 s, where it ran on 0.12 s with its tension climbing to 1.3e8 N.
+  The share is a choice (the model has no contact between an end and its
+  node), and an end passing farther off swings round its node and runs
+  on.
+- **A damped cord's catch runs** (rungs S.2, S.3). A cord with `damping`
+  coming taut from slack, over a via or a wrap, one segment first,
+  stopped the run nearly always ("the step does not converge"). Three
+  changes: the damping's rate is the cord's own stretch's, counted from
+  zero for a segment slack at the step's start, so a segment comes taut
+  from zero tension; a node holds only where both its tensions are zero
+  and a segment beside it is slack, and not beside a stretched segment
+  between two nodes on fixed bodies; and a step that stalls where a taut
+  cord's `damping` is at least the step (whose resolution halving only
+  coarsens) is accepted at float64's floor at any depth, judged at its
+  iterate of least residual. Now run whole: 80 pairs laid slack over a
+  post (64 run and 16 run out, where 1 ran and 79 stopped), 32 of 32
+  weights dropped over a wrap (none ran), 420 of 420 counterweights
+  landing on a buffer, 216 of 216 counterweights of the first trial's
+  geometry (70 stopped), and 300 stiff, damped cords at a step of 1e-5 s
+  (142 stopped before the fix). summary.md says "N steps accepted with
+  the residual at float64's resolution". The peak tension is the
+  Kelvin-Voigt law's within about a percent up to a damping ratio of
+  0.8, 2-5 % low to 1.5, and 9-29 % low where m / c is 3-14 steps: a
+  heavily damped catch needs a shorter step; a stiff, damped cord that
+  still stops runs at a larger `newton_tol` (3e-8 N for the one
+  `model.md` names). `docs/examples/3-capstan`'s 8 s run and
+  `9-counterweight`'s variants say what each now does.
+- **A motor's current and stalls are monitored** (rungs S.3, S.4).
+  `drives[].current` (`i0`, `i_stall`, `limit`), `stall_window` and
+  `stall_fraction` were read and used for nothing. Now a motor with a
+  current line has its current in `trajectory.npz`'s `motor_current`
+  (`i0` while driven, plus (`i_stall` - `i0`) x |torque| /
+  `stall_torque`, from the motor's own torque: 0 while a `noback` holds
+  the joint, whatever the hold carries); the event `motor_current` fires
+  when it passes `limit`, and `motor_stall` when the joint turns slower
+  than `stall_fraction` x `noload_speed` x |duty| for `stall_window`,
+  each as the Python reference defined them. The viewer reads their
+  values in A, N m, rad/s and s.
+- **Two refusals** (rungs S.3, S.4). `involve check` refuses a body
+  whose mass would come from its mesh and density with `involve run`'s
+  words and status, 65 (it passed it, exit 0), the words now without
+  "NotPorted:"; a fixed body that a parent carries is refused with words
+  about its mass alone, and a fixed body on the world, which has no use
+  for a mass, takes its `density` as nothing. A slide on the world whose
+  friction entry names a hinge on the world as the body it slides on is
+  refused by name, 65, by both (it took the hinge's material and nothing
+  else).
+- **The golden outputs regenerated.** The counted clock moved 156 of the
+  232 golden files (every frame's `t`, by at most 4.41e-12 s; the
+  tensions by at most 1.9e-8 N, but for the stick-slip friction sweeps of
+  level 5, which part from their first changed step by up to 0.0136 rad
+  mid-run, 1.4e-4 rad at the last frame); rung S.2 moved 11 (`T1/faults`,
+  whose fold cord had its end driven straight through its via, a
+  run-out now, and has it 30 mm aside, its six events unchanged; and
+  `T1/work`'s three runs, whose node slides at its drag between two
+  stretched segments carrying nothing, by at most 7.25e-9 N). The reference set's T1,
+  T2 and L5 outputs are now Involve's own (Python's frozen ones are
+  re-made by `freeze_reference.py`); the 150 frozen viewer responses
+  hold.
+- **Six checks corrected** where a fix showed the check, not the solver,
+  wrong (GOAL.md v1.4's ground rule 5, each derivation in the record):
+  two string windows that left out the laid frame at t0 by the summed
+  clock's roundoff, now `t > t0`; the motor calibration's duty knot, at
+  0.21 s exactly on the counted clock (its new expectations the Python
+  engine's to 4e-10 with the knot held so); the 900 m counterweight's
+  push at 0.7075 s so that it still meets the halving's floor; the two
+  floor calibrations, which asserted a floor the damped catch no longer
+  meets and now hold their runs with no step halved, the floor held by a
+  scene at a `newton_tol` under float64's resolution; and that floor
+  scene's cord undamped, since the damped one's steps are now accepted
+  at their own size. No check was loosened.
+- **Involve and the Python reference now differ by design** at a damped
+  segment coming taut from slack (Python stops there) and at a node
+  between two stretched segments carrying nothing (`T1/work`, 7e-9 N).
+  Level 5's cables have no damping, so its comparison cannot meet
+  either; a copy of the Python engine with the same two changes agrees
+  with Involve's motor calibration to 4.2e-10 and 9.1e-10 (its two
+  cases).
+
 ## 1.2.1 - the documentation (tag `involve-v1.2.1`, 2026-11-14)
 
 - **The documentation ships with the binary** (GOAL.md v1.3, rung D.1).
