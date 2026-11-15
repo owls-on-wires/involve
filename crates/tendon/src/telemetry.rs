@@ -8,8 +8,11 @@
 //!
 //! What writes to it: the solver's split of a step at a damped segment
 //! coming taut (`solver.split`, one event a split: the step's start and
-//! length, the cable and segment, the located instant, the gap's residual
-//! there and the solves spent locating it).
+//! length, the cable and segment, the located instant, the strain there,
+//! the solves spent locating it and the bracket's width), and each of the
+//! locate's solves before it (`solver.locate`, rung P.2: the first part's
+//! length and the strain at its end, both as shares of the step, and the
+//! bracket after it).
 
 use std::fmt::Write as _;
 use std::io::Write as _;

@@ -462,14 +462,14 @@ const SOLVER: &[Constant] = &[
         "split_iters",
         int(solver::SPLIT_ITERS),
         "",
-        "the most solves of a split step's first part spent locating the instant its segment comes taut",
+        "the most solves of a split step's first part spent locating the instant its segment comes taut; at the cap the latest slack-side point found is taken",
         "crates/geom/src/consts.rs: SPLIT_ITERS",
     ),
     c(
         "split_tol",
         Value::Float(solver::SPLIT_TOL),
         "",
-        "a split's instant is located when the segment's strain there, over its rate, is within this share of the step",
+        "a split's instant is located when the bracket its solves leave (a slack point and a taut or failed one) is within this share of the step; the first part ends at its slack end",
         "crates/geom/src/consts.rs: SPLIT_TOL",
     ),
 ];

@@ -210,20 +210,30 @@ pub const SPLITS_PER_SEGMENT: usize = 1;
 /// Solves: the most solves of a split step's first part spent locating the
 /// instant a segment comes taut (rung P.1; Involve's own).  The first is
 /// where the segment's strain, at its rate at the step's start, reaches zero
-/// (else the linear root between the step's ends); each one after is the
-/// secant through the slack side's latest two points, or regula falsi
-/// (Illinois) on the bracket the solves so far leave.  Why a bound: each is
-/// a Newton solve of the step's first part; on the sixty hangs of S.2's
-/// verifier the instant is located in 2 to 5 (`SPLIT_TOL`), and the solve
-/// that stops at this bound is taken as located.
+/// (else the linear root between the step's ends); each one after is aimed
+/// at the root a quadratic through the slack side's points predicts (with
+/// none yet, a little short of the latest taut one), a quarter of
+/// `SPLIT_TOL` past it after a slack point and short of it after a taut one.
+/// Why a bound: each is a Newton solve of the step's first part; on the
+/// sixty hangs of S.2's verifier the instant is located in 4 (rung P.2's
+/// record: the bracket closed from both sides), and a locate that stops at
+/// this bound returns the latest slack-side point it found (rung P.2, P.1's
+/// verifier's fault 1), never a taut one.
 pub const SPLIT_ITERS: usize = 8;
 
 /// Relative (a share of the step): a split's instant is located when the
-/// segment's strain at the first part's end, over the strain's rate across
-/// the bracket, is within this of the step (rung P.1; Involve's own).  Why:
-/// the damper's pull a located instant early or late by `dt` misplaces is
-/// `c v dt / h` of its jump, a millionth of it at this value, under every
-/// tolerance the calibrations ask.
+/// bracket the locate's solves leave on it, a slack-side point (the
+/// segment's strain at the first part's end at most zero) and a taut or
+/// failed one, is within this of the step; the first part ends at the
+/// bracket's slack end, at most this share of the step before the contact
+/// (rung P.1; rung P.2, P.1's verifier's fault 1, which found P.1's test,
+/// the strain over the bracket's secant slope, passing a taut point 7.6e-4
+/// of a step late where the taut side is flat).  Why this value: the
+/// damper's pull a located instant early by `dt` misplaces is `c v dt` over
+/// the remainder's length of its jump, at most `SPLIT_TOL / SPLIT_LEAST`
+/// (2.6e-4) where the remainder is the shortest a split leaves and a
+/// millionth where it is the whole step, under every tolerance the
+/// calibrations ask.
 pub const SPLIT_TOL: f64 = 1e-6;
 
 #[cfg(test)]

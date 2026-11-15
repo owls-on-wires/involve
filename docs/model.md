@@ -792,10 +792,13 @@ every equation balances there, by Newton's method.
   first step after the contact, where the law jumps (see "Cords"). The
   instant is located by solving the first part again: first at the
   instant the segment's strain, at its rate at the step's start, reaches
-  zero, then on the bracket the solves leave, at most
-  `solver.split_iters` (8) solves, until the strain there over its rate
-  is within `solver.split_tol` (1e-6) of the step (on sixty hangs, two
-  to five solves). No part is shorter than `solver.split_least`
+  zero, then on the bracket the solves leave (a solve that fails counts
+  as past the contact), at most `solver.split_iters` (8) solves, until
+  the bracket is within `solver.split_tol` (1e-6) of the step. The first
+  part ends at the bracket's slack end, at most that share of the step
+  before the contact and never past it, where the segment is a hair
+  short of its rest length; a locate that reaches its cap ends it at the
+  latest slack point it found. No part is shorter than `solver.split_least`
   (0.00390625) of the step, the halving's floor: a crossing nearer
   either end is taken as at that end. A step is split at most
   `solver.splits_per_segment` (1) times for each segment; where several
