@@ -508,7 +508,7 @@ const HIDDEN_FLAGS: [(&str, &str, i32); 1] = [(
 /// The environment variables Involve reads: (name, when, what it does).
 /// `every_environment_variable_read_is_on_the_cli_page` finds every one the
 /// crates read and fails on one missing here.
-const ENVIRONMENT: [(&str, &str, &str); 15] = [
+const ENVIRONMENT: [(&str, &str, &str); 16] = [
     (
         "INVOLVE_UI_PORT",
         "`involve serve`",
@@ -559,6 +559,12 @@ const ENVIRONMENT: [(&str, &str, &str); 15] = [
         "`involve run`, a test hook",
         "`V` (at most 32 printable characters): stamp V into trajectory.npz's meta as the \
          writer's version (the golden digests were made by 0.2.0); no number of a run changes",
+    ),
+    (
+        "INVOLVE_TEST_NO_POSITIONS_REACH",
+        "`involve run`, a test hook",
+        "set: the float floor's acceptance leaves out the bodies' positions' reach (a test shows a \
+         run that needs it); a run's numbers can change or the run stop",
     ),
     (
         "INVOLVE_TEST_CPU_LACKS",

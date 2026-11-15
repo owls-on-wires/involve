@@ -283,6 +283,13 @@ pub struct Solver {
     /// 1: L5's cycle with a current line read 1.2 A at duty 0 from the
     /// no-back's 0.186 N m).
     motor_own: Vec<f64>,
+    /// Whether the floor's acceptance counts the body positions' reach
+    /// ([`Solver::fixed_reach`], rung M.4b): always, but for the hidden test
+    /// hook `INVOLVE_TEST_NO_POSITIONS_REACH` (set: not counted), by which
+    /// an integration test shows a run that needs it (rung S.4, S.3's
+    /// verifier's fault 2: 7 of the 300 stress cords at 1e-5 s stop without
+    /// it, and only a unit test held it).
+    positions_reach: bool,
     /// Each body's thrust bearing normal force for the next step (N; by
     /// body index, 0 where it has none): the axial pull of the last
     /// committed step (`_thrust`, `THRUST_LAG`).
@@ -460,6 +467,7 @@ impl Solver {
             e0: 0.0,
             drive_force: None,
             motor_own: zeros(nq),
+            positions_reach: std::env::var_os("INVOLVE_TEST_NO_POSITIONS_REACH").is_none(),
             thrust: vec![0.0; model.bodies.len()],
             last: empty_eval(),
             counters: Counters::default(),
@@ -1500,7 +1508,11 @@ impl Solver {
     /// golden digests held (and hold since rung S.3: no golden run stalls
     /// on a step with a damped cord taut).
     fn floor_accept(&mut self, r: &[f64], jm: &[f64], x: &[f64], ev: &Eval, ctx: &Ctx) -> bool {
-        let fixed = self.fixed_reach(ev, ctx, r.len());
+        let fixed = if self.positions_reach {
+            self.fixed_reach(ev, ctx, r.len())
+        } else {
+            zeros(r.len())
+        };
         let ok = crate::linalg::at_float_floor(jm, r, x, &fixed);
         if ok {
             self.counters.at_floor += 1;

@@ -37,8 +37,11 @@
 //! `INVOLVE_TEST_REPORT_PEAK=1` prints the process's peak resident memory
 //! after the run (Linux); `INVOLVE_TEST_WRITER_VERSION=V` stamps V into the
 //! trajectory meta's `"involve"` instead of this binary's version
-//! ([`writer_version`], rung V.9: the golden digests' 0.2.0).  Each pause
-//! gives up after two minutes.
+//! ([`writer_version`], rung V.9: the golden digests' 0.2.0);
+//! `INVOLVE_TEST_NO_POSITIONS_REACH=1` (read by the solver itself) leaves
+//! the body positions' reach out of the float floor's acceptance (rung
+//! S.4: a test shows a run that needs it).  Each pause gives up after two
+//! minutes.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

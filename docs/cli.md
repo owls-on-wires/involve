@@ -438,6 +438,7 @@ The environment variables Involve reads. The first two are for use; the next two
 | `INVOLVE_TEST_DISK_BYTES` | `involve run`, a test hook | `N`: let the outputs write N bytes, then fail them as a full disk does |
 | `INVOLVE_TEST_REPORT_PEAK` | `involve run`, a test hook | `1`: print the process's peak resident memory after the run (Linux) |
 | `INVOLVE_TEST_WRITER_VERSION` | `involve run`, a test hook | `V` (at most 32 printable characters): stamp V into trajectory.npz's meta as the writer's version (the golden digests were made by 0.2.0); no number of a run changes |
+| `INVOLVE_TEST_NO_POSITIONS_REACH` | `involve run`, a test hook | set: the float floor's acceptance leaves out the bodies' positions' reach (a test shows a run that needs it); a run's numbers can change or the run stop |
 | `INVOLVE_TEST_CPU_LACKS` | every command, a test hook | set: answer as a CPU without AVX2 and FMA would (exit 69), on a CPU that has them |
 | `INVOLVE_TEST_GPU_PANIC` | `involve version`, a test hook | set: the GPU probe panics on purpose (the probe's wall answers "none") |
 | `INVOLVE_TEST_SHUTDOWN_GRACE_MS` | `involve serve` and `view`, a test hook | `N`: the shutdown's grace for requests in flight is N ms |
