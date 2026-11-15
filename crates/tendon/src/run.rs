@@ -183,6 +183,9 @@ impl Prepared {
         on_frame: &mut dyn FnMut(&Solver, bool),
         on_step: &mut dyn FnMut(&Solver) -> Option<String>,
     ) -> Run {
+        // the telemetry file, where INVOLVE_TELEMETRY names one, made before the first step (rung
+        // P.2): empty where the run has no events, said on stderr where it cannot be made
+        crate::telemetry::open();
         let Prepared {
             mut solver,
             nfr,

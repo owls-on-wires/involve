@@ -3,8 +3,12 @@
 //! seconds since the first event, "name", "kind", "value"}`.  The
 //! environment variable `INVOLVE_TELEMETRY` turns it on and names the file
 //! (appended to); unset, [`on`] is one read of a cell set once, and no
-//! event's value is formatted.  A write that fails is dropped: telemetry
-//! never changes a run.
+//! event's value is formatted.  Telemetry never changes a run: a file that
+//! cannot be opened, or a write that fails, is said once on stderr, naming
+//! the file and the reason, and the run goes on without it (rung P.2, P.1's
+//! verifier's fault 6: it failed silently).  A run opens the file before
+//! its first step ([`open`]), so with the variable set an empty file means
+//! no events and a missing one a file that could not be made.
 //!
 //! What writes to it: the solver's split of a step at a damped segment
 //! coming taut (`solver.split`, one event a split: the step's start and
@@ -16,29 +20,63 @@
 
 use std::fmt::Write as _;
 use std::io::Write as _;
+use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
-/// The sink: the clock's origin and the file, or None when off.
-static SINK: OnceLock<Option<(Instant, Mutex<std::fs::File>)>> = OnceLock::new();
+/// The sink's file: the path it was opened at, and the file until a write
+/// to it fails (None after: said once, nothing more written).
+struct Sink {
+    path: PathBuf,
+    file: Option<std::fs::File>,
+}
 
-fn sink() -> Option<&'static (Instant, Mutex<std::fs::File>)> {
+/// The sink: the clock's origin and the file, or None when off.
+static SINK: OnceLock<Option<(Instant, Mutex<Sink>)>> = OnceLock::new();
+
+fn sink() -> Option<&'static (Instant, Mutex<Sink>)> {
     SINK.get_or_init(|| {
-        let path = std::env::var_os("INVOLVE_TELEMETRY")?;
-        let file = std::fs::OpenOptions::new()
+        let path = PathBuf::from(std::env::var_os("INVOLVE_TELEMETRY")?);
+        match std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(path)
-            .ok()?;
-        Some((Instant::now(), Mutex::new(file)))
+            .open(&path)
+        {
+            Ok(file) => Some((
+                Instant::now(),
+                Mutex::new(Sink {
+                    path,
+                    file: Some(file),
+                }),
+            )),
+            Err(e) => {
+                eprintln!("{}", cannot("opened", &path, &e));
+                None
+            }
+        }
     })
     .as_ref()
+}
+
+/// The line a file that cannot be opened or written gets on stderr.
+fn cannot(what: &str, path: &std::path::Path, e: &std::io::Error) -> String {
+    format!(
+        "involve: INVOLVE_TELEMETRY: {} cannot be {what} ({e}); the run goes on without telemetry",
+        path.display()
+    )
 }
 
 /// Whether telemetry is on (`INVOLVE_TELEMETRY` set and its file opened).
 #[must_use]
 pub fn on() -> bool {
     sink().is_some()
+}
+
+/// Opens the file where `INVOLVE_TELEMETRY` names one (once a process; the
+/// run calls it before its first step), so that a run with no events
+/// leaves it empty, and a file that cannot be made is said at the start.
+pub fn open() {
+    let _ = sink();
 }
 
 /// A JSON value for an event's `value` object.
@@ -101,8 +139,12 @@ pub fn event(name: &str, kind: &str, fields: &[(&str, Val<'_>)]) {
         quoted(name),
         quoted(kind)
     );
-    if let Ok(mut f) = file.lock() {
-        let _ = f.write_all(line.as_bytes());
+    if let Ok(mut sk) = file.lock()
+        && let Some(f) = sk.file.as_mut()
+        && let Err(e) = f.write_all(line.as_bytes())
+    {
+        eprintln!("{}", cannot("written", &sk.path, &e));
+        sk.file = None;
     }
 }
 

@@ -1009,3 +1009,60 @@ fn a_guide_far_off_a_coarse_mesh_is_not_resampled_past_the_cap() {
     );
     assert!(secs < 10.0, "{secs} s");
 }
+
+/// Rung P.2 (P.1's verifier's fault 6): a telemetry file that cannot be opened (a directory that is
+/// not there) or written (`/dev/full`) is said once on stderr, naming it and why, and the run goes
+/// on: exit 0, its four files written.  The scene is a weight caught on a heavily damped cord,
+/// whose step is split (one `solver.split` event and the locate's), so `/dev/full` meets a write.
+/// A run with no events (`T1/stop`) leaves the file there and empty.
+#[test]
+fn a_telemetry_file_that_cannot_be_written_is_said_and_the_run_goes_on() {
+    let d = tmp("telemetry");
+    std::fs::create_dir_all(&d).unwrap();
+    let scene = d.join("scene.json");
+    std::fs::write(
+        &scene,
+        r#"{"involve_scene": 3,
+ "bodies": [{"name": "Hook", "kind": "fixed"},
+  {"name": "Weight", "kind": "slide", "position": [0, 0, -0.1], "axis": [0, 0, -1], "mass": 0.2}],
+ "scenario": {"duration": 0.05, "output_rate": 1000}, "solver": {"mode": "tendon"},
+ "tendons": {"cables": [{"name": "cord", "EA": 20000, "diameter": 0.001, "damping": 0.02, "slack": 0.005,
+  "nodes": [{"type": "end", "body": "Hook", "point": [0, 0, 0]},
+            {"type": "end", "body": "Weight", "point": [0, 0, 0]}]}]}}"#,
+    )
+    .unwrap();
+    for (path, what) in [
+        ("/nonexistent/involve-p2/t.jsonl", "opened"),
+        ("/dev/full", "written"),
+    ] {
+        let out = d.join(format!("o_{what}"));
+        let o = run(
+            &[&"run", &scene, &"--out", &out, &"-q", &"--force"],
+            &[("INVOLVE_TELEMETRY", path)],
+        );
+        let e = stderr(&o);
+        assert!(o.status.success(), "{path}: {e}");
+        assert_eq!(e.matches("INVOLVE_TELEMETRY").count(), 1, "{path}: {e}");
+        assert!(
+            e.contains(&format!("{path} cannot be {what}")),
+            "{path}: {e}"
+        );
+        assert_eq!(names(&out), FOUR);
+    }
+    let t = d.join("none.jsonl");
+    let _ = std::fs::remove_file(&t);
+    let o = run(
+        &[
+            &"run",
+            &stop_scene(),
+            &"--out",
+            &d.join("o_stop"),
+            &"-q",
+            &"--force",
+        ],
+        &[("INVOLVE_TELEMETRY", t.to_str().unwrap())],
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert!(!stderr(&o).contains("INVOLVE_TELEMETRY"));
+    assert_eq!(std::fs::metadata(&t).unwrap().len(), 0);
+}
