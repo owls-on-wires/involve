@@ -520,3 +520,17 @@ involve-examples (part B): 111 passed and 1 skipped, no claim moved.
   (the end against its node) is not modelled.
 - Which steps meet the halving's floor turns on the steps' exact times:
   the 900 m calibration's knife edge moved with the clock (above).
+
+### 2026-11-15 - ruling after S.1: the pass line's capstan variant was item 1's
+
+S.1's builder found that `3-capstan`'s 8 s stop, which the ladder's
+S.1 row named as the zero-length case, is a damped catch (the tail
+grazes the post, climbs past, falls back slack and comes taut one
+segment first): item 1, not item 3. The run-out event is shown instead
+on a scene where a segment does run out (the tail under the post). The
+main session reads the pass line by its intent (a run-out ends with the
+event named) and holds the capstan 8 s variant to S.2's pass line. The
+three checks corrected under rule 5 (two test windows that excluded a
+frame by roundoff, a motor test's duty knot, the 900 m test's push
+time) are reported to the owner with their derivations in the record.
+
