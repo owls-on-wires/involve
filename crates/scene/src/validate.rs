@@ -335,8 +335,8 @@ pub const DURATION: Limit = lim(
     0.0,
     true,
     3600.0,
-    "a stroke is seconds (the test scenes' longest is 16.25 s); an hour at the default 1 ms \
-     step is 3.6 million steps, and every frame is kept in memory until the files are written",
+    "a stroke is seconds (the test scenes' longest is 16.25 s); an hour at the default 0.1 ms \
+     step is 36 million steps, and every frame is kept in memory until the files are written",
 );
 /// Frames a second.
 pub const OUTPUT_RATE: Limit = lim(

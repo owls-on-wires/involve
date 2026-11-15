@@ -353,7 +353,7 @@ Each bound is a plausibility limit, not a property of the solver: wide enough fo
 | MU | a friction coefficient >= 0 and <= 100 | negative friction drives; the test scenes' friction table holds 10 as 'does not slip', and 100 is past any exp(mu theta) a wrap can reach |
 | DRAG | a drag >= 0 and <= 1e6 N or N m | a Coulomb drag opposes motion (the test scenes: 0.01 to 1) |
 | STEP | a step >= 1e-7 and <= 1 s | the test scenes' are 50 us to 1 ms, and a step is halved where it fails; below 0.1 us a one-second run is ten million steps before any halving (a step of 1e-300 once ran for ever), and over 1 s no motion of a mechanism is resolved |
-| DURATION | a duration > 0 and <= 3600 s | a stroke is seconds (the test scenes' longest is 16.25 s); an hour at the default 1 ms step is 3.6 million steps, and every frame is kept in memory until the files are written |
+| DURATION | a duration > 0 and <= 3600 s | a stroke is seconds (the test scenes' longest is 16.25 s); an hour at the default 0.1 ms step is 36 million steps, and every frame is kept in memory until the files are written |
 | OUTPUT_RATE | an output rate > 0 and <= 1e6 frames/s | frames a second (the test scenes: 100 to 200,000); zero has no frames |
 | NEWTON_TOL | a Newton tolerance > 0 and <= 1000 N or N m | a residual force (the test scenes: 2.8e-7 to 6.7e-6); zero is never reached |
 | ITERATIONS | an iteration count >= 1 and <= 1e6 | at least one (the test scenes: 2 to 40) |
