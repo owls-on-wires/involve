@@ -233,7 +233,7 @@ about two percent up to a ratio of 0.8 (a stiff, lightly damped cord up
 to two percent high, the step's own error; the calibration's catch at a
 ratio of 0.2, 1.1 % low); one to two and a half percent low from 0.8 to
 1.5; and lower where the damping is heavy against the load, by how many
-steps m / c is (the time the damper takes to stop the load): three to thirteen percent
+steps m / c is (the time the damper takes to stop the load): two and a half to thirteen percent
 low where m / c is four to fourteen steps, 21 % at three and a half,
 and a third or so low where it is a step or less (0.66 to 0.81 of the
 law's peak; 0.68 at a ratio of ten). The step splits at the instant the
