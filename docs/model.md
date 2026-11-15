@@ -1026,9 +1026,14 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   the motor's own on its line), `current` (A; nan without a current
   line).
 - `motor_current` (`body`): a motor's current over its `current.limit`,
-  strictly (a driver holding its current at its limit never crosses a
-  limit declared at that value: declare the rating to judge it against),
-  again after it has fallen back to the limit or under it. Values:
+  strictly, again after it has fallen back to the limit or under it. A
+  motor held at its `torque_limit` draws that torque's current exactly,
+  so a limit declared at that current is never crossed. Without a
+  `torque_limit` a stalled motor's current is `i_stall` only to rounding,
+  and a limit declared at `i_stall` is passed by a rounding's width now
+  and then, an event each time (fifteen in sixty frames of a stall):
+  declare the rating to judge it against, a driver's continuous current
+  for one. Values:
   `current`, `limit` (A), `torque` (N m, the motor's own), `duty`,
   `speed` (rad/s).
 

@@ -12,11 +12,15 @@
 //!   with a `stall_window`.
 //! - `motor_current`: a motor's current on its current line
 //!   ([`involve_tendon::Solver::motor_current`]) above its `current.limit`,
-//!   strictly (a driver chopping at its limit holds the current at it, so
-//!   a limit declared at the driver's own is never crossed: the rating a
-//!   run is judged against is declared, the driver's continuous current
-//!   for one); re-armed when it falls back to the limit or under it.
-//!   Judged only for a drive with a current line and a limit.
+//!   strictly; re-armed when it falls back to the limit or under it.
+//!   Judged only for a drive with a current line and a limit.  A motor
+//!   held at its `torque_limit` draws that torque's current exactly, so a
+//!   limit declared at that current is never crossed; without a torque
+//!   limit a stalled motor's current is `i_stall` only to rounding, and a
+//!   limit declared at `i_stall` is passed by a rounding's width at frame
+//!   after frame, an event each (as the particle solver's own definition
+//!   does: rung S.4, S.3's verifier's fault 4).  The rating a run is
+//!   judged against is declared, the driver's continuous current for one.
 //!
 //! The speed is the joint's own rate, `|v|` (rad/s; relative to its parent
 //! for a hinge in a chain, which is what the motor's shaft turns at), and
