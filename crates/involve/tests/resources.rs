@@ -108,6 +108,7 @@ fn a_server_out_of_descriptors_waits_and_answers_when_they_are_free() {
     }
 }
 
+#[allow(clippy::too_many_lines, reason = "C.1 diagnostic, temporary")]
 fn server_out_of_descriptors(spare: u32) {
     let root = involve_testkit::smoke_dir().join("T1");
     let mut child = limited(
