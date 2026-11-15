@@ -541,10 +541,11 @@ sliding against its tension difference (telemetry's
 `solver.node_terms` names it `against`); before 1.3.1 a wrap that had
 come off did that (its angle negative, e^(mu theta) under one;
 `route_unwrap`, "Nodes"), and since the law reads that angle as zero none
-does. A few runs still book a little of it with no wrap come off,
-where a slide's term lies just past the step's resolution: 13 cords of
-that sweep, at most 6.4e-11 J, and mk2's golden
-runs of the reference set, at most 1.8e-12 J.
+does. A few runs still book a little of it, where a slide's term lies
+just past the step's resolution: 19 cords of that sweep (three of them
+after a wrap came off and back on), at most 6.4e-11 J; mk2's golden
+runs of the reference set, at most 1.8e-12 J; two variants of the
+counterweight example, at most 6.5e-20 J.
 
 The capstan formula a maker writes for a slipping cord, a load M
 falling against a tail m at a = g (M - m e) / (M + m e) with e = e^(mu
