@@ -969,6 +969,73 @@ fn a_motors_current_and_stall_are_its_monitors() {
     assert!(cur.iter().all(|c| c.is_nan()));
 }
 
+/// docs/model.md's "Drives" (rung S.4, S.3's verifier's fault 1): a
+/// motor's current is its own torque's, never a no-back's hold.  A 0.1 kg
+/// arm 0.1 m out on a motor hinge, driven for 0.1 s and then held by its
+/// two-way no-back at duty 0 under its weight: while held, `motor_torque`
+/// (the drive) reads the hold's reaction, the weight's moment, and the
+/// current is 0 (no duty, so no `i0`; the motor's own torque at rest is 0).
+/// Before S.4 the current line converted the hold's torque, 0.93 A here,
+/// and `motor_current` fired at a limit of 0.5 A with the motor off (on
+/// L5's cycle, 1.2 A at 2.41 s).  While driven (a light duty on a fast
+/// motor, so its current stays under the limit as the arm falls) the
+/// current is the line's at the motor's torque, which is the drive there.
+#[test]
+fn a_no_backs_hold_draws_no_motor_current() {
+    let (i0, i_stall, limit, stall, g) = (0.1, 2.0, 0.5, 0.2, 9.81);
+    let (mass, arm, rate) = (0.1, 0.1, 100.0);
+    let scene = format!(
+        r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Hook", "kind": "fixed"}},
+  {{"name": "Arm", "kind": "hinge", "axis": [0, 1, 0], "mass": {mass}, "com": [{arm}, 0, 0],
+    "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]}}],
+ "drives": [{{"body": "Arm", "type": "motor", "stall_torque": {stall}, "noload_speed": 1000,
+   "duty": [[0, 0.02], [0.1, 0.02], [0.11, 0]],
+   "current": {{"i0": {i0}, "i_stall": {i_stall}, "limit": {limit}}}}}],
+ "scenario": {{"duration": 0.4, "output_rate": {rate}, "gravity": [0, 0, -{g}]}},
+ "solver": {{"mode": "tendon"}},
+ "tendons": {{"joints": [{{"body": "Arm", "noback": true}}],
+  "cables": [{{"name": "c", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+  "nodes": [{{"type": "end", "body": "Arm", "point": [0.1, 0, 0]}},
+            {{"type": "end", "body": "Hook", "point": [0.1, 0, 0.1]}}]}}]}}}}"#
+    );
+    let (code, err, out) = launch("model_noback_current", &scene);
+    assert_eq!(code, Some(0), "{err}");
+    let mut z = involve_viewer::npz::Npz::open(&out.join("trajectory.npz")).unwrap();
+    let cur = z.array("motor_current").unwrap().to_f64().unwrap();
+    let tau = z.array("motor_torque").unwrap().to_f64().unwrap();
+    let t = z.array("t").unwrap().to_f64().unwrap();
+    let held: Vec<usize> = (0..t.len()).filter(|&f| t[f] >= 0.11).collect();
+    assert!(held.len() > 20, "{}", held.len());
+    for &f in &held {
+        // the hold's reaction carries the weight's moment, whatever the arm's angle
+        assert!(
+            tau[2 * f + 1].abs() > 0.1 * mass * g * arm,
+            "frame {f}: {}",
+            tau[2 * f + 1]
+        );
+        assert!(cur[2 * f + 1] == 0.0, "frame {f}: {}", cur[2 * f + 1]);
+    }
+    // what the old reading gave: the line at the hold's torque, over the limit
+    let f = held[held.len() - 1];
+    assert!(
+        (i_stall - i0) * tau[2 * f + 1].abs() / stall > limit,
+        "{}",
+        tau[2 * f + 1]
+    );
+    // driven, the motor alone turns the joint: the drive is its torque, the current its line's
+    for f in (1..t.len()).filter(|&f| t[f] <= 0.1) {
+        let want = i0 + (i_stall - i0) * tau[2 * f + 1].abs() / stall;
+        assert!(
+            (cur[2 * f + 1] - want).abs() < 1e-12,
+            "frame {f}: {} against {want}",
+            cur[2 * f + 1]
+        );
+    }
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    assert!(!events.contains("motor_current"), "{events}");
+}
+
 /// docs/model.md's "The step" and "Friction at a node" (rung S.3, S.2's
 /// verifier's fault 1): a stiff, heavily damped cord at a fine step.  78
 /// and 103 g over a via with mu 0.1, EA 20000 N, damping 0.02 s, laid 1 mm

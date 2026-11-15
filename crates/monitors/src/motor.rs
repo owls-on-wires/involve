@@ -20,7 +20,10 @@
 //!
 //! The speed is the joint's own rate, `|v|` (rad/s; relative to its parent
 //! for a hinge in a chain, which is what the motor's shaft turns at), and
-//! the torque the applied one ([`involve_tendon::Solver::motor_torque`]).
+//! the torque the motor's own on its line
+//! ([`involve_tendon::Solver::motor_applied`]; rung S.4: while a no-back
+//! holds the joint, the hold's reaction is not the motor's torque, and a
+//! false `motor_current` at duty 0 came of reading it).
 //! A monitor sees only the frames: a stall shorter than a frame's
 //! interval is caught only if a frame falls in it, so a run that must time
 //! one finely writes more frames.  Each event's values, in this order:
@@ -75,7 +78,7 @@ impl MotorMonitor {
             return;
         }
         let t = sol.t;
-        let tau = sol.motor_torque();
+        let tau = sol.motor_applied();
         let current = sol.motor_current();
         for w in watches.iter_mut() {
             let Some(m) = md.motor[w.dof].as_ref() else {

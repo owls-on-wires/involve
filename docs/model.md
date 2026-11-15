@@ -605,12 +605,15 @@ On a motor-driven hinge, `tendons.joints[]` adds two more:
   `duty_cap` on a joint with no motor is refused (65).
 
 A motor's `current` line ({`i0`, `i_stall`, `limit`}, amperes) gives
-its current from its torque: i = `i0` + (`i_stall` - `i0`) x |torque| /
-`stall_torque`, `i0` only while the duty is not zero (the motor's own
-losses are drawn only while it is driven). `trajectory.npz`'s
-`motor_current` holds it at every frame for a motor that declares one,
-and NaN for every other body; at the first frame the torque reads zero,
-so the current is `i0`. Two monitors judge a motor at every frame (see
+its current from its own torque on its line: i = `i0` + (`i_stall` -
+`i0`) x |torque| / `stall_torque`, `i0` only while the duty is not zero
+(the motor's own losses are drawn only while it is driven). A
+`noback`'s hold is not the motor's torque: while one holds the joint the
+duty is zero and the motor, at rest, gives none, so the current is zero
+whatever the hold carries. `trajectory.npz`'s `motor_current` holds it
+at every frame for a motor that declares one, and NaN for every other
+body; at the first frame the torque reads zero, so the current is `i0`
+(zero where the duty starts at zero). Two monitors judge a motor at every frame (see
 "The events"): `motor_current` when the current goes over `limit`, and
 `motor_stall` when, with the duty not zero, the joint has turned slower
 than `stall_fraction` (a share; `scene-format.md` gives its default)
@@ -627,7 +630,9 @@ coordinate, and `trajectory.npz`'s `motor_torque` for a hinge): while a
 table or a rate gives the motion, the force or torque (N or N m) the
 drive adds to make the joint follow it, positive along q; with a motor
 on the same joint, what it adds beyond the motor's own torque. For a
-motor alone, the motor's torque. Zero for a joint with no drive. A drive
+motor alone, the motor's torque, but while a `noback` holds the joint,
+the torque the hold carries (the motor's own is zero then). Zero for a
+joint with no drive. A drive
 holding a weight up reads the weight's moment with the opposite sign.
 At the first frame (t zero) `drive` is zero, as are `stop_force`,
 `friction` and the energy's flows: the first frame is the laid state,
@@ -640,6 +645,7 @@ the second frame on when the lay is not the question.
 Proved by: `motor_noback_duty_cap_drag_thrust_as_python`,
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_motors_current_and_stall_are_its_monitors`,
+`a_no_backs_hold_draws_no_motor_current`,
 `what_a_scene_may_not_ask_for_is_refused`,
 `docs/examples/4-lever/claims.json` (a motor stalled at its torque),
 `docs/examples/5-drum/claims.json` and `docs/examples/6-arm/claims.json`
@@ -1012,13 +1018,15 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   `stall_window` (see "Drives"), once a spell: a frame not stalled ends
   the spell. Values: `speed` (rad/s, the joint's), `threshold` (rad/s,
   `stall_fraction` x `noload_speed` x |duty|), `noload` (rad/s), `duty`,
-  `since` (s, the spell's first frame), `window` (s), `torque` (N m),
-  `current` (A; nan without a current line).
+  `since` (s, the spell's first frame), `window` (s), `torque` (N m,
+  the motor's own on its line), `current` (A; nan without a current
+  line).
 - `motor_current` (`body`): a motor's current over its `current.limit`,
   strictly (a driver holding its current at its limit never crosses a
   limit declared at that value: declare the rating to judge it against),
   again after it has fallen back to the limit or under it. Values:
-  `current`, `limit` (A), `torque` (N m), `duty`, `speed` (rad/s).
+  `current`, `limit` (A), `torque` (N m, the motor's own), `duty`,
+  `speed` (rad/s).
 
 A refusal's events.csv holds the start checks' events (`path_invalid`,
 `guide_off_mesh`, at time zero) or the design check's REFUSE and WARN

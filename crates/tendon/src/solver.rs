@@ -275,6 +275,14 @@ pub struct Solver {
     /// The prescribed coordinates' drive forces at the last step (None
     /// before the first: tstate's zeros).
     pub drive_force: Option<Vec<f64>>,
+    /// Each coordinate's motor's own torque on its line at the last step
+    /// (N m; 0 where it has no motor, and before the first step): the
+    /// evaluation's `qm`, kept apart from [`Solver::drive_force`] because
+    /// while a no-back holds the joint that reads the hold's reaction, and a
+    /// motor's current is its own torque's (rung S.4, S.3's verifier's fault
+    /// 1: L5's cycle with a current line read 1.2 A at duty 0 from the
+    /// no-back's 0.186 N m).
+    motor_own: Vec<f64>,
     /// Each body's thrust bearing normal force for the next step (N; by
     /// body index, 0 where it has none): the axial pull of the last
     /// committed step (`_thrust`, `THRUST_LAG`).
@@ -451,6 +459,7 @@ impl Solver {
             e_slide: 0.0,
             e0: 0.0,
             drive_force: None,
+            motor_own: zeros(nq),
             thrust: vec![0.0; model.bodies.len()],
             last: empty_eval(),
             counters: Counters::default(),
@@ -1705,6 +1714,7 @@ impl Solver {
             }
         }
         self.drive_force = Some(df);
+        self.motor_own.clone_from(&ev.qm);
         self.dv = (0..nq).map(|i| ev.v1[i] - self.v[i]).collect();
         self.ds = ev.s1.iter().zip(&self.s).map(|(a, b)| a - b).collect();
         self.h_last = h;
@@ -2069,18 +2079,38 @@ impl Solver {
             .collect()
     }
 
+    /// Each body's motor's own torque (N m) at the last step: the torque
+    /// on its line, `stall u - stall / w0 v` held to its `torque_limit`, 0
+    /// for a body with no motor and at the first frame.  It is
+    /// [`Solver::motor_torque`] wherever the joint is free; while a no-back
+    /// holds the joint (the duty 0) that reads the hold's reaction and this
+    /// the motor's own, 0 at rest (rung S.4, S.3's verifier's fault 1).
+    #[must_use]
+    pub fn motor_applied(&self) -> Vec<f64> {
+        let md = &self.model;
+        md.bodies
+            .iter()
+            .map(|b| match b.dof() {
+                Some(i) if md.motor[i].is_some() => self.motor_own[i],
+                _ => 0.0,
+            })
+            .collect()
+    }
+
     /// Each body's motor current (A) for the trajectory and the
     /// `motor_current` monitor (rung S.3, GOAL.md v1.4 item 6): a motor's
-    /// with a current line ([`crate::model::Motor::current`]) at its
-    /// applied torque ([`Solver::motor_torque`]) and its duty table's value
-    /// now; NaN for every other body (no motor, or a motor that declares no
-    /// current line), as every run before S.3 wrote it.  At the first frame
-    /// the torque reads 0 (the laid state is unsolved), so the current is the
-    /// no-load current while the duty is not 0.
+    /// with a current line ([`crate::model::Motor::current`]) at its own
+    /// torque ([`Solver::motor_applied`], never a no-back's hold: rung S.4)
+    /// and its duty table's value now; NaN for every other body (no motor,
+    /// or a motor that declares no current line), as every run before S.3
+    /// wrote it.  At the first frame the torque reads 0 (the laid state is
+    /// unsolved), so the current is the no-load current while the duty is
+    /// not 0; while a no-back holds the joint the duty is 0 and the motor's
+    /// own torque 0, so the current is 0.
     #[must_use]
     pub fn motor_current(&self) -> Vec<f64> {
         let md = &self.model;
-        let tau = self.motor_torque();
+        let tau = self.motor_applied();
         md.bodies
             .iter()
             .map(|b| {
