@@ -100,7 +100,9 @@ when it holds a comma or a quote).
 - `time`: s, six decimals;
 - `kind`: the monitor - `route_through_body` (a span of cord through a
   part's mesh), `route_unwrap` (a cord come off a wrap), `route_fold` (a
-  cord folded back at a via), `cable_overload` (tension past `break_load /
+  cord folded back at a via), `route_run_out` (a segment run out, its
+  span to zero length: a tail end drawn up to its via or into its post;
+  the run stops there, exit 1, and the event is its last), `cable_overload` (tension past `break_load /
   safety_factor`), `joint_past_stop` (a joint past its stop's faces); in a
   refusal, the start checks' `path_invalid` (a particle cable, `cables[]`,
   laid through a part; a tendon cord through a part is a
@@ -123,6 +125,17 @@ when it holds a comma or a quote).
 time,kind,where,value
 0.000000,joint_past_stop,B,stop=A.land|B.collar gap=-0.001
 0.010000,cable_overload,strong,segment=0 tension=8.50428 limit=5
+```
+
+A `route_run_out` row's values are `segment`, `node` (where it ran
+out), `span` (the straight span's length, m), `length` and `rest` (the
+segment's, m) and `step_failed` (`True` when the step after it did not
+converge); the frames of `tendon.npz` and `trajectory.npz` end at the
+last output frame before it (`model.md`, "Nodes"):
+
+```
+time,kind,where,value
+0.457900,route_run_out,slips/Smooth,segment=1 node=1 span=2.05808e-05 length=0.0260635 rest=0.0260307 step_failed=False
 ```
 
 ## summary.md

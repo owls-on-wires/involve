@@ -137,6 +137,55 @@
           "tol": "0.0002"
         }
       ]
+    },
+    {
+      "says": "Without the slipping cord's `damping`, with `--duration 8` the run takes its 8 s",
+      "replace": [
+        "\"damping\": 0.004, \"pretension\": [1.5946, 1.1647]",
+        "\"pretension\": [1.5946, 1.1647]"
+      ],
+      "commands": [
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT",
+            "--duration",
+            "8"
+          ],
+          "output": [
+            "801 frames, 0 events"
+          ]
+        }
+      ],
+      "exit": 0,
+      "events": []
+    },
+    {
+      "says": "With the tail's slide moved under the post (its `position` x 0.205, inside the post's radius) and `--duration 8`, the tail runs into the post and the run stops at t = 0.4579 s, exit 1, with \"cord slips's segment 1 ran out at node 1 (the wrap on Smooth)\" and the event `route_run_out`",
+      "replace": [
+        "\"position\": [0.21, 0, -0.2]",
+        "\"position\": [0.205, 0, -0.2]"
+      ],
+      "commands": [
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT",
+            "--duration",
+            "8"
+          ],
+          "output": [
+            "stopped at t = 0.4579",
+            "cord slips's segment 1 ran out at node 1 (the wrap on Smooth)"
+          ]
+        }
+      ],
+      "exit": 1,
+      "events": [
+        "route_run_out slips/Smooth"
+      ]
     }
   ]
 }

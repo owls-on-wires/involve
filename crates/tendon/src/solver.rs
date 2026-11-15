@@ -59,7 +59,7 @@ use involve_scene::tendons::TendonPretension;
 
 use crate::linalg::{How, newton_dir};
 use crate::model::{Cable, Model};
-use crate::{Error, openblas};
+use crate::{Error, RunOut, openblas};
 
 /// The energy accounts' names, in tendon.npz's order (`ENERGY_KEYS`).
 pub const ENERGY_KEYS: [&str; 8] = [
@@ -278,6 +278,14 @@ pub struct Solver {
     /// accepted rather than stopping the run (rung M.4a, the
     /// counterweight's step; [`crate::linalg::at_float_floor`]).
     floor_ok: bool,
+    /// Each cable's segments' lengths and rest lengths at the committed
+    /// step before the last (rung S.1, a segment run out: their rates over
+    /// the last step); empty before the first step.
+    seg_prev: Vec<(Vec<f64>, Vec<f64>)>,
+    /// Each cable's spans at the committed step before the last (rung
+    /// S.1: a span passed through zero over the last step); empty before
+    /// the first step.
+    prev_spans: Vec<Vec<route::Span>>,
 }
 
 /// The steps from `t0` to `t_end` at the step `h` (rung S.1, the clock as
@@ -364,6 +372,8 @@ impl Solver {
             last: empty_eval(),
             counters: Counters::default(),
             floor_ok: false,
+            seg_prev: Vec::new(),
+            prev_spans: Vec::new(),
             q,
             model,
         };
@@ -1433,9 +1443,17 @@ impl Solver {
         };
         if let Some((ev, ctx)) = res {
             self.commit(ev, &ctx, h);
+            // a span that went through zero length in this step (rung S.1)
+            if let Some(r) = self.passed_through() {
+                return Err(Error::RanOut(Box::new(r)));
+            }
             Ok(())
         } else {
             if depth >= HALVINGS {
+                // a segment within one step of running out is why (rung S.1)
+                if let Some(r) = self.running_out() {
+                    return Err(Error::RanOut(Box::new(r)));
+                }
                 return Err(Error::Tendon(format!(
                     "t = {} s: the step does not converge at h = {} s",
                     involve_scene::json::py_format_g(self.t, 6),
@@ -1540,7 +1558,96 @@ impl Solver {
         // the step's end as its caller reckoned it on the run's clock (rung S.1), not t + h
         self.t = ctx.t1;
         self.counters.steps += 1;
+        self.seg_prev = self
+            .last
+            .segs
+            .iter()
+            .map(|sg| (sg.ell.clone(), sg.l0.clone()))
+            .collect();
+        self.prev_spans = self.last.geo.iter().map(|g| g.spans.clone()).collect();
         self.last = ev;
+    }
+
+    /// The segment the last step ran out, if any (rung S.1, GOAL.md item
+    /// 3): a span whose direction reversed over the step (its end passed
+    /// through the node it was drawn up to: the cord through the hole), or
+    /// whose length went to exactly zero: the spans before the step
+    /// (`prev_spans`) against those after it (`last`).  A span turning
+    /// through more than a right angle in one step is one whose end went
+    /// through its node; the grazing tail of `docs/examples/3-capstan`,
+    /// whose end passes the post's tangent point, keeps its direction
+    /// (its tangent point moves round the post ahead of it) and is not one.
+    fn passed_through(&self) -> Option<RunOut> {
+        let md = &self.model;
+        for (ci, c) in md.cables.iter().enumerate() {
+            let (Some(old), Some(new)) = (self.prev_spans.get(ci), self.last.geo.get(ci)) else {
+                continue;
+            };
+            for (a, b) in old.iter().zip(&new.spans) {
+                if a.j != b.j || a.len <= 0.0 {
+                    continue;
+                }
+                let d = dot(a.u, sub(b.b, b.a));
+                if b.len <= 0.0 || d < 0.0 {
+                    return Some(self.run_out(ci, c, b.j, false));
+                }
+            }
+        }
+        None
+    }
+
+    /// The segment within one step of running out when a step has failed
+    /// at the halving's floor (rung S.1, GOAL.md item 3): one whose length
+    /// or rest length, shrinking at its rate over the last committed step,
+    /// reaches zero within one step of `h` (the scene's step).  The soonest
+    /// such, if any.  A tail end drawn up to its via fails so: its length
+    /// and rest length go to zero together, the cord's stiffness `EA / L0`
+    /// without bound, and Newton stops converging a few floor steps short
+    /// (`docs/model.md` "Nodes").
+    fn running_out(&self) -> Option<RunOut> {
+        let md = &self.model;
+        if self.seg_prev.len() != md.cables.len() || self.h_last <= 0.0 {
+            return None;
+        }
+        let mut best: Option<(f64, usize, usize)> = None;
+        for (ci, c) in md.cables.iter().enumerate() {
+            let (sg, (ell0, l00)) = (&self.last.segs[ci], &self.seg_prev[ci]);
+            for j in 0..c.k {
+                for (now, before) in [(sg.ell[j], ell0[j]), (sg.l0[j], l00[j])] {
+                    let rate = (now - before) / self.h_last;
+                    if rate < 0.0 && now + rate * md.h <= 0.0 {
+                        let steps = now / (-rate * md.h);
+                        if best.is_none_or(|(b, _, _)| steps < b) {
+                            best = Some((steps, ci, j));
+                        }
+                    }
+                }
+            }
+        }
+        best.map(|(_, ci, j)| self.run_out(ci, &md.cables[ci], j, true))
+    }
+
+    /// The run-out of cable `ci`'s segment `j` at the last committed step.
+    fn run_out(&self, ci: usize, c: &Cable, j: usize, step_failed: bool) -> RunOut {
+        // the node it ran out at: the one that is not an end, the later when neither is
+        let node = if c.types[j + 1] == "end" { j } else { j + 1 };
+        let sg = &self.last.segs[ci];
+        RunOut {
+            t: self.t,
+            cable: c.name.clone(),
+            segment: j,
+            node,
+            node_type: c.types[node],
+            body: self.model.bodies[c.nodes[node].body].name.clone(),
+            span: self.last.geo[ci]
+                .spans
+                .iter()
+                .find(|sp| sp.j == j)
+                .map_or(0.0, |sp| sp.len),
+            length: sg.ell[j],
+            rest: sg.l0[j],
+            step_failed,
+        }
     }
 
     /// Steps of h to `t_end`, landing on it (`advance`; rung S.1, the

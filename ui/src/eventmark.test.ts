@@ -26,6 +26,9 @@ describe("eventMark: what an event names (M.2)", () => {
   it("a segment through a body: both the span and the body", () => {
     expect(eventMark(ev("route_through_body", "through/Wall", { segment: 0, depth: "inf" }, null, "Wall"), NAMES)).toEqual({ body: 1, cable: 1, segment: 0, node: null, point: null });
   });
+  it("a segment run out at its node (rung S.1): the segment alone, the node's body being where it ends", () => {
+    expect(eventMark(ev("route_run_out", "fold/Plate", { segment: 1, node: 1, span: 2e-5, length: 0.026, rest: 0.026, step_failed: "False" }, null, "Plate"), NAMES)).toEqual({ body: null, cable: 3, segment: 1, node: null, point: null });
+  });
   it("a node, without its own body (the arc says where)", () => {
     expect(eventMark(ev("route_unwrap", "unwrap/Post", { node: 1, wrap_deg: -0.19, inside: "False" }, null, "Post"), NAMES)).toEqual({ body: null, cable: 2, segment: null, node: 1, point: null });
     expect(eventMark(ev("route_fold", "fold/Plate", { node: 1, in_deg: 0, out_deg: 90 }, null, "Plate"), NAMES)).toEqual({ body: null, cable: 3, segment: null, node: 1, point: null });

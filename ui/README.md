@@ -100,7 +100,9 @@ segment it names sleeved (a see-through tube over the span from that
 route node, wider than the cord, drawn over everything), a node's arc
 (a wrap, a via's fillet, a drum's turns) sleeved or, where nothing is
 drawn round it, its point dotted, a particle's point dotted, and the
-body it names boxed - not a node's own body, the arc saying where. The
+body it names boxed - not a node's own body, the arc saying where, nor
+the body of the node a segment ran out at (`route_run_out`: the segment
+sleeved alone). The
 cord is found by the run's own cord names in `events.csv`'s `where`
 (a tendon run's events name their cord in `where`), its segment or node
 by the row's value; the line under the view says in its title what is
@@ -342,7 +344,9 @@ or standard view.
   monitor gives as `inf` reads "over 4 cord radii (deep inside the
   part)"; a flag (`inside=False`, as events.csv writes it)
   reads in words ("no neighbouring point inside the circle"; another
-  flag "key: yes" or "no"), and an angle to a thousandth of a degree,
+  flag "key: yes" or "no"), a segment run out as a sentence first
+  ("cord slips's segment 1 ran out at node 1", then its span, length
+  and rest), and an angle to a thousandth of a degree,
   trailing zeros dropped ("in 0 deg, out 90 deg"); the events list takes the View panel's free height
   (at least 160 px); a cord with a break
   load gives its overload limit (break load over safety factor) in its

@@ -375,12 +375,20 @@ within 0.000000001 m. The same load with its cord laid at rest slides
 0.000116 m, within 0.000005 m, before it holds. So lay a capstan near its
 limit at its tensions, or allow for that slip.
 
-Run for longer, the slipping tail is drawn up to its post. With
-`--duration 8` the run stops at t = 0.55 s, exit 1, with "the step does
-not converge at h = 3.91e-07 s" and no event: at the last frame written
-the tail's segment is 0.0117 m long, within 0.0002 m. A segment
-shrinking to zero length stops a run so, between two frames, before the
-monitors see the tail reach the circle (`model.md`, "wrap").
+Run for longer, the slipping tail is drawn up to its post. Its slide
+passes beside the post, grazing it, so the tail goes on up past the
+post's level, the cord pulls it back, and it falls with both segments
+slack; the damped cord's catch then stops the run (`model.md`, "Cords").
+With `--duration 8` the run stops at t = 0.55 s, exit 1, with "the step
+does not converge at h = 3.91e-07 s" and no event: at the last frame
+written the tail's segment is 0.0117 m long, within 0.0002 m. Without
+the slipping cord's `damping`, with `--duration 8` the run takes its 8
+s, the tail rising and falling past its post. With the tail's slide
+moved under the post (its `position` x 0.205, inside the post's radius)
+and `--duration 8`, the tail runs into the post and the run stops at t =
+0.4579 s, exit 1, with "cord slips's segment 1 ran out at node 1 (the
+wrap on Smooth)" and the event `route_run_out` (`model.md`, "A segment
+that runs out").
 
 ## Step 4: a hinge with a drive and a stop
 

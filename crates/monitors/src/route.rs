@@ -12,6 +12,11 @@
 //! - `cable_overload`: a segment's tension over the cord's breaking load
 //!   over its safety factor.
 //! - `joint_past_stop`: a stop's gap below `-STOP_PAST`.
+//! - `route_run_out` (rung S.1, GOAL.md item 3): a segment that ran out,
+//!   its span through zero length or the step failing with it within one
+//!   step of zero ([`involve_tendon::RunOut`]).  Found by the solver at the
+//!   step it happens, not at a frame: the run stops there, and the event
+//!   is the run's last ([`RouteMonitor::ran_out`]).
 //! - `route_through_body`: a span's centre line more than
 //!   `ROUTE_CLEARANCE_RADII` cord radii inside a body's mesh, the run at a
 //!   span's own ends in the body it starts or ends on excepted.  Checked
@@ -152,6 +157,32 @@ impl RouteMonitor {
         } else {
             self.active.remove(&key);
         }
+    }
+
+    /// The run-out that stopped the run (rung S.1): a `route_run_out`
+    /// event at its time, on its cord and its node's body, with `segment`,
+    /// `node`, `span`, `length` and `rest` (m) and `step_failed` (True when the
+    /// step after it did not converge, False when its span was found
+    /// passed through zero).
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "a segment's and a node's index, far below i64::MAX"
+    )]
+    pub fn ran_out(&mut self, r: &involve_tendon::RunOut) {
+        self.events.push(Event {
+            t: r.t,
+            monitor: "route_run_out".into(),
+            cable: Some(r.cable.clone()),
+            body: Some(r.body.clone()),
+            detail: vec![
+                ("segment".into(), Value::Int(r.segment as i64)),
+                ("node".into(), Value::Int(r.node as i64)),
+                ("span".into(), Value::Float(r.span)),
+                ("length".into(), Value::Float(r.length)),
+                ("rest".into(), Value::Float(r.rest)),
+                ("step_failed".into(), Value::Bool(r.step_failed)),
+            ],
+        });
     }
 
     /// This frame's checks (`check(last)`); returns how many events are

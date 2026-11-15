@@ -575,7 +575,7 @@ function fillEvents(): void {
     // its values named and in the viewer's units (events.ts; the closing
     // walk-through, item 3: they were "tension=13.2092 limit=11.1333" in
     // the browser's tooltip alone)
-    const vals = eventValues(e.values);
+    const vals = eventValues(e.values, e);
     // a button, so the keyboard reaches it (U-4: they were divs)
     const item = document.createElement("button");
     item.type = "button";
@@ -586,7 +586,7 @@ function fillEvents(): void {
     // (events.ts rowValues, rung M.3: "segment 0," was stranded on a line
     // of its own); the title and the line under the track keep the file's
     // order
-    const parts = rowValues(e.values).map((w) => `<span class="event-value">${esc(w)}</span>`).join(", ");
+    const parts = rowValues(e.values, e).map((w) => `<span class="event-value">${esc(w)}</span>`).join(", ");
     item.innerHTML = `<b>${esc(fmtTime(e.t))}</b> ${esc(e.kind)} <span class="component-kind">${esc(e.where)}</span>${vals ? `<span class="event-values">${parts}</span>` : ""}`;
     item.title = lines[k] ?? "";
     item.dataset.event = String(k); // its event, by index (syncCurrentRow, the e2e suite)

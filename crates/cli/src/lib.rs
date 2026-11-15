@@ -1116,7 +1116,9 @@ pub fn near_miss_notes(
 fn setup_status(e: &involve_tendon::Error) -> i32 {
     match e {
         involve_tendon::Error::Scene(_) | involve_tendon::Error::NotPorted(_) => EXIT_DATA,
-        involve_tendon::Error::Tendon(_) | involve_tendon::Error::Numerical(_) => EXIT_STOPPED,
+        involve_tendon::Error::Tendon(_)
+        | involve_tendon::Error::Numerical(_)
+        | involve_tendon::Error::RanOut(_) => EXIT_STOPPED,
     }
 }
 
@@ -1438,6 +1440,10 @@ fn run_into(
         )
     };
     progress.clear(err);
+    // a segment run out stopped the run (rung S.1): its event, the run's last
+    if let Some(involve_tendon::Error::RanOut(r)) = &run.error {
+        mon.ran_out(r);
+    }
     // every file to its .part, fsynced, then all renamed, summary.md last
     // (rung V.4): a kill or a full disk leaves no half file under a final
     // name

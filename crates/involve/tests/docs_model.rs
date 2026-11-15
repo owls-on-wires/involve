@@ -1015,6 +1015,72 @@ fn the_model_pages_statements_hold_on_small_scenes() {
     assert!(r.events.lines().count() == 1, "{}", r.events);
 }
 
+/// A 0.2 kg load (the route's first node) and a 0.1 kg tail on vertical
+/// slides, their cord over a via at the origin on a fixed post (`mu` 0.1,
+/// so the load draws the tail up), the tail on the via's own vertical line
+/// 0.2 m below it; `extra` adds fields to the scene (a drive).
+fn tail_under_a_via(extra: &str) -> String {
+    format!(
+        r#"{{"involve_scene": 3, "friction": [["cord", "post", 0.1]],
+ "bodies": [{{"name": "Post", "kind": "fixed", "material": "post"}},
+  {{"name": "Load", "kind": "slide", "position": [-0.05, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]}},
+  {{"name": "Tail", "kind": "slide", "position": [0, 0, -0.2], "mass": 0.1, "axis": [0, 0, -1]}}],
+ "scenario": {{"duration": 1.0, "output_rate": 100}}, "solver": {{"mode": "tendon"}}{extra},
+ "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.001, "material": "cord",
+  "nodes": [{{"type": "end", "body": "Load", "point": [0, 0, 0]}},
+            {{"type": "via", "body": "Post", "point": [0, 0, 0]}},
+            {{"type": "end", "body": "Tail", "point": [0, 0, 0]}}]}}]}}}}"#
+    )
+}
+
+/// docs/model.md's "A segment that runs out" and "The events" (rung S.1 of
+/// GOAL.md v1.4, item 3): a tail drawn up to its via, and a tail driven
+/// through it on a slack cord, each stop the run, exit 1, with one
+/// `route_run_out` event naming the cord, the segment and the node, the
+/// words on stderr, the ABORTED note in summary.md, and the frames up to
+/// the last output frame before it.  Before S.1 the first stopped with
+/// "the step does not converge" and no event, and the second ran on with
+/// the tail through the hole.
+#[test]
+fn a_segment_run_out_stops_the_run_with_its_event() {
+    for (name, extra, failed) in [
+        ("model_runout_drawn", "", "True"),
+        (
+            "model_runout_driven",
+            r#", "drives": [{"body": "Tail", "type": "angle", "angle": [[0, 0], [1.0, -0.5]]}]"#,
+            "False",
+        ),
+    ] {
+        let (code, err, out) = launch(name, &tail_under_a_via(extra));
+        assert_eq!(code, Some(1), "{name}: {err}");
+        assert!(
+            err.contains("cord c's segment 1 ran out at node 1 (the via on Post)"),
+            "{name}: {err}"
+        );
+        let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+        let rows: Vec<&str> = events.lines().skip(1).collect();
+        assert_eq!(rows.len(), 1, "{name}: {events}");
+        let f: Vec<&str> = rows[0].splitn(4, ',').collect();
+        assert_eq!(&f[1..3], ["route_run_out", "c/Post"], "{name}: {events}");
+        assert!(
+            f[3].starts_with("segment=1 node=1 span=")
+                && f[3].ends_with(&format!("step_failed={failed}")),
+            "{name}: {events}"
+        );
+        let t: f64 = f[0].parse().unwrap();
+        let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+        assert!(summary.contains("## route_run_out"), "{name}: {summary}");
+        assert!(summary.contains("- ABORTED at t = "), "{name}: {summary}");
+        let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+        let ts = z.array("t").unwrap().to_f64().unwrap();
+        let last = *ts.last().unwrap();
+        assert!(
+            last < t && t - last <= 0.01 + 1e-12,
+            "{name}: frames to {last}, ran out at {t}"
+        );
+    }
+}
+
 /// docs/model.md's "The step" (rung S.1 of GOAL.md v1.4, item 2): the
 /// run's clock is a count of steps.  A weight hung on a cord for 20 s at
 /// the default step and 100 frames a second takes 200000 steps of the step

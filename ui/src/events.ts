@@ -14,7 +14,7 @@
 //
 // What each key is.  The monitors write a small, known set
 // (crates/monitors: `route_through_body`, `cable_overload`,
-// `joint_past_stop`, `route_unwrap`, `route_fold`, and the design check's
+// `joint_past_stop`, `route_unwrap`, `route_fold`, `route_run_out`, and the design check's
 // findings in a refusal): forces (`tension`, `limit`), lengths (`depth`,
 // `clearance`, `gap`, `wound`, arc positions), angles in degrees (a key
 // ending `_deg`), indices (`segment`, `node`), names (`stop`).  A key
@@ -28,7 +28,7 @@ import { fmtAngle, fmtLength, fmtNumber } from "./units";
 /** Keys whose value is a force (N). */
 const FORCES = new Set(["tension", "limit"]);
 /** Keys whose value is a length (m). */
-const LENGTHS = new Set(["depth", "clearance", "gap", "wound", "s", "s_end", "deepest", "worst"]);
+const LENGTHS = new Set(["depth", "clearance", "gap", "wound", "s", "s_end", "deepest", "worst", "span", "length", "rest"]);
 
 /** Keys whose value is how deep a cord goes into a part (m), which the
  *  route monitor gives as infinite past its reach (below). */
@@ -72,7 +72,37 @@ export function flagOf(v: number | string | boolean | null): boolean | null {
  *  off a wrap.  Another flag reads `key: yes` or `key: no`. */
 const FLAG_WORDS: Record<string, [string, string]> = {
   inside: ["a neighbouring point inside the circle", "no neighbouring point inside the circle"],
+  step_failed: ["the step after it failed", "its span passed through zero"],
 };
+
+/** What an event is, where its kind reads as a sentence (rung S.1, GOAL.md
+ *  item 3): a `route_run_out` names its cord (`where`'s first part), its
+ *  segment and the node it ran out at, "cord slips's segment 1 ran out at
+ *  node 1", and its other values follow.  Null for every other kind, or
+ *  for a run-out without its segment and node. */
+export function eventSentence(e: { kind: string; where: string; values: Record<string, number | string | boolean | null> }): string | null {
+  if (e.kind !== "route_run_out") return null;
+  const seg = e.values.segment;
+  const node = e.values.node;
+  if (seg === undefined || seg === null || node === undefined || node === null) return null;
+  const cord = e.where.split("/")[0] ?? "";
+  return `cord ${cord}'s segment ${String(seg)} ran out at node ${String(node)}`;
+}
+
+/** The keys an event's sentence says (`eventSentence`), left out of its
+ *  values after it. */
+const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "node"] };
+
+/** An event's values in words, its sentence first where its kind has one
+ *  (`eventSentence`), the keys the sentence says left out. */
+function valueWords(values: Record<string, number | string | boolean | null>, e?: { kind: string; where: string }): string[] {
+  const lead = e ? eventSentence({ ...e, values }) : null;
+  const skip = lead !== null && e ? (SAID[e.kind] ?? []) : [];
+  const words = Object.entries(values)
+    .filter(([k]) => !skip.includes(k))
+    .map(([k, v]) => eventValueWords(k, v));
+  return lead !== null ? [lead, ...words] : words;
+}
 
 /** One value in words: its key and its number in the viewer's units. */
 export function eventValueWords(key: string, v: number | string | boolean | null): string {
@@ -95,17 +125,16 @@ export function eventValueWords(key: string, v: number | string | boolean | null
 }
 
 /** Every value of an event in words, in the file's order, comma
- *  separated. */
-export function eventValues(values: Record<string, number | string | boolean | null>): string {
-  return Object.entries(values)
-    .map(([k, v]) => eventValueWords(k, v))
-    .join(", ");
+ *  separated; given the event's kind and place, its sentence first
+ *  (`eventSentence`). */
+export function eventValues(values: Record<string, number | string | boolean | null>, e?: { kind: string; where: string }): string {
+  return valueWords(values, e).join(", ");
 }
 
 /** An event in one line: its time (already in words), kind, place and
  *  values. */
 export function eventLine(time: string, e: { kind: string; where: string; values: Record<string, number | string | boolean | null> }): string {
-  const vals = eventValues(e.values);
+  const vals = eventValues(e.values, e);
   return `${time}  ${e.kind}  ${e.where}${vals ? `: ${vals}` : ""}`;
 }
 
@@ -132,9 +161,12 @@ export const ROW_LONG_CHARS = 24;
  *  order, and the long ones after them, so the short ones share the first
  *  line and a long one starts a line of its own.  The title and the line
  *  under the track keep the file's order (`eventValues`). */
-export function rowValues(values: Record<string, number | string | boolean | null>): string[] {
-  const words = Object.entries(values).map(([k, v]) => eventValueWords(k, v));
-  return [...words.filter((w) => w.length <= ROW_LONG_CHARS), ...words.filter((w) => w.length > ROW_LONG_CHARS)];
+export function rowValues(values: Record<string, number | string | boolean | null>, e?: { kind: string; where: string }): string[] {
+  const lead = e ? eventSentence({ ...e, values }) : null;
+  const words = valueWords(values, e).slice(lead !== null ? 1 : 0);
+  // a kind's sentence first, whatever its length (rung S.1)
+  const head = lead !== null ? [lead] : [];
+  return [...head, ...words.filter((w) => w.length <= ROW_LONG_CHARS), ...words.filter((w) => w.length > ROW_LONG_CHARS)];
 }
 
 /** The track's marks (rung M.6, the stranger's walk 3, finding 3): the

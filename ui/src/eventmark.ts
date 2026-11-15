@@ -6,7 +6,8 @@
 // What an event names.  events.csv's `where` is `cable/body`, either part
 // absent (crates/monitors), and its values may name a place on the cord:
 // `segment` (cable_overload, route_through_body), `node` (route_unwrap,
-// route_fold) or `particle` (a particle run's pin_ratio).  The server splits
+// route_fold), both (route_run_out: the segment and the node it ran out
+// at) or `particle` (a particle run's pin_ratio).  The server splits
 // `where` by the scene's names into `cable` and `body`; a tendon run's
 // cords are not the scene's top-level cables, so its `cable` is null, and
 // since rung M.4a the server names its cord in `cord` (`/api/events?
@@ -20,7 +21,9 @@
 // cord drawn through its points), the particle's point - and the body when
 // the event names one, unless it is the node's own body (a cord through a
 // wall: the span and the wall; a stop: its body; a wrap come off its
-// post: the arc alone, the post being where it is).
+// post: the arc alone, the post being where it is; a segment run out at a
+// node, rung S.1: the segment sleeved alone, the node's body being where
+// the segment ends).
 //
 // A segment's index.  The tendon mode numbers a cord's segments by its
 // route's nodes: segment j runs from node j to node j + 1 (crates/tendon,
@@ -98,6 +101,10 @@ export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
   // body it ends on past its end's own run (crates/monitors, route.rs)
   let body = bi >= 0 ? bi : null;
   if (body !== null && cable !== null && node !== null && names.nodes[cable]?.[node]?.body_index === body) body = null;
+  // a segment run out (route_run_out, rung S.1): its node's own body is
+  // where the segment ends, so the segment alone is marked
+  const ranAt = whole(e.values.node);
+  if (body !== null && cable !== null && segment !== null && ranAt !== null && names.nodes[cable]?.[ranAt]?.body_index === body) body = null;
   if (body === null && cable === null) return null;
   return { body, cable, segment, node, point };
 }

@@ -81,6 +81,67 @@ pub enum Error {
     Numerical(String),
     /// The scene needs what a later rung ports.
     NotPorted(String),
+    /// A cord's segment ran out (rung S.1, GOAL.md item 3): its span
+    /// passed through zero length, or the step failed with its length or
+    /// rest length within one step of zero.  The run stops there; the
+    /// route monitor writes it as a `route_run_out` event.
+    RanOut(Box<RunOut>),
+}
+
+/// A segment run out (rung S.1, GOAL.md item 3): which, where and when.
+///
+/// The tendon mode has no contact between a cord's end and the node it is
+/// drawn up to: a tail end pulled up to its via (or a via's cord pulled
+/// through to its last millimetre) has a segment whose length and rest
+/// length go to zero together, where the cord law `EA (L / L0 - 1)` has no
+/// limit and Newton cannot converge; an end driven past its via, the cord
+/// slack, passes through the hole and its span comes out the other side.
+/// Either way the mechanism the scene describes is gone (a knot meets the
+/// post), and the model has no reading of what comes after, so the run
+/// stops, naming the segment, rather than stopping with "the step does not
+/// converge" and nothing to say why (D.5's trial 1, finding J).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RunOut {
+    /// The solver's time when it was found (s): the end of the step the
+    /// span passed zero in, or the last committed step before the one that
+    /// failed.
+    pub t: f64,
+    /// The cord's name.
+    pub cable: String,
+    /// The segment (segment j runs from node j to node j + 1).
+    pub segment: usize,
+    /// The node it ran out at: the segment's node that is not an end (the
+    /// later one when neither is).
+    pub node: usize,
+    /// That node's type (`via`, `wrap`, `drum`, `end`).
+    pub node_type: &'static str,
+    /// The node's body.
+    pub body: String,
+    /// The segment's straight span's length then (m): what went to zero.
+    pub span: f64,
+    /// The segment's length then (m): the span and, beside a wrap, the
+    /// half of the wrap's arc the segment holds.
+    pub length: f64,
+    /// Its rest length then (m).
+    pub rest: f64,
+    /// Whether the step after it failed (true) or the span was found
+    /// passed through zero (false).
+    pub step_failed: bool,
+}
+
+impl std::fmt::Display for RunOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "t = {} s: cord {}'s segment {} ran out at node {} (the {} on {})",
+            involve_scene::json::py_format_g(self.t, 6),
+            self.cable,
+            self.segment,
+            self.node,
+            self.node_type,
+            self.body
+        )
+    }
 }
 
 impl std::fmt::Display for Error {
@@ -90,6 +151,7 @@ impl std::fmt::Display for Error {
             Error::Tendon(m) => write!(f, "TendonError: {m}"),
             Error::Numerical(m) => write!(f, "LinAlgError: {m}"),
             Error::NotPorted(m) => write!(f, "NotPorted: {m}"),
+            Error::RanOut(r) => write!(f, "TendonError: {r}"),
         }
     }
 }

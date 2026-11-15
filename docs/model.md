@@ -358,12 +358,15 @@ unwound too) or a neighbour comes onto or inside the circle (within
 `route_unwrap`. The model keeps the wrap as it was: its angle
 goes negative and the run goes on, so the numbers after the event are
 not the mechanism's. The monitors look only at output frames, so a
-neighbour that reaches the circle between two frames can stop the run
-first: a segment shrinking to zero length (a slipping tail drawn up to
-its post) stops it with "the step does not converge", exit 1, and no
-event. The capstan of `building-scenes.md`'s third step, run for `8` s,
-stops so at t = 0.551189 s, its tail's segment 12 mm long at the last
-frame written.
+neighbour that reaches the circle between two frames does not raise
+`route_unwrap`: its segment runs out first (below, "A segment that runs
+out"). A neighbour whose path only grazes the circle, as the slipping
+tail's slide does in the capstan of `building-scenes.md`'s third step,
+passes it: run for `8` s, that tail is drawn up past the post's level,
+the cord's pull rises as the tail climbs on, it falls back with both
+the cord's segments slack, and the damped cord's catch stops the run at
+t = 0.551189 s with "the step does not converge" and no event (the
+damped catch of "Cords"); without `damping` the same runs its `8` s.
 
 ### drum
 
@@ -410,6 +413,26 @@ bears on is described by the body's guides (an `aperture` or a `rim`; an
 the design check measures the cord's bend against. The solver reads no
 guide for a cord: a via is a point.
 
+### A segment that runs out
+
+A segment runs out when its span between two nodes goes to zero length:
+a tail end drawn up to its via, a tail run into its wrap's post, or an
+end driven through its via while the cord is slack. The model has no
+contact between a cord's end and a node, so it has no reading of what
+comes after; the run stops there, exit 1, with a `route_run_out` event
+naming the cord, the segment and the node ("The events"), and `involve
+run` says "stopped at t = T s: TendonError: t = T s: cord C's segment N
+ran out at node K (the via on B)". It is found at the step it happens,
+not at a frame: a step whose span came out reversed (its end went
+through the node) or of zero length, or a step that fails at the
+smallest step while a segment's length or rest length, shrinking at its
+rate over the last step, would reach zero within one more step of
+`tendons.settings.step`. The frames written are the output frames
+before it. The capstan of `building-scenes.md`'s third step with its
+slipping tail's slide moved under the post (x 0.205, inside its radius)
+runs its tail into the post and ends so at t = 0.4579 s, `step_failed`
+False; a tail drawn up to a via ends with `step_failed` True.
+
 ### Friction at a node
 
 A via's or a wrap's coefficient mu is the friction table's (`friction`)
@@ -448,7 +471,8 @@ Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 `t_1_capstan_540_0_3` (full tier), `t_1_tackle_mu0` (full tier),
 `t_1_tackle_mu0_2` (full tier), `t_1_drum_p0` (full tier),
 `t_1_drum_p1_2mm` (full tier), `t_2_windings` (full tier), `t_2_pin`
-(full tier), `t_1_route_events` (full tier).
+(full tier), `t_1_route_events` (full tier),
+`a_segment_run_out_stops_the_run_with_its_event`.
 
 ## Friction at a joint
 
@@ -863,7 +887,8 @@ Proved by: `each_class_triggers_and_just_does_not`,
 
 ## The events
 
-The run's monitors look at every output frame. An event is written when
+The run's monitors look at every output frame (`route_run_out` alone is
+found at the step). An event is written when
 its condition starts to hold; while it holds there is no second one, and
 a fault that clears and comes back is two events. Each is a row of
 events.csv: `time` (s), `kind`, `where` (the cord and the body as
@@ -882,6 +907,15 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   cord has come off (see "Nodes"). Values: `node`, then `wrap_deg` (the
   wrap's angle, its `turns` included, degrees) or `wound` (the drum's wound length, m), and
   `inside` (True when a neighbour is on or inside the circle).
+- `route_run_out` (`cable/body`, the node's body): a segment that ran
+  out, its span to zero length (see "Nodes", "A segment that runs
+  out"); found at the step, not at a frame, and the run's last event,
+  since the run stops there. Values: `segment`, `node` (the segment's
+  node that is not an end, the later one when neither is), `span` (m,
+  the straight span's length), `length` and `rest` (m, the segment's,
+  which beside a wrap holds half the wrap's arc), `step_failed` (True
+  when the step after it did not converge, False when its span came out
+  reversed or of zero length).
 - `route_fold` (`cable/body`): a via that folds the cord. Values:
   `node`, then `in_deg` and `out_deg` (each span's angle from the via's
   normal) or, with no normal, `bend_deg`.
@@ -905,6 +939,7 @@ the shortest decimal that reads back to the same double.
 summary.md lists the events grouped by kind after its notes.
 
 Proved by: `values_print_as_python`, `tests/smoke/T1/faults`,
+`a_segment_run_out_stops_the_run_with_its_event`,
 `the_smoke_runs_are_the_references_bits`, `t_1_route_events` (full
 tier), `faults_events_and_summary_equal_the_reference` (full tier),
 `refusals_equal_the_reference` (full tier).
