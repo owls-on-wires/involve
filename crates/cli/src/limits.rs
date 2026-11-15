@@ -423,6 +423,13 @@ const SOLVER: &[Constant] = &[
         "the viscous drag on every node's slide rate",
         "crates/geom/src/consts.rs: NODE_DRAG",
     ),
+    c(
+        "run_out_steps",
+        Value::Float(solver::RUN_OUT_STEPS),
+        "steps",
+        "a step failing at the smallest step is a segment's run-out (`route_run_out`) when a span or a rest length, shrinking at its last rate, would reach zero within this many steps",
+        "crates/geom/src/consts.rs: RUN_OUT_STEPS",
+    ),
 ];
 
 /// The design check's thresholds (`involve check`, `crates/design`).

@@ -131,6 +131,20 @@ pub const NODE_DRAG: f64 = 1e-7;
 /// asks of a cord's tension.
 pub const FLOOR_ULPS: f64 = 4.0;
 
+/// Steps (of the scene's `step`): a step that fails at the halving's floor
+/// is a segment's run-out when a span's straight length, or a segment's
+/// rest length, shrinking at its rate over the last committed step, would
+/// reach zero within this many steps (rung S.2, S.1's verifier's fault 1;
+/// Involve's own, not the Python's).  Why: S.1 read the segment's length
+/// and rest length within one step.  Beside a wrap those hold half the
+/// wrap's arc and never near zero: the verifier's damped tail drawn onto its
+/// post failed with its segment 26 mm long and its straight span 0.22 mm,
+/// and no event.  And a damped drum winding its weight in failed with the
+/// segment's rest length 4.0e-5 m, 2.7 steps from zero at its rate, outside
+/// one step.  The span is read now, and 10 steps hold both with room; at a
+/// metre a second and the default step that is a millimetre.
+pub const RUN_OUT_STEPS: f64 = 10.0;
+
 #[cfg(test)]
 mod tests {
     #[test]

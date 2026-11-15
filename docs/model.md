@@ -360,7 +360,8 @@ goes negative and the run goes on, so the numbers after the event are
 not the mechanism's. The monitors look only at output frames, so a
 neighbour that reaches the circle between two frames does not raise
 `route_unwrap`: its segment runs out first (below, "A segment that runs
-out"). A neighbour whose path only grazes the circle, as the slipping
+out"), read by its straight span (the segment's length and rest length
+hold half the wrap's arc and do not near zero), damped or not. A neighbour whose path only grazes the circle, as the slipping
 tail's slide does in the capstan of `building-scenes.md`'s third step,
 passes it: run for `8` s, that tail is drawn up past the post's level,
 the cord's pull rises as the tail climbs on, it falls back with both
@@ -425,9 +426,12 @@ run` says "stopped at t = T s: TendonError: t = T s: cord C's segment N
 ran out at node K (the via on B)". It is found at the step it happens,
 not at a frame: a step whose span came out reversed (its end went
 through the node) or of zero length, or a step that fails at the
-smallest step while a segment's length or rest length, shrinking at its
-rate over the last step, would reach zero within one more step of
-`tendons.settings.step`. The frames written are the output frames
+smallest step while a segment's straight span or its rest length,
+shrinking at its rate over the last step, would reach zero within
+`solver.run_out_steps` (10) steps of `tendons.settings.step`. The span,
+not the segment's length: beside a wrap the length holds half the
+wrap's arc, so a tail drawn onto its post fails with its span under a
+millimetre and its segment's length still the arc's 26 mm. The frames written are the output frames
 before it. The capstan of `building-scenes.md`'s third step with its
 slipping tail's slide moved under the post (x 0.205, inside its radius)
 runs its tail into the post and ends so at t = 0.4579 s, `step_failed`
@@ -1036,6 +1040,7 @@ fails when a value is not the binary's.
 | `solver.floor_ulps` | 4 |  | the floor's reach, in doubles |
 | `solver.singular_pivot` | 1e-13 |  | a pivot under this share of the largest: singular |
 | `solver.node_drag` | 1e-7 | N s/m | the drag on a node's slide rate |
+| `solver.run_out_steps` | 10 | steps | a failed step this near a span's or rest length's zero is a run-out |
 | `solver.thrust_lag` | 1 | steps | a thrust bearing's pull read this many steps before |
 | `solver.inside_eps` | 1e-12 |  | a neighbour this near a circle is on it |
 | `solver.tangent_tol` | 1e-13 | m | a drum wound past its anchor by more than this is off |

@@ -126,6 +126,7 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `gap_hold` | 1e-12 | m | a closed stop's gap within this of zero is held through the step |
 | `singular_pivot` | 1e-13 |  | an LU pivot under this fraction of the largest marks the step's Jacobian singular |
 | `node_drag` | 1e-07 | N s/m | the viscous drag on every node's slide rate |
+| `run_out_steps` | 10.0 | steps | a step failing at the smallest step is a segment's run-out (`route_run_out`) when a span or a rest length, shrinking at its last rate, would reach zero within this many steps |
 
 ## start
 

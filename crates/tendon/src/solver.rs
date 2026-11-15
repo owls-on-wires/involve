@@ -52,7 +52,7 @@
 //! constant in `involve_geom::consts`.
 
 use involve_geom::chain::Joints;
-use involve_geom::consts::{FLOOR_ULPS, GAP_HOLD, HALVINGS, NODE_DRAG};
+use involve_geom::consts::{FLOOR_ULPS, GAP_HOLD, HALVINGS, NODE_DRAG, RUN_OUT_STEPS};
 use involve_geom::num::{V3, add, dot, matmul, matvec, norm, pairwise_sum, scale, sub, transpose};
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
 use involve_scene::tendons::TendonPretension;
@@ -1596,31 +1596,45 @@ impl Solver {
         None
     }
 
-    /// The segment within one step of running out when a step has failed
-    /// at the halving's floor (rung S.1, GOAL.md item 3): one whose length
-    /// or rest length, shrinking at its rate over the last committed step,
-    /// reaches zero within one step of `h` (the scene's step).  The soonest
-    /// such, if any.  A tail end drawn up to its via fails so: its length
-    /// and rest length go to zero together, the cord's stiffness `EA / L0`
-    /// without bound, and Newton stops converging a few floor steps short
-    /// (`docs/model.md` "Nodes").
+    /// The segment about to run out when a step has failed at the
+    /// halving's floor (rung S.1, GOAL.md item 3; attributed by the straight
+    /// span since rung S.2, S.1's verifier's fault 1): one whose straight
+    /// span, or whose rest length, shrinking at its rate over the last
+    /// committed step, reaches zero within `RUN_OUT_STEPS` steps of `h`
+    /// (the scene's step).  The soonest such, if any.  A tail end drawn up
+    /// to its via fails so: its length and rest length go to zero together,
+    /// the cord's stiffness `EA / L0` without bound, and Newton stops
+    /// converging a few floor steps short (`docs/model.md` "Nodes").  Beside
+    /// a wrap the segment's length and rest length hold half the wrap's arc
+    /// and never near zero, so the span is what is read: a tail drawn onto
+    /// its post fails a few steps before its span reaches zero.
     fn running_out(&self) -> Option<RunOut> {
         let md = &self.model;
-        if self.seg_prev.len() != md.cables.len() || self.h_last <= 0.0 {
+        if self.seg_prev.len() != md.cables.len()
+            || self.prev_spans.len() != md.cables.len()
+            || self.h_last <= 0.0
+        {
             return None;
         }
+        let reach = RUN_OUT_STEPS * md.h;
         let mut best: Option<(f64, usize, usize)> = None;
-        for (ci, c) in md.cables.iter().enumerate() {
-            let (sg, (ell0, l00)) = (&self.last.segs[ci], &self.seg_prev[ci]);
-            for j in 0..c.k {
-                for (now, before) in [(sg.ell[j], ell0[j]), (sg.l0[j], l00[j])] {
-                    let rate = (now - before) / self.h_last;
-                    if rate < 0.0 && now + rate * md.h <= 0.0 {
-                        let steps = now / (-rate * md.h);
-                        if best.is_none_or(|(b, _, _)| steps < b) {
-                            best = Some((steps, ci, j));
-                        }
-                    }
+        let mut near = |now: f64, before: f64, ci: usize, j: usize| {
+            let rate = (now - before) / self.h_last;
+            if rate < 0.0 && now + rate * reach <= 0.0 {
+                let steps = now / (-rate * md.h);
+                if best.is_none_or(|(b, _, _)| steps < b) {
+                    best = Some((steps, ci, j));
+                }
+            }
+        };
+        for ci in 0..md.cables.len() {
+            let (sg, l00) = (&self.last.segs[ci], &self.seg_prev[ci].1);
+            for (j, (now, before)) in sg.l0.iter().zip(l00).enumerate() {
+                near(*now, *before, ci, j);
+            }
+            for (now, before) in self.last.geo[ci].spans.iter().zip(&self.prev_spans[ci]) {
+                if now.j == before.j {
+                    near(now.len, before.len, ci, now.j);
                 }
             }
         }

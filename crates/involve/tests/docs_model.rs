@@ -1081,6 +1081,60 @@ fn a_segment_run_out_stops_the_run_with_its_event() {
     }
 }
 
+/// docs/model.md's "A segment that runs out" (rung S.2 of GOAL.md v1.4,
+/// S.1's verifier's fault 1): a step failing at the smallest step is
+/// attributed by the segment's straight span and its rest length, within
+/// `solver.run_out_steps` steps.  A damped tail drawn onto a wrap's post
+/// (its segment's length and rest length hold half the arc, 26 mm, and
+/// never near zero) and `docs/examples/5-drum`'s weight wound in by a
+/// damped drum past its take-off each end with `route_run_out`; before,
+/// both stopped with "the step does not converge" and no event.
+#[test]
+fn a_damped_tail_drawn_onto_its_wrap_runs_out_by_its_span() {
+    let onto_post = r#"{"involve_scene": 3, "friction": [["cord", "m", 0.1]],
+ "bodies": [{"name": "Post", "kind": "fixed", "material": "m"},
+  {"name": "Load", "kind": "slide", "position": [-0.01, 0, -0.2], "axis": [0, 0, -1], "mass": 0.2},
+  {"name": "Tail", "kind": "slide", "position": [0.005, 0, -0.2], "axis": [0, 0, -1], "mass": 0.1}],
+ "scenario": {"duration": 1.5, "output_rate": 1000}, "solver": {"mode": "tendon"},
+ "tendons": {"settings": {"step": 0.001}, "cables": [{"name": "c", "EA": 20000, "diameter": 0.001,
+  "material": "cord", "damping": 0.004,
+  "nodes": [{"type": "end", "body": "Load", "point": [0, 0, 0]},
+            {"type": "wrap", "body": "Post", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01},
+            {"type": "end", "body": "Tail", "point": [0, 0, 0]}]}]}}"#;
+    let wound_in = r#"{"involve_scene": 3,
+ "bodies": [{"name": "Drum", "kind": "driven", "axis": [0, 1, 0], "mass": 0.05},
+  {"name": "Weight", "kind": "slide", "position": [0.01, 0.006, -0.25], "axis": [0, 0, -1], "mass": 0.3}],
+ "drives": [{"body": "Drum", "type": "angle", "angle": [[0, 0], [1.0, -30.0]]}],
+ "scenario": {"duration": 1.0, "output_rate": 100}, "solver": {"mode": "tendon"},
+ "tendons": {"settings": {"step": 0.0001}, "cables": [{"name": "cord", "EA": 2000, "diameter": 0.001,
+  "damping": 0.004, "pretension": 2.943,
+  "nodes": [{"type": "drum", "body": "Drum", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01,
+             "pitch": 0.002, "wound": 12.566371},
+            {"type": "end", "body": "Weight", "point": [0, 0, 0]}]}]}}"#;
+    for (name, scene, words, row) in [
+        (
+            "model_runout_onto_post",
+            onto_post,
+            "cord c's segment 1 ran out at node 1 (the wrap on Post)",
+            "route_run_out,c/Post,segment=1 node=1 span=",
+        ),
+        (
+            "model_runout_wound_in",
+            wound_in,
+            "cord cord's segment 0 ran out at node 0 (the drum on Drum)",
+            "route_run_out,cord/Drum,segment=0 node=0 span=",
+        ),
+    ] {
+        let (code, err, out) = launch(name, scene);
+        assert_eq!(code, Some(1), "{name}: {err}");
+        assert!(err.contains(words), "{name}: {err}");
+        let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+        let rows: Vec<&str> = events.lines().skip(1).collect();
+        assert_eq!(rows.len(), 1, "{name}: {events}");
+        assert!(rows[0].contains(row), "{name}: {events}");
+    }
+}
+
 /// docs/model.md's "The step" (rung S.1 of GOAL.md v1.4, item 2): the
 /// run's clock is a count of steps.  A weight hung on a cord for 20 s at
 /// the default step and 100 frames a second takes 200000 steps of the step
