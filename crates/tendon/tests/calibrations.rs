@@ -390,7 +390,7 @@ const COUNTERWEIGHT: &str = r#"{"involve_scene": 3, "bodies": [{"name": "Frame",
 /// halves one: the floor it met was the damped catch's (the car's segment coming taut from
 /// slack carried the damping's pull at its rest length, and the node's row jumped there), which
 /// S.2 removed.  It held `at_floor >= 1`; it holds the run's end and its claims now, and
-/// `a_residual_at_float64s_floor_is_accepted_at_the_halvings_floor` the floor's acceptance.
+/// `a_residual_at_float64s_floor_is_accepted` the floor's acceptance.
 #[test]
 fn the_counterweight_pushed_at_0_7_s_runs_to_its_end() {
     let sc = Scene::parse(COUNTERWEIGHT, None).unwrap();
@@ -480,19 +480,22 @@ fn the_counterweight_900_m_out_runs_to_its_end() {
     }
 }
 
-/// The halving's floor accepts a residual at float64's resolution (rung M.4a's acceptance;
-/// since rung S.2 no scene of the calibrations meets the floor of itself): the counterweight's
-/// first frame at a step of 1 ms with `newton_tol` 1e-14 N, under what the residual resolves to.
-/// Its cord undamped (rung S.3: a damped cord's step is accepted at its own size, below), no
-/// step converges at its own size: they are halved, nearly all to the floor (the 5 steps' 1280
-/// parts of 3.9e-6 s but for a few that converge one halving short), each accepted there, its
-/// residual within `FLOOR_ULPS` of one double's reach, and the run ends at the frame.  With its
-/// cord damped as written (0.005 s, over the step), each of the 5 steps is accepted at its own
-/// size, none halved (rung S.3, `Solver::floor_may`: halving a damped cord's step only coarsens
-/// its tension's resolution).  S.2's probe build without the acceptance stopped the damped run
-/// at its first part.
+/// A residual at float64's resolution is accepted (rung M.4a's acceptance; since rung S.2 no
+/// scene of the calibrations meets the floor of itself): the counterweight's first frame at a
+/// step of 1 ms with `newton_tol` 1e-14 N, under what the residual resolves to.  Its cord
+/// undamped, no step converges at its own size.  Until rung C.2 they were halved, nearly all to
+/// the halving's floor (the 5 steps' 1280 parts of 3.9e-6 s but for a few that converged one
+/// halving short), each accepted there.  Since C.2 (`Solver::floor_may`, the fuzz timeout C.1's
+/// dispatch found) each is accepted at its own size: one double of the cord's material
+/// coordinate moves its tension by `EA / L0 ulp(s)`, about 1.7e-12 N here, over the 1e-14 asked,
+/// at every step size, so halving could not help; the probe of C.2 found no `newton_tol` at
+/// which this scene stalls with its tension resolving finer than the tolerance (from 1.1e-12 N
+/// up every step converges at its size, `out/next/C.2/fuzz/`).  With its cord damped as
+/// written (0.005 s, over the step), the same (rung S.3: halving a damped cord's step only
+/// coarsens its tension's resolution).  S.2's probe build without the acceptance stopped the
+/// damped run at its first part.
 #[test]
-fn a_residual_at_float64s_floor_is_accepted_at_the_halvings_floor() {
+fn a_residual_at_float64s_floor_is_accepted() {
     let text = COUNTERWEIGHT
         .replace(
             r#""settings": {"step": 0.0001}"#,
@@ -501,19 +504,42 @@ fn a_residual_at_float64s_floor_is_accepted_at_the_halvings_floor() {
         .replace(r#""duration": 2.7"#, r#""duration": 0.005"#);
     let undamped = text.replace(r#""damping": 0.005, "#, "");
     assert_ne!(undamped, text);
-    let parts = 5 * (1 << involve_geom::consts::HALVINGS);
-    let r = run(&Scene::parse(&undamped, None).unwrap(), None, None).unwrap();
+    for scene in [&undamped, &text] {
+        let r = run(&Scene::parse(scene, None).unwrap(), None, None).unwrap();
+        assert!(r.error.is_none(), "{:?}", r.error);
+        let c = r.solver.counters;
+        assert_eq!((c.steps, c.halvings, c.at_floor), (5, 0, 5), "{c:?}");
+        assert!((r.frames.last().unwrap().t - 0.005).abs() < 1e-15);
+    }
+}
+
+/// The fuzz timeout C.1's dispatch found (CI run 43768305159, `scene_mutate`, the input
+/// `fuzz/corpus/scene_mutate/24db6489...`): the smoke subset's `r4_broken` with its cord `ACE_2`'s
+/// `EA` 1e6 N (5903.68 N as built), within `validate`'s bound (1e9 N) and only warned of by
+/// `check`.  Its 0.14 mm segment's tension resolves to `EA / L0 ulp(s)` = 2e-7 N, twenty times
+/// the default `newton_tol`, at every step size.  Before rung C.2 each of the fuzz target's 10
+/// steps (2 ms) went down the whole halving tree, its 511 parts each failing 30 Newton
+/// iterations on a node row standing at 3.6e-8 N at every depth, and the 256 leaves accepted at
+/// the floor: 2560 steps, 2550 halved, 153,300 iterations, 61 s.  Now each step is accepted at
+/// its own size where Newton stalls at the floor (`Solver::floor_may`): 0.23 s.  The bound held
+/// here is the halving count, which the wall time follows (the host is shared).
+#[test]
+fn a_cord_too_stiff_for_newton_tol_is_not_halved_to_the_floor() {
+    let path = involve_testkit::smoke_dir().join("T2/r4_broken/scene.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut sc = Scene::parse(&text, Some(path)).unwrap();
+    sc.validate().unwrap();
+    let t = sc.tendons.as_mut().unwrap();
+    let c = t.cables.iter_mut().find(|c| c.name == "ACE_2").unwrap();
+    assert!((c.ea - 5_903.680_914_625_938).abs() < 1e-9, "{}", c.ea);
+    c.ea = 1e6;
+    let r = run(&sc, Some(0.002), None).unwrap();
     assert!(r.error.is_none(), "{:?}", r.error);
     let c = r.solver.counters;
-    assert!(c.steps > parts - 30 && c.steps <= parts, "{c:?}");
-    assert_eq!(c.halvings, c.steps - 5, "{c:?}");
-    assert!(c.at_floor >= c.steps - 10 && c.at_floor <= c.steps, "{c:?}");
-    assert!((r.frames.last().unwrap().t - 0.005).abs() < 1e-15);
-    let r = run(&Scene::parse(&text, None).unwrap(), None, None).unwrap();
-    assert!(r.error.is_none(), "{:?}", r.error);
-    let c = r.solver.counters;
-    assert_eq!((c.steps, c.halvings, c.at_floor), (5, 0, 5), "{c:?}");
-    assert!((r.frames.last().unwrap().t - 0.005).abs() < 1e-15);
+    // 10 steps of 0.2 ms; the first step halves twice where a trial meets a rest length <= 0
+    assert!(c.halvings <= 4, "{c:?}");
+    assert_eq!(c.steps, 10 + c.halvings, "{c:?}");
+    assert!(c.newton_iters <= 40 * c.steps, "{c:?}");
 }
 
 // -- serial joints (rung M.4b): a two-link arm ---------------------------------------------

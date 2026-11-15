@@ -120,6 +120,30 @@ pub fn at_float_floor(j: &[f64], r: &[f64], x: &[f64], fixed: &[f64]) -> bool {
         })
 }
 
+/// How far Newton's residual `r` is from float64's floor (telemetry's, rung
+/// C.2): the largest over the rows of `|r_i| / (FLOOR_ULPS (sum_k |J_ik|
+/// ulp(x_k) + fixed_i))`, the measure [`at_float_floor`] holds to one, with
+/// its row, and that row's floor itself (N).  None where a shape does not
+/// fit or nothing is finite.
+#[must_use]
+pub fn floor_ratio(j: &[f64], r: &[f64], x: &[f64], fixed: &[f64]) -> Option<(f64, usize, f64)> {
+    let n = r.len();
+    if j.len() != n * n || x.len() != n || fixed.len() != n {
+        return None;
+    }
+    let ulp: Vec<f64> = x.iter().map(|&v| ulp(v)).collect();
+    let mut worst: Option<(f64, usize, f64)> = None;
+    for (i, ((row, &ri), &fi)) in j.chunks_exact(n).zip(r).zip(fixed).enumerate() {
+        let reach: f64 = row.iter().zip(&ulp).map(|(a, u)| a.abs() * u).sum();
+        let floor = FLOOR_ULPS * (reach + fi);
+        let ratio = ri.abs() / floor;
+        if ratio.is_finite() && worst.is_none_or(|w| ratio > w.0) {
+            worst = Some((ratio, i, floor));
+        }
+    }
+    worst
+}
+
 /// The distance from `v` to the next double away from zero (its unit in
 /// the last place; the smallest subnormal at 0), finite for every finite
 /// `v` (at `f64::MAX` the next double is infinite, so `|v| x EPSILON`

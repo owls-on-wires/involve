@@ -862,7 +862,14 @@ every equation balances there, by Newton's method.
   step multiplies it by one plus twice `damping` / h over one plus
   `damping` / h, at least one and a half where `damping` is at least h
   and nearly two where it is many times h, so halving could never bring
-  such a step under `newton_tol`. The iterate judged is the one with the least
+  such a step under `newton_tol`. So is a step at any depth where a
+  taut segment's tension resolves no finer than `newton_tol`: one double
+  of the material coordinate at its ends moves it by `EA` / L0 times
+  one plus `damping` / h, times that double, `newton_tol` or more, and
+  that does not fall as the step is halved (a cord with an `EA` of a
+  million newtons and a segment of 0.14 mm at 0.16 m of cord resolves to
+  2e-7 N, twenty times the default `newton_tol`; halving it to the
+  floor took each step 511 solves). The iterate judged is the one with the least
   residual, where Newton's last has wandered off it. Such steps are
   counted: summary.md says "N steps accepted with the residual at
   float64's resolution (within 4 times one double's reach of every
@@ -966,7 +973,9 @@ Proved by: `the_step_defaults_are_the_solvers`,
 `the_counterweight_pushed_at_0_7_s_runs_to_its_end`,
 `the_counterweight_900_m_out_runs_to_its_end`,
 `a_residual_within_one_double_of_its_root_is_at_the_floor`,
-`a_residual_at_float64s_floor_is_accepted_at_the_halvings_floor`,
+`a_residual_at_float64s_floor_is_accepted`,
+`a_cord_too_stiff_for_newton_tol_is_not_halved_to_the_floor`,
+`a_coarse_segment_is_one_double_of_its_ends_over_the_tolerance`,
 `indeterminate_pair_takes_the_least_norm_step`,
 `the_floor_line_says_what_the_check_proves`,
 `exit_1_a_run_that_stopped`,

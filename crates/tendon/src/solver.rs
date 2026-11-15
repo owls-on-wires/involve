@@ -1710,6 +1710,9 @@ impl Solver {
         best: &[f64],
         ctx: &Ctx,
     ) -> Option<Eval> {
+        if crate::telemetry::on() {
+            self.stall_event(r, jm, x, &ev, ctx);
+        }
         if !self.floor_may(&ev, ctx) {
             return None;
         }
@@ -1727,6 +1730,57 @@ impl Solver {
         }
         self.warm = warm;
         None
+    }
+
+    /// Telemetry's record of a Newton that did not reach `newton_tol` (rung
+    /// C.2, the fuzz timeout C.1's dispatch found): the step, its largest
+    /// residual and the row it is on (momentum, node, stop or friction), and
+    /// the row nearest failing float64's floor, its ratio to the floor
+    /// ([`crate::linalg::floor_ratio`]; at most one is at the floor) and the
+    /// floor itself.
+    fn stall_event(&self, r: &[f64], jm: &[f64], x: &[f64], ev: &Eval, ctx: &Ctx) {
+        use crate::telemetry::{Val, event};
+        let (nf, ns, nst) = (ctx.free.len(), self.model.ns, self.model.stops.len());
+        let kind = |i: usize| {
+            if i < nf {
+                "momentum"
+            } else if i < nf + ns {
+                "node"
+            } else if i < nf + ns + nst {
+                "stop"
+            } else {
+                "friction"
+            }
+        };
+        let (mut big, mut at) = (0.0f64, 0usize);
+        for (i, v) in r.iter().enumerate() {
+            if v.abs() > big {
+                (big, at) = (v.abs(), i);
+            }
+        }
+        let fixed = if self.positions_reach {
+            self.fixed_reach(ev, ctx, r.len())
+        } else {
+            zeros(r.len())
+        };
+        let (ratio, row, floor) =
+            crate::linalg::floor_ratio(jm, r, x, &fixed).unwrap_or((f64::NAN, 0, f64::NAN));
+        event(
+            "solver.stall",
+            "event",
+            &[
+                ("t", Val::Num(self.t)),
+                ("h", Val::Num(ctx.h)),
+                ("floor_ok", Val::Int(usize::from(self.floor_ok))),
+                ("rmax", Val::Num(big)),
+                ("rmax_row", Val::Int(at)),
+                ("rmax_kind", Val::Str(kind(at))),
+                ("floor_ratio", Val::Num(ratio)),
+                ("floor_row", Val::Int(row)),
+                ("floor_kind", Val::Str(kind(row))),
+                ("floor", Val::Num(floor)),
+            ],
+        );
     }
 
     /// Whether a step that Newton could not bring under `newton_tol` may be
@@ -1750,6 +1804,19 @@ impl Solver {
     /// an undamped cord's resolution does not grow as the step shrinks, and
     /// mk2's steps at the floor (level 5, its cords undamped) converge when
     /// halved.
+    ///
+    /// And (rung C.2, the fuzz timeout C.1's dispatch found) at any depth
+    /// where a taut segment's tension resolves no finer than `newton_tol`
+    /// ([`Solver::coarse_segment`]): one double of a material coordinate at
+    /// its ends moves it by `newton_tol` or more, at this step and at every
+    /// smaller one (its stiffness `EA (1 + beta / h) / L0` does not fall as
+    /// h does), so halving cannot bring its rows under `newton_tol` either.
+    /// The scene: `r4_broken` with one cord's `EA` 1e6 N (`scene_mutate`'s
+    /// input), whose 0.14 mm segment resolves to 2e-7 N; every step went
+    /// down the whole halving tree, each of its 511 parts failing 30
+    /// iterations on a node row standing at 3.6e-8 N at every depth, and
+    /// the 256 leaves accepted at the floor: 2 ms of scene in 61 s.  mk2's
+    /// cords (`EA` 5904 N, the same 0.14 mm segment) resolve to 1.2e-9 N.
     fn floor_may(&self, ev: &Eval, ctx: &Ctx) -> bool {
         self.floor_ok
             || self
@@ -1758,6 +1825,33 @@ impl Solver {
                 .iter()
                 .zip(&ev.segs)
                 .any(|(c, sg)| c.beta >= ctx.h && sg.p.iter().any(|&p| p > 0.0))
+            || self.coarse_segment(ev, ctx.h).is_some()
+    }
+
+    /// The first taut segment (cable, segment) whose tension one double of a
+    /// material coordinate at its ends moves by `newton_tol` or more (rung
+    /// C.2, [`Solver::floor_may`]): its rest length `L0 = s[j + 1] - s[j]`
+    /// resolves to `ulp` of the larger end, so its strain to that over
+    /// `L0`, and its tension to `EA (1 + beta / h) / L0` times it.  None
+    /// where every taut segment resolves finer.
+    fn coarse_segment(&self, ev: &Eval, h: f64) -> Option<(usize, usize)> {
+        let tol = self.model.newton_tol;
+        for (ci, (c, sg)) in self.model.cables.iter().zip(&ev.segs).enumerate() {
+            if !sg.p.iter().any(|&p| p > 0.0) {
+                continue;
+            }
+            let sn = Self::s_nodes(c, &ev.geo[ci], &ev.s1);
+            for j in 0..c.k {
+                if sg.p[j] <= 0.0 {
+                    continue;
+                }
+                let du = crate::linalg::ulp(sn[j].abs().max(sn[j + 1].abs()));
+                if c.ea * (1.0 + c.beta / h) / sg.l0[j] * du >= tol {
+                    return Some((ci, j));
+                }
+            }
+        }
+        None
     }
 
     /// Whether a Newton that did not reach `newton_tol` is accepted all
@@ -2848,6 +2942,48 @@ mod tests {
             (damped - want_damped).abs() <= 1e-12 * want_damped,
             "{damped} against {want_damped}"
         );
+    }
+
+    /// Rung C.2's coarse segment (`Solver::floor_may`, the fuzz timeout C.1's
+    /// dispatch found): a taut segment whose tension one double of its ends'
+    /// material coordinate moves by `newton_tol` or more, `EA (1 + damping /
+    /// h) / L0 ulp(s)`.  The hang pretensioned to 1 N (EA 2000 N, L0 just
+    /// under 0.4 m, its far end's s): about 2.8e-13 N, far under the default
+    /// tolerance; at a tolerance just under it the segment is coarse, just
+    /// over it not; damped 0.01 s at the default step, the stiffness in the
+    /// step is 101 times as much.  A slack cord is never coarse.
+    #[test]
+    fn a_coarse_segment_is_one_double_of_its_ends_over_the_tolerance() {
+        let taut = |damping: Option<f64>| {
+            let d = damping.map_or(String::new(), |b| format!(r#", "damping": {b}"#));
+            let text = format!(
+                r#"{{"involve_scene": 3,
+                 "bodies": [{{"name": "Top", "kind": "fixed"}},
+                            {{"name": "Load", "kind": "slide", "position": [0, 0, -0.4], "mass": 0.2, "axis": [0, 0, -1]}}],
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005, "pretension": 1.0{d},
+                                         "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                                   {{"type": "end", "body": "Load", "point": [0, 0, 0]}}]}}]}}}}"#
+            );
+            let sc = involve_scene::Scene::parse(&text, None).unwrap();
+            Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+        };
+        for damping in [None, Some(0.01)] {
+            let mut sol = taut(damping);
+            let h = sol.model.h;
+            let l0 = sol.last.segs[0].l0[0];
+            assert!(sol.last.segs[0].p[0] > 0.0);
+            let want = 2000.0 * (1.0 + damping.unwrap_or(0.0) / h) / l0 * ulp(l0);
+            assert_eq!(sol.coarse_segment(&sol.last, h), None);
+            sol.model.newton_tol = want * (1.0 - 1e-9);
+            assert_eq!(sol.coarse_segment(&sol.last, h), Some((0, 0)), "{want}");
+            sol.model.newton_tol = want * (1.0 + 1e-9);
+            assert_eq!(sol.coarse_segment(&sol.last, h), None, "{want}");
+        }
+        // slack: nothing pulls, so nothing is coarse whatever the tolerance
+        let mut sol = hang(0.0, None);
+        sol.model.newton_tol = 1e-300;
+        assert_eq!(sol.coarse_segment(&sol.last, sol.model.h), None);
     }
 
     /// Rung S.1's clock: an interval the step divides is that many steps
