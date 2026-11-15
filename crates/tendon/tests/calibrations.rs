@@ -171,14 +171,20 @@ struct PyAnswer {
 }
 
 const PY_MOTOR: [PyAnswer; 3] = [
-    // two-way: held while the duty is 0 (0.05 - 0.12 s and from 0.21 s)
+    // two-way: held while the duty is 0 (0.05 - 0.12 s and from 0.21 s).  Corrected at rung S.1
+    // (GOAL.md v1.4, rule 5): the step ending at 0.21 s is now held, its duty there 0 exactly; on
+    // the summed clock (Python's and Involve's before S.1) that step ended at 0.20999999999999996
+    // s, where the table's ramp from -0.6 still gave -2.4e-15, and the drum turned one more step.
+    // The Python engine's answer (q 0.7830459396649646, 0.004699978965576422; tension
+    // 2.965053691628139; friction 0.022053691620865373; drive -0.017790322878244853) is the S.1
+    // binary's to 4e-10 with that knot moved to 0.2100000001 s (out/next/S.1/cal/).
     PyAnswer {
         noback: "true",
         newton: 5457,
-        q: [0.7830459396649646, 0.004699978965576422],
-        tension: 2.965053691628139,
-        friction: [0.0, 0.022053691620865373],
-        drive: -0.017790322878244853,
+        q: [0.7830418242328825, 0.004699954680029563],
+        tension: 2.965058965338496,
+        friction: [0.0, 0.022058965336361765],
+        drive: -0.01779035452085544,
         q_hold: 1.4751999482425755,
     },
     // one-way +1: the mass's weight turns the drum on, the way it lets it
@@ -192,13 +198,14 @@ const PY_MOTOR: [PyAnswer; 3] = [
         q_hold: 2.1390018751309796,
     },
     // one-way -1: solved free, turned the other way, solved again held - the two-way's answer
+    // (corrected at rung S.1 as the two-way's above; Python's Newton count was 13899)
     PyAnswer {
         noback: "-1",
-        newton: 13899,
-        q: [0.7830459396649646, 0.004699978965576422],
-        tension: 2.965053691628139,
-        friction: [0.0, 0.022053691620865373],
-        drive: -0.017790322878244853,
+        newton: 13903,
+        q: [0.7830418242328825, 0.004699954680029563],
+        tension: 2.965058965338496,
+        friction: [0.0, 0.022058965336361765],
+        drive: -0.01779035452085544,
         q_hold: 1.4751999482425755,
     },
 ];
@@ -389,9 +396,20 @@ fn the_counterweight_pushed_at_0_7_s_runs_to_its_end() {
 /// world points, which resolve to ulp(900 m) = 1.1e-13 m there, and that times the damped cord's
 /// stiffness is the row's floor, which the unknowns' reach alone (1.8e-12 N) refused.  With the
 /// positions' reach counted it runs to its end, at the analytic state of the scene at the origin.
+///
+/// Its push starts at 0.7075 s, not the origin's 0.7 s (rung S.1, GOAL.md v1.4 rule 5): which
+/// step meets the halving's floor turns on the steps' exact times, and with the clock a count
+/// of steps the 0.7 s push at 900 m no longer meets it (27015 steps, 15 halved, none at the
+/// floor), so it proved nothing of the positions' reach.  At 0.7075 s it meets the floor twice
+/// and runs to its end; without the positions' reach (a probe binary, out/next/S.1/cal/) it
+/// stops at t = 0.752397 s as M.4a's verifier's scene did.
 #[test]
 fn the_counterweight_900_m_out_runs_to_its_end() {
     let text = COUNTERWEIGHT
+        .replace(
+            "[0.7, 0, 0, 0], [0.75, 0, 0, 3.0803399999999974]",
+            "[0.7075, 0, 0, 0], [0.7575, 0, 0, 3.0803399999999974]",
+        )
         .replace(
             r#""position": [0.0, 0.0, 0.0]"#,
             r#""position": [900.0, 0.0, 0.0]"#,

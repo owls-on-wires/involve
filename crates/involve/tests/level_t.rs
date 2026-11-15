@@ -1090,7 +1090,11 @@ fn t_2_windings() {
     assert!(worst < T2_WINDING_TOL);
     let st = path(ex, &["exporter", "stroke"]);
     let (t0, tt) = (num(path(st, &["t0"])), num(path(st, &["T"])));
-    let ext: Vec<bool> = r.t.iter().map(|&t| t >= t0 && t <= t0 + tt).collect();
+    // the extension's frames after its start (rung S.1, GOAL.md v1.4 rule 5): the frame at t0
+    // is the strings at their lay, 1 % of the hub's tension by the exporter's design, before the
+    // stroke has moved; the summed clock put it a roundoff before t0, outside `t >= t0`, the
+    // counted one at t0 exactly (level_5.rs's test_5_1_string_slack, the same)
+    let ext: Vec<bool> = r.t.iter().map(|&t| t > t0 && t <= t0 + tt).collect();
     let sk: Vec<usize> = seg
         .iter()
         .enumerate()

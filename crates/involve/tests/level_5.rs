@@ -1172,7 +1172,12 @@ fn test_5_1_string_slack() {
     let e = stroke_end(&x);
     let st_ = path(x.ans(), &["stroke"]);
     let (t0, te) = (num(path(st_, &["t0"])), num(path(st_, &["t_end"])));
-    let ext: Vec<bool> = r.t.iter().map(|&t| t >= t0 && t <= te).collect();
+    // the extension's frames after its start (rung S.1, GOAL.md v1.4 rule 5): the frame at t0
+    // is the strings at their lay, run_hub_tension x STRING_SLACK to 4e-10 N (by the exporter's
+    // design), before the stroke has moved; the summed clock put that frame at
+    // 0.019999999999999997 s and so outside `t >= t0` by its roundoff, the counted one at
+    // 0.02 s exactly.  As the lock's window below, from its start exclusive.
+    let ext: Vec<bool> = r.t.iter().map(|&t| t > t0 && t <= te).collect();
     let ts = max_masked(r, "tension", &ext, &segs_with(r, "S_"));
     let hub = x.l("run_hub_tension");
     println!(
