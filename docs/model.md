@@ -214,20 +214,30 @@ a `pretension`: the run goes on, and the cord settles at the damping its
 `damping` gives it. Over a node, the segment that comes taut first pulls
 cord from the slack one until both carry the load. A weight caught on a
 damped cord over a frictionless via is the Kelvin-Voigt cord's catch, one
-cord of the whole rest length: its peak tension that of `m x'' = m g - k
-x - c x'` (k = `EA` / L0, c = `EA` `damping` / L0) to a percent at the
-default step, and its ringing decays at its damping ratio, c / (2 sqrt(k
-m)). While that ratio is under a half the peak is under the undamped
-one, which the energy argument gives (m g + sqrt((m g)^2 + 2 m g k s)
-for a fall of s); over it, the damper's own pull as the cord comes taut,
-c times the speed it came taut at, is the larger, as the law says. Where that damping
-is heavy against the load (m / c, the time the damper takes to stop the
-load, under the step), the catch's first step cannot resolve the
-damper's pull: the peak comes out below the law's, by more the shorter
-m / c is against the step, and a shorter `tendons.settings.step`
-resolves it. A damped catch that stops the run now stops for a reason of
-its own, named: an end drawn up to its node runs out ("A segment that
-runs out").
+cord of the whole rest length: `m x'' = m g - k x - c x'` (k = `EA` /
+L0, c = `EA` `damping` / L0), its ringing decaying at its damping ratio,
+c / (2 sqrt(k m)). How near the run's peak tension is to that law's, at
+the default step, on sixty weights hung end to end (v1.4's record, S.2
+and its verifier's model of the step): within about a percent up to a
+ratio of 0.8 (a stiff, lightly damped cord up to two percent high, the
+step's own error; the calibration's catch at a ratio of 0.2, 1.1 % low);
+two to five percent low from 0.8 to 1.5; and lower where the damping is heavy against
+the load, by how many steps m / c is (the time the damper takes to stop
+the load): 9 to 29 % low where m / c is three to fourteen steps, under half the
+law's where it is a step or less. The step ramps the damper's pull in
+over the step the cord comes taut in, where the law jumps to c times
+the speed it came taut at; a shorter `tendons.settings.step`, m / c
+some fifteen steps or more, resolves it. Whether the damped peak is above
+or below the undamped one, which the energy argument gives (m g +
+sqrt((m g)^2 + 2 m g k s) for a fall of s), is not the ratio's alone:
+on those hangs it was below up to a ratio of about 0.6 and above from
+0.8, the damper's own pull as the cord comes taut being the larger. A
+step taken at the very instant the cord comes taut (an event step, not
+in this engine; the owner's option) would recover most of the heavy
+damping's loss: 0.68 of the law's peak at a ratio of ten against 0.28,
+0.99 at 0.84 against 0.95. A damped catch that stops the run now stops
+for a reason of its own, named: an end drawn up to its node runs out
+("A segment that runs out").
 
 Before rung S.2 of v1.4 the damping's rate was read from the slack
 segment's e as well, so a segment just taut carried `EA` x `damping` x
