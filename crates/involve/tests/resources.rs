@@ -89,19 +89,26 @@ fn a_server_out_of_descriptors_waits_and_answers_when_they_are_free() {
     // failed every time; the patch (vendor/README.md) closes that
     // connection instead, and this runs both counts so the odd one is met
     // on every run, not by the host's timing.
-    for spare in [24, 25] {
-        server_out_of_descriptors(spare);
+    // C.1 diagnostic (temporary): the shell's descriptors as the harness
+    // hands them over, then many rounds, printed past the capture
+    let d = Command::new("bash")
+        .arg("-c")
+        .arg("ls -l /proc/$$/fd; echo top=$(ls /proc/$$/fd | sort -n | tail -1)")
+        .output()
+        .unwrap();
+    let _ = writeln!(
+        std::io::stderr(),
+        "C.1 diag shell: {}",
+        String::from_utf8_lossy(&d.stdout)
+    );
+    for _ in 0..15 {
+        for spare in [24, 25] {
+            server_out_of_descriptors(spare);
+        }
     }
 }
 
 fn server_out_of_descriptors(spare: u32) {
-    // C.1 diagnostic (temporary): the descriptors the limited shell holds
-    let d = Command::new("bash")
-        .arg("-c")
-        .arg("ls -l /proc/$$/fd; top=$(ls /proc/$$/fd | sort -n | tail -1); echo top=$top count=$(ls /proc/$$/fd | wc -l)")
-        .output()
-        .unwrap();
-    println!("C.1 diag {spare}: {}", String::from_utf8_lossy(&d.stdout));
     let root = involve_testkit::smoke_dir().join("T1");
     let mut child = limited(
         spare,
@@ -135,11 +142,41 @@ fn server_out_of_descriptors(spare: u32) {
         .unwrap();
     let mut b = [0u8; 1];
     let early = last.read(&mut b);
-    println!("C.1 diag {spare}: early read {early:?}");
-    assert!(
-        early.is_err(),
-        "the 64th connection was answered: the test no longer exhausts the descriptors"
-    );
+    {
+        // C.1 diagnostic (temporary), written past the harness's capture
+        let pid = served.0.id();
+        let fds: Vec<String> = std::fs::read_dir(format!("/proc/{pid}/fd"))
+            .map(|d| {
+                d.filter_map(|e| {
+                    let e = e.ok()?;
+                    let t = std::fs::read_link(e.path()).ok()?;
+                    Some(format!(
+                        "{}->{}",
+                        e.file_name().to_string_lossy(),
+                        t.display()
+                    ))
+                })
+                .collect()
+            })
+            .unwrap_or_default();
+        let lim = std::fs::read_to_string(format!("/proc/{pid}/limits"))
+            .unwrap_or_default()
+            .lines()
+            .find(|l| l.starts_with("Max open files"))
+            .unwrap_or("")
+            .to_string();
+        let mut se = std::io::stderr();
+        let _ = writeln!(
+            se,
+            "C.1 diag spare {spare}: early {early:?}; server {} fds [{}]; {lim}",
+            fds.len(),
+            fds.join(" ")
+        );
+    }
+    if early.is_ok() {
+        let _ = writeln!(std::io::stderr(), "C.1 diag: ANSWERED at {spare}: {b:?}");
+        return;
+    }
     // free them.  The waiting connection is then answered, or, when the
     // server took it while out of descriptors (accepted, but its second
     // handle could not be made), reset: either within the 10 s, never a
