@@ -976,3 +976,177 @@ carrying nothing (`T1/work`, 7e-9 N); level 5 cannot meet either (its
 cables have no damping), and the builder's patched copy of the Python
 engine agrees with Involve to 4e-10 where it can be compared.
 
+### 2026-11-15 - S.3 built: items 4, 5 and 6, after S.2's verifier's four faults
+
+**Built.** Brief `out/next/S.3/build-brief.md`; commits d6602062 (fault
+1), 15f86418 (rule 5: the floor calibration), 5da5ca1c (fault 2),
+6c11d992 (fault 4), d7017ec1 (item 4), b400d33e (item 5), 86eaddc3
+(item 6). Scratch `out/next/S.3/` (`trace/` the instrumented solver and
+its probe, `sweep/` the probe's variants, `sweeps/` the stress cords and
+S.2's sweeps re-run, `runout/`, `node/` the S.2 verifier's node scenes,
+`item6/`, `trial/`, `split/` the tool the commits were cut with).
+
+**Fault 1, the fine-step stop, as instrumented** (`m0_as_is.json`: 78
+and 103 g over a via, mu 0.1, EA 20000, damping 0.02, slack 1 mm, step
+1e-5). The verifier's cause holds in part. At h = 1e-5 s the catch's step
+stalled at 1.07e-8 N against `newton_tol` 1e-8: one double of s moves the
+taut segment's tension `EA (1 + beta / h) / L0 x ulp(s)` = 1.1e-8 N. The
+floor's reach did count that (the Jacobian holds `beta / h`), but it was
+only consulted at the halving's floor, and each halving doubled the
+resolution (`beta / h`), so the step went to its 256 parts, each of
+which had to be accepted there; one part's last Newton iterate had
+wandered to 1.73e-5 N against a reach of 1.54e-5 (its best iterate
+2.1e-6: the line search takes a worse trial at its shortest), and the
+run stopped. The node's stick-to-slip was the place, not the trap: it
+sat at its capstan bound. The fix: a stalled step is accepted at float64's
+floor at any depth where a taut cord's damping is at least the step
+(`Solver::floor_may`: there halving cannot help), judged at its iterate
+of least residual (`accept_stalled`, the warm start put back when it is
+not taken). Accepting at any depth everywhere (tried) moves 13 L5 runs
+(mk2's undamped steps stall at the floor at 1 ms and converge when
+halved), so it is held to the damped case. The hold rule's trap (the
+verifier's cord 101, two vias laid at rest): a stretched segment between
+two nodes on fixed bodies, carrying nothing, each neighbour slack: held
+nodes freeze its strain, so its tension is `EA eps` over zero, no root;
+now such a node does not hold (`Cable::fixed_span`). Holding only between
+two slack segments everywhere closes it too, but halves 3 steps of the
+counterweight unloading over its sheave and moves `T1/work`'s three runs;
+the narrow rule moves nothing. Its cost: where both tensions are zero
+the drag alone sets the slide, resolved to `newton_tol` / (`NODE_DRAG` /
+h) a step, so on the verifier's node scene (b) the cord runs over the
+via up to 78 um ahead of S.2 mid-relaxation, the same at rest, the
+tensions at the drag's size (scenes a, c, d byte for byte S.2's).
+
+The sweeps (`sweeps/`): the 300 stress cords forced to 1e-5 (S.1
+stopped 142, S.2 39 of the 203 damped by the verifier's count; S.2's
+binary here 37 stopped and 5 crawling past 4 min) all run, 11 with a
+halving and 48 with steps accepted at the floor; S.2's twelve sweeps (a1
+to a10, s2, b1) every outcome as S.2's (31 runs had halvings, 6 now; 27
+accept steps at the floor); the 96 run-outs all `route_run_out`. Test
+`a_stiff_damped_cord_at_a_fine_step_runs` (the minimal catch: 40000
+steps, none halved, 2 at the floor; cord 101: 60000, none halved, none
+at the floor) and the unit test the verifier asked for,
+`fixed_reach_is_one_double_of_the_cords_ends` (900 m out, at the origin,
+and damped: `EA (1 + beta / h) / L0` times the ends' doubles). model.md
+"The step" (the acceptance, the summary line now "N steps accepted with
+the residual at float64's resolution", the `newton_tol` workaround where
+a stop remains), "Friction at a node" (the exception and its
+resolution); `limits.md`'s `floor_ulps`, `outputs.md`.
+
+**Rule 5** (15f86418): the floor calibration's counterweight cord is
+damped 0.005 s over a 1 ms step, so its five steps are now accepted at
+their own size; it proves the halving's floor on the same cord undamped
+(1261 of 1266 steps halved, 1259 accepted there) and holds the damped
+run's 5 steps accepted, none halved. The physics did not move; the
+scene no longer reached the path the test named.
+
+**Fault 2** (5da5ca1c): model.md's catch statements to the verifier's
+bands (its `kv/be.py` on the sixty hangs): within about a percent to a
+ratio of 0.8 (a stiff lightly damped cord 2 % high; the calibration's
+1.1 % low), 2-5 % low to 1.5, 9-29 % low where m / c is 3-14 steps,
+under half where a step or less; the damped peak was below the
+undamped up to a ratio of about 0.6 and above from 0.8; the contact-time
+event step named as the owner's option (0.68 of the peak at ratio 10,
+0.99 at 0.84). **Fault 3**: `reference/V/runs/faults/scene.json` keeps the
+fold cord's old end (driven straight through its via), which this binary
+stops at 0.051 s with `route_run_out`; its outputs are the frozen V
+responses, not re-run, so nothing moves; a regeneration of the V runs
+would change that scene as `T1/faults`' was. **Fault 4** (6c11d992): the
+motor figure 9e-13 was 9.1e-10.
+
+**Item 4, refused** (d7017ec1). `involve check` now refuses a body's mass
+from its mesh and density with run's words and status (65,
+"body B: a mass from its mesh and density is not in the tendon mode;
+give the body its mass (kg), and its com and inertia if it turns"): the
+check took the model's Scene errors and not its one NotPorted. Why not
+the mass: the Rust code has no mass properties of a mesh (the particle
+solver had trimesh's), and a mesh's volume is a mass only where it is
+closed and drawn in metres (in millimetres 1e9 off), where a given mass
+is checked against the mesh by the design check's density finding.
+Test `a_mass_from_density_is_refused_saying_to_give_the_mass` (both
+refuse; with the mass beside the density both run, the smoke run's
+arrays); model.md "Bodies", the format's `mass` and `density`.
+
+**Item 5, refused** (b400d33e). "slide friction on S: its entry names the
+parent P, a hinge on the world that does not carry S; a slide's parent
+for friction is the body it slides on (a fixed body, a slide on the
+world, or its own bodies[].parent)", 65, by check and run. Why not the
+reaction: a slide whose axis is fixed in the world cannot ride a turning
+body (the contact leaves the hinge's surface as it turns), so the
+relative rate and the moment on the hinge describe no mechanism; a slide
+the hinge carries is its child in a chain (M.4b), with a drag. No
+committed scene named such a parent. Test
+`a_slide_naming_a_hinge_on_the_world_as_its_parent_is_refused` (and the
+entry on a world slide, `S|Rail`, and on a fixed body run); model.md
+"Friction at a joint", the format's `joints[].parent`.
+
+**Item 6, done** (86eaddc3). The monitors exist, as the particle solver
+defined them (`.external/involve-py`, `monitors.py` P.5): the current
+`i0` (while the duty is not 0) + `(i_stall - i0) |torque| / stall`,
+written in `trajectory.npz`'s `motor_current` for a motor with a line
+(NaN elsewhere, as before: no golden byte moves); `motor_current` when it
+passes `current.limit` (strictly, re-armed at or under it);
+`motor_stall` when the joint stays under `stall_fraction` x
+`noload_speed` x |duty| for `stall_window` (the spell from its first
+stalled frame, once a spell), both at every frame with the route
+monitor. Why not refuse: the fields are mk2's own (its firmware's stall
+and its driver's current), the prior art was whole, and the code is a
+monitor and a line. The viewer reads their values in A, N m, rad/s and
+s (a `limit` there is not newtons; vitest `s3.test.ts`); the memory
+estimate counts the new frame array (`fail_well`'s numbers moved). Test
+`a_motors_current_and_stall_are_its_monitors` (the line at every frame,
+`i_stall` at the stall, one event each at the right frame, none without
+the fields); model.md "Drives", "The events", "The output quantities",
+`outputs.md`, `ui/README.md`. The comment: the code and model.md were
+right (`s` grows from the first node; `ds > 0` is cord passing the node
+toward the route's first node, as when the first segment pulls harder);
+the comment said "toward the end" and is corrected; nothing reads `s`
+otherwise, no byte moves.
+
+**Golden bytes**: none moved (`the_golden_runs_are_the_golden_digests`
+green on every change); the reference set, the smoke copies and the 150
+V responses as they were.
+
+**Tests changed.** None loosened. Corrected under rule 5: the floor
+calibration (above). Moved: `fail_well`'s memory estimate (832 B a
+trajectory frame, was 776), the floor line's words in `tendon.rs`'s unit
+test. New: the five named above and vitest `s3.test.ts` (3).
+
+**Found by the gate.** Nothing: every step rc 0 the first time, no
+wall-clock failure, nothing re-run. Before it, the full tier found the
+floor calibration (rule 5 above) and `fail_well`'s memory figures;
+clippy's `too_many_lines` on `solve_held` (the residual's maximum moved
+to `max_abs`), a doc link to a private item, and single-character names
+in the new test; the docs' number test held six prose numbers to their
+keys or words.
+
+**Measured.** Gate (`out/next/S.3/gate.sh`, `gate_b.sh`, S.2's with
+`out=` here; logs and `steps*.csv` beside them) after
+`tools/build-app.sh` and the release binary, both at 86eaddc3. Part A
+1,792 s: fmt, both clippy runs and doc rc 0; `cargo test --all
+--features reference` rc 0 in 373 s, 380 passed,
+`the_golden_runs_are_the_golden_digests`,
+`the_reference_set_is_the_manifests` and `every_v_response` ok; budgets
+rc 0 in 92 s; vitest 411 passed; e2e 179 passed in 22.0 min. Part B 82
+s, every step rc 0: involve-examples built, 111 passed and 1 skipped;
+the VS Code unit tests, `.vsix`, install and the four webview e2e.
+`S.3,1792,86eaddc3` in `tests/runtimes.csv`. The trial's three
+mechanisms (`D.5/trial2/work/*/`, `trial/rerun.py`): 22 of 22 numbers as
+the stranger reported them, every run's arrays byte for byte S.2's.
+
+**Open.**
+- Where both of a node's tensions are zero its slide is resolved only
+  to `newton_tol` / (`NODE_DRAG` / h) a step (10 um at the defaults):
+  the narrow hold exception lets cord run over such a node faster than
+  the damping relaxes it (scene (b), 78 um mid-relaxation, the same at
+  rest). A regularised drag or a tighter row tolerance there would move
+  golden runs.
+- The floor acceptance on damped steps is now met by ordinary runs (27
+  of S.2's sweep runs, 48 of the stress cords): their steps' residuals
+  sit at float64's resolution, within four times one double's reach.
+  At any depth only where `damping >= h` with a taut cord; mk2's
+  undamped floor stalls are still halved.
+- The contact-time event step for a heavily damped catch is the owner's
+  option (fault 2 above); not built.
+- `reference/V/runs/faults/scene.json` keeps its old fold end (fault 3).
+- CHANGELOG has no v1.4 entry yet (S.4's).
