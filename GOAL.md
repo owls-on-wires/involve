@@ -164,3 +164,359 @@ rules 4 and 5 say so, and the batch has no stop-and-ask of its own.
 The owner set the goal (`/goal GOAL.md`) with the three rulings above
 in place. S.1 first.
 
+### 2026-11-14 - S.1 built: the clock as a count of steps; a segment run out
+
+**Built.** Brief `out/next/S.1/build-brief.md`; commits eea4a0e0 (item
+2, with the golden bytes), 527b6a0d (rule 5: three checks corrected),
+1cce016d (item 3), 6bc58e3e (the npz variants made again). Scratch
+`out/next/S.1/` (`repro/` the reproductions and the run-out sweep,
+`cal/` the calibration probes, `trial/` the trial's mechanisms,
+`reference-old/` the reference set's T1, T2 and L5 as they were,
+`old/involve` the 1.2.1 binary they were compared against).
+
+- **Item 2, the clock.** `Solver::advance_until` takes the interval to
+  the next frame as `steps_to(t0, t_end, h)` steps: `round(span / h)`
+  steps of exactly h when that is the span to within a billionth of it
+  and four doubles of the larger time, else `ceil(span / h)` with the
+  last the part left over; step i ends at `t0 + i h` and the last at the
+  frame itself. The frame's time is `f / output_rate` from f (it was `f
+  x (1 / output_rate)`), a halved step's first half ends at its own
+  start plus h / 2 and its second at the step's end, and `commit` sets
+  the time to the step's end as reckoned, never `t + h`. The pass line:
+  `docs/examples/9-counterweight` undamped with its bracket lowered runs
+  20 s at the default step, 200000 steps, none halved (it stopped at
+  7.01 s); the stranger's undamped counterweight (`D.5/trial1/work/
+  1-counterweight/scene.json`, `--duration 20`) 200000 steps, its
+  `scene_h50us.json` 400000, none halved (they stopped at 7.01 s and
+  3.505 s). `model.md` "The step" says the clock; the remainder paragraph
+  is gone; the counterweight's variant now runs (its claims: 14.715 N
+  within 0.03 N at the last frame, still swinging 0.0429 N from 19.5 s)
+  and the 1 ms one settles; `a_long_runs_frames_are_counted_steps` (a
+  hang 20 s: 200000 steps, every frame's t equal to f / 100 to the bit)
+  and `steps_to_counts_a_frames_steps`.
+- **Item 3, a segment run out.** The 3-capstan 8 s stop is not one. Its
+  tail's slide (x 0.21) is tangent to the post (radius 0.01 at x 0.2):
+  at 0.4667 s the tail grazes the circle (its span through zero length
+  there, the segment's 10 mm of arc left), climbs on past the post's
+  level while the lengthening path stretches the cord to 29 N, falls
+  back with both segments slack, and at 0.551 s the damped cord comes
+  taut one segment first: item 1's catch. Without the cord's damping it
+  runs its 8 s; with the tail at x 0.212 it stops the same way. So the
+  example's statement (a segment shrinking to zero) was wrong, and is
+  corrected. A segment does run out where a tail is drawn up to a via on
+  its own line (length and rest length to 3e-6 m, then no convergence)
+  and where an end is driven through its via on a slack cord (before
+  S.1 that ran on, the end through the hole, no event). The solver now
+  finds it at the step: a span that came out reversed over a step
+  (`dot(u_before, b - a) < 0`) or of zero length, or a step failing at
+  the halving's floor while a segment's length or rest length at its
+  last rate would reach zero within one step of `h`
+  (`Error::RanOut(RunOut)`). **The run stops** there, exit 1, `stopped
+  at t = T s: TendonError: t = T s: cord C's segment N ran out at node K
+  (the via on B)`, and the route monitor writes `route_run_out` (cord /
+  the node's body; `segment`, `node`, `span`, `length`, `rest`,
+  `step_failed`) to events.csv and summary.md. Why stop rather than hold
+  the segment at zero: the model has no contact between a cord's end
+  and a node, so holding it would be a new constraint (a knot against
+  its post, its force and its release), and going on, as `route_unwrap`
+  does, gives the end through the hole; the run's numbers after it would
+  not be the mechanism's. `tendon.npz` and `trajectory.npz` hold the
+  output frames before it (the run-out's own frame is not written).
+  Sweep (`repro/sweep_runout.py`, 96 scenes: tails into a via or a
+  wrap's post, EA 500-20000, damped or not, mu 0 and 0.1, two load
+  masses, steps 1e-4 and 1e-3): 95 end with `route_run_out` (one after a
+  `route_unwrap`), one stops earlier with no event (a wrap at EA 20000,
+  damped, h 1e-3, its tail 31 mm from the post: not a run-out). The
+  3-capstan example has a new variant with the tail under the post (x
+  0.205): `route_run_out slips/Smooth` at t = 0.4579 s, `step_failed`
+  False; and an undamped one that runs 8 s. The viewer: the row and the
+  line say "cord slips's segment 1 ran out at node 1" first, then span,
+  length and rest; the mark sleeves the segment alone (the node's body
+  not boxed). `model.md` "Nodes" (A segment that runs out) and "The
+  events", `outputs.md`, `ui/README.md` (and `docs/viewer.md`). No golden
+  run meets it: with item 3 on, the 58 runs' 232 files are item 2's
+  byte for byte.
+
+**Golden bytes moved** (rule 1). 156 of the 232 files: every run's
+`tendon.npz` and `trajectory.npz` (58 each), 35 summaries (Newton
+counts, energies in their last digits, the sweeps' step counts) and 5
+events.csv (L5's sweeps 0.11-0.15: a drum's `route_unwrap` at 6.187 s,
+was 6.186 s). Every frame's `t` moved, by at most 4.41e-12 s (the old
+sum's error, `L5/cycles3`). With it, largest absolute differences
+(`compare_npz.py`, old reference against new, all arrays in
+`compare_*.txt`):
+
+- T1 (34 runs): q 3.1e-12, v 1.8e-10, tension 1.0e-8 N (at the Newton
+  tolerance), energy 6.5e-11 J, X 1.1e-12 m, stop_gap 1.4e-16; no stop
+  force moved.
+- T2 (2): q 2.6e-13, v 1.8e-11, tension 6.0e-9 N.
+- L5 (22): the cycle, stroke and push runs as T1 (q 2.5e-12 rad at the
+  last frame, tension 1.9e-8 N), but for one joint at rest at its
+  friction bound whose force reads +0.5 or -0.5 at 5 frames by the sign
+  of a 1e-15 rate (`L5/cycle`); the friction sweeps (`sweep_mu*`, steps
+  of 1 ms, stick-slip, 9-17 halvings) diverge from their first changed
+  step (sweep_mu0.07 at 0.022 s): q 0.0136 rad mid-run of 71 rad, 1.4e-4
+  rad at the last frame, v 1.68, stop force 5.62 N and tension 3.18 N at
+  single frames where a contact's step moved by one. `sweep_mu0.15` took
+  10854 steps (9 halved) where it took 10855 (10 halved): one remainder
+  step gone.
+
+The physics re-proved: the calibrations (13) and level 5 (42, the
+Python ladder's tolerances against mk2's freeze) and level T green with
+the corrections below. The reference set's T1, T2 and L5 outputs (232
+files) were made again by this binary, each run in its folder as the
+freeze ran it, `tests/reference_manifest.json`'s entries and a
+provenance line with them (`regen_reference.py`; the content digests
+checked against the old set first); the smoke copies (`tests/smoke/`,
+seven runs) and the npz variants made from the faults run (`make.py`,
+NumPy 2.4.6) follow. `every_v_response`: the 150 frozen responses are
+of the V runs, which are not re-run, and none is of a regenerated file:
+they hold. The old digests (binary 74727b58ee58):
+
+```
+L5/cycle/summary.md db6433f54ba384ba14cabb4bb6b95714003114ee45fa1b9d51487608ed58fe4f
+L5/cycle/tendon.npz 033d0607904911de4065dd0c14cf1e0b1ce172d8ef1c52d03393e6a4e0e18b53
+L5/cycle/trajectory.npz ee1ff7d90ed54e4d8442a773d70d9ede85aa5ce457efb7f729d610faa14e2f4d
+L5/cycle_down/summary.md db9151507dc74956c792758ac1e107c3ed7702ddda02459d017cb7e95aed2e5c
+L5/cycle_down/tendon.npz d5f091889b73c0e7766e6a4bdfeb33d1ea72258fff1a5d3101eec73c1ef2c960
+L5/cycle_down/trajectory.npz b6ba0c03bc10a14b1d7b605c48be4fca7f5818d9e51282ffa4f81715663ae573
+L5/cycle_h0.5ms/summary.md 82f06b120a37a3511896e84d9b07a58c04eee6a81b14774e96b85be3a78cc754
+L5/cycle_h0.5ms/tendon.npz 77d375fb2f70e8b4bc4ff5e62b681fc33fc8a19be2a606725df068af14238734
+L5/cycle_h0.5ms/trajectory.npz e38c8fd4e4fe4deba6e7471b4bcc1c79513def68e1989e80cda3abfccd494f50
+L5/cycle_horizontal/summary.md a588d6c442d250ab9fc9a5c78e5cd970db5469865c4c619320bf9c69e4099309
+L5/cycle_horizontal/tendon.npz c93d390f396de7488a0fd569404546a12be8d235e2bc1813caac24f5425571b0
+L5/cycle_horizontal/trajectory.npz 443602b9cf2089332c9640ea01da79efdf195f19d6448599d4bb6e3d7c99cfc2
+L5/cycles3/summary.md 0d8d64bcafd48189fd2e4045e69554c360b0592e776b4e9c9e03c76db12bed85
+L5/cycles3/tendon.npz 86a4b26e8d32f3fcb780251cf9048817c7e405baf6bb45a47a90f6e168de532e
+L5/cycles3/trajectory.npz e516544af5522bffadb3a57bfaf31777cf69d1381c9e4ee3512ead29936e55bf
+L5/cycles3_h0.5ms/summary.md 308aad94939b5d3a231e9cfeb68d6a5f74951ddb1bd5d8579edc5404c7678ce2
+L5/cycles3_h0.5ms/tendon.npz 83b2a694bedbed6fbcea0bd13eff8abcd8d9d7b3bd68852846169a64530fd961
+L5/cycles3_h0.5ms/trajectory.npz 1cef03c4ea2acf48b945a217e58d7268a7d2b41388ed14a5e824a324c66b05ae
+L5/push/summary.md 6bc7ebfd3d83ae1346e4dbb94c345e7a442d2fcffa6f40f3e46c2f5b3695c275
+L5/push/tendon.npz 6da00e8c9a9e6c9bab492c24b5df3221704b8a7943295ff94f509a47ab1c4b58
+L5/push/trajectory.npz 41b3893b193dd39711ca1724a38e0b73f21304f5d77fc8debdb3a297c5521def
+L5/push_lock_shim/summary.md a0a03076ff9d3a24fd1dde697d2fbe9e2bbbee6fd6a3896526baac876dfb7728
+L5/push_lock_shim/tendon.npz a0f083602cafb87779e699e591b67b49df71c1a86271efd9e373af8665153282
+L5/push_lock_shim/trajectory.npz 690635adf2c62d56872090799989bce568f80a7c64845ff5b76b24fcc6be0d09
+L5/push_mu0/summary.md 6a11826ad209efb5b084faa59905dc3e315133f6aa915c961c15759f6cf13e66
+L5/push_mu0/tendon.npz 114c8ca323d046f00a7589a0647aabf161629cef0564a4c008ea27884bf5cad0
+L5/push_mu0/trajectory.npz fca077583aa3e14e950b18e1870bdcfea3e11f57b819f73d02508436dff03789
+L5/stroke/summary.md 7f513f87a14de1316f89415779c7903ef7ab7cf3aa8ddd6cf31ccc30a9b4aeb4
+L5/stroke/tendon.npz 6ff5ce23eac871e5232b4a8cdd168ff731d75577b6ad991c3ab2d0d3d95d2cfe
+L5/stroke/trajectory.npz 37ee17046accce8f7374d801bb9ed0e51cf435b83de0d927daea98f0fd8c59c3
+L5/stroke_lock_shim/summary.md 9d84d629dd99ae8bc51fc132994d027d1b9afd93a7a277265c9ac8ec92b89c2a
+L5/stroke_lock_shim/tendon.npz 670778f92a3499b165a0822345413ed8b0c9668e001495f2e1764d161eaf0efb
+L5/stroke_lock_shim/trajectory.npz 543e8c5b8b5c1173b731bc3b94de33f34055977caae834bceb0d91420111bfc7
+L5/sweep_mu0.05/summary.md a4f888c6412d4de05f0be1588300986f949c00a0a4a3e3a130d1fba4dae14d0e
+L5/sweep_mu0.05/tendon.npz 26ba2b6424a8c1f75693baa896be7c95bd386734a3d162226de0a8f376523cec
+L5/sweep_mu0.05/trajectory.npz fbaa56f26e2b41b990cbdaa322292d0eecb24679a25b60a23b99d36fe738d972
+L5/sweep_mu0.06/summary.md 34bddf734578289a68ea2392833ea8caa836ade5b1cedabca3a18872f2665da1
+L5/sweep_mu0.06/tendon.npz f48b145ba17ad0bc8f02e7fb6a7c7d5ff905586337ae372f94ca4db67b3446a4
+L5/sweep_mu0.06/trajectory.npz 01d0b559dfd80cca2e80271d6a9b45d5326e3ebc14fc6529adbd167c0e7fdb71
+L5/sweep_mu0.07/summary.md db6ee0c043097af251d09500d85e63ceaeba94701e8b2bc2d7cb1a52aa57c21d
+L5/sweep_mu0.07/tendon.npz 328f7e02d4d172c5fe3a236b14a11ff9b6b2367f57385239fb5577507ec4dc44
+L5/sweep_mu0.07/trajectory.npz 8fe3447124ff007ed924ff95f114e0eae8d530351a9755d0c39dd83c2866d2d4
+L5/sweep_mu0.08/summary.md 891b92026b55629f7dedf660b0c4b7a8c11ee148d8894035e81de8908215f014
+L5/sweep_mu0.08/tendon.npz c231667a395510ce965c52d76419664423834f6d5b66207c5ae932d7b2ed8c83
+L5/sweep_mu0.08/trajectory.npz b1d0acdff325d52424df0d55a6c9f9b534bad01bd93e5a1ef4445ea0f469dca9
+L5/sweep_mu0.09/summary.md 35b440beeec31c0945bb08aaf2cbf37301159db4faf774b3c7155202080a5611
+L5/sweep_mu0.09/tendon.npz 4b75efcee1a6d7a58b0c0bdc90c35b8e04dbdf71a5d918aff83925146572863b
+L5/sweep_mu0.09/trajectory.npz aa9c177241570624cf9c3091166ec64cedc4a6bc622e40e59f890bef4866b614
+L5/sweep_mu0.1/summary.md e4aea671ab9d84d3ada3897568b703f5cb88a69b28d5a697bc0ba9076bc7b717
+L5/sweep_mu0.1/tendon.npz 959789ceca6277dfeede1977b0e31b62f568a40a04e287e4a6ad97473a015f88
+L5/sweep_mu0.1/trajectory.npz 0e11baafc187f0b9c007975e21867ebb635611c5515745fe576a979f46b3113a
+L5/sweep_mu0.11/events.csv 53c2c557eebe2f48d3aed4b4f7e7b9943851f6509435f09421a485a86b174375
+L5/sweep_mu0.11/summary.md 811412264b451e1a6f6d4552546ecfe3ae4bd6cbe5b47dff2e98f4b5d4404d98
+L5/sweep_mu0.11/tendon.npz 0dc4008075578bab7cc4ca922853713373d88783963992e57be9bf2211460c22
+L5/sweep_mu0.11/trajectory.npz 910159d341340f2aead2a06a69a067da84f04e5b23d69dd88e4daa77374376e7
+L5/sweep_mu0.12/events.csv bd7b4c81d5049b1477c718ce23cd8c1d0dcb641de892106e9050f3991d0894d1
+L5/sweep_mu0.12/summary.md 434b675918c9c4bcf149dd34144d05769210a8152210ecbd26fdcd50ee623964
+L5/sweep_mu0.12/tendon.npz 1441a5a392ab4f958aefbf74cdf636c3b4b9f42a8003afa8be53d3fc5719fdb9
+L5/sweep_mu0.12/trajectory.npz 258aae72452fc139b514a8775136960f3eaed2ca4bef6fc2d11e01881438a5bd
+L5/sweep_mu0.13/events.csv f7ad66ae5c6a424acc3fdc231f28e8e7f4484e71fe7ce2a392fd135d20ef857a
+L5/sweep_mu0.13/summary.md 33e8151cdb190842a2a4e1cc68555afe85fe3d7b54511c96a9fc8ead57a83ca4
+L5/sweep_mu0.13/tendon.npz 702339525f67979a5e8a8235239c02774fac2f95ee639c0dfb6f355d970c595c
+L5/sweep_mu0.13/trajectory.npz dad598efc6ad6b31db2f10e8f5b6f674195cecb72e81359f0db210108c6fcce3
+L5/sweep_mu0.14/events.csv 193665527896351861f74460e56a0e4725de5158ca49fe84751f0f3b2393144b
+L5/sweep_mu0.14/summary.md 04802f9f0b616d2f9744b25348203aaabe31c28a493acde7a17809fb4165283d
+L5/sweep_mu0.14/tendon.npz 2650be74ffdc88e5dff96fc79dd6dfcbbc2a38323e90763b2bf811c395a1a850
+L5/sweep_mu0.14/trajectory.npz 0e1b6c2282eb20bc63541ec30dd9cc783d9c7a906838477e04da035ec7bc96b0
+L5/sweep_mu0.15/events.csv c75b03506e430a5e4c04a57525e6c08564b8cfe1337723ca472b13027805d575
+L5/sweep_mu0.15/summary.md b1a65427d0d3841cec7cc92ecc0b1eab9a25c9aab38451990a72552b525e1fc0
+L5/sweep_mu0.15/tendon.npz 27533d1a671f1c21d5ccaf61249bf3556f39d3bb0df8ce0b8f5cb7d6eff43473
+L5/sweep_mu0.15/trajectory.npz 96958c5aebc4f821c473a24ed3d067c4dfaf65f3d1adce600c45cb818a26b534
+T1/capstan_120_mu0.1_x0.99/tendon.npz 9b7e115d004a4e90bc96215d34524b19b2d4b920b173d2021848e149bf727d77
+T1/capstan_120_mu0.1_x0.99/trajectory.npz d062d6a7d272831c6694cb9971444a0554b6a6a85816bfc8570cb6357e8f22ef
+T1/capstan_120_mu0.1_x1.01/tendon.npz 771d5fc05ea614efbf4708aa56facfd47ef262b3ab8ee1c029d2547c0fa854cf
+T1/capstan_120_mu0.1_x1.01/trajectory.npz 86a2299d4a9876ac79cb7510e150b281f5cf3e9d79e08d9e54c6be6bc3c902e1
+T1/capstan_120_mu0.3_x0.99/tendon.npz c5cd6a93c7d99e482c648e982d8fe1e8dc0225ff19a286e244be00586153d86e
+T1/capstan_120_mu0.3_x0.99/trajectory.npz a1ed47b02a9cf2e51dc3a33472822b8d7038a10e9d3bb12580579568f3e063ab
+T1/capstan_120_mu0.3_x1.01/tendon.npz efc206ef3140a361d45d2ce523dc39b8634b93a9a8cb20df406a04b9fd8be7e4
+T1/capstan_120_mu0.3_x1.01/trajectory.npz 9b24ce89075bf7538af706191df59ab96fdab06ec172bd152dace7a835f1d2e7
+T1/capstan_180_mu0.1_x0.99/tendon.npz 4a864a447733088b93e998a031ec981b348193d6bd0149366692bf21192ce98a
+T1/capstan_180_mu0.1_x0.99/trajectory.npz 663dadc2e96cfa1c035393428383bac0439a3867aeadcd0d30701e51282b034c
+T1/capstan_180_mu0.1_x1.01/tendon.npz ceaeaa4fd38c8fec163e04f028f3503796f187e724c63bfcf04bfc453bc88e04
+T1/capstan_180_mu0.1_x1.01/trajectory.npz 41cee3b1a34ff47fae7590e046d4b8021786a4003daa889dc17e6537fe7c5970
+T1/capstan_180_mu0.3_x0.99/tendon.npz b47d06730da4b5a59516ccf9820dd026686fbe73377895931a6a568a4687b07f
+T1/capstan_180_mu0.3_x0.99/trajectory.npz 9096b8b6cdf76982d6eaf918db3a0dc2b5bb5674934149f01e9b7ffd6128f4f5
+T1/capstan_180_mu0.3_x1.01/tendon.npz 23e657e8e3ecfa620c67b04fbb2eb5d9ae1b74487060d0b5e6a25de249255c60
+T1/capstan_180_mu0.3_x1.01/trajectory.npz dab8c9415e03a627af6a460c3fa43f2026db266b59cd7aaafc5e2a134389bd69
+T1/capstan_540_mu0.1_x0.99/tendon.npz 8f571cdeecf7615af77c2bdf67e6c2a0631f9b9fb919fc9ec96dde401710c385
+T1/capstan_540_mu0.1_x0.99/trajectory.npz 64296efb93e1705d369d9993a9e69331bdfa7d0694899654a23f8f18eee84dac
+T1/capstan_540_mu0.1_x1.01/tendon.npz 76f3c6d3f4ae27f04f14848c646a1c286b91044f8f2d11f233d12491c983528a
+T1/capstan_540_mu0.1_x1.01/trajectory.npz e1dc7ad7b4f08a46631b8cbfa0b03e8aa86267135b768d8eb174c06d925dd1e3
+T1/capstan_540_mu0.3_x0.99/tendon.npz 62a3d995374f822bd1fc9e74fa84c08e8ec0086f204158ab1a521e0ec234b893
+T1/capstan_540_mu0.3_x0.99/trajectory.npz 6a09f88c6ca880182cbe8c71ad8bdf595d1642f833de1112e57aad0cb858005a
+T1/capstan_540_mu0.3_x1.01/tendon.npz 807b899ea4711d693ed374ffacf7b30bc4345b080fa2b678938d9f3c5bea2cc5
+T1/capstan_540_mu0.3_x1.01/trajectory.npz c13267c42d6dcf5f5cb740cc4794aa0d45d57bf1a6a30b75d54897ba3aeccfbd
+T1/drum_p0mm/summary.md 8141fd94da5939f0be47b4f46161286204b7b94820475fe5f8498ca2db2c2181
+T1/drum_p0mm/tendon.npz 090d0c9856917923cde908af606a76979c9f138830f4c577b41746b8f5f90a9d
+T1/drum_p0mm/trajectory.npz 262bdabbc16314b273f1f5f17686f763d337d7a5a174b56ca3661571271169cf
+T1/drum_p1.2mm/tendon.npz 4c84dab01bcd9049740ef2ee6fccc213f60631636badf466d28a46a7e117f737
+T1/drum_p1.2mm/trajectory.npz 0a2f5c80984a7c65897b2169d5f046d671bb19c8558c1f7f9310912c6759e550
+T1/faults/tendon.npz 83f8502aafd48e1286ce3b9678472f72fd0a4611ba9b13cd5219527fc8ebf389
+T1/faults/trajectory.npz 25fc3ac6164085803c6be6e3a65e1e9fe84e490e4b22b9be36a2aaf3da400591
+T1/hang_down/summary.md a8cdad717b023db88a4b5d2b32134a06308b517fb6c32fa251efe6d7db631953
+T1/hang_down/tendon.npz 747b6e498efc6ea43ce710507b2a7831eadd295c0d52927112a5cfe788b2ee51
+T1/hang_down/trajectory.npz 8742190cb0f27b5aa8a9511a1cc22f11361916b3ad5ba910df829796c01951dd
+T1/hang_oblique/summary.md dcfbbe9b61aa44e4a939a297463c9ae761c25361c9e69707fbdd1d9bc39c78e5
+T1/hang_oblique/tendon.npz c5a413b672a1ff237f181b2592504b353bf7d3aee37c80c2a2cb79ab6bd01473
+T1/hang_oblique/trajectory.npz 7983f4589cb87b80a65b6872c7d2c75e63b87f31c8fcc59ebf671efe204781bc
+T1/hang_sideways/summary.md 31bbd67ed9cf27b5234865eaa3541035afb228c7060df14fd6c0988f4d7183fa
+T1/hang_sideways/tendon.npz efe57f81073e6e837d48b3874ab39b09a203d94a7d56a23833e90ecac0bb3394
+T1/hang_sideways/trajectory.npz e46ff9ff6a7dcb2520960f089b0358ee8dd336bd2a8df9b5569b969262cc4376
+T1/step_capstan_x0.5/tendon.npz 7b15e8dbb9e3348cbd678d8a319de2d8e3001484f83621e953de689ff91ad6aa
+T1/step_capstan_x0.5/trajectory.npz 2d1fab4575dc277bd48d833051893fea35cafbe75a3fa6688b9cd8214c86d0e9
+T1/step_capstan_x2/tendon.npz ba479df8d19947da2b5f082c6591eaa20e50281052e4735e2506c430537b3313
+T1/step_capstan_x2/trajectory.npz 4096229b918e213c62d625d5ecaf484ec341c6a9c8dce132f96bf7d222a33fed
+T1/step_drum_x0.5/summary.md c0c3cf430a596853572a8ec11cca5015542437232a732c88f58b639ca06c7bf1
+T1/step_drum_x0.5/tendon.npz 4563fc0eb25a9e453fcb571e8855abf56e43cfca1c8c3d8551001891d2db0d0b
+T1/step_drum_x0.5/trajectory.npz b29782fc2b64976e5f6af95df342abb2b8a49838546fe137e0d469fae6c14a4f
+T1/step_drum_x2/tendon.npz 102403c2f8a903e3ace257b2b31573b7f7c3409aed3829d6263a915f783f21c1
+T1/step_drum_x2/trajectory.npz a7eda9a751d3f7c9338f3ab481347630d5e27ecf7c1983b91c4869cf2298c02c
+T1/step_hang_x0.5/summary.md 3f145f77659e2bfcf9234672727dfc480cf8f5fcca6f6dfea7834a89309c76f8
+T1/step_hang_x0.5/tendon.npz 213b5c5abbc7e0cc2bc382c47cad5adaf92b74a7089cc0c3054cd31097f1aa18
+T1/step_hang_x0.5/trajectory.npz 995229df668f846c72d21a11c926874609b30eba774804941d228ade1cf1b49b
+T1/step_hang_x2/summary.md b18b1e82f7ffd22331e27c981dd365e05595fc75a687d63fbaffe9d72b620e78
+T1/step_hang_x2/tendon.npz c2db9b8c8d7db99124614b69b4c3142a5444fd2ec814b3084d6d447e60ed406e
+T1/step_hang_x2/trajectory.npz 5e149d49eaf95aa3ae6a713b1b397013b4937b5e1ba6439245ec8f03ff7d1cfe
+T1/step_stop_x0.5/tendon.npz d7b6d35f1c776f53a60ef5821f776c7f43726875891b25e5741298547d397288
+T1/step_stop_x0.5/trajectory.npz ebbf7b30bcd9751c9831b91c17fef0ce238a7bf32dc621330e95e74e0a03e9d0
+T1/step_stop_x2/tendon.npz 4fd28320998b8694ef79ec19a0aa353a9630f2a66256d47b11af021e8138294b
+T1/step_stop_x2/trajectory.npz cbe7dbcdcc6f8afc281616271b230f28dbd6d07b3e50bbe83655632e15ad5fe5
+T1/step_tackle_x0.5/tendon.npz e96824eb1de21a3b6a3db65e996695b125c05c748c4f1f9348261c281f9187cb
+T1/step_tackle_x0.5/trajectory.npz 02d87700ee7d65e0206b48399c3b85f14ed801c30147ce3aa0783c56017e73c1
+T1/step_tackle_x2/summary.md 3a77e9d47e35f270ad898503a5d7c0634d0e079b838f26d8e73e430929eb2106
+T1/step_tackle_x2/tendon.npz aa184296f4a26dbb9e44adb922fd7a1463d185ce5cc41bfa1434f786224dbf93
+T1/step_tackle_x2/trajectory.npz c646624f39ea2cc43e6aa83423d8dae5ad71b760acbca54c6fb9ecdd86109d7a
+T1/step_work_x0.5/summary.md 08dac3d080164f4608a5314bac193626f2cad80bef377e1f540fbe72e409239c
+T1/step_work_x0.5/tendon.npz 339ac61b6c9dcbb0a042053d2569cb85cf184b1da17f04835791aee5478e4c4e
+T1/step_work_x0.5/trajectory.npz a178b6bd9bcef425c801dbfc87245675654adcfa5f18cc3c1f813dfeff1ce5c8
+T1/step_work_x2/summary.md ac608955c72ec2adb52de180924c597e04d8ef9771d3c98d28b6709541b3f104
+T1/step_work_x2/tendon.npz 58c36fe902681b33f48468f649476c4f8bb774f744f6c9d877b08da93715cfe0
+T1/step_work_x2/trajectory.npz 79280da66b4978d36e84ab37413ae6b9e7896f4f759ca6146ec7d3c9d30a7e02
+T1/stop/tendon.npz dcc30fe8e82ebcd22af90e138a4d604484e436ba783e8bc8bdee93c2fdc14c19
+T1/stop/trajectory.npz 97904be5b7952f40eafebdf01ab2ac4d31853ef56b04d5c077916871ac1db129
+T1/tackle_mu0/summary.md 360b3ae048b036426571691349b94583a2442151f83f0da203796f2397b510d2
+T1/tackle_mu0/tendon.npz d7639e3bb08b41cbe72fd3bc32af0352bd88a70b9b1c4f3bf5b91f0f40156e6c
+T1/tackle_mu0/trajectory.npz 925a580d9be7d0ace79e34cc3d1ec245dc4ffe6f9f98281822f2caa5082f7ae7
+T1/tackle_mu0.2/tendon.npz 25e1a8ae5503679df01eb6a8af3943cc61e7b11823035643c9c405304a6327eb
+T1/tackle_mu0.2/trajectory.npz 951c6864c56367f94ca0cc5f50e0c2aa0729269e270eb04031d80a6900c95267
+T1/work/summary.md cad645cae4522b7677961d9ffdaa7b463582f2d903bf7f7ef669341d8f57227c
+T1/work/tendon.npz 9b7c84cae2c22f38084ed330dfb65c7d99a20aefe7560f62eb6969878ca42b10
+T1/work/trajectory.npz 1b1514ea4bfd26be4708309bbd0bc728b05004027a26527e9a495cf14d53ee73
+T2/r4_broken/tendon.npz 935dab6197386fa2b6f489532db99adc2d63b1b43adb776fe9833621fa0e93ae
+T2/r4_broken/trajectory.npz 8b2e3d5ab181bae694f4f52163f52521f076ba3ccf0d97aa464d6a14c44093b4
+T2/r4_stroke/summary.md 0c470648a2b7565c4c22f82ea1d50122349fa7303fa5cf52125333dd24c5fec3
+T2/r4_stroke/tendon.npz 7939518ffeac0fe13896d7f3a5c263a43e8cc9fa54e9dc76024247686fadd8cf
+T2/r4_stroke/trajectory.npz 6a377a0a085163dd4f9c3b2fa2a8bbd33b6d50356723be2a03846a5b34d6af49
+```
+
+**Rule 5, three checks corrected** (527b6a0d), each because the counted
+clock showed the check, not the solver, wrong:
+
+- `test_5_1_string_slack` (level 5) and `t_2_windings` (level T): "the
+  strings carry no tension during the extension" read `t >= t0`; the
+  frame at t0 is the strings at their lay, run_hub_tension x 0.01 by the
+  exporter's design (59.005 mN against a bound of 59.005 mN, 4e-10 N
+  over), before the stroke moves. The summed clock put that frame at
+  0.019999999999999997 s, outside the window by roundoff; counted, it is
+  at 0.02 s. Now `t > t0`, as the lock's window beside it already was;
+  the extension's own largest is 38.66 mN, as before.
+- `motor_noback_duty_cap_drag_thrust_as_python` (noback true and -1):
+  the duty table reaches 0 at 0.21 s and a two-way no-back holds while
+  the duty is 0; the counted clock's step ends at 0.21 s exactly and is
+  held, the summed one ended at 0.20999999999999996 s with a duty of
+  -2.4e-15 and turned one more step. The S.1 binary with that knot moved
+  to 0.2100000001 s gives Python's 0.7830459396649646 to 4e-10; the
+  expectations are now the exact clock's (q 0.7830418242328825, tension
+  2.965058965338496 N, Newton 13903 for -1 where Python took 13899).
+- `the_counterweight_900_m_out_runs_to_its_end`: it proved M.4b's
+  positions' reach by a step at the halving's floor at 900 m; with the
+  counted clock the 0.7 s push no longer meets the floor anywhere past
+  550 m (none at the floor, 15 halved), so it proved nothing. Its push
+  now starts at 0.7075 s: it meets the floor twice and runs to its end,
+  and a probe build without the positions' reach stops at t = 0.752397 s
+  as M.4a's verifier's scene did (`cal/probe_off.py`).
+
+**Found by the gate.** The first run of part A stopped in `cargo test --all
+--features reference` (rc 101, 191 s) at `trajectories_other_tools_wrote_are_read_as_ours`:
+the npz variants are made from the smoke faults run, which item 2 had
+regenerated; made again (6bc58e3e) and the gate run again from the
+start. Before the gate, the full tier (`--no-fail-fast`) had found the
+three checks of rule 5 above and the bit comparisons with the old
+reference (`the_smoke_runs_are_the_references_bits` and its `.iscene`
+twin, `checked_runs_are_the_unchecked_bytes`,
+`the_smoke_runs_within_the_tolerances`), which the regenerated set and
+smoke copies answer; clippy's `cast_lossless` and two unfulfilled
+expectations on the new code, fixed before the commits. No wall-clock
+failure, no re-run alone.
+
+**Tests changed.** None loosened. Three corrected (above).
+New: `steps_to_counts_a_frames_steps`,
+`a_long_runs_frames_are_counted_steps`,
+`a_segment_run_out_stops_the_run_with_its_event`, vitest `s1.test.ts`
+(4) and one eventmark case, e2e `s1.spec.ts` (2: 1400 and 360 px, both
+themes shot). `docs/examples/9-counterweight`: the stopping variant now
+runs, its claims replaced by two that say what it shows (tension 14.715
+N within 0.03 N, the swing 0.0429 N within 0.001 N); `3-capstan`: two
+variants (undamped, 8 s, runs; the tail under the post, `route_run_out`).
+
+**Measured.** Gate (`out/next/S.1/gate.sh`, `gate_b.sh`, D.6's
+with `out=` here; logs and `steps*.csv` beside them) after
+`tools/build-app.sh` and the release binary. Part A at 6bc58e3e, 1,981
+s, load 8-14: fmt, both clippy runs and doc rc 0; `cargo test --all
+--features reference` rc 0 in 431 s, 372 passed,
+`the_golden_runs_are_the_golden_digests` (the new digests),
+`the_reference_set_is_the_manifests` and `every_v_response` ok; budgets
+rc 0 in 109 s (no run past its 5 %); vitest 408; e2e 179 passed in 23.9
+min (177 and the two of `s1.spec.ts`). Part B at 1cce016d (the variants
+commit after it changed only test fixtures), 88 s: involve-examples
+built, 111 passed and 1 skipped; the VS Code unit tests, `.vsix`,
+install and the four webview e2e rc 0. `S.1,1981,6bc58e3e` in
+`tests/runtimes.csv`. The golden digests' `binary_commit` reads
+757e0bf6efb2: the binary that wrote them was built from eea4a0e0's tree
+before it was committed. The trial's three mechanisms
+(`D.5/trial2/work/*/`, re-run with this binary, `trial/rerun.py`): 22 of
+22 numbers as the stranger reported them, to the tolerances its report
+held: the counterweight's 14.715 and 4.905 N to 1e-6 N, its least
+bracket gap 0.0086002 m, its landing at 0.3379 s (the first frame with
+the buffer's force, the old binary's same frame at
+0.33789999999997655), the capstan's ratio 16.902024, the slip's
+accelerations 0.2401985 and 0.2382942 m/s^2, the laid-at-rest hold's
+7.21 mm and 22.977 N, the arm's angles and torques to 1e-8.
+involve-examples (part B): 111 passed and 1 skipped, no claim moved.
+
+**Open.**
+- The ladder's pass line says "the 3-capstan 8 s variant ends with the
+  event named". The 8 s variant as written is item 1's damped catch,
+  not a run-out, and still stops with "the step does not converge" and
+  no event; the event is named by the new variant beside it (the tail
+  under the post). For the verifier and the owner to rule; S.2 (the
+  damped catch) is what makes the written variant run.
+- The run-out found at a failed step is attributed by a rate (within
+  one step of zero); a failure a little earlier is not attributed (the
+  sweep's one case was not a run-out). A segment held at zero length
+  (the end against its node) is not modelled.
+- Which steps meet the halving's floor turns on the steps' exact times:
+  the 900 m calibration's knife edge moved with the clock (above).
