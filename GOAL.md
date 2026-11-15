@@ -119,7 +119,7 @@ rung, three attempts, ntfy to the owner, the gate v1.3's
 
 | Rung | Delivers | Pass |
 |---|---|---|
-| **S.1** | Item 2, the clock as a count of steps; item 3, the zero-length event | The remainder stop gone on the 9-counterweight variant run 20 s at the default step; the 3-capstan 8 s variant ends with the event named; goldens as rule 1 |
+| **S.1** | Item 2, the clock as a count of steps; item 3, the zero-length event | **Passed 2026-11-15** (the record's "S.1 built", the ruling after it, and "S.1 verified"), built 6bc58e3e: `steps_to` counts a frame's steps, every frame time `f / output_rate` to the bit (the verifier's 1e6-step probes at ten rates against an independent re-implementation, every step time identical); the three long runs whole, 0 halved; `route_run_out` on a true run-out with its viewer words and mark; 156 golden files regenerated under rule 1 (t by at most 4.4e-12 s; stick-slip's 0.0136 rad mid-run shown to be that case's sensitivity to a 1e-13 s shift), the physics proofs green; three checks corrected under rule 5, each accepted by the verifier (Python itself confirming the motor one); verified at fa96e4e5: pass with one moderate fault (a run-out at a failed step attributed by a length that includes a wrap's arc, so a damped tail at a wrap is missed) and four small, all to S.2's first item; gate 1,981 s at 6bc58e3e (the verifier's 1,870 s), 370 Rust tests, 408 vitest, 179 e2e |
 | **S.2** | Item 1, the damped catch | The 80-scene and 60-counterweight sweeps run whole with damping, within the calibrations' tolerances; the docs' counts replaced by the rule |
 | **S.3** | Items 4, 5, 6 | Each refused by name or done, with its test and its page |
 | **S.4** | The closing check: the gate, the trial's three mechanisms rebuilt from the docs by a stranger, version 1.3.0, the tag, the release twice | As v1.3's D.5 and D.6 |
@@ -533,4 +533,55 @@ event named) and holds the capstan 8 s variant to S.2's pass line. The
 three checks corrected under rule 5 (two test windows that excluded a
 frame by roundoff, a motor test's duty knot, the 900 m test's push
 time) are reported to the owner with their derivations in the record.
+
+### 2026-11-15 - S.1 verified: pass; one moderate fault and four small, to S.2 first
+
+The independent verifier (Opus; `out/next/S.1/verify-brief.md`, report
+`out/next/S.1/verify1/report.md`, its probe crates and sweeps beside
+it) ran the gate once on fa96e4e5 (part A 1,870 s, part B 84 s, every
+step rc 0), checked the clock to the bit (a probe crate running 1e6
+steps at ten output rates, every frame time `f / rate` exactly, every
+step time identical to a Python re-implementation of the rule, the
+halved steps' ends traced on the counterweight), re-ran the golden
+comparison (the maxima as the record says; the stick-slip sweeps'
+mid-run 0.0136 rad consistent with a 1e-13 s perturbation's 4.6e-3 rad,
+re-converging by the last frame), re-derived the three rule-5
+corrections (the string windows: the t0 frame at the bound by design;
+the motor knot: the Python engine run by the verifier gives the new
+expectations to 4e-10 with the knot held as the exact clock holds it;
+the 900 m push: a build without the positions' reach stops at 0.752 s,
+with it runs) and would have accepted each in the owner's place; tried
+to fool the run-out detection; re-ran the trial's 22 numbers (all as
+reported; the landing time's two figures each right for its question:
+the stranger's extrapolation 0.33784 s, the hand touch 0.33789 s,
+backward Euler's lead of h/2). **Verdict: S.1 passes.** Faults, all to
+S.2's builder first:
+
+1. **Moderate.** A run-out at a failed step is attributed by the
+   segment's `ell`/`l0`, which beside a wrap includes half the arc, so
+   it never nears zero: a damped tail running out at a wrap gets the
+   generic "does not converge" (the 96-scene sweep's one exception, the
+   tail 0.2 mm off the post; a damped drum wound in). The record's "31
+   mm from the post" was that length. Fix: attribute by the straight
+   span (`geo.spans[].len`) and widen the window; `docs/model.md`'s wrap
+   section corrected.
+2. Minor: an end passing a few mm beside its node is not caught (no
+   body to stop it; the 5-drum wind-in runs 0.12 s to 1.3e8 N with no
+   event; the undamped case then reports `route_run_out` with a span of
+   13.9 m, which is not what ran out). Fix the words, document the
+   limit, and raise the run-out when the span passes its node.
+3. Minor: where the step nearly divides the frame interval (`step`
+   3.333333e-5, or rate 99.99999) a 1e-9 s last step remains at every
+   frame and fails beside a seated stop. Fix: a leftover under a
+   fraction of h is absorbed into the count, not left as a step.
+4. Minor: `tests/golden_digests.json`'s `binary_commit` names a tree
+   without the change (set from `involve version`, no dirty marker).
+   Fix: the field from the commit the digests were written at, or a
+   dirty marker in `build.rs`.
+5. Editorial: the record's and two comments' 0.019999999999999997 s
+   was 0.019999999999999976 s.
+
+Observation: `reference/` T1, T2 and L5 now hold Involve's outputs;
+Python's frozen ones survive under `out/next/S.1/reference-old/`
+(git-ignored) and can be re-made with `freeze_reference.py`.
 
