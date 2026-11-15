@@ -120,7 +120,7 @@ rung, three attempts, ntfy to the owner, the gate v1.3's
 | Rung | Delivers | Pass |
 |---|---|---|
 | **S.1** | Item 2, the clock as a count of steps; item 3, the zero-length event | **Passed 2026-11-15** (the record's "S.1 built", the ruling after it, and "S.1 verified"), built 6bc58e3e: `steps_to` counts a frame's steps, every frame time `f / output_rate` to the bit (the verifier's 1e6-step probes at ten rates against an independent re-implementation, every step time identical); the three long runs whole, 0 halved; `route_run_out` on a true run-out with its viewer words and mark; 156 golden files regenerated under rule 1 (t by at most 4.4e-12 s; stick-slip's 0.0136 rad mid-run shown to be that case's sensitivity to a 1e-13 s shift), the physics proofs green; three checks corrected under rule 5, each accepted by the verifier (Python itself confirming the motor one); verified at fa96e4e5: pass with one moderate fault (a run-out at a failed step attributed by a length that includes a wrap's arc, so a damped tail at a wrap is missed) and four small, all to S.2's first item; gate 1,981 s at 6bc58e3e (the verifier's 1,870 s), 370 Rust tests, 408 vitest, 179 e2e |
-| **S.2** | Item 1, the damped catch | The 80-scene and 60-counterweight sweeps run whole with damping, within the calibrations' tolerances; the docs' counts replaced by the rule |
+| **S.2** | Item 1, the damped catch | **Passed 2026-11-15** (the record's "S.2 built" and "S.2 verified"), built 1c5b53bd: the cause the damping rate's jump at zero strain where a node balances a taut segment against a slack one (no root; halving widens it), the fix the rate from the cord's own stretch `(e - max(e_prev, 0))/h` and a node held only where both tensions are zero with a segment geometrically slack; every sweep runs whole (64 + 16 run-outs of 80, 32 of 32 drops, 420 of 420 counterweights, 216, 32, 16 + 16; none at the floor), a catch calibration against Kelvin-Voigt (peak within 0.1 %, the ringing's ratio 0.2009 against 0.2), 11 golden files moved by at most 7e-9 N, `T1/faults`' scene changed under rule 4 (its events byte-identical), the two floor calibrations changed under rule 5; S.1's five faults closed first; verified at 05431e38 by the verifier's own two-unknown model of the catch and four node scenes, every sweep re-run to the count: pass with one moderate fault (a damped catch with node friction on a stiff cord at a 1e-5 step, 39 of 203 stress cords; to S.3 first) and three small; gate 1,829 s (the verifier's 1,792 s), 376 Rust tests, 408 vitest, 179 e2e |
 | **S.3** | Items 4, 5, 6 | Each refused by name or done, with its test and its page |
 | **S.4** | The closing check: the gate, the trial's three mechanisms rebuilt from the docs by a stranger, version 1.3.0, the tag, the release twice | As v1.3's D.5 and D.6 |
 
@@ -907,3 +907,70 @@ passed and 1 skipped, no claim moved.
 - The Python engine keeps the old law; level 5 and level T, which compare
   with its freeze, did not meet the change.
 - CHANGELOG has no entry for v1.4 yet (S.4's).
+
+### 2026-11-15 - S.2 verified: pass; one moderate fault and three small, to S.3 first
+
+The independent verifier (Opus; `out/next/S.2/verify-brief.md`, report
+`out/next/S.2/verify1/report.md`, its models and sweeps beside it)
+ran the gate once on 05431e38 (part A 1,792 s, part B 90 s, every step
+rc 0), reproduced the cause with a two-unknown backward-Euler model of
+the catch (the old law's node residual jumping from -0.36 to +5.34 N
+across one ulp of `ds`, no root; the new law's root at the drag),
+derived the new law (a Kelvin-Voigt dashpot engaging at zero strain,
+the old law to the bit wherever `e_prev >= 0`, the first-step pull a
+fraction of `c v0`, its error growing with `h c / m`) and reproduced the
+builder's accuracy bands with a one-DOF model to four digits, built
+four node scenes for the hold rule (two slack, taut and slack, two
+taut with mu 0.1 bit-identical to S.1, an end driven toward a via),
+re-ran every sweep to the record's counts, closed S.1's five faults
+(the `-dirty` marker tried on a clone), tried the run-out threshold at
+0.02 and 0.1 (at 0.02 the drum wind-in returns to S.1's symptom; at
+0.1 three more pairs run out) and to fool it, re-derived the goldens
+and the rule-4 scene (the old faults scene under HEAD stops at 0.051 s
+with a run-out, which justifies the change; the oracle row equal to
+Python's own load and save), and re-ran the trial's 22 numbers.
+**Verdict: S.2 passes.** Its rulings, which the main session adopts:
+the heavily damped regression accepted with the docs corrected, a
+contact-time event step (recovering 0.68 of the exact peak at ratio
+10, 0.99 at 0.84) recorded as the owner's option; `run_out_pass` 0.05
+defensible; the rule-5 change accepted (the old `at_floor >= 1`
+asserted the defect itself), with a unit test of the positions' reach
+suggested since no integration test now exercises it. Faults:
+
+1. **Moderate.** A damped catch with node friction on a stiff cord still
+   stops at a fine step: 78 and 103 g over a via, mu 0.1, EA 20000,
+   damping 0.02, slack 1 mm, step 1e-5, "does not converge" at
+   0.0103 s at the node's stick-to-slip while the dashpots relax; it
+   runs if any one of mu 0, damping 0.01, EA 2000, step 3e-5 or
+   `newton_tol` 3e-8 changes (0 halved). 16 of 51 random stiff damped
+   pairs at 1e-5, 39 of 203 stress cords (S.1 stopped 142), all with
+   friction, all running at the default step; 6 of the 39 run when the
+   node holds only between two geometrically slack segments (the hold
+   rule's remaining trap: a stretched segment between two fixed vias
+   with slack neighbours). The likely cause: the tension's resolution
+   `EA (1 + beta/h) / L0 x ulp(s)` about 1.5e-8 N, above `newton_tol`,
+   which the floor acceptance does not take. **To S.3 first**: the
+   floor's reach counting the damping's amplification `beta/h` (then
+   the acceptance takes it, as the positions' reach was taken), the
+   hold rule's trap closed, the docs' rule and the "shorter step"
+   advice made true (the limit and the `newton_tol` workaround stated
+   where a stop remains), the 203-cord stress sweep as the test.
+2. Minor: the model page's accuracy statements overstated ("to a
+   percent" fails at ratios 0.8-1.5 by up to 5 %; "over a half, c v0 is
+   the larger" false near 0.5; "m/c under the step" understates: 9-29 %
+   low where m/c is 3 to 14 steps). To S.3's docs.
+3. Minor: `reference/V/runs/faults/scene.json` keeps the old fold end,
+   which HEAD stops at 0.051 s with a run-out; its outputs are frozen
+   files (the 150 responses), not re-run, so nothing moves; the record
+   says so here, and a regeneration of the V runs would need the scene
+   changed as `T1/faults`' was.
+4. Editorial: the motor figure "9e-13" is 9.1e-10, within the test's
+   1e-9.
+
+And, as the verifier asks, plainly: Involve and the Python reference
+now differ by design at a damped segment coming taut from slack
+(Python stops there) and at a node between two stretched segments
+carrying nothing (`T1/work`, 7e-9 N); level 5 cannot meet either (its
+cables have no damping), and the builder's patched copy of the Python
+engine agrees with Involve to 4e-10 where it can be compared.
+
