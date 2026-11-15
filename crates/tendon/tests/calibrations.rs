@@ -4,7 +4,10 @@
 //! `SINGULAR_PIVOT` exist for (rung 5.2, attempt 3); determinism; the motor
 //! with its no-back (two-way and one-way), duty table, duty cap, torque
 //! limit, hinge drag and thrust bearing, and a slide's drag, against the
-//! Python engine's numbers (rung R.4); and the model's refusals of what a
+//! Python engine's numbers (rung R.4; since rung S.2 a copy of that engine
+//! patched with Involve's damped catch, and since P.1 its split, so the
+//! numbers are a second implementation of Involve's algorithm, not the
+//! reference as it stands: `docs/model.md`, "Cords"); and the model's refusals of what a
 //! scene may not ask for.  The comparison with the frozen
 //! reference is the Python engine's `tools/compare_reference.py`'s (and reference.rs's
 //! step counts).

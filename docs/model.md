@@ -270,6 +270,31 @@ balancing it against a slack segment had no place to stand: such a catch
 stopped the run with "the step does not converge" (79 of 80 slack-laid
 pairs over a post, every weight dropped over a via to a fixed end).
 
+Where Involve and its Python reference differ. Involve's tendon mode
+was ported from a Python engine, operation for operation, and from
+1.3.0 its own outputs are the standard; it differs from that engine by
+design at three places. A damped segment coming taut from slack: Python
+stops there ("the step does not converge"); 1.3.0 runs it (the rate
+from zero, above), and since 1.3.1 the step is also split at the
+instant of contact, which Python has no notion of. A node between two
+stretched segments carrying nothing: cord runs over it at the drag's
+pull, as above (7e-9 N on `T1/work`), where Python held it; 1.3.1 keeps
+that slide at the drag's resolution rather than resolving it tighter (a
+hundred times tighter stopped 22 golden runs and multiplied the sweeps'
+halvings 3400-fold), and books its energy as "Friction at a node"
+says, the stored energy carried over it under `damp`, where Python
+booked it all as `node`, which went negative. A wrap that has come off:
+since 1.3.1 its angle is read as zero in the capstan law ("Nodes"),
+where Python ran the law with the negative angle. The tests that hold
+mk2 to its design (its cords undamped, no wrap of it coming off) meet
+none of these.
+The motor calibration meets the first: its cord comes taut again at
+0.0305 s inside a step, and the numbers it is held to now come from a
+copy of the Python engine patched with Involve's own changes (the rate
+from zero, the node's hold, the split and its locate), so it checks
+Involve against a second implementation of the same algorithm, not
+against the reference as the reference stands.
+
 What to do: lay a cord at its working tension (`pretension`, one value
 for each segment where they differ) or with the `slack` the mechanism
 has, and keep its `damping` where it should settle; the mechanism
@@ -633,7 +658,8 @@ Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 `a_chained_joints_drag_is_taken_and_a_slide_on_it_refused`,
 `a_slide_naming_a_hinge_on_the_world_as_its_parent_is_refused`,
 `seated_stop_with_stuck_friction`,
-`motor_noback_duty_cap_drag_thrust_as_python`,
+`motor_noback_duty_cap_drag_thrust_as_python` (against a patched copy
+of the Python engine, "Cords"),
 `docs/examples/2-incline/claims.json`.
 
 ## Drives
@@ -709,7 +735,9 @@ laid at a `pretension` carries that number at the first frame, so a peak
 or a least over all frames includes the laid value: take the peak from
 the second frame on when the lay is not the question.
 
-Proved by: `motor_noback_duty_cap_drag_thrust_as_python`,
+Proved by: `motor_noback_duty_cap_drag_thrust_as_python` (against a
+copy of the Python engine patched with Involve's damped catch and its
+split, "Cords"),
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_motors_current_and_stall_are_its_monitors`,
 `a_no_backs_hold_draws_no_motor_current`,

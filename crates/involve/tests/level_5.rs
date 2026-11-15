@@ -28,6 +28,29 @@
 //! its CPU for one serial run; a batch's wall for the side-by-side runs,
 //! as the Python's).
 //!
+//! What it proves and what it cannot (rung P.3, GOAL.md v1.5 item 5): it
+//! holds Involve's mk2 to the figures mk2's design code gives and the
+//! Python tests asserted, so it is the Python reference's comparison where
+//! the two engines still do the same thing.  Involve differs from the
+//! Python engine by design at three places, none of which a level 5 run
+//! meets: a damped segment coming taut from slack (Python stops there;
+//! Involve runs it from 1.3.0 and, from 1.3.1, also splits the step at the
+//! contact, which Python has no notion of); a node between two stretched
+//! segments carrying nothing (Involve runs cord over it at the drag's pull
+//! and, from 1.3.1, books its slide's energy as the friction loss with the
+//! stored energy carried over it under `damp`, where Python held it and
+//! booked it all as `node`); and a wrap that has come off (from 1.3.1 its
+//! angle reads as zero in the capstan law, where Python used the negative
+//! angle).  mk2's cords are undamped, so no segment's catch is split and
+//! no node between two damped segments relaxes, and no mk2 wrap comes off.
+//! The energy array's move at rung P.2 (`node` up, `balance` down, at most
+//! 2.2e-13 J on all 22 runs) is the rule that leaves a term within the node
+//! row's resolution to the balance, which these tests do not read.  Where
+//! the differences are exercised: `crates/tendon/tests/calibrations.rs`
+//! (the catches, the split, the wrap come off, and the motor calibration
+//! against a copy of the Python engine patched with Involve's own changes)
+//! and `docs/model.md`, "Cords".
+//!
 //! Skipped in the fast tier (no `reference/`).
 
 #![allow(
