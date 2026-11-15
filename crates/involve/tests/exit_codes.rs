@@ -342,35 +342,62 @@ fn exit_65_check_refuses_what_run_refuses() {
 
 /// A body whose mass would come from its `density` and mesh: `involve run`
 /// refuses it (65) with words that say what to give it, and no history of
-/// the engine (GOAL.md v1.3, D.3's oddity 2, reworded in D.4).  `involve
-/// check` passes it (exit 0): making check refuse it too would be a change
-/// of behaviour, which the docs batch leaves to the owner.  T1/stop's slide
-/// B, its mass replaced by a density.
+/// the engine (GOAL.md v1.3, D.3's oddity 2, reworded in D.4), and since
+/// rung S.3 `involve check` refuses it with the same words and status
+/// (GOAL.md v1.4 item 4: check passed it, exit 0).  T1/stop's slide B, its
+/// mass replaced by a density.  And the other kind: the same body with its
+/// mass and the density both given, which both take (the mass is the
+/// body's; the density is not read), exit 0.
 #[test]
 fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
-    let d = tmp("density_mass");
-    let sc = edited("T1/stop", &d, |t| {
+    let dir = tmp("density_mass");
+    let sc = edited("T1/stop", &dir, |t| {
         t.replacen(
             "\"mass\": 0.05,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": null",
             "\"mass\": null,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": 1000.0",
             1,
         )
     });
-    let c = run(&[&"check", &sc]);
-    assert_eq!(c.status.code(), Some(0), "{}", stderr(&c));
-    let r = run(&[&"run", &sc, &"--out", &d.join("out")]);
-    expect(
-        &r,
-        65,
-        &[
-            "body B: a mass from its mesh and density is not in the tendon mode",
-            "give the body its mass (kg), and its com and inertia if it turns",
-        ],
-    );
-    for stale in ["rung", "CHANGELOG", "reference set"] {
-        assert!(!stderr(&r).contains(stale), "{}", stderr(&r));
+    let words = [
+        "body B: a mass from its mesh and density is not in the tendon mode",
+        "give the body its mass (kg), and its com and inertia if it turns",
+    ];
+    let checked = run(&[&"check", &sc]);
+    expect(&checked, 65, &words);
+    let ran = run(&[&"run", &sc, &"--out", &dir.join("out")]);
+    expect(&ran, 65, &words);
+    for o in [&checked, &ran] {
+        for stale in ["rung", "CHANGELOG", "reference set"] {
+            assert!(!stderr(o).contains(stale), "{}", stderr(o));
+        }
     }
-    let _ = std::fs::remove_dir_all(&d);
+    // the mass given beside the density: both take it, and the run is the smoke run's
+    let dir2 = tmp("density_and_mass");
+    let sc2 = edited("T1/stop", &dir2, |t| {
+        t.replacen(
+            "\"mass\": 0.05,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": null",
+            "\"mass\": 0.05,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": 1000.0",
+            1,
+        )
+    });
+    let checked2 = run(&[&"check", &sc2]);
+    assert_eq!(checked2.status.code(), Some(0), "{}", stderr(&checked2));
+    let ran2 = run(&[&"run", &sc2, &"--out", &dir2.join("out"), &"-q"]);
+    assert_eq!(ran2.status.code(), Some(0), "{}", stderr(&ran2));
+    // its arrays are the smoke run's (the meta names the scene's path, which differs)
+    let smoke = involve_testkit::smoke_dir().join("T1/stop/tendon.npz");
+    let mut mine = involve_viewer::npz::Npz::open(&dir2.join("out/tendon.npz")).unwrap();
+    let mut theirs = involve_viewer::npz::Npz::open(&smoke).unwrap();
+    for name in ["t", "q", "v", "tension", "stop_force"] {
+        let (x, y) = (mine.array(name).unwrap(), theirs.array(name).unwrap());
+        assert_eq!(x.shape, y.shape, "{name}");
+        assert!(
+            x.to_f64().unwrap() == y.to_f64().unwrap(),
+            "the density beside a mass changes {name}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&dir2);
 }
 
 #[test]

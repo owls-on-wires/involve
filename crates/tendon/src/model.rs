@@ -31,7 +31,9 @@
 //!
 //! Still refused, with a message naming why: a mass taken from a mesh's
 //! volume and its density (trimesh's mass properties).  No scene of the
-//! reference set (T1, T2, L5) uses it, so no rung of phase R needs it.
+//! reference set (T1, T2, L5) uses it, so no rung of phase R needs it;
+//! `involve check` refuses it as `involve run` does (rung S.3, GOAL.md v1.4
+//! item 4).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -397,7 +399,13 @@ impl Model {
                 .map_err(|e| Error::Scene(format!("body {}: {e}", b.name)))?;
             if b.mass.is_none() && b.density.is_some() && b.mesh.is_some() {
                 // the words say what a maker can do, not where the engine came from (GOAL.md v1.3,
-                // D.3's oddity 2, reworded in D.4); `involve check` still passes such a body
+                // D.3's oddity 2, reworded in D.4).  `involve check` refuses it with these words
+                // too (rung S.3, GOAL.md v1.4 item 4: it passed it before).  Not computed from the
+                // mesh: the particle solver took it from trimesh's mass properties, which this
+                // program has never had, and a mesh's volume is a mass only where the mesh is
+                // closed and drawn in metres; one drawn in millimetres is 1e9 times off, which a
+                // mass given by hand is not, and which `involve check --design`'s density finding
+                // is there to catch
                 return Err(Error::NotPorted(format!(
                     "body {}: a mass from its mesh and density is not in the tendon mode; give \
                      the body its mass (kg), and its com and inertia if it turns",

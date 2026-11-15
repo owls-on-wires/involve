@@ -1636,11 +1636,15 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             // (not the mesh's, as the particle mode does), so it "moves on
             // its joint with no mass" - check passed it and run refused it
             // (65).  Only a scene the tendon model cannot be built from (its
-            // Scene errors): a scene with no `tendons` section is the
-            // particle mode's, which check has always judged without one.
+            // Scene errors, and since rung S.3 its NotPorted one, a body's
+            // mass from its mesh and density, which check passed and run
+            // refused: GOAL.md v1.4 item 4): a scene with no `tendons`
+            // section is the particle mode's, which check has always judged
+            // without one.
             if sc.tendons.is_some()
-                && let Err(e @ involve_tendon::Error::Scene(_)) =
-                    involve_tendon::Model::new(&sc, None)
+                && let Err(
+                    e @ (involve_tendon::Error::Scene(_) | involve_tendon::Error::NotPorted(_)),
+                ) = involve_tendon::Model::new(&sc, None)
             {
                 let _ = writeln!(err, "involve check: {scene}: {e}");
                 return EXIT_DATA;
