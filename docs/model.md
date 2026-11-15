@@ -236,7 +236,17 @@ ratio of 0.2, 1.1 % low); one to two and a half percent low from 0.8 to
 steps m / c is (the time the damper takes to stop the load): two and a half to thirteen percent
 low where m / c is four to fourteen steps, 21 % at three and a half,
 and a third or so low where it is a step or less (0.66 to 0.81 of the
-law's peak; 0.68 at a ratio of ten). The step splits at the instant the
+law's peak; 0.68 at a ratio of ten). Where m / c is a few steps or less
+these shares are also the phase's, where in its step the cord comes
+taut, and the sixty hangs came taut where their slack put them: at a
+ratio of ten, 0.33 of the law's peak for a cord coming taut at the
+step's start to 0.99 at its end; at seven, a half to 0.995; with m / c
+four steps, 0.81 to 0.999 (P.1's verifier's model of the step, GOAL.md
+v1.5's record, rung P.2). The late shares are high mostly because a
+frame reads the tension at the end of the short rest of the step after
+the contact, where the damper pulls at nearly the speed the cord came
+taut at, before the load has slowed: the peak the law has at the
+contact itself. The step splits at the instant the
 cord comes taut, so the damper's jump to c times the speed it came taut
 at is where the law puts it; what is left is backward Euler's own, a
 damper over a step that is long against m / c, and a shorter
