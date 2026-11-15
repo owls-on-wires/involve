@@ -365,7 +365,8 @@ pub const FIELDS: &[Field] = &[
         &["MASS"],
         "Its mass.  A moving body needs one: left out, the particle solver took `density` \
          times the mesh's volume, which the tendon mode does not (`involve check` and `involve \
-         run` refuse a body with a `density` and a mesh and no mass, 65).",
+         run` refuse a moving body, or a fixed one a parent carries, with a `density` and a mesh \
+         and no mass, 65; a fixed body on the world needs none).",
     ),
     f(
         "bodies[].com",
@@ -392,7 +393,8 @@ pub const FIELDS: &[Field] = &[
         T,
         &["DENSITY"],
         "(particle solver) Its density, for the mass when `mass` is not given; the tendon \
-         mode refuses it in place of a mass and reads none beside one.",
+         mode refuses it in place of a mass a body needs, and reads none beside one or on a \
+         fixed body on the world.",
     ),
     f(
         "bodies[].axis",

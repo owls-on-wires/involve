@@ -79,8 +79,6 @@ pub enum Error {
     /// The least-norm solve failed on a Jacobian that is not finite
     /// (Python's `LinAlgError`, which stops the run as well).
     Numerical(String),
-    /// The scene needs what a later rung ports.
-    NotPorted(String),
     /// A cord's segment ran out (rung S.1, GOAL.md item 3): its span
     /// passed through zero length, or the step failed with its length or
     /// rest length within one step of zero.  The run stops there; the
@@ -153,7 +151,6 @@ impl std::fmt::Display for Error {
             Error::Scene(m) => write!(f, "SceneError: {m}"),
             Error::Tendon(m) => write!(f, "TendonError: {m}"),
             Error::Numerical(m) => write!(f, "LinAlgError: {m}"),
-            Error::NotPorted(m) => write!(f, "NotPorted: {m}"),
             Error::RanOut(r) => write!(f, "TendonError: {r}"),
         }
     }

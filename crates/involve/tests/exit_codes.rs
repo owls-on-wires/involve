@@ -347,7 +347,11 @@ fn exit_65_check_refuses_what_run_refuses() {
 /// (GOAL.md v1.4 item 4: check passed it, exit 0).  T1/stop's slide B, its
 /// mass replaced by a density.  And the other kind: the same body with its
 /// mass and the density both given, which both take (the mass is the
-/// body's; the density is not read), exit 0.
+/// body's; the density is not read), exit 0.  Since rung S.4 (S.3's
+/// verifier's fault 5) the words carry no `NotPorted:`, and a fixed body
+/// is judged by what its mass is for: carried by a parent (T1/stop's
+/// fixed A on B), refused with words about its mass alone; on the world,
+/// its density read as nothing and the run the smoke run's.
 #[test]
 fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
     let dir = tmp("density_mass");
@@ -367,10 +371,46 @@ fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
     let ran = run(&[&"run", &sc, &"--out", &dir.join("out")]);
     expect(&ran, 65, &words);
     for o in [&checked, &ran] {
-        for stale in ["rung", "CHANGELOG", "reference set"] {
+        for stale in ["rung", "CHANGELOG", "reference set", "NotPorted"] {
             assert!(!stderr(o).contains(stale), "{}", stderr(o));
         }
     }
+    // a fixed body that a parent carries weighs on it: its mass, and nothing about turning
+    // (rung S.4, S.3's verifier's fault 5)
+    let dir3 = tmp("density_carried");
+    let fixed_a = "\"mass\": null,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": null";
+    let sc3 = edited("T1/stop", &dir3, |t| {
+        t.replacen(
+            fixed_a,
+            "\"parent\": \"B\",\n   \"mass\": null,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": 1000.0",
+            1,
+        )
+    });
+    let carried = [
+        "body A: a mass from its mesh and density is not in the tendon mode",
+        "give the body its mass (kg): its parent carries its weight",
+    ];
+    for o in [
+        run(&[&"check", &sc3]),
+        run(&[&"run", &sc3, &"--out", &dir3.join("out")]),
+    ] {
+        expect(&o, 65, &carried);
+        assert!(!stderr(&o).contains("turns"), "{}", stderr(&o));
+    }
+    // a fixed body on the world has no use for a mass: its density is read as nothing, and the
+    // run is the smoke run's (the first of the scene's nulls is the fixed body A's)
+    let dir4 = tmp("density_fixed");
+    let sc4 = edited("T1/stop", &dir4, |t| {
+        t.replacen(
+            fixed_a,
+            "\"mass\": null,\n   \"com\": null,\n   \"inertia\": null,\n   \"density\": 1000.0",
+            1,
+        )
+    });
+    let checked4 = run(&[&"check", &sc4]);
+    assert_eq!(checked4.status.code(), Some(0), "{}", stderr(&checked4));
+    let ran4 = run(&[&"run", &sc4, &"--out", &dir4.join("out"), &"-q"]);
+    assert_eq!(ran4.status.code(), Some(0), "{}", stderr(&ran4));
     // the mass given beside the density: both take it, and the run is the smoke run's
     let dir2 = tmp("density_and_mass");
     let sc2 = edited("T1/stop", &dir2, |t| {
@@ -388,6 +428,7 @@ fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
     let smoke = involve_testkit::smoke_dir().join("T1/stop/tendon.npz");
     let mut mine = involve_viewer::npz::Npz::open(&dir2.join("out/tendon.npz")).unwrap();
     let mut theirs = involve_viewer::npz::Npz::open(&smoke).unwrap();
+    let mut fixed4 = involve_viewer::npz::Npz::open(&dir4.join("out/tendon.npz")).unwrap();
     for name in ["t", "q", "v", "tension", "stop_force"] {
         let (x, y) = (mine.array(name).unwrap(), theirs.array(name).unwrap());
         assert_eq!(x.shape, y.shape, "{name}");
@@ -395,9 +436,15 @@ fn a_mass_from_density_is_refused_saying_to_give_the_mass() {
             x.to_f64().unwrap() == y.to_f64().unwrap(),
             "the density beside a mass changes {name}"
         );
+        let z = fixed4.array(name).unwrap();
+        assert!(
+            z.to_f64().unwrap() == y.to_f64().unwrap(),
+            "a fixed body's density changes {name}"
+        );
     }
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&dir2);
+    for d in [&dir, &dir2, &dir3, &dir4] {
+        let _ = std::fs::remove_dir_all(d);
+    }
 }
 
 #[test]

@@ -89,16 +89,19 @@ mode does not compute them from the mesh). So a hinge whose `com` is on
 its axis and which has no `inertia` has nothing to move; a moving body
 with no mass about its joint is refused (65) with "body B: moves on its
 joint with no mass (or inertia about the axis)", unless an `angle` table
-or a `velocity` gives its motion (a motor does not). A body whose `mass`
-would come from its `density` and mesh is refused by `involve check`
-and `involve run` alike (65, "body B: a mass from its mesh and density
-is not in the tendon mode; give the body its mass (kg), and its com and
-inertia if it turns"): the tendon mode needs `mass`, and reads no
-`density` beside one. It does not weigh the mesh because a mesh's
-volume is a mass only where the mesh is closed and drawn in metres; one
-drawn in millimetres would make the part heavier by the cube of a
-thousand, where a mass given by hand is checked against the mesh by
-`involve check --design`'s density finding (below).
+or a `velocity` gives its motion (a motor does not). A moving body whose
+`mass` would come from its `density` and mesh is refused by `involve
+check` and `involve run` alike (65, "body B: a mass from its mesh and
+density is not in the tendon mode; give the body its mass (kg), and its
+com and inertia if it turns"), and so is a fixed body that a parent
+carries, whose weight is on the parent ("... give the body its mass
+(kg): its parent carries its weight"): the tendon mode needs `mass`, and
+reads no `density` beside one. A fixed body on the world has no use for
+a mass, and its `density` is read as nothing. It does not weigh the mesh
+because a mesh's volume is a mass only where the mesh is closed and
+drawn in metres; one drawn in millimetres would make the part heavier by
+the cube of a thousand, where a mass given by hand is checked against
+the mesh by `involve check --design`'s density finding (below).
 
 Gravity acts on each body's mass at its centre of mass: along a slide's
 axis as `mass` times gravity's component along it, and about a hinge's

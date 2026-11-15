@@ -429,12 +429,26 @@ impl Model {
                 // program has never had, and a mesh's volume is a mass only where the mesh is
                 // closed and drawn in metres; one drawn in millimetres is 1e9 times off, which a
                 // mass given by hand is not, and which `involve check --design`'s density finding
-                // is there to catch
-                return Err(Error::NotPorted(format!(
-                    "body {}: a mass from its mesh and density is not in the tendon mode; give \
-                     the body its mass (kg), and its com and inertia if it turns",
-                    b.name
-                )));
+                // is there to catch.  A Scene error since rung S.4 (S.3's verifier's fault 5: it
+                // printed "NotPorted:", a word of the program's history), and worded by the
+                // body's kind: a moving body needs its mass (and its com and inertia if it
+                // turns); a fixed body that a parent carries weighs on it, so needs its mass
+                // alone; a fixed body on the world has no use for one, so its density is read
+                // as nothing, as a mass beside a density is
+                if joint != Joint::Fixed {
+                    return Err(Error::Scene(format!(
+                        "body {}: a mass from its mesh and density is not in the tendon mode; \
+                         give the body its mass (kg), and its com and inertia if it turns",
+                        b.name
+                    )));
+                }
+                if b.parent.is_some() {
+                    return Err(Error::Scene(format!(
+                        "body {}: a mass from its mesh and density is not in the tendon mode; \
+                         give the body its mass (kg): its parent carries its weight",
+                        b.name
+                    )));
+                }
             }
             let mass = b.mass.unwrap_or(0.0);
             let com = b.com.unwrap_or([0.0; 3]);
