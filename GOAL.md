@@ -586,3 +586,324 @@ Observation: `reference/` T1, T2 and L5 now hold Involve's outputs;
 Python's frozen ones survive under `out/next/S.1/reference-old/`
 (git-ignored) and can be re-made with `freeze_reference.py`.
 
+
+### 2026-11-15 - S.2 built: the damped cord's catch, and S.1's verifier's five faults
+
+**Built.** Brief `out/next/S.2/build-brief.md`; commits 67397771 (fault
+1), 5d4342ec (fault 2), 9ec20191 (fault 3), ff2cbc19 (fault 4), 7ed4dcaf
+(fault 5), a543077a (item 1, the catch), b656ce81 (rule 5: two floor
+calibrations), 1c5b53bd (the golden bytes). Scratch `out/next/S.2/`
+(`trace/` the instrumented solver and its probe, `sweeps/` the F1 and B
+sweeps re-run, `before/` and `after3/` with `tally.txt` and the judges'
+logs, `kv/` the hangs against the Kelvin-Voigt solution, `cal/` the
+calibration probes and the Python engine's copy with S.2's law,
+`f1/`, `f2/`, `runout/` the faults' reproductions, `reference-old/` the
+reference set's S.1 outputs, `trial/` the trial's mechanisms, `old/` the
+S.1 binary).
+
+**S.1's verifier's faults, first.**
+
+1. *The run-out at a failed step, by the span* (67397771). `running_out`
+   reads each straight span's length and each rest length, shrinking at
+   its last rate, within `solver.run_out_steps` (10) steps of the step
+   (S.1 read the segment's length and rest length within one). The
+   verifier's damped tail on its wrap (`exc_r1k.json`) now ends with
+   `route_run_out`, `step_failed` True, at t = 0.457227 s, span 0.22 mm,
+   the segment's length 26 mm; `drum_windin.json` ended there too by its
+   rest length (4.0e-5 m, 2.7 steps out) until fault 2 caught it earlier.
+   The 96-scene run-out sweep: 96 of 96 end with `route_run_out` (was
+   95; with the rung's last binary too, `runout/sweep_final.txt`). The record's "a tail 31 mm from the post: not a run-out" was the
+   segment's length; it was a run-out. `model.md`'s wrap section and "A
+   segment that runs out" corrected. Test
+   `a_damped_tail_drawn_onto_its_wrap_runs_out_by_its_span`.
+2. *An end passing its node beside it* (5d4342ec). A span pointing
+   against its direction at its longest while shorter than
+   `solver.run_out_pass` (0.05) of that length is a run-out: the tail
+   driven up 2 mm beside its via ends at t = 0.301 s with span 2.2 mm
+   (h 1e-3; 0.3001 s, 2.0 mm at 1e-4), `5-drum` wound in past its
+   take-off at 0.8152 s with span 5.8 mm (undamped 0.8153 s; it ran on
+   0.12 s to 1.3e8 N before, and the undamped run's event then said
+   13.9 m); 20 mm beside, the tail swings round the via and runs. The
+   share is a choice (the model has no contact between an end and its
+   node), documented as one. The capstan's graze is not flagged. It found
+   a golden run wrong: `T1/faults`' fold cord had its end on Back driven
+   straight through its via at 0.05 s, the case S.1 documented as a
+   run-out and missed there by roundoff (the end exactly on the via at a
+   step's end). Rule 4: that end moved 30 mm aside (x 0 to 0.03, in the
+   reference scene and the smoke copy), so the route still folds and
+   the run's six events are the same, `route_fold` at 0.05 s with
+   in_deg 0, out_deg 90; `examples/faults.iscene` packed again. And the
+   F1 test's "two free weights thrown apart stop at the catch" was not
+   the catch: the thrown weight is drawn back up past its via 10 mm
+   beside it, at 0.4638 s (the S.1 binary failed there, at 0.576 s, and
+   the D.5 fix round took that for the catch). Test
+   `an_end_passing_its_node_beside_it_runs_out`.
+3. *The near-divide* (9ec20191). A frame interval's leftover under
+   `solver.step_absorb` (0.01) of the step is the last whole step's:
+   `steps_to` gives `floor(span / h)` steps. The verifier's counterweight
+   at `step` 3.333333e-5 runs 20 s, 600000 steps, none halved (it stopped
+   at 0.12 s), and at rate 99.99999 200000 steps, none halved (0.17 s).
+   No golden run has such a leftover: none moved. Tests
+   `steps_to_counts_a_frames_steps` (grown) and
+   `a_leftover_under_a_share_of_the_step_is_the_last_steps`.
+4. *The digests' commit* (ff2cbc19). `build.rs` appends `-dirty` when a
+   tracked file of the binary's sources (`crates/`, `Cargo.toml`,
+   `Cargo.lock`, `ui/src/`) differs from HEAD, and re-runs on the index
+   and those sources; the digests of this rung were written by
+   b656ce81's clean binary, whose tree holds every solver change.
+5. *Editorial* (7ed4dcaf): 0.019999999999999976 s, in S.1's entry and
+   `level_5.rs`.
+
+**The catch, as found.** Instrumented on the smallest stopping scene
+(`D.4/fix1/f1/runs/anc_0.004`: a 0.2 kg weight dropped on a slack cord
+over a via to a fixed end, damping 0.004 s; `trace/`, every Newton
+iterate's residual and segments): at the step to 0.0606 s the segment to
+the weight comes taut from a strain of -6.67e-5 at the step before, the
+segment to the anchor still slack. The tension law read the damping's
+rate as (e - e_prev) / h with e_prev the slack segment's -6.67e-5, so
+just past its rest length (e = +1.05e-7) the segment carried EA x
+damping x 0.668 /s = 5.35 N, and just short of it (e = -1.2e-8) nothing.
+The node's row (the capstan law; with both segments slack, the held row
+ds / gam) read +5.35 N on one side of the corner and -0.36 N on the
+other: no root, in the row or anywhere near it, and Newton went round
+between the two for its 30 iterations at every halving (the jump grows as
+h shrinks). The record's cause was right in kind: it is the damping
+term's discontinuity at zero strain, met by the node's balance, not the
+sliding law's. Undamped the tension is continuous there and the node
+finds its place.
+
+**The fix and why.** (a543077a.) The damping's rate is the cord's own
+stretch's: (e - max(e_prev, 0)) / h, so a segment slack at the step's
+start counts its rate from zero and its tension, EA e (1 + damping / h),
+is zero at its rest length as it comes taut. That is a slack segment's e
+read as what it is, its route shorter than its cord, not a strain the
+damper sees. Away from the switch (taut at both ends of the step) the
+law is the same to the bit, so no calibration's taut physics moved; the
+Jacobian is unchanged (EA (1 + damping / h) / L0 while taut). In
+continuous time the Kelvin-Voigt law jumps by EA damping e' at contact;
+the step now ramps it in over the step the segment comes taut in, which
+converges to the same law as h goes to 0. With that alone 9 runs of the
+sweeps still stopped, a second case of the same corner: a node between
+two segments both stretched and carrying nothing (shortening faster than
+their damping lets them pull), as a counterweight unloads with its car
+seated. The node held there (its row ds / gam), but the root has cord
+running over it so each segment relaxes, at a tension of the node's drag
+(2e-8 N at 0.2 m/s); Newton's full step reached it with both tensions
+exactly zero, where the held row read 0.63 N, and every step back halved
+the residual. So a node holds where both its tensions are zero and one
+segment at least is slack (e <= 0), and elsewhere takes the capstan law,
+which with both tensions zero is its drag alone. Holding only between
+two geometrically slack segments was tried first: it stopped one
+counterweight that ran before (its car's stop row a double off at the
+default step). The event step on the switch (the brief's second option)
+was not needed. Python's engine has the old law; a copy of it with the
+two changes (`cal/motor/py_new/`) is what the motor calibration is
+compared with now.
+
+**The sweeps, before (the S.1 binary) and after** (`sweeps/tally.txt`;
+each script as D.4 and D.5 left it, re-run first on HEAD: the same
+counts as D.5's logs, which the record gave as 79 of 80 at 1e-5 s where
+the log has 80 stopped, one after a tension):
+
+- 80 random pairs over a via or a wrap, laid slack (a5): damped 0.004 s,
+  1 ran and 79 stopped "does not converge" before; 64 run to their end
+  and 16 end with `route_run_out` after. At 1e-5 s 0 and 80 before; 63
+  and 17 after. Undamped 80 ran before; 63 run and 17 run out after.
+  The run-outs are the pairs' geometry (each weight's slide 10 mm from
+  the node, a wrap's radius 10 mm): the lighter weight is hauled up to
+  the post, or past the via 10 mm beside it, within the 0.5 s, damped
+  or not, within 15 ms of one another (one damped pair runs whole where
+  its undamped and 1e-5 s twins run out). S.1 ran those undamped ones on
+  past the node.
+- 32 weights dropped over a wrap to a fixed end (a8): 0 ran before, 32
+  after; the via drop of a4 ran after.
+- 60 counterweights landing on a buffer, seven lay and damping classes
+  (s2, 420 runs): before, `pretension` with 0.004 s 52 ran, 0.01 s 47,
+  0.001 s 21, at rest 53, `slack` 0.01 52; undamped 60 and 60. After,
+  every one of the 420 runs to its end.
+- 216 counterweights of the stranger's geometry (b1): before 146 ran,
+  70 stopped (every one damped: 19 of 72 at 0.004 s, 51 of 72 at 1e-5
+  s); after all 216 run.
+- Two weights thrown apart (a9, 64): with the far end fixed 32 of 32 ran
+  before and after; the free pair 16 ran and 16 stopped before, 16 run
+  and 16 run out after (the thrown weight drawn up past its via, its
+  undamped twins too).
+- The smaller sweeps: a2 16 stops to 0, a3 7 to 0, a7 (a drum winding a
+  slack cord over a via onto a block) 2 to 0, a10 4 to 0; a4's four
+  re-catches over a wrap (M1 lifted by a load) now end with
+  `route_run_out` at 0.46-0.48 s, damped and undamped, the lifted weight
+  carried up past the post (one damped one stopped "does not converge"
+  before, the undamped ran on).
+
+No run of any sweep ends with "the step does not converge" now, nor
+takes a step at the halving's floor. Against each damped run's undamped
+twin, both run again at 2000 frames a second (`judge2.py`, 749 pairs that
+both ran): the energy balance is under the twin's in 728, over in 21 (b1
+15, a5 5, s2 1; at most 1.69 times, 0.189 J against 0.112 J), where the
+two runs part after the first catch; the run's tension peak is under the
+twin's in 694, over in 55: 18 hangs end to end (a6) whose damping
+ratios are 0.64 to 10, and 21 counterweights at 0.01 s, where a
+Kelvin-Voigt cord's pull as it comes taut, c v0, is above the undamped
+peak (2 zeta > 1: the law's own, by up to 6.4 times on the hangs); the
+other 16 (b1 7, a5 4, s2 4 at 0.004 s, a7 1 at 1e-9 N) by at most 14 %.
+The hangs against the Kelvin-Voigt solution itself (`kv/kv.log`, the 60
+hangs at 10000 frames a second, first-catch peaks): under a damping
+ratio of 0.1 both laws are the ODE's to 2.2 % alike (the step's own
+error on a stiff, lightly damped cord); from 0.1 to 0.5 the new to 0.84
+% (the old 2.1 %), 0.5 to 0.8 the new 0.68 % (the old 0.62 %), 0.8 to
+1.5 5.2 % (6.3 %); over 1.5 the default step under-resolves the catch
+(m / c under h) and both come out low, the new more (at ratio 10, 349 N
+against the ODE's 1262 N; the old law 830 N). The 428
+damped runs that ran before and after (`judge3.py`) end in the same
+state, the last frame's tensions to 1.8e-6 N and positions to 2e-9 m; their
+peaks agree to 1.5 % but for the heavily damped hangs (up to 26 %).
+
+**Golden bytes moved** (rule 1). 11 of the 232 files: `T1/faults`'
+`tendon.npz` and `trajectory.npz` (the fold cord's end moved: its
+length, rest, s, theta and the trajectory's x; no tension, no event and
+no other cord moved), and `T1/work`, `step_work_x0.5`, `step_work_x2`'s
+`summary.md`, `tendon.npz` and `trajectory.npz`: their node slides at
+its drag between two stretched segments carrying nothing, so tension by
+at most 7.25e-9 N (under `NEWTON_TOL`), s and rest 8.93e-14 m, energy
+3.11e-12 J, drive 4.35e-11 N m, and Newton 9425 to 9379, 18082 to 18013,
+5057 to 5052 iterations; q, v, stop forces, frame times unchanged. T2
+and L5 did not move: the damping's rate change alone moves no golden
+run. The reference set's outputs made again by the binary at b656ce81
+(`regen_reference.py`, S.1's with the faults scene's manifest entry and
+its scene-oracle row, which Python's own `Scene.load` + save makes again
+from the new scene, reproducing the old row from the old scene first);
+the smoke copies and the npz variants (`make.py`, NumPy 2.4.6) follow.
+`every_v_response`: the V runs are not re-run, and V/runs/faults is the
+freeze's copy; the 150 hold. The old digests (binary 757e0bf6efb2):
+
+```
+T1/faults/tendon.npz f655398e90c9c3aa9a09234480189f4ab21c1563fa2bbe9e59f70d06c62e2225
+T1/faults/trajectory.npz 9d6b1ee78ccfca738f8bb801c715c1cb8ea02d7fa0d3bf4c932e7b4c38b2c110
+T1/step_work_x0.5/summary.md 6acf130b03c97f406ab96f18f131c3abca79ca800fe795abf0e2cf8a41101143
+T1/step_work_x0.5/tendon.npz ef645cdb7b9d5f170fb30a014afc592a7c296c7c5483fc054d20b10c2a553fc7
+T1/step_work_x0.5/trajectory.npz 7839e52428fd50cd7d071c419bc5f0639bf2d4d1ff3cd056921d66f67662bd92
+T1/step_work_x2/summary.md 2010f87bebcbd386a76d027da67076c65b9af3e4812e86cae3aa1a15a53c7b70
+T1/step_work_x2/tendon.npz f81de662799bc259ba3fdcf0a38e5bae8d53b4e6e0f58b9dfdc8afca2b82ea6e
+T1/step_work_x2/trajectory.npz d7589d423432d5e4fa62e2faf65eb9a516b827e637b3e70c7ba04aeccb1d003c
+T1/work/summary.md 38034b2c2dc8f36a5ec9dcd3f95f6401512667de5be7592f33c92d6d6fb423c6
+T1/work/tendon.npz 85eb425cccff54aa5c8f58368c2b52f3a2262c82161daac10a1666b273fbf0ac
+T1/work/trajectory.npz 0e9774e0a58fd6c30ca1dd5d019b4840d5f9bd8a6fbf5d6e0e326b810949c27a
+```
+
+**The physics re-proved.** The calibrations (15, two of them new),
+level 5 (42, against mk2's freeze within the Python ladder's
+tolerances) and level T (30) green with the corrections below. New:
+`a_weight_dropped_on_a_damped_cord_over_a_via_is_caught` (0.2 kg on 0.3
+m of EA 2000 N over a frictionless via, laid 0.2 mm slack, damping for a
+ratio of 0.2, at a step of 1e-5 s: the undamped peak 4.9673 N against
+the energy argument's 4.9750; the damped 3.8423 N against the
+Kelvin-Voigt ODE's 3.8465, under the undamped; the ringing's damping
+ratio 0.2009; settled at m g to 6e-5 N; before S.2 it stopped at the
+catch) and `a_residual_at_float64s_floor_is_accepted_at_the_halvings_floor`;
+and in `docs_model.rs` `a_damped_cord_relaxing_over_a_node_runs` (a 2 kg
+car seated on its buffer, its cord unloading over the sheave: 15000
+steps, none halved, the car carried by cord and buffer to 1e-6 N; with
+the old hold it stopped at t = 1.12304 s).
+`hang_static_stretch`, 1-hang's overshoot, the counterweight's claims and
+the trial's numbers unchanged.
+
+**Calibrations moved or corrected.**
+
+- `motor_noback_duty_cap_drag_thrust_as_python` moved with the law: its
+  cord goes slack while the no-back holds and comes taut again, so its
+  answer is the new law's, q 0.7831003890280099 (was
+  0.7830418242328825; +1: 2.489960750959804, was 2.489951886933206;
+  Newton 13907 for -1, was 13903). The Python engine with the same two
+  changes (`cal/motor/py_new/`, a scratch copy; the knot at 0.2099999999
+  s as S.1 held it) gives 0.7831003894525314, Newton 5457 and 13907 (+1:
+  2.4899607518738986, 6094): these to 4.2e-10 and 9e-13. Not rule 5: the
+  physics moved, on purpose, and the reference engine moved with it.
+- Rule 5 (b656ce81): `the_counterweight_pushed_at_0_7_s_runs_to_its_end`
+  and `the_counterweight_900_m_out_runs_to_its_end` held `at_floor >= 1`;
+  the floor they met was the damped catch's, and now neither halves a
+  step (27000 steps each; it was 17 halvings and one at the floor; no
+  push time from 0.69 to 0.76 s meets it, at 0 m or at 900 m,
+  `cal/floorprobe`). They hold their runs' ends, the analytic stop forces
+  and tensions, with no step halved. The floor's acceptance is held by
+  the new test: the counterweight's first frame at a step of 1 ms and
+  `newton_tol` 1e-14 N, every step halved to the floor (1280 parts) and
+  accepted there; with the acceptance taken out (a probe build) it stops
+  at the first part.
+
+**Docs.** `model.md` "Cords" (the tension law's rate; the catch's rule in
+place of the counts: what runs, the Kelvin-Voigt peak and its ringing,
+the heavy-damping caveat, what S.2 changed), "Friction at a node" (when a
+node holds), "The step", the wrap's graze, "A segment that runs out" and
+the events (faults 1-3), the numbers table (three keys); `limits.md`,
+`limits_keys.txt` and `cli.md` regenerated; `building-scenes.md` step 1,
+step 2's slack paragraph (the damped slack variant settles to the base's
+numbers: 0.6910 m/s^2, 3.6476 N), step 3's 8 s run (runs 8 s, the tail
+at rest in the crook of the post by 1 s: its segment 0.0111 m, the load
+1.962 N), the counterweight recipe and the sketch's cord question;
+`docs/examples/2-incline` and `3-capstan` claims.json; `outputs.md`'s
+run-out row.
+
+**Found by the gate.** Nothing: every step rc 0 the first time, no wall-clock failure, nothing re-run. Before it, the full tier (`--no-fail-fast`, after the
+catch's fix and before the regeneration) found what the regeneration and
+the corrections above answer: the examples' variants that now run
+(`docs_examples.rs`), the F1 test, the golden digests, the reference
+set's manifest, the smoke copies' bits and tolerances and the scene
+oracle (the faults scene and the work runs), the motor calibration and
+the two floor calibrations; the docs' number test held formulas and two
+prose numbers to their keys (two phrases added to `UNKEYED`, the
+numbers written as words); clippy's `needless_range_loop`, an unused
+binding and `many_single_char_names` twice, fixed before the commits.
+One slip of mine: after fault 2's commit `docs_model.rs` was not run
+(cargo stopped at `docs.rs`' failure first), so 5d4342ec carries the F1
+test's thrown free pair still expecting "does not converge"; 9ec20191
+corrects it.
+
+**Tests changed.** None loosened. Turned into their opposites:
+`a_damped_cord_coming_taut_one_segment_first_stops_the_run` is
+`a_damped_cord_coming_taut_one_segment_first_runs` (the same scenes: the
+one-first catch runs at both steps, none halved, settled on m g; the
+thrown free pair runs out, fault 2). Moved: the motor calibration's
+expectations (above). Corrected under rule 5: the two floor calibrations
+(above). New: the calibrations and the node test above, the docs_model tests of the
+faults (`a_damped_tail_drawn_onto_its_wrap_runs_out_by_its_span`,
+`an_end_passing_its_node_beside_it_runs_out`,
+`a_leftover_under_a_share_of_the_step_is_the_last_steps`) and
+`steps_to_counts_a_frames_steps`' three cases.
+
+**Measured.** Gate (`out/next/S.2/gate.sh`, `gate_b.sh`, S.1's with
+`out=` here; logs and `steps*.csv` beside them) after `tools/build-app.sh`
+and the release binary, both at 1c5b53bd. Part A 1,829 s, load 4-16:
+fmt, both clippy runs and doc rc 0; `cargo test --all --features
+reference` rc 0 in 437 s, 376 passed, `the_golden_runs_are_the_golden_digests`
+(the new digests), `the_reference_set_is_the_manifests` and
+`every_v_response` ok; budgets rc 0 in 93 s (2 passed, no run past its 5
+%); vitest 408 passed; e2e 179 passed in 21.5 min. Part B 85 s, every
+step rc 0: involve-examples built, 111 passed and 1 skipped; the VS Code
+unit tests, `.vsix`, install and the four webview e2e. `S.2,1829,1c5b53bd`
+in `tests/runtimes.csv`. The golden digests' `binary_commit` reads
+b656ce81f1dc, the clean commit holding every solver change of the rung.
+The trial's three mechanisms (`D.5/trial2/
+work/*/`, re-run with this binary, `trial/rerun.py`): 22 of 22 numbers
+as the stranger reported them, to the tolerances its report held; the
+capstan's and the arm's runs byte for byte S.1's, the counterweight's
+moved within them (58636 to 58701 Newton iterations; its tension spread
+over the last half second 4.96e-7 N). involve-examples (part B): 111
+passed and 1 skipped, no claim moved.
+
+**Open.**
+- The heavily damped catch (m / c under the step, damping ratio over
+  about 1.5) is under-resolved at the default step, its peak below the
+  Kelvin-Voigt law's, more so than before S.2 (whose rate kept the slack
+  part); a shorter step resolves it. Documented in "Cords".
+- `solver.run_out_pass` (0.05) is a choice: an end passing its node
+  closer than a twentieth of the span it came from is a run-out, farther
+  off it swings round. Of the 80 pairs, 17 (damped or not) end so; S.1
+  ran them on.
+- The floor acceptance and its positions' reach (rung M.4b) are no
+  longer met by any scene of the calibrations or the sweeps of
+  themselves; the floor is held by a scene at a `newton_tol` under float64,
+  and the positions' reach by no integration test (a probe build
+  without it accepts that scene at 900 m too).
+- The Python engine keeps the old law; level 5 and level T, which compare
+  with its freeze, did not meet the change.
+- CHANGELOG has no entry for v1.4 yet (S.4's).
