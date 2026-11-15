@@ -502,7 +502,26 @@ mid-relaxation and at the same place once it is done, the tensions at
 the drag's size either way).
 
 With mu zero the two tensions are equal (an ideal pulley). The
-dissipated work is booked as the energy record's `node`.
+dissipated work is booked as the energy record's `node`: for each slide,
+an elastic cord's friction loss, the tension's work at the cord's speed
+less the strain energy carried through, `T (1 + e / 2)` across the node
+times the cord slid (T the tension, e the strain); never less than the
+tension difference times the cord slid, the drag's work
+`solver.node_drag` (1e-7) x the slide squared over the step included.
+So `node` is never negative where the law holds. Everything else a
+slide moves out of the cords' accounts is a damped cord's: the stored
+energy its dampers hold, carried over the node between two segments of
+different strain, booked under `damp`. Where a segment carries less than
+its elastic part (relaxing faster than its damping lets it pull: no
+tension while `EA` x e is over zero) that is all of it, and as often
+given as taken. Before 1.3.1 `node` booked it, and read negative: -2.7e-6
+J on a counterweight caught over a frictionless sheave, where the drag's
+own work was 2.9e-9 J. A term negative within the step's resolution
+(`newton_tol` times the slide: its sign is the solve's roundoff) is left
+to the balance. A loss negative past it is booked as it is: the cord
+slid against its tension difference, which a wrap does once it has come
+off (its angle negative, e^(mu theta) under one; `route_unwrap`,
+"Nodes").
 
 The capstan formula a maker writes for a slipping cord, a load M
 falling against a tail m at a = g (M - m e) / (M + m e) with e = e^(mu
@@ -1116,7 +1135,9 @@ tier), `faults_events_and_summary_equal_the_reference` (full tier),
 
 `tendon.npz`'s `energy` holds, at each frame, in joules: `in` (work done
 on the mechanism by the drives, gravity and the loads), `node` (lost to
-friction at vias and wraps), `damp` (lost in the cords' damping),
+friction at vias and wraps, the slides' drag included), `damp` (lost
+in the cords' damping, with the stored energy a damped cord carries over
+its nodes: "Friction at a node"),
 `slide` (lost to joint friction), `kinetic` (the bodies'; cords have no
 mass), `elastic` (in the stretched cords, the cord wound on drums
 included), `start` (kinetic plus elastic at the start) and `balance`,

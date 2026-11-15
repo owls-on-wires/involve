@@ -16,7 +16,12 @@
 //! the solves spent locating it and the bracket's width), and each of the
 //! locate's solves before it (`solver.locate`, rung P.2: the first part's
 //! length and the strain at its end, both as shares of the step, and the
-//! bracket after it).
+//! bracket after it), a crossing located within `SPLIT_LEAST` of an end and
+//! taken whole (`solver.unsplit`), and at a run's end, where any node slid,
+//! the nodes' energy terms (`solver.node_terms`, rung P.2: `node`, the drag's
+//! work in it, the stored energy damped cords carried over their nodes
+//! booked as `damp`, losses against the tension difference, terms left to
+//! the balance; `involve_tendon::NodeTerms`).
 
 use std::fmt::Write as _;
 use std::io::Write as _;

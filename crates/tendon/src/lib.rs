@@ -65,7 +65,7 @@ pub mod traj;
 
 pub use model::Model;
 pub use run::{Prepared, Run, Stopped, frame_count, prepare, run, run_with};
-pub use solver::{Counters, ENERGY_KEYS, Solver, TState, steps_to};
+pub use solver::{Counters, ENERGY_KEYS, NodeTerms, Solver, TState, steps_to};
 pub use traj::TrajFrame;
 
 /// Why the tendon mode stopped or refused.

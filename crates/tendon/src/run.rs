@@ -237,6 +237,26 @@ impl Prepared {
                 break;
             }
         }
+        // the nodes' slides' energy terms (rung P.2), where any node slid
+        let nt = solver.node_terms;
+        let slid = nt.drag != 0.0 || nt.carried != 0.0 || nt.against != 0.0 || nt.unresolved != 0.0;
+        if slid && crate::telemetry::on() {
+            use crate::telemetry::{Val, event};
+            let e = solver.energy();
+            event(
+                "solver.node_terms",
+                "count",
+                &[
+                    ("node", Val::Num(e[1])),
+                    ("drag", Val::Num(nt.drag)),
+                    ("carried", Val::Num(nt.carried)),
+                    ("against", Val::Num(nt.against)),
+                    ("unresolved", Val::Num(nt.unresolved)),
+                    ("damp", Val::Num(e[2])),
+                    ("balance", Val::Num(e[7])),
+                ],
+            );
+        }
         Run {
             solver,
             frames,

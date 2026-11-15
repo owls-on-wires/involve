@@ -192,6 +192,33 @@ struct Crossing {
     rate: f64,
 }
 
+/// The nodes' slides' energy terms besides `e_node` (rung P.2, GOAL.md v1.5
+/// item 2; [`Solver::commit`]), each a running sum in joules: the stored
+/// energy damped cords carried over their nodes (booked as damping), the
+/// drag's work (inside `e_node`), a slide against its tension difference
+/// past the solve's resolution (inside `e_node`), and the terms negative
+/// within it (left to the balance).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NodeTerms {
+    /// Damped cords: the slide's term less the node's loss, booked as damping.
+    pub carried: f64,
+    /// The node drag's work, `NODE_DRAG ds^2 / h` (inside `e_node`).
+    pub drag: f64,
+    /// Losses negative past the solve's resolution (in `e_node`).
+    pub against: f64,
+    /// Terms negative within it (left to the balance).
+    pub unresolved: f64,
+}
+
+impl NodeTerms {
+    fn add(&mut self, o: &NodeTerms) {
+        self.carried += o.carried;
+        self.drag += o.drag;
+        self.against += o.against;
+        self.unresolved += o.unresolved;
+    }
+}
+
 /// The tendon arrays of one instant (`TendonSolver.tstate`), flat in
 /// tendon.npz's order.
 #[derive(Clone, Debug)]
@@ -290,6 +317,9 @@ pub struct Solver {
     pub e_damp: f64,
     /// Dissipated at the slides (J).
     pub e_slide: f64,
+    /// What the nodes' slides moved out of the cords' books besides `e_node`
+    /// (rung P.2: telemetry's `solver.node_terms` at the run's end).
+    pub node_terms: NodeTerms,
     /// Kinetic plus elastic energy at the start (J).
     pub e0: f64,
     /// The prescribed coordinates' drive forces at the last step (None
@@ -536,6 +566,69 @@ impl Bracket {
     }
 }
 
+/// One node's slide's share of the energy accounts (rung P.2, GOAL.md v1.5
+/// item 2; [`Solver::commit`]): what it adds to `e_node` and to `e_damp`,
+/// and its [`NodeTerms`], for node `k` of cable `c` sliding `ds` in a step
+/// of `h`, its segments `sg`, the solve's tolerance `tol`.
+///
+/// What the slide moves out of the cords' books is the force conjugate to
+/// the rest length (`n`: the elastic part's `Pel (1 + eps / 2)`, the
+/// damping's `D (1 + eps)`) across the node times the cord slid (rung
+/// T.1).  Of it, the node books the friction loss: for an undamped cord all
+/// of it, the tension's work at the cord's speed less the strain energy
+/// carried through, nonnegative under the law; for a damped one the same
+/// with the tension in place of the elastic force, `P (1 + eps / 2)` across
+/// the node, and at least the law's own, the tension difference times the
+/// slide (the drag's work `NODE_DRAG ds^2 / h` in it).  A damped cord's
+/// rest, `D eps / 2` across the node, is the stored energy the dampers hold
+/// carried over the node between two segments of different strain: the
+/// damping's (rung T.1's rule), and where a segment carries less than its
+/// elastic part (relaxing faster than its damping lets it pull, P = 0 while
+/// `EA eps` is over zero) all of it, as often given as taken.  P.1 booked it
+/// all as `e_node`, which read -2.7e-6 J on a counterweight caught over a
+/// frictionless sheave where the drag's work was 2.9e-9 J (trial 3's
+/// finding 2; P.2's record).
+///
+/// A term negative within the node row's resolution (its residual `tol`
+/// times the slide) has the sign of the solve's roundoff and is left to the
+/// balance.  A loss negative past it is booked as it is: the cord slid
+/// against its tension difference, as a wrap does once it has come off (its
+/// angle negative, the law's `e^(mu theta)` under one).
+fn node_slide(c: &Cable, sg: &Seg, k: usize, ds: f64, h: f64, tol: f64) -> (f64, f64, NodeTerms) {
+    let mut terms = NodeTerms {
+        drag: NODE_DRAG / h * ds * ds,
+        ..NodeTerms::default()
+    };
+    let moved = (sg.n[k - 1] - sg.n[k]) * ds;
+    let law = (sg.p[k - 1] - sg.p[k]) * ds;
+    let loss = if c.beta > 0.0 {
+        let tension_form =
+            (sg.p[k - 1] * (1.0 + sg.eps[k - 1] / 2.0) - sg.p[k] * (1.0 + sg.eps[k] / 2.0)) * ds;
+        law.max(tension_form)
+    } else {
+        moved
+    };
+    let resolved = |x: f64| x >= 0.0 || -x > tol * ds.abs();
+    let mut node = 0.0;
+    if resolved(loss) {
+        node = loss;
+        if loss < 0.0 {
+            terms.against = loss;
+        }
+    } else {
+        terms.unresolved += loss;
+    }
+    let carried = moved - loss;
+    let mut damp = 0.0;
+    if c.beta > 0.0 && resolved(carried) {
+        damp = carried;
+        terms.carried = carried;
+    } else {
+        terms.unresolved += carried;
+    }
+    (node, damp, terms)
+}
+
 /// The largest |r| (NaN where any is NaN): Newton's convergence measure.
 fn max_abs(r: &[f64]) -> f64 {
     r.iter().fold(0.0f64, |m, v| {
@@ -588,6 +681,7 @@ impl Solver {
             h_last: 0.0,
             e_in: 0.0,
             e_node: 0.0,
+            node_terms: NodeTerms::default(),
             e_damp: 0.0,
             e_slide: 0.0,
             e0: 0.0,
@@ -2105,8 +2199,11 @@ impl Solver {
             let sg = &ev.segs[ci];
             for k in 1..c.k {
                 let i = c.sidx[k - 1];
-                let fk = sg.n[k - 1] - sg.n[k];
-                self.e_node += fk * (ev.s1[i] - self.s[i]);
+                let ds = ev.s1[i] - self.s[i];
+                let (node, damp, terms) = node_slide(c, sg, k, ds, h, self.model.newton_tol);
+                self.e_node += node;
+                self.e_damp += damp;
+                self.node_terms.add(&terms);
             }
             let terms: Vec<f64> = (0..c.k)
                 .map(|j| sg.d[j] * sg.l0[j] * (sg.eps[j] - self.eps_prev[ci][j]))

@@ -528,7 +528,11 @@ const ENVIRONMENT: [(&str, &str, &str); 17] = [
          (`solver.split`: the step's start and length, the cable and segment, the instant \
          located, the strain there, the solves spent, the bracket's width), each crossing \
          located within `solver.split_least` of an end and taken whole (`solver.unsplit`), and \
-         each of the locate's solves (`solver.locate`); the file is made before the run's first \
+         each of the locate's solves (`solver.locate`), and at the run's end, where any node \
+         slid, the nodes' energy terms (`solver.node_terms`: `node`, the drag's work in it, the \
+         stored energy damped cords carried over their nodes, booked under `damp`, losses \
+         against the tension difference, terms left to the balance); the file is made before \
+         the run's first \
          step, so it is there and empty when the run has no events; a file that cannot be made \
          or written is said once on stderr (`involve: INVOLVE_TELEMETRY: PATH cannot be opened \
          (...)`, or `written`) and the run goes on without it, exit status unchanged; unset, \

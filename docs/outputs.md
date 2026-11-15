@@ -68,7 +68,7 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 | `wound` | F x drums | the length wound on each drum (m); `meta.drums` |
 | `stop_gap`, `stop_force` | F x stops | each stop's gap (m) and contact force (N); `meta.stops` |
 | `friction` | F x rows | each joint friction row's force (N, N m); `meta.friction` (`body\|parent`) |
-| `energy` | F x 8 | the energy record (J), `meta.energy` names its columns: `in` (work done by the drives, gravity and the loads), `node` (dissipated by friction at vias and wraps), `damp` (in the cords' damping), `slide` (at the slides), `kinetic`, `elastic`, `start` (kinetic plus elastic at t = 0), and `balance` = in - (kinetic + elastic - start) - dissipated, which a good step keeps near 0 |
+| `energy` | F x 8 | the energy record (J), `meta.energy` names its columns: `in` (work done by the drives, gravity and the loads), `node` (dissipated by friction at vias and wraps, the slide's drag included; never negative but where a wrap has come off), `damp` (in the cords' damping, with the stored energy a damped cord carries over its nodes), `slide` (at the slides), `kinetic`, `elastic`, `start` (kinetic plus elastic at t = 0), and `balance` = in - (kinetic + elastic - start) - dissipated, which a good step keeps near 0 |
 
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
 `scene`.
