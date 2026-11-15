@@ -196,6 +196,28 @@ const fn halving_floor() -> f64 {
     f
 }
 
+/// Newton tolerances (`newton_tol / EA`, a strain): a step is split for a
+/// segment coming taut only where its strain at the unsplit step's end
+/// exceeds this many times `newton_tol` over its cord's `EA` (rung P.2,
+/// P.1's verifier's fault 2; Involve's own).  Why that strain: it is the one
+/// a solve resolves no finer than.  A node's row is in newtons, its residual
+/// `ds / gam` with `gam = L0 / EA` (the shorter segment's), so Newton,
+/// stopping at `newton_tol`, leaves the cord's slide over the node, and with
+/// it a segment's route length less its cord, uncertain by `gam newton_tol`
+/// = `L0 newton_tol / EA`: a strain of `newton_tol / EA`, whatever the
+/// segment's length.  A segment that reaches its rest length and stays
+/// there while cord runs over a node (the stress cords of S.2's verifier,
+/// `ps_0.003` of its sweeps) ends the step a few of those over zero or
+/// under it, a crossing of the solve's own resolution that places nothing:
+/// P.1 split there 231 of 525 times on the stress cords at 1e-5 s (230 of
+/// them with the unsplit end's strain under `newton_tol / EA`, the largest
+/// 4.6e-11 at an `EA` of twenty thousand newtons, 92 times it), spending
+/// up to `SPLIT_ITERS` solves each and 13 of the 24 failed locates; every
+/// crossing that pulled had a strain at least 1.6e3 times it.  1 takes
+/// exactly the resolution: the threshold moves with the scene's
+/// `newton_tol` and each cord's stiffness, not a bare strain.
+pub const SPLIT_STRAIN: f64 = 1.0;
+
 /// Splits: the most times one step is split for one segment coming taut
 /// (rung P.1, GOAL.md v1.5 item 1; Involve's own).  A step in which several
 /// damped segments come taut is split at the earliest, and its remainder

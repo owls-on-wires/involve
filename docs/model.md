@@ -786,7 +786,8 @@ every equation balances there, by Newton's method.
   float64's floor".
 - A step in which a segment of a damped cord comes taut from slack (its
   length below its rest length at the step's start and above it at the
-  end) is split at that instant: its first part ends where the
+  end by more than a solve resolves, a strain of `solver.split_strain`
+  (1) times `newton_tol` over the cord's `EA`) is split at that instant: its first part ends where the
   segment's length reaches its rest length, and the rest of the step is
   taken from there, so the damper pulls `EA` x `damping` x e' from the
   first step after the contact, where the law jumps (see "Cords"). The
@@ -808,7 +809,11 @@ every equation balances there, by Newton's method.
   but the clock does not count it: the two parts are one step of the
   count, the frame's time unchanged. An undamped cord's tension is zero
   where it comes taut and grows with its stretch, so its step is not
-  split. summary.md says "N steps split at the instant a damped segment
+  split; nor is a segment that reaches its rest length and stays there
+  while cord runs over a node, which ends its step a solve's resolution
+  either side of it (a node's row resolves its slide to `newton_tol` x
+  L0 / `EA`, a strain of `newton_tol` / `EA`), a crossing that places
+  nothing. summary.md says "N steps split at the instant a damped segment
   came taut (each counted once above)", and the run's line on stdout
   adds "N split".
 - When the Jacobian is singular (a pivot under `solver.singular_pivot`
@@ -1196,6 +1201,7 @@ fails when a value is not the binary's.
 | `solver.run_out_pass` | 0.05 |  | a span turned round under this share of its longest: run out |
 | `solver.step_absorb` | 0.01 |  | a leftover under this share of the step joins the last step |
 | `solver.split_least` | 0.00390625 |  | a split's shortest part, a share of the step |
+| `solver.split_strain` | 1 | newton_tol / EA | a crossing's least strain at the unsplit end, for a split |
 | `solver.splits_per_segment` | 1 |  | a step's splits for one segment, most |
 | `solver.split_iters` | 8 |  | the solves spent locating a split's instant, most |
 | `solver.split_tol` | 1e-6 |  | a split's instant located within this share of the step |

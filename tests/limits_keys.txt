@@ -233,3 +233,4 @@ solver.split_least
 solver.splits_per_segment
 solver.split_iters
 solver.split_tol
+solver.split_strain

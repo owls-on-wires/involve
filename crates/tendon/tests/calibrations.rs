@@ -1300,3 +1300,29 @@ fn a_heavily_damped_catch_is_split_at_its_contact() {
         peak / kv
     );
 }
+
+/// Rung P.2 (P.1's verifier's fault 2): a crossing at the solve's own resolution is not split.
+/// `ps_0.003` of S.2's sweeps (`out/next/S.2/sweeps/src/a2.py`): two 0.2 kg weights on one damped
+/// cord (EA 2000 N, damping 0.004 s, 3 mm slack) over a frictionless via.  At 0.0156 s M1's segment
+/// reaches its rest length and stays there while cord runs over the via, the unsplit end's strain
+/// 1.8e-13, under `newton_tol / EA` (5e-12, `SPLIT_STRAIN`): P.1 split there, its locate spent
+/// eight solves and the first part failed and was halved.  The other segment's catch at 0.0174 s
+/// (strain 3.7e-5 at the unsplit end) is split: one split, no halving.
+#[test]
+fn a_crossing_at_the_solves_resolution_is_not_split() {
+    const PS: &str = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.0]],
+     "bodies": [{"name": "Post", "kind": "fixed", "material": "post"},
+                {"name": "M1", "kind": "slide", "position": [-0.01, 0, -0.1], "mass": 0.2, "axis": [0, 0, -1]},
+                {"name": "M2", "kind": "slide", "position": [0.01, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]}],
+     "scenario": {"duration": 0.3, "output_rate": 100}, "solver": {"mode": "tendon"},
+     "tendons": {"cables": [{"name": "rope", "EA": 2000, "diameter": 0.0005, "material": "cord",
+       "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]},
+                 {"type": "via", "body": "Post", "point": [0, 0, 0.1]},
+                 {"type": "end", "body": "M2", "point": [0, 0, 0]}],
+       "damping": 0.004, "slack": 0.003}]}}"#;
+    let sc = Scene::parse(PS, None).unwrap();
+    let r = run(&sc, None, None).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
+    let c = r.solver.counters;
+    assert_eq!((c.splits, c.halvings), (1, 0), "{c:?}");
+}

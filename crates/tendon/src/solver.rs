@@ -61,7 +61,7 @@
 use involve_geom::chain::Joints;
 use involve_geom::consts::{
     FLOOR_ULPS, GAP_HOLD, HALVINGS, NODE_DRAG, RUN_OUT_PASS, RUN_OUT_STEPS, SPLIT_ITERS,
-    SPLIT_LEAST, SPLIT_TOL, SPLITS_PER_SEGMENT, STEP_ABSORB,
+    SPLIT_LEAST, SPLIT_STRAIN, SPLIT_TOL, SPLITS_PER_SEGMENT, STEP_ABSORB,
 };
 use involve_geom::num::{V3, add, dot, matmul, matvec, norm, pairwise_sum, scale, sub, transpose};
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
@@ -1817,7 +1817,8 @@ impl Solver {
 
     /// The earliest crossing in a solved step of h (rung P.1): a segment of a
     /// damped cord (`damping > 0`) slack at the step's start (its strain
-    /// `eps_prev <= 0`) and taut at its end (`eps > 0`), not yet split for
+    /// `eps_prev < 0`) and taut at its end by more than the solve resolves
+    /// (`eps > SPLIT_STRAIN newton_tol / EA`, rung P.2), not yet split for
     /// `SPLITS_PER_SEGMENT` times in this step (`done`), whose instant lies
     /// at least `SPLIT_LEAST` of the scene's step from both ends of the step.
     /// The instant, first estimated: linear in the gap along its rate at the
@@ -1848,8 +1849,12 @@ impl Solver {
             if c.beta <= 0.0 {
                 continue;
             }
+            // a crossing the solve resolves: the unsplit end's strain over newton_tol / EA (rung
+            // P.2, SPLIT_STRAIN); a segment exactly at its rest length at the step's start starts at
+            // the contact, and the step is already the remainder
+            let resolved = SPLIT_STRAIN * self.model.newton_tol / c.ea;
             for (j, (&e0, &e1)) in self.eps_prev[ci].iter().zip(&ev.segs[ci].eps).enumerate() {
-                if !(e0 <= 0.0 && e1 > 0.0) {
+                if !(e0 < 0.0 && e1 > resolved) {
                     continue;
                 }
                 if done.iter().filter(|&&d| d == (ci, j)).count() >= SPLITS_PER_SEGMENT {

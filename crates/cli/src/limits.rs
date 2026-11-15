@@ -452,6 +452,13 @@ const SOLVER: &[Constant] = &[
         "crates/geom/src/consts.rs: SPLIT_LEAST",
     ),
     c(
+        "split_strain",
+        Value::Float(solver::SPLIT_STRAIN),
+        "newton_tol / EA",
+        "a step is split for a damped segment coming taut only where its strain at the unsplit step's end is over this many times newton_tol / EA, the strain a solve resolves (a crossing at that resolution places nothing)",
+        "crates/geom/src/consts.rs: SPLIT_STRAIN",
+    ),
+    c(
         "splits_per_segment",
         int(solver::SPLITS_PER_SEGMENT),
         "",
