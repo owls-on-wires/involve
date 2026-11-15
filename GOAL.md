@@ -121,7 +121,7 @@ rung, three attempts, ntfy to the owner, the gate v1.3's
 |---|---|---|
 | **S.1** | Item 2, the clock as a count of steps; item 3, the zero-length event | **Passed 2026-11-15** (the record's "S.1 built", the ruling after it, and "S.1 verified"), built 6bc58e3e: `steps_to` counts a frame's steps, every frame time `f / output_rate` to the bit (the verifier's 1e6-step probes at ten rates against an independent re-implementation, every step time identical); the three long runs whole, 0 halved; `route_run_out` on a true run-out with its viewer words and mark; 156 golden files regenerated under rule 1 (t by at most 4.4e-12 s; stick-slip's 0.0136 rad mid-run shown to be that case's sensitivity to a 1e-13 s shift), the physics proofs green; three checks corrected under rule 5, each accepted by the verifier (Python itself confirming the motor one); verified at fa96e4e5: pass with one moderate fault (a run-out at a failed step attributed by a length that includes a wrap's arc, so a damped tail at a wrap is missed) and four small, all to S.2's first item; gate 1,981 s at 6bc58e3e (the verifier's 1,870 s), 370 Rust tests, 408 vitest, 179 e2e |
 | **S.2** | Item 1, the damped catch | **Passed 2026-11-15** (the record's "S.2 built" and "S.2 verified"), built 1c5b53bd: the cause the damping rate's jump at zero strain where a node balances a taut segment against a slack one (no root; halving widens it), the fix the rate from the cord's own stretch `(e - max(e_prev, 0))/h` and a node held only where both tensions are zero with a segment geometrically slack; every sweep runs whole (64 + 16 run-outs of 80, 32 of 32 drops, 420 of 420 counterweights, 216, 32, 16 + 16; none at the floor), a catch calibration against Kelvin-Voigt (peak within 0.1 %, the ringing's ratio 0.2009 against 0.2), 11 golden files moved by at most 7e-9 N, `T1/faults`' scene changed under rule 4 (its events byte-identical), the two floor calibrations changed under rule 5; S.1's five faults closed first; verified at 05431e38 by the verifier's own two-unknown model of the catch and four node scenes, every sweep re-run to the count: pass with one moderate fault (a damped catch with node friction on a stiff cord at a 1e-5 step, 39 of 203 stress cords; to S.3 first) and three small; gate 1,829 s (the verifier's 1,792 s), 376 Rust tests, 408 vitest, 179 e2e |
-| **S.3** | Items 4, 5, 6 | Each refused by name or done, with its test and its page |
+| **S.3** | Items 4, 5, 6 | **Passed 2026-11-15** (the record's "S.3 built" and "S.3 verified"), built 86eaddc3: S.2's fine-step stop traced to the floor acceptance consulted only at the last halving (each halving coarsening a damped cord's resolution), a stalled step now accepted at the float floor at any depth where a taut cord has `beta >= h`, judged at its least-residual iterate, the hold rule's last trap closed (`fixed_span`); all 300 stress cords run at 1e-5; `check` refuses a mesh-derived mass with `run`'s words; a slide's friction naming a hinge refused by name; the motor current and stall monitors built to the Python reference's definitions with `motor_current` in the trajectory; the `ds` comment true; no golden byte moved; verified at 3f3aea12 (the acceptance forced on every step of every example at a 1e-13 tolerance, 25,759 accepted steps on the counterweight, every run within 1e-8 N of its converged twin; the monitors fed Rust's frames through the Python reference's own code, zero difference): pass with one moderate fault (`motor_current` from a no-back's hold, to S.4 first) and five small; gate 1,792 s (the verifier's 1,800 s), 380 Rust tests, 411 vitest, 179 e2e |
 | **S.4** | The closing check: the gate, the trial's three mechanisms rebuilt from the docs by a stranger, version 1.3.0, the tag, the release twice | As v1.3's D.5 and D.6 |
 
 ## Stop conditions
@@ -1150,3 +1150,53 @@ the stranger reported them, every run's arrays byte for byte S.2's.
   option (fault 2 above); not built.
 - `reference/V/runs/faults/scene.json` keeps its old fold end (fault 3).
 - CHANGELOG has no v1.4 entry yet (S.4's).
+
+### 2026-11-15 - S.3 verified: pass; one moderate fault and five small, to S.4 first
+
+The independent verifier (Opus; `out/next/S.3/verify-brief.md`, report
+`out/next/S.3/verify1/report.md`, a probe build with switches for each
+part of the fix beside it) ran the gate once on 3f3aea12 (part A
+1,800 s, part B 84 s, every step rc 0), argued the stalled-step
+acceptance from the reach's definition (an iterate within one double's
+reach of every row is what a true root rounded to doubles looks like;
+S.3 changes where the criterion is consulted and which iterate is
+judged, not the criterion) and tested it by forcing a stall on every
+step (`newton_tol` 1e-13) of every docs example, a wrap coming off and
+a stop engaging: thousands of steps accepted at their own size, each
+run within 1e-8 N of its converged twin (the counterweight 6e-4 N with
+two halved steps); derived why `beta >= h` is the threshold (halving
+multiplies the stiffness by at least 1.5 there, so it can only coarsen
+the resolution) and found no cliff just under it; confirmed that
+accepting everywhere moves L5's cycle and push; re-ran the 300 stress
+cords (the builder's counts exactly), S.2's twelve sweeps (every
+outcome identical) and the 96 run-outs; checked items 4 and 5's
+refusals through both commands with every body kind; fed Rust's frames
+through the Python reference's `_motors` (zero difference in current,
+the events matching in time, kind and value on seven scenes); re-ran
+the trial (22 of 22, byte-identical to S.2's). **Verdict: S.3 passes**;
+its rulings, adopted: the acceptance sound, the `fixed_span` cost on
+scene (b) acceptable, the rule-5 calibration change a correction of
+the test (with the acceptance off both scenes stop at t = 0). Faults:
+
+1. **Moderate.** `motor_current` reports a no-back's holding torque as
+   motor current: while the no-back holds at duty 0, `drive_force` is
+   the hold's reaction and the current line converts it (L5/cycle with
+   a current line: a false `motor_current` event at 2.41 s, 1.2 A from
+   0.186 N m with the motor off, above its own `torque_limit`). mk2 has
+   a no-back on its drum. **To S.4 first**: the current from the motor's
+   own torque, a test with a no-back, the Drives page corrected.
+2. Minor: the positions' reach is pinned by a unit test only; 7 of the
+   300 stress cords stop without it. **To S.4**: one as an integration
+   test.
+3. Minor: the node page's "a little faster than the damping relaxes it"
+   is the tolerance's 10 um a step, not the damping's rate. Docs.
+4. Minor: with `limit` equal to `i_stall` and no torque limit the
+   current chatters at rounding level (15 events; the Python reference
+   does the same); the docs' "never crosses a limit declared at that
+   value" holds for a torque limit only. Docs.
+5. Editorial: "NotPorted:" in a refusal now printed by `check` too; a
+   fixed body with a mesh and a density refused with words about
+   turning. Wordings.
+6. Editorial: "halving doubles the resolution" is a factor of
+   (1 + 2 beta/h)/(1 + beta/h), 1.5 at `beta = h`.
+
