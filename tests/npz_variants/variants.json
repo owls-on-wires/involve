@@ -1,6 +1,6 @@
 {
  "made_by": "tests/npz_variants/make.py",
- "numpy": "2.4.0",
+ "numpy": "2.4.6",
  "python": "3.11.14",
  "source": "tests/smoke/T1/faults/trajectory.npz",
  "variants": [

@@ -12,7 +12,9 @@ pickled member, and two the viewer must refuse by name (the meta pickled,
 what the viewer must answer (`same`: every answer as the original's; `422`:
 refused naming the file).
 
-`make.py` made them once, by hand, with NumPy 2.4.0 and Python 3.11.14:
+`make.py` made them once, by hand, with NumPy 2.4.0 and Python 3.11.14,
+and again at rung S.1 of GOAL.md v1.4 (NumPy 2.4.6), when the smoke run
+they are made from was regenerated with the counted clock:
 
     python3 -I tests/npz_variants/make.py
 
