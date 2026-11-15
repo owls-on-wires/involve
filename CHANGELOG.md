@@ -8,6 +8,224 @@ Each batch's plan and the record of its decisions were kept in a GOAL.md,
 in the repository until 2026-11-15 (in history, last at 2a13c2fe) and the
 owner's working file outside it since.
 
+## 1.3.1 - the patch after the solver batch (tag `involve-v1.3.1`, 2026-11-15)
+
+The batch "the patch after the solver batch" (GOAL.md v1.5, rungs
+P.1-P.3): seven things 1.3.0's record left standing, three behaviours of
+the solver, two facts about the reference set and the Python comparison,
+two editorial, and the faults the rungs' verifiers found. No scene field
+changed: a scene written for 1.3.0 runs under 1.3.1 and means the same.
+
+- **A damped cord's catch is split at the instant it comes taut** (rungs
+  P.1, P.2, P.3). A step in which a segment of a damped cord is slack at
+  its start and taut at its end ends where the segment reaches its rest
+  length, and the remainder runs from there, so the damper pulls `EA` x
+  `damping` x e' from the contact, where the Kelvin-Voigt law jumps; 1.3.0
+  ramped that pull in over the step. The clock does not count a split:
+  the two parts are one step, every frame's time still its number over
+  `output_rate` to the bit. On sixty weights hung end to end, at the
+  default step, the first catch's peak against the law's: at a damping
+  ratio of ten 0.68 (0.28 in 1.3.0); m / c a step or less 0.66 to 0.81
+  (0.28 to 0.44); four to fourteen steps 0.87 to 0.98 (0.71 to 0.91); a
+  ratio of 0.8 to 1.5 0.975 to 0.989 (0.948 to 0.978); under 0.8 as
+  before. Where m / c is a few steps or less the share also depends on
+  where in its step the cord comes taut (at a ratio of ten 0.33 for a
+  contact at the step's start to 0.99 at its end). The instant is
+  located by solving the first part again, on a bracket that ends on
+  the slack side within `solver.split_tol` (1e-6) of the step, in at
+  most `solver.split_iters` (8) solves; a crossing is split only where
+  the unsplit end's strain is over `solver.split_strain` (1) times
+  `newton_tol` / `EA`, the strain a solve resolves; no part is shorter
+  than `solver.split_least` (1/256 of the step, the halving's floor),
+  and a step splits at most `solver.splits_per_segment` (1) times a
+  segment. Rung P.3 made a strain within that resolution count as slack
+  in the locate and floored its back-off at one tolerance: a segment that
+  reaches its rest length and is held there (cord running over a node
+  from a slack neighbour) had left 217 crossings of 1,571 measured runs
+  unsplit for want of a slack point, now none. Undamped cords are not
+  split, so mk2 meets no split. Halvings are 1.3.0's: the 300 stiff,
+  damped stress cords at a step of 1e-5 s 11 runs and 50 halvings (P.1's
+  first form took them to 34 and 85). summary.md says "N steps split at
+  the instant a damped segment came taut" and the run line "N split",
+  both only when there are any.
+- **`INVOLVE_TELEMETRY`** (rungs P.1, P.2). Names a JSONL file the solver
+  appends to, one event a line: each split (`solver.split`), each of the
+  locate's solves (`solver.locate`), each crossing taken whole
+  (`solver.unsplit`), and at a run's end the nodes' energy terms
+  (`solver.node_terms`). A file that cannot be opened or written is said
+  once on stderr and the run goes on; unset, nothing is written and no
+  run's numbers change.
+- **A node's energy term is the friction loss, never negative** (rung
+  P.2). `node` booked everything a slide moves out of the cords'
+  accounts, the stored energy carried over the node included, and read
+  negative on 485 runs (-2.7e-6 J on trial 3's counterweight over a
+  frictionless sheave). It now books the energy flux across the node,
+  `P (1 + e/2)` times the slide (and at least the tension difference
+  times it, the drag's work inside), and a damped cord's carried stored
+  energy goes under `damp`; a term negative within the node row's
+  resolution is left to the balance. Negative on no run of 1,571; no
+  column added. On a frictionless sheave a damped cord's two segments
+  at one tension but different strains make the flux form the larger:
+  trial 3's counterweight books 1.245e-8 J, 4.3 times the drag's
+  2.869e-9 J. P.3 measured a quasi-static form, `P (1 + P / 2EA)`, that
+  books the drag alone there, but it moved the balance by up to 7.4e-10
+  J on 396 runs, which its decision rule refused; `model.md` says what
+  `node` books.
+- **The slide at zero tension stays at the drag's resolution** (rung P.2).
+  Between two stretched segments carrying nothing, cord runs over a node
+  at the drag's pull (7e-9 N on `T1/work`). Resolving it a hundred times
+  tighter stopped 22 golden runs and multiplied the S.2 sweeps' halvings
+  3,400 times; `T1/work`'s tensions and `node` did not move. Kept.
+- **`run_out_pass` stays 0.05 of the span's longest length** (rung P.2).
+  Measured on 1,295 runs with 192 run-outs: 0.05 of the rest length, of
+  the span at the step's start, and an absolute `newton_tol L0 / EA` each
+  fire on no whole run but miss 76 to 79 run-outs and find 6 or 7 later.
+  `involve limits` and `model.md` say what the share is of.
+- **A wrap that has come off carries the tension through** (rung P.3,
+  P.2's verifier). After `route_unwrap` the wrap's angle goes negative
+  and the capstan law ran with it, `e^(mu theta)` under one, so a sliding
+  node held the smaller tension on the side the cord came from and
+  friction fed energy in (21 of the 300 stress cords, up to 1.33e-2 J of
+  negative `against`). The law now reads a negative angle as zero: the
+  node carries the tension through, the drag alone. The event and the
+  `theta` output are as before; no golden run moved (no golden wrap with
+  friction comes off).
+- **The V faults scene made again** (rung P.2).
+  `reference/V/runs/faults/scene.json` had the fold cord's end driven
+  straight through its via, a run-out since 1.3.0; its end is moved 30
+  mm aside as `T1/faults`' was, its four outputs made by Involve, and its
+  19 viewer responses asked again of `involve serve` by
+  `tools/freeze_v_responses.py`: 3 bodies moved, the other 16 and the
+  index byte for byte. Old digests (sha256 prefix, size):
+  `V/api/faults.frames.0000.ivf` 640beab544ca2f91 23688,
+  `faults.run.json` 8b04f4f5536183d1 3872, `faults.summary.txt`
+  01698d532bc4a92a 976; `V/runs/faults/scene.json` 44e82badffb3a6ec
+  9366, `summary.md` 01698d532bc4a92a 976, `tendon.npz`
+  8de805336f170cde 8328, `trajectory.npz` f58039f714f70fb4 8802; the
+  scene oracle's `index.json` 2750dc47424033e5 and `scenes/0181.json`
+  44e82badffb3a6ec.
+- **Where Involve and the Python reference differ by design** (rung P.3).
+  1.3.0 named two places; there are three now. A damped segment coming
+  taut from slack: Python stops there, 1.3.0 runs it, and 1.3.1 also
+  splits the step at the contact, which Python has no notion of. A node
+  between two stretched segments carrying nothing: cord runs over it at
+  the drag's pull where Python held it, the slide kept at the drag's
+  resolution, and its energy booked as above where Python booked it all
+  as `node`. A wrap come off: its angle reads as zero where Python used
+  the negative angle. Level 5 (mk2, undamped, no wrap coming off) meets
+  none of them; the motor calibration meets the first, and its numbers
+  now come from a copy of the Python engine patched with Involve's own
+  changes, a second implementation of the same algorithm. Written in
+  `level_5.rs`'s header and `model.md`'s "Cords".
+- **The stick-slip sweeps' sensitivity** (rung P.3). 1.3.0's counted clock
+  shifted the `L5/sweep_mu*` runs' step ends by 1e-13 s and they moved
+  0.0136 rad mid-run against a linear response of 4.6e-3 rad, back within
+  1.4e-4 rad by the last frame: chaotic there. A golden move on those
+  runs is read as the mechanism's (`CONTRIBUTING.md`, `golden.rs`'s
+  header, `model.md`'s "The step").
+- **25.8 degrees** (rung P.3). A wrap's or drum's default `ref` is y where
+  the axis's x part is 0.9 or more; the scene format's page said within
+  26 degrees of x and the model page 25.8, each typed in. The share is
+  now one constant, `solver.ref_fallback_x` in `involve limits`, and the
+  pages print acos of it to one decimal: 25.8.
+- **The tests.** None loosened. New: `a_heavily_damped_catch_is_split_at_its_contact`
+  (836.38 N, 0.70 of the law's, the split model's to 1.4e-6),
+  `split_least_is_the_halvings_floor`,
+  `the_split_line_is_said_only_when_a_step_was_split`,
+  `strings_are_escaped`, `the_locate_lands_on_the_slack_side_within_its_tolerance`,
+  `a_crossing_at_the_solves_resolution_is_not_split`,
+  `the_splits_floor_is_judged_on_the_located_instant`,
+  `a_telemetry_file_that_cannot_be_written_is_said_and_the_run_goes_on`,
+  `a_wrap_come_off_carries_the_tension_through`,
+  `a_crossing_held_at_its_rest_length_is_located`,
+  `the_refs_fallback_angle_is_acos_of_its_share`. Changed: the motor
+  calibration's expectations moved with the split (its cord comes taut
+  again at 0.0305 s; q 0.7831003890 to 0.7831012812, Newton 5457 to
+  5470, the patched Python engine locating the same instant to the bit);
+  the heavy catch's bound from 0.5 % to the split model's own response
+  to a drift of the locate's tolerance (5.8e-6, 1.30 times `split_tol` h
+  over the remainder); the slack-side test reads slack as within the
+  solve's resolution; the docs tests' telemetry text and the scene
+  format page's angle.
+- **What moved.** Rung P.2 moved 54 of the 232 golden files and P.1 and
+  P.3 none: 38 runs' `tendon.npz`, the energy array alone (the 15 damped
+  T1 runs' `node` and `damp` together by up to 6.24e-6 J,
+  `T1/step_tackle_x0.5`; the 22 L5 runs and `T2/r4_stroke`, undamped,
+  `node` up and `balance` down by at most 2.18e-13 J, a term within the
+  row's resolution left to the balance), and 16 `summary.md` energy
+  lines. Every other array byte for byte. The reference set's T1, T2 and
+  L5 outputs were made again with them (and every `trajectory.npz`'s
+  meta stamp, 1.2.1 to 1.3.0), each with a bookkeeping line in the
+  manifest. Of the 150 frozen viewer responses, 3 of the faults run's
+  19 moved, as above. The five shipped examples are packed by 1.3.1. The
+  old golden digests (sha256 prefix):
+
+  ```
+  L5/cycle/tendon.npz c06483d0e7133c80
+  L5/cycle_down/tendon.npz 6eaad2d3749ace9c
+  L5/cycle_h0.5ms/tendon.npz 9404315648eba311
+  L5/cycle_horizontal/tendon.npz a5ad4bf601b64358
+  L5/cycles3/tendon.npz 9e83d8a730a57b18
+  L5/cycles3_h0.5ms/tendon.npz 36c24764f5076d25
+  L5/push/tendon.npz f7270f65de3d3dd5
+  L5/push_lock_shim/tendon.npz 5aaea6d1733ffe54
+  L5/push_mu0/summary.md 7019eae95ceaab9c
+  L5/push_mu0/tendon.npz c2203303f4e39b29
+  L5/stroke/tendon.npz 6b4b11c9b59b8b90
+  L5/stroke_lock_shim/tendon.npz 562db352989f261d
+  L5/sweep_mu0.05/tendon.npz 6d01e5550633697c
+  L5/sweep_mu0.06/tendon.npz 08e3e9f9abcb2a53
+  L5/sweep_mu0.07/tendon.npz 38563c1d407b278f
+  L5/sweep_mu0.08/tendon.npz 0f7b55bb8c738fe2
+  L5/sweep_mu0.09/tendon.npz eff1a9e82f60c721
+  L5/sweep_mu0.1/tendon.npz 15b7fe7418268718
+  L5/sweep_mu0.11/tendon.npz 2fb9cc73b6592721
+  L5/sweep_mu0.12/tendon.npz e91ed8f7de067f21
+  L5/sweep_mu0.13/tendon.npz 602fe382f51f98cd
+  L5/sweep_mu0.14/tendon.npz 7c3fcc19ed9c92c2
+  L5/sweep_mu0.15/tendon.npz 288ab761e155f661
+  T1/capstan_120_mu0.1_x1.01/summary.md 6ab5284e829a4946
+  T1/capstan_120_mu0.1_x1.01/tendon.npz ceefdbf542260fc0
+  T1/capstan_120_mu0.3_x1.01/summary.md 1a30fbb8dafe58a3
+  T1/capstan_120_mu0.3_x1.01/tendon.npz efe7e755430d2d56
+  T1/capstan_180_mu0.1_x1.01/summary.md 17ca8cd875e12629
+  T1/capstan_180_mu0.1_x1.01/tendon.npz e0f12e7c19c20d84
+  T1/capstan_180_mu0.3_x1.01/summary.md b314b1a096ac0840
+  T1/capstan_180_mu0.3_x1.01/tendon.npz 88197c0d2307d0b4
+  T1/capstan_540_mu0.1_x1.01/summary.md fc7436b676d03499
+  T1/capstan_540_mu0.1_x1.01/tendon.npz 563273d9beb7ca68
+  T1/capstan_540_mu0.3_x1.01/summary.md a030508ce7eecaa5
+  T1/capstan_540_mu0.3_x1.01/tendon.npz 83ec4cb92e3cf6f1
+  T1/step_capstan_x0.5/summary.md 2f20a45fa4ad0d19
+  T1/step_capstan_x0.5/tendon.npz 0d687c926f2382b7
+  T1/step_capstan_x2/summary.md b3aa33139f85e192
+  T1/step_capstan_x2/tendon.npz e9acf3c5a8282480
+  T1/step_tackle_x0.5/summary.md 7c8e90905c140f68
+  T1/step_tackle_x0.5/tendon.npz 8acc436d9301a0db
+  T1/step_tackle_x2/summary.md 5b477b52e60fcec1
+  T1/step_tackle_x2/tendon.npz 4cc4db5f9db33086
+  T1/step_work_x0.5/summary.md 74fa3066e1b3ce17
+  T1/step_work_x0.5/tendon.npz 0a102809fb3b1f30
+  T1/step_work_x2/summary.md 789e75d75b21dea2
+  T1/step_work_x2/tendon.npz 34d6311c6d50ff26
+  T1/tackle_mu0/summary.md b3c16f5055167fd9
+  T1/tackle_mu0/tendon.npz 26ce8d214255f4ea
+  T1/tackle_mu0.2/summary.md f5e29fb2035bf1d7
+  T1/tackle_mu0.2/tendon.npz 34aa93ad392b3f17
+  T1/work/summary.md de5bd65f2bac0b76
+  T1/work/tendon.npz 6490104aefe6bbb8
+  T2/r4_stroke/tendon.npz 07ecd896aa21a5fc
+  ```
+
+  Trial 3's three mechanisms, built from 1.3.0's docs by a stranger, run
+  again on 1.3.1: every number its report asserted is the same to the
+  digit (the counterweight's resting tension 14.715 N and buffer force
+  4.905 N, its landing, the bracket's least gap 0.008530 m; the
+  capstan's angle, holds, slips and accelerations; the arm's angles,
+  drives and elbow point) but two of the counterweight's: its catch peak
+  41.71347 to 41.71354 N (the split, at 0.4291 s, of a lightly damped
+  catch) and its energy `node` -2.741e-6 to +1.245e-8 J.
+
 ## 1.3.0 - the solver's standing faults (tag `involve-v1.3.0`, 2026-11-15)
 
 The batch "the solver's standing faults" (GOAL.md v1.4, rungs S.1-S.4):
