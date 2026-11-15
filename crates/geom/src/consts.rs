@@ -15,6 +15,24 @@
 /// 2 STEP (`test_T_1_step`).
 pub const STEP: f64 = 1e-4;
 
+/// A share of a unit axis: a wrap's or drum's default `ref`, and a guide's
+/// angles' origin without one, is x (the body frame's, or the world's for a
+/// guide) made perpendicular to the axis, or y where the axis's x part is
+/// this or more (the Python engine's `_perp` and `guides.default_ref`): x
+/// projected off an axis near it is short, its direction ill-conditioned.
+/// The rule is this share; the angle it makes with x, `acos` of it, 25.84
+/// degrees ([`ref_fallback_deg`]), is printed from it to one decimal wherever
+/// a page or a message states it (rung P.3, GOAL.md v1.5 item 7: the scene
+/// format's page said 26 and the model page 25.8, each typed in).
+pub const REF_FALLBACK_X: f64 = 0.9;
+
+/// The angle from x within which an axis takes y as its default `ref`
+/// (degrees): `acos(REF_FALLBACK_X)`.
+#[must_use]
+pub fn ref_fallback_deg() -> f64 {
+    REF_FALLBACK_X.acos().to_degrees()
+}
+
 /// N (or N m): the residual a step is accepted at - a micro-newton on a
 /// cord tension of order 1 N, far under any tolerance the ladder asks.
 pub const NEWTON_TOL: f64 = 1e-8;

@@ -89,10 +89,12 @@ pub fn quat_mul(p: [f64; 4], q: [f64; 4]) -> [f64; 4] {
 }
 
 /// `_perp(a)`: a unit vector perpendicular to the unit vector a (a wrap's or
-/// drum's default `ref`): x projected off a, or y when |`a_x`| >= 0.9.
+/// drum's default `ref`): x projected off a, or y when |`a_x`| >=
+/// [`crate::consts::REF_FALLBACK_X`] (0.9; within `acos(0.9)`, 25.8 degrees, of
+/// x).
 #[must_use]
 pub fn perp(a: V3) -> V3 {
-    let t = if a[0].abs() < 0.9 {
+    let t = if a[0].abs() < crate::consts::REF_FALLBACK_X {
         [1.0, 0.0, 0.0]
     } else {
         [0.0, 1.0, 0.0]

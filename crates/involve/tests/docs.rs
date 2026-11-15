@@ -48,7 +48,7 @@ fn root() -> PathBuf {
 #[test]
 fn the_scene_format_reference_is_what_the_code_writes() {
     let p = root().join("docs/scene-format.md");
-    let want = involve_scene::format::reference();
+    let want = involve_scene::format::reference(involve_geom::consts::ref_fallback_deg());
     if std::env::var_os("INVOLVE_WRITE_DOCS").is_some() {
         std::fs::write(&p, &want).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         println!("wrote {}", p.display());
@@ -60,6 +60,30 @@ fn the_scene_format_reference_is_what_the_code_writes() {
         "{} is not what crates/scene/src/format.rs writes: run tools/gen_format_docs.sh",
         p.display()
     );
+}
+
+/// Rung P.3 (GOAL.md v1.5 item 7): the angle within which an axis takes y
+/// as its default `ref` is printed from its rule, `REF_FALLBACK_X` (0.9, an
+/// axis's x part), as `acos` of it to one decimal: the scene format's page
+/// says it twice (a guide's angles, a node's `ref`) and the model page once
+/// beside the share, each that figure (25.8; they said 26 and 25.8, typed).
+#[test]
+fn the_refs_fallback_angle_is_acos_of_its_share() {
+    use involve_geom::consts::{REF_FALLBACK_X, ref_fallback_deg};
+    let deg = format!("{:.1}", REF_FALLBACK_X.acos().to_degrees());
+    assert_eq!(deg, format!("{:.1}", ref_fallback_deg()));
+    let format = std::fs::read_to_string(root().join("docs/scene-format.md")).unwrap();
+    assert_eq!(
+        format.matches(&format!("within {deg} deg of x")).count(),
+        2,
+        "docs/scene-format.md: the fallback's angle, {deg}"
+    );
+    assert!(!format.contains(involve_scene::format::REF_FALLBACK_DEG));
+    let model = std::fs::read_to_string(root().join("docs/model.md")).unwrap();
+    let model = model.split_whitespace().collect::<Vec<_>>().join(" ");
+    let said =
+        format!("within {deg} degrees of x (its x part {REF_FALLBACK_X} of its length or more)");
+    assert!(model.contains(&said), "docs/model.md does not say {said:?}");
 }
 
 /// `docs/limits.md` (rung M.4a) is what `involve_cli::limits::reference`

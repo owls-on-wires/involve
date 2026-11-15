@@ -121,7 +121,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          `mesh_deflection` is the floor of the tolerance), stops name face guides, and the \
          design check measures bends against them.  Angles about a guide's `axis` are measured \
          from `ref` (its part across the axis) toward `axis x ref`; without `ref`, from world x \
-         made perpendicular to the axis (world y for an axis within 26 deg of x).  Which fields \
+         made perpendicular to the axis (world y for an axis within {REF_FALLBACK_DEG} deg of x).  \
+         Which fields \
          a guide has depends on its `kind`; every number of a guide is bounded by GUIDE.",
     ),
     (
@@ -1321,7 +1322,8 @@ pub const FIELDS: &[Field] = &[
         &["DIRECTION"],
         "wrap, drum: where angles (a drum's `anchor`) are measured from, its part across the \
          axis.  Left out, the x of the node's body frame made perpendicular to the axis (the \
-         frame's y for an axis within 26 deg of x); a `ref` along the axis is refused.",
+         frame's y for an axis within {REF_FALLBACK_DEG} deg of x); a `ref` along the axis is \
+         refused.",
     ),
     f(
         "tendons.cables[].nodes[].radius",
@@ -1520,15 +1522,25 @@ fn cell(text: &str) -> String {
     text.replace('|', "\\|").replace('\n', " ")
 }
 
+/// The token a text of [`SECTIONS`] or [`FIELDS`] writes where it states the
+/// angle from x within which an axis takes y as its default `ref`: the rule
+/// is a share of the axis (`involve_geom::consts::REF_FALLBACK_X`, 0.9), a
+/// crate this one does not depend on, so [`reference`] is given the angle
+/// it makes (`ref_fallback_deg()`, `acos(0.9)` in degrees) and prints it to
+/// one decimal in its place (rung P.3, GOAL.md v1.5 item 7: these texts
+/// said 26, the model page 25.8).
+pub const REF_FALLBACK_DEG: &str = "{REF_FALLBACK_DEG}";
+
 /// `docs/scene-format.md`: the format's reference, written from
 /// [`SECTIONS`], [`FIELDS`], the reader's tables, [`LIMITS`] and
-/// [`RULES`].
+/// [`RULES`], with `ref_fallback_deg` (degrees) printed to one decimal for
+/// each [`REF_FALLBACK_DEG`].
 #[must_use]
 #[allow(
     clippy::too_many_lines,
     reason = "one page written top to bottom: split, its parts would only be called once each, in order"
 )]
-pub fn reference() -> String {
+pub fn reference(ref_fallback_deg: f64) -> String {
     let mut o = String::new();
     let _ = writeln!(o, "# The scene format\n");
     let _ = writeln!(
@@ -1638,7 +1650,7 @@ pub fn reference() -> String {
         crate::stl::MAX_COORDINATE,
         crate::stl::MERGE_DIGITS
     );
-    o
+    o.replace(REF_FALLBACK_DEG, &format!("{ref_fallback_deg:.1}"))
 }
 
 /// The edits at most between an unknown top-level key and a field of the

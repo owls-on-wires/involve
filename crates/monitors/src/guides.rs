@@ -122,11 +122,12 @@ fn unit(v: V3) -> V3 {
 }
 
 /// `guides.default_ref(axis)`: world x made perpendicular to the axis
-/// (world y for an axis within 26 deg of x).  The axis is made unit again
+/// (world y for an axis whose x part is `REF_FALLBACK_X` or more: within
+/// `acos(REF_FALLBACK_X)`, 25.8 degrees, of x).  The axis is made unit again
 /// first, as the Python's `_unit(axis)` does even when `_frame` has.
 fn default_ref(axis: V3) -> V3 {
     let axis = unit(axis);
-    let w = if axis[0].abs() < 0.9 {
+    let w = if axis[0].abs() < involve_geom::consts::REF_FALLBACK_X {
         [1.0, 0.0, 0.0]
     } else {
         [0.0, 1.0, 0.0]

@@ -91,7 +91,7 @@ Each rigid part: its joint (`kind`), its pose, its mass and its mesh.  A `fixed`
 
 ## bodies[].guides[]: analytic contact patches
 
-The surfaces a cord or a stop meets, described exactly (a cylinder, a bore, a rounded edge, a drum's helical groove, a hole, a flat face, a hole's rim) in the body's frame. The start checks hold each guide to its body's mesh (it must lie on it: the scene's `mesh_deflection` is the floor of the tolerance), stops name face guides, and the design check measures bends against them.  Angles about a guide's `axis` are measured from `ref` (its part across the axis) toward `axis x ref`; without `ref`, from world x made perpendicular to the axis (world y for an axis within 26 deg of x).  Which fields a guide has depends on its `kind`; every number of a guide is bounded by GUIDE.
+The surfaces a cord or a stop meets, described exactly (a cylinder, a bore, a rounded edge, a drum's helical groove, a hole, a flat face, a hole's rim) in the body's frame. The start checks hold each guide to its body's mesh (it must lie on it: the scene's `mesh_deflection` is the floor of the tolerance), stops name face guides, and the design check measures bends against them.  Angles about a guide's `axis` are measured from `ref` (its part across the axis) toward `axis x ref`; without `ref`, from world x made perpendicular to the axis (world y for an axis within 25.8 deg of x).  Which fields a guide has depends on its `kind`; every number of a guide is bounded by GUIDE.
 
 | Field | Type | Left out | Bounds | What it is |
 |---|---|---|---|---|
@@ -292,7 +292,7 @@ An `end` (a knot or ball fixed to its body) or a `drum` at each end of the route
 | `normal` | [x, y, z] or null | null | DIRECTION: a direction's length >= 1e-6 and <= 1e6 | end, via: the hole's axis, if it sits in one (a via's fold is judged against it). |
 | `turns` | integer | 0 | TURNS: whole turns >= 0 and <= 10000 | via, wrap: whole turns besides the bend (a capstan anchor). |
 | `axis` | [x, y, z] | required | DIRECTION: a direction's length >= 1e-6 and <= 1e6 | wrap, drum: the cylinder's axis; a wrap turns the cord positively about it from the route's first node toward its last. |
-| `ref` | [x, y, z] or null | from the body's x | DIRECTION: a direction's length >= 1e-6 and <= 1e6 | wrap, drum: where angles (a drum's `anchor`) are measured from, its part across the axis.  Left out, the x of the node's body frame made perpendicular to the axis (the frame's y for an axis within 26 deg of x); a `ref` along the axis is refused. |
+| `ref` | [x, y, z] or null | from the body's x | DIRECTION: a direction's length >= 1e-6 and <= 1e6 | wrap, drum: where angles (a drum's `anchor`) are measured from, its part across the axis.  Left out, the x of the node's body frame made perpendicular to the axis (the frame's y for an axis within 25.8 deg of x); a `ref` along the axis is refused. |
 | `radius` | number (m) | required | RADIUS: a radius >= 1e-6 and <= 1000 m | wrap, drum: the cord's centre radius, > 0. |
 | `pitch` | number (m) | 0 | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | drum: the winding's axial advance a turn. |
 | `anchor` | number (rad) | 0 | ANGLE: an angle >= -10000 and <= 10000 rad | drum: the anchor's angle. |

@@ -8,7 +8,9 @@
 //! mesh's), in metres and radians.  An angle `a` about a guide's `axis` is
 //! measured from `ref` (its part perpendicular to the axis) toward `axis x
 //! ref`; without a `ref`, from `guides.default_ref(axis)` (world x made
-//! perpendicular to the axis, or world y for an axis within 26 deg of x).
+//! perpendicular to the axis, or world y for an axis whose x part is
+//! `involve_geom::consts::REF_FALLBACK_X`, 0.9, or more: within
+//! `acos(0.9)` = 25.8 degrees of x, `ref_fallback_deg()`).
 //!
 //! The defaults below are `compile_guide`'s: `point` the origin, an angle
 //! range the whole turn (`a0` 0, `a1` 2 pi), `phase` 0, `hand` +1 (any
