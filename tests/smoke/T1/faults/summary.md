@@ -1,6 +1,6 @@
 # Involve tendon run: scene.json
 
-- scene: reference/T1/faults/scene.json
+- scene: T1/faults/scene.json
 - route checks: 41 (0.0 s CPU)
 - mode tendon: 200 steps of 0.001 s (0 halved), 401 Newton iterations, 41 frames
 - wall time 0.0 s

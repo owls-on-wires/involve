@@ -1,6 +1,6 @@
 # Involve tendon run: scene.json
 
-- scene: reference/T1/capstan_180_mu0.3_x1.01/scene.json
+- scene: T1/capstan_180_mu0.3_x1.01/scene.json
 - route checks: 0 (0.0 s CPU)
 - mode tendon: 2500 steps of 0.0001 s (0 halved), 5000 Newton iterations, 51 frames
 - wall time 0.0 s

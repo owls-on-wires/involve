@@ -1,6 +1,6 @@
 # Involve tendon run: scene.json
 
-- scene: reference/T1/drum_p1.2mm/scene.json
+- scene: T1/drum_p1.2mm/scene.json
 - route checks: 0 (0.0 s CPU)
 - mode tendon: 4500 steps of 0.0001 s (0 halved), 8914 Newton iterations, 91 frames
 - wall time 0.1 s

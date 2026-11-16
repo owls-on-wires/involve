@@ -1,203 +1,335 @@
 {
- "what": "Involve's golden digests (GOAL.md, ground rule 1; the owner's ruling after V.0): the binary's sha256 of every output file of the 58 golden runs, each scene run from the reference set's root by its relative path (so the scene path in the npz meta and summary.md is a constant), summary.md with its wall time and route-check CPU masked. crates/involve/tests/golden.rs runs them and compares.",
- "binary_commit": "3a72f0947a16",
+ "what": "Involve's golden digests (goal-v1.4.0, rule 1; the owner's ruling after V.0): the binary's digest of every output file of the 58 golden runs, each scene run from tests/golden/ by its relative path (so the scene path in the npz meta and summary.md is a constant), summary.md with its wall time and route-check CPU masked, trajectory.npz over its members with the meta's writer version masked, and each run's step counts. Written by tools/golden's regen-golden; crates/involve/tests/golden.rs runs them and compares (tools/golden/src/lib.rs defines them).",
+ "binary_commit": "801638c6e059",
  "runs": {
   "L5/cycle": {
    "command": "involve run L5/cycle/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "e36cd406e429a2dcac11338fdee971bedd1a45c6a6f18377e6587822aa2dbd5d",
-    "tendon.npz": "884028e170109fea26abcbba9552197ed3e4765833218e316e784ae6f1fbd42d",
-    "trajectory.npz": "94e70ec0f0a218630549a93a129dd902567b99ea3a1358704bc03ba7a78b2782"
+    "summary.md": "b57b7736630e8c9da29902f0ebf8a07ac49abf39e42e06af1f02fe0f52a20924",
+    "tendon.npz": "8e325092216cabc1d051e578dfc9928ee406968d11a782d59eda6862f65f786a",
+    "trajectory.npz": "11264fea06bdb4dc8b9a92f88f5767585894bfddbae2d9c79f11c9d694be8325"
+   },
+   "counts": {
+    "steps": 4541,
+    "halved": 11,
+    "newton": 14205,
+    "frames": 4531
    }
   },
   "L5/cycle_down": {
    "command": "involve run L5/cycle_down/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "16b63f6c978e6ecd4c8f2b8e2c0b546305b58a36656def445766d170544f8df0",
-    "tendon.npz": "5da69263612360036088754fdeecb4ed187daba27718b432d7aec7e2209bae9c",
-    "trajectory.npz": "07034245f07dbb317af2b20a68bb1018c61fd7333ad7718d2d23d8740df152df"
+    "summary.md": "831d1b9025dc4bbbd1c2c3d2285e0ab1e05fb646a3357b8afe2dcc2774f73cb6",
+    "tendon.npz": "a169be10957d396cf8b064a510e7baf85ec242212fac928199cdeff9e187760d",
+    "trajectory.npz": "54b77fe5187a259ab8c7e828229dc8a6944477d56ef776f8241c4e34110cf7d9"
+   },
+   "counts": {
+    "steps": 4539,
+    "halved": 9,
+    "newton": 13820,
+    "frames": 4531
    }
   },
   "L5/cycle_h0.5ms": {
    "command": "involve run L5/cycle_h0.5ms/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "40efa975adc2ded194cb978f849bcefa900448a48e38c7f5f0a66f8142a24f99",
-    "tendon.npz": "44bfceb2e09a7c310dff0d04d317623fdd05f9f116bcfc3f4e973c99e0b9e47f",
-    "trajectory.npz": "de25f674f864d7e97e23875a3ca6887fbf043faee2475de65ebd0aef2047f83e"
+    "summary.md": "f6866b32cfcb9db231cb9a443ae1a1fa4d78d89cdd5310acf1a71710a1416a8b",
+    "tendon.npz": "81b588f1032ca29a84435212085b519633bbd4db394107eeac11a5eb4d4241a8",
+    "trajectory.npz": "775cc9bba009fae293b7310fdadc30de0cf57c775e375919d5b4ea84d2940aab"
+   },
+   "counts": {
+    "steps": 9060,
+    "halved": 0,
+    "newton": 24730,
+    "frames": 4531
    }
   },
   "L5/cycle_horizontal": {
    "command": "involve run L5/cycle_horizontal/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "b3ed00c055c6e8c3c0567df7f263e4e4b68172ec5b7d550233a9fd86d66a378e",
-    "tendon.npz": "3edf9601c77b99dda67471b2dfe463707ccabce2a8f071e917146ce15fff8724",
-    "trajectory.npz": "dc71a2bb734aec3a0d55f2cc2ef10efae44d3f8fc518f77f4c294d323c2ff907"
+    "summary.md": "a4e90cede1cab20bf943955240b69664e909329534a64798493d59ef2d664da1",
+    "tendon.npz": "c21e22f3c3d29f28032dfdcb499ebd3320ee59707c2ad47cd52780adc2ff997f",
+    "trajectory.npz": "c165b3dd54bbc4ec2ec830bd931647d446454bb68e714a89413c17ec7afb6f93"
+   },
+   "counts": {
+    "steps": 4540,
+    "halved": 10,
+    "newton": 13993,
+    "frames": 4531
    }
   },
   "L5/cycles3": {
    "command": "involve run L5/cycles3/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "51e687f655cf0762a0d526063c529e0fc2c73f52b414f44e36b242f3e662441a",
-    "tendon.npz": "1546c37296fd02d4fdf266e92f9b1f5b3ed585866e00cd70d93aa048158d8073",
-    "trajectory.npz": "714bc3267f0193e69809b1dde67f753cc5365a2a2a08f658d3a9cc0ab0e248ec"
+    "summary.md": "b0a6affb3a47458ae1fc80cb11aa1ac4cac930ba54df4b45ee4fea38ef590efd",
+    "tendon.npz": "1c5572b5c9273eb6858fc433c86ef76e4d55737e9a22ef241ca9f4e68ee86d5d",
+    "trajectory.npz": "4ec77ad8b0b36362bca972b16eca5d0ae02c1866349cfd98d9137f50ea02e4ba"
+   },
+   "counts": {
+    "steps": 16280,
+    "halved": 29,
+    "newton": 47798,
+    "frames": 16252
    }
   },
   "L5/cycles3_h0.5ms": {
    "command": "involve run L5/cycles3_h0.5ms/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "1eb05613422ad35779059287f7cd6c466c5fc2e6f536dcd5dcce5f9b8037a12a",
-    "tendon.npz": "4fd33bb90e32fbb4ae011e695b94ca342bce25d255dd5d24d296785e37a105a8",
-    "trajectory.npz": "7b1925665b48bf981cb64930458a1f676b4c8e3d01f49df031b3a92aef31616b"
+    "summary.md": "80eb01b73d0e00bf6dd97fa141834babe2996459fef15e6beec613828f9ff585",
+    "tendon.npz": "fc31d418ae5d2ce237c65cca97002082b587aad9517dc71e829ce4855f8aa21b",
+    "trajectory.npz": "83964bdcfc72cce7d0d6d07a94f6538ecba975a4a9421e994cd032c27302f149"
+   },
+   "counts": {
+    "steps": 32502,
+    "halved": 0,
+    "newton": 84169,
+    "frames": 16252
    }
   },
   "L5/push": {
    "command": "involve run L5/push/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "321e3c6de982c3251227a75744f21c09d20e4dce5f3a4db025798e931c3a1863",
-    "tendon.npz": "88bfd7c5e41913ff86c393b89e4a2f91e4d610957f95d1217949a605f46e7b2b",
-    "trajectory.npz": "2a07d9bc8ca4264f0aa3f808de15cbbc1d76f4eb98620f598ea8373ddab00876"
+    "summary.md": "5ca72a6d202a93817eeb70bb3e08df2a80c18c14de3fe12383bbf01efa07b605",
+    "tendon.npz": "d3b2bea6ac791efd75b019acf4412af19924a16551edddb4fdde588b7a74e788",
+    "trajectory.npz": "b095705ecc09fa1dd547abe2876fd4acd7099ff876ca2fc313237f9ac8b552db"
+   },
+   "counts": {
+    "steps": 3464,
+    "halved": 6,
+    "newton": 9418,
+    "frames": 3459
    }
   },
   "L5/push_lock_shim": {
    "command": "involve run L5/push_lock_shim/scene.json --out DIR --no-check",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "5da0e6b2ac984ee2b854326bee66dbf94642c5297f972670fc9f0ed5d1ff822b",
-    "tendon.npz": "2d689bd9f68cbe20af7cb9bdef7f232f2fd930b63e45330ee347ca068aabe07a",
-    "trajectory.npz": "a319464eee1eaace16b019feb26472e75a24a33d4c06d6c089a7643e007585fc"
+    "summary.md": "2cd5d02658490a31fe9eea358f2fe967e69a7ce44974f9ee8f1325bb95ab42a5",
+    "tendon.npz": "f036c2edc9d4d471df0fa589c9f124775636d302723afc2eeaf030a53cd0a77f",
+    "trajectory.npz": "43b6546c77a8c09864a471a46036499746e043c72f9ff58033b36db4256fd1a3"
+   },
+   "counts": {
+    "steps": 3465,
+    "halved": 7,
+    "newton": 9523,
+    "frames": 3459
    }
   },
   "L5/push_mu0": {
    "command": "involve run L5/push_mu0/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "d7530f9cd50208dc37d123ba54b0e6a388cdeb542dd71e48a68d546b75bd8510",
-    "tendon.npz": "6150311a6ab8cd9f3d5d3914f9c4f8d308db834d7cdd902d744e4dd7a0986157",
-    "trajectory.npz": "812c4922e82c85ca3787a1050ae423d822ea9320a7367935ac9b419f9d25655a"
+    "summary.md": "08abeef5cc0b6261c0af124274ac6981c8bf43ce6d2fed63d6a28d6f20f4af55",
+    "tendon.npz": "047dbdb3b93af16c7ca0b7273fd95bbde5159c79435542a1294fdb8241f1501e",
+    "trajectory.npz": "359661f1e71fe4573f4bd7d06108a6b75748955be120c2d5c4bee0b72ca0696d"
+   },
+   "counts": {
+    "steps": 1071,
+    "halved": 1,
+    "newton": 2153,
+    "frames": 1071
    }
   },
   "L5/stroke": {
    "command": "involve run L5/stroke/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "16f9b047177257b1ee042dfff1fbb02c63406c59413589f970c6059b0d7b4959",
-    "tendon.npz": "b424421b9698f1bbbc32171d10d1272cef2908a0b884282fc12009f032a42104",
-    "trajectory.npz": "26d2f320b30cde0ddc2a88180a582958be63a1e3ffcd2e8274d6e53b009e9489"
+    "summary.md": "71459e1f0ad2d7412e6225e3abed003fdf672813c258b73fbd1112a3a9a8ee58",
+    "tendon.npz": "090fed63638caa3f8f7a2da283f9a75fb1ff96a22b97915b508a0eeb451dfab7",
+    "trajectory.npz": "c50783dd51009b48013584a005a8373a5bfce7b29e22d8a9c3f509f501769c4b"
+   },
+   "counts": {
+    "steps": 10300,
+    "halved": 0,
+    "newton": 25932,
+    "frames": 2061
    }
   },
   "L5/stroke_lock_shim": {
    "command": "involve run L5/stroke_lock_shim/scene.json --out DIR --no-check",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "cf95e4ba679fc2a2c6a97f58bb2fde79c73bee3836719f435bf37efd928da723",
-    "tendon.npz": "c632e7a0da855a9fd713d99796cd50897f044ba88230b5ffedd9578ae7de4be9",
-    "trajectory.npz": "d33cff5429778de60cf518c02c0182c8b0039facb436e062f52d7d7c304808b8"
+    "summary.md": "d09bdb1ffd913778507473c8c10d6fbb6e2247f8b0bbd0e53da1dbfba36206e1",
+    "tendon.npz": "4a47ac04fb74b5468a3275d6ea80d1883f985bafc3cab09a9a49d15c8722a01d",
+    "trajectory.npz": "125aff42f6e84abcd0d98a8aa1b4093b6a37eddc2f6550c4a1352185478338ea"
+   },
+   "counts": {
+    "steps": 10300,
+    "halved": 0,
+    "newton": 25884,
+    "frames": 2061
    }
   },
   "L5/sweep_mu0.05": {
    "command": "involve run L5/sweep_mu0.05/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "fb2457999829fd5ece6a67f307683cdb8e6ab4edbb7c9e82dcf8f80dac2ae167",
-    "tendon.npz": "10e42fda36b690dc8d914bfe7e8d6d0cf95db5bd01174e4a118e2c0221daac44",
-    "trajectory.npz": "da35b6809fb3c2e546e37bf3c83dc55578bd4b88354bf4874dc036c08dd1ede3"
+    "summary.md": "d6d3122e00413499541219dd4177a9d9b1b52fe63b78133cb44f28fe86280f55",
+    "tendon.npz": "2a21beda7c7592e9bedfa8287e1cb1478b67a0f13614679b16706d9ddc6757a5",
+    "trajectory.npz": "ddc1829f86234bfd6d6f8b8c636b0c44cdbb9a34c66e403c9f3665cd8533f0a8"
+   },
+   "counts": {
+    "steps": 10856,
+    "halved": 11,
+    "newton": 23811,
+    "frames": 10846
    }
   },
   "L5/sweep_mu0.06": {
    "command": "involve run L5/sweep_mu0.06/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "cc0870de767e9171f76208669dec7b7763b1793dde2bc4312ef3a4a10f1036a8",
-    "tendon.npz": "9d116605f1ae4c8b4f2658c499154e54c15088de6739218c20d571e4b0e0d356",
-    "trajectory.npz": "0c68f97bd0fb446295000437c653dbee974edc8e488f7547d6ec7b241b2df1f2"
+    "summary.md": "78d436836ed8e4e4e91a81c3840e26c82e6dcc5aa40a441cd4eb48471f0b3784",
+    "tendon.npz": "963d23e89d28bda5910adcd12de50f1c5b908da761ae0c36a0a912b8ab792b19",
+    "trajectory.npz": "3912accb3a7aa887dca3b11e3418d15e20f70986d496625c3f41fe16a6cd288e"
+   },
+   "counts": {
+    "steps": 10856,
+    "halved": 11,
+    "newton": 24411,
+    "frames": 10846
    }
   },
   "L5/sweep_mu0.07": {
    "command": "involve run L5/sweep_mu0.07/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "861bed400c3b13c931ded86c40adaefc4812270b8dbfc2596831f1a68ab5cba4",
-    "tendon.npz": "7d59fdb688cda61e6a9ed53256ba2cee3d2f4452061ea0b98275d8d19e317935",
-    "trajectory.npz": "873ecadb1c44f11a7e0ba15c2b47aeb11e83b96d9d3bbc36dbd6a2adabe809db"
+    "summary.md": "a7408a8da8b6a31ded0fe2aa5bdf288b00130bc0656061a94b4a2c6c16be613b",
+    "tendon.npz": "a88386380a5357c01f3589aceea9dae9567102399f2c0ea189ed409835f9661c",
+    "trajectory.npz": "e5d0f88f87311c5d6eb395bc206a295289e94ac2330c631e2490e174220b943d"
+   },
+   "counts": {
+    "steps": 10857,
+    "halved": 12,
+    "newton": 30123,
+    "frames": 10846
    }
   },
   "L5/sweep_mu0.08": {
    "command": "involve run L5/sweep_mu0.08/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "529b3cf3ea2716e65c68e313dadaf1a465d1f341c21b51cd406d5ee080311a0e",
-    "tendon.npz": "62eba9cb78ebff089057eee1758cdd9f8df9b7e1476a8bf15ba75d9e37af0d9c",
-    "trajectory.npz": "be17765d58ddd2ac07ce7397d920253f3f48223106602506072f81474cac501b"
+    "summary.md": "096f487f470df8c026bc304921e114e86e1af0e3fe86a701dee227d5f8fafeef",
+    "tendon.npz": "c619d8709bcf6386911abc17e892a341fb1332080697b7dbaa4e9a6030014ba4",
+    "trajectory.npz": "b2978a4f1ff76247a612bf2b3daeb03ff25b3ee2bae2f1effeac76a5c423a4e2"
+   },
+   "counts": {
+    "steps": 10852,
+    "halved": 7,
+    "newton": 13599,
+    "frames": 10846
    }
   },
   "L5/sweep_mu0.09": {
    "command": "involve run L5/sweep_mu0.09/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "7b63db07c8e99b951569b67508487b31bc0e091f492cbd16d6003f89fc65bf5e",
-    "tendon.npz": "fc7825403cee7272f478e447a4e4387df82f65a7fa10a9bbfd43b7ce74589788",
-    "trajectory.npz": "a53f990df69daa489c1bb977ed7609d0b844f0b60838b73e9f549e2dd59316df"
+    "summary.md": "6727ceb791183c0ebc97d303e673eb3476e5687740cbae25ddf1724025512af7",
+    "tendon.npz": "cb63c8fd86e9824996f4a4e60df42605f91b8579a1c8332637764bf09be6ee2d",
+    "trajectory.npz": "0a38776e4af952feb6368375d7f0c31b3eb0cfc252344238b3de610c3acfee86"
+   },
+   "counts": {
+    "steps": 10852,
+    "halved": 7,
+    "newton": 16086,
+    "frames": 10846
    }
   },
   "L5/sweep_mu0.1": {
    "command": "involve run L5/sweep_mu0.1/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "4c0c9492cbc88700c976542d1d96a455afd374ad5a4fb13865b4e3edd534b501",
-    "tendon.npz": "76566c08a56d497855b6ab1f79df83cbf5d4f18f243d23bddeeaff7045a43c01",
-    "trajectory.npz": "505768ffda4585bfe3e19127b756348aab7ba0cf46b66b1a4efca866dc38b98f"
+    "summary.md": "9e67362ef9531995137bac529a763a17e6869f29d3b4dbb06d12a5a7696ae154",
+    "tendon.npz": "f2ea87b1280dcd08e9628476f71d8966d5003f60e73381214be683bde566e738",
+    "trajectory.npz": "9d73203864486fea803fdbe5e5cfd00ac069b28c29f4cc8302a22dc43de2f447"
+   },
+   "counts": {
+    "steps": 10853,
+    "halved": 8,
+    "newton": 12421,
+    "frames": 10846
    }
   },
   "L5/sweep_mu0.11": {
    "command": "involve run L5/sweep_mu0.11/scene.json --out DIR",
    "files": {
-    "events.csv": "5a5fdc4877f64669bab47a93e858b4ef809916db0c0b213f064ce4e30a62aa54",
-    "summary.md": "64ffd62c5f7c5d4c8cccd1e1f3720b5de648fb49b496bccdfacff5809177267a",
-    "tendon.npz": "9f0633efc40af4fef7f4b0f7617efb107312f7d9bafc42f4eeafd9d72214200e",
-    "trajectory.npz": "5e14c141efa35972629a7cbdb99e5894b3127c1417cfc0516fd4cf2f827236cc"
+    "events.csv": "7c55773c8090d05478e439d262397826f5ecb7e90a5a74ee9af4f6c9f200a9dd",
+    "summary.md": "4f3224148278601236f16dc166e68ffeda4c6587516b56bc007d07f04a4b454e",
+    "tendon.npz": "fba2f201c37db8a63a597bf0edd920f9bee76dd6ca81a33989c0a7cea4bead96",
+    "trajectory.npz": "f014547302e81c1022490a8848d655d8d048ce160a9ef9ba0315f48d94c3748a"
+   },
+   "counts": {
+    "steps": 10852,
+    "halved": 7,
+    "newton": 14415,
+    "frames": 10846
    }
   },
   "L5/sweep_mu0.12": {
    "command": "involve run L5/sweep_mu0.12/scene.json --out DIR",
    "files": {
     "events.csv": "bd9b49d307d3242e66b6ee115c0d28a23aa83e5dcadb64397d0c39844e62a6bf",
-    "summary.md": "283053f7c25ead425b4895db972b7901b59cec478aa7c8f0f8168245ba3b0eb2",
-    "tendon.npz": "1f537ad792c99f1c425be35ebb51e539f064156c7934f426e5a969d2d12b0716",
-    "trajectory.npz": "4daad2d01a59256489d7e97bd59e1307cb30cffe2d01c8aea8193819c4e01bba"
+    "summary.md": "9365f48c4d70ec5981016550f13fc471730e646bbcc68b1a982ad370a4beb10f",
+    "tendon.npz": "7d928f80c1c133435a9ea3a7c37900d110b03ff0cee7b02a05efed9f67510e03",
+    "trajectory.npz": "785817fa87e0b30ee856c3dbb8febc1ddfbf723ee3f915e49c0d54b4c4d51151"
+   },
+   "counts": {
+    "steps": 10854,
+    "halved": 9,
+    "newton": 14673,
+    "frames": 10846
    }
   },
   "L5/sweep_mu0.13": {
    "command": "involve run L5/sweep_mu0.13/scene.json --out DIR",
    "files": {
     "events.csv": "781953dd1304cb2174cdb1b6f3f81f2cb934f39a0995e6bf512edc680506bdc2",
-    "summary.md": "1b5d76b586c5cde679074448181be4668599f8be31477575c120933217394aea",
-    "tendon.npz": "df88138ba1e62d4c4adaec25004304571c84e69e2c16ee3d4b400734df5128b3",
-    "trajectory.npz": "8953ba5e485ff42b565d2f41b6f5cc3490e8186d609aa3d12ca9b5d7fada7f25"
+    "summary.md": "e2f5c3344112de7c06e0e19389243be47e096bf9375f12c3cf87115dc302ac57",
+    "tendon.npz": "277a5e67daed6da0b180578f12583d81d6a30c6afdd8ae22b085f4aa055d2656",
+    "trajectory.npz": "d95c4046e768970277dbec88e6ad1a7bc465100684f2dccad462dcbbc0cceca2"
+   },
+   "counts": {
+    "steps": 10853,
+    "halved": 8,
+    "newton": 14423,
+    "frames": 10846
    }
   },
   "L5/sweep_mu0.14": {
    "command": "involve run L5/sweep_mu0.14/scene.json --out DIR",
    "files": {
     "events.csv": "473b1cfbe1e46665138bc0c4ea08149794b504446e4701f7876ed158ad009f36",
-    "summary.md": "98efbefa06f9772cfede7cc28fdc10332dc19b97a18b8e5dfd73fe85b0b0c554",
-    "tendon.npz": "17a366f0cde8f916ac5281af7981ab585e8a5a34b021eccbd2d7ac456b8fa92d",
-    "trajectory.npz": "d629cf4ebb5b7cd62387cf001529d505bd4afa2b877e183915377c8563453e32"
+    "summary.md": "6802d10aebb4edd9cd9d8d823996aa3dafff2d8ec35e12e5317328662adb60d2",
+    "tendon.npz": "af850e84ea3f3f80e8f6dcb8eb5abc706e7c80b15ff3fff5b4d5d665eb295e88",
+    "trajectory.npz": "ad7f77e7e0841875ca509a8e654041f8339e2440792e2601e264c807ec07c940"
+   },
+   "counts": {
+    "steps": 10854,
+    "halved": 9,
+    "newton": 18381,
+    "frames": 10846
    }
   },
   "L5/sweep_mu0.15": {
    "command": "involve run L5/sweep_mu0.15/scene.json --out DIR",
    "files": {
-    "events.csv": "5f4fe167aacfcc360ace677bc4396ed95d8f83cbe7071b649171e2222206adea",
-    "summary.md": "eacbe13d5933781d6be09210b23482b64aa9321cafa0b77349b3f9219dae38f8",
-    "tendon.npz": "1f8389edcde23c7960f7932497d0e61cbcbb5e11787b8d8f209317d98b6df599",
-    "trajectory.npz": "42a5fd0acf54847acf30ddfb1e4d13b29c18dcc95cb9a606bf3e7bebf651b2de"
+    "events.csv": "3345e1de162c1f39106666db1c0fec29dd68edd89d23e79e0cc1c4080ca0357e",
+    "summary.md": "70d8f03f65b8c40746be4db44147d18fc284d5e1671cdf50fe49fce90f41b76d",
+    "tendon.npz": "284fb4f4384a57fa51aae3803701331c4c0f1cb8d59d0bed9f59ae5fefa7b3fd",
+    "trajectory.npz": "49ee3f2a694e5f13fb120c0f5c562e0559f9e7f920b4cd495ab3a2803fafdafe"
+   },
+   "counts": {
+    "steps": 10855,
+    "halved": 10,
+    "newton": 15754,
+    "frames": 10846
    }
   },
   "T1/capstan_120_mu0.1_x0.99": {
@@ -206,7 +338,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "883787eff4f4113f0dcc98acd1789c14eb9b6b310b2b8ad53cf6ab5b4378663d",
     "tendon.npz": "a9092ee9f0d28224a4e9a64aafea3cceb1b8fb803930e7195ef3e5415ce214e5",
-    "trajectory.npz": "190d9e32e1fc9974dd7d2fea145a3684b969d3e42cd50030eb727611db312605"
+    "trajectory.npz": "8b454b1639cfcbd6130f27e678178b628958eb68156ebe6c3de52f635ee3a3b3"
+   },
+   "counts": {
+    "steps": 2500,
+    "halved": 0,
+    "newton": 2500,
+    "frames": 51
    }
   },
   "T1/capstan_120_mu0.1_x1.01": {
@@ -215,7 +353,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "3dbd4a5bb8abd0201f4b01b39c0165e3628dab6cdbcc28da5b5d1c789387f478",
     "tendon.npz": "8c4a80bfdf2cf0ac73c0c4b9cf7e3257052abf8788160ef26208ce4c289002d4",
-    "trajectory.npz": "ac476486504e9a1cd4563290900e1941aee0c3176bc9fa015e05862f810ad95f"
+    "trajectory.npz": "83b44d946f1bbc3af4c0762cd741f6c7f04746eb7246c7bb919dab3e1fdeb102"
+   },
+   "counts": {
+    "steps": 2500,
+    "halved": 0,
+    "newton": 5000,
+    "frames": 51
    }
   },
   "T1/capstan_120_mu0.3_x0.99": {
@@ -224,7 +368,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "86b7375b39ffa10c64215b88ad1c40921033f6ba272846811df4d9078db9789a",
     "tendon.npz": "ee71ba4a26b66ffb2182b34cc1d3f3c251717cb9ab5fccd9c400cc0b72a65728",
-    "trajectory.npz": "8dfab4076e31fb85fad0f5e8bda3df80d2b8c517290b729362c5de60463033cb"
+    "trajectory.npz": "c930d7ab367775d4faebaf811587b30ba4afe1e2b899a8bd277877fafc76d46a"
+   },
+   "counts": {
+    "steps": 2500,
+    "halved": 0,
+    "newton": 2500,
+    "frames": 51
    }
   },
   "T1/capstan_120_mu0.3_x1.01": {
@@ -233,7 +383,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "0727ddc2372aa99a0941f77d6350fe3d428a74584ea145c08f1af8c97647cc73",
     "tendon.npz": "837dbe40bf219ab1ccac0c33d37df8e234a4fe0972d335cfe3cd73c80bb0a532",
-    "trajectory.npz": "a87a5b66427fc7dff1f2f9ecae4876212d5016b51c977c498a000e2a482cdca7"
+    "trajectory.npz": "52f5ba5f91a3c175c4abe1b8a235bf451d2288775ec7ad33d88267edeb019b61"
+   },
+   "counts": {
+    "steps": 2500,
+    "halved": 0,
+    "newton": 5000,
+    "frames": 51
    }
   },
   "T1/capstan_180_mu0.1_x0.99": {
@@ -242,7 +398,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "58f0111654ca1eefb5386974e7a83a34e8eed8d090e626bba1895c9238906ef4",
     "tendon.npz": "e1604d1d1664d2ff51e2794a364a0725fbf7c7d7e1c86dfa45eb7323c8eec354",
-    "trajectory.npz": "6060f1079065b52834210c38ee358e41abaf0f374554b81bdb999b961b60481c"
+    "trajectory.npz": "49b1efc926c70dfe5b60892b27bb272760a4a77f7729291034294f989dcc27b4"
+   },
+   "counts": {
+    "steps": 2500,
+    "halved": 0,
+    "newton": 2500,
+    "frames": 51
    }
   },
   "T1/capstan_180_mu0.1_x1.01": {
@@ -251,7 +413,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "fd259fbd1d199757d026a86e6a7d486f6c6f940161600973d4d949bb53955940",
     "tendon.npz": "5eed1a46321b4807680ea8210020db4bc6d67c871c7669814a111aa30e88521e",
-    "trajectory.npz": "947edc595e74b93f6e52e0510a710ef650fd5e3b7b2d5b8f083c7ace928853fe"
+    "trajectory.npz": "31fe0219dcda6d700af237fabdf769b538cead5209f484e7e581bbcaa3f46483"
+   },
+   "counts": {
+    "steps": 2500,
+    "halved": 0,
+    "newton": 5000,
+    "frames": 51
    }
   },
   "T1/capstan_180_mu0.3_x0.99": {
@@ -260,7 +428,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "8cf30defd89638b2e8fd7c38fbb92ecfb573874c5fb578a38c5438c05c71f6de",
     "tendon.npz": "8c554e303d2b57d9bf6efeac290c9ba87f186ee3794b3e49e02418eb8076408c",
-    "trajectory.npz": "10f4b8ce7af7221ce89fa7d146f670d9b5944c0a6e6e842565d97c4eb9bdd2ba"
+    "trajectory.npz": "0ff19bfab860ca5d8851445db122eff13e6210bae6f7e70b6e76421e21b5e98e"
+   },
+   "counts": {
+    "steps": 2500,
+    "halved": 0,
+    "newton": 2500,
+    "frames": 51
    }
   },
   "T1/capstan_180_mu0.3_x1.01": {
@@ -269,7 +443,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "01931ed894aa8564fbfd8d3c7c0ee0825a25a1c42a33ee61870b65fd7d9e7e04",
     "tendon.npz": "7d7581fe75c81f86b8ca314f4f2327bdde3dc01cdad421bee44b73c6dc48dc5d",
-    "trajectory.npz": "38e60b439f59fe4ee7cc2c73a8e33b5eb2236d57fff5e7fa163d66d46b04f06b"
+    "trajectory.npz": "a7133070c2e843e5b49f2f9ef4c120302cb1e91f3acd692f06d40c4a91a127c8"
+   },
+   "counts": {
+    "steps": 2500,
+    "halved": 0,
+    "newton": 5000,
+    "frames": 51
    }
   },
   "T1/capstan_540_mu0.1_x0.99": {
@@ -278,7 +458,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "0e1b7ce80bd22e7f93b5c37a45df680643c0b4442e4c3ef2e3ac3d0bf730875b",
     "tendon.npz": "bc576eaccb4101ef2c5664d2781670d539da4f90b3f4861298ca4e7ec5f8e1e4",
-    "trajectory.npz": "fb01f13a5d4d6f3ab54085191d1c24922e1446d9cc59d47d20196ea03ca346fd"
+    "trajectory.npz": "d00c5525b817adb7ee97c686642e3696ada8f6786bd7a27d3b8b12f5eee57c8d"
+   },
+   "counts": {
+    "steps": 2500,
+    "halved": 0,
+    "newton": 2500,
+    "frames": 51
    }
   },
   "T1/capstan_540_mu0.1_x1.01": {
@@ -287,7 +473,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "c768a097663f338a6dae5f72e029765124f7009b247bdf9ee9d68fb77e485a37",
     "tendon.npz": "c0fba0723b2de6d5131abcf64d131b7e7b7c2a4048e2a2922effa7538924046a",
-    "trajectory.npz": "9d3e845d895b39a7ceca215ee014726e26ea589b6a352acd96dc745b615f0ed7"
+    "trajectory.npz": "f0ad45ddd79a53ee416004005d5739e5d9277026747857aa25001e96ce2f0e01"
+   },
+   "counts": {
+    "steps": 2500,
+    "halved": 0,
+    "newton": 5000,
+    "frames": 51
    }
   },
   "T1/capstan_540_mu0.3_x0.99": {
@@ -296,7 +488,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "8d4181e22899bb20c55ee434c190871cfe76b8bdad46de7ef7f8ea3041c46a56",
     "tendon.npz": "e73a8bac049823e4add6283c41d076f6d3434fa648d5661ee5da79c85bf9f540",
-    "trajectory.npz": "ae0a21276adaab3de3724b77478d4259c7b9dbc9bd9a7c5e1d2d0440d81b7dbf"
+    "trajectory.npz": "76769b4c12dfb895767869e836092473304304b736af363452da27e13c42ea7f"
+   },
+   "counts": {
+    "steps": 2500,
+    "halved": 0,
+    "newton": 2500,
+    "frames": 51
    }
   },
   "T1/capstan_540_mu0.3_x1.01": {
@@ -305,7 +503,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "6b9f839bbe4dfd548d997b95e20ea0acc475a750337e9500644fb13b818fc227",
     "tendon.npz": "49df773ded4dd5195154c81a1483f97db463df3860c89326eaf4fddfbd4a1a46",
-    "trajectory.npz": "ca398fd24be55f17e79f89f68909b4628c29ee831f34de200941824711399d3e"
+    "trajectory.npz": "6fa24ca371c2b40dd056bfe5817c52e18c6f21c1d91643f2d075f6ad5e677f3d"
+   },
+   "counts": {
+    "steps": 2500,
+    "halved": 0,
+    "newton": 5000,
+    "frames": 51
    }
   },
   "T1/drum_p0mm": {
@@ -314,7 +518,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "34428719cb881255f94ca08b390b8438291a821471ba9c4c5d1e36024752c91f",
     "tendon.npz": "dd42dae3d8f27ccf350eb33bedf61e1803d844e1f17bc87e5dd9184cfe33c9d5",
-    "trajectory.npz": "b147df6eead2c5fe5e54403f69eeadd8adc1e4e10b0d8e1a46032dd1c9a79938"
+    "trajectory.npz": "0bd95334399c8fa5148cf9157f486c6a403c4bdbda8bcf4d6f33ccd4c8a8a511"
+   },
+   "counts": {
+    "steps": 4500,
+    "halved": 0,
+    "newton": 8060,
+    "frames": 91
    }
   },
   "T1/drum_p1.2mm": {
@@ -323,7 +533,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "d5ecd411d8fefd96309dd731c89c9806770d3f8e809f6563c8639882e1e5f7ff",
     "tendon.npz": "fe9fdf4e61ffaffcaf57d56f67f373079c347df5f1bde0c108604e39cef1bb4f",
-    "trajectory.npz": "08994805e44841015de2c526f3fe8aeaa6fd5cc2f61992649263f365d6c4542b"
+    "trajectory.npz": "febeea84116301979e7a3bae39479d8e815be6649f17fbd3b9c2852a31688e69"
+   },
+   "counts": {
+    "steps": 4500,
+    "halved": 0,
+    "newton": 8914,
+    "frames": 91
    }
   },
   "T1/faults": {
@@ -332,7 +548,13 @@
     "events.csv": "f26250a9dbb8a12fb9e36fbdc648e991717981647d468b881e3f44e4cb1c69ba",
     "summary.md": "162a77e938554c293a289acb274acabb6398a98e1b9b42e059ca194bcc10ab30",
     "tendon.npz": "cc693ac3a7c27e72fc3425c062043c1dc6daa7048514e3659fb3d5b55a59558a",
-    "trajectory.npz": "0f7249f8e1badf57fb86ab856864d0383798728b1403fbfc130a27d0f25f99ab"
+    "trajectory.npz": "1409f5b569421e58999e472a1e86123f490acfe4cf22f6bceca37d255046a45f"
+   },
+   "counts": {
+    "steps": 200,
+    "halved": 0,
+    "newton": 401,
+    "frames": 41
    }
   },
   "T1/hang_down": {
@@ -341,7 +563,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "8452a4e0e3c6718972b2c934f54fd5ba32b8de23ca9180af4da30e19ef6eebb4",
     "tendon.npz": "94b731f4b16eba1615ea2dfa78e0c225ed7d528cba61e04503eeaea4f4587d5f",
-    "trajectory.npz": "ee017f869a2e1cf2c4e0175698813081b0761d8664eedc6665a385d6f9deeeae"
+    "trajectory.npz": "ca252289e7388ea22e79c8fcfb472b4268504291a12dc7e66965e08be04a4de2"
+   },
+   "counts": {
+    "steps": 3000,
+    "halved": 0,
+    "newton": 4915,
+    "frames": 61
    }
   },
   "T1/hang_oblique": {
@@ -350,7 +578,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "17d8bfe3eeaa43ecbf6a41c69dd716c8fd9d8b51fda640eafd3fe76d30bc4c70",
     "tendon.npz": "9a29bed96801b200ffdfd11d0c2d519eddb43ce080d4d473f9be4e0762d9de1b",
-    "trajectory.npz": "86858ebed3ffcca1cf0d905564575c4559e4af06c6cec72972d0a9cfe9c1eda1"
+    "trajectory.npz": "1f9e14911cac698ff65855fd7938bf06f4584787e517d08b4ed0a0dc06309ec6"
+   },
+   "counts": {
+    "steps": 3000,
+    "halved": 0,
+    "newton": 4917,
+    "frames": 61
    }
   },
   "T1/hang_sideways": {
@@ -359,7 +593,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "d90fa427faec2e8d32aa159bc580fb8d7903bcc4dda9b5bbfaa6e0dcab53ed96",
     "tendon.npz": "e9d98b85e0b91a8a47907dd091995be65bf869e8e161614ac17a372669411694",
-    "trajectory.npz": "765225bb4659acb49424d946504518a868e925bf9239f6c235d1288296d88310"
+    "trajectory.npz": "16be7d3c3dcf4693305320224b40947eeab98c6b6f3ad72fd29516afabbc36b9"
+   },
+   "counts": {
+    "steps": 3000,
+    "halved": 0,
+    "newton": 4915,
+    "frames": 61
    }
   },
   "T1/step_capstan_x0.5": {
@@ -368,7 +608,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "09b6605750b75df22283b7530870f1fc3309f13856f7ded5ddb93925e3e05ff9",
     "tendon.npz": "9b07643565e02267a0940c41f05baf07ef82560308c65a018e843a79fecdc65f",
-    "trajectory.npz": "41a4ec8f37343d75a6f13d5fc6a445a1ccf61678778d109b76180d8c1aaf681b"
+    "trajectory.npz": "f690ec17e11c773d4bd43a915f11540195c0220af37b5450679b1988ee9254d8"
+   },
+   "counts": {
+    "steps": 5000,
+    "halved": 0,
+    "newton": 10000,
+    "frames": 51
    }
   },
   "T1/step_capstan_x2": {
@@ -377,7 +623,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "ddfbeaf6a10acd7f0dfd013c1810e5c02a8a8d36cdade2b74f6c81d434f19dd2",
     "tendon.npz": "2447173a0c3b94512dfbad804da30962aff6c558da6c7e6f6b56b295a97cf401",
-    "trajectory.npz": "046f67e7ad5481337ffd95017ba414458aaffa01ff2035bb3f9995a2eefc1cdc"
+    "trajectory.npz": "ecb8dc75791ea063cb0309a32702d3e58d734cb56144b5a808a90a2fff132ceb"
+   },
+   "counts": {
+    "steps": 1250,
+    "halved": 0,
+    "newton": 2500,
+    "frames": 51
    }
   },
   "T1/step_drum_x0.5": {
@@ -386,7 +638,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "9a702fcd1bef322e4cae019f3eb13b67cd5df939ad3016ab08f9c52a8f74274f",
     "tendon.npz": "f81c7abb441d09f1cff613e20b2c04220a52b084859ea59969e9affd5b55a47d",
-    "trajectory.npz": "63319575ac33e96a51a1ad5ae7426ea6a4cafe65da719a148924c3afcc6606e3"
+    "trajectory.npz": "867fe90ff33778a9164115ea2893f6e83bd2da73afd3abcd4a3e637c030643b6"
+   },
+   "counts": {
+    "steps": 9000,
+    "halved": 0,
+    "newton": 16981,
+    "frames": 91
    }
   },
   "T1/step_drum_x2": {
@@ -395,7 +653,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "d012726c821779cb4db5a3ec66463864b80aa5aa3357d1bd058e9d8ae99dca67",
     "tendon.npz": "72c0fc60d6d43c35ec92171d8de50d53ca28a2e1e349695149c3b032e1490f60",
-    "trajectory.npz": "d1b3c5042097dc2e030e083e3a2f27f95df6d989770fc9cb056cf0ee9e8e5e74"
+    "trajectory.npz": "820b36a2df4aca2aece9b722c8ddf8671cb4e0f3e70677bb6b304192402993db"
+   },
+   "counts": {
+    "steps": 2250,
+    "halved": 0,
+    "newton": 4498,
+    "frames": 91
    }
   },
   "T1/step_hang_x0.5": {
@@ -404,7 +668,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "0cf00a9e5dc2e439f8daca9e23a976a6e3722f1c97810f9c48a54a7bdbc7ba81",
     "tendon.npz": "b0e1de78ea09fe129a242e361c6cd43841b099faa3317150b8a5e3d24a7efa5c",
-    "trajectory.npz": "29770550b55ea2652df230c1c03c22adaedb32be80001ea593ce22dc1c6c1248"
+    "trajectory.npz": "a9de432f542781468657cb8437271ec8f9758b5dd6f014f98a7f3f1adffe419c"
+   },
+   "counts": {
+    "steps": 6000,
+    "halved": 0,
+    "newton": 9642,
+    "frames": 61
    }
   },
   "T1/step_hang_x2": {
@@ -413,7 +683,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "6c32e09287925f8a2bf744e1b0a335027bc8101be44b28413d2cce36a0bb222e",
     "tendon.npz": "41c19cab3ac9509b3d3bf14437937b9b7c0e7d776d86a2ca42a627f53f24b938",
-    "trajectory.npz": "3fc4f5e02c4ad2eeee72a3ba2b88929b140dc9f693d1196a7276ff2797b9a47d"
+    "trajectory.npz": "61bfd28c355aad19761a980c647eabf5a7778a330ebbe7ad7ce906211c4e50e1"
+   },
+   "counts": {
+    "steps": 1500,
+    "halved": 0,
+    "newton": 2494,
+    "frames": 61
    }
   },
   "T1/step_stop_x0.5": {
@@ -422,7 +698,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "7e4765f5e73df433209c3c5c2b710e4d75131817b73346a4881e8c367c55d380",
     "tendon.npz": "b1e88bedef75f13d2e6cbcc0ca1c6743db993fc754de65e73c91419e58d7fc84",
-    "trajectory.npz": "666ea6ba57ef77cb03703055ffc5c31452b085a40b9b94cdbec7f146adfd05a3"
+    "trajectory.npz": "dab9f1d9bf0f74f7732133faf4212d57d881e1c20a969b3375ab7aa8a704c519"
+   },
+   "counts": {
+    "steps": 4000,
+    "halved": 0,
+    "newton": 4006,
+    "frames": 41
    }
   },
   "T1/step_stop_x2": {
@@ -431,7 +713,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "615e979850ea4e598948cd96d2ea0b7ff40dcdb5cb6ab6acb4a5aac4415bd73e",
     "tendon.npz": "8ca7b41f161d818e3425495fbf541c70cd204cf192a1f7f31ae5a6e8b36bdcc4",
-    "trajectory.npz": "206980e0e76cb93e3a9b1d6a74c3cda72bbcb19c75ebb62ad61092cfe2f4caa0"
+    "trajectory.npz": "4d75a3237400f06a574297941f633c66fffcdb4d2bddb16d48165401e132d983"
+   },
+   "counts": {
+    "steps": 1000,
+    "halved": 0,
+    "newton": 1004,
+    "frames": 41
    }
   },
   "T1/step_tackle_x0.5": {
@@ -440,7 +728,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "f79465697e06580ef98cc5ac0eb15b3c068492d8a399a82cd1c17deaea710aad",
     "tendon.npz": "2427b425b7e7ee50f7b9794fb22d564fe5dc638e673b7cadfb397f3b0af82e17",
-    "trajectory.npz": "27feb6509f086c250ae57df924f082ba2e0207be13599d3159e79b4d4a94a64e"
+    "trajectory.npz": "8d0c2164ac43ec91cf5b209f0e1757dac61f36a7155dd603fe4255de2ea097fb"
+   },
+   "counts": {
+    "steps": 6000,
+    "halved": 0,
+    "newton": 9522,
+    "frames": 61
    }
   },
   "T1/step_tackle_x2": {
@@ -449,7 +743,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "c6b3e56911281e40dcb93d73524cb2c9d4bd73906a3bf146588ca15f3688c6d9",
     "tendon.npz": "c10b4493c95dda1458ca8ce6704e7566d10269c6dbd1f85fb486e2c55fc05db7",
-    "trajectory.npz": "e4e8fc4df8b3bc7a6e053d9b8ae084e1c2d4d58de07ba3161ded927d81881db2"
+    "trajectory.npz": "4523df7f1a6d19f8ba1ccc9f80f1b2b13eac09ea9ac34db02a3221b29c9c093b"
+   },
+   "counts": {
+    "steps": 1500,
+    "halved": 0,
+    "newton": 2618,
+    "frames": 61
    }
   },
   "T1/step_work_x0.5": {
@@ -457,8 +757,14 @@
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "e393e6bc4cdb1814cbcd6b56f909a32e568d548b53c5599bf6776e064b574a74",
-    "tendon.npz": "2850c9e5af1318da209c15551c8cf08fda0bc966814a3c2566ee9f020bab42c8",
-    "trajectory.npz": "3784a7641fa3a6f1d9c5fe1369c60cb1478029a5a998b1606baac78f2bd2f898"
+    "tendon.npz": "10649846f91bbdf88372c0694090bf5eac836dd91789edc7c93255ec57a96f80",
+    "trajectory.npz": "58b7d7a9bdefcac360d1330da4097fca0c31d796147434417d9b8320bdbc4af1"
+   },
+   "counts": {
+    "steps": 8000,
+    "halved": 0,
+    "newton": 18013,
+    "frames": 81
    }
   },
   "T1/step_work_x2": {
@@ -466,8 +772,14 @@
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "b1d97111839787f56e3863d3daf1cf7c28734820ffe944218447d9525ad9cb0e",
-    "tendon.npz": "f3206fd25e3c001926076d68d1825dea2d38d1029fe3941c33d70f5343b353b3",
-    "trajectory.npz": "d94ceb70bf163f3e94cb8f6bf97042f1cfccafab341137876862f25d5be5789b"
+    "tendon.npz": "2e34c50b3dd0e63dab66e1690945317b9220c24b58f1f4c3fab5d0a679e2ea62",
+    "trajectory.npz": "8faad35c2a6b2c977c662cd60c063550dcf55223e55bf772dc00171662c0e934"
+   },
+   "counts": {
+    "steps": 2000,
+    "halved": 0,
+    "newton": 5052,
+    "frames": 81
    }
   },
   "T1/stop": {
@@ -476,7 +788,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "9225a27ec0360f7f564b1c7ea7de5d19f3f150ecefdf12365b735b6d7e91f60c",
     "tendon.npz": "50fe6598d706c8fa9e4a6e0f413d67f2cd86ba69f7857d90e2cc43b2687b787c",
-    "trajectory.npz": "fa5c3c8e40e8287f54bc21697557e3b7fe7e356eb5299399eeed46b9a99781e5"
+    "trajectory.npz": "f6e5c4a65c69696da6a00275a07ea2549da15f84ea2859146505a5a89e6a2dd7"
+   },
+   "counts": {
+    "steps": 2000,
+    "halved": 0,
+    "newton": 2004,
+    "frames": 41
    }
   },
   "T1/tackle_mu0": {
@@ -485,7 +803,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "45592b531a0d3e938f1c06946b3fd6a434e36701e56b8e7e86719d2d2f908ca8",
     "tendon.npz": "8c432b2b2ce8436d850b9c4ced21ad73fcf3d0c782511acc99a1b75463ef0c37",
-    "trajectory.npz": "4aa80ff49effc7771c2a48ede4cb4bccd7baab26a73078d0b80913d6c3085570"
+    "trajectory.npz": "89b79e802e8175a48791d4b5eef855310ba66364c6816ba5769050cfa2fbc171"
+   },
+   "counts": {
+    "steps": 3000,
+    "halved": 0,
+    "newton": 5048,
+    "frames": 61
    }
   },
   "T1/tackle_mu0.2": {
@@ -494,7 +818,13 @@
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "95170989e99b91103faf3911ce9a7dac6559a8b7bd5ff14416fe1db7e8252bc4",
     "tendon.npz": "e67bbd1d86d40975d3e31a5bec5c93176f49dad694cfc63729677e4e33d321cd",
-    "trajectory.npz": "284c49b0f518767fb53163d5acfc3b6301e427ef96a7e1833c8e8c623f6a6b95"
+    "trajectory.npz": "71b02775ead94129eaeef02448a6715eea4db84c1be5f76951a97b985ef6368f"
+   },
+   "counts": {
+    "steps": 3000,
+    "halved": 0,
+    "newton": 5089,
+    "frames": 61
    }
   },
   "T1/work": {
@@ -502,8 +832,14 @@
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
     "summary.md": "5ff8b58ece8180db965a3ac2cc79f51ef90c11717aee5123ec47ff3f648ce6e6",
-    "tendon.npz": "5b5b2307b8536baa835b3108469ebff05ceaf31368379bc767ae855161aca5fd",
-    "trajectory.npz": "ed9039877a82169d390461ac5d167dfbd570391ffcaa2cd38ccdb0c2377f7c8f"
+    "tendon.npz": "cbede19a1e00c987ebd97a4ee0f2579b6f24e112f1c3107541ab21b4616ff57b",
+    "trajectory.npz": "98e14e9f27e7baae5e095f754d9eafe0c377aac054a9e9d899ad28f204a33e82"
+   },
+   "counts": {
+    "steps": 4000,
+    "halved": 0,
+    "newton": 9379,
+    "frames": 81
    }
   },
   "T2/r4_broken": {
@@ -511,17 +847,29 @@
    "files": {
     "events.csv": "2784849248d2df7114e3ef26164d783c1c135ffbadec1cd93d619721f6515f4e",
     "summary.md": "ff81d9ed1f5f98480011484af98103d0957feb58dc8b4b2a5a52b654638bd904",
-    "tendon.npz": "ec61ca6472ca09e394048b8629da6eb82ab0c8bf6584c6d1966cb539bb922c3e",
-    "trajectory.npz": "149cdc8e6ade1175ea71adfb9f82ef945138dcb91d2e71c21504cef5b0a4085f"
+    "tendon.npz": "430f750b01d2685d41b0c341d8c3c0213c4331b998eadfac39aa42a7b49c710f",
+    "trajectory.npz": "15fc6089650c70edf463f46672ddc23615ecd2d3f529274c381d6985da04590f"
+   },
+   "counts": {
+    "steps": 25,
+    "halved": 0,
+    "newton": 42,
+    "frames": 6
    }
   },
   "T2/r4_stroke": {
    "command": "involve run T2/r4_stroke/scene.json --out DIR",
    "files": {
     "events.csv": "df5c7c3dffb70094a447e720b749afd502c2bea997787b16fc9c93759b0c8b1a",
-    "summary.md": "f6dad318ac5dc9794599ec6f2f6bb53276ae9ce7f48c56ab609e0050e83e4c1e",
-    "tendon.npz": "0bf243eb5df989ced5a1f00d6f6050b71f45a4d5908679374ec910d7b4629453",
-    "trajectory.npz": "1e8e615815b579948801d7880c1fb97de44d3349ba35862512f4516789b0a3eb"
+    "summary.md": "c8b68709bd66a703fc90b41fe1cea901c0edd2434d392c8ff35e286228589475",
+    "tendon.npz": "6a1542c49483089564ed28a2fb55b997e00bcbff357f2a7a188157c637dc4650",
+    "trajectory.npz": "40e6c4b8e7cfb2f9e53d2d4c31b30d44235027010715358e0f826e6d13a5fb48"
+   },
+   "counts": {
+    "steps": 2425,
+    "halved": 0,
+    "newton": 7369,
+    "frames": 486
    }
   }
  }
