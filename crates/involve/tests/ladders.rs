@@ -87,9 +87,11 @@
 //! term while |D h / C| <= `ORDER_BAND`; F, the floor, is `newton_tol` times
 //! the travel so far plus `FLOOR_ULPS` eps n S plus the cords' strain
 //! rounding (`EA` |e| eps L a segment), for the run at h and twice for the
-//! run at h / 2; K is a stop's catch, (kinetic + elastic) the frame before
-//! each engagement plus the work in over that frame, for a run named in
-//! [`CATCHES`] only, and a given motion's corners (C.4c), 1/2 dv^T M dv at
+//! run at h / 2; K is a stop's catch, at each engagement the kinetic energy
+//! of the bodies the stop's push reaches the frame before plus the work
+//! gravity and the loads did on them over the frame, the sum cut to `in` +
+//! `start` ([`catches`], C.5), for a run named in [`CATCHES`] only, and a
+//! given motion's corners (C.4c), 1/2 dv^T M dv at
 //! each jump of a velocity the scene gives, derived from the scene
 //! ([`corners`]), for a run named in [`CORNERS`] only, with the same
 //! weights.  A run named in [`FINE`] is walked at h / 2 and h / 4 instead
@@ -1440,6 +1442,24 @@ struct Walked {
     name: String,
     run: Run,
     summary: String,
+    /// trajectory.npz's `X`, `V`, `W` and `Q` ([`Traj`]): the catch term's
+    /// bodies' kinetic energy and the work done on them (C.5).
+    traj: Traj,
+}
+
+/// trajectory.npz's arrays by name, each its shape and its values.
+type Traj = BTreeMap<String, (Vec<usize>, Vec<f64>)>;
+
+/// trajectory.npz's `X`, `V`, `W` and `Q` from the run folder `dir`.
+fn traj_of(dir: &Path) -> Traj {
+    let mut z = involve_viewer::npz::Npz::open(&dir.join("trajectory.npz")).unwrap();
+    ["X", "V", "W", "Q"]
+        .iter()
+        .map(|n| {
+            let a = z.array(n).unwrap();
+            ((*n).to_string(), (a.shape.clone(), a.to_f64().unwrap()))
+        })
+        .collect()
 }
 
 /// The energy record's column `key` (`meta.energy` names them).
@@ -1520,11 +1540,38 @@ fn scale_and_floor(run: &Run) -> (Vec<f64>, Vec<f64>) {
     (out_s, out_f)
 }
 
-/// The stops' catches: at each frame the sum so far of what the mechanism
-/// had to lose at each engagement of an open stop ((kinetic + elastic) the
-/// frame before plus the work that came in over the frame), and the
-/// engagements' times.
-fn catches(run: &Run) -> (Vec<f64>, Vec<f64>) {
+/// The stops' catches (C.5, C.4b's verifier's fault 1): at each frame the
+/// most the stops' catches so far can have taken, and the engagements'
+/// times.  An engagement is a stop that was open the frame before (its gap
+/// above `solver.gap_hold`, its force zero) and pushes now.
+///
+/// What one catch can take.  A stop's push stops its two bodies' relative
+/// motion along face a's normal; over the step it acts in, it changes the
+/// rates of the free joints (slides and hinges, not a driven joint, whose
+/// motion is given) in the two bodies' chains, and so moves the bodies
+/// those joints carry ([`reach`]).  It cannot take more than those bodies'
+/// kinetic energy at the catch: a body's energy is never below zero after
+/// it.  The walk reads that energy from the frame before the engagement
+/// (trajectory.npz's `V` and `W` with each body's `mass` and `inertia`),
+/// plus the work gravity and the loads did on those bodies over the frame,
+/// which a body caught within the frame gains first (T1/stop's frames are
+/// 50 steps: its block gains 3.7e-3 J between the frame before and the
+/// catch, from its load and its weight).  A cord's pull within the frame is
+/// not counted: on the walks' runs a catch frame is one to four steps
+/// (mk2's, at h / 2 and h / 4) or a free fall (T1/stop, the docs'
+/// counterweight and lever).
+///
+/// What the catches can take together.  Everything lost by frame i, booked
+/// or not, is `in` + `start` less what is left (kinetic + elastic, never
+/// below zero), so the sum is cut to `in` + `start` there.
+///
+/// C.4b's term took the whole mechanism's kinetic and elastic energy plus
+/// the frame's work at every engagement and summed them without limit: on
+/// mk2's rattling carriage (L5/cycle at h / 2: 1,249 engagements) 13.0 J
+/// against `in` 6.6 J, so a catch run was judged by its first engagement
+/// alone (`a_catch_counted_twice_leaves_the_bound` holds the difference).
+fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
+    let run = &walked.run;
     let n = run.t.len();
     let mut k = vec![0.0; n];
     let mut times = Vec::new();
@@ -1532,19 +1579,158 @@ fn catches(run: &Run) -> (Vec<f64>, Vec<f64>) {
         return (k, times);
     };
     let hold = limit("gap_hold");
-    let [inn, kin, el] = ["in", "kinetic", "elastic"].map(|c| ecol(run, c));
+    let reach = reach(&run.scene);
+    assert_eq!(
+        reach.len(),
+        f.cols,
+        "{}: a stop in the scene for each of tendon.npz's stops",
+        walked.name
+    );
+    let (kinetic, gain) = (
+        body_kinetic(&run.scene, &walked.traj),
+        body_gain(&run.scene, &walked.traj, &run.t),
+    );
+    let nb = arr(path(&run.scene, &["bodies"])).len();
+    let [inn, st] = ["in", "start"].map(|c| ecol(run, c));
     let mut acc = 0.0;
     for i in 1..n {
-        for j in 0..f.cols {
+        for (j, bodies) in reach.iter().enumerate() {
             let (before, now) = (f.at(i - 1, j).abs(), f.at(i, j).abs());
             if before <= 0.0 && now > 0.0 && g.at(i - 1, j) > hold {
-                acc += kin[i - 1] + el[i - 1] + inn[i] - inn[i - 1];
+                let had: f64 = bodies.iter().map(|&b| kinetic[(i - 1) * nb + b]).sum();
+                let gained: f64 = bodies.iter().map(|&b| gain[i * nb + b]).sum();
+                acc += had + gained.max(0.0);
                 times.push(run.t[i]);
             }
         }
-        k[i] = acc;
+        k[i] = acc.min((inn[i] + st[i]).max(0.0));
     }
     (k, times)
+}
+
+/// Each stop's reach (in `scenario.stops`' order): the bodies whose motion a
+/// push between its two bodies can change, every body carried by a free
+/// joint (a slide or a hinge) in either body's chain.
+fn reach(scene: &Json) -> Vec<Vec<usize>> {
+    let model = involve_scene::Scene::from_json(scene, None).unwrap();
+    let (names, links) = links(scene);
+    let of = |n: &str| names.iter().position(|x| x == n).unwrap();
+    let free = |j: &usize| matches!(links[*j].kind.as_str(), "slide" | "hinge");
+    model
+        .scenario
+        .stops
+        .iter()
+        .map(|s| {
+            let joints: Vec<usize> = [&s.body_a, &s.body_b]
+                .iter()
+                .flat_map(|b| chain_of(&links, of(b)))
+                .filter(free)
+                .collect();
+            (0..links.len())
+                .filter(|&y| chain_of(&links, y).iter().any(|j| joints.contains(j)))
+                .collect()
+        })
+        .collect()
+}
+
+/// A trajectory array's value at frame `i`, body `b` (`[frames, bodies,
+/// k]`).
+fn tv<const K: usize>(traj: &Traj, name: &str, i: usize, b: usize) -> [f64; K] {
+    let (shape, data) = &traj[name];
+    let at = (i * shape[1] + b) * K;
+    std::array::from_fn(|c| data[at + c])
+}
+
+/// Each body's kinetic energy at each frame (J, `[frame * bodies + body]`):
+/// 1/2 m V^2 + 1/2 w^T I w, V its centre of mass's velocity, w its angular
+/// velocity in its own frame (`W` turned back by `Q`), I its `inertia`
+/// there.  Their sum is the record's `kinetic` (to 7.7e-16 of it on the
+/// catch runs, C.5's measurement).
+fn body_kinetic(scene: &Json, traj: &Traj) -> Vec<f64> {
+    let (_, links) = links(scene);
+    let frames = traj["V"].0[0];
+    let mut out = Vec::with_capacity(frames * links.len());
+    for i in 0..frames {
+        for (b, link) in links.iter().enumerate() {
+            let (v, w, q) = (
+                tv::<3>(traj, "V", i, b),
+                tv::<3>(traj, "W", i, b),
+                tv::<4>(traj, "Q", i, b),
+            );
+            let local = qrot(qinv(q), w);
+            let turning: f64 = (0..3)
+                .map(|r| {
+                    (0..3)
+                        .map(|c| local[r] * link.inertia[r][c] * local[c])
+                        .sum::<f64>()
+                })
+                .sum();
+            out.push(0.5 * (link.mass * dot(v, v) + turning));
+        }
+    }
+    out
+}
+
+/// A load's force (N, the world) at `time`: its table linear between rows
+/// and held at its ends (`docs/model.md`, "Loads").
+fn load_force(rows: &[[f64; 4]], time: f64) -> [f64; 3] {
+    let last = rows.len() - 1;
+    let pick = |r: &[f64; 4]| [r[1], r[2], r[3]];
+    if time <= rows[0][0] {
+        return pick(&rows[0]);
+    }
+    if time >= rows[last][0] {
+        return pick(&rows[last]);
+    }
+    let k = rows.partition_point(|r| r[0] <= time) - 1;
+    let (lo, hi) = (rows[k], rows[k + 1]);
+    let x = (time - lo[0]) / (hi[0] - lo[0]);
+    std::array::from_fn(|c| lo[c + 1] + (hi[c + 1] - lo[c + 1]) * x)
+}
+
+/// The work gravity and the loads did on each body over the frame ending at
+/// each frame (J, `[frame * bodies + body]`, zero at frame 0): m g . dX,
+/// and for each load on the body its force, the mean of the frame's two
+/// ends, dotted with its point's travel (the point in the body's frame
+/// taken into the world by `X`, `Q` and the body's `com`).
+fn body_gain(scene: &Json, traj: &Traj, t: &[f64]) -> Vec<f64> {
+    // the scene as the binary reads it: gravity and a load's point filled in
+    // where left out
+    let model = involve_scene::Scene::from_json(scene, None).unwrap();
+    let (names, links) = links(scene);
+    let bodies = arr(path(scene, &["bodies"]));
+    let g = model.scenario.gravity;
+    let nb = links.len();
+    let com = |b: usize| given(&bodies[b], "com").map_or([0.0; 3], v3);
+    // each load: its body, its point in the body's frame, its table
+    let loads: Vec<_> = model
+        .scenario
+        .loads
+        .iter()
+        .map(|l| {
+            let b = names.iter().position(|n| *n == l.body).unwrap();
+            (b, l.point.unwrap_or_else(|| com(b)), l.force.as_slice())
+        })
+        .collect();
+    let world = |i: usize, b: usize, point: [f64; 3]| {
+        add(
+            tv::<3>(traj, "X", i, b),
+            qrot(tv::<4>(traj, "Q", i, b), sub(point, com(b))),
+        )
+    };
+    let mut out = vec![0.0; t.len() * nb];
+    for i in 1..t.len() {
+        for (b, link) in links.iter().enumerate() {
+            let dx = sub(tv::<3>(traj, "X", i, b), tv::<3>(traj, "X", i - 1, b));
+            out[i * nb + b] = link.mass * dot(g, dx);
+        }
+        for (b, point, rows) in &loads {
+            let force = scale(0.5, add(load_force(rows, t[i - 1]), load_force(rows, t[i])));
+            let dp = sub(world(i, *b, *point), world(i - 1, *b, *point));
+            out[i * nb + b] += dot(force, dp);
+        }
+    }
+    out
 }
 
 /// A field of a body that the format lets be left out or `null`.
@@ -1964,7 +2150,8 @@ fn corners_so_far(corners: &[(f64, f64)], times: &[f64]) -> Vec<f64> {
 /// enters as a catch does, once for the run at h and twice for the run at h
 /// / 2 (R's weights): a step that is not on the table's rows meets a corner
 /// in part, in two steps, so R can carry from minus one to two of it.
-fn bound(a: &Run, b: &Run, named: (bool, bool)) -> Bound {
+fn bound(wa: &Walked, wb: &Walked, named: (bool, bool)) -> Bound {
+    let (a, b) = (&wa.run, &wb.run);
     let n = a.t.len().min(b.t.len());
     for i in 0..n {
         assert!(
@@ -1976,8 +2163,8 @@ fn bound(a: &Run, b: &Run, named: (bool, bool)) -> Bound {
     }
     let (sa, fa) = scale_and_floor(a);
     let (_, fb) = scale_and_floor(b);
-    let (ka, ta) = catches(a);
-    let (kb, tb) = catches(b);
+    let (ka, ta) = catches(wa);
+    let (kb, tb) = catches(wb);
     let given = corners(&a.scene);
     let (ca, cb) = (corners_so_far(&given, &a.t), corners_so_far(&given, &b.t));
     let (ba, bb) = (ecol(a, "balance"), ecol(b, "balance"));
@@ -2036,7 +2223,7 @@ impl Walk {
         Walk {
             name: a.name.clone(),
             steps: pair_of(&a.name),
-            bound: bound(&a.run, &b.run, named),
+            bound: bound(a, b, named),
             records: [record(a), record(b)],
         }
     }
@@ -2287,6 +2474,7 @@ fn walk_runs(tag: &str, scenes: &[(String, PathBuf, Vec<String>)]) -> Vec<(Walke
         name,
         run: read_run(scene, dir, 0.0),
         summary: std::fs::read_to_string(dir.join("summary.md")).unwrap(),
+        traj: traj_of(dir),
     };
     let walked = pairs
         .iter()
@@ -2670,6 +2858,105 @@ fn energy_findings_hold() {
         "every finding names a docs example or a golden run"
     );
     walk("findings", &scenes, true);
+}
+
+/// The catch term's probe (C.5, C.4b's verifier's fault 1): `L5/cycle_h0.5ms`,
+/// whose carriage rattles on its stops (63 engagements at h / 2), walked,
+/// then its record altered so that from the second engagement on each run's
+/// balance carries one catch more, as C.4b's term counted a catch: the
+/// mechanism's kinetic and elastic energy the frame before plus the frame's
+/// work in.  A step-free loss of that size is what the bound is for.  Under
+/// C.4b's term, which summed that at every engagement, the altered run
+/// still held; under [`catches`] it fails.  A true catch cannot be probed
+/// by doubling it: R's weights let a catch show from minus one to two of
+/// its take, so the bound gives three, and a catch that took twice its
+/// bodies' energy still sits inside it (the record, "C.5 built").
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the pair (a at h, b at h / 2) and a column and its rows, named as in the bound's doc"
+)]
+fn a_catch_counted_twice_leaves_the_bound() {
+    if !involve_testkit::full_tier() {
+        println!(
+            "SKIPPED: the catch term's probe runs mk2 at h / 2 and h / 4, the full tier's (`--features reference`)"
+        );
+        return;
+    }
+    let name = "L5/cycle_h0.5ms";
+    let scene: Vec<_> = golden_scenes()
+        .into_iter()
+        .filter(|s| s.0 == name)
+        .collect();
+    let (mut a, mut b) = walk_runs("catch-probe", &scene).pop().unwrap();
+    let held = Walk::of(&a, &b);
+    assert!(
+        held.faults(false).is_empty(),
+        "{name} holds as written: {:?}",
+        held.faults(false)
+    );
+    let (_, times) = catches(&a);
+    assert!(times.len() > 1, "{name}: its stops engage more than once");
+    let i2 = a
+        .run
+        .t
+        .iter()
+        .position(|t| t.total_cmp(&times[1]).is_eq())
+        .unwrap();
+    let [inn, kin, el] = ["in", "kinetic", "elastic"].map(|k| ecol(&a.run, k));
+    let extra = kin[i2 - 1] + el[i2 - 1] + inn[i2] - inn[i2 - 1];
+    // C.4b's term on the run as written: every engagement's kinetic and
+    // elastic the frame before plus the frame's work in, summed
+    let old = |x: &Walked| -> Vec<f64> {
+        let (f, g) = (x.run.a("stop_force"), x.run.a("stop_gap"));
+        let [inn, kin, el] = ["in", "kinetic", "elastic"].map(|k| ecol(&x.run, k));
+        let mut acc = 0.0;
+        let mut k = vec![0.0; x.run.t.len()];
+        for i in 1..x.run.t.len() {
+            for j in 0..f.cols {
+                if f.at(i - 1, j).abs() <= 0.0
+                    && f.at(i, j).abs() > 0.0
+                    && g.at(i - 1, j) > limit("gap_hold")
+                {
+                    acc += kin[i - 1] + el[i - 1] + inn[i] - inn[i - 1];
+                }
+            }
+            k[i] = acc;
+        }
+        k
+    };
+    let (old_a, old_b) = (old(&a), old(&b));
+    for x in [&mut a, &mut b] {
+        let col = x.run.idx("energy", "balance");
+        let m = x.run.arrays.get_mut("energy").unwrap();
+        for i in i2..m.rows {
+            m.data[i * m.cols + col] += extra;
+        }
+    }
+    let probed = Walk::of(&a, &b);
+    // the altered pair under C.4b's term: R against RHO |B(h)| + F + K
+    let (ba, bb) = (ecol(&a.run, "balance"), ecol(&b.run, "balance"));
+    let ((_, fa), (_, fb)) = (scale_and_floor(&a.run), scale_and_floor(&b.run));
+    let old_worst = (0..a.run.t.len().min(b.run.t.len()))
+        .map(|i| {
+            let r = 2.0 * bb[i] - ba[i];
+            r.abs() / (RHO * ba[i].abs() + fa[i] + 2.0 * fb[i] + old_a[i] + 2.0 * old_b[i])
+        })
+        .fold(0.0, f64::max);
+    println!(
+        "{name}: the second engagement at {} s, a catch as C.4b counted it {extra:e} J; \
+         the bound's worst share as written {:.3e}, altered {:.3e}, altered under C.4b's term {old_worst:.3e}",
+        times[1], held.bound.worst, probed.bound.worst
+    );
+    assert!(
+        within(old_worst, 1.0),
+        "under C.4b's term the altered run held (the fault the probe shows): {old_worst}"
+    );
+    assert!(
+        !within(probed.bound.worst, 1.0),
+        "the altered run leaves the bound: {}",
+        probed.bound.worst
+    );
 }
 
 /// A finding of the energy cases' design (C.4b), held until the solver
