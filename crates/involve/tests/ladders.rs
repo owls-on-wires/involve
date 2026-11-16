@@ -1383,8 +1383,8 @@ const COARSE: &str = "mk2's scene step takes the motor's 1 ms duty ramp in one o
 /// given [`COARSE`], and it has no motor): its carriage is pushed by a load
 /// ramped from 0.07 s, and at its scene's step the pair h, h / 2 leaves the
 /// bound after the push as the motor runs do after their ramp (C.4b: 1.266
-/// of it at 0.082 s), so it is walked with them at h / 2 and h / 4, where all but its
-/// twelve [`PUSH_FRAMES`] hold.
+/// of it at 0.082 s), so it is walked with them at h / 2 and h / 4, where every
+/// frame outside [`PUSH_RINGING`] holds.
 const PUSHED: &str = "mk2's carriage pushed by a load ramped from 0.07 s, no motor: walked with the motor runs, \
      its step's part not first order at the scene's step after the push";
 
@@ -1423,7 +1423,7 @@ const ENERGY_FINDINGS: &[(&str, Frames, &str)] = &[
     ("L5/sweep_mu0.13", Frames::RampEnd, RAMP_END),
     ("L5/sweep_mu0.14", Frames::RampEnd, RAMP_END),
     ("L5/sweep_mu0.15", Frames::RampEnd, RAMP_END),
-    ("L5/push_mu0", Frames::Windows(PUSH_FRAMES), PUSH_START),
+    ("L5/push_mu0", Frames::Windows(PUSH_RINGING), PUSH_START),
     ("T1/faults", Frames::All, START_PUSH),
 ];
 
@@ -1442,10 +1442,17 @@ enum Frames {
     Windows(&'static [(f64, f64)]),
 }
 
-/// `L5/push_mu0`'s frames outside the bound at h / 2 and h / 4 (C.5's walk,
-/// `out/next/C.5/catch/findings1.log`): 12 frames, 0.072 s, 0.096 to 0.1 s and
-/// 0.11 to 0.115 s; the run's other frames at most 0.987 of the bound (at 0.095 s).
-const PUSH_FRAMES: &[(f64, f64)] = &[(0.072, 0.072), (0.096, 0.1), (0.11, 0.115)];
+/// `L5/push_mu0`'s window, named for the phenomenon rather than fitted to the
+/// frames that failed (C.5b, C.5's verifier's fault 7): after the push
+/// starts at 0.07 s the carriage rings, under-damped, near 67 Hz, and over
+/// that ringing the step's damping at h / 2 is past first order (the ratio
+/// from a step to its half 1.72 to 1.90 there, [`PUSH_START`]).  C.5's walk
+/// (`out/next/C.5/catch/findings1.log`) found 12 frames outside the bound,
+/// from 0.072 s to 0.115 s, and frames between them inside it only just (0.987
+/// of the bound at 0.095 s), so the whole span 0.072 to 0.115 s is the
+/// finding; every frame before and after it is judged (C.5b's walk: at most
+/// 0.986 of the bound, at 0.128 s, as the ringing dies away).
+const PUSH_RINGING: &[(f64, f64)] = &[(0.072, 0.115)];
 
 impl Frames {
     /// The windows of frames left out (s, each its first and last frame's

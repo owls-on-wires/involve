@@ -586,14 +586,17 @@ is a defect of this batch's change.
   step of the run halves more than once). L5/cycle's stop force splits by
   about 1 N between equally valid solutions at single frames.
 - **The energy walk's findings**: mk2's 17 motor runs at 1 ms are outside
-  the bound at the one frame where the duty's 1 ms ramp ends (0.021 s,
-  a resolution limit: the ratio of its balance from a step to its half
-  is still 2.18 at h/16, tending to 2); L5/push_mu0 at twelve frames after its push (cause not
-  confirmed: a 67 Hz ringing whose step damping is past first order);
-  T1/faults holds only because its drives' corners cancel a stop pushing
-  B out of a 1 mm start overlap in one step, an energy in 1/h^2 the
-  bound's model lacks. The catch term does not count a cord's pull within
-  the frame of a catch.
+  the bound at the one frame where the duty's 1 ms ramp ends (0.021 s, a
+  resolution limit: the ratio of its balance from a step to its half is
+  still 2.18 at h/16, tending to 2); L5/push_mu0 over one window after
+  its push, 0.072 to 0.115 s, named for its under-damped ringing near
+  67 Hz, whose step damping at h/2 is past first order (its cause not
+  found further; every frame outside the window is judged, the worst
+  0.986 of the bound at 0.128 s as the ringing dies away); T1/faults
+  is a finding at every frame (`Frames::All`), and holds only because its
+  drives' corners cancel a stop pushing B out of a 1 mm start overlap in
+  one step, an energy in 1/h^2 the bound's model lacks. The catch term
+  does not count a cord's pull within the frame of a catch.
 - **The harness has no static tier** (an answer the step does not move)
   and no rescale in units (no units field); a hinge case in the
   invariance tier needs `Q`, `W` and `reaction` compared and the hinge's
