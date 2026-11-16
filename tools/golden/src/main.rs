@@ -503,9 +503,7 @@ fn regen(a: &Args) -> Result<String, String> {
             }
         }
         // the bookkeeping line
-        let date = output(&repo, "date", &["+%Y-%m-%d"])?
-            .trim()
-            .to_string();
+        let date = output(&repo, "date", &["+%Y-%m-%d"])?.trim().to_string();
         let line = format!(
             "{date}, Involve rung {} (goal-v1.4.0 item 3; tools/golden's regen-golden): {} The golden digests \
              (tests/golden_digests.json) made again by the release binary at commit {commit} from \
