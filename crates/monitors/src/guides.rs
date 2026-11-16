@@ -8,12 +8,14 @@
 //! `e2 = axis x e1`; a sampled normal points out of the part into its free
 //! space (NaN on a sharp edge or a rim, which have none).
 //!
-//! The arithmetic is the Python's NumPy expression by expression - the
-//! order of each sum, `np.linspace`'s formula, the `@` of a row of points
-//! with a vector as OpenBLAS's `dgemv` rounds it - so a sample is the
-//! Python's to the bit: the check compares each sample's distance with its
-//! tolerance, and a sample a rounding apart could fall on the other side of
-//! it.
+//! The arithmetic was written as the Python engine's NumPy expression by
+//! expression - the order of each sum, `np.linspace`'s formula, the `@` of
+//! a row of points with a vector as OpenBLAS's `dgemv` rounds it - so that
+//! at the port (phase R) a sample was the Python's to the bit, which the
+//! check oracle (`check_oracle.rs`, frozen) still holds: the check compares
+//! each sample's distance with its tolerance, and a sample a rounding apart
+//! could fall on the other side of it, so a change to this order is a named
+//! change that moves the check's answers.
 
 use std::f64::consts::PI;
 

@@ -3,12 +3,15 @@
 //! slide friction stuck, the statically indeterminate pair `GAP_HOLD` and
 //! `SINGULAR_PIVOT` exist for (rung 5.2, attempt 3); the motor
 //! with its no-back (two-way and one-way), duty table, duty cap, torque
-//! limit, hinge drag and thrust bearing, and a slide's drag, against the
-//! Python engine's numbers (rung R.4; since rung S.2 a copy of that engine
-//! patched with Involve's damped catch, and since P.1 its split, so the
-//! numbers are a second implementation of Involve's algorithm, not the
-//! reference as it stands: `docs/model.md`, "Cords"); and the model's refusals of what a
-//! scene may not ask for.  The comparison with the frozen
+//! limit, hinge drag and thrust bearing, and a slide's drag, against
+//! Involve's own numbers: rung R.4's were the Python engine's, and each
+//! change since moved them to Involve's run, checked at S.2 and P.1 against
+//! a copy of that engine patched with the same change (a second
+//! implementation of the algorithm, agreeing to 1e-9); since rung C.2's
+//! locate they are Involve's alone (Newton 5469, where the patched copy,
+//! last ported at P.3, gives 5470: `PY_MOTOR`'s comments, and
+//! `docs/model.md`, "Cords"); and the model's refusals of what a scene may
+//! not ask for.  The comparison with the frozen
 //! reference was the Python engine's `tools/compare_reference.py`'s until
 //! goal-v1.4.0; since rung C.3 the runs are held by the golden digests
 //! (`crates/involve/tests/golden.rs`) and reference.rs's step counts.

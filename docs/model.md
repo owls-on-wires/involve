@@ -290,11 +290,12 @@ where Python ran the law with the negative angle. The tests that hold
 mk2 to its design (its cords undamped, no wrap of it coming off) meet
 none of these.
 The motor calibration meets the first: its cord comes taut again at
-0.0305 s inside a step, and the numbers it is held to now come from a
-copy of the Python engine patched with Involve's own changes (the rate
-from zero, the node's hold, the split and its locate), so it checks
-Involve against a second implementation of the same algorithm, not
-against the reference as the reference stands.
+0.0305 s inside a step. The numbers it is held to are Involve's own run:
+until 1.3.1 each change to them (the rate from zero, the node's hold,
+the split and its locate) was checked against a copy of the Python
+engine patched with the same change, a second implementation of the
+same algorithm, and since 1.4.0's locate they are Involve's alone (the
+patched copy, not ported further, takes one Newton iteration more).
 
 What to do: lay a cord at its working tension (`pretension`, one value
 for each segment where they differ) or with the `slack` the mechanism
