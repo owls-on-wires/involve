@@ -30,8 +30,10 @@ frozen viewer responses did not move.
 ### CI green on the runner (rung C.1)
 
 - **The descriptor test.** CI's fast tier had failed on every push since
-  `involve-v1.0.0` but two (run 43464691532 on the tag `involve-v1.1.0`,
-  whose Windows build then failed, and 43766593036 on C.1's first
+  `involve-v1.0.0` but four (runs 43464688464 on main and 43464691532 on
+  the tag `involve-v1.1.0`, whose Windows build then failed; 43763973758
+  on the tag `involve-v1.3.0`, whose fast-tier job passed inside a run
+  cancelled by its macOS build; and 43766593036 on C.1's first
   diagnostic commit), in `a_server_out_of_descriptors_waits_and_answers_when_they_are_free`.
   GitHub's runner hands its children a pipe pair at descriptors 142 and
   145; the test counted its `ulimit -n` from the highest open
@@ -232,7 +234,8 @@ frozen viewer responses did not move.
   would have had to be named for
   (`linear_table_at_large_angles_has_no_corners`). The golden runs had
   such corners already where a table runs linear after its ramp: 14 of
-  them now count fewer (L5/stroke 9,063 to 1,503, T1's drum runs 3,160
+  them now count fewer (L5/stroke and stroke_lock_shim 9,063 to 1,503
+  each, T1's drum runs 3,160
   to 1,002, its tackles 2,068 to 501, its work runs 3,234 to 1,602,
   T2/r4_stroke 2,226 to 1,504), the corners' energy the same to four
   digits and every share and verdict of the walk unchanged.

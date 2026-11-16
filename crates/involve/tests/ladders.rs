@@ -2981,8 +2981,6 @@ fn full_tier_golden(what: &str) -> Option<Vec<(String, PathBuf, Vec<String>)>> {
     }
 }
 
-/// Every docs example, walked (fast tier: nine small scenes, under a
-/// second).
 /// A linear angle table at large angles (1,000 rad, rising 1 rad a second
 /// in rows 0.01 s apart) has two corners, from rest at its first row and
 /// back to rest at its last, and none between, where its rates differ by
@@ -3029,6 +3027,8 @@ fn linear_table_at_large_angles_has_no_corners() {
     );
 }
 
+/// Every docs example, walked (fast tier: nine small scenes, under a
+/// second).
 #[test]
 fn the_energy_balance_holds_on_every_docs_example() {
     walk("docs examples", &docs_scenes(), false);

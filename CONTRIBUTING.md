@@ -180,7 +180,7 @@ Beside the tiers, every ladder case and docs example (fast tier) and
 every golden run (full tier) is walked for energy: run at h and h/2 (a
 run named in `FINE`, the step pairs a scene declares with its reason, at
 h/2 and h/4: mk2's motor runs, whose 1 ms duty ramp the scene's step
-takes in one or two steps), and at every frame the balance's step-free part, 2 B(h/2) - B(h), held within
+takes in one or two steps, and L5/push_mu0, whose push rings near 67 Hz), and at every frame the balance's step-free part, 2 B(h/2) - B(h), held within
 0.125 |B(h)| plus the rounding floor plus the jumps a run is named for (a
 stop's catch in `CATCHES`, a given motion's corners in `CORNERS`). A
 frame outside is a fault, or a finding named in `ENERGY_FINDINGS` with
