@@ -8,9 +8,11 @@ carries, when something jams, rubs through a part or comes off its route.
 It is one executable with no runtime dependencies, and it carries its own
 web viewer.
 
-Involve began as a port of a Python research engine (`involve-py`), and
-until 1.3.1 its results were held to that engine's digit for digit. Since
-1.4.0 it is its own reference: its answers are held to closed forms and
+Involve began as a port of a Python research engine (`involve-py`),
+accepted when its results matched that engine's within stated
+tolerances; 1.3.0 changed its answers on purpose (six solver faults
+fixed) and its own outputs replaced the Python engine's as the frozen
+standard. Since 1.4.0 it is its own reference: its answers are held to closed forms and
 derivations (`CONTRIBUTING.md`, "Adding a capability") and to its own
 earlier output, and the Python engine is history.
 
