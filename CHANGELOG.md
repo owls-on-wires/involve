@@ -4,10 +4,13 @@ Involve's versions, newest first. Involve began as a Python research engine
 in the `involve-py` folder of its author's workspace (rigid bodies, cords as
 particles on a GPU solver, then the tendon mode); phase R ported the tendon
 mode to this one Rust binary, v1 made the binary a program of its own, and
-from 1.4.0 it is its own reference: no test reads the Python engine's
-output, and its answers are held to derivations and to its own earlier
-output. Each batch's plan and the record of its decisions were kept in a
-GOAL.md, in the repository until 2026-11-15 (in history, last at
+from 1.4.0 it is its own reference: its answers are held to derivations
+and to its own earlier output, and every file a test compares bytes
+against was written by Involve except the frozen fixtures 1.4.0 kept on
+purpose, from which nothing new is ever recorded (the scene, geom and
+check oracles under `reference/oracles/`, and 131 of the 150 frozen viewer
+responses, the Python server's; the other 19 are Involve's). Each
+batch's plan and the record of its decisions were kept in a GOAL.md, in the repository until 2026-11-15 (in history, last at
 2a13c2fe), and in the owner's goal file outside it since; each section
 below is its batch's record.
 
