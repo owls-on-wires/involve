@@ -1,7 +1,7 @@
 //! The tendon mode's own checks, without the Python reference (they run in
 //! CI too): T.1's static hang against m g L / EA; a seated stop with its
 //! slide friction stuck, the statically indeterminate pair `GAP_HOLD` and
-//! `SINGULAR_PIVOT` exist for (rung 5.2, attempt 3); determinism; the motor
+//! `SINGULAR_PIVOT` exist for (rung 5.2, attempt 3); the motor
 //! with its no-back (two-way and one-way), duty table, duty cap, torque
 //! limit, hinge drag and thrust bearing, and a slide's drag, against the
 //! Python engine's numbers (rung R.4; since rung S.2 a copy of that engine
@@ -11,6 +11,10 @@
 //! scene may not ask for.  The comparison with the frozen
 //! reference is the Python engine's `tools/compare_reference.py`'s (and reference.rs's
 //! step counts).
+//!
+//! Determinism, held here in process until goal-v1.4.0's rung C.4b, is the
+//! ladder harness's now (`crates/involve/tests/ladders.rs`: each
+//! invariance case run twice writes its four files identical to the byte).
 
 #![allow(
     clippy::unwrap_used,
@@ -110,26 +114,6 @@ fn seated_stop_with_stuck_friction() {
     );
     // the friction within its bound mu N (0.3 x 0.5 N)
     assert!(last.friction[0].abs() <= 0.3 * 0.5 * (1.0 + 1e-9));
-}
-
-#[test]
-fn runs_are_deterministic() {
-    for text in [HANG, SEATED] {
-        let sc = Scene::parse(text, None).unwrap();
-        let (a, b) = (run(&sc, None, None).unwrap(), run(&sc, None, None).unwrap());
-        assert_eq!(a.frames.len(), b.frames.len());
-        for (x, y) in a.frames.iter().zip(&b.frames) {
-            for (u, v) in [
-                (&x.q, &y.q),
-                (&x.tension, &y.tension),
-                (&x.s, &y.s),
-                (&x.energy, &y.energy),
-            ] {
-                assert!(u.iter().zip(v).all(|(p, q)| p.to_bits() == q.to_bits()));
-            }
-        }
-        assert_eq!(a.solver.counters, b.solver.counters);
-    }
 }
 
 /// `T1/drum_p0mm`'s drum and hanging mass with the drum made a free hinge on

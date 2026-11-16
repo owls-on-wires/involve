@@ -57,8 +57,10 @@
 //!   from the scene's `newton_tol` (the scene's, else the binary's default
 //!   read from `involve limits --json`); and the case run twice writes its
 //!   four files identical to the byte, summary.md's wall time and route
-//!   checks' CPU seconds aside (determinism; `calibrations.rs`'s
-//!   `runs_are_deterministic` is the in-process twin, which C.4b removes).
+//!   checks' CPU seconds aside (determinism: the suite's one check of it
+//!   since C.4b removed `calibrations.rs`'s in-process twin,
+//!   `runs_are_deterministic`, which compared two runs' q, tension, s,
+//!   energy and counters to the bit on a hang and a seated stop).
 //!   A rescale in units (mm for m) waits on a scene field for units: the
 //!   format is SI throughout (`docs/scene-format.md`, "Units are SI
 //!   throughout") and goal-v1.4.0's rule 2 forbids a new field this batch.
