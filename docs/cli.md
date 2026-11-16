@@ -69,7 +69,7 @@ environment:
                       JSON object a line (docs/cli.md, its Environment)
 
 The documentation is the folder docs/ (start with docs/README.md); the
-release ships it as involve-1.3.1-docs.tar.gz.
+release ships it as involve-1.4.0-docs.tar.gz.
 ```
 
 ## involve run
@@ -464,7 +464,7 @@ Pack the scene (and the meshes it names; this one has none) into one file, named
 
 ```
 $ involve pack docs/examples/3-capstan/scene.json -o capstan.iscene --name capstan
-capstan.iscene: .iscene of "capstan", 2 members (0 meshes), 769 bytes
+capstan.iscene: .iscene of "capstan", 2 members (0 meshes), 770 bytes
 ```
 
 Exit status 0.
@@ -549,7 +549,7 @@ Pack the unpacked scene into one file again. The generator checks that it is the
 
 ```
 $ involve pack capstan/scene.json -o capstan-again.iscene --name capstan
-capstan-again.iscene: .iscene of "capstan", 2 members (0 meshes), 769 bytes
+capstan-again.iscene: .iscene of "capstan", 2 members (0 meshes), 770 bytes
 ```
 
 Exit status 0.
@@ -560,7 +560,7 @@ Every bound and default the binary holds, as text (`--json`: one document). Its 
 
 ```
 $ involve limits
-Involve 1.3.1 (<commit>, <target>): the binary's limits.
+Involve 1.4.0 (<commit>, <target>): the binary's limits.
 `involve limits --json` gives them as one document; docs/limits.md says
 what each key is.
 
