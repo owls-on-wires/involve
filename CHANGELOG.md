@@ -11,6 +11,506 @@ GOAL.md, in the repository until 2026-11-15 (in history, last at
 2a13c2fe), and in the owner's goal file outside it since; each section
 below is its batch's record.
 
+## 1.4.0 - the clean-up before the ladders (tag `involve-v1.4.0`, 2026-11-15)
+
+The batch "the clean-up before the ladders" (goal-v1.4.0, rungs C.1-C.5):
+the things built for the port and no longer earning their place taken
+out, the things a ladder of known answers needs built, on cords, so the
+next batch's springs arrive into a working harness. The Newton
+direction's arithmetic changed, so golden bytes moved (27 of 58 runs,
+below): a behaviour release. No scene field changed: a scene written for
+1.3.1 runs under 1.4.0 and means the same. The protocol and the 150
+frozen viewer responses did not move.
+
+### CI green on the runner (rung C.1)
+
+- **The descriptor test.** CI had failed on every push since
+  `involve-v1.0.0` in `a_server_out_of_descriptors_waits_and_answers_when_they_are_free`.
+  GitHub's runner hands its children a pipe pair at descriptors 142 and
+  145; the test counted its `ulimit -n` from the highest open
+  descriptor, so "24 spare" became a limit of 170 and the server took all
+  64 connections and answered the 64th in milliseconds. The test's shell
+  now closes every descriptor it inherited above stderr before `ulimit`,
+  so the limit is exactly 3 + free; the assertions are unchanged. The
+  goal file's hypothesis (the odd count's churn) was refuted by the
+  runner's own timing: the failure came 20 ms in, at the even count.
+- **The Windows trajectory meta.** `platform.rs` compared the meta to the
+  bit and Windows differed in `cables[].s`, the cables' rest arc lengths,
+  by 3.2e-18 m, the MSVC runtime's last bit (not a path separator, the
+  other hypothesis). The meta is now compared key by key, floats at the
+  coordinate tolerance, the failing key named, still to the bit on
+  x86-64 Linux; a six-case self-test.
+- The runner: the fast tier green three times in a row (runs 43768294757,
+  43768305159, 43771250801); the build matrix's x86-64 and arm64 Linux
+  (7 of 7 smoke runs to the bit) and Windows (7 of 7 within the
+  tolerances, 3 to the bit) green; macOS refused by GitHub before it
+  starts (the `macos-14` label, "macos-14-arm64-us-xl"). `STABILITY.md`'s
+  platform rows say what the runner showed.
+
+### The Newton direction in Involve's own arithmetic (rung C.2, C.2b)
+
+- **A fuzz slow path, first.** CI's `scene_mutate` timed out on
+  r4_broken with a cord's `EA` at 1e6 N: a 0.14 mm segment whose tension
+  resolves to `EA / L0` ulp(s) = 2e-7 N, twenty times `newton_tol`, sent
+  every step down the whole halving tree (2 ms of scene in 61 s). A step
+  whose taut segment cannot resolve finer than `newton_tol` is now
+  accepted at float64's floor at its own size: 0.23 s; no array of the
+  1,576 measured runs moved. New telemetry: `solver.stall`.
+- **The split's locate at a kink** (1.3.1's one deferred fix). Where a
+  node holds a segment at its rest length the strain has a kink the
+  quadratic cannot aim at: 596 of 1.3.1's 3,459 splits ended at the cap
+  with the bracket up to 0.032 of the step. The locate now aims by the
+  taut side's secant where the slack side is flat, steps its aim off
+  eight times farther each solve on one side, and bisects wherever two
+  solves did not together halve the bracket. Any three solves halve it
+  (proved against an adversary in `the_locate_halves_its_bracket_in_any_three_solves`),
+  so `solver.split_iters` is derived, 3 ceil(log2(1 / split_tol)) = 60
+  (C.2 first said 42 from a wrong guarantee; its verifier found it). On
+  the v1.5 sweeps: 0 of 3,289 splits at the cap or wider than
+  `split_tol`, at most 37 solves; no golden moved.
+- **The LU.** `linalg.rs` factors with the textbook partial-pivot LU (the
+  largest magnitude in the column, row-major, a zero multiplier skipped,
+  no blocking, no `mul_add`) and the step's products and dots are plain
+  loops summed in one stated order. `openblas.rs` (851 lines, OpenBLAS
+  0.3.29's Haswell kernels operation for operation), `lu_oracle.rs` and
+  `reference/oracles/lu` (17,898,295 bytes) are gone, and with them the
+  rule that no compiler may contract the factor's arithmetic. The
+  `SINGULAR_PIVOT` ratio and the least-norm fallback keep their meaning;
+  nalgebra's SVD (pinned) is that fallback only. The decision rule,
+  written before the swap: (a) every analytic test passes: held; (b)
+  every golden run, docs example and shipped example within
+  `platform.rs`'s tolerances of 1.3.1: held on T1, T2, the docs and the
+  examples, and failed on seven mk2 L5 runs:
+
+  | run | q (rad or m) | tension (N) | steps, halvings, Newton (1.3.1, 1.4.0) |
+  |---|---|---|---|
+  | cycles3 | 2.6e-3 | 0.282 | 16283, 32, 47725 / 16280, 29, 47798 |
+  | sweep_mu0.11 | 1.6e-4 | 6.5e-3 | 10853, 8 / 10852, 7 |
+  | sweep_mu0.15 | 1.4e-4 | 5.9e-3 | 10854, 9 / 10855, 10 |
+  | push_lock_shim | 9.5e-8 | 2.7e-3 | 3464, 6 / 3465, 7 |
+  | cycles3_h0.5ms | 7.4e-11 | 1.3e-5 | 32503, 1 / 32502, 0 |
+  | cycle_h0.5ms | 2.6e-12 | 1.9e-7 (1.13 of its tolerance) | equal |
+  | sweep_mu0.12 | 6.5e-11 | 5.3e-8 (1.35) | 10853, 8 / 10854, 9 |
+
+  Each agrees with 1.3.1 to about 1e-11 until one discrete decision; a
+  one-to-six-ulp change of one body's mass on 1.4.0's own binary
+  reproduces 1.3.1's difference exactly (cycles3, sweep_mu0.11), so the
+  seven lie inside their own last-bit envelope, and no arithmetic short
+  of OpenBLAS's exact bits meets (b) on mk2. The owner ruled (b) met on
+  T1, T2, the docs and the examples, mk2 judged by level 5's 42 tests
+  with that evidence. (c) the halvings and Newton iterations over the 58
+  goldens and the S.1 and S.2 sweeps, within 2 %:
+
+  | | 1.3.1 | 1.4.0 | change |
+  |---|---|---|---|
+  | halvings | 234 | 227 | -3.0 % |
+  | Newton iterations | 70,221,819 | 70,308,984 | +0.12 % |
+
+- **The budgets re-based** (`tests/budgets.toml`, at d4a8b488): r4's
+  stroke 7.871 G instructions to 6.057 G (-23.0 %), with its checks
+  8.035 G to 6.222 G (-22.6 %), mk2's cycle to 2.6 s 27.919 G to
+  20.466 G (-26.7 %): the textbook elimination skips the zero
+  multipliers of the step's sparse Jacobian that the blocked kernels
+  multiplied through, and mk2's cycle takes fewer least-norm directions
+  (155 to 79). The x86-64-v3 baseline now buys speed only: at v2 the 58
+  goldens are the same bits, at 6 to 9 % more instructions and 2.8 %
+  more wall time on the L5 cycle (`.cargo/config.toml`, README).
+
+### One writer and the tool that writes it (rung C.3)
+
+- **`regen-golden`** (`tools/golden`, crate `involve-golden`): the golden
+  digests' one definition, shared by `golden.rs` and the tool, which runs
+  the 58 golden runs and the seven smoke runs with the release binary
+  built from HEAD (a dirty tree or another binary refused), prints per run
+  the files that moved, `q`'s and `tension`'s largest change and the
+  steps, halvings and Newton iterations before and after, and writes the
+  digests, the smoke files and the manifest's bookkeeping line
+  (`--dry-run` writes nothing). From C.5 it writes only the smoke files
+  whose digest moved, and nothing when nothing moved (C.3's verifier: a
+  regeneration that moved nothing rewrote every smoke summary's wall
+  time). Rust, not a script, so the digest cannot have two definitions.
+- **One writer.** Every file a test compares bytes against is written by
+  Involve: the smoke subset by the binary (the Python provenance and the
+  hand edit to its summaries gone), `writer_version` and its hidden hook
+  `INVOLVE_TEST_WRITER_VERSION` removed, and trajectory.npz digested over
+  its members with the meta's writer version masked, so a version bump
+  moves no golden (proved with a 1.4.0-stamped binary before the bump: 0
+  of 232 files).
+- **The golden check in the fast tier.** The 58 scenes and the 25 meshes
+  they name, 20,422,724 bytes (under the owner's 25 MB), are under
+  `tests/golden/`, and `the_golden_runs_are_the_golden_digests` runs on
+  every push: 28 s here, 125.6 s on the runner (the fast-tier job 6m56s
+  to 8m48s).
+- **The reference set pruned** to what is read: 2,117 files and
+  3,029,617,742 bytes to 1,821 and 2,850,034,725 (the 58 runs' 232 output
+  files, 35 `expected.json` no test reads, T2's `check/`, the Python
+  engine's 25 guide caches); `oracles/geom`, `oracles/scene`,
+  `oracles/check` and all 592 files of `oracles/sources` kept as
+  regression fixtures (no closed form covers mesh queries), `V` kept for
+  the viewer's frozen responses. `tools/check_reference.sh --prune`
+  deletes what the manifest does not list; CI's full job runs it.
+- **The LU's own unit tests** (C.2's verifier): a 3x3 that pivots twice
+  against its hand factor to the bit, singular and non-finite matrices
+  refused, 200 seeded systems against nalgebra's LU within 8 n (2n - 1)
+  eps, the products and the dot against their plain sums.
+
+### The ladder harness, on cords (rung C.4)
+
+- **`crates/involve/tests/ladders.rs`**: a case is a folder
+  `tests/ladders/<name>/` (`scene.json`, `flags`) and a value of the
+  `Case` trait (`name`, `tier`, `derive(scene, h)`, `read(run)`), each
+  quantity derived from the scene's own numbers with a tolerance from the
+  method and the step. Seven cases: `damped_hang` and `capstan_slip`
+  (convergence), `tackle`, `post_wrap` and `loaded_wrap` (invariance),
+  `damped_catch` and `friction_tackle` (energy).
+- **Convergence**: each case at h, h/2 and h/4 against its closed form,
+  the ratio of successive errors within 0.2 of 2 (measured 1.9865 to
+  2.0495; the hang's errors are backward Euler's own eigenvalue's to the
+  seven digits printed), and once turned and moved, its derivation equal
+  to the unmoved one's.
+- **Invariance**: translated, rotated and both (bodies, axes, gravity and
+  a load's force table), every frame within bounds derived from
+  `newton_tol` (measured at most 1.7e-14 m and 7.1e-11 N against bounds of
+  4.8e-9 m and 1.1e-3 N or more); run twice, the four files equal to the byte (the suite's
+  determinism check, `calibrations.rs`'s in-process twin removed). A
+  rescale in units waits for a units field.
+- **Energy**: every ladder case and docs example (fast tier) and golden
+  run (full tier) walked at h and h/2, the balance's step-free part
+  2 B(h/2) - B(h) held at every frame within 0.125 |B(h)| plus the
+  rounding floor plus the jumps a run is named for, a stop's catch
+  (`CATCHES`) and a given motion's corners (`CORNERS`, 1/2 dv^T M dv at
+  each jump of a given rate, derived from the scene: T1/tackle_mu0's
+  3.4560e-5 J against the walk's 3.4668e-5 J); each run also held to its
+  own record (the balance identity to the bit on all 148 runs, `node` and
+  `damp` never below zero). mk2's motor runs walked at h/2 and h/4. Two
+  energy cases derive `in`, `kinetic` and `elastic` from the state.
+  Probes: v1.5's booking fault (2.7e-6 J unbooked) fails five runs on the
+  bound and every run with a node on its sign.
+- **The catch term bounded** (C.5, C.4b's verifier): a catch takes at
+  most the kinetic energy of the bodies the stop's push reaches, the
+  frame before, plus the work gravity and the loads did on them over the
+  frame, and the sum is cut to `in` + `start`. C.4b summed the whole
+  mechanism's energy at every engagement: on mk2's rattling carriage 13.0
+  J against an `in` of 6.6 J, so a catch run was judged by its first
+  engagement alone; now 1.1e-4 J. Shares before and after, the catch
+  runs: L5/cycle_h0.5ms and cycles3_h0.5ms 1.6e-3 to 0.662, docs/4-lever
+  0.187 to 0.339, docs/9-counterweight 0.198 to 0.281,
+  L5/stroke_lock_shim 0.320 to 0.738, the T1 stop runs and L5/stroke
+  unchanged (0.32), the motor runs' worst frame unchanged.
+  `a_catch_counted_twice_leaves_the_bound` holds the difference: a
+  step-free loss of C.4b's per-catch size from mk2's second engagement
+  passes C.4b's term (0.194) and fails this one (7.56).
+- **Findings exempt frames, not runs** (C.5): `ENERGY_FINDINGS` names
+  each run's frames, and every other frame is held to the bound.
+- **The `expected.json` cross-checks dropped**: level T no longer asks
+  whether its derivations equal the Python test's (16 figures, the
+  tolerance tables, the route test's event set), level 5 no longer holds
+  the ported `drum_path` and the friction grid's crossing to the
+  freeze's; every physical assertion kept, and the frozen figures of
+  mk2's design code still read.
+
+### Rules and words (rung C.5)
+
+- `CONTRIBUTING.md`: "Output bytes" (a golden byte moves only in a named
+  change, regenerated by `regen-golden`, its print in the record and
+  the CHANGELOG) and "Adding a capability" (the ladder method from the
+  harness as built, the vertical slice, the goldens; the springs' five
+  cases as the worked example). `CLAUDE.md`'s ground rules rewritten as
+  the twelve that hold now.
+- `docs/model.md`'s "The energy balance" says how the tests hold the
+  balance and what a corner of a given motion books; its "Proved by"
+  names the walk's tests. `outputs.md` names corners.
+- README's and this file's line on the Python engine are history. Of
+  the 402 hits of "Python" in `crates/`, 8 comments stated an obligation
+  to the Python engine and were rewritten; 179 say why, 169 state a
+  format fact, 46 are code.
+
+### The tests
+
+None loosened. New: `the_locate_halves_its_bracket_in_any_three_solves`,
+`split_iters_is_three_times_the_bisections_to_split_tol`,
+`a_crossing_past_a_kink_is_located_within_its_tolerance`,
+`a_cord_too_stiff_for_newton_tol_is_not_halved_to_the_floor`,
+`a_coarse_segment_is_one_double_of_its_ends_over_the_tolerance`,
+`a_stop_closing_far_out_is_accepted_at_the_halvings_floor_and_nowhere_earlier`
+(the halving's floor end to end, which no test reached after the fuzz
+fix), the LU's `the_factor_pivots_as_the_hand_factor_does`,
+`a_singular_or_not_finite_matrix_has_no_lu_solve`,
+`the_lu_solve_is_nalgebras_on_random_well_conditioned_systems`,
+`the_products_and_the_dot_are_their_plain_sums`, `ladders.rs`'s
+`every_ladder_case_holds`, `the_energy_balance_holds_on_every_ladder_case`,
+`the_energy_balance_holds_on_every_docs_example`,
+`the_energy_balance_holds_on_every_golden_run` (full tier),
+`a_catch_counted_twice_leaves_the_bound` (full tier), `energy_findings_hold`
+and `a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_half_its_step`
+(both ignored, with their reasons), `regen-golden`'s
+`a_smoke_file_is_written_only_where_its_digest_moved` and
+`a_regeneration_that_moves_nothing_leaves_the_tree_clean` (ignored: it
+needs the release binary of a clean HEAD), `platform.rs`'s meta
+self-test. Changed: the descriptor test's arithmetic and its run test's
+counts (1 to 5 free, since none free cannot start the test build);
+`a_residual_at_float64s_floor_is_accepted` (was `..._at_the_halvings_floor`:
+the undamped counterweight at `newton_tol` 1e-14 is now accepted at its
+own step, five steps, where it was halved to 1,280 parts); the motor
+calibration one Newton iteration fewer (5469); the positions' reach
+shown on stress cord 208 (103 runs to its end on the new arithmetic);
+`golden.rs` in the fast tier with each run's counts; `outputs.rs`'s
+faults and checked runs, `platform.rs`'s runs and `reference.rs` read the
+binary's own outputs and `tests/golden/` instead of the reference set's
+frozen outputs (`reference.rs`'s 1 % allowance on halvings against
+Python became equality with the digests' counts). Removed:
+`lu_oracle.rs`, `runs_are_deterministic` (the harness's run-twice rows),
+the cross-checks above and `tolerance_is`.
+
+### What moved
+
+Rung C.2's swap moved 27 of the 58 golden runs, 79 of their 232 files,
+regenerated in rung C.3 together with the digests' new definition; no
+later rung moved a byte, and the version bump moved none (`regen-golden`
+at the bump, C.5: 0 digest entries, 0 smoke files). The tool's print:
+
+```
+regen-golden: rung C.3, binary /home/midnightmiles/Projects/involve/target/release/involve (801638c6e059), 58 golden runs in 16.3 s, 7 smoke runs in 0.6 s
+cause: the Newton direction in Involve's own arithmetic (rung C.2, the owner's ruling on (b): accept), and the digests' new definition (trajectory.npz over its members with the meta's writer version masked; the hidden hook that stamped 0.2.0 removed)
+before: reference (58 of 232 files are the digests file's, binary_commit 3a72f0947a16; 174 differ: summary.md, tendon.npz, trajectory.npz); a file moved below when it moved with the scene's path masked
+
+the golden set (q and tension: tendon.npz's largest |after - before|, m or rad and N)
+  L5/cycle                     summary,tendon,trajectory q  1.67e-11  tension   3.89e-8  steps 4541, halved 11, Newton 14394 -> 14205
+  L5/cycle_down                summary,tendon,trajectory q  3.22e-11  tension   2.43e-8  steps 4539, halved 9, Newton 14110 -> 13820
+  L5/cycle_h0.5ms              summary,tendon,trajectory q  2.61e-12  tension   1.87e-7  steps 9060, halved 0, Newton 24660 -> 24730
+  L5/cycle_horizontal          summary,tendon,trajectory q  1.01e-10  tension   3.71e-7  steps 4540, halved 10, Newton 14004 -> 13993
+  L5/cycles3                   summary,tendon,trajectory q   2.63e-3  tension   2.82e-1  steps 16283 -> 16280, halved 32 -> 29, Newton 47725 -> 47798
+  L5/cycles3_h0.5ms            summary,tendon,trajectory q  7.36e-11  tension   1.28e-5  steps 32503 -> 32502, halved 1 -> 0, Newton 84464 -> 84169
+  L5/push                      summary,tendon,trajectory q  1.67e-11  tension   2.77e-8  steps 3464, halved 6, Newton 9353 -> 9418
+  L5/push_lock_shim            summary,tendon,trajectory q   9.45e-8  tension   2.69e-3  steps 3464 -> 3465, halved 6 -> 7, Newton 9630 -> 9523
+  L5/push_mu0                  summary,tendon,trajectory q  4.48e-14  tension   1.15e-8  steps 1071, halved 1, Newton 2152 -> 2153
+  L5/stroke                    summary,tendon,trajectory q  2.11e-13  tension   4.42e-9  steps 10300, halved 0, Newton 25928 -> 25932
+  L5/stroke_lock_shim          summary,tendon,trajectory q  2.11e-13  tension   5.25e-9  steps 10300, halved 0, Newton 25876 -> 25884
+  L5/sweep_mu0.05              summary,tendon,trajectory q  1.67e-11  tension   6.03e-8  steps 10856, halved 11, Newton 22366 -> 23811
+  L5/sweep_mu0.06              summary,tendon,trajectory q  7.49e-12  tension   1.08e-7  steps 10856, halved 11, Newton 25493 -> 24411
+  L5/sweep_mu0.07              summary,tendon,trajectory q  3.55e-11  tension   2.75e-7  steps 10857, halved 12, Newton 30162 -> 30123
+  L5/sweep_mu0.08              summary,tendon,trajectory q  5.41e-11  tension   1.53e-8  steps 10852, halved 7, Newton 15259 -> 13599
+  L5/sweep_mu0.09              summary,tendon,trajectory q  1.15e-11  tension   1.38e-8  steps 10852, halved 7, Newton 12459 -> 16086
+  L5/sweep_mu0.1               summary,tendon,trajectory q  2.34e-11  tension   2.78e-8  steps 10853, halved 8, Newton 12461 -> 12421
+  L5/sweep_mu0.11              events,summary,tendon,trajectory q   1.59e-4  tension   6.49e-3  steps 10853 -> 10852, halved 8 -> 7, Newton 17678 -> 14415
+  L5/sweep_mu0.12              summary,tendon,trajectory q  6.49e-11  tension   5.31e-8  steps 10853 -> 10854, halved 8 -> 9, Newton 14146 -> 14673
+  L5/sweep_mu0.13              summary,tendon,trajectory q  9.14e-12  tension   1.64e-7  steps 10853, halved 8, Newton 12461 -> 14423
+  L5/sweep_mu0.14              summary,tendon,trajectory q  1.03e-11  tension   2.88e-7  steps 10854, halved 9, Newton 14359 -> 18381
+  L5/sweep_mu0.15              events,summary,tendon,trajectory q   1.38e-4  tension   5.87e-3  steps 10854 -> 10855, halved 9 -> 10, Newton 14146 -> 15754
+  T1/capstan_120_mu0.1_x0.99   -                        q         0  tension         0  steps 2500, halved 0, Newton 2500
+  T1/capstan_120_mu0.1_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/capstan_120_mu0.3_x0.99   -                        q         0  tension         0  steps 2500, halved 0, Newton 2500
+  T1/capstan_120_mu0.3_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/capstan_180_mu0.1_x0.99   -                        q         0  tension         0  steps 2500, halved 0, Newton 2500
+  T1/capstan_180_mu0.1_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/capstan_180_mu0.3_x0.99   -                        q         0  tension         0  steps 2500, halved 0, Newton 2500
+  T1/capstan_180_mu0.3_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/capstan_540_mu0.1_x0.99   -                        q         0  tension         0  steps 2500, halved 0, Newton 2500
+  T1/capstan_540_mu0.1_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/capstan_540_mu0.3_x0.99   -                        q         0  tension         0  steps 2500, halved 0, Newton 2500
+  T1/capstan_540_mu0.3_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/drum_p0mm                 -                        q         0  tension         0  steps 4500, halved 0, Newton 8060
+  T1/drum_p1.2mm               -                        q         0  tension         0  steps 4500, halved 0, Newton 8914
+  T1/faults                    -                        q         0  tension         0  steps 200, halved 0, Newton 401
+  T1/hang_down                 -                        q         0  tension         0  steps 3000, halved 0, Newton 4915
+  T1/hang_oblique              -                        q         0  tension         0  steps 3000, halved 0, Newton 4917
+  T1/hang_sideways             -                        q         0  tension         0  steps 3000, halved 0, Newton 4915
+  T1/step_capstan_x0.5         -                        q         0  tension         0  steps 5000, halved 0, Newton 10000
+  T1/step_capstan_x2           -                        q         0  tension         0  steps 1250, halved 0, Newton 2500
+  T1/step_drum_x0.5            -                        q         0  tension         0  steps 9000, halved 0, Newton 16981
+  T1/step_drum_x2              -                        q         0  tension         0  steps 2250, halved 0, Newton 4498
+  T1/step_hang_x0.5            -                        q         0  tension         0  steps 6000, halved 0, Newton 9642
+  T1/step_hang_x2              -                        q         0  tension         0  steps 1500, halved 0, Newton 2494
+  T1/step_stop_x0.5            -                        q         0  tension         0  steps 4000, halved 0, Newton 4006
+  T1/step_stop_x2              -                        q         0  tension         0  steps 1000, halved 0, Newton 1004
+  T1/step_tackle_x0.5          -                        q         0  tension         0  steps 6000, halved 0, Newton 9522
+  T1/step_tackle_x2            -                        q         0  tension         0  steps 1500, halved 0, Newton 2618
+  T1/step_work_x0.5            tendon,trajectory        q  5.19e-26  tension         0  steps 8000, halved 0, Newton 18013
+  T1/step_work_x2              tendon,trajectory        q  8.12e-25  tension         0  steps 2000, halved 0, Newton 5052
+  T1/stop                      -                        q         0  tension         0  steps 2000, halved 0, Newton 2004
+  T1/tackle_mu0                -                        q         0  tension         0  steps 3000, halved 0, Newton 5048
+  T1/tackle_mu0.2              -                        q         0  tension         0  steps 3000, halved 0, Newton 5089
+  T1/work                      tendon,trajectory        q  1.50e-25  tension         0  steps 4000, halved 0, Newton 9379
+  T2/r4_broken                 tendon,trajectory        q  1.99e-27  tension         0  steps 25, halved 0, Newton 42
+  T2/r4_stroke                 summary,tendon,trajectory q  1.38e-14  tension   1.23e-9  steps 2425, halved 0, Newton 7395 -> 7369
+  moved against the previous outputs: 79 of 232 files, 27 of 58 runs; steps 329608 -> 329606, halvings 174 -> 172, Newton iterations 655695 -> 662105
+  the digests file's entries that change: 110 of 232 (old binary_commit 3a72f0947a16, new 801638c6e059)
+    L5/cycle/summary.md
+    L5/cycle/tendon.npz
+    L5/cycle/trajectory.npz
+    L5/cycle_down/summary.md
+    L5/cycle_down/tendon.npz
+    L5/cycle_down/trajectory.npz
+    L5/cycle_h0.5ms/summary.md
+    L5/cycle_h0.5ms/tendon.npz
+    L5/cycle_h0.5ms/trajectory.npz
+    L5/cycle_horizontal/summary.md
+    L5/cycle_horizontal/tendon.npz
+    L5/cycle_horizontal/trajectory.npz
+    L5/cycles3/summary.md
+    L5/cycles3/tendon.npz
+    L5/cycles3/trajectory.npz
+    L5/cycles3_h0.5ms/summary.md
+    L5/cycles3_h0.5ms/tendon.npz
+    L5/cycles3_h0.5ms/trajectory.npz
+    L5/push/summary.md
+    L5/push/tendon.npz
+    L5/push/trajectory.npz
+    L5/push_lock_shim/summary.md
+    L5/push_lock_shim/tendon.npz
+    L5/push_lock_shim/trajectory.npz
+    L5/push_mu0/summary.md
+    L5/push_mu0/tendon.npz
+    L5/push_mu0/trajectory.npz
+    L5/stroke/summary.md
+    L5/stroke/tendon.npz
+    L5/stroke/trajectory.npz
+    L5/stroke_lock_shim/summary.md
+    L5/stroke_lock_shim/tendon.npz
+    L5/stroke_lock_shim/trajectory.npz
+    L5/sweep_mu0.05/summary.md
+    L5/sweep_mu0.05/tendon.npz
+    L5/sweep_mu0.05/trajectory.npz
+    L5/sweep_mu0.06/summary.md
+    L5/sweep_mu0.06/tendon.npz
+    L5/sweep_mu0.06/trajectory.npz
+    L5/sweep_mu0.07/summary.md
+    L5/sweep_mu0.07/tendon.npz
+    L5/sweep_mu0.07/trajectory.npz
+    L5/sweep_mu0.08/summary.md
+    L5/sweep_mu0.08/tendon.npz
+    L5/sweep_mu0.08/trajectory.npz
+    L5/sweep_mu0.09/summary.md
+    L5/sweep_mu0.09/tendon.npz
+    L5/sweep_mu0.09/trajectory.npz
+    L5/sweep_mu0.1/summary.md
+    L5/sweep_mu0.1/tendon.npz
+    L5/sweep_mu0.1/trajectory.npz
+    L5/sweep_mu0.11/events.csv
+    L5/sweep_mu0.11/summary.md
+    L5/sweep_mu0.11/tendon.npz
+    L5/sweep_mu0.11/trajectory.npz
+    L5/sweep_mu0.12/summary.md
+    L5/sweep_mu0.12/tendon.npz
+    L5/sweep_mu0.12/trajectory.npz
+    L5/sweep_mu0.13/summary.md
+    L5/sweep_mu0.13/tendon.npz
+    L5/sweep_mu0.13/trajectory.npz
+    L5/sweep_mu0.14/summary.md
+    L5/sweep_mu0.14/tendon.npz
+    L5/sweep_mu0.14/trajectory.npz
+    L5/sweep_mu0.15/events.csv
+    L5/sweep_mu0.15/summary.md
+    L5/sweep_mu0.15/tendon.npz
+    L5/sweep_mu0.15/trajectory.npz
+    T1/capstan_120_mu0.1_x0.99/trajectory.npz
+    T1/capstan_120_mu0.1_x1.01/trajectory.npz
+    T1/capstan_120_mu0.3_x0.99/trajectory.npz
+    T1/capstan_120_mu0.3_x1.01/trajectory.npz
+    T1/capstan_180_mu0.1_x0.99/trajectory.npz
+    T1/capstan_180_mu0.1_x1.01/trajectory.npz
+    T1/capstan_180_mu0.3_x0.99/trajectory.npz
+    T1/capstan_180_mu0.3_x1.01/trajectory.npz
+    T1/capstan_540_mu0.1_x0.99/trajectory.npz
+    T1/capstan_540_mu0.1_x1.01/trajectory.npz
+    T1/capstan_540_mu0.3_x0.99/trajectory.npz
+    T1/capstan_540_mu0.3_x1.01/trajectory.npz
+    T1/drum_p0mm/trajectory.npz
+    T1/drum_p1.2mm/trajectory.npz
+    T1/faults/trajectory.npz
+    T1/hang_down/trajectory.npz
+    T1/hang_oblique/trajectory.npz
+    T1/hang_sideways/trajectory.npz
+    T1/step_capstan_x0.5/trajectory.npz
+    T1/step_capstan_x2/trajectory.npz
+    T1/step_drum_x0.5/trajectory.npz
+    T1/step_drum_x2/trajectory.npz
+    T1/step_hang_x0.5/trajectory.npz
+    T1/step_hang_x2/trajectory.npz
+    T1/step_stop_x0.5/trajectory.npz
+    T1/step_stop_x2/trajectory.npz
+    T1/step_tackle_x0.5/trajectory.npz
+    T1/step_tackle_x2/trajectory.npz
+    T1/step_work_x0.5/tendon.npz
+    T1/step_work_x0.5/trajectory.npz
+    T1/step_work_x2/tendon.npz
+    T1/step_work_x2/trajectory.npz
+    T1/stop/trajectory.npz
+    T1/tackle_mu0/trajectory.npz
+    T1/tackle_mu0.2/trajectory.npz
+    T1/work/tendon.npz
+    T1/work/trajectory.npz
+    T2/r4_broken/tendon.npz
+    T2/r4_broken/trajectory.npz
+    T2/r4_stroke/summary.md
+    T2/r4_stroke/tendon.npz
+    T2/r4_stroke/trajectory.npz
+
+the smoke subset (tests/smoke/, against its committed files)
+  T1/capstan_180_mu0.3_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/drum_p1.2mm               -                        q         0  tension         0  steps 4500, halved 0, Newton 8914
+  T1/faults                    -                        q         0  tension         0  steps 200, halved 0, Newton 401
+  T1/hang_down                 -                        q         0  tension         0  steps 3000, halved 0, Newton 4915
+  T1/stop                      -                        q         0  tension         0  steps 2000, halved 0, Newton 2004
+  T2/r4_broken                 tendon,trajectory        q  1.99e-27  tension         0  steps 25, halved 0, Newton 42
+  T2/r4_stroke                 summary,tendon,trajectory q  1.38e-14  tension   1.23e-9  steps 2425, halved 0, Newton 7395 -> 7369
+  moved: 5 of 28 files
+
+written: tests/golden_digests.json, tests/smoke/ (7 runs' four files), tests/reference_manifest.json's bookkeeping line:
+  2026-11-16, Involve rung C.3 (goal-v1.4.0 item 3; tools/golden's regen-golden): the Newton direction in Involve's own arithmetic (rung C.2, the owner's ruling on (b): accept), and the digests' new definition (trajectory.npz over its members with the meta's writer version masked; the hidden hook that stamped 0.2.0 removed). The golden digests (tests/golden_digests.json) made again by the release binary at commit 801638c6e059 from tests/golden/ (the T1, T2 and L5 runs' scenes and meshes): 110 of 232 digest entries changed, 79 files of 27 runs moved against the previous outputs; the smoke subset's four files a run (tests/smoke/<set>/<run>/: events.csv, summary.md, tendon.npz, trajectory.npz, 7 runs) written by the same binary, 5 of 28 files moved. The print is out/golden/801638c6e059/report.txt.
+```
+
+At the bump (`regen-golden` on 2b704d1c, its print's first lines and
+totals):
+
+```
+regen-golden: rung test, binary target/release/involve (2b704d1c5eb9), 58 golden runs in 29.4 s, 7 smoke runs in 0.9 s
+cause: nothing moves
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 801638c6e059, new 2b704d1c5eb9)
+  moved: 0 of 28 files
+nothing moved: nothing written (the outputs are in out/golden/2b704d1c5eb9)
+```
+
+The five shipped examples are packed by 1.4.0.
+
+### Known limits
+
+Documented limits of the method, kept apart from the fixes above; none
+is a defect of this batch's change.
+
+- **A damped cord caught over a rough via onto a rough slide** (2 ms
+  cord damping, 5e-5 s) does not converge: the slide's friction row
+  floors at 1.43e-2 N on the stick/slip switch, at 0.081 s. Older than
+  the batch (1.3.1 fails identically). The next batch's first solver
+  item; `a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_half_its_step`
+  is its red rung.
+- **mk2's runs move past the platform tolerances under any change of the
+  Newton direction's last bit** (the stick-slip chaos rung S.1 found), and
+  L5/cycles3 meets a statically indeterminate stop with stuck friction at
+  13.29 s that one equally correct arithmetic in 30 does not get
+  through; 1.4.0's path never enters it. L5/cycle's stop force splits by
+  about 1 N between equally valid solutions at single frames.
+- **The energy walk's findings**: mk2's 17 motor runs at 1 ms are outside
+  the bound at the one frame where the duty's 1 ms ramp ends (0.021 s,
+  a resolution limit: the ratio of its balance from a step to its half
+  is still 2.18 at h/16, tending to 2); L5/push_mu0 at twelve frames after its push (cause not
+  confirmed: a 67 Hz ringing whose step damping is past first order);
+  T1/faults holds only because its drives' corners cancel a stop pushing
+  B out of a 1 mm start overlap in one step, an energy in 1/h^2 the
+  bound's model lacks. The catch term does not count a cord's pull within
+  the frame of a catch.
+- **The harness has no static tier** (an answer the step does not move)
+  and no rescale in units (no units field); a hinge case in the
+  invariance tier needs `Q`, `W` and `reaction` compared and the hinge's
+  inertia in the bound.
+- **macOS**: the build matrix's `macos-14` label is refused by GitHub
+  before the job starts; the owner's v1.2 exclusion of macOS and Windows
+  builds stands.
+- **L5's two `lock_shim` check folders** are frozen refusals
+  `regen-golden` does not write; a change of the refusal format needs its
+  own regeneration.
+
 ## 1.3.1 - the patch after the solver batch (tag `involve-v1.3.1`, 2026-11-15)
 
 The batch "the patch after the solver batch" (GOAL.md v1.5, rungs
