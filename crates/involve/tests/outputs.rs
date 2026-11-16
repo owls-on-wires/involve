@@ -1,23 +1,26 @@
-//! Rung R.5's outputs as the binary writes them, against the frozen
-//! reference set (`reference/`, through `involve-testkit`; skipped in the
-//! fast tier):
+//! Rung R.5's outputs as the binary writes them, against frozen outputs
+//! (rung C.3: every frozen file the binary's own; the reference set holds
+//! the scenes and the refusals' check/ files, `reference/`, through
+//! `involve-testkit`, skipped in the fast tier):
 //!
 //! - T.1's faults scene (every route and load monitor fires on it):
-//!   events.csv equal to the byte, summary.md equal but for the lines a run
-//!   cannot repeat (the scene's path, the wall time, the CPU seconds);
+//!   events.csv equal to the smoke subset's to the byte, summary.md equal
+//!   but for the lines a run cannot repeat (the scene's path, the wall time,
+//!   the CPU seconds);
 //! - every start-check refusal the set holds (since rung V.F of GOAL.md the
 //!   two L5 `lock_shim` runs, `guide_off_mesh`): `involve check --out` and
 //!   `involve run` exit 2 and write the reference's check/events.csv to the
 //!   byte, summary.md equal but for the scene's path;
 //! - rung V.F: every other scene's start checks pass, as the manifest says
 //!   (the mk2 and r4 scenes with one `guide_uncovered` warning), and a run
-//!   without --no-check writes the bytes of one with it;
+//!   without --no-check writes the bytes of one with it, which are the
+//!   golden digests';
 //! - determinism: the same run twice gives the same four files to the byte
 //!   (summary.md as above).
 //!
-//! The arrays of trajectory.npz and tendon.npz against the reference's
-//! are held to the bit by `smoke.rs` (the committed subset) and the level
-//! T and level 5 tests (`level_t.rs`, `level_5.rs`).
+//! The arrays of trajectory.npz and tendon.npz are held to the bit by
+//! `golden.rs` (the 58 golden runs' digests) and `smoke.rs` (the committed
+//! subset).
 
 #![allow(
     clippy::unwrap_used,
@@ -77,10 +80,11 @@ fn bytes(p: &Path) -> Vec<u8> {
     std::fs::read(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
+/// The faults scene's events and summary are the smoke subset's (its
+/// frozen T1/faults, written by this binary's version; rung C.3).
 #[test]
 fn faults_events_and_summary_equal_the_reference() {
-    let Some(root) = reference_root() else { return };
-    let r = root.join("T1/faults");
+    let r = involve_testkit::smoke_dir().join("T1/faults");
     let out = scratch("faults");
     let (code, stdout) = involve(&[
         "run",
@@ -291,84 +295,66 @@ fn start_checks_pass_where_the_manifest_says() {
     );
 }
 
-/// npz members as arrays: (name, dtype, shape, data).
-fn arrays(p: &Path) -> Vec<(String, String, Vec<usize>, Vec<u8>)> {
-    let mut z =
-        involve_viewer::npz::Npz::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-    let mut names = z.files();
-    names.sort();
-    names
-        .into_iter()
-        .map(|n| {
-            let a = z
-                .array(&n)
-                .unwrap_or_else(|e| panic!("{}: {n}: {e}", p.display()));
-            (n, a.dtype.name(), a.shape, a.data)
-        })
-        .collect()
-}
-
 /// Rung V.F: runs that Python's rule refused now start without
 /// `--no-check`, and passing the checks moves no byte: r4's broken route
 /// (`T2/r4_broken`: its start checks pass, A's top warned, and the run
 /// reports its `route_through_body` as before), r4's stroke and two mk2 L5
 /// runs.  Each writes the bytes the same binary writes with --no-check,
-/// events.csv is the reference's to the byte, and every tendon.npz and
-/// trajectory.npz array (dtype, shape, data; the metadata's version and
-/// paths aside) is the reference's - these four runs are the Python
-/// reference to the bit (RUST-GOAL.md, R.6).  The other L5 runs are held
-/// by the rung's sweep against R.8's digests (GOAL.md's record).
+/// and those are the golden digests' (rung C.3: events.csv, tendon.npz and
+/// trajectory.npz by `involve_golden::digest`, each run from
+/// `tests/golden/` by its relative path as the digests are made; summary.md
+/// is held between the two runs, its scene line included).
 #[test]
 fn checked_runs_are_the_unchecked_bytes() {
-    let Some(root) = reference_root() else { return };
+    let root = involve_golden::golden_dir();
+    let want = involve_golden::Digests::read(&involve_golden::digests_path()).unwrap();
+    let run_in_root = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_involve"))
+            .current_dir(&root)
+            .args(args)
+            .output()
+            .expect("the binary runs");
+        (
+            o.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&o.stdout).into_owned(),
+        )
+    };
     for name in ["T2/r4_broken", "T2/r4_stroke", "L5/push_mu0", "L5/stroke"] {
-        let r = root.join(name);
-        let scene = r.join("scene.json");
+        let scene = format!("{name}/scene.json");
         let tag = name.replace('/', "_");
         let (with, without) = (
             scratch(&format!("checked-{tag}")),
             scratch(&format!("unchecked-{tag}")),
         );
-        let (code, stdout) = involve(&[
-            "run",
-            scene.to_str().unwrap(),
-            "--out",
-            with.to_str().unwrap(),
-        ]);
+        let (code, stdout) = run_in_root(&["run", &scene, "--out", with.to_str().unwrap()]);
         assert_eq!(code, 0, "{name}: runs without --no-check: {stdout}");
-        let (code, stdout) = involve(&[
+        let (code, stdout) = run_in_root(&[
             "run",
-            scene.to_str().unwrap(),
+            &scene,
             "--out",
             without.to_str().unwrap(),
             "--no-check",
         ]);
         assert_eq!(code, 0, "{name}: {stdout}");
-        for f in ["trajectory.npz", "tendon.npz", "events.csv"] {
-            assert!(
-                bytes(&with.join(f)) == bytes(&without.join(f)),
+        for f in ["trajectory.npz", "tendon.npz", "events.csv", "summary.md"] {
+            assert_eq!(
+                involve_golden::digest(&with, f).unwrap(),
+                involve_golden::digest(&without, f).unwrap(),
                 "{name}: {f} moved by the checks"
             );
         }
-        assert_eq!(
-            masked(&with.join("summary.md")),
-            masked(&without.join("summary.md")),
-            "{name}: summary.md"
-        );
-        assert_eq!(
-            bytes(&with.join("events.csv")),
-            bytes(&r.join("events.csv")),
-            "{name}: events.csv"
-        );
-        for f in ["trajectory.npz", "tendon.npz"] {
-            let (got, want) = (arrays(&with.join(f)), arrays(&r.join(f)));
-            assert_eq!(got.len(), want.len(), "{name}: {f} members");
-            for (g, w) in got.iter().zip(&want) {
-                if g.0 == "meta" || g.0 == "meta.npy" {
-                    continue;
-                }
-                assert!(g == w, "{name}: {f} {} differs from the reference", g.0);
+        let (_, _, digests, _) = want
+            .run(name)
+            .unwrap_or_else(|| panic!("{name}: no digests"));
+        for (i, f) in involve_golden::FILES.iter().enumerate() {
+            if *f == "summary.md" {
+                continue;
             }
+            assert_eq!(
+                involve_golden::digest(&with, f).unwrap(),
+                digests[i],
+                "{name}: {f} is not the golden digests'"
+            );
         }
         if name == "T2/r4_broken" {
             let ev = String::from_utf8(bytes(&with.join("events.csv"))).unwrap();

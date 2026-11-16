@@ -49,8 +49,9 @@
 //!
 //! Two tests: the smoke subset (fast tier, committed: the T1 hang, capstan,
 //! drum, stop and faults scenes, r4's stroke and its broken route), and the
-//! 38 reference runs R.8 ran under qemu (full tier: T1's 34, T2's two, L5's
-//! `push_mu0` and `stroke`).
+//! 38 runs R.8 ran under qemu (T1's 34, T2's two, L5's `push_mu0` and
+//! `stroke`), against this build's own outputs held to the golden digests,
+//! when `INVOLVE_PLATFORM_BIN` names another binary (rung C.3).
 
 #![allow(
     clippy::unwrap_used,
@@ -655,58 +656,78 @@ fn the_smoke_runs_within_the_tolerances() {
     run_and_compare(&bin, "platform-smoke", &scenes, bits);
 }
 
-/// The 38 reference runs R.8 ran on arm64 (full tier): T1's 34, T2's two,
-/// L5's `push_mu0` and `stroke`, each started as the manifest says its
-/// start checks pass (plainly, the checks run), within the tolerances.
+/// The 38 runs R.8 ran on arm64: T1's 34, T2's two, L5's `push_mu0` and
+/// `stroke`, each started as the manifest says its start checks pass
+/// (plainly, the checks run), within the tolerances.  From rung C.3 the
+/// scenes are the committed golden ones (`tests/golden/`) and the outputs
+/// the binary is held to are this build's own (one writer for every frozen
+/// output: the reference set no longer holds T1's, T2's and L5's), first
+/// held to the golden digests to the bit, so the reference is the digests'.
+/// Run when `INVOLVE_PLATFORM_BIN` names another binary (`tools/
+/// platform-check.sh` with `PLATFORM_CHECK_FULL=1`); this build against
+/// itself is `golden.rs`'s comparison, to the bit.
 #[test]
 fn the_reference_runs_within_the_tolerances() {
-    let Some(root) = involve_testkit::reference("the platform comparison's 38 runs") else {
+    if std::env::var_os("INVOLVE_PLATFORM_BIN").is_none() {
+        println!(
+            "SKIPPED: the platform comparison's 38 runs compare another binary \
+             (INVOLVE_PLATFORM_BIN) with this build's; this build's own are golden.rs's"
+        );
         return;
-    };
+    }
     let bin = Bin::from_env();
-    let text = std::fs::read_to_string(involve_testkit::manifest_path()).unwrap();
-    let Ok(Json::Object(m)) = loads(&text) else {
-        panic!("the manifest is a JSON object")
-    };
-    let sets = &m.iter().find(|(k, _)| k == "sets").expect("sets").1;
-    let mut scenes = Vec::new();
-    let Json::Object(sets) = sets else {
-        panic!("sets")
-    };
-    for (set, runs) in sets {
-        let Json::Object(runs) = runs else {
-            panic!("{set}")
-        };
-        for (name, entry) in runs {
-            let wanted = set == "T1" || set == "T2" || name == "L5/push_mu0" || name == "L5/stroke";
-            if !wanted {
-                continue;
-            }
-            let Json::Object(e) = entry else {
-                panic!("{name}")
-            };
-            let checks = e
-                .iter()
-                .find(|(k, _)| k == "start_checks")
-                .and_then(|(_, v)| match v {
-                    Json::Str(s) => Some(s.clone()),
-                    _ => None,
-                })
-                .unwrap_or_default();
-            assert!(
-                checks.starts_with("passed"),
-                "{name}: its start checks pass (the manifest: {checks:?})"
+    let runs: Vec<involve_golden::GoldenRun> =
+        involve_golden::golden_runs(&involve_testkit::manifest_path())
+            .unwrap()
+            .into_iter()
+            .filter(|r| {
+                r.name.starts_with("T1/")
+                    || r.name.starts_with("T2/")
+                    || r.name == "L5/push_mu0"
+                    || r.name == "L5/stroke"
+            })
+            .collect();
+    assert_eq!(runs.len(), 38, "R.8's 38 runs");
+    assert!(
+        runs.iter().all(|r| !r.no_check),
+        "the 38 runs' start checks pass"
+    );
+    // the reference outputs: this build's binary, from the golden root as
+    // the digests are made, and the digests' to the bit
+    let root = involve_golden::golden_dir();
+    let refs = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "platform-references");
+    involve_golden::run_golden(
+        &|| Command::new(env!("CARGO_BIN_EXE_involve")),
+        &root,
+        &runs,
+        &refs,
+        involve_golden::jobs(),
+    )
+    .unwrap();
+    let want = involve_golden::Digests::read(&involve_golden::digests_path()).unwrap();
+    for r in &runs {
+        let (_, _, digests, _) = want.run(&r.name).unwrap();
+        for (i, f) in involve_golden::FILES.iter().enumerate() {
+            assert_eq!(
+                involve_golden::digest(&refs.join(&r.name), f).unwrap(),
+                digests[i],
+                "{}: this build's {f} is not the golden digests' (golden.rs says more)",
+                r.name
             );
-            scenes.push((
-                name.clone(),
-                root.join(name).join("scene.json"),
-                root.join(name),
-            ));
         }
     }
-    scenes.sort();
-    assert_eq!(scenes.len(), 38, "R.8's 38 runs");
+    let scenes: Vec<(String, PathBuf, PathBuf)> = runs
+        .iter()
+        .map(|r| {
+            (
+                r.name.clone(),
+                root.join(&r.name).join("scene.json"),
+                refs.join(&r.name),
+            )
+        })
+        .collect();
     run_and_compare(&bin, "platform-reference", &scenes, false);
+    let _ = std::fs::remove_dir_all(&refs);
 }
 
 /// The comparison's own rules, on numbers whose verdict is known: a

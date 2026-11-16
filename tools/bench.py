@@ -103,7 +103,8 @@ def run_timed(cmd, cpus=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--bin", default=os.path.join(REPO, "target", "release", "involve"))
-    ap.add_argument("--root", default=os.environ.get("INVOLVE_REFERENCE", os.path.join(REPO, "reference")))
+    # the golden runs' scenes and meshes are committed under tests/golden (rung C.3 of goal-v1.4.0)
+    ap.add_argument("--root", default=os.path.join(REPO, "tests", "golden"))
     ap.add_argument("--out", default=os.path.join(REPO, "out", "bench"))
     ap.add_argument("--sets", default="T1,T2,L5", help="comma-separated sets or <set>/<glob> runs; '' for none")
     ap.add_argument("--sweep", action="store_true")
@@ -212,10 +213,12 @@ def viewer_first_frame(a):
     shutil.rmtree(root, ignore_errors=True)
     os.makedirs(root)
     ref = os.path.join(a.root, "L5", "cycle")
-    for f in ("scene.json", "trajectory.npz", "tendon.npz", "events.csv", "summary.md"):
-        shutil.copy(os.path.join(ref, f), os.path.join(root, f))
-    os.symlink(os.path.join(a.root, "L5", "meshes"), os.path.join(a.out, "meshes")) \
+    shutil.copy(os.path.join(ref, "scene.json"), os.path.join(root, "scene.json"))
+    os.symlink(os.path.abspath(os.path.join(a.root, "L5", "meshes")), os.path.join(a.out, "meshes")) \
         if not os.path.exists(os.path.join(a.out, "meshes")) else None
+    # the run's outputs are the binary's own (rung C.3: the reference set no longer holds L5's)
+    subprocess.run([a.bin, "run", os.path.join(root, "scene.json"), "--out", root, "--force", "-q"],
+                   check=True, stdout=subprocess.DEVNULL)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]

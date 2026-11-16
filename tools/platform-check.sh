@@ -86,8 +86,9 @@ cd "$here"
 filter=the_smoke_runs_within_the_tolerances
 features=""
 if [ -n "${PLATFORM_CHECK_FULL:-}" ]; then
+    # the 38 golden runs against this build's outputs (rung C.3: no
+    # reference set needed, the scenes are committed under tests/golden/)
     filter=within_the_tolerances
-    features=involve-testkit/reference
 fi
 INVOLVE_PLATFORM_BIN="$bin" INVOLVE_PLATFORM_RUNNER="${runner[*]+${runner[*]}}" \
     cargo test --release --locked -p involve --features "$features" --test platform -- --nocapture "$filter"

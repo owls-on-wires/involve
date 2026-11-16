@@ -1,17 +1,19 @@
-//! The smoke subset (GOAL.md, "The golden set"; `tests/smoke/README.md`):
-//! seven reference runs committed with their outputs, run by the binary and
-//! compared for bit equality without `reference/` - the fast tier's, and
-//! CI's on every push.
+//! The smoke subset (`tests/smoke/README.md`): seven runs committed with
+//! their outputs, run by the binary and compared for bit equality without
+//! `reference/` - the fast tier's, and CI's on every push.  The outputs are
+//! the binary's own, written by `regen-golden` with the goldens (rung C.3
+//! of goal-v1.4.0: one writer for every frozen file).
 //!
 //! - `events.csv` to the byte;
 //! - `summary.md` equal but for the lines a run cannot repeat (the scene's
 //!   path, the wall time, the route checks' CPU);
 //! - `tendon.npz` and `trajectory.npz`: the same members, each the same
 //!   array (dtype, shape and bytes), the metadata's `scene` path and
-//!   `involve` version aside (the reference engine wrote 0.1.0).
+//!   `involve` version aside (the version names the writer, not the
+//!   physics: a version bump moves no frozen output).
 //!
-//! The npz files' own bytes are not compared: their deflate is this
-//! crate's (GOAL.md's record, V.F), the members it holds are the physics.
+//! The npz files' own bytes are not compared here: the golden digests
+//! (`golden.rs`) hold tendon.npz's to the byte, its deflate included.
 
 #![allow(
     clippy::unwrap_used,

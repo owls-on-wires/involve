@@ -5,9 +5,10 @@
 //! `involve serve` to the first frame chunk of the mk2 cycle (0.2 s fails,
 //! the least of three runs).
 //!
-//! Only with the `budgets` feature, the release profile, the reference set
-//! (the scenes are there) and `valgrind` on `PATH`; each missing is a
-//! failure naming it, never a skip:
+//! Only with the `budgets` feature, the release profile and `valgrind` on
+//! `PATH`; each missing is a failure naming it, never a skip.  The scenes
+//! are the golden runs' (`tests/golden/`, committed from rung C.3; the
+//! reference set before):
 //!
 //! ```text
 //! cargo test --release -p involve --features budgets --test budgets
@@ -135,15 +136,16 @@ fn release_profile() {
 #[cfg(not(debug_assertions))]
 fn release_profile() {}
 
-/// The preconditions every budget shares: the release profile and the
-/// reference set.  Each is a failure, not a skip: a budget that silently
-/// skipped would pass every regression.
+/// The preconditions every budget shares: the release profile, and the
+/// golden runs' scenes and meshes (`tests/golden/`, committed; rung C.3,
+/// where they were the reference set's).  A failure, not a skip: a budget
+/// that silently skipped would pass every regression.
 fn reference_root() -> PathBuf {
     release_profile();
-    let root = involve_testkit::reference_dir();
+    let root = involve_golden::golden_dir();
     assert!(
         root.join("T1").is_dir(),
-        "the budgets need the reference set at {} (or INVOLVE_REFERENCE): its scenes are measured",
+        "the budgets need the golden scenes at {}: its scenes are measured",
         root.display()
     );
     root
@@ -154,9 +156,9 @@ fn scratch(name: &str) -> PathBuf {
     involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name)
 }
 
-/// The scene a budget runs: the reference's own file, or a copy with its
-/// scenario's `duration` replaced, written beside a link to the reference
-/// meshes (the scene names them `../meshes/...`).
+/// The scene a budget runs: the golden run's own file, or a copy with its
+/// scenario's `duration` replaced, written beside a link to its meshes
+/// (the scene names them `../meshes/...`).
 fn scene_for(root: &Path, rel: &str, duration: f64, work: &Path) -> PathBuf {
     let src = root.join(rel);
     if duration == 0.0 {
@@ -368,21 +370,29 @@ fn startup_to_the_first_frame_within_its_budget() {
     let _one = ONE_AT_A_TIME
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // a root with the run alone and a link to its meshes, as R.8's bench
+    // a root with the run alone and a link to its meshes, as R.8's bench;
+    // the run's outputs written there by the binary first (rung C.3: the
+    // reference set no longer holds L5's outputs)
     let work = scratch("budget-startup");
     let src = root.join(st(b, "run"));
     let run = work.join("viewer");
     std::fs::create_dir_all(&run).unwrap();
-    for f in [
-        "scene.json",
-        "trajectory.npz",
-        "tendon.npz",
-        "events.csv",
-        "summary.md",
-    ] {
-        std::fs::copy(src.join(f), run.join(f)).unwrap();
-    }
+    std::fs::copy(src.join("scene.json"), run.join("scene.json")).unwrap();
     std::os::unix::fs::symlink(src.parent().unwrap().join("meshes"), work.join("meshes")).unwrap();
+    let o = Command::new(BIN)
+        .arg("run")
+        .arg(run.join("scene.json"))
+        .arg("--out")
+        .arg(&run)
+        .args(["--force", "-q"])
+        .output()
+        .unwrap();
+    assert!(
+        o.status.success(),
+        "{}: {}",
+        st(b, "run"),
+        String::from_utf8_lossy(&o.stderr)
+    );
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,

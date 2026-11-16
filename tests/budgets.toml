@@ -1,7 +1,7 @@
 # Involve's performance budgets as regression tests (GOAL.md, rung V.6;
 # "Budgets"): crates/involve/tests/budgets.rs reads this file and fails a
-# budget that is exceeded.  Run them with the release binary and the
-# reference set (the scenes are there) and valgrind on PATH:
+# budget that is exceeded.  Run them with the release binary and valgrind
+# on PATH (the scenes are the golden runs', tests/golden/, from rung C.3):
 #
 #   cargo test --release -p involve --features budgets --test budgets
 #
