@@ -2929,6 +2929,18 @@ fn golden_scenes() -> Vec<(String, PathBuf, Vec<String>)> {
     scenes
 }
 
+/// The golden runs ([`golden_scenes`]) in the full tier; in the fast tier
+/// SKIPPED, said for `what`, and none.  The `let Some(..) else { return }`
+/// form is the one `docs_model.rs` reads as a full-tier test.
+fn full_tier_golden(what: &str) -> Option<Vec<(String, PathBuf, Vec<String>)>> {
+    if involve_testkit::full_tier() {
+        Some(golden_scenes())
+    } else {
+        println!("SKIPPED: {what} is the full tier's (`--features reference`)");
+        None
+    }
+}
+
 /// Every docs example, walked (fast tier: nine small scenes, under a
 /// second).
 #[test]
@@ -2943,13 +2955,9 @@ fn the_energy_balance_holds_on_every_docs_example() {
 /// repository).
 #[test]
 fn the_energy_balance_holds_on_every_golden_run() {
-    if !involve_testkit::full_tier() {
-        println!(
-            "SKIPPED: the golden runs' energy walk is the full tier's (`--features reference`)"
-        );
+    let Some(scenes) = full_tier_golden("the golden runs' energy walk") else {
         return;
-    }
-    let scenes = golden_scenes();
+    };
     for (n, _) in FINE {
         assert!(
             scenes.iter().any(|s| s.0 == *n),
@@ -2997,17 +3005,11 @@ fn energy_findings_hold() {
     reason = "the pair (a at h, b at h / 2) and a column and its rows, named as in the bound's doc"
 )]
 fn a_catch_counted_twice_leaves_the_bound() {
-    if !involve_testkit::full_tier() {
-        println!(
-            "SKIPPED: the catch term's probe runs mk2 at h / 2 and h / 4, the full tier's (`--features reference`)"
-        );
+    let Some(scenes) = full_tier_golden("the catch term's probe (mk2 at h / 2 and h / 4)") else {
         return;
-    }
+    };
     let name = "L5/cycle_h0.5ms";
-    let scene: Vec<_> = golden_scenes()
-        .into_iter()
-        .filter(|s| s.0 == name)
-        .collect();
+    let scene: Vec<_> = scenes.into_iter().filter(|s| s.0 == name).collect();
     let (mut a, mut b) = walk_runs("catch-probe", &scene).pop().unwrap();
     let held = Walk::of(&a, &b);
     assert!(

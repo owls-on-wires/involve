@@ -87,7 +87,11 @@ default 1e-4 s step ends with `in 0.0877 J ... balance 0.0137 J`, 16 % of
 what went in, its bounces' peaks falling 46.3, 45.6, 42.8 N; at 1e-5 s
 the balance is 0.00145 J. Energy a stop takes when it catches a moving
 body is in no column either: a weight dropped onto a stop shows all it
-fell as balance. Involve does not warn of a large balance (a stop that
+fell as balance. So does a corner of a given motion (an `angle` table's
+row, a `velocity` drive's start): each takes 1/2 dv^T M dv of the jump
+whatever the step (`model.md`, "The energy balance", which also says how
+Involve's tests hold the balance at every frame). Involve does not warn
+of a large balance (a stop that
 engages makes one in a run with nothing wrong); summary.md prints it for
 you to read.
 

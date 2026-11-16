@@ -1235,14 +1235,46 @@ lost. summary.md prints the last frame's.
 
 What it tells: a balance that is a small share of `in` (or of `start`)
 means the step kept the motion's energy; a large one means something
-took energy the record does not book. Two things do that and are not
+took energy the record does not book. Three things do that and are not
 faults: the step's own damping (halve the step: if the balance halves,
-it is the step's), and a stop catching a moving body (all the body had
-shows as balance, since a stop books nothing). What it cannot tell:
-where the energy went, or whether a number is right. Involve does not
-warn about the balance.
+it is the step's), a stop catching a moving body (all the body had
+shows as balance, since a stop books nothing), and a corner of a given
+motion. An `angle` table is linear between its rows, so its rate jumps
+at each row, and a `velocity` drive jumps from rest at t zero; the step
+that meets a jump dv of a given rate does the drive's work dv^T M v1
+while the kinetic energy changes by dv^T M times the mean of v0 and v1
+(the rates before and after, M the generalised mass the jump moves), so
+it takes half of dv^T M dv however short the step, as a catch does. A table
+sampled at the step therefore books a balance that does not halve with
+it (T1/tackle_mu0's corners 3.456e-5 J). What it cannot tell: where the
+energy went, or whether a number is right. Involve does not warn about
+the balance.
 
-Proved by: `hang_static_stretch`, `t_1_work` (full tier).
+Involve's tests hold the record to this at every frame (the ladder
+harness's energy walk, `crates/involve/tests/ladders.rs`): every ladder
+case, docs example and golden run is run at its step and at half of it
+(mk2's motor runs at a half and a quarter), and the balance's part that
+does not move with the step, twice the balance at the finer step less the
+balance at the coarser, is held within 0.125 of the coarser's (the
+second-order share a first-order method leaves) plus the arithmetic's
+floor (`newton_tol` times the travel, the steps' rounding, the cords'
+strain rounding) plus the named jumps: a stop's catch, at most the
+kinetic energy of the bodies the stop's push reaches, and a given
+motion's corners, half of dv^T M dv each, derived from the scene. A run with
+a catch or a corner it is not named for fails, and so does a named run
+with none. Each run is also held to its own record at every frame: the
+balance equal to `in` - (kinetic + elastic - start) - (node + damp +
+slide) to the rounding, `start` constant, `node` and `damp` never below
+zero, `slide` not below minus the floor, and summary.md's line the last
+frame's.
+
+Proved by: `the_energy_balance_holds_on_every_ladder_case`,
+`the_energy_balance_holds_on_every_docs_example`,
+`the_energy_balance_holds_on_every_golden_run` (full tier),
+`a_catch_counted_twice_leaves_the_bound` (full tier),
+`every_ladder_case_holds` (its two energy cases, each account from the
+state), `hang_static_stretch`,
+`t_1_work` (full tier).
 
 ## The output quantities
 
