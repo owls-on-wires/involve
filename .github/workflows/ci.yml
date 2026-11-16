@@ -178,7 +178,7 @@ jobs:
           # macOS and Windows ones keep the probe (Metal, DX12 are system APIs)
           - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04, exe: involve, static: true }
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm, exe: involve, static: true }
-          - { target: aarch64-apple-darwin, os: macos-14, exe: involve, static: false }
+          - { target: aarch64-apple-darwin, os: macos-15, exe: involve, static: false }
           - { target: x86_64-pc-windows-msvc, os: windows-2022, exe: involve.exe, static: false }
     runs-on: ${{ matrix.os }}
     steps:
