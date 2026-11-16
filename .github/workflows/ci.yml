@@ -223,7 +223,7 @@ jobs:
         run: |
           B=target/${{ matrix.target }}/release/involve
           otool -L "$B"
-          if otool -L "$B" | tail -n +2 | grep -Ev '/usr/lib/libSystem|/usr/lib/libobjc|/usr/lib/libc\+\+|/System/Library/Frameworks/'; then exit 1; fi
+          if otool -L "$B" | tail -n +2 | grep -Ev '/usr/lib/libSystem|/usr/lib/libobjc|/usr/lib/libc\+\+|/usr/lib/libiconv|/System/Library/Frameworks/'; then exit 1; fi
           "$B" version
       - name: static (Windows)
         if: runner.os == 'Windows'
