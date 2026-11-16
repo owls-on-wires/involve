@@ -68,8 +68,9 @@
 //!   each account its scene lets it derive from the state is held to the
 //!   record at every frame ([`Books`]).  Beside the tiers, every ladder
 //!   case, every docs example (both fast tier) and every golden run (full
-//!   tier) is walked: run at its step h and at h / 2, and held at every
-//!   frame to the energy bound and to its own record.
+//!   tier) is walked: run at its step h and at h / 2 (h / 2 and h / 4 for
+//!   a run in [`FINE`]), and held at every frame to the energy bound and to
+//!   its own record.
 //!
 //! The energy bound (C.4b; the derivation, written before the measurement,
 //! is the goal file's record, "C.4b built").  Backward Euler takes `D_n` = 1/2
@@ -88,11 +89,17 @@
 //! rounding (`EA` |e| eps L a segment), for the run at h and twice for the
 //! run at h / 2; K is a stop's catch, (kinetic + elastic) the frame before
 //! each engagement plus the work in over that frame, for a run named in
-//! [`CATCHES`] only.  Each run is also held to its record: `balance` = in -
-//! (kinetic + elastic - start) - (node + damp + slide) within 8 eps of the
-//! largest term, `start` constant and kinetic + elastic at frame 0, node and
-//! damp never below zero, slide not below minus the floor, and summary.md's
-//! energy line the last frame's as it prints it.  A run outside the bound is
+//! [`CATCHES`] only, and a given motion's corners (C.4c), 1/2 dv^T M dv at
+//! each jump of a velocity the scene gives, derived from the scene
+//! ([`corners`]), for a run named in [`CORNERS`] only, with the same
+//! weights.  A run named in [`FINE`] is walked at h / 2 and h / 4 instead
+//! (C.4c: mk2's motor runs, whose duty ramp the scene's step does not
+//! resolve), R = 2 B(h/4) - B(h/2), the bound the same.  Each run is also
+//! held to its record: `balance` = in - (kinetic + elastic - start) -
+//! (node + damp + slide) within 8 eps of the largest term, `start` constant
+//! and kinetic + elastic at frame 0, node and damp never below zero, slide
+//! not below minus the floor, and summary.md's energy line the last frame's
+//! as it prints it.  A run outside the bound is
 //! a finding, named in [`ENERGY_FINDINGS`] with its reason (its records still
 //! held), and `energy_findings_hold`, `#[ignore]`d, holds it to the bound.
 //!
@@ -1267,6 +1274,22 @@ const CATCHES: &[(&str, &str)] = &[
     ("L5/stroke_lock_shim", "mk2's carriage on its end stops"),
     ("L5/sweep_mu0.05", "mk2's carriage on its end stops"),
     ("L5/sweep_mu0.06", "mk2's carriage on its end stops"),
+    (
+        "L5/sweep_mu0.07",
+        "mk2's carriage on its end stops, at a quarter of its step (C.4c)",
+    ),
+    (
+        "L5/sweep_mu0.08",
+        "mk2's carriage on its end stops, at a quarter of its step (C.4c)",
+    ),
+    (
+        "L5/sweep_mu0.09",
+        "mk2's carriage on its end stops, at a quarter of its step (C.4c)",
+    ),
+    (
+        "L5/sweep_mu0.1",
+        "mk2's carriage on its end stops, at a quarter of its step (C.4c)",
+    ),
     ("L5/sweep_mu0.11", "mk2's carriage on its end stops"),
     ("L5/sweep_mu0.12", "mk2's carriage on its end stops"),
     ("L5/sweep_mu0.13", "mk2's carriage on its end stops"),
@@ -1274,24 +1297,54 @@ const CATCHES: &[(&str, &str)] = &[
     ("L5/sweep_mu0.15", "mk2's carriage on its end stops"),
 ];
 
-/// Runs whose balance leaves the bound: findings (the solver's or the
-/// booking's), each with its reason.  The walk reports them and leaves them
-/// out of its verdict; `energy_findings_hold`, `#[ignore]`d, holds them to the
-/// bound and fails until each is answered.  Never a larger [`RHO`].
-const ENERGY_FINDINGS: &[(&str, &str)] = &[
-    ("T1/drum_p0mm", CORNERS),
-    ("T1/drum_p1.2mm", CORNERS),
-    ("T1/step_drum_x0.5", CORNERS),
-    ("T1/tackle_mu0", CORNERS),
-    ("T1/tackle_mu0.2", CORNERS),
-    ("T1/step_tackle_x0.5", CORNERS),
-    ("T1/work", CORNERS),
-    ("T1/step_work_x0.5", CORNERS),
-    ("T2/r4_stroke", CORNERS),
-    ("L5/stroke", CORNERS),
-    ("L5/stroke_lock_shim", CORNERS),
-    ("docs/6-arm", CORNERS),
-    ("docs/7-design-check", CORNERS),
+/// The runs whose given motion has corners ([`corners`]), each with what
+/// gives it: the second jump the balance may make (C.4c, the main session's
+/// ruling on C.4b's first finding).  An `angle` table at the scene's step,
+/// or a `velocity` drive starting at speed: once the step is at or below the
+/// table's spacing each corner is a jump in a given velocity, which takes
+/// 1/2 dv^T M dv whatever the step.  The walk derives the corners from the
+/// scene and fails a run with one that is not named here, and a run named
+/// here with none.
+const CORNERS: &[(&str, &str)] = &[
+    ("T1/drum_p0mm", T1_TABLE),
+    ("T1/drum_p1.2mm", T1_TABLE),
+    ("T1/step_drum_x0.5", T1_TABLE),
+    ("T1/step_drum_x2", T1_TABLE),
+    ("T1/tackle_mu0", T1_TABLE),
+    ("T1/tackle_mu0.2", T1_TABLE),
+    ("T1/step_tackle_x0.5", T1_TABLE),
+    ("T1/step_tackle_x2", T1_TABLE),
+    ("T1/work", T1_TABLE),
+    ("T1/step_work_x0.5", T1_TABLE),
+    ("T1/step_work_x2", T1_TABLE),
+    (
+        "T1/faults",
+        "two slides' velocity drives, from rest to speed at t zero",
+    ),
+    ("T2/r4_stroke", MK2_TABLE),
+    ("L5/stroke", MK2_TABLE),
+    ("L5/stroke_lock_shim", MK2_TABLE),
+    (
+        "docs/6-arm",
+        "the arm's two angle tables, rows at 0, 0.5 and 1.5 s",
+    ),
+    (
+        "docs/7-design-check",
+        "the hand's velocity drive, from rest to speed at t zero",
+    ),
+];
+
+/// A drum's angle table in T1, a row every 1e-4 s.
+const T1_TABLE: &str = "the drum's angle table, a row every 1e-4 s";
+
+/// mk2's drum on its angle table, a row about every 2e-4 s from 0.02 s.
+const MK2_TABLE: &str = "mk2's drum on its angle table, a row about every 2e-4 s from 0.02 s";
+
+/// The runs walked at half and a quarter of their scene's step, not at the
+/// step and half of it, each with why (C.4c, the main session's ruling on
+/// C.4b's second finding): a pair is the scene's declaration, never a
+/// global change.  A name here that is no golden run fails the golden walk.
+const FINE: &[(&str, &str)] = &[
     ("L5/cycle", COARSE),
     ("L5/cycle_down", COARSE),
     ("L5/cycle_h0.5ms", COARSE),
@@ -1314,26 +1367,72 @@ const ENERGY_FINDINGS: &[(&str, &str)] = &[
     ("L5/sweep_mu0.15", COARSE),
 ];
 
-/// A finding's reason: the scene's given motion (an `angle` table sampled at
-/// the scene's step, or a `velocity` drive starting at its speed) has
-/// corners, and once the step is below their spacing each corner is a jump
-/// in a given velocity, which takes energy whatever the step, as a stop's
-/// catch does (C.4b: `T1/tackle_mu0`'s balance tends to 3.46e-5 J as the step
-/// goes to zero with its 1e-4 s table, and halves exactly at every step
-/// with the same motion tabled every 6.25e-6 s, a cubic spline through it;
-/// docs/7-design-check's step-free part, 5.008e-4 J, is the hand's 1/2 m
-/// v^2 at the velocity drive's start, 5.0e-4 J).
-const CORNERS: &str = "a given motion with corners (an angle table at the scene's step, a velocity drive starting at speed): \
-     each corner the halved step resolves is a jump in a given velocity, energy taken whatever the step";
-
-/// A finding's reason: mk2's motor runs at their scene's step (1 ms, and
-/// 0.5 ms for the `_h0.5ms` pair) take the motor's duty ramp, 0.020 s to
-/// 0.021 s, in one or two steps, so the step's damping is not yet first
+/// Why a run is in [`FINE`]: mk2's motor runs at their scene's step (1 ms,
+/// and 0.5 ms for the `_h0.5ms` pair) take the motor's duty ramp, 0.020 s
+/// to 0.021 s, in one or two steps, so the step's damping is not yet first
 /// order there: on L5/cycle the balance at 0.1 s is 7.27e-4, 4.82e-4 and
 /// 2.57e-4 J at 1, 0.5 and 0.25 ms, a step-free estimate of 2.4e-4 J from
 /// the first pair and 3.3e-5 J from the second (C.4b).
 const COARSE: &str = "mk2's scene step takes the motor's 1 ms duty ramp in one or two steps: \
      the step's damping is first order only from half that step";
+
+/// The divisors of the scene's step a run is walked at: (2, 4) for a run in
+/// [`FINE`], else (1, 2).
+fn pair_of(name: &str) -> (u32, u32) {
+    if FINE.iter().any(|(n, _)| *n == name) {
+        (2, 4)
+    } else {
+        (1, 2)
+    }
+}
+
+/// Runs whose balance leaves the bound: findings (the solver's or the
+/// booking's), each with its reason.  The walk reports them and leaves them
+/// out of its verdict; `energy_findings_hold`, `#[ignore]`d, holds them to the
+/// bound and fails until each is answered.  Never a larger [`RHO`].
+const ENERGY_FINDINGS: &[(&str, &str)] = &[
+    ("L5/cycle", RAMP_END),
+    ("L5/cycle_down", RAMP_END),
+    ("L5/cycle_horizontal", RAMP_END),
+    ("L5/cycles3", RAMP_END),
+    ("L5/push", RAMP_END),
+    ("L5/push_lock_shim", RAMP_END),
+    ("L5/sweep_mu0.05", RAMP_END),
+    ("L5/sweep_mu0.06", RAMP_END),
+    ("L5/sweep_mu0.07", RAMP_END),
+    ("L5/sweep_mu0.08", RAMP_END),
+    ("L5/sweep_mu0.09", RAMP_END),
+    ("L5/sweep_mu0.1", RAMP_END),
+    ("L5/sweep_mu0.11", RAMP_END),
+    ("L5/sweep_mu0.12", RAMP_END),
+    ("L5/sweep_mu0.13", RAMP_END),
+    ("L5/sweep_mu0.14", RAMP_END),
+    ("L5/sweep_mu0.15", RAMP_END),
+    ("L5/push_mu0", PUSH_START),
+];
+
+/// A finding's reason (C.4c): walked at h / 2 and h / 4 ([`FINE`]), one of
+/// mk2's 1 ms motor runs holds every frame but one, the frame at the duty
+/// ramp's end (0.021 s), 1 ms after the motor starts, where the balance is
+/// that millisecond's alone and its second-order part is still large: on
+/// L5/cycle the balance's ratio from one step to its half there is 3.19,
+/// 2.66, 2.34 and 2.18 from 1 ms down to 62.5 us, then 2.15, 2.06, 2.03 at
+/// 0.022 s, and 2 within the band from 0.023 s on at every pair after the
+/// first (`out/next/C.4c/rampprobe.py`).  The pair h / 8, h / 16 would hold
+/// that frame (a share of about 0.66 from the 2.18), at eight times the
+/// pair's runs' cost.
+const RAMP_END: &str = "at h / 2 and h / 4 the frame at the motor's duty ramp's end, 0.021 s, is the one outside the bound: \
+     its balance is 1 ms old and the step's part there not yet first order (ratio 2.66 for 2 on L5/cycle)";
+
+/// A finding's reason (C.4c): `L5/push_mu0`, no motor, its carriage pushed by
+/// a load ramped from 0.07 s, is outside the bound at h / 2 and h / 4 just
+/// after the push starts (0.072 s, a balance of 6e-7 J) and near it later:
+/// the ratio from a step to its half is 1.95, 1.72, 1.87 and 1.88 there
+/// from 1 ms down to 62.5 us, and 1.77, 1.78, 1.84 and 1.90 at 0.1 s
+/// (`out/next/C.4c/rampprobe.py`): the step's part is not first order to the
+/// band at these steps, for a reason this rung did not find.
+const PUSH_START: &str = "the push from rest without friction: at h / 2 and h / 4 the step's part of the balance \
+     is not first order to the band from 0.072 s (ratio 1.72 there and 1.78 at 0.1 s, for 2)";
 
 /// One run of the energy walk: its name (`set/run`, a docs example, a ladder
 /// case; `@h/2` for the step halved), read back, and its summary.md.
@@ -1448,6 +1547,293 @@ fn catches(run: &Run) -> (Vec<f64>, Vec<f64>) {
     (k, times)
 }
 
+/// A field of a body that the format lets be left out or `null`.
+fn given<'a>(b: &'a Json, k: &str) -> Option<&'a Json> {
+    b.get(k).filter(|v| !matches!(v, Json::Null))
+}
+
+/// A body as the corner derivation reads it: its joint (`kind`, the
+/// `parent`'s index, the pivot, the turn and the unit axis at the scene's
+/// pose, all in the world) and what resists its motion (`mass`, the `com`
+/// in the scene's pose in the world, `inertia` about it in the body's frame,
+/// zero when left out: `docs/model.md`, "Bodies and their joints").
+struct Link {
+    kind: String,
+    parent: Option<usize>,
+    pivot: [f64; 3],
+    turn: [f64; 4],
+    axis: [f64; 3],
+    mass: f64,
+    com: [f64; 3],
+    inertia: [[f64; 3]; 3],
+}
+
+fn links(scene: &Json) -> (Vec<String>, Vec<Link>) {
+    let bodies = arr(path(scene, &["bodies"]));
+    let names: Vec<String> = bodies.iter().map(|b| st(b, "name").to_string()).collect();
+    let links = bodies
+        .iter()
+        .map(|b| {
+            let pivot = given(b, "position").map_or([0.0; 3], v3);
+            let turn = given(b, "quaternion").map_or([0.0, 0.0, 0.0, 1.0], |q| {
+                let a = common::nums(q);
+                let n = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2] + a[3] * a[3]).sqrt();
+                [a[0] / n, a[1] / n, a[2] / n, a[3] / n]
+            });
+            let axis = given(b, "axis").map_or([0.0; 3], |a| scale(1.0 / norm(v3(a)), v3(a)));
+            let inertia = given(b, "inertia").map_or([[0.0; 3]; 3], |i| {
+                let flat: Vec<f64> = match i {
+                    Json::Array(rows) if rows.iter().all(|r| matches!(r, Json::Array(_))) => {
+                        rows.iter().flat_map(common::nums).collect()
+                    }
+                    _ => common::nums(i),
+                };
+                assert_eq!(flat.len(), 9, "an inertia is 3x3");
+                [
+                    [flat[0], flat[1], flat[2]],
+                    [flat[3], flat[4], flat[5]],
+                    [flat[6], flat[7], flat[8]],
+                ]
+            });
+            let com = add(pivot, qrot(turn, given(b, "com").map_or([0.0; 3], v3)));
+            Link {
+                kind: st(b, "kind").to_string(),
+                parent: given(b, "parent").map(|p| {
+                    let p = p.as_str().unwrap();
+                    names.iter().position(|n| n == p).unwrap()
+                }),
+                pivot,
+                turn,
+                axis,
+                mass: given(b, "mass").map_or(0.0, num),
+                com,
+                inertia,
+            }
+        })
+        .collect();
+    (names, links)
+}
+
+/// x -> a(b(x)) for rigid motions (the turn, then the shift).
+fn compose(a: ([f64; 4], [f64; 3]), b: ([f64; 4], [f64; 3])) -> ([f64; 4], [f64; 3]) {
+    (qmul(a.0, b.0), add(qrot(a.0, b.1), a.1))
+}
+
+/// The rigid motion that takes body `body` from the scene's pose to its pose
+/// at the coordinates `coords` (`docs/model.md`, "Parents and chains": its
+/// parent's motion after its own joint's, the joint's axis and pivot taken
+/// at the scene's pose).
+fn pose(links: &[Link], coords: &[f64], body: usize) -> ([f64; 4], [f64; 3]) {
+    let link = &links[body];
+    let own = match link.kind.as_str() {
+        "slide" => ([0.0, 0.0, 0.0, 1.0], scale(coords[body], link.axis)),
+        "hinge" | "driven" => {
+            let half = coords[body] / 2.0;
+            let v = scale(half.sin(), link.axis);
+            let turn = [v[0], v[1], v[2], half.cos()];
+            (turn, sub(link.pivot, qrot(turn, link.pivot)))
+        }
+        _ => ([0.0, 0.0, 0.0, 1.0], [0.0; 3]),
+    };
+    match link.parent {
+        Some(p) => compose(pose(links, coords, p), own),
+        None => own,
+    }
+}
+
+/// A coordinate's given motion: an `angle` table's rows (linear between
+/// them, held outside), or a `velocity` drive's rate from t zero.
+enum Given {
+    Table(Vec<(f64, f64)>),
+    Rate(f64),
+}
+
+impl Given {
+    /// The coordinate at time `time`.
+    fn at(&self, time: f64) -> f64 {
+        match self {
+            Given::Rate(rate) => rate * time,
+            Given::Table(rows) => {
+                let last = rows.len() - 1;
+                if time <= rows[0].0 {
+                    return rows[0].1;
+                }
+                if time >= rows[last].0 {
+                    return rows[last].1;
+                }
+                let k = rows.partition_point(|r| r.0 <= time) - 1;
+                let (lo, hi) = (rows[k], rows[k + 1]);
+                lo.1 + (hi.1 - lo.1) * (time - lo.0) / (hi.0 - lo.0)
+            }
+        }
+    }
+}
+
+/// A jump of a given rate: its time, the body's index, the jump.
+type Jump = (f64, usize, f64);
+
+/// The scene's given coordinates (a body's index and its motion) and the
+/// jumps of their rates, as [`corners`]'s doc says.
+fn given_motions(scene: &Json, names: &[String]) -> (Vec<(usize, Given)>, Vec<Jump>) {
+    let drives: Vec<&Json> = scene.get("drives").map_or(&[][..], arr).iter().collect();
+    let kind = |d: &Json| {
+        d.get("type")
+            .and_then(Json::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    let of = |d: &Json| names.iter().position(|n| n == st(d, "body")).unwrap();
+    let mut given = Vec::new();
+    let mut jumps = Vec::new();
+    for d in &drives {
+        let body = of(d);
+        match kind(d).as_str() {
+            "angle" => {
+                let rows: Vec<(f64, f64)> = arr(path(d, &["angle"]))
+                    .iter()
+                    .map(|r| {
+                        let r = common::nums(r);
+                        (r[0], r[1])
+                    })
+                    .collect();
+                // a motor on the joint takes over at the table's end
+                let motor = drives.iter().any(|e| of(e) == body && kind(e) == "motor");
+                let mut rate = vec![0.0];
+                for w in rows.windows(2) {
+                    assert!(w[1].0 > w[0].0, "an angle table's times increase");
+                    rate.push((w[1].1 - w[0].1) / (w[1].0 - w[0].0));
+                }
+                if !motor {
+                    rate.push(0.0);
+                }
+                for (k, row) in rows.iter().enumerate() {
+                    if let (Some(&before), Some(&after)) = (rate.get(k), rate.get(k + 1)) {
+                        let rounding = FLOOR_ULPS * f64::EPSILON * before.abs().max(after.abs());
+                        if (after - before).abs() > rounding {
+                            jumps.push((row.0, body, after - before));
+                        }
+                    }
+                }
+                given.push((body, Given::Table(rows)));
+            }
+            "velocity" => {
+                let rate = num(path(d, &["velocity"]));
+                jumps.push((0.0, body, rate));
+                given.push((body, Given::Rate(rate)));
+            }
+            _ => {}
+        }
+    }
+    (given, jumps)
+}
+
+/// 1/2 dv^T M dv at the coordinates `coords`: each body a jump `dv` of the
+/// given joints in its chain moves, its mass at its centre of mass and its
+/// `inertia` about it, each given joint turning it about (or moving it
+/// along) its axis as its parent's motion carries that axis.
+fn jump_energy(links: &[Link], coords: &[f64], dv: &[f64]) -> f64 {
+    let mut energy = 0.0;
+    for (body, link) in links.iter().enumerate() {
+        let chain = chain_of(links, body);
+        if link.mass == 0.0 && link.inertia == [[0.0; 3]; 3] || chain.iter().all(|j| dv[*j] == 0.0)
+        {
+            continue;
+        }
+        let moved = pose(links, coords, body);
+        let com = add(qrot(moved.0, link.com), moved.1);
+        let (mut vel, mut spin) = ([0.0; 3], [0.0; 3]);
+        for &j in chain.iter().filter(|j| dv[**j] != 0.0) {
+            let carry = links[j]
+                .parent
+                .map_or(([0.0, 0.0, 0.0, 1.0], [0.0; 3]), |p| pose(links, coords, p));
+            let axis = qrot(carry.0, links[j].axis);
+            if links[j].kind == "slide" {
+                vel = add(vel, scale(dv[j], axis));
+            } else {
+                let pivot = add(qrot(carry.0, links[j].pivot), carry.1);
+                vel = add(vel, scale(dv[j], cross(axis, sub(com, pivot))));
+                spin = add(spin, scale(dv[j], axis));
+            }
+        }
+        // the spin in the body's frame, against its inertia there
+        let local = qrot(qinv(qmul(moved.0, link.turn)), spin);
+        let turning: f64 = (0..3)
+            .map(|r| {
+                (0..3)
+                    .map(|c| local[r] * link.inertia[r][c] * local[c])
+                    .sum::<f64>()
+            })
+            .sum();
+        energy += 0.5 * (link.mass * dot(vel, vel) + turning);
+    }
+    energy
+}
+
+/// A body and the bodies above it, itself first.
+fn chain_of(links: &[Link], body: usize) -> Vec<usize> {
+    let mut chain = vec![body];
+    let mut at = body;
+    while let Some(p) = links[at].parent {
+        chain.push(p);
+        at = p;
+    }
+    chain
+}
+
+/// The given motion's corners: each time where a velocity the scene gives
+/// jumps (`docs/model.md`, "Drives": an `angle` table is linear between its
+/// rows and held outside them, so its rate jumps at each row, from rest at
+/// its first and back to rest at its last unless a `motor` on the joint
+/// takes over there; a `velocity` drive is its rate from t zero, a jump
+/// from rest), with the energy the jump takes, 1/2 dv^T M dv: dv the jumps
+/// at that time over the given coordinates, M their generalised mass at the
+/// pose the drives give then (each body their chain moves: its mass at its
+/// centre of mass and its `inertia` about it).  Backward Euler meets a jump
+/// dv in one step: the drive's work over that step is dv^T M v1 and the
+/// kinetic energy's change dv^T M (v0 + v1) / 2, v0 and v1 the rates before
+/// and after, so the step takes 1/2 dv^T M dv whatever its length, as a
+/// stop's catch does.  A jump under `FLOOR_ULPS` eps of the rates either
+/// side is the table's rounding, not a corner, and a jump of a body with no
+/// mass about its joint takes nothing.  A coordinate that moves free in a
+/// chain with a given one would take part of the jump; no run has one, and
+/// the derivation refuses it rather than guess.
+fn corners(scene: &Json) -> Vec<(f64, f64)> {
+    let (names, links) = links(scene);
+    let (given, mut jumps) = given_motions(scene, &names);
+    let is_given = |j: usize| given.iter().any(|g| g.0 == j);
+    for (body, name) in names.iter().enumerate() {
+        let chain = chain_of(&links, body);
+        if chain.iter().any(|j| is_given(*j)) {
+            assert!(
+                chain.iter().all(|&j| is_given(j)
+                    || !matches!(links[j].kind.as_str(), "slide" | "hinge" | "driven")),
+                "body {name}: a free coordinate in a chain with a given one (the corners' derivation has none)"
+            );
+        }
+    }
+    jumps.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out = Vec::new();
+    let mut next = 0;
+    while next < jumps.len() {
+        let time = jumps[next].0;
+        let mut dv = vec![0.0; links.len()];
+        // two tables' rows at one time are one number: a corner together
+        while next < jumps.len() && jumps[next].0.total_cmp(&time).is_eq() {
+            dv[jumps[next].1] += jumps[next].2;
+            next += 1;
+        }
+        let mut coords = vec![0.0; links.len()];
+        for (body, motion) in &given {
+            coords[*body] = motion.at(time);
+        }
+        let energy = jump_energy(&links, &coords, &dv);
+        if energy > 0.0 {
+            out.push((time, energy));
+        }
+    }
+    out
+}
+
 /// `x <= bound`, false for a NaN: what a share or a sign must meet.
 fn within(x: f64, bound: f64) -> bool {
     x <= bound
@@ -1551,14 +1937,34 @@ fn record(w: &Walked) -> Record {
 struct Bound {
     worst: f64,
     at: f64,
+    /// How many frames are outside the bound (C.4c).
+    outside: usize,
     frames: (usize, usize),
     b_end: f64,
     r_end: f64,
     scale_end: f64,
     catches: (Vec<f64>, Vec<f64>),
+    /// The given motion's corners within the run ([`corners`]): how many,
+    /// and the energy they take by the run's end (J).
+    corners: (usize, f64),
 }
 
-fn bound(a: &Run, b: &Run, named: bool) -> Bound {
+/// The corners' energy so far at each of `times`: every corner before the
+/// frame (a corner at t is met by the step that starts there).
+fn corners_so_far(corners: &[(f64, f64)], times: &[f64]) -> Vec<f64> {
+    times
+        .iter()
+        // 0.0 + : an empty sum is -0.0
+        .map(|&t| 0.0 + corners.iter().filter(|c| c.0 < t).map(|c| c.1).sum::<f64>())
+        .collect()
+}
+
+/// The pair's bound: `named` says whether the run is in [`CATCHES`] and
+/// whether it is in [`CORNERS`], and only a named jump enters it.  A corner
+/// enters as a catch does, once for the run at h and twice for the run at h
+/// / 2 (R's weights): a step that is not on the table's rows meets a corner
+/// in part, in two steps, so R can carry from minus one to two of it.
+fn bound(a: &Run, b: &Run, named: (bool, bool)) -> Bound {
     let n = a.t.len().min(b.t.len());
     for i in 0..n {
         assert!(
@@ -1572,12 +1978,17 @@ fn bound(a: &Run, b: &Run, named: bool) -> Bound {
     let (_, fb) = scale_and_floor(b);
     let (ka, ta) = catches(a);
     let (kb, tb) = catches(b);
+    let given = corners(&a.scene);
+    let (ca, cb) = (corners_so_far(&given, &a.t), corners_so_far(&given, &b.t));
     let (ba, bb) = (ecol(a, "balance"), ecol(b, "balance"));
-    let (mut worst, mut at) = (0.0_f64, 0.0);
+    let (mut worst, mut at, mut outside) = (0.0_f64, 0.0, 0);
     for i in 0..n {
         let r = 2.0 * bb[i] - ba[i];
-        let rhs =
-            RHO * ba[i].abs() + fa[i] + 2.0 * fb[i] + if named { ka[i] + 2.0 * kb[i] } else { 0.0 };
+        let rhs = RHO * ba[i].abs()
+            + fa[i]
+            + 2.0 * fb[i]
+            + if named.0 { ka[i] + 2.0 * kb[i] } else { 0.0 }
+            + if named.1 { ca[i] + 2.0 * cb[i] } else { 0.0 };
         let share = if r == 0.0 {
             0.0
         } else if rhs > 0.0 {
@@ -1589,30 +2000,42 @@ fn bound(a: &Run, b: &Run, named: bool) -> Bound {
             worst = share;
             at = a.t[i];
         }
+        if !within(share, 1.0) {
+            outside += 1;
+        }
     }
     Bound {
         worst,
         at,
+        outside,
         frames: (a.t.len(), b.t.len()),
         b_end: ba[n - 1],
         r_end: 2.0 * bb[n - 1] - ba[n - 1],
         scale_end: sa[n - 1],
         catches: (ta, tb),
+        corners: (given.iter().filter(|c| c.0 < a.t[n - 1]).count(), ca[n - 1]),
     }
 }
 
 /// One pair's verdict: its bound, both records, and what fails.
 struct Walk {
     name: String,
+    /// The steps walked, as divisors of the scene's: (1, 2), or (2, 4) for a
+    /// run in [`FINE`].
+    steps: (u32, u32),
     bound: Bound,
     records: [Record; 2],
 }
 
 impl Walk {
     fn of(a: &Walked, b: &Walked) -> Walk {
-        let named = CATCHES.iter().any(|(n, _)| *n == a.name);
+        let named = (
+            CATCHES.iter().any(|(n, _)| *n == a.name),
+            CORNERS.iter().any(|(n, _)| *n == a.name),
+        );
         Walk {
             name: a.name.clone(),
+            steps: pair_of(&a.name),
             bound: bound(&a.run, &b.run, named),
             records: [record(a), record(b)],
         }
@@ -1635,14 +2058,36 @@ impl Walk {
         let named = CATCHES.iter().any(|(n, _)| *n == self.name);
         if caught && !named {
             out.push(format!(
-                "a stop catches a moving body at {:?} s and the run is not named in CATCHES",
-                b.catches.0
+                "a stop catches a moving body at {:?} s (and at {:?} s in the finer run) and the run is not named in CATCHES",
+                b.catches.0, b.catches.1
             ));
         }
         if named && !caught {
             out.push("named in CATCHES, and no stop catches anything".into());
         }
-        for (r, at) in self.records.iter().zip(["h", "h/2"]) {
+        let cornered = b.corners.0 > 0;
+        let named = CORNERS.iter().any(|(n, _)| *n == self.name);
+        if cornered && !named {
+            out.push(format!(
+                "its given motion has {} corners taking {:e} J and the run is not named in CORNERS",
+                b.corners.0, b.corners.1
+            ));
+        }
+        if named && !cornered {
+            out.push("named in CORNERS, and its given motion has no corner".into());
+        }
+        let at = |d: u32| {
+            if d == 1 {
+                "h".to_string()
+            } else {
+                format!("h/{d}")
+            }
+        };
+        for (r, at) in self
+            .records
+            .iter()
+            .zip([at(self.steps.0), at(self.steps.1)])
+        {
             if !within(r.identity, 1.0) {
                 out.push(format!(
                     "at {at}: the record's identity off by {:.3} of its rounding",
@@ -1681,11 +2126,17 @@ impl Walk {
         let b = &self.bound;
         let least = |i: usize| self.records[0].least[i].min(self.records[1].least[i]);
         format!(
-            "{:<34} {:>5} {:>9.3e} {:>8.4} {:>11.4e} {:>11.4e} {:>10.3e} {:>9.2e} {:>9.2e} {:>9.2e} {:>9.2e} {:>3} {}",
+            "{:<34} {:>7} {:>5} {:>9.3e} {:>8.4} {:>4} {:>11.4e} {:>11.4e} {:>10.3e} {:>9.2e} {:>9.2e} {:>9.2e} {:>9.2e} {:>3} {:>5} {:>9.3e} {}",
             self.name,
+            if self.steps == (1, 2) {
+                "h,h/2".to_string()
+            } else {
+                format!("h/{},h/{}", self.steps.0, self.steps.1)
+            },
             b.frames.0,
             b.worst,
             b.at,
+            b.outside,
             b.b_end,
             b.r_end,
             b.scale_end,
@@ -1694,6 +2145,8 @@ impl Walk {
             least(1),
             least(2),
             b.catches.0.len(),
+            b.corners.0,
+            b.corners.1,
             if !self.faults(true).is_empty() && self.faults(false).is_empty() {
                 "finding"
             } else if self.faults(false).is_empty() {
@@ -1708,11 +2161,13 @@ impl Walk {
 /// The table's header.
 fn walk_header() -> String {
     format!(
-        "{:<34} {:>5} {:>9} {:>8} {:>11} {:>11} {:>10} {:>9} {:>9} {:>9} {:>9} {:>3} pass",
+        "{:<34} {:>7} {:>5} {:>9} {:>8} {:>4} {:>11} {:>11} {:>10} {:>9} {:>9} {:>9} {:>9} {:>3} {:>5} {:>9} pass",
         "run",
+        "steps",
         "frms",
         "share",
         "at (s)",
+        "out",
         "B(h) end",
         "R end",
         "scale",
@@ -1720,7 +2175,9 @@ fn walk_header() -> String {
         "node min",
         "damp min",
         "slide min",
-        "cat"
+        "cat",
+        "crn",
+        "crn (J)"
     )
 }
 
@@ -1743,13 +2200,13 @@ fn link(from: &Path, to: &Path) {
     }
 }
 
-/// The scene in `dir` with `tendons.settings.step` halved, nothing else,
-/// written to `root/<rel>.h2/scene.json` beside links to everything else in
-/// `dir` (its meshes) and, in `root/<rel>`'s parent, to the folders `dir`'s
-/// parent holds that are not scenes' (`../meshes`), so every mesh path reads
-/// as it does from `dir`.
-fn halved(dir: &Path, root: &Path, rel: &str) -> PathBuf {
-    let to = root.join(format!("{rel}.h2"));
+/// The scene in `dir` with `tendons.settings.step` divided by `div`, nothing
+/// else, written to `root/<rel>.h<div>/scene.json` beside links to
+/// everything else in `dir` (its meshes) and, in `root/<rel>`'s parent, to
+/// the folders `dir`'s parent holds that are not scenes' (`../meshes`), so
+/// every mesh path reads as it does from `dir`.
+fn stepped(dir: &Path, root: &Path, rel: &str, div: u32) -> PathBuf {
+    let to = root.join(format!("{rel}.h{div}"));
     std::fs::create_dir_all(&to).unwrap();
     for e in std::fs::read_dir(dir).unwrap() {
         let e = e.unwrap();
@@ -1770,15 +2227,16 @@ fn halved(dir: &Path, root: &Path, rel: &str) -> PathBuf {
     }
     let mut sc = read_json(&dir.join("scene.json"));
     let h = step_of(&sc);
-    *path_mut(&mut sc, &["tendons", "settings", "step"]) = Json::Float(h / 2.0);
+    *path_mut(&mut sc, &["tendons", "settings", "step"]) = Json::Float(h / f64::from(div));
     let p = to.join("scene.json");
     std::fs::write(&p, dumps(&sc, &DumpOptions::scene())).unwrap();
     p
 }
 
 /// Runs each named scene folder as written and with its step halved
-/// ([`halved`]), one `involve run ... --jobs` for each set of flags, and
-/// reads every run back, in pairs (the run at h, then at h / 2).
+/// ([`stepped`]), or for a run in [`FINE`] at half and a quarter of its
+/// step, one `involve run ... --jobs` for each set of flags, and reads
+/// every run back, in pairs (the coarser run, then the finer).
 fn walk_runs(tag: &str, scenes: &[(String, PathBuf, Vec<String>)]) -> Vec<(Walked, Walked)> {
     let root = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("energy-{tag}"));
     let mirror = root.join("halved");
@@ -1787,8 +2245,14 @@ fn walk_runs(tag: &str, scenes: &[(String, PathBuf, Vec<String>)]) -> Vec<(Walke
         // the halved scene's folder keeps the scene folder's name, under a
         // per-scene parent that mirrors the scene's own parent's other folders
         let rel = format!("{k}/{}", dir.file_name().unwrap().to_string_lossy());
-        let h2 = halved(dir, &mirror, &rel);
-        pairs.push((name.clone(), dir.join("scene.json"), h2, fl.clone()));
+        let (d0, d1) = pair_of(name);
+        let coarse = if d0 == 1 {
+            dir.join("scene.json")
+        } else {
+            stepped(dir, &mirror, &rel, d0)
+        };
+        let fine = stepped(dir, &mirror, &rel, d1);
+        pairs.push((name.clone(), coarse, fine, fl.clone()));
     }
     let mut groups: BTreeMap<Vec<String>, Vec<usize>> = BTreeMap::new();
     for (i, p) in pairs.iter().enumerate() {
@@ -1830,14 +2294,14 @@ fn walk_runs(tag: &str, scenes: &[(String, PathBuf, Vec<String>)]) -> Vec<(Walke
         .map(|((name, s1, s2, _), o)| {
             let (d1, d2) = o.unwrap();
             let a = read(name.clone(), s1, &d1);
-            let b = read(format!("{name}@h/2"), s2, &d2);
+            let b = read(format!("{name}@h/{}", pair_of(name).1), s2, &d2);
             let (ha, hb) = (
                 num(path(&a.run.meta, &["step"])),
                 num(path(&b.run.meta, &["step"])),
             );
             assert!(
                 (hb - ha / 2.0).abs() <= 1e-15 * ha,
-                "{name}: the halved run's step is {hb}, not half of {ha}"
+                "{name}: the finer run's step is {hb}, not half of {ha}"
             );
             (a, b)
         })
@@ -1915,7 +2379,7 @@ fn walk(title: &str, scenes: &[(String, PathBuf, Vec<String>)], strict: bool) {
     let walks: Vec<Walk> = pairs.iter().map(|(a, b)| Walk::of(a, b)).collect();
     let faults = walk_report(title, &walks, strict);
     println!(
-        "{} runs at h and h / 2, {:.1} s",
+        "{} runs, each at two steps, {:.1} s",
         walks.len(),
         t0.elapsed().as_secs_f64()
     );
@@ -2179,14 +2643,21 @@ fn the_energy_balance_holds_on_every_golden_run() {
         );
         return;
     }
-    walk("golden runs", &golden_scenes(), false);
+    let scenes = golden_scenes();
+    for (n, _) in FINE {
+        assert!(
+            scenes.iter().any(|s| s.0 == *n),
+            "{n}: named in FINE and no golden run"
+        );
+    }
+    walk("golden runs", &scenes, false);
 }
 
 /// The findings ([`ENERGY_FINDINGS`]), held to the bound: fails until each
 /// is answered (by the solver, the booking, or the owner's ruling on an
 /// accepted contributor), when it leaves the list.
 #[test]
-#[ignore = "the energy tier's findings (C.4b), each with its reason in ENERGY_FINDINGS"]
+#[ignore = "the energy tier's findings (C.4b, C.4c), each with its reason in ENERGY_FINDINGS"]
 fn energy_findings_hold() {
     let scenes: Vec<(String, PathBuf, Vec<String>)> = docs_scenes()
         .into_iter()
@@ -2210,9 +2681,12 @@ fn energy_findings_hold() {
 /// 8e-5, 5e-5, 4e-5 and 2.5e-5; with the via smooth or the slide smooth it
 /// runs at every one of them, and with the damping at 0.5 ms (the case as
 /// committed) too, so it needs all three: a damped cord, friction at the
-/// via and friction at the slide (`out/next/C.4b/dcprobe*.py`).
+/// via and friction at the slide (`out/next/C.4b/dcprobe*.py`).  A solver
+/// defect older than this batch and outside its Boundary: the main
+/// session's ruling on C.4b makes it the next batch's first solver item,
+/// this case its red rung.
 #[test]
-#[ignore = "a finding (C.4b): a damped cord (2 ms) caught over a rough via onto a rough slide does not converge at 5e-5 s"]
+#[ignore = "the next batch's first solver item (C.4b's finding, the main session's ruling): a damped cord (2 ms) caught over a rough via onto a rough slide does not converge at 5e-5 s"]
 fn a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_half_its_step() {
     let mut sc = read_json(&folder("damped_catch").join("scene.json"));
     let h = step_of(&sc);
