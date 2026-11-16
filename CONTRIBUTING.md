@@ -156,11 +156,14 @@ tolerance, pass. The tiers:
   derives D h / C at its coarsest step. On `damped_hang` the period's
   error is h sigma P and D h / C = h omega_d^2 / (3 sigma), 0.051 at the
   scene's step, a ratio of 2 (1 + x) / (1 + x / 2) = 2.0500 against the
-  run's 2.0495; the band holds that term and nothing larger, so a case
-  cannot pass with a tolerance loosened until backward Euler's damping
-  fits. The case also runs once turned and moved, and its derivation on
-  the moved scene must equal the scene's own (a body-frame point read as
-  a world one fails there).
+  run's 2.0495. The band is wider than that term: a ratio within 0.2 of 2
+  admits D h / C from -0.2 / 1.1 = -0.18 to 0.2 / 0.9 = 0.22, four times
+  the damped hang's 0.051, so it catches a method that is not first order
+  (a ratio near 1 or 4) or a second-order term grown that large, and a
+  ratio inside it does not by itself show a term as small as the hang's:
+  that is the case's own derivation of D h / C. The case also runs once
+  turned and moved, and its derivation on the moved scene must equal the
+  scene's own (a body-frame point read as a world one fails there).
 - `Tier::Invariance` (`Rigid(name)`, no derivation): the case runs
   translated, rotated and both, and every frame with the motion undone
   equals the run as written within bounds derived from `newton_tol`; run
@@ -168,11 +171,16 @@ tolerance, pass. The tiers:
 - `Tier::Energy` (`Books(name)`): each account the case can derive from
   its state (`in` from gravity's work, `kinetic`, `elastic`) is held to
   the record at every frame, and each dissipation (`node`, `damp`,
-  `slide`) books more than the run's rounding floor.
+  `slide`) books more than the run's rounding floor. The derivation,
+  `from_state`, asserts what it is written for (slides and fixed bodies,
+  gravity the one applied force, no drum) and must grow before a hinge
+  case or a load joins this tier.
 
 Beside the tiers, every ladder case and docs example (fast tier) and
-every golden run (full tier) is walked for energy: run at h and h/2, and
-at every frame the balance's step-free part, 2 B(h/2) - B(h), held within
+every golden run (full tier) is walked for energy: run at h and h/2 (a
+run named in `FINE`, the step pairs a scene declares with its reason, at
+h/2 and h/4: mk2's motor runs, whose 1 ms duty ramp the scene's step
+takes in one or two steps), and at every frame the balance's step-free part, 2 B(h/2) - B(h), held within
 0.125 |B(h)| plus the rounding floor plus the jumps a run is named for (a
 stop's catch in `CATCHES`, a given motion's corners in `CORNERS`). A
 frame outside is a fault, or a finding named in `ENERGY_FINDINGS` with
@@ -280,8 +288,10 @@ next batch's to choose; these are the law's quantities.
 
 The spring's stored energy and its damper's loss go into the energy
 record (`elastic` and `damp`, or accounts of their own named in the
-meta), `Books` derives them from the state, and the walk holds the
-record's identity to the bit.
+meta), `Books` derives them from the state once `from_state` has the
+spring's two accounts (it asserts slides and fixed bodies today, and a
+hinge needs its inertia and angle added the same way), and the walk
+holds the record's identity to the bit.
 
 ## The shipped examples
 
