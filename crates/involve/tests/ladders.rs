@@ -1322,7 +1322,7 @@ const CORNERS: &[(&str, &str)] = &[
     ("T1/step_work_x2", T1_TABLE),
     (
         "T1/faults",
-        "two slides' velocity drives, from rest to speed at t zero",
+        "two slides' velocity drives, from rest to speed at t zero (a finding: START_PUSH)",
     ),
     ("T2/r4_stroke", MK2_TABLE),
     ("L5/stroke", MK2_TABLE),
@@ -1415,6 +1415,7 @@ const ENERGY_FINDINGS: &[(&str, Frames, &str)] = &[
     ("L5/sweep_mu0.14", Frames::RampEnd, RAMP_END),
     ("L5/sweep_mu0.15", Frames::RampEnd, RAMP_END),
     ("L5/push_mu0", Frames::Windows(PUSH_FRAMES), PUSH_START),
+    ("T1/faults", Frames::All, START_PUSH),
 ];
 
 /// The frames a finding leaves out of the verdict.
@@ -1424,6 +1425,9 @@ enum Frames {
     /// row of its `duty` table off zero, read from the scene (mk2: the duty
     /// goes from 0 at 0.020 s to 0.47 at 0.021 s).
     RampEnd,
+    /// Every frame: a finding the bound's model does not yet cover where
+    /// the run starts, so no frame after it is judged by that model.
+    All,
     /// The frames from each first time to its second (s), both included:
     /// measured, the finding's reason says how.
     Windows(&'static [(f64, f64)]),
@@ -1439,6 +1443,7 @@ impl Frames {
     /// time), from the scene.
     fn times(self, scene: &Json) -> Vec<(f64, f64)> {
         match self {
+            Frames::All => vec![(f64::NEG_INFINITY, f64::INFINITY)],
             Frames::Windows(w) => w.to_vec(),
             Frames::RampEnd => {
                 let motors: Vec<&Json> = scene
@@ -1486,6 +1491,19 @@ const RAMP_END: &str = "at h / 2 and h / 4 the frame at the motor's duty ramp's 
 /// band at these steps, for a reason this rung did not find.
 const PUSH_START: &str = "the push from rest without friction: at h / 2 and h / 4 the step's part of the balance \
      is not first order to the band from 0.072 s (ratio 1.72 there and 1.78 at 0.1 s, for 2)";
+
+/// A finding's reason (C.5, C.4b's verifier's fault 2): `T1/faults` starts
+/// with body B 1 mm into its stop, and the first step pushes it out, an
+/// energy of 1/2 m (1e-3 / h)^2 that grows as the step shrinks (0.025,
+/// 0.1, 0.4 J at h, h / 2, h / 4): its frame-1 balance is 0.1380, 0.0627,
+/// -0.2374 and -1.4374 J at h to h / 8, exactly the two velocity drives'
+/// corners (0.1625 J) less that push.  The walk holds the run (R = -0.0088
+/// J at the end) only because the corners' +0.1625 J cancels the push's
+/// -0.175 J inside the corners' slack of 3 K = 0.49 J.  The push, a term in
+/// 1 / h^2, is outside the bound's model; until the model has it the run is
+/// a finding at every frame.
+const START_PUSH: &str = "a stop pushing B out of a 1 mm start overlap in one step, an energy in 1 / h^2 the bound's model \
+     does not have; the run holds only by the corners' slack cancelling it";
 
 /// One run of the energy walk: its name (`set/run`, a docs example, a ladder
 /// case; `@h/2` for the step halved), read back, and its summary.md.
@@ -2932,9 +2950,11 @@ fn the_energy_balance_holds_on_every_golden_run() {
     walk("golden runs", &scenes, false);
 }
 
-/// The findings ([`ENERGY_FINDINGS`]), held to the bound: fails until each
-/// is answered (by the solver, the booking, or the owner's ruling on an
-/// accepted contributor), when it leaves the list.
+/// The findings ([`ENERGY_FINDINGS`]), held to the bound at every frame:
+/// fails until each is answered (by the solver, the booking, or the owner's
+/// ruling on an accepted contributor), when it leaves the list.  `T1/faults`
+/// passes it as it fails nothing: its finding is that it holds by a
+/// cancellation ([`START_PUSH`]), which no bound can see.
 #[test]
 #[ignore = "the energy tier's findings (C.4b, C.4c), each with its reason in ENERGY_FINDINGS"]
 fn energy_findings_hold() {
