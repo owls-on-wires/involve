@@ -60,7 +60,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y qemu-user
       # the fast tier (rung V.6): plain `cargo test`, no reference/; the
       # reference tests print SKIPPED, tests/smoke/ runs, and from rung C.3
-      # the 58 golden runs against their digests (tests/golden/, about 25 s)
+      # the 58 golden runs against their digests (tests/golden/): 125.6 s
+      # on the runner (job 133041144282, 28 s on the owner's machine), the
+      # job 6m56s before C.3 and 8m48s after
       - run: cargo test --all --locked
         env: { INVOLVE_REQUIRE_QEMU: "1" }
 
