@@ -44,8 +44,8 @@ pub fn abspath(p: &Path) -> PathBuf {
 /// after (what `canonicalize` of an `abspath` does) reads
 /// `<root>/run/lnk/../A.stl` as `<root>/run/A.stl`, under the root, while
 /// the OS opens `<target of lnk>/../A.stl`, which can be anywhere: a scene's
-/// mesh path could then read a file outside every root.  Python refuses it,
-/// so must this.
+/// mesh path could then read a file outside every root.  The Python server
+/// refused it for that reason, and so does this.
 ///
 /// A symlink loop is answered as Python 3.11 answers it: the looping link
 /// and the rest of the path kept as written (the open then fails, as it

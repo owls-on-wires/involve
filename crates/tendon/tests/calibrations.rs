@@ -9,8 +9,9 @@
 //! numbers are a second implementation of Involve's algorithm, not the
 //! reference as it stands: `docs/model.md`, "Cords"); and the model's refusals of what a
 //! scene may not ask for.  The comparison with the frozen
-//! reference is the Python engine's `tools/compare_reference.py`'s (and reference.rs's
-//! step counts).
+//! reference was the Python engine's `tools/compare_reference.py`'s until
+//! goal-v1.4.0; since rung C.3 the runs are held by the golden digests
+//! (`crates/involve/tests/golden.rs`) and reference.rs's step counts.
 //!
 //! Determinism, held here in process until goal-v1.4.0's rung C.4b, is the
 //! ladder harness's now (`crates/involve/tests/ladders.rs`: each
@@ -52,9 +53,9 @@ const HANG: &str = r#"{"involve_scene": 3,
 /// the stop's row and the stuck friction's row fix the same motion: the
 /// Jacobian is singular and the split of the load between the stop's force
 /// and the friction's is undetermined.  Built with scenes/levelT.py's
-/// helpers (rung R.3's scratch out/rust/R.3/seated.py); the Python engine
-/// and this one agree on it within RUST-GOAL.md's tolerances (RUST-GOAL.md,
-/// R.3's design record).
+/// helpers (rung R.3's scratch out/rust/R.3/seated.py); at rung R.3 the
+/// Python engine and this one agreed on it within RUST-GOAL.md's tolerances
+/// (RUST-GOAL.md, R.3's design record).
 const SEATED: &str = r#"{"involve_scene": 3, "friction": [["slider", "rail", 0.3]], "bodies": [{"name": "A", "kind": "fixed", "material": "rail", "position": [0.31, -0.27, 0.9], "mass": null, "axis": null, "guides": [{"kind": "face", "name": "land", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]}, {"name": "B", "kind": "slide", "material": "slider", "position": [0.31, -0.27, 0.902], "mass": 0.05, "axis": [0, 0, 1], "guides": [{"kind": "face", "name": "collar", "point": [0, 0, 0], "normal": [0, 0, -1], "u": [1, 0, 0], "u0": -0.005, "u1": 0.005, "v0": -0.005, "v1": 0.005}]}, {"name": "Top", "kind": "fixed", "material": "default", "position": [0.0, 0.0, 0.0], "mass": null, "axis": null, "guides": []}], "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 0.3, "output_rate": 200.0, "loads": [{"body": "B", "point": [0, 0, 0], "force": [[0.0, 0.5, 0, -0.2], [1.0, 0.5, 0, -0.2]]}], "stops": [{"body_a": "A", "face_a": "land", "body_b": "B", "face_b": "collar"}]}, "solver": {"mode": "tendon"}, "mesh_deflection": 1e-06, "tendons": {"cables": [{"name": "tether", "EA": 2000.0, "diameter": 0.0005, "material": "cord", "nodes": [{"type": "end", "body": "Top", "point": [0.31, -0.27, 1.1]}, {"type": "end", "body": "B", "point": [0, 0, 0.01]}], "slack": 0.01}], "joints": [{"body": "B", "parent": "A"}], "settings": {"step": 0.0001}}}"#;
 
 #[test]
@@ -125,8 +126,8 @@ fn seated_stop_with_stuck_friction() {
 /// bearing (mu 0.2 at 4 mm, the axial pull a 2 - 3 N side load on the
 /// drum); the mass's slide drag 0.05 N without a parent.  No reference
 /// scene has a one-way no-back, a slide drag without a parent or a duty
-/// that changes sign, so these are held against the Python engine's run of
-/// the same scene (`python3 -m involve.run scene.json --out DIR
+/// that changes sign, so at rung R.4 these were checked against the Python
+/// engine's run of the same scene (`python3 -m involve.run scene.json --out DIR
 /// --no-check`, BLAS at one thread; both engines' tendon.npz compared with
 /// `tools/compare_reference.py`'s tolerances: every array equal or within
 /// 5e-10 of its tolerance).
@@ -143,10 +144,12 @@ const MOTOR: &str = r#"{"involve_scene": 3, "friction": [],
              "joints": [{"body": "Drum", "noback": true, "mu": 0.2, "radius": 0.004, "drag": 0.0005, "duty_cap": [[-1.0, 0.9, 0.9], [0.0, 0.8, 0.5], [2.0, 0.3, 0.7]]},
                         {"body": "Mass", "drag": 0.05}]}}"#;
 
-/// The Python engine's answers on MOTOR with `noback` as given: (Newton
-/// iterations; at the last frame q of the drum and the mass, the tension,
-/// the drum's and the mass's friction forces, the drum's motor torque; the
-/// drum's angle at 0.1 s).
+/// The answers on MOTOR with `noback` as given: (Newton iterations; at the
+/// last frame q of the drum and the mass, the tension, the drum's and the
+/// mass's friction forces, the drum's motor torque; the drum's angle at 0.1
+/// s).  Rung R.4's were the Python engine's; each move since (S.1, S.2,
+/// P.1, C.2) made them Involve's own, and the comments below record what a
+/// copy of the Python engine patched with the same change gave then.
 struct PyAnswer {
     noback: &'static str,
     newton: usize,

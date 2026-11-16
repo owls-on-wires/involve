@@ -666,7 +666,9 @@ pub fn richardson(coarse: f64, fine: f64, ratio: f64, order: i32) -> f64 {
 }
 
 /// `a` equal to the frozen figure `b` to 1e-12 relative (a derivation here
-/// against the one the freeze recorded from the Python test's).
+/// against a figure the freeze recorded from mk2's design code, or a value
+/// against the one it was derived from; until rung C.4b also against the
+/// Python test's own derivations).
 #[expect(
     clippy::float_cmp,
     reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"

@@ -45,9 +45,9 @@
 //! as the Python's).
 //!
 //! What it proves and what it cannot (rung P.3, GOAL.md v1.5 item 5): it
-//! holds Involve's mk2 to the figures mk2's design code gives and the
-//! Python tests asserted, so it is the Python reference's comparison where
-//! the two engines still do the same thing.  Involve differs from the
+//! holds Involve's mk2 to the figures mk2's design code gives, which are
+//! the figures the Python tests asserted; where the two engines still do
+//! the same thing, it asks what the Python ladder asked.  Involve differs from the
 //! Python engine by design at three places, none of which a level 5 run
 //! meets: a damped segment coming taut from slack (Python stops there;
 //! Involve runs it from 1.3.0 and, from 1.3.1, also splits the step at the

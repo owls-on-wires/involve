@@ -3,10 +3,12 @@
 //! functions whose results differ from Rust's (`math.hypot`, float `%`,
 //! `round`, `min` / `max`).
 //!
-//! Why the order matters.  Every result of the geometry is compared with
-//! Python's at 1e-12 relative (RUST-GOAL.md, rung R.2), and the trajectories
-//! at 1e-6 (R.3 on); any order of a three-term sum is within an ulp or two
-//! of any other, so neither needs this.  But a route's tangent points are a
+//! Why the order matters.  When the port was made, every result of the
+//! geometry was compared with Python's at 1e-12 relative (RUST-GOAL.md,
+//! rung R.2), and the trajectories at 1e-6 (R.3 on); the geometry oracle
+//! still holds the first as a regression fixture (goal-v1.4.0, item 3).
+//! Any order of a three-term sum is within an ulp or two of any other, so
+//! neither needs this.  But a route's tangent points are a
 //! fixed point iterated to `TANGENT_TOL`, a wrap's angle passes through
 //! `acos` near 1 when a neighbour sits close to its circle, and a mesh query
 //! picks the nearer of two faces sharing an edge by the last bit of their
