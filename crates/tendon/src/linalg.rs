@@ -194,6 +194,50 @@ pub fn ulp(v: f64) -> f64 {
 fn lu_solve(mut a: Vec<f64>, b: &[f64]) -> Option<Vec<f64>> {
     let n = b.len();
     debug_assert_eq!(a.len(), n * n);
+    let perm = lu_factor(&mut a, n);
+    if a.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    let (mut dmin, mut dmax) = (f64::INFINITY, 0.0f64);
+    for k in 0..n {
+        let d = a[k * n + k].abs();
+        dmin = dmin.min(d);
+        dmax = dmax.max(d);
+    }
+    if !(dmin > SINGULAR_PIVOT * dmax) {
+        return None;
+    }
+    let mut x: Vec<f64> = perm.iter().map(|&i| b[i]).collect();
+    for i in 0..n {
+        let row = &a[i * n..i * n + i];
+        let mut s = x[i];
+        for (l, xc) in row.iter().zip(&x[..i]) {
+            s -= l * xc;
+        }
+        x[i] = s;
+    }
+    for i in (0..n).rev() {
+        let row = &a[i * n + i + 1..(i + 1) * n];
+        let mut s = x[i];
+        for (u, xc) in row.iter().zip(&x[i + 1..]) {
+            s -= u * xc;
+        }
+        x[i] = s / a[i * n + i];
+    }
+    Some(x)
+}
+
+/// [`lu_solve`]'s factor, in place on the n x n row-major `a`: on return
+/// `a` holds U on and above the diagonal and L's multipliers below it (L's
+/// unit diagonal implied), and the result is the row permutation, `perm[i]`
+/// the row of the original matrix that factored row i came from, so that
+/// `P A = L U` with `(P A)[i] = A[perm[i]]`.  A zero pivot leaves its
+/// column's rows below as they are (the singular test reads it); nothing
+/// here tests finiteness.  Its own function from rung C.3 (C.2's
+/// verifier's fault 2), so the unit tests can read the factor itself; the
+/// arithmetic is C.2's, unchanged.
+fn lu_factor(a: &mut [f64], n: usize) -> Vec<usize> {
+    debug_assert_eq!(a.len(), n * n);
     let mut perm: Vec<usize> = (0..n).collect();
     for k in 0..n {
         let mut p = k;
@@ -228,36 +272,7 @@ fn lu_solve(mut a: Vec<f64>, b: &[f64]) -> Option<Vec<f64>> {
             }
         }
     }
-    if a.iter().any(|v| !v.is_finite()) {
-        return None;
-    }
-    let (mut dmin, mut dmax) = (f64::INFINITY, 0.0f64);
-    for k in 0..n {
-        let d = a[k * n + k].abs();
-        dmin = dmin.min(d);
-        dmax = dmax.max(d);
-    }
-    if !(dmin > SINGULAR_PIVOT * dmax) {
-        return None;
-    }
-    let mut x: Vec<f64> = perm.iter().map(|&i| b[i]).collect();
-    for i in 0..n {
-        let row = &a[i * n..i * n + i];
-        let mut s = x[i];
-        for (l, xc) in row.iter().zip(&x[..i]) {
-            s -= l * xc;
-        }
-        x[i] = s;
-    }
-    for i in (0..n).rev() {
-        let row = &a[i * n + i + 1..(i + 1) * n];
-        let mut s = x[i];
-        for (u, xc) in row.iter().zip(&x[i + 1..]) {
-            s -= u * xc;
-        }
-        x[i] = s / a[i * n + i];
-    }
-    Some(x)
+    perm
 }
 
 /// `x . y`, summed from 0 in increasing index order (rung C.2: Newton's
@@ -345,6 +360,228 @@ mod tests {
             let s: f64 = (0..3).map(|c| j[i * 3 + c] * dx[c]).sum();
             assert!((s + r[i]).abs() < 1e-14, "{s}");
         }
+    }
+
+    /// splitmix64 (Steele, Lea and Flood 2014): a seeded stream of doubles
+    /// in [-1, 1) for the random systems, so the test is the same every run.
+    struct Stream(u64);
+
+    impl Stream {
+        fn next(&mut self) -> f64 {
+            self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^= z >> 31;
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "53 bits of the 64, exact in f64"
+            )]
+            let u = (z >> 11) as f64 / (1u64 << 53) as f64;
+            2.0 * u - 1.0
+        }
+
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "an index below n, from a double in [0, n)"
+        )]
+        #[expect(clippy::cast_sign_loss, reason = "a double in [0, n)")]
+        #[expect(clippy::cast_precision_loss, reason = "a matrix order, exact in f64")]
+        fn below(&mut self, n: usize) -> usize {
+            ((f64::midpoint(self.next(), 1.0) * n as f64) as usize).min(n - 1)
+        }
+    }
+
+    #[test]
+    fn the_factor_pivots_as_the_hand_factor_does() {
+        // (rung C.3; C.2's verifier's fault 2) every entry and multiplier
+        // a binary fraction, so the factor is exact and compared to the bit.
+        // Column 0: |4| (row 2) is the largest, rows 0 and 2 swap; the
+        // multipliers 1/4 (A's row 0) and 1/2 (A's row 1) leave
+        // [0, 1.5, 3] and [0, 0.75, 1].  Column 1: |1.5| is now in row 2,
+        // rows 1 and 2 swap; its multiplier 0.75 / 1.5 = 0.5 leaves
+        // 1 - 0.5 x 3 = -0.5.  Two swaps: perm [2, 1, 0], then [2, 0, 1].
+        let a0 = [1.0, 2.0, 3.0, 2.0, 1.75, 1.0, 4.0, 2.0, 0.0];
+        let mut a = a0.to_vec();
+        let perm = lu_factor(&mut a, 3);
+        assert_eq!(perm, [2, 0, 1]);
+        let lu: [f64; 9] = [4.0, 2.0, 0.0, 0.25, 1.5, 3.0, 0.5, 0.5, -0.5];
+        assert!(
+            a.iter().zip(&lu).all(|(x, y)| x.to_bits() == y.to_bits()),
+            "{a:?}"
+        );
+        // L U is P A, row by row
+        for i in 0..3 {
+            for c in 0..3 {
+                let s: f64 = (0..3)
+                    .map(|t| {
+                        let l = match t.cmp(&i) {
+                            std::cmp::Ordering::Less => lu[i * 3 + t],
+                            std::cmp::Ordering::Equal => 1.0,
+                            std::cmp::Ordering::Greater => 0.0,
+                        };
+                        let u = if t <= c { lu[t * 3 + c] } else { 0.0 };
+                        l * u
+                    })
+                    .sum();
+                assert!(
+                    s.to_bits() == a0[perm[i] * 3 + c].to_bits(),
+                    "(P A)[{i}][{c}] = {s}"
+                );
+            }
+        }
+        // the solve through it: A (1, 2, 3) = (14, 8.5, 8), back exactly
+        // (forward 8, 12, -1.5; back 3, 2, 1)
+        let x = lu_solve(a0.to_vec(), &[14.0, 8.5, 8.0]).unwrap();
+        assert_eq!(x, [1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn a_singular_or_not_finite_matrix_has_no_lu_solve() {
+        // rank 2: row 1 is twice row 0, the last pivot exactly zero
+        let a = [1.0, 2.0, 3.0, 2.0, 4.0, 6.0, 1.0, 1.0, 1.0];
+        let mut f = a.to_vec();
+        let _ = lu_factor(&mut f, 3);
+        assert!(f[8] == 0.0, "{f:?}");
+        assert!(lu_solve(a.to_vec(), &[1.0, 2.0, 3.0]).is_none());
+        // the ratio test: a pivot at SINGULAR_PIVOT times the largest is
+        // singular (the test is strict), at twice it is not
+        let diag = |d: f64| vec![1.0, 0.0, 0.0, d];
+        assert!(lu_solve(diag(SINGULAR_PIVOT), &[1.0, 1.0]).is_none());
+        assert!(lu_solve(diag(-SINGULAR_PIVOT), &[1.0, 1.0]).is_none());
+        let x = lu_solve(diag(2.0 * SINGULAR_PIVOT), &[1.0, 1.0]).unwrap();
+        assert!(x[1] == 1.0 / (2.0 * SINGULAR_PIVOT), "{x:?}");
+        // anything not finite, wherever it is, refuses the solve
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for at in 0..4 {
+                let mut a = vec![2.0, 1.0, 1.0, 3.0];
+                a[at] = bad;
+                assert!(lu_solve(a, &[1.0, 1.0]).is_none(), "{bad} at {at}");
+            }
+        }
+        // a zero matrix: every pivot zero
+        assert!(lu_solve(vec![0.0; 4], &[1.0, 1.0]).is_none());
+    }
+
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the system it solves (A, b, M, n, x, y)"
+    )]
+    #[expect(clippy::cast_precision_loss, reason = "matrix orders, exact in f64")]
+    fn the_lu_solve_is_nalgebras_on_random_well_conditioned_systems() {
+        // M = E + n I with E's entries in [-1, 1): every row's off-diagonal
+        // sum is under n - 1, so M is diagonally dominant by more than 1 and
+        // its condition number (infinity norm) under (2n - 1) / 1.  The rows
+        // are then shuffled (A = P M), so the factor must pivot back.  The
+        // backward-stable bound for partial pivoting is of order n
+        // cond(A) eps x the growth (1 here: dominant columns); the tolerance
+        // is 8 n (2n - 1) eps of the solution's largest magnitude.
+        let mut rng = Stream(0x00c3_1a5e_ed00_0001);
+        let mut swapped = 0;
+        for trial in 0..200 {
+            let n = 1 + trial % 12;
+            let mut m = vec![0.0; n * n];
+            for (i, v) in m.iter_mut().enumerate() {
+                *v = rng.next() + if i / n == i % n { n as f64 } else { 0.0 };
+            }
+            let mut rows: Vec<usize> = (0..n).collect();
+            for i in (1..n).rev() {
+                rows.swap(i, rng.below(i + 1));
+            }
+            let a: Vec<f64> = rows
+                .iter()
+                .flat_map(|&r| m[r * n..(r + 1) * n].iter().copied())
+                .collect();
+            let b: Vec<f64> = (0..n).map(|_| 10.0 * rng.next()).collect();
+            let mut f = a.clone();
+            let perm = lu_factor(&mut f, n);
+            if perm.iter().enumerate().any(|(i, &p)| i != p) {
+                swapped += 1;
+            }
+            // the factor undoes the shuffle: row i of the factor is M's row i
+            assert!(
+                perm.iter().enumerate().all(|(i, &p)| rows[p] == i),
+                "trial {trial}: {perm:?} against {rows:?}"
+            );
+            let x = lu_solve(a.clone(), &b).unwrap();
+            let y = DMatrix::from_row_slice(n, n, &a)
+                .lu()
+                .solve(&DVector::from_vec(b.clone()))
+                .unwrap();
+            let scale = y.iter().fold(0.0f64, |s, v| s.max(v.abs()));
+            let tol = 8.0 * n as f64 * (2.0 * n as f64 - 1.0) * f64::EPSILON * scale;
+            for (xi, yi) in x.iter().zip(y.iter()) {
+                assert!(
+                    (xi - yi).abs() <= tol,
+                    "trial {trial} (n {n}): {xi} against {yi}"
+                );
+            }
+            // and the residual of the system itself, to the same order
+            let rmax = (0..n).fold(0.0f64, |r, i| {
+                let s = inner(&a[i * n..(i + 1) * n], &x);
+                r.max((s - b[i]).abs())
+            });
+            let bmax = b.iter().fold(0.0f64, |s, v| s.max(v.abs()));
+            assert!(
+                rmax <= tol * n as f64 + 4.0 * f64::EPSILON * bmax,
+                "trial {trial}: {rmax}"
+            );
+        }
+        // every order above 1 had its rows shuffled; a shuffle can be the identity
+        assert!(swapped > 150, "{swapped} of 200 factors pivoted");
+    }
+
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the products it checks (C, A, B, x, y, their sizes k, m, n)"
+    )]
+    #[expect(clippy::cast_precision_loss, reason = "small indices, exact in f64")]
+    fn the_products_and_the_dot_are_their_plain_sums() {
+        // inner: the sum from 0 in increasing order, to the bit
+        let x = [0.1, -2.5, 3.25, 1e-3, 7.0];
+        let y = [3.0, 0.2, -1.5, 4e2, 0.3];
+        let mut s = 0.0;
+        for i in 0..5 {
+            s += x[i] * y[i];
+        }
+        assert!(inner(&x, &y).to_bits() == s.to_bits());
+        assert!(inner(&[], &[]) == 0.0);
+        // sub_tn_product: C (m x n) -= A^T B on cols 1..3 only, A k x m, B k x n
+        let (k, m, n) = (3, 2, 4);
+        let a = |t: usize, r: usize| 0.5 + t as f64 * 1.25 - r as f64 * 0.75;
+        let b = |t: usize, c: usize| (c as f64 + 1.0) * 0.1 - t as f64 * 0.3;
+        let c0: Vec<f64> = (0..m * n).map(|i| 10.0 + i as f64 * 0.5).collect();
+        let mut c = c0.clone();
+        sub_tn_product(&mut c, k, m, n, 1..3, a, b);
+        for row in 0..m {
+            for col in 0..n {
+                let got = c[row * n + col];
+                let want = if (1..3).contains(&col) {
+                    let mut s = 0.0;
+                    for t in 0..k {
+                        s += a(t, row) * b(t, col);
+                    }
+                    c0[row * n + col] - s
+                } else {
+                    c0[row * n + col]
+                };
+                assert!(
+                    got.to_bits() == want.to_bits(),
+                    "C[{row}][{col}] {got} against {want}"
+                );
+            }
+        }
+        // the whole range is the whole product, and an empty range touches nothing
+        let mut whole = c0.clone();
+        sub_tn_product(&mut whole, k, m, n, 0..n, a, b);
+        assert!(
+            whole[0].to_bits() != c0[0].to_bits() && whole[n - 1].to_bits() != c0[n - 1].to_bits()
+        );
+        let mut none = c0.clone();
+        sub_tn_product(&mut none, k, m, n, 2..2, a, b);
+        assert!(none == c0);
     }
 
     #[test]
