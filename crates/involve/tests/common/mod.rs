@@ -665,21 +665,6 @@ pub fn richardson(coarse: f64, fine: f64, ratio: f64, order: i32) -> f64 {
     fine + (fine - coarse) / (ratio.powi(order) - 1.0)
 }
 
-/// A tolerance table's entry, checked equal to the test's own constant: the
-/// freeze wrote the Python test's tolerances into each expected.json, so a
-/// mis-transcribed constant here fails.
-#[expect(
-    clippy::float_cmp,
-    reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
-)]
-pub fn tolerance_is(expected: &Json, name: &str, value: f64) {
-    let have = num(path(expected, &["tolerances", name]));
-    assert!(
-        have == value,
-        "tolerance {name}: the Python test's {have}, this test's {value}"
-    );
-}
-
 /// `a` equal to the frozen figure `b` to 1e-12 relative (a derivation here
 /// against the one the freeze recorded from the Python test's).
 #[expect(
