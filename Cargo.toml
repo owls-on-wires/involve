@@ -22,6 +22,9 @@ members = [
     "crates/cli",
     "crates/involve",
     "crates/testkit",
+    # The golden digests' definition and `regen-golden`, the tool that
+    # writes them and the smoke subset (rung C.3 of goal-v1.4.0).
+    "tools/golden",
 ]
 # The fuzz targets are a crate of their own (rung V.3, fuzz/Cargo.toml):
 # they build on a nightly toolchain with libFuzzer's flags.
@@ -36,10 +39,11 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # 1.1.0 rung N.7's, the viewer batch's; 1.0.0 rung V.9's, the v1 ladder's
 # end; 0.2.0 phase R's).  The version
 # is stamped into every trajectory.npz's meta ("involve"; the Python engine
-# wrote 0.1.0), so a file says which program wrote it; the comparisons with
-# the reference skip that field, and the golden digests (made by 0.2.0) are
-# compared with the stamp set back by a hidden hook (crates/cli/src/runctl.rs,
-# `writer_version`).
+# wrote 0.1.0), so a file says which program wrote it; every comparison of
+# frozen outputs (the golden digests, the smoke subset, the platform test)
+# masks that field as it masks summary.md's wall time, so a version bump
+# moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
+# that set the stamp back to the digests' 0.2.0).
 version = "1.3.1"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
@@ -83,6 +87,8 @@ involve-atomic = { path = "crates/atomic" }
 involve-cli = { path = "crates/cli", default-features = false }
 # Test-only: where the reference set and the smoke subset are (rung V.0).
 involve-testkit = { path = "crates/testkit" }
+# The golden digests' definition, shared by golden.rs and regen-golden (rung C.3).
+involve-golden = { path = "tools/golden" }
 
 [patch.crates-io]
 # The HTTP server with Involve's patches (vendor/README.md lists them: a

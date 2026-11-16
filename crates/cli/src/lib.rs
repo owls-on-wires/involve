@@ -1453,8 +1453,7 @@ fn run_into(
     let mut wall = 0.0;
     let written = batch
         .write_with("trajectory.npz", |w| {
-            involve_output::trajectory::write_trajectory_stamped(w, &run, &runctl::writer_version())
-                .map(|_| ())
+            involve_output::trajectory::write_trajectory(w, &run).map(|_| ())
         })
         .and_then(|()| {
             runctl::pause_in_write();

@@ -22,11 +22,14 @@ use crate::npz::NpzWriter;
 pub const TRAJECTORY_VERSION: i64 = 1;
 
 /// The version the writer stamps into the meta (`"involve"`: the Python
-/// engine writes its package's 0.1.0; this is the Rust workspace's: 1.0.0
-/// from rung V.9, 1.1.0 from rung N.7, 1.2.0 from rung M.6, 1.2.1 from rung D.6, 1.3.0 from rung S.4, 1.3.1 from rung P.3).  It is the one byte of a trajectory that names the
-/// program rather than the physics: [`write_trajectory_stamped`] takes
-/// another, so the golden digests (made by 0.2.0) still hold every other
-/// byte to the bit.
+/// engine wrote its package's 0.1.0; this is the Rust workspace's).  It is
+/// the one field of a trajectory that names the program rather than the
+/// physics, so every comparison of frozen outputs sets it aside as it sets
+/// aside summary.md's wall time (rung C.3 of goal-v1.4.0: the golden
+/// digests, the smoke subset and the platform test; a version bump moves no
+/// golden).  From rung V.9 to C.3 a hidden hook let `involve run` stamp
+/// another (the golden digests were made by 0.2.0); with one writer for
+/// every frozen file it is gone.
 pub const WRITER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// `json.dumps(meta, sort_keys=True)`.
@@ -43,15 +46,9 @@ fn sorted() -> DumpOptions {
 /// The meta as written: the run's, with `"involve"` the writer's version.
 #[must_use]
 pub fn meta_json(run: &Run) -> String {
-    meta_json_stamped(run, WRITER_VERSION)
-}
-
-/// The meta with `"involve"` = `writer` (see [`write_trajectory_stamped`]).
-#[must_use]
-pub fn meta_json_stamped(run: &Run, writer: &str) -> String {
     let mut m = run.traj_meta.clone();
     m.retain(|(k, _)| k != "involve");
-    m.push(("involve".into(), Json::Str(writer.into())));
+    m.push(("involve".into(), Json::Str(WRITER_VERSION.into())));
     dumps(&Json::Object(m), &sorted())
 }
 
@@ -96,24 +93,6 @@ pub const MEMBERS: [&str; 16] = [
 ///
 /// The writer fails.
 pub fn write_trajectory<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
-    write_trajectory_stamped(w, run, WRITER_VERSION)
-}
-
-/// [`write_trajectory`] with the meta's `"involve"` = `writer` instead of
-/// [`WRITER_VERSION`].  `involve run` passes another only for its hidden
-/// test hook `INVOLVE_TEST_WRITER_VERSION` (rung V.9): the golden digests
-/// were made by a binary that stamped 0.2.0, and the golden test asks the
-/// binary (1.0.0, 1.1.0, 1.2.0, 1.2.1, 1.3.0, now 1.3.1) to stamp the same so that every other byte of the file is
-/// still compared.
-///
-/// # Errors
-///
-/// The writer fails.
-pub fn write_trajectory_stamped<W: Write + Seek>(
-    w: W,
-    run: &Run,
-    writer: &str,
-) -> std::io::Result<W> {
     let fr = &run.traj;
     let nf = fr.len();
     let nb = run.solver.model.bodies.len();
@@ -145,7 +124,7 @@ pub fn write_trajectory_stamped<W: Write + Seek>(
                 shape: vec![],
                 data: &[TRAJECTORY_VERSION],
             }),
-            "meta" => crate::npy::to_bytes(&Array::Str(&meta_json_stamped(run, writer))),
+            "meta" => crate::npy::to_bytes(&Array::Str(&meta_json(run))),
             "t" => f64s(vec![nf], &fr.iter().map(|f| f.t).collect::<Vec<f64>>()),
             "X" => f64s(vec![nf, nb, 3], &flat3(&|f| &f.x_body)),
             "Q" => {

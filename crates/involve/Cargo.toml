@@ -29,6 +29,9 @@ involve-geom.workspace = true
 involve-testkit.workspace = true
 # The one-file formats (rung V.1): the tests pack scenes and read .isim files.
 involve-container.workspace = true
+# The golden digests' definition (rung C.3): golden.rs compares what
+# tools/golden's regen-golden writes, by the same functions.
+involve-golden.workspace = true
 
 [features]
 default = ["gpu"]

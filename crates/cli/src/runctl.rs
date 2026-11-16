@@ -35,10 +35,7 @@
 //! `INVOLVE_TEST_DISK_BYTES=N` lets the outputs write N bytes and then
 //! fails them as a full disk does (`involve_atomic::set_byte_budget`);
 //! `INVOLVE_TEST_REPORT_PEAK=1` prints the process's peak resident memory
-//! after the run (Linux); `INVOLVE_TEST_WRITER_VERSION=V` stamps V into the
-//! trajectory meta's `"involve"` instead of this binary's version
-//! ([`writer_version`], rung V.9: the golden digests' 0.2.0);
-//! `INVOLVE_TEST_NO_POSITIONS_REACH=1` (read by the solver itself) leaves
+//! after the run (Linux); `INVOLVE_TEST_NO_POSITIONS_REACH=1` (read by the solver itself) leaves
 //! the body positions' reach out of the float floor's acceptance (rung
 //! S.4: a test shows a run that needs it).  Each pause gives up after two
 //! minutes.
@@ -475,22 +472,6 @@ pub fn remove_stale(dir: &Path, written: &[&str]) {
         if !written.contains(&o) {
             let _ = std::fs::remove_file(dir.join(o));
         }
-    }
-}
-
-/// The version `involve run` stamps into trajectory.npz's meta: this
-/// binary's ([`involve_output::trajectory::WRITER_VERSION`]), or the
-/// hidden test hook `INVOLVE_TEST_WRITER_VERSION`'s (rung V.9).  The hook
-/// exists for the golden digests, which a 0.2.0 binary made: the golden
-/// test runs this binary (1.3.1 from rung P.3) with the hook at 0.2.0, so the meta's one
-/// program-naming field is the old one and every byte of every file is
-/// still compared.  It takes at most 32 printable ASCII characters, else
-/// it is ignored; it changes no number of a run.
-#[must_use]
-pub fn writer_version() -> String {
-    match std::env::var("INVOLVE_TEST_WRITER_VERSION") {
-        Ok(v) if !v.is_empty() && v.len() <= 32 && v.bytes().all(|b| b.is_ascii_graphic()) => v,
-        _ => involve_output::trajectory::WRITER_VERSION.to_string(),
     }
 }
 
