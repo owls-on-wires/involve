@@ -893,8 +893,8 @@ every equation balances there, by Newton's method.
   strain predicts (the slack side's free motion, or the taut side's line
   after a taut solve and where the slack side is flat), and wherever the
   last two solves did not together halve the bracket, at its middle, so
-  the bracket halves at least every second solve and
-  `solver.split_iters` (42) solves locate any instant. The first part
+  any three solves halve the bracket and `solver.split_iters` (60) solves
+  locate any instant. The first part
   ends at the bracket's slack end, at most that share of the step before
   the contact and never past it, where the segment is a hair short of
   its rest length. Most splits take four solves; where a node holds the
@@ -986,6 +986,7 @@ Proved by: `the_step_defaults_are_the_solvers`,
 `the_split_line_is_said_only_when_a_step_was_split`,
 `the_locate_lands_on_the_slack_side_within_its_tolerance`,
 `a_crossing_held_at_its_rest_length_is_located`,
+`the_locate_halves_its_bracket_in_any_three_solves`,
 `a_stiff_damped_cord_at_a_fine_step_runs`,
 `fixed_reach_is_one_double_of_the_cords_ends`,
 `a_cords_run_depends_on_the_positions_reach`,
@@ -1321,7 +1322,7 @@ fails when a value is not the binary's.
 | `solver.split_least` | 0.00390625 |  | a split's shortest part, a share of the step |
 | `solver.split_strain` | 1 | newton_tol / EA | a crossing's least strain at the unsplit end, for a split |
 | `solver.splits_per_segment` | 1 |  | a step's splits for one segment, most |
-| `solver.split_iters` | 42 |  | the solves spent locating a split's instant, most |
+| `solver.split_iters` | 60 |  | the solves spent locating a split's instant, most |
 | `solver.split_tol` | 1e-6 |  | a split's instant located within this share of the step |
 | `solver.thrust_lag` | 1 | steps | a thrust bearing's pull read this many steps before |
 | `solver.inside_eps` | 1e-12 |  | a neighbour this near a circle is on it |

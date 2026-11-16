@@ -272,17 +272,25 @@ pub const SPLITS_PER_SEGMENT: usize = 1;
 /// side's quadratic, or the taut side's secant), a little past it after a
 /// slack point and short of it after a taut one; and wherever the last two
 /// solves did not together halve the bracket, at its middle.  Why this many:
-/// with that rule the bracket halves at least every second solve, so
-/// `2 ceil(log2(1 / SPLIT_TOL))` solves after the first two (42) bring the
-/// whole step to `SPLIT_TOL` whatever the strain's shape; a locate that
-/// reaches the bound has located its instant.  Most take 4 (rung P.2's
+/// with that rule any three solves halve the bracket at least once, so
+/// `3 ceil(log2(1 / SPLIT_TOL))` solves (60) bring the whole step to
+/// `SPLIT_TOL` whatever the strain's shape; a locate that reaches the bound
+/// has located its instant (`involve_tendon`'s `Halving` and its test, an
+/// adversary's solves through the rule).  C.2 derived the bound as twice
+/// the halvings and two (42), taking the rule to halve the bracket every
+/// second solve; two aimed solves that each shrink it a little and together
+/// not quite by half can follow every bisection, and 42 such solves left
+/// 6.1e-5 of the step (C.2's verifier's fault 1, rung C.2b).  A rule that
+/// halves every second solve was built and measured in C.2b and kept the
+/// cap at 42 at the price of 66 % more solves on the v1.5 sweeps' splits
+/// (`Halving`'s comment).  Most take 4 (rung P.2's
 /// record, the sixty hangs: the bracket closed from both sides).  Until C.2
 /// the bound was 8 and a locate there returned the latest slack-side point
 /// with its bracket wider than `SPLIT_TOL`: 596 of the 3,459 splits of
 /// v1.5's sweeps, up to 0.032 of the step, where a segment held at its rest
 /// length (its strain standing still until a kink) gave the quadratic
 /// nothing to aim at, or predictions landed just past the contact.
-pub const SPLIT_ITERS: usize = 2 * bisections_to(SPLIT_TOL) + 2;
+pub const SPLIT_ITERS: usize = 3 * bisections_to(SPLIT_TOL);
 
 /// The halvings that bring 1 to `share` or under, in a const context.
 const fn bisections_to(share: f64) -> usize {
@@ -323,10 +331,10 @@ mod tests {
     }
 
     #[test]
-    fn split_iters_is_twice_the_bisections_to_split_tol() {
+    fn split_iters_is_three_times_the_bisections_to_split_tol() {
         assert_eq!(super::bisections_to(super::SPLIT_TOL), 20);
         assert!(0.5f64.powi(20) <= super::SPLIT_TOL && 0.5f64.powi(19) > super::SPLIT_TOL);
-        assert_eq!(super::SPLIT_ITERS, 42);
+        assert_eq!(super::SPLIT_ITERS, 60);
     }
 
     #[test]

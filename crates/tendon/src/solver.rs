@@ -664,6 +664,53 @@ impl Bracket {
     }
 }
 
+/// The locate's bisection rule (rung C.2; made its own type and its bound
+/// derived from it in rung C.2b, C.2's verifier's fault 1;
+/// [`Solver::locate`]): `before` the bracket's width before the last two
+/// solves (the step's own, and none before the first).  Wherever the last
+/// two solves did not together halve the bracket, the next is at its
+/// middle.  So any three solves halve it at least once: after solve k the
+/// bracket is at most half its width after solve k - 2, or solve k + 1
+/// halves it, and in either case solve k + 1 ends at most half the width
+/// solve k - 2 left (the step's own for k = 2).  After `3 n` solves it is at
+/// most `h / 2^n` wide whatever the strain's shape, so `SPLIT_ITERS` solves
+/// locate any instant to `SPLIT_TOL`.  Two aimed solves that each shrink
+/// the bracket a little and together not quite by half can follow every
+/// bisection, so one halving in three is all the rule promises (the
+/// verifier's `locate/stall_rule.py`), and C.2's cap of 42, derived as one
+/// in two, left 6.1e-5 of the step there.
+///
+/// Why not a rule that bisects after a single solve that did not halve the
+/// bracket since it last halved (one halving in two, the cap 42 true): it
+/// was built and measured in C.2b on the v1.5 sweeps and wastes the aimed
+/// solves the common case closes with.  A solve aimed a quarter tolerance
+/// past the predicted root narrows the bracket from one side only, often by
+/// less than half, and the next aimed solve, from the other side, closes
+/// it; bisecting in between restarts the predictions from the middle.  Over
+/// the 3,288 splits the mean went from 6.7 solves to 11.1, the splits done
+/// in four or fewer from 1,825 to 998, and the most from 37 to 40, three
+/// short of its cap.  The rule as C.2 built it keeps every split's solves
+/// and the cap follows from it.
+struct Halving {
+    before: [f64; 2],
+}
+
+impl Halving {
+    fn new(h: f64) -> Halving {
+        Halving {
+            before: [f64::INFINITY, h],
+        }
+    }
+
+    /// After a solve that left the bracket `width` wide: whether the next
+    /// is at its middle (the last two solves did not together halve it).
+    fn after(&mut self, width: f64) -> bool {
+        let must = 2.0 * width >= self.before[0];
+        self.before = [self.before[1], width];
+        must
+    }
+}
+
 /// A node's capstan factor, `e^(mu theta)`, with a wrap's angle held at zero
 /// once the wrap has come off its circle (rung P.3, P.2's verifier's fault
 /// 1).  A wrap's angle is the arc the cord lies on (`involve_geom::route`'s
@@ -2294,12 +2341,15 @@ impl Solver {
     /// two solves (rung P.2; P.1 aimed the secant through the two latest
     /// slack points, then regula falsi with Illinois' halving).
     /// Where the last two solves did not together halve the bracket, the
-    /// next is at its middle (rung C.2), so the bracket halves at least every
-    /// second solve and `SPLIT_ITERS` solves locate any instant to
-    /// `SPLIT_TOL`; before C.2 the cap was 8 and 596 of the 3,459 splits of
-    /// v1.5's sweeps ended at it with the bracket up to 0.032 of the step.
-    /// `iters` solves at most (`SPLIT_ITERS`; a test asks fewer); at the cap
-    /// the latest slack-side point is returned all the same.  Returns the
+    /// next is at its middle (rung C.2, [`Halving`]), so any three solves
+    /// halve it at least once and `SPLIT_ITERS` solves locate any instant to
+    /// `SPLIT_TOL` (rung C.2b: C.2 wrote every second solve, and a cap of
+    /// 42 that a creeping adversary leaves 6.1e-5 of the step wide); before C.2 the
+    /// cap was 8 and 596 of the 3,459 splits of v1.5's sweeps ended at it
+    /// with the bracket up to 0.032 of the step.  `iters` solves at most
+    /// (`SPLIT_ITERS`; a test asks fewer, and then the bracket may be wider
+    /// than `SPLIT_TOL`): the latest slack-side point is returned all the
+    /// same.  Returns the
     /// instant (None where it lies within `SPLIT_LEAST` of the scene's step
     /// of either end: the step is then taken whole), the strain there, the
     /// solves spent and the bracket's width (telemetry's).
@@ -2335,10 +2385,8 @@ impl Solver {
         let mut br = Bracket::new(h, cross);
         let mut x = cross.at.clamp(least, h - least);
         let mut solves = 0;
-        // the bracket's width before the last two solves (rung C.2): where those two did not
-        // together halve it, the next solve is at its middle (`SPLIT_ITERS`'s bound); after the
-        // first solve there is no second, and the step's whole width before it
-        let mut before = [f64::INFINITY, h];
+        // the bracket's halving, the cap's derivation (rung C.2; `Halving` since C.2b)
+        let mut halving = Halving::new(h);
         while solves < iters {
             solves += 1;
             self.floor_ok = depth >= HALVINGS;
@@ -2369,13 +2417,15 @@ impl Solver {
             }
             // the next solve: past the predicted root after a slack point, short of it after a taut
             // or failed one (`Bracket::offset`), inside the bracket; at its middle where the last
-            // two solves did not halve it (rung C.2)
+            // two solves did not together halve it (rung C.2, `Halving`), or where the aim falls
+            // outside it.  A middle clamped to the floor still halves: it is clamped only where the
+            // bracket is narrower than two floors with an end within one of the step's, so the
+            // solve leaves at most half of it (rung C.2b)
             let width = br.hi.0 - br.lo.0;
-            let stalled = 2.0 * width >= before[0];
-            before = [before[1], width];
+            let must = halving.after(width);
             let root = br.predict(cross);
             let aim = root + br.offset();
-            let next = if !stalled && aim > br.lo.0 && aim < br.hi.0 {
+            let next = if !must && aim > br.lo.0 && aim < br.hi.0 {
                 aim
             } else {
                 0.5 * (br.lo.0 + br.hi.0)
@@ -3230,6 +3280,85 @@ mod tests {
         assert!(g <= cross.resolved);
         assert!(strain_at(&mut sol, x, ci, j).unwrap() <= cross.resolved);
         assert!(strain_at(&mut sol, x + tol, ci, j).is_none_or(|e| e > cross.resolved));
+    }
+
+    /// Rung C.2b (C.2's verifier's fault 1): `SPLIT_ITERS`' guarantee, the
+    /// rule itself under an adversary, not the cap's arithmetic.  A step of
+    /// 1; each aimed solve's bracket is the adversary's to choose, a
+    /// bisection's is half the last.  Every sequence of the three choices
+    /// that make the least progress (creep a hair; land exactly on half the
+    /// bracket two solves before, so the pair just halves it; land a hair
+    /// wider than that) over the first `DEPTH` solves keeps the bracket
+    /// within `2^-(k / 3)` of the step after its k-th solve (any three solves
+    /// halve it); the pure creep, the verifier's `locate/stall_rule.py`,
+    /// needs every one of `SPLIT_ITERS` solves to reach `SPLIT_TOL` (C.2's
+    /// cap of 42 left it 6.1e-5 of the step wide); and pseudo-random
+    /// adversaries over the whole length all get there within it.
+    #[test]
+    fn the_locate_halves_its_bracket_in_any_three_solves() {
+        use super::Halving;
+        const DEPTH: usize = 12;
+        // the adversary's choices for an aimed solve: 0 creep, 1 exactly half the bracket two
+        // solves before, 2 a hair wider than that (each where it narrows the bracket, else the
+        // creep)
+        let aimed = |w: f64, two_before: f64, choice: u32| {
+            let creep = w * (1.0 - 1e-12);
+            let at = match choice {
+                1 => 0.5 * two_before,
+                2 => 0.5 * two_before * (1.0 + 1e-12),
+                _ => creep,
+            };
+            if at < w { at } else { creep }
+        };
+        // the locate's loop on widths alone: the solves until the bracket is within `SPLIT_TOL`
+        // (None where `iters` were not enough) and the width after each solve
+        let locate = |iters: usize, choose: &mut dyn FnMut(usize) -> u32| {
+            let (mut w, mut rule, mut bisect) = (1.0, Halving::new(1.0), false);
+            let mut widths = Vec::new();
+            for k in 1..=iters {
+                w = if bisect {
+                    0.5 * w
+                } else {
+                    aimed(w, rule.before[0], choose(k))
+                };
+                widths.push(w);
+                if w <= SPLIT_TOL {
+                    return (Some(k), widths);
+                }
+                bisect = rule.after(w);
+            }
+            (None, widths)
+        };
+        let bound = |k: usize| 0.5f64.powi(i32::try_from(k / 3).unwrap());
+        for code in 0..3u32.pow(u32::try_from(DEPTH).unwrap()) {
+            let mut choose = |k: usize| (code / 3u32.pow(u32::try_from(k - 1).unwrap())) % 3;
+            let (_, widths) = locate(DEPTH, &mut choose);
+            for (i, &w) in widths.iter().enumerate() {
+                assert!(w <= bound(i + 1), "choices {code}: solve {} at {w}", i + 1);
+            }
+        }
+        // the creep: exactly the cap, the bracket wider than `SPLIT_TOL` one solve before it
+        let (n, widths) = locate(SPLIT_ITERS, &mut |_| 0);
+        assert_eq!(n, Some(SPLIT_ITERS), "{widths:?}");
+        assert!(widths[SPLIT_ITERS - 2] > SPLIT_TOL);
+        // C.2's cap: the creep's bracket after 42 solves, 2^-14 of the step
+        assert!(
+            widths[41] > 6e-5 && widths[41] < 2f64.powi(-14),
+            "{}",
+            widths[41]
+        );
+        // pseudo-random adversaries (a fixed LCG): each within the cap
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        for _ in 0..2000 {
+            let mut choose = |_: usize| {
+                seed = seed
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                u32::try_from(seed >> 62).unwrap() % 3
+            };
+            let (n, widths) = locate(SPLIT_ITERS, &mut choose);
+            assert!(n.is_some(), "{widths:?}");
+        }
     }
 
     /// Rung P.3 (P.2's verifier's fault 2, its `two_mu0.3_1e-05`): two 0.2

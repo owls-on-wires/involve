@@ -133,7 +133,7 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `split_least` | 0.00390625 |  | a step is split where a damped segment comes taut within it, its parts no shorter than this share of the step (the halving's floor, 1 / 2^halvings): a crossing located nearer either end is taken as at that end, the step whole |
 | `split_strain` | 1.0 | newton_tol / EA | a step is split for a damped segment coming taut only where its strain at the unsplit step's end is over this many times newton_tol / EA, the strain a solve resolves (a crossing at that resolution places nothing) |
 | `splits_per_segment` | 1 |  | the most times one step is split for one segment coming taut (a step where several come taut splits at the earliest, and its remainder may split again for another) |
-| `split_iters` | 42 |  | the most solves of a split step's first part spent locating the instant its segment comes taut: twice the halvings that bring the step to split_tol, and two (the bracket halves at least every second solve) |
+| `split_iters` | 60 |  | the most solves of a split step's first part spent locating the instant its segment comes taut: three times the halvings that bring the step to split_tol (wherever two solves together did not halve the bracket the next is at its middle, so any three halve it) |
 | `split_tol` | 1e-06 |  | a split's instant is located when the bracket its solves leave (a slack point and a taut or failed one) is within this share of the step; the first part ends at its slack end |
 
 ## start
