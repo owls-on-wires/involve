@@ -1356,7 +1356,7 @@ const FINE: &[(&str, &str)] = &[
     ("L5/cycles3_h0.5ms", COARSE),
     ("L5/push", COARSE),
     ("L5/push_lock_shim", COARSE),
-    ("L5/push_mu0", COARSE),
+    ("L5/push_mu0", PUSHED),
     ("L5/sweep_mu0.05", COARSE),
     ("L5/sweep_mu0.06", COARSE),
     ("L5/sweep_mu0.07", COARSE),
@@ -1378,6 +1378,15 @@ const FINE: &[(&str, &str)] = &[
 /// the first pair and 3.3e-5 J from the second (C.4b).
 const COARSE: &str = "mk2's scene step takes the motor's 1 ms duty ramp in one or two steps: \
      the step's damping is first order only from half that step";
+
+/// Why `L5/push_mu0` is in [`FINE`] (C.5, C.4b's verifier's fault 4: it was
+/// given [`COARSE`], and it has no motor): its carriage is pushed by a load
+/// ramped from 0.07 s, and at its scene's step the pair h, h / 2 leaves the
+/// bound after the push as the motor runs do after their ramp (C.4b: 1.266
+/// of it at 0.082 s), so it is walked with them at h / 2 and h / 4, where all but its
+/// twelve [`PUSH_FRAMES`] hold.
+const PUSHED: &str = "mk2's carriage pushed by a load ramped from 0.07 s, no motor: walked with the motor runs, \
+     its step's part not first order at the scene's step after the push";
 
 /// The divisors of the scene's step a run is walked at: (2, 4) for a run in
 /// [`FINE`], else (1, 2).
@@ -2689,7 +2698,7 @@ fn walk(title: &str, scenes: &[(String, PathBuf, Vec<String>)], strict: bool) {
 ///
 /// - `damped_catch`: a 0.2 kg weight on a slide inclined 37 degrees from
 ///   the vertical, with joint friction (`mu` 0.2: `slide`), released from
-///   rest on a damped cord (`damping` 2 ms: `damp`) laid 20 mm slack from an
+///   rest on a damped cord (`damping` 0.5 ms: `damp`) laid 20 mm slack from an
 ///   anchor over a rough via (`mu` 0.3 between cord and post: `node`).  The
 ///   cord comes taut, catches the weight, slides through the via as the
 ///   tensions either side part by more than e^(mu theta), and the weight
@@ -3074,7 +3083,8 @@ fn a_catch_counted_twice_leaves_the_bound() {
 /// answers it: `damped_catch` as first written, its cord's `damping` 2 ms
 /// in place of 0.5 ms, does not run at half its step.  At 5e-5 s the step
 /// where the anchor's slack segment comes taut, while cord runs through the
-/// rough via at about 0.53 m/s, halves to 4.7e-8 s and stops: "the step
+/// rough via at about 0.53 m/s, halves to 9.6e-8 s (C.4b's verifier, on this
+/// binary and on 1.3.1; the builder's first probe read 4.7e-8 s) and stops: "the step
 /// does not converge" at t = 0.081 s.  It ran at 1e-4 s and failed at 2e-4,
 /// 8e-5, 5e-5, 4e-5 and 2.5e-5; with the via smooth or the slide smooth it
 /// runs at every one of them, and with the damping at 0.5 ms (the case as
