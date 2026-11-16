@@ -8,15 +8,21 @@
 //! freeze wrote from the same builder), reads tendon.npz, events.csv and
 //! summary.md, derives its expected value from the scene exactly as the
 //! Python test did (the geometry, masses, stiffness and friction table, the
-//! analytic hang, capstan, tackle, drum and stop answers), checks that
-//! derivation equals the figure the freeze recorded from the Python test
-//! (`expected.json`, 1e-12 relative) and that each tolerance is the one the
-//! freeze recorded, and asserts the run against it.  T.2's figures from
-//! mk2's `mechanics` (the routes' lengths at f 0 and 1, `windings_at`,
-//! `_solve_cascade`'s tensions) cannot be derived without that design code:
-//! they are read from `reference/T2/r4_stroke/expected.json`, where the
-//! freeze wrote them from it, with the Python test's derivation around
-//! them carried here.
+//! analytic hang, capstan, tackle, drum and stop answers) and asserts the
+//! run against it.  The derivation here is the authority: until goal-v1.4.0
+//! (rung C.4b) each test also checked that its derivation equalled the
+//! figure the freeze recorded from the Python test (T.1's `expected.json`,
+//! 1e-12 relative), that each tolerance was the one the freeze recorded,
+//! and that the route test's event set was the freeze's; those
+//! cross-checks with the Python test are gone, and T.1's `expected.json`
+//! files, still in the reference set, are read by nothing here.  T.2's
+//! figures from mk2's `mechanics` (the routes' lengths at f 0 and 1,
+//! `windings_at`, `_solve_cascade`'s tensions, the exporter's stroke and
+//! roles, the layout) cannot be derived without that design code, which is
+//! not in this repository: they are read from
+//! `reference/T2/r4_stroke/expected.json`, where the freeze wrote them from
+//! it, as the frozen numbers the design gave, with the Python test's
+//! derivation around them carried here.
 //!
 //! Where the Python test called into the Python engine instead of reading
 //! a run (`TendonSolver.tstate()` every output frame, `sol.energy()`), the
@@ -46,11 +52,11 @@ use std::sync::Arc;
 use common::{
     NEWTON_TOL, Run, add, amax, argmax, arr, body, cable0, cross, dot, least_squares_ratio, mean,
     mu, norm, num, obj, path, pick, polyfit, read_json, reference, run_once, same, scale, st, sub,
-    tolerance_is, v3, vmax,
+    v3, vmax,
 };
 use involve_scene::json::{Json, loads};
 
-// -- tolerances (test_levelT.py's, each with its reason; checked against the freeze's table) ----------
+// -- tolerances (test_levelT.py's, each with its reason) ---------------------------------------------
 /// A static answer within 10 Newton residuals' worth of stretch: "exact".
 const STATIC_STRETCHES: f64 = 10.0;
 /// The tension ratio across a slipping node: the bound itself, to the residual.
@@ -96,31 +102,10 @@ const DR_SETTLE: f64 = 0.1;
 /// s: the work scene's drum ramp (`levelT.WK_RAMP`).
 const WK_RAMP: f64 = 0.08;
 
-fn t1(name: &str) -> Option<(PathBuf, Json)> {
-    let root = reference()?;
-    let dir = root.join("T1").join(name);
-    let expected = read_json(&dir.join("expected.json"));
-    for (k, v) in [
-        ("STATIC_STRETCHES", STATIC_STRETCHES),
-        ("SLIP_RATIO_TOL", SLIP_RATIO_TOL),
-        ("ACC_TOL", ACC_TOL),
-        ("RATE_TOL", RATE_TOL),
-        ("FORCE_TOL", FORCE_TOL),
-        ("PAYOUT_TOL", PAYOUT_TOL),
-        ("WORK_TOL", WORK_TOL),
-        ("STEP_TOL", STEP_TOL),
-        ("STOP_SETTLE", STOP_SETTLE),
-        ("NEWTON_TOL", NEWTON_TOL),
-        ("T2_IN_STEP", T2_IN_STEP),
-        ("T2_WINDING_TOL", T2_WINDING_TOL),
-        ("T2_TENSION_TOL", T2_TENSION_TOL),
-        ("T2_PARTICLE_GAP", T2_PARTICLE_GAP),
-        ("T2_STRING_SLACK", T2_STRING_SLACK),
-        ("T2_CPU", T2_CPU),
-    ] {
-        tolerance_is(&expected, k, v);
-    }
-    Some((dir.join("scene.json"), expected))
+/// T.1's frozen scene `name` (`reference/T1/<name>/scene.json`), or None
+/// without the reference set.
+fn t1(name: &str) -> Option<PathBuf> {
+    Some(reference()?.join("T1").join(name).join("scene.json"))
 }
 
 /// `simulate(sc, step)`'s frames, or `run.run`'s: the binary's run of the scene.
@@ -172,7 +157,7 @@ fn mass(sc: &Json, b: &str) -> f64 {
 // -- (1) hang ---------------------------------------------------------------------------------------
 
 fn hang(gname: &str) {
-    let Some((scene, ex)) = t1(&format!("hang_{gname}")) else {
+    let Some(scene) = t1(&format!("hang_{gname}")) else {
         return;
     };
     let r = sim(&scene);
@@ -187,8 +172,6 @@ fn hang(gname: &str) {
     let g = norm(gravity(sc));
     let ea = num(path(cab, &["EA"]));
     let expect = mass(sc, "Load") * g * l / ea;
-    same("laid length", l, num(path(&ex, &["laid_length"])));
-    same("stretch", expect, num(path(&ex, &["stretch"])));
     let q = *r.dof("q", "Load").last().unwrap();
     let tol = STATIC_STRETCHES * NEWTON_TOL * l / ea;
     println!(
@@ -276,17 +259,11 @@ fn capstan_answer(r: &Run) -> f64 {
 )]
 fn capstan(case: &str, m: &str) {
     for factor in ["0.99", "1.01"] {
-        let Some((scene, ex)) = t1(&format!("capstan_{case}_mu{m}_x{factor}")) else {
+        let Some(scene) = t1(&format!("capstan_{case}_mu{m}_x{factor}")) else {
             return;
         };
         let r = sim(&scene);
         let (th, e, a) = capstan_expect(&r.scene);
-        same("theta", th, num(path(&ex, &["theta"])));
-        same("capacity", e, num(path(&ex, &["capacity"])));
-        if factor == "1.01" {
-            // the freeze recorded the slipping case's acceleration only (holding, there is none)
-            same("acceleration", a, num(path(&ex, &["acceleration"])));
-        }
         let acc = capstan_answer(&r);
         let (t1_, t2_) = (r.a("tension").col(0), r.a("tension").col(1));
         let slide = r.a("slide").col(0);
@@ -357,7 +334,7 @@ fn tackle_answer(r: &Run) -> (f64, f64, f64) {
 }
 
 fn tackle(m: &str) {
-    let Some((scene, ex)) = t1(&format!("tackle_mu{m}")) else {
+    let Some(scene) = t1(&format!("tackle_mu{m}")) else {
         return;
     };
     let r = sim(&scene);
@@ -383,14 +360,6 @@ fn tackle(m: &str) {
     let ea = num(path(cable0(sc), &["EA"]));
     let (ef, ed) = (wgt / (1.0 + e) / ea, wgt * e / (1.0 + e) / ea);
     let rate_x = 2.0 + (ed - ef) / (1.0 + ef);
-    same("theta", th, num(path(&ex, &["theta"])));
-    same("capacity", e, num(path(&ex, &["capacity"])));
-    same("rate", rate_x, num(path(&ex, &["rate"])));
-    same(
-        "W / T_drum",
-        1.0 + 1.0 / e,
-        num(path(&ex, &["weight_over_drum_tension"])),
-    );
     println!(
         "tackle mu {m}: theta {:.6} deg, rate {rate:.7} expected {rate_x:.7}, W / T_drum {:.7} expected {:.7}, \
          T_drum / T_fixed {:.7} expected {e:.7}",
@@ -472,7 +441,7 @@ fn drum_answer(r: &Run) -> (f64, Vec<f64>, Vec<f64>) {
 }
 
 fn drum(tag: &str) {
-    let Some((scene, ex)) = t1(&format!("drum_{tag}")) else {
+    let Some(scene) = t1(&format!("drum_{tag}")) else {
         return;
     };
     let r = sim(&scene);
@@ -484,8 +453,6 @@ fn drum(tag: &str) {
     let n = (num(&arr(&tab[tab.len() - 1])[1]) - num(&arr(&tab[0])[1])) / (2.0 * PI);
     let expect = n * (2.0 * PI * num(path(dn, &["radius"]))).hypot(num(path(dn, &["pitch"])))
         / (1.0 + num(path(cab, &["pretension"])) / num(path(cab, &["EA"])));
-    same("turns", n, num(path(&ex, &["turns"])));
-    same("payout", expect, num(path(&ex, &["payout"])));
     let (payout, tau, moment) = drum_answer(&r);
     let worst = amax(
         &tau.iter()
@@ -540,7 +507,7 @@ fn stop_gap0(sc: &Json) -> f64 {
 
 #[test]
 fn t_1_stop() {
-    let Some((scene, ex)) = t1("stop") else {
+    let Some(scene) = t1("stop") else {
         return;
     };
     let r = sim(&scene);
@@ -548,8 +515,6 @@ fn t_1_stop() {
     let g0 = stop_gap0(sc);
     let f = -num(&arr(&arr(path(&arr(path(sc, &["scenario", "loads"]))[0], &["force"]))[0])[3]);
     let load = mass(sc, "B") * -gravity(sc)[2] + f;
-    same("gap0", g0, num(path(&ex, &["gap0"])));
-    same("stop force", load, num(path(&ex, &["stop_force"])));
     let q = *r.dof("q", "B").last().unwrap();
     let (gap, force) = (r.a("stop_gap").last()[0], r.a("stop_force").last()[0]);
     println!(
@@ -590,7 +555,7 @@ fn e_of(e: &[(String, f64)], k: &str) -> f64 {
 
 #[test]
 fn t_1_work() {
-    let Some((scene, ex)) = t1("work") else {
+    let Some(scene) = t1("work") else {
         return;
     };
     let r = sim(&scene);
@@ -618,7 +583,6 @@ fn t_1_work() {
         .collect();
     let mu_v = mu(sc, CORD, "fairlead");
     let cap = (mu_v * PI / 2.0).exp(); // the cord turns 90 deg at the via (block, via, drum side)
-    same("via capacity", cap, num(path(&ex, &["via_capacity"])));
     let (tb, td) = (
         pick(&r.a("tension").col(0), &k),
         pick(&r.a("tension").col(1), &k),
@@ -632,7 +596,6 @@ fn t_1_work() {
         ) < SLIP_RATIO_TOL
     );
     let fnorm = mu(sc, "slider", "rail") * mass(sc, "Block") * -gravity(sc)[2];
-    same("rail friction", fnorm, num(path(&ex, &["rail_friction"])));
     let fr = pick(&r.a("friction").col(0), &k);
     assert!(amax(&fr.iter().map(|f| f.abs() / fnorm - 1.0).collect::<Vec<_>>()) < FORCE_TOL);
     assert!(!r.events.iter().any(|e| {
@@ -674,18 +637,17 @@ fn answers(case: &str, scene: &Path) -> Vec<f64> {
 /// of the step's own: the base scene (levelT's at STEP) and the freeze's
 /// step_<case>_x0.5 / _x2 scenes, the same scene at STEP x f.
 fn step(case: &str, base: &str) {
-    let Some((scene, _)) = t1(base) else { return };
+    let Some(scene) = t1(base) else { return };
     let st0 = num(path(cable_settings(&read_json(&scene)), &["step"]));
     assert!(st0 == STEP, "{base}: the scene's step {st0} is levelT.STEP");
     let b = answers(case, &scene);
     for f in ["0.5", "2"] {
-        let Some((other, ex)) = t1(&format!("step_{case}_x{f}")) else {
+        let Some(other) = t1(&format!("step_{case}_x{f}")) else {
             return;
         };
         let h = num(path(cable_settings(&read_json(&other)), &["step"]));
         let fac: f64 = f.parse().unwrap();
         same("the step", h, STEP * fac);
-        same("the step (frozen)", h, num(path(&ex, &["step"])));
         let o = answers(case, &other);
         let rel: Vec<f64> = o.iter().zip(&b).map(|(o, b)| (o / b - 1.0).abs()).collect();
         println!("step x{f} {case}: {b:?} -> {o:?}, worst {:.2e}", vmax(&rel));
@@ -726,7 +688,7 @@ fn t_1_step_work() {
 
 #[test]
 fn t_1_route_events() {
-    let Some((scene, ex)) = t1("faults") else {
+    let Some(scene) = t1("faults") else {
         return;
     };
     let r = sim(&scene);
@@ -754,19 +716,6 @@ fn t_1_route_events() {
     .map(|(a, b)| (a.to_string(), b.to_string()))
     .collect();
     want.sort();
-    let frozen: Vec<(String, String)> = arr(path(&ex, &["events"]))
-        .iter()
-        .map(|p| {
-            (
-                arr(p)[0].as_str().unwrap().to_string(),
-                arr(p)[1].as_str().unwrap().to_string(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        want, frozen,
-        "the test's set is the one the freeze recorded"
-    );
     assert_eq!(got, want);
     let th = r
         .events
@@ -793,7 +742,7 @@ fn t_1_route_events() {
 )]
 fn t_1_format() {
     type Edit = fn(&mut Json);
-    let Some((scene, _)) = t1("tackle_mu0.2") else {
+    let Some(scene) = t1("tackle_mu0.2") else {
         return;
     };
     let src = read_json(&scene);
@@ -892,21 +841,13 @@ struct T2 {
 }
 
 /// `levelT.r4_stroke` run once (`run_tendon`: `--no-check`), with the freeze's
-/// expected.json (the exporter's answer, the layout, mechanics' figures).
+/// expected.json (the exporter's answer, the layout, mechanics' figures: the
+/// numbers mk2's design code gave, read as frozen; its `tolerances` table,
+/// the Python test's, is no longer compared, C.4b).
 fn r4_run() -> Option<T2> {
     let root = reference()?;
     let dir = root.join("T2/r4_stroke");
     let ex = read_json(&dir.join("expected.json"));
-    for (k, v) in [
-        ("T2_IN_STEP", T2_IN_STEP),
-        ("T2_WINDING_TOL", T2_WINDING_TOL),
-        ("T2_TENSION_TOL", T2_TENSION_TOL),
-        ("T2_PARTICLE_GAP", T2_PARTICLE_GAP),
-        ("T2_STRING_SLACK", T2_STRING_SLACK),
-        ("T2_CPU", T2_CPU),
-    ] {
-        tolerance_is(&ex, k, v);
-    }
     Some(T2 {
         run: run_once(&dir.join("scene.json"), &["--no-check"]),
         ex,

@@ -16,8 +16,24 @@
 //! `reference/fixtures/level_5/design.json` (its maker beside it, which
 //! first compares the design's layout with the freeze's field by field).
 //! The design's winding geometry (`level5.drum_path`) is ported here and
-//! run on the exporter's lay scenes (`reference/fixtures/level_5/lay_f*`),
-//! and checked against the figures the freeze recorded from the Python one.
+//! run on the exporter's lay scenes (`reference/fixtures/level_5/lay_f*`).
+//!
+//! The derivations here are the authority (goal-v1.4.0, rung C.4b): the
+//! cross-checks that asked whether they equal the Python test's are gone:
+//! the tolerance table the freeze recorded from `test_level5.py` (each
+//! constant below against `expected.json`'s `tolerances`), the ported
+//! `drum_path` against the freeze's `drum_path` figures (1e-12 m), and
+//! the crossing of the drive's limit on the design's friction grid against
+//! the Python test's crossing on `mechanics` itself (design.json's
+//! `python_cross`, 1e-5).  What stays read from `expected.json` and
+//! design.json is what mk2's design code gave, frozen since that code is
+//! not here: the exporter's answer, the layout, `mechanics_at_mu`,
+//! `windings_at`, the firmware's values, the friction grid; and the checks
+//! between two such frozen figures stay (design.json's `windings_at` at f
+//! 1 against the layout's `drum_payout` and `drive_intake`, its firmware
+//! values against the exporter's motor schedule, its grid at each sweep
+//! point against `mechanics_at_mu`), since they hold the two files to one
+//! design, not this port to the Python one.
 //!
 //! Every L5 scene runs as `involve run`, its start checks first (they pass
 //! since rung V.F; the Python tests ran `run_tendon`, without them) - but
@@ -70,12 +86,12 @@ use std::sync::{Arc, OnceLock};
 use common::{
     Event, NEWTON_TOL, Run, add, amax, argmax, arr, body, cable0, cross, dot, interp, mean, norm,
     num, nums, obj, path, pick, read_json, reference, richardson, run_once, run_scenes, same,
-    scale, searchsorted, st, sub, tolerance_is, v3, vmax,
+    scale, searchsorted, st, sub, v3, vmax,
 };
 use involve_geom::consts::ROUTE_CLEARANCE_RADII;
 use involve_scene::json::{DumpOptions, Json, dumps};
 
-// -- tolerances (test_level5.py's, each with its reason; checked against the freeze's table) --------
+// -- tolerances (test_level5.py's, each with its reason) --------------------------------------------
 /// m: A.1 "within 1 mm".
 const IN_STEP: f64 = 1e-3;
 /// m: A.2 "within 0.5 mm".
@@ -195,50 +211,6 @@ fn l5_dir(name: &str) -> Option<PathBuf> {
     Some(reference()?.join("L5").join(name))
 }
 
-/// The tolerance table the freeze recorded from `test_level5.py`, against these constants.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a test's counts, indices and rounded values, well inside each type's range"
-)]
-fn check_tolerances(ex: &Json) {
-    for (k, v) in [
-        ("IN_STEP", IN_STEP),
-        ("WINDING_TOL", WINDING_TOL),
-        ("FIT_GEOM_TOL", FIT_GEOM_TOL),
-        ("BIAS_TOL", BIAS_TOL),
-        ("STRING_SLACK", STRING_SLACK),
-        ("SEAT_GAP", SEAT_GAP),
-        ("NO_LOAD", NO_LOAD),
-        ("NEWTON_TOL", NEWTON_TOL),
-        ("SEAT_TAKEUP_TOL", SEAT_TAKEUP_TOL),
-        ("SEAT_PLAY_MAX", SEAT_PLAY_MAX),
-        ("RUNTIME_CPU", RUNTIME_CPU),
-        ("STAT_TOL", STAT_TOL),
-        ("TIME_TOL", TIME_TOL),
-        ("HOME_LIP_TOL", HOME_LIP_TOL),
-        ("HOME_FLUSH_TOL", HOME_FLUSH_TOL),
-        ("SETTLE_TAU", SETTLE_TAU),
-        ("STEP_TOL", STEP_TOL),
-        ("STEP_WINDOW", STEP_WINDOW),
-        ("HOME_STEP_TOL", HOME_STEP_TOL),
-        ("TIME_STEP_TOL", TIME_STEP_TOL),
-        ("RUNTIME_CPU_52", RUNTIME_CPU_52),
-        ("GIVE_TOL", GIVE_TOL),
-        ("PLAY_GIVE_TOL", PLAY_GIVE_TOL),
-        ("RETURN_TOL", RETURN_TOL),
-        ("SETTLED_SPEED", SETTLED_SPEED),
-        ("DRUM_HELD", DRUM_HELD),
-        ("DRIFT_TOL", DRIFT_TOL),
-        ("ENCODER_COUNTS", ENCODER_COUNTS),
-        ("RUNTIME_WALL_54", RUNTIME_WALL_54),
-        ("STALL_COUNTS", STALL_COUNTS),
-        ("SWEEP_WORKERS", SWEEP_WORKERS as f64),
-        ("RUNTIME_WALL_55", RUNTIME_WALL_55),
-    ] {
-        tolerance_is(ex, k, v);
-    }
-}
-
 /// The binary's arguments for an L5 scene: the `lock_shim` pair without its
 /// start checks (ruling 3 of 2026-11-11: refused by the guide check, by
 /// construction), every other scene with them.
@@ -254,7 +226,6 @@ fn extra(name: &str) -> &'static [&'static str] {
 fn single(name: &str) -> Option<R5> {
     let dir = l5_dir(name)?;
     let ex = read_json(&dir.join("expected.json"));
-    check_tolerances(&ex);
     Some(R5 {
         run: run_once(&dir.join("scene.json"), extra(name)),
         ex,
@@ -279,7 +250,6 @@ fn batch(
             .zip(&dirs)
             .map(|(r, d)| {
                 let ex = read_json(&d.join("expected.json"));
-                check_tolerances(&ex);
                 Arc::new(R5 {
                     run: Arc::new(r),
                     ex,
@@ -550,24 +520,6 @@ fn geo_of(lay0: &Json, lay1: &Json, cab: &str) -> f64 {
     let (w0, f0, _) = drum_path(lay0, cab);
     let (w1, f1, _) = drum_path(lay1, cab);
     (w0 + f0) - (w1 + f1)
-}
-
-/// The freeze's `drum_path` figures (at f 0 and 1) against this port's, on
-/// the lay scenes: 1e-12 m (the two computations in floating point).
-fn check_drum_paths(x: &R5) {
-    for f in ["0", "1"] {
-        let sc = read_json(&lay(f));
-        for (cab, v) in obj(path(&x.ex, &["drum_path", f])) {
-            let (w, fr, xs) = drum_path(&sc, cab);
-            for (k, a) in [("wound", w), ("free", fr), ("xs", xs)] {
-                let b = num(path(v, &[k]));
-                assert!(
-                    (a - b).abs() < 1e-12,
-                    "drum_path f {f} {cab} {k}: {a:e} here, {b:e} as frozen"
-                );
-            }
-        }
-    }
 }
 
 /// The first time from frame i0 on that g closes to tol (linear between
@@ -1182,7 +1134,6 @@ fn test_5_1_lock_shim() {
 #[test]
 fn test_5_1_windings() {
     let Some(x) = mk2_run() else { return };
-    check_drum_paths(&x);
     let e = stroke_end(&x);
     let bad = windings_check(&x, 0, e, 0.0, "");
     assert!(bad.is_empty(), "{bad:?}");
@@ -1297,7 +1248,6 @@ fn test_5_2_cascade() {
 fn test_5_2_windings() {
     let Some((x, ph)) = cycle_run() else { return };
     let r = &x.run;
-    check_drum_paths(&x);
     let q = r.dof("q", "Drum");
     let (i, w) = f1_frame(&q, ph.way, stroke_angle(), 0..q.len());
     let mut bad = windings_check(&x, 0, i, w, "");
@@ -1712,7 +1662,6 @@ fn test_5_2r_richardson() {
 fn design_layout() -> Option<R5> {
     let dir = l5_dir("cycle")?;
     let ex = read_json(&dir.join("expected.json"));
-    check_tolerances(&ex);
     // no run: the 5.D checks read the design alone; the run handle is the cached cycle's when one exists
     Some(R5 {
         run: Arc::new(empty_run()),
@@ -1745,7 +1694,6 @@ fn empty_run() -> Run {
 )]
 fn test_5_d_winding_fit() {
     let Some(x) = design_layout() else { return };
-    check_drum_paths(&x);
     let d = design();
     let lay0 = read_json(&lay("0"));
     let cabs: Vec<String> = arr(path(&lay0, &["tendons", "cables"]))
@@ -2236,7 +2184,6 @@ fn test_5_4_windings() {
     let Some(c) = cycles_runs() else { return };
     let (x, cyc) = &c.full;
     let r = &x.run;
-    check_drum_paths(x);
     let ang = stroke_angle();
     let sk = segs_with(r, "S_");
     let drums = r.names("drums");
@@ -2952,22 +2899,10 @@ fn test_5_5_sweep_limit() {
     };
     let (mu_run, mu_mech) = (cross(ratio), cross(1.0));
     let band = (cross(1.0 + STAT_TOL), cross(1.0 - STAT_TOL));
-    let d = design();
-    let py = path(&d, &["python_cross"]);
     println!(
         "\n  the run current meets the driver's limit ({lim:.5} N m) at lip friction {mu_run:.4} (the run's cruise {ratio:.4} x mechanics' at \
-         {m_hi:.2}); mechanics at {mu_mech:.4} (A.3's band {:.4} - {:.4}); the Python's (on mechanics itself) {:.6}, band {:?}",
-        band.0,
-        band.1,
-        num(path(py, &["mechanics"])),
-        nums(path(py, &["band"]))
-    );
-    // the grid's crossings against the Python's on mechanics itself: the interpolation's error
-    // (7e-6 relative in torque, a few 1e-7 in friction) far inside 1e-5
-    assert!((mu_mech - num(path(py, &["mechanics"]))).abs() < 1e-5);
-    assert!(
-        (band.0 - nums(path(py, &["band"]))[0]).abs() < 1e-5
-            && (band.1 - nums(path(py, &["band"]))[1]).abs() < 1e-5
+         {m_hi:.2}); mechanics at {mu_mech:.4} (A.3's band {:.4} - {:.4})",
+        band.0, band.1,
     );
     for (m, s) in &sw.sweep {
         let rd = &s.rd;
