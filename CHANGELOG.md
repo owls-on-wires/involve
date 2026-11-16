@@ -221,6 +221,19 @@ frozen viewer responses did not move.
   pushes B out of a 1 mm start overlap in one step, an energy in 1/h^2
   the bound's model lacks, its drives' corners (+0.1625 J) cancelling
   it; it still holds the bound, and `energy_findings_hold` says so.
+- **A corner past its table's rounding** (C.5b, C.4b's verifier's
+  latent fault): a jump of an `angle` table's rate is a corner only past
+  16 times the rounding the two rates carry, derived from the rows'
+  angles and times over their spacing (`rate_and_rounding`); it was 16
+  eps of the larger rate, which a linear table at 1,000 rad exceeds by
+  its rounding alone, each such jump a corner of order 1e-27 J the run
+  would have had to be named for
+  (`linear_table_at_large_angles_has_no_corners`). The golden runs had
+  such corners already where a table runs linear after its ramp: 14 of
+  them now count fewer (L5/stroke 9,063 to 1,503, T1's drum runs 3,160
+  to 1,002, its tackles 2,068 to 501, its work runs 3,234 to 1,602,
+  T2/r4_stroke 2,226 to 1,504), the corners' energy the same to four
+  digits and every share and verdict of the walk unchanged.
 - **The `expected.json` cross-checks dropped**: level T no longer asks
   whether its derivations equal the Python test's (16 figures, the
   tolerance tables, the route test's event set), level 5 no longer holds

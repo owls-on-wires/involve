@@ -1969,20 +1969,22 @@ fn given_motions(scene: &Json, names: &[String]) -> (Vec<(usize, Given)>, Vec<Ju
                     .collect();
                 // a motor on the joint takes over at the table's end
                 let motor = drives.iter().any(|e| of(e) == body && kind(e) == "motor");
-                let mut rate = vec![0.0];
+                // each rate with its own rounding (C.5b, C.4b's verifier's latent
+                // fault): the rest either side of the table is exact
+                let mut rate = vec![(0.0, 0.0)];
                 for w in rows.windows(2) {
                     assert!(w[1].0 > w[0].0, "an angle table's times increase");
-                    rate.push((w[1].1 - w[0].1) / (w[1].0 - w[0].0));
+                    rate.push(rate_and_rounding(w[0], w[1]));
                 }
                 if !motor {
-                    rate.push(0.0);
+                    rate.push((0.0, 0.0));
                 }
                 for (k, row) in rows.iter().enumerate() {
-                    if let (Some(&before), Some(&after)) = (rate.get(k), rate.get(k + 1)) {
-                        let rounding = FLOOR_ULPS * f64::EPSILON * before.abs().max(after.abs());
-                        if (after - before).abs() > rounding {
-                            jumps.push((row.0, body, after - before));
-                        }
+                    if let (Some(&(before, u0)), Some(&(after, u1))) =
+                        (rate.get(k), rate.get(k + 1))
+                        && (after - before).abs() > FLOOR_ULPS * (u0 + u1)
+                    {
+                        jumps.push((row.0, body, after - before));
                     }
                 }
                 given.push((body, Given::Table(rows)));
@@ -1996,6 +1998,36 @@ fn given_motions(scene: &Json, names: &[String]) -> (Vec<(usize, Given)>, Vec<Ju
         }
     }
     (given, jumps)
+}
+
+/// An angle table's rate between two rows (t0, a0) and (t1, a1), and the
+/// rounding it carries in epsilons' worth, so that a jump between two rates
+/// is a corner only past the rounding both carry (C.5b, C.4b's verifier's
+/// latent fault: the threshold was `FLOOR_ULPS` eps of the larger rate,
+/// which a table at large angles exceeds by its rounding alone).  The rate
+/// is (a1 - a0) / (t1 - t0) of four doubles, each the written number
+/// rounded, so each carries up to eps / 2 of itself: the angles' share over
+/// dt = t1 - t0 is eps (|a0| + |a1|) / 2 dt, the times' share |rate| eps
+/// (|t0| + |t1|) / 2 dt, and the subtraction and the division one eps of
+/// the rate.  On a linear table at 1,000 rad rising 1 rad a second in rows
+/// 0.01 s apart, the rate's rounding is 1e5 eps, 2.2e-11 rad/s, where 16
+/// eps of the rate was 3.6e-15 rad/s: the rate's jumps from row to row, up
+/// to about 1e-11 rad/s from the angles' rounding alone, would each have
+/// been a corner (of order 1e-27 J on a small part) that the run had to be
+/// named for (`linear_table_at_large_angles_has_no_corners`).  The golden
+/// runs had such corners already, where a table runs linear after its ramp:
+/// with this rule 14 of them count fewer (L5/stroke 9,063 to 1,503, T1's
+/// drum runs 3,160 to 1,002, its tackles 2,068 to 501, its work runs 3,234
+/// to 1,602, `T2/r4_stroke` 2,226 to 1,504), the corners' energy the same to
+/// the four digits the walk prints and every share unchanged (C.5b's walk,
+/// `out/next/C.5b/ladders_full2.log`).
+fn rate_and_rounding((t0, a0): (f64, f64), (t1, a1): (f64, f64)) -> (f64, f64) {
+    let dt = t1 - t0;
+    let rate = (a1 - a0) / dt;
+    let rounding = f64::EPSILON
+        * ((a0.abs() + a1.abs()) / (2.0 * dt)
+            + rate.abs() * ((t0.abs() + t1.abs()) / (2.0 * dt) + 1.0));
+    (rate, rounding)
 }
 
 /// 1/2 dv^T M dv at the coordinates `coords`: each body a jump `dv` of the
@@ -2063,8 +2095,9 @@ fn chain_of(links: &[Link], body: usize) -> Vec<usize> {
 /// dv in one step: the drive's work over that step is dv^T M v1 and the
 /// kinetic energy's change dv^T M (v0 + v1) / 2, v0 and v1 the rates before
 /// and after, so the step takes 1/2 dv^T M dv whatever its length, as a
-/// stop's catch does.  A jump under `FLOOR_ULPS` eps of the rates either
-/// side is the table's rounding, not a corner, and a jump of a body with no
+/// stop's catch does.  A jump under `FLOOR_ULPS` times the rounding the
+/// rates either side carry ([`rate_and_rounding`]: their angles' and times'
+/// over the rows' spacing) is the table's rounding, not a corner, and a jump of a body with no
 /// mass about its joint takes nothing.  A coordinate that moves free in a
 /// chain with a given one would take part of the jump; no run has one, and
 /// the derivation refuses it rather than guess.
@@ -2950,6 +2983,52 @@ fn full_tier_golden(what: &str) -> Option<Vec<(String, PathBuf, Vec<String>)>> {
 
 /// Every docs example, walked (fast tier: nine small scenes, under a
 /// second).
+/// A linear angle table at large angles (1,000 rad, rising 1 rad a second
+/// in rows 0.01 s apart) has two corners, from rest at its first row and
+/// back to rest at its last, and none between, where its rates differ by
+/// the rows' rounding alone ([`rate_and_rounding`], C.5b).  The rates do
+/// differ there by more than the old threshold, 16 eps of the rate, so the
+/// table tests the derivation.
+#[test]
+fn linear_table_at_large_angles_has_no_corners() {
+    let rows: Vec<String> = (0..=20)
+        .map(|k| {
+            format!(
+                "[{}, {}]",
+                f64::from(k) / 100.0,
+                1000.0 + f64::from(k) / 100.0
+            )
+        })
+        .collect();
+    let scene = loads(&format!(
+        r#"{{"involve_scene": 3,
+ "bodies": [{{"name": "Base", "kind": "fixed"}},
+            {{"name": "Arm", "kind": "hinge", "position": [0, 0, 0], "axis": [0, 0, 1], "mass": 0.01,
+              "inertia": [[2e-5, 0, 0], [0, 2e-5, 0], [0, 0, 2e-5]]}}],
+ "drives": [{{"body": "Arm", "type": "angle", "angle": [{}]}}]}}"#,
+        rows.join(", ")
+    ))
+    .unwrap();
+    let rates: Vec<f64> = (0..20)
+        .map(|k| {
+            let at = |k: i32| (f64::from(k) / 100.0, 1000.0 + f64::from(k) / 100.0);
+            rate_and_rounding(at(k), at(k + 1)).0
+        })
+        .collect();
+    assert!(
+        rates
+            .windows(2)
+            .any(|w| (w[1] - w[0]).abs() > FLOOR_ULPS * f64::EPSILON * w[0].abs().max(w[1].abs())),
+        "the table's rates differ by more than 16 eps somewhere, or it tests nothing"
+    );
+    let times: Vec<f64> = corners(&scene).iter().map(|c| c.0).collect();
+    assert_eq!(
+        times,
+        vec![0.0, 0.2],
+        "the corners of a linear table are its ends"
+    );
+}
+
 #[test]
 fn the_energy_balance_holds_on_every_docs_example() {
     walk("docs examples", &docs_scenes(), false);
