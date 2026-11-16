@@ -40,6 +40,11 @@
 //!   order, not of constant.  A case whose error is not the step's (a model
 //!   error, a transient, a measurement's own) would show here as a ratio
 //!   off 2; each case says what else enters its error and how small it is.
+//!   The case is also run once at h moved by the invariance tier's third
+//!   motion (turned and translated): its derivation on the moved scene must
+//!   equal the scene's own to [`MOVED_DERIVATION`], and the moved run must
+//!   meet it within the step's tolerance, so a derivation that reads a
+//!   body-frame quantity as a world one fails (C.4b).
 //! - [`Tier::Invariance`]: the case runs as written, then translated,
 //!   rotated, and translated and rotated together (a rigid motion of the
 //!   world: every body's `position`, `quaternion` and joint `axis`, gravity
@@ -96,7 +101,9 @@
 //! a case cannot pass by a tolerance loosened until backward Euler's
 //! damping fits.  The capstan's derivation is `level_t.rs`'s
 //! (`capstan_expect`, `tangent_turn`, copied: that file is not this rung's
-//! to change).
+//! to change), with the wrap's centre and axis taken into the world by the
+//! post's position and quaternion (C.4b), which `level_t.rs`'s scenes,
+//! posts at the origin unturned, never needed.
 //!
 //! The table on stdout (`cargo test -p involve --test ladders --
 //! --nocapture`) has a row per quantity: case, quantity, expected, got,
@@ -138,6 +145,15 @@ const BIN: &str = env!("CARGO_BIN_EXE_involve");
 /// The ratio of successive errors at h, h / 2, h / 4 is held within this of
 /// 2 (first order); the module's doc says why 10 %.
 const ORDER_BAND: f64 = 0.2;
+
+/// A derivation on the moved scene equals the scene's own to this share of
+/// its value.  Moving the geometry rounds each coordinate to a few units of
+/// `f64::EPSILON` (2.2e-16); a derivation's few dozen operations after it
+/// (a tangent construction, `acos`, `exp`, a converging fixed point) carry
+/// that at most some hundreds of times, so 1e4 epsilons (2.2e-12) is a
+/// bound with margin, while a body-frame point read as a world one moves a
+/// wrap angle by a share of order one.
+const MOVED_DERIVATION: f64 = 1e4 * f64::EPSILON;
 
 /// The tiers (the module's doc).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -445,7 +461,42 @@ fn convergence(case: &dyn Case) -> Vec<Row> {
         errs.push(mine.iter().map(Row::error).collect());
         rows.extend(mine);
     }
-    let quantities: Vec<&str> = case.derive(&scene, h0).iter().map(|e| e.quantity).collect();
+    // the case moved (C.4b, after C.4a's verifier's fault 2): the scene under
+    // the rigid motion the invariance tier uses, run at h; its derivation must
+    // give what the scene's own gives, to the rounding of the moved geometry
+    // ([`MOVED_DERIVATION`]), and its run must meet that derivation within
+    // the step's tolerance.  A derivation that read a body-frame quantity as
+    // a world one would give another value here.
+    let m = motions()[2];
+    let tag = format!("{name}-moved");
+    let p = write_scene(&moved(&scene, &m), &tag);
+    let out = run(&p, &fl, &tag);
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    let (ex0, exm, got) = (
+        case.derive(&scene, h0),
+        case.derive(&out.run.scene, h0),
+        case.read(&out),
+    );
+    let mut mine = Vec::new();
+    for ((e0, em), g) in ex0.iter().zip(&exm).zip(&got) {
+        mine.push(Row {
+            case: case.name(),
+            quantity: format!("{}: derivation of {}", m.label, e0.quantity),
+            expected: e0.value,
+            got: em.value,
+            tol: MOVED_DERIVATION * e0.value.abs(),
+        });
+        mine.push(Row {
+            case: case.name(),
+            quantity: format!("{}: {} at h/1", m.label, em.quantity),
+            expected: em.value,
+            got: *g,
+            tol: em.tol,
+        });
+    }
+    telemetry(name, m.label, &out, &mine);
+    rows.extend(mine);
+    let quantities: Vec<&str> = ex0.iter().map(|e| e.quantity).collect();
     for (i, q) in quantities.iter().enumerate() {
         for (a, b, label) in [(0, 1, "h / (h/2)"), (1, 2, "(h/2) / (h/4)")] {
             rows.push(Row {
@@ -818,11 +869,16 @@ fn invariance(case: &dyn Case) -> Vec<Row> {
 fn node_world(scene: &Json, node: &Json) -> [f64; 3] {
     let b = body(scene, st(node, "body"));
     let pos = b.get("position").map_or([0.0; 3], v3);
-    let q = b.get("quaternion").map_or([0.0, 0.0, 0.0, 1.0], |q| {
+    add(pos, qrot(body_turn(b), v3(path(node, &["point"]))))
+}
+
+/// A body's `quaternion` (x, y, z, w), the identity when left out: what
+/// turns a vector in its frame (a node's point or axis) into the world.
+fn body_turn(b: &Json) -> [f64; 4] {
+    b.get("quaternion").map_or([0.0, 0.0, 0.0, 1.0], |q| {
         let a = common::nums(q);
         [a[0], a[1], a[2], a[3]]
-    });
-    add(pos, qrot(q, v3(path(node, &["point"]))))
+    })
 }
 
 /// A slide's unit axis.
@@ -1021,9 +1077,16 @@ impl CapstanSlip {
         let cab = cable0(scene);
         let nodes = arr(path(cab, &["nodes"]));
         let w = &nodes[1];
+        // the wrap's centre and axis are in the post's frame: into the world by
+        // the post's position and quaternion (C.4a's verifier's fault 2: they
+        // were read as world quantities, right only for a post at the origin
+        // unturned; the convergence tier's moved run holds this)
         let th = tangent_turn(
-            v3(path(w, &["point"])),
-            v3(path(w, &["axis"])),
+            node_world(scene, w),
+            qrot(
+                body_turn(body(scene, st(w, "body"))),
+                v3(path(w, &["axis"])),
+            ),
             num(path(w, &["radius"])),
             node_world(scene, &nodes[0]),
             node_world(scene, &nodes[2]),
@@ -1154,13 +1217,13 @@ fn every_ladder_case_holds() {
     let mut table = String::new();
     let _ = writeln!(
         table,
-        "{:<13} {:<52} {:>16} {:>16} {:>11} {:>10}  pass",
+        "{:<13} {:<70} {:>16} {:>16} {:>11} {:>10}  pass",
         "case", "quantity", "expected", "got", "error", "tolerance"
     );
     for r in &rows {
         let _ = writeln!(
             table,
-            "{:<13} {:<52} {:>16.10e} {:>16.10e} {:>11.3e} {:>10.3e}  {}",
+            "{:<13} {:<70} {:>16.10e} {:>16.10e} {:>11.3e} {:>10.3e}  {}",
             r.case,
             r.quantity,
             r.expected,
