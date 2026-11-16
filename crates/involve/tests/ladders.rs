@@ -43,8 +43,11 @@
 //! - [`Tier::Invariance`]: the case runs as written, then translated,
 //!   rotated, and translated and rotated together (a rigid motion of the
 //!   world: every body's `position`, `quaternion` and joint `axis`, gravity
-//!   and a load's force; a node's point and axis are in its body's frame
-//!   and move with it), and every frame of the transformed runs, the
+//!   and each row of a load's force table, which is in the world frame
+//!   (`docs/scene-format.md`, "scenario.loads[]"); a node's point and axis
+//!   and a load's point are in their body's frame and move with it; any
+//!   other field the motion meets fails the case, so a scene is never
+//!   compared half moved), and every frame of the transformed runs, the
 //!   transform undone, equals the run as written within a tolerance derived
 //!   from the scene's `newton_tol` (the scene's, else the binary's default
 //!   read from `involve limits --json`); and the case run twice writes its
@@ -185,6 +188,7 @@ const CASES: &[&dyn Case] = &[
     &CapstanSlip,
     &Rigid("tackle"),
     &Rigid("post_wrap"),
+    &Rigid("loaded_wrap"),
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -573,6 +577,45 @@ fn moved(scene: &Json, m: &Motion) -> Json {
                     match sk.as_str() {
                         "duration" | "output_rate" => {}
                         "gravity" => *sv = jv3(qrot(m.r, v3(sv))),
+                        // a load's force is a world-frame table, [t, fx, fy, fz] a row: each row's
+                        // force turns with the motion (a direction: the translation leaves it);
+                        // its body and its point, in the body's frame, move with the body
+                        "loads" => {
+                            let Json::Array(ls) = sv else { panic!("loads") };
+                            for l in ls {
+                                let Json::Object(lk) = l else {
+                                    panic!("a load")
+                                };
+                                for (lk, lv) in lk.iter_mut() {
+                                    match lk.as_str() {
+                                        "body" | "point" => {}
+                                        "force" => {
+                                            let Json::Array(rows) = lv else {
+                                                panic!("a load's force table")
+                                            };
+                                            for row in rows {
+                                                let x = common::nums(row);
+                                                assert_eq!(
+                                                    x.len(),
+                                                    4,
+                                                    "a force row is [t, fx, fy, fz]"
+                                                );
+                                                let f = qrot(m.r, [x[1], x[2], x[3]]);
+                                                *row = Json::Array(
+                                                    [x[0], f[0], f[1], f[2]]
+                                                        .iter()
+                                                        .map(|&v| Json::Float(v))
+                                                        .collect(),
+                                                );
+                                            }
+                                        }
+                                        other => {
+                                            panic!("the motion does not move a load's {other}")
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         other => panic!("the motion does not move the scenario's {other}"),
                     }
                 }
@@ -1048,8 +1091,12 @@ impl Case for CapstanSlip {
 
 /// An invariance case by its folder: the tackle (a block on a sheave hung
 /// from the ceiling, a weight over a second sheave, both with friction, the
-/// cord laid at rest so it drops and rings) and the wrap over a post (a load
-/// on an oblique slide, a tail hung straight, slipping over a rough post).
+/// cord laid at rest so it drops and rings), the wrap over a post (a load
+/// on an oblique slide, a tail hung straight, slipping over a rough post),
+/// and the same wrap with an external load on the load's body (C.4b: a
+/// force table in the world frame with components across the slide as well
+/// as along it, applied off the centre of mass, so the motion's turn of
+/// each row is what keeps the runs equal).
 struct Rigid(&'static str);
 
 impl Case for Rigid {
