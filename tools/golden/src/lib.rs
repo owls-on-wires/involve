@@ -159,11 +159,17 @@ pub fn masked_summary(text: &str) -> String {
 ///
 /// The text is not a JSON object.
 pub fn masked_meta(text: &str) -> Result<String, String> {
+    masked_meta_keys(text, &["involve"])
+}
+
+/// An npz meta's JSON with each of `keys` masked as `"*"`, keys sorted, one
+/// line.
+fn masked_meta_keys(text: &str, keys: &[&str]) -> Result<String, String> {
     let Ok(Json::Object(mut kv)) = loads(text) else {
         return Err("the meta is not a JSON object".into());
     };
     for (k, v) in &mut kv {
-        if k == "involve" {
+        if keys.contains(&k.as_str()) {
             *v = Json::Str("*".into());
         }
     }
@@ -188,6 +194,12 @@ pub fn masked_meta(text: &str) -> Result<String, String> {
 ///
 /// The file is not an npz this reader reads, or its meta is not JSON.
 pub fn trajectory_digest(path: &Path) -> Result<String, String> {
+    npz_digest(path, &["involve"])
+}
+
+/// An npz's digest over its members (name order; each one's name, dtype,
+/// shape and bytes), its meta's `masked` keys masked.
+fn npz_digest(path: &Path, masked: &[&str]) -> Result<String, String> {
     let mut z =
         involve_viewer::npz::Npz::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut names = z.files();
@@ -203,7 +215,8 @@ pub fn trajectory_digest(path: &Path) -> Result<String, String> {
             let text = a
                 .to_str()
                 .ok_or_else(|| format!("{}: meta is not a string", path.display()))?;
-            let m = masked_meta(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+            let m =
+                masked_meta_keys(&text, masked).map_err(|e| format!("{}: {e}", path.display()))?;
             h.update(b"meta\0\0");
             h.update(&(m.len() as u64).to_le_bytes());
             h.update(m.as_bytes());
@@ -217,6 +230,39 @@ pub fn trajectory_digest(path: &Path) -> Result<String, String> {
         }
     }
     Ok(h.hex())
+}
+
+/// The digest of one output file with the scene's path masked as well
+/// (summary.md's `- scene:` line, the npz metas' `scene`): what moved
+/// between two runs of a scene made from different folders, as
+/// `regen-golden` compares a run with its previous outputs (the reference
+/// set's runs were made in their folders, the smoke subset's named their
+/// frozen path).  Never the digests file's: that holds [`digest`].
+///
+/// # Errors
+///
+/// As [`digest`].
+pub fn content_digest(dir: &Path, file: &str) -> Result<String, String> {
+    let p = dir.join(file);
+    match file {
+        "trajectory.npz" => npz_digest(&p, &["involve", "scene"]),
+        "tendon.npz" => npz_digest(&p, &["scene"]),
+        "summary.md" => {
+            let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            let text: String = masked_summary(&text)
+                .split_inclusive('\n')
+                .map(|l| {
+                    if l.starts_with("- scene: ") {
+                        "- scene: *\n"
+                    } else {
+                        l
+                    }
+                })
+                .collect();
+            Ok(involve_testkit::sha256(text.as_bytes()))
+        }
+        _ => digest(dir, file),
+    }
 }
 
 /// The digest of one output file `file` in the run folder `dir`, as the

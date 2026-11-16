@@ -158,7 +158,7 @@ fn compare(name: &str, before: Option<&Path>, after: &Path) -> Result<Line, Stri
     };
     let mut moved = Vec::new();
     for f in FILES {
-        if involve_golden::digest(b, f)? != involve_golden::digest(after, f)? {
+        if involve_golden::content_digest(b, f)? != involve_golden::content_digest(after, f)? {
             moved.push(f);
         }
     }
@@ -395,7 +395,8 @@ fn regen(a: &Args) -> Result<String, String> {
             }
             let _ = writeln!(
                 p,
-                "before: {} ({agree} of {} files are the digests file's, binary_commit {}; {} differ{})",
+                "before: {} ({agree} of {} files are the digests file's, binary_commit {}; {} differ{}); \
+                 a file moved below when it moved with the scene's path masked",
                 b.display(),
                 runs.len() * FILES.len(),
                 old.binary_commit,
