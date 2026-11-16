@@ -994,7 +994,7 @@ Proved by: `the_step_defaults_are_the_solvers`,
 `docs/examples/9-counterweight/claims.json` (the long undamped run),
 `a_long_runs_frames_are_counted_steps`, `steps_to_counts_a_frames_steps`,
 `an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped`,
-`caps_stop_a_run_as_an_interrupt_does`, `runs_are_deterministic`,
+`caps_stop_a_run_as_an_interrupt_does`, `every_ladder_case_holds` (the ladder harness's run-twice rows, where determinism moved at rung C.4b),
 `t_1_step_hang` (full tier), `t_1_step_capstan` (full tier),
 `t_1_step_drum` (full tier).
 
