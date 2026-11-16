@@ -248,7 +248,9 @@ frozen viewer responses did not move.
   the CHANGELOG) and "Adding a capability" (the ladder method from the
   harness as built, the vertical slice, the goldens; the springs' five
   cases as the worked example). `CLAUDE.md`'s ground rules rewritten as
-  the twelve that hold now.
+  the fourteen that hold now (C.5b restored the last two, v1's "no system
+  library" and v1.3's "a behaviour stated in words is tied to the test or
+  example that shows it").
 - `docs/model.md`'s "The energy balance" says how the tests hold the
   balance and what a corner of a given motion books; its "Proved by"
   names the walk's tests. `outputs.md` names corners.

@@ -56,6 +56,8 @@ stops and asks.
 10. **Logic out of the DOM**: pure modules with vitest tests; `main.ts` only wires.
 11. **The e2e suite grows with the viewer**, screenshots looked at in both themes and at 360 px, and the view does not move unless the user moves it (M.1's no-shift test green, each new panel added to it).
 12. **Self-contained and offline**: no network fetch from the app, icons inline or vendored with their licence; the docs folder needs nothing outside itself.
+13. **No system library: the binaries are static.** Crates are pure Rust or vendored (`vendor/README.md`), `Cargo.lock` committed, `cargo deny` and `cargo audit` clean; the Linux release binaries link glibc statically and run on any distribution, so a crate that needs a system library at run time (OpenSSL for a TLS client, say) is refused, and `involve serve` is the vendored `tiny_http`.
+14. **A behaviour stated in words is tied to the test or example that shows it**: each section of `docs/model.md` ends with "Proved by:" naming tests under `crates/` or files under `docs/examples/`, and `docs_model.rs` fails on a section without one, a name that does not exist, or a section none of whose proofs runs in the fast tier (the energy balance's section names the walk's tests).
 
 ## Environment
 
