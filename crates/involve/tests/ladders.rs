@@ -33,10 +33,10 @@
 //!   is first order, so its error is C h + D h^2 + ..., and the ratio is 2
 //!   (1 + D h / (2 C)) to first order in h.  The band is set before
 //!   measuring at 2 +- 10 %: every case below derives D h / C at its
-//!   coarsest step as at most a few hundredths (the hang's decay 2 h
-//!   sigma, about 0.013; its period h omega^2 / (3 sigma), about 0.05; the
-//!   capstan's travel, whose acceleration is constant, none: the error is
-//!   exactly a h t / 2), so a ratio off 2 by more than 10 % is a change of
+//!   coarsest step as at most a few hundredths (the hang's decay -2 h
+//!   sigma, about -0.013, to leading order in sigma / `omega_d`; its period
+//!   h `omega_d`^2 / (3 sigma), about 0.051; the capstan's travel, whose
+//!   acceleration is constant, none: the error is exactly a h t / 2), so a ratio off 2 by more than 10 % is a change of
 //!   order, not of constant.  A case whose error is not the step's (a model
 //!   error, a transient, a measurement's own) would show here as a ratio
 //!   off 2; each case says what else enters its error and how small it is.
@@ -722,8 +722,21 @@ fn bounds(out: &Out) -> Bounds {
         .map(|c| c.get("damping").map_or(0.0, num))
         .fold(0.0, f64::max);
     let length = out.run.a("length").max();
-    let rest = &out.run.a("rest");
-    let l0 = rest.row(0).iter().copied().fold(f64::INFINITY, f64::min);
+    // the least rest length over the whole run, not frame 0's: cord slips
+    // over the nodes, so a segment's rest length changes as it runs, and the
+    // stiffest moment is the shortest (C.4a's verifier's note; on these
+    // cases the run's least is frame 0's, but nothing makes it so)
+    let l0 = out
+        .run
+        .a("rest")
+        .data
+        .iter()
+        .copied()
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        l0 > 0.0 && l0.is_finite(),
+        "a segment's rest length reached {l0}: the tension bound has no stiffness to take"
+    );
     let r_min = cables
         .iter()
         .flat_map(|c| arr(path(c, &["nodes"])))
@@ -915,7 +928,18 @@ fn gravity(scene: &Json) -> [f64; 3] {
 /// each leading term: h (`omega_d`^2 - sigma^2) for the decay, 2 h sigma P
 /// for the period.  The second-order terms are under a twentieth of the
 /// first at the scene's step (the module's doc), so the error ratio is 2
-/// within the band.
+/// within the band.  They come from the rate's next term, h^2 lambda^3 / 3:
+/// the decay sigma + h (`omega_d`^2 - sigma^2) / 2 + h^2 sigma (sigma^2 - 3
+/// `omega_d`^2) / 3 and the period P (1 + h sigma + h^2 `omega_d`^2 / 3), so
+/// D h / C is 2 h sigma (sigma^2 - 3 `omega_d`^2) / (3 (`omega_d`^2 -
+/// sigma^2)) for the decay (-0.0129 at the scene's step: the ratio 1.9871
+/// against the run's 1.9865) and h `omega_d`^2 / (3 sigma) for the period
+/// (0.0512: 2 (1 + x) / (1 + x / 2) = 2.0500 against the run's 2.0495, the
+/// rest third order).  C.4a's verifier wrote the period's term as h
+/// (omega^2 / 3 + sigma^2) / sigma (0.0575, a ratio of 2.056); the exact
+/// eigenvalue's period, 2 pi over the imaginary part of -ln(1 - h lambda) /
+/// h, gives 2.0495 and bears out the form here (C.4b; the check is
+/// `out/next/C.4b/period_term.py`).
 ///
 /// The reader fits the run's travel, frame to frame (differences, which
 /// drop `x_eq`), to the two-term recurrence a sampled damped ringing obeys
