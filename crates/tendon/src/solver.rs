@@ -67,9 +67,9 @@ use involve_geom::num::{V3, add, dot, matmul, matvec, norm, pairwise_sum, scale,
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
 use involve_scene::tendons::TendonPretension;
 
-use crate::linalg::{How, newton_dir};
+use crate::linalg::{How, inner, newton_dir, sub_tn_product};
 use crate::model::{Cable, Model};
-use crate::{Error, RunOut, openblas};
+use crate::{Error, RunOut};
 
 /// The energy accounts' names, in tendon.npz's order (`ENERGY_KEYS`).
 pub const ENERGY_KEYS: [&str; 8] = [
@@ -340,8 +340,9 @@ pub struct Solver {
     /// ([`Solver::fixed_reach`], rung M.4b): always, but for the hidden test
     /// hook `INVOLVE_TEST_NO_POSITIONS_REACH` (set: not counted), by which
     /// an integration test shows a run that needs it (rung S.4, S.3's
-    /// verifier's fault 2: 7 of the 300 stress cords at 1e-5 s stop without
-    /// it, and only a unit test held it).
+    /// verifier's fault 2: 7 of the 300 stress cords at 1e-5 s stopped
+    /// without it, and only a unit test held it; 9 since rung C.2's
+    /// arithmetic).
     positions_reach: bool,
     /// Each body's thrust bearing normal force for the next step (N; by
     /// body index, 0 where it has none): the axial pull of the last
@@ -1219,44 +1220,37 @@ impl Solver {
                 }
                 qc[a] += -s_p + s_n;
             }
-            // Kqq -= Gh.T @ (kk[:, None] * Gh); Kqs -= Gh.T @ dPds: each product as NumPy's
-            // matmul makes it (its BLAS call for the shape, summed as this machine's OpenBLAS
-            // sums; openblas::matmul_tn, rung R.6) - a sum in another order differs in the last
-            // bit, and on mk2 that bit decided whether a step converged or was halved
-            // (subtracted in place, element by element: the same bits as the product formed first)
-            openblas::matmul_tn_sub(
+            // Kqq -= Gh^T (kk Gh); Kqs -= Gh^T dP/ds: each element's product summed over the
+            // segments in order, then subtracted (rung C.2, `linalg::sub_tn_product`; from R.6 to
+            // C.2 OpenBLAS's dgemm as NumPy's matmul made it)
+            sub_tn_product(
                 &mut kqq,
                 k,
                 nq,
                 nq,
+                0..nq,
                 |j, a| gh[j * nq + a],
                 |j, b| kk[j] * gh[j * nq + b],
             );
             // dPds is zero outside the cable's own nodes' columns (sidx, a contiguous range): with
-            // Gh finite, only those columns change (openblas::matmul_tn_sub_cols; rung R.8, a sixth
-            // of the product on mk2); a non-finite Gh takes the whole product, NaN for NaN
+            // Gh finite, only those columns change (rung R.8, a sixth of the product on mk2); a
+            // non-finite Gh takes the whole product, NaN for NaN
             let cols = c.sidx.first().map_or(0..0, |&s0| s0..s0 + c.sidx.len());
             debug_assert!(c.sidx.iter().enumerate().all(|(t, &i)| i == cols.start + t));
-            if gh.iter().all(|x| x.is_finite()) {
-                openblas::matmul_tn_sub_cols(
-                    &mut kqs,
-                    k,
-                    nq,
-                    ns,
-                    cols,
-                    |j, a| gh[j * nq + a],
-                    |j, i| dpds[j * ns + i],
-                );
+            let cols = if gh.iter().all(|x| x.is_finite()) {
+                cols
             } else {
-                openblas::matmul_tn_sub(
-                    &mut kqs,
-                    k,
-                    nq,
-                    ns,
-                    |j, a| gh[j * nq + a],
-                    |j, i| dpds[j * ns + i],
-                );
-            }
+                0..ns
+            };
+            sub_tn_product(
+                &mut kqs,
+                k,
+                nq,
+                ns,
+                cols,
+                |j, a| gh[j * nq + a],
+                |j, i| dpds[j * ns + i],
+            );
             // float(np.sum(np.where(eps > 0, EA L0 eps^2 / 2, 0))): NumPy's pairwise sum (rung R.6;
             // a plain running sum differs in the last bit from eight segments on)
             el.clear();
@@ -1722,9 +1716,8 @@ impl Solver {
                 self.counters.least_norm += 1;
             }
             // backtracking on the residual's size (semi-smooth: full steps mostly); the accepted
-            // trial's evaluation is the next iteration's
-            // float(R @ R): NumPy's ddot (openblas::ddot, rung R.6)
-            let merit = openblas::ddot(&r, &r);
+            // trial's evaluation is the next iteration's; R . R summed in order (rung C.2)
+            let merit = inner(&r, &r);
             let mut al = 1.0;
             let mut trial = None;
             let mut xn = x.clone();
@@ -1732,7 +1725,7 @@ impl Solver {
                 xn = x.iter().zip(&dx).map(|(a, d)| a + al * d).collect();
                 match self.system(&xn, &ctx) {
                     Ok((rn, jn, evn)) => {
-                        let mn = openblas::ddot(&rn, &rn);
+                        let mn = inner(&rn, &rn);
                         let stop = mn < merit || al < 1e-3;
                         trial = Some((rn, jn, evn));
                         if stop {
@@ -2419,13 +2412,13 @@ impl Solver {
                 }
             })
             .collect();
-        // float(drive[presi] @ dq[presi]) + float((Qe + Qm) @ dq): NumPy's 1-D dot, `0. + ddot`
-        // (openblas::ddot; rung R.6)
+        // drive[presi] . dq[presi] + (Qe + Qm) . dq, each summed in order (rung C.2; from R.6 to
+        // C.2 NumPy's 1-D dot as OpenBLAS's ddot sums it)
         let dp: Vec<f64> = ctx.presi.iter().map(|&i| drive[i]).collect();
         let qp: Vec<f64> = ctx.presi.iter().map(|&i| dq[i]).collect();
-        let e_in = 0.0 + openblas::ddot(&dp, &qp);
+        let e_in = inner(&dp, &qp);
         let ext: Vec<f64> = (0..nq).map(|i| ev.qe[i] + ev.qm[i]).collect();
-        let e_ext = 0.0 + openblas::ddot(&ext, &dq);
+        let e_ext = inner(&ext, &dq);
         self.e_in += e_in + e_ext;
         for (ci, c) in self.model.cables.iter().enumerate() {
             let sg = &ev.segs[ci];

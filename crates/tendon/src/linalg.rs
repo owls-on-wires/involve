@@ -1,29 +1,38 @@
-//! The Newton direction of a step: `tendon._newton_dir`.
+//! The Newton direction of a step: `tendon._newton_dir`, and the step's
+//! dense products and dots.
 //!
 //! The step's Jacobian is small and dense (a few dozen unknowns on mk2), so
-//! it is factored whole: LU with partial pivoting, as SciPy's `lu_factor`
-//! (LAPACK `getrf`) does it, and the solve `-J^-1 R`.  When the factor
-//! shows the Jacobian singular - a pivot under `SINGULAR_PIVOT` times the
-//! largest, or anything not finite - the direction is the least-norm one,
-//! as `np.linalg.lstsq(J, -R, rcond=None)` gives it (an SVD; singular
-//! values under `eps max(m, n)` times the largest taken as zero).  Why
-//! (rung 5.2, attempt 3; `consts::SINGULAR_PIVOT`): a seated stop and a
-//! stuck slide friction on the same coordinate are a statically
-//! indeterminate pair, and the plain solve's arbitrary split of the load
-//! between them was of order 1e7 N; the least-norm direction keeps the
-//! split where the predictor left it.
+//! it is factored whole: LU with partial pivoting, and the solve `-J^-1 R`.
+//! When the factor shows the Jacobian singular - a pivot under
+//! `SINGULAR_PIVOT` times the largest, or anything not finite - the
+//! direction is the least-norm one, as `np.linalg.lstsq(J, -R, rcond=None)`
+//! gives it (an SVD; singular values under `eps max(m, n)` times the largest
+//! taken as zero).  Why (rung 5.2, attempt 3; `consts::SINGULAR_PIVOT`): a
+//! seated stop and a stuck slide friction on the same coordinate are a
+//! statically indeterminate pair, and the plain solve's arbitrary split of
+//! the load between them was of order 1e7 N; the least-norm direction keeps
+//! the split where the predictor left it.
 //!
-//! The LU is SciPy's to the bit ([`crate::openblas`], rung R.6): the same
-//! pivots, the same factor, the same solution, so the pivot ratio read is
-//! the same ratio and the direction the same direction.  Before R.6 it was
-//! the textbook elimination, equal to roundoff only; on mk2's steps, which
-//! run close to `NEWTON_MAX`, that roundoff decided whether a step was
-//! halved (rung R.4's record).  The least-norm solve is nalgebra's SVD,
-//! not LAPACK's `gelsd`: it agrees with NumPy's to roundoff only, and a
-//! run that takes it can leave the reference's path (the design record,
-//! R.6).
+//! **Involve's own arithmetic** (rung C.2, goal-v1.4.0 item 2).  The factor
+//! is the textbook right-looking elimination with partial pivoting (rung
+//! R.3's, `lu_solve`), the products `Gh^T W` and the dots plain loops
+//! summed in one stated order ([`sub_tn_product`], [`inner`]), with no
+//! `mul_add`: each operation is whatever the compiler emits for it under
+//! the x86-64-v3 ruling (`.cargo/config.toml`), as for the rest of the
+//! binary, and Rust never contracts or reorders floating point on its own.
+//! From rung R.6 to C.2 they were OpenBLAS 0.3.29's Haswell kernels
+//! emulated operation for operation (`openblas.rs`, held by
+//! `lu_oracle.rs` against `reference/oracles/lu`), so that a Newton
+//! direction's last bit was SciPy's and mk2's level 5 runs followed the
+//! Python engine step for step: on mk2's steps, which run close to
+//! `NEWTON_MAX`, that bit decided whether a step converged or was halved
+//! (rung R.4's record).  Since v1.4 the binary's own previous output is the
+//! standard, not the Python engine's, and a dependency's version (or a
+//! library's kernel) must never move a golden byte (goal-v1.4.0, rule 5),
+//! so the arithmetic that decides a step is this module's.  nalgebra's SVD
+//! stays for the least-norm solve (pinned in `Cargo.toml`): it agrees with
+//! NumPy's `gelsd` to roundoff only, as it always did.
 
-use crate::openblas;
 /// The floor's factor, re-exported for the run's notes (summary.md names it).
 pub use involve_geom::consts::FLOOR_ULPS;
 use involve_geom::consts::SINGULAR_PIVOT;
@@ -58,17 +67,10 @@ pub fn newton_dir(j: &[f64], r: &[f64]) -> Result<(Vec<f64>, How), NoDirection> 
     if n == 0 {
         return Ok((Vec::new(), How::Lu));
     }
-    // the column-major copy getrf factors in place (LAPACK's order), made straight from the
-    // row-major J (rung R.8: it went through a DMatrix and a second copy); the DMatrix is made
-    // only for the least-norm solve, from J itself, as before
-    let mut lu = vec![0.0f64; n * n];
-    for (r_, row) in j.chunks_exact(n).enumerate() {
-        for (c, &v) in row.iter().enumerate() {
-            lu[r_ + c * n] = v;
-        }
-    }
+    // the row-major copy the factor works in place; the DMatrix is made only for the least-norm
+    // solve, from J itself
     let b: Vec<f64> = r.iter().map(|v| -v).collect();
-    if let Some(x) = lu_solve(lu, &b) {
+    if let Some(x) = lu_solve(j.to_vec(), &b) {
         return Ok((x, How::Lu));
     }
     least_norm(DMatrix::from_row_slice(n, n, j), &DVector::from_vec(b)).map(|x| (x, How::LeastNorm))
@@ -157,33 +159,152 @@ pub fn ulp(v: f64) -> f64 {
 }
 
 /// The LU solve, or None when the factor marks the matrix singular
-/// (`SINGULAR_PIVOT`) or holds anything not finite (`np.all(np.isfinite(lu))`).
-/// The factor and the solve are `openblas::getrf` / `getrs`: SciPy's own
-/// arithmetic, to the bit (rung R.6), so the pivot ratio read and the
-/// direction returned are the reference's.
+/// (`SINGULAR_PIVOT`) or holds anything not finite.  `a` is the n x n
+/// row-major Jacobian, factored in place.
+///
+/// The factor is the textbook right-looking elimination with partial
+/// pivoting (rung C.2; R.3's, before R.6 replaced it with OpenBLAS's
+/// recursive `getrf`): for each column k the row of the largest |a| at or
+/// below the diagonal (the first of equal ones) is swapped up whole, each
+/// row below takes its multiplier `l = a[i][k] / a[k][k]` (a division, as
+/// the textbook writes it) and subtracts `l` times row k from its trailing
+/// part, column by column in increasing order.  A row whose multiplier is
+/// exactly zero is skipped: its trailing part would subtract zeros (the
+/// cords' Jacobian is mostly zeros, a node row touching only its own
+/// cable's columns).  The solve: the right side permuted as the rows were,
+/// forward substitution through the unit lower factor, back substitution
+/// through the upper, each row's sum taken in increasing column order.  No
+/// `mul_add`: the arithmetic is whatever the compiler emits for `a - l * u`
+/// (Rust never contracts it to a fused multiply-add on its own).
+///
+/// The pivot ratio read, `min |U[k][k]| / max |U[k][k]|` over the diagonal, is the
+/// same quantity as on OpenBLAS's factor: partial pivoting with the same
+/// rule picks the same pivot rows in exact arithmetic (the blocked and
+/// recursive orders of `getrf` only reorder the same updates), so U's
+/// diagonal holds the same pivots, each equal to roundoff, and the ratio
+/// against `SINGULAR_PIVOT` means what it meant.
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
     reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
 )]
-fn lu_solve(mut lu: Vec<f64>, b: &[f64]) -> Option<Vec<f64>> {
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (A, b, n, the pivot row p, the solution x)"
+)]
+fn lu_solve(mut a: Vec<f64>, b: &[f64]) -> Option<Vec<f64>> {
     let n = b.len();
-    let mut ipiv = vec![0usize; n];
-    openblas::getrf(&mut lu, n, &mut ipiv);
-    if lu.iter().any(|v| !v.is_finite()) {
+    debug_assert_eq!(a.len(), n * n);
+    let mut perm: Vec<usize> = (0..n).collect();
+    for k in 0..n {
+        let mut p = k;
+        let mut best = a[k * n + k].abs();
+        for i in k + 1..n {
+            let v = a[i * n + k].abs();
+            if v > best {
+                best = v;
+                p = i;
+            }
+        }
+        if p != k {
+            for c in 0..n {
+                a.swap(k * n + c, p * n + c);
+            }
+            perm.swap(k, p);
+        }
+        let piv = a[k * n + k];
+        if piv == 0.0 {
+            continue;
+        }
+        let (top, below) = a.split_at_mut((k + 1) * n);
+        let urow = &top[k * n + k + 1..k * n + n];
+        for row in below.chunks_exact_mut(n) {
+            let l = row[k] / piv;
+            row[k] = l;
+            if l == 0.0 {
+                continue;
+            }
+            for (x, u) in row[k + 1..].iter_mut().zip(urow) {
+                *x -= l * u;
+            }
+        }
+    }
+    if a.iter().any(|v| !v.is_finite()) {
         return None;
     }
     let (mut dmin, mut dmax) = (f64::INFINITY, 0.0f64);
     for k in 0..n {
-        let d = lu[k + k * n].abs();
+        let d = a[k * n + k].abs();
         dmin = dmin.min(d);
         dmax = dmax.max(d);
     }
     if !(dmin > SINGULAR_PIVOT * dmax) {
         return None;
     }
-    let mut x: Vec<f64> = b.to_vec();
-    openblas::getrs(&lu, n, &ipiv, &mut x);
+    let mut x: Vec<f64> = perm.iter().map(|&i| b[i]).collect();
+    for i in 0..n {
+        let row = &a[i * n..i * n + i];
+        let mut s = x[i];
+        for (l, xc) in row.iter().zip(&x[..i]) {
+            s -= l * xc;
+        }
+        x[i] = s;
+    }
+    for i in (0..n).rev() {
+        let row = &a[i * n + i + 1..(i + 1) * n];
+        let mut s = x[i];
+        for (u, xc) in row.iter().zip(&x[i + 1..]) {
+            s -= u * xc;
+        }
+        x[i] = s / a[i * n + i];
+    }
     Some(x)
+}
+
+/// `x . y`, summed from 0 in increasing index order (rung C.2: Newton's
+/// merit `R . R` and the energy accounts' work; before C.2 NumPy's `ddot`
+/// as OpenBLAS sums it).
+#[must_use]
+pub fn inner(x: &[f64], y: &[f64]) -> f64 {
+    debug_assert_eq!(x.len(), y.len());
+    let mut s = 0.0;
+    for (a, b) in x.iter().zip(y) {
+        s += a * b;
+    }
+    s
+}
+
+/// `C -= A^T B` on the columns `cols` of the m x n row-major `c`, for the k x
+/// m matrix `a(t, row)` and the k x n `b(t, col)` (rung C.2: the step's `Kqq
+/// -= Gh^T (kk Gh)` and `Kqs -= Gh^T dP/ds`; before C.2 OpenBLAS's `dgemm`
+/// and `dgemv` kernels).  Each element's product is summed from 0 over t in
+/// increasing order, then subtracted.  Only `cols` is touched: a caller whose
+/// B is exactly zero elsewhere and whose A is finite skips products that
+/// would subtract a zero (rung R.8: a node's cable's own columns of `Kqs`);
+/// `0..n` is the whole product.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the product it computes (C, A, B and their sizes k, m, n)"
+)]
+pub fn sub_tn_product(
+    c: &mut [f64],
+    k: usize,
+    m: usize,
+    n: usize,
+    cols: std::ops::Range<usize>,
+    a: impl Fn(usize, usize) -> f64,
+    b: impl Fn(usize, usize) -> f64,
+) {
+    debug_assert_eq!(c.len(), m * n);
+    debug_assert!(cols.end <= n);
+    for row in 0..m {
+        for col in cols.clone() {
+            let mut s = 0.0;
+            for t in 0..k {
+                s += a(t, row) * b(t, col);
+            }
+            c[row * n + col] -= s;
+        }
+    }
 }
 
 /// `np.linalg.lstsq(A, b, rcond=None)[0]`: the minimum-norm least-squares

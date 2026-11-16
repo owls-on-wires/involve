@@ -14,9 +14,9 @@
 //!   loop, with a hook at every frame for the route monitor) and
 //!   tendon.npz's meta.
 //! - [`traj`]: the trajectory's frame and meta (`state()`, `traj_meta()`).
-//! - [`linalg`]: the Newton direction (LU, or least-norm when singular).
-//! - [`openblas`]: the LU as the reference's OpenBLAS computes it, to the bit
-//!   (rung R.6).
+//! - [`linalg`]: the Newton direction (LU, or least-norm when singular),
+//!   and the step's products and dots, in Involve's own arithmetic (rung
+//!   C.2; from R.6 to C.2 they were the reference's OpenBLAS's, to the bit).
 //! - [`interp`]: NumPy's `interp` for one abscissa.
 //!
 //! Status: rung R.6 - the model and the step: prescribed drives (`angle`,
@@ -26,9 +26,10 @@
 //! limit, duty table), the no-back (two-way and one-way), `duty_cap`, an
 //! angle table handed to its motor after its last time, a joint's drag,
 //! the hinge thrust bearing with `THRUST_LAG`, and the energy record over
-//! all of them (rung R.4); the step's LU, products and dots in the
-//! reference's own arithmetic (`openblas`, rung R.6: mk2's level 5 runs
-//! follow the reference step for step until a least-norm step).  A mass
+//! all of them (rung R.4).  From rung R.6 to C.2 the step's LU, products
+//! and dots were the reference's own arithmetic (OpenBLAS's, so mk2's level
+//! 5 runs followed the reference step for step); since C.2 they are plain
+//! Rust in [`linalg`].  A mass
 //! from a mesh's volume is refused by name (no reference scene uses it).
 //!
 //! The named constants (`STEP`, `NEWTON_TOL`, `NEWTON_MAX`, `HALVINGS`,
@@ -57,7 +58,6 @@
 pub mod interp;
 pub mod linalg;
 pub mod model;
-pub mod openblas;
 pub mod run;
 pub mod solver;
 pub mod telemetry;

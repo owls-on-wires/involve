@@ -2,11 +2,12 @@
 //!
 //! The x86-64 release binary is built for x86-64-v3 (`.cargo/config.toml`:
 //! AVX2, FMA, BMI1/2, LZCNT, MOVBE, F16C; Intel Haswell and AMD Excavator,
-//! 2013 - 2015, and later), because the Newton step's LU is OpenBLAS's
-//! arithmetic to the bit and every one of its fused multiply-adds is then one
-//! `vfmadd` instead of a call into libm's software `fma` (rung R.8; the
-//! owner's ruling of 2026-11-10: the v3 binary is the one shipped, no v2
-//! artefact). The compiler may use those instructions anywhere in Involve's
+//! 2013 - 2015, and later): from rung R.8 to C.2 because the Newton step's
+//! LU was OpenBLAS's arithmetic to the bit and every one of its fused
+//! multiply-adds was then one `vfmadd` instead of a call into libm's software
+//! `fma`; since C.2, whose LU is plain Rust, for a few per cent of speed (the
+//! measurement in `.cargo/config.toml`). The owner's ruling of 2026-11-10:
+//! the v3 binary is the one shipped, no v2 artefact. The compiler may use those instructions anywhere in Involve's
 //! own code, so on an older CPU the binary used to die of an illegal
 //! instruction (SIGILL) at whatever line first used one. [`refuse`] asks the
 //! CPU instead, and stops the process with [`crate::EXIT_UNAVAILABLE`] and a

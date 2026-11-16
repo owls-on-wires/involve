@@ -6,26 +6,31 @@
 # has none to link (libSystem is always dynamic, and present on every Mac).
 #
 # x86-64: the x86-64-v3 baseline (rung R.8; Haswell, 2013, and later: AVX2,
-# FMA, BMI).  Why: the Newton step's LU and products are OpenBLAS's
-# arithmetic to the bit (rung R.6, crates/tendon/src/openblas.rs), and
-# OpenBLAS's Haswell kernels fuse: every one of those fused multiply-adds is
-# an `f64::mul_add`.  Without the `fma` feature each is a call into libm's
-# software `fma` (about 2e5 for one 85 x 85 factor), which made mk2's motor
-# cycle 7.6 s and three cycles 24.6 s, over RUST-GOAL.md's 5 s and 15 s;
-# with it each is one `vfmadd` instruction.  It changes the time, never a
-# number: `mul_add` is a correctly rounded fused operation whichever way it
-# is computed, and Rust never contracts or reassociates floating point on
-# its own, so AVX2's wider registers cannot reorder a sum (the rung's bench
-# holds every output file to the same bytes with and without the flag).
-# The cost: such a binary cannot run on an x86-64 CPU older than Haswell;
-# it says so and stops (exit 69, rung V.8: crates/cli/src/cpu.rs) instead
-# of dying of an illegal instruction.  A runtime choice between two builds
-# of the step would need `unsafe` to call a `#[target_feature]` function,
-# which the workspace forbids.  On such a machine, build from source with
-# RUSTFLAGS="-C target-cpu=x86-64-v2" (RUSTFLAGS replaces these flags):
-# the same equations, about 2x slower; to the bit on a CPU with FMA (V.8
-# ran the 58 golden runs), within the tolerances on one without (glibc's
-# maths functions then take their non-FMA variants; README.md).
+# FMA, BMI).  Why, since rung C.2 (goal-v1.4.0, item 2): speed, and little
+# of it.  From R.6 to C.2 the Newton step's LU and products were OpenBLAS's
+# arithmetic to the bit, every fused multiply-add of its kernels an
+# `f64::mul_add`, and without the `fma` feature each was a call into libm's
+# software `fma`: mk2's motor cycle took 7.6 s and three cycles 24.6 s.
+# Since C.2 they are plain loops (crates/tendon/src/linalg.rs), and the
+# `mul_add`s left are the geometry's three-by-three products
+# (crates/geom/src/num.rs, crates/monitors/src/guides.rs).  Measured at C.2
+# on the same binary's source built both ways (out/next/C.2/budget/): the
+# budgets' instruction counts at v2 over v3 are r4's stroke 6.43 G against
+# 6.06 G (+6.1 %), with its start checks 6.60 G against 6.22 G (+6.1 %),
+# mk2's cycle to 2.6 s 22.24 G against 20.47 G (+8.7 %); the L5 cycle's
+# wall time 2.63 s against 2.56 s (+2.8 %, median of three, the host at load
+# 4.5), r4's stroke 0.50 s against 0.49 s.  The outputs are the same bits
+# either way on a CPU with FMA (all 58 golden runs): `mul_add` is a
+# correctly rounded fused operation however it is computed, and Rust never
+# contracts or reassociates floating point on its own, so AVX2's wider
+# registers cannot reorder a sum.  The cost: such a binary cannot run on an
+# x86-64 CPU older than Haswell; it says so and stops (exit 69, rung V.8:
+# crates/cli/src/cpu.rs) instead of dying of an illegal instruction.  A
+# runtime choice between two builds would need `unsafe` to call a
+# `#[target_feature]` function, which the workspace forbids.  On such a
+# machine, build from source with RUSTFLAGS="-C target-cpu=x86-64-v2"
+# (RUSTFLAGS replaces these flags): within the tolerances on a CPU without
+# FMA (glibc's maths functions then take their non-FMA variants; README.md).
 # The flag applies to the host build here too (the dev tests, the gnu
 # release build); aarch64 has fused multiply-add in its baseline.
 [target.x86_64-unknown-linux-gnu]

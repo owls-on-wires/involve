@@ -1076,16 +1076,19 @@ fn a_stiff_damped_cord_at_a_fine_step_runs() {
 /// docs/model.md's "The step" (rung S.4, S.3's verifier's fault 2): a run
 /// that needs the body positions' reach in the floor's acceptance (rung
 /// M.4b), which before S.4 only a unit test held
-/// (`fixed_reach_is_one_double_of_the_cords_ends`).  The verifier's stress
-/// cord 103: two weights over a via and a wrap on fixed posts, mu 0.3, `EA`
-/// 20000 N, damping 0.02 s, laid at 1 N, one weight pulled down at 0.1 s,
-/// at a step of 1e-5 s.  It runs, steps accepted at float64's floor; with
-/// the reach left out (the hidden hook `INVOLVE_TEST_NO_POSITIONS_REACH`)
-/// it stops at t = 0.102103 s, "the step does not converge", as 7 of the
-/// 300 stress cords do.
+/// (`fixed_reach_is_one_double_of_the_cords_ends`).  The S.2 verifier's
+/// stress cord 208: two weights over a frictionless via and wrap on fixed
+/// posts, `EA` 20000 N, damping 0.02 s, laid 20 mm slack, one weight pulled
+/// down at 0.1 s, at a step of 1e-5 s.  It runs, steps accepted at
+/// float64's floor; with the reach left out (the hidden hook
+/// `INVOLVE_TEST_NO_POSITIONS_REACH`) it stops at t = 0.103553 s, "the step
+/// does not converge", as 9 of the 300 stress cords do.  Until rung C.2
+/// this was cord 103 (mu 0.3, laid at 1 N, stopping at 0.102103 s, one of
+/// 7): on C.2's own arithmetic for the Newton direction (`linalg.rs`) it
+/// runs to its end without the reach, so it no longer shows the need.
 #[test]
 fn a_cords_run_depends_on_the_positions_reach() {
-    let scene = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.3]], "bodies": [{"name": "P1", "kind": "fixed", "material": "post", "position": [-0.1, 0, 0]}, {"name": "P2", "kind": "fixed", "material": "post", "position": [0.1, 0, 0]}, {"name": "M1", "kind": "slide", "position": [-0.13, 0, -0.12556994158730989], "axis": [0, 0, -1], "mass": 0.4182175032549034}, {"name": "M3", "kind": "slide", "position": [0.13, 0, -0.27626219020916515], "axis": [0, 0, -1], "mass": 0.4605647602769319}], "scenario": {"duration": 0.11, "output_rate": 100, "loads": [{"body": "M3", "force": [[0, 0, 0, 0], [0.1, 0, 0, 0], [0.101, 0, 0, 10.733399517219635], [0.13, 0, 0, 10.733399517219635], [0.131, 0, 0, 0]]}]}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "c", "EA": 20000, "diameter": 0.001, "material": "cord", "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]}, {"type": "via", "body": "P1", "point": [0, 0, 0]}, {"type": "wrap", "body": "P2", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01}, {"type": "end", "body": "M3", "point": [0, 0, 0]}], "damping": 0.02, "pretension": 1.0}], "settings": {"step": 1e-05}}}"#;
+    let scene = r#"{"involve_scene": 3, "friction": [["cord", "post", 0.0]], "bodies": [{"name": "P1", "kind": "fixed", "material": "post", "position": [-0.1, 0, 0]}, {"name": "P2", "kind": "fixed", "material": "post", "position": [0.1, 0, 0]}, {"name": "M1", "kind": "slide", "position": [-0.13, 0, -0.23111780521276504], "axis": [0, 0, -1], "mass": 0.3075685077076766}, {"name": "M3", "kind": "slide", "position": [0.13, 0, -0.2644716081991599], "axis": [0, 0, -1], "mass": 0.43411203700694684}], "scenario": {"duration": 0.11, "output_rate": 100, "loads": [{"body": "M3", "force": [[0, 0, 0, 0], [0.1, 0, 0, 0], [0.101, 0, 0, 15.196075782868016], [0.13, 0, 0, 15.196075782868016], [0.131, 0, 0, 0]]}]}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "c", "EA": 20000, "diameter": 0.001, "material": "cord", "nodes": [{"type": "end", "body": "M1", "point": [0, 0, 0]}, {"type": "via", "body": "P1", "point": [0, 0, 0]}, {"type": "wrap", "body": "P2", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01}, {"type": "end", "body": "M3", "point": [0, 0, 0]}], "damping": 0.02, "slack": 0.02}], "settings": {"step": 1e-05}}}"#;
     let (code, err, out) = launch("model_positions_reach", scene);
     assert_eq!(code, Some(0), "{err}");
     let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
@@ -1111,7 +1114,7 @@ fn a_cords_run_depends_on_the_positions_reach() {
     let err = String::from_utf8_lossy(&o.stderr);
     assert_eq!(o.status.code(), Some(1), "{err}");
     assert!(
-        err.contains("stopped at t = 0.102103 s") && err.contains("the step does not converge"),
+        err.contains("stopped at t = 0.103553 s") && err.contains("the step does not converge"),
         "{err}"
     );
 }

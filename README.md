@@ -279,16 +279,19 @@ RUSTFLAGS="-C target-cpu=x86-64-v2" cargo build --release
 ```
 
 It computes the same equations: on a CPU with AVX2 and FMA its outputs
-are the v3 binary's to the bit (all 58 reference runs), each fused
-multiply-add of the LU a call into the C library's `fma`, correctly
-rounded as the instruction is. It is slower - measured on the development
-machine (CPU time, least of three): r4's stroke 0.48 s (v3) against
-0.75 s (v2), mk2's motor cycle 2.96 s against 6.19 s, about 2x. On a CPU
+are the v3 binary's to the bit (all 58 golden runs, measured for 1.4.0),
+each fused multiply-add of the geometry's small products a call into the
+C library's `fma`, correctly rounded as the instruction is. It is a
+little slower - measured on the development machine (CPU time, median of
+three): r4's stroke 0.42 s either way, mk2's motor cycle 2.47 s (v2)
+against 2.40 s (v3), about 3 % (until 1.4.0 the Newton step's LU was
+OpenBLAS's fused kernels emulated, and v2 took twice as long). On a CPU
 that really lacks AVX2 and FMA, glibc's maths functions (`sin`, `exp`,
 ...) take their non-FMA variants, which round some last bits differently:
 two of the seven smoke runs then differ from the reference in their last
-bits, within the tolerances every other platform is held to (shown under
-qemu's Westmere model and with glibc's FMA variants switched off).
+bits, within the tolerances every other platform is held to (shown before
+1.4.0 under qemu's Westmere model and with glibc's FMA variants switched
+off).
 
 A debug build without `ui/dist` builds anyway (with a cargo warning) and
 serves a placeholder page; a release build refuses, naming
