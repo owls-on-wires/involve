@@ -326,7 +326,7 @@ Proved by: `hang_static_stretch`, `docs/examples/1-hang/claims.json`
 for a moment), `docs/examples/9-counterweight/claims.json` (a damped
 cord caught after a slack moment, settled; undamped, ringing),
 `t_1_hang_down` (full tier), `t_1_capstan_180_0_3` (full
-tier), `faults_events_and_summary_equal_the_reference` (full tier: the
+tier), `faults_events_and_summary_equal_the_reference` (the
 overload).
 
 ## Nodes
@@ -814,7 +814,7 @@ Proved by: `seated_stop_with_stuck_friction`,
 `docs/examples/9-counterweight/claims.json` (a buffer and a top stop
 beside the cord),
 `tests/design/stop/past`, `t_1_stop` (full tier), `t_1_step_stop` (full
-tier), `faults_events_and_summary_equal_the_reference` (full tier).
+tier), `faults_events_and_summary_equal_the_reference`.
 
 ## The step
 
@@ -1217,7 +1217,7 @@ Proved by: `values_print_as_python`, `tests/smoke/T1/faults`,
 `a_segment_run_out_stops_the_run_with_its_event`,
 `a_motors_current_and_stall_are_its_monitors`,
 `the_smoke_runs_are_the_references_bits`, `t_1_route_events` (full
-tier), `faults_events_and_summary_equal_the_reference` (full tier),
+tier), `faults_events_and_summary_equal_the_reference`,
 `refusals_equal_the_reference` (full tier).
 
 ## The energy balance
@@ -1294,7 +1294,7 @@ each quantity means.
 
 Proved by: `the_smoke_runs_are_the_references_bits`,
 `the_model_pages_statements_hold_on_small_scenes`,
-`checked_runs_are_the_unchecked_bytes` (full tier),
+`checked_runs_are_the_unchecked_bytes`,
 `a_run_repeats_to_the_byte` (full tier).
 
 ## Numbers
