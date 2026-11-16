@@ -44,8 +44,9 @@ use involve_tendon::run;
 /// (a damped cord's step, rung S.3; a coarse segment, rung C.2), and the
 /// first stall's residual is already within the float floor's reach (its
 /// ratio 3.9e-4), refused above the floor by depth alone.  The same block
-/// at 0.9 m, or on an untilted axis, converges at the step: the gap can
-/// reach zero there (`out/next/C.2b/floor/`, the probe's sweep).
+/// tilted at 0.9 m, or on an axis-aligned slide at 0.9 m and 10 m,
+/// converges at the step: the gap can reach zero there
+/// (`out/next/C.2b/floor/`, the probe's sweep).
 const SCENE: &str = r#"{"involve_scene": 3,
  "bodies": [{"name": "A", "kind": "fixed", "position": [0.31, -0.27, 100.0],
              "guides": [{"kind": "face", "name": "land", "point": [0, 0, 0],
