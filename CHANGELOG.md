@@ -27,8 +27,10 @@ frozen viewer responses did not move.
 
 ### CI green on the runner (rung C.1)
 
-- **The descriptor test.** CI had failed on every push since
-  `involve-v1.0.0` in `a_server_out_of_descriptors_waits_and_answers_when_they_are_free`.
+- **The descriptor test.** CI's fast tier had failed on every push since
+  `involve-v1.0.0` but two (run 43464691532 on the tag `involve-v1.1.0`,
+  whose Windows build then failed, and 43766593036 on C.1's first
+  diagnostic commit), in `a_server_out_of_descriptors_waits_and_answers_when_they_are_free`.
   GitHub's runner hands its children a pipe pair at descriptors 142 and
   145; the test counted its `ulimit -n` from the highest open
   descriptor, so "24 spare" became a limit of 170 and the server took all
@@ -61,8 +63,9 @@ frozen viewer responses did not move.
   1,576 measured runs moved. New telemetry: `solver.stall`.
 - **The split's locate at a kink** (1.3.1's one deferred fix). Where a
   node holds a segment at its rest length the strain has a kink the
-  quadratic cannot aim at: 596 of 1.3.1's 3,459 splits ended at the cap
-  with the bracket up to 0.032 of the step. The locate now aims by the
+  quadratic cannot aim at: of 1.3.1's 3,459 splits, 600 ended at the cap
+  (8 solves) and 596 with the bracket wider than `split_tol`, up to 0.032
+  of the step. The locate now aims by the
   taut side's secant where the slack side is flat, steps its aim off
   eight times farther each solve on one side, and bisects wherever two
   solves did not together halve the bracket. Any three solves halve it
@@ -70,7 +73,15 @@ frozen viewer responses did not move.
   so `solver.split_iters` is derived, 3 ceil(log2(1 / split_tol)) = 60
   (C.2 first said 42 from a wrong guarantee; its verifier found it). On
   the v1.5 sweeps: 0 of 3,289 splits at the cap or wider than
-  `split_tol`, at most 37 solves; no golden moved.
+  `split_tol`, at most 37 solves; no golden moved. Outside the golden
+  set the locate fix moved 1,005 of the 1,576 runs it was measured on,
+  as P.3's locate moved 1,019 of 1,571 (the docs examples 4 of 21, the
+  hangs 60 of 60, S.1's stress cords 142 of 300, S.2's sweeps 799 of
+  1,132; the goldens and the shipped examples none): the docs examples
+  by at most 1.4e-8 N and 7e-13 m, sweep tensions by up to 0.28 N
+  (`s2/11_0.01_0.004`), one stop force by 29.5 N at single frames
+  (`s2/44_0.01_0.004`), positions by up to 2.2e-5 m; every exit status
+  and outcome line the same.
 - **The LU.** `linalg.rs` factors with the textbook partial-pivot LU (the
   largest magnitude in the column, row-major, a zero multiplier skipped,
   no blocking, no `mul_add`) and the step's products and dots are plain
@@ -185,7 +196,8 @@ frozen viewer responses did not move.
   each jump of a given rate, derived from the scene: T1/tackle_mu0's
   3.4560e-5 J against the walk's 3.4668e-5 J); each run also held to its
   own record (the balance identity to the bit on all 148 runs, `node` and
-  `damp` never below zero). mk2's motor runs walked at h/2 and h/4. Two
+  `damp` never below zero). mk2's motor runs and L5/push_mu0 (a load's
+  push, no motor) walked at h/2 and h/4 (`FINE`). Two
   energy cases derive `in`, `kinetic` and `elastic` from the state.
   Probes: v1.5's booking fault (2.7e-6 J unbooked) fails five runs on the
   bound and every run with a node on its sign.
@@ -204,7 +216,11 @@ frozen viewer responses did not move.
   step-free loss of C.4b's per-catch size from mk2's second engagement
   passes C.4b's term (0.194) and fails this one (7.56).
 - **Findings exempt frames, not runs** (C.5): `ENERGY_FINDINGS` names
-  each run's frames, and every other frame is held to the bound.
+  each run's frames, and every other frame is held to the bound. One
+  finding is named at every frame: T1/faults (`Frames::All`), whose stop
+  pushes B out of a 1 mm start overlap in one step, an energy in 1/h^2
+  the bound's model lacks, its drives' corners (+0.1625 J) cancelling
+  it; it still holds the bound, and `energy_findings_hold` says so.
 - **The `expected.json` cross-checks dropped**: level T no longer asks
   whether its derivations equal the Python test's (16 figures, the
   tolerance tables, the route test's event set), level 5 no longer holds
@@ -463,16 +479,87 @@ written: tests/golden_digests.json, tests/smoke/ (7 runs' four files), tests/ref
   2026-11-16, Involve rung C.3 (goal-v1.4.0 item 3; tools/golden's regen-golden): the Newton direction in Involve's own arithmetic (rung C.2, the owner's ruling on (b): accept), and the digests' new definition (trajectory.npz over its members with the meta's writer version masked; the hidden hook that stamped 0.2.0 removed). The golden digests (tests/golden_digests.json) made again by the release binary at commit 801638c6e059 from tests/golden/ (the T1, T2 and L5 runs' scenes and meshes): 110 of 232 digest entries changed, 79 files of 27 runs moved against the previous outputs; the smoke subset's four files a run (tests/smoke/<set>/<run>/: events.csv, summary.md, tendon.npz, trajectory.npz, 7 runs) written by the same binary, 5 of 28 files moved. The print is out/golden/801638c6e059/report.txt.
 ```
 
-At the bump (`regen-golden` on 2b704d1c, its print's first lines and
-totals):
+At the bump (`regen-golden` on 2b704d1c, its print,
+`out/golden/2b704d1c5eb9/report.txt`):
 
 ```
-regen-golden: rung test, binary target/release/involve (2b704d1c5eb9), 58 golden runs in 29.4 s, 7 smoke runs in 0.9 s
+regen-golden: rung test, binary /home/midnightmiles/Projects/involve/target/release/involve (2b704d1c5eb9), 58 golden runs in 29.4 s, 7 smoke runs in 0.9 s
 cause: nothing moves
+before: /home/midnightmiles/Projects/involve/out/golden/801638c6e059/golden (232 of 232 files are the digests file's, binary_commit 801638c6e059; 0 differ); a file moved below when it moved with the scene's path masked
+
+the golden set (q and tension: tendon.npz's largest |after - before|, m or rad and N)
+  L5/cycle                     -                        q         0  tension         0  steps 4541, halved 11, Newton 14205
+  L5/cycle_down                -                        q         0  tension         0  steps 4539, halved 9, Newton 13820
+  L5/cycle_h0.5ms              -                        q         0  tension         0  steps 9060, halved 0, Newton 24730
+  L5/cycle_horizontal          -                        q         0  tension         0  steps 4540, halved 10, Newton 13993
+  L5/cycles3                   -                        q         0  tension         0  steps 16280, halved 29, Newton 47798
+  L5/cycles3_h0.5ms            -                        q         0  tension         0  steps 32502, halved 0, Newton 84169
+  L5/push                      -                        q         0  tension         0  steps 3464, halved 6, Newton 9418
+  L5/push_lock_shim            -                        q         0  tension         0  steps 3465, halved 7, Newton 9523
+  L5/push_mu0                  -                        q         0  tension         0  steps 1071, halved 1, Newton 2153
+  L5/stroke                    -                        q         0  tension         0  steps 10300, halved 0, Newton 25932
+  L5/stroke_lock_shim          -                        q         0  tension         0  steps 10300, halved 0, Newton 25884
+  L5/sweep_mu0.05              -                        q         0  tension         0  steps 10856, halved 11, Newton 23811
+  L5/sweep_mu0.06              -                        q         0  tension         0  steps 10856, halved 11, Newton 24411
+  L5/sweep_mu0.07              -                        q         0  tension         0  steps 10857, halved 12, Newton 30123
+  L5/sweep_mu0.08              -                        q         0  tension         0  steps 10852, halved 7, Newton 13599
+  L5/sweep_mu0.09              -                        q         0  tension         0  steps 10852, halved 7, Newton 16086
+  L5/sweep_mu0.1               -                        q         0  tension         0  steps 10853, halved 8, Newton 12421
+  L5/sweep_mu0.11              -                        q         0  tension         0  steps 10852, halved 7, Newton 14415
+  L5/sweep_mu0.12              -                        q         0  tension         0  steps 10854, halved 9, Newton 14673
+  L5/sweep_mu0.13              -                        q         0  tension         0  steps 10853, halved 8, Newton 14423
+  L5/sweep_mu0.14              -                        q         0  tension         0  steps 10854, halved 9, Newton 18381
+  L5/sweep_mu0.15              -                        q         0  tension         0  steps 10855, halved 10, Newton 15754
+  T1/capstan_120_mu0.1_x0.99   -                        q         0  tension         0  steps 2500, halved 0, Newton 2500
+  T1/capstan_120_mu0.1_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/capstan_120_mu0.3_x0.99   -                        q         0  tension         0  steps 2500, halved 0, Newton 2500
+  T1/capstan_120_mu0.3_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/capstan_180_mu0.1_x0.99   -                        q         0  tension         0  steps 2500, halved 0, Newton 2500
+  T1/capstan_180_mu0.1_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/capstan_180_mu0.3_x0.99   -                        q         0  tension         0  steps 2500, halved 0, Newton 2500
+  T1/capstan_180_mu0.3_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/capstan_540_mu0.1_x0.99   -                        q         0  tension         0  steps 2500, halved 0, Newton 2500
+  T1/capstan_540_mu0.1_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/capstan_540_mu0.3_x0.99   -                        q         0  tension         0  steps 2500, halved 0, Newton 2500
+  T1/capstan_540_mu0.3_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/drum_p0mm                 -                        q         0  tension         0  steps 4500, halved 0, Newton 8060
+  T1/drum_p1.2mm               -                        q         0  tension         0  steps 4500, halved 0, Newton 8914
+  T1/faults                    -                        q         0  tension         0  steps 200, halved 0, Newton 401
+  T1/hang_down                 -                        q         0  tension         0  steps 3000, halved 0, Newton 4915
+  T1/hang_oblique              -                        q         0  tension         0  steps 3000, halved 0, Newton 4917
+  T1/hang_sideways             -                        q         0  tension         0  steps 3000, halved 0, Newton 4915
+  T1/step_capstan_x0.5         -                        q         0  tension         0  steps 5000, halved 0, Newton 10000
+  T1/step_capstan_x2           -                        q         0  tension         0  steps 1250, halved 0, Newton 2500
+  T1/step_drum_x0.5            -                        q         0  tension         0  steps 9000, halved 0, Newton 16981
+  T1/step_drum_x2              -                        q         0  tension         0  steps 2250, halved 0, Newton 4498
+  T1/step_hang_x0.5            -                        q         0  tension         0  steps 6000, halved 0, Newton 9642
+  T1/step_hang_x2              -                        q         0  tension         0  steps 1500, halved 0, Newton 2494
+  T1/step_stop_x0.5            -                        q         0  tension         0  steps 4000, halved 0, Newton 4006
+  T1/step_stop_x2              -                        q         0  tension         0  steps 1000, halved 0, Newton 1004
+  T1/step_tackle_x0.5          -                        q         0  tension         0  steps 6000, halved 0, Newton 9522
+  T1/step_tackle_x2            -                        q         0  tension         0  steps 1500, halved 0, Newton 2618
+  T1/step_work_x0.5            -                        q         0  tension         0  steps 8000, halved 0, Newton 18013
+  T1/step_work_x2              -                        q         0  tension         0  steps 2000, halved 0, Newton 5052
+  T1/stop                      -                        q         0  tension         0  steps 2000, halved 0, Newton 2004
+  T1/tackle_mu0                -                        q         0  tension         0  steps 3000, halved 0, Newton 5048
+  T1/tackle_mu0.2              -                        q         0  tension         0  steps 3000, halved 0, Newton 5089
+  T1/work                      -                        q         0  tension         0  steps 4000, halved 0, Newton 9379
+  T2/r4_broken                 -                        q         0  tension         0  steps 25, halved 0, Newton 42
+  T2/r4_stroke                 -                        q         0  tension         0  steps 2425, halved 0, Newton 7369
   moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
   the digests file's entries that change: 0 of 232 (old binary_commit 801638c6e059, new 2b704d1c5eb9)
+
+the smoke subset (tests/smoke/, against its committed files)
+  T1/capstan_180_mu0.3_x1.01   -                        q         0  tension         0  steps 2500, halved 0, Newton 5000
+  T1/drum_p1.2mm               -                        q         0  tension         0  steps 4500, halved 0, Newton 8914
+  T1/faults                    -                        q         0  tension         0  steps 200, halved 0, Newton 401
+  T1/hang_down                 -                        q         0  tension         0  steps 3000, halved 0, Newton 4915
+  T1/stop                      -                        q         0  tension         0  steps 2000, halved 0, Newton 2004
+  T2/r4_broken                 -                        q         0  tension         0  steps 25, halved 0, Newton 42
+  T2/r4_stroke                 -                        q         0  tension         0  steps 2425, halved 0, Newton 7369
   moved: 0 of 28 files
-nothing moved: nothing written (the outputs are in out/golden/2b704d1c5eb9)
+
+nothing moved: nothing written (the outputs are in /home/midnightmiles/Projects/involve/out/golden/2b704d1c5eb9)
 ```
 
 The five shipped examples are packed by 1.4.0.
@@ -489,10 +576,14 @@ is a defect of this batch's change.
   item; `a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_half_its_step`
   is its red rung.
 - **mk2's runs move past the platform tolerances under any change of the
-  Newton direction's last bit** (the stick-slip chaos rung S.1 found), and
-  L5/cycles3 meets a statically indeterminate stop with stuck friction at
-  13.29 s that one equally correct arithmetic in 30 does not get
-  through; 1.4.0's path never enters it. L5/cycle's stop force splits by
+  Newton direction's last bit** (the stick-slip chaos rung S.1 found).
+  L5/cycles3 can reach a statically indeterminate pair at 13.29 s (slide
+  B seated on its stop at 22 N while its stiction ramps to breakaway)
+  where the step does not converge: C.2's probe arithmetic (the products
+  and dots summed from the last term down) stops there, as does 1 of 30
+  variants of the run with one body's mass moved by an ulp or a few;
+  1.3.1 carried the same trap, and 1.4.0's own path never enters it (no
+  step of the run halves more than once). L5/cycle's stop force splits by
   about 1 N between equally valid solutions at single frames.
 - **The energy walk's findings**: mk2's 17 motor runs at 1 ms are outside
   the bound at the one frame where the duty's 1 ms ramp ends (0.021 s,
