@@ -312,11 +312,13 @@ cd ui && npm test && npm run e2e         # the app's unit tests; the e2e suite (
 ```
 
 The **fast tier** needs nothing but this repository: the unit tests, the
-format fixtures, and `tests/smoke/` (seven small runs and their outputs,
+format fixtures, `tests/smoke/` (seven small runs and their outputs,
 checked byte for byte, and judged by the tolerances as other platforms
-are: `crates/involve/tests/platform.rs`); a test that needs the reference set prints
-SKIPPED, whether the set is there or not (about 28 s on the development
-machine). It also holds the published documents to the code
+are: `crates/involve/tests/platform.rs`), and the 58 golden runs
+(`tests/golden/`, their scenes and meshes) against their digests
+(`tests/golden_digests.json`, written by `regen-golden`: `tools/golden/`);
+a test that needs the reference set prints SKIPPED, whether the set is
+there or not. It also holds the published documents to the code
 (`crates/involve/tests/docs.rs`): `docs/scene-format.md` is what
 `tools/gen_format_docs.sh` writes from the scene crate's own tables, and
 each example is its smoke scene packed by the binary and runs to the smoke
@@ -324,8 +326,7 @@ run's events; and every command's `--help` lists exactly the flags its
 parser takes (`crates/cli/src/help.rs`). The **full tier** (`--features reference`, the test kit's
 feature; a missing set is then a failure, never a skip) adds the
 reference set (below):
-every frozen output reproduced to the bit, the golden digests, the start
-checks' refusals, the viewer's 150 frozen responses, and the physics
+the start checks' refusals, the viewer's 150 frozen responses, and the physics
 assertions - `crates/involve/tests/level_t.rs` (30 tests: hangs, capstans,
 tackles, drums, stops, the energy balance, the step's effect, and a
 three-section telescoping cascade from a real design)
@@ -377,8 +378,9 @@ claims more than it holds by shape (422, naming the file).
 
 ## The reference set
 
-`reference/` (git-ignored, about 2.9 GB) holds the frozen outputs the
-engine is held to and the oracle dumps the tests read; its manifest,
+`reference/` (git-ignored, about 2.85 GB) holds the oracle dumps the
+tests read, the viewer's runs and frozen responses, and mk2's design
+figures beside its scenes; its manifest,
 `tests/reference_manifest.json`, is committed (every file's size and
 sha256, the provenance of each set). `tools/check_reference.sh` checks a
 folder against it; `INVOLVE_REFERENCE` points the tests at another place.
@@ -392,7 +394,8 @@ valgrind's instruction count of `involve run` on r4's stroke and mk2's
 cycle (the counts in `tests/budgets.toml`, more than 5 % over fails),
 and the time from starting `involve serve` to the mk2 cycle's
 first frame chunk (0.2 s, the least of three). They need the release
-profile, the reference set and valgrind; CI runs them with the full tier.
+profile and valgrind (the scenes are the golden ones); CI runs them with
+the full tier.
 
 **Dependencies**: `cargo deny check` (`deny.toml`: licenses MIT,
 Apache-2.0, BSD, ISC, Zlib, Unicode; RustSec advisories; duplicate

@@ -2,19 +2,22 @@
 //! committed smoke subset is, and the one rule for a test that needs the
 //! reference set when it is not there.
 //!
-//! The reference set (`reference/` at the repository's root, git-ignored;
-//! GOAL.md, "The golden set") holds the frozen outputs phase R was accepted
-//! against (`T1`, `T2`, `L5`, `V`) and the oracle dumps the tests compare
-//! with (`oracles/scene`, `geom`, `check`, `lu`, and the scenes and meshes
-//! they were made from under `oracles/sources`).  `tests/reference_manifest.json`
+//! The reference set (`reference/` at the repository's root, git-ignored)
+//! holds the scenes and meshes of the T1, T2 and L5 runs with the frozen
+//! figures mk2's design code gave (`expected.json`), the viewer's runs and
+//! frozen responses (`V`), the level T and level 5 fixtures, and the oracle
+//! dumps the tests compare with (`oracles/scene`, `geom`, `check`, and the
+//! scenes and meshes they were made from under `oracles/sources`).  The T1,
+//! T2 and L5 runs' outputs left it in rung C.3 of goal-v1.4.0: the golden
+//! digests stand for them, run from the committed `tests/golden/`.  `tests/reference_manifest.json`
 //! (committed) lists every file's size and sha256;
 //! `crates/involve/tests/reference_set.rs` and `tools/check_reference.sh`
 //! refuse a folder that does not match it.
 //!
 //! Two tiers (rung V.6).  The **fast tier** is plain `cargo test --all`: the
-//! unit tests, the format fixtures and the smoke subset under `tests/smoke/`
-//! (committed, kilobytes), which still checks the binary's outputs for bit
-//! equality.  A test that needs the reference set prints `SKIPPED` and
+//! unit tests, the format fixtures, the smoke subset under `tests/smoke/`
+//! and, from rung C.3, the 58 golden runs under `tests/golden/` against
+//! their digests: the binary's outputs checked for bit equality.  A test that needs the reference set prints `SKIPPED` and
 //! passes, whether the folder is there or not, so the tier takes seconds on
 //! a machine that holds the set.  The **full tier** is
 //! `cargo test --all --features reference`: this crate's `reference`
@@ -86,7 +89,8 @@ pub fn manifest_path() -> PathBuf {
 }
 
 /// `tests/smoke/`: the committed smoke subset (T1 and T2 runs with the
-/// reference's outputs, kilobytes each), checked without `reference/`.
+/// binary's own outputs, written by `regen-golden`), checked without
+/// `reference/`.
 #[must_use]
 pub fn smoke_dir() -> PathBuf {
     repo_root().join("tests/smoke")

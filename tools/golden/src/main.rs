@@ -503,7 +503,7 @@ fn regen(a: &Args) -> Result<String, String> {
             }
         }
         // the bookkeeping line
-        let date = output(&repo, "date", &["-u", "+%Y-%m-%d"])?
+        let date = output(&repo, "date", &["+%Y-%m-%d"])?
             .trim()
             .to_string();
         let line = format!(
