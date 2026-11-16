@@ -15,10 +15,11 @@
 //! rad) and `tension` (N) against the previous outputs, the steps, halvings
 //! and Newton iterations before and after, and which files' digests moved.
 //! Then, unless `--dry-run`, it writes `tests/golden_digests.json`, the
-//! smoke runs' four files, and a line in `tests/reference_manifest.json`'s
-//! `provenance.bookkeeping` naming the rung, the commit, the cause and the
-//! files.  The record's "what moved and by how much" is pasted from this
-//! print, never typed.
+//! smoke runs' files whose digest moved, and a line in
+//! `tests/reference_manifest.json`'s `provenance.bookkeeping` naming the
+//! rung, the commit, the cause and the files; when no digest entry and no
+//! smoke file moved it writes nothing (C.5).  The record's "what moved and
+//! by how much" is pasted from this print, never typed.
 //!
 //! The previous outputs: `--before DIR` (laid out `<set>/<run>/`, as the
 //! reference set's T1, T2 and L5 were until C.3), else the last
@@ -485,22 +486,29 @@ fn regen(a: &Args) -> Result<String, String> {
         "  moved: {smoke_moved} of {} files",
         smoke.len() * FILES.len()
     );
+    let writes = smoke_writes(&out.join("smoke"), &smoke_dir, &smoke)?;
     if a.dry_run {
         let _ = writeln!(
             p,
             "\ndry run: nothing written (the outputs are in {})",
             out.display()
         );
+    } else if digest_moved.is_empty() && writes.is_empty() {
+        // a regeneration that moves nothing records nothing: the digests
+        // file would change in its binary_commit alone and the manifest
+        // would gain a line for no change (C.5)
+        let _ = writeln!(
+            p,
+            "\nnothing moved: nothing written (the outputs are in {})",
+            out.display()
+        );
     } else {
         // the digests
         std::fs::write(involve_golden::digests_path(), new.to_text())
             .map_err(|e| format!("{}: {e}", involve_golden::digests_path().display()))?;
-        // the smoke subset's files, as the binary wrote them
-        for r in &smoke {
-            for f in FILES {
-                let (from, to) = (out.join("smoke").join(r).join(f), smoke_dir.join(r).join(f));
-                std::fs::copy(&from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
-            }
+        // the smoke subset's files, as the binary wrote them, where they moved
+        for (from, to) in &writes {
+            std::fs::copy(from, to).map_err(|e| format!("{}: {e}", to.display()))?;
         }
         // the bookkeeping line
         let date = output(&repo, "date", &["+%Y-%m-%d"])?.trim().to_string();
@@ -540,6 +548,32 @@ fn regen(a: &Args) -> Result<String, String> {
     Ok(p)
 }
 
+/// The smoke subset's files a regeneration writes, (from, to): those whose
+/// digest (the golden digests' definition: summary.md's wall time and the
+/// route checks' CPU masked, trajectory.npz over its members with the
+/// writer's version masked, the rest the file's bytes) differs from the
+/// committed file's, or that are not committed yet.  So a regeneration
+/// that moves nothing rewrites nothing; C.3's tool copied every file, and
+/// each summary.md's unmasked wall time with it (C.3's verifier's fault 2).
+fn smoke_writes(
+    out: &Path,
+    smoke_dir: &Path,
+    runs: &[String],
+) -> Result<Vec<(PathBuf, PathBuf)>, String> {
+    let mut writes = Vec::new();
+    for r in runs {
+        let (from, to) = (out.join(r), smoke_dir.join(r));
+        for f in FILES {
+            let moved = !to.join(f).is_file()
+                || involve_golden::digest(&from, f)? != involve_golden::digest(&to, f)?;
+            if moved {
+                writes.push((from.join(f), to.join(f)));
+            }
+        }
+    }
+    Ok(writes)
+}
+
 fn main() -> ExitCode {
     let a = match args() {
         Ok(a) => a,
@@ -568,6 +602,57 @@ mod tests {
     )]
 
     use super::*;
+
+    /// A run's four files copied, then each changed one way: the wall time
+    /// alone (no write), a byte of tendon.npz (a write), events.csv removed
+    /// from the committed side (a write).
+    #[test]
+    fn a_smoke_file_is_written_only_where_its_digest_moved() {
+        let tmp = std::env::temp_dir();
+        let root = involve_testkit::scratch(tmp.to_str().unwrap(), "smoke-writes");
+        let src = involve_testkit::smoke_dir().join("T1/stop");
+        let (out, committed) = (root.join("out"), root.join("committed"));
+        for side in [&out, &committed] {
+            std::fs::create_dir_all(side.join("T1/stop")).unwrap();
+            for f in FILES {
+                std::fs::copy(src.join(f), side.join("T1/stop").join(f)).unwrap();
+            }
+        }
+        let runs = vec!["T1/stop".to_string()];
+        assert!(smoke_writes(&out, &committed, &runs).unwrap().is_empty());
+        // the wall time alone: masked, nothing written
+        let s = out.join("T1/stop/summary.md");
+        let text = std::fs::read_to_string(&s).unwrap();
+        let walled: String = text
+            .lines()
+            .map(|l| {
+                if l.starts_with("- wall time ") {
+                    "- wall time 9.9 s"
+                } else {
+                    l
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+        assert_ne!(walled, text, "the summary has a wall time line");
+        std::fs::write(&s, walled).unwrap();
+        assert!(smoke_writes(&out, &committed, &runs).unwrap().is_empty());
+        // a byte of tendon.npz: written
+        let t = out.join("T1/stop/tendon.npz");
+        let mut bytes = std::fs::read(&t).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 1;
+        std::fs::write(&t, bytes).unwrap();
+        let w = smoke_writes(&out, &committed, &runs).unwrap();
+        assert_eq!(w, vec![(t.clone(), committed.join("T1/stop/tendon.npz"))]);
+        // a file not committed yet: written
+        std::fs::remove_file(committed.join("T1/stop/events.csv")).unwrap();
+        let w = smoke_writes(&out, &committed, &runs).unwrap();
+        assert_eq!(w.len(), 2);
+        assert_eq!(w[0].1, committed.join("T1/stop/events.csv"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn the_bookkeeping_line_lands_last_and_nothing_else_moves() {
