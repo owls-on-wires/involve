@@ -64,11 +64,37 @@
 //!   A rescale in units (mm for m) waits on a scene field for units: the
 //!   format is SI throughout (`docs/scene-format.md`, "Units are SI
 //!   throughout") and goal-v1.4.0's rule 2 forbids a new field this batch.
-//! - [`Tier::Energy`] is C.4b's, after C.3 regenerates the goldens: at
-//!   every frame of every golden run, docs example and ladder case,
-//!   `summary.md`'s balance line and `tendon.npz`'s energy record within a
-//!   bound the record states, and `node` nonnegative.  No case declares it
-//!   yet; the harness fails one that does.
+//! - [`Tier::Energy`] (C.4b): the case is walked like every run (below) and
+//!   each account its scene lets it derive from the state is held to the
+//!   record at every frame ([`Books`]).  Beside the tiers, every ladder
+//!   case, every docs example (both fast tier) and every golden run (full
+//!   tier) is walked: run at its step h and at h / 2, and held at every
+//!   frame to the energy bound and to its own record.
+//!
+//! The energy bound (C.4b; the derivation, written before the measurement,
+//! is the goal file's record, "C.4b built").  Backward Euler takes `D_n` = 1/2
+//! dv^T M dv plus the cords' elastic energy's Bregman gap each step, never
+//! negative and in no account, so it shows as `balance`; to first order it
+//! is h times an integral of the motion's 1/2 a^T M a + 1/2 v^T K v, a share
+//! of the energy of about h w^2 T on a mode of frequency w.  That share
+//! depends on the motion, so no c h S (S the energy scale) is both true and
+//! tight; what holds on every run is that the step's part is first order.
+//! So with B(h, t) = C h + D h^2 + B0 at a frame, B0 what does not move with
+//! the step (a booking fault, a stop's catch), the walk takes R = 2 B(h/2) -
+//! B(h) = B0 - D h^2 / 2 and holds |R| <= [`RHO`] |B(h)| + F + K, where:
+//! [`RHO`] = `ORDER_BAND` / (2 (1 - `ORDER_BAND`)) bounds the second-order
+//! term while |D h / C| <= `ORDER_BAND`; F, the floor, is `newton_tol` times
+//! the travel so far plus `FLOOR_ULPS` eps n S plus the cords' strain
+//! rounding (`EA` |e| eps L a segment), for the run at h and twice for the
+//! run at h / 2; K is a stop's catch, (kinetic + elastic) the frame before
+//! each engagement plus the work in over that frame, for a run named in
+//! [`CATCHES`] only.  Each run is also held to its record: `balance` = in -
+//! (kinetic + elastic - start) - (node + damp + slide) within 8 eps of the
+//! largest term, `start` constant and kinetic + elastic at frame 0, node and
+//! damp never below zero, slide not below minus the floor, and summary.md's
+//! energy line the last frame's as it prints it.  A run outside the bound is
+//! a finding, named in [`ENERGY_FINDINGS`] with its reason (its records still
+//! held), and `energy_findings_hold`, `#[ignore]`d, holds it to the bound.
 //!
 //! The invariance tolerance.  A step is accepted with every residual under
 //! `newton_tol` (N), so a solve is exact only to a force of that size.  On
@@ -165,12 +191,9 @@ enum Tier {
     /// The same trajectory under a rigid motion of the world, and the same
     /// bytes run twice.
     Invariance,
-    /// C.4b's: the energy record's balance within a stated bound at every
-    /// frame.  No case declares it yet.
-    #[expect(
-        dead_code,
-        reason = "C.4b's tier: its place is kept so the harness has one"
-    )]
+    /// The energy record's balance within the bound [`energy_bound`] states
+    /// at every frame, and each account the case books derived from the
+    /// run's state.
     Energy,
 }
 
@@ -207,6 +230,8 @@ const CASES: &[&dyn Case] = &[
     &Rigid("tackle"),
     &Rigid("post_wrap"),
     &Rigid("loaded_wrap"),
+    &Books("damped_catch"),
+    &Books("friction_tackle"),
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -383,15 +408,28 @@ impl Row {
     }
 }
 
-/// The telemetry's sink: one JSON line a run, to `INVOLVE_LADDERS_TELEMETRY`
-/// when it names a file; nothing otherwise.
-fn telemetry(case: &str, variant: &str, out: &Out, rows: &[Row]) {
+/// The telemetry's sink: one JSON line an event, `{"t": ..., FIELDS}`, to
+/// `INVOLVE_LADDERS_TELEMETRY` when it names a file; nothing otherwise.
+fn emit(fields: &str) {
     let Some(p) = std::env::var_os("INVOLVE_LADDERS_TELEMETRY") else {
         return;
     };
     let t = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64());
+    let line = format!("{{\"t\": {t}, {fields}}}\n");
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(p)
+    {
+        let _ = f.write_all(line.as_bytes());
+    }
+}
+
+/// A run's telemetry line: the case, the variant, the run's wall time, its
+/// steps, halvings and Newton iterations, and its rows' errors.
+fn telemetry(case: &str, variant: &str, out: &Out, rows: &[Row]) {
     let mut errs = String::new();
     for (i, r) in rows.iter().enumerate() {
         let _ = write!(
@@ -403,19 +441,12 @@ fn telemetry(case: &str, variant: &str, out: &Out, rows: &[Row]) {
             r.tol
         );
     }
-    let line = format!(
-        "{{\"t\": {t}, \"name\": \"ladders.run\", \"kind\": \"case\", \"value\": {{\"case\": \"{case}\", \
+    emit(&format!(
+        "\"name\": \"ladders.run\", \"kind\": \"case\", \"value\": {{\"case\": \"{case}\", \
          \"variant\": \"{variant}\", \"wall\": {}, \"steps\": {}, \"halvings\": {}, \"newton\": {}, \
-         \"rows\": [{errs}]}}}}\n",
+         \"rows\": [{errs}]}}",
         out.run.wall, out.run.steps, out.run.halvings, out.run.newton
-    );
-    if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(p)
-    {
-        let _ = f.write_all(line.as_bytes());
-    }
+    ));
 }
 
 // -- the tiers -------------------------------------------------------------------------------------------
@@ -1197,6 +1228,1005 @@ impl Case for Rigid {
     }
 }
 
+// -- the energy tier -------------------------------------------------------------------------------------
+
+/// The share of the balance at h that its second-order term may take (the
+/// module's doc, "The energy bound"): with |D h / C| at most [`ORDER_BAND`],
+/// |D h^2 / 2| is at most `ORDER_BAND` / (2 (1 - `ORDER_BAND`)) |B(h)|, 0.125.
+const RHO: f64 = ORDER_BAND / (2.0 * (1.0 - ORDER_BAND));
+
+/// What one step's rounding can move an account by, in epsilons of the run's
+/// energy scale: each step adds a few terms of up to that scale to each of
+/// the eight accounts and the balance is their sum and difference.  The
+/// record's identity is held to half of it at a frame (one evaluation of
+/// the balance's expression), the start to a quarter (one sum).
+const FLOOR_ULPS: f64 = 16.0;
+
+/// The runs where a stop catches a moving body, each with where: the one
+/// jump the balance may make (`docs/model.md`, "The energy balance").  The
+/// walk finds every engagement of a stop that was open (its gap above
+/// `solver.gap_hold` the frame before, its force zero there and not after)
+/// and fails a run with one that is not named here, and a run named here
+/// with none.
+const CATCHES: &[(&str, &str)] = &[
+    ("T1/stop", "the block falls onto its stop"),
+    ("T1/step_stop_x0.5", "T1/stop at half its step"),
+    ("T1/step_stop_x2", "T1/stop at twice its step"),
+    ("docs/4-lever", "the lever's tip lands on the frame's pad"),
+    ("docs/9-counterweight", "the car lands on its buffer"),
+    ("L5/cycle", "mk2's carriage on its end stops"),
+    ("L5/cycle_down", "mk2's carriage on its end stops"),
+    ("L5/cycle_h0.5ms", "mk2's carriage on its end stops"),
+    ("L5/cycle_horizontal", "mk2's carriage on its end stops"),
+    ("L5/cycles3", "mk2's carriage on its end stops"),
+    ("L5/cycles3_h0.5ms", "mk2's carriage on its end stops"),
+    ("L5/push", "mk2's carriage on its end stops"),
+    ("L5/push_lock_shim", "mk2's carriage on its end stops"),
+    ("L5/push_mu0", "mk2's carriage on its end stops"),
+    ("L5/stroke", "mk2's carriage on its end stops"),
+    ("L5/stroke_lock_shim", "mk2's carriage on its end stops"),
+    ("L5/sweep_mu0.05", "mk2's carriage on its end stops"),
+    ("L5/sweep_mu0.06", "mk2's carriage on its end stops"),
+    ("L5/sweep_mu0.11", "mk2's carriage on its end stops"),
+    ("L5/sweep_mu0.12", "mk2's carriage on its end stops"),
+    ("L5/sweep_mu0.13", "mk2's carriage on its end stops"),
+    ("L5/sweep_mu0.14", "mk2's carriage on its end stops"),
+    ("L5/sweep_mu0.15", "mk2's carriage on its end stops"),
+];
+
+/// Runs whose balance leaves the bound: findings (the solver's or the
+/// booking's), each with its reason.  The walk reports them and leaves them
+/// out of its verdict; `energy_findings_hold`, `#[ignore]`d, holds them to the
+/// bound and fails until each is answered.  Never a larger [`RHO`].
+const ENERGY_FINDINGS: &[(&str, &str)] = &[
+    ("T1/drum_p0mm", CORNERS),
+    ("T1/drum_p1.2mm", CORNERS),
+    ("T1/step_drum_x0.5", CORNERS),
+    ("T1/tackle_mu0", CORNERS),
+    ("T1/tackle_mu0.2", CORNERS),
+    ("T1/step_tackle_x0.5", CORNERS),
+    ("T1/work", CORNERS),
+    ("T1/step_work_x0.5", CORNERS),
+    ("T2/r4_stroke", CORNERS),
+    ("L5/stroke", CORNERS),
+    ("L5/stroke_lock_shim", CORNERS),
+    ("docs/6-arm", CORNERS),
+    ("docs/7-design-check", CORNERS),
+    ("L5/cycle", COARSE),
+    ("L5/cycle_down", COARSE),
+    ("L5/cycle_h0.5ms", COARSE),
+    ("L5/cycle_horizontal", COARSE),
+    ("L5/cycles3", COARSE),
+    ("L5/cycles3_h0.5ms", COARSE),
+    ("L5/push", COARSE),
+    ("L5/push_lock_shim", COARSE),
+    ("L5/push_mu0", COARSE),
+    ("L5/sweep_mu0.05", COARSE),
+    ("L5/sweep_mu0.06", COARSE),
+    ("L5/sweep_mu0.07", COARSE),
+    ("L5/sweep_mu0.08", COARSE),
+    ("L5/sweep_mu0.09", COARSE),
+    ("L5/sweep_mu0.1", COARSE),
+    ("L5/sweep_mu0.11", COARSE),
+    ("L5/sweep_mu0.12", COARSE),
+    ("L5/sweep_mu0.13", COARSE),
+    ("L5/sweep_mu0.14", COARSE),
+    ("L5/sweep_mu0.15", COARSE),
+];
+
+/// A finding's reason: the scene's given motion (an `angle` table sampled at
+/// the scene's step, or a `velocity` drive starting at its speed) has
+/// corners, and once the step is below their spacing each corner is a jump
+/// in a given velocity, which takes energy whatever the step, as a stop's
+/// catch does (C.4b: `T1/tackle_mu0`'s balance tends to 3.46e-5 J as the step
+/// goes to zero with its 1e-4 s table, and halves exactly at every step
+/// with the same motion tabled every 6.25e-6 s, a cubic spline through it;
+/// docs/7-design-check's step-free part, 5.008e-4 J, is the hand's 1/2 m
+/// v^2 at the velocity drive's start, 5.0e-4 J).
+const CORNERS: &str = "a given motion with corners (an angle table at the scene's step, a velocity drive starting at speed): \
+     each corner the halved step resolves is a jump in a given velocity, energy taken whatever the step";
+
+/// A finding's reason: mk2's motor runs at their scene's step (1 ms, and
+/// 0.5 ms for the `_h0.5ms` pair) take the motor's duty ramp, 0.020 s to
+/// 0.021 s, in one or two steps, so the step's damping is not yet first
+/// order there: on L5/cycle the balance at 0.1 s is 7.27e-4, 4.82e-4 and
+/// 2.57e-4 J at 1, 0.5 and 0.25 ms, a step-free estimate of 2.4e-4 J from
+/// the first pair and 3.3e-5 J from the second (C.4b).
+const COARSE: &str = "mk2's scene step takes the motor's 1 ms duty ramp in one or two steps: \
+     the step's damping is first order only from half that step";
+
+/// One run of the energy walk: its name (`set/run`, a docs example, a ladder
+/// case; `@h/2` for the step halved), read back, and its summary.md.
+struct Walked {
+    name: String,
+    run: Run,
+    summary: String,
+}
+
+/// The energy record's column `key` (`meta.energy` names them).
+fn ecol(run: &Run, key: &str) -> Vec<f64> {
+    run.a("energy").col(run.idx("energy", key))
+}
+
+/// Each segment's cable's `EA` (N), in `meta.segments`' order (`cable:k`).
+fn segment_ea(run: &Run) -> Vec<f64> {
+    let cables = arr(path(&run.scene, &["tendons", "cables"]));
+    run.names("segments")
+        .iter()
+        .map(|s| {
+            let cable = s.rsplit_once(':').map_or(s.as_str(), |(c, _)| c);
+            let c = cables
+                .iter()
+                .find(|c| st(c, "name") == cable)
+                .unwrap_or_else(|| panic!("segment {s}: no cable {cable}"));
+            num(path(c, &["EA"]))
+        })
+        .collect()
+}
+
+/// The run's energy scale S and floor F at each frame (the module's doc):
+/// S the largest of |in|, start, kinetic + elastic and the dissipated sum
+/// so far; F = `newton_tol` P + `FLOOR_ULPS` eps n S, P the travel so far
+/// (|dq| over the dofs, |d slide| over the inner nodes, |d length| over the
+/// segments, frame to frame) and n the steps so far.
+fn scale_and_floor(run: &Run) -> (Vec<f64>, Vec<f64>) {
+    let n = run.t.len();
+    let tol = newton_tol_of(&run.scene);
+    // the elastic energy's own rounding: e = L / L0 - 1 carries eps L / L0 of
+    // L's and L0's rounding, so EA L0 e^2 / 2 carries EA |e| eps L, which a
+    // small strain makes far larger than eps times the energy (C.4b, found on
+    // T2/r4_broken: a balance of 1e-16 J at a strain energy of 5e-5 J)
+    let ea = segment_ea(run);
+    let (len, rest) = (run.a("length"), run.a("rest"));
+    let strain_rounding = |i: usize| -> f64 {
+        (0..ea.len())
+            .map(|j| {
+                let (l, l0) = (len.at(i, j), rest.at(i, j));
+                ea[j] * (l / l0 - 1.0).abs() * l.max(l0)
+            })
+            .sum::<f64>()
+            * FLOOR_ULPS
+            / 4.0
+            * f64::EPSILON
+    };
+    let at_start = strain_rounding(0);
+    let [inn, kin, el, st, nd, dp, sl] =
+        ["in", "kinetic", "elastic", "start", "node", "damp", "slide"].map(|k| ecol(run, k));
+    let t_end = run.t[n - 1];
+    let (mut s, mut p) = (0.0_f64, 0.0_f64);
+    let (mut out_s, mut out_f) = (Vec::with_capacity(n), Vec::with_capacity(n));
+    for i in 0..n {
+        s = s
+            .max(inn[i].abs())
+            .max(st[i])
+            .max(kin[i] + el[i])
+            .max(nd[i] + dp[i] + sl[i]);
+        if i > 0 {
+            for name in ["q", "slide", "length"] {
+                if let Some(m) = run.arrays.get(name) {
+                    for j in 0..m.cols {
+                        p += (m.at(i, j) - m.at(i - 1, j)).abs();
+                    }
+                }
+            }
+        }
+        let steps = if t_end > 0.0 {
+            run.steps as f64 * run.t[i] / t_end
+        } else {
+            0.0
+        };
+        out_s.push(s);
+        out_f.push(tol * p + FLOOR_ULPS * f64::EPSILON * steps * s + strain_rounding(i) + at_start);
+    }
+    (out_s, out_f)
+}
+
+/// The stops' catches: at each frame the sum so far of what the mechanism
+/// had to lose at each engagement of an open stop ((kinetic + elastic) the
+/// frame before plus the work that came in over the frame), and the
+/// engagements' times.
+fn catches(run: &Run) -> (Vec<f64>, Vec<f64>) {
+    let n = run.t.len();
+    let mut k = vec![0.0; n];
+    let mut times = Vec::new();
+    let (Some(f), Some(g)) = (run.arrays.get("stop_force"), run.arrays.get("stop_gap")) else {
+        return (k, times);
+    };
+    let hold = limit("gap_hold");
+    let [inn, kin, el] = ["in", "kinetic", "elastic"].map(|c| ecol(run, c));
+    let mut acc = 0.0;
+    for i in 1..n {
+        for j in 0..f.cols {
+            let (before, now) = (f.at(i - 1, j).abs(), f.at(i, j).abs());
+            if before <= 0.0 && now > 0.0 && g.at(i - 1, j) > hold {
+                acc += kin[i - 1] + el[i - 1] + inn[i] - inn[i - 1];
+                times.push(run.t[i]);
+            }
+        }
+        k[i] = acc;
+    }
+    (k, times)
+}
+
+/// `x <= bound`, false for a NaN: what a share or a sign must meet.
+fn within(x: f64, bound: f64) -> bool {
+    x <= bound
+}
+
+/// What one run's record says of itself: the identity's and the start's
+/// worst share of their rounding, the least node, damp and slide, and
+/// summary.md's energy line against the last frame (the entries that
+/// differ).
+struct Record {
+    identity: f64,
+    start: f64,
+    least: [f64; 3],
+    /// How far slide went below minus the run's floor at its worst (zero
+    /// when it never did): a joint's friction work is held at or above
+    /// zero to the floor, since its sum rounds as every account does (T1/work
+    /// books -5.5e-27 J).
+    slide_past_floor: f64,
+    summary: Vec<String>,
+}
+
+fn record(w: &Walked) -> Record {
+    let run = &w.run;
+    let [inn, nd, dp, sl, kin, el, st, bal] = [
+        "in", "node", "damp", "slide", "kinetic", "elastic", "start", "balance",
+    ]
+    .map(|k| ecol(run, k));
+    let share = |dev: f64, unit: f64| {
+        if dev == 0.0 {
+            0.0
+        } else if unit > 0.0 {
+            dev / unit
+        } else {
+            f64::INFINITY
+        }
+    };
+    let mut identity = 0.0_f64;
+    let mut start = share(
+        (st[0] - (kin[0] + el[0])).abs(),
+        FLOOR_ULPS / 4.0 * f64::EPSILON * st[0].abs(),
+    );
+    for i in 0..run.t.len() {
+        let diss = nd[i] + dp[i] + sl[i];
+        let dev = (bal[i] - (inn[i] - (kin[i] + el[i] - st[i]) - diss)).abs();
+        let m = inn[i]
+            .abs()
+            .max(kin[i] + el[i])
+            .max(st[i].abs())
+            .max(diss.abs())
+            .max(bal[i].abs());
+        identity = identity.max(share(dev, FLOOR_ULPS / 2.0 * f64::EPSILON * m));
+        // the start is one number for the run
+        start = start.max(share((st[i] - st[0]).abs(), f64::MIN_POSITIVE));
+    }
+    let least = [&nd, &dp, &sl].map(|c| c.iter().copied().fold(f64::INFINITY, f64::min));
+    let (_, floor) = scale_and_floor(run);
+    let slide_past_floor = sl
+        .iter()
+        .zip(&floor)
+        .map(|(x, f)| (-x - f).max(0.0))
+        .fold(0.0, f64::max);
+    let names = run.names("energy");
+    let final_row = run.a("energy").last();
+    let want: Vec<String> = names
+        .iter()
+        .zip(final_row)
+        .map(|(k, v)| format!("{k} {}", involve_scene::json::py_format_g(*v, 6)))
+        .collect();
+    let got: Vec<String> = w
+        .summary
+        .lines()
+        .find_map(|l| l.strip_prefix("- energy (J): "))
+        .map(|l| l.split(", ").map(str::to_string).collect())
+        .unwrap_or_default();
+    let mut summary: Vec<String> = want
+        .iter()
+        .zip(&got)
+        .filter(|(a, b)| a != b)
+        .map(|(a, b)| format!("{b} for {a}"))
+        .collect();
+    if want.len() != got.len() {
+        summary.push(format!(
+            "{} entries for the record's {}",
+            got.len(),
+            want.len()
+        ));
+    }
+    Record {
+        identity,
+        start,
+        least,
+        slide_past_floor,
+        summary,
+    }
+}
+
+/// The bound on a pair of runs, at h and h / 2 (the module's doc): its
+/// worst share over the frames both have and where, the balance at h and
+/// the step-free part R at the end, the energy scale there, and the stops'
+/// engagements in each run.
+struct Bound {
+    worst: f64,
+    at: f64,
+    frames: (usize, usize),
+    b_end: f64,
+    r_end: f64,
+    scale_end: f64,
+    catches: (Vec<f64>, Vec<f64>),
+}
+
+fn bound(a: &Run, b: &Run, named: bool) -> Bound {
+    let n = a.t.len().min(b.t.len());
+    for i in 0..n {
+        assert!(
+            (a.t[i] - b.t[i]).abs() <= 1e-9 * a.t[i].abs().max(1.0),
+            "the runs at h and h / 2 have frames at the same times ({} against {})",
+            a.t[i],
+            b.t[i]
+        );
+    }
+    let (sa, fa) = scale_and_floor(a);
+    let (_, fb) = scale_and_floor(b);
+    let (ka, ta) = catches(a);
+    let (kb, tb) = catches(b);
+    let (ba, bb) = (ecol(a, "balance"), ecol(b, "balance"));
+    let (mut worst, mut at) = (0.0_f64, 0.0);
+    for i in 0..n {
+        let r = 2.0 * bb[i] - ba[i];
+        let rhs =
+            RHO * ba[i].abs() + fa[i] + 2.0 * fb[i] + if named { ka[i] + 2.0 * kb[i] } else { 0.0 };
+        let share = if r == 0.0 {
+            0.0
+        } else if rhs > 0.0 {
+            r.abs() / rhs
+        } else {
+            f64::INFINITY
+        };
+        if share > worst || share.is_nan() {
+            worst = share;
+            at = a.t[i];
+        }
+    }
+    Bound {
+        worst,
+        at,
+        frames: (a.t.len(), b.t.len()),
+        b_end: ba[n - 1],
+        r_end: 2.0 * bb[n - 1] - ba[n - 1],
+        scale_end: sa[n - 1],
+        catches: (ta, tb),
+    }
+}
+
+/// One pair's verdict: its bound, both records, and what fails.
+struct Walk {
+    name: String,
+    bound: Bound,
+    records: [Record; 2],
+}
+
+impl Walk {
+    fn of(a: &Walked, b: &Walked) -> Walk {
+        let named = CATCHES.iter().any(|(n, _)| *n == a.name);
+        Walk {
+            name: a.name.clone(),
+            bound: bound(&a.run, &b.run, named),
+            records: [record(a), record(b)],
+        }
+    }
+
+    /// What is wrong with it, empty when it holds.  A run named in
+    /// [`ENERGY_FINDINGS`] is held to its records and catches but not to the
+    /// bound, unless `strict`.
+    fn faults(&self, strict: bool) -> Vec<String> {
+        let mut out = Vec::new();
+        let b = &self.bound;
+        let finding = ENERGY_FINDINGS.iter().any(|(n, _)| *n == self.name);
+        if !within(b.worst, 1.0) && (strict || !finding) {
+            out.push(format!(
+                "the balance's step-free part at {:.3} of its bound at t = {} s",
+                b.worst, b.at
+            ));
+        }
+        let caught = !b.catches.0.is_empty() || !b.catches.1.is_empty();
+        let named = CATCHES.iter().any(|(n, _)| *n == self.name);
+        if caught && !named {
+            out.push(format!(
+                "a stop catches a moving body at {:?} s and the run is not named in CATCHES",
+                b.catches.0
+            ));
+        }
+        if named && !caught {
+            out.push("named in CATCHES, and no stop catches anything".into());
+        }
+        for (r, at) in self.records.iter().zip(["h", "h/2"]) {
+            if !within(r.identity, 1.0) {
+                out.push(format!(
+                    "at {at}: the record's identity off by {:.3} of its rounding",
+                    r.identity
+                ));
+            }
+            if !within(r.start, 1.0) {
+                out.push(format!(
+                    "at {at}: start off by {:.3} of its rounding",
+                    r.start
+                ));
+            }
+            for (k, v) in ["node", "damp"].iter().zip(r.least) {
+                if !within(0.0, v) {
+                    out.push(format!("at {at}: {k} reaches {v:e} J"));
+                }
+            }
+            if !within(r.slide_past_floor, 0.0) {
+                out.push(format!(
+                    "at {at}: slide reaches {:e} J, {:e} J past its floor",
+                    r.least[2], r.slide_past_floor
+                ));
+            }
+            if !r.summary.is_empty() {
+                out.push(format!(
+                    "at {at}: summary.md's energy line: {:?}",
+                    r.summary
+                ));
+            }
+        }
+        out
+    }
+
+    /// Its line in the walk's table.
+    fn line(&self) -> String {
+        let b = &self.bound;
+        let least = |i: usize| self.records[0].least[i].min(self.records[1].least[i]);
+        format!(
+            "{:<34} {:>5} {:>9.3e} {:>8.4} {:>11.4e} {:>11.4e} {:>10.3e} {:>9.2e} {:>9.2e} {:>9.2e} {:>9.2e} {:>3} {}",
+            self.name,
+            b.frames.0,
+            b.worst,
+            b.at,
+            b.b_end,
+            b.r_end,
+            b.scale_end,
+            self.records[0].identity.max(self.records[1].identity),
+            least(0),
+            least(1),
+            least(2),
+            b.catches.0.len(),
+            if !self.faults(true).is_empty() && self.faults(false).is_empty() {
+                "finding"
+            } else if self.faults(false).is_empty() {
+                "yes"
+            } else {
+                "NO"
+            }
+        )
+    }
+}
+
+/// The table's header.
+fn walk_header() -> String {
+    format!(
+        "{:<34} {:>5} {:>9} {:>8} {:>11} {:>11} {:>10} {:>9} {:>9} {:>9} {:>9} {:>3} pass",
+        "run",
+        "frms",
+        "share",
+        "at (s)",
+        "B(h) end",
+        "R end",
+        "scale",
+        "identity",
+        "node min",
+        "damp min",
+        "slide min",
+        "cat"
+    )
+}
+
+/// Makes `to` stand for `from`: a link where the platform has them, else a
+/// copy (the tests run on Linux; this keeps the file building elsewhere).
+fn link(from: &Path, to: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(from, to).unwrap();
+    #[cfg(not(unix))]
+    {
+        if from.is_dir() {
+            std::fs::create_dir_all(to).unwrap();
+            for e in std::fs::read_dir(from).unwrap() {
+                let e = e.unwrap();
+                link(&e.path(), &to.join(e.file_name()));
+            }
+        } else {
+            std::fs::copy(from, to).unwrap();
+        }
+    }
+}
+
+/// The scene in `dir` with `tendons.settings.step` halved, nothing else,
+/// written to `root/<rel>.h2/scene.json` beside links to everything else in
+/// `dir` (its meshes) and, in `root/<rel>`'s parent, to the folders `dir`'s
+/// parent holds that are not scenes' (`../meshes`), so every mesh path reads
+/// as it does from `dir`.
+fn halved(dir: &Path, root: &Path, rel: &str) -> PathBuf {
+    let to = root.join(format!("{rel}.h2"));
+    std::fs::create_dir_all(&to).unwrap();
+    for e in std::fs::read_dir(dir).unwrap() {
+        let e = e.unwrap();
+        if e.file_name() != "scene.json" {
+            link(&e.path(), &to.join(e.file_name()));
+        }
+    }
+    let (Some(up), Some(up_to)) = (dir.parent(), to.parent()) else {
+        panic!("{}: a scene's folder has a parent", dir.display())
+    };
+    for e in std::fs::read_dir(up).unwrap() {
+        let e = e.unwrap();
+        let p = e.path();
+        let there = up_to.join(e.file_name());
+        if p.is_dir() && !p.join("scene.json").exists() && !there.exists() {
+            link(&p, &there);
+        }
+    }
+    let mut sc = read_json(&dir.join("scene.json"));
+    let h = step_of(&sc);
+    *path_mut(&mut sc, &["tendons", "settings", "step"]) = Json::Float(h / 2.0);
+    let p = to.join("scene.json");
+    std::fs::write(&p, dumps(&sc, &DumpOptions::scene())).unwrap();
+    p
+}
+
+/// Runs each named scene folder as written and with its step halved
+/// ([`halved`]), one `involve run ... --jobs` for each set of flags, and
+/// reads every run back, in pairs (the run at h, then at h / 2).
+fn walk_runs(tag: &str, scenes: &[(String, PathBuf, Vec<String>)]) -> Vec<(Walked, Walked)> {
+    let root = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("energy-{tag}"));
+    let mirror = root.join("halved");
+    let mut pairs: Vec<(String, PathBuf, PathBuf, Vec<String>)> = Vec::new();
+    for (k, (name, dir, fl)) in scenes.iter().enumerate() {
+        // the halved scene's folder keeps the scene folder's name, under a
+        // per-scene parent that mirrors the scene's own parent's other folders
+        let rel = format!("{k}/{}", dir.file_name().unwrap().to_string_lossy());
+        let h2 = halved(dir, &mirror, &rel);
+        pairs.push((name.clone(), dir.join("scene.json"), h2, fl.clone()));
+    }
+    let mut groups: BTreeMap<Vec<String>, Vec<usize>> = BTreeMap::new();
+    for (i, p) in pairs.iter().enumerate() {
+        groups.entry(p.3.clone()).or_default().push(i);
+    }
+    let mut outs: Vec<Option<(PathBuf, PathBuf)>> = vec![None; pairs.len()];
+    for (g, (fl, idx)) in groups.iter().enumerate() {
+        let out = root.join(format!("out{g}"));
+        let mut cmd = Command::new(BIN);
+        cmd.arg("run");
+        for &i in idx {
+            cmd.arg(&pairs[i].1).arg(&pairs[i].2);
+        }
+        cmd.arg("--out")
+            .arg(&out)
+            .args(fl)
+            .args(["--jobs", &involve_golden::jobs().to_string()]);
+        let o = cmd.output().expect("the binary runs");
+        assert!(
+            o.status.success(),
+            "{tag}: involve run exit {:?}\n{}\n{}",
+            o.status.code(),
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        );
+        for &i in idx {
+            let folder = |s: &Path| out.join(s.parent().unwrap().file_name().unwrap());
+            outs[i] = Some((folder(&pairs[i].1), folder(&pairs[i].2)));
+        }
+    }
+    let read = |name: String, scene: &Path, dir: &Path| Walked {
+        name,
+        run: read_run(scene, dir, 0.0),
+        summary: std::fs::read_to_string(dir.join("summary.md")).unwrap(),
+    };
+    let walked = pairs
+        .iter()
+        .zip(outs)
+        .map(|((name, s1, s2, _), o)| {
+            let (d1, d2) = o.unwrap();
+            let a = read(name.clone(), s1, &d1);
+            let b = read(format!("{name}@h/2"), s2, &d2);
+            let (ha, hb) = (
+                num(path(&a.run.meta, &["step"])),
+                num(path(&b.run.meta, &["step"])),
+            );
+            assert!(
+                (hb - ha / 2.0).abs() <= 1e-15 * ha,
+                "{name}: the halved run's step is {hb}, not half of {ha}"
+            );
+            (a, b)
+        })
+        .collect();
+    let _ = std::fs::remove_dir_all(&root);
+    walked
+}
+
+/// The walk's table for one group of pairs, printed, with each set's worst
+/// share (a set is the name's part before its first `/`, else the group's
+/// title), and the faults of every pair not in [`ENERGY_FINDINGS`].
+fn walk_report(title: &str, walks: &[Walk], strict: bool) -> Vec<String> {
+    let mut table = format!("the energy walk: {title}\n{}\n", walk_header());
+    let mut sets: BTreeMap<String, (f64, String)> = BTreeMap::new();
+    let mut faults = Vec::new();
+    for w in walks {
+        let _ = writeln!(table, "{}", w.line());
+        let set = w
+            .name
+            .split_once('/')
+            .map_or_else(|| title.to_string(), |(s, _)| s.to_string());
+        let finding = ENERGY_FINDINGS.iter().any(|(n, _)| *n == w.name);
+        let set = if finding {
+            format!("{set} (findings)")
+        } else {
+            set
+        };
+        let e = sets.entry(set).or_insert((0.0, String::new()));
+        if !within(w.bound.worst, e.0) {
+            *e = (w.bound.worst, w.name.clone());
+        }
+        energy_telemetry(w);
+        faults.extend(
+            w.faults(strict)
+                .into_iter()
+                .map(|x| format!("{}: {x}", w.name)),
+        );
+    }
+    for (set, (share, run)) in &sets {
+        let _ = writeln!(table, "{set}: worst share of the bound {share:.3e} ({run})");
+    }
+    for (n, why) in ENERGY_FINDINGS {
+        if walks.iter().any(|w| w.name == *n) {
+            let _ = writeln!(
+                table,
+                "finding, its bound left out of the verdict: {n}: {why}"
+            );
+        }
+    }
+    println!("{table}");
+    faults
+}
+
+/// The telemetry's line for a walked pair (`INVOLVE_LADDERS_TELEMETRY`).
+fn energy_telemetry(w: &Walk) {
+    let b = &w.bound;
+    emit(&format!(
+        "\"name\": \"ladders.energy\", \"kind\": \"walk\", \"value\": {{\"run\": \"{}\", \"share\": {:e}, \
+         \"at\": {}, \"b_end\": {:e}, \"r_end\": {:e}, \"scale\": {:e}, \"catches\": {}}}",
+        w.name,
+        b.worst,
+        b.at,
+        b.b_end,
+        b.r_end,
+        b.scale_end,
+        b.catches.0.len()
+    ));
+}
+
+/// Walks the scene folders `scenes` (name, folder, flags) and holds each
+/// pair to the bound and its records.
+fn walk(title: &str, scenes: &[(String, PathBuf, Vec<String>)], strict: bool) {
+    let t0 = Instant::now();
+    let pairs = walk_runs(title, scenes);
+    let walks: Vec<Walk> = pairs.iter().map(|(a, b)| Walk::of(a, b)).collect();
+    let faults = walk_report(title, &walks, strict);
+    println!(
+        "{} runs at h and h / 2, {:.1} s",
+        walks.len(),
+        t0.elapsed().as_secs_f64()
+    );
+    assert!(faults.is_empty(), "the energy walk ({title}): {faults:#?}");
+}
+
+/// The energy cases: cords whose runs book every dissipation the record
+/// has, walked like every run (at h and h / 2, the bound) and with each
+/// account the case can derive from its state held to it at every frame.
+///
+/// - `damped_catch`: a 0.2 kg weight on a slide inclined 37 degrees from
+///   the vertical, with joint friction (`mu` 0.2: `slide`), released from
+///   rest on a damped cord (`damping` 2 ms: `damp`) laid 20 mm slack from an
+///   anchor over a rough via (`mu` 0.3 between cord and post: `node`).  The
+///   cord comes taut, catches the weight, slides through the via as the
+///   tensions either side part by more than e^(mu theta), and the weight
+///   rings and settles.  The catch is the cord's, not a stop's: the damped
+///   segment comes taut from zero rate (rung S.2), the ringing resolved
+///   (`EA` 2000 N on 0.25 m under 0.2 kg is about 200 rad/s, h w = 0.02 at
+///   the scene's step), so its loss is the cord's damping and the step's.
+/// - `friction_tackle`: the invariance tier's tackle with its block on a
+///   slide tilted 16 degrees from the vertical and `mu` 0.3 (`slide`), the
+///   two sheaves rough (`node`), the cord damped (`damp`).
+///
+/// The rows, at h and at h / 2: the walk's (the bound's worst share, the
+/// record's identity, each dissipation never below zero), then from the
+/// state (both bodies slides; gravity the only applied force; no drum),
+/// each at its worst frame as a share of its rounding:
+///
+/// - in = sum over the slides of m (g . axis) (q - q0): gravity's work,
+///   telescoped, within `FLOOR_ULPS` eps n S (n steps so far, S the scale);
+/// - kinetic = sum of m v^2 / 2 within `FLOOR_ULPS` / 2 eps of itself;
+/// - elastic = the sum over taut segments of `EA` L0 e^2 / 2, e = L / L0 - 1
+///   from `length` and `rest`, within `FLOOR_ULPS` / 2 eps of itself;
+///
+/// and each of node, damp and slide at the end above the run's floor `F_h(T)`
+/// (as the floor's share of it): each books what the arithmetic alone
+/// cannot make.
+struct Books(&'static str);
+
+impl Case for Books {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+    fn tier(&self) -> Tier {
+        Tier::Energy
+    }
+}
+
+/// The accounts derived from a run's state against the record: in, kinetic
+/// and elastic, each its worst share of its rounding over the frames.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's quantities, named as in the doc"
+)]
+fn from_state(run: &Run) -> [f64; 3] {
+    let sc = &run.scene;
+    let bodies = arr(path(sc, &["bodies"]));
+    assert!(
+        bodies.iter().all(|b| matches!(
+            b.get("kind").and_then(Json::as_str),
+            Some("slide" | "fixed")
+        )),
+        "an energy case's derivation is written for slides"
+    );
+    assert!(
+        sc.get("scenario").and_then(|s| s.get("loads")).is_none()
+            && run.arrays.get("wound").is_none_or(|w| w.cols == 0),
+        "an energy case's derivation has gravity the one applied force and no drum"
+    );
+    let dofs = run.names("dofs");
+    let g = gravity(sc);
+    let ms: Vec<(f64, f64)> = dofs
+        .iter()
+        .map(|d| (mass(sc, d), dot(g, axis_of(sc, d))))
+        .collect();
+    let segs = run.names("segments");
+    let ea = segment_ea(run);
+    let [inn, kin, el] = ["in", "kinetic", "elastic"].map(|k| ecol(run, k));
+    let (scale, _) = scale_and_floor(run);
+    let (q, v, len, rest) = (run.a("q"), run.a("v"), run.a("length"), run.a("rest"));
+    let t_end = run.t[run.t.len() - 1];
+    let share = |dev: f64, unit: f64| if dev == 0.0 { 0.0 } else { dev / unit };
+    let mut worst = [0.0_f64; 3];
+    for i in 0..run.t.len() {
+        let work: f64 = ms
+            .iter()
+            .enumerate()
+            .map(|(j, (m, ga))| m * ga * (q.at(i, j) - q.at(0, j)))
+            .sum();
+        let steps = run.steps as f64 * run.t[i] / t_end;
+        worst[0] = worst[0].max(share(
+            (inn[i] - work).abs(),
+            FLOOR_ULPS * f64::EPSILON * steps.max(1.0) * scale[i],
+        ));
+        let k: f64 = ms
+            .iter()
+            .enumerate()
+            .map(|(j, (m, _))| 0.5 * m * v.at(i, j) * v.at(i, j))
+            .sum();
+        worst[1] = worst[1].max(share(
+            (kin[i] - k).abs(),
+            FLOOR_ULPS / 2.0 * f64::EPSILON * k,
+        ));
+        let u: f64 = (0..segs.len())
+            .map(|j| {
+                let (l, l0) = (len.at(i, j), rest.at(i, j));
+                let e = l / l0 - 1.0;
+                if e > 0.0 {
+                    ea[j] * l0 * e * e / 2.0
+                } else {
+                    0.0
+                }
+            })
+            .sum();
+        worst[2] = worst[2].max(share(
+            (el[i] - u).abs(),
+            FLOOR_ULPS / 2.0 * f64::EPSILON * u,
+        ));
+    }
+    worst
+}
+
+/// An energy case: the walk's rows and the state's (the [`Books`] doc).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the two runs, the walk, a column and its value"
+)]
+fn books(case: &dyn Case) -> Vec<Row> {
+    let name = case.name();
+    let mut pairs = walk_runs(name, &[(name.to_string(), folder(name), flags(name))]);
+    let (a, b) = pairs.pop().unwrap();
+    let w = Walk::of(&a, &b);
+    let _ = walk_report(name, std::slice::from_ref(&w), true);
+    let row = |quantity: String, got: f64, tol: f64| Row {
+        case: case.name(),
+        quantity,
+        expected: 0.0,
+        got,
+        tol,
+    };
+    let mut rows = vec![row(
+        "the balance's step-free part, worst share of its bound".into(),
+        w.bound.worst,
+        1.0,
+    )];
+    rows.extend(
+        w.faults(true)
+            .into_iter()
+            .map(|f| row(format!("fault: {f}"), 1.0, 0.0)),
+    );
+    for (x, rec) in [(&a, &w.records[0]), (&b, &w.records[1])] {
+        let at = if x.name.ends_with("@h/2") { "h/2" } else { "h" };
+        rows.push(row(
+            format!("at {at}: the record's identity, worst share of its rounding"),
+            rec.identity,
+            1.0,
+        ));
+        for (k, least) in ["node", "damp"].iter().zip(rec.least) {
+            // at or above zero: the row's value is how far below zero it went
+            rows.push(row(
+                format!("at {at}: {k} below zero at its least (J)"),
+                (-least).max(0.0),
+                0.0,
+            ));
+        }
+        for (k, s) in ["in", "kinetic", "elastic"].iter().zip(from_state(&x.run)) {
+            rows.push(row(
+                format!("at {at}: {k} from the state, worst share of its rounding"),
+                s,
+                1.0,
+            ));
+        }
+        rows.push(row(
+            format!("at {at}: slide past minus its floor at its worst (J)"),
+            rec.slide_past_floor,
+            0.0,
+        ));
+        let (_, floor) = scale_and_floor(&x.run);
+        let f_end = floor[floor.len() - 1];
+        for k in ["node", "damp", "slide"] {
+            let c = ecol(&x.run, k);
+            let v = c[c.len() - 1];
+            rows.push(row(
+                format!("at {at}: {k} books ({v:.4e} J): the floor's share of it"),
+                if v > 0.0 { f_end / v } else { f64::INFINITY },
+                1.0,
+            ));
+        }
+    }
+    rows
+}
+
+/// Every ladder case's folder, walked: at its step and at half of it, the
+/// bound and the records at every frame.
+#[test]
+fn the_energy_balance_holds_on_every_ladder_case() {
+    let scenes: Vec<(String, PathBuf, Vec<String>)> = CASES
+        .iter()
+        .map(|c| (c.name().to_string(), folder(c.name()), flags(c.name())))
+        .collect();
+    walk("ladders", &scenes, false);
+}
+
+/// Every docs example's scene (`docs/examples/<n>-<name>/`), named
+/// `docs/<n>-<name>`.
+fn docs_scenes() -> Vec<(String, PathBuf, Vec<String>)> {
+    let dir = involve_testkit::repo_root().join("docs/examples");
+    let mut scenes: Vec<(String, PathBuf, Vec<String>)> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .map(|n| {
+            (
+                format!("docs/{n}"),
+                dir.join(&n),
+                vec!["--quiet".to_string()],
+            )
+        })
+        .collect();
+    scenes.sort();
+    assert!(!scenes.is_empty(), "docs/examples/ has examples");
+    scenes
+}
+
+/// Every golden run (`tests/golden/`, the digests' list), named `set/run`,
+/// each with its start-check mode.
+fn golden_scenes() -> Vec<(String, PathBuf, Vec<String>)> {
+    let runs = involve_golden::golden_runs(&involve_testkit::manifest_path()).unwrap();
+    let root = involve_golden::golden_dir();
+    let scenes: Vec<(String, PathBuf, Vec<String>)> = runs
+        .iter()
+        .map(|r| {
+            let mut fl = vec!["--quiet".to_string()];
+            if r.no_check {
+                fl.push("--no-check".into());
+            }
+            (r.name.clone(), root.join(&r.name), fl)
+        })
+        .collect();
+    assert!(!scenes.is_empty(), "the golden list has runs");
+    scenes
+}
+
+/// Every docs example, walked (fast tier: nine small scenes, under a
+/// second).
+#[test]
+fn the_energy_balance_holds_on_every_docs_example() {
+    walk("docs examples", &docs_scenes(), false);
+}
+
+/// Every golden run, walked.  The full tier only: the 58 runs and their
+/// halves are 70 s at eight jobs here (C.4b's measurement), mk2's runs at
+/// half their step most of it, which would double the fast tier's time;
+/// the full tier needs no reference set for it (`tests/golden/` is in the
+/// repository).
+#[test]
+fn the_energy_balance_holds_on_every_golden_run() {
+    if !involve_testkit::full_tier() {
+        println!(
+            "SKIPPED: the golden runs' energy walk is the full tier's (`--features reference`)"
+        );
+        return;
+    }
+    walk("golden runs", &golden_scenes(), false);
+}
+
+/// The findings ([`ENERGY_FINDINGS`]), held to the bound: fails until each
+/// is answered (by the solver, the booking, or the owner's ruling on an
+/// accepted contributor), when it leaves the list.
+#[test]
+#[ignore = "the energy tier's findings (C.4b), each with its reason in ENERGY_FINDINGS"]
+fn energy_findings_hold() {
+    let scenes: Vec<(String, PathBuf, Vec<String>)> = docs_scenes()
+        .into_iter()
+        .chain(golden_scenes())
+        .filter(|(n, _, _)| ENERGY_FINDINGS.iter().any(|(f, _)| f == n))
+        .collect();
+    assert_eq!(
+        scenes.len(),
+        ENERGY_FINDINGS.len(),
+        "every finding names a docs example or a golden run"
+    );
+    walk("findings", &scenes, true);
+}
+
+/// A finding of the energy cases' design (C.4b), held until the solver
+/// answers it: `damped_catch` as first written, its cord's `damping` 2 ms
+/// in place of 0.5 ms, does not run at half its step.  At 5e-5 s the step
+/// where the anchor's slack segment comes taut, while cord runs through the
+/// rough via at about 0.53 m/s, halves to 4.7e-8 s and stops: "the step
+/// does not converge" at t = 0.081 s.  It ran at 1e-4 s and failed at 2e-4,
+/// 8e-5, 5e-5, 4e-5 and 2.5e-5; with the via smooth or the slide smooth it
+/// runs at every one of them, and with the damping at 0.5 ms (the case as
+/// committed) too, so it needs all three: a damped cord, friction at the
+/// via and friction at the slide (`out/next/C.4b/dcprobe*.py`).
+#[test]
+#[ignore = "a finding (C.4b): a damped cord (2 ms) caught over a rough via onto a rough slide does not converge at 5e-5 s"]
+fn a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_half_its_step() {
+    let mut sc = read_json(&folder("damped_catch").join("scene.json"));
+    let h = step_of(&sc);
+    *path_mut(&mut sc, &["tendons", "settings", "step"]) = Json::Float(h / 2.0);
+    let Json::Array(cables) = path_mut(&mut sc, &["tendons", "cables"]) else {
+        panic!("cables")
+    };
+    *path_mut(&mut cables[0], &["damping"]) = Json::Float(0.002);
+    let p = write_scene(&sc, "damped-catch-2ms");
+    let out = run(&p, &flags("damped_catch"), "damped-catch-2ms");
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    assert_eq!(out.run.frames, out.run.t.len(), "the run reaches its end");
+}
+
 // -- the harness -----------------------------------------------------------------------------------------
 
 #[test]
@@ -1227,13 +2257,7 @@ fn every_ladder_case_holds() {
                 s.spawn(move || match c.tier() {
                     Tier::Convergence => convergence(*c),
                     Tier::Invariance => invariance(*c),
-                    Tier::Energy => vec![Row {
-                        case: c.name(),
-                        quantity: "the energy tier is C.4b's, not built".into(),
-                        expected: 0.0,
-                        got: f64::NAN,
-                        tol: 0.0,
-                    }],
+                    Tier::Energy => books(*c),
                 })
             })
             .collect();
