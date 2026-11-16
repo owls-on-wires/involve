@@ -101,9 +101,10 @@
 //! (node + damp + slide) within 8 eps of the largest term, `start` constant
 //! and kinetic + elastic at frame 0, node and damp never below zero, slide
 //! not below minus the floor, and summary.md's energy line the last frame's
-//! as it prints it.  A run outside the bound is
-//! a finding, named in [`ENERGY_FINDINGS`] with its reason (its records still
-//! held), and `energy_findings_hold`, `#[ignore]`d, holds it to the bound.
+//! as it prints it.  A frame outside the bound is
+//! a finding, named in [`ENERGY_FINDINGS`] with the run, the frames and its
+//! reason (C.5: the run's other frames and its records still held), and
+//! `energy_findings_hold`, `#[ignore]`d, holds those frames to the bound.
 //!
 //! The invariance tolerance.  A step is accepted with every residual under
 //! `newton_tol` (N), so a solve is exact only to a force of that size.  On
@@ -1388,30 +1389,80 @@ fn pair_of(name: &str) -> (u32, u32) {
     }
 }
 
-/// Runs whose balance leaves the bound: findings (the solver's or the
-/// booking's), each with its reason.  The walk reports them and leaves them
-/// out of its verdict; `energy_findings_hold`, `#[ignore]`d, holds them to the
-/// bound and fails until each is answered.  Never a larger [`RHO`].
-const ENERGY_FINDINGS: &[(&str, &str)] = &[
-    ("L5/cycle", RAMP_END),
-    ("L5/cycle_down", RAMP_END),
-    ("L5/cycle_horizontal", RAMP_END),
-    ("L5/cycles3", RAMP_END),
-    ("L5/push", RAMP_END),
-    ("L5/push_lock_shim", RAMP_END),
-    ("L5/sweep_mu0.05", RAMP_END),
-    ("L5/sweep_mu0.06", RAMP_END),
-    ("L5/sweep_mu0.07", RAMP_END),
-    ("L5/sweep_mu0.08", RAMP_END),
-    ("L5/sweep_mu0.09", RAMP_END),
-    ("L5/sweep_mu0.1", RAMP_END),
-    ("L5/sweep_mu0.11", RAMP_END),
-    ("L5/sweep_mu0.12", RAMP_END),
-    ("L5/sweep_mu0.13", RAMP_END),
-    ("L5/sweep_mu0.14", RAMP_END),
-    ("L5/sweep_mu0.15", RAMP_END),
-    ("L5/push_mu0", PUSH_START),
+/// Frames whose balance leaves the bound: findings (the solver's, the
+/// booking's or the bound's model's), each a run, the frames it leaves out
+/// of the verdict and its reason.  A finding exempts those frames, never
+/// the run (C.5, C.4b's verifier's fault 3): every other frame of the run
+/// is held to the bound, and its records are held at every frame.
+/// `energy_findings_hold`, `#[ignore]`d, holds the named frames too and
+/// fails until each is answered.  Never a larger [`RHO`].
+const ENERGY_FINDINGS: &[(&str, Frames, &str)] = &[
+    ("L5/cycle", Frames::RampEnd, RAMP_END),
+    ("L5/cycle_down", Frames::RampEnd, RAMP_END),
+    ("L5/cycle_horizontal", Frames::RampEnd, RAMP_END),
+    ("L5/cycles3", Frames::RampEnd, RAMP_END),
+    ("L5/push", Frames::RampEnd, RAMP_END),
+    ("L5/push_lock_shim", Frames::RampEnd, RAMP_END),
+    ("L5/sweep_mu0.05", Frames::RampEnd, RAMP_END),
+    ("L5/sweep_mu0.06", Frames::RampEnd, RAMP_END),
+    ("L5/sweep_mu0.07", Frames::RampEnd, RAMP_END),
+    ("L5/sweep_mu0.08", Frames::RampEnd, RAMP_END),
+    ("L5/sweep_mu0.09", Frames::RampEnd, RAMP_END),
+    ("L5/sweep_mu0.1", Frames::RampEnd, RAMP_END),
+    ("L5/sweep_mu0.11", Frames::RampEnd, RAMP_END),
+    ("L5/sweep_mu0.12", Frames::RampEnd, RAMP_END),
+    ("L5/sweep_mu0.13", Frames::RampEnd, RAMP_END),
+    ("L5/sweep_mu0.14", Frames::RampEnd, RAMP_END),
+    ("L5/sweep_mu0.15", Frames::RampEnd, RAMP_END),
+    ("L5/push_mu0", Frames::Windows(PUSH_FRAMES), PUSH_START),
 ];
+
+/// The frames a finding leaves out of the verdict.
+#[derive(Clone, Copy, Debug)]
+enum Frames {
+    /// The frame where the motor's duty ramp ends: the time of the first
+    /// row of its `duty` table off zero, read from the scene (mk2: the duty
+    /// goes from 0 at 0.020 s to 0.47 at 0.021 s).
+    RampEnd,
+    /// The frames from each first time to its second (s), both included:
+    /// measured, the finding's reason says how.
+    Windows(&'static [(f64, f64)]),
+}
+
+/// `L5/push_mu0`'s frames outside the bound at h / 2 and h / 4 (C.5's walk,
+/// `out/next/C.5/catch/findings1.log`): 12 frames, 0.072 s, 0.096 to 0.1 s and
+/// 0.11 to 0.115 s; the run's other frames at most 0.987 of the bound (at 0.095 s).
+const PUSH_FRAMES: &[(f64, f64)] = &[(0.072, 0.072), (0.096, 0.1), (0.11, 0.115)];
+
+impl Frames {
+    /// The windows of frames left out (s, each its first and last frame's
+    /// time), from the scene.
+    fn times(self, scene: &Json) -> Vec<(f64, f64)> {
+        match self {
+            Frames::Windows(w) => w.to_vec(),
+            Frames::RampEnd => {
+                let motors: Vec<&Json> = scene
+                    .get("drives")
+                    .map_or(&[][..], arr)
+                    .iter()
+                    .filter(|d| d.get("type").and_then(Json::as_str) == Some("motor"))
+                    .collect();
+                assert_eq!(motors.len(), 1, "a ramp's end names one motor's duty table");
+                let end = arr(path(motors[0], &["duty"]))
+                    .iter()
+                    .map(common::nums)
+                    .find(|r| r[1] != 0.0)
+                    .expect("the duty leaves zero");
+                vec![(end[0], end[0])]
+            }
+        }
+    }
+}
+
+/// The finding that names the run `name`, if one does.
+fn finding_of(name: &str) -> Option<&'static (&'static str, Frames, &'static str)> {
+    ENERGY_FINDINGS.iter().find(|f| f.0 == name)
+}
 
 /// A finding's reason (C.4c): walked at h / 2 and h / 4 ([`FINE`]), one of
 /// mk2's 1 ms motor runs holds every frame but one, the frame at the duty
@@ -2123,8 +2174,14 @@ fn record(w: &Walked) -> Record {
 struct Bound {
     worst: f64,
     at: f64,
-    /// How many frames are outside the bound (C.4c).
+    /// The worst share over the frames a finding does not exempt, and where
+    /// (C.5): the run's verdict.  The worst itself where no finding names
+    /// the run.
+    judged: f64,
+    judged_at: f64,
+    /// How many frames are outside the bound (C.4c), and their times (C.5).
     outside: usize,
+    outside_at: Vec<f64>,
     frames: (usize, usize),
     b_end: f64,
     r_end: f64,
@@ -2150,8 +2207,14 @@ fn corners_so_far(corners: &[(f64, f64)], times: &[f64]) -> Vec<f64> {
 /// enters as a catch does, once for the run at h and twice for the run at h
 /// / 2 (R's weights): a step that is not on the table's rows meets a corner
 /// in part, in two steps, so R can carry from minus one to two of it.
-fn bound(wa: &Walked, wb: &Walked, named: (bool, bool)) -> Bound {
+fn bound(wa: &Walked, wb: &Walked, named: (bool, bool), exempt: &[(f64, f64)]) -> Bound {
     let (a, b) = (&wa.run, &wb.run);
+    let exempted = |t: f64| {
+        let slack = 1e-9 * t.abs().max(1.0);
+        exempt
+            .iter()
+            .any(|&(from, to)| t >= from - slack && t <= to + slack)
+    };
     let n = a.t.len().min(b.t.len());
     for i in 0..n {
         assert!(
@@ -2169,6 +2232,7 @@ fn bound(wa: &Walked, wb: &Walked, named: (bool, bool)) -> Bound {
     let (ca, cb) = (corners_so_far(&given, &a.t), corners_so_far(&given, &b.t));
     let (ba, bb) = (ecol(a, "balance"), ecol(b, "balance"));
     let (mut worst, mut at, mut outside) = (0.0_f64, 0.0, 0);
+    let (mut judged, mut judged_at, mut outside_at) = (0.0_f64, 0.0, Vec::new());
     for i in 0..n {
         let r = 2.0 * bb[i] - ba[i];
         let rhs = RHO * ba[i].abs()
@@ -2189,12 +2253,20 @@ fn bound(wa: &Walked, wb: &Walked, named: (bool, bool)) -> Bound {
         }
         if !within(share, 1.0) {
             outside += 1;
+            outside_at.push(a.t[i]);
+        }
+        if !exempted(a.t[i]) && (share > judged || share.is_nan()) {
+            judged = share;
+            judged_at = a.t[i];
         }
     }
     Bound {
         worst,
         at,
+        judged,
+        judged_at,
         outside,
+        outside_at,
         frames: (a.t.len(), b.t.len()),
         b_end: ba[n - 1],
         r_end: 2.0 * bb[n - 1] - ba[n - 1],
@@ -2223,22 +2295,36 @@ impl Walk {
         Walk {
             name: a.name.clone(),
             steps: pair_of(&a.name),
-            bound: bound(a, b, named),
+            bound: bound(
+                a,
+                b,
+                named,
+                &finding_of(&a.name).map_or_else(Vec::new, |f| f.1.times(&a.run.scene)),
+            ),
             records: [record(a), record(b)],
         }
     }
 
     /// What is wrong with it, empty when it holds.  A run named in
-    /// [`ENERGY_FINDINGS`] is held to its records and catches but not to the
-    /// bound, unless `strict`.
+    /// [`ENERGY_FINDINGS`] is held to the bound at every frame its finding
+    /// does not name, unless `strict` (then at every frame), and to its
+    /// records and catches throughout.
     fn faults(&self, strict: bool) -> Vec<String> {
         let mut out = Vec::new();
         let b = &self.bound;
-        let finding = ENERGY_FINDINGS.iter().any(|(n, _)| *n == self.name);
-        if !within(b.worst, 1.0) && (strict || !finding) {
+        let (worst, at) = if strict {
+            (b.worst, b.at)
+        } else {
+            (b.judged, b.judged_at)
+        };
+        if !within(worst, 1.0) {
             out.push(format!(
-                "the balance's step-free part at {:.3} of its bound at t = {} s",
-                b.worst, b.at
+                "the balance's step-free part at {worst:.3} of its bound at t = {at} s{}",
+                if strict || finding_of(&self.name).is_none() {
+                    String::new()
+                } else {
+                    " (outside its finding's frames)".to_string()
+                }
             ));
         }
         let caught = !b.catches.0.is_empty() || !b.catches.1.is_empty();
@@ -2511,8 +2597,7 @@ fn walk_report(title: &str, walks: &[Walk], strict: bool) -> Vec<String> {
             .name
             .split_once('/')
             .map_or_else(|| title.to_string(), |(s, _)| s.to_string());
-        let finding = ENERGY_FINDINGS.iter().any(|(n, _)| *n == w.name);
-        let set = if finding {
+        let set = if finding_of(&w.name).is_some() {
             format!("{set} (findings)")
         } else {
             set
@@ -2531,11 +2616,17 @@ fn walk_report(title: &str, walks: &[Walk], strict: bool) -> Vec<String> {
     for (set, (share, run)) in &sets {
         let _ = writeln!(table, "{set}: worst share of the bound {share:.3e} ({run})");
     }
-    for (n, why) in ENERGY_FINDINGS {
-        if walks.iter().any(|w| w.name == *n) {
+    for (n, frames, why) in ENERGY_FINDINGS {
+        if let Some(w) = walks.iter().find(|w| w.name == *n) {
+            let b = &w.bound;
             let _ = writeln!(
                 table,
-                "finding, its bound left out of the verdict: {n}: {why}"
+                "finding, its bound at {frames:?} left out of the verdict: {n}: {why}\n  \
+                 outside the bound at {} frames ({:?} s), the other frames at most {:.3e} (t = {} s)",
+                b.outside,
+                b.outside_at.iter().take(24).collect::<Vec<_>>(),
+                b.judged,
+                b.judged_at
             );
         }
     }
@@ -2850,7 +2941,7 @@ fn energy_findings_hold() {
     let scenes: Vec<(String, PathBuf, Vec<String>)> = docs_scenes()
         .into_iter()
         .chain(golden_scenes())
-        .filter(|(n, _, _)| ENERGY_FINDINGS.iter().any(|(f, _)| f == n))
+        .filter(|(n, _, _)| finding_of(n).is_some())
         .collect();
     assert_eq!(
         scenes.len(),
