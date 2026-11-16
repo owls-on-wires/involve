@@ -10,9 +10,11 @@ against was written by Involve except the frozen fixtures 1.4.0 kept on
 purpose, from which nothing new is ever recorded (the scene, geom and
 check oracles under `reference/oracles/`, and 131 of the 150 frozen viewer
 responses, the Python server's; the other 19 are Involve's). Each
-batch's plan and the record of its decisions were kept in a GOAL.md, in the repository until 2026-11-15 (in history, last at
-2a13c2fe), and in the owner's goal file outside it since; each section
-below is its batch's record.
+batch's plan and the record of its decisions were kept in a GOAL.md,
+in the repository until 2026-11-15 (in history, last at 2a13c2fe), and
+in the owner's goal file outside it since: the record is that file's,
+and each section below carries its substance (what changed and why, the
+numbers, what moved, the known limits).
 
 ## 1.4.0 - the clean-up before the ladders (tag `involve-v1.4.0`, 2026-11-15)
 
@@ -619,6 +621,11 @@ is a defect of this batch's change.
 - **macOS**: the build matrix's `macos-14` label is refused by GitHub
   before the job starts; the owner's v1.2 exclusion of macOS and Windows
   builds stands.
+- **`cargo clippy` in `fuzz/` fails** on `fuzz_targets/npz.rs`
+  (`items_after_statements`: the `static SCENE` inside the target's
+  closure, since rung M.6); the gate's clippy covers the workspace, which
+  excludes `fuzz/`, and the fuzz hour builds it, so nothing ran it there
+  (C.5's verifier found it).
 - **L5's two `lock_shim` check folders** are frozen refusals
   `regen-golden` does not write; a change of the refusal format needs its
   own regeneration.

@@ -6,8 +6,9 @@ in a scene file; one static binary runs it, checks it, and carries its own web
 viewer. This repository is the Rust program. `README.md` is the user's manual,
 the goal file under `agents/` is the authority for the work in progress (`agents/goal-v<release>.md`, named by the release it ends as; `goal-v1.4.0.md` is the clean-up before the ladders, ending as tag `involve-v1.4.0`; `goal-v1.3.1.md` is v1.5's, done 2026-11-15 as tag `involve-v1.3.1`, with its whole record; `agents/` is the owner's git-ignored pipeline folder, and the GOAL files of v1.2 to v1.4 are in history at 2a13c2fe), `STABILITY.md` the
 crash-class register, `CONTRIBUTING.md` the review checklist and how a
-capability is added, `CHANGELOG.md` the release history and each batch's
-record.
+capability is added, `CHANGELOG.md` the release history (each batch's
+substance; the record of its decisions is its goal file's design
+record).
 
 ## Building and testing
 
