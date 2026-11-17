@@ -283,8 +283,8 @@ pub const SPLITS_PER_SEGMENT: usize = 1;
 /// 6.1e-5 of the step (C.2's verifier's fault 1, rung C.2b).  A rule that
 /// halves every second solve was built and measured in C.2b and kept the
 /// cap at 42 at the price of 66 % more solves on the v1.5 sweeps' splits
-/// (`Halving`'s comment).  Most take 4 (rung P.2's
-/// record, the sixty hangs: the bracket closed from both sides).  Until C.2
+/// (`Halving`'s comment).  Most take 4 (measured at rung P.2, 1.3.1,
+/// on the sixty hangs: the bracket closed from both sides).  Until C.2
 /// the bound was 8 and a locate there returned the latest slack-side point
 /// with its bracket wider than `SPLIT_TOL`: 596 of the 3,459 splits of
 /// v1.5's sweeps, up to 0.032 of the step, where a segment held at its rest

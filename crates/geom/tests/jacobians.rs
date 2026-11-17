@@ -37,9 +37,9 @@
 //! derivative outside those two configurations, plus the sum of a helical
 //! wrap's two segments between fixed neighbours (its total length is
 //! stationary, so the sum is exact).  The rest is measured and printed as
-//! "(approximate)", not asserted: it is Python's model, recorded as a
-//! finding in phase R's design record (rung R.2), and no reference
-//! scene reaches it.
+//! "(approximate)", not asserted: it is Python's model (a finding of rung
+//! R.2, 0.2.0, which this paragraph states), and no reference scene
+//! reaches it.
 
 #![allow(
     clippy::unwrap_used,

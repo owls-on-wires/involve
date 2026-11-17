@@ -26,7 +26,8 @@
 //! direction's last bit was SciPy's and mk2's level 5 runs followed the
 //! Python engine step for step: on mk2's steps, which run close to
 //! `NEWTON_MAX`, that bit decided whether a step converged or was halved
-//! (rung R.4's record).  Since v1.4 the binary's own previous output is the
+//! (found at rung R.4, 0.2.0; the 0.2.0 section's R.6 line says the dense
+//! algebra was made the reference's own).  Since v1.4 the binary's own previous output is the
 //! standard, not the Python engine's, and a dependency's version (or a
 //! library's kernel) must never move a golden byte (goal-v1.4.0, rule 5),
 //! so the arithmetic that decides a step is this module's.  nalgebra's SVD

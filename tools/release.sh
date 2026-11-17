@@ -41,7 +41,7 @@
 # What it cannot build here, and CI does (.github/workflows/ci.yml):
 # macOS arm64 (Apple's linker and SDK) and Windows x86-64 (MSVC's linker
 # and static CRT).  Both are type-checked here by `cargo check --target`
-# with rustup's std for them (phase R's record, CHANGELOG.md).
+# with rustup's std for them (rung R.8, 0.2.0).
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # involve/
 repo="$(git -c safe.directory='*' -C "$here" rev-parse --show-toplevel)"

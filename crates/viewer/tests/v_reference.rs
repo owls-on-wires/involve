@@ -16,8 +16,8 @@
 //! `x-involve-faces`, and its Hausdorff distance to the mesh as written
 //! (the `faces=0` response, itself compared to the byte) must be no worse
 //! than the Python result's, measured the same way (`hausdorff`).  The
-//! measured numbers are printed (`--nocapture`) and recorded in
-//! phase R's design record.
+//! measured numbers are printed (`--nocapture`); that print is their
+//! record.
 //!
 //! The reference is git-ignored (233 MB of it here): without it (the fast
 //! tier) the test is skipped.

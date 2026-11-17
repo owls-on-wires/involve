@@ -22,8 +22,8 @@
 # machine's load, which is why they are the regression measure here and
 # CPU time is only reported (1.0.0's plan, "Risks").
 #
-# R.8's two counts (0.2.0's R.8 record, "a load-independent
-# measure of the cuts") were taken as R.8's bench ran the runs: start
+# R.8's two counts (rung R.8, 0.2.0, which counted instructions as a
+# load-independent measure of the cuts) were taken as R.8's bench ran the runs: start
 # checks off (`--no-check`; before V.F the Python-era checks refused
 # both scenes), and mk2's cycle simulated to t = 2.6 s ("mk2's cycle to
 # 2.6 s"), not its whole 4.53 s.  V.6 re-measured both ways on the
@@ -45,7 +45,8 @@
 # not Involve's; the golden digests are unchanged (the arithmetic is the
 # same to the bit).  `measured_v6` keeps V.6's numbers for the comparison.
 #
-# 2026-11-15 (goal-v1.4.0, rung C.2, its record "C.2 built"): the three
+# 2026-11-15 (rung C.2, 1.4.0; CHANGELOG.md's 1.4.0 section, "The budgets
+# re-based", holds these numbers): the three
 # baselines are the test's counts on the binary of d4a8b488, where the
 # Newton step's LU, products and dots became plain Rust (crates/tendon/src/
 # linalg.rs) in place of OpenBLAS's kernels emulated to the bit.  Each fell

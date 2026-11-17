@@ -55,10 +55,10 @@ const HANG: &str = r#"{"involve_scene": 3,
 /// not zero), pushed by gravity and a 0.2 N load; a slack tether.  Seated,
 /// the stop's row and the stuck friction's row fix the same motion: the
 /// Jacobian is singular and the split of the load between the stop's force
-/// and the friction's is undetermined.  Built with scenes/levelT.py's
-/// helpers (rung R.3's scratch out/rust/R.3/seated.py); at rung R.3 the
-/// Python engine and this one agreed on it within phase R's tolerances
-/// (rung R.3, 0.2.0's design record).
+/// and the friction's is undetermined.  Built at rung R.3 (0.2.0) with the
+/// Python engine's level T scene helpers (the probe script was not kept);
+/// there the Python engine and this one agreed on it within phase R's
+/// tolerances.
 const SEATED: &str = r#"{"involve_scene": 3, "friction": [["slider", "rail", 0.3]], "bodies": [{"name": "A", "kind": "fixed", "material": "rail", "position": [0.31, -0.27, 0.9], "mass": null, "axis": null, "guides": [{"kind": "face", "name": "land", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]}, {"name": "B", "kind": "slide", "material": "slider", "position": [0.31, -0.27, 0.902], "mass": 0.05, "axis": [0, 0, 1], "guides": [{"kind": "face", "name": "collar", "point": [0, 0, 0], "normal": [0, 0, -1], "u": [1, 0, 0], "u0": -0.005, "u1": 0.005, "v0": -0.005, "v1": 0.005}]}, {"name": "Top", "kind": "fixed", "material": "default", "position": [0.0, 0.0, 0.0], "mass": null, "axis": null, "guides": []}], "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 0.3, "output_rate": 200.0, "loads": [{"body": "B", "point": [0, 0, 0], "force": [[0.0, 0.5, 0, -0.2], [1.0, 0.5, 0, -0.2]]}], "stops": [{"body_a": "A", "face_a": "land", "body_b": "B", "face_b": "collar"}]}, "solver": {"mode": "tendon"}, "mesh_deflection": 1e-06, "tendons": {"cables": [{"name": "tether", "EA": 2000.0, "diameter": 0.0005, "material": "cord", "nodes": [{"type": "end", "body": "Top", "point": [0.31, -0.27, 1.1]}, {"type": "end", "body": "B", "point": [0, 0, 0.01]}], "slack": 0.01}], "joints": [{"body": "B", "parent": "A"}], "settings": {"step": 0.0001}}}"#;
 
 #[test]

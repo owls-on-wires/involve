@@ -72,8 +72,9 @@
 //!   a run in [`FINE`]), and held at every frame to the energy bound and to
 //!   its own record.
 //!
-//! The energy bound (C.4b; the derivation, written before the measurement,
-//! is the goal file's record, "C.4b built").  Backward Euler takes `D_n` = 1/2
+//! The energy bound (rung C.4b, 1.4.0; the derivation below was written
+//! before the measurement, and the 1.4.0 section of `CHANGELOG.md`,
+//! "Energy", gives the bound it led to).  Backward Euler takes `D_n` = 1/2
 //! dv^T M dv plus the cords' elastic energy's Bregman gap each step, never
 //! negative and in no account, so it shows as `balance`; to first order it
 //! is h times an integral of the motion's 1/2 a^T M a + 1/2 v^T K v, a share
@@ -125,7 +126,9 @@
 //!
 //! These are bounds, loose by design: the transformed runs differ from the
 //! run as written by the rounding of the rotated geometry, and the measured
-//! differences (the record's table) are orders of magnitude inside them.
+//! differences are orders of magnitude inside them (at most 1.7e-14 m and
+//! 7.1e-11 N against bounds of 4.8e-9 m and 1.1e-3 N or more: the 1.4.0
+//! section of `CHANGELOG.md`, "Invariance").
 //!
 //! Prior art.  The runner and the readers are `common/mod.rs`'s, which
 //! `level_t.rs` and `level_5.rs` use (`read_run`: tendon.npz's arrays and
@@ -3084,7 +3087,8 @@ fn energy_findings_hold() {
 /// still held; under [`catches`] it fails.  A true catch cannot be probed
 /// by doubling it: R's weights let a catch show from minus one to two of
 /// its take, so the bound gives three, and a catch that took twice its
-/// bodies' energy still sits inside it (the record, "C.5 built").
+/// bodies' energy still sits inside it (rung C.5, 1.4.0; the 1.4.0 section
+/// of `CHANGELOG.md`, "The catch term bounded").
 #[test]
 #[expect(
     clippy::many_single_char_names,

@@ -750,7 +750,8 @@ fn capstan(mu: f64, theta: f64) -> f64 {
 /// `EA eps` is over zero) all of it, as often given as taken.  P.1 booked it
 /// all as `e_node`, which read -2.7e-6 J on a counterweight caught over a
 /// frictionless sheave where the drag's work was 2.9e-9 J (trial 3's
-/// finding 2; P.2's record).
+/// finding 2; rung P.2, 1.3.1, "A node's energy term" in its `CHANGELOG.md`
+/// section).
 ///
 /// A term negative within the node row's resolution (its residual `tol`
 /// times the slide) has the sign of the solve's roundoff and is left to the
