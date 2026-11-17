@@ -575,10 +575,12 @@ Involve is built in batches, each ending as one release. A batch is a
 ladder of rungs, each with a line saying what passes; a new capability
 starts with cases whose answers are derived by hand before the solver is
 touched, and they fail first. Each rung is checked by someone who did not
-build it, re-running the tests and re-deriving the numbers. A batch's
-record, what changed and why, the numbers, what moved and the known
-limits, is its section of `CHANGELOG.md`; `CONTRIBUTING.md` holds the
-ground rules every change keeps and the review checklist.
+build it, re-running the tests and re-deriving the numbers. Each
+release's section of `CHANGELOG.md` says what changed and why, the
+numbers, what moved and the known limits; its opening says where each
+batch's full design record is (the older batches' are in the
+repository's history). `CONTRIBUTING.md` holds the ground rules every
+change keeps and the review checklist.
 
 ## License
 

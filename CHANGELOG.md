@@ -9,32 +9,40 @@ and to its own earlier output, and every file a test compares bytes
 against was written by Involve except the frozen fixtures 1.4.0 kept on
 purpose, from which nothing new is ever recorded (the scene, geom and
 check oracles under `reference/oracles/`, and 131 of the 150 frozen viewer
-responses, the Python server's; the other 19 are Involve's). A
-batch's record, its design record, is its section below: what changed
-and why, the numbers, what moved, the known limits, and the print of
-every golden move. Where a comment or a page says "the record", "the
-design record" or "V.7's record", it means that section (the Python
-engine, which had no release, has only its plan in history, below). Up to 1.3.1
-each batch's plan was also a GOAL file in the repository (in history,
-the last at 2a13c2fe; the table below names each); since 1.4.0 the plan
-is not part of the repository, and its section here is all there is.
+responses, the Python server's; the other 19 are Involve's).
+
+A batch's design record (what was decided and why, the rulings, the
+numbers, what moved) is in one of two places, and the table below
+names it for each batch:
+
+- **The Python engine and v1 to v1.4 (releases 1.0.0 to 1.3.0)**: the
+  "Design record" section of the batch's GOAL file, in history at the
+  commit the table names; the batch's section here is its summary.
+- **Phase R (0.2.0), the patch 1.3.1 and every batch from 1.4.0 on**:
+  the batch's section here. Their GOAL files in history are plans
+  whose record section is empty (phase R) or holds only the drafting
+  (1.3.1), and from 1.4.0 the plan is not part of the repository.
+
+Where a comment or a page says "the record", "the design record" or
+"V.7's record", it means the place the table gives for that rung's
+batch. A comment that cites a batch of the second kind says in words
+what it cites, or names the line of the section that holds it.
 
 A comment in the code cites the rung that introduced its line (`rung
 V.7, 1.0.0`, `S.2`). The rung's letter names its batch, and a batch's
-version name (v1.3, say) is not always its release (1.2.1); its section
-below is the record, and its plan as it stood is in history:
+version name (v1.3, say) is not always its release (1.2.1):
 
-| Rungs | Batch | Release | Its plan in history |
+| Rungs | Batch | Release | Its design record |
 |---|---|---|---|
-| T.1, T.2, 5.2, ... | the Python engine | - | `git show 21b1c453^:INVOLVE-GOAL.md` |
-| R | phase R, the port to Rust | 0.2.0 | `git show 21b1c453^:RUST-GOAL.md` (the plan; its record is the 0.2.0 section) |
-| V | v1 | 1.0.0 | `git show involve-v1.0.0:GOAL.md` |
-| N | v1.1, the viewer batch | 1.1.0 | `git show involve-v1.1.0:GOAL.md` |
-| M | v1.2, the viewer as a workbench | 1.2.0 | `git show 2a13c2fe:GOAL-v1.2.md` |
-| D | v1.3, the documentation | 1.2.1 | `git show 2a13c2fe:GOAL-v1.3.md` |
-| S | v1.4, the solver's standing faults | 1.3.0 | `git show 2a13c2fe:GOAL-v1.4.md` |
-| P | v1.5, the patch after the solver batch | 1.3.1 | `git show 2a13c2fe:GOAL.md` (as drafted) |
-| C | the clean-up before the ladders (cited as `goal-v1.4.0`) | 1.4.0 | this file's 1.4.0 section only |
+| T.1, T.2, 5.2, ... | the Python engine | - | `git show 21b1c453^:INVOLVE-GOAL.md`, "Design record" |
+| R | phase R, the port to Rust | 0.2.0 | the 0.2.0 section (its plan: `git show 21b1c453^:RUST-GOAL.md`) |
+| V | v1 | 1.0.0 | `git show involve-v1.0.0:GOAL.md`, "Design record" |
+| N | v1.1, the viewer batch | 1.1.0 | `git show involve-v1.1.0:GOAL.md`, "Design record" |
+| M | v1.2, the viewer as a workbench | 1.2.0 | `git show 2a13c2fe:GOAL-v1.2.md`, "Design record" |
+| D | v1.3, the documentation | 1.2.1 | `git show 2a13c2fe:GOAL-v1.3.md`, "Design record" |
+| S | v1.4, the solver's standing faults | 1.3.0 | `git show 2a13c2fe:GOAL-v1.4.md`, "Design record" |
+| P | v1.5, the patch after the solver batch | 1.3.1 | the 1.3.1 section (its plan as drafted: `git show 2a13c2fe:GOAL.md`) |
+| C | the clean-up before the ladders (cited as `goal-v1.4.0`) | 1.4.0 | the 1.4.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
@@ -242,7 +250,11 @@ frozen viewer responses did not move.
   unchanged (0.32), the motor runs' worst frame unchanged.
   `a_catch_counted_twice_leaves_the_bound` holds the difference: a
   step-free loss of C.4b's per-catch size from mk2's second engagement
-  passes C.4b's term (0.194) and fails this one (7.56).
+  passes C.4b's term (0.194) and fails this one (7.56). A true catch
+  cannot be probed by doubling it: the walk's weights (2 B(h/2) - B(h))
+  let a catch show from minus one to two times its take, so the bound
+  allows three, and a catch that took twice its bodies' energy still
+  sits inside it.
 - **Findings exempt frames, not runs** (C.5): `ENERGY_FINDINGS` names
   each run's frames, and every other frame is held to the bound. One
   finding is named at every frame: T1/faults (`Frames::All`), whose stop
