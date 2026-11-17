@@ -1,4 +1,4 @@
-// Serial joints in the viewer (GOAL.md, rung M.4b, the viewer's item):
+// Serial joints in the viewer (rung M.4b, 1.2.0, the viewer's item):
 // a body whose joint is on another body, drawn and read in the app as it
 // runs, each number against the run's own files read here (support.ts's
 // Npz), not through the server.

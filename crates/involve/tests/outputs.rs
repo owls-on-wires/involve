@@ -7,7 +7,7 @@
 //!   events.csv equal to the smoke subset's to the byte, summary.md equal
 //!   but for the lines a run cannot repeat (the scene's path, the wall time,
 //!   the CPU seconds);
-//! - every start-check refusal the set holds (since rung V.F of GOAL.md the
+//! - every start-check refusal the set holds (since rung V.F of 1.0.0 the
 //!   two L5 `lock_shim` runs, `guide_off_mesh`): `involve check --out` and
 //!   `involve run` exit 2 and write the reference's check/events.csv to the
 //!   byte, summary.md equal but for the scene's path;
@@ -397,7 +397,7 @@ fn a_run_repeats_to_the_byte() {
 
 /// Rung R.8: several runs side by side (`involve run a b ... --jobs N`, one
 /// run per thread) write the very bytes each writes alone - the
-/// "parallel == serial bit for bit" RUST-GOAL.md's ground rule 5 asks of
+/// "parallel == serial bit for bit" phase R's ground rule 5 asks of
 /// parallelism across runs.  Six T.1 scenes on three threads, so threads
 /// are shared and runs finish out of order.
 #[test]

@@ -77,7 +77,7 @@ const FLAG_WORDS: Record<string, [string, string]> = {
   step_failed: ["the step after it failed", "its span passed through zero"],
 };
 
-/** What an event is, where its kind reads as a sentence (rung S.1, GOAL.md
+/** What an event is, where its kind reads as a sentence (rung S.1, 1.3.0's
  *  item 3): a `route_run_out` names its cord (`where`'s first part), its
  *  segment and the node it ran out at, "cord slips's segment 1 ran out at
  *  node 1", and its other values follow.  Null for every other kind, or
@@ -106,7 +106,7 @@ function valueWords(values: Record<string, number | string | boolean | null>, e?
   return lead !== null ? [lead, ...words] : words;
 }
 
-/** The motor monitors' values and their units (rung S.3, GOAL.md v1.4
+/** The motor monitors' values and their units (rung S.3, 1.3.0's
  *  item 6: `motor_stall`, `motor_current`, crates/monitors' motor.rs).
  *  Their `limit` is a current, not the overload's force, so the units
  *  are the event kind's: amperes, newton metres, radians a second and

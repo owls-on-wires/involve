@@ -1,4 +1,4 @@
-// Rung S.1 of GOAL.md v1.4 (item 3): a segment run out, the route
+// Rung S.1 of 1.3.0 (item 3): a segment run out, the route
 // monitor's `route_run_out`, in words.  The event names its cord in
 // `where` and its segment and node in its values; the viewer says it as
 // a sentence, "cord slips's segment 1 ran out at node 1", before the

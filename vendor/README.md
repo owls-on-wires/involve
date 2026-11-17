@@ -1,7 +1,7 @@
 # Vendored crates
 
 Crates Involve builds from this folder instead of crates.io, each with the
-change it needs and why (GOAL.md ground rule 5: "pure Rust or vendored").
+change it needs and why (1.0.0's ground rule 5: "pure Rust or vendored").
 The root `Cargo.toml` (and `fuzz/Cargo.toml`) point at them with
 `[patch.crates-io]`; the workspace excludes them, so the gate's fmt,
 clippy and tests are Involve's own code's, as for any dependency.
@@ -41,7 +41,7 @@ V.3's three, then rung V.5's bounds):
 
   Both are tested by `crates/viewer/tests/http_body.rs`.
 
-Rung V.5 (GOAL.md: the viewer bounded) adds `Limits`
+Rung V.5 (1.0.0: the viewer bounded) adds `Limits`
 (`Server::http_with`, `Server::from_listener_with`; `Default` keeps
 upstream's behaviour as near as a bound allows: hours, megabytes):
 

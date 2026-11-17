@@ -1,5 +1,5 @@
-// Rung M.6's third fix round, after the stranger's walk 3 (GOAL.md, the
-// record's "M.6, walk 3" and "M.6, fix round 3"): the pure parts of its
+// Rung M.6's third fix round, after the stranger's walk 3 (1.2.0's
+// record, "M.6, walk 3" and "M.6, fix round 3"): the pure parts of its
 // viewer fixes, with the runs and the words the walk saw.
 import { describe, expect, it } from "vitest";
 import type { RunListing } from "./api";

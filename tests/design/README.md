@@ -1,6 +1,6 @@
 # The design check's fixtures
 
-Rung V.7's acceptance (GOAL.md): for each class of the design check a
+Rung V.7's acceptance (1.0.0): for each class of the design check a
 scene that triggers it and the same scene a step on the safe side of the
 threshold - a cord 10 um nearer a block than its radius and 10 um
 further than its radius + the 0.1 mm clearance, a wrap 10 um under and

@@ -1,7 +1,7 @@
-//! Runs that fail well (GOAL.md, rung V.4), against the binary: the
+//! Runs that fail well (rung V.4, 1.0.0), against the binary: the
 //! outputs written whole or not at all under a full disk (the byte-budget
 //! double; a real filled tmpfs, /dev/shm, was run by hand by V.4's
-//! verifier: GOAL.md's V.4 record, corrected), a
+//! verifier: 1.0.0's V.4 record, corrected), a
 //! read-only target, a target that is a file or cannot be made; SIGINT
 //! and SIGTERM at a fixed step (the hidden pause hook holds the run there
 //! until the signal arrives), a second signal in the write, SIGKILL in the

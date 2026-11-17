@@ -12,12 +12,12 @@
 //! - `cable_overload`: a segment's tension over the cord's breaking load
 //!   over its safety factor.
 //! - `joint_past_stop`: a stop's gap below `-STOP_PAST`.
-//! - `route_run_out` (rung S.1, GOAL.md item 3): a segment that ran out,
+//! - `route_run_out` (rung S.1, 1.3.0's item 3): a segment that ran out,
 //!   its span through zero length or the step failing with it within one
 //!   step of zero ([`involve_tendon::RunOut`]).  Found by the solver at the
 //!   step it happens, not at a frame: the run stops there, and the event
 //!   is the run's last ([`RouteMonitor::ran_out`]).
-//! - `motor_stall` and `motor_current` (rung S.3, GOAL.md v1.4 item 6): a
+//! - `motor_stall` and `motor_current` (rung S.3, 1.3.0's item 6): a
 //!   motor stalled for its `stall_window`, its current over its limit
 //!   ([`crate::motor`]), checked at every frame with the rest.
 //! - `route_through_body`: a span's centre line more than
@@ -336,7 +336,7 @@ impl RouteMonitor {
             self.t_route = Some(t);
             self.route_checks += 1;
         }
-        // the motors' stall and current (rung S.3, GOAL.md v1.4 item 6)
+        // the motors' stall and current (rung S.3, 1.3.0's item 6)
         self.motors.check(sol, &mut self.events);
         self.events.len() - new0
     }

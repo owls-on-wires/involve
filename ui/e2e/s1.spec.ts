@@ -1,4 +1,4 @@
-// Rung S.1 of GOAL.md v1.4 (item 3): a segment run out.  The capstan of
+// Rung S.1 of 1.3.0 (item 3): a segment run out.  The capstan of
 // docs/building-scenes.md's third step with its slipping tail's slide
 // moved under the post (x 0.205) and run for 8 s runs its tail into the
 // post: the run stops at t = 0.4579 s with one event, route_run_out on

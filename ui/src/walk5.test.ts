@@ -1,4 +1,4 @@
-// The closing walk-through's round 5 (GOAL.md, rung N.7): the pure parts
+// The closing walk-through's round 5 (rung N.7, 1.1.0): the pure parts
 // of its fixes.  Must-fix: a flag and an angle in an event's words (item
 // 1), a marked body's edges kept seen (item 3; item 2, the Bodies panel at
 // 360 px, is CSS and held in walk5.spec.ts).  Of the may-stand items: the

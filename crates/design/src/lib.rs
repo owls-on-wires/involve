@@ -1,9 +1,9 @@
-//! Involve's design check (GOAL.md, rung V.7): a scene judged as a
+//! Involve's design check (rung V.7, 1.0.0): a scene judged as a
 //! design before it runs - fast, without stepping the solver - with
 //! findings that REFUSE or WARN, each naming where, why and, where the rule
 //! can say it, the change that would clear it.
 //!
-//! The classes, their rules, thresholds and reasons are GOAL.md's "V.7
+//! The classes, their rules, thresholds and reasons are 1.0.0's "V.7
 //! scope" entry; each module states its own:
 //!
 //! - [`clearance`]: `cord_clearance`, every straight span of every route
@@ -65,7 +65,7 @@ impl Level {
     }
 }
 
-/// A finding's class (GOAL.md's V.7 scope, one rule set each).
+/// A finding's class (1.0.0's V.7 scope, one rule set each).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Class {
     /// A cord's span too near a part.
@@ -457,7 +457,7 @@ pub fn queries(meshes: &[Option<Mesh>]) -> Vec<Option<MeshQuery>> {
         .collect()
 }
 
-/// The design check of `scene`: every class of GOAL.md's V.7 scope, at
+/// The design check of `scene`: every class of 1.0.0's V.7 scope, at
 /// rest and along the stroke, the scene's `acknowledged` patterns applied.
 ///
 /// # Errors

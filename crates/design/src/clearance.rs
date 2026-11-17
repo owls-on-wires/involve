@@ -1,5 +1,5 @@
 //! `cord_clearance`: every straight span of every route against every
-//! body's mesh, at rest and at each pose of the stroke (GOAL.md's V.7
+//! body's mesh, at rest and at each pose of the stroke (1.0.0's V.7
 //! scope, class 1).
 //!
 //! A span is taken into each body's own frame by the body's pose (`(P -

@@ -4,7 +4,7 @@
 // error), and what "system" means for the theme and for motion; main.ts
 // draws the panel from SETTING_FIELDS and applies the values.
 //
-// The list is GOAL.md's (N.7, owner item 11's default) with the audit's
+// The list is 1.1.0's (N.7, owner item 11's default) with the audit's
 // one addition, the defaults the controls open with (the U-7 ruling:
 // speed, cord width, mesh detail, edges), and nothing else: each is a
 // thing someone would change - a light room, a small or a large screen, a

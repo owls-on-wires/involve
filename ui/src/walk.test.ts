@@ -1,4 +1,4 @@
-// The closing walk-through's round 1 (GOAL.md, rung N.7): the pure parts
+// The closing walk-through's round 1 (rung N.7, 1.1.0): the pure parts
 // of its fixes - the solver's residue read as 0 (item 1), the detail
 // menu's counts (item 2), an event's values in words and a cord's limit
 // (item 3).  The numbers in the tests are the ones the walk-through saw.

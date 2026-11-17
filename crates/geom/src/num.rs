@@ -4,8 +4,8 @@
 //! `round`, `min` / `max`).
 //!
 //! Why the order matters.  When the port was made, every result of the
-//! geometry was compared with Python's at 1e-12 relative (RUST-GOAL.md,
-//! rung R.2), and the trajectories at 1e-6 (R.3 on); the geometry oracle
+//! geometry was compared with Python's at 1e-12 relative (rung
+//! R.2, 0.2.0), and the trajectories at 1e-6 (R.3 on); the geometry oracle
 //! still holds the first as a regression fixture (goal-v1.4.0, item 3).
 //! Any order of a three-term sum is within an ulp or two of any other, so
 //! neither needs this.  But a route's tangent points are a
@@ -17,7 +17,7 @@
 //! to the reference wherever it can be, so what differences remain are the
 //! ones the arithmetic cannot avoid.  Measured on this workspace's NumPy
 //! 2.4.0 with OpenBLAS (`tools/geom_oracle.py`'s inputs; the design record of
-//! RUST-GOAL.md, rung R.2):
+//! rung R.2, 0.2.0):
 //!
 //! - a 1-D `a @ b` (BLAS `ddot`) and `np.linalg.norm(a)` sum in order,
 //!   `(a0 b0 + a1 b1) + a2 b2`: [`dot`], [`norm`];

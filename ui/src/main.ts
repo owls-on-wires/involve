@@ -995,7 +995,7 @@ let debts: Debts = NO_DEBTS;
  *  rule): the debts kept, the model refitted when the rule says (over the
  *  stroke's frames in), and whether the camera is to be framed - which
  *  the caller does, by its own act (home, a standard view, the run's
- *  framing with homeIfUntouched).  The list of places is GOAL.md's M.1
+ *  framing with homeIfUntouched).  The list of places is 1.2.0's M.1
  *  record. */
 function framing(cause: Cause): boolean {
   const d = decide(debts, cause, { meshesIn: S.ready, cameraTouched: viewer.cameraTouched });

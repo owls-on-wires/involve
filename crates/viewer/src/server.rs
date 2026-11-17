@@ -45,7 +45,7 @@ thread_local! {
 }
 
 /// Whether the calling thread is answering a request, where a panic is
-/// caught and answered with a 500 (the panic hook asks, GOAL.md rung V.2).
+/// caught and answered with a 500 (the panic hook asks, rung V.2, 1.0.0).
 #[must_use]
 pub fn in_handler() -> bool {
     // `try_with`: the panic hook calls this, and a hook that panicked
@@ -258,9 +258,9 @@ impl Read for Body {
 }
 
 /// Answers one request.  A panic in the answer is a bug (no input is meant
-/// to reach one: GOAL.md rung V.2), and it is caught here, one of
+/// to reach one: rung V.2, 1.0.0), and it is caught here, one of
 /// Involve's two `catch_unwind`s (the other the GPU probe's, around a
-/// driver; GOAL.md, ruling during V.2): the guide's rule is to let a panic end the
+/// driver; the ruling during rung V.2, 1.0.0): the guide's rule is to let a panic end the
 /// process, and this boundary is the exception it allows, defense in depth
 /// for a long-running server, so one bad request answers 500 (the hook
 /// having printed the report on stderr) and the others go on.  The state

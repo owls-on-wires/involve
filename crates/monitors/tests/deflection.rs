@@ -1,4 +1,4 @@
-//! Rung V.F of GOAL.md: `guides_on_mesh` judges a guide against the mesh
+//! Rung V.F of 1.0.0: `guides_on_mesh` judges a guide against the mesh
 //! its body references, with the deflection derived from that mesh's own
 //! facets and a coverage rule.  Self-contained: each case writes a closed
 //! cylinder tessellated in strips (an STL of float32 vertices, as an
@@ -36,7 +36,7 @@ use involve_scene::Scene;
 const R: f64 = 0.009;
 const H: f64 = 0.02;
 const DECLARED: f64 = 5e-7;
-/// The offset a guide is moved by: GOAL.md's V.F row, 0.1 mm.
+/// The offset a guide is moved by: 1.0.0's V.F row, 0.1 mm.
 const MOVED: f64 = 1e-4;
 
 /// A scratch folder for one case.

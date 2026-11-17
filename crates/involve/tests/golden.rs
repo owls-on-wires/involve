@@ -24,7 +24,7 @@
 //!     --rung <rung> --cause "<why the bytes move>" [--dry-run]
 //! ```
 //!
-//! Reading a move (rung P.3, GOAL.md v1.5 item 6): level 5's stick-slip
+//! Reading a move (rung P.3, 1.3.1's item 6): level 5's stick-slip
 //! sweeps (`L5/sweep_mu*`) are chaotic to their step's rounding: v1.4's
 //! rung S.1 shifted their step ends by 1e-13 s and they moved 0.0136 rad
 //! mid-run against a linear response of 4.6e-3 rad, back within 1.4e-4 rad

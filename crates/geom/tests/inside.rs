@@ -1,4 +1,4 @@
-//! `MeshQuery::inside` from a point outside the mesh's box (GOAL.md, the
+//! `MeshQuery::inside` from a point outside the mesh's box (1.1.0, the
 //! viewer batch: N.1's finding, fixed in N.6).
 //!
 //! The route monitor's inside test casts its parity ray `RAY_DIR` for the

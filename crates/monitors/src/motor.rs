@@ -1,4 +1,4 @@
-//! The motor monitors (rung S.3, GOAL.md v1.4 item 6), as the particle
+//! The motor monitors (rung S.3, 1.3.0's item 6), as the particle
 //! solver's `Monitors._motors` (rung P.5 of the Python engine) defines
 //! them, checked at every output frame with the route monitor's events:
 //!

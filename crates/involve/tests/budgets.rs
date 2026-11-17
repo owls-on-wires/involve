@@ -1,4 +1,4 @@
-//! The performance budgets (GOAL.md, rung V.6; `tests/budgets.toml` holds
+//! The performance budgets (rung V.6, 1.0.0; `tests/budgets.toml` holds
 //! each baseline with its date and commit): valgrind's instruction count of
 //! `involve run` on r4's stroke and mk2's cycle (R.8's counts, +5 % fails),
 //! the release binary's size (+10 % fails), and the time from starting

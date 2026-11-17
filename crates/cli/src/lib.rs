@@ -1,5 +1,5 @@
 //! Involve's command line: `involve run`, `check`, `serve` and `version`
-//! (RUST-GOAL.md, "Boundary": the CLI).
+//! (phase R's plan, 0.2.0, "Boundary": the CLI).
 //!
 //! ```text
 //! involve run scene.json --out DIR [--duration S] [--no-check]   (rungs R.3 - R.6)
@@ -22,7 +22,7 @@
 //!
 //! The arguments are parsed here by hand: four commands and a handful of
 //! flags do not need a parser crate, and every crate the binary links is one
-//! RUST-GOAL.md's table names.
+//! phase R's table names.
 //!
 //! Exit statuses (rung V.2; `involve --help` lists them): the Python
 //! runner's where it has one (the Python engine's `involve/run.py`: 0 ran,
@@ -342,7 +342,7 @@ pub fn install_panic_hook() {
     std::panic::set_hook(Box::new(|info| {
         // the GPU probe's thread: a driver's panic (code Involve does not
         // own) unwinds to the probe's boundary, which reports "none" with
-        // its message; no bug report (GOAL.md, ruling during V.2)
+        // its message; no bug report (the ruling during rung V.2, 1.0.0)
         if gpu::in_probe() {
             return;
         }
@@ -669,7 +669,7 @@ fn scene_path(sc: &involve_scene::Scene) -> String {
 /// not one the tendon mode runs), 74 a file not read or written.
 ///
 /// Several scenes (`involve run a.json b.json ... --out DIR [--jobs N]`,
-/// rung R.8: RUST-GOAL.md's sweeps, "parallelism is across runs") are run
+/// rung R.8: phase R's sweeps, "parallelism is across runs") are run
 /// side by side on a pool of N threads (default: one per core), each run
 /// on one thread from start to end, exactly as it runs alone: nothing is
 /// shared between runs but the read-only command line, so each run's files
@@ -1635,15 +1635,15 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         }
         Ok(None) => {
             // What `involve run` would refuse before its first step, refused
-            // here with run's own words and status (GOAL.md, the viewer
+            // here with run's own words and status (1.1.0, the viewer
             // batch: N.0's finding 2, ruled in N.6).  The case seen: a driven
             // drum with no `inertia`, which the tendon mode takes as zero
             // (not the mesh's, as the particle mode does), so it "moves on
             // its joint with no mass" - check passed it and run refused it
             // (65).  Only a scene the tendon model cannot be built from (its
             // Scene errors, among them since rung S.3 a body's mass from its
-            // mesh and density, which check passed and run refused: GOAL.md
-            // v1.4 item 4): a scene with no `tendons` section is the
+            // mesh and density, which check passed and run refused: 1.3.0's
+            // item 4): a scene with no `tendons` section is the
             // particle mode's, which check has always judged without one.
             if sc.tendons.is_some()
                 && let Err(e @ involve_tendon::Error::Scene(_)) =

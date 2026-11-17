@@ -1,4 +1,4 @@
-//! `involve limits [--json]` (GOAL.md, rung M.4a; work-list item 7, the
+//! `involve limits [--json]` (rung M.4a, 1.2.0; work-list item 7, the
 //! owner's of 2026-11-13): the binary's constants, so that an agent or a
 //! scene builder reads them instead of guessing.  As text, a section a
 //! line each; with `--json`, one document (`docs/limits.md` names every

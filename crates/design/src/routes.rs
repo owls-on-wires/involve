@@ -1,4 +1,4 @@
-//! The route classes of GOAL.md's V.7 scope, node by node at rest and
+//! The route classes of 1.0.0's V.7 scope, node by node at rest and
 //! along the stroke: `bend_radius` (2), `wrap_angle` (3), `via_angle` (4),
 //! `capstan` (5) and `drum_capacity` (6).
 //!
@@ -26,7 +26,7 @@ use crate::{Class, Finding, Findings, Level, deg, mm};
 
 /// An angle near the end of a route's range (rad): 5 deg.  A wrap's arc
 /// under it, or within it of a whole turn, a via's bend within it of pi or
-/// (without turns) under it: GOAL.md's V.7 scope, classes 3 and 4.
+/// (without turns) under it: 1.0.0's V.7 scope, classes 3 and 4.
 pub const ANGLE_NEAR: f64 = 5.0 * PI / 180.0;
 
 /// The capstan's holding ratio past which friction is not known well

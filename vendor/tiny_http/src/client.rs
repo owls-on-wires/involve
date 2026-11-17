@@ -377,7 +377,7 @@ impl Iterator for ClientConnection {
 
             // checking HTTP version
             if *rq.http_version() > (1, 1) {
-                // Involve's patch (GOAL.md rung V.3, vendor/README.md): the
+                // Involve's patch (rung V.3, 1.0.0, vendor/README.md): the
                 // request holds the connection's next writer, so asking the
                 // sink for another waited for it for ever - a request line
                 // naming HTTP/2.0 or HTTP/3.0 hung its connection, unanswered

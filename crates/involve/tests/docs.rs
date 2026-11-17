@@ -8,7 +8,7 @@
 //! - each of `examples/*.iscene` is its smoke scene packed by this binary
 //!   (`involve pack`, byte for byte), runs, and gives the smoke run's
 //!   events;
-//! - (GOAL.md v1.3, rung D.1) `docs/viewer.md` and `docs/protocol.md` are
+//! - (rung D.1 of 1.2.1) `docs/viewer.md` and `docs/protocol.md` are
 //!   `ui/README.md`'s "Using the viewer" and `ui/PROTOCOL.md` copied in,
 //!   `docs/README.md` names every page of the folder, and
 //!   `tools/pack_docs.sh`'s tarball is the folder, file for file;
@@ -62,7 +62,7 @@ fn the_scene_format_reference_is_what_the_code_writes() {
     );
 }
 
-/// Rung P.3 (GOAL.md v1.5 item 7): the angle within which an axis takes y
+/// Rung P.3 (1.3.1's item 7): the angle within which an axis takes y
 /// as its default `ref` is printed from its rule, `REF_FALLBACK_X` (0.9, an
 /// axis's x part), as `acos` of it to one decimal: the scene format's page
 /// says it twice (a guide's angles, a node's `ref`) and the model page once
@@ -248,7 +248,7 @@ fn the_examples_are_the_smoke_scenes_packed_and_run() {
 }
 
 // ---------------------------------------------------------------------------
-// GOAL.md v1.3, rungs D.1 and D.2: the folder `docs/` whole on its own, its
+// rungs D.1 and D.2 of 1.2.1: the folder `docs/` whole on its own, its
 // index, its tarball, and the command line's page.  Each generated page is
 // written by its test with `INVOLVE_WRITE_DOCS=1` (tools/gen_format_docs.sh)
 // and compared byte for byte otherwise, as the scene format's page is.

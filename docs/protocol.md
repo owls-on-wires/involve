@@ -128,7 +128,7 @@ nodes' points at the scene's poses instead (`/api/nodes` says which:
 `exact`). Before N.4 a tendon scene alone was summarised with the
 top-level list, which it leaves empty: no cords, and `/api/runs` counted
 0 for it. This is the one correction to protocol 1's answers the viewer
-batch makes (GOAL.md, ground rule 2): only a tendon scene alone's
+batch makes (1.1.0's ground rule 2): only a tendon scene alone's
 `/api/run` and its `/api/runs` entry changed; a run's cords are its
 trajectory's, and no answer for a run moved (the 150 frozen responses
 of `v_reference`, all runs, hold).
@@ -173,7 +173,7 @@ so it is left for the owner's ruling.
                                                 #   (the scene's ref projected off the axis, or the
                                                 #   solver's perpendicular), the cord's centre radius
                      pitch?, anchor?, z?,       # drum: as the scene writes them
-                     wound?,                    # drum: as written (an angle in rad, GOAL.md's N.0 finding 1)
+                     wound?,                    # drum: as written (an angle in rad, 1.1.0's N.0 finding 1)
                      psi?}]}],                  # drum: the take-off's angle from the anchor at the lay (rad)
   exact }                                       # false: the model refused the scene; psi is null
 ```

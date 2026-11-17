@@ -63,7 +63,7 @@ fn version_without_any_loader_reports_cpu() {
 /// `INVOLVE_TEST_GPU_PANIC`): the probe's boundary reports "none" with the
 /// panic's message and the command succeeds, as R.8 designed it; the panic
 /// hook, which ends any other thread's panic with 70, lets this one unwind
-/// to the probe and prints no bug report (GOAL.md, ruling during V.2).
+/// to the probe and prints no bug report (the ruling during rung V.2, 1.0.0).
 #[cfg(feature = "gpu")]
 #[test]
 fn a_driver_that_panics_is_reported_as_none() {

@@ -1,6 +1,6 @@
-# Clippy's configuration (rung V.2 of GOAL.md: the pedantic group denied
+# Clippy's configuration (rung V.2 of 1.0.0: the pedantic group denied
 # workspace-wide, Cargo.toml's [workspace.lints.clippy]).  Each entry is a
-# decision recorded in GOAL.md's design record, V.2.
+# decision recorded in 1.0.0's design record, V.2.
 
 # Tests report a failure by panicking (the style guide: "tests may use
 # panics for assertions"); unwrap_used, expect_used, panic and

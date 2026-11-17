@@ -1,7 +1,7 @@
 //! Level 5 (the Python ladder's `tests/test_level5.py`: mk2 in the tendon
 //! mode, rungs 5.1 - 5.5, 5.2r and 5.D) as Rust tests over the binary's
 //! outputs: the same forty-two tests, the same tolerances and the same
-//! derivations (rung V.0 of GOAL.md).
+//! derivations (rung V.0 of 1.0.0).
 //!
 //! Each test runs the binary on the frozen L5 scene its Python fixture
 //! built (`reference/L5/<run>/scene.json`, the scene the freeze wrote from
@@ -38,13 +38,13 @@
 //! Every L5 scene runs as `involve run`, its start checks first (they pass
 //! since rung V.F; the Python tests ran `run_tendon`, without them) - but
 //! the two `lock_shim` variants, which keep `--no-check`: the owner's ruling
-//! 3 of 2026-11-11 (GOAL.md) - their `collar_top` guides are moved off the
+//! 3 of 2026-11-11 (1.0.0's record) - their `collar_top` guides are moved off the
 //! meshes by the exporter's shim and the guide check refuses them, as it
 //! should.  CPU budgets are held on the binary's wall time (no less than
 //! its CPU for one serial run; a batch's wall for the side-by-side runs,
 //! as the Python's).
 //!
-//! What it proves and what it cannot (rung P.3, GOAL.md v1.5 item 5): it
+//! What it proves and what it cannot (rung P.3, 1.3.1's item 5): it
 //! holds Involve's mk2 to the figures mk2's design code gives, which are
 //! the figures the Python tests asserted; where the two engines still do
 //! the same thing, it asks what the Python ladder asked.  Involve differs from the
@@ -1146,7 +1146,7 @@ fn test_5_1_string_slack() {
     let e = stroke_end(&x);
     let st_ = path(x.ans(), &["stroke"]);
     let (t0, te) = (num(path(st_, &["t0"])), num(path(st_, &["t_end"])));
-    // the extension's frames after its start (rung S.1, GOAL.md v1.4 rule 5): the frame at t0
+    // the extension's frames after its start (rung S.1, 1.3.0's rule 5): the frame at t0
     // is the strings at their lay, run_hub_tension x STRING_SLACK to 4e-10 N (by the exporter's
     // design), before the stroke has moved; the summed clock put that frame at
     // 0.019999999999999976 s and so outside `t >= t0` by its roundoff, the counted one at

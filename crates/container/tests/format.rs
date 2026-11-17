@@ -1,4 +1,4 @@
-//! The one-file formats (GOAL.md, rung V.1): packing is deterministic,
+//! The one-file formats (rung V.1, 1.0.0): packing is deterministic,
 //! unpacking gives every member's bytes back, a scene read from a container
 //! has its loose meshes, and every refusal the format names is made, naming
 //! the file and the member.  The smoke subset's runs (`tests/smoke/`) are

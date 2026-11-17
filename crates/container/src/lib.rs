@@ -1,4 +1,4 @@
-//! Involve's one-file formats (GOAL.md, rung V.1): a scene in one file
+//! Involve's one-file formats (rung V.1, 1.0.0): a scene in one file
 //! (`.iscene`) and a run in one file (`.isim`), so a design can be mailed,
 //! attached or opened from a file manager without the folder it was built
 //! in.

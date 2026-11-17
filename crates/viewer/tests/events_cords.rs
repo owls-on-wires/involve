@@ -1,4 +1,4 @@
-//! A tendon event's cord in `/api/events` (GOAL.md, rung M.4a): with
+//! A tendon event's cord in `/api/events` (rung M.4a, 1.2.0): with
 //! `cords=1` each event gains `cord`, the tendon cord its `where` names
 //! (events.csv's `cable/body`), or null; without the parameter, or with
 //! `cords=0`, the answer is what it was, byte for byte (the 150 frozen

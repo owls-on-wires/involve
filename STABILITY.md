@@ -3,7 +3,7 @@
 What could make Involve crash, hang or leave a damaged file, class by
 class: what Involve does about it, the tests and fuzz targets that hold it
 to that, and - as plainly - what is **not** covered. Written at rung V.6
-of `GOAL.md`; a rung that adds a bound, a reader or a test updates it.
+of 1.0.0; a rung that adds a bound, a reader or a test updates it.
 
 "Crash" here means any of: a panic (Involve's hook prints that it is a
 bug and exits 70; the viewer answers that request 500 and goes on), an
@@ -20,8 +20,8 @@ server over HTTP). **Tier**: *fast* is plain `cargo test --all` (every
 push in CI), *full* is `--features reference` (the reference set; CI's
 weekly schedule), *fuzz* is `tools/fuzz.sh` (10 minutes a target at V.3,
 2 minutes in CI's schedule), *hand* is a check a rung's builder or
-verifier ran once, recorded in `GOAL.md` with its files under
-`out/v1/<rung>/`, and not repeated by any test.
+verifier ran once, its result recorded in the batch's `CHANGELOG.md`
+section (its files were scratch, not kept), and not repeated by any test.
 
 ## 1. Bad input, per reader
 
@@ -104,14 +104,14 @@ full). The viewer is where threads meet:
 | Slow or silent clients holding workers | time bounds on every socket call; an unread body drained by the connection's thread; one request in flight a connection | `http_limits.rs` (80 connections declaring bodies never sent; a client that never reads) | - |
 | Two servers sharing one cache folder | entries written atomically and verified by digest, so a reader sees a whole entry or none | `serve_bounds.rs` (the kill mid-write; a corrupt entry) | Two live servers writing the same entry at once is not tested; both write a `.part` of the same name, so one rename can carry the other's half-written bytes, which the digest then refuses and recomputes (a wasted decimation, not a wrong mesh). |
 | Shutdown while requests run | stop accepting, answer what was received, bounded grace | `serve_bounds.rs` | - |
-| A panic while answering | the request answers 500, the server goes on (the one recognised `catch_unwind`, GOAL.md's ruling during V.2) | `exit_codes.rs` | - |
+| A panic while answering | the request answers 500, the server goes on (the one recognised `catch_unwind`, the ruling during rung V.2, 1.0.0) | `exit_codes.rs` | - |
 
 ## 6. Platform
 
 | Case | What Involve does | Covered by | Not covered |
 |---|---|---|---|
 | Paths that are not UTF-8 | arguments must be UTF-8 (64, naming the problem); file names inside are read as UTF-8 | `exit_codes.rs` (64, an argument that is not UTF-8) | A scene whose mesh path is not UTF-8 cannot be written in JSON anyway. |
-| Path separators | scenes name meshes with `/` relative to the scene; joined with the platform's rules | `involve/tests/files.rs`, the smoke subset (Linux; on every platform in V.8's CI job) | A scene written on Windows with `\` separators read on Linux is refused as an input that is not valid (65: "its mesh .../m\A.stl does not exist", as any missing mesh is), not translated; with `--no-check` a tendon run never opens its meshes and runs (V.8 checked both by hand, `out/v1/V.8/bs/`). On Windows, the CI job's smoke runs (relative `/` paths, a drive-letter working folder) are the only cover: they ran in C.1's dispatch (CI run 43768305159, r4's two scenes reading their meshes), and `\` in a scene there is untested. |
+| Path separators | scenes name meshes with `/` relative to the scene; joined with the platform's rules | `involve/tests/files.rs`, the smoke subset (Linux; on every platform in V.8's CI job) | A scene written on Windows with `\` separators read on Linux is refused as an input that is not valid (65: "its mesh .../m\A.stl does not exist", as any missing mesh is), not translated; with `--no-check` a tendon run never opens its meshes and runs (V.8 checked both by hand; its files were scratch, not kept). On Windows, the CI job's smoke runs (relative `/` paths, a drive-letter working folder) are the only cover: they ran in C.1's dispatch (CI run 43768305159, r4's two scenes reading their meshes), and `\` in a scene there is untested. |
 | Symbolic links | the viewer resolves a link before a `..` (a link then `..` cannot leave the roots) | `viewer/tests/path_safety.rs`, `viewer/src/paths.rs` | - |
 | Line endings | JSON treats `\r` as whitespace; `events.csv` reads `\r\n`, `\n` and `\r`; ASCII STL splits on any whitespace | `viewer/src/events.rs`; fuzz `scene_json`, `events_csv`, `stl` | Involve writes `\n` everywhere, on every platform (its outputs are compared byte for byte). |
 | Signals on Windows | see interruption | none | **Not run on Windows** (see interruption): open. |

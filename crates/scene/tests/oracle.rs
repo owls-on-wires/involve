@@ -1,5 +1,5 @@
-//! Rung R.1's pass criterion against the Python reference (RUST-GOAL.md,
-//! the port's history): every scene in the workspace of the time loads, and
+//! Rung R.1's pass criterion against the Python reference (phase R,
+//! 0.2.0, the port's history): every scene in the workspace of the time loads, and
 //! written back it is byte-identical to Python's writer; every scene Python
 //! refuses is refused, naming the field Python's refusal names; every
 //! distinct STL loads into the very arrays trimesh gives the engine.

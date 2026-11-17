@@ -1,5 +1,5 @@
-//! The run listing on a scene that opening it would refuse (GOAL.md, rung
-//! M.6, walk 3's finding 2): the stranger's `typo3.json`, whose joint has
+//! The run listing on a scene that opening it would refuse (rung M.6,
+//! 1.2.0, walk 3's finding 2): the stranger's `typo3.json`, whose joint has
 //! a field the format does not have (`muu`), was listed as "a scene alone,
 //! 2 bodies, 1 cable" and refused only once opened.  The listing now reads
 //! a scene alone as opening it reads it, a folder's file and an

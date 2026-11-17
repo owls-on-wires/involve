@@ -1,6 +1,6 @@
 [package]
 name = "involve-container"
-description = "Involve's one-file scene and run formats, .iscene and .isim (Involve, GOAL.md rung V.1)"
+description = "Involve's one-file scene and run formats, .iscene and .isim (Involve, rung V.1, 1.0.0)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

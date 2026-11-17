@@ -16,7 +16,7 @@
 //!   finishes, every file is written and summary.md says `stopped:
 //!   interrupted at t = ...`, exit 1.  A second one ends the process at
 //!   once with [`EXIT_KILLED`]: whatever was being written stays a `.part`.
-//!   The `ctrlc` crate (GOAL.md's V.4 record) does both platforms' work
+//!   The `ctrlc` crate (1.0.0's V.4 record) does both platforms' work
 //!   without `unsafe` here.
 //! - **Progress** ([`Progress`]): one line on stderr, rewritten in place
 //!   four times a second - simulated time, steps, Newton iterations,

@@ -1,7 +1,7 @@
 //! Level T (the Python ladder's `tests/test_levelT.py`, rungs T.1 and T.2)
 //! as Rust tests over the binary's outputs: the same thirty tests, one Rust
 //! test each (a parametrised Python test is one Rust test per parameter),
-//! the same tolerances and the same derivations (rung V.0 of GOAL.md).
+//! the same tolerances and the same derivations (rung V.0 of 1.0.0).
 //!
 //! Each test runs `involve run` on the frozen scene the Python test built
 //! (`reference/T1/<run>/scene.json`, `reference/T2/r4_*`: the scene the
@@ -1031,7 +1031,7 @@ fn t_2_windings() {
     assert!(worst < T2_WINDING_TOL);
     let st = path(ex, &["exporter", "stroke"]);
     let (t0, tt) = (num(path(st, &["t0"])), num(path(st, &["T"])));
-    // the extension's frames after its start (rung S.1, GOAL.md v1.4 rule 5): the frame at t0
+    // the extension's frames after its start (rung S.1, 1.3.0's rule 5): the frame at t0
     // is the strings at their lay, 1 % of the hub's tension by the exporter's design, before the
     // stroke has moved; the summed clock put it a roundoff before t0, outside `t >= t0`, the
     // counted one at t0 exactly (level_5.rs's test_5_1_string_slack, the same)

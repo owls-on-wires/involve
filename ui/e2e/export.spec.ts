@@ -1,4 +1,4 @@
-// Rung M.3 (GOAL.md): playback, comparison and export, and walk 6's item-4
+// Rung M.3 (1.2.0): playback, comparison and export, and walk 6's item-4
 // faults, each held to what it promises in the app as it runs, on runs the
 // suite makes from its fixtures:
 //

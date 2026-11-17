@@ -1,4 +1,4 @@
-//! `docs/model.md`, the model's behaviours (GOAL.md v1.3, rung D.3), held
+//! `docs/model.md`, the model's behaviours (rung D.3 of 1.2.1), held
 //! to the code in the fast tier.  The page is written by hand; what can go
 //! stale on it is held here:
 //!
@@ -825,7 +825,7 @@ fn a_chained_joints_drag_is_taken_and_a_slide_on_it_refused() {
     );
 }
 
-/// docs/model.md's "Friction at a joint" (rung S.3, GOAL.md v1.4 item 5):
+/// docs/model.md's "Friction at a joint" (rung S.3, 1.3.0's item 5):
 /// a slide on the world whose entry names a hinge on the world as the body
 /// it slides on is refused by `involve check` and `involve run` alike (65),
 /// by name: before S.3 the joint took the hinge's material and nothing
@@ -865,7 +865,7 @@ fn a_slide_naming_a_hinge_on_the_world_as_its_parent_is_refused() {
     assert_eq!(r.names("friction"), ["S|Hook"]);
 }
 
-/// docs/model.md's "Drives" and "The events" (rung S.3, GOAL.md v1.4 item
+/// docs/model.md's "Drives" and "The events" (rung S.3, 1.3.0's item
 /// 6): a motor's current line and its two monitors.  A motor on a hinge
 /// whose arm a cord holds to a hook, its duty 0 to 0.1 s and 1 from 0.11
 /// s: it winds the cord taut and stalls against it.  `trajectory.npz`'s
@@ -1119,7 +1119,7 @@ fn a_cords_run_depends_on_the_positions_reach() {
     );
 }
 
-/// docs/model.md's "Cords" (rung S.2 of GOAL.md v1.4, item 1; the opposite
+/// docs/model.md's "Cords" (rung S.2, 1.3.0's item 1; the opposite
 /// of the F1 test it replaces, on the same scenes): a damped cord that
 /// comes taut one segment first over a via catches the weight and runs,
 /// at the default step and at a tenth of it, no step halved, its tension
@@ -1223,7 +1223,7 @@ fn a_damped_cord_coming_taut_one_segment_first_runs() {
     }
 }
 
-/// docs/model.md's "Friction at a node" (rung S.2 of GOAL.md v1.4, item 1):
+/// docs/model.md's "Friction at a node" (rung S.2, 1.3.0's item 1):
 /// a node between two segments both stretched and carrying nothing (a
 /// damped cord relaxing faster than its damping lets it pull) does not
 /// hold; cord runs over it at the node's drag.  A 2 kg car seated on its
@@ -1377,7 +1377,7 @@ fn tail_under_a_via(extra: &str) -> String {
 }
 
 /// docs/model.md's "A segment that runs out" and "The events" (rung S.1 of
-/// GOAL.md v1.4, item 3): a tail drawn up to its via, and a tail driven
+/// 1.3.0's item 3): a tail drawn up to its via, and a tail driven
 /// through it on a slack cord, each stop the run, exit 1, with one
 /// `route_run_out` event naming the cord, the segment and the node, the
 /// words on stderr, the ABORTED note in summary.md, and the frames up to
@@ -1424,7 +1424,7 @@ fn a_segment_run_out_stops_the_run_with_its_event() {
     }
 }
 
-/// docs/model.md's "A segment that runs out" (rung S.2 of GOAL.md v1.4,
+/// docs/model.md's "A segment that runs out" (rung S.2 of 1.3.0,
 /// S.1's verifier's fault 1): a step failing at the smallest step is
 /// attributed by the segment's straight span and its rest length, within
 /// `solver.run_out_steps` steps.  A damped tail drawn onto a wrap's post
@@ -1465,7 +1465,7 @@ fn a_damped_tail_drawn_onto_its_wrap_runs_out_by_its_span() {
     assert!(f("span") < 1e-3 && f("length") > 0.02, "{events}");
 }
 
-/// docs/model.md's "A segment that runs out" (rung S.2 of GOAL.md v1.4,
+/// docs/model.md's "A segment that runs out" (rung S.2 of 1.3.0,
 /// S.1's verifier's fault 2): an end that passes its node beside it, its
 /// span turned against its direction at its longest while shorter than
 /// `solver.run_out_pass` of that length, runs out there.  A tail driven up
@@ -1557,7 +1557,7 @@ fn an_end_passing_its_node_beside_it_runs_out() {
     );
 }
 
-/// docs/model.md's "The step" (rung S.2 of GOAL.md v1.4, S.1's verifier's
+/// docs/model.md's "The step" (rung S.2 of 1.3.0, S.1's verifier's
 /// fault 3): a frame interval's leftover under `solver.step_absorb` of the
 /// step is its last step's.  `docs/examples/9-counterweight` undamped with
 /// its bracket lowered, at a `step` of 3.333333e-5 s (300 steps a frame and
@@ -1619,7 +1619,7 @@ fn a_leftover_under_a_share_of_the_step_is_the_last_steps() {
     }
 }
 
-/// docs/model.md's "The step" (rung S.1 of GOAL.md v1.4, item 2): the
+/// docs/model.md's "The step" (rung S.1, 1.3.0's item 2): the
 /// run's clock is a count of steps.  A weight hung on a cord for 20 s at
 /// the default step and 100 frames a second takes 200000 steps of the step
 /// exactly, none halved, and every frame's time is f / 100 to the bit.

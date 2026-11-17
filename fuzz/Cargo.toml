@@ -7,7 +7,7 @@
 # Its own Cargo.lock is committed, as the workspace's is.
 [package]
 name = "involve-fuzz"
-description = "Fuzz targets for Involve's readers (Involve, GOAL.md rung V.3)"
+description = "Fuzz targets for Involve's readers (Involve, rung V.3, 1.0.0)"
 version = "0.0.0"
 license = "Apache-2.0"
 edition = "2024"

@@ -17,7 +17,7 @@
 //! A mesh over the request's face budget is decimated by quadric edge
 //! collapse ([`crate::decimate`]); the Python server uses VTK's
 //! `vtkQuadricDecimation` there, and the two need not pick the same
-//! collapses (RUST-GOAL.md, R.7: the same budget, a Hausdorff distance no
+//! collapses (rung R.7, 0.2.0: the same budget, a Hausdorff distance no
 //! worse).  The result is cached in memory, and on disk when the server has
 //! a cache folder, keyed on the STL's real path, size, mtime and the budget,
 //! so a re-exported mesh is never served stale.

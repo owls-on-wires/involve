@@ -826,7 +826,7 @@ impl MeshQuery {
     /// the ray `RAY_DIR` cut where it leaves the box, tested in pieces.
     ///
     /// A point outside the mesh's box with no face within reach is outside,
-    /// without a ray (GOAL.md N.1 finding 1, fixed in N.6): the ray is the
+    /// without a ray (1.1.0's N.1 finding 1, fixed in N.6): the ray is the
     /// box's diagonal plus 1 mm long, which reaches past the box only from
     /// a point inside it.  From a point outside, it could end inside the
     /// mesh and count one crossing, odd parity, "inside" - a

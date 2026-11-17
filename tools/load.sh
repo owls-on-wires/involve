@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The viewer's load test (GOAL.md, rung V.5): twenty clients at once, on a
+# The viewer's load test (rung V.5, 1.0.0): twenty clients at once, on a
 # cold cache, against `involve serve` on the reference set's 5.2 motor
 # cycle (tests/golden/L5/cycle and its meshes, copied to a scratch root
 # and run there by the binary: rung C.3 left the reference set its scenes):

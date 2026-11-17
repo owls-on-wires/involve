@@ -1,4 +1,4 @@
-// The audit's features (GOAL.md, rung N.6, part 2; the N.5 record's
+// The audit's features (rung N.6, 1.1.0, part 2; the N.5 record's
 // rulings F-1 to F-5), each held to what it promises, in the app as it
 // runs, on runs the suite makes and on the reference set:
 //

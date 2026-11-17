@@ -1,4 +1,4 @@
-//! The exit statuses (GOAL.md, rung V.2), one test each against the
+//! The exit statuses (rung V.2, 1.0.0), one test each against the
 //! binary, every one asking that the message names what it is about (the
 //! file, the field or the request); the panic hook by the hidden flag that
 //! panics on purpose; the viewer's request boundary by the request that
@@ -306,7 +306,7 @@ fn block(t: &str, key: &str) -> (usize, usize) {
     (a, b)
 }
 
-/// GOAL.md (the viewer batch), N.0's finding 2, ruled in N.6: `involve
+/// 1.1.0 (the viewer batch), N.0's finding 2, ruled in N.6: `involve
 /// check` passed a driven drum with no `inertia` that `involve run` then
 /// refused before its first step ("moves on its joint with no mass"; the
 /// tendon mode takes a left-out inertia as zero).  Check now refuses it
@@ -342,9 +342,9 @@ fn exit_65_check_refuses_what_run_refuses() {
 
 /// A body whose mass would come from its `density` and mesh: `involve run`
 /// refuses it (65) with words that say what to give it, and no history of
-/// the engine (GOAL.md v1.3, D.3's oddity 2, reworded in D.4), and since
+/// the engine (1.2.1, D.3's oddity 2, reworded in D.4), and since
 /// rung S.3 `involve check` refuses it with the same words and status
-/// (GOAL.md v1.4 item 4: check passed it, exit 0).  T1/stop's slide B, its
+/// (1.3.0's item 4: check passed it, exit 0).  T1/stop's slide B, its
 /// mass replaced by a density.  And the other kind: the same body with its
 /// mass and the density both given, which both take (the mass is the
 /// body's; the density is not read), exit 0.  Since rung S.4 (S.3's

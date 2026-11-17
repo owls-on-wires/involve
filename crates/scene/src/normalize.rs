@@ -73,7 +73,7 @@ pub(crate) const BODY: &[Field] = &[
 /// mean what every scene before them meant, and a scene without them
 /// writes the bytes it always did (rung M.4b: a body's `parent`, absent
 /// for the world).  The Python dataclasses have no such field; Involve's
-/// format grows by them alone (GOAL.md, ground rule 1's named exception).
+/// format grows by them alone (1.2.0's ground rule 1, its named exception: M.4's serial joints).
 pub(crate) const WRITTEN_WHEN_SET: &[&str] = &["parent"];
 
 /// `scene.Cable`'s fields (the particle solver's cables).

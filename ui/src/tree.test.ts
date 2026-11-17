@@ -151,7 +151,7 @@ describe("buildTree", () => {
       runs.push(entry(i % 2, p));
     }
     buildTree(["/a", "/b"], runs); // warm the JIT
-    // The bound is wall time on a shared host (GOAL.md, the owner's ruling
+    // The bound is wall time on a shared host (1.2.0's record, the owner's ruling
     // of 2026-11-13 on timing limits): the build is timed as the least of
     // three, against the greater of 50 ms and a few times a reference
     // measured in the same run - the same paths split and sorted, O(n log n)

@@ -1,4 +1,4 @@
-# cargo-deny's policy for Involve's dependencies (GOAL.md, ground rule 5
+# cargo-deny's policy for Involve's dependencies (1.0.0's ground rule 5
 # and rung V.6): `cargo deny check` is clean in CI on every push.
 #
 # - licenses: only the permissive ones the owner allowed (MIT, Apache-2.0,
@@ -33,7 +33,7 @@ ignore = [
     # proc-macro run at compile time by simba (nalgebra's scalar traits),
     # nothing of it is in the binary, and nalgebra 0.34 / simba 0.9 have no
     # release without it.  Revisit when simba drops it (rung V.6's record).
-    { id = "RUSTSEC-2024-0436", reason = "unmaintained, compile-time only (simba's proc-macro), no successor version; GOAL.md V.6" },
+    { id = "RUSTSEC-2024-0436", reason = "unmaintained, compile-time only (simba's proc-macro), no successor version; V.6 of 1.0.0" },
 ]
 
 [licenses]

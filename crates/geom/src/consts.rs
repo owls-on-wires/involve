@@ -1,6 +1,6 @@
 //! The tendon mode's named numerical constants, each with the Python's
 //! name, value and reason (the Python engine's `involve/tendon.py`, "numerical
-//! constants (each with its reason)"; RUST-GOAL.md, ground rule 3: "the
+//! constants (each with its reason)"; phase R's ground rule 3, 0.2.0: "the
 //! same named constants ... in one module").
 //!
 //! They live here, in the lowest crate that reads any of them (the tangent
@@ -22,7 +22,7 @@ pub const STEP: f64 = 1e-4;
 /// projected off an axis near it is short, its direction ill-conditioned.
 /// The rule is this share; the angle it makes with x, `acos` of it, 25.84
 /// degrees ([`ref_fallback_deg`]), is printed from it to one decimal wherever
-/// a page or a message states it (rung P.3, GOAL.md v1.5 item 7: the scene
+/// a page or a message states it (rung P.3, 1.3.1's item 7: the scene
 /// format's page said 26 and the model page 25.8, each typed in).
 pub const REF_FALLBACK_X: f64 = 0.9;
 
@@ -65,7 +65,7 @@ pub const ROUTE_CLEARANCE_RADII: f64 = 1.0;
 /// the nearest face of the mesh within this many cord radii of it; a point
 /// with no face that near is deeper than the check measures, and its depth
 /// is written `inf`.  The literal the route monitor had since rung R.5,
-/// named for `involve limits` (GOAL.md v1.3, rung D.3: `docs/model.md`
+/// named for `involve limits` (rung D.3 of 1.2.1: `docs/model.md`
 /// quotes it); the same value, so no run's bytes move.
 pub const ROUTE_DEPTH_RADII: f64 = 4.0;
 
@@ -86,7 +86,7 @@ pub const STOP_PAST: f64 = 1e-6;
 /// the world at the scene's pose: the faces must face each other, their
 /// normals opposed to within about 2.6 deg (acos(0.999)), or the stop is
 /// refused when the model is built.  The literal the model had since rung
-/// R.3, named for `involve limits` (GOAL.md v1.3, rung D.3); the same
+/// R.3, named for `involve limits` (rung D.3 of 1.2.1); the same
 /// value, so no run's bytes move.
 pub const STOP_OPPOSED: f64 = -0.999;
 
@@ -178,7 +178,7 @@ pub const RUN_OUT_STEPS: f64 = 10.0;
 /// swing round its node farther off, the cord pivoting there.
 ///
 /// Why a share of the span's own longest length, a constant (rung P.2,
-/// GOAL.md v1.5 item 3, its rule written before the measurement: keep the
+/// 1.3.1's item 3, its rule written before the measurement: keep the
 /// definition that fires on no run that ran whole under 0.05 and stops no
 /// run-out later than 0.05 does, the simplest among ties).  Measured on the
 /// 192 run-outs of S.1's and S.2's sweeps and probes, S.3's verifier's
@@ -208,7 +208,7 @@ pub const RUN_OUT_PASS: f64 = 0.05;
 pub const STEP_ABSORB: f64 = 0.01;
 
 /// Relative (a share of the scene's step): the shortest part a step is split
-/// into at a damped segment coming taut (rung P.1, GOAL.md v1.5 item 1;
+/// into at a damped segment coming taut (rung P.1, 1.3.1's item 1;
 /// Involve's own, not the Python's): the halving's floor, `1 / 2^HALVINGS`
 /// (1/256), derived from `HALVINGS`.  A segment whose crossing, as located,
 /// lies nearer the step's start than this is taken as taut from the start,
@@ -254,7 +254,7 @@ const fn halving_floor() -> f64 {
 pub const SPLIT_STRAIN: f64 = 1.0;
 
 /// Splits: the most times one step is split for one segment coming taut
-/// (rung P.1, GOAL.md v1.5 item 1; Involve's own).  A step in which several
+/// (rung P.1, 1.3.1's item 1; Involve's own).  A step in which several
 /// damped segments come taut is split at the earliest, and its remainder
 /// may be split again for another, each segment at most this often, so a
 /// step has at most this many splits for each damped segment of the scene.

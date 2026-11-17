@@ -1,5 +1,5 @@
 // The five shipped examples (examples/*.iscene) in the viewer, each as a
-// scene alone and as its run (GOAL.md, rung N.4): ten openings, each held
+// scene alone and as its run (rung N.4, 1.1.0): ten openings, each held
 // to what it should show.
 //
 // The examples are the smoke tests' scenes, packed: tendon scenes with no

@@ -2,7 +2,7 @@
 //! answers are (`reference/oracles/geom`, frozen by rung V.0; its
 //! `index.orig.json` names the tool, commit, seed and date), reading them, building
 //! the crate's frames and nodes from the scene fields they record, and the
-//! comparison at RUST-GOAL.md's 1e-12 relative.
+//! comparison at phase R's 1e-12 relative.
 
 #![allow(
     dead_code,
@@ -27,7 +27,7 @@ mod scene_common;
 )]
 pub use scene_common::sha256;
 
-/// RUST-GOAL.md, rung R.2: "Rust matches within 1e-12 relative".
+/// rung R.2, 0.2.0: "Rust matches within 1e-12 relative".
 pub const REL: f64 = 1e-12;
 
 /// The reference set's root, or `None` in the fast tier.
@@ -208,7 +208,7 @@ pub struct Worst {
 
 /// The relative difference of two arrays in the infinity norm,
 /// `max|a - b| / max|b|` (exact equality when b is all zero), the measure
-/// RUST-GOAL.md's 1e-12 is read as for a vector or matrix: its components
+/// phase R's 1e-12 is read as for a vector or matrix: its components
 /// are compared against the quantity's own size, not each against itself
 /// (a component that cancels to 1e-17 is not a quantity in its own right).
 #[expect(

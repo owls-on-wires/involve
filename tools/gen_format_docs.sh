@@ -6,8 +6,8 @@
 # rung M.4a), appending any new key to tests/limits_keys.txt (a key is never
 # removed from it); docs/viewer.md and docs/protocol.md copied from
 # ui/README.md's "Using the viewer" and ui/PROTOCOL.md, and docs/cli.md from
-# the binary's help, `involve limits --json` and a session it runs (GOAL.md
-# v1.3, rungs D.1 and D.2).  Fast-tier tests (crates/involve/tests/docs.rs, limits.rs)
+# the binary's help, `involve limits --json` and a session it runs (rungs
+# D.1 and D.2 of 1.2.1).  Fast-tier tests (crates/involve/tests/docs.rs, limits.rs)
 # fail when a committed file is not what this writes, so run it after
 # changing any of them.
 set -euo pipefail
@@ -16,7 +16,7 @@ cd "$here"
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_scene_format_reference_is_what_the_code_writes
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_limits_reference_is_what_the_code_writes
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test limits a_key_once_printed_is_never_renamed_or_dropped
-# GOAL.md v1.3, rungs D.1 and D.2: the viewer's guide and its protocol copied
+# rungs D.1 and D.2 of 1.2.1: the viewer's guide and its protocol copied
 # in from ui/, and the command line's page written from the binary's help,
 # `involve limits --json` and a session it runs on docs/examples/3-capstan
 INVOLVE_WRITE_DOCS=1 cargo test -q -p involve --test docs the_viewer_page_is_ui_readmes_using_the_viewer

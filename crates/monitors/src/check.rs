@@ -3,7 +3,7 @@
 //! through a body, rung P.2) and `guides_on_mesh` (a body's guides off its
 //! mesh, rung G.1), in that order, each on the CPU; the first that finds
 //! events refuses the start.  The design check (`design_check`) is
-//! another crate's (`involve-design`, GOAL.md's rung V.7), run after these
+//! another crate's (`involve-design`, rung V.7, 1.0.0), run after these
 //! by the command line.
 //!
 //! Frames: `path_invalid` works in the world (each body's mesh posed where
@@ -12,14 +12,14 @@
 //! so its verdict does not depend on the pose.  Distances in metres; a
 //! signed distance is positive outside the mesh.
 //!
-//! Rung V.F of GOAL.md changed `guides_on_mesh` from Python's rule (every
+//! Rung V.F of 1.0.0 changed `guides_on_mesh` from Python's rule (every
 //! sample within twice the scene's declared `mesh_deflection`, which
 //! refused every scene whose meshes are coarser than it declares: the
 //! reference set's level 5 scenes reference tessellations of sag 8 - 9 um
 //! and declare 0.5 um) to a judgement against the mesh the body references: the
 //! deflection derived from its own facets, the declared value a floor, and
 //! a coverage rule for a face that spans a notch or a hole of its part
-//! ([`guide_verdicts`] states the rule, GOAL.md's design record the
+//! ([`guide_verdicts`] states the rule, 1.0.0's record the
 //! numbers).  A passing guide with uncovered samples is a warning, never a
 //! refusal; the run's files do not carry it.
 //!
@@ -675,7 +675,7 @@ fn facet_deflection(
 
 /// The share of a guide's samples that must lie on its mesh (within twice
 /// the derived deflection) for the guide to pass (the owner's ruling of
-/// 2026-11-11, GOAL.md): a stop face or a land legitimately spans a notch,
+/// 2026-11-11, 1.0.0's record): a stop face or a land legitimately spans a notch,
 /// a hole or a chamfer of the part, and whether a cord can catch there is
 /// the design check's question, not the start check's.  Three 20 degree
 /// notches under a full-turn face are 17 % uncovered and pass; a guide
@@ -689,7 +689,7 @@ pub const MIN_COVERAGE: f64 = 0.75;
 /// `mesh_deflection`), and the guide touches its mesh when its nearest
 /// sample is within this many declared deflections ([`guide_verdicts`]
 /// states the rule and its reason).  The literal of rung V.F, named for
-/// `involve limits` (GOAL.md v1.3, rung D.3: `docs/model.md` quotes it);
+/// `involve limits` (rung D.3 of 1.2.1: `docs/model.md` quotes it);
 /// the same value, so no verdict moves.
 pub const TOLERANCE_DEFLECTIONS: f64 = 2.0;
 

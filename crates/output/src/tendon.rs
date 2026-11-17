@@ -173,7 +173,7 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
             ),
         );
     }
-    // steps split at the instant a damped segment came taut (rung P.1, GOAL.md v1.5 item 1):
+    // steps split at the instant a damped segment came taut (rung P.1, 1.3.1's item 1):
     // said only when there were any, after the floor's line, so a run with none writes the lines
     // it always did
     if c.splits > 0 {

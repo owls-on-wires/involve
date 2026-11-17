@@ -1,4 +1,4 @@
-//! Rung R.2's third criterion (RUST-GOAL.md): "Mesh queries equal
+//! Rung R.2's third criterion (phase R, 0.2.0): "Mesh queries equal
 //! `proximity.MeshQuery` on mk2's meshes".  For every distinct mesh of the
 //! reference set's T2 and L5 scenes (mk2 as exported for its runs, the
 //! 218 k-face drum included) and T1's boxes, Python's answers on 10^4

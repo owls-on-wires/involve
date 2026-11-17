@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The documentation as one release asset (rung D.1 of GOAL.md v1.3): the
+# The documentation as one release asset (rung D.1 of 1.2.1): the
 # folder docs/ (its pages, and its runnable examples under docs/examples/,
 # rung D.4: each step's scene, meshes and claims) as
 # OUT/involve-<version>-docs.tar.gz, which

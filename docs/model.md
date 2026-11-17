@@ -227,7 +227,7 @@ damped cord over a frictionless via is the Kelvin-Voigt cord's catch, one
 cord of the whole rest length: `m x'' = m g - k x - c x'` (k = `EA` /
 L0, c = `EA` `damping` / L0), its ringing decaying at its damping ratio,
 c / (2 sqrt(k m)). How near the run's peak tension is to that law's, at
-the default step, on sixty weights hung end to end (GOAL.md v1.5's
+the default step, on sixty weights hung end to end (1.3.1's
 record, rung P.1, against S.2's verifier's model of the step): within
 about two percent up to a ratio of 0.8 (a stiff, lightly damped cord up
 to two percent high, the step's own error; the calibration's catch at a
@@ -241,8 +241,8 @@ these shares are also the phase's, where in its step the cord comes
 taut, and the sixty hangs came taut where their slack put them: at a
 ratio of ten, 0.33 of the law's peak for a cord coming taut at the
 step's start to 0.99 at its end; at seven, a half to 0.995; with m / c
-four steps, 0.81 to 0.999 (P.1's verifier's model of the step, GOAL.md
-v1.5's record, rung P.2). The late shares are high mostly because a
+four steps, 0.81 to 0.999 (P.1's verifier's model of the step, 1.3.1's
+record, rung P.2). The late shares are high mostly because a
 frame reads the tension at the end of the short rest of the step after
 the contact, where the damper pulls at nearly the speed the cord came
 taut at, before the load has slowed: the peak the law has at the

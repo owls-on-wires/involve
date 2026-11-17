@@ -1,4 +1,4 @@
-// The UI audit's findings (GOAL.md, rung N.6; out/next/audit/REPORT.md),
+// The UI audit's findings (rung N.6, 1.1.0; the audit's report, not kept),
 // each held here to what the audit saw go wrong, in the app as it runs:
 // the test that would have caught it.  Named by the finding (B- a bug,
 // U- usability, P- performance), so the record's table of findings can

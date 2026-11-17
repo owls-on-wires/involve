@@ -1,4 +1,4 @@
-// The file tree (GOAL.md, rung N.2) end to end: the binary's server over a
+// The file tree (rung N.2, 1.1.0) end to end: the binary's server over a
 // root the suite builds, and the app in headless Chromium.
 //
 // The root (a temporary folder; no reference set needed: everything in it

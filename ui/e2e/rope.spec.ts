@@ -1,4 +1,4 @@
-// Cords drawn as rope (GOAL.md, rung N.3), held to the files.
+// Cords drawn as rope (rung N.3, 1.1.0), held to the files.
 //
 // The app lays each tendon cord as the solver models it (src/rope.ts): an
 // arc round each wrap, the turns wound on each drum, straight spans
@@ -52,7 +52,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, quatRotate, startServer, type Server, shoot, showView } from "./support";
 
-/** The drawn length's largest error as a fraction of the solver's (GOAL.md N.3: 0.1 %). */
+/** The drawn length's largest error as a fraction of the solver's (N.3 of 1.1.0: 0.1 %). */
 const LENGTH_TOLERANCE = 1e-3;
 /** rope.ts's CHORD_FRACTION and LENGTH_ERROR, restated: the chord
  *  tolerance is a tenth of the cord's radius, and no step round a curve
@@ -566,7 +566,7 @@ function materialPoints(run: Run, f: number, ropes: any[], names: string[]): Map
 
 // ---- the tests -------------------------------------------------------------------------
 
-// strict: every vertex's whole turn held to the bound (GOAL.md: "on the
+// strict: every vertex's whole turn held to the bound (1.1.0's N.3: "on the
 // fixture's wrap"); the others hold a tangent point's in-plane turn
 const RUNS: { label: string; id: string; file: () => string; member: boolean; strict?: boolean; need?: () => boolean }[] = [
   ...FIXTURES.map((n) => ({ label: `fixture ${n}`, id: `0/${n}.isim`, file: () => path.join(tmp, `${n}.isim`), member: true, strict: n === "relay" })),
@@ -932,7 +932,7 @@ function statedMm(text: string, re: RegExp): { m: number; half: number } {
   return { m: Number(g![1]) / 1000, half: (0.5 * 10 ** -decimals) / 1000 };
 }
 
-// GOAL.md M.4a: a fillet and a wrap come off are drawn as the cord lies,
+// M.4a of 1.2.0: a fillet and a wrap come off are drawn as the cord lies,
 // and what the solver's length has beyond the line is stated in the
 // hover: the number the length test adds back
 test("hover states the length the line does not draw: a fillet's corner, a wrap come off", async ({ browser }) => {

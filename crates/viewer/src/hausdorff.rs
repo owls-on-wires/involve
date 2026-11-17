@@ -1,6 +1,6 @@
 //! The Hausdorff distance between two triangle meshes, measured: how a
 //! decimated level of detail is judged against the mesh as written
-//! (RUST-GOAL.md, R.7: "Hausdorff distance to the full mesh no worse than
+//! (rung R.7, 0.2.0: "Hausdorff distance to the full mesh no worse than
 //! the Python result's").
 //!
 //! Each direction is the largest distance from a point of one surface to

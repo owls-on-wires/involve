@@ -1,4 +1,4 @@
-//! The one-file commands against the binary (GOAL.md, rung V.1): where a
+//! The one-file commands against the binary (rung V.1, 1.0.0): where a
 //! run of a container goes, a refusal packed as an `.isim`, `check` on
 //! containers, `pack` / `unpack`, and `serve` / `view` on a file printing
 //! the URL they serve.  The smoke subset's scenes; the fast tier.

@@ -28,7 +28,7 @@
 //!   body), both int32; `reaction` zero; `bb_depth_end` no samples (shape
 //!   F x 0).
 //! - `motor_current`: a motor's current on its current line (rung S.3,
-//!   GOAL.md v1.4 item 6: [`Solver::motor_current`]), NaN for every body
+//!   1.3.0's item 6: [`Solver::motor_current`]), NaN for every body
 //!   whose motor declares none and for every body with no motor (as every
 //!   run before S.3 wrote it).
 //! - `motor_torque`: a hinge's drive force (a motor's torque, or the

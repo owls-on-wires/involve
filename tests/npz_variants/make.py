@@ -1,4 +1,4 @@
-"""Make the npz variants under tests/npz_variants/ (GOAL.md, rung V.5).
+"""Make the npz variants under tests/npz_variants/ (rung V.5, 1.0.0).
 
 Run ONCE, by hand, with NumPy, from the repository's root:
 

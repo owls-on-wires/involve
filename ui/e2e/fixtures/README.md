@@ -1,6 +1,6 @@
 # e2e fixtures
 
-`relay.iscene` - the general-mechanism fixture (GOAL.md, ground rules and
+`relay.iscene` - the general-mechanism fixture (1.1.0's ground rules and
 rung N.1): two slides on different axes (a lift along z, a shuttle along
 x, both box-shaped), one hinge (a weighted bell crank), a cord over a wrap
 of more than half a turn (the hoist round the head sheave, 193.9 deg) onto
@@ -44,7 +44,7 @@ as its `python3 build.py` last wrote it (2026-11-12), sha256
 (40 kB). A copy, run by the suite itself as the others are.
 
 `carriage.iscene`, `faults.iscene` - two more `involve-examples`
-mechanisms, for the closing walk-through's round 1 (GOAL.md, rung N.7;
+mechanisms, for the closing walk-through's round 1 (rung N.7, 1.1.0;
 `e2e/walk.spec.ts`): the carriage's drum comes to rest at the end of its
 run (its speed is the solver's residue there, which the read-out must
 show as 0), and the faults example's events judge a cord's tension

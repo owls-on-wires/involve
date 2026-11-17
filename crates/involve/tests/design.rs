@@ -1,4 +1,4 @@
-//! The design check (GOAL.md, rung V.7) through the binary: each class's
+//! The design check (rung V.7, 1.0.0) through the binary: each class's
 //! fixture under `tests/design/` (a scene that triggers it and the same
 //! scene a step on the safe side, `fixtures.json`) checked with `check
 //! --json`; the table; `check`'s status, enforced and not; `run` enforced

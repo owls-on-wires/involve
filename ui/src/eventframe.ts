@@ -1,4 +1,4 @@
-// A chosen event framed in the view (GOAL.md, rung M.5; work-list item 5:
+// A chosen event framed in the view (rung M.5, 1.2.0; work-list item 5:
 // the shipped faults run is specks at its home view, N.4's item 12).  Pure:
 // main.ts asks for a framing when the user does, viewer.ts gives the mark's
 // points as drawn and moves the camera.

@@ -1,4 +1,4 @@
-// The view and the camera (GOAL.md, rung M.2): the walks' view items, each
+// The view and the camera (rung M.2, 1.2.0): the walks' view items, each
 // read on a named example as a number.
 //
 // 1. An event placed in 3-D: every event of the shipped faults run chosen
@@ -544,7 +544,7 @@ test("6: a reload keeps the bodies hidden, the projection and the camera; a new 
 });
 
 test("7: one wheel click is one step at device pixel ratios 0.9, 1 and 2", async ({ browser }) => {
-  // GOAL.md, the record of 2026-11-13 ("the wheel zoomed to the bound at a
+  // 1.2.0's record of 2026-11-13 ("the wheel zoomed to the bound at a
   // fractional pixel ratio"): the owner's editor webview at a ratio of 0.91
   // jumped to the far bound at one click.  The wheel's step is read as
   // notches (ui/src/wheel.ts), and the ratio plays no part.
@@ -596,7 +596,7 @@ test("7: one wheel click is one step at device pixel ratios 0.9, 1 and 2", async
 
 
 test("8: a chosen event framed in the view fills it, from where the user looks; choosing alone moves nothing", async ({ browser }) => {
-  // GOAL.md, rung M.5 (work-list item 5: the shipped faults run is specks at
+  // rung M.5, 1.2.0 (work-list item 5: the shipped faults run is specks at
   // its home view).  Each event of the shipped faults run chosen from the
   // View's list at the home view (the camera held: ground rule 6), then
   // framed by the "Frame" control on the events' line (one by F): the
@@ -739,7 +739,7 @@ test("8: a chosen event framed in the view fills it, from where the user looks; 
 });
 
 test("9: an event chosen before its frame is in is marked, and framed, only once that frame is shown", async ({ browser }) => {
-  // The audit's A-1 (out/next/M.5/audit/report.md): chosen while its frame's
+  // The audit's A-1 (M.5's audit, its report not kept): chosen while its frame's
   // chunk was on its way, the event's line, its mark and Frame came at once,
   // the mark laid on the frame still shown, so Frame framed a place 42.7 mm
   // from where the event happened.  Here the chunks after the first are held

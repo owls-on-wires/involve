@@ -1,4 +1,4 @@
-// Rung M.6's first fix round (GOAL.md, the record's "M.6, walk 1" and "M.6,
+// Rung M.6's first fix round (1.2.0's record, "M.6, walk 1" and "M.6,
 // fix round 1"): the stranger's walk 1 found, among fourteen things, these
 // in the viewer, each held here on the runs it saw them on:
 //
@@ -60,7 +60,7 @@ import { parseCsv } from "../src/export";
 const SHOTS = path.join(OUT, "m6");
 const FIX = path.join(REPO, "ui", "e2e", "fixtures");
 
-/** The stranger's typo3.json (out/next/M.6/walk3/mine/), as written:
+/** The stranger's typo3.json (walk 3's own file, not kept), as written:
  *  `involve check` refuses its joint's "muu" (exit 65). */
 const TYPO3 =
   '{"involve_scene": 3, "bodies": [{"name": "Anchor", "kind": "fixed"}, {"name": "Block", "kind": "slide", "position": [0.173205, 0.0, -0.1], "axis": [0.866025, 0.0, -0.5], "mass": 0.5}], "scenario": {"duration": 0.5, "output_rate": 400}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "tether", "EA": 100.0, "diameter": 0.001, "slack": 0.005, "break_load": 3.0, "nodes": [{"type": "end", "body": "Anchor", "point": [0, 0, 0]}, {"type": "end", "body": "Block", "point": [0, 0, 0]}]}], "joints": [{"body": "Block", "parent": "Anchor", "mu": 0.3, "muu": 0.3}]}}';

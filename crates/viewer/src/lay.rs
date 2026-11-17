@@ -1,6 +1,6 @@
 //! A tendon scene's cords as laid, and their nodes' own geometry: what the
-//! viewer draws for a scene alone and for a body with no mesh (GOAL.md,
-//! rung N.4).
+//! viewer draws for a scene alone and for a body with no mesh (rung
+//! N.4, 1.1.0).
 //!
 //! **Why.**  A tendon scene's cords are under `tendons.cables`, as routes
 //! of nodes; the top-level `cables` (the particle solver's polylines) is

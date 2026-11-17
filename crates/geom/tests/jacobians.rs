@@ -1,4 +1,4 @@
-//! Rung R.2's second criterion (RUST-GOAL.md): "Jacobians against finite
+//! Rung R.2's second criterion (phase R, 0.2.0): "Jacobians against finite
 //! differences".  Every analytic derivative the geometry hands the solver
 //! is compared with a central difference of the quantity it differentiates
 //! (Richardson-extrapolated over h and h / 2, so the comparison resolves the
@@ -38,7 +38,7 @@
 //! wrap's two segments between fixed neighbours (its total length is
 //! stationary, so the sum is exact).  The rest is measured and printed as
 //! "(approximate)", not asserted: it is Python's model, recorded as a
-//! finding in RUST-GOAL.md's design record (rung R.2), and no reference
+//! finding in phase R's design record (rung R.2), and no reference
 //! scene reaches it.
 
 #![allow(

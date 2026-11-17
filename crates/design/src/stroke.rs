@@ -3,7 +3,7 @@
 //! Rest is the run's own start: every prescribed coordinate at its drive's
 //! value at t = 0, every other at 0 (the scene's pose), the routes laid
 //! from scratch as `Solver::new` lays them (no committed branch).  The
-//! stroke is the scene's drives sampled without solving (GOAL.md's V.7
+//! stroke is the scene's drives sampled without solving (1.0.0's V.7
 //! scope): [`STROKE_POSES`] instants evenly over [0, duration] and each
 //! angle table's extreme times; a prescribed coordinate at its drive's
 //! value then (an `angle` table clamped at its ends, `velocity` v t, a
@@ -24,10 +24,10 @@ use involve_scene::{DriveKind, Scene};
 use involve_tendon::Model;
 use involve_tendon::model::Prescribed;
 
-/// The stroke's evenly spaced instants after rest (GOAL.md's V.7 scope:
+/// The stroke's evenly spaced instants after rest (1.0.0's V.7 scope:
 /// K = 16).  Sixteen is a pose every 6 % of the run - finer than a
 /// drive's ramps in the reference set - at a cost that keeps the largest
-/// tendon scene there under a quarter second (GOAL.md's V.7 record); a
+/// tendon scene there under a quarter second (1.0.0's V.7 record); a
 /// drive table's turning points are added to them,
 /// so no extreme is missed between two.
 pub const STROKE_POSES: usize = 16;

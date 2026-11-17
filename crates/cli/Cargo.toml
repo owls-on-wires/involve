@@ -1,6 +1,6 @@
 [package]
 name = "involve-cli"
-description = "Involve's command line: run, check, serve, version (Involve, RUST-GOAL.md)"
+description = "Involve's command line: run, check, serve, version (Involve, phase R)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -33,10 +33,10 @@ involve-atomic.workspace = true
 # `termination` adds SIGTERM and SIGHUP to SIGINT.
 ctrlc = { version = "=3.5.2", features = ["termination"] }
 # Runs side by side (`involve run a.json b.json ... --jobs N`, rung R.8):
-# RUST-GOAL.md's crate table names rayon for the sweeps, one run per thread.
+# phase R's crate table names rayon for the sweeps, one run per thread.
 # Pure Rust; each run stays serial on its thread.
 rayon = "=1.12.0"
-# The GPU probe of `involve version` (RUST-GOAL.md: wgpu is wired in during
+# The GPU probe of `involve version` (phase R's plan, 0.2.0: wgpu is wired in during
 # phase R only as far as a device probe).  Vulkan, Metal and DX12 only: the
 # loaders are opened at run time (dlopen / LoadLibrary), never linked, so a
 # machine without them still runs the binary and the probe reports "none".

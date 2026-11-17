@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Freeze the V reference set's viewer responses again, from this binary
-(GOAL.md v1.5 item 4, rung P.2).
+(1.3.1's item 4, rung P.2).
 
     python3 tools/freeze_v_responses.py (--run NAME | --all) [--dry-run]
                                         [--bin B] [--reference DIR]

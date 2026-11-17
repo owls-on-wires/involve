@@ -64,7 +64,7 @@ pub struct TendonCable {
     /// `break_load` / `safety_factor` is the overload limit (default 1).
     pub safety_factor: f64,
     /// The least bend radius of the cord's centre line (m) the design
-    /// check (rung V.7 of GOAL.md) judges its guides against, if given;
+    /// check (rung V.7 of 1.0.0) judges its guides against, if given;
     /// absent, the check uses its default (twice the diameter) and only
     /// warns.  The solver does not read it.
     pub min_bend_radius: Option<f64>,

@@ -1,4 +1,4 @@
-// The workbench shell (GOAL.md, rung M.1; the work list's items 1 and 1a):
+// The workbench shell (rung M.1, 1.2.0; the work list's items 1 and 1a):
 // the owner's rule that nothing but the user's own view controls moves the
 // 3-D view, and that no text is written down the screen.
 //

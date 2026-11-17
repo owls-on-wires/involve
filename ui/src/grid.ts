@@ -1,4 +1,4 @@
-// The grid's squares in round numbers (GOAL.md, rung M.2; the closing
+// The grid's squares in round numbers (rung M.2, 1.2.0; the closing
 // walk-through, round 5).  Pure: viewer.ts draws the grid it plans, the
 // legend (info.ts, gridText) says the square's size.
 //

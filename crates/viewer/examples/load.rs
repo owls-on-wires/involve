@@ -1,4 +1,4 @@
-//! The load test of rung V.5 (GOAL.md; `tools/load.sh` runs it): `N`
+//! The load test of rung V.5 (1.0.0; `tools/load.sh` runs it): `N`
 //! clients at once against a running `involve serve`, each asking what the
 //! web app asks for a run - `/api/run`, every chunk of `/api/frames` from
 //! frame 0 with its chunk of `/api/turns` (rung N.3: the run must be a

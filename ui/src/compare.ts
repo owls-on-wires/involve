@@ -1,4 +1,4 @@
-// Two times side by side (GOAL.md, rung M.3): a frame pinned, its bodies
+// Two times side by side (rung M.3, 1.2.0): a frame pinned, its bodies
 // drawn as a ghost with the frame shown (viewer.ts), and the read-out and
 // the plot giving both values and their difference.  Pure: the words;
 // main.ts keeps the pinned frame and reads both frames' values.

@@ -1,4 +1,4 @@
-//! Involve's patch (GOAL.md rung V.5, vendor/README.md): a deadline on a
+//! Involve's patch (rung V.5, 1.0.0, vendor/README.md): a deadline on a
 //! connection's socket calls.
 //!
 //! Upstream, a socket read or write blocked for as long as the peer kept

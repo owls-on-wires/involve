@@ -1,7 +1,7 @@
 //! What a run's `tendon.npz` says of its cords' turns, frame by frame:
 //! each wrap's angle (`theta`, its capstan angle) and each drum's wound
 //! length (`wound`) - the two quantities the app needs to draw a cord as
-//! the solver models it (GOAL.md, rung N.3, `/api/turns`).
+//! the solver models it (rung N.3, 1.1.0, `/api/turns`).
 //!
 //! **Why the app needs them.**  `trajectory.npz` keeps a wrap's two
 //! tangent points and the marker between them, and a drum's take-off
@@ -339,7 +339,7 @@ impl Turns {
 /// `A.face_a|B.face_b`).  Nothing is added to any file (ground rule 1).
 /// A particle run writes no `tendon.npz`: its drive and stop forces are in
 /// no file the viewer reads (its trajectory's `motor_torque` is a hinge
-/// motor's alone, and not read here: GOAL.md's record, N.6 part 2).
+/// motor's alone, and not read here: 1.1.0's record, N.6 part 2).
 ///
 /// **What is checked.**  The columns are matched to the scene, as the
 /// turns' are: `meta.dofs` must be the scene's bodies that are not fixed,

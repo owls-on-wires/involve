@@ -70,7 +70,7 @@
 // span keeps its segment's; across a wrap or a fillet the colour runs from
 // the incoming span's tension to the outgoing one's; the cord wound on a
 // drum carries none in the model and is drawn as "stored" (the owner's
-// default 1, GOAL.md: its own neutral colour, in the legend).
+// default 1, 1.1.0: its own neutral colour, in the legend).
 //
 // Curves are sampled so the chord's sag stays under `chord` (default a
 // fraction of the cord's radius: CHORD_FRACTION), with a cap on the
@@ -94,7 +94,7 @@ export const CHORD_FRACTION = 0.1;
  *  at most sqrt(24 x LENGTH_ERROR) = 0.069 rad (91 chords a turn).  The
  *  sag criterion alone does not hold it: on the fixture's 6 mm drum under
  *  a 1 mm cord a twentieth of a millimetre of sag is a 0.26 rad step, 0.28
- *  % short, and GOAL.md's N.3 holds the drawn length to the solver's
+ *  % short, and 1.1.0's N.3 holds the drawn length to the solver's
  *  within 0.1 %. */
 export const LENGTH_ERROR = 2e-4;
 /** Never fewer than this many chords a whole turn, whatever the point cap
@@ -464,7 +464,7 @@ export function layRope(inp: LayInput): Rope {
     const w = turns?.wound.get(k);
     // the run's wound length, or the lay's angle (a scene alone; a run
     // whose tendon.npz did not list the drum: the angle laid, then the
-    // scene's own `wound`, an angle too: GOAL.md's N.0 finding 1)
+    // scene's own `wound`, an angle too: 1.1.0's N.0 finding 1)
     const estimate = w !== undefined && isFinite(w) ? w / xs : (n.psi ?? n.wound ?? null);
     if (estimate === null) return null;
     const omega = drumAngle(phi, anchor, estimate);

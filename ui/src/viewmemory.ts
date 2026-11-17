@@ -1,4 +1,4 @@
-// What a reload keeps of the view (GOAL.md, rung M.2; U-7's deferral: a
+// What a reload keeps of the view (rung M.2, 1.2.0; U-7's deferral: a
 // reload kept the run and the frame, while the bodies hidden and the
 // camera were lost).  Pure: main.ts writes the memory as the view changes
 // and reads it back when the page is reloaded on the same run.

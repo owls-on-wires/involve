@@ -500,7 +500,7 @@ class OrbitControls extends EventDispatcher {
 
 		function getZoomScale( delta, mode ) {
 
-			// Involve's patch (GOAL.md, the record of 2026-11-13, "the wheel
+			// Involve's patch (1.2.0's record of 2026-11-13, "the wheel
 			// zoomed to the bound at a fractional pixel ratio"): three r160
 			// divided the delta by 100 * (window.devicePixelRatio | 0), an
 			// integer - zero under 1, so any wheel event became an infinite

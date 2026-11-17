@@ -17,7 +17,7 @@
 with import <nixpkgs> {};
 mkShell {
   # rustup, not nixpkgs' rustc and cargo: this machine's channel (25.05)
-  # fell behind the pinned 1.93 (rust-toolchain.toml; CLAUDE.md), and
+  # fell behind the pinned 1.93 (rust-toolchain.toml; CONTRIBUTING.md), and
   # rustup's build of that release links against nixpkgs' static glibc as
   # the nixpkgs compiler did (M.6's record, 2026-11-13: two builds from one
   # ref give the same bytes).  The compiler is then rustup's, not the

@@ -1,4 +1,4 @@
-//! The viewer bounded (GOAL.md, rung V.5), over HTTP: a request's head past
+//! The viewer bounded (rung V.5, 1.0.0), over HTTP: a request's head past
 //! each bound refused with its status, a client that sends nothing, sends a
 //! head a byte at a time, declares a body it never sends or never reads
 //! its answer holding no worker for longer than its bound, the connections

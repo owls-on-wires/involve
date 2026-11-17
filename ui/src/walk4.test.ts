@@ -1,4 +1,4 @@
-// The closing walk-through's round 4 (GOAL.md, rung N.7): the pure parts
+// The closing walk-through's round 4 (rung N.7, 1.1.0): the pure parts
 // of its three fixes - what the pointer takes when a cord and a body are
 // both under it (item 1), the events list's height (item 2), an infinite
 // depth in words (item 3).  The numbers are the ones the walk-through saw.

@@ -10,7 +10,7 @@
 // F-1).
 //
 // - The coordinate and the speed come from the frames the app already
-//   has, for any run (the ruling, GOAL.md's N.5 record): a hinge's (or a
+//   has, for any run (the ruling, 1.1.0's N.5 record): a hinge's (or a
 //   driven body's) angle is the frame's `angle`, the joint's own; a
 //   slide's travel is its centre of mass along its axis from where the
 //   run starts.  The summary's `com` is worked out from frame 0 (X0 =

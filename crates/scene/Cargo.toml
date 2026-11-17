@@ -1,6 +1,6 @@
 [package]
 name = "involve-scene"
-description = "Read and write Involve's scene format, versions 1 to 3 (Involve, RUST-GOAL.md)"
+description = "Read and write Involve's scene format, versions 1 to 3 (Involve, phase R)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

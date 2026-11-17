@@ -1,4 +1,4 @@
-// The extension end to end in this workspace's editor (GOAL.md, rung V.1):
+// The extension end to end in this workspace's editor (rung V.1, 1.0.0):
 // headless Chromium opens the running code-server on the workspace, the
 // explorer is walked down to an .isim, the file is opened from the
 // explorer (a double click, as a person opens it), and the Involve viewer
@@ -93,7 +93,7 @@ async function startEditor(): Promise<string> {
   ];
   const env = { ...process.env };
   // code-server's own node is linked against the system's libraries; a
-  // nix shell's library path breaks it (CLAUDE.md, "Environment")
+  // nix shell's library path breaks it (shell.nix exports one)
   delete env.LD_LIBRARY_PATH;
   // inside an editor's terminal, code-server hands the folder to that
   // editor (VSCODE_IPC_HOOK_CLI) and exits 0 instead of starting its own

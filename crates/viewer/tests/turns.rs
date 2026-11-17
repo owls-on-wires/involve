@@ -1,4 +1,4 @@
-//! The turns of a run's cords (GOAL.md, rung N.3): `/api/turns` gives each
+//! The turns of a run's cords (rung N.3, 1.1.0): `/api/turns` gives each
 //! wrap's angle and each drum's wound length a frame, read from the run's
 //! `tendon.npz`, and `/api/nodes?bends=1` each via's bend radius.
 //!

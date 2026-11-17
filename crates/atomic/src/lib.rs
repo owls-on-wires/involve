@@ -18,7 +18,7 @@
 //! (`involve run --force` removes them).
 //!
 //! **The test double.**  This container cannot mount a small tmpfs to fill
-//! (no `CAP_SYS_ADMIN`, no user namespaces: GOAL.md's V.4 record), so a
+//! (no `CAP_SYS_ADMIN`, no user namespaces: 1.0.0's V.4 record), so a
 //! full disk is simulated at the one place every byte passes:
 //! [`set_byte_budget`] gives the process a number of bytes its `.part`
 //! files may still write, after which a write fails as the system's would

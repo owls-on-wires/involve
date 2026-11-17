@@ -1,8 +1,8 @@
 # Involve: a mechanism simulator for makers, one binary (README.md).  The
-# authority for this workspace is GOAL.md: what is built,
-# what it must match (the Python reference set), and the rungs.
+# record of what is built, what it must match and the rungs that built
+# it is CHANGELOG.md, a section a release; CONTRIBUTING.md has the rules.
 #
-# One crate per part of RUST-GOAL.md's architecture, each a library, and
+# One crate per part of phase R's architecture, each a library, and
 # one binary, `involve`, that links them all.  The split keeps each part's
 # dependencies its own: only `viewer` pulls in the HTTP server, only `cli`
 # the GPU probe, and `tendon` stays a pure numerical crate a test can build
@@ -53,7 +53,7 @@ rust-version = "1.93"
 publish = false
 
 [workspace.lints.rust]
-# Every crate and public item documented (RUST-GOAL.md, ground rules as the
+# Every crate and public item documented (phase R's ground rules, 0.2.0, as the
 # rung tasks state them), and no unsafe code: nothing in Involve needs it,
 # and a dependency-free binary should not have to be audited for it.
 missing_docs = "deny"
@@ -130,7 +130,7 @@ opt-level = 3
 opt-level = 3
 
 [profile.release]
-# One static file per platform (RUST-GOAL.md, ground rule 6): no debug
+# One static file per platform (phase R's ground rule 6, 0.2.0): no debug
 # info shipped, symbols stripped, one codegen unit so a build from a tag
 # is reproducible and the arithmetic is optimised across crates.
 debug = false

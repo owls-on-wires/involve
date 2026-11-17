@@ -542,7 +542,7 @@ staying on it through the run; the fixture with its slides made fixed
 cutting something; the settings kept through a change of frame and of
 detail; r4's default cut the same plane and the same picture as the
 first cut's. Screenshots in `../out/e2e/section/`.
-`e2e/tree.spec.ts` holds the file tree to GOAL.md's N.2 over a root the
+`e2e/tree.spec.ts` holds the file tree to 1.1.0's N.2 over a root the
 suite builds from `../examples/` with the binary (no reference set):
 folders three deep holding a loose run, a container run, a container
 scene, a scene alone, an unreadable run, and a folder whose id needs
@@ -555,7 +555,7 @@ every row is reached and every folder opened with the keys alone, which
 do not reach the timeline, and Space plays once the focus is out of the
 tree; a server of one container, and a 700 px window, start with the
 panel shut. Screenshots in `../out/e2e/tree/`.
-`e2e/rope.spec.ts` holds the cords drawn as rope to GOAL.md's N.3,
+`e2e/rope.spec.ts` holds the cords drawn as rope to 1.1.0's N.3,
 against the runs' own files (`trajectory.npz`, `tendon.npz`): every
 frame, each cord's drawn length is the solver's (`length` summed plus
 `wound`) within 0.1 % and its ends are the trajectory's (at a drum, the
@@ -574,8 +574,8 @@ capstan (run by the suite), the reference set's mk2 cycle (every one of
 its 4,531 frames) and r4 (a particle run, drawn through its points).
 Screenshots, the mk2 drum close up at no, half and full stroke, in
 `../out/e2e/rope/`.
-`e2e/audit.spec.ts` holds each finding of the UI audit (GOAL.md, rung
-N.6; `out/next/audit/REPORT.md`) that only the page can show to its fix,
+`e2e/audit.spec.ts` holds each finding of the UI audit (rung
+N.6, 1.1.0; its report, the audit's scratch, was not kept) that only the page can show to its fix,
 one test named by its findings: an address's frame, keys on each kind
 of control and on the 3-D view, the clock after playback, the grid
 freed, the tooltip after a zoom, a typed offset bounded, a retry's

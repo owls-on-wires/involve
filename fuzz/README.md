@@ -1,6 +1,6 @@
 # Fuzzing Involve's readers
 
-Rung V.3 of `GOAL.md`: every reader of a file or a request that Involve
+Rung V.3 of 1.0.0: every reader of a file or a request that Involve
 takes from someone else is fuzzed, with libFuzzer through `cargo fuzz`.  A
 target fails on a panic, on an input that takes more than 10 s
 (`-timeout=10`) and on a resident set over 2 GB (`-rss_limit_mb=2048`); a

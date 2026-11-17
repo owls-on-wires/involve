@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The golden check with coreutils (GOAL.md, ground rule 1): the reference
+# The golden check with coreutils (1.0.0's ground rule 1): the reference
 # set (reference/, or the folder given) is exactly the files
 # tests/reference_manifest.json lists, each with its sha256.  The same
 # check as crates/involve/tests/reference_set.rs, for a machine without

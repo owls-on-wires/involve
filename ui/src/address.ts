@@ -4,7 +4,7 @@
 //
 // `?run=ID&frame=N` opens a run at a frame, and is kept up to date so that
 // a view can be reloaded or shared.  Three things went wrong with it
-// (out/next/audit/REPORT.md):
+// (N.6's audit, 1.1.0; its report not kept):
 //
 // - B-1: `frame=abc` or `frame=12.7` left the page "loading" for good: the
 //   clamp `Math.min(Math.max(frame, 0), n - 1)` keeps NaN as NaN and a

@@ -26,7 +26,7 @@
 // radius: the capstan alone at 1400 x 860 (13 px) worked, while on a
 // phone at 360 x 740 (8 px) and in a folder at 1000 x 700 (9 px) a tap on
 // M1's middle still named the rope and read nothing (the verifier's
-// measurements, GOAL.md's record).  The HOVER_PIXELS term is a tolerance
+// measurements, 1.1.0's record, N.7).  The HOVER_PIXELS term is a tolerance
 // across the screen, for finding a thin cord; it has no meaning in depth.
 // A cord's end is fixed inside its own body, so wherever the ray meets
 // that body in front of the cord (by more than the cord's own thickness,

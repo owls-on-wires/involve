@@ -1,4 +1,4 @@
-// The closing walk-through's round 3 (GOAL.md, rung N.7): the pure parts
+// The closing walk-through's round 3 (rung N.7, 1.1.0): the pure parts
 // of its fixes - the plot made again in new units (item 1), the detail
 // menu's levels (item 2), the file tree's scroll that leaves the Tab
 // order alone (item 3), and the error page's hint for a 400 (item 4).

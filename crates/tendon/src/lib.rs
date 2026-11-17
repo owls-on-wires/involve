@@ -80,14 +80,14 @@ pub enum Error {
     /// The least-norm solve failed on a Jacobian that is not finite
     /// (Python's `LinAlgError`, which stops the run as well).
     Numerical(String),
-    /// A cord's segment ran out (rung S.1, GOAL.md item 3): its span
+    /// A cord's segment ran out (rung S.1, 1.3.0's item 3): its span
     /// passed through zero length, or the step failed with its length or
     /// rest length within one step of zero.  The run stops there; the
     /// route monitor writes it as a `route_run_out` event.
     RanOut(Box<RunOut>),
 }
 
-/// A segment run out (rung S.1, GOAL.md item 3): which, where and when.
+/// A segment run out (rung S.1, 1.3.0's item 3): which, where and when.
 ///
 /// The tendon mode has no contact between a cord's end and the node it is
 /// drawn up to: a tail end pulled up to its via (or a via's cord pulled

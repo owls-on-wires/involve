@@ -1527,7 +1527,7 @@ fn cell(text: &str) -> String {
 /// is a share of the axis (`involve_geom::consts::REF_FALLBACK_X`, 0.9), a
 /// crate this one does not depend on, so [`reference()`] is given the angle
 /// it makes (`ref_fallback_deg()`, `acos(0.9)` in degrees) and prints it to
-/// one decimal in its place (rung P.3, GOAL.md v1.5 item 7: these texts
+/// one decimal in its place (rung P.3, 1.3.1's item 7: these texts
 /// said 26, the model page 25.8).
 pub const REF_FALLBACK_DEG: &str = "{REF_FALLBACK_DEG}";
 

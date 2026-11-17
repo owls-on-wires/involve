@@ -43,7 +43,7 @@
 //! is the larger: `a > 0` below), and `slide`, s less its lay, is positive
 //! when cord has run through the node that way (`docs/model.md`, "Nodes").
 //! Before rung S.3 this said ds > 0 was cord passing toward the end of the
-//! route, which no run showed (GOAL.md v1.4 item 6; D.3's oddity 7); the
+//! route, which no run showed (1.3.0's item 6; D.3's oddity 7); the
 //! code was always as here.
 //!
 //! **Newton.**  Semi-smooth Newton on these rows with the analytic
@@ -55,7 +55,7 @@
 //! (`SINGULAR_PIVOT`), and the step halved, up to `HALVINGS` times, when
 //! it does not converge in `newton_max` iterations or a trial meets a
 //! segment of non-positive rest length.  Each piece's reason is in the
-//! design record of INVOLVE-GOAL.md (rungs T.1, T.2, 5.2) and at its
+//! design record of the Python engine (rungs T.1, T.2, 5.2) and at its
 //! constant in `involve_geom::consts`.
 
 use involve_geom::chain::Joints;
@@ -195,7 +195,7 @@ struct Crossing {
     resolved: f64,
 }
 
-/// The nodes' slides' energy terms besides `e_node` (rung P.2, GOAL.md v1.5
+/// The nodes' slides' energy terms besides `e_node` (rung P.2, 1.3.1's
 /// item 2; `Solver::commit`), each a running sum in joules: the stored
 /// energy damped cords carried over their nodes (booked as damping), the
 /// drag's work (inside `e_node`), a slide against its tension difference
@@ -279,7 +279,7 @@ pub struct Counters {
     /// golden run.
     pub at_floor: usize,
     /// Steps split at the instant a damped segment came taut (rung P.1,
-    /// GOAL.md v1.5 item 1: [`Solver::step`]).  A split step's two parts are
+    /// 1.3.1's item 1: [`Solver::step`]).  A split step's two parts are
     /// counted once in `steps`, the clock's step they make up.
     pub splits: usize,
 }
@@ -418,7 +418,7 @@ pub fn steps_to(t0: f64, t_end: f64, h: f64) -> Option<(usize, f64)> {
 /// Whether the node between segments `k - 1` and `k` of cable `c` holds
 /// (its row `ds / gam`: it does not slide): both segments carry nothing and
 /// one at least is slack, its route no longer than its cord (`eps <= 0`;
-/// rung S.2, GOAL.md v1.4 item 1), unless the other is stretched along a
+/// rung S.2, 1.3.0's item 1), unless the other is stretched along a
 /// length the scene fixes (rung S.3, S.2's verifier's fault 1: its "hold
 /// rule's remaining trap").  Elsewhere the capstan law, which with both
 /// tensions zero is the node's drag alone (`NODE_DRAG ds / h`).
@@ -729,7 +729,7 @@ fn capstan(mu: f64, theta: f64) -> f64 {
     (mu * theta).exp()
 }
 
-/// One node's slide's share of the energy accounts (rung P.2, GOAL.md v1.5
+/// One node's slide's share of the energy accounts (rung P.2, 1.3.1's
 /// item 2; [`Solver::commit`]): what it adds to `e_node` and to `e_damp`,
 /// and its [`NodeTerms`], for node `k` of cable `c` sliding `ds` in a step
 /// of `h`, its segments `sg`, the solve's tolerance `tol`.
@@ -1183,7 +1183,7 @@ impl Solver {
             let ell = &gc.ell;
             let eps: Vec<f64> = ell.iter().zip(&l0).map(|(l, l0)| l / l0 - 1.0).collect();
             // The damping's strain rate is the cord's own: the rate of its stretch past its rest
-            // length, max(eps, 0) (rung S.2, GOAL.md v1.4 item 1).  A slack segment's eps < 0 is
+            // length, max(eps, 0) (rung S.2, 1.3.0's item 1).  A slack segment's eps < 0 is
             // its route shorter than its cord, not a strain, so a segment coming taut in the step
             // has its rate from zero, (eps - max(eps_prev, 0)) / h, and its tension EA eps (1 +
             // beta / h) is zero at eps = 0 as it comes taut.  Before S.2 the rate was read from
@@ -1347,7 +1347,7 @@ impl Solver {
             let bdof = b.dof().unwrap_or(0);
             jf[i * nq + bdof] = 1.0;
             // a parent with a coordinate is a slide on the world: a hinge on the world named as
-            // one is refused by the model (rung S.3, GOAL.md v1.4 item 5), so the 0 below is not
+            // one is refused by the model (rung S.3, 1.3.0's item 5), so the 0 below is not
             // met
             if let Some(pi) = fr.parent {
                 let p = &md.bodies[pi];
@@ -2092,7 +2092,7 @@ impl Solver {
     /// time is a running sum (rung S.1).
     ///
     /// A step in which a damped segment comes taut from slack is split at
-    /// that instant (rung P.1, GOAL.md v1.5 item 1: `Solver::split_at`):
+    /// that instant (rung P.1, 1.3.1's item 1: `Solver::split_at`):
     /// its first part ends where the segment's route length reaches its
     /// cord's, at `t + x` from the step's own start, and the remainder at
     /// `t1`, so the clock's count and the frame's time are as unsplit.
@@ -2250,7 +2250,7 @@ impl Solver {
     }
 
     /// A step of h split at the instant `cross`'s segment comes taut (rung
-    /// P.1, GOAL.md v1.5 item 1): the instant located by [`Solver::locate`],
+    /// P.1, 1.3.1's item 1): the instant located by [`Solver::locate`],
     /// then the step's first part to it and the remainder to `t1`, each a
     /// step of its own ([`Solver::step_in`]: halved if it fails, as any step
     /// is, and the remainder split again where another segment comes taut),
@@ -2265,7 +2265,7 @@ impl Solver {
     /// step after the contact: the Kelvin-Voigt law's jump where it happens.
     /// The unsplit step ramped the damper in over the part of the step after
     /// the contact, its first-step pull about `c v` times that part's share
-    /// (S.2's verifier, `out/next/S.2/verify1/kv/be.py`).
+    /// (S.2's verifier's model of the step, a script not kept).
     fn split_at(
         &mut self,
         h: f64,
@@ -2550,7 +2550,7 @@ impl Solver {
         self.last = ev;
     }
 
-    /// The segment the last step ran out, if any (rung S.1, GOAL.md item
+    /// The segment the last step ran out, if any (rung S.1, 1.3.0's item
     /// 3): a span whose direction reversed over the step (its end passed
     /// through the node it was drawn up to: the cord through the hole), or
     /// whose length went to exactly zero: the spans before the step
@@ -2615,7 +2615,7 @@ impl Solver {
     }
 
     /// The segment about to run out when a step has failed at the
-    /// halving's floor (rung S.1, GOAL.md item 3; attributed by the straight
+    /// halving's floor (rung S.1, 1.3.0's item 3; attributed by the straight
     /// span since rung S.2, S.1's verifier's fault 1): one whose straight
     /// span, or whose rest length, shrinking at its rate over the last
     /// committed step, reaches zero within `RUN_OUT_STEPS` steps of `h`
@@ -2698,7 +2698,7 @@ impl Solver {
     /// (rung V.4: an interruption or a cap between two steps).  The steps
     /// are [`Solver::advance`]'s: the hook only reads.
     ///
-    /// The clock is a count (rung S.1, GOAL.md item 2): from the time `t0`
+    /// The clock is a count (rung S.1, 1.3.0's item 2): from the time `t0`
     /// it starts at, the interval to `t_end` is [`steps_to`]'s `n` steps,
     /// step `i`'s end at `t0 + i h` computed from the count and the last
     /// one's at `t_end` itself.  Before S.1 the time was a running sum of
@@ -2901,7 +2901,7 @@ impl Solver {
     }
 
     /// Each body's motor current (A) for the trajectory and the
-    /// `motor_current` monitor (rung S.3, GOAL.md v1.4 item 6): a motor's
+    /// `motor_current` monitor (rung S.3, 1.3.0's item 6): a motor's
     /// with a current line ([`crate::model::Motor::current`]) at its own
     /// torque ([`Solver::motor_applied`], never a no-back's hold: rung S.4)
     /// and its duty table's value now; NaN for every other body (no motor,

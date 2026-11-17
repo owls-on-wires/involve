@@ -1,6 +1,6 @@
 // Rung M.3's pure parts: the loop, the pin and its words, the table and the
 // picture's sizes, the limit's label, the event row's order, the pick among
-// a wrap's coils (GOAL.md, M.3).
+// a wrap's coils (rung M.3, 1.2.0).
 import { describe, expect, it } from "vitest";
 import { compareLines, pinTitle, plotCompare, signed, togglePin } from "./compare";
 import { ROW_LONG_CHARS, eventValues, rowValues } from "./events";

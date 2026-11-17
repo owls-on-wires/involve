@@ -1,4 +1,4 @@
-//! `involve limits` (GOAL.md, rung M.4a; work-list item 7): the binary's
+//! `involve limits` (rung M.4a, 1.2.0; work-list item 7): the binary's
 //! constants as text and as one JSON document, held to the code.
 //!
 //! - The document parses, holds every section, and `--json`'s text and the
@@ -196,7 +196,7 @@ const NOT_BOUNDS: [(&str, &str); 15] = [
 
 /// Every help text writes its numbers out (a help text is a constant
 /// string): each number the limits table holds is the table's (rung M.4a
-/// for `involve run`; every command's from rung D.2 of GOAL.md v1.3, the
+/// for `involve run`; every command's from rung D.2 of 1.2.1, the
 /// help being `docs/cli.md`'s source), and every other number in a help
 /// is an exit status or one of the few that are not a bound (`NOT_BOUNDS`):
 /// a number added to a help without its key here fails.
@@ -569,7 +569,7 @@ fn a_key_once_printed_is_never_renamed_or_dropped() {
         let mut out = text.clone();
         if out.is_empty() {
             out.push_str(
-                "# Every key `involve limits --json` has printed (GOAL.md, rung M.4a): a key, once\n\
+                "# Every key `involve limits --json` has printed (rung M.4a, 1.2.0): a key, once\n\
                  # printed, is never renamed or dropped, since others read it.  New keys are\n\
                  # appended by tools/gen_format_docs.sh; none is ever removed.\n",
             );
@@ -603,7 +603,7 @@ fn a_key_once_printed_is_never_renamed_or_dropped() {
 /// a maker are a maker's, not the developer's.  Its `why` fields said "the
 /// golden set's largest ..." and "V.2 found a position of 1e308 ...";
 /// they now say "the test scenes'" and what was found, and no string of
-/// the document names the golden set, GOAL.md or a rung (a capital letter,
+/// the document names the golden set, a goal file or a rung (a capital letter,
 /// a dot and a digit: V.2, M.4b).  Walk 2: nor a design class by its
 /// number ("class 1"), as the README and the check's report name each by
 /// its word.

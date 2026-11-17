@@ -1,4 +1,4 @@
-// An event placed in 3-D (GOAL.md, rung M.2; the minimum list's "an
+// An event placed in 3-D (rung M.2, 1.2.0; the minimum list's "an
 // event's place marked in the 3-D view", walks 3, 5 and 6: the shipped
 // faults run's events marked nothing in 3-D).  Pure: main.ts asks what an
 // event names, viewer.ts draws the mark while the event is chosen.

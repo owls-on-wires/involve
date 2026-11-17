@@ -1,6 +1,6 @@
 //! The scene's errors: every refusal names the field, the path to it, what
 //! was found there and what is expected, so the message says how to fix
-//! the scene (RUST-GOAL.md, rung R.1: "Malformed scenes give messages
+//! the scene (rung R.1, 0.2.0: "Malformed scenes give messages
 //! naming the field").
 
 use std::fmt;

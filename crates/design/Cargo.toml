@@ -1,6 +1,6 @@
 [package]
 name = "involve-design"
-description = "Involve's design check: a scene judged as a design before it runs (GOAL.md, rung V.7)"
+description = "Involve's design check: a scene judged as a design before it runs (rung V.7, 1.0.0)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

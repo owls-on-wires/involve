@@ -34,7 +34,7 @@
 //!    not), a sign, a missing decimal point - and that the solver's
 //!    arithmetic stays far from overflow, underflow and runs that do not
 //!    end.  [`LIMITS`] is the table, with each bound's reason; the README
-//!    and GOAL.md's V.3 record quote it.
+//!    and 1.0.0's V.3 record quote it.
 //!
 //! Frames do not matter here: a bound on a vector is on each component (a
 //! length) or on its norm (a direction, which the model makes unit).

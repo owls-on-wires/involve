@@ -6,7 +6,7 @@
 // text field, a menu or the file tree, and the default action cancelled.
 // So on a focused slider the arrows stepped the frame and the slider did
 // not move; on a checkbox or a button Space started playback instead of
-// ticking the box or pressing the button (out/next/audit/REPORT.md, B-2).
+// ticking the box or pressing the button (N.6's audit, 1.1.0, B-2).
 // With the keyboard alone a body could not be hidden, nor an opacity, the
 // cable width or the section's turn changed.
 //

@@ -9,7 +9,7 @@
 //! - [`event`]: the event and its typed values, printed as Python prints
 //!   them;
 //! - [`check`]: the start checks (`start_checks`, `path_invalid`,
-//!   `guides_on_mesh`: since rung V.F of GOAL.md judged against the mesh's
+//!   `guides_on_mesh`: since rung V.F of 1.0.0 judged against the mesh's
 //!   own tessellation, with a coverage rule whose uncovered extents are
 //!   warnings);
 //! - [`guides`]: a guide's patch sampled as points (the check's input);
@@ -23,7 +23,7 @@
 //! `path_invalid`), and a signed distance is positive outside it.
 //!
 //! Status: rung R.5 of phase R's specification (CHANGELOG.md).  The design check
-//! (`design_check`) is the `involve-design` crate's (GOAL.md, rung V.7).
+//! (`design_check`) is the `involve-design` crate's (rung V.7, 1.0.0).
 
 pub mod check;
 pub mod event;

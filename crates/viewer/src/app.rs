@@ -1222,7 +1222,7 @@ impl App {
             // list them, each drawn as laid (`lay.rs`).  Protocol 1 listed
             // the top-level `cables` here, which a tendon scene leaves
             // empty, so such a scene showed "0 cables": a correction, the
-            // one exception GOAL.md's ground rule 2 allows; no answer for
+            // one exception 1.1.0's ground rule 2 allows; no answer for
             // a run moves (a run's cables are its trajectory's meta)
             None if crate::lay::is_tendon(&sc) => tendon_cables
                 .iter()

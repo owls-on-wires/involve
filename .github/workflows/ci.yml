@@ -8,7 +8,7 @@
 # Written for this folder as a repository of its own (its root is the
 # repository's root). Until the owner ties the folder to its remote it sits
 # inside the workspace's repository, where GitHub does not read it: this
-# workflow has been linted (actionlint) but has not run (GOAL.md, rung V.0).
+# workflow has been linted (actionlint) but has not run (rung V.0, 1.0.0).
 #
 # The Linux binaries link glibc statically (+crt-static), not musl: the
 # numbers go through libm, and musl's differs from glibc's in the last bits
@@ -126,7 +126,7 @@ jobs:
       # the budgets (tests/budgets.toml): callgrind's instruction counts,
       # the binary's size, the startup to the first frame; a budget
       # exceeded fails the job.  Their baselines were measured on the
-      # development machine (GOAL.md, V.6): a first run on the runner that
+      # development machine (rung V.6, 1.0.0): a first run on the runner that
       # differs by more than the margin is the owner's to re-baseline.
       - run: sudo apt-get update && sudo apt-get install -y valgrind
       - run: cargo test --release --locked -p involve --features budgets --test budgets -- --nocapture

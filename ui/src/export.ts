@@ -1,4 +1,4 @@
-// What the viewer saves (GOAL.md, rung M.3: "image out" and "table out").
+// What the viewer saves (rung M.3, 1.2.0: "image out" and "table out").
 // Pure: the table's columns, units and text, the picture's sizes and the
 // files' names; main.ts reads the frames and the canvas, viewer.ts renders
 // the picture, and the browser saves what is made here.

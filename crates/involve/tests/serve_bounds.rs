@@ -1,4 +1,4 @@
-//! The viewer's server bounded (GOAL.md, rung V.5), against the binary:
+//! The viewer's server bounded (rung V.5, 1.0.0), against the binary:
 //! the graceful shutdown on SIGTERM / SIGINT (the request in flight
 //! answered, a new connection refused, a request on an open one answered
 //! 503, exit 0; the grace running out, exit 1; a second signal, exit 130),

@@ -1,4 +1,4 @@
-//! The viewer's bounds (GOAL.md rung V.5), in one place: what a request may
+//! The viewer's bounds (rung V.5, 1.0.0), in one place: what a request may
 //! be, how long reading it, answering it and writing the answer may take,
 //! how many decimations run at once, how much a run's frames and text files
 //! may hold in memory, and how long a shutdown waits for the requests in

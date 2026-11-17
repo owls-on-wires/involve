@@ -1,5 +1,5 @@
 //! The platforms (rung V.8): a binary run on reference scenes and its
-//! outputs judged by RUST-GOAL.md's tolerances (GOAL.md, "Acceptance"), the
+//! outputs judged by phase R's tolerances (1.0.0's plan, "Acceptance"), the
 //! comparison phase R made with its Python tool, written here so that every
 //! platform's CI job can make it with nothing but this repository.
 //!
@@ -12,7 +12,7 @@
 //! within the tolerances** (another libm, another CPU's FMA: the same
 //! equations, a different last bit).
 //!
-//! The tolerances, each with phase R's reason (RUST-GOAL.md, "Acceptance
+//! The tolerances, each with phase R's reason (phase R's plan, 0.2.0, "Acceptance
 //! against the reference"; the Python tool's documentation, kept here):
 //!
 //! - `q` (m, rad) and `tension` (N) at every output frame: |got - ref| <=

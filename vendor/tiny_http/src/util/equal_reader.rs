@@ -76,7 +76,7 @@ where
 {
     fn drop(&mut self) {
         let mut remaining_to_read = self.size;
-        // Involve's patch (GOAL.md rung V.3, vendor/README.md): the unread
+        // Involve's patch (rung V.3, 1.0.0, vendor/README.md): the unread
         // body is drained through a fixed buffer.  Upstream allocated
         // `vec![0; remaining_to_read]`, the client's declared
         // Content-Length, on every pass of this loop: one request declaring

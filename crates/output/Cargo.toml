@@ -1,6 +1,6 @@
 [package]
 name = "involve-output"
-description = "The run's files: trajectory.npz, tendon.npz, events.csv, summary.md (Involve, RUST-GOAL.md)"
+description = "The run's files: trajectory.npz, tendon.npz, events.csv, summary.md (Involve, phase R)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -16,7 +16,7 @@ involve-tendon.workspace = true
 involve-monitors.workspace = true
 # The run's files written whole or not at all (rung V.4).
 involve-atomic.workspace = true
-# npz is a zip of .npy members, deflated (np.savez_compressed).  RUST-GOAL.md's
+# npz is a zip of .npy members, deflated (np.savez_compressed).  phase R's
 # crate table; the R.0 decision: deflate through miniz_oxide only - flate2's
 # default backend, `rust_backend` - and none of zip's other codecs (bzip2,
 # zstd, lzma: C code or weight for formats NumPy never writes), no AES, no

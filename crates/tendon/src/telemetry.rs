@@ -1,4 +1,4 @@
-//! The solver's telemetry (CLAUDE.md, Telemetry; rung P.1, GOAL.md v1.5
+//! The solver's telemetry (rung P.1, 1.3.1's
 //! item 1): one JSONL file per process, one event per line, `{"t": wall
 //! seconds since the first event, "name", "kind", "value"}`.  The
 //! environment variable `INVOLVE_TELEMETRY` turns it on and names the file

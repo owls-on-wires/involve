@@ -1,7 +1,7 @@
 //! The GPU probe `involve version` reports.
 //!
 //! Phase R needs no GPU: the tendon mode's systems have a few dozen
-//! unknowns and the CPU wins (RUST-GOAL.md, "GPU in phase R").  `wgpu` is
+//! unknowns and the CPU wins (phase R's plan, 0.2.0, "GPU in phase R").  `wgpu` is
 //! wired in now only as far as this probe, so that the fallback path - no
 //! GPU, no driver, no Vulkan loader, a static binary that cannot load one -
 //! is exercised from the first rung, before R.P (particles) and phase C
@@ -12,7 +12,7 @@
 //! CPU" with the reason, after at most [`PROBE_TIMEOUT`].
 //!
 //! A driver's panic is caught by the probe thread's `catch_unwind`, the
-//! second of Involve's two boundaries (GOAL.md, "Ruling during V.2: the
+//! second of Involve's two boundaries (1.0.0's record, "Ruling during V.2: the
 //! GPU probe's `catch_unwind` stays"): a wall around code Involve does not
 //! own, as the viewer's request boundary is around a request.  The panic
 //! hook, which ends the process with 70 on any other thread, asks
@@ -57,7 +57,7 @@ thread_local! {
 }
 
 /// Whether the calling thread is the GPU probe's, where a panic is caught
-/// and reported as "none" (the panic hook asks; GOAL.md rung V.2).
+/// and reported as "none" (the panic hook asks; rung V.2, 1.0.0).
 #[must_use]
 pub fn in_probe() -> bool {
     // `try_with`: the panic hook calls this, and a hook that panicked

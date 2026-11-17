@@ -18,8 +18,8 @@
 //! length, laid at t = 0 from the route's own length at its pretension
 //! (`_lay`).
 //!
-//! Rung R.4 adds the rest of the drives and joint effects (INVOLVE-GOAL.md's
-//! rungs 5.1 and 5.2): the `motor` (its torque-speed line, the driver's
+//! Rung R.4 adds the rest of the drives and joint effects (the Python engine's
+//! rungs 5.1 and 5.2, before phase R): the `motor` (its torque-speed line, the driver's
 //! `torque_limit`, a `duty` table), the no-back (`true`: held both ways
 //! while the duty is 0; `+1` / `-1`: held only against turning the other
 //! way), `duty_cap` (the duty's magnitude capped by the joint's own angle,
@@ -32,7 +32,7 @@
 //! Still refused, with a message naming why: a mass taken from a mesh's
 //! volume and its density (trimesh's mass properties).  No scene of the
 //! reference set (T1, T2, L5) uses it, so no rung of phase R needs it;
-//! `involve check` refuses it as `involve run` does (rung S.3, GOAL.md v1.4
+//! `involve check` refuses it as `involve run` does (rung S.3, 1.3.0's
 //! item 4).
 
 use std::collections::HashMap;
@@ -153,7 +153,7 @@ pub struct Motor {
     /// |torque| <= this (N m), if given.
     pub torque_limit: Option<f64>,
     /// Its current line, if it declares one (`drives[].current`; rung S.3,
-    /// GOAL.md v1.4 item 6): the no-load and stall currents (A), for
+    /// 1.3.0's item 6): the no-load and stall currents (A), for
     /// [`Motor::current`], and the limit the `motor_current` monitor judges.
     pub current: Option<involve_scene::MotorCurrent>,
     /// How long it stays stalled before the `motor_stall` monitor fires
@@ -422,9 +422,9 @@ impl Model {
             let frame = Frame::new(joint, b.position, b.quaternion, b.axis, dof)
                 .map_err(|e| Error::Scene(format!("body {}: {e}", b.name)))?;
             if b.mass.is_none() && b.density.is_some() && b.mesh.is_some() {
-                // the words say what a maker can do, not where the engine came from (GOAL.md v1.3,
+                // the words say what a maker can do, not where the engine came from (1.2.1,
                 // D.3's oddity 2, reworded in D.4).  `involve check` refuses it with these words
-                // too (rung S.3, GOAL.md v1.4 item 4: it passed it before).  Not computed from the
+                // too (rung S.3, 1.3.0's item 4: it passed it before).  Not computed from the
                 // mesh: the particle solver took it from trimesh's mass properties, which this
                 // program has never had, and a mesh's volume is a mass only where the mesh is
                 // closed and drawn in metres; one drawn in millimetres is 1e9 times off, which a
@@ -683,7 +683,7 @@ impl Model {
                     )));
                 }
                 // A body on the world naming a hinge on the world (or a driven one) as the body it
-                // slides on (rung S.3, GOAL.md v1.4 item 5; D.3's oddity 5): the joint took the
+                // slides on (rung S.3, 1.3.0's item 5; D.3's oddity 5): the joint took the
                 // hinge's material and nothing else, its friction reading the slide's own rate and
                 // no reaction reaching the hinge.  Refused by name rather than given the hinge's
                 // part: a slide whose axis is fixed in the world cannot ride on a turning body (the
@@ -733,7 +733,7 @@ impl Model {
                 }
                 if let (Some(named), None) = (&j.parent, tree.parent(b.i)) {
                     // the words say what is wrong: the entry names a parent the hinge does not
-                    // have (GOAL.md v1.3, D.3's oddity 4, reworded in D.4)
+                    // have (1.2.1, D.3's oddity 4, reworded in D.4)
                     return Err(Error::Scene(format!(
                         "hinge friction on {}: its entry names the parent {named}, but the hinge \
                          is on the world (no bodies[].parent); a hinge's entry may name only its \

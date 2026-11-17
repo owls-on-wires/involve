@@ -1,11 +1,11 @@
-//! The rung R.3 reference runs (RUST-GOAL.md's ladder: T.1's hang,
+//! The rung R.3 reference runs (phase R's ladder: T.1's hang,
 //! capstan, tackle, drum and stop scenes, and `test_T_1_step`'s half- and
 //! double-step runs of them) and rung R.4's (T.1's work balance with its
 //! half- and double-step runs, T.2's r4 stroke) run through the library: each must run to its
 //! end with the binary's step count, frame count and halvings as the golden
 //! digests record them (`tests/golden_digests.json`'s `counts`, from each
 //! run's summary.md: "N steps of h s (H halved), I Newton iterations, F
-//! frames"; RUST-GOAL.md's step outcome: a run with no halving needs
+//! frames"; phase R's step outcome: a run with no halving needs
 //! none; from C.3 every count equal, the binary running this library).  Until
 //! rung C.3 the counts were the reference set's summary.md files (the
 //! Python engine's, then Involve's from S.1 on); from C.3 the scenes are the

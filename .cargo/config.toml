@@ -1,4 +1,4 @@
-# The release binaries are statically linked (RUST-GOAL.md, ground rule 6:
+# The release binaries are statically linked (phase R's ground rule 6, 0.2.0:
 # one file per platform, nothing needed at run time).  Rust's musl and
 # MSVC targets link the C runtime statically by default, but a toolchain
 # may change that default (nixpkgs' musl rustc links musl dynamically), so
@@ -14,7 +14,7 @@
 # Since C.2 they are plain loops (crates/tendon/src/linalg.rs), and the
 # `mul_add`s left are the geometry's three-by-three products
 # (crates/geom/src/num.rs, crates/monitors/src/guides.rs).  Measured at C.2
-# on the same binary's source built both ways (out/next/C.2/budget/): the
+# on the same binary's source built both ways (a probe of C.2's, not kept): the
 # budgets' instruction counts at v2 over v3 are r4's stroke 6.43 G against
 # 6.06 G (+6.1 %), with its start checks 6.60 G against 6.22 G (+6.1 %),
 # mk2's cycle to 2.6 s 22.24 G against 20.47 G (+8.7 %); the L5 cycle's

@@ -1,4 +1,4 @@
-//! Serial joints (rung M.4b, GOAL.md; N.0's finding 3): a body whose joint
+//! Serial joints (rung M.4b, 1.2.0; N.0's finding 3): a body whose joint
 //! is on another moving body, an elbow on its upper arm.  Before M.4b every
 //! joint was on the world (tier 1): a body's pose was its own joint's motion
 //! of its scene pose ([`Frame::pose`]).  A [`Tree`] adds each body's

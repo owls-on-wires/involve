@@ -12,7 +12,7 @@
 # emulator runs the result here (`qemu-aarch64 involve version`), which is
 # how tools/release.sh checks it without an arm64 machine.  Its numbers are
 # arm64 glibc's libm and arm64's own FMA: the reference set's tolerances
-# judge it, never bit equality (RUST-GOAL.md, the note after rung R.6).
+# judge it, never bit equality (phase R's plan, 0.2.0, the note after rung R.6).
 with import <nixpkgs> {};
 let cross = pkgsCross.aarch64-multiplatform; in
 mkShell {

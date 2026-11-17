@@ -1,4 +1,4 @@
-//! The one-file commands (GOAL.md, rung V.1): `involve pack`, `unpack`
+//! The one-file commands (rung V.1, 1.0.0): `involve pack`, `unpack`
 //! and `view`, and the packing of a run's outputs into an `.isim`.  The
 //! formats themselves are the `involve-container` crate's (its module docs
 //! are their specification).

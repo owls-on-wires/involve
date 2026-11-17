@@ -1,4 +1,4 @@
-// The ruler (GOAL.md, rung M.2; the minimum list's "a ruler: measure a
+// The ruler (rung M.2, 1.2.0; the minimum list's "a ruler: measure a
 // distance or an angle in the picture").  Pure: main.ts feeds it the
 // pointer's candidates and clicks, viewer.ts draws the points and lines,
 // the View's Measure section and a label in the 3-D view read it out.

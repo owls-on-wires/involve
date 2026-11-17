@@ -1,4 +1,4 @@
-// The closing walk-through, round 3 (GOAL.md, rung N.7): a stranger with
+// The closing walk-through, round 3 (rung N.7, 1.1.0): a stranger with
 // the binary, involve-examples and the READMEs walked every example and
 // every part of the viewer a third time and reported five things to fix.
 // The four that are the viewer's behaviour are held here, on the fixtures

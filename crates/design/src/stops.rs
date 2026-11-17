@@ -1,4 +1,4 @@
-//! `stop` (GOAL.md's V.7 scope, class 7): each stop's gap at rest and
+//! `stop` (1.0.0's V.7 scope, class 7): each stop's gap at rest and
 //! along the stroke, whether any joint closes it, and whether its faces
 //! meet where it closes.
 //!

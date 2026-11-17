@@ -981,8 +981,8 @@ fn gravity(scene: &Json) -> [f64; 3] {
 /// rest third order).  C.4a's verifier wrote the period's term as h
 /// (omega^2 / 3 + sigma^2) / sigma (0.0575, a ratio of 2.056); the exact
 /// eigenvalue's period, 2 pi over the imaginary part of -ln(1 - h lambda) /
-/// h, gives 2.0495 and bears out the form here (C.4b; the check is
-/// `out/next/C.4b/period_term.py`).
+/// h, gives 2.0495 and bears out the form here (C.4b; the check was
+/// a probe script of that rung's, not kept).
 ///
 /// The reader fits the run's travel, frame to frame (differences, which
 /// drop `x_eq`), to the two-term recurrence a sampled damped ringing obeys
@@ -1447,7 +1447,7 @@ enum Frames {
 /// starts at 0.07 s the carriage rings, under-damped, near 67 Hz, and over
 /// that ringing the step's damping at h / 2 is past first order (the ratio
 /// from a step to its half 1.72 to 1.90 there, [`PUSH_START`]).  C.5's walk
-/// (`out/next/C.5/catch/findings1.log`) found 12 frames outside the bound,
+/// (its log, not kept) found 12 frames outside the bound,
 /// from 0.072 s to 0.115 s, and frames between them inside it only just (0.987
 /// of the bound at 0.095 s), so the whole span 0.072 to 0.115 s is the
 /// finding; every frame before and after it is judged (C.5b's walk: at most
@@ -1492,7 +1492,7 @@ fn finding_of(name: &str) -> Option<&'static (&'static str, Frames, &'static str
 /// L5/cycle the balance's ratio from one step to its half there is 3.19,
 /// 2.66, 2.34 and 2.18 from 1 ms down to 62.5 us, then 2.15, 2.06, 2.03 at
 /// 0.022 s, and 2 within the band from 0.023 s on at every pair after the
-/// first (`out/next/C.4c/rampprobe.py`).  The pair h / 8, h / 16 would hold
+/// first (a probe of C.4c's, not kept).  The pair h / 8, h / 16 would hold
 /// that frame (a share of about 0.66 from the 2.18), at eight times the
 /// pair's runs' cost.
 const RAMP_END: &str = "at h / 2 and h / 4 the frame at the motor's duty ramp's end, 0.021 s, is the one outside the bound: \
@@ -1503,7 +1503,7 @@ const RAMP_END: &str = "at h / 2 and h / 4 the frame at the motor's duty ramp's 
 /// after the push starts (0.072 s, a balance of 6e-7 J) and near it later:
 /// the ratio from a step to its half is 1.95, 1.72, 1.87 and 1.88 there
 /// from 1 ms down to 62.5 us, and 1.77, 1.78, 1.84 and 1.90 at 0.1 s
-/// (`out/next/C.4c/rampprobe.py`): the step's part is not first order to the
+/// (the same probe of C.4c's): the step's part is not first order to the
 /// band at these steps, for a reason this rung did not find.
 const PUSH_START: &str = "the push from rest without friction: at h / 2 and h / 4 the step's part of the balance \
      is not first order to the band from 0.072 s (ratio 1.72 there and 1.78 at 0.1 s, for 2)";
@@ -2020,7 +2020,7 @@ fn given_motions(scene: &Json, names: &[String]) -> (Vec<(usize, Given)>, Vec<Ju
 /// drum runs 3,160 to 1,002, its tackles 2,068 to 501, its work runs 3,234
 /// to 1,602, `T2/r4_stroke` 2,226 to 1,504), the corners' energy the same to
 /// the four digits the walk prints and every share unchanged (C.5b's walk,
-/// `out/next/C.5b/ladders_full2.log`).
+/// its log not kept).
 fn rate_and_rounding((t0, a0): (f64, f64), (t1, a1): (f64, f64)) -> (f64, f64) {
     let dt = t1 - t0;
     let rate = (a1 - a0) / dt;
@@ -3177,7 +3177,7 @@ fn a_catch_counted_twice_leaves_the_bound() {
 /// 8e-5, 5e-5, 4e-5 and 2.5e-5; with the via smooth or the slide smooth it
 /// runs at every one of them, and with the damping at 0.5 ms (the case as
 /// committed) too, so it needs all three: a damped cord, friction at the
-/// via and friction at the slide (`out/next/C.4b/dcprobe*.py`).  A solver
+/// via and friction at the slide (C.4b's probes, not kept).  A solver
 /// defect older than this batch and outside its Boundary: the main
 /// session's ruling on C.4b makes it the next batch's first solver item,
 /// this case its red rung.

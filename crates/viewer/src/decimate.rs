@@ -1,7 +1,7 @@
 //! Quadric edge-collapse decimation to a face budget: the server's levels
 //! of detail (`ui/server/meshes.py`'s `decimate`, which calls VTK's
 //! `vtkQuadricDecimation` with volume preservation on).  Written in-tree
-//! (RUST-GOAL.md: no runtime dependencies; quadric decimation is small).
+//! (phase R's plan, 0.2.0: no runtime dependencies; quadric decimation is small).
 //!
 //! **What it must do.**  The meshes it meets are CAD tessellations, up to
 //! 0.3 M faces, made largely of slivers: a 1024-section cylinder's cap
@@ -11,7 +11,7 @@
 //! here looks at a triangle's shape: a collapse is refused only if it
 //! would fold a face, or pinch the surface (the link condition), and
 //! even those refusals give way, last, rather than leave the mesh over its
-//! budget (the budget is the contract: RUST-GOAL.md, R.7, "within the same
+//! budget (the budget is the contract: rung R.7, 0.2.0, "within the same
 //! face budget").
 //!
 //! **The method** (Garland and Heckbert 1997, with Lindstrom's placement,
@@ -57,7 +57,7 @@
 //!   waiting, each time no collapse is left within it; so the collapses
 //!   are made in rounds of rising error, cheapest quadric first within a
 //!   round.  This is what makes the result's Hausdorff distance no worse
-//!   than VTK's on the V reference (the numbers: RUST-GOAL.md, R.7); its
+//!   than VTK's on the V reference (the numbers: rung R.7, 0.2.0); its
 //!   cost is time, the error measurements dominating (47 s for the largest
 //!   reference mesh, 0.3 M faces, the server caching the result).  Rung
 //!   M.4a profiled it: the tracked points' reassignment after each

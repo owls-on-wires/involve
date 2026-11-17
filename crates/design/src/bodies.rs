@@ -1,4 +1,4 @@
-//! `plausible` and `units` (GOAL.md's V.7 scope, classes 8 and 9): the
+//! `plausible` and `units` (1.0.0's V.7 scope, classes 8 and 9): the
 //! numbers a scene states, each against a documented range.  Every finding
 //! here is a WARN: a number outside its range may be right (a lead weight,
 //! a rubber cord), but more often it is a slip - a unit, a digit, a field

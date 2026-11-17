@@ -3,7 +3,7 @@
 // tokens (style.css, under [data-theme]); these are the ones three.js
 // draws with, which CSS cannot reach.
 //
-// Both designed, not one inverted (GOAL.md, N.7).  The dark theme is the
+// Both designed, not one inverted (rung N.7, 1.1.0).  The dark theme is the
 // viewer's as it always was (Serenity's black, its grid and edges, the
 // tension ramp of tension.ts): its committed reference images (rope.spec)
 // hold it.  The light theme is chosen for a light background on the same
@@ -24,7 +24,7 @@
 // - The grid stays quiet (its lines a little off the background), the
 //   edges dark on white as they are light on black.
 //
-// The checks are measured, not judged (GOAL.md's pass): theme.test.ts
+// The checks are measured, not judged (1.1.0's pass, N.7): theme.test.ts
 // holds every pair of loaded, slack, stored and background in each theme
 // at least MIN_DELTA_E apart (CIEDE2000), and polish.spec.ts measures the
 // same in the rendered picture.

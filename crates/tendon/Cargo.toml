@@ -1,6 +1,6 @@
 [package]
 name = "involve-tendon"
-description = "The tendon mode's model and implicit step (Involve, RUST-GOAL.md)"
+description = "The tendon mode's model and implicit step (Involve, phase R)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,7 +13,7 @@ workspace = true
 [dependencies]
 involve-scene.workspace = true
 involve-geom.workspace = true
-# The Newton step's least-norm solve (RUST-GOAL.md's crate table; the
+# The Newton step's least-norm solve (phase R's crate table; the
 # choice recorded in R.0 and confirmed in R.3): the SVD for np.linalg.lstsq's
 # least-norm step when the Jacobian is singular (SINGULAR_PIVOT).  Only
 # that: the LU, the products and the dots are Involve's own code in

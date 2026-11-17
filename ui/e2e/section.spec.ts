@@ -1,4 +1,4 @@
-// The section tool (GOAL.md, rung N.1) on the general-mechanism fixture
+// The section tool (rung N.1, 1.1.0) on the general-mechanism fixture
 // (e2e/fixtures/relay.iscene: a lift on a slide along z, a shuttle on a
 // slide along x, both boxes; a crank on a hinge; a hoist over a wrap of
 // more than half a turn onto a drum of several turns) and on r4.

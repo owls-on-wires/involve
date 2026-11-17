@@ -1,4 +1,4 @@
-"""Make the design check's fixtures under tests/design/ (GOAL.md, rung V.7).
+"""Make the design check's fixtures under tests/design/ (rung V.7, 1.0.0).
 
 Run ONCE, by hand, from the repository's root (the standard library only):
 
@@ -6,7 +6,7 @@ Run ONCE, by hand, from the repository's root (the standard library only):
 
 The files it writes are committed; no test runs this script or any Python.
 For each class of the design check, a scene that triggers it and the same
-scene a step on the safe side of the threshold (GOAL.md's V.7 scope:
+scene a step on the safe side of the threshold (1.0.0's V.7 scope:
 "each class with a scene that triggers it and a scene that just does
 not").  `fixtures.json` lists each scene with the class and the level the
 check must give it (`REFUSE`, `WARN`, or `none`: no finding of that class);

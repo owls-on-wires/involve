@@ -1,7 +1,7 @@
 /* The viewer's look.  Rung N.7 gave it one spacing scale, one type scale,
    one set of control styles, hover and press states on every control,
    focus rings that show in both themes, and a light theme designed as its
-   own.  Rung M.1 made it a workbench modelled on VS Code (GOAL.md, items 1
+   own.  Rung M.1 made it a workbench modelled on VS Code (1.2.0's items 1
    and 1a): a header, an activity bar, one side column, the 3-D view and
    the player, docked in the body's grid - flat rectangles divided by 1-px
    borders, no gaps, no floating rounded cards, rows of about 22 px, 13 px

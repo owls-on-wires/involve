@@ -1,4 +1,4 @@
-//! The V reference set (RUST-GOAL.md, rung R.7): every response the Python
+//! The V reference set (rung R.7, 0.2.0): every response the Python
 //! server gave on the frozen viewer runs, asked of this server.
 //!
 //! `reference/V/api/index.json` lists 150 requests with their status,
@@ -17,7 +17,7 @@
 //! (the `faces=0` response, itself compared to the byte) must be no worse
 //! than the Python result's, measured the same way (`hausdorff`).  The
 //! measured numbers are printed (`--nocapture`) and recorded in
-//! RUST-GOAL.md's design record.
+//! phase R's design record.
 //!
 //! The reference is git-ignored (233 MB of it here): without it (the fast
 //! tier) the test is skipped.

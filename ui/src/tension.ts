@@ -17,7 +17,7 @@ import { fmtForce } from "./units";
 export const SLACK_COLOUR = "#35d0d0";
 // Cord wound on a drum (rung N.3): the model keeps no tension for it, so it
 // is neither loaded nor slack and must read as neither (the owner's default
-// 1, GOAL.md: "a neutral 'stored' colour of its own, in the legend,
+// 1, 1.1.0: "a neutral 'stored' colour of its own, in the legend,
 // distinct from slack").  A warm grey: no hue of the load ramp's reds and
 // yellows, none of slack's cyan, and darker than the light grey of a scene
 // alone's route as laid, so on black it reads as cord at rest.

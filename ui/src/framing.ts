@@ -1,4 +1,4 @@
-// When the view is framed: the one rule (GOAL.md, rung M.1; the owner's
+// When the view is framed: the one rule (rung M.1, 1.2.0; the owner's
 // item 1: "no UI element changes should shift the view, only user view
 // controls"), pure logic; main.ts asks it at every place a framing could
 // happen and does what it says, viewer.ts draws it.

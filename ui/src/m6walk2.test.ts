@@ -1,5 +1,5 @@
-// Rung M.6's second fix round, after the stranger's walk 2 (GOAL.md, the
-// record's "M.6, walk 2" and "M.6, fix round 2"): the pure parts of its
+// Rung M.6's second fix round, after the stranger's walk 2 (1.2.0's
+// record, "M.6, walk 2" and "M.6, fix round 2"): the pure parts of its
 // viewer fixes, with the numbers the walk saw.  (Finding 1's framing is in
 // eventframe.test.ts.)
 import { describe, expect, it } from "vitest";

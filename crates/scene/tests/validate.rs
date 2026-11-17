@@ -1,7 +1,7 @@
 //! The input rules (rung V.3, `involve_scene::validate`): every scene the
 //! reference set and the smoke subset hold passes them, and each rule
 //! refuses its case with a message naming the field.  The table of
-//! refusals here is the one GOAL.md's V.3 record quotes.
+//! refusals here is the one 1.0.0's V.3 record quotes.
 
 #![allow(
     clippy::unwrap_used,
@@ -137,7 +137,7 @@ fn the_base_scene_passes() {
 }
 
 /// The table: (what is broken, the JSON text, the field named, the words
-/// the message must hold).  Each row a refusal GOAL.md's record quotes.
+/// the message must hold).  Each row a refusal 1.0.0's record quotes (V.3).
 #[test]
 #[expect(
     clippy::too_many_lines,

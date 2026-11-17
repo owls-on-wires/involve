@@ -1,4 +1,4 @@
-//! `docs/building-scenes.md` and its examples (GOAL.md v1.3, rung D.4), in
+//! `docs/building-scenes.md` and its examples (rung D.4 of 1.2.1), in
 //! the fast tier.  Every folder `docs/examples/<n>-<name>/` holds a
 //! `scene.json` (and the meshes it names) and a `claims.json`; for each:
 //!

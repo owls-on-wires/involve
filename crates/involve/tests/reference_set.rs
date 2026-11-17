@@ -1,4 +1,4 @@
-//! The golden check (GOAL.md, ground rule 1 and "The golden set"): the
+//! The golden check (1.0.0's ground rule 1 and "The golden set"): the
 //! reference set under `reference/` is exactly the one
 //! `tests/reference_manifest.json` lists - the same files, none missing,
 //! none extra, each with the manifest's size and sha256.  Every rung ends

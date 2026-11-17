@@ -1,5 +1,5 @@
-// Rung M.6's fourth fix round, after the stranger's walk 4 (GOAL.md, the
-// record's "M.6, walk 4" and "M.6, fix round 4"): the pure parts of its
+// Rung M.6's fourth fix round, after the stranger's walk 4 (1.2.0's
+// record, "M.6, walk 4" and "M.6, fix round 4"): the pure parts of its
 // viewer fixes, with the values the walk saw.
 import { describe, expect, it } from "vitest";
 import { currentRow } from "./events";

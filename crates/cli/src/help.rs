@@ -11,7 +11,7 @@
 
 /// The overview: `involve`, `involve --help`, `involve help`.  Its last
 /// two lines name the documentation folder and the release's tarball of it
-/// (rung D.1 of GOAL.md v1.3), the tarball's name built from the crate's
+/// (rung D.1 of 1.2.1), the tarball's name built from the crate's
 /// version so it cannot go stale (`tools/pack_docs.sh` names it so).
 pub const OVERVIEW: &str = concat!(
     "\
@@ -485,7 +485,7 @@ mod tests {
 
     /// The overview ends naming the documentation folder, its first page
     /// and the release's tarball of it, as `tools/pack_docs.sh` names the
-    /// tarball (rung D.1 of GOAL.md v1.3).
+    /// tarball (rung D.1 of 1.2.1).
     #[test]
     fn the_overview_ends_naming_the_docs_folder_and_its_tarball() {
         let tail: Vec<&str> = OVERVIEW.lines().rev().take(2).collect();
@@ -505,7 +505,7 @@ mod tests {
     /// `run`'s and `check`'s help say what the start checks judge: a
     /// particle cable through a part (`path_invalid`), never a tendon cord,
     /// which the run reports as `route_through_body` and the design check as
-    /// `cord_clearance` (GOAL.md v1.3, D.3's oddity 1, reworded in D.4).
+    /// `cord_clearance` (1.2.1, D.3's oddity 1, reworded in D.4).
     #[test]
     fn the_start_checks_are_said_to_judge_particle_cables_only() {
         for (name, text) in [("run", RUN), ("check", CHECK)] {

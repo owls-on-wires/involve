@@ -1,11 +1,11 @@
-# Involve's performance budgets as regression tests (GOAL.md, rung V.6;
+# Involve's performance budgets as regression tests (rung V.6, 1.0.0;
 # "Budgets"): crates/involve/tests/budgets.rs reads this file and fails a
 # budget that is exceeded.  Run them with the release binary and valgrind
 # on PATH (the scenes are the golden runs', tests/golden/, from rung C.3):
 #
 #   cargo test --release -p involve --features budgets --test budgets
 #
-# A change to a baseline is a decision with its record in GOAL.md, never a
+# A change to a baseline is a decision with its record in the batch's CHANGELOG.md section, never a
 # way to make the test pass.  Each budget says where its baseline comes
 # from (the date and the commit of the binary that measured it) and what
 # was measured at V.6, so a drift that stays inside the margin is visible.
@@ -20,9 +20,9 @@
 # one `involve run` process (every thread, the program's start and its
 # file writes included).  Counted instructions do not depend on the
 # machine's load, which is why they are the regression measure here and
-# CPU time is only reported (GOAL.md, Risks).
+# CPU time is only reported (1.0.0's plan, "Risks").
 #
-# R.8's two counts (RUST-GOAL.md's R.8 record, "a load-independent
+# R.8's two counts (0.2.0's R.8 record, "a load-independent
 # measure of the cuts") were taken as R.8's bench ran the runs: start
 # checks off (`--no-check`; before V.F the Python-era checks refused
 # both scenes), and mk2's cycle simulated to t = 2.6 s ("mk2's cycle to
@@ -36,10 +36,10 @@
 # definition so R.8's numbers stay the baseline, and a third budget holds
 # the start checks (V.F's rule) on r4's stroke, its baseline V.6's own.
 #
-# 2026-11-13 (GOAL.md, the record "the instruction baselines moved with
+# 2026-11-13 (1.2.0's record, M.3, "the instruction baselines moved with
 # the toolchain"): the three baselines are the counts of that day's
 # binary, built by rustup's rustc 1.93.1 (the machine's nixpkgs channel
-# had fallen behind the pinned 1.93; CLAUDE.md).  The V.6 commit built
+# had fallen behind the pinned 1.93; CONTRIBUTING.md).  The V.6 commit built
 # with that compiler counts 7.716 G on r4's stroke, within 0.03 % of the
 # head's 7.714 G, so the +6.8 % on V.6's 7.222 G is the compiler's code,
 # not Involve's; the golden digests are unchanged (the arithmetic is the
@@ -50,7 +50,7 @@
 # Newton step's LU, products and dots became plain Rust (crates/tendon/src/
 # linalg.rs) in place of OpenBLAS's kernels emulated to the bit.  Each fell
 # by over 5 %, which is why: r4's stroke 7.871 G to 6.057 G (-23.0 %, the
-# binary before it, 430fbe1a, counted by out/next/C.2/budget/cg.sh), with
+# binary before it, 430fbe1a, counted by C.2's callgrind script, not kept), with
 # its checks 8.035 G to 6.222 G (-22.6 %), mk2's cycle to 2.6 s 27.919 G
 # to 20.466 G (-26.7 %).  The textbook elimination skips a row whose
 # multiplier is zero, where the blocked kernels multiplied through every

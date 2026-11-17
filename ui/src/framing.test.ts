@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NO_DEBTS, decide, type Cause, type Debts, type Now } from "./framing";
 
-// The framing rule (GOAL.md item 1, rung M.1): the view framed only when
+// The framing rule (1.2.0's item 1, rung M.1): the view framed only when
 // the user asks, or for the run's own framing before the user has moved
 // the camera.  Each sequence below is a path M.1's verifications found.
 

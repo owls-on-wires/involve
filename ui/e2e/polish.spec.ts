@@ -1,4 +1,4 @@
-// Rung N.7, polish (GOAL.md): what can be measured of it, measured.
+// Rung N.7, polish (1.1.0): what can be measured of it, measured.
 //
 // - The title's version is the server's, equal to `involve version`'s.
 // - Both themes: the tension legend and a loaded, a slack and a stored

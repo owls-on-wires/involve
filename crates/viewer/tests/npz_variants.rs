@@ -1,4 +1,4 @@
-//! The viewer reading trajectories other tools wrote (GOAL.md, rung V.5):
+//! The viewer reading trajectories other tools wrote (rung V.5, 1.0.0):
 //! the npz files under `tests/npz_variants/`, each the smoke subset's
 //! `T1/faults/trajectory.npz` written again by NumPy or Python's zipfile
 //! another way (`variants.json` says how; `make.py` made them once, by

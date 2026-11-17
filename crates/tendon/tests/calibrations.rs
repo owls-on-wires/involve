@@ -57,8 +57,8 @@ const HANG: &str = r#"{"involve_scene": 3,
 /// Jacobian is singular and the split of the load between the stop's force
 /// and the friction's is undetermined.  Built with scenes/levelT.py's
 /// helpers (rung R.3's scratch out/rust/R.3/seated.py); at rung R.3 the
-/// Python engine and this one agreed on it within RUST-GOAL.md's tolerances
-/// (RUST-GOAL.md, R.3's design record).
+/// Python engine and this one agreed on it within phase R's tolerances
+/// (rung R.3, 0.2.0's design record).
 const SEATED: &str = r#"{"involve_scene": 3, "friction": [["slider", "rail", 0.3]], "bodies": [{"name": "A", "kind": "fixed", "material": "rail", "position": [0.31, -0.27, 0.9], "mass": null, "axis": null, "guides": [{"kind": "face", "name": "land", "point": [0, 0, 0], "normal": [0, 0, 1], "u": [1, 0, 0], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]}, {"name": "B", "kind": "slide", "material": "slider", "position": [0.31, -0.27, 0.902], "mass": 0.05, "axis": [0, 0, 1], "guides": [{"kind": "face", "name": "collar", "point": [0, 0, 0], "normal": [0, 0, -1], "u": [1, 0, 0], "u0": -0.005, "u1": 0.005, "v0": -0.005, "v1": 0.005}]}, {"name": "Top", "kind": "fixed", "material": "default", "position": [0.0, 0.0, 0.0], "mass": null, "axis": null, "guides": []}], "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 0.3, "output_rate": 200.0, "loads": [{"body": "B", "point": [0, 0, 0], "force": [[0.0, 0.5, 0, -0.2], [1.0, 0.5, 0, -0.2]]}], "stops": [{"body_a": "A", "face_a": "land", "body_b": "B", "face_b": "collar"}]}, "solver": {"mode": "tendon"}, "mesh_deflection": 1e-06, "tendons": {"cables": [{"name": "tether", "EA": 2000.0, "diameter": 0.0005, "material": "cord", "nodes": [{"type": "end", "body": "Top", "point": [0.31, -0.27, 1.1]}, {"type": "end", "body": "B", "point": [0, 0, 0.01]}], "slack": 0.01}], "joints": [{"body": "B", "parent": "A"}], "settings": {"step": 0.0001}}}"#;
 
 #[test]
@@ -165,25 +165,25 @@ struct PyAnswer {
 
 const PY_MOTOR: [PyAnswer; 3] = [
     // two-way: held while the duty is 0 (0.05 - 0.12 s and from 0.21 s).  Corrected at rung S.1
-    // (GOAL.md v1.4, rule 5): the step ending at 0.21 s is now held, its duty there 0 exactly; on
+    // (1.3.0's rule 5): the step ending at 0.21 s is now held, its duty there 0 exactly; on
     // the summed clock (Python's and Involve's before S.1) that step ended at 0.20999999999999996
     // s, where the table's ramp from -0.6 still gave -2.4e-15, and the drum turned one more step.
     //
-    // Moved at rung S.2 (GOAL.md v1.4, item 1): the cord goes slack while the no-back holds and
+    // Moved at rung S.2 (1.3.0's item 1): the cord goes slack while the no-back holds and
     // comes taut again, and the damping's rate is now the cord's own stretch's, counted from zero
     // where the segment was slack (S.1's values, q 0.7830418242328825, tension 2.965058965338496,
     // drive -0.01779035452085544, q at 0.1 s 1.4751999482425755, were the old law's).  The Python
     // engine with the same two changes made to a copy of it (the rate from max(eps_prev, 0); a
-    // node holds where both tensions are zero and a segment is slack; out/next/S.2/cal/motor/),
+    // node holds where both tensions are zero and a segment is slack; S.2's probe, not kept),
     // with the knot at 0.2099999999 s as S.1 held it, gives q 0.7831003894525314 and Newton 5457
     // (13907 for -1): these to 4.2e-10.
     //
-    // Moved at rung P.1 (GOAL.md v1.5, item 1): the cord comes taut again at 0.0305 s within a
+    // Moved at rung P.1 (1.3.1's item 1): the cord comes taut again at 0.0305 s within a
     // step, and the step is now split at that instant (2.2037417806611847e-5 s into it), so the
     // damper pulls c v from the contact (S.2's values, q 0.7831003890280099, tension
     // 2.9650580359676937, drive -0.017790348944569212, q at 0.1 s 1.4752616885650371, Newton 5457,
     // were the ramped catch's).  The Python engine with S.2's two changes and the same split
-    // ported to it (out/next/P.1/cal/motor/py_p1/: the instant located to the same double in the
+    // ported to it (P.1's probe, not kept: the instant located to the same double in the
     // same 4 solves) gives q 0.7831012816741751 and Newton 5470 (13920 for -1): these to 4.2e-10,
     // the knot's difference as before.
     //
@@ -231,7 +231,7 @@ const PY_MOTOR: [PyAnswer; 3] = [
     },
 ];
 
-/// RUST-GOAL.md's comparison: within 1e-6 relative or `abs` absolute.
+/// phase R's comparison: within 1e-6 relative or `abs` absolute.
 fn close(got: f64, want: f64, abs: f64) -> bool {
     (got - want).abs() <= abs.max(1e-6 * want.abs())
 }
@@ -327,8 +327,8 @@ fn what_a_scene_may_not_ask_for_is_refused() {
             other => panic!("{j}: {:?}", other.err()),
         }
     }
-    // a driven body needs a drive, and the words name the three kinds that give one (GOAL.md
-    // v1.3, D.3's oddity 3, reworded in D.4)
+    // a driven body needs a drive, and the words name the three kinds that give one (1.2.1,
+    // D.3's oddity 3, reworded in D.4)
     let text = HANG.replace(
         r#"{"name": "Top", "kind": "fixed"},"#,
         r#"{"name": "Top", "kind": "fixed"}, {"name": "Crank", "kind": "driven", "axis": [0, 1, 0], "mass": 0.1},"#,
@@ -383,7 +383,7 @@ fn what_a_scene_may_not_ask_for_is_refused() {
 const COUNTERWEIGHT: &str = r#"{"involve_scene": 3, "bodies": [{"name": "Frame", "kind": "fixed", "material": "sheave", "position": [0.0, 0.0, 0.0], "guides": [{"kind": "cylinder", "name": "groove", "point": [0.0, 0.0, 0.42], "axis": [0.0, 1.0, 0.0], "radius": 0.03925, "z0": -0.002, "z1": 0.002}, {"kind": "face", "name": "buffer", "point": [-0.04, 0.0, 0.12], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": 0.025, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "stop_left", "point": [-0.04, 0.0, 0.3], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": -0.015, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "stop_right", "point": [-0.04, 0.0, 0.3], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": 0.015, "u1": 0.025, "v0": -0.02, "v1": 0.02}]}, {"name": "Car", "kind": "slide", "material": "default", "position": [-0.04, 0.0, 0.2], "mass": 0.6279999999999999, "axis": [0.0, 0.0, 1.0], "guides": [{"kind": "face", "name": "floor", "point": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, -1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": 0.025, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "roof_left", "point": [0.0, 0.0, 0.04], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": -0.025, "u1": -0.015, "v0": -0.02, "v1": 0.02}, {"kind": "face", "name": "roof_right", "point": [0.0, 0.0, 0.04], "normal": [0.0, 0.0, 1.0], "u": [1.0, 0.0, 0.0], "u0": 0.015, "u1": 0.025, "v0": -0.02, "v1": 0.02}]}, {"name": "Counterweight", "kind": "slide", "material": "default", "position": [0.04, 0.0, 0.22], "mass": 0.47100000000000003, "axis": [0.0, 0.0, 1.0]}], "scenario": {"gravity": [0.0, 0.0, -9.81], "duration": 2.7, "output_rate": 200.0, "loads": [{"body": "Car", "force": [[0.0, 0, 0, 0], [0.7, 0, 0, 0], [0.75, 0, 0, 3.0803399999999974], [2.7, 0, 0, 3.0803399999999974]]}], "stops": [{"body_a": "Frame", "face_a": "buffer", "body_b": "Car", "face_b": "floor"}, {"body_a": "Frame", "face_a": "stop_left", "body_b": "Car", "face_b": "roof_left"}, {"body_a": "Frame", "face_a": "stop_right", "body_b": "Car", "face_b": "roof_right"}]}, "solver": {"mode": "tendon"}, "tendons": {"cables": [{"name": "rope", "EA": 6000.0, "diameter": 0.0015, "material": "cord", "damping": 0.005, "pretension": 4.62051, "nodes": [{"type": "end", "body": "Car", "point": [0.0, 0.0, 0.04]}, {"type": "wrap", "body": "Frame", "point": [0.0, 0.0, 0.42], "axis": [0.0, 1.0, 0.0], "radius": 0.04}, {"type": "end", "body": "Counterweight", "point": [0.0, 0.0, 0.0]}]}], "joints": [], "settings": {"step": 0.0001}}, "design_check": false, "friction": [["cord", "sheave", 0.0]], "mesh_deflection": 1e-05}"#;
 
 ///
-/// Since rung S.2 (GOAL.md v1.4, item 1; rule 5) it takes no step at the halving's floor, nor
+/// Since rung S.2 (1.3.0's item 1; rule 5) it takes no step at the halving's floor, nor
 /// halves one: the floor it met was the damped catch's (the car's segment coming taut from
 /// slack carried the damping's pull at its rest length, and the node's row jumped there), which
 /// S.2 removed.  It held `at_floor >= 1`; it holds the run's end and its claims now, and
@@ -422,17 +422,17 @@ fn the_counterweight_pushed_at_0_7_s_runs_to_its_end() {
 /// stiffness is the row's floor, which the unknowns' reach alone (1.8e-12 N) refused.  With the
 /// positions' reach counted it runs to its end, at the analytic state of the scene at the origin.
 ///
-/// Its push starts at 0.7075 s, not the origin's 0.7 s (rung S.1, GOAL.md v1.4 rule 5): which
+/// Its push starts at 0.7075 s, not the origin's 0.7 s (rung S.1, 1.3.0's rule 5): which
 /// step meets the halving's floor turns on the steps' exact times, and with the clock a count
 /// of steps the 0.7 s push at 900 m no longer meets it (27015 steps, 15 halved, none at the
 /// floor), so it proved nothing of the positions' reach.  At 0.7075 s it meets the floor twice
-/// and runs to its end; without the positions' reach (a probe binary, out/next/S.1/cal/) it
+/// and runs to its end; without the positions' reach (a probe binary of S.1's, not kept) it
 /// stops at t = 0.752397 s as M.4a's verifier's scene did.
 ///
 /// Since rung S.2 (rule 5) it meets the floor nowhere either, the damped catch being what took
-/// it there (no push time from 0.69 to 0.76 s, at 0 m or 900 m, meets it: out/next/S.2/cal/
-/// floorprobe), so it holds the run's end at the scene's analytic state, with no step halved,
-/// and no longer proves the positions' reach (`GOAL.md`'s record, S.2, Open).
+/// it there (no push time from 0.69 to 0.76 s, at 0 m or 900 m, meets it: S.2's
+/// floor probe), so it holds the run's end at the scene's analytic state, with no step halved,
+/// and no longer proves the positions' reach (1.3.0's record, S.2, Open).
 #[test]
 fn the_counterweight_900_m_out_runs_to_its_end() {
     let text = COUNTERWEIGHT
@@ -487,7 +487,7 @@ fn the_counterweight_900_m_out_runs_to_its_end() {
 /// coordinate moves its tension by `EA / L0 ulp(s)`, about 1.7e-12 N here, over the 1e-14 asked,
 /// at every step size, so halving could not help; the probe of C.2 found no `newton_tol` at
 /// which this scene stalls with its tension resolving finer than the tolerance (from 1.1e-12 N
-/// up every step converges at its size, `out/next/C.2/fuzz/`).  With its cord damped as
+/// up every step converges at its size, C.2's probe).  With its cord damped as
 /// written (0.005 s, over the step), the same (rung S.3: halving a damped cord's step only
 /// coarsens its tension's resolution).  S.2's probe build without the acceptance stopped the
 /// damped run at its first part.
@@ -981,7 +981,7 @@ fn what_a_chain_may_not_ask_for_is_refused() {
     assert!(r.error.is_none(), "{:?}", r.error);
 }
 
-/// M.4b's verifier's probe 8 (`out/next/M.4b/verify1/probe/p8_fric_parent.py`): a world slide S
+/// M.4b's verifier's probe 8 (its script not kept): a world slide S
 /// whose friction names Car as the body it slides on, Car a slide carried by a driven arm.  The
 /// friction row reads the relative rate from Car's own coordinate, its motion on the arm, while
 /// the arm's turn moves it too, so the slip it would read is wrong; refused by name (rung M.5),
@@ -1117,7 +1117,7 @@ fn local_maxima(y: &[f64], floor: f64) -> Vec<f64> {
         .collect()
 }
 
-/// Rung S.2 (GOAL.md v1.4, item 1): a weight dropped on a slack damped cord
+/// Rung S.2 (1.3.0's item 1): a weight dropped on a slack damped cord
 /// over a via, the catch that stopped every run before S.2 (the segment to
 /// the weight comes taut while the segment to the anchor is still short of
 /// its rest length).  The cord slides over the frictionless via, so the
@@ -1213,8 +1213,8 @@ fn hang_drop(m: f64, l: f64, ea: f64, damping: f64, slack: f64) -> String {
     )
 }
 
-/// S.2's verifier's one-degree-of-freedom model of the split catch (`out/next/S.2/verify1/kv/
-/// be.py`, its law 'split'), the oracle rung P.1 was built to: a mass `m` falling its slack `s`
+/// S.2's verifier's one-degree-of-freedom model of the split catch (a script
+/// not kept, its law 'split'), the oracle rung P.1 was built to: a mass `m` falling its slack `s`
 /// onto a cord of stiffness `k` and damping `c` (N s/m) of rest length `l0`, backward Euler at
 /// `h`, the step in which it reaches the cord split at the contact (free fall to `x = 0` by the
 /// step's own quadratic, then the rest of the step with the damper's rate from zero): the first
@@ -1311,7 +1311,7 @@ fn locate_bound(m: f64, k: f64, c: f64, l0: f64, s: f64, h: f64, rest: f64) -> (
     (bound, bound / (tol / rest))
 }
 
-/// Rung P.1 (GOAL.md v1.5, item 1): a heavily damped catch at the default step, the case S.2's
+/// Rung P.1 (1.3.1's item 1): a heavily damped catch at the default step, the case S.2's
 /// ramp under-resolved.  0.2 kg falls 5 mm onto 0.105 m of cord (EA 20000 N, damping 0.02 s):
 /// its damping ratio is 9.76 (`c / (2 sqrt(k m))`, k = EA / L0, c = EA damping / L0) and `m / c`,
 /// 5.25e-5 s, about half the step.  The Kelvin-Voigt law's pull jumps to `c v0` at contact, and
@@ -1382,7 +1382,7 @@ fn a_heavily_damped_catch_is_split_at_its_contact() {
 }
 
 /// Rung P.2 (P.1's verifier's fault 2): a crossing at the solve's own resolution is not split.
-/// `ps_0.003` of S.2's sweeps (`out/next/S.2/sweeps/src/a2.py`): two 0.2 kg weights on one damped
+/// `ps_0.003` of S.2's sweeps (scripts not kept): two 0.2 kg weights on one damped
 /// cord (EA 2000 N, damping 0.004 s, 3 mm slack) over a frictionless via.  At 0.0156 s M1's segment
 /// reaches its rest length and stays there while cord runs over the via, the unsplit end's strain
 /// 1.8e-13, under `newton_tol / EA` (5e-12, `SPLIT_STRAIN`): P.1 split there, its locate spent
