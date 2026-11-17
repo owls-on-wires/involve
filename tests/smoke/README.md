@@ -21,7 +21,7 @@ the binary wrote for it (`events.csv`, `summary.md`, `tendon.npz`,
 (`involve run T1/hang_down/scene.json`), so `summary.md`'s `- scene:` line
 and the npz metadata name it that way.  They are written with the golden
 digests by `regen-golden` (`tools/golden/`), never by hand: a move is a
-named change with the tool's print in the design record.  Until rung C.3 of
+named change with the tool's print in its batch's `CHANGELOG.md` section.  Until rung C.3 of
 goal-v1.4.0 they were the Python engine's frozen outputs with one hand edit
 to `summary.md`'s scene line.
 

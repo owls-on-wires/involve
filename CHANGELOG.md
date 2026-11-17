@@ -9,12 +9,15 @@ and to its own earlier output, and every file a test compares bytes
 against was written by Involve except the frozen fixtures 1.4.0 kept on
 purpose, from which nothing new is ever recorded (the scene, geom and
 check oracles under `reference/oracles/`, and 131 of the 150 frozen viewer
-responses, the Python server's; the other 19 are Involve's). Each
-batch's plan and the record of its decisions were kept in a GOAL.md,
-in the repository until 2026-11-15 (in history, last at 2a13c2fe), and
-in the owner's goal file outside it since: the record is that file's,
-and each section below carries its substance (what changed and why, the
-numbers, what moved, the known limits).
+responses, the Python server's; the other 19 are Involve's). A
+batch's record, its design record, is its section below: what changed
+and why, the numbers, what moved, the known limits, and the print of
+every golden move. Where a comment or a page says "the record", "the
+design record" or "V.7's record", it means that section (the Python
+engine, which had no release, has only its plan in history, below). Up to 1.3.1
+each batch's plan was also a GOAL file in the repository (in history,
+the last at 2a13c2fe; the table below names each); since 1.4.0 the plan
+is not part of the repository, and its section here is all there is.
 
 A comment in the code cites the rung that introduced its line (`rung
 V.7, 1.0.0`, `S.2`). The rung's letter names its batch, and a batch's

@@ -39,7 +39,7 @@
 //! a person, writes the expected output, from the binary under test).
 //! Borrowed: the tool writes, the test only compares; a dry run that
 //! prints what would change.  Different: no interactive review (the
-//! review is the print, pasted into the design record), and the print
+//! review is the print, pasted into the batch's `CHANGELOG.md` section), and the print
 //! measures the move in the physics' units, not as a text diff.
 
 use std::fmt::Write as _;
