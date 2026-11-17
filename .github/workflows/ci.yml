@@ -238,7 +238,7 @@ jobs:
       # rung V.8: on this platform's own machine, the binary's version, a
       # clean run (the binary alone with a smoke scene in an empty folder,
       # an empty environment, then --force over its own files: the rename
-      # over an existing file), and the smoke subset judged by RUST-GOAL's
+      # over an existing file), and the smoke subset judged by phase R's
       # tolerances (to the bit on x86-64 Linux): T1's five scenes, r4's
       # stroke and its broken route
       - name: platform check

@@ -1,5 +1,5 @@
 # One line a rung, in the order they passed: the rung's name (a label in
-# CHANGELOG.md, whose opening paragraph maps each letter to its release),
+# CHANGELOG.md, whose opening table maps each letter to its release),
 # the wall time in seconds of the rung's closing test gate on the
 # development machine, and the commit that gate ran at. Read as a record,
 # not a budget (tests/budgets.toml holds those).

@@ -3,7 +3,7 @@
 This page is for a person changing Involve: how to build and test it, the
 ground rules every change keeps, the review checklist, how output bytes
 move and how a capability is added. `README.md` is the user's manual;
-`CHANGELOG.md` is the history, and its opening paragraph says where each
+`CHANGELOG.md` is the history, and its opening table says where each
 batch's plan is in the repository's history.
 
 The repository carries no agent configuration, on purpose: whatever
@@ -131,7 +131,7 @@ through, one line each.
 - **Comments:** they say why, with the derivation or the decision record
   they come from: the rung that introduced the line (`rung V.7, 1.0.0`,
   `rung S.2`), whose record is its batch's `CHANGELOG.md` section (a
-  rung's letter names its batch; the changelog's opening paragraph lists
+  rung's letter names its batch; the changelog's opening table lists
   them). A comment names nothing a reader of the repository cannot
   reach: no working folder, no file outside the tree. A number in a
   comment is quoted with the expression beside it.
