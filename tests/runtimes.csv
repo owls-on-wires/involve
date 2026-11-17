@@ -1,3 +1,8 @@
+# One line a rung, in the order they passed: the rung's name (a label in
+# CHANGELOG.md, whose opening paragraph maps each letter to its release),
+# the wall time in seconds of the rung's closing test gate on the
+# development machine, and the commit that gate ran at. Read as a record,
+# not a budget (tests/budgets.toml holds those).
 rung,seconds,commit
 R.0,13.9,0adca942
 R.1,17.8,ddc7f149

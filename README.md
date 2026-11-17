@@ -299,10 +299,11 @@ off).
 
 A debug build without `ui/dist` builds anyway (with a cargo warning) and
 serves a placeholder page; a release build refuses, naming
-`tools/build-app.sh`. Without cargo on `PATH`, nixpkgs has one:
-`nix-shell -p cargo rustc clippy rustfmt --run 'cargo build --release'`; for the
+`tools/build-app.sh`. A distribution's cargo older than the pinned 1.93
+cannot build it; without rustup on `PATH`, nixpkgs has rustup itself:
+`nix-shell -p rustup --run 'cargo build --release'`; for the
 format check, `nix-shell nix/dev.nix` (a rustfmt with the nightly options
-`rustfmt.toml` uses: `CONTRIBUTING.md`).
+`rustfmt.toml` uses: `CONTRIBUTING.md`, "Building and testing").
 
 ## Test
 
@@ -430,7 +431,9 @@ tests/format/       a scene holding every field of the format (the format refere
 examples/           five small scenes, one .iscene each (examples/README.md)
 docs/               the documentation, shipped as its own asset; docs/README.md is its index
 STABILITY.md        each crash class, what covers it, what does not
+CONTRIBUTING.md     building and testing, the ground rules, the review checklist, adding a capability
 tests/budgets.toml  the performance budgets and their baselines
+tests/runtimes.csv  each rung's gate wall time and the commit it ran at
 tools/              build-app.sh, release.sh, pack_examples.sh, pack_docs.sh, gen_format_docs.sh,
                     pack_reference.sh, check_reference.sh, platform-check.sh, bench.py
 nix/                the static Linux release toolchains
@@ -565,6 +568,17 @@ so on stderr with its version, commit, target, the command line and where
 the panic was, and exits 70 (the viewer answers that request 500 and goes
 on serving). Send that message to the maintainers with, if you can, the
 scene (`involve pack` makes it one file).
+
+## How this is developed
+
+Involve is built in batches, each ending as one release. A batch is a
+ladder of rungs, each with a line saying what passes; a new capability
+starts with cases whose answers are derived by hand before the solver is
+touched, and they fail first. Each rung is checked by someone who did not
+build it, re-running the tests and re-deriving the numbers. A batch's
+record, what changed and why, the numbers, what moved and the known
+limits, is its section of `CHANGELOG.md`; `CONTRIBUTING.md` holds the
+ground rules every change keeps and the review checklist.
 
 ## License
 
