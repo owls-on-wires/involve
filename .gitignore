@@ -17,29 +17,19 @@ fuzz/target/
 fuzz/artifacts/
 fuzz/coverage/
 
-# From the One Zero workspace root: the Python environment shell.nix creates,
-# and the caches its tools leave behind.
+# The Python environment shell.nix creates (for the scripts under tools/
+# and tests/), and the caches its tools leave behind.
 .venv/
 __pycache__/
 *.pyc
 .ruff_cache/
 .pytest_cache/
-# involve-py (the outmoded Python reference) and involve-examples, kept
-# alongside for reference; separate codebases, not part of this repo.
+# An optional folder of sibling tooling (other checkouts, scratch kept
+# beside the repository); nothing in the repository reads it.
 /.external/
-# The local GPU compose file (CLAUDE.md, Environment): this machine's CDI
-# device request and resident model settings, never committed.
+# A machine's GPU container file (its device request and settings), local
+# to that machine and never committed.
 compose.yaml
 compose.yml
 docker-compose.yml
 docker-compose.yaml
-
-# The owner's working plan and the list collected for the next batch: kept
-# in the working tree, never committed (owner, 2026-11-15); each batch's
-# record goes to CHANGELOG.md, and the GOAL files of batches up to v1.5
-# are in history (last all together at 2a13c2fe).
-GOAL.md
-NEXT-GOAL.md
-# The agentic pipeline's working folder (agents/PIPELINE.md and what grows
-# beside it), the owner's, never committed (owner, 2026-11-15).
-agents/

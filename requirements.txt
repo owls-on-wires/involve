@@ -20,5 +20,6 @@ playwright>=1.50.0
 # CUDA 13 and refuse the 12.8 driver on this machine.
 warp-lang>=1.11,<1.12
 
-# involve-examples (.external/) and the workspace projects test with pytest
+# pytest: nothing in this repository runs it; kept for the projects outside it
+# that share this environment
 pytest>=8.0
