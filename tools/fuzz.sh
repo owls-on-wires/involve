@@ -13,7 +13,9 @@
 # New corpus entries land in fuzz/corpus/<target>/; minimise them with
 # `cargo fuzz cmin` before committing (fuzz/README.md).
 set -u
-cd "$(dirname "$0")/.."
+# No `set -e` (a failing target must not stop the others), so the cd is
+# checked by hand: a failed cd would fuzz from the wrong folder (SC2164).
+cd "$(dirname "$0")/.." || exit 1
 secs=${1:-600}
 shift || true
 tc=${FUZZ_TOOLCHAIN:-nightly-2025-12-04}
