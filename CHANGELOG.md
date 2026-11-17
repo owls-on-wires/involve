@@ -16,6 +16,27 @@ in the owner's goal file outside it since: the record is that file's,
 and each section below carries its substance (what changed and why, the
 numbers, what moved, the known limits).
 
+A comment in the code cites the rung that introduced its line (`rung
+V.7, 1.0.0`, `S.2`). The rung's letter names its batch, and a batch's
+version name (v1.3, say) is not always its release (1.2.1); its section
+below is the record, and its plan as it stood is in history:
+
+| Rungs | Batch | Release | Its plan in history |
+|---|---|---|---|
+| T.1, T.2, 5.2, ... | the Python engine | - | `git show 21b1c453^:INVOLVE-GOAL.md` |
+| R | phase R, the port to Rust | 0.2.0 | `git show 21b1c453^:RUST-GOAL.md` (the plan; its record is the 0.2.0 section) |
+| V | v1 | 1.0.0 | `git show involve-v1.0.0:GOAL.md` |
+| N | v1.1, the viewer batch | 1.1.0 | `git show involve-v1.1.0:GOAL.md` |
+| M | v1.2, the viewer as a workbench | 1.2.0 | `git show 2a13c2fe:GOAL-v1.2.md` |
+| D | v1.3, the documentation | 1.2.1 | `git show 2a13c2fe:GOAL-v1.3.md` |
+| S | v1.4, the solver's standing faults | 1.3.0 | `git show 2a13c2fe:GOAL-v1.4.md` |
+| P | v1.5, the patch after the solver batch | 1.3.1 | `git show 2a13c2fe:GOAL.md` (as drafted) |
+| C | the clean-up before the ladders (cited as `goal-v1.4.0`) | 1.4.0 | this file's 1.4.0 section only |
+
+Where a comment once named a probe or a log under a working folder (a
+rung's scratch, never committed), the result it quotes is the record;
+the script is not kept.
+
 ## 1.4.0 - the clean-up before the ladders (tag `involve-v1.4.0`, 2026-11-15)
 
 The batch "the clean-up before the ladders" (goal-v1.4.0, rungs C.1-C.5):
