@@ -240,11 +240,12 @@ names it (a body's surface; a cord at its depth), without moving the
 view; every orbit after it, by the mouse, a finger or the arrow keys,
 turns the view about that point, which stays where it is on the screen,
 and a ring marks it while the view turns. A double-click on empty space,
-or Reset view, puts it back at the model's centre. The point is fixed in
-the world: a body that moves on as the frames play leaves it behind; a
-new run lets it go, and the view turns about the point it looks at, as
-before (the model's centre until a pan moves it). A drag between two
-clicks makes them two clicks, not a double one. One click of the wheel is one step, 0.95
+or Reset view, puts it back at the model's centre, where a run opens with
+it: a pan moves the point the view looks at, not the point it turns
+about. The point is fixed in the world: a body that moves on as the
+frames play leaves it behind, and a new run puts it back at the model's
+centre. A drag between two clicks makes them two clicks, not a double
+one. One click of the wheel is one step, 0.95
 of the distance, on every screen: the wheel's delta is read as notches
 by its mode (100 px, 3 lines or a page) in Involve's
 copy of OrbitControls, since three r160 divided it by

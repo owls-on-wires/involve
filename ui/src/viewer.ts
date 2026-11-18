@@ -348,13 +348,15 @@ export class Viewer {
   private selectBox: THREE.LineSegments | null = null;
   private eventMark: EventMark | null = null;
   private eventBox: THREE.LineSegments | null = null;
-  // rung B.3: the point the view turns about.  null: the target, as in
-  // 1.4.1 (at the home view the model's centre); "centre": the model's
+  // rung B.3: the point the view turns about.  "centre": the model's
   // centre (the display origin, where Reset view looks), wherever the
-  // target has gone; else a point of the world (scene metres, so a new Up
-  // or a refit keeps it on the same place of the model).  Shown by a ring
-  // over the view while the view turns (`pivotUntil`, performance.now()).
-  private pivot: "centre" | [number, number, number] | null = null;
+  // target has gone, and where a loaded run starts (the ruling on attempt
+  // 2: a loaded run's pivot is the state Reset view gives, so a pan then
+  // an orbit turns about the centre, not the panned target); else a point
+  // of the world (scene metres, so a new Up or a refit keeps it on the
+  // same place of the model).  Shown by a ring over the view while the
+  // view turns (`pivotUntil`, performance.now()).
+  private pivot: "centre" | [number, number, number] = "centre";
   private readonly pivotMark: HTMLElement;
   private pivotUntil = 0;
   private scheme: MouseScheme = "involve";
@@ -623,8 +625,8 @@ export class Viewer {
     const P: [number, number, number] = [p.x, p.y, p.z];
     const T: [number, number, number] = [t.x, t.y, t.z];
     if (m.kind === "orbit") {
-      // about the pivot (rung B.3; with none fixed, the target: the keys'
-      // orbit as it was), the angles as camera.ts's orbit takes them
+      // about the pivot (rung B.3; at the centre with the target there,
+      // the keys' orbit as it was), the angles as camera.ts's orbit takes them
       const r = orbitAbout(P, T, this.pivotDisplay(), -m.across, -m.up);
       p.fromArray(r.pos);
       t.fromArray(r.target);
@@ -649,17 +651,16 @@ export class Viewer {
   // ---- the pivot and the mouse's scheme (rung B.3) -----------------------------
 
   /** The point the view turns about, in display units: the pivot fixed,
-   *  or the target when none is. */
+   *  or the model's centre. */
   pivotDisplay(): [number, number, number] {
-    if (this.pivot === null) return this.controls.target.toArray();
     if (this.pivot === "centre") return [0, 0, 0];
     this.world.updateMatrixWorld(true);
     return new THREE.Vector3(...this.pivot).applyMatrix4(this.world.matrixWorld).toArray();
   }
 
   /** OrbitControls' turn this frame (its onOrbit): the camera and the
-   *  target turned together about the pivot fixed (true), or, with none
-   *  fixed, left to OrbitControls' own orbit about the target (false).
+   *  target turned together about the pivot (true), or, with the pivot
+   *  where the target is, left to OrbitControls' own orbit (false).
    *  Either way a turn that is seen shows the pivot. */
   private turnAboutPivot(dTheta: number, dPhi: number): boolean {
     // a turn of more than this shows the pivot; the damping's tail decays
@@ -667,11 +668,10 @@ export class Viewer {
     // fitted model's edge, FIT_UNITS / 2 from the centre, by 5e-4 units:
     // under a hundredth of a pixel at the home distance)
     if (Math.abs(dTheta) + Math.abs(dPhi) > PIVOT_SHOW_RAD) this.showPivot();
-    if (this.pivot === null) return false;
     const p = this.camera.position;
     const t = this.controls.target;
-    // the pivot where the target is (Reset view's: both the model's
-    // centre, until a pan moves the target): the same turn as
+    // the pivot where the target is (a loaded run's and Reset view's: both
+    // the model's centre, until a pan moves the target): the same turn as
     // OrbitControls' own about the target, left to it so that 1.4.1's
     // arithmetic, and every camera number the tests hold, is unchanged
     const c = this.pivotDisplay();
@@ -764,7 +764,7 @@ export class Viewer {
   /** For the tests: the pivot, where it is in the world (metres), its
    *  depth along the view direction (display units, as `pick` reports a
    *  cord's), on the screen, and whether its ring is shown. */
-  get pivotState(): { fixed: "model" | "centre" | null; display: [number, number, number]; world: [number, number, number]; depth: number; client: { x: number; y: number }; shown: boolean; mark: { x: number; y: number } | null } {
+  get pivotState(): { fixed: "model" | "centre"; display: [number, number, number]; world: [number, number, number]; depth: number; client: { x: number; y: number }; shown: boolean; mark: { x: number; y: number } | null } {
     const d = this.pivotDisplay();
     this.world.updateMatrixWorld(true);
     const cam = this.drawCamera;
@@ -772,7 +772,7 @@ export class Viewer {
     const w = new THREE.Vector3(...d).applyMatrix4(new THREE.Matrix4().copy(this.world.matrixWorld).invert());
     const m = this.pivotMark.getBoundingClientRect();
     return {
-      fixed: this.pivot === null ? null : this.pivot === "centre" ? "centre" : "model",
+      fixed: this.pivot === "centre" ? "centre" : "model",
       display: d,
       world: [w.x, w.y, w.z],
       depth: -new THREE.Vector3(...d).applyMatrix4(cam.matrixWorldInverse).z,
@@ -865,8 +865,9 @@ export class Viewer {
     this.ghostFrame = null;
     this.sized.clear();
     this.dropGrid();
-    // a new run's model: the view turns about its target again (B.3)
-    this.pivot = null;
+    // a new run's model: the pivot at its centre, as at load and as Reset
+    // view leaves it (B.3, the ruling on attempt 2)
+    this.pivot = "centre";
     this.pivotUntil = 0;
     this.needsRender = true;
   }

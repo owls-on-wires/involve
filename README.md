@@ -128,9 +128,11 @@ see at this size, so click M1 to read it (its travel is along its
 slide's axis, which points down: sinking reads as positive). Drag to
 turn the view, right-drag to move it sideways (or, with the view
 focused, Shift and an arrow key), scroll to zoom toward the place under
-the pointer: point at a part and scroll to close in on it. Double-click a part or a cord to turn the view about that point (a ring marks it while the
-view turns); Reset view, or a double-click on empty space, turns it
-about the model's centre again.
+the pointer: point at a part and scroll to close in on it. The view
+turns about the model's centre, wherever a pan has moved it.
+Double-click a part or a cord to turn the view about that point instead
+(a ring marks it while the view turns); Reset view, or a double-click
+on empty space, turns it about the model's centre again.
 Settings, View, Mouse offers two sets of bindings, Involve's (the
 default) and Fusion 360's:
 
