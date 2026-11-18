@@ -108,8 +108,9 @@ fn a_run_of_a_container_goes_beside_it_or_where_out_says() {
     ] {
         assert!(y.read(m).unwrap() == l.read(m).unwrap(), "{m}");
     }
-    // no .isim written over its own scene, no .iscene as a run's output, a
-    // loose scene still needs --out
+    // no .isim written over its own scene, no .iscene as a run's output;
+    // an .isim's scene still needs --out (rung B.1: a loose scene no longer
+    // does, `a_loose_scene_runs_into_its_isim_in_its_folder`)
     for (args, why) in [
         (
             vec![d.join("stop.isim")],
@@ -123,7 +124,6 @@ fn a_run_of_a_container_goes_beside_it_or_where_out_says() {
             vec![iscene.clone(), "--out".into(), d.join("z.iscene")],
             "a run writes an .isim or a folder",
         ),
-        (vec![stop().join("scene.json")], "a scene and --out DIR"),
     ] {
         let mut c = bin();
         c.arg("run").args(&args);
@@ -151,6 +151,318 @@ fn a_run_of_a_container_goes_beside_it_or_where_out_says() {
     for e in std::fs::read_dir(&d).unwrap() {
         let n = e.unwrap().file_name().to_string_lossy().into_owned();
         assert!(!n.starts_with('.'), "left behind: {n}");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A run's summary.md with the two lines that time the run (its wall
+/// time and the route checks' CPU) dropped: the rest is what the run
+/// computed, the same bytes every time (the golden test masks the same
+/// two, `golden.rs`).
+fn untimed(summary: &[u8]) -> String {
+    String::from_utf8_lossy(summary)
+        .lines()
+        .filter(|l| !l.starts_with("- wall time") && !l.starts_with("- route checks:"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Two `.isim`s hold the same members, each the same bytes, summary.md
+/// [`untimed`].
+fn same_isim(left: &Path, right: &Path) {
+    let (one, two) = (
+        involve_container::Container::open(left).unwrap(),
+        involve_container::Container::open(right).unwrap(),
+    );
+    let shown = format!("{} and {}", left.display(), right.display());
+    assert_eq!(one.members(), two.members(), "{shown}");
+    for m in one.members() {
+        let (mine, theirs) = (one.read(m).unwrap(), two.read(m).unwrap());
+        if m == "summary.md" {
+            assert_eq!(untimed(&mine), untimed(&theirs), "{shown}: {m}");
+        } else {
+            assert!(mine == theirs, "{shown}: {m} differs");
+        }
+    }
+}
+
+/// An `.isim`'s run files are the loose files `--out DIR` writes, byte for
+/// byte, summary.md [`untimed`]: every form of `--out` writes what the
+/// folder run writes, and the folder run is what the golden digests hold.
+fn isim_is_folder(isim: &Path, dir: &Path) {
+    let c = involve_container::Container::open(isim).unwrap();
+    for f in ["trajectory.npz", "tendon.npz", "events.csv", "summary.md"] {
+        let (p, q) = (c.read(f).unwrap(), std::fs::read(dir.join(f)).unwrap());
+        if f == "summary.md" {
+            assert_eq!(untimed(&p), untimed(&q), "{f}");
+        } else {
+            assert!(
+                p == q,
+                "{}: {f} differs from {}'s",
+                isim.display(),
+                dir.display()
+            );
+        }
+    }
+}
+
+/// T1/stop copied into `d/<folder>/<file>` with its meshes beside it.
+fn loose_stop(d: &Path, folder: &str, file: &str) -> PathBuf {
+    let s = d.join(folder);
+    std::fs::create_dir_all(&s).unwrap();
+    for f in ["A.stl", "B.stl"] {
+        std::fs::copy(stop().join(f), s.join(f)).unwrap();
+    }
+    std::fs::copy(stop().join("scene.json"), s.join(file)).unwrap();
+    s.join(file)
+}
+
+/// The names of what a folder holds, sorted.
+fn listing(d: &Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(d)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    v.sort();
+    v
+}
+
+/// Rung B.1 (goal-v1.5.0 item 1): `involve run` on a loose scene file, or
+/// a folder holding one, with no `--out` writes `<name>.isim` in the
+/// scene's folder, `<name>` as `pack --name` names it
+/// (`involve_container::default_name`: the file's name without `.json`,
+/// or its folder's for a `scene.json`); an existing one is refused (74)
+/// and nothing is written unless `--force`; several loose scenes each get
+/// theirs.  The default writes what `--out y.isim` writes for the same
+/// scene, and `--out y.isim` what `--out DIR` writes.
+#[test]
+fn a_loose_scene_runs_into_its_isim_in_its_folder() {
+    let d = tmp("loose-default");
+    // a scene.json: named after its folder
+    let scene = loose_stop(&d, WHEEL, "scene.json");
+    let isim = d.join(WHEEL).join(format!("{WHEEL}.isim"));
+    let o = run(&[&"run", &scene, &"-q"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert!(isim.is_file(), "{}", text(&o));
+    let c = involve_container::Container::open(&isim).unwrap();
+    assert_eq!(c.manifest().name, WHEEL);
+    // the name is pack's: `pack` with no --name gives the same manifest
+    let packed = d.join("packed.iscene");
+    assert!(run(&[&"pack", &scene, &"-o", &packed]).status.success());
+    assert_eq!(
+        involve_container::Container::open(&packed)
+            .unwrap()
+            .manifest()
+            .name,
+        WHEEL
+    );
+    // what --out y.isim writes for the same scene, and that is --out DIR's
+    let o = run(&[&"run", &scene, &"-q", &"--out", &d.join("y.isim")]);
+    assert!(o.status.success(), "{}", text(&o));
+    same_isim(&isim, &d.join("y.isim"));
+    let o = run(&[&"run", &scene, &"-q", &"--out", &d.join("dir")]);
+    assert!(o.status.success(), "{}", text(&o));
+    isim_is_folder(&d.join("y.isim"), &d.join("dir"));
+    // run again: refused (74), the file and the folder untouched
+    let before = (std::fs::read(&isim).unwrap(), listing(&d.join(WHEEL)));
+    for again in [scene.clone(), d.join(WHEEL)] {
+        let o = run(&[&"run", &again, &"-q"]);
+        assert_eq!(o.status.code(), Some(74), "{}", text(&o));
+        assert!(
+            text(&o).contains(&format!("{}: exists", isim.display())),
+            "{}",
+            text(&o)
+        );
+        assert!(text(&o).contains("--force replaces it"), "{}", text(&o));
+        assert!(before.0 == std::fs::read(&isim).unwrap());
+        assert_eq!(before.1, listing(&d.join(WHEEL)));
+    }
+    // --force replaces it; the folder given for its scene writes the same file
+    std::fs::remove_file(&isim).unwrap();
+    let o = run(&[&"run", &d.join(WHEEL), &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    same_isim(&isim, &d.join("y.isim"));
+    let o = run(&[&"run", &d.join(WHEEL), &"-q", &"--force"]);
+    assert!(o.status.success(), "{}", text(&o));
+    same_isim(&isim, &d.join("y.isim"));
+    // a file not named scene.json: named after the file
+    let arm = loose_stop(&d, "parts", "arm.json");
+    let o = run(&[&"run", &arm, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let c = involve_container::Container::open(d.join("parts/arm.isim")).unwrap();
+    assert_eq!(c.manifest().name, "arm");
+    // several loose scenes each get theirs, side by side
+    std::fs::remove_file(&isim).unwrap();
+    std::fs::remove_file(d.join("parts/arm.isim")).unwrap();
+    let o = run(&[&"run", &scene, &arm, &"--jobs", &"2"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(isim.is_file() && d.join("parts/arm.isim").is_file());
+    // two that would write one file are refused before either runs (64)
+    std::fs::remove_file(&isim).unwrap();
+    let o = run(&[&"run", &scene, &d.join(WHEEL)]);
+    assert_eq!(o.status.code(), Some(64), "{}", text(&o));
+    assert!(text(&o).contains("two runs would write"), "{}", text(&o));
+    assert!(!isim.exists());
+    // a scene that is not there is the read's failure (74), nothing written
+    let o = run(&[&"run", &d.join(WHEEL).join("none.json")]);
+    assert_eq!(o.status.code(), Some(74), "{}", text(&o));
+    assert!(!d.join(WHEEL).join("none.isim").exists());
+    // a dry run writes nothing
+    let o = run(&[&"run", &scene, &"--dry-run"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(!isim.exists());
+    // no temporary folder or file left behind
+    for f in [d.clone(), d.join(WHEEL), d.join("parts")] {
+        for n in listing(&f) {
+            assert!(!n.starts_with('.'), "left behind: {n}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Rung B.1: the words that state where a run without `--out` goes say
+/// the new rule, each with the example a test runs or computes, and none
+/// still states 1.4.1's refusal of a loose scene.  The sentences, the
+/// files that hold them and what holds each:
+///
+/// - `involve help run` (and so `docs/cli.md`, written from it): the
+///   default for a loose scene, `wheel/scene.json -> wheel/wheel.isim`,
+///   run by `a_loose_scene_runs_into_its_isim_in_its_folder`; an `x.isim`
+///   still needs `--out` (64), `the_forms_that_worked_write_what_they_wrote`;
+/// - README's *What a run does*: the same rule and example, and a second
+///   run refused (74) writing nothing, `a_loose_scene_runs_into_...`;
+/// - README's *One file per scene, one per run*: the command line
+///   `./involve run wheel/scene.json  # -> wheel/wheel.isim`, the same test;
+/// - `docs/outputs.md`: the `.isim` the default beside an `.iscene` and in
+///   a loose scene's folder, both tests;
+/// - `docs/building-scenes.md`: `docs/examples/1-hang/scene.json` into
+///   `docs/examples/1-hang/1-hang.isim`, the name computed here by pack's
+///   rule.
+#[test]
+fn the_words_say_where_a_run_goes() {
+    let root = involve_testkit::repo_root();
+    let flat = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let read = |f: &str| flat(&std::fs::read_to_string(root.join(f)).unwrap());
+    let help = flat(&String::from_utf8(run(&[&"help", &"run"]).stdout).unwrap());
+    let example = format!("{WHEEL}/scene.json -> {WHEEL}/{WHEEL}.isim");
+    for (file, text, want) in [
+        (
+            "involve help run",
+            help.clone(),
+            vec![
+                "a loose scene (a scene file, or a folder holding one) into NAME.isim in the scene file's folder, NAME as involve pack names it",
+                example.as_str(),
+                "An x.isim needs --out, refused (64) without it",
+            ],
+        ),
+        (
+            "docs/cli.md",
+            read("docs/cli.md"),
+            vec![
+                "into NAME.isim in the scene file's folder",
+                example.as_str(),
+            ],
+        ),
+        (
+            "README.md",
+            read("README.md"),
+            vec![
+                "for a loose scene into one `.isim` in the scene file's folder, named as `involve pack` names the scene",
+                "`wheel/scene.json` writes `wheel/wheel.isim`",
+                "a second run of a loose scene is refused, exit 74, and writes nothing",
+                "./involve run wheel/scene.json # -> wheel/wheel.isim",
+            ],
+        ),
+        (
+            "docs/outputs.md",
+            read("docs/outputs.md"),
+            vec![
+                "the default: beside an `.iscene`, and in a loose scene's folder, named as `involve pack` names the scene",
+            ],
+        ),
+        (
+            "docs/building-scenes.md",
+            read("docs/building-scenes.md"),
+            vec!["`docs/examples/1-hang/scene.json` into `docs/examples/1-hang/1-hang.isim`"],
+        ),
+    ] {
+        for w in want {
+            assert!(text.contains(&flat(w)), "{file} does not say: {w}");
+        }
+        // 1.4.1's refusal, in its words
+        for old in [
+            "a loose scene.json, a folder or an x.isim needs --out",
+            "the default for an `.iscene`, or",
+        ] {
+            assert!(!text.contains(old), "{file} still says: {old}");
+        }
+    }
+    // the examples' names are pack's rule's
+    assert_eq!(
+        involve_container::default_name(&root.join("docs/examples/1-hang/scene.json")),
+        "1-hang"
+    );
+    assert_eq!(
+        involve_container::default_name(Path::new(&format!("{WHEEL}/scene.json"))),
+        WHEEL
+    );
+}
+
+/// The folder the default's example names (`involve help run`, README):
+/// the loose-scene test runs a scene in a folder of this name.
+const WHEEL: &str = "wheel";
+
+/// Rung B.1: the forms 1.4.1 wrote write what they wrote.  An `x.iscene`
+/// with no `--out` still writes `x.isim` beside it, the same file as
+/// `--out y.isim` gives; the run inside an `.isim` (which still needs
+/// `--out`) writes what its `.iscene` writes; `--out y.isim` from a
+/// container writes what `--out DIR` writes.
+#[test]
+fn the_forms_that_worked_write_what_they_wrote() {
+    let d = tmp("forms");
+    let iscene = d.join("stop.iscene");
+    assert!(run(&[&"pack", &stop(), &"-o", &iscene]).status.success());
+    let o = run(&[&"run", &iscene, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let o = run(&[&"run", &iscene, &"-q", &"--out", &d.join("y.isim")]);
+    assert!(o.status.success(), "{}", text(&o));
+    same_isim(&d.join("stop.isim"), &d.join("y.isim"));
+    let o = run(&[&"run", &iscene, &"-q", &"--out", &d.join("dir")]);
+    assert!(o.status.success(), "{}", text(&o));
+    isim_is_folder(&d.join("y.isim"), &d.join("dir"));
+    // an .isim needs --out (64), and nothing is written
+    let before = listing(&d);
+    let o = run(&[&"run", &d.join("stop.isim")]);
+    assert_eq!(o.status.code(), Some(64), "{}", text(&o));
+    assert!(
+        text(&o).contains("give --out DIR or --out new.isim"),
+        "{}",
+        text(&o)
+    );
+    assert_eq!(before, listing(&d));
+    // with --out, its scene runs to the members its .iscene gives; the
+    // two npz files and summary.md name the scene's path, so differ by it
+    let o = run(&[
+        &"run",
+        &d.join("stop.isim"),
+        &"-q",
+        &"--out",
+        &d.join("again.isim"),
+    ]);
+    assert!(o.status.success(), "{}", text(&o));
+    let (a, s) = (
+        involve_container::Container::open(d.join("again.isim")).unwrap(),
+        involve_container::Container::open(d.join("stop.isim")).unwrap(),
+    );
+    assert_eq!(a.members(), s.members());
+    for m in [
+        "involve.json",
+        "scene.json",
+        "meshes/A.stl",
+        "meshes/B.stl",
+        "events.csv",
+    ] {
+        assert!(a.read(m).unwrap() == s.read(m).unwrap(), "{m}");
     }
     let _ = std::fs::remove_dir_all(&d);
 }

@@ -2,7 +2,8 @@
 
 `involve run` writes four files: `trajectory.npz`, `tendon.npz`,
 `events.csv` and `summary.md` - loose into a folder (`--out DIR`), or
-packed with the scene into one `.isim` (the default for an `.iscene`, or
+packed with the scene into one `.isim` (the default: beside an `.iscene`,
+and in a loose scene's folder, named as `involve pack` names the scene; or
 `--out x.isim`). A scene the start checks refuse writes only `events.csv`
 and `summary.md`, naming what refused it. This page says what each file
 holds; `docs/scene-format.md` is the scene.

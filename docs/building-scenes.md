@@ -58,7 +58,11 @@ files `outputs.md` describes into a new folder: `trajectory.npz`,
 `tendon.npz`, `events.csv`, `summary.md`. `involve view` opens a run (or
 a scene) in the browser. `involve pack docs/examples/1-hang/scene.json
 -o hang.iscene` makes one file of a scene and its meshes, and `involve
-run hang.iscene` then writes `hang.isim` beside it.
+run hang.iscene` then writes `hang.isim` beside it. Without `--out`, a
+loose scene runs into one `.isim` in its folder, named as `involve pack`
+names it (`docs/examples/1-hang/scene.json` into
+`docs/examples/1-hang/1-hang.isim`), and a second run is refused until
+that file is moved or `--force` is given.
 
 Each step states its numbers as quantities of the run's outputs, in a
 short notation that the examples' `claims.json` files use too:

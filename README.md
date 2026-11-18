@@ -171,8 +171,12 @@ out of its range or a field it does not know is refused by name (exit 65;
 *Input rules*). Then the start checks (a route laid through a part, a guide
 face that is not on its part's mesh): a refusal is written with the events
 that caused it, and the command exits 2; `--no-check` skips them. Then it
-runs the scene and writes four files - into `x.isim` beside an `x.iscene`,
-or into `--out DIR` (or `--out y.isim`):
+runs the scene and writes four files - into `x.isim` beside an `x.iscene`;
+for a loose scene into one `.isim` in the scene file's folder, named as
+`involve pack` names the scene (the file's name without `.json`, or its
+folder's for a `scene.json`: `wheel/scene.json` writes `wheel/wheel.isim`);
+or into `--out DIR` (or `--out y.isim`), which an `.isim` given as the scene
+needs:
 
 - `trajectory.npz` - every body's pose and every cord's points and
   tensions at each output frame (NumPy's npz, format version 1);
@@ -196,7 +200,8 @@ balance*).
 `docs/outputs.md` describes each file. Each is written as `NAME.part`,
 flushed to the disk and renamed when whole, so a crash, a kill or a full
 disk never leaves half a file under its name. The output folder must be
-new or empty (an `.isim` must not exist); `--force` replaces only the files
+new or empty (an `.isim` must not exist: a second run of a loose scene is
+refused, exit 74, and writes nothing); `--force` replaces only the files
 `involve run` writes there, and removes a `.part` a run that did not finish
 left (it names each).
 
@@ -244,6 +249,7 @@ plain zip archives - any unzip tool opens them - with a small
 ```
 ./involve pack scene.json -o arm.iscene     # a scene file, or a folder holding one, and its meshes
 ./involve run arm.iscene                    # -> arm.isim beside it (or --out x.isim, or --out DIR for loose files)
+./involve run wheel/scene.json              # -> wheel/wheel.isim: a loose scene's in its folder, named as pack names it
 ./involve view arm.isim                     # serves that one file and opens the browser on it
 ./involve unpack arm.isim -o arm/           # every member back out, the same bytes
 ```

@@ -98,13 +98,18 @@ where the outputs go:
   --out DIR         the four files, loose, in DIR (new or empty).
   --out y.isim      one file holding the scene, its meshes and the four
                     files.
-                    Default: x.iscene runs into x.isim beside it; a loose
-                    scene.json, a folder or an x.isim needs --out, refused
-                    (64) without it (a run is not written over its own
-                    .isim).  With several scenes, --out DIR
-                    gets one folder per scene (named after the scene file,
-                    or its folder when the files share a name); without
-                    --out each .iscene gets its .isim beside it.
+                    Default: x.iscene runs into x.isim beside it, and a
+                    loose scene (a scene file, or a folder holding one)
+                    into NAME.isim in the scene file's folder, NAME as
+                    involve pack names it: the file's name without .json,
+                    or its folder's for a scene.json
+                    (wheel/scene.json -> wheel/wheel.isim).  An x.isim
+                    needs --out, refused (64) without it (a run is not
+                    written over its own .isim).  With several scenes,
+                    --out DIR gets one folder per scene (named after the
+                    scene file, or its folder when the files share a
+                    name); without --out each gets its .isim, two that
+                    would write one file refused (64).
   --force           write into a folder that is not empty, or over an
                     existing .isim.  Only the files involve run writes are
                     replaced, and .part files a run that did not finish left
@@ -380,7 +385,7 @@ Every flag of every command: what it takes, its default in its help's own words,
 
 | Command | Flag | Takes | Default | Bounds | In `involve limits --json` |
 |---|---|---|---|---|---|
-| run | `--out` | `DIR` or `y.isim` | x.iscene runs into x.isim beside it; a loose scene.json, a folder or an x.isim needs --out, refused (64) without it (a run is not written over its own .isim) |  |  |
+| run | `--out` | `DIR` or `y.isim` | x.iscene runs into x.isim beside it, and a loose scene (a scene file, or a folder holding one) into NAME.isim in the scene file's folder, NAME as involve pack names it: the file's name without .json, or its folder's for a scene.json (wheel/scene.json -> wheel/wheel.isim) |  |  |
 | run | `--force` |  | refused (74), so a run never overwrites what it did not write |  |  |
 | run | `--duration` | `S` | the scene's | 0 < S <= 3600 | `run.duration_most` = 3600 s |
 | run | `--no-check` |  | they run; a scene they refuse does not start |  |  |

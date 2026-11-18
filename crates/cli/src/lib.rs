@@ -17,8 +17,9 @@
 //! Wherever a scene is taken (`run`, `check`), it may be a loose scene file
 //! or a one-file container (`.iscene`, `.isim`: the `involve-container`
 //! crate), read in memory, never extracted.  `involve run x.iscene` writes
-//! `x.isim` beside it; `--out y.isim` writes that file, `--out DIR` the four
-//! loose files as before.
+//! `x.isim` beside it, and a loose scene `<name>.isim` in its folder (rung
+//! B.1); `--out y.isim` writes that file, `--out DIR` the four loose files
+//! as before.
 //!
 //! The arguments are parsed here by hand: four commands and a handful of
 //! flags do not need a parser crate, and every crate the binary links is one
@@ -683,10 +684,11 @@ fn scene_path(sc: &involve_scene::Scene) -> String {
 ///
 /// The scene may be a container (rung V.1): `involve run x.iscene` writes
 /// `x.isim` beside it, `--out y.isim` writes that file, `--out DIR` the
-/// loose files as for a scene file ([`target_of`]).  A run into an `.isim`
-/// runs into a hidden folder beside it, which is packed and removed; a
-/// refusal is packed the same way.  Several containers with no `--out`
-/// each get their `.isim` beside them.
+/// loose files as for a scene file ([`target_of`]); a loose scene with no
+/// `--out` writes `<name>.isim` in its folder (rung B.1).  A run into an
+/// `.isim` runs into a hidden folder beside it, which is packed and
+/// removed; a refusal is packed the same way.  Several scenes with no
+/// `--out` each get their `.isim`, two that would write one file refused.
 /// `--duration S`: a time within the scene's own bound (rung V.3: a
 /// duration of 1e300 s ran until it was killed), or the usage message.
 fn duration_arg(raw: Option<&String>) -> Result<f64, String> {
@@ -778,7 +780,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         }
     }
     if scenes.is_empty() {
-        return usage(err, "a scene and --out DIR");
+        return usage(err, "a scene");
     }
     if quiet && progress {
         return usage(err, "--quiet and --progress ask for opposite things");
@@ -818,7 +820,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         };
     }
     // several: into folders under --out DIR as before, or, without --out,
-    // each container's .isim beside it (rung V.1)
+    // each its .isim (rung V.1; a loose scene's in its folder, rung B.1)
     let targets: Vec<Target> = if let Some(dir) = &dir {
         let folders = match run_folders(&scenes) {
             Ok(f) => f,
@@ -1000,13 +1002,15 @@ impl std::fmt::Display for Target {
 
 /// Where a run of `scene` goes, given `--out` (rung V.1): `--out y.isim`
 /// that file; `--out DIR` that folder; no `--out`, for an `x.iscene`,
-/// `x.isim` beside it.  A loose scene needs `--out`; an `.isim`'s scene is
-/// never run over its own file.
+/// `x.isim` beside it, and for a loose scene (a scene file, or a folder
+/// holding one) `<name>.isim` in the scene file's folder (rung B.1,
+/// [`loose_target`]).  An `.isim`'s scene is never run over its own file,
+/// so it needs `--out`.
 ///
 /// # Errors
 ///
-/// An `--out` that is an `.iscene` or the scene itself, or no `--out` for a loose scene or an
-/// `.isim`.
+/// An `--out` that is an `.iscene` or the scene itself, or no `--out` for
+/// an `.isim`.
 pub fn target_of(scene: &str, out: Option<&str>) -> Result<Target, String> {
     use std::path::{Path, PathBuf};
     let format = involve_container::Format::of_path(Path::new(scene));
@@ -1030,9 +1034,32 @@ pub fn target_of(scene: &str, out: Option<&str>) -> Result<Target, String> {
             Some(involve_container::Format::Sim) => Err(format!(
                 "{scene}: give --out DIR or --out new.isim (a run is not written over its .isim)"
             )),
-            None => Err("a scene and --out DIR (or --out x.isim)".into()),
+            None => Ok(Target::Sim(loose_target(Path::new(scene)))),
         },
     }
+}
+
+/// The `.isim` a loose scene runs into without `--out` (rung B.1,
+/// goal-v1.5.0 item 1; 1.4.1 refused the run, 64): in the scene file's
+/// folder, named as `involve pack` names the scene when `--name` is not
+/// given ([`involve_container::default_name`]: the file's name without
+/// `.json`, or its folder's for a `scene.json`), so the file's name and
+/// its manifest's `name` (which [`files::pack_run`] takes from the same
+/// rule) are one string.  A folder is read for its scene file as
+/// [`load_scene`] reads it; one whose scene cannot be found keeps the
+/// folder's own name, and [`load_scene`] then refuses the run, by name and
+/// before the target is claimed, so nothing is written.  An existing file
+/// is refused (74) unless `--force`, by [`runctl::claim`] as for any
+/// `.isim`.
+fn loose_target(scene: &std::path::Path) -> std::path::PathBuf {
+    let file = if scene.is_dir() {
+        involve_container::find_scene(scene)
+            .unwrap_or_else(|_| scene.join(involve_container::SCENE))
+    } else {
+        scene.to_path_buf()
+    };
+    let name = involve_container::default_name(&file);
+    file.with_file_name(format!("{name}.isim"))
 }
 
 /// A scene as `run` and `check` take it (rung V.1): a container
