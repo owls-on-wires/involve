@@ -35,7 +35,7 @@ import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
 import { SPEEDS, TimeAxis, defaultSpeed, endAction, eventTolerance } from "./playback";
 import { planGlyphs } from "./glyphs";
-import { CABLE_COLOUR_TEXT, NO_LOAD_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
+import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT, NO_LOAD_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
 import { canCarry, clampOffset, defaultReference, describe, offsetValueText, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { axisSum, bodyCoordinate, bodyForces, coordinateMagnitude, forcesWhy, kindWords, rateFloor, readout, solverRate, speedAt, type JointBody, type Readout, type ReadoutScales } from "./readout";
@@ -505,7 +505,7 @@ function fillLegend(run: RunSummary, drums: boolean): void {
     <div class="title" title="the colour scale runs from 0 to this run's peak tension">Cable tension</div>
     <div class="bar" style="background:${sc.cssGradient()}"></div>
     <div class="ticks">${ticks.map((t, k) => `<span>${k === ticks.length - 1 ? `peak ${t.label}` : t.label}</span>`).join("")}</div>
-    <div class="means">${esc(CABLE_COLOUR_TEXT)}</div>
+    <div class="means" title="${esc(CABLE_COLOUR_HINT)}">${esc(CABLE_COLOUR_TEXT)}</div>
     <div class="slack"><i style="background:${pal.slack}"></i>slack: every part at most ${formatNewtons(sc.slack)} (${SLACK_FRACTION * 100}% of the peak)</div>${stored}`;
 }
 /** What the legend was last filled for (a theme or a unit changed: filled again). */

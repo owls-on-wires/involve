@@ -50,6 +50,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT } from "../src/tension";
 import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, VIEW_ICON, quatRotate, startServer, type Server, shoot, showView } from "./support";
 
 /** The drawn length's largest error as a fraction of the solver's (N.3 of 1.1.0: 0.1 %). */
@@ -975,8 +976,17 @@ test("one look a cable, looked at: the relay with the legend, wide and at 360 px
       await showView(p.page, "controls");
       await p.page.waitForTimeout(300);
       const legend = await p.page.locator("#legend").innerText();
-      expect(legend).toContain("A cable is one colour: the largest tension along it this frame");
+      expect(legend).toContain(CABLE_COLOUR_TEXT);
       expect(legend).not.toContain("drawn thinner");
+      // the meaning on one line, the rest on hover: the legend sits above
+      // the events list, which takes the View panel's free height, and a
+      // four-line wording cut the faults run's sixth event (walk4's item 2)
+      const means = await p.page.locator("#legend .means").evaluate((e) => ({
+        lines: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)),
+        title: (e as HTMLElement).title,
+      }));
+      expect(means.lines, "the colour's meaning on one line").toBe(1);
+      expect(means.title).toBe(CABLE_COLOUR_HINT);
       const o = await oneLook(p, 1, 130);
       expect(o.bad).toEqual([]);
       await shoot(p.page, path.join(SHOTS, `one_look_relay_${label}.png`));

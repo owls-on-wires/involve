@@ -26,8 +26,16 @@ export const STORED_COLOUR = "#9b8f7e";
 /** The legend's words for it (rung B.2 of 1.5.0: turns on a drum take
  *  their cable's colour, so this colour is a cable wholly wound). */
 export const STORED_TEXT = "wholly wound on a drum: stored (the model keeps no tension on it)";
-/** The legend's words for what a cable's colour means (rung B.2). */
-export const CABLE_COLOUR_TEXT = "A cable is one colour: the largest tension along it this frame, its turns on a drum included. Point at a cable for the tension where the pointer is.";
+/** The legend's words for what a cable's colour means (rung B.2).  One
+ *  line in the View panel's column: the legend sits above the events list,
+ *  which takes the panel's free height (layout.ts, eventListCap), and B.2's
+ *  first wording, four lines, cut the faults run's sixth event at 1400 x 860
+ *  (walk4.spec's item 2).  The rest is CABLE_COLOUR_HINT, on hover. */
+export const CABLE_COLOUR_TEXT = "each cable at its largest tension now";
+/** The line's tooltip: what "largest" takes in and where a segment's own
+ *  tension is read. */
+export const CABLE_COLOUR_HINT =
+  "A cable is drawn in one colour: the largest tension along it this frame, its turns on a drum included. Point at a cable for the tension where the pointer is.";
 // Low -> high load.  Lightness rises monotonically (red -> orange -> pale
 // yellow), so the order reads without the legend and survives greyscale.
 export const LOAD_RAMP: readonly string[] = ["#b2182b", "#e34a33", "#fc8d59", "#fdcc8a", "#ffffd4"];
