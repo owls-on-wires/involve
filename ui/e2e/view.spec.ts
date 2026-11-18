@@ -25,6 +25,16 @@
 //    pixel ratios 0.9, 1 and 2 alike: three r160's OrbitControls divided
 //    the delta by the ratio as an integer, so under 1 the step was
 //    infinite (the camera at its bound at one click) and at 2 a half.
+// 11. (rung B.3) The pivot by mouse: a double-click on the relay fixes
+//    the point the view turns about at the surface under the pointer,
+//    the ring shown there; a drag turns the view about it and it stays on
+//    its pixel (to one) throughout, damping included; a double-click on
+//    empty space returns it to the model's centre; Reset view lets it go.
+// 12. (rung B.3) Each mouse scheme, button by button, as keys.ts's table
+//    says: Involve's (1.4.1's) and Fusion 360's; the scheme changed in
+//    Settings moves nothing.
+// 13. (rung B.3) By touch at 360 px, in each scheme and both themes: a
+//    double tap fixes the pivot, one finger turns the view about it.
 //
 // The root holds the shipped faults run and the relay (its run and the
 // scene alone).  Screenshots go to out/e2e/view/ and are looked at.
@@ -882,3 +892,356 @@ test("10: a body at opacity 0 is not picked; the body behind it is", async ({ br
     await p.close();
   }
 });
+
+// ---- rung B.3: the pivot and the mouse's schemes ----------------------------------
+
+type Pose = { position: number[]; target: number[] };
+type Pt = { x: number; y: number };
+
+/** The camera's pose once its damping has died down (OrbitControls' tail
+ *  decays geometrically: settled when nothing moved by 1e-7 units in
+ *  150 ms). */
+async function settled(p: Page): Promise<Pose> {
+  let a = await p.ev<Pose>("window.__involve.viewer.viewPose");
+  for (let i = 0; i < 80; i++) {
+    await p.page.waitForTimeout(150);
+    const b = await p.ev<Pose>("window.__involve.viewer.viewPose");
+    const moved = Math.max(...[...a.position, ...a.target].map((v, k) => Math.abs(v - [...b.position, ...b.target][k]!)));
+    a = b;
+    if (moved < 1e-7) return b;
+  }
+  throw new Error("the camera never settled");
+}
+
+/** What a move did to the camera: its view direction turned (deg), the
+ *  distance to its target as a ratio, the target moved (display units). */
+function change(a: Pose, b: Pose): { turned: number; distance: number; target: number } {
+  const d = (q: Pose): number[] => q.position.map((v, k) => v - q.target[k]!);
+  const n = (v: number[]): number => Math.hypot(...v);
+  const da = d(a);
+  const db = d(b);
+  const cos = da.reduce((s, v, k) => s + v * db[k]!, 0) / (n(da) * n(db));
+  return {
+    turned: (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI,
+    distance: n(db) / n(da),
+    target: n(a.target.map((v, k) => v - b.target[k]!)),
+  };
+}
+
+/** Points of the view on a 12 px grid where the canvas itself is under the
+ *  pointer (no panel over it), each with the body it picks (null: empty
+ *  space), within the canvas's top `fraction`. */
+async function viewPoints(p: Page, fraction = 1): Promise<{ x: number; y: number; body: number | null }[]> {
+  return p.ev(`(() => {
+    const c = document.querySelector("#view canvas");
+    const r = c.getBoundingClientRect();
+    const out = [];
+    for (let y = r.top + 6; y < r.top + r.height * ${fraction}; y += 12)
+      for (let x = r.left + 6; x < r.right; x += 12)
+        if (document.elementFromPoint(x, y) === c) out.push({ x, y, body: window.__involve.viewer.pickBody(x, y) });
+    return out;
+  })()`);
+}
+
+/** A point on a body, the one furthest from the pivot's place now (so a
+ *  pivot fixed there is not the target), with a body under every point
+ *  within 8 px of it (a surface, not an edge). */
+async function bodyPoint(p: Page, fraction = 1): Promise<Pt> {
+  const pts = await viewPoints(p, fraction);
+  const on = new Set(pts.filter((q) => q.body !== null).map((q) => `${q.x},${q.y}`));
+  const inner = pts.filter((q) => q.body !== null && [[12, 0], [-12, 0], [0, 12], [0, -12]].every(([dx, dy]) => on.has(`${q.x + dx!},${q.y + dy!}`)));
+  expect(inner.length, "points on a body's surface").toBeGreaterThan(0);
+  const c = (await p.ev<any>("window.__involve.pivot()")).client as Pt;
+  inner.sort((a, b) => Math.hypot(b.x - c.x, b.y - c.y) - Math.hypot(a.x - c.x, a.y - c.y));
+  return inner[Math.floor(inner.length / 4)]!;
+}
+
+/** A point of the view with nothing under it, nor within 24 px. */
+async function emptyPoint(p: Page): Promise<Pt> {
+  const pts = await viewPoints(p);
+  const bodies = pts.filter((q) => q.body !== null);
+  const cords = async (q: Pt): Promise<boolean> => (await p.ev<any>(`window.__involve.viewer.pick(${q.x}, ${q.y})`)) !== null;
+  for (const q of pts.filter((q) => q.body === null && bodies.every((b) => Math.hypot(b.x - q.x, b.y - q.y) > 24))) if (!(await cords(q))) return q;
+  throw new Error("no empty point in the view");
+}
+
+/** A drag by the mouse from `a` by (dx, dy), `button` held (and Shift if
+ *  `shift`); `during` runs halfway, the button still down. */
+async function drag(p: Page, a: Pt, dx: number, dy: number, button: "left" | "middle" | "right", shift = false, during?: () => Promise<void>): Promise<void> {
+  await p.page.mouse.move(a.x, a.y);
+  if (shift) await p.page.keyboard.down("Shift");
+  await p.page.mouse.down({ button });
+  await p.page.mouse.move(a.x + dx / 2, a.y + dy / 2, { steps: 6 });
+  if (during) await during();
+  await p.page.mouse.move(a.x + dx, a.y + dy, { steps: 6 });
+  await p.page.mouse.up({ button });
+  if (shift) await p.page.keyboard.up("Shift");
+}
+
+/** Every panel closed (the view the canvas's alone). */
+async function closePanels(p: Page): Promise<void> {
+  for (const id of ["files", "bodies", "controls", "settings"]) {
+    const lay = await p.ev<any>("window.__involve.layout()");
+    if (lay.panels[id]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(id)})`);
+  }
+  await p.frames();
+}
+
+const near = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+test("11: a double-click fixes the pivot on the surface; the view turns about it, held to a pixel; empty space and Reset view return it", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(RELAY, 0);
+    await closePanels(p);
+    // none fixed: the view turns about its target, the model's centre at home
+    let pv = await p.ev<any>("window.__involve.pivot()");
+    expect(pv.fixed).toBeNull();
+    expect(pv.display).toEqual((await p.ev<Pose>("window.__involve.viewer.viewPose")).target);
+    const before = await settled(p);
+    const at = await bodyPoint(p);
+    const hit = await p.ev<any>(`window.__involve.viewer.pickBodyHit(${at.x}, ${at.y})`);
+    await p.page.mouse.dblclick(at.x, at.y);
+    await p.frames();
+    pv = await p.ev<any>("window.__involve.pivot()");
+    expect(pv.fixed, "fixed on the model").toBe("model");
+    // the surface point under the pointer, in the world, and on its pixel
+    for (let k = 0; k < 3; k++) expect(pv.world[k]).toBeCloseTo(hit.world[k], 9);
+    expect(near(pv.client, at), "the pivot where the double-click was").toBeLessThan(1);
+    expect(pv.shown, "its ring shown").toBe(true);
+    expect(near(pv.mark, at), "the ring on it").toBeLessThan(1);
+    // fixing it moves nothing
+    expect(await p.ev<Pose>("window.__involve.viewer.viewPose")).toEqual(before);
+    await p.ev("window.__involve.showPivot(60000)");
+    await p.frames();
+    await p.shot("pivot_fixed_1400");
+    // a drag from elsewhere turns the view about it: the ring shown while it
+    // turns, the pivot on its pixel at each step and once the damping is done
+    const from = await emptyPoint(p);
+    await p.ev("window.__involve.showPivot(0)");
+    const mid: any[] = [];
+    await drag(p, from, 160, 70, "left", false, async () => {
+      await p.frames();
+      mid.push(await p.ev<any>("window.__involve.pivot()"));
+    });
+    for (let i = 0; i < 8; i++) {
+      await p.frames();
+      mid.push(await p.ev<any>("window.__involve.pivot()"));
+    }
+    const after = await settled(p);
+    const c = change(before, after);
+    expect(c.turned, "the view turned").toBeGreaterThan(10);
+    expect(c.target, "the target carried round the pivot").toBeGreaterThan(1);
+    for (const m of mid) {
+      expect(m.shown, "the ring shown while the view turns").toBe(true);
+      expect(near(m.client, at), "the pivot held while the view turns").toBeLessThan(1);
+      expect(near(m.mark, m.client), "the ring on the pivot").toBeLessThan(1);
+    }
+    const end = await p.ev<any>("window.__involve.pivot()");
+    console.log(`B.3 pivot: turned ${c.turned.toFixed(1)} deg, the pivot ${near(end.client, at).toExponential(2)} px from where it was fixed`);
+    expect(near(end.client, at), "the pivot where it was, the turn done").toBeLessThan(1);
+    // the ring goes once the view is still
+    await p.page.waitForFunction("!window.__involve.pivot().shown", undefined, { timeout: 15_000 });
+    // the keys turn about it too
+    await p.page.keyboard.press("Tab");
+    await p.ev("document.querySelector('#view canvas').focus()");
+    await p.page.keyboard.press("ArrowLeft");
+    await p.page.keyboard.press("ArrowUp");
+    await p.frames();
+    expect(near((await p.ev<any>("window.__involve.pivot()")).client, at), "the keys' orbit about the pivot").toBeLessThan(1);
+    // a double-click on empty space: the model's centre (the display origin)
+    const empty = await emptyPoint(p);
+    await p.page.mouse.dblclick(empty.x, empty.y);
+    await p.frames();
+    pv = await p.ev<any>("window.__involve.pivot()");
+    expect(pv.fixed, "on empty space: the model's centre").toBe("centre");
+    for (const v of pv.display) expect(Math.abs(v)).toBeLessThan(1e-12);
+    const centre = pv.client as Pt;
+    await drag(p, empty, -120, 30, "left");
+    await settled(p);
+    expect(near((await p.ev<any>("window.__involve.pivot()")).client, centre), "the centre held while the view turns").toBeLessThan(1);
+    // Reset view lets it go: the view turns about its target, the model's
+    // centre, again
+    await showView(p.page, "controls");
+    await p.page.click("#home");
+    await settled(p);
+    pv = await p.ev<any>("window.__involve.pivot()");
+    expect(pv.fixed).toBeNull();
+    for (const v of pv.display) expect(Math.abs(v)).toBeLessThan(1e-9);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("12: each mouse scheme does what keys.ts's table says: Involve's (1.4.1's) and Fusion 360's", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(RELAY, 0);
+    await closePanels(p);
+    expect((await p.ev<any>("window.__involve.settings()")).settings.mouse, "1.4.1's, the default").toBe("involve");
+    const from = await emptyPoint(p);
+    // one move and what it did, from the camera at rest
+    const did = async (fn: () => Promise<void>): Promise<ReturnType<typeof change>> => {
+      const a = await settled(p);
+      await fn();
+      return change(a, await settled(p));
+    };
+    const orbits = (c: ReturnType<typeof change>): void => {
+      expect(c.turned, "an orbit turns the view").toBeGreaterThan(5);
+      expect(c.distance).toBeCloseTo(1, 6);
+    };
+    const pans = (c: ReturnType<typeof change>): void => {
+      expect(c.turned, "a pan turns nothing").toBeLessThan(1e-4);
+      expect(c.distance).toBeCloseTo(1, 6);
+      expect(c.target, "a pan moves the target").toBeGreaterThan(1);
+    };
+    const zooms = (c: ReturnType<typeof change>): void => {
+      expect(c.turned, "a zoom turns nothing").toBeLessThan(1e-4);
+      expect(Math.abs(c.distance - 1), "a zoom changes the distance").toBeGreaterThan(0.02);
+    };
+    // nothing: to what the last move's damping still adds (about 1e-9
+    // display units a frame), where a drag of 120 px turns or moves the
+    // view by degrees and units
+    const nothing = (c: ReturnType<typeof change>): void => {
+      expect(c.turned, "no turn").toBeLessThan(1e-4);
+      expect(Math.abs(c.distance - 1), "no zoom").toBeLessThan(1e-9);
+      expect(c.target, "no pan").toBeLessThan(1e-6);
+    };
+    // Involve's: a drag orbits, a right-drag and a Shift-drag pan, a
+    // middle-drag zooms, the wheel zooms toward the pointer
+    orbits(await did(() => drag(p, from, 120, 40, "left")));
+    pans(await did(() => drag(p, from, 80, -30, "right")));
+    pans(await did(() => drag(p, from, -60, 40, "left", true)));
+    zooms(await did(() => drag(p, from, 0, 60, "middle")));
+    const wheelAt = await bodyPoint(p);
+    const zoomCursor = async (): Promise<void> => {
+      const c = await did(async () => {
+        await p.page.mouse.move(wheelAt.x, wheelAt.y);
+        await p.page.mouse.wheel(0, -300);
+      });
+      zooms(c);
+      expect(c.distance, "the wheel closes in").toBeLessThan(1);
+      expect(c.target, "toward the pointer, not the target").toBeGreaterThan(0.01);
+    };
+    await zoomCursor();
+    await p.shot("scheme_involve");
+    // Fusion 360's, chosen in Settings: the camera does not move for it
+    const still = await settled(p);
+    await showView(p.page, "settings");
+    await p.page.selectOption("#set-mouse", "fusion");
+    await p.page.locator("#set-mouse").scrollIntoViewIfNeeded();
+    await p.shot("settings_mouse_1400");
+    await closePanels(p);
+    // (to 1e-6 display units, a hundred-millionth of the fitted model: the
+    // wheel's damping is still decaying by about 1e-9 a frame; the
+    // shell's no-shift test holds the switch from a camera at rest to the
+    // float)
+    const now = await settled(p);
+    const drift = Math.max(...[...now.position, ...now.target].map((v, k) => Math.abs(v - [...still.position, ...still.target][k]!)));
+    expect(drift, "the scheme changed, the camera where it was").toBeLessThan(1e-6);
+    expect((await p.ev<any>("window.__involve.settings()")).settings.mouse).toBe("fusion");
+    pans(await did(() => drag(p, from, 90, 30, "middle")));
+    orbits(await did(() => drag(p, from, 120, -40, "middle", true)));
+    nothing(await did(() => drag(p, from, 120, 40, "left")));
+    nothing(await did(() => drag(p, from, 120, 40, "right")));
+    nothing(await did(() => drag(p, from, 120, 40, "left", true)));
+    await zoomCursor();
+    // Shift and a middle-drag turns about the pivot fixed, held to a pixel
+    const at = await bodyPoint(p);
+    await p.page.mouse.dblclick(at.x, at.y);
+    expect((await p.ev<any>("window.__involve.pivot()")).fixed).toBe("model");
+    orbits(await did(() => drag(p, from, -140, 50, "middle", true)));
+    expect(near((await p.ev<any>("window.__involve.pivot()")).client, at), "the pivot held by Fusion's orbit").toBeLessThan(1);
+    // a click still chooses a body under Fusion's
+    await p.ev("window.__involve.select(null)");
+    const body = await p.ev<number>(`window.__involve.viewer.pickBody(${at.x}, ${at.y})`);
+    await p.page.waitForTimeout(600); // past a double-click's time
+    await p.page.mouse.click(at.x, at.y);
+    await p.frames();
+    expect(await p.ev<number | null>("window.__involve.marks().selected"), "a click chooses the body").toBe(body);
+    await p.shot("scheme_fusion");
+    // kept across a reload, and the Settings' reset gives 1.4.1's back
+    await p.page.reload();
+    await p.ready();
+    expect((await p.ev<any>("window.__involve.settings()")).settings.mouse).toBe("fusion");
+    await showView(p.page, "settings");
+    await p.page.click('[data-reset="mouse"]');
+    expect((await p.ev<any>("window.__involve.settings()")).settings.mouse).toBe("involve");
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+for (const theme of ["dark", "light"] as const) {
+  test(`13: by touch at 360 px, ${theme}: a double tap fixes the pivot, one finger turns the view about it, in each scheme`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, colorScheme: theme });
+    try {
+      await p.open(RELAY, 0);
+      const cdp = await p.ctx.newCDPSession(p.page);
+      const swipe = async (a: Pt, dx: number, dy: number, during?: () => Promise<void>): Promise<void> => {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: a.x, y: a.y }] });
+        for (let i = 1; i <= 12; i++) {
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: a.x + (dx * i) / 12, y: a.y + (dy * i) / 12 }] });
+          if (i === 6 && during) await during();
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      // the setting and its words at 360 px
+      await showView(p.page, "settings", true);
+      await p.page.locator("#set-mouse").scrollIntoViewIfNeeded();
+      await p.shot(`settings_mouse_360_${theme}`);
+      for (const scheme of ["involve", "fusion"] as const) {
+        await p.ev(`window.__involve.setSetting("mouse", ${JSON.stringify(scheme)})`);
+        await closePanels(p);
+        await p.ev("window.__involve.select(null)");
+        // a point on the relay in the view's upper half (a tap opens the
+        // read-out at the bottom; the second tap must land on the canvas)
+        const at = await bodyPoint(p, 0.5);
+        const a = await settled(p);
+        await p.page.touchscreen.tap(at.x, at.y);
+        await p.page.waitForTimeout(120);
+        await p.page.touchscreen.tap(at.x, at.y);
+        await p.frames();
+        const pv = await p.ev<any>("window.__involve.pivot()");
+        expect(pv.fixed, `${scheme}: a double tap fixes it on the model`).toBe("model");
+        expect(near(pv.client, at), `${scheme}: where the taps were`).toBeLessThan(1);
+        expect(pv.shown).toBe(true);
+        await p.ev("window.__involve.showPivot(60000)");
+        await p.frames();
+        await p.shot(`pivot_touch_360_${scheme}_${theme}`);
+        await p.ev("window.__involve.showPivot(0)");
+        // one finger, from empty space above the model: an orbit about it
+        const pts = await viewPoints(p, 0.5);
+        const from = pts.filter((q) => q.body === null).sort((x, y) => near(y, at) - near(x, at))[0]!;
+        let mid: any = null;
+        await swipe(from, 90, 50, async () => {
+          await p.frames();
+          mid = await p.ev<any>("window.__involve.pivot()");
+        });
+        const b = await settled(p);
+        const c = change(a, b);
+        expect(c.turned, `${scheme}: one finger turned the view`).toBeGreaterThan(5);
+        expect(mid?.shown, `${scheme}: the ring shown while it turns`).toBe(true);
+        expect(near(mid.client, at), `${scheme}: the pivot held while it turns`).toBeLessThan(1);
+        expect(near((await p.ev<any>("window.__involve.pivot()")).client, at), `${scheme}: the pivot held`).toBeLessThan(1);
+        // a double tap on empty space: the model's centre
+        const empty = await emptyPoint(p);
+        await p.page.touchscreen.tap(empty.x, empty.y);
+        await p.page.waitForTimeout(120);
+        await p.page.touchscreen.tap(empty.x, empty.y);
+        await p.frames();
+        expect((await p.ev<any>("window.__involve.pivot()")).fixed, `${scheme}: a double tap on empty space`).toBe("centre");
+        await showView(p.page, "controls", true);
+        await p.page.locator("#home").scrollIntoViewIfNeeded();
+        await p.page.tap("#home");
+        await settled(p);
+        expect((await p.ev<any>("window.__involve.pivot()")).fixed, `${scheme}: Reset view lets it go`).toBeNull();
+      }
+      expect(p.errors).toEqual([]);
+    } finally {
+      await p.close();
+    }
+  });
+}

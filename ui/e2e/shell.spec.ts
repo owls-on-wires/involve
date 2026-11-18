@@ -8,7 +8,9 @@
 //    sash dragged, the plot strip shown and gone, an event chosen (its
 //    line), a body chosen (the read-out) and let go, the status line and the
 //    tooltip shown, the export section shown, a picture made, the loop and
-//    the pin (rung M.3) set and let go: after each, the canvas's size, the camera's pose and
+//    the pin (rung M.3) set and let go, the mouse's scheme switched in
+//    Settings and back (rung B.3; the whole test run with each scheme
+//    chosen): after each, the canvas's size, the camera's pose and
 //    projection to the float, and the picture itself to the pixel, are as
 //    they were.  The picture is the canvas's own pixels, under every panel:
 //    a panel that lies over the view changes none of them.  (A body chosen
@@ -213,17 +215,23 @@ async function verticalText(p: Page): Promise<string[]> {
   })()`);
 }
 
+// Rung B.3: with each of the mouse's schemes (Settings, keys.ts's table),
+// and the scheme switched in Settings among the changes held.
+for (const mouse of ["involve", "fusion"] as const) {
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
     [1400, 860],
     [1000, 700],
     [360, 740],
   ] as const) {
-    test(`the 3-D view stays still while the panels change, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+    test(`the 3-D view stays still while the panels change, ${w} x ${h}, ${scheme}, ${mouse}'s mouse`, async ({ browser }) => {
       test.setTimeout(600_000);
       const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
       try {
         await p.open(FAULTS, 0);
+        // the scheme chosen before the picture is taken (a stored setting,
+        // as a returning user's)
+        await p.ev(`window.__involve.setSetting("mouse", ${JSON.stringify(mouse)})`);
         await p.page.waitForFunction("document.querySelectorAll('#eventList .event-item').length > 0", undefined, { timeout: 60_000 });
         // every view closed to start from (whatever the page opened with)
         for (const id of VIEWS) {
@@ -232,7 +240,7 @@ for (const scheme of ["dark", "light"] as const) {
         }
         const base = await still(p);
         const label = `${w} x ${h} ${scheme}`;
-        await p.shot(`noshift_${w}_${scheme}_closed`);
+        await p.shot(`noshift_${w}_${scheme}_${mouse}_closed`);
         const vertical: string[] = [];
         // each view opened, its sections folded and unfolded, switched to
         // the next, and closed
@@ -240,7 +248,7 @@ for (const scheme of ["dark", "light"] as const) {
           await p.ev(`window.__involve.togglePanel(${JSON.stringify(id)})`);
           same(`${label}: ${id} opened`, base, await still(p));
           vertical.push(...(await verticalText(p)).map((x) => `${id}: ${x}`));
-          await p.shot(`noshift_${w}_${scheme}_${id}`);
+          await p.shot(`noshift_${w}_${scheme}_${mouse}_${id}`);
           for (const head of await sectionHeads(p)) {
             await p.page.click(head);
             same(`${label}: ${id} ${head} folded`, base, await still(p));
@@ -254,6 +262,16 @@ for (const scheme of ["dark", "light"] as const) {
           same(`${label}: ${id} closed`, base, await still(p));
         }
         // the column's sash dragged wider and back (the shell's only)
+        // the mouse's scheme switched in Settings and back (rung B.3): the
+        // buttons change, never the camera or the picture
+        await p.ev(`window.__involve.togglePanel("settings")`);
+        const other = mouse === "involve" ? "fusion" : "involve";
+        await p.page.selectOption("#set-mouse", other);
+        same(`${label}: the mouse's scheme switched`, base, await still(p));
+        await p.page.selectOption("#set-mouse", mouse);
+        same(`${label}: the mouse's scheme switched back`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("settings")`);
+        same(`${label}: settings closed again`, base, await still(p));
         await p.ev(`window.__involve.togglePanel("files")`);
         const sash = await p.page.locator("#sash").boundingBox().catch(() => null);
         if (sash && sash.width > 0) {
@@ -272,7 +290,7 @@ for (const scheme of ["dark", "light"] as const) {
         expect(q, "a quantity to plot").not.toBe("");
         await p.page.selectOption("#plotQuantity", q);
         same(`${label}: the plot shown`, base, await still(p));
-        await p.shot(`noshift_${w}_${scheme}_plot`);
+        await p.shot(`noshift_${w}_${scheme}_${mouse}_plot`);
         await p.page.selectOption("#plotQuantity", "");
         same(`${label}: the plot gone`, base, await still(p));
         // the status line shown and gone (the files' refresh failing)
@@ -298,13 +316,13 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: an event chosen (the canvas)`, at5, atEvent, false);
         await p.ev(`window.__involve.togglePanel("controls")`);
         same(`${label}: the View closed with an event chosen`, atEvent, await still(p));
-        await p.shot(`noshift_${w}_${scheme}_event`);
+        await p.shot(`noshift_${w}_${scheme}_${mouse}_event`);
         // a body chosen and let go: the read-out over the view (the body
         // is marked in the picture by design: canvas and camera held)
         await p.ev("window.__involve.select(1)");
         await p.page.waitForFunction("!document.getElementById('readout').hidden");
         same(`${label}: a body chosen`, atEvent, await still(p), false);
-        await p.shot(`noshift_${w}_${scheme}_readout`);
+        await p.shot(`noshift_${w}_${scheme}_${mouse}_readout`);
         await p.ev("window.__involve.select(null)");
         same(`${label}: the body let go`, atEvent, await still(p));
         // the tooltip: over a cord's point (canvas and camera held; a body
@@ -344,7 +362,7 @@ for (const scheme of ["dark", "light"] as const) {
         await p.page.waitForFunction("!document.getElementById('exportBox').hidden");
         same(`${label}: the export section shown`, held, await still(p));
         vertical.push(...(await verticalText(p)).map((x) => `export: ${x}`));
-        await p.shot(`noshift_${w}_${scheme}_export`);
+        await p.shot(`noshift_${w}_${scheme}_${mouse}_export`);
         const pic = await p.ev<{ width: number; height: number } | null>("window.__involve.image(2, true).then((r) => r && { width: r.width, height: r.height })");
         expect(pic, `${label}: a picture made`).not.toBeNull();
         same(`${label}: a picture made`, held, await still(p));
@@ -365,7 +383,7 @@ for (const scheme of ["dark", "light"] as const) {
         await p.ev("window.__involve.seek(20)");
         await p.page.waitForFunction("window.__involve.state().frame === 20 && window.__involve.pin().plotText !== null");
         const pinnedAway = await still(p);
-        await p.shot(`noshift_${w}_${scheme}_pinned`);
+        await p.shot(`noshift_${w}_${scheme}_${mouse}_pinned`);
         await p.page.click("#pin");
         expect((await p.ev<any>("window.__involve.pin()")).frame, `${label}: the pin moved to the frame shown`).toBe(20);
         same(`${label}: the pin moved to the frame shown`, pinnedAway, await still(p), false);
@@ -380,6 +398,7 @@ for (const scheme of ["dark", "light"] as const) {
       }
     });
   }
+}
 }
 
 for (const [w, h, scheme] of [
