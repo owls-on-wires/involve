@@ -1,0 +1,19 @@
+{
+ "involve_scene": 3,
+ "bodies": [
+  {"name": "Post", "kind": "fixed"},
+  {"name": "Weight", "kind": "slide", "position": [0.1, 0, -0.2], "axis": [0.6, 0, -0.8], "mass": 0.2}
+ ],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.5, "output_rate": 100},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [
+   {"name": "line", "EA": 2000, "diameter": 0.001, "damping": 0.005,
+    "nodes": [
+     {"type": "end", "body": "Post", "point": [0, 0, 0]},
+     {"type": "end", "body": "Weight", "point": [0, 0, 0]}
+    ]}
+  ],
+  "settings": {"step": 0.0001}
+ }
+}

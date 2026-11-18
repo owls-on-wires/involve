@@ -20,7 +20,8 @@
 //!
 //! An invariance case needs neither `derive` nor `read`: its expectation is
 //! its own run, the transform undone, and its tolerance comes from the
-//! solve's residual (below).  Every folder must have its case and every case
+//! solve's residual (below).  A static case's `derive` is an equilibrium,
+//! at the step only because its tolerance names the step's damper share.  Every folder must have its case and every case
 //! its folder, so a scene cannot sit unrun.
 //!
 //! The tiers:
@@ -45,6 +46,18 @@
 //!   equal the scene's own to [`MOVED_DERIVATION`], and the moved run must
 //!   meet it within the step's tolerance, so a derivation that reads a
 //!   body-frame quantity as a world one fails (C.4b).
+//! - [`Tier::Static`] (rung E.1, 1.6.0): an equilibrium, whose answer the
+//!   step does not move, so its error is the solve's and a ratio of errors
+//!   has nothing to hold.  The case runs once at its scene's step, long
+//!   enough to settle, and each quantity is held to its derivation within
+//!   `newton_tol` (the momentum row's acceptance) plus what is left of the
+//!   release's transient at the frame read; the derivation bounds that by
+//!   backward Euler's own decay a step, |1 - h lambda|^-1, and asserts it
+//!   is under a tenth of `newton_tol`, so a case that has not settled
+//!   fails its derivation rather than passing by a loose tolerance.  It is
+//!   also run moved, its derivation equal to the scene's own to
+//!   [`MOVED_DERIVATION`] (of the value, or of the tolerance for a
+//!   quantity whose value is zero, a balance) and the moved run meeting it.
 //! - [`Tier::Invariance`]: the case runs as written, then translated,
 //!   rotated, and translated and rotated together (a rigid motion of the
 //!   world: every body's `position`, `quaternion` and joint `axis`, gravity
@@ -52,8 +65,12 @@
 //!   (`docs/scene-format.md`, "scenario.loads[]"); a node's point and axis
 //!   and a load's point are in their body's frame and move with it; any
 //!   other field the motion meets fails the case, so a scene is never
-//!   compared half moved), and every frame of the transformed runs, the
-//!   transform undone, equals the run as written within a tolerance derived
+//!   compared half moved; a body's `com` and `inertia` are in its frame and
+//!   move with its `quaternion`), and every frame of the transformed runs,
+//!   the transform undone (tendon.npz's arrays, and trajectory.npz's `X`,
+//!   `V`, `x`, `Q` turned back by the motion's inverse with q and -q one
+//!   turn, `W`, `angle` and `reaction`: rung E.1 added the last four for the
+//!   hinge), equals the run as written within a tolerance derived
 //!   from the scene's `newton_tol` (the scene's, else the binary's default
 //!   read from `involve limits --json`); and the case run twice writes its
 //!   four files identical to the byte, summary.md's wall time and route
@@ -123,6 +140,26 @@
 //!   L0 (1 + `damping` / h) (its rest length L0, its damper's pull at the
 //!   step);
 //! - a node's turn theta: dq / r, r the least wrap radius.
+//!
+//! A hinge (rung E.1, on the world): its momentum row is a torque, exact to
+//! `newton_tol` N m, so with I its inertia about its axis (the body's
+//! `inertia`, about its centre of mass in its frame, turned onto the axis,
+//! plus m d^2 for its centre d off the axis), r its cords' least moment arm
+//! about the axis over the run (a stretch delta turns it delta / r) and R
+//! the farthest point it carries from the axis (its centre or a cord's
+//! node):
+//!
+//! - its rate dw = T `newton_tol` / I + `newton_tol` L / (`EA` h r), which
+//!   also bounds every body's `W`;
+//! - its angle dth = T dw + `newton_tol` L / (`EA` r), which bounds `angle`
+//!   and, halved, each component of `Q` (a turn of dth moves a unit
+//!   quaternion by 2 sin(dth / 4) <= dth / 2), plus [`QUAT_ROUND`] for the
+//!   rounding of the moved quaternion and of undoing it;
+//! - its points: velocity R dw and position R dth, taken into dv and dq
+//!   where larger than the slides', so the tension's bound sees them too.
+//!
+//! `reaction` (the particle solver's, zero in the tendon mode) is held to
+//! the tension's bound: a force.
 //!
 //! These are bounds, loose by design: the transformed runs differ from the
 //! run as written by the rounding of the rotated geometry, and the measured
@@ -208,6 +245,8 @@ enum Tier {
     /// at every frame, and each account the case books derived from the
     /// run's state.
     Energy,
+    /// Run at h once, settled, against an equilibrium: no ratio (rung E.1).
+    Static,
 }
 
 /// One quantity a case derives: its name, its closed-form value and its
@@ -245,6 +284,8 @@ const CASES: &[&dyn Case] = &[
     &Rigid("loaded_wrap"),
     &Books("damped_catch"),
     &Books("friction_tackle"),
+    &StaticIncline,
+    &Rigid("hinge_lever"),
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -303,7 +344,7 @@ fn run(scene: &Path, flags: &[String], tag: &str) -> Out {
     let run = read_run(scene, &out, wall);
     let mut z = involve_viewer::npz::Npz::open(&out.join("trajectory.npz")).unwrap();
     let mut traj = BTreeMap::new();
-    for n in ["X", "V", "x"] {
+    for n in ["X", "V", "x", "Q", "W", "reaction", "angle"] {
         let a = z.array(n).unwrap();
         traj.insert(n.to_string(), (a.shape.clone(), a.to_f64().unwrap()));
     }
@@ -557,6 +598,68 @@ fn convergence(case: &dyn Case) -> Vec<Row> {
     rows
 }
 
+/// The static tier (rung E.1): the case at its scene's step, once, each
+/// quantity against its derivation (an equilibrium, so no ratio: the error
+/// is the solve's, `newton_tol`, and the transient left, not the step's);
+/// then moved, as the convergence tier moves a case, its derivation equal
+/// to the scene's own and its run meeting it.
+fn statics(case: &dyn Case) -> Vec<Row> {
+    let name = case.name();
+    let dir = folder(name);
+    let scene_path = dir.join("scene.json");
+    let scene = read_json(&scene_path);
+    let fl = flags(name);
+    let h = step_of(&scene);
+    let out = run(&scene_path, &fl, &format!("{name}-h"));
+    let ex = case.derive(&out.run.scene, h);
+    let got = case.read(&out);
+    assert_eq!(
+        ex.len(),
+        got.len(),
+        "{name}: derive and read disagree on the quantities"
+    );
+    let mut rows: Vec<Row> = ex
+        .iter()
+        .zip(&got)
+        .map(|(e, g)| Row {
+            case: case.name(),
+            quantity: e.quantity.to_string(),
+            expected: e.value,
+            got: *g,
+            tol: e.tol,
+        })
+        .collect();
+    telemetry(name, "h/1", &out, &rows);
+    let m = motions()[2];
+    let tag = format!("{name}-moved");
+    let p = write_scene(&moved(&scene, &m), &tag);
+    let out = run(&p, &fl, &tag);
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    let (exm, got) = (case.derive(&out.run.scene, h), case.read(&out));
+    let mut mine = Vec::new();
+    for ((e0, em), g) in ex.iter().zip(&exm).zip(&got) {
+        // a quantity whose value is zero (a balance) has its derivation's
+        // rounding against the tolerance's scale instead
+        mine.push(Row {
+            case: case.name(),
+            quantity: format!("{}: derivation of {}", m.label, e0.quantity),
+            expected: e0.value,
+            got: em.value,
+            tol: MOVED_DERIVATION * e0.value.abs().max(e0.tol),
+        });
+        mine.push(Row {
+            case: case.name(),
+            quantity: format!("{}: {}", m.label, em.quantity),
+            expected: em.value,
+            got: *g,
+            tol: em.tol,
+        });
+    }
+    telemetry(name, m.label, &out, &mine);
+    rows.extend(mine);
+    rows
+}
+
 /// A rigid motion: x -> R x + t, R the unit quaternion `r` (x, y, z, w).
 #[derive(Clone, Copy)]
 struct Motion {
@@ -728,31 +831,152 @@ fn moved(scene: &Json, m: &Motion) -> Json {
 }
 
 /// The invariance tolerances (the module's doc): velocity, position,
-/// tension, turn, from the scene's `newton_tol` and what the run laid.
+/// tension, turn, from the scene's `newton_tol` and what the run laid; and
+/// for a case with a hinge (rung E.1) its angle, its rate and the bodies'
+/// orientations.
 struct Bounds {
     dv: f64,
     dq: f64,
     dt: f64,
     dth: f64,
+    /// A hinge's rate (rad/s), and every body's angular velocity `W`.
+    dw: f64,
+    /// A hinge's angle (rad): its coordinate and `angle`.
+    dang: f64,
+    /// A body's orientation `Q`, each component.
+    dquat: f64,
+}
+
+/// What rounding alone moves a component of an orientation `Q` by between
+/// the run as written and a moved one, the motion undone: the moved scene's
+/// quaternion is one product (`m.r q`), the binary normalises it when read,
+/// and the undoing is another product; each component of a product of unit
+/// quaternions is a sum of four products, a few epsilons each, so 16
+/// epsilons (3.6e-15) bounds the three with margin.  A slide's or a fixed
+/// body's orientation never moves, so this is all its row allows.
+const QUAT_ROUND: f64 = 16.0 * f64::EPSILON;
+
+/// A hinge's terms for the invariance bound (rung E.1): its inertia about
+/// its axis (kg m^2), the farthest point it carries from its axis (its
+/// centre of mass or a cord's node on it, m), and the least moment arm about
+/// its axis of a cord span leaving it over the run (m).
+///
+/// The inertia: `inertia` is about the centre of mass in the body's frame,
+/// so about the axis it is `a_b^T I a_b`, `a_b` the axis taken into the
+/// body's frame by its `quaternion`, plus `m d^2`, d the centre's distance
+/// from the axis (the parallel axes); the binary's own (`docs/scene-format.md`,
+/// `com` and `inertia`).  A hinge turns about `axis` through its
+/// `position`.  A torque residual of `newton_tol` (N m) a step moves its
+/// rate by `newton_tol h / I` (the momentum row's units are the
+/// coordinate's).  The moment arm: a cord exact to a stretch `delta` turns
+/// the hinge by `delta / arm`, arm = |((p - o) x u) . a| for the node's
+/// point p, the span's direction u, the pivot o; read from the run's cord
+/// points at every frame, so the least is the run's, not the lay's.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's quantities, named as in the doc"
+)]
+fn hinge_terms(out: &Out, name: &str) -> (f64, f64, f64) {
+    let sc = &out.run.scene;
+    let b = body(sc, name);
+    assert!(
+        b.get("parent").is_none(),
+        "the hinge's invariance bound is written for a hinge on the world"
+    );
+    let o = b.get("position").map_or([0.0; 3], v3);
+    let a = axis_of(sc, name);
+    let turn = body_turn(b);
+    let m = mass(sc, name);
+    let com = add(o, qrot(turn, b.get("com").map_or([0.0; 3], v3)));
+    let ab = qrot(qinv(turn), a);
+    let i_body = b.get("inertia").map_or(vec![0.0; 9], |x| {
+        let n: Vec<f64> = match x {
+            Json::Array(rows) if rows.iter().all(|r| matches!(r, Json::Array(_))) => {
+                rows.iter().flat_map(common::nums).collect()
+            }
+            other => common::nums(other),
+        };
+        assert_eq!(n.len(), 9, "{name}: an inertia is 3x3");
+        n
+    });
+    let mut iab = 0.0;
+    for r in 0..3 {
+        for c in 0..3 {
+            iab += ab[r] * i_body[r * 3 + c] * ab[c];
+        }
+    }
+    let off = |p: [f64; 3]| norm(cross(sub(p, o), a));
+    let inertia = iab + m * off(com).powi(2);
+    assert!(
+        inertia > 0.0,
+        "{name}: no inertia about its axis (the binary refuses it)"
+    );
+    // the cords' points: an end's or a via's one point each, in the nodes' order (trajectory.npz's
+    // `x`), so a node's index is its point's, offset by the cords before it
+    let (shape, x) = &out.traj["x"];
+    let (frames, n) = (shape[0], shape[1]);
+    let mut reach = off(com);
+    let mut arm = f64::INFINITY;
+    let mut start = 0;
+    for c in arr(path(sc, &["tendons", "cables"])) {
+        let nodes = arr(path(c, &["nodes"]));
+        assert!(
+            nodes
+                .iter()
+                .all(|nd| matches!(st(nd, "type"), "end" | "via")),
+            "the hinge's invariance bound is written for cords of ends and vias"
+        );
+        for (k, nd) in nodes.iter().enumerate() {
+            if st(nd, "body") != name {
+                continue;
+            }
+            reach = reach.max(off(node_world(sc, nd)));
+            for f in 0..frames {
+                let pt = |i: usize| {
+                    let j = (f * n + start + i) * 3;
+                    [x[j], x[j + 1], x[j + 2]]
+                };
+                let p = pt(k);
+                for j in [k.wrapping_sub(1), k + 1] {
+                    if j >= nodes.len() {
+                        continue;
+                    }
+                    let d = sub(pt(j), p);
+                    let u = scale(1.0 / norm(d), d);
+                    arm = arm.min(dot(cross(sub(p, o), u), a).abs());
+                }
+            }
+        }
+        start += nodes.len();
+    }
+    assert_eq!(start, n, "every cord point is a node's");
+    assert!(
+        arm > 0.0 && arm.is_finite(),
+        "{name}: a cord on it with no moment arm ({arm} m): the bound has no turn to take"
+    );
+    (inertia, reach, arm)
 }
 
 fn bounds(out: &Out) -> Bounds {
+    fn kind(b: &Json) -> &str {
+        b.get("kind").and_then(Json::as_str).unwrap_or("fixed")
+    }
     let sc = &out.run.scene;
     let tol = newton_tol_of(sc);
     let h = step_of(sc);
     let dur = num(path(sc, &["scenario", "duration"]));
-    let masses: Vec<f64> = arr(path(sc, &["bodies"]))
+    let bodies = arr(path(sc, &["bodies"]));
+    assert!(
+        bodies
+            .iter()
+            .all(|b| matches!(kind(b), "slide" | "hinge" | "fixed")),
+        "the invariance bound is written for slides and hinges"
+    );
+    let masses: Vec<f64> = bodies
         .iter()
-        .filter(|b| matches!(b.get("kind").and_then(Json::as_str), Some("slide")))
+        .filter(|b| kind(b) == "slide")
         .map(|b| num(path(b, &["mass"])))
         .collect();
-    assert!(
-        arr(path(sc, &["bodies"])).iter().all(|b| matches!(
-            b.get("kind").and_then(Json::as_str),
-            Some("slide" | "fixed")
-        )),
-        "the invariance bound is written for slides; a hinge's case writes its inertia's into it"
-    );
     let m = masses.iter().copied().fold(f64::INFINITY, f64::min);
     let cables = arr(path(sc, &["tendons", "cables"]));
     let ea_min = cables
@@ -790,24 +1014,60 @@ fn bounds(out: &Out) -> Bounds {
         .map(|n| num(path(n, &["radius"])))
         .fold(f64::INFINITY, f64::min);
     let stretch = tol * length / ea_min;
-    let dv = dur * tol / m + stretch / h;
-    let dq = dur * dv + stretch;
+    let (mut dv, mut dq) = (0.0_f64, 0.0_f64);
+    if m.is_finite() {
+        dv = dur * tol / m + stretch / h;
+        dq = dur * dv + stretch;
+    }
+    // each hinge (rung E.1): its rate from its torque residual over its inertia and the cords'
+    // stretch over its least moment arm, its angle as a slide's travel is, and a point it carries
+    // R from its axis moves R times either
+    let (mut dw, mut dang) = (0.0_f64, 0.0_f64);
+    for b in bodies.iter().filter(|b| kind(b) == "hinge") {
+        let (inertia, reach, arm) = hinge_terms(out, st(b, "name"));
+        let w = dur * tol / inertia + stretch / (h * arm);
+        let ang = dur * w + stretch / arm;
+        dw = dw.max(w);
+        dang = dang.max(ang);
+        dv = dv.max(reach * w);
+        dq = dq.max(reach * ang);
+    }
     let k = ea_max / l0 * (1.0 + damp / h);
     Bounds {
         dv,
         dq,
         dt: tol + k * dq,
         dth: dq / r_min,
+        dw,
+        dang,
+        dquat: dang / 2.0 + QUAT_ROUND,
     }
 }
 
+/// The largest differences between the run as written and a moved run, the
+/// motion undone, each against its row of [`Bounds`].
+struct Differences {
+    pos: f64,
+    vel: f64,
+    ten: f64,
+    th: f64,
+    /// A hinge's rate and every body's `W`.
+    w: f64,
+    /// A hinge's coordinate and `angle`.
+    ang: f64,
+    /// `Q`, each component, the sign of the quaternion free.
+    quat: f64,
+    /// `reaction`.
+    reaction: f64,
+}
+
 /// The largest difference between the run as written and a moved run, the
-/// motion undone: (positions, velocities, tensions, turns).
+/// motion undone.
 #[expect(
     clippy::many_single_char_names,
     reason = "the two runs and the motion, a, b, m"
 )]
-fn differences(a: &Out, b: &Out, m: &Motion) -> (f64, f64, f64, f64) {
+fn differences(a: &Out, b: &Out, m: &Motion) -> Differences {
     let worst = |x: &[f64], y: &[f64]| {
         assert_eq!(x.len(), y.len(), "the runs have the same shape");
         x.iter()
@@ -816,14 +1076,37 @@ fn differences(a: &Out, b: &Out, m: &Motion) -> (f64, f64, f64, f64) {
             .fold(0.0, f64::max)
     };
     let both = |n: &str| (&a.run.a(n).data, &b.run.a(n).data);
-    let mut pos = 0.0_f64;
-    for n in ["q", "s", "slide", "length", "rest"] {
+    // a coordinate is a slide's travel (m) or a hinge's angle (rad): its columns by its body's kind
+    let dofs = a.run.names("dofs");
+    let hinge: Vec<bool> = dofs
+        .iter()
+        .map(|d| body(&a.run.scene, d).get("kind").and_then(Json::as_str) == Some("hinge"))
+        .collect();
+    let by_kind = |n: &str| {
+        let (x, y) = (a.run.a(n), b.run.a(n));
+        assert_eq!(
+            x.data.len(),
+            y.data.len(),
+            "{n}: the runs have the same shape"
+        );
+        let (mut lin, mut ang) = (0.0_f64, 0.0_f64);
+        for (i, (p, q)) in x.data.iter().zip(&y.data).enumerate() {
+            let d = (p - q).abs();
+            if hinge[i % x.cols] {
+                ang = ang.max(d);
+            } else {
+                lin = lin.max(d);
+            }
+        }
+        (lin, ang)
+    };
+    let (mut pos, mut ang) = by_kind("q");
+    let (mut vel, mut w) = by_kind("v");
+    for n in ["s", "slide", "length", "rest"] {
         let (x, y) = both(n);
         pos = pos.max(worst(x, y));
     }
-    let (x, y) = both("v");
-    let mut vel = worst(x, y);
-    for (n, is_point) in [("X", true), ("x", true), ("V", false)] {
+    let undone = |n: &str, is_point: bool| -> f64 {
         let (sa, xa) = &a.traj[n];
         let (sb, xb) = &b.traj[n];
         assert_eq!(sa, sb, "{n}: the runs have the same shape");
@@ -838,18 +1121,42 @@ fn differences(a: &Out, b: &Out, m: &Motion) -> (f64, f64, f64, f64) {
                 }
             })
             .collect();
-        let d = worst(xa, &undone);
-        if is_point {
-            pos = pos.max(d);
-        } else {
-            vel = vel.max(d);
-        }
+        worst(xa, &undone)
+    };
+    pos = pos.max(undone("X", true)).max(undone("x", true));
+    vel = vel.max(undone("V", false));
+    w = w.max(undone("W", false));
+    let reaction = undone("reaction", false);
+    let (sa, qa) = &a.traj["angle"];
+    let (sb, qb) = &b.traj["angle"];
+    assert_eq!(sa, sb, "angle: the runs have the same shape");
+    ang = ang.max(worst(qa, qb));
+    // an orientation: the moved run's turned back by the motion's inverse, q and -q the same turn
+    let (sa, qa) = &a.traj["Q"];
+    let (sb, qb) = &b.traj["Q"];
+    assert_eq!(sa, sb, "Q: the runs have the same shape");
+    let mut quat = 0.0_f64;
+    for (p, q) in qa.chunks(4).zip(qb.chunks(4)) {
+        let u = qmul(qinv(m.r), [q[0], q[1], q[2], q[3]]);
+        let (plus, minus) = (0..4).fold((0.0_f64, 0.0_f64), |(s, t), i| {
+            (s.max((p[i] - u[i]).abs()), t.max((p[i] + u[i]).abs()))
+        });
+        quat = quat.max(plus.min(minus));
     }
     let (x, y) = both("tension");
     let ten = worst(x, y);
     let (x, y) = both("theta");
     let th = worst(x, y);
-    (pos, vel, ten, th)
+    Differences {
+        pos,
+        vel,
+        ten,
+        th,
+        w,
+        ang,
+        quat,
+        reaction,
+    }
 }
 
 /// The invariance tier: the case as written, under each motion, and again.
@@ -870,37 +1177,26 @@ fn invariance(case: &dyn Case) -> Vec<Row> {
         );
         let o = run(&p, &fl, &format!("{name}-{}", m.label.replace(' ', "_")));
         let _ = std::fs::remove_dir_all(p.parent().unwrap());
-        let (dp, dv, dt, dth) = differences(&base, &o, &m);
-        let mine = vec![
-            Row {
-                case: case.name(),
-                quantity: format!("{}: positions (m)", m.label),
-                expected: 0.0,
-                got: dp,
-                tol: b.dq,
-            },
-            Row {
-                case: case.name(),
-                quantity: format!("{}: velocities (m/s)", m.label),
-                expected: 0.0,
-                got: dv,
-                tol: b.dv,
-            },
-            Row {
-                case: case.name(),
-                quantity: format!("{}: tensions (N)", m.label),
-                expected: 0.0,
-                got: dt,
-                tol: b.dt,
-            },
-            Row {
-                case: case.name(),
-                quantity: format!("{}: turns (rad)", m.label),
-                expected: 0.0,
-                got: dth,
-                tol: b.dth,
-            },
-        ];
+        let d = differences(&base, &o, &m);
+        let mine: Vec<Row> = [
+            ("positions (m)", d.pos, b.dq),
+            ("velocities (m/s)", d.vel, b.dv),
+            ("tensions (N)", d.ten, b.dt),
+            ("turns (rad)", d.th, b.dth),
+            ("hinge angles (rad)", d.ang, b.dang),
+            ("angular velocities W (rad/s)", d.w, b.dw),
+            ("orientations Q (each component)", d.quat, b.dquat),
+            ("reactions (N)", d.reaction, b.dt),
+        ]
+        .into_iter()
+        .map(|(q, got, tol)| Row {
+            case: case.name(),
+            quantity: format!("{}: {q}", m.label),
+            expected: 0.0,
+            got,
+            tol,
+        })
+        .collect();
         telemetry(name, m.label, &o, &mine);
         rows.extend(mine);
     }
@@ -1222,6 +1518,147 @@ impl Case for CapstanSlip {
     }
 }
 
+/// The static incline (rung E.1, the static tier's first case): a weight
+/// m on a slide inclined 37 degrees from the vertical (axis a), hung from a
+/// post by a damped cord laid at rest (its rest length L0 the lay's
+/// length), the cord at an angle to the slide, no friction.  Released, it
+/// rings and settles where the cord's pull along the slide meets gravity's:
+/// with d = anchor - p the cord from the weight's node p to the post's,
+/// L = |d|, T = `EA` (L / L0 - 1), the balance along the slide is
+///
+///   f(x) = T (d . a) / L + m (g . a) = `EA` (1 / L0 - 1 / L) (d . a) + m (g . a) = 0,
+///
+/// p = p0 + x a for a travel x.  Its slope is -k, the axial stiffness,
+/// k = `EA` ((d . a)^2 / L^3 + 1 / L0 - 1 / L), from dL/dx = -(d . a) / L
+/// and d(d . a)/dx = -1; Newton on f gives the travel to the last bit in a
+/// few iterations, and T follows.
+///
+/// The tolerance.  A step is accepted with its momentum row under
+/// `newton_tol` (N), so a settled run holds the balance to that, plus what
+/// is left of the release's transient at the end T: the weight starts with
+/// the whole of m (g . a) unbalanced (the cord carries nothing at its rest
+/// length) and rings at w0 = sqrt(k / m), damped by c = `EA` `damping` (d .
+/// a)^2 / (L^2 L0) along the slide, sigma = c / (2 m), `w_d` = sqrt(w0^2 -
+/// sigma^2).  Linearised, the force the transient leaves is at most F0
+/// rho^n (w0 / `w_d`) (1 + c w0 / k): F0 = |m (g . a)|, n = T / h steps,
+/// rho = 1 / |1 - h lambda| backward Euler's decay a step for lambda =
+/// -sigma + i `w_d` (the method's own, not the continuous e^(-sigma h)),
+/// and the prefactors the continuous response's peak displacement and
+/// velocity relative to its envelope.  The derivation asserts that is under
+/// a tenth of `newton_tol`, so "settled" is a computed fact of the scene, not
+/// a hope.  The rows: the balance from the run's last frame (its tension
+/// and travel, the scene's geometry) held to `newton_tol` plus the
+/// transient, F; the travel to F / k; the tension to |dT/dx| F / k, dT/dx =
+/// -`EA` (d . a) / (L L0), times 1 + `damping` / h for the damper's share of
+/// a step's motion of that size.
+struct StaticIncline;
+
+impl StaticIncline {
+    /// (the travel x at the balance, T there, k, |dT/dx|, the transient's bound at the end).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn balance(scene: &Json, h: f64) -> (f64, f64, f64, f64, f64) {
+        let cab = cable0(scene);
+        assert!(
+            cab.get("pretension").is_none() && cab.get("slack").is_none(),
+            "the derivation needs the cord laid at rest: L0 the lay's length"
+        );
+        let nodes = arr(path(cab, &["nodes"]));
+        assert_eq!(nodes.len(), 2, "one span, post to weight");
+        let (anchor, p0) = (node_world(scene, &nodes[0]), node_world(scene, &nodes[1]));
+        let a = axis_of(scene, "Weight");
+        let m = mass(scene, "Weight");
+        let ga = dot(gravity(scene), a);
+        let (ea, beta) = (num(path(cab, &["EA"])), num(path(cab, &["damping"])));
+        let l0 = norm(sub(anchor, p0));
+        let at = |x: f64| {
+            let d = sub(anchor, add(p0, scale(x, a)));
+            let (l, da) = (norm(d), dot(d, a));
+            let f = ea * (1.0 / l0 - 1.0 / l) * da + m * ga;
+            let k = ea * (da * da / (l * l * l) + 1.0 / l0 - 1.0 / l);
+            (f, k, l, da)
+        };
+        let mut x = 0.0;
+        for _ in 0..50 {
+            let (f, k, ..) = at(x);
+            x += f / k;
+        }
+        let (f, k, l, da) = at(x);
+        // f's terms are EA da / L0 and EA da / L, each a few thousand newtons, which cancel to
+        // m (g . a): f is resolved to a few epsilons of EA da / L0, not of the weight
+        assert!(
+            f.abs() <= 8.0 * f64::EPSILON * ea * da.abs() / l0,
+            "the balance's Newton converged: f = {f}"
+        );
+        // d . a < 0: the post is up the slide, so the cord's pull, along d, is against a
+        assert!(da < 0.0, "the cord pulls the weight back up the slide");
+        let t = ea * (l / l0 - 1.0);
+        let dtdx = ea * da.abs() / (l * l0);
+        let c = ea * beta * da * da / (l * l * l0);
+        let w0 = (k / m).sqrt();
+        let sigma = c / (2.0 * m);
+        assert!(sigma < w0, "the derivation's transient is a ringing");
+        let wd = (w0 * w0 - sigma * sigma).sqrt();
+        // 1 / |1 - h lambda|, lambda = -sigma + i wd: backward Euler's decay a step
+        let rho = 1.0 / (1.0 + h * sigma).hypot(h * wd);
+        let steps = num(path(scene, &["scenario", "duration"])) / h;
+        let left = m * ga.abs() * rho.powf(steps) * (w0 / wd) * (1.0 + c * w0 / k);
+        (x, t, k, dtdx, left)
+    }
+}
+
+impl Case for StaticIncline {
+    fn name(&self) -> &'static str {
+        "static_incline"
+    }
+    fn tier(&self) -> Tier {
+        Tier::Static
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (travel, tension, stiff, dtdx, left) = Self::balance(scene, h);
+        let tol = newton_tol_of(scene);
+        assert!(
+            left <= tol / 10.0,
+            "the transient left at the end ({left:e} N) is not under a tenth of newton_tol: \
+             the case has not settled"
+        );
+        let beta = num(path(cable0(scene), &["damping"]));
+        let force = tol + left;
+        vec![
+            Expected {
+                quantity: "balance along the slide at the end (N)",
+                value: 0.0,
+                tol: force,
+            },
+            Expected {
+                quantity: "travel at the end (m)",
+                value: travel,
+                tol: force / stiff,
+            },
+            Expected {
+                quantity: "tension at the end (N)",
+                value: tension,
+                tol: dtdx * force / stiff * (1.0 + beta / h),
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let nodes = arr(path(cable0(sc), &["nodes"]));
+        let a = axis_of(sc, "Weight");
+        let x = *out.run.dof("q", "Weight").last().unwrap();
+        let t = out.run.a("tension").last()[0];
+        let d = sub(
+            node_world(sc, &nodes[0]),
+            add(node_world(sc, &nodes[1]), scale(x, a)),
+        );
+        let balance = t * dot(d, a) / norm(d) + mass(sc, "Weight") * dot(gravity(sc), a);
+        vec![balance, x, t]
+    }
+}
+
 /// An invariance case by its folder: the tackle (a block on a sheave hung
 /// from the ceiling, a weight over a second sheave, both with friction, the
 /// cord laid at rest so it drops and rings), the wrap over a post (a load
@@ -1229,7 +1666,14 @@ impl Case for CapstanSlip {
 /// and the same wrap with an external load on the load's body (C.4b: a
 /// force table in the world frame with components across the slide as well
 /// as along it, applied off the centre of mass, so the motion's turn of
-/// each row is what keeps the runs equal).
+/// each row is what keeps the runs equal), and the lever (rung E.1, the
+/// tier's hinge: a 0.5 kg lever on a hinge on the world, its centre 0.1 m
+/// off its axis and its `inertia` given, held up by a damped stay from the
+/// frame and carrying a weight on a slide by a second damped cord, both
+/// laid at a pretension off their balance so it rings; its `Q`, `W` and
+/// `angle` move, so the turned runs compare a body that turns: at rung E.1
+/// at most 3.5e-15 rad, 7.8e-13 rad/s and 1.7e-15 a component of `Q`
+/// against bounds of 1.7e-7 rad, 5.5e-7 rad/s and 8.3e-8).
 struct Rigid(&'static str);
 
 impl Case for Rigid {
@@ -2741,8 +3185,11 @@ fn walk(title: &str, scenes: &[(String, PathBuf, Vec<String>)], strict: bool) {
 ///
 /// - `damped_catch`: a 0.2 kg weight on a slide inclined 37 degrees from
 ///   the vertical, with joint friction (`mu` 0.2: `slide`), released from
-///   rest on a damped cord (`damping` 0.5 ms: `damp`) laid 20 mm slack from an
-///   anchor over a rough via (`mu` 0.3 between cord and post: `node`).  The
+///   rest on a damped cord (`damping` 2 ms: `damp`) laid 20 mm slack from an
+///   anchor over a rough via (`mu` 0.3 between cord and post: `node`).  2 ms
+///   is the damping C.4b first wrote and had to lower to 0.5 ms, the step
+///   stalling at h / 2; rung E.1 restored it with the solver's answer
+///   ([`a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_h_and_its_halves`]).  The
 ///   cord comes taut, catches the weight, slides through the via as the
 ///   tensions either side part by more than e^(mu theta), and the weight
 ///   rings and settles.  The catch is the cord's, not a stop's: the damped
@@ -3171,34 +3618,45 @@ fn a_catch_counted_twice_leaves_the_bound() {
     );
 }
 
-/// A finding of the energy cases' design (C.4b), held until the solver
-/// answers it: `damped_catch` as first written, its cord's `damping` 2 ms
-/// in place of 0.5 ms, does not run at half its step.  At 5e-5 s the step
-/// where the anchor's slack segment comes taut, while cord runs through the
-/// rough via at about 0.53 m/s, halves to 9.6e-8 s (C.4b's verifier, on this
-/// binary and on 1.3.1; the builder's first probe read 4.7e-8 s) and stops: "the step
-/// does not converge" at t = 0.081 s.  It ran at 1e-4 s and failed at 2e-4,
-/// 8e-5, 5e-5, 4e-5 and 2.5e-5; with the via smooth or the slide smooth it
-/// runs at every one of them, and with the damping at 0.5 ms (the case as
-/// committed) too, so it needs all three: a damped cord, friction at the
-/// via and friction at the slide (C.4b's probes, not kept).  A solver
-/// defect older than this batch and outside its Boundary: the main
-/// session's ruling on C.4b makes it the next batch's first solver item,
-/// this case its red rung.
+/// The damped catch at h, h / 2 and h / 4 (rung E.1, goal-v1.6.0's item 1;
+/// C.4b's finding, held `#[ignore]`d until this rung): the case as
+/// committed, its cord damped 2 ms, run to its end at each step with no
+/// step halved.  Before rung E.1 it ran at 1e-4 s and failed at 2e-4, 8e-5,
+/// 5e-5, 4e-5 and 2.5e-5: at 5e-5 s the step where the anchor's slack
+/// segment comes taut (t = 0.080950 s, split at +2.54e-5 s) failed its
+/// second part at every halving down to 9.6e-8 s, the friction row's
+/// residual standing at 0.0143 N.  It needed all three, a damped cord,
+/// friction at the via and friction at the slide (C.4b's probes).  The
+/// cause was the slide's friction row in slip, `ff - mu |f_perp| sign`,
+/// whose Jacobian lacked the bound's derivative: the cord pulls the weight
+/// 25 degrees across its slide and its 2 ms damper moves the bound 16 N per
+/// m/s, which Newton's direction did not see (the solver's `Eval::dnf` and
+/// its unit test `a_slipping_slides_friction_row_carries_its_bounds_derivative`).
+/// The measured runs at this rung: 3000, 6000 and 12000 steps, 0 halved
+/// (4568, 8650 and 16739 Newton iterations; at h 5817 before the fix).
 #[test]
-#[ignore = "the next batch's first solver item (C.4b's finding, the main session's ruling): a damped cord (2 ms) caught over a rough via onto a rough slide does not converge at 5e-5 s"]
-fn a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_half_its_step() {
-    let mut sc = read_json(&folder("damped_catch").join("scene.json"));
+fn a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_h_and_its_halves() {
+    let sc = read_json(&folder("damped_catch").join("scene.json"));
+    let damping = num(path(cable0(&sc), &["damping"]));
+    assert!(
+        (damping - 0.002).abs() <= f64::EPSILON,
+        "the case is the 2 ms catch: {damping}"
+    );
     let h = step_of(&sc);
-    *path_mut(&mut sc, &["tendons", "settings", "step"]) = Json::Float(h / 2.0);
-    let Json::Array(cables) = path_mut(&mut sc, &["tendons", "cables"]) else {
-        panic!("cables")
-    };
-    *path_mut(&mut cables[0], &["damping"]) = Json::Float(0.002);
-    let p = write_scene(&sc, "damped-catch-2ms");
-    let out = run(&p, &flags("damped_catch"), "damped-catch-2ms");
-    let _ = std::fs::remove_dir_all(p.parent().unwrap());
-    assert_eq!(out.run.frames, out.run.t.len(), "the run reaches its end");
+    for div in [1.0, 2.0, 4.0] {
+        let mut s = sc.clone();
+        *path_mut(&mut s, &["tendons", "settings", "step"]) = Json::Float(h / div);
+        let tag = format!("damped-catch-h{div}");
+        let p = write_scene(&s, &tag);
+        let out = run(&p, &flags("damped_catch"), &tag);
+        let _ = std::fs::remove_dir_all(p.parent().unwrap());
+        assert_eq!(
+            out.run.frames,
+            out.run.t.len(),
+            "at h/{div}: the run reaches its end"
+        );
+        assert_eq!(out.run.halvings, 0, "at h/{div}: no step halved");
+    }
 }
 
 // -- the harness -----------------------------------------------------------------------------------------
@@ -3232,6 +3690,7 @@ fn every_ladder_case_holds() {
                     Tier::Convergence => convergence(*c),
                     Tier::Invariance => invariance(*c),
                     Tier::Energy => books(*c),
+                    Tier::Static => statics(*c),
                 })
             })
             .collect();
