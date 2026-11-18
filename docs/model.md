@@ -872,6 +872,8 @@ with a cord, against a stop, and slipping under Coulomb friction),
 `a_springs_travel_is_read_and_refused_by_name`,
 `a_spring_adds_its_force_and_length_and_nothing_else_does`,
 `a_spring_past_its_travel_is_one_event_and_one_inside_none`,
+`a_spring_scene_alone_and_its_run_answer_the_same_springs` (the
+viewer's springs, `ui/e2e/spring.spec.ts` drawing and naming them),
 `docs/examples/10-spring/claims.json` (a return spring's force, length
 and travel, its event and its refusal).
 
