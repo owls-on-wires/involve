@@ -902,19 +902,74 @@ test("10: a body at opacity 0 is not picked; the body behind it is", async ({ br
 type Pose = { position: number[]; target: number[] };
 type Pt = { x: number; y: number };
 
-/** The camera's pose once its damping has died down (OrbitControls' tail
- *  decays geometrically: settled when nothing moved by 1e-7 units in
- *  150 ms). */
+/** settled()'s window and budget, in frames drawn rather than in wall time
+ *  (rung E.3): OrbitControls' damping is applied a frame at a time (each
+ *  frame keeps 1 - dampingFactor = 0.95 of the turn left), so the tail
+ *  lasts a number of frames, not of seconds.  Until E.3 settled() polled
+ *  every 150 ms, 80 times: on a host with a load average of 22 to 30 the
+ *  page drew 13 frames a second, not 60 (attempt 2's trace: 1 to 4 frames a
+ *  poll), and the turn after test 11's drag was still decaying (by 0.9 a
+ *  poll, 3.6e-4 units at the 80th) when the 12 s ran out.  The window and
+ *  the budget are the old ones counted at 60 frames a second:
+ *  SETTLE_WINDOW = round(150 ms x 60 / s) = 9 frames, SETTLE_FRAMES = 80 x
+ *  SETTLE_WINDOW = 720 frames.  A tail from a turn of 3 units over two
+ *  frames needs about ln(1.5 / 1.35e-8) / -ln(0.95) = 361 of them, so the
+ *  budget holds at any frame rate and still fails a view that never stops. */
+const SETTLE_WINDOW = Math.round((150 * 60) / 1000);
+const SETTLE_FRAMES = 80 * SETTLE_WINDOW;
+/** A page that draws no frame for this long has stalled, which is not a
+ *  camera that never settled: refused by its own words. */
+const SETTLE_STALL_MS = 30_000;
+
+/** The camera's pose once its damping has died down: settled when nothing
+ *  moved by 1e-7 units over SETTLE_WINDOW frames drawn, within
+ *  SETTLE_FRAMES frames (OrbitControls' tail decays geometrically a frame
+ *  at a time; see SETTLE_WINDOW).  Read in the page, a frame at a time. */
 async function settled(p: Page): Promise<Pose> {
-  let a = await p.ev<Pose>("window.__involve.viewer.viewPose");
-  for (let i = 0; i < 80; i++) {
-    await p.page.waitForTimeout(150);
-    const b = await p.ev<Pose>("window.__involve.viewer.viewPose");
-    const moved = Math.max(...[...a.position, ...a.target].map((v, k) => Math.abs(v - [...b.position, ...b.target][k]!)));
-    a = b;
-    if (moved < 1e-7) return b;
-  }
-  throw new Error("the camera never settled");
+  const r = await p.page.evaluate(
+    ([window_, budget, stallMs]) =>
+      new Promise<{ pose: Pose | null; frames: number; moved: number; stalled: boolean }>((resolve) => {
+        const pose = (): Pose => (window as any).__involve.viewer.viewPose;
+        const flat = (q: Pose): number[] => [...q.position, ...q.target];
+        const seen: number[][] = [flat(pose())];
+        let frames = 0;
+        let moved = Infinity;
+        let last = performance.now();
+        const stall = setInterval(() => {
+          if (performance.now() - last > stallMs) {
+            clearInterval(stall);
+            resolve({ pose: null, frames, moved, stalled: true });
+          }
+        }, 1000);
+        const step = (): void => {
+          last = performance.now();
+          frames++;
+          const q = pose();
+          const now = flat(q);
+          seen.push(now);
+          if (seen.length > window_ + 1) seen.shift();
+          if (seen.length === window_ + 1) {
+            moved = Math.max(...now.map((v, k) => Math.abs(v - seen[0]![k]!)));
+            if (moved < 1e-7) {
+              clearInterval(stall);
+              return resolve({ pose: q, frames, moved, stalled: false });
+            }
+          }
+          if (frames >= budget) {
+            clearInterval(stall);
+            return resolve({ pose: null, frames, moved, stalled: false });
+          }
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }),
+    [SETTLE_WINDOW, SETTLE_FRAMES, SETTLE_STALL_MS] as const,
+  );
+  if (r.stalled) throw new Error(`the page drew no frame for ${SETTLE_STALL_MS} ms (after ${r.frames} frames)`);
+  if (!r.pose) throw new Error(`the camera never settled: still moving ${r.moved.toExponential(2)} units over ${SETTLE_WINDOW} frames after ${r.frames}`);
+  // the frames it took, in the run's log: how close the budget came
+  console.log(`settled: ${r.frames} frames of ${SETTLE_FRAMES}`);
+  return r.pose;
 }
 
 /** What a move did to the camera: its view direction turned (deg), the
@@ -1146,6 +1201,29 @@ test("11: a double-click fixes the pivot on the surface; the view turns about it
     expect(dt, "the second click within the double-click's time").toBeLessThan(DOUBLE_MS);
     await p.frames();
     expect((await p.ev<any>("window.__involve.pivot()")).fixed, "a drag between makes two clicks").toBe("centre");
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("11b: settled() fails a view that never stops, counted in frames (rung E.3's guard on the frame budget)", async ({ browser }) => {
+  // settled() decides on frames drawn, not on wall time (SETTLE_WINDOW): a
+  // camera that creeps 1e-6 units a frame, a move of 9e-6 over the window,
+  // ninety times the 1e-7 it settles under, must use up the budget and be
+  // refused, at any frame rate
+  const p = await Page.make(browser);
+  try {
+    await p.open(RELAY, 0);
+    await closePanels(p);
+    await settled(p);
+    await p.ev(`(() => {
+      const creep = () => { if (!window.__creepOff) { window.__involve.viewer.camera.position.x += 1e-6; requestAnimationFrame(creep); } };
+      requestAnimationFrame(creep);
+    })()`);
+    await expect(settled(p)).rejects.toThrow(`the camera never settled`);
+    await p.ev("window.__creepOff = true");
+    await settled(p);
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
