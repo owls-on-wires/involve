@@ -128,8 +128,7 @@ see at this size, so click M1 to read it (its travel is along its
 slide's axis, which points down: sinking reads as positive). Drag to
 turn the view, right-drag to move it sideways (or, with the view
 focused, Shift and an arrow key), scroll to zoom toward the place under
-the pointer: point at a part and scroll to close in on it. Double-click
-a part to turn the view about that point (a ring marks it while the
+the pointer: point at a part and scroll to close in on it. Double-click a part or a cord to turn the view about that point (a ring marks it while the
 view turns); Reset view, or a double-click on empty space, turns it
 about the model's centre again.
 Settings, View, Mouse offers two sets of bindings, Involve's (the
@@ -139,16 +138,16 @@ default) and Fusion 360's:
   right-drag pans; with Shift, Ctrl or Cmd held a right-drag orbits; a
   middle-drag zooms straight ahead, toward the point the view looks at
   (not the pivot), whatever key is held; the wheel zooms toward the
-  pointer; a double-click on the model fixes the point the view turns
-  about there; a double-click on empty space or a cord, or Reset view,
+  pointer; a double-click on a body or a cord fixes the point the view
+  turns about there; a double-click on empty space, or Reset view,
   returns it to the model's centre.
 - Fusion 360: a middle-drag pans; Shift and a middle-drag orbits (so
   does Ctrl or Cmd and a middle-drag); a left-drag does not move the
   view, with or without Shift, Ctrl or Cmd (a click chooses a body); nor
   does a right-drag; the wheel zooms toward the pointer; a double-click
-  on the model fixes the point the view turns about there; a
-  double-click on empty space or a cord, or Reset view, returns it to
-  the model's centre.
+  on a body or a cord fixes the point the view turns about there; a
+  double-click on empty space, or Reset view, returns it to the model's
+  centre.
 - On a touch screen, in either: one finger orbits; two fingers pinch to
   zoom and move together to pan; a double tap fixes the point the view
   turns about, as a double-click does.

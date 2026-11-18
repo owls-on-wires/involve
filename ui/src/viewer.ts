@@ -42,12 +42,12 @@ import {
   type Rope,
 } from "./rope";
 import { CAP_VERTICES, RADIAL, TubeBuffer, ringRadius } from "./tube";
-import { cordRadius, dolly, farPlane, homeDistance, markerScale, MIN_MARKER_PX, orbitAbout, orthoHalfHeight, pan, pixelAt, pixelSize, standardOffset, viewOffset, zoomBounds, type Rect } from "./camera";
+import { alongRayToDepth, cordRadius, dolly, farPlane, homeDistance, markerScale, MIN_MARKER_PX, orbitAbout, orthoHalfHeight, pan, pixelAt, pixelSize, standardOffset, viewOffset, zoomBounds, type Rect } from "./camera";
 import { boxEdges, markedPoint, markedSegments, type EventMark } from "./eventmark";
 import type { MarkParts } from "./eventframe";
 import { gridPlan } from "./grid";
 import { mouseButtons, type CameraAction, type CameraMove, type MouseScheme } from "./keys";
-import { chooseSegment } from "./pick";
+import { chooseSegment, pickWinner } from "./pick";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
   defaultSettings,
@@ -712,16 +712,45 @@ export class Viewer {
     return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
   }
 
-  /** A double-click (or a double tap) at a point of the window: on a body
-   *  the pivot is fixed at the surface point under it (pickBodyHit, what
-   *  the ruler's surface snap takes: what is drawn, on the kept side of a
-   *  section); on empty space at the model's centre.  The camera does not
-   *  move.  Returns where it went. */
-  fixPivotAt(clientX: number, clientY: number): "model" | "centre" {
-    const hit = this.pickBodyHit(clientX, clientY);
-    this.pivot = hit ? hit.world : "centre";
+  /** A double-click (or a double tap) at a point of the window: on the
+   *  model the pivot is fixed at the point under the pointer, on what is
+   *  drawn in front there as the hover and a click read it (pick.ts,
+   *  pickWinner): on a body its surface point (pickBodyHit, what the
+   *  ruler's surface snap takes: what is drawn, on the kept side of a
+   *  section), on a cord the pointer's ray at the depth the cord's pick
+   *  reads (camera.ts, alongRayToDepth); on empty space the model's
+   *  centre.  Attempt 2's defect 1: bodies alone were asked, so a cord
+   *  drawn over a body put the pivot on the body behind it while the
+   *  tooltip at the same pixel named the cord.  The camera does not move.
+   *  Returns where it went. */
+  fixPivotAt(clientX: number, clientY: number): "body" | "cord" | "centre" {
+    const cord = this.pick(clientX, clientY);
+    const body = this.pickBodyHit(clientX, clientY);
+    const won = pickWinner(cord, body);
+    let at: [number, number, number] | null = won === "body" ? (body?.world ?? null) : null;
+    if (won === "cord" && cord) at = this.alongPointer(clientX, clientY, cord.depth);
+    this.pivot = at ?? "centre";
     this.showPivot();
-    return hit ? "model" : "centre";
+    return at === null ? "centre" : won === "cord" ? "cord" : "body";
+  }
+
+  /** The point under the pointer at `depth` along the view direction
+   *  (display units, as `pick` reads a cord's), in the world (metres); null
+   *  off the canvas. */
+  private alongPointer(clientX: number, clientY: number, depth: number): [number, number, number] | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!(rect.width > 0 && rect.height > 0)) return null;
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -(((clientY - rect.top) / rect.height) * 2 - 1));
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
+    this.world.updateMatrixWorld(true);
+    this.ray.setFromCamera(ndc, cam);
+    const eye = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld).toArray();
+    const fwd = cam.getWorldDirection(new THREE.Vector3()).toArray();
+    const p = alongRayToDepth(this.ray.ray.origin.toArray(), this.ray.ray.direction.toArray(), eye, fwd, depth);
+    if (!p) return null;
+    const w = new THREE.Vector3(...p).applyMatrix4(new THREE.Matrix4().copy(this.world.matrixWorld).invert());
+    return [w.x, w.y, w.z];
   }
 
   /** Reset view's: the pivot back at the model's centre, as a
@@ -732,17 +761,21 @@ export class Viewer {
     this.pivot = "centre";
   }
 
-  /** For the tests: the pivot, where it is in the world (metres) and on
-   *  the screen, and whether its ring is shown. */
-  get pivotState(): { fixed: "model" | "centre" | null; display: [number, number, number]; world: [number, number, number]; client: { x: number; y: number }; shown: boolean; mark: { x: number; y: number } | null } {
+  /** For the tests: the pivot, where it is in the world (metres), its
+   *  depth along the view direction (display units, as `pick` reports a
+   *  cord's), on the screen, and whether its ring is shown. */
+  get pivotState(): { fixed: "model" | "centre" | null; display: [number, number, number]; world: [number, number, number]; depth: number; client: { x: number; y: number }; shown: boolean; mark: { x: number; y: number } | null } {
     const d = this.pivotDisplay();
     this.world.updateMatrixWorld(true);
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
     const w = new THREE.Vector3(...d).applyMatrix4(new THREE.Matrix4().copy(this.world.matrixWorld).invert());
     const m = this.pivotMark.getBoundingClientRect();
     return {
       fixed: this.pivot === null ? null : this.pivot === "centre" ? "centre" : "model",
       display: d,
       world: [w.x, w.y, w.z],
+      depth: -new THREE.Vector3(...d).applyMatrix4(cam.matrixWorldInverse).z,
       client: this.pivotClient(),
       shown: !this.pivotMark.hidden,
       mark: this.pivotMark.hidden ? null : { x: m.left + m.width / 2, y: m.top + m.height / 2 },

@@ -202,8 +202,11 @@ export function escapeAction(s: { inColumn: boolean; columnOpen: boolean; rulerO
 // button never moves the camera; a click still chooses a body).  The
 // wheel zooms toward the pointer in both; a touch screen is the same in
 // both (Fusion has no touch binding to copy).  A double-click (or a double
-// tap) fixes the point the view turns about: on the model, at the surface
-// under the pointer; on empty space or a cord, at the model's centre.
+// tap) fixes the point the view turns about: on a body or a cord, at the
+// point under the pointer on what is drawn in front there (pick.ts's
+// pickWinner, as the hover and a click read it; attempt 2's defect 1: a
+// cord over a body gave the body behind); on empty space, at the model's
+// centre.
 //
 // OrbitControls swaps an orbit and a pan while Shift, Ctrl or Meta (Cmd)
 // is held (its onMouseDown); a dolly ignores them.  That swap is a binding
@@ -248,8 +251,8 @@ export interface Binding {
 
 const COMMON: Binding[] = [
   { kind: "wheel", action: "zoomCursor", words: "the wheel zooms toward the pointer" },
-  { kind: "double", on: "model", action: "pivot", words: "a double-click on the model fixes the point the view turns about there" },
-  { kind: "double", on: "empty", action: "pivotCentre", words: "a double-click on empty space or a cord, or Reset view, returns it to the model's centre" },
+  { kind: "double", on: "model", action: "pivot", words: "a double-click on a body or a cord fixes the point the view turns about there" },
+  { kind: "double", on: "empty", action: "pivotCentre", words: "a double-click on empty space, or Reset view, returns it to the model's centre" },
 ];
 
 /** The touch screen's, in either scheme. */

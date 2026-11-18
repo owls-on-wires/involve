@@ -36,6 +36,7 @@ const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const scale = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
 const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 // ---- the free part of the window (U-2) --------------------------------------
 
@@ -201,6 +202,22 @@ export function orbitAbout(pos: V3, target: V3, pivot: V3, dTheta: number, dPhi:
   };
   const turn = (p: V3): V3 => add(pivot, pitch(yaw(sub(p, pivot))));
   return { pos: turn(pos), target: turn(target) };
+}
+
+/** The point of a ray through a pixel (`origin`, `dir`, as three's
+ *  Raycaster sets them from the camera: the eye for a perspective camera,
+ *  the near plane for an orthographic one) whose depth along the view
+ *  direction is `depth`: (p - eye) . forward = depth, `forward` the
+ *  camera's unit view direction.  Rung B.3, attempt 3: a double-click on a
+ *  cord fixes the pivot there, under the pointer at the depth the cord's
+ *  pick reports (viewer.ts `pick`, the depth of the cord's centre line at
+ *  its nearest point), so the pivot is on the cord as the hover reads it.
+ *  Null for a ray along the image plane (never one through a pixel). */
+export function alongRayToDepth(origin: V3, dir: V3, eye: V3, forward: V3, depth: number): V3 | null {
+  const along = dot(dir, forward);
+  if (!(Math.abs(along) > 0)) return null;
+  const s = (depth - dot(sub(origin, eye), forward)) / along;
+  return add(origin, scale(dir, s));
 }
 
 /** Camera and target moved together across the view: `right` and `up`

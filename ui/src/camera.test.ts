@@ -8,6 +8,7 @@ import {
   homeDistance,
   largestFree,
   orbit,
+  alongRayToDepth,
   orbitAbout,
   overlap,
   pan,
@@ -243,5 +244,49 @@ describe("the orbit about a fixed pivot (B.3)", () => {
     const a = shoot(pos, target, pivot);
     const b = shoot(top.pos, top.target, pivot);
     expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeLessThan(1e-6);
+  });
+});
+
+// rung B.3, attempt 3: a double-click on a cord fixes the pivot under the
+// pointer at the cord's depth.  Held through three's own Raycaster and
+// projection, perspective and orthographic, each with a view offset (U-2):
+// the point is on the pixel it was asked for and at the depth asked.
+describe("alongRayToDepth", () => {
+  const cameras = (): THREE.Camera[] => {
+    const persp = new THREE.PerspectiveCamera(40, 1.6, 0.1, 5000);
+    persp.setViewOffset(1600, 1000, 120, -40, 1600, 1000);
+    const ortho = new THREE.OrthographicCamera(-80, 80, 50, -50, 0.1, 5000);
+    for (const c of [persp, ortho]) {
+      c.position.set(140, 90, 210);
+      c.lookAt(10, -5, 20);
+      c.updateMatrixWorld();
+      c.updateProjectionMatrix();
+    }
+    return [persp, ortho];
+  };
+  it("is the point on the pointer's pixel at the asked depth, perspective and orthographic", () => {
+    const ray = new THREE.Raycaster();
+    let worst = 0;
+    for (const cam of cameras())
+      for (const [x, y] of [[0, 0], [0.7, -0.3], [-0.95, 0.9]] as const)
+        for (const depth of [5, 180, 900]) {
+          const ndc = new THREE.Vector2(x, y);
+          ray.setFromCamera(ndc, cam);
+          const eye = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld).toArray() as V3;
+          const fwd = cam.getWorldDirection(new THREE.Vector3()).toArray() as V3;
+          const p = alongRayToDepth(ray.ray.origin.toArray() as V3, ray.ray.direction.toArray() as V3, eye, fwd, depth);
+          expect(p).not.toBeNull();
+          const v = new THREE.Vector3(...p!);
+          // its depth: minus its z in the camera's frame (viewer.ts pick's)
+          const z = -v.clone().applyMatrix4(cam.matrixWorldInverse).z;
+          expect(Math.abs(z - depth) / depth).toBeLessThan(1e-12);
+          const back = v.project(cam);
+          worst = Math.max(worst, Math.abs(back.x - x), Math.abs(back.y - y));
+        }
+    // to a millionth of the half-width: under a thousandth of a pixel
+    expect(worst).toBeLessThan(1e-6);
+  });
+  it("is null for a ray along the image plane", () => {
+    expect(alongRayToDepth([0, 0, 0], [1, 0, 0], [0, 0, 0], [0, 0, -1], 10)).toBeNull();
   });
 });

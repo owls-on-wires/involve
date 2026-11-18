@@ -228,20 +228,22 @@ ruler and the chosen body (above). The timeline's track is a slider in
 the Tab order (after the plot's menu): focused, it takes those keys and Up and Down as well, and Page
 Up and Page Down go a tenth of the run; its aria value is
 the frame.
-A drag turns the view, a right-drag moves it sideways, and the wheel
-or a pinch zooms toward the place under the pointer (OrbitControls'
+A drag turns the view, a right-drag moves it sideways, and the wheel or
+a pinch zooms toward the place under the pointer (OrbitControls'
 `zoomToCursor`: point at a part and scroll to close in on it; a
 middle-button drag zooms straight ahead, toward the point the view looks
 at, as three r160 reads that drag's pointer wrongly); Settings' Mouse
 chooses which button does what (below). A double-click (or a double tap)
-on a body fixes the point the view turns about at the surface under the
-pointer, without moving the view; every orbit after it, by the mouse,
-a finger or the arrow keys, turns the view about that point, which stays
-where it is on the screen, and a ring marks it while the view turns. A
-double-click on empty space or on a cord, or Reset view, puts it back at
-the model's centre. The point is fixed in the world: a body that moves
-on as the frames play leaves it behind; a new run lets it go, and the
-view turns about the point it looks at, as before. A drag between two
+on a body or a cord fixes the point the view turns about under the
+pointer, on what is drawn in front there, as the pointer's read-out
+names it (a body's surface; a cord at its depth), without moving the
+view; every orbit after it, by the mouse, a finger or the arrow keys,
+turns the view about that point, which stays where it is on the screen,
+and a ring marks it while the view turns. A double-click on empty space,
+or Reset view, puts it back at the model's centre. The point is fixed in
+the world: a body that moves on as the frames play leaves it behind; a
+new run lets it go, and the view turns about the point it looks at, as
+before (the model's centre until a pan moves it). A drag between two
 clicks makes them two clicks, not a double one. One click of the wheel is one step, 0.95
 of the distance, on every screen: the wheel's delta is read as notches
 by its mode (100 px, 3 lines or a page) in Involve's
@@ -480,16 +482,16 @@ as the panel says them:
   right-drag pans; with Shift, Ctrl or Cmd held a right-drag orbits; a
   middle-drag zooms straight ahead, toward the point the view looks at
   (not the pivot), whatever key is held; the wheel zooms toward the
-  pointer; a double-click on the model fixes the point the view turns
-  about there; a double-click on empty space or a cord, or Reset view,
+  pointer; a double-click on a body or a cord fixes the point the view
+  turns about there; a double-click on empty space, or Reset view,
   returns it to the model's centre.
 - Fusion 360: a middle-drag pans; Shift and a middle-drag orbits (so
   does Ctrl or Cmd and a middle-drag); a left-drag does not move the
   view, with or without Shift, Ctrl or Cmd (a click chooses a body); nor
   does a right-drag; the wheel zooms toward the pointer; a double-click
-  on the model fixes the point the view turns about there; a
-  double-click on empty space or a cord, or Reset view, returns it to
-  the model's centre.
+  on a body or a cord fixes the point the view turns about there; a
+  double-click on empty space, or Reset view, returns it to the model's
+  centre.
 - On a touch screen, in either: one finger orbits; two fingers pinch to
   zoom and move together to pan; a double tap fixes the point the view
   turns about, as a double-click does.
