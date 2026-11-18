@@ -1004,7 +1004,7 @@ impl std::fmt::Display for Target {
 /// that file; `--out DIR` that folder; no `--out`, for an `x.iscene`,
 /// `x.isim` beside it, and for a loose scene (a scene file, or a folder
 /// holding one) `<name>.isim` in the scene file's folder (rung B.1,
-/// [`loose_target`]).  An `.isim`'s scene is never run over its own file,
+/// `loose_target`).  An `.isim`'s scene is never run over its own file,
 /// so it needs `--out`.
 ///
 /// # Errors
