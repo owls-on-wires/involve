@@ -170,7 +170,8 @@ const FORMATS: &[Constant] = &[
         "scene_written",
         Value::Int(involve_scene::TENDON_SCENE_VERSION),
         "",
-        "the version a scene with `tendons` is written as (`involve pack`)",
+        "the version a scene with `tendons` and no spring is written as (`involve pack`); a \
+         spring raises it to the newest of `scene_read`",
         "crates/scene/src/normalize.rs: TENDON_SCENE_VERSION",
     ),
     c(

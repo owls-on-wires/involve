@@ -52,5 +52,7 @@ pub use model::{
     Acknowledged, Body, Cable, CablePretension, Drive, DriveKind, Friction, KINDS, Kind, Load,
     MODES, Mode, MotorCurrent, Scenario, Scene, SolverSettings, Stop, absolute,
 };
-pub use normalize::{READ_VERSIONS, SCENE_VERSION, TENDON_SCENE_VERSION};
+pub use normalize::{
+    READ_VERSIONS, SCENE_VERSION, SPRING_SCENE_VERSION, TENDON_SCENE_VERSION, read_versions_words,
+};
 pub use stl::{Mesh, StlError, load_stl, load_stl_valid, read_stl, read_stl_valid};

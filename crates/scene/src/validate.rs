@@ -45,7 +45,7 @@ use crate::error::{Path, SceneError};
 use crate::json::Json;
 use crate::model::{CablePretension, Scene};
 use crate::read::label;
-use crate::tendons::{NodeKind, TendonPretension};
+use crate::tendons::{NodeKind, SpringLay, TendonPretension};
 
 /// One quantity's bounds: `lo <= x <= hi`, or `lo < x` when `open_lo`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -507,7 +507,9 @@ pub const GUIDE: Limit = lim(
 /// lists them (`crate::format::reference`); each is refused by name, and
 /// each refusal has its test (this crate's `tests/`, the V.3 record).
 pub const RULES: &[&str] = &[
-    "the file is one JSON object whose `involve_scene` is 1, 2 or 3;",
+    // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4); a
+    // test below holds this line to it, so a version added to READ_VERSIONS fails it here
+    "the file is one JSON object whose `involve_scene` is 1, 2, 3 or 4;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
@@ -517,7 +519,7 @@ pub const RULES: &[&str] = &[
      lists for them (any other is refused, naming the fields they have); elsewhere a field \
      the format does not read is kept as written and not read;",
     "there is at least one body, and the bodies' names are unique, as are the cables' (each \
-     list) and the tendon joints' bodies (one entry a body);",
+     list), the tendon joints' bodies (one entry a body) and the springs' names;",
     "every body a node, a joint (`body` and `parent`), a drive, a load or a stop names is a \
      body of the scene, and a stop's `face_a` and `face_b` are `face` guides of its bodies;",
     "a body's `parent` is another body of the scene, and its chain of parents ends at the \
@@ -529,6 +531,10 @@ pub const RULES: &[&str] = &[
      `via` or `wrap` nodes between; `EA`, `diameter` and a wrap's or drum's `radius` are \
      > 0; it is laid at a `pretension` or with `slack`, not both, and a pretension given per \
      segment has one tension for each segment;",
+    "a spring's `stiffness` is > 0 and its `damping` >= 0; it is laid at a `preload` or at a \
+     `rest_length` > 0, not both; its travel's `min_length` and `max_length`, each > 0, are \
+     given with `min_length` < `max_length` when both are; its `body_a` and `body_b` are \
+     bodies of the scene;",
     "a joint's `noback` is true, 1 or -1; its `duty_cap` rows have increasing angles and caps \
      >= 0; its `drag` is >= 0; its `parent` chain ends (no body slides on itself, directly or \
      round a cycle);",
@@ -1082,6 +1088,34 @@ impl Scene {
         Ok(())
     }
 
+    /// Rule 3 for the springs (rung E.3): the points and lengths LENGTH, the
+    /// preload FORCE (the stiffness and the damping have no bound of their
+    /// own yet: format.rs says why), and the travel's shortest under its
+    /// longest.
+    fn spring_ranges(tp: &Path, t: &crate::tendons::Tendons) -> R {
+        for (i, x) in t.springs.iter().enumerate() {
+            let p = tp.key("springs").item(i, Some(&x.name));
+            check_each(&p.key("point_a"), &x.point_a, &LENGTH)?;
+            check_each(&p.key("point_b"), &x.point_b, &LENGTH)?;
+            match x.lay {
+                SpringLay::Preload(f) => check(&p.key("preload"), f, &FORCE)?,
+                SpringLay::RestLength(l) => check(&p.key("rest_length"), l, &LENGTH)?,
+            }
+            check_opt(&p.key("min_length"), x.min_length, &LENGTH)?;
+            check_opt(&p.key("max_length"), x.max_length, &LENGTH)?;
+            if let (Some(lo), Some(hi)) = (x.min_length, x.max_length)
+                && lo >= hi
+            {
+                return Err(SceneError::new(
+                    &p.key("max_length"),
+                    format!("{hi}, with min_length {lo}"),
+                    "a longest length over min_length (the travel is min_length to max_length)",
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Rule 3 for the `tendons` section.
     fn tendon_ranges(root: &Path, t: &crate::tendons::Tendons) -> R {
         let tp = root.key("tendons");
@@ -1160,6 +1194,7 @@ impl Scene {
                 check(&rp.item(2, None), r[2], &DUTY_CAP)?;
             }
         }
+        Self::spring_ranges(&tp, t)?;
         let sp = tp.key("settings");
         let s = &t.settings;
         check_opt(&sp.key("step"), s.step, &STEP)?;

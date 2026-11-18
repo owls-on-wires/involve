@@ -12,7 +12,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 
 | Name | Bounds | Fields |
 |---|---|---|
-| LENGTH | a coordinate >= -1000 and <= 1000 m (each component) | `bodies[].position`, `bodies[].com`, `bodies[].joint_point`, `cables[].points`, `cables[].pretension`, `scenario.loads[].point`, `tendons.cables[].nodes[].point`, `tendons.cables[].nodes[].pitch`, `tendons.cables[].nodes[].z` |
+| LENGTH | a coordinate >= -1000 and <= 1000 m (each component) | `bodies[].position`, `bodies[].com`, `bodies[].joint_point`, `cables[].points`, `cables[].pretension`, `scenario.loads[].point`, `tendons.cables[].nodes[].point`, `tendons.cables[].nodes[].pitch`, `tendons.cables[].nodes[].z`, `tendons.springs[].point_a`, `tendons.springs[].point_b`, `tendons.springs[].rest_length`, `tendons.springs[].min_length`, `tendons.springs[].max_length` |
 | MASS | a mass >= 1e-6 and <= 10000 kg | `bodies[].mass` |
 | DENSITY | a density >= 1 and <= 1e5 kg/m^3 | `bodies[].density` |
 | INERTIA | an inertia's diagonal >= 1e-15 and <= 10000 kg m^2 | `bodies[].inertia` |
@@ -44,7 +44,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | DEFLECTION | a mesh deflection >= 1e-9 and <= 0.01 m | `mesh_deflection` |
 | MIN_WALL | a wall thickness > 0 and <= 1 m | `min_wall` |
 | GRAVITY | gravity >= -1000 and <= 1000 m/s^2 (each component) | `scenario.gravity` |
-| FORCE | a force >= -1e7 and <= 1e7 N (each component) | `scenario.loads[].force` |
+| FORCE | a force >= -1e7 and <= 1e7 N (each component) | `scenario.loads[].force`, `tendons.springs[].preload` |
 | TABLE_TIME | a table's time >= -3600 and <= 3600 s | `drives[].angle`, `drives[].duty`, `scenario.loads[].force` |
 | DRIVE_VALUE | a drive's angle, position or speed >= -10000 and <= 10000 rad, m, rad/s or m/s | `drives[].angle`, `drives[].velocity`, `tendons.joints[].duty_cap` |
 | DUTY | a duty >= -1 and <= 1 | `drives[].duty` |
@@ -69,8 +69,8 @@ The file formats' versions read and written.  Each key is an object: `value`, `u
 
 | Key | Value | Unit | What |
 |---|---|---|---|
-| `scene_read` | 1, 2, 3 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
-| `scene_written` | 3 |  | the version a scene with `tendons` is written as (`involve pack`) |
+| `scene_read` | 1, 2, 3, 4 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
+| `scene_written` | 3 |  | the version a scene with `tendons` and no spring is written as (`involve pack`); a spring raises it to the newest of `scene_read` |
 | `scene_written_without_tendons` | 2 |  | the version a scene without `tendons` is written as |
 | `container` | 1 |  | the .iscene and .isim manifest's version (involve.json); a newer one is refused by name |
 | `trajectory` | 1 |  | trajectory.npz's `involve_trajectory` version |

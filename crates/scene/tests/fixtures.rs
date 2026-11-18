@@ -278,10 +278,12 @@ fn malformed_documents() {
 
 #[test]
 fn malformed_versions_and_sections() {
+    // the version just past the newest read (rung E.3's 4: 5)
+    let newer = involve_scene::READ_VERSIONS.iter().max().unwrap() + 1;
     refused(
-        |d| *at(d, &["involve_scene"]) = Json::Int(4),
+        |d| *at(d, &["involve_scene"]) = Json::Int(newer),
         "involve_scene",
-        "version, 1, 2 or 3",
+        &format!("version, {}", involve_scene::read_versions_words()),
     );
     refused(
         |d| remove(d, &["involve_scene"]),
@@ -878,4 +880,108 @@ fn springs_leave_every_scene_before_them_byte_identical() {
         );
     }
     assert_eq!(sprung, 5, "the spring's five ladder cases");
+}
+
+/// A spring scene to edit (rung E.3): the ladder's preloaded spring, its
+/// travel given, as a document.
+fn spring_doc() -> Json {
+    let p = involve_testkit::repo_root().join("tests/ladders/spring_preload/scene.json");
+    let mut d = j(&std::fs::read_to_string(p).unwrap());
+    let sp = at(&mut d, &["tendons", "springs"]);
+    let Json::Array(list) = sp else {
+        panic!("a list of springs")
+    };
+    let Json::Object(kv) = &mut list[0] else {
+        panic!("a spring")
+    };
+    kv.push(("min_length".into(), Json::Float(0.05)));
+    kv.push(("max_length".into(), Json::Float(0.2)));
+    d
+}
+
+/// Rung E.3 raised the version with the field: a scene with a spring is
+/// written as `SPRING_SCENE_VERSION` (4), whatever version it states (the
+/// ladder's scenes say 3), and one whose springs list is empty, or that has
+/// none, as `TENDON_SCENE_VERSION` (3), as before; the version just past
+/// the reader's is refused by its number.
+#[test]
+fn a_spring_raises_the_version_written() {
+    let d = spring_doc();
+    let text = json::dumps(&d, &DumpOptions::scene());
+    let s = Scene::parse(&text, None).unwrap();
+    assert_eq!(s.read_version, 3);
+    let written = j(&s.to_json());
+    assert_eq!(
+        written.get("involve_scene"),
+        Some(&Json::Int(involve_scene::SPRING_SCENE_VERSION))
+    );
+    assert_eq!(involve_scene::SPRING_SCENE_VERSION, 4);
+    assert!(involve_scene::READ_VERSIONS.contains(&involve_scene::SPRING_SCENE_VERSION));
+    // read back as 4: the same scene
+    let again = Scene::parse(&s.to_json(), None).unwrap();
+    assert_eq!(again.read_version, involve_scene::SPRING_SCENE_VERSION);
+    assert_eq!(again.tendons, s.tendons);
+    // no spring: 3, as every tendon scene before
+    let mut none = d.clone();
+    *at(&mut none, &["tendons", "springs"]) = j("[]");
+    let s = Scene::parse(&json::dumps(&none, &DumpOptions::scene()), None).unwrap();
+    assert_eq!(
+        j(&s.to_json()).get("involve_scene"),
+        Some(&Json::Int(involve_scene::TENDON_SCENE_VERSION))
+    );
+}
+
+/// A spring's travel (rung E.3): read as written, each end refused by name
+/// when it is not a length > 0, and the pair refused by the validator when
+/// the shortest is not under the longest.
+#[test]
+fn a_springs_travel_is_read_and_refused_by_name() {
+    let d = spring_doc();
+    let s = Scene::parse(&json::dumps(&d, &DumpOptions::scene()), None).unwrap();
+    s.validate().unwrap();
+    let sp = &s.tendons.as_ref().unwrap().springs[0];
+    assert_eq!((sp.min_length, sp.max_length), (Some(0.05), Some(0.2)));
+    assert!(!sp.beyond_travel(0.05) && !sp.beyond_travel(0.2) && !sp.beyond_travel(0.1));
+    assert!(sp.beyond_travel(0.049) && sp.beyond_travel(0.21) && sp.beyond_travel(f64::NAN));
+    let refusal = |edit: &dyn Fn(&mut Json), field: &str, says: &str| {
+        let mut e = d.clone();
+        edit(&mut e);
+        let text = json::dumps(&e, &DumpOptions::scene());
+        let err = match Scene::parse(&text, None) {
+            Err(err) => err,
+            Ok(s) => s.validate().unwrap_err(),
+        };
+        let msg = err.to_string();
+        assert!(err.field.contains(field), "{msg}: expected at {field}");
+        assert!(msg.contains(says), "{msg:?} does not say {says:?}");
+    };
+    let set = |key: &'static str, v: &'static str| {
+        move |e: &mut Json| *at(e, &["tendons", "springs", "0", key]) = j(v)
+    };
+    refusal(
+        &set("min_length", "0"),
+        "springs[0](spring).min_length",
+        "a length > 0",
+    );
+    refusal(
+        &set("max_length", "-1"),
+        "springs[0](spring).max_length",
+        "a length > 0",
+    );
+    refusal(
+        &set("min_length", "\"x\""),
+        "springs[0](spring).min_length",
+        "found \"x\"",
+    );
+    refusal(
+        &set("min_length", "0.3"),
+        "springs[0](spring).max_length",
+        "a longest length over min_length",
+    );
+    refusal(
+        &set("max_length", "1e6"),
+        "springs[0](spring).max_length",
+        "<= 1000 m",
+    );
+    refusal(&set("preload", "1e9"), "springs[0](spring).preload", "N");
 }

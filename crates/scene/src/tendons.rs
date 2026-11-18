@@ -69,6 +69,31 @@ pub struct TendonSpring {
     pub damping: f64,
     /// How its rest length is given.
     pub lay: SpringLay,
+    /// Its travel's shortest length (m), > 0, if the scene gives one (rung
+    /// E.3, 1.6.0): a compression spring's solid length.  The model does
+    /// not hold the spring to it; the design check refuses a spring laid
+    /// or posed shorter, and a run's `spring_travel` event says when it
+    /// goes shorter.
+    pub min_length: Option<f64>,
+    /// Its travel's longest length (m), > 0 and over `min_length`, if the
+    /// scene gives one (rung E.3): an extension spring's longest before it
+    /// yields.  Judged as `min_length` is.
+    pub max_length: Option<f64>,
+}
+
+impl TendonSpring {
+    /// Whether a length `len` (m) is beyond the travel: under `min_length`
+    /// or over `max_length` (rung E.3; at either end is within).  NaN is
+    /// beyond it.
+    #[must_use]
+    #[expect(
+        clippy::neg_cmp_op_on_partial_ord,
+        reason = "a negated comparison holds NaN beyond the travel too"
+    )]
+    pub fn beyond_travel(&self, len: f64) -> bool {
+        self.min_length.is_some_and(|lo| !(len >= lo))
+            || self.max_length.is_some_and(|hi| !(len <= hi))
+    }
 }
 
 /// How a spring's rest length is given: its force at the lay (as a cord's
@@ -611,6 +636,20 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
         (_, Some(l)) => SpringLay::RestLength(l),
         (p, None) => SpringLay::Preload(p.unwrap_or(0.0)),
     };
+    // its travel (rung E.3): each end > 0
+    let travel = |key: &str| -> Result<Option<f64>, SceneError> {
+        match o.f64_strict(key)? {
+            Some(l) if !(l > 0.0) => Err(SceneError::new(
+                &o.at(key),
+                l.to_string(),
+                "a length > 0 (m)",
+            )),
+            x => Ok(x),
+        }
+    };
+    // (min_length under max_length is the validator's rule, after both are in their bounds)
+    let min_length = travel("min_length")?;
+    let max_length = travel("max_length")?;
     Ok(TendonSpring {
         name,
         body_a,
@@ -620,6 +659,8 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
         stiffness,
         damping,
         lay,
+        min_length,
+        max_length,
     })
 }
 

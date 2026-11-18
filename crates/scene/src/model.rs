@@ -326,7 +326,7 @@ pub struct Acknowledged {
 pub struct Scene {
     /// The file it was loaded from (meshes are relative to it).
     pub path: Option<PathBuf>,
-    /// The version the file said (1, 2 or 3).
+    /// The version the file said (one of [`crate::READ_VERSIONS`]).
     pub read_version: i64,
     /// The friction table.
     pub friction: Vec<Friction>,

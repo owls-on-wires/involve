@@ -151,9 +151,29 @@ pub const SCENE_VERSION: i64 = 2;
 /// What a scene with a `tendons` section is written as
 /// (`scene.TENDON_SCENE_VERSION`, rung T.1).
 pub const TENDON_SCENE_VERSION: i64 = 3;
+/// What a scene whose `tendons` section has a spring is written as (rung
+/// E.3, 1.6.0): the version is raised with the field, so a reader of 1.5.0
+/// or before refuses such a scene by its version (a newer one) rather than
+/// by an unknown field, and every scene without a spring is written as it
+/// always was ([`SCENE_VERSION`] or [`TENDON_SCENE_VERSION`]), byte for
+/// byte.  A file that states an earlier version and holds springs (the
+/// spring's ladder scenes of rung E.2 say 3) is read all the same: every
+/// version reads the same way, and is written as this one.
+pub const SPRING_SCENE_VERSION: i64 = 4;
 /// The versions this reader takes (`scene.READ_VERSIONS`: version 1 files
 /// load unchanged, every later addition being optional).
-pub const READ_VERSIONS: [i64; 3] = [1, 2, 3];
+pub const READ_VERSIONS: [i64; 4] = [1, 2, 3, SPRING_SCENE_VERSION];
+
+/// The versions read, in words: "1, 2, 3 or 4" (from [`READ_VERSIONS`], so
+/// a refusal's text follows the list).
+#[must_use]
+pub fn read_versions_words() -> String {
+    let all: Vec<String> = READ_VERSIONS.iter().map(ToString::to_string).collect();
+    match all.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        _ => all.join(""),
+    }
+}
 
 /// One dataclass from the object `v` (`Cls(**v)`): every field in order,
 /// the value read or the default.
@@ -238,16 +258,28 @@ pub(crate) fn normalize(d: &Json) -> Result<(Json, i64), SceneError> {
     let read_as = version(d.get("involve_scene")).ok_or_else(|| {
         let p = root.key("involve_scene");
         match d.get("involve_scene") {
-            None => SceneError::missing(&p, "the scene format's version, 1, 2 or 3"),
+            None => SceneError::missing(
+                &p,
+                format!("the scene format's version, {}", read_versions_words()),
+            ),
             Some(v) => SceneError::value(
                 &p,
                 v,
-                "the scene format's version, 1, 2 or 3 (this reader's)",
+                format!(
+                    "the scene format's version, {} (this reader's)",
+                    read_versions_words()
+                ),
             ),
         }
     })?;
     let tendons = d.get("tendons").filter(|t| !matches!(t, Json::Null));
-    let version = if tendons.is_some() {
+    // a spring raises the version written (rung E.3): an empty list is no spring
+    let springs = tendons
+        .and_then(|t| t.get("springs"))
+        .is_some_and(|x| matches!(x, Json::Array(a) if !a.is_empty()));
+    let version = if springs {
+        SPRING_SCENE_VERSION
+    } else if tendons.is_some() {
         TENDON_SCENE_VERSION
     } else {
         SCENE_VERSION

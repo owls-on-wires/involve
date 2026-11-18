@@ -204,7 +204,10 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
         "tendons.springs[]: linear springs",
         "A spring with a damper between a point of one body and a point of another, or of the \
          world (rung E.2, 1.6.0).  Its force along the line between them is k (L - L0) + c \
-         dL/dt, positive stretched: it pulls when stretched and pushes when compressed.",
+         dL/dt, positive stretched: it pulls when stretched and pushes when compressed.  A \
+         scene with a spring is written as version 4 (rung E.3).  Its travel, `min_length` to \
+         `max_length`, is judged, not enforced: the design check refuses a spring beyond it at \
+         rest or along the stroke, and a run's `spring_travel` event says when it leaves it.",
     ),
     (
         "tendons.settings",
@@ -222,8 +225,9 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2 or 3 (a scene with `tendons` is written as 3).  Every \
-         version reads the same way; later versions only added optional fields.",
+        "The format's version: 1, 2, 3 or 4 (a scene with `tendons` is written as 3, one with \
+         a spring as 4).  Every version reads the same way; later versions only added optional \
+         fields.",
     ),
     f(
         "friction",
@@ -1440,16 +1444,18 @@ pub const FIELDS: &[Field] = &[
         "The motor's duty capped by the joint's angle, linear between rows (angles increasing, \
          caps >= 0).",
     ),
-    // tendons.springs[] (rung E.2, 1.6.0).  No bound yet: the limits page (`involve limits`, written
-    // from the bounds' fields) is rung E.3's with the scene format's, which adds them; until then
-    // rule 1 refuses a number that is not finite and the reader a stiffness or a rest length not
-    // positive and a damping below zero
+    // tendons.springs[] (rung E.2, 1.6.0; its bounds and travel rung E.3's).  The points and
+    // lengths take LENGTH and the preload FORCE.  The stiffness and the damping take no bound of
+    // their own yet: a new bound is a new key of `involve limits`, whose list of keys printed is
+    // outside rung E.3's paths, so until one is added rule 1 refuses a number that is not finite
+    // and the reader a stiffness not positive and a damping below zero
     f(
         "tendons.springs[].name",
         "string",
         R,
         &[],
-        "Its name, unique among the springs.",
+        "Its name, unique among the springs (tendon.npz's `meta.springs`, its events and the \
+         viewer name it).",
     ),
     f(
         "tendons.springs[].body_a",
@@ -1462,7 +1468,7 @@ pub const FIELDS: &[Field] = &[
         "tendons.springs[].point_a",
         "[x, y, z] (m)",
         R,
-        &[],
+        &["LENGTH"],
         "Its first end (`body_a`'s frame).",
     ),
     f(
@@ -1476,7 +1482,7 @@ pub const FIELDS: &[Field] = &[
         "tendons.springs[].point_b",
         "[x, y, z] (m)",
         R,
-        &[],
+        &["LENGTH"],
         "Its second end (`body_b`'s frame, or the world's without `body_b`).",
     ),
     f(
@@ -1497,7 +1503,7 @@ pub const FIELDS: &[Field] = &[
         "tendons.springs[].preload",
         "number (N)",
         D("0 (laid at rest)"),
-        &[],
+        &["FORCE"],
         "Its force at the lay, positive stretched: the rest length is the lay's length less \
          preload / k.  Not with `rest_length`.",
     ),
@@ -1505,8 +1511,24 @@ pub const FIELDS: &[Field] = &[
         "tendons.springs[].rest_length",
         "number (m)",
         D("from the lay and `preload`"),
-        &[],
+        &["LENGTH"],
         "Its rest length L0, > 0.  Not with `preload`.",
+    ),
+    f(
+        "tendons.springs[].min_length",
+        "number (m)",
+        D("null (no shortest)"),
+        &["LENGTH"],
+        "Its travel's shortest length, > 0 (a compression spring's solid length): judged, not \
+         enforced (rung E.3).",
+    ),
+    f(
+        "tendons.springs[].max_length",
+        "number (m)",
+        D("null (no longest)"),
+        &["LENGTH"],
+        "Its travel's longest length, > 0 and over `min_length` (an extension spring's \
+         longest before it yields): judged, not enforced.",
     ),
     // tendons.settings
     f(
@@ -1613,21 +1635,6 @@ fn cell(text: &str) -> String {
 /// said 26, the model page 25.8).
 pub const REF_FALLBACK_DEG: &str = "{REF_FALLBACK_DEG}";
 
-/// The fields and sections the reader reads that `docs/scene-format.md`
-/// does not show yet: the spring's (rung E.2, 1.6.0), which entered the
-/// reader with the spring's ladder cases and enter the page with the rest
-/// of its vertical slice (rung E.3, which regenerates the page and empties
-/// this list).  A test holds the list to exactly these, so nothing else can
-/// be left off the page this way.
-pub const NOT_ON_THE_PAGE_YET: &[&str] = &["tendons.springs", "tendons.springs[]"];
-
-/// Whether [`reference()`] shows the field or section at `path`.
-fn on_the_page(path: &str) -> bool {
-    !NOT_ON_THE_PAGE_YET
-        .iter()
-        .any(|p| path == *p || section_of(path) == *p)
-}
-
 /// `docs/scene-format.md`: the format's reference, written from
 /// [`SECTIONS`], [`FIELDS`], the reader's tables, [`LIMITS`] and
 /// [`RULES`], with `ref_fallback_deg` (degrees) printed to one decimal for
@@ -1652,13 +1659,14 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          packed into one `.iscene` (`involve pack`; docs/outputs.md describes the container).  \
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
-         reader takes versions {} of the format and writes version {} (a scene with \
-         `tendons`) or {}.\n",
+         reader takes versions {} of the format and writes version {} (a scene with a \
+         spring), {} (a scene with `tendons`) or {}.\n",
         crate::READ_VERSIONS
             .iter()
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::SPRING_SCENE_VERSION,
         crate::TENDON_SCENE_VERSION,
         crate::SCENE_VERSION,
     );
@@ -1669,7 +1677,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 kg; found -1.0\n```\n"
     );
     let _ = writeln!(o, "## Contents\n");
-    for (path, title, _) in SECTIONS.iter().filter(|x| on_the_page(x.0)) {
+    for (path, title, _) in SECTIONS {
         let anchor: String = title
             .chars()
             .filter_map(|c| {
@@ -1692,14 +1700,11 @@ pub fn reference(ref_fallback_deg: f64) -> String {
         o,
         "- [Bounds](#bounds)\n- [Rules](#rules)\n- [Meshes](#meshes)\n"
     );
-    for (path, title, intro) in SECTIONS.iter().filter(|x| on_the_page(x.0)) {
+    for (path, title, intro) in SECTIONS {
         let _ = writeln!(o, "## {title}\n\n{intro}\n");
         let _ = writeln!(o, "| Field | Type | Left out | Bounds | What it is |");
         let _ = writeln!(o, "|---|---|---|---|---|");
-        for fld in FIELDS
-            .iter()
-            .filter(|x| section_of(x.path) == *path && on_the_page(x.path))
-        {
+        for fld in FIELDS.iter().filter(|x| section_of(x.path) == *path) {
             let bounds: Vec<String> = fld
                 .limits
                 .iter()
@@ -1856,14 +1861,17 @@ mod tests {
         FsPath::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
-    /// The spring's part of the fixture (rung E.2, 1.6.0): two springs that
-    /// between them hold every spring field (a preload and a rest length are
-    /// not given together), on the fixture's bodies.  It is spliced into the
-    /// fixture's `tendons` here because the fixture's file is rung E.3's to
-    /// change, with the page ([`NOT_ON_THE_PAGE_YET`]); E.3 moves it there.
+    /// The spring's part of the fixture (rung E.2, 1.6.0; its travel rung
+    /// E.3's): two springs that between them hold every spring field (a
+    /// preload and a rest length are not given together), on the fixture's
+    /// bodies.  It is spliced into the fixture's `tendons` here: the
+    /// fixture's file is under `tests/`, outside rung E.3's paths, so moving
+    /// it there is left to a rung that may change that file (the assertion
+    /// below says when it has).
     const SPRINGS: &str = r#"[
         {"name": "return", "body_a": "Slider", "point_a": [0, 0, 0.01], "body_b": "Frame",
-         "point_b": [0, 0, 0.05], "stiffness": 200, "damping": 0.5, "preload": 1.5},
+         "point_b": [0, 0, 0.05], "stiffness": 200, "damping": 0.5, "preload": 1.5,
+         "min_length": 0.01, "max_length": 0.08},
         {"name": "latch", "body_a": "Arm", "point_a": [0.02, 0, 0], "point_b": [0.03, 0.01, 0],
          "stiffness": 50, "rest_length": 0.004}
     ]"#;
@@ -1882,32 +1890,52 @@ mod tests {
         };
         assert!(
             !t.iter().any(|(k, _)| k == "springs"),
-            "the fixture holds springs: SPRINGS has moved into it (rung E.3), remove it here"
+            "the fixture holds springs: SPRINGS has moved into it, remove it here"
         );
         t.push(("springs".into(), loads(SPRINGS).unwrap()));
         doc
     }
 
-    /// The page leaves off the spring's fields and section alone, until
-    /// rung E.3 shows them ([`NOT_ON_THE_PAGE_YET`]), and shows every other.
+    /// The page shows the spring (rung E.3, which ended rung E.2's
+    /// `NOT_ON_THE_PAGE_YET`): its section, each of its eleven fields, and
+    /// the version a scene with one is written as.
     #[test]
-    fn only_the_springs_wait_for_the_page() {
-        let off: Vec<&str> = FIELDS
+    fn the_page_shows_the_spring_and_its_version() {
+        let page = reference(25.8);
+        let fields: Vec<&str> = FIELDS
             .iter()
             .map(|x| x.path)
-            .chain(SECTIONS.iter().map(|x| x.0))
-            .filter(|p| !on_the_page(p))
+            .filter(|p| p.starts_with("tendons.springs[]."))
             .collect();
+        assert_eq!(fields.len(), 11, "{fields:?}");
+        let at = page
+            .find("## tendons.springs[]: linear springs")
+            .expect("the springs' section");
+        let section = &page[at..at + page[at..].find("\n## tendons.settings").unwrap()];
+        for p in &fields {
+            let row = format!("| `{}` |", name_of(p));
+            assert!(section.contains(&row), "{p} is not in the section");
+        }
+        assert!(page.contains(&format!(
+            "writes version {} (a scene with a spring)",
+            crate::SPRING_SCENE_VERSION
+        )));
+    }
+
+    /// The versions in words (rung E.3): the rule's line and the version
+    /// field's text say what [`crate::READ_VERSIONS`] holds, so a version
+    /// added to the list fails here until the words follow it.
+    #[test]
+    fn the_versions_in_words_are_the_readers() {
+        let words = crate::read_versions_words();
+        assert_eq!(words, "1, 2, 3 or 4");
         assert!(
-            off.iter().all(|p| p.starts_with("tendons.springs")),
-            "{off:?}"
+            crate::validate::RULES[0].contains(&words),
+            "{}",
+            crate::validate::RULES[0]
         );
-        assert_eq!(
-            off.len(),
-            1 + 9 + 1,
-            "the springs' list, its nine fields, its section"
-        );
-        assert!(!reference(25.8).contains("springs"));
+        let f = FIELDS.iter().find(|x| x.path == "involve_scene").unwrap();
+        assert!(f.doc.contains(&format!("{words} (")), "{}", f.doc);
     }
 
     /// Every scene committed in the repository: the smoke subset, the
