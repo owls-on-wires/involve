@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BIG_STEP, CAMERA_SCHEMES, DOUBLE_MS, DOUBLE_PX, TOUCH_BINDINGS, bindingsText, cameraKey, dragAction, isDouble, keyOwner, mouseButtons, pageStep, timelineKey, touchText, wrapFocus, type MouseScheme } from "./keys";
+import { BIG_STEP, CAMERA_SCHEMES, DOUBLE_MS, DoubleClick, DOUBLE_PX, TOUCH_BINDINGS, bindingsText, cameraKey, dragAction, isDouble, keyOwner, mouseButtons, pageStep, timelineKey, touchText, wrapFocus, type MouseScheme } from "./keys";
 
 // B-2 and U-5: the timeline took the keys of a focused slider, checkbox or
 // button.
@@ -107,7 +107,16 @@ describe("the mouse's schemes (B.3)", () => {
   it("sets the controls so that every drag in the table does what its row says", () => {
     for (const s of schemes)
       for (const b of CAMERA_SCHEMES[s].bindings.filter((x) => x.kind === "drag"))
-        expect(dragAction(s, b.button!, !!b.shift), `${s}: ${b.words}`).toBe(b.action);
+        for (const held of b.mod === "either" ? [false, true] : [b.mod === "held"]) expect(dragAction(s, b.button!, held), `${s}: ${b.words}`).toBe(b.action);
+  });
+  it("writes every drag the controls make: each button with and without a modifier is exactly one row", () => {
+    for (const s of schemes)
+      for (const button of [0, 1, 2] as const)
+        for (const held of [false, true]) {
+          const rows = CAMERA_SCHEMES[s].bindings.filter((b) => b.kind === "drag" && b.button === button && (b.mod === "either" || (b.mod === "held") === held));
+          expect(rows.length, `${s}: button ${button}, modifier ${held}`).toBe(1);
+          expect(rows[0]!.action, `${s}: ${rows[0]!.words}`).toBe(dragAction(s, button, held));
+        }
   });
   it("keeps 1.4.1's buttons in Involve's: three's OrbitControls defaults", () => {
     // OrbitControls r160: LEFT ROTATE, MIDDLE DOLLY, RIGHT PAN
@@ -138,6 +147,7 @@ describe("the mouse's schemes (B.3)", () => {
     }
     for (const b of TOUCH_BINDINGS) expect(touchText()).toContain(b.words);
     expect(bindingsText("fusion")).toContain("a middle-drag pans; Shift and a middle-drag orbits");
+    expect(bindingsText("involve")).not.toContain("orbit's centre");
   });
   it("tells a double-click from two clicks by time and place", () => {
     const a = { x: 100, y: 100, t: 1000 };
@@ -146,5 +156,17 @@ describe("the mouse's schemes (B.3)", () => {
     expect(isDouble(a, { x: 100, y: 100, t: 1001 + DOUBLE_MS })).toBe(false);
     expect(isDouble(a, { x: 100 + DOUBLE_PX + 1, y: 100, t: 1100 })).toBe(false);
     expect(isDouble(a, { x: 100, y: 100, t: 999 })).toBe(false);
+  });
+  it("takes no drag between two clicks for a double-click (attempt 1's note 7)", () => {
+    const d = new DoubleClick();
+    expect(d.click(100, 100, 1000)).toBe(false);
+    expect(d.click(102, 101, 1200)).toBe(true);
+    // a third click after a double is a first one again
+    expect(d.click(102, 101, 1300)).toBe(false);
+    const e = new DoubleClick();
+    e.click(100, 100, 1000);
+    e.cancel(); // an orbit, or a right-drag, between
+    expect(e.click(100, 100, 1300)).toBe(false);
+    expect(e.click(100, 100, 1400)).toBe(true);
   });
 });

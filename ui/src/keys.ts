@@ -196,34 +196,49 @@ export function escapeAction(s: { inColumn: boolean; columnOpen: boolean; rulerO
 // ---- the mouse's and the touch screen's bindings (rung B.3) -------------------
 //
 // Two schemes, chosen in Settings: Involve's, the bindings 1.4.1 had
-// (three's OrbitControls' defaults: a drag orbits, a right-drag or a
-// Shift-drag pans, a middle-drag zooms toward the orbit's centre), and
-// Fusion 360's (its default "Pan, Zoom, Orbit shortcuts": a middle-drag
-// pans, Shift and a middle-drag orbits, the left button never moves the
-// camera; a click still chooses a body).  The wheel zooms toward the
-// pointer in both; a touch screen is the same in both (Fusion has no
-// touch binding to copy).  A double-click (or a double tap) fixes the
-// point the view turns about: on the model, at the surface under the
-// pointer; on empty space, at the model's centre.
+// (three's OrbitControls' defaults: a drag orbits, a right-drag pans, a
+// middle-drag dollies), and Fusion 360's (its default "Pan, Zoom, Orbit
+// shortcuts": a middle-drag pans, Shift and a middle-drag orbits, the left
+// button never moves the camera; a click still chooses a body).  The
+// wheel zooms toward the pointer in both; a touch screen is the same in
+// both (Fusion has no touch binding to copy).  A double-click (or a double
+// tap) fixes the point the view turns about: on the model, at the surface
+// under the pointer; on empty space or a cord, at the model's centre.
+//
+// OrbitControls swaps an orbit and a pan while Shift, Ctrl or Meta (Cmd)
+// is held (its onMouseDown); a dolly ignores them.  That swap is a binding
+// like any other (attempt 1's verifier, defect 2: Shift and a right-drag
+// orbited and no row said so), so every scheme has a row for each button
+// with and without a modifier held (`mod`), and keys.test.ts holds the
+// table to `dragAction` both ways: every row does what it says, and every
+// (button, modifier) pair is exactly one row.
+//
+// The middle-drag's dolly moves the camera along its line of sight toward
+// the point the view looks at (OrbitControls' target), not toward a pivot
+// fixed elsewhere (defect 3: "toward the orbit's centre" was false once a
+// pivot was fixed).  Its words say so; dollying toward the pivot instead
+// would have changed 1.4.1's binding in the scheme that keeps them.
 //
 // This table is the one place the bindings are written: the controls are
 // set from it (`mouseButtons`), the Settings panel and README say it in
-// its words (`bindingsText`; readme.test.ts holds README to them), and
-// keys.test.ts holds `dragAction` (what OrbitControls does with a button
-// and the modifiers) to every drag row.
+// its words (`bindingsText`; readme.test.ts holds README to them).
 
 export type MouseScheme = "involve" | "fusion";
 
 /** What an input does to the camera. */
 export type CameraAction = "orbit" | "pan" | "zoom" | "zoomCursor" | "pivot" | "pivotCentre" | "none";
 
-/** One binding: the input (`button` 0 left, 1 middle, 2 right; `shift`
- *  held; `kind` a drag, the wheel, a double-click, a touch gesture),
- *  what it does, and its words. */
+/** The modifier keys OrbitControls reads, in the table's words. */
+export const MODIFIERS = "Shift, Ctrl or Cmd";
+
+/** One binding: the input (`button` 0 left, 1 middle, 2 right; `mod`
+ *  whether Shift, Ctrl or Cmd is held: "none", "held", or "either" for a
+ *  row that holds both ways; `kind` a drag, the wheel, a double-click, a
+ *  touch gesture), what it does, and its words. */
 export interface Binding {
   kind: "drag" | "wheel" | "double" | "touch";
   button?: 0 | 1 | 2;
-  shift?: boolean;
+  mod?: "none" | "held" | "either";
   /** For a double-click: on the model or on empty space; for a touch:
    *  the gesture. */
   on?: "model" | "empty" | "one" | "two" | "doubleTap";
@@ -234,7 +249,7 @@ export interface Binding {
 const COMMON: Binding[] = [
   { kind: "wheel", action: "zoomCursor", words: "the wheel zooms toward the pointer" },
   { kind: "double", on: "model", action: "pivot", words: "a double-click on the model fixes the point the view turns about there" },
-  { kind: "double", on: "empty", action: "pivotCentre", words: "a double-click on empty space returns it to the model's centre" },
+  { kind: "double", on: "empty", action: "pivotCentre", words: "a double-click on empty space or a cord, or Reset view, returns it to the model's centre" },
 ];
 
 /** The touch screen's, in either scheme. */
@@ -248,20 +263,21 @@ export const CAMERA_SCHEMES: Readonly<Record<MouseScheme, { label: string; bindi
   involve: {
     label: "Involve",
     bindings: [
-      { kind: "drag", button: 0, action: "orbit", words: "a drag orbits" },
-      { kind: "drag", button: 2, action: "pan", words: "a right-drag pans" },
-      { kind: "drag", button: 0, shift: true, action: "pan", words: "so does a Shift-drag" },
-      { kind: "drag", button: 1, action: "zoom", words: "a middle-drag zooms toward the orbit's centre" },
+      { kind: "drag", button: 0, mod: "none", action: "orbit", words: "a drag orbits" },
+      { kind: "drag", button: 0, mod: "held", action: "pan", words: `with ${MODIFIERS} held a drag pans` },
+      { kind: "drag", button: 2, mod: "none", action: "pan", words: "a right-drag pans" },
+      { kind: "drag", button: 2, mod: "held", action: "orbit", words: `with ${MODIFIERS} held a right-drag orbits` },
+      { kind: "drag", button: 1, mod: "either", action: "zoom", words: "a middle-drag zooms straight ahead, toward the point the view looks at (not the pivot), whatever key is held" },
       ...COMMON,
     ],
   },
   fusion: {
     label: "Fusion 360",
     bindings: [
-      { kind: "drag", button: 1, action: "pan", words: "a middle-drag pans" },
-      { kind: "drag", button: 1, shift: true, action: "orbit", words: "Shift and a middle-drag orbits" },
-      { kind: "drag", button: 0, action: "none", words: "a left-drag does not move the view (a click chooses a body)" },
-      { kind: "drag", button: 2, action: "none", words: "nor does a right-drag" },
+      { kind: "drag", button: 1, mod: "none", action: "pan", words: "a middle-drag pans" },
+      { kind: "drag", button: 1, mod: "held", action: "orbit", words: `Shift and a middle-drag orbits (so does Ctrl or Cmd and a middle-drag)` },
+      { kind: "drag", button: 0, mod: "either", action: "none", words: `a left-drag does not move the view, with or without ${MODIFIERS} (a click chooses a body)` },
+      { kind: "drag", button: 2, mod: "either", action: "none", words: "nor does a right-drag" },
       ...COMMON,
     ],
   },
@@ -280,21 +296,21 @@ export function touchText(): string {
 }
 
 /** The buttons as OrbitControls takes them (its `mouseButtons`): the
- *  scheme's drag with no modifier for each button.  The Shift rows are
- *  OrbitControls' own swap (a held Shift, Ctrl or Meta turns an orbit
- *  into a pan and a pan into an orbit, onMouseDown), which `dragAction`
- *  states and keys.test.ts holds to the table. */
+ *  scheme's drag with no modifier for each button.  The rows with one
+ *  held are OrbitControls' own swap, which `dragAction` states. */
 export function mouseButtons(scheme: MouseScheme): { LEFT: CameraAction; MIDDLE: CameraAction; RIGHT: CameraAction } {
   const at = (button: 0 | 1 | 2): CameraAction =>
-    CAMERA_SCHEMES[scheme].bindings.find((b) => b.kind === "drag" && b.button === button && !b.shift)?.action ?? "none";
+    CAMERA_SCHEMES[scheme].bindings.find((b) => b.kind === "drag" && b.button === button && b.mod !== "held")?.action ?? "none";
   return { LEFT: at(0), MIDDLE: at(1), RIGHT: at(2) };
 }
 
 /** What a drag with `button` does under OrbitControls set from
- *  `mouseButtons(scheme)`, with Shift (or Ctrl or Meta) held or not. */
-export function dragAction(scheme: MouseScheme, button: 0 | 1 | 2, shift: boolean): CameraAction {
+ *  `mouseButtons(scheme)`, with Shift, Ctrl or Cmd held or not
+ *  (OrbitControls' onMouseDown: an orbit becomes a pan and a pan an orbit;
+ *  a dolly stays one). */
+export function dragAction(scheme: MouseScheme, button: 0 | 1 | 2, held: boolean): CameraAction {
   const base = mouseButtons(scheme)[(["LEFT", "MIDDLE", "RIGHT"] as const)[button]];
-  if (!shift) return base;
+  if (!held) return base;
   return base === "orbit" ? "pan" : base === "pan" ? "orbit" : base;
 }
 
@@ -313,4 +329,28 @@ export function isDouble(prev: { x: number; y: number; t: number } | null, cur: 
   if (!prev) return false;
   const dt = cur.t - prev.t;
   return dt >= 0 && dt <= DOUBLE_MS && Math.hypot(cur.x - prev.x, cur.y - prev.y) <= DOUBLE_PX;
+}
+
+/** The double-click (or double tap) on the view, as main.ts feeds it:
+ *  `click` at each click or tap, true on the second of a double one;
+ *  `cancel` at anything between that is not a click (a drag, a press of
+ *  another button), so the next click is a first one.  Attempt 1's
+ *  verifier, note 7: a click, an orbit, then a click back at the first
+ *  place within DOUBLE_MS was taken for a double-click and fixed a pivot. */
+export class DoubleClick {
+  private last: { x: number; y: number; t: number } | null = null;
+
+  click(x: number, y: number, t: number): boolean {
+    const cur = { x, y, t };
+    if (isDouble(this.last, cur)) {
+      this.last = null;
+      return true;
+    }
+    this.last = cur;
+    return false;
+  }
+
+  cancel(): void {
+    this.last = null;
+  }
 }

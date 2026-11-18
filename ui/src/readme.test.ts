@@ -71,10 +71,16 @@ describe("the READMEs' user-facing words", () => {
 // screen's in keys.ts's words (the table is the one place they are
 // written; a binding changed there and not here fails).
 describe("README's mouse bindings", () => {
-  it("are keys.ts's table, word for word", () => {
-    const flat = (t: string): string => t.replace(/\s+/g, " ");
-    const text = flat(fs.readFileSync(path.join(REPO, "README.md"), "utf8"));
-    for (const s of Object.keys(CAMERA_SCHEMES) as MouseScheme[]) expect(text).toContain(flat(bindingsText(s)));
-    expect(text).toContain(flat(touchText()));
-  });
+  // the user's manual and the viewer's (ui/README.md's Settings, which
+  // docs/viewer.md copies: the ruling on attempt 1, note 6)
+  for (const file of ["README.md", path.join("ui", "README.md")])
+    it(`are keys.ts's table, word for word, in ${file}`, () => {
+      const flat = (t: string): string => t.replace(/\s+/g, " ");
+      const text = flat(fs.readFileSync(path.join(REPO, file), "utf8"));
+      for (const s of Object.keys(CAMERA_SCHEMES) as MouseScheme[]) expect(text).toContain(flat(bindingsText(s)));
+      expect(text).toContain(flat(touchText()));
+      // defect 3 of attempt 1: the middle-drag does not zoom toward a
+      // pivot, and no sentence may say it zooms toward "the orbit's centre"
+      expect(text).not.toContain("orbit's centre");
+    });
 });

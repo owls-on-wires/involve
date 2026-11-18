@@ -231,8 +231,18 @@ the frame.
 A drag turns the view, a right-drag moves it sideways, and the wheel
 or a pinch zooms toward the place under the pointer (OrbitControls'
 `zoomToCursor`: point at a part and scroll to close in on it; a
-middle-button drag zooms toward the orbit's centre, as three r160 reads
-that drag's pointer wrongly). One click of the wheel is one step, 0.95
+middle-button drag zooms straight ahead, toward the point the view looks
+at, as three r160 reads that drag's pointer wrongly); Settings' Mouse
+chooses which button does what (below). A double-click (or a double tap)
+on a body fixes the point the view turns about at the surface under the
+pointer, without moving the view; every orbit after it, by the mouse,
+a finger or the arrow keys, turns the view about that point, which stays
+where it is on the screen, and a ring marks it while the view turns. A
+double-click on empty space or on a cord, or Reset view, puts it back at
+the model's centre. The point is fixed in the world: a body that moves
+on as the frames play leaves it behind; a new run lets it go, and the
+view turns about the point it looks at, as before. A drag between two
+clicks makes them two clicks, not a double one. One click of the wheel is one step, 0.95
 of the distance, on every screen: the wheel's delta is read as notches
 by its mode (100 px, 3 lines or a page) in Involve's
 copy of OrbitControls, since three r160 divided it by
@@ -247,8 +257,8 @@ focus ring; each show / hide box is named by its body or cord; the
 events in the list are buttons. The zoom is bounded both ways by the
 model's size (in to 1/200 of it, out to twenty home distances), the
 wheel, a pinch and the keys alike; at the inner bound the keys carry
-the orbit's centre forward. A cord is never drawn under 3 px across at
-the orbit's centre, so its colour reads at the home
+the point the view looks at forward. A cord is never drawn under 3 px across at
+the point the view looks at, so its colour reads at the home
 view; close up it is its true size, and the cable width multiplies
 either. On a touch screen a tap on a cord or a body shows its tooltip
 until the next tap in the view, and a press anywhere else (the
@@ -461,7 +471,31 @@ even-width or monospaced figures, motion; the unit and digits of
 lengths (mm, m, in), forces (N with mN under 1 N, N, lbf; a hinge's
 torque in N m or lbf in) and times (s with ms for a run under a second,
 s, ms); the speed, cable width, mesh detail and edges a run opens with;
-the up axis (against gravity or a world axis) and the grid. Each has
+the up axis (against gravity or a world axis), the grid, and the
+mouse's bindings (Mouse: Involve's, the default, which are 1.4.1's, or
+Fusion 360's; the touch screen's are the same in both). Mouse's words,
+as the panel says them:
+
+- Involve: a drag orbits; with Shift, Ctrl or Cmd held a drag pans; a
+  right-drag pans; with Shift, Ctrl or Cmd held a right-drag orbits; a
+  middle-drag zooms straight ahead, toward the point the view looks at
+  (not the pivot), whatever key is held; the wheel zooms toward the
+  pointer; a double-click on the model fixes the point the view turns
+  about there; a double-click on empty space or a cord, or Reset view,
+  returns it to the model's centre.
+- Fusion 360: a middle-drag pans; Shift and a middle-drag orbits (so
+  does Ctrl or Cmd and a middle-drag); a left-drag does not move the
+  view, with or without Shift, Ctrl or Cmd (a click chooses a body); nor
+  does a right-drag; the wheel zooms toward the pointer; a double-click
+  on the model fixes the point the view turns about there; a
+  double-click on empty space or a cord, or Reset view, returns it to
+  the model's centre.
+- On a touch screen, in either: one finger orbits; two fingers pinch to
+  zoom and move together to pan; a double tap fixes the point the view
+  turns about, as a double-click does.
+
+A change of Mouse changes only what the buttons do: the view stays where
+it is. Each setting has
 its reset, and "Reset all" resets them together; they are kept in the
 browser (`localStorage`, key `involve.settings`, only what differs
 from the default) and read back on the next visit. Where the browser
@@ -606,7 +640,7 @@ quantity; each mesh detail level's label equal to the faces the run's
 card counts drawn; an event's values in units in its row and under the
 track (at 360 px too), the cord's limit in its row and across its plot
 at its height; the drum pointed at staying under the pointer as the
-wheel closes in (a middle drag leaving the orbit's centre); the
+wheel closes in (a middle drag leaving the point the view looks at); the
 section's and detail menus' words whole. Screenshots in
 `../out/e2e/walk/`. `e2e/walk2.spec.ts` holds round 2 (the six
 fixtures laid out as involve-examples lays them): a tooltip over the
