@@ -33,7 +33,8 @@ members = [
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.4.0 (rung C.5, the clean-up before the ladders; 1.3.1 was rung P.3's,
+# 1.4.1 (rung A.2, the public repository standing alone: words only;
+# 1.4.0 was rung C.5's, the clean-up before the ladders; 1.3.1 rung P.3's,
 # the patch after the solver batch; 1.3.0 rung S.4's, the solver's
 # standing faults' release; 1.2.1 was rung
 # D.6's, the documentation's; 1.2.0 rung M.6's, the workbench batch's end;
@@ -45,7 +46,7 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # masks that field as it masks summary.md's wall time, so a version bump
 # moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
 # that set the stamp back to the digests' 0.2.0).
-version = "1.4.0"
+version = "1.4.1"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
 edition = "2024"
