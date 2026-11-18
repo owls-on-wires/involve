@@ -1386,8 +1386,9 @@ impl Solver {
                 // |f_perp| (u's own turn left out, as the cords' geometric stiffness is everywhere
                 // in the Jacobian).  Without it the slip row's Jacobian, 1 on ff alone, sent Newton
                 // along a direction blind to the bound moving: `damped_catch` with a 2 ms cord
-                // pulling 25 degrees across its slide moved the bound 16 N per m/s through the
-                // damper, ff trailed it an iterate behind, the line search took 1e-3 steps, and the
+                // pulling 25 degrees across its slide moved the bound by mu sin(25 deg) EA (h +
+                // damping) / L0 per m/s of stretch rate (the unit test below derives it for its
+                // own scene), ff trailed it an iterate behind, the line search took 1e-3 steps, and the
                 // step failed at every halving down to 9.6e-8 s (C.4b's finding).
                 if fpn > 0.0 {
                     let e = scale(1.0 / fpn, fp);
@@ -3081,9 +3082,14 @@ mod tests {
     /// 0.2 m to its side, so the cord pulls across the slide; at a step's
     /// end 0.5 m/s down, with no friction force yet, the row slips.  Its
     /// column on the slide's rate is held to the central difference of the
-    /// row, and the difference is held well off zero (the damper's 16 N per
-    /// m/s at the lay's 0.45 m, about 0.44 of it across the slide, times mu
-    /// and h): before rung E.1 the column was zero and `damped_catch` at 2 ms
+    /// row, and the difference to its derivation from the scene's constants
+    /// (attempt 2: the figure is computed, not quoted): at the lay, L0 =
+    /// |(0.2, 0, 0.4)| m, the cord's direction from the slide u = (0.2, 0,
+    /// 0.4) / L0, so a rate v down the axis a stretches it at v (-u.a) and
+    /// in the step by h v (-u.a); its tension moves `EA (h + damping) / L0
+    /// (-u.a)` per m/s of v (the elastic part over the step and the damper),
+    /// and the bound by mu |e.u| of that, e the across-axis direction.
+    /// Before rung E.1 the column was zero and `damped_catch` at 2 ms
     /// stalled (C.4b's finding).
     #[test]
     fn a_slipping_slides_friction_row_carries_its_bounds_derivative() {
@@ -3124,6 +3130,18 @@ mod tests {
         assert!(
             fd.abs() > 100.0 * turn,
             "the bound moves with the rate: {fd}"
+        );
+        // the derivation at the lay, from the scene's constants (above)
+        let (ea, damping, mu, across, down_z) = (2000.0, 0.002, 0.5, 0.2_f64, 0.4_f64);
+        let l0 = across.hypot(down_z);
+        let (ua, eu) = (down_z / l0, across / l0);
+        let want = mu * eu * ea * (h + damping) / l0 * ua;
+        // the geometry the step's end has moved from the lay, v h over L0 of the figure, and
+        // the turn's term the column leaves out
+        let reach = 4.0 * want * v * h / l0 + turn;
+        assert!(
+            (fd.abs() - want).abs() <= reach,
+            "the difference {fd} against its derivation {want}, within {reach}"
         );
         assert!(
             (col - fd).abs() <= turn,
