@@ -1020,9 +1020,10 @@ test("11: a double-click fixes the pivot on the surface; the view turns about it
   try {
     await p.open(RELAY, 0);
     await closePanels(p);
-    // none fixed: the view turns about its target, the model's centre at home
+    // at load: the model's centre, where the target is at home (test 14
+    // holds a pan and an orbit from there)
     let pv = await p.ev<any>("window.__involve.pivot()");
-    expect(pv.fixed).toBeNull();
+    expect(pv.fixed).toBe("centre");
     expect(pv.display).toEqual((await p.ev<Pose>("window.__involve.viewer.viewPose")).target);
     const before = await settled(p);
     const at = await bodyPoint(p);
@@ -1358,3 +1359,49 @@ for (const theme of ["dark", "light"] as const) {
     }
   });
 }
+
+test("14: a loaded run's pivot is the model's centre: after a pan the view turns about the centre, not the panned target; a new run puts it back there", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(RELAY, 0);
+    await closePanels(p);
+    // the ruling on attempt 2 (restated on attempt 3): a loaded run's
+    // pivot is the model's centre, the state Reset view gives
+    let pv = await p.ev<any>("window.__involve.pivot()");
+    expect(pv.fixed, "at load: the model's centre").toBe("centre");
+    for (const v of pv.display) expect(Math.abs(v)).toBeLessThan(1e-12);
+    // a pan moves the target off the centre, and the centre on screen
+    const before = await settled(p);
+    const c0 = pv.client as Pt;
+    await drag(p, await emptyPoint(p), 90, 40, "right");
+    const panned = await settled(p);
+    expect(change(before, panned).target, "the pan moved the target").toBeGreaterThan(0.5);
+    const c1 = (await p.ev<any>("window.__involve.pivot()")).client as Pt;
+    expect(near(c1, c0), "the centre moved on screen with the pan").toBeGreaterThan(20);
+    // an orbit then turns about the centre: it stays on its pixel, and the
+    // target is carried round it (an orbit about the target would leave
+    // the target where the pan put it)
+    await drag(p, await emptyPoint(p), -100, 50, "left");
+    const turned = await settled(p);
+    const c = change(panned, turned);
+    expect(c.turned, "the view turned").toBeGreaterThan(10);
+    expect(c.distance).toBeCloseTo(1, 6);
+    expect(c.target, "the target carried round the centre").toBeGreaterThan(0.5);
+    const c2 = (await p.ev<any>("window.__involve.pivot()")).client as Pt;
+    console.log(`B.3 load, pan, orbit: turned ${c.turned.toFixed(1)} deg, the target carried ${c.target.toFixed(3)}, the centre ${near(c2, c1).toExponential(2)} px from where the pan left it`);
+    expect(near(c2, c1), "the model's centre held through the orbit after a pan").toBeLessThan(1);
+    // a pivot fixed on the model, then a new run: the model's centre again
+    const at = await bodyPoint(p);
+    await p.page.mouse.dblclick(at.x, at.y);
+    await p.frames();
+    expect((await p.ev<any>("window.__involve.pivot()")).fixed).toBe("model");
+    await p.ev(`window.__involve.openRun(${JSON.stringify(FAULTS)}, 0, "user")`);
+    await p.ready();
+    pv = await p.ev<any>("window.__involve.pivot()");
+    expect(pv.fixed, "a new run: the model's centre").toBe("centre");
+    for (const v of pv.display) expect(Math.abs(v)).toBeLessThan(1e-12);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
