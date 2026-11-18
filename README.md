@@ -420,10 +420,21 @@ figures beside its scenes; its manifest,
 `tests/reference_manifest.json`, is committed (every file's size and
 sha256, the provenance of each set). `tools/check_reference.sh` checks a
 folder against it; `INVOLVE_REFERENCE` points the tests at another place.
-`tools/pack_reference.sh` packs it into one `.tar.zst` with the manifest,
-which a release carries as an asset and CI's scheduled job fetches. The
-full tier (`--features reference`) fails, rather than skips, when the set
-is missing.
+`tools/pack_reference.sh` packs it into one `.tar.zst` with the
+manifest, named by the manifest's digest, with its `.sha256`; an archive
+over GitHub's 2 GiB asset limit is split into numbered parts (`.part00`,
+`.part01`, ...), which joined in order are the archive (the set as it
+was at 1.5.0 packed to 550,878,841 bytes, one file). The asset reaches a
+release by hand: CI has no copy of the set, so the owner runs
+`tools/pack_reference.sh` and uploads every file it wrote to the release
+whose manifest it packs; from then on CI's publish job attaches the
+newest release's reference assets to each new release. CI's scheduled
+job takes them from the newest release that has them
+(`tools/fetch_reference.sh`, which fails saying so when none has), and
+`tools/check_reference.sh --from` joins the parts, checks the archive's
+sha256 and unpacks `reference/` before it checks the set against the
+committed manifest. The full tier (`--features reference`) fails, rather
+than skips, when the set is missing.
 
 **Budgets** (`tests/budgets.toml`, `crates/involve/tests/budgets.rs`):
 valgrind's instruction count of `involve run` on r4's stroke and mk2's
@@ -466,7 +477,8 @@ CONTRIBUTING.md     building and testing, the ground rules, the review checklist
 tests/budgets.toml  the performance budgets and their baselines
 tests/runtimes.csv  each rung's gate wall time and the commit it ran at
 tools/              build-app.sh, release.sh, pack_examples.sh, pack_docs.sh, gen_format_docs.sh,
-                    pack_reference.sh, check_reference.sh, platform-check.sh, bench.py
+                    pack_reference.sh, check_reference.sh, fetch_reference.sh, platform-check.sh,
+                    bench.py
 nix/                the static Linux release toolchains
 CHANGELOG.md        what each version changed
 ```
