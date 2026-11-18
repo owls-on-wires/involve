@@ -37,8 +37,49 @@ pub struct Tendons {
     pub cables: Vec<TendonCable>,
     /// Joint friction, drag, thrust bearings, no-backs and duty caps.
     pub joints: Vec<TendonJoint>,
+    /// The linear springs (rung E.2, 1.6.0): none when the section has no
+    /// `springs`.
+    pub springs: Vec<TendonSpring>,
     /// The step and its tolerances.
     pub settings: TendonSettings,
+}
+
+/// A linear spring with a damper (rung E.2, 1.6.0: the lightsaber's blade
+/// carriage needs a return spring, its latch a preloaded one) between a
+/// point of `body_a` and a point of `body_b`, or of the world when there is
+/// no `body_b`.  Its force along the line between the two points is `P = k
+/// (L - L0) + c dL/dt`, positive stretched: it pulls the points together
+/// when stretched and pushes them apart when compressed (a cord only
+/// pulls).  Its stored energy is `k (L - L0)^2 / 2`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TendonSpring {
+    /// Its name, unique among the springs.
+    pub name: String,
+    /// The body at its first end.
+    pub body_a: String,
+    /// Its first end, in `body_a`'s frame (m).
+    pub point_a: [f64; 3],
+    /// The body at its second end; `None`: the world.
+    pub body_b: Option<String>,
+    /// Its second end, in `body_b`'s frame, or the world's without one (m).
+    pub point_b: [f64; 3],
+    /// Its stiffness k (N/m), > 0.
+    pub stiffness: f64,
+    /// Its damper's coefficient c (N s/m), >= 0 (default 0).
+    pub damping: f64,
+    /// How its rest length is given.
+    pub lay: SpringLay,
+}
+
+/// How a spring's rest length is given: its force at the lay (as a cord's
+/// `pretension`), or the length itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SpringLay {
+    /// The force at the lay (N, positive stretched; the default 0: laid at
+    /// rest): the rest length is the lay's length less it over k.
+    Preload(f64),
+    /// The rest length (m), > 0.
+    RestLength(f64),
 }
 
 /// One cord of the tendon mode.
@@ -500,6 +541,88 @@ fn joint(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonJoint, SceneErro
     })
 }
 
+/// A spring (rung E.2): its fields' types, its bodies the scene's, its
+/// stiffness positive, its damping not negative, its rest length positive,
+/// and a preload or a rest length, not both.
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison fails NaN too"
+)]
+fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneError> {
+    let o = Obj::of(
+        v,
+        path,
+        "a spring {name, body_a, point_a, point_b, stiffness, ...}",
+    )?;
+    listed(&o, "tendons.springs[]", "spring")?;
+    let known = |key: &str, x: Option<&Json>| match x {
+        Some(Json::Str(b)) if bodies.contains(&b.as_str()) => Ok(b.clone()),
+        Some(x) => Err(SceneError::value(
+            &o.at(key),
+            x,
+            "the name of a body of the scene",
+        )),
+        None => Err(SceneError::missing(
+            &o.at(key),
+            "the name of a body of the scene",
+        )),
+    };
+    let name = o.string("name")?;
+    let body_a = known("body_a", o.get("body_a"))?;
+    let body_b = match o.get("body_b") {
+        None | Some(Json::Null) => None,
+        x => Some(known("body_b", x)?),
+    };
+    let point_a = o.vec3("point_a")?;
+    let point_b = o.vec3("point_b")?;
+    let stiffness = o.f64("stiffness")?;
+    if !(stiffness > 0.0) {
+        return Err(SceneError::new(
+            &o.at("stiffness"),
+            stiffness.to_string(),
+            "a stiffness > 0 (N/m)",
+        ));
+    }
+    let damping = o.f64_or("damping", 0.0)?;
+    if !(damping >= 0.0) {
+        return Err(SceneError::new(
+            &o.at("damping"),
+            damping.to_string(),
+            "a damping coefficient >= 0 (N s/m)",
+        ));
+    }
+    let preload = o.f64_strict("preload")?;
+    let rest = o.f64_strict("rest_length")?;
+    let lay = match (preload, rest) {
+        (Some(_), Some(_)) => {
+            return Err(SceneError::new(
+                &o.at("rest_length"),
+                "both preload and rest_length",
+                "laid either at a preload or at a rest length, not both",
+            ));
+        }
+        (_, Some(l)) if !(l > 0.0) => {
+            return Err(SceneError::new(
+                &o.at("rest_length"),
+                l.to_string(),
+                "a rest length > 0 (m)",
+            ));
+        }
+        (_, Some(l)) => SpringLay::RestLength(l),
+        (p, None) => SpringLay::Preload(p.unwrap_or(0.0)),
+    };
+    Ok(TendonSpring {
+        name,
+        body_a,
+        point_a,
+        body_b,
+        point_b,
+        stiffness,
+        damping,
+        lay,
+    })
+}
+
 /// Reads and checks the `tendons` section at `path` against the scene's
 /// body names (`tendon.validate`, and the types of every field tendon.py
 /// reads).
@@ -512,7 +635,7 @@ pub fn parse_tendons(v: &Json, path: &Path, bodies: &[&str]) -> Result<Tendons, 
     let o = Obj::of(
         v,
         path.clone(),
-        "the tendons section {cables, joints, settings}",
+        "the tendons section {cables, joints, springs, settings}",
     )?;
     listed(&o, "tendons", "tendons section")?;
     if !o.get("cables").is_some_and(Json::truthy) {
@@ -532,6 +655,21 @@ pub fn parse_tendons(v: &Json, path: &Path, bodies: &[&str]) -> Result<Tendons, 
         .into_iter()
         .map(|(p, j)| joint(j, p, bodies))
         .collect::<Result<_, _>>()?;
+    let springs: Vec<TendonSpring> = o
+        .list("springs", "springs")?
+        .into_iter()
+        .map(|(p, sp)| spring(sp, p, bodies))
+        .collect::<Result<_, _>>()?;
+    // a spring's name is how a run's outputs and events will name it (rung E.3): one each
+    for (i, sp) in springs.iter().enumerate() {
+        if springs[..i].iter().any(|x| x.name == sp.name) {
+            return Err(SceneError::new(
+                &o.at("springs").item(i, Some(&sp.name)).key("name"),
+                format!("{:?}, a second time", sp.name),
+                "a name unique among the springs",
+            ));
+        }
+    }
     let settings = match o.get("settings") {
         None => TendonSettings {
             step: None,
@@ -560,6 +698,7 @@ pub fn parse_tendons(v: &Json, path: &Path, bodies: &[&str]) -> Result<Tendons, 
     Ok(Tendons {
         cables,
         joints,
+        springs,
         settings,
     })
 }

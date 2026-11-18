@@ -389,6 +389,14 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
+        // the scene reads springs from rung E.2's first commit and the step simulates them from
+        // its next: until then a scene with one is refused by name, never run without it
+        if let Some(sp) = td.springs.first() {
+            return Err(Error::Scene(format!(
+                "tendons.springs[0]({}): springs are read but not yet simulated",
+                sp.name
+            )));
+        }
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);

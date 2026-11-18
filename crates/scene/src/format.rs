@@ -200,6 +200,13 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          or a duty cap.",
     ),
     (
+        "tendons.springs[]",
+        "tendons.springs[]: linear springs",
+        "A spring with a damper between a point of one body and a point of another, or of the \
+         world (rung E.2, 1.6.0).  Its force along the line between them is k (L - L0) + c \
+         dL/dt, positive stretched: it pulls when stretched and pushes when compressed.",
+    ),
+    (
         "tendons.settings",
         "tendons.settings: the step",
         "The implicit step (backward Euler, a semi-smooth Newton) and the route checks.  Left \
@@ -1177,6 +1184,13 @@ pub const FIELDS: &[Field] = &[
         "Joint friction and limits (below).",
     ),
     f(
+        "tendons.springs",
+        "list of objects",
+        D("[]"),
+        &[],
+        "Linear springs (below; rung E.2, 1.6.0).",
+    ),
+    f(
         "tendons.settings",
         "object",
         D("every field its default"),
@@ -1426,6 +1440,74 @@ pub const FIELDS: &[Field] = &[
         "The motor's duty capped by the joint's angle, linear between rows (angles increasing, \
          caps >= 0).",
     ),
+    // tendons.springs[] (rung E.2, 1.6.0).  No bound yet: the limits page (`involve limits`, written
+    // from the bounds' fields) is rung E.3's with the scene format's, which adds them; until then
+    // rule 1 refuses a number that is not finite and the reader a stiffness or a rest length not
+    // positive and a damping below zero
+    f(
+        "tendons.springs[].name",
+        "string",
+        R,
+        &[],
+        "Its name, unique among the springs.",
+    ),
+    f(
+        "tendons.springs[].body_a",
+        "string",
+        R,
+        &[],
+        "The body at its first end.",
+    ),
+    f(
+        "tendons.springs[].point_a",
+        "[x, y, z] (m)",
+        R,
+        &[],
+        "Its first end (`body_a`'s frame).",
+    ),
+    f(
+        "tendons.springs[].body_b",
+        "string or null",
+        D("null (the world)"),
+        &[],
+        "The body at its second end; left out, the spring is on the world.",
+    ),
+    f(
+        "tendons.springs[].point_b",
+        "[x, y, z] (m)",
+        R,
+        &[],
+        "Its second end (`body_b`'s frame, or the world's without `body_b`).",
+    ),
+    f(
+        "tendons.springs[].stiffness",
+        "number (N/m)",
+        R,
+        &[],
+        "Its stiffness k, > 0.",
+    ),
+    f(
+        "tendons.springs[].damping",
+        "number (N s/m)",
+        D("0"),
+        &[],
+        "Its damper's coefficient c, >= 0.",
+    ),
+    f(
+        "tendons.springs[].preload",
+        "number (N)",
+        D("0 (laid at rest)"),
+        &[],
+        "Its force at the lay, positive stretched: the rest length is the lay's length less \
+         preload / k.  Not with `rest_length`.",
+    ),
+    f(
+        "tendons.springs[].rest_length",
+        "number (m)",
+        D("from the lay and `preload`"),
+        &[],
+        "Its rest length L0, > 0.  Not with `preload`.",
+    ),
     // tendons.settings
     f(
         "tendons.settings.step",
@@ -1531,6 +1613,21 @@ fn cell(text: &str) -> String {
 /// said 26, the model page 25.8).
 pub const REF_FALLBACK_DEG: &str = "{REF_FALLBACK_DEG}";
 
+/// The fields and sections the reader reads that `docs/scene-format.md`
+/// does not show yet: the spring's (rung E.2, 1.6.0), which entered the
+/// reader with the spring's ladder cases and enter the page with the rest
+/// of its vertical slice (rung E.3, which regenerates the page and empties
+/// this list).  A test holds the list to exactly these, so nothing else can
+/// be left off the page this way.
+pub const NOT_ON_THE_PAGE_YET: &[&str] = &["tendons.springs", "tendons.springs[]"];
+
+/// Whether [`reference()`] shows the field or section at `path`.
+fn on_the_page(path: &str) -> bool {
+    !NOT_ON_THE_PAGE_YET
+        .iter()
+        .any(|p| path == *p || section_of(path) == *p)
+}
+
 /// `docs/scene-format.md`: the format's reference, written from
 /// [`SECTIONS`], [`FIELDS`], the reader's tables, [`LIMITS`] and
 /// [`RULES`], with `ref_fallback_deg` (degrees) printed to one decimal for
@@ -1572,7 +1669,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          bodies[1](B).mass: expected a mass >= 1e-6 and <= 10000 kg; found -1.0\n```\n"
     );
     let _ = writeln!(o, "## Contents\n");
-    for (path, title, _) in SECTIONS {
+    for (path, title, _) in SECTIONS.iter().filter(|x| on_the_page(x.0)) {
         let anchor: String = title
             .chars()
             .filter_map(|c| {
@@ -1595,11 +1692,14 @@ pub fn reference(ref_fallback_deg: f64) -> String {
         o,
         "- [Bounds](#bounds)\n- [Rules](#rules)\n- [Meshes](#meshes)\n"
     );
-    for (path, title, intro) in SECTIONS {
+    for (path, title, intro) in SECTIONS.iter().filter(|x| on_the_page(x.0)) {
         let _ = writeln!(o, "## {title}\n\n{intro}\n");
         let _ = writeln!(o, "| Field | Type | Left out | Bounds | What it is |");
         let _ = writeln!(o, "|---|---|---|---|---|");
-        for fld in FIELDS.iter().filter(|x| section_of(x.path) == *path) {
+        for fld in FIELDS
+            .iter()
+            .filter(|x| section_of(x.path) == *path && on_the_page(x.path))
+        {
             let bounds: Vec<String> = fld
                 .limits
                 .iter()
@@ -1756,11 +1856,58 @@ mod tests {
         FsPath::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
-    /// The fixture that holds every field at least once.
+    /// The spring's part of the fixture (rung E.2, 1.6.0): two springs that
+    /// between them hold every spring field (a preload and a rest length are
+    /// not given together), on the fixture's bodies.  It is spliced into the
+    /// fixture's `tendons` here because the fixture's file is rung E.3's to
+    /// change, with the page ([`NOT_ON_THE_PAGE_YET`]); E.3 moves it there.
+    const SPRINGS: &str = r#"[
+        {"name": "return", "body_a": "Slider", "point_a": [0, 0, 0.01], "body_b": "Frame",
+         "point_b": [0, 0, 0.05], "stiffness": 200, "damping": 0.5, "preload": 1.5},
+        {"name": "latch", "body_a": "Arm", "point_a": [0.02, 0, 0], "point_b": [0.03, 0.01, 0],
+         "stiffness": 50, "rest_length": 0.004}
+    ]"#;
+
+    /// The fixture that holds every field at least once
+    /// (`tests/format/every_field.json`, with [`SPRINGS`] in its `tendons`).
     fn every_field() -> Json {
         let p = repo().join("tests/format/every_field.json");
         let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-        loads(&text).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+        let mut doc = loads(&text).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+        let Json::Object(top) = &mut doc else {
+            panic!("{}: an object", p.display())
+        };
+        let Some((_, Json::Object(t))) = top.iter_mut().find(|(k, _)| k == "tendons") else {
+            panic!("{}: a tendons section", p.display())
+        };
+        assert!(
+            !t.iter().any(|(k, _)| k == "springs"),
+            "the fixture holds springs: SPRINGS has moved into it (rung E.3), remove it here"
+        );
+        t.push(("springs".into(), loads(SPRINGS).unwrap()));
+        doc
+    }
+
+    /// The page leaves off the spring's fields and section alone, until
+    /// rung E.3 shows them ([`NOT_ON_THE_PAGE_YET`]), and shows every other.
+    #[test]
+    fn only_the_springs_wait_for_the_page() {
+        let off: Vec<&str> = FIELDS
+            .iter()
+            .map(|x| x.path)
+            .chain(SECTIONS.iter().map(|x| x.0))
+            .filter(|p| !on_the_page(p))
+            .collect();
+        assert!(
+            off.iter().all(|p| p.starts_with("tendons.springs")),
+            "{off:?}"
+        );
+        assert_eq!(
+            off.len(),
+            1 + 9 + 1,
+            "the springs' list, its nine fields, its section"
+        );
+        assert!(!reference(25.8).contains("springs"));
     }
 
     /// Every scene committed in the repository: the smoke subset, the
@@ -1768,7 +1915,12 @@ mod tests {
     /// they were packed from: the smoke subset) and the fixture above.
     fn committed_scenes() -> Vec<PathBuf> {
         let mut out = vec![repo().join("tests/format/every_field.json")];
-        let mut stack = vec![repo().join("tests/smoke"), repo().join("tests/design")];
+        // the ladder cases (rung E.2): the spring's scenes are committed scenes too
+        let mut stack = vec![
+            repo().join("tests/smoke"),
+            repo().join("tests/design"),
+            repo().join("tests/ladders"),
+        ];
         while let Some(d) = stack.pop() {
             let Ok(rd) = std::fs::read_dir(&d) else {
                 continue;

@@ -757,7 +757,7 @@ fn misspelled_tendon_fields_are_refused_by_name() {
     refused(
         |d| *at(d, &["tendons", "cable"]) = j("[]"),
         "tendons.cable",
-        "one of tendons section's fields: cables, joints, settings",
+        "one of tendons section's fields: cables, joints, springs, settings",
     );
 }
 
@@ -806,4 +806,76 @@ fn tendons_read_typed() {
         out.contains("\"turns\": 2.0") && out.contains("   2,\n"),
         "{out}"
     );
+}
+
+/// The scene files under `dir` (`scene.json`), recursively, sorted.
+fn scenes_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.file_name().is_some_and(|n| n == "scene.json") {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Rung E.2's field leaves every scene before it as it was: each scene
+/// the golden runs and the smoke subset run (Involve's written form,
+/// `tests/golden/` and `tests/smoke/`) reads and writes back to its own
+/// bytes, as it did before `tendons.springs[]` existed (the writer writes
+/// the document as read, so a scene without springs gains no key); and a
+/// scene with springs (the ladder's five cases) writes a form that reads
+/// back to itself, its springs as written, key for key.
+#[test]
+fn springs_leave_every_scene_before_them_byte_identical() {
+    let root = involve_testkit::repo_root();
+    let mut written = 0;
+    for p in scenes_under(&root.join("tests/golden"))
+        .into_iter()
+        .chain(scenes_under(&root.join("tests/smoke")))
+    {
+        let text = std::fs::read_to_string(&p).unwrap();
+        let s = Scene::load(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+        assert!(
+            s.tendons.as_ref().is_none_or(|t| t.springs.is_empty()),
+            "{}: no spring before rung E.2",
+            p.display()
+        );
+        assert_eq!(s.to_json(), text, "{}: read and written", p.display());
+        written += 1;
+    }
+    assert!(
+        written >= 58,
+        "the golden runs and the smoke subset: {written} scenes"
+    );
+    let ladders = scenes_under(&root.join("tests/ladders"));
+    let mut sprung = 0;
+    for p in &ladders {
+        let s = Scene::load(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+        let n = s.tendons.as_ref().map_or(0, |t| t.springs.len());
+        if n == 0 {
+            continue;
+        }
+        sprung += 1;
+        let once = s.to_json();
+        let again = Scene::parse(&once, None).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+        assert_eq!(again.to_json(), once, "{}: a fixed point", p.display());
+        assert_eq!(again.tendons, s.tendons, "{}: its tendons", p.display());
+        let src = json::loads(&std::fs::read_to_string(p).unwrap()).unwrap();
+        let springs = |d: &Json| d.get("tendons").and_then(|t| t.get("springs")).cloned();
+        assert_eq!(
+            springs(again.doc()),
+            springs(&src),
+            "{}: the springs as written",
+            p.display()
+        );
+    }
+    assert_eq!(sprung, 5, "the spring's five ladder cases");
 }
