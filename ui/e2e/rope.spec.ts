@@ -1103,6 +1103,16 @@ test("hover names the place: a span, a wrap, a drum's turn", async ({ browser })
       expect(names[hit.cable]).toBe("hoist");
       expect(hit.where).toMatch(re);
       expect(hit.stored).toBe(stored);
+      // the pointer reads the segment's own tension, not the cable's
+      // colour (its peak: rung B.2): between the segment's two ends
+      if (!stored) {
+        const lo = Math.min(r.tA[best], r.tB[best]);
+        const hi = Math.max(r.tA[best], r.tB[best]);
+        expect(hit.tension).toBeGreaterThanOrEqual(lo - 1e-12);
+        expect(hit.tension).toBeLessThanOrEqual(hi + 1e-12);
+        const look = (await p.page.evaluate("window.__involve.cablesDrawn()"))[hit.cable];
+        console.log(`hover ${["span", "wrap"][kind]}: the segment ${hit.tension} N, the cable's peak (its colour) ${look.peak} N`);
+      }
       await p.page.mouse.move(xy.x, xy.y);
       const tip = p.page.locator("#tooltip");
       await tip.waitFor({ state: "visible", timeout: 5000 });
@@ -1118,16 +1128,63 @@ test("hover names the place: a span, a wrap, a drum's turn", async ({ browser })
   }
 });
 
+// rung B.2: the cable is drawn in its peak's colour, the pointer still
+// reads the segment under it.  The capstan fixture's cords lose tension
+// round their turns by friction; a span carrying under 0.9 of its
+// cable's peak, hovered, reads its own tension
+test("the pointer reads a segment's own tension, not the cable's colour (its peak)", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const st = await p.open("0/capstan.isim");
+    const F = Math.floor((st.frames - 1) / 2);
+    await p.seek(F);
+    const names = await p.names();
+    const ropes = await p.ropesAt(F);
+    // the longest span (one easy to point at) carrying under 0.9 of its
+    // cable's peak
+    let pick = null as { cord: string; s: number; t: number; peak: number; len: number } | null;
+    ropes.forEach((r: any, j: number) => {
+      if (!r) return;
+      let peak = 0;
+      for (let s = 0; s < r.kind.length; s++) if (r.kind[s] !== STORED) peak = Math.max(peak, r.tA[s], r.tB[s]);
+      for (let s = 0; s < r.kind.length; s++) {
+        if (r.kind[s] !== SPAN) continue;
+        const t = Math.max(r.tA[s], r.tB[s]);
+        const len = dist(at(r.points, s), at(r.points, s + 1));
+        if (t < 0.9 * peak && (!pick || len > pick.len)) pick = { cord: names[j]!, s, t, peak, len };
+      }
+    });
+    expect(pick, "a cord with a free span").not.toBeNull();
+    const k = pick!;
+    expect(k.t, `${k.cord}: its least loaded span against its peak`).toBeLessThan(0.9 * k.peak);
+    // hoverSegment's 0.05 m would put the camera inside this 0.32 m span,
+    // one end behind it, and the pick passes over a segment with an end
+    // behind the camera: viewed from twice its length
+    const { hit, text } = await hoverSegment(p, k.cord, F, k.s, 2 * k.len);
+    const r = (await p.ropesAt(F))[names.indexOf(k.cord)];
+    expect(hit.tension).toBeGreaterThanOrEqual(Math.min(r.tA[k.s], r.tB[k.s]) - 1e-12);
+    expect(hit.tension).toBeLessThanOrEqual(Math.max(r.tA[k.s], r.tB[k.s]) + 1e-12);
+    const look = (await p.page.evaluate("window.__involve.cablesDrawn()"))[names.indexOf(k.cord)];
+    expect(look.peak).toBeCloseTo(k.peak, 12);
+    expect(text).toContain("the largest along this cable now");
+    await shoot(p.page, path.join(SHOTS, "capstan_hover_segment.png"));
+    console.log(`capstan frame ${F}, ${k.cord} segment ${k.s}: the pointer reads ${hit.tension} N, the cable's colour is its peak ${look.peak} N; "${text.replace(/\n/g, " / ")}"`);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
 /** Hover a drawn segment's middle (the cords thickened, the view focused
  *  on it): the pick's answer and the tooltip's text. */
-async function hoverSegment(p: Page, cord: string, f: number, s: number): Promise<{ hit: any; text: string }> {
+async function hoverSegment(p: Page, cord: string, f: number, s: number, distance = 0.05): Promise<{ hit: any; text: string }> {
   const names = await p.names();
   const r = (await p.ropesAt(f))[names.indexOf(cord)];
   const a = at(r.points, s);
   const b = at(r.points, s + 1);
   const c: V3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
   await p.page.evaluate("window.__involve.viewer.setThickness(4)");
-  await p.page.evaluate(`window.__involve.focus(${c.join(",")}, 0.05)`);
+  await p.page.evaluate(`window.__involve.focus(${c.join(",")}, ${distance})`);
   await p.page.waitForTimeout(400);
   const xy: any = await p.page.evaluate(`window.__involve.toClient(${c.join(",")})`);
   const hit: any = await p.page.evaluate(`window.__involve.hover(${xy.x}, ${xy.y})`);
