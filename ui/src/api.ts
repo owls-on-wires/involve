@@ -110,11 +110,33 @@ export interface CableNodes {
   nodes: NodeInfo[];
 }
 
+/** One linear spring as `/api/nodes?springs=1` gives it (rung E.3, 1.6.0):
+ *  its ends as the scene writes them (`body_b` null: the world, `point_b`
+ *  then a world point), k (N/m), c (N s/m), its rest length at the lay (m;
+ *  null where only the model could say) and its travel (null: none). */
+export interface SpringInfo {
+  name: string;
+  body_a: string;
+  body_a_index: number | null;
+  point_a: [number, number, number];
+  body_b: string | null;
+  body_b_index: number | null;
+  point_b: [number, number, number];
+  stiffness: number;
+  damping: number;
+  rest_length: number | null;
+  min_length: number | null;
+  max_length: number | null;
+}
+
 /** `/api/nodes`: every tendon cord of the run's scene (none for a particle
- *  scene); `exact` false when the server could only sketch the lay. */
+ *  scene); `exact` false when the server could only sketch the lay; the
+ *  springs when asked for (`springs=1`; absent from a server before rung
+ *  E.3, which refuses the parameter: `getNodes` asks again without it). */
 export interface NodesAnswer {
   cables: CableNodes[];
   exact: boolean;
+  springs?: SpringInfo[];
 }
 
 export interface RunEvent {
@@ -188,8 +210,19 @@ export async function getRun(id: string): Promise<RunSummary> {
   return (await (await get(`/api/run?run=${q(id)}&chain=1`)).json()) as RunSummary;
 }
 
-export async function getNodes(id: string, bends = false): Promise<NodesAnswer> {
-  return (await (await get(`/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}`)).json()) as NodesAnswer;
+export async function getNodes(id: string, bends = false, springs = false): Promise<NodesAnswer> {
+  const ask = async (sp: boolean): Promise<NodesAnswer> =>
+    (await (await get(`/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${sp ? "&springs=1" : ""}`)).json()) as NodesAnswer;
+  if (!springs) return ask(false);
+  try {
+    return await ask(true);
+  } catch (e) {
+    // a server before rung E.3 refuses the parameter by name (422): the
+    // cords as it gives them, and no springs (as the joints are asked
+    // again without them, frames.ts)
+    if (e instanceof ApiError && e.status === 422) return ask(false);
+    throw e;
+  }
 }
 
 /** `/api/turns` for frames start .. start + count - 1 (rung N.3): each

@@ -37,7 +37,7 @@ describe("the themes", () => {
   });
 
   for (const name of ["dark", "light"] as const) {
-    it(`${name}: loaded, slack, stored and the background are told apart (CIEDE2000 >= ${MIN_DELTA_E})`, () => {
+    it(`${name}: loaded, slack, stored, a spring and the background are told apart (CIEDE2000 >= ${MIN_DELTA_E})`, () => {
       const c = closestPair(PALETTES[name]);
       expect(c.dE, `${c.a} against ${c.b}`).toBeGreaterThanOrEqual(MIN_DELTA_E);
     });

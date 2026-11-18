@@ -19,13 +19,14 @@ import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingL
 import { keyOwner, cameraKey, escapeAction, DoubleClick, pageStep, timelineKey, TAP_PIXELS } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
-import { clickChooses, pickWinner } from "./pick";
+import { clickChooses, cordOrSpring, pickWinner } from "./pick";
+import { springTip } from "./spring";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
 import { eventFrame, eventFramePoints, eventState } from "./eventframe";
 import { MEMORY_KEY, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
 import { failureStatus, retryDelay, retryable } from "./retry";
-import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type RunListing, type RunSummary } from "./api";
+import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type SpringInfo, type RunListing, type RunSummary } from "./api";
 import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, type SettingId, type Settings, type Store } from "./settings";
 import { undrawnNote } from "./rope";
 import { clockTime, fmtLength, fmtLengthNumber, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
@@ -96,13 +97,16 @@ interface State {
   // the one shown (compare.ts), or none
   loop: boolean;
   pin: number | null;
+  // rung E.3 (1.6.0): the scene's springs (/api/nodes?springs=1), drawn
+  // and named under the pointer
+  springs: SpringInfo[];
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, timeStep: null, frame: 0, want: 0,
   playing: false, speed: 0, simTime: 0, generation: 0, meshesPending: 0, ready: false, detail: 0,
   error: null, asked: null, meshNote: null, meshNoteError: false,
   selected: null, viewHover: null, rowHover: null, plot: null, eventShown: null,
-  markNames: null, ruler: RULER_OFF, loop: false, pin: null,
+  markNames: null, ruler: RULER_OFF, loop: false, pin: null, springs: [],
 };
 
 // ---- status line ---------------------------------------------------------
@@ -775,12 +779,15 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   // them), asked once the summary has come: a run that cannot be read
   // then shows its error page with one refused request in the console,
   // not two.  Before the frames: a tendon run's frames come with their
-  // turns (frames.ts), and only the nodes say whether it is one.
-  const nd = await getNodes(run.id, true).catch((e: unknown): NodesAnswer => {
+  // turns (frames.ts), and only the nodes say whether it is one.  The
+  // springs with them (rung E.3: a server before it refuses `springs`,
+  // and getNodes asks again without)
+  const nd = await getNodes(run.id, true, true).catch((e: unknown): NodesAnswer => {
     console.warn(`nodes: ${errText(e)}`); // drawn without them: markers, cords through their points
     return { cables: [], exact: false };
   });
   if (gen !== S.generation) return;
+  S.springs = nd.springs ?? [];
   const ropeNodes = ropeNodesOf(run, nd);
   S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes };
   const n = run.kind === "trajectory" ? run.time.frames : 0;
@@ -847,6 +854,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     }
   }
   viewer.load(run, first, ropeNodes);
+  // the springs drawn from the first picture: the view framed above does
+  // not move for them (they are not in its bounds)
+  viewer.setSprings(S.springs);
   fillSectionRefs();
   viewer.setGlyphs(glyphPlan(run, nd), run.cables.map((c) => c.diameter ?? 0));
   syncSection();
@@ -1698,20 +1708,33 @@ let tapped = false;
  *  and drawn over the parts) or the body the pointer is on (rung N.6,
  *  F-3): the cord, unless it is the cord's end buried in its own body
  *  (pick.ts: the middle of a marker a cord's end sits in is the body's;
- *  round 4, item 1); else nothing. */
-function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; body: number | null; chooses: number | null } {
-  const cord = viewer.pick(x, y);
+ *  round 4, item 1); else nothing.  A spring (rung E.3) is picked beside
+ *  the cords and, where both are under the pointer, the one it is on as
+ *  drawn, or in front, wins (pick.ts, cordOrSpring); then the body as a
+ *  cord meets it. */
+function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; body: number | null; chooses: number | null } {
+  const near = viewer.pick(x, y);
+  const spring = viewer.pickSpring(x, y);
+  if (spring && cordOrSpring(near, spring) === "spring") {
+    // a spring (rung E.3): its ends fixed in its bodies, as a cord's are,
+    // so the body it is buried in takes the pointer there (pick.ts)
+    const body = viewer.pickBodyHit(x, y);
+    const w = pickWinner(spring, body);
+    const chooses = clickChooses(w, null, body);
+    return w === "cord" ? { cord: null, spring, body: null, chooses } : { cord: null, spring: null, body: body?.body ?? null, chooses };
+  }
+  const cord = near;
   // a cord with no end on the segment nearest the pointer (a wrap, a via,
   // a cord drawn through its points) wins whatever is behind it: no ray
   // is cast, so a cord's hover costs what it did before (the raycast is
   // the pick's dear part on a large run: features.spec.ts).  A turn wound
   // on a drum asks: the drum's own surface off the turn is the drum's
   // (rung M.2, pick.ts)
-  if (cord && cord.ends.length === 0 && cord.drum === null) return { cord, body: null, chooses: null };
+  if (cord && cord.ends.length === 0 && cord.drum === null) return { cord, spring: null, body: null, chooses: null };
   const body = viewer.pickBodyHit(x, y);
   const w = pickWinner(cord, body);
   const chooses = clickChooses(w, cord, body);
-  return w === "cord" ? { cord, body: null, chooses } : { cord: null, body: body?.body ?? null, chooses };
+  return w === "cord" ? { cord, spring: null, body: null, chooses } : { cord: null, spring: null, body: body?.body ?? null, chooses };
 }
 
 function setViewHover(i: number | null): void {
@@ -1731,8 +1754,20 @@ function updateTooltip(): void {
     rulerHover();
     return;
   }
-  const { cord: hit, body } = pickAt(mouse.x, mouse.y);
+  const { cord: hit, spring, body } = pickAt(mouse.x, mouse.y);
   setViewHover(body);
+  const sp = spring ? S.springs[spring.spring] : undefined;
+  if (spring && sp) {
+    // a spring (rung E.3): its name, k and length now, and its elastic
+    // force where its rest length is known (spring.ts)
+    const t = springTip(sp, spring.length, (m) => fmtLength(m), formatNewtons);
+    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${t.lines.map(esc).join("<br>")}`;
+    tip.hidden = false;
+    const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
+    tip.style.left = `${at.left}px`;
+    tip.style.top = `${at.top}px`;
+    return;
+  }
   if (!hit && body !== null) {
     // a body: its name and kind (F-3, the fix for U-9 and U-20)
     const b = S.run.bodies[body]!;
@@ -2820,6 +2855,8 @@ window.__involve = {
   },
   hover: (x: number, y: number) => viewer.pick(x, y),
   glyphs: () => viewer.glyphsDrawn(),
+  // rung E.3: each spring as drawn, and the springs /api/nodes gave
+  springs: () => ({ drawn: viewer.springsDrawn(), info: S.springs }),
   focus: (x: number, y: number, z: number, d: number) => viewer.focus(x, y, z, d),
   toClient: (x: number, y: number, z: number) => viewer.toClient(x, y, z),
   seek, play, pause, openRun, viewer,
@@ -2935,7 +2972,7 @@ window.__involve = {
   // what the pointer at (x, y) is on, as hover and a click take it
   pickAt: (x: number, y: number) => {
     const r = pickAt(x, y);
-    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, body: r.body, chooses: r.chooses };
+    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, body: r.body, chooses: r.chooses };
   },
   rulerClick: (x: number, y: number) => rulerClick(x, y),
   rulerSnap: (x: number, y: number) => rulerSnap(x, y),

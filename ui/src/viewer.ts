@@ -24,7 +24,7 @@ import * as THREE from "three";
 // three r160's OrbitControls with the wheel's zoom step read as notches
 // (src/vendor/OrbitControls.js, its header; src/wheel.ts)
 import { OrbitControls } from "./vendor/OrbitControls";
-import type { BodyInfo, CableInfo, NodeInfo, RunSummary } from "./api";
+import type { BodyInfo, CableInfo, NodeInfo, RunSummary, SpringInfo } from "./api";
 import type { Frame } from "./decode";
 import type { MeshData } from "./decode";
 import { TensionScale, cableLook, type CableLook, type RGB } from "./tension";
@@ -48,6 +48,7 @@ import type { MarkParts } from "./eventframe";
 import { gridPlan } from "./grid";
 import { mouseButtons, type CameraAction, type CameraMove, type MouseScheme } from "./keys";
 import { chooseSegment, pickWinner } from "./pick";
+import { WIRE_FRACTION, coil, coilRadius, nearestOnSegment, springEnds } from "./spring";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
   defaultSettings,
@@ -119,6 +120,9 @@ const FAR = 10000;
 const PIXEL_RELAY = 0.15;
 // Hovering a cable: the nearest segment within this many pixels.
 const HOVER_PIXELS = 8;
+// A spring laid with its two ends at one point has no length to size its
+// coil by (spring.ts): this fraction of the scene's size instead.
+const COIL_FALLBACK = 0.01;
 // A body marked (rung N.6, F-3): its material's emissive colour while the
 // pointer is on it or on its row in the list, and while it is the body
 // chosen for the read-out (theme.ts, MARK_EMISSIVE).  Emissive is a
@@ -181,6 +185,20 @@ export interface DrawnGlyph {
   length: number;
   span: [number, number] | null;
   visible: boolean;
+}
+
+/** A spring under the pointer (rung E.3, pickSpring): its index in the
+ *  springs' list, its length as drawn (m), its depth and coil radius
+ *  (display units) and the pointer's distance and that radius on screen
+ *  (px), and the bodies its ends are fixed to (pick.ts). */
+export interface SpringHit {
+  spring: number;
+  length: number;
+  depth: number;
+  radius: number;
+  offPx: number;
+  radiusPx: number;
+  ends: number[];
 }
 
 export interface HoverHit {
@@ -264,6 +282,16 @@ export class Viewer {
   // order, to lay it as the model has it; null: drawn through its points
   private ropeNodes: (NodeInfo[] | null)[] = [];
   private scale = new TensionScale(0);
+  // rung E.3 (1.6.0): the scene's springs (/api/nodes?springs=1), each
+  // one's coil radius (m, from its length at the lay: spring.ts), its ends
+  // in the world as last laid (null: not drawn), and every coil's tube in
+  // one mesh, laid with the cords
+  private springInfo: SpringInfo[] = [];
+  private springCoil: number[] = [];
+  private springAt: ([V3, V3] | null)[] = [];
+  private springVerts: number[] = [];
+  private springMesh: THREE.Mesh | null = null;
+  private readonly springTubes = new TubeBuffer();
   // rung N.7: the theme's colours (theme.ts), whether the grid is drawn,
   // the world's direction drawn up the screen (null: against gravity),
   // whether motion is reduced, and the camera's ease to a view under way
@@ -845,6 +873,13 @@ export class Viewer {
     this.cables = null;
     this.cableLines?.geometry.dispose();
     this.cableLines = null;
+    this.springMesh?.geometry.dispose();
+    (this.springMesh?.material as THREE.Material | undefined)?.dispose();
+    this.springMesh = null;
+    this.springInfo = [];
+    this.springCoil = [];
+    this.springAt = [];
+    this.springVerts = [];
     this.ropes = [];
     this.ropeNodes = [];
     this.bodies = [];
@@ -1545,6 +1580,8 @@ export class Viewer {
     this.centreCache = null;
     this.rangeCache = null;
     this.updateClip();
+    // a spring on it hidden or shown with it (rung E.3)
+    if (this.springInfo.length) this.laySprings(this.current);
   }
 
   setBodyOpacity(i: number, opacity: number): void {
@@ -1625,7 +1662,7 @@ export class Viewer {
   /** The cords' materials cut too, when the section says so. */
   private applyCordClip(): void {
     const planes = this.cutting && this.section.cutCords ? [this.clipPlane] : [];
-    for (const o of [this.cables, this.cableLines]) {
+    for (const o of [this.cables, this.cableLines, this.springMesh]) {
       if (!o) continue;
       const m = o.material as THREE.Material;
       if ((m.clippingPlanes?.length ?? 0) !== planes.length) {
@@ -1819,6 +1856,135 @@ export class Viewer {
     this.applyCordClip();
     // the event's place on its cord, laid with it (rung M.2)
     if (this.eventMark?.cable !== null && this.eventMark?.cable !== undefined) this.layEventMark();
+    // the springs with the cords: the same frame, the same pixel size
+    this.laySprings(f);
+  }
+
+  /** The scene's springs to draw (rung E.3, 1.6.0; spring.ts), laid at
+   *  the frame shown.  Each coil's radius is fixed here from the spring's
+   *  length at the scene's poses, so it keeps its size as it moves; a
+   *  spring laid with its ends together takes a radius from the scene's
+   *  size.  Nothing is framed again: the springs join the view as drawn. */
+  setSprings(list: SpringInfo[]): void {
+    this.springInfo = list;
+    this.springCoil = list.map((s) => {
+      const e = springEnds(s, (i) => this.poseAt(null, i));
+      const lay = e ? Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1], e[1][2] - e[0][2]) : 0;
+      return coilRadius(lay, COIL_FALLBACK * this.size);
+    });
+    this.laySprings(this.current);
+    this.needsRender = true;
+  }
+
+  /** Every spring's coil at a frame (null: the scene's poses), each end
+   *  placed by its body's pose as a node is, into one tube mesh in the
+   *  theme's spring colour; the wire never thinner than a cord's minimum
+   *  on screen (camera.ts, cordRadius), so a coil is seen at the home view. */
+  private laySprings(f: Frame | null): void {
+    const t = this.springTubes;
+    t.clear();
+    // a spring on a body hidden is hidden with it, as the body's glyphs are
+    this.springAt = this.springInfo.map((s) => springEnds(s, (i) => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i))));
+    this.springVerts = this.springInfo.map(() => 0);
+    if (!this.springInfo.length && !this.springMesh) return;
+    const colour: RGB = [0, 0, 0];
+    new THREE.Color(this.palette.spring).toArray(colour);
+    this.springAt.forEach((e, k) => {
+      if (!e) return;
+      const r = this.springCoil[k] ?? 0;
+      this.springVerts[k] = t.addCable(coil(e[0], e[1], r), colour, cordRadius(WIRE_FRACTION * r, this.pixelM, this.thickness));
+    });
+    if (!this.springMesh || t.grew || this.springMesh.geometry.getAttribute("position").array !== t.position) {
+      if (this.springMesh) {
+        this.world.remove(this.springMesh);
+        this.springMesh.geometry.dispose();
+        (this.springMesh.material as THREE.Material).dispose();
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(t.position, 3).setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute("normal", new THREE.BufferAttribute(t.normal, 3).setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute("color", new THREE.BufferAttribute(t.colour, 3).setUsage(THREE.DynamicDrawUsage));
+      g.setIndex(new THREE.BufferAttribute(t.index, 1).setUsage(THREE.DynamicDrawUsage));
+      this.springMesh = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+      this.springMesh.frustumCulled = false;
+      this.world.add(this.springMesh);
+    } else {
+      const g = this.springMesh.geometry;
+      for (const k of ["position", "normal", "color"]) {
+        const a = g.getAttribute(k) as THREE.BufferAttribute;
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, 3 * t.vertices);
+        a.needsUpdate = true;
+      }
+      const ix = g.getIndex()!;
+      ix.clearUpdateRanges();
+      ix.addUpdateRange(0, t.indices);
+      ix.needsUpdate = true;
+    }
+    this.springMesh.geometry.setDrawRange(0, t.indices);
+    this.applyCordClip();
+  }
+
+  /** The spring nearest the pointer on screen (rung E.3; pick.ts,
+   *  cordOrSpring): picked on the line between its ends, within its coil's
+   *  radius on screen plus the pick's reach (HOVER_PIXELS), as a cord is;
+   *  of those the pointer is on as drawn, the one in front.  Its depth and
+   *  coil radius (display units) meet the body under the pointer through
+   *  pickWinner, its ends' bodies as a cord's ends are. */
+  pickSpring(clientX: number, clientY: number): SpringHit | null {
+    if (!this.springAt.some((e) => e !== null)) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
+    this.world.updateMatrixWorld(true);
+    const m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(this.world.matrixWorld);
+    const dv = new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, this.world.matrixWorld).elements;
+    const screen = (p: V3): [number, number] | null => {
+      const v = new THREE.Vector4(p[0], p[1], p[2], 1).applyMatrix4(m);
+      if (v.w <= 0) return null;
+      return [((v.x / v.w + 1) / 2) * rect.width, ((1 - v.y / v.w) / 2) * rect.height];
+    };
+    const depthOf = (p: V3): number => -(dv[2]! * p[0] + dv[6]! * p[1] + dv[10]! * p[2] + dv[14]!);
+    const P: [number, number] = [clientX - rect.left, clientY - rect.top];
+    const rootScale = this.root.scale.x;
+    const cands: { k: number; offPx: number; radiusPx: number; depth: number; radius: number }[] = [];
+    this.springAt.forEach((e, k) => {
+      if (!e) return;
+      const A = screen(e[0]);
+      const B = screen(e[1]);
+      if (!A || !B) return;
+      const { t, d } = nearestOnSegment(A, B, P);
+      const at: V3 = [e[0][0] + t * (e[1][0] - e[0][0]), e[0][1] + t * (e[1][1] - e[0][1]), e[0][2] + t * (e[1][2] - e[0][2])];
+      const depth = depthOf(at);
+      const radius = (this.springCoil[k] ?? 0) * rootScale;
+      const radiusPx = radius / Math.max(this.pixelAtDepth(depth), 1e-12);
+      if (d <= radiusPx + HOVER_PIXELS) cands.push({ k, offPx: d, radiusPx, depth, radius });
+    });
+    if (!cands.length) return null;
+    const chosen = cands[chooseSegment(cands).index]!;
+    const s = this.springInfo[chosen.k]!;
+    const e = this.springAt[chosen.k]!;
+    const ends = [s.body_a_index, s.body_b_index].filter((i): i is number => i !== null);
+    const length = Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1], e[1][2] - e[0][2]);
+    return { spring: chosen.k, length, depth: chosen.depth, radius: chosen.radius, offPx: chosen.offPx, radiusPx: chosen.radiusPx, ends };
+  }
+
+  /** For the tests: each spring as drawn (rung E.3): its name, its ends in
+   *  the world (null: not drawn), its coil's radius (m), and the coil's
+   *  middle point (the world, m), which the tests look for on screen. */
+  springsDrawn(): { name: string; ends: [V3, V3] | null; radius: number; middle: V3 | null; vertices: number }[] {
+    return this.springInfo.map((s, k) => {
+      const e = this.springAt[k] ?? null;
+      const r = this.springCoil[k] ?? 0;
+      let middle: V3 | null = null;
+      if (e) {
+        const c = coil(e[0], e[1], r);
+        const n = c.length / 3;
+        const i = Math.floor(n / 2);
+        middle = [c[3 * i]!, c[3 * i + 1]!, c[3 * i + 2]!];
+      }
+      return { name: s.name, ends: e, radius: r, middle, vertices: this.springVerts[k] ?? 0 };
+    });
   }
 
   /** The tubes' arrays to the GPU: the same buffers updated in place, or

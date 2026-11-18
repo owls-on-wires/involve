@@ -401,6 +401,18 @@ to its mechanism (the bodies its cords join), not to the whole scene.
 A scene alone draws its cords as laid; a run whose cords never carry
 load says so in the legend instead of showing a scale.
 
+A linear spring (the scene's `tendons.springs`, 1.6.0) is drawn as a
+coil between its two ends, in a magenta no cord is drawn in: each end
+where its body's pose puts it (a world end fixed), the coil laid again
+at every frame, so it is seen to stretch and close, its radius a fixed
+fraction of its length at the lay, kept as it moves. The pointer on its
+line names it: its stiffness and its length now, and its force
+k (L - L0) where its rest length is known ("stretched" or "compressed"),
+and when its length is past the travel the scene gives it. A spring on a
+hidden body is hidden with it. The server sends the springs with the
+nodes (`/api/nodes?springs=1`); an older server refuses the parameter
+and the app draws the cords without them.
+
 A tendon cord is drawn as the solver models it: an arc round each wrap
 (through its whole turns: the run's `theta`), every turn wound on each
 drum (a helix of the drum's radius and pitch from its anchor, laid in

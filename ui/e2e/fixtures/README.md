@@ -73,3 +73,12 @@ and its read-out names Upper. Copied from `involve-examples` (commit
 (2026-11-13), sha256
 `b6fda127393f6ff450c4ac981577ebfaf9aa47fe24fc141d31db8ee95d57c972`
 (124 kB). A copy, run by the suite itself as the others are.
+
+`spring.json` - rung E.3's linear springs (1.6.0; `e2e/spring.spec.ts`):
+a weight on a vertical slide hung from the world by a preloaded, damped
+spring with a travel ("hang", the shape of the ladder's
+`tests/ladders/spring_preload`), held sideways to a fixed frame by a
+second spring given its rest length ("side"), and a cord between the two
+fixed bodies (a tendon section needs one). Written here for the suite,
+not copied from elsewhere, as an `involve_scene` 4 file (the version a
+scene with a spring is written at); the suite runs it itself.

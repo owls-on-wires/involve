@@ -71,6 +71,10 @@ export interface Palette {
   selection: string;
   eventMark: string;
   ruler: string;
+  /** A linear spring's coil (spring.ts, rung E.3 of 1.6.0): a magenta no
+   *  cord is drawn in (the ramp's reds and oranges, slack's cyan, the
+   *  route's grey), so a spring is not taken for a loaded cord. */
+  spring: string;
 }
 
 export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
@@ -89,6 +93,7 @@ export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
     selection: "#4daafc",
     eventMark: "#ffd23f",
     ruler: "#7cf29a",
+    spring: "#e879f9",
   },
   light: {
     background: "#f4f5f7",
@@ -105,12 +110,13 @@ export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
     selection: "#005fb8",
     eventMark: "#7a3ad6",
     ruler: "#1a7f37",
+    spring: "#b5179e",
   },
 };
 
 /** The least colour difference (CIEDE2000) between any two of a theme's
- *  loaded (the ramp's ends and middle), slack, stored and background
- *  colours.  20 is two colours no one takes for one another at a glance
+ *  loaded (the ramp's ends and middle), slack, stored, spring (rung E.3)
+ *  and background colours.  20 is two colours no one takes for one another at a glance
  *  (a just-noticeable difference is about 2.3). */
 export const MIN_DELTA_E = 20;
 
@@ -195,7 +201,8 @@ export function contrast(a: RGB | string, b: RGB | string): number {
 }
 
 /** The colours a theme must keep apart, by name: the ramp's light end,
- *  middle and peak (each a loaded cord), slack, stored, background. */
+ *  middle and peak (each a loaded cord), slack, stored, background, and
+ *  since rung E.3 a spring's coil. */
 export function distinctColours(p: Palette): { name: string; colour: string }[] {
   const r = p.ramp;
   return [
@@ -205,6 +212,7 @@ export function distinctColours(p: Palette): { name: string; colour: string }[] 
     { name: "slack", colour: p.slack },
     { name: "stored", colour: p.stored },
     { name: "background", colour: p.background },
+    { name: "spring", colour: p.spring },
   ];
 }
 

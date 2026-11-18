@@ -141,3 +141,37 @@ export function chooseSegment(c: readonly SegmentReach[]): { index: number; unde
   });
   return { index: front >= 0 ? front : near, under };
 }
+
+// ---- a cord or a spring (rung E.3, 1.6.0) ------------------------------------
+//
+// A spring (spring.ts) is drawn as a coil about the line between its two
+// ends, and picked on that line: the pointer is on it within the coil's
+// radius on screen (the coil is drawn there), and found from beside it
+// within the pick's reach as a cord is.  Where a cord and a spring are both
+// within reach, the rule is the overlapping turns' above: of those the
+// pointer is on as drawn, the one in front; on neither, the nearer on the
+// screen.  The winner then meets the body under the pointer through
+// `pickWinner`, as a cord does: a spring's end fixed inside its own body
+// (a marker round a slide's centre of mass, which a spring is hung from)
+// is the body's.
+
+/** A line under the pointer (a cord's segment or a spring's axis): the
+ *  pointer's distance from it and its drawn radius there, in screen
+ *  pixels, and its depth along the view direction. */
+export interface LineReach {
+  offPx: number;
+  radiusPx: number;
+  depth: number;
+}
+
+/** Which of a cord and a spring within the pick's reach the pointer is
+ *  on, or null for neither (the module's rule above). */
+export function cordOrSpring(cord: LineReach | null, spring: LineReach | null): "cord" | "spring" | null {
+  if (!cord) return spring ? "spring" : null;
+  if (!spring) return "cord";
+  const onC = cord.offPx <= cord.radiusPx + ON_TUBE_SLACK_PX;
+  const onS = spring.offPx <= spring.radiusPx + ON_TUBE_SLACK_PX;
+  if (onC && onS) return spring.depth < cord.depth ? "spring" : "cord";
+  if (onC !== onS) return onC ? "cord" : "spring";
+  return spring.offPx < cord.offPx ? "spring" : "cord";
+}
