@@ -14,8 +14,10 @@ import { zoomScale } from '../wheel';
 
 // Involve's copy of three r160's OrbitControls (node_modules/three/examples/
 // jsm/controls/OrbitControls.js, MIT: THREE-LICENSE beside this file), with
-// one change, marked "Involve's patch" at its site: the wheel's zoom step.
-// Everything else is the original, byte for byte, so a reader can diff it.
+// two changes, each marked "Involve's patch" at its site: the wheel's zoom
+// step, and (rung B.3) the turn handed to `onOrbit`, so the view can turn
+// about a pivot the user fixed rather than about the target.  Everything
+// else is the original, byte for byte, so a reader can diff it.
 
 // OrbitControls performs orbiting, dollying (zooming), and panning.
 // Unlike TrackballControls, it maintains the "up" direction object.up (+Y by default).
@@ -92,6 +94,11 @@ class OrbitControls extends EventDispatcher {
 		this.screenSpacePanning = true; // if false, pan orthogonal to world-space direction camera.up
 		this.keyPanSpeed = 7.0;	// pixels moved per arrow key push
 		this.zoomToCursor = false;
+
+		// Involve's patch (rung B.3): called with the turn update() takes
+		// (radians, the azimuth and the polar angle, after their clamps);
+		// it returns true if it moved the camera and the target itself
+		this.onOrbit = null;
 
 		// Set to true to automatically rotate around the target
 		// If auto-rotate is enabled, you must call controls.update() in your animation loop
@@ -201,6 +208,10 @@ class OrbitControls extends EventDispatcher {
 				// angle from z-axis around y-axis
 				spherical.setFromVector3( offset );
 
+				// Involve's patch (rung B.3): the angles before this frame's turn
+				const theta0 = spherical.theta;
+				const phi0 = spherical.phi;
+
 				if ( scope.autoRotate && state === STATE.NONE ) {
 
 					rotateLeft( getAutoRotationAngle( deltaTime ) );
@@ -248,6 +259,26 @@ class OrbitControls extends EventDispatcher {
 				spherical.phi = Math.max( scope.minPolarAngle, Math.min( scope.maxPolarAngle, spherical.phi ) );
 
 				spherical.makeSafe();
+
+				// Involve's patch (rung B.3): the turn about a pivot the user
+				// fixed.  The angles this frame turns by, clamped as above, go
+				// to onOrbit, which may turn the camera and the target together
+				// about the pivot (src/camera.ts, orbitAbout); if it did, the
+				// offset is read again from the turned pose (the same angles,
+				// the same radius), so the pan and the zoom below act on it.
+				if ( scope.onOrbit !== null ) {
+
+					const dTheta = spherical.theta - theta0;
+					const dPhi = spherical.phi - phi0;
+					if ( ( dTheta !== 0 || dPhi !== 0 ) && scope.onOrbit( dTheta, dPhi ) ) {
+
+						offset.copy( position ).sub( scope.target ).applyQuaternion( quat );
+						spherical.setFromVector3( offset );
+						spherical.makeSafe();
+
+					}
+
+				}
 
 
 				// move target to panned location

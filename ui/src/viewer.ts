@@ -42,11 +42,11 @@ import {
   type Rope,
 } from "./rope";
 import { CAP_VERTICES, RADIAL, TubeBuffer, ringRadius } from "./tube";
-import { cordRadius, dolly, farPlane, homeDistance, markerScale, MIN_MARKER_PX, orbit, orthoHalfHeight, pan, pixelAt, pixelSize, standardOffset, viewOffset, zoomBounds, type Rect } from "./camera";
+import { cordRadius, dolly, farPlane, homeDistance, markerScale, MIN_MARKER_PX, orbitAbout, orthoHalfHeight, pan, pixelAt, pixelSize, standardOffset, viewOffset, zoomBounds, type Rect } from "./camera";
 import { boxEdges, markedPoint, markedSegments, type EventMark } from "./eventmark";
 import type { MarkParts } from "./eventframe";
 import { gridPlan } from "./grid";
-import type { CameraMove } from "./keys";
+import { mouseButtons, type CameraAction, type CameraMove, type MouseScheme } from "./keys";
 import { chooseSegment } from "./pick";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
@@ -218,6 +218,11 @@ export interface HoverHit {
   under: number;
 }
 
+// Rung B.3: how long the pivot's ring stays after the last turn (or after
+// it is fixed), and the least turn (rad) a frame that shows it.
+const PIVOT_LINGER_MS = 700;
+const PIVOT_SHOW_RAD = 1e-5;
+
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -343,6 +348,16 @@ export class Viewer {
   private selectBox: THREE.LineSegments | null = null;
   private eventMark: EventMark | null = null;
   private eventBox: THREE.LineSegments | null = null;
+  // rung B.3: the point the view turns about.  null: the target, as in
+  // 1.4.1 (at the home view the model's centre); "centre": the model's
+  // centre (the display origin, where Reset view looks), wherever the
+  // target has gone; else a point of the world (scene metres, so a new Up
+  // or a refit keeps it on the same place of the model).  Shown by a ring
+  // over the view while the view turns (`pivotUntil`, performance.now()).
+  private pivot: "centre" | [number, number, number] | null = null;
+  private readonly pivotMark: HTMLElement;
+  private pivotUntil = 0;
+  private scheme: MouseScheme = "involve";
   private eventDrawn: THREE.Object3D[] = [];
   private rulerPoints: { world: [number, number, number]; body: number | null; local: [number, number, number] | null }[] = [];
   private rulerDrawn: THREE.Object3D[] = [];
@@ -408,6 +423,15 @@ export class Viewer {
       },
       { capture: true, passive: true },
     );
+    // rung B.3: each turn OrbitControls takes (a drag, a finger, its
+    // damping) goes about the pivot the user fixed (camera.ts, orbitAbout)
+    this.controls.onOrbit = (dTheta, dPhi) => this.turnAboutPivot(dTheta, dPhi);
+    this.pivotMark = document.createElement("div");
+    this.pivotMark.className = "pivot-mark";
+    this.pivotMark.hidden = true;
+    this.pivotMark.setAttribute("aria-hidden", "true");
+    container.appendChild(this.pivotMark);
+    this.setMouseScheme("involve");
     this.controls.addEventListener("change", () => {
       this.needsRender = true;
       this.cameraMoved();
@@ -599,7 +623,12 @@ export class Viewer {
     const P: [number, number, number] = [p.x, p.y, p.z];
     const T: [number, number, number] = [t.x, t.y, t.z];
     if (m.kind === "orbit") {
-      p.fromArray(orbit(P, T, m.across, m.up));
+      // about the pivot (rung B.3; with none fixed, the target: the keys'
+      // orbit as it was), the angles as camera.ts's orbit takes them
+      const r = orbitAbout(P, T, this.pivotDisplay(), -m.across, -m.up);
+      p.fromArray(r.pos);
+      t.fromArray(r.target);
+      this.showPivot();
     } else if (m.kind === "pan") {
       this.camera.updateMatrixWorld();
       const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
@@ -615,6 +644,120 @@ export class Viewer {
     this.touched = true;
     this.controls.update();
     this.needsRender = true;
+  }
+
+  // ---- the pivot and the mouse's scheme (rung B.3) -----------------------------
+
+  /** The point the view turns about, in display units: the pivot fixed,
+   *  or the target when none is. */
+  pivotDisplay(): [number, number, number] {
+    if (this.pivot === null) return this.controls.target.toArray();
+    if (this.pivot === "centre") return [0, 0, 0];
+    this.world.updateMatrixWorld(true);
+    return new THREE.Vector3(...this.pivot).applyMatrix4(this.world.matrixWorld).toArray();
+  }
+
+  /** OrbitControls' turn this frame (its onOrbit): the camera and the
+   *  target turned together about the pivot fixed (true), or, with none
+   *  fixed, left to OrbitControls' own orbit about the target (false).
+   *  Either way a turn that is seen shows the pivot. */
+  private turnAboutPivot(dTheta: number, dPhi: number): boolean {
+    // a turn of more than this shows the pivot; the damping's tail decays
+    // geometrically for seconds below it (1e-5 rad moves a point at the
+    // fitted model's edge, FIT_UNITS / 2 from the centre, by 5e-4 units:
+    // under a hundredth of a pixel at the home distance)
+    if (Math.abs(dTheta) + Math.abs(dPhi) > PIVOT_SHOW_RAD) this.showPivot();
+    if (this.pivot === null) return false;
+    const p = this.camera.position;
+    const t = this.controls.target;
+    // OrbitControls has clamped the polar angle already: no margin here
+    const r = orbitAbout(p.toArray(), t.toArray(), this.pivotDisplay(), dTheta, dPhi, 0);
+    p.fromArray(r.pos);
+    t.fromArray(r.target);
+    return true;
+  }
+
+  /** The pivot shown for `ms` from now (PIVOT_LINGER_MS; the tests hold
+   *  it longer for a screenshot in both themes). */
+  showPivot(ms = PIVOT_LINGER_MS): void {
+    this.pivotUntil = performance.now() + ms;
+  }
+
+  /** The ring placed over the pivot while it is shown, hidden after. */
+  private placePivotMark(): void {
+    const show = performance.now() < this.pivotUntil;
+    if (!show) {
+      if (!this.pivotMark.hidden) this.pivotMark.hidden = true;
+      return;
+    }
+    const at = this.pivotClient();
+    const box = this.container.getBoundingClientRect();
+    this.pivotMark.style.left = `${at.x - box.left}px`;
+    this.pivotMark.style.top = `${at.y - box.top}px`;
+    if (this.pivotMark.hidden) this.pivotMark.hidden = false;
+  }
+
+  /** The pivot's place on screen (client pixels). */
+  private pivotClient(): { x: number; y: number } {
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
+    const v = new THREE.Vector3(...this.pivotDisplay()).project(cam);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+  }
+
+  /** A double-click (or a double tap) at a point of the window: on a body
+   *  the pivot is fixed at the surface point under it (pickBodyHit, what
+   *  the ruler's surface snap takes: what is drawn, on the kept side of a
+   *  section); on empty space at the model's centre.  The camera does not
+   *  move.  Returns where it went. */
+  fixPivotAt(clientX: number, clientY: number): "model" | "centre" {
+    const hit = this.pickBodyHit(clientX, clientY);
+    this.pivot = hit ? hit.world : "centre";
+    this.showPivot();
+    return hit ? "model" : "centre";
+  }
+
+  /** The pivot let go: the view turns about its target again (Reset
+   *  view, which puts the target at the model's centre). */
+  resetPivot(): void {
+    this.pivot = null;
+  }
+
+  /** For the tests: the pivot, where it is in the world (metres) and on
+   *  the screen, and whether its ring is shown. */
+  get pivotState(): { fixed: "model" | "centre" | null; display: [number, number, number]; world: [number, number, number]; client: { x: number; y: number }; shown: boolean; mark: { x: number; y: number } | null } {
+    const d = this.pivotDisplay();
+    this.world.updateMatrixWorld(true);
+    const w = new THREE.Vector3(...d).applyMatrix4(new THREE.Matrix4().copy(this.world.matrixWorld).invert());
+    const m = this.pivotMark.getBoundingClientRect();
+    return {
+      fixed: this.pivot === null ? null : this.pivot === "centre" ? "centre" : "model",
+      display: d,
+      world: [w.x, w.y, w.z],
+      client: this.pivotClient(),
+      shown: !this.pivotMark.hidden,
+      mark: this.pivotMark.hidden ? null : { x: m.left + m.width / 2, y: m.top + m.height / 2 },
+    };
+  }
+
+  /** The mouse's scheme (Settings; keys.ts's table): which button
+   *  orbits, pans or zooms.  Only the buttons change: never the camera. */
+  setMouseScheme(s: MouseScheme): void {
+    this.scheme = s;
+    const as = (a: CameraAction): THREE.MOUSE => {
+      if (a === "orbit") return THREE.MOUSE.ROTATE;
+      if (a === "pan") return THREE.MOUSE.PAN;
+      if (a === "zoom") return THREE.MOUSE.DOLLY;
+      // OrbitControls' onMouseDown: an action it does not know is no drag
+      return -1 as THREE.MOUSE;
+    };
+    const b = mouseButtons(s);
+    this.controls.mouseButtons = { LEFT: as(b.LEFT), MIDDLE: as(b.MIDDLE), RIGHT: as(b.RIGHT) };
+  }
+
+  get mouseScheme(): MouseScheme {
+    return this.scheme;
   }
 
   /** The zoom's bounds (U-8): for the model as fitted, from the home
@@ -639,6 +782,7 @@ export class Viewer {
       this.needsRender = true;
     }
     const moved = this.controls.update();
+    this.placePivotMark();
     if (this.ghostDirty) this.buildGhost();
     if (!this.needsRender && !moved) return false;
     this.needsRender = false;
@@ -680,6 +824,9 @@ export class Viewer {
     this.ghostFrame = null;
     this.sized.clear();
     this.dropGrid();
+    // a new run's model: the view turns about its target again (B.3)
+    this.pivot = null;
+    this.pivotUntil = 0;
     this.needsRender = true;
   }
 

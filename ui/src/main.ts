@@ -16,7 +16,7 @@ import { compareLines, pinTitle, plotCompare, togglePin } from "./compare";
 import { paintPanels } from "./compose";
 import { imageName, imageScales, scaleLabel, tableColumns, tableCsv, tableHeader, tableName, tableSize, type TableKind } from "./export";
 import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
-import { keyOwner, cameraKey, escapeAction, pageStep, timelineKey } from "./keys";
+import { keyOwner, cameraKey, escapeAction, isDouble, pageStep, timelineKey, TAP_PIXELS } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { clickChooses, pickWinner } from "./pick";
@@ -1792,8 +1792,6 @@ function boxOf(el: HTMLElement): Box | null {
 }
 
 const canvas = viewer.renderer.domElement;
-// A touch that moves no further than this is a tap, not an orbit.
-const TAP_PIXELS = 10;
 // The 3-D view takes the keyboard's focus (U-4): Tab reaches it, its keys
 // move the camera (keys.ts)
 canvas.tabIndex = 0;
@@ -1836,6 +1834,21 @@ canvas.addEventListener("pointerdown", (ev) => {
   touchStart = ev.pointerType === "touch" ? { x: ev.clientX, y: ev.clientY, t: performance.now() } : null;
   pressStart = ev.pointerType !== "touch" && ev.button === 0 ? { x: ev.clientX, y: ev.clientY } : null;
 });
+// rung B.3: the last click or tap on the view, to tell a double one
+// (keys.ts, isDouble): it fixes the point the view turns about
+let lastPress: { x: number; y: number; t: number } | null = null;
+/** A click or a tap on the view at (x, y): true if it was the second of a
+ *  double one, and the pivot was fixed there (viewer.ts, fixPivotAt). */
+function pivotPress(x: number, y: number): boolean {
+  const cur = { x, y, t: performance.now() };
+  if (isDouble(lastPress, cur)) {
+    lastPress = null;
+    viewer.fixPivotAt(x, y);
+    return true;
+  }
+  lastPress = cur;
+  return false;
+}
 canvas.addEventListener("pointerup", (ev) => {
   if (ev.pointerType !== "touch") {
     const p = pressStart;
@@ -1846,6 +1859,9 @@ canvas.addEventListener("pointerup", (ev) => {
       rulerClick(ev.clientX, ev.clientY);
       return;
     }
+    // the second click of a double one fixes the pivot (the first chose
+    // the body under it, as a click does)
+    if (pivotPress(ev.clientX, ev.clientY)) return;
     // a click on a body (or a turn wound on a drum: the drum) chooses it;
     // on another cord or on nothing it changes nothing (the read-out is
     // let go by its own button, the name, or Escape)
@@ -1867,6 +1883,8 @@ canvas.addEventListener("pointerup", (ev) => {
     rulerClick(ev.clientX, ev.clientY);
     return;
   }
+  // a double tap fixes the pivot, as a double-click does (rung B.3)
+  if (pivotPress(ev.clientX, ev.clientY)) return;
   mouse = { x: ev.clientX, y: ev.clientY };
   tapped = true;
   updateTooltip();
@@ -2162,6 +2180,8 @@ function setupControls(): void {
   // the user's framings: what is owed paid first (framing.ts)
   $("home").addEventListener("click", () => {
     framing("asked");
+    // the home view turns about the model's centre again (rung B.3)
+    viewer.resetPivot();
     viewer.home(true);
   });
   // F-4: the standard views
@@ -2432,6 +2452,8 @@ function applySettings(controls: boolean): void {
   viewer.reducedMotion = reduced;
   viewer.setPalette(PALETTES[theme]);
   viewer.setGrid(settings.grid === "on");
+  // the mouse's bindings (rung B.3): the buttons alone, never the camera
+  viewer.setMouseScheme(settings.mouse);
   const up: Record<Settings["up"], [number, number, number] | null> = { gravity: null, z: [0, 0, 1], y: [0, 1, 0], x: [1, 0, 0] };
   // a new Up is the user's framing (the view made again along it)
   if (viewer.upChanges(up[settings.up])) framing("asked");
@@ -2887,6 +2909,8 @@ window.__involve = {
   // settings' again); the camera's pose decided and whether it is easing
   settings: () => ({ settings: { ...settings }, theme, reduced: viewer.reducedMotion, kept: settingsKept, units: { ...units() } }),
   setSetting: (id: SettingId, value: string) => setSetting(id, value),
+  pivot: () => viewer.pivotState,
+  showPivot: (ms: number) => viewer.showPivot(ms),
   showTheme: (t: "light" | "dark" | null) => {
     themeOverride = t;
     applyTheme();
