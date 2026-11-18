@@ -966,6 +966,28 @@ async function emptyPoint(p: Page): Promise<Pt> {
   throw new Error("no empty point in the view");
 }
 
+/** A point of the view where a cord is drawn in front of a body, and the
+ *  pick (pick.ts, pickWinner, what the hover and a click read) takes the
+ *  cord: its pick and the body's hit behind it (attempt 2's defect 1). */
+async function cordOverBody(p: Page): Promise<{ at: Pt; cord: any; body: any } | null> {
+  return p.ev(`(async () => {
+    const v = window.__involve.viewer;
+    const c = document.querySelector("#view canvas");
+    const r = c.getBoundingClientRect();
+    for (let y = r.top + 3; y < r.bottom; y += 3)
+      for (let x = r.left + 3; x < r.right; x += 3) {
+        if (document.elementFromPoint(x, y) !== c) continue;
+        const cord = v.pick(x, y);
+        if (!cord || cord.drum !== null || cord.offPx > 0.5) continue;
+        const body = v.pickBodyHit(x, y);
+        if (!body || cord.ends.includes(body.body)) continue;
+        if (!(body.depth > cord.depth + cord.radius)) continue;
+        return { at: { x, y }, cord: { depth: cord.depth, radius: cord.radius, cable: cord.cable }, body };
+      }
+    return null;
+  })()`);
+}
+
 /** A drag by the mouse from `a` by (dx, dy), `button` held (and a
  *  modifier: `true` is Shift, or "Control" or "Meta", the keys
  *  OrbitControls swaps an orbit and a pan by); `during` runs halfway, the
@@ -1053,6 +1075,22 @@ test("11: a double-click fixes the pivot on the surface; the view turns about it
     await p.page.keyboard.press("ArrowUp");
     await p.frames();
     expect(near((await p.ev<any>("window.__involve.pivot()")).client, at), "the keys' orbit about the pivot").toBeLessThan(1);
+    // a double-click on a cord drawn in front of a body: the pivot on the
+    // cord, at the depth its pick reads, not on the body behind it
+    // (attempt 2's defect 1: the tooltip read the cord, the pivot the plate)
+    const over = await cordOverBody(p);
+    expect(over, "a cord drawn over a body in the relay's view").not.toBeNull();
+    await p.page.mouse.dblclick(over!.at.x, over!.at.y);
+    await p.frames();
+    pv = await p.ev<any>("window.__involve.pivot()");
+    console.log(`B.3 cord pivot: at depth ${pv.depth.toFixed(6)}, the cord's ${over!.cord.depth.toFixed(6)} (radius ${over!.cord.radius.toFixed(4)}), the body behind at ${over!.body.depth.toFixed(6)}`);
+    expect(pv.fixed, "on a cord: fixed on the model").toBe("model");
+    expect(near(pv.client, over!.at), "the pivot where the double-click was").toBeLessThan(1);
+    expect(Math.abs(pv.depth - over!.cord.depth) / over!.cord.depth, "at the cord's depth").toBeLessThan(1e-6);
+    await p.ev("window.__involve.showPivot(60000)");
+    await p.frames();
+    await p.shot("pivot_cord_1400");
+    await p.ev("window.__involve.showPivot(0)");
     // a double-click on empty space: the model's centre (the display origin)
     const empty = await emptyPoint(p);
     await p.page.mouse.dblclick(empty.x, empty.y);
