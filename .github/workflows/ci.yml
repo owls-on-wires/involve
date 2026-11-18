@@ -2,8 +2,8 @@
 # cargo deny and cargo audit), the web app's build, the release
 # binaries for the four targets on an `involve-v*` tag (with checksums and
 # the packed reference set), and a scheduled full tier against the
-# reference set fetched from the latest release (or its cache) and the
-# performance budgets (rung V.6).
+# reference set fetched from the newest release that has it (or its
+# cache) and the performance budgets (rung V.6).
 #
 # Written for this folder as a repository of its own (its root is the
 # repository's root). Until the owner ties the folder to its remote it sits
@@ -111,15 +111,24 @@ jobs:
         with:
           path: reference
           key: reference-${{ hashFiles('tests/reference_manifest.json') }}
-      - name: fetch the reference set (the latest release's asset)
+      # the newest release that carries the set's archive (rung B.4 of
+      # 1.5.0: the latest alone had none, and the scheduled run of
+      # 2026-11-16 failed without saying so); none carrying one fails here
+      # by name.  The archive may come in numbered parts (over GitHub's
+      # 2 GiB asset limit, tools/pack_reference.sh): check_reference.sh
+      # --from joins them, checks the archive's sha256 and unpacks
+      # reference/ alone, the committed manifest kept.
+      # --prune: that release's set may be an older, larger one; the files
+      # the manifest no longer lists are deleted before the check, so the
+      # cache holds what remains
+      - name: fetch the reference set (the newest release that has it)
         if: steps.refcache.outputs.cache-hit != 'true'
         run: |
-          gh release download --pattern 'involve-reference-*.tar.zst' --dir "$RUNNER_TEMP"
-          tar --zstd -xf "$RUNNER_TEMP"/involve-reference-*.tar.zst
-      # --prune: the latest release's asset may be an older, larger set
-      # (until a release packs C.3's); the files the manifest no longer
-      # lists are deleted before the check, so the cache holds what remains
-      - run: tools/check_reference.sh --prune
+          tools/fetch_reference.sh "$RUNNER_TEMP/reference-assets"
+          tools/check_reference.sh --prune --from "$RUNNER_TEMP/reference-assets"
+      - name: check the cached reference set
+        if: steps.refcache.outputs.cache-hit == 'true'
+        run: tools/check_reference.sh --prune
       # the full tier (rung V.6): the `reference` feature runs every test
       # that needs reference/, and a missing set fails them, never skips
       - run: cargo test --all --locked --release --features reference
@@ -277,13 +286,15 @@ jobs:
       - name: checksums
         run: cd bins && sha256sum involve-* > SHA256SUMS && cat SHA256SUMS
       # The reference set travels with each release (tools/pack_reference.sh
-      # makes the archive; the owner uploads it to the tag's release once,
-      # since CI has no copy of the 2.9 GB set to pack): attached here when
-      # the previous release has it.
+      # makes the archive, in parts when over 2 GiB; the owner uploads it to
+      # a release, since CI has no copy of the 2.85 GB set to pack): the
+      # assets of the newest release that has them are attached here, so
+      # the set is carried forward; none having them leaves the release
+      # without (the full tier then fails by name until the owner attaches
+      # one).
       - name: release
         run: |
           gh release create "$GITHUB_REF_NAME" bins/* --title "$GITHUB_REF_NAME" --notes-file CHANGELOG.md --verify-tag
-          prev="$(gh release list --limit 2 --json tagName --jq '.[1].tagName' || true)"
-          if [ -n "$prev" ] && gh release download "$prev" --pattern 'involve-reference-*.tar.zst' --dir ref 2>/dev/null; then
+          if tools/fetch_reference.sh ref; then
             gh release upload "$GITHUB_REF_NAME" ref/*
           fi
