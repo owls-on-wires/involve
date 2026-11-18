@@ -2911,6 +2911,10 @@ fn spring_stretch(run: &Run, sps: &[Spring], i: usize) -> Vec<(f64, f64)> {
 /// k |x| times the length's rounding, `FLOOR_ULPS` / 4 eps of its scale
 /// ([`spring_stretch`]), as a cord's strain rounding is.
 fn spring_rounding(run: &Run, sps: &[Spring], i: usize) -> f64 {
+    // a run without springs (every golden run and docs example) reads nothing more a frame
+    if sps.is_empty() {
+        return 0.0;
+    }
     spring_stretch(run, sps, i)
         .iter()
         .zip(sps)
