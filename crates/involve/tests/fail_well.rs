@@ -838,15 +838,19 @@ fn frames_past_the_caps_are_refused_before_the_run() {
     );
     assert!(!out.exists());
     // the memory limit: refused with the numbers and the flag, nothing
-    // written
+    // written.  A frame's tendon arrays are 824 B since rung E.3: the springs'
+    // force and length, two lists empty on this run, 2 x 24 B (the size of a
+    // Vec<f64>, asserted below) over the 776 B before, and the buffers 41 x 48 B
+    // = 2.0 kB more (65.9 to 67.9 kB, the total 73.8 to 75.8 kB)
+    assert_eq!(std::mem::size_of::<Vec<f64>>(), 24);
     let o = run(&[&"run", &sc, &"--out", &out, &"--max-memory", &"1K"], &[]);
     assert_eq!(o.status.code(), Some(2));
     assert_eq!(
         stderr(&o),
         format!(
             "involve run: {}: refused: the frames would take more than the limit: frame buffers \
-             65.9 kB (41 frames x (832 B trajectory + 776 B tendon arrays)), writing 7.9 kB \
-             (the largest array, 3.9 kB, gathered and encoded): 73.8 kB against --max-memory 1.0 \
+             67.9 kB (41 frames x (832 B trajectory + 824 B tendon arrays)), writing 7.9 kB \
+             (the largest array, 3.9 kB, gathered and encoded): 75.8 kB against --max-memory 1.0 \
              kB; raise it with --max-memory SIZE, or lower the duration or the output rate\n",
             sc.display()
         )
@@ -860,8 +864,8 @@ fn frames_past_the_caps_are_refused_before_the_run() {
     assert_eq!(
         lines[0],
         format!(
-            "{}: frame buffers 65.9 kB (41 frames x (832 B trajectory + 776 B tendon arrays)), \
-             writing 7.9 kB (the largest array, 3.9 kB, gathered and encoded): 73.8 kB against \
+            "{}: frame buffers 67.9 kB (41 frames x (832 B trajectory + 824 B tendon arrays)), \
+             writing 7.9 kB (the largest array, 3.9 kB, gathered and encoded): 75.8 kB against \
              --max-memory 4.3 GB",
             sc.display()
         )
