@@ -129,6 +129,12 @@ pub struct Eval {
     pub jf: Vec<f64>,
     /// Each friction row's bound (N).
     pub nf: Vec<f64>,
+    /// d(each friction row's bound)/d(q, s), nfr x (nq + ns): a slide's
+    /// bound is `mu |f_perp|` and the cords' tensions in `f_perp` move with
+    /// the coordinates and the nodes' material coordinates (rung E.1,
+    /// [`Solver::evaluate`]); zero for a hinge's thrust bearing (lagged a
+    /// step) and a drag.
+    pub dnf: Vec<f64>,
     /// The total generalized force.
     pub qtot: Vec<f64>,
     /// The cords' elastic energy (J), the wound cord's included.
@@ -1343,6 +1349,7 @@ impl Solver {
         let nfr = md.fric.len();
         let mut jf = zeros(nfr * nq);
         let mut nf = zeros(nfr);
+        let mut dnf = zeros(nfr * (nq + ns));
         for (i, fr) in md.fric.iter().enumerate() {
             let b = &md.bodies[fr.body];
             let bdof = b.dof().unwrap_or(0);
@@ -1370,7 +1377,42 @@ impl Solver {
                 }
                 let ftot = self.add_loads(fr.body, add(f3[fr.body], scale(b.mass, md.g)), t1);
                 let ax = dot(ftot, b.frame.axis);
-                nf[i] += fr.mu * norm(sub(ftot, scale(ax, b.frame.axis)));
+                let fp = sub(ftot, scale(ax, b.frame.axis));
+                let fpn = norm(fp);
+                nf[i] += fr.mu * fpn;
+                // The bound's derivative (rung E.1, goal-v1.6.0's item 1: the damped catch's
+                // stick/slip stall).  f_perp's cord part is the sum over the spans on this body of
+                // +-P_j u (the span's direction), so d|f_perp| = e . sum +-u dP_j, e = f_perp /
+                // |f_perp| (u's own turn left out, as the cords' geometric stiffness is everywhere
+                // in the Jacobian).  Without it the slip row's Jacobian, 1 on ff alone, sent Newton
+                // along a direction blind to the bound moving: `damped_catch` with a 2 ms cord
+                // pulling 25 degrees across its slide moved the bound 16 N per m/s through the
+                // damper, ff trailed it an iterate behind, the line search took 1e-3 steps, and the
+                // step failed at every halving down to 9.6e-8 s (C.4b's finding).
+                if fpn > 0.0 {
+                    let e = scale(1.0 / fpn, fp);
+                    let w = nq + ns;
+                    for (gc, sg) in geo.iter().zip(&segs) {
+                        for sp in &gc.spans {
+                            let mut c = 0.0;
+                            if sp.body_a == fr.body {
+                                c += fr.mu * dot(e, sp.u);
+                            }
+                            if sp.body_b == fr.body {
+                                c -= fr.mu * dot(e, sp.u);
+                            }
+                            if c == 0.0 {
+                                continue;
+                            }
+                            for a in 0..nq {
+                                dnf[i * w + a] += c * sg.dpdq[sp.j * nq + a];
+                            }
+                            for col in 0..ns {
+                                dnf[i * w + nq + col] += c * sg.dpds[sp.j * ns + col];
+                            }
+                        }
+                    }
+                }
             }
         }
         let mut qtot = zeros(nq);
@@ -1402,6 +1444,7 @@ impl Solver {
             jg,
             jf,
             nf,
+            dnf,
             qtot,
             u,
             f3,
@@ -1636,6 +1679,15 @@ impl Solver {
             } else {
                 r[row] = ff[i] - nmax.copysign(tr);
                 jm[row * n + row] = 1.0;
+                // the bound's own derivative (rung E.1, `Eval::dnf`): r = ff - nmax(q1, s1) sign
+                let sgn = 1.0f64.copysign(tr);
+                let w = nq + ns;
+                for (a, &fi) in free.iter().enumerate() {
+                    jm[row * n + a] -= sgn * h * ev.dnf[i * w + fi];
+                }
+                for c in 0..ns {
+                    jm[row * n + nf + c] -= sgn * ev.dnf[i * w + nq + c];
+                }
             }
         }
         Ok((r, jm, ev))
@@ -2987,6 +3039,7 @@ fn empty_eval() -> Eval {
         jg: Vec::new(),
         jf: Vec::new(),
         nf: Vec::new(),
+        dnf: Vec::new(),
         qtot: Vec::new(),
         u: 0.0,
         f3: Vec::new(),
@@ -3020,6 +3073,62 @@ mod tests {
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+    }
+
+    /// Rung E.1's guard: a slide's friction row in slip, `ff - mu |f_perp|
+    /// sign`, has the bound's derivative in its Jacobian.  A 0.2 kg slide
+    /// (mu 0.5 against the world) hung on a damped cord (2 ms) from a post
+    /// 0.2 m to its side, so the cord pulls across the slide; at a step's
+    /// end 0.5 m/s down, with no friction force yet, the row slips.  Its
+    /// column on the slide's rate is held to the central difference of the
+    /// row, and the difference is held well off zero (the damper's 16 N per
+    /// m/s at the lay's 0.45 m, about 0.44 of it across the slide, times mu
+    /// and h): before rung E.1 the column was zero and `damped_catch` at 2 ms
+    /// stalled (C.4b's finding).
+    #[test]
+    fn a_slipping_slides_friction_row_carries_its_bounds_derivative() {
+        let text = r#"{"involve_scene": 3,
+             "bodies": [{"name": "Top", "kind": "fixed", "position": [0.2, 0, 0]},
+                        {"name": "Load", "kind": "slide", "position": [0, 0, -0.4], "mass": 0.2, "axis": [0, 0, -1]}],
+             "solver": {"mode": "tendon"},
+             "tendons": {"cables": [{"name": "c", "EA": 2000.0, "diameter": 0.0005, "damping": 0.002,
+                                     "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
+                                               {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
+                         "joints": [{"body": "Load", "mu": 0.5}]}}"#;
+        let sc = involve_scene::Scene::parse(text, None).unwrap();
+        let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        let h = sol.model.h;
+        let ctx = Ctx {
+            free: vec![0],
+            presi: Vec::new(),
+            qp: Vec::new(),
+            vp: vec![0.0],
+            h,
+            t1: h,
+            gref: Vec::new(),
+            mom0: Vec::new(),
+        };
+        let (v, dv) = (0.5, 1e-6);
+        let row = |sol: &mut Solver, v: f64| {
+            let (r, jm, ev) = sol.system(&[v, 0.0], &ctx).unwrap();
+            assert!(ev.segs[0].p[0] > 0.0, "the cord is taut at the step's end");
+            assert!(ev.nf[0] > 0.0, "the cord presses the slide");
+            // the span's turn the column leaves out: mu P |du/dq| h, |du/dq| <= 1 / L
+            (r[1], jm[2], 0.5 * ev.segs[0].p[0] * h / ev.segs[0].ell[0])
+        };
+        let (_, col, turn) = row(&mut sol, v);
+        let (up, ..) = row(&mut sol, v + dv);
+        let (down, ..) = row(&mut sol, v - dv);
+        let fd = (up - down) / (2.0 * dv);
+        // the difference's own error: the row's curvature over dv, below the turn's term here
+        assert!(
+            fd.abs() > 100.0 * turn,
+            "the bound moves with the rate: {fd}"
+        );
+        assert!(
+            (col - fd).abs() <= turn,
+            "the slip row's column {col} against its difference {fd}, the turn's term {turn}"
+        );
     }
 
     /// Rung M.4b's positions' reach, held by a unit test (S.2's verifier: no
