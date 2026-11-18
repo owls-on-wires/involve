@@ -235,10 +235,25 @@ tolerance, pass. The tiers:
   that is the case's own derivation of D h / C. The case also runs once
   turned and moved, and its derivation on the moved scene must equal the
   scene's own (a body-frame point read as a world one fails there).
+- `Tier::Static` (rung E.1, 1.6.0): an equilibrium, so no ratio. The
+  case runs once at its step, settled, and each quantity is held to its
+  derivation within `newton_tol` (the solve's acceptance) plus what is
+  left of the release's transient at the frame read, which the
+  derivation bounds by backward Euler's own decay and asserts is under a
+  tenth of `newton_tol`: "settled" is computed, not hoped. The case also
+  runs moved, as a convergence case does. `static_incline` is the first:
+  a weight on an inclined slide hung from a post by a damped cord at an
+  angle to it, its travel, its tension and the balance along the slide.
 - `Tier::Invariance` (`Rigid(name)`, no derivation): the case runs
   translated, rotated and both, and every frame with the motion undone
   equals the run as written within bounds derived from `newton_tol`; run
-  twice, its four files are equal to the byte.
+  twice, its four files are equal to the byte. The comparison covers
+  `trajectory.npz`'s `X`, `V`, `x`, `Q` (sign-free), `W`, `angle` and
+  `reaction` beside `tendon.npz`'s arrays. Slides and hinges on the
+  world: a hinge's bound takes its inertia about its axis (the body's
+  `inertia` turned onto the axis plus its mass's parallel-axis term),
+  the farthest point it carries and its cords' least moment arm over the
+  run (`hinge_lever`, rung E.1).
 - `Tier::Energy` (`Books(name)`): each account the case can derive from
   its state (`in` from gravity's work, `kinetic`, `elastic`) is held to
   the record at every frame, and each dissipation (`node`, `damp`,
@@ -261,9 +276,12 @@ The new law's cases are written first, and they fail. The solver is
 iterated until they pass, with the convergence and invariance tiers
 added for the law and the energy walk holding on every case and run. A
 case the solver cannot yet pass stays as an `#[ignore]`d test that says
-why, the ladder's red rung, as
-`a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_half_its_step`
-holds the next solver item.
+why, the ladder's red rung, until the solver answers it: the damped
+catch (a 2 ms cord caught over a rough via onto a rough slide) stalled at
+h/2 from rung C.4b until rung E.1 gave the slide's friction row in slip
+its bound's derivative, and now
+`a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_h_and_its_halves`
+runs it at h, h/2 and h/4 with no step halved.
 
 **Then the vertical slice**, in the change that adds the law:
 
@@ -306,10 +324,9 @@ next batch's to choose; these are the law's quantities.
    ten decay times 1 / sigma (sigma = c / 2m, case 2) or more, so what
    is left of the swing, |x0 - x*| e^(-sigma t), is under the tolerance
    at the frame read. The step does not move that answer, so its error
-   is the solve's and the convergence ratio has nothing to hold; the case
-   needs a static tier the harness does not have yet, its tolerance from
-   `newton_tol` as the invariance tier derives its bounds, and it runs in
-   the invariance tier too.
+   is the solve's and the convergence ratio has nothing to hold; it is a
+   `Tier::Static` case as `static_incline` is, its tolerance `newton_tol`
+   and the transient's bound, and it runs in the invariance tier too.
 2. Natural frequency and damped decay: released from the preload, ringing
    at omega_d = sqrt(k / m - sigma^2), sigma = c / 2m; a convergence case
    as `damped_hang` is, its errors backward Euler's own eigenvalue's and
