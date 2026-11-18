@@ -331,6 +331,8 @@ const SETTING_CHECKS: { id: string; value: string; read: string }[] = [
   { id: "edges", value: "off", read: "String(document.querySelector('#edges').checked) + ' ' + window.__involve.viewer.showEdges" },
   { id: "up", value: "x", read: "JSON.stringify(window.__involve.triad().rot.map((v) => v.toFixed(3)))" },
   { id: "grid", value: "off", read: "String(window.__involve.viewer.grid.visible)" },
+  // rung B.3: the mouse's scheme, read as the buttons OrbitControls is given
+  { id: "mouse", value: "fusion", read: "window.__involve.viewer.mouseScheme + ' ' + JSON.stringify(window.__involve.viewer.controls.mouseButtons)" },
 ];
 
 test("each setting changes what it says, survives a reload, and resets", async ({ browser }) => {
@@ -362,7 +364,7 @@ test("each setting changes what it says, survives a reload, and resets", async (
     await p.page.reload();
     await p.ready();
     expect((await p.ev<any>("window.__involve.settings()")).settings).toEqual({ ...DEFAULT_SETTINGS, ...Object.fromEntries(SETTING_CHECKS.map((c) => [c.id, c.value])) });
-    for (const c of ["theme", "font", "textSize", "numbers", "motion", "lengthUnit", "forceUnit", "timeUnit", "speed", "cordWidth", "detail", "edges", "grid"])
+    for (const c of ["theme", "font", "textSize", "numbers", "motion", "lengthUnit", "forceUnit", "timeUnit", "speed", "cordWidth", "detail", "edges", "grid", "mouse"])
       expect(await p.ev<string>(SETTING_CHECKS.find((x) => x.id === c)!.read), `${c} after a reload`).toBe(seen[c]);
     // each reset by its own button, back to its default (the Settings view
     // shown: since M.1 a page opens on the view its browser left)
