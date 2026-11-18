@@ -159,6 +159,50 @@ export function orbit(pos: V3, target: V3, across: number, up: number): V3 {
   return add(target, [r * s * Math.sin(theta), r * Math.cos(phi), r * s * Math.cos(theta)]);
 }
 
+// ---- the orbit about a pivot the user fixes (rung B.3) ----------------------
+
+/** The camera turned about a fixed point (`pivot`) rather than about the
+ *  point it looks at: `dTheta` radians about the world's up (+y, the
+ *  display's up), then `dPhi` radians about the camera's right (positive
+ *  turns the camera down, as OrbitControls' polar angle grows), both
+ *  applied to the camera and its target together, rigidly.  The polar
+ *  angle of (pos - target) is kept in [margin, pi - margin] (the keys'
+ *  1e-3; OrbitControls clamps its own before calling with 0).
+ *
+ *  Why the pivot stays where it is on the screen: the yaw is about the
+ *  up three's lookAt keeps, and the pitch is about the camera's right,
+ *  which is horizontal; neither rolls the camera, so lookAt(target')
+ *  with the same up gives the old camera turned by the same rotation R,
+ *  and every point's coordinates in the camera's frame (the pivot's, R
+ *  leaves it in place) are unchanged.  With pivot = target it is
+ *  OrbitControls' own orbit, the target unmoved.  (Prior art: the
+ *  report of rung B.3; camera-controls' setOrbitPoint keeps the picture
+ *  still with a focal offset instead.) */
+export function orbitAbout(pos: V3, target: V3, pivot: V3, dTheta: number, dPhi: number, margin = 1e-3): { pos: V3; target: V3 } {
+  const d = sub(pos, target);
+  const r = len(d);
+  if (!(r > 0)) return { pos, target };
+  const phi0 = Math.acos(clamp(d[1] / r, -1, 1));
+  const dp = clamp(phi0 + dPhi, margin, Math.PI - margin) - phi0;
+  const c = Math.cos(dTheta);
+  const s = Math.sin(dTheta);
+  const yaw = (v: V3): V3 => [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c];
+  // the camera's right after the yaw: up x (pos - target), horizontal
+  const dy = yaw(d);
+  const h = Math.hypot(dy[0], dy[2]);
+  const k: V3 = h > 0 ? [dy[2] / h, 0, -dy[0] / h] : [1, 0, 0];
+  const cb = Math.cos(dp);
+  const sb = Math.sin(dp);
+  // Rodrigues' rotation about the unit axis k by dp
+  const pitch = (v: V3): V3 => {
+    const kv = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
+    const x: V3 = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]];
+    return [v[0] * cb + x[0] * sb + k[0] * kv * (1 - cb), v[1] * cb + x[1] * sb + k[1] * kv * (1 - cb), v[2] * cb + x[2] * sb + k[2] * kv * (1 - cb)];
+  };
+  const turn = (p: V3): V3 => add(pivot, pitch(yaw(sub(p, pivot))));
+  return { pos: turn(pos), target: turn(target) };
+}
+
 /** Camera and target moved together across the view: `right` and `up`
  *  fractions of the distance between them, along the camera's right and
  *  up (unit vectors in the world). */

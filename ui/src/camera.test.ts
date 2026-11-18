@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import {
   MIN_CORD_PX,
@@ -7,6 +8,7 @@ import {
   homeDistance,
   largestFree,
   orbit,
+  orbitAbout,
   overlap,
   pan,
   pixelSize,
@@ -171,5 +173,75 @@ describe("triad (F-5)", () => {
     expect(x.toward).toBeNull();
     expect(x.x).toBeCloseTo(-28, 12);
     expect(x.lx).toBeCloseTo(-28 * 1.3, 12);
+  });
+});
+
+// Rung B.3: the orbit about a pivot the user fixes.  The pivot is
+// projected by three's own camera (lookAt with +y up, as OrbitControls
+// leaves it, and a view offset as U-2's framing sets one) before and
+// after each turn: it may not move by a pixel (the pass line); the
+// rotation is exact, so the bound held is a millionth of one.
+describe("the orbit about a fixed pivot (B.3)", () => {
+  const W = 1000;
+  const H = 800;
+  const shoot = (pos: V3, target: V3, p: V3): [number, number] => {
+    const cam = new THREE.PerspectiveCamera(75, W / H, 0.1, 1e4);
+    cam.setViewOffset(W, H, 140, -35, W, H);
+    cam.position.set(...pos);
+    cam.lookAt(new THREE.Vector3(...target));
+    cam.updateMatrixWorld();
+    const v = new THREE.Vector3(...p).project(cam);
+    return [((v.x + 1) / 2) * W, ((1 - v.y) / 2) * H];
+  };
+  const polar = (pos: V3, target: V3): number => Math.acos((pos[1] - target[1]) / dist(pos, target));
+
+  it("keeps the pivot on the same pixel through a sequence of turns, to the poles and back", () => {
+    let pos: V3 = [60, 45, 110];
+    let target: V3 = [5, -3, 2];
+    const pivot: V3 = [-22, 14, 9];
+    const at0 = shoot(pos, target, pivot);
+    const r0 = dist(pos, target);
+    const turns: [number, number][] = [[0.3, 0], [0, 0.2], [-1.1, -0.4], [2.5, 1.3], [0, -3], [0.7, 3], [-0.05, 0.01], [Math.PI, 0]];
+    let worst = 0;
+    for (const [a, b] of turns) {
+      const r = orbitAbout(pos, target, pivot, a, b);
+      pos = r.pos;
+      target = r.target;
+      const at = shoot(pos, target, pivot);
+      worst = Math.max(worst, Math.hypot(at[0] - at0[0], at[1] - at0[1]));
+      // a rigid turn: the camera's distance to its target and to the pivot kept
+      expect(dist(pos, target)).toBeCloseTo(r0, 9);
+      // never over a pole (the keys' margin)
+      expect(polar(pos, target)).toBeGreaterThanOrEqual(1e-3 - 1e-12);
+      expect(polar(pos, target)).toBeLessThanOrEqual(Math.PI - 1e-3 + 1e-12);
+    }
+    expect(worst).toBeLessThan(1e-6);
+  });
+
+  it("is the keys' orbit about the target when the pivot is the target", () => {
+    const pos: V3 = [10, 7, -4];
+    const target: V3 = [1, 2, 3];
+    for (const [across, up] of [[0.4, 0.2], [-1, -0.7], [0, 10]] as const) {
+      const r = orbitAbout(pos, target, target, -across, -up);
+      const k = orbit(pos, target, across, up);
+      expect(dist(r.pos, k)).toBeLessThan(1e-9);
+      expect(r.target).toEqual(target);
+    }
+  });
+
+  it("moves the target with the camera when the pivot is elsewhere, and turns the view by the asked angle", () => {
+    const pos: V3 = [0, 0, 100];
+    const target: V3 = [0, 0, 0];
+    const pivot: V3 = [30, 0, 0];
+    const r = orbitAbout(pos, target, pivot, Math.PI / 2, 0);
+    // a quarter turn about +y through (30, 0, 0): the target to (30, 0, 30)
+    expect(dist(r.target, [30, 0, 30])).toBeLessThan(1e-9);
+    expect(dist(r.pos, [130, 0, 30])).toBeLessThan(1e-9);
+    // the pitch at the clamp: asked past the pole, stopped at the margin
+    const top = orbitAbout(pos, target, pivot, 0, -10);
+    expect(polar(top.pos, top.target)).toBeCloseTo(1e-3, 12);
+    const a = shoot(pos, target, pivot);
+    const b = shoot(top.pos, top.target, pivot);
+    expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeLessThan(1e-6);
   });
 });
