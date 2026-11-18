@@ -44,10 +44,178 @@ version name (v1.3, say) is not always its release (1.2.1):
 | P | v1.5, the patch after the solver batch | 1.3.1 | the 1.3.1 section (its plan as drafted: `git show 2a13c2fe:GOAL.md`) |
 | C | the clean-up before the ladders (cited as `goal-v1.4.0`) | 1.4.0 | the 1.4.0 section |
 | A | the public repository standing alone | 1.4.1 | the 1.4.1 section |
+| B | the run file, the cable and the camera | 1.5.0 | the 1.5.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.5.0 - the run file, the cable and the camera (tag `involve-v1.5.0`, 2026-11-18)
+
+The batch "the run file, the cable and the camera" (rungs B.1-B.5): three
+of the maintainer's notes from using 1.4.0 on a real mechanism, and two
+faults 1.4.1's release showed in CI. A behaviour release: a loose scene
+now runs with no `--out` (an exit status moves, below), and the viewer
+draws a cable and turns the view differently. No golden byte moved, no
+scene field was added: a scene written for 1.4.1 runs under 1.5.0 and
+means the same. The protocol (its page changed in words only) and the
+150 frozen viewer responses did not move; no dependency was added or
+moved.
+
+### A run writes an `.isim` by default (rung B.1)
+
+- **`involve run scene.json`, or `involve run folder/` holding one, with
+  no `--out`** now runs into `NAME.isim` in the scene file's folder,
+  `NAME` as `involve pack` names a scene: the file's name without
+  `.json`, or its folder's for a file named `scene.json`
+  (`wheel/scene.json` writes `wheel/wheel.isim`). 1.4.1 refused it with
+  64 and wrote nothing. Several loose scenes each get theirs; two that
+  would write one file are refused (64).
+- **An existing `NAME.isim` is refused (74)** and nothing is written,
+  unless `--force`, as an existing `.isim` already was.
+- **The exit statuses that move**: a loose scene with no `--out`, 64
+  before, is now a run (0, or the run's own status); a loose scene that
+  does not exist, with no `--out`, was 64 (the missing `--out` was seen
+  first) and is now 74, the read's refusal, as it already was with
+  `--out`. Nothing else: an `x.iscene` input, an `x.isim` input (which
+  still needs `--out`, refused 64 without it) and every `--out` form
+  write what 1.4.1 wrote, compared file by file on the same scene (52
+  files, none differing but `summary.md`'s wall-time line) and held by
+  `crates/involve/tests/files.rs`.
+- The help, `docs/cli.md`, README's "What a run does" and its one-file
+  section, `docs/outputs.md` and `docs/building-scenes.md` say the new
+  rule; `the_words_say_where_a_run_goes` fails if a page states 1.4.1's
+  refusal or loses the new sentence.
+
+### One colour and one diameter a cable (rung B.2)
+
+- **A cable is drawn at one colour along its whole length**: its largest
+  segment tension that frame, on the run's one fixed scale (the scale,
+  its ramp, its slack threshold and its per-run maximum did not change).
+  1.4.1 coloured each segment by its own tension, so a cord that loses
+  most of its tension over a string of wraps changed colour along its
+  length: in the exhibit that prompted this, the long cables' tension
+  fell by a median 65 to 73 % from end to end. Slack is drawn only when
+  every free segment is slack. The turns wound on a drum take the
+  cable's colour; the "stored" colour (1.1.0's) is kept for a cable
+  wholly wound. `ui/src/tension.ts`'s `cableLook` is the rule, tested in
+  `tension.test.ts`.
+- **One diameter**: the cable's own, the on-screen minimum (`cordRadius`)
+  applied to the whole cable, never a segment at a time; a slack cable
+  is no longer drawn at 0.6 of it. `tube.ts`'s `addCable` draws one
+  colour and one ring radius, `tube.test.ts` reads the radius back off
+  the arrays.
+- **The pointer still reads each segment's own tension**, with the
+  cable's largest beside it. The legend gains one line, "each cable at
+  its largest tension now", the full wording its tooltip (one line: the
+  View column has no height to spare for more at 1400 x 860 with the
+  faults run's six events listed).
+- `e2e/rope.spec.ts` reads every frame's uploaded tube and line arrays
+  back, for the fixtures, every shipped example and the docs scenes, and
+  holds each cable to one colour (the scale's for its peak, checked
+  against `tendon.npz`) and one ring radius. Three rope screenshot
+  baselines moved as a named change: `via-corner` and `via-fillet` (the
+  slack fold cord at its own diameter; 3,535 and 4,345 of 57,600 pixels
+  past a tenth) and `relay-wrap` (bytes only). The viewer's guide and
+  `ui/PROTOCOL.md` say the new drawing (rung B.5).
+
+### The camera (rung B.3)
+
+- **A pivot the user fixes.** A double-click (a double tap) on a body or
+  a cord fixes the point the view turns about, at the surface point
+  under the pointer (on a cord, on the pointer's ray at the cord's
+  depth), shown by a ring while the view turns; a double-click on empty
+  space, or Reset view, returns it to the model's centre, where a loaded
+  run starts. The view turns about it wherever a pan moved the target:
+  the camera and its target turn rigidly about the pivot (`camera.ts`'s
+  `orbitAbout`, held by vitest to under 1e-6 px through turns to both
+  poles), so the pivot keeps its pixel. 1.4.1 turned about the
+  orbit target, which a pan moved.
+- **Two mouse schemes in Settings (View, Mouse)**: Involve's, the
+  default, which are 1.4.1's bindings, and Fusion 360's (middle-drag
+  pans, Shift and middle-drag orbits, the wheel zooms to the cursor, the
+  left button chooses a body). Every binding, each button with and
+  without Shift, Ctrl or Cmd, is a row of `keys.ts`'s table, which the
+  Settings help and README are held to word for word. Changing the
+  scheme moves nothing on the screen (the no-shift test, run with each).
+- Prior art, borrowed: SolidWorks' and Fusion 360's fixed centre set on
+  the model with empty space returning the model's centre (here a
+  double-click, since a click already chooses a body); Fusion 360's
+  bindings; camera-controls' bindings as a table and its rule that fixing
+  a point moves nothing. Not taken: Blender's and Onshape's per-drag
+  pivot (the point is the user's to fix), TrackballControls (it rolls the
+  picture). three's vendored `OrbitControls` (r160) is kept, with two
+  marked patches that hand its turn to the pivot; no dependency was
+  added.
+
+### CI's two faults from 1.4.1 (rung B.4)
+
+- **The timing bound.** On 1.4.1's tag run (44239781516)
+  `bodies_declared_and_never_sent_hold_no_worker` took 16.4 s against an
+  8 s bound, while main's run of the same commit took about 2 s: a slow
+  runner, not the server. The bound is now derived from what the server
+  is configured to do: 40 connections that never send their bodies held
+  one after another for `min(head, drain)` each would take 40 s; the test
+  fails at three quarters of that, 30 s (1.8 times the slow runner's),
+  and asserts the bound stays at least 20 times either timeout.
+  `quick()` pins one decimation slot so the workers are 17 on every
+  host. Every other time bound in `crates/viewer/tests/http_limits.rs`
+  is derived the same way from a configured time or named as a give-up
+  with its reason; the cap test polls instead of sleeping 200 ms.
+- **The fetch of the reference set.** The scheduled full tier of
+  2026-11-16 (43869768147) failed at the fetch: it asked the latest
+  release for an `involve-reference-*.tar.zst`, and no release carries
+  one. `tools/fetch_reference.sh` now takes the assets of the newest
+  release that has them and fails by name when none has (since rung B.5
+  a failing `gh` call stops it with `gh`'s message instead of reading as
+  "none carries"). `tools/pack_reference.sh` splits an archive over
+  GitHub's 2 GiB asset limit into numbered parts and checks they re-join
+  to its sha256; `tools/check_reference.sh --from` joins them, checks the
+  digest and unpacks `reference/`. The set as it is (1,821 files,
+  2,850,034,725 bytes) packs to 550,878,841 bytes, one file. README's
+  "The reference set" says how the asset reaches a release: the
+  maintainer packs and uploads it by hand, and CI's publish job carries
+  the newest release's reference assets to each later one.
+
+### The release (rung B.5)
+
+- The version is 1.5.0 (the workspace, `Cargo.lock`, `fuzz/Cargo.lock`).
+  The five shipped examples are packed again by 1.5.0: each differs from
+  1.4.1's only in its manifest's `involve` stamp. `docs/cli.md`,
+  `docs/viewer.md` and `docs/protocol.md` are regenerated. README's
+  release names are 1.5.0's.
+- The pages B.2 left describing the old drawing (`ui/README.md`'s "Using
+  the viewer" and its `docs/viewer.md`, `ui/PROTOCOL.md` and its
+  `docs/protocol.md`) say one colour a cable; the testkit's message for
+  a missing reference set and `CONTRIBUTING.md` name the fetch.
+
+### What moved
+
+No golden byte: `regen-golden --dry-run` at the release commit moved 0
+of 232 golden files and 0 of 28 smoke files (the version stamp in
+`trajectory.npz`'s meta is masked by every comparison of frozen
+outputs, rung C.3 of 1.4.0).
+
+### Known limits
+
+- The stored colour is drawn only for a cable wholly wound on a drum,
+  and no run in the test suite or the reference set has one, so it is
+  held by `cableLook`'s vitest and by the legend's swatch (at least 20
+  apart in CIEDE2000 from every other swatch), not by a drawn pixel.
+- The legend's cable line must stay one line: with the faults run's six
+  events the View column has no pixel to spare at 1400 x 860
+  (`e2e/rope.spec.ts` fails if the line wraps).
+- The pivot is a world point, not attached to the body or cord it was
+  picked on, and not kept across a reload. A view restored from the
+  view memory may look away from the model's centre and still turns
+  about it. On a cord the pivot is at the cord's centre line, at most
+  its drawn radius behind the tube's surface.
+- A double-click is two clicks within 500 ms and 10 px (`DOUBLE_MS`,
+  `DOUBLE_PX` in `keys.ts`), not the system's setting; there is none
+  while the ruler is out. Touch is the same in both schemes.
+- `tools/fetch_reference.sh` looks at the newest 100 releases. Until
+  the maintainer attaches a packed reference set to a release, the
+  scheduled full tier stops at the fetch, saying so.
 
 ## 1.4.1 - the public repository standing alone (tag `involve-v1.4.1`, 2026-11-17)
 
