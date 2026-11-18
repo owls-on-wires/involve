@@ -156,7 +156,11 @@ Plain `cargo test --all` is the fast tier (a minute or two
 here; the reference tests print SKIPPED); it runs the 58 golden runs
 against their digests (`crates/involve/tests/golden.rs`, from
 `tests/golden/`). `--features reference` is the full tier: the reference
-set's oracles, level T and level 5, the golden runs' energy walk. The
+set's oracles, level T and level 5, the golden runs' energy walk; it
+needs `reference/`, which `tools/fetch_reference.sh` downloads from the
+newest release that carries it and `tools/check_reference.sh --from`
+unpacks (README's "The reference set" also says how the archive reaches
+a release: the maintainer packs and uploads it by hand). The
 budgets (`tests/budgets.toml`) fail a change that makes a run 5 % more
 instructions or the viewer's first frame slower than 0.2 s; a baseline
 moves only as a named change, its date, commit and reason in the file's

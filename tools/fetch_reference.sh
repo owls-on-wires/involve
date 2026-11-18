@@ -27,7 +27,12 @@ tags="$(gh release list --limit 100 --exclude-drafts --json tagName,createdAt \
 looked=0
 while IFS= read -r tag; do
     looked=$((looked + 1))
-    names="$(gh release view "$tag" --json assets --jq '.assets[].name' | grep -E "$assets" || true)"
+    # gh's own failure (the network, the token) stops the script under
+    # set -e, with gh's message: only "no matching asset" moves on to the
+    # next release (rung B.5 of 1.5.0; B.4's verifier, note 6: the two were
+    # one `|| true`, so a failing call read as "none carries")
+    all="$(gh release view "$tag" --json assets --jq '.assets[].name')"
+    names="$(grep -E "$assets" <<<"$all" || true)"
     [ -n "$names" ] || continue
     args=()
     while IFS= read -r n; do args+=(--pattern "$n"); done <<<"$names"

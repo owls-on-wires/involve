@@ -214,8 +214,9 @@ tendon cord as the solver models it: arcs round its wraps, every turn
 wound on its drums, fillets at the vias with a `bend_radius`, straight
 spans between (`ui/src/rope.ts`). The app, not the server, lays the
 curves because the tooltip's places (a span between two named nodes, a
-wrap, a drum's turn) and the stored turns' own colour need the route's
-structure where the line is drawn; `/api/frames` and `IVF1` are
+wrap, a drum's turn) and a cable's one colour (its largest tension over
+the segments not wound on a drum, which carry none in the model) need
+the route's structure where the line is drawn; `/api/frames` and `IVF1` are
 unchanged. A run with no `tendon.npz` (a particle run) is drawn through
 its points as given.
 

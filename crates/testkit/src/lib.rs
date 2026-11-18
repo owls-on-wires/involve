@@ -73,9 +73,9 @@ pub fn reference(what: &str) -> Option<PathBuf> {
     let root = reference_dir();
     assert!(
         root.join("T1").is_dir(),
-        "no reference set at {} for {what}: fetch it (tools/pack_reference.sh says how the release \
-         asset is made; README.md, 'The reference set') or set INVOLVE_REFERENCE (the full tier, \
-         the `reference` feature, never skips)",
+        "no reference set at {} for {what}: fetch it (tools/fetch_reference.sh ASSETS, then \
+         tools/check_reference.sh --from ASSETS; README.md, 'The reference set') or set \
+         INVOLVE_REFERENCE (the full tier, the `reference` feature, never skips)",
         root.display()
     );
     Some(root)

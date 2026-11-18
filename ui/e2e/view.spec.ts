@@ -29,12 +29,15 @@
 //    the point the view turns about at the surface under the pointer,
 //    the ring shown there; a drag turns the view about it and it stays on
 //    its pixel (to one) throughout, damping included; a double-click on
-//    empty space returns it to the model's centre; Reset view lets it go.
+//    empty space, or Reset view, returns it to the model's centre.
 // 12. (rung B.3) Each mouse scheme, button by button, as keys.ts's table
 //    says: Involve's (1.4.1's) and Fusion 360's; the scheme changed in
 //    Settings moves nothing.
 // 13. (rung B.3) By touch at 360 px, in each scheme and both themes: a
 //    double tap fixes the pivot, one finger turns the view about it.
+// 14. (rung B.3) A loaded run's pivot is the model's centre: after a pan
+//    the view turns about the centre, not the panned target, and a new
+//    run puts it back there.
 //
 // The root holds the shipped faults run and the relay (its run and the
 // scene alone).  Screenshots go to out/e2e/view/ and are looked at.

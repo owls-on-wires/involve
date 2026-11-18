@@ -412,10 +412,16 @@ run's `wound`), a fillet at a via the scene gives a bend radius (an
 edge or rim guide), a corner at one it does not, straight spans between.
 Curves are sampled to a chord error of a tenth of the cord's radius and
 a length error of 0.02 %, with a cap of 60,000 points a frame across
-all cords. A straight span keeps its segment's tension colour; across a
-wrap or a fillet the colour runs from the incoming span's to the
-outgoing one's; the turns wound on a drum carry no tension in the model
-and have their own colour ("stored", in the legend). Each cord is one
+all cords. A cable is drawn at one colour and one diameter along its
+whole length: the colour of its largest segment tension that frame, on
+the run's one scale, so a cord that loses most of its tension over a
+string of wraps still reads as one cord; slack only when every segment
+of it is slack; its turns wound on a drum in the same colour (the model
+keeps no tension there), and the "stored" colour only for a cable
+wholly wound. Its diameter is its own, widened as a whole where it
+would be thinner than the on-screen minimum, never a segment at a
+time. The pointer still reads each segment's own tension, with the
+cable's largest beside it. Each cord is one
 continuous tube (rings shared from segment to segment, mitred joints,
 smooth shading, round ends) with the 1-pixel line still drawn through
 it so a thin cord stays visible from far away. The tooltip names the
@@ -777,5 +783,8 @@ ending at Tip's tie as Tip's pose puts it. Screenshots in
 
 `theme.test.ts` holds every pair of the palette's cord colours at least
 20 apart in CIEDE2000, and `e2e/polish.spec.ts` measures the pixels
-drawn: a loaded, a slack and a stored cord and the background at least
-10 apart, the legend's swatches 20.
+drawn: a loaded and a slack cord and the background at least 10 apart,
+the legend's swatches (stored among them) 20. Since 1.5.0 no run in the
+suite draws the stored colour (a turn on a drum takes its cable's
+colour, and no cable there is wholly wound), so it is held apart by its
+swatch alone.
