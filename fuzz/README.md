@@ -13,7 +13,7 @@ it belongs to**, not only here.
 | Target | Reader | Input |
 |---|---|---|
 | `scene_json` | `Scene::parse`, `Scene::validate`, the writer read back | arbitrary text |
-| `scene_mutate` | the same, `Model::new`, the viewer's lay of the scene (`involve_viewer::lay`: a scene alone's cords as laid, `/api/nodes`; rung N.4) and a few steps of a run | a smoke scene, or `tests/chain/two_link.json` (rung M.4b: a body's `parent`), with up to three edits (`arbitrary`): a value replaced by a special number (NaN, infinity, 1e308, the bounds' edges), another type, a name, or removed or repeated |
+| `scene_mutate` | the same, `Model::new`, the viewer's lay of the scene (`involve_viewer::lay`: a scene alone's cords as laid, `/api/nodes`; rung N.4; its springs, rung E.3) and a few steps of a run | a smoke scene, `tests/chain/two_link.json` (rung M.4b: a body's `parent`), or the ladder's `spring_preload` or `spring_cord` (rung E.3: springs), with up to three edits (`arbitrary`): a value replaced by a special number (NaN, infinity, 1e308, the bounds' edges), another type, a name, or removed or repeated |
 | `stl` | `read_stl` (trimesh's reading) and `read_stl_valid` (the input rules) | arbitrary bytes |
 | `viewer_mesh` | the viewer's STL reader, the weld, the decimation to a budget, IVM1 encode and decode | a budget byte and arbitrary bytes |
 | `ivm1` | `meshes::decode`, which reads the mesh cache's files | arbitrary bytes |
@@ -21,13 +21,13 @@ it belongs to**, not only here.
 | `container_parts` | the manifest (`involve.json`) and `check_member_name` | arbitrary bytes |
 | `npz` | `Npz` (every member's header and array), `TrajectoryView`, each display field, frame chunks (the IVF1 encoder); the same bytes as a `tendon.npz`'s turns (`/api/turns`, rung N.3) and joints (`&joints=1`, rung N.6) against the faults smoke scene | arbitrary bytes |
 | `events_csv` | `csv_rows`, `read_events` | arbitrary text |
-| `api` | every endpoint through `App::handle` | a method, a path and a query built from the run ids, the parameters and arbitrary values (`arbitrary`), or raw text; a reply must not be a 5xx |
+| `api` | every endpoint through `App::handle` (since rung E.3, `/api/nodes`' `springs` among the parameters) | a method, a path and a query built from the run ids, the parameters and arbitrary values (`arbitrary`), or raw text; a reply must not be a 5xx |
 | `http` | `involve serve`'s HTTP layer (`tiny_http`'s parser, the URL split, the headers it reads) over a socket | arbitrary bytes; an answer and a close within 5 s |
 
 IVF1 has no decoder in Involve (the web app decodes it); its encoder is
 reached through `npz`, `container` and `api`.  The `api` and `http`
 targets serve the smoke subset's T1 runs and two containers packed from
-them, not r4's meshes: decimating its 2.7 MB drum takes seconds, a
+them (the `api` target also the ladder's spring scenes alone, rung E.3), not r4's meshes: decimating its 2.7 MB drum takes seconds, a
 per-request time bound that is rung V.5's, not a reader's fault.  The
 start checks are not run by `scene_mutate`: their dense resampling has no
 memory cap yet (V.F's finding, V.4's cap), and a guide moved off its mesh

@@ -19,6 +19,13 @@ pub fn smoke() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/smoke")
 }
 
+/// The ladder's cases (`tests/ladders/`): the springs' scenes (rung E.3,
+/// 1.6.0), as seeds and as scenes alone the viewer serves.
+#[must_use]
+pub fn ladders() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/ladders")
+}
+
 /// A scratch folder for this process (under the system's temporary
 /// folder, named by the target and the process), made on first use.
 ///
@@ -41,7 +48,9 @@ pub fn scratch(target: &str) -> PathBuf {
 /// (rung M.4b) `tests/chain/two_link.json`, a two-link arm on serial
 /// joints: its `parent` replaced by a name, null, another type or removed,
 /// and its chain's numbers edited, reach the reader's chain rules and the
-/// solver's chain.
+/// solver's chain; and (rung E.3, 1.6.0) two of the ladder's spring
+/// scenes, `spring_preload` (a spring to the world) and `spring_cord` (a
+/// spring between two bodies, in series with a cord).
 #[must_use]
 pub fn seeds() -> &'static [(PathBuf, Json)] {
     static SEEDS: OnceLock<Vec<(PathBuf, Json)>> = OnceLock::new();
@@ -64,9 +73,16 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
                 out.push((f, doc));
             }
         }
-        let f = smoke().join("../chain/two_link.json");
-        if let Ok(Ok(doc)) = std::fs::read_to_string(&f).map(|t| json::loads(&t)) {
-            out.push((f, doc));
+        // rung E.3 (1.6.0): springs, one to the world and one between two
+        // bodies, so an edit reaches the springs' reader and their lay
+        for f in [
+            smoke().join("../chain/two_link.json"),
+            ladders().join("spring_preload/scene.json"),
+            ladders().join("spring_cord/scene.json"),
+        ] {
+            if let Ok(Ok(doc)) = std::fs::read_to_string(&f).map(|t| json::loads(&t)) {
+                out.push((f, doc));
+            }
         }
         out
     })
@@ -281,7 +297,8 @@ fn edit(doc: &mut Json, path: &[Step], value: &Value, names: &[String]) {
 /// A root made once a process for the viewer's targets: the smoke
 /// subset's T1 runs (their small meshes: a decimation of r4's 2.7 MB drum
 /// takes seconds, which is V.5's per-request time bound, not a reader's
-/// fault), and `.isim` / `.iscene` files packed from two of them.
+/// fault), `.isim` / `.iscene` files packed from two of them, and the
+/// ladder's spring scenes alone (rung E.3, 1.6.0).
 #[must_use]
 pub fn app_root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -301,6 +318,19 @@ pub fn app_root() -> &'static Path {
         }
         for (run, file) in [("stop", "stop.isim"), ("faults", "faults.iscene")] {
             let _ = involve_container::pack(&root.join(run), &root.join(file), None);
+        }
+        // the springs' scenes alone (rung E.3, 1.6.0): `/api/nodes?springs=1`
+        // lays each, and every spring scene of the ladder is one of them
+        if let Ok(rd) = std::fs::read_dir(ladders()) {
+            for e in rd.flatten() {
+                let scene = e.path().join("scene.json");
+                let name = e.file_name();
+                if name.to_string_lossy().starts_with("spring_") && scene.is_file() {
+                    let dst = root.join(&name);
+                    let _ = std::fs::create_dir_all(&dst);
+                    let _ = std::fs::copy(&scene, dst.join("scene.json"));
+                }
+            }
         }
         root
     })

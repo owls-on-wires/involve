@@ -6,7 +6,8 @@
 //! runs a few steps without a panic (the solver's own refusals are
 //! errors, not crashes).  The viewer's lay of a valid scene (rung N.4:
 //! a scene alone's cords as laid and `/api/nodes`, which read the same
-//! scene; `involve_viewer::lay`) never panics either.
+//! scene; `involve_viewer::lay`) never panics either, nor its springs
+//! (rung E.3, 1.6.0: `/api/nodes?springs=1`).
 #![no_main]
 
 use involve_fuzz::Mutation;
@@ -30,6 +31,9 @@ libfuzzer_sys::fuzz_target!(|m: Mutation| {
     // what the viewer draws of it (`/api/run` of the scene alone, `/api/nodes`,
     // with each via's bend radius as rung N.3 asks for it)
     let _ = involve_viewer::lay::nodes_json(&s, involve_viewer::lay::Bends::Radii);
+    // and its springs (rung E.3, 1.6.0: `/api/nodes?springs=1`, each rest
+    // length the solver's lay)
+    let _ = involve_viewer::lay::springs_json(&s);
     if !m.run {
         let _ = involve_tendon::model::Model::new(&s, None);
         return;

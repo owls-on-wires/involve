@@ -17,6 +17,8 @@ use involve_viewer::traj::TrajectoryView;
 use involve_viewer::turns::{Joints, Rates, Src, Turns};
 
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
+    // the turns reader's scene, read once (below)
+    static SCENE: OnceLock<Option<Scene>> = OnceLock::new();
     let bytes = Arc::new(data.to_vec());
     if let Ok(mut z) = Npz::from_bytes(Shared(bytes.clone()), Path::new("fuzz.npz")) {
         for name in z.files() {
@@ -30,7 +32,6 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     }
     // the turns reader: the smoke subset's faults scene (a wrap, a via,
     // four cords), any frame count from the data's first byte
-    static SCENE: OnceLock<Option<Scene>> = OnceLock::new();
     if let Some(sc) = SCENE
         .get_or_init(|| Scene::load(involve_fuzz::smoke().join("T1/faults/scene.json")).ok())
         .as_ref()

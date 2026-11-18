@@ -2,7 +2,10 @@
 //! the smoke subset's T1 runs and two containers: a method, a path and a
 //! query built from the run ids, the parameters' names and arbitrary
 //! values (numbers past i64, negative, text), or arbitrary raw text.  A
-//! reply is never a panic and never a 5xx.
+//! reply is never a panic and never a 5xx.  Since rung E.3 (1.6.0) the root
+//! also holds the spring ladder's scenes alone, and `springs` is among the
+//! parameters (`/api/nodes?springs=1`: each spring's rest length is the
+//! solver's lay).
 #![no_main]
 
 use std::fmt::Write;
@@ -46,7 +49,8 @@ const PATHS: &[&str] = &[
     "/index.html",
 ];
 const KEYS: &[&str] = &[
-    "run", "start", "count", "body", "faces", "bends", "joints", "rates", "cords", "chain", "x",
+    "run", "start", "count", "body", "faces", "bends", "joints", "rates", "cords", "chain",
+    "springs", "x",
 ];
 const ODD: &[&str] = &[
     "99999999999999999999",
