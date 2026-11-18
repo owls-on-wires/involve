@@ -32,6 +32,12 @@
 //! Rust in [`linalg`].  A mass
 //! from a mesh's volume is refused by name (no reference scene uses it).
 //!
+//! Rung E.2 (1.6.0) adds the linear spring (`tendons.springs[]`): a
+//! stiffness and a damper between two bodies' points, or a body's and the
+//! world's, laid at a preload or a rest length; its force enters the
+//! momentum rows and the bodies' force (a slide's friction bound sees it),
+//! its stored energy `elastic` and its damper's work `damp`.
+//!
 //! The named constants (`STEP`, `NEWTON_TOL`, `NEWTON_MAX`, `HALVINGS`,
 //! `GAP_HOLD`, `SINGULAR_PIVOT`, `NODE_DRAG` and the others) are in one
 //! module, `involve_geom::consts` (rung R.2), with the Python's names,

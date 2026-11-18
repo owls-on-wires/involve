@@ -262,14 +262,16 @@ struct Expected {
 trait Case: Sync {
     /// The folder's name under `tests/ladders/`.
     fn name(&self) -> &'static str;
-    /// The tiers that run it: one, or (rung E.2) two, as the spring's
-    /// preloaded equilibrium is held static and compared moved in the
-    /// invariance tier, and its slip is a convergence case whose friction's
-    /// work the energy tier books.
+    /// The tiers that run it: one, or (rung E.2) several, as the spring's
+    /// preloaded equilibrium is held static, compared moved in the
+    /// invariance tier and its accounts held in the energy tier, and its
+    /// slip is a convergence case whose friction's work the energy tier
+    /// books.
     fn tiers(&self) -> &'static [Tier];
     /// The dissipations the energy tier holds the case to booking ([`books`]):
     /// every one for the cords' cases, which have a via, a damper and a rough
-    /// slide; the spring's slip books the slide's alone (rung E.2).
+    /// slide; a spring case (rung E.2) the ones its scene has, its damper's
+    /// (`damp`), its slide's friction (`slide`), or none.
     fn dissipations(&self) -> &'static [&'static str] {
         &["node", "damp", "slide"]
     }
@@ -580,12 +582,15 @@ fn convergence(case: &dyn Case) -> Vec<Row> {
     );
     let mut mine = Vec::new();
     for ((e0, em), g) in ex0.iter().zip(&exm).zip(&got) {
+        // a quantity whose value is zero (the spring's slip sticks at its rest point, rung E.2)
+        // has its derivation's rounding against the tolerance's scale instead, as the static
+        // tier's balance has
         mine.push(Row {
             case: case.name(),
             quantity: format!("{}: derivation of {}", m.label, e0.quantity),
             expected: e0.value,
             got: em.value,
-            tol: MOVED_DERIVATION * e0.value.abs(),
+            tol: MOVED_DERIVATION * e0.value.abs().max(e0.tol),
         });
         mine.push(Row {
             case: case.name(),
@@ -812,7 +817,8 @@ fn moved(scene: &Json, m: &Motion) -> Json {
                 };
                 for (sk, sv) in kv.iter_mut() {
                     match sk.as_str() {
-                        "duration" | "output_rate" => {}
+                        // a stop names two bodies' face guides, in their frames (rung E.2's stop case)
+                        "duration" | "output_rate" | "stops" => {}
                         "gravity" => *sv = jv3(qrot(m.r, v3(sv))),
                         // a load's force is a world-frame table, [t, fx, fy, fz] a row: each row's
                         // force turns with the motion (a direction: the translation leaves it);
@@ -1898,7 +1904,8 @@ fn settled_left(scene: &Json, k: f64, c: f64, m: f64, f0: f64, h: f64) -> f64 {
 /// the end times c, is inside the same bound (the transient's velocity is
 /// what its factor 1 + c w0 / k carries).  It also runs in the invariance
 /// tier: the spring on the world has a world point, which the motion moves
-/// with the world ([`moved`]).
+/// with the world ([`moved`]); and in the energy tier, its stored energy
+/// and its damper's loss booked ([`books`], `damp` its one dissipation).
 struct SpringPreload;
 
 impl SpringPreload {
@@ -1922,7 +1929,10 @@ impl Case for SpringPreload {
         "spring_preload"
     }
     fn tiers(&self) -> &'static [Tier] {
-        &[Tier::Static, Tier::Invariance]
+        &[Tier::Static, Tier::Invariance, Tier::Energy]
+    }
+    fn dissipations(&self) -> &'static [&'static str] {
+        &["damp"]
     }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let (travel, left) = Self::balance(scene, h);
@@ -2002,7 +2012,9 @@ fn ringing(sigma: f64, wd: f64, h: f64) -> Vec<Expected> {
 /// and period P (1 + h sigma) to first order, each tolerance twice its
 /// leading term, D h / C ([`ringing_band`]) asserted small.  The reader is
 /// the hang's ([`prony`]); the spring pushes as it pulls, so unlike the
-/// cord nothing goes slack on the swing past the rest point.
+/// cord nothing goes slack on the swing past the rest point.  The energy
+/// tier holds its stored energy from the state at every frame and its
+/// damper's loss booked (`damp`).
 struct SpringRing;
 
 impl Case for SpringRing {
@@ -2010,7 +2022,10 @@ impl Case for SpringRing {
         "spring_ring"
     }
     fn tiers(&self) -> &'static [Tier] {
-        &[Tier::Convergence]
+        &[Tier::Convergence, Tier::Energy]
+    }
+    fn dissipations(&self) -> &'static [&'static str] {
+        &["damp"]
     }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let sp = spring0(scene);
@@ -2092,7 +2107,8 @@ impl Cx {
 /// backward Euler's own decay of the high mode, |1 - h `lambda_hi`|^-n over
 /// n steps, is under 1e-9, so the fit sees the low mode alone.  The cord
 /// must stay taut for kc to hold: the reader asserts its tension never
-/// reaches zero.
+/// reaches zero.  The energy tier holds the cord's and the spring's stored
+/// energy from the state at every frame, and the damper's loss booked.
 struct SpringCord;
 
 impl SpringCord {
@@ -2170,7 +2186,10 @@ impl Case for SpringCord {
         "spring_cord"
     }
     fn tiers(&self) -> &'static [Tier] {
-        &[Tier::Convergence]
+        &[Tier::Convergence, Tier::Energy]
+    }
+    fn dissipations(&self) -> &'static [&'static str] {
+        &["damp"]
     }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let (low, _) = Self::modes(scene);
@@ -2231,7 +2250,9 @@ impl Case for SpringCord {
 /// balance's slope in the travel, F |`n_a` . a|) and the record's rounding,
 /// `FLOOR_ULPS` eps n S (n steps, S the larger of `in` and the stored
 /// energy).  The energy walk names the run in [`CATCHES`], whose catch term
-/// bounds the jump.
+/// bounds the jump, and the energy tier holds `in`, the kinetic and the
+/// stored energy from the state at every frame (no dissipation booked: the
+/// spring is undamped and the slide smooth).
 struct SpringStop;
 
 impl SpringStop {
@@ -2301,7 +2322,10 @@ impl Case for SpringStop {
         "spring_stop"
     }
     fn tiers(&self) -> &'static [Tier] {
-        &[Tier::Static]
+        &[Tier::Static, Tier::Energy]
+    }
+    fn dissipations(&self) -> &'static [&'static str] {
+        &[]
     }
     #[expect(
         clippy::many_single_char_names,

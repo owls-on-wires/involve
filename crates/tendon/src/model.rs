@@ -43,7 +43,7 @@ use involve_geom::consts::STEP;
 use involve_geom::num::{M3, V3, dot, matmul, matvec, transpose};
 use involve_geom::pose::{Frame, Joint, unit};
 use involve_geom::route::{self, Circle, NodeGeom, RouteNode};
-use involve_scene::tendons::{NoBack, NodeKind, TendonPretension};
+use involve_scene::tendons::{NoBack, NodeKind, SpringLay, TendonPretension};
 use involve_scene::{DriveKind, Kind, Scene};
 
 use crate::Error;
@@ -277,6 +277,35 @@ impl Cable {
     }
 }
 
+/// One compiled spring (rung E.2, 1.6.0; `involve_scene::tendons::TendonSpring`):
+/// a linear spring with a damper between a point of body `a` and a point of
+/// body `b`, or the world's point `pb` when there is no `b`.  Its force
+/// along the line between them is `P = k (L - L0) + c dL/dt`, positive
+/// stretched (it pushes when compressed, unlike a cord), its stored energy
+/// `k (L - L0)^2 / 2`; `dL/dt` is the length's change over the step, as a
+/// cord's strain rate is ([`crate::solver`]'s evaluation).
+#[derive(Clone, Debug)]
+pub struct Spring {
+    /// The scene's name.
+    pub name: String,
+    /// The first end's body (its index).
+    pub a: usize,
+    /// The first end, in body a's frame.
+    pub pa: V3,
+    /// The second end's body, if not the world.
+    pub b: Option<usize>,
+    /// The second end, in body b's frame or the world's.
+    pub pb: V3,
+    /// Stiffness k (N/m).
+    pub k: f64,
+    /// Damping c (N s/m).
+    pub c: f64,
+    /// How the rest length is given (the lay reads it).
+    pub lay: SpringLay,
+    /// The rest length L0 (m), set at the lay.
+    pub l0: f64,
+}
+
 /// The scene's model, as `TendonSolver.__init__` builds it before the lay.
 #[derive(Clone, Debug)]
 pub struct Model {
@@ -317,6 +346,8 @@ pub struct Model {
     pub stops: Vec<Stop>,
     /// The cables.
     pub cables: Vec<Cable>,
+    /// The springs (rung E.2), in the scene's order.
+    pub springs: Vec<Spring>,
     /// The number of inner nodes (the material coordinates the step solves).
     pub ns: usize,
     /// The loads: (body index, point in its frame, the table's times, and
@@ -389,14 +420,6 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
-        // the scene reads springs from rung E.2's first commit and the step simulates them from
-        // its next: until then a scene with one is refused by name, never run without it
-        if let Some(sp) = td.springs.first() {
-            return Err(Error::Scene(format!(
-                "tendons.springs[0]({}): springs are read but not yet simulated",
-                sp.name
-            )));
-        }
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -890,7 +913,35 @@ impl Model {
             });
             ns += k - 1;
         }
+        // the springs (rung E.2): each end's body by index, the world's end its point as written
+        let body_of = |sp: &str, n: &str| {
+            bi.get(n)
+                .copied()
+                .ok_or_else(|| Error::Scene(format!("spring {sp}: no body {n}")))
+        };
+        let springs = td
+            .springs
+            .iter()
+            .map(|sp| {
+                Ok(Spring {
+                    name: sp.name.clone(),
+                    a: body_of(&sp.name, &sp.body_a)?,
+                    pa: sp.point_a,
+                    b: sp
+                        .body_b
+                        .as_deref()
+                        .map(|n| body_of(&sp.name, n))
+                        .transpose()?,
+                    pb: sp.point_b,
+                    k: sp.stiffness,
+                    c: sp.damping,
+                    lay: sp.lay,
+                    l0: 0.0,
+                })
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
         Ok(Model {
+            springs,
             coupled: dofs.iter().map(|&b| tree.in_chain(b)).collect(),
             tree,
             bodies,

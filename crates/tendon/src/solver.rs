@@ -12,6 +12,8 @@
 //! - momentum, one a free coordinate: `m (v1 - v0) / h - Q(q1, v1, s, lam,
 //!   f) = 0`, Q the cords' generalized force (their energy's gradient: `-P
 //!   G` on the lengths, the conjugate `N dL0` on a drum's rest length),
+//!   the springs' `-P G` (rung E.2, 1.6.0: `P = k (L - L0) + c dL/dt`
+//!   along each spring's line, pushing when compressed),
 //!   gravity, the loads, the stops' `Jg^T lam` and the friction's `Jf^T f`;
 //!   a coordinate whose body is in a chain (rung M.4b, serial joints:
 //!   [`involve_geom::chain`]) has Kane's inertial force in place of
@@ -65,10 +67,10 @@ use involve_geom::consts::{
 };
 use involve_geom::num::{V3, add, dot, matmul, matvec, norm, pairwise_sum, scale, sub, transpose};
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
-use involve_scene::tendons::TendonPretension;
+use involve_scene::tendons::{SpringLay, TendonPretension};
 
 use crate::linalg::{How, inner, newton_dir, sub_tn_product};
-use crate::model::{Cable, Model};
+use crate::model::{Cable, Model, Spring};
 use crate::{Error, RunOut};
 
 /// The energy accounts' names, in tendon.npz's order (`ENERGY_KEYS`).
@@ -96,6 +98,25 @@ pub struct Seg {
     pub d: Vec<f64>,
     /// Each segment's length (m).
     pub ell: Vec<f64>,
+}
+
+/// One spring at an evaluation (rung E.2, 1.6.0): its length, its force
+/// and its damper's part of it, its direction, its length's gradient G =
+/// dL/dq, and its stiffness at the step, dP/dL = k + c / h.
+#[derive(Clone, Debug)]
+pub struct SpringEval {
+    /// Its length (m).
+    pub len: f64,
+    /// Its force (N, positive stretched).
+    pub p: f64,
+    /// Its damper's part of the force (N).
+    pub damp: f64,
+    /// The unit direction from its first end to its second (world).
+    pub dir: V3,
+    /// dL/dq, one a coordinate.
+    pub g: Vec<f64>,
+    /// dP/dL at the step (N/m).
+    pub kk: f64,
 }
 
 /// Everything at one evaluation (`_evaluate`'s dict, and what `_system`
@@ -139,8 +160,10 @@ pub struct Eval {
     pub qtot: Vec<f64>,
     /// The cords' elastic energy (J), the wound cord's included.
     pub u: f64,
-    /// The cords' force on each body (N, world).
+    /// The cords' and the springs' force on each body (N, world).
     pub f3: Vec<V3>,
+    /// Every spring at the evaluation (rung E.2), the scene's order.
+    pub springs: Vec<SpringEval>,
     /// The step's end values the evaluation was made at.
     pub v1: Vec<f64>,
     /// The coordinates.
@@ -311,6 +334,9 @@ pub struct Solver {
     /// The last committed step's strains, a cable each (the damping's
     /// rate).
     eps_prev: Vec<Vec<f64>>,
+    /// Each spring's length at the last committed step (rung E.2): its
+    /// damper's rate is the length's change over the step from it.
+    spring_len: Vec<f64>,
     /// The committed branch references, a cable each.
     refs: Vec<Refs>,
     /// The last evaluation's tangent points, a cable each (`_tan`).
@@ -845,6 +871,7 @@ impl Solver {
             lam: zeros(model.stops.len()),
             ff: zeros(model.fric.len()),
             eps_prev: vec![Vec::new(); nc],
+            spring_len: Vec::new(),
             refs: vec![Vec::new(); nc],
             warm: vec![Vec::new(); nc],
             dv: zeros(nq),
@@ -872,6 +899,7 @@ impl Solver {
         let (geo, joints) = sol.geometry(&sol.q.clone(), true);
         sol.refs = geo.iter().map(|g| g.refs.clone()).collect();
         sol.lay(&geo)?;
+        sol.lay_springs(&joints)?;
         let (q, v, s, lam, ff) = (
             sol.q.clone(),
             sol.v.clone(),
@@ -966,6 +994,45 @@ impl Solver {
         self.s_lay = s.clone();
         self.s = s;
         self.eps_prev = self.model.cables.iter().map(|c| c.eps0.clone()).collect();
+        Ok(())
+    }
+
+    /// Each spring's rest length from its ends at t = 0 (rung E.2): its
+    /// `rest_length`, or its length there less its `preload` over its
+    /// stiffness.  A spring laid with its ends at one point has no
+    /// direction, and one whose preload leaves no rest length is no spring:
+    /// both refused by name.
+    #[expect(
+        clippy::neg_cmp_op_on_partial_ord,
+        reason = "a negated comparison refuses NaN too"
+    )]
+    fn lay_springs(&mut self, joints: &Joints) -> Result<(), Error> {
+        let mut lens = Vec::with_capacity(self.model.springs.len());
+        for sp in &mut self.model.springs {
+            let (xa, xb) = spring_ends(sp, joints);
+            let len = norm(sub(xb, xa));
+            if !(len > 0.0) {
+                return Err(Error::Scene(format!(
+                    "spring {}: laid with its two ends at one point (no direction to pull along)",
+                    sp.name
+                )));
+            }
+            sp.l0 = match sp.lay {
+                SpringLay::Preload(p) => len - p / sp.k,
+                SpringLay::RestLength(r) => r,
+            };
+            if !(sp.l0 > 0.0) {
+                return Err(Error::Scene(format!(
+                    "spring {}: its preload over its stiffness leaves no rest length \
+                     ({} m laid, {} m at rest)",
+                    sp.name,
+                    involve_scene::json::py_format_g(len, 6),
+                    involve_scene::json::py_format_g(sp.l0, 6)
+                )));
+            }
+            lens.push(len);
+        }
+        self.spring_len = lens;
         Ok(())
     }
 
@@ -1331,6 +1398,64 @@ impl Solver {
                 ell: ell.clone(),
             });
         }
+        // The springs (rung E.2, 1.6.0): P = k (L - L0) + c (L - L_c) / h along the line between
+        // their ends, L_c the committed length, so the damper's rate is the length's change over
+        // the step, as a cord's strain rate is (none at the lay's evaluation), and its work a step
+        // c dL^2 / h is never negative (`commit` books it).  Q = -P G, G = dL/dq = dir . (the
+        // second end's velocity less the first's per unit rate), and dQ/dq = -(k + c / h) G^T G:
+        // the geometric stiffness P d2L/dq2 left out of the Jacobian, never out of the force, as
+        // the cords' is.  A spring pushes when compressed (P < 0), so unlike a cord it has no
+        // slack side and no crossing to split a step at.  A scene without springs runs none of
+        // this: its bits are what they were.
+        let mut springs = Vec::with_capacity(md.springs.len());
+        if !md.springs.is_empty() {
+            let kin = md.tree.kin(&joints);
+            for (si, sp) in md.springs.iter().enumerate() {
+                let (xa, xb) = spring_ends(sp, &joints);
+                let d = sub(xb, xa);
+                let len = norm(d);
+                if len.is_nan() || len <= 0.0 {
+                    return Err(Error::Tendon(format!(
+                        "spring {}: its length reached zero (its ends met)",
+                        sp.name
+                    )));
+                }
+                let dir = scale(1.0 / len, d);
+                let mut g = zeros(nq);
+                kin.each_vel(sp.a, xa, dir, &mut |i, x| g[i] -= x);
+                if let Some(b) = sp.b {
+                    kin.each_vel(b, xb, dir, &mut |i, x| g[i] += x);
+                }
+                let (damp, kk) = if first {
+                    (0.0, sp.k)
+                } else {
+                    (sp.c * (len - self.spring_len[si]) / h, sp.k + sp.c / h)
+                };
+                let p = sp.k * (len - sp.l0) + damp;
+                for a in 0..nq {
+                    qc[a] -= p * g[a];
+                    if g[a] != 0.0 {
+                        for b in 0..nq {
+                            kqq[a * nq + b] -= kk * g[a] * g[b];
+                        }
+                    }
+                }
+                let x = len - sp.l0;
+                u += sp.k * x * x / 2.0;
+                f3[sp.a] = add(f3[sp.a], scale(p, dir));
+                if let Some(b) = sp.b {
+                    f3[b] = sub(f3[b], scale(p, dir));
+                }
+                springs.push(SpringEval {
+                    len,
+                    p,
+                    damp,
+                    dir,
+                    g,
+                    kk,
+                });
+            }
+        }
         let (qe, dqv, qm, dqq) = self.q_ext(q1, v1, t1, &joints);
         for i in 0..nq {
             kqq[i * nq + i] += dqq[i];
@@ -1413,6 +1538,23 @@ impl Solver {
                             }
                         }
                     }
+                    // a spring on the body (rung E.2): its force P dir on its first end and -P dir
+                    // on its second, dP/dq = kk G, and no material coordinate in it
+                    for (sp, se) in md.springs.iter().zip(&springs) {
+                        let mut c = 0.0;
+                        if sp.a == fr.body {
+                            c += fr.mu * dot(e, se.dir);
+                        }
+                        if sp.b == Some(fr.body) {
+                            c -= fr.mu * dot(e, se.dir);
+                        }
+                        if c == 0.0 {
+                            continue;
+                        }
+                        for a in 0..nq {
+                            dnf[i * w + a] += c * se.kk * se.g[a];
+                        }
+                    }
                 }
             }
         }
@@ -1449,6 +1591,7 @@ impl Solver {
             qtot,
             u,
             f3,
+            springs,
             v1: v1.to_vec(),
             q1: q1.to_vec(),
             s1: s1.to_vec(),
@@ -2539,6 +2682,10 @@ impl Solver {
                 .collect();
             self.e_damp += pairwise_sum(&terms);
         }
+        // the springs' dampers (rung E.2): c (L - L_c) / h times L - L_c, each never negative
+        for (se, lc) in ev.springs.iter().zip(&self.spring_len) {
+            self.e_damp += se.damp * (se.len - lc);
+        }
         let nfr = self.model.fric.len();
         if nfr > 0 {
             let terms: Vec<f64> = (0..nfr)
@@ -2584,6 +2731,7 @@ impl Solver {
         // as _commit calls _set_thrust before the time moves
         self.set_thrust(&ev);
         self.eps_prev = ev.segs.iter().map(|s| s.eps.clone()).collect();
+        self.spring_len = ev.springs.iter().map(|s| s.len).collect();
         self.refs = self
             .model
             .cables
@@ -3020,6 +3168,14 @@ impl Solver {
     }
 }
 
+/// A spring's two ends in the world at `joints` (rung E.2): its first on
+/// body a, its second on body b or, without one, the world's point.
+fn spring_ends(sp: &Spring, joints: &Joints) -> (V3, V3) {
+    let xa = joints.poses[sp.a].point(sp.pa);
+    let xb = sp.b.map_or(sp.pb, |b| joints.poses[b].point(sp.pb));
+    (xa, xb)
+}
+
 fn empty_eval() -> Eval {
     Eval {
         geo: Vec::new(),
@@ -3044,6 +3200,7 @@ fn empty_eval() -> Eval {
         qtot: Vec::new(),
         u: 0.0,
         f3: Vec::new(),
+        springs: Vec::new(),
         v1: Vec::new(),
         q1: Vec::new(),
         s1: Vec::new(),
@@ -3147,6 +3304,217 @@ mod tests {
             (col - fd).abs() <= turn,
             "the slip row's column {col} against its difference {fd}, the turn's term {turn}"
         );
+    }
+
+    /// A 0.2 kg slide 0.2 m below the origin, down its axis, on a spring
+    /// (k 500 N/m, c `c` N s/m, `preload` N) to the world's point 0.1 m to
+    /// its side (an oblique spring: it pulls across the slide as well as
+    /// along it), the slide's joint at `mu` against the world (none at 0),
+    /// and the cord a scene's tendons need, between two fixed bodies (rung
+    /// E.2).
+    fn sprung(c: f64, preload: f64, mu: f64) -> Solver {
+        let joints = if mu > 0.0 {
+            format!(r#", "joints": [{{"body": "Load", "mu": {mu}}}]"#)
+        } else {
+            String::new()
+        };
+        let text = format!(
+            r#"{{"involve_scene": 3,
+             "bodies": [{{"name": "Top", "kind": "fixed"}},
+                        {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]}},
+                        {{"name": "Load", "kind": "slide", "position": [0, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]}}],
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                                     "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                               {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+                         "springs": [{{"name": "s", "body_a": "Load", "point_a": [0, 0, 0],
+                                       "point_b": [0.1, 0, 0], "stiffness": 500, "damping": {c},
+                                       "preload": {preload}}}]{joints}}}}}"#
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+    }
+
+    /// The step's context for the one free slide, from rest.
+    fn slide_ctx(h: f64) -> Ctx {
+        Ctx {
+            free: vec![0],
+            presi: Vec::new(),
+            qp: Vec::new(),
+            vp: vec![0.0],
+            h,
+            t1: h,
+            gref: Vec::new(),
+            mom0: Vec::new(),
+        }
+    }
+
+    /// Rung E.2's law, at a step's end: the spring's force is k (L - L0) + c
+    /// (L - `L_lay`) / h along the line from the slide's point to the world's
+    /// (u), its stored energy k (L - L0)^2 / 2, and the slide's momentum row's
+    /// column on its rate is m / h + h (k + c / h) G^2 (G = dL/dq = -u . a), the
+    /// Gauss-Newton Jacobian, held to the central difference of the row less
+    /// the geometric stiffness it leaves out, h P (1 - (u . a)^2) / L (the
+    /// line's turn as the slide moves across it).  Every figure is computed
+    /// from the scene's constants: L0 = `L_lay` - preload / k.
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the law's quantities, named as in the doc"
+    )]
+    fn a_springs_force_energy_and_stiffness_are_its_law() {
+        let (k, c, preload, m) = (500.0, 2.0, 3.0, 0.2);
+        let mut sol = sprung(c, preload, 0.0);
+        let h = sol.model.h;
+        let ctx = slide_ctx(h);
+        let l_lay = 0.1_f64.hypot(0.2);
+        let l0 = l_lay - preload / k;
+        assert!((sol.model.springs[0].l0 - l0).abs() <= 4.0 * f64::EPSILON * l_lay);
+        let v = 0.3;
+        let (r, jm, ev) = sol.system(&[v], &ctx).unwrap();
+        // the slide at q = h v down: its point (0, 0, -0.2 - h v), the spring's other end (0.1, 0, 0)
+        let d = [0.1, 0.0, 0.2 + h * v];
+        let l = (d[0] * d[0] + d[2] * d[2]).sqrt();
+        let ua = -d[2] / l; // u . a, a = (0, 0, -1)
+        let p = k * (l - l0) + c * (l - l_lay) / h;
+        let se = &ev.springs[0];
+        assert!(
+            (se.len - l).abs() <= 4.0 * f64::EPSILON * l,
+            "{} {l}",
+            se.len
+        );
+        assert!((se.p - p).abs() <= 1e-9 * p.abs(), "{} {p}", se.p);
+        // G = dL/dq = u . (0 - a): the slide's point moves along a, away from u's end when u . a < 0
+        assert!(
+            (se.g[0] + ua).abs() <= 1e-15,
+            "G = -u . a: {} {ua}",
+            se.g[0]
+        );
+        let u_want = k * (l - l0) * (l - l0) / 2.0;
+        assert!((ev.u - u_want).abs() <= 1e-12 * u_want, "{} {u_want}", ev.u);
+        // the force on the slide's body: P along u, toward the world's point when stretched
+        assert!((ev.f3[2][0] - p * d[0] / l).abs() <= 1e-12 * p.abs());
+        // the row and its Jacobian
+        let dv = 1e-6;
+        let fd = (sol.system(&[v + dv], &ctx).unwrap().0[0]
+            - sol.system(&[v - dv], &ctx).unwrap().0[0])
+            / (2.0 * dv);
+        let gn = m / h + h * (k + c / h) * ua * ua;
+        let geometric = h * p * (1.0 - ua * ua) / l;
+        assert!((jm[0] - gn).abs() <= 1e-9 * gn, "{} {gn}", jm[0]);
+        assert!(
+            (fd - (gn + geometric)).abs() <= 1e-6 * gn,
+            "the row's difference {fd} against {gn} + {geometric}"
+        );
+        // and the row itself: m v / h less gravity's and the spring's pull, P u, along the axis
+        let q = m * v / h - (m * 9.81 + p * ua);
+        assert!((r[0] - q).abs() <= 1e-9 * q.abs().max(1.0), "{} {q}", r[0]);
+    }
+
+    /// Rung E.2's booking: a committed step books the spring's damper as c
+    /// (L1 - `L_lay`)^2 / h in `damp`, never negative, and its stored energy
+    /// in `elastic`; the record's identity holds.
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the law's quantities, named as in the doc"
+    )]
+    fn a_springs_damper_books_its_work_a_step() {
+        let (k, c) = (500.0, 2.0);
+        let mut sol = sprung(c, 3.0, 0.0);
+        let h = sol.model.h;
+        let l_lay = sol.spring_len[0];
+        sol.step(h, h, 0).unwrap();
+        let l1 = sol.last.springs[0].len;
+        let want = c * (l1 - l_lay) * (l1 - l_lay) / h;
+        assert!(want > 0.0, "the slide moved in the step");
+        assert!(
+            (sol.e_damp - want).abs() <= 1e-12 * want,
+            "{} {want}",
+            sol.e_damp
+        );
+        let x = l1 - sol.model.springs[0].l0;
+        let e = sol.energy();
+        assert!((e[5] - k * x * x / 2.0).abs() <= 1e-12 * e[5]);
+    }
+
+    /// Rung E.2 with rung E.1's guard: a spring pulling across a rough slide
+    /// presses it, so the friction's bound mu |`f_perp`| has the spring's pull
+    /// across the axis in it and its slip row's column on the slide's rate
+    /// the bound's derivative, held to the central difference of the row
+    /// (no cord pulls here: the bound is the spring's and gravity's alone,
+    /// gravity along the axis).  The derivation: `f_perp` = P (u - (u . a) a),
+    /// |`f_perp`| = P sqrt(1 - (u . a)^2), and P moves (k + c / h) G h per m/s
+    /// of rate over the step.
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the law's quantities, named as in the doc"
+    )]
+    fn a_spring_across_a_rough_slide_moves_its_friction_bound() {
+        let (k, c, mu) = (500.0, 2.0, 0.5);
+        let mut sol = sprung(c, 3.0, mu);
+        let h = sol.model.h;
+        let ctx = slide_ctx(h);
+        let v = 0.5;
+        let row = |sol: &mut Solver, v: f64| {
+            let (r, jm, ev) = sol.system(&[v, 0.0], &ctx).unwrap();
+            let se = &ev.springs[0];
+            let across = (1.0 - se.g[0] * se.g[0]).sqrt();
+            assert!(
+                (ev.nf[0] - mu * se.p * across).abs() <= 1e-12 * ev.nf[0],
+                "the bound is the spring's pull across the axis: {} {}",
+                ev.nf[0],
+                mu * se.p * across
+            );
+            (r[1], jm[2], se.p * h / se.len, (se.g[0], se.p))
+        };
+        let (_, col, turn, (ua, _)) = row(&mut sol, v);
+        let dv = 1e-6;
+        let (up, ..) = row(&mut sol, v + dv);
+        let (down, ..) = row(&mut sol, v - dv);
+        let fd = (up - down) / (2.0 * dv);
+        let want = mu * (1.0 - ua * ua).sqrt() * (k + c / h) * ua * h;
+        assert!(
+            (col - fd).abs() <= mu * turn,
+            "the slip row's column {col} against its difference {fd}"
+        );
+        assert!(
+            (col.abs() - want.abs()).abs() <= 1e-9 * want.abs(),
+            "the column {col} against its derivation {want}"
+        );
+    }
+
+    /// Rung E.2's refusals at the lay, by name: a preload over the spring's
+    /// stiffness past its length leaves no rest length, and a spring laid
+    /// with its ends at one point has no line to pull along.
+    #[test]
+    fn a_spring_with_no_rest_length_or_no_line_is_refused() {
+        // 500 N/m over 0.2236 m: a preload of 200 N asks for a rest length of -0.18 m
+        let text = |preload: f64, point_b: &str| {
+            format!(
+                r#"{{"involve_scene": 3,
+                 "bodies": [{{"name": "Top", "kind": "fixed"}},
+                            {{"name": "Load", "kind": "slide", "position": [0, 0, -0.2], "mass": 0.2, "axis": [0, 0, -1]}}],
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                                         "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                                   {{"type": "end", "body": "Top", "point": [0.1, 0, 0]}}]}}],
+                             "springs": [{{"name": "s", "body_a": "Load", "point_a": [0, 0, 0],
+                                           "point_b": {point_b}, "stiffness": 500, "preload": {preload}}}]}}}}"#
+            )
+        };
+        let solve = |t: String| {
+            let sc = involve_scene::Scene::parse(&t, None).unwrap();
+            Solver::new(Model::new(&sc, None).unwrap()).err()
+        };
+        let e = solve(text(200.0, "[0.1, 0, 0]")).unwrap().to_string();
+        assert!(
+            e.contains("spring s") && e.contains("no rest length"),
+            "{e}"
+        );
+        let e = solve(text(0.0, "[0, 0, -0.2]")).unwrap().to_string();
+        assert!(e.contains("spring s") && e.contains("one point"), "{e}");
     }
 
     /// Rung M.4b's positions' reach, held by a unit test (S.2's verifier: no
