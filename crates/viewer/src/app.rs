@@ -564,10 +564,14 @@ impl App {
                 s.events(&run, cords)
             }),
             "/api/summary" => self.with_run(&q, &[], |s, run, _| s.summary(&run)),
-            "/api/nodes" => self.with_run(&q, &[("bends", Some(0))], |s, run, ints| {
-                let bends = ints[0].as_ref().is_some_and(|v| as_count(v) > 0);
-                s.nodes(&run, bends)
-            }),
+            "/api/nodes" => self.with_run(
+                &q,
+                &[("bends", Some(0)), ("springs", Some(0))],
+                |s, run, ints| {
+                    let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
+                    s.nodes(&run, on(0), on(1))
+                },
+            ),
             "/api/turns" => self.with_run(
                 &q,
                 &[
@@ -1545,7 +1549,13 @@ impl App {
     /// scene gives it (`bend_radius`, null where it gives none), what the
     /// app rounds the cord's corner with; without it the answer is N.4's,
     /// byte for byte.
-    fn nodes(&self, r: &Run, bends: bool) -> R<Reply> {
+    ///
+    /// `springs` (rung E.3, 1.6.0, `&springs=1`, read as `bends` is) adds a
+    /// last field, `springs`: the scene's linear springs with their ends,
+    /// stiffness, damping, travel and rest length at the lay
+    /// ([`crate::lay::springs_json`]), what the app draws a spring from;
+    /// without it the answer is byte for byte what it was.
+    fn nodes(&self, r: &Run, bends: bool, springs: bool) -> R<Reply> {
         let Some(sc) = self.scene_of(r)? else {
             return Err(Stop(Reply::detail(
                 404,
@@ -1558,7 +1568,14 @@ impl App {
         } else {
             crate::lay::Bends::Left
         };
-        Ok(Reply::json(200, &crate::lay::nodes_json(&sc, bends)))
+        let mut j = crate::lay::nodes_json(&sc, bends);
+        if springs && let Json::Object(o) = &mut j {
+            // the springs' lay is a solver's (Solver::new): the answer's
+            // time is checked before it
+            on_time(&r.id)?;
+            o.push(("springs".into(), crate::lay::springs_json(&sc)));
+        }
+        Ok(Reply::json(200, &j))
     }
 
     /// `/api/turns` (rung N.3, an addition within protocol 1): each tendon

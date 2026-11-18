@@ -33,12 +33,20 @@
 //! the lay (`psi`, rad), so the drawn drum spans the cord wound on it.
 //! Nothing is added to any output file: all of it is the scene's, or
 //! computed from the scene as the solver computes it.
+//!
+//! **The springs** ([`springs_json`], `/api/nodes?springs=1`, rung E.3,
+//! 1.6.0): each of `tendons.springs` with its two ends as the scene writes
+//! them (a body's point in its frame, or the world's), its stiffness and
+//! damping, its travel, and its rest length as the solver sets it at the
+//! lay (`Solver::new`'s own `l0`, so a preload is read as the run reads
+//! it).  The app draws a spring between its ends as it places a node, and
+//! names it under the pointer.
 
 use involve_geom::num::V3;
 use involve_geom::pose::{Frame, Joint, Pose};
 use involve_geom::route::{self, Circle, NodeGeom};
 use involve_scene::json::Json;
-use involve_scene::tendons::NodeKind;
+use involve_scene::tendons::{NodeKind, SpringLay};
 use involve_scene::{Mode, Scene};
 
 /// The scene's tendon cords at the lay.
@@ -266,6 +274,80 @@ pub fn nodes_json(sc: &Scene, bends: Bends) -> Json {
         ("cables".into(), Json::Array(cables)),
         ("exact".into(), Json::Bool(lay.is_some_and(|l| l.exact))),
     ])
+}
+
+/// Each spring's rest length at the lay (m), in `tendons.springs` order:
+/// the solver's own (`Solver::new` lays the cords and then the springs at
+/// the coordinates a run starts from, `Spring::l0`), or, when the tendon
+/// model refuses the scene or its lay fails, the scene's `rest_length`
+/// where it gives one and `None` for a preload (the length it is read
+/// against is the lay's, which only the model knows).
+fn rest_lengths(sc: &Scene, td: &involve_scene::tendons::Tendons) -> Vec<Option<f64>> {
+    let laid = involve_tendon::Model::new(sc, None)
+        .ok()
+        .and_then(|md| involve_tendon::Solver::new(md).ok());
+    if let Some(sol) = laid
+        && sol.model.springs.len() == td.springs.len()
+    {
+        return sol.model.springs.iter().map(|sp| Some(sp.l0)).collect();
+    }
+    td.springs
+        .iter()
+        .map(|sp| match sp.lay {
+            SpringLay::RestLength(l) => Some(l),
+            SpringLay::Preload(_) => None,
+        })
+        .collect()
+}
+
+/// `/api/nodes`' `springs` (rung E.3, 1.6.0; `ui/PROTOCOL.md` has the
+/// fields): every spring of the scene's `tendons` section in its order
+/// (an empty list for a scene with none, or with no `tendons`), each with
+/// its two ends as the scene writes them (`body_b` null: the world, its
+/// point then the world's), its stiffness, damping and travel, and its
+/// rest length at the lay (`rest_lengths`).  The answer is bounded by
+/// the scene: a fixed set of fields a spring the scene names.
+#[must_use]
+pub fn springs_json(sc: &Scene) -> Json {
+    let Some(td) = sc.tendons.as_ref().filter(|t| !t.springs.is_empty()) else {
+        return Json::Array(Vec::new());
+    };
+    let body_index = |name: &str| {
+        sc.bodies
+            .iter()
+            .position(|b| b.name == name)
+            .map_or(Json::Null, |i| Json::Int(i64::try_from(i).unwrap_or(-1)))
+    };
+    let num = |v: Option<f64>| v.map_or(Json::Null, Json::Float);
+    let rest = rest_lengths(sc, td);
+    let out = td
+        .springs
+        .iter()
+        .zip(rest)
+        .map(|(sp, l0)| {
+            Json::Object(vec![
+                ("name".into(), Json::Str(sp.name.clone())),
+                ("body_a".into(), Json::Str(sp.body_a.clone())),
+                ("body_a_index".into(), body_index(&sp.body_a)),
+                ("point_a".into(), vec3(sp.point_a)),
+                (
+                    "body_b".into(),
+                    sp.body_b.clone().map_or(Json::Null, Json::Str),
+                ),
+                (
+                    "body_b_index".into(),
+                    sp.body_b.as_deref().map_or(Json::Null, body_index),
+                ),
+                ("point_b".into(), vec3(sp.point_b)),
+                ("stiffness".into(), Json::Float(sp.stiffness)),
+                ("damping".into(), Json::Float(sp.damping)),
+                ("rest_length".into(), num(l0)),
+                ("min_length".into(), num(sp.min_length)),
+                ("max_length".into(), num(sp.max_length)),
+            ])
+        })
+        .collect();
+    Json::Array(out)
 }
 
 /// A polyline as the summary's `route`: `[[x, y, z], ...]`.

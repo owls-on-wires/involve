@@ -61,7 +61,7 @@ listed.
 | `GET /api/mesh?run=ID&body=NAME&faces=B` | the body's mesh (`IVM1`, below) at no more than B faces (default `display_faces`, 50 000; `0` = as written), header `X-Involve-Faces` |
 | `GET /api/events?run=ID[&cords=1]` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv. `cords=1` (rung M.4a, an addition within protocol 1) adds a last field to each event, `cord`: the tendon cord its `where` names (the first of `where`'s parts that is one of the scene's `tendons.cables`), or null. A tendon run's cords are not the scene's top-level `cables`, so its events' `cable` is null and the cord was left in `where` for the app to find; `cable` keeps that meaning. `cords` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `cords=0`, the answer is byte for byte what it was. Bounded as the plain answer is (events.csv at most 64 MiB) |
 | `GET /api/summary?run=ID` | summary.md, text |
-| `GET /api/nodes?run=ID&bends=1` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1 (rung N.4); `bends=1` adds each via's `bend_radius` (rung N.3; without it, or with `bends=0`, the answer is N.4's byte for byte) |
+| `GET /api/nodes?run=ID&bends=1[&springs=1]` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1 (rung N.4); `bends=1` adds each via's `bend_radius` (rung N.3; without it, or with `bends=0`, the answer is N.4's byte for byte). `springs=1` (rung E.3, an addition within protocol 1) adds a last field, `springs`: the scene's linear springs (`tendons.springs`) with their ends, stiffness, damping, travel and rest length at the lay (below). `springs` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `springs=0`, the answer is byte for byte what it was. Bounded by the scene: a fixed set of fields a spring the scene names; the format sets no count of springs, so the list is as long as the scene file the reader took (a container's scene member at most 64 MiB, a loose scene file not bounded by size: the same bound as the cords' nodes) |
 | `GET /api/turns?run=ID&start=I&count=N[&joints=1]` | each tendon cord's wrap angles and drums' wound lengths for frames I .. I+N-1, read from the run's `tendon.npz` (below) - an addition within protocol 1 (rung N.3); `count` defaults to, and is capped at, as many frames as fit in 1,048,576 values (clamped to the run; with `joints=1` the joints' values count too); 416 if I is past the end; 404 for a scene alone or a run with no `tendon.npz`; 422 naming the file if it is not a tendon.npz of this scene's cords. `joints=1` (rung N.6) adds each moving body's drive and each stop's force over the same frames (below); `joints` is read as `bends` is, a whole number with any value above 0 meaning 1 (422 naming it if it is not a whole number 0 or more: `-1`, `x`, empty); 422 naming the file if the file's `dofs` and `stops` are not the scene's joints. Without it the answer is byte for byte what it was. `rates=1` with `joints=1` (rung M.6) adds each moving body's `rate` (below), read as `joints` is and refused by name as it is; its values count toward the cap too; without it, or without `joints`, the answer is byte for byte what it was |
 | `GET /api/status` | the server's bounds and load (rung V.5; not cached): `{involve, commit, protocol, requests: {in_flight, answer_s}, mesh_cache: {entries, bytes, limit, disk, corrupt_removed}, decimation: {jobs, running, faces, faces_limit, waiting, queue, wait_s, timeout_s, refused}, limits: {...}}` - an addition within protocol 1; `involve` is the binary's version and `commit` the commit it was built from (rung N.7; `unknown` when the build had none), as `involve version` prints them: the app's title shows both |
 | `GET /api/docs` | the generated OpenAPI page |
@@ -183,6 +183,28 @@ cord's centre line round the edge or rim guide the scene puts at it
 (the guide's own radius plus half the cord, as the design check's
 `via_radius` finds it), or null where the scene gives none: there the
 model has a corner, and the app draws one.
+
+With `springs=1` (rung E.3) the answer has a last field:
+
+```
+  springs: [{name,                              # tendons.springs, in order
+             body_a, body_a_index, point_a,     # the first end: its body by name and index, a point in its frame (m)
+             body_b, body_b_index, point_b,     # the second: null and null for the world, the point then the world's
+             stiffness, damping,                # k (N/m), c (N s/m; 0 when the scene gives none)
+             rest_length,                       # L0 at the lay (m), or null (below)
+             min_length, max_length}]           # the travel as the scene gives it (m), each null if absent
+```
+
+A spring's force along the line between its two ends is `k (L - L0) + c
+dL/dt`, positive stretched. `rest_length` is the solver's own at the lay
+(the scene's `rest_length`, or the length at the lay less `preload / k`)
+when the tendon model builds and lays the scene; when it does not
+(`exact` false, or a lay it refuses) it is the scene's `rest_length` where
+the scene gives one, and null for a preload, whose length at the lay only
+the model knows. A spring's end is fixed to its body (or to the world), so
+the app places it as it places a node (`Placing a mesh`, above) and draws
+the spring between its two ends, re-laid at each frame; a scene with no
+springs answers `springs: []`.
 
 Everything is the scene's, or worked out from it as the solver works it
 out; nothing comes from a run's files, so a run and its scene alone give
