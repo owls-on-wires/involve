@@ -670,8 +670,14 @@ export class Viewer {
     if (this.pivot === null) return false;
     const p = this.camera.position;
     const t = this.controls.target;
+    // the pivot where the target is (Reset view's: both the model's
+    // centre, until a pan moves the target): the same turn as
+    // OrbitControls' own about the target, left to it so that 1.4.1's
+    // arithmetic, and every camera number the tests hold, is unchanged
+    const c = this.pivotDisplay();
+    if (c[0] === t.x && c[1] === t.y && c[2] === t.z) return false;
     // OrbitControls has clamped the polar angle already: no margin here
-    const r = orbitAbout(p.toArray(), t.toArray(), this.pivotDisplay(), dTheta, dPhi, 0);
+    const r = orbitAbout(p.toArray(), t.toArray(), c, dTheta, dPhi, 0);
     p.fromArray(r.pos);
     t.fromArray(r.target);
     return true;
@@ -718,10 +724,12 @@ export class Viewer {
     return hit ? "model" : "centre";
   }
 
-  /** The pivot let go: the view turns about its target again (Reset
-   *  view, which puts the target at the model's centre). */
+  /** Reset view's: the pivot back at the model's centre, as a
+   *  double-click on empty space puts it (the ruling on attempt 1: not let
+   *  go, so after a pan the view still turns about the model's centre).
+   *  The camera is Reset view's to move, not this. */
   resetPivot(): void {
-    this.pivot = null;
+    this.pivot = "centre";
   }
 
   /** For the tests: the pivot, where it is in the world (metres) and on

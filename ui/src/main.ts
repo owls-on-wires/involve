@@ -16,7 +16,7 @@ import { compareLines, pinTitle, plotCompare, togglePin } from "./compare";
 import { paintPanels } from "./compose";
 import { imageName, imageScales, scaleLabel, tableColumns, tableCsv, tableHeader, tableName, tableSize, type TableKind } from "./export";
 import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
-import { keyOwner, cameraKey, escapeAction, isDouble, pageStep, timelineKey, TAP_PIXELS } from "./keys";
+import { keyOwner, cameraKey, escapeAction, DoubleClick, pageStep, timelineKey, TAP_PIXELS } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { clickChooses, pickWinner } from "./pick";
@@ -1830,30 +1830,32 @@ let touchStart: { x: number; y: number; t: number } | null = null;
 // a mouse press, to tell a click (it chooses the body under it: F-3) from
 // a drag (an orbit, which chooses nothing)
 let pressStart: { x: number; y: number } | null = null;
+// rung B.3: the clicks and taps on the view, to tell a double one
+// (keys.ts, DoubleClick): it fixes the point the view turns about.  A
+// drag or a press of another button between two clicks makes the next a
+// first click (attempt 1's note 7).
+const doubleClick = new DoubleClick();
 canvas.addEventListener("pointerdown", (ev) => {
   touchStart = ev.pointerType === "touch" ? { x: ev.clientX, y: ev.clientY, t: performance.now() } : null;
   pressStart = ev.pointerType !== "touch" && ev.button === 0 ? { x: ev.clientX, y: ev.clientY } : null;
+  if (ev.pointerType !== "touch" && ev.button !== 0) doubleClick.cancel();
 });
-// rung B.3: the last click or tap on the view, to tell a double one
-// (keys.ts, isDouble): it fixes the point the view turns about
-let lastPress: { x: number; y: number; t: number } | null = null;
 /** A click or a tap on the view at (x, y): true if it was the second of a
  *  double one, and the pivot was fixed there (viewer.ts, fixPivotAt). */
 function pivotPress(x: number, y: number): boolean {
-  const cur = { x, y, t: performance.now() };
-  if (isDouble(lastPress, cur)) {
-    lastPress = null;
-    viewer.fixPivotAt(x, y);
-    return true;
-  }
-  lastPress = cur;
-  return false;
+  if (!doubleClick.click(x, y, performance.now())) return false;
+  viewer.fixPivotAt(x, y);
+  return true;
 }
 canvas.addEventListener("pointerup", (ev) => {
   if (ev.pointerType !== "touch") {
     const p = pressStart;
     pressStart = null;
-    if (!p || Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > TAP_PIXELS) return;
+    if (!p) return;
+    if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > TAP_PIXELS) {
+      doubleClick.cancel();
+      return;
+    }
     // the ruler on: a click picks its point, and chooses nothing
     if (S.ruler.mode !== "off") {
       rulerClick(ev.clientX, ev.clientY);
@@ -1873,7 +1875,9 @@ canvas.addEventListener("pointerup", (ev) => {
   const moved = Math.hypot(ev.clientX - touchStart.x, ev.clientY - touchStart.y);
   touchStart = null;
   if (moved > TAP_PIXELS) {
-    // an orbit or a pinch: the tooltip of the last tap goes
+    // an orbit or a pinch: the tooltip of the last tap goes, and the next
+    // tap is a first one
+    doubleClick.cancel();
     mouse = null;
     tapped = false;
     updateTooltip();
@@ -2180,7 +2184,9 @@ function setupControls(): void {
   // the user's framings: what is owed paid first (framing.ts)
   $("home").addEventListener("click", () => {
     framing("asked");
-    // the home view turns about the model's centre again (rung B.3)
+    // the home view turns about the model's centre again, as a
+    // double-click on empty space makes it (rung B.3, the ruling on
+    // attempt 1)
     viewer.resetPivot();
     viewer.home(true);
   });
