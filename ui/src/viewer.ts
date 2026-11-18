@@ -27,7 +27,7 @@ import { OrbitControls } from "./vendor/OrbitControls";
 import type { BodyInfo, CableInfo, NodeInfo, RunSummary } from "./api";
 import type { Frame } from "./decode";
 import type { MeshData } from "./decode";
-import { TensionScale, type RGB } from "./tension";
+import { TensionScale, cableLook, type CableLook, type RGB } from "./tension";
 import { MARK_EMISSIVE, PALETTES, type Palette } from "./theme";
 import { EASE_MS, poseAt, type Ease, type Pose } from "./motion";
 import {
@@ -41,7 +41,7 @@ import {
   type Place,
   type Rope,
 } from "./rope";
-import { TubeBuffer } from "./tube";
+import { CAP_VERTICES, RADIAL, TubeBuffer, ringRadius } from "./tube";
 import { cordRadius, dolly, farPlane, homeDistance, markerScale, MIN_MARKER_PX, orbit, orthoHalfHeight, pan, pixelAt, pixelSize, standardOffset, viewOffset, zoomBounds, type Rect } from "./camera";
 import { boxEdges, markedPoint, markedSegments, type EventMark } from "./eventmark";
 import type { MarkParts } from "./eventframe";
@@ -85,9 +85,10 @@ const EDGE_ANGLE_DEG = 30;
 // read as unphysical).  Zoomed out the tube goes sub-pixel, so a 1-pixel
 // line in the same colours runs along it: the cord never disappears and
 // never looks fatter than it is.
-// Slack segments are drawn thinner as well as in the slack colour: the
-// difference survives a colour-blind eye and a dim screen.
-const SLACK_RADIUS_FACTOR = 0.6;
+// A cable is drawn at one colour and one diameter along its whole length
+// (rung B.2 of 1.5.0; tension.ts, `cableLook`): until then a slack
+// segment was drawn at 0.6 of the radius and each segment in its own
+// tension's colour, so a cord over several wraps read as several cords.
 // A body with no mesh: a marker sphere this fraction of the scene's size,
 // when no glyph plan (glyphs.ts) sized it to its mechanism.
 const MARKER_RADIUS_FRACTION = 0.01;
@@ -249,6 +250,11 @@ export class Viewer {
   // each cord's drawn radius (m) as last laid, for the pick's depth test
   // (pick.ts)
   private cordR0: number[] = [];
+  /** Each cable's look as last laid (tension.ts, `cableLook`; rung B.2). */
+  private cordLook: (CableLook | null)[] = [];
+  /** Each cable's vertices in the tube's arrays as last laid, or null
+   *  when it drew no tube (tube.ts, `spans`). */
+  private cordSpan: ([number, number] | null)[] = [];
   // each cord's nodes (/api/nodes with bends), in the summary's cord
   // order, to lay it as the model has it; null: drawn through its points
   private ropeNodes: (NodeInfo[] | null)[] = [];
@@ -1582,40 +1588,37 @@ export class Viewer {
     // cord's colour reads at the home view; true size close up
     this.pixelM = this.pixelMetres();
     let k = 0;
+    this.cordLook = [];
+    this.cordSpan = [];
     this.ropes.forEach((r, j) => {
       if (!r) return;
       const info = this.cableInfo[j];
       // a cord with no diameter in its scene gets the line only (r0 = 0)
       const r0 = cordRadius((info?.diameter ?? 0) / 2, this.pixelM, this.thickness);
       this.cordR0[j] = r0;
+      // one look a cable a frame (rung B.2): its colour from its peak
+      // segment tension, slack only when all of it is, the stored
+      // colour only for a cable wholly wound; the radius r0 throughout
+      const look = cableLook(this.scale, r.tA, r.tB, r.kind, routeOnly);
+      this.cordLook[j] = look;
+      const c = look.kind === "route" ? route : look.kind === "stored" ? stored : look.colour;
       const S = r.kind.length;
-      const cA: RGB[] = new Array(S);
-      const cB: RGB[] = new Array(S);
-      const rA: number[] = new Array(S);
-      const rB: number[] = new Array(S);
-      const look = (t: number, kind: number): [RGB, number] => {
-        if (kind === SEG_STORED) return [stored, r0];
-        if (routeOnly) return [route, r0];
-        const c = this.scale.colour(t, [0, 0, 0]);
-        return [c, this.scale.isSlack(t) ? r0 * SLACK_RADIUS_FACTOR : r0];
-      };
       for (let s = 0; s < S; s++) {
-        [cA[s], rA[s]] = look(r.tA[s]!, r.kind[s]!);
-        [cB[s], rB[s]] = look(r.tB[s]!, r.kind[s]!);
         const o = 3 * s;
         for (let q = 0; q < 6; q++) {
           lp[6 * k + q] = r.points[o + q]!;
           this.segEnds[6 * k + q] = r.points[o + q]!;
         }
         for (let q = 0; q < 3; q++) {
-          lc[6 * k + q] = cA[s]![q]!;
-          lc[6 * k + 3 + q] = cB[s]![q]!;
+          lc[6 * k + q] = c[q]!;
+          lc[6 * k + 3 + q] = c[q]!;
         }
         this.segCable[k] = j;
         this.segIndex[k] = s;
         k++;
       }
-      if (r0 > 0) tubes.add(r.points, cA, cB, rA, rB);
+      this.cordSpan[j] = null;
+      if (r0 > 0 && tubes.addCable(r.points, c, r0) > 0) this.cordSpan[j] = tubes.spans[tubes.spans.length - 1]!;
     });
     this.segCount = k;
     this.cableLines.geometry.setDrawRange(0, 2 * k);
@@ -2423,6 +2426,56 @@ export class Viewer {
     const cableSegments = this.cableInfo.map(() => 0);
     for (let k = 0; k < this.segCount; k++) cableSegments[this.segCable[k]!]!++;
     return { X, colourSum: s, pointSum: p, segments: this.segCount, cableSegments, tubeVertices: this.tubes.vertices };
+  }
+
+  /** For the tests (rung B.2): each cable's tube and line as uploaded,
+   *  read back from the arrays the GPU was given (the cables mesh's and
+   *  the 1-pixel line's attributes), a cable at a time: the least and the
+   *  largest of each colour channel over its vertices, the least and the
+   *  largest ring radius (tube.ts, `ringRadius`; the ends' caps are not
+   *  rings), its r0, and the look it was laid with. */
+  cablesDrawn(): ({ kind: string; peak: number; r0: number; rings: number; colourMin: number[]; colourMax: number[]; lineMin: number[]; lineMax: number[]; radiusMin: number; radiusMax: number } | null)[] {
+    const geo = this.cables?.geometry;
+    const pos = geo ? ((geo.getAttribute("position") as THREE.BufferAttribute).array as Float32Array) : new Float32Array(0);
+    const nor = geo ? ((geo.getAttribute("normal") as THREE.BufferAttribute).array as Float32Array) : new Float32Array(0);
+    const col = geo ? ((geo.getAttribute("color") as THREE.BufferAttribute).array as Float32Array) : new Float32Array(0);
+    const lc = this.cableLines ? ((this.cableLines.geometry.getAttribute("color") as THREE.BufferAttribute).array as Float32Array) : new Float32Array(0);
+    const out = this.cableInfo.map((_, j) => {
+      const look = this.cordLook[j];
+      if (!look) return null;
+      const colourMin = [Infinity, Infinity, Infinity];
+      const colourMax = [-Infinity, -Infinity, -Infinity];
+      let radiusMin = Infinity;
+      let radiusMax = -Infinity;
+      let rings = 0;
+      const span = this.cordSpan[j];
+      if (span) {
+        for (let v = span[0]; v < span[1]; v++)
+          for (let q = 0; q < 3; q++) {
+            colourMin[q] = Math.min(colourMin[q]!, col[3 * v + q]!);
+            colourMax[q] = Math.max(colourMax[q]!, col[3 * v + q]!);
+          }
+        // the rings first, then the two caps (tube.ts, `spans`)
+        const ringEnd = span[1] - 2 * CAP_VERTICES;
+        for (let v = span[0]; v < ringEnd; v += RADIAL) {
+          const rr = ringRadius(pos, nor, v);
+          radiusMin = Math.min(radiusMin, rr);
+          radiusMax = Math.max(radiusMax, rr);
+          rings++;
+        }
+      }
+      return { kind: look.kind, peak: look.peak, r0: this.cordR0[j] ?? 0, rings, colourMin, colourMax, radiusMin, radiusMax, lineMin: [Infinity, Infinity, Infinity], lineMax: [-Infinity, -Infinity, -Infinity] };
+    });
+    for (let k = 0; k < this.segCount; k++) {
+      const o = out[this.segCable[k]!];
+      if (!o) continue;
+      for (let e = 0; e < 2; e++)
+        for (let q = 0; q < 3; q++) {
+          o.lineMin[q] = Math.min(o.lineMin[q]!, lc[6 * k + 3 * e + q]!);
+          o.lineMax[q] = Math.max(o.lineMax[q]!, lc[6 * k + 3 * e + q]!);
+        }
+    }
+    return out;
   }
 
   /** For the tests: each cord's drawn centre line and what each segment

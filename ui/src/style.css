@@ -466,6 +466,7 @@ body.narrow #bodyList .component-opacity-value, body.slim #bodyList .component-o
 
 #legend .bar { height: 10px; border-radius: 2px; margin: 6px 0 3px 0; }
 #legend .ticks { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--muted-color); }
+#legend .means { margin-top: 6px; font-size: var(--fs-sm); line-height: 1.35; color: var(--muted-color); }
 #legend .slack, #legend .stored { display: flex; align-items: center; gap: var(--sp-2); margin-top: 6px; font-size: var(--fs-sm); line-height: 1.35; }
 #legend .slack i, #legend .stored i { display: inline-block; width: 22px; height: 6px; border-radius: 3px; flex: none; }
 #legend .title { font-weight: 600; margin-top: var(--sp-1); }

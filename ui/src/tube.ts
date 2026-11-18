@@ -15,9 +15,12 @@
 // directions, so shading runs on across a joint; the rings are oriented
 // by parallel transport, so the tube does not twist.  Consecutive rings
 // share their vertices; where the colour or the radius changes at a
-// vertex (a loaded span onto a drum's stored turns, a slack segment drawn
-// thinner) the vertex gets a second ring in the same place: the tube is
+// vertex the vertex gets a second ring in the same place: the tube is
 // continuous, its colour changes there.  Each end is a hemisphere.
+// Since rung B.2 of 1.5.0 the viewer draws a cable at one colour and one
+// radius (`addCable`): no ring is doubled, and each cable's vertices are
+// one range (`spans`), so a test reads the uploaded arrays a cable at a
+// time.
 //
 // Plain numbers into growable typed arrays (no three.js): tube.test.ts
 // holds the mesh to those properties; viewer.ts uploads the arrays.
@@ -28,6 +31,8 @@ import type { RGB } from "./tension";
 export const RADIAL = 8;
 /** Rings of a hemispherical end, the equator's excluded (and the pole). */
 export const CAP_RINGS = 3;
+/** The vertices of one hemispherical end. */
+export const CAP_VERTICES = CAP_RINGS * RADIAL + 1;
 /** The most a mitre stretches (a cord folded back at a via: its corner is
  *  drawn blunt rather than as a spike reaching far past it). */
 export const MITER_MAX = 4;
@@ -65,11 +70,27 @@ export class TubeBuffer {
   /** Whether the arrays were made anew since the last `clear` (the GPU
    *  buffers must be made anew too). */
   grew = false;
+  /** Each tube added since the last `clear`, as its first vertex and one
+   *  past its last: its rings, then its end's cap, then its start's
+   *  (`CAP_VERTICES` each). */
+  spans: [number, number][] = [];
 
   clear(): void {
     this.vertices = 0;
     this.indices = 0;
     this.grew = false;
+    this.spans = [];
+  }
+
+  /** One cable's tube at one colour and one radius along its whole
+   *  length (rung B.2): the colour from `tension.ts`'s `cableLook`, the
+   *  radius the cable's with the on-screen minimum (camera.ts,
+   *  `cordRadius`) already applied to it.  Returns the vertices added. */
+  addCable(points: ArrayLike<number>, colour: RGB, radius: number): number {
+    const S = Math.max(Math.floor(points.length / 3) - 1, 0);
+    const c = Array.from({ length: S }, () => colour);
+    const r = Array.from({ length: S }, () => radius);
+    return this.add(points, c, c, r, r);
   }
 
   private room(nv: number, ni: number): void {
@@ -131,7 +152,7 @@ export class TubeBuffer {
     if (!d[0]) return 0; // every point the same: nothing to draw
     const dir = d as V3[];
     // the worst case: two rings a vertex and both caps
-    this.room(2 * P * RADIAL + 2 * (CAP_RINGS * RADIAL + 1), 6 * RADIAL * S + 2 * 6 * RADIAL * (CAP_RINGS + 1));
+    this.room(2 * P * RADIAL + 2 * CAP_VERTICES, 6 * RADIAL * S + 2 * 6 * RADIAL * (CAP_RINGS + 1));
     let n: V3 = perp(dir[0]!);
     let prevRing = -1; // the ring the next segment starts from
     let firstRing = -1;
@@ -215,6 +236,7 @@ export class TubeBuffer {
       if (i === S) this.cap(ringIn, lastFrame!, 1);
     }
     if (firstFrame) this.cap(firstRing, firstFrame, -1);
+    this.spans.push([v0, this.vertices]);
     return this.vertices - v0;
   }
 
@@ -245,4 +267,28 @@ export class TubeBuffer {
       this.index[this.indices++] = prev + ((j + 1) % RADIAL);
     }
   }
+}
+
+/** A ring's radius as drawn, from its RADIAL vertices and their normals
+ *  in the arrays (for the tests: the e2e suite reads it off the arrays
+ *  the GPU was given, rung B.2).  A ring's vertex j is the centre plus
+ *  `r n_j + q (n_j . m) m`, q = r (stretch - 1), m the mitre's direction
+ *  in the ring's plane (`add`), n_j the vertex's normal.  With o_j the
+ *  vertex less the ring's mean (the centre: the stretch is symmetric),
+ *  `o_j . n_j = r + q cos^2 a_j`, a_j the angle from m to n_j; two pairs
+ *  of normals a quarter turn apart, the second an eighth on from the
+ *  first, give `q cos 2a` and `q sin 2a` as differences and `2 r + q` as
+ *  a sum.  Needs RADIAL a multiple of 8, as it is. */
+export function ringRadius(position: ArrayLike<number>, normal: ArrayLike<number>, start: number): number {
+  const c = [0, 0, 0];
+  for (let j = 0; j < RADIAL; j++) for (let k = 0; k < 3; k++) c[k]! += position[3 * (start + j) + k]! / RADIAL;
+  const a = (j: number): number => {
+    const v = 3 * (start + j);
+    let s = 0;
+    for (let k = 0; k < 3; k++) s += (position[v + k]! - c[k]!) * normal[v + k]!;
+    return s;
+  };
+  const e = RADIAL / 8;
+  const q = Math.hypot(a(0) - a(2 * e), a(e) - a(3 * e));
+  return (a(0) + a(2 * e) - q) / 2;
 }

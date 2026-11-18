@@ -111,8 +111,8 @@ showing its view in a column beside the bar, one at a time (press the
 shown one again to close the column). The 3-D view fills the rest: the
 post at the top and the cord running over it down to the two weights
 (the bodies M1 and M2, drawn as small markers: this example has no
-meshes), the cord coloured by its tension (about 2.5 N on the heavy
-side, 1 N on the light), the axes at the view's top right and the run's
+meshes), the cord in one colour, its largest tension that frame (about
+2.5 N, on the heavy side; the pointer reads 1 N on the light), the axes at the view's top right and the run's
 card (its name, bodies, cables and peak tension) at its bottom right.
 With one file served the column opens on Bodies: the bodies (Post
 fixed, M1 and M2 slides) and the cord (`rope`, peak 2.54 N). Files

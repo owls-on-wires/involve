@@ -12,6 +12,7 @@
 // force in every frame of a run; frame-by-frame rescaling would make a
 // cord's colour change while its tension did not.
 
+import { SEG_STORED } from "./rope";
 import { fmtForce } from "./units";
 
 export const SLACK_COLOUR = "#35d0d0";
@@ -22,8 +23,11 @@ export const SLACK_COLOUR = "#35d0d0";
 // yellows, none of slack's cyan, and darker than the light grey of a scene
 // alone's route as laid, so on black it reads as cord at rest.
 export const STORED_COLOUR = "#9b8f7e";
-/** The legend's words for it. */
-export const STORED_TEXT = "wound on a drum: stored (the model keeps no tension on it)";
+/** The legend's words for it (rung B.2 of 1.5.0: turns on a drum take
+ *  their cable's colour, so this colour is a cable wholly wound). */
+export const STORED_TEXT = "wholly wound on a drum: stored (the model keeps no tension on it)";
+/** The legend's words for what a cable's colour means (rung B.2). */
+export const CABLE_COLOUR_TEXT = "A cable is one colour: the largest tension along it this frame, its turns on a drum included. Point at a cable for the tension where the pointer is.";
 // Low -> high load.  Lightness rises monotonically (red -> orange -> pale
 // yellow), so the order reads without the legend and survives greyscale.
 export const LOAD_RAMP: readonly string[] = ["#b2182b", "#e34a33", "#fc8d59", "#fdcc8a", "#ffffd4"];
@@ -113,6 +117,50 @@ export class TensionScale {
     const ramp = this.ramp.map((c, k) => `${c} ${(at + ((100 - at) * k) / Math.max(this.ramp.length - 1, 1)).toFixed(3)}%`);
     return `linear-gradient(to right, ${this.slackColour} 0%, ${this.slackColour} ${at.toFixed(3)}%, ${ramp.join(", ")})`;
   }
+}
+
+/** What a cable is drawn as in a frame: one look for its whole length
+ *  (rung B.2 of 1.5.0).  `loaded`: the colour of its peak segment
+ *  tension that frame on the run's scale; `slack`: every segment end
+ *  of it slack; `stored`: every segment a turn wound on a drum (the
+ *  model keeps no tension there, so a cable wholly wound has nothing
+ *  else to show); `route`: no frame (a scene alone, its routes as
+ *  laid).  The colour of `stored` and `route` is the theme's, not the
+ *  scale's, so it is left to the caller. */
+export interface CableLook {
+  kind: "loaded" | "slack" | "stored" | "route";
+  /** The largest finite tension over its free segments (N), 0 if none. */
+  peak: number;
+  /** The scale's colour for `loaded` and `slack`. */
+  colour: RGB;
+}
+
+/** A cable's one look from its drawn segments' end tensions and kinds
+ *  (rope.ts: `tA`, `tB`, `kind`).  Why one look, and why the peak (the
+ *  owner's decisions 2 and 3 for 1.5.0): a cord over several wraps
+ *  loses most of its tension along its length by friction (the
+ *  cycle_no_sheath exhibit's long cables, 65 to 73 percent end to end),
+ *  and coloured a segment at a time it read as several cords.  The peak
+ *  is what the cable carries at its most loaded point, the number that
+ *  decides whether it breaks; each segment's own tension is still read
+ *  at the pointer.  Turns wound on a drum take the cable's look, so the
+ *  stored colour is left for a cable with nothing free. */
+export function cableLook(scale: TensionScale, tA: ArrayLike<number>, tB: ArrayLike<number>, kind: ArrayLike<number>, routeOnly: boolean): CableLook {
+  if (routeOnly) return { kind: "route", peak: 0, colour: [0, 0, 0] };
+  let free = false;
+  let peak = 0;
+  for (let s = 0; s < kind.length; s++) {
+    if (kind[s] === SEG_STORED) continue;
+    free = true;
+    const a = tA[s]!;
+    const b = tB[s]!;
+    // a NaN or an infinity is no measurement: never the peak (it reads
+    // slack at the pointer too, `isSlack`)
+    if (Number.isFinite(a) && a > peak) peak = a;
+    if (Number.isFinite(b) && b > peak) peak = b;
+  }
+  if (!free) return { kind: "stored", peak: 0, colour: [0, 0, 0] };
+  return { kind: scale.isSlack(peak) ? "slack" : "loaded", peak, colour: scale.colour(peak) };
 }
 
 /** Whether a run has any loaded cord to scale (rung N.4, fault 3).  A

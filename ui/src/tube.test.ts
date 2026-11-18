@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RGB } from "./tension";
-import { CAP_RINGS, RADIAL, TubeBuffer } from "./tube";
+import { CAP_RINGS, CAP_VERTICES, RADIAL, TubeBuffer, ringRadius } from "./tube";
 
 type V3 = [number, number, number];
 const RED: RGB = [1, 0, 0];
@@ -87,5 +87,50 @@ describe("a cord's tube", () => {
     const t = new TubeBuffer();
     expect(t.add([1, 2, 3], [], [], [], [])).toBe(0);
     expect(t.add([1, 2, 3, 1, 2, 3], [RED], [RED], [r], [r])).toBe(0);
+  });
+});
+
+// Rung B.2 of 1.5.0: a cable at one colour and one diameter along its
+// whole length, its turns on a drum included.
+describe("a cable's tube (addCable)", () => {
+  const BLUE: RGB = [0.1, 0.2, 0.9];
+
+  it("is one colour at every vertex, rings and ends, one ring a vertex", () => {
+    const t = new TubeBuffer();
+    // a span, a bend and a helix-like run: every joint mitred
+    const pts = [0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 1, 0.5, 1.5, 1.2];
+    const n = t.addCable(pts, BLUE, r);
+    expect(n).toBe(5 * RADIAL + 2 * CAP_VERTICES);
+    for (let v = 0; v < t.vertices; v++) expect([t.colour[3 * v], t.colour[3 * v + 1], t.colour[3 * v + 2]]).toEqual([...BLUE].map(Math.fround));
+  });
+
+  it("records each cable's vertices as one range, in order", () => {
+    const t = new TubeBuffer();
+    t.addCable([0, 0, 0, 1, 0, 0], RED, r);
+    t.addCable([0, 1, 0], RED, r); // one point: nothing, no range
+    t.addCable([0, 2, 0, 1, 2, 0, 2, 3, 0], GREY, r);
+    expect(t.spans).toEqual([
+      [0, 2 * RADIAL + 2 * CAP_VERTICES],
+      [2 * RADIAL + 2 * CAP_VERTICES, 5 * RADIAL + 4 * CAP_VERTICES],
+    ]);
+    t.clear();
+    expect(t.spans).toEqual([]);
+  });
+
+  it("has every ring at the cable's radius, read back off the arrays, mitres included", () => {
+    const t = new TubeBuffer();
+    // a right-angle corner (stretch sqrt 2), a shallow one, a fold blunted at MITER_MAX
+    const pts = [0, 0, 0, 1, 0, 0, 1, 1, 0, 1.2, 2, 0.1, 1.2, 0, 0.1];
+    t.addCable(pts, RED, r);
+    const rings = 5;
+    for (let i = 0; i < rings; i++) expect(ringRadius(t.position, t.normal, i * RADIAL) / r).toBeCloseTo(1, 4);
+  });
+
+  it("reads a ring drawn thinner as thinner (the measure tells radii apart)", () => {
+    const t = new TubeBuffer();
+    t.add([0, 0, 0, 1, 0, 0, 1, 1, 0], [RED, RED], [RED, RED], [r, 0.6 * r], [r, 0.6 * r]);
+    // the corner doubled: ring 1 the first segment's end, ring 2 the second's start
+    expect(ringRadius(t.position, t.normal, RADIAL) / r).toBeCloseTo(1, 4);
+    expect(ringRadius(t.position, t.normal, 2 * RADIAL) / r).toBeCloseTo(0.6, 4);
   });
 });
