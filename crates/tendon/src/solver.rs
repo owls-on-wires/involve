@@ -153,8 +153,8 @@ pub struct Eval {
     /// d(each friction row's bound)/d(q, s), nfr x (nq + ns): a slide's
     /// bound is `mu |f_perp|` and the cords' tensions in `f_perp` move with
     /// the coordinates and the nodes' material coordinates (rung E.1,
-    /// [`Solver::evaluate`]); zero for a hinge's thrust bearing (lagged a
-    /// step) and a drag.
+    /// `Solver::evaluate`), the springs' forces with the coordinates (rung
+    /// E.2); zero for a hinge's thrust bearing (lagged a step) and a drag.
     pub dnf: Vec<f64>,
     /// The total generalized force.
     pub qtot: Vec<f64>,
