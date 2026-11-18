@@ -337,6 +337,10 @@ pub struct Solver {
     /// Each spring's length at the last committed step (rung E.2): its
     /// damper's rate is the length's change over the step from it.
     spring_len: Vec<f64>,
+    /// Each spring's unit direction at the last committed step (rung E.2,
+    /// attempt 2): a step whose solution turns it by a quarter turn or more
+    /// put the spring's ends through each other (`spring_crossed`).
+    spring_dir: Vec<V3>,
     /// The committed branch references, a cable each.
     refs: Vec<Refs>,
     /// The last evaluation's tangent points, a cable each (`_tan`).
@@ -872,6 +876,7 @@ impl Solver {
             ff: zeros(model.fric.len()),
             eps_prev: vec![Vec::new(); nc],
             spring_len: Vec::new(),
+            spring_dir: Vec::new(),
             refs: vec![Vec::new(); nc],
             warm: vec![Vec::new(); nc],
             dv: zeros(nq),
@@ -1008,6 +1013,7 @@ impl Solver {
     )]
     fn lay_springs(&mut self, joints: &Joints) -> Result<(), Error> {
         let mut lens = Vec::with_capacity(self.model.springs.len());
+        let mut dirs = Vec::with_capacity(self.model.springs.len());
         for sp in &mut self.model.springs {
             let (xa, xb) = spring_ends(sp, joints);
             let len = norm(sub(xb, xa));
@@ -1031,8 +1037,10 @@ impl Solver {
                 )));
             }
             lens.push(len);
+            dirs.push(scale(1.0 / len, sub(xb, xa)));
         }
         self.spring_len = lens;
+        self.spring_dir = dirs;
         Ok(())
     }
 
@@ -2340,6 +2348,12 @@ impl Solver {
                 self.counters.at_floor = floor1;
                 done.push((cross.ci, cross.j));
             }
+            // a spring whose ends went through each other in this step (rung E.2, attempt 2): its
+            // length is never exactly zero at a solved step, so the guard in `evaluate` alone let
+            // such a run go on with the spring's line, and so its force, reversed
+            if let Some(msg) = self.spring_crossed(&ev, t1) {
+                return Err(Error::Tendon(msg));
+            }
             self.commit(ev, &ctx, h);
             // a span that went through zero length in this step (rung S.1)
             if let Some(r) = self.passed_through() {
@@ -2732,6 +2746,7 @@ impl Solver {
         self.set_thrust(&ev);
         self.eps_prev = ev.segs.iter().map(|s| s.eps.clone()).collect();
         self.spring_len = ev.springs.iter().map(|s| s.len).collect();
+        self.spring_dir = ev.springs.iter().map(|s| s.dir).collect();
         self.refs = self
             .model
             .cables
@@ -2750,6 +2765,38 @@ impl Solver {
             .collect();
         self.prev_spans = self.last.geo.iter().map(|g| g.spans.clone()).collect();
         self.last = ev;
+    }
+
+    /// The message stopping a run whose spring's ends went through each
+    /// other in the solved step `ev` to t1, if one did: its line reversed,
+    /// the rule `passed_through` applies to a span (rung S.1).
+    #[expect(
+        clippy::neg_cmp_op_on_partial_ord,
+        reason = "a negated comparison stops on NaN too"
+    )]
+    fn spring_crossed(&self, ev: &Eval, t1: f64) -> Option<String> {
+        // A spring has no contact at zero length (rung E.2, attempt 2).  Its line from its first
+        // end to its second, dir, turns continuously while its length stays above zero; a step
+        // that takes its ends through each other reverses it.  So a solved step whose dir has a
+        // dot product <= 0 with the committed one (a quarter turn or more in one step, which a
+        // spring sweeping past its other end without meeting it takes only at a step far too
+        // long for its motion) stops the run naming the spring, rather than going on with its
+        // force pointing the other way.
+        let (sp, se) = self
+            .model
+            .springs
+            .iter()
+            .zip(&ev.springs)
+            .zip(&self.spring_dir)
+            .find(|((_, se), dc)| !(dot(se.dir, **dc) > 0.0))
+            .map(|((sp, se), _)| (sp, se))?;
+        Some(format!(
+            "spring {}: its ends met (its line reversed in the step to t = {} s, {} m long \
+             after it); a spring has no contact at zero length",
+            sp.name,
+            involve_scene::json::py_format_g(t1, 6),
+            involve_scene::json::py_format_g(se.len, 3)
+        ))
     }
 
     /// The segment the last step ran out, if any (rung S.1, 1.3.0's item
@@ -3515,6 +3562,64 @@ mod tests {
         );
         let e = solve(text(0.0, "[0, 0, -0.2]")).unwrap().to_string();
         assert!(e.contains("spring s") && e.contains("one point"), "{e}");
+    }
+
+    /// Rung E.2's attempt 2 (its verifier's defect 1): a spring whose ends
+    /// go through each other stops the run naming it.  A 0.1 kg slide along
+    /// x laid at x0 = 0.1 m on a spring (k 1000 N/m, rest length 0.04 m) to
+    /// the world's origin swings about x = 0.04 m with amplitude 0.06 m, so
+    /// its point reaches the origin at w t = acos(-(0.04 / 0.06)), w =
+    /// sqrt(k / m), a solved step's length never exactly zero there: the
+    /// guard on the length alone let it run on with the force reversed.  The
+    /// run stops at the step crossing it (within two steps of the exact
+    /// time: backward Euler's lag over a quarter swing is far under one),
+    /// and every step committed before it has the slide's point on the
+    /// spring's side of the origin.
+    #[test]
+    fn a_spring_whose_ends_pass_through_each_other_stops_the_run() {
+        let (x0, l0, stiff, mass): (f64, f64, f64, f64) = (0.1, 0.04, 1000.0, 0.1);
+        let text = format!(
+            r#"{{"involve_scene": 3,
+             "bodies": [{{"name": "Top", "kind": "fixed", "position": [0, 0, 0.5]}},
+                        {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0.5]}},
+                        {{"name": "Load", "kind": "slide", "position": [{x0}, 0, 0], "mass": {mass}, "axis": [1, 0, 0]}}],
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                                     "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                               {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+                         "springs": [{{"name": "s", "body_a": "Load", "point_a": [0, 0, 0],
+                                       "point_b": [0, 0, 0], "stiffness": {stiff}, "rest_length": {l0}}}]}}}}"#
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        let step = sol.model.h;
+        let t_meet = (-(l0 / (x0 - l0))).acos() / (stiff / mass).sqrt();
+        // the steps' ends counted in doubles: n h, n a whole number far under 2^53
+        let mut count = 0.0;
+        let stopped = loop {
+            count += 1.0;
+            let t_end = count * step;
+            assert!(
+                t_end <= 2.0 * t_meet,
+                "the run went through the spring's ends with no error"
+            );
+            match sol.step(step, t_end, 0) {
+                Ok(()) => assert!(
+                    x0 + sol.q[0] > 0.0,
+                    "the step to {t_end} s went past the origin"
+                ),
+                Err(err) => break (t_end, err.to_string()),
+            }
+        };
+        let (t_end, msg) = stopped;
+        assert!(
+            msg.contains("spring s") && msg.contains("ends met"),
+            "{msg}"
+        );
+        assert!(
+            (t_end - t_meet).abs() <= 2.0 * step,
+            "stopped at t = {t_end} s, the ends meet at {t_meet} s"
+        );
     }
 
     /// Rung M.4b's positions' reach, held by a unit test (S.2's verifier: no
