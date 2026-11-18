@@ -261,7 +261,6 @@ for (const scheme of ["dark", "light"] as const) {
           if (lay.panels[id]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(id)})`);
           same(`${label}: ${id} closed`, base, await still(p));
         }
-        // the column's sash dragged wider and back (the shell's only)
         // the mouse's scheme switched in Settings and back (rung B.3): the
         // buttons change, never the camera or the picture
         await p.ev(`window.__involve.togglePanel("settings")`);
@@ -272,6 +271,7 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: the mouse's scheme switched back`, base, await still(p));
         await p.ev(`window.__involve.togglePanel("settings")`);
         same(`${label}: settings closed again`, base, await still(p));
+        // the column's sash dragged wider and back (the shell's only)
         await p.ev(`window.__involve.togglePanel("files")`);
         const sash = await p.page.locator("#sash").boundingBox().catch(() => null);
         if (sash && sash.width > 0) {
