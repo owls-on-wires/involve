@@ -46,7 +46,9 @@
 # same to the bit).  `measured_v6` keeps V.6's numbers for the comparison.
 #
 # 2026-11-15 (rung C.2, 1.4.0; CHANGELOG.md's 1.4.0 section, "The budgets
-# re-based", holds these numbers): the three
+# re-based", holds the counts before and after; the Newton iterations'
+# 14,394 to 14,205, the binary 430fbe1a and its margins over 7a90a9ae are
+# this comment's alone): the three
 # baselines are the test's counts on the binary of d4a8b488, where the
 # Newton step's LU, products and dots became plain Rust (crates/tendon/src/
 # linalg.rs) in place of OpenBLAS's kernels emulated to the bit.  Each fell
