@@ -18,6 +18,8 @@
 // read and write is guarded; with no storage the settings hold for the
 // page's life and the app works as it would on a first visit.
 
+import { CAMERA_SCHEMES, bindingsText, touchText, type MouseScheme } from "./keys";
+
 /** Where the settings are kept (one JSON object). */
 export const SETTINGS_KEY = "involve.settings";
 
@@ -53,6 +55,9 @@ export interface Settings {
    *  scene's own up), or a world axis whatever gravity says. */
   up: "gravity" | "z" | "y" | "x";
   grid: "on" | "off";
+  /** How the mouse moves the 3-D view (rung B.3, keys.ts's table): the
+   *  bindings 1.4.1 had, or Fusion 360's. */
+  mouse: MouseScheme;
   motion: MotionChoice;
 }
 
@@ -93,7 +98,15 @@ export function settingFields(speedLabels: readonly string[], detailLabels: read
     { id: "edges", group: "Controls open with", label: "Edges", help: "Whether a run opens with the parts' edges drawn", options: opts([["on", "Drawn"], ["off", "Hidden"]]) },
     { id: "up", group: "View", label: "Up", help: "The world's direction drawn up the screen: against gravity (the scene's up), or a world axis", options: opts([["gravity", "Against gravity"], ["z", "+Z"], ["y", "+Y"], ["x", "+X"]]) },
     { id: "grid", group: "View", label: "Grid", help: "The floor grid under the model", options: opts([["on", "Shown"], ["off", "Hidden"]]) },
+    { id: "mouse", group: "View", label: "Mouse", help: mouseHelp(), options: (Object.keys(CAMERA_SCHEMES) as MouseScheme[]).map((k) => ({ value: k, label: CAMERA_SCHEMES[k].label })) },
   ];
+}
+
+/** The mouse setting's words: each scheme's bindings, from keys.ts's
+ *  table (rung B.3), then the touch screen's. */
+export function mouseHelp(): string {
+  const schemes = Object.keys(CAMERA_SCHEMES) as MouseScheme[];
+  return `How the mouse moves the 3-D view. ${schemes.map(bindingsText).join(" ")} ${touchText()}`;
 }
 
 /** A setting's name for a screen reader (rung M.6, the stranger's walk 3,
@@ -122,6 +135,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   edges: "on",
   up: "gravity",
   grid: "on",
+  mouse: "involve",
   motion: "system",
 };
 

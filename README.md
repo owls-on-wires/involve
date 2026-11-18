@@ -128,9 +128,28 @@ see at this size, so click M1 to read it (its travel is along its
 slide's axis, which points down: sinking reads as positive). Drag to
 turn the view, right-drag to move it sideways (or, with the view
 focused, Shift and an arrow key), scroll to zoom toward the place under
-the pointer: point at a part and scroll to close in on it. Click a body
-(or its name) to read its joint; the menu beside the speed plots one
-quantity over the run. Press Ctrl-C in the terminal to stop the server.
+the pointer: point at a part and scroll to close in on it. Double-click
+a part to turn the view about that point (a ring marks it while the
+view turns); Reset view turns it about the model's centre again.
+Settings, View, Mouse offers two sets of bindings, Involve's (the
+default) and Fusion 360's:
+
+- Involve: a drag orbits; a right-drag pans; so does a Shift-drag; a
+  middle-drag zooms toward the orbit's centre; the wheel zooms toward
+  the pointer; a double-click on the model fixes the point the view
+  turns about there; a double-click on empty space returns it to the
+  model's centre.
+- Fusion 360: a middle-drag pans; Shift and a middle-drag orbits; a
+  left-drag does not move the view (a click chooses a body); nor does a
+  right-drag; the wheel zooms toward the pointer; a double-click on the
+  model fixes the point the view turns about there; a double-click on
+  empty space returns it to the model's centre.
+- On a touch screen, in either: one finger orbits; two fingers pinch to
+  zoom and move together to pan; a double tap fixes the point the view
+  turns about, as a double-click does.
+
+Click a body (or its name) to read its joint; the menu beside the speed
+plots one quantity over the run. Press Ctrl-C in the terminal to stop the server.
 
 **5. Next.**
 

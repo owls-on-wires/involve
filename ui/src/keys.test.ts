@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BIG_STEP, cameraKey, keyOwner, pageStep, timelineKey, wrapFocus } from "./keys";
+import { BIG_STEP, CAMERA_SCHEMES, DOUBLE_MS, DOUBLE_PX, TOUCH_BINDINGS, bindingsText, cameraKey, dragAction, isDouble, keyOwner, mouseButtons, pageStep, timelineKey, touchText, wrapFocus, type MouseScheme } from "./keys";
 
 // B-2 and U-5: the timeline took the keys of a focused slider, checkbox or
 // button.
@@ -95,5 +95,56 @@ describe("wrapFocus", () => {
     expect(wrapFocus(-1, 5, true)).toBe(4);
     expect(wrapFocus(-1, 0, false)).toBeNull();
     expect(wrapFocus(0, 1, false)).toBe(0);
+  });
+});
+
+// Rung B.3: the mouse's two schemes and the double-click, from one table.
+describe("the mouse's schemes (B.3)", () => {
+  const schemes = Object.keys(CAMERA_SCHEMES) as MouseScheme[];
+  it("offers Involve's (1.4.1's bindings) and Fusion 360's", () => {
+    expect(schemes).toEqual(["involve", "fusion"]);
+  });
+  it("sets the controls so that every drag in the table does what its row says", () => {
+    for (const s of schemes)
+      for (const b of CAMERA_SCHEMES[s].bindings.filter((x) => x.kind === "drag"))
+        expect(dragAction(s, b.button!, !!b.shift), `${s}: ${b.words}`).toBe(b.action);
+  });
+  it("keeps 1.4.1's buttons in Involve's: three's OrbitControls defaults", () => {
+    // OrbitControls r160: LEFT ROTATE, MIDDLE DOLLY, RIGHT PAN
+    expect(mouseButtons("involve")).toEqual({ LEFT: "orbit", MIDDLE: "zoom", RIGHT: "pan" });
+    expect(dragAction("involve", 0, true)).toBe("pan");
+  });
+  it("gives Fusion 360's: middle-drag pans, Shift and middle-drag orbits, the left button chooses", () => {
+    expect(mouseButtons("fusion")).toEqual({ LEFT: "none", MIDDLE: "pan", RIGHT: "none" });
+    expect(dragAction("fusion", 1, false)).toBe("pan");
+    expect(dragAction("fusion", 1, true)).toBe("orbit");
+    expect(dragAction("fusion", 0, false)).toBe("none");
+    expect(dragAction("fusion", 0, true)).toBe("none");
+  });
+  it("zooms toward the pointer by the wheel and fixes the pivot by a double-click in both", () => {
+    for (const s of schemes) {
+      const b = CAMERA_SCHEMES[s].bindings;
+      expect(b.find((x) => x.kind === "wheel")?.action, s).toBe("zoomCursor");
+      expect(b.find((x) => x.kind === "double" && x.on === "model")?.action, s).toBe("pivot");
+      expect(b.find((x) => x.kind === "double" && x.on === "empty")?.action, s).toBe("pivotCentre");
+    }
+    expect(TOUCH_BINDINGS.find((x) => x.on === "doubleTap")?.action).toBe("pivot");
+  });
+  it("writes each scheme in a sentence holding every row's words", () => {
+    for (const s of schemes) {
+      const t = bindingsText(s);
+      expect(t.startsWith(`${CAMERA_SCHEMES[s].label}: `)).toBe(true);
+      for (const b of CAMERA_SCHEMES[s].bindings) expect(t).toContain(b.words);
+    }
+    for (const b of TOUCH_BINDINGS) expect(touchText()).toContain(b.words);
+    expect(bindingsText("fusion")).toContain("a middle-drag pans; Shift and a middle-drag orbits");
+  });
+  it("tells a double-click from two clicks by time and place", () => {
+    const a = { x: 100, y: 100, t: 1000 };
+    expect(isDouble(null, a)).toBe(false);
+    expect(isDouble(a, { x: 104, y: 103, t: 1000 + DOUBLE_MS })).toBe(true);
+    expect(isDouble(a, { x: 100, y: 100, t: 1001 + DOUBLE_MS })).toBe(false);
+    expect(isDouble(a, { x: 100 + DOUBLE_PX + 1, y: 100, t: 1100 })).toBe(false);
+    expect(isDouble(a, { x: 100, y: 100, t: 999 })).toBe(false);
   });
 });

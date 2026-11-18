@@ -11,6 +11,7 @@ import {
   settingFields,
   type Store,
 } from "./settings";
+import { CAMERA_SCHEMES, bindingsText, touchText } from "./keys";
 
 const FIELDS = settingFields(["real time (1x)", "1/10 slow motion"], ["50,000 faces (full)", "20,000 faces", "5,000 faces"]);
 
@@ -94,5 +95,30 @@ describe("what system means", () => {
     expect(resolveReduced("full", true)).toBe(false);
     expect(resolveReduced("system", true)).toBe(true);
     expect(resolveReduced("system", false)).toBe(false);
+  });
+});
+
+// Rung B.3: the mouse's scheme in the View group, 1.4.1's the default.
+describe("the mouse setting (B.3)", () => {
+  const f = FIELDS.find((x) => x.id === "mouse")!;
+  it("offers Involve's bindings, the default, and Fusion 360's", () => {
+    expect(f.group).toBe("View");
+    expect(DEFAULT_SETTINGS.mouse).toBe("involve");
+    expect(f.options).toEqual([
+      { value: "involve", label: CAMERA_SCHEMES.involve.label },
+      { value: "fusion", label: CAMERA_SCHEMES.fusion.label },
+    ]);
+  });
+  it("says every binding of each, in keys.ts's words", () => {
+    expect(f.help).toContain(bindingsText("involve"));
+    expect(f.help).toContain(bindingsText("fusion"));
+    expect(f.help).toContain(touchText());
+  });
+  it("is kept only when changed, and read back", () => {
+    expect(serialiseSettings({ ...DEFAULT_SETTINGS })).toBe("{}");
+    const s = { ...DEFAULT_SETTINGS, mouse: "fusion" as const };
+    expect(serialiseSettings(s)).toBe('{"mouse":"fusion"}');
+    expect(parseSettings(serialiseSettings(s), FIELDS).mouse).toBe("fusion");
+    expect(parseSettings('{"mouse": "blender"}', FIELDS).mouse).toBe("involve");
   });
 });

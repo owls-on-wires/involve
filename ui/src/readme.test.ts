@@ -6,6 +6,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
+import { CAMERA_SCHEMES, bindingsText, touchText, type MouseScheme } from "./keys";
 
 const REPO = path.resolve(__dirname, "..", "..");
 
@@ -63,5 +64,17 @@ describe("the READMEs' user-facing words", () => {
     expect(citations("rung M.1; the audit's F-1 (round 5), ground rule 1, U-2's fit")).toHaveLength(5);
     expect(citations("since M.2, outside the column")).toHaveLength(1);
     expect(citations("a 1.2 KB scene, 0.5 s, v1.2.0, a round post")).toEqual([]);
+  });
+});
+
+// Rung B.3: README says each mouse scheme's bindings and the touch
+// screen's in keys.ts's words (the table is the one place they are
+// written; a binding changed there and not here fails).
+describe("README's mouse bindings", () => {
+  it("are keys.ts's table, word for word", () => {
+    const flat = (t: string): string => t.replace(/\s+/g, " ");
+    const text = flat(fs.readFileSync(path.join(REPO, "README.md"), "utf8"));
+    for (const s of Object.keys(CAMERA_SCHEMES) as MouseScheme[]) expect(text).toContain(flat(bindingsText(s)));
+    expect(text).toContain(flat(touchText()));
   });
 });
