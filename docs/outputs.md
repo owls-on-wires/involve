@@ -71,8 +71,15 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 | `friction` | F x rows | each joint friction row's force (N, N m); `meta.friction` (`body\|parent`) |
 | `energy` | F x 8 | the energy record (J), `meta.energy` names its columns: `in` (work done by the drives, gravity and the loads), `node` (dissipated by friction at vias and wraps, the slide's drag included; never negative), `damp` (in the cords' damping, with the stored energy a damped cord carries over its nodes), `slide` (at the slides), `kinetic`, `elastic`, `start` (kinetic plus elastic at t = 0), and `balance` = in - (kinetic + elastic - start) - dissipated, which a good step keeps near 0 |
 
+A run with a spring (`tendons.springs[]`) adds two arrays after
+`energy`, and a run without one writes neither (nor `meta.springs`):
+
+| Array | Shape | What it is |
+|---|---|---|
+| `spring_force`, `spring_length` | F x springs | each spring's force along its line (N, positive stretched: k (L - L0) + c dL/dt) and its length between its two ends (m); `meta.springs` names them, in the scene's order |
+
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
-`scene`.
+`scene`, then, in a run with a spring, `springs`.
 
 **Reading the balance.** The step is implicit (backward Euler), and an
 implicit step damps: a bounce or a swing loses a share of its energy
@@ -111,15 +118,17 @@ when it holds a comma or a quote).
   exit 1, and the event is its last), `cable_overload` (tension past
   `break_load / safety_factor`), `joint_past_stop` (a joint past its stop's faces),
   `motor_stall` (a motor turning slower than its stall threshold for its
-  `stall_window`) and `motor_current` (a motor's current over its
-  `current.limit`; `model.md`, "Drives" and "The events"); in a
+  `stall_window`), `motor_current` (a motor's current over its
+  `current.limit`; `model.md`, "Drives" and "The events") and
+  `spring_travel` (a spring's length beyond its `min_length` or
+  `max_length`; `model.md`, "Springs"); in a
   refusal, the start checks' `path_invalid` (a particle cable, `cables[]`,
   laid through a part; a tendon cord through a part is a
   `route_through_body` event of the run instead)
   and `guide_off_mesh` (a guide face not on its part's mesh); in a
   refusal by the design check (`--design`), the finding's class
   (`cord_clearance`, `bend_radius`, `wrap_angle`, `via_angle`, `capstan`,
-  `drum_capacity`, `stop`, `plausible`, `units`), its `value` holding
+  `drum_capacity`, `stop`, `spring`, `plausible`, `units`), its `value` holding
   `level`, `region`, `reason` and `adjustment`;
 - `where`: the cord and the body, `cable/body` (or one of them);
 - `value`: the details as `key=value` pairs (`segment=0 tension=8.50428

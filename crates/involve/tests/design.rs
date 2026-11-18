@@ -493,3 +493,65 @@ fn a_slides_mu_without_its_parent_is_taken_by_check_and_run() {
     assert!(none.contains("slide 0.00299224"), "{none}");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Rung E.3's `spring` class through the binary, along the stroke: a hand
+/// driven at 0.02 m/s for 1 s stretches a spring from the world from its
+/// lay's 40 mm to 60 mm at the stroke's end.  A `max_length` of 55 mm is
+/// passed at a pose (the finding at the stroke's last, where it is farthest
+/// beyond, 5 mm), one of 65 mm never is: the class triggers and just does
+/// not.  Enforced, the run refuses to start and its events.csv holds the
+/// finding as a `spring` event on the spring's first body.  (The class's
+/// fixtures are here rather than under `tests/design/`, whose files are
+/// outside rung E.3's paths.)
+#[test]
+fn the_spring_class_triggers_along_the_stroke_and_just_does_not() {
+    let d = tmp("design_spring");
+    let scene = |max: &str| {
+        let text = r#"{"involve_scene": 4,
+ "bodies": [{"name": "Frame", "kind": "fixed"},
+            {"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]},
+            {"name": "Hand", "kind": "slide", "position": [0.04, 0, 0], "axis": [1, 0, 0], "mass": 0.1}],
+ "drives": [{"body": "Hand", "type": "velocity", "velocity": 0.02}],
+ "scenario": {"duration": 1.0, "output_rate": 100},
+ "solver": {"mode": "tendon"},
+ "tendons": {"cables": [{"name": "frame", "EA": 2000, "diameter": 0.001,
+                         "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0]},
+                                   {"type": "end", "body": "Post", "point": [0, 0, 0]}]}],
+             "springs": [{"name": "return", "body_a": "Hand", "point_a": [0, 0, 0], "point_b": [0, 0, 0],
+                          "stiffness": 200, "min_length": 0.03, "max_length": MAX}]}}"#;
+        let dir = d.join(max);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("scene.json");
+        std::fs::write(&p, text.replace("MAX", max)).unwrap();
+        p
+    };
+    let (code, j) = check_json(&scene("0.055"), &[]);
+    assert_eq!(code, Some(0));
+    let found: Vec<&Json> = arr(j.get("findings").unwrap())
+        .iter()
+        .filter(|x| s(x, "class") == "spring")
+        .collect();
+    assert_eq!(found.len(), 1, "{j:?}");
+    let f = found[0];
+    assert_eq!(
+        (s(f, "level"), s(f, "region"), s(f, "body")),
+        ("REFUSE", "spring return", "Hand")
+    );
+    // the stroke's last pose, where the hand has moved 0.02 x 1 = 20 mm
+    assert_eq!(f.get("t").and_then(Json::as_f64), Some(1.0), "{f:?}");
+    assert!(
+        s(f, "reason").contains("60.000 mm long at t = 1.0000 s of the stroke, longer than its travel's max_length 55.000 mm"),
+        "{f:?}"
+    );
+    let (code, j) = check_json(&scene("0.065"), &[]);
+    assert_eq!(code, Some(0));
+    assert_eq!(int(&j, "refuse"), 0, "{j:?}");
+    // enforced: refused before the solve, the finding its event
+    let out = d.join("out");
+    let o = run(&[&"run", &scene("0.055"), &"--design", &"--out", &out]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
+    let ev = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    assert!(ev.contains("1.000000,spring,Hand,"), "{ev}");
+    assert!(!out.join("trajectory.npz").exists());
+    let _ = std::fs::remove_dir_all(&d);
+}

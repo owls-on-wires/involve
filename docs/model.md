@@ -743,6 +743,7 @@ copy of the Python engine patched with Involve's damped catch and its
 split, "Cords"),
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_motors_current_and_stall_are_its_monitors`,
+`a_spring_past_its_travel_is_one_event_and_one_inside_none`,
 `a_no_backs_hold_draws_no_motor_current`,
 `what_a_scene_may_not_ask_for_is_refused`,
 `docs/examples/4-lever/claims.json` (a motor stalled at its torque),
@@ -816,6 +817,63 @@ Proved by: `seated_stop_with_stuck_friction`,
 beside the cord),
 `tests/design/stop/past`, `t_1_stop` (full tier), `t_1_step_stop` (full
 tier), `faults_events_and_summary_equal_the_reference`.
+
+## Springs
+
+A spring (`tendons.springs[]`) joins a point of `body_a` to a point of
+`body_b`, or to a point of the world when it names no `body_b`, each
+point in its body's frame (the world's for a world end). Its force acts
+along the line between its two ends:
+
+- P = k (L - L0) + c dL/dt (N), positive stretched: k its `stiffness`
+  (N/m), c its `damping` (N s/m), L its length and L0 its rest length,
+  dL/dt the length's change over the step;
+- a stretched spring pulls its ends together and a compressed one pushes
+  them apart (a cord only pulls): its force on `body_a` is P along the
+  line toward `body_b`'s end, and the opposite on `body_b`;
+- it is laid at a `preload` (its force at the lay, so L0 is the lay's
+  length less preload / k; zero lays it at rest) or at a `rest_length`.
+  A preload that leaves no rest length, or two ends laid at one point
+  (no line to pull along), is refused (65) naming the spring;
+- it has no contact at zero length: a step that brings its two ends
+  through each other stops the run (exit 1) naming the spring, as a
+  span that runs out does.
+
+Its stored energy, half of k times its stretch L - L0 squared, is in `elastic`
+and its damper's work in `damp` ("The energy balance"). Its force enters
+the joints it pulls on as any force does, so a spring across a slide
+with friction presses it and moves its friction's bound ("Friction at a
+joint").
+
+Its travel, `min_length` to `max_length` (each optional), is the
+shortest and longest the part allows: a compression spring's solid
+length, an extension spring's longest before it yields. The model does
+not hold a spring to it. The design check refuses a spring beyond it at
+rest or at a pose of the stroke (`spring`, "The design check"), and a
+run says when a spring leaves it (`spring_travel`, "The events") and
+goes on. A scene with a spring is written as the format's newest
+version (`scene-format.md`); a scene with none as it always was.
+
+`tendon.npz` has each spring's `spring_force` (N, P above) and
+`spring_length` (m) at every frame, named by `meta.springs` in the
+scene's order; a run with no spring writes neither, nor the meta's key.
+The viewer draws each spring as a coil between its two ends and names
+it under the pointer.
+
+Proved by: `every_ladder_case_holds` (the five spring cases: a
+preloaded equilibrium, the natural frequency and damped decay, in series
+with a cord, against a stop, and slipping under Coulomb friction),
+`a_springs_force_energy_and_stiffness_are_its_law`,
+`a_springs_damper_books_its_work_a_step`,
+`a_spring_across_a_rough_slide_moves_its_friction_bound`,
+`a_spring_with_no_rest_length_or_no_line_is_refused`,
+`a_spring_whose_ends_pass_through_each_other_stops_the_run`,
+`a_spring_raises_the_version_written`,
+`a_springs_travel_is_read_and_refused_by_name`,
+`a_spring_adds_its_force_and_length_and_nothing_else_does`,
+`a_spring_past_its_travel_is_one_event_and_one_inside_none`,
+`docs/examples/10-spring/claims.json` (a return spring's force, length
+and travel, its event and its refusal).
 
 ## The step
 
@@ -1111,6 +1169,11 @@ The classes, each with its rule:
   when the faces do not meet where the gap closes; WARN when no joint
   can close it (its gap changing slower than `design.stop_rate_none`
   (1e-12) per unit of every coordinate) or the drives never close it.
+- `spring`: REFUSE when a spring's length, the distance
+  between its two ends at the pose, is under its `min_length` or over
+  its `max_length` at rest or at a pose of the stroke; the finding is
+  at the pose where it is farthest beyond. The stroke poses the drives
+  alone, so a spring on a joint no drive moves is judged as laid.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
   `design.mass_most` (1000) kg; mass over the mesh's volume outside
   `design.density_least` (50) to `design.density_most` (25000) kg/m^3;
@@ -1138,6 +1201,8 @@ Proved by: `each_class_triggers_and_just_does_not`,
 `an_acknowledged_finding_is_noted_and_never_refuses`,
 `run_enforced_refuses_before_the_solve`,
 `run_not_enforced_is_untouched`, `a_region_keeps_its_worst_finding`,
+`how_far_beyond_is_zero_within_and_the_distance_past_an_end`,
+`the_spring_class_triggers_along_the_stroke_and_just_does_not`,
 `sub_steps_keep_each_hinge_turn_within_an_eighth`, `tests/design/`,
 `docs/examples/7-design-check/claims.json`.
 
@@ -1182,6 +1247,11 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
 - `joint_past_stop` (`body`, the stop's `body_b`): a stop's gap below
   minus `solver.stop_past` (1e-6) m. Values: `stop`
   (`A.face_a|B.face_b`), `gap` (m).
+- `spring_travel` (`body`, the spring's `body_a`): a spring's length
+  beyond its travel, under its `min_length` or over its `max_length`
+  (see "Springs"), again after it has come back within it. Values:
+  `spring` (its name), `length` (m), `min_length` and `max_length` (m;
+  None where the scene gives no end).
 - `motor_stall` (`body`, the motor's): a motor stalled for its
   `stall_window` (see "Drives"), once a spell: a frame not stalled ends
   the spell. Values: `speed` (rad/s, the joint's), `threshold` (rad/s,
@@ -1305,6 +1375,9 @@ each quantity means.
 - `stop_gap` (m), `stop_force` (N): see "Stops".
 - `friction` (N or N m): see "Friction at a joint".
 - `energy` (J): see "The energy balance".
+- `spring_force` (N), `spring_length` (m): each spring's force and
+  length, named by `meta.springs`; only in a run with a spring (see
+  "Springs").
 
 `trajectory.npz`, one row a frame, every body in the scene's order:
 
@@ -1327,6 +1400,7 @@ each quantity means.
 
 Proved by: `the_smoke_runs_are_the_references_bits`,
 `the_model_pages_statements_hold_on_small_scenes`,
+`a_spring_adds_its_force_and_length_and_nothing_else_does`,
 `checked_runs_are_the_unchecked_bytes`,
 `a_run_repeats_to_the_byte` (full tier).
 
