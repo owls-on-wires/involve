@@ -2648,6 +2648,11 @@ const CORNERS: &[(&str, &str)] = &[
         "docs/7-design-check",
         "the hand's velocity drive, from rest to speed at t zero",
     ),
+    (
+        "docs/10-spring",
+        "the hand's velocity drive pulling the carriage out against its spring, from rest to \
+         speed at t zero (rung E.3)",
+    ),
 ];
 
 /// A drum's angle table in T1, a row every 1e-4 s.

@@ -902,6 +902,14 @@ not because you need them.
   is under e^(mu theta) times the tail and slips at that ratio past it.
   `involve-examples`' capstan has three posts: one holding, one
   slipping slowly, one with its turn taken off.
+- **A return spring.** A `slide` carriage pulled out by a cord against
+  a spring in `tendons.springs` that brings it back (step 2's slide,
+  step 7's driven hand): the spring's force along the line between its
+  two ends is k (L - L0) + c dL/dt, pulling when stretched and pushing
+  when compressed, laid at a `preload` or a `rest_length`, and its
+  travel, `min_length` to `max_length`, is judged by the design check
+  and the run. "A return spring, whole" below builds one
+  (`examples/10-spring/`).
 - **An arm.** Step 6's chain of `hinge` or `driven` bodies on `parent`s,
   lifted by cords from drums (step 5) over `wrap` pulleys coaxial with
   the joints: a cord over a pulley of radius r at a joint changes length
@@ -1042,6 +1050,109 @@ on the cord, 1.5 x 9.81 = 14.715 N within 0.03 N, and from 19.5 s its
 tension still swings through 0.0429 N, within 0.001 N. At a step of
 0.001 s, which damps more, it settles: the car hanging on the cord, 1.5
 x 9.81 = 14.715 N within 0.0001 N.
+
+### A return spring, whole
+
+The sketch: a 50 g carriage on a level slide, held back by a return
+spring of 200 N/m with a 1 N s/m damper, laid 40 mm long at a 2 N
+preload, so its rest length is 0.04 - 2 / 200 = 0.03 m; a hand pulls
+the carriage out through a short cord at 0.02 m/s for 1 s. The spring
+is sold with a travel of 35 mm to 70 mm (its coils touch at 35 mm, it
+yields past 70 mm).
+
+The fields: the spring is an entry of `tendons.springs` (`model.md`,
+"Springs"), its first end the carriage's origin and its second the
+frame's; `preload` lays it at its force, and the cord's `pretension`
+holds the carriage there at the start. `min_length` and `max_length` are
+its travel: the model does not hold the spring to them, the design check
+refuses a spring laid or posed beyond them and a run says when it
+leaves them (`spring_travel`). A scene with a spring is version 4 of
+the format (`scene-format.md`). The run writes the spring's force and
+length in `tendon.npz`, `spring_force` and `spring_length`, a column a
+spring (`outputs.md`).
+
+`examples/10-spring/scene.json`:
+
+```json
+{
+  "involve_scene": 4,
+  "design_check": true,
+  "bodies": [
+    {"name": "Frame", "kind": "fixed"},
+    {"name": "Carriage", "kind": "slide", "position": [0.04, 0, 0],
+     "axis": [1, 0, 0], "mass": 0.05},
+    {"name": "Hand", "kind": "slide", "position": [0.1, 0, 0],
+     "axis": [1, 0, 0], "mass": 0.1}
+  ],
+  "drives": [{"body": "Hand", "type": "velocity", "velocity": 0.02}],
+  "scenario": {"duration": 1.0, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "pull", "EA": 2000, "diameter": 0.001, "damping": 0.004,
+       "pretension": 2,
+       "nodes": [
+         {"type": "end", "body": "Carriage", "point": [0, 0, 0]},
+         {"type": "end", "body": "Hand", "point": [0, 0, 0]}
+       ]}
+    ],
+    "springs": [
+      {"name": "return", "body_a": "Carriage", "point_a": [0, 0, 0],
+       "body_b": "Frame", "point_b": [0, 0, 0],
+       "stiffness": 200, "damping": 1, "preload": 2,
+       "min_length": 0.035, "max_length": 0.07}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/10-spring/scene.json
+involve run docs/examples/10-spring/scene.json --out spring-run
+```
+
+The check passes with no finding, and the run gives no event:
+
+- At the lay the spring is 0.04 m long, `spring_length` 0.04 m within
+  0.000000001 m (`spring_length[return]@first`), and pulls with its
+  preload, `spring_force` 2 N within 0.000000001 N, which the cord's
+  pretension holds (`spring_force[return]@first`);
+- The carriage follows the hand at v / (1 + k Lc / EA) = 0.02 / (1 + 200
+  x 0.0599401 / 2000) = 0.0198808 m/s within 0.000001 m/s, the cord
+  stretching as its tension grows (`v[Carriage]@last`, Lc the cord's
+  rest length 0.06 / (1 + 2 / 2000));
+- so after 1 s the spring is 0.04 + 0.0198808 = 0.0598808 m long, within
+  0.000001 m (`spring_length[return]@last`);
+- Its force less k (L - L0) = 200 x (L - 0.03) is its damper's c dL/dt =
+  1 x 0.0198808 = 0.0198808 N, within 0.00001 N;
+- and the cord carries the spring's force, the carriage at a steady
+  speed: `tension` less `spring_force` is 0 within 0.000001 N.
+
+With a `max_length` of 0.05 m, the check passes (the stroke poses the
+hand alone, and the spring is laid within its travel), and the run says
+when the spring passes it: one `spring_travel` event, at the first frame
+after (0.05 - 0.04) / 0.0198808 = 0.503 s: its frame at 0.5 s is short
+of it, `spring_length` 0.0499403 m within 0.000001 m, and the event's,
+at 0.51 s, past it, 0.0501391 m within 0.000001 m. Its row in
+`events.csv` names the spring, its length then and its travel.
+
+With a `min_length` of 0.045 m, longer than the spring is laid, `involve
+check` exits 2 with a `spring` REFUSE, and `involve run` refuses to
+start. `involve check scene.json`, run in a copy of the
+example's folder with the `min_length` changed, prints this, the whole
+of it (the last line on stderr, the rest on stdout):
+
+```
+scene.json: the start checks pass (path_invalid, guides_on_mesh)
+design check: 1 refuse, 0 warn, 0 noted (17 poses)
+  level   class   region            t (s)  reason
+  REFUSE  spring  spring return    0.0000  spring return is 40.000 mm long at rest, shorter than its travel's min_length 45.000 mm (the model does not hold a spring to its travel: a run would go past what the part allows)
+          -> lay the spring within its travel, 45.000 mm to 70.000 mm, or give a travel that reaches 40.000 mm
+  note: stroke: rest and 16 poses over 0 - 1 s; drives: Hand (velocity)
+refused to start: the design check found 1 REFUSE finding(s)
+```
 
 ## Reading a scene back
 

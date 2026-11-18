@@ -21,7 +21,8 @@
 //!
 //! The quantities a claim reads, `ARRAY[NAME]@FRAME`: `tendon.npz`'s arrays
 //! by the names its `meta` gives their columns (`tension[cord:0]`,
-//! `q[Weight]`, `stop_force[Frame.pad|Lever.tip]`, `friction[Block|]`);
+//! `q[Weight]`, `stop_force[Frame.pad|Lever.tip]`, `friction[Block|]`,
+//! and in a run with a spring `spring_force[return]`, `spring_length[return]`);
 //! `trajectory.npz`'s `angle[BODY]` and `motor_torque[BODY]`, `X`, `V`,
 //! `W`, `Q` as `X[BODY.x]`, and the cords' points `x[CORD:K.y]` (the K-th
 //! point of that cord).  FRAME is `first`, `last` or `t=SECONDS` (a frame's
@@ -143,6 +144,11 @@ const TENDON_COLUMNS: [(&str, &str); 14] = [
     ("energy", "energy"),
 ];
 
+/// `tendon.npz`'s springs' arrays (rung E.3, 1.6.0), written only by a run
+/// with a spring, and the meta list that names their columns.
+const SPRING_COLUMNS: [(&str, &str); 2] =
+    [("spring_force", "springs"), ("spring_length", "springs")];
+
 /// `trajectory.npz`'s arrays a claim may read, besides `x`.
 const TRAJECTORY: [&str; 6] = ["X", "V", "W", "Q", "angle", "motor_torque"];
 
@@ -158,6 +164,17 @@ impl Outputs {
         let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
         for (a, key) in TENDON_COLUMNS {
             let arr = z.array(a).unwrap();
+            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
+            columns.insert(a.to_string(), names(&meta, key));
+        }
+        // the springs' arrays (rung E.3), only in a run with a spring: both or neither
+        let sprung = meta.get("springs").is_some();
+        for (a, key) in SPRING_COLUMNS {
+            let Ok(arr) = z.array(a) else {
+                assert!(!sprung, "tendon.npz names springs and has no {a}");
+                continue;
+            };
+            assert!(sprung, "tendon.npz has {a} and its meta names no springs");
             arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
             columns.insert(a.to_string(), names(&meta, key));
         }
