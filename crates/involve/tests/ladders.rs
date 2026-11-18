@@ -262,8 +262,17 @@ struct Expected {
 trait Case: Sync {
     /// The folder's name under `tests/ladders/`.
     fn name(&self) -> &'static str;
-    /// The tier that runs it.
-    fn tier(&self) -> Tier;
+    /// The tiers that run it: one, or (rung E.2) two, as the spring's
+    /// preloaded equilibrium is held static and compared moved in the
+    /// invariance tier, and its slip is a convergence case whose friction's
+    /// work the energy tier books.
+    fn tiers(&self) -> &'static [Tier];
+    /// The dissipations the energy tier holds the case to booking ([`books`]):
+    /// every one for the cords' cases, which have a via, a damper and a rough
+    /// slide; the spring's slip books the slide's alone (rung E.2).
+    fn dissipations(&self) -> &'static [&'static str] {
+        &["node", "damp", "slide"]
+    }
     /// Each quantity's expected value from the scene at step `h`, with its
     /// tolerance there.  An invariance case has none.
     fn derive(&self, _scene: &Json, _h: f64) -> Vec<Expected> {
@@ -286,6 +295,11 @@ const CASES: &[&dyn Case] = &[
     &Books("friction_tackle"),
     &StaticIncline,
     &Rigid("hinge_lever"),
+    &SpringPreload,
+    &SpringRing,
+    &SpringCord,
+    &SpringStop,
+    &SpringSlip,
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -730,6 +744,10 @@ fn motions() -> [Motion; 3] {
 /// The scene moved by `m`: every world-frame field the cases have.  A field
 /// in the world frame this does not move fails, so a case cannot be
 /// compared with half its scene moved.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one walk over the scene's fields, each world-frame one moved where it stands"
+)]
 fn moved(scene: &Json, m: &Motion) -> Json {
     let mut sc = scene.clone();
     let Json::Object(top) = &mut sc else {
@@ -737,7 +755,25 @@ fn moved(scene: &Json, m: &Motion) -> Json {
     };
     for (k, v) in top.iter_mut() {
         match k.as_str() {
-            "involve_scene" | "friction" | "solver" | "tendons" => {}
+            "involve_scene" | "friction" | "solver" | "mesh_deflection" => {}
+            // the tendon section is in the bodies' frames (a node's point and axis) but for a
+            // spring on the world (rung E.2): its `point_b`, with no `body_b`, is a world point
+            "tendons" => {
+                let Some(Json::Array(sps)) = v.get("springs").cloned() else {
+                    continue;
+                };
+                let sps: Vec<Json> = sps
+                    .into_iter()
+                    .map(|mut sp| {
+                        if sp.get("body_b").is_none() {
+                            let p = m.point(v3(path(&sp, &["point_b"])));
+                            *path_mut(&mut sp, &["point_b"]) = jv3(p);
+                        }
+                        sp
+                    })
+                    .collect();
+                *path_mut(v, &["springs"]) = Json::Array(sps);
+            }
             "bodies" => {
                 let Json::Array(bs) = v else { panic!("bodies") };
                 for b in bs {
@@ -747,7 +783,8 @@ fn moved(scene: &Json, m: &Motion) -> Json {
                     let has_q = kv.iter().any(|(a, _)| a == "quaternion");
                     for (bk, bv) in kv.iter_mut() {
                         match bk.as_str() {
-                            "name" | "kind" | "material" | "mass" | "com" | "inertia" => {}
+                            "name" | "kind" | "material" | "mass" | "com" | "inertia"
+                            | "guides" => {}
                             "position" => *bv = jv3(m.point(v3(bv))),
                             "axis" => *bv = jv3(qrot(m.r, v3(bv))),
                             "quaternion" => {
@@ -1013,7 +1050,15 @@ fn bounds(out: &Out) -> Bounds {
         .filter(|n| n.get("type").and_then(Json::as_str) == Some("wrap"))
         .map(|n| num(path(n, &["radius"])))
         .fold(f64::INFINITY, f64::min);
-    let stretch = tol * length / ea_min;
+    // a spring (rung E.2) is exact to a force of `newton_tol` too, a length of `newton_tol` / k:
+    // its stretch joins the cords', and its stiffness at the step, k + c / h (its damper's pull
+    // over a step's change of length), joins theirs for the tension's bound
+    let sps = springs(sc);
+    let stretch = sps
+        .iter()
+        .map(|sp| tol / sp.k)
+        .fold(tol * length / ea_min, f64::max);
+    let k_spring = sps.iter().map(|sp| sp.k + sp.c / h).fold(0.0, f64::max);
     let (mut dv, mut dq) = (0.0_f64, 0.0_f64);
     if m.is_finite() {
         dv = dur * tol / m + stretch / h;
@@ -1032,7 +1077,7 @@ fn bounds(out: &Out) -> Bounds {
         dv = dv.max(reach * w);
         dq = dq.max(reach * ang);
     }
-    let k = ea_max / l0 * (1.0 + damp / h);
+    let k = (ea_max / l0 * (1.0 + damp / h)).max(k_spring);
     Bounds {
         dv,
         dq,
@@ -1329,8 +1374,8 @@ impl Case for DampedHang {
     fn name(&self) -> &'static str {
         "damped_hang"
     }
-    fn tier(&self) -> Tier {
-        Tier::Convergence
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
     }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let (sigma, wd) = Self::modes(scene);
@@ -1349,33 +1394,43 @@ impl Case for DampedHang {
         ]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let q = out.run.dof("q", "Load");
-        let d: Vec<f64> = q.windows(2).map(|w| w[1] - w[0]).collect();
-        // least squares for d[j+2] = p d[j+1] + r d[j]: the 2 x 2 normal equations
-        let (mut a11, mut a12, mut a22, mut b1, mut b2) = (0.0, 0.0, 0.0, 0.0, 0.0);
-        for w in d.windows(3) {
-            let (x1, x0, y) = (w[1], w[0], w[2]);
-            a11 += x1 * x1;
-            a12 += x1 * x0;
-            a22 += x0 * x0;
-            b1 += x1 * y;
-            b2 += x0 * y;
-        }
-        let det = a11 * a22 - a12 * a12;
-        let p = (b1 * a22 - b2 * a12) / det;
-        let r = (a11 * b2 - a12 * b1) / det;
-        // the roots of z^2 - p z - r: complex for a ringing
-        let disc = p * p + 4.0 * r;
-        assert!(
-            disc < 0.0,
-            "the travel rings (the recurrence's roots are complex)"
-        );
-        let (re, im) = (p / 2.0, (-disc).sqrt() / 2.0);
-        let dt = 1.0 / out.run.rate();
-        let sigma = -(re.hypot(im)).ln() / dt;
-        let omega = im.atan2(re) / dt;
-        vec![sigma, 2.0 * PI / omega]
+        let (sigma, period) = prony(&out.run.dof("q", "Load"), 1.0 / out.run.rate());
+        vec![sigma, period]
     }
+}
+
+/// The decay rate (1/s) and the period (s) of a damped ringing sampled
+/// every `dt` (s): the travel's frame-to-frame differences (which drop
+/// where it rings about) fitted to the two-term recurrence a sampled damped
+/// ringing obeys exactly, d[j + 2] = p d[j + 1] + r d[j], by least squares
+/// (Prony's method); the recurrence's roots are e^(`lambda_h` dt).  The
+/// damped hang's reader ([`DampedHang`]), shared with the spring's ringing
+/// cases (rung E.2).
+fn prony(q: &[f64], dt: f64) -> (f64, f64) {
+    let d: Vec<f64> = q.windows(2).map(|w| w[1] - w[0]).collect();
+    // least squares for d[j+2] = p d[j+1] + r d[j]: the 2 x 2 normal equations
+    let (mut a11, mut a12, mut a22, mut b1, mut b2) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    for w in d.windows(3) {
+        let (x1, x0, y) = (w[1], w[0], w[2]);
+        a11 += x1 * x1;
+        a12 += x1 * x0;
+        a22 += x0 * x0;
+        b1 += x1 * y;
+        b2 += x0 * y;
+    }
+    let det = a11 * a22 - a12 * a12;
+    let p = (b1 * a22 - b2 * a12) / det;
+    let r = (a11 * b2 - a12 * b1) / det;
+    // the roots of z^2 - p z - r: complex for a ringing
+    let disc = p * p + 4.0 * r;
+    assert!(
+        disc < 0.0,
+        "the travel rings (the recurrence's roots are complex)"
+    );
+    let (re, im) = (p / 2.0, (-disc).sqrt() / 2.0);
+    let sigma = -(re.hypot(im)).ln() / dt;
+    let omega = im.atan2(re) / dt;
+    (sigma, 2.0 * PI / omega)
 }
 
 /// The turn (rad) a cord makes round the cylinder (centre C, axis, radius
@@ -1485,8 +1540,8 @@ impl Case for CapstanSlip {
     fn name(&self) -> &'static str {
         "capstan_slip"
     }
-    fn tier(&self) -> Tier {
-        Tier::Convergence
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
     }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let (al, at) = Self::accelerations(scene);
@@ -1613,8 +1668,8 @@ impl Case for StaticIncline {
     fn name(&self) -> &'static str {
         "static_incline"
     }
-    fn tier(&self) -> Tier {
-        Tier::Static
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
     }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let (travel, tension, stiff, dtdx, left) = Self::balance(scene, h);
@@ -1680,8 +1735,791 @@ impl Case for Rigid {
     fn name(&self) -> &'static str {
         self.0
     }
-    fn tier(&self) -> Tier {
-        Tier::Invariance
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Invariance]
+    }
+}
+
+// -- the spring's cases (rung E.2) ---------------------------------------------------------------------
+
+/// A spring of the scene (rung E.2, `tendons.springs[]`) as the derivations
+/// read it: its bodies (`body_b` left out: the world), its points in the
+/// world at the lay, its stiffness k (N/m), its damping c (N s/m) and its
+/// rest length L0 (m): `rest_length` where the scene gives it, else the
+/// lay's length less `preload` / k (`preload` the force at the lay,
+/// positive stretched, default 0: laid at rest).
+struct Spring {
+    body_a: String,
+    body_b: Option<String>,
+    a: [f64; 3],
+    b: [f64; 3],
+    k: f64,
+    c: f64,
+    l0: f64,
+}
+
+impl Spring {
+    /// The spring's length at the lay (m).
+    fn lay(&self) -> f64 {
+        norm(sub(self.b, self.a))
+    }
+}
+
+/// A body's point (its frame) in the world at the lay.
+fn body_point(scene: &Json, name: &str, p: [f64; 3]) -> [f64; 3] {
+    let b = body(scene, name);
+    let pos = b.get("position").map_or([0.0; 3], v3);
+    add(pos, qrot(body_turn(b), p))
+}
+
+/// The scene's springs, in its order.
+fn springs(scene: &Json) -> Vec<Spring> {
+    let Some(list) = scene.get("tendons").and_then(|t| t.get("springs")) else {
+        return Vec::new();
+    };
+    arr(list)
+        .iter()
+        .map(|s| {
+            let body_a = st(s, "body_a").to_string();
+            let body_b = s.get("body_b").and_then(Json::as_str).map(str::to_string);
+            let a = body_point(scene, &body_a, v3(path(s, &["point_a"])));
+            let pb = v3(path(s, &["point_b"]));
+            let b = body_b.as_deref().map_or(pb, |n| body_point(scene, n, pb));
+            let k = num(path(s, &["stiffness"]));
+            let lay = norm(sub(b, a));
+            let l0 = s
+                .get("rest_length")
+                .map_or_else(|| lay - s.get("preload").map_or(0.0, num) / k, num);
+            Spring {
+                body_a,
+                body_b,
+                a,
+                b,
+                k,
+                c: s.get("damping").map_or(0.0, num),
+                l0,
+            }
+        })
+        .collect()
+}
+
+/// The scene's one spring.
+fn spring0(scene: &Json) -> Spring {
+    let mut s = springs(scene);
+    assert_eq!(s.len(), 1, "the case has one spring");
+    s.remove(0)
+}
+
+/// A spring on the slide `name`, its other end held (a fixed body or the
+/// world), laid along the slide: (its point on the slide, the other end,
+/// s).  The slide's point moves by q a, so the spring's length is L(q) =
+/// |o - p - q a| = L - s q exactly, s = ((o - p) . a) / L = +-1 (the other
+/// end ahead of the slide's travel or behind it), and its stretch past its
+/// rest length is x = x0 - s q, x0 = L - L0 (`preload` / k).  Its pull on
+/// the slide, along a, is P s with P = k x + c x' (positive stretched), x'
+/// = -s q': linear in q, as the cases' derivations need.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's quantities, named as in the doc"
+)]
+fn on_slide(scene: &Json, sp: &Spring, name: &str) -> ([f64; 3], [f64; 3], f64) {
+    let a = axis_of(scene, name);
+    let (p, o, other) = if sp.body_a == name {
+        (sp.a, sp.b, sp.body_b.as_deref())
+    } else {
+        assert_eq!(
+            sp.body_b.as_deref(),
+            Some(name),
+            "the spring is on the slide {name}"
+        );
+        (sp.b, sp.a, Some(sp.body_a.as_str()))
+    };
+    assert!(
+        other.is_none_or(|n| body(scene, n)
+            .get("kind")
+            .and_then(Json::as_str)
+            .is_none_or(|k| k == "fixed")),
+        "the spring's other end is held"
+    );
+    let d = sub(o, p);
+    let s = dot(d, a) / norm(d);
+    assert!(
+        (s.abs() - 1.0).abs() < 1e-12,
+        "the derivation needs the spring along the slide: (o - p) . a / L = {s}"
+    );
+    (p, o, s.signum())
+}
+
+/// The spring's pull on the slide `name` along its axis (N) with the slide
+/// at q, from the geometry: k (L - L0) (o - p(q)) . a / L, the damper's part
+/// (the run is read at rest) left out.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's quantities, named as in the doc"
+)]
+fn spring_pull(scene: &Json, sp: &Spring, name: &str, q: f64) -> f64 {
+    let (p, o, _) = on_slide(scene, sp, name);
+    let a = axis_of(scene, name);
+    let d = sub(o, add(p, scale(q, a)));
+    let l = norm(d);
+    sp.k * (l - sp.l0) * dot(d, a) / l
+}
+
+/// A weight's ringing settled under backward Euler (`StaticIncline`'s
+/// bound, for a spring along its slide): the force the release leaves at
+/// the end is at most F0 rho^n (w0 / `w_d`) (1 + c w0 / k), F0 the force
+/// unbalanced at the release, n = T / h steps, rho = 1 / |1 - h lambda|
+/// backward Euler's decay a step for lambda = -sigma + i `w_d`, w0 = sqrt(k
+/// / m), sigma = c / 2m.
+fn settled_left(scene: &Json, k: f64, c: f64, m: f64, f0: f64, h: f64) -> f64 {
+    let w0 = (k / m).sqrt();
+    let sigma = c / (2.0 * m);
+    assert!(sigma < w0, "the derivation's transient is a ringing");
+    let wd = (w0 * w0 - sigma * sigma).sqrt();
+    let rho = 1.0 / (1.0 + h * sigma).hypot(h * wd);
+    let steps = num(path(scene, &["scenario", "duration"])) / h;
+    f0 * rho.powf(steps) * (w0 / wd) * (1.0 + c * w0 / k)
+}
+
+/// Case 1, the preloaded equilibrium (`CONTRIBUTING.md`, "Adding a
+/// capability"): a weight m on a vertical slide, x positive down, hung from
+/// the world by a spring along the slide, stiffness k and a damper c so it
+/// settles, laid at a preload P0 = k x0 under its weight.  At rest k x = m
+/// g, so the weight comes to x* = m g / k (with the slide's g . a for g, and
+/// the spring's direction s: [`on_slide`]), a travel of q* = s x0 + m (g .
+/// a) / k from where it was laid, down here as the preload is under the
+/// weight.
+///
+/// The step does not move that answer, so this is a static case
+/// (`StaticIncline`'s tolerance): the balance along the slide at the end,
+/// m (g . a) + P s, held to `newton_tol` plus the force the release leaves
+/// ([`settled_left`], asserted under a tenth of `newton_tol`), and the
+/// travel to that force over k.  The damper's part of P, the run's rate at
+/// the end times c, is inside the same bound (the transient's velocity is
+/// what its factor 1 + c w0 / k carries).  It also runs in the invariance
+/// tier: the spring on the world has a world point, which the motion moves
+/// with the world ([`moved`]).
+struct SpringPreload;
+
+impl SpringPreload {
+    /// (the travel at the balance, the transient's bound at the end).
+    fn balance(scene: &Json, h: f64) -> (f64, f64) {
+        let sp = spring0(scene);
+        let (.., s) = on_slide(scene, &sp, "Weight");
+        let m = mass(scene, "Weight");
+        let ga = dot(gravity(scene), axis_of(scene, "Weight"));
+        let x0 = sp.lay() - sp.l0;
+        // m ga + s k (x0 - s q) = 0
+        let q = s * x0 + m * ga / sp.k;
+        let f0 = (m * ga + s * sp.k * x0).abs();
+        assert!(f0 > 0.0, "the weight is laid off its balance");
+        (q, settled_left(scene, sp.k, sp.c, m, f0, h))
+    }
+}
+
+impl Case for SpringPreload {
+    fn name(&self) -> &'static str {
+        "spring_preload"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static, Tier::Invariance]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (travel, left) = Self::balance(scene, h);
+        let tol = newton_tol_of(scene);
+        assert!(
+            left <= tol / 10.0,
+            "the transient left at the end ({left:e} N) is not under a tenth of newton_tol: \
+             the case has not settled"
+        );
+        let force = tol + left;
+        vec![
+            Expected {
+                quantity: "balance along the slide at the end (N)",
+                value: 0.0,
+                tol: force,
+            },
+            Expected {
+                quantity: "travel at the end (m)",
+                value: travel,
+                tol: force / spring0(scene).k,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let sp = spring0(sc);
+        let q = *out.run.dof("q", "Weight").last().unwrap();
+        let ga = dot(gravity(sc), axis_of(sc, "Weight"));
+        vec![
+            mass(sc, "Weight") * ga + spring_pull(sc, &sp, "Weight", q),
+            q,
+        ]
+    }
+}
+
+/// The leading terms' ratios D h / C of a damped ringing's decay and period
+/// at the step h ([`DampedHang`]'s derivation).
+fn ringing_band(sigma: f64, wd: f64, h: f64) -> (f64, f64) {
+    (
+        2.0 * h * sigma * (sigma * sigma - 3.0 * wd * wd) / (3.0 * (wd * wd - sigma * sigma)),
+        h * wd * wd / (3.0 * sigma),
+    )
+}
+
+/// The decay's and the period's expectations of a damped ringing (decay
+/// rate sigma, `omega_d`) at the step h, [`DampedHang`]'s, with its band
+/// asserted inside a quarter of [`ORDER_BAND`].
+fn ringing(sigma: f64, wd: f64, h: f64) -> Vec<Expected> {
+    let (decay, period) = ringing_band(sigma, wd, h);
+    assert!(
+        decay.abs().max(period.abs()) <= ORDER_BAND / 4.0,
+        "the second-order terms are small at the step: D h / C {decay}, {period}"
+    );
+    let p = 2.0 * PI / wd;
+    vec![
+        Expected {
+            quantity: "decay rate sigma (1/s)",
+            value: sigma,
+            tol: h * (wd * wd - sigma * sigma).abs(),
+        },
+        Expected {
+            quantity: "period (s)",
+            value: p,
+            tol: 2.0 * h * sigma * p,
+        },
+    ]
+}
+
+/// Case 2, the natural frequency and the damped decay: a weight m on a
+/// level slide (gravity across it), on a spring from a fixed wall along the
+/// slide, stiffness k and damping c, its `rest_length` short of the lay, so
+/// released it rings about the rest point: m x'' = -k x - c x', its travel
+/// an envelope e^(-sigma t), sigma = c / 2m, on a ringing of period 2 pi /
+/// `omega_d`, `omega_d` = sqrt(k / m - sigma^2).  The damped hang's law with
+/// the spring for the cord ([`DampedHang`], whose step's derivation holds
+/// unchanged): backward Euler's decay sigma + h (`omega_d`^2 - sigma^2) / 2
+/// and period P (1 + h sigma) to first order, each tolerance twice its
+/// leading term, D h / C ([`ringing_band`]) asserted small.  The reader is
+/// the hang's ([`prony`]); the spring pushes as it pulls, so unlike the
+/// cord nothing goes slack on the swing past the rest point.
+struct SpringRing;
+
+impl Case for SpringRing {
+    fn name(&self) -> &'static str {
+        "spring_ring"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let sp = spring0(scene);
+        let _ = on_slide(scene, &sp, "Weight");
+        assert!(
+            dot(gravity(scene), axis_of(scene, "Weight")).abs() <= 1e-12,
+            "the slide is level"
+        );
+        assert!(
+            (sp.lay() - sp.l0).abs() > 0.0,
+            "the spring is laid off its rest length"
+        );
+        let m = mass(scene, "Weight");
+        let sigma = sp.c / (2.0 * m);
+        let wd = (sp.k / m - sigma * sigma).sqrt();
+        ringing(sigma, wd, h)
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (sigma, period) = prony(&out.run.dof("q", "Weight"), 1.0 / out.run.rate());
+        vec![sigma, period]
+    }
+}
+
+/// A complex number (re, im), for the series case's quartic.
+#[derive(Clone, Copy, Debug)]
+struct Cx(f64, f64);
+
+impl Cx {
+    fn add(self, o: Cx) -> Cx {
+        Cx(self.0 + o.0, self.1 + o.1)
+    }
+    fn sub(self, o: Cx) -> Cx {
+        Cx(self.0 - o.0, self.1 - o.1)
+    }
+    fn mul(self, o: Cx) -> Cx {
+        Cx(self.0 * o.0 - self.1 * o.1, self.0 * o.1 + self.1 * o.0)
+    }
+    fn div(self, o: Cx) -> Cx {
+        let d = o.0 * o.0 + o.1 * o.1;
+        Cx(
+            (self.0 * o.0 + self.1 * o.1) / d,
+            (self.1 * o.0 - self.0 * o.1) / d,
+        )
+    }
+    fn re(x: f64) -> Cx {
+        Cx(x, 0.0)
+    }
+    fn abs(self) -> f64 {
+        self.0.hypot(self.1)
+    }
+}
+
+/// Case 3, in series with a cord: a cord from the ceiling to a light link
+/// m2 on a vertical slide, and the spring (k, damper c) from the link down
+/// to the weight m on its own slide; one tension through both, so for a
+/// link of no mass the weight rings on 1 / (1 / k + L0 / `EA`), the series
+/// stiffness.  The link has a mass (a coordinate needs one), so the
+/// derivation takes the two-mass system as it is: coordinates x1 (the link)
+/// and x2 (the weight), both along their slides, M = diag(m2, m), K =
+/// [[kc + k, -k], [-k, k]], C = c [[1, -1], [-1, 1]], kc = `EA` / L0 the cord's
+/// stiffness (its tension `EA` (L / L0 - 1) is linear in x1 while it is
+/// taut, L0 = L / (1 + T0 / `EA`) from its `pretension` T0).  The modes are
+/// the roots of det(M s^2 + C s + K) = (m2 s^2 + c s + kc + k) (m s^2 +
+/// c s + k) - (c s + k)^2 = 0, a quartic solved by Newton in the complex plane
+/// from the series spring's estimate (the low mode: sqrt(`k_series` / m),
+/// its damping c (kc / (k + kc))^2 / 2m) and from the link's own (the high
+/// mode).  The low mode -sigma + i `omega_d` is the case's: its decay and
+/// period are held as the damped hang's ([`ringing`]: backward Euler maps
+/// each mode of a linear system to (1 - h lambda)^-1 a step, so the hang's
+/// derivation holds mode by mode).  The series formula is the m2 -> 0
+/// limit; the scene's m2 = m / 10 moves the low mode by about one per cent
+/// (94.4 rad/s against the formula's sqrt(`k_series` / m), 95.3), against a
+/// tolerance of a third of that, so the quartic carries it and the formula
+/// would not do.
+///
+/// The lay: the cord's T0 is the spring's preload plus the link's weight, so
+/// the link starts balanced and the release excites the high mode only by
+/// the link's share of the swing; the reader skips the frames until
+/// backward Euler's own decay of the high mode, |1 - h `lambda_hi`|^-n over
+/// n steps, is under 1e-9, so the fit sees the low mode alone.  The cord
+/// must stay taut for kc to hold: the reader asserts its tension never
+/// reaches zero.
+struct SpringCord;
+
+impl SpringCord {
+    /// The two modes (low, high), each -sigma + i `omega_d`.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn modes(scene: &Json) -> (Cx, Cx) {
+        let sp = spring0(scene);
+        assert_eq!(
+            (sp.body_a.as_str(), sp.body_b.as_deref()),
+            ("Link", Some("Weight")),
+            "the spring runs from the link to the weight"
+        );
+        let a = axis_of(scene, "Link");
+        let along = sub(sp.b, sp.a);
+        assert!(
+            (dot(along, a) / norm(along) - 1.0).abs() < 1e-12
+                && (dot(axis_of(scene, "Weight"), a) - 1.0).abs() < 1e-12,
+            "the derivation needs the spring and both slides along one line"
+        );
+        let cab = cable0(scene);
+        let nodes = arr(path(cab, &["nodes"]));
+        assert_eq!(nodes.len(), 2, "one span, ceiling to link");
+        let (top, end) = (node_world(scene, &nodes[0]), node_world(scene, &nodes[1]));
+        let d = sub(end, top);
+        assert!(
+            (dot(d, a) / norm(d) - 1.0).abs() < 1e-12,
+            "the cord along the link's slide"
+        );
+        let (ea, t0) = (num(path(cab, &["EA"])), num(path(cab, &["pretension"])));
+        let kc = ea / (norm(d) / (1.0 + t0 / ea));
+        let (k, c) = (sp.k, sp.c);
+        let (m2, m) = (mass(scene, "Link"), mass(scene, "Weight"));
+        let poly = |s: Cx| {
+            let s2 = s.mul(s);
+            let aa = Cx::re(m2).mul(s2).add(Cx::re(c).mul(s)).add(Cx::re(kc + k));
+            let bb = Cx::re(m).mul(s2).add(Cx::re(c).mul(s)).add(Cx::re(k));
+            let dd = Cx::re(c).mul(s).add(Cx::re(k));
+            let da = Cx::re(2.0 * m2).mul(s).add(Cx::re(c));
+            let db = Cx::re(2.0 * m).mul(s).add(Cx::re(c));
+            let p = aa.mul(bb).sub(dd.mul(dd));
+            let dp = da.mul(bb).add(aa.mul(db)).sub(Cx::re(2.0 * c).mul(dd));
+            (p, dp)
+        };
+        let root = |mut s: Cx| {
+            for _ in 0..200 {
+                let (p, dp) = poly(s);
+                s = s.sub(p.div(dp));
+            }
+            // the quartic's terms are of order k kc, and Newton leaves it at their rounding
+            let (p, _) = poly(s);
+            assert!(
+                p.abs() <= 1e3 * f64::EPSILON * k * (kc + k),
+                "the quartic's root converged: |p| = {}",
+                p.abs()
+            );
+            s
+        };
+        let ks = 1.0 / (1.0 / k + 1.0 / kc);
+        let share = kc / (k + kc);
+        let low = root(Cx(-c * share * share / (2.0 * m), (ks / m).sqrt()));
+        let high = root(Cx(-c / (2.0 * m2), ((k + kc) / m2).sqrt()));
+        assert!(
+            low.1 > 0.0 && high.1 > 0.0 && high.abs() > 3.0 * low.abs(),
+            "two ringing modes, apart: {low:?} {high:?}"
+        );
+        (low, high)
+    }
+}
+
+impl Case for SpringCord {
+    fn name(&self) -> &'static str {
+        "spring_cord"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (low, _) = Self::modes(scene);
+        ringing(-low.0, low.1, h)
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a count of frames, positive and small"
+    )]
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let (_, high) = Self::modes(sc);
+        let h = num(path(&out.run.meta, &["step"]));
+        let dt = 1.0 / out.run.rate();
+        let rho = 1.0 / Cx(1.0, 0.0).sub(Cx::re(h).mul(high)).abs();
+        // the frames until rho^(steps) < 1e-9, steps = frames dt / h
+        let skip = (1e-9_f64.ln() / rho.ln() * h / dt).ceil() as usize;
+        assert!(
+            out.run.a("tension").data.iter().all(|&t| t > 0.0),
+            "the cord stays taut (its stiffness holds)"
+        );
+        let q = out.run.dof("q", "Weight");
+        assert!(skip + 20 < q.len(), "frames left to fit after the skip");
+        let (sigma, period) = prony(&q[skip..], dt);
+        vec![sigma, period]
+    }
+}
+
+/// Case 4, against a stop: case 1's vertical weight on its spring from the
+/// world, undamped, with a stop under it (face a on a fixed floor, its
+/// normal up, face b on the weight's underside) at a travel `q_s` past the
+/// lay and short of the balance (`x_s` = x0 + `q_s` < x* = m g / k).  The
+/// stop's law (`docs/model.md`, "Stops") makes its force F the gap's
+/// multiplier, F >= 0, the gap >= 0 and their product zero, and gives no
+/// energy back: the weight falls from rest (it reaches the stop: its free
+/// swing runs to twice the balance's travel), strikes, stops dead, and
+/// rests with F (`n_a` . a) = -(m (g . a) + P s) at every later frame, P = k
+/// `x_s`, so F = m g - k `x_s` on the vertical.
+///
+/// Static, as nothing rings once it rests (the stop takes the weight's
+/// whole momentum in its step): the stop's force at the end and at its
+/// worst over the frames after the catch's own, and the travel at the end.
+/// Their bounds: the stop's row holds a seated gap within `GAP_HOLD` (the
+/// binary's `solver.gap_hold`) and its residual, `newton_tol` times its
+/// compliance h^2 / m, so the travel is `q_s` to dq = (`GAP_HOLD` +
+/// `newton_tol` h^2 / m) / |`n_a` . a|; the momentum row is exact to
+/// `newton_tol`, a change of dq from one step to the next moves the
+/// inertial force by up to m dq / h^2, and the spring's force by k dq, so F
+/// is held to (`newton_tol` + m dq / h^2 + k dq) / |`n_a` . a|.
+///
+/// And the energy: resting at the stop, the record's balance (`in` less
+/// the stored energy's change and the dissipations, none here) is the
+/// energy the fall took that nothing books, E = m g (`x_s` - x0) - k (`x_s`^2 -
+/// x0^2) / 2 (`CONTRIBUTING.md`'s): the catch's take and backward Euler's
+/// own loss on the way down together, since the end state alone decides
+/// their sum.  Its bound is the travel's dq times the net force there (the
+/// balance's slope in the travel, F |`n_a` . a|) and the record's rounding,
+/// `FLOOR_ULPS` eps n S (n steps, S the larger of `in` and the stored
+/// energy).  The energy walk names the run in [`CATCHES`], whose catch term
+/// bounds the jump.
+struct SpringStop;
+
+impl SpringStop {
+    /// (`q_s`, F at rest, the balance E, `n_a` . a, the energy's scale).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn rest(scene: &Json) -> (f64, f64, f64, f64, f64) {
+        let sp = spring0(scene);
+        let (.., s) = on_slide(scene, &sp, "Weight");
+        assert!(sp.c == 0.0, "the case's spring is undamped");
+        let a = axis_of(scene, "Weight");
+        let stops = arr(path(scene, &["scenario", "stops"]));
+        assert_eq!(stops.len(), 1, "one stop");
+        let stop = &stops[0];
+        assert_eq!(st(stop, "body_b"), "Weight", "face b is on the weight");
+        assert!(
+            body(scene, st(stop, "body_a"))
+                .get("kind")
+                .and_then(Json::as_str)
+                .is_none_or(|k| k == "fixed"),
+            "face a's body is fixed"
+        );
+        let face = |b: &str, f: &str| {
+            let g = arr(path(body(scene, b), &["guides"]))
+                .iter()
+                .find(|g| st(g, "name") == f)
+                .unwrap_or_else(|| panic!("{b}'s face {f}"));
+            (
+                body_point(scene, b, v3(path(g, &["point"]))),
+                qrot(body_turn(body(scene, b)), v3(path(g, &["normal"]))),
+            )
+        };
+        let (xa, na) = face(st(stop, "body_a"), st(stop, "face_a"));
+        let (xb, _) = face("Weight", st(stop, "face_b"));
+        let na = scale(1.0 / norm(na), na);
+        let gap0 = dot(na, sub(xb, xa));
+        let rate = dot(na, a);
+        assert!(
+            gap0 > 0.0 && rate < 0.0,
+            "the gap is open and closes as the weight falls"
+        );
+        let qs = -gap0 / rate;
+        let m = mass(scene, "Weight");
+        let ga = dot(gravity(scene), a);
+        let x0 = sp.lay() - sp.l0;
+        let q_bal = s * x0 + m * ga / sp.k;
+        assert!(
+            qs > 0.0 && qs < q_bal,
+            "the stop is past the lay and short of the balance: {qs} in (0, {q_bal})"
+        );
+        let x_s = x0 - s * qs;
+        let f = -(m * ga + s * sp.k * x_s) / rate;
+        assert!(
+            f > 0.0,
+            "the stop carries the weight's excess over the spring"
+        );
+        let e = m * ga * qs - sp.k * (x_s * x_s - x0 * x0) / 2.0;
+        let scale_e = (m * ga * qs).abs().max(sp.k * x0.max(x_s).powi(2) / 2.0);
+        (qs, f, e, rate, scale_e)
+    }
+}
+
+impl Case for SpringStop {
+    fn name(&self) -> &'static str {
+        "spring_stop"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (qs, f, e, rate, scale_e) = Self::rest(scene);
+        let (tol, hold) = (newton_tol_of(scene), limit("gap_hold"));
+        let m = mass(scene, "Weight");
+        let k = spring0(scene).k;
+        let dq = (hold + tol * h * h / m) / rate.abs();
+        let df = (tol + m * dq / (h * h) + k * dq) / rate.abs();
+        let steps = num(path(scene, &["scenario", "duration"])) / h;
+        vec![
+            Expected {
+                quantity: "stop force at the end (N)",
+                value: f,
+                tol: df,
+            },
+            Expected {
+                quantity: "stop force at its worst after the catch's frame (N)",
+                value: f,
+                tol: df,
+            },
+            Expected {
+                quantity: "travel at the end (m)",
+                value: qs,
+                tol: dq,
+            },
+            Expected {
+                quantity: "balance at the end: the energy the fall took (J)",
+                value: e,
+                tol: f * rate.abs() * dq + FLOOR_ULPS * f64::EPSILON * steps * scale_e,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (_, f, ..) = Self::rest(&out.run.scene);
+        let force = out.run.a("stop_force").col(0);
+        let caught = force
+            .iter()
+            .position(|&x| x > 0.0)
+            .expect("the weight lands on the stop");
+        let worst = force[caught + 1..]
+            .iter()
+            .copied()
+            .max_by(|x, y| (x - f).abs().total_cmp(&(y - f).abs()))
+            .expect("frames after the catch's");
+        let bal = ecol(&out.run, "balance");
+        vec![
+            *force.last().unwrap(),
+            worst,
+            *out.run.dof("q", "Weight").last().unwrap(),
+            bal[bal.len() - 1],
+        ]
+    }
+}
+
+/// Case 5, slip under Coulomb friction: a weight m on a level slide (its
+/// normal load the weight's m g, gravity across the axis), a friction
+/// coefficient mu (`tendons.joints[]`: the static and the sliding one
+/// equal), on an undamped spring from a wall along the slide, laid at x0 >
+/// d, d = mu m g / k (the friction's limit over the stiffness, so it slips).
+/// Each half swing is harmonic at omega = sqrt(k / m) about a centre d
+/// against the motion: from a turn `x_n` the weight swings about `c_n` = d
+/// sign(`x_n`) to `x_(n+1)` = 2 `c_n` - `x_n`, each turn 2 d nearer the middle,
+/// |`x_n`| = x0 - 2 n d, and it sticks at the first turn with |`x_n`| <= d,
+/// where k |`x_n`| no longer overcomes mu m g.  The scene's x0 puts (x0 - d) /
+/// 2d half way between two integers, so the turn it sticks at is d from
+/// either boundary (asserted: within a quarter of the half).
+///
+/// Backward Euler, a half swing at a time: about its centre the swing is
+/// the undamped oscillator, which the method maps to z = 1 / (1 - i h
+/// omega) a step, so the amplitude about the centre, `A_n` = |`x_n`| - d, is
+/// multiplied over the pi / atan(h omega) steps of a half swing by rho =
+/// (1 + h^2 omega^2)^(-pi / (2 atan(h omega))) = e^(-pi omega h / 2) to
+/// third order, and `A_(n+1)` = rho `A_n` - 2d in place of `A_n` - 2d; a turn
+/// falls inside a step where the speed is zero, an error of order h^2 in x.
+/// So the turns at the step h are the recurrence's ([`SpringSlip::turns`]),
+/// and the case holds the first two turns `x_1` and `x_2` (the run's extremes),
+/// the turn it sticks at `x_f` (its last frame), and the friction's work
+/// booked in `slide` (mu m g times the path, sum |`x_(n+1)` - `x_n`|, whose
+/// exact value is k (x0^2 - `x_f`^2) / 2), each to its exact value within
+/// twice the recurrence's own error at h; that error's ratio at h and h / 2
+/// is asserted within half of [`ORDER_BAND`] of 2 (D h / C = -pi omega h /
+/// 4 on the first turn, under 0.003 at the scene's step).  The frames are
+/// read at the scene's `output_rate`, so a turn read as the extreme of the
+/// frames is off by at most a dt^2 / 8 (a the acceleration there, under (k
+/// x0 + mu m g) / m, dt the frames' spacing), which the tolerance adds and
+/// the derivation asserts under a tenth of the method's error.  The energy
+/// tier books the friction's work in `slide`, the case's one dissipation.
+struct SpringSlip;
+
+impl SpringSlip {
+    /// The turns from x0 to the one it sticks at, the half swing's factor
+    /// rho (1 exact): the recurrence, x the spring's stretch.
+    fn turns(x0: f64, d: f64, rho: f64) -> Vec<f64> {
+        let mut x = vec![x0];
+        loop {
+            let xn = *x.last().unwrap();
+            if xn.abs() <= d {
+                return x;
+            }
+            let c = d * xn.signum();
+            x.push(c - rho * (xn - c));
+            assert!(x.len() < 1000, "the swing sticks");
+        }
+    }
+
+    /// The case's quantities from the turns: `x_1`, `x_2`, `x_f` and the
+    /// friction's work, the friction's limit `n` (N) times the path.
+    fn quantities(x: &[f64], n: f64) -> [f64; 4] {
+        let path: f64 = x.windows(2).map(|w| (w[1] - w[0]).abs()).sum();
+        [x[1], x[2], x[x.len() - 1], n * path]
+    }
+
+    /// (x0, d, omega, the friction's limit (N), s).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn setting(scene: &Json) -> (f64, f64, f64, f64, f64) {
+        let sp = spring0(scene);
+        let (.., s) = on_slide(scene, &sp, "Weight");
+        assert!(sp.c == 0.0, "the case's spring is undamped");
+        let a = axis_of(scene, "Weight");
+        let g = gravity(scene);
+        assert!(dot(g, a).abs() <= 1e-12, "the slide is level");
+        let joints = arr(path(scene, &["tendons", "joints"]));
+        assert_eq!(joints.len(), 1, "one joint, the weight's");
+        let mu = num(path(&joints[0], &["mu"]));
+        let m = mass(scene, "Weight");
+        let n = mu * m * norm(g);
+        let d = n / sp.k;
+        let x0 = sp.lay() - sp.l0;
+        let half = (x0 - d) / (2.0 * d);
+        assert!(
+            x0 > d && (half - half.floor() - 0.5).abs() <= 0.25,
+            "x0 slips and (x0 - d) / 2d = {half} is near a half"
+        );
+        (x0, d, (sp.k / m).sqrt(), n, s)
+    }
+
+    /// The half swing's factor at the step h.
+    fn rho(omega: f64, h: f64) -> f64 {
+        (1.0 + h * h * omega * omega).powf(-PI / (2.0 * (h * omega).atan()))
+    }
+}
+
+impl Case for SpringSlip {
+    fn name(&self) -> &'static str {
+        "spring_slip"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence, Tier::Energy]
+    }
+    fn dissipations(&self) -> &'static [&'static str] {
+        &["slide"]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (x0, d, omega, n, _) = Self::setting(scene);
+        let exact = Self::turns(x0, d, 1.0);
+        assert!(exact.len() >= 4, "two turns slipping before it sticks");
+        assert_eq!(
+            Self::turns(x0, d, Self::rho(omega, h)).len(),
+            exact.len(),
+            "it sticks at the same turn at the step"
+        );
+        let want = Self::quantities(&exact, n);
+        let at = |h: f64| Self::quantities(&Self::turns(x0, d, Self::rho(omega, h)), n);
+        let (e1, e2) = (at(h), at(h / 2.0));
+        let dt = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        let m = mass(scene, "Weight");
+        let sampling = (spring0(scene).k * x0 + n) / m * dt * dt / 8.0;
+        let names = [
+            "first turn x_1 (m)",
+            "second turn x_2 (m)",
+            "where it sticks x_f (m)",
+            "friction's work booked in slide (J)",
+        ];
+        (0..4)
+            .map(|i| {
+                let (c1, c2) = (e1[i] - want[i], e2[i] - want[i]);
+                assert!(
+                    (c1 / c2 - 2.0).abs() <= ORDER_BAND / 2.0,
+                    "{}: the recurrence's error is first order at the step: ratio {}",
+                    names[i],
+                    c1 / c2
+                );
+                // the turns are read off the frames; x_f and the work are not
+                let read = if i < 2 { sampling } else { 0.0 };
+                assert!(
+                    read <= c1.abs() / 10.0,
+                    "{}: the frames resolve the turn",
+                    names[i]
+                );
+                Expected {
+                    quantity: names[i],
+                    value: want[i],
+                    tol: 2.0 * c1.abs() + read,
+                }
+            })
+            .collect()
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (x0, _, _, _, s) = Self::setting(&out.run.scene);
+        let x: Vec<f64> = out
+            .run
+            .dof("q", "Weight")
+            .iter()
+            .map(|q| x0 - s * q)
+            .collect();
+        // the first turn is the far side (x0 > 0 swings through to x_1 < 0), the second the
+        // extreme after it on the near side
+        let i1 = (0..x.len()).min_by(|&i, &j| x[i].total_cmp(&x[j])).unwrap();
+        let x2 = x[i1..].iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let slide = ecol(&out.run, "slide");
+        vec![x[i1], x2, x[x.len() - 1], slide[slide.len() - 1]]
     }
 }
 
@@ -1706,6 +2544,10 @@ const FLOOR_ULPS: f64 = 16.0;
 /// and fails a run with one that is not named here, and a run named here
 /// with none.
 const CATCHES: &[(&str, &str)] = &[
+    (
+        "spring_stop",
+        "the weight falls onto its stop on its spring (rung E.2)",
+    ),
     ("T1/stop", "the block falls onto its stop"),
     ("T1/step_stop_x0.5", "T1/stop at half its step"),
     ("T1/step_stop_x2", "T1/stop at twice its step"),
@@ -2015,6 +2857,46 @@ fn segment_ea(run: &Run) -> Vec<f64> {
         .collect()
 }
 
+/// Each spring's stretch past its rest length (m) and its length's rounding
+/// scale (m) at frame `i`, from the run's coordinates (rung E.2: the
+/// spring's own arrays in tendon.npz are the next rung's): its points at
+/// the lay moved by their slides' travel, so written for slides and fixed
+/// bodies (the energy derivation's [`from_state`] asserts them).  The
+/// rounding scale is |a| + |b| + L0: the length is a difference of the two
+/// points, each rounded at its own size, less the rest length.
+fn spring_stretch(run: &Run, sps: &[Spring], i: usize) -> Vec<(f64, f64)> {
+    let sc = &run.scene;
+    let dofs = run.names("dofs");
+    let q = run.a("q");
+    let at = |name: Option<&str>, p: [f64; 3]| -> [f64; 3] {
+        let Some(n) = name else { return p };
+        match dofs.iter().position(|d| d == n) {
+            Some(j) => add(p, scale(q.at(i, j), axis_of(sc, n))),
+            None => p,
+        }
+    };
+    sps.iter()
+        .map(|sp| {
+            let (a, b) = (at(Some(&sp.body_a), sp.a), at(sp.body_b.as_deref(), sp.b));
+            (norm(sub(b, a)) - sp.l0, norm(a) + norm(b) + sp.l0)
+        })
+        .collect()
+}
+
+/// The springs' share of the elastic energy's rounding at frame `i` (J):
+/// k |x| times the length's rounding, `FLOOR_ULPS` / 4 eps of its scale
+/// ([`spring_stretch`]), as a cord's strain rounding is.
+fn spring_rounding(run: &Run, sps: &[Spring], i: usize) -> f64 {
+    spring_stretch(run, sps, i)
+        .iter()
+        .zip(sps)
+        .map(|((x, r), sp)| sp.k * x.abs() * r)
+        .sum::<f64>()
+        * FLOOR_ULPS
+        / 4.0
+        * f64::EPSILON
+}
+
 /// The run's energy scale S and floor F at each frame (the module's doc):
 /// S the largest of |in|, start, kinetic + elastic and the dissipated sum
 /// so far; F = `newton_tol` P + `FLOOR_ULPS` eps n S, P the travel so far
@@ -2040,6 +2922,9 @@ fn scale_and_floor(run: &Run) -> (Vec<f64>, Vec<f64>) {
             / 4.0
             * f64::EPSILON
     };
+    // a spring's (rung E.2): its stretch's rounding, k |x| times the length's
+    let sps = springs(&run.scene);
+    let strain_rounding = |i: usize| strain_rounding(i) + spring_rounding(run, &sps, i);
     let at_start = strain_rounding(0);
     let [inn, kin, el, st, nd, dp, sl] =
         ["in", "kinetic", "elastic", "start", "node", "damp", "slide"].map(|k| ecol(run, k));
@@ -3220,8 +4105,8 @@ impl Case for Books {
     fn name(&self) -> &'static str {
         self.0
     }
-    fn tier(&self) -> Tier {
-        Tier::Energy
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Energy]
     }
 }
 
@@ -3254,6 +4139,7 @@ fn from_state(run: &Run) -> [f64; 3] {
         .collect();
     let segs = run.names("segments");
     let ea = segment_ea(run);
+    let sps = springs(sc);
     let [inn, kin, el] = ["in", "kinetic", "elastic"].map(|k| ecol(run, k));
     let (scale, _) = scale_and_floor(run);
     let (q, v, len, rest) = (run.a("q"), run.a("v"), run.a("length"), run.a("rest"));
@@ -3280,7 +4166,7 @@ fn from_state(run: &Run) -> [f64; 3] {
             (kin[i] - k).abs(),
             FLOOR_ULPS / 2.0 * f64::EPSILON * k,
         ));
-        let u: f64 = (0..segs.len())
+        let mut u: f64 = (0..segs.len())
             .map(|j| {
                 let (l, l0) = (len.at(i, j), rest.at(i, j));
                 let e = l / l0 - 1.0;
@@ -3291,9 +4177,16 @@ fn from_state(run: &Run) -> [f64; 3] {
                 }
             })
             .sum();
+        // the springs' (rung E.2): k x^2 / 2 either way, a spring pushing as it pulls, x its
+        // stretch from the state, its rounding k |x| times the length's
+        u += spring_stretch(run, &sps, i)
+            .iter()
+            .zip(&sps)
+            .map(|((x, _), sp)| sp.k * x * x / 2.0)
+            .sum::<f64>();
         worst[2] = worst[2].max(share(
             (el[i] - u).abs(),
-            FLOOR_ULPS / 2.0 * f64::EPSILON * u,
+            FLOOR_ULPS / 2.0 * f64::EPSILON * u + spring_rounding(run, &sps, i),
         ));
     }
     worst
@@ -3356,7 +4249,7 @@ fn books(case: &dyn Case) -> Vec<Row> {
         ));
         let (_, floor) = scale_and_floor(&x.run);
         let f_end = floor[floor.len() - 1];
-        for k in ["node", "damp", "slide"] {
+        for &k in case.dissipations() {
             let c = ecol(&x.run, k);
             let v = c[c.len() - 1];
             rows.push(row(
@@ -3685,12 +4578,13 @@ fn every_ladder_case_holds() {
     let results: Vec<Vec<Row>> = std::thread::scope(|s| {
         let hs: Vec<_> = CASES
             .iter()
-            .map(|c| {
-                s.spawn(move || match c.tier() {
-                    Tier::Convergence => convergence(*c),
-                    Tier::Invariance => invariance(*c),
-                    Tier::Energy => books(*c),
-                    Tier::Static => statics(*c),
+            .flat_map(|c| c.tiers().iter().map(move |t| (*c, *t)))
+            .map(|(c, t)| {
+                s.spawn(move || match t {
+                    Tier::Convergence => convergence(c),
+                    Tier::Invariance => invariance(c),
+                    Tier::Energy => books(c),
+                    Tier::Static => statics(c),
                 })
             })
             .collect();
