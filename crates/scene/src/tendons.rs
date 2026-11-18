@@ -82,18 +82,24 @@ pub struct TendonSpring {
 }
 
 impl TendonSpring {
-    /// Whether a length `len` (m) is beyond the travel: under `min_length`
-    /// or over `max_length` (rung E.3; at either end is within).  NaN is
-    /// beyond it.
+    /// Whether a length `len` (m) is beyond the travel ([`beyond_travel`]).
     #[must_use]
-    #[expect(
-        clippy::neg_cmp_op_on_partial_ord,
-        reason = "a negated comparison holds NaN beyond the travel too"
-    )]
     pub fn beyond_travel(&self, len: f64) -> bool {
-        self.min_length.is_some_and(|lo| !(len >= lo))
-            || self.max_length.is_some_and(|hi| !(len <= hi))
+        beyond_travel(len, (self.min_length, self.max_length))
     }
+}
+
+/// Whether a spring's length `len` (m) is beyond its travel `(min_length,
+/// max_length)` (rung E.3): under the shortest or over the longest, at
+/// either end within; NaN is beyond it.  The one rule the design check and
+/// the run's `spring_travel` monitor both judge by.
+#[must_use]
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison holds NaN beyond the travel too"
+)]
+pub fn beyond_travel(len: f64, (lo, hi): (Option<f64>, Option<f64>)) -> bool {
+    lo.is_some_and(|lo| !(len >= lo)) || hi.is_some_and(|hi| !(len <= hi))
 }
 
 /// How a spring's rest length is given: its force at the lay (as a cord's

@@ -12,6 +12,13 @@
 //! - `cable_overload`: a segment's tension over the cord's breaking load
 //!   over its safety factor.
 //! - `joint_past_stop`: a stop's gap below `-STOP_PAST`.
+//! - `spring_travel` (rung E.3, 1.6.0): a spring's length beyond its
+//!   travel, under its `min_length` or over its `max_length`
+//!   (`involve_scene::tendons::beyond_travel`, the design check's rule):
+//!   the model does not hold a spring to its travel, so the run goes on and
+//!   says when it left it.  On the spring's first body, its values `spring`
+//!   (its name), `length`, `min_length` and `max_length` (m; None where the
+//!   scene gives no end).
 //! - `route_run_out` (rung S.1, 1.3.0's item 3): a segment that ran out,
 //!   its span through zero length or the step failing with it within one
 //!   step of zero ([`involve_tendon::RunOut`]).  Found by the solver at the
@@ -61,6 +68,8 @@ enum Key {
     Over(String, usize),
     /// ("stop", stop index).
     Stop(usize),
+    /// A spring beyond its travel (rung E.3), by its index.
+    Spring(usize),
     /// ("through", cable, segment, body).
     Through(String, usize, String),
 }
@@ -325,6 +334,30 @@ impl RouteMonitor {
                 detail,
             );
         }
+        // the springs' travel (rung E.3): judged only for a spring that has one, so a run without
+        // (every golden run) makes no key and no event
+        for (i, (sp, se)) in md.springs.iter().zip(&ev.springs).enumerate() {
+            if sp.travel == (None, None) {
+                continue;
+            }
+            let end = |x: Option<f64>| x.map_or(Value::None, Value::Float);
+            let detail = vec![
+                ("spring", Value::Str(sp.name.clone())),
+                ("length", Value::Float(se.len)),
+                ("min_length", end(sp.travel.0)),
+                ("max_length", end(sp.travel.1)),
+            ];
+            let body = md.bodies[sp.a].name.clone();
+            self.fire(
+                Key::Spring(i),
+                involve_scene::tendons::beyond_travel(se.len, sp.travel),
+                t,
+                "spring_travel",
+                None,
+                Some(&body),
+                detail,
+            );
+        }
         let due = match self.t_route {
             None => true,
             Some(tr) => t >= tr + route_interval - 1e-12 || last,
@@ -568,4 +601,69 @@ fn np_min(a: f64, b: f64) -> f64 {
 /// `np.maximum` of two floats (NaN wins).
 fn np_max(a: f64, b: f64) -> f64 {
     involve_geom::num::np_maximum(a, b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A 0.1 kg weight on a vertical slide hung from the world by a damped
+    /// spring (k = 50 N/m, c = 3 N s/m) laid 0.1 m long at a preload of
+    /// 0.5 N, so its rest length is 0.1 - 0.5 / 50 = 0.09 m and it settles
+    /// m g / k = 0.981 / 50 = 0.01962 m past that, at 0.10962 m; its travel
+    /// given as `{TRAVEL}`.  A tendon section needs a cord: a frame cord
+    /// between two fixed bodies, which nothing moves.
+    fn hung(travel: &str) -> involve_scene::Scene {
+        let text = r#"{"involve_scene": 4,
+         "bodies": [{"name": "Top", "kind": "fixed"},
+                    {"name": "Frame", "kind": "fixed", "position": [0.05, 0, 0]},
+                    {"name": "Weight", "kind": "slide", "position": [0, 0, -0.1], "axis": [0, 0, -1], "mass": 0.1}],
+         "scenario": {"gravity": [0, 0, -9.81], "duration": 0.6, "output_rate": 100},
+         "solver": {"mode": "tendon"},
+         "tendons": {"cables": [{"name": "frame", "EA": 2000, "diameter": 0.001,
+                                 "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
+                                           {"type": "end", "body": "Frame", "point": [0, 0, 0]}]}],
+                     "springs": [{"name": "spring", "body_a": "Weight", "point_a": [0, 0, 0], "point_b": [0, 0, 0],
+                                  "stiffness": 50, "damping": 3, "preload": 0.5 {TRAVEL}}],
+                     "settings": {"step": 0.0005}}}"#
+            .replace("{TRAVEL}", travel);
+        involve_scene::Scene::parse(&text, None).unwrap()
+    }
+
+    fn events(sc: &involve_scene::Scene) -> Vec<Event> {
+        let mut mon = RouteMonitor::new(sc).unwrap();
+        let run = involve_tendon::run::run_with(sc, None, None, &mut |sol, last| {
+            mon.check(sol, 0.0, last);
+        })
+        .unwrap();
+        assert!(run.error.is_none(), "{:?}", run.error);
+        mon.events
+    }
+
+    /// Rung E.3's `spring_travel`: the hung spring passes a `max_length` of
+    /// 0.105 m (between its lay's 0.1 and its rest's 0.10962) once and
+    /// stays past it, one event, on its first body, with its values; a
+    /// travel it stays inside, or none, gives none.
+    #[test]
+    fn a_spring_past_its_travel_is_one_event_and_one_inside_none() {
+        let ev = events(&hung(r#", "max_length": 0.105"#));
+        assert_eq!(ev.len(), 1, "{ev:?}");
+        let e = &ev[0];
+        assert_eq!(e.monitor, "spring_travel");
+        assert_eq!(e.body.as_deref(), Some("Weight"));
+        assert!(e.t > 0.0, "{e:?}");
+        let get = |k: &str| {
+            e.detail
+                .iter()
+                .find(|(n, _)| n == k)
+                .map(|(_, v)| v.clone())
+        };
+        assert_eq!(get("spring"), Some(Value::Str("spring".into())));
+        let len = get("length").and_then(|v| v.as_f64()).unwrap();
+        assert!(len > 0.105 && len < 0.1100, "{len}");
+        assert_eq!(get("min_length"), Some(Value::None));
+        assert_eq!(get("max_length"), Some(Value::Float(0.105)));
+        assert!(events(&hung(r#", "min_length": 0.05, "max_length": 0.2"#)).is_empty());
+        assert!(events(&hung("")).is_empty());
+    }
 }
