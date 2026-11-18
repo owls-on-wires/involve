@@ -110,7 +110,9 @@ generator: `tests/limits_keys.txt`'s header comes from
 - The last verifier's notes on A.1's words: `CONTRIBUTING.md`'s opening
   said the CHANGELOG table gives each batch's plan, and now says its
   design record; `tests/budgets.toml`'s C.2 comment said 1.4.0's section
-  holds its numbers, and now says which of them are the comment's alone;
+  holds its numbers, and now says where each is: the counts in "The
+  budgets re-based", the Newton iterations in C.3's print, and the binary
+  before the swap with its margins in the comment alone;
   README's test block now names CI's nightly rustfmt and gives the fast
   tier's time as a minute or two, as `CONTRIBUTING.md` does.
 
