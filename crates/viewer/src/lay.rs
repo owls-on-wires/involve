@@ -300,17 +300,44 @@ fn rest_lengths(sc: &Scene, td: &involve_scene::tendons::Tendons) -> Vec<Option<
         .collect()
 }
 
+/// A springs' answer past its cap (rung E.3, [`springs_json`]): the
+/// scene's springs, the values their answer would hold, and the cap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooManySprings {
+    /// The scene's springs.
+    pub springs: usize,
+    /// The values (numbers, names and nulls) their answer would hold.
+    pub values: usize,
+    /// The most an answer may hold.
+    pub cap: usize,
+}
+
+/// The values a JSON answer holds: its leaves (a number, a string, a bool
+/// or a null), every array and object walked.
+fn values(j: &Json) -> usize {
+    match j {
+        Json::Array(a) => a.iter().map(values).sum(),
+        Json::Object(o) => o.iter().map(|(_, v)| values(v)).sum(),
+        _ => 1,
+    }
+}
+
 /// `/api/nodes`' `springs` (rung E.3, 1.6.0; `ui/PROTOCOL.md` has the
 /// fields): every spring of the scene's `tendons` section in its order
 /// (an empty list for a scene with none, or with no `tendons`), each with
 /// its two ends as the scene writes them (`body_b` null: the world, its
 /// point then the world's), its stiffness, damping and travel, and its
-/// rest length at the lay (`rest_lengths`).  The answer is bounded by
-/// the scene: a fixed set of fields a spring the scene names.
-#[must_use]
-pub fn springs_json(sc: &Scene) -> Json {
+/// rest length at the lay (`rest_lengths`).
+///
+/// # Errors
+///
+/// The answer would hold more than `cap` values (its leaves, counted on
+/// the answer as built, so the count is the fields' own): the format sets
+/// no count of springs, and a scene file's size is not bounded, so the
+/// answer is.  Counted before the lay, which a refused answer never pays.
+pub fn springs_json(sc: &Scene, cap: usize) -> Result<Json, TooManySprings> {
     let Some(td) = sc.tendons.as_ref().filter(|t| !t.springs.is_empty()) else {
-        return Json::Array(Vec::new());
+        return Ok(Json::Array(Vec::new()));
     };
     let body_index = |name: &str| {
         sc.bodies
@@ -319,13 +346,12 @@ pub fn springs_json(sc: &Scene) -> Json {
             .map_or(Json::Null, |i| Json::Int(i64::try_from(i).unwrap_or(-1)))
     };
     let num = |v: Option<f64>| v.map_or(Json::Null, Json::Float);
-    let rest = rest_lengths(sc, td);
-    let out = td
+    // each spring with its rest length left null until the count is known
+    let mut out: Vec<Vec<(String, Json)>> = td
         .springs
         .iter()
-        .zip(rest)
-        .map(|(sp, l0)| {
-            Json::Object(vec![
+        .map(|sp| {
+            vec![
                 ("name".into(), Json::Str(sp.name.clone())),
                 ("body_a".into(), Json::Str(sp.body_a.clone())),
                 ("body_a_index".into(), body_index(&sp.body_a)),
@@ -341,13 +367,31 @@ pub fn springs_json(sc: &Scene) -> Json {
                 ("point_b".into(), vec3(sp.point_b)),
                 ("stiffness".into(), Json::Float(sp.stiffness)),
                 ("damping".into(), Json::Float(sp.damping)),
-                ("rest_length".into(), num(l0)),
+                ("rest_length".into(), Json::Null),
                 ("min_length".into(), num(sp.min_length)),
                 ("max_length".into(), num(sp.max_length)),
-            ])
+            ]
         })
         .collect();
-    Json::Array(out)
+    let held: usize = out
+        .iter()
+        .flat_map(|o| o.iter().map(|(_, v)| values(v)))
+        .sum();
+    if held > cap {
+        return Err(TooManySprings {
+            springs: out.len(),
+            values: held,
+            cap,
+        });
+    }
+    for (o, l0) in out.iter_mut().zip(rest_lengths(sc, td)) {
+        for (k, v) in o.iter_mut() {
+            if k == "rest_length" {
+                *v = num(l0);
+            }
+        }
+    }
+    Ok(Json::Array(out.into_iter().map(Json::Object).collect()))
 }
 
 /// A polyline as the summary's `route`: `[[x, y, z], ...]`.

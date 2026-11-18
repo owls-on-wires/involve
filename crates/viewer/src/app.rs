@@ -1573,7 +1573,18 @@ impl App {
             // the springs' lay is a solver's (Solver::new): the answer's
             // time is checked before it
             on_time(&r.id)?;
-            o.push(("springs".into(), crate::lay::springs_json(&sc)));
+            // bounded as the turns are (TURNS_VALUES_MAX values an answer)
+            let list = crate::lay::springs_json(&sc, TURNS_VALUES_MAX).map_err(|e| {
+                Stop(Reply::detail(
+                    422,
+                    format!(
+                        "{}: springs: its {} springs take {} values to answer, more than \
+                         the viewer's {} (ask without springs)",
+                        r.id, e.springs, e.values, e.cap
+                    ),
+                ))
+            })?;
+            o.push(("springs".into(), list));
         }
         Ok(Reply::json(200, &j))
     }

@@ -266,3 +266,82 @@ fn no_springs_is_an_empty_list_and_a_refused_model_still_lists_them() {
     let rest = check_springs(&springs(&body));
     assert_eq!(rest, [None, Some(0.05)], "a preload's needs the model");
 }
+
+/// The values (leaves) a JSON value holds, as the cap counts them.
+fn leaves(j: &Json) -> usize {
+    match j {
+        Json::Array(a) => a.iter().map(leaves).sum(),
+        Json::Object(o) => o.iter().map(|(_, v)| leaves(v)).sum(),
+        _ => 1,
+    }
+}
+
+/// The cap at its edge, on `springs_json` itself: three springs answer
+/// within a cap of their own values and are refused one value under it,
+/// naming their count, their values and the cap.
+#[test]
+fn the_springs_answer_holds_to_its_cap_at_its_edge() {
+    let sc = Scene::parse(&scene_text(true, true), None).unwrap();
+    let all = involve_viewer::lay::springs_json(&sc, usize::MAX).unwrap();
+    let held = leaves(&all);
+    assert_eq!(involve_viewer::lay::springs_json(&sc, held), Ok(all));
+    let e = involve_viewer::lay::springs_json(&sc, held - 1).unwrap_err();
+    assert_eq!((e.springs, e.values, e.cap), (2, held, held - 1));
+}
+
+/// The real path, through `App::handle` at the viewer's cap: a scene with
+/// one spring more than the cap holds (some 60,000; its reading takes a
+/// minute or more here, so the full tier runs it).
+#[test]
+fn springs_past_the_answers_cap_are_refused_by_name() {
+    if !involve_testkit::full_tier() {
+        println!("SKIPPED: a scene of 60,000 springs: the full tier (`--features reference`)");
+        return;
+    }
+    // a spring's values as an answer holds them (one spring of the
+    // scene's shape), and the fewest springs past the cap
+    let one = r#",
+  "springs": [
+   {"name": "sNAME", "body_a": "Weight", "point_a": [0, 0, 0], "point_b": [0, 0, 0],
+    "stiffness": 50, "preload": 0.5}
+  ]"#;
+    let dir = root(
+        "springs-one",
+        &SCENE
+            .replace("MASS", r#", "mass": 0.1"#)
+            .replace("SPRINGS", &one.replace("NAME", "0")),
+        false,
+    );
+    let app = App::new(std::slice::from_ref(&dir), None);
+    let id = id_of(&app, "scene");
+    let per = leaves(&springs(&ok(&app, &format!("run={id}&springs=1")))[0]);
+    let cap = involve_viewer::app::TURNS_VALUES_MAX;
+    let n = cap / per + 1;
+    let item = &one[one.find('{').unwrap()..=one.rfind('}').unwrap()];
+    let list: Vec<String> = (0..n)
+        .map(|i| item.replace("NAME", &i.to_string()))
+        .collect();
+    let many = format!(",\n  \"springs\": [\n{}\n  ]", list.join(",\n"));
+    let dir = root(
+        "springs-many",
+        &SCENE
+            .replace("MASS", r#", "mass": 0.1"#)
+            .replace("SPRINGS", &many),
+        false,
+    );
+    let app = App::new(std::slice::from_ref(&dir), None);
+    let id = id_of(&app, "scene");
+    let (status, body) = nodes(&app, &format!("run={id}&springs=1"));
+    assert_eq!(status, 422, "{n} springs: {}", &body[..body.len().min(400)]);
+    for word in [
+        "springs",
+        &n.to_string(),
+        &(n * per).to_string(),
+        &cap.to_string(),
+    ] {
+        assert!(body.contains(word), "{word} in {body}");
+    }
+    // without the springs the answer is the cords', as before
+    let plain = ok(&app, &format!("run={id}"));
+    assert!(!plain.contains("\"springs\""));
+}

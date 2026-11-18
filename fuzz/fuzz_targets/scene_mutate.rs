@@ -33,7 +33,7 @@ libfuzzer_sys::fuzz_target!(|m: Mutation| {
     let _ = involve_viewer::lay::nodes_json(&s, involve_viewer::lay::Bends::Radii);
     // and its springs (rung E.3, 1.6.0: `/api/nodes?springs=1`, each rest
     // length the solver's lay)
-    let _ = involve_viewer::lay::springs_json(&s);
+    let _ = involve_viewer::lay::springs_json(&s, involve_viewer::app::TURNS_VALUES_MAX);
     if !m.run {
         let _ = involve_tendon::model::Model::new(&s, None);
         return;
