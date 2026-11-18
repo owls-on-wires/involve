@@ -11,6 +11,8 @@
 //! - [`routes`]: `bend_radius`, `wrap_angle`, `via_angle`, `capstan` and
 //!   `drum_capacity`, each guide of each route;
 //! - [`stops`]: `stop`, each stop's gap, motion and faces;
+//! - [`springs`]: `spring` (rung E.3, 1.6.0), each spring's length against
+//!   its travel;
 //! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
 //! - [`stroke`]: the poses the check judges (rest, then the scene's drives
 //!   sampled without solving) and the routes laid at them.
@@ -41,6 +43,7 @@ pub mod bodies;
 pub mod clearance;
 pub mod fnmatch;
 pub mod routes;
+pub mod springs;
 pub mod stops;
 pub mod stroke;
 
@@ -83,6 +86,9 @@ pub enum Class {
     /// A stop past at rest, driven through, never closing, or whose faces
     /// miss.
     Stop,
+    /// A spring beyond its travel at rest or along the stroke (rung E.3,
+    /// 1.6.0).
+    Spring,
     /// A mass, inertia, stiffness, strength or friction out of range.
     Plausible,
     /// A size or gravity that looks like the wrong unit.
@@ -90,7 +96,7 @@ pub enum Class {
 }
 
 /// Every class, in the order the report lists them.
-pub const CLASSES: [Class; 9] = [
+pub const CLASSES: [Class; 10] = [
     Class::CordClearance,
     Class::BendRadius,
     Class::WrapAngle,
@@ -98,6 +104,7 @@ pub const CLASSES: [Class; 9] = [
     Class::CapstanRatio,
     Class::DrumCapacity,
     Class::Stop,
+    Class::Spring,
     Class::Plausible,
     Class::Units,
 ];
@@ -115,6 +122,7 @@ impl Class {
             Class::CapstanRatio => "capstan",
             Class::DrumCapacity => "drum_capacity",
             Class::Stop => "stop",
+            Class::Spring => "spring",
             Class::Plausible => "plausible",
             Class::Units => "units",
         }
@@ -484,6 +492,7 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
             notes.extend(st.notes.iter().cloned());
             routes::check(scene, &st, &meshes, &mut found, &mut notes);
             stops::check(scene, &st, &mut found);
+            springs::check(&st, &mut found);
             bodies::spans(&st, &mut found);
             let tol = scene
                 .mesh_deflection

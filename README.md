@@ -209,10 +209,11 @@ needs:
 - `tendon.npz` - the solver's own state per frame: each degree of
   freedom's position, velocity and drive, each segment's tension, length
   and rest length, each node's wrap angle and slide, each stop's gap and
-  force, the energy record;
+  force, the energy record, and in a run with a spring
+  (`tendons.springs[]`) each spring's force and length;
 - `events.csv` and `summary.md` - what the monitors saw (a route through a
   body, a cord unwrapping or folding, a cord over its strength, a joint
-  past its stop), with times and values.
+  past its stop, a spring beyond its travel), with times and values.
 
 The step (`tendons.settings.step`, 1e-4 s unless the scene sets it) is
 implicit, and it damps: a bounce or a swing loses some energy every step,
@@ -562,6 +563,7 @@ classes:
 | `capstan` | mu x theta over ln 10^4 at a via or wrap (WARN) |
 | `drum_capacity` | a drum paid out past its anchor, its winding off its grooved length, two windings over each other (REFUSE) |
 | `stop` | past at rest, driven through, faces that do not meet where the gap closes (REFUSE); a gap that never closes (WARN) |
+| `spring` | a spring's length beyond its travel, `min_length` to `max_length`, at rest or along the stroke (REFUSE) |
 | `plausible`, `units` | masses, densities, inertias, cords' stiffness and strength, friction, sizes and gravity outside documented ranges (WARN) |
 
 `check` prints the table on stdout (`--json`: the findings as a JSON
