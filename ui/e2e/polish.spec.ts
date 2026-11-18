@@ -1,9 +1,12 @@
 // Rung N.7, polish (1.1.0): what can be measured of it, measured.
 //
 // - The title's version is the server's, equal to `involve version`'s.
-// - Both themes: the tension legend and a loaded, a slack and a stored
-//   cable told apart in each, by the colour difference (CIEDE2000) of the
-//   pixels drawn, not by eye.
+// - Both themes: the tension legend (its stored swatch included) and a
+//   loaded and a slack cable told apart in each, by the colour difference
+//   (CIEDE2000) of the pixels drawn, not by eye.  (A drawn stored colour
+//   until rung B.2 of 1.5.0; since then a turn on a drum takes its
+//   cable's colour, and only a cable wholly wound, in no run here, is
+//   drawn stored.)
 // - Each setting changes what it says, survives a reload and resets; the
 //   app works with the browser's storage refused.
 // - An automated accessibility pass (axe-core) with no serious or critical
@@ -36,8 +39,8 @@ const FAULTS = "0/faults.isim";
  *  car resting on its buffer between bounces; found by the test below,
  *  checked there, not assumed). */
 const CW_SLACK_FRAME = 70;
-/** The least colour difference (CIEDE2000) between the pixels of a loaded,
- *  a slack and a stored cable and the background, in either theme.  Ten is
+/** The least colour difference (CIEDE2000) between the pixels of a loaded
+ *  and a slack cable and the background, in either theme.  Ten is
  *  four just-noticeable differences (about 2.3 each): no one reads one for
  *  another.  The drawn colours are the palette's lit and shaded, so they
  *  sit closer than theme.test.ts's 20 between the palette's own. */
@@ -233,7 +236,7 @@ async function cableColour(p: Page, pick: string, label: string): Promise<{ colo
   return { colour: colour!, bg: bg!, tension: Number.isFinite(at.t) ? at.t : null };
 }
 
-test("both themes: a loaded, a slack and a stored cable and the legend told apart, measured", async ({ browser }) => {
+test("both themes: a loaded and a slack cable, the background and the legend told apart, measured", async ({ browser }) => {
   const report: string[] = [];
   for (const theme of ["dark", "light"] as const) {
     const p = await Page.make(browser);
@@ -273,14 +276,19 @@ test("both themes: a loaded, a slack and a stored cable and the legend told apar
       await p.ev("(() => { const I = window.__involve; I.viewer.bodies.forEach((_, i) => I.setBodyVisible(i, false)); })()");
       const loaded = await cableColour(p, "(r, s) => r.kind[s] === 0 && !window.__involve.viewer.tensionScale.isSlack(r.tA[s])", "a loaded span");
       await p.shot(`loaded_${theme}`);
-      const stored = await cableColour(p, "(r, s) => r.kind[s] === 2", "a stored turn");
+      // a turn wound on a drum is drawn in its cable's colour since rung B.2
+      // of 1.5.0 (rope.spec.ts, "one colour and one diameter a cable"):
+      // the stored colour is a cable wholly wound, which no run here has,
+      // so it is held apart by the legend's swatch above, not by a drawn
+      // pixel; the turn is still shot, to be looked at
+      await cableColour(p, "(r, s) => r.kind[s] === 2", "a turn on the drum");
       await p.shot(`stored_${theme}`);
       // slack: the counterweight's rope at rest on the buffer
       await p.open(CW, CW_SLACK_FRAME);
       await p.ev("(() => { const I = window.__involve; I.viewer.bodies.forEach((_, i) => I.setBodyVisible(i, false)); })()");
       const slack = await cableColour(p, "(r, s) => r.kind[s] === 0 && window.__involve.viewer.tensionScale.isSlack(r.tA[s])", "a slack span");
       await p.shot(`slack_${theme}`);
-      const drawn = { loaded: loaded.colour, slack: slack.colour, stored: stored.colour, background: loaded.bg };
+      const drawn = { loaded: loaded.colour, slack: slack.colour, background: loaded.bg };
       for (const [a, ca] of Object.entries(drawn))
         for (const [b, cb] of Object.entries(drawn)) {
           if (a >= b) continue;

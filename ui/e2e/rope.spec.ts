@@ -50,7 +50,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, quatRotate, startServer, type Server, shoot, showView } from "./support";
+import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, VIEW_ICON, quatRotate, startServer, type Server, shoot, showView } from "./support";
 
 /** The drawn length's largest error as a fraction of the solver's (N.3 of 1.1.0: 0.1 %). */
 const LENGTH_TOLERANCE = 1e-3;
@@ -92,6 +92,15 @@ const EDGE = 0.004;
 const SHOTS = path.join(OUT, "rope");
 const FIXTURES = ["relay", "winch", "capstan", "tackle"] as const;
 const EXAMPLES = ["drum", "capstan"] as const;
+/** Every shipped example: examples/*.iscene and the docs pages' scenes
+ *  (docs/examples/), each run here for the one-look check (rung B.2). */
+const SHIPPED = fs.readdirSync(path.join(REPO, "examples")).filter((n) => n.endsWith(".iscene")).map((n) => n.slice(0, -".iscene".length)).sort();
+const DOCS = fs.readdirSync(path.join(REPO, "docs", "examples")).filter((n) => fs.existsSync(path.join(REPO, "docs", "examples", n, "scene.json"))).sort();
+/** The owner's exhibit (1.5.0's item 2, `cycle_no_sheath.isim`), read only
+ *  when this names it: nothing in the gate reads `.external/` (ground
+ *  rule 5), so the suite runs it by hand,
+ *  `INVOLVE_EXHIBIT=../.external/exhibits/cycle_no_sheath.isim`. */
+const EXHIBIT = process.env.INVOLVE_EXHIBIT ?? "";
 
 test.describe.configure({ mode: "serial" });
 
@@ -112,7 +121,14 @@ test.beforeAll(async () => {
   };
   for (const n of FIXTURES) copy(path.join(REPO, "ui", "e2e", "fixtures", `${n}.iscene`), n);
   for (const n of EXAMPLES) copy(path.join(REPO, "examples", `${n}.iscene`), `example-${n}`);
-  copy(path.join(REPO, "examples", "faults.iscene"), "example-faults");
+  for (const n of SHIPPED) if (!(EXAMPLES as readonly string[]).includes(n)) copy(path.join(REPO, "examples", `${n}.iscene`), `example-${n}`);
+  for (const n of DOCS) {
+    const dir = path.join(tmp, `doc-${n}-scene`);
+    fs.cpSync(path.join(REPO, "docs", "examples", n), dir, { recursive: true });
+    execFileSync(BINARY, ["run", dir, "--out", path.join(tmp, `doc-${n}.isim`)], { stdio: "ignore" });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  if (EXHIBIT) fs.copyFileSync(EXHIBIT, path.join(tmp, "exhibit.isim"));
   // a via that bends, with no radius and with one: the faults example's
   // fold cord with its far end moved so that it turns 63 to 146 deg at
   // its via (it folds straight back as shipped), and the same with a
@@ -231,9 +247,9 @@ class Page {
   ctx!: BrowserContext;
   page!: PwPage;
   errors: string[] = [];
-  static async make(browser: Browser): Promise<Page> {
+  static async make(browser: Browser, viewport = { width: 1400, height: 900 }): Promise<Page> {
     const p = new Page();
-    p.ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    p.ctx = await browser.newContext({ viewport });
     p.page = await p.ctx.newPage();
     p.page.on("console", (m) => {
       if (m.type() === "error" || m.type() === "warning") p.errors.push(m.text());
@@ -774,6 +790,206 @@ test("a wrap close up, smooth, against its reference image", async ({ browser })
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
+  }
+});
+
+// ---- one colour and one diameter a cable (rung B.2 of 1.5.0) ----------------
+
+/** A ring's radius read off the float32 arrays is the cable's within this
+ *  many float32 units in the last place of the largest coordinate drawn
+ *  (the ring's centre and each vertex rounded, three products summed and
+ *  combined in tube.ts's `ringRadius`: 3 sqrt 3, rounded up to 8).  A
+ *  segment drawn thinner, as slack was until B.2 (0.6 of the radius), is
+ *  off by 40 %. */
+const RADIUS_ULPS = 8;
+/** A colour as uploaded (float32) is the scale's within this. */
+const COLOUR_EPS = 1e-6;
+
+/** Every frame of a run seeked in the page, each cable's tube and line
+ *  read back from the uploaded arrays (viewer.ts `cablesDrawn`) and held
+ *  to one colour and one radius, the colour the scale's for the cable's
+ *  peak free-segment tension that frame (restated here: the largest
+ *  finite `tA`, `tB` of its segments that are not stored turns), slack
+ *  only when that peak is, the stored colour only when every segment is
+ *  a stored turn.  Frames `from` to `from + frames - 1`.  Returns the
+ *  worst numbers seen and each frame's peaks (for the files' check). */
+async function oneLook(p: Page, frames: number, from = 0): Promise<{ checked: number; cables: number; worstColourSpread: number; worstColourOff: number; worstRadius: number; slack: number; stored: number; loaded: number; partStored: number; peaks: number[][]; bad: string[] }> {
+  return p.page.evaluate(
+    async ([from, frames, STORED, RADIUS_ULPS, COLOUR_EPS]) => {
+      const I = (window as any).__involve;
+      const out = { checked: 0, cables: 0, worstColourSpread: 0, worstColourOff: 0, worstRadius: 0, slack: 0, stored: 0, loaded: 0, partStored: 0, peaks: [] as number[][], bad: [] as string[] };
+      const bad = (m: string) => out.bad.length < 20 && out.bad.push(m);
+      const ulp = 2 ** -23;
+      for (let f = from; f < from + frames; f++) {
+        I.seek(f);
+        if (I.state().frame !== f) {
+          bad(`frame ${f} not shown`);
+          continue;
+        }
+        const drawn = I.cablesDrawn();
+        const ropes = I.ropes();
+        const scale = I.viewer.tensionScale;
+        const peaks: number[] = [];
+        drawn.forEach((d: any, j: number) => {
+          const r = ropes[j];
+          if (!d || !r) return;
+          out.cables++;
+          let peak = 0;
+          let free = 0;
+          let wound = 0;
+          for (let s = 0; s < r.kind.length; s++) {
+            if (r.kind[s] === STORED) {
+              wound++;
+              continue;
+            }
+            free++;
+            for (const t of [r.tA[s], r.tB[s]]) if (Number.isFinite(t) && t > peak) peak = t;
+          }
+          peaks.push(peak);
+          const want = free === 0 ? "stored" : scale.isSlack(peak) ? "slack" : "loaded";
+          if (d.kind !== want) bad(`frame ${f} cable ${j}: drawn ${d.kind}, its segments say ${want}`);
+          (out as any)[want]++;
+          if (wound > 0 && free > 0) out.partStored++;
+          if (Math.abs(d.peak - peak) > 0) bad(`frame ${f} cable ${j}: peak ${d.peak}, segments ${peak}`);
+          // one colour over the tube's vertices and the line's
+          for (let q = 0; q < 3; q++) {
+            const spread = Math.max(d.colourMax[q] - d.colourMin[q], d.lineMax[q] - d.lineMin[q], Math.abs(d.colourMax[q] - d.lineMax[q]));
+            out.worstColourSpread = Math.max(out.worstColourSpread, spread);
+          }
+          if (want !== "stored") {
+            const c = scale.colour(peak);
+            for (let q = 0; q < 3; q++) {
+              const off = Math.abs(d.lineMax[q] - c[q]);
+              out.worstColourOff = Math.max(out.worstColourOff, off);
+              if (off > COLOUR_EPS) bad(`frame ${f} cable ${j}: colour ${d.lineMax} not the scale's ${c} for ${peak} N`);
+            }
+          }
+          // one radius: every ring the cable's r0, never under its true radius
+          if (d.rings > 0) {
+            const half = (I.viewer.cableInfo[j].diameter ?? 0) / 2;
+            if (d.r0 < half * (1 - 1e-12)) bad(`frame ${f} cable ${j}: r0 ${d.r0} under the true radius ${half}`);
+            let M = 0;
+            for (const v of r.points) M = Math.max(M, Math.abs(v));
+            const tol = RADIUS_ULPS * ulp * Math.max(M, d.r0);
+            const off = Math.max(Math.abs(d.radiusMax - d.r0), Math.abs(d.radiusMin - d.r0));
+            out.worstRadius = Math.max(out.worstRadius, off / d.r0);
+            if (off > tol) bad(`frame ${f} cable ${j}: rings ${d.radiusMin} to ${d.radiusMax}, r0 ${d.r0} (tolerance ${tol})`);
+          }
+        });
+        if (out.worstColourSpread > 0) bad(`frame ${f}: a cable's colour spreads by ${out.worstColourSpread}`);
+        out.peaks.push(peaks);
+        out.checked++;
+      }
+      return out;
+    },
+    [from, frames, STORED, RADIUS_ULPS, COLOUR_EPS] as const,
+  );
+}
+
+/** The runs the one-look check reads: the fixtures, every shipped example,
+ *  the via variants, the mk2 cycle (the reference set's), and the
+ *  owner's exhibit when INVOLVE_EXHIBIT names it. */
+const LOOK_RUNS: { label: string; id: string; file: () => string; member: boolean; need?: () => boolean; skip?: string }[] = [
+  ...FIXTURES.map((n) => ({ label: `fixture ${n}`, id: `0/${n}.isim`, file: () => path.join(tmp, `${n}.isim`), member: true })),
+  ...SHIPPED.map((n) => ({ label: `example ${n}`, id: `0/example-${n}.isim`, file: () => path.join(tmp, `example-${n}.isim`), member: true })),
+  ...DOCS.map((n) => ({ label: `docs ${n}`, id: `0/doc-${n}.isim`, file: () => path.join(tmp, `doc-${n}.isim`), member: true })),
+  { label: "via corner", id: "0/bend-corner.isim", file: () => path.join(tmp, "bend-corner.isim"), member: true },
+  { label: "via fillet", id: "0/bend-fillet.isim", file: () => path.join(tmp, "bend-fillet.isim"), member: true },
+  { label: "mk2 cycle", id: "1/mk2_cycle/trajectory.npz", file: () => path.join(SAMPLE_ROOT, "mk2_cycle"), member: false, need: () => hasMk2, skip: "not in the reference set" },
+  { label: "exhibit cycle_no_sheath", id: "0/exhibit.isim", file: () => path.join(tmp, "exhibit.isim"), member: true, need: () => EXHIBIT !== "", skip: "INVOLVE_EXHIBIT unset (the owner's exhibit, run by hand)" },
+];
+
+for (const R of LOOK_RUNS) {
+  test(`one colour and one diameter a cable, every frame: ${R.label}`, async ({ browser }) => {
+    test.skip(R.need !== undefined && !R.need(), R.skip ?? "");
+    test.setTimeout(1_800_000);
+    const run = await readRun(R.id, R.file(), R.member);
+    const p = await Page.make(browser);
+    try {
+      await p.open(R.id);
+      const t0 = Date.now();
+      const o = await oneLook(p, run.frames);
+      expect(o.bad, `${R.label}: the first faults`).toEqual([]);
+      expect(o.checked).toBe(run.frames);
+      // the peak the page coloured by is the files': the largest of the
+      // cable's segment tensions in tendon.npz that frame (a segment's
+      // tension is its ends' in the rope, a wrap's runs between its
+      // spans'), at the first, the middle and the last frame
+      const names = await p.names();
+      const meta = run.tendonMeta;
+      const segs: string[] = meta.segments ?? [];
+      const T = segs.length ? run.tendon.num("tension") : null;
+      let filesChecked = 0;
+      if (T)
+        for (const f of [0, Math.floor((run.frames - 1) / 2), run.frames - 1]) {
+          const ropes = await p.ropesAt(f);
+          names.forEach((name, j) => {
+            if (!ropes[j]) return;
+            let want = 0;
+            segs.forEach((sname, k) => {
+              const v = T[f * segs.length + k]!;
+              if (sname.slice(0, sname.lastIndexOf(":")) === name && Number.isFinite(v) && v > want) want = v;
+            });
+            // the frame the page reads is float32, as the file is
+            expect(Math.abs(o.peaks[f]![j]! - want), `${R.label} frame ${f} ${name}: page ${o.peaks[f]![j]} N, file ${want} N`).toBeLessThanOrEqual(Math.abs(want) * 1e-6);
+            filesChecked++;
+          });
+        }
+      // the last frame as drawn, to be looked at: the view on the cables'
+      // box (the exhibit's home view is mostly its frame), the bodies faded
+      const box = await p.page.evaluate(() => {
+        const lo = [Infinity, Infinity, Infinity];
+        const hi = [-Infinity, -Infinity, -Infinity];
+        for (const r of (window as any).__involve.ropes()) {
+          if (!r) continue;
+          for (let i = 0; i < r.points.length; i++) {
+            lo[i % 3] = Math.min(lo[i % 3]!, r.points[i]);
+            hi[i % 3] = Math.max(hi[i % 3]!, r.points[i]);
+          }
+        }
+        return { c: lo.map((v, k) => (v + hi[k]!) / 2), d: Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) };
+      });
+      if (Number.isFinite(box.d) && box.d > 0) {
+        const nb: number = await p.page.evaluate("window.__involve.viewer.bodies.length");
+        for (let i = 0; i < nb; i++) await p.page.evaluate(`window.__involve.setOpacity(${i}, 0.25)`);
+        await p.page.evaluate(`window.__involve.focus(${box.c.join(",")}, ${1.2 * box.d})`);
+        await p.page.waitForTimeout(300);
+      }
+      await shoot(p.page, path.join(SHOTS, `one_look_${R.label.replace(/[^a-z0-9]+/gi, "_")}.png`));
+      console.log(`${R.label}: ${o.checked} frames, ${o.cables} cable-frames (${o.loaded} loaded, ${o.slack} slack, ${o.stored} wholly wound; ${o.partStored} with turns on a drum, drawn in their cable's look), colour spread ${o.worstColourSpread}, colour off the scale ${o.worstColourOff.toExponential(2)}, ring radius off r0 ${o.worstRadius.toExponential(2)} relative; ${filesChecked} peaks checked against tendon.npz; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+      expect(p.errors).toEqual([]);
+    } finally {
+      await p.close();
+    }
+  });
+}
+
+// the pictures to look at (rung B.2): the relay's hoist at the hover
+// test's frame, its span, its wrap and its turns on the drum one colour,
+// and the legend's words, wide and at 360 px, in both themes (shoot)
+test("one look a cable, looked at: the relay with the legend, wide and at 360 px", async ({ browser }) => {
+  for (const [label, viewport] of [["wide", { width: 1400, height: 900 }], ["360", { width: 360, height: 740 }]] as const) {
+    const p = await Page.make(browser, viewport);
+    try {
+      await p.open("0/relay.isim", 130);
+      await showView(p.page, "controls");
+      await p.page.waitForTimeout(300);
+      const legend = await p.page.locator("#legend").innerText();
+      expect(legend).toContain("A cable is one colour: the largest tension along it this frame");
+      expect(legend).not.toContain("drawn thinner");
+      const o = await oneLook(p, 1, 130);
+      expect(o.bad).toEqual([]);
+      await shoot(p.page, path.join(SHOTS, `one_look_relay_${label}.png`));
+      if (label === "360") {
+        // the column closed (its icon pressed again): the view itself
+        await p.page.click(VIEW_ICON.controls);
+        await p.page.waitForTimeout(300);
+        await shoot(p.page, path.join(SHOTS, `one_look_relay_${label}_view.png`));
+      }
+      expect(p.errors).toEqual([]);
+    } finally {
+      await p.close();
+    }
   }
 });
 
