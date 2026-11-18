@@ -285,6 +285,11 @@ pub struct TState {
     pub friction: Vec<f64>,
     /// The energy accounts, `ENERGY_KEYS`' order.
     pub energy: Vec<f64>,
+    /// Every spring's force (N, positive stretched: `k (L - L0) + c
+    /// dL/dt`), the scene's order (rung E.3; empty without springs).
+    pub spring_force: Vec<f64>,
+    /// Every spring's length (m), the scene's order (rung E.3).
+    pub spring_length: Vec<f64>,
 }
 
 /// The run's counters (summary.md's line).
@@ -3211,6 +3216,8 @@ impl Solver {
             stop_gap: ev.g.clone(),
             friction: self.ff.clone(),
             energy: self.energy().to_vec(),
+            spring_force: ev.springs.iter().map(|x| x.p).collect(),
+            spring_length: ev.springs.iter().map(|x| x.len).collect(),
         }
     }
 }

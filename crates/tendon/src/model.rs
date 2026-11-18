@@ -304,6 +304,10 @@ pub struct Spring {
     pub lay: SpringLay,
     /// The rest length L0 (m), set at the lay.
     pub l0: f64,
+    /// Its travel's shortest and longest lengths (m), as the scene gives
+    /// them (rung E.3): judged by the design check and the run's
+    /// `spring_travel` monitor, never by the step.
+    pub travel: (Option<f64>, Option<f64>),
 }
 
 /// The scene's model, as `TendonSolver.__init__` builds it before the lay.
@@ -937,6 +941,7 @@ impl Model {
                     c: sp.damping,
                     lay: sp.lay,
                     l0: 0.0,
+                    travel: (sp.min_length, sp.max_length),
                 })
             })
             .collect::<Result<Vec<_>, Error>>()?;

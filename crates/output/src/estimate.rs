@@ -85,7 +85,7 @@ fn traj_bytes(f: &TrajFrame) -> usize {
 
 /// The lengths and capacities of one frame's tendon arrays (tendon.npz's
 /// fields but `t`).
-fn tendon_sizes(s: &TState) -> [(usize, usize); 14] {
+fn tendon_sizes(s: &TState) -> [(usize, usize); 16] {
     let v = |a: &Vec<f64>| (a.len(), a.capacity());
     [
         v(&s.q),
@@ -102,6 +102,9 @@ fn tendon_sizes(s: &TState) -> [(usize, usize); 14] {
         v(&s.stop_gap),
         v(&s.friction),
         v(&s.energy),
+        // the springs' (rung E.3): empty, so nothing, on a run without springs
+        v(&s.spring_force),
+        v(&s.spring_length),
     ]
 }
 

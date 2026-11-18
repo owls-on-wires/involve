@@ -269,7 +269,8 @@ impl Prepared {
 }
 
 /// tendon.npz's meta (`dict(sol.tendon_meta(), tendon=TENDON_VERSION,
-/// scene=sc.path)`), its keys in the Python's order.
+/// scene=sc.path)`), its keys in the Python's order, then, on a run with a
+/// spring, `springs` (rung E.3).
 pub fn tendon_meta(sol: &Solver) -> Json {
     let md = &sol.model;
     let s = |v: String| Json::Str(v);
@@ -305,7 +306,7 @@ pub fn tendon_meta(sol: &Solver) -> Json {
             ))
         })
         .collect();
-    Json::Object(vec![
+    let mut meta = vec![
         (
             "dofs".into(),
             Json::Array(
@@ -334,5 +335,14 @@ pub fn tendon_meta(sol: &Solver) -> Json {
             "scene".into(),
             md.scene_path.clone().map_or(Json::Null, Json::Str),
         ),
-    ])
+    ];
+    // the springs (rung E.3): the names of `spring_force`'s and `spring_length`'s columns, the
+    // meta's last key, and only on a run with a spring, so every other run's meta is as it was
+    if !md.springs.is_empty() {
+        meta.push((
+            "springs".into(),
+            Json::Array(md.springs.iter().map(|sp| s(sp.name.clone())).collect()),
+        ));
+    }
+    Json::Object(meta)
 }

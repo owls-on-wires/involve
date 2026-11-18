@@ -6,7 +6,11 @@
 //! `length`, `rest` (F x segments), `theta` (F x nodes), `wound` (F x
 //! drums), `drive` (F x nq), `stop_force`, `stop_gap` (F x stops),
 //! `friction` (F x friction rows), `energy` (F x 8) - the order and shapes
-//! `np.asarray(list_of_rows, float)` gives Python's.
+//! `np.asarray(list_of_rows, float)` gives Python's.  A run with a spring
+//! (rung E.3, 1.6.0) adds, after them, [`SPRING_FIELDS`]: `spring_force`
+//! and `spring_length` (F x springs), its columns named by the meta's
+//! `springs`; a run without one writes exactly the fields above, byte for
+//! byte as before (no golden run has a spring).
 
 use std::io::{Seek, Write};
 use std::path::Path;
@@ -37,6 +41,11 @@ pub const FIELDS: [&str; 15] = [
     "energy",
 ];
 
+/// The springs' arrays (rung E.3), after [`FIELDS`], written only when the
+/// run has a spring: each spring's force (N, positive stretched) and its
+/// length (m), a column a spring in the scene's order.
+pub const SPRING_FIELDS: [&str; 2] = ["spring_force", "spring_length"];
+
 fn field(ts: &TState, k: &str) -> Vec<f64> {
     match k {
         "t" => vec![ts.t],
@@ -54,9 +63,12 @@ fn field(ts: &TState, k: &str) -> Vec<f64> {
         "stop_gap" => ts.stop_gap.clone(),
         "friction" => ts.friction.clone(),
         "energy" => ts.energy.clone(),
+        "spring_force" => ts.spring_force.clone(),
+        "spring_length" => ts.spring_length.clone(),
         #[expect(
             clippy::unreachable,
-            reason = "k is one of FIELDS: the only caller, write_tendon_npz, iterates them"
+            reason = "k is one of FIELDS or SPRING_FIELDS: the only caller, write_tendon, \
+                      iterates them"
         )]
         _ => unreachable!("{k}"),
     }
@@ -85,7 +97,13 @@ pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
     let nfr = run.frames.len();
     let mut z = NpzWriter::new(w);
     z.add("meta", &Array::Str(&meta))?;
-    for k in FIELDS {
+    // the springs' arrays only where there are springs (rung E.3): every other run's bytes hold
+    let springs: &[&str] = if run.solver.model.springs.is_empty() {
+        &[]
+    } else {
+        &SPRING_FIELDS
+    };
+    for &k in FIELDS.iter().chain(springs) {
         // sized once: the estimate counts one field, not a doubling's slack
         let mut data =
             Vec::with_capacity(nfr * run.frames.first().map_or(0, |f| field(f, k).len()));
@@ -223,6 +241,74 @@ mod tests {
      "tendons": {"cables": [{"name": "c", "EA": 2000.0, "diameter": 0.0005,
                              "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
                                        {"type": "end", "body": "Load", "point": [0, 0, 0]}]}]}}"#;
+
+    /// The hang with a spring beside its cord (rung E.3): the load's point
+    /// to the world 0.1 m below it, laid at a preload of 0.5 N.
+    const SPRUNG: &str = r#"{"involve_scene": 4,
+     "bodies": [{"name": "Top", "kind": "fixed"},
+                {"name": "Load", "kind": "slide", "position": [0, 0, -0.4], "mass": 0.2, "axis": [0, 0, -1]}],
+     "scenario": {"duration": 0.01, "output_rate": 200.0},
+     "solver": {"mode": "tendon"},
+     "tendons": {"cables": [{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                             "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0]},
+                                       {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
+                 "springs": [{"name": "s", "body_a": "Load", "point_a": [0, 0, 0],
+                              "point_b": [0, 0, -0.5], "stiffness": 100.0, "preload": 0.5}]}}"#;
+
+    /// The names of the members of an npz's bytes (its zip's local headers).
+    fn members(bytes: &[u8]) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i + 30 <= bytes.len() {
+            if bytes[i..i + 4] == [0x50, 0x4b, 0x03, 0x04] {
+                let n = usize::from(u16::from_le_bytes([bytes[i + 26], bytes[i + 27]]));
+                out.push(String::from_utf8_lossy(&bytes[i + 30..i + 30 + n]).into_owned());
+            }
+            i += 1;
+        }
+        out
+    }
+
+    /// Rung E.3's arrays: a run with a spring writes `spring_force` and
+    /// `spring_length` after the fifteen fields and names their columns in
+    /// the meta's last key, `springs`; a run without one writes the fifteen
+    /// alone and no `springs` key (the golden runs' bytes).  The frames
+    /// carry the spring's law: at the lay its force is the preload and its
+    /// length the lay's, 0.1 m.
+    #[test]
+    fn a_spring_adds_its_force_and_length_and_nothing_else_does() {
+        let names = |sc: &str| {
+            let sc = involve_scene::Scene::parse(sc, None).unwrap();
+            let run = involve_tendon::run(&sc, None, None).unwrap();
+            let w = write_tendon(std::io::Cursor::new(Vec::new()), &run).unwrap();
+            (members(&w.into_inner()), run)
+        };
+        let npy = |ks: &[&str]| -> Vec<String> { ks.iter().map(|k| format!("{k}.npy")).collect() };
+        let (plain, run) = names(HANG);
+        let mut want = npy(&["meta"]);
+        want.extend(npy(&FIELDS));
+        assert_eq!(plain, want);
+        assert!(tendon_meta(&run.solver).get("springs").is_none());
+        assert!(run.frames.iter().all(|f| f.spring_force.is_empty()));
+        let (sprung, run) = names(SPRUNG);
+        want.extend(npy(&SPRING_FIELDS));
+        assert_eq!(sprung, want);
+        let meta = tendon_meta(&run.solver);
+        let involve_scene::json::Json::Object(kv) = &meta else {
+            panic!("an object")
+        };
+        assert_eq!(kv.last().map(|(k, _)| k.as_str()), Some("springs"));
+        assert_eq!(
+            meta.get("springs"),
+            Some(&involve_scene::json::Json::Array(vec![
+                involve_scene::json::Json::Str("s".into())
+            ]))
+        );
+        let first = &run.frames[0];
+        assert!((first.spring_force[0] - 0.5).abs() < 1e-12, "{first:?}");
+        assert!((first.spring_length[0] - 0.1).abs() < 1e-12, "{first:?}");
+        assert_eq!(first.spring_length.len(), 1);
+    }
 
     /// The floor's line (rung M.4a, its words narrowed in M.4b to what the check proves, and in
     /// S.3 to no step size, the acceptance now also on a damped cord's step at any depth): said
