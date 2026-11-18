@@ -43,10 +43,82 @@ version name (v1.3, say) is not always its release (1.2.1):
 | S | v1.4, the solver's standing faults | 1.3.0 | `git show 2a13c2fe:GOAL-v1.4.md`, "Design record" |
 | P | v1.5, the patch after the solver batch | 1.3.1 | the 1.3.1 section (its plan as drafted: `git show 2a13c2fe:GOAL.md`) |
 | C | the clean-up before the ladders (cited as `goal-v1.4.0`) | 1.4.0 | the 1.4.0 section |
+| A | the public repository standing alone | 1.4.1 | the 1.4.1 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.4.1 - the public repository standing alone (tag `involve-v1.4.1`, 2026-11-17)
+
+The batch "the public repository standing alone" (rungs A.1, A.2): a
+patch of words, ignore rules and the move of text between documents, so
+that the repository reads as a program a stranger can build, test,
+contribute to and release from its own files, whatever tools they use.
+No code path changed, no output byte moved, no scene field was added:
+a scene written for 1.4.0 runs under 1.4.1 and means the same. The
+protocol and the 150 frozen viewer responses did not move.
+
+### What moved where (rung A.1)
+
+- **`CLAUDE.md` is gone.** It was written for one assistant's harness.
+  Its "Building and testing" commands and the toolchain note are now
+  `CONTRIBUTING.md`'s "Building and testing"; its fourteen ground rules
+  are `CONTRIBUTING.md`'s "Ground rules", each one line with its
+  example. Its notes on one development machine (its Nix channel, its
+  GPU container, its editor, a folder of sibling checkouts) left the
+  repository. `CONTRIBUTING.md` says the repository carries no agent
+  configuration on purpose: an assistant's instructions belong in the
+  contributor's own tooling.
+- **`.gitignore`** lost the rules for `GOAL.md`, `NEXT-GOAL.md` and
+  `agents/`, the working plan and pipeline folder of earlier batches,
+  none of which is in the tree. `/.external/` (an optional folder of
+  sibling tooling that nothing in the repository reads) and the GPU
+  compose files stay ignored, their comments rewritten for a stranger.
+- **Citations a reader could not follow.** Comments, `STABILITY.md`,
+  `CONTRIBUTING.md`, the docs pages, the crates' `description`s, the
+  reference manifest's texts and `deny.toml`'s reasons cited `GOAL.md`,
+  `RUST-GOAL.md`, `NEXT-GOAL.md`, `agents/`, `out/next/` or `.external/`.
+  Each now names the rung and its release (`rung V.7, 1.0.0`), the
+  section of this file that holds the fact, or a commit of the public
+  history. A scratch path a comment once named (a probe under a working
+  folder) is gone, and the result it quoted stays as the record. This
+  file's opening gained the table above: each rung letter's batch, its
+  release and where its design record is (the GOAL file in history up to
+  1.3.0, the section here for phase R, 1.3.1 and from 1.4.0 on). The
+  1.4.0 section gained the catch term's factor of three, which
+  `crates/involve/tests/ladders.rs` cites.
+- **`README.md`** gained "How this is developed": goals by release, a
+  ladder of cases first, verification by someone who did not build the
+  rung, and the record in each release's section here. Its layout table
+  names `CONTRIBUTING.md` and `tests/runtimes.csv`, and
+  `tests/runtimes.csv` gained a header saying what its columns are.
+- **`tools/fuzz.sh`** checks its `cd` (`|| exit 1`, shellcheck's
+  SC2164), the one line of a script that changed.
+
+The text that moved into generated or tested files moved with its
+generator: `tests/limits_keys.txt`'s header comes from
+`crates/involve/tests/limits.rs`, which now cites rung M.4a of 1.2.0.
+
+### The release (rung A.2)
+
+- The version is 1.4.1 (the workspace, `Cargo.lock`, `fuzz/Cargo.lock`).
+  The five shipped examples are packed again by 1.4.1: each differs from
+  1.4.0's only in its manifest's `involve` stamp. `docs/cli.md` is
+  regenerated (`tools/gen_format_docs.sh`): the version in two lines.
+  README's release names are 1.4.1's.
+- The last verifier's notes on A.1's words: `CONTRIBUTING.md`'s opening
+  said the CHANGELOG table gives each batch's plan, and now says its
+  design record; `tests/budgets.toml`'s C.2 comment said 1.4.0's section
+  holds its numbers, and now says which of them are the comment's alone;
+  README's test block now names CI's nightly rustfmt and gives the fast
+  tier's time as a minute or two, as `CONTRIBUTING.md` does.
+
+### What moved
+
+No golden byte: the version stamp in `trajectory.npz`'s meta is masked
+by every comparison of frozen outputs (rung C.3, 1.4.0), so the bump
+moves no digest and no smoke file.
 
 ## 1.4.0 - the clean-up before the ladders (tag `involve-v1.4.0`, 2026-11-15)
 
