@@ -292,9 +292,16 @@ jobs:
       # the set is carried forward; none having them leaves the release
       # without (the full tier then fails by name until the owner attaches
       # one).
+      # The release body is the version's own CHANGELOG section (rung E.5,
+      # 1.6.0): 1.5.0's job sent the whole file, 132,359 characters, and
+      # GitHub refused it over its 125,000 ("body is too long", 422).
+      # tools/release_notes.sh refuses a missing, empty or too long section
+      # by name, and the fast tier runs it (tests/release_notes.rs).
+      - name: notes
+        run: tools/release_notes.sh "${GITHUB_REF_NAME#involve-v}" > notes.md
       - name: release
         run: |
-          gh release create "$GITHUB_REF_NAME" bins/* --title "$GITHUB_REF_NAME" --notes-file CHANGELOG.md --verify-tag
+          gh release create "$GITHUB_REF_NAME" bins/* --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
           if tools/fetch_reference.sh ref; then
             gh release upload "$GITHUB_REF_NAME" ref/*
           fi
