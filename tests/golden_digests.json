@@ -1,6 +1,6 @@
 {
  "what": "Involve's golden digests (goal-v1.4.0, rule 1; the owner's ruling after V.0): the binary's digest of every output file of the 58 golden runs, each scene run from tests/golden/ by its relative path (so the scene path in the npz meta and summary.md is a constant), summary.md with its wall time and route-check CPU masked, trajectory.npz over its members with the meta's writer version masked, and each run's step counts. Written by tools/golden's regen-golden; crates/involve/tests/golden.rs runs them and compares (tools/golden/src/lib.rs defines them).",
- "binary_commit": "801638c6e059",
+ "binary_commit": "5c2a8c3bf4a0",
  "runs": {
   "L5/cycle": {
    "command": "involve run L5/cycle/scene.json --out DIR",
