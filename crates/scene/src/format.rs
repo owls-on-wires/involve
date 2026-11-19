@@ -1445,10 +1445,8 @@ pub const FIELDS: &[Field] = &[
          caps >= 0).",
     ),
     // tendons.springs[] (rung E.2, 1.6.0; its bounds and travel rung E.3's).  The points and
-    // lengths take LENGTH and the preload FORCE.  The stiffness and the damping take no bound of
-    // their own yet: a new bound is a new key of `involve limits`, whose list of keys printed is
-    // outside rung E.3's paths, so until one is added rule 1 refuses a number that is not finite
-    // and the reader a stiffness not positive and a damping below zero
+    // lengths take LENGTH and the preload FORCE; the stiffness STIFFNESS and the damping
+    // SPRING_DAMPING (rung E.5, closing E.3's limit that they had no bound of their own)
     f(
         "tendons.springs[].name",
         "string",
@@ -1489,14 +1487,14 @@ pub const FIELDS: &[Field] = &[
         "tendons.springs[].stiffness",
         "number (N/m)",
         R,
-        &[],
+        &["STIFFNESS"],
         "Its stiffness k, > 0.",
     ),
     f(
         "tendons.springs[].damping",
         "number (N s/m)",
         D("0"),
-        &[],
+        &["SPRING_DAMPING"],
         "Its damper's coefficient c, >= 0.",
     ),
     f(

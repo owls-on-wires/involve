@@ -327,8 +327,8 @@ A spring with a damper between a point of one body and a point of another, or of
 | `point_a` | [x, y, z] (m) | required | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | Its first end (`body_a`'s frame). |
 | `body_b` | string or null | null (the world) |  | The body at its second end; left out, the spring is on the world. |
 | `point_b` | [x, y, z] (m) | required | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | Its second end (`body_b`'s frame, or the world's without `body_b`). |
-| `stiffness` | number (N/m) | required |  | Its stiffness k, > 0. |
-| `damping` | number (N s/m) | 0 |  | Its damper's coefficient c, >= 0. |
+| `stiffness` | number (N/m) | required | STIFFNESS: a spring's stiffness > 0 and <= 1e9 N/m | Its stiffness k, > 0. |
+| `damping` | number (N s/m) | 0 | SPRING_DAMPING: a spring's damping >= 0 and <= 1e6 N s/m | Its damper's coefficient c, >= 0. |
 | `preload` | number (N) | 0 (laid at rest) | FORCE: a force >= -1e7 and <= 1e7 N (each component) | Its force at the lay, positive stretched: the rest length is the lay's length less preload / k.  Not with `rest_length`. |
 | `rest_length` | number (m) | from the lay and `preload` | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | Its rest length L0, > 0.  Not with `preload`. |
 | `min_length` | number (m) | null (no shortest) | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | Its travel's shortest length, > 0 (a compression spring's solid length): judged, not enforced (rung E.3). |
@@ -398,6 +398,8 @@ Each bound is a plausibility limit, not a property of the solver: wide enough fo
 | DUTY_CAP | a duty cap >= 0 and <= 1000 | the reader requires >= 0; the test scenes' caps go to 143 (a cap over 1 never binds) |
 | DAMPING_RATE | a damping rate >= 0 and <= 1e6 1/s | not negative (the test scenes: 0 to 1000) |
 | CHAIN | a chain's depth (the parents above a body) >= 0 and <= 16 | a maker's arm or linkage is a few links deep (a robot arm has six joints); every link adds a column to the velocity of each point on the bodies below it and a composition to their poses, and 16 keeps both short; a chain that goes round is refused by its own rule |
+| STIFFNESS | a spring's stiffness > 0 and <= 1e9 N/m | above zero (none is a spring that does not pull) to a 1 m steel bar 35 mm across (E A / L: 2e11 Pa x 1e-3 m^2 / 1 m = 2e8 N/m) five times over, past which a stiffness is a units slip (N/mm read as N/m is a thousand times stiffer) and its step's equations against a cord's lose their digits |
+| SPRING_DAMPING | a spring's damping >= 0 and <= 1e6 N s/m | not negative (a damper that gives energy) to a car's shock absorber (about 1e3 to 1e4 N s/m) a hundred times over: a mechanism's damper is far under it |
 
 ## Rules
 

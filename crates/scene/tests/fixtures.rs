@@ -985,3 +985,36 @@ fn a_springs_travel_is_read_and_refused_by_name() {
     );
     refusal(&set("preload", "1e9"), "springs[0](spring).preload", "N");
 }
+
+/// A spring's stiffness and damping bounds (rung E.5, 1.6.0, closing rung
+/// E.3's limit that they had none): each read within its bound and
+/// refused by name past it, the words the bound's own.
+#[test]
+fn a_springs_stiffness_and_damping_are_bounded_by_name() {
+    use involve_scene::validate::{SPRING_DAMPING, STIFFNESS};
+    let d = spring_doc();
+    let with = |key: &str, v: f64| {
+        let mut e = d.clone();
+        *at(&mut e, &["tendons", "springs", "0", key]) = Json::Float(v);
+        Scene::parse(&json::dumps(&e, &DumpOptions::scene()), None)
+            .unwrap()
+            .validate()
+    };
+    // at the top of each bound: read
+    with("stiffness", STIFFNESS.hi).unwrap();
+    with("damping", SPRING_DAMPING.hi).unwrap();
+    with("damping", SPRING_DAMPING.lo).unwrap();
+    // past it: refused at the field, naming the bound
+    for (key, v, unit) in [
+        ("stiffness", STIFFNESS.hi * 10.0, STIFFNESS.unit),
+        ("damping", SPRING_DAMPING.hi * 10.0, SPRING_DAMPING.unit),
+    ] {
+        let err = with(key, v).unwrap_err();
+        let msg = err.to_string();
+        assert!(
+            err.field.contains(&format!("springs[0](spring).{key}")),
+            "{msg}: expected at {key}"
+        );
+        assert!(msg.contains(unit), "{msg:?} names the bound's unit {unit}");
+    }
+}

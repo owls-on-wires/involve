@@ -594,6 +594,8 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("DUTY_CAP", DUTY_CAP),
     ("DAMPING_RATE", DAMPING_RATE),
     ("CHAIN", CHAIN),
+    ("STIFFNESS", STIFFNESS),
+    ("SPRING_DAMPING", SPRING_DAMPING),
 ];
 
 type R = Result<(), SceneError>;
@@ -1089,12 +1091,14 @@ impl Scene {
     }
 
     /// Rule 3 for the springs (rung E.3): the points and lengths LENGTH, the
-    /// preload FORCE (the stiffness and the damping have no bound of their
-    /// own yet: format.rs says why), and the travel's shortest under its
+    /// preload FORCE, the stiffness STIFFNESS and the damping
+    /// `SPRING_DAMPING` (rung E.5's), and the travel's shortest under its
     /// longest.
     fn spring_ranges(tp: &Path, t: &crate::tendons::Tendons) -> R {
         for (i, x) in t.springs.iter().enumerate() {
             let p = tp.key("springs").item(i, Some(&x.name));
+            check(&p.key("stiffness"), x.stiffness, &STIFFNESS)?;
+            check(&p.key("damping"), x.damping, &SPRING_DAMPING)?;
             check_each(&p.key("point_a"), &x.point_a, &LENGTH)?;
             check_each(&p.key("point_b"), &x.point_b, &LENGTH)?;
             match x.lay {
@@ -1244,6 +1248,30 @@ pub const CHAIN: Limit = lim(
     "a maker's arm or linkage is a few links deep (a robot arm has six joints); every link \
      adds a column to the velocity of each point on the bodies below it and a composition to \
      their poses, and 16 keeps both short; a chain that goes round is refused by its own rule",
+);
+/// A spring's stiffness k (N/m; rung E.5, 1.6.0, closing rung E.3's
+/// limit that it had none).
+pub const STIFFNESS: Limit = lim(
+    "a spring's stiffness",
+    "N/m",
+    0.0,
+    true,
+    1e9,
+    "above zero (none is a spring that does not pull) to a 1 m steel bar 35 mm across \
+     (E A / L: 2e11 Pa x 1e-3 m^2 / 1 m = 2e8 N/m) five times over, past which a stiffness \
+     is a units slip (N/mm read as N/m is a thousand times stiffer) and its step's equations \
+     against a cord's lose their digits",
+);
+/// A spring's damper coefficient c (N s/m; rung E.5, 1.6.0, closing rung
+/// E.3's limit that it had none).
+pub const SPRING_DAMPING: Limit = lim(
+    "a spring's damping",
+    "N s/m",
+    0.0,
+    false,
+    1e6,
+    "not negative (a damper that gives energy) to a car's shock absorber (about 1e3 to 1e4 \
+     N s/m) a hundred times over: a mechanism's damper is far under it",
 );
 /// The particle solver's velocity damping (1/s).
 pub const DAMPING_RATE: Limit = lim(

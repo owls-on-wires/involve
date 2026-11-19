@@ -58,6 +58,8 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | DUTY_CAP | a duty cap >= 0 and <= 1000 | `tendons.joints[].duty_cap` |
 | DAMPING_RATE | a damping rate >= 0 and <= 1e6 1/s | `solver.damping` |
 | CHAIN | a chain's depth (the parents above a body) >= 0 and <= 16 | `bodies[].parent` |
+| STIFFNESS | a spring's stiffness > 0 and <= 1e9 N/m | `tendons.springs[].stiffness` |
+| SPRING_DAMPING | a spring's damping >= 0 and <= 1e6 N s/m | `tendons.springs[].damping` |
 
 ## scene_rules
 
